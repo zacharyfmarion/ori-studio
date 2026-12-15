@@ -35,10 +35,10 @@ function row(command: DiagramStepCommand): ActionListItem[] {
  * (`useDiagramBatchActions`) the batch menu and the keys read too. Its header
  * is the one-step pane's, with Duplicate and Delete named for what they take;
  * Order moves the selection so its first step is the number typed, a split
- * selection gathered there; Picture refreshes the selected steps that are
- * behind, or stops the refresh going; On the Page takes back their hand
- * placement. A verb that cannot act is not offered (D2), and a section with
- * none is left out.
+ * selection gathered there; On the Page takes back their hand placement;
+ * Picture refreshes the selected steps that are behind, or stops the refresh
+ * going. A verb that cannot act is not offered (D2), and a section with none
+ * is left out.
  */
 export function DiagramBatchStepPane() {
   const { t } = useTranslation();
@@ -88,19 +88,24 @@ export function DiagramBatchStepPane() {
             </FieldRow>
           </CollapsibleSection>
         )}
-        {picture && (
-          <CollapsibleSection title={t('panels:diagram.stepPane.picture', 'Picture')}>
-            <ActionList
-              aria-label={t('panels:diagram.picture.verbs', 'Picture actions')}
-              groups={[row(picture)]}
-            />
-          </CollapsibleSection>
-        )}
         {resetLayout && (
           <CollapsibleSection title={t('panels:diagram.actions.groups.page', 'On the Page')}>
             <ActionList
               aria-label={t('panels:diagram.batch.pageActions', 'Page actions')}
               groups={[row(resetLayout)]}
+            />
+          </CollapsibleSection>
+        )}
+        {/*
+          Last, as the one section that comes and goes on its own: a run — this
+          one or the header's — ends, and takes its Stop with it. Above, its
+          going would slide Reset Layout under a click meant for Stop.
+        */}
+        {picture && (
+          <CollapsibleSection title={t('panels:diagram.stepPane.picture', 'Picture')}>
+            <ActionList
+              aria-label={t('panels:diagram.picture.verbs', 'Picture actions')}
+              groups={[row(picture)]}
             />
           </CollapsibleSection>
         )}

@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   createDiagram,
   createTurn,
@@ -171,15 +171,39 @@ describe('DiagramBatchStepPane', () => {
     expect(analytics.trackDiagramStepsActedOn).toHaveBeenCalledWith('duplicate', 4, 'pane');
   });
 
-  it('offers its sections in the board’s order, and leaves out what cannot act', () => {
+  it('offers its sections with Picture last, and leaves out what cannot act', () => {
     install();
     select('s1', 's3');
-    expect(sectionTitles()).toEqual(['Order', 'Picture', 'On the Page']);
+    expect(sectionTitles()).toEqual(['Order', 'On the Page', 'Picture']);
     expect(row('refresh-picture')?.textContent).toBe('Refresh 2 Pictures');
     expect(row('reset-layout')?.textContent).toBe('Reset Layout');
     // Nothing behind, nothing placed: no Picture, no On the Page.
     select('t1', 's4');
     expect(sectionTitles()).toEqual(['Order']);
+  });
+
+  it('moves nothing above Picture when a run ends and takes its Stop away', () => {
+    install();
+    select('s1', 's3');
+    act(() => useWorkspaceStore.setState({ diagramRefreshAll: { total: 2, done: 2 } }));
+    const running = sectionTitles();
+    const resetLayout = row('reset-layout');
+    expect(row('stop-refreshing')).not.toBeNull();
+    // The run refreshed both: nothing is behind now, and it ends.
+    const statusOf = links.statusOf;
+    onTestFinished(() => {
+      links.statusOf = statusOf;
+    });
+    links.statusOf = () => 'current';
+    act(() => useWorkspaceStore.setState({ diagramRefreshAll: null }));
+    expect(row('stop-refreshing')).toBeNull();
+    expect(row('refresh-picture')).toBeNull();
+    // Picture went from the end, so every section above it is as it was, and
+    // Reset Layout the same row in the same place: not slid up into where the
+    // Stop a late click was meant for had been.
+    expect(running.at(-1)).toBe('Picture');
+    expect(sectionTitles()).toEqual(running.slice(0, -1));
+    expect(row('reset-layout')).toBe(resetLayout);
   });
 
   it('moves the selection so its first step is the number typed, gathered, and puts back what is not a number to go to', () => {
