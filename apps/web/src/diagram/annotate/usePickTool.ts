@@ -21,7 +21,13 @@ import {
 } from './angleBisector';
 import { stepReach } from '../zoom/zoomModel';
 import { ANGLE_BISECTOR, isPickTool, LINE_TOOL, type AnnotateTool } from './annotateTools';
-import { placeOnGuide, placePoint, snapOutcome, type SnapContext } from './annotateSnap';
+import {
+  placeOnGuide,
+  placePoint,
+  snapOutcome,
+  type PlacedPoint,
+  type SnapContext,
+} from './annotateSnap';
 import {
   angleMarkAt,
   cleanAnnotation,
@@ -89,9 +95,14 @@ function sameGuide(a: GuideLine | null, b: GuideLine | null): boolean {
   );
 }
 
-/** The line an Axiom 2 pick located, as the picture draws it, and its first end once a click has put one down. */
-export interface StandingGuide {
-  guide: DrawnGuide;
+/**
+ * The Line tool's ends as its picks stand, for the canvas to put a line's
+ * ends down: along the line an Axiom 2 pick located, as the picture draws it
+ * — none for a line drawn freely, whose ends go anywhere — and the first,
+ * once a click has put one down.
+ */
+export interface StandingEnds {
+  guide: DrawnGuide | null;
   end: PlacedEnd | null;
 }
 
@@ -135,6 +146,12 @@ const NO_PREVIEW: PickPreview = { points: [], lines: [], hovered: null, guide: n
  * snapped as the bisector's points are, and then the line that folds one onto
  * the other. Its ends are the canvas's to put down, as any line's are, along
  * it ({@link standing}); a click there puts the first down here ({@link arm}).
+ * A line drawn freely has no line to put its ends along, but its ends go down
+ * the same way: by a drag, or a click each (implementation-plans/
+ * annotate-angle-steps.md). Its first end is held here as Axiom 2's is, shown
+ * as a pick, and the line follows the pointer from it to where the canvas,
+ * which holds a line to Shift's steps, would put the other
+ * ({@link hoverOtherEnd}).
  */
 export function usePickTool({
   step,
@@ -176,6 +193,10 @@ export function usePickTool({
   const [preview, setPreview] = useState<PickPreview>(NO_PREVIEW);
   const [drafts, setDrafts] = useState<readonly KnownDiagramAnnotation[]>([]);
   const axiom = tool === LINE_TOOL && lineMode === 'axiom-2';
+  /** The Line tool drawing a line freely: no picks, only its first end once a click has put one down. */
+  const freeLine = tool === LINE_TOOL && !axiom;
+  /** That first end: the line follows the pointer from it until the next click puts down the other. */
+  const freeEnd = useRef<PlacedEnd | null>(null);
   const active = isPickTool(tool) || axiom;
   // Read from the step's picture alone, so a mark added mid-pick keeps the picks.
   const { picture, source, zoom } = step;
@@ -188,6 +209,11 @@ export function usePickTool({
     (refusal: PickProgress['refusal'] = null) => {
       if (axiom) {
         setPickProgress({ step: pointOntoPointStep(points.current), refusal });
+        return;
+      }
+      if (freeLine) {
+        // Drawn freely, a line's one step to say is its other end, once a click has put the first down.
+        setPickProgress(freeEnd.current ? { step: 'other-end', refusal: null } : null);
         return;
       }
       if (!isPickTool(tool)) {
@@ -203,7 +229,7 @@ export function usePickTool({
             ] as AngleMarkStep);
       setPickProgress({ step, refusal });
     },
-    [tool, axiom]
+    [tool, axiom, freeLine]
   );
 
   /** Show the picks as they are, and nothing under the pointer yet: the line they locate drawn once for them. */
@@ -233,19 +259,28 @@ export function usePickTool({
             hovered: null,
             guide: standingGuide.current,
           }
-        : {
-            points: current.kind === 'points' ? current.points : [],
-            lines: current.kind === 'points' ? [] : current.lines,
-            hovered: null,
-            guide: standingGuide.current,
-          }
+        : freeLine
+          ? // A free line's first end, once a click has put it down.
+            {
+              points: freeEnd.current ? [freeEnd.current.at] : [],
+              lines: [],
+              hovered: null,
+              guide: null,
+            }
+          : {
+              points: current.kind === 'points' ? current.points : [],
+              lines: current.kind === 'points' ? [] : current.lines,
+              hovered: null,
+              guide: standingGuide.current,
+            }
     );
     setDrafts([]);
-  }, [axiom, paper, markReach]);
+  }, [axiom, freeLine, paper, markReach]);
 
   const reset = useCallback(() => {
     picks.current = NO_PICKS;
     points.current = NO_POINT_PICKS;
+    freeEnd.current = null;
     snapped.current = { vertex: false, free: false };
     showPicks();
     say();
@@ -396,6 +431,17 @@ export function usePickTool({
     [tool, axiom, readOnly, paper, pressAt, snapContext, finish, showPicks, say, showSnap]
   );
 
+  /** The line from an end a click put down to `to`, under the pointer: what the next click there would draw. */
+  const lineFrom = useCallback(
+    (end: PlacedEnd, to: PicturePoint): readonly KnownDiagramAnnotation[] => [
+      withColor(
+        { id: 'annotation-pick-line', kind: lineKindOf(lineType), from: end.at, to },
+        lineColor
+      ),
+    ],
+    [lineType, lineColor]
+  );
+
   /**
    * The pointer over an Axiom 2 pick: where a press would put the point down,
    * and the line it would make were it where the first lands; once the line
@@ -410,21 +456,7 @@ export function usePickTool({
         const placed = placeOnGuide(snapContext(), guide, at, { free });
         showSnap([placed.target]);
         const { end } = located;
-        setDrafts(
-          end
-            ? [
-                withColor(
-                  {
-                    id: 'annotation-pick-line',
-                    kind: lineKindOf(lineType),
-                    from: end.at,
-                    to: placed.at,
-                  },
-                  lineColor
-                ),
-              ]
-            : []
-        );
+        setDrafts(end ? lineFrom(end, placed.at) : []);
         return;
       }
       const placed = placePoint(snapContext(), at, { free });
@@ -437,7 +469,24 @@ export function usePickTool({
       const would = wouldLand.current?.drawn ?? null;
       setPreview((current) => (current.guide === would ? current : { ...current, guide: would }));
     },
-    [paper, markReach, snapContext, showSnap, lineType, lineColor]
+    [paper, markReach, snapContext, showSnap, lineFrom]
+  );
+
+  /**
+   * The pointer over the stage with a free line's first end down: the line
+   * from it to `to`, where a click would put the other end, and what that
+   * snapped to — placed by the canvas, which holds a line to Shift's steps.
+   * Null, the pointer off the stage: nothing.
+   */
+  const hoverOtherEnd = useCallback(
+    (to: PlacedPoint | null) => {
+      const end = freeLine ? freeEnd.current : null;
+      showSnap(to ? [to.target] : []);
+      setDrafts((current) =>
+        end && to ? lineFrom(end, to.at) : current.length === 0 ? current : []
+      );
+    },
+    [freeLine, showSnap, lineFrom]
   );
 
   /** The pointer over the stage: what a press there would pick, and what it would draw. */
@@ -482,12 +531,15 @@ export function usePickTool({
     [tool, active, axiom, readOnly, hoverLocating, pressAt, showSnap, lineType, lineColor]
   );
 
-  /** Escape: the last pick taken back — an Axiom 2 line's first end among them. Whether there was one. */
+  /** Escape: the last pick taken back — a line's first end among them. Whether there was one. */
   const unpick = useCallback((): boolean => {
     if (axiom) {
       const back = pointOntoPointUnpick(points.current);
       if (back === null) return false;
       points.current = back;
+    } else if (freeLine) {
+      if (!freeEnd.current) return false;
+      freeEnd.current = null;
     } else {
       if (!isPickTool(tool)) return false;
       const back = bisectorUnpick(picks.current);
@@ -498,33 +550,48 @@ export function usePickTool({
     say();
     showSnap([]);
     return true;
-  }, [tool, axiom, showPicks, say, showSnap]);
+  }, [tool, axiom, freeLine, showPicks, say, showSnap]);
 
   /**
-   * The line an Axiom 2 pick located, as the picture draws it, for the canvas
-   * to put a line's ends down along, and its first end if a click has put one
-   * down; null before both points are picked, and for anything else in hand.
-   * Read on the press.
+   * The Line tool's ends as they stand, for the canvas to put a line's ends
+   * down: along the line an Axiom 2 pick located, as the picture draws it,
+   * and from its first end if a click has put one down — null before both
+   * points are picked — or, drawn freely, from its first end if a click has
+   * put one down, anywhere. Null for anything else in hand. Read on the press.
    */
-  const standing = useCallback((): StandingGuide | null => {
-    if (!axiom || readOnly) return null;
+  const standing = useCallback((): StandingEnds | null => {
+    if (readOnly) return null;
+    if (freeLine) return { guide: null, end: freeEnd.current };
+    if (!axiom) return null;
     const guide = pointOntoPointGuide(points.current) ? standingGuide.current : null;
     return guide ? { guide, end: points.current.end } : null;
-  }, [axiom, readOnly]);
+  }, [axiom, freeLine, readOnly]);
 
-  /** A click put the line's first end down along it: the line follows the pointer from there until the other. */
+  /** A click put a line's first end down, along its guide or anywhere: the line follows the pointer from there until the other. */
   const arm = useCallback(
     (end: PlacedEnd) => {
-      if (!axiom) return;
-      points.current = withFirstEnd(points.current, end);
+      if (axiom) points.current = withFirstEnd(points.current, end);
+      else if (freeLine) freeEnd.current = end;
+      else return;
       showPicks();
       say();
     },
-    [axiom, showPicks, say]
+    [axiom, freeLine, showPicks, say]
   );
 
   return useMemo(
-    () => ({ active, press, hover, unpick, standing, arm, reset, preview, drafts }),
-    [active, press, hover, unpick, standing, arm, reset, preview, drafts]
+    () => ({
+      active,
+      press,
+      hover,
+      hoverOtherEnd,
+      unpick,
+      standing,
+      arm,
+      reset,
+      preview,
+      drafts,
+    }),
+    [active, press, hover, hoverOtherEnd, unpick, standing, arm, reset, preview, drafts]
   );
 }

@@ -202,7 +202,16 @@ describe('the tool window', () => {
         instructions: 'Drag from where the paper starts to where it goes. Shape it with Edit Path.',
         modifiers: [],
       },
-      line: { title: 'Line', instructions: 'Drag along the crease.', modifiers: [ends] },
+      // Shift holds a line to 22.5° steps, or straight on, drawn or with Select (`angleSteps.ts`).
+      line: {
+        title: 'Line',
+        instructions: 'Drag along the crease, or click each end.',
+        modifiers: [
+          'Hold Shift to draw it in 22.5° steps, or straight on from a line it starts at.',
+          'With Select, Shift-drag a line’s end to lengthen or shorten it along itself.',
+          ends,
+        ],
+      },
       circle: {
         title: 'Circle',
         instructions:
@@ -380,10 +389,18 @@ describe('the tool window', () => {
     expect(annotateToolHelp(t, LINE_TOOL, 'bounds', 'axiom-2')).toBe(
       'Click the point to move and where it lands, then drag along the line that folds it there.'
     );
-    // Drawn freely, the Line tool's own help and key, whatever progress was last said.
+    // Drawn freely, the Line tool's own help and key, whatever Axiom 2 progress was last said…
     const free = annotateToolHint(t, LINE_TOOL, null, mac, { step: 'land', refusal: null })!;
-    expect(free.instructions).toBe('Drag along the crease.');
-    expect(free.modifiers).toEqual(['Hold Cmd to put an end down anywhere, without snapping.']);
+    expect(free.instructions).toBe('Drag along the crease, or click each end.');
+    expect(free.modifiers).toEqual([
+      'Hold Shift to draw it in 22.5° steps, or straight on from a line it starts at.',
+      'With Select, Shift-drag a line’s end to lengthen or shorten it along itself.',
+      'Hold Cmd to put an end down anywhere, without snapping.',
+    ]);
+    // …but once a click has put a free line's first end down, where the next click goes.
+    expect(
+      annotateToolHint(t, LINE_TOOL, null, mac, { step: 'other-end', refusal: null })!.instructions
+    ).toBe('Click where it ends.');
   });
 
   it('says what equal divisions clicked on no line could not do, until the next press (Revision 2)', () => {

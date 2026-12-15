@@ -1,12 +1,14 @@
 import type {
   DiagramAnnotationColor,
   DiagramAnnotationTool,
+  DiagramLineAngle,
   DiagramStarFillName,
   DiagramTextSize,
   DiagramTextToggle,
   DiagramXRayDepthBucket,
 } from '../../analytics/events';
 import type { DiagramAnnotationKind, KnownDiagramAnnotation } from '../document/diagramDocument';
+import type { AngleStepWay } from './angleSteps';
 import { annotationColorName } from './annotationColors';
 import { carriesColor, carriesTextStyle, isSolidArrow } from './annotationModel';
 import { TEXT_SIZES_PT } from './textStyle';
@@ -118,4 +120,9 @@ export function annotationEventDetail(
     halo: textToggleName(annotation.halo),
     size: textSizeName(annotation.sizePt),
   };
+}
+
+/** How Shift held a line's way (`angleSteps.ts`), as `diagram annotation added` spells it. */
+export function lineAngleOf(way: AngleStepWay): DiagramLineAngle {
+  return way === 'straight-on' ? 'straight_on' : 'step';
 }

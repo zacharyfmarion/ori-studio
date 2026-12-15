@@ -23,6 +23,7 @@ import {
 import { divisionsPartsOf, type PicturePoint } from './annotationModel';
 import {
   crossingsNear,
+  distanceTo,
   distanceToDrawnGuide,
   drawnGuideCrossings,
   footOnDrawnGuide,
@@ -75,7 +76,23 @@ export function pictureSnapTarget(
   radius: number,
   options: SnapOptions = {}
 ): SnapTarget | null {
-  if (!(radius > 0)) return null;
+  return nearestTarget(pictureSnapCandidates(step, assets, point, radius, options), point, radius);
+}
+
+/**
+ * Every target within `radius` of `point` a snap there chooses from
+ * ({@link pictureSnapTarget}). `through` is a line in hand, which crosses the
+ * picture's lines and the drawn ones as a drawn line does: where Shift holds a
+ * line to a direction (`angleSteps.ts`), the places its end can land.
+ */
+export function pictureSnapCandidates(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>,
+  point: PicturePoint,
+  radius: number,
+  options: SnapOptions & { through?: IndexedSegment } = {}
+): SnapTarget[] {
+  if (!(radius > 0)) return [];
   const geometry = markGeometry(step, assets, options.style);
   const annotations = annotationsOf(step, options);
   const candidates: SnapTarget[] = [];
@@ -83,15 +100,13 @@ export function pictureSnapTarget(
   // faces it shows, not the points and lines of those it takes away.
   const xray = xraySnap(step, annotations);
   const inWindow = (at: PicturePoint) => xray !== null && insideXRay(xray, at);
-  if (xray === null) {
-    const vertex = geometry.points[geometry.pointIndex.query(point[0], point[1], radius)];
-    if (vertex) candidates.push(vertex);
-  } else {
-    // Every point of the picture in reach outside the windows: the nearest may be one a window takes away.
-    for (const { id } of geometry.pointIndex.segmentsNear(point[0], point[1], radius)) {
-      const vertex = geometry.points[id];
-      if (vertex && !inWindow(vertex.at)) candidates.push(vertex);
-    }
+  // Every point of the picture in reach outside the windows, not the nearest alone: the nearest may be one a window
+  // takes away, or off the way Shift holds a line to.
+  for (const { id } of geometry.pointIndex.segmentsNear(point[0], point[1], radius)) {
+    const vertex = geometry.points[id];
+    if (vertex && !inWindow(vertex.at)) candidates.push(vertex);
+  }
+  if (xray !== null) {
     for (const at of xray.corners) {
       if (Math.hypot(at[0] - point[0], at[1] - point[1]) <= radius)
         candidates.push({ at, kind: 'vertex' });
@@ -111,14 +126,16 @@ export function pictureSnapTarget(
   }
   // In a window, the drawn lines' crossings with each other and with the edges it shows: the picture's own lines there
   // are the faces taken away.
-  const crossings = crossingsNear(geometry, drawnLines(annotations), point, radius, {
+  const drawn = drawnLines(annotations);
+  if (options.through) drawn.push(options.through);
+  const crossings = crossingsNear(geometry, drawn, point, radius, {
     pictureLines: !inWindow(point),
     shownLines: xray?.edges ?? [],
   });
   for (const at of crossings) {
     candidates.push({ at, kind: 'crossing' });
   }
-  return nearestTarget(candidates, point, radius);
+  return candidates;
 }
 
 /**
@@ -192,10 +209,10 @@ export function guideSnapTarget(
 }
 
 /**
- * The target nearest `point` within `radius`; where two lie on one point,
- * the better kind of it ({@link TARGET_RANK}). Null when none is that near.
+ * The nearest of `candidates` to `point` within `radius`, two on one point
+ * reported as the better kind of it ({@link TARGET_RANK}); null for none.
  */
-function nearestTarget(
+export function nearestTarget(
   candidates: readonly SnapTarget[],
   point: PicturePoint,
   radius: number
@@ -217,6 +234,32 @@ function nearestTarget(
     }
   }
   return best;
+}
+
+/**
+ * The lines that pass within `reach` of `point`, whole, as a snap meets them:
+ * the picture's own — inside an x-ray's window, the edges of the faces it
+ * shows instead — and the lines drawn on it. The lines a line drawn from there
+ * can run straight on along (`angleSteps.ts`).
+ */
+export function linesThrough(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>,
+  point: PicturePoint,
+  reach: number,
+  options: SnapOptions = {}
+): IndexedSegment[] {
+  const geometry = markGeometry(step, assets, options.style);
+  const annotations = annotationsOf(step, options);
+  const xray = xraySnap(step, annotations);
+  const near = (segment: IndexedSegment) => distanceTo(point, segment) <= reach;
+  return [
+    ...(xray !== null && insideXRay(xray, point)
+      ? []
+      : geometry.segmentIndex.segmentsNear(point[0], point[1], reach)),
+    ...(xray?.edges ?? []).filter(near),
+    ...drawnLines(annotations).filter(near),
+  ];
 }
 
 /** The known annotations a snap reads, less the one it is ignoring. */

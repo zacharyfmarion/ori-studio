@@ -577,7 +577,7 @@ export function annotateToolHelp(
             'panels:diagram.annotate.lineAxiom2Help',
             'Click the point to move and where it lands, then drag along the line that folds it there.'
           )
-        : t('panels:diagram.annotate.lineHelp', 'Drag along the crease.');
+        : t('panels:diagram.annotate.lineHelp', 'Drag along the crease, or click each end.');
     case ANGLE_BISECTOR:
       return t(
         'panels:diagram.annotate.bisectorHelp',
@@ -756,8 +756,7 @@ export function annotateToolHint(
   if (tool === null) return null;
   let instructions: string;
   if (tool === EDIT_PATH) instructions = editPathHelp(t, selected);
-  else if ((isPickTool(tool) || locatesByAxiom(tool, lineMode)) && progress)
-    instructions = pickHelp(t, progress);
+  else if (saysProgress(tool, lineMode, progress)) instructions = pickHelp(t, progress);
   else if (notice !== null && notice.tool === tool) instructions = noticeHelp(t, notice);
   else if (
     host.coarse &&
@@ -770,6 +769,22 @@ export function annotateToolHint(
     instructions,
     modifiers: host.coarse ? [] : annotateToolModifiers(t, tool, host, lineMode),
   };
+}
+
+/**
+ * Whether the tool in hand says `progress`: a pick tool's (15b), and the Line
+ * tool's — all of its Axiom 2 picks, or, drawing a line freely, the other end
+ * once a click has put the first down; nothing another way of locating a line
+ * left behind.
+ */
+function saysProgress(
+  tool: AnnotateTool,
+  lineMode: DiagramLineMode,
+  progress: PickProgress | null
+): progress is PickProgress {
+  if (!progress) return false;
+  if (isPickTool(tool) || locatesByAxiom(tool, lineMode)) return true;
+  return tool === LINE_TOOL && progress.step === 'other-end';
 }
 
 /**
@@ -915,12 +930,13 @@ function textHelpOnTouch(
 
 /**
  * The keys a tool honours, a line each: ⌘ (Ctrl) puts what snaps down
- * anywhere (an arrow snaps nowhere, `snapsWhenPlaced`); Shift holds a right
- * angle to 45° steps, an eye to 15° steps as it is laid or turned (Revision
- * 3), equal divisions' line to half millimetres as Select
- * drags it, and in Edit Path a node to the eight directions and a handle to
- * 15° steps; Alt breaks a smooth node's handles apart. A switch, so a new
- * tool has to say.
+ * anywhere (an arrow snaps nowhere, `snapsWhenPlaced`); Shift holds a line
+ * to 22.5° steps or straight on, as it is drawn or Select drags its end
+ * (`angleSteps.ts`), a right angle to 45° steps, an eye to 15° steps as it is
+ * laid or turned (Revision 3), equal divisions' line to half millimetres as
+ * Select drags it, and in Edit Path a node to the eight directions and a
+ * handle to 15° steps; Alt breaks a smooth node's handles apart. A switch, so
+ * a new tool has to say.
  */
 function annotateToolModifiers(
   t: TFunction,
@@ -943,21 +959,32 @@ function annotateToolModifiers(
         ),
       ];
     case LINE_TOOL:
-      // Locating its line by Axiom 2, ⌘ puts a point down anywhere, and an end anywhere along the line.
+      // Locating its line by Axiom 2, ⌘ puts a point down anywhere, and an end anywhere along the line; the axiom
+      // gives the line its way, so Shift holds nothing to steps.
+      if (lineMode === 'axiom-2')
+        return [
+          t(
+            'panels:diagram.annotate.axiomFreeKey',
+            'Hold {{modifier}} to put a point down anywhere, or an end anywhere along the line, without snapping.',
+            { modifier: primary }
+          ),
+        ];
       return [
-        lineMode === 'axiom-2'
-          ? t(
-              'panels:diagram.annotate.axiomFreeKey',
-              'Hold {{modifier}} to put a point down anywhere, or an end anywhere along the line, without snapping.',
-              { modifier: primary }
-            )
-          : t(
-              'panels:diagram.annotate.endsFreeKey',
-              'Hold {{modifier}} to put an end down anywhere, without snapping.',
-              {
-                modifier: primary,
-              }
-            ),
+        t(
+          'panels:diagram.annotate.lineShiftKey',
+          'Hold Shift to draw it in 22.5° steps, or straight on from a line it starts at.'
+        ),
+        t(
+          'panels:diagram.annotate.lineEndShiftKey',
+          'With Select, Shift-drag a line’s end to lengthen or shorten it along itself.'
+        ),
+        t(
+          'panels:diagram.annotate.endsFreeKey',
+          'Hold {{modifier}} to put an end down anywhere, without snapping.',
+          {
+            modifier: primary,
+          }
+        ),
       ];
     case ANGLE_BISECTOR:
     case 'angle-mark':
