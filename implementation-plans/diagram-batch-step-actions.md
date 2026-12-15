@@ -330,22 +330,29 @@ All paths are under `apps/web/src/` unless stated.
 
 ### Wave 1 — selection and document functions
 
-- [ ] `lib/steps/stepSelection.ts` (press, range, step, all), id-based, with
+- [x] `lib/steps/stepSelection.ts` (press, range, step, all), id-based, with
       Node tests; the References browser moves onto it or gets a follow-up
-- [ ] `lib/steps/stepRanges.ts` ("Steps 6–8, 10", "12 steps", turns) with tests
-- [ ] `moveSteps`, `nudgeSteps`, `duplicateSteps` and block
+      (follow-up: its rules differ — a plain press adds, Shift repeats the
+      last press — so it keeps `referencesBrowserSelection.ts`)
+- [x] `lib/steps/stepRanges.ts` ("Steps 6–8, 10", "12 steps", turns) with tests
+- [x] `moveSteps`, `nudgeSteps`, `duplicateSteps` and block
       `indexForStepNumber`, with tests beside `diagramDocument.test.ts:222-252`
-      and `:1742-1761`
-- [ ] Break hand-over on move and delete (D5); `retainPageCounts` takes the
+      and `:1742-1761` (in `diagram/document/stepOrder.ts`)
+- [x] Break hand-over on move and delete (D5); `retainPageCounts` takes the
       moved ids. Tests in `pageCounts.test.ts`, `stepPlaces.test.ts`,
       `heldPages.test.ts` and `pageArrangements.test.ts`, including K > M
-- [ ] Store: `diagramSelectedStepIds`, `diagramSelectionAnchorId`, the widened
+      (in `pageCounts` and `pageArrangements`; none in `stepPlaces` or
+      `heldPages`, where no test told D5 from before it: a settle gave the
+      same frames either way, and `heldPages.test.ts` commits without
+      `retainPageCounts`)
+- [x] Store: `diagramSelectedStepIds`, `diagramSelectionAnchorId`, the widened
       `selection()`, and reconcile on delete, undo, redo and install. Store
       tests beside `store.test.ts:10724-10862`
-- [ ] Store: `moveDiagramSteps`, `duplicateDiagramSteps`,
+- [x] Store: `moveDiagramSteps`, `duplicateDiagramSteps`,
       `resetDiagramStepPlaces` and `refreshDiagramSteps(ids)`, each one undo
-      entry (`diagramPageCounts.test.ts:158-167` style)
-- [ ] Grid: presses carry modifiers; `aria-multiselectable` and
+      entry (`diagramPageCounts.test.ts:158-167` style; `refreshDiagramSteps`
+      is the capture queue's, beside `refreshAllDiagramSteps`)
+- [x] Grid: presses carry modifiers; `aria-multiselectable` and
       `aria-selected`; corner verbs hidden on selected cards while several are
       selected
 
