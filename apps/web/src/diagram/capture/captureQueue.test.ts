@@ -20,7 +20,7 @@ import {
   type FixtureLine,
 } from './capture.fixtures';
 import type { CpCaptureRuntime } from './captureFolded';
-import { refreshAllDiagramSteps, stopRefreshAll } from './captureQueue';
+import { refreshAllDiagramSteps, refreshDiagramSteps, stopRefreshAll } from './captureQueue';
 import { setLinkedLayerOrder, type DiagramCpRender } from '../document/diagramDocument';
 import { stepsIn } from '../document/diagramSteps.fixtures';
 
@@ -188,6 +188,78 @@ describe('Refresh all out-of-date steps', () => {
     expect(settled).toBe(false);
     useLayoutStore.setState({ activeWorkspace: 'diagram' });
     expect(await running).toBe(1);
+  });
+});
+
+describe('Refresh the selected steps (diagram-batch-step-actions.md)', () => {
+  const fingerprints = () =>
+    stepsIn(state().diagram!).map((step) =>
+      step.source?.kind === 'cp' ? step.source.fingerprint : null
+    );
+
+  it('refreshes only the selected steps that are out of date, as one undo step of its own', async () => {
+    const first = await link(left);
+    await link(right);
+    const blank = state().addDiagramStep()!;
+    const before = state().diagramHistory.past.length;
+    useDocument(edited());
+    const stale = fingerprints();
+    // A step with no link is nothing to refresh.
+    expect(await refreshDiagramSteps([first, blank])).toBe(1);
+    const fresh = fingerprints();
+    expect(fresh[0]).not.toBe(stale[0]);
+    expect(fresh[1]).toBe(stale[1]);
+    expect(state().diagramHistory.past).toHaveLength(before + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Refresh pictures');
+    expect(state().diagramRefreshAll).toBeNull();
+    expect(toasts.success).toHaveBeenCalledWith('Refreshed 1 step');
+    expect(analytics.trackDiagramPictureCaptured.mock.calls).toEqual([
+      ['crease_pattern', 'ok', 'refresh_selected'],
+    ]);
+    state().undoDiagram();
+    expect(fingerprints()).toEqual(stale);
+  });
+
+  it('does nothing when none of the selected steps is out of date', async () => {
+    const first = await link(left);
+    expect(await refreshDiagramSteps([first])).toBe(0);
+    expect(await refreshDiagramSteps([])).toBe(0);
+    expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it('runs one refresh at a time: asked together, the one asked first goes on alone', async () => {
+    const first = await link(left);
+    await link(right);
+    useDocument(edited());
+    // Both wait for the pattern's sheets before either has begun.
+    const all = refreshAllDiagramSteps();
+    const selected = refreshDiagramSteps([first]);
+    expect(await selected).toBe(0);
+    expect(await all).toBe(2);
+    expect(analytics.trackDiagramPictureCaptured.mock.calls.map((call) => call[2])).toEqual([
+      'refresh_all',
+      'refresh_all',
+    ]);
+  });
+
+  it('runs one refresh at a time: asked while one is capturing, nothing', async () => {
+    const first = await link(left);
+    await link(right);
+    useDocument(edited());
+    let finish!: () => void;
+    const capture = vi.fn(
+      () =>
+        new Promise<{ status: 'stopped' }>((resolve) => {
+          finish = () => resolve({ status: 'stopped' });
+        })
+    );
+    useWorkspaceStore.setState({ captureDiagramStep: capture });
+    const running = refreshAllDiagramSteps();
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+    expect(await refreshDiagramSteps([first])).toBe(0);
+    finish();
+    expect(await running).toBe(0);
+    expect(capture).toHaveBeenCalledTimes(1);
   });
 });
 
