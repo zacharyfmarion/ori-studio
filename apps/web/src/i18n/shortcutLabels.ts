@@ -125,6 +125,10 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:diagram.moveStepEarlier', 'Move Step Earlier');
     case 'diagram.moveStepLater':
       return t('tools:diagram.moveStepLater', 'Move Step Later');
+    case 'diagram.extendSelectionEarlier':
+      return t('tools:diagram.extendSelectionEarlier', 'Extend Selection Earlier');
+    case 'diagram.extendSelectionLater':
+      return t('tools:diagram.extendSelectionLater', 'Extend Selection Later');
     case 'diagram.toolEditPath':
       return t('tools:diagram.toolEditPath', 'Edit Path');
     case 'diagram.toolValleyArrow':

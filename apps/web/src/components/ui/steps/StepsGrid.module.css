@@ -75,18 +75,32 @@
  * The gap before a card, and an entry added there: the whole gap is the target,
  * a line and a "+" between the cards showing on a hover. Over the gap only, so
  * it never covers a card. The first card's is the grid's padding.
+ *
+ * Where cards being dragged would land is the same line in the same gap, and
+ * no "+" (`.dropLine`): before a card, or after it — the gap at the end of a
+ * row, in the grid's padding, or after the last card.
  */
-.insert {
+.insert,
+.dropLine {
   position: absolute;
   top: 0;
   right: 100%;
   bottom: 0;
   z-index: 1;
   width: var(--gap);
+}
+
+.insert {
   cursor: pointer;
 }
 
-.insert::before {
+.dropLine[data-drop-line='after'] {
+  right: auto;
+  left: 100%;
+}
+
+.insert::before,
+.dropLine::before {
   position: absolute;
   top: var(--space-2);
   bottom: var(--space-2);
@@ -98,6 +112,16 @@
   opacity: 0;
   transform: translateX(-50%);
   transition: opacity 0.12s ease;
+}
+
+.dropLine::before {
+  opacity: 1;
+  transition: none;
+}
+
+/* A drag holds the pointer: the gaps it passes over are where cards land, not where steps are added. */
+.grid[data-dragging] {
+  cursor: grabbing;
 }
 
 /* Centred on the line, not laid out in the gap: it is wider than the gap. */
@@ -119,18 +143,18 @@
     transform 0.12s ease;
 }
 
-.insert:hover::before,
-.insert:hover .insertButton {
+.grid:not([data-dragging]) .insert:hover::before,
+.grid:not([data-dragging]) .insert:hover .insertButton {
   opacity: 1;
 }
 
-.insert:hover .insertButton {
+.grid:not([data-dragging]) .insert:hover .insertButton {
   transform: translate(-50%, -50%);
 }
 
-/* With no hover to find it by, the "+" stays in sight, quietly. */
+/* With no hover to find it by, the "+" stays in sight, quietly — but for a drag's line. */
 @media (hover: none) {
-  .insertButton {
+  .grid:not([data-dragging]) .insertButton {
     opacity: 0.55;
     transform: translate(-50%, -50%);
   }
@@ -145,7 +169,8 @@
  */
 @media (min-width: 721px) {
   @container steps (max-width: 455.98px) {
-    .insert {
+    .insert,
+    .dropLine {
       top: auto;
       right: 0;
       bottom: 100%;
@@ -154,7 +179,16 @@
       height: var(--gap);
     }
 
-    .insert::before {
+    /* After a card is under it. */
+    .dropLine[data-drop-line='after'] {
+      top: 100%;
+      right: 0;
+      bottom: auto;
+      left: 0;
+    }
+
+    .insert::before,
+    .dropLine::before {
       top: 50%;
       right: var(--space-2);
       bottom: auto;
@@ -168,7 +202,8 @@
 
 @media (max-width: 720px) {
   @container steps (max-width: 451.98px) {
-    .insert {
+    .insert,
+    .dropLine {
       top: auto;
       right: 0;
       bottom: 100%;
@@ -177,7 +212,15 @@
       height: var(--gap);
     }
 
-    .insert::before {
+    .dropLine[data-drop-line='after'] {
+      top: 100%;
+      right: 0;
+      bottom: auto;
+      left: 0;
+    }
+
+    .insert::before,
+    .dropLine::before {
       top: 50%;
       right: var(--space-2);
       bottom: auto;

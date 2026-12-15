@@ -9,6 +9,7 @@ import {
   DIAGRAM_SPREAD_AXIS_DEGREE_BUCKETS,
   DIAGRAM_SPREAD_PERCENT_BUCKETS,
   DIAGRAM_SPREAD_SKEW_PERCENT_BUCKETS,
+  DIAGRAM_STEP_BATCH_BUCKETS,
   DIAGRAM_TITLE_BLOCK_CREDIT_BUCKETS,
   bucketCount,
 } from './events';
@@ -83,6 +84,9 @@ import type {
   DiagramTitleBlockSize,
   DiagramTitleBlockTextShown,
   DiagramView,
+  DiagramStepsAction,
+  DiagramStepsActionVia,
+  DiagramStepsReorderMethod,
 } from './events';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import { SPREAD_AMOUNT_RANGE } from '../cp-workspace/folded/layerSpreadSettings';
@@ -540,6 +544,39 @@ export function trackDiagramReferencesMarksLifted(via: DiagramMarksLiftedVia, co
 /** The Diagram's view switched, by the tabs or a verb that shows the pages. */
 export function trackDiagramViewSwitched(view: DiagramView): void {
   track(ANALYTICS_EVENTS.diagramViewSwitched, { view });
+}
+
+/**
+ * A verb done to several selected steps at once (`diagram-batch-step-actions.md`):
+ * which, how many steps and turns it took (bucketed), and where it was
+ * pressed. Never which steps.
+ */
+export function trackDiagramStepsActedOn(
+  action: DiagramStepsAction,
+  count: number,
+  via: DiagramStepsActionVia
+): void {
+  track(ANALYTICS_EVENTS.diagramStepsActedOn, {
+    action,
+    count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS),
+    via,
+  });
+}
+
+/**
+ * Steps and turns moved in the order: how, how many (bucketed), and whether
+ * a split selection was gathered into one block. Never where to.
+ */
+export function trackDiagramStepsReordered(
+  method: DiagramStepsReorderMethod,
+  count: number,
+  gathered: boolean
+): void {
+  track(ANALYTICS_EVENTS.diagramStepsReordered, {
+    method,
+    count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS),
+    gathered,
+  });
 }
 
 /** The empty Diagram's example pressed, and what became of it. Never which file. */

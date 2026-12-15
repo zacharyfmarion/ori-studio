@@ -224,6 +224,8 @@
   },
   "diagram": {
     "categoryLabel": "图解",
+    "extendSelectionEarlier": "向前扩展选择",
+    "extendSelectionLater": "向后扩展选择",
     "firstStep": "第一步",
     "flipArc": "翻转弧线",
     "lastStep": "最后一步",

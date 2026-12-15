@@ -27,6 +27,7 @@ import i18n from '../../i18n';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { diagramAddAnchor } from '../../store/workspaceStore/diagramState';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import { loadFold } from '../../workspaces/foldGateway';
 import {
@@ -43,17 +44,20 @@ import type { FoldPullStepTarget, FoldPullTarget } from './foldPull';
 import type { FoldMergedRun } from './foldStepMerge';
 import { foldTurnTarget, picturesItsTurn } from './foldTurnTarget';
 
-/** From Fold… for the diagram, by the insertion rule: an empty selected step takes the first step, the rest after it. */
+/**
+ * From Fold… for the diagram, by the insertion rule: an empty selected step
+ * takes the first step, the rest after it; after the last of several selected (D7).
+ */
 export function openFoldBrowser(): void {
   const store = useWorkspaceStore.getState();
-  const selected = store.diagramSelectedStepId;
+  const { stepId: selected, fills } = diagramAddAnchor(store);
   if (selected === null || !store.diagram || stepIndex(store.diagram, selected) < 0) {
     store.openDiagramFoldBrowser({ kind: 'end' });
     return;
   }
   const fill: DiagramPullAnchor = { kind: 'fill', stepId: selected };
   store.openDiagramFoldBrowser(
-    anchorTakesCard(store.diagram, fill) ? fill : { kind: 'after', stepId: selected }
+    fills && anchorTakesCard(store.diagram, fill) ? fill : { kind: 'after', stepId: selected }
   );
 }
 

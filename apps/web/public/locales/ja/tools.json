@@ -224,6 +224,8 @@
   },
   "diagram": {
     "categoryLabel": "折り図",
+    "extendSelectionEarlier": "選択を前へ広げる",
+    "extendSelectionLater": "選択を後ろへ広げる",
     "firstStep": "最初のステップ",
     "flipArc": "弧を反転",
     "lastStep": "最後のステップ",

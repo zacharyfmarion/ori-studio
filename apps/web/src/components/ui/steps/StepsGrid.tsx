@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { stepSlots, type StepSlot } from '../../../lib/steps/stepSlots';
+import { StepDragPicture, type StepDragFace } from './StepDragPicture';
+import { useStepsGridDrag, type StepsGridDragOptions } from './useStepsGridDrag';
 import { useVirtualStepRows } from './useVirtualStepRows';
 import styles from './StepsGrid.module.css';
 
 /** What the grid hands each card: spread onto a `StepCard`, or a card built on one. */
 export interface StepsGridCardProps {
   selected: boolean;
+  /** Several cards are selected: a selected one shows no corner verbs (`StepCard`). */
+  several: boolean;
   /** Whether this card is the grid's tab stop: the selected card, or the first while none is. */
   tabStop: boolean;
   /** Something dragged over the grid would land on this card. */
   dropTarget: boolean;
+  /** It is among the cards being dragged: dimmed in place, while a line shows where they would land. */
+  dragged: boolean;
   /** Its place among the entries, 1-based, and how many there are: the grid mounts only the rows in view. */
   position: number;
   total: number;
@@ -19,17 +25,27 @@ export interface StepsGridCardProps {
 /** Where something dragged over the grid would land: on a card, or on the space between the cards. */
 export type StepsGridDropTarget = { kind: 'card'; id: string } | { kind: 'grid' };
 
+/** Cards dragged to move them, for a pointer (`useStepsGridDrag`), and the picture the drag carries. */
+export interface StepsGridDrag<Step, Turn> extends StepsGridDragOptions {
+  /** The pressed card's picture, drawn from its entry (`StepDragPicture`). */
+  picture: (slot: StepSlot<Step, Turn>) => StepDragFace;
+}
+
 /**
  * Every entry of a sequence of steps, in order, as a grid of cards that is one
  * listbox: a Diagram's steps, a Fold sequence's.
  *
- * The selection is the surface's; this only shows it and reports clicks.
- * Focus follows it — a roving tab stop on the selected card — while focus is
- * in the grid or nowhere at all, so a selection made from a control elsewhere
- * (a side pane, an Add step) never pulls focus out of it, but deleting the
- * focused card hands focus on to the card that took its place rather than
- * dropping it on the page. It scrolls a newly selected card into view,
- * wherever the selection came from.
+ * The selection is the surface's; this only shows it, and reports a press
+ * between the cards (a press on a card is the card's, with its modifiers).
+ * Where the surface selects several cards (`selectedIds`), the listbox is
+ * multi-selectable and every one of them is selected alike; one of them is the
+ * primary (`selectedId`), the caret the keys and the reveal follow. Focus
+ * follows the primary — a roving tab stop
+ * on its card — while focus is in the grid or nowhere at all, so a selection
+ * made from a control elsewhere (a side pane, an Add step) never pulls focus
+ * out of it, but deleting the focused card hands focus on to the card that
+ * took its place rather than dropping it on the page. It scrolls a newly
+ * selected primary into view, wherever the selection came from.
  *
  * Only the rows in view are mounted (`useVirtualStepRows`), so a sequence of
  * hundreds of steps scrolls as one of ten: the selected card's row stays
@@ -54,28 +70,46 @@ export type StepsGridDropTarget = { kind: 'card'; id: string } | { kind: 'grid' 
  * surface's own Add and its card menu's Insert are the way there from the
  * keyboard. A press on either lands focus on the listbox, so the new entry's
  * card takes it.
+ *
+ * And it may let a pointer drag its cards to move them (`drag`): a press on a
+ * selected card drags the selection, on any other that card alone. The cards
+ * dragged dim in place, a line in a gap — before a card, or after a row's last
+ * or the very last — shows where they would land, and the pointer carries a
+ * picture of the card pressed (`useStepsGridDrag`). After the drop, focus is
+ * on the selection's primary card, wherever it landed.
  */
 export function StepsGrid<Step extends { id: string }, Turn extends { id: string }>({
   entries,
   isTurn,
   label,
   selectedId,
-  onSelect,
+  selectedIds,
+  onClear,
   renderCard,
   attributes,
   dropTarget = null,
   insert,
   append,
+  drag,
 }: {
   /** The sequence's order: its steps and the turns between them. */
   entries: readonly (Step | Turn)[];
   isTurn: (entry: Step | Turn) => entry is Turn;
   /** The listbox's accessible name. */
   label: string;
+  /** The selected card, or the primary of several: where focus and the reveal go. */
   selectedId: string | null;
-  /** A press on a card selects it; one between or below the cards, nothing (null). */
-  onSelect: (id: string | null) => void;
-  /** Each entry's card, from its slot: a step's with its number, a turn's with the steps either side. */
+  /**
+   * Every selected card, the primary among them, where the surface selects
+   * several: the listbox is then multi-selectable. Absent, `selectedId` alone.
+   */
+  selectedIds?: readonly string[];
+  /** A press between or below the cards: nothing selected. */
+  onClear: () => void;
+  /**
+   * Each entry's card, from its slot: a step's with its number, a turn's with
+   * the steps either side. A press on one goes to the card's own `onPress`.
+   */
   renderCard: (slot: StepSlot<Step, Turn>, card: StepsGridCardProps) => ReactNode;
   /** More of the listbox's own data attributes: what the surface's shortcuts know it by. */
   attributes?: Readonly<Record<`data-${string}`, string>>;
@@ -85,8 +119,11 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
   insert?: { label: string; onInsertBefore: (id: string) => void };
   /** An entry added at the end, from the tile after the last card; absent where the sequence cannot change. */
   append?: { label: string; onAppend: () => void };
+  /** Cards dragged to move them; absent where the sequence cannot change, or a pointer may not move it. */
+  drag?: StepsGridDrag<Step, Turn>;
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const slotElements = useRef(new Map<string, HTMLDivElement>());
   const appends = append !== undefined;
 
@@ -136,6 +173,11 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
 
   const tabStop = selectedId ?? entries[0]?.id ?? null;
   const slots = useMemo(() => stepSlots<Step, Turn>(entries, isTurn), [entries, isTurn]);
+  const selectedSet = useMemo(
+    () => new Set(selectedIds ?? (selectedId === null ? [] : [selectedId])),
+    [selectedIds, selectedId]
+  );
+  const several = selectedSet.size > 1;
   const keep = useCallback((id: string, element: HTMLDivElement | null) => {
     if (!element) {
       slotElements.current.delete(id);
@@ -153,89 +195,135 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
   const rows = virtualizer.getVirtualItems();
   // A press between or below the cards drops the selection, as a press on empty canvas does elsewhere.
   const deselect = (event: { target: EventTarget; currentTarget: EventTarget }) => {
-    if (event.target === event.currentTarget) onSelect(null);
+    if (event.target === event.currentTarget) onClear();
   };
+  const order = useMemo(() => entries.map((entry) => entry.id), [entries]);
+  const { dragging, gap, pictureRef, handlers } = useStepsGridDrag(
+    drag && {
+      ...drag,
+      // The card a drag picks is under the pointer, which its press focused:
+      // revealing it would scroll a row the view cuts off under the drag.
+      onPick: (id) => {
+        revealed.current = id;
+        drag.onPick(id);
+      },
+    },
+    {
+      list: listRef,
+      canvas: canvasRef,
+      rows: { columns, margin, virtualizer },
+      order,
+      selected: selectedSet,
+      // A moved card's row is mounted anew, which drops focus: the primary's card takes it back as it mounts.
+      onDropped: () => {
+        pendingFocus.current = selectedId;
+      },
+    }
+  );
+  const pressed = dragging && slots.find((slot) => slot.entry.id === dragging.pressed);
 
   return (
-    <div
-      ref={listRef}
-      role="listbox"
-      aria-label={label}
-      // The listbox is the tab stop while the selected card's row is not mounted.
-      tabIndex={
-        rows.some((row) => row.index === Math.floor(Math.max(0, selectedIndex) / columns)) ? -1 : 0
-      }
-      className={styles.grid}
-      {...attributes}
-      data-drop-target={dropTarget?.kind === 'grid' || undefined}
-      onClick={deselect}
-    >
+    <>
       <div
-        className={styles.canvas}
-        style={{ height: virtualizer.getTotalSize() }}
+        ref={listRef}
+        role="listbox"
+        aria-label={label}
+        aria-multiselectable={selectedIds !== undefined || undefined}
+        // The listbox is the tab stop while the selected card's row is not mounted.
+        tabIndex={
+          rows.some((row) => row.index === Math.floor(Math.max(0, selectedIndex) / columns))
+            ? -1
+            : 0
+        }
+        className={styles.grid}
+        {...attributes}
+        data-drop-target={dropTarget?.kind === 'grid' || undefined}
+        data-dragging={dragging !== null || undefined}
         onClick={deselect}
+        {...handlers}
       >
-        {rows.map((row) => (
-          <div
-            key={row.key}
-            data-index={row.index}
-            ref={virtualizer.measureElement}
-            className={styles.row}
-            style={{
-              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-              transform: `translateY(${row.start - margin}px)`,
-            }}
-            onClick={deselect}
-          >
-            {slots.slice(row.index * columns, (row.index + 1) * columns).map((slot, column) => (
-              // A slot, so the gap before the card is placed against it.
-              <div
-                key={slot.entry.id}
-                ref={(element) => keep(slot.entry.id, element)}
-                className={styles.slot}
-              >
-                {insert && (
+        <div
+          ref={canvasRef}
+          className={styles.canvas}
+          style={{ height: virtualizer.getTotalSize() }}
+          onClick={deselect}
+        >
+          {rows.map((row) => (
+            <div
+              key={row.key}
+              data-index={row.index}
+              ref={virtualizer.measureElement}
+              className={styles.row}
+              style={{
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                transform: `translateY(${row.start - margin}px)`,
+              }}
+              onClick={deselect}
+            >
+              {slots.slice(row.index * columns, (row.index + 1) * columns).map((slot, column) => (
+                // A slot, so the gap before the card is placed against it.
+                <div
+                  key={slot.entry.id}
+                  ref={(element) => keep(slot.entry.id, element)}
+                  className={styles.slot}
+                  data-entry={slot.entry.id}
+                >
+                  {insert && (
+                    <div
+                      aria-hidden
+                      className={styles.insert}
+                      data-insert-before={slot.entry.id}
+                      title={insert.label}
+                      onClick={() => insert.onInsertBefore(slot.entry.id)}
+                    >
+                      <span className={styles.insertButton}>
+                        <Plus size={13} aria-hidden />
+                      </span>
+                    </div>
+                  )}
+                  {gap?.id === slot.entry.id && (
+                    // Where the cards dragged would land: the gap before this card, or after it.
+                    <div aria-hidden className={styles.dropLine} data-drop-line={gap.side} />
+                  )}
+                  {renderCard(slot, {
+                    selected: selectedSet.has(slot.entry.id),
+                    several,
+                    tabStop: slot.entry.id === tabStop,
+                    dropTarget: dropTarget?.kind === 'card' && dropTarget.id === slot.entry.id,
+                    dragged: dragging?.ids.has(slot.entry.id) ?? false,
+                    position: row.index * columns + column + 1,
+                    total: entries.length,
+                  })}
+                </div>
+              ))}
+              {append && row.index === Math.floor(slots.length / columns) && (
+                // The place after the last card: the tile that adds an entry there.
+                <div className={styles.slot} data-trailing="">
                   <div
                     aria-hidden
-                    className={styles.insert}
-                    data-insert-before={slot.entry.id}
-                    title={insert.label}
-                    onClick={() => insert.onInsertBefore(slot.entry.id)}
+                    className={styles.addTile}
+                    data-add-step-tile=""
+                    // A double-click's second click, after a Delete moved this tile under the pointer, adds nothing.
+                    onClick={(event) => {
+                      if (event.detail <= 1) append.onAppend();
+                    }}
                   >
-                    <span className={styles.insertButton}>
-                      <Plus size={13} aria-hidden />
-                    </span>
+                    <Plus size={18} aria-hidden />
+                    {append.label}
                   </div>
-                )}
-                {renderCard(slot, {
-                  selected: slot.entry.id === selectedId,
-                  tabStop: slot.entry.id === tabStop,
-                  dropTarget: dropTarget?.kind === 'card' && dropTarget.id === slot.entry.id,
-                  position: row.index * columns + column + 1,
-                  total: entries.length,
-                })}
-              </div>
-            ))}
-            {append && row.index === Math.floor(slots.length / columns) && (
-              // The place after the last card: the tile that adds an entry there.
-              <div className={styles.slot} data-trailing="">
-                <div
-                  aria-hidden
-                  className={styles.addTile}
-                  data-add-step-tile=""
-                  // A double-click's second click, after a Delete moved this tile under the pointer, adds nothing.
-                  onClick={(event) => {
-                    if (event.detail <= 1) append.onAppend();
-                  }}
-                >
-                  <Plus size={18} aria-hidden />
-                  {append.label}
                 </div>
-              </div>
-            )}
-          </div>
-        ))}
+              )}
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+      {pressed && drag && (
+        <StepDragPicture
+          ref={pictureRef}
+          face={drag.picture(pressed)}
+          count={dragging?.ids.size ?? 1}
+        />
+      )}
+    </>
   );
 }
