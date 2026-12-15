@@ -7433,7 +7433,16 @@
     "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
     "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
     "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
-    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381",
+    "panels:diagram.annotations.colorWell": "22262528a541"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14869,7 +14878,16 @@
     "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
     "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
     "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
-    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381",
+    "panels:diagram.annotations.colorWell": "22262528a541"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22307,7 +22325,16 @@
     "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
     "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
     "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
-    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381",
+    "panels:diagram.annotations.colorWell": "22262528a541"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29291,7 +29318,16 @@
     "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
     "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
     "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
-    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381",
+    "panels:diagram.annotations.colorWell": "22262528a541"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36275,7 +36311,16 @@
     "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
     "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
     "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
-    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381",
+    "panels:diagram.annotations.colorWell": "22262528a541"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43711,7 +43756,16 @@
     "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
     "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
     "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
-    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381",
+    "panels:diagram.annotations.colorWell": "22262528a541"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -51147,7 +51201,16 @@
     "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
     "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
     "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
-    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381",
+    "panels:diagram.annotations.colorWell": "22262528a541"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -58131,6 +58194,15 @@
     "panels:diagram.annotate.axiomFreeKey": "182b4bd9df88",
     "panels:diagram.annotate.lineAxiom2": "4fe8b0d0e580",
     "panels:diagram.annotate.lineAxiom2Help": "d61ebe9defdc",
-    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11"
+    "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
+    "panels:diagram.annotate.refusedNoArea": "bed7900be433",
+    "panels:diagram.annotate.shadeClose": "3a70eb9a25c1",
+    "panels:diagram.annotate.shadeColor": "03d4e726aec3",
+    "panels:diagram.annotate.shadeFirst": "6b7f519514df",
+    "panels:diagram.annotate.shadeHelp": "9585bc4a267a",
+    "panels:diagram.annotate.shadeNext": "744d004de85c",
+    "panels:diagram.annotations.colorAuto": "0286249762f7",
+    "tools:diagram.toolShade": "c01576cf2381",
+    "panels:diagram.annotations.colorWell": "22262528a541"
   }
 }

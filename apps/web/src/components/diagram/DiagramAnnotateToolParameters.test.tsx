@@ -95,6 +95,56 @@ describe('DiagramAnnotateToolParameters', () => {
     expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
   });
 
+  it('offers Shade Color only for Shade: a well showing Auto, from the paper, or the colour picked in it', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    useSettingsStore.setState({ diagramAnnotateShadeColor: null });
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    const render = (tool: 'shade' | 'rectangle') =>
+      act(() =>
+        root!.render(
+          <TooltipProvider>
+            <DiagramAnnotateToolParameters tool={tool} />
+          </TooltipProvider>
+        )
+      );
+    const well = () =>
+      container!.querySelector<HTMLButtonElement>(
+        'fieldset[aria-label="Shade Color"] button[aria-label^="Shade Color:"]'
+      );
+    const reset = () =>
+      container!.querySelector<HTMLButtonElement>(
+        'fieldset[aria-label="Shade Color"] button[aria-label="Reset Shade Color to default"]'
+      );
+    render('rectangle');
+    expect(well()).toBeNull();
+    render('shade');
+    expect(well()!.getAttribute('aria-label')).toBe('Shade Color: Auto');
+    expect(reset()).toBeNull();
+    // A colour picked in the well is the next shade's, and the well shows it.
+    const picker = container!.querySelector<HTMLInputElement>(
+      'fieldset[aria-label="Shade Color"] input[type="color"]'
+    )!;
+    picker.showPicker = () => undefined;
+    act(() => well()!.click());
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(picker, '#c0d8ff');
+      picker.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(useSettingsStore.getState().diagramAnnotateShadeColor).toBe('#c0d8ff');
+    expect(well()!.textContent).toBe('#c0d8ff');
+    // Its reset, Auto again.
+    act(() => reset()!.click());
+    expect(useSettingsStore.getState().diagramAnnotateShadeColor).toBeNull();
+    expect(well()!.textContent).toBe('Auto');
+  });
+
   it('leaves line type to the permanent rail', () => {
     container = document.createElement('div');
     root = createRoot(container);

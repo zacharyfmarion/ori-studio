@@ -179,6 +179,7 @@ export type DiagramAnnotateShortcutId =
   | 'diagram.toolEnlargeFrame'
   | 'diagram.toolOval'
   | 'diagram.toolRectangle'
+  | 'diagram.toolShade'
   | 'diagram.toolXRay'
   | 'diagram.flipArc';
 
@@ -822,6 +823,9 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   // pass before merge.
   diagramShortcut('diagram.toolOval', 'Oval', { shift: true, key: 'o' }),
   diagramShortcut('diagram.toolRectangle', 'Rectangle', { key: 'r' }),
+  // G for the grey a shade lays: free in this scope, where G is otherwise
+  // only the Fold workspace's Squash, never live with it.
+  diagramShortcut('diagram.toolShade', 'Shade', { key: 'g' }),
   // X for the x-ray (Revision 3, R3-25 A): free in this scope, where X is
   // otherwise only ⌘X. Zach plans a shortcut pass before merge.
   diagramShortcut('diagram.toolXRay', 'X-Ray', { key: 'x' }),

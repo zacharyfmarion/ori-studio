@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { annotationColorLabel } from '../../diagram/annotate/annotateTools';
+import { nextColorPick } from '../../diagram/annotate/colorPicks';
 import {
   ANNOTATION_PALETTE,
   isAnnotationColor,
@@ -26,9 +27,6 @@ const CUSTOM = 'custom';
 const CUSTOM_SWATCH =
   'conic-gradient(#e03131, #e8590c, #f2c94c, #2f9e44, #1971c2, #7048e8, #e03131)';
 
-/** Each opening of the picker, numbered: every move of one pick is one change of a mark (`onChange`'s `pick`). Negative, so it never meets a text field's session. */
-let picks = 0;
-
 /**
  * The colour a solid line is drawn in (17a, RM2 of
  * `diagram-references-annotations.md`), or a label (17b): Ink — the style's arrow ink, no
@@ -36,7 +34,8 @@ let picks = 0;
  * which opens the engine's colour picker as a context menu's colour row does
  * (`ContextMenuColorItem`), the focus staying on the trigger. A colour picked
  * by hand shows as its own item, by its value, while it is the one chosen.
- * Each item is a swatch and a name, as Edit's text colour is.
+ * Each item is a swatch and a name, as Edit's text colour is. (A shade's
+ * colour is a well, `DiagramColorWell`: Auto or one colour, changed in place.)
  *
  * `rail` fills the rail's column under its Line Type; `row` is a Layers row's
  * select. `onChange` gets null for Ink, and while the picker is up, each
@@ -52,7 +51,7 @@ export function DiagramColorSelect({
   onChange,
 }: {
   value: string | null;
-  /** The style's arrow ink: Ink's swatch. */
+  /** The style's arrow ink: Ink's swatch, and where the picker starts while no colour is chosen. */
   ink: string;
   /** The select's accessible name. */
   label: string;
@@ -98,8 +97,7 @@ export function DiagramColorSelect({
           onCloseAutoFocus={(event) => {
             if (!opening.current || !input.current) return;
             opening.current = false;
-            picks -= 1;
-            pick.current = picks;
+            pick.current = nextColorPick();
             // The focus stays on the trigger: a picker leaves it on its hidden input, which owns every key (`isShortcutEditingTarget`).
             event.preventDefault();
             trigger.current?.focus({ preventScroll: true });

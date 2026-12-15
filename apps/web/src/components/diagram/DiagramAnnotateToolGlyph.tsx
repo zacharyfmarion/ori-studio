@@ -154,12 +154,13 @@ export function SolidArrowGlyph(): ReactElement {
  * themselves; the lines are their dash; the circle its ring; the right angle
  * its ∟ and square inside the two lines it marks; equal divisions the
  * template's |\|\| symbol; the callout its line and box; the star, the eye, the oval,
- * the rectangle and the x-ray the marks they draw; Rotate and Label are the app's own icons for those verbs. Every kind
+ * the rectangle and the x-ray the marks they draw, the shade an area toned; Rotate and Label are the app's own icons for
+ * those verbs. Every kind
  * has one: the return type makes a kind left out a compile error, not a
  * blank button.
  *
- * `color` is a mark's own colour: a solid line's glyph is drawn in it — a label's too (17b) — so the
- * Layers list tells one line from the next (17a). None is the icon's ink.
+ * `color` is a mark's own colour: a solid line's glyph is drawn in it — a label's too (17b), and a shade's
+ * area filled with it — so the Layers list tells one line from the next (17a). None is the icon's ink.
  */
 export function DiagramAnnotationGlyph({
   kind,
@@ -358,6 +359,18 @@ export function DiagramAnnotationGlyph({
       return (
         <Glyph>
           <rect x={3} y={5} width={14} height={10} strokeLinejoin="miter" />
+        </Glyph>
+      );
+    case 'shade':
+      // An area's corners, toned: in its own colour where it has one (the Layers row), else the icon's ink, light.
+      return (
+        <Glyph>
+          <path
+            d="M3 15.5 L9.5 3.5 L17 8.5 L13 16.5 Z"
+            fill={color ?? 'currentColor'}
+            fillOpacity={color ? 1 : 0.4}
+            strokeWidth={1.25}
+          />
         </Glyph>
       );
     case 'x-ray':
