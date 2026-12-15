@@ -90,4 +90,4 @@ one thing on every path.
 - [x] Diagram wiring: Pose view, Pose save, headless 0% capture.
 - [x] Simulator and web tests, typecheck, lint; browser check of a Simulated
   step at a shallow and a deep fold; the diagram corpus.
-- [ ] Draft PR.
+- [x] Draft PR (#820).
