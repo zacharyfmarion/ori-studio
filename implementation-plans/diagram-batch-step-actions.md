@@ -96,6 +96,7 @@ pointer is a stack of cards, as the Fold pull flow draws a merged run.
     act on one card, and a press on them would be ambiguous.
 - **Keys**, all through the shortcut registry, with no panel listeners.
   - New `diagram.extendSelectionEarlier` / `Later` on Shift+←/↑ and Shift+→/↓.
+    With nothing selected they go on from the focused card, as plain arrows do.
   - A Diagram branch for `edit.selectAll` (Cmd+A, and Edit › Select All).
   - Escape's ladder still ends by clearing the selection.
   - Delete/Backspace and Option+arrows act on the set (below).
@@ -118,13 +119,16 @@ pointer is a stack of cards, as the Fold pull flow draws a merged run.
   agree.
 - **Header.** It reads like "Steps 6–8, 10" (with "· 1 turn" when turns are
   selected), or "12 steps" past three runs. It holds two icons:
-  - Duplicate N Steps: hidden if any selected step is locked.
+  - Duplicate N Steps: hidden if any selected step or turn is locked. The
+    pane's note names them.
   - Delete N Steps.
   - The ranges come from a pure `formatStepRanges` with i18n plurals.
 - **Order: Position [6] of 28.** The field starts at the first selected step's
   number. Typing a number moves the block so its first step becomes that
   number; a split selection gathers there. Same commit, blur and Escape rules
   as today's header field (`DiagramStepHeader.tsx:62-103`).
+- **On the Page: Reset Layout.** Shown only when a selected step has a hand
+  placement.
 - **Picture: Refresh N Pictures.** It counts only the selected steps that can
   refresh: cp and fold links that are behind. References steps never refresh.
   The row is hidden when the count is 0.
@@ -132,8 +136,9 @@ pointer is a stack of cards, as the Fold pull flow draws a merged run.
     the existing `onlyPoseAgain` copy.
   - While a run is going, the row reads "Stop Refreshing (1 of 2)". It is the
     same queue as the header's "Refresh out-of-date steps", one run at a time.
-- **On the Page: Reset Layout.** Shown only when a selected step has a hand
-  placement.
+  - It is the pane's last section. When a run ends, the section can go with
+    its Stop row, and nothing slides up under a late click on Stop. The links
+    are checked in the background, as the grid's are.
 - **Left out of v1, with reasons** (D2):
   - Show as and Side: the pose controller has no `joinEntry`, so each step
     would be its own undo entry.
@@ -380,8 +385,8 @@ All paths are under `apps/web/src/` unless stated.
 
 - [x] `diagramBatchActions.ts` catalog and `useDiagramBatchActions` bindings,
       with catalog tests: hidden and blocked states, locked steps, read-only
-- [x] `DiagramBatchStepPane` with its CSS module: header, Order, Picture
-      (with the Stop state), On the Page
+- [x] `DiagramBatchStepPane` with its CSS module: header, Order, On the Page,
+      Picture (with the Stop state)
 - [x] Batch context menu: right-click keeps the set (D8)
 - [x] Keys: Shift+arrows, Cmd+A Diagram branch, Delete on the set,
       Option+arrows nudge the set; chord-uniqueness test
@@ -390,6 +395,8 @@ All paths are under `apps/web/src/` unless stated.
 - [x] i18n extract, translations for 8 locales, stamp, check
 - [x] Browser check on the Crane example: select, delete, undo, duplicate,
       refresh with Stop, Position, Reset Layout; screenshots
+- [x] Review fixes: Picture last, Shift+arrows from the focused card, a note
+      for a newer build's turns, links checked in the background
 
 ### Wave 3 — drag to reorder
 
