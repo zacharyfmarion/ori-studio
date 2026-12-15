@@ -261,7 +261,7 @@ describe('DiagramStepPanel', () => {
     expect(ids()).toEqual([first, second, third]);
   });
 
-  it('shows the primary of several without the verbs that would act on it alone', () => {
+  it('shows several selected as one selection, and one entry’s own pane again when one is', () => {
     const [first, second] = threeSteps();
     let turn = '';
     act(() => {
@@ -272,17 +272,16 @@ describe('DiagramStepPanel', () => {
       state().pressDiagramStep(first!, { toggle: false, range: false });
       state().pressDiagramStep(second!, { toggle: true, range: false });
     });
-    // The pane is the primary's, its position shown but not typed, ‹ and › still there.
-    expect(position().value).toBe('2');
-    expect(position().disabled).toBe(true);
+    // Not the primary's pane: the selection's, its verbs counting what they take.
+    expect(host!.textContent).toContain('Steps 1–2');
+    expect(position()).toBeNull();
+    expect(button('Previous Step')).toBeNull();
     expect(button('Duplicate Step')).toBeNull();
-    expect(button('Delete Step')).toBeNull();
-    expect(button('Previous Step')).not.toBeNull();
-    // A turn as the primary of several: its moves and Delete are not offered either.
+    expect(button('Duplicate 2 Steps')).not.toBeNull();
     act(() => state().pressDiagramStep(turn, { toggle: true, range: false }));
-    expect(host!.textContent).toContain('Between steps 1 and 2');
-    expect(host!.querySelector('[role="group"][aria-label="Turn actions"]')).toBeNull();
-    // One selected again: every verb is back.
+    expect(host!.textContent).toContain('Steps 1–2 · 1 turn');
+    expect(button('Delete 2 Steps and 1 Turn')).not.toBeNull();
+    // One selected again: its own pane, every verb back.
     act(() => state().pressDiagramStep(turn, { toggle: false, range: false }));
     expect(host!.querySelector('[role="group"][aria-label="Turn actions"]')).not.toBeNull();
     act(() => state().pressDiagramStep(second!, { toggle: false, range: false }));

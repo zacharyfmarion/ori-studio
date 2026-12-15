@@ -1,0 +1,110 @@
+import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  DIAGRAM_ACTION_ICONS,
+  hasDiagramActionIcon,
+} from '../../diagram/actions/diagramActionIcons';
+import { diagramStepCommand, type DiagramStepCommand } from '../../diagram/actions/diagramActions';
+import { useDiagramBatchActions } from '../../diagram/useDiagramBatchActions';
+import { ActionList, type ActionListItem } from '../ui/ActionList';
+import { CollapsibleSection } from '../ui/CollapsibleSection';
+import { FieldRow } from '../ui/fieldRows';
+import { DiagramHeaderVerb, DiagramPaneHeader, DiagramStepPosition } from './DiagramStepHeader';
+import styles from './DiagramBatchStepPane.module.css';
+
+/** A verb as a pane row draws it. */
+function row(command: DiagramStepCommand): ActionListItem[] {
+  if (!hasDiagramActionIcon(command.id)) return [];
+  return [
+    {
+      id: command.id,
+      label: command.label,
+      icon: DIAGRAM_ACTION_ICONS[command.id],
+      disabled: command.disabled,
+      hint: command.hint,
+      ...(command.danger ? { tone: 'danger' as const } : {}),
+      run: command.run,
+    },
+  ];
+}
+
+/**
+ * The Step pane with several steps and turns selected
+ * (`implementation-plans/diagram-batch-step-actions.md`): what is selected,
+ * "Steps 6–8, 10", and the verbs that act on them all, from the batch catalog
+ * (`useDiagramBatchActions`) the batch menu and the keys read too. Its header
+ * is the one-step pane's, with Duplicate and Delete named for what they take;
+ * Order moves the selection so its first step is the number typed, a split
+ * selection gathered there; Picture refreshes the selected steps that are
+ * behind, or stops the refresh going; On the Page takes back their hand
+ * placement. A verb that cannot act is not offered (D2), and a section with
+ * none is left out.
+ */
+export function DiagramBatchStepPane() {
+  const { t } = useTranslation();
+  const batch = useDiagramBatchActions();
+  const positionId = useId();
+  if (!batch) return null;
+  const command = (id: Parameters<typeof diagramStepCommand>[1]) =>
+    diagramStepCommand(batch.actions, id);
+  const duplicate = command('duplicate');
+  const remove = command('delete');
+  // While a run goes, its Stop is the row; else Refresh, when anything is behind.
+  const picture = command('stop-refreshing') ?? command('refresh-picture');
+  const resetLayout = command('reset-layout');
+  const { position } = batch;
+
+  return (
+    <>
+      <DiagramPaneHeader
+        title={
+          <span className={styles.title} title={batch.title}>
+            {batch.title}
+          </span>
+        }
+      >
+        {duplicate && <DiagramHeaderVerb command={duplicate} />}
+        {remove && <DiagramHeaderVerb command={remove} />}
+      </DiagramPaneHeader>
+      <div className="panel-body">
+        {batch.lockedNote !== null && <p className={styles.note}>{batch.lockedNote}</p>}
+        {position && (
+          <CollapsibleSection title={t('panels:diagram.batch.order', 'Order')}>
+            <FieldRow
+              label={t('panels:diagram.batch.position', 'Position')}
+              htmlFor={positionId}
+              kind="input"
+              disabled={position.disabled}
+              title={position.hint}
+              divider={false}
+            >
+              <DiagramStepPosition
+                id={positionId}
+                number={position.number}
+                count={position.count}
+                disabled={position.disabled}
+                onMoveTo={position.moveTo}
+              />
+            </FieldRow>
+          </CollapsibleSection>
+        )}
+        {picture && (
+          <CollapsibleSection title={t('panels:diagram.stepPane.picture', 'Picture')}>
+            <ActionList
+              aria-label={t('panels:diagram.picture.verbs', 'Picture actions')}
+              groups={[row(picture)]}
+            />
+          </CollapsibleSection>
+        )}
+        {resetLayout && (
+          <CollapsibleSection title={t('panels:diagram.actions.groups.page', 'On the Page')}>
+            <ActionList
+              aria-label={t('panels:diagram.batch.pageActions', 'Page actions')}
+              groups={[row(resetLayout)]}
+            />
+          </CollapsibleSection>
+        )}
+      </div>
+    </>
+  );
+}

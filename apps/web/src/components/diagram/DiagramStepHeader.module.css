@@ -1,7 +1,8 @@
 /*
- * The Step pane's first row (DiagramStepHeader.tsx): "Step [N] of M" with N a
- * field, and the step's verbs. The pane's own header line, so it takes the
- * section rule under it.
+ * The Step pane's first row (DiagramStepHeader.tsx): what the pane is about —
+ * "Step [N] of M" with N a field, or a selection's name — and its verbs. The
+ * pane's own header line, so it takes the section rule under it. The batch
+ * pane's header and its Position are these too.
  */
 .header {
   display: flex;
@@ -12,15 +13,26 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+/* The header's type: the title, and a step's position wherever it is shown. */
+.title,
 .position {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
   color: var(--text-primary);
   font-size: 0.8rem;
   font-weight: 650;
   white-space: nowrap;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.position {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .field {
