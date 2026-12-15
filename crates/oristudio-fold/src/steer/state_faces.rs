@@ -28,7 +28,12 @@
 //!   on, so an Apply that changed nothing is the state's order;
 //! - **back from it**, Apply's relations as seeds over the state's faces
 //!   ([`StateFaces::seeds`]): every overlapping pair of state faces, one in
-//!   each Edit face of a relation, fixed as the dialog chose it.
+//!   each Edit face of a relation, fixed as the dialog chose it;
+//! - **held in it**, when the state is a fold's previewed order and the
+//!   dialog offers only the pairs the fold leaves to choose
+//!   ([`StateFaces::held_relations`],
+//!   `implementation-plans/fold-order-constraints.md`): every other pair of
+//!   Edit faces, as the state orders it.
 //!
 //! **Ori Studio original work**, beside the ports: it reads both through
 //! their public accessors and changes neither.
@@ -151,9 +156,60 @@ impl StateFaces {
         unordered: &Unordered,
         order: &LayerOrder,
     ) -> Result<Vec<HierarchyRelation>, FacesDiffer> {
+        let pairs = self.edit_orders(
+            unordered,
+            order,
+            |upper, lower| layer.shares_subface(upper, lower),
+            |_| false,
+        )?;
+        Ok(relations_of(pairs.into_iter()))
+    }
+
+    /// The relations the dialog holds when it opens on a fold's order and
+    /// offers only the pairs the fold leaves to choose
+    /// (`implementation-plans/fold-order-constraints.md`): `order`, over the
+    /// state's faces, as Oriedita's relations over `layer`'s (as
+    /// [`Self::oriedita_relations`] gives them), for each pair of Edit faces
+    /// the dialog's solver orders that holds an overlapping pair of state
+    /// faces `free` does not name, or that shares no Oriedita subface, which
+    /// the dialog cannot draw and its Apply never hands back. A pair of Edit
+    /// faces whose every pair is free stays open. `free` is asked of each
+    /// ordered pair of state faces, upper first. Refused as
+    /// [`Self::oriedita_relations`] is when the state orders one pair of Edit
+    /// faces both ways.
+    pub fn held_relations(
+        &self,
+        layer: &LayerSource,
+        unordered: &Unordered,
+        order: &LayerOrder,
+        free: impl Fn(FaceId, FaceId) -> bool,
+    ) -> Result<Vec<HierarchyRelation>, FacesDiffer> {
+        let pairs = self.edit_orders(
+            unordered,
+            order,
+            |upper, lower| layer.problem().is_variable(upper, lower),
+            |r| !free(r.upper_face, r.lower_face),
+        )?;
+        Ok(relations_of(pairs.into_iter().filter(|&((lo, hi), o)| {
+            o.decided || !layer.shares_subface(lo, hi)
+        })))
+    }
+
+    /// `order`, over the state's faces, per pair of Edit faces `takes` (lower
+    /// index first): which one is upper, as Oriedita reads it (upper nearer a
+    /// viewer of the starting face's front), and whether `decided` holds for
+    /// any of its ordered pairs of state faces. Refused when the state orders
+    /// one of them both ways, which Oriedita's one relation per pair cannot
+    /// say.
+    fn edit_orders(
+        &self,
+        unordered: &Unordered,
+        order: &LayerOrder,
+        takes: impl Fn(FaceId, FaceId) -> bool,
+        decided: impl Fn(&OrieditaRelation) -> bool,
+    ) -> Result<BTreeMap<(FaceId, FaceId), EditOrder>, FacesDiffer> {
         let start_front_up = unordered.isometry(self.start).is_some_and(|t| t.front_up());
-        // Each Edit pair, lower index first, and whether that one is upper.
-        let mut pairs: BTreeMap<(FaceId, FaceId), bool> = BTreeMap::new();
+        let mut pairs: BTreeMap<(FaceId, FaceId), EditOrder> = BTreeMap::new();
         for r in order.to_oriedita(start_front_up) {
             let (Some(upper), Some(lower)) = (
                 self.edit_face(unordered, r.upper_face),
@@ -161,7 +217,7 @@ impl StateFaces {
             ) else {
                 continue;
             };
-            if upper == lower || !layer.shares_subface(upper, lower) {
+            if upper == lower || !takes(upper, lower) {
                 continue;
             }
             let (key, lo_upper) = if upper < lower {
@@ -169,27 +225,16 @@ impl StateFaces {
             } else {
                 ((lower, upper), false)
             };
-            if pairs
-                .insert(key, lo_upper)
-                .is_some_and(|was| was != lo_upper)
-            {
+            let decided = decided(&r);
+            let pair = pairs.entry(key).or_insert(EditOrder { lo_upper, decided });
+            if pair.lo_upper != lo_upper {
                 return Err(FacesDiffer::Interleaved {
                     faces: [key.0, key.1],
                 });
             }
+            pair.decided |= decided;
         }
-        let mut relations: Vec<HierarchyRelation> = pairs
-            .into_iter()
-            .map(|((lo, hi), lo_upper)| {
-                let (upper, lower) = if lo_upper { (lo, hi) } else { (hi, lo) };
-                HierarchyRelation {
-                    upper_face: upper.0 as usize,
-                    lower_face: lower.0 as usize,
-                }
-            })
-            .collect();
-        relations.sort_by_key(|r| (r.upper_face, r.lower_face));
-        Ok(relations)
+        Ok(pairs)
     }
 
     /// Relations over Edit's faces, `[upper, lower]` as the dialog's Apply
@@ -226,6 +271,33 @@ impl StateFaces {
     pub fn look(&self, unordered: &Unordered, frame: &KernelFrame) -> ImportedLook {
         look_of(unordered, self.start, |p| frame.to_sheet(p))
     }
+}
+
+/// One pair of Edit faces as a state orders it ([`StateFaces::edit_orders`]).
+#[derive(Debug, Clone, Copy)]
+struct EditOrder {
+    /// The pair's lower index is the upper face.
+    lo_upper: bool,
+    /// Some ordered pair of state faces in it is decided.
+    decided: bool,
+}
+
+/// Pairs of Edit faces, lower index first, as Oriedita's relations, sorted
+/// by upper face, then lower.
+fn relations_of(
+    pairs: impl Iterator<Item = ((FaceId, FaceId), EditOrder)>,
+) -> Vec<HierarchyRelation> {
+    let mut relations: Vec<HierarchyRelation> = pairs
+        .map(|((lo, hi), order)| {
+            let (upper, lower) = if order.lo_upper { (lo, hi) } else { (hi, lo) };
+            HierarchyRelation {
+                upper_face: upper.0 as usize,
+                lower_face: lower.0 as usize,
+            }
+        })
+        .collect();
+    relations.sort_by_key(|r| (r.upper_face, r.lower_face));
+    relations
 }
 
 /// The position of the state face `id` among the parts' faces.

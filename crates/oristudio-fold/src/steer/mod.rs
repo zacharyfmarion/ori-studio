@@ -79,7 +79,8 @@ pub use solutions::{
     StepDirection, Stepped, Tally,
 };
 pub use source::{
-    LAYER_ORDER_MAX_STACKED_TRIPLES, LayerSource, PaperFrame, SourceRefusal, ToleranceCause,
+    LAYER_ORDER_MAX_STACKED_TRIPLES, LayerSource, NotAPair, PaperFrame, SourceRefusal,
+    ToleranceCause,
 };
 pub use stacks::{ChangedSpots, Stacks, ViewSide};
 pub use state_faces::StateFaces;

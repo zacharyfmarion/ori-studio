@@ -62,7 +62,9 @@ use oristudio_layer_order::{
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::complete::{self, CompletionLimits, CompletionRefusal, CompletionSession, FixedPair};
+use crate::complete::{
+    self, CompletionLimits, CompletionRefusal, CompletionSession, FixedKind, FixedPair,
+};
 use crate::numerics::TOL;
 use crate::pattern::FaceId;
 
@@ -173,6 +175,15 @@ impl PaperFrame {
     fn kernel_to_sheet(&self, p: KernelPoint) -> [f64; 2] {
         self.to_sheet([p.x, p.y])
     }
+}
+
+/// A relation [`LayerSource::hold`] refuses: faces `upper` and `lower`
+/// (Oriedita's indices) are no pair the solver orders. The host's mistake.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("faces {upper} and {lower} are not a pair the solver orders")]
+pub struct NotAPair {
+    pub upper: usize,
+    pub lower: usize,
 }
 
 /// Why a [`FoldSource`] cannot be ordered here. Faces are Oriedita's indices
@@ -300,6 +311,9 @@ pub struct LayerSource {
     view: FoldedView,
     problem: ConstraintProblem,
     letters: Vec<FixedPair>,
+    /// The orders the host has decided ([`LayerSource::hold`]), seeded
+    /// beside the letters.
+    held: Vec<FixedPair>,
     /// Per face, its ring on the unfolded sheet in the solver's frame,
     /// counter-clockwise.
     paper: Vec<Vec<[f64; 2]>>,
@@ -314,6 +328,7 @@ impl fmt::Debug for LayerSource {
             .field("folds", &self.view.edges().len())
             .field("pairs", &self.problem.variables().len())
             .field("letters", &self.letters.len())
+            .field("held", &self.held.len())
             .finish_non_exhaustive()
     }
 }
@@ -386,9 +401,47 @@ impl LayerSource {
             view,
             problem,
             letters,
+            held: Vec::new(),
             paper,
             shared,
         })
+    }
+
+    /// Hold `relations`, `[upper, lower]` over these faces in Oriedita's
+    /// frame (the solver's above, see the module docs): orders the host has
+    /// decided and the dialog must keep, such as everything but the pairs a
+    /// Fold step leaves to choose
+    /// (`implementation-plans/fold-order-constraints.md`). They are seeded
+    /// beside the letters, so a session forces them: never open, never a
+    /// constraint's subject or object, and kept by every order it shows,
+    /// steps to or counts. A relation that names no pair the solver orders
+    /// (a face out of range, a face against itself, faces that do not
+    /// overlap) is refused, holding none of them; one that clashes with the
+    /// letters or another is the session's refusal when it opens.
+    pub fn hold(&mut self, relations: &[HierarchyRelation]) -> Result<(), NotAPair> {
+        let faces = self.view.faces().len();
+        let held = relations
+            .iter()
+            .map(|r| {
+                let (upper, lower) = (r.upper_face, r.lower_face);
+                let pair = (upper < faces && lower < faces)
+                    .then(|| (FaceId(upper as u32), FaceId(lower as u32)))
+                    .filter(|&(upper, lower)| self.problem.is_variable(upper, lower));
+                pair.map(|(upper, lower)| FixedPair {
+                    upper,
+                    lower,
+                    kind: FixedKind::Seed,
+                })
+                .ok_or(NotAPair { upper, lower })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.held.extend(held);
+        Ok(())
+    }
+
+    /// The orders [`Self::hold`] holds, as seeds.
+    pub fn held_seeds(&self) -> &[FixedPair] {
+        &self.held
     }
 
     /// What the host folded, as it sent it.
@@ -424,13 +477,17 @@ impl LayerSource {
         &self.letters
     }
 
-    /// A completion session over the letters: what they force, and a first
-    /// order.
+    /// A completion session over the letters and the held orders: what they
+    /// force, and a first order.
     pub fn session(
         &self,
         limits: &CompletionLimits,
     ) -> Result<CompletionSession, CompletionRefusal> {
-        CompletionSession::open(&self.view, &self.problem, &self.letters, limits)
+        if self.held.is_empty() {
+            return CompletionSession::open(&self.view, &self.problem, &self.letters, limits);
+        }
+        let fixed: Vec<FixedPair> = self.letters.iter().chain(&self.held).copied().collect();
+        CompletionSession::open(&self.view, &self.problem, &fixed, limits)
     }
 
     /// Whether faces `a` and `b` share an Oriedita subface: the pairs Edit's
