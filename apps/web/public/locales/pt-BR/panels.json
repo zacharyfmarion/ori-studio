@@ -1093,6 +1093,17 @@
       "xRayNoLayers": "Esta imagem não tem camadas para ver em raio X",
       "xRayNothing": "Não há nada para tirar nesta janela"
     },
+    "batch": {
+      "step": "Passo {{number}}",
+      "stepCount_one": "{{count}} passo",
+      "stepCount_many": "{{count}} passos",
+      "stepCount_other": "{{count}} passos",
+      "steps": "Passos {{ranges}}",
+      "stepsAndTurns": "{{steps}} · {{turns}}",
+      "turnCount_one": "{{count}} virada",
+      "turnCount_many": "{{count}} viradas",
+      "turnCount_other": "{{count}} viradas"
+    },
     "card": {
       "areaChanged": "Área alterada",
       "badgeCreasePattern": "Padrão de vincos",

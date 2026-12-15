@@ -1013,6 +1013,13 @@
       "xRayNoLayers": "この図には透視できる層がありません",
       "xRayNothing": "この窓には取り除くものがありません"
     },
+    "batch": {
+      "step": "ステップ {{number}}",
+      "stepCount_other": "{{count}} ステップ",
+      "steps": "ステップ {{ranges}}",
+      "stepsAndTurns": "{{steps}} · {{turns}}",
+      "turnCount_other": "回し方 {{count}} 件"
+    },
     "card": {
       "areaChanged": "範囲変更あり",
       "badgeCreasePattern": "展開図",

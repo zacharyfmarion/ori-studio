@@ -1093,6 +1093,17 @@
       "xRayNoLayers": "Esta imagen no tiene capas que ver con rayos X",
       "xRayNothing": "No hay nada que quitar en esta ventana"
     },
+    "batch": {
+      "step": "Paso {{number}}",
+      "stepCount_one": "{{count}} paso",
+      "stepCount_many": "{{count}} pasos",
+      "stepCount_other": "{{count}} pasos",
+      "steps": "Pasos {{ranges}}",
+      "stepsAndTurns": "{{steps}} · {{turns}}",
+      "turnCount_one": "{{count}} vuelta",
+      "turnCount_many": "{{count}} vueltas",
+      "turnCount_other": "{{count}} vueltas"
+    },
     "card": {
       "areaChanged": "El área cambió",
       "badgeCreasePattern": "Patrón de pliegues",

@@ -1013,6 +1013,13 @@
       "xRayNoLayers": "이 그림에는 투시할 층이 없습니다",
       "xRayNothing": "이 창에는 걷어 낼 것이 없습니다"
     },
+    "batch": {
+      "step": "{{number}}단계",
+      "stepCount_other": "단계 {{count}}개",
+      "steps": "{{ranges}}단계",
+      "stepsAndTurns": "{{steps}} · {{turns}}",
+      "turnCount_other": "뒤집기·회전 {{count}}개"
+    },
     "card": {
       "areaChanged": "영역 변경됨",
       "badgeCreasePattern": "전개도",

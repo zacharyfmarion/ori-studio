@@ -7380,7 +7380,14 @@
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
     "panels:diagram.pose.handPulled": "0c46aedeb248",
-    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
+    "panels:diagram.batch.step": "74af848b3052",
+    "panels:diagram.batch.stepCount_one": "1279bde5d84e",
+    "panels:diagram.batch.stepCount_other": "bfc14f85bd75",
+    "panels:diagram.batch.steps": "5547aad8d726",
+    "panels:diagram.batch.stepsAndTurns": "bf2e68c388bc",
+    "panels:diagram.batch.turnCount_one": "3cb507ab1ab5",
+    "panels:diagram.batch.turnCount_other": "4eecf7a454d1"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14763,7 +14770,14 @@
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
     "panels:diagram.pose.handPulled": "0c46aedeb248",
-    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
+    "panels:diagram.batch.step": "74af848b3052",
+    "panels:diagram.batch.stepCount_one": "1279bde5d84e",
+    "panels:diagram.batch.stepCount_other": "bfc14f85bd75",
+    "panels:diagram.batch.steps": "5547aad8d726",
+    "panels:diagram.batch.stepsAndTurns": "bf2e68c388bc",
+    "panels:diagram.batch.turnCount_one": "3cb507ab1ab5",
+    "panels:diagram.batch.turnCount_other": "4eecf7a454d1"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22148,7 +22162,14 @@
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
     "panels:diagram.pose.handPulled": "0c46aedeb248",
-    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
+    "panels:diagram.batch.step": "74af848b3052",
+    "panels:diagram.batch.stepCount_one": "1279bde5d84e",
+    "panels:diagram.batch.stepCount_other": "bfc14f85bd75",
+    "panels:diagram.batch.steps": "5547aad8d726",
+    "panels:diagram.batch.stepsAndTurns": "bf2e68c388bc",
+    "panels:diagram.batch.turnCount_one": "3cb507ab1ab5",
+    "panels:diagram.batch.turnCount_other": "4eecf7a454d1"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29088,7 +29109,12 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
     "panels:diagram.pose.handPulled": "0c46aedeb248",
-    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
+    "panels:diagram.batch.step": "74af848b3052",
+    "panels:diagram.batch.stepCount_other": "bfc14f85bd75",
+    "panels:diagram.batch.steps": "5547aad8d726",
+    "panels:diagram.batch.stepsAndTurns": "bf2e68c388bc",
+    "panels:diagram.batch.turnCount_other": "4eecf7a454d1"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36028,7 +36054,12 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
     "panels:diagram.pose.handPulled": "0c46aedeb248",
-    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
+    "panels:diagram.batch.step": "74af848b3052",
+    "panels:diagram.batch.stepCount_other": "bfc14f85bd75",
+    "panels:diagram.batch.steps": "5547aad8d726",
+    "panels:diagram.batch.stepsAndTurns": "bf2e68c388bc",
+    "panels:diagram.batch.turnCount_other": "4eecf7a454d1"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43411,7 +43442,14 @@
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
     "panels:diagram.pose.handPulled": "0c46aedeb248",
-    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
+    "panels:diagram.batch.step": "74af848b3052",
+    "panels:diagram.batch.stepCount_one": "1279bde5d84e",
+    "panels:diagram.batch.stepCount_other": "bfc14f85bd75",
+    "panels:diagram.batch.steps": "5547aad8d726",
+    "panels:diagram.batch.stepsAndTurns": "bf2e68c388bc",
+    "panels:diagram.batch.turnCount_one": "3cb507ab1ab5",
+    "panels:diagram.batch.turnCount_other": "4eecf7a454d1"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -50794,7 +50832,14 @@
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
     "panels:diagram.pose.handPulled": "0c46aedeb248",
-    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
+    "panels:diagram.batch.step": "74af848b3052",
+    "panels:diagram.batch.stepCount_one": "1279bde5d84e",
+    "panels:diagram.batch.stepCount_other": "bfc14f85bd75",
+    "panels:diagram.batch.steps": "5547aad8d726",
+    "panels:diagram.batch.stepsAndTurns": "bf2e68c388bc",
+    "panels:diagram.batch.turnCount_one": "3cb507ab1ab5",
+    "panels:diagram.batch.turnCount_other": "4eecf7a454d1"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -57734,6 +57779,11 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
     "panels:diagram.pose.handPulled": "0c46aedeb248",
-    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec"
+    "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
+    "panels:diagram.batch.step": "74af848b3052",
+    "panels:diagram.batch.stepCount_other": "bfc14f85bd75",
+    "panels:diagram.batch.steps": "5547aad8d726",
+    "panels:diagram.batch.stepsAndTurns": "bf2e68c388bc",
+    "panels:diagram.batch.turnCount_other": "4eecf7a454d1"
   }
 }

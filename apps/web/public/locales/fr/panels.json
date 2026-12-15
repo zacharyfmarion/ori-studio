@@ -1093,6 +1093,17 @@
       "xRayNoLayers": "Cette image n’a pas de couches à voir aux rayons X",
       "xRayNothing": "Rien à retirer dans cette fenêtre"
     },
+    "batch": {
+      "step": "Étape {{number}}",
+      "stepCount_one": "{{count}} étape",
+      "stepCount_many": "{{count}} étapes",
+      "stepCount_other": "{{count}} étapes",
+      "steps": "Étapes {{ranges}}",
+      "stepsAndTurns": "{{steps}} · {{turns}}",
+      "turnCount_one": "{{count}} mouvement",
+      "turnCount_many": "{{count}} mouvements",
+      "turnCount_other": "{{count}} mouvements"
+    },
     "card": {
       "areaChanged": "Zone modifiée",
       "badgeCreasePattern": "Patron de plis",

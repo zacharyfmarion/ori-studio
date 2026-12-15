@@ -1133,6 +1133,19 @@
       "xRayNoLayers": "На этом рисунке нет слоёв для рентгена",
       "xRayNothing": "В этом окне нечего снимать"
     },
+    "batch": {
+      "step": "Шаг {{number}}",
+      "stepCount_one": "{{count}} шаг",
+      "stepCount_few": "{{count}} шага",
+      "stepCount_many": "{{count}} шагов",
+      "stepCount_other": "{{count}} шага",
+      "steps": "Шаги {{ranges}}",
+      "stepsAndTurns": "{{steps}} · {{turns}}",
+      "turnCount_one": "{{count}} переворот",
+      "turnCount_few": "{{count}} переворота",
+      "turnCount_many": "{{count}} переворотов",
+      "turnCount_other": "{{count}} переворота"
+    },
     "card": {
       "areaChanged": "Область изменилась",
       "badgeCreasePattern": "Паттерн складок",

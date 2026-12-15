@@ -1053,6 +1053,15 @@
       "xRayNoLayers": "Dieses Bild hat keine Lagen zum Durchleuchten",
       "xRayNothing": "In diesem Fenster ist nichts abzutragen"
     },
+    "batch": {
+      "step": "Schritt {{number}}",
+      "stepCount_one": "{{count}} Schritt",
+      "stepCount_other": "{{count}} Schritte",
+      "steps": "Schritte {{ranges}}",
+      "stepsAndTurns": "{{steps}} · {{turns}}",
+      "turnCount_one": "{{count}} Wendung",
+      "turnCount_other": "{{count}} Wendungen"
+    },
     "card": {
       "areaChanged": "Bereich geändert",
       "badgeCreasePattern": "Faltmuster",

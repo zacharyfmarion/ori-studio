@@ -1053,6 +1053,15 @@
       "xRayNoLayers": "This picture has no layers to x-ray",
       "xRayNothing": "Nothing to take away in this window"
     },
+    "batch": {
+      "step": "Step {{number}}",
+      "stepCount_one": "{{count}} step",
+      "stepCount_other": "{{count}} steps",
+      "steps": "Steps {{ranges}}",
+      "stepsAndTurns": "{{steps}} · {{turns}}",
+      "turnCount_one": "{{count}} turn",
+      "turnCount_other": "{{count}} turns"
+    },
     "card": {
       "areaChanged": "Area changed",
       "badgeCreasePattern": "Crease pattern",
