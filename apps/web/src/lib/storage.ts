@@ -102,6 +102,11 @@ export const STORAGE_KEYS = {
    * `white`, an outline. Absent, or anything else, means filled.
    */
   diagramAnnotateStarFill: 'diagram-annotate-star-fill',
+  /**
+   * The colour Annotate's Shade tool lays: a `#rrggbb` string. Absent, or
+   * anything else, means Auto — worked out from the diagram's paper.
+   */
+  diagramAnnotateShadeColor: 'diagram-annotate-shade-color',
   diagramAnnotateCircleMode: 'diagram-annotate-circle-mode',
   /**
    * How the Line tool locates its line: `free`, by its two ends, or by an

@@ -126,6 +126,7 @@ import {
   isPointKind,
   moveAnnotation,
   moveAnnotationEnd,
+  moveShadeCorner,
   moveLabelWords,
   placedByClick,
   rightAngleAt,
@@ -536,6 +537,7 @@ export function useAnnotateCanvas({
   const lineType = useSettingsStore((state) => state.diagramAnnotateLineType);
   // The colour it draws a solid line in (17a).
   const lineColor = useSettingsStore((state) => state.diagramAnnotateLineColor);
+  const shadeColor = useSettingsStore((state) => state.diagramAnnotateShadeColor);
   // The style the Label tool sets its text in (17b).
   const textStyle = useSettingsStore((state) => state.diagramAnnotateTextStyle);
   const circleMode = useSettingsStore((state) => state.diagramAnnotateCircleMode);
@@ -749,8 +751,8 @@ export function useAnnotateCanvas({
   }, [coarse, layout, screenPerUnit, style]);
 
   /**
-   * The Angle Bisector's and the equal-angle mark's picks (15b), while one of them is in hand, and the Line tool's
-   * while it locates its line by an axiom.
+   * The Angle Bisector's and the equal-angle mark's picks (15b), and the Shade's corners, while one of them is in hand,
+   * and the Line tool's while it locates its line by an axiom.
    */
   const picker = usePickTool({
     step,
@@ -760,6 +762,7 @@ export function useAnnotateCanvas({
     lineMode,
     lineType,
     lineColor,
+    shadeColor,
     readOnly,
     snapContext,
     showSnap,
@@ -1027,6 +1030,8 @@ export function useAnnotateCanvas({
               : undefined;
           if (
             grip.part === 'corner' ||
+            // A shade's corner lands where it snaps, as it was laid.
+            grip.part === 'point' ||
             anchor ||
             ((grip.part === 'from' || grip.part === 'to') && snapsEnd(original.kind, grip.part))
           ) {
@@ -1156,9 +1161,9 @@ export function useAnnotateCanvas({
         event.preventDefault();
         return;
       }
-      // A pick, on the press: the Angle Bisector's, or the equal-angle mark's (15b) — or, with the Line tool locating
-      // its line by an axiom, the axiom's points and lines.
-      if (picker.press(at, isPrimaryModifier(event))) {
+      // A pick, on the press: the Angle Bisector's, the equal-angle mark's (15b) or a shade's corner, whose double press
+      // closes it — or, with the Line tool locating its line by an axiom, the axiom's points and lines.
+      if (picker.press(at, isPrimaryModifier(event), count.count)) {
         event.preventDefault();
         return;
       }
@@ -1402,6 +1407,9 @@ export function useAnnotateCanvas({
           shift: keys.shift,
           alt: keys.alt,
         });
+      case 'point':
+        // A shade's corner, where it landed: its other corners stay.
+        return moveShadeCorner(annotation, grip.point, at);
     }
   };
 

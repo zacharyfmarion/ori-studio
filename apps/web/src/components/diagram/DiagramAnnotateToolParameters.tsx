@@ -10,6 +10,7 @@ import { lineModeLabel } from '../../fold/tools/foldLineModes';
 import { useSettingsStore } from '../../store/settingsStore';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
+import { DiagramShadeColorControl } from './DiagramShadeColorControl';
 import { DiagramStarFillControl } from './DiagramStarFillControl';
 import { DiagramTextStyleControl } from './DiagramTextStyleControl';
 import styles from './DiagramAnnotateToolParameters.module.css';
@@ -29,6 +30,7 @@ function Parameter({ parameter }: { parameter: AnnotateToolParameter }) {
     'circle-mode': t('panels:diagram.annotate.circleMode', 'Draw circle'),
     // Fold's word for the same choice.
     'line-mode': t('tools:fold.window.lineMode', 'Locate line'),
+    'shade-color': t('panels:diagram.annotate.shadeColor', 'Shade Color'),
   };
   const label = labels[parameter];
   const controls = {
@@ -36,6 +38,7 @@ function Parameter({ parameter }: { parameter: AnnotateToolParameter }) {
     'star-fill': <DiagramStarFillControl label={label} disabled={false} />,
     'circle-mode': <CircleModeControl label={label} />,
     'line-mode': <LineModeControl label={label} />,
+    'shade-color': <DiagramShadeColorControl label={label} disabled={false} />,
   };
   return (
     <fieldset className={styles.parameter} aria-label={label}>

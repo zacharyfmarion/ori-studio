@@ -495,13 +495,22 @@ describe('Flip Horizontal and Flip Vertical (Zach, 2026-10-05)', () => {
       offersAnnotationAction('flip-horizontal', of('a', kind))
     );
     // A star has no Flip, as a circle has none: its turn is its box's; nor has an oval or a rectangle, whose flip
-    // is only a turn its handles make, as an enlarge area has none; nor an x-ray's window, a circle (Revision 3).
+    // is only a turn its handles make, as an enlarge area has none; nor an x-ray's window, a circle (Revision 3);
+    // nor a shade, which tones the area its corners are on.
     expect(flips).toEqual(
       ANNOTATION_KINDS.filter(
         (kind) =>
-          !['turn-over', 'label', 'circle', 'star', 'zoom', 'oval', 'rectangle', 'x-ray'].includes(
-            kind
-          )
+          ![
+            'turn-over',
+            'label',
+            'circle',
+            'star',
+            'zoom',
+            'oval',
+            'rectangle',
+            'x-ray',
+            'shade',
+          ].includes(kind)
       )
     );
     const actions = buildAnnotationActions(

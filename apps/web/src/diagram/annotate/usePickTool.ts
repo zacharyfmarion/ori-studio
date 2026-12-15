@@ -22,12 +22,14 @@ import {
 import { stepReach } from '../zoom/zoomModel';
 import { ANGLE_BISECTOR, isPickTool, LINE_TOOL, type AnnotateTool } from './annotateTools';
 import { placeOnGuide, placePoint, snapOutcome, type SnapContext } from './annotateSnap';
+import { annotationEventDetail } from './annotationEventKind';
 import {
   angleMarkAt,
   cleanAnnotation,
   isDegenerate,
   MIN_ANNOTATION_LENGTH,
   withColor,
+  withShadeCorners,
   type PicturePoint,
 } from './annotationModel';
 import {
@@ -52,6 +54,7 @@ import { setPickProgress, type AngleMarkStep, type PickProgress } from './pickPr
 import { nearestLine } from './nearestLine';
 import { guideAcross, type DrawnGuide, type GuideLine } from './pictureGeometry';
 import type { SnapTarget } from './pictureSnap';
+import { closesShade, shadePress, shadePreview, shadeStep, shadeUnpick } from './shadePicks';
 
 /**
  * What the next pick takes: a point; a line; either, the point first (the
@@ -119,20 +122,42 @@ export interface PickPreview {
    * while the pointer looks for the last of them.
    */
   guide: DrawnGuide | null;
+  /**
+   * A shade's edges: through the corners laid and on to where a press would
+   * lay the next, or round them, closed, where it would close the shade.
+   */
+  outline?: { points: readonly PicturePoint[]; closed: boolean } | null;
 }
 
 const NO_PREVIEW: PickPreview = { points: [], lines: [], hovered: null, guide: null };
 
+/** A shade laid on `corners`, in `color` — null for Auto. */
+function shadeOn(
+  id: string,
+  corners: readonly PicturePoint[],
+  color: string | null
+): KnownDiagramAnnotation {
+  const first = corners[0]!;
+  return withColor(
+    withShadeCorners(
+      { id, kind: 'shade', from: [first[0], first[1]], to: [first[0], first[1]] },
+      corners
+    ),
+    color
+  );
+}
+
 /**
  * Annotate's pick tools (15b): the Angle Bisector — Edit's, on the picture
- * (`angleBisector.ts`) — and the equal-angle mark put down on its own, three
- * points: an arm, the vertex, the other arm. Each press is a pick: a point,
- * snapped as a circle's centre is (⌘ puts it down freely), or a line of the
- * picture or one drawn on it under the press. The canvas hands a press here
- * while one of them is in hand; this keeps the picks, shows them and what the
- * next press would draw, takes the last back for Escape, and puts the
- * annotations down — the bisector's line, in the rail's line type, and its
- * mark — as one undo step.
+ * (`angleBisector.ts`) — the equal-angle mark put down on its own, three
+ * points: an arm, the vertex, the other arm, and the Shade, a point at each
+ * corner of the area it tones (`shadePicks.ts`). Each press is a pick: a
+ * point, snapped as a circle's centre is (⌘ puts it down freely), or a line of
+ * the picture or one drawn on it under the press. The canvas hands a press
+ * here while one of them is in hand; this keeps the picks, shows them and
+ * what the next press would draw, takes the last back for Escape, and puts
+ * the annotations down — the bisector's line, in the rail's line type, and
+ * its mark; the shade, in the tool hint’s Shade Color — as one undo step.
  *
  * It holds the Line tool's axiom picks too (`lineMode`; implementation-plans/
  * annotate-axiom-line-mode.md, annotate-axiom-3-4-line-modes.md): the
@@ -149,6 +174,7 @@ export function usePickTool({
   lineMode,
   lineType,
   lineColor,
+  shadeColor,
   readOnly,
   snapContext,
   showSnap,
@@ -163,6 +189,8 @@ export function usePickTool({
   lineType: DiagramLineType;
   /** The colour a solid line is drawn in (17a); null for the style's ink. */
   lineColor: string | null;
+  /** The colour a shade is laid in; null for Auto. */
+  shadeColor: string | null;
   readOnly: boolean;
   snapContext: () => SnapContext;
   showSnap: (targets: readonly (SnapTarget | null)[]) => void;
@@ -170,9 +198,11 @@ export function usePickTool({
   reach: () => number;
 }) {
   const picks = useRef<BisectorPicks>(NO_PICKS);
+  /** A shade's corners laid so far, in the order they were laid. */
+  const corners = useRef<readonly PicturePoint[]>([]);
   /** The Line tool's axiom picks, while it locates its line that way. */
   const located = useRef<AxiomPicks>(NO_AXIOM_PICKS);
-  /** Whether the vertex — or the mark's vertex — snapped, for the event that counts it. */
+  /** Whether the vertex — or the mark's vertex, or any corner of a shade — snapped, for the event that counts it. */
   const snapped = useRef<{ vertex: boolean; free: boolean }>({ vertex: false, free: false });
   /** The line the ends are aimed along as the picks stand, as the picture draws it; null for none. */
   const standingGuide = useRef<DrawnGuide | null>(null);
@@ -201,6 +231,10 @@ export function usePickTool({
         setPickProgress(null);
         return;
       }
+      if (tool === 'shade') {
+        setPickProgress({ step: shadeStep(corners.current), refusal });
+        return;
+      }
       const current = picks.current;
       const step =
         tool === ANGLE_BISECTOR
@@ -215,6 +249,17 @@ export function usePickTool({
 
   /** Show the picks as they are, and nothing under the pointer yet: the line they locate drawn once for them. */
   const showPicks = useCallback(() => {
+    if (tool === 'shade') {
+      const laid = corners.current;
+      standingGuide.current = null;
+      setPreview({
+        ...NO_PREVIEW,
+        points: laid,
+        outline: laid.length > 1 ? { points: laid, closed: false } : null,
+      });
+      setDrafts([]);
+      return;
+    }
     const current = picks.current;
     const inputs = located.current;
     const line = axiom
@@ -248,11 +293,12 @@ export function usePickTool({
           }
     );
     setDrafts([]);
-  }, [axiom, paper, markReach]);
+  }, [tool, axiom, paper, markReach]);
 
   const reset = useCallback(() => {
     picks.current = NO_PICKS;
     located.current = NO_AXIOM_PICKS;
+    corners.current = [];
     snapped.current = { vertex: false, free: false };
     showPicks();
     say();
@@ -369,13 +415,80 @@ export function usePickTool({
     [lineType, lineColor, step.id, snapContext]
   );
 
+  /** A shade laid on `laid`, the corners a sequence closed, as one undo step. */
+  const finishShade = useCallback(
+    (laid: readonly PicturePoint[]) => {
+      const store = useWorkspaceStore.getState();
+      const shade = cleanAnnotation(shadeOn(randomDiagramId('annotation'), laid, shadeColor));
+      if (isDegenerate(shade, MIN_ANNOTATION_LENGTH)) return;
+      const added = store.editDiagramAnnotations(
+        step.id,
+        'Add annotation',
+        (list) => [...list, shade],
+        { select: shade.id, loadId: store.diagramLoadId }
+      );
+      if (!added) return;
+      const { vertex, free } = snapped.current;
+      trackDiagramAnnotationAdded(
+        'shade',
+        snapOutcome('shade', { enabled: snapContext().enabled, free, snapped: vertex }),
+        annotationEventDetail(shade)
+      );
+    },
+    [shadeColor, step.id, snapContext]
+  );
+
+  /**
+   * Where a press or the pointer at `at` lays a shade's next corner: on the
+   * first corner, as is, where it closes the shade ({@link closesShade}) —
+   * a ring round it says so — else where it snaps, or where it is with ⌘.
+   */
+  const shadeCornerAt = useCallback(
+    (at: PicturePoint, free: boolean) => {
+      const laid = corners.current;
+      if (closesShade(laid, at, reach())) {
+        const first = laid[0]!;
+        return { at: first, target: { at: first, kind: 'annotation' } as SnapTarget, closes: true };
+      }
+      return { ...placePoint(snapContext(), at, { free }), closes: false };
+    },
+    [reach, snapContext]
+  );
+
+  /** A press with the Shade in hand: another corner, or the shade laid. `presses`, a double press's second. */
+  const pressShade = useCallback(
+    (at: PicturePoint, free: boolean, presses: number) => {
+      const laid = corners.current;
+      const placed = shadeCornerAt(at, free);
+      const result = shadePress(laid, placed.at, { closes: placed.closes, double: presses >= 2 });
+      if (result.kind === 'done') {
+        corners.current = [];
+        finishShade(result.corners);
+        snapped.current = { vertex: false, free: false };
+      } else {
+        if (result.corners.length > laid.length) {
+          // A corner laid: whether any snapped, or any was put down freely, for the event.
+          snapped.current = {
+            vertex: snapped.current.vertex || (placed.target !== null && !placed.closes),
+            free: snapped.current.free || free,
+          };
+        }
+        corners.current = result.corners;
+      }
+      showPicks();
+      say(result.kind === 'refused' ? result.refusal : null);
+      showSnap(result.kind === 'corner' ? [placed.target] : []);
+    },
+    [shadeCornerAt, finishShade, showPicks, say, showSnap]
+  );
+
   /**
    * A press: the next pick, and — the last — what it draws. Whether it was
    * taken: not once an axiom's picks have located its line, whose ends the
-   * canvas puts down along it.
+   * canvas puts down along it. `presses`, a double press's second.
    */
   const press = useCallback(
-    (at: PicturePoint, free: boolean): boolean => {
+    (at: PicturePoint, free: boolean, presses = 1): boolean => {
       if (readOnly) return false;
       if (axiom) {
         const before = located.current;
@@ -391,6 +504,10 @@ export function usePickTool({
         return true;
       }
       if (!isPickTool(tool)) return false;
+      if (tool === 'shade') {
+        pressShade(at, free, presses);
+        return true;
+      }
       const { press: offered, target } = pressAt(at, free);
       const before = picks.current;
       // The vertex is the second point picked: its snap is what the event counts.
@@ -429,7 +546,7 @@ export function usePickTool({
       showSnap(result.drawn || result.refused ? [] : [target]);
       return true;
     },
-    [tool, axiom, readOnly, axiomInputAt, pressAt, finish, showPicks, say, showSnap]
+    [tool, axiom, readOnly, axiomInputAt, pressAt, pressShade, finish, showPicks, say, showSnap]
   );
 
   /**
@@ -484,6 +601,21 @@ export function usePickTool({
   /** The pointer over the stage: what a press there would pick, and what it would draw. */
   const hover = useCallback(
     (at: PicturePoint | null, free: boolean) => {
+      if (tool === 'shade' && !readOnly) {
+        // The shade a press would lay, or grow to, in its colour, and its edges to the pointer.
+        const laid = corners.current;
+        const placed = at === null ? null : shadeCornerAt(at, free);
+        showSnap([placed?.target ?? null]);
+        const shown = shadePreview(laid, placed?.at ?? null, placed?.closes ?? false);
+        setDrafts(shown ? [shadeOn('annotation-pick-shade', shown, shadeColor)] : []);
+        const edges = !placed || placed.closes ? laid : [...laid, placed.at];
+        setPreview({
+          ...NO_PREVIEW,
+          points: laid,
+          outline: edges.length > 1 ? { points: edges, closed: placed?.closes ?? false } : null,
+        });
+        return;
+      }
       if (!active || readOnly || at === null) {
         const guide = standingGuide.current;
         setPreview((current) =>
@@ -520,7 +652,19 @@ export function usePickTool({
         placed ? [line, { id: 'annotation-pick-mark', kind: 'angle-mark', ...placed }] : [line]
       );
     },
-    [tool, active, axiom, readOnly, hoverLocating, pressAt, showSnap, lineType, lineColor]
+    [
+      tool,
+      active,
+      axiom,
+      readOnly,
+      hoverLocating,
+      pressAt,
+      showSnap,
+      lineType,
+      lineColor,
+      shadeColor,
+      shadeCornerAt,
+    ]
   );
 
   /** Escape: the last pick taken back — an axiom line's first end among them. Whether there was one. */
@@ -529,6 +673,11 @@ export function usePickTool({
       const back = axiomUnpick(located.current);
       if (back === null) return false;
       located.current = back;
+    } else if (tool === 'shade') {
+      const fewer = shadeUnpick(corners.current);
+      if (fewer === null) return false;
+      corners.current = fewer;
+      if (fewer.length === 0) snapped.current = { vertex: false, free: false };
     } else {
       if (!isPickTool(tool)) return false;
       const back = bisectorUnpick(picks.current);

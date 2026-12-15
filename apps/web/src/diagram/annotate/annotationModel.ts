@@ -95,7 +95,10 @@ export interface PictureFrame {
  *   peels its `depth`, and the point on the paper whose nearest face each
  *   step takes first its `anchor` (R3-34 A, R3-35 A) — dragged between its
  *   bounding corners, or put down a standard size with a click
- *   (Revision 3, R3-14 A).
+ *   (Revision 3, R3-14 A);
+ * - `polygon`: a shade, a tone over the area its `points` close, put down a
+ *   press at each corner (`usePickTool`), `from` its first corner and `to`
+ *   `from` again.
  */
 type AnnotationShape =
   | 'arc'
@@ -111,7 +114,8 @@ type AnnotationShape =
   | 'zoom'
   | 'sight'
   | 'area'
-  | 'x-ray';
+  | 'x-ray'
+  | 'polygon';
 
 const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>> = {
   'valley-arrow': 'arc',
@@ -139,6 +143,7 @@ const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>
   eye: 'sight',
   oval: 'area',
   rectangle: 'area',
+  shade: 'polygon',
   'x-ray': 'x-ray',
 };
 
@@ -271,6 +276,7 @@ export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to'
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
     case 'star':
     case 'eye':
       return [];
@@ -683,6 +689,7 @@ function cleanShape(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation 
   if (annotation.kind === 'star' || annotation.kind === 'eye') return cleanGlyph(annotation);
   if (isAreaKind(annotation.kind)) return cleanArea(annotation);
   if (annotation.kind === 'x-ray') return cleanXRay(annotation);
+  if (annotation.kind === 'shade') return cleanShade(annotation);
   const from = withinReach(annotation.from);
   const to = isPointKind(annotation.kind) ? from : withinReach(annotation.to);
   const text = annotation.text === undefined ? undefined : cleanLabelText(annotation.text);
@@ -1210,6 +1217,7 @@ export function canBeShaped(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -1267,13 +1275,15 @@ export function carriesText(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
 
 /**
  * Whether an annotation of `kind` has a colour of its own (RM3): a solid line
- * (17a) and a label (17b). Every other mark is drawn in the style's inks, as
+ * (17a), a label (17b) and a shade, whose unsaid colour is Auto rather than
+ * the arrows' ink (`shadePaint`). Every other mark is drawn in the style's inks, as
  * Annotate's decision 7 has it — a callout too, whose words, box and line
  * would each need one. A switch, so a new kind has to say.
  */
@@ -1281,6 +1291,7 @@ export function carriesColor(kind: DiagramAnnotationKind): boolean {
   switch (kind) {
     case 'solid-line':
     case 'label':
+    case 'shade':
       return true;
     case 'valley-arrow':
     case 'mountain-arrow':
@@ -1347,6 +1358,7 @@ export function carriesConstantHead(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -1421,6 +1433,7 @@ export function carriesTextStyle(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -1605,6 +1618,7 @@ export function annotationEnds(
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return [];
   }
 }
@@ -2498,6 +2512,88 @@ function cleanXRay(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   };
 }
 
+/** The fewest corners a shade has: three close an area. */
+export const MIN_SHADE_CORNERS = 3;
+
+/** The most corners a shade has: room for any area a diagram tones, and a bound on a file's. */
+export const MAX_SHADE_CORNERS = 64;
+
+/** A shade's corners, in order round it: its `points`, or none on a mark that has none. */
+export function shadeCorners({
+  points,
+}: Pick<KnownDiagramAnnotation, 'points'>): readonly PicturePoint[] {
+  return points ?? [];
+}
+
+/**
+ * A shade laid on `corners`, each kept within reach: its `points` those, its
+ * `from` the first and its `to` `from` again, as the file reads one.
+ */
+export function withShadeCorners(
+  annotation: KnownDiagramAnnotation,
+  corners: readonly PicturePoint[]
+): KnownDiagramAnnotation {
+  const points = corners.map((corner) => withinReach(corner));
+  const first = points[0] ?? annotation.from;
+  return { ...annotation, points, from: [first[0], first[1]], to: [first[0], first[1]] };
+}
+
+/** The area `corners` close, in picture units squared, whichever way round they run. */
+export function shadeArea(corners: readonly PicturePoint[]): number {
+  let twice = 0;
+  for (let index = 0; index < corners.length; index += 1) {
+    const [x0, y0] = corners[index]!;
+    const [x1, y1] = corners[(index + 1) % corners.length]!;
+    twice += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(twice) / 2;
+}
+
+/**
+ * Whether `corners` close an area: three or more, round more than a slip's
+ * triangle would — legs `minLength` long — so corners laid along one line,
+ * or all but on one point, tone nothing.
+ */
+export function shadeHasArea(
+  corners: readonly PicturePoint[],
+  minLength: number = MIN_ANNOTATION_LENGTH
+): boolean {
+  return corners.length >= MIN_SHADE_CORNERS && shadeArea(corners) >= (minLength * minLength) / 2;
+}
+
+/** A shade's corner put at `point`, within reach: the first moves `from` with it. */
+export function moveShadeCorner(
+  annotation: KnownDiagramAnnotation,
+  index: number,
+  point: PicturePoint
+): KnownDiagramAnnotation {
+  const corners = shadeCorners(annotation);
+  if (index < 0 || index >= corners.length) return annotation;
+  return withShadeCorners(
+    annotation,
+    corners.map((corner, at) => (at === index ? point : corner))
+  );
+}
+
+/**
+ * A shade as this build writes it: no more than {@link MAX_SHADE_CORNERS}
+ * corners, each within reach, `from` the first and `to` `from` again. The
+ * same object when it already is. One with fewer than three is left as it
+ * is: it closes nothing, and nothing lays one ({@link isDegenerate}).
+ */
+function cleanShade(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  const { points } = annotation;
+  if (!points || points.length < MIN_SHADE_CORNERS) return annotation;
+  const kept = points.slice(0, MAX_SHADE_CORNERS).map((corner) => withinReach(corner));
+  const first = kept[0]!;
+  const same =
+    kept.length === points.length &&
+    kept.every((corner, index) => samePoint(corner, points[index]!)) &&
+    samePoint(annotation.from, first) &&
+    samePoint(annotation.to, first);
+  return same ? annotation : withShadeCorners(annotation, kept);
+}
+
 /**
  * `delta`, cut short so that every one of `points` moved by it stays within
  * reach: what keeps a shape whole when it is moved against reach's edge.
@@ -2543,12 +2639,19 @@ export function moveAnnotation(
   annotation: KnownDiagramAnnotation,
   delta: PicturePoint
 ): KnownDiagramAnnotation {
-  const { from, to, path, back } = annotation;
+  const { from, to, path, back, points } = annotation;
   const [dx, dy] = deltaWithinReach(
-    path ? [...pathPoints(path), ...pathPoints(back ?? [])] : [from, to],
+    path ? [...pathPoints(path), ...pathPoints(back ?? [])] : points ? [...points] : [from, to],
     delta
   );
   if (dx === 0 && dy === 0) return annotation;
+  if (points) {
+    // A shade: every corner by the same, its shape kept.
+    return withShadeCorners(
+      annotation,
+      points.map(([x, y]) => [x + dx, y + dy])
+    );
+  }
   if (path) {
     const moved = back
       ? { ...annotation, back: back.map((node) => shiftNode(node, [dx, dy])) }
@@ -2697,6 +2800,7 @@ export function flipsArc(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -2793,6 +2897,8 @@ export function isDegenerate(annotation: KnownDiagramAnnotation, minLength: numb
   }
   // An angle mark has a vertex and two arms, not a length: none when its arms make no angle.
   if (isAngleKind(annotation.kind)) return angleMarkArms(annotation) === null;
+  // A shade has an area, not a length.
+  if (shape === 'polygon') return !shadeHasArea(shadeCorners(annotation), minLength);
   if (annotation.path) return pathLength(annotation.path) < minLength;
   return (
     Math.hypot(annotation.to[0] - annotation.from[0], annotation.to[1] - annotation.from[1]) <
@@ -2905,6 +3011,7 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return kind;
   }
 }
@@ -2949,6 +3056,9 @@ function carriedOnPicture(
     return carryZoom(annotation, move);
   if (annotation.kind === 'eye') return carryEye(annotation, move);
   if (isAreaKind(annotation.kind)) return carryArea(annotation, move);
+  // A shade: every corner where its point went, so it tones the same paper.
+  if (annotation.kind === 'shade')
+    return withShadeCorners(annotation, shadeCorners(annotation).map(move.point));
   if (annotation.path) {
     const carry = (nodes: readonly DiagramPathNode[]) => {
       const carried = nodes.map((node) => ({
@@ -3269,6 +3379,7 @@ export function flipsOver(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
