@@ -1,9 +1,8 @@
-import type { OristudioCpCommandPayload } from '../../engine/oristudioCpTypes';
 import { cpLineStyleColorKind, cpVertexId } from '../../lib/creasePatternViewport';
 import type { ModelPoint } from '../renderer/types';
 
 // What hiding Edit's aux lines takes along with their strokes: the vertex dots
-// only they make, and their place under the eraser.
+// only they make.
 
 /** A line as Edit holds it: its two ends and its colour. */
 export interface CpViewLine {
@@ -47,34 +46,4 @@ export function cpHiddenAuxVertexIdx(
     if (!pinned.has(index) && !drawn.has(cpVertexId(vertex))) hidden.add(index);
   });
   return hidden;
-}
-
-/**
- * Which lines an erase click may land on, by one-based id: every line, or,
- * while aux lines are hidden, only the ones Edit draws. A click beside a hidden
- * aux line then erases the crease next to it rather than something nobody can
- * see. `undefined` when every line counts, which spares the hit test a call per
- * candidate.
- */
-export function cpErasableLine(
-  lines: readonly CpViewLine[],
-  auxVisible: boolean
-): ((id: number) => boolean) | undefined {
-  if (auxVisible) return undefined;
-  return (id) => {
-    const line = lines[id - 1];
-    return line !== undefined && !isAuxLine(line);
-  };
-}
-
-/**
- * What an erase box from Edit tells the kernel about aux lines: nothing while
- * they show, and to leave them in place while they are hidden. The kernel finds
- * what a box holds, so it is the one that has to skip them; a click never picks
- * a hidden one in the first place ({@link cpErasableLine}).
- */
-export function cpEraseAuxPayload(
-  auxVisible: boolean
-): Pick<OristudioCpCommandPayload, 'skip_auxiliary'> {
-  return auxVisible ? {} : { skip_auxiliary: true };
 }

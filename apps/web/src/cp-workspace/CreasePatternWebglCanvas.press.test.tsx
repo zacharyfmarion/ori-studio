@@ -825,9 +825,8 @@ describe('the Hold still pick', () => {
 });
 
 /**
- * The eraser while the View pane hides aux lines: a hidden aux line is not under
- * the cursor as far as erasing goes. A click beside one erases the crease next
- * to it, and a right-click on one alone opens the menu, as on empty space.
+ * The eraser takes hidden aux lines like any other, as Oriedita's does: the
+ * switch only changes what is drawn, never what an erase reaches.
  */
 describe('the eraser while aux lines are hidden', () => {
   /** 4 below the crease, so a click at y = 103 is 1 from it and 3 from the crease. */
@@ -888,41 +887,39 @@ describe('the eraser while aux lines are hidden', () => {
     });
   }
 
-  it('erases the nearer aux line while aux lines show', () => {
+  const ERASER_TOOL = {
+    activeToolInputMode: 'drag-box',
+    activeToolClickAction: 'erase',
+    activeToolOperationId: 'LineSegmentDelete',
+  } as const;
+
+  it('erases the nearer aux line on a right-click, shown or hidden', () => {
     const { canvas, reached } = mountRecording();
     click(canvas, clientOf(100, 103), 2);
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    click(canvas, clientOf(100, 103), 2);
+    expect(reached).toEqual([
+      ['erase-line', 2],
+      ['erase-line', 2],
+    ]);
+  });
+
+  it('erases the nearer hidden aux line with the Eraser tool, not the crease beside it', () => {
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const { canvas, reached } = mountRecording(ERASER_TOOL);
+    click(canvas, clientOf(100, 103));
     expect(reached).toEqual([['erase-line', 2]]);
   });
 
-  it('erases the crease beside a hidden aux line on a right-click', () => {
+  it('erases a lone hidden aux line, and a right-click there erases it instead of opening the menu', () => {
     useSettingsStore.setState({ cpAuxLinesVisible: false });
-    const { canvas, reached } = mountRecording();
-    click(canvas, clientOf(100, 103), 2);
-    expect(reached).toEqual([['erase-line', 1]]);
-  });
-
-  it('erases the crease beside a hidden aux line with the Eraser tool', () => {
-    useSettingsStore.setState({ cpAuxLinesVisible: false });
-    const { canvas, reached } = mountRecording({
-      activeToolInputMode: 'drag-box',
-      activeToolClickAction: 'erase',
-      activeToolOperationId: 'LineSegmentDelete',
-    });
-    click(canvas, clientOf(100, 103));
-    expect(reached).toEqual([['erase-line', 1]]);
-  });
-
-  it('erases nothing on a hidden aux line alone, and a right-click there opens the blank menu', () => {
-    useSettingsStore.setState({ cpAuxLinesVisible: false });
-    const { canvas, reached } = mountRecording({
-      activeToolInputMode: 'drag-box',
-      activeToolClickAction: 'erase',
-      activeToolOperationId: 'LineSegmentDelete',
-    });
+    const { canvas, reached } = mountRecording(ERASER_TOOL);
     click(canvas, clientOf(100, 160));
-    expect(reached).toEqual([]);
     click(canvas, clientOf(100, 160), 2);
-    expect(reached).toEqual([['menu', 'blank']]);
+    expect(reached).toEqual([
+      ['erase-line', 3],
+      ['erase-line', 3],
+    ]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getCpVertexPoints } from '../../lib/creasePatternViewport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
-import { cpErasableLine, cpEraseAuxPayload, cpHiddenAuxVertexIdx } from './hiddenAuxLines';
+import { cpHiddenAuxVertexIdx } from './hiddenAuxLines';
 
 const edge = (ax: number, ay: number, bx: number, by: number) => ({
   a: { x: ax, y: ay },
@@ -79,35 +79,5 @@ describe('cpHiddenAuxVertexIdx', () => {
   it('hides nothing in a pattern with no aux lines', () => {
     const lines = SQUARE_WITH_AUX_DIAGONALS.slice(0, 4);
     expect(cpHiddenAuxVertexIdx(verticesOf(lines), lines, false).size).toBe(0);
-  });
-});
-
-describe('cpErasableLine', () => {
-  it('lets an erase take every line while aux lines show', () => {
-    expect(cpErasableLine(SQUARE_WITH_AUX_DIAGONALS, true)).toBeUndefined();
-  });
-
-  it('keeps an erase off aux lines while they are hidden', () => {
-    const erasable = cpErasableLine(SQUARE_WITH_AUX_DIAGONALS, false)!;
-    // One-based ids: 1–4 are the edges, 5–8 the aux diagonals.
-    expect([1, 2, 3, 4, 5, 6, 7, 8].map(erasable)).toEqual([
-      true,
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-    ]);
-    expect(erasable(0)).toBe(false);
-    expect(erasable(9)).toBe(false);
-  });
-});
-
-describe('cpEraseAuxPayload', () => {
-  it('asks the kernel to skip aux lines only while they are hidden', () => {
-    expect(cpEraseAuxPayload(true)).toEqual({});
-    expect(cpEraseAuxPayload(false)).toEqual({ skip_auxiliary: true });
   });
 });

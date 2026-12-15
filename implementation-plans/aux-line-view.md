@@ -50,15 +50,27 @@ Layer order dialog draw "as Edit's canvas draws", so they take the same
 multiplier. Visibility is a switch on Edit's canvas only, like Grid and
 Foldability issues.
 
-**Hidden means gone from the eraser too.** Oriedita draws a vertex's mark as
+**Hidden aux lines take their dots along.** Oriedita draws a vertex's mark as
 part of each line that ends there, so hidden aux lines take along the dots only
 they make (`cpHiddenAuxVertexIdx`); a dot a crease also ends at stays, as
 does a pinned one, so Pin Vertex can take the pin back. That one set is what
-the point buffer leaves out and what Move Vertex and Pin Vertex cannot grab. The eraser leaves hidden aux lines alone, which Oriedita does not: a click is
-resolved against the lines Edit draws (`cpErasableLine`), so a click beside a
-hidden aux line takes the crease next to it, and a box sends the kernel
-`skip_auxiliary`, since the kernel finds what a box holds. Snapping and
-selection still reach hidden aux lines, as in Oriedita.
+the point buffer leaves out and what Move Vertex and Pin Vertex cannot grab.
+Snapping and selection still reach hidden aux lines, as in Oriedita.
+
+**The eraser is Oriedita's, highlight included.** The switch only changes what
+is drawn: the eraser takes hidden aux lines like any other line. (QA round 1
+had it leave them alone; round 2 found that worse, since an area you cleared
+was not clear once aux lines showed again.) What Oriedita does instead is show
+what an erase will take: `MouseHandlerLineSegmentDelete` lights up the line a
+click takes as you hover, and every line a box takes as you drag it, hidden
+ones included. Edit had that on its SVG surface (`eraseHoverLineId`) and lost
+it with the move to WebGL (8f5644ffa); it comes back through the line-pick
+highlight, so a line about to go reads as picked, as Lengthen's do. The
+Eraser's Filter went the same way for clicks and comes back with it: a click
+takes the nearest line, and nothing if that line is not of the Filter's type,
+which is Oriedita's per-type eraser (`lineColorMatchesCustomType`). A
+right-click or right-drag still takes everything, as Oriedita's does from any
+other tool.
 
 ## Affected Areas
 
@@ -68,12 +80,11 @@ selection still reach hidden aux lines, as in Oriedita.
 - `apps/web/src/cp-workspace/adapters/` — draw order helper, appearance
   resolver, both scene builders, `cpPatternStrokes`.
 - `apps/web/src/cp-workspace/auxLines/useCpAuxLineView.ts` — store binding.
-- `apps/web/src/cp-workspace/auxLines/hiddenAuxLines.ts` — the dots and erase
-  rules for hidden aux lines; `adapters/cpPointsToScene.ts`,
-  `picking/lineHitIndex.ts` carry them out.
-- `crates/oristudio-cp/src/lib.rs` — the eraser's `skip_auxiliary` flag.
-- `apps/web/src/components/panels/CreasePatternPanel.tsx` — both erase boxes
-  send it.
+- `apps/web/src/cp-workspace/auxLines/hiddenAuxLines.ts` — which dots hide
+  with the aux lines; `adapters/cpPointsToScene.ts`,
+  `picking/lineHitIndex.ts` carry it out.
+- `apps/web/src/cp-workspace/erase/eraseTargets.ts` — what a click or a box
+  will erase, mirroring the kernel; the canvas lights it up.
 - `apps/web/src/cp-workspace/CreasePatternWebglCanvas.tsx`,
   `apps/web/src/fold/canvas/useFoldCreasePatternStrokes.ts`,
   `apps/web/src/layer-order/panes/useLayerOrderPanes.ts` — callers.
@@ -96,6 +107,8 @@ selection still reach hidden aux lines, as in Oriedita.
 - [x] Lint, typecheck, tests
 - [x] Browser check on a dense aux grid
 - [x] Hidden aux lines take their vertex dots along (QA round 1)
-- [x] The eraser leaves hidden aux lines alone: clicks in the canvas, boxes in
-      the kernel (QA round 1)
-- [x] Tests for both, browser before/after
+- [x] Tests for the dots, browser before/after
+- [x] QA round 2: the eraser takes hidden aux lines again, as Oriedita's does
+- [ ] The Eraser's Filter applies to clicks again
+- [ ] The eraser lights up what it will take: hover, Eraser box, right-drag
+- [ ] Tests for both, browser before/after

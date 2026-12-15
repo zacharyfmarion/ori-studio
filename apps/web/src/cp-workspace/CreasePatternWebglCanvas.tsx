@@ -96,7 +96,7 @@ import {
 } from './cpSizingScales';
 import { cpPointsToScene } from './adapters/cpPointsToScene';
 import { createCpLineAppearanceResolver } from './adapters/cpLineStyle';
-import { cpErasableLine, cpHiddenAuxVertexIdx } from './auxLines/hiddenAuxLines';
+import { cpHiddenAuxVertexIdx } from './auxLines/hiddenAuxLines';
 import { useCpAuxLineView } from './auxLines/useCpAuxLineView';
 import { cpLineStyleDashPatterns } from '../lib/oristudioCpLineStyle';
 import { resolveCpPointStyle } from './adapters/cpPointStyle';
@@ -1241,11 +1241,6 @@ export function CreasePatternWebglCanvas({
     () => new LineHitIndex(vertices.map((v, i) => ({ id: i + 1, a: v, b: v }))),
     [vertices]
   );
-  // Hidden aux lines stay out from under the eraser.
-  const erasableLine = useMemo(
-    () => cpErasableLine(lineSegments, auxLineView.visible),
-    [lineSegments, auxLineView.visible]
-  );
   // Folded-figure pick boxes (SVG user coords) for cmd-drag move, in draw order.
   const foldedBounds = useMemo<FoldedFigureBounds[]>(
     () => foldedFigureUserBounds(foldedFigures),
@@ -1467,7 +1462,6 @@ export function CreasePatternWebglCanvas({
     vertexSpacingModel,
     pointSize,
     hitIndex,
-    erasableLine,
     pointIndex,
     vertexIndex,
     hiddenAuxVertexIdx,
@@ -2191,11 +2185,7 @@ export function CreasePatternWebglCanvas({
     // Pick the primitive under the cursor. Points win only on a tight radius
     // (small precise targets) so a click near one still lets you grab the crease;
     // circles match near their ring. Vertices are derived and not pickable.
-    const hitTest = (
-      clientX: number,
-      clientY: number,
-      acceptLine?: (id: number) => boolean
-    ): CpSelectHit | null => {
+    const hitTest = (clientX: number, clientY: number): CpSelectHit | null => {
       const m = clientToModel(clientX, clientY);
       if (!m) return null;
       const l = liveRef.current;
@@ -2204,7 +2194,7 @@ export function CreasePatternWebglCanvas({
 
       const p = l.pointIndex.query(m.x, m.y, ptTol);
       if (p > 0) return { kind: 'point', id: p };
-      const line = l.hitIndex.query(m.x, m.y, lineTol, acceptLine);
+      const line = l.hitIndex.query(m.x, m.y, lineTol);
       if (line > 0) return { kind: 'line', id: line };
       for (let i = 0; i < l.circles.length; i++) {
         const c = l.circles[i];
@@ -2215,10 +2205,6 @@ export function CreasePatternWebglCanvas({
       return null;
     };
 
-    // What an erase click lands on: `hitTest` over the lines the eraser may
-    // take, which leaves out aux lines the view hides.
-    const eraseHitTest = (clientX: number, clientY: number) =>
-      hitTest(clientX, clientY, liveRef.current.erasableLine);
     // Erase whatever a click landed on. Creases and circles are both erasable;
     // points are not, matching Oriedita's `deleteSingleLineOrCircle`.
     const eraseHit = (hit: CpSelectHit | null) => {
@@ -3832,7 +3818,7 @@ export function CreasePatternWebglCanvas({
           // Asked once and shared: `cpRightClickOutcome` needs to know whether
           // erasing would act here, and the erase branch below needs the hit
           // itself. Hit-testing twice would let the two disagree.
-          const clickHit = !moved ? eraseHitTest(e.clientX, e.clientY) : null;
+          const clickHit = !moved ? hitTest(e.clientX, e.clientY) : null;
           const outcome = cpRightClickOutcome({
             moved,
             cancelled,
@@ -3890,13 +3876,11 @@ export function CreasePatternWebglCanvas({
           // and run the click behaviour against the crease under the cursor, matching
           // Oriedita's press-vs-drag split in `BoxSelectStepNode.runReleaseAction`.
           feedTool('cancel', e.clientX, e.clientY);
+          const hit = hitTest(e.clientX, e.clientY);
           if (clickAction === 'erase') {
-            eraseHit(eraseHitTest(e.clientX, e.clientY));
-          } else {
-            const hit = hitTest(e.clientX, e.clientY);
-            if (clickAction === 'select' || hit?.kind === 'line') {
-              liveRef.current.onSelect(hit, e.shiftKey);
-            }
+            eraseHit(hit);
+          } else if (clickAction === 'select' || hit?.kind === 'line') {
+            liveRef.current.onSelect(hit, e.shiftKey);
           }
         } else {
           feedTool(cancelled ? 'cancel' : 'up', e.clientX, e.clientY);
