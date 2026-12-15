@@ -88,7 +88,9 @@ export interface PressDragOptions {
 export interface PressDrag<Press> {
   /**
    * Watch a press from its `pointerdown`: the primary button's, or a finger's.
-   * A press already watched is stopped first.
+   * A press already watched is stopped first, without
+   * {@link PressDragCallbacks.onEnd}: a caller that keeps a drag's own state
+   * ends it before it watches another press.
    */
   watch: (start: PressStart, press: Press) => void;
   /**

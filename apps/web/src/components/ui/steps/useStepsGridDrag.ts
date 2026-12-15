@@ -127,7 +127,10 @@ interface Session {
  * click that ends a drag, or that its Escape leaves, is swallowed.
  *
  * Presses on a card's own controls are theirs, as are presses with a modifier,
- * which choose cards (Cmd, Shift) or open the menu (Ctrl on a Mac).
+ * which choose cards (Cmd, Shift) or open the menu (Ctrl on a Mac). A second
+ * finger's press is nobody's: the drag in hand is the first finger's. Any
+ * other press gives a drag in hand up, as Escape does, before it is a press of
+ * its own.
  */
 export function useStepsGridDrag(
   drag: StepsGridDragOptions | undefined,
@@ -298,9 +301,18 @@ export function useStepsGridDrag(
     []
   );
 
-  const { watch, consumeClick, onContextMenu } = press;
+  const { watch, stop, consumeClick, onContextMenu } = press;
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
+      // A second finger is no press of its own: the press or the drag in hand is the first's.
+      if (!event.isPrimary) return;
+      if (session.current) {
+        // Any other press ends the drag in hand, as Escape does — a mouse's
+        // whose release never came, a pen's beside a finger's — so no drag
+        // outlives the press that made it.
+        stop();
+        finish();
+      }
       // A click an earlier drag left to swallow, which never came — a finger's
       // drag can end without one — is not this press's.
       consumeClick();
@@ -319,7 +331,7 @@ export function useStepsGridDrag(
       if (event.pointerType === 'touch' && !(options.touch && grid.selected.has(id))) return;
       watch(event, { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY });
     },
-    [consumeClick, watch]
+    [consumeClick, finish, stop, watch]
   );
   const onClickCapture = useCallback(
     (event: ReactMouseEvent<HTMLElement>) => {

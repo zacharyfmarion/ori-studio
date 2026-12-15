@@ -225,6 +225,20 @@ const line = () => {
     }
   );
 };
+/** The box the grid scrolls in: the listbox's parent, as the Diagram's panel body is. */
+const scroller = () => listbox().parentElement!;
+
+/** No drag is left: nothing dimmed, no line, no picture, no Escape, and no edge scroll (fake timers). */
+function expectNothingLeft() {
+  expect(listbox().hasAttribute('data-dragging')).toBe(false);
+  expect(dragged()).toEqual([]);
+  expect(line()).toBeNull();
+  expect(picture()).toBeNull();
+  expect(cancel).toBeNull();
+  const stopped = scroller().scrollTop;
+  act(() => vi.advanceTimersByTime(1000));
+  expect(scroller().scrollTop).toBe(stopped);
+}
 
 /** A point over a card's left or right half, by its row and column. */
 function over(row: number, column: number, half: 'left' | 'right' = 'left') {
@@ -234,6 +248,7 @@ function over(row: number, column: number, half: 'left' | 'right' = 'left') {
   };
 }
 
+/** A pointer event at a point: the one mouse's, unless `init` says otherwise (jsdom's default is not primary). */
 function pointer(
   target: EventTarget,
   type: string,
@@ -248,6 +263,7 @@ function pointer(
         button: 0,
         pointerId: 1,
         pointerType: 'mouse',
+        isPrimary: true,
         clientX: x,
         clientY: y,
         ...init,
@@ -579,5 +595,70 @@ describe('StepsGrid drag: a finger', () => {
     const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     act(() => void card('s6').dispatchEvent(menu));
     expect(menu.defaultPrevented).toBe(false);
+  });
+
+  it('keeps its drag when a second finger touches down, and leaves nothing running once it lifts', () => {
+    vi.useFakeTimers();
+    render({ selected: ['s4', 's5'] });
+    touchDown('s5', over(1, 1));
+    act(() => vi.advanceTimersByTime(TOUCH_LABEL_HOLD_MS));
+    // Held at the bottom edge: the grid scrolls.
+    pointer(window, 'pointermove', { x: 100, y: HEIGHT - 5 }, { pointerType: 'touch' });
+    act(() => vi.advanceTimersByTime(200));
+    expect(scroller().scrollTop).toBeGreaterThan(0);
+
+    // A second finger touches a selected card and lifts: no press of its own.
+    const second = { pointerType: 'touch', pointerId: 2, isPrimary: false };
+    pointer(card('s4'), 'pointerdown', over(1, 0), second);
+    pointer(window, 'pointerup', over(1, 0), second);
+    expect(dragged()).toEqual(['s4', 's5']);
+    expect(picture()).not.toBeNull();
+
+    // The first finger's drag goes on, and its release drops.
+    pointer(window, 'pointermove', over(0, 0), { pointerType: 'touch' });
+    expect(line()).toEqual({ id: 's1', side: 'before' });
+    pointer(window, 'pointerup', over(0, 0), { pointerType: 'touch' });
+    expect(drops).toEqual([[['s4', 's5'], 's1']]);
+    expectNothingLeft();
+  });
+});
+
+describe('StepsGrid drag: a press while a drag is in hand', () => {
+  /** A drag of s4 and s5, held at the bottom edge so the grid scrolls: by the mouse, or a finger. */
+  function holdAtTheBottom(pointerType: 'mouse' | 'touch') {
+    vi.useFakeTimers();
+    render({ selected: ['s4', 's5'] });
+    if (pointerType === 'mouse') startDrag('s5', over(1, 1));
+    else {
+      pointer(card('s5'), 'pointerdown', over(1, 1), { pointerType });
+      act(() => vi.advanceTimersByTime(TOUCH_LABEL_HOLD_MS));
+    }
+    pointer(window, 'pointermove', { x: 100, y: HEIGHT - 5 }, { pointerType });
+    act(() => vi.advanceTimersByTime(200));
+    expect(dragged()).toEqual(['s4', 's5']);
+    expect(scroller().scrollTop).toBeGreaterThan(0);
+  }
+
+  it('gives the drag up when its mouse presses again, its release never having come, and takes the press', () => {
+    holdAtTheBottom('mouse');
+    pointer(card('s8'), 'pointerdown', over(2, 0));
+    expectNothingLeft();
+    expect(drops).toEqual([]);
+
+    // The press is a press of its own: its click lands, and a drag from it drags.
+    pointer(window, 'pointerup', over(2, 0));
+    click(card('s8'));
+    expect(presses).toEqual(['s8']);
+    startDrag('s8', over(2, 0));
+    pointer(window, 'pointerup', over(0, 0));
+    expect(drops).toEqual([[['s8'], 's1']]);
+  });
+
+  it('gives a finger’s drag up when a pen presses beside it, and the finger’s release drops nothing', () => {
+    holdAtTheBottom('touch');
+    pointer(listbox(), 'pointerdown', over(2, 3), { pointerType: 'pen', pointerId: 3 });
+    expectNothingLeft();
+    pointer(window, 'pointerup', over(0, 0), { pointerType: 'touch' });
+    expect(drops).toEqual([]);
   });
 });

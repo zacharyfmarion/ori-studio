@@ -141,6 +141,7 @@ function over(row: number, column: number, half: 'left' | 'right' = 'left') {
   };
 }
 
+/** A pointer event at a point: the one mouse's, unless `init` says otherwise (jsdom's default is not primary). */
 function pointer(
   target: EventTarget,
   type: string,
@@ -155,6 +156,7 @@ function pointer(
         button: 0,
         pointerId: 1,
         pointerType: 'mouse',
+        isPrimary: true,
         clientX: x,
         clientY: y,
         ...init,
