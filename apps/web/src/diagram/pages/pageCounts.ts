@@ -25,7 +25,9 @@
  * 5. Pages without a count of their own fill with the default, as they always
  *    have.
  * 6. A page with its own count whose first step stays put keeps that step as
- *    its first.
+ *    its first. Swapped with the step beside it, that step is the one taken
+ *    to stay put, whichever of the two was moved, so Move Earlier on it takes
+ *    the step before onto its page ({@link swapMover}).
  * 7. The title block turned on or off, or its share changed, moves the first
  *    page's count by what the block changes its default by (9 → 7 at 27%,
  *    and back), a count of its own included, and the pages after it shift by
@@ -38,14 +40,17 @@
  *    step after it that stayed — as Make Turn hands one on — unless that step
  *    has one already; with none after it, or a newer build's step there,
  *    which is never edited, the break is dropped. A moved or added step
- *    starts no page of its own, so one dropped mid-page lands on that page.
- *    A newer build's step keeps its break wherever it is moved, and so hands
- *    none on.
+ *    starts no page of its own, so one dropped mid-page lands on that page,
+ *    and Move Earlier or Later on a page's first step moves it off the page's
+ *    start, which stays where it was. A newer build's step keeps its break
+ *    wherever it is moved, and so hands none on.
  *
- * Which steps "stayed" is the edit's to say where it can: a move of several
- * entries names the ones it picked up, and a nudge the runs it swapped
- * (`document/stepOrder.ts`, {@link stepOrderGesture}). Any other edit is read
- * from the two orders alone ({@link unmoved}), as one step's move is.
+ * Which steps "stayed" is the edit's to say: an order edit — one entry's move,
+ * several entries' move or nudge — names the entries it picked up
+ * (`document/orderGesture.ts`), and those are the ones that moved; where one
+ * step it picked up swapped with the step beside it, rules 6 and 8 say which
+ * of the two moved ({@link swapMover}). Any other edit, and several edits in a
+ * row, are read from the two orders alone ({@link unmoved}).
  *
  * Set by hand ({@link setPageSteps}), a page's count shifts the pages after
  * it: each keeps its own count, its start (and the count with it) moving on
@@ -70,7 +75,7 @@ import {
   type DiagramPageStart,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { stepOrderGesture, type StepOrderGesture } from '../document/stepOrder';
+import { orderGestureBetween, type StepOrderGesture } from '../document/orderGesture';
 import {
   defaultPageCapacity,
   firstPageCapacity,
@@ -116,12 +121,11 @@ function retainStepStarts(before: DiagramDocument, after: DiagramDocument): Diag
   if (!counts && !breaks) return after;
 
   const pages = flowPages(before, was);
+  // The first steps of pages with their own count, which keep their pages where the orders tie (rule 6).
   const firsts = new Set(
     pages.flatMap((page) => (page.own !== null ? [was[page.steps[0]!]!.id] : []))
   );
-  // A page's first step by a count or a break keeps its page in a tie (rule 6), so a break is kept as a count is.
-  const favoured = new Set([...firsts, ...was.filter(broken).map((step) => step.id)]);
-  const stays = keptPlace(was, now, favoured, stepOrderGesture(after));
+  const stays = keptPlace(was, now, firsts, orderGestureBetween(before, after));
   const starts = new Map<string, DiagramPageStart>();
   if (counts) keepCounts(was, now, pages, stays, starts);
   if (breaks) keepBreaks(was, now, stays, starts);
@@ -212,55 +216,92 @@ function keepBreaks(
 
 /**
  * The steps that kept their place through the edit, as its gesture says where
- * it says one ({@link StepOrderGesture}), else as the two orders say
+ * it was one order edit ({@link StepOrderGesture}), else as the two orders say
  * ({@link unmoved}):
  *
  * - a move: every step it did not pick up, and each it did whose place among
  *   those is as it was — a split selection's first run, gathered where it
  *   stood;
- * - a nudge: each run and the step it swapped with are one step's Move
- *   Earlier or Later, the run moving as one step does — a page's first step
- *   (`favoured`) stays where only one side is one, and otherwise the side
- *   that comes first afterwards, as {@link unmoved} reads one step's swap.
+ * - a nudge: every step but the runs it moved.
+ *
+ * Where the one step a move picked up, or a nudged run of one step, swapped
+ * places with the step beside it, {@link swapMover} says which of the two
+ * moved, `firsts` being the first steps of pages with their own count.
  */
 function keptPlace(
   was: readonly DiagramStep[],
   now: readonly DiagramStep[],
-  favoured: ReadonlySet<string>,
+  firsts: ReadonlySet<string>,
   gesture: StepOrderGesture | null
 ): Set<string> {
-  if (gesture === null) return unmoved(was, now, favoured);
+  if (gesture === null) return unmoved(was, now, firsts);
   const inNow = new Set(now.map((step) => step.id));
   const both = was.map((step) => step.id).filter((id) => inNow.has(id));
+  const broken = new Set(was.filter((step) => step.breakBefore).map((step) => step.id));
   const moved = new Set<string>();
   if (gesture.kind === 'moved') {
-    const unpicked = new Set(both.filter((id) => !gesture.ids.has(id)));
+    const unpicked = both.filter((id) => !gesture.ids.has(id));
+    const unpickedIds = new Set(unpicked);
     const gaps = (order: readonly DiagramStep[]) => {
       const gap = new Map<string, number>();
       let count = 0;
       for (const { id } of order) {
         gap.set(id, count);
-        if (unpicked.has(id)) count += 1;
+        if (unpickedIds.has(id)) count += 1;
       }
       return gap;
     };
     const gapWas = gaps(was);
     const gapNow = gaps(now);
-    for (const id of both) {
-      if (gesture.ids.has(id) && gapWas.get(id) !== gapNow.get(id)) moved.add(id);
-    }
+    const picked = both.filter((id) => gesture.ids.has(id));
+    const movers = picked.filter((id) => gapWas.get(id) !== gapNow.get(id));
+    const [only] = movers;
+    const from = only === undefined ? 0 : gapWas.get(only)!;
+    const to = only === undefined ? 0 : gapNow.get(only)!;
+    if (picked.length === 1 && only !== undefined && Math.abs(from - to) === 1) {
+      // One step moved past one other: the one of the rest between where it stood and where it went.
+      moved.add(swapMover(only, unpicked[Math.min(from, to)]!, to < from, firsts, broken));
+    } else for (const id of movers) moved.add(id);
   } else {
     const steps = new Set(both);
     for (const { run, past } of gesture.swaps) {
       const runSteps = run.filter((id) => steps.has(id));
       if (runSteps.length === 0 || !steps.has(past)) continue;
-      const runFavoured = runSteps.some((id) => favoured.has(id));
-      const runStays = runFavoured !== favoured.has(past) ? runFavoured : gesture.direction < 0;
-      if (runStays) moved.add(past);
+      if (runSteps.length === 1)
+        moved.add(swapMover(runSteps[0]!, past, gesture.direction < 0, firsts, broken));
       else for (const id of runSteps) moved.add(id);
     }
   }
   return new Set(both.filter((id) => !moved.has(id)));
+}
+
+/**
+ * Which of two steps that swapped places moved, where an edit picked one of
+ * them up (`picked`) and moved it past the other, one place earlier or later
+ * — which the two orders alone read either way:
+ *
+ * 1. a page's first step with a count of its own (`firsts`) keeps its place
+ *    where the other is not one (rule 6), as it always has: Move Earlier on it
+ *    takes the step before onto its page, and a page break it carries stays
+ *    on it with its count;
+ * 2. else, where either step starts a page by a break (`broken`), the step
+ *    picked up moved, so the break stays at its place (rule 8, D5): Move
+ *    Earlier or Later on a page's first step moves it off the page's start,
+ *    which passes to the step after it;
+ * 3. else as the two orders read a swap ({@link unmoved}): the one that comes
+ *    first afterwards kept its place.
+ */
+function swapMover(
+  picked: string,
+  other: string,
+  earlier: boolean,
+  firsts: ReadonlySet<string>,
+  broken: ReadonlySet<string>
+): string {
+  const pickedFirst = firsts.has(picked);
+  if (pickedFirst !== firsts.has(other)) return pickedFirst ? other : picked;
+  if (broken.has(picked) || broken.has(other)) return picked;
+  return earlier ? other : picked;
 }
 
 /**

@@ -5,10 +5,10 @@
  * Pure; each returns the very document it was given when nothing changes, so
  * the store records nothing for it.
  *
- * A move tells the page rules which entries it moved ({@link stepOrderGesture}),
- * for the store's `retainPageCounts` to keep page starts and counts by: the
- * order alone cannot always say (a block of K steps moved past M steps, K
- * greater than M, reads as the M having moved).
+ * A move tells the page rules which entries it moved (`orderGesture.ts`), for
+ * the store's `retainPageCounts` to keep page starts and counts by: the order
+ * alone cannot always say (a block of K steps moved past M steps, K greater
+ * than M, reads as the M having moved).
  */
 import {
   copyStep,
@@ -21,45 +21,15 @@ import {
   type DiagramEntry,
   type DiagramIdFactory,
 } from './diagramDocument';
+import { noteOrderGesture, type StepOrderGesture, type StepSwap } from './orderGesture';
 
-/** A run of entries a nudge moved one place, and the entry it moved past. */
-export interface StepSwap {
-  /** The run's ids, in order. */
-  readonly run: readonly string[];
-  /** The entry beside the run that it moved past, which now stands on its other side. */
-  readonly past: string;
-}
-
-/**
- * What an order edit says it moved, read by the page rules (`retainPageCounts`):
- *
- * - `moved`: these entries were picked up and put down elsewhere — a drag, a
- *   Position, a Move to — and every other entry kept its place;
- * - `nudged`: each run of the selection swapped places with the entry beside
- *   it, which way given by `direction` — Move Earlier or Later, a key — as one
- *   step's Move Earlier swaps it with its neighbour.
- */
-export type StepOrderGesture =
-  | { readonly kind: 'moved'; readonly ids: ReadonlySet<string> }
-  | { readonly kind: 'nudged'; readonly direction: -1 | 1; readonly swaps: readonly StepSwap[] };
-
-/** The gesture each document an order edit made came from. */
-const gestures = new WeakMap<DiagramDocument, StepOrderGesture>();
-
-/** What the order edit that made `document` moved; null for any other document. */
-export function stepOrderGesture(document: DiagramDocument): StepOrderGesture | null {
-  return gestures.get(document) ?? null;
-}
-
-/** `document` with its entries in `entries`' order, noted as made by `gesture`. */
+/** `document` with its entries in `entries`' order, noted as made from it by `gesture`. */
 function reordered(
   document: DiagramDocument,
   entries: DiagramEntry[],
   gesture: StepOrderGesture
 ): DiagramDocument {
-  const next = { ...document, steps: entries };
-  gestures.set(next, gesture);
-  return next;
+  return noteOrderGesture(document, { ...document, steps: entries }, gesture);
 }
 
 function sameOrder(a: readonly DiagramEntry[], b: readonly DiagramEntry[]): boolean {

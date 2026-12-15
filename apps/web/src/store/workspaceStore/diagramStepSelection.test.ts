@@ -371,4 +371,16 @@ describe('page breaks through the store (D5)', () => {
     expect(state().moveDiagramSteps(['s0', 's2'], null)).toBe(true);
     expect(breaks()).toEqual(['s3']);
   });
+
+  it('moves a page’s first step off its start on one step’s Move Earlier, as a nudge of it does', () => {
+    // `s0 s1 t1 s2 | s3 s4 s5`: s3 starts a page.
+    install(['s3']);
+    expect(state().moveDiagramStep('s3', 3)).toBe(true);
+    expect(order()).toEqual(['s0', 's1', 't1', 's3', 's2', 's4', 's5']);
+    expect(breaks()).toEqual(['s4']);
+    install(['s3']);
+    expect(state().nudgeDiagramSteps(['s3'], -1)).toBe(true);
+    expect(order()).toEqual(['s0', 's1', 't1', 's3', 's2', 's4', 's5']);
+    expect(breaks()).toEqual(['s4']);
+  });
 });

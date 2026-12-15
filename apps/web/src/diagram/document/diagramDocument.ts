@@ -58,6 +58,7 @@ import {
   releaseCardMarks,
   withEditTags,
 } from './cardMarks';
+import { noteOrderGesture } from './orderGesture';
 import { samePageArrangements } from './pageArrangements';
 import {
   FLOW_BANDS_RANGE,
@@ -2179,10 +2180,10 @@ export function removeSteps(
 
 /**
  * Move an entry — a step or a turn — so it ends up at `toIndex` among the
- * entries (clamped). The order alone: page breaks and counts stay at their
- * place, a moved step's handed on, by the store's `retainPageCounts` as the
- * edit lands (`pageCounts.ts`, rules 3 and 8). Several at once:
- * `stepOrder.ts`.
+ * entries (clamped). The order, and that this entry is the one picked up
+ * (`orderGesture.ts`): page breaks and counts stay at their place, a moved
+ * step's handed on, by the store's `retainPageCounts` as the edit lands
+ * (`pageCounts.ts`, rules 3, 6 and 8). Several at once: `stepOrder.ts`.
  */
 export function moveStep(
   document: DiagramDocument,
@@ -2196,7 +2197,11 @@ export function moveStep(
   const steps = document.steps.slice();
   const [step] = steps.splice(from, 1);
   steps.splice(to, 0, step);
-  return { ...document, steps };
+  return noteOrderGesture(
+    document,
+    { ...document, steps },
+    { kind: 'moved', ids: new Set([stepId]) }
+  );
 }
 
 /**

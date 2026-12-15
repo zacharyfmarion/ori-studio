@@ -20,8 +20,8 @@ import {
   moveSteps,
   moveStepsToNumber,
   nudgeSteps,
-  stepOrderGesture,
 } from './stepOrder';
+import { orderGestureBetween } from './orderGesture';
 
 /**
  * Several entries of a diagram moved or duplicated at once
@@ -137,12 +137,18 @@ describe('moveSteps', () => {
     expect(moveSteps(SIX, ['s2'], 'missing')).toBe(SIX);
   });
 
-  it('tells the page rules which entries it picked up', () => {
+  it('tells the page rules which entries it picked up, as one entry’s move does', () => {
     const moved = moveSteps(SIX, ['s6', 't1', 'missing'], 's1');
-    expect(stepOrderGesture(moved)).toEqual({ kind: 'moved', ids: new Set(['t1', 's6']) });
-    // Any other edit says nothing.
-    expect(stepOrderGesture(SIX)).toBeNull();
-    expect(stepOrderGesture(moveStep(SIX, 's6', 0))).toBeNull();
+    expect(orderGestureBetween(SIX, moved)).toEqual({ kind: 'moved', ids: new Set(['t1', 's6']) });
+    expect(orderGestureBetween(SIX, moveStep(SIX, 's6', 0))).toEqual({
+      kind: 'moved',
+      ids: new Set(['s6']),
+    });
+    // Any other edit says nothing: a document that is no order edit's, a copy of one, or one
+    // made from another document — several edits in a row, which only the orders tell.
+    expect(orderGestureBetween(SIX, SIX)).toBeNull();
+    expect(orderGestureBetween(SIX, { ...moved })).toBeNull();
+    expect(orderGestureBetween(SIX, moveSteps(moved, ['s5'], 's1'))).toBeNull();
   });
 });
 
@@ -248,7 +254,7 @@ describe('nudgeSteps', () => {
   });
 
   it('tells the page rules which runs swapped with which entry', () => {
-    expect(stepOrderGesture(nudgeSteps(SIX, ['s3', 's4', 's6'], -1))).toEqual({
+    expect(orderGestureBetween(SIX, nudgeSteps(SIX, ['s3', 's4', 's6'], -1))).toEqual({
       kind: 'nudged',
       direction: -1,
       swaps: [

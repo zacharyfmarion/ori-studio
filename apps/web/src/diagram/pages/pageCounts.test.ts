@@ -378,6 +378,32 @@ describe('retainPageCounts through several steps moved at once (diagram-batch-st
     }
   });
 
+  it('reads one step’s move where no page break is near as the two orders alone read it', () => {
+    // Pages with counts, an automatic page after them, and two counted pages of one step side by side.
+    for (const document of [BASE, diagram(8, { 0: 1, 1: 1, 2: 3 })]) {
+      for (const step of stepsOf(document)) {
+        for (let to = 0; to < document.steps.length; to += 1) {
+          const moved = moveStep(document, step.id, to);
+          // A copy carries no gesture: the orders alone say which step moved.
+          expect(retainPageCounts(document, moved).steps, `${step.id} to ${to}`).toEqual(
+            retainPageCounts(document, { ...moved }).steps
+          );
+        }
+      }
+    }
+  });
+
+  it('reads several edits in a row by the two orders, not by the last edit’s gesture', () => {
+    const twice = moveSteps(moveSteps(BASE, ['s1'], null), ['s2'], null);
+    expect(pages(retainPageCounts(BASE, twice))).toEqual([
+      's0:1',
+      's3:4 s4 s5 s6',
+      's7 s8 s9 s10',
+      's11 s1 s2',
+    ]);
+    expect(retainPageCounts(BASE, twice).steps).toEqual(retainPageCounts(BASE, { ...twice }).steps);
+  });
+
   it('moves a nudged run as one step: a run before a page’s first step joins the page before', () => {
     expect(pages(kept(BASE, (d) => nudgeSteps(d, ['s4', 's5'], -1)))).toEqual([
       's0:5 s1 s2 s4 s5',
@@ -425,10 +451,57 @@ describe('rule 8: a page break stays at its place in the order (D5)', () => {
     expect(breaks(dropped)).toEqual(['s3', 's7']);
   });
 
-  it('keeps a page’s first step as its first when it swaps with the step before it (rule 6)', () => {
-    const nudged = kept(BROKEN, (d) => nudgeSteps(d, ['s3'], -1));
-    expect(pages(nudged)).toEqual(['s0 s1', 's3 s2 s4 s5', 's6 s7 s8 s9', 's10 s11']);
-    expect(breaks(nudged)).toEqual(['s3', 's6']);
+  it('moves a page’s first step off its start on Move Earlier or Later, the start staying where it was', () => {
+    // Move Earlier: s3 goes onto the page before, and the page still starts after s2.
+    for (const edit of [
+      (d: DiagramDocument) => nudgeSteps(d, ['s3'], -1),
+      (d: DiagramDocument) => moveStep(d, 's3', stepIndex(d, 's2')),
+    ]) {
+      const earlier = kept(BROKEN, edit);
+      expect(pages(earlier)).toEqual(['s0 s1 s3 s2', 's4 s5', 's6 s7 s8 s9', 's10 s11']);
+      expect(breaks(earlier)).toEqual(['s4', 's6']);
+    }
+    // Move Later: s3 moves within its page, which s4 now starts.
+    for (const edit of [
+      (d: DiagramDocument) => nudgeSteps(d, ['s3'], 1),
+      (d: DiagramDocument) => moveStep(d, 's3', stepIndex(d, 's4')),
+    ]) {
+      const later = kept(BROKEN, edit);
+      expect(pages(later)).toEqual(['s0 s1 s2', 's4 s3 s5', 's6 s7 s8 s9', 's10 s11']);
+      expect(breaks(later)).toEqual(['s4', 's6']);
+    }
+    // The step after a page's first, moved earlier past it, lands on the page before, as it always has.
+    const past = kept(BROKEN, (d) => nudgeSteps(d, ['s4'], -1));
+    expect(pages(past)).toEqual(['s0 s1 s2 s4', 's3 s5', 's6 s7 s8 s9', 's10 s11']);
+    expect(breaks(past)).toEqual(['s3', 's6']);
+  });
+
+  it('gives the same pages for Move Earlier twice as for the same move in one go', () => {
+    const twice = kept(
+      kept(BROKEN, (d) => nudgeSteps(d, ['s3'], -1)),
+      (d) => nudgeSteps(d, ['s3'], -1)
+    );
+    const once = kept(BROKEN, (d) => moveSteps(d, ['s3'], 's1'));
+    expect(twice.steps.map((s) => s.id)).toEqual(once.steps.map((s) => s.id));
+    expect(pages(twice)).toEqual(pages(once));
+    expect(pages(once)).toEqual(['s0 s3 s1 s2', 's4 s5', 's6 s7 s8 s9', 's10 s11']);
+  });
+
+  it('moves a nudged block that starts a page across the page’s start, which passes to the step it moved past', () => {
+    const later = kept(BROKEN, (d) => nudgeSteps(d, ['s3', 's4'], 1));
+    expect(pages(later)).toEqual(['s0 s1 s2', 's5 s3 s4', 's6 s7 s8 s9', 's10 s11']);
+    expect(breaks(later)).toEqual(['s5', 's6']);
+    // And the same block moved there in one go.
+    const moved = kept(BROKEN, (d) => moveSteps(d, ['s3', 's4'], 's6'));
+    expect(pages(moved)).toEqual(pages(later));
+  });
+
+  it('keeps a page start with its own count whole on its step in a swap: count and break (rule 6)', () => {
+    const both = diagram(12, { 3: 3 }, [3, 6]);
+    expect(pages(both)).toEqual(['s0 s1 s2', 's3:3 s4 s5', 's6 s7 s8 s9', 's10 s11']);
+    const earlier = kept(both, (d) => nudgeSteps(d, ['s3'], -1));
+    expect(pages(earlier)).toEqual(['s0 s1', 's3:4 s2 s4 s5', 's6 s7 s8 s9', 's10 s11']);
+    expect(breaks(earlier)).toEqual(['s3', 's6']);
   });
 
   it('gives an added step no break of its own', () => {
