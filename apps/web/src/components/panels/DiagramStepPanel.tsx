@@ -5,12 +5,12 @@ import { useDiagramStepLayerOrder } from '../../diagram/capture/useDiagramStepLa
 import { useDiagramStepLink } from '../../diagram/capture/useStepLink';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
 import {
+  moveDiagramStepToNumber,
   useDiagramPoseActions,
   useDiagramStepActions,
   useDiagramTurn,
 } from '../../diagram/useDiagramActions';
 import {
-  indexForStepNumber,
   isLockedStep,
   stepAsset,
   stepById,
@@ -91,7 +91,6 @@ function DiagramEntryPane() {
   const entryCount = useWorkspaceStore((state) => state.diagram?.steps.length ?? 0);
   const turn = useDiagramTurn(stepId);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const moveStep = useWorkspaceStore((state) => state.moveDiagramStep);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
   const asset = useWorkspaceStore((state) =>
     state.diagram && step ? stepAsset(state.diagram, step) : null
@@ -154,10 +153,7 @@ function DiagramEntryPane() {
         count={count}
         readOnly={readOnly}
         actions={actions}
-        onMoveTo={(position) => {
-          const diagram = useWorkspaceStore.getState().diagram;
-          if (diagram) moveStep(step.id, indexForStepNumber(diagram, step.id, position));
-        }}
+        onMoveTo={(position) => moveDiagramStepToNumber(step.id, position)}
         onStep={(direction) => {
           // The step before or after, turns passed over.
           const diagram = useWorkspaceStore.getState().diagram;

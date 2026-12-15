@@ -8,6 +8,7 @@ import {
   trackDiagramPictureRemoved,
   trackDiagramStepAdded,
   trackDiagramStepOpened,
+  trackDiagramStepsReordered,
   trackDiagramTurnAdded,
   type DiagramPictureKind,
   type DiagramTurnAddedVia,
@@ -32,6 +33,7 @@ import {
   type DiagramPoseActionId,
 } from './actions/diagramPoseActions';
 import {
+  indexForStepNumber,
   isLockedStep,
   poseBlocker,
   posedRenderOf,
@@ -117,6 +119,30 @@ export function insertDiagramStepBeside(stepId: string, where: 'before' | 'after
   const newId = useWorkspaceStore.getState().insertDiagramStep(stepId, where);
   if (newId) trackDiagramStepAdded('empty', 'grid');
   return newId;
+}
+
+/**
+ * Move one step or turn a place earlier or later — the card's menu's Move,
+ * and the moves a turn's Step pane lists from that menu — counted as moved
+ * from a menu once it moved.
+ */
+function moveDiagramEntryBy(entryId: string, direction: 'earlier' | 'later'): void {
+  const store = useWorkspaceStore.getState();
+  const from = store.diagram ? stepIndex(store.diagram, entryId) : -1;
+  if (from < 0) return;
+  if (store.moveDiagramStep(entryId, direction === 'earlier' ? from - 1 : from + 1))
+    trackDiagramStepsReordered('menu', 1, false);
+}
+
+/**
+ * Move one step so it takes a 1-based step number, turns passed over — the
+ * Step pane's number field — counted as moved by Position once it moved.
+ */
+export function moveDiagramStepToNumber(stepId: string, number: number): void {
+  const store = useWorkspaceStore.getState();
+  if (!store.diagram) return;
+  if (store.moveDiagramStep(stepId, indexForStepNumber(store.diagram, stepId, number)))
+    trackDiagramStepsReordered('position', 1, false);
 }
 
 /**
@@ -348,12 +374,7 @@ function bindStepActions(
     duplicate: () => {
       store().duplicateDiagramStep(stepId);
     },
-    move: (direction) => {
-      const current = store().diagram;
-      const from = current ? stepIndex(current, stepId) : -1;
-      if (from < 0) return;
-      store().moveDiagramStep(stepId, direction === 'earlier' ? from - 1 : from + 1);
-    },
+    move: (direction) => moveDiagramEntryBy(stepId, direction),
     resetPlacement: (part) => resetPlacement(stepId, part, 'menu'),
     toggleBreak: () => {
       const current = store().diagram;
@@ -582,12 +603,7 @@ function bindTurnActions(
       set: (kind) => {
         store().setDiagramTurn(turn.id, kind);
       },
-      move: (direction) => {
-        const current = store().diagram;
-        const from = current ? stepIndex(current, turn.id) : -1;
-        if (from >= 0)
-          store().moveDiagramStep(turn.id, direction === 'earlier' ? from - 1 : from + 1);
-      },
+      move: (direction) => moveDiagramEntryBy(turn.id, direction),
       remove: () => {
         void store().confirmDeleteDiagramSteps([turn.id]);
       },
