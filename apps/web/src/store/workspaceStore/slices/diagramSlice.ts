@@ -877,8 +877,8 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     pressDiagramStep: (stepId, press) =>
       changeSelection(pressStep(selectedNow(), entryIds(get().diagram), stepId, press)),
 
-    extendDiagramSelection: (direction) =>
-      changeSelection(extendStepSelection(selectedNow(), entryIds(get().diagram), direction)),
+    extendDiagramSelection: (direction, from = null) =>
+      changeSelection(extendStepSelection(selectedNow(), entryIds(get().diagram), direction, from)),
 
     selectAllDiagramSteps: () =>
       changeSelection(selectAllSteps(selectedNow(), entryIds(get().diagram))),

@@ -73,8 +73,12 @@ export interface DiagramKeyActions {
   move: (stepId: string, toIndex: number) => void;
   /** Move several selected entries, each run one place, as the batch menu's Move does. */
   moveSelection?: (direction: 'earlier' | 'later') => void;
-  /** Grow or shrink the selection by one entry, from its anchor (`extendStepSelection`). */
-  extendSelection?: (direction: 'earlier' | 'later') => void;
+  /**
+   * Grow or shrink the selection by one entry, from its anchor
+   * (`extendStepSelection`); with nothing selected, on from `from`, the
+   * focused card.
+   */
+  extendSelection?: (direction: 'earlier' | 'later', from: string | null) => void;
   /** Open a step in detail. */
   open: (stepId: string) => void;
   /** Leave the detail for the list. */
@@ -176,7 +180,11 @@ export function runDiagramShortcut(
     case 'diagram.extendSelectionEarlier':
     case 'diagram.extendSelectionLater':
       if (state.detailOpen || state.view === 'pages' || !actions.extendSelection) return false;
-      actions.extendSelection(id === 'diagram.extendSelectionEarlier' ? 'earlier' : 'later');
+      // From where the plain arrows would go on from: the focused card, with nothing selected.
+      actions.extendSelection(
+        id === 'diagram.extendSelectionEarlier' ? 'earlier' : 'later',
+        state.focusedStepId ?? null
+      );
       return true;
   }
   return false; // Page placement has its own executor and declines outside Pages.

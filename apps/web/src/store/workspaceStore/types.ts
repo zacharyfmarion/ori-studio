@@ -2928,8 +2928,12 @@ export interface DiagramSliceActions {
    * the detail.
    */
   pressDiagramStep: (stepId: string, press: StepPress) => void;
-  /** Shift+an arrow: the selection extended one entry earlier or later (`extendStepSelection`). */
-  extendDiagramSelection: (direction: StepSelectionDirection) => void;
+  /**
+   * Shift+an arrow: the selection extended one entry earlier or later
+   * (`extendStepSelection`) — with nothing selected, on from `from`, the
+   * entry whose card has focus.
+   */
+  extendDiagramSelection: (direction: StepSelectionDirection, from?: string | null) => void;
   /** Select All: every step and turn, the primary kept. */
   selectAllDiagramSteps: () => void;
   /** Nothing selected, as Escape leaves it. */

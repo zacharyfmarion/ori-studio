@@ -105,7 +105,10 @@ describe('the Diagram’s step keys', () => {
     const state = { stepIds: steps, selectedStepId: 'b', readOnly: false };
     expect(runDiagramShortcut('diagram.extendSelectionLater', state, actions)).toBe(true);
     expect(runDiagramShortcut('diagram.extendSelectionEarlier', state, actions)).toBe(true);
-    expect(extendSelection.mock.calls).toEqual([['later'], ['earlier']]);
+    expect(extendSelection.mock.calls).toEqual([
+      ['later', null],
+      ['earlier', null],
+    ]);
     // Read-only too: a selection is no edit.
     expect(
       runDiagramShortcut('diagram.extendSelectionLater', { ...state, readOnly: true }, actions)
@@ -117,6 +120,17 @@ describe('the Diagram’s step keys', () => {
       ).toBe(false);
     }
     expect(extendSelection).toHaveBeenCalledTimes(3);
+  });
+
+  it('hands the rule the focused card, which it goes on from with nothing selected', () => {
+    const extendSelection = vi.fn();
+    const actions = { select: vi.fn(), move: vi.fn(), open: vi.fn(), close: vi.fn() };
+    // Escape left nothing selected, and the focus on b's card.
+    const state = { stepIds: steps, selectedStepId: null, focusedStepId: 'b', readOnly: false };
+    expect(
+      runDiagramShortcut('diagram.extendSelectionLater', state, { ...actions, extendSelection })
+    ).toBe(true);
+    expect(extendSelection).toHaveBeenCalledExactlyOnceWith('later', 'b');
   });
 
   it('declines everything when there are no steps', () => {

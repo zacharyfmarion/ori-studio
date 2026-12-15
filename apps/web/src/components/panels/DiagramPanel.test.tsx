@@ -795,6 +795,21 @@ describe('DiagramPanel', () => {
       expect(state().diagramSelectedStepId).toBe(second);
     });
 
+    it('grows on from the focused card after Escape left nothing selected, not from the top', () => {
+      const [, second, third, fourth] = addSteps(4);
+      act(() => state().selectDiagramStep(second!));
+      const card = options()[1]!;
+      act(() => card.focus());
+      expect(press({ key: 'Escape' }, card)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([]);
+      expect(document.activeElement).toBe(card);
+      // As → would: the card after the focused one, then on from there.
+      expect(press({ key: 'ArrowRight', shiftKey: true }, card)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([third]);
+      expect(press({ key: 'ArrowRight', shiftKey: true }, document.activeElement!)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([third, fourth]);
+    });
+
     it('deletes them all with Delete, asking once for all of them', async () => {
       const [first, second, third, fourth] = threeOfFour();
       act(() => state().setDiagramStepText(first, 'Fold in half.'));

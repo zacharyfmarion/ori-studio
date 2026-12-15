@@ -125,17 +125,21 @@ export function pressStep(
 
 /**
  * Shift+an arrow: the caret moves one entry `direction` from the primary —
- * from nothing, to the first entry going later and the last going earlier;
- * held at either end — and the selection becomes every entry from the anchor
- * to it. With no anchor in the sequence, the entry it lands on alone.
+ * with nothing selected, from `from`, the entry the keys are on (a focused
+ * card), as a plain arrow goes on from it; from neither, to the first entry
+ * going later and the last going earlier; held at either end — and the
+ * selection becomes every entry from the anchor to it. With no anchor in the
+ * sequence, the entry it lands on alone.
  */
 export function extendStepSelection(
   selection: StepSelection,
   order: readonly string[],
-  direction: StepSelectionDirection
+  direction: StepSelectionDirection,
+  from: string | null = null
 ): StepSelection {
   if (order.length === 0) return selection;
-  const at = selection.primary === null ? -1 : order.indexOf(selection.primary);
+  const caret = selection.primary ?? from;
+  const at = caret === null ? -1 : order.indexOf(caret);
   const step = direction === 'later' ? 1 : -1;
   const index =
     at < 0 ? (step > 0 ? 0 : order.length - 1) : Math.max(0, Math.min(order.length - 1, at + step));

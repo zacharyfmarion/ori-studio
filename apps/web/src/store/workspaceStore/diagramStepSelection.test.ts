@@ -123,6 +123,9 @@ describe('the selection', () => {
     state().clearDiagramSelection();
     expect(selected().ids).toEqual([]);
     expect(selected().primary).toBeNull();
+    // With nothing selected, the keys go on from the focused card's entry.
+    state().extendDiagramSelection('later', 't1');
+    expect(selected()).toEqual({ ids: ['s2'], primary: 's2', anchor: 's2' });
   });
 
   it('keeps its array while it selects the same, and a plain select of one of several collapses to it', () => {

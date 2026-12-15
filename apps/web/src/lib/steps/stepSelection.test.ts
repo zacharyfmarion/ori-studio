@@ -139,6 +139,37 @@ describe('extendStepSelection', () => {
     expect(extendStepSelection(NO_STEP_SELECTION, [], 'later')).toBe(NO_STEP_SELECTION);
   });
 
+  it('goes on from the focused entry with nothing selected, as a plain arrow does', () => {
+    // Escape left nothing selected and no anchor: the entry beside the focused one, alone.
+    expect(extendStepSelection(NO_STEP_SELECTION, ORDER, 'later', 's3')).toEqual(
+      singleStepSelection('s4')
+    );
+    expect(extendStepSelection(NO_STEP_SELECTION, ORDER, 'earlier', 's3')).toEqual(
+      singleStepSelection('s2')
+    );
+    expect(extendStepSelection(NO_STEP_SELECTION, ORDER, 'later', 's6')).toEqual(
+      singleStepSelection('s6')
+    );
+    // The only one taken away with Cmd: the range reaches from the anchor it
+    // left, as a Shift press does.
+    const none: StepSelection = { ids: [], primary: null, anchor: 's2' };
+    expect(extendStepSelection(none, ORDER, 'later', 's2')).toEqual({
+      ids: ['s2', 's3'],
+      primary: 's3',
+      anchor: 's2',
+    });
+    // A selection is what grows; the focus is only a way in with none.
+    expect(extendStepSelection(singleStepSelection('s2'), ORDER, 'later', 's5')).toEqual({
+      ids: ['s2', 's3'],
+      primary: 's3',
+      anchor: 's2',
+    });
+    // A focused entry the sequence does not hold: from the ends, as with no focus.
+    expect(extendStepSelection(NO_STEP_SELECTION, ORDER, 'later', 'missing')).toEqual(
+      singleStepSelection('s1')
+    );
+  });
+
   it('keeps a Cmd-picked set’s anchor: the range replaces it', () => {
     const picked: StepSelection = { ids: ['s1', 's5'], primary: 's5', anchor: 's5' };
     expect(extendStepSelection(picked, ORDER, 'later')).toEqual({
