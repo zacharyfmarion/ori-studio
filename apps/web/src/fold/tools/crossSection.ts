@@ -191,6 +191,36 @@ export function flapsAlong(
 }
 
 /**
+ * The top flap at each stack a stretch of the section's line runs over,
+ * between two points of the scene frame (taken square onto the line), as
+ * indices into the section's flaps in their order: the flap the front shows
+ * there, where `flapsAlong` takes every layer. Flaps side by side along the
+ * line are each on top of their own stack, so a stretch over two gives both;
+ * a stack only touched at an end is not run over. A stretch of no length is
+ * a point: the top flap of each stack it lies in, at an end of one included.
+ */
+export function topFlapsAlong(
+  section: Pick<FoldCrossSection, 'from' | 'to' | 'rows' | 'intervals' | 'flaps'>,
+  a: { x: number; y: number },
+  b: { x: number; y: number }
+): number[] {
+  const ta = distanceAlong(section, a);
+  const tb = distanceAlong(section, b);
+  if (ta === null || tb === null) return [];
+  const [lo, hi] = ta <= tb ? [ta, tb] : [tb, ta];
+  const point = hi - lo <= CROSSES;
+  const tops = new Set<number>();
+  for (const interval of section.intervals) {
+    const runs = point
+      ? lo >= interval.start - CROSSES && lo <= interval.end + CROSSES
+      : Math.min(hi, interval.end) - Math.max(lo, interval.start) > CROSSES;
+    const top = runs ? section.rows[interval.rows[0] ?? -1]?.flap : undefined;
+    if (top !== undefined) tops.add(top);
+  }
+  return [...tops].filter((flap) => flap < section.flaps.length).sort((x, y) => x - y);
+}
+
+/**
  * Each flap's number on screen (1-based), indexed by the engine's flap index:
  * top to bottom by the flap's first row at the line, as a folder reads the
  * stack. The engine orders its flaps by face id, which means nothing to a
@@ -214,9 +244,12 @@ export function flapNumbers(section: FoldCrossSection | null, flapCount: number)
 /**
  * The topmost flap at the line as the front shows it (an index into the
  * section's flaps): the flap of the section's top row. The rows run top to
- * bottom as the viewer sees them, so this is Flap 1. A woven section has no
- * one row order: its top is the top of the stack the picker shows first, its
- * first interval's. Null for a section with no rows.
+ * bottom as the viewer sees them, so this is Flap 1. Flaps side by side
+ * along the line are ordered by where they start on it, so among those it
+ * is the first: where the picks say nothing of where the fold is meant
+ * (`topFlapsAlong` reads it where they do). A woven section has no one row
+ * order: its top is the top of the stack the picker shows first, its first
+ * interval's. Null for a section with no rows.
  */
 export function topFlapOf(
   section: Pick<FoldCrossSection, 'rows' | 'order' | 'intervals'>

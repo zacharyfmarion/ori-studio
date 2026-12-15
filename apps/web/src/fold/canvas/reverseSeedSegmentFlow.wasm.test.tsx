@@ -18,6 +18,7 @@ import { drawnAgain } from '../document/foldSequence.fixtures';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { settle } from '../session/foldSession.fixtures';
 import { selectFoldCursorNode } from '../session/foldSessionState';
+import { flapsAlong, topFlapOf } from '../tools/crossSection';
 import { foldRefusalNotice, sectionFlapNames } from '../tools/refusalNotice';
 import { createFoldTools, type FoldTools } from '../tools/foldToolState';
 import { clearHeldModifiers, syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
@@ -44,6 +45,11 @@ import type { FoldStateView } from './useFoldStateView';
  * fixture stores it; with every layer on the line it is refused, and the
  * refusal offers that flap alone, which lands it.
  *
+ * The folds that take the top flap read the same line the same way (owner
+ * request, 2026-12-11): a precrease or a valley fold drawn across either arm,
+ * by a free line, Axiom 1 or the crease it left, defaults to that arm — not
+ * to the left arm, the first flap along the line.
+ *
  * Skipped when the bridge has not been built.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,6 +64,12 @@ const t = i18n.t.bind(i18n);
 const ENDS = [
   { x: 0.12, y: 0.018 },
   { x: 0.22, y: 0.108 },
+];
+
+/** The same line drawn across the up arm instead, near its end: clear of both its edges. */
+const UP_ENDS = [
+  { x: 0.55, y: 0.405 },
+  { x: 0.6, y: 0.45 },
 ];
 
 let session: FoldSession;
@@ -81,7 +93,7 @@ function stepAt(document: FoldSequenceDocument, n: number): FoldStep {
 }
 
 describe.skipIf(!FOLD_FLOW_AVAILABLE || !existsSync(FIXTURE))(
-  'a reverse fold drawn across one of two flaps on its line',
+  'a fold drawn across one of two flaps on its line',
   () => {
     let reverse: FoldStep;
     let tools: FoldTools;
@@ -216,6 +228,103 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE || !existsSync(FIXTURE))(
       });
       const fixed = await landed();
       expect(fixed.step?.op).toEqual(drawnAgain(reverse.op));
+    });
+
+    /** Pick a line afresh with `tool` in `lineMode`, through two points of the model frame. */
+    const drawAcross = async (
+      tool: 'precrease' | 'valley',
+      lineMode: 'free' | 'axiom-1',
+      ends: readonly { x: number; y: number }[]
+    ) => {
+      await act(async () => {
+        tools.clear();
+        verbs().selectTool(tool);
+        verbs().selectLineMode(lineMode);
+        await settle();
+      });
+      for (const end of ends) await clickPane(seen, index.toScene(end));
+    };
+    /** The flaps the default presses once the section is in, and those the stretch drawn runs over. */
+    const defaulted = async (ends: readonly { x: number; y: number }[]) => {
+      const preview = await untilFlow(() => {
+        const now = seen.current?.preview;
+        return now?.section && now.step ? now : null;
+      }, 'the default seed');
+      const section = preview.section!;
+      const [a, b] = ends.map((end) => index.toScene(end));
+      return {
+        pressed: chips(preview).pressed,
+        drawnOver: flapsAlong(section, a!, b!),
+        first: topFlapOf(section),
+      };
+    };
+
+    it('defaults a precrease or a valley fold to the arm it is drawn across, not the first flap on its line', async () => {
+      for (const tool of ['precrease', 'valley'] as const) {
+        await drawAcross(tool, 'free', UP_ENDS);
+        const up = await defaulted(UP_ENDS);
+        expect(up.drawnOver).toHaveLength(1);
+        expect(up.pressed).toEqual(up.drawnOver);
+        // The first flap along the line is the left arm, the old default.
+        expect(up.pressed).not.toEqual([up.first]);
+
+        await drawAcross(tool, 'free', ENDS);
+        const left = await defaulted(ENDS);
+        expect(left.pressed).toEqual(left.drawnOver);
+        expect(left.pressed).toEqual([left.first]);
+      }
+    });
+
+    it('defaults an Axiom 1 line through two points of the up arm to that arm', async () => {
+      // Alt held: the two points are anywhere on the arm, not snapped to a landmark.
+      syncHeldModifiersFromEvent({ ctrlKey: false, altKey: true, shiftKey: false, metaKey: false });
+      await drawAcross('precrease', 'axiom-1', UP_ENDS);
+      expect(tools.store.getState().picks.map((pick) => pick.kind)).toEqual(['point', 'point']);
+      const up = await defaulted(UP_ENDS);
+      expect(up.pressed).toEqual(up.drawnOver);
+      expect(up.pressed).not.toEqual([up.first]);
+    });
+
+    it('defaults a precrease along the crease it left on the up arm to that arm', async () => {
+      await drawAcross('precrease', 'free', UP_ENDS);
+      await defaulted(UP_ENDS);
+      await commitPreviewed(session, seen);
+      index = await shownPickIndex(session);
+      await act(async () => {
+        root.render(
+          <FoldFlowCanvas
+            session={session}
+            tools={tools}
+            view={{ index } as FoldStateView}
+            seenRef={seen}
+          />
+        );
+        await settle();
+      });
+      await act(async () => {
+        tools.clear();
+        verbs().selectTool('precrease');
+        verbs().selectLineMode('crease');
+        await settle();
+      });
+      // The middle of the crease on the up arm, on the line drawn.
+      const middle = {
+        x: (UP_ENDS[0]!.x + UP_ENDS[1]!.x) / 2,
+        y: (UP_ENDS[0]!.y + UP_ENDS[1]!.y) / 2,
+      };
+      await clickPane(seen, index.toScene(middle));
+      const picked = tools.store.getState().picks;
+      expect(picked.map((pick) => (pick.kind === 'segment' ? pick.segment : pick.kind))).toEqual([
+        'crease',
+      ]);
+      const crease = picked[0]!.kind === 'segment' ? picked[0]!.scene : null;
+      const preview = await untilFlow(() => {
+        const now = seen.current?.preview;
+        return now?.section && now.step ? now : null;
+      }, 'the default seed along the crease');
+      const pressed = chips(preview).pressed;
+      expect(pressed).toEqual(flapsAlong(preview.section!, crease![0], crease![1]));
+      expect(pressed).not.toEqual([topFlapOf(preview.section!)]);
     });
   }
 );
