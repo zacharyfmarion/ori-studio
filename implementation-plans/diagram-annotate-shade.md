@@ -128,6 +128,6 @@ for every new one.
 - [x] Lint, typecheck, web tests
 - [x] QA: the edge out to a drawn line's far side (`shadeOutline.ts`)
 - [x] QA: Shade Color as a colour well with a reset, in Layers and the tool window
-- [ ] `npm run diagram-corpus` (no change to existing pictures expected)
+- [x] `npm run diagram-corpus`: 0 of 420 steps changed
 - [x] Browser check: draw, edit, recolour; light and dark theme
 - [x] A shade through the real PDF writer (`diagramPdf.wasm.test.ts`)
