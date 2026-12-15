@@ -491,7 +491,8 @@ appears either: a Collapse sets every crease, so no vertex has an unknown.
   (read only), `foldPlacedOverlays.ts` and `useFoldPlacedOverlays.ts` (a
   `regions` tint)
 - `apps/web/src/fold/canvas/useFoldCanvasVerbs.ts`, `useFoldToolPreview.ts`,
-  `apps/web/src/components/fold/canvas/FoldCanvas.tsx` (D8 wiring)
+  `apps/web/src/components/fold/canvas/FoldCanvas.tsx` (D8 wiring),
+  `useFoldPlacedToolDrop.ts` (no toast for Collapse's own 3D step)
 - `apps/web/src/analytics/events.ts`, `trackFold.ts`
 - `apps/web/src/fold/rebase/foldReseat.ts` (its notes), `foldRebase.wasm.test.ts`
 - `apps/web/public/locales/*/tools.json`
@@ -582,3 +583,9 @@ Validation
     go and put the angle back to 180°; no console errors. Light and dark
     captured headless for the hinge, through all layers, the refusal and the
     pin. Found: the window's height (see Later).
+- [x] QA (2026-12-14): a Collapse that lands 3D goes down without the
+  "needs flat paper" toast. Its step landed on screen before its commit put
+  it down, so the 3D gate (`useFoldPlacedToolDrop`) put it down first and
+  said why. The gate now asks the canvas whether it is committing
+  (`FoldCanvasVerbBinding.committing`) and stays quiet for its own step; a
+  3D state reached any other way still says why.
