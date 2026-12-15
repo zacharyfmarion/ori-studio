@@ -10,7 +10,12 @@
 //!   upper-right and upper-left quarters, joined pairwise at the bends
 //!   x = ½ (lower-left to lower-right, upper-left to upper-right) and
 //!   y = ½ (lower-left to upper-left, lower-right to upper-right), all four
-//!   meeting at the sheet's centre.
+//!   meeting at the sheet's centre;
+//! - **the folded precrease**, the square precreased along x = ¼ and folded
+//!   along its diagonal y = x, the lower-right triangle over the upper-left
+//!   one: along x = ¼ the line runs along the precrease in the bottom layer
+//!   and crosses the top one, the two one flap past x = ¼, joined by the
+//!   diagonal.
 
 mod support;
 
@@ -41,6 +46,40 @@ const LOWER_LEFT: Point = [0.2, 0.3];
 const LOWER_RIGHT: Point = [0.8, 0.3];
 const UPPER_RIGHT: Point = [0.8, 0.7];
 const UPPER_LEFT: Point = [0.2, 0.7];
+
+/// The square precreased along x = ¼, then folded along y = x, the
+/// lower-right triangle over the upper-left one.
+fn folded_precrease() -> State {
+    let creased = precrease(&square(), &all(x_eq(0.25), [0.9, 0.5], Valley)).state;
+    fold(
+        &creased,
+        &all(through([0.0, 0.0], [1.0, 1.0]), [0.9, 0.1], Valley),
+    )
+    .state
+}
+
+// On the folded precrease, sheet points that lie at (0.5, 0.8) in the model
+// frame, past x = ¼: the bottom layer, whose precrease the line x = ¼ runs
+// along, and the top layer, which it crosses.
+const CREASED: Point = [0.5, 0.8];
+const CROSSED: Point = [0.8, 0.5];
+const PAST: Point = [0.6, 0.9];
+
+/// The creases along sheet x = ¼ above the diagonal — the bottom layer's
+/// precrease — bottom to top, as their ends' heights and kinds.
+fn precrease_along(state: &State) -> Vec<(f64, f64, CreaseKind)> {
+    let mut found: Vec<(f64, f64, CreaseKind)> = state
+        .creases()
+        .iter()
+        .filter_map(|c| {
+            let [a, b] = c.vertices.map(|v| state.parts().vertices[v.0 as usize]);
+            let on = (a[0] - 0.25).abs() < 1e-12 && (b[0] - 0.25).abs() < 1e-12;
+            (on && a[1].min(b[1]) > 0.25 - 1e-12).then(|| (a[1].min(b[1]), a[1].max(b[1]), c.kind))
+        })
+        .collect();
+    found.sort_by(|x, y| x.0.total_cmp(&y.0));
+    found
+}
 
 fn chosen(state: &State, op: &PlainFold, extent: &Extent) -> Folded {
     state
@@ -312,6 +351,8 @@ fn every_layer_chosen_is_the_carried_precrease() {
         (quarter(), x_eq(0.25), [0.1, 0.25]),
         (quarter(), through([0.0, 0.0], [0.5, 0.5]), [0.4, 0.1]),
         (quarter(), through([0.0, 0.4], [0.5, 0.1]), [0.1, 0.1]),
+        (folded_precrease(), x_eq(0.25), PAST),
+        (folded_precrease(), x_eq(0.25), [0.1, 0.9]),
     ] {
         for direction in [Valley, Mountain] {
             let op = all(line, toward, direction);
@@ -346,7 +387,10 @@ fn a_rows_witness_chooses_its_layer() {
         .cross_section(&x_eq(0.5), side(&x_eq(0.5), [0.25, 0.5]))
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(!along.rows.is_empty());
-    assert!(along.rows.iter().all(|row| !row.crossed), "{along:?}");
+    assert!(
+        along.rows.iter().all(|row| !row.crossed && !row.creased),
+        "{along:?}"
+    );
     for row in &section.rows {
         let only = layers(op.clone(), &[row.witness]);
         let creased = chosen(&s, &only, &Extent::Whole).report.analysis.moving;
@@ -490,4 +534,163 @@ fn depth_choices_grow_by_joined_layers() {
         chosen(&s, &one, &Extent::Whole).report.analysis.moving,
         first
     );
+}
+
+// ---------------------------------------------------------------------------
+// Layers creased along the line already
+
+/// The owner's case (2026-12-11): a flap of two layers past a line that runs
+/// along a precrease of one and crosses the other. Both are rows a precrease
+/// can choose — one crossed, one creased along the line — and choosing both
+/// is the precrease that carries the flap: the crossed layer split, the
+/// creased one turned about its crease and back, mountain or valley.
+#[test]
+fn a_flap_creased_along_the_line_in_one_layer_is_chosen_whole() {
+    let s = folded_precrease();
+    let line = x_eq(0.25);
+    let section = s
+        .cross_section(&line, side(&line, PAST))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let row = |p: Point| {
+        section
+            .rows
+            .iter()
+            .find(|row| row.faces.contains(&face(&s, p)))
+            .unwrap_or_else(|| panic!("no row holds {p:?}: {section:?}"))
+    };
+    let (crossed, creased) = (row(CROSSED), row(CREASED));
+    assert!(crossed.crossed && !crossed.creased, "{crossed:?}");
+    assert!(!creased.crossed && creased.creased, "{creased:?}");
+    assert_eq!(crossed.flap, creased.flap);
+
+    let mut both = vec![face(&s, CROSSED), face(&s, CREASED)];
+    both.sort();
+    for direction in [Valley, Mountain] {
+        let op = all(line, PAST, direction);
+        let chose = chosen(
+            &s,
+            &layers(op.clone(), &[crossed.witness, creased.witness]),
+            &Extent::Whole,
+        );
+        let carried = precrease(&s, &op);
+        assert_eq!(chose.report.split, 1, "{direction:?}");
+        assert_eq!(chose.state.faces(), carried.state.faces(), "{direction:?}");
+        assert_eq!(
+            chose.state.creases(),
+            carried.state.creases(),
+            "{direction:?}"
+        );
+        assert_eq!(
+            chose.state.order().pairs().collect::<Vec<_>>(),
+            carried.state.order().pairs().collect::<Vec<_>>(),
+            "{direction:?}"
+        );
+        assert_eq!(chose.report.analysis.moving, both, "{direction:?}");
+        assert_valid(&chose.state);
+    }
+}
+
+/// The creased layer alone: its crease takes the letter the precrease
+/// leaves and nothing splits. With the letter it has already, nothing would
+/// change, which is refused.
+#[test]
+fn a_layer_creased_along_the_line_alone_takes_the_new_letter() {
+    let s = folded_precrease();
+    let line = x_eq(0.25);
+    let valley = CreaseKind::Flat(Letter::Valley);
+    let mountain = CreaseKind::Flat(Letter::Mountain);
+    assert_eq!(precrease_along(&s), vec![(0.25, 1.0, valley)]);
+
+    let again = layers(all(line, PAST, Valley), &[CREASED]);
+    let refused = chosen_refused(&s, &again, &Extent::Whole);
+    assert_eq!(refused.refusal.code(), "already_creased");
+
+    let reversed = chosen(
+        &s,
+        &layers(all(line, PAST, Mountain), &[CREASED]),
+        &Extent::Whole,
+    );
+    assert_eq!(reversed.report.split, 0);
+    assert_eq!(reversed.state.faces(), s.faces());
+    assert_eq!(
+        precrease_along(&reversed.state),
+        vec![(0.25, 1.0, mountain)]
+    );
+    assert_eq!(reversed.report.analysis.moving, vec![face(&s, CREASED)]);
+    assert_eq!(reversed.report.moving_faces, vec![face(&s, CREASED)]);
+    assert_valid(&reversed.state);
+
+    // Within a segment, only there; and both layers mark as the precrease
+    // that carries the flap does.
+    let segment = Extent::Segment {
+        from: [0.25, 0.5],
+        to: [0.25, 0.7],
+    };
+    let part = chosen(&s, &layers(all(line, PAST, Mountain), &[CREASED]), &segment);
+    assert_eq!(
+        precrease_along(&part.state),
+        vec![
+            (0.25, 0.5, valley),
+            (0.5, 0.7, mountain),
+            (0.7, 1.0, valley)
+        ]
+    );
+    assert_eq!(
+        chosen_refused(&s, &layers(all(line, PAST, Valley), &[CREASED]), &segment)
+            .refusal
+            .code(),
+        "already_creased"
+    );
+    for direction in [Valley, Mountain] {
+        let op = all(line, PAST, direction);
+        let carried = s
+            .precrease_extent(&op, &segment)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let chose = chosen(&s, &layers(op, &[CROSSED, CREASED]), &segment);
+        assert_eq!(
+            chose.state.creases(),
+            carried.state.creases(),
+            "{direction:?}"
+        );
+        assert_eq!(
+            chose.state.crease_marks(),
+            carried.state.crease_marks(),
+            "{direction:?}"
+        );
+    }
+}
+
+/// A layer creased along the line is a group of its own, joined by nothing,
+/// and a depth of its own once it changes something: valley from the top,
+/// the crossed layer first; mountain from the bottom, the creased one,
+/// whose letter it reverses.
+#[test]
+fn groups_and_depths_offer_a_layer_creased_along_the_line() {
+    let s = folded_precrease();
+    let line = x_eq(0.25);
+    let groups = s
+        .chosen_layer_groups(&all(line, PAST, Valley), &Extent::Whole)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut expected = vec![vec![face(&s, CROSSED)], vec![face(&s, CREASED)]];
+    expected.sort();
+    assert_eq!(
+        groups.iter().map(|g| g.faces.clone()).collect::<Vec<_>>(),
+        expected
+    );
+    assert!(groups.iter().all(|g| g.joins.is_empty()), "{groups:?}");
+
+    let at = top_sheet_point(&s, [0.5, 0.8]);
+    assert_eq!(face(&s, at), face(&s, CROSSED));
+    let mut both = vec![face(&s, CROSSED), face(&s, CREASED)];
+    both.sort();
+    for (direction, first) in [(Valley, CROSSED), (Mountain, CREASED)] {
+        let choices = s
+            .chosen_depth_choices(&all(line, PAST, direction), &Extent::Whole, at)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            choices.iter().map(|c| c.moving.clone()).collect::<Vec<_>>(),
+            vec![vec![face(&s, first)], both.clone()],
+            "{direction:?}"
+        );
+    }
 }
