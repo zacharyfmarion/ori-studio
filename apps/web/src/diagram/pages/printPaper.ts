@@ -52,6 +52,23 @@ export function paperSheet(setup: PaperChoice): DiagramPaperSheet {
   return { widthMm: Math.min(widthMm, heightMm), heightMm: Math.max(widthMm, heightMm) };
 }
 
+/**
+ * The size a setup's sheet is: a named size, or a custom size whose sides
+ * are a named size's (Custom chosen from it, or its sides typed back), that
+ * size; any other custom sheet, `custom`. What a page is packed for is its
+ * sheet, not the word that chose it (`pageSignature.ts`).
+ */
+export function sheetSize(setup: PaperChoice): DiagramPaperSize {
+  if (setup.size !== 'custom') return setup.size;
+  const sheet = paperSheet(setup);
+  const named = (Object.keys(PRINT_PAPER_MM) as DiagramNamedPaperSize[]).find(
+    (size) =>
+      PRINT_PAPER_MM[size].widthMm === sheet.widthMm &&
+      PRINT_PAPER_MM[size].heightMm === sheet.heightMm
+  );
+  return named ?? 'custom';
+}
+
 /** The sheet a setup prints on, turned for its orientation. */
 export function printPaper(
   setup: PaperChoice & Pick<DiagramPageSetup, 'orientation' | 'marginMm'>

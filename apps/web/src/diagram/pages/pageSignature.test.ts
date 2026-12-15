@@ -133,20 +133,37 @@ describe('pageSignature', () => {
     );
   });
 
-  it('keeps its format under a named size, whatever custom size it keeps; a custom sheet is signed by an entry appended only while it is chosen', () => {
+  it('keeps its format under a named size, whatever custom size it keeps; a custom sheet is signed by its sheet, an entry appended only while it is one no named size has', () => {
     // A named size draws nothing with the custom size it keeps: every page as before there was one.
     expect(signatures(diagram({ customSize: { widthMm: 170, heightMm: 240 } }))).toEqual(
       FROZEN_SIGNATURES
     );
-    const custom = diagram({ size: 'custom', customSize: { widthMm: 210, heightMm: 297 } });
-    expect(changed(diagram(), custom)).toEqual([0, 1, 2]);
-    // Its sheet signs it: the same sides in the other order are the same sheet; another is another.
-    const flipped = setPageSetup(custom, { customSize: { widthMm: 297, heightMm: 210 } });
-    expect(changed(custom, flipped)).toEqual([]);
-    const narrower = setPageSetup(custom, { customSize: { widthMm: 200, heightMm: 297 } });
-    expect(changed(custom, narrower)).toEqual([0, 1, 2]);
-    // And its orientation turns it, as it turns every size.
-    expect(changed(custom, setPageSetup(custom, { orientation: 'landscape' }))).toEqual([0, 1, 2]);
+    // Custom with A4's sides, in either order, is A4's sheet: chosen from A4, it re-packs nothing.
+    const a4 = diagram({ size: 'custom', customSize: { widthMm: 210, heightMm: 297 } });
+    expect(signatures(a4)).toEqual(FROZEN_SIGNATURES);
+    const flipped = setPageSetup(a4, { customSize: { widthMm: 297, heightMm: 210 } });
+    expect(signatures(flipped)).toEqual(FROZEN_SIGNATURES);
+    // US Letter's sides, to the tenth, are US Letter's.
+    const letter = diagram({ size: 'letter' });
+    expect(
+      changed(
+        letter,
+        setPageSetup(letter, { size: 'custom', customSize: { widthMm: 215.9, heightMm: 279.4 } })
+      )
+    ).toEqual([]);
+    // Any other sheet is another, in either order; and its orientation turns it, as it turns every size.
+    const narrower = setPageSetup(a4, { customSize: { widthMm: 200, heightMm: 297 } });
+    expect(changed(a4, narrower)).toEqual([0, 1, 2]);
+    expect(
+      changed(narrower, setPageSetup(narrower, { customSize: { widthMm: 297, heightMm: 200 } }))
+    ).toEqual([]);
+    expect(changed(narrower, setPageSetup(narrower, { orientation: 'landscape' }))).toEqual([
+      0, 1, 2,
+    ]);
+    // Typed back to A4's sides, it is A4's sheet again.
+    expect(
+      signatures(setPageSetup(narrower, { customSize: { widthMm: 210, heightMm: 297 } }))
+    ).toEqual(FROZEN_SIGNATURES);
   });
 
   it('is never the packer’s: an arrangement holds whatever packer packed it', () => {

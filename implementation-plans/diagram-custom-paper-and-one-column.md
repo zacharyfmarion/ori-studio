@@ -51,10 +51,15 @@ as a number past its range, a newer build's: shown as 2 and written back as 1
   Landscape, as Word does; Orientation turns a custom sheet as it turns any
   other, so its sides swap places in the rows. A square keeps the orientation
   it had. 0.1 mm steps, so US Letter's 215.9 mm survives Custom.
-- **Signatures.** A flow page's signature says `custom`; an entry with the
-  sheet's sides is appended only while the size is custom, so every page
-  signed before keeps its signature (`pageSignature.ts`, "an entry appended
-  only under a setting no page was ever saved with keeps the format").
+- **Signatures sign the sheet.** A page is packed for its sheet, not the
+  word that chose it, so a custom sheet with a named size's sides signs as
+  that size (`sheetSize`): Custom chosen from A4 re-packs nothing, and no
+  step placed by hand goes home. Any other custom sheet signs as `custom`
+  with an entry for its sides, appended only then, so every page signed
+  before keeps its signature (`pageSignature.ts`, "an entry appended only
+  under a setting no page was ever saved with keeps the format"). The first
+  build signed the word, and choosing Custom from A4 sent the crane's
+  hand-placed steps home; the browser check caught it.
 - **Everything else keyed on size and orientation** reads the sheet's sides:
   the title block's words key (in memory only, so free to change), and the
   Pages view's framing (below).
@@ -110,7 +115,7 @@ own: it is the Columns stepper's existing `columns` count.
 - [x] Columns 1–5: range, comments, the file contract
 - [x] `custom` size and `customSize` in the model, the settings table and the file
 - [x] `paperSheet` / `printPaper` and the two edits, unit tested
-- [x] Signature entry only while custom; title block key and fit key on the sheet's sides
+- [x] Signatures sign the sheet: a named size's sides sign as it; an entry only for another custom sheet; title block key and fit key on the sheet's sides
 - [x] Page pane: Custom in Size, Width and Height rows, Columns down to 1
 - [x] Analytics: `paper_width`, `paper_height`, `paper_size`; docs
 - [x] i18n: extract, translate 8 locales, stamp, check

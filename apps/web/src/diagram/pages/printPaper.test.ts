@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PAGE_SETUP, type DiagramPageSetup } from '../document/diagramDocument';
-import { paperSheet, paperSideEdit, paperSizeEdit, printPaper } from './printPaper';
+import { paperSheet, paperSideEdit, paperSizeEdit, printPaper, sheetSize } from './printPaper';
 
 /** A page setup on a custom sheet `widthMm` × `heightMm`, said in that order. */
 const custom = (
@@ -23,6 +23,15 @@ describe('a custom paper size', () => {
       widthMm: 148,
       heightMm: 210,
     });
+  });
+
+  it('is the named size whose sheet it is, in either order, and `custom` only for a sheet no named size has', () => {
+    expect(sheetSize(custom(210, 297))).toBe('a4');
+    expect(sheetSize(custom(297, 210))).toBe('a4');
+    expect(sheetSize(custom(215.9, 279.4))).toBe('letter');
+    expect(sheetSize(custom(257, 182))).toBe('b5-jis');
+    expect(sheetSize(custom(210, 296))).toBe('custom');
+    expect(sheetSize({ ...custom(210, 296), size: 'a5' })).toBe('a5');
   });
 
   it('is turned by the orientation, as every size is', () => {
