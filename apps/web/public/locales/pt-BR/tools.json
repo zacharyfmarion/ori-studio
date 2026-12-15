@@ -369,6 +369,7 @@
       "endsTitle": "Uma dobra termina dentro do papel",
       "enter": "Enter colapsa; Esc descarta as dobras definidas.",
       "existing": "Existente",
+      "existingNone": "O papel ainda não tem vincos.",
       "failed": "Não foi possível calcular a dobra. Mude uma dobra e tente de novo.",
       "folds": "Fica plano.",
       "folds3d": "Dobra em 3D.",

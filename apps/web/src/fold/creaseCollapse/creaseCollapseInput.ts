@@ -15,6 +15,9 @@
  *   (`collapseLineOnFolded`, `collapseLineOnCreasePattern`) — or, refused,
  *   adds nothing.
  *
+ * Paper with no crease of its own, such as the flat sheet, takes New's
+ * clicks whichever mode is chosen (`collapseModeOn`).
+ *
  * A click that changes what the lines are cuts the picks back to the pieces
  * left (`picksOn`): a line taken away leaves no half of a pick ending where
  * nothing meets it.
@@ -81,6 +84,23 @@ export type FoldCollapseClick =
 
 /** Unlike any edge: a hover over a piece follows the piece. */
 const PIECE_EDGE = -1_000_000;
+
+/** Whether the paper on screen has a crease or crease mark of its own: what Existing sets. */
+export function collapsePaperCreased(index: FoldCollapsePieceIndex): boolean {
+  return index.pieces.some((piece) => piece.line === undefined);
+}
+
+/**
+ * The mode Collapse's clicks are in: the one chosen, or New on paper with no
+ * crease of its own, such as the flat sheet, where Existing has nothing to
+ * set. The choice is kept, and comes back on creased paper.
+ */
+export function collapseModeOn(
+  chosen: FoldCollapseMode,
+  index: FoldCollapsePieceIndex | null
+): FoldCollapseMode {
+  return index !== null && !collapsePaperCreased(index) ? 'new' : chosen;
+}
 
 /**
  * The piece's segments where a pane draws it: on the sheet, or every image
@@ -224,7 +244,7 @@ export function collapseClicked(
 ): FoldCollapseClick {
   const held: FoldCollapseHeld = { picks: state.collapsePicks, lines: state.collapseLines };
   const throughAll = state.collapseThroughAll;
-  if (state.collapseMode === 'existing') {
+  if (collapseModeOn(state.collapseMode, index) === 'existing') {
     const found = hit.collapse;
     if (!found) return { kind: 'none' };
     // The letter flips where the paper shows its back; the angle never does.
