@@ -215,10 +215,12 @@ behind") do not follow a move. That is true of single moves today. See D10.
   - a gap that changes nothing yields no target.
 - **Look** (D3).
   - The dragged cards dim in place.
-  - A ghost of the pressed card follows the pointer. With several entries it
+  - A ghost of the pressed card follows the pointer, below and right of it,
+    turning back where it would leave the window. With several entries it
     is a stack: one card edge behind it for two entries, two for more, the
     same edges `DiagramPullCard` draws for a merged run in the Fold pull flow
-    (`data-stack`, shared rather than copied), and a count badge. It is
+    (`data-stack`, shared rather than copied: both modules read the theme
+    tokens `--card-stack-one` and `--card-stack-two`), and a count badge. It is
     portaled, `position: fixed`, `pointer-events: none`, and built from data
     (`useStepPictureUrl`), since a source card may unmount and a cloned canvas
     comes out blank.
@@ -393,23 +395,23 @@ All paths are under `apps/web/src/` unless stated.
 
 ### Wave 3 — drag to reorder
 
-- [ ] Shared drag-start helper from `useLongPressReorder` (its tests keep
+- [x] Shared drag-start helper from `useLongPressReorder` (its tests keep
       passing)
-- [ ] `lib/steps/dropTarget.ts` with Node tests: columns, one column, row ends,
+- [x] `lib/steps/dropTarget.ts` with Node tests: columns, one column, row ends,
       end of list, no-op gaps
-- [ ] `useStepsGridDrag`: capture on the listbox, swallowed click, Escape
+- [x] `useStepsGridDrag`: capture on the listbox, swallowed click, Escape
       through `registerDiagramGestureCancel`, ignores card buttons
-- [ ] Line in the gap (D3), with row-end and after-last positions;
+- [x] Line in the gap (D3), with row-end and after-last positions;
       `.insert:hover` off while dragging; dimmed sources
-- [ ] Ghost built from data: a stack of card edges and a count for several
-- [ ] Edge autoscroll with a fake-timer test
-- [ ] Touch: long press on a selected card on tablets; none on phones (D9);
+- [x] Ghost built from data: a stack of card edges and a count for several
+- [x] Edge autoscroll with a fake-timer test
+- [x] Touch: long press on a selected card on tablets; none on phones (D9);
       `onContextMenu` respects `defaultPrevented`
-- [ ] Focus to the primary moved card after the drop; file and picture drops
+- [x] Focus to the primary moved card after the drop; file and picture drops
       still work
-- [ ] jsdom tests that drive pointer events with stubbed rectangles
+- [x] jsdom tests that drive pointer events with stubbed rectangles
       (`DesignTabStrip.test.tsx:266-337` style)
-- [ ] Browser check, Chromium and WebKit: 4-column drag, a split selection,
+- [x] Browser check, Chromium and WebKit: 4-column drag, a split selection,
       autoscroll past the fold, Escape, undo. Proof screenshots in the PR
 
 ### Wrap-up
