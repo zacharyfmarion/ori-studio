@@ -327,8 +327,8 @@ export function trackFoldChoiceOffered(choiceKind: FoldChoiceKind, count: number
 
 /**
  * How a canvas review's accepted order was chosen: paged to and taken with Use
- * this order (`pager`), or chosen in the Layer order dialog by Add constraints…
- * (`dialog`).
+ * this order (`pager`), or chosen in the Layer order dialog by a Collapse's Add
+ * constraints… (`dialog`).
  */
 export type FoldOrderResolvedVia = 'pager' | 'dialog';
 

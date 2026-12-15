@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { FoldOrderConstraints } from '../../../fold/orders/useFoldOrderConstraints';
+import type { FoldCollapseConstraints } from '../../../fold/creaseCollapse/useFoldCreaseCollapseConstraints';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import styles from './FoldOrderChooser.module.css';
@@ -9,11 +9,11 @@ import styles from './FoldOrderChooser.module.css';
  * Shared explicit acceptance controls. Display settings belong in the sidebar.
  * While a search for more orders runs (`searching`), the orders found so far
  * stay named and Stop ends it; once one has run (`searched`), an exact count
- * says so: there are no other orders. A fold's review on the canvas also
- * offers Add constraints… (`constrain`): the Layer order dialog, choosing
- * among the order previewed's own orders rather than paging through them.
- * It stays in its place while the order previewed lands or leaves nothing to
- * choose, disabled, so nothing under it moves as the orders are paged.
+ * says so: there are no other orders. A Collapse's review also offers Add
+ * constraints… (`constrain`): the Layer order dialog, choosing among the
+ * Collapse's orders by constraints rather than paging through them. It stays
+ * in its place while the order on screen lands, disabled, so nothing under it
+ * moves as the orders are paged.
  */
 export function FoldOrderChooser({
   index,
@@ -48,7 +48,7 @@ export function FoldOrderChooser({
   movingVaries?: boolean;
   searching?: boolean;
   searched?: boolean;
-  constrain?: FoldOrderConstraints | null;
+  constrain?: FoldCollapseConstraints | null;
 }) {
   const { t } = useTranslation();
   return (
@@ -137,15 +137,7 @@ export function FoldOrderChooser({
       {constrain && (
         <Button
           size="sm"
-          disabled={waiting || constrain.busy || constrain.offer !== 'ready'}
-          title={
-            constrain.offer === 'no_choice'
-              ? t(
-                  'tools:fold.order.constrainNone',
-                  'This order leaves no layers to choose. Use the arrows to see the others.'
-                )
-              : undefined
-          }
+          disabled={waiting || constrain.busy || !constrain.ready}
           onClick={() => constrain.open()}
           onPointerEnter={constrain.prefetch}
           onFocus={constrain.prefetch}

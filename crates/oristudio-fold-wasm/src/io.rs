@@ -27,17 +27,16 @@
 //!   across its flat creases, and the `adjust-order` step Apply lands — the
 //!   state's paper as it is, with the order chosen — replayed as it is
 //!   stored (`implementation-plans/fold-adjust-order.md`).
-//! - **Add constraints…** ([`fold_order`]): the Layer order dialog opened on
-//!   the order a fold's chooser previews, the state it lands matched as
-//!   Adjust order matches one, with every pair the fold has decided held, so
-//!   it offers only the pairs the step's completion leaves to choose; Apply
-//!   comes back as that completion, chosen again
-//!   (`implementation-plans/fold-order-constraints.md`).
 //! - **Collapse** ([`collapse`]): a held state's own crease pattern with some
 //!   of its creases' letters changed, imported after it and held as an
 //!   import is, so its ‹ n of m › is an import's; the `collapse` step stores
 //!   the stretches it changed and the order, and is derived from its parent
 //!   again on every replay (`implementation-plans/fold-collapse-existing-creases.md`).
+//! - **Add constraints…** ([`collapse_order`]): the Layer order dialog opened
+//!   on a held Collapse's paper, the state the order on screen lands matched
+//!   as Adjust order matches one, nothing held; Apply comes back as the
+//!   Collapse's op for the order chosen, landed nowhere
+//!   (`implementation-plans/fold-order-constraints.md`).
 //! - **Send to Edit and the FOLD export** ([`export`]): `fold_cp_to_edit_model`
 //!   through the kernel's FOLD writer, as Edit opens it; and a path's states
 //!   as one FOLD file (`oristudio_fold::fold_file`).
@@ -75,9 +74,9 @@
 
 pub mod bindings;
 pub mod collapse;
+pub mod collapse_order;
 pub mod export;
 pub mod figure;
-pub mod fold_order;
 pub mod imports;
 pub mod jump;
 pub mod kernel;
@@ -90,7 +89,7 @@ pub use imports::{Imports, SEARCH_3D_BUDGET_MS, starting_sheet};
 pub use jump::land;
 pub use wire::{
     AdjustOrder, AdoptedPaper, CarriedOrders, Collapse, ComponentCount, CpFile, CpFormat, CpJump,
-    CpOrigin, Exported, FigureGap, FoldOrderOpening, FoldOrderPicked, HeldMove, IoCallError,
-    IoRefusal, JumpOp, Landed, LayerHold, LayerOpening, Limits, Opened, OpenedHeld, OpenedSpatial,
-    ReorderOp, Reordered, SentFolded, SentToEdit, SheetFound, StoredField, Target,
+    CpOrigin, Exported, FigureGap, HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold,
+    LayerOpening, Limits, Opened, OpenedHeld, OpenedSpatial, ReorderOp, Reordered, SentFolded,
+    SentToEdit, SheetFound, StoredField, Target,
 };

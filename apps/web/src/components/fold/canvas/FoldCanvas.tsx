@@ -1,7 +1,7 @@
 import { ViewportStatusReadout } from '../../ui/ViewportStatusReadout';
 import { useFoldReveal } from '../../../fold/canvas/useFoldReveal';
 import { useFoldOrderInspection } from '../../../fold/orders/useFoldOrderInspection';
-import { useFoldOrderConstraints } from '../../../fold/orders/useFoldOrderConstraints';
+import { useFoldCreaseCollapseConstraints } from '../../../fold/creaseCollapse/useFoldCreaseCollapseConstraints';
 import { foldRegionTint } from '../../../fold/canvas/foldPaneOverlays';
 import { useFoldImportOrderUi } from '../../../fold/orders/foldImportOrderUi';
 import { foldOrderChoiceKey } from '../../../fold/io/foldImportFlow';
@@ -207,13 +207,11 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   // when the state is its own step being committed.
   useFoldPlacedToolDrop(tools, committing);
   useEffect(() => registerFoldCanvasVerbs(verbs), [verbs]);
-  // A fold's orders reviewed: the Layer order dialog chooses among them, as Add constraints… asks.
-  const constrain = useFoldOrderConstraints(
+  // A Collapse's orders reviewed: the Layer order dialog chooses among them, as Add constraints… asks.
+  const constrain = useFoldCreaseCollapseConstraints(
     session,
-    preview.step,
-    preview.orderResolution,
-    view.placed === true || !!preview.landedPlaced,
-    verbs.acceptOrderWith
+    preview.creaseCollapse ?? null,
+    verbs.acceptCollapseOrder
   );
   // The menus' and the step cards' Valley / Mountain / Precrease arm the tools' fold.
   useEffect(() => registerFoldKindControl(foldToolKindControl(tools)), [tools]);

@@ -61,7 +61,6 @@ import type { WasmErrorEnvelope } from '../engine/types';
 import type { FoldStateFingerprint } from '../fold/document/foldDigest';
 import type {
   FoldChoices,
-  FoldCompletionChoice,
   FoldModelLine,
   FoldOp,
   FoldPaper,
@@ -135,8 +134,6 @@ import type { FoldCollapseNamed } from '../fold/document/foldSequenceDocument';
 import type {
   FoldAdjustOrderFingerprinted,
   FoldAdjustOrderOpening,
-  FoldOrderOpening,
-  FoldOrderPicked,
   FoldCollapseOpened,
   FoldCollapseStep,
   FoldExported,
@@ -641,24 +638,6 @@ const api = {
     return changing((calls) => calls.adjustOrderPick(state, digest, relations));
   },
 
-  /** Add constraints…: the Layer order dialog's opening on the held state a previewed fold lands, with what it holds. */
-  async foldOrderOpening(
-    state: number,
-    completion: FoldCompletionChoice
-  ): Promise<FoldEngineOutcome<FoldOrderOpening>> {
-    return call((calls) => calls.foldOrderOpening(state, completion));
-  },
-
-  /** Add constraints…: the completion the dialog's Apply chose for the previewed fold. Lands nothing. */
-  async foldOrderPick(
-    state: number,
-    completion: FoldCompletionChoice,
-    digest: string,
-    relations: Uint32Array
-  ): Promise<FoldEngineOutcome<FoldOrderPicked>> {
-    return call((calls) => calls.foldOrderPick(state, completion, digest, relations));
-  },
-
   /**
    * Collapse: a held state's own crease pattern with `named.creases` changed
    * and its new lines added, imported after it and held under an import
@@ -680,6 +659,24 @@ const api = {
     choice: readonly number[]
   ): Promise<FoldEngineOutcome<FoldCollapseStep>> {
     return call((calls) => calls.collapseOp(importHandle, choice));
+  },
+
+  /** Add constraints…: the Layer order dialog's opening on an order of a held flat Collapse. Nothing is held. */
+  async collapseLayerOpening(
+    importHandle: number,
+    choice: readonly number[]
+  ): Promise<FoldEngineOutcome<FoldAdjustOrderOpening>> {
+    return call((calls) => calls.collapseLayerOpening(importHandle, choice));
+  },
+
+  /** Add constraints…: the `collapse` op of the order the dialog's Apply chose. Nothing lands. */
+  async collapsePickLayerOrder(
+    importHandle: number,
+    choice: readonly number[],
+    digest: string,
+    relations: Uint32Array
+  ): Promise<FoldEngineOutcome<FoldCollapseStep>> {
+    return call((calls) => calls.collapsePickLayerOrder(importHandle, choice, digest, relations));
   },
 
   /** Start from Edit's folded figure: the kernel's paper scene of it. */

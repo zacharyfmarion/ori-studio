@@ -632,7 +632,6 @@
       "choose": "Choose layer order",
       "constrain": "Add constraints…",
       "constrainFailed": "That order could not be added as a step. Try again, or use the arrows.",
-      "constrainNone": "This order leaves no layers to choose. Use the arrows to see the others.",
       "constrainUnavailable": "The Layer order dialog can’t open on this order. Use the arrows to choose it.",
       "count_one": "Order {{index}} of {{count}}",
       "count_other": "Order {{index}} of {{count}}",

@@ -2,7 +2,7 @@ import { FoldOrderStacks } from './orders/FoldOrderStacks';
 import type { FoldOrderInspection } from '../../fold/orders/useFoldOrderInspection';
 import { FoldOrderChooser } from './orders/FoldOrderChooser';
 import type { FoldOrderResolution } from '../../fold/orders/useFoldOrderResolution';
-import type { FoldOrderConstraints } from '../../fold/orders/useFoldOrderConstraints';
+import type { FoldCollapseConstraints } from '../../fold/creaseCollapse/useFoldCreaseCollapseConstraints';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeftRight, Axis3d, Pin, RotateCcw, RotateCw } from 'lucide-react';
 import type { TurnDirection, TurnRotationPreset } from '../../lib/steps/turn';
@@ -216,8 +216,8 @@ export function FoldToolWindow({
   resolution?: FoldOrderResolution | null;
   acceptOrder?: () => void;
   orderReady?: boolean;
-  /** Add constraints… for the fold's orders reviewed (`useFoldOrderConstraints`); null where the dialog cannot open on them. */
-  constrain?: FoldOrderConstraints | null;
+  /** Add constraints… for a Collapse's orders reviewed (`useFoldCreaseCollapseConstraints`); null for every other review. */
+  constrain?: FoldCollapseConstraints | null;
   inspection?: FoldOrderInspection;
   container: HTMLElement | null;
   model: FoldToolWindowModel | null;

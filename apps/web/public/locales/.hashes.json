@@ -7436,7 +7436,6 @@
     "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
     "tools:fold.order.constrain": "fc7058cf44fc",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainNone": "702c34be1c2b",
     "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "es": {
@@ -14876,7 +14875,6 @@
     "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
     "tools:fold.order.constrain": "fc7058cf44fc",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainNone": "702c34be1c2b",
     "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "fr": {
@@ -22318,7 +22316,6 @@
     "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
     "tools:fold.order.constrain": "fc7058cf44fc",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainNone": "702c34be1c2b",
     "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "ja": {
@@ -29306,7 +29303,6 @@
     "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
     "tools:fold.order.constrain": "fc7058cf44fc",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainNone": "702c34be1c2b",
     "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "ko": {
@@ -36294,7 +36290,6 @@
     "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
     "tools:fold.order.constrain": "fc7058cf44fc",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainNone": "702c34be1c2b",
     "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "pt-BR": {
@@ -43734,7 +43729,6 @@
     "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
     "tools:fold.order.constrain": "fc7058cf44fc",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainNone": "702c34be1c2b",
     "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "ru": {
@@ -51174,7 +51168,6 @@
     "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
     "tools:fold.order.constrain": "fc7058cf44fc",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainNone": "702c34be1c2b",
     "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "zh-CN": {
@@ -58162,7 +58155,6 @@
     "panels:diagram.annotate.refusedSamePoint": "9dc09bf33f11",
     "tools:fold.order.constrain": "fc7058cf44fc",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainNone": "702c34be1c2b",
     "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   }
 }

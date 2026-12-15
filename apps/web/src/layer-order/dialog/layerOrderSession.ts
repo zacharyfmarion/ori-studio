@@ -114,14 +114,14 @@ export async function openLayerOrderSession(
   { sessionOpen = false }: LayerOrderOpenOptions = {}
 ): Promise<LayerOrderOpenAnswer> {
   const how = layerOrderOpenHow(request);
-  const { source, record, shown, fixed } = request;
+  const { source, record, shown } = request;
   const outcome =
     how === 'restore' && record
       ? sessionOpen
         ? await engine.restoreRecord(record, limits)
         : await engine.restore(source, record, limits)
       : how === 'showing' && shown
-        ? await engine.openShowing(source, layerOrderSceneRelations(shown), limits, fixed)
+        ? await engine.openShowing(source, layerOrderSceneRelations(shown), limits)
         : await engine.open(source, limits);
   if (outcome.status === 'refused') return { kind: 'refused', refusal: outcome.refusal };
   // Asked together: the worker answers them in turn, behind nothing but each other.

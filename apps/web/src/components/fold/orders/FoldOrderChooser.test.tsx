@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FoldOrderConstraints } from '../../../fold/orders/useFoldOrderConstraints';
+import type { FoldCollapseConstraints } from '../../../fold/creaseCollapse/useFoldCreaseCollapseConstraints';
 import { FoldOrderChooser } from './FoldOrderChooser';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,8 +82,8 @@ it('cannot accept a candidate while it is loading, and names incomplete searches
 });
 
 describe('Add constraints…', () => {
-  const constrain = (over: Partial<FoldOrderConstraints> = {}): FoldOrderConstraints => ({
-    offer: 'ready',
+  const constrain = (over: Partial<FoldCollapseConstraints> = {}): FoldCollapseConstraints => ({
+    ready: true,
     busy: false,
     failed: null,
     open: vi.fn(() => true),
@@ -92,7 +92,7 @@ describe('Add constraints…', () => {
   });
   const button = () => host.querySelector<HTMLButtonElement>('[data-fold-order-constrain]');
 
-  it('opens the Layer order dialog on the order previewed, and is not there where a review offers none', () => {
+  it('opens the Layer order dialog on the order on screen, and is not there where a review offers none', () => {
     act(() => root.render(<FoldOrderChooser {...props()} />));
     expect(button()).toBeNull();
     const c = constrain();
@@ -103,16 +103,11 @@ describe('Add constraints…', () => {
     expect(c.open).toHaveBeenCalledOnce();
   });
 
-  it('keeps its place, disabled, while the order lands, while it is open, and when the order leaves nothing to choose', () => {
-    for (const over of [
-      { offer: 'landing' },
-      { busy: true },
-      { offer: 'no_choice' },
-    ] as Partial<FoldOrderConstraints>[]) {
+  it('keeps its place, disabled, while the order lands and while it is open', () => {
+    for (const over of [{ ready: false }, { busy: true }] as Partial<FoldCollapseConstraints>[]) {
       act(() => root.render(<FoldOrderChooser {...props()} constrain={constrain(over)} />));
       expect(button()!.disabled, JSON.stringify(over)).toBe(true);
     }
-    expect(button()!.title).toContain('no layers to choose');
     act(() => root.render(<FoldOrderChooser {...props()} waiting constrain={constrain()} />));
     expect(button()!.disabled).toBe(true);
   });

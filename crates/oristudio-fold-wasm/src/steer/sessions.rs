@@ -110,33 +110,12 @@ impl LayerSessions {
         relations: &[u32],
         limits: &LayerLimits,
     ) -> Result<Opening, LayerCallError> {
-        self.open_showing_holding(source, relations, &[], limits)
-    }
-
-    /// [`Self::open_showing`], holding `fixed` as the host decided them:
-    /// flat `[upper, lower, …]` in Oriedita's frame, which the session
-    /// forces, so it offers only the pairs they leave open
-    /// ([`LayerSource::hold`]; Fold's chooser,
-    /// `implementation-plans/fold-order-constraints.md`). A relation that
-    /// names no pair the figure orders is the caller's mistake.
-    pub fn open_showing_holding(
-        &mut self,
-        source: &FoldSource,
-        relations: &[u32],
-        fixed: &[u32],
-        limits: &LayerLimits,
-    ) -> Result<Opening, LayerCallError> {
         let limits = limits.limits(clock::now_ms)?;
         let relations = relations_of(relations)?;
-        let fixed = relations_of(fixed)
-            .map_err(|error| LayerCallError::invalid(format!("fixed {error}")))?;
-        let mut layer = match LayerSource::from_oriedita(source) {
+        let layer = match LayerSource::from_oriedita(source) {
             Ok(layer) => layer,
             Err(refusal) => return source_refusal(refusal).map(Opening::Refused),
         };
-        layer
-            .hold(&fixed)
-            .map_err(|error| LayerCallError::invalid(format!("fixed: {error}")))?;
         match ConstraintSession::open_showing(layer, &relations, &limits) {
             Ok(session) => Ok(Opening::Opened(self.hold(session))),
             Err(refusal) => session_refusal(refusal).map(Opening::Refused),

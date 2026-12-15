@@ -632,7 +632,6 @@
       "choose": "Lagenreihenfolge wählen",
       "constrain": "Vorgaben hinzufügen…",
       "constrainFailed": "Diese Reihenfolge konnte nicht als Schritt hinzugefügt werden. Versuche es erneut oder nutze die Pfeile.",
-      "constrainNone": "Bei dieser Reihenfolge bleiben keine Lagen zu wählen. Nutze die Pfeile, um die anderen zu sehen.",
       "constrainUnavailable": "Der Dialog „Lagenreihenfolge“ kann für diese Reihenfolge nicht geöffnet werden. Nutze die Pfeile, um sie zu wählen.",
       "count_one": "Reihenfolge {{index}} von {{count}}",
       "count_other": "Reihenfolge {{index}} von {{count}}",

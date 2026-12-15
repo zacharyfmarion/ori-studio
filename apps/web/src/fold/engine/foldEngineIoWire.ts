@@ -35,7 +35,6 @@ import type { FoldStateFingerprint } from '../document/foldDigest';
 import type {
   FoldAdjustOrderOp,
   FoldCollapseOp,
-  FoldCompletionChoice,
   FoldCpJumpOp,
   FoldPaperSide,
   SheetPoint,
@@ -328,27 +327,6 @@ export interface FoldImportLayerHold {
  * again from the state and checks the digest.
  */
 export type FoldAdjustOrderOpening = FoldImportLayerOpening;
-
-/**
- * Add constraints…'s opening on the held state a previewed fold lands
- * (`fold_order_opening`, `implementation-plans/fold-order-constraints.md`):
- * Adjust order's opening of it, and `fixed`, flat `[upper, lower, …]` over
- * the source's faces as `shown` draws them: every pair the fold has decided,
- * or that Edit cannot draw, which the dialog holds (`LayerOrderRequest.fixed`).
- * Nothing is held between it and the pick.
- */
-export interface FoldOrderOpening extends FoldImportLayerOpening {
-  fixed: number[];
-}
-
-/**
- * The completion the dialog's Apply chose (`fold_order_pick`): the previewed
- * step's choice with each pair as the dialog left it, stored as the chooser
- * stores one, for the tool to commit the previewed op with.
- */
-export interface FoldOrderPicked {
-  completion: FoldCompletionChoice;
-}
 
 /** An Adjust order landed after a held state: its state, held like any step's, and the op it stores. */
 export interface FoldAdjustOrderLanded {

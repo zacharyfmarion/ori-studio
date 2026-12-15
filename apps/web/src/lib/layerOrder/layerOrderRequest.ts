@@ -108,8 +108,8 @@ export interface LayerOrderLook {
  * - `fold_import`: Fold's Import CP, choosing an imported crease pattern's order (H10).
  * - `fold_adjust_order`: Fold's Adjust order, choosing the step on screen's order again
  *   (`implementation-plans/fold-adjust-order.md`);
- * - `fold_order`: Add constraints… in Fold's Choose layer order, choosing among a fold's
- *   own orders (`implementation-plans/fold-order-constraints.md`);
+ * - `fold_collapse`: Add constraints… in a Collapse's Choose layer order on Fold's canvas,
+ *   choosing among the Collapse's orders (`implementation-plans/fold-order-constraints.md`);
  * - `crease_export`: the Export crease pattern dialog's folded figure;
  * - `share_card`: the Share modal's card figure.
  */
@@ -120,7 +120,7 @@ export type LayerOrderRequestSurface =
   | 'pose'
   | 'fold_import'
   | 'fold_adjust_order'
-  | 'fold_order'
+  | 'fold_collapse'
   | 'crease_export'
   | 'share_card';
 
@@ -146,16 +146,6 @@ export interface LayerOrderRequest {
    * Left out, the dialog opens on the solver's first order.
    */
   readonly shown?: OristudioCpFoldedPaperScene | null;
-  /**
-   * Orders the host has decided and the dialog must keep, flat pairs of the
-   * kernel's face indices as `LayerOrderApplied.relations` are: Fold's Add
-   * constraints… holds every pair a fold has decided, so the dialog offers
-   * only the fold's own orders (`implementation-plans/fold-order-constraints.md`).
-   * The engine holds them as it holds the letters: forced, never open, kept
-   * by every order it shows, steps to or counts. Left out, none. Not the Hold
-   * still pin, which is `held`.
-   */
-  readonly fixed?: Uint32Array;
   /** What the host calls the fold, after the dialog's title: a figure's name, "Selection", a step's. */
   readonly name?: string;
   /**

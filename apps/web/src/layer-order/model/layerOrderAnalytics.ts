@@ -16,7 +16,7 @@ import type { LayerTally, LayerVerb } from './layerOrderEngineFacts';
 
 /**
  * Where the dialog opened: an Edit figure, an Edit crease-pattern selection, a Diagram step,
- * Pose, Fold's Import CP, Fold's Adjust order, a fold's orders reviewed in Fold (Add
+ * Pose, Fold's Import CP, Fold's Adjust order, a Collapse's orders reviewed in Fold (Add
  * constraints…), the Export crease pattern dialog's figure, the Share modal's card.
  */
 export type LayerOrderSurface =
@@ -26,17 +26,17 @@ export type LayerOrderSurface =
   | 'pose'
   | 'fold_import'
   | 'fold_adjust_order'
-  | 'fold_order'
+  | 'fold_collapse'
   | 'crease_export'
   | 'share_card';
 
 /**
  * Where a host keeps saved layer constraints, which `layer constraints need
  * attention` and `layer constraints dismissed` report on: every surface but a
- * fold's orders in Fold, whose Apply becomes the step's chosen order and
+ * Collapse's orders in Fold, whose Apply becomes the Collapse's order and
  * saves no record.
  */
-export type LayerOrderRecordSurface = Exclude<LayerOrderSurface, 'fold_order'>;
+export type LayerOrderRecordSurface = Exclude<LayerOrderSurface, 'fold_collapse'>;
 
 export type LayerOrderOutcome = 'applied' | 'cancelled';
 

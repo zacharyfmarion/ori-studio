@@ -13,12 +13,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use oristudio_cp::folding::HierarchyRelation;
 use oristudio_cp::session::CpSession;
 use oristudio_fold::complete::Deadline;
 use oristudio_fold::random::Rng;
 use oristudio_fold::steer::{
-    Commit, Constraint, ConstraintSession, Explanation, LayerSource, Limits, NotAPair, Preview,
+    Commit, Constraint, ConstraintSession, Explanation, LayerSource, Limits, Preview,
     SessionRefusal, Show, SolutionCaps, StepBy, StepDirection, Stepped, Verb, ViewSide,
 };
 use oristudio_layer_order::check::Scope;
@@ -43,11 +42,6 @@ const BY: [StepBy; 3] = [
 ];
 
 fn open(relative: &str) -> ConstraintSession {
-    ConstraintSession::open(source(relative), &Limits::default())
-        .unwrap_or_else(|e| panic!("{relative}: {e}"))
-}
-
-fn source(relative: &str) -> LayerSource {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .join(relative);
@@ -67,7 +61,9 @@ fn source(relative: &str) -> LayerSource {
     let fold = cp
         .fold_source_of_selection(document, &lines, 1)
         .expect("the sheet's source");
-    LayerSource::from_oriedita(&fold).unwrap_or_else(|e| panic!("{relative}: {e}"))
+    let source = LayerSource::from_oriedita(&fold).unwrap_or_else(|e| panic!("{relative}: {e}"));
+    ConstraintSession::open(source, &Limits::default())
+        .unwrap_or_else(|e| panic!("{relative}: {e}"))
 }
 
 fn unlimited() -> Limits {
@@ -804,11 +800,7 @@ fn a_cursor_with_counting_off_never_counts_in_a_step() {
 /// which the unit tests hold to brute force: an oracle for "fits" that is
 /// not the check `explain` asks.
 fn every_order(relative: &str) -> Vec<LayerOrder> {
-    orders_of(&mut open(relative))
-}
-
-/// Every order `session` steps to, first to last.
-fn orders_of(session: &mut ConstraintSession) -> Vec<LayerOrder> {
+    let mut session = open(relative);
     let mut solutions = session.solutions().expect("count");
     let limits = unlimited();
     while let Stepped::Moved(_) = session
@@ -833,71 +825,6 @@ fn orders_of(session: &mut ConstraintSession) -> Vec<LayerOrder> {
         orders.push(session.shown_order());
     }
     orders
-}
-
-/// A host's held orders (`LayerSource::hold`; Fold's Add constraints…,
-/// `implementation-plans/fold-order-constraints.md`) are forced: the session
-/// steps through exactly the paper's orders that keep them. A relation that
-/// names no pair the solver orders is refused, and none is held.
-#[test]
-fn held_orders_keep_only_the_orders_that_keep_them() {
-    let (name, relative) = FIXTURES[1];
-    let every = every_order(relative);
-    assert!(every.len() > 2, "{name}: {} orders", every.len());
-    // A pair of the first order that another order turns over.
-    let first = &every[0];
-    let (upper, lower) = first
-        .pairs()
-        .find_map(|(pair, lo_above)| {
-            let turned = every
-                .iter()
-                .any(|o| o.above(pair.lo(), pair.hi()) != lo_above);
-            let (lo, hi) = (pair.lo(), pair.hi());
-            turned.then_some(if lo_above? { (lo, hi) } else { (hi, lo) })
-        })
-        .unwrap_or_else(|| panic!("{name}: no pair varies"));
-    let kept: Vec<&LayerOrder> = every
-        .iter()
-        .filter(|o| o.above(upper, lower) == Some(true))
-        .collect();
-    assert!(kept.len() < every.len());
-
-    let relation = HierarchyRelation {
-        upper_face: upper.0 as usize,
-        lower_face: lower.0 as usize,
-    };
-    let mut held = source(relative);
-    held.hold(&[relation])
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
-    assert_eq!(held.held_seeds().len(), 1);
-    let mut session =
-        ConstraintSession::open(held, &Limits::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
-    let orders = orders_of(&mut session);
-    assert_eq!(orders.len(), kept.len());
-    for order in &orders {
-        assert_eq!(order.above(upper, lower), Some(true));
-        assert!(kept.contains(&order), "{name}: an order the paper has not");
-    }
-
-    let mut refused = source(relative);
-    let faces = refused.view().faces().len();
-    let outside = HierarchyRelation {
-        upper_face: faces,
-        lower_face: 0,
-    };
-    assert_eq!(
-        refused.hold(&[relation, outside]),
-        Err(NotAPair {
-            upper: faces,
-            lower: 0
-        })
-    );
-    let itself = HierarchyRelation {
-        upper_face: 0,
-        lower_face: 0,
-    };
-    assert!(refused.hold(&[itself]).is_err());
-    assert!(refused.held_seeds().is_empty());
 }
 
 fn fits(session: &ConstraintSession, orders: &[LayerOrder], list: &[Constraint]) -> bool {

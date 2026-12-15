@@ -147,16 +147,15 @@ shapes are `apps/web/src/fold/engine/foldEngineWire.ts`.
     spot, the turn, the face) lands the face the pin moved to in the same
     call, turned as the dialog left it, or refuses and leaves the import as
     it was (P10).
-  - A fold's orders reviewed on the canvas, chosen in the same dialog
-    (Add constraints…, `implementation-plans/fold-order-constraints.md`):
-    `fold_order_opening(state, completion)` opens on the state the order
-    previewed lands, with `fixed`, every pair the fold decided (each Edit
-    pair holding one, and every pair Edit's faces share no subface of), so
-    the dialog offers only the pairs the step's `completion` leaves to
-    choose; `fold_order_pick(state, completion, digest, relations)` turns
-    its Apply's relations into the completion the step stores, named as the
-    chooser names its own, so an Apply that changed nothing gives back the
-    completion previewed.
+  - A held Collapse's orders are chosen in the same dialog (Add
+    constraints…, `implementation-plans/fold-order-constraints.md`):
+    `collapse_layer_opening(import, choice)` opens on the state the order
+    `choice` picks lands, as Adjust order opens a state (Edit's faces
+    matched with the state's across its flat creases, which Import CP's one
+    for one match cannot do), nothing held; and
+    `collapse_pick_layer_order(import, choice, digest, relations)` answers
+    the `collapse` op of the order its Apply chose, as `collapse_op`
+    answers one, landing nothing.
   - `import_edit_folded_figure(scene, target, limits)` starts from Edit's
     folded figure: the kernel's folded paper scene, whose stacks decide the
     order (Oriedita's relations, `ImportedPattern::from_oriedita`).
@@ -214,11 +213,9 @@ shapes are `apps/web/src/fold/engine/foldEngineWire.ts`.
   the states and only ever opened by the dialog's own workers:
   `layer_open(source, limits)` over the CP bridge's `FoldSource` of what a
   host folded, passed through unchanged, on the solver's first order;
-  `layer_open_showing(source, relations, limits, fixed)` on the order the host
+  `layer_open_showing(source, relations, limits)` on the order the host
   shows (its relations, as `layerOrderSceneRelations.ts` reads them off the
-  host's paper scene), with `fixed`, when given, `[upper, lower]` pairs the
-  session holds as they are in every solve, count and step (a fold's
-  decided pairs, `fold_order_opening` below); and `layer_restore(source, record, limits)` with a
+  host's paper scene); and `layer_restore(source, record, limits)` with a
   saved record's JSON, or `layer_restore_record(session, record, limits)`
   again on an open session. Every opened result says where its order came
   from (`opened_on`: first, held or closest; `layer_opened_on`). Then

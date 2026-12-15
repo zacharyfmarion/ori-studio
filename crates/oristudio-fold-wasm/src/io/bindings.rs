@@ -69,18 +69,6 @@
 //!   adjust_order_pick(state: number, digest: string, relations: Uint32Array):
 //!     Outcome<{ state: number; summary: StateSummary;
 //!       op: { kind: 'adjust-order'; orderJson: string } }>;
-//!   /** Add constraints…: the Layer order dialog's opening on the held state
-//!    *  a previewed step lands, with `fixed`, the relations the step has
-//!    *  decided, which the dialog holds; the rest are its completion's. */
-//!   fold_order_opening(state: number, completion: FoldCompletionChoice):
-//!     Outcome<{ source: FoldSource; shown: FoldedPaperScene;
-//!       look: { side: 'front' | 'back'; turn_deg: number };
-//!       fixed: number[] }>;
-//!   /** Add constraints…: the completion the dialog's Apply chose, for the
-//!    *  tool to commit the previewed op with. */
-//!   fold_order_pick(state: number, completion: FoldCompletionChoice,
-//!     digest: string, relations: Uint32Array):
-//!     Outcome<{ completion: FoldCompletionChoice }>;
 //!   /** Collapse: the held state's own crease pattern with these stretches
 //!    *  changed and these lines added, imported after it and held as an
 //!    *  import is. Every list is given, empty or not. The paper under
@@ -109,6 +97,19 @@
 //!   collapse_op(import: number, choice: Uint32Array):
 //!     Outcome<{ op: { kind: 'collapse'; creases: …; newCreases?: …;
 //!       newMarks?: …; heldAt?: [number, number]; orderJson: string } }>;
+//!   /** Add constraints…: the Layer order dialog's opening on the order
+//!    *  `choice` picks of a held flat Collapse, as Adjust order's on a
+//!    *  state: its paper, that order drawn over Edit's faces of its creases.
+//!    *  Nothing is held. */
+//!   collapse_layer_opening(import: number, choice: Uint32Array):
+//!     Outcome<{ source: FoldSource; shown: FoldedPaperScene;
+//!       look: { side: 'front' | 'back'; turn_deg: number } }>;
+//!   /** Add constraints…: the `collapse` op of the order the dialog's Apply
+//!    *  chose for that Collapse, as `collapse_op` answers one; nothing
+//!    *  lands. */
+//!   collapse_pick_layer_order(import: number, choice: Uint32Array,
+//!     digest: string, relations: Uint32Array):
+//!     Outcome<{ op: { kind: 'collapse'; … } }>;
 //!   /** Let imports go; how many were held. */
 //!   release_imports(imports: Uint32Array): number;
 //!   live_imports(): number;
@@ -129,11 +130,11 @@ use oristudio_cp::folding::FoldedPaperScene;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
-use oristudio_fold::{FaceId, WitnessOrder};
+use oristudio_fold::FaceId;
 
+use super::collapse_order;
 use super::export::{export_fold, send_to_edit};
 use super::figure::import_figure;
-use super::fold_order;
 use super::imports::starting_sheet;
 use super::reorder;
 use super::wire::{
@@ -325,34 +326,6 @@ impl FoldEngine {
         to_js_value(&landed)
     }
 
-    /// Add constraints…: open the Layer order dialog on the held state a
-    /// previewed step lands, `completion` that step's choice
-    /// (`FoldCompletionChoice`): Adjust order's opening of it, and `fixed`,
-    /// the relations the step has decided, which the dialog holds. Nothing
-    /// is held.
-    pub fn fold_order_opening(&self, state: u32, completion: JsValue) -> Result<JsValue, JsValue> {
-        let completion: WitnessOrder = parse("completion", completion)?;
-        // The dialog folds flat paper only: a 3D state is refused.
-        to_js_value(&fold_order::opening(&self.inner, state, &completion).map_err(thrown)?)
-    }
-
-    /// Add constraints…: the completion the dialog's Apply chose, for the
-    /// step whose choice was `completion` and which lands the held state:
-    /// `relations` `[upper, lower, …]` over the faces of the opening whose
-    /// source digest is `digest`. The tool commits the previewed op with it.
-    pub fn fold_order_pick(
-        &self,
-        state: u32,
-        completion: JsValue,
-        digest: &str,
-        relations: &[u32],
-    ) -> Result<JsValue, JsValue> {
-        let completion: WitnessOrder = parse("completion", completion)?;
-        let picked =
-            fold_order::pick(&self.inner, state, &completion, digest, relations).map_err(thrown)?;
-        to_js_value(&picked)
-    }
-
     /// Collapse: the held state's own crease pattern with `named`'s creases
     /// changed and its new lines added (`{ creases, newCreases, newMarks }`,
     /// sheet points, every list given), imported after it and its order
@@ -383,6 +356,41 @@ impl FoldEngine {
     pub fn collapse_op(&self, import: u32, choice: &[u32]) -> Result<JsValue, JsValue> {
         let choice: Vec<usize> = choice.iter().map(|&k| k as usize).collect();
         let op = match self.imports.collapse_op(import, &choice).map_err(thrown)? {
+            Outcome::Ok(collapse) => Outcome::Ok(CollapseStep {
+                op: JumpOp::Collapse(collapse),
+            }),
+            Outcome::Refused(refusal) => Outcome::Refused(refusal),
+        };
+        to_js_value(&op)
+    }
+
+    /// Add constraints… (`implementation-plans/fold-order-constraints.md`):
+    /// open a held flat Collapse onto the Layer order dialog, as Adjust order
+    /// opens a state — the fold the dialog analyses, the order `choice`
+    /// picks drawn over its faces (the dialog opens on it) and how Fold shows
+    /// the paper. Refused as `import_layer_unavailable` when the dialog
+    /// cannot work on it. Nothing is held.
+    pub fn collapse_layer_opening(&self, import: u32, choice: &[u32]) -> Result<JsValue, JsValue> {
+        let choice: Vec<usize> = choice.iter().map(|&k| k as usize).collect();
+        to_js_value(&collapse_order::opening(&self.imports, import, &choice).map_err(thrown)?)
+    }
+
+    /// Add constraints…: the `collapse` op that lands the order the Layer
+    /// order dialog's Apply chose for a held flat Collapse opened on the
+    /// order `choice` picks — `relations` `[upper, lower, …]` over the faces
+    /// of the opening whose source digest is `digest` — as [`Self::collapse_op`]
+    /// answers the order on screen. Nothing lands.
+    pub fn collapse_pick_layer_order(
+        &self,
+        import: u32,
+        choice: &[u32],
+        digest: &str,
+        relations: &[u32],
+    ) -> Result<JsValue, JsValue> {
+        let choice: Vec<usize> = choice.iter().map(|&k| k as usize).collect();
+        let picked = collapse_order::pick(&self.imports, import, &choice, digest, relations)
+            .map_err(thrown)?;
+        let op = match picked {
             Outcome::Ok(collapse) => Outcome::Ok(CollapseStep {
                 op: JumpOp::Collapse(collapse),
             }),

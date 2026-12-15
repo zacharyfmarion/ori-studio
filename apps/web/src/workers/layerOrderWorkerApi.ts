@@ -112,8 +112,8 @@ export function createLayerOrderWorkerApi(load: LayerOrderBackendLoader): LayerO
 
   return {
     open: (source, limits) => call((backend) => backend.open(source, limits)),
-    openShowing: (source, relations, limits, fixed) =>
-      call((backend) => backend.openShowing(source, relations, limits, fixed)),
+    openShowing: (source, relations, limits) =>
+      call((backend) => backend.openShowing(source, relations, limits)),
     restore: (source, record, limits) => call((backend) => backend.restore(source, record, limits)),
     restoreRecord: (record, limits) => call((backend) => backend.restoreRecord(record, limits)),
     openedOn: () => call((backend) => backend.openedOn()),

@@ -8,10 +8,9 @@
 //!    *  source, passed through unchanged, on the solver's first order.
 //!    *  `limits` may be undefined. */
 //!   layer_open(source: OristudioCpFoldSource, limits?: LayerLimits): LayerOpenOutcome;
-//!   /** The same, on the order the host shows: its relations, [upper, lower, …];
-//!    *  `fixed`, relations the host has decided, held so only the rest are open. */
+//!   /** The same, on the order the host shows: its relations, [upper, lower, …]. */
 //!   layer_open_showing(source: OristudioCpFoldSource, relations: Uint32Array,
-//!     limits?: LayerLimits, fixed?: Uint32Array): LayerOpenOutcome;
+//!     limits?: LayerLimits): LayerOpenOutcome;
 //!   /** The same as layer_open, then a saved record (its JSON) restored onto it. */
 //!   layer_restore(source: OristudioCpFoldSource, record: string, limits?: LayerLimits):
 //!     LayerRestoreOutcome;
@@ -133,23 +132,18 @@ impl FoldEngine {
 
     /// Open a constraint session on `source` showing the order the host
     /// shows: `relations`, `[upper, lower, …]` in Oriedita's frame, as
-    /// `layer_oriedita_relations` answers them. `fixed`, the same kind of
-    /// relations or `undefined`, are orders the host has decided: the
-    /// session holds them and offers only the pairs they leave open. Last,
-    /// so a caller from before it holds none.
+    /// `layer_oriedita_relations` answers them.
     pub fn layer_open_showing(
         &mut self,
         source: JsValue,
         relations: &[u32],
         limits: JsValue,
-        fixed: Option<Vec<u32>>,
     ) -> Result<JsValue, JsValue> {
         let source: LayerFoldSource = parse("source", source)?;
         let limits = limits_of(limits)?;
-        let fixed = fixed.unwrap_or_default();
         opening(
             self.layers
-                .open_showing_holding(&source, relations, &fixed, &limits)
+                .open_showing(&source, relations, &limits)
                 .map_err(thrown)?,
         )
     }

@@ -184,11 +184,11 @@ export function createLayerOrderBridgeBackend(
       );
     },
 
-    openShowing(source, relations, limits, fixed) {
+    openShowing(source, relations, limits) {
       closeSession();
       return opened(
         hold(
-          bridge.layer_open_showing(kernelFoldSourceOf(source), relations, limitsOf(limits), fixed),
+          bridge.layer_open_showing(kernelFoldSourceOf(source), relations, limitsOf(limits)),
           source.model
         )
       );

@@ -41,7 +41,7 @@ import {
   randomFoldId,
   swivelKindOf,
   swivelValleyOnOf,
-  type FoldCompletionChoice,
+  type FoldCollapseOp,
   type FoldCrimpOp,
   type FoldDirection,
   type FoldMark,
@@ -242,13 +242,14 @@ export interface FoldCanvasVerbs {
   commit: () => boolean;
   acceptOrder?: () => boolean;
   /**
-   * Commit the order previewed with `completion` in place of its own: the
-   * order Add constraints… chose in the Layer order dialog, for the step
-   * whose key was `stepKey` when the dialog opened
-   * (`fold/orders/useFoldOrderConstraints`). Whether it committed: not when
-   * Use this order could not, nor once the step previewed is another.
+   * Commit `op` in place of a Collapse's order on screen: the Collapse's op
+   * for the order Add constraints… chose in the Layer order dialog, for the
+   * step whose key was `stepKey` when the dialog opened
+   * (`fold/creaseCollapse/useFoldCreaseCollapseConstraints`). Whether it
+   * committed: not when Use this order could not, nor once the step on
+   * screen is another, or not a Collapse.
    */
-  acceptOrderWith?: (completion: FoldCompletionChoice, stepKey: string) => boolean;
+  acceptCollapseOrder?: (op: FoldCollapseOp, stepKey: string) => boolean;
   /** Escape's rung: let go of what the tool holds; whether it held anything. */
   cancel: () => boolean;
   /** Clear the Divide-line marks made on the step on screen. */
@@ -1775,12 +1776,13 @@ export function useFoldCanvasVerbs(
         commitOp(accepted.step.op, accepted.step.choices);
         return true;
       },
-      acceptOrderWith: (completion, stepKey) => {
+      acceptCollapseOrder: (op, stepKey) => {
         const accepted = acceptable();
-        if (!accepted || accepted.step.key !== stepKey) return false;
+        if (!accepted || accepted.step.key !== stepKey || accepted.step.op.kind !== 'collapse')
+          return false;
         setQueued(null);
         trackFoldOrderResolved('accepted', 'tool', accepted.count, 'dialog');
-        commitOp(accepted.step.op, { ...accepted.step.choices, completion });
+        commitOp(op, accepted.step.choices);
         return true;
       },
       commit: () => {
