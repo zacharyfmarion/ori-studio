@@ -110,5 +110,5 @@ under the button and leaves the arrows.
 - [x] Wasm bindings; dialog's open takes `fixed`
 - [x] Web: engine calls, request/answer module, hook, chooser button, canvas wiring, commit
 - [x] Words in every locale; analytics surface and `via`; docs
-- [ ] Web tests (chooser, module, hook); lint, typecheck, Rust tests
-- [ ] Browser check: a fold with many orders, constrain in the dialog, Apply lands it
+- [x] Web tests (chooser, module, hook); lint, typecheck, Rust tests
+- [x] Browser check: a fold with many orders, constrain in the dialog, Apply lands it
