@@ -341,12 +341,15 @@ export interface LayerOrderSessionCalls {
    * Open a session over `source` on the order the host shows: `relations`,
    * `[upper, lower, …]` as `layerOrderSceneRelations` reads them off the
    * host's paper scene. `opened_on` says whether it was held whole or the
-   * closest fitting order stands in for it (D19). Replaces any session open.
+   * closest fitting order stands in for it (D19). `fixed`, pairs in the
+   * same terms, are held as the letters are (`LayerOrderRequest.fixed`).
+   * Replaces any session open.
    */
   openShowing(
     source: LayerOrderSource,
     relations: Uint32Array,
-    limits: LayerOrderLimits
+    limits: LayerOrderLimits,
+    fixed?: Uint32Array
   ): Promise<LayerOrderOpenOutcome>;
   /**
    * Open a session over `source` and restore `record` onto it, its points in

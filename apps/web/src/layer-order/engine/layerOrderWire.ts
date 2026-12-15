@@ -407,12 +407,15 @@ export interface LayerOrderBridge {
    * On the order the host shows: `relations`, `[upper, lower, …]` in
    * Oriedita's frame, as `layerOrderSceneRelations` reads them off the
    * host's paper scene. A pair naming no overlapping faces, or both orders
-   * of one, is ignored and counted (`opened_on.ignored`).
+   * of one, is ignored and counted (`opened_on.ignored`). `fixed`, pairs in
+   * the same terms, are held beside the letters: every one must name a pair
+   * the solver orders, or the call throws.
    */
   layer_open_showing(
     source: OristudioCpFoldSource,
     relations: Uint32Array,
-    limits?: LayerLimits
+    limits?: LayerLimits,
+    fixed?: Uint32Array
   ): LayerOpenOutcome;
   layer_restore(
     source: OristudioCpFoldSource,

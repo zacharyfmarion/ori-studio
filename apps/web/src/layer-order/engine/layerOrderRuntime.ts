@@ -483,8 +483,8 @@ export function createLayerOrderRuntime(options: LayerOrderRuntimeOptions): Laye
 
   const engine: LayerOrderEngine = {
     open: (source, limits) => restarting((client) => client.open(source, limits), always),
-    openShowing: (source, relations, limits) =>
-      restarting((client) => client.openShowing(source, relations, limits), always),
+    openShowing: (source, relations, limits, fixed) =>
+      restarting((client) => client.openShowing(source, relations, limits, fixed), always),
     restore: (source, record, limits) =>
       restarting((client) => client.restore(source, record, limits), always),
     restoreRecord: (record, limits) =>
