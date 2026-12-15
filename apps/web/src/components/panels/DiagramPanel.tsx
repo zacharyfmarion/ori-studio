@@ -123,7 +123,10 @@ export function DiagramPanel() {
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const printing = useDiagramPrintUiStore((state) => state.preparing);
   const selectedStepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
+  const selectedStepIds = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
+  const pressStep = useWorkspaceStore((state) => state.pressDiagramStep);
+  const clearSelection = useWorkspaceStore((state) => state.clearDiagramSelection);
   const detail = useWorkspaceStore((state) => state.diagramDetail);
   const closeStep = useWorkspaceStore((state) => state.closeDiagramStep);
   const openStepIn = useWorkspaceStore((state) => state.openDiagramStep);
@@ -287,9 +290,11 @@ export function DiagramPanel() {
             assets={assets}
             style={style}
             selectedStepId={selectedStepId}
+            selectedStepIds={selectedStepIds}
             dropTarget={dropTarget}
             readOnly={readOnly}
-            onSelect={selectStep}
+            onPress={pressStep}
+            onClear={clearSelection}
             onOpen={openOnDoubleClick}
             onUpload={uploadPictureFor}
             links={links}

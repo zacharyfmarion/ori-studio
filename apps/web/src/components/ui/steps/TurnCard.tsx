@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Lock } from 'lucide-react';
+import type { StepPress } from '../../../lib/steps/stepSelection';
 import type { TurnBetween, TurnKind } from '../../../lib/steps/turn';
 import { turnCardWords, turnLabel, turnPlace } from '../../../lib/steps/turnWords';
 import { StepCard, StepCardBadge, StepCardDeleteVerb, StepCardPlaceholder } from './StepCard';
@@ -34,13 +35,16 @@ export const TurnCard = forwardRef<
      */
     glyph?: string | null;
     selected: boolean;
+    /** Several cards are selected: a selected turn's Delete is not shown (`StepCard`). */
+    several?: boolean;
     tabStop: boolean;
     /** Its place among the grid's entries and how many there are (`StepCard`). */
     position?: number;
     total?: number;
     /** Something dragged over the grid would land here: after the turn. */
     dropTarget?: boolean;
-    onSelect: (id: string) => void;
+    /** A press on the card, with its modifiers (`StepCard`). */
+    onPress: (id: string, press: StepPress) => void;
     /** Delete the turn, from its card's corner; absent where the sequence cannot change. */
     onDelete?: (id: string) => void;
     /**
@@ -56,11 +60,12 @@ export const TurnCard = forwardRef<
     between,
     glyph,
     selected,
+    several = false,
     tabStop,
     position,
     total,
     dropTarget = false,
-    onSelect,
+    onPress,
     onDelete,
     deleteLabel,
   },
@@ -77,6 +82,7 @@ export const TurnCard = forwardRef<
       id={turn.id}
       label={turnLabel(turn, between, t)}
       selected={selected}
+      several={several}
       tabStop={tabStop}
       position={position}
       total={total}
@@ -99,7 +105,7 @@ export const TurnCard = forwardRef<
           {where && <span className={styles.where}>{where}</span>}
         </>
       }
-      onSelect={onSelect}
+      onPress={onPress}
     >
       {glyph ? (
         <img className={styles.turnGlyph} src={glyph} alt="" draggable={false} />

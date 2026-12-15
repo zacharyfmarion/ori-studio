@@ -14,15 +14,18 @@ import { DIAGRAM_STEPS_ATTRIBUTE } from '../../diagram/actions/diagramShortcuts'
 import type { DiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
 import { enlargedChips } from '../../diagram/zoom/zoomActions';
+import type { StepPress } from '../../lib/steps/stepSelection';
 import { StepsGrid, type StepsGridDropTarget } from '../ui/steps/StepsGrid';
 import { DiagramStepCard, DiagramTurnCard } from './DiagramStepCard';
 
 /**
  * The Diagram's steps, in order, on the shared Steps grid (`ui/steps/StepsGrid`):
- * one listbox of cards, the selection the store's (`diagramSelectedStepId`),
- * a turn between two steps (D22) a card of its own in its place (D24) — its
- * own entry, selected, walked to with the arrows, moved, inserted before and
- * deleted as a step's is, but numbered none.
+ * one listbox of cards, the selection the store's — every selected step and
+ * turn (`diagramSelectedStepIds`), its primary (`diagramSelectedStepId`) the
+ * one focus follows, pressed by Finder's rules — a turn between two steps
+ * (D22) a card of its own in its place (D24) — its own entry, selected,
+ * walked to with the arrows, moved, inserted before and deleted as a step's
+ * is, but numbered none.
  *
  * What the Diagram adds to the grid: each step's card (`DiagramStepCard`) and
  * turn's glyph, the steps grid's mark that the Diagram's Enter acts on, where
@@ -34,9 +37,11 @@ export function DiagramStepsGrid({
   assets,
   style,
   selectedStepId,
+  selectedStepIds,
   dropTarget,
   readOnly,
-  onSelect,
+  onPress,
+  onClear,
   onOpen,
   onUpload,
   links,
@@ -57,11 +62,17 @@ export function DiagramStepsGrid({
   assets: Readonly<Record<string, DiagramAsset>>;
   /** The pens a captured picture is painted in. */
   style: DiagramStyle;
+  /** The selected step or turn, or the primary of several. */
   selectedStepId: string | null;
+  /** Every selected step and turn, the primary among them. */
+  selectedStepIds: readonly string[];
   /** Where a picture being dragged in would land: a step's id, the grid, or nowhere. */
   dropTarget: string | null;
   readOnly: boolean;
-  onSelect: (stepId: string | null) => void;
+  /** A press on a card, with its modifiers (`pressDiagramStep`). */
+  onPress: (stepId: string, press: StepPress) => void;
+  /** A press between or below the cards: nothing selected. */
+  onClear: () => void;
   /** Open a step in detail (a double-click on its card). */
   onOpen: (stepId: string) => void;
   /** Pick a picture for a step, from a click on its card. */
@@ -107,7 +118,8 @@ export function DiagramStepsGrid({
       isTurn={isTurn}
       label={t('panels:diagram.grid.label', 'Steps')}
       selectedId={selectedStepId}
-      onSelect={onSelect}
+      selectedIds={selectedStepIds}
+      onClear={onClear}
       attributes={{ [DIAGRAM_STEPS_ATTRIBUTE]: '' }}
       dropTarget={drop}
       insert={
@@ -125,7 +137,7 @@ export function DiagramStepsGrid({
             between={slot.between}
             style={style}
             readOnly={readOnly}
-            onSelect={onSelect}
+            onPress={onPress}
             onDelete={onDelete}
           />
         ) : (
@@ -136,7 +148,7 @@ export function DiagramStepsGrid({
             style={style}
             number={slot.number}
             readOnly={readOnly}
-            onSelect={onSelect}
+            onPress={onPress}
             onOpen={onOpen}
             onUpload={onUpload}
             link={links.statuses.get(slot.entry.id) ?? null}

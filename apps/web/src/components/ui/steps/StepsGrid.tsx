@@ -7,6 +7,8 @@ import styles from './StepsGrid.module.css';
 /** What the grid hands each card: spread onto a `StepCard`, or a card built on one. */
 export interface StepsGridCardProps {
   selected: boolean;
+  /** Several cards are selected: a selected one shows no corner verbs (`StepCard`). */
+  several: boolean;
   /** Whether this card is the grid's tab stop: the selected card, or the first while none is. */
   tabStop: boolean;
   /** Something dragged over the grid would land on this card. */
@@ -23,13 +25,17 @@ export type StepsGridDropTarget = { kind: 'card'; id: string } | { kind: 'grid' 
  * Every entry of a sequence of steps, in order, as a grid of cards that is one
  * listbox: a Diagram's steps, a Fold sequence's.
  *
- * The selection is the surface's; this only shows it and reports clicks.
- * Focus follows it — a roving tab stop on the selected card — while focus is
- * in the grid or nowhere at all, so a selection made from a control elsewhere
- * (a side pane, an Add step) never pulls focus out of it, but deleting the
- * focused card hands focus on to the card that took its place rather than
- * dropping it on the page. It scrolls a newly selected card into view,
- * wherever the selection came from.
+ * The selection is the surface's; this only shows it, and reports a press
+ * between the cards (a press on a card is the card's, with its modifiers).
+ * Where the surface selects several cards (`selectedIds`), the listbox is
+ * multi-selectable and every one of them is selected alike; one of them is the
+ * primary (`selectedId`), the caret the keys and the reveal follow. Focus
+ * follows the primary — a roving tab stop
+ * on its card — while focus is in the grid or nowhere at all, so a selection
+ * made from a control elsewhere (a side pane, an Add step) never pulls focus
+ * out of it, but deleting the focused card hands focus on to the card that
+ * took its place rather than dropping it on the page. It scrolls a newly
+ * selected primary into view, wherever the selection came from.
  *
  * Only the rows in view are mounted (`useVirtualStepRows`), so a sequence of
  * hundreds of steps scrolls as one of ten: the selected card's row stays
@@ -60,7 +66,8 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
   isTurn,
   label,
   selectedId,
-  onSelect,
+  selectedIds,
+  onClear,
   renderCard,
   attributes,
   dropTarget = null,
@@ -72,10 +79,19 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
   isTurn: (entry: Step | Turn) => entry is Turn;
   /** The listbox's accessible name. */
   label: string;
+  /** The selected card, or the primary of several: where focus and the reveal go. */
   selectedId: string | null;
-  /** A press on a card selects it; one between or below the cards, nothing (null). */
-  onSelect: (id: string | null) => void;
-  /** Each entry's card, from its slot: a step's with its number, a turn's with the steps either side. */
+  /**
+   * Every selected card, the primary among them, where the surface selects
+   * several: the listbox is then multi-selectable. Absent, `selectedId` alone.
+   */
+  selectedIds?: readonly string[];
+  /** A press between or below the cards: nothing selected. */
+  onClear: () => void;
+  /**
+   * Each entry's card, from its slot: a step's with its number, a turn's with
+   * the steps either side. A press on one goes to the card's own `onPress`.
+   */
   renderCard: (slot: StepSlot<Step, Turn>, card: StepsGridCardProps) => ReactNode;
   /** More of the listbox's own data attributes: what the surface's shortcuts know it by. */
   attributes?: Readonly<Record<`data-${string}`, string>>;
@@ -136,6 +152,11 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
 
   const tabStop = selectedId ?? entries[0]?.id ?? null;
   const slots = useMemo(() => stepSlots<Step, Turn>(entries, isTurn), [entries, isTurn]);
+  const selectedSet = useMemo(
+    () => new Set(selectedIds ?? (selectedId === null ? [] : [selectedId])),
+    [selectedIds, selectedId]
+  );
+  const several = selectedSet.size > 1;
   const keep = useCallback((id: string, element: HTMLDivElement | null) => {
     if (!element) {
       slotElements.current.delete(id);
@@ -153,7 +174,7 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
   const rows = virtualizer.getVirtualItems();
   // A press between or below the cards drops the selection, as a press on empty canvas does elsewhere.
   const deselect = (event: { target: EventTarget; currentTarget: EventTarget }) => {
-    if (event.target === event.currentTarget) onSelect(null);
+    if (event.target === event.currentTarget) onClear();
   };
 
   return (
@@ -161,6 +182,7 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
       ref={listRef}
       role="listbox"
       aria-label={label}
+      aria-multiselectable={selectedIds !== undefined || undefined}
       // The listbox is the tab stop while the selected card's row is not mounted.
       tabIndex={
         rows.some((row) => row.index === Math.floor(Math.max(0, selectedIndex) / columns)) ? -1 : 0
@@ -208,7 +230,8 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
                   </div>
                 )}
                 {renderCard(slot, {
-                  selected: slot.entry.id === selectedId,
+                  selected: selectedSet.has(slot.entry.id),
+                  several,
                   tabStop: slot.entry.id === tabStop,
                   dropTarget: dropTarget?.kind === 'card' && dropTarget.id === slot.entry.id,
                   position: row.index * columns + column + 1,

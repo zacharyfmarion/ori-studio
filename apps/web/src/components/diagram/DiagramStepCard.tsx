@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
+import type { StepPress } from '../../lib/steps/stepSelection';
 import type { TurnBetween } from '../../lib/steps/turn';
 import { turnGlyphSvg } from '../../diagram/annotate/turnGlyph';
 import {
@@ -78,12 +79,13 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   style,
   number,
   selected,
+  several,
   tabStop,
   position,
   total,
   dropTarget,
   readOnly,
-  onSelect,
+  onPress,
   onOpen,
   onUpload,
   link,
@@ -108,6 +110,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   /** 1-based, as the page will print it. */
   number: number;
   selected: boolean;
+  /** Several cards are selected: a selected one shows no corner verbs. */
+  several: boolean;
   /** Whether this card is the grid's tab stop. */
   tabStop: boolean;
   /** Its place among the grid's entries and how many there are, for a grid that mounts only some. */
@@ -116,7 +120,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   /** A picture dragged over the grid would land on this card. */
   dropTarget: boolean;
   readOnly: boolean;
-  onSelect: (stepId: string) => void;
+  /** A press on the card, with its modifiers. */
+  onPress: (stepId: string, press: StepPress) => void;
   /** Open this step in detail. */
   onOpen: (stepId: string) => void;
   /** Pick a picture for this step. Called from the click itself. */
@@ -205,6 +210,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
     <StepCard
       id={step.id}
       selected={selected}
+      several={several}
       tabStop={tabStop}
       position={position}
       total={total}
@@ -292,7 +298,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       instruction={text === '' ? t('panels:diagram.card.noInstruction', 'No instruction') : text}
       instructionId={`${labelId}-text`}
       instructionEmpty={text === ''}
-      onSelect={onSelect}
+      onPress={onPress}
       onOpen={onOpen}
     >
       {picture ? (
@@ -429,12 +435,13 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
   between,
   style,
   selected,
+  several,
   tabStop,
   position,
   total,
   dropTarget,
   readOnly,
-  onSelect,
+  onPress,
   onDelete,
 }: {
   turn: DiagramTurn;
@@ -443,6 +450,8 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
   /** The pens the glyph is drawn in, as a page draws it. */
   style: DiagramStyle;
   selected: boolean;
+  /** Several cards are selected: a selected one shows no corner verbs. */
+  several: boolean;
   tabStop: boolean;
   /** Its place among the grid's entries and how many there are, for a grid that mounts only some. */
   position?: number;
@@ -450,7 +459,8 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
   /** A picture dragged over the grid would land here: a new step after the turn. */
   dropTarget: boolean;
   readOnly: boolean;
-  onSelect: (id: string) => void;
+  /** A press on the card, with its modifiers. */
+  onPress: (id: string, press: StepPress) => void;
   onDelete: (id: string) => void;
 }) {
   const locked = isLockedTurn(turn);
@@ -464,11 +474,12 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
       between={between}
       glyph={glyph}
       selected={selected}
+      several={several}
       tabStop={tabStop}
       position={position}
       total={total}
       dropTarget={dropTarget}
-      onSelect={onSelect}
+      onPress={onPress}
       onDelete={readOnly ? undefined : onDelete}
     />
   );

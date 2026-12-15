@@ -1,5 +1,7 @@
 import { forwardRef, type MouseEvent, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
+import { isPrimaryModifier } from '../../../lib/platform';
+import type { StepPress } from '../../../lib/steps/stepSelection';
 import { Badge } from '../Badge';
 import styles from './StepCard.module.css';
 
@@ -7,6 +9,11 @@ export interface StepCardProps {
   /** The entry's id, on the card as `data-step-id`: what a drop, a menu and a test find it by. */
   id: string;
   selected: boolean;
+  /**
+   * Several cards are selected, this one perhaps among them: a selected card
+   * then shows no corner verbs, which act on one card alone.
+   */
+  several?: boolean;
   /** Whether this card is the grid's tab stop. */
   tabStop: boolean;
   /**
@@ -42,7 +49,11 @@ export interface StepCardProps {
   instructionId?: string;
   /** The instruction is a stand-in for none, shown quieter. */
   instructionEmpty?: boolean;
-  onSelect: (id: string) => void;
+  /**
+   * A press on the card, as the click completes, with its modifiers: Cmd
+   * (Ctrl off Apple) to add or take away, Shift for a range.
+   */
+  onPress: (id: string, press: StepPress) => void;
   /** Open the entry in detail, from a double-click; absent for one with no detail. */
   onOpen?: (id: string) => void;
 }
@@ -60,11 +71,16 @@ export interface StepCardProps {
  * what lets a screen reader follow it. The card is named from its parts, or by
  * a label of its own — never from the pointer shortcuts over its well, which
  * are hidden from assistive technology.
+ *
+ * A press reports its modifiers as the click completes, never as the button
+ * goes down, so a press on a card of several selected keeps them all until it
+ * lets go. Shift's press takes no text selection with it.
  */
 export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepCard(
   {
     id,
     selected,
+    several = false,
     tabStop,
     position,
     total,
@@ -82,11 +98,13 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
     instruction,
     instructionId,
     instructionEmpty = false,
-    onSelect,
+    onPress,
     onOpen,
   },
   ref
 ) {
+  // Selected among several, a card's verbs would act on it alone: they are not there.
+  const shownVerbs = selected && several ? null : verbs;
   return (
     <div
       ref={ref}
@@ -102,7 +120,14 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
       data-drop-target={dropTarget || undefined}
       data-step-id={id}
       {...attributes}
-      onClick={() => onSelect(id)}
+      // Shift extends the selection, not the page's text selection; the card
+      // still takes focus, as any press gives it.
+      onMouseDown={(event) => {
+        if (!event.shiftKey) return;
+        event.preventDefault();
+        event.currentTarget.focus({ preventScroll: true });
+      }}
+      onClick={(event) => onPress(id, { toggle: isPrimaryModifier(event), range: event.shiftKey })}
       onDoubleClick={onOpen && (() => onOpen(id))}
     >
       <div className={styles.header}>
@@ -113,7 +138,7 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
       </div>
       <div className={styles.well} data-picture={paper || undefined}>
         {children}
-        {verbs ? <span className={styles.verbs}>{verbs}</span> : null}
+        {shownVerbs ? <span className={styles.verbs}>{shownVerbs}</span> : null}
         {overlay}
       </div>
       <p
