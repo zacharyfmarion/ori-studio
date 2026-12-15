@@ -125,7 +125,7 @@ function groupLabel(t: TFunction, id: FoldRailGroupId): string {
  * The rail's groups, in order: the folds; the sinks; Reference points; Locate
  * line; the model — Turn over, done at once, the Rotate tool, Adjust
  * order, which changes the layers' order and nothing else, and Collapse,
- * which folds the model along creases it has; and the sequence —
+ * which folds the model along creases it has or new ones drawn; and the sequence —
  * Unfold to step and Repeat, which act on the steps folded so far.
  * Every surface that shows the Fold tools reads this list.
  */
@@ -151,6 +151,7 @@ export function foldRailGroups(
     };
   };
   // The flat sheet has no step to return from, nor one to repeat, nor layers to order.
+  // Collapse is not among them: it draws the creases it folds along.
   const sequenceReason =
     locked ?? (view.atSheet ? t('panels:fold.return.empty', 'Fold a step first.') : null);
 
@@ -192,15 +193,11 @@ export function foldRailGroups(
     ['locate', FOLD_LINE_MODES.map(lineMode)],
     // Turn over at once; Rotate a tool, its amount and direction to choose;
     // Adjust order the layers' order alone, chosen in the Layer order dialog;
-    // Collapse the whole model along creases it has (the flat sheet has none).
+    // Collapse the whole model along creases it has or new ones drawn, so the
+    // flat sheet too, drawing them.
     [
       'model',
-      [
-        verb('turn-over'),
-        tool('rotate'),
-        tool('adjust-order', sequenceReason),
-        tool('collapse', sequenceReason),
-      ],
+      [verb('turn-over'), tool('rotate'), tool('adjust-order', sequenceReason), tool('collapse')],
     ],
     ['sequence', FOLD_SEQUENCE_TOOLS.map((id) => tool(id, sequenceReason))],
   ];
