@@ -356,10 +356,11 @@ export type DiagramStarFillName = 'filled' | 'outline';
 
 /**
  * How the Line tool located a line: where its two ends were put (`free`),
- * or as Axiom 2's line, which folds one point onto another, its ends put
- * down along it.
+ * or as an axiom's line, its ends put down along it — Axiom 2's, which folds
+ * one point onto another; Axiom 3's, one edge or crease onto another; Axiom
+ * 4's, through a point perpendicular to an edge or crease.
  */
-export type DiagramLineModeName = 'free' | 'axiom_2';
+export type DiagramLineModeName = 'free' | 'axiom_2' | 'axiom_3' | 'axiom_4';
 
 /**
  * How a new annotation was put down (decision 9): snapped to a point of the
@@ -2124,9 +2125,9 @@ export const ANALYTICS_EVENTS = {
   diagramCircleDrawingModeChanged: 'diagram circle drawing mode changed',
   /**
    * The Line tool's Locate line changed in its tool window: a free line, or
-   * Axiom 2's line, which folds one point onto another. Whether the axiom
-   * mode is found; the lines drawn in it are counted by
-   * `diagram annotation added`'s `line_mode`.
+   * an axiom's line (Axiom 2, 3 or 4). Whether the axiom modes are found; the
+   * lines drawn in them are counted by `diagram annotation added`'s
+   * `line_mode`.
    */
   diagramLineModeChanged: 'diagram line mode changed',
   /**

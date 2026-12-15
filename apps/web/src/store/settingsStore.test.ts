@@ -380,7 +380,7 @@ describe('settingsStore', () => {
     expect(freshStore.getState().cpSnapRadius).toBe(30);
   });
 
-  it('keeps how the Line tool locates its line, free until Axiom 2 is chosen, and counts the change by name', async () => {
+  it('keeps how the Line tool locates its line, free until an axiom is chosen, and counts the change by name', async () => {
     const key = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
     expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('free');
     useSettingsStore.getState().setDiagramAnnotateLineMode('axiom-2');
@@ -395,6 +395,16 @@ describe('settingsStore', () => {
     useSettingsStore.getState().setDiagramAnnotateLineMode('free');
     expect(localStorage.getItem(key)).toBeNull();
     expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: 'free' });
+    // Axioms 3 and 4 likewise, each by its own name.
+    for (const [mode, name] of [
+      ['axiom-3', 'axiom_3'],
+      ['axiom-4', 'axiom_4'],
+    ] as const) {
+      useSettingsStore.getState().setDiagramAnnotateLineMode(mode);
+      expect(localStorage.getItem(key)).toBe(mode);
+      expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: name });
+      expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe(mode);
+    }
     // A stored value this build does not know reads as Free.
     localStorage.setItem(key, 'axiom-9');
     expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe('free');

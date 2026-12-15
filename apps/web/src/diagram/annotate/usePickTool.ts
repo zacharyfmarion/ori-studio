@@ -30,6 +30,21 @@ import {
   withColor,
   type PicturePoint,
 } from './annotationModel';
+import {
+  axiomGuide,
+  axiomPick,
+  axiomStep,
+  axiomUnpick,
+  axiomWants,
+  axiomWould,
+  isAxiomLineMode,
+  NO_AXIOM_PICKS,
+  withFirstEnd,
+  type AxiomInput,
+  type AxiomLineMode,
+  type AxiomPicks,
+  type PlacedEnd,
+} from './axiomLine';
 import { foldedPaperOf } from './foldedPaper';
 import type { DiagramLineMode } from './lineMode';
 import { lineKindOf, type DiagramLineType } from './lineTypes';
@@ -37,17 +52,6 @@ import { setPickProgress, type AngleMarkStep, type PickProgress } from './pickPr
 import { nearestLine } from './nearestLine';
 import { guideAcross, type DrawnGuide, type GuideLine } from './pictureGeometry';
 import type { SnapTarget } from './pictureSnap';
-import {
-  NO_POINT_PICKS,
-  pointOntoPointGuide,
-  pointOntoPointLine,
-  pointOntoPointPick,
-  pointOntoPointStep,
-  pointOntoPointUnpick,
-  withFirstEnd,
-  type PlacedEnd,
-  type PointOntoPointPicks,
-} from './pointOntoPoint';
 
 /**
  * What the next pick takes: a point; a line; either, the point first (the
@@ -89,9 +93,10 @@ function sameGuide(a: GuideLine | null, b: GuideLine | null): boolean {
   );
 }
 
-/** The line an Axiom 2 pick located, as the picture draws it, and its first end once a click has put one down. */
+/** The line an axiom's picks located, as the picture draws it, the axiom, and the line's first end once a click has put one down. */
 export interface StandingGuide {
   guide: DrawnGuide;
+  mode: AxiomLineMode;
   end: PlacedEnd | null;
 }
 
@@ -110,9 +115,8 @@ export interface PickPreview {
   /**
    * The line the ends are aimed along, as the picture draws it, out to the
    * step's reach: the midline between two parallel lines, or the line an
-   * Axiom 2 pick folds one point onto the other along on the folded paper —
-   * the one a press would make, while the pointer looks for where the point
-   * lands.
+   * axiom's picks locate on the folded paper — the one a press would make,
+   * while the pointer looks for the last of them.
    */
   guide: DrawnGuide | null;
 }
@@ -130,11 +134,12 @@ const NO_PREVIEW: PickPreview = { points: [], lines: [], hovered: null, guide: n
  * annotations down — the bisector's line, in the rail's line type, and its
  * mark — as one undo step.
  *
- * It holds the Line tool's Axiom 2 picks too (`lineMode`; implementation-plans/
- * annotate-axiom-line-mode.md): the point to move and where it lands, each
- * snapped as the bisector's points are, and then the line that folds one onto
- * the other. Its ends are the canvas's to put down, as any line's are, along
- * it ({@link standing}); a click there puts the first down here ({@link arm}).
+ * It holds the Line tool's axiom picks too (`lineMode`; implementation-plans/
+ * annotate-axiom-line-mode.md, annotate-axiom-3-4-line-modes.md): the
+ * axiom's points, each snapped as the bisector's points are, and its lines,
+ * picked as the bisector's are, and then the line they locate. Its ends are
+ * the canvas's to put down, as any line's are, along it ({@link standing});
+ * a click there puts the first down here ({@link arm}).
  */
 export function usePickTool({
   step,
@@ -153,7 +158,7 @@ export function usePickTool({
   assets: Readonly<Record<string, DiagramAsset>>;
   style: DiagramStyle;
   tool: AnnotateTool;
-  /** How the Line tool locates its line: drawn freely, or by Axiom 2's picks. */
+  /** How the Line tool locates its line: drawn freely, or by an axiom's picks. */
   lineMode: DiagramLineMode;
   lineType: DiagramLineType;
   /** The colour a solid line is drawn in (17a); null for the style's ink. */
@@ -165,21 +170,23 @@ export function usePickTool({
   reach: () => number;
 }) {
   const picks = useRef<BisectorPicks>(NO_PICKS);
-  /** The Line tool's Axiom 2 picks, while it locates its line that way. */
-  const points = useRef<PointOntoPointPicks>(NO_POINT_PICKS);
+  /** The Line tool's axiom picks, while it locates its line that way. */
+  const located = useRef<AxiomPicks>(NO_AXIOM_PICKS);
   /** Whether the vertex — or the mark's vertex — snapped, for the event that counts it. */
   const snapped = useRef<{ vertex: boolean; free: boolean }>({ vertex: false, free: false });
   /** The line the ends are aimed along as the picks stand, as the picture draws it; null for none. */
   const standingGuide = useRef<DrawnGuide | null>(null);
-  /** The line the pointer would make where the point lands, and how it is drawn: worked once per line. */
+  /** The line the pointer would make as the last pick, and how it is drawn: worked once per line. */
   const wouldLand = useRef<{ line: GuideLine; drawn: DrawnGuide } | null>(null);
   const [preview, setPreview] = useState<PickPreview>(NO_PREVIEW);
   const [drafts, setDrafts] = useState<readonly KnownDiagramAnnotation[]>([]);
-  const axiom = tool === LINE_TOOL && lineMode === 'axiom-2';
-  const active = isPickTool(tool) || axiom;
+  /** The axiom the Line tool locates its line by; null for a free line, and any other tool. */
+  const axiom: AxiomLineMode | null =
+    tool === LINE_TOOL && isAxiomLineMode(lineMode) ? lineMode : null;
+  const active = isPickTool(tool) || axiom !== null;
   // Read from the step's picture alone, so a mark added mid-pick keeps the picks.
   const { picture, source, zoom } = step;
-  /** The folded paper under the step's picture: where Axiom 2's points lie, and where its line is drawn. */
+  /** The folded paper under the step's picture: where an axiom's picks lie, and where its line is drawn. */
   const paper = useMemo(() => foldedPaperOf({ picture, source, zoom }), [picture, source, zoom]);
   /** Where the step's marks may lie: as far as a guide is drawn. */
   const markReach = useMemo(() => stepReach({ zoom, picture }), [zoom, picture]);
@@ -187,7 +194,7 @@ export function usePickTool({
   const say = useCallback(
     (refusal: PickProgress['refusal'] = null) => {
       if (axiom) {
-        setPickProgress({ step: pointOntoPointStep(points.current), refusal });
+        setPickProgress({ step: axiomStep(axiom, located.current), refusal });
         return;
       }
       if (!isPickTool(tool)) {
@@ -209,13 +216,13 @@ export function usePickTool({
   /** Show the picks as they are, and nothing under the pointer yet: the line they locate drawn once for them. */
   const showPicks = useCallback(() => {
     const current = picks.current;
-    const located = points.current;
+    const inputs = located.current;
     const line = axiom
-      ? pointOntoPointGuide(located)
+      ? axiomGuide(axiom, inputs)
       : current.kind === 'parallel'
         ? current.midline
         : null;
-    // Axiom 2's line is the folded paper's, drawn where the picture draws it; the midline is the picture's own.
+    // An axiom's line is the folded paper's, drawn where the picture draws it; the midline is the picture's own.
     standingGuide.current = !line
       ? null
       : axiom
@@ -224,12 +231,12 @@ export function usePickTool({
     setPreview(
       axiom
         ? {
-            // The two points where they were picked, and the line's first end once a click has put it down.
+            // The points and lines where they were picked, and the line's first end once a click has put it down.
             points: [
-              ...located.points.map((point) => point.at),
-              ...(located.end ? [located.end.at] : []),
+              ...inputs.inputs.flatMap((input) => (input.kind === 'point' ? [input.at] : [])),
+              ...(inputs.end ? [inputs.end.at] : []),
             ],
-            lines: [],
+            lines: inputs.inputs.flatMap((input) => (input.kind === 'line' ? [input.drawn] : [])),
             hovered: null,
             guide: standingGuide.current,
           }
@@ -245,7 +252,7 @@ export function usePickTool({
 
   const reset = useCallback(() => {
     picks.current = NO_PICKS;
-    points.current = NO_POINT_PICKS;
+    located.current = NO_AXIOM_PICKS;
     snapped.current = { vertex: false, free: false };
     showPicks();
     say();
@@ -261,6 +268,36 @@ export function usePickTool({
   const lineAt = useCallback(
     (at: PicturePoint): PickedLine | null => nearestLine(step, assets, style, at, reach()),
     [step, assets, style, reach]
+  );
+
+  /**
+   * What a press at `at` offers an axiom's next pick (`wants`): the line under
+   * it — none on no line, which picks nothing — or the point it snaps to (⌘
+   * puts it down where it is), each where it lies on the folded paper; and the
+   * point's snap target, and the line, to show.
+   */
+  const axiomInputAt = useCallback(
+    (
+      wants: 'point' | 'line',
+      at: PicturePoint,
+      free: boolean
+    ): { input: AxiomInput | null; target: SnapTarget | null; line: PickedLine | null } => {
+      if (wants === 'line') {
+        const line = lineAt(at);
+        return {
+          input: line && { kind: 'line', drawn: line, paper: paper.paperLine(line, at) },
+          target: null,
+          line,
+        };
+      }
+      const placed = placePoint(snapContext(), at, { free });
+      return {
+        input: { kind: 'point', at: placed.at, paper: paper.paperPoint(placed.at) },
+        target: placed.target,
+        line: null,
+      };
+    },
+    [lineAt, paper, snapContext]
   );
 
   /**
@@ -334,24 +371,23 @@ export function usePickTool({
 
   /**
    * A press: the next pick, and — the last — what it draws. Whether it was
-   * taken: not once an Axiom 2 pick has located its line, whose ends the
+   * taken: not once an axiom's picks have located its line, whose ends the
    * canvas puts down along it.
    */
   const press = useCallback(
     (at: PicturePoint, free: boolean): boolean => {
       if (readOnly) return false;
       if (axiom) {
-        const located = points.current;
-        if (pointOntoPointGuide(located)) return false;
-        const placed = placePoint(snapContext(), at, { free });
-        const result = pointOntoPointPick(located, {
-          at: placed.at,
-          paper: paper.paperPoint(placed.at),
-        });
-        points.current = result.picks;
+        const before = located.current;
+        const wants = axiomWants(axiom, before);
+        if (wants === 'end') return false;
+        const { input, target } = axiomInputAt(wants, at, free);
+        // A line wanted and none under the press picks nothing, as the Angle Bisector's second line.
+        const result = input ? axiomPick(axiom, before, input) : { picks: before };
+        located.current = result.picks;
         showPicks();
         say(result.refused ?? null);
-        showSnap(result.refused ? [] : [placed.target]);
+        showSnap(result.refused ? [] : [target]);
         return true;
       }
       if (!isPickTool(tool)) return false;
@@ -393,23 +429,25 @@ export function usePickTool({
       showSnap(result.drawn || result.refused ? [] : [target]);
       return true;
     },
-    [tool, axiom, readOnly, paper, pressAt, snapContext, finish, showPicks, say, showSnap]
+    [tool, axiom, readOnly, axiomInputAt, pressAt, finish, showPicks, say, showSnap]
   );
 
   /**
-   * The pointer over an Axiom 2 pick: where a press would put the point down,
-   * and the line it would make were it where the first lands; once the line
-   * stands, where an end would go on it, and — the first end down — the line
-   * from there to it.
+   * The pointer over an axiom's pick: the line a press would pick, or where it
+   * would put a point down, and — over the last pick — the line it would
+   * locate there; once the line stands, where an end would go on it, and —
+   * the first end down — the line from there to it.
    */
   const hoverLocating = useCallback(
-    (at: PicturePoint, free: boolean) => {
-      const located = points.current;
+    (mode: AxiomLineMode, at: PicturePoint, free: boolean) => {
+      const current = located.current;
       const guide = standingGuide.current;
-      if (guide) {
+      const wants = axiomWants(mode, current);
+      if (wants === 'end') {
+        if (!guide) return;
         const placed = placeOnGuide(snapContext(), guide, at, { free });
         showSnap([placed.target]);
-        const { end } = located;
+        const { end } = current;
         setDrafts(
           end
             ? [
@@ -427,17 +465,20 @@ export function usePickTool({
         );
         return;
       }
-      const placed = placePoint(snapContext(), at, { free });
-      showSnap([placed.target]);
-      const [from] = located.points;
-      const line = from ? pointOntoPointLine(from.paper, paper.paperPoint(placed.at)) : null;
+      const { input, target, line: under } = axiomInputAt(wants, at, free);
+      showSnap([target]);
+      const line = input ? axiomWould(mode, current, input) : null;
       if (!line) wouldLand.current = null;
       else if (!sameGuide(wouldLand.current?.line ?? null, line))
         wouldLand.current = { line, drawn: paper.drawnLine(line, markReach) };
       const would = wouldLand.current?.drawn ?? null;
-      setPreview((current) => (current.guide === would ? current : { ...current, guide: would }));
+      setPreview((shown) =>
+        shown.guide === would && sameLine(shown.hovered, under)
+          ? shown
+          : { ...shown, guide: would, hovered: under }
+      );
     },
-    [paper, markReach, snapContext, showSnap, lineType, lineColor]
+    [paper, markReach, axiomInputAt, snapContext, showSnap, lineType, lineColor]
   );
 
   /** The pointer over the stage: what a press there would pick, and what it would draw. */
@@ -454,7 +495,7 @@ export function usePickTool({
         return;
       }
       if (axiom) {
-        hoverLocating(at, free);
+        hoverLocating(axiom, at, free);
         return;
       }
       const { press: offered, target } = pressAt(at, free);
@@ -482,12 +523,12 @@ export function usePickTool({
     [tool, active, axiom, readOnly, hoverLocating, pressAt, showSnap, lineType, lineColor]
   );
 
-  /** Escape: the last pick taken back — an Axiom 2 line's first end among them. Whether there was one. */
+  /** Escape: the last pick taken back — an axiom line's first end among them. Whether there was one. */
   const unpick = useCallback((): boolean => {
     if (axiom) {
-      const back = pointOntoPointUnpick(points.current);
+      const back = axiomUnpick(located.current);
       if (back === null) return false;
-      points.current = back;
+      located.current = back;
     } else {
       if (!isPickTool(tool)) return false;
       const back = bisectorUnpick(picks.current);
@@ -501,22 +542,22 @@ export function usePickTool({
   }, [tool, axiom, showPicks, say, showSnap]);
 
   /**
-   * The line an Axiom 2 pick located, as the picture draws it, for the canvas
-   * to put a line's ends down along, and its first end if a click has put one
-   * down; null before both points are picked, and for anything else in hand.
-   * Read on the press.
+   * The line an axiom's picks located, as the picture draws it, for the
+   * canvas to put a line's ends down along, and its first end if a click has
+   * put one down; null before every input is picked, and for anything else in
+   * hand. Read on the press.
    */
   const standing = useCallback((): StandingGuide | null => {
     if (!axiom || readOnly) return null;
-    const guide = pointOntoPointGuide(points.current) ? standingGuide.current : null;
-    return guide ? { guide, end: points.current.end } : null;
+    const guide = axiomGuide(axiom, located.current) ? standingGuide.current : null;
+    return guide ? { guide, mode: axiom, end: located.current.end } : null;
   }, [axiom, readOnly]);
 
   /** A click put the line's first end down along it: the line follows the pointer from there until the other. */
   const arm = useCallback(
     (end: PlacedEnd) => {
       if (!axiom) return;
-      points.current = withFirstEnd(points.current, end);
+      located.current = withFirstEnd(axiom, located.current, end);
       showPicks();
       say();
     },

@@ -386,6 +386,40 @@ describe('the tool window', () => {
     expect(free.modifiers).toEqual(['Hold Cmd to put an end down anywhere, without snapping.']);
   });
 
+  it('says, locating a line by Axiom 3 or 4, what each press is for in Fold’s words', () => {
+    const hint = (mode: 'axiom-3' | 'axiom-4', progress: Parameters<typeof annotateToolHint>[4]) =>
+      annotateToolHint(t, LINE_TOOL, null, mac, progress, null, 'bounds', mode)!;
+    expect(hint('axiom-3', { step: 'line-to-move', refusal: null }).instructions).toBe(
+      'Click the edge or crease to move.'
+    );
+    expect(hint('axiom-3', { step: 'line-onto', refusal: null }).instructions).toBe(
+      'Click the edge or crease to lay it on.'
+    );
+    expect(hint('axiom-3', { step: 'line-onto', refusal: 'same-line' }).instructions).toBe(
+      'It would land on itself. Click the edge or crease to lay it on.'
+    );
+    // Its picks are lines, which no key frees: the key frees only the ends.
+    expect(hint('axiom-3', null).modifiers).toEqual([
+      'Hold Cmd to put an end down anywhere along the line, without snapping.',
+    ]);
+    expect(annotateToolHelp(t, LINE_TOOL, 'bounds', 'axiom-3')).toBe(
+      'Click the edge or crease to move and the one to lay it on, then drag along the line that folds it there.'
+    );
+    expect(hint('axiom-4', { step: 'perpendicular-to', refusal: null }).instructions).toBe(
+      'Click the edge or crease the fold is perpendicular to.'
+    );
+    expect(hint('axiom-4', { step: 'through', refusal: null }).instructions).toBe(
+      'Click the point the fold passes through.'
+    );
+    // Its point is put down as Axiom 2's are.
+    expect(hint('axiom-4', null).modifiers).toEqual([
+      'Hold Cmd to put a point down anywhere, or an end anywhere along the line, without snapping.',
+    ]);
+    expect(annotateToolHelp(t, LINE_TOOL, 'bounds', 'axiom-4')).toBe(
+      'Click an edge or crease and a point, then drag along the perpendicular through the point.'
+    );
+  });
+
   it('says what equal divisions clicked on no line could not do, until the next press (Revision 2)', () => {
     const notice = { tool: 'divisions', notice: 'no-line' } as const;
     expect(annotateToolHint(t, 'divisions', null, mac, null, notice)!.instructions).toBe(

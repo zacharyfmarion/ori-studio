@@ -433,8 +433,8 @@ interface SettingsState {
   diagramAnnotateCircleMode: CircleDrawingMode;
   /**
    * How the Line tool locates its line: the tool window's Locate line, a free
-   * line by its two ends or Axiom 2's line, which folds one point onto
-   * another. Free until another is chosen; kept as you left it.
+   * line by its two ends or an axiom's line — Axiom 2's, 3's or 4's. Free
+   * until another is chosen; kept as you left it.
    */
   diagramAnnotateLineMode: DiagramLineMode;
   /**

@@ -183,7 +183,7 @@ export interface DiagramAnnotationAddedDetail {
   size?: DiagramTextSize;
   /** A star's fill, as the rail's Fill laid it (Revision 3). */
   fill?: DiagramStarFillName;
-  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2. */
+  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2, 3 or 4. */
   lineMode?: DiagramLineModeName;
 }
 

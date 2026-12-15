@@ -124,7 +124,7 @@ export function pictureSnapTarget(
 /**
  * How near a point of the picture or of an annotation must be to a guide —
  * the line an axiom gives, as the picture draws it, which the Line tool's
- * Axiom 2 mode puts ends down along — to lie on it, in picture units: past
+ * axiom modes put ends down along — to lie on it, in picture units: past
  * the rounding of a stored picture and of the points the guide was worked
  * out from, and far under anything a pointer tells apart (half a px of a
  * 500 px frame).

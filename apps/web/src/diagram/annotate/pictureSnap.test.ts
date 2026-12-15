@@ -6,7 +6,7 @@ import { referencesStep, stepDiagramPicture } from '../document/diagramSteps.fix
 import { PICTURE_REACH } from './annotationModel';
 import { guideAcross, pictureGeometry, type DrawnGuide, type GuideLine } from './pictureGeometry';
 import { annotationSnapPoints, guideSnapTarget, ON_GUIDE, pictureSnapTarget } from './pictureSnap';
-import { pointOntoPointLine } from './pointOntoPoint';
+import { pointOntoPointLine } from './axiomLine';
 import { annotation, FLAT, IN_3D, NO_ASSETS, sceneStep, uploadStep } from './pictureSnap.fixtures';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { stackedStep } from '../xray/xray.fixtures';

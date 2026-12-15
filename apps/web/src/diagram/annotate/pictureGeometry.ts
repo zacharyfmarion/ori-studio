@@ -462,8 +462,8 @@ export function distanceTo([x, y]: PicturePoint, segment: IndexedSegment): numbe
 
 /**
  * A line without ends, as an axiom gives one: through `at`, running both ways
- * along `along`, which has a length but no say in it. The Line tool's Axiom 2
- * mode puts a line's ends down along one (implementation-plans/
+ * along `along`, which has a length but no say in it. The Line tool's axiom
+ * modes put a line's ends down along one (implementation-plans/
  * annotate-axiom-line-mode.md).
  */
 export interface GuideLine {
