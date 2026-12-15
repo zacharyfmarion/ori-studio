@@ -17,6 +17,7 @@ import {
   type DiagramPageSetup,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { moveSteps, nudgeSteps } from '../document/stepOrder';
 import { countHoldsLaterPages, pageStepsRange, retainPageCounts, setPageSteps } from './pageCounts';
 import { paginate } from './pagePlan';
 import { cellSlots } from './stepPlaces';
@@ -335,6 +336,133 @@ describe('retainPageCounts', () => {
     const locked = { ...BASE, steps };
     const next = kept(locked, (d) => insertSteps(d, [fresh('x')], after(d, 's4')));
     expect(counts(next)).toEqual({ s0: 3, s3: 4 });
+  });
+});
+
+describe('retainPageCounts through several steps moved at once (diagram-batch-step-actions.md)', () => {
+  it('reads a block of K steps moved past fewer steps as the block moving, which the order alone reads backwards', () => {
+    // s7–s9 dragged in front of s6: they join s3's page, which gains them.
+    const dragged = kept(BASE, (d) => moveSteps(d, ['s7', 's8', 's9'], 's6'));
+    expect(pages(dragged)).toEqual(['s0:3 s1 s2', 's3:7 s4 s5 s7 s8 s9 s6', 's10 s11']);
+    // The same order by one step's move is s6 moved after s9: it leaves its page for theirs.
+    const single = kept(BASE, (d) => moveAfter(d, 's6', 's9'));
+    expect(pages(single)).toEqual(['s0:3 s1 s2', 's3:3 s4 s5', 's7 s8 s9 s6', 's10 s11']);
+  });
+
+  it('gathers a split selection onto the page of the step it lands after', () => {
+    expect(pages(kept(BASE, (d) => moveSteps(d, ['s1', 's9'], 's4')))).toEqual([
+      's0:2 s2',
+      's3:6 s1 s9 s4 s5 s6',
+      's7 s8 s10 s11',
+    ]);
+    // Gathered where its first step stood, that step stays: the rest join its page.
+    expect(pages(kept(BASE, (d) => moveSteps(d, ['s1', 's9'], 's1')))).toEqual([
+      's0:4 s1 s9 s2',
+      's3:4 s4 s5 s6',
+      's7 s8 s10 s11',
+    ]);
+  });
+
+  it('moves the steps of a nudge as one step’s Move Earlier and Later move it', () => {
+    for (const document of [BASE, diagram(12, { 0: 3 }, [3, 6])]) {
+      for (const step of stepsOf(document)) {
+        const at = stepIndex(document, step.id);
+        for (const direction of [-1, 1] as const) {
+          if (at + direction < 0 || at + direction >= document.steps.length) continue;
+          const nudged = kept(document, (d) => nudgeSteps(d, [step.id], direction));
+          const moved = kept(document, (d) => moveStep(d, step.id, at + direction));
+          expect(pages(nudged), `${step.id} ${direction}`).toEqual(pages(moved));
+          expect(breaks(nudged), `${step.id} ${direction}`).toEqual(breaks(moved));
+        }
+      }
+    }
+  });
+
+  it('moves a nudged run as one step: a run before a page’s first step joins the page before', () => {
+    expect(pages(kept(BASE, (d) => nudgeSteps(d, ['s4', 's5'], -1)))).toEqual([
+      's0:5 s1 s2 s4 s5',
+      's3:2 s6',
+      's7 s8 s9 s10',
+      's11',
+    ]);
+  });
+});
+
+describe('rule 8: a page break stays at its place in the order (D5)', () => {
+  /** Pages of 4, broken at s3 and s6: `s0 s1 s2 | s3 s4 s5 | s6 s7 s8 s9 | s10 s11`. */
+  const BROKEN = diagram(12, {}, [3, 6]);
+
+  it('lays out the case it starts from', () => {
+    expect(pages(BROKEN)).toEqual(['s0 s1 s2', 's3 s4 s5', 's6 s7 s8 s9', 's10 s11']);
+  });
+
+  it('hands a deleted step’s break to the next step that remains', () => {
+    const deleted = kept(BROKEN, (d) => removeSteps(d, ['s3']));
+    expect(breaks(deleted)).toEqual(['s4', 's6']);
+    expect(pages(deleted)).toEqual(['s0 s1 s2', 's4 s5', 's6 s7 s8 s9', 's10 s11']);
+    // A run deleted: past every step of it.
+    expect(breaks(kept(BROKEN, (d) => removeSteps(d, ['s3', 's4'])))).toEqual(['s5', 's6']);
+  });
+
+  it('drops one whose next step has a break already, or that has no step after it', () => {
+    expect(breaks(kept(diagram(12, {}, [3, 4]), (d) => removeSteps(d, ['s3'])))).toEqual(['s4']);
+    expect(breaks(kept(BROKEN, (d) => removeSteps(d, ['s5', 's6'])))).toEqual(['s3', 's7']);
+    expect(breaks(kept(diagram(12, {}, [11]), (d) => removeSteps(d, ['s11'])))).toEqual([]);
+  });
+
+  it('hands a moved step’s break on, one step or several, and the moved steps start no page', () => {
+    const block = kept(BROKEN, (d) => moveSteps(d, ['s3'], null));
+    expect(breaks(block)).toEqual(['s4', 's6']);
+    expect(pages(block)).toEqual(['s0 s1 s2', 's4 s5', 's6 s7 s8 s9', 's10 s11 s3']);
+    // One step's move, as before any selection: the same.
+    expect(kept(BROKEN, (d) => moveStep(d, 's3', 11)).steps.map((s) => s.id)).toEqual(
+      block.steps.map((s) => s.id)
+    );
+    expect(breaks(kept(BROKEN, (d) => moveStep(d, 's3', 11)))).toEqual(['s4', 's6']);
+    // Dropped mid-page, a page's first step lands on that page.
+    const dropped = kept(BROKEN, (d) => moveSteps(d, ['s6'], 's4'));
+    expect(pages(dropped)).toEqual(['s0 s1 s2', 's3 s6 s4 s5', 's7 s8 s9 s10', 's11']);
+    expect(breaks(dropped)).toEqual(['s3', 's7']);
+  });
+
+  it('keeps a page’s first step as its first when it swaps with the step before it (rule 6)', () => {
+    const nudged = kept(BROKEN, (d) => nudgeSteps(d, ['s3'], -1));
+    expect(pages(nudged)).toEqual(['s0 s1', 's3 s2 s4 s5', 's6 s7 s8 s9', 's10 s11']);
+    expect(breaks(nudged)).toEqual(['s3', 's6']);
+  });
+
+  it('gives an added step no break of its own', () => {
+    const pasted = { ...fresh('x'), breakBefore: true };
+    expect(breaks(kept(BROKEN, (d) => insertSteps(d, [pasted], after(d, 's4'))))).toEqual([
+      's3',
+      's6',
+    ]);
+  });
+
+  it('never edits a newer build’s step: one moved keeps its break, and none is handed to one', () => {
+    const lock = (document: DiagramDocument, id: string): DiagramDocument => ({
+      ...document,
+      steps: document.steps.map((step) =>
+        step.id === id ? { ...step, unknown: { id, hologram: true } } : step
+      ),
+    });
+    const movedLocked = kept(lock(BROKEN, 's3'), (d) => moveSteps(d, ['s3'], null));
+    expect(breaks(movedLocked)).toEqual(['s6', 's3']);
+    const toLocked = kept(lock(BROKEN, 's4'), (d) => removeSteps(d, ['s3']));
+    expect(breaks(toLocked)).toEqual(['s6']);
+  });
+
+  it('keeps counts and breaks together: a counted page’s first step deleted hands on both', () => {
+    const both = diagram(12, { 3: 3 }, [3, 6]);
+    const deleted = kept(both, (d) => removeSteps(d, ['s3']));
+    expect(counts(deleted)).toEqual({ s4: 2 });
+    expect(breaks(deleted)).toEqual(['s4', 's6']);
+  });
+
+  it('leaves the document as the edit made it where no step has a break or a count', () => {
+    const plain = diagram(10);
+    const moved = moveSteps(plain, ['s1', 's2'], null);
+    expect(retainPageCounts(plain, moved)).toBe(moved);
   });
 });
 

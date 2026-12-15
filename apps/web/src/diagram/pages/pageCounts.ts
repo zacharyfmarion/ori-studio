@@ -32,6 +32,20 @@
  *    as many steps ({@link shiftForTitleBlock}). It never moves a page break,
  *    so on and off again gives the document back, but where a count is held
  *    at 1 or 30.
+ * 8. A page break ("Start a New Page Here") stays at its place in the order,
+ *    as a count does (`implementation-plans/diagram-batch-step-actions.md`,
+ *    D5): a step that is moved away or deleted hands its break to the first
+ *    step after it that stayed — as Make Turn hands one on — unless that step
+ *    has one already; with none after it, or a newer build's step there,
+ *    which is never edited, the break is dropped. A moved or added step
+ *    starts no page of its own, so one dropped mid-page lands on that page.
+ *    A newer build's step keeps its break wherever it is moved, and so hands
+ *    none on.
+ *
+ * Which steps "stayed" is the edit's to say where it can: a move of several
+ * entries names the ones it picked up, and a nudge the runs it swapped
+ * (`document/stepOrder.ts`, {@link stepOrderGesture}). Any other edit is read
+ * from the two orders alone ({@link unmoved}), as one step's move is.
  *
  * Set by hand ({@link setPageSteps}), a page's count shifts the pages after
  * it: each keeps its own count, its start (and the count with it) moving on
@@ -56,6 +70,7 @@ import {
   type DiagramPageStart,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { stepOrderGesture, type StepOrderGesture } from '../document/stepOrder';
 import {
   defaultPageCapacity,
   firstPageCapacity,
@@ -79,31 +94,55 @@ function clampCount(count: number): number {
 }
 
 /**
- * `after`, an edit of `before`, with each page's own count carried through
- * the edit by the seven rules above: where the steps did not change order and
- * the title block did not change — a text, a picture, any other page setup, a
- * count or a break set — `after` itself.
+ * `after`, an edit of `before`, with each page's own count and each page break
+ * carried through the edit by the rules above: where the steps did not change
+ * order and the title block did not change — a text, a picture, any other
+ * page setup, a count or a break set — `after` itself.
  */
 export function retainPageCounts(before: DiagramDocument, after: DiagramDocument): DiagramDocument {
-  return shiftForTitleBlock(before, retainStepCounts(before, after));
+  return shiftForTitleBlock(before, retainStepStarts(before, after));
 }
 
-/** Rules 1 to 6: `after` with each page's own count carried through an edit of `before`'s steps. */
-function retainStepCounts(before: DiagramDocument, after: DiagramDocument): DiagramDocument {
+/** Rules 1 to 6 and 8: `after` with each page's own count and page break carried through an edit of `before`'s steps. */
+function retainStepStarts(before: DiagramDocument, after: DiagramDocument): DiagramDocument {
   const was = stepsOf(before);
   const now = stepsOf(after);
   if (was.length === now.length && was.every((step, index) => step.id === now[index]!.id))
     return after;
   const counted = (step: DiagramStep) => step.pageSteps !== undefined;
-  if (!was.some(counted) && !now.some(counted)) return after;
+  const broken = (step: DiagramStep) => step.breakBefore;
+  const counts = was.some(counted) || now.some(counted);
+  const breaks = was.some(broken) || now.some(broken);
+  if (!counts && !breaks) return after;
 
   const pages = flowPages(before, was);
-  const pageOf = new Map<string, number>();
-  pages.forEach((page, index) => page.steps.forEach((at) => pageOf.set(was[at]!.id, index)));
   const firsts = new Set(
     pages.flatMap((page) => (page.own !== null ? [was[page.steps[0]!]!.id] : []))
   );
-  const stays = unmoved(was, now, firsts);
+  // A page's first step by a count or a break keeps its page in a tie (rule 6), so a break is kept as a count is.
+  const favoured = new Set([...firsts, ...was.filter(broken).map((step) => step.id)]);
+  const stays = keptPlace(was, now, favoured, stepOrderGesture(after));
+  const starts = new Map<string, DiagramPageStart>();
+  if (counts) keepCounts(was, now, pages, stays, starts);
+  if (breaks) keepBreaks(was, now, stays, starts);
+  return setPageStarts(after, starts);
+}
+
+/** `start` set for step `id` in `starts`, beside what is set there already. */
+function addStart(starts: Map<string, DiagramPageStart>, id: string, start: DiagramPageStart) {
+  starts.set(id, { ...starts.get(id), ...start });
+}
+
+/** Rules 1 to 6: each page's own count, on the step that starts it now, into `starts`. */
+function keepCounts(
+  was: readonly DiagramStep[],
+  now: readonly DiagramStep[],
+  pages: readonly PageSplit[],
+  stays: ReadonlySet<string>,
+  starts: Map<string, DiagramPageStart>
+): void {
+  const pageOf = new Map<string, number>();
+  pages.forEach((page, index) => page.steps.forEach((at) => pageOf.set(was[at]!.id, index)));
 
   // Each step on a page of `before`: one that stayed on its own; one added or
   // moved on the page of the step it lands after, or page 1 at the very start.
@@ -135,12 +174,93 @@ function retainStepCounts(before: DiagramDocument, after: DiagramDocument): Diag
   });
 
   // Every other step starts no page by a count: a moved first step, a copy, a paste.
-  const starts = new Map<string, DiagramPageStart>();
   for (const step of now) {
     const count = counts.get(step.id);
-    if (step.pageSteps !== count) starts.set(step.id, { pageSteps: count ?? null });
+    if (step.pageSteps !== count) addStart(starts, step.id, { pageSteps: count ?? null });
   }
-  return setPageStarts(after, starts);
+}
+
+/**
+ * Rule 8 (D5): each page break at its place in the order, into `starts`. A
+ * step of this build's that moved or was added starts no page of its own; a
+ * break whose step left its place — moved, or deleted — passes to the first
+ * step after it that stayed, unless that one has its own, or is a newer
+ * build's, which is never edited; with none after it, it is dropped. A newer
+ * build's step keeps its break wherever it is moved, and hands none on.
+ */
+function keepBreaks(
+  was: readonly DiagramStep[],
+  now: readonly DiagramStep[],
+  stays: ReadonlySet<string>,
+  starts: Map<string, DiagramPageStart>
+): void {
+  const placed = new Map(now.map((step) => [step.id, step]));
+  for (const step of now) {
+    if (!stays.has(step.id) && step.breakBefore && !isLockedStep(step))
+      addStart(starts, step.id, { breakBefore: false });
+  }
+  was.forEach((step, index) => {
+    if (!step.breakBefore || stays.has(step.id)) return;
+    const moved = placed.get(step.id);
+    if (moved && isLockedStep(moved)) return;
+    const heir = was.slice(index + 1).find((later) => stays.has(later.id));
+    const target = heir ? placed.get(heir.id) : undefined;
+    if (!target || target.breakBefore || isLockedStep(target)) return;
+    addStart(starts, target.id, { breakBefore: true });
+  });
+}
+
+/**
+ * The steps that kept their place through the edit, as its gesture says where
+ * it says one ({@link StepOrderGesture}), else as the two orders say
+ * ({@link unmoved}):
+ *
+ * - a move: every step it did not pick up, and each it did whose place among
+ *   those is as it was — a split selection's first run, gathered where it
+ *   stood;
+ * - a nudge: each run and the step it swapped with are one step's Move
+ *   Earlier or Later, the run moving as one step does — a page's first step
+ *   (`favoured`) stays where only one side is one, and otherwise the side
+ *   that comes first afterwards, as {@link unmoved} reads one step's swap.
+ */
+function keptPlace(
+  was: readonly DiagramStep[],
+  now: readonly DiagramStep[],
+  favoured: ReadonlySet<string>,
+  gesture: StepOrderGesture | null
+): Set<string> {
+  if (gesture === null) return unmoved(was, now, favoured);
+  const inNow = new Set(now.map((step) => step.id));
+  const both = was.map((step) => step.id).filter((id) => inNow.has(id));
+  const moved = new Set<string>();
+  if (gesture.kind === 'moved') {
+    const unpicked = new Set(both.filter((id) => !gesture.ids.has(id)));
+    const gaps = (order: readonly DiagramStep[]) => {
+      const gap = new Map<string, number>();
+      let count = 0;
+      for (const { id } of order) {
+        gap.set(id, count);
+        if (unpicked.has(id)) count += 1;
+      }
+      return gap;
+    };
+    const gapWas = gaps(was);
+    const gapNow = gaps(now);
+    for (const id of both) {
+      if (gesture.ids.has(id) && gapWas.get(id) !== gapNow.get(id)) moved.add(id);
+    }
+  } else {
+    const steps = new Set(both);
+    for (const { run, past } of gesture.swaps) {
+      const runSteps = run.filter((id) => steps.has(id));
+      if (runSteps.length === 0 || !steps.has(past)) continue;
+      const runFavoured = runSteps.some((id) => favoured.has(id));
+      const runStays = runFavoured !== favoured.has(past) ? runFavoured : gesture.direction < 0;
+      if (runStays) moved.add(past);
+      else for (const id of runSteps) moved.add(id);
+    }
+  }
+  return new Set(both.filter((id) => !moved.has(id)));
 }
 
 /**
