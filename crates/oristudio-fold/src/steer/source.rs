@@ -425,7 +425,7 @@ impl LayerSource {
             .map(|r| {
                 let (upper, lower) = (r.upper_face, r.lower_face);
                 let pair = (upper < faces && lower < faces)
-                    .then(|| (FaceId(upper as u32), FaceId(lower as u32)))
+                    .then_some((FaceId(upper as u32), FaceId(lower as u32)))
                     .filter(|&(upper, lower)| self.problem.is_variable(upper, lower));
                 pair.map(|(upper, lower)| FixedPair {
                     upper,
