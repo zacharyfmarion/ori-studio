@@ -1,4 +1,19 @@
+import type { PointerEvent } from 'react';
 import type { Point } from './geometry';
+
+/**
+ * A pointer gesture a host lends a surface, asked before the surface's own
+ * picks, tool input and orbit. Each handler returns true when it took the
+ * event, and the surface then does nothing more with it. Fold's 3D pane lends
+ * its Rotate rings to `PaperPane`'s `gesture` this way, and Pose's 3D view
+ * lends them to `SimulatorViewport`'s (`implementation-plans/pose-floor-rotation.md`,
+ * section 7).
+ */
+export interface PointerGesture {
+  down: (event: PointerEvent) => boolean;
+  move: (event: PointerEvent) => boolean;
+  end: (event: PointerEvent) => boolean;
+}
 
 /**
  * How far the pointer must travel before a press counts as a drag rather than a

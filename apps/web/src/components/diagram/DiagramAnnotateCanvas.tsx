@@ -142,19 +142,6 @@ export function DiagramAnnotateCanvas({
         : null,
     [layout, shown, style, layers, paper]
   );
-  // Each close-up's inside, under the marks: the picture painted again, larger (15f).
-  const insides = useCloseUpInsides({
-    drawing,
-    shown,
-    committed: step.annotations,
-    source: canvas.source,
-    zoomed: canvas.zoomed,
-    style,
-    layers,
-    paper,
-    pictureFrame: layout?.pictureFrame ?? null,
-    framePx: CARD_FRAME_PX,
-  });
   // Each x-ray's window, under the close-ups' insides and the marks: the step's own picture without its top layers (Revision 3).
   const xrayIds = `x-ray-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const zoomView = useMemo(() => viewOfStep(step).zoom, [step]);
@@ -166,6 +153,25 @@ export function DiagramAnnotateCanvas({
     style,
     framePx: CARD_FRAME_PX,
     idPrefix: xrayIds,
+  });
+  // Each close-up's inside, under the marks: the picture painted again, larger (15f), the windows its area takes in
+  // drawn with it (R3-20 A).
+  const closeUpXRays = useMemo(
+    () => ({ step, zoom: zoomView, idPrefix: xrayIds }),
+    [step, zoomView, xrayIds]
+  );
+  const insides = useCloseUpInsides({
+    drawing,
+    shown,
+    committed: step.annotations,
+    source: canvas.source,
+    zoomed: canvas.zoomed,
+    style,
+    layers,
+    paper,
+    pictureFrame: layout?.pictureFrame ?? null,
+    framePx: CARD_FRAME_PX,
+    xRays: closeUpXRays,
   });
   const selected = shown.find(
     (annotation): annotation is KnownDiagramAnnotation =>

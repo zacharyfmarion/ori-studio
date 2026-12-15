@@ -10,6 +10,7 @@ import {
 import { annotationInkColor } from '../../diagram/annotate/annotationPrimitives';
 import {
   carriesColor,
+  carriesConstantHead,
   carriesText,
   carriesTextStyle,
   CLOSE_UP_SCALE,
@@ -39,7 +40,7 @@ import { ZOOM_FRAME_ID, zoomShapeOf } from '../../diagram/zoom/zoomModel';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shortcutLabelForAction } from '../../keyboard/shortcuts';
 import { useShortcutResolution } from '../../store/shortcutStore';
-import { FieldRow, NumberRow, SegmentedRow, TextAreaRow } from '../ui/fieldRows';
+import { FieldRow, NumberRow, SegmentedRow, TextAreaRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { DiagramAnnotationGlyph, EnlargeGlyph, SolidArrowGlyph } from './DiagramAnnotateToolGlyph';
@@ -485,6 +486,19 @@ function SelectedAnnotation({
           disabled={!editable}
           normalize={pleatKinks}
           onCommit={(kinks) => annotations.setKinks(id, pleatKinks(kinks))}
+        />
+      )}
+      {carriesConstantHead(annotation.kind) && (
+        // On for every arrow drawn now; off on one saved before, which draws as it did.
+        <ToggleRow
+          label={t('panels:diagram.annotations.constantHead', 'Constant Arrowhead Size')}
+          help={t(
+            'panels:diagram.annotations.constantHeadHelp',
+            'Keep the arrowhead full size, however short the arrow.'
+          )}
+          checked={annotation.constantHead === true}
+          disabled={!editable}
+          onChange={(constant) => annotations.setConstantHead(id, constant)}
         />
       )}
       {annotation.kind === 'close-up' && (

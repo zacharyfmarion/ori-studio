@@ -19,7 +19,7 @@
 
 use oristudio_fold::{
     ActionKind, AnchoredFold, Axiom, CreaseKind, Direction, FoldLine, Letter, LineRefusal,
-    PlainFold, ReverseKind, Seed, SheetSegment, Side, State,
+    PlainFold, ReverseKind, Seed, SheetSegment, Side, SpatialRefusal, State,
 };
 use oristudio_geometry::Line;
 
@@ -128,6 +128,13 @@ pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<Resolved, R
         Op::Refold(c) => along_crease(parent, c, false),
         Op::Turn { axis } => Ok(Resolved::View(parent.turn_over_about(*axis))),
         Op::Rotate { rotate } => Ok(Resolved::View(parent.rotate(rotate.angle()?))),
+        // Flat paper is turned over or rotated, never turned in 3D: a flat
+        // state has no tilt (`implementation-plans/fold-3d-hold-still.md`).
+        // Angles no document writes are still the caller's mistake first.
+        Op::Rotate3d { turn } => {
+            turn.turn()?;
+            Err(Rejection::Refused(SpatialRefusal::FlatParent.into()))
+        }
         // Import CP: the stored pattern and order, landed whole after the
         // parent (plan D16).
         Op::CpJump(jump) => crate::io::land(parent, jump)

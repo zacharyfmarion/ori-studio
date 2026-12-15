@@ -26,6 +26,7 @@ import { pleatToolWindow } from './pleat/pleatToolWindow';
  * React-free and store-free: it takes a view and bound verbs and returns data.
  */
 import type { TFunction } from 'i18next';
+import type { NoticeTone } from '../../components/ui/Notice';
 import {
   evaluateOrieditaRatioExpression,
   formatOrieditaRatioHalf,
@@ -94,6 +95,12 @@ import {
   type FoldRotateControls,
   type FoldRotateWindowView,
 } from './rotate/rotateToolWindow';
+import {
+  rotate3dToolWindow,
+  type FoldRotate3dControls,
+  type FoldRotate3dWindowVerbs,
+  type FoldRotate3dWindowView,
+} from './rotate/rotate3dToolWindow';
 import {
   repeatToolWindow,
   type FoldRepeatControls,
@@ -262,9 +269,11 @@ export interface FoldToolWindowView extends FoldToolsView {
   extent?: FoldExtentWindowView;
   /** The Rotate tool's rotation (`tools/rotate`); absent where the surface offers none. */
   rotate?: FoldRotateWindowView;
+  /** The Rotate tool's 3D turn, on a 3D state (`tools/rotate/rotate3dToolWindow`): the window is the 3D one. */
+  rotate3d?: FoldRotate3dWindowView;
   /** Adjust order's: whether the Layer order dialog can open on the step on screen (`fold/order`). */
   adjustOrder?: FoldAdjustOrderWindowView;
-  /** Collapse's: the letter in hand, the creases set and where they stand (`fold/creaseCollapse`). */
+  /** Collapse's: its mode, the letter in hand, the toggle, the creases set and where they stand (`fold/creaseCollapse`). */
   creaseCollapse?: FoldCreaseCollapseWindowView;
   // The sequence tools' (`fold/return`, `fold/repeat`); absent where the surface offers none.
   /** Unfold to step's targets and the one taken. */
@@ -328,10 +337,12 @@ export interface FoldToolWindowVerbs
   dragFoldAngle?: (angle: number | null) => void;
   /** How far and which way Rotate turns the model (`tools/rotate`). */
   setRotation?: (rotation: TurnRotation) => void;
+  /** Rotate's 3D turn on a 3D state: a field's angle, and Set upright (`tools/rotate/rotate3dToolWindow`). */
+  rotate3d?: FoldRotate3dWindowVerbs;
   // The sequence tools'.
   unfold?: FoldUnfoldWindowVerbs;
   repeat?: FoldRepeatWindowVerbs;
-  /** Collapse's letter in hand (`fold/creaseCollapse`). */
+  /** Collapse's mode, letter in hand and Crease through all layers (`fold/creaseCollapse`). */
   creaseCollapse?: FoldCreaseCollapseWindowVerbs;
 }
 
@@ -435,9 +446,55 @@ export interface FoldLayersSection {
 
 export interface FoldWindowButton {
   label: string;
-  shortcut: FoldShortcutId;
+  /** The key that runs it, named in its title; absent for one that takes a click (Insert anyway, D3). */
+  shortcut?: FoldShortcutId;
   disabled: boolean;
   run: () => void;
+  /**
+   * Under way, and taking no click until it is done: a spinner before the
+   * label, which is cut short rather than widening its column — the commit
+   * while an insert folds the later steps again ("Refolding…").
+   */
+  busy?: boolean;
+  /** How far a busy button's work has come, where it counts it. */
+  progress?: FoldWindowProgress;
+}
+
+/**
+ * How far a busy button's work has come: its face fills that far from the
+ * left, and `said` — the count in words, too long for the face — is its
+ * title and its name to assistive tech ("Refolding 3 of 19").
+ */
+export interface FoldWindowProgress {
+  readonly done: number;
+  readonly total: number;
+  readonly said: string;
+}
+
+/**
+ * A button beside Cancel and the commit, for a verb of the tool's own that is
+ * no step: Rotate's Set upright on a 3D state, with Edit's icon and words.
+ */
+export interface FoldWindowAside extends FoldWindowButton {
+  icon: 'upright';
+  /** What it does, its tooltip before its key. */
+  title: string;
+}
+
+/**
+ * A toggle by its icon alone, at the start of the footer's row, before
+ * Cancel and the commit: Collapse's Hold still pin, the Layer order dialog's
+ * own icon and name. Always in the row of a window that has one, so pressing
+ * it, or its coming on, never moves the buttons beside it.
+ */
+export interface FoldWindowLead {
+  icon: 'pin';
+  /** Its name, and its tooltip. */
+  label: string;
+  pressed: boolean;
+  disabled: boolean;
+  /** Press it, or let it go: a click asks for the other of `pressed`. */
+  set: (pressed: boolean) => void;
 }
 
 /**
@@ -462,6 +519,8 @@ export type FoldWindowNotice = Omit<FoldRefusalNoticeModel, 'code'> & {
   code: string;
   /** How to try the refused line again, under the refusal's sentence (`FoldPreview.retry`). */
   retry?: string;
+  /** A refusal is danger, the default; an insert's review asks a question, a warning. */
+  tone?: NoticeTone;
 };
 
 /** The step a refused line's last click made (`FoldPreview.retry`). */
@@ -506,14 +565,25 @@ export interface FoldToolWindowModel {
   foldAngle?: FoldAngleControl | null;
   /** Rotate's amount, exact angle and direction (`tools/rotate`); absent for every other tool. */
   rotate?: FoldRotateControls;
+  /** Rotate's three angles on a 3D state (`tools/rotate/rotate3dToolWindow`); absent otherwise. */
+  rotate3d?: FoldRotate3dControls;
   /** The step a sequence tool acts toward: Unfold to step's target, Repeat's first step (its last is Repeat's own, `repeat.end`). */
   steps?: FoldStepChoice | null;
   /** Repeat's axis, how it is saved, and a layer order to choose (`fold/repeat`); absent for every other tool. */
   repeat?: FoldRepeatControls;
-  /** Collapse's letter control and its status line (`fold/creaseCollapse`); absent for every other tool. */
+  /** Collapse's rows and its status line (`fold/creaseCollapse`); absent for every other tool. */
   creaseCollapse?: FoldCreaseCollapseControls;
-  /** Cancel and the commit; a window that offers one thing (Adjust order's) has no Cancel. */
-  footer: { cancel?: FoldWindowButton; commit: FoldWindowButton } | null;
+  /**
+   * Cancel and the commit; a window that offers one thing (Adjust order's) has
+   * no Cancel, and one with a verb of its own that is no step has it aside. A
+   * toggle of the tool's own leads the row (`FoldWindowLead`).
+   */
+  footer: {
+    lead?: FoldWindowLead;
+    aside?: FoldWindowAside;
+    cancel?: FoldWindowButton;
+    commit: FoldWindowButton;
+  } | null;
   /** The layers and the refusal are the last seed's, until this one's are in (`FoldPreview.held`). */
   held?: boolean;
 }
@@ -985,7 +1055,9 @@ export function foldToolWindow(
     ((view.tool === 'crimp' || view.tool === 'pleat') &&
       (view.lineMode === 'free' || (view.secondLineMode ?? 'free') === 'free')) ||
     // Repeat's axis, drawn as a free line while one may be drawn.
-    (view.tool === 'repeat' && view.repeat?.drawing === true && view.lineMode === 'free');
+    (view.tool === 'repeat' && view.repeat?.drawing === true && view.lineMode === 'free') ||
+    // Collapse's new creases, drawn by their two ends.
+    (view.tool === 'collapse' && view.creaseCollapse?.mode === 'new');
   if (!model || !freeLine || view.freeLineSnap === undefined || !verbs.setFreeLineSnap)
     return model;
   return {
@@ -1127,8 +1199,13 @@ function toolWindow(
   if (isVertexTool(view.tool))
     return view.vertex ? vertexToolWindow(t, view, view.vertex, verbs, host) : null;
   if (isSinkTool(view.tool)) return sinkToolWindow(t, view, verbs, host);
+  // On a 3D state, the 3D window: the rings' fields and Set upright (fold-3d-hold-still.md §5).
   if (view.tool === 'rotate')
-    return view.rotate ? rotateToolWindow(t, view, view.rotate, verbs, host) : null;
+    return view.rotate3d
+      ? rotate3dToolWindow(t, view, view.rotate3d, verbs, host)
+      : view.rotate
+        ? rotateToolWindow(t, view, view.rotate, verbs, host)
+        : null;
   if (view.tool === 'adjust-order')
     return view.adjustOrder ? adjustOrderToolWindow(t, view, view.adjustOrder, verbs, host) : null;
   if (view.tool === 'collapse')

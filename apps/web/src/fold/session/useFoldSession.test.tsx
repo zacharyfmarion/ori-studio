@@ -3,13 +3,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import type { FoldPrecreaseOp } from '../document/foldSequenceDocument';
 import { createFoldSession, type FoldSession, type FoldStateCall } from './foldSession';
 import {
   fakeFoldEngine,
+  foldOpLabel,
   inProcessFoldRuntime,
   memoryFoldDocument,
   settle,
 } from './foldSession.fixtures';
+import type { FoldInsertOutcome } from './foldSessionInsert';
 import type { FoldStateSummary } from '../engine/foldEngineWire';
 import {
   useFoldActivePath,
@@ -32,6 +35,21 @@ vi.mock('../../store/workspaceStore/foldSession', () => ({
 }));
 
 const summaryOf: FoldStateCall<FoldStateSummary> = (engine, state) => engine.summary(state);
+
+/** A whole-line precrease: what Insert puts in. */
+const CREASE: FoldPrecreaseOp = {
+  kind: 'precrease',
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
+  direction: 'valley',
+  moving: [0.75, 0.5],
+  seed: { scope: 'all' },
+};
 
 interface Seen {
   surface: FoldSessionSurface;
@@ -112,6 +130,64 @@ describe('useFoldSession', () => {
     expect(runtime.holders()).toBe(0);
     expect(latest().surface.cursor.status).toBe('pending');
     expect(latest().summary).toBeNull();
+  });
+
+  it('shows an insert as the session publishes it, through the session’s own verbs', async () => {
+    // The step on screen is a, and b breaks on top of the crease: the insert fails, and asks
+    // whether to insert anyway, deleting b, first (D9).
+    app.session?.dispose();
+    const document = sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25))]);
+    runtime = inProcessFoldRuntime(() =>
+      fakeFoldEngine({
+        flatPoses: true,
+        refuse: (op, parent) =>
+          parent.includes('precrease') && foldOpLabel(op) === 'valley@0.25'
+            ? 'nothing_stays'
+            : null,
+      })
+    );
+    const session = createFoldSession({
+      document: memoryFoldDocument({
+        held: { document, readOnlyRaw: null },
+        reader: withFoldCursor(initialFoldReaderState(document.id), document, 'a'),
+      }),
+      runtime,
+    });
+    app.session = session;
+    act(() => root?.render(<Probe retain />));
+    await act(async () => settle());
+    const { surface } = latest();
+    expect(surface.insert).toEqual({ status: 'idle' });
+    expect(surface.insertStep).toBe(session.insertStep);
+    expect(surface.confirmInsert).toBe(session.confirmInsert);
+    expect(surface.cancelInsert).toBe(session.cancelInsert);
+
+    let inserting: Promise<FoldInsertOutcome> | null = null;
+    await act(async () => {
+      inserting = surface.insertStep(CREASE);
+      await settle();
+    });
+    expect(latest().surface.insert).toMatchObject({
+      status: 'failed',
+      after: 'a',
+      before: 'b',
+      op: CREASE,
+      done: 1,
+      total: 1,
+      report: { path: { broken: { id: 'b', code: 'nothing_stays' } } },
+      failure: { cause: 'broken', deletes: { path: ['b'], branches: 0, count: 1 } },
+    });
+    await act(async () => {
+      expect(latest().surface.cancelInsert()).toBe(true);
+      await settle();
+    });
+    await expect(inserting).resolves.toEqual({
+      status: 'cancelled',
+      by: 'user',
+      during: 'failed',
+    });
+    expect(latest().surface.insert).toEqual({ status: 'idle' });
+    expect(latest().surface.cursorId).toBe('a');
   });
 
   it('asks again when the state on screen changes, and never shows another state’s answer', async () => {

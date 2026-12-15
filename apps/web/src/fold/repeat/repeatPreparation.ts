@@ -39,6 +39,7 @@ import type {
 } from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import { askOpeningTip } from '../engine/foldEngineOpenings';
 import type { FoldRigidMotion, FoldVec3 } from '../engine/foldEngineSpatialWire';
 import {
   flatSceneOf,
@@ -60,7 +61,6 @@ import {
   toPoint,
   transformLine,
 } from '../canvas/foldCanvasGeometry';
-import type { FoldEngineCompoundOp } from '../engine/foldEngineCompoundWire';
 import {
   faceHolding,
   faceHoldingOrNull,
@@ -608,6 +608,12 @@ export function* prepareRepeatSearch(
   try {
     if (!request.steps.length || request.steps.length > 128)
       throw new RepeatFailure('repeat_limit');
+    // A 3D turn of the view has no mirror yet (L21): refused at the turn, before anything is folded.
+    const turn3d = request.steps.findIndex((step) => step.op.kind === 'rotate-3d');
+    if (turn3d >= 0) {
+      index = turn3d;
+      throw new RepeatFailure('repeat_turn_3d');
+    }
     const reader = options?.reader ?? repeatReader(engine, request);
     const read = new Map<number, RepeatState>();
     // Each state once: handles are never reused while the preparation holds them.
@@ -1011,24 +1017,14 @@ function openingsBehind(
   mirrored: RepeatMirrored
 ): RepeatMirrored | null {
   const { op, choices } = mirrored;
-  if (
-    !choices?.opening?.length ||
-    (op.kind !== 'inside-reverse' && op.kind !== 'outside-reverse' && op.kind !== 'crimp')
-  )
-    return null;
+  if (!choices?.opening?.length) return null;
   const { opening: stored, ...rest } = choices;
-  const asked = engine.compoundAnalysis(
+  const flaps = askOpeningTip(
+    engine,
     state,
-    op as FoldEngineCompoundOp,
+    op,
     Object.keys(rest).length ? rest : undefined
-  );
-  if (asked.status !== 'ok') return null;
-  const flaps =
-    asked.family === 'reverse'
-      ? asked.analysis.flaps
-      : asked.family === 'crimp'
-        ? asked.analysis.tip.flaps
-        : null;
+  )?.flaps;
   if (!flaps) return null;
   const at = new Map(target.faces.map((face, index) => [face.id, index]));
   const holds = (faces: readonly number[], point: SheetPoint) =>

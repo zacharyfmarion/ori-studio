@@ -660,7 +660,10 @@ fn campaign(seeds: std::ops::RangeInclusive<u64>, setups: u64, list_every: u64) 
                         }
                         false
                     }
-                    "sliver" | "short_crease" | "thin_piece" | "tuck_target_moves" => {
+                    // A near miss the plain fold left alone: the tuck moves
+                    // other paper, which the line passes beside.
+                    "sliver" | "short_crease" | "thin_piece" | "tuck_target_moves"
+                    | "near_miss" => {
                         tally.other_refusals += 1;
                         continue;
                     }

@@ -360,14 +360,27 @@ describe('composeDiagramPage', () => {
       expect(widths, setupName(setup)).toHaveLength(4);
       expect(widths[1]! / widths[0]!, setupName(setup)).toBeCloseTo(1, 3);
       expect(widths[2]! / widths[0]!, setupName(setup)).toBeCloseTo(1, 3);
-      // The far push is never drawn larger; on a square cell it fits only well under the others' scale.
-      expect(widths[3]!, setupName(setup)).toBeLessThanOrEqual(widths[0]! * 1.001);
-      if (Object.keys(setup).length === 0) expect(widths[3]!).toBeLessThan(widths[0]! * 0.8);
+      if (setup.layout === 'grid') {
+        // A grid's cell holds the far push with its paper: it is never drawn larger, and smaller where it reaches far.
+        expect(widths[3]!, setupName(setup)).toBeLessThanOrEqual(widths[0]! * 1.001);
+      } else {
+        // A flow step is sized by its paper, its box packed for the push (`pack-9`): one scale with the others.
+        expect(widths[3]! / widths[0]!, setupName(setup)).toBeCloseTo(1, 3);
+      }
     }
+    // On a square cell of a grid the far push fits only well under the others' scale.
+    const square = {
+      ...made,
+      page: { ...made.page, layout: 'grid' as const, columns: 3, rows: 3 },
+    };
+    const widths = paperWidths(preparedPages(square, FONTS, subsetter).compose(0).svg);
+    expect(widths[3]!).toBeLessThan(widths[0]! * 0.8);
   });
 
   it('lays out a diagram saved with One scale as Fit each', () => {
-    const made = reaching();
+    // A grid, where a cell holds every picture's marks: One scale drew every step at the far push's scale.
+    const reached = reaching();
+    const made = { ...reached, page: { ...reached.page, layout: 'grid' as const } };
     const saved = JSON.parse(JSON.stringify(writeDiagram(made)));
     const read = readDiagram({ ...saved, page: { ...saved.page, scale: 'paper' } })!;
     expect(read.readOnly).toBe(false);

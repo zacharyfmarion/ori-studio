@@ -45,6 +45,7 @@ import {
   type DiagramSpreadStarts,
   type DiagramStyle,
 } from '../document/diagramDocument';
+import { withAppliedView } from './applyView';
 import type { StepCreases } from './captureCreases';
 import {
   captureCreasePattern,
@@ -84,7 +85,10 @@ import {
  * or turned over on its back (the Step pane's Flip creases) — or a flat fold
  * drawn in the order the Layer order dialog applied (H8), in the flat pose
  * the dialog was opened on: the step's, or for one shown another way, the
- * one it would show (Review…).
+ * one it would show (Review…) — or another step's view, carried onto this
+ * one by the paper they share, with that step's layer spread (Copy view
+ * from's Apply): `view` is the step's render with that view and spread
+ * (`carriedStepView`), of which only those are taken (`withAppliedView`).
  */
 export type LinkedPoseRequest =
   | { verb: DiagramLinkedPoseVerb }
@@ -107,7 +111,8 @@ export type LinkedPoseRequest =
   | ({
       verb: 'layer-order';
       render: Extract<DiagramCpRender, { mode: 'folded-flat' }>;
-    } & AppliedLayerOrder);
+    } & AppliedLayerOrder)
+  | { verb: 'apply-view'; view: DiagramCpRender };
 
 /** The verbs that set one field of a spread: each a no-op on a fold with none, or of the other kind. */
 function isSpreadFieldRequest(request: LinkedPoseRequest): request is LayerSpreadEdit {
@@ -146,7 +151,13 @@ export type LinkedPoseResult =
    * `layer-order` request on a step no longer folded flat, which the
    * dialog's order cannot be drawn on.
    */
-  | { status: 'order-refused' };
+  | { status: 'order-refused' }
+  /**
+   * Another step's view (`apply-view`) that the step cannot take as it is
+   * now: shown another way, in Perspective, or its creases folding the other
+   * way since it was posed. Nothing was folded, and it keeps its picture.
+   */
+  | { status: 'view-refused' };
 
 /** A flat fold's layer orders as the search knows them: how many found, and whether there may be more. */
 export interface FlatSolutions {
@@ -203,9 +214,6 @@ interface FlatPose {
   foldCase: number;
   spread?: DiagramLayerSpread;
 }
-
-/** Straight down at the paper. */
-const VIEW_TOP: FoldedFigureCamera = { yaw: 0, pitch: 0, zoom: 1 };
 
 export async function poseLinkedStep(
   session: CaptureSession,
@@ -409,6 +417,26 @@ export async function poseLinkedStep(
       }
     );
   }
+  if (request.verb === 'apply-view') {
+    // Another step's view and layer spread, on the step only as it is shown
+    // now: a 3D camera through its 3D fold, a flat side and turn through its
+    // held fold (a change of side as Turn Over makes one), a crease pattern's
+    // turn and side.
+    const applied = withAppliedView(render, request.view);
+    if (applied?.mode === 'crease-pattern') return creasePattern(applied);
+    if (!applied || (applied.mode === 'folded-3d') !== spatialRoute)
+      return { status: 'view-refused' };
+    if (applied.mode === 'folded-flat') return flat(applied);
+    if (applied.mode === 'folded-3d') {
+      const posed = await spatial(applied.camera, applied.side, applied.spread ?? null);
+      // A fold with no layer order has no layers to spread, as its Spread
+      // layers says: it takes the view alone.
+      return posed.status === 'unavailable' && applied.spread
+        ? spatial(applied.camera, applied.side, null)
+        : posed;
+    }
+    return { status: 'view-refused' };
+  }
   const { verb } = request;
   if (verb === 'show-simulated') {
     // Nothing folded to keep: the simulator has its own model.
@@ -500,11 +528,9 @@ export async function poseLinkedStep(
       const camera =
         verb === 'turn-over'
           ? antipodalCamera(render.presentation.camera)
-          : verb === 'view-top'
-            ? VIEW_TOP
-            : verb === 'reset'
-              ? DEFAULT_FOLDED_3D_CAMERA
-              : null;
+          : verb === 'reset'
+            ? DEFAULT_FOLDED_3D_CAMERA
+            : null;
       if (camera)
         return flat({ ...pose, presentation: withSpreadCamera(render.presentation, camera) });
     }
@@ -560,7 +586,6 @@ export async function poseLinkedStep(
     }
   }
   const { camera, side } = render;
-  const fromSide = (view: FoldedFigureCamera) => (side === 'back' ? antipodalCamera(view) : view);
   switch (verb) {
     case 'spread-layers':
       return spatial(
@@ -580,8 +605,6 @@ export async function poseLinkedStep(
       return spatial(request.verb === 'orbit' ? request.camera : camera, side);
     case 'turn-over':
       return spatial(antipodalCamera(camera), side === 'back' ? 'front' : 'back');
-    case 'view-top':
-      return spatial(fromSide(VIEW_TOP), side);
     case 'reset':
       return spatial(defaultCaptureCamera('front'), 'front');
     default:

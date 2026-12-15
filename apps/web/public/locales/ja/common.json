@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "選択した注記を削除",
     "deleteSelectedDiagramNode": "選択したノードを削除",
     "deleteSelectedDiagramStep": "選択したステップを削除",
+    "deleteSelectedDiagramSteps": "選択したステップをすべて削除",
     "deleteSelectedLineType": "選択した線種を削除...",
     "deleteSelectedTreeParts": "選択したツリー部分を削除",
     "deselectAll": "すべて選択解除",
@@ -240,6 +241,7 @@
     "redoNextDiagramEdit": "次の折り図の編集をやり直す",
     "redoNextFoldEdit": "折り順の次の変更をやり直す",
     "redoNextTreeEdit": "次のツリーの編集をやり直し",
+    "redoToolEdit": "使用中のツールで行った次の変更をやり直し",
     "references": "リファレンス",
     "relieveAllStrain": "すべてのひずみを緩和",
     "relieveStrain": "ひずみを緩和",
@@ -270,6 +272,9 @@
     "scaleEdgeLengths": "辺の長さを拡大縮小...",
     "scaleSelectedEdgeLengths": "選択した辺の長さを拡大縮小",
     "selectAll": "すべて選択",
+    "selectAllDiagramSteps": "すべてのステップと回し方を選択",
+    "selectAllInStepsView": "すべて選択はステップ表示で使えます",
+    "selectAllNoDiagramSteps": "先に折り図にステップを追加してください",
     "selectByIndex": "インデックスで選択...",
     "selectCirclesOrAuxLinesFirst": "まず1つ以上の円または補助線を選択してください",
     "selectCorridorFacets": "回廊の面を選択",
@@ -308,6 +313,7 @@
     "takeRotate": "回転ツールを持ちます：モデルを回転の一部または正確な角度で回します（独立したステップ）",
     "toggleMountainValley": "山折り／谷折りを切り替え",
     "toggleSelectedMountainValleyLines": "選択した山折りと谷折りの線を切り替え",
+    "toolHeld": "先に使用中のツールを完了するかキャンセルしてください",
     "treeEditsRequireTree": "ツリーの編集にはツリードキュメントが必要です",
     "treeMaker4ExportRequiresTree": "TreeMaker 4 のエクスポートにはツリードキュメントが必要です",
     "treeMaker5ExportRequiresTree": "TreeMaker 5 のエクスポートにはツリードキュメントが必要です",
@@ -316,7 +322,8 @@
     "undoLastCpEdit": "最後の展開図の編集を元に戻す",
     "undoLastDiagramEdit": "最後の折り図の編集を取り消す",
     "undoLastFoldEdit": "折り順の最後の変更を取り消す",
-    "undoLastTreeEdit": "最後のツリーの編集を元に戻す"
+    "undoLastTreeEdit": "最後のツリーの編集を元に戻す",
+    "undoToolEdit": "使用中のツールで行った最後の変更を元に戻す"
   },
   "close": "閉じる",
   "colorField": {

@@ -56,6 +56,16 @@ describe('the ways into the References browser', () => {
     expect(state().diagramReferencesBrowser?.anchor).toEqual({ kind: 'after', stepId: 'step-r' });
   });
 
+  it('adds after the last of several selected, filling none of them (D7)', () => {
+    state().selectDiagramStep('step-r');
+    state().pressDiagramStep('step-empty', { toggle: true, range: false });
+    openReferencesBrowser();
+    expect(state().diagramReferencesBrowser?.anchor).toEqual({
+      kind: 'after',
+      stepId: 'step-empty',
+    });
+  });
+
   it('fills the step it was asked from, and selects it', () => {
     fillStepFromReferences('step-empty');
     expect(state().diagramReferencesBrowser?.anchor).toEqual({

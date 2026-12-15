@@ -9,6 +9,7 @@ import {
   DIAGRAM_SPREAD_AXIS_DEGREE_BUCKETS,
   DIAGRAM_SPREAD_PERCENT_BUCKETS,
   DIAGRAM_SPREAD_SKEW_PERCENT_BUCKETS,
+  DIAGRAM_STEP_BATCH_BUCKETS,
   DIAGRAM_TITLE_BLOCK_CREDIT_BUCKETS,
   bucketCount,
 } from './events';
@@ -20,6 +21,8 @@ import type {
   DiagramPoseCarryKept,
   DiagramPoseCarryResult,
   DiagramPoseCarryVia,
+  DiagramViewCopiedFrom,
+  DiagramViewCopiedRender,
   DiagramStarFillName,
   DiagramTextSize,
   DiagramTextStyleOption,
@@ -40,9 +43,11 @@ import type {
   DiagramPdfPreset,
   DiagramPictureExportFormat,
   DiagramPictureFormat,
+  DiagramPictureHand,
   DiagramPictureKind,
   DiagramPictureSide,
   DiagramTurnedBy,
+  DiagramTurnModelInput,
   DiagramPageSetting,
   DiagramRepackScope,
   DiagramRepackVia,
@@ -71,12 +76,16 @@ import type {
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
+  DiagramStepNumbersChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
   DiagramTitleBlockSize,
   DiagramTitleBlockTextShown,
   DiagramView,
+  DiagramStepsAction,
+  DiagramStepsActionVia,
+  DiagramStepsReorderMethod,
 } from './events';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import { SPREAD_AMOUNT_RANGE } from '../cp-workspace/folded/layerSpreadSettings';
@@ -140,6 +149,14 @@ export function trackDiagramPictureUploaded(
  */
 export function trackDiagramSimulationResumed(): void {
   track(ANALYTICS_EVENTS.diagramSimulationResumed);
+}
+
+/**
+ * Fold Again pressed on a Simulated step whose saved shape this build cannot
+ * put back: the paper folds from flat, and leaving Pose saves what it shows.
+ */
+export function trackDiagramSimulationFoldedAgain(): void {
+  track(ANALYTICS_EVENTS.diagramSimulationFoldedAgain);
 }
 
 /** A step opened in detail, and in which half. */
@@ -288,7 +305,10 @@ export function trackDiagramArrowShaped(
  * order host engine rather than the kernel's orders, is `constrained` (sent
  * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
  * slider says how (`turned_by`): let go on a stop, between stops, by a key,
- * or typed.
+ * or typed. A 3D camera captured with a turn of Turn Model's in it says what
+ * turned it (`input`): the rings, the fields, or both — never an angle. A
+ * Simulated picture says what the simulator's hands left on it (`hand`):
+ * posed, pinned, or neither — never which faces, nor how many.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,
@@ -298,11 +318,15 @@ export function trackDiagramPicturePosed(
     side,
     constrained,
     turnedBy,
+    turnInput,
+    hand,
   }: {
     spread?: DiagramSpreadTracking;
     side?: DiagramPictureSide;
     constrained?: true;
     turnedBy?: DiagramTurnedBy;
+    turnInput?: DiagramTurnModelInput;
+    hand?: DiagramPictureHand;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPicturePosed, {
@@ -312,6 +336,8 @@ export function trackDiagramPicturePosed(
     ...(side ? { side } : {}),
     ...(constrained ? { constrained: true } : {}),
     ...(turnedBy ? { turned_by: turnedBy } : {}),
+    ...(turnInput ? { input: turnInput } : {}),
+    ...(hand ? { hand } : {}),
   });
 }
 
@@ -414,6 +440,34 @@ export function trackDiagramPoseCarried(
   track(ANALYTICS_EVENTS.diagramPoseCarried, { via, result, ...(bucket ? { kept: bucket } : {}) });
 }
 
+/**
+ * Copy view from's Apply gave a step another step's view
+ * (`implementation-plans/diagram-copy-step-view.md`): from which entry, how
+ * the step shows its paper, `across_turn` only when a turn or rotate symbol
+ * lay between the two steps, and `spread_changed` only when the Apply gave
+ * the step another layer spread than its own with the view
+ * (`implementation-plans/diagram-copy-view-spread.md`). Never the view or
+ * the spread itself.
+ */
+export function trackDiagramViewCopied({
+  from,
+  render,
+  acrossTurn,
+  spreadChanged,
+}: {
+  from: DiagramViewCopiedFrom;
+  render: DiagramViewCopiedRender;
+  acrossTurn: boolean;
+  spreadChanged: boolean;
+}): void {
+  track(ANALYTICS_EVENTS.diagramViewCopied, {
+    from,
+    render,
+    ...(acrossTurn ? { across_turn: true } : {}),
+    ...(spreadChanged ? { spread_changed: true } : {}),
+  });
+}
+
 /** A linked step shown another way (D19), and from where. */
 export function trackDiagramStepShownAs(showAs: DiagramShowAsName, via: DiagramShowAsVia): void {
   track(ANALYTICS_EVENTS.diagramStepShownAs, { show_as: showAs, via });
@@ -487,12 +541,45 @@ export function trackDiagramViewSwitched(view: DiagramView): void {
   track(ANALYTICS_EVENTS.diagramViewSwitched, { view });
 }
 
+/**
+ * A verb done to several selected steps at once (`diagram-batch-step-actions.md`):
+ * which, how many steps and turns it took (bucketed), and where it was
+ * pressed. Never which steps.
+ */
+export function trackDiagramStepsActedOn(
+  action: DiagramStepsAction,
+  count: number,
+  via: DiagramStepsActionVia
+): void {
+  track(ANALYTICS_EVENTS.diagramStepsActedOn, {
+    action,
+    count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS),
+    via,
+  });
+}
+
+/**
+ * Steps and turns moved in the order: how, how many (bucketed), and whether
+ * a split selection was gathered into one block. Never where to.
+ */
+export function trackDiagramStepsReordered(
+  method: DiagramStepsReorderMethod,
+  count: number,
+  gathered: boolean
+): void {
+  track(ANALYTICS_EVENTS.diagramStepsReordered, {
+    method,
+    count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS),
+    gathered,
+  });
+}
+
 /** The empty Diagram's example pressed, and what became of it. Never which file. */
 export function trackDiagramExampleOpened(outcome: DiagramExampleOutcome): void {
   track(ANALYTICS_EVENTS.diagramExampleOpened, { outcome });
 }
 
-/** The empty Diagram's video walkthrough followed. */
+/** The Diagram workspace or marketing page’s video walkthrough followed. */
 export function trackDiagramTutorialOpened(): void {
   track(ANALYTICS_EVENTS.diagramTutorialOpened);
 }
@@ -506,7 +593,8 @@ export function trackDiagramTutorialOpened(): void {
  * see change, never the text or the size: whether its subtitle or note
  * prints, how its credits changed and how many it has, bucketed, whether
  * a size is the default, and whether the band follows the paper's colour —
- * never the colour.
+ * never the colour; and where the step numbers now go, by rule, never a
+ * position.
  */
 export function trackDiagramPageSetupChanged(
   setting: DiagramPageSetting,
@@ -521,6 +609,7 @@ export function trackDiagramPageSetupChanged(
     titleBlockNote?: DiagramTitleBlockTextShown;
     titleBlockSize?: DiagramTitleBlockSize;
     titleBlockBand?: DiagramTitleBlockBand;
+    stepNumbers?: DiagramStepNumbersChoice;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPageSetupChanged, {
@@ -545,6 +634,7 @@ export function trackDiagramPageSetupChanged(
     ...(detail.titleBlockNote ? { title_block_note: detail.titleBlockNote } : {}),
     ...(detail.titleBlockSize ? { title_block_size: detail.titleBlockSize } : {}),
     ...(detail.titleBlockBand ? { title_block_band: detail.titleBlockBand } : {}),
+    ...(detail.stepNumbers ? { step_numbers: detail.stepNumbers } : {}),
   });
 }
 

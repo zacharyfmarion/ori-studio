@@ -453,6 +453,7 @@ export function useFoldToolPreview(
             line: located.line,
             ...(located.choices?.root ? { root: located.choices.root } : {}),
             sceneLine: located.sceneLine,
+            ...(located.picked ? { picked: located.picked } : {}),
           }
         : null,
     [located]
@@ -680,8 +681,9 @@ export function useFoldToolPreview(
   const showPlacedLanding = repeating || compounding || vertexing;
   const unfoldStep = unfold?.step ?? null;
   const repeatStep = repeat?.step ?? null;
-  // Rotate's step is its rotation, from the moment it is in hand: it locates nothing.
-  const rotating = tools.tool === 'rotate';
+  // Rotate's step is its rotation, from the moment it is in hand: it locates nothing. On a 3D state it
+  // turns the model in 3D instead, which the folded pane previews itself (fold-3d-hold-still.md §5).
+  const rotating = tools.tool === 'rotate' && !view.placed;
   const rotation = tools.rotation;
   const baseStep = useMemo<FoldToolStep | null>(() => {
     if (repeating) return repeatStep;

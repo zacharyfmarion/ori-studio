@@ -16,6 +16,13 @@
 //! Import CP after a 3D state lands its root the same way (plan D6,
 //! [`SpatialState::root_laid`]): the imported pattern replaces the model, the
 //! root keeps its place, and its plane becomes the table, by this re-base.
+//!
+//! A flat state is seen face-on, so a 3D state turned in 3D (its tilt,
+//! `implementation-plans/fold-3d-hold-still.md` §4) is first laid back to the
+//! nearest face-on view ([`SpatialParts::face_on_view`]) wherever it lands
+//! flat or has a pattern imported after it: the re-base then reads that
+//! view's side, as it reads the view of a model never tilted. A model never
+//! tilted is not laid back at all, so its landing is what it always was.
 
 use oristudio_layer_order::LayerOrderBuilder;
 
@@ -62,12 +69,14 @@ pub enum Normalised {
     Spatial(SpatialState),
 }
 
-/// [`SpatialParts::normalise`] for parts with no open crease. `up` is read
-/// only when the root lies off the table.
+/// [`SpatialParts::normalise`] for parts with no open crease, laid back to
+/// their face-on view first. `up` is read only when the root lies off the
+/// table.
 pub(crate) fn to_flat(
     mut parts: SpatialParts,
     up: Option<Upward>,
 ) -> Result<Normalised, SpatialRefusal> {
+    parts.lay_back();
     parts.faces.sort_by_key(|f| f.id);
     parts.creases.sort_by_key(|c| c.id);
     if parts.root_pose.rigidity_error() > TOL || !parts.root_pose.is_proper() {
@@ -112,7 +121,8 @@ pub(crate) fn to_flat(
 /// the identity, which places the root's paper by the root's pose: on the
 /// table within Edit's bars it is laid there, otherwise the frame is re-based
 /// by `up`, which is then required. The return to flat ([`to_flat`]) and a 3D
-/// fold's flat landing (`super::fold`) ask it the same way.
+/// fold's flat landing (`super::fold`) ask it the same way, each on parts
+/// already laid back to their face-on view, whose side the re-base reads.
 pub(crate) fn landed_root(
     parts: &SpatialParts,
     relative: &Geometry,
@@ -221,8 +231,10 @@ impl SpatialState {
     /// table plane, by Edit's bars ([`SpatialState::table`]) — its pose is
     /// laid exactly on it and `up` is not read. Otherwise the frame is
     /// re-based as the return to flat re-bases it: the side of the root face
-    /// that `up` names comes to face the viewer, +z, or −z when the view is
-    /// turned over; with no `up` it is refused ([`SpatialRefusal::NeedsUp`]).
+    /// that `up` names comes to face the viewer, +z, or −z when the view —
+    /// the state's face-on view, which the import keeps
+    /// ([`SpatialParts::face_on_view`]) — is turned over; with no `up` it is
+    /// refused ([`SpatialRefusal::NeedsUp`]).
     ///
     /// Returns the root's isometry in the landed frame and the re-base, model
     /// frame to model frame, when there was one.
@@ -241,7 +253,8 @@ impl SpatialState {
         let side = up.ok_or(SpatialRefusal::NeedsUp)?;
         let table = Table::of(&parts.vertices);
         // The side `up` names is the root's own.
-        let (iso, rebase) = re_base(parts.root, &parts.root_pose, parts.view, &table, true, side)?;
+        let view = parts.face_on_view();
+        let (iso, rebase) = re_base(parts.root, &parts.root_pose, view, &table, true, side)?;
         Ok((iso, Some(rebase)))
     }
 }

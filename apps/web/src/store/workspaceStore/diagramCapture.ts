@@ -211,6 +211,12 @@ export type DiagramCaptureOutcome =
   | { status: 'unavailable' }
   | { status: 'stopped' }
   | { status: 'discarded' }
+  /**
+   * Another step's view, which the step cannot take as it is shown now
+   * (Copy view from's Apply, `linkedPose.ts`): its creases fold another way
+   * than when it was posed, or it is shown another way. Nothing was written.
+   */
+  | { status: 'view-refused' }
   | { status: 'busy' }
   | { status: 'read-only' }
   /**

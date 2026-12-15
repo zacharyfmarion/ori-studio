@@ -141,6 +141,8 @@ export type DiagramShortcutId =
   | 'diagram.openStep'
   | 'diagram.moveStepEarlier'
   | 'diagram.moveStepLater'
+  | 'diagram.extendSelectionEarlier'
+  | 'diagram.extendSelectionLater'
   | DiagramAnnotateShortcutId
   | DiagramPathShortcutId
   | DiagramPlacementShortcutId;
@@ -247,7 +249,9 @@ export type FoldShortcutId =
   // The folded pane's 3D views, on a 3D state: Top view, Reset view, Face this paper.
   | 'fold.topView'
   | 'fold.resetView'
-  | 'fold.facePaper';
+  | 'fold.facePaper'
+  // The 3D Rotate window's Set upright, while that window is open.
+  | 'fold.setUpright';
 export type ShortcutActionId =
   | MenuActionId
   | OristudioCpActionId
@@ -602,10 +606,12 @@ const SIMULATOR_SHORTCUTS: ShortcutDefinition[] = [
   // a chord the user binds is the same verb as the button.
   simulatorShortcut('simulator.exportView', 'Export view…', null),
   simulatorShortcut('simulator.setUpright', 'Set upright', null),
-  // The tools. Only the Simulate workspace has any, and an inline window on the
-  // Edit canvas declines every tool verb, so O, P, U and Escape reach the canvas
-  // beneath it as though no simulation were in hand. O, P and U are free in
-  // every scope (G is Oriedita's Fold estimate in Edit; U is for unfold).
+  // The tools. Only the Simulate workspace and a Simulated step in Diagram Pose
+  // have any, and an inline window on the Edit canvas declines every tool verb,
+  // so O, P, U and Escape reach the canvas beneath it as though no simulation
+  // were in hand. O, P and U are free in every scope (G is Oriedita's Fold
+  // estimate in Edit; U is for unfold); the Diagram's own O, P and U are
+  // Annotate's, which never shows beside Pose's stage, and decline elsewhere.
   simulatorShortcut('simulator.tool.orbit', 'Orbit Tool', { key: 'o' }),
   simulatorShortcut('simulator.tool.pin', 'Pin Tool', { key: 'p' }),
   simulatorShortcut('simulator.tool.pull', 'Pull Tool', { key: 'u' }),
@@ -751,6 +757,17 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   diagramShortcut('diagram.moveStepLater', 'Move Step Later', [
     { alt: true, key: 'arrowright' },
     { alt: true, key: 'arrowdown' },
+  ]),
+  // Shift+arrows grow or shrink the selection by one entry, as Finder's do
+  // (`diagram-batch-step-actions.md`, D1). `diagram-place` and `diagram-path`,
+  // ahead of this scope, take them only while they nudge a part or a node.
+  diagramShortcut('diagram.extendSelectionEarlier', 'Extend Selection Earlier', [
+    { shift: true, key: 'arrowleft' },
+    { shift: true, key: 'arrowup' },
+  ]),
+  diagramShortcut('diagram.extendSelectionLater', 'Extend Selection Later', [
+    { shift: true, key: 'arrowright' },
+    { shift: true, key: 'arrowdown' },
   ]),
   // Annotate's tools (D8). Letters a crease-pattern tool also has: the
   // diagram scope is pushed only in the Diagram, never with `crease-pattern`,
@@ -1019,6 +1036,9 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.topView', 'Top View', { key: 'home' }),
   foldShortcut('fold.resetView', 'Reset 3D View', { shift: true, key: 'home' }),
   foldShortcut('fold.facePaper', 'Face This Paper', { key: 'p' }),
+  // The 3D Rotate window's Set upright (fold-3d-hold-still.md §6): bindable, with no
+  // default key, as the simulator's is; it acts only while that window is open.
+  foldShortcut('fold.setUpright', 'Set upright', null),
 ];
 
 /**

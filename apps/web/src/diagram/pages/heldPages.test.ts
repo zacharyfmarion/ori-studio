@@ -29,7 +29,7 @@ import { cpSource, cpStep } from '../document/diagramSteps.fixtures';
 import { PACKER_VERSION } from './flowArrangement';
 import { FIXTURE_FONTS } from '../fonts/diagramFonts.fixtures';
 import type { LayoutCell, LayoutPage } from './diagramPageLayout';
-import { layoutDiagram } from './diagramPages';
+import { diagramLayoutSteps, layoutDiagram } from './diagramPages';
 import { fontTextSetter } from './fontTextSetter';
 import { setFrameScale } from '../zoom/zoomFrames';
 import { zoomReadout } from '../zoom/zoomActions';
@@ -168,7 +168,8 @@ function readable(document: DiagramDocument): string[] {
  * Every fixture of the page goldens twice: as it is, the title block off, as
  * every file saved before the block reads; and with the block, as a new
  * diagram has it, its first page shorter and every later page holding other
- * steps.
+ * steps. A flow fixture a third time, its numbers by the drawing, as a new
+ * diagram places them (`stepNumberPlace.ts`).
  */
 function heldFixtures(): [string, DiagramDocument][] {
   return pageLayoutFixtures().flatMap(({ name, document }): [string, DiagramDocument][] => [
@@ -179,6 +180,14 @@ function heldFixtures(): [string, DiagramDocument][] {
         titleBlock: { ...PAGE_SETTINGS.titleBlock.default, enabled: true },
       }),
     ],
+    ...(document.page.layout === 'flow'
+      ? [
+          [
+            `${name}, numbers by the drawing`,
+            setPageSetup(document, { stepNumbers: 'ink' }),
+          ] satisfies [string, DiagramDocument],
+        ]
+      : []),
   ]);
 }
 
@@ -236,8 +245,12 @@ describe('a held page', () => {
           const fromEdited = enlargedFrom(document, stepId);
           for (const [id, cell] of before) {
             const label = `${name}: ${id}, ${edit} on ${stepId}`;
-            // Every step keeps its home, the edited one too.
-            expect(home(after.get(id)!), label).toEqual(home(cell));
+            // Every step keeps its home, the edited one too — but for a number by the drawing, which goes with its
+            // step's new picture.
+            const follows = picture && id === stepId && document.page.stepNumbers === 'ink';
+            const kept = (each: LayoutCell) =>
+              follows ? { ...home(each), numberAt: null } : home(each);
+            expect(kept(after.get(id)!), label).toEqual(kept(cell));
             if (!flow) continue;
             // On a flow page every other step is drawn as it was, whole — a step enlarged from the edited one's area
             // too, though what it prints against that area, its read-out, follows the area's new picture. A caption
@@ -488,7 +501,9 @@ describe('a picture whose size is pinned by hand (Zach, 2026-10-13)', () => {
     const layout = layOut(landed);
     expect(layout.packed).toBeUndefined();
     const before = cellsOf(held);
-    expect(home(cellOf(layout, 's3'))).toEqual(home(before.get('s3')!));
+    // Its box and caption stay; its number, by the drawing on a new diagram, goes with its larger picture.
+    const stays = ({ cellMm, text }: ReturnType<typeof home>) => ({ cellMm, text });
+    expect(stays(home(cellOf(layout, 's3')))).toEqual(stays(home(before.get('s3')!)));
     expect(pastItsBox(cellOf(layout, 's3'))).toBe('picture');
     // Re-pack Page packs it at its pin: its new box holds it.
     const repacked = adopted(committed(landed, repackPages(landed, 0)));
@@ -691,6 +706,15 @@ describe('a structural edit', () => {
         // The pages it changed: a page that starts with another step, or holds another structure.
         const changed = signed(landed).map((page) => !kept.has(page));
         const layout = layOut(landed);
+        // A page-break turn can switch pages as the ribbon changes. It still prints once, in order.
+        expect(
+          layout.pages.flatMap((page) => page.turns.map((turn) => [turn.id, turn.beforeStepId])),
+          label
+        ).toEqual(
+          diagramLayoutSteps(landed).flatMap((step) =>
+            step.turnsBefore.map((turn) => [turn.id, step.id])
+          )
+        );
         expect(
           layout.pages.map((page) => page.packing!.packed),
           label
@@ -715,21 +739,18 @@ describe('a structural edit', () => {
           // Beside a page packed again, the lane leaving it or coming into it may meet the other page's at another
           // height over their spine or page turn (halfway between the two, `handoverHeight`). Through the same stops as before, it
           // is one curve (`flowLane.ts`, "(b4)"), so all of it is drawn again — and a glyph standing on it between
-          // two steps, midway along it between their pictures, with it. A glyph at the page's first or last step
-          // stands as it was.
+          // two steps, midway along it between their pictures, with it. A page-break glyph can move to either side.
           const stopsOf = ({
             handoverIn: _in,
             handoverOut: _out,
             ...rest
           }: NonNullable<LayoutPage['flow']>) => rest;
           expect(stopsOf(page.flow!), at).toEqual(stopsOf(was.flow!));
-          page.turns.forEach((turn, t) => {
-            const old = was.turns[t]!;
-            expect({ ...turn, at: old.at }, at).toEqual(old);
-            if (turn.at.x === old.at.x && turn.at.y === old.at.y) return;
-            const k = page.cells.findIndex((cell) => cell.stepId === turn.beforeStepId);
-            expect(k, `${at}, ${turn.id}`).toBeGreaterThan(0);
-          });
+          const interiorTurns = (p: LayoutPage) =>
+            p.turns
+              .filter((turn) => p.cells.slice(1).some((cell) => cell.stepId === turn.beforeStepId))
+              .map(({ at: _position, ...turn }) => turn);
+          expect(interiorTurns(page), at).toEqual(interiorTurns(was));
         });
       }
     }

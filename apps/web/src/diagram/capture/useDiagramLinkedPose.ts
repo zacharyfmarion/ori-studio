@@ -4,6 +4,7 @@ import type { ConnectedSpreadView } from '../../layer-spread/view';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { DiagramTurnModelInput } from '../../analytics';
 import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { spreadValuesHold } from '../../cp-workspace/folded/layerSpreadControls';
@@ -35,9 +36,12 @@ import {
   showAsOf,
   spreadFailedOf,
   stepById,
+  type DiagramCpRender,
   type DiagramShowAs,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { APPLY_VIEW_LABEL, appliedViewOf, type AppliedStepView } from './applyView';
+import type { PaperMap } from './poseCarry';
 import { creasePatternPaperShows, type CreasePatternPaperRequest } from './creasePatternSide';
 import { publishOpenLinkedPose } from './openLinkedPose';
 import {
@@ -115,8 +119,17 @@ export interface DiagramLinkedPose {
   ) => Promise<boolean>;
   /** The live 3D fold, for a step shown in 3D once it is folded; null otherwise. */
   spatial: DiagramPoseSpatialView | null;
-  /** The 3D view moved: captured once it rests. */
-  onCamera: (camera: FoldedFigureCamera) => void;
+  /**
+   * Turn Model's rings are up in the live 3D view, and the Step pane's angles
+   * take a turn: Turn Model is on, on a diagram that can change. Absent, off.
+   */
+  turnModel?: boolean;
+  /**
+   * The 3D view moved: captured once it rests. `turned` says what turned the
+   * model into it since the step's camera was stored, Turn Model's rings or
+   * fields, for its count.
+   */
+  onCamera: (camera: FoldedFigureCamera, turned?: DiagramTurnModelInput) => void;
   /** A drag of the 3D view began or let go: no orbit is captured while one is held. */
   onOrbitGesture?: (active: boolean) => void;
   /**
@@ -149,6 +162,22 @@ export interface DiagramLinkedPose {
    * asked; false for a pattern on its front, which has no such field.
    */
   setFlipCreases: (on: boolean) => Promise<boolean>;
+  /**
+   * Give the step another step's view (Copy view from's Apply): `view` is the
+   * step's render with that view (`carriedStepView`), of which only the view
+   * is taken, onto the step as it is now — one capture, one undo step "Apply
+   * view", never counted as a pose. `current`, whether the edit that asked
+   * still stands (`queueStepPoseEdit`). What it came to. Absent on a pose
+   * built without it, which no Apply runs through.
+   */
+  applyView?: (view: DiagramCpRender, current?: () => boolean) => Promise<AppliedStepView>;
+  /**
+   * The step's flat fold as Pose holds it, held first if need be
+   * (`PoseController.heldFlatFold`): Copy view from's model of a step whose
+   * picture keeps no faces on the paper. Null when none can be read; absent
+   * as {@link DiagramLinkedPose.applyView} is.
+   */
+  flatFold?: () => Promise<PaperMap | null>;
   /** Pose's simulator saved: Done, Pose left another way, or Refresh while it is open (D19). */
   simulate: (save: SimulatedSave) => Promise<void>;
   /** Whether a save now would commit anything (`PoseController.wantsSave`): asked before its picture is drawn. */
@@ -164,6 +193,10 @@ export interface DiagramLinkedPose {
 }
 
 const NO_STEPS: readonly DiagramStep[] = [];
+
+/** Turn Model on or off (`diagramPoseTurnModel`): view state, never history. */
+const setDiagramPoseTurnModel = (on: boolean) =>
+  useWorkspaceStore.getState().setDiagramPoseTurnModel(on);
 
 /**
  * Pose for a step linked to the crease pattern, while its detail is open
@@ -183,6 +216,7 @@ export function useDiagramLinkedPose(
   const source = step && !step.unknown && step.source?.kind === 'cp' ? step.source : null;
   const stepId = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
+  const turnModelOn = useWorkspaceStore((state) => state.diagramPoseTurnModel);
   const busy = useWorkspaceStore(
     (state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId)
   );
@@ -307,7 +341,8 @@ export function useDiagramLinkedPose(
       ? source.render.camera
       : (flat?.presentation?.camera ?? null);
   const onCamera = useCallback(
-    (camera: FoldedFigureCamera) => controller?.orbit(camera, storedCamera),
+    (camera: FoldedFigureCamera, turned?: DiagramTurnModelInput) =>
+      controller?.orbit(camera, storedCamera, turned),
     [controller, storedCamera]
   );
   const onOrbitGesture = useCallback(
@@ -362,6 +397,7 @@ export function useDiagramLinkedPose(
             spreadFailed,
             mirrorAxes,
             liveView: liveView !== null,
+            turnModel: turnModelOn,
             constrained,
             place,
             record,
@@ -377,6 +413,7 @@ export function useDiagramLinkedPose(
       spreadFailed,
       mirrorAxes,
       liveView,
+      turnModelOn,
       constrained,
       place,
       record,
@@ -395,6 +432,8 @@ export function useDiagramLinkedPose(
             announceUprightSet(t);
           }
         : undefined,
+      // View state, never history: the rings come up in the live view, whose turns rest as a drag's do.
+      setTurnModel: setDiagramPoseTurnModel,
     };
     return [
       buildDiagramLinkedPoseActions(poseState, deps),
@@ -551,6 +590,22 @@ export function useDiagramLinkedPose(
     [drawPaper]
   );
 
+  const applyView = useCallback(
+    async (view: DiagramCpRender, current?: () => boolean): Promise<AppliedStepView> => {
+      if (!controller || readOnly) return 'not-applied';
+      const outcome = await controller.run(
+        { verb: 'apply-view', view },
+        { label: APPLY_VIEW_LABEL, current }
+      );
+      return appliedViewOf(outcome);
+    },
+    [controller, readOnly]
+  );
+  const flatFold = useCallback(
+    async (): Promise<PaperMap | null> => (controller ? controller.heldFlatFold() : null),
+    [controller]
+  );
+
   const simulate = useCallback(
     async (save: SimulatedSave) => {
       if (controller && !readOnly) await controller.simulate(save);
@@ -574,6 +629,7 @@ export function useDiagramLinkedPose(
             layerOrderEdit,
             editLayerOrder,
             spatial: view,
+            turnModel: turnModelOn && !readOnly,
             spatialAmount,
             connected: connectedView,
             connectedPreparing,
@@ -592,6 +648,8 @@ export function useDiagramLinkedPose(
             showAs,
             setSide,
             setFlipCreases,
+            applyView,
+            flatFold,
             simulate,
             wantsSave,
             spread,
@@ -606,6 +664,8 @@ export function useDiagramLinkedPose(
       layerOrderEdit,
       editLayerOrder,
       view,
+      turnModelOn,
+      readOnly,
       spatialAmount,
       connectedView,
       connectedPreparing,
@@ -620,6 +680,8 @@ export function useDiagramLinkedPose(
       showAs,
       setSide,
       setFlipCreases,
+      applyView,
+      flatFold,
       simulate,
       wantsSave,
       spread,

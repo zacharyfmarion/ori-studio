@@ -7,6 +7,7 @@
 //! The one document shape here is the `cp-jump` op ([`CpJump`]), which a
 //! pick returns ready to store and every replay hands back unchanged.
 
+use oristudio_cp::CommandDiagnostic;
 use oristudio_cp::folding::FoldedPaperScene;
 use oristudio_cp::session::FoldSource;
 use oristudio_fold::complete::{BudgetLimit, CheckLimits, CompletionLimits, ConstraintFamily};
@@ -100,13 +101,23 @@ pub struct CpJump {
     pub order_json: String,
     pub origin: CpOrigin,
     /// How far the step's view turns, in degrees clockwise on screen, from
-    /// the view of the step it lands after (which an import keeps, plan D16):
-    /// the Layer order dialog's Rotate on the import
-    /// ([`crate::io::Imports::turn`]), so no rotate step need follow it. In
-    /// (−180, 180]; 0, and left out of the op, for none, as every step from
-    /// before it was.
+    /// the view of the step it lands after (which an import keeps, plan D16),
+    /// after [`CpJump::turned_over`]: the Layer order dialog's Rotate on the
+    /// import ([`crate::io::Imports::turn`]), so no rotate step need follow
+    /// it. In (−180, 180]; 0, and left out of the op, for none, as every step
+    /// from before it was.
     #[serde(default, skip_serializing_if = "is_unturned")]
     pub turn_deg: f64,
+    /// The step's view is turned over side to side from the view of the step
+    /// it lands after, as a Turn over step turns it, before
+    /// [`CpJump::turn_deg`] turns it: the Layer order dialog's Side on the
+    /// import showed the other side at Apply
+    /// (`implementation-plans/fold-import-dialog-side.md`), so no Turn over
+    /// step need follow it. Left out for none, as every step from before it,
+    /// so a build that does not know it locks the step rather than show the
+    /// side the dialog did not. Never on a 3D landing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub turned_over: bool,
     /// The face the step holds still, by a point of it in the sheet frame
     /// (y up, as the order's witnesses are): when the pattern lands on the
     /// flat sheet a sequence starts from, the face under it stays where the
@@ -115,8 +126,11 @@ pub struct CpJump {
     /// spot picked in Edit, kept by the import that held it
     /// (`ImportedPattern::held`, or `ImportedSpatial::held` for a pattern
     /// that lands in 3D). None, and left out of the op, for the middle, as
-    /// every step from before it. After any other step it is not used: the
-    /// model continues from that step.
+    /// every step from before it. The face under it holds still where the
+    /// step before has it, wherever the step lands
+    /// (`implementation-plans/fold-collapse-hold-still.md`, D5): Edit's spot
+    /// is only sent for a step on the flat sheet, and a step put in before
+    /// it later (Fold Insert) leaves it after a state of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_at: Option<[f64; 2]>,
     /// After a 3D state whose root lies off the table: which side of the
@@ -170,18 +184,47 @@ pub struct AdjustOrder {
 }
 
 /// Collapse's step (`FoldCollapseOp` without its `kind`,
-/// `implementation-plans/fold-collapse-existing-creases.md`): the parent's
-/// own crease pattern with these stretches changed, landed with this order
-/// ([`crate::io::collapse`]).
+/// `implementation-plans/fold-collapse-existing-creases.md`,
+/// `implementation-plans/fold-collapse-new-creases.md`): the parent's own
+/// crease pattern with these stretches changed and these lines added, landed
+/// with this order ([`crate::io::collapse`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Collapse {
     /// What changes: each stretch of the parent's creases by its sheet ends,
-    /// and what it becomes.
+    /// and what it becomes. May be empty when the step adds lines.
     pub creases: Vec<oristudio_fold::CollapseCrease>,
+    /// The new folds, by their sheet ends and letters. Written only when
+    /// there are some, so a step that adds none keeps its bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub new_creases: Vec<oristudio_fold::CollapseNewCrease>,
+    /// The new flat lines, by their sheet ends and the letters they
+    /// remember; written only when there are some.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub new_marks: Vec<oristudio_fold::CollapseNewMark>,
+    /// The paper that holds still, by a sheet point (y up, as the order's
+    /// witnesses are): it stays where the parent has it
+    /// (`implementation-plans/fold-collapse-hold-still.md`) — the point the
+    /// Hold still pin picked, or the one that keeps the most paper still.
+    /// Never a face id, so a precrease put in above the step names the same
+    /// paper. Left out by every step from before it, which the parent's root
+    /// continues, as it always did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_at: Option<[f64; 2]>,
     /// The order, as a [`oristudio_fold::WitnessOrder`]: every pair, by
     /// witnesses, as a `cp-jump`'s `orderJson` stores one.
     pub order_json: String,
+}
+
+impl Collapse {
+    /// What the step asks of its parent, as the engine reads it.
+    pub fn named(&self) -> oristudio_fold::CollapseNamed {
+        oristudio_fold::CollapseNamed {
+            creases: self.creases.clone(),
+            new_creases: self.new_creases.clone(),
+            new_marks: self.new_marks.clone(),
+        }
+    }
 }
 
 /// Where an import lands, and the spot it holds still.
@@ -256,22 +299,28 @@ impl Limits {
 /// The Layer order dialog's Hold still pin, moved, as its Apply hands it
 /// back for an import it offered the pin on ([`LayerHold`],
 /// `implementation-plans/hold-still-face.md`, P10): `{ spot, turnDeg,
-/// startingFaceId }`.
+/// startingFaceId, side? }`.
 ///
 /// - `spot`: the point picked, inside the face the dialog held, in the
 ///   coordinates of the opening's source (the crease pattern's, y down);
 /// - `turnDeg`: how far Fold shows the import turned, clockwise on screen,
-///   from the picture of the side it shows, read in the new face's terms
-///   (`ImportedLook`'s, through `ImportedFaces::held_by`);
+///   from the picture of its rest side ([`LayerHold::rest_side`]), read in
+///   the new face's terms (`ImportedLook`'s, through
+///   `ImportedFaces::held_by`);
 /// - `startingFaceId`: the face the dialog held, as the opening's source
 ///   numbers its faces (from 1), which must be the face Fold holds under the
-///   spot.
+///   spot;
+/// - `side`: the side the dialog showed at Apply, in the new face's terms;
+///   left out for the rest side
+///   (`implementation-plans/fold-import-dialog-side.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HeldMove {
     pub spot: [f64; 2],
     pub turn_deg: f64,
     pub starting_face_id: u32,
+    #[serde(default)]
+    pub side: Option<crate::wire::PaperSide>,
 }
 
 // ---------------------------------------------------------------------------
@@ -306,6 +355,28 @@ pub struct Opened {
     /// from and whether Edit's search had others. Left out for a flat one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spatial: Option<OpenedSpatial>,
+    /// A Collapse's: what holds still and the paper that moves as one.
+    /// Left out for any other import, and for a Collapse whose pieces can't
+    /// be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<OpenedHeld>,
+}
+
+/// What a Collapse holds still, as [`Opened::held`] says it
+/// (`implementation-plans/fold-collapse-hold-still.md`): the sheet point
+/// whose paper stays where the parent has it — the one asked for, or the one
+/// that keeps the most paper still, which its op stores; or, when neither
+/// held (a point off the sheet), the parent root's witness, whose paper an
+/// import with no point keeps — and the paper that moves as one, piece by
+/// piece, each as a sheet point inside each of its faces: the piece held,
+/// and the one the parent's root is on, which holds still with no point.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedHeld {
+    pub at: [f64; 2],
+    pub pieces: Vec<Vec<[f64; 2]>>,
+    pub piece: usize,
+    pub root: usize,
 }
 
 /// A 3D import's order, as [`Opened::spatial`] says it: the source's, the
@@ -451,7 +522,8 @@ impl AdoptedPaper {
 pub enum JumpOp {
     #[serde(rename = "cp-jump")]
     CpJump(CpJump),
-    /// A held Collapse's: `{ kind: 'collapse', creases, orderJson }`.
+    /// A held Collapse's: `{ kind: 'collapse', creases, newCreases?,
+    /// newMarks?, orderJson }`.
     #[serde(rename = "collapse")]
     Collapse(Collapse),
 }
@@ -562,8 +634,8 @@ pub struct LayerHold {
     /// 360): the opening's look without the dialog's Rotate. The same for
     /// every face, since each lands where the sheet has it.
     pub rest_turn_deg: f64,
-    /// The side Fold shows it from: the side its sequence starts from, which
-    /// no import turns over.
+    /// The side Fold shows it from: the side its sequence starts from, before
+    /// the dialog's Side turns the import over.
     pub rest_side: ViewSide,
 }
 
@@ -624,10 +696,25 @@ pub enum IoRefusal {
     #[error("the Layer order dialog cannot open on this import: {reason}")]
     LayerUnavailable { reason: &'static str },
     /// A Collapse's own (`collapse_*`): its stretches name no creases of the
-    /// parent, or its folded creases do not fold flat at a vertex. Points
-    /// are sheet points.
+    /// parent, a line is named two ways, a new line runs along one the
+    /// parent has, or its folded creases do not fold flat at a vertex.
+    /// Points are sheet points.
     #[error(transparent)]
     Collapse(CollapseRefusal),
+    /// A Collapse refused after its pattern is derived — by the engine's own
+    /// check at a vertex, or by the import — with the vertices Edit's
+    /// foldability check marks among those the Collapse touches
+    /// (`implementation-plans/fold-collapse-foldability-markers.md`, D1, D2):
+    /// Edit's `CheckCamv` entries, each point and segment in sheet
+    /// coordinates ([`oristudio_fold::collapse_flat_findings`]), never
+    /// empty. It crosses as the refusal it carries, with `findings` beside
+    /// that refusal's fields, so its code is that refusal's
+    /// ([`IoRefusal::marked`]).
+    #[error("{refusal}; Edit's check marks {} vertices", findings.len())]
+    Marked {
+        refusal: Box<IoRefusal>,
+        findings: Vec<CommandDiagnostic>,
+    },
 }
 
 impl From<CollapseError> for IoRefusal {
@@ -636,6 +723,12 @@ impl From<CollapseError> for IoRefusal {
             CollapseError::Refused(refusal) => IoRefusal::Collapse(refusal),
             CollapseError::Import(refusal) => IoRefusal::Import(refusal),
         }
+    }
+}
+
+impl From<CollapseRefusal> for IoRefusal {
+    fn from(refusal: CollapseRefusal) -> IoRefusal {
+        IoRefusal::Collapse(refusal)
     }
 }
 
@@ -652,6 +745,20 @@ impl IoRefusal {
             IoRefusal::ExportTooLarge { .. } => "fold_export_too_large",
             IoRefusal::LayerUnavailable { .. } => "import_layer_unavailable",
             IoRefusal::Collapse(refusal) => refusal.code(),
+            IoRefusal::Marked { refusal, .. } => refusal.code(),
+        }
+    }
+
+    /// This refusal with the vertices Edit's foldability check marks beside
+    /// it ([`IoRefusal::Marked`]); itself when it marks none.
+    pub fn marked(self, findings: Vec<CommandDiagnostic>) -> IoRefusal {
+        if findings.is_empty() {
+            self
+        } else {
+            IoRefusal::Marked {
+                refusal: Box::new(self),
+                findings,
+            }
         }
     }
 
@@ -675,6 +782,13 @@ impl IoRefusal {
             }
             IoRefusal::LayerUnavailable { reason } => json!({ "code": code, "reason": reason }),
             IoRefusal::Collapse(refusal) => serde_json::to_value(refusal)?,
+            IoRefusal::Marked { refusal, findings } => {
+                let mut value = refusal.to_value()?;
+                if let Value::Object(fields) = &mut value {
+                    fields.insert("findings".to_string(), serde_json::to_value(findings)?);
+                }
+                value
+            }
         })
     }
 }
@@ -742,6 +856,7 @@ impl IoCallError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oristudio_fold::VertexRule;
     use oristudio_fold::complete::BudgetLimit;
 
     #[test]
@@ -768,6 +883,45 @@ mod tests {
             serde_json::to_value(&gap).unwrap_or_default(),
             json!({ "code": "import_figure_incomplete", "gap": "face_ring", "face": 3 })
         );
+        // Edit's entries cross beside the refusal they go with, under its
+        // code, without their sentences.
+        let finding = CommandDiagnostic {
+            id: "CheckCamv-1".to_string(),
+            kind: "CheckCamv".to_string(),
+            severity: "error".to_string(),
+            message: "Flat-foldability violation: NumberOfFolds".to_string(),
+            point: Some(oristudio_cp::geometry::Point::new(0.25, 0.75)),
+            segments: Vec::new(),
+            rule: Some("NumberOfFolds".to_string()),
+            residual_degrees: None,
+            fold_angle_degrees: None,
+            violation_color: Some("NotEnoughValley".to_string()),
+            big_little_big: Vec::new(),
+        };
+        let ends = IoRefusal::Collapse(CollapseRefusal::NotFlatAtVertex {
+            rule: VertexRule::Ends,
+            point: [0.25, 0.75],
+        });
+        let marked = ends.clone().marked(vec![finding]);
+        assert_eq!(marked.code(), "collapse_not_flat_at_vertex");
+        assert_eq!(
+            serde_json::to_value(&marked).unwrap_or_default(),
+            json!({
+                "code": "collapse_not_flat_at_vertex",
+                "rule": "ends",
+                "point": [0.25, 0.75],
+                "findings": [{
+                    "id": "CheckCamv-1",
+                    "kind": "CheckCamv",
+                    "severity": "error",
+                    "point": { "x": 0.25, "y": 0.75 },
+                    "rule": "NumberOfFolds",
+                    "violation_color": "NotEnoughValley"
+                }]
+            })
+        );
+        // None marked: the refusal as it is.
+        assert_eq!(ends.clone().marked(Vec::new()), ends);
         for refusal in [
             IoRefusal::Unreadable {
                 format: CpFormat::Orh,
@@ -805,6 +959,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: 0.0,
+            turned_over: false,
             held_at: None,
             up: None,
             spatial: false,
@@ -816,12 +971,14 @@ mod tests {
                 "origin": "edit_folded_figure"
             })
         );
-        // A turned one says how far; one from before the turn reads as none.
+        // A turned one says how far, and a turned-over one says so; one from
+        // before either reads as none.
         let turned = JumpOp::CpJump(CpJump {
             cp_json: "{}".to_string(),
             order_json: "[]".to_string(),
             origin: CpOrigin::EditFoldedFigure,
             turn_deg: -15.0,
+            turned_over: true,
             held_at: None,
             up: None,
             spatial: false,
@@ -830,12 +987,17 @@ mod tests {
             serde_json::to_value(&turned).unwrap_or_default()["turnDeg"],
             json!(-15.0)
         );
+        assert_eq!(
+            serde_json::to_value(&turned).unwrap_or_default()["turnedOver"],
+            json!(true)
+        );
         // A held one says where, in the sheet frame; one from before reads as the middle.
         let held = JumpOp::CpJump(CpJump {
             cp_json: "{}".to_string(),
             order_json: "[]".to_string(),
             origin: CpOrigin::ProjectCp,
             turn_deg: 0.0,
+            turned_over: false,
             held_at: Some([0.25, 0.75]),
             up: None,
             spatial: false,
@@ -849,9 +1011,9 @@ mod tests {
         assert_eq!(
             before
                 .as_ref()
-                .map(|jump| (jump.turn_deg, jump.held_at))
+                .map(|jump| (jump.turn_deg, jump.turned_over, jump.held_at))
                 .ok(),
-            Some((0.0, None))
+            Some((0.0, false, None))
         );
         assert_eq!(before.as_ref().map(|jump| jump.up).ok(), Some(None));
         // A step from before 3D imports lands flat.
@@ -862,6 +1024,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::Cp,
             turn_deg: 0.0,
+            turned_over: false,
             held_at: None,
             up: Some(crate::wire::PaperSide::Back),
             spatial: false,
@@ -876,6 +1039,7 @@ mod tests {
             order_json: "[]".to_string(),
             origin: CpOrigin::ProjectCp,
             turn_deg: 0.0,
+            turned_over: false,
             held_at: None,
             up: None,
             spatial: true,
@@ -948,7 +1112,8 @@ mod tests {
             serde_json::to_value(picked).unwrap_or_default()["spot"],
             json!([12.5, -40.0])
         );
-        // Handed back by Apply, as inputs are: camelCase.
+        // Handed back by Apply, as inputs are: camelCase. A pin moved before
+        // the dialog's Side counted reads as the rest side.
         let moved: Result<HeldMove, _> = serde_json::from_value(
             json!({ "spot": [12.5, -40.0], "turnDeg": 270.0, "startingFaceId": 4 }),
         );
@@ -957,8 +1122,16 @@ mod tests {
             Some(HeldMove {
                 spot: [12.5, -40.0],
                 turn_deg: 270.0,
-                starting_face_id: 4
+                starting_face_id: 4,
+                side: None,
             })
+        );
+        let from_the_back: Result<HeldMove, _> = serde_json::from_value(json!({
+            "spot": [12.5, -40.0], "turnDeg": 270.0, "startingFaceId": 4, "side": "back"
+        }));
+        assert_eq!(
+            from_the_back.ok().and_then(|moved| moved.side),
+            Some(crate::wire::PaperSide::Back)
         );
     }
 }

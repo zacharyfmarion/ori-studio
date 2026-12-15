@@ -24,7 +24,7 @@
  * Pure types, one table and accessors: no React, no store, no wasm.
  */
 
-import type { FoldChoices, FoldVertexOp } from '../document/foldSequenceDocument';
+import type { FoldChoices } from '../document/foldSequenceDocument';
 import type {
   FoldCrimpAnalysed,
   FoldCrimpReport,
@@ -44,7 +44,11 @@ import {
   type FoldSinkAnalysed,
   type FoldSinkReport,
 } from './foldEngineSinkWire';
-import type { FoldVertexAnalysed, FoldVertexReport } from './foldEngineSquashWire';
+import type {
+  FoldEngineVertexOp,
+  FoldVertexAnalysed,
+  FoldVertexReport,
+} from './foldEngineSquashWire';
 import type {
   FoldRefold,
   FoldReport,
@@ -58,7 +62,11 @@ export type FoldCompoundFamily = 'reverse' | 'crimp' | 'tuck' | 'vertex' | 'sink
 
 /** A compound op as the bridge folds it: the document's, with the tools' additions per family. */
 export type FoldEngineCompoundOp =
-  FoldEngineReverseOp | FoldEngineCrimpOp | FoldEngineTuckOp | FoldVertexOp | FoldEngineSinkOp;
+  | FoldEngineReverseOp
+  | FoldEngineCrimpOp
+  | FoldEngineTuckOp
+  | FoldEngineVertexOp
+  | FoldEngineSinkOp;
 
 export type FoldCompoundOpKind = FoldEngineCompoundOp['kind'];
 
@@ -89,6 +97,18 @@ export function isFoldCompoundOp<O extends { readonly kind: string }>(
   op: O
 ): op is Extract<O, { kind: FoldCompoundOpKind }> {
   return compoundFamilyOf(op) !== null;
+}
+
+/**
+ * Whether an op opens its tip's flaps, and so stores the opening it takes
+ * per flap that opens more than one way (`choices.opening`): a reverse fold,
+ * either kind, or a crimp.
+ */
+export function isFoldOpeningOp<O extends { readonly kind: string }>(
+  op: O
+): op is Extract<O, { kind: 'inside-reverse' | 'outside-reverse' | 'crimp' }> {
+  const family = compoundFamilyOf(op);
+  return family === 'reverse' || family === 'crimp';
 }
 
 // ---------------------------------------------------------------------------

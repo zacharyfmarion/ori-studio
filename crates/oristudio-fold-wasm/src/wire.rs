@@ -4,13 +4,15 @@
 //! `FoldChoices` in `apps/web/src/fold/document/foldSequenceDocument.ts`),
 //! spelled as the document spells them, so a replay hands a stored step over
 //! unchanged and every sheet anchor is resolved here, in Rust, never in
-//! TypeScript. The tools get three additions the document never writes:
+//! TypeScript. The tools get four additions the document never writes:
 //!
 //! - `via: 'model'`, a line already in the parent's model frame, and `side`,
 //!   a side of it relative to the normal *as given* (a refusal's `use_line`
 //!   fix comes back in exactly this form);
 //! - `placement`, a tuck over or under a stationary face, and `closure`, the
-//!   engine's own types.
+//!   engine's own types;
+//! - `valleyPicks` on a swivel by its valley and mountain, the sheet points
+//!   its valley was clicked through (`crate::ops_squash_family`).
 //!
 //! **Outputs** are the engine's serde types (snake_case, as every bridge's)
 //! in an envelope tagged by `status`: `ok`, or `refused` with the refusal's
@@ -22,9 +24,9 @@
 use oristudio_fold::{
     AnchoredFold, Axiom, AxiomCandidate, Broken, ClosurePolicy, CrossSection, DepthChoice,
     Direction, EdgeId, FaceId, Fix as EngineFix, Flap, FoldActionGeometry, FoldLine, FoldRefusal,
-    LineRefusal, Placement, Refused, ReverseKind, ScenePoint, Seed, SheetSegment, SheetShape, Side,
-    SinkKind, SpatialRefusal, SpatialRefused, StartSide, StepSummary, StoredOpening, TurnAxis,
-    UpSide, VertexId, View, WitnessOrder,
+    HomeView, LineRefusal, Placement, Refused, ReverseKind, ScenePoint, Seed, SheetSegment,
+    SheetShape, Side, SinkKind, SpatialRefusal, SpatialRefused, StartSide, StepSummary,
+    StoredOpening, Turn3d, TurnAxis, UpSide, VertexId, WitnessOrder,
 };
 use oristudio_geometry::Line;
 use serde::{Deserialize, Serialize};
@@ -80,9 +82,9 @@ pub struct WorkingPlane {
 }
 
 /// One step (`FoldOp`). Valley, mountain, unfold and refold are all the
-/// engine's plain fold; a precrease folds and unfolds; turn and rotate change
-/// only the view. A valley or mountain can also stop part way, a 3D fold
-/// ([`PlainOp`], `crate::spatial`).
+/// engine's plain fold; a precrease folds and unfolds; turn, rotate and
+/// rotate-3d change only the view. A valley or mountain can also stop part
+/// way, a 3D fold ([`PlainOp`], `crate::spatial`).
 ///
 /// serde skips a key it does not know, so every op's keys are checked before
 /// it is read ([`crate::keys`]): a field this build does not know is refused,
@@ -103,6 +105,13 @@ pub enum Op {
     },
     Rotate {
         rotate: Rotation,
+    },
+    /// A 3D state's model turned as seen, by three angles: a tilt of its
+    /// home camera (`implementation-plans/fold-3d-hold-still.md`, "A 3D
+    /// turn"). Kebab case would spell it `rotate3d`, so it is named here.
+    #[serde(rename = "rotate-3d")]
+    Rotate3d {
+        turn: Turn3dInput,
     },
     /// Import CP (plan D16): a stored crease pattern and its order, landed
     /// as a new model (`io::jump`).
@@ -143,6 +152,7 @@ impl Op {
             Op::Refold(_) => "refold",
             Op::Turn { .. } => "turn",
             Op::Rotate { .. } => "rotate",
+            Op::Rotate3d { .. } => "rotate-3d",
             Op::CpJump(_) => "cp-jump",
             Op::AdjustOrder(_) => "adjust-order",
             Op::Collapse(_) => "collapse",
@@ -220,6 +230,7 @@ impl Op {
             | Op::Refold(_)
             | Op::Turn { .. }
             | Op::Rotate { .. }
+            | Op::Rotate3d { .. }
             | Op::CpJump(_)
             | Op::AdjustOrder(_)
             | Op::Collapse(_) => Takes::default(),
@@ -311,6 +322,15 @@ impl From<PaperSide> for UpSide {
         match side {
             PaperSide::Front => UpSide::Front,
             PaperSide::Back => UpSide::Back,
+        }
+    }
+}
+
+impl From<PaperSide> for oristudio_fold::steer::ViewSide {
+    fn from(side: PaperSide) -> oristudio_fold::steer::ViewSide {
+        match side {
+            PaperSide::Front => oristudio_fold::steer::ViewSide::Front,
+            PaperSide::Back => oristudio_fold::steer::ViewSide::Back,
         }
     }
 }
@@ -529,6 +549,31 @@ impl Rotation {
         Ok(match self.direction {
             RotationDirection::Ccw => turn,
             RotationDirection::Cw => -turn,
+        })
+    }
+}
+
+/// A 3D turn's three angles (`FoldTurn3d`), in degrees, each more than −180
+/// and at most 180, so a half turn has one spelling. Its own keys are
+/// checked here, since [`crate::keys`] checks only an op's: a key a newer
+/// build added is refused, never dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Turn3dInput {
+    pub front_back: f64,
+    pub left_right: f64,
+    pub spin: f64,
+}
+
+impl Turn3dInput {
+    /// The engine's turn. An angle that is not finite, or lies outside
+    /// (−180, 180], is the caller's mistake: the document never writes one
+    /// (`foldSequenceFile.ts` locks such a step).
+    pub fn turn(&self) -> Result<Turn3d, BridgeError> {
+        Turn3d::new(self.front_back, self.left_right, self.spin).ok_or_else(|| {
+            BridgeError::InvalidInput(
+                "a 3D turn's angles are degrees, each more than -180 and at most 180".to_string(),
+            )
         })
     }
 }
@@ -1207,7 +1252,9 @@ pub struct Summary {
     pub pairs: usize,
     /// Front-relative, as stored and exported.
     pub creases: CreaseCounts,
-    pub view: View,
+    /// The view, with a 3D state's tilt only when it has one, as the scene
+    /// carries it.
+    pub view: HomeView,
     /// The largest disagreement between two images of one vertex.
     pub residual: f64,
     /// The sheet's outline, counter-clockwise, in sheet coordinates.

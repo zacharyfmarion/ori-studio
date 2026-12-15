@@ -20,7 +20,9 @@
 //! A spot picked in Edit travels on that first import (build decision 12,
 //! `ImportTarget::Holding`): the face under it holds still in place of the
 //! face under the middle, the point the import kept holds it again on
-//! replay, and a spot off the paper, or one after a fold, holds nothing.
+//! replay, and a spot off the paper holds nothing. After a fold a spot holds
+//! its paper where the fold left it
+//! (`implementation-plans/fold-collapse-hold-still.md`, D4).
 //!
 //! With the `kernel` feature, the Layer order dialog's match of an import's
 //! faces (`steer::ImportedFaces`) held by another face is the match over the
@@ -231,7 +233,7 @@ fn a_held_spot_holds_its_face_where_the_sheet_has_it_and_its_replay_holds_it_aga
 }
 
 #[test]
-fn a_spot_off_the_paper_or_after_a_fold_holds_nothing() {
+fn a_spot_off_the_paper_holds_nothing_and_one_after_a_fold_holds_its_paper_in_place() {
     let input = input_of(&model(STRIP));
     let flat = flat_sheet(&input);
     let middle = imported(&input, ImportTarget::After(&flat));
@@ -253,8 +255,9 @@ fn a_spot_off_the_paper_or_after_a_fold_holds_nothing() {
         assert_eq!(root(&held), root(&middle), "{off:?}");
     }
 
-    // After a fold the model continues from it: a later import lands where
-    // the step before left the paper, whatever spot it is handed.
+    // After a fold the face under the spot holds still where the fold left
+    // it: a later import lands where the step before left the paper, as with
+    // no spot, its root the face under the spot.
     let completions = middle
         .complete(&CompletionLimits::default())
         .unwrap_or_else(|refusal| panic!("complete: {refusal:?}"));
@@ -288,12 +291,20 @@ fn a_spot_off_the_paper_or_after_a_fold_holds_nothing() {
                 held: spot,
             },
         );
-        assert_eq!(held.held(), None, "{spot:?}");
-        assert_eq!(root(&held), root(&later), "{spot:?}");
-        assert_eq!(
-            held.unordered().isometry(other),
-            later.unordered().isometry(other),
-            "{spot:?}: placed as the later import is"
+        let at = held
+            .held()
+            .unwrap_or_else(|| panic!("{spot:?}: held nothing"));
+        assert!(near(at, witness), "{spot:?}: held {at:?}");
+        assert_eq!(root(&held), other, "{spot:?}");
+        let placed = held.unordered().isometry(other);
+        let as_later = later.unordered().isometry(other);
+        assert!(
+            placed.zip(as_later).is_some_and(|(a, b)| a
+                .0
+                .iter()
+                .zip(b.0)
+                .all(|(x, y)| (x - y).abs() < 1e-9)),
+            "{spot:?}: placed {placed:?}, the later import {as_later:?}"
         );
     }
 }

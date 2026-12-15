@@ -98,6 +98,18 @@ const INITIAL_RENDER_EDGE = 512;
 
 export type Folded3dMeshStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+/**
+ * What a frame was drawn from besides its camera: the mesh the worker drew,
+ * by identity, and the settings its message carried (the spread is one,
+ * `displacementScale`). Two frames of one camera can differ in either, so a
+ * caller that places something by the frame on screen (the floor at the
+ * paper's lowest point) tells them apart by it.
+ */
+export interface Folded3dMeshFrameSource {
+  mesh: Folded3dMesh;
+  settings: RenderSettings | null;
+}
+
 export interface Folded3dMeshRuntime {
   status: Folded3dMeshStatus;
   /**
@@ -157,8 +169,9 @@ export function useFolded3dMeshRuntime(options: {
    * caller. `camera` is the one it was drawn with, in the bitmap's pixels: an
    * overlay or a CPU pick on this picture (`pickSpatialMesh`) projects through
    * it, so they answer for the frame on screen rather than the newest request.
+   * `drawn` is the mesh and settings it was drawn from.
    */
-  onFrame: (bitmap: ImageBitmap, camera: CameraUniforms) => void;
+  onFrame: (bitmap: ImageBitmap, camera: CameraUniforms, drawn: Folded3dMeshFrameSource) => void;
 }): Folded3dMeshRuntime {
   const { mesh, onFrame } = options;
   const [status, setStatus] = useState<Folded3dMeshStatus>('idle');
@@ -173,6 +186,8 @@ export function useFolded3dMeshRuntime(options: {
 
   const clientRef = useRef<SimulatorClient | null>(null);
   const tokenRef = useRef<number | undefined>(undefined);
+  /** The mesh the worker holds under `tokenRef`'s token: what its frames are drawn from. */
+  const loadedRef = useRef<Folded3dMesh | null>(null);
   const generationRef = useRef(0);
   const busyRef = useRef<object | null>(null);
   const dirtyRef = useRef(false);
@@ -248,12 +263,14 @@ export function useFolded3dMeshRuntime(options: {
   const flush = useCallback(
     function send(): void {
       const client = clientRef.current,
-        token = tokenRef.current;
+        token = tokenRef.current,
+        loaded = loadedRef.current;
       const camera = cameraRef.current,
         settings = settingsRef.current;
       if (
         !client ||
         token === undefined ||
+        !loaded ||
         busyRef.current ||
         !dirtyRef.current ||
         (!camera && !settings)
@@ -295,7 +312,7 @@ export function useFolded3dMeshRuntime(options: {
           const { bitmap } = frame;
           // Measured before it is handed over: the caller closes it.
           const whole = bitmap !== null && (camera === null || drawnWhole(bitmap, camera));
-          if (bitmap) onFrameRef.current(bitmap, frame.camera);
+          if (bitmap) onFrameRef.current(bitmap, frame.camera, { mesh: loaded, settings });
           // No picture, or not the whole of it: the same camera must draw again.
           if (!whole) forget(camera);
         })
@@ -353,6 +370,7 @@ export function useFolded3dMeshRuntime(options: {
           return;
         }
         tokenRef.current = info.token;
+        loadedRef.current = mesh;
         // A mesh just loaded has no fills, and no frame: the current ones go with its first.
         fillsPendingRef.current = fillsRef.current !== null;
         sentRef.current = null;

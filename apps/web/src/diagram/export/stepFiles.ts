@@ -16,6 +16,11 @@
  * A step with no picture has no file. Each file embeds the faces it sets, cut
  * to what it sets, so it opens anywhere as it looks here.
  *
+ * Whether a file prints its number is the export's own choice; how is the
+ * diagram's (`step-number-display.md`): where its numbers go before their
+ * captions and the file prints its instruction too, the number runs into it,
+ * in bold, and the canvas keeps no room over the picture for it.
+ *
  * An enlarged step (Revision 2) is its window, framed alone, at the size the
  * pages print it — the page's enlargement of the area it enlarges, as the
  * page prints that (Zach, 2026-10-07) — no larger than its file's box holds.
@@ -52,6 +57,9 @@ import {
 } from '../pages/diagramPages';
 import { fontTextSetter } from '../pages/fontTextSetter';
 import { cellPicture, layoutPicture } from '../pages/pagePictures';
+import { pictureInk } from '../pages/pictureInk';
+import { captionRunIn } from '../pages/stepNumberDisplay';
+import { numberByInk } from '../pages/stepNumberPlace';
 import {
   ASCENT_EM,
   CROPPED_TEXT_MIN_WIDTH_MM,
@@ -202,7 +210,9 @@ export function prepareStepFiles(
     (key, weight) => fonts.font(key, weight)?.metrics ?? null,
     document.hanStyle
   );
-  const box = pictureBoxOf(options);
+  // A number before its caption runs into the instruction where the file prints both; else it stands apart.
+  const runsIn = options.number && options.text && document.page.stepNumberDisplay === 'caption';
+  const box = pictureBoxOf({ ...options, number: options.number && !runsIn });
   // A file per step: a turn between two (D22) has no picture of its own.
   const steps = stepsOf(document);
   // A canvas of one size: the room round the box's centre, the pad included.
@@ -241,7 +251,7 @@ export function prepareStepFiles(
 
   const digits = String(steps.length).length;
   const title = document.title.trim() || 'Diagram';
-  const files: (StepFile & { index: number; lines: SetLine[] })[] = [];
+  const files: (StepFile & { index: number; lines: SetLine[]; runIn?: string })[] = [];
   const skipped: number[] = [];
   const cut: number[] = [];
   const textWidthMm = options.widthMm - 2 * PAD_MM;
@@ -252,21 +262,22 @@ export function prepareStepFiles(
       return;
     }
     let lines: SetLine[] = [];
-    if (options.text && step.text.trim() !== '') {
-      const all = setter.paragraph(
-        step.text,
-        textWidthMm,
-        STEP_TEXT_SIZE_MM,
-        Number.MAX_SAFE_INTEGER
-      );
-      lines = all.lines;
-      if (options.sameSize && all.linesNeeded > STEP_FILE_TEXT_LINES) {
-        lines = setter.paragraph(
+    const runIn = runsIn ? captionRunIn(document.page, number, step.text) : undefined;
+    if (options.text && (step.text.trim() !== '' || runIn)) {
+      const set = (maxLines: number) =>
+        setter.paragraph(
           step.text,
           textWidthMm,
           STEP_TEXT_SIZE_MM,
-          STEP_FILE_TEXT_LINES
-        ).lines;
+          maxLines,
+          400,
+          'collapse',
+          runIn
+        );
+      const all = set(Number.MAX_SAFE_INTEGER);
+      lines = all.lines;
+      if (options.sameSize && all.linesNeeded > STEP_FILE_TEXT_LINES) {
+        lines = set(STEP_FILE_TEXT_LINES).lines;
         cut.push(number);
       }
     }
@@ -276,13 +287,14 @@ export function prepareStepFiles(
       fileStem: `${title}-step-${String(number).padStart(digits, '0')}`,
       index,
       lines,
+      ...(runIn ? { runIn } : {}),
     });
   });
   // An upload's text is set as its file is composed; what no font has is known now.
   for (const { face, text } of [...diagramUploadTexts(document), ...diagramLabelTexts(document)]) {
     setter.runs(text, face);
   }
-  if (options.number)
+  if (options.number && !runsIn)
     for (const { number } of files) setter.line(String(number), STEP_NUMBER_SIZE_MM, 700);
 
   return {
@@ -329,10 +341,22 @@ export function prepareStepFiles(
           }
         : { x: box.x, y: box.y, w: box.size, h: box.size };
 
-      // Where the number and the instruction go: the canvas's places, or the drawing's.
+      // Where the number and the instruction go: the canvas's places, or the
+      // drawing's — the number by its ink where the diagram's numbers go so
+      // (`stepNumberPlace.ts`), else over its drawing's corner.
+      const numberLine = setter.line(String(file.number), STEP_NUMBER_SIZE_MM, 700);
+      const byInk =
+        !options.sameSize && picture && document.page.stepNumbers === 'ink'
+          ? numberByInk(pictureInk(picture.markup), {
+              width: numberLine.widthMm,
+              ...setter.ink(numberLine, STEP_NUMBER_SIZE_MM),
+            })
+          : null;
       const numberAt = options.sameSize
         ? { x: PAD_MM, y: PAD_MM + NUMBER_BASELINE_MM }
-        : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
+        : byInk
+          ? { x: byInk.x, y: byInk.baseline }
+          : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
       let lines = file.lines;
       let textAt = { x: PAD_MM, y: options.heightMm - PAD_MM - textSlotMm() + TEXT_GAP_MM };
       if (!options.sameSize) {
@@ -343,7 +367,10 @@ export function prepareStepFiles(
             step.text,
             width,
             STEP_TEXT_SIZE_MM,
-            Number.MAX_SAFE_INTEGER
+            Number.MAX_SAFE_INTEGER,
+            400,
+            'collapse',
+            file.runIn
           ).lines;
         }
       }
@@ -361,13 +388,12 @@ export function prepareStepFiles(
         extent.right = Math.max(extent.right, right);
         extent.bottom = Math.max(extent.bottom, bottom);
       };
-      if (options.number) {
-        const line = setter.line(String(file.number), STEP_NUMBER_SIZE_MM, 700);
-        body.push(stepNumberElement(line, numberAt.x, numberAt.y, count));
+      if (options.number && !runsIn) {
+        body.push(stepNumberElement(numberLine, numberAt.x, numberAt.y, count));
         include(
           numberAt.x,
           numberAt.y - ASCENT_EM * STEP_NUMBER_SIZE_MM,
-          numberAt.x + line.widthMm,
+          numberAt.x + numberLine.widthMm,
           numberAt.y + DESCENT_EM * STEP_NUMBER_SIZE_MM
         );
       }

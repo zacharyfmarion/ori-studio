@@ -5,6 +5,18 @@ import {
   type RepeatPrepared,
   type RepeatRequest,
 } from '../fold/repeat/repeatPreparation';
+import {
+  rebaseCompareIn,
+  rebaseInsertedIn,
+  rebaseRebuildRepeatSearch,
+  rebaseRecordRepeatIn,
+  rebaseReseatIn,
+} from '../fold/rebase/foldRebaseCalls';
+import type { FoldReseated, FoldReseatInput } from '../fold/rebase/foldReseat';
+import type { FoldCompareInput, FoldStepComparison } from '../fold/rebase/foldSameStep';
+import type { RepeatSegment } from '../fold/repeat/repeatGeometry';
+import type { RepeatRebuildInput, RepeatRebuilt } from '../fold/repeat/repeatRebuild';
+import type { RepeatRecordInput, RepeatRecorded } from '../fold/repeat/repeatRecord';
 import type { FoldOrderQuery, FoldOrderSelection } from '../fold/engine/foldEngineCompoundCalls';
 import {
   createFoldEngineTurns,
@@ -50,6 +62,7 @@ import type { FoldStateFingerprint } from '../fold/document/foldDigest';
 import type {
   FoldChoices,
   FoldModelLine,
+  FoldOp,
   FoldPaper,
   FoldPaperSide,
   SheetPoint,
@@ -117,10 +130,11 @@ import {
   type FoldSwivelReach,
   type FoldSwivelReachAsk,
 } from '../fold/tools/vertex/swivelReach';
-import type { FoldCollapseCrease } from '../fold/document/foldSequenceDocument';
+import type { FoldCollapseNamed } from '../fold/document/foldSequenceDocument';
 import type {
   FoldAdjustOrderFingerprinted,
   FoldAdjustOrderOpening,
+  FoldCollapseOpened,
   FoldCollapseStep,
   FoldExported,
   FoldImportFingerprinted,
@@ -296,6 +310,35 @@ const api = {
   async prepareRepeat(request: RepeatRequest, search?: FoldSearchTicket): Promise<RepeatPrepared> {
     return changing((calls) =>
       searches.run(prepareRepeatSearch(calls, request), REPEAT_PREPARATION_MS, search)
+    );
+  },
+  // Insert's refold (`fold/rebase/foldRebaseCalls.ts`), states by their
+  // numbers. The re-seat, the comparison and the creases read states only,
+  // so they are answered between a search's slices; a Repeat's record and
+  // rebuild fold entries and let them go, so they take their turn.
+  /** The creases the inserted step made, landing `state`. */
+  async rebaseInserted(state: number, op: FoldOp): Promise<RepeatSegment[]> {
+    return call((calls) => rebaseInsertedIn(calls, state, op));
+  },
+  /** A step's stored points moved off the inserted creases, and its stored opening chosen again where they cut it. */
+  async rebaseReseat(input: FoldReseatInput): Promise<FoldReseated> {
+    return call((calls) => rebaseReseatIn(calls, input));
+  },
+  /** Whether a step folded again folds as it did. */
+  async rebaseCompare(input: FoldCompareInput): Promise<FoldStepComparison> {
+    return call((calls) => rebaseCompareIn(calls, input));
+  },
+  /** A Repeat recorded again on its new parent. */
+  async rebaseRecordRepeat(input: RepeatRecordInput): Promise<RepeatRecorded> {
+    return changing((calls) => rebaseRecordRepeatIn(calls, input));
+  },
+  /** A Repeat built again from a range that holds the inserted step, in slices; rejects with `fold_search_cancelled` once its ticket is cancelled. */
+  async rebaseRebuildRepeat(
+    input: RepeatRebuildInput,
+    search?: FoldSearchTicket
+  ): Promise<RepeatRebuilt> {
+    return changing((calls) =>
+      searches.run(rebaseRebuildRepeatSearch(calls, input), REPEAT_PREPARATION_MS, search)
     );
   },
   /** Stop the ticket's search at its next slice, or before it starts. Not queued behind it. */
@@ -569,9 +612,16 @@ const api = {
     return changing((calls) => calls.importPickLayerOrder(importHandle, digest, relations, held));
   },
 
-  /** Turn an import opened onto the Layer order dialog (its Rotate): every step it lands stores the turn. */
-  async importTurn(importHandle: number, turnDeg: number): Promise<FoldImportLayerOpening['look']> {
-    return changing((calls) => calls.importTurn(importHandle, turnDeg));
+  /**
+   * Show an import opened onto the Layer order dialog as the dialog showed it at Apply (its Rotate,
+   * and its Side: `side` undefined for the side it opened on): every step it lands stores both.
+   */
+  async importTurn(
+    importHandle: number,
+    turnDeg: number,
+    side?: FoldPaperSide
+  ): Promise<FoldImportLayerOpening['look']> {
+    return changing((calls) => calls.importTurn(importHandle, turnDeg, side));
   },
 
   /** Adjust order: the Layer order dialog's opening on a held state's own paper, its order drawn over Edit's faces. */
@@ -588,13 +638,19 @@ const api = {
     return changing((calls) => calls.adjustOrderPick(state, digest, relations));
   },
 
-  /** Collapse: a held state's own crease pattern with `creases` changed, imported after it and held under an import handle. */
+  /**
+   * Collapse: a held state's own crease pattern with `named.creases` changed
+   * and its new lines added, imported after it and held under an import
+   * handle, the paper under `held` (a sheet point) kept still, or with none
+   * the paper that leaves the most of the sheet where it was.
+   */
   async collapseOpen(
     state: number,
-    creases: readonly FoldCollapseCrease[],
-    limits?: import('../fold/engine/foldEngineIoWire').FoldImportLimits
-  ): Promise<FoldEngineOutcome<FoldImportOpened>> {
-    return changing((calls) => calls.collapseOpen(state, creases, limits));
+    named: FoldCollapseNamed,
+    limits?: FoldImportLimits,
+    held?: SheetPoint | null
+  ): Promise<FoldEngineOutcome<FoldCollapseOpened>> {
+    return changing((calls) => calls.collapseOpen(state, named, limits, held));
   },
 
   /** Collapse: the `collapse` op an order of a held Collapse lands, as its step stores it. Nothing lands. */

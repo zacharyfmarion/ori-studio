@@ -24,7 +24,7 @@ describe('a sheet’s held spot', () => {
     const entry = keyed(at, at.left, { x: 3, y: 5 });
     if (entry.kind !== 'spot') throw new Error('a spot');
     expect(entry.spot.at).toEqual({ x: 1, y: 2 });
-    expect(entry.spot.fingerprint.startsWith('rc1:')).toBe(true);
+    expect(entry.spot.fingerprint.startsWith('rc2:')).toBe(true);
     expect(entry.spot.region.bounds).toEqual({ minX: 2, minY: 3, maxX: 6, maxY: 7 });
     expect(entry.spot.region.segmentIdHint).toBe(0);
   });
@@ -133,5 +133,34 @@ describe('a sheet’s held spot', () => {
       y: 2,
     });
     expect(heldSpotOfSheet(movedAfter.document, movedAfter.index, 0, entries)).toBeNull();
+  });
+
+  // implementation-plans/drawing-fingerprint.md: a spot a build before the
+  // drawing's fingerprint keyed keeps its piece-by-piece one (`rc1:`).
+  it('reads a spot keyed piece by piece by that rule, and keeps it while it matches', () => {
+    const before = canvas(LEFT, RIGHT);
+    const creases = foldedSheetCreases(before.document, before.index, before.left)!;
+    const current = keyed(before, before.left, { x: 1, y: 2 });
+    if (current.kind !== 'spot') throw new Error('a spot');
+    const old: HeldSpotEntry = {
+      kind: 'spot',
+      spot: { ...current.spot, fingerprint: creases.pieces.fingerprint },
+    };
+    const entries = [old];
+    expect(heldSpotOfSheet(before.document, before.index, 0, entries)?.found).toBe('unchanged');
+    // Saved again unchanged: the very list, its fingerprint as it came.
+    expect(reanchoredHeldSpots(before.document, before.index, entries)).toBe(entries);
+    // Moved unchanged: found by its own rule, and keyed to where it is now with it.
+    const moved = canvas({ x: 137.3, y: -42.1 }, RIGHT);
+    expect(heldSpotOfSheet(moved.document, moved.index, 0, entries)?.found).toBe('unchanged');
+    const followed = reanchoredHeldSpots(moved.document, moved.index, entries)[0]!;
+    if (followed.kind !== 'spot') throw new Error('a spot');
+    expect(followed.spot.fingerprint).toBe(old.spot.fingerprint);
+    expect(followed.spot.region.bounds.minX).toBeCloseTo(137.3, 9);
+    // Edited in place: keyed to the drawing it has now.
+    const edited = canvas(LEFT, RIGHT, [[0, 2, 4, 2, 'Blue2']]);
+    const rekeyed = reanchoredHeldSpots(edited.document, edited.index, entries)[0]!;
+    if (rekeyed.kind !== 'spot') throw new Error('a spot');
+    expect(rekeyed.spot.fingerprint.startsWith('rc2:')).toBe(true);
   });
 });

@@ -104,7 +104,20 @@ export type StepDiagramPrimitive =
    * against the paper and a camera view against the pen. So it is derived where
    * the picture is drawn, and this stays the one thing both surfaces agree on.
    */
-  | { kind: 'fold-arrow'; out: DiagramArc; hidden?: HiddenStretches }
+  | {
+      kind: 'fold-arrow';
+      out: DiagramArc;
+      hidden?: HiddenStretches;
+      /**
+       * A head the pen's full size however short the arrow is, and a return
+       * that opens as wide as a long arrow's (`arrowheadSize`,
+       * `foldReturnOffset`). Unsaid, both are capped at a share of the arrow's
+       * own chord, so a short motion draws them smaller: References' arrows,
+       * and every Diagram arrow drawn before the choice. The same on every
+       * arrow that carries a filled or a mountain head.
+       */
+      constantHead?: true;
+    }
   /**
    * A fold that is made and kept: the paper goes over along `out` and stays.
    * The head says which way (Yoshizawa–Randlett): a valley fold's is the
@@ -116,6 +129,7 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       fold: 'valley' | 'mountain';
       hidden?: HiddenStretches;
+      constantHead?: true;
     }
   /**
    * A fold arrow shaped by hand rather than an arc: its path, tail first, and
@@ -131,6 +145,7 @@ export type StepDiagramPrimitive =
       fold: PathArrowFold;
       back?: readonly DiagramCubic[];
       hidden?: HiddenStretches;
+      constantHead?: true;
     }
   /**
    * Push here — a squash, a sink, a reverse fold's push: a straight hollow
@@ -152,6 +167,7 @@ export type StepDiagramPrimitive =
       kinks: number;
       mirrored: boolean;
       hidden?: HiddenStretches;
+      constantHead?: true;
     }
   /**
    * A white arrow (Phase 14f): a hollow band along a path, tail first, with a

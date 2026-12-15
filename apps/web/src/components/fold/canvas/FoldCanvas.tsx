@@ -82,6 +82,8 @@ import { useFoldWovenInterval } from '../../../fold/canvas/useFoldWovenInterval'
 import { useFoldRepeatCreases } from '../../../fold/repeat/useFoldRepeatCreases';
 import { useFoldRepeatMarks } from '../../../fold/repeat/useFoldRepeatMarks';
 import { useFoldCreaseCollapseMarks } from '../../../fold/creaseCollapse/useFoldCreaseCollapseMarks';
+import { foldInsertWindow } from '../../../fold/insert/foldInsertWindow';
+import { useFoldInsert } from '../../../fold/insert/useFoldInsert';
 import { isSequenceTool } from '../../../fold/tools/foldToolCatalog';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
 import { shownFoldSequence } from '../../../store/workspaceStore/foldState';
@@ -279,7 +281,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     swivelMarks.pending ??
     takenLines ??
     repeatCreases;
-  const regions = fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
+  const regions =
+    collapseMarks.regions ?? fanMarks?.regions ?? petalMarks.regions ?? squashMarks.regions;
   // What the Layers section lights: the flap under the pointer, or what a precrease's pick there creases, and its folded edges.
   const sheetScale = view.scene?.sheet ?? null;
   const layersHover = useMemo(
@@ -500,6 +503,11 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     () => overlayFor('crease-pattern', foldedEcho, foldedRetaken),
     [overlayFor, foldedEcho, foldedRetaken]
   );
+  // The vertices where Collapse's creases do not fold, as Edit's canvas marks them; on the folded pane, hidden
+  // with its overlays.
+  const foldedDiagnostics =
+    turning3d || posed.posed || resolvingOrder ? null : collapseMarks.diagnostics?.folded;
+  const creaseDiagnostics = collapseMarks.diagnostics?.['crease-pattern'];
 
   // --- The letters the step's sentence names its references by, on the folded pane.
   const letters = useFoldStepLetters(session, toolView, preview, picking, foldedMap);
@@ -516,6 +524,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const { onHover: onSquashHover } = squashMarks;
   const { onFoldedHover: onRepeatFoldedHover, onCreaseHover: onRepeatCreaseHover } = repeatMarks;
   const { onCreaseHover: onPlacedCreaseHover } = placedOverlays;
+  const { onFoldedHover: onCollapseFoldedHover, onCreaseHover: onCollapseCreaseHover } =
+    collapseMarks;
   const onFoldedHover = useCallback(
     (hit: FoldHit | null) => {
       onWovenHover(hit);
@@ -525,8 +535,16 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       setFoldedEcho((was) => foldHoverEcho(hit, was));
       setFoldedRetaken((was) => foldHoverRetaken(hit, was));
       onRepeatFoldedHover(hit);
+      onCollapseFoldedHover(hit);
     },
-    [onWovenHover, onPetalHover, onSwivelHover, onSquashHover, onRepeatFoldedHover]
+    [
+      onWovenHover,
+      onPetalHover,
+      onSwivelHover,
+      onSquashHover,
+      onRepeatFoldedHover,
+      onCollapseFoldedHover,
+    ]
   );
   const onCreaseHover = useCallback(
     (hit: FoldHit | null) => {
@@ -534,8 +552,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
       onSwivelHover(hit);
       onRepeatCreaseHover(hit);
       onPlacedCreaseHover(hit);
+      onCollapseCreaseHover(hit);
     },
-    [onPetalHover, onSwivelHover, onRepeatCreaseHover, onPlacedCreaseHover]
+    [onPetalHover, onSwivelHover, onRepeatCreaseHover, onPlacedCreaseHover, onCollapseCreaseHover]
   );
   // While a refused line's retake is answered, the window holds the refused line's answer, dimmed: it keeps its height.
   const windowPreview = foldWindowShown(preview);
@@ -544,41 +563,53 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const tuckView = foldTuckWindowView(toolState, windowPreview);
   const vertexView = foldVertexWindowView(toolState, windowPreview);
   const sinkView = foldSinkWindowView(toolState, windowPreview, view.scene?.view.flipped ?? false);
-  const windowModel = foldToolWindow(
+  // Why the step in hand cannot be made here, and an insert under way, which takes the window's
+  // dock over: the binding the strip and the Step pane read too.
+  const insert = useFoldInsert();
+  const windowModel = foldInsertWindow(
     t,
-    {
-      tool: toolState.tool,
-      lineMode: toolState.lineMode,
-      freeLineSnap: toolState.freeLineSnap,
-      readOnly,
-      picks: toolState.picks.length,
-      preview: foldWindowPreview(toolState, windowPreview, woven.interval, queued, sheetScale),
-      divide: { settings: toolState.divide, marks: marksHere },
-      ...(reverseView ? { reverse: reverseView } : {}),
-      secondLineMode: toolState.secondLineMode,
-      ...(toolState.tool === 'pleat' && toolState.swapped ? { pleatEnd: 'mountain' as const } : {}),
-      ...(crimpView ? { crimp: crimpView } : {}),
-      ...(tuckView ? { tuck: tuckView } : {}),
-      ...(vertexView ? { vertex: vertexView } : {}),
-      ...(sinkView ? { sink: sinkView } : {}),
-      extent: { mode: toolState.extent, picked: toolState.extentPicks.length },
-      rotate: { rotation: toolState.rotation },
-      ...(preview.unfold ? { unfold: preview.unfold.view } : {}),
-      ...(preview.repeat ? { repeat: preview.repeat.view } : {}),
-      ...(preview.adjustOrder ? { adjustOrder: preview.adjustOrder.view } : {}),
-      ...(preview.creaseCollapse ? { creaseCollapse: preview.creaseCollapse.view } : {}),
-    },
-    {
-      ...verbs,
-      setDivide: tools.setDivide,
-      otherKind: verbs.setReverseKind,
-      tuckTarget: verbs.tuckTarget,
-      setRotation: tools.setRotation,
-      ...(preview.unfold ? { unfold: preview.unfold.verbs } : {}),
-      ...(preview.repeat ? { repeat: preview.repeat.verbs } : {}),
-      ...(preview.creaseCollapse ? { creaseCollapse: preview.creaseCollapse.verbs } : {}),
-    },
-    { coarse, alt: altModifierLabel(), keyLabel }
+    foldToolWindow(
+      t,
+      {
+        tool: toolState.tool,
+        lineMode: toolState.lineMode,
+        freeLineSnap: toolState.freeLineSnap,
+        readOnly,
+        picks: toolState.picks.length,
+        preview: foldWindowPreview(toolState, windowPreview, woven.interval, queued, sheetScale),
+        divide: { settings: toolState.divide, marks: marksHere },
+        ...(reverseView ? { reverse: reverseView } : {}),
+        secondLineMode: toolState.secondLineMode,
+        ...(toolState.tool === 'pleat' && toolState.swapped
+          ? { pleatEnd: 'mountain' as const }
+          : {}),
+        ...(crimpView ? { crimp: crimpView } : {}),
+        ...(tuckView ? { tuck: tuckView } : {}),
+        ...(vertexView ? { vertex: vertexView } : {}),
+        ...(sinkView ? { sink: sinkView } : {}),
+        extent: { mode: toolState.extent, picked: toolState.extentPicks.length },
+        rotate: { rotation: toolState.rotation },
+        // On a 3D state Rotate turns the model in 3D: the window is the 3D one (fold-3d-hold-still.md §5).
+        ...(placed.turnWindow ? { rotate3d: placed.turnWindow } : {}),
+        ...(preview.unfold ? { unfold: preview.unfold.view } : {}),
+        ...(preview.repeat ? { repeat: preview.repeat.view } : {}),
+        ...(preview.adjustOrder ? { adjustOrder: preview.adjustOrder.view } : {}),
+        ...(preview.creaseCollapse ? { creaseCollapse: preview.creaseCollapse.view } : {}),
+      },
+      {
+        ...verbs,
+        setDivide: tools.setDivide,
+        otherKind: verbs.setReverseKind,
+        tuckTarget: verbs.tuckTarget,
+        setRotation: tools.setRotation,
+        ...(placed.turnWindow ? { rotate3d: placed.turnWindow } : {}),
+        ...(preview.unfold ? { unfold: preview.unfold.verbs } : {}),
+        ...(preview.repeat ? { repeat: preview.repeat.verbs } : {}),
+        ...(preview.creaseCollapse ? { creaseCollapse: preview.creaseCollapse.verbs } : {}),
+      },
+      { coarse, alt: altModifierLabel(), keyLabel }
+    ),
+    insert
   );
   // The chooser over the folded pane: the deepest choice with more than one answer.
   const choice = foldCanvasChoice(preview, toolState);
@@ -638,14 +669,18 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               }
               hitTest={(at, radii) => (posed.posed ? null : verbs.hitTest('folded', at, radii))}
               overlay={resolvingOrder ? () => NO_PANE_OVERLAY : foldedOverlay}
+              diagnosticMarkers={foldedDiagnostics?.markers ?? null}
+              diagnosticWedges={foldedDiagnostics?.wedges ?? null}
               onHover={onFoldedHover}
               onZoomPercentChange={setZoomPercent}
               onActivate={placed.settle}
               placed={{
                 layer: placed.layer,
+                floor: placed.floor,
                 orbit: placed.orbit,
                 onCanvas: placed.onCanvas,
                 picture: placed.picture,
+                rings: placed.rings,
                 chrome: placed.cube && (
                   <FoldViewCubeCorner>
                     <SimulatorViewCube {...placed.cube} placement="bottom-left" />
@@ -720,6 +755,8 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
               keepInViewKey={paint.creasePattern.keepInView}
               hitTest={(at, radii) => verbs.hitTest('crease-pattern', at, radii)}
               overlay={creaseOverlay}
+              diagnosticMarkers={creaseDiagnostics?.markers ?? null}
+              diagnosticWedges={creaseDiagnostics?.wedges ?? null}
               onHover={onCreaseHover}
               onZoomPercentChange={showFolded ? undefined : setZoomPercent}
               ariaLabel={t(

@@ -25,7 +25,8 @@
  * run's scale, is drawn smaller, alone. Pictures with no paper — uploads, 3D
  * captures — keep one size of frame the same way. In the flow these are the
  * pictures' reference scales, every step's found in one cell, the one a page
- * of the diagram's steps per page is cut into ({@link pageGrid}), which each
+ * of the diagram's steps per page is cut into ({@link pageGrid}), by its
+ * paper alone ({@link frameFit}) — its box holds its marks — which each
  * page's packing multiplies by its one page scale.
  *
  * Which steps go on which page are the page plan's (`pagePlan.ts`,
@@ -41,17 +42,19 @@
  *
  * A turn between two steps (D22) has no cell: its glyph prints in the gutter
  * between the two pictures — midway on a row; across a flow page's bend, on
- * the lane there; at the next picture's leading edge across a grid's row or a
- * page; at the last picture's trailing edge after it. A grid with any turn
+ * the lane there; across flow pages, on the longer section from picture to
+ * paper edge; across a grid row or grid page break, at the next picture's
+ * leading edge; at the last picture's trailing edge after it. A grid with any turn
  * keeps a gutter wide enough between all its pictures, so its one paper scale
  * stays one scale; a flow page keeps one before each step a turn comes
  * before.
  *
  * An enlarged step (Revision 2) is laid out as its window — what its frame
  * takes in, of its content where its frame is cut — in runs of its own, never
- * the Fit each runs: as large as its room allows, at most six times the area
- * it enlarges as that prints, or at its Size times that, past its room if
- * need be, as a size pinned by hand is ({@link zoomScales}).
+ * the Fit each runs: at Fill, its paper as large as the steps' round it, as
+ * far as its room holds, at least the area it enlarges as that prints and at
+ * most six times it, or at its Size times that, past its room if need be, as
+ * a size pinned by hand is ({@link zoomScales}).
  * The enlarge arrow before one, when the step before it shows an area, takes
  * a turn's places and gutter, after any turns standing there; a flow page
  * keeps that gutter before every enlarged step after another, whether the
@@ -75,6 +78,7 @@ import type { DiagramFontFace } from '../fonts/diagramFontFaces';
 import {
   arrangedBox,
   arrangedCaptionWidth,
+  arrangedNumberRoom,
   arrangedPictureRoom,
   arrangementFits,
   grownToHold,
@@ -85,10 +89,13 @@ import {
   flowLane,
   flowPagePlan,
   handoverHeight,
+  handsLaneOn,
   laneStretch,
   pageSide,
   rowRightToLeft,
   spotAlong,
+  pageBreakStretch,
+  pageEdgeStretch,
   type FlowPagePlan,
   type Lane,
   type LaneSpot,
@@ -120,6 +127,7 @@ import { normalizeStepPlace } from '../document/placeValues';
 import { pinnedCaptionWidth, setCaption } from './captionMeasure';
 import type { TextSpaces } from './setText';
 import {
+  cellHasPart,
   lanePicture,
   laneFollowsPlacement,
   markOutsideMargin,
@@ -128,12 +136,14 @@ import {
   placeCell,
   type PageBox,
 } from './pagePlacement';
+import { captionRunIn, numbersByInk, numbersStandApart } from './stepNumberDisplay';
 import {
   STEP_NUMBER_SIZE_MM,
   STEP_TEXT_LEADING_MM,
   STEP_TEXT_SIZE_MM,
   TEXT_DESCENT_MM,
 } from './stepType';
+import { numberRoomOver, type NumberPlace, type SetNumber } from './stepNumberPlace';
 import {
   setTitleBlock,
   titleBlockLookOf,
@@ -220,9 +230,10 @@ const ROTATE_GLYPH_MM = 8.8;
 /** The clear space between two turns standing in one gutter, one above another. */
 export const TURN_STACK_CLEAR_MM = 1.5;
 /**
- * Fill (Revision 2, Z4): an enlarged step prints as large as its room allows,
- * never smaller than the area it enlarges as that prints, nor more than six
- * times it; a Size is held the same.
+ * Fill (Revision 2, Z4): an enlarged step prints its paper as large as the
+ * steps' round it, as far as its room allows (2026-12-09: before, as large as
+ * its room allowed), never smaller than the area it enlarges as that prints,
+ * nor more than six times it; a Size is held the same.
  */
 export const ZOOM_FILL = { min: 1, max: 6 } as const;
 
@@ -260,6 +271,8 @@ export interface SetRun {
   text: string;
   xMm: number;
   widthMm: number;
+  /** Its own weight, where it is set in another than its line: a run-in's (`TextSetter.paragraph`). */
+  weight?: 400 | 700;
 }
 
 export interface SetLine {
@@ -286,7 +299,9 @@ export interface SetText {
 export interface TextSetter {
   /**
    * `text` broken into lines at most `widthMm` wide, at most `maxLines` of them (the last cut with "…"); regular
-   * unless `weight` says; its runs of spaces one space unless `spaces` keeps them as typed (`setText.ts`).
+   * unless `weight` says; its runs of spaces one space unless `spaces` keeps them as typed (`setText.ts`). With
+   * `runIn`, its first line starts with that, bold, a space before the text: a step's number before its caption
+   * (`stepNumberDisplay.ts`), set and broken with it.
    */
   paragraph: (
     text: string,
@@ -294,7 +309,8 @@ export interface TextSetter {
     sizeMm: number,
     maxLines: number,
     weight?: 400 | 700,
-    spaces?: TextSpaces
+    spaces?: TextSpaces,
+    runIn?: string
   ) => SetText;
   /** One line: a title or a number, cut with "…" at `maxWidthMm` when one is given. */
   line: (text: string, sizeMm: number, weight: 400 | 700, maxWidthMm?: number) => SetLine;
@@ -330,18 +346,23 @@ export interface LayoutStep {
    * units. And where the reach lies: how far past each edge of the frame, in
    * the same two parts (`sides`; across, `width` is the frame's and the left
    * and right sides' growth together, `marks` their pt parts) — absent, its
-   * marks are taken as even on both sides. Null for a step with no picture.
+   * marks are taken as even on both sides. How far its paper's own pen
+   * reaches past its frame on every side, in mm at any size (`ink`): part of
+   * the paper, which a flow step is sized by ({@link frameFit}); absent,
+   * none. Null for a step with no picture.
    *
    * An enlarged step's picture is its window (`zoom`): its frame the
    * content box — the window, or for a cut frame the paper inside it and the
    * boundary's pieces — in the window's units, its longer side one, its marks
-   * as any picture's; drawn at the window's printed longer side, in mm.
+   * as any picture's, its ink its boundary's; drawn at the window's printed
+   * longer side, in mm.
    */
   picture: {
     kind: 'paper' | 'fit' | 'zoom';
     width: number;
     height: number;
     frame: { width: number; height: number };
+    ink?: number;
     marks: { width: number; height: number };
     sides?: ReachSides;
   } | null;
@@ -363,6 +384,19 @@ export interface LayoutStep {
    * the picture's reference scale. Absent, `picture` as measured.
    */
   pictureAt?: (scale: number) => LayoutStep['picture'];
+  /**
+   * Where its number goes by its picture's ink (`stepNumberPlace.ts`), the
+   * picture drawn into a room `room` mm at `scale` as a page draws it there,
+   * from the room's top left, the number set as `number`: what a flow page
+   * whose numbers go by the drawing (`DiagramPageSetup.stepNumbers` `'ink'`)
+   * places it by. Null where the picture draws nothing. Absent, its number
+   * goes to its box's corner.
+   */
+  numberIn?: (
+    room: { w: number; h: number },
+    scale: { mmPerUnit: number | null; frameMm: number | null },
+    number: SetNumber
+  ) => NumberPlace | null;
   /** The turns between the step before and this one (D22), in order. */
   turnsBefore: readonly LayoutTurn[];
   /** The turns after the last step; empty on every other. */
@@ -473,9 +507,10 @@ export interface LayoutCell {
   /**
    * Where each part is at home, for the Pages view's ghost of a moved one
    * (`placeCell`): the frame where the layout puts the step, each other part
-   * where it sits in its frame, moved or not.
+   * where it sits in its frame, moved or not — its number only where it stands
+   * apart ({@link numberAt}).
    */
-  homeParts?: { frame: PageBox; number: PageBox; picture: PageBox; text: PageBox };
+  homeParts?: { frame: PageBox; number?: PageBox; picture: PageBox; text: PageBox };
   numberMm?: PageBox;
   inkMm?: PageBox;
   /** Its row reads right to left: every other band of a flow page. Every grid row reads left to right. */
@@ -524,8 +559,24 @@ export interface LayoutCell {
    * that is not enlarged, or one whose area's size is not known.
    */
   zoom?: { asked: number | null; printed: number; reduced: boolean };
-  numberAt: { x: number; y: number };
-  text: { x: number; firstBaseline: number; widthMm: number; lines: SetLine[] };
+  /**
+   * Its number's baseline, where it stands apart; null where the diagram shows
+   * its numbers before their captions or hides them
+   * (`DiagramPageSetup.stepNumberDisplay`): the step then has no number part.
+   */
+  numberAt: { x: number; y: number } | null;
+  /**
+   * Its caption: where its lines start, its first baseline, the measure they
+   * are set at, and its lines — the first starting with `runIn`, its number in
+   * bold, where the numbers go before their captions (`captionRunIn`).
+   */
+  text: {
+    x: number;
+    firstBaseline: number;
+    widthMm: number;
+    lines: SetLine[];
+    runIn?: string;
+  };
   /** The instruction did not fit even with the picture at its floor: it ends in "…". */
   textOverflow: boolean;
 }
@@ -630,7 +681,8 @@ export interface DiagramPagesLayout {
  * inside its margins — the one cell every flow step finds its reference scale
  * in, whatever page it is on. A flow page's own rows are its plan's
  * (`pagePlan.ts`, {@link paginate}), which hold its own number of steps, odd
- * on a left page that hands over at its spine; no picture's size reads them.
+ * on a page that hands the lane on ({@link handsLaneOn}); no picture's size
+ * reads them.
  *
  * Read from the setup alone, never the title, and never less the header and
  * the footer: typing a title or turning page numbers on never re-cuts a page
@@ -1008,6 +1060,35 @@ export function pictureFit(
 }
 
 /**
+ * The largest scale at which a picture's paper fits a room `across` × `down`
+ * mm, in mm per its unit: its frame and its own pen's ink round it, with
+ * nothing its marks reach past it — {@link pictureFit}'s for the picture
+ * with its marks taken off, so a picture with none fits as it always has. A
+ * flow step's reference scale, whose box the packing grows for its marks as
+ * they print (`packStep`). Null for no picture, or one with no size.
+ */
+export function frameFit(
+  picture: LayoutStep['picture'],
+  across: number,
+  down: number
+): number | null {
+  if (!picture) return null;
+  const ink = picture.ink ?? 0;
+  const edge: ReachLine = { grows: 0, beyond: ink };
+  return pictureFit(
+    {
+      ...picture,
+      width: picture.frame.width,
+      height: picture.frame.height,
+      marks: { width: 2 * ink, height: 2 * ink },
+      sides: { left: edge, right: edge, top: edge, bottom: edge },
+    },
+    across,
+    down
+  );
+}
+
+/**
  * How far a picture's reach, measured at `scale`, hangs out of a room
  * `across` × `down` mm when drawn there, the more of the two ways, placed as
  * the page places it ({@link overrunFit}): nothing when it fits.
@@ -1191,7 +1272,8 @@ export function pictureExtent(
  * adopt. Packing reads each picture at its reference scale: the one Fit each
  * gives it with every step of the diagram in one cell, the cell a page of its
  * steps per page is cut into ({@link pageGrid}, {@link scaleRuns}), whatever
- * page it is on, so a page's side, spine or own count sizes no picture.
+ * page it is on, so a page's side, spine or own count sizes no picture; and
+ * by its paper alone ({@link frameFit}), so its marks size its box, never it.
  *
  * `stored` is what the document keeps (`DiagramDocument.pageArrangements`),
  * where `arrangements` adds what an earlier pass of the same layout packed: a
@@ -1253,7 +1335,7 @@ export function layoutDiagramPages(
   // A grid page is cut into its plan's cells. Every flow step finds its
   // reference scale in one cell, the diagram's ({@link pageGrid}), never its
   // own page's: a page's own rows turn on its side, its spine, its own count
-  // and the odd rows a left page that hands over takes, which a picture's size
+  // and the odd rows a page that hands the lane on takes, which a picture's size
   // must not (`diagram-flow-packing.md`, Reference size).
   const referenceCut = flow ? cutInto(pageGrid(setup)) : null;
   const cuts = planned.map((page): PageCut => ({
@@ -1293,6 +1375,8 @@ export function layoutDiagramPages(
     box: number;
     text: SetText;
     overflow: boolean;
+    /** The run-in its caption starts with: its number, where the numbers go before their captions. */
+    runIn?: string;
   }
   /**
    * The top-left of a page's `k`th cell, rows down the page — on the first,
@@ -1329,12 +1413,11 @@ export function layoutDiagramPages(
       const { x, y } = cellAt(pageIndex, k);
       const slot = cellFoot(pageIndex, k);
       let box = fullBox;
-      const full = setter.paragraph(
-        step.text,
-        textWidth,
-        STEP_TEXT_SIZE_MM,
-        Number.MAX_SAFE_INTEGER
-      );
+      // Its number, bold, before its caption where the diagram shows them so (`stepNumberDisplay.ts`).
+      const runIn = captionRunIn(setup, index + 1, step.text);
+      const setText = (maxLines: number) =>
+        setter.paragraph(step.text, textWidth, STEP_TEXT_SIZE_MM, maxLines, 400, 'collapse', runIn);
+      const full = setText(Number.MAX_SAFE_INTEGER);
       let maxLines = slotLines(slot, y, box);
       if (full.linesNeeded > maxLines) {
         // Text first: the picture gives up the room the text's last line is
@@ -1352,11 +1435,19 @@ export function layoutDiagramPages(
           maxLines = slotLines(slot, y, box);
         }
       }
-      const text =
-        full.linesNeeded <= maxLines
-          ? full
-          : setter.paragraph(step.text, textWidth, STEP_TEXT_SIZE_MM, maxLines);
-      return { step, index, cut, x, y, slot, box, text, overflow: full.linesNeeded > maxLines };
+      const text = full.linesNeeded <= maxLines ? full : setText(maxLines);
+      return {
+        step,
+        index,
+        cut,
+        x,
+        y,
+        slot,
+        box,
+        text,
+        overflow: full.linesNeeded > maxLines,
+        ...(runIn ? { runIn } : {}),
+      };
     })
   );
 
@@ -1369,16 +1460,29 @@ export function layoutDiagramPages(
         (y + PICTURE_TOP_MM) -
         (text.lines.length > 0 ? TEXT_GAP_MM + (text.lines.length - 1) * STEP_TEXT_LEADING_MM : 0)
     );
-  const fitOf = ({ step, cut, ...placed }: Placed): ScaleFit | null => {
-    const down = roomH(placed);
-    const fit = (across: number, room: number) =>
-      step.fitIn ? step.fitIn(across, room) : pictureFit(step.picture, across, room);
-    const own = fit(cut.roomW, down);
-    const shared = fit(cut.roomW, Math.max(down, cut.fullBox));
-    if (own !== null && step.atMost !== undefined)
-      return shared === null ? null : { own: Math.min(own, step.atMost), shared };
-    return own === null || shared === null ? null : { own, shared };
-  };
+  /** A picture's fit in its cell's room: by its paper alone (`byPaper`, {@link frameFit}), or with its marks. */
+  const cellFit =
+    (byPaper: boolean) =>
+    ({ step, cut, ...placed }: Placed): ScaleFit | null => {
+      const down = roomH(placed);
+      const fit = (across: number, room: number) =>
+        byPaper
+          ? frameFit(step.picture, across, room)
+          : step.fitIn
+            ? step.fitIn(across, room)
+            : pictureFit(step.picture, across, room);
+      const own = fit(cut.roomW, down);
+      const shared = fit(cut.roomW, Math.max(down, cut.fullBox));
+      if (own !== null && step.atMost !== undefined)
+        return shared === null ? null : { own: Math.min(own, step.atMost), shared };
+      return own === null || shared === null ? null : { own, shared };
+    };
+  // A grid's cell is all a picture has, its marks with it. A flow step is
+  // sized by its paper alone, as a diagrammer keeps the paper one size and
+  // lets an arrow reach out past it (Zach, 2026-12-08): its box is packed to
+  // hold its marks, so they neither shrink it nor, through its run, its
+  // neighbours.
+  const fitOf = cellFit(flow);
   const scales = new Map<
     Placed,
     { mmPerUnit: number | null; frameMm: number | null; reduced: boolean }
@@ -1430,9 +1534,10 @@ export function layoutDiagramPages(
     pinStates.set(entry, 'applied');
   }
   // Then the enlarged steps, every other scale known: an area's step may be on an earlier page, or after.
+  // A Fill's room holds its marks, in the flow too: what of them lies inside its window, which its box keeps.
   const { read: zoomed, areas: zoomAreasOf } = zoomScales(
     all,
-    fitOf,
+    cellFit(false),
     scales,
     (entry) => entry.cut.fullBox
   );
@@ -1468,7 +1573,7 @@ export function layoutDiagramPages(
     flowPages?.cells ??
     placedPages.map((placed) =>
       placed.map((entry) => {
-        const { step, index, cut, x, y, box, text, overflow } = entry;
+        const { step, index, cut, x, y, box, text, overflow, runIn } = entry;
         const { cellW, cellH, roomW, textWidth } = cut;
         const pictureX = x + (cellW - box) / 2;
         const pictureY = y + PICTURE_TOP_MM;
@@ -1532,12 +1637,17 @@ export function layoutDiagramPages(
           frameMm: scale?.frameMm ?? null,
           scaleReduced: scale?.reduced ?? false,
           ...(zoomed.has(entry) ? { zoom: zoomed.get(entry)! } : {}),
-          numberAt: { x: x + STEP_NUMBER_INSET_MM, y: y + STEP_NUMBER_BASELINE_MM },
+          // At its cell's corner, so every row's numbers share one line; none where they are not apart.
+          numberAt: numbersStandApart(setup)
+            ? { x: x + STEP_NUMBER_INSET_MM, y: y + STEP_NUMBER_BASELINE_MM }
+            : null,
           text: {
             x: x + cellW * 0.1,
             firstBaseline: pictureY + drawH + TEXT_GAP_MM,
             widthMm: pinnedText ?? textWidth,
-            lines: pinnedText === null ? text.lines : setCaption(step.text, pinnedText, setter),
+            lines:
+              pinnedText === null ? text.lines : setCaption(step.text, pinnedText, setter, runIn),
+            ...(runIn ? { runIn } : {}),
           },
           textOverflow: pinnedText === null && overflow,
         };
@@ -1577,16 +1687,13 @@ export function layoutDiagramPages(
       : null;
   };
 
-  const pages: LayoutPage[] = placedPages.map((placed, pageIndex) => {
-    const number = setup.pageNumbers.first + pageIndex;
-    const cells = cellPages[pageIndex]!;
+  const halfWidth = bandWidthMm / 2;
+  const ribbons = cellPages.map((cells, pageIndex) => {
     const basePlan = plans[pageIndex]!;
     const plan =
       basePlan.entry === 'top'
         ? { ...basePlan, firstRightToLeft: Boolean(cells[0]?.rightToLeft) }
         : basePlan;
-    const cut = cuts[pageIndex]!;
-    const halfWidth = bandWidthMm / 2;
     const last = cells.at(-1);
     const flowInput: Parameters<typeof flowLane>[0] | null =
       flow && last
@@ -1605,13 +1712,40 @@ export function layoutDiagramPages(
             tail: plan.exit === 'none' ? Math.max(0, last.cellMm.w / 2 - halfWidth) : 0,
           }
         : null;
-    const lane = flowInput ? flowLane(flowInput) : null;
+    return { plan, flowInput, lane: flowInput ? flowLane(flowInput) : null };
+  });
+
+  const breaks = ribbons.map(({ lane }, index) => {
+    const step = placedPages[index]![0]?.step;
+    const previous = ribbons[index - 1]?.lane;
+    if (!previous || !lane || !step?.turnsBefore.length) return null;
+    const section = pageBreakStretch(
+      previous,
+      lanePicture(cellPages[index - 1]!.at(-1)!),
+      lane,
+      lanePicture(cellPages[index]![0]!)
+    );
+    return section && { ...section, step };
+  });
+  const pages: LayoutPage[] = placedPages.map((placed, pageIndex) => {
+    const { plan, flowInput, lane } = ribbons[pageIndex]!;
+    const number = setup.pageNumbers.first + pageIndex;
+    const cells = cellPages[pageIndex]!;
+    const cut = cuts[pageIndex]!;
     const band = setup.showPath ? (lane?.lane ?? null) : null;
     const { turns, zoomArrows } = placeTurns(
       placed.map(({ step }) => step),
       cells,
       flow ? (k) => cells[k]!.band ?? 0 : (k) => cut.slots[k]!.row,
-      flow ? { plan, lane, bendInset: m + halfWidth } : null,
+      flow
+        ? {
+            plan,
+            lane,
+            bendInset: m + halfWidth,
+            before: breaks[pageIndex],
+            after: breaks[pageIndex + 1],
+          }
+        : null,
       W,
       H
     );
@@ -1750,6 +1884,47 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
   const packing: (LayoutPage['packing'] | undefined)[] = [];
   // The longer side each picture's frame prints at, mm: what an enlarged step's read-out is measured against.
   const printedFrames = new Map<string, number>();
+  // Numbers by the drawing (`stepNumberPlace.ts`), or at each box's corner, where they stand apart
+  // (`stepNumberDisplay.ts`): before their captions or hidden, a step has none over its picture.
+  const byInk = numbersByInk(setup);
+  const apart = numbersStandApart(setup);
+  /** The run-in a step's caption starts with: its number, where the numbers go before their captions. */
+  const runInOf = (entry: T) => captionRunIn(setup, entry.index + 1, entry.step.text);
+  /** A step's number as set: its width, and how far its figures reach over and under its baseline. */
+  const setNumber = (index: number): SetNumber => {
+    const line = setter.line(String(index + 1), STEP_NUMBER_SIZE_MM, 700);
+    const ink = setter.ink(line, STEP_NUMBER_SIZE_MM);
+    return { width: line.widthMm, above: ink.above, below: ink.below };
+  };
+  /**
+   * Where a step's number goes by its picture drawn into a room `room` mm at
+   * `scale`, from the room's top left; null where the numbers go to the
+   * corner, or its picture draws nothing there.
+   */
+  const numberIn = (
+    entry: T,
+    room: { w: number; h: number },
+    scale: CellScale | null
+  ): NumberPlace | null => {
+    if (!byInk || !entry.step.numberIn || !scale) return null;
+    return entry.step.numberIn(room, scale, setNumber(entry.index));
+  };
+  /** Where the packing puts a step's number, by its picture drawn into `room` at its reference `scale`. */
+  const packedNumber = (
+    entry: T,
+    room: { w: number; h: number },
+    scale: CellScale
+  ): PackStep['numberAt'] => {
+    const place = numberIn(entry, room, scale);
+    if (!place) return undefined;
+    const number = setNumber(entry.index);
+    return {
+      x: place.x,
+      contact: place.contact,
+      over: place.contact - place.baseline,
+      above: number.above,
+    };
+  };
 
   /** A step's picture as its box draws it: at `scale`, with its marks; null with none to draw at it. */
   const sizeAt = (picture: LayoutStep['picture'], scale: CellScale | null) => {
@@ -1837,12 +2012,15 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
     const step = home ? withFrameHome(entry.step) : entry.step;
     const box = arrangedBox(place, startOnRight ? input.paper.widthMm : undefined);
     const autoMeasure = arrangedCaptionWidth(box);
-    const autoLines = setCaption(step.text, autoMeasure, setter);
+    const runIn = runInOf(entry);
+    const autoLines = setCaption(step.text, autoMeasure, setter, runIn);
     // A pinned measure sets the caption alone: its picture's room is read from the caption as its box sets it.
     const pinnedText = pinnedCaptionWidth(step.place, input.paper);
     const measure = pinnedText ?? autoMeasure;
-    const lines = pinnedText === null ? autoLines : setCaption(step.text, pinnedText, setter);
-    const room = arrangedPictureRoom(box, autoLines.length);
+    const lines =
+      pinnedText === null ? autoLines : setCaption(step.text, pinnedText, setter, runIn);
+    const numberRoom = arrangedNumberRoom(place);
+    const room = arrangedPictureRoom(box, autoLines.length, numberRoom);
     const kept = keptScale(step, place.scale, room);
     // An enlarged step is measured against its area as that prints here: each page draws at its own scale.
     const run = input.zoomAreasOf.get(entry);
@@ -1876,8 +2054,11 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
     const parts = stepPartsInBox(
       box,
       drawnSize,
-      captionCentreWidth(box.w, pinnedText ?? undefined)
+      captionCentreWidth(box.w, pinnedText ?? undefined),
+      numberRoom
     );
+    // By its drawing, as it is drawn here; else at its box's corner.
+    const byDrawing = numberIn(entry, { w: parts.picture.w, h: parts.picture.h }, drawn);
     const square = Math.min(drawnSize.w, drawnSize.h);
     const offsets = normalizeStepPlace(step.place);
     const frame = step.picture?.frame;
@@ -1915,7 +2096,7 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
               auto: {
                 mmPerUnit: auto?.mmPerUnit ?? null,
                 frameMm: auto?.frameMm ?? null,
-                drawMm: stepPartsInBox(box, autoSize, autoMeasure).picture,
+                drawMm: stepPartsInBox(box, autoSize, autoMeasure, numberRoom).picture,
                 ...(pinnedText !== null ? { textWidthMm: autoMeasure } : {}),
               },
             },
@@ -1925,17 +2106,29 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       frameMm: drawn?.frameMm ?? null,
       scaleReduced: false,
       ...(zoom ? { zoom } : {}),
-      numberAt: parts.numberAt,
+      // A held box keeps the room over its picture where its number no longer stands: a re-pack takes it back.
+      numberAt: !apart
+        ? null
+        : byDrawing
+          ? { x: parts.picture.x + byDrawing.x, y: parts.picture.y + byDrawing.baseline }
+          : parts.numberAt,
       text: {
         x: parts.caption.x,
         firstBaseline: parts.caption.firstBaseline,
         widthMm: measure,
         lines,
+        ...(runIn ? { runIn } : {}),
       },
       textOverflow: false,
     };
     // Placed by hand on top of its home: a frame's offset runs along its band as the band reads.
-    return placeCell(cell, step, startOnRight !== (place.band % 2 === 1), setter);
+    return placeCell(
+      cell,
+      step,
+      startOnRight !== (place.band % 2 === 1),
+      setter,
+      byDrawing !== null
+    );
   };
 
   /**
@@ -1974,7 +2167,8 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       const { step } = entry;
       const place = placed[step.id];
       const picture = step.picture;
-      if (!place || !picture || !step.pictureAt) continue;
+      // A picture with no marks is packed as it prints; one numbered by its drawing is still measured for its number.
+      if (!place || !picture || !(step.pictureAt || byInk)) continue;
       const pin = pins ? input.pinned(entry) : null;
       const pinAt = pin ? (pin.mmPerUnit ?? pin.frameMm) : null;
       // A picture of the measure its scale is kept in: one with none drew at its box's side.
@@ -1982,18 +2176,40 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       if (pinAt === null && paper !== (picture.kind === 'paper')) continue;
       const at =
         pinAt ?? ('mmPerUnit' in place.scale ? place.scale.mmPerUnit : place.scale.frameMm);
-      const measured = step.pictureAt(at);
+      const measured = step.pictureAt ? step.pictureAt(at) : picture;
       if (!measured) continue;
       const extent = pictureExtent(measured, at);
       const box = arrangedBox(place);
       const lines = setCaption(
         step.text,
         pinnedCaptionWidth(step.place, input.paper) ?? arrangedCaptionWidth(box),
-        setter
+        setter,
+        runInOf(entry)
       ).length;
-      const held = grownToHold(box, { w: extent.width, h: extent.height }, lines, pageArea);
-      if (held === box) continue;
-      placed[step.id] = { ...place, box: [held.x, held.y, held.w, held.h] };
+      // A number by its drawing gets the room it takes as the picture prints, where the packing gave it less.
+      const packedRoom = arrangedNumberRoom(place);
+      const scale: CellScale = pin ?? {
+        mmPerUnit: paper ? at : null,
+        frameMm: paper ? null : at,
+        reduced: false,
+      };
+      const number = numberIn(entry, { w: extent.width, h: extent.height }, scale);
+      const numberRoom = number
+        ? Math.max(packedRoom, numberRoomOver(number.baseline, setNumber(entry.index), 0))
+        : packedRoom;
+      const held = grownToHold(
+        box,
+        { w: extent.width, h: extent.height },
+        lines,
+        pageArea,
+        numberRoom
+      );
+      if (held === box && numberRoom === packedRoom) continue;
+      placed[step.id] = {
+        ...place,
+        box: [held.x, held.y, held.w, held.h],
+        ...(numberRoom !== packedRoom ? { numberRoom } : {}),
+      };
       grown = true;
     }
     return grown ? roundPageArrangement({ ...arrangement, steps: placed }) : arrangement;
@@ -2026,7 +2242,10 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
             pins,
             setter,
             references,
-            input.paper
+            input.paper,
+            apart
+              ? { apart: (room, scale) => packedNumber(entry, room, scale) }
+              : { runIn: runInOf(entry) }
           )
         );
         const request = {
@@ -2034,7 +2253,7 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
           layoutCount: page.layoutCount,
           area: pageArea,
           up: plan.up,
-          handsOver: plan.exit === 'spine',
+          handsOver: handsLaneOn(plan),
           settings: setup,
           kPrev,
         };
@@ -2097,10 +2316,13 @@ function withFrameHome(step: LayoutStep): LayoutStep {
  * reference scale with what its marks reach, measured there
  * (`LayoutStep.pictureAt`) — the part they take at their pt size apart — or,
  * with no picture or none it could be drawn at, its square
- * picture box; its number's width; its caption; and whether a turn or an
- * enlarge arrow may stand before it, which keeps their gutter — an arrow's
- * whether or not it prints now (`keepsGlyphGutter`). Its reference
- * scale is noted in `references`, in its own measure.
+ * picture box; its number — standing apart, its width and where its
+ * drawing puts it (`numbered.apart`), or none over its picture, its caption
+ * starting with its run-in where there is one (`numbered.runIn`); its caption;
+ * and whether a turn or an enlarge arrow may stand before it, which keeps
+ * their gutter — an arrow's whether or not it prints now
+ * (`keepsGlyphGutter`). Its reference scale is noted in `references`, in its
+ * own measure.
  *
  * A picture whose size is pinned by hand (`pinned`, the pin as it prints) is
  * read at its pin, measured there, and the whole of it as fixed: a pin is
@@ -2119,15 +2341,23 @@ function packStep(
   holdPin: boolean,
   setter: TextSetter,
   references: Map<string, DiagramPlaceScale>,
-  paper: PrintPaper
+  paper: PrintPaper,
+  numbered:
+    | { apart: (room: { w: number; h: number }, scale: CellScale) => PackStep['numberAt'] }
+    | { runIn: string | undefined }
 ): PackStep {
   const { step, index, box } = entry;
   // A caption's pinned measure is packed for: its lines, and its box's width.
   const textWidth = pinnedCaptionWidth(step.place, paper);
+  // A number apart keeps its room and its width; one before its caption or hidden, neither.
+  const numberAt = 'apart' in numbered ? numbered.apart : () => undefined;
   const base = {
     id: step.id,
-    numberWidth: setter.line(String(index + 1), STEP_NUMBER_SIZE_MM, 700).widthMm,
+    numberWidth:
+      'apart' in numbered ? setter.line(String(index + 1), STEP_NUMBER_SIZE_MM, 700).widthMm : 0,
     text: step.text,
+    ...('runIn' in numbered ? { noNumber: true as const } : {}),
+    ...('runIn' in numbered && numbered.runIn ? { runIn: numbered.runIn } : {}),
     ...(textWidth !== null ? { textWidth } : {}),
     turnsBefore: keepsGlyphGutter(step, index),
   };
@@ -2155,9 +2385,12 @@ function packStep(
     width: Math.max(picture.width, picture.frame.width) * at,
     height: Math.max(picture.height, picture.frame.height) * at,
   };
+  // Its number by its drawing, where the diagram places numbers so: as the picture is drawn at its reference scale.
+  const number = numberAt({ w: size.width, h: size.height }, reference!);
   return {
     ...base,
     ...drawn,
+    ...(number ? { numberAt: number } : {}),
     size,
     marks: {
       width: Math.max(0, size.width - grows.width),
@@ -2179,17 +2412,20 @@ function packStep(
  * along the run, a step captured from an earlier enlarged step included
  * (Zach, 2026-10-07): a Size starts no run of its own.
  *
- * - **Fill**: the run's Fill frames print at one size, the largest every one
- *   of them fits its room at, held to 1–6 times the area. A step its room
- *   cannot hold at that size — a long instruction took it — is drawn
- *   smaller, alone, and says so.
+ * - **Fill**: the run's Fill frames print at one size, the one at which
+ *   their paper is, on average, as large as the paper of the steps either
+ *   side of the run (`likeNeighbours`; Zach, 2026-12-09: an enlarged step is
+ *   sized like any other step, by the steps round it), or the largest every
+ *   one of them fits its room at where that is smaller, held to 1–6 times
+ *   the area. A step its room cannot hold at that size — a long instruction
+ *   took it — is drawn smaller, alone, and says so.
  * - **Size**: that many times the area, held the same, and drawn so, past
  *   its room if need be, as a size pinned by hand is (Zach, 2026-10-12).
  *
  * A frame that is turned is smaller than its window, which is what the step
  * is laid out in. What each prints at against its area is the read-out, by
- * step (`read`); a run whose area's size is not known fills its room, and
- * has none. And for each step
+ * step (`read`); a run whose area's size is not known is held to no
+ * multiple of it, and has none. And for each step
  * of a run measured against an area an arrow leaves, that area's step and
  * the area's share of its picture (`areas`), so a flow page drawn at its own
  * scale can say the read-out as it prints.
@@ -2241,6 +2477,46 @@ function zoomScales<T extends { step: LayoutStep }>(
     return zoom.frameShare * whole;
   };
   const frameInWindow = (item: T) => frameInWindowOf(item.step.zoom!);
+  /** The area `item`'s paper prints at, mm², at the scale it was given: its frame's two sides. */
+  const printedArea = (item: T): number | null => {
+    const longer = printedFrame(item);
+    const frame = item.step.picture?.frame;
+    const side = frame ? Math.max(frame.width, frame.height) : 0;
+    return longer !== null && longer > 0 && frame && side > 0
+      ? (longer * longer * Math.min(frame.width, frame.height)) / side
+      : null;
+  };
+  /**
+   * The printed frame at which the paper of a run's Fill steps (`filling`)
+   * is, on average, as large as that of the steps either side of the run —
+   * the nearest each way that is not enlarged, on any page — on average.
+   * Infinite with neither, so the run fills its room.
+   */
+  const likeNeighbours = (run: readonly number[], filling: readonly { at: number }[]): number => {
+    const nearest = (from: number, by: number): number | null => {
+      for (let index = from; index >= 0 && index < all.length; index += by) {
+        const other = all[index]!;
+        if (other.step.zoom || other.step.zoomPending) continue;
+        const area = printedArea(other);
+        if (area !== null) return area;
+      }
+      return null;
+    };
+    const around = [nearest(run[0]! - 1, -1), nearest(run[run.length - 1]! + 1, 1)].filter(
+      (area): area is number => area !== null
+    );
+    // Each one's paper over its frame's square: its window units, the window's longer side one.
+    const shares = filling.flatMap(({ at }) => {
+      const item = all[at]!;
+      const frame = item.step.picture!.frame;
+      const share = (frame.width * frame.height) / frameInWindow(item) ** 2;
+      return share > 0 ? [share] : [];
+    });
+    if (around.length === 0 || shares.length === 0) return Infinity;
+    const mean = (values: readonly number[]) =>
+      values.reduce((sum, value) => sum + value, 0) / values.length;
+    return Math.sqrt(mean(around) / mean(shares));
+  };
 
   const runs: number[][] = [];
   let current: number[] | null = null;
@@ -2272,14 +2548,14 @@ function zoomScales<T extends { step: LayoutStep }>(
     const held = (mm: number) => (known ? Math.min(most, Math.max(least, mm)) : mm);
     /** The Size a step of the run asks for, against the run's area; null for Fill, or where the area's size is not known. */
     const sizeOf = (at: number) => (known ? all[at]!.step.zoom!.scale : null);
-    // The printed frame its Fill steps ask for: the most every one of their rooms holds.
-    const fillMm = held(
-      Math.min(
-        ...run.map((at, n) =>
-          sizeOf(at) === null && fits[n] ? fits[n]!.shared * frameInWindow(all[at]!) : Infinity
-        )
-      )
-    );
+    // Its Fill steps: those that ask no Size, with a room.
+    const filling = run.flatMap((at, n) => {
+      const fit = fits[n];
+      return sizeOf(at) === null && fit ? [{ at, fit }] : [];
+    });
+    // The printed frame they ask for: their paper as large as the steps' round them, as far as every room holds.
+    const roomMm = Math.min(...filling.map(({ at, fit }) => fit.shared * frameInWindow(all[at]!)));
+    const fillMm = held(Math.min(roomMm, likeNeighbours(run, filling)));
     run.forEach((at, n) => {
       const item = all[at]!;
       const fit = fits[n];
@@ -2412,9 +2688,9 @@ function laneCentre(cell: LayoutCell): { x: number; y: number } {
  * ({@link laneStretch}); where nowhere along it is clear, on its middle all
  * the same, over what they overlap. On a grid, between two pictures on one
  * row, midway between them at their centres' height. Before a picture that
- * starts a grid's row or the page, at its leading edge — a page's first step
- * has no row on the page to turn from, and the lane comes in at its leading
- * side; after the last picture, at its trailing edge. Several in one place
+ * starts a grid row or grid page, at its leading edge. Between flow pages a
+ * turn stands on the longer visible section of the ribbon, when one exists. After
+ * the last picture, at its trailing edge. Several in one place
  * stand one above another, each glyph clear of the next, the stack centred on
  * the place. Kept on the paper, and those at a flow page's first or last step
  * clear of every step's number, picture and caption, moved the least way off
@@ -2432,7 +2708,13 @@ function placeTurns(
   steps: readonly LayoutStep[],
   cells: readonly LayoutCell[],
   rowOf: (k: number) => number,
-  flow: { plan: FlowPagePlan; lane: ReturnType<typeof flowLane>; bendInset: number } | null,
+  flow: {
+    plan: FlowPagePlan;
+    lane: ReturnType<typeof flowLane>;
+    bendInset: number;
+    before?: PageBreakGlyphs | null;
+    after?: PageBreakGlyphs | null;
+  } | null,
   pageWidth: number,
   pageHeight: number
 ): Pick<LayoutPage, 'turns' | 'zoomArrows'> {
@@ -2461,15 +2743,14 @@ function placeTurns(
       : cell.pictureMm.x + cell.pictureMm.size + gutter / 2;
     return { x, y: centre(cell).y };
   };
-  /** `glyphs` stood at `at`, held on the paper across: their place, an arrow's aim at `toward`, and each glyph's box and the stack's. */
+  /** The glyphs at the given point, an arrow's aim, and each glyph's box and the stack's. */
   const standAt = (
     glyphs: readonly BetweenGlyph[],
     at: { x: number; y: number },
     toward: { x: number; y: number } | null,
     outward: number
   ) => {
-    const x = Math.min(pageWidth - TURN_GUTTER_MM / 2, Math.max(TURN_GUTTER_MM / 2, at.x));
-    const angle = toward ? Math.atan2(toward.y - at.y, toward.x - x) : 0;
+    const angle = toward ? Math.atan2(toward.y - at.y, toward.x - at.x) : 0;
     // Its bow on the `outward` side: the side unflipped is the one its turn puts its up on.
     const aim: LayoutArrowAim | null = toward
       ? { angle, flipped: Math.sin(angle) * outward < 0 }
@@ -2479,7 +2760,7 @@ function placeTurns(
       w: Math.max(0, ...boxes.map((box) => box.w)),
       h: boxes.reduce((sum, box) => sum + box.h, 0) + (glyphs.length - 1) * TURN_STACK_CLEAR_MM,
     };
-    return { at: { x, y: at.y }, aim, boxes, size };
+    return { at, aim, boxes, size };
   };
   /**
    * A step's part where the layout puts it, before any hand placement: a
@@ -2491,47 +2772,69 @@ function placeTurns(
     if (!cell.placed || !cell.homeParts) return partBox(cell, part);
     const [dx, dy] = pageOffset(cell.placed.offsets, 'frame', Boolean(cell.rightToLeft));
     const home = cell.homeParts[part];
+    if (!home) return partBox(cell, part);
     return { ...home, x: home.x - dx, y: home.y - dy };
   };
-  /** Every step's number, picture and caption on a flow page, by `at`: a step with no caption has none. */
+  /**
+   * Every step's number, picture and caption on a flow page, by `at`: a step
+   * with no caption has none, and one whose number does not stand apart no
+   * number (`cellHasPart`).
+   */
   const partsBy = (at: (cell: LayoutCell, part: 'number' | 'picture' | 'text') => PageBox) =>
     flow
-      ? cells.flatMap((cell) => [
-          at(cell, 'number'),
-          at(cell, 'picture'),
-          ...(cell.text.lines.length > 0 ? [at(cell, 'text')] : []),
-        ])
+      ? cells.flatMap((cell) =>
+          (['number', 'picture', 'text'] as const)
+            .filter((part) => cellHasPart(cell, part))
+            .map((part) => at(cell, part))
+        )
       : [];
   // On a flow page a glyph stands clear of every step's number, picture and caption (`clearSpot`). One on the lane
   // between two steps clears them as drawn (Zach's crane, 2026-10-15): the lane runs through the pictures as
   // placed, and a step dragged off its home leaves nothing there for the glyph to stand clear of.
   const obstacles = partsBy(homePart);
   const drawn = partsBy(partBox);
-  const onPaper = (size: { w: number; h: number }) => ({
-    x0: TURN_GUTTER_MM / 2,
-    x1: pageWidth - TURN_GUTTER_MM / 2,
+  const onPaper = (size: { w: number; h: number }, inset = TURN_GUTTER_MM / 2) => ({
+    x0: inset,
+    x1: pageWidth - inset,
     y0: size.h / 2,
     y1: pageHeight - size.h / 2,
   });
   /**
    * Where along `stretch`, the lane clear of the pictures either side of it,
    * `glyphs` stand clear of every step as drawn, and how far along it: its
-   * middle, or the nearest to it they do. Null where nowhere along it they do.
+   * middle, or the nearest to it they do. If the steps leave no room, prefer a point that still fits on the sheet.
    */
   const alongStretch = (
     glyphs: readonly BetweenGlyph[],
     stretch: readonly LaneSpot[],
     toward: { x: number; y: number } | null,
-    outward: number
+    outward: number,
+    pageEdge?: 'entry' | 'exit'
   ): { stood: ReturnType<typeof standAt>; s: number } | null => {
     const middle = stretch.at(-1)!.s / 2;
-    for (let off = 0; off <= middle; off += SLIDE_STEP_MM) {
+    let fits: { stood: ReturnType<typeof standAt>; s: number } | null = null;
+    const slides = Math.ceil(middle / SLIDE_STEP_MM);
+    for (let n = 0; n <= slides; n++) {
+      const off = Math.min(n * SLIDE_STEP_MM, middle);
       for (const s of off === 0 ? [middle] : [middle - off, middle + off]) {
         const stood = standAt(glyphs, spotAlong(stretch, s), toward, outward);
-        if (standsClear(stood.at, stood.size, drawn, onPaper(stood.size))) return { stood, s };
+        const bounds = onPaper(stood.size, stood.size.w / 2);
+        if (standsClear(stood.at, stood.size, drawn, bounds)) return { stood, s };
+        if (!fits && standsClear(stood.at, stood.size, [], bounds)) fits = { stood, s };
       }
     }
-    return null;
+    if (!fits && pageEdge && flow?.lane) {
+      // A picture can reach almost to the spine. Continue along the same curve under the picture
+      // just far enough for the entire symbol to print on this sheet.
+      const full = pageEdgeStretch(flow.lane, pageEdge, null) ?? [];
+      if (pageEdge === 'exit') full.reverse();
+      for (const point of full) {
+        const stood = standAt(glyphs, point, toward, outward);
+        if (standsClear(point, stood.size, [], onPaper(stood.size, stood.size.w / 2)))
+          return { stood, s: point.s };
+      }
+    }
+    return fits;
   };
   /**
    * Which way glyphs `s` mm along `stretch` across a bend read, the bend
@@ -2575,25 +2878,31 @@ function placeTurns(
       outward = 1,
       stretch = null,
       across = false,
+      pageEdge,
     }: {
       shared?: boolean;
       toward?: { x: number; y: number } | null;
       outward?: number;
       stretch?: readonly LaneSpot[] | null;
       across?: boolean;
+      pageEdge?: 'entry' | 'exit';
     } = {}
   ) => {
     // Along the lane: as near its middle as is clear, else on its middle all the same, over what it overlaps (Zach,
     // 2026-10-15: "the middle of the arrow should kinda be sitting over the green centre").
     const onLane = stretch
-      ? (alongStretch(glyphs, stretch, toward, outward) ?? {
+      ? (alongStretch(glyphs, stretch, toward, outward, pageEdge) ?? {
           stood: standAt(glyphs, spotAlong(stretch, stretch.at(-1)!.s / 2), toward, outward),
           s: stretch.at(-1)!.s / 2,
         })
       : null;
     const rightToLeft =
       stretch && onLane && across ? facingAcross(stretch, onLane.s, k, outward) : backwards(k);
-    let stood = onLane?.stood ?? standAt(glyphs, at, toward, outward);
+    const gutter = {
+      ...at,
+      x: Math.min(pageWidth - TURN_GUTTER_MM / 2, Math.max(TURN_GUTTER_MM / 2, at.x)),
+    };
+    let stood = onLane?.stood ?? standAt(glyphs, gutter, toward, outward);
     if (flow && !onLane) {
       const spot = clearSpot(stood.at, stood.size, obstacles, onPaper(stood.size));
       if (spot !== stood.at) {
@@ -2643,7 +2952,13 @@ function placeTurns(
   };
   steps.forEach((step, k) => {
     const before = glyphsBefore(step);
-    if (before.length > 0) {
+    if (k === 0 && flow?.before) {
+      if (flow.before.side === 'entry')
+        stack(before, edge(k, true), k, step.id, {
+          stretch: flow.before.stretch,
+          pageEdge: 'entry',
+        });
+    } else if (before.length > 0) {
       // A step in a bend has no row it shares with its neighbours.
       const inBend = flow !== null && k > 0 && Boolean(cells[k - 1]!.bend || cells[k]!.bend);
       // On a flow page, on the lane, midway along it between where it leaves the one picture and reaches the other
@@ -2691,5 +3006,12 @@ function placeTurns(
       );
     }
   });
+  if (flow?.after?.side === 'exit') {
+    const { step, stretch } = flow.after;
+    const k = cells.length - 1;
+    stack(glyphsBefore(step), edge(k, false), k, step.id, { stretch, pageEdge: 'exit' });
+  }
   return { turns: placed, zoomArrows };
 }
+
+type PageBreakGlyphs = NonNullable<ReturnType<typeof pageBreakStretch>> & { step: LayoutStep };

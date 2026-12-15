@@ -61,6 +61,7 @@ export function roundPageArrangement(arrangement: DiagramPageArrangement): Diagr
       band: step.band,
       ...(step.bend ? { bend: true as const } : {}),
       ...(step.zoomScale !== undefined ? { zoomScale: toSixDigits(step.zoomScale) } : {}),
+      ...(step.numberRoom !== undefined ? { numberRoom: toHundredth(step.numberRoom) } : {}),
     };
   }
   return {
@@ -91,6 +92,7 @@ function sameArrangedStep(a: DiagramArrangedStep, b: DiagramArrangedStep): boole
     a.band === b.band &&
     Boolean(a.bend) === Boolean(b.bend) &&
     a.zoomScale === b.zoomScale &&
+    a.numberRoom === b.numberRoom &&
     ('mmPerUnit' in a.scale
       ? 'mmPerUnit' in b.scale && a.scale.mmPerUnit === b.scale.mmPerUnit
       : 'frameMm' in b.scale && a.scale.frameMm === b.scale.frameMm)
@@ -122,6 +124,7 @@ const ARRANGED_STEP_KEYS: ReadonlySet<string> = new Set([
   'band',
   'bend',
   'zoomScale',
+  'numberRoom',
 ]);
 const SCALE_KEYS: ReadonlySet<string> = new Set(['mmPerUnit', 'frameMm']);
 
@@ -163,12 +166,13 @@ export function readPageArrangement(
 /**
  * One step's place: a box of four finite numbers, its width and height above
  * zero; a printed scale as a pin keeps one; a whole band from 0, past the last
- * a newer build's; `bend` true, or false or unsaid for none; and an enlarged
- * step's Size as packed, a number above zero, or unsaid for Fill.
+ * a newer build's; `bend` true, or false or unsaid for none; an enlarged
+ * step's Size as packed, a number above zero, or unsaid for Fill; and its
+ * number's room, a finite number from zero, or unsaid for the fixed room.
  */
 function readArrangedStep(value: unknown): DiagramArrangedStep | typeof NEWER_ARRANGEMENT | null {
   if (!isRecord(value)) return null;
-  const { box, scale, band, bend, zoomScale } = value;
+  const { box, scale, band, bend, zoomScale, numberRoom } = value;
   if (hasNewerKey(value, ARRANGED_STEP_KEYS) || (isRecord(scale) && hasNewerKey(scale, SCALE_KEYS)))
     return NEWER_ARRANGEMENT;
   if (typeof band === 'number' && Number.isInteger(band) && band > LAST_BAND)
@@ -178,12 +182,18 @@ function readArrangedStep(value: unknown): DiagramArrangedStep | typeof NEWER_AR
     return null;
   if (bend !== undefined && typeof bend !== 'boolean') return null;
   if (zoomScale !== undefined && !isPositive(zoomScale)) return null;
+  if (
+    numberRoom !== undefined &&
+    (typeof numberRoom !== 'number' || !Number.isFinite(numberRoom) || numberRoom < 0)
+  )
+    return null;
   return {
     box: [box[0], box[1], box[2], box[3]],
     scale: read,
     band,
     ...(bend ? { bend: true as const } : {}),
     ...(zoomScale !== undefined ? { zoomScale } : {}),
+    ...(numberRoom !== undefined ? { numberRoom } : {}),
   };
 }
 
@@ -243,6 +253,7 @@ function writePageArrangement(arrangement: DiagramPageArrangement): Record<strin
           band: step.band,
           ...(step.bend ? { bend: true } : {}),
           ...(step.zoomScale !== undefined ? { zoomScale: step.zoomScale } : {}),
+          ...(step.numberRoom !== undefined ? { numberRoom: step.numberRoom } : {}),
         },
       ])
     ),

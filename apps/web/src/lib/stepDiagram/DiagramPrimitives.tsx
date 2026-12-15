@@ -691,14 +691,21 @@ function diagramPrimitiveShape(
       return canLeavePaper(primitive) ? onAndOffPaper(context, index, draw) : draw(context);
     }
     case 'fold-arrow': {
-      const arrow = foldArrowDrawn(primitive.out, project, context.marks);
+      const arrow = foldArrowDrawn(
+        primitive.out,
+        project,
+        context.marks,
+        primitive.constantHead === true
+      );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted: the return, running
       // back beside the stroke out, takes them from its other end.
       const strokes = [
         ...arcPieces(arrow.out, primitive.out, primitive.hidden),
-        ...arcPieces(arrow.back, arrow.back, reversedStretches(primitive.hidden)),
+        ...(arrow.back
+          ? arcPieces(arrow.back, arrow.back, reversedStretches(primitive.hidden))
+          : []),
       ].map(({ arc, hidden }) => ({
         d: arcPathData(arc, project),
         dots: hidden
@@ -727,7 +734,12 @@ function diagramPrimitiveShape(
     }
     case 'one-way-arrow': {
       // The fold arrow's head and its landing on a mark; no return.
-      const arrow = oneWayArrowDrawn(primitive.out, project, context.marks);
+      const arrow = oneWayArrowDrawn(
+        primitive.out,
+        project,
+        context.marks,
+        primitive.constantHead === true
+      );
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       const centre = project(primitive.out.center);
       // Behind a flap (15e), its stretches there dotted; the head stays solid.
@@ -774,7 +786,8 @@ function diagramPrimitiveShape(
         primitive.fold,
         project,
         context.marks,
-        primitive.back
+        primitive.back,
+        primitive.constantHead === true
       );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
@@ -833,7 +846,8 @@ function diagramPrimitiveShape(
         primitive.to,
         primitive.kinks,
         primitive.mirrored,
-        project
+        project,
+        primitive.constantHead === true
       );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);

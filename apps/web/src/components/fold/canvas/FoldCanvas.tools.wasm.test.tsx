@@ -631,6 +631,17 @@ const RECIPES: Record<FoldToolId, Recipe> = {
  * crash report whose state no recipe covered, named for what was on screen.
  */
 const MORE: Record<string, Recipe> = {
+  // Collapse drawing a new crease across the book through all layers, from off the paper to past
+  // the fold: its lines drawn on both panes, and the paper in quarters previewed.
+  'collapse drawing a new crease through all layers': {
+    from: [BOOK],
+    take: (tools) => {
+      tools.selectTool('collapse');
+      tools.setCollapseMode('new');
+      tools.setCollapseThroughAll(true);
+    },
+    clicks: [folded(0.5, -0.1), folded(0.5, 0.6)],
+  },
   // 0.12.1 (#736): Pleat taken up on the flat sheet, as it opens, snapping on.
   'pleat on the flat sheet': {
     take: (tools) => tools.selectTool('pleat'),

@@ -831,6 +831,15 @@ spike ran):
 | Residual **and** hinge-consistency gate | The residual alone admitted an inconsistent state (squash spike) |
 | Store each step's construction, not only its line | Re-derive from inputs, certify to the nearest root, the way precrease does (`construct.rs:142-154`) |
 
+**Revised 2026-12-07** (`implementation-plans/fold-near-miss-limits.md`): μ is
+now 1e-4 and the snap's exactness 1e-8 (it was 1e-9). The campaigns above were
+small and their models simple. A model of a hundred faces has a point within
+1e-3 of most fold lines, so most of its folds were refused, and an imported
+crease pattern's own float noise (3.4e-9 in a reported file) exceeds 1e-9. The
+1e-4 sub-tol events above predate the image–image guard and the structural
+validity gate; at the new limits, 100k landed campaign folds all pass the full
+check.
+
 **The overlap sliver.** A near-symmetric sink line tilted 0.001° makes overlaps
 about 7e-6 wide. The face and vertex–line checks miss it, but it is a vertex
 image (the reflected apex) within (tol, μ) of an edge image in an overlapping

@@ -60,8 +60,10 @@ const noGlobalStylesheets = [
  * The 3D paper core (`src/paper3d/`) is shared by Edit, Diagram and Fold. It
  * reads the crease-pattern workspace only through the render model types in
  * `engine/`, never `cp-workspace/` (implementation-plans/fold-3d-folds.md,
- * "The 3D paper core"). The stylesheet rule is repeated because a later
- * `no-restricted-imports` replaces the earlier one's options.
+ * "The 3D paper core"), and it imports none of the workspaces built on it,
+ * nor their components (implementation-plans/pose-floor-rotation.md, L17).
+ * The stylesheet rule is repeated because a later `no-restricted-imports`
+ * replaces the earlier one's options.
  */
 const noPaper3dWorkspaceImports = [
   'error',
@@ -72,6 +74,33 @@ const noPaper3dWorkspaceImports = [
         regex: '(^|/)cp-workspace(/|$)',
         message:
           'The 3D paper core does not import cp-workspace/. Take what it needs through the render model types in engine/, or move the code into paper3d/.',
+      },
+      {
+        regex: '(^|/)(fold|diagram|components)(/|$)',
+        message:
+          'The 3D paper core does not import fold/, diagram/ or components/: Fold and the Diagram build on it, not it on them. Move what it needs into paper3d/.',
+      },
+    ],
+  },
+];
+
+/*
+ * The shared paper components (`src/components/paper/`) are mounted by Fold
+ * and the Diagram alike, so they import nothing of Fold's: neither `fold/`
+ * nor `components/fold/` (implementation-plans/pose-floor-rotation.md, L17).
+ * A path that climbs straight to a `fold` folder is one of those two; the
+ * Diagram's own `diagram/fold/` stays open to them. The stylesheet rule is
+ * repeated as above.
+ */
+const noPaperComponentFoldImports = [
+  'error',
+  {
+    patterns: [
+      ...noGlobalStylesheets[1].patterns,
+      {
+        regex: '^(\\.\\./)+(components/)?fold(/|$)',
+        message:
+          'The shared paper components do not import fold/ or components/fold/: Fold and the Diagram both mount them. Take what they need as props, or move it into paper3d/ or components/paper/.',
       },
     ],
   },
@@ -493,6 +522,10 @@ export default tseslint.config(
   {
     files: ['src/paper3d/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': noPaper3dWorkspaceImports },
+  },
+  {
+    files: ['src/components/paper/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': noPaperComponentFoldImports },
   },
   {
     // The storage layer itself is the single sanctioned localStorage caller.

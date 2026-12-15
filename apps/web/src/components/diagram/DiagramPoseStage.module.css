@@ -26,6 +26,26 @@
   user-select: none;
 }
 
+/*
+ * Over what is laid under it (the 3D view's floor): positioned, so it paints
+ * after that positioned layer and before the view cube, the ghost, the rail
+ * and the hint, which come after it. It is clear where there is no paper.
+ */
+.view[data-under] .canvas {
+  position: relative;
+}
+
+/*
+ * A tool rail in the top-left corner, at the inset the hint keeps from the
+ * edges. After the view in the stage, so it is over the canvas and the cube
+ * without a z-index.
+ */
+.rail {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+}
+
 /* The step's annotations, ghosted over the view in its own device px (D8). */
 .ghost {
   position: absolute;
@@ -38,9 +58,9 @@
 
 /*
  * How to turn it, in the corner the view cube leaves free; a mouse's only. On
- * the readout's pill and in its ink: the stage under both is white whatever
- * the theme, so a dark theme's pill is dark, and its muted text all but
- * vanished on it.
+ * the pill a canvas's readouts wear (ViewportStatusReadout.module.css) and in
+ * their ink: the stage under it is white whatever the theme, so a dark
+ * theme's pill is dark, and muted text all but vanished on it.
  */
 .hint {
   position: absolute;

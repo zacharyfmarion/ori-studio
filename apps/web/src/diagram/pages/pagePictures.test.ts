@@ -71,6 +71,8 @@ describe('layoutPicture', () => {
     });
     expect(pattern.marks.width).toBeCloseTo(2 * ink, 9);
     expect(pattern.marks.height).toBeCloseTo(2 * ink, 9);
+    // The ink is the paper's own, which sizes it in the flow (`frameFit`): no marks, all of what reaches past it.
+    expect(pattern.ink).toBeCloseTo(ink, 9);
     for (const side of Object.values(pattern.sides!)) {
       expect(side.grows).toBeCloseTo(0, 9);
       expect(side.beyond).toBeCloseTo(ink, 9);
@@ -81,6 +83,7 @@ describe('layoutPicture', () => {
       width: 3,
       height: 2,
       frame: { width: 3, height: 2 },
+      ink: 0,
       marks: none,
       sides,
     });
@@ -97,6 +100,7 @@ describe('layoutPicture', () => {
       width: 1,
       height: 0.5,
       frame: { width: 1, height: 0.5 },
+      ink: 0,
       marks: none,
       sides,
     });

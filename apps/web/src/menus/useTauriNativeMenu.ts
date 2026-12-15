@@ -1,13 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getMenuBarDef, type MenuTranslate } from './menuDefinition';
 import { buildNativeMenu, nativeMenuSignature } from './nativeMenu';
+import { focusOwnsTextEditing, subscribeTextEditingFocus } from './textEditingFocus';
 import { useShortcutStore } from '../store/shortcutStore';
 import { selectWorkspaceCapabilities } from '../store/workspaceStore/capabilities';
 import { useWorkspaceCapabilities } from '../store/workspaceStore/useWorkspaceCapabilities';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { usesNativeAppMenu } from '../platform/runtime';
 import { reportError } from '../monitoring';
+
+/** Focus is watched only where it changes a menu: the native one, on macOS. */
+function subscribeNativeTextEditing(onChange: () => void): () => void {
+  return usesNativeAppMenu() ? subscribeTextEditingFocus(onChange) : () => {};
+}
+
+function nativeTextEditing(): boolean {
+  return usesNativeAppMenu() && focusOwnsTextEditing();
+}
+
+function noTextEditing(): boolean {
+  return false;
+}
 
 /**
  * Keeps the native macOS menu in sync with the active editing context. On
@@ -38,6 +52,14 @@ export function useTauriNativeMenu(): void {
   // Translated menu labels so the native macOS bar localizes with the app; the signature
   // below then includes the localized text, so switching language rebuilds the OS menu.
   const menuDef = useMemo(() => getMenuBarDef(resolution, translate), [resolution, translate]);
+  // Whether a field has focus decides who answers Undo, Redo, Cut, Copy, Paste
+  // and Select All (`nativeMenu.ts`), so focus moving into or out of a field
+  // rebuilds the menu. Stepping between two fields changes nothing.
+  const textEditing = useSyncExternalStore(
+    subscribeNativeTextEditing,
+    nativeTextEditing,
+    noTextEditing
+  );
 
   // The signature collapses the frequently-churning capability object down to
   // just what changes the menu's structure/labels/enablement, so selecting a
@@ -45,8 +67,8 @@ export function useTauriNativeMenu(): void {
   // change does. The effect keys on it and reads fresh store state at build
   // time, avoiding stale closures without widening the dependency list.
   const signature = useMemo(
-    () => nativeMenuSignature(menuDef, capabilities, resolution),
-    [menuDef, capabilities, resolution]
+    () => nativeMenuSignature(menuDef, capabilities, resolution, textEditing),
+    [menuDef, capabilities, resolution, textEditing]
   );
   const buildToken = useRef(0);
 
@@ -58,7 +80,8 @@ export function useTauriNativeMenu(): void {
     void buildNativeMenu(
       freshCapabilities,
       { overrides: freshOverrides, defaultsSource: freshSource },
-      translate
+      translate,
+      focusOwnsTextEditing()
     )
       .then(async (menu) => {
         // A newer rebuild started while this one was in flight — drop this menu

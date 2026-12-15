@@ -15,6 +15,7 @@ import { axiomPhrase } from '../lib/foldSentences';
 import { turnCardWords, turnName } from '../lib/steps/turnWords';
 import type { FoldSentenceLine, FoldSentenceStep, FoldSinkSentenceKind } from './stepSentence';
 import { foldAngleText } from './stepSentenceAngle';
+import { turn3dBadge, turn3dLabel } from './stepSentenceTurn3d';
 import { vertexBadge, vertexLabel } from './stepSentenceVertex';
 
 /** Creases by letter, front-relative: folded mountain, folded valley, and flat (folded once, now unfolded). */
@@ -81,6 +82,8 @@ export function operationLabel(t: TFunction, step: FoldSentenceStep): string {
       return t('panels:fold.words.unfold', 'Unfold');
     case 'turn':
       return turnName(step.turn, t);
+    case 'turn-3d':
+      return turn3dLabel(t);
     case 'pleat':
       return t('tools:fold.op.pleat', 'Pleat');
     case 'repeat':
@@ -159,6 +162,8 @@ export function operationBadge(t: TFunction, step: FoldSentenceStep): string {
     case 'turn':
       // The turn card's own title, so a turn's badge and card agree.
       return turnCardWords(step.turn, t).title;
+    case 'turn-3d':
+      return turn3dBadge(t);
     case 'pleat':
       return t('tools:fold.op.pleat', 'Pleat');
     case 'repeat':

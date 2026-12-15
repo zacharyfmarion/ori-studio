@@ -119,6 +119,33 @@ describe('a path arrow’s size', () => {
     );
     expect(pathArrowSizes(10, PROJECT).offset).toBeCloseTo(2.6, 12);
   });
+
+  it('is the pen’s whole head, and a long arrow’s return, however short, when its head keeps its size', () => {
+    expect(pathArrowSizes(10, PROJECT, true).head).toBeCloseTo(8.5 * PROJECT.ink, 12);
+    expect(pathArrowSizes(10, PROJECT, true).offset).toBeCloseTo(10.56 * PROJECT.ink, 12);
+  });
+
+  it('draws that whole head alone on a one-way arrow no longer than itself, along it, its tip on its end', () => {
+    const arc = foldArrowArc([0.4, 0.4], [0.43, 0.4], [0.5, 0.5])!;
+    const path = projectPath([arcCubic(arc)], PROJECT);
+    const kept = (length: number) => pathArrowSizes(length, PROJECT, true);
+    const { shaft, head } = pathArrowGeometry(
+      path,
+      'valley',
+      kept,
+      [],
+      TOLERANCE,
+      undefined,
+      true
+    )!;
+    expect(shaft).toBeNull();
+    const [start, , , end] = path[0]!;
+    expect(distance(head.tip, end)).toBeCloseTo(0, 9);
+    const chord = distance(start, end);
+    const reach = arrowheadReach(8.5 * PROJECT.ink);
+    expect(head.notch.x).toBeCloseTo(end[0] - ((end[0] - start[0]) / chord) * reach, 9);
+    expect(head.notch.y).toBeCloseTo(end[1] - ((end[1] - start[1]) / chord) * reach, 9);
+  });
 });
 
 describe('a one-way path arrow', () => {

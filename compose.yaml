@@ -1,0 +1,72 @@
+# Run through docker/compose.sh, not plain `docker compose`:
+#
+#   docker/compose.sh up web   → http://localhost:5173 (ORI_WEB_PORT to change)
+#
+# Each checkout (worktrees included) is its own project, ori-studio-<checkout>,
+# with its own target/ volume: cargo judges freshness by mtime, so sharing one
+# could hand a checkout another checkout's build. What is keyed by content is
+# shared between all of them: node_modules (reinstalled when package-lock.json
+# changes), the npm and cargo download caches, and sccache's compiled crates.
+# Those shared volumes are `external` (docker/compose.sh creates them), so
+# `down -v` in one checkout removes only its own target/ and never the caches
+# other checkouts are using.
+#
+# The image is shared too: docker/compose.sh tags it with a hash of the files
+# that define it, so every checkout on the same toolchain uses one image, and a
+# branch that changes the toolchain gets its own, built on its first `up`.
+#
+# Each start rebuilds only the wasm units whose inputs changed
+# (scripts/wasm-bridges.mjs, the script CI uses), then starts Vite with
+# --ignore-scripts, which skips the predev hook that would rebuild every unit.
+services:
+  web:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    image: ori-studio-dev:${ORI_IMAGE_TAG:-local}
+    user: '${ORI_UID:-1000}:${ORI_GID:-1000}'
+    ports: ['127.0.0.1:${ORI_WEB_PORT:-5173}:5173']
+    environment:
+      RUSTC_WRAPPER: sccache
+      SCCACHE_CACHE_SIZE: 10G
+      CARGO_INCREMENTAL: '0' # sccache cannot cache incremental builds (as in CI)
+    volumes:
+      - .:/workspace
+      # In a worktree, .git names the main checkout's .git by its absolute host
+      # path; mount that at the same path so git can follow it.
+      - ${ORI_GIT_COMMON_DIR:-./.git}:${ORI_GIT_COMMON_DIR:-/workspace/.git}
+      - target:/workspace/target
+      - node_modules:/workspace/node_modules
+      - web_node_modules:/workspace/apps/web/node_modules
+      - npm_cache:/cache/npm
+      - sccache:/cache/sccache
+      - cargo_registry:/usr/local/cargo/registry
+      - cargo_git:/usr/local/cargo/git
+    command:
+      - sh
+      - -ec
+      - |
+        flock /cache/npm/.ori-install.lock sh -ec '
+          cmp -s package-lock.json node_modules/.docker-lock && exit 0
+          npm ci
+          cp package-lock.json node_modules/.docker-lock'
+        git rev-parse --git-dir >/dev/null 2>&1 || {
+          echo "git cannot read this checkout. Start it with docker/compose.sh up web." >&2
+          exit 1
+        }
+        npm --workspace @treemaker/web run build:simulator
+        node scripts/wasm-bridges.mjs build
+        npm --workspace @treemaker/web run dev --ignore-scripts -- --host 0.0.0.0
+
+volumes:
+  target:
+  # Shared unless docker/compose.sh runs with ORI_PRIVATE_NODE_MODULES=1, which
+  # gives the checkout its own (named after the project, removed by `down -v`).
+  node_modules:
+    name: ${ORI_NODE_MODULES_PREFIX:-ori-studio-shared}-node-modules
+    external: ${ORI_NODE_MODULES_SHARED:-true}
+  web_node_modules:
+    name: ${ORI_NODE_MODULES_PREFIX:-ori-studio-shared}-web-node-modules
+    external: ${ORI_NODE_MODULES_SHARED:-true}
+  npm_cache: { name: ori-studio-shared-npm-cache, external: true }
+  sccache: { name: ori-studio-shared-sccache, external: true }
+  cargo_registry: { name: ori-studio-shared-cargo-registry, external: true }
+  cargo_git: { name: ori-studio-shared-cargo-git, external: true }

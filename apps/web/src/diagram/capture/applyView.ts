@@ -1,0 +1,130 @@
+/**
+ * Copy view from's Apply (`implementation-plans/diagram-copy-step-view.md`):
+ * a view carried from another step (`carriedStepView`), with that step's
+ * layer spread (`implementation-plans/diagram-copy-view-spread.md`), taken
+ * onto a step as it stands when the Apply runs, through that step's own pose
+ * path — a linked pattern's `apply-view` request (`linkedPose.ts`), a Fold
+ * step's capture (`applyDiagramFoldStepView`).
+ *
+ * Pure: no React, no store.
+ */
+import { sameSpread } from '../../cp-workspace/folded/layerSpreadSettings';
+import { sameJson } from '../../lib/documentFile/values';
+import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
+import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
+import {
+  creasePatternSide,
+  drawnInPerspective,
+  type DiagramCpRender,
+} from '../document/diagramDocument';
+
+/** The undo step an Apply makes, named after its button. */
+export const APPLY_VIEW_LABEL = 'Apply view';
+
+/**
+ * What an Apply came to: the step shows the view now, or its layer order
+ * could not be drawn and its record is flagged anew, one undo step either way
+ * (`applied`); it showed it already, so nothing was recorded (`same`); the
+ * step cannot take the view as it is shown now, its creases folding another
+ * way than when it was posed — a Refresh's to sort out (`refused`); or
+ * nothing changed — the step shown another way since, or its capture
+ * refused, stopped or failed, each said as a pose's is (`not-applied`).
+ */
+export type AppliedStepView = 'applied' | 'same' | 'refused' | 'not-applied';
+
+/**
+ * `render` with the layer spread `from` shows: in 3D its spatial spread, or
+ * none; flat its spread, or none, with every value it has — Default's
+ * version, amount and reveal, Depth's amount and direction, Affine's amount,
+ * layer held still, skew and axis. Copied as they are, not carried by the
+ * paper: every pose verb keeps a spread as it is, a direction or a reveal on
+ * the screen and an axis on the sheet, so on a step given `from`'s view they
+ * spread its layers as `from` shows them. A flat fold keeps its own
+ * presentation, but is not drawn in Perspective where `from` is not
+ * (`drawnInPerspective`): a Perspective presentation left on it, under
+ * another spread or none, which a Default spread given to it would draw, goes
+ * back to Diagram, its kept camera its own. A crease pattern, or a render
+ * shown another way than `from`, as it is.
+ */
+export function withSpreadOf(render: DiagramCpRender, from: DiagramCpRender): DiagramCpRender {
+  if (render.mode === 'folded-3d' && from.mode === 'folded-3d') {
+    const { spread: _own, ...unspread } = render;
+    return from.spread ? { ...unspread, spread: from.spread } : unspread;
+  }
+  if (render.mode === 'folded-flat' && from.mode === 'folded-flat') {
+    const { spread: _own, ...unspread } = render;
+    const spread = from.spread ? { ...unspread, spread: from.spread } : unspread;
+    return spread.presentation && drawnInPerspective(spread) && !drawnInPerspective(from)
+      ? { ...spread, presentation: { ...spread.presentation, kind: 'diagram' } }
+      : spread;
+  }
+  return render;
+}
+
+/** Whether two renders' layers are spread alike: one spread, or none on either. A crease pattern has none. */
+export function spreadAlike(a: DiagramCpRender, b: DiagramCpRender): boolean {
+  const one = spreadOf(a);
+  const other = spreadOf(b);
+  if (one?.kind === 'spatial' || other?.kind === 'spatial')
+    return sameJson(one ?? null, other ?? null);
+  return sameSpread(one, other);
+}
+
+function spreadOf(render: DiagramCpRender) {
+  return render.mode === 'folded-flat' || render.mode === 'folded-3d' ? render.spread : undefined;
+}
+
+/**
+ * `render` with the view `view` shows, and its layer spread (`withSpreadOf`),
+ * and nothing else of `view`: in 3D the camera's yaw, pitch and orient, its
+ * zoom and side `render`'s own; flat, the side and the turn, its layer
+ * solution and presentation `render`'s own; a crease pattern's turn, side and
+ * Flip creases, which are all its render holds. Taken from the step as it
+ * stands, so what changed since the view was carried — a zoom, a layer
+ * order — stays. Null when the two are shown different ways, or `render` is
+ * drawn in Perspective (`drawnInPerspective`), whose view is its camera's.
+ */
+export function withAppliedView(
+  render: DiagramCpRender,
+  view: DiagramCpRender
+): DiagramCpRender | null {
+  if (render.mode === 'folded-3d' && view.mode === 'folded-3d') {
+    const { orient: _own, ...camera } = render.camera;
+    const { yaw, pitch, orient } = view.camera;
+    return withSpreadOf(
+      { ...render, camera: { ...camera, yaw, pitch, ...(orient ? { orient } : {}) } },
+      view
+    );
+  }
+  if (render.mode === 'folded-flat' && view.mode === 'folded-flat') {
+    if (drawnInPerspective(render)) return null;
+    return withSpreadOf({ ...render, side: view.side, rotationDeg: view.rotationDeg }, view);
+  }
+  if (render.mode === 'crease-pattern' && view.mode === 'crease-pattern') {
+    return {
+      mode: 'crease-pattern',
+      rotationDeg: view.rotationDeg,
+      ...(creasePatternSide(view) === 'back' ? { side: 'back' as const } : {}),
+      ...(view.flipCreases ? { flipCreases: true as const } : {}),
+    };
+  }
+  return null;
+}
+
+/** What a capture of an Apply came to, as the Apply says it (`AppliedStepView`); none ran, `not-applied`. */
+export function appliedViewOf(
+  outcome: DiagramCaptureOutcome | DiagramFoldCaptureOutcome | null
+): AppliedStepView {
+  switch (outcome?.status) {
+    case 'captured':
+      return outcome.changed ? 'applied' : 'same';
+    // Kept back (D10): the step keeps its picture, its record flagged as the Apply's undo step,
+    // said as a pose's is. Flagged so already, nothing was recorded.
+    case 'needs-attention':
+      return outcome.changed ? 'applied' : 'not-applied';
+    case 'view-refused':
+      return 'refused';
+    default:
+      return 'not-applied';
+  }
+}

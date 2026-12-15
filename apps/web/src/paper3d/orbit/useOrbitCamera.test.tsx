@@ -345,6 +345,45 @@ describe('useOrbitCamera orbit', () => {
     expect(said()).toEqual([true, false, true, false]);
   });
 
+  it('holds the drag while one it does not follow holds it, joined with its own, and says only when that changes', () => {
+    const onGesture = vi.fn<(active: boolean) => void>();
+    const { camera } = renderCamera({ onGesture });
+    const said = () => onGesture.mock.calls.map(([active]) => active);
+
+    act(() => camera().setOutsideHold(true));
+    expect(said()).toEqual([true]);
+    // Holding moves nothing: the gesture turns the camera through `setView`, as any owner from outside does.
+    expect(onView).not.toHaveBeenCalled();
+    act(() => camera().setOutsideHold(true));
+    expect(said()).toEqual([true]);
+    // The surface's drag and the ring's, begun and let go while it holds: still held.
+    act(() => {
+      camera().pointer.down(pointer());
+      camera().pointer.up(pointer());
+      camera().cube.onRollGesture?.(true);
+      camera().cube.onRollGesture?.(false);
+    });
+    expect(said()).toEqual([true]);
+    act(() => camera().setOutsideHold(false));
+    expect(said()).toEqual([true, false]);
+    // Its own drag held across the outside hold's coming and going: held until the last of them lets go.
+    act(() => {
+      camera().pointer.down(pointer({ pointerId: 2 }));
+      camera().setOutsideHold(true);
+      camera().setOutsideHold(false);
+    });
+    expect(said()).toEqual([true, false, true]);
+    act(() => {
+      camera().pointer.up(pointer({ pointerId: 2 }));
+    });
+    expect(said()).toEqual([true, false, true, false]);
+    // Unmounted while it holds: no release will come, so it lets go then.
+    act(() => camera().setOutsideHold(true));
+    act(() => root?.unmount());
+    root = null;
+    expect(said()).toEqual([true, false, true, false, true, false]);
+  });
+
   it('gives a turntable’s cube no ring to grab', () => {
     const { camera } = renderCamera({ turntable: { minPitch: -1, maxPitch: 0 } });
     expect(camera().cube.onRoll).toBeUndefined();

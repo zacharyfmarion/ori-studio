@@ -592,6 +592,51 @@ describe('DiagramLayersPanel', () => {
     expect('mirrored' in pleat()).toBe(false);
   });
 
+  it('keeps an arrow’s head full size however short it is with Constant Arrowhead Size — off on one saved before, on on one drawn now — each switch one undo step', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'p-1', kind: 'pleat-arrow', from: [0.6, 0.4], to: [0.66, 0.42], constantHead: true },
+        { id: 'w-1', kind: 'push-arrow', from: [0.1, 0.8], to: [0.4, 0.8] },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    const toggle = () =>
+      host!.querySelector<HTMLButtonElement>(
+        '[role="switch"][aria-label="Constant Arrowhead Size"]'
+      );
+    const arrow = (id: string) =>
+      annotations().find((annotation) => annotation.id === id) as Record<string, unknown>;
+    // Saved before the choice, with none: off, drawn as it always was.
+    act(() => row('Valley Fold Arrow').click());
+    expect(toggle()!.getAttribute('aria-checked')).toBe('false');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => toggle()!.click());
+    expect(arrow('a-1').constantHead).toBe(true);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change arrowhead');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'valley_arrow',
+      'constant_head',
+      'on'
+    );
+    // Switched off, it is unsaid again.
+    act(() => row('Pleat Arrow').click());
+    expect(toggle()!.getAttribute('aria-checked')).toBe('true');
+    act(() => toggle()!.click());
+    expect('constantHead' in arrow('p-1')).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'pleat_arrow',
+      'constant_head',
+      'off'
+    );
+    // A push arrow's head is its outline, sized with it: no such switch.
+    act(() => row('Push Arrow').click());
+    expect(toggle()).toBeNull();
+  });
+
   describe('equal divisions (Revision 2)', () => {
     function divided(more: Record<string, unknown> = {}) {
       const stepId = annotatedStep();

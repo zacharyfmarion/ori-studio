@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "Удалить выбранную аннотацию",
     "deleteSelectedDiagramNode": "Удалить выбранный узел",
     "deleteSelectedDiagramStep": "Удалить выбранный шаг",
+    "deleteSelectedDiagramSteps": "Удалить выбранные шаги",
     "deleteSelectedLineType": "Удалить выбранный тип линии...",
     "deleteSelectedTreeParts": "Удалить выбранные части дерева",
     "deselectAll": "Снять выделение",
@@ -240,6 +241,7 @@
     "redoNextDiagramEdit": "Повторить следующее изменение схемы",
     "redoNextFoldEdit": "Повторить следующее изменение последовательности складывания",
     "redoNextTreeEdit": "Повторить следующую правку дерева",
+    "redoToolEdit": "Повторить следующее изменение, сделанное текущим инструментом",
     "references": "Референсы",
     "relieveAllStrain": "Ослабить всё натяжение",
     "relieveStrain": "Ослабить натяжение",
@@ -270,6 +272,9 @@
     "scaleEdgeLengths": "Масштабировать длины рёбер...",
     "scaleSelectedEdgeLengths": "Масштабировать длины выбранных рёбер",
     "selectAll": "Выделить всё",
+    "selectAllDiagramSteps": "Выделить все шаги и перевороты",
+    "selectAllInStepsView": "«Выделить всё» работает в виде «Шаги»",
+    "selectAllNoDiagramSteps": "Сначала добавьте шаг в схему",
     "selectByIndex": "Выбрать по индексу...",
     "selectCirclesOrAuxLinesFirst": "Сначала выберите один или несколько кругов или вспомогательных линий",
     "selectCorridorFacets": "Выбрать грани коридора",
@@ -308,6 +313,7 @@
     "takeRotate": "Взять инструмент «Повернуть»: повернуть модель на часть оборота или на точный угол отдельным шагом",
     "toggleMountainValley": "Переключить гора/долина",
     "toggleSelectedMountainValleyLines": "Переключить выбранные горные и долинные линии",
+    "toolHeld": "Сначала завершите или отмените текущий инструмент",
     "treeEditsRequireTree": "Для правки дерева требуется документ дерева",
     "treeMaker4ExportRequiresTree": "Для экспорта TreeMaker 4 требуется документ дерева",
     "treeMaker5ExportRequiresTree": "Для экспорта TreeMaker 5 требуется документ дерева",
@@ -316,7 +322,8 @@
     "undoLastCpEdit": "Отменить последнюю правку паттерна складок",
     "undoLastDiagramEdit": "Отменить последнее изменение схемы",
     "undoLastFoldEdit": "Отменить последнее изменение последовательности складывания",
-    "undoLastTreeEdit": "Отменить последнюю правку дерева"
+    "undoLastTreeEdit": "Отменить последнюю правку дерева",
+    "undoToolEdit": "Отменить последнее изменение, сделанное текущим инструментом"
   },
   "close": "Закрыть",
   "colorField": {

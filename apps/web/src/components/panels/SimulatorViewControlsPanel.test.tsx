@@ -57,17 +57,15 @@ function slider(rendered: HTMLDivElement, label: string): HTMLInputElement {
 
 /** A section by its visible title. */
 function section(rendered: HTMLDivElement, title: string): HTMLElement {
-  const found = [...rendered.querySelectorAll<HTMLElement>('.collapsible-section')].find(
-    (element) => element.querySelector('.collapsible-section__title')?.textContent === title
+  const found = [...rendered.querySelectorAll<HTMLElement>('[data-collapsible-section]')].find(
+    (element) => element.querySelector('[data-section-title]')?.textContent === title
   );
   if (!found) throw new Error(`no section titled ${title}`);
   return found;
 }
 
 function toggle(rendered: HTMLDivElement, title: string): void {
-  const button = section(rendered, title).querySelector<HTMLButtonElement>(
-    '.collapsible-section__toggle'
-  );
+  const button = section(rendered, title).querySelector<HTMLButtonElement>('[data-section-toggle]');
   if (!button) throw new Error(`section ${title} is not collapsible`);
   act(() => {
     button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -247,9 +245,9 @@ describe('collapsible sections', () => {
       expect(element.hasAttribute('data-open')).toBe(false);
       expect(element.querySelectorAll('[data-field-row]')).toHaveLength(0);
     }
-    // Render stays open: it is the one people came for. Asserted on the toggle
-    // class rather than on aria-expanded, which a control inside it may carry.
-    expect(section(rendered, 'Render').querySelector('.collapsible-section__toggle')).toBeNull();
+    // Render stays open: it is the one people came for. Asserted on the toggle's
+    // data attribute rather than on aria-expanded, which a control inside it may carry.
+    expect(section(rendered, 'Render').querySelector('[data-section-toggle]')).toBeNull();
   });
 
   it('reveals a section’s controls when opened, and hides them again', () => {
@@ -350,7 +348,7 @@ describe('collapsible sections', () => {
   // and the export dialog is the only place that edits them.
   it('offers no Export group, which is the export dialog’s to edit', () => {
     const rendered = render();
-    const titles = [...rendered.querySelectorAll('.collapsible-section__title')].map(
+    const titles = [...rendered.querySelectorAll('[data-section-title]')].map(
       (title) => title.textContent
     );
     expect(titles).toEqual(['Render', 'Paper', 'Creases', 'Material', 'Solver']);

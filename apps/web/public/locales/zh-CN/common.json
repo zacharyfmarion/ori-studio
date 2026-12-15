@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "删除所选标注",
     "deleteSelectedDiagramNode": "删除所选节点",
     "deleteSelectedDiagramStep": "删除所选步骤",
+    "deleteSelectedDiagramSteps": "删除所有所选步骤",
     "deleteSelectedLineType": "删除所选线型...",
     "deleteSelectedTreeParts": "删除所选树部件",
     "deselectAll": "取消全选",
@@ -240,6 +241,7 @@
     "redoNextDiagramEdit": "重做下一次图解编辑",
     "redoNextFoldEdit": "重做折叠序列的下一次更改",
     "redoNextTreeEdit": "重做下一步树编辑",
+    "redoToolEdit": "重做用当前工具所做的下一步更改",
     "references": "参考",
     "relieveAllStrain": "缓解所有张力",
     "relieveStrain": "缓解张力",
@@ -270,6 +272,9 @@
     "scaleEdgeLengths": "缩放边长...",
     "scaleSelectedEdgeLengths": "缩放所选边长",
     "selectAll": "全选",
+    "selectAllDiagramSteps": "选择所有步骤和翻转",
+    "selectAllInStepsView": "全选在步骤视图中可用",
+    "selectAllNoDiagramSteps": "请先向图解添加一个步骤",
     "selectByIndex": "按索引选择...",
     "selectCirclesOrAuxLinesFirst": "请先选择一个或多个圆或辅助线",
     "selectCorridorFacets": "选择走廊面",
@@ -308,6 +313,7 @@
     "takeRotate": "使用旋转工具：将模型旋转一部分圈数或精确角度，作为单独的一步",
     "toggleMountainValley": "切换山折/谷折",
     "toggleSelectedMountainValleyLines": "切换所选山折和谷折线",
+    "toolHeld": "请先完成或取消当前工具",
     "treeEditsRequireTree": "编辑树需要树文档",
     "treeMaker4ExportRequiresTree": "导出 TreeMaker 4 需要树文档",
     "treeMaker5ExportRequiresTree": "导出 TreeMaker 5 需要树文档",
@@ -316,7 +322,8 @@
     "undoLastCpEdit": "撤销上一步折痕图编辑",
     "undoLastDiagramEdit": "撤销上一次图解编辑",
     "undoLastFoldEdit": "撤销折叠序列的上一次更改",
-    "undoLastTreeEdit": "撤销上一步树编辑"
+    "undoLastTreeEdit": "撤销上一步树编辑",
+    "undoToolEdit": "撤销用当前工具所做的上一步更改"
   },
   "close": "关闭",
   "colorField": {

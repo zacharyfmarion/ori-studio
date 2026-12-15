@@ -10,8 +10,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import type { FoldCpJumpOp, FoldSequenceDocument } from '../document/foldSequenceDocument';
 import type {
+  FoldCpJumpOp,
+  FoldPaperSide,
+  FoldSequenceDocument,
+} from '../document/foldSequenceDocument';
+import type {
+  FoldCollapseRefusalBody,
   FoldImportHeldMove,
   FoldImportLayerOpening,
   FoldImportOpened,
@@ -21,7 +26,8 @@ import type {
 } from '../engine/foldEngineIoWire';
 import type { FoldEngineOutcome, FoldEngineRefused, FoldScene } from '../engine/foldEngineWire';
 import { FOLD_MAX_FACES } from '../foldFaceCap';
-import { createFoldSession, type FoldSession } from '../session/foldSession';
+import { createFoldSession, type FoldLandedStep, type FoldSession } from '../session/foldSession';
+import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import {
   fakeFoldEngine,
   inProcessFoldRuntime,
@@ -57,7 +63,8 @@ interface FakeIo {
 interface FakeIoOptions {
   orders?: number[];
   truncated?: boolean;
-  refuse?: FoldImportRefusalCode;
+  /** An import's own refusal: a Collapse's carry fields an import never names. */
+  refuse?: Exclude<FoldImportRefusalCode, FoldCollapseRefusalBody['code']>;
   /** The sheet an empty target adopts. */
   paper?: FoldImportOpened['paper'];
   /** The engine can't open an import onto the Layer order dialog's faces. */
@@ -194,8 +201,8 @@ function fakeIo({
           ...(onSheet(import_.parent) ? { held: PIN } : {}),
         };
       },
-      importTurn(handle: number, turnDeg: number) {
-        calls.push(`importTurn:${turnDeg}`);
+      importTurn(handle: number, turnDeg: number, side?: FoldPaperSide) {
+        calls.push(`importTurn:${turnDeg}${side ? `:${side}` : ''}`);
         if (!held.has(handle)) throw { code: 'unknown_import', message: 'gone' };
         return { side: 'back' as const, turn_deg: turnDeg };
       },
@@ -206,7 +213,7 @@ function fakeIo({
         moved?: FoldImportHeldMove
       ) {
         const pin = moved
-          ? `:held:${moved.spot.join(',')}:${moved.turnDeg}:${moved.startingFaceId}`
+          ? `:held:${moved.spot.join(',')}:${moved.turnDeg}:${moved.startingFaceId}${moved.side ? `:${moved.side}` : ''}`
           : '';
         calls.push(`importPickLayerOrder:${digest}:${[...relations].join(',')}${pin}`);
         const import_ = opened.get(handle);
@@ -269,7 +276,9 @@ function setup(
   chooseLayerOrder?: (
     ask: FoldImportLayerOrderAsk,
     signal: AbortSignal
-  ) => Promise<FoldImportLayerOrderAnswer>
+  ) => Promise<FoldImportLayerOrderAnswer>,
+  /** The insert a pattern landed part way goes in by; the session's own by default. */
+  insertLanded?: (landed: FoldLandedStep) => Promise<FoldInsertOutcome>
 ) {
   const engines: FakeIo[] = [];
   const make = fakeIo(io);
@@ -302,6 +311,7 @@ function setup(
     onRefused: refused,
     onHeldFaceChanged: heldChanged,
     ...(chooseLayerOrder ? { chooseLayerOrder, prefetchLayerOrder: prefetched } : {}),
+    ...(insertLanded ? { insertLanded } : {}),
   });
   flows.push(flow);
   return {
@@ -325,7 +335,159 @@ const FILE: FoldImportRequest = {
   source: { format: 'cp', text: '1 0 0 1 1' },
 };
 
+/** An insert held until the test answers it: what it was handed, and the way to answer. */
+function heldInsert() {
+  const handed: FoldLandedStep[] = [];
+  let answer: (outcome: FoldInsertOutcome) => void = () => undefined;
+  const insertLanded = vi.fn(
+    (landed: FoldLandedStep) =>
+      new Promise<FoldInsertOutcome>((resolve) => {
+        handed.push(landed);
+        answer = resolve;
+      })
+  );
+  return { insertLanded, handed, answer: (outcome: FoldInsertOutcome) => answer(outcome) };
+}
+
+/** An insert the session wrote, its refold clean. */
+const insertedAs = (stepId: string): FoldInsertOutcome => ({
+  status: 'inserted',
+  stepId,
+  fingerprint: 'fs1:x',
+  report: {
+    path: { broken: null, differs: [], unchecked: [], stopsAt: null },
+    offPath: { brokenBranches: 0, differsBranches: 0, uncheckedBranches: 0 },
+    total: 1,
+  },
+});
+
 describe('Import CP’s flow', () => {
+  it('puts a pattern in before the next step at a step that is not the tip, as it landed, stepping aside while it refolds (fold-insert-step D8)', async () => {
+    const held = heldInsert();
+    const { flow, source, io, imported, session } = setup(
+      sequenceOf([step('a', null), step('b', 'a')]),
+      'a',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      held.insertLanded
+    );
+    // The open ends with the insert, which waits on its refold and review.
+    const opened = flow.open(FILE);
+    await settle();
+    expect(held.insertLanded).toHaveBeenCalledOnce();
+    // Landed after the step on screen, as an appended one is: the session folds the steps after it again.
+    const [landed] = held.handed;
+    expect(landed).toMatchObject({
+      parent: session.store.getState().nodes.get('a')!.state,
+      op: { kind: 'cp-jump', origin: 'cp' },
+    });
+    expect(io().calls).toEqual(['importCp:after', 'importPick:']);
+    expect(flow.store.getState()).toMatchObject({ phase: 'inserting', request: FILE });
+    held.answer(insertedAs('x'));
+    await opened;
+    expect(flow.store.getState()).toMatchObject({ phase: 'done', stepId: 'x', origin: 'cp' });
+    // Written: the import the engine held is let go.
+    expect(io().calls).toEqual(['importCp:after', 'importPick:', 'releaseImports:101']);
+    expect(imported).toHaveBeenCalledExactlyOnceWith('cp', 'insert', { state: 'flat' });
+    // Nothing appended: the session's insert wrote the step.
+    expect(source.commits).toEqual([]);
+  });
+
+  it('is done when the insert failed and Insert anyway made the pattern the last step (D9)', async () => {
+    const held = heldInsert();
+    const { flow, io, imported, source } = setup(
+      sequenceOf([step('a', null), step('b', 'a')]),
+      'a',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      held.insertLanded
+    );
+    const opened = flow.open(FILE);
+    await settle();
+    // The refold could not write the steps after it: nothing it found to report.
+    held.answer({ status: 'inserted', stepId: 'x', fingerprint: 'fs1:x', report: null });
+    await opened;
+    expect(flow.store.getState()).toMatchObject({ phase: 'done', stepId: 'x', origin: 'cp' });
+    expect(io().calls).toEqual(['importCp:after', 'importPick:', 'releaseImports:101']);
+    expect(imported).toHaveBeenCalledExactlyOnceWith('cp', 'insert', { state: 'flat' });
+    expect(source.commits).toEqual([]);
+  });
+
+  it('ends where the insert asked and was cancelled, and says why where it could not go in', async () => {
+    const cancelled = heldInsert();
+    const one = setup(
+      sequenceOf([step('a', null), step('b', 'a')]),
+      'a',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      cancelled.insertLanded
+    );
+    const first = one.flow.open(FILE);
+    await settle();
+    cancelled.answer({ status: 'cancelled', by: 'user', during: 'review' });
+    await first;
+    // Cancelled in the insert's own dialog: Import CP closes, nothing written.
+    expect(one.flow.store.getState()).toEqual({ phase: 'idle' });
+    expect(one.source.commits).toEqual([]);
+
+    const locked = heldInsert();
+    const two = setup(
+      sequenceOf([step('a', null), step('b', 'a')]),
+      'a',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      locked.insertLanded
+    );
+    const second = two.flow.open(FILE);
+    await settle();
+    locked.answer({ status: 'blocked', code: 'insert_locked_later' });
+    await second;
+    expect(two.flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { kind: 'local', code: 'locked' },
+    });
+    const state = two.flow.store.getState();
+    if (state.phase !== 'refused') throw new Error('not refused');
+    const t = ((_key: string, english: string) => english) as unknown as TFunction;
+    expect(foldImportNotice(t, state.refusal, { searchLonger: vi.fn() })).toMatchObject({
+      text: 'A later step is from a newer Ori Studio, so nothing can go in before it.',
+      actions: [],
+    });
+  });
+
+  it('updates a Collapse from its source pattern in place, wherever its step is', async () => {
+    const replace = vi.fn(
+      (_landed: import('../engine/foldEngineIoWire').FoldImportFingerprinted) => true
+    );
+    const link = { documentId: 'crease-pattern', revision: 'revision-1' };
+    const { flow, source } = setup(
+      sequenceOf([step('a', null), step('b', 'a'), step('c', 'b')]),
+      'b',
+      {},
+      undefined,
+      async () => ({
+        source: { format: 'fold', text: '{}' },
+        link,
+        current: () => true,
+        at: 'a',
+        replace,
+      })
+    );
+    await flow.open({ kind: 'project-cp', stepId: 'b' });
+    await settle();
+    expect(flow.store.getState()).toMatchObject({ phase: 'done', stepId: 'b' });
+    expect(replace).toHaveBeenCalledOnce();
+    expect(source.commits).toHaveLength(0);
+  });
+
   it('holds the engine while it lives, and lets it go with every import it held', async () => {
     const { flow, runtime, io } = setup(sequenceOf([step('a', null)]), 'a', { orders: [2] });
     expect(runtime.holders()).toBe(1);
@@ -875,27 +1037,49 @@ describe('a spot picked in Edit, on Import CP (hold-still-face, build decision 1
     await empty.flow.open({ kind: 'edit-folded-figure' });
     await settle();
     expect(empty.io().targets).toEqual([{ kind: 'empty', startSide: 'front', held }]);
-    // A branch from the sheet commits with no sheet to adopt, so the fake engine's summary will do.
-    const branch = setup(sequenceOf([step('a', null)]), null, {}, async () => ({
-      scene: figure,
-      held,
-    }));
-    await branch.flow.open({ kind: 'edit-folded-figure' });
-    await settle();
-    expect(branch.io().targets).toEqual([{ kind: 'after', state: expect.any(Number), held }]);
-    expect(branch.source.commits[0]?.op).toMatchObject({
-      origin: 'edit_folded_figure',
-      heldAt: held,
-    });
   });
 
-  it('goes with an import onto the sheet of a sequence: a branch from it, or an update of its first step', async () => {
-    const branch = setup(sequenceOf([step('a', null)]), null, {}, undefined, async () => cp);
-    await branch.flow.open({ kind: 'project-cp' });
+  it('goes in before the first step from the sheet of a sequence with steps, holding the face: no step starts a branch (fold-insert-step D8)', async () => {
+    const project = heldInsert();
+    const branch = setup(
+      sequenceOf([step('a', null)]),
+      null,
+      {},
+      undefined,
+      async () => cp,
+      undefined,
+      project.insertLanded
+    );
+    const linked = branch.flow.open({ kind: 'project-cp' });
     await settle();
     expect(branch.io().targets).toEqual([{ kind: 'after', state: expect.any(Number), held }]);
-    expect(branch.source.commits[0]).toMatchObject({ parent: null, op: { heldAt: held } });
+    expect(project.handed[0]?.op).toMatchObject({ origin: 'project_cp', heldAt: held });
+    expect(branch.flow.store.getState()).toMatchObject({ phase: 'inserting' });
+    project.answer(insertedAs('x'));
+    await linked;
+    expect(branch.flow.store.getState()).toMatchObject({ phase: 'done', stepId: 'x' });
+    expect(branch.source.commits).toEqual([]);
 
+    const figured = heldInsert();
+    const figure_ = setup(
+      sequenceOf([step('a', null)]),
+      null,
+      {},
+      async () => ({ scene: figure, held }),
+      undefined,
+      undefined,
+      figured.insertLanded
+    );
+    const fromEdit = figure_.flow.open({ kind: 'edit-folded-figure' });
+    await settle();
+    expect(figured.handed[0]?.op).toMatchObject({ origin: 'edit_folded_figure' });
+    figured.answer(insertedAs('y'));
+    await fromEdit;
+    expect(figure_.flow.store.getState()).toMatchObject({ phase: 'done', stepId: 'y' });
+    expect(figure_.source.commits).toEqual([]);
+  });
+
+  it('goes with an update of a sequence’s first step, in place, from the sheet', async () => {
     const replace = vi.fn(
       (_landed: import('../engine/foldEngineIoWire').FoldImportFingerprinted) => true
     );
@@ -1059,6 +1243,52 @@ describe('Import CP’s order chosen in the Layer order dialog (row H10)', () =>
         'releaseImports:101',
       ]);
       // One step, as ever: no rotate step after it.
+      expect(source.commits).toHaveLength(1);
+    }
+  );
+
+  it.each([
+    [
+      'an Apply',
+      { kind: 'applied', relations: PICKED, digest: DIGEST, side: 'front' },
+      'importTurn:90:front',
+      `importPickLayerOrder:${DIGEST}:3,1,4,1`,
+    ],
+    [
+      'an Apply that only turned it over',
+      { kind: 'unchanged', side: 'front' },
+      'importTurn:90:front',
+      'importPick:0,0',
+    ],
+    [
+      'an Apply that turned it and turned it over',
+      { kind: 'unchanged', turnDeg: 120, side: 'front' },
+      'importTurn:120:front',
+      'importPick:0,0',
+    ],
+  ] as const)(
+    'turns the import over to the side the dialog showed before it lands, at the dialog’s turn or the look’s: %s',
+    async (_what, answer, turn, pick) => {
+      const { choose } = dialog(answer);
+      const { flow, source, io } = setup(
+        sequenceOf([step('a', null)]),
+        'a',
+        { orders: [3, 2] },
+        undefined,
+        undefined,
+        choose
+      );
+      await flow.open(FILE);
+      await settle(10);
+      expect(flow.store.getState()).toMatchObject({ phase: 'done' });
+      expect(io().calls).toEqual([
+        'importCp:after',
+        'importLayerOpening:0,0',
+        turn,
+        pick,
+        'releaseImports:101',
+      ]);
+      // One step, as ever: no Turn over step after it.
       expect(source.commits).toHaveLength(1);
     }
   );
@@ -1334,7 +1564,28 @@ describe('Import CP’s Hold still pin, in the Layer order dialog (hold-still-fa
     expect(heldChanged).toHaveBeenCalledExactlyOnceWith(true);
   });
 
-  it('offers the pin on a branch from the sheet too, and counts a face on the same side as no side change', async () => {
+  it('hands the side the dialog showed to the pick with the turn, in the new face’s terms', async () => {
+    const { choose } = dialog({
+      kind: 'applied',
+      relations: PICKED,
+      digest: DIGEST,
+      turnDeg: 270,
+      side: 'back',
+      held: HELD,
+    });
+    const { flow, io } = setup(null, null, { orders: [3, 2] }, undefined, undefined, choose);
+    await flow.open(FILE);
+    await settle(10);
+    expect(flow.store.getState()).toMatchObject({ phase: 'done', origin: 'cp' });
+    expect(io().calls).toEqual([
+      'importCp:empty',
+      'importLayerOpening:0,0',
+      `importPickLayerOrder:${DIGEST}:3,1,4,1:held:12.5,-40:270:4:back`,
+      'releaseImports:101',
+    ]);
+  });
+
+  it('counts a face picked on the same side as no side change', async () => {
     const { choose, asks } = dialog({
       kind: 'applied',
       relations: PICKED,
@@ -1343,7 +1594,7 @@ describe('Import CP’s Hold still pin, in the Layer order dialog (hold-still-fa
       held: { ...HELD, sideChanged: false },
     });
     const { flow, source, heldChanged } = setup(
-      sequenceOf([step('a', null)]),
+      null,
       null,
       { orders: [2] },
       undefined,
@@ -1447,6 +1698,61 @@ describe('Import CP of several files, through the flow (foldImportQueue)', () =>
     await flow.open(SAMPLE);
     await settle();
     expect(source.batches).toEqual([5, undefined]);
+  });
+
+  it('imports no file of several at a step that is not the tip, pausing on the first with why: one step goes in at a time (fold-insert-step D5)', async () => {
+    const insert = heldInsert();
+    const { flow, source, io } = setup(
+      sequenceOf([step('a', null), step('b', 'a')]),
+      'a',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      insert.insertLanded
+    );
+    const queue = createFoldImportQueue({ flow });
+    queue.start(['1.cp', '2.cp'].map(cp), 'drop');
+    await settle(30);
+    expect(queue.store.getState()).toMatchObject({ status: 'paused', index: 0, imported: 0 });
+    expect(flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { kind: 'local', code: 'several_part_way' },
+    });
+    const state = flow.store.getState();
+    if (state.phase !== 'refused') throw new Error('not refused');
+    const t = ((_key: string, english: string) => english) as unknown as TFunction;
+    expect(foldImportNotice(t, state.refusal, { searchLonger: vi.fn() })).toMatchObject({
+      title: 'One file at a time here',
+      text: 'Part way through the sequence, crease patterns go in one at a time. Import one file, or go to the last step to import several.',
+    });
+    // Nothing read into the engine, nothing put in.
+    expect(io().calls).toEqual([]);
+    expect(insert.insertLanded).not.toHaveBeenCalled();
+    expect(source.commits).toEqual([]);
+    queue.dispose();
+  });
+
+  it('puts one file in part way as one import, no batch (fold-insert-step D8)', async () => {
+    const insert = heldInsert();
+    const { flow } = setup(
+      sequenceOf([step('a', null), step('b', 'a')]),
+      'a',
+      {},
+      undefined,
+      undefined,
+      undefined,
+      insert.insertLanded
+    );
+    const queue = createFoldImportQueue({ flow });
+    queue.start(['1.cp'].map(cp), 'drop');
+    await settle(30);
+    expect(insert.insertLanded).toHaveBeenCalledOnce();
+    expect(insert.handed[0]).not.toHaveProperty('batch');
+    insert.answer(insertedAs('x'));
+    await settle(30);
+    expect(queue.store.getState()).toMatchObject({ status: 'finished', imported: 1 });
+    queue.dispose();
   });
 
   it('imports each file as a step after the one before, all in one batch, the cursor on the last', async () => {

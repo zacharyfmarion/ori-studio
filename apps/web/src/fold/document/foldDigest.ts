@@ -16,13 +16,21 @@
  *
  * Both go through `keyDigest`, the digest the project file's other
  * fingerprints share, prefixed with the algorithm's name so a stored value
- * can be told apart from one a later build would produce.
+ * can be told apart from one a later build would produce. `fh1` carries its
+ * streams on from the parent's path, memoised per node, so a replay hashes
+ * each step once rather than every path from the sheet.
  *
  * Pure: no React, no store, no engine.
  */
 
 import { isRecord } from '../../lib/documentFile';
-import { keyDigest } from '../../lib/keyDigest';
+import {
+  KEY_DIGEST_EMPTY,
+  keyDigest,
+  keyDigestAfter,
+  keyDigestOf,
+  type KeyDigestStream,
+} from '../../lib/keyDigest';
 import {
   isLockedStep,
   type FoldPaper,
@@ -86,9 +94,46 @@ export function foldStepKey(node: FoldStepNode): string {
   return key;
 }
 
-/** The `fh1` of a path from the sheet — the sheet's own for an empty one — on `paper`. */
+const SHEET_STREAMS = new WeakMap<FoldPaper, KeyDigestStream>();
+
+/** The digest's streams after the paper's key, where every path on `paper` begins. Memoised on the paper. */
+function sheetStream(paper: FoldPaper): KeyDigestStream {
+  let stream = SHEET_STREAMS.get(paper);
+  if (stream === undefined) {
+    stream = keyDigestAfter(KEY_DIGEST_EMPTY, foldPaperKey(paper));
+    SHEET_STREAMS.set(paper, stream);
+  }
+  return stream;
+}
+
+const STEP_STREAMS = new WeakMap<
+  FoldStepNode,
+  { readonly from: KeyDigestStream; readonly stream: KeyDigestStream }
+>();
+
+/**
+ * The streams after `node`'s key, carried on `from` the path before it.
+ * Memoised on the node for as long as it follows the same streams: a step
+ * rewritten in place, or a new paper, starts every step after it again.
+ */
+function stepStream(from: KeyDigestStream, node: FoldStepNode): KeyDigestStream {
+  const known = STEP_STREAMS.get(node);
+  if (known?.from === from) return known.stream;
+  const stream = keyDigestAfter(from, foldStepKey(node));
+  STEP_STREAMS.set(node, { from, stream });
+  return stream;
+}
+
+/**
+ * The `fh1` of a path from the sheet — the sheet's own for an empty one — on
+ * `paper`: the digest of the paper's key and every step's in turn, each
+ * carried on from the path before it, so a step is hashed once however many
+ * paths run through it.
+ */
 export function foldPathDigest(paper: FoldPaper, path: readonly FoldStepNode[]): FoldPathDigest {
-  return keyDigest([foldPaperKey(paper), ...path.map(foldStepKey)], PATH_PREFIX) as FoldPathDigest;
+  let stream = sheetStream(paper);
+  for (const node of path) stream = stepStream(stream, node);
+  return keyDigestOf(stream, PATH_PREFIX) as FoldPathDigest;
 }
 
 /** The `fh1` of node `id` of `document`; null for no such node. */

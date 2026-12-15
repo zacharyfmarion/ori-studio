@@ -49,6 +49,14 @@ describe('a modal frame', () => {
     expect(byRole(dialog(), 'button', 'Close Layer order')).toBeDefined();
   });
 
+  it('has no description unless given one, and then the element it names', () => {
+    render();
+    expect(dialog().hasAttribute('aria-describedby')).toBe(false);
+    render({ describedBy: 'what-it-asks', children: <p id="what-it-asks">Step 3 changes.</p> });
+    expect(dialog().getAttribute('aria-describedby')).toBe('what-it-asks');
+    expect(document.getElementById('what-it-asks')?.textContent).toBe('Step 3 changes.');
+  });
+
   it('takes focus as it opens, and gives it back to the opener as it closes', () => {
     const opener = document.createElement('button');
     document.body.append(opener);

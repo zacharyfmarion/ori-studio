@@ -137,7 +137,9 @@ impl ImportedSpatial {
             creases: parts.creases,
             faces: parts.faces,
             marks: parts.marks,
+            // Seen face-on: a turn after an import is a step of its own.
             view: parts.view,
+            tilt: None,
             step: parts.step,
             open,
             order: SideOrder::new(),

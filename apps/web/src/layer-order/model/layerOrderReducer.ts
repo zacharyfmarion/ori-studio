@@ -67,6 +67,7 @@ import {
   type LayerOrderLimits,
   type LayerPosition,
   type LayerPreviewFacts,
+  type LayerSide,
   type LayerStacks,
   type LayerStepBy,
   type LayerVerb,
@@ -89,6 +90,7 @@ import {
   previewedHold,
   sameHeld,
   sameTurn,
+  seenSide,
 } from './layerOrderHold';
 import {
   rowGroupByKey,
@@ -1801,6 +1803,7 @@ function apply(
     type: 'apply',
     result: unchanged ? { kind: 'no_change' } : { kind: 'changed', constraints, keepCarried, held },
     turnDeg: held ? held.turnDeg : appliedTurn(state),
+    side: appliedSide(state),
   });
   effects.push({ type: 'track', fact: closedFact(state, unchanged ? 'unchanged' : 'applied', at) });
   return { ...state, phase: { kind: 'closed', outcome: 'applied' } };
@@ -1859,4 +1862,20 @@ function turnedBy(state: LayerOrderDialogState, direction: LayerTurnDirection): 
 export function appliedTurn(state: LayerOrderDialogState): number | null {
   const moved = wrapTurn(state.view.turnDeg - state.hostTurn.deg);
   return moved > 1e-6 && moved < 360 - 1e-6 ? state.view.turnDeg : null;
+}
+
+/**
+ * The side the folded pane shows at Apply when it is not the side the host
+ * showed the paper from (`look.side`), else null
+ * (`implementation-plans/fold-import-dialog-side.md`). With a hold the pin
+ * moved, the side as the Side control reads it, in the new fold's terms
+ * (`seenSide`), when it is not that fold's rest side.
+ */
+export function appliedSide(state: LayerOrderDialogState): LayerSide | null {
+  const { hold } = state;
+  if (hold && heldMoveOf(state)) {
+    const seen = seenSide(state);
+    return seen === hold.restSide ? null : seen;
+  }
+  return state.view.side === state.hostTurn.side ? null : state.view.side;
 }

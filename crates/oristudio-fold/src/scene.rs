@@ -66,8 +66,11 @@
 //! `faces`, `subfaces`, `face_transforms`, `aux_lines` and the crease marks'
 //! `pieces` — is left empty, so a flat painter draws nothing rather than a
 //! plausible wrong picture; the sheet, the view, the crease pattern, the
-//! lineage and the crease marks are as a flat state's. A flat state's scene
-//! has no `spatial`, and serializes as it did before the field was there.
+//! lineage and the crease marks are as a flat state's. Its `view` also
+//! carries the state's tilt of its home camera when it has one
+//! ([`HomeView`], from a `rotate-3d` step); a view with none serializes as a
+//! flat state's. A flat state's scene has no `spatial`, and serializes as it
+//! did before the field was there.
 
 use oristudio_geometry::convex;
 use oristudio_layer_order::OrderTable;
@@ -80,7 +83,7 @@ use crate::isometry::Isometry;
 use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Letter, VertexId, opposite};
 use crate::sheet::Sheet;
 use crate::state::{State, sort_top_first};
-use crate::view::View;
+use crate::view::{HomeView, View};
 
 type Point = [f64; 2];
 
@@ -131,7 +134,9 @@ pub struct FoldScene {
     pub sheet_points: Vec<ScenePoint>,
     /// [`FOLD_SCENE_SCHEMA`].
     pub fold_schema: u32,
-    pub view: View,
+    /// The view, and a 3D state's tilt of its home camera when it has one
+    /// ([`HomeView`]); `flipped` and `view_transform` are the view's alone.
+    pub view: HomeView,
     /// Model frame to scene.
     pub view_transform: Isometry,
     /// Per face, sheet to scene.
@@ -284,7 +289,7 @@ impl FoldScene {
             aux_lines: Vec::new(),
             sheet_points: vertices.iter().map(|&p| p.into()).collect(),
             fold_schema: FOLD_SCENE_SCHEMA,
-            view,
+            view: view.into(),
             view_transform: view.transform(),
             face_transforms: Vec::new(),
             creases: creases

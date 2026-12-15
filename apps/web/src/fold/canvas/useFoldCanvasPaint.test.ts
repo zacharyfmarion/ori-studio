@@ -6,7 +6,11 @@ import { FOLD_SHEET_KEY } from '../document/foldStepTree';
 import type { FoldPlacedScene, FoldScene, FoldStateSummary } from '../engine/foldEngineWire';
 import { bookScene, flatSquareScene } from './foldCanvas.fixtures';
 import { foldPickIndex } from './foldPicking';
-import { FOLD_PANE_DISPLAY_DEFAULT, foldedDisplayOffset } from './foldPaneScenes';
+import {
+  FOLD_PANE_DISPLAY_DEFAULT,
+  foldedDisplayOffset,
+  type FoldPendingCreases,
+} from './foldPaneScenes';
 import {
   foldedPreviewScene,
   foldedFormKey,
@@ -85,10 +89,22 @@ describe('Rotate’s preview on the panes', () => {
     view_transform: [0, -1, 0, 1, 0, 0],
   };
 
-  function paintOf(preview: FoldToolPreview, shown: FoldStateView = view): FoldCanvasPaint {
+  function paintOf(
+    preview: FoldToolPreview,
+    shown: FoldStateView = view,
+    pending: FoldPendingCreases | null = null
+  ): FoldCanvasPaint {
     let painted: FoldCanvasPaint | null = null;
     function Probe() {
-      const paint = useFoldCanvasPaint(shown, preview, FOLD_PANE_DISPLAY_DEFAULT, [], null);
+      const paint = useFoldCanvasPaint(
+        shown,
+        preview,
+        FOLD_PANE_DISPLAY_DEFAULT,
+        [],
+        null,
+        null,
+        pending
+      );
       useEffect(() => {
         painted = paint;
       });
@@ -158,5 +174,18 @@ describe('Rotate’s preview on the panes', () => {
     const landedPlaced = { scene: placed, summary: view.summary!, added: new Set([6]) };
     const lines = paintOf({ ...idle, landedPlaced }, settled).creasePattern.lines!;
     expect(lines.instruction.map((line) => line.letter)).toEqual(['valley']);
+  });
+
+  it('draws the step’s own creases as the pattern while Collapse is in hand, before anything is set', () => {
+    // A fold step's own valley is its instruction...
+    const own = { ...view, since: 0, imported: false } as FoldStateView;
+    expect(paintOf(idle, own).creasePattern.lines!.instruction.map((line) => line.letter)).toEqual([
+      'valley',
+    ]);
+    // ...but beside Collapse, nothing set yet, it would read as a crease set: it is drawn as the pattern is.
+    const nothingSet: FoldPendingCreases = { folded: [], creasePattern: [], overLanded: true };
+    const lines = paintOf(idle, own, nothingSet).creasePattern.lines!;
+    expect(lines.instruction).toEqual([]);
+    expect(lines.creases.map((line) => line.color)).toContain('Blue2');
   });
 });

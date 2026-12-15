@@ -18,6 +18,12 @@
 //! - **The flap**: its *top layer* is the petal's face grown across flat
 //!   creases that reach below H; its folded creases to the rest that reach
 //!   below H are its closed edges, which H meets at its two ends PL and PR.
+//!   A folded crease that lies below H and runs along neither end's closed
+//!   edge is a wrap, not a closed edge: there the top layer folds round the
+//!   paper under it. A corner folded up and then squashed with the paper
+//!   under it is wrapped so, on the corner's fold, which runs across the
+//!   flap below H. The wrapped paper lifts with the top layer, so the top
+//!   layer grows across wraps too, its plies folding on the one kite.
 //!   The *second layer* is the paper across the closed edges, grown the same
 //!   way — at each end, the paper across that end's closed edge, and each
 //!   end's kite crease folds its own paper alone. On the bird and frog bases
@@ -564,7 +570,7 @@ impl State {
             }
             (0..faces.len()).filter(|&f| seen[f]).collect()
         };
-        let top = grow(&[p]);
+        let mut top = grow(&[p]);
         let misses = top
             .iter()
             .all(|&f| faces[f].ring.iter().all(|v| depth(images[v.index()]) > TOL));
@@ -576,6 +582,86 @@ impl State {
             }
             .into());
         }
+
+        // The closed edges of a top layer: its folded creases to other
+        // paper that reach below H, each with the end of H it meets H at,
+        // where it does. H's ends are where it meets them, each with the
+        // direction its closed edge runs below H from there.
+        let point_of = |k: usize| creases[k].vertices.map(|v| images[v.index()]);
+        let closed_edges = |top: &[usize]| {
+            let in_top = |f: usize| top.binary_search(&f).is_ok();
+            let mut closed: Vec<(usize, usize)> = Vec::new();
+            for &f in top {
+                for &k in &topology.face_creases[f] {
+                    if let (CreaseKind::Folded(_), Some(g)) =
+                        (creases[k].kind, topology.across(k, f))
+                        && !in_top(g)
+                        && reaches(k)
+                    {
+                        closed.push((k, g));
+                    }
+                }
+            }
+            let mut ends: Vec<(Point, Point)> = Vec::new();
+            let mut end_of: Vec<Option<usize>> = Vec::with_capacity(closed.len());
+            for &(k, _) in &closed {
+                let [x, y] = point_of(k);
+                let (dx, dy) = (depth(x), depth(y));
+                let (end, low) = if dx.abs() <= TOL {
+                    (x, y)
+                } else if dy.abs() <= TOL {
+                    (y, x)
+                } else if dx * dy < 0.0 {
+                    let t = dx / (dx - dy);
+                    let end = [x[0] + t * (y[0] - x[0]), x[1] + t * (y[1] - x[1])];
+                    (end, if dx > 0.0 { x } else { y })
+                } else {
+                    end_of.push(None);
+                    continue;
+                };
+                let Some(run) = unit([low[0] - end[0], low[1] - end[1]]) else {
+                    end_of.push(None);
+                    continue;
+                };
+                end_of.push(Some(match ends.iter().position(|&(e, _)| close(e, end)) {
+                    Some(i) => i,
+                    None => {
+                        ends.push((end, run));
+                        ends.len() - 1
+                    }
+                }));
+            }
+            (closed, end_of, ends)
+        };
+        // Whether closed edge `k` lies on the line of end `e`'s closed edge.
+        let on_line = |ends: &[(Point, Point)], k: usize, e: usize| {
+            let (end, run) = ends[e];
+            Line::from_point_direction(end, run)
+                .is_some_and(|l| point_of(k).iter().all(|&p| l.distance_to_point(p) <= TOL))
+        };
+        // A folded crease that meets H nowhere and lies on neither end's
+        // closed edge's line wraps the top layer round the paper under it
+        // (see the module docs): that paper is the top layer's too.
+        let (closed, end_of, ends) = loop {
+            let (closed, end_of, ends) = closed_edges(&top);
+            let wrapped: Vec<usize> = if ends.len() == 2 {
+                closed
+                    .iter()
+                    .zip(&end_of)
+                    .filter(|&(&(k, _), end)| {
+                        end.is_none() && !on_line(&ends, k, 0) && !on_line(&ends, k, 1)
+                    })
+                    .map(|(&(_, g), _)| g)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if wrapped.is_empty() {
+                break (closed, end_of, ends);
+            }
+            top = grow(&[top.as_slice(), wrapped.as_slice()].concat());
+        };
+        let in_top = |f: usize| top.binary_search(&f).is_ok();
         let not_precreased = |faces: Vec<usize>, missing| -> Refused {
             FoldRefusal::PetalNotPrecreased {
                 faces: ids(&faces),
@@ -586,53 +672,6 @@ impl State {
         let line_cut: Vec<usize> = top.iter().copied().filter(|&f| face_straddles(f)).collect();
         if !scores && !line_cut.is_empty() {
             return Err(not_precreased(line_cut, PetalCrease::Line));
-        }
-
-        // The closed edges: the top layer's folded creases to other paper
-        // that reach below H. H's ends are where it meets them, each with
-        // the direction its closed edge runs below H from there.
-        let in_top = |f: usize| top.binary_search(&f).is_ok();
-        let mut closed: Vec<(usize, usize)> = Vec::new();
-        for &f in &top {
-            for &k in &topology.face_creases[f] {
-                if let (CreaseKind::Folded(_), Some(g)) = (creases[k].kind, topology.across(k, f))
-                    && !in_top(g)
-                    && reaches(k)
-                {
-                    closed.push((k, g));
-                }
-            }
-        }
-        let point_of = |k: usize| creases[k].vertices.map(|v| images[v.index()]);
-        let mut ends: Vec<(Point, Point)> = Vec::new();
-        // Per closed edge, the end it meets H at, where it does.
-        let mut end_of: Vec<Option<usize>> = Vec::with_capacity(closed.len());
-        for &(k, _) in &closed {
-            let [x, y] = point_of(k);
-            let (dx, dy) = (depth(x), depth(y));
-            let (end, low) = if dx.abs() <= TOL {
-                (x, y)
-            } else if dy.abs() <= TOL {
-                (y, x)
-            } else if dx * dy < 0.0 {
-                let t = dx / (dx - dy);
-                let end = [x[0] + t * (y[0] - x[0]), x[1] + t * (y[1] - x[1])];
-                (end, if dx > 0.0 { x } else { y })
-            } else {
-                end_of.push(None);
-                continue;
-            };
-            let Some(run) = unit([low[0] - end[0], low[1] - end[1]]) else {
-                end_of.push(None);
-                continue;
-            };
-            end_of.push(Some(match ends.iter().position(|&(e, _)| close(e, end)) {
-                Some(i) => i,
-                None => {
-                    ends.push((end, run));
-                    ends.len() - 1
-                }
-            }));
         }
         let no_petal = |cause| -> Refused {
             FoldRefusal::PetalNoFlap {
@@ -648,20 +687,14 @@ impl State {
 
         // The second layer: the paper across the closed edges, each end's
         // across its own (see the module docs). A closed edge that meets H
-        // nowhere is the end's on whose closed edge's line it lies, or both
-        // ends' when it lies on neither.
-        let on_line = |k: usize, e: usize| {
-            let (end, run) = ends[e];
-            Line::from_point_direction(end, run)
-                .is_some_and(|l| point_of(k).iter().all(|&p| l.distance_to_point(p) <= TOL))
-        };
+        // nowhere is the end's on whose closed edge's line it lies.
         let second_at: [Vec<usize>; 2] = [0, 1].map(|e| {
             let across: Vec<usize> = closed
                 .iter()
                 .zip(&end_of)
                 .filter(|&(&(k, _), end)| match *end {
                     Some(i) => i == e,
-                    None => on_line(k, e) || !on_line(k, 1 - e),
+                    None => on_line(&ends, k, e),
                 })
                 .map(|(&(_, g), _)| g)
                 .collect();

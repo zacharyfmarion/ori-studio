@@ -362,11 +362,12 @@ that quietly slides from 5224 to 5225 is how you end up reading a stale tab.
 
 **Every wasm artifact under `apps/web/src/generated/` is a build output, and
 none of them are tracked.** Everything that ships rebuilds them from the Rust
-source first: both CI jobs, both deploy workflows, and Tauri's
-`beforeBuildCommand` all install `wasm-pack` and run `build:wasm`, and the
-`predev` / `pretypecheck` / `pretest` / `prebuild` hooks do the same for any
-local npm entry point. So a kernel change reaches the browser through the
-build, not through a committed binary.
+source first: both deploy workflows and Tauri's `beforeBuildCommand` install
+`wasm-pack` and run `build:wasm`, CI's web jobs build them through
+`scripts/wasm-bridges.mjs` (see CI below), and the `predev` / `pretypecheck` /
+`pretest` / `prebuild` hooks run `build:wasm` for any local npm entry point. So
+a kernel change reaches the browser through the build, not through a committed
+binary.
 
 What this costs you locally: a bare `npx tsc --noEmit` or `npx vitest` skips
 those hooks, and the `.js`/`.d.ts` glue is unchanged by a body-only kernel edit
@@ -386,8 +387,8 @@ page into `dist/index.html` and generates `dist/robots.txt` and
 words in it for any crawler — the same silent class as a stale `.wasm`. It is
 also no longer the landing page that ships: the prerendered copy is that page's
 first paint (`src/seo/staticPaint.ts`). Both deploy workflows run a plain
-`npm run build:web`, and CI, which builds with `--ignore-scripts`, runs the
-prerender as a step of its own, so this only bites locally.
+`npm run build:web`, and CI, which runs `vite build` without the npm script, runs
+the prerender as a step of its own, so this only bites locally.
 
 `robots.txt` is crawlable **only** when `ORI_SITE_ENV=production`, which is set
 in `deploy-web.yml` and nowhere else. PR previews therefore de-index themselves
@@ -420,18 +421,29 @@ in `implementation-plans/angle-restricted-endpoint-snap.md`.)
 
 ## CI
 
-GitHub Actions runs two main jobs:
+GitHub Actions runs three main jobs, plus `windows-file-formats`, which tests
+the file-format crates on Windows. The two web jobs run side by side and set up
+the same way (`.github/actions/setup-web`, `.github/actions/build-wasm`):
 
 - `web-client`: first asserts nothing under `apps/web/src/generated/` is tracked
   (see the wasm note above — a committed artifact passes every other check in
-  this job), then installs Rust and Node, installs `wasm-pack`, builds the
-  simulator and all four wasm bridges, and runs web lint, i18n check, typecheck,
-  and unit tests (the latter with `--ignore-scripts`, so they do not rebuild what
-  the dedicated step just built). Then it builds and prerenders the site, and
-  checks the result in real browsers: the landing's JS/CSS budget, the WebKit PWA
-  lane, and the static first paint lane (`scripts/static-paint-check.mjs`).
+  this job), then runs Prettier, web lint (with ESLint's cache) and the i18n
+  check, builds the wasm, and runs the ReferenceFinder oracle and cross-check,
+  typecheck, and the simulator and script tests. Then it builds and prerenders
+  the site, and checks the result in real browsers: the landing's JS/CSS
+  budget, the WebKit PWA lane, and the static first paint lane
+  (`scripts/static-paint-check.mjs`).
+- `web-tests`: the web unit tests, with `--ignore-scripts` so they do not
+  rebuild what the wasm step just built.
 - `native-oracle`: installs Tauri Linux dependencies, runs Rust format, clippy,
   workspace tests, builds the C++ oracle, and runs oracle parity tests.
+
+The web jobs build the wasm with `scripts/wasm-bridges.mjs`, which restores the
+last cached build and rebuilds only the units of `build:wasm` whose inputs
+changed: a unit is reused only when its crates and their path dependencies,
+its command, the toolchain and the CI files are all exactly as recorded. A new
+unit in `build:wasm` must be a command that script can read (its header says
+what that means); otherwise CI fails and says so.
 
 Match local validation to the affected CI surface before opening a pull request.
 

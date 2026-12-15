@@ -14,6 +14,7 @@ import {
   type FoldOp,
   type FoldPaper,
   type FoldPlainOp,
+  type FoldPrecreaseOp,
   type FoldSequenceDocument,
   type FoldStep,
   type FoldStepNode,
@@ -36,6 +37,23 @@ export function valleyAt(y: number): FoldPlainOp {
         [1, y],
       ],
     },
+    moving: [0.5, (1 + y) / 2],
+    seed: { scope: 'all' },
+  };
+}
+
+/** A valley precrease along the free horizontal line at `y`. */
+export function precreaseAt(y: number): FoldPrecreaseOp {
+  return {
+    kind: 'precrease',
+    line: {
+      via: 'free',
+      through: [
+        [0, y],
+        [1, y],
+      ],
+    },
+    direction: 'valley',
     moving: [0.5, (1 + y) / 2],
     seed: { scope: 'all' },
   };
@@ -611,6 +629,12 @@ export function writtenSequence(): Record<string, unknown> {
           origin: 'cp',
           up: 'front',
         },
+      },
+      // A 3D state turned in 3D (`implementation-plans/fold-3d-hold-still.md`).
+      {
+        id: 'fstep-32',
+        parent: 'fstep-29',
+        op: { kind: 'rotate-3d', turn: { frontBack: 20, leftRight: -35.5, spin: 180 } },
       },
     ],
   };

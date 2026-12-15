@@ -62,6 +62,24 @@ describe('foldRefusalNotice', () => {
     }
   });
 
+  it('words a stored 3D turn whose parent lies flat as a turn that needs a 3D model, with what flat paper offers', () => {
+    // No tool offers a 3D turn on flat paper (`implementation-plans/fold-3d-hold-still.md`, section 4):
+    // only a stored step reaches it, when an earlier step changed and its parent now lies flat.
+    // It says why, rather than that this build cannot fold the step: no newer build would fold it.
+    const notice = foldRefusalNotice(
+      t,
+      { refusal: { code: 'flat_parent' }, fixes: [] },
+      context(),
+      verbs()
+    );
+    expect(notice).toMatchObject({
+      code: 'flat_parent',
+      title: 'Needs a 3D model',
+      text: 'The model lies flat here, so it can’t turn in 3D. Delete this step, or use Rotate or Turn over instead.',
+    });
+    expect(notice.actions).toEqual([]);
+  });
+
   it('words a replayed Import CP step that needs a side to face the viewer as a step this build cannot fold', () => {
     // A cp-jump after a 3D state whose root lies off the table, stored without `up` (plan D5, D6).
     const notice = foldRefusalNotice(
@@ -75,6 +93,39 @@ describe('foldRefusalNotice', () => {
       title: 'This step cannot be folded',
       text: 'This version of Ori Studio cannot fold it as it is stored.',
     });
+  });
+
+  it('says a Collapse crease that ends inside the paper apart from letters that do not fold flat, and a new line along a line in its own words', () => {
+    // `implementation-plans/fold-collapse-new-creases.md`: a new crease may stop short of the
+    // paper's edge, and the engine names that rule before it counts letters.
+    const words = (refusal: FoldRefusalBody) =>
+      foldRefusalNotice(t, { refusal, fixes: [] }, context(), verbs());
+    expect(
+      words({ code: 'collapse_not_flat_at_vertex', rule: 'ends', point: [0.3, 0.6] })
+    ).toMatchObject({
+      code: 'collapse_not_flat_at_vertex',
+      title: 'A crease ends inside the paper',
+      text: 'The crease at the marked point ends inside the paper, so it can’t fold flat.',
+    });
+    for (const rule of ['maekawa', 'kawasaki'] as const) {
+      expect(
+        words({ code: 'collapse_not_flat_at_vertex', rule, point: [0.5, 0.5] }),
+        rule
+      ).toMatchObject({
+        title: 'These creases don’t fold flat',
+        text: 'The creases at the marked point can’t fold flat with these letters.',
+      });
+    }
+    for (const list of ['newCreases', 'newMarks'] as const) {
+      expect(
+        words({ code: 'collapse_new_line_on_line', list, index: 0, point: [0.25, 0.25] }),
+        list
+      ).toMatchObject({
+        code: 'collapse_new_line_on_line',
+        title: 'A new crease runs along a line',
+        text: 'A new crease this Collapse adds runs along a crease or the paper’s edge.',
+      });
+    }
   });
 
   it('says every refusal a fold on a 3D state can reach the tools with in its own words, none as a flat model (fold-3d-folds §3)', () => {
@@ -616,19 +667,50 @@ describe('foldRefusalNotice', () => {
     }
   });
 
-  it('offers the landmark line for a near miss', () => {
+  it('offers to fold through the point a near miss passes beside', () => {
     const calls = verbs();
     const fix: FoldUseLineFix = { fix: 'use_line', line, side: 'positive' };
     const notice = foldRefusalNotice(
       t,
-      { refusal: { code: 'near_miss', vertex: 4, distance: 4e-4, cause: 'band' }, fixes: [fix] },
+      { refusal: { code: 'near_miss', vertex: 4, distance: 4e-5, cause: 'band' }, fixes: [fix] },
       context(),
       calls
     );
     expect(notice.title).toBe('Too close to a point');
-    expect(notice.actions.map((action) => action.label)).toEqual(['Use the landmark line']);
+    expect(notice.text).toContain('passes just beside a point');
+    expect(notice.actions.map((action) => action.label)).toEqual(['Fold through the point']);
     notice.actions[0]?.run();
     expect(calls.useLine).toHaveBeenCalledWith(fix);
+  });
+
+  it('says a line through points it cannot be lined up with runs through them, not beside one', () => {
+    const notice = (cause: 'snap_ambiguous' | 'snap_changes_side') =>
+      foldRefusalNotice(
+        t,
+        { refusal: { code: 'near_miss', vertex: 4, distance: 3e-8, cause }, fixes: [] },
+        context(),
+        verbs()
+      );
+    const band = foldRefusalNotice(
+      t,
+      { refusal: { code: 'near_miss', vertex: 4, distance: 4e-5, cause: 'band' }, fixes: [] },
+      context(),
+      verbs()
+    );
+    expect(notice('snap_ambiguous')).toMatchObject({
+      code: 'near_miss',
+      title: 'Points not quite in line',
+    });
+    expect(notice('snap_ambiguous').text).toContain('not quite in a straight line');
+    expect(notice('snap_changes_side')).toMatchObject({
+      code: 'near_miss',
+      title: 'Points too close together',
+    });
+    expect(notice('snap_changes_side').text).toContain('would swing past another point');
+    for (const cause of ['snap_ambiguous', 'snap_changes_side'] as const) {
+      expect(notice(cause).title, cause).not.toBe(band.title);
+      expect(notice(cause).text, cause).not.toContain('beside');
+    }
   });
 
   it('offers a sliver’s remedies by how they move the line, each with the step it commits', () => {

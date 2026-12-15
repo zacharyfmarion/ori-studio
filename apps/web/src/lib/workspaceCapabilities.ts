@@ -5,6 +5,7 @@ import { DESIGN_KINDS, designKindRegistry } from '../designKinds/registry';
 import type { DesignKindDescriptor } from '../designKinds/types';
 import type { AppStatus, Selection } from './sampleProject';
 import type { EditingContext } from '../workspaces/editingContext';
+import type { ToolHistoryAnswer } from '../workspaces/toolHistory';
 
 // Fallback translator returning the inline English default — used when a caller reads
 // capabilities imperatively or in tests without a live i18n instance.
@@ -221,9 +222,14 @@ export interface WorkspaceCapabilityInput {
   hasDeletableDiagramSelection: boolean;
   /**
    * What Delete removes in the Diagram: Edit Path's selected node, else the
-   * selected annotation while annotating, else the step.
+   * selected annotation while annotating, else the step, or several.
    */
-  diagramDeleteTarget: 'step' | 'annotation' | 'node';
+  diagramDeleteTarget: 'step' | 'steps' | 'annotation' | 'node';
+  /**
+   * Whether Select All has the Diagram's steps to select: the Steps view, no
+   * step open in its detail, and a step or turn in it. Absent reads as no.
+   */
+  canSelectAllDiagramSteps?: boolean;
   /** Whether Copy has an annotation in the Diagram: the one selected while annotating, on any diagram. */
   canCopyDiagramAnnotation: boolean;
   /** Whether Paste has a step to put annotations on: the one open in Annotate, on a diagram that can change. */
@@ -232,6 +238,12 @@ export interface WorkspaceCapabilityInput {
   foldStepAtCursor?: boolean;
   historyPastCount: number;
   historyFutureCount: number;
+  /**
+   * How the tool in hand answers Undo and Redo, ahead of the document's
+   * history (`workspaces/toolHistory.ts`): a step of its own, work held that
+   * the document's would drop, or neither. Absent reads as neither.
+   */
+  toolHistory?: { undo: ToolHistoryAnswer; redo: ToolHistoryAnswer };
   clipboard: unknown | null;
   selection: Selection;
   /**
@@ -276,6 +288,8 @@ export function getWorkspaceCapabilities(
   // The workspaces whose undo stack belongs to them rather than to a design or
   // the crease pattern.
   const ownHistory = diagramMode || foldMode;
+  const toolUndo = input.toolHistory?.undo ?? 'pass';
+  const toolRedo = input.toolHistory?.redo ?? 'pass';
   const activeCpSurface =
     input.activeEditingContext === 'crease-pattern' && input.hasEditableCreasePattern;
   const isBusy = isWorkspaceBusy(input.status);
@@ -644,27 +658,39 @@ export function getWorkspaceCapabilities(
     ),
     // The Diagram's and Fold's histories are their own: a TreeMaker build or
     // optimize running in another workspace is no reason to hold their Undo back.
+    // A tool holding work of its own answers first: its step, or none while the
+    // document's would drop that work.
     'edit.undo': capability(
-      input.historyPastCount > 0 && (ownHistory || !isBusy),
+      toolUndo === 'run' ||
+        (toolUndo === 'pass' && input.historyPastCount > 0 && (ownHistory || !isBusy)),
       t('common:capability.undo', 'Undo'),
-      diagramMode
-        ? t('common:capability.undoLastDiagramEdit', 'Undo the last diagram edit')
-        : foldMode
-          ? t('common:capability.undoLastFoldEdit', 'Undo the last change to the fold sequence')
-          : activeCpSurface
-            ? t('common:capability.undoLastCpEdit', 'Undo the last crease-pattern edit')
-            : t('common:capability.undoLastTreeEdit', 'Undo the last tree edit')
+      toolUndo === 'hold'
+        ? t('common:capability.toolHeld', 'Finish or cancel the tool in hand first')
+        : toolUndo === 'run'
+          ? t('common:capability.undoToolEdit', 'Undo the last change made with the tool in hand')
+          : diagramMode
+            ? t('common:capability.undoLastDiagramEdit', 'Undo the last diagram edit')
+            : foldMode
+              ? t('common:capability.undoLastFoldEdit', 'Undo the last change to the fold sequence')
+              : activeCpSurface
+                ? t('common:capability.undoLastCpEdit', 'Undo the last crease-pattern edit')
+                : t('common:capability.undoLastTreeEdit', 'Undo the last tree edit')
     ),
     'edit.redo': capability(
-      input.historyFutureCount > 0 && (ownHistory || !isBusy),
+      toolRedo === 'run' ||
+        (toolRedo === 'pass' && input.historyFutureCount > 0 && (ownHistory || !isBusy)),
       t('common:capability.redo', 'Redo'),
-      diagramMode
-        ? t('common:capability.redoNextDiagramEdit', 'Redo the next diagram edit')
-        : foldMode
-          ? t('common:capability.redoNextFoldEdit', 'Redo the next change to the fold sequence')
-          : activeCpSurface
-            ? t('common:capability.redoNextCpEdit', 'Redo the next crease-pattern edit')
-            : t('common:capability.redoNextTreeEdit', 'Redo the next tree edit')
+      toolRedo === 'hold'
+        ? t('common:capability.toolHeld', 'Finish or cancel the tool in hand first')
+        : toolRedo === 'run'
+          ? t('common:capability.redoToolEdit', 'Redo the next change made with the tool in hand')
+          : diagramMode
+            ? t('common:capability.redoNextDiagramEdit', 'Redo the next diagram edit')
+            : foldMode
+              ? t('common:capability.redoNextFoldEdit', 'Redo the next change to the fold sequence')
+              : activeCpSurface
+                ? t('common:capability.redoNextCpEdit', 'Redo the next crease-pattern edit')
+                : t('common:capability.redoNextTreeEdit', 'Redo the next tree edit')
     ),
     // In the Diagram, Cut, Copy and Paste act on its annotations alone: a
     // selection or clipboard left in another workspace is not theirs.
@@ -749,7 +775,9 @@ export function getWorkspaceCapabilities(
                 )
               : t('common:capability.selectDiagramAnnotationFirst', 'Select an annotation first')
             : input.hasDeletableDiagramSelection
-              ? t('common:capability.deleteSelectedDiagramStep', 'Delete the selected step')
+              ? input.diagramDeleteTarget === 'steps'
+                ? t('common:capability.deleteSelectedDiagramSteps', 'Delete the selected steps')
+                : t('common:capability.deleteSelectedDiagramStep', 'Delete the selected step')
               : t('common:capability.selectDiagramStepFirst', 'Select a step first')
         : treeMode && !activeCpSurface
           ? t('common:capability.deleteSelectedTreeParts', 'Delete selected tree parts')
@@ -772,10 +800,18 @@ export function getWorkspaceCapabilities(
                     )
             : t('common:capability.importedCpReadOnly', 'Imported crease patterns are read-only')
     ),
+    // In the Diagram, every step and turn of the Steps view (D1), and nothing
+    // in the Pages view or a step's detail, which show one step.
     'edit.selectAll': capability(
-      true,
+      !diagramMode || input.canSelectAllDiagramSteps === true,
       t('common:capability.selectAll', 'Select All'),
-      t('common:capability.selectVisibleDocumentParts', 'Select visible document parts')
+      !diagramMode
+        ? t('common:capability.selectVisibleDocumentParts', 'Select visible document parts')
+        : input.canSelectAllDiagramSteps === true
+          ? t('common:capability.selectAllDiagramSteps', 'Select every step and turn')
+          : input.diagramStepCount === 0
+            ? t('common:capability.selectAllNoDiagramSteps', 'Add a step to the diagram first')
+            : t('common:capability.selectAllInStepsView', 'Select All works in the Steps view')
     ),
     'edit.deselectAll': capability(
       true,
@@ -1527,7 +1563,9 @@ export function getWorkspaceCapabilities(
 /**
  * Fold's imports and hand-offs (plan D16, D10, D11): shown only while
  * folding. An import adds a step, so a sequence a newer build wrote takes
- * none; any sheet takes a pattern of its own shape (an empty sequence adopts
+ * none; part way along the path it goes in before the next step
+ * (`implementation-plans/fold-insert-step.md`, D8), which the dialog says.
+ * Any sheet takes a pattern of its own shape (an empty sequence adopts
  * the pattern's), and a pattern of another shape is the engine's to refuse.
  * What leaves the sequence needs a step to carry, and Export Step a page to
  * open on: a numbered step at the reader or before it. Whether every step of
@@ -1667,8 +1705,8 @@ const READ_ONLY_CONTEXTS: ReadonlySet<EditingContext> = new Set(['simulate', 're
 
 /**
  * What stays in the Edit menu while authoring a diagram: its own undo, redo,
- * Delete, and Cut, Copy and Paste of annotations in Annotate; the rest of
- * `edit.*` authors a tree.
+ * Delete, Select All of its steps, and Cut, Copy and Paste of annotations in
+ * Annotate; the rest of `edit.*` authors a tree.
  */
 const DIAGRAM_VISIBLE_EDIT = new Set<WorkspaceCapabilityId>([
   'edit.undo',
@@ -1677,6 +1715,7 @@ const DIAGRAM_VISIBLE_EDIT = new Set<WorkspaceCapabilityId>([
   'edit.copy',
   'edit.paste',
   'edit.delete',
+  'edit.selectAll',
 ]);
 
 /**

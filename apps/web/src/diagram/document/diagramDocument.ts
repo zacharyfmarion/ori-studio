@@ -58,6 +58,7 @@ import {
   releaseCardMarks,
   withEditTags,
 } from './cardMarks';
+import { noteOrderGesture } from './orderGesture';
 import { samePageArrangements } from './pageArrangements';
 import {
   FLOW_BANDS_RANGE,
@@ -103,6 +104,39 @@ export const DIAGRAM_PAGE_SIDES: readonly DiagramPageSide[] = ['left', 'right'];
 
 export const FLOW_CONTINUATIONS = ['stacked', 'spread'] as const;
 export type DiagramFlowContinuation = (typeof FLOW_CONTINUATIONS)[number];
+
+/**
+ * Where a flow page puts each step's number
+ * (`implementation-plans/step-number-placement.md`): `box`, at its box's top
+ * left, its picture a fixed room under it, as every diagram drew it before the
+ * choice; `ink`, a fixed gap from its drawing's top left ink
+ * (`pages/stepNumberPlace.ts`). A later rule is a new value, never a change to
+ * one of these, so no saved number moves. Grid pages keep their cell's corner
+ * under either.
+ */
+export const STEP_NUMBER_PLACES = ['box', 'ink'] as const;
+export type DiagramStepNumberPlace = (typeof STEP_NUMBER_PLACES)[number];
+
+/**
+ * How a diagram shows each step's number
+ * (`implementation-plans/step-number-display.md`), on either layout: `apart`,
+ * on its own — on a flow page where {@link DiagramStepNumberPlace} puts it, on
+ * a grid at its cell's corner — as every diagram drew it before the choice;
+ * `caption`, in bold before its caption's first line (a run-in,
+ * `pages/stepNumberDisplay.ts`); `hidden`, nowhere. The flow's rule is kept
+ * while its numbers are shown otherwise, so a number a hand moved keeps the
+ * spot its offset is from.
+ */
+export const STEP_NUMBER_DISPLAYS = ['apart', 'caption', 'hidden'] as const;
+export type DiagramStepNumberDisplay = (typeof STEP_NUMBER_DISPLAYS)[number];
+
+/**
+ * How a diagram's step numbers show, as one choice of the Page pane's sets it
+ * (`pages/stepNumberDisplay.ts`): the display, and, where the choice is a flow
+ * rule for numbers standing apart, that rule.
+ */
+export type DiagramStepNumbersSetup = Pick<DiagramPageSetup, 'stepNumberDisplay'> &
+  Partial<Pick<DiagramPageSetup, 'stepNumbers'>>;
 
 /**
  * How a diagram's pages are set up. Every setting is written to the file,
@@ -158,6 +192,18 @@ export interface DiagramPageSetup {
   flowNesting: number;
   /** How strongly a page's scale is held to the page before's, 0–1. */
   flowSteadiness: number;
+  /**
+   * Flow layout only: where each step's number goes while it stands apart
+   * ({@link DiagramStepNumberPlace}). Not part of a page's signature:
+   * switching keeps every page as packed.
+   */
+  stepNumbers: DiagramStepNumberPlace;
+  /**
+   * How each step's number is shown, on either layout ({@link DiagramStepNumberDisplay}):
+   * apart, before its caption, or not at all. Not part of a page's signature,
+   * as a caption is not: switching keeps every page as packed.
+   */
+  stepNumberDisplay: DiagramStepNumberDisplay;
   /**
    * A title block at the top of the first page (`implementation-plans/
    * diagram-title-block.md`): the title, the crease pattern and the finished
@@ -308,9 +354,10 @@ export type DiagramSimulatedShape = Readonly<Record<string, unknown>>;
 
 /**
  * A simulated step's positions as Pose saves them
- * (`implementation-plans/diagram-simulated-pose-save-on-done.md`), in the
- * simulator's own encodings (`simulator/simulatorShape.ts`), so they are put
- * back exactly: the picture Pose drew from them is the one it shows.
+ * (`implementation-plans/diagram-simulated-pose-save-on-done.md`), with the
+ * pins and pose its tools left (`implementation-plans/diagram-pose-simulator-tools.md`),
+ * in the simulator's own encodings (`simulator/simulatorShape.ts`), so they
+ * are put back exactly: the picture Pose drew from them is the one it shows.
  */
 export type DiagramSavedShape = {
   /**
@@ -323,6 +370,19 @@ export type DiagramSavedShape = {
   state: string;
   /** Whether the solver had settled when Pose saved them: if not, Pose opens on them held, with Play to go on. */
   settled: boolean;
+  /**
+   * The faces pinned in Pose, `sp1:` (`encodeSheetPoints`): base64 of
+   * little-endian float64 x, y, z a face, a point inside it on the flat
+   * sheet, so a pin outlives anything that renumbers faces but leaves the
+   * sheet alone. Written only when a face is pinned.
+   */
+  pins?: string;
+  /**
+   * The paper holds a pull's pose: it rests where a pull left it, and Spring
+   * Back lets it go. Written only when it does. Clear Pins keeps a pose, so
+   * one can be here without pins.
+   */
+  posed?: true;
 };
 
 /**
@@ -484,6 +544,20 @@ function creasePatternRender(
 
 /** A flat fold's render. */
 export type DiagramFlatRender = Extract<DiagramCpRender, { mode: 'folded-flat' }>;
+
+/**
+ * Whether a render draws its fold in Perspective 3D: a flat fold whose layers
+ * are spread connected, presented in perspective. A presentation left behind
+ * on a fold now unspread, or spread another way, is not drawn: the step draws
+ * as the flat fold it is.
+ */
+export function drawnInPerspective(render: DiagramCpRender): boolean {
+  return (
+    render.mode === 'folded-flat' &&
+    render.spread?.kind === 'connected' &&
+    render.presentation?.kind === 'perspective'
+  );
+}
 
 /**
  * A flat fold whose layers its Default spread could not spread, as its step
@@ -1296,6 +1370,16 @@ export interface KnownDiagramAnnotation {
    * follows it until the arrow's next edit writes it.
    */
   back?: DiagramPathNode[];
+  /**
+   * A fold or pleat arrow whose head keeps its full size however short the
+   * arrow is — and a fold-and-unfold arrow's return its full opening beside
+   * the mark. Unsaid, both shrink with a short arrow, capped at a share of
+   * its length, as every arrow did before the choice: so a diagram saved
+   * then draws as it did. Every arrow the Diagram draws from now on is laid
+   * with it (`createAnnotation`); a mark lifted from a References card is
+   * not, so it still draws as the card does. Only ever written true.
+   */
+  constantHead?: true;
   /** A white arrow's width: one of three print sizes, in ink, as every mark's is (decision 14). */
   width?: DiagramWhiteArrowWidth;
   /** A white arrow's tail: drawn to a point, cut square, or cleft in a V. */
@@ -1777,6 +1861,13 @@ export interface DiagramArrangedStep {
    * the step in its box rather than going unseen.
    */
   zoomScale?: number;
+  /**
+   * The room over its picture its number was packed in, mm, when its page was
+   * packed with numbers by the drawing (`DiagramPageSetup.stepNumbers`): its
+   * picture stands this far under its box's top, wherever the number goes
+   * since. Absent, the fixed room every box had before (`NUMBER_ROOM_MM`).
+   */
+  numberRoom?: number;
 }
 
 /**
@@ -2028,6 +2119,17 @@ function numbering(entries: readonly DiagramEntry[]): {
 }
 
 /**
+ * Where an add lands, read from a selection (D2, D7): after `stepId`, or at
+ * the end when it is null; and whether an add may fill that step instead,
+ * when it is an empty step — never after several selected entries, which an
+ * add goes after.
+ */
+export interface DiagramAddAnchor {
+  readonly stepId: string | null;
+  readonly fills: boolean;
+}
+
+/**
  * Where an add lands: after the selected step, or at the end when nothing is
  * selected (D2's insertion rule).
  */
@@ -2060,17 +2162,19 @@ export function filledText(step: DiagramStep, incoming: string): string {
  * cards: onto an empty anchor step, the first takes its place — the anchor's
  * id, its instruction if it has one, and its own marks, which stay as an
  * upload into the step keeps them — and the rest follow it; otherwise (or
- * when the first brings no picture to fill it with) all go after the
- * anchor, or at the end with none. The steps they became, in order.
+ * when the first brings no picture to fill it with, or `fills` is false, as
+ * after several selected entries) all go after the anchor, or at the end
+ * with none. The steps they became, in order.
  */
 export function placeImportedSteps(
   document: DiagramDocument,
   steps: readonly DiagramStep[],
-  anchorStepId: string | null
+  anchorStepId: string | null,
+  fills = true
 ): { document: DiagramDocument; stepIds: string[] } {
   const [first, ...rest] = steps;
   const fill: DiagramPullAnchor | null =
-    anchorStepId === null ? null : { kind: 'fill', stepId: anchorStepId };
+    anchorStepId === null || !fills ? null : { kind: 'fill', stepId: anchorStepId };
   if (!first || !stepHasPicture(first) || !fill || !anchorTakesCard(document, fill)) {
     return {
       document: insertSteps(document, steps, insertionIndex(document, anchorStepId)),
@@ -2100,6 +2204,12 @@ export function placeImportedSteps(
   };
 }
 
+/**
+ * The entries `stepIds` names taken out; the same document for none. The
+ * order alone: a page break or a page's own count on a removed step stays at
+ * its place, handed to the next step that remains, by the store's
+ * `retainPageCounts` as the edit lands (`pageCounts.ts`, rules 2 and 8).
+ */
 export function removeSteps(
   document: DiagramDocument,
   stepIds: readonly string[]
@@ -2109,7 +2219,13 @@ export function removeSteps(
   return steps.length === document.steps.length ? document : { ...document, steps };
 }
 
-/** Move an entry — a step or a turn — so it ends up at `toIndex` among the entries (clamped). */
+/**
+ * Move an entry — a step or a turn — so it ends up at `toIndex` among the
+ * entries (clamped). The order, and that this entry is the one picked up
+ * (`orderGesture.ts`): page breaks and counts stay at their place, a moved
+ * step's handed on, by the store's `retainPageCounts` as the edit lands
+ * (`pageCounts.ts`, rules 3, 6 and 8). Several at once: `stepOrder.ts`.
+ */
 export function moveStep(
   document: DiagramDocument,
   stepId: string,
@@ -2122,7 +2238,11 @@ export function moveStep(
   const steps = document.steps.slice();
   const [step] = steps.splice(from, 1);
   steps.splice(to, 0, step);
-  return { ...document, steps };
+  return noteOrderGesture(
+    document,
+    { ...document, steps },
+    { kind: 'moved', ids: new Set([stepId]) }
+  );
 }
 
 /**
@@ -2144,33 +2264,24 @@ export function indexForStepNumber(
 }
 
 /**
- * A copy of a step, placed right after it, with fresh ids for the step and its
- * annotations. Assets are shared by id, so a duplicate costs no bytes. A locked
- * step is not duplicated: its raw form names its own id, and a copy could only
- * be a second step with the same one.
+ * A copy of a step of this build's, with fresh ids for the step and its
+ * annotations: what Duplicate places after it. Assets are shared by id, so a
+ * copy costs no bytes. It starts no page — a new page, and its count, belong
+ * to where the original starts one — and keeps no frame offset, which belongs
+ * to the original's cell.
  */
-export function duplicateStep(
-  document: DiagramDocument,
-  stepId: string,
-  newId: DiagramIdFactory = randomDiagramId
-): { document: DiagramDocument; stepId: string } | null {
-  const index = stepIndex(document, stepId);
-  if (index < 0) return null;
-  const original = document.steps[index];
-  // A turn is not duplicated: two turns in a row are one turn, or none.
-  if (isTurn(original) || isLockedStep(original)) return null;
+export function copyStep(original: DiagramStep, newId: DiagramIdFactory): DiagramStep {
   const { place, placeNewer, pageSteps: _pageSteps, ...kept } = original;
   // Its pin and its parts' offsets are the original's; a frame offset belongs
   // to the original's cell — a newer build's too, whose `frame` this one knows.
   const { frame: _cell, ...placed } = place ?? {};
   const { frame: _newerCell, ...newer } = placeNewer ?? {};
-  const copy: DiagramStep = {
+  return {
     ...kept,
     ...(Object.keys(placed).length > 0 ? { place: placed } : {}),
     ...(Object.keys(newer).length > 0 ? { placeNewer: newer } : {}),
     id: newId('step'),
     revision: 0,
-    // A new page, and its count, belong to where the original starts one; the copy follows it.
     breakBefore: false,
     annotations: original.annotations.map((annotation) => {
       const id = newId('annotation');
@@ -2182,6 +2293,25 @@ export function duplicateStep(
         : { ...annotation, id };
     }),
   };
+}
+
+/**
+ * A copy of a step, placed right after it, with fresh ids for the step and its
+ * annotations ({@link copyStep}). A locked step is not duplicated: its raw
+ * form names its own id, and a copy could only be a second step with the same
+ * one.
+ */
+export function duplicateStep(
+  document: DiagramDocument,
+  stepId: string,
+  newId: DiagramIdFactory = randomDiagramId
+): { document: DiagramDocument; stepId: string } | null {
+  const index = stepIndex(document, stepId);
+  if (index < 0) return null;
+  const original = document.steps[index];
+  // A turn is not duplicated: two turns in a row are one turn, or none.
+  if (isTurn(original) || isLockedStep(original)) return null;
+  const copy = copyStep(original, newId);
   return { document: insertSteps(document, [copy], index + 1), stepId: copy.id };
 }
 
@@ -3695,6 +3825,14 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
       typeof source.flowBendSteps === 'boolean' ? source.flowBendSteps : legacy('flowBendSteps'),
     flowNesting: clampNumber(source.flowNesting, FLOW_WEIGHT_RANGE, legacy('flowNesting')),
     flowSteadiness: clampNumber(source.flowSteadiness, FLOW_WEIGHT_RANGE, legacy('flowSteadiness')),
+    stepNumbers: STEP_NUMBER_PLACES.includes(source.stepNumbers as DiagramStepNumberPlace)
+      ? (source.stepNumbers as DiagramStepNumberPlace)
+      : legacy('stepNumbers'),
+    stepNumberDisplay: STEP_NUMBER_DISPLAYS.includes(
+      source.stepNumberDisplay as DiagramStepNumberDisplay
+    )
+      ? (source.stepNumberDisplay as DiagramStepNumberDisplay)
+      : legacy('stepNumberDisplay'),
     titleBlock: readTitleBlockSetup(source.titleBlock),
   };
 }
@@ -3741,6 +3879,8 @@ export function pageSetupEquals(a: DiagramPageSetup, b: DiagramPageSetup): boole
     a.flowBendSteps === b.flowBendSteps &&
     a.flowNesting === b.flowNesting &&
     a.flowSteadiness === b.flowSteadiness &&
+    a.stepNumbers === b.stepNumbers &&
+    a.stepNumberDisplay === b.stepNumberDisplay &&
     a.titleBlock.enabled === b.titleBlock.enabled &&
     a.titleBlock.heightShare === b.titleBlock.heightShare
   );

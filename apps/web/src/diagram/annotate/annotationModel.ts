@@ -599,11 +599,12 @@ export function withinReach(
  * An annotation as this build writes it: its points within reach, a sign or
  * a label at one point, a label's or a callout's text clean for XML and no
  * longer than a label may be, an arrow's bulge within a half circle, a
- * shaped arrow's path as the reader takes it ({@link cleanPath}). The same
+ * shaped arrow's path as the reader takes it ({@link cleanPath}), a constant
+ * head only on an arrow that has one ({@link carriesConstantHead}). The same
  * object when it already is.
  */
 export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
-  return cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation))));
+  return cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation)))));
 }
 
 /**
@@ -1310,6 +1311,68 @@ export function carriesColor(kind: DiagramAnnotationKind): boolean {
 }
 
 /**
+ * Whether an annotation of `kind` can keep its head's size however short it
+ * is (`constantHead`): the arrows whose head is capped at a share of their
+ * own length — the fold arrows and the pleat arrow, a stroke ending in a
+ * filled or a mountain head. A push or a white arrow is an outline whose
+ * head is part of its shape, drawn the same shape smaller when short, and a
+ * sign has no head. A switch, so a new kind has to say.
+ */
+export function carriesConstantHead(kind: DiagramAnnotationKind): boolean {
+  switch (kind) {
+    case 'valley-arrow':
+    case 'mountain-arrow':
+    case 'fold-unfold-arrow':
+    case 'pleat-arrow':
+      return true;
+    case 'push-arrow':
+    case 'white-arrow':
+    case 'turn-over':
+    case 'rotate':
+    case 'valley-line':
+    case 'mountain-line':
+    case 'hidden-line':
+    case 'uncreased-line':
+    case 'solid-line':
+    case 'label':
+    case 'circle':
+    case 'star':
+    case 'eye':
+    case 'right-angle':
+    case 'callout':
+    case 'angle-mark':
+    case 'divisions':
+    case 'close-up':
+    case 'zoom':
+    case 'oval':
+    case 'rectangle':
+    case 'x-ray':
+      return false;
+  }
+}
+
+/**
+ * An arrow whose head keeps its size however short it is, or shrinks with a
+ * short arrow as every arrow's did before the choice: `constantHead` written
+ * only when true, and only where its kind has it ({@link carriesConstantHead}).
+ */
+export function withConstantHead(
+  annotation: KnownDiagramAnnotation,
+  constant: boolean
+): KnownDiagramAnnotation {
+  const { constantHead: _was, ...rest } = annotation;
+  return constant && carriesConstantHead(annotation.kind) ? { ...rest, constantHead: true } : rest;
+}
+
+/** `constantHead` kept only true, and only where its kind has it: the same mark when it already is. */
+function cleanConstantHead(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.constantHead === undefined) return annotation;
+  return annotation.constantHead === true && carriesConstantHead(annotation.kind)
+    ? annotation
+    : withConstantHead(annotation, false);
+}
+
+/**
  * A mark in `color`, or in the style's ink for null: written only where its
  * kind has a colour ({@link carriesColor}), and dropped from any other —
  * a solid line made another type of line loses it.
@@ -1752,7 +1815,9 @@ export function bendAwayFrom(from: PicturePoint, to: PicturePoint, point: Pictur
  * "Repeat behind" — and one clicked, or dragged shorter than a slip, has its
  * box put beside its point ({@link calloutBeside}). A close-up's drag bounds its
  * area, a click's a corner's worth, and its close-up goes beside the
- * picture ({@link closeUpBeside}).
+ * picture ({@link closeUpBeside}). A fold or pleat arrow keeps its head's
+ * size however short it is ({@link carriesConstantHead}): every arrow laid
+ * from now on, where one saved before the choice shrinks its head as it did.
  */
 export function createAnnotation(
   kind: DiagramAnnotationKind,
@@ -1834,7 +1899,8 @@ export function createAnnotation(
   // A white arrow is laid straight, to be shaped with Edit Path, in the template's look.
   if (isAlwaysPath(kind))
     return { ...withPath(annotation, straightPath(from, to)), ...DEFAULT_WHITE_ARROW };
-  return isArrowKind(kind) ? { ...annotation, bend: defaultBend(from, to, frame) } : annotation;
+  const laid = withConstantHead(annotation, true);
+  return isArrowKind(kind) ? { ...laid, bend: defaultBend(from, to, frame) } : laid;
 }
 
 /**

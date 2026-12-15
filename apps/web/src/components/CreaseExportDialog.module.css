@@ -1,7 +1,8 @@
 /*
  * The Export crease pattern dialog's own pieces (CreaseExportDialog.tsx). Its
- * frame and its other sections are the shared `simple-modal` and
- * `export-modal` blocks, which gain nothing here.
+ * frame is the shared `simple-modal` and `export-modal` blocks, which gain
+ * nothing here; its sections and rows are the panes' (CollapsibleSection,
+ * FieldRow).
  */
 
 /* While the folded figure folds, the last picture stays, dimmed: in place of a
@@ -10,7 +11,8 @@
   opacity: 0.55;
 }
 
-/* The Folded figure section's rows: FieldRows, stacked as a pane's are. */
-.foldedRows {
-  display: grid;
+/* A failed fold's reason under the switch that asked for it, at the rows'
+   inset. */
+.notice {
+  padding: var(--space-2) var(--space-3);
 }

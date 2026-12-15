@@ -358,7 +358,9 @@ describe('an enlarged step’s frame in Layers', () => {
     await enlarged();
     act(() => rows()[0]!.click());
     const readout = () => host!.querySelector<HTMLElement>('[data-readout]')!;
-    expect(readout().textContent).toBe('Prints as large as its room allows, up to ×6 the area.');
+    expect(readout().textContent).toBe(
+      'Prints about as large as the steps around it, up to ×6 the area.'
+    );
     printed.zoom = { asked: null, printed: 4.43, reduced: false };
     act(() => state().selectDiagramAnnotation(null));
     act(() => rows()[0]!.click());

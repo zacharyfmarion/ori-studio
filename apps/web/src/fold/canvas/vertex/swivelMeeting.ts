@@ -34,7 +34,7 @@ const END_MARGIN = 1e-3;
  * stretch stops just short of the crossing — and the crossing, the corner
  * the two make, is in view.
  */
-const ON_PORTION = 5e-4;
+const ON_PORTION = 5e-5;
 /** CSS px: the meeting's dot, as a vertex fold's vertex is drawn (`vertexOverlay`). */
 const MEETING_RADIUS = 4;
 

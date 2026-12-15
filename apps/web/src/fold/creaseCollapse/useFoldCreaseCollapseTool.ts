@@ -1,29 +1,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { trackFoldRefused } from '../../analytics';
+import { trackFoldRefused, type FoldStepCollapseHold } from '../../analytics';
 import { reportError } from '../../monitoring';
 import type { Point } from '../../lib/geometry';
-import type { FoldHit, FoldPaneId } from '../canvas/foldPicking';
+import type { FoldHit, FoldHitRadii, FoldPaneId } from '../canvas/foldPicking';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import type { FoldCollapseOp, FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldImportOpened } from '../engine/foldEngineIoWire';
+import type {
+  FoldCollapseFinding,
+  FoldCollapseOpened,
+  FoldCollapseVertexRule,
+} from '../engine/foldEngineIoWire';
 import { flatSceneOf, type FoldEngineRefused, type FoldScene } from '../engine/foldEngineWire';
 import type { FoldOrderResolution } from '../orders/useFoldOrderResolution';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery, type FoldSessionSurface } from '../session/useFoldSession';
 import { foldToolInputKey, foldTools, type FoldToolState } from '../tools/foldToolState';
+import type { FoldCollapseMode, FoldCollapseStart } from './creaseCollapseHistory';
 import {
-  collapsePieceAt,
-  collapsePieceIndex,
-  type FoldCollapsePieceIndex,
-} from './creaseCollapsePieces';
+  collapseHoldHit,
+  collapseHoldKind,
+  collapseHoldPieces,
+  type FoldCollapseHoldPieces,
+} from './creaseCollapseHold';
+import { collapseClicked, collapseExistingHit, collapseNewHit } from './creaseCollapseInput';
+import { collapsePieceIndex, type FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import {
-  clickPiece,
+  collapseFolds,
   collapsePicksKey,
   collapseStretches,
   picksOn,
   type FoldCollapsePick,
 } from './creaseCollapsePicks';
+import { collapseSnapTargets, type FoldCollapseSnapTargets } from './creaseCollapseSnap';
+import {
+  MIN_FEATURE,
+  collapseNewLinesKey,
+  collapseNewLists,
+  type FoldCollapseNewLine,
+  type FoldCollapseStretch,
+} from './creaseCollapseStretches';
 import type {
   FoldCreaseCollapseProblem,
   FoldCreaseCollapseWindowView,
@@ -33,8 +49,9 @@ import type {
 /** How long the tool waits after a click before it asks the engine: a run of clicks asks once, for the last. */
 export const CREASE_COLLAPSE_DELAY_MS = 120;
 
-/** No refusal, no marks: one array, so the marks drawn from it stay the same between renders. */
+/** No refusal, no marks: one array each, so the marks drawn from them stay the same between renders. */
 const NO_POINTS: readonly SheetPoint[] = [];
+const NO_FINDINGS: readonly FoldCollapseFinding[] = [];
 
 /** Collapse while it is in hand: its window, what the canvas previews and draws, and its clicks. */
 export interface FoldCreaseCollapseTool {
@@ -48,19 +65,49 @@ export interface FoldCreaseCollapseTool {
   orders: number;
   /** The creases set. */
   picks: readonly FoldCollapsePick[];
-  /** The pieces of the step on screen, indexed on both panes through the scene shown. Null until both scenes are in. */
+  /** The new lines drawn, on the sheet. */
+  lines: readonly FoldCollapseNewLine[];
+  /** Set creases the paper has, or draw new ones. */
+  mode: FoldCollapseMode;
+  /** The letter in hand. */
+  to: FoldCollapseTo;
+  /** Crease through all layers. */
+  throughAll: boolean;
+  /** A new line's start while its end is placed; null for none, and while a layer order is chosen. */
+  start: FoldCollapseStart | null;
+  /** The pieces of the step on screen and the lines drawn, indexed on both panes through the scene shown. Null until both scenes are in. */
   index: FoldCollapsePieceIndex | null;
-  /** Where a refusal says the creases do not fold, in sheet coordinates. */
+  /**
+   * The vertices a refusal marks, as Edit's foldability check marks them
+   * (`collapseProblem`): its points and segments in sheet coordinates.
+   */
+  findings: readonly FoldCollapseFinding[];
+  /** The points a refusal names that no finding marks, in sheet coordinates: a dot each. */
   marked: readonly SheetPoint[];
-  /** What a pointer at `at` on a pane is over: the piece a click would set. */
-  hitTest: (pane: FoldPaneId, at: Point, radius: number) => FoldHit;
+  /**
+   * What the Collapse holds still, read on the scene shown
+   * (`creaseCollapseHold`): the paper that moves as one, the piece held and
+   * the face under the point held. Null until an answer names it on the paper shown.
+   */
+  held: FoldCollapseHoldPieces | null;
+  /** The Hold still pin is pressed: a click on either pane picks the paper that holds still. */
+  pinning: boolean;
+  /** What the Collapse holds still, as `fold step added` names it (`hold`). */
+  hold: FoldStepCollapseHold;
+  /**
+   * What a pointer at `at` on a pane is over: the piece a click would set, or
+   * in New mode where it would put an end — snapped within `radii` unless
+   * `free` (Option, or the Free point latch); with the Hold still pin
+   * pressed, the paper a click holds still. Nothing while an order is chosen.
+   */
+  hitTest: (pane: FoldPaneId, at: Point, radii: FoldHitRadii, free: boolean) => FoldHit;
   /** A click on what `hitTest` found. */
   pick: (hit: FoldHit) => void;
 }
 
 /** The engine's answer for one set of creases. */
 type Opened =
-  | { key: string; status: 'opened'; opened: FoldImportOpened }
+  | { key: string; status: 'opened'; opened: FoldCollapseOpened }
   | { key: string; status: 'refused'; refused: FoldEngineRefused }
   | { key: string; status: 'failed' };
 
@@ -76,12 +123,76 @@ export function collapseChoice(components: readonly { orders: number }[], index:
   return choice;
 }
 
-/** Why a refusal says the creases do not fold, as the window words it, and the sheet points it names. */
-export function collapseProblem(refused: FoldEngineRefused): {
+/** Why the creases set do not fold, and where the panes mark it. */
+export interface FoldCreaseCollapseRefused {
   problem: FoldCreaseCollapseProblem;
+  /**
+   * The vertices it marks, as Edit's foldability check marks them: Edit's own
+   * entries, then each vertex the refusal names that none of them covers,
+   * read as one (plan D4).
+   */
+  findings: FoldCollapseFinding[];
+  /** The sheet points it names that no finding marks: a dot each. */
   points: SheetPoint[];
-} {
-  const body = refused.refusal as { code: string; point?: unknown; points?: unknown };
+}
+
+/** The shape core's own vertex refusal draws, as Edit names the rule (plan D4). */
+const RULE_OF: Readonly<Record<FoldCollapseVertexRule, string>> = {
+  ends: 'NumberOfFolds',
+  maekawa: 'Maekawa',
+  kawasaki: 'Angles',
+};
+
+/**
+ * How many folds leave `at`, as Edit counts a vertex's: one for a fold that
+ * ends there, two for one running through it.
+ */
+function foldsMeeting(folds: readonly FoldCollapseStretch[], [x, y]: SheetPoint): number {
+  let count = 0;
+  for (const { a, b } of folds) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const length = Math.hypot(dx, dy);
+    if (length <= MIN_FEATURE) continue;
+    if (Math.abs((x - a[0]) * dy - (y - a[1]) * dx) / length > MIN_FEATURE) continue;
+    const along = ((x - a[0]) * dx + (y - a[1]) * dy) / length;
+    if (along < -MIN_FEATURE || along > length + MIN_FEATURE) continue;
+    count += along <= MIN_FEATURE || along >= length - MIN_FEATURE ? 1 : 2;
+  }
+  return count;
+}
+
+/**
+ * Why a refusal says the creases do not fold, as the window words it, and
+ * what the panes mark: the vertices as Edit's foldability check marks them
+ * (`implementation-plans/fold-collapse-foldability-markers.md`), and a dot
+ * at each point a refusal names that no vertex marks.
+ *
+ * The engine's own check at a vertex or the import refuses; what Edit marks
+ * among the vertices the Collapse touches comes beside that refusal
+ * (`findings`, plan D1, D2). A vertex the refusal names that Edit does not
+ * mark is marked as Edit would, by the refusal's rule, if any: else its ✕.
+ *
+ * Where every vertex marked is a fold ending alone — one fold there, of
+ * `folds`, the stretches that fold once the Collapse does — the window says
+ * a crease ends inside the paper: a new one's when each is an end of a new
+ * crease (`newEnds`, the folded new lines' ends as the request merged them).
+ * A fold ending on another (a T) is a vertex like any other. With nothing of
+ * Edit's, the engine's rule says which.
+ */
+export function collapseProblem(
+  refused: FoldEngineRefused,
+  newEnds: readonly SheetPoint[] = [],
+  folds: readonly FoldCollapseStretch[] = []
+): FoldCreaseCollapseRefused {
+  const body = refused.refusal as {
+    code: string;
+    rule?: unknown;
+    list?: unknown;
+    point?: unknown;
+    points?: unknown;
+    findings?: unknown;
+  };
   const point = (value: unknown): SheetPoint | null =>
     Array.isArray(value) &&
     value.length === 2 &&
@@ -93,27 +204,90 @@ export function collapseProblem(refused: FoldEngineRefused): {
     point(body.point),
     ...(Array.isArray(body.points) ? body.points.map(point) : []),
   ].filter((p): p is SheetPoint => p !== null);
+  const onNew = ([x, y]: SheetPoint) =>
+    newEnds.some((end) => Math.hypot(end[0] - x, end[1] - y) <= MIN_FEATURE);
+  // What Edit's check marks beside the refusal: nothing beside one before the pattern is derived.
+  const edits = Array.isArray(body.findings)
+    ? body.findings.filter(
+        (finding): finding is FoldCollapseFinding =>
+          typeof finding === 'object' && finding !== null && 'kind' in finding
+      )
+    : [];
+  const unmarked = points.filter(
+    ([x, y]) => !edits.some(({ point: at }) => at && Math.hypot(at.x - x, at.y - y) <= MIN_FEATURE)
+  );
+  // Edit's marks, then each vertex the refusal names that Edit does not mark, by its rule, if any: else its ✕.
+  const marked = (rule: string | undefined): FoldCollapseFinding[] => [
+    ...edits,
+    ...unmarked.map(([x, y], k) => ({
+      id: `${body.code}-${k + 1}`,
+      kind: body.code,
+      severity: 'error',
+      point: { x, y },
+      ...(rule ? { rule } : {}),
+    })),
+  ];
+  const ending = (findings: readonly FoldCollapseFinding[]): FoldCreaseCollapseProblem | null => {
+    const ends = findings.flatMap(({ rule, point: at }): SheetPoint[] =>
+      rule === 'NumberOfFolds' && at ? [[at.x, at.y]] : []
+    );
+    const alone =
+      ends.length > 0 &&
+      ends.length === findings.length &&
+      ends.every((at) => foldsMeeting(folds, at) === 1);
+    return !alone ? null : ends.every(onNew) ? 'new-ends' : 'ends';
+  };
   switch (body.code) {
-    case 'collapse_not_flat_at_vertex':
-    case 'import_not_flat_foldable':
-      return { problem: 'vertex', points };
+    case 'collapse_not_flat_at_vertex': {
+      const rule = typeof body.rule === 'string' ? body.rule : '';
+      const findings = marked(RULE_OF[rule as FoldCollapseVertexRule]);
+      if (edits.length > 0) return { problem: ending(findings) ?? 'vertex', findings, points: [] };
+      if (rule !== 'ends') return { problem: 'vertex', findings, points: [] };
+      const at = points[0];
+      return { problem: at && onNew(at) ? 'new-ends' : 'ends', findings, points: [] };
+    }
+    case 'import_not_flat_foldable': {
+      const findings = marked(undefined);
+      return { problem: ending(findings) ?? 'vertex', findings, points: [] };
+    }
+    case 'import_ambiguous_overlap':
+      return { problem: 'other', findings: marked(undefined), points: [] };
+    // The layers decide: what Edit marks is drawn beside the dots.
     case 'import_no_order':
-      return { problem: 'order', points };
+      return { problem: 'order', findings: edits, points: unmarked };
+    // Neither is ever asked for by the tool, whose lines merge and re-letter one another.
+    case 'collapse_new_line_on_line':
+      return { problem: 'on-line', findings: edits, points: unmarked };
+    case 'collapse_crease_twice':
+      return {
+        problem: body.list === 'creases' ? 'other' : 'twice',
+        findings: edits,
+        points: unmarked,
+      };
     default:
-      return { problem: 'other', points };
+      return { problem: 'other', findings: edits, points: unmarked };
   }
 }
 
 /**
- * Collapse, the tool (`implementation-plans/fold-collapse-existing-creases.md`):
- * while it is in hand, a click on a crease of the step on screen sets it to
- * the letter in hand (`clickPiece`), and the engine collapses the creases set
- * a moment after the last click (`collapseOpen`, held under an import
- * handle): its ‹ n of m ›, and the `collapse` op of the order shown
+ * Collapse, the tool (`implementation-plans/fold-collapse-existing-creases.md`,
+ * `implementation-plans/fold-collapse-new-creases.md`): while it is in hand,
+ * a click on either pane sets a crease of the step on screen, or draws a new
+ * one by its two ends (`creaseCollapseInput`), each click or line a step of
+ * Collapse's own history (`FoldTools.editCollapse`). The engine collapses
+ * what is set a moment after the last change (`collapseOpen`, held under an
+ * import handle): its ‹ n of m ›, and the `collapse` op of the order shown
  * (`collapseOp`), which the session previews as any step — so the folded
- * pane shows the paper collapsed as soon as it lands (`useFoldStateView`).
- * Several orders are reviewed with the order chooser before the step is
- * added. A refusal names where the creases do not fold.
+ * pane shows the paper collapsed as soon as it lands (`useFoldStateView`),
+ * and lines go on being drawn on that. Several orders are reviewed with the
+ * order chooser before the step is added, and nothing is drawn meanwhile. A
+ * refusal names where the creases do not fold.
+ *
+ * What holds still (`implementation-plans/fold-collapse-hold-still.md`): the
+ * paper under the point picked with the window's Hold still pin, or with
+ * none the paper that leaves the most of the sheet where it was. Picking it
+ * is one step of Collapse's history, and asks the engine again as a crease
+ * set does; the answer says which paper moves as one, and which is held.
  *
  * Null while another tool is in hand.
  */
@@ -127,12 +301,15 @@ export function useFoldCreaseCollapseTool(
   const stateKey = handle ? `${handle.generation}:${handle.id}` : null;
   // A Collapse changes flat paper's own creases (plan D6): a 3D state has no pieces.
   const parent = flatSceneOf(useFoldStateQuery(handle, FOLD_SCENE_QUERY));
+  const lines = tools.collapseLines;
   const index = useMemo(
-    () => (active && parent && shown ? collapsePieceIndex(parent, shown) : null),
-    [active, parent, shown]
+    () => (active && parent && shown ? collapsePieceIndex(parent, shown, lines) : null),
+    [active, parent, shown, lines]
   );
 
-  // A pick the step on screen has no piece for any more — another step, an undo — is let go.
+  // A pick the step on screen has no piece for any more is let go, and one
+  // ending partway along a piece is cut back (`picksOn`). Clicks heal what
+  // they change themselves; this catches the rest.
   const picks = tools.collapsePicks;
   useEffect(() => {
     if (!index) return;
@@ -140,9 +317,26 @@ export function useFoldCreaseCollapseTool(
     if (kept !== picks) foldTools().setCollapsePicks(kept);
   }, [index, picks]);
 
-  // --- The engine's answer for the creases set, asked a moment after the last click.
-  const picksKey = collapsePicksKey(picks);
-  const key = stateKey !== null && picks.length > 0 ? `${stateKey}|${picksKey}` : null;
+  // A start on the folded pane was placed on the figure shown: when another
+  // comes on screen — a Collapse landing, or taken back — it is let go.
+  const shownWas = useRef(shown);
+  useEffect(() => {
+    if (shownWas.current === shown) return;
+    shownWas.current = shown;
+    if (foldTools().store.getState().collapseStart?.pane === 'folded')
+      foldTools().placeCollapseStart(null);
+  }, [shown]);
+
+  // --- The engine's answer for the creases set, lines drawn and point held, asked a moment after the last change.
+  const holding = picks.length > 0 || lines.length > 0;
+  const hold = tools.collapseHold;
+  const holdKey = hold ? `${hold[0]},${hold[1]}` : '';
+  const heldKey = `${collapsePicksKey(picks)}#${collapseNewLinesKey(lines)}#${holdKey}`;
+  const key = stateKey !== null && holding ? `${stateKey}|${heldKey}` : null;
+  const named = useMemo(
+    () => ({ creases: collapseStretches(picks), ...collapseNewLists(lines) }),
+    [picks, lines]
+  );
   const [opened, setOpened] = useState<Opened | null>(null);
   const held = useRef<number | null>(null);
   const { withState } = session;
@@ -163,9 +357,10 @@ export function useFoldCreaseCollapseTool(
       return undefined;
     }
     let current = true;
-    const stretches = collapseStretches(picks);
     const timer = setTimeout(() => {
-      void withState(handle, (engine, state) => engine.collapseOpen(state, stretches)).then(
+      void withState(handle, (engine, state) =>
+        engine.collapseOpen(state, named, undefined, hold)
+      ).then(
         (answer) => {
           const outcome = answer.status === 'answered' ? answer.value : null;
           if (!current) {
@@ -192,16 +387,23 @@ export function useFoldCreaseCollapseTool(
       current = false;
       clearTimeout(timer);
     };
-    // The picks are read through their key: an equal set must not ask again.
+    // What is asked for is read through its key: an equal set must not ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, withState, release]);
   // Let the last one go when the tool is put down, or the canvas goes.
   useEffect(() => () => release(held.current), [release]);
   const answer = opened && opened.key === key ? opened : null;
-  // Read once per answer: the canvas's marks are memoised on its points, and the folded pane's picture on those.
+  // Read once per answer: the canvas's marks are memoised on its findings and points, and the folded pane's picture on those.
   const refused = useMemo(
-    () => (answer?.status === 'refused' ? collapseProblem(answer.refused) : null),
-    [answer]
+    () =>
+      answer?.status === 'refused'
+        ? collapseProblem(
+            answer.refused,
+            named.newCreases.flatMap((crease) => [crease.a, crease.b]),
+            index ? collapseFolds(index.pieces, picks) : []
+          )
+        : null,
+    [answer, named, index, picks]
   );
 
   // A refusal shown is counted once, by its code.
@@ -215,6 +417,12 @@ export function useFoldCreaseCollapseTool(
   // --- The order shown, and its op.
   const live = answer?.status === 'opened' ? answer.opened : null;
   const count = live ? Math.min(Number.MAX_SAFE_INTEGER, live.count.orders) : 0;
+  // What it holds still, read on the scene shown: the Collapse previewed, once it lands.
+  const liveHeld = live?.held ?? null;
+  const heldPieces = useMemo(
+    () => (liveHeld && shown ? collapseHoldPieces(shown, liveHeld) : null),
+    [liveHeld, shown]
+  );
   const [order, setOrder] = useState<{ key: string; index: number; reviewing: boolean }>({
     key: '',
     index: 0,
@@ -276,70 +484,117 @@ export function useFoldCreaseCollapseTool(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, key, live, inputKey, nav.index, nav.reviewing, count, step]);
 
+  // While an order is chosen nothing is drawn, as nothing is picked: a start placed is let go, and the pin.
+  const reviewing = active && nav.reviewing;
+  useEffect(() => {
+    if (!reviewing) return;
+    const fold = foldTools();
+    const state = fold.store.getState();
+    if (state.collapseStart !== null) fold.placeCollapseStart(null);
+    if (state.collapsePinning) fold.setCollapsePinning(false);
+  }, [reviewing]);
+
   const setTo = useCallback((to: FoldCollapseTo) => foldTools().setCollapseTo(to), []);
-  const pieceIndex = index;
+  const setMode = useCallback((mode: FoldCollapseMode) => foldTools().setCollapseMode(mode), []);
+  const setThroughAll = useCallback(
+    (throughAll: boolean) => foldTools().setCollapseThroughAll(throughAll),
+    []
+  );
+  const setPinning = useCallback((pinning: boolean) => foldTools().setCollapsePinning(pinning), []);
+
+  // Snap targets, built once per index the first time an end is placed on it.
+  const targets = useRef<{
+    index: FoldCollapsePieceIndex;
+    targets: FoldCollapseSnapTargets;
+  } | null>(null);
   const hitTest = useCallback(
-    (pane: FoldPaneId, at: Point, radius: number): FoldHit => {
-      const found = pieceIndex ? collapsePieceAt(pieceIndex, pane, at, radius) : null;
-      const piece = found ? pieceIndex?.pieces[found.piece] : undefined;
-      if (!found || !piece) return { pane, at, pick: null };
-      const image = found.scene ?? [
-        { x: piece.sheet[0][0], y: piece.sheet[0][1] },
-        { x: piece.sheet[1][0], y: piece.sheet[1][1] },
-      ];
-      return {
+    (pane: FoldPaneId, at: Point, radii: FoldHitRadii, free: boolean): FoldHit => {
+      if (!index || reviewing) return { pane, at, pick: null };
+      const state = foldTools().store.getState();
+      // The Hold still pin pressed: the paper under the pointer, on either pane; off it, nothing.
+      if (state.collapsePinning) {
+        const paper = shown ? collapseHoldHit(shown, heldPieces, pane, at) : null;
+        return paper ? { pane, at, pick: null, collapseHold: paper } : { pane, at, pick: null };
+      }
+      if (state.collapseMode === 'existing')
+        return collapseExistingHit(index, pane, at, radii.line, state.collapseThroughAll);
+      if (targets.current?.index !== index)
+        targets.current = { index, targets: collapseSnapTargets(index) };
+      return collapseNewHit(
+        targets.current.targets,
+        state.collapseStart,
         pane,
         at,
-        pick: {
-          kind: 'segment',
-          edge: -1_000_000 - found.piece,
-          segment: 'crease',
-          sheet: piece.sheet,
-          scene: image,
-        },
-      };
+        radii,
+        free || !state.freeLineSnap
+      );
     },
-    [pieceIndex]
+    [index, reviewing, shown, heldPieces]
   );
   const pick = useCallback(
     (hit: FoldHit) => {
-      if (!pieceIndex || hit.pick?.kind !== 'segment' || hit.pick.edge > -1_000_000) return;
-      const piece = pieceIndex.pieces[-1_000_000 - hit.pick.edge];
-      if (!piece) return;
-      const state = foldTools().store.getState();
-      foldTools().setCollapsePicks(clickPiece(state.collapsePicks, piece, state.collapseTo));
+      if (!index || reviewing) return;
+      const fold = foldTools();
+      const state = fold.store.getState();
+      // With the pin pressed a click holds the paper under it still, and the pin comes up;
+      // off the paper it does nothing, and the pin stays pressed.
+      if (state.collapsePinning) {
+        if (hit.collapseHold) fold.holdCollapseAt(hit.collapseHold.sheet);
+        return;
+      }
+      const click = collapseClicked(state, index, hit);
+      if (click.kind === 'edit') fold.editCollapse(click.edit);
+      else if (click.kind === 'refused') fold.refuseCollapseLine(click.reason);
+      // A click that draws nothing still takes back a line's refusal: it was the last one's.
+      else fold.placeCollapseStart(click.kind === 'start' ? click.start : state.collapseStart);
     },
-    [pieceIndex]
+    [index, reviewing]
   );
 
   if (!active) return null;
-  const status: FoldCreaseCollapseWindowView['status'] =
-    picks.length === 0
-      ? 'empty'
-      : answer === null
-        ? 'working'
-        : answer.status === 'failed'
-          ? 'failed'
-          : answer.status === 'refused'
-            ? 'refused'
-            : step
-              ? 'landed'
-              : 'working';
+  const status: FoldCreaseCollapseWindowView['status'] = !holding
+    ? 'empty'
+    : answer === null
+      ? 'working'
+      : answer.status === 'failed'
+        ? 'failed'
+        : answer.status === 'refused'
+          ? 'refused'
+          : step
+            ? 'landed'
+            : 'working';
+  const start = reviewing ? null : tools.collapseStart;
+  const pinning = !reviewing && tools.collapsePinning;
   return {
     view: {
+      mode: tools.collapseMode,
       to: tools.collapseTo,
-      picks: picks.length,
+      throughAll: tools.collapseThroughAll,
+      creases: picks.length + lines.length,
+      starting: start !== null,
       status,
       problem: refused?.problem ?? null,
+      findings: refused?.findings ?? NO_FINDINGS,
+      refusedLine: tools.collapseRefused,
       orders: live ? count : null,
+      pinning,
     },
-    verbs: { setTo },
+    verbs: { setTo, setMode, setThroughAll, setPinning },
     step,
     resolution,
     orders: Math.max(1, count),
     picks,
+    lines,
+    mode: tools.collapseMode,
+    to: tools.collapseTo,
+    throughAll: tools.collapseThroughAll,
+    start,
     index,
+    findings: refused?.findings ?? NO_FINDINGS,
     marked: refused?.points ?? NO_POINTS,
+    held: heldPieces,
+    pinning,
+    hold: collapseHoldKind(hold, liveHeld),
     hitTest,
     pick,
   };

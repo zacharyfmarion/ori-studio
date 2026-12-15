@@ -9,9 +9,19 @@ import type { FoldPaneId, FoldPickIndex } from '../canvas/foldPicking';
 import type { FoldPlacedMap } from '../canvas/placed/foldPlacedMap';
 import type { FoldToolStep } from '../canvas/useFoldToolPreview';
 import { canonicalJson } from '../document/foldDigest';
-import type { FoldModelLine, FoldRepeatOp } from '../document/foldSequenceDocument';
+import {
+  foldStepLandsAtTurnView,
+  type FoldModelLine,
+  type FoldRepeatOp,
+} from '../document/foldSequenceDocument';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import { foldSearchTicket, type FoldSearchTicket } from '../engine/foldSearch';
+import { addFoldStep, foldAddSession } from '../insert/foldAddStep';
+import {
+  foldAddedPlacement,
+  foldPlacementOf,
+  type FoldAddedPlacement,
+} from '../insert/foldInsertPlacement';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import { FOLD_SCENE_QUERY } from '../session/foldStateQueries';
 import { foldDefaultEye } from '../sequence/foldSeenSides';
@@ -167,6 +177,12 @@ function spanOf(sheet: readonly (readonly [number, number])[] | undefined): numb
  * chooser; Enter adds the repeat: one numbered step, an entry per operation,
  * or a saved repeat updated in place.
  *
+ * At a step that is not the path's tip the repeat goes in before the next
+ * step (`implementation-plans/fold-insert-step.md`, D8), whatever its range
+ * repeats: as one numbered step — one step goes in at a time (D5), so Show
+ * as individual steps is off there — and the later steps fold again on top
+ * of it (`addFoldStep`).
+ *
  * An axis may be drawn on either pane with the line modes (`repeatDrawn`):
  * taken when it is one of the verified axes, and refused when it is not, the
  * nearest axis offered in its place. `index` is what the folded pane picks
@@ -188,6 +204,13 @@ export function useFoldRepeatTool(
     active ? (snapshot.sequence?.id ?? null) : null
   );
   const readOnly = session.readOnly || session.cursor.status === 'locked';
+  // A rebuild runs from the saved repeat's parent: elsewhere it is let go, and the tool adds a step.
+  const rebuild = tools.rebuild?.tool === 'repeat' ? tools.rebuild : null;
+  const rebuilding = rebuild !== null && rebuild.parent === cursorId;
+  // Anywhere but the path's tip the repeat goes in before the next step (D8), as one step: one
+  // step goes in at a time (D5). A rebuild replaces the saved step it rebuilds, whatever follows it.
+  const partWay = active && !rebuilding && cursor < entries.length - 1;
+  const individual = tools.repeatIndividual && !partWay;
   const range = useMemo(
     () => (active ? repeatRange(entries, cursor, tools.repeatFirst, tools.repeatLast) : null),
     [active, entries, cursor, tools.repeatFirst, tools.repeatLast]
@@ -201,9 +224,6 @@ export function useFoldRepeatTool(
   });
   const base = range?.baseline.session.state ?? null;
   const baseKey = base ? `${base.generation}:${base.id}` : null;
-  // A rebuild runs from the saved repeat's parent: elsewhere it is let go, and the tool adds a step.
-  const rebuild = tools.rebuild?.tool === 'repeat' ? tools.rebuild : null;
-  const rebuilding = rebuild !== null && rebuild.parent === cursorId;
   useEffect(() => {
     if (active && rebuild && rebuild.parent !== cursorId) foldTools().dropRebuild();
   }, [active, rebuild, cursorId]);
@@ -504,9 +524,12 @@ export function useFoldRepeatTool(
     const revision = range?.last.session.path;
     if (!steps || !range || !parent?.state || !parent.path || !cursorId || !revision) return null;
     // The parent's card camera, which a mirrored fold that lays the model flat reads its `up` by (R8): from the
-    // scene the canvas asked for. A flat parent has none to send; the worker looks straight down its view.
+    // scene the canvas asked for, at the turn view where a 3D turn landed it (L28), as its card is drawn. A flat
+    // parent has none to send; the worker looks straight down its view.
     const shown = session.peek(parent.state, FOLD_SCENE_QUERY);
-    const eye = shown ? foldDefaultEye(shown.value) : null;
+    const eye = shown
+      ? foldDefaultEye(shown.value, foldStepLandsAtTurnView(entries[cursor]?.node))
+      : null;
     const request: RepeatRequest = {
       parent: parent.state.id,
       // The source is the range, first through last; its revision, the last step's path, says when it changed.
@@ -658,6 +681,10 @@ export function useFoldRepeatTool(
     }
   };
 
+  /** Where a commit of `op` goes from the step on screen, as the session and the tools stand now. */
+  const placementNow = (op: FoldRepeatOp) =>
+    foldPlacementOf(foldSession().store.getState(), foldTools().store.getState(), op);
+
   const commit = async () => {
     if (busy || error || result?.status !== 'ready' || !range || !cursorId || !parent?.path) return;
     const op = result.op;
@@ -672,7 +699,12 @@ export function useFoldRepeatTool(
     const pending = now.pending;
     if (pending.status !== 'landed' || canonicalJson(pending.request.op) !== canonicalJson(op))
       return;
-    const individual = tools.repeatIndividual;
+    // Where the repeat goes on the path, read before the commit moves the cursor onto it: after the
+    // tip; in before the next step, as one step (D8); or nowhere, which the window says.
+    const placed = placementNow(op).placement;
+    if (placed === 'blocked') return;
+    // Where it went: as read before anything moves the cursor, or as the insert ended.
+    let placement: FoldAddedPlacement = foldAddedPlacement(now);
     // An axis under the pointer is the one previewed, and so the one added: taken, as a click takes it.
     const source: RepeatAxisSource =
       hovered >= 0 && hovered !== axis ? 'listed' : tools.repeatAxisSource;
@@ -687,7 +719,20 @@ export function useFoldRepeatTool(
     } else if (individual) {
       done = useWorkspaceStore.getState().commitFoldSteps(cursorId, op.steps, loadId) !== null;
     } else {
-      done = (await session.commitStep(op)).status === 'committed';
+      // Part way, the later steps fold again on top of it, and the session asks before it writes
+      // when one of them folds otherwise (D3).
+      const added = await addFoldStep(foldAddSession(session, foldSession().store), op, undefined, {
+        placement: placed === 'insert' ? 'insert' : 'append',
+        tools: foldTools().store,
+      });
+      // Cancelled, the preview stays, as a fold's insert leaves it; under a newer build's step a
+      // toast has said why.
+      if (added.status === 'not-added' && ['cancelled', 'blocked'].includes(added.outcome.status)) {
+        setBusy(false);
+        return;
+      }
+      done = added.status === 'added';
+      if (added.status === 'added') placement = added.placement;
     }
     setBusy(false);
     if (!done) {
@@ -697,16 +742,20 @@ export function useFoldRepeatTool(
     // An update in place is no step added, as an Unfold's rebuild is not.
     if (rebuilding) trackFoldRepeatRebuilt();
     else
-      trackFoldStepAdded('repeat', {
-        repeat: {
-          mode: individual ? 'individual' : 'grouped',
-          count: op.steps.length,
-          axisSource: source,
-          side,
-          rangeEnd: range.last.id === cursorId ? 'current' : 'earlier',
-          paper,
+      trackFoldStepAdded(
+        'repeat',
+        {
+          repeat: {
+            mode: individual ? 'individual' : 'grouped',
+            count: op.steps.length,
+            axisSource: source,
+            side,
+            rangeEnd: range.last.id === cursorId ? 'current' : 'earlier',
+            paper,
+          },
         },
-      });
+        placement
+      );
     putDown();
   };
 
@@ -814,8 +863,9 @@ export function useFoldRepeatTool(
       axis,
       hovered,
       side: shown >= 0 && axes?.[shown] ? axes[shown]!.side : null,
-      individual: tools.repeatIndividual,
+      individual,
       rebuilding,
+      partWay,
       phase,
       drawing,
       drawn: refused
@@ -874,6 +924,8 @@ export function useFoldRepeatTool(
         return true;
       }
       if (result?.status === 'ready') {
+        // Nowhere to add it from the step on screen (D7): Enter adds nothing, and the window says why.
+        if (placementNow(result.op).placement === 'blocked') return false;
         void commit();
         return true;
       }

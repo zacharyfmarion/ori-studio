@@ -224,6 +224,8 @@
   },
   "diagram": {
     "categoryLabel": "도해",
+    "extendSelectionEarlier": "선택을 앞으로 확장",
+    "extendSelectionLater": "선택을 뒤로 확장",
     "firstStep": "첫 단계",
     "flipArc": "호 뒤집기",
     "lastStep": "마지막 단계",
@@ -309,6 +311,11 @@
       "standing": "현재 각도: {{angle}}",
       "touch": "닿을 때까지: {{angle}}"
     },
+    "blocked": {
+      "locked": "뒤의 단계가 더 새로운 버전의 Ori Studio에서 만들어져 그 앞에는 아무것도 삽입할 수 없습니다.",
+      "lockedTitle": "여기에는 아무것도 삽입할 수 없습니다",
+      "readOnlyTitle": "읽기 전용"
+    },
     "categoryLabel": "접기 작업 공간",
     "chooser": {
       "noKeys": {
@@ -331,21 +338,39 @@
       }
     },
     "collapse": {
+      "anywhere": "{{modifier}} 키를 누른 채로 두면 끝점을 원하는 곳에 놓을 수 있습니다.",
+      "auxiliary": "보조선",
       "cannot": "이 설정으로는 이 접는 선들로 접을 수 없습니다.",
       "click": "접는 선을 클릭하면 아래에서 고른 종류로 설정됩니다.",
       "count_other": "접는 선 {{count}}개 설정됨",
+      "creasesNothing": "이 선은 접는 선을 낼 수 있는 종이를 지나지 않습니다.",
+      "ends": "표시한 점의 접는 선이 종이 안쪽에서 끝나서 평평하게 접히지 않습니다.",
+      "endsHere": "여기서 접는 선이 종이 안쪽에서 끝납니다.",
+      "endsTitle": "접는 선이 종이 안쪽에서 끝납니다",
       "enter": "Enter 키로 접고, Esc 키로 설정한 접는 선을 해제합니다.",
+      "existing": "기존",
       "failed": "접기를 계산하지 못했습니다. 접는 선을 바꿔 다시 시도하세요.",
       "folds": "평평하게 접힙니다.",
+      "foldsOntoItself": "이 선은 자기 자신 위로 접힙니다. 접힌 곳의 한쪽에만 그리거나 '모든 층에 접는 선 내기'를 끄세요.",
       "letter": "설정",
       "missing": "이 접기가 쓰는 접는 선이 원래대로 종이에 없습니다.",
       "missingTitle": "접는 선이 없습니다",
+      "mode": "접는 선",
       "mountain": "산",
+      "new": "신규",
+      "newEndsHere": "여기서 새 접는 선이 종이 안쪽에서 끝납니다.",
+      "newTip": "새 접는 선",
       "noOrder": "이 종류에 맞는 겹침 순서가 없습니다.",
       "notFlat": "표시한 점의 접는 선들은 이 종류로는 평평하게 접히지 않습니다.",
+      "notFlatAt_other": "표시한 점 {{count}}곳의 접는 선들은 이 종류로는 평평하게 접히지 않습니다.",
       "notFlatTitle": "이 접는 선들은 평평하게 접히지 않습니다",
-      "open": "펼침",
+      "onLine": "이 접기가 더하는 새 접는 선이 기존 접는 선이나 종이의 변과 겹칩니다.",
+      "onLineTitle": "새 접는 선이 기존 선과 겹칩니다",
       "orders_other": "평평하게 접힙니다. 겹침 순서 {{count}}가지.",
+      "start": "새 접는 선이 시작하는 곳을 클릭하세요.",
+      "startTouch": "새 접는 선이 시작하는 곳을 탭하세요.",
+      "throughAllLayers": "모든 층에 접는 선 내기",
+      "twice": "여기서 새 접는 선 두 개가 겹칩니다.",
       "valley": "골",
       "working": "접기를 계산하는 중…"
     },
@@ -381,6 +406,7 @@
       "crimpFlap": "플랩 {{number}}만 크림프하기",
       "crimpThisFlap": "이 플랩만 크림프하기",
       "foldOntoLine": "대신 변을 선 위로 접기",
+      "foldThroughPoint": "점을 지나도록 접기",
       "foldTo": "닿는 곳인 {{angle}}까지 접기",
       "includeFlap": "플랩 {{number}} 포함",
       "includeFlaps_other": "플랩 {{count}}개 포함",
@@ -434,6 +460,65 @@
       "sequence": "시퀀스",
       "sink": "가라앉혀 접기"
     },
+    "insert": {
+      "brokenBranch": "이 접는 선을 넣으면 다른 분기의 한 단계를 더 이상 접을 수 없습니다.",
+      "brokenBranches_other": "이 접는 선을 넣으면 다른 분기 {{count}}개의 단계를 더 이상 접을 수 없습니다.",
+      "brokenBranchesFold_other": "이 접기를 넣으면 다른 분기 {{count}}개의 단계를 더 이상 접을 수 없습니다.",
+      "brokenBranchesOther_other": "이 단계를 넣으면 다른 분기 {{count}}개의 단계를 더 이상 접을 수 없습니다.",
+      "brokenBranchesRepeat_other": "이 접는 선들을 넣으면 다른 분기 {{count}}개의 단계를 더 이상 접을 수 없습니다.",
+      "brokenBranchFold": "이 접기를 넣으면 다른 분기의 한 단계를 더 이상 접을 수 없습니다.",
+      "brokenBranchOther": "이 단계를 넣으면 다른 분기의 한 단계를 더 이상 접을 수 없습니다.",
+      "brokenBranchRepeat": "이 접는 선들을 넣으면 다른 분기의 한 단계를 더 이상 접을 수 없습니다.",
+      "brokenStep": "이 접는 선을 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
+      "brokenStepFold": "이 접기를 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
+      "brokenStepOther": "이 단계를 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
+      "brokenStepRepeat": "이 접는 선들을 넣으면 {{step}}단계를 더 이상 접을 수 없습니다.",
+      "deletedBranches_other": "다른 분기 {{count}}개의 단계도 삭제됩니다.",
+      "deletes": "그래도 삽입하면 {{steps}}단계가 삭제됩니다.",
+      "deletesBrokenBranch": "그래도 삽입하면 그 단계가 삭제됩니다.",
+      "deletesBrokenBranches": "그래도 삽입하면 그 단계들이 삭제됩니다.",
+      "deletesBrokenBranchesLater": "그래도 삽입하면 그 단계들과 이후 단계가 삭제됩니다.",
+      "deletesBrokenBranchLater": "그래도 삽입하면 그 단계와 이후 단계가 삭제됩니다.",
+      "deletesLater": "그래도 삽입하면 이후 단계가 삭제됩니다.",
+      "deletesStep": "그래도 삽입하면 {{step}}단계가 삭제됩니다.",
+      "differs": "이 접는 선을 넣으면 {{steps}}단계가 다르게 접힙니다.",
+      "differsFold": "이 접기를 넣으면 {{steps}}단계가 다르게 접힙니다.",
+      "differsOther": "이 단계를 넣으면 {{steps}}단계가 다르게 접힙니다.",
+      "differsRepeat": "이 접는 선들을 넣으면 {{steps}}단계가 다르게 접힙니다.",
+      "differsStep": "이 접는 선을 넣으면 {{step}}단계가 다르게 접힙니다.",
+      "differsStepFold": "이 접기를 넣으면 {{step}}단계가 다르게 접힙니다.",
+      "differsStepOther": "이 단계를 넣으면 {{step}}단계가 다르게 접힙니다.",
+      "differsStepRepeat": "이 접는 선들을 넣으면 {{step}}단계가 다르게 접힙니다.",
+      "failedTitle": "삽입하지 못했습니다",
+      "last": "그래도 삽입하면 {{steps}}단계가 삭제되고 이 접는 선이 마지막 단계가 됩니다.",
+      "lastFold": "그래도 삽입하면 {{steps}}단계가 삭제되고 이 접기가 마지막 단계가 됩니다.",
+      "lastLater": "그래도 삽입하면 이후 단계가 삭제되고 이 접는 선이 마지막 단계가 됩니다.",
+      "lastLaterFold": "그래도 삽입하면 이후 단계가 삭제되고 이 접기가 마지막 단계가 됩니다.",
+      "lastLaterOther": "그래도 삽입하면 이후 단계가 삭제되고 이 단계가 마지막 단계가 됩니다.",
+      "lastLaterRepeat": "그래도 삽입하면 이후 단계가 삭제되고 이 접는 선들이 마지막 단계가 됩니다.",
+      "lastOther": "그래도 삽입하면 {{steps}}단계가 삭제되고 이 단계가 마지막 단계가 됩니다.",
+      "lastRepeat": "그래도 삽입하면 {{steps}}단계가 삭제되고 이 접는 선들이 마지막 단계가 됩니다.",
+      "lastStep": "그래도 삽입하면 {{step}}단계가 삭제되고 이 접는 선이 마지막 단계가 됩니다.",
+      "lastStepFold": "그래도 삽입하면 {{step}}단계가 삭제되고 이 접기가 마지막 단계가 됩니다.",
+      "lastStepOther": "그래도 삽입하면 {{step}}단계가 삭제되고 이 단계가 마지막 단계가 됩니다.",
+      "lastStepRepeat": "그래도 삽입하면 {{step}}단계가 삭제되고 이 접는 선들이 마지막 단계가 됩니다.",
+      "offPath_other": "다른 분기 {{count}}개의 단계도 바뀝니다.",
+      "offPathUnchecked_other": "다른 분기 {{count}}개의 단계는 접는 선이 너무 많아 확인하지 못했습니다.",
+      "refused": "이 접는 선을 넣으면 이후 단계를 유지할 수 없습니다.",
+      "refusedFold": "이 접기를 넣으면 이후 단계를 유지할 수 없습니다.",
+      "refusedOther": "이 단계를 넣으면 이후 단계를 유지할 수 없습니다.",
+      "refusedRepeat": "이 접는 선들을 넣으면 이후 단계를 유지할 수 없습니다.",
+      "reviewTitle": "이후 단계가 바뀝니다",
+      "stops": "접는 선은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
+      "stopsFold": "이 접기는 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
+      "stopsOther": "이 단계가 바꾸는 내용은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
+      "stopsRepeat": "이 접는 선들은 {{step}}단계에서 끊깁니다. 이 단계는 전개도를 가져옵니다.",
+      "then": "{{said}} {{next}}",
+      "unchecked": "{{steps}}단계는 접는 선이 너무 많아 확인하지 못했습니다.",
+      "uncheckedStep": "{{step}}단계는 접는 선이 너무 많아 확인하지 못했습니다.",
+      "undo": "실행 취소하면 되돌릴 수 있습니다.",
+      "undoOne": "실행 취소하면 되돌릴 수 있습니다."
+    },
     "key": {
       "commit": "접기 확정",
       "cycleExtent": "미리 접기 범위 바꾸기",
@@ -442,10 +527,13 @@
       "swapSide": "움직이는 쪽 바꾸기"
     },
     "keys": {
+      "facePaper": "이 종이를 정면으로",
       "nextBranch": "다음 분기",
       "nextStep": "다음 단계",
       "previousBranch": "이전 분기",
-      "previousStep": "이전 단계"
+      "previousStep": "이전 단계",
+      "resetView": "3D 보기 재설정",
+      "topView": "위에서 보기"
     },
     "latch": {
       "freePoint": "자유 점"
@@ -478,6 +566,8 @@
       "freeTouch": "스냅 없음: 선이 탭한 점을 정확히 지납니다.",
       "openSinkSquare": "꼭지를 가로지르는 선이 가라앉히는 깊이를 정하며, 꼭지의 중심선과 정확히 직각이어야 합니다. 공리 4로 그릴 수 있습니다.",
       "queued": "미리보기가 준비되는 대로 접습니다…",
+      "rotate3dCancel": "Esc를 누르면 회전을 추가하지 않고 모델을 되돌립니다.",
+      "rotate3dSteps": "링, − / +, 화살표 키는 1°씩 돌립니다. Shift를 누르고 있으면 15°씩 움직입니다.",
       "rotateCancel": "Esc를 누르면 회전을 추가하지 않고 회전 도구를 내려놓습니다.",
       "rotatePreview": "접힌 형태 창에 회전한 뒤의 모델이 표시됩니다.",
       "rotateRefused": "이 회전은 여기에 추가할 수 없습니다.",
@@ -635,6 +725,10 @@
         "segment": "두 점이 선을 따라 너무 가까워 그 사이에 접는 선을 낼 수 없습니다. 더 멀리 떨어진 두 점을 클릭하거나 대신 그곳을 집으세요.",
         "title": "너무 짧아서 접는 선을 낼 수 없습니다"
       },
+      "flatParent": {
+        "text": "여기서는 모델이 평평해서 3D로 돌릴 수 없습니다. 이 단계를 삭제하거나 대신 회전 또는 뒤집기를 사용하세요.",
+        "title": "3D 모델이 필요합니다"
+      },
       "insideInfeasible": {
         "title": "안으로 넣을 수 없습니다"
       },
@@ -682,8 +776,16 @@
         "title": "평평한 상태에 너무 가깝습니다"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "선이 지나는 종이의 점들이 정확히 일직선 위에 있지 않아, 모든 점을 정확히 지날 수 없습니다.",
+          "title": "점들이 정확히 일직선이 아닙니다"
+        },
         "text": "선이 종이의 한 점 바로 옆을 지납니다. 깔끔하게 접기에는 너무 가깝고, 그 점을 지나기에는 너무 멉니다.",
-        "title": "점에 너무 가깝습니다"
+        "title": "점에 너무 가깝습니다",
+        "tooClose": {
+          "text": "이 선이 지나는 점들이 서로 너무 가까워 선의 방향을 정할 수 없습니다. 점들에 정확히 맞추면 선이 돌아가 종이의 다른 점을 넘어가게 됩니다.",
+          "title": "점들이 너무 가깝습니다"
+        }
       },
       "needsUp": {
         "text": "이 접기는 종이를 새로운 위치에 평평하게 놓지만, 어느 면이 위로 와야 하는지 정해져 있지 않습니다.",
@@ -889,9 +991,18 @@
     },
     "rotate": {
       "amount": "회전량",
+      "apply": "적용",
       "degrees": "정확한 각도",
       "direction": "방향",
-      "presetTooltip": "{{fraction}} 회전, {{degrees}}°"
+      "frontBack": "앞뒤로 기울이기",
+      "frontBackTitle": "윗부분을 앞(+) 또는 뒤(−)로 기울입니다",
+      "leftRight": "좌우로 기울이기",
+      "leftRightTitle": "윗부분을 오른쪽(+) 또는 왼쪽(−)으로 기울입니다",
+      "presetTooltip": "{{fraction}} 회전, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "화면에서 위를 가리키는 방향을 모델의 위쪽으로 삼습니다",
+      "spin": "수평 회전",
+      "spinTitle": "모델을 수직축을 중심으로 돌립니다: 위에서 볼 때 반시계 방향(+) 또는 시계 방향(−)"
     },
     "scopeLabel": "접기",
     "section": {
@@ -990,6 +1101,8 @@
       "repeatRange": "반복할 첫 단계와 마지막 단계를 선택하세요. 반복은 화면에 표시된 단계 다음에 추가됩니다.",
       "reverseFinish": "뒤집어 접을 플랩을 고른 뒤 Enter 키를 누르세요.",
       "reverseFinishTouch": "뒤집어 접을 플랩을 고른 뒤 {{action}}을(를) 탭하세요.",
+      "rotate3dLook": "빈 곳을 드래그하면 모델을 둘러볼 수 있습니다.",
+      "rotate3dTurn": "링을 드래그하거나 각도를 입력해 모델을 돌리세요.",
       "rotateCommit": "Enter 키를 누르면 회전이 추가됩니다.",
       "rotateCommitTouch": "{{action}}을(를) 탭하면 회전이 추가됩니다.",
       "rotateDirection": "돌릴 방향을 고르세요.",
@@ -1010,7 +1123,7 @@
     "tool": {
       "adjustOrderHelp": "어떤 겹이 앞에 오는지 바꿉니다. 새 접는 선은 생기지 않습니다.",
       "closedSinkHelp": "닫힌 꼭지의 끝을 주머니 안으로 밀어 넣습니다. 겹은 함께 붙어 있습니다.",
-      "collapseHelp": "모델을 이미 있는 접는 선을 따라 접습니다. 각 선을 골, 산, 펼침으로 설정하세요.",
+      "collapseHelp": "모델을 이미 있는 접는 선이나 새로 그린 선을 따라 접습니다. 각 선을 골, 산, 보조선으로 설정하세요.",
       "crimpHelp": "한 선을 따라 플랩을 안으로 접었다가 두 번째 선을 따라 다시 밖으로 접어, 끝의 방향을 바꿉니다.",
       "divideLine": "선 나누기",
       "divideLineHelp": "변이나 접는 선을 같은 길이로 나누는 점을 표시합니다.",
@@ -1107,6 +1220,7 @@
         "snapOrFreeTouch": "점은 모서리, 교차점, 표시, 중점에 스냅됩니다. '자유 점'을 켜면 아무 곳에나 놓을 수 있습니다.",
         "squashFlap": "플랩은 두 겹이 경첩으로만 이어져 있고 그 위에 아무것도 없을 때 눌러 접을 수 있습니다.",
         "swivelPicture": "접는 선들은 점에서 만나고, 변은 굵은 선 위에 놓이며, 강조된 종이가 움직입니다.",
+        "swivelValleyBehindPicture": "접는 선들은 점에서 만납니다. 골은 뒤쪽 층에 있는 점선 접는 선이고, 보이는 층의 접는 선은 그것과 산에 따라 정해지며, 강조된 종이가 움직입니다.",
         "swivelValleyMountainPicture": "접는 선들은 점에서 만납니다. 점선으로 된 접는 선은 뒤쪽 층에 있으며 골과 산에 따라 정해지고, 강조된 종이가 움직입니다."
       },
       "otherEnd": {
@@ -1331,6 +1445,12 @@
       "swivelKindCannot": "이 종류는 여기서 평평하게 접을 수 없습니다.",
       "swivelOpen": "열림",
       "swivelOpenHelp": "열린 회전 접기: 띠가 위로 접힙니다",
+      "swivelValley": "골 위치",
+      "swivelValleyBehind": "뒤쪽 층",
+      "swivelValleyBehindHelp": "골은 플랩 뒤쪽 층의 접는 선입니다. 보이는 층의 접는 선은 그에 따라 정해집니다",
+      "swivelValleyCannot": "이 층으로 읽으면 여기서 평평하게 접을 수 없습니다.",
+      "swivelValleyFront": "앞쪽 층",
+      "swivelValleyFrontHelp": "골이 보이는 층을 접습니다. 뒤쪽 층의 접는 선은 그에 따라 정해집니다",
       "target": "등의 위치",
       "targetHinge": "경첩 선",
       "targetPoint": "클릭한 점",
@@ -1339,6 +1459,7 @@
         "mountainLine": "산선",
         "mountainStep": "산선: {{instruction}}",
         "pickMountain": "접힌 변 위의 같은 점에서 산선을 고르세요. 뒤쪽 층의 접는 선은 그에 따라 정해지며, 가려진 곳은 점선으로 표시됩니다.",
+        "pickMountainValleyBehind": "접힌 변 위의 같은 점에서 산선을 고르세요. 골은 뒤쪽 층의 접는 선이며, 가려진 곳은 점선으로 표시됩니다. 보이는 층의 접는 선은 그에 따라 정해집니다.",
         "pickValley": "골선을 고르세요. 플랩의 경첩으로, 보이는 층에서 접힌 변 위의 점에서 종이 안쪽으로 이어지는 선입니다.",
         "pickValleyInside": "골선을 고르세요. 보이는 층에서 접힌 변 위의 점에서 종이 안쪽으로 이어지는 선입니다.",
         "takeValley": "Enter 키를 눌러 골로 사용하세요.",
@@ -1353,6 +1474,7 @@
       "cancel": "취소",
       "creaseMade": "이 접는 선은 이미 접혀 있습니다",
       "finding": "선 위의 겹을 찾는 중…",
+      "insertAnyway": "그래도 삽입",
       "instructions": "사용법",
       "kind": "접기",
       "label": "접기 도구 옵션",
@@ -1370,6 +1492,8 @@
       "precreaseLayersHelpTouch": "겹을 탭하면 그 겹에만 접는 선을 냅니다. 선 위에서 괄호로 이어진 겹은 함께 접는 선이 납니다.",
       "precreaseLayersHelpWoven": "이 겹들은 서로 엮여 있어 포인터 아래의 겹 더미를 보여 줍니다. 겹을 클릭하면 그 겹에만 접는 선을 냅니다.",
       "precreaseLayersHelpWovenTouch": "이 겹들은 서로 엮여 있어 마지막으로 선을 터치한 곳의 겹 더미를 보여 줍니다. 겹을 탭하면 그 겹에만 접는 선을 냅니다.",
+      "refolding": "다시 접는 중… {{total}}개 중 {{done}}개",
+      "refoldingShort": "다시 접는 중…",
       "settings_other": "설정 {{count}}개",
       "snapFreeLine": "점에 스냅",
       "swap": "바꾸기"

@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { bookScene, flatSquareLandmarks, flatSquareScene } from '../canvas/foldCanvas.fixtures';
 import { lineThrough } from '../canvas/foldCanvasGeometry';
-import { foldPickIndex, resolveFoldPick, type FoldPickIndex } from '../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../canvas/foldPicking';
 import type { FoldPaperSide, SheetPoint } from '../document/foldSequenceDocument';
 import {
   buildFoldStep,
   freeLineAsDrawn,
   frontRelativeLetter,
+  locate,
   type FoldStepBuild,
 } from './foldStepBuilder';
 
@@ -100,6 +106,42 @@ describe('a free line drawn on the crease pattern', () => {
     const top = precrease({ scope: 'flaps', flaps: [{ faces: [1], witness: [0.6, 0.5] }] });
     expect('layers' in top).toBe(false);
     expect('layers' in precrease({ scope: 'all' })).toBe(false);
+  });
+
+  it('keeps its clicks on the sheet beside the line, which is stored by its ends on the paper', () => {
+    const index = foldPickIndex(bookScene(), null, []);
+    const clicked = (pane: 'crease-pattern' | 'folded', x: number, y: number) => {
+      const pick = resolveFoldPick(index, pane, { x, y }, RADII, FREE);
+      if (!pick) throw new Error('no pick');
+      return pick;
+    };
+    const located = (picks: FoldPick[]) => {
+      const line = locate(
+        { lineMode: 'free', picks, candidate: null, swapped: false, seed: { scope: 'all' } },
+        index
+      );
+      if (!line || 'status' in line) throw new Error('not located');
+      return line;
+    };
+    const drawn = located([
+      clicked('crease-pattern', 0.1, 0.2),
+      clicked('crease-pattern', 0.4, 0.7),
+    ]);
+    expect(drawn.picked).toEqual([
+      [0.1, 0.2],
+      [0.4, 0.7],
+    ]);
+    expect(drawn.line).not.toEqual({
+      via: 'free',
+      through: [
+        [0.1, 0.2],
+        [0.4, 0.7],
+      ],
+    });
+    // Clicked off the paper, on the folded pane: no sheet point to keep.
+    expect(located([clicked('folded', 0.25, -0.1), clicked('folded', 0.25, 1.1)]).picked).toBe(
+      undefined
+    );
   });
 
   it('is not judged for a line drawn on the folded form', () => {

@@ -39,7 +39,14 @@ const WARNING_SEVERITY = 'warning';
  */
 export type CpDiagnosticClass = 'error' | 'warning' | 'undecided' | 'unexamined';
 
-export function cpDiagnosticClass(entry: OristudioCpDiagnosticEntry): CpDiagnosticClass {
+/**
+ * An entry as its marker, its glyph and {@link cpDiagnosticClass} read it:
+ * everything but its sentence, which none of them reads. Fold's Collapse marks
+ * Edit's entries as they cross its bridge, without one.
+ */
+export type CpDiagnosticFinding = Omit<OristudioCpDiagnosticEntry, 'message'>;
+
+export function cpDiagnosticClass(entry: CpDiagnosticFinding): CpDiagnosticClass {
   if (entry.severity === ERROR_SEVERITY) return 'error';
   if (entry.severity === WARNING_SEVERITY) return 'warning';
   return isUndecidedRule(entry.rule) ? 'undecided' : 'unexamined';

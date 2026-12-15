@@ -8,7 +8,7 @@ mod support;
 mod vertex;
 use oristudio_fold::{
     CompoundRefused, CreaseKind, Direction, FoldRefusal, Sheet, StartSide, State, SwivelKind,
-    SwivelPair, SwivelShared, SwivelValleyMountain, VertexChoices, VertexFolded,
+    SwivelPair, SwivelShared, SwivelValleyMountain, SwivelValleyOn, VertexChoices, VertexFolded,
 };
 use oristudio_geometry::Line;
 use support::{all, fold, x_eq};
@@ -43,6 +43,7 @@ fn shared_behind(v: Point) -> SwivelValleyMountain {
         valley: ray(v, [0.5, 0.5]),
         mountain: ray(v, [0.5, 0.0]),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     }
 }
 
@@ -53,6 +54,7 @@ fn shared_in_front(v: Point) -> SwivelValleyMountain {
         valley: ray(v, [0.5, 0.25]),
         mountain: ray(v, [0.5, 0.0]),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     }
 }
 
@@ -221,6 +223,7 @@ fn a_swivel_whose_lines_meet_on_no_folded_edge_refuses_the_pair() {
         valley: Line::from_points([0.4, 0.3], [0.5, 0.5]).unwrap(),
         mountain: Line::from_points([0.4, 0.3], [0.5, 0.0]).unwrap(),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     };
     let pair = SwivelPair {
         swivels: [shared_behind(LEFT), off],
@@ -237,6 +240,7 @@ fn crossing_creases_behind_are_refused() {
         valley: ray(v, [0.5, 0.0]),
         mountain: ray(v, [0.5, 0.25]),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     };
     assert!(
         state
@@ -282,6 +286,7 @@ fn a_swivel_names_the_other_end_of_the_crease_it_can_share() {
         valley: Line::from_points([0.5, 0.5], [0.1, 0.8]).unwrap(),
         mountain: Line::from_points([0.5, 0.5], [0.05, 0.1]).unwrap(),
         kind: SwivelKind::Open,
+        valley_on: Default::default(),
     };
     assert!(
         half.analyse_swivel_valley_mountain(&lone)
@@ -335,4 +340,46 @@ fn the_pair_previews_both_swivels_and_the_crease_they_share_once() {
         );
         assert!(picture.grip.is_some());
     }
+}
+
+#[test]
+fn a_pair_named_by_the_crease_behind_it_shares_its_valley() {
+    // With the flaps in front, the crease behind them, y = 1/4, named as
+    // each swivel's valley and read behind: the same fold as each flap's own
+    // valley and mountain, and the crease the pair shares is now the valley.
+    let state = cupboard(Direction::Valley);
+    let behind = |v: Point| SwivelValleyMountain {
+        valley_on: SwivelValleyOn::Behind,
+        ..shared_in_front(v)
+    };
+    for v in [LEFT, RIGHT] {
+        assert!(same_paper(
+            &single(&state, &shared_behind(v)),
+            &single(&state, &behind(v))
+        ));
+        let end = state
+            .analyse_swivel_valley_mountain(&behind(v))
+            .unwrap()
+            .other_end
+            .unwrap();
+        assert_eq!(end.shared, SwivelShared::Valley);
+    }
+    let front = SwivelPair {
+        swivels: [shared_behind(LEFT), shared_behind(RIGHT)],
+    };
+    let read_behind = SwivelPair {
+        swivels: [behind(LEFT), behind(RIGHT)],
+    };
+    let (a, b) = (landed(&state, &front), landed(&state, &read_behind));
+    assert_eq!((a.len(), b.len()), (1, 1));
+    support::assert_valid(&b[0].state);
+    assert!(same_paper(&a[0].state, &b[0].state));
+    let end = state
+        .analyse_swivel_pair(&read_behind)
+        .unwrap()
+        .other_end
+        .unwrap();
+    assert!(near(end.vertex, RIGHT) && end.shared == SwivelShared::Valley);
+    let replay = cases::every(state.swivel_pair(&read_behind, &b[0].report.stored));
+    assert!(same_paper(&replay[0].state, &b[0].state));
 }

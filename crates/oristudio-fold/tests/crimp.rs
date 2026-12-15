@@ -10,6 +10,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{
     CompoundRefused, CreaseKind, CrimpFold, CrimpFolded, CrimpOutcome, Direction, FaceId, Fix,
     LegName, Letter, MotionGroup, ReverseChoices, ReverseFold, ReverseKind, Seed, Sheet, Side,
@@ -523,7 +524,8 @@ fn crimp_refusals_name_their_faces() {
     assert!(!refused.refusal.faces().is_empty());
     // Coincident hinges and a sub-minimum strip must not become endpoint
     // exceptions. Neither leaves a nondegenerate strip clear of ℓ2.
-    for second in [first, through([0.4002, 0.6], [0.6002, 0.8])] {
+    let off = 0.2 * MIN_FEATURE;
+    for second in [first, through([0.4 + off, 0.6], [0.6 + off, 0.8])] {
         let refused = refusal(&tri, &crimp(first, second, [0.97, 0.06], INSIDE));
         assert_eq!(refused.refusal.code(), "crimp_lines_meet");
     }

@@ -131,10 +131,12 @@ describe.skipIf(!available)('a preview in one turn, over the bridge', () => {
     asked.clear();
     runtime = await bridge();
     document = turnedOver();
-    // On the turn: its scene is the model seen through a reflection.
+    // On the turn, the path's tip, where its third step is committed again (fold-insert-step
+    // D7: a step is committed only at the tip): its scene is the model seen through a reflection.
+    const shown = { ...document, steps: document.steps.slice(0, 2) };
     source = memoryFoldDocument({
-      held: { document, readOnlyRaw: null },
-      reader: withFoldCursor(initialFoldReaderState(document.id), document, 'fstep-2'),
+      held: { document: shown, readOnlyRaw: null },
+      reader: withFoldCursor(initialFoldReaderState(shown.id), shown, 'fstep-2'),
     });
     session = createFoldSession({ document: source, runtime });
     session.retain();
@@ -168,12 +170,15 @@ describe.skipIf(!available)('a preview in one turn, over the bridge', () => {
     await settle();
     const fingerprints = count('fingerprint');
     expect(fingerprints).toBe(1);
+    const parent = here();
     const committed = await session.commitStep(op);
     if (committed.status !== 'committed') throw new Error(committed.status);
     expect(count('fingerprint')).toBe(fingerprints);
     expect(count('apply')).toBe(1);
-    // The same state the file's own step lands.
-    expect(committed.fingerprint).toBe(session.store.getState().nodes.get('fstep-3')?.fingerprint);
+    // The same state the file's own step lands: the replay folds it as a fold on its own does.
+    const folded = await alone((engine, at) => engine.step(at, op), parent);
+    if (folded.status !== 'ok') throw new Error('refused');
+    expect(committed.fingerprint).toBe(folded.fingerprint);
   });
 
   it('lands the step a fold’s orders resolve in their turn, which the preview then takes without asking', async () => {

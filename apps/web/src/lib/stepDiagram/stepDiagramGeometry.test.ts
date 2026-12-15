@@ -55,11 +55,13 @@ import {
   arcSamplePoints,
   arcThroughPoints,
   foldArrowArc,
+  foldArrowDrawn,
   foldArrowLanding,
   foldArrowTrim,
   foldReturnOffset,
   halfArrowheadPath,
   oneWayArrow,
+  oneWayArrowDrawn,
   pleatArrowDrawn,
   pleatArrowShape,
   pleatBolt,
@@ -87,6 +89,7 @@ import {
   paperSpan,
   sheetCorners,
   withPens,
+  type Arrowhead,
   type DiagramArc,
   type SvgPoint,
 } from './stepDiagramGeometry';
@@ -455,6 +458,135 @@ describe('foldReturnOffset', () => {
     const arc = foldArrowArc([0.5, 0.5], [0.6, 0.5], CENTRE);
     if (!arc) throw new Error('no arc');
     expect(foldReturnOffset(arc, CARD)).toBeCloseTo(0.26 * 0.1 * CARD.scale, 9);
+  });
+});
+
+// `constantHead`: every arrow the Diagram draws from now on. Unsaid — an arrow
+// saved before the choice, and References' — the caps above still hold.
+describe('an arrow whose head keeps its size however short it is', () => {
+  const FULL = 8.5 * CARD.ink;
+  /** A head's length, tip to the middle of its barbs. */
+  const lengthOf = (head: Arrowhead) =>
+    Math.hypot(
+      head.tip.x - (head.barbs[0].x + head.barbs[1].x) / 2,
+      head.tip.y - (head.barbs[0].y + head.barbs[1].y) / 2
+    );
+  function short(): DiagramArc {
+    const arc = foldArrowArc([0.35, 0.5], [0.65, 0.5], CENTRE);
+    if (!arc) throw new Error('no arc');
+    return arc;
+  }
+
+  it('has the pen’s whole head where a short arrow’s is otherwise a share of its chord', () => {
+    expect(arrowheadSize(short(), CARD)).toBeLessThan(FULL);
+    expect(arrowheadSize(short(), CARD, true)).toBeCloseTo(FULL, 9);
+    expect(lengthOf(oneWayArrowDrawn(short(), CARD, [], true).head)).toBeCloseTo(FULL, 9);
+    // A long arrow's head is the same either way.
+    const long = foldArrowArc([0, 0], [1, 1], CENTRE);
+    if (!long) throw new Error('no arc');
+    expect(arrowheadSize(long, CARD, true)).toBe(arrowheadSize(long, CARD));
+  });
+
+  it('is still never shorter than four of the arrow’s own strokes', () => {
+    const heavy = withPens(CARD, {
+      ...DIAGRAM_LINE_INK,
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 4 },
+    });
+    expect(arrowheadSize(short(), heavy, true)).toBeCloseTo(
+      ARROWHEAD_MIN_STROKES * 4 * CARD.ink,
+      9
+    );
+  });
+
+  // A whole head beside the mark needs a long arrow's room there, or its barb
+  // runs over the stroke leaving the mark.
+  it('opens a fold-and-unfold arrow’s return as wide as a long arrow’s', () => {
+    expect(foldReturnOffset(short(), CARD)).toBeLessThan(10.56 * CARD.ink);
+    expect(foldReturnOffset(short(), CARD, true)).toBeCloseTo(10.56 * CARD.ink, 9);
+    const drawn = foldArrowDrawn(short(), CARD, [], true);
+    expect(drawn?.back).not.toBeNull();
+    expect(lengthOf(drawn!.head)).toBeCloseTo(FULL, 9);
+  });
+
+  // Its return is never shorter than its opening, so only a head longer than
+  // that — a heavy pen's — leaves it no room.
+  it('draws a fold-and-unfold arrow whose return has no room for its head as the head alone, never a return turned inside out', () => {
+    const tiny = foldArrowArc([0.5, 0.5], [0.51, 0.5], CENTRE);
+    if (!tiny) throw new Error('no arc');
+    expect(foldArrowDrawn(tiny, CARD, [], true)?.back).not.toBeNull();
+    const heavy = withPens(CARD, {
+      ...DIAGRAM_LINE_INK,
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 6 },
+    });
+    const drawn = foldArrowDrawn(tiny, heavy, [], true);
+    expect(drawn).not.toBeNull();
+    expect(drawn!.back).toBeNull();
+    expect(lengthOf(drawn!.head)).toBeCloseTo(ARROWHEAD_MIN_STROKES * 6 * CARD.ink, 9);
+    // Its stroke still runs from the mark to the fold's far end.
+    expect(arcExtent(drawn!.out)).toBeGreaterThan(0);
+    // Unsaid, the same arrow draws as it always has: with its return.
+    expect(foldArrowDrawn(tiny, heavy, [])?.back).not.toBeNull();
+  });
+
+  it('draws a pleat arrow’s head whole however short its chord', () => {
+    const unsaid = pleatArrowDrawn([0.45, 0.5], [0.55, 0.5], 1, false, CARD)!;
+    const kept = pleatArrowDrawn([0.45, 0.5], [0.55, 0.5], 1, false, CARD, true)!;
+    expect(lengthOf(unsaid.head)).toBeLessThan(FULL);
+    expect(lengthOf(kept.head)).toBeCloseTo(FULL, 9);
+  });
+
+  /** The way from one point to another, as a unit vector. */
+  const way = (from: SvgPoint, to: SvgPoint) => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    return { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  };
+
+  // Laid on the tangent where a sliver of shaft stops, a whole head on a
+  // short bent arrow points off it by the bend.
+  it('draws a one-way arrow no longer than its head as that head alone, along it, its tip on its end', () => {
+    const tiny = foldArrowArc([0.4, 0.4], [0.46, 0.4], CENTRE);
+    if (!tiny) throw new Error('no arc');
+    expect(tiny.radius * CARD.scale * arcExtent(tiny)).toBeLessThan(FULL);
+    const { shaft, head } = oneWayArrowDrawn(tiny, CARD, [], true);
+    expect(shaft).toBeNull();
+    expect(lengthOf(head)).toBeCloseTo(FULL, 9);
+    const end = CARD(arcEndPoint(tiny));
+    expect(head.tip.x).toBeCloseTo(end.x, 9);
+    expect(head.tip.y).toBeCloseTo(end.y, 9);
+    const along = way(CARD([0.4, 0.4]), end);
+    const axis = way(head.notch, head.tip);
+    expect(axis.x).toBeCloseTo(along.x, 9);
+    expect(axis.y).toBeCloseTo(along.y, 9);
+    // Unsaid, its head is short enough for a shaft.
+    expect(oneWayArrowDrawn(tiny, CARD, []).shaft).not.toBeNull();
+  });
+
+  it('keeps a pleat arrow’s whole head on its last run, the Zs moving back to make the room', () => {
+    for (const length of [0.08, 0.1, 0.15]) {
+      const drawn = pleatArrowDrawn([0.3, 0.5], [0.3 + length, 0.5], 1, false, CARD, true)!;
+      const run = way(drawn.bolt.at(-2)!, drawn.bolt.at(-1)!);
+      const axis = way(drawn.head.notch, drawn.head.tip);
+      expect(axis.x, `${length}`).toBeCloseTo(run.x, 9);
+      expect(axis.y, `${length}`).toBeCloseTo(run.y, 9);
+      expect(lengthOf(drawn.head)).toBeCloseTo(FULL, 9);
+      // The shaft stops at its notch, on that run.
+      expect(drawn.shaft!.at(-1)!.x).toBeCloseTo(drawn.head.notch.x, 9);
+      expect(drawn.shaft!.at(-1)!.y).toBeCloseTo(drawn.head.notch.y, 9);
+    }
+    // A long one's Zs sit where they always have, the runs alike.
+    const long = pleatArrowDrawn([0.1, 0.5], [0.9, 0.5], 1, false, CARD, true)!;
+    expect(long.bolt).toEqual(pleatArrowDrawn([0.1, 0.5], [0.9, 0.5], 1, false, CARD)!.bolt);
+  });
+
+  it('draws a pleat arrow shorter than its head’s reach as that head alone, along it, its tip on its tip', () => {
+    const drawn = pleatArrowDrawn([0.3, 0.5], [0.35, 0.5], 1, false, CARD, true)!;
+    expect(drawn.shaft).toBeNull();
+    const tip = CARD([0.35, 0.5]);
+    expect(drawn.head.tip.x).toBeCloseTo(tip.x, 9);
+    expect(drawn.head.tip.y).toBeCloseTo(tip.y, 9);
+    const axis = way(drawn.head.notch, drawn.head.tip);
+    expect(axis.x).toBeCloseTo(1, 9);
+    expect(lengthOf(drawn.head)).toBeCloseTo(FULL, 9);
   });
 });
 

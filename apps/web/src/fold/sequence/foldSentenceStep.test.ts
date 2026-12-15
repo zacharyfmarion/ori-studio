@@ -109,6 +109,23 @@ describe('a stored step as its sentence reads it', () => {
     expect(referenceOf({ kind: 'edge', a: [0, 0], b: [0.5, 0] }, square)).toEqual({ kind: 'line' });
   });
 
+  it('reads a 3D turn that is a 2D one as that turn, and any other by its parts', () => {
+    const none = { parent: null, child: null, report: null };
+    // Stage 1–4's spin 180°, re-expressed in the table's angles (section 15): left/right 180° alone.
+    expect(
+      foldSentenceStepOf(
+        { kind: 'rotate-3d', turn: { frontBack: 0, leftRight: 180, spin: 0 } },
+        none
+      )
+    ).toEqual({ op: 'turn', turn: { kind: 'turn-over', axis: 'vertical' } });
+    const turn = { frontBack: 20, leftRight: -35.5, spin: 30 };
+    const words = foldSentenceStepOf({ kind: 'rotate-3d', turn }, none);
+    expect(words).toEqual({ op: 'turn-3d', turn });
+    expect(foldStepSentence(t, words)).toBe(
+      'Rotate: tilt 20° toward the front, 35.5° toward the left, spin 30° counterclockwise.'
+    );
+  });
+
   it('reads every other kind of step', () => {
     const none = { parent: null, child: null, report: null };
     expect(foldSentenceStepOf({ kind: 'turn', axis: 'vertical' }, none)).toEqual({
@@ -197,6 +214,28 @@ describe('a stored step as its sentence reads it', () => {
     expect(
       foldSentenceStepOf({ kind: 'cp-jump', cpJson: '{}', orderJson: '{}', origin: 'cp' }, none)
     ).toEqual({ op: 'cp-jump' });
+    // A Collapse that adds a new fold or a new flat line says so; one along existing creases alone does not.
+    const collapse = {
+      kind: 'collapse',
+      creases: [{ a: [0, 0], b: [1, 1], to: 'valley' }],
+      orderJson: '{}',
+    } as const;
+    expect(foldSentenceStepOf(collapse, none)).toEqual({ op: 'collapse' });
+    expect(foldSentenceStepOf({ ...collapse, newCreases: [], newMarks: [] }, none)).toEqual({
+      op: 'collapse',
+    });
+    expect(
+      foldSentenceStepOf(
+        { ...collapse, newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'mountain' }] },
+        none
+      )
+    ).toEqual({ op: 'collapse', adding: true });
+    expect(
+      foldSentenceStepOf(
+        { ...collapse, creases: [], newMarks: [{ a: [0, 0.5], b: [1, 0.5], letter: 'valley' }] },
+        none
+      )
+    ).toEqual({ op: 'collapse', adding: true });
     const line = {
       via: 'free',
       through: [

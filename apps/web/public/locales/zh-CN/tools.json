@@ -224,6 +224,8 @@
   },
   "diagram": {
     "categoryLabel": "图解",
+    "extendSelectionEarlier": "向前扩展选择",
+    "extendSelectionLater": "向后扩展选择",
     "firstStep": "第一步",
     "flipArc": "翻转弧线",
     "lastStep": "最后一步",
@@ -309,6 +311,11 @@
       "standing": "当前角度：{{angle}}",
       "touch": "折到相碰为止：{{angle}}"
     },
+    "blocked": {
+      "locked": "后面的某一步来自更新版本的 Ori Studio，因此无法在它之前插入任何内容。",
+      "lockedTitle": "无法在此插入",
+      "readOnlyTitle": "只读"
+    },
     "categoryLabel": "折叠工作区",
     "chooser": {
       "noKeys": {
@@ -331,21 +338,39 @@
       }
     },
     "collapse": {
+      "anywhere": "按住 {{modifier}} 可把端点放在任意位置。",
+      "auxiliary": "辅助线",
       "cannot": "这些折痕按此设置无法收拢。",
       "click": "点击一条折痕，将其设为下方所选类型。",
       "count_other": "已设置 {{count}} 条折痕",
+      "creasesNothing": "这条线没有经过可以压出折痕的纸。",
+      "ends": "标记点处的折痕止于纸张内部，因此无法折平。",
+      "endsHere": "此处有折痕止于纸张内部。",
+      "endsTitle": "有折痕止于纸张内部",
       "enter": "Enter 收拢；Esc 放弃已设置的折痕。",
+      "existing": "已有",
       "failed": "无法计算折叠。请更改一条折痕后重试。",
       "folds": "可以折平。",
+      "foldsOntoItself": "这条线会折到自身上。请只在折痕的一侧画线，或关闭“穿过所有层压出折痕”。",
       "letter": "设为",
       "missing": "此次收拢所用的一条折痕已不在纸上原处。",
       "missingTitle": "缺少折痕",
+      "mode": "折痕",
       "mountain": "山",
+      "new": "新建",
+      "newEndsHere": "此处有新折痕止于纸张内部。",
+      "newTip": "新折痕",
       "noOrder": "没有符合这些类型的层叠顺序。",
       "notFlat": "标记点处的折痕按这些类型无法折平。",
+      "notFlatAt_other": "{{count}} 个标记点处的折痕按这些类型无法折平。",
       "notFlatTitle": "这些折痕无法折平",
-      "open": "展开",
+      "onLine": "此次收拢添加的一条新折痕与已有折痕或纸边重合。",
+      "onLineTitle": "新折痕与已有的线重合",
       "orders_other": "可以折平，共 {{count}} 种层叠顺序。",
+      "start": "单击新折痕开始的位置。",
+      "startTouch": "轻点新折痕开始的位置。",
+      "throughAllLayers": "穿过所有层压出折痕",
+      "twice": "此处有两条新折痕重叠。",
       "valley": "谷",
       "working": "正在计算折叠…"
     },
@@ -381,6 +406,7 @@
       "crimpFlap": "只压褶翼片 {{number}}",
       "crimpThisFlap": "只压褶这个翼片",
       "foldOntoLine": "改为把边折到这条线上",
+      "foldThroughPoint": "让折线穿过这个点",
       "foldTo": "折到 {{angle}}，即相碰处",
       "includeFlap": "包含翼片 {{number}}",
       "includeFlaps_other": "包含这 {{count}} 个翼片",
@@ -434,6 +460,65 @@
       "sequence": "序列",
       "sink": "沉折"
     },
+    "insert": {
+      "brokenBranch": "加入这条折痕后，另一个分支上的一个步骤无法再折叠。",
+      "brokenBranches_other": "加入这条折痕后，另外 {{count}} 个分支上的步骤无法再折叠。",
+      "brokenBranchesFold_other": "加入这一折后，另外 {{count}} 个分支上的步骤无法再折叠。",
+      "brokenBranchesOther_other": "加入这一步后，另外 {{count}} 个分支上的步骤无法再折叠。",
+      "brokenBranchesRepeat_other": "加入这些折痕后，另外 {{count}} 个分支上的步骤无法再折叠。",
+      "brokenBranchFold": "加入这一折后，另一个分支上的一个步骤无法再折叠。",
+      "brokenBranchOther": "加入这一步后，另一个分支上的一个步骤无法再折叠。",
+      "brokenBranchRepeat": "加入这些折痕后，另一个分支上的一个步骤无法再折叠。",
+      "brokenStep": "加入这条折痕后，第 {{step}} 步无法再折叠。",
+      "brokenStepFold": "加入这一折后，第 {{step}} 步无法再折叠。",
+      "brokenStepOther": "加入这一步后，第 {{step}} 步无法再折叠。",
+      "brokenStepRepeat": "加入这些折痕后，第 {{step}} 步无法再折叠。",
+      "deletedBranches_other": "另外 {{count}} 个分支上的步骤也会被删除。",
+      "deletes": "若仍然插入，将删除第 {{steps}} 步。",
+      "deletesBrokenBranch": "若仍然插入，将删除该步骤。",
+      "deletesBrokenBranches": "若仍然插入，将删除这些步骤。",
+      "deletesBrokenBranchesLater": "若仍然插入，将删除这些步骤及其后的步骤。",
+      "deletesBrokenBranchLater": "若仍然插入，将删除该步骤及其后的步骤。",
+      "deletesLater": "若仍然插入，将删除后续步骤。",
+      "deletesStep": "若仍然插入，将删除第 {{step}} 步。",
+      "differs": "加入这条折痕后，第 {{steps}} 步的折叠结果会改变。",
+      "differsFold": "加入这一折后，第 {{steps}} 步的折叠结果会改变。",
+      "differsOther": "加入这一步后，第 {{steps}} 步的折叠结果会改变。",
+      "differsRepeat": "加入这些折痕后，第 {{steps}} 步的折叠结果会改变。",
+      "differsStep": "加入这条折痕后，第 {{step}} 步的折叠结果会改变。",
+      "differsStepFold": "加入这一折后，第 {{step}} 步的折叠结果会改变。",
+      "differsStepOther": "加入这一步后，第 {{step}} 步的折叠结果会改变。",
+      "differsStepRepeat": "加入这些折痕后，第 {{step}} 步的折叠结果会改变。",
+      "failedTitle": "插入失败",
+      "last": "若仍然插入，将删除第 {{steps}} 步，并使这条折痕成为最后一步。",
+      "lastFold": "若仍然插入，将删除第 {{steps}} 步，并使这一折成为最后一步。",
+      "lastLater": "若仍然插入，将删除后续步骤，并使这条折痕成为最后一步。",
+      "lastLaterFold": "若仍然插入，将删除后续步骤，并使这一折成为最后一步。",
+      "lastLaterOther": "若仍然插入，将删除后续步骤，并使这一步成为最后一步。",
+      "lastLaterRepeat": "若仍然插入，将删除后续步骤，并使这些折痕成为最后一步。",
+      "lastOther": "若仍然插入，将删除第 {{steps}} 步，并使这一步成为最后一步。",
+      "lastRepeat": "若仍然插入，将删除第 {{steps}} 步，并使这些折痕成为最后一步。",
+      "lastStep": "若仍然插入，将删除第 {{step}} 步，并使这条折痕成为最后一步。",
+      "lastStepFold": "若仍然插入，将删除第 {{step}} 步，并使这一折成为最后一步。",
+      "lastStepOther": "若仍然插入，将删除第 {{step}} 步，并使这一步成为最后一步。",
+      "lastStepRepeat": "若仍然插入，将删除第 {{step}} 步，并使这些折痕成为最后一步。",
+      "offPath_other": "另外 {{count}} 个分支上的步骤也会改变。",
+      "offPathUnchecked_other": "另外 {{count}} 个分支上的步骤折痕太多，未能检查。",
+      "refused": "加入这条折痕后，后续步骤无法保留。",
+      "refusedFold": "加入这一折后，后续步骤无法保留。",
+      "refusedOther": "加入这一步后，后续步骤无法保留。",
+      "refusedRepeat": "加入这些折痕后，后续步骤无法保留。",
+      "reviewTitle": "后续步骤会改变",
+      "stops": "折痕在第 {{step}} 步中断，这一步导入了折痕图。",
+      "stopsFold": "这一折在第 {{step}} 步中断，这一步导入了折痕图。",
+      "stopsOther": "这一步带来的改变在第 {{step}} 步中断，这一步导入了折痕图。",
+      "stopsRepeat": "这些折痕在第 {{step}} 步中断，这一步导入了折痕图。",
+      "then": "{{said}}{{next}}",
+      "unchecked": "第 {{steps}} 步的折痕太多，未能检查。",
+      "uncheckedStep": "第 {{step}} 步的折痕太多，未能检查。",
+      "undo": "撤销即可恢复。",
+      "undoOne": "撤销即可恢复。"
+    },
     "key": {
       "commit": "完成折叠",
       "cycleExtent": "切换预折范围",
@@ -442,10 +527,13 @@
       "swapSide": "交换移动的一侧"
     },
     "keys": {
+      "facePaper": "正对此纸面",
       "nextBranch": "下一个分支",
       "nextStep": "下一步",
       "previousBranch": "上一个分支",
-      "previousStep": "上一步"
+      "previousStep": "上一步",
+      "resetView": "重置 3D 视图",
+      "topView": "俯视图"
     },
     "latch": {
       "freePoint": "自由点"
@@ -478,6 +566,8 @@
       "freeTouch": "不吸附：折线正好经过你轻点的点。",
       "openSinkSquare": "横跨角的线决定沉折的深度，并且必须与角的中线严格垂直：公理 4 可以画出这样的线。",
       "queued": "预览就绪后立即折叠…",
+      "rotate3dCancel": "按 Esc 把模型放回原样，不添加这次旋转。",
+      "rotate3dSteps": "圆环、− / + 和方向键每次转动 1°。按住 Shift 则每次转动 15°。",
       "rotateCancel": "按 Esc 放下旋转工具，不添加这次旋转。",
       "rotatePreview": "折叠窗格会显示旋转后的模型。",
       "rotateRefused": "无法在此处添加这次旋转。",
@@ -635,6 +725,10 @@
         "segment": "这两个点沿线靠得太近，无法在它们之间压出折痕。请单击相距更远的两点，或改为在该处捏折。",
         "title": "太短，无法压出折痕"
       },
+      "flatParent": {
+        "text": "模型在这里平放，无法在 3D 中转动。请删除此步骤，或改用“旋转”或“翻面”。",
+        "title": "需要 3D 模型"
+      },
       "insideInfeasible": {
         "title": "无法向内翻折"
       },
@@ -682,8 +776,16 @@
         "title": "太接近平放状态"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "折线穿过的纸上各点并不完全在一条直线上，因此无法精确穿过所有这些点。",
+          "title": "点不完全在一条直线上"
+        },
         "text": "折线紧挨着纸上的一个点经过：太近，无法折得干净；太远，又无法穿过它。",
-        "title": "离一个点太近"
+        "title": "离一个点太近",
+        "tooClose": {
+          "text": "这条折线穿过的点彼此太近，无法确定它的方向：若精确对准这些点，折线会偏转越过纸上的另一个点。",
+          "title": "点彼此太近"
+        }
       },
       "needsUp": {
         "text": "这次折叠会让纸在新的位置平放，但没有指明哪一面应朝上。",
@@ -889,9 +991,18 @@
     },
     "rotate": {
       "amount": "旋转量",
+      "apply": "应用",
       "degrees": "精确角度",
       "direction": "方向",
-      "presetTooltip": "{{fraction}} 圈，{{degrees}}°"
+      "frontBack": "前后倾斜",
+      "frontBackTitle": "让顶部向前 (+) 或向后 (−) 倾斜",
+      "leftRight": "左右倾斜",
+      "leftRightTitle": "让顶部向右 (+) 或向左 (−) 倾斜",
+      "presetTooltip": "{{fraction}} 圈，{{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "把屏幕上朝上的方向作为模型的上方",
+      "spin": "水平转动",
+      "spinTitle": "绕竖直轴转动模型：从上方看逆时针 (+) 或顺时针 (−)"
     },
     "scopeLabel": "折叠",
     "section": {
@@ -990,6 +1101,8 @@
       "repeatRange": "选择要重复的第一个和最后一个步骤。重复会添加在屏幕上显示的步骤之后。",
       "reverseFinish": "选择要翻折的翼片，然后按 Enter。",
       "reverseFinishTouch": "选择要翻折的翼片，然后轻点“{{action}}”。",
+      "rotate3dLook": "拖动空白处可以环绕查看。",
+      "rotate3dTurn": "拖动圆环或输入角度来转动模型。",
       "rotateCommit": "按 Enter 添加这次旋转。",
       "rotateCommitTouch": "轻点“{{action}}”添加这次旋转。",
       "rotateDirection": "选择旋转方向。",
@@ -1010,7 +1123,7 @@
     "tool": {
       "adjustOrderHelp": "改变哪些层位于前面，不添加新折痕。",
       "closedSinkHelp": "把闭合角的尖端推入夹层，各层保持在一起。",
-      "collapseHelp": "沿模型已有的折痕折叠：将每条设为谷、山或展开。",
+      "collapseHelp": "沿模型已有的折痕或你新画的折痕折叠：将每条设为谷、山或辅助线。",
       "crimpHelp": "沿一条线把翼片向内折，再沿第二条线向外折回，使它的末端转向。",
       "divideLine": "等分线",
       "divideLineHelp": "标出把边或折痕等分的点。",
@@ -1107,6 +1220,7 @@
         "snapOrFreeTouch": "点会吸附到角、交点、标记和中点：打开“自由点”可把点放在任意位置。",
         "squashFlap": "翼片的两层只由铰链连着、且上面没有任何东西时，才能压平。",
         "swivelPicture": "折痕交于圆点，边落在粗线上，高亮的纸会移动。",
+        "swivelValleyBehindPicture": "折痕交于圆点。谷线是后面一层的虚线折痕；可见层的折痕由它与山线决定，高亮的纸会移动。",
         "swivelValleyMountainPicture": "折痕交于圆点。虚线折痕位于后面一层，由谷与山决定；高亮的纸会移动。"
       },
       "otherEnd": {
@@ -1331,6 +1445,12 @@
       "swivelKindCannot": "这种类型在这里无法折平。",
       "swivelOpen": "敞开",
       "swivelOpenHelp": "敞开旋转折：窄条折到上面",
+      "swivelValley": "谷线所在层",
+      "swivelValleyBehind": "后面一层",
+      "swivelValleyBehindHelp": "谷线是翼片后面一层的折痕；可见层的折痕随之确定",
+      "swivelValleyCannot": "按这一层理解，这里无法折平。",
+      "swivelValleyFront": "前面一层",
+      "swivelValleyFrontHelp": "谷线折在可见层上；后面一层的折痕随之确定",
       "target": "脊落在",
       "targetHinge": "铰链线",
       "targetPoint": "单击的点",
@@ -1339,6 +1459,7 @@
         "mountainLine": "山线",
         "mountainStep": "山线：{{instruction}}",
         "pickMountain": "从折边上的同一点选择山线。后面一层的折痕随之确定，被遮住的部分以虚线显示。",
+        "pickMountainValleyBehind": "从折边上的同一点选择山线。谷线是后面一层的折痕，被遮住的部分以虚线显示；可见层的折痕随之确定。",
         "pickValley": "选择谷线：翼片的铰链，位于可见的层上，从折边上的一点伸入纸内。",
         "pickValleyInside": "选择谷线：位于可见的层上，从折边上的一点伸入纸内。",
         "takeValley": "按 Enter 键将其用作谷。",
@@ -1353,6 +1474,7 @@
       "cancel": "取消",
       "creaseMade": "这条折痕已经折出",
       "finding": "正在查找折线处的层…",
+      "insertAnyway": "仍然插入",
       "instructions": "操作说明",
       "kind": "折法",
       "label": "折叠工具选项",
@@ -1370,6 +1492,8 @@
       "precreaseLayersHelpTouch": "轻点层可只给这些层压出折痕。括号在折线上连在一起的层会一起压出折痕。",
       "precreaseLayersHelpWoven": "这些层相互交织，因此显示的是指针下的层叠。单击层可只给这些层压出折痕。",
       "precreaseLayersHelpWovenTouch": "这些层相互交织，因此显示的是你最后触碰折线处的层叠。轻点层可只给这些层压出折痕。",
+      "refolding": "正在重新折叠 {{done}} / {{total}}",
+      "refoldingShort": "正在重新折叠…",
       "settings_other": "{{count}} 项设置",
       "snapFreeLine": "吸附到点",
       "swap": "交换"

@@ -1684,3 +1684,87 @@ fn every_saved_swivel_on_a_folded_edge_is_made_again_by_its_valley_and_mountain(
     }
     assert_eq!(made, 2);
 }
+
+/// A swivel's valley may be the crease behind its flap (`valleyOn:
+/// 'behind'`): where the line reads two ways, the answer says which land,
+/// which reading it is for, and which the points it was picked by lie on.
+#[test]
+fn a_swivels_valley_reads_on_the_layer_it_was_picked_on() {
+    use oristudio_fold_wasm::canonical::canonical_keys;
+    let mut bridge = Bridge::default();
+    let (state, left, right) = cupboard_pair(&mut bridge);
+    let free = |a: Point, b: Point| json!({ "line": { "via": "free", "through": [a, b] } });
+    let mountain = left["mountain"].clone();
+    let keys = |bridge: &mut Bridge, step: Value| {
+        let landed = land(bridge, state, step);
+        canonical_keys(bridge.flat_state(landed).unwrap())
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    // The crease behind the left flap, y = 1/4, through a point on the
+    // panel behind the flap, or through the flap's point over it.
+    let on_panel = valley_mountain(free([0.25, 0.25], [0.4, 0.25]), mountain.clone(), "open");
+    let on_flap = valley_mountain(free([0.25, 0.25], [0.1, 0.25]), mountain.clone(), "open");
+    let a = analysis(&bridge, state, on_panel.clone());
+    assert_eq!(a["valleys"], json!([true, true]), "{a}");
+    assert_eq!(a["valley_on"], "front");
+    assert_eq!(a["valley_picked"], "behind");
+    assert_eq!(
+        analysis(&bridge, state, on_flap.clone())["valley_picked"],
+        "front"
+    );
+    // Where the tools send the points it was clicked through (`valleyPicks`),
+    // they name the layer in place of its line's: on the panel behind for a
+    // line stored by the flap's points, neither when clicked off the paper.
+    let mut clicked = on_flap;
+    clicked["valleyPicks"] = json!([[0.25, 0.25], [0.4, 0.25]]);
+    assert_eq!(analysis(&bridge, state, clicked)["valley_picked"], "behind");
+    let mut nowhere = on_panel.clone();
+    nowhere["valleyPicks"] = json!([]);
+    assert!(analysis(&bridge, state, nowhere)["valley_picked"].is_null());
+    // Read behind, it is the fold the flap's own valley and mountain make.
+    let mut behind = on_panel.clone();
+    behind["valleyOn"] = json!("behind");
+    assert_eq!(
+        analysis(&bridge, state, behind.clone())["valley_on"],
+        "behind"
+    );
+    let own = valley_mountain(left["valley"].clone(), mountain.clone(), "open");
+    assert_eq!(
+        keys(&mut bridge, behind.clone()),
+        keys(&mut bridge, own.clone())
+    );
+    // The flap's own valley read behind is no flap: answered read in front,
+    // which the step must store.
+    let mut own_behind = own.clone();
+    own_behind["valleyOn"] = json!("behind");
+    let a = analysis(&bridge, state, own_behind.clone());
+    assert_eq!(a["valleys"], json!([true, false]), "{a}");
+    assert_eq!(a["valley_on"], "front");
+    assert_eq!(
+        apply(&mut bridge, state, own_behind, json!({}))["status"],
+        "refused"
+    );
+    // With its other end, the second swivel's valley is the one asked about,
+    // unless it is the first's, which it reads as the first does.
+    let mut pair = own.clone();
+    pair["otherEnd"] = right.clone();
+    assert_eq!(
+        analysis(&bridge, state, pair.clone())["valleys"],
+        json!([true, false])
+    );
+    let mut shared = behind.clone();
+    shared["otherEnd"] = json!({
+        "valley": free([0.75, 0.25], [0.6, 0.25]),
+        "mountain": right["mountain"].clone(),
+        "valleyOn": "behind",
+    });
+    let a = analysis(&bridge, state, shared.clone());
+    assert!(a.get("valleys").is_none(), "{a}");
+    assert_eq!(a["analysis"]["other_end"]["shared"], "valley");
+    assert_eq!(keys(&mut bridge, shared.clone()), keys(&mut bridge, pair));
+    // A layer it does not know does not parse.
+    let mut middle = behind;
+    middle["valleyOn"] = json!("middle");
+    assert!(serde_json::from_value::<Op>(middle).is_err());
+}

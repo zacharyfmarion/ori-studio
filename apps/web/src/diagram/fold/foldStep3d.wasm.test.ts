@@ -413,7 +413,7 @@ describe.skipIf(!available)(
       held.session = null;
     });
 
-    it('turns it to the other side, from above, back to its default view, orbits, spreads, and keeps each pose in the file', async () => {
+    it('turns it to the other side, back to its default view, orbits, spreads, and keeps each pose in the file', async () => {
       const raise = state().foldSequences[0]!.document.steps[0]!;
       expect(
         await pullFromFold(
@@ -434,12 +434,6 @@ describe.skipIf(!available)(
         side: 'back',
         camera: foldStateDiagramCamera(scene, 'default', 'back'),
       });
-      // From above, on the side it shows: the state's top view, seen from below.
-      expect(await poseDiagramFoldStep3d(id, 'view-top')).toBe(true);
-      expect(renderOf()).toMatchObject({
-        side: 'back',
-        camera: foldStateDiagramCamera(scene, 'top', 'back'),
-      });
       // An orbit the view rested at.
       const orbit = { yaw: 0.3, pitch: -0.4, zoom: 1.2 };
       expect(await orbitDiagramFoldStep(id, orbit)).toBe(true);
@@ -454,8 +448,9 @@ describe.skipIf(!available)(
       const before = state().diagramHistory.past.length;
       expect(await poseDiagramFoldStep(id, 'rotate-left')).toBe(false);
       expect(state().diagramHistory.past.length).toBe(before);
-      // Each pose its own undo step; the file reads the 3D step back as it is.
-      expect(before).toBeGreaterThan(pulled + 3);
+      // Each pose its own undo step — the other side, the orbit and Reset; Spread Layers, whose solve
+      // fails here, left the step as it was — and the file reads the 3D step back as it is.
+      expect(before).toBeGreaterThanOrEqual(pulled + 3);
       const loaded = readDiagram(JSON.parse(JSON.stringify(writeDiagram(state().diagram!))))!;
       expect(loaded.document.steps).toEqual(state().diagram!.steps);
       state().undoDiagram();

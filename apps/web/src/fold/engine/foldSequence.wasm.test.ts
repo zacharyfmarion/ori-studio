@@ -273,7 +273,7 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
     const near = refused(
       calls.apply(folded, {
         kind: 'valley',
-        line: { via: 'model', line: { n: [1, 0], d: 0.6 - 1e-4 } },
+        line: { via: 'model', line: { n: [1, 0], d: 0.6 - 5e-5 } },
         side: 'positive',
         seed: { scope: 'all' },
       })

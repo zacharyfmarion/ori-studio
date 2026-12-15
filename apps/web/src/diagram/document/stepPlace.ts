@@ -17,10 +17,12 @@
 import {
   isLockedStep,
   isTurn,
+  setPageSetup,
   stepIndex,
   type DiagramDocument,
   type DiagramPlaceReset,
   type DiagramStep,
+  type DiagramStepNumbersSetup,
   type DiagramStepPlace,
 } from './diagramDocument';
 
@@ -156,4 +158,28 @@ function clearedPlacement(step: DiagramStep): DiagramStep {
   if (!isPlacedStep(step)) return step;
   const { place: _place, placeNewer: _newer, ...rest } = step;
   return rest;
+}
+
+/**
+ * The diagram's step numbers shown as `numbers` says
+ * (`DiagramPageSetup.stepNumberDisplay`, and the flow's rule `stepNumbers`
+ * where it gives one), each number a hand moved given `offsets` for it: its
+ * offset from the spot a new rule gives, so it stays where it was on its page
+ * (`pages/stepNumberSwitch.ts`), or null for one that lands there. One edit:
+ * the same document when its numbers already show so.
+ */
+export function setStepNumberRule(
+  document: DiagramDocument,
+  numbers: DiagramStepNumbersSetup,
+  offsets: ReadonlyMap<string, [number, number] | null>
+): DiagramDocument {
+  const { page } = document;
+  if (
+    page.stepNumberDisplay === numbers.stepNumberDisplay &&
+    (numbers.stepNumbers === undefined || page.stepNumbers === numbers.stepNumbers)
+  )
+    return document;
+  let next = setPageSetup(document, numbers);
+  for (const [stepId, number] of offsets) next = setStepPlace(next, stepId, { number });
+  return next;
 }

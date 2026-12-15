@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   createDiagram,
+  createStep,
   insertPictureSteps,
   type DiagramDocument,
 } from '../diagram/document/diagramDocument';
@@ -16,10 +17,12 @@ import { createFileService } from '../platform/fileService';
 import { useHelpStore } from '../store/helpStore';
 import { useLayoutStore } from '../store/layoutStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
+import { selectWorkspaceCapabilities } from '../store/workspaceStore/capabilities';
 import { createMenuActionHandler, handleMenuAction, isMenuActionId } from './menuActions';
 import { registerCanvasSessionEnder } from '../cp-workspace/canvasObjects/canvasSessions';
 import { registerModalHistory } from '../keyboard/dialogShortcuts';
 import { handleAppKeyDown } from '../lib/appKeyboard';
+import { registerToolHistory } from '../workspaces/toolHistory';
 
 const analyticsMocks = vi.hoisted(() => ({ trackCountedUse: vi.fn() }));
 vi.mock('../analytics', async (importOriginal) => ({
@@ -123,11 +126,14 @@ function createDeps() {
       transformOristudioCpSelection: vi.fn().mockResolvedValue(true),
       diagram: null as DiagramDocument | null,
       diagramSelectedStepId: null as string | null,
+      diagramSelectedStepIds: [] as readonly string[],
+      diagramView: 'steps' as WorkspaceState['diagramView'],
       diagramDetail: null as 'pose' | 'annotate' | null,
       diagramSelectedAnnotationId: null as string | null,
       diagramAnnotateTool: null as WorkspaceState['diagramAnnotateTool'],
       diagramSelectedPathNode: null as WorkspaceState['diagramSelectedPathNode'],
       confirmDeleteDiagramSteps: vi.fn().mockResolvedValue(true),
+      selectAllDiagramSteps: vi.fn(),
       editDiagramAnnotations: vi.fn().mockReturnValue(true),
     },
     layout: {
@@ -396,6 +402,48 @@ describe('menu actions', () => {
     expect(reasons).toEqual(['history:0', 'history:1']);
   });
 
+  it('lets a tool holding work of its own take Undo and Redo first, before any canvas session ends', async () => {
+    // Fold's Collapse steps back through its clicks and lines: the document's
+    // undo would change the step that work was done on, and drop it.
+    const deps = createDeps();
+    deps.workspace.activeEditingContext = 'fold';
+    const handle = createMenuActionHandler(deps);
+    const ran: string[] = [];
+    let answer: 'run' | 'hold' | 'pass' = 'run';
+    const ended: string[] = [];
+    const unregisterEnder = registerCanvasSessionEnder((reason) => ended.push(reason));
+    const unregister = registerToolHistory('fold', {
+      answer: () => answer,
+      run: (verb) => ran.push(verb),
+    });
+    try {
+      await expect(handle('edit.undo')).resolves.toBe(true);
+      await expect(handle('edit.redo')).resolves.toBe(true);
+      expect(ran).toEqual(['undo', 'redo']);
+      // Held: neither the tool's step nor the document's runs.
+      answer = 'hold';
+      await expect(handle('edit.undo')).resolves.toBe(true);
+      expect(ran).toEqual(['undo', 'redo']);
+      expect(deps.workspace.undo).not.toHaveBeenCalled();
+      expect(deps.workspace.redo).not.toHaveBeenCalled();
+      expect(ended).toEqual([]);
+      // Once it passes, Undo is the document's, as it always was.
+      answer = 'pass';
+      await expect(handle('edit.undo')).resolves.toBe(true);
+      expect(deps.workspace.undo).toHaveBeenCalledOnce();
+      expect(ended).toEqual(['history']);
+      // Another workspace's Undo never asks Fold's tool.
+      answer = 'run';
+      deps.workspace.activeEditingContext = 'diagram';
+      await expect(handle('edit.undo')).resolves.toBe(true);
+      expect(ran).toEqual(['undo', 'redo']);
+      expect(deps.workspace.undo).toHaveBeenCalledTimes(2);
+    } finally {
+      unregister();
+      unregisterEnder();
+    }
+  });
+
   it('dispatches edit commands through workspace actions', async () => {
     const deps = createDeps();
     const handle = createMenuActionHandler(deps);
@@ -518,7 +566,7 @@ describe('menu actions', () => {
     expect(deps.workspace.deleteSelection).not.toHaveBeenCalled();
   });
 
-  it('routes Delete in the Diagram to the selected step, and never to a tree or crease pattern', async () => {
+  it('routes Delete in the Diagram to the selected steps, and never to a tree or crease pattern', async () => {
     const deps = createDeps();
     deps.workspace.activeEditingContext = 'diagram';
     // Something deletable elsewhere, which Delete in the Diagram must not touch.
@@ -526,15 +574,46 @@ describe('menu actions', () => {
     const handle = createMenuActionHandler(deps);
 
     deps.workspace.diagramSelectedStepId = 'step-2';
+    deps.workspace.diagramSelectedStepIds = ['step-2'];
     await expect(handle('edit.delete')).resolves.toBe(true);
-    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledWith(['step-2']);
+    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenLastCalledWith(['step-2']);
+
+    // Several selected: all of them, asked about together, never the primary alone.
+    deps.workspace.diagramSelectedStepIds = ['step-1', 'step-2'];
+    await expect(handle('edit.delete')).resolves.toBe(true);
+    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenLastCalledWith(['step-1', 'step-2']);
 
     deps.workspace.diagramSelectedStepId = null;
+    deps.workspace.diagramSelectedStepIds = [];
     await expect(handle('edit.delete')).resolves.toBe(false);
-    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledOnce();
+    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledTimes(2);
     expect(deps.workspace.deleteSelection).not.toHaveBeenCalled();
     expect(deps.workspace.executeOristudioCpCommand).not.toHaveBeenCalled();
     expect(deps.workspace.deleteOristudioBpTreeNode).not.toHaveBeenCalled();
+  });
+
+  it('selects every step and turn in the Diagram’s Steps view, and nothing more in its Pages view or a step’s detail', async () => {
+    const deps = createDeps();
+    deps.workspace.activeEditingContext = 'diagram';
+    const handle = createMenuActionHandler(deps);
+
+    // An empty diagram has nothing to select.
+    deps.workspace.diagram = createDiagram();
+    await expect(handle('edit.selectAll')).resolves.toBe(true);
+    expect(deps.workspace.selectAllDiagramSteps).not.toHaveBeenCalled();
+
+    deps.workspace.diagram = { ...createDiagram(), steps: [createStep(() => 'step-1')] };
+    await expect(handle('edit.selectAll')).resolves.toBe(true);
+    expect(deps.workspace.selectAllDiagramSteps).toHaveBeenCalledOnce();
+
+    deps.workspace.diagramView = 'pages';
+    await expect(handle('edit.selectAll')).resolves.toBe(true);
+    deps.workspace.diagramView = 'steps';
+    deps.workspace.diagramDetail = 'annotate';
+    await expect(handle('edit.selectAll')).resolves.toBe(true);
+    expect(deps.workspace.selectAllDiagramSteps).toHaveBeenCalledOnce();
+    // Never the tree's Select All, whose parts are not on screen.
+    expect(deps.workspace.selectAll).not.toHaveBeenCalled();
   });
 
   it('routes Delete in Annotate to the selected annotation, never to its step', async () => {
@@ -1433,5 +1512,58 @@ describe('the menus behind a modal dialog', () => {
       expect(counted('edit.undo')).toBe(true);
       expect(counted('edit.redo')).toBe(true);
     });
+  });
+});
+
+/**
+ * Through `handleMenuAction` and the real stores, because Cmd+A and Edit ›
+ * Select All reach the Diagram only past the capability gate, which a handler
+ * built without one never asks.
+ */
+describe('Select All in the Diagram', () => {
+  const state = () => useWorkspaceStore.getState();
+  const PLAIN = { toggle: false, range: false } as const;
+
+  beforeEach(() => {
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    useLayoutStore.setState(useLayoutStore.getInitialState(), true);
+    useLayoutStore.getState().activateWorkspace('diagram');
+  });
+
+  afterEach(() => {
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    useLayoutStore.setState(useLayoutStore.getInitialState(), true);
+  });
+
+  it('selects every step and turn in the Steps view, and is held back where it would select nothing', async () => {
+    // Nothing to select yet: disabled, and it says what is missing.
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Add a step to the diagram first',
+    });
+    await expect(handleMenuAction('edit.selectAll')).resolves.toBe(false);
+
+    const first = state().addDiagramStep()!;
+    const turn = state().insertDiagramTurn({ kind: 'turn-over', axis: 'vertical' })!;
+    const last = state().addDiagramStep()!;
+    state().pressDiagramStep(first, PLAIN);
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
+      visible: true,
+      enabled: true,
+    });
+
+    await expect(handleMenuAction('edit.selectAll')).resolves.toBe(true);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn, last]);
+
+    // The Pages view shows one step, and selects no more.
+    state().pressDiagramStep(first, PLAIN);
+    state().setDiagramView('pages');
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
+      enabled: false,
+      reason: 'Select All works in the Steps view',
+    });
+    await expect(handleMenuAction('edit.selectAll')).resolves.toBe(false);
+    expect(state().diagramSelectedStepIds).toEqual([first]);
   });
 });

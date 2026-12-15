@@ -29,7 +29,7 @@ export function ZoomSizeRows({ controls }: { controls: ZoomControls }) {
         disabled={!editable}
         help={t(
           'panels:diagram.annotations.enlargeSizeHelp',
-          'Fill prints the enlarged step as large as its room allows, up to six times the area. A fixed Size prints it that many times the area as it prints.'
+          'Fill prints the enlarged step about as large as the steps around it, as far as its room allows, up to six times the area. A fixed Size prints it that many times the area as it prints.'
         )}
         options={[
           { id: 'fill', label: t('panels:diagram.annotations.enlargeFill', 'Fill') },
@@ -91,7 +91,7 @@ export function ZoomReadout({ controls }: { controls: ZoomControls }) {
         : scale === null
           ? t(
               'panels:diagram.annotations.enlargeReadoutFill',
-              'Prints as large as its room allows, up to ×6 the area.'
+              'Prints about as large as the steps around it, up to ×6 the area.'
             )
           : t(
               'panels:diagram.annotations.enlargeReadoutFixed',

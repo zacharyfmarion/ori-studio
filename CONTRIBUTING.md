@@ -44,10 +44,29 @@ the [public roadmap](https://github.com/users/zacharyfmarion/projects/1).
 
 Prerequisites:
 
-- **Rust** (2024 edition, stable toolchain) with `rustfmt` and `clippy`
-- **Node.js 22** (see the version in use; `npm ci` for a clean install)
-- **[`wasm-pack`](https://rustwasm.github.io/wasm-pack/)** for the WebAssembly bridge
-- For the desktop app: the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)
+- **[Node.js 22](https://nodejs.org/)** (`npm ci` for a clean install)
+- **Rust**, installed with [rustup](https://rustup.rs/). `rust-toolchain.toml`
+  pins the compiler version, the WebAssembly target, and the
+  `rustfmt` and `clippy` components, and rustup installs them on first use:
+
+  ```sh
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  ```
+
+- **[`wasm-pack`](https://rustwasm.github.io/wasm-pack/)**, which compiles the
+  Rust engines to WebAssembly, at the version pinned in
+  `scripts/wasm-pack.json` (run from the repo root):
+
+  ```sh
+  cargo install wasm-pack --locked --version "$(node -p "require('./scripts/wasm-pack.json').version")"
+  ```
+
+- For the desktop app only, your platform's
+  [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) (on
+  macOS, `xcode-select --install`).
+
+[Emscripten](https://emscripten.org/) is optional: without it, the
+ReferenceFinder engine is downloaded prebuilt instead of compiled.
 
 Install and run:
 
@@ -140,9 +159,10 @@ should also run the C++ oracle parity tests — see [`AGENTS.md`](AGENTS.md#buil
 
 - Target `main`. Draft PRs are welcome while work is in progress.
 - Describe what changed and why, and note which checks you ran.
-- Make sure CI passes. Two jobs run: `web-client` (web lint, typecheck, tests)
-  and `native-oracle` (Rust format, clippy, workspace tests, and C++ oracle
-  parity). Match your local validation to the surface you changed.
+- Make sure CI passes. The main jobs are `web-client` (formatting, web lint,
+  typecheck, the production build and browser checks), `web-tests` (the web
+  unit tests) and `native-oracle` (Rust format, clippy, workspace tests, and
+  C++ oracle parity). Match your local validation to the surface you changed.
 - A maintainer will review. Expect some back-and-forth on parity-sensitive
   changes — matching the reference implementation is the priority.
 

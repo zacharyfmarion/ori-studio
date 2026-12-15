@@ -5,12 +5,18 @@ import {
 } from './diagramState';
 import { bpSheetCanSubdivide, bpSheetCanUnsubdivide } from './bpSheetCapabilities';
 import { selectOristudioBpDocument, selectProject, selectSelection } from './designTabs';
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getWorkspaceCapabilities } from '../../lib/workspaceCapabilities';
+import {
+  subscribeToolHistory,
+  toolHistoryAnswer,
+  toolHistoryVersion,
+} from '../../workspaces/toolHistory';
 import { designKind, designKindForContext } from '../../designKinds';
 import { activeDesignTab } from './designTabs';
 import {
+  canSelectAllDiagramSteps as selectCanSelectAllDiagramSteps,
   cpSolvablePatternCount,
   foldPageAtCursor as selectFoldPageAtCursor,
   foldStepAtCursor as selectFoldStepAtCursor,
@@ -81,6 +87,7 @@ export function useWorkspaceCapabilities() {
   const diagramStepCount = useWorkspaceStore((state) => state.diagram?.steps.length ?? 0);
   const hasDeletableDiagramSelection = useWorkspaceStore(selectHasDeletableDiagramSelection);
   const diagramDeleteTarget = useWorkspaceStore(diagramDeleteTargetOf);
+  const canSelectAllDiagramSteps = useWorkspaceStore(selectCanSelectAllDiagramSteps);
   const canCopyDiagramAnnotation = useWorkspaceStore(selectCanCopyDiagramAnnotation);
   const canPasteDiagramAnnotations = useWorkspaceStore(selectCanPasteDiagramAnnotations);
   const diagramHistoryPastCount = useWorkspaceStore((state) => state.diagramHistory.past.length);
@@ -124,6 +131,11 @@ export function useWorkspaceCapabilities() {
     },
     'future'
   );
+  // The tool in hand's own Undo and Redo: subscribed so they are asked again
+  // whenever it says an answer may have changed.
+  useSyncExternalStore(subscribeToolHistory, toolHistoryVersion);
+  const toolUndo = toolHistoryAnswer(activeEditingContext, 'undo');
+  const toolRedo = toolHistoryAnswer(activeEditingContext, 'redo');
 
   return useMemo(
     () =>
@@ -153,11 +165,13 @@ export function useWorkspaceCapabilities() {
           diagramStepCount,
           hasDeletableDiagramSelection,
           diagramDeleteTarget,
+          canSelectAllDiagramSteps,
           canCopyDiagramAnnotation,
           canPasteDiagramAnnotations,
           foldStepAtCursor,
           historyPastCount,
           historyFutureCount,
+          toolHistory: { undo: toolUndo, redo: toolRedo },
           clipboard,
           selection,
           foldSequence: {
@@ -197,12 +211,15 @@ export function useWorkspaceCapabilities() {
       diagramStepCount,
       hasDeletableDiagramSelection,
       diagramDeleteTarget,
+      canSelectAllDiagramSteps,
       canCopyDiagramAnnotation,
       canPasteDiagramAnnotations,
       foldStepAtCursor,
       foldReadOnly,
       historyFutureCount,
       historyPastCount,
+      toolUndo,
+      toolRedo,
       selection,
       status,
       t,

@@ -2,17 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { spreadAmountSlider } from '../../../cp-workspace/folded/layerSpreadControls';
 import { DEFAULT_CONNECTED_SPREAD } from '../../../cp-workspace/folded/layerSpreadSettings';
 import { spatialSpreadPercent } from '../../../cp-workspace/folded/spatialSpreadSettings';
-import type { Folded3dMesh } from '../../../paper3d/folded3dMesh';
 import { MAX_SPATIAL_SPREAD_AMOUNT } from '../../../paper3d/spatialSpreadAmount';
 import { DEFAULT_FOLD_CONNECTED_SPREAD } from '../../document/foldSpreadDefaults';
 import type { FoldActionGeometry, FoldAnalysis } from '../../engine/foldEngineWire';
 import { restingSpread } from '../useFoldCanvasPaint';
-import { foldPlacedSpreadAmount, foldPosedMesh } from './foldPlacedSpread';
+import { foldPlacedSpreadAmount } from './foldPlacedSpread';
 
 /**
  * A step's spread read on a 3D state (D17): the same percentage of the
- * spatial control as of its own kind's, and the mesh posed as the core's
- * uniform poses it.
+ * spatial control as of its own kind's. The mesh posed at it is the core's
+ * (`paper3d/posedMesh.test.ts`).
  */
 describe('foldPlacedSpreadAmount', () => {
   it('is 0 with no spread, the rest pose', () => {
@@ -53,22 +52,5 @@ describe('foldPlacedSpreadAmount', () => {
     expect(foldPlacedSpreadAmount(restingSpread(spread, located))).toBe(0);
     const analysed = { action: null, analysis: {} as FoldAnalysis };
     expect(foldPlacedSpreadAmount(restingSpread(spread, analysed))).toBe(0);
-  });
-});
-
-describe('foldPosedMesh', () => {
-  const mesh = {
-    positions: Float32Array.from([0, 1, 2, 3, 4, 5]),
-    displacement: Float32Array.from([1, 0, -1, 0.5, 0.5, 0.5]),
-  } as unknown as Folded3dMesh;
-
-  it('moves each vertex by the displacement field times the amount, as the shader’s uniform does', () => {
-    expect([...foldPosedMesh(mesh, 2).positions]).toEqual([2, 1, 0, 4, 5, 6]);
-  });
-
-  it('is the mesh itself at 0, or with no field to move by', () => {
-    expect(foldPosedMesh(mesh, 0)).toBe(mesh);
-    const rest = { positions: mesh.positions } as unknown as Folded3dMesh;
-    expect(foldPosedMesh(rest, 1.5)).toBe(rest);
   });
 });

@@ -1,4 +1,157 @@
 {
+  "diagrams": {
+    "annotate": {
+      "arrows": {
+        "alt": "Une étape de la grue dans Annoter : des flèches de poussée des deux côtés, des flèches de pli courbes et des lignes montagne et vallée sur le papier, avec la barre d’outils à gauche.",
+        "body": "Ori Studio prend en charge un large éventail de symboles d’annotation pour les diagrammes, et d’autres arrivent bientôt !",
+        "title": "Flèches et lignes"
+      },
+      "callouts": {
+        "alt": "Une étape dans Annoter, avec une bulle encadrée indiquant 5-8, reliée à un rabat par un trait.",
+        "body": "Une bulle pointe vers un rabat et indique les étapes à répéter derrière lui.",
+        "title": "Bulles"
+      },
+      "enlarge": {
+        "alt": "Une étape dans Annoter, avec un grand cercle tracé autour de la tête de la grue.",
+        "body": "Entourez une petite partie du modèle. Les étapes suivantes montrent cette zone en plus grand.",
+        "title": "Marquez une zone"
+      },
+      "enlarged": {
+        "alt": "Une étape agrandie dans Annoter : la pointe de la tête de la grue, avec une ligne de pli en tirets et une flèche plier-déplier courbe.",
+        "body": "La tête de la grue, agrandie à partir de la zone marquée à l’étape précédente. La ligne de pli et sa flèche ont la place de rester lisibles à taille d’impression.",
+        "title": "Étapes agrandies"
+      },
+      "hidden": {
+        "alt": "Une étape dans Annoter où un rabat se plie vers le haut : un contour en pointillé au-dessus du papier marque l’endroit où le rabat arrive.",
+        "body": "Un contour en pointillé montre où le rabat va arriver : le lecteur voit le résultat avant de faire le pli.",
+        "title": "Lignes cachées"
+      },
+      "label": "Exemples d’annotations",
+      "marks": {
+        "alt": "La première étape dans Annoter : un carré avec deux flèches plier-déplier, des lignes de pli en tirets et des cercles sur trois coins.",
+        "body": "La première étape de la grue. Les flèches plier-déplier marquent les deux plis, et des cercles signalent les coins qui se rejoignent.",
+        "title": "Repères"
+      }
+    },
+    "annotateBody": "Donnez au lecteur à la fois une direction et une destination. Aimantez au papier une flèche de pli vallée ou montagne, marquez l’emplacement du pli et agrandissez un petit détail. Pour un rabat caché sous une autre couche, ajoutez une fenêtre en rayons X.",
+    "annotateTitle": "Annotez une étape",
+    "boat": "Bateau en papier",
+    "boatDetail": "Bateau en origami traditionnel",
+    "box": "Boîte en origami",
+    "boxDetail": "Boîte en origami, qui montre la capacité d’Ori Studio à résoudre l’ordre des couches des modèles 3D",
+    "crane": "Grue traditionnelle",
+    "craneAlt": "La dernière étape montre une grue en papier rose, les ailes déployées.",
+    "craneDetail": "La grue traditionnelle en origami",
+    "craneStep": "Étape 28 sur 28",
+    "description": "Créez des diagrammes d’origami dans votre navigateur. Écartez les couches, annotez les plis et illustrez des étapes en 3D. Imprimez les diagrammes du bateau, de la boîte et de la grue.",
+    "details": {
+      "formatsLabel": "Formats d’export",
+      "layout": {
+        "body": "Les étapes suivent un ruban le long de la page, ou se rangent en grille. Faites glisser n’importe laquelle pour l’ajuster.",
+        "title": "La mise en page se fait toute seule"
+      },
+      "lead": "Les étapes se disposent d’elles-mêmes sur la page. Ajustez ce que vous voulez, puis imprimez ou exportez.",
+      "pagesAlt": "La vue Pages : la première page du diagramme de la grue, avec son bloc titre et ses étapes le long d’un ruban, à côté des réglages de mise en page.",
+      "paper": {
+        "body": "A4, A5, B5 ou Lettre US, avec le titre, les crédits et le canevas de plis en première page.",
+        "title": "Papier et bloc titre"
+      },
+      "pdf": "Pour imprimer à la maison, ou avec 3 mm de fond perdu et des traits de coupe pour un imprimeur.",
+      "png": "Chaque étape en image séparée, à 300 ou 600 ppp.",
+      "print": {
+        "body": "Directement depuis l’éditeur, sur les mêmes pages que le PDF.",
+        "title": "Impression"
+      },
+      "script": {
+        "body": "Le latin, le cyrillique et le grec sont intégrés. Les polices chinoises, japonaises et coréennes se chargent au besoin.",
+        "title": "Des légendes dans votre écriture"
+      },
+      "svg": "Toutes les pages sur une seule feuille, avec un texte qui reste du texte.",
+      "title": "De la première flèche au diagramme final",
+      "turns": {
+        "body": "Ces mouvements se placent entre les étapes, et leur symbole s’imprime dans l’intervalle.",
+        "title": "Retourner et tourner"
+      }
+    },
+    "examples": "Exemples de diagrammes à imprimer",
+    "eyebrow": "Logiciel gratuit de diagrammes d’origami",
+    "features": "Fonctions de l’éditeur de diagrammes",
+    "featuresLead": "Toutes les images ci-dessous sont des captures de l’éditeur.",
+    "fileDetails": "{{steps}} étapes · {{pages}} pages · PDF",
+    "fold": {
+      "body": "Mettez la séquence au point dans l’espace de travail Plier, en pliant le modèle numériquement comme vous le feriez avec vos mains. Chaque étape conserve sa forme pliée et son canevas de plis, et chacune peut être importée dans l’espace de travail Diagramme avec ses annotations déjà dessinées.",
+      "import": {
+        "alt": "La fenêtre Ajouter depuis Plier de Diagramme : une carte pour chaque pli de la base de l’oiseau, avec ses flèches et son instruction, les trois premières étant sélectionnées.",
+        "body": "Dans Diagramme, choisissez les plis à reprendre. Chacun arrive déjà dessiné, avec ses lignes de pli, ses flèches et son instruction. Diagramme importe aussi les fichiers de canevas de plis et les projets Defox.",
+        "title": "Importez les étapes"
+      },
+      "label": "De Plier à Diagramme",
+      "sequence": {
+        "alt": "L’espace de travail Plier : une bande de dix étapes de pliage au-dessus d’un rabat jaune plié en pétale et de son canevas de plis, avec les outils de pliage à gauche.",
+        "body": "L’espace de travail Plier vous permet d’enchaîner les actions de pliage sur le papier — pré-pliage, plis montagne, vallée, pivotés, etc. fonctionnent comme sur une vraie feuille de papier. Vous construisez ainsi votre modèle étape par étape, et vous gagnez énormément de temps en ne dessinant plus à la main le canevas de plis de chaque étape.",
+        "title": "Pliez le modèle"
+      },
+      "title": "Pliez d’abord le modèle à l’écran"
+    },
+    "lead": "Ori Studio vous permet de dessiner des diagrammes professionnels sans jamais toucher à un éditeur de graphismes vectoriels.",
+    "openWeb": "Ouvrir dans le navigateur",
+    "pageTitle": "Logiciel gratuit de diagrammes d’origami | Ori Studio",
+    "pose": {
+      "crane": {
+        "alt": "Les couches pointues d’une grue rose à plat s’écartent en éventail, d’un côté puis de l’autre.",
+        "body": "L’écartement s’applique aussi aux modèles plats : il montre la forme 3D des couches cachées pour bien visualiser l’état actuel du pliage.",
+        "title": "Grue · 2D"
+      },
+      "designedBy": "Conçu par {{designer}}",
+      "fan": {
+        "alt": "Une pile de plis à plat s’ouvre, puis se tourne sur la tranche pour montrer les plis en zigzag de l’éventail.",
+        "body": "Vous pouvez capturer une simulation comme étape, pour montrer des mises en volume complexes qui prendraient beaucoup de temps à dessiner à la main.",
+        "title": "Éventail plissé · 2D"
+      },
+      "label": "Exemples de pose",
+      "penguin": {
+        "alt": "Les ailerons du manchot s’écartent de son corps tandis que la vue tourne vers son flanc.",
+        "body": "L’écartement s’applique aux pliages en 3D, pour une visualisation réaliste des modèles complexes.",
+        "title": "Manchot · 3D"
+      },
+      "play": "Lire l’animation",
+      "still": "Afficher l’image fixe"
+    },
+    "simulate": {
+      "alt": "Rose de Kawasaki, étape 16, simulée, pliée à {{amount}} %.",
+      "amount": "Degré de pliage",
+      "caption": "Cet exemple montre une partie de la mise en volume de la rose de Kawasaki."
+    },
+    "simulateBody": "Ori Studio permet de simuler la mise en volume d’un modèle et de capturer le papier à n’importe quel moment de la simulation. C’est extrêmement utile pour visualiser des mises en volume complexes.",
+    "simulateTitle": "Capturez un pli simulé",
+    "spatial": {
+      "box": {
+        "alt": "Une vue en perspective de la boîte pendant qu’un rabat se replie par-dessus la paroi, à côté de la boîte ouverte terminée.",
+        "body": "Une vue en perspective montre comment le rabat passe par-dessus la paroi et se glisse à l’intérieur de la boîte.",
+        "title": "Boîte en origami"
+      },
+      "label": "Exemples en 3D",
+      "rose": {
+        "body": "Deux étapes du diagramme en cours de la rose de Kawasaki montrent comment le centre se tord pendant la mise en volume.",
+        "title": "Rose de Kawasaki"
+      }
+    },
+    "spatialAlt": "Deux vues de la rose de Kawasaki montrent comment son centre se tord et ses côtés se soulèvent.",
+    "spatialBody": "Une étape en 3D s’affiche nettement sous n’importe quel angle, en perspective, pour que votre diagramme soit aussi fidèle que possible à la réalité physique.",
+    "spatialTitle": "Montrez un pli en 3D",
+    "spreadBody": "Ori Studio permet de présenter le pliage sous n’importe quel angle et de montrer la forme 3D des couches cachées grâce à l’écartement des couches.",
+    "spreadTitle": "Orientez la figure pliée",
+    "start": {
+      "body": "L’éditeur s’ouvre dans votre navigateur, sans rien installer. Un diagramme vide propose d’ouvrir une grue terminée, si vous préférez partir d’un exemple.",
+      "title": "Commencez votre premier diagramme"
+    },
+    "title": "Créez des diagrammes d’origami",
+    "tutorial": {
+      "lead": "Le tutoriel de prise en main, du début à la fin. Il montre une version antérieure de l’éditeur.",
+      "play": "Lire le tutoriel : {{title}}",
+      "title": "Regardez un diagramme prendre forme"
+    }
+  },
   "download": {
     "builds": {
       "allReleases": "Toutes les versions, avec leurs notes, sur GitHub",
@@ -91,6 +244,7 @@
     "title": "Ori Studio — Espace de travail pour la conception d’origami"
   },
   "nav": {
+    "diagrams": "Diagrammes d’origami",
     "download": "Télécharger",
     "faq": "FAQ",
     "home": "Accueil",

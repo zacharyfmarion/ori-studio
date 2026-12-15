@@ -19,12 +19,17 @@
 
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { foldStateFingerprint } from '../document/foldDigest';
-import type { FoldCollapseCrease } from '../document/foldSequenceDocument';
+import type {
+  FoldCollapseNamed,
+  FoldPaperSide,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import { invalidInput, requireHandle, requireObject } from './foldEngineCalls';
 import type {
   FoldAdjustOrderFingerprinted,
   FoldAdjustOrderLanded,
   FoldAdjustOrderOpening,
+  FoldCollapseOpened,
   FoldCollapseStep,
   FoldExported,
   FoldImportFingerprinted,
@@ -53,10 +58,10 @@ export interface FoldWasmIoEngine {
     relations: Uint32Array,
     held: unknown
   ): unknown;
-  import_turn(importHandle: number, turnDeg: number): unknown;
+  import_turn(importHandle: number, turnDeg: number, side: unknown): unknown;
   adjust_order_opening(state: number): unknown;
   adjust_order_pick(state: number, digest: string, relations: Uint32Array): unknown;
-  collapse_open(state: number, creases: unknown, limits: unknown): unknown;
+  collapse_open(state: number, named: unknown, limits: unknown, held: unknown): unknown;
   collapse_op(importHandle: number, choice: Uint32Array): unknown;
   import_edit_folded_figure(scene: unknown, target: unknown, limits: unknown): unknown;
   release_imports(imports: Uint32Array): number;
@@ -100,6 +105,11 @@ function requireTitle(title: unknown): string | undefined {
   return title;
 }
 
+function requireList<T>(name: string, list: readonly T[]): readonly T[] {
+  if (!Array.isArray(list)) throw invalidInput(`${name} must be a list`);
+  return list;
+}
+
 function requireHandles(name: string, handles: unknown): Uint32Array {
   if (!Array.isArray(handles)) throw invalidInput(`${name} must be an array of handles`);
   return Uint32Array.from(handles, (handle: unknown, k) => requireHandle(`${name}[${k}]`, handle));
@@ -109,7 +119,22 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** A moved Hold still pin as the engine takes it: a spot and a turn that are numbers, and a face from 1. */
+/** A side of the paper as the engine takes one, or none: `'front'`, `'back'` or undefined. */
+function requireSide(name: string, side: unknown): FoldPaperSide | undefined {
+  if (side === undefined || side === 'front' || side === 'back') return side;
+  throw invalidInput(`${name} must be 'front' or 'back', got ${String(side)}`);
+}
+
+/** A sheet point as the engine takes one, or none: two finite numbers, or undefined for null and undefined alike. */
+function requirePoint(name: string, point: unknown): SheetPoint | undefined {
+  if (point === undefined || point === null) return undefined;
+  if (!Array.isArray(point) || point.length !== 2 || !point.every(isFiniteNumber)) {
+    throw invalidInput(`${name} must be two numbers`);
+  }
+  return [point[0], point[1]];
+}
+
+/** A moved Hold still pin as the engine takes it: a spot and a turn that are numbers, a face from 1, and a side or none. */
 function requireHeldMove(held: FoldImportHeldMove): FoldImportHeldMove {
   requireObject('held', held);
   const { spot, turnDeg, startingFaceId } = held;
@@ -122,7 +147,8 @@ function requireHeldMove(held: FoldImportHeldMove): FoldImportHeldMove {
       `held.startingFaceId must be a face (a whole number from 1), got ${String(startingFaceId)}`
     );
   }
-  return { spot: [spot[0], spot[1]], turnDeg, startingFaceId };
+  const side = requireSide('held.side', held.side);
+  return { spot: [spot[0], spot[1]], turnDeg, startingFaceId, ...(side ? { side } : {}) };
 }
 
 export interface FoldEngineIoCalls {
@@ -166,8 +192,8 @@ export interface FoldEngineIoCalls {
    * `[upper, lower, …]` over the faces of the opening whose source has
    * `digest`, as a step: its state, fingerprint and op. With `held`, the
    * dialog's Hold still pin moved: the import lands holding the face it
-   * picked, turned to its turn, in this one call (no `importTurn` first),
-   * and the step keeps the spot (`FoldCpJumpOp.heldAt`).
+   * picked, turned to its turn and from its side, in this one call (no
+   * `importTurn` first), and the step keeps the spot (`FoldCpJumpOp.heldAt`).
    */
   importPickLayerOrder(
     importHandle: number,
@@ -176,12 +202,19 @@ export interface FoldEngineIoCalls {
     held?: FoldImportHeldMove
   ): FoldEngineOutcome<FoldImportFingerprinted>;
   /**
-   * Turn an import opened onto the Layer order dialog so Fold shows it
-   * turned `turnDeg`, clockwise on screen, from its side's picture (the
-   * dialog's Rotate, in its opening's `look` terms). Every step it lands
-   * after stores the turn (`FoldCpJumpOp.turnDeg`). Answers its look now.
+   * Show an import opened onto the Layer order dialog as the dialog's folded
+   * pane showed it at Apply: turned `turnDeg`, clockwise on screen, from the
+   * picture of the side its opening's `look` gave (the dialog's Rotate, in
+   * those terms), and from `side` (the dialog's Side; undefined for that
+   * side), the other side turning it over. Every step it lands after stores
+   * both (`FoldCpJumpOp.turnedOver`, `FoldCpJumpOp.turnDeg`), so no Turn over
+   * or rotate step need follow it. Answers its look now.
    */
-  importTurn(importHandle: number, turnDeg: number): FoldImportLayerOpening['look'];
+  importTurn(
+    importHandle: number,
+    turnDeg: number,
+    side?: FoldPaperSide
+  ): FoldImportLayerOpening['look'];
   /**
    * Adjust order (`implementation-plans/fold-adjust-order.md`): open the
    * Layer order dialog on a held state's own paper — the fold the dialog
@@ -202,16 +235,24 @@ export interface FoldEngineIoCalls {
     relations: Uint32Array
   ): FoldEngineOutcome<FoldAdjustOrderFingerprinted>;
   /**
-   * Collapse (`implementation-plans/fold-collapse-existing-creases.md`): the
-   * held state's own crease pattern with `creases` changed, imported after it
-   * and its orders completed, held under an import handle (`releaseImports`
-   * lets it go). Refused with the Collapse's own codes or an import's.
+   * Collapse (`implementation-plans/fold-collapse-existing-creases.md`,
+   * `implementation-plans/fold-collapse-new-creases.md`): the held state's
+   * own crease pattern with `named.creases` changed and its new folds and
+   * flat lines added, imported after it and its orders completed, held under
+   * an import handle (`releaseImports` lets it go). Refused with the
+   * Collapse's own codes or an import's.
+   *
+   * The paper under `held`, a sheet point, stays where the state has it
+   * (`implementation-plans/fold-collapse-hold-still.md`); with none, the
+   * paper that leaves the most of the sheet where it was. The answer says
+   * which, and the paper that moves as one (`FoldCollapseOpened.held`).
    */
   collapseOpen(
     state: number,
-    creases: readonly FoldCollapseCrease[],
-    limits?: FoldImportLimits
-  ): FoldEngineOutcome<FoldImportOpened>;
+    named: FoldCollapseNamed,
+    limits?: FoldImportLimits,
+    held?: SheetPoint | null
+  ): FoldEngineOutcome<FoldCollapseOpened>;
   /** Collapse: the `collapse` op one listed order per component of a held Collapse lands, as its step stores it. Nothing lands. */
   collapseOp(importHandle: number, choice: readonly number[]): FoldEngineOutcome<FoldCollapseStep>;
   /** Start from Edit's folded figure: the kernel's paper scene of it. */
@@ -312,12 +353,13 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
       return fingerprinted(landed as FoldEngineOutcome<FoldImportLanded>);
     },
 
-    importTurn(importHandle, turnDeg) {
+    importTurn(importHandle, turnDeg, side) {
       if (typeof turnDeg !== 'number' || !Number.isFinite(turnDeg))
         throw invalidInput('turnDeg must be a number');
       return engine.import_turn(
         requireHandle('import', importHandle),
-        turnDeg
+        turnDeg,
+        requireSide('side', side)
       ) as FoldImportLayerOpening['look'];
     },
 
@@ -345,14 +387,33 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
         : landed;
     },
 
-    collapseOpen(state, creases, within) {
-      if (!Array.isArray(creases)) throw invalidInput('creases must be a list');
-      const asked = creases.map(({ a, b, to }) => ({ a: [a[0], a[1]], b: [b[0], b[1]], to }));
+    collapseOpen(state, named, within, held) {
+      requireObject('named', named);
+      const hold = requirePoint('held', held);
+      // Field by field, so nothing the engine would refuse as unknown rides along.
+      const asked = {
+        creases: requireList('creases', named.creases).map(({ a, b, to }) => ({
+          a: [a[0], a[1]],
+          b: [b[0], b[1]],
+          to,
+        })),
+        newCreases: requireList('newCreases', named.newCreases).map(({ a, b, to }) => ({
+          a: [a[0], a[1]],
+          b: [b[0], b[1]],
+          to,
+        })),
+        newMarks: requireList('newMarks', named.newMarks).map(({ a, b, letter }) => ({
+          a: [a[0], a[1]],
+          b: [b[0], b[1]],
+          letter,
+        })),
+      };
       return engine.collapse_open(
         requireHandle('state', state),
         asked,
-        limits(within)
-      ) as FoldEngineOutcome<FoldImportOpened>;
+        limits(within),
+        hold
+      ) as FoldEngineOutcome<FoldCollapseOpened>;
     },
 
     collapseOp(importHandle, choice) {

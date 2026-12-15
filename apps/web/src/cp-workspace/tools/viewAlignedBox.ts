@@ -71,3 +71,14 @@ export function boxCornerEdges(corners: BoxCorners): ToolPreviewSegment[] {
     { a: corners[3], b: corners[0] },
   ];
 }
+
+/**
+ * The corners {@link boxCornerEdges} drew its edges from, or null for anything
+ * that is not a box's four edges.
+ */
+export function boxCornersFromEdges(
+  edges: readonly ToolPreviewSegment[] | undefined
+): BoxCorners | null {
+  if (edges?.length !== 4) return null;
+  return [edges[0].a, edges[1].a, edges[2].a, edges[3].a];
+}

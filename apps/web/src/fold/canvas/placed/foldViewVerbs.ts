@@ -14,11 +14,36 @@ import type { TFunction } from 'i18next';
 export interface FoldViewVerbs {
   /** Look straight down at the step's face-on view: the cube's Top. */
   topView: () => boolean;
-  /** Back to the state's default view, the tilt the pane first turned to (D9). */
+  /**
+   * Back to the state's default view, the tilt the pane first turned to (D9);
+   * while a 3D turn is pending, the turn view (L28). Where, `resetsTo` says.
+   */
   resetView: () => boolean;
-  /** Turn to look straight at the paper under the pointer. */
-  facePaper: () => boolean;
+  /**
+   * Where Reset view goes ({@link FoldResetViewTo}). `resetView` goes by the
+   * same answer. The pane makes new verbs whenever it changes, so the ⋯
+   * menu's rows, built from them, say where Reset view goes.
+   */
+  readonly resetsTo: FoldResetViewTo;
+  /** Turn to look straight at a paper: the one under the pointer, or in the middle of the view. */
+  facePaper: (at: FoldFacePaperAt) => boolean;
 }
+
+/**
+ * Where Reset view goes: the turn view (`FOLD_TURN_VIEW`) at a state a 3D
+ * turn landed and while a turn is pending (L28); otherwise the state's
+ * default view (D9), which looks at its newest raised flap, or, with no
+ * raised flap to look at, is the top view.
+ */
+export type FoldResetViewTo = 'turn' | 'flap' | 'top';
+
+/**
+ * Which paper Face this paper turns to: the one under the pointer for the
+ * key, pressed with the pointer on the picture; the one in the middle of the
+ * view for a menu's row, picked with the pointer on the menu, or on touch
+ * with no pointer on the picture at all.
+ */
+export type FoldFacePaperAt = 'pointer' | 'middle';
 
 let registered: FoldViewVerbs | null = null;
 
@@ -43,7 +68,12 @@ export interface FoldViewAction {
   run: () => void;
 }
 
-/** The ⋯ menu's 3D view rows, in their order: Top view, Reset view, Face this paper. */
+/**
+ * The ⋯ menu's 3D view rows, in their order: Top view, Reset view, Face this
+ * paper. Reset view's title says where it goes (`resetsTo`). A row is picked
+ * with the pointer on the menu, so Face this paper's faces the paper in the
+ * middle of the view.
+ */
 export function foldViewActions(t: TFunction, verbs: FoldViewVerbs): FoldViewAction[] {
   return [
     {
@@ -58,10 +88,7 @@ export function foldViewActions(t: TFunction, verbs: FoldViewVerbs): FoldViewAct
     {
       id: 'reset-view',
       label: t('panels:fold.canvas.view3d.reset', 'Reset view'),
-      title: t(
-        'panels:fold.canvas.view3d.resetTitle',
-        'Tilt back to the step’s own view, toward its newest raised flap'
-      ),
+      title: resetViewTitle(t, verbs.resetsTo),
       run: () => void verbs.resetView(),
     },
     {
@@ -69,9 +96,30 @@ export function foldViewActions(t: TFunction, verbs: FoldViewVerbs): FoldViewAct
       label: t('panels:fold.canvas.view3d.facePaper', 'Face this paper'),
       title: t(
         'panels:fold.canvas.view3d.facePaperTitle',
-        'Turn to look straight at the paper under the pointer'
+        'Turn to look straight at the paper in the middle of the view'
       ),
-      run: () => void verbs.facePaper(),
+      run: () => void verbs.facePaper('middle'),
     },
   ];
+}
+
+/** Reset view's title: where it goes. */
+function resetViewTitle(t: TFunction, to: FoldResetViewTo): string {
+  switch (to) {
+    case 'turn':
+      return t(
+        'panels:fold.canvas.view3d.resetTurnTitle',
+        'Tilt back to the turned model’s own view, from the front and above'
+      );
+    case 'flap':
+      return t(
+        'panels:fold.canvas.view3d.resetTitle',
+        'Tilt back to the step’s own view, toward its newest raised flap'
+      );
+    case 'top':
+      return t(
+        'panels:fold.canvas.view3d.resetTopTitle',
+        'Tilt back to the step’s own view, straight down at the model'
+      );
+  }
 }

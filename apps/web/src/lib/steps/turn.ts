@@ -163,7 +163,12 @@ export function readTurnRotation(fields: {
  * degrees as it is, a fraction to two places at most — `30`, `22.5`, `33.33`.
  */
 export function formatTurnDegrees(degrees: number): string {
-  return String(Math.round(degrees * 100) / 100);
+  return String(roundTurnDegrees(degrees));
+}
+
+/** An angle to the hundredth of a degree that words and glyphs say ({@link formatTurnDegrees}). */
+export function roundTurnDegrees(degrees: number): number {
+  return Math.round(degrees * 100) / 100;
 }
 
 /** A preset's part of a turn, as it is written in words and on a glyph: "1/4". */

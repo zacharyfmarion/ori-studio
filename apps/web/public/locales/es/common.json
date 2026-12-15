@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "Eliminar la anotación seleccionada",
     "deleteSelectedDiagramNode": "Eliminar el nodo seleccionado",
     "deleteSelectedDiagramStep": "Eliminar el paso seleccionado",
+    "deleteSelectedDiagramSteps": "Eliminar los pasos seleccionados",
     "deleteSelectedLineType": "Eliminar tipo de línea seleccionado...",
     "deleteSelectedTreeParts": "Eliminar las partes del árbol seleccionadas",
     "deselectAll": "Deseleccionar todo",
@@ -240,6 +241,7 @@
     "redoNextDiagramEdit": "Rehacer el siguiente cambio del diagrama",
     "redoNextFoldEdit": "Rehacer el siguiente cambio de la secuencia de plegado",
     "redoNextTreeEdit": "Rehacer la siguiente edición del árbol",
+    "redoToolEdit": "Rehacer el siguiente cambio hecho con la herramienta en uso",
     "references": "Referencias",
     "relieveAllStrain": "Aliviar toda la tensión",
     "relieveStrain": "Aliviar tensión",
@@ -270,6 +272,9 @@
     "scaleEdgeLengths": "Escalar longitudes de arista...",
     "scaleSelectedEdgeLengths": "Escalar las longitudes de arista seleccionadas",
     "selectAll": "Seleccionar todo",
+    "selectAllDiagramSteps": "Seleccionar todos los pasos y vueltas",
+    "selectAllInStepsView": "Seleccionar todo funciona en la vista Pasos",
+    "selectAllNoDiagramSteps": "Añade primero un paso al diagrama",
     "selectByIndex": "Seleccionar por índice...",
     "selectCirclesOrAuxLinesFirst": "Seleccionar primero uno o más círculos o líneas auxiliares",
     "selectCorridorFacets": "Seleccionar facetas de corredor",
@@ -308,6 +313,7 @@
     "takeRotate": "Tomar la herramienta Girar: girar el modelo una parte de vuelta o un ángulo exacto, como un paso propio",
     "toggleMountainValley": "Alternar monte/valle",
     "toggleSelectedMountainValleyLines": "Alternar las líneas de monte y valle seleccionadas",
+    "toolHeld": "Primero termina o cancela la herramienta en uso",
     "treeEditsRequireTree": "La edición del árbol requiere un documento de árbol",
     "treeMaker4ExportRequiresTree": "La exportación a TreeMaker 4 requiere un documento de árbol",
     "treeMaker5ExportRequiresTree": "La exportación a TreeMaker 5 requiere un documento de árbol",
@@ -316,7 +322,8 @@
     "undoLastCpEdit": "Deshacer la última edición del patrón de pliegues",
     "undoLastDiagramEdit": "Deshacer el último cambio del diagrama",
     "undoLastFoldEdit": "Deshacer el último cambio de la secuencia de plegado",
-    "undoLastTreeEdit": "Deshacer la última edición del árbol"
+    "undoLastTreeEdit": "Deshacer la última edición del árbol",
+    "undoToolEdit": "Deshacer el último cambio hecho con la herramienta en uso"
   },
   "close": "Cerrar",
   "colorField": {

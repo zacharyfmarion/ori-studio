@@ -492,7 +492,7 @@ export function foldToolDescription(t: TFunction, id: FoldToolId): string {
     case 'collapse':
       return t(
         'tools:fold.tool.collapseHelp',
-        'Fold the model along creases it already has: set each to valley, mountain or open.'
+        'Fold along creases it has or new ones you draw: set each to valley, mountain or auxiliary.'
       );
     case 'unfold-to':
       return t(
@@ -666,7 +666,7 @@ export function lineModeSteps(t: TFunction, mode: FoldLineModeId, coarse = false
 }
 
 /** A drawn line's second step, every tool's: where it ends. */
-function freeEnd(t: TFunction, coarse: boolean): string {
+export function freeEnd(t: TFunction, coarse: boolean): string {
   return coarse
     ? t('tools:fold.steps.freeEndTouch', 'Tap where it ends.')
     : t('tools:fold.steps.freeEnd', 'Click where it ends.');

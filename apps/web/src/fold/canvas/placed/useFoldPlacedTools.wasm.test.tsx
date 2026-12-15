@@ -166,12 +166,23 @@ function viewOf(
 const INKS: FoldCanvasInks = {
   accent: [0, 0, 1, 1],
   danger: [1, 0, 0, 1],
+  facePick: [0.65, 0.55, 0.98, 1],
   ground: '#000000',
   overlay: {
     accent: [0, 0, 1, 1],
     mark: [0, 1, 0, 1],
     outline: [1, 1, 1, 1],
     selection: [1, 1, 0, 1],
+  },
+  creases: { mountain: [1, 0, 0, 1], valley: [0, 0, 1, 1], open: [0, 1, 1, 1] },
+  diagnostics: {
+    danger: [1, 0, 0, 1],
+    warning: [1, 0.5, 0, 1],
+    mountain: [1, 0, 0, 1],
+    valley: [0, 0, 1, 1],
+    neutral: [0.5, 0.5, 0.5, 1],
+    unknown: [1, 0, 1, 1],
+    info: [0, 0.5, 1, 1],
   },
 };
 

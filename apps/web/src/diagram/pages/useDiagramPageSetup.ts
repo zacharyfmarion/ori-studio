@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { trackDiagramPageSetupChanged, type DiagramPageSetting } from '../../analytics';
+import { reportError } from '../../monitoring';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   DEFAULT_DIAGRAM_STYLE,
@@ -10,8 +11,18 @@ import {
   type DiagramStep,
   stepsOf,
 } from '../document/diagramDocument';
+import { browserFontSource } from '../fonts/browserFontSource';
+import { loadDiagramFonts } from '../fonts/diagramFonts';
+import { diagramFontTexts, diagramUsesHanStyle } from './diagramPages';
 import type { DiagramStyleChoice } from './diagramStyleChoices';
+import { fontTextSetter } from './fontTextSetter';
 import { pageCapacity, paginate } from './pagePlan';
+import {
+  stepNumberChoice,
+  stepNumberChoicePatch,
+  type DiagramStepNumberChoice,
+} from './stepNumberDisplay';
+import { keptNumberOffsets } from './stepNumberSwitch';
 
 const NO_STEPS: readonly DiagramStep[] = [];
 
@@ -24,8 +35,57 @@ export function setPageSetting(patch: Partial<DiagramPageSetup>, setting: Diagra
 }
 
 /**
+ * Show the diagram's step numbers as `choice` says (`stepNumberDisplay.ts`),
+ * one undo step, and count it: where a number standing apart goes, or before
+ * its caption, or hidden. A number a hand moved stays where it is when the
+ * flow's rule changes (`stepNumberSwitch.ts`): its spot under each rule is
+ * laid out with the diagram's fonts, loaded first; without them it is
+ * switched all the same, and a moved number keeps its offset from the new
+ * spot. With no diagram yet the store makes one, as it does for every page
+ * setting.
+ */
+export async function setStepNumbers(choice: DiagramStepNumberChoice): Promise<void> {
+  const loaded = useWorkspaceStore.getState().diagram;
+  const page = loaded?.page ?? DEFAULT_PAGE_SETUP;
+  if (stepNumberChoice(page) === choice) return;
+  const numbers = stepNumberChoicePatch(choice, page.layout);
+  const rule = numbers.stepNumbers;
+  const moved =
+    loaded !== null &&
+    rule !== undefined &&
+    rule !== loaded.page.stepNumbers &&
+    stepsOf(loaded).some((step) => step.place?.number !== undefined);
+  const fonts =
+    loaded && moved
+      ? await loadDiagramFonts(diagramFontTexts(loaded), loaded.hanStyle, browserFontSource).catch(
+          (error: unknown) => {
+            reportError(error, { surface: 'diagram:step-numbers' });
+            return null;
+          }
+        )
+      : null;
+  // The diagram as it is now, the fonts in hand: laid out and committed in one go, so no edit falls between.
+  const document = useWorkspaceStore.getState().diagram;
+  const offsets =
+    fonts && document
+      ? keptNumberOffsets(
+          document,
+          numbers,
+          fontTextSetter(
+            (key, weight) => fonts.font(key, weight)?.metrics ?? null,
+            document.hanStyle
+          )
+        )
+      : new Map<string, [number, number] | null>();
+  if (useWorkspaceStore.getState().setDiagramStepNumbers(numbers, offsets)) {
+    trackDiagramPageSetupChanged('step_numbers', { stepNumbers: choice });
+  }
+}
+
+/**
  * The Page pane's store bindings (AGENTS.md › Panel components): the page
- * setup, a flow page's own count of steps, style and Han style, each change
+ * setup, a flow page's own count of steps, style and Han style (and whether
+ * any text the Han style sets is in the diagram), each change
  * one undo step and one count of which setting changed, and how many pages
  * the steps make.
  *
@@ -40,6 +100,10 @@ export function useDiagramPageSetup() {
     (state) =>
       state.diagram?.hanStyle ??
       defaultHanStyle(typeof document === 'undefined' ? null : document.documentElement.lang)
+  );
+  // Offered only while a text it sets is in the diagram.
+  const usesHanStyle = useWorkspaceStore((state) =>
+    state.diagram ? diagramUsesHanStyle(state.diagram) : false
   );
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const steps = useWorkspaceStore((state) => (state.diagram ? stepsOf(state.diagram) : NO_STEPS));
@@ -67,11 +131,13 @@ export function useDiagramPageSetup() {
     page,
     style,
     hanStyle,
+    usesHanStyle,
     readOnly,
     stepCount: steps.length,
     perPage,
     pageCount,
     setPage: setPageSetting,
+    setStepNumbers,
     setPageSteps,
     setStyle,
     setHanStyle,

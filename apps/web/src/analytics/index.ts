@@ -26,6 +26,8 @@ export type {
   CpFavoriteSurface,
   CreasePatternFoldedFigure,
   CreasePatternFoldedFigureSpread,
+  CreasePatternLineWidth,
+  CreasePatternPngScale,
   CreasePatternSpreadRender,
   DesignMethod,
   DesignTabSource,
@@ -37,9 +39,11 @@ export type {
   DiagramCaptureKind,
   DiagramCaptureOutcome,
   DiagramCaptureVia,
+  DiagramPictureHand,
   DiagramPictureKind,
   DiagramPictureSide,
   DiagramTurnedBy,
+  DiagramTurnModelInput,
   DiagramPictureUploadOutcome,
   DiagramPoseAction,
   DiagramPageSetting,
@@ -50,12 +54,16 @@ export type {
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
+  DiagramStepNumbersChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
   DiagramTitleBlockSize,
   DiagramTitleBlockTextShown,
   DiagramView,
+  DiagramStepsAction,
+  DiagramStepsActionVia,
+  DiagramStepsReorderMethod,
   DiagramPulledInto,
   DiagramPulledMode,
   DiagramImportMenuFrom,
@@ -72,6 +80,8 @@ export type {
   DiagramShowAsVia,
   DiagramPoseCarryResult,
   DiagramPoseCarryVia,
+  DiagramViewCopiedFrom,
+  DiagramViewCopiedRender,
   ExportFormat,
   FoldabilityCheckSource,
   FoldCycleDirection,
@@ -87,6 +97,8 @@ export type {
   FoldStepAddedOpKind,
   FoldStepAngle,
   FoldStepAngleInput,
+  FoldStepCollapseDrawnOn,
+  FoldStepCollapseHold,
   FoldStepExtent,
   FoldStepLayerScope,
   FoldStepPlane,
@@ -109,6 +121,7 @@ export type {
   PaperExportStyleName,
   PaperExportSurface,
   PaperOverrideSurface,
+  PaperStyleSurface,
   PaperPresetExportSource,
   PaperPresetName,
   PaperPresetUnsavedChoice,
@@ -158,6 +171,7 @@ export { trackDesignSentToEdit } from './trackSendToEdit';
 export {
   trackDiagramPictureCaptured,
   trackDiagramPoseCarried,
+  trackDiagramViewCopied,
   trackDiagramStepShownAs,
   trackDiagramExported,
   trackDiagramPictureExported,
@@ -170,6 +184,7 @@ export {
   trackDiagramArrowShaped,
   trackDiagramPicturePosed,
   trackDiagramSimulationResumed,
+  trackDiagramSimulationFoldedAgain,
   trackDiagramPictureRemoved,
   trackDiagramSourceOpened,
   trackDiagramReferencesBrowserOpened,
@@ -184,12 +199,15 @@ export {
   trackDiagramPageSetupChanged,
   trackDiagramPagesRepacked,
   trackDiagramViewSwitched,
+  trackDiagramStepsActedOn,
+  trackDiagramStepsReordered,
   spreadTracking,
   trackDiagramExampleOpened,
   trackDiagramTutorialOpened,
 } from './trackDiagram';
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
 export { trackDesktopDownload } from './trackDesktopDownload';
+export { trackPaperStyleSettingsOpened } from './trackPaperStyle';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';
 export {
   trackFoldChoiceOffered,
@@ -204,6 +222,8 @@ export {
 } from './trackLayerOrder';
 export { trackHeldFaceChanged } from './trackHeldFace';
 export {
+  creasePatternLineWidthBucket,
+  creasePatternPngScaleName,
   creasePatternSpreadProperties,
   trackCreasePatternExported,
   type CreasePatternSpreadDrawn,
@@ -232,6 +252,7 @@ export {
 
 export { useAppOpenedEvent } from './useAppOpenedEvent';
 export { useBpPatternNotFoundEvent } from './useBpPatternNotFoundEvent';
+export { useDiagramOutdatedShapeEvent } from './useDiagramOutdatedShapeEvent';
 export { useLandingSectionViewedEvents, useLandingViewedEvent } from './useLandingViewedEvent';
 export { useWorkspaceViewedEvent } from './useWorkspaceViewedEvent';
 export { useSettingsSectionViewedEvent } from './useSettingsSectionViewedEvent';

@@ -1506,6 +1506,7 @@ describe('Rotate (the folded pane’s turn, 2026-10-27)', () => {
       type: 'apply',
       result: { kind: 'no_change' },
       turnDeg: 75,
+      side: null,
     });
     expect(lastOf(applied.effects, 'track').fact).toEqual(
       dialogClosedFact('unchanged', 0, 'pending', 4_000, null, true)
@@ -1621,5 +1622,48 @@ describe('Rotate (the folded pane’s turn, 2026-10-27)', () => {
     expect(lastOf(applied.effects, 'track').fact).toMatchObject({
       properties: { solutions_bucket: '<=10' },
     });
+  });
+});
+
+describe('Side at Apply (`implementation-plans/fold-import-dialog-side.md`)', () => {
+  it('Apply hands back the side the pane shows when it is not the host’s, and none once back on it', () => {
+    const start = opened(undefined, { side: 'front', turnDeg: 30 });
+    const back = play(start.state, { type: 'side_set', side: 'back' });
+    // A side alone writes no record, as a turn alone does (D16), and turns nothing.
+    expect(lastOf(play(back.state, { type: 'apply', at: 5_000 }).effects, 'apply')).toEqual({
+      type: 'apply',
+      result: { kind: 'no_change' },
+      turnDeg: null,
+      side: 'back',
+    });
+    const front = play(back.state, { type: 'side_set', side: 'front' });
+    expect(
+      lastOf(play(front.state, { type: 'apply', at: 5_000 }).effects, 'apply').side
+    ).toBeNull();
+    // A host that shows the paper from its back hears of its front.
+    const fromBack = opened(undefined, { side: 'back', turnDeg: 30 });
+    const turnedOver = play(fromBack.state, { type: 'side_set', side: 'front' });
+    expect(lastOf(play(turnedOver.state, { type: 'apply', at: 5_000 }).effects, 'apply').side).toBe(
+      'front'
+    );
+  });
+
+  it('rides with the order and the turn', () => {
+    const back = play(
+      withOneConstraint().state,
+      { type: 'side_set', side: 'back' },
+      { type: 'turned', direction: 'right' }
+    );
+    expect(lastOf(play(back.state, { type: 'apply', at: 5_000 }).effects, 'apply')).toMatchObject({
+      result: { kind: 'changed' },
+      // Right as the pane shows the back is the host's turn the other way.
+      turnDeg: 345,
+      side: 'back',
+    });
+  });
+
+  it('Cancel hands back no side', () => {
+    const back = play(withOneConstraint().state, { type: 'side_set', side: 'back' });
+    expect(effectsOf(play(back.state, { type: 'cancel', at: 4_000 }).effects, 'apply')).toEqual([]);
   });
 });

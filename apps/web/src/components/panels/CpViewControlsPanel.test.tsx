@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
+import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CpViewControlsPanel } from './CpViewControlsPanel';
 
@@ -19,6 +20,8 @@ afterEach(() => {
   container?.remove();
   container = null;
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+  useSettingsStore.setState(useSettingsStore.getInitialState(), true);
+  localStorage.clear();
 });
 
 function editableCpState(): OristudioCpDocumentState {
@@ -155,6 +158,46 @@ describe('CpViewControlsPanel', () => {
     expect(useWorkspaceStore.getState().oristudioCpViewport.pointSize).toBe(2);
   });
 
+  it('sizes aux lines by quarters, a little thinner than Line width until set', () => {
+    const view = renderPanel({ oristudioCpDocument: editableCpState() });
+    const auxWidth = view.querySelector<HTMLInputElement>('input[aria-label="Aux line width"]');
+    if (!auxWidth) throw new Error('Aux line width input did not render');
+    expect(auxWidth.value).toBe('0.75');
+
+    // Unset, it follows Line width.
+    const lineWidth = view.querySelector<HTMLInputElement>('input[aria-label="Line width"]');
+    if (!lineWidth) throw new Error('Line width input did not render');
+    commitNumberInput(lineWidth, '2');
+    expect(auxWidth.value).toBe('1.5');
+    expect(useSettingsStore.getState().cpAuxLineWidth).toBeNull();
+
+    // A step is a quarter, and sets it.
+    const increase = view.querySelector<HTMLButtonElement>(
+      'button[aria-label="Increase Aux line width"]'
+    );
+    act(() => increase?.click());
+    expect(useSettingsStore.getState().cpAuxLineWidth).toBe(1.75);
+
+    commitNumberInput(auxWidth, '0.6');
+    expect(useSettingsStore.getState().cpAuxLineWidth).toBe(0.5);
+
+    // Set, Line width no longer moves it.
+    commitNumberInput(lineWidth, '4');
+    expect(auxWidth.value).toBe('0.5');
+  });
+
+  it('hides aux lines app-wide, and takes their width out of reach while they are', () => {
+    const view = renderPanel({ oristudioCpDocument: editableCpState() });
+    const toggle = view.querySelector<HTMLButtonElement>('button[aria-label="Aux lines"]');
+    act(() => toggle?.click());
+    expect(useSettingsStore.getState().cpAuxLinesVisible).toBe(false);
+    // Not saved with the project: the viewport carries no aux setting.
+    expect(useWorkspaceStore.getState().oristudioCpViewport).not.toHaveProperty('auxLinesVisible');
+    expect(
+      view.querySelector<HTMLInputElement>('input[aria-label="Aux line width"]')?.disabled
+    ).toBe(true);
+  });
+
   it('edits advanced grid options through the expandable settings section', () => {
     const updateOristudioCpGrid = vi.fn(async () => true);
     const view = renderPanel({
@@ -163,10 +206,10 @@ describe('CpViewControlsPanel', () => {
     });
 
     // The section expands inline within the panel rather than as a popover.
-    expect(view.querySelector('.collapsible-section__body')).toBeNull();
-    const toggle = view.querySelector<HTMLButtonElement>('.collapsible-section__toggle');
+    expect(view.querySelector('[data-section-body]')).toBeNull();
+    const toggle = view.querySelector<HTMLButtonElement>('[data-section-toggle]');
     act(() => toggle?.click());
-    expect(view.querySelector('.collapsible-section__body')).not.toBeNull();
+    expect(view.querySelector('[data-section-body]')).not.toBeNull();
 
     const angleInput = view.querySelector<HTMLInputElement>('input[aria-label="Angle"]');
     expect(angleInput?.value).toBe('90');

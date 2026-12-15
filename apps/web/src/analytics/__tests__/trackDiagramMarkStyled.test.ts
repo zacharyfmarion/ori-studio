@@ -33,4 +33,13 @@ describe('trackDiagramMarkStyled', () => {
       value: 'off',
     });
   });
+
+  it("says an arrow's constant head switched, by the arrow's kind", () => {
+    trackDiagramMarkStyled('valley_arrow', 'constant_head', 'off');
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram mark styled', {
+      mark: 'valley_arrow',
+      option: 'constant_head',
+      value: 'off',
+    });
+  });
 });

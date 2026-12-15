@@ -83,15 +83,21 @@ import type {
   FoldImportTarget,
 } from '../engine/foldEngineIoWire';
 import { flatSceneOf, type FoldEngineOutcome, type FoldScene } from '../engine/foldEngineWire';
-import type { FoldSession, FoldSessionWorker } from '../session/foldSession';
+import type { FoldLandedStep, FoldSession, FoldSessionWorker } from '../session/foldSession';
+import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import { foldImportFaceCapRefusal, foldOverFaceCap } from '../foldFaceCap';
+import { foldPathInsertTarget } from '../insert/foldInsertPlacement';
 import { foldSample, foldSampleSource } from './foldImportFiles';
 import {
   unreadFileCode,
   type FoldImportLocalCode,
   type FoldImportRefusal,
 } from './foldImportRefusal';
-import { sameFoldState, selectFoldCursorNode } from '../session/foldSessionState';
+import {
+  sameFoldState,
+  selectFoldCursorAtTip,
+  selectFoldCursorNode,
+} from '../session/foldSessionState';
 import { foldCursorReady, type FoldCursorReady } from './foldSessionWaits';
 import { foldImportViewedSide } from './foldImportUp';
 
@@ -144,13 +150,16 @@ export interface FoldImportLayerOrderAsk {
  * digest is `digest`); an Apply that changed nothing; Cancel; or no dialog
  * (`fallback`: another one is open, or its code didn't load), and the
  * import keeps its own chooser. Apply carries `turnDeg` when the dialog's
- * Rotate turned the import, in its opening's `look` terms: the step lands
- * turned so.
+ * Rotate turned the import, in its opening's `look` terms, and `side` when
+ * the dialog showed it from the other side than the look's
+ * (`implementation-plans/fold-import-dialog-side.md`): the step lands turned
+ * and turned over so.
  *
  * After the Hold still pin moved the face held (the opening offered it,
  * `FoldImportLayerOpening.held`), Apply carries `held`, and `turnDeg` is
- * then always there and in the new face's terms: the import lands holding
- * that face (`implementation-plans/hold-still-face.md`, P10).
+ * then always there and in the new face's terms, as `side` is when there:
+ * the import lands holding that face (`implementation-plans/hold-still-face.md`,
+ * P10).
  */
 export type FoldImportLayerOrderAnswer =
   | {
@@ -158,6 +167,7 @@ export type FoldImportLayerOrderAnswer =
       readonly relations: Uint32Array;
       readonly digest: string;
       readonly turnDeg?: number;
+      readonly side?: FoldPaperSide;
       readonly held?: undefined;
     }
   | {
@@ -165,9 +175,10 @@ export type FoldImportLayerOrderAnswer =
       readonly relations: Uint32Array;
       readonly digest: string;
       readonly turnDeg: number;
+      readonly side?: FoldPaperSide;
       readonly held: FoldImportHeldPick;
     }
-  | { readonly kind: 'unchanged'; readonly turnDeg?: number }
+  | { readonly kind: 'unchanged'; readonly turnDeg?: number; readonly side?: FoldPaperSide }
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'fallback' };
 
@@ -202,6 +213,13 @@ export type FoldImportFlowState =
     }
   /** The Layer order dialog is choosing the import's order: the import's own dialog steps aside. */
   | { readonly phase: 'ordering'; readonly request: FoldImportRequest }
+  /**
+   * The landed step goes in before the next step on the path, and the steps
+   * after it fold again (`insertLanded`, `implementation-plans/fold-insert-step.md`
+   * D8): the import's own dialog steps aside, and the insert asks what it
+   * must in its own. Cancelled there, the import ends (`idle`).
+   */
+  | { readonly phase: 'inserting'; readonly request: FoldImportRequest }
   | {
       readonly phase: 'failed';
       readonly request: FoldImportRequest;
@@ -246,6 +264,13 @@ export interface FoldImportLandedAs {
 
 export interface FoldImportFlowOptions {
   session: FoldSession;
+  /**
+   * Put a landed step in before the next step on the path, from a step that
+   * is not the tip (D8): the session's `insertLanded`, run as the app runs
+   * every insert (`runFoldInsert`, for its analytics). Left out, the
+   * session's own.
+   */
+  insertLanded?: (landed: FoldLandedStep) => Promise<FoldInsertOutcome>;
   orbitOf?: (sequenceId: string) => FoldOrbitAngles | null;
   /** Edit's chosen flat folded figure as the CP kernel's paper scene, with its held spot, or null when Edit has none. */
   editFoldedFigure: () => Promise<FoldEditFigureImport | null>;
@@ -400,6 +425,7 @@ const IDLE: FoldImportFlowState = { phase: 'idle' };
 
 export function createFoldImportFlow({
   session,
+  insertLanded,
   orbitOf,
   editFoldedFigure,
   projectCp,
@@ -488,6 +514,20 @@ export function createFoldImportFlow({
   };
 
   /**
+   * Why an import after the step on screen cannot go in part way along the
+   * path, or null where it can (at the tip it is appended): a file of
+   * several (`batch`) goes in only at the tip, as inserts are one at a time
+   * (D5), and nothing goes in under a newer build's step.
+   */
+  const partWayRefusal = (batch: number | undefined): FoldImportLocalCode | null => {
+    const { sequence, activePath, cursor } = session.store.getState();
+    const target = foldPathInsertTarget(sequence, activePath, cursor);
+    if (target.status === 'append') return null;
+    if (target.status === 'locked') return 'locked';
+    return batch === undefined ? null : 'several_part_way';
+  };
+
+  /**
    * Where an import after `where` lands, holding `held` when it lands on the
    * flat sheet (see the module docs): after a step the model continues.
    */
@@ -550,9 +590,8 @@ export function createFoldImportFlow({
         return true;
       }
     }
-    const state = { generation: where.state.generation, id: landed.state };
-    const outcome = await session.commitLanded({
-      state,
+    const step: FoldLandedStep = {
+      state: { generation: where.state.generation, id: landed.state },
       parent: where.empty ? null : where.state,
       op: landed.op,
       fingerprint: landed.fingerprint,
@@ -560,10 +599,20 @@ export function createFoldImportFlow({
       ...(landed.rebase ? { rebase: landed.rebase } : {}),
       ...(where.empty && adopt ? { adopt } : {}),
       ...(batch === undefined ? {} : { batch }),
-    });
+    };
+    // At the path's tip it is appended; anywhere else it goes in before the next step, the
+    // steps after it folding again on top of it (D8), while this dialog steps aside.
+    const { activePath, cursor } = session.store.getState();
+    const atTip = where.empty || selectFoldCursorAtTip({ activePath, cursor });
+    if (!atTip) store.setState({ phase: 'inserting', request }, true);
+    const outcome = atTip
+      ? await session.commitLanded(step)
+      : await (insertLanded ? insertLanded(step) : session.insertLanded(step));
     if (mine !== ticket) return false;
     switch (outcome.status) {
+      // Put in, any later step that no longer folded deleted with what follows it (D9).
       case 'committed':
+      case 'inserted':
         letGo();
         store.setState(
           { phase: 'done', request, stepId: outcome.stepId, origin: landed.op.origin },
@@ -580,7 +629,23 @@ export function createFoldImportFlow({
       case 'failed':
         store.setState({ phase: 'failed', request, error: outcome.error }, true);
         return false;
+      case 'cancelled':
+        // Cancelled in the insert's own dialog: the import ends there, and Import CP closes.
+        if (outcome.by === 'user') {
+          letGo();
+          store.setState(IDLE, true);
+        } else store.setState(local(request, 'changed'), true);
+        return false;
+      case 'blocked':
+        store.setState(
+          local(request, outcome.code === 'insert_locked_later' ? 'locked' : 'changed'),
+          true
+        );
+        return false;
+      // A redo put a step back after the step on screen while the pattern landed (`not-at-tip`):
+      // it no longer goes where it was landed, as after any other change.
       case 'stale':
+      case 'not-at-tip':
         store.setState(local(request, 'changed'), true);
         return false;
       case 'unavailable':
@@ -637,21 +702,25 @@ export function createFoldImportFlow({
   };
 
   /**
-   * A land that turns the held import first, to the dialog's `turnDeg`, on
-   * the same ask: the step it lands stores the turn, so it is drawn turned
-   * with no rotate step after it. As it was with no turn.
+   * A land that shows the held import first as the dialog showed it at
+   * Apply, on the same ask: turned to its `turnDeg` (the opening's turn when
+   * Rotate left it), from its `side` (the opening's side when the Side
+   * control did). The step it lands stores both, so it is drawn so with no
+   * Turn over or rotate step after it. As it was with neither.
    */
-  const turnedFirst = <T>(
+  const shownFirst = <T>(
     import_: Held,
-    turnDeg: number | undefined,
+    opening: FoldImportLayerOpening,
+    answer: { readonly turnDeg?: number; readonly side?: FoldPaperSide },
     land: (engine: FoldSessionWorker) => Promise<T>
-  ): ((engine: FoldSessionWorker) => Promise<T>) =>
-    turnDeg === undefined
-      ? land
-      : async (engine) => {
-          await engine.importTurn(import_.handle, turnDeg);
-          return land(engine);
-        };
+  ): ((engine: FoldSessionWorker) => Promise<T>) => {
+    const { turnDeg, side } = answer;
+    if (turnDeg === undefined && side === undefined) return land;
+    return async (engine) => {
+      await engine.importTurn(import_.handle, turnDeg ?? opening.look.turn_deg, side);
+      return land(engine);
+    };
+  };
 
   /** Land `choice` of the held import and commit it. */
   const pickAndCommit = (
@@ -699,7 +768,7 @@ export function createFoldImportFlow({
       case 'unchanged': {
         // The dialog opened on the default choice and Apply kept it, turned as its Rotate left it.
         store.setState({ phase: 'working', request }, true);
-        const land = turnedFirst(import_, answer.turnDeg, (engine) =>
+        const land = shownFirst(import_, opening, answer, (engine) =>
           engine.importPick(import_.handle, choice)
         );
         await landAndCommit(request, import_, land, mine);
@@ -710,12 +779,13 @@ export function createFoldImportFlow({
         const { digest, relations } = answer;
         if (answer.held) {
           // The pin moved the face held: the engine lands the import holding that face, turned
-          // as the dialog left it, in one call, so no turn goes first.
-          const { held, turnDeg } = answer;
+          // and from the side as the dialog left it, in one call, so no turn goes first.
+          const { held, turnDeg, side } = answer;
           const moved: FoldImportHeldMove = {
             spot: [held.spot.x, held.spot.y],
             turnDeg,
             startingFaceId: held.startingFaceId,
+            ...(side ? { side } : {}),
           };
           const pick = (engine: FoldSessionWorker) =>
             engine.importPickLayerOrder(import_.handle, digest, relations, moved);
@@ -728,7 +798,7 @@ export function createFoldImportFlow({
         await landAndCommit(
           request,
           import_,
-          turnedFirst(import_, answer.turnDeg, pick),
+          shownFirst(import_, opening, answer, pick),
           mine,
           'layer_order'
         );
@@ -826,6 +896,15 @@ export function createFoldImportFlow({
           local(request, where.reason === 'read-only' ? 'read_only' : 'no_state'),
           true
         );
+        return;
+      }
+      // Part way along the path a step goes in before the next one (D8), refused before
+      // anything is read or landed where it cannot: one step at a time (D5), so not a file of
+      // several, and never under a newer build's step. A Collapse updated from its source
+      // crease pattern is updated in place.
+      const partWay = project?.replace ? null : partWayRefusal(batch);
+      if (partWay) {
+        store.setState(local(request, partWay), true);
         return;
       }
 

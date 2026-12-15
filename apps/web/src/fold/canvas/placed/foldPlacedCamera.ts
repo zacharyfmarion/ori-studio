@@ -25,6 +25,12 @@
  * orbit's zoom, corrected so paper on the table holds its place at the top
  * view under the core's perspective (D15).
  *
+ * The room's helpers that Pose's 3D view shares — the vectors, the orbit's
+ * turn of the display frame, the homography's `matrix3d`, a pointer's place
+ * in the drawn frame — live in
+ * `paper3d/roomCamera.ts` and are re-exported here under their old names, so
+ * no caller changes (`implementation-plans/pose-floor-rotation.md`, L16).
+ *
  * Pure: no React, no DOM, no worker.
  */
 import {
@@ -48,59 +54,42 @@ import {
   type OrbitTurntable,
   type SimulatorOrbitView,
 } from '../../../paper3d/orbit/simulatorOrbit';
+import {
+  FACE_ON,
+  IDENTITY,
+  applyMat3,
+  cross,
+  displayToOrbitDirection,
+  dot,
+  homographyMatrix3d as foldHomographyMatrix3d,
+  normalize,
+  pointerInDrawnFrame as foldPointerInDrawnFrame,
+  roomRotation as foldOrbitRotation,
+  rotationAbout,
+  type Homography as FoldHomography,
+  type OrbitAngles as FoldOrbitAngles,
+  type Vec3,
+} from '../../../paper3d/roomCamera';
 import type { FoldView } from '../../engine/foldEngineWire';
 import type { FoldSpatialScene, FoldVec3 } from '../../engine/foldEngineSpatialWire';
 import { FOLD_USER_PER_UNIT } from '../foldCanvasGeometry';
 
-export type Vec3 = readonly [number, number, number];
-
-export const IDENTITY: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+export {
+  IDENTITY,
+  applyMat3,
+  cross,
+  displayToOrbitDirection,
+  dot,
+  foldHomographyMatrix3d,
+  foldOrbitRotation,
+  foldPointerInDrawnFrame,
+  normalize,
+  rotationAbout,
+};
+export type { FoldHomography, FoldOrbitAngles, Vec3 };
 
 /** The mesh basis (`toSimBasis`): kernel `(x, y, z)` to `(x, z, −y)`. */
 const SIM_BASIS: Mat3 = [1, 0, 0, 0, 0, 1, 0, -1, 0];
-
-/** The camera's rotation at yaw 0 and pitch 0: the y/z swap every orbit view starts from. */
-const FACE_ON: Mat3 = viewRotation(0, 0);
-
-export function applyMat3(m: Mat3, v: Vec3): [number, number, number] {
-  return [
-    m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
-    m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
-    m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
-  ];
-}
-
-export function dot(a: Vec3, b: Vec3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-export function cross(a: Vec3, b: Vec3): [number, number, number] {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
-export function normalize(v: Vec3): [number, number, number] | null {
-  const length = Math.hypot(v[0], v[1], v[2]);
-  return length > 1e-12 ? [v[0] / length, v[1] / length, v[2] / length] : null;
-}
-
-/** The rotation by `angle` radians about the unit `axis`, right-handed (Rodrigues). */
-export function rotationAbout(axis: Vec3, angle: number): Mat3 {
-  const [x, y, z] = axis;
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  const k = 1 - c;
-  return [
-    c + x * x * k,
-    x * y * k - z * s,
-    x * z * k + y * s,
-    y * x * k + z * s,
-    c + y * y * k,
-    y * z * k - x * s,
-    z * x * k - y * s,
-    z * y * k + x * s,
-    c + z * z * k,
-  ];
-}
 
 /**
  * The home camera: Fold's model frame to the display frame, the 3D reading of
@@ -108,8 +97,23 @@ export function rotationAbout(axis: Vec3, angle: number): Mat3 {
  * over is the model seen from −z, a half turn about y, then the rotation
  * about z. Its x and y on the table are the flat scene's (`view_transform`),
  * and it is a proper rotation, so it turns paper rather than mirroring it.
+ * A state turned in 3D adds its tilt first (`FoldView.tilt`), so the home is
+ * that untilted turn after the tilt, as the engine's `SpatialParts::home`
+ * reads it for `fs1`'s `v:` key.
  */
 export function foldHomeRotation(view: FoldView): Mat3 {
+  const untilted = foldUntiltedHomeRotation(view);
+  const { tilt } = view;
+  return tilt ? multiplyMat3(untilted, [...tilt[0], ...tilt[1], ...tilt[2]]) : untilted;
+}
+
+/**
+ * The home camera without a 3D state's tilt: the step's view alone, turned
+ * over and rotated (`foldHomeRotation` before the tilt). The pane places its
+ * camera frame by it, so a 3D turn turns the model in place rather than
+ * moving the frame (`implementation-plans/fold-3d-hold-still.md`, L14).
+ */
+export function foldUntiltedHomeRotation(view: FoldView): Mat3 {
   const c = Math.cos(view.rotation);
   const s = Math.sin(view.rotation);
   const turn: Mat3 = [c, -s, 0, s, c, 0, 0, 0, 1];
@@ -178,19 +182,16 @@ export function foldHomeOrient(home: Mat3, kernel: FoldKernelFrame): Mat3 {
   return multiplyMat3(transposeMat3(FACE_ON), toDisplay);
 }
 
-/** A display-frame direction in the frame the orbit's angles turn in: what `lookFrom` takes. */
-export function displayToOrbitDirection(direction: Vec3): [number, number, number] {
-  return applyMat3(transposeMat3(FACE_ON), direction);
-}
-
-/** The angles of an orbit, relative to its home camera: what the per-sequence store keeps. */
-export interface FoldOrbitAngles {
-  yaw: number;
-  pitch: number;
-  roll: number;
-}
-
 export const FOLD_TOP_VIEW: FoldOrbitAngles = { yaw: 0, pitch: 0, roll: 0 };
+
+/**
+ * The level front view, the view cube's Front: yaw 0, the eye come down from
+ * straight above to the table's level in front of the step (display −y), so
+ * the table's normal is up on screen. Set upright alone turns to it
+ * (`foldUprightAfter`; `implementation-plans/fold-3d-hold-still.md`, L10):
+ * the press keeps the picture and makes screen up the room's up.
+ */
+export const FOLD_FRONT_VIEW: FoldOrbitAngles = { yaw: 0, pitch: -Math.PI / 2, roll: 0 };
 
 /**
  * The pane's orbit is a turntable (the mockup's camera; owner, 2026-11-30:
@@ -227,23 +228,6 @@ export function isFoldTurntableView(angles: FoldOrbitAngles): boolean {
     Math.abs(angles.roll) <= ROLL_TIE &&
     angles.pitch >= FOLD_TURNTABLE.minPitch &&
     angles.pitch <= FOLD_TURNTABLE.maxPitch
-  );
-}
-
-function rollMatrix(roll: number): Mat3 {
-  const c = Math.cos(roll);
-  const s = Math.sin(roll);
-  return [c, s, 0, -s, c, 0, 0, 0, 1];
-}
-
-/**
- * The orbit as a rotation of the display frame: what it does to the picture
- * at rest. Identity at the top view.
- */
-export function foldOrbitRotation(angles: FoldOrbitAngles): Mat3 {
-  return multiplyMat3(
-    multiplyMat3(rollMatrix(angles.roll), viewRotation(angles.yaw, angles.pitch)),
-    transposeMat3(FACE_ON)
   );
 }
 
@@ -413,25 +397,6 @@ export function foldPlacedCameraUniforms(
 }
 
 /**
- * Where a pointer is in the frame the worker drew, whose pixels can be fewer
- * than the pane asked for (`Folded3dMeshRuntime`'s `onFrame`, a clamped
- * shared buffer): the bitmap is stretched over the pane's box, so a client
- * point's share of the box is its share of the drawn frame. What a CPU query
- * on the picture (`pickSpatialMesh`) takes.
- */
-export function foldPointerInDrawnFrame(
-  client: { x: number; y: number },
-  box: { left: number; top: number; width: number; height: number },
-  drawn: Pick<CameraUniforms, 'width' | 'height'>
-): { x: number; y: number } | null {
-  if (!(box.width > 0) || !(box.height > 0)) return null;
-  return {
-    x: ((client.x - box.left) / box.width) * drawn.width,
-    y: ((client.y - box.top) / box.height) * drawn.height,
-  };
-}
-
-/**
  * What the pane fits on a 3D state: the circle the model's bounding sphere
  * draws inside at the corrected scale, in user space, at the pane's display
  * offset. It is the same at every orbit, so turning the model never refits.
@@ -456,19 +421,6 @@ export function foldPlacedBounds(
   const y = -(pivot.display[1] + offset.y) * FOLD_USER_PER_UNIT;
   return { minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius };
 }
-
-/** A projective map of the plane, row-major: `[x, y, 1] ↦ [X·w, Y·w, w]`. */
-export type FoldHomography = readonly [
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-];
 
 /**
  * A flat state's picture under the orbit camera: the homography that carries
@@ -573,19 +525,17 @@ export function isIdentityHomography(
  */
 export function foldHomographyCss(h: FoldHomography, dpr: number): string {
   // D⁻¹ · H · D, D = diag(dpr, dpr, 1).
-  const m = [h[0], h[1], h[2] / dpr, h[3], h[4], h[5] / dpr, h[6] * dpr, h[7] * dpr, h[8]];
-  const [a, b, c, d, e, f, g, i, j] = m as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
-  return `matrix3d(${a}, ${d}, 0, ${g}, ${b}, ${e}, 0, ${i}, 0, 0, 1, 0, ${c}, ${f}, 0, ${j})`;
+  return foldHomographyMatrix3d([
+    h[0],
+    h[1],
+    h[2] / dpr,
+    h[3],
+    h[4],
+    h[5] / dpr,
+    h[6] * dpr,
+    h[7] * dpr,
+    h[8],
+  ]);
 }
 
 export type { FoldVec3 };

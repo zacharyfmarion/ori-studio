@@ -125,7 +125,7 @@ export function markReach(
   };
   switch (primitive.kind) {
     case 'fold-arrow': {
-      const arrow = foldArrowDrawn(primitive.out, project, marks);
+      const arrow = foldArrowDrawn(primitive.out, project, marks, primitive.constantHead === true);
       if (!arrow) break;
       arcStroke(arrow.out);
       arcStroke(arrow.back);
@@ -133,14 +133,26 @@ export function markReach(
       break;
     }
     case 'one-way-arrow': {
-      const arrow = oneWayArrowDrawn(primitive.out, project, marks);
+      const arrow = oneWayArrowDrawn(
+        primitive.out,
+        project,
+        marks,
+        primitive.constantHead === true
+      );
       arcStroke(arrow.shaft);
       if (primitive.fold === 'mountain') mountainHead(arrow.head, project(primitive.out.center));
       else filledHead(arrow.head);
       break;
     }
     case 'path-arrow': {
-      const arrow = pathArrowDrawn(primitive.path, primitive.fold, project, marks, primitive.back);
+      const arrow = pathArrowDrawn(
+        primitive.path,
+        primitive.fold,
+        project,
+        marks,
+        primitive.back,
+        primitive.constantHead === true
+      );
       if (!arrow) break;
       cubicStroke(arrow.shaft ?? []);
       polylineStroke(arrow.back ?? []);
@@ -156,7 +168,8 @@ export function markReach(
         primitive.to,
         primitive.kinks,
         primitive.mirrored,
-        project
+        project,
+        primitive.constantHead === true
       );
       if (!arrow) break;
       const shaft = arrow.shaft ?? [];

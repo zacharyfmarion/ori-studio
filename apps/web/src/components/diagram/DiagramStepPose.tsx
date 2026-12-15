@@ -2,17 +2,21 @@ import { SpatialSpreadAmountRow } from '../paper/SpatialSpreadAmountRow';
 import { SpreadPresentationRow } from './SpreadPresentationRow';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { DiagramPoseAction } from '../../diagram/actions/diagramPoseActions';
 import type { DiagramLinkedPoseAction } from '../../diagram/actions/diagramLinkedPoseActions';
 import type { DiagramStepHeldFaceRow } from '../../diagram/actions/diagramStepHeldFaceActions';
 import type { DiagramStepLayerOrderRow } from '../../diagram/actions/diagramStepLayerOrderActions';
 import { useOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { rotationStops } from '../../diagram/capture/rotationStops';
+import { shapeHandOf, type SimulatedShapeHand } from '../../diagram/capture/simulatedShape';
 import type { DiagramStepTurn } from '../../diagram/capture/stepTurn';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
 import {
+  drawnInPerspective,
   isLockedStep,
   spreadFailedOf,
+  type DiagramCpRender,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
@@ -21,6 +25,8 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { LayerOrderReadoutReserved, LayerOrderRow } from '../paper/LayerOrderRow';
 import { LayerSpreadRows } from '../paper/LayerSpreadRows';
 import { DiagramAnchorRow } from './DiagramAnchorRow';
+import { DiagramCopyViewFromRow } from './DiagramCopyViewFromRow';
+import { DiagramPoseTurnFields } from './DiagramPoseTurnFields';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
 import { FieldRow, SegmentedRow } from '../ui/fieldRows';
@@ -51,6 +57,15 @@ interface SideChoice {
  *   asks. How it is shown is Show as, at the top of the pane (D19).
  * - **A Fold step:** the same, but its layer order, which is the sequence's
  *   (`useDiagramFoldStepPose`; plan D17).
+ * - **Either's 3D picture, while Turn Model is on:** the model's turn as
+ *   three angles, after every other row (`DiagramPoseTurnFields`;
+ *   `implementation-plans/pose-floor-rotation.md`, L8).
+ * - **A linked pattern's Simulated picture:** what the simulator's hands left
+ *   on it, as a line to read — "Pinned: 3 faces · Pulled by hand" — which
+ *   says why Reset or Show as would change more than the camera
+ *   (`implementation-plans/diagram-pose-simulator-tools.md`, D4). Read from
+ *   the step's record, so it stays true as each pin or pull is committed;
+ *   its verbs are the bar's and the canvas's.
  *
  * Enlarged is not Pose's (Zach's review of #436, 2026-10-08): Pose draws an
  * enlarged step's frame, and Annotate's Step pane turns it on and sets it
@@ -110,6 +125,19 @@ export function DiagramStepPose({
       }}
     />
   );
+  // Another step's view, after the rows that turn the picture and before those about its layers;
+  // held in Perspective, so turning it on below moves nothing. Pose's alone: never in `main`.
+  const copyViewRow = (render: DiagramCpRender, perspective: boolean) =>
+    !main &&
+    (render.mode === 'folded-3d' ||
+      render.mode === 'folded-flat' ||
+      render.mode === 'crease-pattern') && (
+      <DiagramCopyViewFromRow
+        key={step.id}
+        step={step}
+        target={perspective ? 'perspective' : render.mode}
+      />
+    );
 
   const { source } = step;
   if (source?.kind === 'upload') {
@@ -147,10 +175,7 @@ export function DiagramStepPose({
     // flat fold's side, and its layers spread (Phase 13). Its layer order is
     // the sequence's, never a choice.
     const { render } = source;
-    const perspective =
-      render.mode === 'folded-flat' &&
-      render.spread?.kind === 'connected' &&
-      render.presentation?.kind === 'perspective';
+    const perspective = drawnInPerspective(render);
     return section(
       <>
         {!perspective &&
@@ -169,6 +194,7 @@ export function DiagramStepPose({
             side: render.side,
             turnOver: actions.find((action) => action.id === 'turn-over'),
           })}
+        {render.mode !== 'folded-3d' && copyViewRow(render, perspective)}
         {render.mode === 'folded-flat' && foldPose && (
           <>
             <LayerSpreadRows
@@ -193,6 +219,7 @@ export function DiagramStepPose({
               side: render.side,
               turnOver: actions.find((action) => action.id === 'turn-over'),
             })}
+            {copyViewRow(render, false)}
             {!main && foldPose && (
               <>
                 <LayerSpreadRows
@@ -202,6 +229,7 @@ export function DiagramStepPose({
                 {foldPose.spatialAmount && (
                   <SpatialSpreadAmountRow value={foldPose.spatialAmount} />
                 )}
+                {foldPose.turnModel && <DiagramPoseTurnFields stepId={step.id} />}
               </>
             )}
           </>
@@ -212,10 +240,19 @@ export function DiagramStepPose({
 
   if (source?.kind !== 'cp' || !linkedPose) return null;
   const { render } = source;
-  const perspective =
-    render.mode === 'folded-flat' &&
-    render.spread?.kind === 'connected' &&
-    render.presentation?.kind === 'perspective';
+  if (render.mode === 'simulated') {
+    // Pose's alone, as a flat fold's held face is: not one of the Layers inspector's main rows.
+    const hand = main ? null : simulatedHandLine(t, shapeHandOf(render.shape));
+    return (
+      hand &&
+      section(
+        <p className={styles.hand} data-simulated-hand="">
+          {hand}
+        </p>
+      )
+    );
+  }
+  const perspective = drawnInPerspective(render);
   const linked = linkedPose.actions;
   const turn =
     render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : null;
@@ -229,6 +266,7 @@ export function DiagramStepPose({
         <StepRotation step={step} turn={turn} control={linkedPose.turn} preview={!main} />
       )}
       {side !== null && !perspective && sideRow({ side, turnOver })}
+      {copyViewRow(render, perspective)}
       {render.mode === 'folded-flat' && heldFace && !main && !perspective && (
         // The face its fold holds still: the same as Edit's, or one picked for this step alone (P6).
         // Hidden in Perspective, as Rotation and Side are: there the pose is the camera, which a pick would not start over.
@@ -296,8 +334,34 @@ export function DiagramStepPose({
           )}
         </>
       )}
+      {render.mode === 'folded-3d' && linkedPose.turnModel && !main && (
+        <DiagramPoseTurnFields stepId={step.id} />
+      )}
     </>
   );
+}
+
+/**
+ * What the simulator's hands left on a Simulated picture, in words: its pins
+ * (counted) and whether a pull posed it, either alone when the other is not
+ * there; null for a picture they never touched.
+ */
+function simulatedHandLine(t: TFunction, { pins, posed }: SimulatedShapeHand): string | null {
+  if (pins > 0 && posed) {
+    return t('panels:diagram.pose.handPinnedPulled', {
+      count: pins,
+      defaultValue_one: 'Pinned: 1 face · Pulled by hand',
+      defaultValue_other: 'Pinned: {{count}} faces · Pulled by hand',
+    });
+  }
+  if (pins > 0) {
+    return t('panels:diagram.pose.handPinned', {
+      count: pins,
+      defaultValue_one: 'Pinned: 1 face',
+      defaultValue_other: 'Pinned: {{count}} faces',
+    });
+  }
+  return posed ? t('panels:diagram.pose.handPulled', 'Pulled by hand') : null;
 }
 
 /**

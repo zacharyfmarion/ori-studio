@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaperScene } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../../../lib/paper/paperStyleResolve';
+import type { PaperFloorBinding } from '../../../paper3d/paperFloor';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import type { FoldLiveRenderer } from '../../../fold/canvas/foldRenderProtocol';
 
@@ -73,6 +74,7 @@ function mount(props: {
   scene: PaperScene | null;
   spreadRenderer?: FoldLiveRenderer | null;
   layer?: FoldPlacedLayer | null;
+  floor?: PaperFloorBinding | null;
 }) {
   act(() =>
     root?.render(
@@ -92,6 +94,7 @@ function mount(props: {
         spreadRenderer={props.spreadRenderer ?? null}
         placed={{
           layer: props.layer ?? null,
+          floor: props.floor ?? null,
           orbit: () => null,
           onCanvas: () => undefined,
           picture: { onFrame: () => undefined, bind: () => undefined },
@@ -117,6 +120,7 @@ function cpuLayer(
     cpu: { subscribe: () => () => undefined, shown: () => shown },
     failed: () => undefined,
     fills: null,
+    floor: { subscribe: () => () => undefined, shown: () => null },
   };
 }
 
@@ -129,6 +133,38 @@ describe('FoldPane', () => {
     const painted = host!.querySelector('[data-fold-paper-bitmap]');
     expect(painted).not.toBeNull();
     expect(external.picture!()).toBe(painted);
+  });
+
+  it('lays the floor under the moved picture on the way back to 2D, over the spread paper that picture carries, and keeps that paper’s canvas as the floor goes', () => {
+    const floor: PaperFloorBinding = { subscribe: () => () => undefined, shown: () => null };
+    const leaving = mount({ scene: FLAT, spreadRenderer: {} as FoldLiveRenderer, floor });
+    const external = leaving.externalPaper as { ground?: boolean; picture?: () => unknown };
+    // The floor carries the ground: the moved picture has none of its own.
+    expect(external.ground).toBe(true);
+    const painted = host!.querySelector('[data-fold-paper-bitmap]');
+    const laid = host!.querySelector('[data-fold-floor]');
+    expect(painted).not.toBeNull();
+    expect(laid).not.toBeNull();
+    // Over the spread paper, which the moved picture carries, turned: none of it shows unmoved.
+    expect(painted!.compareDocumentPosition(laid!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(external.picture!()).toBe(painted);
+    // Flat: the floor goes, and the spread paper's canvas, with what it has drawn, is the same element.
+    const flat = mount({ scene: FLAT, spreadRenderer: {} as FoldLiveRenderer, floor: null });
+    expect(host!.querySelector('[data-fold-floor]')).toBeNull();
+    expect(host!.querySelector('[data-fold-paper-bitmap]')).toBe(painted);
+    expect((flat.externalPaper as { ground?: boolean }).ground).toBeUndefined();
+    // With no spread paper, the floor alone, under a canvas clear over it.
+    const alone = mount({ scene: FLAT, floor });
+    expect(alone.externalPaper).toMatchObject({ ground: true });
+    expect((alone.externalPaper as { picture?: unknown }).picture).toBeUndefined();
+    expect(host!.querySelector('[data-fold-floor]')).not.toBeNull();
+    expect(host!.querySelector('[data-fold-paper-bitmap]')).toBeNull();
+    // And no layer at all once flat, as before.
+    expect(mount({ scene: FLAT, floor: null }).externalPaper).toBeUndefined();
+    // A 3D layer carries its own floor: none is laid beside it.
+    const placed = mount({ scene: null, layer: cpuLayer(null, 'gpu'), floor });
+    expect((placed.externalPaper as { ground?: boolean }).ground).toBeUndefined();
+    expect(host!.querySelector('[data-fold-floor]')).toBeNull();
   });
 
   it('paints a 3D state’s main-thread picture where the worker cannot draw, lit as the 3D figure, and says so on the pane', () => {

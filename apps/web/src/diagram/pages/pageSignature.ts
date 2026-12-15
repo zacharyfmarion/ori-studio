@@ -136,6 +136,8 @@ export function pageSignature(input: PageSignatureInput, pageIndex: number): str
     pageIndex,
     // The printed side affects packing only in a spread. Keep its historic value in that mode.
     setup.flowContinuation === 'stacked' ? 'stacked' : plan.side,
+    // With the side and `last` this says whether the page hands the lane on (`handsLaneOn`): a right page that is
+    // not the last hands it on at its page turn.
     plan.exit === 'spine',
     last,
     page.capacity,

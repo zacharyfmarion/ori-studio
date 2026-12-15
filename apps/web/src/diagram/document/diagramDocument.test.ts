@@ -18,6 +18,7 @@ import {
   isLockedStep,
   moveStep,
   normalizePageSetup,
+  pageSetupEquals,
   removeSteps,
   setDiagramStyle,
   setDiagramTitle,
@@ -96,6 +97,8 @@ import {
   stepDiagramPicture,
   stepsIn,
 } from './diagramSteps.fixtures';
+import { shapeHandOf, storedSimulatedShape } from '../capture/simulatedShape';
+import type { SheetPoint } from '../../simulator/simulatorShape';
 
 function sequentialIds(): DiagramIdFactory {
   let next = 0;
@@ -286,6 +289,33 @@ describe('duplicateStep', () => {
     expect('pageSteps' in stepsIn(document)[2]!).toBe(false);
   });
 
+  it('copies a Simulated step’s stored shape with it, pins and pose included', () => {
+    const { diagram, ids } = diagramWith(1);
+    const pins: SheetPoint[] = [
+      [0.25, 0.5, 0],
+      [0.1 + 0.2, -0, 1e-300],
+    ];
+    const state = Float32Array.from([0.5, -1]);
+    const shape = storedSimulatedShape({ sheet: 'sk1:sheet', pins, posed: true, state }, false)!;
+    const render = {
+      mode: 'simulated' as const,
+      foldPercent: 40,
+      view: DEFAULT_SIMULATED_VIEW,
+      shape,
+    };
+    const shaped = insertSteps(diagram, [cpStep('step-shaped', render)], 1);
+    const { document, stepId } = duplicateStep(shaped, 'step-shaped', ids)!;
+    const [original, copy] = stepsIn(document).slice(1);
+    expect(copy!.id).toBe(stepId);
+    expect(copy!.source).toEqual(original!.source);
+    const copied = copy!.source?.kind === 'cp' ? copy!.source.render : null;
+    expect(copied).toEqual(render);
+    expect(shapeHandOf(copied?.mode === 'simulated' ? copied.shape : undefined)).toEqual({
+      pins: 2,
+      posed: true,
+    });
+  });
+
   it('refuses a missing or locked step', () => {
     const { diagram } = diagramWith(1);
     expect(duplicateStep(diagram, 'missing')).toBeNull();
@@ -427,14 +457,26 @@ describe('page setup', () => {
 
   it('reads anything, falling back field by field', () => {
     // A layout not said is the grid, every diagram's before the flow was a new one's; a title block not said is none;
-    // a steadiness not said is 0.85, every flow page's before a new diagram's was 0.5.
+    // a steadiness not said is 0.85, every flow page's before a new diagram's was 0.5; numbers not said go at their
+    // boxes' corners, every diagram's before they went by the drawing, each standing apart, as a new diagram's do.
     expect(normalizePageSetup(null)).toEqual({
       ...DEFAULT_PAGE_SETUP,
       layout: 'grid',
       flowContinuation: 'spread',
       titleBlock: PAGE_SETTINGS.titleBlock.legacy,
       flowSteadiness: 0.85,
+      stepNumbers: 'box',
     });
+    expect(DEFAULT_PAGE_SETUP.stepNumberDisplay).toBe('apart');
+    expect(normalizePageSetup({ stepNumberDisplay: 'caption' }).stepNumberDisplay).toBe('caption');
+    expect(normalizePageSetup({ stepNumberDisplay: 'hidden' }).stepNumberDisplay).toBe('hidden');
+    expect(normalizePageSetup({ stepNumberDisplay: 'margin' }).stepNumberDisplay).toBe('apart');
+    expect(
+      pageSetupEquals(
+        normalizePageSetup({ stepNumberDisplay: 'caption' }),
+        normalizePageSetup({ stepNumberDisplay: 'hidden' })
+      )
+    ).toBe(false);
     expect(
       normalizePageSetup({
         size: 'letter',

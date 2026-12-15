@@ -8,10 +8,10 @@ import {
   useState,
   type ReactNode,
   type Ref,
-  type PointerEvent,
 } from 'react';
 import { syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
 import type { Point } from '../../lib/geometry';
+import type { PointerGesture } from '../../lib/pointerGesture';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import { ptToDevicePx, type PaperStyle } from '../../lib/paper/paperStyle';
 import type { SurfaceStylePolicy } from '../../lib/paper/paperStyleResolve';
@@ -26,8 +26,10 @@ import { joinFills } from '../renderer/fillTint';
 import type {
   FillGeometry,
   FoldedGeometry,
+  MarkerGeometry,
   PointGeometry,
   StrokeGeometry,
+  WedgeGeometry,
 } from '../renderer/types';
 import {
   useCpSurface,
@@ -106,16 +108,19 @@ export interface ExternalPaperLayer {
    * copy fades over) and shows through.
    */
   picture?: () => CanvasImageSource | null;
+  /**
+   * The layer carries the pane's ground under a picture shown moved (Fold's
+   * floor on the way back to 2D): the copy has none of its own, even over a
+   * layer that is part of the picture, so the layer shows wherever the copy
+   * has no paper. It then covers what of itself the copy carries.
+   */
+  ground?: boolean;
 }
 
 export interface PaperPaneProps<Hit> {
   externalPaper?: ExternalPaperLayer;
   /** A host gesture may consume pointer input before normal picking/panning. */
-  gesture?: {
-    down: (event: PointerEvent) => boolean;
-    move: (event: PointerEvent) => boolean;
-    end: (event: PointerEvent) => boolean;
-  };
+  gesture?: PointerGesture;
   blocked?: boolean;
   status?: ReactNode;
   ref?: Ref<CpSurfaceControls>;
@@ -142,6 +147,14 @@ export interface PaperPaneProps<Hit> {
   fills?: FillGeometry | null;
   /** Strokes over everything (the preview channel), in the pane's frame. */
   strokes?: StrokeGeometry | null;
+  /**
+   * Edit's foldability markers, in the pane's frame (`buildCpDiagnosticMarkers`):
+   * over the paper and the creases, a fixed size on screen, as Edit's canvas
+   * draws them. Absent, none.
+   */
+  diagnosticMarkers?: MarkerGeometry | null;
+  /** Edit's big-little-big wedges under them, in the pane's frame (`buildCpDiagnosticWedges`). Absent, none. */
+  diagnosticWedges?: WedgeGeometry | null;
   /** What follows the pointer, from what is under it (by `sameHit`, so never per move along one thing). */
   overlay?: (hovered: Hit | null) => PaperPaneOverlay;
   /** The width the crease, preview and overlay strokes draw at in one frame, device px. */
@@ -247,8 +260,8 @@ const everyHit = () => true;
  * hover probe) with a paper scene on its folded channel, painted in the look
  * it is handed through the pipeline Edit's figures, the Diagram and Pose share
  * (`paperSceneToFoldedGeometry`), and its other channels the caller's:
- * creases, fills under and over, strokes and points over all, and what
- * follows the pointer.
+ * creases, fills under and over, Edit's foldability markers, strokes and
+ * points over all, and what follows the pointer.
  *
  * Every prop is a channel or the surface's; none says what the paper means.
  * Fold's two panes are this, through `FoldPane`; so are the Layer order
@@ -276,6 +289,8 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     underFills = null,
     fills = null,
     strokes = null,
+    diagnosticMarkers = null,
+    diagnosticWedges = null,
     overlay,
     strokeWidthPx,
     stacks = null,
@@ -431,6 +446,13 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
   }, [bindPicture, canvasRef, copyPicture]);
   const registerRedraw = externalPaper?.registerRedraw;
   useLayoutEffect(() => registerRedraw?.(render), [registerRedraw, render]);
+  // The canvas is clear over an external layer and on the pane's ground without one: drawn again in the
+  // commit that adds or takes the layer, so no frame shows it clear over what is no longer there (Fold's
+  // floor, gone as the way back to 2D ends).
+  const transparent = !!externalPaper;
+  useLayoutEffect(() => {
+    render();
+  }, [transparent, render]);
 
   // The paper: the scene through the painter, in the look it is handed.
   const { style, policy, faceAlpha, faces } = look;
@@ -452,6 +474,19 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
   useEffect(() => {
     rendererRef.current?.setSheetFill(underFills);
   }, [underFills, rendererGeneration, rendererRef]);
+
+  // As Edit's canvas hands them over: nothing to draw is none.
+  useEffect(() => {
+    rendererRef.current?.setDiagnosticMarkers(
+      diagnosticMarkers && diagnosticMarkers.count > 0 ? diagnosticMarkers : null
+    );
+  }, [diagnosticMarkers, rendererGeneration, rendererRef]);
+
+  useEffect(() => {
+    rendererRef.current?.setDiagnosticWedges(
+      diagnosticWedges && diagnosticWedges.count > 0 ? diagnosticWedges : null
+    );
+  }, [diagnosticWedges, rendererGeneration, rendererRef]);
 
   // What follows the pointer, over the pane's own fills and strokes.
   const feedback = useMemo(() => overlay?.(hovered) ?? NO_OVERLAY, [overlay, hovered]);
@@ -480,6 +515,8 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     fills,
     feedback,
     strokes,
+    diagnosticMarkers,
+    diagnosticWedges,
     themeKey,
     rendererGeneration,
     externalFrame,
@@ -527,11 +564,12 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
       {externalPaper?.layer}
       {picture && (
         // Over an opaque canvas, or an external paper that is part of the picture (the copy carries it), the copy
-        // carries its ground, and the ground shows where it no longer covers; over any other external layer, that layer.
+        // carries its ground, and the ground shows where it no longer covers; over any other external layer, or
+        // one that carries the ground, that layer.
         <div
           className={styles.picture}
           data-paper-picture=""
-          data-ground={externalPaper && !externalPicture ? undefined : ''}
+          data-ground={externalPaper && (externalPaper.ground || !externalPicture) ? undefined : ''}
           aria-hidden="true"
         >
           <canvas ref={pictureRef} className={styles.pictureCanvas} />

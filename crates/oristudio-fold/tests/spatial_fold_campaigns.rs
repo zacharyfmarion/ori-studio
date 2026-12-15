@@ -1385,11 +1385,11 @@ fn motion_reached(tally: &Campaign3d, case: &str, verdict: &str) -> usize {
         .sum()
 }
 
-/// The random 3D campaign on a sample: the first eight sequences of each
-/// seed.
+/// The random 3D campaign on a sample: the first thirteen sequences of each
+/// seed, enough that the strip chains reach every motion case.
 #[test]
 fn random_3d_folds_on_3d_parents_on_a_sample() {
-    assert_random_3d(&random_3d(8));
+    assert_random_3d(&random_3d(13));
 }
 
 /// The random 3D campaign over the whole digest campaign, with its digest.

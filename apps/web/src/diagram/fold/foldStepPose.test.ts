@@ -8,13 +8,21 @@ import { DEFAULT_LAYER_SPREAD } from '../../cp-workspace/folded/layerSpreadSetti
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { antipodalCamera } from '../../paper3d/folded3dCamera';
 import {
+  applyDiagramFoldStepView,
   flipFoldStepCreases,
+  orbitDiagramFoldStep,
   posedFold3dRender,
   posedFoldRender,
   rotatedFoldRender,
   showFoldStepPaperSide,
   spreadFoldRender,
 } from './foldStepActions';
+
+const analytics = vi.hoisted(() => ({ trackDiagramPicturePosed: vi.fn() }));
+vi.mock('../../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics')>()),
+  ...analytics,
+}));
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
 
@@ -35,11 +43,7 @@ describe('a Fold step’s 3D picture posed (fold-3d-folds plan, Phase 4)', () =>
     expect(posedFold3dRender(turned.render, 'turn-over').render.side).toBe('front');
   });
 
-  it('turns from above, or back to the state’s default view from the front, by a view only its state can say', () => {
-    expect(posedFold3dRender({ ...SPATIAL, side: 'back' }, 'view-top')).toEqual({
-      render: { ...SPATIAL, side: 'back' },
-      view: 'top',
-    });
+  it('turns back to the state’s default view from the front, by a view only its state can say', () => {
     const spread = { kind: 'spatial', version: 1, amount: 0.5 } as const;
     // Reset keeps its spread, as a linked pattern's does.
     expect(posedFold3dRender({ ...SPATIAL, side: 'back', spread }, 'reset')).toEqual({
@@ -225,6 +229,166 @@ describe('a Fold step’s crease pattern turned over (Flip creases)', () => {
     install(BACK);
     await showFoldStepPaperSide('s', 'front');
     expect(asked()).toEqual(PATTERN);
+  });
+
+  it('counts a 3D camera Turn Model turned the model into as its turn, saying what turned it, once per capture (L14)', async () => {
+    analytics.trackDiagramPicturePosed.mockClear();
+    install(SPATIAL);
+    const turned = { ...SPATIAL.camera, orient: [0, -1, 0, 1, 0, 0, 0, 0, 1] as const };
+    expect(await orbitDiagramFoldStep('s', turned, undefined, undefined, 'fields')).toBe(true);
+    expect(capture).toHaveBeenCalledOnce();
+    expect(asked()).toEqual({ ...SPATIAL, camera: turned });
+    expect(analytics.trackDiagramPicturePosed.mock.calls).toEqual([
+      ['turn_model', '3d', { turnInput: 'fields' }],
+    ]);
+    // One no turn fed is an orbit, as always.
+    install({ ...SPATIAL, camera: turned });
+    expect(await orbitDiagramFoldStep('s', { ...turned, yaw: 1.5 })).toBe(true);
+    expect(analytics.trackDiagramPicturePosed.mock.calls).toEqual([
+      ['turn_model', '3d', { turnInput: 'fields' }],
+      ['orbit', '3d', {}],
+    ]);
+  });
+});
+
+describe('another step’s view, applied to a Fold step (Copy view from)', () => {
+  const capture = vi.fn();
+
+  beforeEach(() => {
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    analytics.trackDiagramPicturePosed.mockClear();
+    capture.mockReset();
+    capture.mockImplementation(async (_stepId: string, request: { render: DiagramCpRender }) => ({
+      status: 'captured',
+      changed: true,
+      render: request.render,
+      tooDetailed: false,
+      replaced: 0,
+    }));
+    useWorkspaceStore.setState({ captureDiagramFoldStep: capture });
+  });
+
+  function install(render: DiagramCpRender, readOnly = false) {
+    const document = insertSteps(createDiagram(), [foldStepStep('s', { render })], 0);
+    useWorkspaceStore.getState().installDiagram({ document, readOnly, raw: {} });
+  }
+  const asked = () =>
+    capture.mock.calls.at(-1)?.[1] as
+      { render: DiagramCpRender; label: string; blocksPose: boolean } | undefined;
+
+  it('captures the view and its spread as one undo step named for Apply, counted as no pose', async () => {
+    const spread = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
+    install({ ...FLAT, spread });
+    const affine = {
+      kind: 'affine' as const,
+      amount: 0.06,
+      keep: 'bottom' as const,
+      skew: 0.7,
+      axisDeg: 120,
+    };
+    const view: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 45,
+      foldCase: 1,
+      spread: affine,
+    };
+    expect(await applyDiagramFoldStepView('s', view)).toBe('applied');
+    expect(capture).toHaveBeenCalledOnce();
+    expect(asked()).toEqual(
+      expect.objectContaining({
+        render: { ...FLAT, side: 'back', rotationDeg: 45, spread: affine },
+        label: 'Apply view',
+        blocksPose: true,
+      })
+    );
+    expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
+
+    // A view whose layers are not spread leaves the step's unspread.
+    install({ ...FLAT, spread });
+    const { spread: _spread, ...unspread } = view;
+    expect(await applyDiagramFoldStepView('s', unspread)).toBe('applied');
+    expect(asked()?.render).toEqual({ ...FLAT, side: 'back', rotationDeg: 45 });
+  });
+
+  it('takes a 3D view’s spread with its direction', async () => {
+    install({ ...SPATIAL, spread: { kind: 'spatial', version: 1, amount: 0.5 } });
+    const spread = { kind: 'spatial' as const, version: 1 as const, amount: 1.75 };
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      side: 'back',
+      camera: { yaw: 2, pitch: 0.25, zoom: 4 },
+      spread,
+    };
+    expect(await applyDiagramFoldStepView('s', view)).toBe('applied');
+    expect(asked()?.render).toEqual({
+      ...SPATIAL,
+      camera: { yaw: 2, pitch: 0.25, zoom: SPATIAL.camera.zoom },
+      spread,
+    });
+  });
+
+  it('takes a 3D view’s direction at the step’s own zoom', async () => {
+    install(SPATIAL);
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      side: 'back',
+      camera: { yaw: 2, pitch: 0.25, zoom: 4 },
+    };
+    expect(await applyDiagramFoldStepView('s', view)).toBe('applied');
+    expect(asked()?.render).toEqual({
+      ...SPATIAL,
+      camera: { yaw: 2, pitch: 0.25, zoom: SPATIAL.camera.zoom },
+    });
+  });
+
+  it('records nothing for the view the step shows already, its layers spread alike', async () => {
+    install(PATTERN);
+    expect(await applyDiagramFoldStepView('s', { ...PATTERN })).toBe('same');
+    const spread = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
+    install({ ...FLAT, spread });
+    expect(await applyDiagramFoldStepView('s', { ...FLAT, spread: { ...spread } })).toBe('same');
+    expect(capture).not.toHaveBeenCalled();
+    // The same view under another spread: the spread is applied.
+    expect(
+      await applyDiagramFoldStepView('s', { ...FLAT, spread: { ...spread, toward: 'up' } })
+    ).toBe('applied');
+    expect(asked()?.render).toEqual({ ...FLAT, spread: { ...spread, toward: 'up' } });
+  });
+
+  it('applies nothing to a step shown another way now, or on a read-only diagram', async () => {
+    install(PATTERN);
+    expect(await applyDiagramFoldStepView('s', FLAT)).toBe('not-applied');
+    install(FLAT, true);
+    expect(await applyDiagramFoldStepView('s', { ...FLAT, rotationDeg: 90 })).toBe('not-applied');
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it('says it was not applied when its capture did not land', async () => {
+    install(FLAT);
+    capture.mockImplementation(async () => ({ status: 'discarded' }));
+    expect(await applyDiagramFoldStepView('s', { ...FLAT, rotationDeg: 90 })).toBe('not-applied');
+  });
+
+  it('is the same view, counted as nothing, when its capture changed nothing', async () => {
+    // A 3D view whose camera the capture finds the step at already: nothing recorded.
+    install(SPATIAL);
+    capture.mockImplementation(async (_stepId: string, request: { render: DiagramCpRender }) => ({
+      status: 'captured',
+      changed: false,
+      render: request.render,
+      tooDetailed: false,
+      spreadFailed: null,
+      replaced: 0,
+    }));
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      side: 'front',
+      camera: { yaw: 0.5000001, pitch: -0.6, zoom: 1, orient: SPATIAL.camera.orient },
+    };
+    expect(await applyDiagramFoldStepView('s', view)).toBe('same');
+    expect(capture).toHaveBeenCalledOnce();
+    expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
   });
 });
 
