@@ -240,6 +240,8 @@
   },
   "diagram": {
     "categoryLabel": "Diagrama",
+    "extendSelectionEarlier": "Ampliar la selección hacia antes",
+    "extendSelectionLater": "Ampliar la selección hacia después",
     "firstStep": "Primer paso",
     "flipArc": "Invertir arco",
     "lastStep": "Último paso",

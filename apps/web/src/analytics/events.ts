@@ -642,10 +642,11 @@ export type DiagramCaptureOutcome =
 
 /**
  * Which flow captured a picture: linking a step, relinking it, Refresh on one
- * step, or Refresh all. A Pose verb is `diagram picture posed`.
+ * step, Refresh all, or Refresh on the selected steps. A Pose verb is
+ * `diagram picture posed`.
  */
 export type DiagramCaptureVia =
-  'link' | 'relink' | 'refresh' | 'refresh_all' | 'show_as' | 'duplicate_as';
+  'link' | 'relink' | 'refresh' | 'refresh_all' | 'refresh_selected' | 'show_as' | 'duplicate_as';
 
 /** A way a linked step shows its pattern (D19), in the event's own spelling. */
 export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
@@ -694,6 +695,22 @@ export type DiagramSourceWorkspace = 'edit' | 'references' | 'fold';
  * be downloaded (offline, and not in the browser's cache).
  */
 export type DiagramExampleOutcome = 'opened' | 'cancelled' | 'failed' | 'unavailable';
+
+/**
+ * What was done to several selected steps at once
+ * (`implementation-plans/diagram-batch-step-actions.md`): deleted,
+ * duplicated, their pictures refreshed, or their layout on the pages reset.
+ */
+export type DiagramStepsAction = 'delete' | 'duplicate' | 'refresh' | 'reset_layout';
+
+/** Where a verb on several selected steps was pressed: the Step pane, a menu, or the keys. */
+export type DiagramStepsActionVia = 'pane' | 'menu' | 'keys';
+
+/**
+ * How steps were moved in the order: dragged, Move Earlier or Later by the
+ * keys, the Step pane's Position, or a menu's Move Earlier or Later.
+ */
+export type DiagramStepsReorderMethod = 'drag' | 'keys' | 'position' | 'menu';
 
 /** The list the References browser pulled cards from: a planned pattern's sequence, or the Find answer. */
 export type DiagramPulledMode = 'sequence' | 'find';
@@ -2123,6 +2140,18 @@ export const ANALYTICS_EVENTS = {
   /** The Diagram switched between its steps and its pages: whether the pages are looked at. */
   diagramViewSwitched: 'diagram view switched',
   /**
+   * A verb done to several selected steps at once — Delete, Duplicate,
+   * Refresh, Reset Layout — how many, and where it was pressed: whether
+   * selecting several steps is found, and what it is for.
+   */
+  diagramStepsActedOn: 'diagram steps acted on',
+  /**
+   * Steps moved in the order — dragged, nudged by the keys, given a Position,
+   * or moved from a menu — how many, and whether a split selection was
+   * gathered into one block.
+   */
+  diagramStepsReordered: 'diagram steps reordered',
+  /**
    * The empty Diagram's example crane pressed, and what became of it: whether
    * a finished diagram to look at is wanted, and how often it fails to arrive.
    */
@@ -2476,6 +2505,9 @@ export const DIAGRAM_UPLOAD_COUNT_BUCKETS = [1, 5, 20, 50] as const;
 
 /** A diagram's pages, or its steps' files: a leaflet, a booklet, a book. */
 export const DIAGRAM_PAGE_COUNT_BUCKETS = [1, 2, 5, 10, 25] as const;
+
+/** How many steps one verb moved or acted on: one, two, a few, a page, most of a diagram. */
+export const DIAGRAM_STEP_BATCH_BUCKETS = [1, 2, 5, 10, 20, 50] as const;
 
 /** How many of a diagram's steps had no picture when it was exported: none, one, a few, many. */
 export const DIAGRAM_EMPTY_STEP_BUCKETS = [0, 1, 5, 20] as const;

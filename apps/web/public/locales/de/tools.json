@@ -232,6 +232,8 @@
   },
   "diagram": {
     "categoryLabel": "Diagramm",
+    "extendSelectionEarlier": "Auswahl nach vorne erweitern",
+    "extendSelectionLater": "Auswahl nach hinten erweitern",
     "firstStep": "Erster Schritt",
     "flipArc": "Bogen umkehren",
     "lastStep": "Letzter Schritt",

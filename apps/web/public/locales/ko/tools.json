@@ -224,6 +224,8 @@
   },
   "diagram": {
     "categoryLabel": "도해",
+    "extendSelectionEarlier": "선택을 앞으로 확장",
+    "extendSelectionLater": "선택을 뒤로 확장",
     "firstStep": "첫 단계",
     "flipArc": "호 뒤집기",
     "lastStep": "마지막 단계",
