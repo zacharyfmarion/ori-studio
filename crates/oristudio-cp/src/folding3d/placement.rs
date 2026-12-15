@@ -198,6 +198,12 @@ pub struct LoopGap {
     pub worst_vertex_cycle_radians: f64,
     /// The vertex carrying `worst_vertex_cycle_radians`.
     pub worst_vertex: Option<Point>,
+    /// Every closed vertex cycle's residual, radians, at its vertex, in vertex
+    /// order. What a caller that trusts some vertices allows the loop gap for
+    /// them ([`crate::folding3d::admit_trusting`]): on a disk every dual cycle
+    /// is a product of these, so the rotation one adds to any loop is at most
+    /// its own.
+    pub vertex_residuals: Vec<(Point, f64)>,
 }
 
 /// Two faces meeting across one crease.
@@ -637,6 +643,7 @@ impl LoopGap {
         vertex_cycles: 0,
         worst_vertex_cycle_radians: 0.0,
         worst_vertex: None,
+        vertex_residuals: Vec::new(),
     };
 }
 
@@ -767,6 +774,8 @@ fn measure_loop_gap(
             gap.worst_vertex = Some(placement.points[cycle.vertex]);
         }
         gap.worst_vertex_cycle_radians = gap.worst_vertex_cycle_radians.max(cycle.residual_radians);
+        gap.vertex_residuals
+            .push((placement.points[cycle.vertex], cycle.residual_radians));
     }
     Ok(gap)
 }

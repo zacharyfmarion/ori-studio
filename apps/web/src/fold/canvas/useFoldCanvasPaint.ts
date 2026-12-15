@@ -10,7 +10,11 @@ import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import { FOLD_SHEET_KEY } from '../document/foldStepTree';
 import { boundsOf, boundsToUser, transformLine, type Bounds } from './foldCanvasGeometry';
 import { refusedFaceInks } from './foldCanvasModel';
-import { creasePatternPaneLines, type FoldCreasePatternLines } from './foldCreasePatternLines';
+import {
+  creasePatternPaneLines,
+  foldLineWithoutAngle,
+  type FoldCreasePatternLines,
+} from './foldCreasePatternLines';
 import { foldMovingTint, foldTargetsTint, joinFills } from './foldPaneOverlays';
 import {
   foldedDisplayOffset,
@@ -286,7 +290,10 @@ export function useFoldCanvasPaint(
     // are the instruction: on each layer, by the letter each has from the front.
     // Collapse's creases set stay over its landing: they are what it changes.
     if ((landed && !pendingOverLanded) || !pendingSheet || pendingSheet.length === 0) return lines;
-    return { ...lines, instruction: [...lines.instruction, ...pendingSheet] };
+    // Each set short of flat carries its angle from the first click, and a 3D
+    // landing's open folds are those same creases: badged once, as the lines set.
+    const creases = pendingOverLanded ? lines.creases.map(foldLineWithoutAngle) : lines.creases;
+    return { creases, instruction: [...lines.instruction, ...pendingSheet] };
   }, [cpSource, cpSummary, since, display, pattern, landed, pendingSheet, pendingOverLanded]);
   const cpBounds = useMemo(() => (sheetBounds ? boundsToUser(sheetBounds) : null), [sheetBounds]);
 

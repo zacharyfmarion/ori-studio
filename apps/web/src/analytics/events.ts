@@ -349,7 +349,8 @@ export type DiagramAnnotationTool =
   | 'close_up'
   | 'enlarge'
   | 'enlarge_frame'
-  | 'x_ray';
+  | 'x_ray'
+  | 'shade';
 
 /** A star's fill, by name (Revision 3): filled with ink, or an outline, white inside. */
 export type DiagramStarFillName = 'filled' | 'outline';
@@ -389,7 +390,16 @@ export type DiagramLineCover = 'whole' | 'part' | 'none';
  * colour itself.
  */
 export type DiagramAnnotationColor =
-  'ink' | 'reference' | 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'custom';
+  | 'ink'
+  | 'reference'
+  | 'red'
+  | 'orange'
+  | 'green'
+  | 'blue'
+  | 'purple'
+  | 'custom'
+  // A shade's colour worked out from the paper: the one it has until one is picked.
+  | 'auto';
 
 /** One of a label's options on or off (17b): Bold, a halo. */
 export type DiagramTextToggle = 'on' | 'off';
@@ -2550,7 +2560,8 @@ export const FOLD_CHOICE_COUNT_BUCKETS = [2, 3, 4, 8] as const;
  * Threshold ladder for how many new lines a Fold Collapse adds
  * (`new_creases`): the standard count buckets, with none as a bucket of its
  * own, so a Collapse along the creases the paper has reads apart from one
- * that drew a line.
+ * that drew a line. Its folds short of flat (`open_creases`) are counted on
+ * the same ladder, so a flat Collapse reads apart from a 3D one.
  */
 export const FOLD_NEW_CREASE_COUNT_BUCKETS = [0, ...COUNT_BUCKETS] as const;
 

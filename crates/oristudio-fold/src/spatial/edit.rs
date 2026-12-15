@@ -27,7 +27,7 @@ use std::collections::BTreeSet;
 
 use oristudio_cp::folding3d::{
     Admission, Fold3dOutcome, Fold3dPlacementError, Fold3dRefusal, Fold3dTolerances,
-    FoldedLineIndex, Interleaving, PlaneIndex, Rigid, admit_with, build_constraints,
+    FoldedLineIndex, Interleaving, PlaneIndex, Rigid, admit_trusting, build_constraints,
     census_placement, folded_line_index, interleavings, tolerance_refusal,
 };
 use oristudio_cp::geometry::Point as KernelPoint;
@@ -77,14 +77,29 @@ pub(crate) struct Judgement {
 
 /// Run Edit's gate on a state's crease pattern with angles (validity 2 and
 /// 3) and read its answer onto Fold's faces; `root` is the root's position.
-pub(crate) fn judge(parts: &SpatialParts, root: usize) -> Result<Judgement, SpatialRefusal> {
+/// The gate trusts the vertices at the sheet points `trusted`
+/// (`oristudio_cp::folding3d::admit_trusting`): none, but for a Collapse's
+/// landing, which trusts the vertices it leaves as its parent had them
+/// (`implementation-plans/fold-collapse-fold-angles.md`, D15).
+pub(crate) fn judge(
+    parts: &SpatialParts,
+    root: usize,
+    trusted: &[Point],
+) -> Result<Judgement, SpatialRefusal> {
     let tolerances = Fold3dTolerances::DEFAULT;
     let frame = KernelFrame::of(&parts.sheet);
     let segments = gate_segments(&parts.sheet, &parts.vertices, &parts.creases, &parts.open)
         .ok_or_else(|| SpatialRefusal::Internal {
             message: "a crease names a vertex the sheet checks did not see".to_string(),
         })?;
-    let admission = admit_with(&segments, 1, tolerances).map_err(|e| match e {
+    let trusted: Vec<KernelPoint> = trusted
+        .iter()
+        .map(|&p| {
+            let [x, y] = frame.to_model(p);
+            KernelPoint::new(x, y)
+        })
+        .collect();
+    let admission = admit_trusting(&segments, 1, tolerances, &trusted).map_err(|e| match e {
         Fold3dPlacementError::Refused(refusal) => SpatialRefusal::Edit {
             refusal,
             at: refusal_point(&refusal).map(|p| frame.to_sheet([p.x, p.y])),
@@ -561,6 +576,7 @@ impl Judgement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oristudio_cp::folding3d::admit_with;
 
     /// `S R(a, θ) S = R(−S a, θ)`: a rotation read through the mirror is
     /// still a rotation, about the mirrored axis reversed. About x (which

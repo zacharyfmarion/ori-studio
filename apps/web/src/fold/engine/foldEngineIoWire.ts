@@ -415,11 +415,13 @@ export const FOLD_IMPORT_REFUSAL_CODES = [
   // import keeps its own chooser, so no one is shown this.
   'import_layer_unavailable',
   // A Collapse's own (`CollapseRefusal::code` in `crates/oristudio-fold/src/collapse.rs`):
-  // nothing picked or drawn, a stretch that is not the state's creases, a line
-  // named two ways, folded creases that cannot fold flat at a vertex, and a new
-  // line along a crease, a crease mark or the paper's edge.
+  // nothing picked or drawn, a point that is not a number, an angle a Collapse
+  // does not take, a stretch that is not the state's creases, a line named two
+  // ways, folded creases that cannot fold flat at a vertex, and a new line
+  // along a crease, a crease mark or the paper's edge.
   'collapse_empty',
   'collapse_not_finite',
+  'collapse_angle_invalid',
   'collapse_crease_missing',
   'collapse_crease_twice',
   'collapse_not_flat_at_vertex',
@@ -450,6 +452,16 @@ export type FoldCollapseRefusalBody =
   | { readonly code: 'collapse_empty' }
   | {
       readonly code: 'collapse_not_finite';
+      readonly list: FoldCollapseList;
+      readonly index: number;
+    }
+  /**
+   * An entry whose fold angle is not one a Collapse takes: outside (0°, 180°),
+   * flat by Edit's snap, or on an Auxiliary mark. The web's reader and engine
+   * call refuse such an angle first, so only a Rust caller meets this.
+   */
+  | {
+      readonly code: 'collapse_angle_invalid';
       readonly list: FoldCollapseList;
       readonly index: number;
     }

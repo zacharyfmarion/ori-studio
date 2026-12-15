@@ -107,7 +107,9 @@ function planeAsks(map: FoldPlacedMap): PlaneAsk[] {
  * would have seen each, and once it is located, those the picks before the
  * last touch, which a refusal lets it be made on again. The state is the one
  * the picture shows (`FoldStateView.shownState`), as a flat state's
- * landmarks are.
+ * landmarks are. A landing kept on show while the next preview is on its way
+ * is one the session has let go (`FoldStateView.shownLetGo`): what it
+ * answered is read, and nothing more is asked of it.
  */
 export function useFoldPlacedPicking(input: {
   session: FoldSessionSurface;
@@ -125,6 +127,9 @@ export function useFoldPlacedPicking(input: {
   const { query, peek } = session;
   // The state the picture shows: a sequence tool's landed preview (Repeat's axis is drawn on its own preview), or the step on screen.
   const state = view.shownState ?? session.cursor.state;
+  // The engine no longer holds a landing kept on show: an ask of it would be answered `unknown_state`, which the
+  // session takes for a lost replay and folds the whole sequence again.
+  const letGo = view.shownLetGo === true;
   const marks = view.markPoints;
   const markSheets = useMemo(() => marks.map(({ at }) => at), [marks]);
   // The answers are the state's with these marks: a mark made or cleared asks again, as a flat state's landmarks do.
@@ -210,6 +215,7 @@ export function useFoldPlacedPicking(input: {
         put(held.value);
         continue;
       }
+      if (letGo) continue;
       void query(state, call).then(
         (reply) => {
           if (current && reply.status === 'answered') put(reply.value);
@@ -222,7 +228,7 @@ export function useFoldPlacedPicking(input: {
     };
     // The answers so far are read through `known`'s keys: one coming in must not ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asks, state, answersKey, markSheets, query, peek]);
+  }, [asks, state, letGo, answersKey, markSheets, query, peek]);
 
   const picking = useMemo<FoldPlacedPicking | null>(() => {
     if (!map || !scene) return null;

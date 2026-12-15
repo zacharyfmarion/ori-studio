@@ -132,10 +132,10 @@ use std::sync::Arc;
 use oristudio_geometry::convex;
 use oristudio_layer_order::{FacePair, LayerOrder};
 
-use crate::crease_marks::CreaseMark;
+use crate::crease_marks::{self, CreaseMark};
 use crate::isometry::Isometry;
 use crate::numerics::TOL;
-use crate::pattern::{Crease, EdgeId, Face, FaceId, Pattern};
+use crate::pattern::{self, Crease, CreaseKind, EdgeId, Face, FaceId, Pattern};
 use crate::refusal::FoldRefusal;
 use crate::sheet::Sheet;
 use crate::state::{State, StateParts, Topology, sheet_checks};
@@ -370,7 +370,20 @@ pub struct Admitted {
 impl Admitted {
     /// Validity 1–4 and the plane views (see the module docs). Faces and
     /// creases are put in id order first.
-    pub fn new(mut parts: SpatialParts) -> Result<Admitted, SpatialRefusal> {
+    pub fn new(parts: SpatialParts) -> Result<Admitted, SpatialRefusal> {
+        Admitted::trusting(parts, &[])
+    }
+
+    /// [`Admitted::new`], Edit's gate trusting the vertices at the sheet
+    /// points `trusted` (`edit::judge`): it leaves out their flat rules, and
+    /// allows the loop their closure residual. Only a Collapse's landing
+    /// trusts any: the vertices it leaves as its parent, which landed flat,
+    /// had them (`implementation-plans/fold-collapse-fold-angles.md`, D15).
+    /// Every later admission of the parts trusts none.
+    pub fn trusting(
+        mut parts: SpatialParts,
+        trusted: &[Point],
+    ) -> Result<Admitted, SpatialRefusal> {
         parts.faces.sort_by_key(|f| f.id);
         parts.creases.sort_by_key(|c| c.id);
 
@@ -391,7 +404,7 @@ impl Admitted {
         }
 
         // 2 and 3. Edit's admission, placement and planes.
-        let judgement = edit::judge(&parts, root)?;
+        let judgement = edit::judge(&parts, root, trusted)?;
         for (edge, k) in open {
             if let [f, g] = topology.crease_faces[k][..]
                 && judgement.plane_of[f] == judgement.plane_of[g]
@@ -403,7 +416,9 @@ impl Admitted {
             }
         }
 
-        // 4. Hinges.
+        // 4. Hinges. A trusted vertex needs no more room here: its folds are
+        // all full, so what its residual turns the paper by is a turn about
+        // its own normal, which tilts no face across a hinge.
         if let Some(refusal) = edit::hinge_mismatch(&parts, &topology, &judgement.poses) {
             return Err(refusal);
         }
@@ -455,6 +470,41 @@ impl Admitted {
 
     pub fn parts(&self) -> &SpatialParts {
         &self.parts
+    }
+
+    /// Set the step each crease was made at from its sheet ends, kind and
+    /// angle short of flat, if any ([`pattern::retime`]): Collapse's dates.
+    /// Nothing the gate derived reads a date.
+    pub(crate) fn retime(
+        &mut self,
+        made_at: impl Fn(Point, Point, CreaseKind, Option<FoldAngle>) -> u32,
+    ) {
+        let SpatialParts {
+            vertices,
+            creases,
+            open,
+            ..
+        } = &mut self.parts;
+        pattern::retime(vertices, creases, |crease, a, b| {
+            made_at(a, b, crease.kind, open.get(&crease.id).copied())
+        });
+    }
+
+    /// Add crease marks a step makes beside the parts' own, as Import CP
+    /// reads a mark ([`crease_marks::add_read`]), then check every mark as
+    /// the gate does (`crease_marks::check`): Collapse's new marks. Nothing
+    /// else the gate derived reads a mark.
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) -> Result<(), SpatialRefusal> {
+        let parts = &mut self.parts;
+        parts.marks = crease_marks::add_read(
+            &parts.sheet,
+            &parts.vertices,
+            &parts.creases,
+            &parts.marks,
+            marks,
+        );
+        crease_marks::check(&parts.as_flat(Isometry::IDENTITY))?;
+        Ok(())
     }
 
     /// Per face position: its pose, from Edit's placement.

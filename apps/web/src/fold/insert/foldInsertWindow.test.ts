@@ -417,8 +417,8 @@ describe('foldInsertWindow', () => {
   });
 
   it('holds Collapse’s own controls still while an insert runs, the Hold still pin kept at the head of its row', () => {
-    // A letter pressed would change what the tools hold, and so stop the insert; the pin would
-    // pick other paper to hold still. Neither may change the step the insert writes.
+    // A letter or an angle set would change what the tools hold, and so stop the insert; the pin
+    // would pick other paper to hold still. None may change the step the insert writes.
     const model = foldToolWindow(
       t,
       {
@@ -431,6 +431,7 @@ describe('foldInsertWindow', () => {
         creaseCollapse: {
           mode: 'new',
           to: 'valley',
+          angle: 90,
           throughAll: true,
           creases: 2,
           starting: false,
@@ -439,6 +440,7 @@ describe('foldInsertWindow', () => {
           findings: [],
           refusedLine: null,
           orders: 1,
+          spatial: true,
           pinning: false,
         },
       },
@@ -447,6 +449,7 @@ describe('foldInsertWindow', () => {
         setFreeLineSnap: vi.fn(),
         creaseCollapse: {
           setTo: vi.fn(),
+          setAngle: vi.fn(),
           setMode: vi.fn(),
           setThroughAll: vi.fn(),
           setPinning: vi.fn(),
@@ -457,10 +460,17 @@ describe('foldInsertWindow', () => {
     const controls = (shown: FoldToolWindowModel | null) => ({
       mode: shown?.creaseCollapse?.mode.disabled,
       letter: shown?.creaseCollapse?.letter.disabled,
+      angle: shown?.creaseCollapse?.angle.disabled,
       throughAll: shown?.creaseCollapse?.throughAll.disabled,
       pin: shown?.footer?.lead?.disabled,
     });
-    expect(controls(model)).toEqual({ mode: false, letter: false, throughAll: false, pin: false });
+    expect(controls(model)).toEqual({
+      mode: false,
+      letter: false,
+      angle: false,
+      throughAll: false,
+      pin: false,
+    });
     // While it waits to start, while it refolds, and while it asks.
     for (const insert of [
       view(),
@@ -468,7 +478,13 @@ describe('foldInsertWindow', () => {
       view({ insert: failed('broken'), ask: asked(failed('broken')) }),
     ]) {
       const shown = foldInsertWindow(t, model, insert);
-      expect(controls(shown)).toEqual({ mode: true, letter: true, throughAll: true, pin: true });
+      expect(controls(shown)).toEqual({
+        mode: true,
+        letter: true,
+        angle: true,
+        throughAll: true,
+        pin: true,
+      });
       // Still first in the row, as it is pressed or not: Cancel and the commit beside it never move.
       expect(Object.keys(shown!.footer!)).toEqual(['lead', 'cancel', 'commit']);
       expect(shown!.footer!.lead).toMatchObject({ icon: 'pin', pressed: false });

@@ -207,6 +207,8 @@ describe('flipping a mark over', () => {
       'zoom',
       'oval',
       'rectangle',
+      // A shade tones the area its corners are on: turned over, it would tone another.
+      'shade',
       // An x-ray's window is a circle: no side to turn over (Revision 3).
       'x-ray',
     ]);
@@ -229,6 +231,18 @@ describe('flipping a mark over', () => {
       angle: 20,
     };
     expect(flipAnnotation(star, 'horizontal')).toBe(star);
+    const shade: KnownDiagramAnnotation = {
+      id: 'sh',
+      kind: 'shade',
+      from: [0.2, 0.2],
+      to: [0.2, 0.2],
+      points: [
+        [0.2, 0.2],
+        [0.6, 0.3],
+        [0.3, 0.7],
+      ],
+    };
+    expect(flipAnnotation(shade, 'vertical')).toBe(shade);
     const label: KnownDiagramAnnotation = {
       id: 'l',
       kind: 'label',
