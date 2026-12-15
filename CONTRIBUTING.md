@@ -127,18 +127,6 @@ docker/compose.sh up web
 The desktop app needs the prerequisites above and runs natively, since a
 container can only run its Linux build.
 
-What to expect:
-
-- **First start.** It compiles every Rust engine and takes a while: 11 to 15
-  minutes on an Apple Silicon Mac. Until the `VITE … ready` line appears in
-  the logs, the browser shows "the page isn't working".
-- **Later starts.** Only the engines whose code changed are rebuilt, so a
-  restart with nothing changed takes about 10 seconds.
-- **Image.** It is between 3.5 and 5 GB, depending on the machine. Checkouts on
-  the same toolchain share one image; a branch that changes `docker/Dockerfile`
-  or a toolchain pin gets its own, built automatically. Old ones are listed by
-  `docker images ori-studio-dev` and removed with `docker rmi`.
-
 Use one setup per checkout, either Docker or the host commands above, and never
 both at once. The container records which engines it has built in
 `apps/web/src/generated/.wasm-bridges.json`, and a host build does not update
@@ -148,16 +136,13 @@ delete that file first so the container rebuilds everything.
 Several checkouts:
 
 - **A second checkout at the same time** needs another port:
-  `ORI_WEB_PORT=5174 docker/compose.sh up web`. Its first start runs for 7 to 8
-  minutes even though the compiled crates come from a shared cache, because the
-  WebAssembly optimizer runs again for every engine.
+  `ORI_WEB_PORT=5174 docker/compose.sh up web`.
 - **Different dependencies.** Checkouts share their npm dependencies. If their
   `package-lock.json` files differ, give one its own with
   `ORI_PRIVATE_NODE_MODULES=1`, on every `docker/compose.sh` command for that
   checkout.
-- **Disk.** Each checkout keeps its own build volume, about 2 GB. Before
-  deleting a worktree, run `docker/compose.sh down -v` in it to remove that
-  volume.
+- **Disk.** Each checkout keeps its own build volume. Before deleting a
+  worktree, run `docker/compose.sh down -v` in it to remove that volume.
 - **Folder names.** The project is named after the checkout's folder, so two
   checkouts in folders with the same name share one project and replace each
   other's container. Give them different folder names.
