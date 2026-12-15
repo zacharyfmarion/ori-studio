@@ -43,6 +43,7 @@ export function FoldCreaseCollapseControls({ controls }: { controls: Controls })
           id: option.value,
           label: option.label,
           tooltip: option.tooltip,
+          disabled: option.disabled,
         }))}
         disabled={mode.disabled}
         divider={false}

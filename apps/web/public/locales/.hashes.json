@@ -7442,7 +7442,8 @@
     "panels:diagram.annotate.shadeNext": "744d004de85c",
     "panels:diagram.annotations.colorAuto": "0286249762f7",
     "tools:diagram.toolShade": "c01576cf2381",
-    "panels:diagram.annotations.colorWell": "22262528a541"
+    "panels:diagram.annotations.colorWell": "22262528a541",
+    "tools:fold.collapse.existingNone": "9ec217eacb6b"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14887,7 +14888,8 @@
     "panels:diagram.annotate.shadeNext": "744d004de85c",
     "panels:diagram.annotations.colorAuto": "0286249762f7",
     "tools:diagram.toolShade": "c01576cf2381",
-    "panels:diagram.annotations.colorWell": "22262528a541"
+    "panels:diagram.annotations.colorWell": "22262528a541",
+    "tools:fold.collapse.existingNone": "9ec217eacb6b"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22334,7 +22336,8 @@
     "panels:diagram.annotate.shadeNext": "744d004de85c",
     "panels:diagram.annotations.colorAuto": "0286249762f7",
     "tools:diagram.toolShade": "c01576cf2381",
-    "panels:diagram.annotations.colorWell": "22262528a541"
+    "panels:diagram.annotations.colorWell": "22262528a541",
+    "tools:fold.collapse.existingNone": "9ec217eacb6b"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29327,7 +29330,8 @@
     "panels:diagram.annotate.shadeNext": "744d004de85c",
     "panels:diagram.annotations.colorAuto": "0286249762f7",
     "tools:diagram.toolShade": "c01576cf2381",
-    "panels:diagram.annotations.colorWell": "22262528a541"
+    "panels:diagram.annotations.colorWell": "22262528a541",
+    "tools:fold.collapse.existingNone": "9ec217eacb6b"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36320,7 +36324,8 @@
     "panels:diagram.annotate.shadeNext": "744d004de85c",
     "panels:diagram.annotations.colorAuto": "0286249762f7",
     "tools:diagram.toolShade": "c01576cf2381",
-    "panels:diagram.annotations.colorWell": "22262528a541"
+    "panels:diagram.annotations.colorWell": "22262528a541",
+    "tools:fold.collapse.existingNone": "9ec217eacb6b"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43765,7 +43770,8 @@
     "panels:diagram.annotate.shadeNext": "744d004de85c",
     "panels:diagram.annotations.colorAuto": "0286249762f7",
     "tools:diagram.toolShade": "c01576cf2381",
-    "panels:diagram.annotations.colorWell": "22262528a541"
+    "panels:diagram.annotations.colorWell": "22262528a541",
+    "tools:fold.collapse.existingNone": "9ec217eacb6b"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -51210,7 +51216,8 @@
     "panels:diagram.annotate.shadeNext": "744d004de85c",
     "panels:diagram.annotations.colorAuto": "0286249762f7",
     "tools:diagram.toolShade": "c01576cf2381",
-    "panels:diagram.annotations.colorWell": "22262528a541"
+    "panels:diagram.annotations.colorWell": "22262528a541",
+    "tools:fold.collapse.existingNone": "9ec217eacb6b"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -58203,6 +58210,7 @@
     "panels:diagram.annotate.shadeNext": "744d004de85c",
     "panels:diagram.annotations.colorAuto": "0286249762f7",
     "tools:diagram.toolShade": "c01576cf2381",
-    "panels:diagram.annotations.colorWell": "22262528a541"
+    "panels:diagram.annotations.colorWell": "22262528a541",
+    "tools:fold.collapse.existingNone": "9ec217eacb6b"
   }
 }
