@@ -26,6 +26,7 @@
  */
 
 import type {
+  OristudioCpDiagnosticEntry,
   OristudioCpFold3dGivenOrder,
   OristudioCpFoldedPaperScene,
   OristudioCpFoldSource,
@@ -438,6 +439,12 @@ export type FoldCollapseList = 'creases' | 'newCreases' | 'newMarks';
  * An entry is named by its list and its place there: in the list as asked
  * for `collapse_not_finite`, in the list as stored, merged and in its fixed
  * order, for the rest. Points are sheet points.
+ *
+ * Opening a Collapse, a refusal after its pattern is derived — the engine's
+ * own at a vertex, or any of the import's — carries `findings` when Edit's
+ * foldability check marks a vertex the Collapse touches (`IoRefusal::Marked`;
+ * `implementation-plans/fold-collapse-foldability-markers.md`, D1, D2). What
+ * Edit marks never refuses one by itself.
  */
 export type FoldCollapseRefusalBody =
   | { readonly code: 'collapse_empty' }
@@ -463,4 +470,15 @@ export type FoldCollapseRefusalBody =
       readonly code: 'collapse_not_flat_at_vertex';
       readonly rule: FoldCollapseVertexRule;
       readonly point: SheetPoint;
+      /** What Edit's check marks where the Collapse touches, when it marks any; a replay's never. */
+      readonly findings?: readonly FoldCollapseFinding[];
     };
+
+/**
+ * A vertex Edit's foldability check marks in a Collapse's pattern, among
+ * those the Collapse touches: Edit's `CheckCamv` entry as Edit's panel reads
+ * it, without its sentence (the bridge drops every `message`). Its point and
+ * segments are sheet points, `{ x, y }` as Edit spells them, where the
+ * Collapse's refusals send `[x, y]`.
+ */
+export type FoldCollapseFinding = Omit<OristudioCpDiagnosticEntry, 'message'>;
