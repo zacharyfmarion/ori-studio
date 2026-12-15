@@ -198,17 +198,28 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
     if (event.target === event.currentTarget) onClear();
   };
   const order = useMemo(() => entries.map((entry) => entry.id), [entries]);
-  const { dragging, gap, pictureRef, handlers } = useStepsGridDrag(drag, {
-    list: listRef,
-    canvas: canvasRef,
-    rows: { columns, margin, virtualizer },
-    order,
-    selected: selectedSet,
-    // A moved card's row is mounted anew, which drops focus: the primary's card takes it back as it mounts.
-    onDropped: () => {
-      pendingFocus.current = selectedId;
+  const { dragging, gap, pictureRef, handlers } = useStepsGridDrag(
+    drag && {
+      ...drag,
+      // The card a drag picks is under the pointer, which its press focused:
+      // revealing it would scroll a row the view cuts off under the drag.
+      onPick: (id) => {
+        revealed.current = id;
+        drag.onPick(id);
+      },
     },
-  });
+    {
+      list: listRef,
+      canvas: canvasRef,
+      rows: { columns, margin, virtualizer },
+      order,
+      selected: selectedSet,
+      // A moved card's row is mounted anew, which drops focus: the primary's card takes it back as it mounts.
+      onDropped: () => {
+        pendingFocus.current = selectedId;
+      },
+    }
+  );
   const pressed = dragging && slots.find((slot) => slot.entry.id === dragging.pressed);
 
   return (

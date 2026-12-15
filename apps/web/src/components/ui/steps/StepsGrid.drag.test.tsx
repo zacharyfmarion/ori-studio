@@ -371,6 +371,46 @@ describe('StepsGrid drag: what is dragged, and where it lands', () => {
     expect(drops).toEqual([[['s4'], 't1']]);
   });
 
+  it('keeps the grid where it is when a drag picks a card in a row the view cuts off', () => {
+    // Sixty steps: fifteen rows, more than the box shows.
+    const entries = Array.from({ length: 60 }, (_, index) => step(`m${index}`));
+    // A box that goes where it is sent, as a browser's does: jsdom's has no scrollTo.
+    const scrollTo = vi.fn(function (this: Element, options: ScrollToOptions) {
+      if (options.top !== undefined) this.scrollTop = options.top;
+    });
+    Object.defineProperty(Element.prototype, 'scrollTo', {
+      configurable: true,
+      writable: true,
+      value: scrollTo,
+    });
+    try {
+      render({ entries, selected: ['m0'] });
+      // Fifteen rows of 100px in a box 1000px tall, which scrolls 500px at most.
+      Object.defineProperties(scroller(), {
+        scrollHeight: { configurable: true, value: 15 * ROW },
+        clientHeight: { configurable: true, value: HEIGHT },
+      });
+      // Scrolled so that the bottom of the view cuts row 11 in two.
+      act(() => {
+        scroller().scrollTop = 150;
+        scroller().dispatchEvent(new Event('scroll'));
+      });
+      expect(scroller().scrollTop).toBe(150);
+      // m44 starts that row: pressed in the half in view and dragged, it is picked.
+      const at = { x: TRACK / 4, y: 11 * ROW - 150 + 20 };
+      pointer(card('m44'), 'pointerdown', at);
+      pointer(window, 'pointermove', { x: at.x + 20, y: at.y });
+      expect(picks).toEqual(['m44']);
+      // The surface selects it as the drag starts: the grid stays put under the pointer.
+      render({ entries, selected: ['m44'] });
+      expect(dragged()).toEqual(['m44']);
+      expect(scroller().scrollTop).toBe(150);
+      pointer(window, 'pointerup', { x: WIDTH + 30, y: 50 });
+    } finally {
+      delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
+    }
+  });
+
   it('carries the picture below and right of the pointer, and turns it back where it would leave the window', () => {
     render({ selected: ['s4', 's5'] });
     startDrag('s4', over(1, 0));
