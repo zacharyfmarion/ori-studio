@@ -44,11 +44,20 @@ describe('the Copy view from row', () => {
       chosen: { stepId: 'b', from: 'previous' },
       apply: {
         label: 'Apply',
-        hint: 'Give this step the view of step 2',
+        hint: 'Give this step the view and layer spread of step 2',
         disabled: false,
         waiting: false,
       },
     });
+  });
+
+  it('says Apply gives a folded step the spread with the view, and a crease pattern its view', () => {
+    expect(row({ target: 'folded-3d' }).row.apply.hint).toBe(
+      'Give this step the view and layer spread of step 2'
+    );
+    expect(row({ target: 'crease-pattern' }).row.apply.hint).toBe(
+      'Give this step the view of step 2'
+    );
   });
 
   it('chooses an entry by its value, and names the step it copies from', () => {
@@ -62,7 +71,7 @@ describe('the Copy view from row', () => {
     expect(row({ chosen: { kind: 'step', stepId: 'd' } }).row).toMatchObject({
       value: 'step:d',
       chosen: { stepId: 'd', from: 'step' },
-      apply: { hint: 'Give this step the view of step 4' },
+      apply: { hint: 'Give this step the view and layer spread of step 4' },
     });
   });
 

@@ -285,6 +285,7 @@ describe('Copy view from', () => {
       from: 'previous',
       render: 'crease_pattern',
       acrossTurn: false,
+      spreadChanged: false,
     });
 
     await pick('Step 3');
@@ -299,6 +300,7 @@ describe('Copy view from', () => {
       from: 'step',
       render: 'crease_pattern',
       acrossTurn: false,
+      spreadChanged: false,
     });
   });
 
