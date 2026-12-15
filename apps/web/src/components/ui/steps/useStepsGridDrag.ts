@@ -20,6 +20,16 @@ import {
 /** Where the picture a drag carries sits from the pointer: below and right, clear of the cursor. */
 const PICTURE_OFFSET = { x: 12, y: 14 };
 
+/**
+ * Where the picture starts along one axis: `offset` past the pointer, or as
+ * far before it where it would run out of the window that way. A drag holds
+ * the pointer at the bottom edge to scroll, and the stack and its count stay
+ * in sight there.
+ */
+function besidePointer(pointer: number, offset: number, size: number, room: number): number {
+  return pointer + offset + size > room ? pointer - offset - size : pointer + offset;
+}
+
 /** A press on one of these inside a card is the control's own, never a drag. */
 const CARD_CONTROLS =
   'button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [contenteditable="true"]';
@@ -151,9 +161,10 @@ export function useStepsGridDrag(
     const element = picture.current;
     const current = session.current;
     if (!element || !current) return;
-    const x = current.pointer.x + PICTURE_OFFSET.x;
-    const y = current.pointer.y + PICTURE_OFFSET.y;
-    element.style.transform = `translate(${x}px, ${y}px)`;
+    const { x, y } = current.pointer;
+    const left = besidePointer(x, PICTURE_OFFSET.x, element.offsetWidth, window.innerWidth);
+    const top = besidePointer(y, PICTURE_OFFSET.y, element.offsetHeight, window.innerHeight);
+    element.style.transform = `translate(${left}px, ${top}px)`;
   }, []);
 
   const pictureRef = useCallback(

@@ -29,6 +29,8 @@ const GAP = 16;
 const ROW = 100;
 const WIDTH = COLUMNS * TRACK + (COLUMNS - 1) * GAP;
 const HEIGHT = 1000;
+/** The picture a drag carries, as laid out. */
+const PICTURE = { width: 132, height: 160 };
 
 const step = (id: string): Step => ({ id, text: `Fold ${id}.` });
 // s1 t1 s2 s3 | s4 s5 s6 s7 | s8 s9 and the Add step tile.
@@ -59,7 +61,13 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
     this: HTMLElement
   ) {
-    return this.hasAttribute('data-index') ? ROW : HEIGHT;
+    if (this.hasAttribute('data-index')) return ROW;
+    return this.hasAttribute('data-drag-picture') ? PICTURE.height : HEIGHT;
+  });
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return this.hasAttribute('data-drag-picture') ? PICTURE.width : 0;
   });
   vi.stubGlobal(
     'ResizeObserver',
@@ -345,6 +353,32 @@ describe('StepsGrid drag: what is dragged, and where it lands', () => {
     expect(picture()?.querySelector('[data-drag-count]')).toBeNull();
     pointer(window, 'pointerup', over(0, 1, 'left'));
     expect(drops).toEqual([[['s4'], 't1']]);
+  });
+
+  it('carries the picture below and right of the pointer, and turns it back where it would leave the window', () => {
+    render({ selected: ['s4', 's5'] });
+    startDrag('s4', over(1, 0));
+    /** Where the picture's corner is with the pointer at `point`. */
+    const placed = (point: { x: number; y: number }) => {
+      pointer(window, 'pointermove', point);
+      const [, x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(picture()!.style.transform)!;
+      return { x: Number(x), y: Number(y) };
+    };
+    const middle = placed({ x: 100, y: 100 });
+    expect(middle.x).toBeGreaterThan(100);
+    expect(middle.y).toBeGreaterThan(100);
+    // At the bottom, where a drag holds the pointer to scroll: above it, in the window.
+    const bottom = window.innerHeight - 10;
+    const low = placed({ x: 100, y: bottom });
+    expect(low.x).toBe(middle.x);
+    expect(low.y + PICTURE.height).toBeLessThan(bottom);
+    expect(low.y).toBeGreaterThanOrEqual(0);
+    const right = window.innerWidth - 10;
+    const far = placed({ x: right, y: 100 });
+    expect(far.x + PICTURE.width).toBeLessThan(right);
+    expect(far.y).toBe(middle.y);
+    pointer(window, 'pointerup', over(0, 0));
+    expect(drops).toEqual([[['s4', 's5'], 's1']]);
   });
 
   it('shows the gap at the end of a row after its last card, and after the last card at the end', () => {
