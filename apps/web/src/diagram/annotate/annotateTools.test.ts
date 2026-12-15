@@ -200,7 +200,16 @@ describe('the tool window', () => {
         instructions: 'Drag from where the paper starts to where it goes. Shape it with Edit Path.',
         modifiers: [],
       },
-      line: { title: 'Line', instructions: 'Drag along the crease.', modifiers: [ends] },
+      // Shift holds a line to 22.5° steps, or straight on, drawn or with Select (`angleSteps.ts`).
+      line: {
+        title: 'Line',
+        instructions: 'Drag along the crease.',
+        modifiers: [
+          'Shift-drag to draw it in 22.5° steps, or straight on from a line it starts at.',
+          'With Select, Shift-drag a line’s end to lengthen or shorten it along itself.',
+          ends,
+        ],
+      },
       circle: {
         title: 'Circle',
         instructions:

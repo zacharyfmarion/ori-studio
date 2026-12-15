@@ -15,6 +15,7 @@ import {
 import type {
   DiagramAnnotationColor,
   DiagramAnnotationSnap,
+  DiagramLineAngle,
   DiagramMarkStyleOption,
   DiagramMarkStyleValue,
   DiagramPoseCarryKept,
@@ -178,6 +179,8 @@ export interface DiagramAnnotationAddedDetail {
   size?: DiagramTextSize;
   /** A star's fill, as the rail's Fill laid it (Revision 3). */
   fill?: DiagramStarFillName;
+  /** A line drawn with Shift: how its way was held. */
+  angle?: DiagramLineAngle;
 }
 
 /**

@@ -155,7 +155,11 @@ describe('DiagramAnnotateToolWindow', () => {
     // An arrow snaps nowhere, so no key puts it down freely (Zach, 2026-10-05).
     expect(keys()).toEqual([]);
     tool('line');
-    expect(keys()).toEqual(['Hold Cmd to put an end down anywhere, without snapping.']);
+    expect(keys()).toEqual([
+      'Shift-drag to draw it in 22.5° steps, or straight on from a line it starts at.',
+      'With Select, Shift-drag a line’s end to lengthen or shorten it along itself.',
+      'Hold Cmd to put an end down anywhere, without snapping.',
+    ]);
     tool('right-angle');
     expect(keys()).toEqual([
       'Shift-drag to open it in 45° steps where it finds no right angle.',

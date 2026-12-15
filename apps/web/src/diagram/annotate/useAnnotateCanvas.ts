@@ -80,8 +80,9 @@ import {
   snapsWhenPlaced,
   type PlacedPoint,
 } from './annotateSnap';
+import { steppedEnd, takesAngleSteps, type AngleStepWay } from './angleSteps';
 import { annotationActionEdit, editAnnotation } from './annotationActions';
-import { annotationEventDetail, annotationEventKind } from './annotationEventKind';
+import { annotationEventDetail, annotationEventKind, lineAngleOf } from './annotationEventKind';
 import {
   circleRadius,
   hitAnnotation,
@@ -968,12 +969,28 @@ export function useAnnotateCanvas({
               );
             return { at: along(current.start, opens), target: null };
           }
+          // Shift holds a line to the steps from where it began, or straight on along a line there (`angleSteps.ts`).
+          if (shift && takesAngleSteps(current.kind))
+            return steppedEnd(snapContext(), current.start, at, { free });
           // The end a drag puts down: a point kind's one place, anything else's `to`.
           return snapsEnd(current.kind, isPointKind(current.kind) ? 'from' : 'to')
             ? placePoint(snapContext(), at, { free })
             : loose;
         case 'move': {
           const { grip, original } = current;
+          // Shift holds a line's end to the steps from its other end, the line's own way among them (`angleSteps.ts`).
+          if (
+            shift &&
+            (grip.part === 'from' || grip.part === 'to') &&
+            takesAngleSteps(original.kind)
+          ) {
+            const other = grip.part === 'from' ? original.to : original.from;
+            return steppedEnd(snapContext(), other, at, {
+              free,
+              ignore: original.id,
+              own: original[grip.part],
+            });
+          }
           // Hung text's anchor (17b) snaps, as a callout's point does; its words, as any text, never.
           const anchor =
             (grip.part === 'from' || grip.part === 'to') && snapsAnchor(original, grip.part);
@@ -1812,7 +1829,7 @@ export function useAnnotateCanvas({
         // callout clicked ends where it began, so its box goes beside its
         // point, however far the press snapped from the pointer; a right
         // angle clicked opens the way its press found.
-        const { at, target } =
+        const placed: PlacedInHand =
           !current.moved && !isCornerKind(current.kind)
             ? { at: current.start, target: current.startTarget }
             : placeInHand(
@@ -1821,6 +1838,7 @@ export function useAnnotateCanvas({
                 free,
                 event.shiftKey
               );
+        const { at, target } = placed;
         const annotation = laid(
           current.kind,
           current.look,
@@ -1854,13 +1872,14 @@ export function useAnnotateCanvas({
           free: free || current.free,
           snapped,
         });
-        // A solid line's colour, by name (17a), a label's options (17b), and how much of the picture's lines a line
-        // lies along, which it leaves out under it; no other mark sends any.
+        // A solid line's colour, by name (17a), a label's options (17b), how much of the picture's lines a line lies
+        // along, which it leaves out under it, and how Shift held a line's way; no other mark sends any.
         const detail = {
           ...annotationEventDetail(annotation),
           ...(hidesLinesUnder(annotation)
             ? { covers: markLineCover(annotation, step, assets, style) }
             : {}),
+          ...(placed.way ? { angle: lineAngleOf(placed.way) } : {}),
         };
         if (Object.keys(detail).length > 0) trackDiagramAnnotationAdded(eventKind, how, detail);
         else trackDiagramAnnotationAdded(eventKind, how);
@@ -2004,9 +2023,10 @@ export function useAnnotateCanvas({
 
 /**
  * Where the pointer puts what is in hand (`placeInHand`), and — for a right
- * angle whose corner landed on a point — the way it opens there.
+ * angle whose corner landed on a point — the way it opens there, or — for a
+ * line Shift holds — how its way was found.
  */
-type PlacedInHand = PlacedPoint & { opens?: PicturePoint };
+type PlacedInHand = PlacedPoint & { opens?: PicturePoint; way?: AngleStepWay };
 
 /** A right angle opening the way `opens` goes, about its corner; as it was without one. */
 function opening(

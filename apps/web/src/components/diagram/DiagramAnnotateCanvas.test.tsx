@@ -1521,6 +1521,48 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     expect(annotations()[0]!.from[0]).toBeCloseTo(0.208, 6);
   });
 
+  it('holds a line to 22.5° steps with Shift, landing where the way meets a line, and counts how', () => {
+    drawn([line], 'line');
+    // Nearly straight down from above the line: down, onto it.
+    drag(at(0.4, 0.2), at(0.41, 0.49), 1, 'mouse', overlay(), { shiftKey: true });
+    rerender();
+    expect(last()).toMatchObject({ kind: 'valley-line', from: [0.4, 0.2] });
+    expect(last().to).toEqual([expect.closeTo(0.4, 12), expect.closeTo(0.5, 12)]);
+    // On from the line's end, a little off its way: straight on along it.
+    drag(at(0.605, 0.505), at(0.8, 0.52), 1, 'mouse', overlay(), { shiftKey: true });
+    rerender();
+    expect(last()).toMatchObject({ from: [0.6, 0.5] });
+    expect(last().to).toEqual([expect.closeTo(0.8, 6), expect.closeTo(0.5, 12)]);
+    // ⌘ with Shift keeps the way and lands on nothing.
+    drag(at(0.4, 0.2), at(0.41, 0.49), 1, 'mouse', overlay(), { shiftKey: true, free: true });
+    rerender();
+    expect(last().to).toEqual([expect.closeTo(0.4, 12), expect.closeTo(0.49, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'snapped', { covers: 'none', angle: 'step' }],
+      ['valley_line', 'snapped', { covers: 'none', angle: 'step' }],
+      ['valley_line', 'free', { covers: 'none', angle: 'step' }],
+    ]);
+  });
+
+  it('lengthens a line along itself when Select drags its end with Shift', () => {
+    const slant: KnownDiagramAnnotation = {
+      id: 'slant',
+      kind: 'mountain-line',
+      from: [0.2, 0.2],
+      to: [0.3, 0.25],
+    };
+    drawn([slant]);
+    act(() => state().selectDiagramAnnotation('slant'));
+    rerender();
+    // 28° down from across, the line 26.6°: on along it, at no step.
+    drag(at(0.3, 0.25), at(0.5, 0.36), 1, 'mouse', overlay(), { shiftKey: true });
+    rerender();
+    const [{ from, to }] = annotations();
+    expect(from).toEqual([0.2, 0.2]);
+    expect(Math.atan2(to[1] - from[1], to[0] - from[0])).toBeCloseTo(Math.atan2(0.05, 0.1), 9);
+    expect(to[0]).toBeCloseTo(0.504, 2);
+  });
+
   it('snaps a callout’s point where it is pressed, and its point dragged, never its box', () => {
     drawn([line], 'callout');
     // Pressed beside the line's end, let go beside its other: the point lands on the end, the box where it was let go.

@@ -884,12 +884,13 @@ function textHelpOnTouch(
 
 /**
  * The keys a tool honours, a line each: ⌘ (Ctrl) puts what snaps down
- * anywhere (an arrow snaps nowhere, `snapsWhenPlaced`); Shift holds a right
- * angle to 45° steps, an eye to 15° steps as it is laid or turned (Revision
- * 3), equal divisions' line to half millimetres as Select
- * drags it, and in Edit Path a node to the eight directions and a handle to
- * 15° steps; Alt breaks a smooth node's handles apart. A switch, so a new
- * tool has to say.
+ * anywhere (an arrow snaps nowhere, `snapsWhenPlaced`); Shift holds a line
+ * to 22.5° steps or straight on, as it is drawn or Select drags its end
+ * (`angleSteps.ts`), a right angle to 45° steps, an eye to 15° steps as it is
+ * laid or turned (Revision 3), equal divisions' line to half millimetres as
+ * Select drags it, and in Edit Path a node to the eight directions and a
+ * handle to 15° steps; Alt breaks a smooth node's handles apart. A switch, so
+ * a new tool has to say.
  */
 function annotateToolModifiers(
   t: TFunction,
@@ -912,6 +913,14 @@ function annotateToolModifiers(
       ];
     case LINE_TOOL:
       return [
+        t(
+          'panels:diagram.annotate.lineShiftKey',
+          'Shift-drag to draw it in 22.5° steps, or straight on from a line it starts at.'
+        ),
+        t(
+          'panels:diagram.annotate.lineEndShiftKey',
+          'With Select, Shift-drag a line’s end to lengthen or shorten it along itself.'
+        ),
         t(
           'panels:diagram.annotate.endsFreeKey',
           'Hold {{modifier}} to put an end down anywhere, without snapping.',

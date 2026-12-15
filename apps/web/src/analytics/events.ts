@@ -364,6 +364,14 @@ export type DiagramStarFillName = 'filled' | 'outline';
 export type DiagramAnnotationSnap = 'snapped' | 'free' | 'off' | 'nothing_near' | 'none';
 
 /**
+ * How Shift held a new line's way (implementation-plans/annotate-angle-steps.md):
+ * on one of the 22.5° steps from the paper, or straight on along a line
+ * through its start that runs along no step. Absent for a line drawn without
+ * Shift, and for every other mark.
+ */
+export type DiagramLineAngle = 'step' | 'straight_on';
+
+/**
  * How equal divisions were laid (Revision 2, ED1): dragged from one end of a
  * line to the other, or put on a line of the picture or a drawn one with a
  * click, which divides it whole.
