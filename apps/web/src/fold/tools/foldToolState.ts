@@ -37,9 +37,13 @@ import {
 } from '../creaseCollapse/creaseCollapseHistory';
 import type { FoldCollapseLineRefusal } from '../creaseCollapse/creaseCollapseNewCrease';
 import type { FoldCollapsePick } from '../creaseCollapse/creaseCollapsePicks';
-import type { FoldCollapseNewLine } from '../creaseCollapse/creaseCollapseStretches';
+import {
+  FOLD_COLLAPSE_FLAT,
+  type FoldCollapseNewLine,
+} from '../creaseCollapse/creaseCollapseStretches';
 import {
   FOLD_MARK_MAX_PARTS,
+  canonicalFoldAngle,
   type FoldChoices,
   type FoldCollapseTo,
   type FoldDirection,
@@ -391,6 +395,16 @@ export interface FoldToolState {
   // Collapse's (`fold/creaseCollapse`).
   /** The letter a click sets a crease to: kept from one Collapse to the next. */
   collapseTo: FoldCollapseTo;
+  /**
+   * How far a click folds the creases it sets, in degrees, as the Fold angle
+   * row set it (`implementation-plans/fold-collapse-fold-angles.md`, D1–D3):
+   * 180 folds them flat, as a Collapse always did; short of that the Collapse
+   * lands 3D. Valley and Mountain take it, Auxiliary none. One-shot, as a
+   * fold's angle is: back to 180 once the Collapse is committed or cleared, so
+   * a forgotten angle never makes the next Collapse 3D; kept from one letter
+   * to the next.
+   */
+  collapseAngle: number;
   /** Whether a click sets a crease the paper has or draws a new one: kept from one Collapse to the next. */
   collapseMode: FoldCollapseMode;
   /** Crease through all layers: kept from one Collapse to the next. */
@@ -483,6 +497,7 @@ export const FOLD_TOOL_INITIAL: FoldToolState = {
   repeatIndividual: false,
   rebuild: null,
   collapseTo: 'valley',
+  collapseAngle: FOLD_COLLAPSE_FLAT,
   collapseMode: 'existing',
   collapseThroughAll: false,
   collapsePicks: [],
@@ -495,8 +510,12 @@ export const FOLD_TOOL_INITIAL: FoldToolState = {
   collapsePinning: false,
 };
 
-/** Everything Collapse holds let go, its history and the pin with it: the mode, the toggle and the letter stay. */
+/**
+ * Everything Collapse holds let go, its history and the pin with it, and the
+ * angle in hand back to flat (D3): the mode, the toggle and the letter stay.
+ */
 const COLLAPSE_LET_GO = {
+  collapseAngle: FOLD_COLLAPSE_FLAT,
   collapsePicks: [],
   collapseLines: [],
   collapseStart: null,
@@ -957,6 +976,12 @@ export interface FoldTools {
   /** Set creases to this letter with the next clicks. */
   setCollapseTo(to: FoldCollapseTo): void;
   /**
+   * Fold the creases the next clicks set this far, in degrees: 180 flat,
+   * short of it 3D. Rounded as a step stores it; 0° or anything past 180°
+   * folds nothing, and changes nothing.
+   */
+  setCollapseAngle(angle: number): void;
+  /**
    * The creases set, as the paper's pieces leave them (`picksOn`): not an
    * edit, so nothing for Undo. A click's or a line's change is `editCollapse`.
    */
@@ -1241,6 +1266,7 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
         state.swapped ||
         state.angle !== null ||
         state.chosenLetter !== undefined ||
+        state.collapseAngle !== FOLD_COLLAPSE_FLAT ||
         state.collapseHistory.undo.length > 0 ||
         state.collapseHistory.redo.length > 0 ||
         state.collapseRefused !== null ||
@@ -1677,6 +1703,17 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       );
     },
 
+    setCollapseAngle(angle) {
+      const collapseAngle = canonicalFoldAngle(angle);
+      // At 0° nothing folds: Auxiliary is the letter for that.
+      if (collapseAngle === null || collapseAngle <= 0) return;
+      set((state) =>
+        state.collapseAngle === collapseAngle
+          ? state
+          : { ...state, collapseAngle, collapseRefused: null }
+      );
+    },
+
     setCollapsePicks(collapsePicks) {
       set((state) => (state.collapsePicks === collapsePicks ? state : { ...state, collapsePicks }));
     },
@@ -1760,6 +1797,12 @@ export function createFoldTools(initial: FoldToolState = FOLD_TOOL_INITIAL): Fol
       const state = store.getState();
       if (state.collapsePicks.length === 0 && state.collapseLines.length === 0) return false;
       api.editCollapse({ picks: [], lines: [], use: FOLD_COLLAPSE_UNUSED, hold: null });
+      // The angle in hand goes back to flat with them (D3), as a fold's does on Escape.
+      set((after) =>
+        after.collapseAngle === FOLD_COLLAPSE_FLAT
+          ? after
+          : { ...after, collapseAngle: FOLD_COLLAPSE_FLAT }
+      );
       return true;
     },
 

@@ -12,7 +12,9 @@
  * turned over the other one: every layer of a stack folded together bends
  * toward the viewer. On the crease pattern the letter in hand is the sheet's
  * front. An open (Auxiliary) line has no fold, but remembers a letter: valley
- * as seen, by the same rule.
+ * as seen, by the same rule. Every layer takes the angle in hand: a stack
+ * folded part way together turns each layer as far
+ * (`implementation-plans/fold-collapse-fold-angles.md`, D4).
  *
  * **Layers.** Each face the line crosses (the engine's test,
  * `crossedChord`) gives the line's chord inside it, mapped back to the sheet
@@ -65,6 +67,7 @@ import {
   newLinesWith,
   overlapOn,
   partOf,
+  sameFold,
   stretchAlong,
   stretchBoxesMeet,
   stretchLength,
@@ -79,6 +82,8 @@ export type FoldCollapseLineRefusal = 'folds-onto-itself' | 'creases-nothing';
 export interface FoldCollapseLineSet {
   piece: number;
   to: FoldCollapseTo;
+  /** How far, short of flat; absent folds it flat. */
+  angle?: number;
 }
 
 /** What a drawn line does (see the module docs). Empty lists when it is refused. */
@@ -101,16 +106,19 @@ const refused = (reason: FoldCollapseLineRefusal): FoldCollapseDrawn => ({
 
 /**
  * How a line is lettered: the letter as seen where it is drawn (the letter in
- * hand, or valley for an open line), and whether it is open.
+ * hand, or valley for an open line), whether it is open, and how far it folds
+ * short of flat (absent: flat; an open line has none).
  */
 interface Lettering {
   seen: FoldLetter;
   open: boolean;
+  angle?: number;
 }
 
-const letteringOf = (to: FoldCollapseTo): Lettering => ({
+const letteringOf = (to: FoldCollapseTo, angle: number | undefined): Lettering => ({
   seen: to === 'open' ? 'valley' : to,
   open: to === 'open',
+  ...(to !== 'open' && angle !== undefined ? { angle } : {}),
 });
 
 /** A stretch on a layer that shows its front (`frontUp`) or its back, lettered as `lettering` is seen. */
@@ -121,7 +129,9 @@ function stretchOn(
   frontUp: boolean
 ): FoldCollapseNewLine {
   const letter = collapseLetterOnSheet(lettering.seen, frontUp) as FoldLetter;
-  return { a, b, to: lettering.open ? 'open' : letter, letter };
+  if (lettering.open) return { a, b, to: 'open', letter };
+  const { angle } = lettering;
+  return { a, b, to: letter, letter, ...(angle !== undefined ? { angle } : {}) };
 }
 
 /** A line through two points, and where they lie along it; null when they are one point. */
@@ -293,10 +303,7 @@ function layersUnder(faces: CollapseFaces, a: Point, b: Point, lettering: Letter
         faces,
         applyIsometry(face.transform, pointOnLine(line, lo)),
         applyIsometry(face.transform, pointOnLine(line, hi)),
-        {
-          seen: collapseLetterOnSheet(lettering.seen, face.frontUp) as FoldLetter,
-          open: lettering.open,
-        }
+        { ...lettering, seen: collapseLetterOnSheet(lettering.seen, face.frontUp) as FoldLetter }
       )
     )
   );
@@ -308,7 +315,7 @@ function foldsOntoItself(stretches: readonly FoldCollapseNewLine[]): boolean {
     for (let j = i + 1; j < stretches.length; j += 1) {
       const p = stretches[i]!;
       const q = stretches[j]!;
-      if ((p.to === q.to && p.letter === q.letter) || !stretchBoxesMeet(p, q)) continue;
+      if ((sameFold(p, q) && p.letter === q.letter) || !stretchBoxesMeet(p, q)) continue;
       const along = stretchAlong(p, q);
       if (along && overlapOn(p, along) > MIN_FEATURE) return true;
     }
@@ -341,31 +348,36 @@ function alongLines(
   );
   const edges = index.borders.map(([a, b]) => ({ a, b }));
   const adds: FoldCollapseNewLine[] = [];
-  const sets = new Map<number, FoldCollapseTo>();
+  const sets = new Map<number, FoldCollapseLineSet>();
   const reletters: FoldCollapseNewLine[] = [];
   for (const stretch of mergeNewLines(stretches)) {
     const covered: (readonly [number, number])[] = [];
     alongEach(stretch, own, (piece, along, overlap) => {
       covered.push(along);
-      if (overlap > MIN_FEATURE && !sets.has(piece.k)) sets.set(piece.k, stretch.to);
+      if (overlap > MIN_FEATURE && !sets.has(piece.k))
+        sets.set(piece.k, {
+          piece: piece.k,
+          to: stretch.to,
+          ...(stretch.angle !== undefined ? { angle: stretch.angle } : {}),
+        });
     });
     alongEach(stretch, edges, (_, along) => covered.push(along));
     alongEach(stretch, index.newLines, (_, along, overlap) => {
       covered.push(along);
       if (overlap <= MIN_FEATURE) return;
       const [a, b] = partOf(stretch, along[0], along[1]);
-      reletters.push({ a, b, to: stretch.to, letter: stretch.letter });
+      reletters.push({ ...stretch, a, b });
     });
     for (const [lo, hi] of intervalsLeft(0, stretchLength(stretch), covered, MIN_FEATURE)) {
       const [a, b] = partOf(stretch, lo, hi);
-      adds.push({ a, b, to: stretch.to, letter: stretch.letter });
+      adds.push({ ...stretch, a, b });
     }
   }
   if (adds.length === 0 && sets.size === 0 && reletters.length === 0)
     return refused('creases-nothing');
   return {
     adds: mergeNewLines(adds),
-    sets: [...sets].map(([piece, to]) => ({ piece, to })),
+    sets: [...sets.values()],
     reletters,
     refused: null,
   };
@@ -373,19 +385,20 @@ function alongLines(
 
 /**
  * What a line drawn from `a` to `b` on the folded pane (scene frame) with
- * `to` in hand, as the viewer sees it, creases: the top layer where it starts,
- * or with `throughAll` every layer it crosses. Ends off the paper are fine:
- * the line is clipped to it.
+ * `to` at `angle` in hand (absent: flat), as the viewer sees it, creases: the
+ * top layer where it starts, or with `throughAll` every layer it crosses.
+ * Ends off the paper are fine: the line is clipped to it.
  */
 export function collapseLineOnFolded(
   index: FoldCollapsePieceIndex,
   a: Point,
   b: Point,
   to: FoldCollapseTo,
-  throughAll: boolean
+  throughAll: boolean,
+  angle?: number
 ): FoldCollapseDrawn {
   const faces = collapseFacesOf(index.shown);
-  const lettering = letteringOf(to);
+  const lettering = letteringOf(to, angle);
   const stretches = throughAll
     ? everyLayer(faces, a, b, lettering)
     : topLayer(faces, a, b, lettering);
@@ -394,20 +407,21 @@ export function collapseLineOnFolded(
 
 /**
  * What a line drawn from `a` to `b` on the crease pattern (sheet frame) with
- * `to` in hand, as the sheet's front reads it, creases: the line as drawn,
- * clipped to the paper, and with `throughAll` every layer lying on it in the
- * folded figure. Refused when, through all layers, two parts land on one
- * another needing different letters.
+ * `to` at `angle` in hand (absent: flat), as the sheet's front reads it,
+ * creases: the line as drawn, clipped to the paper, and with `throughAll`
+ * every layer lying on it in the folded figure. Refused when, through all
+ * layers, two parts land on one another needing different letters.
  */
 export function collapseLineOnCreasePattern(
   index: FoldCollapsePieceIndex,
   a: Point,
   b: Point,
   to: FoldCollapseTo,
-  throughAll: boolean
+  throughAll: boolean,
+  angle?: number
 ): FoldCollapseDrawn {
   const faces = collapseFacesOf(index.shown);
-  const lettering = letteringOf(to);
+  const lettering = letteringOf(to, angle);
   const drawn = asDrawn(faces, a, b, lettering);
   if (!throughAll) return alongLines(index, drawn);
   const stretches = [...drawn, ...layersUnder(faces, a, b, lettering)];
@@ -427,9 +441,9 @@ export function collapseApplyLine(
 ): FoldCollapseHeld {
   if (drawn.refused) return held;
   let picks = held.picks;
-  for (const { piece, to } of drawn.sets) {
+  for (const { piece, to, angle } of drawn.sets) {
     const set = index.pieces[piece];
-    if (set) picks = setPiece(picks, set, to);
+    if (set) picks = setPiece(picks, set, to, angle);
   }
   let lines = held.lines;
   for (const stretch of drawn.reletters) lines = newLinesRelettered(lines, stretch);

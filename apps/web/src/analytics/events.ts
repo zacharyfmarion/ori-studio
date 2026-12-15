@@ -2544,7 +2544,8 @@ export const FOLD_CHOICE_COUNT_BUCKETS = [2, 3, 4, 8] as const;
  * Threshold ladder for how many new lines a Fold Collapse adds
  * (`new_creases`): the standard count buckets, with none as a bucket of its
  * own, so a Collapse along the creases the paper has reads apart from one
- * that drew a line.
+ * that drew a line. Its folds short of flat (`open_creases`) are counted on
+ * the same ladder, so a flat Collapse reads apart from a 3D one.
  */
 export const FOLD_NEW_CREASE_COUNT_BUCKETS = [0, ...COUNT_BUCKETS] as const;
 

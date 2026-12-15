@@ -118,6 +118,24 @@ pub(crate) struct Pattern<'a> {
     pub(crate) faces: &'a [Face],
 }
 
+/// Set the step each crease was made at from the crease and its sheet ends;
+/// the border keeps its 0. Nothing is derived from a date: no face, letter,
+/// angle or constraint moves (Collapse keeps its parent's dates for the
+/// creases it leaves alone, flat or in 3D).
+pub(crate) fn retime(
+    vertices: &[[f64; 2]],
+    creases: &mut [Crease],
+    made_at: impl Fn(&Crease, [f64; 2], [f64; 2]) -> u32,
+) {
+    for crease in creases {
+        if crease.kind == CreaseKind::Border {
+            continue;
+        }
+        let [a, b] = crease.vertices.map(|v| vertices[v.index()]);
+        crease.made_at = made_at(crease, a, b);
+    }
+}
+
 /// The other letter.
 pub fn opposite(letter: Letter) -> Letter {
     match letter {

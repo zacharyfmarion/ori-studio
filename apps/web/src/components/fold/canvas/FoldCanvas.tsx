@@ -140,8 +140,6 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const view = useFoldStateView();
   const tools = foldTools();
   const toolState = useFoldTools((state) => state);
-  // A tool that needs flat paper goes down once a 3D state lands on screen (D6).
-  useFoldPlacedToolDrop(tools);
   // A 3D state's picks, at the frame its camera settled on: the tools read the
   // plane the first pick fixed, as a flat state's tools read the state.
   const placedTools = useFoldPlacedTools({ session, view, toolState });
@@ -196,7 +194,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     shownSpread,
     shownSpread ? foldedPreviewScene(preview, orderScene) : null
   );
-  const { verbs, queued } = useFoldCanvasVerbs(
+  const { verbs, queued, committing } = useFoldCanvasVerbs(
     session,
     tools,
     toolView,
@@ -204,6 +202,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     paneSpread.index,
     placedTools.picking
   );
+  // A tool that needs flat paper goes down once a 3D state lands on screen (D6), without a word
+  // when the state is its own step being committed.
+  useFoldPlacedToolDrop(tools, committing);
   useEffect(() => registerFoldCanvasVerbs(verbs), [verbs]);
   // The menus' and the step cards' Valley / Mountain / Precrease arm the tools' fold.
   useEffect(() => registerFoldKindControl(foldToolKindControl(tools)), [tools]);
@@ -303,6 +304,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   );
   // On a 3D state, the moving set's tint on the model itself, the other planes dimmed, the located line on the paper as drawn, the crease pattern's hover echoed.
   // Its Layers section picks flaps, as every 3D precrease's does (`picksLayers`): the flap under the pointer is lit.
+  // Collapse's Hold still pin lights the paper it picks among on the model too.
   const placedOverlays = useFoldPlacedOverlays({
     placed: view.placed === true,
     scene: view.placedScene ?? null,
@@ -310,6 +312,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     preview,
     squashWalls: squashMarks.placedWalls,
     hoveredFlap: toolState.hoveredFlap,
+    regions: collapseMarks.placedRegions,
     inks,
   });
   const componentPairs = importChoice?.opened.components[importChoice.component]?.pairs ?? [];

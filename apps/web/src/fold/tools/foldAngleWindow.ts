@@ -12,11 +12,19 @@
  * - The readout opens a field for an exact angle; arrows step 1°, Shift with
  *   an arrow 15°, Home and End go to the ends of what folds, Enter commits.
  *
+ * Collapse's window has the same row for the angle a click sets a crease to
+ * (`collapseAngleControl`), without the reach.
+ *
  * React-free and store-free: it takes the angle's view and bound verbs and returns data.
  */
 import type { TFunction } from 'i18next';
 import { canonicalFoldAngle } from '../document/foldSequenceDocument';
-import { FOLD_ANGLE_DETENTS, FOLD_ANGLE_MAX, FOLD_ANGLE_MIN } from './foldAngleReach';
+import {
+  FOLD_ANGLE_DETENTS,
+  FOLD_ANGLE_MAX,
+  FOLD_ANGLE_MIN,
+  FOLD_ANGLE_SMALLEST_TURN,
+} from './foldAngleReach';
 
 /** What paper is in a fold's way past the angles it reaches: the paper on the table, a standing flap, or paper the row cannot place. */
 export type FoldAngleBlocker = 'base' | 'standing' | 'paper';
@@ -93,6 +101,28 @@ function foldAngleText(value: number): string {
   return String(Number(value.toFixed(2)) + 0);
 }
 
+/**
+ * What every Fold angle row has, whoever holds the angle: its name, its
+ * span, its steps, how it says an angle, and its field for an exact one.
+ */
+function foldAngleRow(t: TFunction) {
+  return {
+    label: t('tools:fold.angle.label', 'Fold angle'),
+    min: FOLD_ANGLE_MIN,
+    max: FOLD_ANGLE_MAX,
+    step: 1,
+    bigStep: 15,
+    format: formatFoldAngleDegrees,
+    exact: {
+      label: t('tools:fold.angle.exact', 'Exact fold angle, in degrees'),
+      title: t('tools:fold.angle.exactHint', 'Type an exact angle'),
+      text: foldAngleText,
+      // Two places short of flat: "179.99°", the widest the row shows.
+      widest: FOLD_ANGLE_MAX - 0.01,
+    },
+  };
+}
+
 /** What is in a fold's way, as the hairline's hover and a refusal name it. */
 export function blockerWords(t: TFunction, blocker: FoldAngleBlocker): string {
   switch (blocker) {
@@ -160,12 +190,8 @@ export function foldAngleControl(
     blocker ? blockerWords(t, blocker) : undefined;
   const { setFoldAngle, dragFoldAngle } = verbs;
   return {
-    label: t('tools:fold.angle.label', 'Fold angle'),
+    ...foldAngleRow(t),
     value: view.value,
-    min: FOLD_ANGLE_MIN,
-    max: FOLD_ANGLE_MAX,
-    step: 1,
-    bigStep: 15,
     ...(range ? { range } : {}),
     blocked: {
       ...(blocked(reach?.below) ? { below: blocked(reach?.below) } : {}),
@@ -174,20 +200,51 @@ export function foldAngleControl(
         : {}),
     },
     detents,
-    format: formatFoldAngleDegrees,
-    exact: {
-      label: t('tools:fold.angle.exact', 'Exact fold angle, in degrees'),
-      title: t('tools:fold.angle.exactHint', 'Type an exact angle'),
-      text: foldAngleText,
-      // Two places short of flat: "179.99°", the widest the row shows.
-      widest: FOLD_ANGLE_MAX - 0.01,
-    },
     disabled: readOnly || !reach || !reach.range || !setFoldAngle,
     set: (value, input) => {
       const angle = canonicalFoldAngle(value);
       if (angle !== null) setFoldAngle?.(angle, input);
     },
     drag: (value) => dragFoldAngle?.(value),
+    commit: verbs.commit,
+  };
+}
+
+/** What Collapse's row calls: the tools' angle in hand, which they round as a step stores it, and the commit. */
+export interface CollapseAngleVerbs {
+  setAngle?: (angle: number) => void;
+  commit: () => void;
+}
+
+const COLLAPSE_DETENTS: readonly FoldAngleDetent[] = FOLD_ANGLE_DETENTS.map((value) => ({
+  value,
+}));
+
+const NOTHING = () => {};
+
+/**
+ * Collapse's Fold angle row (`implementation-plans/fold-collapse-fold-angles.md`,
+ * D1, D2): a valley's row — its name, ticks, exact field and keys — for the
+ * angle a click sets a crease to, 1° to 180° as along a line. It has no
+ * reach: a Collapse moves no one flap. A drag draws nothing, since the angle
+ * in hand changes no crease already set, and Enter on it collapses.
+ * Disabled when `disabled` (read-only, or Auxiliary in hand), where it stays.
+ */
+export function collapseAngleControl(
+  t: TFunction,
+  value: number,
+  verbs: CollapseAngleVerbs,
+  disabled: boolean
+): FoldAngleControl {
+  return {
+    ...foldAngleRow(t),
+    value,
+    range: { from: FOLD_ANGLE_SMALLEST_TURN, to: FOLD_ANGLE_MAX },
+    blocked: {},
+    detents: COLLAPSE_DETENTS,
+    disabled: disabled || !verbs.setAngle,
+    set: verbs.setAngle ?? NOTHING,
+    drag: NOTHING,
     commit: verbs.commit,
   };
 }

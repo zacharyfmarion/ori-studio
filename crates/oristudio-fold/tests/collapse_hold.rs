@@ -80,11 +80,13 @@ fn pleat() -> CollapseNamed {
             a: [0.4, 0.0],
             b: [0.4, 1.0],
             to: CollapseTo::Valley,
+            angle: None,
         },
         CollapseCrease {
             a: [0.6, 0.0],
             b: [0.6, 1.0],
             to: CollapseTo::Mountain,
+            angle: None,
         },
     ])
 }
@@ -93,8 +95,15 @@ fn pleat() -> CollapseNamed {
 fn landed(parent: &State, named: &CollapseNamed, hold: CollapseHold) -> (Collapsing, State) {
     let collapsing = Collapsing::holding(parent, named, hold)
         .unwrap_or_else(|e| panic!("collapse refused: {e}"));
-    let state = first_state(collapsing.pattern());
+    let state = first_state(flat(&collapsing));
     (collapsing, state)
+}
+
+/// The flat import a Collapse is.
+fn flat(collapsing: &Collapsing) -> &ImportedPattern {
+    collapsing
+        .flat()
+        .unwrap_or_else(|| panic!("the collapse lands in 3D"))
 }
 
 fn image(state: &State, p: Point) -> Point {
@@ -128,11 +137,9 @@ fn with_no_point_the_parents_root_continues() {
     assert!(!stays(&parent, &state, &LEFT));
     assert!(!stays(&parent, &state, &RIGHT));
     // As every step saved before: the same state as `Collapsing::new`.
-    let old = first_state(
-        Collapsing::new(&parent, &pleat())
-            .unwrap_or_else(|e| panic!("{e}"))
-            .pattern(),
-    );
+    let old = first_state(flat(
+        &Collapsing::new(&parent, &pleat()).unwrap_or_else(|e| panic!("{e}")),
+    ));
     assert_eq!(old.order(), state.order());
     assert!(stays(&old, &state, &[LEFT[0], MIDDLE[0], RIGHT[0]]));
 }
@@ -175,11 +182,13 @@ fn equal_pieces_hold_the_lowest_on_the_display() {
             a: [0.0, 0.4],
             b: [1.0, 0.4],
             to: CollapseTo::Valley,
+            angle: None,
         },
         CollapseCrease {
             a: [0.0, 0.6],
             b: [1.0, 0.6],
             to: CollapseTo::Mountain,
+            angle: None,
         },
     ]);
     let (collapsing, state) = landed(&parent, &named, CollapseHold::MostPaper);
@@ -196,6 +205,7 @@ fn equal_pieces_hold_the_roots() {
         a: [0.5, 0.0],
         b: [0.5, 1.0],
         to: CollapseTo::Valley,
+        angle: None,
     }]);
     let (_, by_root) = landed(&parent, &named, CollapseHold::Root);
     let (collapsing, state) = landed(&parent, &named, CollapseHold::MostPaper);
@@ -214,6 +224,7 @@ fn a_point_holds_its_paper_where_a_folded_parent_has_it() {
         a: [0.5, 0.0],
         b: [0.5, 1.0],
         to: CollapseTo::Open,
+        angle: None,
     }]);
     let right = [[0.75, 0.5], [0.9, 0.2]];
     let left = [[0.25, 0.5], [0.1, 0.9]];
@@ -252,7 +263,9 @@ fn the_point_a_step_stores_replays_to_the_same_state() {
         &limits(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
-    .unwrap_or_else(|e| panic!("{e}"));
+    .unwrap_or_else(|e| panic!("{e}"))
+    .into_flat()
+    .unwrap_or_else(|| panic!("the collapse lands in 3D"));
     assert_eq!(replayed.order(), state.order());
     assert!(stays(&state, &replayed, &[LEFT[0], MIDDLE[0], RIGHT[0]]));
 }

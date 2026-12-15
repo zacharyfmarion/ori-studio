@@ -421,9 +421,9 @@ fn with_marks_drawn(mut model: CreasePatternModel, creases: usize) -> CreasePatt
 pub const AUXILIARY: LineColor = LineColor::Cyan3;
 
 /// Edit's foldability check (`CheckCamv`, [`check_camv_diagnostics`]) on a
-/// pattern that folds flat, in sheet coordinates: what Edit marks if the
-/// pattern is drawn there, its points and segments brought back to the
-/// sheet (`implementation-plans/fold-collapse-foldability-markers.md`).
+/// pattern, in sheet coordinates: what Edit marks if the pattern is drawn
+/// there, its points and segments brought back to the sheet
+/// (`implementation-plans/fold-collapse-foldability-markers.md`).
 ///
 /// What Edit is given is the paper's border and the folds, nothing else:
 ///
@@ -431,15 +431,18 @@ pub const AUXILIARY: LineColor = LineColor::Cyan3;
 /// |---|---|
 /// | B | `Black0`, its paper's edge |
 /// | M, V, or a letter at a full fold | `Red1` / `Blue2`, classic |
+/// | a letter short of flat | `Red1` / `Blue2` at its magnitude |
 /// | a precrease, a crease mark, a guide | left out |
-/// | a fold short of flat | left out |
 ///
 /// A precrease does not fold. Drawn unassigned, it would send its vertices
 /// to Edit's 3D check, which marks them undecided; drawn as an auxiliary
 /// line it would be ignored anyway. Left out, a fold that ends on one ends
 /// alone, as it does when the paper folds, and a vertex of precreases alone
-/// is no vertex. A fold short of flat is left out because nothing flat has
-/// one; a pattern with one is a 3D state's, which this does not check.
+/// is no vertex. A fold short of flat is drawn as Edit holds one, so Edit
+/// checks each vertex it meets in 3D, for closure and for paper passing
+/// through itself (`implementation-plans/fold-collapse-fold-angles.md`, D9),
+/// and every other vertex flat, as before. Every line it is given is set, so
+/// Edit has nothing undecided to report.
 ///
 /// `lines` are drawn as they are, so they must meet only at their ends, as
 /// a state's lines do ([`crate::CreasePatternInput::of_state`]); `drawn`
@@ -462,8 +465,11 @@ pub fn flat_findings(
         KernelPoint::new(x, y)
     };
     let segment = |s: &ImportSegment| {
-        let color = checked_color(s.kind)?;
-        Some(LineSegment::with_color(place(s.from), place(s.to), color))
+        let (color, magnitude) = checked_line(s.kind)?;
+        Some(
+            LineSegment::with_color(place(s.from), place(s.to), color)
+                .with_fold_magnitude(magnitude),
+        )
     };
     let mut model = CreasePatternModel::default();
     for line in lines.iter().filter_map(segment) {
@@ -489,8 +495,9 @@ pub fn flat_findings(
 /// with the Collapse's creases changed as they are, then the crease marks it
 /// folds and its new folds drawn in, as Edit draws them, so each crossing of
 /// a new fold or a folded mark is a vertex. Its findings are kept where the
-/// Collapse adds, takes away or re-letters a fold
-/// ([`CollapseDerived::touches`]). Every other vertex folds as the parent
+/// Collapse adds, takes away, re-letters or opens a fold
+/// ([`CollapseDerived::touches`]); at one where a fold is left short of
+/// flat they are Edit's 3D findings. Every other vertex folds as the parent
 /// does, flat, so a finding there is Edit's tolerance against the
 /// coordinates of an imported design: Check4 judges Kawasaki's theorem to
 /// 1e-6°, and such designs land with vertices off by up to 1.6e-5°.
@@ -507,20 +514,22 @@ pub fn collapse_flat_findings(parent: &State, derived: &CollapseDerived) -> Vec<
         .collect()
 }
 
-/// The colour a segment is drawn in for [`flat_findings`]; none for one it
-/// leaves out.
-fn checked_color(kind: ImportKind) -> Option<LineColor> {
+/// How a segment is drawn for [`flat_findings`]: its colour, and for a fold
+/// short of flat its magnitude; none for one it leaves out. The one place
+/// that decides what Edit is given.
+fn checked_line(kind: ImportKind) -> Option<(LineColor, Option<FoldMagnitude>)> {
+    let fold = |letter, magnitude| Some((direction(letter).line_color(), magnitude));
     match kind {
-        ImportKind::Border => Some(LineColor::Black0),
-        ImportKind::Mountain => Some(LineColor::Red1),
-        ImportKind::Valley => Some(LineColor::Blue2),
-        ImportKind::Folded { letter, magnitude } if Reading::of(magnitude) == Reading::Full => {
-            Some(direction(letter).line_color())
-        }
-        ImportKind::Folded { .. }
-        | ImportKind::Unassigned { .. }
-        | ImportKind::CreaseMark { .. }
-        | ImportKind::Aux => None,
+        ImportKind::Border => Some((LineColor::Black0, None)),
+        ImportKind::Mountain => fold(Letter::Mountain, None),
+        ImportKind::Valley => fold(Letter::Valley, None),
+        ImportKind::Folded { letter, magnitude } => match Reading::of(magnitude) {
+            Reading::Full => fold(letter, None),
+            Reading::Open(units) => fold(letter, FoldMagnitude::from_transport(units)),
+            // At 0° it is a precrease remembering its letter.
+            Reading::Flat => None,
+        },
+        ImportKind::Unassigned { .. } | ImportKind::CreaseMark { .. } | ImportKind::Aux => None,
     }
 }
 
