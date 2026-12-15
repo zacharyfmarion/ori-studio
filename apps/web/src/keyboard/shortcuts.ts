@@ -141,6 +141,8 @@ export type DiagramShortcutId =
   | 'diagram.openStep'
   | 'diagram.moveStepEarlier'
   | 'diagram.moveStepLater'
+  | 'diagram.extendSelectionEarlier'
+  | 'diagram.extendSelectionLater'
   | DiagramAnnotateShortcutId
   | DiagramPathShortcutId
   | DiagramPlacementShortcutId;
@@ -755,6 +757,17 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   diagramShortcut('diagram.moveStepLater', 'Move Step Later', [
     { alt: true, key: 'arrowright' },
     { alt: true, key: 'arrowdown' },
+  ]),
+  // Shift+arrows grow or shrink the selection by one entry, as Finder's do
+  // (`diagram-batch-step-actions.md`, D1). `diagram-place` and `diagram-path`,
+  // ahead of this scope, take them only while they nudge a part or a node.
+  diagramShortcut('diagram.extendSelectionEarlier', 'Extend Selection Earlier', [
+    { shift: true, key: 'arrowleft' },
+    { shift: true, key: 'arrowup' },
+  ]),
+  diagramShortcut('diagram.extendSelectionLater', 'Extend Selection Later', [
+    { shift: true, key: 'arrowright' },
+    { shift: true, key: 'arrowdown' },
   ]),
   // Annotate's tools (D8). Letters a crease-pattern tool also has: the
   // diagram scope is pushed only in the Diagram, never with `crease-pattern`,

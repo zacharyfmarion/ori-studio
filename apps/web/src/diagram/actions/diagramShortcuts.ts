@@ -31,6 +31,8 @@ export interface DiagramKeyState {
   readOnly: boolean;
   /** The step detail is open on the selected step. */
   detailOpen?: boolean;
+  /** The view the Diagram shows: its steps' grid, where several may be selected, or its pages. */
+  view?: 'steps' | 'pages';
   /**
    * The References browser is open (D20): a modal over the steps, whose keys
    * are its own. Escape closes it first.
@@ -69,6 +71,10 @@ export interface DiagramKeyActions {
   select: (stepId: string | null) => void;
   /** Move a step so it lands at a 0-based index. */
   move: (stepId: string, toIndex: number) => void;
+  /** Move several selected entries, each run one place, as the batch menu's Move does. */
+  moveSelection?: (direction: 'earlier' | 'later') => void;
+  /** Grow or shrink the selection by one entry, from its anchor (`extendStepSelection`). */
+  extendSelection?: (direction: 'earlier' | 'later') => void;
   /** Open a step in detail. */
   open: (stepId: string) => void;
   /** Leave the detail for the list. */
@@ -110,6 +116,11 @@ export interface DiagramKeyActions {
  *
  * Enter opens the selected (or focused) step in detail, and declines inside
  * one, where it belongs to whatever control has focus.
+ *
+ * Shift with an arrow grows or shrinks the selection by one entry, in the
+ * Steps view's grid alone: the detail and the Pages view show one step, and
+ * there they decline. Alt with an arrow moves the selection: one entry to the
+ * next place, or each run of several one place.
  */
 export function runDiagramShortcut(
   id: DiagramShortcutId,
@@ -149,15 +160,24 @@ export function runDiagramShortcut(
       // Claimed even when there is nothing to move: Alt+← is the browser's Back
       // on Windows and Linux, and a press meant for a step must not leave the
       // workspace because the step was already first. Only the *selected* step
-      // moves: a move is an edit, and edits act on the selection. With several
-      // selected, a move of one of them is not what the user sees: none moves.
+      // moves: a move is an edit, and edits act on the selection — all of it,
+      // when several are selected.
       const selected = selectedStepId === null ? -1 : stepIds.indexOf(selectedStepId);
-      const several = (state.selectedStepIds?.length ?? 0) > 1;
-      if (selected < 0 || state.readOnly || several) return true;
-      const to = id === 'diagram.moveStepEarlier' ? selected - 1 : selected + 1;
+      if (selected < 0 || state.readOnly) return true;
+      const direction = id === 'diagram.moveStepEarlier' ? 'earlier' : 'later';
+      if ((state.selectedStepIds?.length ?? 0) > 1) {
+        actions.moveSelection?.(direction);
+        return true;
+      }
+      const to = direction === 'earlier' ? selected - 1 : selected + 1;
       if (to >= 0 && to <= last) actions.move(stepIds[selected], to);
       return true;
     }
+    case 'diagram.extendSelectionEarlier':
+    case 'diagram.extendSelectionLater':
+      if (state.detailOpen || state.view === 'pages' || !actions.extendSelection) return false;
+      actions.extendSelection(id === 'diagram.extendSelectionEarlier' ? 'earlier' : 'later');
+      return true;
   }
   return false; // Page placement has its own executor and declines outside Pages.
 }

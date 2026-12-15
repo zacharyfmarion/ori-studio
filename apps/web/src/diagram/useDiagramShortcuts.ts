@@ -8,9 +8,11 @@ import {
   setActiveShortcutViewportSurface,
 } from '../keyboard/shortcutRuntime';
 import type { DiagramShortcutId, ViewportShortcutId } from '../keyboard/shortcuts';
+import { trackDiagramStepsReordered } from '../analytics';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { openDiagramStep } from './useDiagramActions';
+import { runDiagramBatchCommand } from './useDiagramBatchActions';
 import type { WorkspaceState } from '../store/workspaceStore/types';
 import {
   activeAnchorPick,
@@ -53,6 +55,7 @@ function keyState(state: WorkspaceState): DiagramKeyState {
     focusedStepId: focusedStepId(),
     readOnly: state.diagramReadOnly,
     detailOpen: state.diagramDetail !== null,
+    view: state.diagramView,
     browserOpen: state.diagramReferencesBrowser !== null || state.diagramFoldBrowser !== null,
     anchorPick: activeAnchorPick(state) !== null,
     turnModel: isDiagramTurningModel(state),
@@ -99,10 +102,18 @@ function keyActions(state: WorkspaceState): DiagramKeyActions {
     select: state.selectDiagramStep,
     // The detail walks steps only, so its moves name a step's place among the
     // steps; the document places it among the turns as the number field does.
-    move: (stepId, toIndex) =>
-      state.diagramDetail !== null && state.diagram
-        ? state.moveDiagramStep(stepId, indexForStepNumber(state.diagram, stepId, toIndex + 1))
-        : state.moveDiagramStep(stepId, toIndex),
+    move: (stepId, toIndex) => {
+      const moved =
+        state.diagramDetail !== null && state.diagram
+          ? state.moveDiagramStep(stepId, indexForStepNumber(state.diagram, stepId, toIndex + 1))
+          : state.moveDiagramStep(stepId, toIndex);
+      if (moved) trackDiagramStepsReordered('keys', 1, false);
+    },
+    // The batch menu's Move, as the keys press it: counted there.
+    moveSelection: (direction) => {
+      runDiagramBatchCommand(direction === 'earlier' ? 'move-earlier' : 'move-later');
+    },
+    extendSelection: state.extendDiagramSelection,
     open: (stepId) => {
       openDiagramStep(stepId, 'keyboard');
     },
@@ -170,10 +181,11 @@ export function registerDiagramViewCamera(camera: (id: ViewportShortcutId) => bo
  * Two registrations, one per kind of verb, both focus-independent (never a
  * `keydown` listener, AGENTS.md › Panel components):
  * - the `diagram` scope's executor — the arrows, Home and End between steps,
- *   Alt+arrows to move one, Enter to open one — which declines while a control
- *   that uses the key has focus;
+ *   Shift+arrows to grow the selection, Alt+arrows to move it, Enter to open
+ *   one — which declines while a control that uses the key has focus;
  * - the `'diagram'` viewport surface's executor — Escape's cancel ladder, and
- *   Shift+F10 for the selected step's menu. It stays the surface's one owner:
+ *   Shift+F10 for the selected step's menu, or several selected steps' batch
+ *   menu. It stays the surface's one owner:
  *   a view that brings a camera (Pages) registers it here
  *   ({@link registerDiagramViewCamera}), and the camera answers the zoom and
  *   fit keys the ladder leaves.
@@ -222,12 +234,9 @@ export function useDiagramShortcuts(handlers: {
           }
           return runDiagramCancel(keyState(state), keyActions(state));
         case 'viewport.contextMenu': {
+          // At the primary's card: with several selected, their batch menu (D8).
           const stepId = state.diagramSelectedStepId;
-          if (stepId === null || !handlersRef.current.openStepMenu(stepId)) return false;
-          // The menu's verbs act on one step: with several selected, the
-          // selection comes down to it, as a right-click on its card does.
-          if (state.diagramSelectedStepIds.length > 1) state.selectDiagramStep(stepId);
-          return true;
+          return stepId !== null && handlersRef.current.openStepMenu(stepId);
         }
         default:
           // The view's camera, if it has one; the Steps view has none, and

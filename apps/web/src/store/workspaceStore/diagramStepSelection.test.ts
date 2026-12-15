@@ -15,6 +15,7 @@ import {
 import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
 import { useWorkspaceStore } from '../workspaceStore';
 import { hasDeletableDiagramSelection } from './capabilities';
+import { diagramDeleteTarget } from './diagramState';
 
 /**
  * Several steps and turns selected at once in the Diagram, and the verbs that
@@ -170,16 +171,21 @@ describe('a view that shows one step', () => {
     expect(selected()).toEqual({ ids: ['s0'], primary: 's0', anchor: 's0' });
   });
 
-  it('offers Delete for one selected step or turn, and none for several', () => {
+  it('offers Delete for one selected step or turn, and for several, naming them as several', () => {
     install();
-    const deletable = () =>
-      hasDeletableDiagramSelection({ ...state(), activeEditingContext: 'diagram' });
+    const inDiagram = () => ({ ...state(), activeEditingContext: 'diagram' as const });
     state().pressDiagramStep('t1', plain);
-    expect(deletable()).toBe(true);
+    expect(hasDeletableDiagramSelection(inDiagram())).toBe(true);
+    expect(diagramDeleteTarget(inDiagram())).toBe('step');
     state().pressDiagramStep('s2', cmd);
-    expect(deletable()).toBe(false);
+    expect(hasDeletableDiagramSelection(inDiagram())).toBe(true);
+    expect(diagramDeleteTarget(inDiagram())).toBe('steps');
     state().pressDiagramStep('s2', cmd);
-    expect(deletable()).toBe(true);
+    expect(diagramDeleteTarget(inDiagram())).toBe('step');
+    // A diagram that opens read-only offers it for none.
+    state().pressDiagramStep('s2', cmd);
+    useWorkspaceStore.setState({ diagramReadOnly: true });
+    expect(hasDeletableDiagramSelection(inDiagram())).toBe(false);
   });
 });
 

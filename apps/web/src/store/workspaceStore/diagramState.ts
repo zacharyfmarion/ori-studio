@@ -198,13 +198,16 @@ export function anchorPickEndedInPlace(
 
 /**
  * What Delete removes in the Diagram: the node Edit Path has selected, else
- * the selected annotation while annotating, else the selected step — the one
- * answer the menu's reason and every surface that names the key read.
+ * the selected annotation while annotating, else the selected step, or the
+ * several selected — the one answer the menu's reason and every surface that
+ * names the key read.
  */
 export function diagramDeleteTarget(
-  state: Parameters<typeof selectedDiagramPathNode>[0]
-): 'step' | 'annotation' | 'node' {
-  if (!isDiagramAnnotating(state)) return 'step';
+  state: Parameters<typeof selectedDiagramPathNode>[0] &
+    Pick<WorkspaceState, 'diagramSelectedStepIds'>
+): 'step' | 'steps' | 'annotation' | 'node' {
+  if (!isDiagramAnnotating(state))
+    return state.diagramSelectedStepIds.length > 1 ? 'steps' : 'step';
   return selectedDiagramPathNode(state) !== null ? 'node' : 'annotation';
 }
 

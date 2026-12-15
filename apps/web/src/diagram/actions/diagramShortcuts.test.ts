@@ -67,17 +67,56 @@ describe('the Diagram’s step keys', () => {
     expect(run('diagram.moveStepLater', { focusedStepId: 'a' }).move).not.toHaveBeenCalled();
   });
 
-  it('moves none of several selected, the primary alone included, and still claims the key', () => {
-    const several = run('diagram.moveStepLater', {
-      selectedStepId: 'a',
-      selectedStepIds: ['a', 'b'],
-    });
-    expect(several.move).not.toHaveBeenCalled();
-    expect(several.claimed).toBe(true);
+  it('moves several selected together, never the primary alone, and claims the key', () => {
+    const moveSelection = vi.fn();
+    const actions = {
+      select: vi.fn(),
+      move: vi.fn(),
+      open: vi.fn(),
+      close: vi.fn(),
+      moveSelection,
+    };
+    const several = { stepIds: steps, selectedStepId: 'a', selectedStepIds: ['a', 'b'] };
+    expect(
+      runDiagramShortcut('diagram.moveStepLater', { ...several, readOnly: false }, actions)
+    ).toBe(true);
+    expect(moveSelection).toHaveBeenCalledWith('later');
+    expect(actions.move).not.toHaveBeenCalled();
+    // At an edge, or on a diagram that cannot change, claimed all the same.
+    expect(
+      runDiagramShortcut('diagram.moveStepEarlier', { ...several, readOnly: true }, actions)
+    ).toBe(true);
+    expect(moveSelection).toHaveBeenCalledOnce();
     // One selected, as the store names it: moved as ever.
     expect(
       run('diagram.moveStepLater', { selectedStepId: 'a', selectedStepIds: ['a'] }).move
     ).toHaveBeenCalledWith('a', 1);
+  });
+
+  it('grows the selection with Shift and an arrow, in the Steps view’s grid alone', () => {
+    const extendSelection = vi.fn();
+    const actions = {
+      select: vi.fn(),
+      move: vi.fn(),
+      open: vi.fn(),
+      close: vi.fn(),
+      extendSelection,
+    };
+    const state = { stepIds: steps, selectedStepId: 'b', readOnly: false };
+    expect(runDiagramShortcut('diagram.extendSelectionLater', state, actions)).toBe(true);
+    expect(runDiagramShortcut('diagram.extendSelectionEarlier', state, actions)).toBe(true);
+    expect(extendSelection.mock.calls).toEqual([['later'], ['earlier']]);
+    // Read-only too: a selection is no edit.
+    expect(
+      runDiagramShortcut('diagram.extendSelectionLater', { ...state, readOnly: true }, actions)
+    ).toBe(true);
+    // The detail and the Pages view show one step: the keys are left to whatever else wants them.
+    for (const elsewhere of [{ detailOpen: true }, { view: 'pages' as const }]) {
+      expect(
+        runDiagramShortcut('diagram.extendSelectionLater', { ...state, ...elsewhere }, actions)
+      ).toBe(false);
+    }
+    expect(extendSelection).toHaveBeenCalledTimes(3);
   });
 
   it('declines everything when there are no steps', () => {
@@ -91,6 +130,8 @@ describe('the Diagram’s step keys', () => {
       'diagram.openStep',
       'diagram.moveStepEarlier',
       'diagram.moveStepLater',
+      'diagram.extendSelectionEarlier',
+      'diagram.extendSelectionLater',
     ] as const) {
       expect(runDiagramShortcut(id, empty, actions), id).toBe(false);
     }

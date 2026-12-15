@@ -260,11 +260,13 @@ export interface WorkspaceCommands {
   diagram: WorkspaceState['diagram'];
   diagramSelectedStepId: string | null;
   diagramSelectedStepIds: readonly string[];
+  diagramView: WorkspaceState['diagramView'];
   diagramDetail: DiagramDetailMode | null;
   diagramSelectedAnnotationId: string | null;
   diagramAnnotateTool: WorkspaceState['diagramAnnotateTool'];
   diagramSelectedPathNode: WorkspaceState['diagramSelectedPathNode'];
   confirmDeleteDiagramSteps(stepIds: readonly string[]): Promise<boolean>;
+  selectAllDiagramSteps(): void;
   editDiagramAnnotations: WorkspaceState['editDiagramAnnotations'];
 }
 
@@ -771,8 +773,6 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         if (deps.workspace.activeEditingContext === 'diagram') {
           const stepId = deps.workspace.diagramSelectedStepId;
           if (stepId === null) return false;
-          // Several selected: Delete would take one of them only, so it takes none.
-          if (deps.workspace.diagramSelectedStepIds.length > 1) return false;
           // Annotate deletes the selected annotation, and only that: the step
           // it is drawn on is not what the key was pressed at. In Edit Path,
           // the node selected on it, while there is one.
@@ -783,7 +783,12 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
             const edit = deleteKeyEdit(annotationId, selectedDiagramPathNode(deps.workspace));
             return applyAnnotationEdit(deps.workspace, stepId, edit);
           }
-          return deps.workspace.confirmDeleteDiagramSteps([stepId]);
+          // Every entry selected: several are asked about together, as the
+          // batch menu's Delete asks, and go as one undo step.
+          const selected = deps.workspace.diagramSelectedStepIds;
+          return deps.workspace.confirmDeleteDiagramSteps(
+            selected.length > 1 ? selected : [stepId]
+          );
         }
         // *What* to delete is the design kind's answer, asked once. *How* stays
         // here, because each kind's delete is a different store action — but the
@@ -839,6 +844,15 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         }
       }
       case 'edit.selectAll':
+        // The Diagram owns Select All, as it owns Delete: every step and turn
+        // in the Steps view's grid (D1). The Pages view and the step detail
+        // show one step, and select no more.
+        if (deps.workspace.activeEditingContext === 'diagram') {
+          if (deps.workspace.diagramView === 'steps' && deps.workspace.diagramDetail === null) {
+            deps.workspace.selectAllDiagramSteps();
+          }
+          return true;
+        }
         if (
           deps.workspace.activeEditingContext === 'crease-pattern' &&
           deps.workspace.oristudioCpDocument

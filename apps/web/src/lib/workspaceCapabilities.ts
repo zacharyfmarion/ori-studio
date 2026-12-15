@@ -222,9 +222,9 @@ export interface WorkspaceCapabilityInput {
   hasDeletableDiagramSelection: boolean;
   /**
    * What Delete removes in the Diagram: Edit Path's selected node, else the
-   * selected annotation while annotating, else the step.
+   * selected annotation while annotating, else the step, or several.
    */
-  diagramDeleteTarget: 'step' | 'annotation' | 'node';
+  diagramDeleteTarget: 'step' | 'steps' | 'annotation' | 'node';
   /** Whether Copy has an annotation in the Diagram: the one selected while annotating, on any diagram. */
   canCopyDiagramAnnotation: boolean;
   /** Whether Paste has a step to put annotations on: the one open in Annotate, on a diagram that can change. */
@@ -770,7 +770,9 @@ export function getWorkspaceCapabilities(
                 )
               : t('common:capability.selectDiagramAnnotationFirst', 'Select an annotation first')
             : input.hasDeletableDiagramSelection
-              ? t('common:capability.deleteSelectedDiagramStep', 'Delete the selected step')
+              ? input.diagramDeleteTarget === 'steps'
+                ? t('common:capability.deleteSelectedDiagramSteps', 'Delete the selected steps')
+                : t('common:capability.deleteSelectedDiagramStep', 'Delete the selected step')
               : t('common:capability.selectDiagramStepFirst', 'Select a step first')
         : treeMode && !activeCpSurface
           ? t('common:capability.deleteSelectedTreeParts', 'Delete selected tree parts')

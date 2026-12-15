@@ -125,11 +125,13 @@ function createDeps() {
       diagram: null as DiagramDocument | null,
       diagramSelectedStepId: null as string | null,
       diagramSelectedStepIds: [] as readonly string[],
+      diagramView: 'steps' as WorkspaceState['diagramView'],
       diagramDetail: null as 'pose' | 'annotate' | null,
       diagramSelectedAnnotationId: null as string | null,
       diagramAnnotateTool: null as WorkspaceState['diagramAnnotateTool'],
       diagramSelectedPathNode: null as WorkspaceState['diagramSelectedPathNode'],
       confirmDeleteDiagramSteps: vi.fn().mockResolvedValue(true),
+      selectAllDiagramSteps: vi.fn(),
       editDiagramAnnotations: vi.fn().mockReturnValue(true),
     },
     layout: {
@@ -562,7 +564,7 @@ describe('menu actions', () => {
     expect(deps.workspace.deleteSelection).not.toHaveBeenCalled();
   });
 
-  it('routes Delete in the Diagram to the selected step, and never to a tree or crease pattern', async () => {
+  it('routes Delete in the Diagram to the selected steps, and never to a tree or crease pattern', async () => {
     const deps = createDeps();
     deps.workspace.activeEditingContext = 'diagram';
     // Something deletable elsewhere, which Delete in the Diagram must not touch.
@@ -572,20 +574,38 @@ describe('menu actions', () => {
     deps.workspace.diagramSelectedStepId = 'step-2';
     deps.workspace.diagramSelectedStepIds = ['step-2'];
     await expect(handle('edit.delete')).resolves.toBe(true);
-    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledWith(['step-2']);
+    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenLastCalledWith(['step-2']);
 
-    // Several selected: never the primary alone.
+    // Several selected: all of them, asked about together, never the primary alone.
     deps.workspace.diagramSelectedStepIds = ['step-1', 'step-2'];
-    await expect(handle('edit.delete')).resolves.toBe(false);
-    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledOnce();
+    await expect(handle('edit.delete')).resolves.toBe(true);
+    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenLastCalledWith(['step-1', 'step-2']);
 
     deps.workspace.diagramSelectedStepId = null;
     deps.workspace.diagramSelectedStepIds = [];
     await expect(handle('edit.delete')).resolves.toBe(false);
-    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledOnce();
+    expect(deps.workspace.confirmDeleteDiagramSteps).toHaveBeenCalledTimes(2);
     expect(deps.workspace.deleteSelection).not.toHaveBeenCalled();
     expect(deps.workspace.executeOristudioCpCommand).not.toHaveBeenCalled();
     expect(deps.workspace.deleteOristudioBpTreeNode).not.toHaveBeenCalled();
+  });
+
+  it('selects every step and turn in the Diagram’s Steps view, and nothing more in its Pages view or a step’s detail', async () => {
+    const deps = createDeps();
+    deps.workspace.activeEditingContext = 'diagram';
+    const handle = createMenuActionHandler(deps);
+
+    await expect(handle('edit.selectAll')).resolves.toBe(true);
+    expect(deps.workspace.selectAllDiagramSteps).toHaveBeenCalledOnce();
+
+    deps.workspace.diagramView = 'pages';
+    await expect(handle('edit.selectAll')).resolves.toBe(true);
+    deps.workspace.diagramView = 'steps';
+    deps.workspace.diagramDetail = 'annotate';
+    await expect(handle('edit.selectAll')).resolves.toBe(true);
+    expect(deps.workspace.selectAllDiagramSteps).toHaveBeenCalledOnce();
+    // Never the tree's Select All, whose parts are not on screen.
+    expect(deps.workspace.selectAll).not.toHaveBeenCalled();
   });
 
   it('routes Delete in Annotate to the selected annotation, never to its step', async () => {

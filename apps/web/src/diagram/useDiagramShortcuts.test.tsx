@@ -45,6 +45,12 @@ vi.mock('../keyboard/shortcutRuntime', () => ({
   releaseShortcutViewportSurface: () => {},
 }));
 
+const analytics = vi.hoisted(() => ({ trackDiagramStepsReordered: vi.fn() }));
+vi.mock('../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../analytics')>()),
+  ...analytics,
+}));
+
 const state = () => useWorkspaceStore.getState();
 const order = () => state().diagram!.steps.map((entry) => entry.id);
 const OVER = { kind: 'turn-over', axis: 'vertical' } as const;
@@ -110,7 +116,7 @@ describe('moving a step with Alt+arrows past a turn (D22)', () => {
   });
 });
 
-describe('the keys with several entries selected (diagram-batch-step-actions, Wave 1)', () => {
+describe('the keys with several entries selected (diagram-batch-step-actions)', () => {
   /** `first turn second third`, the first two selected, the turn the primary. */
   function twoSelected() {
     const first = state().addDiagramStep()!;
@@ -121,14 +127,31 @@ describe('the keys with several entries selected (diagram-batch-step-actions, Wa
     state().pressDiagramStep(turn, { toggle: false, range: true });
     expect(state().diagramSelectedStepIds).toEqual([first, turn]);
     expect(state().diagramSelectedStepId).toBe(turn);
+    analytics.trackDiagramStepsReordered.mockClear();
     return [first, turn, second, third];
   }
 
-  it('moves none of them with Alt+arrows, the primary included, and claims the keys all the same', () => {
-    const entries = twoSelected();
+  it('moves them all with Alt+arrows, still selected, counted as the keys', () => {
+    const [first, turn, second, third] = twoSelected();
     expect(runtime.diagram!('diagram.moveStepLater')).toBe(true);
+    expect(order()).toEqual([second, first, turn, third]);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledWith('keys', 2, false);
     expect(runtime.diagram!('diagram.moveStepEarlier')).toBe(true);
-    expect(order()).toEqual(entries);
+    // At the start: claimed, and nothing moves.
+    expect(runtime.diagram!('diagram.moveStepEarlier')).toBe(true);
+    expect(order()).toEqual([first, turn, second, third]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledTimes(2);
+  });
+
+  it('grows and shrinks them by one with Shift+arrows, in the Steps view alone', () => {
+    const [first, turn, second] = twoSelected();
+    expect(runtime.diagram!('diagram.extendSelectionLater')).toBe(true);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn, second]);
+    expect(runtime.diagram!('diagram.extendSelectionEarlier')).toBe(true);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+    state().setDiagramView('pages');
+    expect(runtime.diagram!('diagram.extendSelectionLater')).toBe(false);
   });
 
   it('clears them all with Escape', () => {
@@ -138,10 +161,9 @@ describe('the keys with several entries selected (diagram-batch-step-actions, Wa
     expect(state().diagramSelectedStepId).toBeNull();
   });
 
-  it('brings them down to the primary as the menu key opens its menu, and leaves them be when no menu opens', () => {
+  it('opens their menu at the primary with the menu key, keeping them all', () => {
     const [first, turn] = twoSelected();
     expect(runtime.viewport!('viewport.contextMenu')).toBe(false);
-    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
     const opened: string[] = [];
     menu.open = (stepId) => {
       opened.push(stepId);
@@ -149,7 +171,22 @@ describe('the keys with several entries selected (diagram-batch-step-actions, Wa
     };
     expect(runtime.viewport!('viewport.contextMenu')).toBe(true);
     expect(opened).toEqual([turn]);
-    expect(state().diagramSelectedStepIds).toEqual([turn]);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+  });
+});
+
+describe('a step moved by the keys alone', () => {
+  it('is counted as moved by the keys, once it moved', () => {
+    const first = state().addDiagramStep()!;
+    const second = state().addDiagramStep()!;
+    state().selectDiagramStep(first);
+    analytics.trackDiagramStepsReordered.mockClear();
+    runtime.diagram!('diagram.moveStepLater');
+    expect(order()).toEqual([second, first]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledWith('keys', 1, false);
+    // Already last: nothing moved, nothing counted.
+    runtime.diagram!('diagram.moveStepLater');
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledOnce();
   });
 });
 

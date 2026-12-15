@@ -10,13 +10,16 @@ import {
 import { diagramPageMenuItems, diagramStepMenuItems } from './actions/diagramContextMenu';
 import { diagramPageActions } from './pages/repackActions';
 import { addDiagramStep, diagramStepActions } from './useDiagramActions';
+import { diagramBatchActions } from './useDiagramBatchActions';
 
 /**
  * The Diagram's context menu: a card's or a page's step verbs, or Add Step on
  * the space between them — and on a flow page in the Pages view, past its
  * steps, the page's verbs (`diagramPageActions.ts`). A right-click selects
  * the step it lands on first, so the Step pane and the menu are about the
- * same step.
+ * same step — except on a card among several selected, where it keeps them
+ * and opens their batch menu (`diagram-batch-step-actions.md`, D8), the verbs
+ * the Step pane shows them with.
  *
  * The rows are built when the menu opens, from the store as it is then.
  */
@@ -34,16 +37,21 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
 
   const requestStepMenu = useCallback(
     (stepId: string, at: { clientX: number; clientY: number }, source: 'pointer' | 'keyboard') => {
+      // On a card among several selected: their verbs, the set kept (D8).
+      const batch = inSelection(stepId);
       request({
         ...at,
         source,
-        targetKind: 'step',
+        targetKind: batch ? 'selection' : 'step',
         hasSelection: true,
         build: () =>
-          diagramStepMenuItems(diagramStepActions(stepId, t), {
-            overrides: useShortcutStore.getState().overrides,
-            defaultsSource: useShortcutStore.getState().defaultsSource,
-          }),
+          diagramStepMenuItems(
+            batch ? (diagramBatchActions(t, 'menu')?.actions ?? []) : diagramStepActions(stepId, t),
+            {
+              overrides: useShortcutStore.getState().overrides,
+              defaultsSource: useShortcutStore.getState().defaultsSource,
+            }
+          ),
       });
     },
     [request, t]
@@ -56,7 +64,7 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
       const stepId = card?.dataset.stepId;
       const at = { clientX: event.clientX, clientY: event.clientY };
       if (stepId) {
-        useWorkspaceStore.getState().selectDiagramStep(stepId);
+        if (!inSelection(stepId)) useWorkspaceStore.getState().selectDiagramStep(stepId);
         requestStepMenu(stepId, at, 'pointer');
         return;
       }
@@ -101,6 +109,12 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
   );
 
   return { controller, onContextMenu, openStepMenu };
+}
+
+/** Whether `stepId` is one of several entries selected: its menu is theirs. */
+function inSelection(stepId: string): boolean {
+  const ids = useWorkspaceStore.getState().diagramSelectedStepIds;
+  return ids.length > 1 && ids.includes(stepId);
 }
 
 /**
