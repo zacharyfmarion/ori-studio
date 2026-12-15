@@ -295,14 +295,14 @@ describe('writeDiagram / readDiagram', () => {
           .stepsPerPage
       ).toBe(8);
     }
-    // A newer build's 6 columns of 3 rows, its steps per page unsaid: 18, as it meant them, saved as it came and said.
-    const wide = page({ columns: 6, rows: 3 });
-    expect(wide.document.page).toMatchObject({ columns: 5, rows: 3, stepsPerPage: 18 });
+    // A newer build's 24 columns of 1 row, its steps per page unsaid: 24, as it meant them, saved as it came and said.
+    const wide = page({ columns: 24, rows: 1 });
+    expect(wide.document.page).toMatchObject({ columns: 23, rows: 1, stepsPerPage: 24 });
     expect(throughJson(writeDiagram(wide.document)).page).toEqual({
       ...before,
-      columns: 6,
-      rows: 3,
-      stepsPerPage: 18,
+      columns: 24,
+      rows: 1,
+      stepsPerPage: 24,
     });
   });
 
@@ -1591,7 +1591,8 @@ describe('a newer build’s work', () => {
     ['a page size it does not know', { page: { size: 'a3' } }, { page: { size: 'a4' } }],
     ['a page key it does not know', { page: { bleedMm: 3 } }, {}],
     ['a margin past what it reads', { page: { marginMm: 45 } }, { page: { marginMm: 30 } }],
-    ['more columns than it lays out', { page: { columns: 8 } }, { page: { columns: 5 } }],
+    ['more columns than it lays out', { page: { columns: 30 } }, { page: { columns: 23 } }],
+    ['more rows than it lays out', { page: { rows: 21 } }, { page: { rows: 20 } }],
     [
       'page numbers with a field it does not know',
       { page: { pageNumbers: { enabled: true, first: 3, at: 'top' } } },

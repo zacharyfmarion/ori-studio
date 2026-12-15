@@ -19,6 +19,7 @@ import type {
   DiagramPaperSheet,
   DiagramPaperSize,
 } from '../document/diagramDocument';
+import { GRID_PITCH_MM, PAGE_COLUMNS_RANGE, PAGE_ROWS_RANGE } from '../document/pageRanges';
 
 /** Portrait width and height, in mm. */
 export const PRINT_PAPER_MM: Readonly<Record<DiagramNamedPaperSize, DiagramPaperSheet>> = {
@@ -114,5 +115,51 @@ export function paperSideEdit(
   return {
     customSize: { widthMm: Math.min(across, down), heightMm: Math.max(across, down) },
     orientation,
+  };
+}
+
+/** The most columns and rows every sheet offers: A4's, the most a grid took before custom sizes. */
+const GRID_LEAST_LIMITS = { columns: 5, rows: 6 } as const;
+
+/**
+ * The most columns and rows a grid takes on `paper`, as it prints: as many as
+ * fit at A4 portrait's narrowest column and shortest row ({@link
+ * GRID_PITCH_MM}), and never fewer than A4's 5 × 6 — so a tall sheet takes
+ * more rows and a wide one more columns, and no named size offers fewer than
+ * it did.
+ */
+export function gridLimits(paper: Pick<PrintPaper, 'widthMm' | 'heightMm'>): {
+  columns: number;
+  rows: number;
+} {
+  const most = (side: number, pitch: number, least: number, max: number) =>
+    Math.min(max, Math.max(least, Math.floor(side / pitch + 1e-9)));
+  return {
+    columns: most(
+      paper.widthMm,
+      GRID_PITCH_MM.column,
+      GRID_LEAST_LIMITS.columns,
+      PAGE_COLUMNS_RANGE.max
+    ),
+    rows: most(paper.heightMm, GRID_PITCH_MM.row, GRID_LEAST_LIMITS.rows, PAGE_ROWS_RANGE.max),
+  };
+}
+
+/**
+ * `edit`, an edit of the paper — its size, a custom side, its orientation —
+ * with the grid's columns and rows brought down to what the sheet it leaves
+ * offers ({@link gridLimits}), so the Page pane never shows a count past its
+ * stepper's end; as it is where they fit. One edit: one undo step.
+ */
+export function heldToGrid<E extends Partial<DiagramPageSetup>>(
+  page: DiagramPageSetup,
+  edit: E
+): E & Partial<Pick<DiagramPageSetup, 'columns' | 'rows'>> {
+  const next = { ...page, ...edit };
+  const limits = gridLimits(printPaper(next));
+  return {
+    ...edit,
+    ...(next.columns > limits.columns ? { columns: limits.columns } : {}),
+    ...(next.rows > limits.rows ? { rows: limits.rows } : {}),
   };
 }

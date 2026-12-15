@@ -1456,8 +1456,10 @@
       "titleBlock": {
         "creditsCut": "部分信息放不下",
         "fileNoPattern": "上传的文件没有折线",
+        "modelCut": "成品放不下",
         "noModel": "还没有带图的步骤",
         "noPattern": "没有步骤链接到折痕图",
+        "patternCut": "折痕图放不下",
         "stepNoPattern": "第 {{number}} 步没有折痕图",
         "stepNoPicture": "第 {{number}} 步还没有图"
       }

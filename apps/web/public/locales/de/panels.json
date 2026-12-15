@@ -1520,8 +1520,10 @@
       "titleBlock": {
         "creditsCut": "Einige Angaben passen nicht",
         "fileNoPattern": "Die hochgeladene Datei hat keine Falten",
+        "modelCut": "Das Modell passt nicht",
         "noModel": "Noch hat kein Schritt ein Bild",
         "noPattern": "Kein Schritt ist mit einem Faltmuster verknüpft",
+        "patternCut": "Das Faltmuster passt nicht",
         "stepNoPattern": "Schritt {{number}} hat kein Faltmuster",
         "stepNoPicture": "Schritt {{number}} hat noch kein Bild"
       }

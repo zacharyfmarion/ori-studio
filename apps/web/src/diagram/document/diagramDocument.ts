@@ -63,7 +63,11 @@ import { samePageArrangements } from './pageArrangements';
 import {
   FLOW_BANDS_RANGE,
   FLOW_WEIGHT_RANGE,
+  GRID_PITCH_MM,
+  PAGE_COLUMNS_RANGE,
+  PAGE_ROWS_RANGE,
   PAGE_STEPS_RANGE,
+  PAPER_SIDE_MM_RANGE,
   STEPS_PER_PAGE_RANGE,
   TITLE_BLOCK_ART_SIZE_DEFAULTS,
   TITLE_BLOCK_ART_SIZE_RANGE,
@@ -1783,7 +1787,8 @@ export interface DiagramTitleBlockContent {
    */
   bandColor?: string;
   /**
-   * How tall its words stood, mm, as the layout measured them after the author's last edit of them, to half a
+   * How tall its words stood, mm — with the art, where a narrow block stands it under them — as the layout measured
+   * them after the author's last edit of them, to half a
    * millimetre (`pages/titleBlockGeometry.ts`, `titleBlockRoom`; Zach, 2026-10-15: the header reflows): layout,
    * kept as the file says it, so a file opens as it was saved. The flow's block grows to it past its share, up to half
    * the printable height (`grownTitleBlockMm`). Unsaid: the block at its share. Written by the store with the
@@ -1942,20 +1947,17 @@ export type DiagramIdFactory = IdFactory<'diagram' | 'step' | 'turn' | 'annotati
 export const randomDiagramId: DiagramIdFactory = randomId;
 
 export const PAGE_MARGIN_MM_RANGE = { min: 0, max: 30 } as const;
-/**
- * A custom size's side, mm: from a sheet the widest margin leaves 40 mm of
- * to print on, to past A1's long side.
- */
-export const PAPER_SIDE_MM_RANGE = { min: 100, max: 1000 } as const;
-/**
- * A grid page's columns. One since 2026-12-14 (`implementation-plans/diagram-custom-paper-and-one-column.md`):
- * a build before reads a file's one column as a newer build's, shown as two and written back as it came.
- */
-export const PAGE_COLUMNS_RANGE = { min: 1, max: 5 } as const;
-export const PAGE_ROWS_RANGE = { min: 1, max: 6 } as const;
-// How many steps a page holds, by default and by its own count, and the title block's share: a module of their own,
-// for the pagination.
-export { PAGE_STEPS_RANGE, STEPS_PER_PAGE_RANGE, TITLE_BLOCK_SHARE_RANGE };
+// How many steps a page holds, by default and by its own count, the title block's share, a custom size's sides and
+// a grid's columns and rows: a module of their own, for the pagination.
+export {
+  GRID_PITCH_MM,
+  PAGE_COLUMNS_RANGE,
+  PAGE_ROWS_RANGE,
+  PAGE_STEPS_RANGE,
+  PAPER_SIDE_MM_RANGE,
+  STEPS_PER_PAGE_RANGE,
+  TITLE_BLOCK_SHARE_RANGE,
+};
 export const FIRST_PAGE_NUMBER_RANGE = { min: 1, max: 9999 } as const;
 /** The flow band's width, mm: from a thin line to three times the default. */
 export const PATH_WIDTH_MM_RANGE = { min: 4, max: 60 } as const;

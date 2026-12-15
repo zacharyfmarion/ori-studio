@@ -565,6 +565,35 @@ describe('the paper and the grid’s columns (diagram-custom-paper-and-one-colum
     // Ten steps, three rows of one: four pages.
     expect(paginate(stepsOf(state().diagram!), page())).toHaveLength(4);
   });
+
+  it('offers as many rows and columns as the sheet has room for, and brings them down with the sheet in the same undo step (Zach, 2026-12-15)', () => {
+    act(() => radio('Grid').click());
+    const increase = (label: string) =>
+      host!.querySelector<HTMLButtonElement>(`button[aria-label="Increase ${label}"]`)!;
+    const most = (label: string) => {
+      while (!increase(label).disabled) act(() => increase(label).click());
+      return Number(field(label)!.value);
+    };
+    // A4 upright: 5 × 6, as before.
+    expect([most('Columns'), most('Rows')]).toEqual([5, 6]);
+    choose('Custom');
+    type('Height (mm)', '1000');
+    // A metre down has room for twenty rows.
+    expect(most('Rows')).toBe(20);
+    expect(page().rows).toBe(20);
+    // Shortened again, the sheet takes its rows down with it: one undo step, which brings both back.
+    const past = state().diagramHistory.past.length;
+    type('Height (mm)', '300');
+    expect(page()).toMatchObject({ customSize: { widthMm: 210, heightMm: 300 }, rows: 6 });
+    expect(field('Rows')!.value).toBe('6');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    act(() => useWorkspaceStore.getState().undoDiagram());
+    expect(page()).toMatchObject({ customSize: { widthMm: 210, heightMm: 1000 }, rows: 20 });
+    // Turned, the metre runs across: its rows come down to six, and it has room for twenty-three columns.
+    act(() => segment('Orientation', 'Landscape').click());
+    expect(page()).toMatchObject({ orientation: 'landscape', rows: 6 });
+    expect(most('Columns')).toBe(23);
+  });
 });
 
 describe('DiagramPagePanel › the diagram’s title (Zach, 2026-10-15: out of the Diagram’s header)', () => {

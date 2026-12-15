@@ -31,7 +31,7 @@
 import type { SheetStrokeRole, SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
 import type { PaperLineItem, PaperLineRole, PaperScene } from '../../lib/paper/paperScene';
 import type { PageBox } from './pagePlacement';
-import { DESCENT, type LayoutTitleBlock, type TitleBlockLook } from './titleBlockColumn';
+import { wordsFoot, type LayoutTitleBlock, type TitleBlockLook } from './titleBlockColumn';
 import type { PictureAlign, TitleBlockGeometry } from './titleBlockGeometry';
 import {
   isLockedStep,
@@ -299,10 +299,10 @@ export interface ModelRoom {
  * grew stands taller under it), its picture at the box's bottom right.
  */
 export function modelRoom(geometry: TitleBlockGeometry, content: ResolvedTitleBlock): ModelRoom {
-  const { block, artH, model, modelAlign } = geometry;
+  const { artRoom, model, modelAlign } = geometry;
   if (content.pattern.scene) return { box: model, align: modelAlign };
   return {
-    box: { ...model, x: block.x + block.w - model.w, y: block.y + artH - model.h },
+    box: { ...model, x: artRoom.x + artRoom.w - model.w, y: artRoom.y + artRoom.h - model.h },
     align: { x: 1, y: 1 },
   };
 }
@@ -321,6 +321,8 @@ export interface MissingTitleBlockPart {
   number: number | null;
   /** The crease pattern is a file uploaded for it, with no line the block draws. */
   file?: true;
+  /** The pattern or the model is left out for want of room: a narrow block's words leave its art none (`artAt`). */
+  cut?: true;
 }
 
 /** A room of the block where what would print there prints nothing ({@link missingTitleBlockParts}). */
@@ -348,7 +350,8 @@ const CUT_TAG_MM = 5;
 
 /**
  * What of the block prints nothing where it would show, room by room: where
- * the credits are cut; the pattern and the model where they are Auto or a
+ * the credits are cut, and the art of a narrow block whose words leave it no
+ * room; the pattern and the model where they are Auto or a
  * step, and no step gives them — a part set to none is the author's, and is
  * not missing, nor is an empty note or a credit with no value, which are
  * simply not drawn, nor an empty title, which prints nothing (Zach,
@@ -376,10 +379,20 @@ export function missingTitleBlockParts(
   });
   const square: MissingTitleBlockPart[] = [];
   const front: MissingTitleBlockPart[] = [];
-  if (pattern.from !== 'none' && !pattern.scene) square.push(missing(pattern, 'pattern'));
-  if (model.from !== 'none' && !model.step?.picture)
-    (pattern.scene ? front : square).push(missing(model, 'model'));
-  const cut = cutMark(block);
+  const left: MissingTitleBlockPart[] = [];
+  if (geometry.artAt === 'cut') {
+    // Left out for want of room, whatever a step would give: the tag says so.
+    for (const [part, of] of [
+      ['pattern', pattern],
+      ['model', model],
+    ] as const)
+      if (of.from !== 'none') left.push({ part, step: null, number: null, cut: true });
+  } else {
+    if (pattern.from !== 'none' && !pattern.scene) square.push(missing(pattern, 'pattern'));
+    if (model.from !== 'none' && !model.step?.picture)
+      (pattern.scene ? front : square).push(missing(model, 'model'));
+  }
+  const cut = cutMark(block, left);
   return [
     ...(cut ? [cut] : []),
     ...(square.length > 0
@@ -400,15 +413,22 @@ export function missingTitleBlockParts(
 
 /**
  * Where credits are left out for want of room — past half the page, or in a
- * grid's rows — marked by a tag hanging under the block's foot at the
+ * grid's rows — and `art`, the parts of it a narrow block has no room for,
+ * marked by a tag hanging under the block's foot at the
  * column's end, over nothing the block prints, whatever the paper. A note's
  * end cut with "…" is not marked (Zach, 2026-10-15).
  */
-function cutMark(block: LayoutTitleBlock): TitleBlockPlaceholder | null {
+function cutMark(
+  block: LayoutTitleBlock,
+  art: readonly MissingTitleBlockPart[]
+): TitleBlockPlaceholder | null {
   const { column } = block.geometry;
   const { credits } = block;
-  if (!credits || credits.cut === 0) return null;
-  const missing: MissingTitleBlockPart[] = [{ part: 'credits', step: null, number: null }];
+  const missing: MissingTitleBlockPart[] = [
+    ...(credits && credits.cut > 0 ? [{ part: 'credits' as const, step: null, number: null }] : []),
+    ...art,
+  ];
+  if (missing.length === 0) return null;
   return {
     room: 'cut',
     key: 'cut',
@@ -431,7 +451,7 @@ function squareMark(block: LayoutTitleBlock, inSquare: PageBox | null): PageBox 
   const beside = { ...square, w: Math.max(0, inSquare.x - square.x) };
   const strip = above.w * above.h >= beside.w * beside.h ? above : beside;
   if (Math.min(strip.w, strip.h) >= MARK_ROOM_MM) return strip;
-  const top = columnFoot(block);
+  const top = wordsFoot(block);
   const under = leftOf(
     { x: column.x, y: top, w: column.w, h: column.y + column.h - top },
     inSquare
@@ -444,17 +464,4 @@ function leftOf(box: PageBox, other: PageBox | null): PageBox {
   const meet =
     other && other.y < box.y + box.h && other.y + other.h > box.y && other.x < box.x + box.w;
   return meet ? { ...box, w: Math.max(0, other.x - box.x) } : box;
-}
-
-/** How far down the column what it prints reaches: the band, the credits and the note. */
-function columnFoot(block: LayoutTitleBlock): number {
-  const { band, credits, note } = block;
-  const feet = [band.y + band.h];
-  const lastRow = credits?.columns.at(-1);
-  if (lastRow && credits) feet.push(lastRow.valueBaseline + DESCENT * credits.valueSizeMm);
-  if (note && note.lines.length > 0)
-    feet.push(
-      note.firstBaseline + (note.lines.length - 1) * note.leadingMm + DESCENT * note.sizeMm
-    );
-  return Math.max(...feet);
 }

@@ -402,9 +402,10 @@ describe('step and document fields', () => {
 describe('page setup', () => {
   it('clamps every field to its range and keeps the rest', () => {
     const { diagram } = diagramWith(0);
-    const next = setPageSetup(diagram, { columns: 9, rows: 0, marginMm: -4, stepsPerPage: 40 });
+    const next = setPageSetup(diagram, { columns: 30, rows: 0, marginMm: -4, stepsPerPage: 40 });
     expect(next.page).toMatchObject({
-      columns: 5,
+      // As many as the widest custom sheet offers: the Page pane offers what the sheet does (`gridLimits`).
+      columns: 23,
       rows: 1,
       marginMm: 0,
       size: 'a4',

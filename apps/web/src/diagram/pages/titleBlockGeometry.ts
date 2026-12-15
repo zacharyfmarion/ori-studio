@@ -26,6 +26,13 @@
  * its words are measured again across it (`titleBlockWordsKey`). The same on
  * a left page and a right one.
  *
+ * On narrow paper (Zach, 2026-12-15: "if i make the paper really narrow, the
+ * header looks bad ... make it responsive somehow") the art gives way to the
+ * words: it is drawn smaller, so the column keeps {@link COLUMN_BESIDE_ART_MM};
+ * where that would leave it under {@link ART_LEAST_MM}, the words run the
+ * block's whole width and the art stands under them, in the room their foot
+ * leaves (`setTitleBlock`), or is left out where that is too little.
+ *
  * Pure.
  */
 import type { DiagramPageSetup } from '../document/diagramDocument';
@@ -35,14 +42,27 @@ import { blockRows, hasTitleBlock } from './pagePlan';
 import { printPaper } from './printPaper';
 import {
   HEADER_GAP_MM,
+  setTitleBlock,
   titleBlockLookOf,
   titleBlockTextMm,
+  wordsFoot,
   type DiagramTitles,
+  type LayoutTitleBlock,
   type TitleBlockLook,
 } from './titleBlockColumn';
 
 /** Neither the crease pattern's square nor the model's box is wider than this share of the band: a grid of two rows gives the band half the page. */
 const ART_WIDTH_SHARE = 0.45;
+/**
+ * The narrowest the words' column stands beside the art, mm: where the art at its size would leave it less, the art
+ * is drawn narrower. No named size's block at the default margin comes near it: A5's column is 87 mm.
+ */
+export const COLUMN_BESIDE_ART_MM = 60;
+/**
+ * The smallest the art is drawn, mm: beside the words, where a column of {@link COLUMN_BESIDE_ART_MM} would leave it
+ * less, it stands under them instead; under them, where their foot leaves it less room, it is left out.
+ */
+export const ART_LEAST_MM = 20;
 /** The model's box: at most this many times as wide as tall (J1b's crane is 1.1). */
 const MODEL_ASPECT = 1.1;
 /** Where the pattern's lower-left corner stands in the model's box, as shares of it from its top left: J1b's. */
@@ -91,10 +111,22 @@ export interface TitleBlockGeometry extends TitleBlockBand {
   modelAlign: PictureAlign;
   /**
    * The text column: from the left margin to {@link HEADER_GAP_MM} short of the pattern as its size says, as tall as
-   * the band; to the right margin where the block has no art ({@link TitleBlockLook.art}). The model's size never
-   * moves it: the model is drawn on top of it where they meet.
+   * the band; to the right margin where the block has no art ({@link TitleBlockLook.art}), or its art stands under
+   * the words. The model's size never moves it: the model is drawn on top of it where they meet.
    */
   column: PageBox;
+  /**
+   * Where the art stands: `beside` the column, at the band's top right; `under` it, where the block is too narrow
+   * for both side by side — the words across the whole block, the art in the room their foot leaves
+   * (`setTitleBlock`); `cut` where that room is under {@link ART_LEAST_MM}: none is drawn, and the Pages view says so.
+   */
+  artAt: 'beside' | 'under' | 'cut';
+  /**
+   * The room the art is fitted in, its sizes shares of its height: beside the words, the band's share at its top
+   * ({@link TitleBlockBand.artH}); under them, the room under their foot, as tall as the art is drawn — none where
+   * it is cut.
+   */
+  artRoom: PageBox;
 }
 
 /**
@@ -125,41 +157,116 @@ export function grownTitleBlockBand(band: TitleBlockBand, heightMm: number | nul
 
 /**
  * The parts of a band at `look`'s sizes, as {@link fittedArtSizes} draws them: the
- * pattern's square, `patternSize` of the band's share ({@link
- * TitleBlockBand.artH}) on a side, its top on the band's and its right on the
- * margin; the model's box, `modelSize` of it tall and at most {@link
- * MODEL_ASPECT} as wide, standing on the pattern's lower-left corner — the
- * corner {@link MODEL_ANCHOR} into it, or as near that as keeps the box in
- * the share's room; and the text column, the block's height, to
+ * art in the band's share ({@link TitleBlockBand.artH}, {@link artIn}), no
+ * wider than {@link ART_WIDTH_SHARE} of the band nor than leaves the column
+ * {@link COLUMN_BESIDE_ART_MM}; and the text column, the block's height, to
  * {@link HEADER_GAP_MM} short of the pattern as `sizes` says it. Where a
  * pair the sliders do not offer draws the pattern smaller, the column still
  * ends at the pattern said, so that nothing of the model's moves a word.
  * Where the block has no art, the column is the block's width: the pattern's
  * and the model's boxes are where they would stand, and nothing is drawn in
- * them.
+ * them. Where the column would leave the art under {@link ART_LEAST_MM}, the
+ * column is the block's width and the art stands under the words, where
+ * `setTitleBlock` puts it ({@link artUnder}).
  */
 export function titleBlockParts(
   band: TitleBlockBand,
   { sizes, art }: Pick<TitleBlockLook, 'sizes' | 'art'>
 ): TitleBlockGeometry {
   const { block, artH } = band;
-  const foot = block.y + artH;
   const end = block.x + block.w;
-  const widest = block.w * ART_WIDTH_SHARE;
-  const square = (share: number) => Math.min(share * artH, widest);
+  const whole = { x: block.x, y: block.y, w: block.w, h: block.h };
+  const share = { x: block.x, y: block.y, w: block.w, h: artH };
+  // With no art, its boxes stand where they would at its share of the band, and nothing is drawn in them.
+  const widest = art
+    ? Math.min(block.w * ART_WIDTH_SHARE, block.w - COLUMN_BESIDE_ART_MM - HEADER_GAP_MM)
+    : block.w * ART_WIDTH_SHARE;
+  // Placed for now at the block's top: `setTitleBlock` puts it under the words once they are set.
+  if (art && widest < ART_LEAST_MM) return artUnder({ ...band, column: whole }, block.y, sizes);
+  const columnEnd = art ? end - Math.min(sizes.patternSize * artH, widest) - HEADER_GAP_MM : end;
+  return {
+    ...band,
+    ...artIn(share, sizes, widest),
+    column: { ...whole, w: Math.max(0, columnEnd - block.x) },
+    artAt: 'beside',
+    artRoom: share,
+  };
+}
+
+/**
+ * The art of a block too narrow for it beside the words, under them: their
+ * foot at `wordsFoot`, the art {@link HEADER_GAP_MM} under it in a room as
+ * tall as the band's share, the room left in the block, or the block's width,
+ * whichever is least ({@link artIn}, at the block's right); cut where that is
+ * under {@link ART_LEAST_MM}.
+ */
+export function artUnder(
+  geometry: TitleBlockBand & Pick<TitleBlockGeometry, 'column'>,
+  wordsFoot: number,
+  sizes: TitleBlockSizes
+): TitleBlockGeometry {
+  const { block, artH } = geometry;
+  const top = wordsFoot + HEADER_GAP_MM;
+  const side = Math.min(artH, block.y + block.h - top, block.w);
+  const room = { x: block.x, y: top, w: block.w, h: Math.max(0, side) };
+  if (side < ART_LEAST_MM) {
+    const none = { x: block.x + block.w, y: top, w: 0, h: 0 };
+    return {
+      ...geometry,
+      pattern: none,
+      model: none,
+      modelAlign: { x: 0, y: 0 },
+      artAt: 'cut',
+      artRoom: { ...room, h: 0 },
+    };
+  }
+  return { ...geometry, ...artIn(room, sizes, block.w), artAt: 'under', artRoom: room };
+}
+
+/**
+ * The art in `room`, at `sizes`' shares of its height as {@link fittedArtSizes}
+ * draws them: the pattern's square, `patternSize` of it on a side, its top on
+ * the room's and its right on the room's; the model's box, `modelSize` of it
+ * tall and at most {@link MODEL_ASPECT} times as wide, standing on the
+ * pattern's lower-left corner — the corner {@link MODEL_ANCHOR} into it, or
+ * as near that as keeps the box in the room. Neither wider than `widest`.
+ */
+function artIn(
+  room: PageBox,
+  sizes: TitleBlockSizes,
+  widest: number
+): Pick<TitleBlockGeometry, 'pattern' | 'model' | 'modelAlign'> {
+  const foot = room.y + room.h;
+  const end = room.x + room.w;
   const { modelSize, patternSize } = fittedArtSizes(sizes);
-  const side = square(patternSize);
-  const pattern = { x: end - side, y: block.y, w: side, h: side };
+  const side = Math.max(0, Math.min(patternSize * room.h, widest));
+  const pattern = { x: end - side, y: room.y, w: side, h: side };
   const corner = { x: pattern.x, y: pattern.y + side };
-  const h = modelSize * artH;
-  const w = Math.min(h * MODEL_ASPECT, widest);
-  const x = clamp(corner.x - MODEL_ANCHOR.x * w, block.x, end - w);
-  const y = clamp(corner.y - MODEL_ANCHOR.y * h, block.y, foot - h);
+  const h = modelSize * room.h;
+  const w = Math.max(0, Math.min(h * MODEL_ASPECT, widest));
+  const x = clamp(corner.x - MODEL_ANCHOR.x * w, room.x, end - w);
+  const y = clamp(corner.y - MODEL_ANCHOR.y * h, room.y, foot - h);
   const model = { x, y, w, h };
   const modelAlign = { x: (corner.x - x) / w, y: (corner.y - y) / h };
-  const columnEnd = art ? end - square(sizes.patternSize) - HEADER_GAP_MM : end;
-  const column = { x: block.x, y: block.y, w: Math.max(0, columnEnd - block.x), h: block.h };
-  return { ...band, pattern, model, modelAlign, column };
+  return { pattern, model, modelAlign };
+}
+
+/**
+ * The block as the first page prints it, in `band`: its parts ({@link titleBlockParts}) with its words set in them
+ * (`setTitleBlock`), and where the block is too narrow for its art beside the words, the art under them
+ * ({@link artUnder}).
+ */
+export function layoutTitleBlock(
+  band: TitleBlockBand,
+  titles: DiagramTitles,
+  setter: TextSetter
+): LayoutTitleBlock {
+  const look = titleBlockLookOf(titles);
+  const parts = titleBlockParts(band, look);
+  const set = setTitleBlock(parts, titles, setter);
+  return parts.artAt === 'beside'
+    ? set
+    : { ...set, geometry: artUnder(parts, wordsFoot(set), look.sizes) };
 }
 
 /** The steps the room for the block's words is measured to: an edit of them that moves it less re-packs nothing. */
@@ -169,18 +276,19 @@ export const TITLE_BLOCK_ROOM_STEP_MM = 0.5;
  * The room the block's words need in `band` at J1b's sizes (`titleBlockTextMm`), up to the next half millimetre:
  * what the store keeps after an edit of them (`DiagramTitleBlockContent.room`), and what the flow's block grows to
  * past its share (`grownTitleBlockMm`). Read across the column the band's share leaves, which its growing never
- * changes: the art keeps its size. With no art, across the whole block.
+ * changes: the art keeps its size. With no art, across the whole block. Where the art stands under the words
+ * ({@link artUnder}), the room holds it too, as large as it is drawn there with room to spare, so that the flow's
+ * block grows for it as for them.
  */
 export function titleBlockRoom(
   band: TitleBlockBand,
   titles: DiagramTitles,
   setter: TextSetter
 ): number {
-  const { column } = titleBlockParts(band, titleBlockLookOf(titles));
-  return (
-    Math.ceil(titleBlockTextMm(column, titles, setter) / TITLE_BLOCK_ROOM_STEP_MM - 1e-9) *
-    TITLE_BLOCK_ROOM_STEP_MM
-  );
+  const { column, artAt, block, artH } = titleBlockParts(band, titleBlockLookOf(titles));
+  const words = titleBlockTextMm(column, titles, setter);
+  const art = artAt === 'beside' ? 0 : HEADER_GAP_MM + Math.min(artH, block.w);
+  return Math.ceil((words + art) / TITLE_BLOCK_ROOM_STEP_MM - 1e-9) * TITLE_BLOCK_ROOM_STEP_MM;
 }
 
 /**

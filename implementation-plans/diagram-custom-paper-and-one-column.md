@@ -13,6 +13,14 @@ Diagram's Page pane:
 Neither may move a page of a diagram already saved, in this build or an older
 one that opens a file this build wrote.
 
+Then, from QA on the first build (2026-12-15):
+
+3. **A grid's rows stop at 6 however tall the sheet** ("doesn't really make
+   sense if you have really really tall custom paper"). The limits were
+   A4's.
+4. **On narrow paper the header looks bad**: the title cut to "Dragon
+   Precreas…", the model over the band, the note cut. Make it responsive.
+
 ## Approach
 
 ### One column
@@ -74,6 +82,44 @@ stand under Size, above Orientation; nothing above them moves when they
 appear. The export dialog's one-line summary says "Custom", and its preview
 line already says the sheet's millimetres.
 
+### Columns and rows the sheet has room for
+
+The steppers offer as many as fit at A4 portrait's narrowest column and
+shortest row (42 × 49.5 mm, `GRID_PITCH_MM`), never fewer than A4's 5 × 6
+(`gridLimits`): every named size upright still offers 5 × 6, A4 turned offers
+7 columns, a metre-tall strip 20 rows, and the largest sheet 23 × 20 — the
+ranges' new ends, which the file reads as before (a count past them is a
+newer build's). The ranges live in `pageRanges.ts`, beside the custom
+sides', so the pagination reads them without the document model.
+
+An edit of the paper — a size, a custom side, the orientation — brings the
+counts down to what the new sheet offers in the same undo step
+(`heldToGrid`), so the pane never shows a count past its stepper's end. A
+count typed into a file past the sheet's offer is laid out as it says; the
+steppers bring it down.
+
+### The title block on narrow paper
+
+The art gives way to the words, in three steps (`titleBlockParts`):
+
+1. **Beside, as before**, while the column it leaves is at least 60 mm
+   (`COLUMN_BESIDE_ART_MM`). Every named size at every margin, both ways
+   up, stays here; at the default margin nothing changes at all. A5 with a
+   margin past 16 mm is the one named case where step 2 can bind.
+2. **Beside, narrower**: the art is drawn no wider than keeps the column at
+   60 mm, while that leaves it at least 20 mm (`ART_LEAST_MM`): sheets about
+   108–140 mm across at the default margin.
+3. **Under the words**: narrower still, the words run the block's whole
+   width — the title whole at its full size, the credits in one row — and
+   the art stands under their foot, at the block's right, as large as the
+   band's share, the room left, or the block's width allow (`artUnder`, set
+   after the words in `layoutTitleBlock`). The flow's block grows for it as
+   it grows for the words (`titleBlockRoom` holds it, up to half the page).
+   A grid's block keeps its whole rows, so where the words leave the art
+   under 20 mm it is left out, prints exactly as a block with no art, and
+   the Pages view's cut tag says "The crease pattern doesn't fit" / "The
+   model doesn't fit".
+
 ### The Pages view frames the sheet its pages are laid out on
 
 The view framed new paper when the page setup changed, but the pages lay out
@@ -107,7 +153,17 @@ own: it is the Columns stepper's existing `columns` count.
 - `apps/web/src/diagram/pages/usePagesView.ts` — the view's key, from the
   laid-out sheet.
 - `apps/web/src/analytics/` and `docs/analytics.md`.
-- Locales: three new keys in `panels`, all 8 languages.
+- `apps/web/src/diagram/document/pageRanges.ts` — the sides', columns' and
+  rows' ranges and the grid's pitch.
+- `apps/web/src/diagram/pages/` — `printPaper.ts` (`gridLimits`,
+  `heldToGrid`), `titleBlockGeometry.ts` (the three arrangements,
+  `layoutTitleBlock`, the room), `titleBlockColumn.ts` (`wordsFoot`),
+  `titleBlockContent.ts` (the art's room, the cut tag),
+  `composeDiagramPage.ts`, `diagramPages.ts`, `diagramPageLayout.ts`.
+- `apps/web/src/components/diagram/DiagramTitleBlockOverlay.tsx` — the tag's
+  words.
+- Locales: three new keys in `panels`, then two more for the cut art, all 8
+  languages.
 - `implementation-plans/diagram-workspace.md` — the file contract's page line.
 
 ## Checklist
@@ -123,3 +179,6 @@ own: it is the Columns stepper's existing `columns` count.
 - [x] Lint, typecheck, the relevant vitest directories; `npm run diagram-corpus`
 - [x] The Pages view frames the laid-out sheet, tested; a custom sheet's PDF page size through the real writer
 - [x] Browser: a one-column grid page, a custom sheet, the export dialog's paper line, the view framed on each sheet
+- [x] QA round 1: the grid's columns and rows scale with the sheet (`gridLimits`), paper edits bring them down in the same undo step; tested in the pane
+- [x] QA round 1: the title block on narrow paper — column held at 60 mm, then the art under the words, grown for in the flow, left out and tagged on a grid; named sizes unchanged, tested
+- [x] QA round 1: i18n for the two cut-art reasons; the audit renders before and after; browser check on 100 × 1000 and 100 × 300

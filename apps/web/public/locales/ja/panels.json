@@ -1456,8 +1456,10 @@
       "titleBlock": {
         "creditsCut": "入りきらないクレジットがあります",
         "fileNoPattern": "アップロードしたファイルには折り線がありません",
+        "modelCut": "完成形が入りきりません",
         "noModel": "図のあるステップがまだありません",
         "noPattern": "展開図にリンクしたステップがありません",
+        "patternCut": "展開図が入りきりません",
         "stepNoPattern": "ステップ {{number}} には展開図がありません",
         "stepNoPicture": "ステップ {{number}} にはまだ図がありません"
       }

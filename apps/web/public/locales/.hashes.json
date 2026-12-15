@@ -7436,7 +7436,9 @@
     "panels:diagram.pagePane.stepNumbersInk": "995af8a06147",
     "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
+    "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14875,7 +14877,9 @@
     "panels:diagram.pagePane.stepNumbersInk": "995af8a06147",
     "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
+    "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22316,7 +22320,9 @@
     "panels:diagram.pagePane.stepNumbersInk": "995af8a06147",
     "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
+    "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29303,7 +29309,9 @@
     "panels:diagram.pagePane.stepNumbersInk": "995af8a06147",
     "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
+    "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36290,7 +36298,9 @@
     "panels:diagram.pagePane.stepNumbersInk": "995af8a06147",
     "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
+    "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43729,7 +43739,9 @@
     "panels:diagram.pagePane.stepNumbersInk": "995af8a06147",
     "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
+    "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -51168,7 +51180,9 @@
     "panels:diagram.pagePane.stepNumbersInk": "995af8a06147",
     "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
+    "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -58155,6 +58169,8 @@
     "panels:diagram.pagePane.stepNumbersInk": "995af8a06147",
     "panels:diagram.pose.copyViewApplySpreadHint": "8f9b02a8b7ec",
     "tools:diagram.extendSelectionEarlier": "1826b9861198",
-    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc"
+    "tools:diagram.extendSelectionLater": "9e3c5d74a0bc",
+    "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
+    "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92"
   }
 }

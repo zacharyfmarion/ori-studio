@@ -305,6 +305,19 @@ export function setTitleBlock(
   };
 }
 
+/** How far down the column what it prints reaches: the band, the credits and the note. */
+export function wordsFoot(block: Pick<LayoutTitleBlock, 'band' | 'credits' | 'note'>): number {
+  const { band, credits, note } = block;
+  const feet = [band.y + band.h];
+  const lastRow = credits?.columns.at(-1);
+  if (lastRow && credits) feet.push(lastRow.valueBaseline + DESCENT * credits.valueSizeMm);
+  if (note && note.lines.length > 0)
+    feet.push(
+      note.firstBaseline + (note.lines.length - 1) * note.leadingMm + DESCENT * note.sizeMm
+    );
+  return Math.max(...feet);
+}
+
 /**
  * How tall the header's words stand at J1b's sizes, the scale 1, in `column`'s width: the subtitle's row, the
  * band, every row of credits and the whole note, with the rooms between them — what the flow's block grows to where

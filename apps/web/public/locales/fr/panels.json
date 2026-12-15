@@ -1584,8 +1584,10 @@
       "titleBlock": {
         "creditsCut": "Certains crédits ne tiennent pas",
         "fileNoPattern": "Le fichier importé n’a pas de plis",
+        "modelCut": "Le modèle ne tient pas",
         "noModel": "Aucune étape n’a encore d’image",
         "noPattern": "Aucune étape n’est liée à un patron de plis",
+        "patternCut": "Le patron de plis ne tient pas",
         "stepNoPattern": "L’étape {{number}} n’a pas de patron de plis",
         "stepNoPicture": "L’étape {{number}} n’a pas encore d’image"
       }

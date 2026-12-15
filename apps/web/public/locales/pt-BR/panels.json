@@ -1584,8 +1584,10 @@
       "titleBlock": {
         "creditsCut": "Alguns créditos não cabem",
         "fileNoPattern": "O arquivo enviado não tem dobras",
+        "modelCut": "O modelo não cabe",
         "noModel": "Nenhum passo tem imagem ainda",
         "noPattern": "Nenhum passo está vinculado a um padrão de vincos",
+        "patternCut": "O padrão de vincos não cabe",
         "stepNoPattern": "O passo {{number}} não tem padrão de vincos",
         "stepNoPicture": "O passo {{number}} ainda não tem imagem"
       }

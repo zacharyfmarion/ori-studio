@@ -1760,7 +1760,8 @@ on its next save.
   whole under every size, unsaid A4's 210 × 297; a side past its range or a
   field it has no name for is a newer build's), `orientation`,
   `marginMm` (0–30), `layout` (`grid`/`flow`; unsaid reads as the grid),
-  `columns` (1–5; 2–5 until 2026-12-14), `rows` (1–6), `stepsPerPage` (2–30, the flow's default
+  `columns` (1–23; 2–5 until 2026-12-14), `rows` (1–20; 1–6 until 2026-12-15 — the Page pane
+  offers as many as the sheet has room for, never fewer than 5 × 6), `stepsPerPage` (2–30, the flow's default
   count of a page; unsaid reads `columns × rows` — the columns and rows the
   file says, a newer build's past their ranges included), `showPath`,
   `pathWidthMm` (4–60; unsaid 20), `pathColor` (`#rrggbb`; unsaid

@@ -1520,8 +1520,10 @@
       "titleBlock": {
         "creditsCut": "Some credits don’t fit",
         "fileNoPattern": "The uploaded file has no folds",
+        "modelCut": "The model doesn’t fit",
         "noModel": "No step has a picture yet",
         "noPattern": "No step is linked to a crease pattern",
+        "patternCut": "The crease pattern doesn’t fit",
         "stepNoPattern": "Step {{number}} has no crease pattern",
         "stepNoPicture": "Step {{number}} has no picture yet"
       }

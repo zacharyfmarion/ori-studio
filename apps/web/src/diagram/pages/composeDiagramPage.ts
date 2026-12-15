@@ -340,7 +340,9 @@ function titleBlockElements(
         count
       )
     );
-  if (input.titleBlock) elements.push(...titleBlockArt(geometry, input.titleBlock, input, count));
+  // A narrow block whose words leave its art no room draws none (`artAt`).
+  if (input.titleBlock && geometry.artAt !== 'cut')
+    elements.push(...titleBlockArt(geometry, input.titleBlock, input, count));
   return elements;
 }
 

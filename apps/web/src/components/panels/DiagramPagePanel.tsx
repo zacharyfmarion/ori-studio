@@ -136,9 +136,7 @@ export function DiagramPagePanel() {
               { id: 'portrait', label: orientationLabel('portrait', t) },
               { id: 'landscape', label: orientationLabel('landscape', t) },
             ]}
-            onChange={(orientation) =>
-              setPage({ orientation: orientation as DiagramPageOrientation }, 'orientation')
-            }
+            onChange={(orientation) => setup.setOrientation(orientation as DiagramPageOrientation)}
           />
           <NumberRow
             // The unit in the label, not after the field: the stepper with a
@@ -218,7 +216,7 @@ export function DiagramPagePanel() {
                 label={t('panels:diagram.pagePane.columns', 'Columns')}
                 value={page.columns}
                 min={PAGE_COLUMNS_RANGE.min}
-                max={PAGE_COLUMNS_RANGE.max}
+                max={setup.gridLimits.columns}
                 step={1}
                 disabled={readOnly}
                 onCommit={(columns) => setPage({ columns }, 'columns')}
@@ -227,7 +225,7 @@ export function DiagramPagePanel() {
                 label={t('panels:diagram.pagePane.rows', 'Rows')}
                 value={page.rows}
                 min={PAGE_ROWS_RANGE.min}
-                max={PAGE_ROWS_RANGE.max}
+                max={setup.gridLimits.rows}
                 step={1}
                 disabled={readOnly}
                 onCommit={(rows) => setPage({ rows }, 'rows')}

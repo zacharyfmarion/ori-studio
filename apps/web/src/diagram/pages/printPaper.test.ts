@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PAGE_SETUP, type DiagramPageSetup } from '../document/diagramDocument';
-import { paperSheet, paperSideEdit, paperSizeEdit, printPaper, sheetSize } from './printPaper';
+import {
+  DEFAULT_PAGE_SETUP,
+  PAGE_COLUMNS_RANGE,
+  PAGE_ROWS_RANGE,
+  type DiagramPageSetup,
+} from '../document/diagramDocument';
+import {
+  gridLimits,
+  heldToGrid,
+  paperSheet,
+  paperSideEdit,
+  paperSizeEdit,
+  printPaper,
+  sheetSize,
+} from './printPaper';
 
 /** A page setup on a custom sheet `widthMm` × `heightMm`, said in that order. */
 const custom = (
@@ -116,5 +129,40 @@ describe('typing a custom side', () => {
       const across = printPaper(page).heightMm;
       expect(paperSideEdit(page, 'width', across).orientation).toBe(orientation);
     }
+  });
+});
+
+describe('the grid’s columns and rows', () => {
+  const limitsOf = (page: DiagramPageSetup) => gridLimits(printPaper(page));
+
+  it('offers A4 portrait’s 5 × 6 on every named size portrait, and never fewer', () => {
+    for (const size of ['a4', 'a5', 'letter'] as const)
+      expect(limitsOf({ ...DEFAULT_PAGE_SETUP, size })).toEqual({ columns: 5, rows: 6 });
+    expect(limitsOf(custom(100, 100))).toEqual({ columns: 5, rows: 6 });
+  });
+
+  it('offers as many as fit at A4 portrait’s column and row, on a sheet that has room for more', () => {
+    // A4 turned: 297 across gives seven of A4's 42 mm columns.
+    expect(limitsOf({ ...DEFAULT_PAGE_SETUP, orientation: 'landscape' }).columns).toBe(7);
+    // Bodo's tall strip: a metre down gives twenty of A4's 49.5 mm rows.
+    expect(limitsOf(custom(100, 1000))).toEqual({ columns: 5, rows: 20 });
+    // The largest sheet offers the range's ends.
+    expect(limitsOf(custom(1000, 1000))).toEqual({
+      columns: PAGE_COLUMNS_RANGE.max,
+      rows: PAGE_ROWS_RANGE.max,
+    });
+  });
+
+  it('brings the counts down to what a new sheet offers, and leaves counts that fit as they are', () => {
+    const tall = custom(100, 1000, { layout: 'grid', columns: 1, rows: 20 });
+    expect(heldToGrid(tall, paperSideEdit(tall, 'height', 300))).toMatchObject({ rows: 6 });
+    expect(heldToGrid(tall, paperSizeEdit(tall, 'a4'))).toMatchObject({ size: 'a4', rows: 6 });
+    // Turned, the metre runs across: the rows come down to six, the column stays.
+    const turned = heldToGrid(tall, { orientation: 'landscape' });
+    expect(turned).toEqual({ orientation: 'landscape', rows: 6 });
+    // Counts the new sheet offers are left out of the edit.
+    expect(heldToGrid(tall, paperSideEdit(tall, 'width', 200))).not.toHaveProperty('rows');
+    const wide = custom(1000, 1000, { layout: 'grid', columns: 12, rows: 3 });
+    expect(heldToGrid(wide, paperSideEdit(wide, 'width', 300))).toMatchObject({ columns: 7 });
   });
 });
