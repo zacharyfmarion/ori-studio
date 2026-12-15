@@ -37,12 +37,20 @@ describe('pressStep', () => {
     expect(press(NO_STEP_SELECTION, 's2', toggle)).toEqual(singleStepSelection('s2'));
   });
 
-  it('takes an entry away with Cmd: the anchor moves to it, and the last still selected takes a primary’s place', () => {
+  it('takes an entry away with Cmd: the anchor moves to it, and the one still selected nearest it takes a primary’s place', () => {
     const three: StepSelection = { ids: ['s1', 's3', 's5'], primary: 's3', anchor: 's3' };
     // Not the primary: it stays.
     expect(press(three, 's5', toggle)).toEqual({ ids: ['s1', 's3'], primary: 's3', anchor: 's5' });
-    // The primary: the last entry still selected takes its place.
+    // The primary: the entry still selected nearest it takes its place, the later of two as near.
     expect(press(three, 's3', toggle)).toEqual({ ids: ['s1', 's5'], primary: 's5', anchor: 's3' });
+    const spread: StepSelection = { ids: ['s1', 's2', 's3', 's6'], primary: 's2', anchor: 's2' };
+    expect(press(spread, 's2', toggle)).toEqual({
+      ids: ['s1', 's3', 's6'],
+      primary: 's3',
+      anchor: 's2',
+    });
+    const last: StepSelection = { ids: ['s1', 's5', 's6'], primary: 's6', anchor: 's6' };
+    expect(press(last, 's6', toggle).primary).toBe('s5');
     // The only one: nothing is selected, and a Shift range still reaches from it.
     const none = press(singleStepSelection('s2'), 's2', toggle);
     expect(none).toEqual({ ids: [], primary: null, anchor: 's2' });

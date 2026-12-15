@@ -99,11 +99,11 @@ describe('the selection', () => {
       primary: 't1',
       anchor: 's0',
     });
-    // Cmd on a selected one takes it away; the primary taken, the last still selected is.
+    // Cmd on a selected one takes it away; the primary taken, the one still selected nearest it is.
     state().pressDiagramStep('t1', cmd);
     expect(selected()).toEqual({
       ids: ['s0', 's1', 's3', 's4', 's5'],
-      primary: 's5',
+      primary: 's1',
       anchor: 't1',
     });
   });

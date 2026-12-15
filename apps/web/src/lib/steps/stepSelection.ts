@@ -64,13 +64,29 @@ function between(order: readonly string[], from: string, to: string): string[] {
   return order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
 
+/** Of `ids`, the entry nearest `id` in the sequence, the later of two as near; null for none. */
+function nearestTo(order: readonly string[], ids: readonly string[], id: string): string | null {
+  const at = order.indexOf(id);
+  let nearest: string | null = null;
+  let distance = Infinity;
+  for (const candidate of inOrder(order, ids)) {
+    const away = Math.abs(order.indexOf(candidate) - at);
+    if (away <= distance) {
+      nearest = candidate;
+      distance = away;
+    }
+  }
+  return nearest;
+}
+
 /**
  * A press on entry `id`, with its modifiers (D1, Finder's):
  *
  * - plain: `id` alone, the primary and the anchor;
  * - `toggle`: `id` added — the primary and the anchor — or taken away, the
- *   anchor still moving to it; the primary taken away, the last entry still
- *   selected takes its place;
+ *   anchor still moving to it; the primary taken away, the entry still
+ *   selected nearest it takes its place, so the caret stays where the press
+ *   was rather than sending the grid off to the end of the selection;
  * - `range`: every entry from the anchor to `id`, the primary `id`, the anchor
  *   where it was; with `toggle` too, that range added to what is selected.
  *   With no anchor in the sequence, a range press is a plain one.
@@ -99,7 +115,7 @@ export function pressStep(
       const primary =
         selection.primary !== null && ids.includes(selection.primary)
           ? selection.primary
-          : (ids.at(-1) ?? null);
+          : nearestTo(order, ids, id);
       return { ids, primary, anchor: id };
     }
     return { ids: inOrder(order, [...selection.ids, id]), primary: id, anchor: id };
