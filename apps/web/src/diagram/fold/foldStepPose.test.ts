@@ -318,23 +318,56 @@ describe('another step’s view, applied to a Fold step (Copy view from)', () =>
     capture.mock.calls.at(-1)?.[1] as
       { render: DiagramCpRender; label: string; blocksPose: boolean } | undefined;
 
-  it('captures the view as one undo step named for Apply, keeping the step’s own spread, counted as no pose', async () => {
+  it('captures the view and its spread as one undo step named for Apply, counted as no pose', async () => {
     const spread = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
     install({ ...FLAT, spread });
+    const affine = {
+      kind: 'affine' as const,
+      amount: 0.06,
+      keep: 'bottom' as const,
+      skew: 0.7,
+      axisDeg: 120,
+    };
     const view: DiagramCpRender = {
       mode: 'folded-flat',
       side: 'back',
       rotationDeg: 45,
       foldCase: 1,
+      spread: affine,
     };
     expect(await applyDiagramFoldStepView('s', view)).toBe('applied');
     expect(capture).toHaveBeenCalledOnce();
-    expect(asked()).toMatchObject({
-      render: { ...FLAT, side: 'back', rotationDeg: 45, spread },
-      label: 'Apply view',
-      blocksPose: true,
-    });
+    expect(asked()).toEqual(
+      expect.objectContaining({
+        render: { ...FLAT, side: 'back', rotationDeg: 45, spread: affine },
+        label: 'Apply view',
+        blocksPose: true,
+      })
+    );
     expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
+
+    // A view whose layers are not spread leaves the step's unspread.
+    install({ ...FLAT, spread });
+    const { spread: _spread, ...unspread } = view;
+    expect(await applyDiagramFoldStepView('s', unspread)).toBe('applied');
+    expect(asked()?.render).toEqual({ ...FLAT, side: 'back', rotationDeg: 45 });
+  });
+
+  it('takes a 3D view’s spread with its direction', async () => {
+    install({ ...SPATIAL, spread: { kind: 'spatial', version: 1, amount: 0.5 } });
+    const spread = { kind: 'spatial' as const, version: 1 as const, amount: 1.75 };
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      side: 'back',
+      camera: { yaw: 2, pitch: 0.25, zoom: 4 },
+      spread,
+    };
+    expect(await applyDiagramFoldStepView('s', view)).toBe('applied');
+    expect(asked()?.render).toEqual({
+      ...SPATIAL,
+      camera: { yaw: 2, pitch: 0.25, zoom: SPATIAL.camera.zoom },
+      spread,
+    });
   });
 
   it('takes a 3D view’s direction at the step’s own zoom', async () => {
@@ -351,10 +384,18 @@ describe('another step’s view, applied to a Fold step (Copy view from)', () =>
     });
   });
 
-  it('records nothing for the view the step shows already', async () => {
+  it('records nothing for the view the step shows already, its layers spread alike', async () => {
     install(PATTERN);
     expect(await applyDiagramFoldStepView('s', { ...PATTERN })).toBe('same');
+    const spread = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
+    install({ ...FLAT, spread });
+    expect(await applyDiagramFoldStepView('s', { ...FLAT, spread: { ...spread } })).toBe('same');
     expect(capture).not.toHaveBeenCalled();
+    // The same view under another spread: the spread is applied.
+    expect(
+      await applyDiagramFoldStepView('s', { ...FLAT, spread: { ...spread, toward: 'up' } })
+    ).toBe('applied');
+    expect(asked()?.render).toEqual({ ...FLAT, spread: { ...spread, toward: 'up' } });
   });
 
   it('applies nothing to a step shown another way now, or on a read-only diagram', async () => {

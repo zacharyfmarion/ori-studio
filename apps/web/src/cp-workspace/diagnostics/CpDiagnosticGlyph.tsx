@@ -15,8 +15,8 @@
  * surfaces read the same theme tokens.
  */
 import type { TFunction } from 'i18next';
-import type { OristudioCpDiagnosticEntry } from '../../engine/oristudioCpTypes';
 import { cpDiagnosticMarkerStyle, type CpDiagnosticMarkerShape } from './geometry';
+import type { CpDiagnosticFinding } from './severity';
 
 const GLYPH_PX = 12;
 
@@ -86,13 +86,7 @@ function shapePath(shape: CpDiagnosticMarkerShape) {
   }
 }
 
-export function CpDiagnosticGlyph({
-  t,
-  entry,
-}: {
-  t: TFunction;
-  entry: OristudioCpDiagnosticEntry;
-}) {
+export function CpDiagnosticGlyph({ t, entry }: { t: TFunction; entry: CpDiagnosticFinding }) {
   const style = cpDiagnosticMarkerStyle(entry);
   // `none` means the kernel classified the vertex but found nothing to draw.
   // Reserve the column anyway so rows stay aligned.
