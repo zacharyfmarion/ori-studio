@@ -460,5 +460,9 @@ All paths are under `apps/web/src/` unless stated.
 - [x] Merge the three waves into the feature branch; move the Android
       `defaultPrevented` guard into `useDiagramStepMenu`; a held long press on
       a selected card opens its menu (D9)
-- [ ] `npm run lint:web`, `typecheck:web`, `test:web`, `build:web`
+- [x] `npm run lint:web`, `typecheck:web`, `test:web`, `build:web`; format,
+      i18n and `npm run diagram-corpus` (0 of 420 steps changed)
+- [x] Browser check of the merged branch on the Crane example: selection,
+      the batch pane's verbs and undo, the batch menu, Refresh, a stacked
+      drag, a held touch press opening the set's menu
 - [ ] Draft PR into `main` with Auto-fix on; CI green; Zach's QA
