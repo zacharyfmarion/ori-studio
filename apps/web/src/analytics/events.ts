@@ -811,8 +811,11 @@ export type DiagramTitleBlockSize = 'default' | 'custom';
 /** The title block's band colour after the change: following the paper's colour, or one the author chose. */
 export type DiagramTitleBlockBand = 'paper' | 'custom';
 
-/** Where a flow diagram's step numbers go after the change: at each box's corner, or by the drawing. */
-export type DiagramStepNumbersChoice = 'box' | 'ink';
+/**
+ * How a diagram's step numbers show after the change: apart, at each box's
+ * corner or by the drawing; in bold before each caption; or hidden.
+ */
+export type DiagramStepNumbersChoice = 'box' | 'ink' | 'caption' | 'hidden';
 
 /** What Re-pack packed afresh: one flow page (Re-pack Page) or every one (Re-pack All Pages). */
 export type DiagramRepackScope = 'page' | 'all';

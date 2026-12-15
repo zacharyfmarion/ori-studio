@@ -188,6 +188,44 @@ describe('prepareStepFiles', () => {
     expect(corner.over).toBeLessThan(1.3);
   });
 
+  it('runs each number into its instruction, in bold, where the diagram’s numbers go before their captions and the file prints both', () => {
+    const caption = setPageSetup(diagram(), { stepNumberDisplay: 'caption' });
+    const files = prepareStepFiles(caption, FIXTURE_FONTS, subsetter, SAME);
+    const texts = [...parse(files.compose(0).svg).querySelectorAll('text')];
+    // No number over the picture: the instruction alone, starting with its number.
+    expect(texts).toHaveLength(1);
+    expect(texts[0]!.textContent).toBe('1: Fold in half, then unfold.');
+    const [number, words] = [...texts[0]!.querySelectorAll('tspan')];
+    expect([number!.textContent, number!.getAttribute('font-weight')]).toEqual(['1:', '700']);
+    expect(words!.getAttribute('font-weight')).toBeNull();
+    // The canvas keeps no room over the picture for a number: the sheet is drawn larger.
+    const apart = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, SAME);
+    expect(sheetWidth(files.compose(0).svg)).toBeGreaterThan(sheetWidth(apart.compose(0).svg));
+    // Cropped, the whole instruction re-set to its drawing's width starts with its number too.
+    const cropped = prepareStepFiles(caption, FIXTURE_FONTS, subsetter, {
+      ...SAME,
+      sameSize: false,
+    });
+    const long = [...parse(cropped.compose(1).svg).querySelectorAll('text')];
+    expect(long).toHaveLength(1);
+    expect(long[0]!.querySelector('tspan')!.textContent).toBe('3:');
+    // An instruction left out: the number stands apart, where the diagram's rule puts it.
+    const numberOnly = prepareStepFiles(caption, FIXTURE_FONTS, subsetter, {
+      ...SAME,
+      text: false,
+    });
+    expect(
+      [...parse(numberOnly.compose(0).svg).querySelectorAll('text')].map((text) => text.textContent)
+    ).toEqual(['1']);
+  });
+
+  it('prints a number the export asks for where the diagram hides its numbers: the export’s own choice', () => {
+    const hidden = setPageSetup(diagram(), { stepNumberDisplay: 'hidden' });
+    const files = prepareStepFiles(hidden, FIXTURE_FONTS, subsetter, SAME);
+    const texts = [...parse(files.compose(0).svg).querySelectorAll('text')];
+    expect(texts.map((text) => text.textContent)).toEqual(['1', 'Fold in half, then unfold.']);
+  });
+
   it('draws annotated steps as large as their marks let them, every one inside its box, at any size (review)', () => {
     // Arrows standing over the top edge. A head is the pen's size on a large sheet and a share of its
     // arrow's chord on a small one, so how far it reaches past the sheet is known only at the scale it

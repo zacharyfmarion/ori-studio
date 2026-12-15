@@ -1359,10 +1359,6 @@
       "repackPage": "Re-pack Page",
       "steadiness": "Scale steadiness",
       "steadinessHelp": "How closely each page keeps to the size the page before it prints its steps at. Higher keeps the steps one size from page to page; lower lets each page fill itself.",
-      "stepNumbers": "Step numbers",
-      "stepNumbersBox": "At corner",
-      "stepNumbersHelp": "Where each step’s number goes: the top left corner of its box, or 4 mm from the top left of what the step draws. Switching keeps every page as it is; re-pack the pages to make room for the numbers.",
-      "stepNumbersInk": "By drawing",
       "title": "Packing"
     },
     "pagePane": {
@@ -1420,6 +1416,13 @@
         "letter": "US Letter"
       },
       "stackedPages": "Stacked pages (PDF)",
+      "stepNumbers": "Step numbers",
+      "stepNumbersBox": "At corner",
+      "stepNumbersCaption": "Before text",
+      "stepNumbersFlowHelp": "How each step’s number prints: at the top left corner of its box, 4 mm from the top left of what the step draws, in bold before its text, or not at all. Switching keeps every page as it is; re-pack the pages to fit the numbers the new way.",
+      "stepNumbersGridHelp": "How each step’s number prints: at the top left corner of its cell, in bold before its text, or not at all.",
+      "stepNumbersHidden": "Hidden",
+      "stepNumbersInk": "By drawing",
       "stepsPerPage": "Steps per page",
       "style": "Style",
       "styleHint": "Ink and pens change on every step at once. A 3D step takes a new light when it is refreshed.",

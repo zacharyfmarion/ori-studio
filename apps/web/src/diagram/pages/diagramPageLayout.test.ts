@@ -1371,7 +1371,7 @@ describe('layoutDiagramPages', () => {
                 expect(cell.pictureMm.x + cell.pictureMm.size).toBeLessThanOrEqual(
                   cell.cellMm.x + cell.cellMm.w + 1e-9
                 );
-                expect(cell.pictureMm.y).toBeGreaterThan(cell.numberAt.y);
+                expect(cell.pictureMm.y).toBeGreaterThan(cell.numberAt!.y);
                 expect(cell.drawMm.x).toBeGreaterThanOrEqual(cell.cellMm.x - 1e-9);
                 expect(cell.drawMm.x + cell.drawMm.w).toBeLessThanOrEqual(
                   cell.cellMm.x + cell.cellMm.w + 1e-9

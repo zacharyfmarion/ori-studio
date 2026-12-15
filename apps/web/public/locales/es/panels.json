@@ -1415,10 +1415,6 @@
       "repackPage": "Reacomodar página",
       "steadiness": "Constancia de escala",
       "steadinessHelp": "Cuánto mantiene cada página el tamaño al que la página anterior imprime sus pasos. Más alto mantiene los pasos del mismo tamaño de una página a otra; más bajo deja que cada página se llene por sí misma.",
-      "stepNumbers": "Números de paso",
-      "stepNumbersBox": "En la esquina",
-      "stepNumbersHelp": "Dónde va el número de cada paso: en la esquina superior izquierda de su recuadro, o a 4 mm de la parte superior izquierda de lo que dibuja el paso. Al cambiarlo, cada página queda como está; reacomoda las páginas para dejar sitio a los números.",
-      "stepNumbersInk": "Junto al dibujo",
       "title": "Acomodo"
     },
     "pagePane": {
@@ -1476,6 +1472,13 @@
         "letter": "Carta EE. UU."
       },
       "stackedPages": "Páginas en vertical (PDF)",
+      "stepNumbers": "Números de paso",
+      "stepNumbersBox": "En la esquina",
+      "stepNumbersCaption": "Antes del texto",
+      "stepNumbersFlowHelp": "Cómo se imprime el número de cada paso: en la esquina superior izquierda de su recuadro, a 4 mm de la parte superior izquierda de lo que dibuja el paso, en negrita antes de su texto, o no se imprime. Al cambiarlo, cada página queda como está; reacomoda las páginas para ajustarlas a los números.",
+      "stepNumbersGridHelp": "Cómo se imprime el número de cada paso: en la esquina superior izquierda de su celda, en negrita antes de su texto, o no se imprime.",
+      "stepNumbersHidden": "Ocultos",
+      "stepNumbersInk": "Junto al dibujo",
       "stepsPerPage": "Pasos por página",
       "style": "Estilo",
       "styleHint": "La tinta y las plumas cambian en todos los pasos a la vez. Un paso 3D toma la nueva iluminación al actualizarlo.",
