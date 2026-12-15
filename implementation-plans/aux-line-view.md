@@ -50,6 +50,15 @@ Layer order dialog draw "as Edit's canvas draws", so they take the same
 multiplier. Visibility is a switch on Edit's canvas only, like Grid and
 Foldability issues.
 
+**Hidden means gone from the eraser too.** Oriedita draws a vertex's mark as
+part of each line that ends there, so hidden aux lines take along the dots only
+they make (`cpHiddenAuxVertexIdx`); a dot a crease also ends at stays, and
+Move Vertex and Pin Vertex grab only the dots drawn. The eraser leaves hidden aux lines alone, which Oriedita does not: a click is
+resolved against the lines Edit draws (`cpErasableLine`), so a click beside a
+hidden aux line takes the crease next to it, and a box sends the kernel
+`skip_auxiliary`, since the kernel finds what a box holds. Snapping and
+selection still reach hidden aux lines, as in Oriedita.
+
 ## Affected Areas
 
 - `apps/web/src/lib/oristudioCpLineStyle.ts` — the draw layer rule.
@@ -58,6 +67,12 @@ Foldability issues.
 - `apps/web/src/cp-workspace/adapters/` — draw order helper, appearance
   resolver, both scene builders, `cpPatternStrokes`.
 - `apps/web/src/cp-workspace/auxLines/useCpAuxLineView.ts` — store binding.
+- `apps/web/src/cp-workspace/auxLines/hiddenAuxLines.ts` — the dots and erase
+  rules for hidden aux lines; `adapters/cpPointsToScene.ts`,
+  `picking/lineHitIndex.ts` carry them out.
+- `crates/oristudio-cp/src/lib.rs` — the eraser's `skip_auxiliary` flag.
+- `apps/web/src/components/panels/CreasePatternPanel.tsx` — both erase boxes
+  send it.
 - `apps/web/src/cp-workspace/CreasePatternWebglCanvas.tsx`,
   `apps/web/src/fold/canvas/useFoldCreasePatternStrokes.ts`,
   `apps/web/src/layer-order/panes/useLayerOrderPanes.ts` — callers.
@@ -79,3 +94,7 @@ Foldability issues.
 - [x] i18n extract, translate, stamp, check
 - [x] Lint, typecheck, tests
 - [x] Browser check on a dense aux grid
+- [x] Hidden aux lines take their vertex dots along (QA round 1)
+- [x] The eraser leaves hidden aux lines alone: clicks in the canvas, boxes in
+      the kernel (QA round 1)
+- [x] Tests for both, browser before/after

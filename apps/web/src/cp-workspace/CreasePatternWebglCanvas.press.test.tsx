@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
 import { cpTransformPreviewStore } from './cpTransformPreviewStore';
+import { useSettingsStore } from '../store/settingsStore';
 import type { ToolCommit } from './tools/types';
 import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
 
@@ -820,5 +821,107 @@ describe('the Hold still pick', () => {
     // Off its figure's paper the layer keeps its press.
     facePick.claims = false;
     expect(surface.pressClaim(pressAt(clientOf(100, 180)))).toBeNull();
+  });
+});
+
+/**
+ * The eraser while the View pane hides aux lines: a hidden aux line is not under
+ * the cursor as far as erasing goes. A click beside one erases the crease next
+ * to it, and a right-click on one alone opens the menu, as on empty space.
+ */
+describe('the eraser while aux lines are hidden', () => {
+  /** 4 below the crease, so a click at y = 103 is 1 from it and 3 from the crease. */
+  const AUX = { a: { x: 0, y: 104 }, b: { x: 200, y: 104 }, color: 'Cyan3' };
+  /** Far from everything else. */
+  const LONE_AUX = { a: { x: 0, y: 160 }, b: { x: 200, y: 160 }, color: 'Cyan3' };
+
+  afterEach(() => {
+    useSettingsStore.setState({ cpAuxLinesVisible: true });
+  });
+
+  function mountRecording(overrides: Partial<CreasePatternWebglCanvasProps> = {}) {
+    const reached: unknown[] = [];
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          lineSegments={[CREASE, AUX, LONE_AUX]}
+          activeToolInputMode="drag-line"
+          activeToolClickAction={null}
+          activeToolOperationId="DrawCreaseFree"
+          onEraseLine={(id) => reached.push(['erase-line', id])}
+          onRequestContextMenu={(request) => reached.push(['menu', request.target.kind])}
+          {...overrides}
+        />
+      )
+    );
+    const canvas = container!.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    canvas.hasPointerCapture = () => true;
+    return { canvas, reached };
+  }
+
+  function click(canvas: HTMLCanvasElement, at: { clientX: number; clientY: number }, button = 0) {
+    const buttons = button === 2 ? 2 : 1;
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button,
+          buttons,
+          ...at,
+        })
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button,
+          buttons: 0,
+          ...at,
+        })
+      );
+    });
+  }
+
+  it('erases the nearer aux line while aux lines show', () => {
+    const { canvas, reached } = mountRecording();
+    click(canvas, clientOf(100, 103), 2);
+    expect(reached).toEqual([['erase-line', 2]]);
+  });
+
+  it('erases the crease beside a hidden aux line on a right-click', () => {
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const { canvas, reached } = mountRecording();
+    click(canvas, clientOf(100, 103), 2);
+    expect(reached).toEqual([['erase-line', 1]]);
+  });
+
+  it('erases the crease beside a hidden aux line with the Eraser tool', () => {
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const { canvas, reached } = mountRecording({
+      activeToolInputMode: 'drag-box',
+      activeToolClickAction: 'erase',
+      activeToolOperationId: 'LineSegmentDelete',
+    });
+    click(canvas, clientOf(100, 103));
+    expect(reached).toEqual([['erase-line', 1]]);
+  });
+
+  it('erases nothing on a hidden aux line alone, and a right-click there opens the blank menu', () => {
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const { canvas, reached } = mountRecording({
+      activeToolInputMode: 'drag-box',
+      activeToolClickAction: 'erase',
+      activeToolOperationId: 'LineSegmentDelete',
+    });
+    click(canvas, clientOf(100, 160));
+    expect(reached).toEqual([]);
+    click(canvas, clientOf(100, 160), 2);
+    expect(reached).toEqual([['menu', 'blank']]);
   });
 });

@@ -232,6 +232,12 @@ pub struct CreasePatternCommandPayload {
     /// Optional custom line type for delete-type commands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_line_type: Option<model::CustomLineType>,
+    /// Whether the eraser leaves auxiliary lines in place, by box or by ID.
+    /// Ori Studio sends it while its view hides them, so an erase never removes
+    /// a line nobody can see. Absent means Oriedita's eraser, which takes them
+    /// like any other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_auxiliary: Option<bool>,
     /// Optional precision percentage for fix-inaccurate commands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix_precision: Option<f64>,
@@ -2109,6 +2115,19 @@ fn dispatch_command(
                     Vec::new()
                 };
                 (lines, circles)
+            };
+            let line_indices = if command.payload.skip_auxiliary.unwrap_or(false) {
+                let segments = &document.crease_pattern.line_segments;
+                line_indices
+                    .into_iter()
+                    .filter(|&index| {
+                        segments.get(index).is_none_or(|segment| {
+                            !model::CustomLineType::Aux.matches(segment.color)
+                        })
+                    })
+                    .collect()
+            } else {
+                line_indices
             };
             let mut deleted = if erases_circles {
                 operations::arrangement::delete_line_segments_for_indices(

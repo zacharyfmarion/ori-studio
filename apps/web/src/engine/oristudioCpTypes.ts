@@ -1519,6 +1519,11 @@ export interface OristudioCpCommandPayload {
   custom_to_line_type?: OristudioCpCustomLineType;
   custom_line_type?: OristudioCpCustomLineType;
   /**
+   * Whether the eraser leaves aux lines in place. Edit sends it while the View
+   * pane hides them, so an erase never removes a line nobody can see.
+   */
+  skip_auxiliary?: boolean;
+  /**
    * Fold angles the user fixed by hand during a propagation draft, as
    * `[one-based line id, signed degrees]` — the same id space as `line_ids`,
    * and the same one `propagation_creases` hands back. Propagation treats these

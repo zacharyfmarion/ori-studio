@@ -23,6 +23,7 @@ import type {
   OristudioCpSnapCandidates,
 } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
+import { cpEraseAuxPayload } from '../../cp-workspace/auxLines/hiddenAuxLines';
 import { CpDiagnosticHud } from '../../cp-workspace/diagnostics/CpDiagnosticHud';
 import { CP_VIEWPORT_CANVAS_CLASS } from '../../cp-workspace/cpViewportCanvas';
 import {
@@ -288,7 +289,8 @@ function cpCommandPayloadDefaults(
   snapDistance: number,
   toolOptions: OristudioCpToolOptions,
   snapCandidates: OristudioCpSnapCandidates | undefined,
-  creaseAngle: number
+  creaseAngle: number,
+  auxLinesVisible: boolean
 ): OristudioCpCommandPayload {
   const payload: OristudioCpCommandPayload = {};
   const operationId = command.operationId;
@@ -404,6 +406,7 @@ function cpCommandPayloadDefaults(
 
   if (operationId === 'LineSegmentDelete') {
     payload.custom_line_type = toolOptions.customLineType;
+    Object.assign(payload, cpEraseAuxPayload(auxLinesVisible));
   }
 
   if (operationId === 'FixInaccurate') {
@@ -493,6 +496,7 @@ export function CreasePatternPanel() {
   const [panToolActive, setPanToolActive] = useState(false);
   const cpWheelGesture = useSettingsStore((state) => state.cpWheelGesture);
   const cpSnapRadius = useSettingsStore((state) => state.cpSnapRadius);
+  const cpAuxLinesVisible = useSettingsStore((state) => state.cpAuxLinesVisible);
   // Mirrors the canvas camera's rotation so the toolbar can show the angle and
   // offer a reset; the camera itself remains the source of truth.
   const [viewRotation, setViewRotation] = useState(0);
@@ -1200,7 +1204,8 @@ export function CreasePatternPanel() {
         cpSnapDistanceRef.current,
         cpToolOptions,
         cpKernelSnapPolicy,
-        activeCpCreaseAngle
+        activeCpCreaseAngle,
+        cpAuxLinesVisible
       ),
       // The pins the operation must hold, sent for every command that reads them
       // and harmlessly ignored by the rest. Omitted when there are none, so a
@@ -1218,6 +1223,7 @@ export function CreasePatternPanel() {
       editableCpGridWidth,
       activeCpCreaseAngle,
       pinnedVertices,
+      cpAuxLinesVisible,
     ]
   );
 
@@ -3148,6 +3154,7 @@ export function CreasePatternPanel() {
                       void executeOristudioCpCommand('LineSegmentDelete', {
                         line_ids: [],
                         points: [...points],
+                        ...cpEraseAuxPayload(cpAuxLinesVisible),
                       });
                     }}
                     onEraseLine={(id) => {
