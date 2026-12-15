@@ -10,6 +10,7 @@ import {
   isKnownAnnotation,
   stepById,
   stepsOf,
+  type DiagramAddAnchor,
   type DiagramDocument,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
@@ -209,6 +210,21 @@ export function diagramDeleteTarget(
   if (!isDiagramAnnotating(state))
     return state.diagramSelectedStepIds.length > 1 ? 'steps' : 'step';
   return selectedDiagramPathNode(state) !== null ? 'node' : 'annotation';
+}
+
+/**
+ * Where Add step, an upload, an import, or a References or Fold pull lands:
+ * after the last of several selected entries, filling none (D7); after the
+ * one selected step, or in its place when it is empty (D2); at the end with
+ * nothing selected.
+ */
+export function diagramAddAnchor(
+  state: Pick<WorkspaceState, 'diagramSelectedStepId' | 'diagramSelectedStepIds'>
+): DiagramAddAnchor {
+  const ids = state.diagramSelectedStepIds;
+  const last = ids[ids.length - 1];
+  if (ids.length > 1 && last !== undefined) return { stepId: last, fills: false };
+  return { stepId: state.diagramSelectedStepId, fills: true };
 }
 
 /**

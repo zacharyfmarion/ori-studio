@@ -15,7 +15,7 @@ import {
 import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
 import { useWorkspaceStore } from '../workspaceStore';
 import { hasDeletableDiagramSelection } from './capabilities';
-import { diagramDeleteTarget } from './diagramState';
+import { diagramAddAnchor, diagramDeleteTarget } from './diagramState';
 
 /**
  * Several steps and turns selected at once in the Diagram, and the verbs that
@@ -365,6 +365,50 @@ describe('the batch verbs', () => {
     expect(state().resetDiagramStepPlaces(['s1', 's3'])).toBe(false);
     expect(state().resetDiagramStepPlaces([])).toBe(false);
     expect(undoSteps()).toBe(1);
+  });
+});
+
+describe('where an add lands with several selected (D7)', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"/>';
+  const picture = (id: string) => ({
+    id,
+    kind: 'svg' as const,
+    svg,
+    widthPx: 4,
+    heightPx: 4,
+    bytes: svg.length,
+  });
+
+  it('puts Add step and a turn after the last selected entry, whichever is the primary, and selects it alone', () => {
+    install();
+    state().pressDiagramStep('s3', plain);
+    state().pressDiagramStep('s1', cmd);
+    expect(diagramAddAnchor(state())).toEqual({ stepId: 's3', fills: false });
+    const step = state().addDiagramStep()!;
+    expect(order()).toEqual(['s0', 's1', 't1', 's2', 's3', step, 's4', 's5']);
+    expect(selected()).toEqual({ ids: [step], primary: step, anchor: step });
+    state().pressDiagramStep('t1', plain);
+    state().pressDiagramStep('s0', cmd);
+    const turn = state().insertDiagramTurn(TURN)!;
+    expect(order().slice(0, 4)).toEqual(['s0', 's1', 't1', turn]);
+    expect(selected().ids).toEqual([turn]);
+  });
+
+  it('puts one picture after the last of them rather than into it, where one selected empty step takes it (D2)', () => {
+    install();
+    const empty = state().insertDiagramStep('s3', 'after')!;
+    expect(diagramAddAnchor(state())).toEqual({ stepId: empty, fills: true });
+    state().pressDiagramStep('s2', shift);
+    expect(selected().ids).toEqual(['s2', 's3', empty]);
+    const added = state().addDiagramPictures([picture('asset-a')])!;
+    expect(added.filled).toBe(false);
+    expect(order().slice(4, 7)).toEqual(['s3', empty, added.stepIds[0]]);
+    expect(selected().ids).toEqual(added.stepIds);
+    state().selectDiagramStep(empty);
+    expect(state().addDiagramPictures([picture('asset-b')])).toEqual({
+      stepIds: [empty],
+      filled: true,
+    });
   });
 });
 

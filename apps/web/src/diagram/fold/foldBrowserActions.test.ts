@@ -2,7 +2,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { step, valleyAt } from '../../fold/document/foldSequence.fixtures';
 import {
+  createDiagram,
+  createStep,
   DEFAULT_DIAGRAM_STYLE,
+  insertSteps,
   type DiagramTurnKind,
   type SentDiagramEntry,
   type SentFoldStep,
@@ -52,7 +55,7 @@ vi.mock('sonner', () => ({ toast: toasts }));
 
 const { useWorkspaceStore } = await import('../../store/workspaceStore');
 const { useSettingsStore } = await import('../../store/settingsStore');
-const { pullFromFold } = await import('./foldBrowserActions');
+const { openFoldBrowser, pullFromFold } = await import('./foldBrowserActions');
 
 const state = () => useWorkspaceStore.getState();
 
@@ -264,5 +267,24 @@ describe('a pull from Fold, counted (plan D17)', () => {
     expect(analytics.trackDiagramStepAdded).not.toHaveBeenCalled();
     expect(analytics.trackDiagramTurnAdded).not.toHaveBeenCalled();
     expect(foldIo.trackFoldStepSentToDiagram).not.toHaveBeenCalled();
+  });
+});
+
+describe('From Fold… for the diagram', () => {
+  it('fills one selected empty step, and with several selected adds after the last, filling none (D7)', () => {
+    const diagram = insertSteps(
+      createDiagram({ title: 'D' }),
+      [createStep(() => 'step-a'), createStep(() => 'step-b')],
+      0
+    );
+    useWorkspaceStore.setState({ diagram });
+    state().selectDiagramStep('step-b');
+    openFoldBrowser();
+    expect(state().diagramFoldBrowser?.anchor).toEqual({ kind: 'fill', stepId: 'step-b' });
+    state().closeDiagramFoldBrowser();
+    state().selectDiagramStep('step-a');
+    state().pressDiagramStep('step-b', { toggle: true, range: false });
+    openFoldBrowser();
+    expect(state().diagramFoldBrowser?.anchor).toEqual({ kind: 'after', stepId: 'step-b' });
   });
 });

@@ -65,6 +65,7 @@ import type { KeptCamera } from '../../hooks/useViewportSurface';
 import type { FoldArtifactStatus } from './foldArtifactResource';
 import type { SnapshotEntry, SnapshotHistory } from './snapshotHistory';
 import type {
+  DiagramAddAnchor,
   DiagramCpSource,
   DiagramPullAnchor,
   DiagramTurnKind,
@@ -2739,17 +2740,17 @@ export interface DiagramSliceActions {
    */
   installDiagram: (read: ReadDiagram | null, others?: readonly Record<string, unknown>[]) => void;
   /**
-   * Add an empty step after the selected one (or at the end) and select it.
-   * Creates the diagram on first use. The new step's id, or null when the
-   * diagram is read-only.
+   * Add an empty step after the selected one — the last of several (D7) — or
+   * at the end, and select it alone. Creates the diagram on first use. The
+   * new step's id, or null when the diagram is read-only.
    */
   addDiagramStep: () => string | null;
   /** Add an empty step before or after a given one, and select it. */
   insertDiagramStep: (stepId: string, where: 'before' | 'after') => string | null;
   /**
    * Add a turn (D22) — before or after a given entry, or where an add lands
-   * (after the selection, or at the end) — and select it. Its id, or null on a
-   * read-only diagram.
+   * (after the selection, the last of several, or at the end) — and select it
+   * alone. Its id, or null on a read-only diagram.
    */
   insertDiagramTurn: (
     kind: DiagramTurnKind,
@@ -2824,19 +2825,19 @@ export interface DiagramSliceActions {
   ) => boolean;
   /**
    * Add uploaded pictures, already imported, as one undo step (D2's insertion
-   * rule). One picture onto a selected step with none fills that step;
-   * otherwise each becomes a new step after the selected one (or at the end),
-   * in order, and the last of them is selected. `loadId` is the diagram the
-   * import began against: pictures that outlive it are dropped. `anchorStepId`
-   * is the step the rule reads as "selected" — the selection when the files
-   * were picked or dropped, since an import takes time and the selection may
-   * move meanwhile (null: nothing was selected; absent: the selection now).
-   * The steps that got pictures, and whether one was filled; null when nothing
-   * was added.
+   * rule, and D7's with several selected). One picture onto a selected step
+   * with none fills that step; otherwise each becomes a new step after the
+   * selected one — the last of several — or at the end, in order, and the
+   * last of them is selected alone. `loadId` is the diagram the import began
+   * against: pictures that outlive it are dropped. `anchor` is where the rule
+   * reads the selection to be (`diagramAddAnchor`) — the selection when the
+   * files were picked or dropped, since an import takes time and the
+   * selection may move meanwhile (absent: the selection now). The steps that
+   * got pictures, and whether one was filled; null when nothing was added.
    */
   addDiagramPictures: (
     assets: readonly DiagramPictureAsset[],
-    options?: { loadId?: number; anchorStepId?: string | null }
+    options?: { loadId?: number; anchor?: DiagramAddAnchor }
   ) => { stepIds: string[]; filled: boolean } | null;
   /** Give a step a picture in place of its own (Replace picture…, a drop on its card). */
   setDiagramStepPicture: (

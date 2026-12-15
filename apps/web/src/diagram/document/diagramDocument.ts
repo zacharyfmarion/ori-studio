@@ -2091,6 +2091,17 @@ function numbering(entries: readonly DiagramEntry[]): {
 }
 
 /**
+ * Where an add lands, read from a selection (D2, D7): after `stepId`, or at
+ * the end when it is null; and whether an add may fill that step instead,
+ * when it is an empty step — never after several selected entries, which an
+ * add goes after.
+ */
+export interface DiagramAddAnchor {
+  readonly stepId: string | null;
+  readonly fills: boolean;
+}
+
+/**
  * Where an add lands: after the selected step, or at the end when nothing is
  * selected (D2's insertion rule).
  */
@@ -2123,17 +2134,19 @@ export function filledText(step: DiagramStep, incoming: string): string {
  * cards: onto an empty anchor step, the first takes its place — the anchor's
  * id, its instruction if it has one, and its own marks, which stay as an
  * upload into the step keeps them — and the rest follow it; otherwise (or
- * when the first brings no picture to fill it with) all go after the
- * anchor, or at the end with none. The steps they became, in order.
+ * when the first brings no picture to fill it with, or `fills` is false, as
+ * after several selected entries) all go after the anchor, or at the end
+ * with none. The steps they became, in order.
  */
 export function placeImportedSteps(
   document: DiagramDocument,
   steps: readonly DiagramStep[],
-  anchorStepId: string | null
+  anchorStepId: string | null,
+  fills = true
 ): { document: DiagramDocument; stepIds: string[] } {
   const [first, ...rest] = steps;
   const fill: DiagramPullAnchor | null =
-    anchorStepId === null ? null : { kind: 'fill', stepId: anchorStepId };
+    anchorStepId === null || !fills ? null : { kind: 'fill', stepId: anchorStepId };
   if (!first || !stepHasPicture(first) || !fill || !anchorTakesCard(document, fill)) {
     return {
       document: insertSteps(document, steps, insertionIndex(document, anchorStepId)),

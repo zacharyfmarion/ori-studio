@@ -88,9 +88,9 @@ import { runEnlargedUpdate } from './zoom/updateEnlargedToast';
 import { areaStepOf, stepAreas } from './zoom/zoomActions';
 
 /**
- * Add an empty step after the selected one (or at the end) and select it: the
- * Diagram's own Add step, wherever it is offered. Reports the new step's id, or
- * null when the diagram is read-only.
+ * Add an empty step after the selected one — the last of several — or at the
+ * end, and select it alone: the Diagram's own Add step, wherever it is
+ * offered. Reports the new step's id, or null when the diagram is read-only.
  */
 export function addDiagramStep(): string | null {
   const stepId = useWorkspaceStore.getState().addDiagramStep();

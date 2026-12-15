@@ -59,6 +59,7 @@ import {
 } from '../diagramCapture';
 import { runDiagramFoldCapture } from '../diagramFoldCapture';
 import {
+  diagramAddAnchor,
   discardDiagramState,
   noteAdoptedPacking,
   selectedDiagramAnnotation,
@@ -437,10 +438,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     return pulled;
   };
 
-  /** Where an add beside an entry lands, or where an add lands at all (after the selection, or at the end). */
+  /**
+   * Where an add beside an entry lands, or where an add lands at all: after
+   * the selection — the last of several (D7) — or at the end.
+   */
   const besideOrSelection =
     (at?: { stepId: string; where: 'before' | 'after' }) => (document: DiagramDocument) => {
-      if (!at) return insertionIndex(document, get().diagramSelectedStepId);
+      if (!at) return insertionIndex(document, diagramAddAnchor(get()).stepId);
       const index = stepIndex(document, at.stepId);
       if (index < 0) return document.steps.length;
       return at.where === 'before' ? index : index + 1;
@@ -490,8 +494,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         diagramOthers: others,
       }),
 
-    addDiagramStep: () =>
-      addAt((document) => insertionIndex(document, get().diagramSelectedStepId)),
+    addDiagramStep: () => addAt(besideOrSelection()),
 
     insertDiagramStep: (stepId, where) => addAt(besideOrSelection({ stepId, where })),
 
@@ -740,12 +743,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         set({ diagramSelectedAnnotationId: next, ...pickPutDown(next) });
     },
 
-    addDiagramPictures: (assets, { loadId, anchorStepId } = {}) => {
+    addDiagramPictures: (assets, { loadId, anchor } = {}) => {
       if (assets.length === 0) return null;
       if (loadId !== undefined && loadId !== get().diagramLoadId) return null;
-      const selected = anchorStepId !== undefined ? anchorStepId : get().diagramSelectedStepId;
+      const { stepId: selected, fills } = anchor ?? diagramAddAnchor(get());
       const current = get().diagram;
-      const target = current && selected !== null ? stepById(current, selected) : undefined;
+      const target =
+        current && fills && selected !== null ? stepById(current, selected) : undefined;
       // One picture onto a selected step that has none fills it (D2), and starts it whole (`setStepPicture`).
       if (assets.length === 1 && target && !isLockedStep(target) && !stepHasPicture(target)) {
         const filled = commit('Add picture', (document) =>
