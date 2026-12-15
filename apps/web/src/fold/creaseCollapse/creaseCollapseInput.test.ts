@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import type { FoldHit, FoldHitRadii, FoldPaneId } from '../canvas/foldPicking';
 import type { SheetPoint } from '../document/foldSequenceDocument';
-import { bookScene, precreasedSquare, stripScene } from './creaseCollapse.fixtures';
+import { bookScene, flatSquare, precreasedSquare, stripScene } from './creaseCollapse.fixtures';
 import { FOLD_COLLAPSE_UNUSED, type FoldCollapseStart } from './creaseCollapseHistory';
 import {
   collapseClicked,
   collapseEndOf,
   collapseExistingHit,
   collapseLitOn,
+  collapseModeOn,
   collapseNewHit,
+  collapsePaperCreased,
   type FoldCollapseClick,
   type FoldCollapseInputState,
 } from './creaseCollapseInput';
@@ -209,6 +211,47 @@ describe('Collapse drawing a new crease', () => {
       )
     );
     expect(edit.use).toEqual({ throughAll: true, folded: true, creasePattern: true });
+  });
+});
+
+describe('Collapse on paper with no crease of its own', () => {
+  it('draws new creases on the flat sheet whichever mode is chosen, and keeps the mode for creased paper', () => {
+    const sheet = collapsePieceIndex(flatSquare(), flatSquare());
+    expect(collapsePaperCreased(sheet)).toBe(false);
+    expect(collapseModeOn('existing', sheet)).toBe('new');
+    // Existing chosen: the first click places a start all the same, and the second draws the line.
+    const existing = state({ collapseMode: 'existing' });
+    const corner = { x: 0, y: 0 };
+    expect(
+      collapseClicked(existing, sheet, freeEnd(sheet, null, 'crease-pattern', corner))
+    ).toEqual({ kind: 'start', start: { pane: 'crease-pattern', at: corner } });
+    const start: FoldCollapseStart = { pane: 'crease-pattern', at: corner };
+    const edit = edited(
+      collapseClicked(
+        { ...existing, collapseStart: start },
+        sheet,
+        freeEnd(sheet, start, 'crease-pattern', { x: 1, y: 1 })
+      )
+    );
+    expect(plain(edit.lines)).toEqual([
+      {
+        ends: [
+          [0, 0],
+          [1, 1],
+        ],
+        to: 'valley',
+      },
+    ]);
+    // A line drawn is no crease of the paper's own: the next click is New's still.
+    const drawn = collapsePieceIndex(flatSquare(), flatSquare(), edit.lines);
+    expect(collapsePaperCreased(drawn)).toBe(false);
+    expect(collapseModeOn('existing', drawn)).toBe('new');
+    // Creased paper, or none known yet, keeps the mode chosen.
+    const creased = collapsePieceIndex(precreasedSquare(), precreasedSquare());
+    expect(collapsePaperCreased(creased)).toBe(true);
+    expect(collapseModeOn('existing', creased)).toBe('existing');
+    expect(collapseModeOn('new', creased)).toBe('new');
+    expect(collapseModeOn('existing', null)).toBe('existing');
   });
 });
 

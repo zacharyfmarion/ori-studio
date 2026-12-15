@@ -360,6 +360,7 @@
       "endsTitle": "Eine Falzlinie endet im Inneren des Papiers",
       "enter": "Eingabetaste faltet zusammen; Esc verwirft die gesetzten Falzlinien.",
       "existing": "Vorhanden",
+      "existingNone": "Das Papier hat noch keine Faltlinien.",
       "failed": "Die Faltung konnte nicht berechnet werden. Ändere eine Falzlinie und versuche es erneut.",
       "folds": "Liegt flach.",
       "folds3d": "Faltet sich in 3D.",

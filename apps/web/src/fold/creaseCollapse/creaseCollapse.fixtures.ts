@@ -199,6 +199,11 @@ export function rollScene(): FoldScene {
   );
 }
 
+/** The flat unit square, uncreased: the sheet a sequence starts from. */
+export function flatSquare(): FoldScene {
+  return stripScene([{ x0: 0, x1: 1, s: 1, c: 0 }], [0]);
+}
+
 /** The flat unit square with a precrease along x = 0.5: two faces, one layer. */
 export function precreasedSquare(): FoldScene {
   return stripScene(
