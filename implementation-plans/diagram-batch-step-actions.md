@@ -82,7 +82,11 @@ pointer is a stack of cards, as the Fold pull flow draws a merged run.
 - **Reconcile.**
   - Delete: unchanged. The selection collapses to `deletedNeighbour`.
   - Undo and redo: prune ids that no longer exist. If the primary is gone, the
-    last remaining id becomes primary.
+    last remaining id becomes primary. What is kept stays in the diagram's
+    order, which an undo or a redo of a move changes.
+  - Cmd on the primary takes it away and gives the caret to the entry still
+    selected nearest it, the later of two as near, so the grid stays near the
+    press instead of scrolling to the end of the selection.
   - Opening a step, entering Annotate or Pose, or switching to the Pages view
     collapses the set to the primary.
 - **Grid.**
@@ -146,7 +150,7 @@ Each verb below is one `commit`, so one undo entry, with a plural label.
 | Verb | Document function | Store action | Notes |
 |---|---|---|---|
 | Delete | `removeSteps` (exists) | `confirmDeleteDiagramSteps(ids)` (exists) | Wire the set into the pane, menu, key, and card trash on a selected card. |
-| Duplicate | new `duplicateSteps(doc, ids)` | new `duplicateDiagramSteps(ids)` | Each contiguous run's copies follow that run. Turns are copied too; locked steps refuse (D6). The copies become the selection. Copies get `breakBefore: false`, as today. |
+| Duplicate | new `duplicateSteps(doc, ids)` | new `duplicateDiagramSteps(ids)` | Each contiguous run's copies follow that run. Turns are copied too, but never right after a turn: a run from turn to turn is copied without its first turn, and a lone turn not at all, so turns alone offer no Duplicate (one step's Duplicate copies no turn either). Locked steps refuse (D6). The copies become the selection. Copies get `breakBefore: false`, as today. |
 | Move (drag, Position, menu) | new `moveSteps(doc, ids, beforeEntryId \| null)` | new `moveDiagramSteps(ids, beforeId)` | Gathers the ids in document order before `beforeId` (D4). Locked entries move. Returns the same document for a no-op, so nothing is recorded. |
 | Move one place (Option+arrows, Move › Earlier/Later) | new `nudgeSteps(doc, ids, ±1)` | via `moveDiagramSteps` | Each run moves one place. Disabled when the first (or last) selected entry is already at the edge. |
 | Position field | `indexForStepNumber` widened to a block | via `moveDiagramSteps` | Lands just before the step that will follow, as today. |
@@ -161,11 +165,25 @@ Two page rules change, and both need tests:
   the ones that moved, which is backwards for a drag (`pageCounts.ts:159-200`).
   `moveSteps` passes the moved ids, so the dragged steps are the ones that
   leave and join pages. Single moves (K = 1) are unaffected.
+  - As built: every order edit notes what it picked up
+    (`document/orderGesture.ts`), one step's `moveStep` included, and the note
+    is only read for the document it was made from. Where one step swaps with
+    the step beside it, the orders read either way, so a rule decides: a
+    counted page's first step keeps its place (rule 6, as before); else, where
+    a page break is involved, the step the user moved is the one that moved
+    (D5); else the swap reads as the orders always read it. A property test
+    pins that one step's moves on counted pages are exactly as before.
 - **Page breaks stay where they were (D5).** Today "Start a New Page Here"
   travels with a moved step and vanishes with a deleted one. Counted pages
   already keep their count in place, and `stepToTurn` hands the break on. With
   D5, a move or delete passes the break to the step that takes its place, and
   a step that lands mid-page does not start a new page.
+  - As built, Move Earlier or Later on a page's first step moves it off the
+    page's start, which passes to the step after it: `s0 s1 s2 | s3 s4` gives
+    `s0 s1 s3 s2 | s4` (Earlier) and `s0 s1 s2 | s4 s3` (Later). Moving it
+    twice gives the same pages as moving it two places at once. One
+    exception: a page whose first step also has its own count keeps that
+    step, count and break together, in a swap (rule 6).
 
 Known and unchanged: step numbers typed into instructions ("Repeat steps 5-8
 behind") do not follow a move. That is true of single moves today. See D10.
@@ -344,7 +362,9 @@ All paths are under `apps/web/src/` unless stated.
       (in `pageCounts` and `pageArrangements`; none in `stepPlaces` or
       `heldPages`, where no test told D5 from before it: a settle gave the
       same frames either way, and `heldPages.test.ts` commits without
-      `retainPageCounts`)
+      `retainPageCounts`). After review: a swap with a page's first step
+      follows D5 too, through one step's moves as well (see "Two page rules
+      change")
 - [x] Store: `diagramSelectedStepIds`, `diagramSelectionAnchorId`, the widened
       `selection()`, and reconcile on delete, undo, redo and install. Store
       tests beside `store.test.ts:10724-10862`
