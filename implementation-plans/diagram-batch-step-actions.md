@@ -378,17 +378,17 @@ All paths are under `apps/web/src/` unless stated.
 
 ### Wave 2 — pane, menu and keys
 
-- [ ] `diagramBatchActions.ts` catalog and `useDiagramBatchActions` bindings,
+- [x] `diagramBatchActions.ts` catalog and `useDiagramBatchActions` bindings,
       with catalog tests: hidden and blocked states, locked steps, read-only
-- [ ] `DiagramBatchStepPane` with its CSS module: header, Order, Picture
+- [x] `DiagramBatchStepPane` with its CSS module: header, Order, Picture
       (with the Stop state), On the Page
-- [ ] Batch context menu: right-click keeps the set (D8)
-- [ ] Keys: Shift+arrows, Cmd+A Diagram branch, Delete on the set,
+- [x] Batch context menu: right-click keeps the set (D8)
+- [x] Keys: Shift+arrows, Cmd+A Diagram branch, Delete on the set,
       Option+arrows nudge the set; chord-uniqueness test
-- [ ] Adds land after the last selected entry (D7)
-- [ ] Analytics events, with tests
-- [ ] i18n extract, translations for 8 locales, stamp, check
-- [ ] Browser check on the Crane example: select, delete, undo, duplicate,
+- [x] Adds land after the last selected entry (D7)
+- [x] Analytics events, with tests
+- [x] i18n extract, translations for 8 locales, stamp, check
+- [x] Browser check on the Crane example: select, delete, undo, duplicate,
       refresh with Stop, Position, Reset Layout; screenshots
 
 ### Wave 3 — drag to reorder
