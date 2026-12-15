@@ -205,6 +205,15 @@ behind") do not follow a move. That is true of single moves today. See D10.
   - A plain click on a selected card, with no drag, collapses the set to that
     card on release, as Finder does.
   - Presses on the card's own buttons are ignored.
+  - After review: a second finger's press is ignored (it is not the primary
+    pointer), so a finger's drag carries on through it. Any other press while
+    a drag is in hand (the mouse again after a release that never came, a pen
+    beside a finger) gives the drag up, as Escape does, then is a press of its
+    own. No drag outlives its press: its line, picture, Escape and edge scroll
+    all go with it.
+  - After review: the unselected card a drag picks is not revealed. It is
+    under the pointer, so a row the view cuts off no longer scrolls into view
+    as the drag starts.
 - **Drop target from geometry.** A pure `lib/steps/dropTarget.ts`, with Node
   tests:
   - pointer → content offset → row via the virtualizer
@@ -230,12 +239,17 @@ behind") do not follow a move. That is true of single moves today. See D10.
 - **Edges.**
   - A `requestAnimationFrame` edge scroll of `.panel-body`, in the shape of the
     removed `093f5e7a8`, as `lib/pointer/edgeScroll.ts`. The target is
-    recomputed after each scroll.
+    recomputed after each scroll: each step of the edge scroll, and (after
+    review) the box's own scroll event, so a wheel or trackpad scroll mid-drag
+    moves the line too.
   - Escape cancels through `registerDiagramGestureCancel`.
   - A release outside the grid cancels; a release on a no-op gap does nothing.
   - The click that ends a drag is swallowed.
   - Cards get `user-select: none` and `-webkit-touch-callout: none`.
-  - The panel's `onContextMenu` respects `defaultPrevented`, for Android.
+  - The panel's `onContextMenu` respects `defaultPrevented`, for Android. It
+    sits in `DiagramPanel.tsx` for now. Once Wave 2 has landed, it moves to the
+    top of `useDiagramStepMenu`'s `onContextMenu`, Wave 2's file, and the
+    panel passes that handler straight through.
 - **After the drop.**
   - One `moveDiagramSteps` commit: one undo entry, labelled "Move steps".
   - The moved entries stay selected, and focus returns to the primary card.
@@ -246,6 +260,16 @@ behind") do not follow a move. That is true of single moves today. See D10.
     another card it still opens the menu. The Pages view uses the same rule.
   - Phones get no drag: they use Position and Move › Earlier/Later.
   - Selecting several on touch (a Select mode) is later.
+  - After review: a pen follows a finger's rules (`armsByHolding` in
+    `hooks/usePressDrag.ts`). On a touchscreen it pans as a finger does, so it
+    holds to drag, and only a selected card; its stroke from any other card
+    scrolls. A graphics tablet's pen holds too. The phone tool sheet's
+    favorites reorder (`useLongPressReorder`) starts from the same helper, so
+    a pen holds to reorder there as well.
+  - Open, for Zach: since a long press on a selected card drags, a finger on
+    Android can no longer open that card's menu by a long press. It has to
+    clear the selection first. One way to keep both: a held press released
+    where it started, never dragged, opens the card's menu.
 - **Pages view.** No multi-select or drag in v1. Its Cmd-press already means
   "go straight to the part", and Shift locks the drag axis
   (`usePagePlacement.ts:413-416, 652`).
@@ -400,13 +424,20 @@ All paths are under `apps/web/src/` unless stated.
 - [x] `lib/steps/dropTarget.ts` with Node tests: columns, one column, row ends,
       end of list, no-op gaps
 - [x] `useStepsGridDrag`: capture on the listbox, swallowed click, Escape
-      through `registerDiagramGestureCancel`, ignores card buttons
+      through `registerDiagramGestureCancel`, ignores card buttons. After
+      review: a second finger's press is ignored, any other press gives a drag
+      in hand up, and the card a drag picks does not scroll the grid (see
+      "Gesture")
 - [x] Line in the gap (D3), with row-end and after-last positions;
       `.insert:hover` off while dragging; dimmed sources
 - [x] Ghost built from data: a stack of card edges and a count for several
-- [x] Edge autoscroll with a fake-timer test
+- [x] Edge autoscroll with a fake-timer test. After review: the line also
+      follows a wheel or trackpad scroll, and a grid test pins the line moving
+      under a pointer held still in the edge's band
 - [x] Touch: long press on a selected card on tablets; none on phones (D9);
-      `onContextMenu` respects `defaultPrevented`
+      `onContextMenu` respects `defaultPrevented`. After review: a pen holds as
+      a finger does. Open for Zach: the selected card's long-press menu on
+      Android (see "Touch (D9)")
 - [x] Focus to the primary moved card after the drop; file and picture drops
       still work
 - [x] jsdom tests that drive pointer events with stubbed rectangles
