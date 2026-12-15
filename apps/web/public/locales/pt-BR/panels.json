@@ -398,6 +398,8 @@
   },
   "cpViewControls": {
     "angle": "Ângulo",
+    "auxLines": "Linhas auxiliares",
+    "auxLineWidth": "Espessura das linhas auxiliares",
     "camvIssues": "Problemas de dobrabilidade",
     "diagonalGridlines": "Linhas de grade diagonais",
     "emptyNote": "Abra um padrão de vincos editável para ajustar as opções de exibição.",

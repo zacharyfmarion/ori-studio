@@ -379,6 +379,8 @@
   },
   "cpViewControls": {
     "angle": "Winkel",
+    "auxLines": "Hilfslinien",
+    "auxLineWidth": "Hilfslinienbreite",
     "camvIssues": "Faltbarkeitsprobleme",
     "diagonalGridlines": "Diagonale Rasterlinien",
     "emptyNote": "Öffnen Sie ein bearbeitbares Faltmuster, um die Ansichtsoptionen anzupassen.",

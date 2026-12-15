@@ -96,6 +96,7 @@ import {
 } from './cpSizingScales';
 import { cpPointsToScene } from './adapters/cpPointsToScene';
 import { createCpLineAppearanceResolver } from './adapters/cpLineStyle';
+import { useCpAuxLineView } from './auxLines/useCpAuxLineView';
 import { cpLineStyleDashPatterns } from '../lib/oristudioCpLineStyle';
 import { resolveCpPointStyle } from './adapters/cpPointStyle';
 import {
@@ -930,6 +931,7 @@ export function CreasePatternWebglCanvas({
   gridVisible,
 }: CreasePatternWebglCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const auxLineView = useCpAuxLineView(lineWidth);
   // Drives the grab/grabbing cursor for every pan gesture — hand tool, middle
   // button, Cmd+drag. State rather than a direct style write, so a re-render
   // mid-drag cannot clobber it.
@@ -1276,10 +1278,13 @@ export function CreasePatternWebglCanvas({
         pickedLineIds && pickedLineIds.length
           ? new Set([...selectedLineSet, ...pickedLineIds])
           : selectedLineSet;
+      // Edit's own look: Oriedita's paint layers, so the aux lines lie under the
+      // creases, and the aux lines as the View pane sets them.
       const appearanceFor = createCpLineAppearanceResolver(
         lineStyle,
         mode,
-        document.documentElement
+        document.documentElement,
+        { aux: auxLineView }
       );
       const dashPatterns = cpLineStyleDashPatterns(lineStyle);
       const selection = {
@@ -1335,6 +1340,7 @@ export function CreasePatternWebglCanvas({
       mode,
       lineStyle,
       foldAngleDisplay,
+      auxLineView,
       selectedLineSet,
       replacedLineSet,
       currentTheme,

@@ -2256,6 +2256,13 @@ export const ANALYTICS_EVENTS = {
   cpSnapRadiusChanged: 'cp snap radius changed',
   cpWheelGestureChanged: 'cp wheel gesture changed',
   /**
+   * The View pane's Aux line width was set. Fires only on a change, so the
+   * event existing says the default (three quarters of Line width) was left.
+   */
+  cpAuxLineWidthChanged: 'cp aux line width changed',
+  /** The View pane's Aux lines switch was flipped: whether hiding them is used at all. */
+  cpAuxLinesVisibilityChanged: 'cp aux lines visibility changed',
+  /**
    * The touch-only View drawer was opened.
    *
    * Fires nowhere else: under a fine pointer the pane is docked and there is no

@@ -68,6 +68,21 @@ describe('a crease pattern drawn as Edit draws one', () => {
     expect(mono.creases.dashSlot?.[1]).not.toBe(SOLID_DASH_SLOT);
   });
 
+  it('paints the aux lines under the creases, at the aux width it is given', () => {
+    // The aux line last in the document, as one drawn after the creases is.
+    const auxLast = [...PATTERN.slice(1), PATTERN[0]];
+    const strokes = cpPatternStrokes(auxLast, themed, {
+      lineStyle: 'color',
+      lineWidth: 2,
+      foldAngleDisplay: 'opacity',
+      auxWidthMul: 0.5,
+    });
+    expect(rgb(strokes.creases.color, 0)).toBe('64c8c8');
+    expect(strokes.creases.widthMul[0]).toBe(0.5);
+    expect(rgb(strokes.creases.color, 1)).toBe('60a5fa');
+    expect([...strokes.creases.widthMul.slice(1)]).toEqual(Array(PATTERN.length - 1).fill(1));
+  });
+
   it('shades a crease folded short of 180° as Edit does, in the fold-angle style given, and no other line', () => {
     const halfway: CpLineSegmentInput[] = PATTERN.map((line) =>
       line.color === 'Blue2'

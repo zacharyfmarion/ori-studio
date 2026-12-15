@@ -398,6 +398,8 @@
   },
   "cpViewControls": {
     "angle": "Ángulo",
+    "auxLines": "Líneas auxiliares",
+    "auxLineWidth": "Grosor de líneas auxiliares",
     "camvIssues": "Problemas de plegabilidad",
     "diagonalGridlines": "Líneas de cuadrícula diagonales",
     "emptyNote": "Abra un patrón de pliegues editable para ajustar las opciones de vista.",
