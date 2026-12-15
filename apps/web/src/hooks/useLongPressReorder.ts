@@ -16,51 +16,15 @@
  * down pair beside the drag, which is the accessible equivalent rather than a
  * convenience.
  *
- * # Activation splits on pointer type, and that is what makes it reusable
- *
- * A finger gets a long press, because a vertical drag with no delay is
- * indistinguishable from a scroll. A mouse gets a distance threshold, because
- * waiting 400ms to move something you are already holding feels broken. A hook
- * that knew only the touch activation would push every future desktop surface
- * into working around it.
- *
- * # The scroll problem, which is the actual hard part
- *
- * The list this drags lives inside a vertically scrolling container, so the
- * browser's default reading of a vertical drag is "scroll". Two fixes that look
- * right and are not:
- *
- * - `touch-action: none` on the row *when the press arms* is too late. The value
- *   is consulted when the gesture starts; by 400ms the browser has already
- *   decided this is a pan.
- * - `touch-action: none` on the rows permanently works, and makes the top of the
- *   sheet a region you cannot scroll from — on the surface with the least room.
- *
- * What works is a non-passive `touchmove` listener installed **at arm time**
- * that calls `preventDefault()`. That is legitimate here only because the long
- * press requires stillness: {@link TOUCH_LABEL_SLOP_PX} of movement cancels the
- * timer, so when we arm, no scroll has begun and cancelling a not-yet-started
- * pan is honoured. It must go through `addEventListener` with
- * `{ passive: false }` — React routes `onTouchMove` through a passive root
- * listener that cannot cancel anything. The repo does the same for `wheel` in
- * `useViewportSurface`, `CreasePatternWebglCanvas`, `SimulatorViewport` and
- * `useWheelPassthrough`.
+ * When a press becomes a drag — a distance on a mouse, a hold on a finger —
+ * and how the browser's scroll, context menu and closing click are kept out of
+ * it is `usePressDrag`'s, which the Steps grid's drag (`useStepsGridDrag`)
+ * starts from too.
  */
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
-import { TOUCH_LABEL_HOLD_MS, TOUCH_LABEL_SLOP_PX } from '../components/ui/useTouchLabel';
+import { useCallback, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { POINTER_DRAG_THRESHOLD_PX, usePressDrag } from './usePressDrag';
 
-/**
- * How far a mouse travels before a click becomes a drag. `DesignTabStrip`'s
- * number, and the same reasoning: small enough to feel immediate, large enough
- * that a click with a shaky hand is still a click.
- */
-export const POINTER_DRAG_THRESHOLD_PX = 4;
+export { POINTER_DRAG_THRESHOLD_PX };
 
 export interface LongPressReorderOptions {
   /**
@@ -97,6 +61,13 @@ export interface LongPressReorder {
   consumeClick: () => boolean;
 }
 
+/** A row's press: which row, in which list, and the slot it was last reported in. */
+interface RowPress {
+  id: string;
+  container: HTMLElement;
+  lastIndex: number;
+}
+
 export function useLongPressReorder({
   itemAttribute,
   onReorder,
@@ -104,46 +75,20 @@ export function useLongPressReorder({
 }: LongPressReorderOptions): LongPressReorder {
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
-  /** Everything a live gesture needs, off the render path. */
-  const gestureRef = useRef<{
-    id: string;
-    container: HTMLElement;
-    origin: { x: number; y: number };
-    touch: boolean;
-    armed: boolean;
-    lastIndex: number;
-  } | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const teardownRef = useRef<(() => void) | null>(null);
-  /** A drag happened, so the click closing this gesture is not an activation. */
-  const suppressRef = useRef(false);
-
-  // Options are read at event time from refs, not captured directly, because the
-  // window listeners are installed inside `pointerdown` and would otherwise hold
-  // the callbacks from that one render for the life of the gesture — and every
-  // `onReorder` re-renders the list mid-drag. Synced in an effect rather than
-  // during render: the listeners only ever read them after paint.
-  const onReorderRef = useRef(onReorder);
-  const onDragEndRef = useRef(onDragEnd);
-  useEffect(() => {
-    onReorderRef.current = onReorder;
-    onDragEndRef.current = onDragEnd;
-  }, [onReorder, onDragEnd]);
-
-  const endGesture = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    teardownRef.current?.();
-    teardownRef.current = null;
-    gestureRef.current = null;
-    setDraggingId(null);
-  }, []);
-
-  // A component unmounting mid-drag must not leave window listeners behind. It
-  // happens on this surface: selecting a tool closes the sheet.
-  useEffect(() => endGesture, [endGesture]);
+  const press = usePressDrag<RowPress>({
+    onArm: (row) => setDraggingId(row.id),
+    onMove: (row, move) => {
+      const next = dropIndex(row.container, itemAttribute, move.clientY);
+      if (next === -1 || next === row.lastIndex) return;
+      row.lastIndex = next;
+      onReorder(row.id, next);
+    },
+    onEnd: (row) => {
+      setDraggingId(null);
+      onDragEnd?.(row.id, row.lastIndex);
+    },
+  });
+  const { watch } = press;
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -152,102 +97,18 @@ export function useLongPressReorder({
       const id = row.getAttribute(itemAttribute);
       const container = row.parentElement;
       if (!id || !container) return;
-
-      endGesture();
-      // A fresh gesture inherits nothing. A drag that ended in `pointercancel`
-      // never produced the click it armed, and a flag left set would eat the
-      // next real tap on the same row.
-      suppressRef.current = false;
-
-      const touch = event.pointerType === 'touch';
-      const gesture = {
-        id,
-        container,
-        origin: { x: event.clientX, y: event.clientY },
-        touch,
-        armed: false,
-        lastIndex: rowIndex(container, itemAttribute, id),
-      };
-      gestureRef.current = gesture;
-
-      /** Cancel the browser's own scroll for the rest of an armed drag. */
-      const preventScroll = (touchEvent: TouchEvent) => {
-        if (touchEvent.cancelable) touchEvent.preventDefault();
-      };
-
-      const arm = () => {
-        if (gestureRef.current !== gesture || gesture.armed) return;
-        gesture.armed = true;
-        suppressRef.current = true;
-        if (gesture.touch) {
-          window.addEventListener('touchmove', preventScroll, { passive: false });
-        }
-        setDraggingId(gesture.id);
-      };
-
-      const onMove = (move: PointerEvent) => {
-        if (gestureRef.current !== gesture) return;
-        const travelled = Math.hypot(
-          move.clientX - gesture.origin.x,
-          move.clientY - gesture.origin.y
-        );
-        if (!gesture.armed) {
-          // Before arming the two pointer types are opposites: a finger must
-          // hold *still* to arm and moving cancels it, while a mouse arms by
-          // moving and holding still does nothing.
-          if (gesture.touch) {
-            if (travelled > TOUCH_LABEL_SLOP_PX) endGesture();
-            return;
-          }
-          if (travelled < POINTER_DRAG_THRESHOLD_PX) return;
-          arm();
-        }
-        const next = dropIndex(gesture.container, itemAttribute, move.clientY);
-        if (next === -1 || next === gesture.lastIndex) return;
-        gesture.lastIndex = next;
-        onReorderRef.current(gesture.id, next);
-      };
-
-      const onUp = () => {
-        const dragged = gesture.armed;
-        const { id: draggedId, lastIndex } = gesture;
-        endGesture();
-        if (dragged) onDragEndRef.current?.(draggedId, lastIndex);
-      };
-
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
-      teardownRef.current = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
-        window.removeEventListener('touchmove', preventScroll);
-      };
-
-      if (touch) {
-        timerRef.current = window.setTimeout(() => {
-          timerRef.current = null;
-          arm();
-        }, TOUCH_LABEL_HOLD_MS);
-      }
+      // A drag a second press interrupted is over.
+      setDraggingId(null);
+      watch(event, { id, container, lastIndex: rowIndex(container, itemAttribute, id) });
     },
-    [endGesture, itemAttribute]
+    [itemAttribute, watch]
   );
 
-  // Android Chrome raises a context menu on the same press that arms the drag.
-  // Refused only once armed, so a right-click still reaches whatever owns it.
-  const onContextMenu = useCallback((event: { preventDefault: () => void }) => {
-    if (suppressRef.current) event.preventDefault();
-  }, []);
-
-  const consumeClick = useCallback(() => {
-    if (!suppressRef.current) return false;
-    suppressRef.current = false;
-    return true;
-  }, []);
-
-  return { draggingId, handlers: { onPointerDown, onContextMenu }, consumeClick };
+  return {
+    draggingId,
+    handlers: { onPointerDown, onContextMenu: press.onContextMenu },
+    consumeClick: press.consumeClick,
+  };
 }
 
 function rows(container: HTMLElement, itemAttribute: string): HTMLElement[] {

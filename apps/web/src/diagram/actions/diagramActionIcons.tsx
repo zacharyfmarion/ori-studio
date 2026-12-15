@@ -28,6 +28,7 @@ import {
   RotateCcwSquare,
   RotateCw,
   Scaling,
+  Square,
   Trash2,
   Ungroup,
   Upload,
@@ -76,6 +77,8 @@ export const DIAGRAM_ACTION_ICONS: Readonly<Record<DiagramActionIconId, LucideIc
   // The empty diagram's Import, which the step import dialog has always been.
   'import-steps': Import,
   'refresh-picture': RefreshCw,
+  // A media player's stop, for the run a selection's Refresh started (or the header's).
+  'stop-refreshing': Square,
   // The zoom status's Update.
   'update-enlarged': RefreshCw,
   'update-all-enlarged': RefreshCw,

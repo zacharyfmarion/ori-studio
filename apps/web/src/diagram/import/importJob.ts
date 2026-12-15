@@ -53,10 +53,11 @@ class ImportBudgetError extends Error {}
  */
 function importLanding({ diagram, anchor }: ImportTarget): PoseCarryLookup | null {
   if (!diagram) return null;
-  const fills = anchor !== null && anchorTakesCard(diagram, { kind: 'fill', stepId: anchor });
-  const at = fills
-    ? diagram.steps.findIndex((entry) => entry.id === anchor)
-    : insertionIndex(diagram, anchor);
+  const { stepId, fills } = anchor;
+  const filled = fills && stepId !== null && anchorTakesCard(diagram, { kind: 'fill', stepId });
+  const at = filled
+    ? diagram.steps.findIndex((entry) => entry.id === stepId)
+    : insertionIndex(diagram, stepId);
   return poseCarryAt(diagram, at);
 }
 const errorText = (e: unknown) =>

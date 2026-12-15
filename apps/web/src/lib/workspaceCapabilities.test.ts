@@ -36,6 +36,7 @@ function capabilities({
   diagramStepCount = 0,
   hasDeletableDiagramSelection = false,
   diagramDeleteTarget = 'step',
+  canSelectAllDiagramSteps,
   canCopyDiagramAnnotation = false,
   canPasteDiagramAnnotations = false,
   historyPastCount = 0,
@@ -71,6 +72,7 @@ function capabilities({
   diagramStepCount?: number;
   hasDeletableDiagramSelection?: boolean;
   diagramDeleteTarget?: 'step' | 'annotation' | 'node';
+  canSelectAllDiagramSteps?: boolean;
   canCopyDiagramAnnotation?: boolean;
   canPasteDiagramAnnotations?: boolean;
   historyPastCount?: number;
@@ -107,6 +109,7 @@ function capabilities({
     diagramStepCount,
     hasDeletableDiagramSelection,
     diagramDeleteTarget,
+    canSelectAllDiagramSteps,
     canCopyDiagramAnnotation,
     canPasteDiagramAnnotations,
     historyPastCount,
@@ -262,13 +265,35 @@ describe('workspace capabilities', () => {
       reason: 'Delete the selected step',
     });
     for (const id of [
-      'edit.selectAll',
+      'edit.deselectAll',
+      'edit.selectByIndex',
       'insert.image',
       'cp.checkCamv',
       'optimize.scale',
     ] as const) {
       expect(live[id].visible, id).toBe(false);
     }
+    // Select All selects the Steps view's steps and turns, and says why not
+    // where there are none to select there.
+    expect(
+      capabilities({
+        activeEditingContext: 'diagram',
+        diagramStepCount: 3,
+        canSelectAllDiagramSteps: true,
+      })['edit.selectAll']
+    ).toMatchObject({ visible: true, enabled: true, reason: 'Select every step and turn' });
+    expect(
+      capabilities({ activeEditingContext: 'diagram', diagramStepCount: 3 })['edit.selectAll']
+    ).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Select All works in the Steps view',
+    });
+    expect(idle['edit.selectAll']).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Add a step to the diagram first',
+    });
     expect(live['view.diagram']).toMatchObject({ visible: true, enabled: true });
 
     // In Annotate, Delete removes the selected annotation, and says so.
