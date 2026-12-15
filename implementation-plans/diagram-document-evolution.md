@@ -429,7 +429,7 @@ leave.
 
 | Field | Where | Class |
 | --- | --- | --- |
-| Page: `stepsPerPage`, `pathWidthMm`, `pathColor`, `firstPageSide`, `flowBands`, `flowPreferBands`, `flowBendSteps`, `flowNesting`, `flowSteadiness`, `stepNumbers` (added 2026-12-08) | `writePageSetup` | (a) — now always written (band width and colour are look, but are page settings and go with them) |
+| Page: `stepsPerPage`, `pathWidthMm`, `pathColor`, `firstPageSide`, `flowBands`, `flowPreferBands`, `flowBendSteps`, `flowNesting`, `flowSteadiness`, `stepNumbers` (added 2026-12-08), `stepNumberDisplay` (added 2026-12-14) | `writePageSetup` | (a) — now always written (band width and colour are look, but are page settings and go with them) |
 | Step `pageSteps` | `writeStep` | (c) no own count: the page fills with the default |
 | Step `zoom` | `writeStep` | (c) not enlarged |
 | Zoom `scale` | `writeStepZoom` | (c) Fill |
@@ -511,4 +511,5 @@ legacy value.
 - [x] File contract: settings said, adding (legacy value) and retiring (`RETIRED_PAGE_KEYS`) a setting
 - [x] Audit of the other fields written only when not default (table above); only page settings changed
 - [x] `stepNumbers` added (2026-12-08, `step-number-placement.md`): legacy `box`, a new diagram's `ink`; every saved file writes `box` back
+- [x] `stepNumberDisplay` added (2026-12-14, `step-number-display.md`): legacy and default `apart`; every saved file writes `apart` back, and a newer build's unknown value reads `apart` and is written back as it came
 - [x] Browser proof in `artifacts/layout-review/out/document-evolution/`

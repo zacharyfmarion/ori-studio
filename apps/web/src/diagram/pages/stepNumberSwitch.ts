@@ -6,7 +6,9 @@
  * each one is given its offset from the new spot instead, as
  * `oldHome + offset − newHome`. A number never moved takes the new rule's
  * spot. The pages keep their layout: the rule is no part of a page's
- * signature, so a held page holds.
+ * signature, so a held page holds. Numbers shown before their captions or
+ * hidden (`stepNumberDisplay`, `step-number-display.md`) keep their rule and
+ * their offsets as they are, for when they stand apart again.
  *
  * Pure.
  */
@@ -14,7 +16,7 @@ import {
   setPageSetup,
   stepsOf,
   type DiagramDocument,
-  type DiagramStepNumberPlace,
+  type DiagramStepNumbersSetup,
 } from '../document/diagramDocument';
 import { placeOffset } from '../document/placeValues';
 import type { DiagramPagesLayout, TextSetter } from './diagramPageLayout';
@@ -33,20 +35,24 @@ function numberHomes(layout: DiagramPagesLayout): Map<string, { x: number; y: nu
 }
 
 /**
- * The offset each number a hand moved takes under `rule` to stay where it is,
- * by step: null for one that lands on the new spot. Empty when no number was
- * moved, or the rule is already `rule`. Both layouts are set by `setter`.
+ * The offset each number a hand moved takes under the rule `numbers` gives
+ * to stay where it is, by step: null for one that lands on the new spot.
+ * Empty when no number was moved, or `numbers` gives no new rule. Both
+ * spots are a number's standing apart, however the numbers show now, each
+ * layout set by `setter`.
  */
 export function keptNumberOffsets(
   document: DiagramDocument,
-  rule: DiagramStepNumberPlace,
+  numbers: DiagramStepNumbersSetup,
   setter: TextSetter
 ): Map<string, [number, number] | null> {
   const kept = new Map<string, [number, number] | null>();
+  const rule = numbers.stepNumbers;
   const moved = stepsOf(document).filter((step) => step.place?.number !== undefined);
-  if (moved.length === 0 || document.page.stepNumbers === rule) return kept;
-  const before = numberHomes(layoutDiagram(document, setter));
-  const after = numberHomes(layoutDiagram(setPageSetup(document, { stepNumbers: rule }), setter));
+  if (moved.length === 0 || rule === undefined || document.page.stepNumbers === rule) return kept;
+  const apart = setPageSetup(document, { stepNumberDisplay: 'apart' });
+  const before = numberHomes(layoutDiagram(apart, setter));
+  const after = numberHomes(layoutDiagram(setPageSetup(apart, { stepNumbers: rule }), setter));
   for (const step of moved) {
     const [was, now] = [before.get(step.id), after.get(step.id)];
     if (!was || !now) continue;

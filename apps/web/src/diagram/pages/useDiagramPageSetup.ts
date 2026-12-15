@@ -9,7 +9,6 @@ import {
   type DiagramHanStyle,
   type DiagramPageSetup,
   type DiagramStep,
-  type DiagramStepNumberPlace,
   stepsOf,
 } from '../document/diagramDocument';
 import { browserFontSource } from '../fonts/browserFontSource';
@@ -18,6 +17,11 @@ import { diagramFontTexts, diagramUsesHanStyle } from './diagramPages';
 import type { DiagramStyleChoice } from './diagramStyleChoices';
 import { fontTextSetter } from './fontTextSetter';
 import { pageCapacity, paginate } from './pagePlan';
+import {
+  stepNumberChoice,
+  stepNumberChoicePatch,
+  type DiagramStepNumberChoice,
+} from './stepNumberDisplay';
 import { keptNumberOffsets } from './stepNumberSwitch';
 
 const NO_STEPS: readonly DiagramStep[] = [];
@@ -31,17 +35,26 @@ export function setPageSetting(patch: Partial<DiagramPageSetup>, setting: Diagra
 }
 
 /**
- * Place the diagram's step numbers by `rule`, one undo step, and count it: a
- * number a hand moved stays where it is (`stepNumberSwitch.ts`). Its spot
- * under each rule is laid out with the diagram's fonts, loaded first where a
- * number was moved; without them it is switched all the same, and a moved
- * number keeps its offset from the new spot. With no diagram yet the store
- * makes one, as it does for every page setting.
+ * Show the diagram's step numbers as `choice` says (`stepNumberDisplay.ts`),
+ * one undo step, and count it: where a number standing apart goes, or before
+ * its caption, or hidden. A number a hand moved stays where it is when the
+ * flow's rule changes (`stepNumberSwitch.ts`): its spot under each rule is
+ * laid out with the diagram's fonts, loaded first; without them it is
+ * switched all the same, and a moved number keeps its offset from the new
+ * spot. With no diagram yet the store makes one, as it does for every page
+ * setting.
  */
-export async function setStepNumbers(rule: DiagramStepNumberPlace): Promise<void> {
+export async function setStepNumbers(choice: DiagramStepNumberChoice): Promise<void> {
   const loaded = useWorkspaceStore.getState().diagram;
-  if (loaded?.page.stepNumbers === rule) return;
-  const moved = loaded !== null && stepsOf(loaded).some((step) => step.place?.number !== undefined);
+  const page = loaded?.page ?? DEFAULT_PAGE_SETUP;
+  if (stepNumberChoice(page) === choice) return;
+  const numbers = stepNumberChoicePatch(choice, page.layout);
+  const rule = numbers.stepNumbers;
+  const moved =
+    loaded !== null &&
+    rule !== undefined &&
+    rule !== loaded.page.stepNumbers &&
+    stepsOf(loaded).some((step) => step.place?.number !== undefined);
   const fonts =
     loaded && moved
       ? await loadDiagramFonts(diagramFontTexts(loaded), loaded.hanStyle, browserFontSource).catch(
@@ -57,15 +70,15 @@ export async function setStepNumbers(rule: DiagramStepNumberPlace): Promise<void
     fonts && document
       ? keptNumberOffsets(
           document,
-          rule,
+          numbers,
           fontTextSetter(
             (key, weight) => fonts.font(key, weight)?.metrics ?? null,
             document.hanStyle
           )
         )
       : new Map<string, [number, number] | null>();
-  if (useWorkspaceStore.getState().setDiagramStepNumbers(rule, offsets)) {
-    trackDiagramPageSetupChanged('step_numbers', { stepNumbers: rule });
+  if (useWorkspaceStore.getState().setDiagramStepNumbers(numbers, offsets)) {
+    trackDiagramPageSetupChanged('step_numbers', { stepNumbers: choice });
   }
 }
 

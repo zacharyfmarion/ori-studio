@@ -3,11 +3,15 @@ import { useIsPhoneSurface } from '../../platform/mobileSurface';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { isLockedStep, stepById, stepsOf, type DiagramStep } from '../document/diagramDocument';
 import { isPlacedStep, placementBlocker } from '../document/stepPlace';
-import type { PagePart } from './pagePlacement';
+import { cellHasPart, type PagePart } from './pagePlacement';
 import { usePrintedLayout } from './printedFrames';
+import { numbersStandApart } from './stepNumberDisplay';
 import { useCurrentDiagramPage } from './useCurrentDiagramPage';
 
-/** A step's parts as Layers lists them under it: its frame is the step's own row. */
+/**
+ * A step's parts as Layers lists them under it: its frame is the step's own
+ * row, and its number one only where it stands apart (`numbersStandApart`).
+ */
 export const PAGE_LAYER_PARTS = ['number', 'picture', 'text'] as const;
 export type PageLayerPart = (typeof PAGE_LAYER_PARTS)[number];
 
@@ -17,7 +21,7 @@ export interface PageLayerPartRow {
   /** Placed by hand: it has an offset of its own. */
   moved: boolean;
   pressed: boolean;
-  /** Text, on a step with no instruction: nothing to select. */
+  /** Text, on a step with no caption to print: nothing to select. */
   disabled: boolean;
 }
 
@@ -78,17 +82,20 @@ export function usePageLayers() {
     const cells = new Map(
       pages?.layout.pages.flatMap((page) => page.cells).map((cell) => [cell.stepId, cell] as const)
     );
+    const apart = numbersStandApart(document.page);
     return current.page.steps.map((index) => {
       const step = steps[index]!;
       const selected = step.id === selectedId;
       const cell = cells.get(step.id);
       const holdsSelection = selected && part !== null && part !== 'frame';
+      // A number goes in the list only where it stands apart: before its caption, it is the caption's.
       const parts = placeable(step, readOnly, phone)
-        ? PAGE_LAYER_PARTS.map((each) => ({
+        ? PAGE_LAYER_PARTS.filter((each) => each !== 'number' || apart).map((each) => ({
             part: each,
             moved: step.place?.[each] !== undefined,
             pressed: selected && part === each,
-            disabled: each === 'text' && !step.text.trim(),
+            // A caption with a number before it prints, an instruction or none.
+            disabled: each === 'text' && (cell ? !cellHasPart(cell, 'text') : !step.text.trim()),
           }))
         : null;
       return {

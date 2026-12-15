@@ -18,6 +18,7 @@ import {
   isLockedStep,
   moveStep,
   normalizePageSetup,
+  pageSetupEquals,
   removeSteps,
   setDiagramStyle,
   setDiagramTitle,
@@ -457,7 +458,7 @@ describe('page setup', () => {
   it('reads anything, falling back field by field', () => {
     // A layout not said is the grid, every diagram's before the flow was a new one's; a title block not said is none;
     // a steadiness not said is 0.85, every flow page's before a new diagram's was 0.5; numbers not said go at their
-    // boxes' corners, every diagram's before they went by the drawing.
+    // boxes' corners, every diagram's before they went by the drawing, each standing apart, as a new diagram's do.
     expect(normalizePageSetup(null)).toEqual({
       ...DEFAULT_PAGE_SETUP,
       layout: 'grid',
@@ -466,6 +467,16 @@ describe('page setup', () => {
       flowSteadiness: 0.85,
       stepNumbers: 'box',
     });
+    expect(DEFAULT_PAGE_SETUP.stepNumberDisplay).toBe('apart');
+    expect(normalizePageSetup({ stepNumberDisplay: 'caption' }).stepNumberDisplay).toBe('caption');
+    expect(normalizePageSetup({ stepNumberDisplay: 'hidden' }).stepNumberDisplay).toBe('hidden');
+    expect(normalizePageSetup({ stepNumberDisplay: 'margin' }).stepNumberDisplay).toBe('apart');
+    expect(
+      pageSetupEquals(
+        normalizePageSetup({ stepNumberDisplay: 'caption' }),
+        normalizePageSetup({ stepNumberDisplay: 'hidden' })
+      )
+    ).toBe(false);
     expect(
       normalizePageSetup({
         size: 'letter',
