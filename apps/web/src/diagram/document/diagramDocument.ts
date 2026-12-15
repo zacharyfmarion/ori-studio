@@ -2162,6 +2162,12 @@ export function placeImportedSteps(
   };
 }
 
+/**
+ * The entries `stepIds` names taken out; the same document for none. The
+ * order alone: a page break or a page's own count on a removed step stays at
+ * its place, handed to the next step that remains, by the store's
+ * `retainPageCounts` as the edit lands (`pageCounts.ts`, rules 2 and 8).
+ */
 export function removeSteps(
   document: DiagramDocument,
   stepIds: readonly string[]
@@ -2171,7 +2177,13 @@ export function removeSteps(
   return steps.length === document.steps.length ? document : { ...document, steps };
 }
 
-/** Move an entry — a step or a turn — so it ends up at `toIndex` among the entries (clamped). */
+/**
+ * Move an entry — a step or a turn — so it ends up at `toIndex` among the
+ * entries (clamped). The order alone: page breaks and counts stay at their
+ * place, a moved step's handed on, by the store's `retainPageCounts` as the
+ * edit lands (`pageCounts.ts`, rules 3 and 8). Several at once:
+ * `stepOrder.ts`.
+ */
 export function moveStep(
   document: DiagramDocument,
   stepId: string,
@@ -2206,33 +2218,24 @@ export function indexForStepNumber(
 }
 
 /**
- * A copy of a step, placed right after it, with fresh ids for the step and its
- * annotations. Assets are shared by id, so a duplicate costs no bytes. A locked
- * step is not duplicated: its raw form names its own id, and a copy could only
- * be a second step with the same one.
+ * A copy of a step of this build's, with fresh ids for the step and its
+ * annotations: what Duplicate places after it. Assets are shared by id, so a
+ * copy costs no bytes. It starts no page — a new page, and its count, belong
+ * to where the original starts one — and keeps no frame offset, which belongs
+ * to the original's cell.
  */
-export function duplicateStep(
-  document: DiagramDocument,
-  stepId: string,
-  newId: DiagramIdFactory = randomDiagramId
-): { document: DiagramDocument; stepId: string } | null {
-  const index = stepIndex(document, stepId);
-  if (index < 0) return null;
-  const original = document.steps[index];
-  // A turn is not duplicated: two turns in a row are one turn, or none.
-  if (isTurn(original) || isLockedStep(original)) return null;
+export function copyStep(original: DiagramStep, newId: DiagramIdFactory): DiagramStep {
   const { place, placeNewer, pageSteps: _pageSteps, ...kept } = original;
   // Its pin and its parts' offsets are the original's; a frame offset belongs
   // to the original's cell — a newer build's too, whose `frame` this one knows.
   const { frame: _cell, ...placed } = place ?? {};
   const { frame: _newerCell, ...newer } = placeNewer ?? {};
-  const copy: DiagramStep = {
+  return {
     ...kept,
     ...(Object.keys(placed).length > 0 ? { place: placed } : {}),
     ...(Object.keys(newer).length > 0 ? { placeNewer: newer } : {}),
     id: newId('step'),
     revision: 0,
-    // A new page, and its count, belong to where the original starts one; the copy follows it.
     breakBefore: false,
     annotations: original.annotations.map((annotation) => {
       const id = newId('annotation');
@@ -2244,6 +2247,25 @@ export function duplicateStep(
         : { ...annotation, id };
     }),
   };
+}
+
+/**
+ * A copy of a step, placed right after it, with fresh ids for the step and its
+ * annotations ({@link copyStep}). A locked step is not duplicated: its raw
+ * form names its own id, and a copy could only be a second step with the same
+ * one.
+ */
+export function duplicateStep(
+  document: DiagramDocument,
+  stepId: string,
+  newId: DiagramIdFactory = randomDiagramId
+): { document: DiagramDocument; stepId: string } | null {
+  const index = stepIndex(document, stepId);
+  if (index < 0) return null;
+  const original = document.steps[index];
+  // A turn is not duplicated: two turns in a row are one turn, or none.
+  if (isTurn(original) || isLockedStep(original)) return null;
+  const copy = copyStep(original, newId);
   return { document: insertSteps(document, [copy], index + 1), stepId: copy.id };
 }
 
