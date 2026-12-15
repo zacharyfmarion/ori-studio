@@ -143,3 +143,31 @@ describe('pinned vertices', () => {
     rgbaAt(geometry.fill, 1, SEL);
   });
 });
+
+describe('vertices hidden with the aux lines', () => {
+  const SEL: Rgba = [0, 1, 0, 1];
+  const rgbaAt = (buffer: Float32Array, index: number, expected: Rgba) =>
+    expected.forEach((value, offset) => expect(buffer[index * 4 + offset]).toBeCloseTo(value, 5));
+  const vertices = [
+    { x: 3, y: 4 },
+    { x: 5, y: 6 },
+    { x: 7, y: 8 },
+  ];
+
+  it('leaves a hidden vertex’s slot empty, and every other index where it was', () => {
+    const geometry = cpPointsToScene([{ x: 1, y: 2 }], vertices, [], style, {
+      pointIdx: new Set(),
+      circleIdx: new Set(),
+      hiddenVertexIdx: new Set([1]),
+      color: SEL,
+    });
+    expect(geometry.count).toBe(4);
+    // Slot 2 is vertex 1, after the point and vertex 0: no size and no ink.
+    expect(geometry.radius[2]).toBe(0);
+    rgbaAt(geometry.fill, 2, [0, 0, 0, 0]);
+    rgbaAt(geometry.stroke, 2, [0, 0, 0, 0]);
+    expect(Array.from(geometry.center)).toEqual([1, 2, 3, 4, 0, 0, 7, 8]);
+    rgbaAt(geometry.fill, 1, VF);
+    rgbaAt(geometry.fill, 3, VF);
+  });
+});

@@ -24,15 +24,16 @@
     box-shadow 0.15s ease;
 }
 
-/* A card behind it for two steps; two behind for more. Each a card's ground inside its edge, offset into the gap. */
+/*
+ * A card behind it for two steps; two behind for more. The stack a drag of
+ * several steps carries too (`--card-stack-*`, theme.css).
+ */
 .card[data-stack='1'] {
-  --stack: 4px 4px 0 -1px var(--bg-primary), 4px 4px 0 0 var(--border-strong);
+  --stack: var(--card-stack-one);
 }
 
 .card[data-stack='2'] {
-  --stack:
-    4px 4px 0 -1px var(--bg-primary), 4px 4px 0 0 var(--border-strong),
-    8px 8px 0 -1px var(--bg-primary), 8px 8px 0 0 var(--border-default);
+  --stack: var(--card-stack-two);
 }
 
 .card:hover {

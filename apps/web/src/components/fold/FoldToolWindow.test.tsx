@@ -1376,7 +1376,13 @@ describe('FoldToolWindow', () => {
   });
 
   it('takes no press on Collapse’s own controls while an insert runs, its Hold still pin still first in the row', () => {
-    const own = { setTo: vi.fn(), setMode: vi.fn(), setThroughAll: vi.fn(), setPinning: vi.fn() };
+    const own = {
+      setTo: vi.fn(),
+      setAngle: vi.fn(),
+      setMode: vi.fn(),
+      setThroughAll: vi.fn(),
+      setPinning: vi.fn(),
+    };
     const model = foldToolWindow(
       t,
       {
@@ -1388,6 +1394,7 @@ describe('FoldToolWindow', () => {
         creaseCollapse: {
           mode: 'existing',
           to: 'valley',
+          angle: 180,
           throughAll: false,
           creases: 2,
           starting: false,
@@ -1396,6 +1403,7 @@ describe('FoldToolWindow', () => {
           findings: [],
           refusedLine: null,
           orders: 1,
+          spatial: false,
           pinning: false,
         },
       },
@@ -1427,15 +1435,17 @@ describe('FoldToolWindow', () => {
       byRole(footer, 'button', 'Hold still'),
       ...allByRole(rows, 'button'),
       ...allByRole(rows, 'switch'),
+      ...rows.querySelectorAll('input[type="range"]'),
     ] as HTMLButtonElement[];
-    // The pin, Existing and New, the three letters, and Crease through all layers.
-    expect(pressable).toHaveLength(7);
+    // The pin, Existing and New, the three letters, the Fold angle's exact field and slider,
+    // and Crease through all layers.
+    expect(pressable).toHaveLength(9);
     expect(pressable.every((control) => control.disabled)).toBe(true);
     // Pressed anyway, none reaches the tool.
     act(() => {
       for (const control of pressable) control.click();
     });
-    expect(Object.values(own).map((verb) => verb.mock.calls.length)).toEqual([0, 0, 0, 0]);
+    expect(Object.values(own).map((verb) => verb.mock.calls.length)).toEqual([0, 0, 0, 0, 0]);
   });
 
   it('says the review as a warning with no buttons of its own, over Cancel and Insert anyway, which takes a click', () => {
@@ -1602,6 +1612,7 @@ describe('FoldToolWindow', () => {
       ...verbs(),
       creaseCollapse: {
         setTo: vi.fn(),
+        setAngle: vi.fn(),
         setMode: vi.fn(),
         setThroughAll: vi.fn(),
         setPinning: vi.fn(),
@@ -1614,6 +1625,7 @@ describe('FoldToolWindow', () => {
           creaseCollapse: {
             mode: 'existing',
             to: 'valley',
+            angle: 180,
             throughAll: false,
             creases: 2,
             starting: false,
@@ -1621,6 +1633,7 @@ describe('FoldToolWindow', () => {
             findings: [],
             refusedLine: null,
             orders: over.status === 'landed' ? 1 : null,
+            spatial: false,
             ...over,
           },
         },
@@ -1650,6 +1663,61 @@ describe('FoldToolWindow', () => {
     expect(calls.creaseCollapse.setPinning).toHaveBeenLastCalledWith(false);
   });
 
+  it('puts Collapse’s Fold angle under Set to, sets the angle in hand, and keeps it in place with Auxiliary', () => {
+    const calls = {
+      ...verbs(),
+      creaseCollapse: {
+        setTo: vi.fn(),
+        setAngle: vi.fn(),
+        setMode: vi.fn(),
+        setThroughAll: vi.fn(),
+        setPinning: vi.fn(),
+      },
+    };
+    const collapse = (to: 'valley' | 'open') =>
+      render(
+        {
+          tool: 'collapse',
+          creaseCollapse: {
+            mode: 'existing',
+            to,
+            angle: 90,
+            throughAll: false,
+            creases: 0,
+            starting: false,
+            status: 'empty',
+            problem: null,
+            findings: [],
+            refusedLine: null,
+            orders: null,
+            spatial: false,
+            pinning: false,
+          },
+        },
+        calls
+      );
+    collapse('valley');
+    const row = () => fold()!.querySelector<HTMLElement>('[data-fold-collapse-angle]')!;
+    // Right under the letters.
+    expect(row().previousElementSibling?.contains(byRole(fold()!, 'group', 'Set to'))).toBe(true);
+    const slider = () => row().querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(slider().getAttribute('aria-label')).toBe('Fold angle');
+    expect([slider().value, slider().disabled]).toEqual(['90', false]);
+    act(() => byRole(row(), 'button', 'Exact fold angle, in degrees: 90°').click());
+    const field = row().querySelector<HTMLInputElement>('[data-slider-exact="field"]');
+    if (!field) throw new Error('no exact field');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '45');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(calls.creaseCollapse.setAngle.mock.lastCall?.[0]).toBe(45);
+    // Auxiliary in hand: the row stays where it was, disabled.
+    collapse('open');
+    expect(slider().disabled).toBe(true);
+    expect(row().previousElementSibling?.contains(byRole(fold()!, 'group', 'Set to'))).toBe(true);
+  });
+
   it('sets the shapes Collapse marks the vertices with ahead of the words that count them', () => {
     const finding = (id: string, rule: string, violation_color: string) => ({
       id,
@@ -1664,6 +1732,7 @@ describe('FoldToolWindow', () => {
       creaseCollapse: {
         mode: 'existing',
         to: 'valley',
+        angle: 180,
         throughAll: false,
         creases: 2,
         starting: false,
@@ -1675,6 +1744,7 @@ describe('FoldToolWindow', () => {
         ],
         refusedLine: null,
         orders: null,
+        spatial: false,
         pinning: false,
       },
     });

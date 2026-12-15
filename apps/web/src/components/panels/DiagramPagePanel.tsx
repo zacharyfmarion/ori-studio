@@ -22,6 +22,7 @@ import { DiagramPagePacking } from '../diagram/DiagramPagePacking';
 import { DiagramPagePlacements } from '../diagram/DiagramPagePlacements';
 import { CurrentDiagramPageStepsRow } from '../diagram/DiagramPageStepsRow';
 import { DiagramPathColorRow } from '../diagram/DiagramPathColorRow';
+import { DiagramStepNumbersRow } from '../diagram/DiagramStepNumbersRow';
 import { DiagramStyleControl } from '../diagram/DiagramStyleControl';
 import { DiagramTitleBlockSection } from '../diagram/DiagramTitleBlockSection';
 import { DiagramTitleRow } from '../diagram/DiagramTitleRow';
@@ -37,7 +38,8 @@ const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', 'letter'
  * (`implementation-plans/page-pane-cleanup.md`): the diagram as a whole — its
  * title (`DiagramTitleRow`) and the style every step is drawn in, with how Han
  * characters are drawn while a text it sets is in the diagram — then the
- * paper, how steps are laid out on it (in the flow, how its pages are packed,
+ * paper, how steps are laid out on it and how their numbers print
+ * (`DiagramStepNumbersRow`; in the flow, how its pages are packed,
  * `DiagramPagePacking`, right under the counts), the steps placed by hand, the
  * flow's path, what the header and footer carry, and last the first page's
  * title block (`DiagramTitleBlockSection`), so turning it on or off moves
@@ -197,6 +199,11 @@ export function DiagramPagePanel() {
               />
             </>
           )}
+          <DiagramStepNumbersRow
+            page={page}
+            readOnly={readOnly}
+            setStepNumbers={setup.setStepNumbers}
+          />
           <SegmentedRow
             label={t('panels:diagram.pagePane.firstPageSide', 'First page')}
             value={page.firstPageSide}
@@ -221,14 +228,7 @@ export function DiagramPagePanel() {
             }
           />
         </CollapsibleSection>
-        {flow && (
-          <DiagramPagePacking
-            page={page}
-            readOnly={readOnly}
-            setPage={setPage}
-            setStepNumbers={setup.setStepNumbers}
-          />
-        )}
+        {flow && <DiagramPagePacking page={page} readOnly={readOnly} setPage={setPage} />}
         <DiagramPagePlacements />
         {flow && (
           <CollapsibleSection

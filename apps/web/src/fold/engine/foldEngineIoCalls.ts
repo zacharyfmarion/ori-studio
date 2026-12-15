@@ -453,17 +453,20 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
     collapseOpen(state, named, within, held) {
       requireObject('named', named);
       const hold = requirePoint('held', held);
-      // Field by field, so nothing the engine would refuse as unknown rides along.
+      // Field by field, so nothing the engine would refuse as unknown rides along; a fold's
+      // angle only when it has one, which the engine checks (`invalid_input`).
       const asked = {
-        creases: requireList('creases', named.creases).map(({ a, b, to }) => ({
+        creases: requireList('creases', named.creases).map(({ a, b, to, angle }) => ({
           a: [a[0], a[1]],
           b: [b[0], b[1]],
           to,
+          ...(angle !== undefined ? { angle } : {}),
         })),
-        newCreases: requireList('newCreases', named.newCreases).map(({ a, b, to }) => ({
+        newCreases: requireList('newCreases', named.newCreases).map(({ a, b, to, angle }) => ({
           a: [a[0], a[1]],
           b: [b[0], b[1]],
           to,
+          ...(angle !== undefined ? { angle } : {}),
         })),
         newMarks: requireList('newMarks', named.newMarks).map(({ a, b, letter }) => ({
           a: [a[0], a[1]],

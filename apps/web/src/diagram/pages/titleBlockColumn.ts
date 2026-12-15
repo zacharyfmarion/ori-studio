@@ -1,7 +1,8 @@
 /**
  * The title block's text column, set (`implementation-plans/
  * diagram-title-block.md`, Phase 1c: Zach's J1b), in mm from the page's top
- * left, down the column `titleBlockParts` leaves left of the art:
+ * left, down the column `titleBlockParts` leaves left of the art — or across
+ * the whole block, where it has none:
  *
  * - the subtitle, small, bold, upper case and tracked, its capitals' top on
  *   the block's, and a rule from after it to the column's end — none, and
@@ -96,12 +97,17 @@ export interface TitleBlockCreditText {
   value: string;
 }
 
-/** What the title block prints beside the title, as printed, and its art's sizes (`titleBlockLook`). */
+/** What the title block prints beside the title, as printed, its art's sizes, and whether it has art (`titleBlockLook`). */
 export interface TitleBlockLook {
   subtitle: string;
   credits: readonly TitleBlockCreditText[];
   note: string;
   sizes: TitleBlockSizes;
+  /**
+   * False where its author set both the model and the crease pattern to None: the block draws no art, and its column
+   * runs from margin to margin (`titleBlockParts`; Zach, 2026-12-11).
+   */
+  art: boolean;
 }
 
 /** The words the pages print of their own: the diagram's title (`DiagramDocument.title`), and the title block's. */
@@ -120,7 +126,7 @@ export interface DiagramTitles {
 
 /** The title block's look where the titles give none: no words of its own, the art at the default sizes. */
 export function emptyTitleBlockLook(): TitleBlockLook {
-  return { subtitle: '', credits: [], note: '', sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS };
+  return { subtitle: '', credits: [], note: '', sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS, art: true };
 }
 
 /** One credit as set: its label over its value, from `x`, `w` wide; its row's top is its tallest label's top. */

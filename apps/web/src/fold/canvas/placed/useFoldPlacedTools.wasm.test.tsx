@@ -518,6 +518,49 @@ describe.skipIf(!available)('a 3D state’s picks as the canvas mounts them', ()
     expect(stacks(out.current!.tools.toolView.index!)).toEqual(stacks(seenFirst));
   });
 
+  it('asks nothing more of a landing kept on show while the next preview is on its way, which the engine has let go', async () => {
+    const r = await raised([FOLD_UP], RAISE_STACK);
+    const asked: Asked = { marks: [], analyses: 0 };
+    const session = sessionOver(r, asked);
+    render({ session, view: viewOf(r), toolState: tools() });
+    settle(r, r.defaultView);
+    const map = (await until(() => out.current!.tools.picking, 'the picking')).map;
+    const standing = planeOfPoint(map, [0.75, 0.75]);
+    const seenFirst = await until(
+      () => out.current!.tools.picking?.index(standing),
+      'the standing plane'
+    );
+    // The next preview asked for: the landing stays on show, let go. What it answered is read still.
+    const asks = asked.marks.length;
+    render({
+      session,
+      view: { ...viewOf(r), shownLetGo: true } as FoldStateView,
+      toolState: tools(),
+    });
+    expect(stacks(out.current!.tools.picking!.index(standing)!)).toEqual(stacks(seenFirst));
+    // Turned to the plane's other side, never asked: it is not asked now, and has no index.
+    settle(r, lookingFrom([1, 0, 0.6]));
+    const turned = await until(() => {
+      const picking = out.current!.tools.picking;
+      return picking && picking.map !== map && picking;
+    }, 'the frame turned');
+    for (let tick = 0; tick < 5; tick += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+    expect(asked.marks.length).toBe(asks);
+    expect(turned.index(standing)).toBeNull();
+    // A state the engine holds again (the next landing, or the step on screen): the side seen is asked.
+    render({ session, view: viewOf(r), toolState: tools() });
+    const behind = await until(
+      () => out.current!.tools.picking?.index(standing),
+      'the plane from behind'
+    );
+    expect(asked.marks.length).toBeGreaterThan(asks);
+    expect(stacks(behind)).not.toEqual(stacks(seenFirst));
+  });
+
   it('judges Existing crease mode’s lines: one the engine refuses both ways is not offered, the hinge is, and no other mode judges', async () => {
     const r = await raised([PRECREASE_ACROSS] as FoldOp[], {
       ...RAISE,

@@ -73,14 +73,16 @@ type FoldStepAddedDetails =
   /**
    * A Collapse: how many stretches of the paper's creases it changed, how
    * many new lines it adds (folds and auxiliary marks, as stored), how many
-   * orders it had to choose among, whether Crease through all layers was on
-   * for any click or line, the panes its lines were drawn on, and what it
-   * held still.
+   * of its folds stop short of flat (stretches and new folds with an angle,
+   * as stored), how many orders it had to choose among, whether Crease
+   * through all layers was on for any click or line, the panes its lines
+   * were drawn on, and what it held still.
    */
   | {
       collapse: {
         creases: number;
         newCreases: number;
+        openCreases: number;
         orders: number;
         throughAllLayers: boolean;
         drawnOn: FoldStepCollapseDrawnOn;
@@ -158,10 +160,12 @@ function detailProperties(
   if ('amount' in details) return { amount: details.amount };
   if ('vertex' in details) return vertexFormProperties(details.vertex);
   if ('collapse' in details) {
-    const { creases, newCreases, orders, throughAllLayers, drawnOn, hold } = details.collapse;
+    const { creases, newCreases, openCreases, orders, throughAllLayers, drawnOn, hold } =
+      details.collapse;
     return {
       crease_count_bucket: bucketCount(creases, COUNT_BUCKETS),
       new_creases: bucketCount(newCreases, FOLD_NEW_CREASE_COUNT_BUCKETS),
+      open_creases: bucketCount(openCreases, FOLD_NEW_CREASE_COUNT_BUCKETS),
       order_count_bucket: bucketCount(orders, FOLD_CHOICE_COUNT_BUCKETS),
       through_all_layers: throughAllLayers,
       drawn_on: drawnOn,

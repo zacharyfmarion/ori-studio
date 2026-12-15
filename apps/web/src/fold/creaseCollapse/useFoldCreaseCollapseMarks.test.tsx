@@ -9,8 +9,10 @@ import { MARKER_SHAPE, type Rgba } from '../../cp-workspace/renderer/types';
 import type { OristudioCpLineSegment } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { foldCreaseAngleBadgeInputs } from '../canvas/foldCreasePatternLines';
 import { foldPickedDot, type FoldOverlayStroke } from '../canvas/foldPaneOverlays';
 import { sheetToScene } from '../canvas/foldPicking';
+import type { FoldPlacedMap } from '../canvas/placed/foldPlacedMap';
 import type { FoldCanvasInks } from '../canvas/useFoldCanvasInks';
 import type { SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldCollapseFinding } from '../engine/foldEngineIoWire';
@@ -24,6 +26,7 @@ import { collapseHoldPieces } from './creaseCollapseHold';
 import { collapseExistingHit, collapseNewHit } from './creaseCollapseInput';
 import { collapsePieceIndex, type FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import type { FoldCollapsePick } from './creaseCollapsePicks';
+import type { FoldCollapseHoldPlaced } from './creaseCollapsePlaced';
 import { collapseSnapTargets } from './creaseCollapseSnap';
 import type { FoldCollapseNewLine } from './creaseCollapseStretches';
 import {
@@ -332,6 +335,69 @@ describe('Collapse’s marks for new creases', () => {
     expect(shown!.folded).toBeNull();
   });
 
+  it('carries the angle of each crease set or line drawn short of flat on the crease pattern, which its badge reads', () => {
+    const opened: FoldCollapsePick = {
+      a: [0.5, 0],
+      b: [0.5, 1],
+      to: 'valley',
+      was: 'valley',
+      letter: 'valley',
+      angle: 90,
+    };
+    const drawn: FoldCollapseNewLine[] = [
+      { a: [0, 0.5], b: [0.5, 0.5], to: 'mountain', letter: 'mountain', angle: 45 },
+      { a: [0.5, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' },
+    ];
+    const found = render(
+      tool({ picks: [opened], lines: drawn, index: collapsePieceIndex(book, book, drawn) })
+    );
+    const instruction = found.pending!.creasePattern;
+    expect(instruction).toEqual([
+      { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley', degrees: 90 },
+      { a: { x: 0, y: 0.5 }, b: { x: 0.5, y: 0.5 }, letter: 'mountain', degrees: 45 },
+      { a: { x: 0.5, y: 0.5 }, b: { x: 1, y: 0.5 }, letter: 'valley' },
+    ]);
+    // Badged as Edit badges a 3D state's open folds, a mountain's negative; one folded flat has none.
+    const badges = foldCreaseAngleBadgeInputs(
+      { creases: [], instruction: [...instruction] },
+      (p) => p
+    );
+    expect(badges.map(({ degrees }) => degrees)).toEqual([90, -45]);
+  });
+
+  it('draws nothing of the lines on the folded pane while the Collapse previewed shows there in 3D', () => {
+    const drawn: FoldCollapseNewLine[] = [
+      { a: [0, 0.5], b: [0.5, 0.5], to: 'valley', letter: 'valley', angle: 90 },
+    ];
+    const index = collapsePieceIndex(book, book, drawn);
+    const start = { pane: 'crease-pattern' as const, at: { x: 0.25, y: 0.25 } };
+    const flat = render(tool({ lines: drawn, index, start, throughAll: true }));
+    expect(flat.folded!.strokes.length).toBeGreaterThan(0);
+    // The model itself shows the creases set; before its frame settles there is no map to place a mark with.
+    const placed = render(
+      tool({ lines: drawn, index, start, throughAll: true, placed: { map: null, scene: null } })
+    );
+    // The crease pattern as ever: the line drawn, the start.
+    expect(placed.pending!.creasePattern).toEqual(flat.pending!.creasePattern);
+    expect(placed.creasePattern!.dots).toEqual(flat.creasePattern!.dots);
+    expect(placed.folded).toBeNull();
+    // A line being drawn on the crease pattern draws there alone.
+    act(() =>
+      placed.onCreaseHover(
+        collapseNewHit(
+          collapseSnapTargets(index),
+          start,
+          'crease-pattern',
+          { x: 0.25, y: 0.75 },
+          RADII,
+          true
+        )
+      )
+    );
+    expect(shown!.creasePattern!.strokes).toHaveLength(1);
+    expect(shown!.folded).toBeNull();
+  });
+
   it('lights on the other pane every layer a click through all layers sets', () => {
     const scene = stripScene(
       [
@@ -356,6 +422,44 @@ describe('Collapse’s marks for new creases', () => {
     );
     expect(shown!.creasePattern).toBeNull();
   });
+
+  it('on a 3D preview lights on the model, where the frame drew each, the layers a click through all layers on the crease pattern sets', () => {
+    const scene = stripScene(
+      [
+        { x0: 0, x1: 0.25, s: 1, c: 0 },
+        { x0: 0.25, x1: 0.5, s: 1, c: 0 },
+        { x0: 0.5, x1: 0.75, s: -1, c: 1 },
+        { x0: 0.75, x1: 1, s: -1, c: 1 },
+      ],
+      [3, 2, 1, 0]
+    );
+    const index = collapsePieceIndex(scene, scene);
+    // A picture of the four strips, each its own face, all of it seen, drawn ten units right of the sheet.
+    const map = {
+      planes: 0,
+      facesAt: ([x]: SheetPoint) => [Math.min(3, Math.floor(x * 4))],
+      visibleOn: () => true,
+      sheetOn: (_face: number, [x, y]: SheetPoint) => ({ x: x + 10, y }),
+    } as unknown as FoldPlacedMap;
+    const hover = (found: FoldCreaseCollapseMarks) =>
+      act(() =>
+        found.onCreaseHover(
+          collapseExistingHit(index, 'crease-pattern', { x: 0.25, y: 0.5 }, 0.02, true)
+        )
+      );
+    hover(
+      render(tool({ index, mode: 'existing', throughAll: true, placed: { map, scene: null } }))
+    );
+    const lit = shown!.folded!.strokes.map(({ a, b }) => (a.x + b.x) / 2).sort();
+    expect(lit).toEqual([10.25, 10.75]);
+    // Before the 3D pane's frame settles there is nothing to place them with.
+    hover(
+      render(
+        tool({ index, mode: 'existing', throughAll: true, placed: { map: null, scene: null } })
+      )
+    );
+    expect(shown!.folded).toBeNull();
+  });
 });
 
 describe('Collapse’s marks for the paper held still', () => {
@@ -367,7 +471,12 @@ describe('Collapse’s marks for the paper held still', () => {
     piece: 1,
     root: 0,
   })!;
-  const tool = (over: { pinning: boolean; status: 'landed' | 'working'; held?: unknown }) =>
+  const tool = (over: {
+    pinning: boolean;
+    status: 'landed' | 'working';
+    held?: unknown;
+    heldPlaced?: FoldCollapseHoldPlaced;
+  }) =>
     ({
       picks: [],
       lines: [],
@@ -378,10 +487,46 @@ describe('Collapse’s marks for the paper held still', () => {
       throughAll: false,
       start: null,
       held: pieces,
+      heldPlaced: null,
       pinning: over.pinning,
       view: { status: over.status },
       ...('held' in over ? { held: over.held } : {}),
+      ...(over.heldPlaced
+        ? { heldPlaced: over.heldPlaced, placed: { map: over.heldPlaced.map } }
+        : {}),
     }) as unknown as FoldCreaseCollapseTool;
+  /**
+   * The same halves read on a 3D preview's picture: faces 0 and 1 by its
+   * render model, 10 and 11 by the engine, the left half held; the frame
+   * draws a sheet point ten units right of it.
+   */
+  const rings: SheetPoint[][] = [
+    [
+      [0, 0],
+      [0.5, 0],
+      [0.5, 1],
+      [0, 1],
+    ],
+    [
+      [0.5, 0],
+      [1, 0],
+      [1, 1],
+      [0.5, 1],
+    ],
+  ];
+  const placedMap = {
+    faceRing: (face: number) => rings[face] ?? [],
+    visibleOn: () => true,
+    sheetOn: (_face: number, [x, y]: SheetPoint) => ({ x: x + 10, y }),
+  } as unknown as FoldPlacedMap;
+  const onModel: FoldCollapseHoldPlaced = {
+    map: placedMap,
+    faces: [[0], [1]],
+    ids: [[10], [11]],
+    pieceOf: [0, 1],
+    held: 0,
+    heldFace: 0,
+  };
 
   let shown: FoldCreaseCollapseMarks | null = null;
   function Drawn({ collapse }: { collapse: FoldCreaseCollapseTool }) {
@@ -421,7 +566,9 @@ describe('Collapse’s marks for the paper held still', () => {
     expect(found.folded).toBeNull();
     expect(found.creasePattern).toBeNull();
     expect(found.regions!.folded).toMatchObject({ picked: 1, ink: FACE_PICK });
-    expect(found.regions!.folded.polygons).toHaveLength(2);
+    expect(found.regions!.folded!.polygons).toHaveLength(2);
+    // Flat paper: nothing for the 3D pane's fills.
+    expect(found.placedRegions).toBeNull();
     expect(found.regions!['crease-pattern']).toMatchObject({ picked: 1, ink: FACE_PICK });
     // The pin up again: the dot is back, the pieces dark.
     expect(render(tool({ pinning: false, status: 'landed' })).regions).toBeNull();
@@ -433,6 +580,40 @@ describe('Collapse’s marks for the paper held still', () => {
     const after = render(collapse);
     expect(after).toBe(before);
     expect(after.regions).toBe(before.regions);
+  });
+
+  it('on a 3D preview lights the pieces on the model for the 3D pane’s fills, the one under its pointer lit, and on the crease pattern as ever', () => {
+    const found = render(
+      tool({ pinning: true, status: 'landed', held: null, heldPlaced: onModel })
+    );
+    // The model's, by the engine's faces: the piece held picked, nothing under the pointer yet.
+    expect(found.placedRegions).toEqual({ picked: [10], hovered: [], ink: FACE_PICK });
+    // The crease pattern's regions as on flat paper; none drawn flat over the model.
+    expect(found.regions!.folded).toBeUndefined();
+    expect(found.regions!['crease-pattern']).toMatchObject({ picked: 0, ink: FACE_PICK });
+    expect(found.regions!['crease-pattern']!.polygons).toHaveLength(2);
+    // The folded pane's pointer over the other half: it is lit on the model.
+    const over = (piece: number | null) => ({
+      pane: 'folded' as const,
+      at: { x: 0, y: 0 },
+      pick: null,
+      collapseHold: { sheet: [0.75, 0.5] as SheetPoint, piece },
+    });
+    act(() => found.onFoldedHover(over(1)));
+    expect(shown!.placedRegions).toEqual({ picked: [10], hovered: [11], ink: FACE_PICK });
+    // Over the piece held, or off the paper: only the piece held, as picked.
+    act(() => shown!.onFoldedHover(over(0)));
+    expect(shown!.placedRegions!.hovered).toEqual([]);
+    act(() => shown!.onFoldedHover(null));
+    expect(shown!.placedRegions!.hovered).toEqual([]);
+    // The pin up, landed: the face held's dot on both panes, on the model where the frame drew it.
+    const landed = render(
+      tool({ pinning: false, status: 'landed', held: null, heldPlaced: onModel })
+    );
+    expect(landed.placedRegions).toBeNull();
+    const dot = { radius: 4, fill: FACE_PICK, stroke: INK };
+    expect(landed.folded!.dots).toEqual([{ at: { x: 10.25, y: 0.5 }, ...dot }]);
+    expect(landed.creasePattern!.dots).toEqual([{ at: { x: 0.25, y: 0.5 }, ...dot }]);
   });
 });
 
@@ -576,6 +757,65 @@ describe('Collapse’s marks where Edit’s foldability check marks vertices', (
     expect(shapes('ends')).toEqual([MARKER_SHAPE.triangle]);
     expect(shapes('maekawa')).toEqual([MARKER_SHAPE.square]);
     expect(shapes('kawasaki')).toEqual([MARKER_SHAPE.disc]);
+  });
+
+  it('marks what the 3D gate refuses with Edit’s ✕ on both panes, Edit’s vertex and the gate’s points alike', () => {
+    const refused = (refusal: Record<string, unknown>) =>
+      collapseProblem({ status: 'refused', refusal } as unknown as FoldEngineRefused);
+    // A vertex that doesn't close at these angles, as Edit marks it; and one the gate names that Edit does not.
+    const open = finding({
+      id: 'SpatialClosure-1',
+      kind: 'SpatialClosure',
+      rule: 'Closure',
+      residual_degrees: 30,
+      point: { x: 0.25, y: 0.5 },
+    });
+    const gate = refused({
+      code: 'import_not_foldable_3d',
+      reason: 'vertex_closure',
+      points: [
+        [0.25, 0.5],
+        [0.75, 0.25],
+      ],
+      findings: [open],
+    });
+    const found = render(tool(gate.findings, gate.points)).diagnostics!;
+    for (const pane of ['crease-pattern', 'folded'] as const) {
+      expect(Array.from(found[pane].markers.shape)).toEqual([
+        MARKER_SHAPE.cross,
+        MARKER_SHAPE.cross,
+      ]);
+      expect(Array.from(found[pane].markers.stroke.slice(0, 3))).toEqual(
+        floats(TONES.danger.slice(0, 3))
+      );
+    }
+    expect(Array.from(found['crease-pattern'].markers.center)).toEqual(
+      floats([0.25, 0.5, 0.75, 0.25])
+    );
+    expect(Array.from(found.folded.markers.center)).toEqual(
+      floats([...onFolded(0.25, 0.5), ...onFolded(0.75, 0.25)])
+    );
+    // The markers say where: no dot.
+    expect(shown!.creasePattern).toBeNull();
+    // The paper passing through itself at a vertex: Edit's own mark for that, its ✕ in the refusal tone.
+    const through = finding({
+      id: 'SpatialClosure-2',
+      kind: 'SpatialClosure',
+      rule: 'SelfIntersection',
+      point: { x: 0.75, y: 0.75 },
+    });
+    const crossing = refused({
+      code: 'import_not_foldable_3d',
+      reason: 'local_crossing',
+      points: [[0.75, 0.75]],
+      findings: [through],
+    });
+    const passes = render(tool(crossing.findings, crossing.points)).diagnostics!;
+    expect(Array.from(passes.folded.markers.shape)).toEqual([MARKER_SHAPE.cross]);
+    expect(Array.from(passes.folded.markers.center)).toEqual(floats(onFolded(0.75, 0.75)));
+    // No order at these angles marks no vertex of its own: only what Edit marks beside it.
+    const order = refused({ code: 'import_3d_no_order', why: 'none' });
+    expect(render(tool(order.findings, order.points)).diagnostics).toBeNull();
   });
 
   it('draws none for a refusal that marks no vertex, its point dotted; and keeps them between renders', () => {

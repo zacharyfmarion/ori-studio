@@ -106,7 +106,7 @@ import {
 type Assets = Readonly<Record<string, DiagramAsset>>;
 
 /** A step's window: its frame's upright box, in picture units; null when it shows its whole picture. */
-export function stepWindow(step: DiagramStep): PictureBox | null {
+export function stepWindow(step: Pick<DiagramStep, 'zoom' | 'picture'>): PictureBox | null {
   return step.zoom?.frame && step.picture ? frameWindow(step.zoom.frame) : null;
 }
 
