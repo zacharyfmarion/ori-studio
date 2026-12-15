@@ -22,12 +22,13 @@ import {
   ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS,
 } from '../../lib/creasePatternViewport';
 import {
+  cpLineDrawLayer,
   cpLineStyleDashPatterns,
   cpLineStyleDashSlot,
   HINT_DASH_SLOT,
 } from '../../lib/oristudioCpLineStyle';
 import type { Rgba } from '../renderer/types';
-import type { CpLineAppearance } from './cpLineStyle';
+import type { CpAuxLineView, CpLineAppearance } from './cpLineStyle';
 import {
   cpSnapshotToScene,
   translationMatrix,
@@ -121,6 +122,49 @@ describe('cpGeometryStrokesToScene parity with cpSnapshotToScene', () => {
       cpGeometryStrokesToScene(transport, appearanceFor, DASH_PATTERNS).strokes
     );
   });
+
+  // Edit's look: Oriedita's paint layers and an aux view, so the gate covers the
+  // painting order, the aux width and hidden aux lines too.
+  const editAppearanceFor =
+    (aux: CpAuxLineView) =>
+    (name: string): CpLineAppearance => ({
+      ...appearanceFor(name),
+      layer: cpLineDrawLayer(name),
+      ...(name === 'Cyan3' ? { widthMul: aux.widthMul, hidden: !aux.visible } : {}),
+    });
+
+  it('the battery mixes paint layers, so the layered gate below is not vacuous', () => {
+    const colors = new Set(segmentsInput().map((seg) => seg.color));
+    for (const color of ['Cyan3', 'Blue2', 'Red1', 'Black0']) expect(colors).toContain(color);
+    const plain = cpGeometryStrokesToScene(transport, appearanceFor, DASH_PATTERNS).strokes;
+    const layered = cpGeometryStrokesToScene(
+      transport,
+      editAppearanceFor({ widthMul: 1, visible: true }),
+      DASH_PATTERNS
+    ).strokes;
+    expect(Array.from(layered.a)).not.toEqual(Array.from(plain.a));
+  });
+
+  for (const aux of [
+    { widthMul: 0.75, visible: true },
+    { widthMul: 0.5, visible: false },
+  ]) {
+    it(`painted in Edit's layers (aux ${aux.widthMul}, ${aux.visible ? 'shown' : 'hidden'})`, () => {
+      const look = editAppearanceFor(aux);
+      const selection: CpSelectionStyle = {
+        selected: new Set([1, 3, 7, structured.crease_pattern.line_segments.length]),
+        color: [0.9, 0.1, 0.2, 1],
+        widthMul: 2.5,
+      };
+      const foldAngle = { display: ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS[0], anchor: ANCHOR };
+      expectStrokesEqual(
+        cpSnapshotToScene(segmentsInput(), look, DASH_PATTERNS, selection, undefined, foldAngle)
+          .strokes,
+        cpGeometryStrokesToScene(transport, look, DASH_PATTERNS, selection, undefined, foldAngle)
+          .strokes
+      );
+    });
+  }
 
   it('with a selection highlight', () => {
     const selection: CpSelectionStyle = {

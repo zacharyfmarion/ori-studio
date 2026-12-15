@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ORISTUDIO_CP_LINE_STYLES, type OristudioCpLineStyle } from './creasePatternViewport';
 import {
+  cpLineDrawLayer,
   cpLineStyleDashPattern,
   cpLineStyleDashPatterns,
   cpLineStyleDashSlot,
@@ -284,6 +285,23 @@ describe('the undecided crease, which Oriedita never draws', () => {
       const inked = (p: readonly number[]) =>
         p.filter((_, i) => i % 2 === 0).reduce((sum, run) => sum + run, 0) / period(p);
       expect(inked(ORISTUDIO_DASH_UNASSIGNED)).toBeLessThan(inked(pattern));
+    }
+  });
+});
+
+describe('cpLineDrawLayer', () => {
+  // Oriedita's CreasePattern_Worker_Impl.drawWithCamera: CYAN_3, then every
+  // colour but CYAN_3 / RED_1 / BLACK_0, then RED_1, then BLACK_0.
+  it('paints aux lines first, then the other creases, then mountains, then the edge', () => {
+    expect(cpLineDrawLayer('Cyan3')).toBe(0);
+    expect(cpLineDrawLayer('Blue2')).toBe(1);
+    expect(cpLineDrawLayer('Red1')).toBe(2);
+    expect(cpLineDrawLayer('Black0')).toBe(3);
+  });
+
+  it('puts undecided creases and the extra palette colours with the valleys', () => {
+    for (const color of ['None', 'Orange4', 'Magenta5', 'Green6']) {
+      expect(cpLineDrawLayer(color)).toBe(1);
     }
   });
 });
