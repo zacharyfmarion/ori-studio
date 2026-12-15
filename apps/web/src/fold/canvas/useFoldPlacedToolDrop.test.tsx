@@ -1,8 +1,10 @@
 /**
  * A tool that needs flat paper, in hand when a 3D state lands on screen
  * (`implementation-plans/fold-3d-folds.md`, D6): put down, saying which and
- * why, whichever way the step on screen turned 3D. A step still landing is
- * not put down for, and a tool that works on a 3D state stays in hand.
+ * why, whichever way the step on screen turned 3D — but its own step, a
+ * Collapse short of flat landing while the canvas commits it, without a word.
+ * A step still landing is not put down for, and a tool that works on a 3D
+ * state stays in hand.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -48,8 +50,12 @@ let host: HTMLDivElement;
 let root: Root;
 let session: StoreApi<ReturnType<typeof snapshot>>;
 
+/** Whether the canvas is committing a step, as its verbs answer (`FoldCanvasVerbBinding.committing`). */
+let committing = false;
+const isCommitting = () => committing;
+
 function Probe({ tools }: { tools: FoldTools }) {
-  useFoldPlacedToolDrop(tools);
+  useFoldPlacedToolDrop(tools, isCommitting);
   return null;
 }
 
@@ -63,6 +69,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   toasts.info.mockReset();
+  committing = false;
 });
 
 describe('useFoldPlacedToolDrop', () => {
@@ -87,6 +94,28 @@ describe('useFoldPlacedToolDrop', () => {
     act(() => session.setState(snapshot(landed(false), 'b')));
     expect(tools.store.getState().tool).toBe('collapse');
     expect(toasts.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts Collapse down without a word when the 3D state is its own step being committed', () => {
+    const tools = createFoldTools();
+    tools.selectTool('mountain');
+    tools.selectTool('collapse');
+    act(() => root.render(<Probe tools={tools} />));
+    // The commit of a Collapse short of flat: its step lands 3D before the commit puts it down.
+    committing = true;
+    act(() => session.setState(snapshot(landed(true), 'b')));
+    // Down all the same, the tool it was taken up from back in hand, and nothing said.
+    expect(tools.store.getState().tool).toBe('mountain');
+    expect(toasts.info).not.toHaveBeenCalled();
+    // The commit done, a 3D state reached any other way still says why.
+    committing = false;
+    act(() => session.setState(snapshot(landed(false))));
+    tools.selectTool('collapse');
+    act(() => session.setState(snapshot(landed(true), 'b')));
+    expect(tools.store.getState().tool).toBe('mountain');
+    expect(toasts.info).toHaveBeenCalledExactlyOnceWith(
+      'Collapse needs flat paper, so it was put down.'
+    );
   });
 
   it('puts down a tool taken up on a 3D state by any way round the gate', () => {

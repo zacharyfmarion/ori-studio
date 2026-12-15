@@ -140,8 +140,6 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   const view = useFoldStateView();
   const tools = foldTools();
   const toolState = useFoldTools((state) => state);
-  // A tool that needs flat paper goes down once a 3D state lands on screen (D6).
-  useFoldPlacedToolDrop(tools);
   // A 3D state's picks, at the frame its camera settled on: the tools read the
   // plane the first pick fixed, as a flat state's tools read the state.
   const placedTools = useFoldPlacedTools({ session, view, toolState });
@@ -196,7 +194,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     shownSpread,
     shownSpread ? foldedPreviewScene(preview, orderScene) : null
   );
-  const { verbs, queued } = useFoldCanvasVerbs(
+  const { verbs, queued, committing } = useFoldCanvasVerbs(
     session,
     tools,
     toolView,
@@ -204,6 +202,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     paneSpread.index,
     placedTools.picking
   );
+  // A tool that needs flat paper goes down once a 3D state lands on screen (D6), without a word
+  // when the state is its own step being committed.
+  useFoldPlacedToolDrop(tools, committing);
   useEffect(() => registerFoldCanvasVerbs(verbs), [verbs]);
   // The menus' and the step cards' Valley / Mountain / Precrease arm the tools' fold.
   useEffect(() => registerFoldKindControl(foldToolKindControl(tools)), [tools]);

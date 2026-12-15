@@ -309,11 +309,17 @@ export interface FoldCanvasVerbs {
   useNarrowerSeed: () => void;
 }
 
-/** The verbs, and whether a commit waits for the preview to land. */
+/** The verbs, whether a commit waits for the preview to land, and whether one is being added. */
 export interface FoldCanvasVerbBinding {
   verbs: FoldCanvasVerbs;
   /** Enter was pressed before the preview landed: it commits once it has. */
   queued: boolean;
+  /**
+   * Whether a step these verbs committed is being added, read when asked: its
+   * step can land on screen before the commit puts a tool held for one step
+   * down (`useFoldPlacedToolDrop`).
+   */
+  committing: () => boolean;
 }
 
 /** A commit asked for before the preview landed: the tools' input then (`foldToolInputKey`), and the step on screen. */
@@ -687,6 +693,7 @@ export function useFoldCanvasVerbs(
     []
   );
   const committing = useRef(false);
+  const isCommitting = useCallback(() => committing.current, []);
   // `asks`: where an insert asks what it must — the tool's window, or the insert's dialog for a
   // step with no window of its own (a turn from a key).
   const commitOp = useCallback(
@@ -1930,5 +1937,5 @@ export function useFoldCanvasVerbs(
     };
   }, [tools, commitOp, adding]);
 
-  return { verbs, queued: queuedHere !== null };
+  return { verbs, queued: queuedHere !== null, committing: isCommitting };
 }
