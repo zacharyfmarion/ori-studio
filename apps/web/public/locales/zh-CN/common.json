@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "删除所选标注",
     "deleteSelectedDiagramNode": "删除所选节点",
     "deleteSelectedDiagramStep": "删除所选步骤",
+    "deleteSelectedDiagramSteps": "删除所有所选步骤",
     "deleteSelectedLineType": "删除所选线型...",
     "deleteSelectedTreeParts": "删除所选树部件",
     "deselectAll": "取消全选",

@@ -1014,11 +1014,22 @@
       "xRayNothing": "この窓には取り除くものがありません"
     },
     "batch": {
+      "delete": "{{entries}}を削除",
+      "duplicate": "{{entries}}を複製",
+      "lockedNote_other": "{{steps}} は新しい Ori Studio で作成されました。ここでは移動と削除ができますが、複製や変更はできません。",
+      "order": "順序",
+      "pageActions": "ページの操作",
+      "position": "位置",
+      "refreshPictures_other": "{{count}} 個の図を更新",
       "step": "ステップ {{number}}",
       "stepCount_other": "{{count}} ステップ",
       "steps": "ステップ {{ranges}}",
       "stepsAndTurns": "{{steps}} · {{turns}}",
-      "turnCount_other": "回し方 {{count}} 件"
+      "stepsAndTurnsCounted": "{{steps}}と{{turns}}",
+      "stepsCounted_other": "{{count}} 個のステップ",
+      "stopRefreshing": "更新を停止（{{done}} / {{total}}）",
+      "turnCount_other": "回し方 {{count}} 件",
+      "turnsCounted_other": "回し方 {{count}} 件"
     },
     "card": {
       "areaChanged": "範囲変更あり",

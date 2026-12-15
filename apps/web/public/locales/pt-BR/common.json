@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "Excluir a anotação selecionada",
     "deleteSelectedDiagramNode": "Excluir o nó selecionado",
     "deleteSelectedDiagramStep": "Excluir o passo selecionado",
+    "deleteSelectedDiagramSteps": "Excluir os passos selecionados",
     "deleteSelectedLineType": "Excluir tipo de linha selecionado...",
     "deleteSelectedTreeParts": "Excluir partes selecionadas da árvore",
     "deselectAll": "Desmarcar tudo",

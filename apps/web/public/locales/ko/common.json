@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "선택한 주석 삭제",
     "deleteSelectedDiagramNode": "선택한 노드 삭제",
     "deleteSelectedDiagramStep": "선택한 단계 삭제",
+    "deleteSelectedDiagramSteps": "선택한 단계 모두 삭제",
     "deleteSelectedLineType": "선택한 선 종류 삭제...",
     "deleteSelectedTreeParts": "선택한 트리 부분 삭제",
     "deselectAll": "모두 선택 해제",

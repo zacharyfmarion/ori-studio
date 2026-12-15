@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "Удалить выбранную аннотацию",
     "deleteSelectedDiagramNode": "Удалить выбранный узел",
     "deleteSelectedDiagramStep": "Удалить выбранный шаг",
+    "deleteSelectedDiagramSteps": "Удалить выбранные шаги",
     "deleteSelectedLineType": "Удалить выбранный тип линии...",
     "deleteSelectedTreeParts": "Удалить выбранные части дерева",
     "deselectAll": "Снять выделение",

@@ -1054,13 +1054,28 @@
       "xRayNothing": "Nothing to take away in this window"
     },
     "batch": {
+      "delete": "Delete {{entries}}",
+      "duplicate": "Duplicate {{entries}}",
+      "lockedNote_one": "{{steps}} was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.",
+      "lockedNote_other": "{{steps}} were made with a newer Ori Studio. They can be moved or deleted here, not copied or changed.",
+      "order": "Order",
+      "pageActions": "Page actions",
+      "position": "Position",
+      "refreshPictures_one": "Refresh {{count}} Picture",
+      "refreshPictures_other": "Refresh {{count}} Pictures",
       "step": "Step {{number}}",
       "stepCount_one": "{{count}} step",
       "stepCount_other": "{{count}} steps",
       "steps": "Steps {{ranges}}",
       "stepsAndTurns": "{{steps}} · {{turns}}",
+      "stepsAndTurnsCounted": "{{steps}} and {{turns}}",
+      "stepsCounted_one": "{{count}} Step",
+      "stepsCounted_other": "{{count}} Steps",
+      "stopRefreshing": "Stop Refreshing ({{done}} of {{total}})",
       "turnCount_one": "{{count}} turn",
-      "turnCount_other": "{{count}} turns"
+      "turnCount_other": "{{count}} turns",
+      "turnsCounted_one": "{{count}} Turn",
+      "turnsCounted_other": "{{count}} Turns"
     },
     "card": {
       "areaChanged": "Area changed",

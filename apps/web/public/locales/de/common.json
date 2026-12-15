@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "Ausgewählte Annotation löschen",
     "deleteSelectedDiagramNode": "Ausgewählten Knoten löschen",
     "deleteSelectedDiagramStep": "Ausgewählten Schritt löschen",
+    "deleteSelectedDiagramSteps": "Ausgewählte Schritte löschen",
     "deleteSelectedLineType": "Ausgewählten Linientyp löschen...",
     "deleteSelectedTreeParts": "Ausgewählte Baumteile löschen",
     "deselectAll": "Auswahl aufheben",

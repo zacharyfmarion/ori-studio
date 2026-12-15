@@ -1054,13 +1054,28 @@
       "xRayNothing": "In diesem Fenster ist nichts abzutragen"
     },
     "batch": {
+      "delete": "{{entries}} löschen",
+      "duplicate": "{{entries}} duplizieren",
+      "lockedNote_one": "{{steps}} wurde mit einem neueren Ori Studio erstellt. Er lässt sich hier verschieben oder löschen, aber nicht kopieren oder ändern.",
+      "lockedNote_other": "{{steps}} wurden mit einem neueren Ori Studio erstellt. Sie lassen sich hier verschieben oder löschen, aber nicht kopieren oder ändern.",
+      "order": "Reihenfolge",
+      "pageActions": "Seitenaktionen",
+      "position": "Position",
+      "refreshPictures_one": "{{count}} Bild aktualisieren",
+      "refreshPictures_other": "{{count}} Bilder aktualisieren",
       "step": "Schritt {{number}}",
       "stepCount_one": "{{count}} Schritt",
       "stepCount_other": "{{count}} Schritte",
       "steps": "Schritte {{ranges}}",
       "stepsAndTurns": "{{steps}} · {{turns}}",
+      "stepsAndTurnsCounted": "{{steps}} und {{turns}}",
+      "stepsCounted_one": "{{count}} Schritt",
+      "stepsCounted_other": "{{count}} Schritte",
+      "stopRefreshing": "Aktualisieren stoppen ({{done}} von {{total}})",
       "turnCount_one": "{{count}} Wendung",
-      "turnCount_other": "{{count}} Wendungen"
+      "turnCount_other": "{{count}} Wendungen",
+      "turnsCounted_one": "{{count}} Wendung",
+      "turnsCounted_other": "{{count}} Wendungen"
     },
     "card": {
       "areaChanged": "Bereich geändert",

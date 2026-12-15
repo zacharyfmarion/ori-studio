@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "選択した注記を削除",
     "deleteSelectedDiagramNode": "選択したノードを削除",
     "deleteSelectedDiagramStep": "選択したステップを削除",
+    "deleteSelectedDiagramSteps": "選択したステップをすべて削除",
     "deleteSelectedLineType": "選択した線種を削除...",
     "deleteSelectedTreeParts": "選択したツリー部分を削除",
     "deselectAll": "すべて選択解除",
