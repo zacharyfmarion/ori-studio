@@ -25,6 +25,7 @@ const RADII: FoldHitRadii = { point: 0.02, line: 0.02 };
 const state = (over: Partial<FoldCollapseInputState> = {}): FoldCollapseInputState => ({
   collapseMode: 'new',
   collapseTo: 'valley',
+  collapseAngle: 180,
   collapseThroughAll: false,
   collapsePicks: [],
   collapseLines: [],
@@ -392,5 +393,75 @@ describe('Collapse setting the creases the paper has', () => {
         to: 'mountain',
       },
     ]);
+  });
+});
+
+describe('Collapse at the angle in hand', () => {
+  /** What each stretch folds to, by where it runs across the sheet: its letter and its angle, if any. */
+  const folds = (lines: readonly (FoldCollapseNewLine | FoldCollapsePick)[]) =>
+    lines
+      .map(({ a, b, to, angle }) => ({ x: rounded((a[0] + b[0]) / 2), to, angle }))
+      .sort((m, n) => m.x - n.x);
+
+  it('sets every layer through all layers at that angle: the letter flips where the paper shows its back, never the angle', () => {
+    const scene = precreasedBook();
+    const index = collapsePieceIndex(scene, scene);
+    const hit = collapseExistingHit(index, 'folded', { x: 0.25, y: 0.5 }, 0.02, true);
+    const at = (collapseAngle: number) =>
+      edited(
+        collapseClicked(
+          state({ collapseMode: 'existing', collapseThroughAll: true, collapseAngle }),
+          index,
+          hit
+        )
+      ).picks;
+    expect(folds(at(90))).toEqual([
+      { x: 0.25, to: 'valley', angle: 90 },
+      { x: 0.75, to: 'mountain', angle: 90 },
+    ]);
+    // At 180° they fold flat, as a Collapse always did: no angle is kept.
+    expect(folds(at(180))).toEqual([
+      { x: 0.25, to: 'valley', angle: undefined },
+      { x: 0.75, to: 'mountain', angle: undefined },
+    ]);
+    // Auxiliary takes no angle: the precreases are open already, whatever the angle in hand.
+    expect(
+      collapseClicked(
+        state({
+          collapseMode: 'existing',
+          collapseTo: 'open',
+          collapseThroughAll: true,
+          collapseAngle: 90,
+        }),
+        index,
+        hit
+      )
+    ).toEqual({ kind: 'none' });
+  });
+
+  it('draws a new line at that angle, through all layers too', () => {
+    const index = collapsePieceIndex(bookScene(), bookScene());
+    const start: FoldCollapseStart = { pane: 'folded', at: { x: -0.1, y: 0.5 } };
+    const edit = edited(
+      collapseClicked(
+        state({ collapseStart: start, collapseThroughAll: true, collapseAngle: 90 }),
+        index,
+        freeEnd(index, start, 'folded', { x: 0.6, y: 0.5 })
+      )
+    );
+    expect(folds(edit.lines)).toEqual([
+      { x: 0.25, to: 'valley', angle: 90 },
+      { x: 0.75, to: 'mountain', angle: 90 },
+    ]);
+    // Drawn with Auxiliary: flat, with no angle.
+    const flat = edited(
+      collapseClicked(
+        state({ collapseStart: start, collapseTo: 'open', collapseAngle: 90 }),
+        index,
+        freeEnd(index, start, 'folded', { x: 0.6, y: 0.5 })
+      )
+    );
+    expect(flat.lines.length).toBeGreaterThan(0);
+    expect(flat.lines.every((line) => line.to === 'open' && line.angle === undefined)).toBe(true);
   });
 });

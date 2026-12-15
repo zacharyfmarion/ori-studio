@@ -127,6 +127,7 @@ import { normalizeStepPlace } from '../document/placeValues';
 import { pinnedCaptionWidth, setCaption } from './captionMeasure';
 import type { TextSpaces } from './setText';
 import {
+  cellHasPart,
   lanePicture,
   laneFollowsPlacement,
   markOutsideMargin,
@@ -135,6 +136,7 @@ import {
   placeCell,
   type PageBox,
 } from './pagePlacement';
+import { captionRunIn, numbersByInk, numbersStandApart } from './stepNumberDisplay';
 import {
   STEP_NUMBER_SIZE_MM,
   STEP_TEXT_LEADING_MM,
@@ -269,6 +271,8 @@ export interface SetRun {
   text: string;
   xMm: number;
   widthMm: number;
+  /** Its own weight, where it is set in another than its line: a run-in's (`TextSetter.paragraph`). */
+  weight?: 400 | 700;
 }
 
 export interface SetLine {
@@ -295,7 +299,9 @@ export interface SetText {
 export interface TextSetter {
   /**
    * `text` broken into lines at most `widthMm` wide, at most `maxLines` of them (the last cut with "…"); regular
-   * unless `weight` says; its runs of spaces one space unless `spaces` keeps them as typed (`setText.ts`).
+   * unless `weight` says; its runs of spaces one space unless `spaces` keeps them as typed (`setText.ts`). With
+   * `runIn`, its first line starts with that, bold, a space before the text: a step's number before its caption
+   * (`stepNumberDisplay.ts`), set and broken with it.
    */
   paragraph: (
     text: string,
@@ -303,7 +309,8 @@ export interface TextSetter {
     sizeMm: number,
     maxLines: number,
     weight?: 400 | 700,
-    spaces?: TextSpaces
+    spaces?: TextSpaces,
+    runIn?: string
   ) => SetText;
   /** One line: a title or a number, cut with "…" at `maxWidthMm` when one is given. */
   line: (text: string, sizeMm: number, weight: 400 | 700, maxWidthMm?: number) => SetLine;
@@ -500,9 +507,10 @@ export interface LayoutCell {
   /**
    * Where each part is at home, for the Pages view's ghost of a moved one
    * (`placeCell`): the frame where the layout puts the step, each other part
-   * where it sits in its frame, moved or not.
+   * where it sits in its frame, moved or not — its number only where it stands
+   * apart ({@link numberAt}).
    */
-  homeParts?: { frame: PageBox; number: PageBox; picture: PageBox; text: PageBox };
+  homeParts?: { frame: PageBox; number?: PageBox; picture: PageBox; text: PageBox };
   numberMm?: PageBox;
   inkMm?: PageBox;
   /** Its row reads right to left: every other band of a flow page. Every grid row reads left to right. */
@@ -551,8 +559,24 @@ export interface LayoutCell {
    * that is not enlarged, or one whose area's size is not known.
    */
   zoom?: { asked: number | null; printed: number; reduced: boolean };
-  numberAt: { x: number; y: number };
-  text: { x: number; firstBaseline: number; widthMm: number; lines: SetLine[] };
+  /**
+   * Its number's baseline, where it stands apart; null where the diagram shows
+   * its numbers before their captions or hides them
+   * (`DiagramPageSetup.stepNumberDisplay`): the step then has no number part.
+   */
+  numberAt: { x: number; y: number } | null;
+  /**
+   * Its caption: where its lines start, its first baseline, the measure they
+   * are set at, and its lines — the first starting with `runIn`, its number in
+   * bold, where the numbers go before their captions (`captionRunIn`).
+   */
+  text: {
+    x: number;
+    firstBaseline: number;
+    widthMm: number;
+    lines: SetLine[];
+    runIn?: string;
+  };
   /** The instruction did not fit even with the picture at its floor: it ends in "…". */
   textOverflow: boolean;
 }
@@ -1351,6 +1375,8 @@ export function layoutDiagramPages(
     box: number;
     text: SetText;
     overflow: boolean;
+    /** The run-in its caption starts with: its number, where the numbers go before their captions. */
+    runIn?: string;
   }
   /**
    * The top-left of a page's `k`th cell, rows down the page — on the first,
@@ -1387,12 +1413,11 @@ export function layoutDiagramPages(
       const { x, y } = cellAt(pageIndex, k);
       const slot = cellFoot(pageIndex, k);
       let box = fullBox;
-      const full = setter.paragraph(
-        step.text,
-        textWidth,
-        STEP_TEXT_SIZE_MM,
-        Number.MAX_SAFE_INTEGER
-      );
+      // Its number, bold, before its caption where the diagram shows them so (`stepNumberDisplay.ts`).
+      const runIn = captionRunIn(setup, index + 1, step.text);
+      const setText = (maxLines: number) =>
+        setter.paragraph(step.text, textWidth, STEP_TEXT_SIZE_MM, maxLines, 400, 'collapse', runIn);
+      const full = setText(Number.MAX_SAFE_INTEGER);
       let maxLines = slotLines(slot, y, box);
       if (full.linesNeeded > maxLines) {
         // Text first: the picture gives up the room the text's last line is
@@ -1410,11 +1435,19 @@ export function layoutDiagramPages(
           maxLines = slotLines(slot, y, box);
         }
       }
-      const text =
-        full.linesNeeded <= maxLines
-          ? full
-          : setter.paragraph(step.text, textWidth, STEP_TEXT_SIZE_MM, maxLines);
-      return { step, index, cut, x, y, slot, box, text, overflow: full.linesNeeded > maxLines };
+      const text = full.linesNeeded <= maxLines ? full : setText(maxLines);
+      return {
+        step,
+        index,
+        cut,
+        x,
+        y,
+        slot,
+        box,
+        text,
+        overflow: full.linesNeeded > maxLines,
+        ...(runIn ? { runIn } : {}),
+      };
     })
   );
 
@@ -1540,7 +1573,7 @@ export function layoutDiagramPages(
     flowPages?.cells ??
     placedPages.map((placed) =>
       placed.map((entry) => {
-        const { step, index, cut, x, y, box, text, overflow } = entry;
+        const { step, index, cut, x, y, box, text, overflow, runIn } = entry;
         const { cellW, cellH, roomW, textWidth } = cut;
         const pictureX = x + (cellW - box) / 2;
         const pictureY = y + PICTURE_TOP_MM;
@@ -1604,12 +1637,17 @@ export function layoutDiagramPages(
           frameMm: scale?.frameMm ?? null,
           scaleReduced: scale?.reduced ?? false,
           ...(zoomed.has(entry) ? { zoom: zoomed.get(entry)! } : {}),
-          numberAt: { x: x + STEP_NUMBER_INSET_MM, y: y + STEP_NUMBER_BASELINE_MM },
+          // At its cell's corner, so every row's numbers share one line; none where they are not apart.
+          numberAt: numbersStandApart(setup)
+            ? { x: x + STEP_NUMBER_INSET_MM, y: y + STEP_NUMBER_BASELINE_MM }
+            : null,
           text: {
             x: x + cellW * 0.1,
             firstBaseline: pictureY + drawH + TEXT_GAP_MM,
             widthMm: pinnedText ?? textWidth,
-            lines: pinnedText === null ? text.lines : setCaption(step.text, pinnedText, setter),
+            lines:
+              pinnedText === null ? text.lines : setCaption(step.text, pinnedText, setter, runIn),
+            ...(runIn ? { runIn } : {}),
           },
           textOverflow: pinnedText === null && overflow,
         };
@@ -1728,7 +1766,7 @@ export function layoutDiagramPages(
       ...(pageIndex === 0 && titleBand
         ? {
             titleBlock: setTitleBlock(
-              titleBlockParts(titleBand, titleBlockLookOf(titles).sizes),
+              titleBlockParts(titleBand, titleBlockLookOf(titles)),
               titles,
               setter
             ),
@@ -1846,8 +1884,12 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
   const packing: (LayoutPage['packing'] | undefined)[] = [];
   // The longer side each picture's frame prints at, mm: what an enlarged step's read-out is measured against.
   const printedFrames = new Map<string, number>();
-  // Numbers by the drawing (`stepNumberPlace.ts`), or at each box's corner.
-  const byInk = setup.stepNumbers === 'ink';
+  // Numbers by the drawing (`stepNumberPlace.ts`), or at each box's corner, where they stand apart
+  // (`stepNumberDisplay.ts`): before their captions or hidden, a step has none over its picture.
+  const byInk = numbersByInk(setup);
+  const apart = numbersStandApart(setup);
+  /** The run-in a step's caption starts with: its number, where the numbers go before their captions. */
+  const runInOf = (entry: T) => captionRunIn(setup, entry.index + 1, entry.step.text);
   /** A step's number as set: its width, and how far its figures reach over and under its baseline. */
   const setNumber = (index: number): SetNumber => {
     const line = setter.line(String(index + 1), STEP_NUMBER_SIZE_MM, 700);
@@ -1970,11 +2012,13 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
     const step = home ? withFrameHome(entry.step) : entry.step;
     const box = arrangedBox(place, startOnRight ? input.paper.widthMm : undefined);
     const autoMeasure = arrangedCaptionWidth(box);
-    const autoLines = setCaption(step.text, autoMeasure, setter);
+    const runIn = runInOf(entry);
+    const autoLines = setCaption(step.text, autoMeasure, setter, runIn);
     // A pinned measure sets the caption alone: its picture's room is read from the caption as its box sets it.
     const pinnedText = pinnedCaptionWidth(step.place, input.paper);
     const measure = pinnedText ?? autoMeasure;
-    const lines = pinnedText === null ? autoLines : setCaption(step.text, pinnedText, setter);
+    const lines =
+      pinnedText === null ? autoLines : setCaption(step.text, pinnedText, setter, runIn);
     const numberRoom = arrangedNumberRoom(place);
     const room = arrangedPictureRoom(box, autoLines.length, numberRoom);
     const kept = keptScale(step, place.scale, room);
@@ -2062,14 +2106,18 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       frameMm: drawn?.frameMm ?? null,
       scaleReduced: false,
       ...(zoom ? { zoom } : {}),
-      numberAt: byDrawing
-        ? { x: parts.picture.x + byDrawing.x, y: parts.picture.y + byDrawing.baseline }
-        : parts.numberAt,
+      // A held box keeps the room over its picture where its number no longer stands: a re-pack takes it back.
+      numberAt: !apart
+        ? null
+        : byDrawing
+          ? { x: parts.picture.x + byDrawing.x, y: parts.picture.y + byDrawing.baseline }
+          : parts.numberAt,
       text: {
         x: parts.caption.x,
         firstBaseline: parts.caption.firstBaseline,
         widthMm: measure,
         lines,
+        ...(runIn ? { runIn } : {}),
       },
       textOverflow: false,
     };
@@ -2135,7 +2183,8 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
       const lines = setCaption(
         step.text,
         pinnedCaptionWidth(step.place, input.paper) ?? arrangedCaptionWidth(box),
-        setter
+        setter,
+        runInOf(entry)
       ).length;
       // A number by its drawing gets the room it takes as the picture prints, where the packing gave it less.
       const packedRoom = arrangedNumberRoom(place);
@@ -2194,7 +2243,9 @@ function arrangeFlowPages<T extends ReferenceCell>(input: {
             setter,
             references,
             input.paper,
-            (room, scale) => packedNumber(entry, room, scale)
+            apart
+              ? { apart: (room, scale) => packedNumber(entry, room, scale) }
+              : { runIn: runInOf(entry) }
           )
         );
         const request = {
@@ -2265,10 +2316,13 @@ function withFrameHome(step: LayoutStep): LayoutStep {
  * reference scale with what its marks reach, measured there
  * (`LayoutStep.pictureAt`) — the part they take at their pt size apart — or,
  * with no picture or none it could be drawn at, its square
- * picture box; its number's width; its caption; and whether a turn or an
- * enlarge arrow may stand before it, which keeps their gutter — an arrow's
- * whether or not it prints now (`keepsGlyphGutter`). Its reference
- * scale is noted in `references`, in its own measure.
+ * picture box; its number — standing apart, its width and where its
+ * drawing puts it (`numbered.apart`), or none over its picture, its caption
+ * starting with its run-in where there is one (`numbered.runIn`); its caption;
+ * and whether a turn or an enlarge arrow may stand before it, which keeps
+ * their gutter — an arrow's whether or not it prints now
+ * (`keepsGlyphGutter`). Its reference scale is noted in `references`, in its
+ * own measure.
  *
  * A picture whose size is pinned by hand (`pinned`, the pin as it prints) is
  * read at its pin, measured there, and the whole of it as fixed: a pin is
@@ -2288,15 +2342,22 @@ function packStep(
   setter: TextSetter,
   references: Map<string, DiagramPlaceScale>,
   paper: PrintPaper,
-  numberAt: (room: { w: number; h: number }, scale: CellScale) => PackStep['numberAt']
+  numbered:
+    | { apart: (room: { w: number; h: number }, scale: CellScale) => PackStep['numberAt'] }
+    | { runIn: string | undefined }
 ): PackStep {
   const { step, index, box } = entry;
   // A caption's pinned measure is packed for: its lines, and its box's width.
   const textWidth = pinnedCaptionWidth(step.place, paper);
+  // A number apart keeps its room and its width; one before its caption or hidden, neither.
+  const numberAt = 'apart' in numbered ? numbered.apart : () => undefined;
   const base = {
     id: step.id,
-    numberWidth: setter.line(String(index + 1), STEP_NUMBER_SIZE_MM, 700).widthMm,
+    numberWidth:
+      'apart' in numbered ? setter.line(String(index + 1), STEP_NUMBER_SIZE_MM, 700).widthMm : 0,
     text: step.text,
+    ...('runIn' in numbered ? { noNumber: true as const } : {}),
+    ...('runIn' in numbered && numbered.runIn ? { runIn: numbered.runIn } : {}),
     ...(textWidth !== null ? { textWidth } : {}),
     turnsBefore: keepsGlyphGutter(step, index),
   };
@@ -2711,16 +2772,21 @@ function placeTurns(
     if (!cell.placed || !cell.homeParts) return partBox(cell, part);
     const [dx, dy] = pageOffset(cell.placed.offsets, 'frame', Boolean(cell.rightToLeft));
     const home = cell.homeParts[part];
+    if (!home) return partBox(cell, part);
     return { ...home, x: home.x - dx, y: home.y - dy };
   };
-  /** Every step's number, picture and caption on a flow page, by `at`: a step with no caption has none. */
+  /**
+   * Every step's number, picture and caption on a flow page, by `at`: a step
+   * with no caption has none, and one whose number does not stand apart no
+   * number (`cellHasPart`).
+   */
   const partsBy = (at: (cell: LayoutCell, part: 'number' | 'picture' | 'text') => PageBox) =>
     flow
-      ? cells.flatMap((cell) => [
-          at(cell, 'number'),
-          at(cell, 'picture'),
-          ...(cell.text.lines.length > 0 ? [at(cell, 'text')] : []),
-        ])
+      ? cells.flatMap((cell) =>
+          (['number', 'picture', 'text'] as const)
+            .filter((part) => cellHasPart(cell, part))
+            .map((part) => at(cell, part))
+        )
       : [];
   // On a flow page a glyph stands clear of every step's number, picture and caption (`clearSpot`). One on the lane
   // between two steps clears them as drawn (Zach's crane, 2026-10-15): the lane runs through the pictures as

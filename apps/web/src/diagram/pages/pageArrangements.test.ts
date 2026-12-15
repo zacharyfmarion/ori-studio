@@ -29,6 +29,8 @@ import {
   repackPages,
 } from './pageArrangements';
 import { cellSlots, settlePlaces } from './stepPlaces';
+import { moveSteps } from '../document/stepOrder';
+import { retainPageCounts } from './pageCounts';
 
 /**
  * Which arrangement each flow page holds, and the edits that take one in and
@@ -190,6 +192,24 @@ describe('heldPageArrangements / followPageArrangements', () => {
     // Page two's first step deleted: page two starts with s6, and keeps page two's arrangement.
     const removed = followPageArrangements(held, removeSteps(held, ['s5']));
     expect(removed.pageArrangements).toEqual({ s0: was.s0, s6: was.s5, s11: was.s10 });
+  });
+
+  it('keeps a page’s arrangement under the step its page break passes to when its first step goes (D5)', () => {
+    // Pages broken at s3 and s8: s0–s2, s3–s7, s8–s11. Each edit lands as the store lands it, counts and breaks first.
+    const broken = ['s3', 's8'].reduce(
+      (document, id) => setStepBreakBefore(document, id, true),
+      diagram()
+    );
+    const held = adoptPageArrangements(broken, packed(broken));
+    const was = held.pageArrangements!;
+    for (const edit of [
+      (document: DiagramDocument) => removeSteps(document, ['s3']),
+      (document: DiagramDocument) => moveSteps(document, ['s3'], null),
+    ]) {
+      const after = followPageArrangements(held, retainPageCounts(held, edit(held)));
+      expect(cellSlots(after).pages.map((page) => page[0])).toEqual(['s0', 's4', 's8']);
+      expect(after.pageArrangements).toEqual({ s0: was.s0, s4: was.s3, s8: was.s8 });
+    }
   });
 
   it('keeps a renumbered page’s by the step it starts with, and gives a new page none', () => {

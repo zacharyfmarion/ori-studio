@@ -9,13 +9,18 @@
  *   rows while new creases are drawn.
  * - **The rows**: Crease — set the creases the paper has, or draw new ones;
  *   Set to — Valley, Mountain or Auxiliary, each by the mark the rest of Fold
- *   draws it with; and Crease through all layers.
+ *   draws it with; Fold angle — how far a click folds the crease it sets,
+ *   Fold's own row (`collapseAngleControl`,
+ *   `implementation-plans/fold-collapse-fold-angles.md`, D1, D2), disabled
+ *   in its place with Auxiliary in hand; and Crease through all layers.
  * - **What is set** is said in words, never by an icon: how many creases,
- *   then where it stands — landing, how many layer orders, or why it does
- *   not fold, or why the last line drawn added nothing. That line is always
- *   there, empty or not. Vertices that do not fold are counted, and the
- *   shapes the panes mark them with stand beside the words as their legend
- *   (`implementation-plans/fold-collapse-foldability-markers.md`, D5).
+ *   then where it stands — landing, flat with how many layer orders or in 3D
+ *   (D11), or why it does not fold, or why the last line drawn added
+ *   nothing. That line is always there, empty or not. Vertices that do not
+ *   fold are counted, and the shapes the panes mark them with stand beside
+ *   the words as their legend
+ *   (`implementation-plans/fold-collapse-foldability-markers.md`, D5). One
+ *   vertex that does not fold in 3D is said in Edit's own sentence for it.
  * - **The footer**: the Hold still pin, the Layer order dialog's own
  *   (`implementation-plans/fold-collapse-hold-still.md`), offered once the
  *   creases set fold: pressed, the next click on either pane picks the paper
@@ -30,9 +35,11 @@
  * React-free and store-free.
  */
 import type { TFunction } from 'i18next';
+import { foldabilityEntryMessage } from '../../cp-workspace/diagnostics/foldabilityMessages';
 import { cpDiagnosticMarkerStyle } from '../../cp-workspace/diagnostics/geometry';
 import type { FoldCollapseTo } from '../document/foldSequenceDocument';
 import type { FoldCollapseFinding } from '../engine/foldEngineIoWire';
+import { collapseAngleControl, type FoldAngleControl } from '../tools/foldAngleWindow';
 import {
   foldToolDescription,
   foldToolLabel,
@@ -57,9 +64,28 @@ export type FoldCreaseCollapseStatus = 'empty' | 'working' | 'landed' | 'refused
  * vertex; a crease the paper has, or a new one, ending inside the paper; no
  * layer order; and two that a well-formed request never has — a new crease
  * along a line the paper has, or two new creases on one another.
+ *
+ * Folded short of flat, as Edit's 3D gate refuses them
+ * (`implementation-plans/fold-collapse-fold-angles.md`, D9, D10): the
+ * creases at a vertex do not close up at their angles (`closure`); the
+ * paper passes through itself (`crossing`); they make no other shape paper
+ * can take, a loop of faces that does not meet or a cut (`shape`); or no
+ * layer order was found for them in 3D (`order-3d`), or not in the time a
+ * Collapse is given (`order-3d-slow`).
  */
 export type FoldCreaseCollapseProblem =
-  'vertex' | 'ends' | 'new-ends' | 'order' | 'on-line' | 'twice' | 'other';
+  | 'vertex'
+  | 'ends'
+  | 'new-ends'
+  | 'order'
+  | 'on-line'
+  | 'twice'
+  | 'closure'
+  | 'crossing'
+  | 'shape'
+  | 'order-3d'
+  | 'order-3d-slow'
+  | 'other';
 
 /** What Collapse's window is drawn from, beside every tool's view. */
 export interface FoldCreaseCollapseWindowView {
@@ -68,6 +94,8 @@ export interface FoldCreaseCollapseWindowView {
   /** The paper on screen has creases of its own: Existing is offered only then. */
   creased: boolean;
   to: FoldCollapseTo;
+  /** The angle in hand, in degrees: 180 folds flat. */
+  angle: number;
   throughAll: boolean;
   /** How many creases are set: those of the paper's set, and the new lines drawn. */
   creases: number;
@@ -82,6 +110,8 @@ export interface FoldCreaseCollapseWindowView {
   refusedLine: FoldCollapseLineRefusal | null;
   /** How many layer orders it lands in, once landed. */
   orders: number | null;
+  /** It lands in 3D, a crease set short of flat: one order, nothing to count (D11). */
+  spatial: boolean;
   /** The Hold still pin is pressed: the next click picks the paper that holds still. */
   pinning: boolean;
 }
@@ -89,6 +119,8 @@ export interface FoldCreaseCollapseWindowView {
 export interface FoldCreaseCollapseWindowVerbs {
   setMode: (mode: FoldCollapseMode) => void;
   setTo: (to: FoldCollapseTo) => void;
+  /** The angle in hand, which the tools round as a step stores it. */
+  setAngle: (angle: number) => void;
   setThroughAll: (throughAll: boolean) => void;
   /** Press the Hold still pin, or let it go. */
   setPinning: (pinning: boolean) => void;
@@ -116,6 +148,8 @@ export interface FoldCreaseCollapseControls {
     disabled: boolean;
     set: (to: FoldCollapseTo) => void;
   };
+  /** The Fold angle a click sets a crease to: Fold's own row, without the reach. */
+  angle: FoldAngleControl;
   throughAll: {
     label: string;
     checked: boolean;
@@ -177,6 +211,27 @@ function legendOf(findings: readonly FoldCollapseFinding[]): FoldCollapseFinding
   });
 }
 
+/**
+ * Why the creases set do not close up in 3D at the vertices marked (D9).
+ * One vertex is said in Edit's own sentence for it, as Edit's check lists it,
+ * but a rigid one: Edit says every crease there must lie flat, where a fold
+ * that ends at it alone, or meets two folds already flat, folds all the way
+ * or not at all. Several are counted, beside the shapes they are marked with.
+ */
+function notClosedWords(t: TFunction, findings: readonly FoldCollapseFinding[]): string {
+  const only = findings.length === 1 ? findings[0]! : null;
+  if (only?.rule === 'Rigid')
+    return t('tools:fold.collapse.rigid', 'The creases at the marked point can’t fold part way.');
+  const edits = only ? foldabilityEntryMessage(t, only) : null;
+  // Edit's sentences end with no stop, as a list row's; the window's end with one.
+  if (edits) return t('tools:fold.collapse.marked', '{{sentence}}.', { sentence: edits });
+  return t('tools:fold.collapse.notAtAngles', {
+    count: Math.max(1, findings.length),
+    defaultValue_one: 'The creases at the marked point don’t fold to these angles.',
+    defaultValue_other: 'The creases at the {{count}} marked points don’t fold to these angles.',
+  });
+}
+
 function refusedWords(t: TFunction, collapse: FoldCreaseCollapseWindowView): string {
   switch (collapse.problem) {
     case 'vertex':
@@ -186,6 +241,25 @@ function refusedWords(t: TFunction, collapse: FoldCreaseCollapseWindowView): str
         defaultValue_other:
           'The creases at the {{count}} marked points can’t fold flat with these letters.',
       });
+    case 'closure':
+      return notClosedWords(t, collapse.findings);
+    case 'crossing':
+      return t('tools:fold.collapse.crossing', 'At these angles the paper passes through itself.');
+    case 'shape':
+      return t(
+        'tools:fold.collapse.shape3d',
+        'At these angles the creases don’t make a shape paper can take.'
+      );
+    case 'order-3d':
+      return t(
+        'tools:fold.collapse.noOrder3d',
+        'No way was found to stack the layers at these angles.'
+      );
+    case 'order-3d-slow':
+      return t(
+        'tools:fold.collapse.noOrder3dSlow',
+        'Working out how the layers stack at these angles took too long.'
+      );
     case 'ends':
       return t('tools:fold.collapse.endsHere', 'A crease ends inside the paper here.');
     case 'new-ends':
@@ -216,6 +290,8 @@ function statusLine(t: TFunction, view: FoldCreaseCollapseWindowView): string | 
         'The fold could not be worked out. Change a crease to try again.'
       );
     case 'landed':
+      // In 3D there is one order, and nothing to count (D11).
+      if (view.spatial) return t('tools:fold.collapse.folds3d', 'Folds in 3D.');
       return view.orders !== null && view.orders > 1
         ? t('tools:fold.collapse.orders', {
             count: view.orders,
@@ -289,6 +365,13 @@ export function creaseCollapseToolWindow(
       disabled: readOnly,
       set: own?.setTo ?? (() => {}),
     },
+    // Auxiliary folds nothing: the row stays where it is, disabled (D2).
+    angle: collapseAngleControl(
+      t,
+      collapse.angle,
+      { ...(own ? { setAngle: own.setAngle } : {}), commit: verbs.commit },
+      readOnly || collapse.to === 'open'
+    ),
     throughAll: {
       label: t('tools:fold.collapse.throughAllLayers', 'Crease through all layers'),
       checked: collapse.throughAll,
@@ -304,9 +387,11 @@ export function creaseCollapseToolWindow(
     status: collapse.refusedLine
       ? refusedLineWords(t, collapse.refusedLine)
       : statusLine(t, collapse),
-    // The vertices counted, beside the shapes they are marked with (plan D5).
+    // The vertices counted, beside the shapes they are marked with (plan D5), flat or in 3D.
     glyphs:
-      !collapse.refusedLine && collapse.status === 'refused' && collapse.problem === 'vertex'
+      !collapse.refusedLine &&
+      collapse.status === 'refused' &&
+      (collapse.problem === 'vertex' || collapse.problem === 'closure')
         ? legendOf(collapse.findings)
         : [],
     refused: collapse.refusedLine !== null || collapse.status === 'refused',
@@ -330,8 +415,8 @@ export function creaseCollapseToolWindow(
   return {
     phase: collapse.creases > 0 ? 'preview' : 'locate',
     title: foldToolLabel(t, 'collapse'),
-    // Crease, Set to, Crease through all layers; and Snap to points while drawing.
-    meta: settingsMeta(t, drawing ? 4 : 3),
+    // Crease, Set to, Fold angle, Crease through all layers; and Snap to points while drawing.
+    meta: settingsMeta(t, drawing ? 5 : 4),
     instructions: {
       heading: t('tools:fold.window.instructions', 'Instructions'),
       intro: foldToolDescription(t, 'collapse'),

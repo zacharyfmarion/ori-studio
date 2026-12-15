@@ -48,6 +48,7 @@ import { foldPlacedMap, type FoldPlacedDrawn, type FoldPlacedMap } from './foldP
 import { foldMeshPivot, foldPlacedMesh, type FoldPlacedMesh } from './foldPlacedMesh';
 import { foldPlacedPlaneIndex, type FoldPlacedPicking } from './foldPlacedPicking';
 import { foldDefaultView, foldRaisedHinge } from './foldPlacedViews';
+import type { FoldPlacedSettled } from './useFoldPlacedPane';
 
 const WASM = resolve(
   process.cwd(),
@@ -119,6 +120,39 @@ export const PANNED: FoldPaneFrame = {
   view: { origin: [260, 470], ex: [610, 0], ey: [0, -610] },
   viewport: { width: 900, height: 640, dpr: 2 },
 };
+
+/** The frame the 3D pane would settle on for `scene` at an orbit: what its `onSettled` hands the picks. */
+export function foldSettledAt(
+  scene: FoldPlacedScene,
+  angles: FoldOrbitAngles,
+  frame: FoldPaneFrame = FRAME
+): FoldPlacedSettled {
+  const built = foldPlacedMesh(scene.spatial);
+  if (!built || built.kind !== 'material') throw new Error('no material mesh');
+  const home = foldHomeRotation(scene.view);
+  const pivot = foldMeshPivot(built, home);
+  const request = foldPlacedCamera(
+    frame,
+    pivot,
+    foldOrbitView(angles, foldHomeOrient(home, built.kernel))
+  );
+  const camera = cameraUniforms(
+    request.view,
+    [0, 0, 0],
+    built.mesh.radius,
+    request.width,
+    request.height,
+    request.principal
+  );
+  return {
+    camera,
+    pivot,
+    turn: Math.atan2(frame.view.ex[1], frame.view.ex[0]),
+    mesh: built.mesh,
+    scene,
+    built,
+  };
+}
 
 /** The orbit that looks at the model from `eye` (display frame), the picture's up kept as near +z as it can. */
 export function lookingFrom(eye: Vec3): FoldOrbitAngles {

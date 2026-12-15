@@ -3120,6 +3120,7 @@ export function CreasePatternPanel() {
                     onVoronoiSeedsChange={handleWebglVoronoiSeeds}
                     activeToolRequireSnap={isRestrictedDrawOperation(activeCpCommand?.operationId)}
                     activeToolClickAction={toolClickAction(activeCpCommand?.operationId)}
+                    eraseLineType={cpToolOptions.customLineType}
                     resolveDrawPoint={resolveEditableDrawModelPoint}
                     resolveDrawPointOnCrease={resolveEditableDrawPointOnCrease}
                     resolveFirstPickKind={resolveEditableFirstPickKind}

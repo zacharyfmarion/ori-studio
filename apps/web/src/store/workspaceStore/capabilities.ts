@@ -96,15 +96,35 @@ function anyDesignIsSavable(state: WorkspaceState): boolean {
 }
 
 /**
+ * Whether Select All (Cmd+A, Edit › Select All) has the Diagram's steps to
+ * select: in the Steps view, with no step open in its detail, and a step or
+ * turn there — on any diagram, as selecting changes nothing. The Pages view
+ * and the detail show one step, and select no more.
+ */
+export function canSelectAllDiagramSteps(
+  state: Pick<WorkspaceState, 'activeEditingContext' | 'diagramView' | 'diagramDetail' | 'diagram'>
+): boolean {
+  return (
+    state.activeEditingContext === 'diagram' &&
+    state.diagramView === 'steps' &&
+    state.diagramDetail === null &&
+    (state.diagram?.steps.length ?? 0) > 0
+  );
+}
+
+/**
  * Whether Delete has something in the Diagram to act on, on a diagram this
  * build may change: in Annotate, the selected annotation; anywhere else, the
- * selected step. One predicate for both capability builders.
+ * selected step, or every one of several selected — which Delete takes
+ * together. One predicate for both capability builders.
  */
 export function hasDeletableDiagramSelection(state: WorkspaceState): boolean {
   const { diagram, diagramSelectedStepId } = state;
   if (state.activeEditingContext !== 'diagram' || state.diagramReadOnly || diagram === null)
     return false;
   if (diagramSelectedStepId === null) return false;
+  // Several are selected only in the Steps view's grid, never in Annotate.
+  if (state.diagramSelectedStepIds.length > 1) return true;
   // A turn goes with Delete as a step does (D22).
   if (turnById(diagram, diagramSelectedStepId)) return true;
   const step = stepById(diagram, diagramSelectedStepId);
@@ -224,6 +244,7 @@ export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabi
     diagramStepCount: state.diagram?.steps.length ?? 0,
     hasDeletableDiagramSelection: hasDeletableDiagramSelection(state),
     diagramDeleteTarget: diagramDeleteTarget(state),
+    canSelectAllDiagramSteps: canSelectAllDiagramSteps(state),
     canCopyDiagramAnnotation: canCopyDiagramAnnotation(state),
     canPasteDiagramAnnotations: canPasteDiagramAnnotations(state),
     foldStepAtCursor: foldStepAtCursor(state),

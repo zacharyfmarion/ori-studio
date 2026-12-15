@@ -82,6 +82,7 @@ const LEGACY_DIAGRAM_VISIBLE_EDIT = new Set<WorkspaceCapabilityId>([
   'edit.copy',
   'edit.paste',
   'edit.delete',
+  'edit.selectAll',
 ]);
 
 const LEGACY_FOLD_VISIBLE_EDIT = new Set<WorkspaceCapabilityId>(['edit.undo', 'edit.redo']);

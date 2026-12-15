@@ -78,6 +78,7 @@ import {
   FOLD_START_SIDES,
   SQUARE_PAPER,
   canonicalFoldAngle,
+  isCollapseFoldAngle,
   isFoldTurn3dAngle,
   isKnownMark,
   isKnownSpread,
@@ -1473,29 +1474,43 @@ function readPoints(value: unknown): SheetPoint[] | null {
   return readList(value, readPoint);
 }
 
-/** A Collapse's stretch: `{ a, b, to }` and nothing more, its ends two finite sheet points. */
+const COLLAPSE_CREASE_KEYS = new Set(['a', 'b', 'to', 'angle']);
+const COLLAPSE_NEW_CREASE_KEYS = new Set(['a', 'b', 'to', 'angle']);
+const COLLAPSE_NEW_MARK_KEYS = new Set(['a', 'b', 'letter']);
+
+/**
+ * A Collapse entry's fold angle: absent for a flat fold, or one a Collapse
+ * stores (`isCollapseFoldAngle`); null for any other, which would fold
+ * otherwise than it was made, so the step locks.
+ */
+function readCollapseAngle(value: unknown): number | undefined | null {
+  if (value === undefined) return undefined;
+  return typeof value === 'number' && isCollapseFoldAngle(value) ? value : null;
+}
+
+/**
+ * A Collapse's stretch: `{ a, b, to }`, its ends two finite sheet points, and
+ * its `angle` when it folds short of flat — never on a crease left open.
+ */
 function readCollapseCrease(value: unknown): FoldCollapseCrease | null {
-  if (
-    !isRecord(value) ||
-    Object.keys(value).some((key) => key !== 'a' && key !== 'b' && key !== 'to')
-  )
-    return null;
+  if (!isRecord(value) || hasNewerKey(value, COLLAPSE_CREASE_KEYS)) return null;
   const a = readPoint(value.a);
   const b = readPoint(value.b);
   const to = FOLD_COLLAPSE_TO.find((known) => known === value.to);
-  return a && b && to ? { a, b, to } : null;
+  const angle = readCollapseAngle(value.angle);
+  if (!a || !b || !to || angle === null || (to === 'open' && angle !== undefined)) return null;
+  return { a, b, to, ...(angle !== undefined ? { angle } : {}) };
 }
 
-const COLLAPSE_NEW_CREASE_KEYS = new Set(['a', 'b', 'to']);
-const COLLAPSE_NEW_MARK_KEYS = new Set(['a', 'b', 'letter']);
-
-/** A Collapse's new fold: `{ a, b, to }` and nothing more, its ends two finite sheet points, `to` a letter. */
+/** A Collapse's new fold: `{ a, b, to }`, its ends two finite sheet points, `to` a letter, and its `angle` when short of flat. */
 function readCollapseNewCrease(value: unknown): FoldCollapseNewCrease | null {
   if (!isRecord(value) || hasNewerKey(value, COLLAPSE_NEW_CREASE_KEYS)) return null;
   const a = readPoint(value.a);
   const b = readPoint(value.b);
   const to = readDirection(value.to);
-  return a && b && to ? { a, b, to } : null;
+  const angle = readCollapseAngle(value.angle);
+  if (!a || !b || !to || angle === null) return null;
+  return { a, b, to, ...(angle !== undefined ? { angle } : {}) };
 }
 
 /** A Collapse's new flat line: `{ a, b, letter }` and nothing more, the letter it remembers. */
@@ -1666,18 +1681,25 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
       };
     case 'adjust-order':
       return { kind: op.kind, orderJson: op.orderJson };
-    // A new list only when it has entries, and the point held only when there is one: a step
-    // that adds no line and holds nothing keeps its bytes and its fh1.
+    // A new list only when it has entries, the point held only when there is one, and an
+    // entry's angle only when it folds short of flat: a step that adds no line, holds
+    // nothing and folds flat keeps its bytes and its fh1.
     case 'collapse':
       return {
         kind: op.kind,
-        creases: op.creases.map(({ a, b, to }) => ({ a: writePoint(a), b: writePoint(b), to })),
+        creases: op.creases.map(({ a, b, to, angle }) => ({
+          a: writePoint(a),
+          b: writePoint(b),
+          to,
+          ...(angle !== undefined ? { angle } : {}),
+        })),
         ...(op.newCreases?.length
           ? {
-              newCreases: op.newCreases.map(({ a, b, to }) => ({
+              newCreases: op.newCreases.map(({ a, b, to, angle }) => ({
                 a: writePoint(a),
                 b: writePoint(b),
                 to,
+                ...(angle !== undefined ? { angle } : {}),
               })),
             }
           : {}),

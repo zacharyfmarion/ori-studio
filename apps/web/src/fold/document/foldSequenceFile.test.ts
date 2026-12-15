@@ -261,6 +261,34 @@ describe('the step tree', () => {
           orderJson: '{}',
         })
       ),
+      // A fold's angle short of flat: degrees in Edit's 1e-7° unit, above 0, and short of what
+      // Edit's flat snap reads as a full fold (179.999999 is within it) — never 180, which is
+      // written as no angle at all.
+      ...[0, -90, 180, 179.9999995, 179.999999, 200, 90.00000001, Number.NaN, '90', null].map(
+        (angle) => ({
+          kind: 'collapse',
+          creases: [{ a: [0, 0], b: [1, 1], to: 'valley', angle }],
+          orderJson: '{}',
+        })
+      ),
+      ...[0, 180, 90.00000001, '90'].map((angle) => ({
+        kind: 'collapse',
+        creases: [],
+        newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'mountain', angle }],
+        orderJson: '{}',
+      })),
+      // Only a fold has an angle: never a crease left open, nor a new flat line.
+      {
+        kind: 'collapse',
+        creases: [{ a: [0, 0], b: [1, 1], to: 'open', angle: 90 }],
+        orderJson: '{}',
+      },
+      {
+        kind: 'collapse',
+        creases: [],
+        newMarks: [{ a: [0, 0.5], b: [1, 0.5], letter: 'valley', angle: 90 }],
+        orderJson: '{}',
+      },
       // A crimp's second line has no root to replay with, and its kind is one of two.
       { ...valleyOp, kind: 'crimp', second: valleyOp.line, crimp: 'sideways' },
       { ...valleyOp, kind: 'crimp', crimp: 'inside' },
@@ -380,6 +408,51 @@ describe('the step tree', () => {
       expect(JSON.stringify(written)).toBe(JSON.stringify(stored));
       expect(readBackFoldStep((held.document.steps[1] as FoldStep).op)?.op).toEqual(stored);
     }
+  });
+
+  it('reads the angles a Collapse folds short of flat, on its stretches and new folds, and writes them back as they came', () => {
+    const op = {
+      kind: 'collapse',
+      creases: [
+        { a: [0.5, 0], b: [0.5, 1], to: 'valley', angle: 90 },
+        { a: [0, 0], b: [1, 1], to: 'mountain' },
+        // Just short of Edit's flat snap still folds short of flat.
+        { a: [0, 1], b: [1, 0], to: 'mountain', angle: 179.999998 },
+      ],
+      newCreases: [
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'valley', angle: 45.1234567 },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'mountain' },
+      ],
+      newMarks: [{ a: [0, 0.75], b: [1, 0.75], letter: 'mountain' }],
+      heldAt: [0.25, 0.5],
+      orderJson: '{"faces":[],"orders":[]}',
+    };
+    const held = readSteps([raw('a', null), raw('b', 'a', { op })]);
+    expect(isLockedStep(held.document.steps[1])).toBe(false);
+    expect((held.document.steps[1] as FoldStep).op).toEqual(op);
+    const written = (writeFoldSequence(held).steps as { op: unknown }[])[1]!.op;
+    // The angle after the letter, and only on the entries that have one.
+    expect(JSON.stringify(written)).toBe(JSON.stringify(op));
+    expect(readBackFoldStep((held.document.steps[1] as FoldStep).op)?.op).toEqual(op);
+  });
+
+  it('writes an angle as a key the build before angles does not know on an entry, so that build locks the step', () => {
+    // The keys a build before angles knew a Collapse's stretch and new fold by.
+    const beforeAngles = new Set(['a', 'b', 'to']);
+    const op = {
+      kind: 'collapse',
+      creases: [{ a: [0.5, 0], b: [0.5, 1], to: 'valley', angle: 90 }],
+      newCreases: [{ a: [0, 0.5], b: [1, 0.5], to: 'mountain', angle: 135 }],
+      orderJson: '{}',
+    };
+    const written = writeFoldSequence(readSteps([raw('a', null, { op })]));
+    const writtenOp = (
+      written.steps as {
+        op: { creases: Record<string, unknown>[]; newCreases: Record<string, unknown>[] };
+      }[]
+    )[0]!.op;
+    expect(hasNewerKey(writtenOp.creases[0]!, beforeAngles)).toBe(true);
+    expect(hasNewerKey(writtenOp.newCreases[0]!, beforeAngles)).toBe(true);
   });
 
   it('writes a Collapse from before the pin exactly as before: no point held, not even an empty one', () => {

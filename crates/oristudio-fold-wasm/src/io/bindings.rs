@@ -75,13 +75,16 @@
 //!    *  `held`, a sheet point, holds still; with none, the paper that keeps
 //!    *  the most of the sheet where it was. The answer's `held` says which,
 //!    *  and the pieces of paper that move as one, each as a sheet point in
-//!    *  each of its faces. */
+//!    *  each of its faces. A mountain or valley entry may carry an `angle`,
+//!    *  in degrees strictly between 0 and 180 (never with 'open'): it lands
+//!    *  the Collapse in 3D with one order, as Import CP lands a pattern with
+//!    *  angles, and the answer's `spatial` is set. */
 //!   collapse_open(state: number,
 //!     named: {
 //!       creases: { a: [number, number]; b: [number, number];
-//!         to: 'mountain' | 'valley' | 'open' }[];
+//!         to: 'mountain' | 'valley' | 'open'; angle?: number }[];
 //!       newCreases: { a: [number, number]; b: [number, number];
-//!         to: 'mountain' | 'valley' }[];
+//!         to: 'mountain' | 'valley'; angle?: number }[];
 //!       newMarks: { a: [number, number]; b: [number, number];
 //!         letter: 'mountain' | 'valley' }[] },
 //!     limits?: ImportLimits,
@@ -90,7 +93,7 @@
 //!       piece: number; root: number } }>;
 //!   /** Collapse: the `collapse` op one listed order per component lands,
 //!    *  as its step stores it, a new list left out when empty; nothing
-//!    *  lands. */
+//!    *  lands. One that lands in 3D takes no choice. */
 //!   collapse_op(import: number, choice: Uint32Array):
 //!     Outcome<{ op: { kind: 'collapse'; creases: …; newCreases?: …;
 //!       newMarks?: …; heldAt?: [number, number]; orderJson: string } }>;

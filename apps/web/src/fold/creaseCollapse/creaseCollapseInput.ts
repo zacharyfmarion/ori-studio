@@ -4,10 +4,10 @@
  * line do" and "Drawing a new crease"):
  *
  * - **Existing**: the piece under the pointer. A click sets it to the letter
- *   in hand as the paper there reads it, or lets it go; a new line's piece is
- *   taken out of its line or re-lettered (`collapseClick`). With Crease
- *   through all layers on, every piece lying on it is set with it, and the
- *   hover lights them all.
+ *   in hand as the paper there reads it, at the angle in hand
+ *   (`collapseAngleOf`), or lets it go; a new line's piece is taken out of
+ *   its line or re-lettered (`collapseClick`). With Crease through all layers
+ *   on, every piece lying on it is set with it, and the hover lights them all.
  * - **New**: where an end goes, snapped while Snap to points is on
  *   (`collapseSnap`), else where the pointer is. The first click places the
  *   start; the start clicked again lets go of it; a click on the other pane
@@ -55,12 +55,19 @@ import {
   type FoldCollapsePick,
 } from './creaseCollapsePicks';
 import { collapseSnap, type FoldCollapseSnapTargets } from './creaseCollapseSnap';
-import { SAME, type FoldCollapseNewLine } from './creaseCollapseStretches';
+import {
+  FOLD_COLLAPSE_FLAT,
+  SAME,
+  collapseAngleOf,
+  type FoldCollapseNewLine,
+} from './creaseCollapseStretches';
 
 /** What Collapse's clicks read of the tools' state. */
 export interface FoldCollapseInputState {
   collapseMode: FoldCollapseMode;
   collapseTo: FoldCollapseTo;
+  /** The angle in hand, in degrees: 180 folds flat. */
+  collapseAngle: number;
   collapseThroughAll: boolean;
   collapsePicks: readonly FoldCollapsePick[];
   collapseLines: readonly FoldCollapseNewLine[];
@@ -95,7 +102,11 @@ export function collapseModeOn(
   return index !== null && !collapsePaperCreased(index) ? 'new' : chosen;
 }
 
-/** The piece's segments where a pane draws it: on the sheet, or every image seen of it. */
+/**
+ * The piece's segments where a pane draws it: on the sheet, or every image
+ * seen of it — on a 3D preview, the stretches of each the eye sees, where
+ * the picture draws them (`FoldCollapseImage.drawn`).
+ */
 function pieceOnPane(
   index: FoldCollapsePieceIndex,
   pane: FoldPaneId,
@@ -106,7 +117,7 @@ function pieceOnPane(
   if (pane === 'crease-pattern') return [[toPoint(found.sheet[0]), toPoint(found.sheet[1])]];
   return (index.imagesOf[piece] ?? []).flatMap((n) => {
     const image = index.images[n];
-    return image?.visible ? [image.scene] : [];
+    return image?.visible ? (image.drawn ?? [image.scene]) : [];
   });
 }
 
@@ -193,17 +204,22 @@ export function collapseEndOf(hit: FoldHit): Point | null {
   return hit.pane === 'crease-pattern' && pick.sheet ? toPoint(pick.sheet) : pick.scene;
 }
 
-/** What a line from the start to `end`, on the start's pane, creases with the letter in hand. */
+/**
+ * What a line from the start to `end`, on the start's pane, creases with the
+ * letter and the angle in hand (`collapseAngle`, degrees: 180 folds flat).
+ */
 export function collapseLineFrom(
   index: FoldCollapsePieceIndex,
   start: FoldCollapseStart,
   end: Point,
   to: FoldCollapseTo,
-  throughAll: boolean
+  throughAll: boolean,
+  collapseAngle = FOLD_COLLAPSE_FLAT
 ): FoldCollapseDrawn {
+  const angle = collapseAngleOf(to, collapseAngle);
   return start.pane === 'folded'
-    ? collapseLineOnFolded(index, start.at, end, to, throughAll)
-    : collapseLineOnCreasePattern(index, start.at, end, to, throughAll);
+    ? collapseLineOnFolded(index, start.at, end, to, throughAll, angle)
+    : collapseLineOnCreasePattern(index, start.at, end, to, throughAll, angle);
 }
 
 /** `next`, its picks cut back to the pieces its lines leave when the lines changed. */
@@ -231,13 +247,15 @@ export function collapseClicked(
   if (collapseModeOn(state.collapseMode, index) === 'existing') {
     const found = hit.collapse;
     if (!found) return { kind: 'none' };
+    // The letter flips where the paper shows its back; the angle never does.
     const to = collapseLetterOnSheet(state.collapseTo, found.frontUp);
     const next = collapseClick(
       held,
       index.pieces,
       found.piece,
       to,
-      throughAll ? (found.lying ?? []) : []
+      throughAll ? (found.lying ?? []) : [],
+      collapseAngleOf(to, state.collapseAngle)
     );
     if (next === held) return { kind: 'none' };
     const use = { ...state.collapseUse, throughAll: state.collapseUse.throughAll || throughAll };
@@ -249,7 +267,14 @@ export function collapseClicked(
   if (start?.pane !== hit.pane) return { kind: 'start', start: { pane: hit.pane, at: end } };
   if (Math.hypot(start.at.x - end.x, start.at.y - end.y) <= SAME)
     return { kind: 'start', start: null };
-  const drawn = collapseLineFrom(index, start, end, state.collapseTo, throughAll);
+  const drawn = collapseLineFrom(
+    index,
+    start,
+    end,
+    state.collapseTo,
+    throughAll,
+    state.collapseAngle
+  );
   if (drawn.refused) return { kind: 'refused', reason: drawn.refused };
   const next = collapseApplyLine(held, index, drawn);
   // A line that changes nothing — along creases already set so — is drawn and gone.

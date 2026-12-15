@@ -309,8 +309,26 @@ describe('titleBlockParts', () => {
   it('reads the band and the sizes alone: the band’s box is the layout’s, whatever the parts', () => {
     const band = titleBlockBand(setupOf(), HEADER_MM, FOOTER_MM)!;
     for (const sizes of EVERY_SIZE) {
-      const parts = titleBlockParts(band, sizes);
-      expect({ block: parts.block, rows: parts.rows, artH: parts.artH }).toEqual(band);
+      for (const art of [true, false]) {
+        const parts = titleBlockParts(band, { sizes, art });
+        expect({ block: parts.block, rows: parts.rows, artH: parts.artH }).toEqual(band);
+      }
+    }
+  });
+
+  it('runs the column from margin to margin where the block has no art, whatever the sizes say', () => {
+    for (const paper of EVERY_PAPER) {
+      for (const layout of [{ layout: 'flow' as const }, { layout: 'grid' as const, rows: 3 }]) {
+        const band = titleBlockBand(setupOf({ ...paper, ...layout }), HEADER_MM, FOOTER_MM)!;
+        for (const sizes of EVERY_SIZE) {
+          const label = JSON.stringify({ ...paper, ...layout, ...sizes });
+          const { block, column } = titleBlockParts(band, { sizes, art: false });
+          expect(column, label).toEqual(block);
+          // With art, the same band's column stops short of the pattern.
+          const withArt = titleBlockParts(band, { sizes, art: true }).column;
+          expect(right(withArt), label).toBeLessThan(right(column));
+        }
+      }
     }
   });
 });

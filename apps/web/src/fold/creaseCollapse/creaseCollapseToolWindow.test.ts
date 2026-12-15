@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { foldAngleControl } from '../tools/foldAngleWindow';
 import {
   foldToolWindow,
   type FoldToolWindowModel,
@@ -25,6 +26,7 @@ function verbs() {
     setFreeLineSnap: vi.fn(),
     creaseCollapse: {
       setTo: vi.fn(),
+      setAngle: vi.fn(),
       setMode: vi.fn(),
       setThroughAll: vi.fn(),
       setPinning: vi.fn(),
@@ -36,6 +38,7 @@ const EMPTY: FoldCreaseCollapseWindowView = {
   mode: 'existing',
   creased: true,
   to: 'valley',
+  angle: 180,
   throughAll: false,
   creases: 0,
   starting: false,
@@ -44,6 +47,7 @@ const EMPTY: FoldCreaseCollapseWindowView = {
   findings: [],
   refusedLine: null,
   orders: null,
+  spatial: false,
   pinning: false,
 };
 
@@ -78,7 +82,7 @@ describe('the Collapse tool’s window', () => {
     const model = foldToolWindow(t, view(), bound, HOST)!;
     expect(model).toMatchObject({
       title: 'Collapse',
-      meta: '3 settings',
+      meta: '4 settings',
       lineMode: null,
       kind: null,
       movingSide: null,
@@ -128,7 +132,7 @@ describe('the Collapse tool’s window', () => {
   it('draws new creases by their two ends, with Snap to points above its rows', () => {
     const bound = verbs();
     const model = foldToolWindow(t, view({ mode: 'new' }), bound, HOST)!;
-    expect(model.meta).toBe('4 settings');
+    expect(model.meta).toBe('5 settings');
     expect(model.instructions.items).toEqual([
       'Click where the new crease starts.',
       'Click where it ends.',
@@ -229,6 +233,112 @@ describe('the Collapse tool’s window', () => {
     expect(words('other')).toBe('These creases can’t collapse as set.');
   });
 
+  it('holds the angle a click folds to in Fold’s own Fold angle row, with no reach', () => {
+    const bound = verbs();
+    const angle = foldToolWindow(t, view({ angle: 90 }), bound, HOST)!.creaseCollapse!.angle;
+    expect(angle).toMatchObject({
+      label: 'Fold angle',
+      value: 90,
+      min: 0,
+      max: 180,
+      step: 1,
+      bigStep: 15,
+      // 1° to 180°, as along a line: at 0° nothing folds, and Auxiliary is the letter for that.
+      range: { from: 1, to: 180 },
+      blocked: {},
+      disabled: false,
+      exact: {
+        label: 'Exact fold angle, in degrees',
+        title: 'Type an exact angle',
+        widest: 179.99,
+      },
+    });
+    expect(angle.detents).toEqual([0, 45, 90, 135, 180].map((value) => ({ value })));
+    // Said as a valley's is: one concept, one control.
+    const valleys = foldAngleControl(t, { value: 45.123, reach: null }, { commit: vi.fn() }, false);
+    expect([angle.format(45.123), angle.exact.text(45.123)]).toEqual([
+      valleys.format(45.123),
+      valleys.exact.text(45.123),
+    ]);
+    expect(angle.format(45.123)).toBe('45.12°');
+    angle.set(45, 'typed');
+    expect(bound.creaseCollapse.setAngle.mock.lastCall?.[0]).toBe(45);
+    // Enter on its slider collapses, as a valley's commits its fold.
+    angle.commit();
+    expect(bound.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the Fold angle row in its place, disabled, with Auxiliary in hand and when nothing can change', () => {
+    expect(status({ to: 'open' })?.angle.disabled).toBe(true);
+    expect(status({ to: 'mountain' })?.angle.disabled).toBe(false);
+    const locked = foldToolWindow(t, view({}, { readOnly: 'locked' }), verbs(), HOST)!;
+    expect(locked.creaseCollapse?.angle.disabled).toBe(true);
+  });
+
+  it('says a Collapse folded short of flat folds in 3D, with no orders to count', () => {
+    const spatial = foldToolWindow(
+      t,
+      view({ creases: 1, status: 'landed', orders: 1, spatial: true }),
+      verbs(),
+      HOST
+    )!;
+    expect(spatial.creaseCollapse).toMatchObject({ status: 'Folds in 3D.', refused: false });
+    expect(spatial.footer?.commit.disabled).toBe(false);
+    expect(spatial.footer?.lead?.disabled).toBe(false);
+  });
+
+  it('says why the creases set do not fold in 3D: Edit’s sentence for one vertex, counted for several', () => {
+    const closure = (over: Record<string, unknown> = {}) => ({
+      id: 'CheckCamv-1',
+      kind: 'SpatialClosure',
+      severity: 'error',
+      point: { x: 0.5, y: 0.5 },
+      rule: 'Closure',
+      residual_degrees: 30,
+      ...over,
+    });
+    const refused = (
+      findings: FoldCreaseCollapseWindowView['findings'],
+      problem: FoldCreaseCollapseWindowView['problem'] = 'closure'
+    ) => status({ creases: 2, status: 'refused', problem, findings });
+    expect(refused([closure()])).toMatchObject({
+      status: 'The creases here do not close up: 30° off.',
+      refused: true,
+    });
+    // Edit's ✕ beside the words, as beside a flat vertex's.
+    expect(refused([closure()])?.glyphs.map((glyph) => glyph.id)).toEqual(['CheckCamv-1']);
+    // Edit says every crease at a rigid vertex must lie flat: a Collapse's can't fold part way.
+    expect(refused([closure({ rule: 'Rigid' })])?.status).toBe(
+      'The creases at the marked point can’t fold part way.'
+    );
+    expect(refused([closure(), closure({ id: 'CheckCamv-2', rule: 'Rigid' })])?.status).toBe(
+      'The creases at the 2 marked points don’t fold to these angles.'
+    );
+    // A vertex the gate names that Edit does not mark is Edit's ✕, with no sentence of Edit's.
+    const gates = {
+      id: 'import_not_foldable_3d-1',
+      kind: 'import_not_foldable_3d',
+      severity: 'error',
+      point: { x: 0.5, y: 0.5 },
+    };
+    expect(refused([gates])?.status).toBe(
+      'The creases at the marked point don’t fold to these angles.'
+    );
+    expect(refused([gates], 'crossing')).toMatchObject({
+      status: 'At these angles the paper passes through itself.',
+      glyphs: [],
+    });
+    expect(refused([gates], 'shape')?.status).toBe(
+      'At these angles the creases don’t make a shape paper can take.'
+    );
+    expect(refused([], 'order-3d')?.status).toBe(
+      'No way was found to stack the layers at these angles.'
+    );
+    expect(refused([], 'order-3d-slow')?.status).toBe(
+      'Working out how the layers stack at these angles took too long.'
+    );
+  });
+
   it('counts the vertices marked, beside one glyph of each shape and tone they are marked with', () => {
     const finding = (id: string, rule: string, violation_color: string) => ({
       id,
@@ -295,6 +405,7 @@ describe('the Collapse tool’s window', () => {
     )!;
     expect(locked.creaseCollapse?.mode.disabled).toBe(true);
     expect(locked.creaseCollapse?.letter.disabled).toBe(true);
+    expect(locked.creaseCollapse?.angle.disabled).toBe(true);
     expect(locked.creaseCollapse?.throughAll.disabled).toBe(true);
     expect(locked.footer?.commit.disabled).toBe(true);
     const touch = { ...HOST, coarse: true };

@@ -263,6 +263,132 @@ describe('Collapse’s picks by the sheet they cover', () => {
   });
 });
 
+describe('Collapse’s picks at an angle (D4)', () => {
+  const pieces = collapsePieces(scene());
+  const diagonal = pieceFrom(pieces, [0.5, 0.5], [1, 1])!;
+  const fold = pieceFrom(pieces, [0.5, 0], [0.5, 0.5])!;
+  const square = precreasedSquare();
+  const across: FoldCollapseNewLine = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' };
+  const cut = collapsePieceIndex(square, square, [across]);
+  const lower = pieceFrom(cut.pieces, [0.5, 0], [0.5, 0.5])!;
+  const upper = pieceFrom(cut.pieces, [0.5, 0.5], [0.5, 1])!;
+
+  it('set a piece to the letter and the angle in hand; exactly those again let it go', () => {
+    const ninety = clickPiece([], diagonal, 'valley', 90);
+    expect(ninety).toEqual([
+      {
+        a: diagonal.sheet[0],
+        b: diagonal.sheet[1],
+        to: 'valley',
+        angle: 90,
+        was: 'open',
+        letter: 'valley',
+      },
+    ]);
+    // The same letter at another angle, or flat: set to that.
+    expect(clickPiece(ninety, diagonal, 'valley', 45)).toMatchObject([{ to: 'valley', angle: 45 }]);
+    const flat = clickPiece(ninety, diagonal, 'valley');
+    expect(flat).toHaveLength(1);
+    expect(flat[0]).not.toHaveProperty('angle');
+    // Exactly the letter and angle it is set to: back to what the step has.
+    expect(clickPiece(ninety, diagonal, 'valley', 90)).toEqual([]);
+  });
+
+  it('open a fold part way with its own letter; at 180° it is as it is', () => {
+    expect(clickPiece([], fold, 'mountain')).toEqual([]);
+    const opened = clickPiece([], fold, 'mountain', 90);
+    expect(opened).toEqual([
+      {
+        a: fold.sheet[0],
+        b: fold.sheet[1],
+        to: 'mountain',
+        angle: 90,
+        was: 'mountain',
+        letter: 'mountain',
+      },
+    ]);
+    // Its own letter at 180° is what the step has; so is the angle it was set to, again.
+    expect(clickPiece(opened, fold, 'mountain')).toEqual([]);
+    expect(clickPiece(opened, fold, 'mountain', 90)).toEqual([]);
+    // Set, not toggled, by a drawn line.
+    expect(setPiece(opened, fold, 'mountain', 90)).toBe(opened);
+    expect(setPiece(opened, fold, 'mountain')).toEqual([]);
+  });
+
+  it('never give an open crease an angle', () => {
+    const opened = clickPiece([], fold, 'open', 90);
+    expect(opened).toEqual([
+      { a: fold.sheet[0], b: fold.sheet[1], to: 'open', was: 'mountain', letter: 'mountain' },
+    ]);
+    expect(clickPiece([], diagonal, 'open', 90)).toEqual([]);
+  });
+
+  it('merge with a neighbour only at the same angle', () => {
+    const one = clickPiece(clickPiece([], lower, 'mountain', 90), upper, 'mountain', 90);
+    expect(one).toEqual([
+      { a: [0.5, 0], b: [0.5, 1], to: 'mountain', angle: 90, was: 'open', letter: 'valley' },
+    ]);
+    const ninety = clickPiece([], lower, 'mountain', 90);
+    expect(clickPiece(ninety, upper, 'mountain', 45)).toHaveLength(2);
+    expect(clickPiece(ninety, upper, 'mountain')).toHaveLength(2);
+  });
+
+  it('are asked for with their angles, and keyed by them', () => {
+    const picks = clickPiece(clickPiece([], diagonal, 'valley', 90), fold, 'open');
+    expect(collapseStretches(picks)).toEqual([
+      { a: diagonal.sheet[0], b: diagonal.sheet[1], to: 'valley', angle: 90 },
+      { a: fold.sheet[0], b: fold.sheet[1], to: 'open' },
+    ]);
+    expect(collapsePicksKey(picks)).toBe(collapsePicksKey([...picks].reverse()));
+    expect(collapsePicksKey(picks)).not.toBe(
+      collapsePicksKey(clickPiece(clickPiece([], diagonal, 'valley'), fold, 'open'))
+    );
+    expect(collapsePicksKey(picks)).not.toBe(
+      collapsePicksKey(clickPiece(clickPiece([], diagonal, 'valley', 45), fold, 'open'))
+    );
+  });
+
+  it('take a new line’s stretch out at its own letter and angle, and re-letter it at another', () => {
+    const angled: FoldCollapseNewLine = { ...across, angle: 90 };
+    const index = collapsePieceIndex(square, square, [angled]);
+    const left = index.pieces.indexOf(pieceFrom(index.pieces, [0, 0.5], [0.5, 0.5])!);
+    const held: FoldCollapseHeld = { picks: [], lines: [angled] };
+    expect(index.pieces[left]).toMatchObject({ now: 'valley', angle: 90 });
+    expect(collapseClick(held, index.pieces, left, 'valley', [], 90).lines).toEqual([
+      { a: [0.5, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley', angle: 90 },
+    ]);
+    // Its own letter, flat: that stretch folds flat, the rest stays at 90°.
+    expect(collapseClick(held, index.pieces, left, 'valley').lines).toEqual(
+      expect.arrayContaining([
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'valley', letter: 'valley' },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley', angle: 90 },
+      ])
+    );
+  });
+
+  it('set every layer through all layers at the angle in hand, the letter flipped where `flip`', () => {
+    const lying = [{ piece: pieces.indexOf(fold), flip: true }];
+    const next = collapseClick(
+      { picks: [], lines: [] },
+      pieces,
+      pieces.indexOf(diagonal),
+      'valley',
+      lying,
+      90
+    );
+    expect(next.picks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ a: diagonal.sheet[0], to: 'valley', angle: 90 }),
+        // The fold is a mountain already: flipped to it, it opens part way.
+        expect.objectContaining({ a: fold.sheet[0], to: 'mountain', angle: 90 }),
+      ])
+    );
+    // Clicked again with the same in hand: let go, on every layer.
+    const again = collapseClick(next, pieces, pieces.indexOf(diagonal), 'valley', lying, 90);
+    expect(again.picks).toEqual([]);
+  });
+});
+
 describe('A click on a new line’s piece', () => {
   const square = precreasedSquare();
   const across: FoldCollapseNewLine = { a: [0, 0.5], b: [1, 0.5], to: 'valley', letter: 'valley' };
@@ -521,6 +647,84 @@ describe('Collapse’s orders and refusals', () => {
     ).toBe('vertex');
     // The folds not known: no end is read as one.
     expect(collapseProblem(ends, newEnds).problem).toBe('vertex');
+  });
+
+  it('mark what Edit’s 3D gate refuses: Edit’s 3D marks, then its ✕ at each point they do not cover', () => {
+    /** A vertex Edit's 3D check marks, as the bridge sends it. */
+    const closure = (rule: string, x: number, y: number, k = 1) => ({
+      id: `CheckCamv-${k}`,
+      kind: 'SpatialClosure',
+      severity: 'error',
+      point: { x, y },
+      rule,
+      residual_degrees: 30,
+    });
+    const notFoldable = (reason: string, points: [number, number][], findings?: unknown[]) =>
+      refused({
+        code: 'import_not_foldable_3d',
+        reason,
+        points,
+        ...(findings ? { findings } : {}),
+      });
+    // A vertex that does not close at its angles: Edit's mark covers the point the gate names.
+    const rigid = closure('Rigid', 0.5, 0.5);
+    expect(collapseProblem(notFoldable('vertex_closure', [[0.5, 0.5]], [rigid]))).toEqual({
+      problem: 'closure',
+      findings: [rigid],
+      points: [],
+    });
+    // Edit marks none: the gate's point is Edit's ✕.
+    expect(collapseProblem(notFoldable('vertex_closure', [[0.25, 0.5]]))).toEqual({
+      problem: 'closure',
+      findings: [
+        {
+          id: 'import_not_foldable_3d-1',
+          kind: 'import_not_foldable_3d',
+          severity: 'error',
+          point: { x: 0.25, y: 0.5 },
+        },
+      ],
+      points: [],
+    });
+    // By the flat rules, at a vertex whose folds are all flat: worded as a flat refusal.
+    expect(
+      collapseProblem(notFoldable('flat_foldability', [[0.5, 0.5]], [marks('Maekawa', 0.5, 0.5)]))
+        .problem
+    ).toBe('vertex');
+    // The paper through itself, and any other shape it cannot take: an ✕ at each point it names.
+    const crossing = collapseProblem(
+      notFoldable('local_crossing', [
+        [0.2, 0.2],
+        [0.8, 0.8],
+      ])
+    );
+    expect(crossing.problem).toBe('crossing');
+    expect(crossing.findings.map(({ point }) => point)).toEqual([
+      { x: 0.2, y: 0.2 },
+      { x: 0.8, y: 0.8 },
+    ]);
+    expect(collapseProblem(notFoldable('loop_not_closed', [])).problem).toBe('shape');
+    expect(collapseProblem(notFoldable('open_in_one_plane', [[0.5, 0.25]])).problem).toBe('shape');
+    // Edit marks the paper passing through itself at a vertex: its own sentence says so.
+    const through = closure('SelfIntersection', 0.5, 0.5);
+    expect(collapseProblem(notFoldable('local_crossing', [[0.5, 0.5]], [through]))).toEqual({
+      problem: 'closure',
+      findings: [through],
+      points: [],
+    });
+    // No layer order in 3D: a sentence, by why, with what Edit marks beside it.
+    expect(collapseProblem(refused({ code: 'import_3d_no_order', why: 'none' }))).toEqual({
+      problem: 'order-3d',
+      findings: [],
+      points: [],
+    });
+    expect(
+      collapseProblem(refused({ code: 'import_3d_no_order', why: 'refused', gate: 'faces_cross' }))
+        .problem
+    ).toBe('order-3d');
+    expect(
+      collapseProblem(refused({ code: 'import_3d_no_order', why: 'gave_up', findings: [rigid] }))
+    ).toEqual({ problem: 'order-3d-slow', findings: [rigid], points: [] });
   });
 });
 

@@ -77,8 +77,12 @@ export class LineHitIndex {
     }
   }
 
-  /** Nearest segment id within `tolerance` model units of (x, y), or -1. */
-  query(x: number, y: number, tolerance: number): number {
+  /**
+   * Nearest segment id within `tolerance` model units of (x, y), or -1. With
+   * `accept`, only segments it accepts count, so a rejected one never hides an
+   * accepted one behind it.
+   */
+  query(x: number, y: number, tolerance: number, accept?: (id: number) => boolean): number {
     const { cx, cy } = this.cellOf(x, y);
     // Widen the search by the tolerance so near-cell-boundary hits are found.
     const reach = Math.max(1, Math.ceil(tolerance / this.cellSize));
@@ -86,7 +90,7 @@ export class LineHitIndex {
     // touch more cells than there are segments; a flat scan is both cheaper and
     // immune to the reach blowing up (a huge tolerance must never freeze).
     const cellsToScan = (2 * reach + 1) ** 2;
-    if (cellsToScan > this.all.length) return this.linearQuery(x, y, tolerance);
+    if (cellsToScan > this.all.length) return this.linearQuery(x, y, tolerance, accept);
     let best = -1;
     let bestDist = tolerance;
     const seen = new Set<number>();
@@ -97,6 +101,7 @@ export class LineHitIndex {
         for (const s of bucket) {
           if (seen.has(s.id)) continue;
           seen.add(s.id);
+          if (accept && !accept(s.id)) continue;
           const d = distanceToSegment(x, y, s.a, s.b);
           if (d < bestDist) {
             bestDist = d;
@@ -137,10 +142,16 @@ export class LineHitIndex {
   }
 
   /** Fallback nearest-segment scan over every segment (grid-free). */
-  private linearQuery(x: number, y: number, tolerance: number): number {
+  private linearQuery(
+    x: number,
+    y: number,
+    tolerance: number,
+    accept?: (id: number) => boolean
+  ): number {
     let best = -1;
     let bestDist = tolerance;
     for (const s of this.all) {
+      if (accept && !accept(s.id)) continue;
       const d = distanceToSegment(x, y, s.a, s.b);
       if (d < bestDist) {
         bestDist = d;
