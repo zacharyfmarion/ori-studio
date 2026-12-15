@@ -140,22 +140,23 @@ export function selectAllSteps(selection: StepSelection, order: readonly string[
 }
 
 /**
- * The selection kept to the entries the sequence still holds, after an undo, a
- * redo or anything else that took some away: a primary that went gives its
- * place to the last entry still selected, and an anchor that went to the
- * primary. The same selection when nothing went.
+ * The selection kept to the entries the sequence still holds, in its order now,
+ * after an undo, a redo or anything else that took some away or moved them: a
+ * primary that went gives its place to the last entry still selected, and an
+ * anchor that went to the primary. The same selection when nothing went and
+ * nothing moved.
  */
 export function pruneStepSelection(
   selection: StepSelection,
   order: readonly string[]
 ): StepSelection {
   const held = new Set(order);
-  const ids = selection.ids.filter((id) => held.has(id));
+  const ids = inOrder(order, selection.ids);
   const primaryHeld = selection.primary !== null && held.has(selection.primary);
   const anchorHeld = selection.anchor === null || held.has(selection.anchor);
-  if (ids.length === selection.ids.length && primaryHeld === (selection.primary !== null)) {
-    if (anchorHeld) return selection;
-  }
+  const kept =
+    ids.length === selection.ids.length && ids.every((id, index) => id === selection.ids[index]);
+  if (kept && primaryHeld === (selection.primary !== null) && anchorHeld) return selection;
   const primary = primaryHeld ? selection.primary : (ids.at(-1) ?? null);
   return {
     ids: primary === null ? [] : ids.includes(primary) ? ids : [primary],

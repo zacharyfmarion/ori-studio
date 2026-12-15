@@ -175,6 +175,19 @@ describe('pruneStepSelection', () => {
     });
     expect(pruneStepSelection(picked, ['s2'])).toEqual({ ids: [], primary: null, anchor: null });
   });
+
+  it('puts the entries kept back in the sequence’s order when an undo or a redo moved them', () => {
+    // Selected after a move put s5 and s6 first, then undone: the set reads in the order restored.
+    const picked: StepSelection = { ids: ['s5', 's6', 's1'], primary: 's1', anchor: 's1' };
+    expect(pruneStepSelection(picked, ORDER)).toEqual({
+      ids: ['s1', 's5', 's6'],
+      primary: 's1',
+      anchor: 's1',
+    });
+    // Their last is the last in that order: a primary that went gives its place to it.
+    const gone: StepSelection = { ids: ['s5', 's6', 's1'], primary: 'x', anchor: 's1' };
+    expect(pruneStepSelection(gone, ORDER).primary).toBe('s6');
+  });
 });
 
 describe('stepSelectionOf', () => {

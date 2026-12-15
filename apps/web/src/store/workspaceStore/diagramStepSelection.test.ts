@@ -217,6 +217,21 @@ describe('the selection through an edit', () => {
     expect(selected()).toEqual({ ids: ['s3', 's5'], primary: 's5', anchor: 's5' });
   });
 
+  it('keeps the selected entries in the diagram’s order through an undo that moves them back', () => {
+    install();
+    state().pressDiagramStep('s4', plain);
+    state().pressDiagramStep('s5', cmd);
+    expect(state().moveDiagramSteps(['s4', 's5'], 's0')).toBe(true);
+    state().pressDiagramStep('s0', cmd);
+    expect(selected()).toEqual({ ids: ['s4', 's5', 's0'], primary: 's0', anchor: 's0' });
+    state().undoDiagram();
+    expect(order()).toEqual(['s0', 's1', 't1', 's2', 's3', 's4', 's5']);
+    expect(selected()).toEqual({ ids: ['s0', 's4', 's5'], primary: 's0', anchor: 's0' });
+    // And back again with the redo.
+    state().redoDiagram();
+    expect(selected().ids).toEqual(['s4', 's5', 's0']);
+  });
+
   it('passes the primary to the last selected entry an undo keeps, and the anchor to the primary', () => {
     install();
     state().duplicateDiagramSteps(['s1']);
