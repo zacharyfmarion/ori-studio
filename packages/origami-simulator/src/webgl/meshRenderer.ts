@@ -178,9 +178,9 @@ export interface RenderSettings {
   erode?: number;
   /**
    * Degrees a mountain or valley fold has to be folded to (within half a
-   * degree, `foldEdgeCosine`) to be drawn as a fold. Short of it, it is a
-   * crease lying on the paper, drawn in the aux pen — hidden with the aux
-   * creases, and eroded as one — and the aux creases meeting it do not stop
+   * degree, `foldEdgeCosine`) to be drawn as a fold. Short of it, it is drawn
+   * in the aux pen and hidden with the aux creases, but still runs to both its
+   * ends, the paper bent along it; and the aux creases meeting it do not stop
    * short of it, since erode's outline keeps only the folds folded to it
    * (`foldEdgesInFrame`). Measured per frame on the GPU, from
    * the positions it draws. Absent, every fold is a fold however little it is
@@ -886,13 +886,11 @@ float projectDepth(int index){
 void main(){
   v_assignment = int(a_assignment + 0.5);
   int shrink = int(a_shrink + 0.5);
-  // A fold short of the angle is an aux crease, and erodes as one: at either
-  // end, where this frame's outline meets it.
+  // A fold short of the angle draws in the aux pen. The paper still bends
+  // along it, so it keeps a fold's ends, and with them its shrink.
   bool byAngle = u_foldsByAngle > 0.5;
-  if (byAngle && a_fold > -0.5 && !foldedPast(int(a_fold + 0.5))){
-    v_assignment = ${EDGE_CODE.aux};
-    shrink = 3;
-  }
+  bool bent = byAngle && a_fold > -0.5 && !foldedPast(int(a_fold + 0.5));
+  if (bent) v_assignment = ${EDGE_CODE.aux};
   // An auxiliary crease the style hides: put every vertex of its ribbon behind
   // the far plane, so the triangle is clipped before it costs a fragment.
   if (v_assignment == ${EDGE_CODE.aux} && u_showAux < 0.5){
@@ -900,8 +898,8 @@ void main(){
     v_alongPx = 0.0;
     return;
   }
-  // An aux end stays on the outline only while this frame's outline holds it.
-  if (byAngle && v_assignment == ${EDGE_CODE.aux}){
+  // An aux crease's end stays on the outline only while this frame's outline holds it.
+  if (byAngle && !bent && v_assignment == ${EDGE_CODE.aux}){
     if ((shrink & 1) != 0 && !onOutline(int(a_a + 0.5))) shrink &= 2;
     if ((shrink & 2) != 0 && !onOutline(int(a_b + 0.5))) shrink &= 1;
   }

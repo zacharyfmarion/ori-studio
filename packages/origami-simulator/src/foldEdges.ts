@@ -2,13 +2,15 @@
 //
 // A diagram draws a fold the paper has turned at as its edge, and the aux
 // creases either side of it stop short of it (erode, D8). A fold that has
-// barely moved is not an edge yet: it is a crease lying on the paper, drawn as
-// an existing crease is, in the aux pen, and the aux creases run across it.
-// So, given an angle: a mountain or valley fold folded to it is an edge, and
-// one short of it is an aux crease; and the outline erode reads — the border
-// and the folds — keeps only the folds folded to it. "To" allows half a degree
-// (`foldEdgeCosine`), so a fold held at the angle is on one side of it in
-// every renderer.
+// barely moved is not an edge yet: it is drawn in the aux pen, as an existing
+// crease is, and the aux creases run across it. It is still a fold, though:
+// the paper bends along it rather than lying flat, so it runs to both its ends
+// as every fold does, and erode, which stops a line lying on a face short of
+// the outline, leaves it alone. So, given an angle: a mountain or valley fold
+// folded to it is an edge, and one short of it is drawn in the aux pen; and
+// the outline erode reads — the border and the folds — keeps only the folds
+// folded to it. "To" allows half a degree (`foldEdgeCosine`), so a fold held
+// at the angle is on one side of it in every renderer.
 //
 // How far a fold is folded is measured in the frame, as the angle between the
 // two triangles that meet at its edge. A fold edge without two triangles has
@@ -257,9 +259,12 @@ export function foldEdgeCosine(degrees: number): number {
 
 /** What a frame draws each edge as. */
 export interface FoldEdgeFrame {
-  /** Per edge, its `EDGE_CODE` in this frame: a fold short of the angle is aux. */
+  /** Per edge, its `EDGE_CODE` in this frame: a fold short of the angle is aux, for the aux pen. */
   codes: Uint8Array;
-  /** Per edge, which ends retreat under erode in this frame, as `edgeBoundaryFlags` says them. */
+  /**
+   * Per edge, which ends retreat under erode in this frame, as
+   * `edgeBoundaryFlags` says them. A fold keeps its own, short of the angle too.
+   */
   flags: Uint8Array;
 }
 
@@ -268,11 +273,11 @@ export interface FoldEdgeFrame {
  * (3 each), a fold being an edge once it is folded to `degrees` (within the
  * slack of {@link foldEdgeCosine}).
  *
- * A fold past the angle is drawn as it always was. One short of it is an aux
- * crease, whose ends retreat where the frame's outline meets them, as any aux
- * crease's do. An aux crease keeps its ends where the frame's outline still
- * holds them: always at a border, and at a fold only while that fold is past
- * the angle.
+ * A fold past the angle is drawn as it always was. One short of it takes the
+ * aux code, for the aux pen, and keeps a fold's ends: the paper bends along
+ * it, so it does not stop short of the outline as a line lying on a face does.
+ * An aux crease's ends retreat where the frame's outline still holds them:
+ * always at a border, and at a fold only while that fold is past the angle.
  */
 export function foldEdgesInFrame(
   topology: FoldEdgeTopology,
@@ -309,13 +314,13 @@ export function foldEdgesInFrame(
     const fold = tables.foldOf[edge] ?? -1;
     const shortOfAngle = fold >= 0 && past[fold] === 0;
     codes[edge] = shortOfAngle ? EDGE_CODE.aux : code;
-    if (codes[edge] !== EDGE_CODE.aux) {
+    // Only an aux crease's ends depend on the frame; a fold keeps its own,
+    // whatever its angle.
+    if (code !== EDGE_CODE.aux) {
       frameFlags[edge] = flags[edge] ?? 0;
       continue;
     }
-    // A fold short of the angle is on the outline at neither end on its own
-    // account, so only the vertex decides; an aux crease, where its flags say so.
-    const ends = shortOfAngle ? EDGE_BOUNDARY_A | EDGE_BOUNDARY_B : (flags[edge] ?? 0);
+    const ends = flags[edge] ?? 0;
     const a = topology.edgeIndices[edge * 2]!;
     const b = topology.edgeIndices[edge * 2 + 1]!;
     frameFlags[edge] =

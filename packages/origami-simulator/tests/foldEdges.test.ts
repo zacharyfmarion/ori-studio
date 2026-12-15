@@ -17,7 +17,8 @@ import type { FoldDocument } from '../src/types.js';
 
 /**
  * A fold is the paper's edge only once it is folded past an angle: short of
- * it, an aux crease, and the outline erode reads keeps only the folds past it.
+ * it, it is drawn in the aux pen, still to both its ends, and the outline
+ * erode reads keeps only the folds past it.
  */
 
 /** A unit square with a valley along its diagonal (0,0)-(1,1): two triangles. */
@@ -153,12 +154,14 @@ describe('foldEdgesInFrame', () => {
     }
   });
 
-  it('draws a fold short of the angle as an aux crease, which stops short of the paper’s edge', () => {
+  it('draws a fold short of the angle in the aux pen, to both its ends', () => {
     const { topology, flat } = crossedSquare();
     const shallow = foldEdgesInFrame(topology, folded(flat, 30), 90);
     expect(shallow.codes[DIAGONAL]).toBe(EDGE_CODE.aux);
-    // Both its ends are corners of the square.
-    expect(shallow.flags[DIAGONAL]).toBe(EDGE_BOUNDARY_A | EDGE_BOUNDARY_B);
+    // Both its ends are corners of the square, on the paper's edge, and it
+    // still reaches them: the paper bends along it, so it does not stop short
+    // as a line lying on a face does.
+    expect(shallow.flags[DIAGONAL]).toBe(0);
     // The paper's own edge is drawn as it always is.
     for (let border = 0; border < 4; border += 1) {
       expect(shallow.codes[border]).toBe(EDGE_CODE.border);
@@ -252,15 +255,18 @@ describe('foldEdgeTexels', () => {
     const texels = foldEdgeTexels(tables, 4)!;
     expect(texels.width).toBe(4);
     const vertices = tables.always.length;
+    const own = edgeBoundaryFlags(topology);
     for (const degrees of [30, 150]) {
       const positions = folded(flat, degrees);
       const frame = foldEdgesInFrame(topology, positions, 90);
       for (let edge = 0; edge < topology.edgeAssignments.length; edge += 1) {
-        if (frame.codes[edge] !== EDGE_CODE.aux) continue;
-        const ends =
-          topology.edgeAssignments[edge] === EDGE_CODE.aux
-            ? edgeBoundaryFlags(topology)[edge]!
-            : EDGE_BOUNDARY_A | EDGE_BOUNDARY_B;
+        // A fold keeps its own ends at any angle, as the shader keeps its
+        // shrink; the shader asks the outline only about an aux crease's.
+        if (topology.edgeAssignments[edge] !== EDGE_CODE.aux) {
+          expect(frame.flags[edge], `edge ${edge} at ${degrees}°`).toBe(own[edge]);
+          continue;
+        }
+        const ends = own[edge]!;
         const read = [EDGE_BOUNDARY_A, EDGE_BOUNDARY_B].reduce((flags, bit, end) => {
           const vertex = topology.edgeIndices[edge * 2 + end]!;
           return (ends & bit) !== 0 &&
@@ -314,6 +320,17 @@ describe('a scene that draws a fold as one only past an angle', () => {
     // Each cut stops at the paper's edge and at the fold, with every fold an edge…
     expect(onFold(20)).toEqual([2, 2]);
     // …and only at the paper's edge while the fold is short of the angle.
-    expect(onFold(20, 90).sort()).toEqual([1, 1, 2]);
+    expect(onFold(20, 90)).toEqual([1, 1]);
+  });
+
+  it('draws a fold short of the angle to both its ends', () => {
+    const { flat } = crossedSquare();
+    const ends = linesOf(folded(flat, 20), 90)
+      .filter((line) => line.role === 'aux')
+      .map((line) => line.onBoundary.filter(Boolean).length)
+      .sort();
+    // The two cuts stop short at the paper's edge. The fold, in the aux pen
+    // now, runs corner to corner: the paper bends along it.
+    expect(ends).toEqual([0, 1, 1]);
   });
 });

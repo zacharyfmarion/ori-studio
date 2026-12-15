@@ -3,10 +3,12 @@
 ## Goal
 
 In a Diagram step shown as Simulated, a mountain or valley fold reads as the
-paper's edge only once it is folded to 90°. Short of that it is a crease
-lying on the paper: drawn in the aux pen (colour, width, dash, and hidden when the
-style hides aux creases), and the aux creases that meet it run across it
-rather than stopping short of it.
+paper's edge only once it is folded to 90°. Short of that it is drawn in the
+aux pen (colour, width, dash, and hidden when the style hides aux creases), and
+the aux creases that meet it run across it rather than stopping short of it.
+It is still a fold, though: the paper bends along it, so it runs to both its
+ends, where an aux crease lying flat on a face stops short of the outline
+(Zach, 2026-12-15: no erode gap on these lines).
 
 Beta feedback (2026-12-12): a barely folded Simulated step cut every grid line
 at every fold, because erode (D8) treats every fold as the outline of the
@@ -23,8 +25,8 @@ the step on the stage.
 One rule, stated once in the simulator package (`foldEdges.ts`): a fold is
 the paper's edge once the dihedral between the two triangles beside it is
 folded to an angle, measured from the frame's positions. Short of the angle the
-fold's code is aux, and the outline erode reads is the border plus the folds
-folded to the angle. A fold edge that cannot be measured (no two triangles, or
+fold's code is aux but it keeps a fold's ends, which never erode, and the
+outline erode reads is the border plus the folds folded to the angle. A fold edge that cannot be measured (no two triangles, or
 none with area) counts as folded, which is today's look.
 
 "To" allows half a degree (`foldEdgeCosine`). A fold that rests at the angle
@@ -94,3 +96,5 @@ one thing on every path.
 - [x] Off costs nothing: the edge pass sends the rule's uniforms only when
   they change, so the 3D view's pinned WebGL call counts hold (CI caught 12
   extra calls a frame).
+- [x] A fold short of the angle keeps a fold's ends: no erode gap, in the
+  rule, the shader and the scene, with tests.

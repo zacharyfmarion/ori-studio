@@ -266,11 +266,11 @@ export interface MeshToPaperSceneOptions {
   showEdges?: boolean;
   /**
    * Degrees a mountain or valley fold has to be folded to (within half a
-   * degree, `foldEdgeCosine`) to be drawn as a fold. Short of it, it is a
-   * crease lying on the paper: an `aux` line, which
-   * erodes as one, and the aux lines meeting it do not stop short of it
-   * (`foldEdgesInFrame`). Absent, every fold is a fold however little it is
-   * folded. `RenderSettings.foldEdgeAngle` on screen.
+   * degree, `foldEdgeCosine`) to be drawn as a fold. Short of it, it is an
+   * `aux` line that still runs to both its ends, the paper bent along it, and
+   * the aux lines meeting it do not stop short of it (`foldEdgesInFrame`).
+   * Absent, every fold is a fold however little it is folded.
+   * `RenderSettings.foldEdgeAngle` on screen.
    */
   foldEdgeAngle?: number;
 }

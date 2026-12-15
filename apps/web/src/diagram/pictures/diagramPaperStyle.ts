@@ -48,8 +48,8 @@ export function foldedModelPens(style: PaperStyle): PaperStyle {
 
 /**
  * Degrees a simulated model's fold has to turn before it is drawn as one.
- * Short of it the paper has barely turned there, so the fold is a crease
- * lying on it, drawn in the aux pen, and the aux creases run across it
+ * Short of it the paper has barely turned there, so the fold is drawn in the
+ * aux pen, though still to both its ends, and the aux creases run across it
  * instead of stopping short of it (`foldEdgesInFrame`). Folded to it, a box's
  * square corner included, it is an edge in {@link foldedModelPens}. Pose's
  * live simulator and the picture a Simulated step stores both draw by it

@@ -53,7 +53,7 @@ describe('the edge shader source', () => {
     expect(EDGE_FRAG).toContain('u_creaseAlpha[v_assignment]');
   });
 
-  it('draws a fold short of the angle as an aux crease before the aux clip hides it', () => {
+  it('draws a fold short of the angle in the aux pen before the aux clip hides it', () => {
     // `foldEdgesInFrame`: the fold takes the aux code, and with it the aux
     // pen's width, colour, dash and alpha, and the aux switch.
     expect(EDGE_VERT).toContain('in float a_fold;');
@@ -62,6 +62,13 @@ describe('the edge shader source', () => {
     const clipped = EDGE_VERT.indexOf(`v_assignment == ${EDGE_CODE.aux} && u_showAux < 0.5`);
     expect(demoted).toBeGreaterThan(0);
     expect(demoted).toBeLessThan(clipped);
+  });
+
+  it('keeps a fold short of the angle to both its ends, as foldEdgesInFrame does', () => {
+    // Its shrink is the fold's own, and only an aux crease's ends ask the outline.
+    expect(EDGE_VERT).toContain(`if (bent) v_assignment = ${EDGE_CODE.aux};`);
+    expect(EDGE_VERT).not.toMatch(/shrink\s*=\s*3/);
+    expect(EDGE_VERT).toContain(`if (byAngle && !bent && v_assignment == ${EDGE_CODE.aux}){`);
   });
 
   it('measures a fold as foldedPast does, and keeps an end only where the outline holds it', () => {
