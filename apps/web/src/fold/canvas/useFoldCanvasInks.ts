@@ -1,5 +1,9 @@
 import { useMemo } from 'react';
 import { resolveCpLineColor } from '../../cp-workspace/adapters/cpLineColor';
+import {
+  resolveCpDiagnosticToneColors,
+  type CpDiagnosticMarkerTone,
+} from '../../cp-workspace/diagnostics/geometry';
 import { readCssVarColor } from '../../cp-workspace/renderer/cssColor';
 import type { Rgba } from '../../cp-workspace/renderer/types';
 import { FOLD_AUX_LINE_COLOR, foldLetterLineColor } from './foldCreasePatternLines';
@@ -29,6 +33,11 @@ export interface FoldCanvasInks {
    * and a crease left open.
    */
   creases: { mountain: Rgba; valley: Rgba; open: Rgba };
+  /**
+   * The tones of Edit's foldability markers (`resolveCpDiagnosticToneColors`):
+   * Collapse marks a vertex that does not fold flat as Edit's canvas does.
+   */
+  diagnostics: Record<CpDiagnosticMarkerTone, Rgba>;
 }
 
 const ACCENT_FALLBACK: Rgba = [0.33, 0.69, 0.64, 1];
@@ -51,7 +60,8 @@ const hex = ([r, g, b]: Rgba) =>
 /**
  * The canvas's theme inks: the accent a theme gives what is picked and what
  * moves — drawn over the paper, never a paper colour (plan D11) — the danger
- * accent of a refused fold, the ground, and Edit's crease inks. DOM-resolved,
+ * accent of a refused fold, the ground, Edit's crease inks and the tones of
+ * its foldability markers. DOM-resolved,
  * so read again when `themeKey` changes; null until the canvas's element is
  * there to read them.
  */
@@ -79,6 +89,7 @@ export function useFoldCanvasInks(
         valley: crease(foldLetterLineColor('valley')),
         open: crease(FOLD_AUX_LINE_COLOR),
       },
+      diagnostics: resolveCpDiagnosticToneColors(element),
     };
     // The theme is read off the element: its key is what says it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps

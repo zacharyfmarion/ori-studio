@@ -436,6 +436,7 @@ describe('foldInsertWindow', () => {
           starting: false,
           status: 'landed',
           problem: null,
+          findings: [],
           refusedLine: null,
           orders: 1,
           pinning: false,
