@@ -30,6 +30,14 @@ export type LayerOrderSurface =
   | 'crease_export'
   | 'share_card';
 
+/**
+ * Where a host keeps saved layer constraints, which `layer constraints need
+ * attention` and `layer constraints dismissed` report on: every surface but a
+ * fold's orders in Fold, whose Apply becomes the step's chosen order and
+ * saves no record.
+ */
+export type LayerOrderRecordSurface = Exclude<LayerOrderSurface, 'fold_order'>;
+
 export type LayerOrderOutcome = 'applied' | 'cancelled';
 
 /**
@@ -133,14 +141,14 @@ export type LayerOrderFact =
   | {
       readonly event: 'layer constraints need attention';
       readonly properties: {
-        readonly surface: LayerOrderSurface;
+        readonly surface: LayerOrderRecordSurface;
         readonly broken_count_bucket: string;
       };
     }
   | {
       readonly event: 'layer constraints dismissed';
       readonly properties: {
-        readonly surface: LayerOrderSurface;
+        readonly surface: LayerOrderRecordSurface;
         readonly constraint_count_bucket: string;
       };
     };
@@ -218,7 +226,7 @@ export function dialogClosedFact(
 
 /** The hosts' event after a refold or an edit (H4, H7): `broken` saved constraints not applied. */
 export function needsAttentionFact(
-  surface: LayerOrderSurface,
+  surface: LayerOrderRecordSurface,
   broken: number
 ): Extract<LayerOrderFact, { event: 'layer constraints need attention' }> {
   return {
@@ -232,7 +240,7 @@ export function needsAttentionFact(
 
 /** A host's detached record let go (Dismiss): how many constraints it held, by the dialog's ladder. */
 export function dismissedFact(
-  surface: LayerOrderSurface,
+  surface: LayerOrderRecordSurface,
   constraints: number
 ): Extract<LayerOrderFact, { event: 'layer constraints dismissed' }> {
   return {
