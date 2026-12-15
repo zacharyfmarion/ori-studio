@@ -95,6 +95,27 @@ turn; a Fold sequence rotated by an exact angle that is not a multiple of
 - [x] Browser: the example crane — a level line from a corner landing on a crease, a 22.5° step landing on a drawn line, straight on along an odd edge of a 3D picture and on past its end, a turned step, Select end drag, Cmd+Shift
 - [x] Draft PR
 
+### QA round 1 (Zach, 2026-12-15)
+
+- [x] Merge main: the Line tool's Axiom 2 mode (#812). Locating by Axiom 2,
+  the axiom gives the line its way, so Shift steps nothing there and the tool
+  window shows only ⌘'s key
+- [x] A line's ends by a click each, as well as by a drag: a click puts the
+  first end down (shown as a pick, "Click where it ends."), the line follows
+  the pointer from it — Shift's steps and ⌘ as for a drag — and the next click
+  puts the other end down, one undo step. A click on the first end again,
+  Escape, or another tool lets it go. A press dragged after the first click
+  runs from the first end to where it is let go, as Axiom 2's ends do. The
+  first end is held beside Axiom 2's in the pick hook, and the canvas's guided
+  draw becomes the Line tool's ends in either mode
+- [x] Help "Drag along the crease, or click each end."; Shift's key "Hold
+  Shift…" (it holds the line between clicks too); both re-translated
+- [x] Analytics: `ends` (`drag`/`clicks`) on a Line tool line
+- [x] Tests, lint, typecheck; browser: two clicks, a Shift click at a step,
+  Escape, a plain drag, and Axiom 2's two clicks, on the example crane
+- [ ] Steps relative to the paper under Spread layers: under discussion (see
+  "Open: steps under Spread layers" below)
+
 ## Notes from the browser check
 
 The browser pane's drag sends no modifier keys, so the Shift drags were sent
@@ -114,3 +135,27 @@ and the undo are the app's own. On the example crane:
 Straight on is one of the ways and the nearest wins, as in the prototype: with
 the edge 11° from both its neighbouring steps, a pointer 6.8° off the edge and
 4.8° off the 67.5° step took the step. The draft shows which way it took.
+
+Two clicks (QA round 1), step 6: the first click on the top corner snapped to
+it and showed as a pick; the line followed the pointer; the second click put
+it down from (0.5, 0) to where it was clicked. With Shift held (sent as a
+pointer event, as above) the following line sat at exactly 112.5° with the
+pointer at 113.96°, on the crossing where that way meets the left dashed
+line, and a real Shift-click put the line down there. Escape let the first
+end go; a plain drag still drew end to end; Axiom 2's two clicks put the
+crease on its guide at x = 0.5.
+
+## Open: steps under Spread layers
+
+Steps are measured from the paper's turn on the screen. Under Spread layers
+each face is drawn by its own map, and a skewing spread (Default) turns each
+face's paper directions differently; a 3D view does the same through each
+face's tilt. The start alone does not say which face to measure from: a
+vertex has several. The way the line goes does: around the start every way
+runs onto one face, the one drawn on top just past it. Proposed: each face
+offers its paper's 22.5° directions, mapped onto the picture (`StepFaces`
+keeps each face's ring on the paper and as drawn), only inside its own wedge
+around the start; nearest still wins. Flat folds keep faces today; 3D and
+Simulated pictures do not, and would keep today's screen steps. Awaiting
+Zach's call before any of it is built.
+
