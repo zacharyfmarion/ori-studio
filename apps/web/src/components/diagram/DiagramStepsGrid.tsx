@@ -14,9 +14,10 @@ import { DIAGRAM_STEPS_ATTRIBUTE } from '../../diagram/actions/diagramShortcuts'
 import type { DiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
 import { enlargedChips } from '../../diagram/zoom/zoomActions';
+import { useDiagramStepsDrag } from '../../diagram/useDiagramStepsDrag';
 import type { StepPress } from '../../lib/steps/stepSelection';
 import { StepsGrid, type StepsGridDropTarget } from '../ui/steps/StepsGrid';
-import { DiagramStepCard, DiagramTurnCard } from './DiagramStepCard';
+import { DiagramStepCard, DiagramTurnCard, diagramDragFace } from './DiagramStepCard';
 
 /**
  * The Diagram's steps, in order, on the shared Steps grid (`ui/steps/StepsGrid`):
@@ -30,7 +31,8 @@ import { DiagramStepCard, DiagramTurnCard } from './DiagramStepCard';
  * What the Diagram adds to the grid: each step's card (`DiagramStepCard`) and
  * turn's glyph, the steps grid's mark that the Diagram's Enter acts on, where
  * a picture dragged in would land, and — on a diagram that can change — the
- * gap before every card and the tile after the last that add an empty step.
+ * gap before every card and the tile after the last that add an empty step,
+ * and cards dragged to move them (`useDiagramStepsDrag`).
  */
 export function DiagramStepsGrid({
   entries,
@@ -105,6 +107,7 @@ export function DiagramStepsGrid({
   const { t } = useTranslation();
   // An enlarged step's chip names the step its area is on (Revision 2), and its well's whether it changed (review fix 4).
   const enlarged = useMemo(() => enlargedChips(entries), [entries]);
+  const drag = useDiagramStepsDrag(readOnly);
   const drop: StepsGridDropTarget | null =
     dropTarget === null
       ? null
@@ -129,6 +132,7 @@ export function DiagramStepsGrid({
         }
       }
       append={onAppend && { label: t('panels:diagram.grid.addStep', 'Add step'), onAppend }}
+      drag={drag && { ...drag, picture: (slot) => diagramDragFace(slot, assets, style, t) }}
       renderCard={(slot, card) =>
         slot.kind === 'turn' ? (
           <DiagramTurnCard
