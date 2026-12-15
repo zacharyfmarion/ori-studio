@@ -355,8 +355,9 @@ export type DiagramAnnotationTool =
 export type DiagramStarFillName = 'filled' | 'outline';
 
 /**
- * How the Line tool located a line: freely, by its two ends, or as Axiom 2's
- * line, which folds one point onto another, its ends put down along it.
+ * How the Line tool located a line: where its two ends were put (`free`),
+ * or as Axiom 2's line, which folds one point onto another, its ends put
+ * down along it.
  */
 export type DiagramLineModeName = 'free' | 'axiom_2';
 
