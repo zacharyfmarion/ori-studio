@@ -16,8 +16,8 @@ import type {
   DiagramStyle,
   KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { isHungText, type AnnotationReach, type PicturePoint } from './annotationModel';
-import { footOnGuide, footWithin, type GuideLine } from './pictureGeometry';
+import { isHungText, type PicturePoint } from './annotationModel';
+import { footOnDrawnGuide, type DrawnGuide } from './pictureGeometry';
 import { guideSnapTarget, pictureSnapTarget, type SnapTarget } from './pictureSnap';
 
 /**
@@ -149,17 +149,17 @@ export function placePoint(
 }
 
 /**
- * Where an end of a line put down along `guide` at `point` lands, as
- * {@link placePoint} says but on the guide: on the nearest target on it
- * within the radius of the pointer's foot on it, else at that foot — with the
- * switch off, with ⌘ (Ctrl) held (`free`), or with nothing that near. Within
- * `reach`, the foot stays on the guide where the box would cut it off.
+ * Where an end of a line put down along `guide`, as the picture draws it, at
+ * `point` lands, as {@link placePoint} says but on the guide: on the nearest
+ * target on it within the radius of the pointer's foot on it, else at that
+ * foot — with the switch off, with ⌘ (Ctrl) held (`free`), or with nothing
+ * that near. Where the pointer is, on a guide with nothing drawn.
  */
 export function placeOnGuide(
   context: SnapContext,
-  guide: GuideLine,
+  guide: DrawnGuide,
   point: PicturePoint,
-  { free, reach }: { free: boolean; reach?: AnnotationReach }
+  { free }: { free: boolean }
 ): PlacedPoint {
   const target =
     context.enabled && !free
@@ -169,7 +169,7 @@ export function placeOnGuide(
         })
       : null;
   if (target) return { at: target.at, target };
-  return { at: reach ? footWithin(guide, point, reach) : footOnGuide(guide, point), target: null };
+  return { at: footOnDrawnGuide(guide, point) ?? point, target: null };
 }
 
 /**

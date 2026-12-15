@@ -425,7 +425,7 @@ describe('a crease pattern’s one face', () => {
     )!;
     expect(captured.placed).toBe('sheet');
     // The same paper under it, turned with the sheet; its back colour moves nothing.
-    const there = paperFacesOf({ ...turned, id: 'step-turned' })!;
+    const there = paperFacesOf(turned)!;
     const centre = toScene(there, captured.zoom.frame!).centre;
     expect(distance(facePlacement(there, 0)!.invert(centre), anchor.on)).toBeLessThan(1e-9);
   });

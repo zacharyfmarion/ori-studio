@@ -23,11 +23,11 @@ import {
 import { divisionsPartsOf, type PicturePoint } from './annotationModel';
 import {
   crossingsNear,
-  distanceToGuide,
-  footOnGuide,
-  guideCrossing,
+  distanceToDrawnGuide,
+  drawnGuideCrossings,
+  footOnDrawnGuide,
   PICTURE_POINT_EPSILON,
-  type GuideLine,
+  type DrawnGuide,
   type PicturePointKind,
 } from './pictureGeometry';
 import { markGeometry } from '../zoom/stepView';
@@ -123,10 +123,11 @@ export function pictureSnapTarget(
 
 /**
  * How near a point of the picture or of an annotation must be to a guide —
- * the line an axiom gives, which the Line tool's Axiom 2 mode puts ends down
- * along — to lie on it, in picture units: past the rounding of a stored
- * picture and of the points the guide was worked out from, and far under
- * anything a pointer tells apart (half a px of a 500 px frame).
+ * the line an axiom gives, as the picture draws it, which the Line tool's
+ * Axiom 2 mode puts ends down along — to lie on it, in picture units: past
+ * the rounding of a stored picture and of the points the guide was worked
+ * out from, and far under anything a pointer tells apart (half a px of a
+ * 500 px frame).
  */
 export const ON_GUIDE = 1e-3;
 
@@ -143,18 +144,19 @@ export const ON_GUIDE = 1e-3;
 export function guideSnapTarget(
   step: DiagramStep,
   assets: Readonly<Record<string, DiagramAsset>>,
-  guide: GuideLine,
+  guide: DrawnGuide,
   point: PicturePoint,
   radius: number,
   options: SnapOptions = {}
 ): SnapTarget | null {
   if (!(radius > 0)) return null;
-  const foot = footOnGuide(guide, point);
+  const foot = footOnDrawnGuide(guide, point);
+  if (!foot) return null;
   const geometry = markGeometry(step, assets, options.style);
   const annotations = annotationsOf(step, options);
   const xray = xraySnap(step, annotations);
   const inWindow = (at: PicturePoint) => xray !== null && insideXRay(xray, at);
-  const onGuide = (at: PicturePoint) => distanceToGuide(guide, at) <= ON_GUIDE;
+  const onGuide = (at: PicturePoint) => distanceToDrawnGuide(guide, at) <= ON_GUIDE;
   const points: SnapTarget[] = [];
   for (const { id } of geometry.pointIndex.segmentsNear(foot[0], foot[1], radius)) {
     const vertex = geometry.points[id];
@@ -175,11 +177,12 @@ export function guideSnapTarget(
   // point of its own already stands on is that point.
   const crossings: SnapTarget[] = [];
   const cross = (segment: IndexedSegment, taken: boolean) => {
-    const at = guideCrossing(guide, segment, ON_GUIDE);
-    if (!at || (taken && inWindow(at))) return;
-    if (points.some((each) => Math.hypot(each.at[0] - at[0], each.at[1] - at[1]) <= ON_GUIDE))
-      return;
-    crossings.push({ at, kind: 'crossing' });
+    for (const at of drawnGuideCrossings(guide, segment, ON_GUIDE)) {
+      if (taken && inWindow(at)) continue;
+      if (points.some((each) => Math.hypot(each.at[0] - at[0], each.at[1] - at[1]) <= ON_GUIDE))
+        continue;
+      crossings.push({ at, kind: 'crossing' });
+    }
   };
   for (const segment of geometry.segmentIndex.segmentsNear(foot[0], foot[1], radius))
     cross(segment, true);

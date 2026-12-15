@@ -15,7 +15,8 @@ import {
   type SnapContext,
 } from './annotateSnap';
 import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
-import { ANNOTATION_KINDS } from './annotationModel';
+import { ANNOTATION_KINDS, PICTURE_REACH } from './annotationModel';
+import { guideAcross, type DrawnGuide } from './pictureGeometry';
 import { annotation, uploadStep } from './pictureSnap.fixtures';
 import { pointOntoPointLine } from './pointOntoPoint';
 
@@ -130,7 +131,7 @@ describe('placeOnGuide', () => {
   // On an upload, a line across it: the guide x + y = 0.5 crosses it at (0.3, 0.2).
   const line = annotation({ kind: 'valley-line', from: [0, 0.2], to: [1, 0.2] });
   const upload = uploadStep();
-  const guide = pointOntoPointLine([0, 0], [0.5, 0.5])!;
+  const guide = guideAcross(pointOntoPointLine([0, 0], [0.5, 0.5])!, PICTURE_REACH);
   const context = (overrides: Partial<SnapContext> = {}): SnapContext => ({
     step: upload.step,
     assets: upload.assets,
@@ -164,10 +165,31 @@ describe('placeOnGuide', () => {
     );
   });
 
-  it('keeps the foot within the step’s reach, on the line', () => {
+  it('keeps the foot on the guide as drawn: at the end of its run past it, on the run nearer the pointer', () => {
     const reach = { min: [-1, -1] as [number, number], max: [1, 1] as [number, number] };
-    expect(placeOnGuide(context(), guide, [3, -2], { free: true, reach })).toEqual({
+    const across = guideAcross(pointOntoPointLine([0, 0], [0.5, 0.5])!, reach);
+    expect(placeOnGuide(context(), across, [3, -2], { free: true })).toEqual({
       at: near([1, -0.5]),
+      target: null,
+    });
+    // A guide that steps, as Spread layers draw one: x + y = 0.5 to (0.2, 0.3), then x + y = 0.6 on from (0.25, 0.35).
+    const stepped: DrawnGuide = [
+      [
+        [0, 0.5],
+        [0.2, 0.3],
+      ],
+      [
+        [0.25, 0.35],
+        [0.6, 0],
+      ],
+    ];
+    expect(placeOnGuide(context(), stepped, [0.26, 0.24], { free: true })).toEqual({
+      at: near([0.31, 0.29]),
+      target: null,
+    });
+    // Nothing drawn: where the pointer is.
+    expect(placeOnGuide(context(), [], [0.26, 0.24], { free: true })).toEqual({
+      at: [0.26, 0.24],
       target: null,
     });
   });

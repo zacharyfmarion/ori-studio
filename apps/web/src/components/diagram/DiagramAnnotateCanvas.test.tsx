@@ -44,7 +44,7 @@ import { referencesStep, stepsIn } from '../../diagram/document/diagramSteps.fix
 
 import { ZOOM_SURROUND_DIM } from '../../diagram/zoom/paintZoomed';
 import { ZOOM_FRAME_ID } from '../../diagram/zoom/zoomModel';
-import { craneStep, imprintCase } from '../../diagram/zoom/zoom.fixtures';
+import { craneStep, defaultSpreadStep, imprintCase } from '../../diagram/zoom/zoom.fixtures';
 import { watchFrames } from '../../diagram/zoom/zoomInvariant.fixtures';
 import { paperFacesOf, toPicture } from '../../diagram/zoom/zoomImprint';
 import { createDiagram, insertSteps } from '../../diagram/document/diagramDocument';
@@ -2156,8 +2156,13 @@ describe('the Line tool locating its line by Axiom 2 (implementation-plans/annot
     rerender();
   };
   const picked = () => [...overlay().querySelectorAll('[data-pick-point]')];
-  const guide = () => overlay().querySelector('[data-pick-guide] line');
+  const guide = () => overlay().querySelector('[data-pick-guide] polyline');
   const attribute = (element: Element, name: string) => Number(element.getAttribute(name));
+  /** A run of the guide's points, on the stage. */
+  const runOf = (element: Element) =>
+    (element.getAttribute('points') ?? '')
+      .split(' ')
+      .map((pair) => pair.split(',').map(Number) as [number, number]);
   /** The point (0.2, 0.3) onto (0.6, 0.3): the line x = 0.4, upright through the picture. */
   const locate = () => {
     click(at(0.2, 0.3));
@@ -2187,14 +2192,14 @@ describe('the Line tool locating its line by Axiom 2 (implementation-plans/annot
     expect(annotations()).toEqual([]);
     const [from, onto] = picked() as [Element, Element];
     expect(picked()).toHaveLength(2);
-    // Upright, halfway between them, and past the picture both ways: a line, not a segment.
-    const line = guide()!;
-    expect(attribute(line, 'x1')).toBeCloseTo(attribute(line, 'x2'), 6);
-    expect(attribute(line, 'x1')).toBeCloseTo(
-      (attribute(from, 'cx') + attribute(onto, 'cx')) / 2,
-      6
-    );
-    expect(Math.abs(attribute(line, 'y2') - attribute(line, 'y1'))).toBeGreaterThan(0.75 * 1000);
+    // Upright, halfway between them, and past the picture both ways: a line, not a segment — on a picture with no
+    // spread, one straight run.
+    const run = runOf(guide()!);
+    expect(overlay().querySelectorAll('[data-pick-guide] polyline')).toHaveLength(1);
+    const [[x1, y1], [x2, y2]] = [run[0]!, run[run.length - 1]!];
+    expect(x1).toBeCloseTo(x2, 6);
+    expect(x1).toBeCloseTo((attribute(from, 'cx') + attribute(onto, 'cx')) / 2, 6);
+    expect(Math.abs(y2 - y1)).toBeGreaterThan(0.75 * 1000);
     expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
     // The crease's ends where the drag starts and stops, each on the line.
     drag(at(0.41, 0.1), at(0.39, 0.6));
@@ -2320,6 +2325,56 @@ describe('the Line tool locating its line by Axiom 2 (implementation-plans/annot
     rerender(true);
     click(at(0.2, 0.3));
     expect(picked()).toHaveLength(0);
+  });
+
+  // Zach, 2026-12-15: under Spread layers the line folds the paper, not the picture.
+  it('works on the folded paper under Spread layers: picks where each layer lies, the guide stepping with the layers, the crease straight between its ends', () => {
+    // A fold in half (`zoom.fixtures.ts`): the top layer drawn 0.02 right of and below where it lies, the bottom one as
+    // far left and up, showing in a strip above the top one.
+    const step = defaultSpreadStep();
+    act(() => {
+      useWorkspaceStore.setState({
+        diagram: insertSteps(
+          createDiagram({ title: 'Spread' }),
+          [{ ...step, annotations: [], annotatedPictureKey: step.picture!.key }],
+          0
+        ),
+      });
+      state().openDiagramStep(step.id, 'annotate');
+      state().selectDiagramAnnotation(null);
+      state().setDiagramAnnotateTool('line');
+    });
+    rerender();
+    // The two layers' corners, drawn apart, are one corner of the paper: no fold moves one onto the other.
+    click(at(0.04, 0.04));
+    click(at(0, 0));
+    expect(pickProgress()).toEqual({ step: 'land', refusal: 'same-point' });
+    escape();
+    // Two points of the top layer, lying 0.02 left of and above where they are drawn: the line x = 0.5 on the paper.
+    click(at(0.32, 0.3));
+    click(at(0.72, 0.3));
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+    const [from, onto] = picked() as [Element, Element];
+    const unit = (attribute(onto, 'cx') - attribute(from, 'cx')) / 0.4;
+    const u = (x: number) => (x - attribute(from, 'cx')) / unit + 0.32;
+    // On each layer where its spread draws it and the layer shows: at x = 0.48 in the bottom layer's strip, and up
+    // past the paper from there; at x = 0.52 on the top layer, and down past the paper from there.
+    const runs = [...overlay().querySelectorAll('[data-pick-guide] polyline')].map(runOf);
+    expect(runs.map((run) => run.map(([x]) => u(x)))).toEqual([
+      [expect.closeTo(0.48, 6), expect.closeTo(0.48, 6), expect.closeTo(0.48, 6)],
+      [
+        expect.closeTo(0.52, 6),
+        expect.closeTo(0.52, 6),
+        expect.closeTo(0.52, 6),
+        expect.closeTo(0.52, 6),
+      ],
+    ]);
+    // An end on each run: the crease runs straight between them.
+    drag(at(0.483, 0.02), at(0.517, 0.45));
+    rerender();
+    expect(annotations()).toHaveLength(1);
+    expect(last().from).toEqual([expect.closeTo(0.48, 6), expect.closeTo(0.02, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.52, 6), expect.closeTo(0.45, 6)]);
   });
 });
 

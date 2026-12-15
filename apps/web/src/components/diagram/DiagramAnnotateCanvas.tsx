@@ -1134,8 +1134,9 @@ function PathSelection({
  * press would pick — firmly where the press takes it outright, as Equal
  * Divisions' click does — the line the ends are aimed along (the midline two
  * parallel lines make, or the line an Axiom 2 pick folds one point onto the
- * other along), and the points picked — sized for the screen. Lines run on
- * past their ends, as the bisector takes them, a little way each side.
+ * other along, as the picture draws it: stepping with Spread layers), and the
+ * points picked — sized for the screen. Lines run on past their ends, as the
+ * bisector takes them, a little way each side.
  */
 function PickMarks({
   preview,
@@ -1147,7 +1148,7 @@ function PickMarks({
   zoom: number;
 }) {
   const { points, lines, hovered, guide, hoverTakes } = preview;
-  if (points.length === 0 && lines.length === 0 && !hovered && !guide) return null;
+  if (points.length === 0 && lines.length === 0 && !hovered && !guide?.length) return null;
   const at = ([u, v]: readonly [number, number]) =>
     [layout.frame.x + u * layout.unit, layout.frame.y + v * layout.unit] as const;
   const segment = (
@@ -1171,24 +1172,18 @@ function PickMarks({
       />
     );
   };
-  // The guide across the whole stage, from any point of it: a line, not a segment.
-  const across = guide
-    ? (() => {
-        const length = Math.hypot(guide.along[0], guide.along[1]) || 1;
-        const reach = Math.hypot(layout.world.width, layout.world.height) / layout.unit;
-        const [ux, uy] = [(guide.along[0] / length) * reach, (guide.along[1] / length) * reach];
-        return (
-          <g data-pick-guide="">
-            {segment(
-              'guide',
-              styles.pickGuide,
-              [guide.at[0] - ux, guide.at[1] - uy],
-              [guide.at[0] + ux, guide.at[1] + uy]
-            )}
-          </g>
-        );
-      })()
-    : null;
+  // The guide out to the step's reach, a polyline per unbroken run of it, so its dashes run on along each.
+  const across = guide?.length ? (
+    <g data-pick-guide="">
+      {guide.map((run, index) => (
+        <polyline
+          key={index}
+          className={styles.pickGuide}
+          points={run.map((point) => at(point).join(',')).join(' ')}
+        />
+      ))}
+    </g>
+  ) : null;
   return (
     <g data-pick-marks="">
       {hovered && segment('hovered', styles.pickHover, hovered.a, hovered.b, hoverTakes)}

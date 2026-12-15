@@ -155,7 +155,7 @@ import { useAnnotateSnap } from './useAnnotateSnap';
 import { useAnnotateToolInHand } from './useAnnotateToolInHand';
 import { usePickTool } from './usePickTool';
 import { lineModeName } from './lineMode';
-import type { GuideLine } from './pictureGeometry';
+import type { DrawnGuide } from './pictureGeometry';
 import {
   clickedOpening,
   draggedOpening,
@@ -296,12 +296,13 @@ type Gesture =
 
 /**
  * A line drawn along a guide (implementation-plans/annotate-axiom-line-mode.md):
- * the guide; whether the gesture's start is the first end a click put down
- * before it, rather than where this press landed; and where this press
- * landed on the guide, which a click puts the other end on.
+ * the guide, as the picture draws it; whether the gesture's start is the
+ * first end a click put down before it, rather than where this press landed;
+ * and where this press landed on the guide, which a click puts the other end
+ * on.
  */
 interface GuidedDraw {
-  line: GuideLine;
+  along: DrawnGuide;
   armed: boolean;
   landed: PlacedPoint;
 }
@@ -983,8 +984,7 @@ export function useAnnotateCanvas({
       switch (current.mode) {
         case 'draw':
           // A line along a guide: its end on the guide, snapped to what lies on it.
-          if (current.guide)
-            return placeOnGuide(snapContext(), current.guide.line, at, { free, reach });
+          if (current.guide) return placeOnGuide(snapContext(), current.guide.along, at, { free });
           if (current.kind === 'circle') return loose;
           // A right angle's drag says which way it opens from its corner: a point along that way.
           if (isCornerKind(current.kind)) {
@@ -1050,7 +1050,7 @@ export function useAnnotateCanvas({
           return loose;
       }
     },
-    [snapContext, layout, reach]
+    [snapContext, layout]
   );
 
   /**
@@ -1181,9 +1181,9 @@ export function useAnnotateCanvas({
         // Along the line an Axiom 2 pick located: from the first end a click put down, else where the press lands on it.
         const standing = picker.standing();
         const guide: GuidedDraw | null = standing && {
-          line: standing.line,
+          along: standing.guide,
           armed: standing.end !== null,
-          landed: placeOnGuide(snapContext(), standing.line, at, { free, reach }),
+          landed: placeOnGuide(snapContext(), standing.guide, at, { free }),
         };
         // A right angle's corner, and the way a click opens it when the press is in a right angle.
         const start = guide
@@ -1307,7 +1307,6 @@ export function useAnnotateCanvas({
       anchorPick,
       step,
       frameOutline,
-      reach,
     ]
   );
 

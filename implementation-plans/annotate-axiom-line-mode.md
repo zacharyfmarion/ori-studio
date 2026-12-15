@@ -62,6 +62,52 @@ two ends are then put down along it, snapping as the Snap setting says.
 4. **Escape** takes back the last of: the first end, where it lands, the
    point to move; then the ladder goes on as it does for the bisector.
 
+### On the folded paper (QA round 1, 2026-12-15)
+
+Zach, on a flat fold with Spread layers on: the line "is not actually
+bringing those two points together on paper and respecting the spread where
+it shifts layers". The first build worked Axiom 2 on the picture as drawn.
+Under Spread layers each layer is drawn moved by its own amount, so the two
+points picked are not where they lie on the folded paper, and the line
+halfway between them as drawn is not the fold that lays one on the other
+(on the example crane, about 6% of the frame off on step 8, 1–2% on steps
+19 and 26). And the fold through several layers is drawn on each of them
+where the spread puts it, so it steps at their edges, as the picture's own
+creases do. With Spread layers off the picture is the paper, and the line
+was already right.
+
+So, as the Fold workspace reads a spread state (`FoldPaneSpreadMap`):
+
+- **Each point picked is taken off the spread**: to where it lies on the
+  folded paper, on the layer drawn on top where it was picked — the frontmost
+  layer whose drawn ring holds it (`offSpread`, as an enlarged step's frame
+  lands). The window's refusal reads the paper too: two points one on top of
+  the other on the folded paper are one point ("It would land on itself.").
+- **The line is worked on the paper**: the two points' perpendicular
+  bisector there.
+- **The guide is drawn where the picture draws that line**: on each face it
+  crosses, through that face's spread (`faceSpreadPieces`), only where the
+  face shows — so it steps where the layers do. Past the paper it runs on
+  straight, out to the step's reach, from the outermost end the paper shows
+  at each side; where it leaves the paper and comes back (between two
+  flaps) the stretch between is drawn straight from where it leaves to where
+  it comes back. What runs off the paper is drawn only where the picture
+  shows no paper: the spread can draw another layer over the place the line
+  leaves the paper (the crane's C capture does), and a guide drawn there
+  would read as a crease of that layer. A guide is drawn as runs of straight
+  pieces (a polyline per unbroken run), so its dashes flow along each run.
+- **The ends are put down on the guide as drawn**, snapping to what lies on
+  it as before (points of the picture and of annotations on it, and where it
+  crosses a line).
+- **The line drawn between the two ends is straight** (Zach, 2026-12-15):
+  an ordinary line, exact where both ends are on one layer; where they are
+  on two, it cuts across the step between them.
+- A picture drawn as the paper lies — no spread, or no faces to read (an
+  upload, a 3D or Simulated view, References, a capture from before faces
+  were kept, a crease pattern) — is its own paper: a point is where it is
+  drawn, and the guide is the one straight line, now held to the step's
+  reach (as its ends always were).
+
 ### Where it lives
 
 - `diagram/annotate/pointOntoPoint.ts` (pure): the Axiom 2 line of two
@@ -75,6 +121,14 @@ two ends are then put down along it, snapping as the Snap setting says.
 - `useAnnotateCanvas`: once the guide stands, a press starts the ordinary
   draw gesture with the guide on it, so the drag, its draft, snapping, undo
   and the event are the Line tool's own; a click arms the first end.
+- `diagram/annotate/foldedPaper.ts` (round 1): the folded paper under a
+  step's picture — where a point of it lies on the paper, and where the
+  picture draws a line of the paper (`lineThroughSpread`, in the stored
+  scene's px) — in the marks' units. `pictureGeometry.ts`'s `DrawnGuide`,
+  the guide as drawn, and the foot, distance and crossings on it that
+  `guideSnapTarget` and `placeOnGuide` read. `zoomImprint.ts` gains
+  `faceSpreadPieces` (`faceSpreadSegments` with where along the line each
+  piece is) and `pointToPicture`.
 
 ### Analytics
 
@@ -115,4 +169,11 @@ two ends are then put down along it, snapping as the Snap setting says.
 - [x] Canvas integration tests (drag, two clicks, refusal, Escape, snap off)
 - [x] i18n extract, 8 locales, stamp, check
 - [x] Analytics doc rows
-- [ ] Lint, typecheck, relevant tests; browser check on a real step
+- [x] Lint, typecheck, relevant tests; browser check on a real step
+- [x] Round 1: picks off the spread, the line on the paper, the guide drawn
+      through the spread (`foldedPaper.ts`, `DrawnGuide`); unit tests on a
+      Default spread fold and the crane's affine and depth captures
+- [x] Round 1: canvas draws the guide as runs; canvas tests; browser check
+      on the crane's spread steps (step 8: the crease lands on the front
+      layer's edge midpoints, the guide maps back onto the paper's line to
+      1e-15; under 0.6 ms a hover on the 52-face steps)
