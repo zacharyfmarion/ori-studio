@@ -118,6 +118,27 @@ export const STEP_NUMBER_PLACES = ['box', 'ink'] as const;
 export type DiagramStepNumberPlace = (typeof STEP_NUMBER_PLACES)[number];
 
 /**
+ * How a diagram shows each step's number
+ * (`implementation-plans/step-number-display.md`), on either layout: `apart`,
+ * on its own — on a flow page where {@link DiagramStepNumberPlace} puts it, on
+ * a grid at its cell's corner — as every diagram drew it before the choice;
+ * `caption`, in bold before its caption's first line (a run-in,
+ * `pages/stepNumberDisplay.ts`); `hidden`, nowhere. The flow's rule is kept
+ * while its numbers are shown otherwise, so a number a hand moved keeps the
+ * spot its offset is from.
+ */
+export const STEP_NUMBER_DISPLAYS = ['apart', 'caption', 'hidden'] as const;
+export type DiagramStepNumberDisplay = (typeof STEP_NUMBER_DISPLAYS)[number];
+
+/**
+ * How a diagram's step numbers show, as one choice of the Page pane's sets it
+ * (`pages/stepNumberDisplay.ts`): the display, and, where the choice is a flow
+ * rule for numbers standing apart, that rule.
+ */
+export type DiagramStepNumbersSetup = Pick<DiagramPageSetup, 'stepNumberDisplay'> &
+  Partial<Pick<DiagramPageSetup, 'stepNumbers'>>;
+
+/**
  * How a diagram's pages are set up. Every setting is written to the file,
  * always; one a file does not say reads as its legacy value, and a new
  * diagram starts from each one's default: both are in one table
@@ -172,10 +193,17 @@ export interface DiagramPageSetup {
   /** How strongly a page's scale is held to the page before's, 0–1. */
   flowSteadiness: number;
   /**
-   * Flow layout only: where each step's number goes ({@link DiagramStepNumberPlace}).
-   * Not part of a page's signature: switching keeps every page as packed.
+   * Flow layout only: where each step's number goes while it stands apart
+   * ({@link DiagramStepNumberPlace}). Not part of a page's signature:
+   * switching keeps every page as packed.
    */
   stepNumbers: DiagramStepNumberPlace;
+  /**
+   * How each step's number is shown, on either layout ({@link DiagramStepNumberDisplay}):
+   * apart, before its caption, or not at all. Not part of a page's signature,
+   * as a caption is not: switching keeps every page as packed.
+   */
+  stepNumberDisplay: DiagramStepNumberDisplay;
   /**
    * A title block at the top of the first page (`implementation-plans/
    * diagram-title-block.md`): the title, the crease pattern and the finished
@@ -3800,6 +3828,11 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
     stepNumbers: STEP_NUMBER_PLACES.includes(source.stepNumbers as DiagramStepNumberPlace)
       ? (source.stepNumbers as DiagramStepNumberPlace)
       : legacy('stepNumbers'),
+    stepNumberDisplay: STEP_NUMBER_DISPLAYS.includes(
+      source.stepNumberDisplay as DiagramStepNumberDisplay
+    )
+      ? (source.stepNumberDisplay as DiagramStepNumberDisplay)
+      : legacy('stepNumberDisplay'),
     titleBlock: readTitleBlockSetup(source.titleBlock),
   };
 }
@@ -3847,6 +3880,7 @@ export function pageSetupEquals(a: DiagramPageSetup, b: DiagramPageSetup): boole
     a.flowNesting === b.flowNesting &&
     a.flowSteadiness === b.flowSteadiness &&
     a.stepNumbers === b.stepNumbers &&
+    a.stepNumberDisplay === b.stepNumberDisplay &&
     a.titleBlock.enabled === b.titleBlock.enabled &&
     a.titleBlock.heightShare === b.titleBlock.heightShare
   );

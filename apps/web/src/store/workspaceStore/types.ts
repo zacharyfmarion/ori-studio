@@ -78,7 +78,7 @@ import type {
   DiagramHanStyle,
   DiagramPageArrangement,
   DiagramPageSetup,
-  DiagramStepNumberPlace,
+  DiagramStepNumbersSetup,
   DiagramTitleBlockContentPatch,
   KnownDiagramAnnotation,
   DiagramStyle,
@@ -2863,12 +2863,15 @@ export interface DiagramSliceActions {
    */
   setDiagramPage: (patch: Partial<DiagramPageSetup>, options?: { session?: number }) => boolean;
   /**
-   * Place the diagram's step numbers by `rule` (`DiagramPageSetup.stepNumbers`),
-   * each number a hand moved given its offset in `offsets`, which keeps it
-   * where it was (`pages/stepNumberSwitch.ts`): one undo step.
+   * Show the diagram's step numbers as `numbers` says
+   * (`DiagramPageSetup.stepNumberDisplay`, and the flow's rule `stepNumbers`
+   * where it gives one), each number a hand moved given its offset in
+   * `offsets`, which keeps it where it was (`pages/stepNumberSwitch.ts`): one
+   * undo step. A selected number that no longer stands apart leaves its step
+   * selected whole.
    */
   setDiagramStepNumbers: (
-    rule: DiagramStepNumberPlace,
+    numbers: DiagramStepNumbersSetup,
     offsets: ReadonlyMap<string, [number, number] | null>
   ) => boolean;
   /**

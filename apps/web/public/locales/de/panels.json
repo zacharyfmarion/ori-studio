@@ -1385,10 +1385,6 @@
       "repackPage": "Seite neu packen",
       "steadiness": "Gleichmäßiger Maßstab",
       "steadinessHelp": "Wie genau jede Seite die Größe beibehält, in der die Seite davor ihre Schritte druckt. Höher hält die Schritte von Seite zu Seite gleich groß; niedriger lässt jede Seite sich selbst füllen.",
-      "stepNumbers": "Schrittnummern",
-      "stepNumbersBox": "In der Ecke",
-      "stepNumbersHelp": "Wo die Nummer jedes Schritts steht: in der oberen linken Ecke seines Kastens oder 4 mm links oberhalb dessen, was der Schritt zeichnet. Beim Umschalten bleibt jede Seite, wie sie ist; packe die Seiten neu, um Platz für die Nummern zu schaffen.",
-      "stepNumbersInk": "An der Zeichnung",
       "title": "Packen"
     },
     "pagePane": {
@@ -1446,6 +1442,13 @@
         "letter": "US Letter"
       },
       "stackedPages": "Seiten untereinander (PDF)",
+      "stepNumbers": "Schrittnummern",
+      "stepNumbersBox": "In der Ecke",
+      "stepNumbersCaption": "Vor dem Text",
+      "stepNumbersFlowHelp": "Wie die Nummer jedes Schritts gedruckt wird: in der oberen linken Ecke seines Kastens, 4 mm links oberhalb dessen, was der Schritt zeichnet, fett vor seinem Text oder gar nicht. Beim Umschalten bleibt jede Seite, wie sie ist; packe die Seiten neu, um sie an die Nummern anzupassen.",
+      "stepNumbersGridHelp": "Wie die Nummer jedes Schritts gedruckt wird: in der oberen linken Ecke seiner Zelle, fett vor seinem Text oder gar nicht.",
+      "stepNumbersHidden": "Ausgeblendet",
+      "stepNumbersInk": "An der Zeichnung",
       "stepsPerPage": "Schritte pro Seite",
       "style": "Stil",
       "styleHint": "Tinte und Stifte ändern sich bei allen Schritten zugleich. Ein 3D-Schritt erhält die neue Beleuchtung, wenn er aktualisiert wird.",

@@ -1449,10 +1449,6 @@
       "repackPage": "Réagencer la page",
       "steadiness": "Constance de l’échelle",
       "steadinessHelp": "À quel point chaque page garde la taille à laquelle la page précédente imprime ses étapes. Plus haut garde les étapes à la même taille d’une page à l’autre ; plus bas laisse chaque page se remplir elle-même.",
-      "stepNumbers": "Numéros d’étape",
-      "stepNumbersBox": "Dans le coin",
-      "stepNumbersHelp": "Où va le numéro de chaque étape : dans le coin supérieur gauche de son cadre, ou à 4 mm du haut à gauche de ce que l’étape dessine. Le changement laisse chaque page telle quelle ; réagencez les pages pour faire de la place aux numéros.",
-      "stepNumbersInk": "Près du dessin",
       "title": "Agencement"
     },
     "pagePane": {
@@ -1510,6 +1506,13 @@
         "letter": "Lettre US"
       },
       "stackedPages": "Pages superposées (PDF)",
+      "stepNumbers": "Numéros d’étape",
+      "stepNumbersBox": "Dans le coin",
+      "stepNumbersCaption": "Avant le texte",
+      "stepNumbersFlowHelp": "Comment s’imprime le numéro de chaque étape : dans le coin supérieur gauche de son cadre, à 4 mm du haut à gauche de ce que l’étape dessine, en gras avant son texte, ou pas du tout. Le changement laisse chaque page telle quelle ; réagencez les pages pour les adapter aux numéros.",
+      "stepNumbersGridHelp": "Comment s’imprime le numéro de chaque étape : dans le coin supérieur gauche de sa case, en gras avant son texte, ou pas du tout.",
+      "stepNumbersHidden": "Masqués",
+      "stepNumbersInk": "Près du dessin",
       "stepsPerPage": "Étapes par page",
       "style": "Style",
       "styleHint": "L’encre et les plumes changent sur toutes les étapes à la fois. Une étape 3D prend le nouvel éclairage quand elle est actualisée.",

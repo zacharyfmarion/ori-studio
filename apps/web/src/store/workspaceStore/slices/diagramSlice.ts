@@ -93,6 +93,7 @@ import { noteTitleBlockEdit } from '../../../diagram/pages/titleBlockEdits';
 import { retainPageCounts, setPageSteps } from '../../../diagram/pages/pageCounts';
 import { flushPlacementNudge } from '../../../diagram/pages/placementGestures';
 import { cellSlots, settlePlaces } from '../../../diagram/pages/stepPlaces';
+import { numbersStandApart } from '../../../diagram/pages/stepNumberDisplay';
 import { RESTING_SIMULATOR_TOOL } from '../../../simulator/tools/catalog';
 import {
   NO_STEP_SELECTION,
@@ -362,6 +363,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   });
   const { commit, session: sessionFor } = documentHistory;
 
+  /** A number before its caption or hidden is no part to select (`stepNumberDisplay.ts`): its step stays selected, whole. */
+  const letGoOfUnshownNumber = () => {
+    const { diagram, diagramPagesPart } = get();
+    if (diagramPagesPart === 'number' && diagram && !numbersStandApart(diagram.page))
+      set({ diagramPagesPart: 'frame' });
+  };
+
   const travel = (direction: 'undo' | 'redo'): boolean => {
     // An undo takes back a nudge in its pause as it would one committed.
     flushPlacementNudge();
@@ -384,6 +392,8 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     if (annotationId !== null && !hasAnnotation(diagram, stepId, annotationId)) {
       set({ diagramSelectedAnnotationId: null });
     }
+    // The selected Number part, while the numbers still stand apart.
+    letGoOfUnshownNumber();
     return true;
   };
 
@@ -806,9 +816,14 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       return true;
     },
 
-    setDiagramStepNumbers: (rule, offsets) =>
-      commit('Place step numbers', (document) => setStepNumberRule(document, rule, offsets)) !==
-      null,
+    setDiagramStepNumbers: (numbers, offsets) => {
+      const next = commit('Place step numbers', (document) =>
+        setStepNumberRule(document, numbers, offsets)
+      );
+      if (!next) return false;
+      letGoOfUnshownNumber();
+      return true;
+    },
 
     setDiagramTitleBlockShown: (enabled) =>
       commit(enabled ? 'Show title block' : 'Hide title block', (document) =>
