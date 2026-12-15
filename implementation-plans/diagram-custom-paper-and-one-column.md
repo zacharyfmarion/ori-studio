@@ -137,10 +137,12 @@ The art gives way to the words, in three steps (`titleBlockParts`):
      doesn't fit".
 
    The switch from step 2 is where the art beside would fall under 20 mm,
-   as before: 108 mm across at the default margin keeps it beside, 20.5 mm
-   wide, and 107 mm gets two columns and an art of 39.7 mm. Whether the
-   columns should start sooner is Zach's call; until then every named size
-   keeps the art beside at every margin.
+   as before: 108 mm across at the default margin keeps it beside, the
+   crease pattern 20.5 mm wide, and 107 mm gets two columns, the pattern
+   31.4 mm wide. Two columns draw the pattern larger up to 126 mm across;
+   of the named sizes, only A5 upright at the 30 mm margin would change.
+   Whether the columns should start sooner is Zach's call; until then every
+   named size keeps the art beside at every margin.
 
 ### The Pages view frames the sheet its pages are laid out on
 
