@@ -40,6 +40,7 @@ import type {
   OristudioCpViewportOptions,
 } from '../../lib/creasePatternViewport';
 import type { SelectablePartKind } from '../../lib/selection';
+import type { StepPress, StepSelectionDirection } from '../../lib/steps/stepSelection';
 import type { ExploriSendSource, HeldFaceVia } from '../../analytics/events';
 import type { ExploriDbConfig, ExploriResult } from '../../explori/types';
 import type { TreeSelectionTarget, TreeVertexUpdate } from '../../tree-editor/model';
@@ -2539,7 +2540,21 @@ export interface DiagramSliceState {
   diagramOthers: readonly Record<string, unknown>[];
   /** View state: not history, never dirty, but scoped to this diagram. */
   diagramView: DiagramViewMode;
+  /**
+   * The primary of the selected steps and turns: the one a verb about one
+   * step acts on, the detail opens on, and Shift extends from with the keys.
+   */
   diagramSelectedStepId: string | null;
+  /**
+   * Every selected step and turn, in the diagram's order
+   * (`implementation-plans/diagram-batch-step-actions.md`): none without a
+   * primary, and otherwise one holding it, `[primary]` for one. Several only
+   * in the Steps grid; the detail, Annotate, Pose and the Pages view each
+   * collapse it to the primary.
+   */
+  diagramSelectedStepIds: readonly string[];
+  /** Where a Shift-click's or Shift-arrow's range starts: the last step pressed alone or with Cmd. */
+  diagramSelectionAnchorId: string | null;
   diagramPagesPart: 'frame' | 'number' | 'picture' | 'text' | null;
   /**
    * The step detail, open on the selected step, or null for the list. Never
@@ -2762,8 +2777,36 @@ export interface DiagramSliceActions {
   confirmDeleteDiagramSteps: (stepIds: readonly string[]) => Promise<boolean>;
   /** Move a step so it lands at `toIndex` (0-based, clamped). */
   moveDiagramStep: (stepId: string, toIndex: number) => boolean;
+  /**
+   * Move the steps and turns `stepIds` names just before entry `beforeId` (null:
+   * at the end), gathered into one block in the diagram's order (`moveSteps`):
+   * a drag of a selection, or its Position. One undo step; the moved entries
+   * are selected after it, the primary kept where it is one of them. Whether
+   * anything moved.
+   */
+  moveDiagramSteps: (stepIds: readonly string[], beforeId: string | null) => boolean;
+  /**
+   * Move each run of the steps and turns `stepIds` names one place earlier
+   * (-1) or later (1) (`nudgeSteps`): Move Earlier and Later on a selection.
+   * Nothing where the first or last selected entry is at that end. One undo
+   * step; whether anything moved.
+   */
+  nudgeDiagramSteps: (stepIds: readonly string[], direction: -1 | 1) => boolean;
+  /**
+   * Move the steps and turns `stepIds` names, gathered, so the first step is
+   * number `number` (`moveStepsToNumber`): a selection's Position. One undo
+   * step; whether anything moved.
+   */
+  moveDiagramStepsToNumber: (stepIds: readonly string[], number: number) => boolean;
   /** Duplicate a step right after itself and select the copy. */
   duplicateDiagramStep: (stepId: string) => string | null;
+  /**
+   * Duplicate the steps and turns `stepIds` names, each run's copies right
+   * after it (`duplicateSteps`), and select the copies. One undo step. The
+   * copies' ids in order, or null when none was made: a newer build's step or
+   * turn among them is refused (`canDuplicateSteps`).
+   */
+  duplicateDiagramSteps: (stepIds: readonly string[]) => string[] | null;
   /**
    * Set a step's instruction.
    *
@@ -2874,7 +2917,27 @@ export interface DiagramSliceActions {
   setDiagramStyle: (style: DiagramStyle) => boolean;
   /** How Han characters are drawn when nothing else in a text says (Decision 2). */
   setDiagramHanStyle: (hanStyle: DiagramHanStyle) => boolean;
+  /** Select one step or turn alone — several selected collapse to it — or, for null, nothing. */
   selectDiagramStep: (stepId: string | null) => void;
+  /**
+   * A press on a step or turn in the Steps grid, with its modifiers
+   * (`pressStep`, Finder's rules): alone, Cmd to add or take away, Shift for
+   * the range from the anchor, both to add the range. Several selected close
+   * the detail.
+   */
+  pressDiagramStep: (stepId: string, press: StepPress) => void;
+  /** Shift+an arrow: the selection extended one entry earlier or later (`extendStepSelection`). */
+  extendDiagramSelection: (direction: StepSelectionDirection) => void;
+  /** Select All: every step and turn, the primary kept. */
+  selectAllDiagramSteps: () => void;
+  /** Nothing selected, as Escape leaves it. */
+  clearDiagramSelection: () => void;
+  /**
+   * The selection kept to the steps and turns the diagram still holds, after
+   * an edit made outside the slice's commit (an import's undo): a primary
+   * that went gives its place to the last one still selected.
+   */
+  reconcileDiagramSelection: () => void;
   selectDiagramPagesPart: (part: 'frame' | 'number' | 'picture' | 'text' | null) => void;
   /**
    * Select a step and open it in detail, with Select in hand when the detail
@@ -3124,6 +3187,12 @@ export interface DiagramSliceActions {
    * and Reset All. One undo step. Whether it changed.
    */
   resetDiagramPlaces: (pageIndex: number | null) => boolean;
+  /**
+   * Reset the placement of every step `stepIds` names: Reset Layout on a
+   * selection, its frames, pins and offsets back to where the layout puts
+   * them (`resetStepPlaces`). One undo step. Whether it changed.
+   */
+  resetDiagramStepPlaces: (stepIds: readonly string[]) => boolean;
   /**
    * Take in the arrangements a layout of `ofDocument` packed, by the step each
    * flow page starts with (`implementation-plans/diagram-flow-packing.md`,

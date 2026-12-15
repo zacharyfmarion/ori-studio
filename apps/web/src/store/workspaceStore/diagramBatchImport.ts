@@ -409,9 +409,10 @@ export function compoundImportTravel(direction: 'undo' | 'redo'): Promise<boolea
         dirty: true,
         ...staleFoldArtifactResourceState(s.foldArtifactRevision),
       });
-      // The selection survives if its step does; otherwise the slice's rule
-      // also closes a detail or picker left open on an imported step.
-      get().selectDiagramStep(get().diagramSelectedStepId);
+      // The selection keeps the steps that survive; a primary that went passes to
+      // the last of them, and the slice's rule closes a detail or picker left open
+      // on an imported step.
+      get().reconcileDiagramSelection();
       get().scheduleOristudioCamvRefresh();
       void get().restoreOristudioCpInlineSimulationSources();
       return true;
