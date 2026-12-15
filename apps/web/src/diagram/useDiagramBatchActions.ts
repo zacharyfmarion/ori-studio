@@ -183,6 +183,11 @@ const NO_STEPS: readonly DiagramStep[] = [];
  * {@link diagramBatchActions} for the Step pane, which shows them all the
  * time: rebuilt whenever the selection, the diagram, a selected step's link
  * or a refresh run changes.
+ *
+ * The selected steps' links are checked in the background, as the grid checks
+ * every card's (`useDiagramLinkStatuses`): ⌘A can select hundreds, and
+ * checking them all in a render blocks the pane. Refresh's count lands a
+ * moment later; its section is the pane's last, so landing moves nothing.
  */
 export function useDiagramBatchActions(): DiagramBatchActions | null {
   const { t } = useTranslation();
@@ -198,7 +203,7 @@ export function useDiagramBatchActions(): DiagramBatchActions | null {
       (entry): entry is DiagramStep => isStep(entry) && selected.has(entry.id)
     );
   }, [diagram, ids, several]);
-  const statuses = useDiagramLinkStatuses(steps);
+  const statuses = useDiagramLinkStatuses(steps, true);
   return useMemo(
     () =>
       !diagram || !several

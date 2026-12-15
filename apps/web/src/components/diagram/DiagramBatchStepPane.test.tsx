@@ -40,14 +40,17 @@ vi.mock('../../diagram/capture/captureQueue', async (importOriginal) => ({
   ...queue,
 }));
 
-// Every linked step is behind its pattern, but s4.
+// Every linked step is behind its pattern, but s4; and whether the pane asked for them in the background.
 const links = vi.hoisted(() => ({
   statusOf: (step: { id: string }) => (step.id === 's4' ? 'current' : 'stale'),
+  background: undefined as boolean | undefined,
 }));
 vi.mock('../../diagram/capture/useLinkStatus', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/capture/useLinkStatus')>()),
-  useDiagramLinkStatuses: (steps: readonly DiagramStep[]) =>
-    new Map(steps.map((step) => [step.id, links.statusOf(step)])),
+  useDiagramLinkStatuses: (steps: readonly DiagramStep[], background?: boolean) => {
+    links.background = background;
+    return new Map(steps.map((step) => [step.id, links.statusOf(step)]));
+  },
   linkStatusNow: links.statusOf,
 }));
 
@@ -259,6 +262,14 @@ describe('DiagramBatchStepPane', () => {
     // The header's run, on a selection with nothing behind: its Stop all the same.
     select('s4', 's5');
     expect(row('stop-refreshing')).not.toBeNull();
+  });
+
+  it('checks the selected steps’ links in the background, as the grid checks its cards’', () => {
+    links.background = undefined;
+    install();
+    select('s1', 's2');
+    // ⌘A can select hundreds: checked in a render, they would block the pane.
+    expect(links.background).toBe(true);
   });
 
   it('names the steps Refresh leaves for Pose Again, and offers none when they are all', () => {
