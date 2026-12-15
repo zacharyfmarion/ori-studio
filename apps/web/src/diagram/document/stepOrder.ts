@@ -21,6 +21,7 @@ import {
   type DiagramEntry,
   type DiagramIdFactory,
 } from './diagramDocument';
+import { gatherBefore } from '../../lib/steps/gatherOrder';
 import { noteOrderGesture, type StepOrderGesture, type StepSwap } from './orderGesture';
 
 /** `document` with its entries in `entries`' order, noted as made from it by `gesture`. */
@@ -52,16 +53,9 @@ export function moveSteps(
   const entries = document.steps;
   const picked = entries.filter((entry) => moving.has(entry.id));
   if (picked.length === 0) return document;
-  const rest = entries.filter((entry) => !moving.has(entry.id));
-  let at = rest.length;
-  if (beforeId !== null) {
-    const index = entries.findIndex((entry) => entry.id === beforeId);
-    if (index < 0) return document;
-    // The rest that stand before it: where it is among them, picked or not.
-    at = entries.slice(0, index).filter((entry) => !moving.has(entry.id)).length;
-  }
-  const next = [...rest.slice(0, at), ...picked, ...rest.slice(at)];
-  if (sameOrder(next, entries)) return document;
+  // The rule the Steps grid's drag reads too (`lib/steps/gatherOrder.ts`).
+  const next = gatherBefore(entries, (entry) => entry.id, moving, beforeId);
+  if (!next || sameOrder(next, entries)) return document;
   return reordered(document, next, {
     kind: 'moved',
     ids: new Set(picked.map((entry) => entry.id)),
