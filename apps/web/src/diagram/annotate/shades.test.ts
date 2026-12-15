@@ -162,6 +162,65 @@ describe('a shade drawn', () => {
     );
   });
 
+  // Zach, 2026-12-15: it sat to the middle of a line laid through its corners, and showed in a dashed line's gaps.
+  it('sits behind the lines drawn along its edges, out to their far side; an edge with none stays on its corners', () => {
+    const corners: readonly PicturePoint[] = [
+      [0.2, 0.2],
+      [0.6, 0.2],
+      [0.4, 0.5],
+    ];
+    const mountain: KnownDiagramAnnotation = {
+      id: 'mountain',
+      kind: 'mountain-line',
+      from: [0.2, 0.2],
+      to: [0.6, 0.2],
+    };
+    const solid: KnownDiagramAnnotation = {
+      id: 'solid',
+      kind: 'solid-line',
+      from: [0.6, 0.2],
+      to: [0.4, 0.5],
+    };
+    const drawn = annotationDrawing(
+      [shade(corners), mountain, solid],
+      { width: 1, height: 0.75 },
+      CARD_FRAME_PX,
+      DEFAULT_DIAGRAM_STYLE
+    );
+    const [p0, p1, p2] = corners.map(([x, y]) => [x * CARD_FRAME_PX, y * CARD_FRAME_PX]) as [
+      number[],
+      number[],
+      number[],
+    ];
+    // Half the mountain pen: 0.75 pt.
+    const mountainReach = drawn.lines[0]!.halfWidth;
+    expect(mountainReach).toBeCloseTo((0.75 * 4) / 3 / 2, 9);
+    const outline = drawn.shades[0]!.points;
+    expect(outline).toHaveLength(6);
+    const near = (point: number[]) => [expect.closeTo(point[0]!, 9), expect.closeTo(point[1]!, 9)];
+    // The first corner, on its point where its other edge has no line; the top edge out past the mountain line.
+    expect(outline.slice(0, 3)).toEqual([
+      near(p0),
+      near([p0[0]!, p0[1]! - mountainReach]),
+      near([p1[0]!, p1[1]! - mountainReach]),
+    ]);
+    // The slanting edge out past the solid line, as far at each end; and the last corner on its point.
+    const solidReach = Math.hypot(outline[3]![0] - p1[0]!, outline[3]![1] - p1[1]!);
+    expect(solidReach).toBeGreaterThan(0);
+    expect(outline[4]).toEqual(
+      near([p2[0]! + outline[3]![0] - p1[0]!, p2[1]! + outline[3]![1] - p1[1]!])
+    );
+    expect(outline[5]).toEqual(near(p2));
+    // With no line along any edge, its corners as laid.
+    const alone = annotationDrawing(
+      [shade(corners)],
+      { width: 1, height: 0.75 },
+      CARD_FRAME_PX,
+      DEFAULT_DIAGRAM_STYLE
+    );
+    expect(alone.shades[0]!.points).toEqual([p0, p1, p2]);
+  });
+
   it('is painted under every other mark, a plain translucent fill', () => {
     const line: KnownDiagramAnnotation = {
       id: 'line',

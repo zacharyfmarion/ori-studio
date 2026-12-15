@@ -170,8 +170,9 @@ import { ANNOTATION_INK_MM } from './canvasInk';
 import { hiddenArcs, hiddenStretches } from './behindFlaps';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
-import type { PictureLayers } from './pictureGeometry';
+import { PICTURE_POINT_EPSILON, type PictureLayers } from './pictureGeometry';
 import { shadedColor, shadePaint, type ShadePaint } from './shadeColor';
+import { shadeOutline, type InkedLine } from './shadeOutline';
 
 /** Where a label's baseline sits below its point, in ems: a capital's middle on the point. A callout's words sit so on its box's middle. */
 export const LABEL_BASELINE = 0.36;
@@ -285,9 +286,10 @@ export interface AnnotationArea {
   ink: string;
 }
 
-/** A shade as drawn: its corners in the drawing's px, and what it is painted with ({@link shadePaint}). */
+/** A shade as drawn: its outline in the drawing's px ({@link shadeOutline}), and what it is painted with ({@link shadePaint}). */
 export interface AnnotationShade {
   id: string;
+  /** Its corners, each edge a line is drawn along out to that line's far side. */
   points: [number, number][];
   paint: ShadePaint;
 }
@@ -1051,6 +1053,22 @@ export function annotationDrawing(
         break;
     }
   }
+  // A shade sits behind the lines drawn along its edges, out to their far side, not to their middle (Zach, 2026-12-15).
+  if (shades.length > 0) {
+    const inked: InkedLine[] = [...lines];
+    for (const primitive of primitives) {
+      if (primitive.kind !== 'line') continue;
+      const [from, to] = [project(primitive.from), project(primitive.to)];
+      inked.push({
+        a: [from.x, from.y],
+        b: [to.x, to.y],
+        halfWidth:
+          strokeAttributes(primitive.style, ink, project.dashScale, project.pens).strokeWidth / 2,
+      });
+    }
+    for (const shade of shades)
+      shade.points = shadeOutline(shade.points, inked, PICTURE_POINT_EPSILON * framePx);
+  }
   const sheet = {
     width: frame.width,
     height: frame.height,
@@ -1230,7 +1248,7 @@ export function annotationReach(
       take(line.b[0], line.b[1], linePen / 2);
     }
   }
-  // A shade, to its corners: it has no pen.
+  // A shade, to its outline: it has no pen.
   for (const { points } of drawing.shades) for (const [x, y] of points) take(x, y, 0);
   // An oval or a rectangle (Revision 3), its outline and half its pen round
   // it, exactly: an ellipse's turned extents, a mitred rectangle's corners.
