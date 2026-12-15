@@ -28,12 +28,16 @@ const pickDiagramStep = (id: string) => useWorkspaceStore.getState().selectDiagr
  * The Steps grid's drag of its cards, for a diagram that can change
  * (`implementation-plans/diagram-batch-step-actions.md`, D9): a mouse drags
  * any card, and a finger (or a pen) on a tablet a card already selected — its
- * long press on any other still opens the card's menu. A phone has no drag:
- * its long press is the menu's, and a finger on its narrow grid is a scroll.
- * Escape gives the drag up, through the Diagram's Escape
+ * long press on any other still opens the card's menu, and so does its long
+ * press on a selected card let go where it held (`onMenu`). A phone has no
+ * drag: its long press is the menu's, and a finger on its narrow grid is a
+ * scroll. Escape gives the drag up, through the Diagram's Escape
  * (`registerDiagramGestureCancel`).
  */
-export function useDiagramStepsDrag(readOnly: boolean): StepsGridDragOptions | undefined {
+export function useDiagramStepsDrag(
+  readOnly: boolean,
+  onMenu?: StepsGridDragOptions['onMenu']
+): StepsGridDragOptions | undefined {
   const phone = useIsPhoneSurface();
   return useMemo(
     () =>
@@ -42,9 +46,10 @@ export function useDiagramStepsDrag(readOnly: boolean): StepsGridDragOptions | u
         : {
             onDrop: dropDiagramSteps,
             onPick: pickDiagramStep,
+            onMenu,
             touch: true,
             registerCancel: registerDiagramGestureCancel,
           },
-    [readOnly, phone]
+    [readOnly, phone, onMenu]
   );
 }

@@ -44,6 +44,7 @@ export function DiagramStepsGrid({
   readOnly,
   onPress,
   onClear,
+  onMenu,
   onOpen,
   onUpload,
   links,
@@ -75,6 +76,8 @@ export function DiagramStepsGrid({
   onPress: (stepId: string, press: StepPress) => void;
   /** A press between or below the cards: nothing selected. */
   onClear: () => void;
+  /** A card's menu at a point: a finger's long press on a selected card, let go where it held. */
+  onMenu?: (stepId: string, at: { clientX: number; clientY: number }) => void;
   /** Open a step in detail (a double-click on its card). */
   onOpen: (stepId: string) => void;
   /** Pick a picture for a step, from a click on its card. */
@@ -107,7 +110,7 @@ export function DiagramStepsGrid({
   const { t } = useTranslation();
   // An enlarged step's chip names the step its area is on (Revision 2), and its well's whether it changed (review fix 4).
   const enlarged = useMemo(() => enlargedChips(entries), [entries]);
-  const drag = useDiagramStepsDrag(readOnly);
+  const drag = useDiagramStepsDrag(readOnly, onMenu);
   const drop: StepsGridDropTarget | null =
     dropTarget === null
       ? null

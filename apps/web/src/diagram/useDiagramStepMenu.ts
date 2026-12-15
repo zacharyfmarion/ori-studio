@@ -28,6 +28,12 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
   onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
   /** Open the menu for a step from the keyboard, at its card. Whether it opened. */
   openStepMenu: (stepId: string) => boolean;
+  /**
+   * Open the menu for a step at a point, as a right-click on its card does: a
+   * finger's long press on a selected card that let go where it held, which
+   * the Steps grid's drag took from the browser (`useStepsGridDrag`, D9).
+   */
+  openStepMenuAt: (stepId: string, at: { clientX: number; clientY: number }) => void;
 } {
   const { t } = useTranslation();
   const controller = useContextMenuController('diagram', {
@@ -57,15 +63,25 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
     [request, t]
   );
 
+  const openStepMenuAt = useCallback(
+    (stepId: string, at: { clientX: number; clientY: number }) => {
+      if (!inSelection(stepId)) useWorkspaceStore.getState().selectDiagramStep(stepId);
+      requestStepMenu(stepId, at, 'pointer');
+    },
+    [requestStepMenu]
+  );
+
   const onContextMenu = useCallback(
     (event: ReactMouseEvent<HTMLElement>) => {
+      // Refused on its way here: a finger's long press the Steps grid took for
+      // a drag of the selected cards (Android raises it as the hold ends).
+      if (event.defaultPrevented) return;
       event.preventDefault();
       const card = (event.target as Element).closest<HTMLElement>('[data-step-id]');
       const stepId = card?.dataset.stepId;
       const at = { clientX: event.clientX, clientY: event.clientY };
       if (stepId) {
-        if (!inSelection(stepId)) useWorkspaceStore.getState().selectDiagramStep(stepId);
-        requestStepMenu(stepId, at, 'pointer');
+        openStepMenuAt(stepId, at);
         return;
       }
       // A press on a page in the Pages view, past its steps: the page's own verbs too.
@@ -95,7 +111,7 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
         },
       });
     },
-    [request, requestStepMenu, t]
+    [openStepMenuAt, request, t]
   );
 
   const openStepMenu = useCallback(
@@ -108,7 +124,7 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
     [requestStepMenu, root]
   );
 
-  return { controller, onContextMenu, openStepMenu };
+  return { controller, onContextMenu, openStepMenu, openStepMenuAt };
 }
 
 /** Whether `stepId` is one of several entries selected: its menu is theirs. */

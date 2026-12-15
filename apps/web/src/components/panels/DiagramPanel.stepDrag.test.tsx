@@ -2,8 +2,9 @@
  * Steps and turns dragged in the Diagram's Steps grid, through the store
  * (`implementation-plans/diagram-batch-step-actions.md`, "Drag to reorder"):
  * a drop moves them as one block in one undo, keeps them selected and counts
- * the reorder; a finger's long press on a selected card drags it rather than
- * opening the card's menu; a phone and a read-only diagram drag nothing.
+ * the reorder; a finger's long press on a selected card drags it, and opens
+ * the card's menu (its set's, for several) when it lets go where it held; a
+ * phone and a read-only diagram drag nothing.
  *
  * jsdom lays nothing out, so the grid is stubbed into four columns of 200px,
  * 16px apart, its rows 100px apart, the whole grid in view.
@@ -256,14 +257,10 @@ describe('Dragging Diagram cards', () => {
 });
 
 describe('A finger’s long press on a card', () => {
-  it('drags a selected card, and its menu does not open', () => {
-    vi.useFakeTimers();
-    const [, , , , s4] = build();
-    act(() => state().selectDiagramStep(s4!));
-    pointer(card(s4!), 'pointerdown', over(1, 0), { pointerType: 'touch' });
-    // Android raises its long press's menu: the drag takes it.
+  /** Android's long press: the menu the browser raises as the hold ends. */
+  function longPressMenu(id: string) {
     act(() => {
-      card(s4!).dispatchEvent(
+      card(id).dispatchEvent(
         new MouseEvent('contextmenu', {
           bubbles: true,
           cancelable: true,
@@ -272,9 +269,50 @@ describe('A finger’s long press on a card', () => {
         })
       );
     });
+  }
+
+  it('drags a selected card, and its menu does not open', () => {
+    vi.useFakeTimers();
+    const [s1, t, s2, s3, s4, s5, s6, s7, s8] = build();
+    act(() => state().selectDiagramStep(s4!));
+    pointer(card(s4!), 'pointerdown', over(1, 0), { pointerType: 'touch' });
+    // The drag takes the browser's menu.
+    longPressMenu(s4!);
     expect(menuItems()).toHaveLength(0);
     expect(host!.querySelector('[role="listbox"][data-dragging]')).not.toBeNull();
+    pointer(window, 'pointermove', over(0, 0), { pointerType: 'touch' });
+    pointer(window, 'pointerup', over(0, 0), { pointerType: 'touch' });
+    expect(order()).toEqual([s4, s1, t, s2, s3, s5, s6, s7, s8]);
+    expect(menuItems()).toHaveLength(0);
+  });
+
+  it('opens the selected card’s menu when the long press lets go where it held, moving nothing', () => {
+    vi.useFakeTimers();
+    const before = build();
+    const s4 = before[4]!;
+    act(() => state().selectDiagramStep(s4));
+    const past = state().diagramHistory.past.length;
+    pointer(card(s4), 'pointerdown', over(1, 0), { pointerType: 'touch' });
+    longPressMenu(s4);
     pointer(window, 'pointerup', over(1, 0), { pointerType: 'touch' });
+    expect(host!.querySelector('[role="listbox"][data-dragging]')).toBeNull();
+    expect(menuItems().length).toBeGreaterThan(0);
+    expect(order()).toEqual(before);
+    expect(state().diagramHistory.past).toHaveLength(past);
+  });
+
+  it('opens the menu of the set, kept, for a card among several selected', () => {
+    vi.useFakeTimers();
+    const [, , s2, , s4] = build();
+    act(() => {
+      state().selectDiagramStep(s2!);
+      state().pressDiagramStep(s4!, { toggle: true, range: false });
+    });
+    pointer(card(s4!), 'pointerdown', over(1, 0), { pointerType: 'touch' });
+    act(() => vi.advanceTimersByTime(TOUCH_LABEL_HOLD_MS));
+    pointer(window, 'pointerup', over(1, 0), { pointerType: 'touch' });
+    expect(state().diagramSelectedStepIds).toEqual([s2, s4]);
+    expect([...menuItems()].map((item) => item.textContent)).toContain('Duplicate 2 Steps');
   });
 
   it('opens the menu on a card that is not selected, as it always has', () => {

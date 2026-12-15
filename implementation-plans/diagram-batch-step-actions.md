@@ -251,10 +251,10 @@ behind") do not follow a move. That is true of single moves today. See D10.
   - A release outside the grid cancels; a release on a no-op gap does nothing.
   - The click that ends a drag is swallowed.
   - Cards get `user-select: none` and `-webkit-touch-callout: none`.
-  - The panel's `onContextMenu` respects `defaultPrevented`, for Android. It
-    sits in `DiagramPanel.tsx` for now. Once Wave 2 has landed, it moves to the
-    top of `useDiagramStepMenu`'s `onContextMenu`, Wave 2's file, and the
-    panel passes that handler straight through.
+  - The Diagram's `onContextMenu` respects `defaultPrevented`, for Android: it
+    is the first line of `useDiagramStepMenu`'s handler (moved there from
+    `DiagramPanel.tsx` when the waves merged), and the panel passes that
+    handler straight through.
 - **After the drop.**
   - One `moveDiagramSteps` commit: one undo entry, labelled "Move steps".
   - The moved entries stay selected, and focus returns to the primary card.
@@ -262,7 +262,8 @@ behind") do not follow a move. That is true of single moves today. See D10.
     the existing single notice.
 - **Touch (D9).**
   - On tablets, a long press on an already-selected card starts a drag; on
-    another card it still opens the menu. The Pages view uses the same rule.
+    another card it still opens the menu. The Pages view is unchanged: it
+    has no drag in v1.
   - Phones get no drag: they use Position and Move › Earlier/Later.
   - Selecting several on touch (a Select mode) is later.
   - After review: a pen follows a finger's rules (`armsByHolding` in
@@ -271,10 +272,12 @@ behind") do not follow a move. That is true of single moves today. See D10.
     scrolls. A graphics tablet's pen holds too. The phone tool sheet's
     favorites reorder (`useLongPressReorder`) starts from the same helper, so
     a pen holds to reorder there as well.
-  - Open, for Zach: since a long press on a selected card drags, a finger on
-    Android can no longer open that card's menu by a long press. It has to
-    clear the selection first. One way to keep both: a held press released
-    where it started, never dragged, opens the card's menu.
+  - A long press on a selected card that lets go where it held, never moving
+    past a finger's slop, opens that card's menu (its set's, for several):
+    the long press keeps the menu it opens on any other card, and moving
+    drags (`onMenu` in `useStepsGridDrag`, `openStepMenuAt` in
+    `useDiagramStepMenu`). Settled when the waves merged: as built, a finger
+    on Android could no longer reach a selected card's menu by a long press.
 - **Pages view.** No multi-select or drag in v1. Its Cmd-press already means
   "go straight to the part", and Shift locks the drag axis
   (`usePagePlacement.ts:413-416, 652`).
@@ -443,8 +446,8 @@ All paths are under `apps/web/src/` unless stated.
       under a pointer held still in the edge's band
 - [x] Touch: long press on a selected card on tablets; none on phones (D9);
       `onContextMenu` respects `defaultPrevented`. After review: a pen holds as
-      a finger does. Open for Zach: the selected card's long-press menu on
-      Android (see "Touch (D9)")
+      a finger does. At the merge: a long press let go where it held opens
+      the card's menu (see "Touch (D9)")
 - [x] Focus to the primary moved card after the drop; file and picture drops
       still work
 - [x] jsdom tests that drive pointer events with stubbed rectangles
@@ -454,5 +457,8 @@ All paths are under `apps/web/src/` unless stated.
 
 ### Wrap-up
 
+- [x] Merge the three waves into the feature branch; move the Android
+      `defaultPrevented` guard into `useDiagramStepMenu`; a held long press on
+      a selected card opens its menu (D9)
 - [ ] `npm run lint:web`, `typecheck:web`, `test:web`, `build:web`
 - [ ] Draft PR into `main` with Auto-fix on; CI green; Zach's QA

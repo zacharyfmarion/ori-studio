@@ -52,6 +52,7 @@ let host: HTMLDivElement | null = null;
 let capture: ReturnType<typeof vi.fn>;
 let drops: Array<[readonly string[], string | null]>;
 let picks: string[];
+let menus: Array<[string, { clientX: number; clientY: number }]>;
 let presses: string[];
 let clears: number;
 let verbPresses: number;
@@ -108,6 +109,7 @@ beforeEach(() => {
   });
   drops = [];
   picks = [];
+  menus = [];
   presses = [];
   clears = 0;
   verbPresses = 0;
@@ -158,6 +160,7 @@ function render({
             ? {
                 onDrop: (ids, beforeId) => void drops.push([ids, beforeId]),
                 onPick: (id) => void picks.push(id),
+                onMenu: (id, at) => void menus.push([id, at]),
                 touch,
                 registerCancel: (next) => {
                   cancel = next;
@@ -302,6 +305,15 @@ describe('StepsGrid drag: when a press becomes a drag', () => {
     // The listbox holds the pointer, never a card.
     expect(capture).toHaveBeenCalledTimes(1);
     expect(capture.mock.contexts[0]).toBe(listbox());
+  });
+
+  it('opens no menu for a mouse’s drag let go where it started', () => {
+    render({ selected: ['s4'] });
+    startDrag('s4', over(1, 0));
+    pointer(window, 'pointermove', over(1, 0));
+    pointer(window, 'pointerup', over(1, 0));
+    expect(menus).toEqual([]);
+    expect(drops).toEqual([]);
   });
 
   it('ignores a press on a card’s own controls, a press with a modifier, and a press between the cards', () => {
@@ -644,6 +656,51 @@ describe('StepsGrid drag: a finger', () => {
     pointer(window, 'pointermove', over(0, 0), { pointerType: 'touch' });
     pointer(window, 'pointerup', over(0, 0), { pointerType: 'touch' });
     expect(drops).toEqual([[['s4', 's5'], 's1']]);
+    expect(menus).toEqual([]);
+  });
+
+  it.each(['touch', 'pen'])(
+    'opens the card’s menu when a %s’s long press on it lets go where it held, and drops nothing',
+    (pointerType) => {
+      vi.useFakeTimers();
+      // A split selection: a drop where the finger is would gather it.
+      render({ selected: ['s2', 's5'] });
+      const at = over(1, 1);
+      pointer(card('s5'), 'pointerdown', at, { pointerType });
+      act(() => vi.advanceTimersByTime(TOUCH_LABEL_HOLD_MS));
+      expect(dragged()).toEqual(['s2', 's5']);
+      // A finger is never quite still: within its slop it still held.
+      const lift = { x: at.x + 6, y: at.y + 3 };
+      pointer(window, 'pointermove', lift, { pointerType });
+      pointer(window, 'pointerup', lift, { pointerType });
+      expect(menus).toEqual([['s5', { clientX: lift.x, clientY: lift.y }]]);
+      expect(drops).toEqual([]);
+      expectNothingLeft();
+    }
+  );
+
+  it('opens its menu too when the browser’s long press came first and the finger lets go where it held', () => {
+    vi.useFakeTimers();
+    render({ selected: ['s4'] });
+    touchDown('s4', over(1, 0));
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    act(() => void card('s4').dispatchEvent(menu));
+    expect(menu.defaultPrevented).toBe(true);
+    pointer(window, 'pointerup', over(1, 0), { pointerType: 'touch' });
+    expect(menus).toEqual([['s4', { clientX: over(1, 0).x, clientY: over(1, 0).y }]]);
+  });
+
+  it('opens no menu for a long press that strayed and came back: it was a drag', () => {
+    vi.useFakeTimers();
+    render({ selected: ['s4', 's5'] });
+    touchDown('s5', over(1, 1));
+    act(() => vi.advanceTimersByTime(TOUCH_LABEL_HOLD_MS));
+    pointer(window, 'pointermove', over(0, 0), { pointerType: 'touch' });
+    pointer(window, 'pointermove', over(1, 1), { pointerType: 'touch' });
+    pointer(window, 'pointerup', over(1, 1), { pointerType: 'touch' });
+    expect(menus).toEqual([]);
+    // Back where the cards are: a drop that changes nothing.
+    expect(drops).toEqual([]);
   });
 
   it('leaves a long press on a card that is not selected to the browser: its menu', () => {

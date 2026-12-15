@@ -260,14 +260,7 @@ export function DiagramPanel() {
       )}
       <div
         className="panel-body"
-        onContextMenu={
-          entries.length > 0
-            ? (event) => {
-                // Refused on its way here: a finger's long press that drags the selected cards (Android).
-                if (!event.defaultPrevented) menu.onContextMenu(event);
-              }
-            : undefined
-        }
+        onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}
       >
         {entries.length > 0 && view === 'pages' ? (
           <DiagramPagesView
@@ -302,6 +295,7 @@ export function DiagramPanel() {
             readOnly={readOnly}
             onPress={pressStep}
             onClear={clearSelection}
+            onMenu={menu.openStepMenuAt}
             onOpen={openOnDoubleClick}
             onUpload={uploadPictureFor}
             links={links}

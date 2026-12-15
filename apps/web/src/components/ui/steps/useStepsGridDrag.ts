@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import { armsByHolding, usePressDrag } from '../../../hooks/usePressDrag';
+import { TOUCH_LABEL_SLOP_PX } from '../useTouchLabel';
 import { startEdgeScroll } from '../../../lib/pointer/edgeScroll';
 import {
   dropTargetAt,
@@ -50,6 +51,13 @@ export interface StepsGridDragOptions {
    * menu.
    */
   touch: boolean;
+  /**
+   * The card's menu, at the point a finger's or a pen's long press on it let
+   * go, the drag it armed never moved: the long press that opens any other
+   * card's menu opens a selected card's too (D9). Absent, such a press does
+   * nothing.
+   */
+  onMenu?: (id: string, at: { clientX: number; clientY: number }) => void;
   /** Hand Escape the drag in hand: `cancel` drops it and says whether there was one. Returns its release. */
   registerCancel?: (cancel: () => boolean) => () => void;
 }
@@ -93,6 +101,8 @@ interface Press {
   /** Where the press went down: where a finger's drag starts, since it may not move to arm. */
   x: number;
   y: number;
+  /** A finger's or a pen's press, which arms by holding still (`armsByHolding`). */
+  holds: boolean;
 }
 
 interface Session {
@@ -101,6 +111,8 @@ interface Session {
   dragged: ReadonlySet<string>;
   pointer: { x: number; y: number };
   target: StepsDropTarget | null;
+  /** The pointer went further than a finger's slop from where it pressed: a held press let go short of that is the card's menu. */
+  strayed: boolean;
   /** Stop scrolling the grid by its edges, and following its scroll. */
   stopScroll: () => void;
   release: () => void;
@@ -116,7 +128,9 @@ interface Session {
  * collapses the selection as it completes. When a press becomes a drag is
  * `usePressDrag`'s — a mouse moves a few pixels, a finger or a pen holds still
  * — and a finger or a pen only drags cards already selected (`touch`), its
- * long press elsewhere staying the browser's.
+ * long press elsewhere staying the browser's. A finger's or a pen's long press
+ * on a selected card let go where it held, never moved, is that card's menu
+ * (`onMenu`), as the long press is on any other card.
  *
  * The listbox holds the pointer for the drag, never a card: the grid mounts
  * only the rows in view and unmounts a row scrolled away, the pressed card's
@@ -250,6 +264,7 @@ export function useStepsGridDrag(
           dragged: new Set(ids),
           pointer: { x, y },
           target: null,
+          strayed: false,
           stopScroll: () => {},
           release: () => {},
         };
@@ -274,22 +289,29 @@ export function useStepsGridDrag(
         setDragging({ ids: current.dragged, pressed: id });
         retarget();
       },
-      onMove: (_press, move) => {
+      onMove: (pressed, move) => {
         const current = session.current;
         if (!current) return;
         current.pointer = { x: move.clientX, y: move.clientY };
+        current.strayed ||=
+          Math.hypot(move.clientX - pressed.x, move.clientY - pressed.y) > TOUCH_LABEL_SLOP_PX;
         place();
         retarget();
       },
-      onEnd: (_press, released, end) => {
+      onEnd: (pressed, released, end) => {
         const current = session.current;
         if (!current) return;
-        const target = released
-          ? targetAt({ x: end.clientX, y: end.clientY }, current.dragged)
-          : null;
+        // A long press let go where it held never dragged: it asked for the card's menu (D9).
+        const held = released && pressed.holds && !current.strayed;
+        const target =
+          released && !held ? targetAt({ x: end.clientX, y: end.clientY }, current.dragged) : null;
         finish();
-        if (!target) return;
         const { drag: options, surface: grid } = live.current;
+        if (held) {
+          options?.onMenu?.(pressed.id, { clientX: end.clientX, clientY: end.clientY });
+          return;
+        }
+        if (!target) return;
         // An entry that went while it was dragged (an undo, say) is not moved.
         const ids = current.ids.filter((id) => grid.order.includes(id));
         if (!options || ids.length === 0) return;
@@ -340,7 +362,13 @@ export function useStepsGridDrag(
       if (!id) return;
       // A finger or a pen holds to drag, and only a selected card: a stroke from any other is a scroll.
       if (armsByHolding(event.pointerType) && !(options.touch && grid.selected.has(id))) return;
-      watch(event, { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY });
+      watch(event, {
+        id,
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        holds: armsByHolding(event.pointerType),
+      });
     },
     [consumeClick, finish, stop, watch]
   );
