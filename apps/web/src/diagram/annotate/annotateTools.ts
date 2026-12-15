@@ -577,7 +577,7 @@ export function annotateToolHelp(
             'panels:diagram.annotate.lineAxiom2Help',
             'Click the point to move and where it lands, then drag along the line that folds it there.'
           )
-        : t('panels:diagram.annotate.lineHelp', 'Drag along the crease.');
+        : t('panels:diagram.annotate.lineHelp', 'Drag along the crease, or click each end.');
     case ANGLE_BISECTOR:
       return t(
         'panels:diagram.annotate.bisectorHelp',
@@ -756,8 +756,7 @@ export function annotateToolHint(
   if (tool === null) return null;
   let instructions: string;
   if (tool === EDIT_PATH) instructions = editPathHelp(t, selected);
-  else if ((isPickTool(tool) || locatesByAxiom(tool, lineMode)) && progress)
-    instructions = pickHelp(t, progress);
+  else if (saysProgress(tool, lineMode, progress)) instructions = pickHelp(t, progress);
   else if (notice !== null && notice.tool === tool) instructions = noticeHelp(t, notice);
   else if (
     host.coarse &&
@@ -770,6 +769,22 @@ export function annotateToolHint(
     instructions,
     modifiers: host.coarse ? [] : annotateToolModifiers(t, tool, host, lineMode),
   };
+}
+
+/**
+ * Whether the tool in hand says `progress`: a pick tool's (15b), and the Line
+ * tool's — all of its Axiom 2 picks, or, drawing a line freely, the other end
+ * once a click has put the first down; nothing another way of locating a line
+ * left behind.
+ */
+function saysProgress(
+  tool: AnnotateTool,
+  lineMode: DiagramLineMode,
+  progress: PickProgress | null
+): progress is PickProgress {
+  if (!progress) return false;
+  if (isPickTool(tool) || locatesByAxiom(tool, lineMode)) return true;
+  return tool === LINE_TOOL && progress.step === 'other-end';
 }
 
 /**
@@ -957,7 +972,7 @@ function annotateToolModifiers(
       return [
         t(
           'panels:diagram.annotate.lineShiftKey',
-          'Shift-drag to draw it in 22.5° steps, or straight on from a line it starts at.'
+          'Hold Shift to draw it in 22.5° steps, or straight on from a line it starts at.'
         ),
         t(
           'panels:diagram.annotate.lineEndShiftKey',

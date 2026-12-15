@@ -156,7 +156,7 @@ describe('DiagramAnnotateToolWindow', () => {
     expect(keys()).toEqual([]);
     tool('line');
     expect(keys()).toEqual([
-      'Shift-drag to draw it in 22.5° steps, or straight on from a line it starts at.',
+      'Hold Shift to draw it in 22.5° steps, or straight on from a line it starts at.',
       'With Select, Shift-drag a line’s end to lengthen or shorten it along itself.',
       'Hold Cmd to put an end down anywhere, without snapping.',
     ]);

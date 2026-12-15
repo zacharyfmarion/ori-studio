@@ -17,6 +17,7 @@ import type {
   DiagramAnnotationColor,
   DiagramAnnotationSnap,
   DiagramLineAngle,
+  DiagramLineEnds,
   DiagramMarkStyleOption,
   DiagramMarkStyleValue,
   DiagramPoseCarryKept,
@@ -188,6 +189,8 @@ export interface DiagramAnnotationAddedDetail {
   lineMode?: DiagramLineModeName;
   /** A line drawn with Shift: how its way was held. */
   angle?: DiagramLineAngle;
+  /** A line the Line tool drew: whether its ends went down by one drag or a click each. */
+  ends?: DiagramLineEnds;
 }
 
 /**
@@ -198,9 +201,11 @@ export interface DiagramAnnotationAddedDetail {
  * Bold, halo and size, as the rail's Text Style set them (17b), and a line,
  * how much of the picture's lines it lies along (`covers_line`), which it
  * leaves out under it, and a line the Line tool drew, how it located it
- * (`line_mode`). Which marks a diagram is drawn with, whether Annotate
- * is used at all, and whether snapping helps. Never where it is, nor a
- * label's words, nor a colour's value.
+ * (`line_mode`), whether its ends went down by a drag or a click each
+ * (`ends`) and, drawn with Shift, how its way was held (`angle`). Which
+ * marks a diagram is drawn with, whether Annotate is used at all, and
+ * whether snapping helps. Never where it is, nor a label's words, nor a
+ * colour's value.
  */
 export function trackDiagramAnnotationAdded(
   tool: DiagramAnnotationTool,

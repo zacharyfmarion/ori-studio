@@ -491,9 +491,21 @@ describe('DiagramAnnotateCanvas', () => {
     expect(Object.hasOwn(annotations()[0]!, 'color')).toBe(false);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
       // An upload has no lines to lie along: nothing is hidden under any of them.
-      ['solid_line', 'nothing_near', { color: 'ink', covers: 'none', lineMode: 'free' }],
-      ['solid_line', 'nothing_near', { color: 'green', covers: 'none', lineMode: 'free' }],
-      ['solid_line', 'nothing_near', { color: 'custom', covers: 'none', lineMode: 'free' }],
+      [
+        'solid_line',
+        'nothing_near',
+        { color: 'ink', covers: 'none', lineMode: 'free', ends: 'drag' },
+      ],
+      [
+        'solid_line',
+        'nothing_near',
+        { color: 'green', covers: 'none', lineMode: 'free', ends: 'drag' },
+      ],
+      [
+        'solid_line',
+        'nothing_near',
+        { color: 'custom', covers: 'none', lineMode: 'free', ends: 'drag' },
+      ],
     ]);
     // Another type of line takes no colour, whatever the select says.
     act(() => useSettingsStore.getState().setDiagramAnnotateLineType('valley'));
@@ -502,7 +514,7 @@ describe('DiagramAnnotateCanvas', () => {
     expect(tracked.trackDiagramAnnotationAdded.mock.calls.at(-1)).toEqual([
       'valley_line',
       'nothing_near',
-      { covers: 'none', lineMode: 'free' },
+      { covers: 'none', lineMode: 'free', ends: 'drag' },
     ]);
   });
 
@@ -1417,7 +1429,7 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     expect(last()).toMatchObject({ kind: 'valley-line', from: [0.3, 0.4], to: [0.6, 0.4] });
     expect(targets()).toEqual([]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'snapped', { covers: 'none', lineMode: 'free' }],
+      ['valley_line', 'snapped', { covers: 'none', lineMode: 'free', ends: 'drag' }],
     ]);
   });
 
@@ -1506,7 +1518,7 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     click(at(0.605, 0.505));
     expect(last().from).toEqual([expect.closeTo(0.605, 6), expect.closeTo(0.505, 6)]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'free', { covers: 'none', lineMode: 'free' }],
+      ['valley_line', 'free', { covers: 'none', lineMode: 'free', ends: 'drag' }],
       ['circle', 'off'],
     ]);
   });
@@ -1543,10 +1555,118 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     rerender();
     expect(last().to).toEqual([expect.closeTo(0.4, 12), expect.closeTo(0.49, 6)]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'snapped', { covers: 'none', lineMode: 'free', angle: 'step' }],
-      ['valley_line', 'snapped', { covers: 'none', lineMode: 'free', angle: 'step' }],
-      ['valley_line', 'free', { covers: 'none', lineMode: 'free', angle: 'step' }],
+      ['valley_line', 'snapped', { covers: 'none', lineMode: 'free', ends: 'drag', angle: 'step' }],
+      ['valley_line', 'snapped', { covers: 'none', lineMode: 'free', ends: 'drag', angle: 'step' }],
+      ['valley_line', 'free', { covers: 'none', lineMode: 'free', ends: 'drag', angle: 'step' }],
     ]);
+  });
+
+  describe('a line put down by a click at each end', () => {
+    const firstEnd = () => overlay().querySelectorAll('[data-pick-point]').length;
+    /** The line under the pointer from the first end: what the next click there would draw. */
+    const following = () =>
+      overlay().querySelector('[data-annotation-id="annotation-pick-line"] line');
+    const ends = (element: Element | null) =>
+      ['x1', 'y1', 'x2', 'y2'].map((name) => Number(element?.getAttribute(name)));
+    const escape = () => {
+      let taken = false;
+      act(() => {
+        taken = gestures.cancel!();
+      });
+      rerender();
+      return taken;
+    };
+
+    it('keeps the first end down, the line following the pointer from it, and draws it to the second, as one undo step', () => {
+      drawn([line], 'line');
+      const past = state().diagramHistory.past.length;
+      // On the line's end: nothing drawn, the end shown as a pick, and the next click asked for.
+      click(at(0.605, 0.505));
+      expect(annotations()).toHaveLength(1);
+      expect(firstEnd()).toBe(1);
+      expect(pickProgress()).toEqual({ step: 'other-end', refusal: null });
+      expect(state().diagramHistory.past).toHaveLength(past);
+      pointer('pointermove', at(0.4, 0.2));
+      rerender();
+      expect(following()).not.toBeNull();
+      click(at(0.4, 0.2));
+      expect(annotations()).toHaveLength(2);
+      expect(last()).toMatchObject({ kind: 'valley-line', from: [0.6, 0.5] });
+      expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.2, 6)]);
+      expect(state().diagramHistory.past).toHaveLength(past + 1);
+      // Drawn: the first end let go, the line under the pointer gone, nothing more to say.
+      expect(firstEnd()).toBe(0);
+      expect(following()).toBeNull();
+      expect(pickProgress()).toBeNull();
+      // A press dragged after the first click: from the first end to where it is let go.
+      click(at(0.3, 0.3));
+      drag(at(0.5, 0.2), at(0.5, 0.1));
+      rerender();
+      expect(last().from).toEqual([expect.closeTo(0.3, 6), expect.closeTo(0.3, 6)]);
+      expect(last().to).toEqual([expect.closeTo(0.5, 6), expect.closeTo(0.1, 6)]);
+      expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+        ['valley_line', 'snapped', { covers: 'none', lineMode: 'free', ends: 'clicks' }],
+        ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'free', ends: 'clicks' }],
+      ]);
+    });
+
+    it('holds the other end to the steps with Shift, under the pointer as where the click puts it', () => {
+      drawn([line], 'line');
+      click(at(0.4, 0.2));
+      // Nearly straight down, Shift held: down, onto the line.
+      pointer('pointermove', at(0.41, 0.49), 1, 'mouse', overlay(), { shiftKey: true });
+      rerender();
+      const [x1, , x2] = ends(following());
+      expect(x2).toBeCloseTo(x1!, 6);
+      const shown = ends(following());
+      click(at(0.41, 0.49), { shiftKey: true });
+      expect(last()).toMatchObject({ from: [0.4, 0.2] });
+      expect(last().to).toEqual([expect.closeTo(0.4, 12), expect.closeTo(0.5, 12)]);
+      expect(ends(overlay().querySelector(`[data-annotation-id="${last().id}"] line`))).toEqual(
+        shown.map((value) => expect.closeTo(value, 6))
+      );
+      // Without Shift, where the pointer is.
+      click(at(0.3, 0.2));
+      click(at(0.5, 0.3));
+      expect(last().to).toEqual([expect.closeTo(0.5, 6), expect.closeTo(0.3, 6)]);
+      expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+        [
+          'valley_line',
+          'snapped',
+          { covers: 'none', lineMode: 'free', ends: 'clicks', angle: 'step' },
+        ],
+        ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'free', ends: 'clicks' }],
+      ]);
+    });
+
+    it('lets the first end go with a click on it again, with Escape, or with another tool', () => {
+      drawn([line], 'line');
+      click(at(0.4, 0.2));
+      click(at(0.4, 0.2));
+      expect([firstEnd(), pickProgress()]).toEqual([0, null]);
+      click(at(0.4, 0.2));
+      expect([escape(), firstEnd(), pickProgress(), following()]).toEqual([true, 0, null, null]);
+      expect(escape()).toBe(false);
+      click(at(0.4, 0.2));
+      tool('circle');
+      rerender();
+      expect(firstEnd()).toBe(0);
+      // The Line tool again: a click is a first end, not the other.
+      tool('line');
+      rerender();
+      click(at(0.3, 0.3));
+      expect([annotations().length, firstEnd()]).toEqual([1, 1]);
+      expect(tracked.trackDiagramAnnotationAdded).not.toHaveBeenCalled();
+    });
+
+    it('puts a line down with a tap at each end', () => {
+      drawn([line], 'line');
+      click(at(0.4, 0.2), {}, 'touch');
+      expect(firstEnd()).toBe(1);
+      click(at(0.4, 0.4), {}, 'touch');
+      expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.2, 6)]);
+      expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.4, 6)]);
+    });
   });
 
   it('lengthens a line along itself when Select drags its end with Shift', () => {
@@ -2257,7 +2377,7 @@ describe('the Line tool locating its line by Axiom 2 (implementation-plans/annot
     expect(pickProgress()).toEqual({ step: 'point-to-move', refusal: null });
     expect(state().diagramAnnotateTool).toBe('line');
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'axiom_2' }],
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'axiom_2', ends: 'drag' }],
     ]);
   });
 
@@ -2339,9 +2459,9 @@ describe('the Line tool locating its line by Axiom 2 (implementation-plans/annot
     expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.11, 6)]);
     expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.49, 6)]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'snapped', { covers: 'none', lineMode: 'axiom_2' }],
-      ['valley_line', 'free', { covers: 'none', lineMode: 'axiom_2' }],
-      ['valley_line', 'off', { covers: 'none', lineMode: 'axiom_2' }],
+      ['valley_line', 'snapped', { covers: 'none', lineMode: 'axiom_2', ends: 'drag' }],
+      ['valley_line', 'free', { covers: 'none', lineMode: 'axiom_2', ends: 'drag' }],
+      ['valley_line', 'off', { covers: 'none', lineMode: 'axiom_2', ends: 'drag' }],
     ]);
   });
 
@@ -2358,7 +2478,7 @@ describe('the Line tool locating its line by Axiom 2 (implementation-plans/annot
     expect(last().from).toEqual([expect.closeTo(0.2, 6), expect.closeTo(0.3, 6)]);
     expect(last().to).toEqual([expect.closeTo(0.6, 6), expect.closeTo(0.5, 6)]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'free' }],
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'free', ends: 'drag' }],
     ]);
   });
 

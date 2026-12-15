@@ -71,14 +71,7 @@ import {
   ZOOM_FRAME_ID,
 } from '../zoom/zoomModel';
 import { registerDiagramGestureCancel, registerDiagramViewCamera } from '../useDiagramShortcuts';
-import {
-  EDIT_PATH,
-  LINE_TOOL,
-  drawingKind,
-  drawingLook,
-  isPickTool,
-  type DrawingLook,
-} from './annotateTools';
+import { EDIT_PATH, drawingKind, drawingLook, isPickTool, type DrawingLook } from './annotateTools';
 import {
   placeOnGuide,
   placePoint,
@@ -271,8 +264,8 @@ type Gesture =
       opens?: PicturePoint | null;
       /** Where the pointer pressed, unsnapped: the line equal divisions clicked there divide (Revision 2). */
       pressed: PicturePoint;
-      /** A line put down along the line an Axiom 2 pick located: its ends land on it. */
-      guide?: GuidedDraw;
+      /** A line the Line tool puts down: its ends, by a drag or a click each — along a guide, an Axiom 2 pick located one. */
+      ends?: LineEnds;
     })
   /** `px` is one screen px in picture units as the press was made: what a transform box's handles were drawn at (Revision 3). */
   | (Press & {
@@ -296,16 +289,19 @@ type Gesture =
     });
 
 /**
- * A line drawn along a guide (implementation-plans/annotate-axiom-line-mode.md):
- * the guide, as the picture draws it; whether the gesture's start is the
- * first end a click put down before it, rather than where this press landed;
- * and where this press landed on the guide, which a click puts the other end
- * on.
+ * A line the Line tool puts down, its ends by a drag or by a click each
+ * (implementation-plans/annotate-axiom-line-mode.md, annotate-angle-steps.md):
+ * the line they go along, as the picture draws it, when an Axiom 2 pick
+ * located one; whether the gesture's start is the first end a click put down
+ * before it, rather than where this press landed; and where a click puts
+ * the end it is for — where this press landed, on the guide along one, or,
+ * the first end down, the line's other end from it, as a drag there would
+ * put it.
  */
-interface GuidedDraw {
-  along: DrawnGuide;
+interface LineEnds {
+  along: DrawnGuide | null;
   armed: boolean;
-  landed: PlacedPoint;
+  landed: PlacedInHand;
 }
 
 /**
@@ -979,13 +975,36 @@ export function useAnnotateCanvas({
    * With ⌘ (Ctrl) held (`free`), where the pointer is. Edit Path's nodes and
    * handles never snap.
    */
+  /**
+   * Where a drawn mark's end goes from `start`, the pointer at `at`: a line's,
+   * Shift held, on the steps from its start or straight on along a line there
+   * (`angleSteps.ts`); else where its kind's end goes — a point kind's one
+   * place, anything else's `to` — snapped if it snaps.
+   */
+  const endFrom = useCallback(
+    (
+      kind: DiagramAnnotationKind,
+      start: PicturePoint,
+      at: PicturePoint,
+      free: boolean,
+      shift: boolean
+    ): PlacedInHand => {
+      if (shift && takesAngleSteps(kind)) return steppedEnd(snapContext(), start, at, { free });
+      return snapsEnd(kind, isPointKind(kind) ? 'from' : 'to')
+        ? placePoint(snapContext(), at, { free })
+        : { at, target: null };
+    },
+    [snapContext]
+  );
+
   const placeInHand = useCallback(
     (current: Gesture, at: PicturePoint, free: boolean, shift = false): PlacedInHand => {
       const loose = { at, target: null };
       switch (current.mode) {
         case 'draw':
           // A line along a guide: its end on the guide, snapped to what lies on it.
-          if (current.guide) return placeOnGuide(snapContext(), current.guide.along, at, { free });
+          if (current.ends?.along)
+            return placeOnGuide(snapContext(), current.ends.along, at, { free });
           if (current.kind === 'circle') return loose;
           // A right angle's drag says which way it opens from its corner: a point along that way.
           if (isCornerKind(current.kind)) {
@@ -1002,13 +1021,8 @@ export function useAnnotateCanvas({
               );
             return { at: along(current.start, opens), target: null };
           }
-          // Shift holds a line to the steps from where it began, or straight on along a line there (`angleSteps.ts`).
-          if (shift && takesAngleSteps(current.kind))
-            return steppedEnd(snapContext(), current.start, at, { free });
-          // The end a drag puts down: a point kind's one place, anything else's `to`.
-          return snapsEnd(current.kind, isPointKind(current.kind) ? 'from' : 'to')
-            ? placePoint(snapContext(), at, { free })
-            : loose;
+          // The end a drag puts down: a line's, Shift held, on the steps from where it began.
+          return endFrom(current.kind, current.start, at, free, shift);
         case 'move': {
           const { grip, original } = current;
           // Shift holds a line's end to the steps from its other end, the line's own way among them (`angleSteps.ts`).
@@ -1067,7 +1081,7 @@ export function useAnnotateCanvas({
           return loose;
       }
     },
-    [snapContext, layout]
+    [snapContext, layout, endFrom]
   );
 
   /**
@@ -1195,16 +1209,22 @@ export function useAnnotateCanvas({
         // the rail holds its tool: Select is in hand there, `useAnnotateToolInHand`.)
         if (readOnly || (kind === 'zoom' && step.zoom)) return;
         const free = isPrimaryModifier(event);
-        // Along the line an Axiom 2 pick located: from the first end a click put down, else where the press lands on it.
+        // The Line tool's ends: along the line an Axiom 2 pick located, if one stands, and from the first end a click
+        // put down, if one did. Where the press lands: on the guide, or — the first end down — as the line's other end.
         const standing = picker.standing();
-        const guide: GuidedDraw | null = standing && {
+        const first = standing?.end ?? null;
+        const ends: LineEnds | null = standing && {
           along: standing.guide,
-          armed: standing.end !== null,
-          landed: placeOnGuide(snapContext(), standing.guide, at, { free }),
+          armed: first !== null,
+          landed: standing.guide
+            ? placeOnGuide(snapContext(), standing.guide, at, { free })
+            : first
+              ? endFrom(kind, first.at, at, free, event.shiftKey)
+              : placePoint(snapContext(), at, { free }),
         };
         // A right angle's corner, and the way a click opens it when the press is in a right angle.
-        const start = guide
-          ? { ...(standing?.end ?? guide.landed), opens: null }
+        const start = ends
+          ? { ...(first ?? ends.landed), opens: null }
           : isCornerKind(kind)
             ? placeRightAngle(snapContext(), at, { free })
             : {
@@ -1222,17 +1242,17 @@ export function useAnnotateCanvas({
           },
           start: start.at,
           startTarget: start.target,
-          free: standing?.end ? standing.end.free : free,
+          free: first ? first.free : free,
           opens: start.opens,
           pressed: at,
-          ...(guide ? { guide } : {}),
+          ...(ends ? { ends } : {}),
           ...press,
         };
         showLineHover(null);
         // The line from the first end follows the drag now, not the pointer's hover.
-        if (guide) picker.hover(null, false);
+        if (ends) picker.hover(null, false);
         // Where the press landed, at once: a finger sees it before its slop — and a right angle, the mark a click puts down.
-        showSnap(guide?.armed ? [start.target, guide.landed.target] : [start.target]);
+        showSnap(ends?.armed ? [start.target, ends.landed.target] : [start.target]);
         showRightAngle(
           isCornerKind(kind) && layout ? clickPreview(start, layout.pictureFrame, free) : null
         );
@@ -1322,6 +1342,7 @@ export function useAnnotateCanvas({
       showLineHover,
       clickPreview,
       anchorPick,
+      endFrom,
       step,
       frameOutline,
     ]
@@ -1495,6 +1516,12 @@ export function useAnnotateCanvas({
         showRightAngle(start && layout ? clickPreview(start, layout.pictureFrame, free) : null);
         return;
       }
+      // A line drawn freely, its first end down: the line from it to where a click here would put the other end.
+      const first = kind !== null ? picker.standing()?.end : null;
+      if (first && kind !== null) {
+        picker.hoverOtherEnd(at ? endFrom(kind, first.at, at, free, input.shiftKey) : null);
+        return;
+      }
       showSnap([at ? placePoint(snapContext(), at, { free }).target : null]);
     },
     [
@@ -1518,6 +1545,7 @@ export function useAnnotateCanvas({
       anchorPick,
       transformHoverAt,
       handlesInHand,
+      endFrom,
     ]
   );
 
@@ -1867,21 +1895,22 @@ export function useAnnotateCanvas({
       }
       if (current.mode === 'draw') {
         const point = isPointKind(current.kind) && current.kind !== 'circle';
-        const { guide } = current;
+        const { ends } = current;
         // A line or an arrow is drawn by a drag; a sign or a label is put down
         // by a click; a right angle or a callout by either, a click putting a
-        // callout's box beside its point. A line along a guide by either too: a
-        // click puts its first end down, and the next its other.
-        if (!placedByClick(current.kind) && !current.moved && !guide) return;
+        // callout's box beside its point. The Line tool's line by either too:
+        // a click puts its first end down, and the next its other.
+        if (!placedByClick(current.kind) && !current.moved && !ends) return;
         // A click puts a point where its press showed it: a hand or a finger
         // drifting within its slop before it lifts has not moved it. A
         // callout clicked ends where it began, so its box goes beside its
         // point, however far the press snapped from the pointer; a right
-        // angle clicked opens the way its press found. A click along a guide
-        // puts the other end where it landed on the guide.
+        // angle clicked opens the way its press found. A click with the Line
+        // tool puts its end where the press landed: on the guide, or the
+        // line's other end, its way held to Shift's steps as a drag's is.
         const placed: PlacedInHand =
-          !current.moved && guide
-            ? guide.landed
+          !current.moved && ends
+            ? ends.landed
             : !current.moved && !isCornerKind(current.kind)
               ? { at: current.start, target: current.startTarget }
               : placeInHand(
@@ -1902,9 +1931,9 @@ export function useAnnotateCanvas({
           calloutText
         );
         if (isDegenerate(annotation, MIN_ANNOTATION_LENGTH)) {
-          // Along a guide, a click is an end: the first put down, or — on the first again — let go.
-          if (guide?.armed) picker.unpick();
-          else if (guide)
+          // The Line tool's click is an end: the first put down, or — on the first again — let go.
+          if (ends?.armed) picker.unpick();
+          else if (ends)
             picker.arm({ at: current.start, target: current.startTarget, free: current.free });
           return;
         }
@@ -1917,8 +1946,8 @@ export function useAnnotateCanvas({
           { select: annotation.id, loadId }
         );
         if (!added) return;
-        // A line along a guide is drawn: the Axiom 2 picks start again.
-        if (guide) picker.reset();
+        // The Line tool's line is drawn: its first end let go, and Axiom 2's picks start again.
+        if (ends) picker.reset();
         // The step is an enlarge source now, or x-rayed: an older flat capture gets its faces, in the same undo step
         // (Revision 2; Revision 3, R3-18a A).
         if (area || xray) void store.giveDiagramStepPaperFaces(step.id);
@@ -1933,14 +1962,20 @@ export function useAnnotateCanvas({
           snapped,
         });
         // A solid line's colour, by name (17a), a label's options (17b), how much of the picture's lines a line lies
-        // along, which it leaves out under it, and how Shift held a line's way; no other mark sends any.
+        // along, which it leaves out under it, how the Line tool put a line down, and how Shift held its way; no
+        // other mark sends any.
         const detail = {
           ...annotationEventDetail(annotation),
           ...(hidesLinesUnder(annotation)
             ? { covers: markLineCover(annotation, step, assets, style) }
             : {}),
-          // How a line drawn with the Line tool was located: freely, or along an Axiom 2 guide.
-          ...(tool === LINE_TOOL ? { lineMode: lineModeName(guide ? 'axiom-2' : 'free') } : {}),
+          // A line the Line tool drew: located freely or along an Axiom 2 guide, its ends by a drag or a click each.
+          ...(ends
+            ? {
+                lineMode: lineModeName(ends.along ? 'axiom-2' : 'free'),
+                ends: ends.armed ? ('clicks' as const) : ('drag' as const),
+              }
+            : {}),
           ...(placed.way ? { angle: lineAngleOf(placed.way) } : {}),
         };
         if (Object.keys(detail).length > 0) trackDiagramAnnotationAdded(eventKind, how, detail);
@@ -2018,7 +2053,6 @@ export function useAnnotateCanvas({
       camera,
       layDivisions,
       picker,
-      tool,
     ]
   );
 

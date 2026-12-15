@@ -379,6 +379,13 @@ export type DiagramAnnotationSnap = 'snapped' | 'free' | 'off' | 'nothing_near' 
 export type DiagramLineAngle = 'step' | 'straight_on';
 
 /**
+ * How the Line tool's ends were put down (implementation-plans/annotate-angle-steps.md):
+ * by one drag from end to end, or the first by a click, the line following
+ * the pointer from it to the second. Absent for every other mark.
+ */
+export type DiagramLineEnds = 'drag' | 'clicks';
+
+/**
  * How equal divisions were laid (Revision 2, ED1): dragged from one end of a
  * line to the other, or put on a line of the picture or a drawn one with a
  * click, which divides it whole.
