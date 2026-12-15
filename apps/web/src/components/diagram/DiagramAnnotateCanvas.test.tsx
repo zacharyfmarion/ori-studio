@@ -17,7 +17,7 @@ import {
   ptInPictureUnits,
 } from '../../diagram/annotate/canvasInk';
 import { DIAGRAM_DIVISIONS_INK } from '../../lib/stepDiagram/diagramInk';
-import { setToolNotice, toolNotice } from '../../diagram/annotate/pickProgress';
+import { pickProgress, setToolNotice, toolNotice } from '../../diagram/annotate/pickProgress';
 import i18n from '../../i18n';
 import { preloadLocale } from '../../test/preloadLocale';
 import { nearestPathPoint, pathNodesOf } from '../../diagram/annotate/annotationPath';
@@ -141,8 +141,13 @@ let frames: ReturnType<typeof watchFrames> | null = null;
 beforeEach(() => {
   useWorkspaceStore.setState(initialState, true);
   frames = watchFrames(useWorkspaceStore.subscribe);
-  // The Line tool draws a valley line unless a test picks another type, a solid one in the style's ink.
-  useSettingsStore.setState({ diagramAnnotateLineType: 'valley', diagramAnnotateLineColor: null });
+  // The Line tool draws a valley line unless a test picks another type, a solid one in the style's ink, where it is
+  // dragged unless a test locates it by Axiom 2.
+  useSettingsStore.setState({
+    diagramAnnotateLineType: 'valley',
+    diagramAnnotateLineColor: null,
+    diagramAnnotateLineMode: 'free',
+  });
   // A label is put down in today's look unless a test chooses a Text Style (17b).
   useSettingsStore.setState({
     diagramAnnotateTextStyle: { color: null, bold: false, halo: false, sizePt: null },
@@ -486,9 +491,9 @@ describe('DiagramAnnotateCanvas', () => {
     expect(Object.hasOwn(annotations()[0]!, 'color')).toBe(false);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
       // An upload has no lines to lie along: nothing is hidden under any of them.
-      ['solid_line', 'nothing_near', { color: 'ink', covers: 'none' }],
-      ['solid_line', 'nothing_near', { color: 'green', covers: 'none' }],
-      ['solid_line', 'nothing_near', { color: 'custom', covers: 'none' }],
+      ['solid_line', 'nothing_near', { color: 'ink', covers: 'none', lineMode: 'free' }],
+      ['solid_line', 'nothing_near', { color: 'green', covers: 'none', lineMode: 'free' }],
+      ['solid_line', 'nothing_near', { color: 'custom', covers: 'none', lineMode: 'free' }],
     ]);
     // Another type of line takes no colour, whatever the select says.
     act(() => useSettingsStore.getState().setDiagramAnnotateLineType('valley'));
@@ -497,7 +502,7 @@ describe('DiagramAnnotateCanvas', () => {
     expect(tracked.trackDiagramAnnotationAdded.mock.calls.at(-1)).toEqual([
       'valley_line',
       'nothing_near',
-      { covers: 'none' },
+      { covers: 'none', lineMode: 'free' },
     ]);
   });
 
@@ -1412,7 +1417,7 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     expect(last()).toMatchObject({ kind: 'valley-line', from: [0.3, 0.4], to: [0.6, 0.4] });
     expect(targets()).toEqual([]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'snapped', { covers: 'none' }],
+      ['valley_line', 'snapped', { covers: 'none', lineMode: 'free' }],
     ]);
   });
 
@@ -1501,7 +1506,7 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     click(at(0.605, 0.505));
     expect(last().from).toEqual([expect.closeTo(0.605, 6), expect.closeTo(0.505, 6)]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'free', { covers: 'none' }],
+      ['valley_line', 'free', { covers: 'none', lineMode: 'free' }],
       ['circle', 'off'],
     ]);
   });
@@ -2121,6 +2126,200 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
     const mark = annotations().find((annotation) => annotation.kind === 'angle-mark')!;
     expect(mark.from).toEqual([0.5, 0.9]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['angle_mark', 'snapped']]);
+  });
+});
+
+describe('the Line tool locating its line by Axiom 2 (implementation-plans/annotate-axiom-line-mode.md)', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotateLineType: 'valley',
+      diagramAnnotateLineMode: 'axiom-2',
+    });
+  });
+
+  /** The step with these annotations, and the Line tool in hand. */
+  function drawn(list: KnownDiagramAnnotation[] = []) {
+    const stepId = mount();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
+      state().selectDiagramAnnotation(null);
+      state().setDiagramAnnotateTool('line');
+    });
+    rerender();
+    return stepId;
+  }
+  const click = (point: [number, number], init: PressInit = {}) => {
+    pointer('pointerdown', point, 1, 'mouse', overlay(), init);
+    pointer('pointerup', point, 1, 'mouse', overlay(), init);
+    rerender();
+  };
+  const picked = () => [...overlay().querySelectorAll('[data-pick-point]')];
+  const guide = () => overlay().querySelector('[data-pick-guide] line');
+  const attribute = (element: Element, name: string) => Number(element.getAttribute(name));
+  /** The point (0.2, 0.3) onto (0.6, 0.3): the line x = 0.4, upright through the picture. */
+  const locate = () => {
+    click(at(0.2, 0.3));
+    click(at(0.6, 0.3));
+  };
+  const last = () => annotations().at(-1)!;
+  const escape = () => {
+    let taken = false;
+    act(() => {
+      taken = gestures.cancel!();
+    });
+    rerender();
+    return taken;
+  };
+
+  it('takes the point to move and where it lands, shows the line that folds one onto the other, and draws the crease dragged along it, as one undo step', () => {
+    drawn();
+    const past = state().diagramHistory.past.length;
+    click(at(0.2, 0.3));
+    expect(picked()).toHaveLength(1);
+    expect(guide()).toBeNull();
+    // Where it would land, under the pointer: the line it would make there, before the click.
+    pointer('pointermove', at(0.6, 0.3));
+    rerender();
+    expect(guide()).not.toBeNull();
+    click(at(0.6, 0.3));
+    expect(annotations()).toEqual([]);
+    const [from, onto] = picked() as [Element, Element];
+    expect(picked()).toHaveLength(2);
+    // Upright, halfway between them, and past the picture both ways: a line, not a segment.
+    const line = guide()!;
+    expect(attribute(line, 'x1')).toBeCloseTo(attribute(line, 'x2'), 6);
+    expect(attribute(line, 'x1')).toBeCloseTo(
+      (attribute(from, 'cx') + attribute(onto, 'cx')) / 2,
+      6
+    );
+    expect(Math.abs(attribute(line, 'y2') - attribute(line, 'y1'))).toBeGreaterThan(0.75 * 1000);
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+    // The crease's ends where the drag starts and stops, each on the line.
+    drag(at(0.41, 0.1), at(0.39, 0.6));
+    rerender();
+    expect(annotations()).toHaveLength(1);
+    expect(last().kind).toBe('valley-line');
+    expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.1, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.6, 6)]);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    // Drawn: the picks dropped for the next line, the tool still in hand.
+    expect(picked()).toHaveLength(0);
+    expect(guide()).toBeNull();
+    expect(pickProgress()).toEqual({ step: 'point-to-move', refusal: null });
+    expect(state().diagramAnnotateTool).toBe('line');
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'axiom_2' }],
+    ]);
+  });
+
+  it('puts the ends down with two clicks: the first stays down, the crease following the pointer along the line to the second', () => {
+    drawn();
+    locate();
+    click(at(0.41, 0.1));
+    expect(annotations()).toEqual([]);
+    expect(picked()).toHaveLength(3);
+    expect(pickProgress()).toEqual({ step: 'other-end', refusal: null });
+    pointer('pointermove', at(0.39, 0.6));
+    rerender();
+    expect(overlay().querySelector('[data-annotation-id="annotation-pick-line"]')).not.toBeNull();
+    click(at(0.39, 0.6));
+    expect(annotations()).toHaveLength(1);
+    expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.1, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.6, 6)]);
+    expect(picked()).toHaveLength(0);
+    expect(overlay().querySelector('[data-annotation-id="annotation-pick-line"]')).toBeNull();
+  });
+
+  it('takes the first end back with a click on it, the line still standing', () => {
+    drawn();
+    locate();
+    click(at(0.41, 0.1));
+    expect(picked()).toHaveLength(3);
+    click(at(0.41, 0.1));
+    expect(annotations()).toEqual([]);
+    expect(picked()).toHaveLength(2);
+    expect(guide()).not.toBeNull();
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+  });
+
+  it('refuses where the point would land on itself, and keeps the point to move', () => {
+    drawn();
+    click(at(0.2, 0.3));
+    click(at(0.2, 0.3));
+    expect(picked()).toHaveLength(1);
+    expect(guide()).toBeNull();
+    expect(pickProgress()).toEqual({ step: 'land', refusal: 'same-point' });
+    click(at(0.6, 0.3));
+    expect(guide()).not.toBeNull();
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+  });
+
+  it('takes back with Escape the first end, where it lands, then the point to move, and goes on to the ladder once none is left', () => {
+    drawn();
+    locate();
+    click(at(0.41, 0.1));
+    expect([escape(), picked().length, guide() !== null]).toEqual([true, 2, true]);
+    expect([escape(), picked().length, guide() !== null]).toEqual([true, 1, false]);
+    expect([escape(), picked().length]).toEqual([true, 0]);
+    expect(escape()).toBe(false);
+    expect(state().diagramAnnotateTool).toBe('line');
+    expect(annotations()).toEqual([]);
+  });
+
+  it('lands each end on a target along the line, reached from the pointer’s foot on it; with ⌘ or Snap off, on the foot', () => {
+    // A circle on the line, and a line drawn across it at (0.4, 0.5).
+    drawn([
+      { id: 'c', kind: 'circle', from: [0.4, 0.1], to: [0.4, 0.1] },
+      { id: 'l', kind: 'mountain-line', from: [0.3, 0.5], to: [0.5, 0.5] },
+    ]);
+    locate();
+    drag(at(0.405, 0.11), at(0.41, 0.49));
+    rerender();
+    expect(last().from).toEqual([0.4, 0.1]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 9), expect.closeTo(0.5, 9)]);
+    locate();
+    drag(at(0.405, 0.11), at(0.41, 0.49), 1, 'mouse', overlay(), { free: true });
+    rerender();
+    expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.11, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.49, 6)]);
+    act(() => useSettingsStore.getState().setDiagramAnnotateSnap(false));
+    rerender();
+    locate();
+    drag(at(0.405, 0.11), at(0.41, 0.49));
+    rerender();
+    expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.11, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.49, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'snapped', { covers: 'none', lineMode: 'axiom_2' }],
+      ['valley_line', 'free', { covers: 'none', lineMode: 'axiom_2' }],
+      ['valley_line', 'off', { covers: 'none', lineMode: 'axiom_2' }],
+    ]);
+  });
+
+  it('drops its picks when the tool window goes back to Free line, and draws where it is dragged again', () => {
+    drawn();
+    locate();
+    expect(picked()).toHaveLength(2);
+    act(() => useSettingsStore.getState().setDiagramAnnotateLineMode('free'));
+    rerender();
+    expect(picked()).toHaveLength(0);
+    expect(guide()).toBeNull();
+    expect(pickProgress()).toBeNull();
+    drag(at(0.2, 0.3), at(0.6, 0.5));
+    expect(last().from).toEqual([expect.closeTo(0.2, 6), expect.closeTo(0.3, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.6, 6), expect.closeTo(0.5, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'free' }],
+    ]);
+  });
+
+  it('picks nothing on a step it cannot change', () => {
+    drawn();
+    rerender(true);
+    click(at(0.2, 0.3));
+    expect(picked()).toHaveLength(0);
   });
 });
 

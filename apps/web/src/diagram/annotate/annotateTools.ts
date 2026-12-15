@@ -22,6 +22,7 @@ import {
 } from './lineTypes';
 import type { PickProgress, ToolNotice } from './pickProgress';
 import type { CircleDrawingMode } from './circleDrawing';
+import type { DiagramLineMode } from './lineMode';
 import type { DiagramStarFill } from './starFill';
 
 /**
@@ -519,11 +520,20 @@ export function annotateToolLabel(t: TFunction, tool: AnnotateTool): string {
   return annotationKindLabel(t, tool);
 }
 
+/**
+ * Whether the Line tool is in hand locating its line by Axiom 2 (implementation-plans/annotate-axiom-line-mode.md):
+ * its presses are picks before they are ends, as a pick tool's are.
+ */
+export function locatesByAxiom(tool: AnnotateTool, lineMode: DiagramLineMode): boolean {
+  return tool === LINE_TOOL && lineMode === 'axiom-2';
+}
+
 /** What a tool does, in a line: the tool window says it under the tool's name, and the rail's tooltip after it. */
 export function annotateToolHelp(
   t: TFunction,
   tool: AnnotateTool,
-  circleMode: CircleDrawingMode = 'bounds'
+  circleMode: CircleDrawingMode = 'bounds',
+  lineMode: DiagramLineMode = 'free'
 ): string {
   if (tool === null) {
     return t(
@@ -562,7 +572,12 @@ export function annotateToolHelp(
         'Drag from where the paper starts to where it goes. Shape it with Edit Path.'
       );
     case LINE_TOOL:
-      return t('panels:diagram.annotate.lineHelp', 'Drag along the crease.');
+      return lineMode === 'axiom-2'
+        ? t(
+            'panels:diagram.annotate.lineAxiom2Help',
+            'Click the point to move and where it lands, then drag along the line that folds it there.'
+          )
+        : t('panels:diagram.annotate.lineHelp', 'Drag along the crease.');
     case ANGLE_BISECTOR:
       return t(
         'panels:diagram.annotate.bisectorHelp',
@@ -723,8 +738,8 @@ export interface AnnotateToolHint {
 /**
  * The tool window for `tool`. Edit Path says what it can do to the selected
  * annotation, by its kind (null for none selected). A pick tool says what its
- * next press is for; a drawing tool, what its last press could not do, when
- * it set a `notice`. None for Select, where Annotate rests, as Edit's Box
+ * next press is for, as the Line tool does locating its line by Axiom 2; a
+ * drawing tool, what its last press could not do, when it set a `notice`. None for Select, where Annotate rests, as Edit's Box
  * Select and the Simulator's orbit have none: up whenever Annotate is open,
  * it would lie over the Step pane's last fields.
  */
@@ -735,29 +750,32 @@ export function annotateToolHint(
   host: AnnotateToolHost,
   progress: PickProgress | null = null,
   notice: ToolNotice | null = null,
-  circleMode: CircleDrawingMode = 'bounds'
+  circleMode: CircleDrawingMode = 'bounds',
+  lineMode: DiagramLineMode = 'free'
 ): AnnotateToolHint | null {
   if (tool === null) return null;
   let instructions: string;
   if (tool === EDIT_PATH) instructions = editPathHelp(t, selected);
-  else if (isPickTool(tool) && progress) instructions = pickHelp(t, progress);
+  else if ((isPickTool(tool) || locatesByAxiom(tool, lineMode)) && progress)
+    instructions = pickHelp(t, progress);
   else if (notice !== null && notice.tool === tool) instructions = noticeHelp(t, notice);
   else if (
     host.coarse &&
     (tool === 'label' || tool === 'callout' || tool === 'divisions' || tool === 'x-ray')
   ) {
     instructions = textHelpOnTouch(t, tool, circleMode);
-  } else instructions = annotateToolHelp(t, tool, circleMode);
+  } else instructions = annotateToolHelp(t, tool, circleMode, lineMode);
   return {
     title: annotateToolLabel(t, tool),
     instructions,
-    modifiers: host.coarse ? [] : annotateToolModifiers(t, tool, host),
+    modifiers: host.coarse ? [] : annotateToolModifiers(t, tool, host, lineMode),
   };
 }
 
 /**
- * What a pick tool's next press is for (15b), and — when its last sequence
- * drew nothing — why, first.
+ * What a pick tool's next press is for (15b), or the Line tool's locating its
+ * line by Axiom 2 — in Fold's words for the same picks — and, when its last
+ * press picked or drew nothing, why, first.
  */
 function pickHelp(t: TFunction, { step, refusal }: PickProgress): string {
   const next = (() => {
@@ -795,6 +813,17 @@ function pickHelp(t: TFunction, { step, refusal }: PickProgress): string {
         return t('panels:diagram.annotate.markVertex', 'Click the angle’s vertex.');
       case 'other-arm':
         return t('panels:diagram.annotate.markOtherArm', 'Click a point on the other arm.');
+      case 'point-to-move':
+        return t('tools:fold.steps.pointToMove', 'Click the point to move.');
+      case 'land':
+        return t('tools:fold.steps.axiom2Land', 'Click where it should land.');
+      case 'ends':
+        return t(
+          'panels:diagram.annotate.axiomEnds',
+          'Drag along the line from one end of the crease to the other, or click each end.'
+        );
+      case 'other-end':
+        return t('tools:fold.steps.freeEnd', 'Click where it ends.');
     }
   })();
   if (refusal === null) return next;
@@ -809,6 +838,8 @@ function pickHelp(t: TFunction, { step, refusal }: PickProgress): string {
         );
       case 'no-length':
         return t('panels:diagram.annotate.refusedNoLength', 'It would have no length.');
+      case 'same-point':
+        return t('panels:diagram.annotate.refusedSamePoint', 'It would land on itself.');
     }
   })();
   return `${why} ${next}`;
@@ -894,7 +925,8 @@ function textHelpOnTouch(
 function annotateToolModifiers(
   t: TFunction,
   tool: Exclude<AnnotateTool, null>,
-  { primary, alt }: AnnotateToolHost
+  { primary, alt }: AnnotateToolHost,
+  lineMode: DiagramLineMode
 ): string[] {
   switch (tool) {
     case EDIT_PATH:
@@ -911,14 +943,21 @@ function annotateToolModifiers(
         ),
       ];
     case LINE_TOOL:
+      // Locating its line by Axiom 2, ⌘ puts a point down anywhere, and an end anywhere along the line.
       return [
-        t(
-          'panels:diagram.annotate.endsFreeKey',
-          'Hold {{modifier}} to put an end down anywhere, without snapping.',
-          {
-            modifier: primary,
-          }
-        ),
+        lineMode === 'axiom-2'
+          ? t(
+              'panels:diagram.annotate.axiomFreeKey',
+              'Hold {{modifier}} to put a point down anywhere, or an end anywhere along the line, without snapping.',
+              { modifier: primary }
+            )
+          : t(
+              'panels:diagram.annotate.endsFreeKey',
+              'Hold {{modifier}} to put an end down anywhere, without snapping.',
+              {
+                modifier: primary,
+              }
+            ),
       ];
     case ANGLE_BISECTOR:
     case 'angle-mark':

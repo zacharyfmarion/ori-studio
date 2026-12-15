@@ -41,7 +41,7 @@ import { diagramPaperStyle, diagramScenePaintStyle } from '../pictures/diagramPa
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { stepDiagramToPicture } from '../pictures/paintStepDiagram';
 import { storedScene } from '../pictures/storedScene';
-import type { PicturePoint } from './annotationModel';
+import type { AnnotationReach, PicturePoint } from './annotationModel';
 
 /** What a step's picture is, as far as its points and angles go. */
 export type PictureGeometryKind =
@@ -458,6 +458,94 @@ export function alongLine(line: IndexedSegment, other: IndexedSegment): boolean 
 /** Shortest distance from a point to a segment, in picture units. */
 export function distanceTo([x, y]: PicturePoint, segment: IndexedSegment): number {
   return distanceToSegment(x, y, segment.a, segment.b);
+}
+
+/**
+ * A line without ends, as an axiom gives one: through `at`, running both ways
+ * along `along`, which has a length but no say in it. The Line tool's Axiom 2
+ * mode puts a line's ends down along one (implementation-plans/
+ * annotate-axiom-line-mode.md).
+ */
+export interface GuideLine {
+  at: PicturePoint;
+  along: PicturePoint;
+}
+
+/** How far along `guide` the foot of `point` is, in lengths of its `along` from its `at`. */
+function guideParameter({ at, along }: GuideLine, [x, y]: PicturePoint): number {
+  return ((x - at[0]) * along[0] + (y - at[1]) * along[1]) / (along[0] ** 2 + along[1] ** 2);
+}
+
+function onGuideAt({ at, along }: GuideLine, t: number): PicturePoint {
+  return [at[0] + t * along[0], at[1] + t * along[1]];
+}
+
+/** The point of `guide` nearest `point`: the foot of the square dropped from it. */
+export function footOnGuide(guide: GuideLine, point: PicturePoint): PicturePoint {
+  return onGuideAt(guide, guideParameter(guide, point));
+}
+
+/** How far `point` is from `guide`, in picture units. */
+export function distanceToGuide({ at, along }: GuideLine, [x, y]: PicturePoint): number {
+  return Math.abs((x - at[0]) * along[1] - (y - at[1]) * along[0]) / Math.hypot(along[0], along[1]);
+}
+
+/**
+ * The point of `guide` nearest `point` that lies within `reach`: its foot,
+ * else the end of the guide's run across the box nearer it — so an end put
+ * down along the guide stays on it, where the model would carry it square into
+ * the box. The foot where the guide misses the box.
+ */
+export function footWithin(
+  guide: GuideLine,
+  point: PicturePoint,
+  { min, max }: AnnotationReach
+): PicturePoint {
+  const t = guideParameter(guide, point);
+  let low = -Infinity;
+  let high = Infinity;
+  for (const axis of [0, 1] as const) {
+    const at = guide.at[axis];
+    const along = guide.along[axis];
+    if (along === 0) {
+      if (at < min[axis] || at > max[axis]) return onGuideAt(guide, t);
+      continue;
+    }
+    const first = (min[axis] - at) / along;
+    const second = (max[axis] - at) / along;
+    low = Math.max(low, Math.min(first, second));
+    high = Math.min(high, Math.max(first, second));
+  }
+  if (!(low <= high)) return onGuideAt(guide, t);
+  return onGuideAt(guide, Math.min(high, Math.max(low, t)));
+}
+
+/**
+ * Where `guide` crosses `segment`, or null where it misses it or runs
+ * parallel to it. A segment whose two ends both lie within `along` of the
+ * guide runs along it, as {@link segmentCrossing} reads one: its ends are
+ * points on the guide, and its crossing would land anywhere along it.
+ */
+export function guideCrossing(
+  guide: GuideLine,
+  segment: IndexedSegment,
+  along: number = PICTURE_POINT_EPSILON
+): PicturePoint | null {
+  const [rx, ry] = guide.along;
+  const sx = segment.b.x - segment.a.x;
+  const sy = segment.b.y - segment.a.y;
+  const denominator = rx * sy - ry * sx;
+  if (Math.abs(denominator) <= 1e-12 * Math.hypot(rx, ry) * Math.hypot(sx, sy)) return null;
+  if (
+    distanceToGuide(guide, [segment.a.x, segment.a.y]) <= along &&
+    distanceToGuide(guide, [segment.b.x, segment.b.y]) <= along
+  )
+    return null;
+  const qx = segment.a.x - guide.at[0];
+  const qy = segment.a.y - guide.at[1];
+  const u = (qx * ry - qy * rx) / denominator;
+  if (u < 0 || u > 1) return null;
+  return [segment.a.x + u * sx, segment.a.y + u * sy];
 }
 
 /**

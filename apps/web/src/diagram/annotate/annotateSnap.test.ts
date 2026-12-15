@@ -5,6 +5,7 @@ import {
   CP_DEFAULT_SNAP_RADIUS,
 } from '../../lib/cpSnapRadiusSetting';
 import {
+  placeOnGuide,
   placePoint,
   snapOutcome,
   snapRadiusCss,
@@ -16,6 +17,7 @@ import {
 import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
 import { ANNOTATION_KINDS } from './annotationModel';
 import { annotation, uploadStep } from './pictureSnap.fixtures';
+import { pointOntoPointLine } from './pointOntoPoint';
 
 describe('the snap radius (decision 10)', () => {
   it('is Edit’s setting as Edit reaches at 100%, in CSS px: 14.7 for a mouse, 22 for a finger', () => {
@@ -121,6 +123,53 @@ describe('placePoint', () => {
       placePoint(context({ enabled: false }), [0.61, 0.21], { free: false }).target
     ).toBeNull();
     expect(placePoint(context(), [0.61, 0.21], { free: false, ignore: line.id }).target).toBeNull();
+  });
+});
+
+describe('placeOnGuide', () => {
+  // On an upload, a line across it: the guide x + y = 0.5 crosses it at (0.3, 0.2).
+  const line = annotation({ kind: 'valley-line', from: [0, 0.2], to: [1, 0.2] });
+  const upload = uploadStep();
+  const guide = pointOntoPointLine([0, 0], [0.5, 0.5])!;
+  const context = (overrides: Partial<SnapContext> = {}): SnapContext => ({
+    step: upload.step,
+    assets: upload.assets,
+    annotations: [line],
+    enabled: true,
+    radius: 0.05,
+    style: DEFAULT_DIAGRAM_STYLE,
+    ...overrides,
+  });
+  const near = ([x, y]: [number, number]) => [expect.closeTo(x, 9), expect.closeTo(y, 9)];
+
+  it('lands an end on the nearest target on the line, else on the pointer’s foot on it', () => {
+    expect(placeOnGuide(context(), guide, [0.33, 0.21], { free: false })).toEqual({
+      at: near([0.3, 0.2]),
+      target: { at: near([0.3, 0.2]), kind: 'crossing' },
+    });
+    // Nothing on the line near the foot: the foot, on the line however far off it the pointer was.
+    expect(placeOnGuide(context(), guide, [0.3, 0.6], { free: false })).toEqual({
+      at: near([0.1, 0.4]),
+      target: null,
+    });
+  });
+
+  it('lands on the foot with ⌘ held or the switch off', () => {
+    expect(placeOnGuide(context(), guide, [0.33, 0.21], { free: true })).toEqual({
+      at: near([0.31, 0.19]),
+      target: null,
+    });
+    expect(placeOnGuide(context({ enabled: false }), guide, [0.33, 0.21], { free: false })).toEqual(
+      { at: near([0.31, 0.19]), target: null }
+    );
+  });
+
+  it('keeps the foot within the step’s reach, on the line', () => {
+    const reach = { min: [-1, -1] as [number, number], max: [1, 1] as [number, number] };
+    expect(placeOnGuide(context(), guide, [3, -2], { free: true, reach })).toEqual({
+      at: near([1, -0.5]),
+      target: null,
+    });
   });
 });
 

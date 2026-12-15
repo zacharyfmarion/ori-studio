@@ -23,6 +23,7 @@ import type {
   DiagramViewCopiedFrom,
   DiagramViewCopiedRender,
   DiagramStarFillName,
+  DiagramLineModeName,
   DiagramTextSize,
   DiagramTextStyleOption,
   DiagramTextToggle,
@@ -178,6 +179,8 @@ export interface DiagramAnnotationAddedDetail {
   size?: DiagramTextSize;
   /** A star's fill, as the rail's Fill laid it (Revision 3). */
   fill?: DiagramStarFillName;
+  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2. */
+  lineMode?: DiagramLineModeName;
 }
 
 /**
@@ -187,14 +190,15 @@ export interface DiagramAnnotationAddedDetail {
  * colour it was drawn in, by name (`color`, 17a), a label, its colour,
  * Bold, halo and size, as the rail's Text Style set them (17b), and a line,
  * how much of the picture's lines it lies along (`covers_line`), which it
- * leaves out under it. Which marks a diagram is drawn with, whether Annotate
+ * leaves out under it, and a line the Line tool drew, how it located it
+ * (`line_mode`). Which marks a diagram is drawn with, whether Annotate
  * is used at all, and whether snapping helps. Never where it is, nor a
  * label's words, nor a colour's value.
  */
 export function trackDiagramAnnotationAdded(
   tool: DiagramAnnotationTool,
   snap: DiagramAnnotationSnap,
-  { placed, size, covers, ...detail }: DiagramAnnotationAddedDetail = {}
+  { placed, size, covers, lineMode, ...detail }: DiagramAnnotationAddedDetail = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramAnnotationAdded, {
     mark: tool,
@@ -202,6 +206,7 @@ export function trackDiagramAnnotationAdded(
     ...(placed === undefined ? {} : { divisions: placed }),
     ...(size === undefined ? {} : { text_size: size }),
     ...(covers === undefined ? {} : { covers_line: covers }),
+    ...(lineMode === undefined ? {} : { line_mode: lineMode }),
     ...detail,
   });
 }
