@@ -24,13 +24,15 @@ const isListedVerb = (id: string): id is (typeof VERBS)[number] =>
  * steps, the controls that change how it turns — a turn-over's axis, a
  * rotation's amount and direction, or the one for the other — and its verbs.
  * The words are its menu's (`diagramTurnActions.ts`). A newer build's turn
- * says so, and offers only its moves and Delete.
+ * says so, and offers only its moves and Delete. With several entries
+ * selected, its verbs, which would act on it alone, are not offered.
  */
 export function DiagramTurnPane({
   turn,
   between,
   actions,
   readOnly,
+  several = false,
   onSet,
 }: {
   turn: DiagramTurn;
@@ -38,12 +40,14 @@ export function DiagramTurnPane({
   /** Its verbs, as its menu has them: the moves and Delete are listed here. */
   actions: readonly DiagramStepAction[];
   readOnly: boolean;
+  /** Several entries are selected, this turn among them. */
+  several?: boolean;
   onSet: (kind: DiagramTurnKind) => void;
 }) {
   const { t } = useTranslation();
   const where = turnPlace(between, t);
   const verbs: ActionListItem[] = actions.flatMap((action) =>
-    action.kind === 'command' && isListedVerb(action.id)
+    !several && action.kind === 'command' && isListedVerb(action.id)
       ? [
           {
             id: action.id,
@@ -75,12 +79,14 @@ export function DiagramTurnPane({
         </p>
       </div>
       {!isLockedTurn(turn) && <TurnControls turn={turn} readOnly={readOnly} onSet={onSet} />}
-      <div className={styles.verbs}>
-        <ActionList
-          groups={[verbs]}
-          aria-label={t('panels:diagram.turns.actions', 'Turn actions')}
-        />
-      </div>
+      {verbs.length > 0 && (
+        <div className={styles.verbs}>
+          <ActionList
+            groups={[verbs]}
+            aria-label={t('panels:diagram.turns.actions', 'Turn actions')}
+          />
+        </div>
+      )}
     </div>
   );
 }

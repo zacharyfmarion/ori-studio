@@ -261,6 +261,35 @@ describe('DiagramStepPanel', () => {
     expect(ids()).toEqual([first, second, third]);
   });
 
+  it('shows the primary of several without the verbs that would act on it alone', () => {
+    const [first, second] = threeSteps();
+    let turn = '';
+    act(() => {
+      turn = state().insertDiagramTurn(
+        { kind: 'turn-over', axis: 'vertical' },
+        { stepId: first!, where: 'after' }
+      )!;
+      state().pressDiagramStep(first!, { toggle: false, range: false });
+      state().pressDiagramStep(second!, { toggle: true, range: false });
+    });
+    // The pane is the primary's, its position shown but not typed, ‹ and › still there.
+    expect(position().value).toBe('2');
+    expect(position().disabled).toBe(true);
+    expect(button('Duplicate Step')).toBeNull();
+    expect(button('Delete Step')).toBeNull();
+    expect(button('Previous Step')).not.toBeNull();
+    // A turn as the primary of several: its moves and Delete are not offered either.
+    act(() => state().pressDiagramStep(turn, { toggle: true, range: false }));
+    expect(host!.textContent).toContain('Between steps 1 and 2');
+    expect(host!.querySelector('[role="group"][aria-label="Turn actions"]')).toBeNull();
+    // One selected again: every verb is back.
+    act(() => state().pressDiagramStep(turn, { toggle: false, range: false }));
+    expect(host!.querySelector('[role="group"][aria-label="Turn actions"]')).not.toBeNull();
+    act(() => state().pressDiagramStep(second!, { toggle: false, range: false }));
+    expect(position().disabled).toBe(false);
+    expect(button('Delete Step')).not.toBeNull();
+  });
+
   describe('the picture', () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="1105.6" height="800" viewBox="0 0 1105.6 800"/>';

@@ -24,11 +24,15 @@ const HEADER_VERBS: readonly DiagramStepActionId[] = ['duplicate', 'delete'];
  * is a field: typing a position moves the step there. It commits on blur or
  * Enter, and Escape (or anything that is not a position) puts the number
  * back. Move Earlier and Later are the card's menu's, and Alt+← / →.
+ *
+ * With several steps selected, this is the header of the one the pane shows:
+ * N, Duplicate and Delete, which would act on it alone, are not offered.
  */
 export function DiagramStepHeader({
   number,
   count,
   readOnly,
+  several = false,
   actions,
   onMoveTo,
   onStep,
@@ -37,6 +41,8 @@ export function DiagramStepHeader({
   number: number;
   count: number;
   readOnly: boolean;
+  /** Several entries are selected, this step among them. */
+  several?: boolean;
   actions: readonly DiagramStepAction[];
   /** Move the step to a 1-based position. */
   onMoveTo: (position: number) => void;
@@ -83,7 +89,7 @@ export function DiagramStepHeader({
           type="text"
           inputMode="numeric"
           value={draft}
-          disabled={readOnly || count < 2}
+          disabled={readOnly || count < 2 || several}
           aria-label={t('panels:diagram.stepPane.positionLabel', 'Step position')}
           size={Math.max(2, String(count).length + 1)}
           onChange={(event) => {
@@ -121,7 +127,7 @@ export function DiagramStepHeader({
         >
           <ChevronRight size={15} />
         </IconButton>
-        {HEADER_VERBS.map((id) => {
+        {(several ? [] : HEADER_VERBS).map((id) => {
           const command = diagramStepCommand(actions, id);
           const Icon = DIAGRAM_ACTION_ICONS[id];
           if (!command) return null;

@@ -70,6 +70,8 @@ export function DiagramStepPanel() {
   const entryCount = useWorkspaceStore((state) => state.diagram?.steps.length ?? 0);
   const turn = useDiagramTurn(stepId);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
+  // Several selected: the pane shows the primary, without the verbs that would act on it alone.
+  const several = useWorkspaceStore((state) => state.diagramSelectedStepIds.length > 1);
   const moveStep = useWorkspaceStore((state) => state.moveDiagramStep);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
   const asset = useWorkspaceStore((state) =>
@@ -104,6 +106,7 @@ export function DiagramStepPanel() {
             between={turn.between}
             actions={turn.actions}
             readOnly={turn.readOnly}
+            several={several}
             onSet={turn.set}
           />
         </div>
@@ -132,6 +135,7 @@ export function DiagramStepPanel() {
         number={number}
         count={count}
         readOnly={readOnly}
+        several={several}
         actions={actions}
         onMoveTo={(position) => {
           const diagram = useWorkspaceStore.getState().diagram;
