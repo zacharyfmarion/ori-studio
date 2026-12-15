@@ -8,6 +8,7 @@ import {
   defaultHanStyle,
   type DiagramHanStyle,
   type DiagramPageSetup,
+  type DiagramPaperSize,
   type DiagramStep,
   type DiagramStepNumberPlace,
   stepsOf,
@@ -18,6 +19,7 @@ import { diagramFontTexts, diagramUsesHanStyle } from './diagramPages';
 import type { DiagramStyleChoice } from './diagramStyleChoices';
 import { fontTextSetter } from './fontTextSetter';
 import { pageCapacity, paginate } from './pagePlan';
+import { paperSideEdit, paperSizeEdit } from './printPaper';
 import { keptNumberOffsets } from './stepNumberSwitch';
 
 const NO_STEPS: readonly DiagramStep[] = [];
@@ -28,6 +30,25 @@ const NO_STEPS: readonly DiagramStep[] = [];
  */
 export function setPageSetting(patch: Partial<DiagramPageSetup>, setting: DiagramPageSetting) {
   if (useWorkspaceStore.getState().setDiagramPage(patch)) trackDiagramPageSetupChanged(setting);
+}
+
+/** The page setup as the store has it now: a diagram not made yet, a new one's. */
+function currentPage(): DiagramPageSetup {
+  return useWorkspaceStore.getState().diagram?.page ?? DEFAULT_PAGE_SETUP;
+}
+
+/** Choose the paper size, Custom starting from the sheet the page has (`paperSizeEdit`), and count which. */
+export function setPaperSize(size: DiagramPaperSize) {
+  if (useWorkspaceStore.getState().setDiagramPage(paperSizeEdit(currentPage(), size)))
+    trackDiagramPageSetupChanged('size', { paperSize: size });
+}
+
+/** Give the custom sheet `mm` across the printed page or down it, the page turned to suit (`paperSideEdit`). */
+export function setPaperSide(side: 'width' | 'height', mm: number) {
+  setPageSetting(
+    paperSideEdit(currentPage(), side, mm),
+    side === 'width' ? 'paper_width' : 'paper_height'
+  );
 }
 
 /**
@@ -71,7 +92,8 @@ export async function setStepNumbers(rule: DiagramStepNumberPlace): Promise<void
 
 /**
  * The Page pane's store bindings (AGENTS.md › Panel components): the page
- * setup, a flow page's own count of steps, style and Han style (and whether
+ * setup — its paper size and a custom size's sides through their own edits
+ * (`printPaper.ts`) — a flow page's own count of steps, style and Han style (and whether
  * any text the Han style sets is in the diagram), each change
  * one undo step and one count of which setting changed, and how many pages
  * the steps make.
@@ -124,6 +146,8 @@ export function useDiagramPageSetup() {
     perPage,
     pageCount,
     setPage: setPageSetting,
+    setPaperSize,
+    setPaperSide,
     setStepNumbers,
     setPageSteps,
     setStyle,

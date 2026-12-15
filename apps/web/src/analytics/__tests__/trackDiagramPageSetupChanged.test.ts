@@ -38,6 +38,19 @@ describe('trackDiagramPageSetupChanged', () => {
     });
   });
 
+  it('sends the paper size chosen by name, or custom, and a custom side typed, never a measurement', () => {
+    trackDiagramPageSetupChanged('size', { paperSize: 'custom' });
+    trackDiagramPageSetupChanged('size', { paperSize: 'b5-jis' });
+    trackDiagramPageSetupChanged('paper_width');
+    trackDiagramPageSetupChanged('paper_height');
+    expect(runtime.track.mock.calls).toEqual([
+      ['diagram page setup changed', { setting: 'size', paper_size: 'custom' }],
+      ['diagram page setup changed', { setting: 'size', paper_size: 'b5-jis' }],
+      ['diagram page setup changed', { setting: 'paper_width' }],
+      ['diagram page setup changed', { setting: 'paper_height' }],
+    ]);
+  });
+
   it('sends the style as named', () => {
     trackDiagramPageSetupChanged('style', { style: 'export-style' });
     expect(runtime.track).toHaveBeenCalledWith('diagram page setup changed', {

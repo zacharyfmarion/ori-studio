@@ -410,6 +410,136 @@ describe('DiagramPagePanel', () => {
   });
 });
 
+describe('the paper and the grid’s columns (diagram-custom-paper-and-one-column.md)', () => {
+  beforeEach(() => {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => undefined;
+    Element.prototype.scrollIntoView ??= () => undefined;
+  });
+  const enter = (element: HTMLElement) =>
+    act(() => {
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+  const sizeControl = () =>
+    host!.querySelector<HTMLElement>('[role="combobox"][aria-label="Size"]')!;
+  /** The sizes the Size menu offers, by name, in order: the menu opened, and shut again. */
+  const sizeNames = () => {
+    enter(sizeControl());
+    const names = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(
+      (node) => node.textContent
+    );
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+    });
+    return names;
+  };
+  /** Chooses the size named `name` from the Size menu. */
+  const choose = (name: string) => {
+    enter(sizeControl());
+    enter(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (node) => node.textContent === name
+      )!
+    );
+  };
+  const field = (label: string) =>
+    host!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+  /** Types `value` into the field named `label` and leaves it, as a commit. */
+  const type = (label: string, value: string) => {
+    const input = field(label)!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+  };
+  /** The Paper section's rows, by their labels. */
+  const paperRows = () =>
+    [
+      ...host!
+        .querySelector('[role="group"][aria-label="Paper"]')!
+        .querySelectorAll('[data-field-label]'),
+    ].map((label) => label.textContent);
+  const page = () => state().diagram!.page;
+
+  it('offers Custom last, which starts from the sheet the page has, its Width and Height under Size', () => {
+    expect(sizeNames()).toEqual(['A4', 'A5', 'B5 (JIS)', 'US Letter', 'Custom']);
+    act(() => segment('Orientation', 'Landscape').click());
+    expect(paperRows()).toEqual(['Size', 'Orientation', 'Margin (mm)']);
+    const past = state().diagramHistory.past.length;
+    choose('Custom');
+    // A4 on its side, now a custom size: no page moves.
+    expect(page()).toMatchObject({
+      size: 'custom',
+      customSize: { widthMm: 210, heightMm: 297 },
+      orientation: 'landscape',
+    });
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenLastCalledWith('size', {
+      paperSize: 'custom',
+    });
+    expect(paperRows()).toEqual([
+      'Size',
+      'Width (mm)',
+      'Height (mm)',
+      'Orientation',
+      'Margin (mm)',
+    ]);
+    // As the page prints: across, then down.
+    expect(field('Width (mm)')!.value).toBe('297');
+    expect(field('Height (mm)')!.value).toBe('210');
+    // A named size again: the rows go, and the page keeps its orientation.
+    choose('A5');
+    expect(paperRows()).toEqual(['Size', 'Orientation', 'Margin (mm)']);
+    expect(page()).toMatchObject({ size: 'a5', orientation: 'landscape' });
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenLastCalledWith('size', {
+      paperSize: 'a5',
+    });
+  });
+
+  it('types a side as the page prints it, one undo step and one count, the page turning where the width passes the height', () => {
+    choose('Custom');
+    expect([field('Width (mm)')!.value, field('Height (mm)')!.value]).toEqual(['210', '297']);
+    const past = state().diagramHistory.past.length;
+    type('Width (mm)', '300');
+    expect(page()).toMatchObject({
+      customSize: { widthMm: 297, heightMm: 300 },
+      orientation: 'landscape',
+    });
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenLastCalledWith('paper_width');
+    expect([field('Width (mm)')!.value, field('Height (mm)')!.value]).toEqual(['300', '297']);
+    expect(segment('Orientation', 'Landscape').getAttribute('aria-pressed')).toBe('true');
+    // Turned upright, its sides swap places in the rows.
+    act(() => segment('Orientation', 'Portrait').click());
+    expect([field('Width (mm)')!.value, field('Height (mm)')!.value]).toEqual(['297', '300']);
+    // To a tenth of a millimetre, held to the range.
+    type('Height (mm)', '330.06');
+    expect(page().customSize).toEqual({ widthMm: 297, heightMm: 330.1 });
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenLastCalledWith('paper_height');
+    type('Height (mm)', '5000');
+    expect(field('Height (mm)')!.value).toBe('1000');
+    act(() => useWorkspaceStore.getState().undoDiagram());
+    expect(field('Height (mm)')!.value).toBe('330.1');
+  });
+
+  it('takes the grid’s columns down to one', () => {
+    act(() => radio('Grid').click());
+    const decrease = () =>
+      host!.querySelector<HTMLButtonElement>('button[aria-label="Decrease Columns"]')!;
+    act(() => decrease().click());
+    act(() => decrease().click());
+    expect(page().columns).toBe(1);
+    expect(field('Columns')!.value).toBe('1');
+    expect(decrease().disabled).toBe(true);
+    expect(analytics.trackDiagramPageSetupChanged).toHaveBeenLastCalledWith('columns');
+    // Ten steps, three rows of one: four pages.
+    expect(paginate(stepsOf(state().diagram!), page())).toHaveLength(4);
+  });
+});
+
 describe('DiagramPagePanel › the diagram’s title (Zach, 2026-10-15: out of the Diagram’s header)', () => {
   /** The Diagram section's rows' labels in order: a stacked row's `<label>`, and a field row's. */
   const rows = () =>

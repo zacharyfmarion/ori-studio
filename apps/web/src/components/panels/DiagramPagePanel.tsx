@@ -6,6 +6,8 @@ import {
   PAGE_COLUMNS_RANGE,
   PAGE_MARGIN_MM_RANGE,
   PAGE_ROWS_RANGE,
+  PAPER_SIDE_MM_RANGE,
+  PAPER_SIZES,
   PATH_WIDTH_MM_RANGE,
   STEPS_PER_PAGE_RANGE,
   type DiagramFlowContinuation,
@@ -17,6 +19,7 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { hasTitleBlock } from '../../diagram/pages/pagePlan';
 import { layoutLabel, orientationLabel, paperSizeLabel } from '../../diagram/pages/pageSetupLabels';
+import { printPaper } from '../../diagram/pages/printPaper';
 import { useDiagramPageSetup } from '../../diagram/pages/useDiagramPageSetup';
 import { DiagramPagePacking } from '../diagram/DiagramPagePacking';
 import { DiagramPagePlacements } from '../diagram/DiagramPagePlacements';
@@ -30,7 +33,8 @@ import { NumberRow, SegmentedRow, SelectRow, ToggleRow } from '../ui/fieldRows';
 import { OptionCards } from '../ui/OptionCard';
 import styles from './DiagramPagePanel.module.css';
 
-const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', 'letter'];
+/** A custom side as typed: to a tenth of a millimetre, so US Letter's 215.9 survives Custom. */
+const tenthMm = (mm: number) => Math.round(mm * 10) / 10;
 
 /**
  * The Page pane, its settings grouped by what they cover
@@ -55,6 +59,8 @@ export function DiagramPagePanel() {
   const setup = useDiagramPageSetup();
   const { page, readOnly, setPage } = setup;
   const flow = page.layout === 'flow';
+  // A custom size's sides, as the page prints: across and down.
+  const paper = page.size === 'custom' ? printPaper(page) : null;
   return (
     <section className="panel-shell" aria-label={t('panels:diagram.pagePane.label', 'Page setup')}>
       <div className="panel-body">
@@ -87,8 +93,37 @@ export function DiagramPagePanel() {
             value={page.size}
             disabled={readOnly}
             options={PAPER_SIZES.map((size) => ({ id: size, label: paperSizeLabel(size, t) }))}
-            onChange={(size) => setPage({ size: size as DiagramPaperSize }, 'size')}
+            onChange={(size) => setup.setPaperSize(size as DiagramPaperSize)}
           />
+          {/* Under Size, so choosing Custom moves no row above them; a width past the height turns the page. */}
+          {paper && (
+            <>
+              <NumberRow
+                label={t('panels:diagram.pagePane.paperWidthMm', 'Width (mm)')}
+                value={paper.widthMm}
+                min={PAPER_SIDE_MM_RANGE.min}
+                max={PAPER_SIDE_MM_RANGE.max}
+                step={1}
+                bigStep={10}
+                minChars={5}
+                normalize={tenthMm}
+                disabled={readOnly}
+                onCommit={(mm) => setup.setPaperSide('width', mm)}
+              />
+              <NumberRow
+                label={t('panels:diagram.pagePane.paperHeightMm', 'Height (mm)')}
+                value={paper.heightMm}
+                min={PAPER_SIDE_MM_RANGE.min}
+                max={PAPER_SIDE_MM_RANGE.max}
+                step={1}
+                bigStep={10}
+                minChars={5}
+                normalize={tenthMm}
+                disabled={readOnly}
+                onCommit={(mm) => setup.setPaperSide('height', mm)}
+              />
+            </>
+          )}
           <SegmentedRow
             label={t('panels:diagram.pagePane.orientation', 'Orientation')}
             value={page.orientation}

@@ -7377,7 +7377,10 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pagePane.paperHeightMm": "c52c57e0197a",
+    "panels:diagram.pagePane.paperWidthMm": "66194cc31a4f",
+    "panels:diagram.pagePane.sizes.custom": "494ca78f7374"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14757,7 +14760,10 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pagePane.paperHeightMm": "c52c57e0197a",
+    "panels:diagram.pagePane.paperWidthMm": "66194cc31a4f",
+    "panels:diagram.pagePane.sizes.custom": "494ca78f7374"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22139,7 +22145,10 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pagePane.paperHeightMm": "c52c57e0197a",
+    "panels:diagram.pagePane.paperWidthMm": "66194cc31a4f",
+    "panels:diagram.pagePane.sizes.custom": "494ca78f7374"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29077,7 +29086,10 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pagePane.paperHeightMm": "c52c57e0197a",
+    "panels:diagram.pagePane.paperWidthMm": "66194cc31a4f",
+    "panels:diagram.pagePane.sizes.custom": "494ca78f7374"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36015,7 +36027,10 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pagePane.paperHeightMm": "c52c57e0197a",
+    "panels:diagram.pagePane.paperWidthMm": "66194cc31a4f",
+    "panels:diagram.pagePane.sizes.custom": "494ca78f7374"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43395,7 +43410,10 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pagePane.paperHeightMm": "c52c57e0197a",
+    "panels:diagram.pagePane.paperWidthMm": "66194cc31a4f",
+    "panels:diagram.pagePane.sizes.custom": "494ca78f7374"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -50775,7 +50793,10 @@
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_one": "7bf7d9e2e37a",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pagePane.paperHeightMm": "c52c57e0197a",
+    "panels:diagram.pagePane.paperWidthMm": "66194cc31a4f",
+    "panels:diagram.pagePane.sizes.custom": "494ca78f7374"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -57713,6 +57734,9 @@
     "panels:diagram.pose.simulatedOutdated": "162eab8d766b",
     "panels:diagram.pose.handPinned_other": "b8991585cdc3",
     "panels:diagram.pose.handPinnedPulled_other": "308c7325a8d3",
-    "panels:diagram.pose.handPulled": "0c46aedeb248"
+    "panels:diagram.pose.handPulled": "0c46aedeb248",
+    "panels:diagram.pagePane.paperHeightMm": "c52c57e0197a",
+    "panels:diagram.pagePane.paperWidthMm": "66194cc31a4f",
+    "panels:diagram.pagePane.sizes.custom": "494ca78f7374"
   }
 }

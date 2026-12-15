@@ -278,6 +278,98 @@ describe('writeDiagram / readDiagram', () => {
     });
   });
 
+  describe('a custom paper size and one column (diagram-custom-paper-and-one-column.md)', () => {
+    const written = () => throughJson(writeDiagram(sampleDiagram()));
+    /** The sample diagram as a file saying `patch` on its page, its custom size unsaid unless the patch says it. */
+    const page = (patch: Record<string, unknown>) => {
+      const file = written();
+      const { customSize: _unsaid, ...before } = file.page;
+      return readDiagram({ ...file, page: { ...before, ...patch } })!;
+    };
+
+    it('writes a custom size whole, and reads it back as it was', () => {
+      const custom = setPageSetup(sampleDiagram(), {
+        size: 'custom',
+        customSize: { widthMm: 170, heightMm: 240.5 },
+        orientation: 'landscape',
+      });
+      const file = throughJson(writeDiagram(custom));
+      expect(file.page).toMatchObject({
+        size: 'custom',
+        customSize: { widthMm: 170, heightMm: 240.5 },
+        orientation: 'landscape',
+      });
+      // Right after the size, in the order of the table.
+      expect(Object.keys(file.page).slice(0, 3)).toEqual(['size', 'customSize', 'orientation']);
+      const read = readDiagram(file)!;
+      expect(read.readOnly).toBe(false);
+      expect(read.document.newer).toBeUndefined();
+      expect(read.document).toEqual(custom);
+      // Kept under a named size, for the file to say every setting.
+      const named = throughJson(writeDiagram(setPageSetup(custom, { size: 'a5' })));
+      expect(named.page.customSize).toEqual({ widthMm: 170, heightMm: 240.5 });
+    });
+
+    it('reads a custom size it is not told as A4’s sides, and damage as its legacy value', () => {
+      const legacy = { widthMm: 210, heightMm: 297 };
+      expect(page({}).document.page.customSize).toEqual(legacy);
+      // `custom` with no sides said, hand-edited: an A4 sheet.
+      expect(page({ size: 'custom' }).document.page).toMatchObject({
+        size: 'custom',
+        customSize: legacy,
+      });
+      expect(
+        page({ customSize: { widthMm: '170', heightMm: 240 } }).document.page.customSize
+      ).toEqual({ widthMm: 210, heightMm: 240 });
+      const notASheet = page({ customSize: 'big' });
+      expect(notASheet.document.page.customSize).toEqual(legacy);
+      expect(notASheet.document.newer).toBeUndefined();
+    });
+
+    it('carries a newer build’s custom size as it came, a side past the range or a field it has no name for, shown held to the range', () => {
+      for (const [customSize, shown] of [
+        [
+          { widthMm: 1200, heightMm: 240 },
+          { widthMm: 1000, heightMm: 240 },
+        ],
+        [
+          { widthMm: 170, heightMm: 40 },
+          { widthMm: 170, heightMm: 100 },
+        ],
+        [
+          { widthMm: 170, heightMm: 240, bleedMm: 3 },
+          { widthMm: 170, heightMm: 240 },
+        ],
+      ] as const) {
+        const label = JSON.stringify(customSize);
+        const newer = page({ size: 'custom', customSize });
+        expect(newer.readOnly, label).toBe(false);
+        expect(newer.document.page.customSize, label).toEqual(shown);
+        expect(newer.document.newer, label).toEqual({ page: { customSize } });
+        expect(throughJson(writeDiagram(newer.document)).page.customSize, label).toEqual(
+          customSize
+        );
+        // Typed here, it is this build's.
+        const typed = setPageSetup(newer.document, { customSize: { widthMm: 180, heightMm: 240 } });
+        expect(throughJson(writeDiagram(typed)).page.customSize, label).toEqual({
+          widthMm: 180,
+          heightMm: 240,
+        });
+      }
+    });
+
+    it('reads one column as this build’s, and none as a newer build’s', () => {
+      const one = page({ layout: 'grid', columns: 1 });
+      expect(one.document.page.columns).toBe(1);
+      expect(one.document.newer).toBeUndefined();
+      expect(throughJson(writeDiagram(one.document)).page.columns).toBe(1);
+      const none = page({ layout: 'grid', columns: 0 });
+      expect(none.document.page.columns).toBe(1);
+      expect(none.document.newer).toEqual({ page: { columns: 0 } });
+      expect(throughJson(writeDiagram(none.document)).page.columns).toBe(0);
+    });
+  });
+
   describe('the flow’s packing (diagram-flow-packing.md, Decision 7)', () => {
     const PACKING_KEYS = [
       'flowBands',
@@ -1075,6 +1167,8 @@ describe('writeDiagram / readDiagram', () => {
         JSON.stringify(
           {
             size: 'a4',
+            // A4's sides, which an A4 draws nothing with: a file says every setting.
+            customSize: { widthMm: 210, heightMm: 297 },
             orientation: 'portrait',
             marginMm: 12,
             layout: 'flow',
@@ -5341,15 +5435,20 @@ describe('a linked step’s layer order', () => {
     const fresh = throughJson(writeDiagram(linkedDiagram()));
     expect(fresh.page.flowContinuation).toBe('stacked');
     expect(fresh.page.stepNumbers).toBe('ink');
+    expect(fresh.page.customSize).toEqual({ widthMm: 210, heightMm: 297 });
     // Recreate the page setup at the time of the frozen fixture.
     delete fresh.page.flowContinuation;
     delete fresh.page.stepNumbers;
+    delete fresh.page.customSize;
     const written = JSON.stringify(fresh, null, 2);
     await expect(written).toMatchFileSnapshot(WRITTEN_BEFORE_LAYER_ORDERS);
     const again = throughJson(writeDiagram(readDiagram(JSON.parse(written))!.document));
     // Read back, it says where its numbers go, as every file saved before that could be chosen reads: at the corner.
     expect(again.page.stepNumbers).toBe('box');
     delete again.page.stepNumbers;
+    // And a custom size's sides, A4's, as every file saved before there was one reads.
+    expect(again.page.customSize).toEqual({ widthMm: 210, heightMm: 297 });
+    delete again.page.customSize;
     expect(JSON.stringify(again, null, 2)).toBe(written);
   });
 

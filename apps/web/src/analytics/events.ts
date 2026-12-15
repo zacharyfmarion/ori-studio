@@ -749,9 +749,12 @@ export type DiagramView = 'steps' | 'pages';
  * in Header & footer: the toggle, and what the block shows — its model and crease pattern and their
  * sizes, its subtitle, credits and note (since 2026-10-15; until then a byline, `title_block_byline`,
  * on preview builds only), and its band's colour (`title_block_band_color`, since 2026-10-15).
+ * `paper_width` and `paper_height` are a custom paper size's sides, typed (since 2026-12-14).
  */
 export type DiagramPageSetting =
   | 'size'
+  | 'paper_width'
+  | 'paper_height'
   | 'orientation'
   | 'margin'
   | 'layout'
@@ -813,6 +816,9 @@ export type DiagramTitleBlockBand = 'paper' | 'custom';
 
 /** Where a flow diagram's step numbers go after the change: at each box's corner, or by the drawing. */
 export type DiagramStepNumbersChoice = 'box' | 'ink';
+
+/** The paper size chosen (`paper_size`, with `size` only): a named size, or `custom` (since 2026-12-14). Never its sides. */
+export type DiagramPaperSizeChoice = 'a4' | 'a5' | 'b5-jis' | 'letter' | 'custom';
 
 /** What Re-pack packed afresh: one flow page (Re-pack Page) or every one (Re-pack All Pages). */
 export type DiagramRepackScope = 'page' | 'all';

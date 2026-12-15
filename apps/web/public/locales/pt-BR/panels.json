@@ -1459,6 +1459,8 @@
       "pageStepsTitleBlockOwn": "Desativar o bloco de título soma {{number}} a esta contagem; as páginas seguintes mantêm a delas e se deslocam.",
       "pageStepsUseDefault": "Usar padrão",
       "paper": "Papel",
+      "paperHeightMm": "Altura (mm)",
+      "paperWidthMm": "Largura (mm)",
       "path": "Trajeto",
       "pathColor": "Cor",
       "pathWidthMm": "Largura (mm)",
@@ -1471,6 +1473,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5 (JIS)",
+        "custom": "Personalizado",
         "letter": "Carta (EUA)"
       },
       "stackedPages": "Páginas em sequência vertical (PDF)",

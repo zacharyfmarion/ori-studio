@@ -1459,6 +1459,8 @@
       "pageStepsTitleBlockOwn": "Al desactivar el bloque de título se suman {{number}} a este número; las páginas siguientes conservan el suyo y se desplazan.",
       "pageStepsUseDefault": "Usar predeterminado",
       "paper": "Papel",
+      "paperHeightMm": "Alto (mm)",
+      "paperWidthMm": "Ancho (mm)",
       "path": "Recorrido",
       "pathColor": "Color",
       "pathWidthMm": "Ancho (mm)",
@@ -1471,6 +1473,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5 (JIS)",
+        "custom": "Personalizado",
         "letter": "Carta EE. UU."
       },
       "stackedPages": "Páginas en vertical (PDF)",

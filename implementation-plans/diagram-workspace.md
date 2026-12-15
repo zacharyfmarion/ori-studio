@@ -1753,9 +1753,14 @@ on its next save.
   `diagram-document-evolution.md`, part 3); one a file does not say was
   written before this build knew it, or before every setting was said, and
   reads as its legacy value (`PAGE_SETTINGS` in `pageSettings.ts`), never
-  today's default. `size` (`a4`/`a5`/`b5-jis`/`letter`), `orientation`,
+  today's default. `size` (`a4`/`a5`/`b5-jis`/`letter`; `custom` since
+  2026-12-14, `diagram-custom-paper-and-one-column.md`), `customSize`
+  (`{ widthMm, heightMm }`, 100–1000 mm a side, the `custom` size's sheet,
+  which `orientation` turns, its shorter side across when upright; written
+  whole under every size, unsaid A4's 210 × 297; a side past its range or a
+  field it has no name for is a newer build's), `orientation`,
   `marginMm` (0–30), `layout` (`grid`/`flow`; unsaid reads as the grid),
-  `columns` (2–5), `rows` (1–6), `stepsPerPage` (2–30, the flow's default
+  `columns` (1–5; 2–5 until 2026-12-14), `rows` (1–6), `stepsPerPage` (2–30, the flow's default
   count of a page; unsaid reads `columns × rows` — the columns and rows the
   file says, a newer build's past their ranges included), `showPath`,
   `pathWidthMm` (4–60; unsaid 20), `pathColor` (`#rrggbb`; unsaid

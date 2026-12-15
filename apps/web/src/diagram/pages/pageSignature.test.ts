@@ -133,6 +133,22 @@ describe('pageSignature', () => {
     );
   });
 
+  it('keeps its format under a named size, whatever custom size it keeps; a custom sheet is signed by an entry appended only while it is chosen', () => {
+    // A named size draws nothing with the custom size it keeps: every page as before there was one.
+    expect(signatures(diagram({ customSize: { widthMm: 170, heightMm: 240 } }))).toEqual(
+      FROZEN_SIGNATURES
+    );
+    const custom = diagram({ size: 'custom', customSize: { widthMm: 210, heightMm: 297 } });
+    expect(changed(diagram(), custom)).toEqual([0, 1, 2]);
+    // Its sheet signs it: the same sides in the other order are the same sheet; another is another.
+    const flipped = setPageSetup(custom, { customSize: { widthMm: 297, heightMm: 210 } });
+    expect(changed(custom, flipped)).toEqual([]);
+    const narrower = setPageSetup(custom, { customSize: { widthMm: 200, heightMm: 297 } });
+    expect(changed(custom, narrower)).toEqual([0, 1, 2]);
+    // And its orientation turns it, as it turns every size.
+    expect(changed(custom, setPageSetup(custom, { orientation: 'landscape' }))).toEqual([0, 1, 2]);
+  });
+
   it('is never the packer’s: an arrangement holds whatever packer packed it', () => {
     const document = diagram();
     const slots = cellSlots(document);

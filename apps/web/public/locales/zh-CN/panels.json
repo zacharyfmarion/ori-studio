@@ -1347,6 +1347,8 @@
       "pageStepsTitleBlockOwn": "关闭标题栏会给此步骤数加上 {{number}}；后面的页面保留各自的步骤数，并随之顺移。",
       "pageStepsUseDefault": "使用默认值",
       "paper": "纸张",
+      "paperHeightMm": "高度（mm）",
+      "paperWidthMm": "宽度（mm）",
       "path": "路径",
       "pathColor": "颜色",
       "pathWidthMm": "宽度（mm）",
@@ -1359,6 +1361,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5（JIS）",
+        "custom": "自定义",
         "letter": "美国信纸"
       },
       "stackedPages": "纵向连续页面（PDF）",

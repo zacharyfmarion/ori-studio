@@ -144,6 +144,7 @@ import {
   PAGE_MARGIN_MM_RANGE,
   PAGE_ROWS_RANGE,
   PAGE_STEPS_RANGE,
+  PAPER_SIDE_MM_RANGE,
   PAPER_SIZES,
   PATH_WIDTH_MM_RANGE,
   STEPS_PER_PAGE_RANGE,
@@ -348,6 +349,7 @@ const PAGE_RANGES: Readonly<Record<string, { readonly min: number; readonly max:
 };
 const PAGE_NUMBERS_KEYS: ReadonlySet<string> = new Set(['enabled', 'first']);
 const TITLE_BLOCK_KEYS: ReadonlySet<string> = new Set(['enabled', 'heightShare']);
+const CUSTOM_SIZE_KEYS: ReadonlySet<string> = new Set(['widthMm', 'heightMm']);
 
 /**
  * What a newer build wrote at the document's level that this build cannot
@@ -414,6 +416,16 @@ function readNewerPage(value: unknown): Record<string, unknown> | undefined {
       isPastRange(titleBlock.heightShare, TITLE_BLOCK_SHARE_RANGE))
   ) {
     page.titleBlock = titleBlock;
+  }
+  // A side past this build's range, or a field it has no name for: a newer build's sheet, shown held to the range.
+  const customSize = value.customSize;
+  if (
+    isRecord(customSize) &&
+    (hasNewerKey(customSize, CUSTOM_SIZE_KEYS) ||
+      isPastRange(customSize.widthMm, PAPER_SIDE_MM_RANGE) ||
+      isPastRange(customSize.heightMm, PAPER_SIDE_MM_RANGE))
+  ) {
+    page.customSize = customSize;
   }
   return Object.keys(page).length > 0 ? page : undefined;
 }
@@ -684,7 +696,9 @@ function writePageSetup({ page, implicitSpreadFlow }: DiagramDocument): Record<s
       ? { enabled: page.pageNumbers.enabled, first: page.pageNumbers.first }
       : key === 'titleBlock'
         ? { enabled: page.titleBlock.enabled, heightShare: page.titleBlock.heightShare }
-        : page[key];
+        : key === 'customSize'
+          ? { widthMm: page.customSize.widthMm, heightMm: page.customSize.heightMm }
+          : page[key];
   const result = Object.fromEntries(PAGE_SETTING_KEYS.map((key) => [key, whole(key)]));
   if (implicitSpreadFlow && page.flowContinuation === 'spread') delete result.flowContinuation;
   return result;

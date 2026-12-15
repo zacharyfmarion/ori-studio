@@ -88,7 +88,21 @@ export const DIAGRAM_FORMAT_VERSION = 1;
  */
 export type DiagramHanStyle = 'sc' | 'tc' | 'jp' | 'kr';
 
-export type DiagramPaperSize = 'a4' | 'a5' | 'b5-jis' | 'letter';
+/**
+ * The sheet a diagram prints on: a named size, or `custom`, whose sides the
+ * page setup says ({@link DiagramPageSetup.customSize}; since 2026-12-14,
+ * `implementation-plans/diagram-custom-paper-and-one-column.md`). A build
+ * before reads `custom` as a newer build's word: A4 there, written back as it
+ * came.
+ */
+export type DiagramPaperSize = 'a4' | 'a5' | 'b5-jis' | 'letter' | 'custom';
+/** A size with sides of its own (`PRINT_PAPER_MM`): every size but `custom`. */
+export type DiagramNamedPaperSize = Exclude<DiagramPaperSize, 'custom'>;
+/** A sheet's two sides, in mm. */
+export interface DiagramPaperSheet {
+  widthMm: number;
+  heightMm: number;
+}
 export type DiagramPageOrientation = 'portrait' | 'landscape';
 export type DiagramPageLayout = 'grid' | 'flow';
 /**
@@ -124,11 +138,20 @@ export type DiagramStepNumberPlace = (typeof STEP_NUMBER_PLACES)[number];
  */
 export interface DiagramPageSetup {
   size: DiagramPaperSize;
+  /**
+   * The `custom` size's sides ({@link PAPER_SIDE_MM_RANGE}): a paper size as
+   * the named ones are, which {@link orientation} turns, its shorter side
+   * across when upright whatever order they are said in (`paperSheet`).
+   * Kept under a named size, and drawing nothing there; choosing Custom
+   * starts it from the sheet the page has then, so no page moves
+   * (`paperSizeEdit`).
+   */
+  customSize: DiagramPaperSheet;
   orientation: DiagramPageOrientation;
   /** 0–30 mm. */
   marginMm: number;
   layout: DiagramPageLayout;
-  /** Grid layout only: 2–5. */
+  /** Grid layout only: 1–5 (one, a step to a row across the page, since 2026-12-14; 2–5 before). */
   columns: number;
   /** Grid layout only: 1–6. */
   rows: number;
@@ -1890,7 +1913,16 @@ export type DiagramIdFactory = IdFactory<'diagram' | 'step' | 'turn' | 'annotati
 export const randomDiagramId: DiagramIdFactory = randomId;
 
 export const PAGE_MARGIN_MM_RANGE = { min: 0, max: 30 } as const;
-export const PAGE_COLUMNS_RANGE = { min: 2, max: 5 } as const;
+/**
+ * A custom size's side, mm: from a sheet the widest margin leaves 40 mm of
+ * to print on, to past A1's long side.
+ */
+export const PAPER_SIDE_MM_RANGE = { min: 100, max: 1000 } as const;
+/**
+ * A grid page's columns. One since 2026-12-14 (`implementation-plans/diagram-custom-paper-and-one-column.md`):
+ * a build before reads a file's one column as a newer build's, shown as two and written back as it came.
+ */
+export const PAGE_COLUMNS_RANGE = { min: 1, max: 5 } as const;
 export const PAGE_ROWS_RANGE = { min: 1, max: 6 } as const;
 // How many steps a page holds, by default and by its own count, and the title block's share: a module of their own,
 // for the pagination.
@@ -3693,7 +3725,8 @@ function updateStep(
   return { ...document, steps };
 }
 
-export const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', 'letter'];
+/** Every paper size, as the Page pane offers them: Custom last. */
+export const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', 'letter', 'custom'];
 
 /**
  * A page setup from anything, every field checked and clamped, each falling
@@ -3714,6 +3747,7 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
     size: PAPER_SIZES.includes(source.size as DiagramPaperSize)
       ? (source.size as DiagramPaperSize)
       : legacy('size'),
+    customSize: readPaperSheet(source.customSize),
     orientation:
       source.orientation === 'landscape' || source.orientation === 'portrait'
         ? source.orientation
@@ -3764,6 +3798,16 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
   };
 }
 
+/** The custom size's sides from anything: each one checked and held to its range, else its legacy value. */
+function readPaperSheet(value: unknown): DiagramPaperSheet {
+  const legacy = PAGE_SETTINGS.customSize.legacy;
+  if (!isRecord(value)) return legacy;
+  return {
+    widthMm: clampNumber(value.widthMm, PAPER_SIDE_MM_RANGE, legacy.widthMm),
+    heightMm: clampNumber(value.heightMm, PAPER_SIDE_MM_RANGE, legacy.heightMm),
+  };
+}
+
 /** The title block's setup from anything: whole, each field checked and clamped, or the legacy value where it is no object. */
 function readTitleBlockSetup(value: unknown): DiagramTitleBlockSetup {
   const legacy = PAGE_SETTINGS.titleBlock.legacy;
@@ -3787,6 +3831,8 @@ function readFlowBands(value: unknown): DiagramFlowBands {
 export function pageSetupEquals(a: DiagramPageSetup, b: DiagramPageSetup): boolean {
   return (
     a.size === b.size &&
+    a.customSize.widthMm === b.customSize.widthMm &&
+    a.customSize.heightMm === b.customSize.heightMm &&
     a.orientation === b.orientation &&
     a.marginMm === b.marginMm &&
     a.layout === b.layout &&

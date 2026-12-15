@@ -76,6 +76,10 @@
     },
     "page": {
       "size": "a4",
+      "customSize": {
+        "widthMm": 210,
+        "heightMm": 297
+      },
       "orientation": "portrait",
       "marginMm": 12,
       "layout": "flow",
@@ -304,6 +308,10 @@
     },
     "page": {
       "size": "a4",
+      "customSize": {
+        "widthMm": 210,
+        "heightMm": 297
+      },
       "orientation": "portrait",
       "marginMm": 12,
       "layout": "grid",
@@ -582,6 +590,10 @@
     },
     "page": {
       "size": "a4",
+      "customSize": {
+        "widthMm": 210,
+        "heightMm": 297
+      },
       "orientation": "portrait",
       "marginMm": 12,
       "layout": "flow",

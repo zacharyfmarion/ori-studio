@@ -124,6 +124,8 @@ describe('a diagram saved with its pages held', () => {
   it('writes back as it was read, every page setting it left unsaid now said at the value it was packed by', () => {
     const written = JSON.parse(JSON.stringify(writeDiagram(read())));
     const unsaid = {
+      // Saved before there was a custom size: A4's sides, which its A4 draws nothing with.
+      customSize: { widthMm: 210, heightMm: 297 },
       pathWidthMm: 20,
       pathColor: '#ecece8',
       firstPageSide: 'left',

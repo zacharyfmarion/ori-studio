@@ -115,6 +115,32 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
     expect(text.match(/\/FontFile2/g)).toHaveLength(4);
   });
 
+  it('prints a custom paper size at its sides, turned as Orientation turns it, a one-column grid on it (diagram-custom-paper-and-one-column.md)', async () => {
+    const document = diagram(4);
+    for (const [orientation, across, down] of [
+      ['portrait', 200, 250],
+      ['landscape', 250, 200],
+    ] as const) {
+      // The sides in either order: the sheet stands upright, and Orientation turns it.
+      const page = {
+        ...document.page,
+        size: 'custom' as const,
+        customSize: { widthMm: 250, heightMm: 200 },
+        orientation,
+        layout: 'grid' as const,
+        columns: 1,
+      };
+      const input = diagramPdfInput({ ...document, page }, FONTS, subsetter, 'home');
+      const pdf = await write(input.pages, input.fonts, input.options);
+      const media = boxes(pdf, '/MediaBox');
+      expect(media).toHaveLength(input.pages.length);
+      for (const box of media) {
+        expect(box[2]).toBeCloseTo(across * PT, 1);
+        expect(box[3]).toBeCloseTo(down * PT, 1);
+      }
+    }
+  });
+
   it('prints matching ribbon ends on consecutive PDF pages in stacked flow', async () => {
     const document = diagram(20);
     const page = {

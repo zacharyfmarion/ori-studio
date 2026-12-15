@@ -111,7 +111,7 @@ export function DiagramPagesView({
   selectedStepId: string | null;
   /** The flow band's colour as the diagram has it now, which a layout under way may not yet. */
   pathColor: string;
-  /** What counts as a new set of pages to frame: a new diagram, or new paper. */
+  /** What counts as a new set of pages to frame: a new diagram. New paper is framed once laid out (`usePagesView`). */
   fitKey: string;
   /** Select a step, a turn or an arrow's step; null lets the selection go. */
   onSelect: (stepId: string | null) => void;

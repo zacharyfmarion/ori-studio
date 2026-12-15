@@ -1459,6 +1459,8 @@
       "pageStepsTitleBlockOwn": "Désactiver le bloc titre ajoute {{number}} à ce nombre ; les pages suivantes gardent le leur et se décalent.",
       "pageStepsUseDefault": "Utiliser la valeur par défaut",
       "paper": "Papier",
+      "paperHeightMm": "Hauteur (mm)",
+      "paperWidthMm": "Largeur (mm)",
       "path": "Chemin",
       "pathColor": "Couleur",
       "pathWidthMm": "Largeur (mm)",
@@ -1471,6 +1473,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5 (JIS)",
+        "custom": "Personnalisé",
         "letter": "Lettre US"
       },
       "stackedPages": "Pages superposées (PDF)",

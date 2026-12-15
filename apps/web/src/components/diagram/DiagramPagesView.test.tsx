@@ -1216,12 +1216,12 @@ it('comes back where the reader left it — from Pose or Annotate, which unmount
   const framed = transform();
   expect(framed).not.toBe('translate(0px, 0px) scale(1)');
   act(() => root.unmount());
-  expect(kept()).toMatchObject({ key: 'test:laid-out', shownStepId: null });
+  expect(kept()).toMatchObject({ key: 'test:210x297', shownStepId: null });
   const fit = kept()!;
 
   // Where the reader had turned to — page 3, nearer — is where it stands again as it comes back.
   const onPage3 = {
-    key: 'test:laid-out',
+    key: 'test:210x297',
     positionX: fit.positionX - 40,
     positionY: fit.positionY - 2 * 1100,
     scale: fit.scale * 1.5,
@@ -1246,11 +1246,54 @@ it('comes back where the reader left it — from Pose or Annotate, which unmount
 
   // Kept for other pages — another diagram, or other paper — it frames page 1 as ever.
   act(() =>
-    useWorkspaceStore.getState().keepDiagramPagesCamera({ ...onPage3, key: 'other:laid-out' })
+    useWorkspaceStore.getState().keepDiagramPagesCamera({ ...onPage3, key: 'other:210x297' })
   );
   root = createRoot(host);
   show(pages, doc);
   expect(transform()).toBe(framed);
+});
+
+it('frames new paper once its pages are laid out, not the sheet the pages before it showed (diagram-custom-paper-and-one-column.md)', () => {
+  const runFrames = framesByHand();
+  const transform = () =>
+    host.querySelector<HTMLElement>('.react-transform-component')!.style.transform;
+  const portrait = insertSteps(
+    createDiagram({ title: 'Crane' }),
+    Array.from({ length: 4 }, (_, index) => cpStep(`s${index}`)),
+    0
+  );
+  const landscape: DiagramDocument = {
+    ...portrait,
+    page: {
+      ...portrait.page,
+      size: 'custom',
+      customSize: { widthMm: 297, heightMm: 350 },
+      orientation: 'landscape',
+    },
+  };
+  useWorkspaceStore.getState().installDiagram({ document: portrait, readOnly: false, raw: {} });
+  const before = preparedPages(portrait, FONTS, subsetter);
+  const after = preparedPages(landscape, FONTS, subsetter);
+  expect(after.layout.paper).toMatchObject({ widthMm: 350, heightMm: 297 });
+
+  render(before, {}, before.layout.bandInk, portrait, null);
+  runFrames();
+  const onPortrait = transform();
+  // The paper is set; its pages are still being laid out, and the last stay on screen: nothing moves yet.
+  render(before, {}, before.layout.bandInk, landscape, null);
+  runFrames();
+  expect(transform()).toBe(onPortrait);
+  // They land: framed on them, as a view opened on them frames them.
+  render(after, {}, after.layout.bandInk, landscape, null);
+  runFrames();
+  const onLandscape = transform();
+  expect(onLandscape).not.toBe(onPortrait);
+  act(() => root.unmount());
+  act(() => useWorkspaceStore.setState({ diagramPagesCamera: null }));
+  root = createRoot(host);
+  render(after, {}, after.layout.bandInk, landscape, null);
+  runFrames();
+  expect(transform()).toBe(onLandscape);
 });
 
 /** Twenty steps over several pages, framed as the view opens: what the frames left to run would run. */

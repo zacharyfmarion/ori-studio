@@ -47,6 +47,7 @@ export type {
   DiagramPictureUploadOutcome,
   DiagramPoseAction,
   DiagramPageSetting,
+  DiagramPaperSizeChoice,
   DiagramRepackScope,
   DiagramRepackVia,
   DiagramSourceWorkspace,

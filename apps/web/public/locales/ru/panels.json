@@ -1515,6 +1515,8 @@
       "pageStepsTitleBlockOwn": "Если выключить титульный блок, к этому числу прибавится {{number}}; следующие страницы сохранят своё число и сдвинутся.",
       "pageStepsUseDefault": "Использовать по умолчанию",
       "paper": "Бумага",
+      "paperHeightMm": "Высота (мм)",
+      "paperWidthMm": "Ширина (мм)",
       "path": "Путь",
       "pathColor": "Цвет",
       "pathWidthMm": "Ширина (мм)",
@@ -1527,6 +1529,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5 (JIS)",
+        "custom": "Произвольный",
         "letter": "US Letter"
       },
       "stackedPages": "Страницы по вертикали (PDF)",
