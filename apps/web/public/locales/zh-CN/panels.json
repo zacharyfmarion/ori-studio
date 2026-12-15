@@ -1528,6 +1528,7 @@
       "cameraReadout": "偏航 {{yaw}}° · 俯仰 {{pitch}}°",
       "copyViewApply": "应用",
       "copyViewApplyHint": "将步骤 {{number}} 的视图应用到此步骤",
+      "copyViewApplySpreadHint": "将步骤 {{number}} 的视图和层错开应用到此步骤",
       "copyViewChoose": "选择步骤",
       "copyViewFirstStep": "这是第一步",
       "copyViewFrom": "复制视图来源",

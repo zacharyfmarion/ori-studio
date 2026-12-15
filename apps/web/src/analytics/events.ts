@@ -2062,7 +2062,7 @@ export const ANALYTICS_EVENTS = {
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
   diagramPoseCarried: 'diagram pose carried',
-  /** Copy view from's Apply gave a step another step's view: whether matching two steps' views gets used. */
+  /** Copy view from's Apply gave a step another step's view, and its layer spread: whether matching two steps' views gets used. */
   diagramViewCopied: 'diagram view copied',
   /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
   diagramSimulationResumed: 'diagram simulation resumed',

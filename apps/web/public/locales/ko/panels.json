@@ -1528,6 +1528,7 @@
       "cameraReadout": "요 {{yaw}}° · 피치 {{pitch}}°",
       "copyViewApply": "적용",
       "copyViewApplyHint": "이 단계에 단계 {{number}}의 보기를 적용합니다",
+      "copyViewApplySpreadHint": "이 단계에 단계 {{number}}의 보기와 층 벌림을 적용합니다",
       "copyViewChoose": "단계 선택",
       "copyViewFirstStep": "첫 번째 단계입니다",
       "copyViewFrom": "보기 복사 원본",

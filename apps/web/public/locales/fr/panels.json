@@ -1644,6 +1644,7 @@
       "cameraReadout": "Lacet {{yaw}}° · Tangage {{pitch}}°",
       "copyViewApply": "Appliquer",
       "copyViewApplyHint": "Donner à cette étape la vue de l’étape {{number}}",
+      "copyViewApplySpreadHint": "Donner à cette étape la vue et l’écartement des couches de l’étape {{number}}",
       "copyViewChoose": "Choisissez une étape",
       "copyViewFirstStep": "C’est la première étape",
       "copyViewFrom": "Copier la vue de",

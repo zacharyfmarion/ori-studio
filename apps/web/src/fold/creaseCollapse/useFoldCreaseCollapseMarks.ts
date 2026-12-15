@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Rgba } from '../../cp-workspace/renderer/types';
+import {
+  buildCpDiagnosticMarkers,
+  buildCpDiagnosticWedges,
+  type CpDiagnosticMarkerTone,
+} from '../../cp-workspace/diagnostics/geometry';
+import type { MarkerGeometry, Rgba, WedgeGeometry } from '../../cp-workspace/renderer/types';
 import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
@@ -19,6 +24,7 @@ import {
   foldFoldedInstructionWidthMul,
 } from '../canvas/useFoldCreasePatternStrokes';
 import type { FoldCollapseTo, SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldCollapseFinding } from '../engine/foldEngineIoWire';
 import type { FoldLetter, FoldScene } from '../engine/foldEngineWire';
 import { toPoint } from '../canvas/foldCanvasGeometry';
 import type { FoldCollapseMode, FoldCollapseStart } from './creaseCollapseHistory';
@@ -44,7 +50,7 @@ const NO_LINES: readonly FoldCollapseNewLine[] = [];
  */
 const NOTHING_SET: FoldPendingCreases = { folded: [], creasePattern: [], overLanded: true };
 
-/** CSS px: the dot on a point where the creases set do not fold. */
+/** CSS px: the dot on a point a refusal names that no vertex marks. */
 const MARKED_RADIUS = 6;
 
 /** A crease set behind paper the viewer sees: its ink this much as strong, and this much as wide. */
@@ -65,6 +71,13 @@ export type FoldCollapseAim =
       lying: readonly { piece: number; flip: boolean }[];
     };
 
+/** Edit's foldability markers on one pane, in its frame, for its renderer's diagnostic channels. */
+export interface FoldCollapseDiagnosticMarks {
+  markers: MarkerGeometry;
+  /** Big-little-big wedges under them: the crease pattern's alone (plan D3). */
+  wedges: WedgeGeometry | null;
+}
+
 export interface FoldCreaseCollapseMarks {
   /**
    * The creases set and new lines drawn on the crease pattern, as its
@@ -83,6 +96,8 @@ export interface FoldCreaseCollapseMarks {
   creasePattern: FoldOverlayMarks | null;
   /** While the Hold still pin is pressed, the paper a click holds still, piece by piece, on each pane. */
   regions: Readonly<Record<FoldPaneId, FoldOverlayRegions>> | null;
+  /** The vertices a refusal marks, as Edit's foldability check draws them, on each pane; null for none. */
+  diagnostics: Readonly<Record<FoldPaneId, FoldCollapseDiagnosticMarks>> | null;
   /** The pointer on each pane (null: off it), for what the other pane previews. */
   onFoldedHover: (hit: FoldHit | null) => void;
   onCreaseHover: (hit: FoldHit | null) => void;
@@ -180,6 +195,38 @@ function pieceThroughFaces(
 const ranked = (strokes: Ranked): FoldOverlayStroke[] =>
   strokes.sort((p, q) => p.rank - q.rank).map(({ stroke }) => stroke);
 
+/**
+ * Edit's foldability markers for the vertices a refusal marks
+ * (`implementation-plans/fold-collapse-foldability-markers.md`): on the
+ * crease pattern in sheet coordinates, as Edit's canvas draws them, wedges
+ * and all; on the folded pane the same markers where the paper shown has
+ * each vertex, without the wedges, which point along creases that lie on one
+ * another once folded (D3). A big-little-big vertex there is drawn as Edit
+ * draws one it has no sectors for, its pentagon.
+ */
+function collapseDiagnostics(
+  findings: readonly FoldCollapseFinding[],
+  shown: FoldScene | null,
+  tones: Record<CpDiagnosticMarkerTone, Rgba>
+): Record<FoldPaneId, FoldCollapseDiagnosticMarks> {
+  const onFolded = shown
+    ? findings.flatMap((finding): FoldCollapseFinding[] => {
+        const at = finding.point ? sheetToScene(shown, [finding.point.x, finding.point.y]) : null;
+        return at
+          ? [{ ...finding, point: at, segments: undefined, big_little_big: undefined }]
+          : [];
+      })
+    : [];
+  const wedges = buildCpDiagnosticWedges(findings, tones);
+  return {
+    'crease-pattern': {
+      markers: buildCpDiagnosticMarkers(findings, tones),
+      wedges: wedges.count > 0 ? wedges : null,
+    },
+    folded: { markers: buildCpDiagnosticMarkers(onFolded, tones), wedges: null },
+  };
+}
+
 /** What a line being drawn will crease, on the pane its start is not on (see the module docs). */
 function drawnOnOtherPane(
   index: FoldCollapsePieceIndex,
@@ -235,8 +282,11 @@ function drawnOnOtherPane(
  *   refused;
  * - **through all layers**, the pieces a click would set, lit on the other
  *   pane too, where the paper they lie under hides them;
- * - **a point the creases do not fold at**, a dot in the refusal ink on
- *   both panes;
+ * - **where the creases set do not fold**: every vertex Edit's foldability
+ *   check marks, in its shapes and tones, on both panes — the folded pane's
+ *   without big-little-big wedges (`collapseDiagnostics`); and a dot in the
+ *   refusal ink on both panes at a point a refusal names that no vertex
+ *   marks;
  * - **the paper held still** (`useFoldCreaseCollapseHold`): its pieces lit
  *   while the Hold still pin is pressed, and once it lands, the face held
  *   dotted on both panes.
@@ -250,6 +300,7 @@ export function useFoldCreaseCollapseMarks(
   const picks = collapse?.picks ?? null;
   const lines = collapse?.lines ?? NO_LINES;
   const index = collapse?.index ?? null;
+  const findings = collapse?.findings ?? null;
   const marked = collapse?.marked ?? null;
   const mode = collapse?.mode ?? 'existing';
   const to = collapse?.to ?? 'valley';
@@ -380,6 +431,15 @@ export function useFoldCreaseCollapseMarks(
     return { folded, creasePattern };
   }, [index, inks, lineWidth, mode, start, aim, to, throughAll]);
 
+  // --- The vertices a refusal marks, apart from the pointer: a move draws them again on neither pane.
+  const diagnostics = useMemo(
+    () =>
+      inks && findings && findings.length > 0
+        ? collapseDiagnostics(findings, shown, inks.diagnostics)
+        : null,
+    [findings, shown, inks]
+  );
+
   // --- The paper held still: lit while the pin picks it, then dotted.
   const hold = useFoldCreaseCollapseHold(collapse, inks);
 
@@ -400,8 +460,9 @@ export function useFoldCreaseCollapseMarks(
       folded: join(held?.folded, live.folded, hold.dots?.folded),
       creasePattern: join(held?.creasePattern, live.creasePattern, hold.dots?.['crease-pattern']),
       regions: hold.regions,
+      diagnostics,
       onFoldedHover,
       onCreaseHover,
     };
-  }, [inHand, held, live, hold, onFoldedHover, onCreaseHover]);
+  }, [inHand, held, live, hold, diagnostics, onFoldedHover, onCreaseHover]);
 }
