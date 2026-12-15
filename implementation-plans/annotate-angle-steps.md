@@ -147,10 +147,16 @@ crease on its guide at x = 0.5.
 
 ## Open: steps under Spread layers
 
-Steps are measured from the paper's turn on the screen. Under Spread layers
-each face is drawn by its own map, and a skewing spread (Default) turns each
-face's paper directions differently; a 3D view does the same through each
-face's tilt. The start alone does not say which face to measure from: a
+Steps are measured from one turn per picture: the step's Rotation for a flat
+fold or a crease pattern (`paperTurnOf`), the page for 3D. Under Spread layers
+each face is drawn by its own map, and every kind skews: Affine moves each
+face part way toward its place on the sheet and skews it about an axis,
+Default maps each triangle on its own, and Depth steps each corner by the
+depth of the layers round it, so a layer whose corners lie at different
+depths is skewed too. Each face's paper directions then turn differently; a
+3D view does the same through each face's tilt. Even unspread, a flap folded
+over a crease off the 22.5° grid shows the paper's grid turned (over a 30°
+crease, 15° off the sheet's steps). The start alone does not say which face to measure from: a
 vertex has several. The way the line goes does: around the start every way
 runs onto one face, the one drawn on top just past it. Proposed: each face
 offers its paper's 22.5° directions, mapped onto the picture (`StepFaces`
