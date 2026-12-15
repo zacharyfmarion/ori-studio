@@ -365,6 +365,7 @@
       "endsTitle": "Un pliegue termina dentro del papel",
       "enter": "Intro colapsa; Esc descarta los pliegues asignados.",
       "existing": "Existente",
+      "existingNone": "El papel aún no tiene pliegues.",
       "failed": "No se pudo calcular el plegado. Cambia un pliegue e inténtalo de nuevo.",
       "folds": "Queda plano.",
       "foldsOntoItself": "Esta línea se pliega sobre sí misma. Dibújala a un solo lado del pliegue o desactiva Plegar a través de todas las capas.",

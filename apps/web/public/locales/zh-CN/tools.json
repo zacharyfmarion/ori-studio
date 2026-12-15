@@ -347,6 +347,7 @@
       "endsTitle": "有折痕止于纸张内部",
       "enter": "Enter 收拢；Esc 放弃已设置的折痕。",
       "existing": "已有",
+      "existingNone": "纸上还没有折痕。",
       "failed": "无法计算折叠。请更改一条折痕后重试。",
       "folds": "可以折平。",
       "foldsOntoItself": "这条线会折到自身上。请只在折痕的一侧画线，或关闭“穿过所有层压出折痕”。",

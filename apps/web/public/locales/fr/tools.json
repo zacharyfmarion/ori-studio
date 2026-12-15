@@ -365,6 +365,7 @@
       "endsTitle": "Un pli s’arrête à l’intérieur du papier",
       "enter": "Entrée met en forme ; Échap abandonne les plis définis.",
       "existing": "Existant",
+      "existingNone": "Le papier n’a encore aucun pli.",
       "failed": "Le pliage n’a pas pu être calculé. Changez un pli et réessayez.",
       "folds": "Se plie à plat.",
       "foldsOntoItself": "Cette ligne se plie sur elle-même. Tracez-la d’un seul côté du pli, ou désactivez Plier à travers toutes les couches.",

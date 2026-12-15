@@ -322,6 +322,36 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       ]);
     });
 
+    it('folds the flat sheet in half along a valley drawn across it, Existing chosen but with nothing to set', async () => {
+      await folded([]);
+      const { scene, view } = await onScreen();
+      // Existing is the mode chosen; the sheet has no crease for it, so the clicks are New's.
+      const seen = await collapseOn(view, 'existing', false);
+      expect(seen.current!.preview.creaseCollapse!.view).toMatchObject({
+        mode: 'new',
+        creased: false,
+      });
+      expect(held().collapseMode).toBe('existing');
+      const { at, past } = onFolded(scene);
+      const bottom = at([0.5, 0]);
+      const top = at([0.5, 1]);
+      await draw(seen, past(top, bottom, 1.2), past(bottom, top, 1.2));
+      const HALF = [{ a: [0.5, 0], b: [0.5, 1], to: 'valley' }];
+      expect(plain(held().collapseLines)).toEqual(HALF);
+
+      const preview = await landedPreview(seen);
+      // The sheet in half: two faces, stacked two deep everywhere.
+      expect(preview.landed!.summary.faces).toBe(2);
+      expect(stacks(preview.landed!.scene as FoldScene, 2)).toBe(true);
+      const { op } = await commitPreviewed(session, seen);
+      if (op.kind !== 'collapse') throw new Error(`committed ${op.kind}`);
+      expect(op.creases).toEqual([]);
+      expect(plain(op.newCreases)).toEqual(HALF);
+      // The step is the sequence's first, and the mode chosen is kept for the next Collapse.
+      expect(useWorkspaceStore.getState().foldSequences[0]?.document.steps).toHaveLength(1);
+      expect(held().collapseMode).toBe('existing');
+    });
+
     it('draws Auxiliary lines through all layers that fold nothing: the step adds them as crease marks', async () => {
       await folded(BOOK);
       const { scene, view } = await onScreen();

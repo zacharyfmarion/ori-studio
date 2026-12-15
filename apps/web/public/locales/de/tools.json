@@ -356,6 +356,7 @@
       "endsTitle": "Eine Falzlinie endet im Inneren des Papiers",
       "enter": "Eingabetaste faltet zusammen; Esc verwirft die gesetzten Falzlinien.",
       "existing": "Vorhanden",
+      "existingNone": "Das Papier hat noch keine Faltlinien.",
       "failed": "Die Faltung konnte nicht berechnet werden. Ändere eine Falzlinie und versuche es erneut.",
       "folds": "Liegt flach.",
       "foldsOntoItself": "Diese Linie faltet sich auf sich selbst. Zeichne sie auf nur einer Seite der Faltung oder schalte „Durch alle Lagen falzen“ aus.",

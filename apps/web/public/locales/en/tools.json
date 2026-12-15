@@ -356,6 +356,7 @@
       "endsTitle": "A crease ends inside the paper",
       "enter": "Enter collapses; Esc lets go of the creases set.",
       "existing": "Existing",
+      "existingNone": "The paper has no creases yet.",
       "failed": "The fold could not be worked out. Change a crease to try again.",
       "folds": "Folds flat.",
       "foldsOntoItself": "This line folds onto itself. Draw it on one side of the fold, or turn off Crease through all layers.",

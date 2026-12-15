@@ -23,7 +23,13 @@ import {
   collapseHoldPieces,
   type FoldCollapseHoldPieces,
 } from './creaseCollapseHold';
-import { collapseClicked, collapseExistingHit, collapseNewHit } from './creaseCollapseInput';
+import {
+  collapseClicked,
+  collapseExistingHit,
+  collapseModeOn,
+  collapseNewHit,
+  collapsePaperCreased,
+} from './creaseCollapseInput';
 import { collapsePieceIndex, type FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import {
   collapseFolds,
@@ -67,7 +73,7 @@ export interface FoldCreaseCollapseTool {
   picks: readonly FoldCollapsePick[];
   /** The new lines drawn, on the sheet. */
   lines: readonly FoldCollapseNewLine[];
-  /** Set creases the paper has, or draw new ones. */
+  /** Set creases the paper has, or draw new ones: always New on paper with none (`collapseModeOn`). */
   mode: FoldCollapseMode;
   /** The letter in hand. */
   to: FoldCollapseTo;
@@ -516,7 +522,7 @@ export function useFoldCreaseCollapseTool(
         const paper = shown ? collapseHoldHit(shown, heldPieces, pane, at) : null;
         return paper ? { pane, at, pick: null, collapseHold: paper } : { pane, at, pick: null };
       }
-      if (state.collapseMode === 'existing')
+      if (collapseModeOn(state.collapseMode, index) === 'existing')
         return collapseExistingHit(index, pane, at, radii.line, state.collapseThroughAll);
       if (targets.current?.index !== index)
         targets.current = { index, targets: collapseSnapTargets(index) };
@@ -565,9 +571,12 @@ export function useFoldCreaseCollapseTool(
             : 'working';
   const start = reviewing ? null : tools.collapseStart;
   const pinning = !reviewing && tools.collapsePinning;
+  // On paper with no crease of its own, such as the flat sheet, the clicks are New's.
+  const mode = collapseModeOn(tools.collapseMode, index);
   return {
     view: {
-      mode: tools.collapseMode,
+      mode,
+      creased: index === null || collapsePaperCreased(index),
       to: tools.collapseTo,
       throughAll: tools.collapseThroughAll,
       creases: picks.length + lines.length,
@@ -585,7 +594,7 @@ export function useFoldCreaseCollapseTool(
     orders: Math.max(1, count),
     picks,
     lines,
-    mode: tools.collapseMode,
+    mode,
     to: tools.collapseTo,
     throughAll: tools.collapseThroughAll,
     start,

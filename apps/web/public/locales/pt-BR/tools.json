@@ -365,6 +365,7 @@
       "endsTitle": "Uma dobra termina dentro do papel",
       "enter": "Enter colapsa; Esc descarta as dobras definidas.",
       "existing": "Existente",
+      "existingNone": "O papel ainda não tem vincos.",
       "failed": "Não foi possível calcular a dobra. Mude uma dobra e tente de novo.",
       "folds": "Fica plano.",
       "foldsOntoItself": "Esta linha se dobra sobre si mesma. Desenhe-a de um só lado da dobra ou desative Vincar através de todas as camadas.",

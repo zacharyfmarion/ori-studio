@@ -1387,6 +1387,7 @@ describe('FoldToolWindow', () => {
         preview: null,
         creaseCollapse: {
           mode: 'existing',
+          creased: true,
           to: 'valley',
           throughAll: false,
           creases: 2,
@@ -1613,6 +1614,7 @@ describe('FoldToolWindow', () => {
           tool: 'collapse',
           creaseCollapse: {
             mode: 'existing',
+            creased: true,
             to: 'valley',
             throughAll: false,
             creases: 2,
@@ -1663,6 +1665,7 @@ describe('FoldToolWindow', () => {
       tool: 'collapse',
       creaseCollapse: {
         mode: 'existing',
+        creased: true,
         to: 'valley',
         throughAll: false,
         creases: 2,

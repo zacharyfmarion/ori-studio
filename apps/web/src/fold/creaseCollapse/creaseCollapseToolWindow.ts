@@ -63,7 +63,10 @@ export type FoldCreaseCollapseProblem =
 
 /** What Collapse's window is drawn from, beside every tool's view. */
 export interface FoldCreaseCollapseWindowView {
+  /** The mode the clicks are in: New on paper with no crease of its own, whatever was chosen. */
   mode: FoldCollapseMode;
+  /** The paper on screen has creases of its own: Existing is offered only then. */
+  creased: boolean;
   to: FoldCollapseTo;
   throughAll: boolean;
   /** How many creases are set: those of the paper's set, and the new lines drawn. */
@@ -96,7 +99,13 @@ export interface FoldCreaseCollapseControls {
   mode: {
     label: string;
     value: FoldCollapseMode;
-    options: readonly { value: FoldCollapseMode; label: string; tooltip: string }[];
+    options: readonly {
+      value: FoldCollapseMode;
+      label: string;
+      tooltip: string;
+      /** This option alone refuses a choice; its tooltip says why. */
+      disabled: boolean;
+    }[];
     disabled: boolean;
     set: (mode: FoldCollapseMode) => void;
   };
@@ -254,12 +263,17 @@ export function creaseCollapseToolWindow(
         {
           value: 'existing',
           label: t('tools:fold.collapse.existing', 'Existing'),
-          tooltip: lineModeLabel(t, 'crease'),
+          // Not offered on paper with no crease to set, such as the flat sheet.
+          tooltip: collapse.creased
+            ? lineModeLabel(t, 'crease')
+            : t('tools:fold.collapse.existingNone', 'The paper has no creases yet.'),
+          disabled: !collapse.creased,
         },
         {
           value: 'new',
           label: t('tools:fold.collapse.new', 'New'),
           tooltip: t('tools:fold.collapse.newTip', 'New crease'),
+          disabled: false,
         },
       ],
       disabled: readOnly,

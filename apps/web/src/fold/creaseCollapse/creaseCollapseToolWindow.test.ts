@@ -34,6 +34,7 @@ function verbs() {
 
 const EMPTY: FoldCreaseCollapseWindowView = {
   mode: 'existing',
+  creased: true,
   to: 'valley',
   throughAll: false,
   creases: 0,
@@ -150,6 +151,21 @@ describe('the Collapse tool’s window', () => {
     expect(starting.instructions.current).toBe(1);
     expect(starting.footer?.cancel?.disabled).toBe(false);
     expect(starting.footer?.commit.disabled).toBe(true);
+  });
+
+  it('draws new creases on paper with none of its own, Existing greyed and saying why', () => {
+    // The flat sheet: the hook gives the window New, whatever mode was chosen.
+    const model = foldToolWindow(t, view({ mode: 'new', creased: false }), verbs(), HOST)!;
+    expect(model.instructions.items).toEqual([
+      'Click where the new crease starts.',
+      'Click where it ends.',
+    ]);
+    const { mode } = model.creaseCollapse!;
+    expect(mode).toMatchObject({ value: 'new', disabled: false });
+    expect(mode.options.map((option) => [option.value, option.tooltip, option.disabled])).toEqual([
+      ['existing', 'The paper has no creases yet.', true],
+      ['new', 'New crease', false],
+    ]);
   });
 
   it('changes nothing below the Crease row when the mode changes', () => {
