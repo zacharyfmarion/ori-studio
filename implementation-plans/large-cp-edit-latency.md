@@ -207,6 +207,15 @@ changing), `--paste`, and pointer-move statistics (p50/p95 per move) for the
 Line tool's hover and for the Move and Copy previews. Every later PR records
 before and after on Hedgehog and `bodo_large.osf`, both kept outside the repo.
 
+As shipped with Phase 2: `--pointer line-hover|move|copy` times 60 moves
+each (the round trip, and the canvas's own handler between a capturing and a
+bubbling listener), `--transform move|copy` and `--paste` time the commit and
+its undo, and `--trace` covers the undo too. One trap, found by profiling: the
+pointer phases run first, and on main they rebuild the whole canvas 60 times,
+which warms up the code a commit runs. Against a build that no longer does,
+main's first commit then looks ~20 ms faster than it is, so commits are
+compared in runs without `--pointer`.
+
 ### Phase 1 — the kernel divides against a spatial index
 
 `divide_line_segment_with_new_lines` visits only the lines whose box can meet
@@ -307,6 +316,13 @@ does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
   point are merged after it in today's order with the same strict `<`. A
   segment grid does the same for snap to lines. Prototyped: 0.004 ms per
   query, the same target as today's scan in 1,000 of 1,000 queries.
+
+  As shipped (`lib/cpSnapIndex.ts`): the grid is built once per
+  `line_segments` array, 2.5 ms on Hedgehog and 9.3 ms on `bodo_large.osf`
+  (Node), and a query costs 0.009 and 0.015 ms against 15.6 and 50.3 ms for
+  today's scan, with the same answer in 12,000 of 12,000 queries on each file.
+  Hovering the Line tool on Hedgehog, the canvas's handler went from 9.4 to
+  0.57 ms (p50), so a move fits one frame at 120 Hz (round trip 16.7 → 8.4 ms).
 - **2.2 Move preview patches its own instances.** Once per gesture, find the
   slots the selected lines occupy in the stroke buffer (the inverse of
   `cpLayeredDrawOrder`, plus their hint overlays) and the vertices that move.
@@ -317,14 +333,41 @@ does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
   the saved values back; a commit rebuilds as today. Prototyped: 0.004–0.013 ms
   per move. Move Vertex drags and the Eraser's target highlight take the same
   path.
+
+  As shipped (`cpMovePreview.ts`, `cpPickHighlight.ts`): the stroke builder
+  records the moving slots and overlays as it builds, the first move of a
+  gesture builds whole, and later moves rewrite those slots with the builder's
+  own expression and upload only those runs. Cancel re-uploads the resting
+  scene instead of rebuilding it. The tests compare patched buffers with
+  fresh builds byte for byte, and in the browser a preview reached by a path
+  of moves is pixel-identical to the same preview built in one jump (Move,
+  Move Vertex, the Eraser highlight, Hedgehog), and to main's but for one
+  pixel under the translucent toolbar, which differs between main's own two
+  shots as well. Move preview on
+  Hedgehog: handler 34.4 → 0.6 ms p50, 65 → 1.2 ms p95, one frame per move
+  (round trip 41.8 → 8.3 ms); on `bodo_large.osf` 118 → 0.57 ms p50 and
+  216 → 0.81 ms p95, where main spent 7.8 s of the 60 moves in long tasks.
 - **2.3 One draw per frame.** Pointer handlers mark the canvas dirty and a
   `requestAnimationFrame` draws once, instead of drawing on every event (each
   draw is ~3 ms of GPU here, and a pointer can report several times a frame).
+
+  Measured, not done. Every pointer event draws exactly once, and WebKit (the
+  desktop app and Safari) hands the page at most one pointer move per frame:
+  measured with input 1, 4 and 8 ms apart, one event and one draw per frame
+  every time. Chrome aligns real mouse moves to frames too; only input sent
+  through DevTools arrived several to a frame, which is why the harness could
+  not settle it for Chrome. Revisit if a trace from real hardware shows more
+  than one draw in a frame.
 - **2.4 Nothing else on the pointer path re-renders the panel.** The snap kind
   is reported only while a Measure tool, its only reader, is armed; CSS colours
   are resolved once per theme, not by `getComputedStyle` on every event; the
   fold-angle layer keeps the creases that carry a badge per document instead
   of filtering all lines on every sample.
+
+  As shipped: the snap kind and the fold-angle creases. The CSS colours were
+  left: two reads cost 1 µs an event, 5 µs with a style change pending, next
+  to a handler of ~0.6 ms, and a cache keyed on the theme would be one more
+  thing that can show a stale colour.
 - **2.5 Dragging a selection snaps against an index.** A drag that starts on
   a selected crease while no canvas tool is armed moves the selection, and
   snaps each of its 2k + 4 anchor points against every other line on every
@@ -336,6 +379,21 @@ does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
   segment grids over the unselected lines once per drag, drop duplicate
   anchors (a later identical one can never win under strict `<`), and query
   per anchor.
+
+  As shipped (`nearestCpSnapTargetOfAnchors`): 44 s → 1.3 ms per move for a
+  sheet in Node, the same answers as the scan. The route is still not
+  reachable from the UI: the panel re-arms Box Select whenever the tool goes
+  idle, in Box Select a press on a selected crease draws a box, and the
+  select-then-apply commands are not on the rail. So it is untimed in the
+  browser.
+
+After Phase 2 a pointer move on Hedgehog costs the canvas 0.4–0.7 ms (p50,
+production build) and every one fits a 120 Hz frame; on `bodo_large.osf`
+0.4–0.6 ms, where main took 30 ms to hover and 118 ms to preview a move.
+Commits are unchanged, as planned: profiled on their own on Hedgehog
+(six copies of a sheet and their undos), main-thread time per copy went from
+155 to 135 ms (no snap scan on the press, no fold-angle filter on the
+render) and per undo from 145 to 146 ms.
 
 ### Phase 3 — a commit rebuilds only what it must
 
@@ -502,7 +560,7 @@ Every phase is held to "the same picture, the same picks, the same file":
 ## Checklist
 
 Phase 0
-- [ ] Harness: `--transform copy|move`, `--paste`, pointer-move p50/p95 for Line hover and the Move and Copy previews; before numbers on Hedgehog and `bodo_large.osf`
+- [x] Harness: `--transform copy|move`, `--paste`, pointer-move p50/p95 for Line hover and the Move and Copy previews; before numbers on Hedgehog and `bodo_large.osf`
 
 Phase 1
 - [x] 1.1 Candidate index in `divide_line_segment_with_new_lines`, ascending order kept, today's loop as the fallback
@@ -513,11 +571,11 @@ Phase 1
 - [ ] 1.5 (optional) Path registration for long strokes, behind a property test
 
 Phase 2
-- [ ] 2.1 Snap index for the draw tools and the transform tools, today's scan as the test oracle
-- [ ] 2.2 Move preview, Move Vertex and the Eraser highlight patch their own slots
-- [ ] 2.3 One draw per animation frame
-- [ ] 2.4 Snap kind, CSS colours and fold-angle creases off the per-event path
-- [ ] 2.5 Selection drag snaps against an index built once per drag
+- [x] 2.1 Snap index for the draw tools and the transform tools, today's scan as the test oracle
+- [x] 2.2 Move preview, Move Vertex and the Eraser highlight patch their own slots
+- [ ] 2.3 One draw per animation frame (measured: one draw per event, one event per frame; not needed)
+- [x] 2.4 Snap kind and fold-angle creases off the per-event path (CSS colours measured at 1–5 µs an event, left)
+- [x] 2.5 Selection drag snaps against an index built once per drag (the route is unreachable from the UI today)
 
 Phase 3
 - [ ] 3.1a #474 re-cut: gates (toolbar lookup, transport fingerprint, 3D aux key, fold-angle cache)
