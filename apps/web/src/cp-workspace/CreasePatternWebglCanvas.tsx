@@ -64,6 +64,13 @@ import {
 } from './renderer/types';
 import type { CpOverlayViews } from './cpOverlayViewStore';
 import { cpTransformPreviewStore } from './cpTransformPreviewStore';
+import { createCpMovePreview, type CpMovePreview, type CpMovePreviewScene } from './cpMovePreview';
+import {
+  cpSelectedWithPicks,
+  createCpPickHighlight,
+  type CpPickHighlight,
+  type CpPickScene,
+} from './cpPickHighlight';
 import {
   applyAffine,
   cpSnapshotToScene,
@@ -72,7 +79,7 @@ import {
   type CpLineSegmentInput,
   type CpTransformPreview,
 } from './adapters/cpSnapshotToScene';
-import { cpGeometryStrokesToScene } from './adapters/cpGeometryToScene';
+import { cpGeometryStrokesToScene, type CpStrokeScene } from './adapters/cpGeometryToScene';
 import { matrixFromPointPairs } from './tools/creaseTransform';
 import type { CpStepSnap } from './tools/inputModelRegistry';
 import { isCreaseStep, loneCandidateAutoPick, requiresCreaseInRange } from './tools/sequenceSteps';
@@ -998,6 +1005,13 @@ export function CreasePatternWebglCanvas({
   // rather than something you have to already know about.
   const panModifierHeld = usePanModifierHeld();
   const rendererRef = useRef<CpRenderer | null>(null);
+  // Draws Move's live preview, keeping one gesture's buffers between its moves.
+  const movePreviewRef = useRef<CpMovePreview | null>(null);
+  // Draws the picked and about-to-be-erased creases, keeping one buffer between changes.
+  const pickHighlightRef = useRef<CpPickHighlight | null>(null);
+  // The creases and points as the document draws them at rest, as last uploaded:
+  // what ending a preview puts back, rather than building them again.
+  const restingSceneRef = useRef<{ strokes: StrokeGeometry; points: PointGeometry } | null>(null);
   const renderNowRef = useRef<() => void>(() => {});
   // Late-bound `buildStrokes` so effects declared before it (the tool-reset
   // effect) can rebuild strokes; assigned once `buildStrokes` is defined.
@@ -1052,26 +1066,36 @@ export function CreasePatternWebglCanvas({
     rendererRef.current?.setPreview(null);
   }, []);
 
+  // Put back the creases (and the points, unless told not to) as the document
+  // draws them at rest: the buffers last uploaded for it, which no preview
+  // patches, so nothing is built again. Built only before any upload.
+  const restoreRestingScene = useCallback((renderer: CpRenderer, points = true) => {
+    const resting = restingSceneRef.current;
+    const strokes = resting?.strokes ?? buildStrokesRef.current?.();
+    if (strokes) renderer.setStrokes(strokes);
+    if (!points) return;
+    const pts = resting?.points ?? buildPointsRef.current?.();
+    if (pts) renderer.setPoints(pts);
+  }, []);
+
   // Drop an in-progress transform preview and put the surface back as it was.
   // Only the channel the gesture actually touched is restored: a move rebuilt the
   // real strokes and points, a copy only wrote to the preview channel.
   const clearTransformPreview = useCallback(() => {
     const renderer = rendererRef.current;
     const active = transformActiveRef.current;
+    movePreviewRef.current?.end();
     transformActiveRef.current = null;
     transformGhostRef.current = null;
     transformGhostIdsRef.current = null;
     if (!renderer || active === null) return;
     if (active === 'move') {
-      const strokes = buildStrokesRef.current;
-      const pts = buildPointsRef.current;
-      if (strokes) renderer.setStrokes(strokes());
-      if (pts) renderer.setPoints(pts());
+      restoreRestingScene(renderer);
       cpTransformPreviewStore.set(null);
     } else {
       clearPreview();
     }
-  }, [clearPreview]);
+  }, [clearPreview, restoreRestingScene]);
 
   const gridKeyRef = useRef<string | null>(null);
   // Owned camera (Phase 2). Null until seeded from the SVG's current fit.
@@ -1179,10 +1203,9 @@ export function CreasePatternWebglCanvas({
     // Drops a drag-line's armed rubber band along with its parked start.
     clearPreview();
     clearTransformPreview();
-    const rebuild = buildStrokesRef.current;
-    if (rebuild) rendererRef.current?.setStrokes(rebuild());
-    const rebuildPoints = buildPointsRef.current;
-    if (erasedCircles && rebuildPoints) rendererRef.current?.setPoints(rebuildPoints());
+    pickHighlightRef.current?.end();
+    const renderer = rendererRef.current;
+    if (renderer) restoreRestingScene(renderer, erasedCircles);
     renderNowRef.current();
   }, [
     activeToolInputMode,
@@ -1196,6 +1219,7 @@ export function CreasePatternWebglCanvas({
     activeToolTransform,
     clearTransformPreview,
     clearPreview,
+    restoreRestingScene,
   ]);
 
   // The distance between neighbouring vertices, in model units — vertices are
@@ -1307,16 +1331,22 @@ export function CreasePatternWebglCanvas({
   // Build the crease-stroke buffer, optionally with the selected lines shifted by
   // an in-progress move-drag. Shared by the scene memo (no move) and the drag
   // handler (live delta), so the moved strokes are the real, highlighted lines.
-  const buildStrokes = useCallback(
-    (move?: CpTransformPreview, pickedLineIds?: readonly number[]): StrokeGeometry => {
+  // Built from the transport, it also hands back the scene that can patch
+  // itself (none from the structured fallback), so a later pointer move can
+  // redraw only what it changes: see `cpMovePreview` and `cpPickHighlight`.
+  const buildStrokeScene = useCallback(
+    (
+      move?: CpTransformPreview,
+      pickedLineIds?: readonly number[]
+    ): {
+      strokes: StrokeGeometry;
+      patchable: { transport: CpGeometryTransport; scene: CpStrokeScene } | null;
+    } => {
       // Lines picked by an in-progress line-entity tool render in the selection
       // style too, so a picked crease reads as "selected". The picked set is passed
       // in by the imperative caller (event handler) — never read from a ref here,
       // so this stays safe to call from the render path.
-      const selected =
-        pickedLineIds && pickedLineIds.length
-          ? new Set([...selectedLineSet, ...pickedLineIds])
-          : selectedLineSet;
+      const selected = cpSelectedWithPicks(selectedLineSet, pickedLineIds);
       // Edit's own look: Oriedita's paint layers, so the aux lines lie under the
       // creases, and the aux lines as the View pane sets them.
       const appearanceFor = createCpLineAppearanceResolver(
@@ -1348,7 +1378,7 @@ export function CreasePatternWebglCanvas({
       };
       const replaced = replacedLineSet;
       if (geometry) {
-        return cpGeometryStrokesToScene(
+        const scene = cpGeometryStrokesToScene(
           geometry,
           appearanceFor,
           dashPatterns,
@@ -1356,9 +1386,10 @@ export function CreasePatternWebglCanvas({
           move,
           foldAngle,
           replaced
-        ).strokes;
+        );
+        return { strokes: scene.strokes, patchable: { transport: geometry, scene } };
       }
-      return cpSnapshotToScene(
+      const { strokes } = cpSnapshotToScene(
         lineSegments,
         appearanceFor,
         dashPatterns,
@@ -1366,7 +1397,8 @@ export function CreasePatternWebglCanvas({
         move,
         foldAngle,
         replaced
-      ).strokes;
+      );
+      return { strokes, patchable: null };
     },
     // currentTheme drives DOM-resolved colours; rebuild callers on theme change.
     // foldAngleDisplay belongs here for the same reason lineStyle does: leave it
@@ -1384,6 +1416,11 @@ export function CreasePatternWebglCanvas({
       replacedLineSet,
       currentTheme,
     ]
+  );
+  const buildStrokes = useCallback(
+    (move?: CpTransformPreview, pickedLineIds?: readonly number[]): StrokeGeometry =>
+      buildStrokeScene(move, pickedLineIds).strokes,
+    [buildStrokeScene]
   );
   useEffect(() => {
     buildStrokesRef.current = buildStrokes;
@@ -1417,21 +1454,28 @@ export function CreasePatternWebglCanvas({
   // move-drag or transform gesture the derived vertices of the moved lines follow
   // through `move.matrix`; real points and circles do not move, matching the kernel
   // ops, which transform line segments only.
-  const buildPoints = useCallback(
+  //
+  // With a move it also lists the vertices whose dots it moved, leaving out the
+  // hidden ones it does not draw, so the next pointer move can redraw only
+  // those: see `cpMovePreview`.
+  const buildPointScene = useCallback(
     (
       move?: CpTransformPreview,
       grabbableVertexIdx?: number | null,
       erasedCircleIds: readonly number[] = []
-    ): PointGeometry => {
+    ): { points: PointGeometry; moved: number[] } => {
+      const moved: number[] = [];
       const movedVertices =
         move === undefined
           ? vertices
-          : vertices.map((v) =>
-              selectedEndpointKeys.has(cpVertexId(v)) && !isCpVertexPinned(pinnedVertices, v)
-                ? applyAffine(move.matrix, v.x, v.y)
-                : v
-            );
-      return cpPointsToScene(
+          : vertices.map((v, j) => {
+              if (!selectedEndpointKeys.has(cpVertexId(v)) || isCpVertexPinned(pinnedVertices, v)) {
+                return v;
+              }
+              if (!hiddenAuxVertexIdx.has(j)) moved.push(j);
+              return applyAffine(move.matrix, v.x, v.y);
+            });
+      const scene = cpPointsToScene(
         points,
         movedVertices,
         circles.map((c) => ({ center: { x: c.x, y: c.y }, radius: circleRadiusToSvg(c.r) })),
@@ -1450,6 +1494,7 @@ export function CreasePatternWebglCanvas({
           color: readCssVarColor(document.documentElement, SELECTED_COLOR_VAR, SELECTED_FALLBACK),
         }
       );
+      return { points: scene, moved };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -1467,9 +1512,45 @@ export function CreasePatternWebglCanvas({
       currentTheme,
     ]
   );
+  const buildPoints = useCallback(
+    (
+      move?: CpTransformPreview,
+      grabbableVertexIdx?: number | null,
+      erasedCircleIds?: readonly number[]
+    ): PointGeometry => buildPointScene(move, grabbableVertexIdx, erasedCircleIds).points,
+    [buildPointScene]
+  );
   useEffect(() => {
     buildPointsRef.current = buildPoints;
   }, [buildPoints]);
+  // Move's live preview, built whole: what `cpMovePreview` starts a gesture from.
+  const buildMovePreview = useCallback(
+    (move: CpTransformPreview): CpMovePreviewScene => {
+      const { strokes, patchable } = buildStrokeScene(move);
+      const pointScene = buildPointScene(move);
+      return {
+        strokes,
+        strokeMoves: patchable && { transport: patchable.transport, moves: patchable.scene.moves },
+        points: pointScene.points,
+        pointMoves: { pointCount: points.length, vertices, moved: pointScene.moved },
+      };
+    },
+    [buildStrokeScene, buildPointScene, points.length, vertices]
+  );
+  // The creases with a tool's picks lit up, built whole: what `cpPickHighlight`
+  // starts from.
+  const buildPickScene = useCallback(
+    (picked: readonly number[]): CpPickScene => {
+      const { strokes, patchable } = buildStrokeScene(undefined, picked);
+      return {
+        strokes,
+        repick:
+          patchable &&
+          ((next) => patchable.scene.reselect(cpSelectedWithPicks(selectedLineSet, next))),
+      };
+    },
+    [buildStrokeScene, selectedLineSet]
+  );
 
   // Snapshot the selected creases for a copy gesture's ghost. Each keeps its own
   // M/V appearance (as Oriedita's transform preview draws them, through the same
@@ -1527,6 +1608,9 @@ export function CreasePatternWebglCanvas({
     selectedCircleIds,
     buildStrokes,
     buildPoints,
+    buildMovePreview,
+    buildPickScene,
+    restoreRestingScene,
     onSelect,
     onBoxSelect,
     onTranslateSelection,
@@ -1801,6 +1885,10 @@ export function CreasePatternWebglCanvas({
     // A rebuild after context loss succeeded, so clear any earlier failure.
     setRendererStatus(null);
     rendererRef.current = renderer;
+    const movePreview = createCpMovePreview(renderer);
+    movePreviewRef.current = movePreview;
+    const pickHighlight = createCpPickHighlight(renderer);
+    pickHighlightRef.current = pickHighlight;
 
     const viewportOf = (ratio: number): Viewport => ({
       width: canvas.width,
@@ -2172,7 +2260,7 @@ export function CreasePatternWebglCanvas({
       const current = eraseHighlightRef.current;
       if (sameEraseTargets(current, next)) return;
       eraseHighlightRef.current = next;
-      renderer.setStrokes(liveRef.current.buildStrokes(undefined, pickedLineIds()));
+      pickHighlight.show(pickedLineIds(), liveRef.current.buildPickScene);
       if (current.circleIds.length > 0 || next.circleIds.length > 0) {
         renderer.setPoints(
           liveRef.current.buildPoints(undefined, grabbableVertexRef.current, next.circleIds)
@@ -2594,8 +2682,7 @@ export function CreasePatternWebglCanvas({
             }),
           };
           transformActiveRef.current = 'move';
-          renderer.setStrokes(liveRef.current.buildStrokes(move));
-          renderer.setPoints(liveRef.current.buildPoints(move));
+          movePreview.show(move, liveRef.current.buildMovePreview);
           cpTransformPreviewStore.set(move);
         } else if (kind === 'up' && !out.commit) {
           // A click in place: put the strokes back. A *commit* leaves them where
@@ -2680,8 +2767,7 @@ export function CreasePatternWebglCanvas({
         // `PinnedPoints::hold`, and `transform_preview_golden.rs` pins the two
         // together. Copy takes no held set: it moves nothing.
         const move = { ids, matrix, heldEndpoints: liveRef.current.heldEndpoints };
-        renderer.setStrokes(liveRef.current.buildStrokes(move));
-        renderer.setPoints(liveRef.current.buildPoints(move));
+        movePreview.show(move, liveRef.current.buildMovePreview);
         // The DOM overlays draw the same creases from the document, which still
         // holds their old coordinates — see `cpTransformPreviewStore`. This is
         // the case that makes the channel worth having: a four-point transform
@@ -3180,7 +3266,7 @@ export function CreasePatternWebglCanvas({
       const cur = linePickHighlightRef.current;
       if (cur.length === ids.length && cur.every((v, i) => v === ids[i])) return;
       linePickHighlightRef.current = ids;
-      renderer.setStrokes(liveRef.current.buildStrokes(undefined, pickedLineIds()));
+      pickHighlight.show(pickedLineIds(), liveRef.current.buildPickScene);
     };
     // Persistent click-based `line-entity` tool (Lengthen): each click picks the
     // crease under the cursor by id; after `count` picks it commits those ids as
@@ -3497,8 +3583,8 @@ export function CreasePatternWebglCanvas({
       if (movingSelection) {
         // Restore the un-shifted strokes. The document was never touched: the
         // translation only commits on release.
-        renderer.setStrokes(liveRef.current.buildStrokes());
-        renderer.setPoints(liveRef.current.buildPoints());
+        movePreview.end();
+        liveRef.current.restoreRestingScene(renderer);
         cpTransformPreviewStore.set(null);
         movingSelection = false;
         moveStart = null;
@@ -3868,8 +3954,7 @@ export function CreasePatternWebglCanvas({
               matrix: translationMatrix(moveDelta),
               heldEndpoints: liveRef.current.heldEndpoints,
             };
-            renderer.setStrokes(liveRef.current.buildStrokes(move));
-            renderer.setPoints(liveRef.current.buildPoints(move));
+            movePreview.show(move, liveRef.current.buildMovePreview);
             cpTransformPreviewStore.set(move);
             renderNow();
           }
@@ -4063,6 +4148,7 @@ export function CreasePatternWebglCanvas({
         // A crease-draw tool keeps its runtime (a click may have just armed its start)
         // and its overlay, which feedTool has already set to the armed dot + snap ring.
       } else if (route === 'move-selection') {
+        movePreview.end();
         // `cancelled` is honoured here and in `select` below, which it was not
         // before touch: on a desktop a `pointercancel` mid-drag is rare, but iOS
         // raises one whenever the system claims a touch — and a cancel that
@@ -4076,8 +4162,7 @@ export function CreasePatternWebglCanvas({
         } else {
           // No effective move: restore the un-shifted strokes + points, and if it
           // was a plain click, run normal selection (lets a point on top win).
-          renderer.setStrokes(liveRef.current.buildStrokes());
-          renderer.setPoints(liveRef.current.buildPoints());
+          liveRef.current.restoreRestingScene(renderer);
           cpTransformPreviewStore.set(null);
           renderNow();
           if (!moved && !cancelled) {
@@ -4293,6 +4378,8 @@ export function CreasePatternWebglCanvas({
       cpTransformPreviewStore.set(null);
       renderer.dispose();
       rendererRef.current = null;
+      movePreviewRef.current = null;
+      pickHighlightRef.current = null;
     };
     // Live inputs are read through liveRef rather than deps, so this runs once
     // per mount. `rendererGeneration` is the only dep that ever changes -- it
@@ -4307,6 +4394,7 @@ export function CreasePatternWebglCanvas({
     if (!renderer) return;
     renderer.setStrokes(strokeGeometry);
     renderer.setPoints(pointGeometry);
+    restingSceneRef.current = { strokes: strokeGeometry, points: pointGeometry };
     // Uploaded without the eraser's highlight, whose ids may name other lines
     // now: forget it, so the next move lights up afresh what is under it.
     eraseHighlightRef.current = NO_ERASE_TARGETS;

@@ -5,7 +5,14 @@ import {
 } from './programs/spreadProgram';
 import createREGL from 'regl';
 import type { CpRenderFrame, CpRenderer } from './CpRenderer';
-import { EMPTY_SHADOW_GEOMETRY, type FoldedSpreadLayer, type Rgba, type Viewport } from './types';
+import {
+  EMPTY_SHADOW_GEOMETRY,
+  type FoldedSpreadLayer,
+  type PointGeometry,
+  type Rgba,
+  type StrokeGeometry,
+  type Viewport,
+} from './types';
 import type { CpImage } from '../images/cpImage';
 import type { CpSuppressionRegion } from '../annotations/suppressionRegion';
 import { createStrokeProgram } from './programs/strokeProgram';
@@ -139,6 +146,10 @@ export function createReglRenderer(
   });
 
   const strokes = createStrokeProgram(regl);
+  // The geometry the crease and point buffers last took whole: an update to that
+  // same geometry uploads only what changed, and to any other, all of it.
+  let shownStrokes: StrokeGeometry | null = null;
+  let shownPoints: PointGeometry | null = null;
   const gridStrokes = createStrokeProgram(regl);
   // Reference-image layer: one textured quad per image, above the grid, below
   // the creases. Textures are cached by `src` so transform-only updates never
@@ -262,12 +273,34 @@ export function createReglRenderer(
 
     setStrokes(next) {
       if (disposed) return;
+      shownStrokes = next;
       strokes.setData(next);
     },
 
     setPoints(next) {
       if (disposed) return;
+      shownPoints = next;
       points.setData(next);
+    },
+
+    updateStrokes(next, runs) {
+      if (disposed) return;
+      if (next !== shownStrokes) {
+        shownStrokes = next;
+        strokes.setData(next);
+        return;
+      }
+      strokes.update(next, runs);
+    },
+
+    updatePoints(next, runs) {
+      if (disposed) return;
+      if (next !== shownPoints) {
+        shownPoints = next;
+        points.setData(next);
+        return;
+      }
+      points.update(next, runs);
     },
 
     setFolded(folded) {
