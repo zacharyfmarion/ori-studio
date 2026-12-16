@@ -22,7 +22,6 @@ import {
   DIAGRAM_LINE_INK,
   DIAGRAM_MARK_INK,
   DIAGRAM_PLEAT_INK,
-  DIAGRAM_PUSH_INK,
   DIAGRAM_RIGHT_ANGLE_INK,
   DIAGRAM_STAR_INK,
   DIAGRAM_WHITE_ARROW_INK,
@@ -41,7 +40,7 @@ import {
   outlineDistance,
   pathArrowGeometry,
   pleatArrowShape,
-  pushArrowOutline,
+  pushArrowShape,
   returnStroke,
   rightAngleShape,
   starPoints,
@@ -59,6 +58,7 @@ import {
   AREA_KINDS,
   DEFAULT_WHITE_ARROW,
   LINE_KINDS,
+  annotationEndPoint,
   annotationEnds,
   arrowApex,
   arrowShape,
@@ -453,21 +453,17 @@ function returnOffset(span: number, ink: number, constant: boolean): number {
   return constant ? full : Math.min(full, DIAGRAM_FOLD_RETURN_INK.ofChord * span);
 }
 
-/** How far a press is from a push arrow's hollow outline: 0 inside it. */
+/** How far a press is from a push arrow's hollow outline, as it is drawn (`pushArrowShape`): 0 inside it. */
 function pushDistance(
   annotation: KnownDiagramAnnotation,
   point: PicturePoint,
   ink: number
 ): number {
-  const outline = pushArrowOutline(
+  const outline = pushArrowShape(
     { x: annotation.from[0], y: annotation.from[1] },
     { x: annotation.to[0], y: annotation.to[1] },
-    {
-      head: DIAGRAM_PUSH_INK.head * ink,
-      headHalf: DIAGRAM_PUSH_INK.headHalf * ink,
-      shaftHalf: DIAGRAM_PUSH_INK.shaftHalf * ink,
-      cleft: DIAGRAM_PUSH_INK.cleft * ink,
-    }
+    ink,
+    annotation.fishtail === true
   );
   if (!outline) return distanceToSegment(point, annotation.from, annotation.to);
   const ring = outline.map(({ x, y }): PicturePoint => [x, y]);
@@ -1103,7 +1099,10 @@ export function hitAnnotation(
     // The ends it shows, and equal divisions' handle at the middle of their line.
     const handle = selected.kind === 'divisions' ? divisionsOffsetGrip(selected, sizes.ink) : null;
     const grips: { part: 'from' | 'to' | 'offset'; at: PicturePoint }[] = [
-      ...annotationEnds(selected).map((part) => ({ part, at: selected[part] })),
+      ...annotationEnds(selected).map((part) => ({
+        part,
+        at: annotationEndPoint(selected, part),
+      })),
       ...(handle ? [{ part: 'offset' as const, at: handle }] : []),
     ];
     const near = grips

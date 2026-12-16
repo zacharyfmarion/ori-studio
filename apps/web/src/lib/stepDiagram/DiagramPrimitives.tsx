@@ -49,6 +49,7 @@ import {
   whiteArrowDrawn,
   STAR_MITER_LIMIT,
   EYE_MITER_LIMIT,
+  FISHTAIL_PUSH_MITER_LIMIT,
   WHITE_ARROW_MITER_LIMIT,
 } from './stepDiagramGeometry';
 import type { DiagramLineStyleName, StepDiagramPrimitive } from './stepDiagramModel';
@@ -886,12 +887,14 @@ function diagramPrimitiveShape(
       ));
     }
     case 'push-arrow': {
-      const outline = pushArrowDrawn(primitive.from, primitive.to, project);
+      const fishtail = primitive.fishtail === true;
+      const outline = pushArrowDrawn(primitive.from, primitive.to, project, fishtail);
       if (!outline) return null;
       const d = polygonPathData(outline);
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
       // Hollow: the paper's face inside, so a line under it does not run
-      // through the shape, and the outline in the arrow's pen, solid.
+      // through the shape, and the outline in the arrow's pen, solid — a
+      // fishtail's tail points mitred sharp.
       return onAndOffPaper(context, index, (inks) => (
         <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
           <path
@@ -910,6 +913,8 @@ function diagramPrimitiveShape(
             {...stroke}
             strokeDasharray={undefined}
             strokeLinejoin="miter"
+            // The straight arrow's markup as it always was: SVG's own limit.
+            {...(fishtail ? { strokeMiterlimit: FISHTAIL_PUSH_MITER_LIMIT } : {})}
             {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
               strokeInk(line.lines.arrow, stroke.strokeOpacity)
             )}

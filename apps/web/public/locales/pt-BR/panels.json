@@ -1021,6 +1021,8 @@
       "fill": "Preenchimento",
       "fillBlack": "Preto",
       "fillWhite": "Branco",
+      "fishtail": "Rabo de peixe",
+      "fishtailHelp": "Desenha a seta de empurrar com a cauda entalhada, em tamanho fixo.",
       "flip": "Inverter",
       "flipHorizontal": "Espelhar horizontalmente",
       "flipVertical": "Espelhar verticalmente",

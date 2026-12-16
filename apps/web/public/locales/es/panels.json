@@ -1021,6 +1021,8 @@
       "fill": "Relleno",
       "fillBlack": "Negro",
       "fillWhite": "Blanco",
+      "fishtail": "Cola de pez",
+      "fishtailHelp": "Dibuja la flecha de empujar con la cola en V, a un tamaño fijo.",
       "flip": "Invertir",
       "flipHorizontal": "Voltear horizontalmente",
       "flipVertical": "Voltear verticalmente",

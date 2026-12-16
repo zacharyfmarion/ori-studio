@@ -1391,6 +1391,17 @@ export interface KnownDiagramAnnotation {
    * not, so it still draws as the card does. Only ever written true.
    */
   constantHead?: true;
+  /**
+   * A push arrow drawn as Lang draws one (Zach's pick, 2026-12-16): a short
+   * hollow arrow whose shaft flares into two tail points with a notch between
+   * them, a fixed print size with its tip at `to`, pointing the way `from` →
+   * `to` runs — `from` is read only for its direction. Unsaid, the straight
+   * arrow with a cleft tail stretched from `from` to `to`, as every push
+   * arrow was before the choice: so a diagram saved then draws as it did.
+   * Every push arrow the Diagram lays from now on — Annotate's and a Fold
+   * step's — is laid with it (`createAnnotation`). Only ever written true.
+   */
+  fishtail?: true;
   /** A white arrow's width: one of three print sizes, in ink, as every mark's is (decision 14). */
   width?: DiagramWhiteArrowWidth;
   /** A white arrow's tail: drawn to a point, cut square, or cleft in a V. */

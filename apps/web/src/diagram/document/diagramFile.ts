@@ -783,6 +783,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     path,
     back,
     constantHead,
+    fishtail,
     width,
     tail,
     fill,
@@ -829,6 +830,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
     // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
     ...(constantHead ? { constantHead } : {}),
+    // Only when set: a push arrow drawn before the fishtail is written as it was, and draws as it did.
+    ...(fishtail ? { fishtail } : {}),
     ...(width !== undefined ? { width } : {}),
     ...(tail !== undefined ? { tail } : {}),
     ...(fill !== undefined ? { fill } : {}),
@@ -2086,7 +2089,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     'mountain-arrow': fields('bend', 'path', 'behind', 'constantHead'),
     'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
-    'push-arrow': fields(),
+    'push-arrow': fields('fishtail'),
     'white-arrow': fields('path', 'width', 'tail', 'fill'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
@@ -2444,9 +2447,14 @@ function readAnnotationOfKind(
       const anchor = readPaperPoint(entry.anchor);
       return { ...annotation, radius, depth, ...(anchor !== null ? { anchor } : {}) };
     }
+    case 'push-arrow': {
+      // Lang's fishtail, or unsaid the straight arrow it always was.
+      const fishtail = readFlag(entry.fishtail);
+      if (fishtail === null) return null;
+      return fishtail ? { ...annotation, fishtail: true } : annotation;
+    }
     // Nothing beyond the fields every kind has. Each kind is named, so a new
     // one is a compile error here until it says what it reads.
-    case 'push-arrow':
     case 'valley-line':
     case 'mountain-line':
     case 'hidden-line':

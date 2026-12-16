@@ -1021,6 +1021,8 @@
       "fill": "Remplissage",
       "fillBlack": "Noir",
       "fillWhite": "Blanc",
+      "fishtail": "Queue de poisson",
+      "fishtailHelp": "Dessine la flèche de poussée avec une queue échancrée, à taille fixe.",
       "flip": "Inverser",
       "flipHorizontal": "Retourner horizontalement",
       "flipVertical": "Retourner verticalement",

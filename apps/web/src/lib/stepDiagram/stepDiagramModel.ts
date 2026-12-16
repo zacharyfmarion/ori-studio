@@ -148,11 +148,18 @@ export type StepDiagramPrimitive =
       constantHead?: true;
     }
   /**
-   * Push here — a squash, a sink, a reverse fold's push: a straight hollow
-   * arrow with a cleft tail, from `from` to its tip at `to`. Its width is the
-   * drawing's.
+   * Push here — a squash, a sink, a reverse fold's push: a hollow arrow with
+   * its tip at `to`. A `fishtail` is Lang's, a fixed print size pointing the
+   * way `from` → `to` runs (`fishtailPushOutline`); unsaid, the straight
+   * arrow with a cleft tail, from `from` to `to`, that every push was before
+   * it. Its size is the drawing's.
    */
-  | { kind: 'push-arrow'; from: readonly [number, number]; to: readonly [number, number] }
+  | {
+      kind: 'push-arrow';
+      from: readonly [number, number];
+      to: readonly [number, number];
+      fishtail?: true;
+    }
   /**
    * Crimp or pleat here (Phase 15c): a straight arrow from `from` to its tip
    * at `to`, its shaft a lightning bolt with `kinks` Zs, which step to the

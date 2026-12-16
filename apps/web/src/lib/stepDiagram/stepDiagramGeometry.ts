@@ -29,6 +29,7 @@ import {
   DIAGRAM_ARROWHEAD_INK,
   DIAGRAM_DIVISIONS_INK,
   DIAGRAM_EYE_INK,
+  DIAGRAM_FISHTAIL_PUSH_INK,
   DIAGRAM_FOLD_RETURN_INK,
   DIAGRAM_INK_PER_SHEET,
   DIAGRAM_LINE_INK,
@@ -1634,7 +1635,7 @@ export function pathArrowDrawn(
 /** How far a drawn return's runs may stand off the curve they follow, in ink: far under its pen. */
 const PATH_FLATTEN_INK = 0.05;
 
-/** A push arrow's shape, in the drawing's units (`DIAGRAM_PUSH_INK` × the ink). */
+/** The straight push arrow's shape, in the drawing's units (`DIAGRAM_PUSH_INK` × the ink). */
 export interface PushArrowSize {
   head: number;
   headHalf: number;
@@ -1643,10 +1644,11 @@ export interface PushArrowSize {
 }
 
 /**
- * A push arrow's outline, from its tail to its tip: a straight shaft, a head
- * wider than it, and a tail cleft in a V — eight corners, in drawing order.
- * An arrow shorter than its head and cleft is the same shape smaller. Null
- * when the two ends coincide.
+ * The straight push arrow's outline — every push arrow saved before the
+ * fishtail ({@link fishtailPushOutline}) — from its tail to its tip: a
+ * straight shaft, a head wider than it, and a tail cleft in a V — eight
+ * corners, in drawing order. An arrow shorter than its head and cleft is the
+ * same shape smaller. Null when the two ends coincide.
  */
 export function pushArrowOutline(
   tail: SvgPoint,
@@ -1679,24 +1681,140 @@ export function pushArrowOutline(
   ];
 }
 
+/** A fishtail push arrow's shape, in the drawing's units (`DIAGRAM_FISHTAIL_PUSH_INK` × the ink). */
+export interface FishtailPushSize {
+  length: number;
+  head: number;
+  headHalf: number;
+  neckHalf: number;
+  tailHalf: number;
+  notch: number;
+  waist: readonly [number, number];
+}
+
+/** The fishtail's size at `ink`, in the units `ink` is given in. */
+export function fishtailPushSize(ink: number): FishtailPushSize {
+  const size = DIAGRAM_FISHTAIL_PUSH_INK;
+  return {
+    length: size.length * ink,
+    head: size.head * ink,
+    headHalf: size.headHalf * ink,
+    neckHalf: size.neckHalf * ink,
+    tailHalf: size.tailHalf * ink,
+    notch: size.notch * ink,
+    waist: [size.waist[0] * ink, size.waist[1] * ink],
+  };
+}
+
+/** Points along each side of a fishtail's shaft: a curve to the eye at any size it is drawn. */
+const FISHTAIL_SHAFT_SAMPLES = 16;
+
 /**
- * A push arrow as a picture draws it, from `from` to `to` in sheet units: its
- * outline in the projector's units, sized by its ink. The one place its drawn
- * shape is decided, as {@link foldArrowDrawn} is a fold arrow's. Null when its
- * ends coincide.
+ * How far a fishtail's outline is mitred: its tail's points are sharp
+ * (about 22°), and stay sharp, as on the sheet it was chosen from.
  */
-export function pushArrowDrawn(
-  from: readonly [number, number],
-  to: readonly [number, number],
-  project: DiagramProjector
+export const FISHTAIL_PUSH_MITER_LIMIT = 10;
+
+/**
+ * A fishtail push arrow's outline, Lang's (`DIAGRAM_FISHTAIL_PUSH_INK`): its
+ * tip at `tip`, pointing the way `from` → `tip` runs, its own length whatever
+ * the distance between them — the tip, a head's barb and neck, a waisted side
+ * of the shaft flaring to a tail point, the notch's straight sides, and back
+ * up the other side, in drawing order. Null when the two coincide, which
+ * points no way.
+ */
+export function fishtailPushOutline(
+  from: SvgPoint,
+  tip: SvgPoint,
+  size: FishtailPushSize
 ): SvgPoint[] | null {
-  const ink = project.ink;
-  return pushArrowOutline(project(from), project(to), {
+  const apart = Math.hypot(tip.x - from.x, tip.y - from.y);
+  if (apart <= 1e-9) return null;
+  const u = { x: (tip.x - from.x) / apart, y: (tip.y - from.y) / apart };
+  const n = { x: -u.y, y: u.x };
+  // Measured from the tail, as the size is.
+  const at = (along: number, across: number): SvgPoint => ({
+    x: tip.x + u.x * (along - size.length) + n.x * across,
+    y: tip.y + u.y * (along - size.length) + n.y * across,
+  });
+  const neck = size.length - size.head;
+  const [waistAlong, waistAcross] = size.waist;
+  // A side of the shaft, neck to tail point (side 1) or tail point to neck (side −1).
+  const shaft = (side: 1 | -1, fromNeck: boolean): SvgPoint[] => {
+    const points: SvgPoint[] = [];
+    for (let k = 1; k < FISHTAIL_SHAFT_SAMPLES; k += 1) {
+      const t = fromNeck ? k / FISHTAIL_SHAFT_SAMPLES : 1 - k / FISHTAIL_SHAFT_SAMPLES;
+      const s = 1 - t;
+      points.push(
+        at(
+          s * s * neck + 2 * s * t * waistAlong,
+          side * (s * s * size.neckHalf + 2 * s * t * waistAcross + t * t * size.tailHalf)
+        )
+      );
+    }
+    return points;
+  };
+  return [
+    at(size.length, 0),
+    at(neck, size.headHalf),
+    at(neck, size.neckHalf),
+    ...shaft(1, true),
+    at(0, size.tailHalf),
+    at(size.notch, 0),
+    at(0, -size.tailHalf),
+    ...shaft(-1, false),
+    at(neck, -size.neckHalf),
+    at(neck, -size.headHalf),
+  ];
+}
+
+/**
+ * A push arrow's outline at `ink` (drawing units to one ink), from `from` to
+ * its tip at `to`: Lang's fishtail at its own length, or — `fishtail` unsaid,
+ * every push arrow saved before it — the straight arrow stretched from one
+ * to the other. The one place its shape is chosen: the painter, the hit test
+ * and a mark's reach all take it from here. Null when the ends coincide.
+ */
+export function pushArrowShape(
+  from: SvgPoint,
+  to: SvgPoint,
+  ink: number,
+  fishtail: boolean
+): SvgPoint[] | null {
+  if (fishtail) return fishtailPushOutline(from, to, fishtailPushSize(ink));
+  return pushArrowOutline(from, to, {
     head: DIAGRAM_PUSH_INK.head * ink,
     headHalf: DIAGRAM_PUSH_INK.headHalf * ink,
     shaftHalf: DIAGRAM_PUSH_INK.shaftHalf * ink,
     cleft: DIAGRAM_PUSH_INK.cleft * ink,
   });
+}
+
+/** How far a push arrow's outline is mitred: a fishtail's sharp tail to its own limit, the straight one to SVG's. */
+export function pushArrowMiterLimit(fishtail: boolean): number {
+  return fishtail ? FISHTAIL_PUSH_MITER_LIMIT : SVG_MITER_LIMIT;
+}
+
+/**
+ * A push arrow as a picture draws it, from `from` to `to` in sheet units: its
+ * outline in the projector's units, sized by its ink ({@link pushArrowShape}).
+ * The one place its drawn shape is decided, as {@link foldArrowDrawn} is a
+ * fold arrow's. A fishtail is a glyph of a fixed size, as an arrowhead is, so
+ * a view that draws its arrowheads larger than print (the Fold pane's
+ * `foldActionMarks`) draws it larger by as much, and the two keep the
+ * proportion they print at; a page and Annotate draw both at print size.
+ * Null when its ends coincide.
+ */
+export function pushArrowDrawn(
+  from: readonly [number, number],
+  to: readonly [number, number],
+  project: DiagramProjector,
+  fishtail = false
+): SvgPoint[] | null {
+  const ink = fishtail
+    ? (project.ink * project.marks.arrowheadLength) / DIAGRAM_MARKS.arrowheadLength
+    : project.ink;
+  return pushArrowShape(project(from), project(to), ink, fishtail);
 }
 
 /** A pleat arrow's Zs, and the head they make room for, in the drawing's units (`DIAGRAM_PLEAT_INK` × the ink). */

@@ -66,6 +66,9 @@ import {
   SOLID_ARROW_LOOK,
   isSolidArrow,
   withConstantHead,
+  withFishtail,
+  FISHTAIL_PUSH_LENGTH,
+  annotationEndPoint,
   withWhiteArrowLook,
   rightAngleAt,
   rightAngleDiagonal,
@@ -193,6 +196,103 @@ describe('an arrow whose head keeps its size however short it is', () => {
     );
     const unsure = { ...arrow, constantHead: false } as unknown as KnownDiagramAnnotation;
     expect(Object.hasOwn(cleanAnnotation(unsure), 'constantHead')).toBe(false);
+  });
+});
+
+describe('a push arrow drawn as Lang’s fishtail', () => {
+  const apart = (a: readonly number[], b: readonly number[]) =>
+    Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
+  /** How far `p` lies off the line through `a` and `b`. */
+  const off = (p: readonly number[], a: readonly number[], b: readonly number[]) =>
+    Math.abs((b[0]! - a[0]!) * (p[1]! - a[1]!) - (b[1]! - a[1]!) * (p[0]! - a[0]!)) / apart(a, b);
+
+  it('is every push arrow laid from now on, its tail its own length back the way the drag came', () => {
+    for (const kind of ANNOTATION_KINDS) {
+      const laid = createAnnotation(kind, [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+      if (kind !== 'push-arrow') expect(Object.hasOwn(laid, 'fishtail'), kind).toBe(false);
+    }
+    const push = createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(push.fishtail).toBe(true);
+    expect(push.to).toEqual([0.6, 0.5]);
+    expect(apart(push.from, push.to)).toBeCloseTo(FISHTAIL_PUSH_LENGTH, 12);
+    expect(off(push.from, [0.2, 0.3], [0.6, 0.5])).toBeCloseTo(0, 12);
+    // A drag too short to point a way is none, as any arrow's is.
+    expect(
+      isDegenerate(
+        createAnnotation('push-arrow', [0.5, 0.5], [0.501, 0.5], SQUARE, id),
+        MIN_ANNOTATION_LENGTH
+      )
+    ).toBe(true);
+  });
+
+  it('moves whole by its tip, and turns about its tip by its tail, its length kept', () => {
+    const push = createAnnotation('push-arrow', [0.2, 0.5], [0.6, 0.5], SQUARE, id);
+    const moved = moveAnnotationEnd(push, 'to', [0.7, 0.6]);
+    expect(moved.to).toEqual([0.7, 0.6]);
+    expect(moved.from[0]).toBeCloseTo(push.from[0] + 0.1, 12);
+    expect(moved.from[1]).toBeCloseTo(push.from[1] + 0.1, 12);
+    const turned = moveAnnotationEnd(push, 'from', [0.6, 0.1]);
+    expect(turned.to).toEqual(push.to);
+    expect(turned.from[0]).toBeCloseTo(0.6, 12);
+    expect(turned.from[1]).toBeCloseTo(0.5 - FISHTAIL_PUSH_LENGTH, 12);
+    // A straight push saved before it keeps its ends as it always did.
+    const straight: KnownDiagramAnnotation = {
+      id: 'p',
+      kind: 'push-arrow',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+    };
+    expect(moveAnnotationEnd(straight, 'from', [0.3, 0.4]).from).toEqual([0.3, 0.4]);
+  });
+
+  it('is switched on or off only when asked, on a push arrow and no other mark', () => {
+    const straight: KnownDiagramAnnotation = {
+      id: 'p',
+      kind: 'push-arrow',
+      from: [0.1, 0.5],
+      to: [0.6, 0.5],
+    };
+    const fishtail = withFishtail(straight, true);
+    expect(fishtail.fishtail).toBe(true);
+    expect(fishtail.to).toEqual(straight.to);
+    expect(apart(fishtail.from, fishtail.to)).toBeCloseTo(FISHTAIL_PUSH_LENGTH, 12);
+    const back = withFishtail(fishtail, false);
+    expect(Object.hasOwn(back, 'fishtail')).toBe(false);
+    expect(back.from).toEqual(fishtail.from);
+    const valley = createAnnotation('valley-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(Object.hasOwn(withFishtail(valley, true), 'fishtail')).toBe(false);
+  });
+
+  it('is written only true, and only on a push arrow', () => {
+    const push = createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(cleanAnnotation(push)).toBe(push);
+    const pleat = createAnnotation('pleat-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(Object.hasOwn(cleanAnnotation({ ...pleat, fishtail: true }), 'fishtail')).toBe(false);
+    const unsure = { ...push, fishtail: false } as unknown as KnownDiagramAnnotation;
+    expect(Object.hasOwn(cleanAnnotation(unsure), 'fishtail')).toBe(false);
+  });
+
+  it('is kept by a carry, which changes where it is, not its look', () => {
+    const push = createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    const carried = carryAnnotation(push, mirrorMove(SQUARE));
+    expect(carried.fishtail).toBe(true);
+    expect(apart(carried.from, carried.to)).toBeCloseTo(FISHTAIL_PUSH_LENGTH, 12);
+  });
+
+  it('shows its tail’s grip where its tail is drawn, however far its `from` lies', () => {
+    const far: KnownDiagramAnnotation = {
+      id: 'p',
+      kind: 'push-arrow',
+      from: [0.1, 0.5],
+      to: [0.6, 0.5],
+      fishtail: true,
+    };
+    const [x, y] = annotationEndPoint(far, 'from');
+    expect(x).toBeCloseTo(0.6 - FISHTAIL_PUSH_LENGTH, 12);
+    expect(y).toBeCloseTo(0.5, 12);
+    expect(annotationEndPoint(far, 'to')).toEqual([0.6, 0.5]);
+    const { fishtail: _straight, ...straight } = far;
+    expect(annotationEndPoint(straight, 'from')).toEqual([0.1, 0.5]);
   });
 });
 
@@ -443,7 +543,7 @@ describe('keeping within reach', () => {
       to: [0.9, 0.5],
     };
     expect(moveAnnotationEnd(line, 'from', [-6, 0.5]).from).toEqual([-4, 0.5]);
-    expect(createAnnotation('push-arrow', [-9, 0], [0, 9], SQUARE, id)).toMatchObject({
+    expect(createAnnotation('pleat-arrow', [-9, 0], [0, 9], SQUARE, id)).toMatchObject({
       from: [-4, 0],
       to: [0, 4],
     });

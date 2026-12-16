@@ -45,6 +45,7 @@ import {
   withCloseUpScale,
   withColor,
   withConstantHead,
+  withFishtail,
   withDivisionsOffset,
   withNumbered,
   withParts,
@@ -295,6 +296,22 @@ export function useStepAnnotations(step: DiagramStep | null) {
           annotationEventKind(after),
           'constant_head',
           after.constantHead ? 'on' : 'off'
+        );
+      },
+      /**
+       * Whether a push arrow is Lang's fishtail, or the straight arrow every
+       * push was before it — made one, laid its length behind its tip the way
+       * it pointed — as one undo step, counted when it changes it.
+       */
+      setFishtail: (id: string, fishtail: boolean) => {
+        const before = current(id);
+        change(id, 'Change push arrow', (annotation) => withFishtail(annotation, fishtail));
+        const after = current(id);
+        if (!before || !after || before.fishtail === after.fishtail) return;
+        trackDiagramMarkStyled(
+          annotationEventKind(after),
+          'fishtail',
+          after.fishtail ? 'on' : 'off'
         );
       },
       /** A pleat arrow's Zs (15c), as one undo step. */

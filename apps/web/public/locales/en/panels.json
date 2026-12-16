@@ -983,6 +983,8 @@
       "fill": "Fill",
       "fillBlack": "Black",
       "fillWhite": "White",
+      "fishtail": "Fishtail",
+      "fishtailHelp": "Draw the push arrow with a notched tail, at a fixed size.",
       "flip": "Flip",
       "flipHorizontal": "Flip Horizontal",
       "flipVertical": "Flip Vertical",

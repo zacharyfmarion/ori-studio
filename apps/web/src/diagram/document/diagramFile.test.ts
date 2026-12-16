@@ -2631,6 +2631,45 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a push arrow drawn as Lang’s fishtail', () => {
+    const tail = { from: [0.4, 0.5], to: [0.53, 0.5] };
+
+    it('round-trips', () => {
+      const fishtail = [{ id: 'f-1', kind: 'push-arrow', ...tail, fishtail: true }];
+      const read = withAnnotations(fishtail);
+      expect(read).toEqual(fishtail);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(fishtail);
+    });
+
+    it('stays unsaid on a push arrow saved before it, read and written again, so it draws as it did', () => {
+      const before = { id: 'f-2', kind: 'push-arrow', from: [0.1, 0.5], to: [0.6, 0.5] };
+      const read = withAnnotations([before]);
+      expect(read).toEqual([before]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'fishtail')).toBe(false);
+      // Said no: the same as unsaid, and written as nothing.
+      expect(withAnnotations([{ ...before, fishtail: false }])).toEqual([before]);
+    });
+
+    it('carries one on another kind as a newer build writes it', () => {
+      const newer = [{ id: 'f-3', kind: 'pleat-arrow', ...tail, fishtail: true }];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose choice is not a yes or a no', () => {
+      expect(
+        withAnnotations([{ id: 'f-4', kind: 'push-arrow', ...tail, fishtail: 'yes' }])
+      ).toEqual([]);
+    });
+  });
+
   describe('equal divisions (Revision 2)', () => {
     const divisions = (more: Record<string, unknown> = {}) => ({
       id: 'e-1',

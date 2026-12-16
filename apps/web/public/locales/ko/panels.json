@@ -945,6 +945,8 @@
       "fill": "채우기",
       "fillBlack": "검은색",
       "fillWhite": "흰색",
+      "fishtail": "물고기 꼬리",
+      "fishtailHelp": "누르기 화살표를 홈이 파인 꼬리로, 정해진 크기로 그립니다.",
       "flip": "뒤집기",
       "flipHorizontal": "좌우 뒤집기",
       "flipVertical": "상하 뒤집기",

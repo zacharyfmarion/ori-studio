@@ -6,9 +6,12 @@ import {
   TURN_OVER_PATH,
   eyePathData,
   eyeShape,
+  fishtailPushOutline,
+  fishtailPushSize,
   polygonPathData,
   starPoints,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
+import { DIAGRAM_FISHTAIL_PUSH_INK } from '../../lib/stepDiagram/diagramInk';
 import {
   ANGLE_BISECTOR,
   EDIT_PATH,
@@ -37,6 +40,15 @@ const LINE_DASH: Readonly<Record<DiagramLineType, string | undefined>> = {
 
 /** The shaft every fold arrow's icon shares: a 60° arc, left to right. */
 const ARC = 'M3 14 A10.5 10.5 0 0 1 15.2 8.4';
+
+/** The push tool's icon: the fishtail it lays, 15 long, pointing right. */
+const PUSH_ICON = polygonPathData(
+  fishtailPushOutline(
+    { x: 2.5, y: 10 },
+    { x: 17.5, y: 10 },
+    fishtailPushSize(15 / DIAGRAM_FISHTAIL_PUSH_INK.length)
+  ) ?? []
+);
 
 /** One stroke, in the rail's ink or a colour of its own, for an icon drawn here. */
 function Glyph({ children, color }: { children: React.ReactNode; color?: string }) {
@@ -205,12 +217,10 @@ export function DiagramAnnotationGlyph({
         </Glyph>
       );
     case 'push-arrow':
+      // Lang's fishtail, as the tool lays it; its tail's points bevelled at this size.
       return (
         <Glyph>
-          <path
-            d="M2.5 7.5 L10 7.5 L10 4 L17.5 10 L10 16 L10 12.5 L2.5 12.5 L5 10 Z"
-            strokeLinejoin="miter"
-          />
+          <path d={PUSH_ICON} strokeLinejoin="miter" />
         </Glyph>
       );
     case 'white-arrow':

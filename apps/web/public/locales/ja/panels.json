@@ -945,6 +945,8 @@
       "fill": "塗り",
       "fillBlack": "黒",
       "fillWhite": "白",
+      "fishtail": "フィッシュテール",
+      "fishtailHelp": "押す矢印を、切り込みの入った尾で、決まった大きさで描きます。",
       "flip": "反転",
       "flipHorizontal": "左右反転",
       "flipVertical": "上下反転",

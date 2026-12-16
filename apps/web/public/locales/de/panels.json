@@ -983,6 +983,8 @@
       "fill": "Füllung",
       "fillBlack": "Schwarz",
       "fillWhite": "Weiß",
+      "fishtail": "Fischschwanz",
+      "fishtailHelp": "Zeichnet den Eindrückpfeil mit eingekerbtem Ende in fester Größe.",
       "flip": "Umkehren",
       "flipHorizontal": "Horizontal spiegeln",
       "flipVertical": "Vertikal spiegeln",

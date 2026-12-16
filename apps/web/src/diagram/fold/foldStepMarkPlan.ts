@@ -38,6 +38,9 @@
  * - **A collapse** — a crease pattern imported folded — has no picture of
  *   the engine's: it draws every crease it folds the same way, each mountain
  *   and valley in its own line, and no arrow ({@link collapseAction}).
+ * - **An open or a closed sink** keeps the engine's picture and its push,
+ *   and tones the paper it pushes in, as Kato's and Kamiya's diagrams do
+ *   (`sunkArea`).
  *
  * Anything else keeps the engine's picture. Every point is in the scene
  * frame of the state the step folds from — the picture's, before it is
@@ -70,6 +73,7 @@ import {
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
 import { entirelyPrecreased } from './foldCreaseCoverage';
+import { sunkArea, type FoldSunkArea } from './foldSunkArea';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
 export interface FoldStepRing {
@@ -90,6 +94,11 @@ export interface FoldStepAction extends FoldActionGeometry {
    * other step.
    */
   uncreased?: readonly { from: Point; to: Point }[];
+  /**
+   * An open or a closed sink's pushed-in paper, toned on its picture
+   * ({@link sunkArea}). In the scene frame; none for any other step.
+   */
+  sunk?: FoldSunkArea;
 }
 
 /** What a step's marks are placed by: its stored operation, and the states either side of it. */
@@ -188,6 +197,11 @@ export function foldStepAction(
   if (op.kind === 'precrease' && op.extent?.kind === 'pinch') {
     const uncreased = uncreasedStretches(action, parent);
     if (uncreased.length > 0) placed = { ...placed, uncreased };
+  }
+  // A sink's pushed-in paper, toned; an unsink is pulled out, and tones nothing.
+  if (op.kind === 'open-sink' || op.kind === 'closed-sink') {
+    const sunk = sunkArea(action, parent);
+    if (sunk) placed = { ...placed, sunk };
   }
   return placed;
 }

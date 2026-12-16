@@ -22,6 +22,7 @@ import {
   pleatArrowDrawn,
   polylineMitres,
   pushArrowDrawn,
+  pushArrowMiterLimit,
   rightAngleDrawn,
   rightAngleReach,
   rotateGlyphDrawn,
@@ -179,10 +180,12 @@ export function markReach(
       break;
     }
     case 'push-arrow': {
-      // Its outline's corners, mitred.
-      const outline = pushArrowDrawn(primitive.from, primitive.to, project);
+      // Its outline's corners, mitred as its stroke mitres them.
+      const fishtail = primitive.fishtail === true;
+      const outline = pushArrowDrawn(primitive.from, primitive.to, project, fishtail);
       if (!outline) break;
-      for (const { x, y } of strokedOutlinePoints(outline, pen)) take(x, y, 0);
+      for (const { x, y } of strokedOutlinePoints(outline, pen, pushArrowMiterLimit(fishtail)))
+        take(x, y, 0);
       break;
     }
     case 'white-arrow': {

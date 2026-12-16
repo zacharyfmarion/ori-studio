@@ -700,6 +700,43 @@ describe('DiagramLayersPanel', () => {
     expect(toggle()).toBeNull();
   });
 
+  it('draws a push arrow as Lang’s fishtail with Fishtail — off on one saved before, which draws as it did — each switch one undo step', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'w-1', kind: 'push-arrow', from: [0.1, 0.8], to: [0.4, 0.8] },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    const toggle = () =>
+      host!.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Fishtail"]');
+    const push = () =>
+      annotations().find((annotation) => annotation.id === 'w-1') as Record<string, unknown>;
+    act(() => row('Push Arrow').click());
+    expect(toggle()!.getAttribute('aria-checked')).toBe('false');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => toggle()!.click());
+    expect(push().fishtail).toBe(true);
+    // Its tip kept, its tail laid its own length behind it, the way it pointed.
+    expect(push().to).toEqual([0.4, 0.8]);
+    expect((push().from as number[])[1]).toBeCloseTo(0.8, 12);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change push arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('push_arrow', 'fishtail', 'on');
+    act(() => toggle()!.click());
+    expect('fishtail' in push()).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'push_arrow',
+      'fishtail',
+      'off'
+    );
+    // Every other mark has no such switch.
+    act(() => row('Valley Fold Arrow').click());
+    expect(toggle()).toBeNull();
+  });
+
   describe('equal divisions (Revision 2)', () => {
     function divided(more: Record<string, unknown> = {}) {
       const stepId = annotatedStep();

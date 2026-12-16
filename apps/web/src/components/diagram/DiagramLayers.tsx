@@ -518,6 +518,19 @@ function SelectedAnnotation({
           onChange={(constant) => annotations.setConstantHead(id, constant)}
         />
       )}
+      {annotation.kind === 'push-arrow' && (
+        // On for every push drawn now; off on one saved before, which draws as it did.
+        <ToggleRow
+          label={t('panels:diagram.annotations.fishtail', 'Fishtail')}
+          help={t(
+            'panels:diagram.annotations.fishtailHelp',
+            'Draw the push arrow with a notched tail, at a fixed size.'
+          )}
+          checked={annotation.fishtail === true}
+          disabled={!editable}
+          onChange={(fishtail) => annotations.setFishtail(id, fishtail)}
+        />
+      )}
       {annotation.kind === 'close-up' && (
         <NumberRow
           label={t('panels:diagram.annotations.scale', 'Scale')}

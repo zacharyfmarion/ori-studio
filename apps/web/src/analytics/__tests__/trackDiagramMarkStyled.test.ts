@@ -42,4 +42,13 @@ describe('trackDiagramMarkStyled', () => {
       value: 'off',
     });
   });
+
+  it("says a push arrow's fishtail switched", () => {
+    trackDiagramMarkStyled('push_arrow', 'fishtail', 'on');
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram mark styled', {
+      mark: 'push_arrow',
+      option: 'fishtail',
+      value: 'on',
+    });
+  });
 });
