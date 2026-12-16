@@ -51,7 +51,7 @@ import { DEFAULT_PAPER_STYLE, PEN_WIDTH_RANGE } from '../../lib/paper/paperStyle
 import { estimateTextSetter } from './estimateTextSetter';
 import { diagramFontTexts, diagramLayoutSteps, layoutDiagram, preparedPages } from './diagramPages';
 import { MODEL_EDGE_MM, composeDiagramPage } from './composeDiagramPage';
-import { whiteEdgeMarkup } from '../pictures/whiteEdge';
+import { whiteEdgeMarkup, whiteHaloMarkup } from '../pictures/whiteEdge';
 import { cellPicture, layoutPicture, wholePicture } from './pagePictures';
 import { modelRoom, type ModelRoom } from './titleBlockContent';
 import { composeEveryPage } from '../export/diagramPdf';
@@ -1244,19 +1244,16 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     expect(bandAt).toBeLessThan(svg.indexOf(edge));
   });
 
-  it('stands an uploaded model on the band on a white card, its frame as far past its picture as a traced edge', () => {
+  it('stands an uploaded model on the band over its own silhouette grown in white, as far past it as a traced edge', () => {
     const upload = blockDiagram({ pattern: { kind: 'none' } }, uploadStep('step-9'));
     const document = { ...upload, assets: { [UPLOAD.id]: UPLOAD } };
     const pages = preparedPages(document, FONTS, subsetter);
     const svg = pages.compose(0).svg;
     const model = modelOf(document, null, pages);
-    const { x, y, width, height } = model.framePt;
-    const card =
-      `<rect x="${pt(x / PT_PER_MM)}" y="${pt(y / PT_PER_MM)}" width="${pt(width / PT_PER_MM)}" ` +
-      `height="${pt(height / PT_PER_MM)}" fill="#ffffff" stroke="#ffffff" ` +
-      `stroke-width="${pt(2 * MODEL_EDGE_MM)}" stroke-linejoin="round"/>`;
-    expect(svg).toContain(`${card}\n${model.markup}`);
-    // Not traced: an upload's drawing is not the page's own.
+    const halo = whiteHaloMarkup(model.markup, model.framePt, MODEL_EDGE_MM * PT_PER_MM, 'edge-');
+    expect(halo).toContain('operator="dilate"');
+    expect(svg).toContain(`${halo}\n${model.markup}`);
+    // Not traced: an upload's drawing says its colours as it likes.
     expect(svg).not.toContain(whiteEdgeOf(model.markup));
   });
 

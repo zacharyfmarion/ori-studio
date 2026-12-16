@@ -193,8 +193,13 @@ what is missing.
   painters' pictures (a folded scene, a step diagram) are drawn again under
   themselves in white, every fill and stroke white and 1.8 mm wide, round
   at joins and ends, dashes made whole, ids renamed. An upload's drawing,
-  or a fold with no layer order, is not ours to trace: it gets a white card
-  at its frame, as far past it, corners round.
+  or a fold with no layer order, is not ours to trace: what it paints is
+  grown 0.9 mm by a filter (`feMorphology` on its alpha) and filled white,
+  so it is edged along its own outline too, and a photo with no
+  transparency along its frame. The PDF writer draws that filter as a
+  bitmap at four times the page's scale (krilla-svg's `filter_scale`). A
+  white card at the frame was tried first: on the example crane, an
+  uploaded SVG, it cut a white hole in the band.
 - **Measured again.** `modelOnly` is in the words key, so choosing None for
   the pattern, or a pattern again, re-measures the block's words: on narrow
   paper they change column.
@@ -271,5 +276,5 @@ own: it is the Columns stepper's existing `columns` count.
 - [x] QA round 2: two columns under the title — credits one to a row beside the art, long labels and values set smaller then cut, the note under both, its first line kept; tests, renders of 22 conditions, browser check on 100 × 300
 - [ ] QA round 2: where the two columns start (Zach's call)
 - [x] QA round 3: a model with no crease pattern at the art's top right, the missing pattern's tag in the largest strip it leaves; tests, renders of 12 conditions, browser check on A4 and 100 × 300
-- [x] QA round 4: the pattern None stands the model on a full-width band, edged in white (traced, or a card for an upload); words kept beside on wide paper, across and under the model on narrow; tests
+- [x] QA round 4: the pattern None stands the model on a full-width band, edged in white (traced, or its silhouette grown for an upload); words kept beside on wide paper, across and under the model on narrow; tests
 - [ ] QA round 4: renders against the mockup, browser check on A4 and 100 × 300, `npm run diagram-corpus`

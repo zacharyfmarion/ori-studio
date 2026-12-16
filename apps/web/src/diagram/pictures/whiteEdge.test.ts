@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { whiteEdgeMarkup } from './whiteEdge';
+import { whiteEdgeMarkup, whiteHaloMarkup } from './whiteEdge';
 
 describe('whiteEdgeMarkup', () => {
   it('traces every shape and line in white at the width, round, its dashes whole, under round joins', () => {
@@ -37,6 +37,23 @@ describe('whiteEdgeMarkup', () => {
       '<g stroke-linejoin="round">' +
         '<defs><clipPath id="edge-c"><rect width="1" height="1"/></clipPath></defs>' +
         '<g clip-path="url(#edge-c)"><text fill="#ffffff">fill="#231f20"</text></g>' +
+        '</g>'
+    );
+  });
+});
+
+describe('whiteHaloMarkup', () => {
+  it('grows what the picture paints by the radius, white, in a region twice as far past its frame, its ids renamed', () => {
+    const markup =
+      '<svg x="10" y="20" width="40" height="30" viewBox="0 0 4 3"><path id="p" d="M0,0L4,3"/></svg>';
+    expect(whiteHaloMarkup(markup, { x: 10, y: 20, width: 40, height: 30 }, 2.5512, 'edge-')).toBe(
+      '<defs><filter id="edge-white-edge" filterUnits="userSpaceOnUse" x="4.898" y="14.898" width="50.205" height="40.205">' +
+        '<feMorphology in="SourceAlpha" operator="dilate" radius="2.551" result="grown"/>' +
+        '<feFlood flood-color="#ffffff"/>' +
+        '<feComposite in2="grown" operator="in"/>' +
+        '</filter></defs>' +
+        '<g filter="url(#edge-white-edge)">' +
+        '<svg x="10" y="20" width="40" height="30" viewBox="0 0 4 3"><path id="edge-p" d="M0,0L4,3"/></svg>' +
         '</g>'
     );
   });

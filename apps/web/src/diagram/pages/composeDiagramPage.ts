@@ -52,7 +52,7 @@ import { placedZoomArrows } from './zoomArrows';
 import type { PagePart } from './pagePlacement';
 import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
-import { whiteEdgeMarkup } from '../pictures/whiteEdge';
+import { whiteEdgeMarkup, whiteHaloMarkup } from '../pictures/whiteEdge';
 import { titleBlockInks, type LayoutTitleBlock } from './titleBlockColumn';
 import { modelRoom, type ResolvedTitleBlock } from './titleBlockContent';
 import type { TitleBlockGeometry } from './titleBlockGeometry';
@@ -409,24 +409,18 @@ export const MODEL_EDGE_MM = 0.9;
  * The white edge a model on the band is drawn over, so that it stands out from
  * a band of its own paper's colour (Zach, 2026-12-15: the one "with the white
  * outline"): its drawing traced in white where the page draws it — a folded
- * model, a step diagram — or else its frame as a white card, as far past it,
- * its corners as round: an upload's drawing, or a fold's with no layer order,
- * is not the page's own to trace.
+ * model, a step diagram — or else its silhouette grown as far: an upload's
+ * drawing, or a fold's with no layer order, is not the page's own to trace.
  */
 function modelEdge(
   step: DiagramStep,
   picture: CellPicture,
   assets: Readonly<Record<string, DiagramAsset>>
 ): string {
-  const widthPt = 2 * MODEL_EDGE_MM * PT_PER_MM;
   const kind = stepPictureSource(step, assets)?.kind;
   if (kind === 'scene' || kind === 'step-diagram')
-    return whiteEdgeMarkup(picture.markup, widthPt, 'edge-');
-  const { x, y, width, height } = picture.framePt;
-  return (
-    `<rect x="${num(x)}" y="${num(y)}" width="${num(width)}" height="${num(height)}" fill="#ffffff" ` +
-    `stroke="#ffffff" stroke-width="${num(widthPt)}" stroke-linejoin="round"/>`
-  );
+    return whiteEdgeMarkup(picture.markup, 2 * MODEL_EDGE_MM * PT_PER_MM, 'edge-');
+  return whiteHaloMarkup(picture.markup, picture.framePt, MODEL_EDGE_MM * PT_PER_MM, 'edge-');
 }
 
 /**
