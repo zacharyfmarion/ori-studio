@@ -1382,6 +1382,8 @@
       "pageStepsTitleBlockOwn": "关闭标题栏会给此步骤数加上 {{number}}；后面的页面保留各自的步骤数，并随之顺移。",
       "pageStepsUseDefault": "使用默认值",
       "paper": "纸张",
+      "paperHeightMm": "高度（mm）",
+      "paperWidthMm": "宽度（mm）",
       "path": "路径",
       "pathColor": "颜色",
       "pathWidthMm": "宽度（mm）",
@@ -1394,6 +1396,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5（JIS）",
+        "custom": "自定义",
         "letter": "美国信纸"
       },
       "stackedPages": "纵向连续页面（PDF）",
@@ -1463,8 +1466,10 @@
       "titleBlock": {
         "creditsCut": "部分信息放不下",
         "fileNoPattern": "上传的文件没有折线",
+        "modelCut": "成品放不下",
         "noModel": "还没有带图的步骤",
         "noPattern": "没有步骤链接到折痕图",
+        "patternCut": "折痕图放不下",
         "stepNoPattern": "第 {{number}} 步没有折痕图",
         "stepNoPicture": "第 {{number}} 步还没有图"
       }

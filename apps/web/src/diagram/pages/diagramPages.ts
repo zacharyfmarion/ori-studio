@@ -648,7 +648,11 @@ export function preparedPages(
       if (model.box === undefined) {
         const block = layout.pages[0]?.titleBlock;
         const step = titleBlock?.model.step;
-        const room = block && titleBlock ? modelRoom(block.geometry, titleBlock) : null;
+        // None drawn where a narrow block's words leave its art no room (`artAt`).
+        const room =
+          block && titleBlock && block.geometry.artAt !== 'cut'
+            ? modelRoom(block.geometry, titleBlock)
+            : null;
         model.box =
           room && step
             ? wholePictureRoom(step, document.assets, document.style, room.box, room.align)

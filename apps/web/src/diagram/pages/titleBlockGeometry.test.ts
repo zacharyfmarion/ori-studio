@@ -310,7 +310,7 @@ describe('titleBlockParts', () => {
     const band = titleBlockBand(setupOf(), HEADER_MM, FOOTER_MM)!;
     for (const sizes of EVERY_SIZE) {
       for (const art of [true, false]) {
-        const parts = titleBlockParts(band, { sizes, art });
+        const parts = titleBlockParts(band, { sizes, art, modelOnly: false });
         expect({ block: parts.block, rows: parts.rows, artH: parts.artH }).toEqual(band);
       }
     }
@@ -322,10 +322,10 @@ describe('titleBlockParts', () => {
         const band = titleBlockBand(setupOf({ ...paper, ...layout }), HEADER_MM, FOOTER_MM)!;
         for (const sizes of EVERY_SIZE) {
           const label = JSON.stringify({ ...paper, ...layout, ...sizes });
-          const { block, column } = titleBlockParts(band, { sizes, art: false });
+          const { block, column } = titleBlockParts(band, { sizes, art: false, modelOnly: false });
           expect(column, label).toEqual(block);
           // With art, the same band's column stops short of the pattern.
-          const withArt = titleBlockParts(band, { sizes, art: true }).column;
+          const withArt = titleBlockParts(band, { sizes, art: true, modelOnly: false }).column;
           expect(right(withArt), label).toBeLessThan(right(column));
         }
       }

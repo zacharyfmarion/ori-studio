@@ -99,9 +99,10 @@ describe('a diagram saved at launch (format v1)', () => {
   it('only adds the explicit preset snapshot, and says the page settings it left unsaid, preserving the frozen legacy file', () => {
     const written = JSON.parse(JSON.stringify(writeDiagram(read().document)));
     // Every page setting is said (2026-10-12, `diagram-document-evolution.md`): the packing it did not say, at the
-    // legacy values it was packed by, the title block it was saved before (2026-10-14): none, and its numbers at
+    // legacy values it was packed by, the title block it was saved before (2026-10-14): none, its numbers at
     // their boxes' corners, as they were drawn before they could go by the drawing (2026-12-08), each standing
-    // apart, as before one could go before its caption or be hidden (2026-12-14).
+    // apart, as before one could go before its caption or be hidden (2026-12-14), and the custom size's sides,
+    // A4's, which its A4 draws nothing with (2026-12-14).
     const packing = {
       flowBands: 'auto',
       flowPreferBands: 0.5,
@@ -115,6 +116,7 @@ describe('a diagram saved at launch (format v1)', () => {
       style: snapshotDiagramStyle(read().document.style),
       page: {
         ...frozen.page,
+        customSize: { widthMm: 210, heightMm: 297 },
         ...packing,
         stepNumbers: 'box',
         stepNumberDisplay: 'apart',

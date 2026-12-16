@@ -61,7 +61,7 @@ export function usePagesView({
     [pageW, count, pitch]
   );
   // Framed on the first page, as a reader opens a book — and framed again
-  // once the pages are first laid out, which is when their size is known.
+  // whenever the pages are laid out on another sheet (`viewKey`).
   const fitRect = useMemo<PlotRect>(
     () => ({
       x: 0,
@@ -76,7 +76,10 @@ export function usePagesView({
   // the camera, the pages it had on screen (so the panes and the pages' images
   // are this page's from the first frame), and the step it showed, which needs
   // no bringing into view again.
-  const viewKey = `${fitKey}:${pages ? 'laid-out' : 'waiting'}`;
+  // The sheet in the key is the laid-out pages', not the page setup's: the last
+  // pages stay on screen while the next lay out, so a key taken from the setting
+  // framed the sheet before it.
+  const viewKey = `${fitKey}:${paper ? `${paper.widthMm}x${paper.heightMm}` : 'waiting'}`;
   const [kept] = useState(() => useWorkspaceStore.getState().diagramPagesCamera);
   const restoring = kept?.key === viewKey ? kept : null;
   const restoredShows = useRef(restoring?.shownStepId ?? null);

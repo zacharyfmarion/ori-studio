@@ -51,6 +51,12 @@ export function legacyStepsPerPage(said: SaidColumnsRows): number {
 
 export const PAGE_SETTINGS: PageSettingValues = {
   size: { default: 'a4', legacy: 'a4' },
+  // A4's sides, until Custom is first chosen, which starts it from the sheet the page has then. No file before it
+  // could say `custom`, so its legacy value draws no page a saved file drew (2026-12-14).
+  customSize: {
+    default: { widthMm: 210, heightMm: 297 },
+    legacy: { widthMm: 210, heightMm: 297 },
+  },
   orientation: { default: 'portrait', legacy: 'portrait' },
   marginMm: { default: 12, legacy: 12 },
   // A new diagram starts in the flow. The grid was every diagram's layout until the flow became a new one's

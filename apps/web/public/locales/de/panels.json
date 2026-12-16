@@ -1446,6 +1446,8 @@
       "pageStepsTitleBlockOwn": "Wird der Titelblock ausgeschaltet, kommen {{number}} zu dieser Anzahl hinzu; die folgenden Seiten behalten ihre und verschieben sich.",
       "pageStepsUseDefault": "Standard verwenden",
       "paper": "Papier",
+      "paperHeightMm": "Höhe (mm)",
+      "paperWidthMm": "Breite (mm)",
       "path": "Pfad",
       "pathColor": "Farbe",
       "pathWidthMm": "Breite (mm)",
@@ -1458,6 +1460,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5 (JIS)",
+        "custom": "Benutzerdefiniert",
         "letter": "US Letter"
       },
       "stackedPages": "Seiten untereinander (PDF)",
@@ -1527,8 +1530,10 @@
       "titleBlock": {
         "creditsCut": "Einige Angaben passen nicht",
         "fileNoPattern": "Die hochgeladene Datei hat keine Falten",
+        "modelCut": "Das Modell passt nicht",
         "noModel": "Noch hat kein Schritt ein Bild",
         "noPattern": "Kein Schritt ist mit einem Faltmuster verknüpft",
+        "patternCut": "Das Faltmuster passt nicht",
         "stepNoPattern": "Schritt {{number}} hat kein Faltmuster",
         "stepNoPicture": "Schritt {{number}} hat noch kein Bild"
       }
