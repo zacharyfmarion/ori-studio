@@ -1,0 +1,45 @@
+/* A pattern picker option's eye, and the large preview it shows (DiagramPatternPreview.tsx). */
+
+/* A chip the size of the option's number chip, which sits in the opposite corner. */
+.eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 15px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  cursor: zoom-in;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.eye:hover,
+.eye[data-open] {
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+}
+
+.preview {
+  z-index: var(--z-portaled-popover);
+  width: min(360px, calc(100vw - 16px));
+  /* The preview is looked at, never pointed at: the pointer leaving the eye puts it away. */
+  pointer-events: none;
+}
+
+/* The pattern on the canvas ground the option draws it on, square. */
+.well {
+  aspect-ratio: 1 / 1;
+  padding: var(--space-3);
+  background: var(--bg-canvas, #0c0f12);
+}
+
+@media (pointer: coarse) {
+  /* Under a finger it is tapped rather than hovered: big enough to hit. */
+  .eye {
+    width: 24px;
+    height: 22px;
+  }
+}

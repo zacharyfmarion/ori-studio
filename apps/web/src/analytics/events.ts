@@ -2079,6 +2079,8 @@ export const ANALYTICS_EVENTS = {
   diagramPictureUploaded: 'diagram picture uploaded',
   /** A step opened in detail, by Enter or a double-click: whether the detail is used. */
   diagramStepOpened: 'diagram step opened',
+  /** A pattern shown large from the pattern picker's eye: whether telling sheets apart needs it. */
+  diagramPatternPreviewed: 'diagram pattern previewed',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */

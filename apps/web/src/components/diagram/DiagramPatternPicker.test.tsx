@@ -6,6 +6,7 @@ import type { DiagramStepAction } from '../../diagram/actions/diagramActions';
 import type { DiagramPatternSheets } from '../../diagram/capture/useDiagramPatternSheets';
 import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
+import { fitSheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
 import { twoSquaresIndex } from '../../diagram/capture/capture.fixtures';
 import { DiagramPatternPicker } from './DiagramPatternPicker';
 import { DiagramStepPicture } from './DiagramStepPicture';
@@ -126,6 +127,61 @@ describe('DiagramPatternPicker', () => {
     expect(first.disabled).toBe(false);
     expect(first.getAttribute('aria-disabled')).toBe('true');
     expect(document.activeElement).toBe(first);
+  });
+
+  it('shows a pattern large from its eye, and a press on the eye never links it', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    const thumbnail = fitSheetThumbnail([{ x1: 0, y1: 0, x2: 10, y2: 10, role: 'mountain' }]);
+    const onPick = vi.fn();
+    mount(
+      <DiagramPatternPicker
+        sheets={{
+          ...SHEETS,
+          sheets: SHEETS.sheets.map((sheet, position) => ({
+            ...sheet,
+            thumbnail: position === 0 ? thumbnail : null,
+          })),
+        }}
+        selectedId={null}
+        busy={false}
+        showAs="crease-pattern"
+        onShowAs={vi.fn()}
+        onPick={onPick}
+        onCancel={vi.fn()}
+      />
+    );
+    // An eye only where there is a drawing to enlarge.
+    const eyes = host!.querySelectorAll<HTMLElement>('[data-pattern-preview]');
+    expect(eyes).toHaveLength(1);
+    const eye = eyes[0]!;
+    const panel = () => document.querySelector('[data-pattern-preview-panel]');
+    expect(panel()).toBeNull();
+
+    // A tap, which has no hover, toggles the preview; neither tap links.
+    const tap = () =>
+      act(() => {
+        const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true });
+        Object.defineProperty(down, 'pointerType', { value: 'touch' });
+        eye.dispatchEvent(down);
+        eye.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      });
+    tap();
+    expect(panel()?.textContent).toBe('Pattern 1');
+    expect(panel()?.querySelector('[data-sheet-thumbnail]')).not.toBeNull();
+    tap();
+    expect(panel()).toBeNull();
+    expect(onPick).not.toHaveBeenCalled();
+
+    // The option itself still links.
+    act(() => options()[0]!.click());
+    expect(onPick).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 });
 
