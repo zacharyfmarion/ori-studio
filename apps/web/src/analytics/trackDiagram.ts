@@ -78,6 +78,7 @@ import type {
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
   DiagramStepNumbersChoice,
+  DiagramPaperSizeChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
@@ -598,8 +599,8 @@ export function trackDiagramTutorialOpened(): void {
  * see change, never the text or the size: whether its subtitle or note
  * prints, how its credits changed and how many it has, bucketed, whether
  * a size is the default, and whether the band follows the paper's colour —
- * never the colour; and where the step numbers now go, by rule, never a
- * position.
+ * never the colour; where the step numbers now go, by rule, never a
+ * position; and the paper size chosen, by name or `custom`, never its sides.
  */
 export function trackDiagramPageSetupChanged(
   setting: DiagramPageSetting,
@@ -615,6 +616,7 @@ export function trackDiagramPageSetupChanged(
     titleBlockSize?: DiagramTitleBlockSize;
     titleBlockBand?: DiagramTitleBlockBand;
     stepNumbers?: DiagramStepNumbersChoice;
+    paperSize?: DiagramPaperSizeChoice;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPageSetupChanged, {
@@ -640,6 +642,7 @@ export function trackDiagramPageSetupChanged(
     ...(detail.titleBlockSize ? { title_block_size: detail.titleBlockSize } : {}),
     ...(detail.titleBlockBand ? { title_block_band: detail.titleBlockBand } : {}),
     ...(detail.stepNumbers ? { step_numbers: detail.stepNumbers } : {}),
+    ...(detail.paperSize ? { paper_size: detail.paperSize } : {}),
   });
 }
 

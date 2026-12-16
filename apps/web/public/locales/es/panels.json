@@ -1510,6 +1510,8 @@
       "pageStepsTitleBlockOwn": "Al desactivar el bloque de título se suman {{number}} a este número; las páginas siguientes conservan el suyo y se desplazan.",
       "pageStepsUseDefault": "Usar predeterminado",
       "paper": "Papel",
+      "paperHeightMm": "Alto (mm)",
+      "paperWidthMm": "Ancho (mm)",
       "path": "Recorrido",
       "pathColor": "Color",
       "pathWidthMm": "Ancho (mm)",
@@ -1522,6 +1524,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5 (JIS)",
+        "custom": "Personalizado",
         "letter": "Carta EE. UU."
       },
       "stackedPages": "Páginas en vertical (PDF)",
@@ -1591,8 +1594,10 @@
       "titleBlock": {
         "creditsCut": "Algunos créditos no caben",
         "fileNoPattern": "El archivo subido no tiene pliegues",
+        "modelCut": "El modelo no cabe",
         "noModel": "Ningún paso tiene imagen todavía",
         "noPattern": "Ningún paso está vinculado a un patrón de pliegues",
+        "patternCut": "El patrón de pliegues no cabe",
         "stepNoPattern": "El paso {{number}} no tiene patrón de pliegues",
         "stepNoPicture": "El paso {{number}} aún no tiene imagen"
       }

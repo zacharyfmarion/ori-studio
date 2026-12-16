@@ -269,7 +269,8 @@ export function DiagramPanel() {
             steps={steps}
             selectedStepId={selectedStepId}
             pathColor={page.pathColor}
-            fitKey={`${diagram?.id ?? ''}:${page.size}:${page.orientation}`}
+            // The Pages view frames again on another sheet itself, once its pages are laid out on it.
+            fitKey={diagram?.id ?? ''}
             onSelect={selectStep}
             onPageClick={revealPagePane}
           />

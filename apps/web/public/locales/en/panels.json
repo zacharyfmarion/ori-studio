@@ -1446,6 +1446,8 @@
       "pageStepsTitleBlockOwn": "Turning the title block off adds {{number}} to this count; later pages keep theirs and shift.",
       "pageStepsUseDefault": "Use default",
       "paper": "Paper",
+      "paperHeightMm": "Height (mm)",
+      "paperWidthMm": "Width (mm)",
       "path": "Path",
       "pathColor": "Color",
       "pathWidthMm": "Width (mm)",
@@ -1458,6 +1460,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5 (JIS)",
+        "custom": "Custom",
         "letter": "US Letter"
       },
       "stackedPages": "Stacked pages (PDF)",
@@ -1527,8 +1530,10 @@
       "titleBlock": {
         "creditsCut": "Some credits don’t fit",
         "fileNoPattern": "The uploaded file has no folds",
+        "modelCut": "The model doesn’t fit",
         "noModel": "No step has a picture yet",
         "noPattern": "No step is linked to a crease pattern",
+        "patternCut": "The crease pattern doesn’t fit",
         "stepNoPattern": "Step {{number}} has no crease pattern",
         "stepNoPicture": "Step {{number}} has no picture yet"
       }
