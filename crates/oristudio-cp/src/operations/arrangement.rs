@@ -1,5 +1,6 @@
 //! Arrangement and cleanup helpers ported from Oriedita `FoldLineSet` workers.
 
+use super::new_line_division::{self, IntegerBox, Tuning};
 use crate::geometry::{
     Epsilon, FoldMagnitude, Intersection, LineColor, LineSegment, Point, StraightLine,
     StraightLineIntersection, determine_line_segment_intersection,
@@ -198,77 +199,16 @@ pub fn intersect_divide_pair(model: &mut CreasePatternModel, i: usize, j: usize)
 /// `original_end` and `added_end` are counts in the same role as Oriedita's
 /// one-based inclusive parameters: lines before `original_end` are existing
 /// lines, lines in `original_end..added_end` are newly inserted lines.
+///
+/// Each new line visits only the existing lines whose box can meet its own,
+/// found through a grid, in the order a scan of every line would visit them:
+/// see [`super::new_line_division`] for why that gives the same result.
 pub fn divide_line_segment_with_new_lines(
     model: &mut CreasePatternModel,
     original_end: usize,
     added_end: usize,
 ) {
-    let original_end = original_end.min(model.line_segments.len());
-    let added_end = added_end.min(model.line_segments.len());
-    let mut flags = vec![0u8; model.line_segments.len() + 101];
-
-    for flag in flags.iter_mut().take(original_end) {
-        *flag = 1;
-    }
-    for flag in flags.iter_mut().take(added_end).skip(original_end) {
-        *flag = 2;
-    }
-
-    let mut to_delete = BTreeSet::new();
-    let mut i = original_end;
-    while i < model.line_segments.len() {
-        if flag_at(&flags, i) == 2 {
-            let scan_len = model.line_segments.len();
-            for j in 0..scan_len {
-                if flag_at(&flags, j) != 1 || i == j {
-                    continue;
-                }
-
-                let result = divide_intersections_fast(model, i, j, &mut to_delete);
-                ensure_flags_len(&mut flags, model.line_segments.len());
-                let total = model.line_segments.len();
-
-                match result {
-                    Intersection::Intersects1 => {
-                        flags[total - 2] = 2;
-                        flags[total - 1] = 1;
-                    }
-                    Intersection::IntersectsAux2
-                    | Intersection::IntersectTA211
-                    | Intersection::IntersectTB221 => {
-                        flags[total - 1] = 2;
-                    }
-                    Intersection::IntersectsAux3
-                    | Intersection::IntersectTA121
-                    | Intersection::IntersectTB122
-                    | Intersection::ParallelS2IncludesS1_363
-                    | Intersection::ParallelS2IncludesS1_364 => {
-                        flags[total - 1] = 1;
-                    }
-                    Intersection::ParallelS1IncludesS2_361
-                    | Intersection::ParallelS1IncludesS2_362 => {
-                        flags[j] = 0;
-                        flags[total - 1] = 2;
-                    }
-                    Intersection::ParallelS1EndOverlapsS2Start371
-                    | Intersection::ParallelS1StartOverlapsS2End373
-                    | Intersection::ParallelS1EndOverlapsS2End372
-                    | Intersection::ParallelS1StartOverlapsS2Start374 => {
-                        flags[total - 1] = 0;
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        i += 1;
-    }
-
-    for index in to_delete.into_iter().rev() {
-        if index < model.line_segments.len() {
-            model.line_segments.remove(index);
-        }
-    }
+    new_line_division::divide_new_lines(model, original_end, added_end, Tuning::DEFAULT);
 }
 
 /// Oriedita `CreasePattern_Worker.addLineSegment` line-only insertion path.
@@ -395,16 +335,13 @@ pub fn divide_intersections_fast(
         return Intersection::NoIntersection0;
     }
 
-    let si = model.line_segments[i].clone();
-    let sj = model.line_segments[j].clone();
-
-    if si.determine_max_x() < sj.determine_min_x()
-        || sj.determine_max_x() < si.determine_min_x()
-        || si.determine_max_y() < sj.determine_min_y()
-        || sj.determine_max_y() < si.determine_min_y()
-    {
+    // Nearly every pair a scan offers fails this test, so it runs before the
+    // segments are copied.
+    if !IntegerBox::of(&model.line_segments[i]).meets(IntegerBox::of(&model.line_segments[j])) {
         return Intersection::NoIntersection0;
     }
+    let si = model.line_segments[i].clone();
+    let sj = model.line_segments[j].clone();
 
     let straight_line0 = StraightLine::from_points(si.a, si.b);
     let intersect_flag0 = straight_line0.line_segment_intersect_reverse_detail(&sj);
@@ -1461,16 +1398,6 @@ fn del_v_merge_endpoints(
 fn del_v_cc_allows_colors(first: LineColor, second: LineColor) -> bool {
     !((first == LineColor::Cyan3 && second != LineColor::Cyan3)
         || (first != LineColor::Cyan3 && second == LineColor::Cyan3))
-}
-
-fn flag_at(flags: &[u8], index: usize) -> u8 {
-    flags.get(index).copied().unwrap_or_default()
-}
-
-fn ensure_flags_len(flags: &mut Vec<u8>, len: usize) {
-    if flags.len() < len + 101 {
-        flags.resize(len + 101, 0);
-    }
 }
 
 fn same_aux_class(first: LineColor, second: LineColor) -> bool {
