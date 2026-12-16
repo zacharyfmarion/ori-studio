@@ -177,16 +177,12 @@ what is missing.
   title starts from the band's start, centred on the band's height, or as
   near that as keeps it in the block (`modelOnBand` in the column): on A4,
   the default model is taller than the band and the subtitle's row, so its
-  top is the block's top. It keeps its own size (H-4), except where the
-  words run under it.
-- **The words.** On wide paper they stay where they stood beside the art, so
-  a model hanging under the band reaches none of them. Where the art would
-  have stood under the title, the words run across the block as with none,
-  the credits in rows, and the model is kept above them: no taller than
-  stands centred on the band between the block's top and half the gap
-  before the credits. The title's room ends at the model's box; a long title
-  wraps there. The subtitle's rule ends a rule gap short of the model where
-  the model reaches up into its row, and runs to the band's end otherwise.
+  top is the block's top. It keeps its own size (H-4).
+- **The words** stay where they stood beside the art, so a model hanging
+  under the band reaches none of them. The title's room ends at the model's
+  box; a long title wraps there. The subtitle's rule ends a rule gap short
+  of the model where the model reaches up into its row, and runs to the
+  band's end otherwise.
 - **The white edge** (`whiteEdge.ts`, `MODEL_EDGE_MM` 0.9 mm). The band is
   the paper's darker side unless its author chose a colour, so a model
   folded from that paper would show nothing on it but its lines. Our own
@@ -201,11 +197,20 @@ what is missing.
   white card at the frame was tried first: on the example crane, an
   uploaded SVG, it cut a white hole in the band.
 - **Measured again.** `modelOnly` is in the words key, so choosing None for
-  the pattern, or a pattern again, re-measures the block's words: on narrow
-  paper they change column.
-- Where the block is too narrow for art at all, it stays cut. Where the art
-  would be cut under the title for want of room, the model alone still
-  stands on the band, which needs none.
+  the pattern, or a pattern again, re-measures the block's words: beside the
+  art the band's width changes.
+- **Narrow paper** (QA round 5, Zach, 2026-12-16: "show the model filling
+  the area in the right column next to the credits (same as we do when we
+  are showing a crease pattern) instead of putting the design in the
+  header"). Where the art would stand under the title, the band stays on
+  the column and the words stand as they do with a pattern drawn: the
+  credits one to a row, the note under the two. The model alone takes the
+  art's room beside them (`modelAloneIn`): the whole room at the default
+  Model size and over, as the pattern and the model fill it at theirs;
+  smaller in proportion under that, at the room's top right, so the slider
+  still shrinks it. No white edge: it stands on the paper. Where the room is
+  too small, it is cut and tagged as the pattern and the model are; round 4
+  stood it on the band there instead.
 
 ### The Pages view frames the sheet its pages are laid out on
 
@@ -277,4 +282,6 @@ own: it is the Columns stepper's existing `columns` count.
 - [ ] QA round 2: where the two columns start (Zach's call)
 - [x] QA round 3: a model with no crease pattern at the art's top right, the missing pattern's tag in the largest strip it leaves; tests, renders of 12 conditions, browser check on A4 and 100 × 300
 - [x] QA round 4: the pattern None stands the model on a full-width band, edged in white (traced, or its silhouette grown for an upload); words kept beside on wide paper, across and under the model on narrow; tests
-- [ ] QA round 4: renders against the mockup, browser check on A4 and 100 × 300, `npm run diagram-corpus`
+- [x] QA round 4: renders against the mockup, browser check on A4 and 100 × 300, `npm run diagram-corpus`
+- [x] QA round 5: on narrow paper the pattern None keeps the two columns, the model alone filling the art's room; tests
+- [ ] QA round 5: renders of the narrow cases, browser check on 100 × 300, `npm run diagram-corpus`

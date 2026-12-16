@@ -1257,6 +1257,26 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     expect(svg).not.toContain(whiteEdgeOf(model.markup));
   });
 
+  it('stands a model alone in the art’s room beside the credits on narrow paper, with no white edge (Zach, 2026-12-16)', () => {
+    const made = blockDiagram({ pattern: { kind: 'none' } });
+    const narrow = {
+      ...made,
+      page: { ...made.page, size: 'custom' as const, customSize: { widthMm: 100, heightMm: 300 } },
+    };
+    const pages = preparedPages(narrow, FONTS, subsetter);
+    const { geometry, band } = pages.layout.pages[0]!.titleBlock!;
+    expect(geometry.artAt).toBe('under');
+    const svg = pages.compose(0).svg;
+    const model = modelOf(narrow, null, pages);
+    expect(svg).toContain(model.markup);
+    expect(svg).not.toContain(whiteEdgeOf(model.markup));
+    // Its drawing in the room under the band, at the room's right.
+    const room = geometry.artRoom;
+    expect(room.y).toBeGreaterThan(band.y + band.h);
+    expect((model.boundsPt.x + model.boundsPt.width) / PT_PER_MM).toBeCloseTo(room.x + room.w, 0);
+    expect(model.boundsPt.y / PT_PER_MM).toBeGreaterThanOrEqual(room.y - 0.5);
+  });
+
   it('draws only the words where there is neither pattern nor model, and keeps the block’s room', () => {
     const document = blockDiagram({ model: { kind: 'none' }, pattern: { kind: 'none' } });
     const pages = preparedPages(document, FONTS, subsetter);

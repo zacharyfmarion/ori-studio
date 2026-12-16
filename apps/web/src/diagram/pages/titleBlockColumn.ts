@@ -111,8 +111,9 @@ export interface TitleBlockLook {
    */
   art: boolean;
   /**
-   * True where its author set the crease pattern to None and not the model: the model stands on the band's right end,
-   * and the band runs the block's width (`titleBlockParts`; Zach, 2026-12-15).
+   * True where its author set the crease pattern to None and not the model: beside the words, the model stands on the
+   * band's right end, and the band runs the block's width (Zach, 2026-12-15); under the title, the model fills the
+   * art's room beside the credits (Zach, 2026-12-16; `titleBlockParts`).
    */
   modelOnly: boolean;
 }
@@ -615,28 +616,18 @@ function ruleEndingAt(
 }
 
 /**
- * Where a model with no crease pattern stands (`artAt` `band`; Zach, 2026-12-15: "the model kind of be like
- * overlapping it and centered"): over the band's right end, as far in from it as the title is from the band's start,
- * centred on the band's height — or as near that as keeps it in the block. Its size is the box's
- * (`titleBlockParts`); what the page draws in it is set to the box's right and its middle (`modelAlign`). Where the
- * words run the block's width, under it, it keeps above them: no taller than stands centred on the band between the
- * block's top and half the room under the band.
+ * Where a model with no crease pattern stands beside the words (`artAt` `band`; Zach, 2026-12-15: "the model kind of
+ * be like overlapping it and centered"): over the band's right end, as far in from it as the title is from the band's
+ * start, centred on the band's height — or as near that as keeps it in the block. Its size is the box's
+ * (`titleBlockParts`); what the page draws in it is set to the box's right and its middle (`modelAlign`).
  */
 function modelOnBand(geometry: TitleBlockGeometry, band: PageBox, scale: number): PageBox {
-  const { block, column, model } = geometry;
-  const T = TITLE_BLOCK_TYPE;
+  const { block, model } = geometry;
   const centre = band.y + band.h / 2;
-  const across = column.x + column.w >= block.x + block.w - 1e-9;
-  const tallest = across
-    ? 2 * Math.min(centre - block.y, band.y + band.h + (T.creditsGapMm * scale) / 2 - centre)
-    : Number.POSITIVE_INFINITY;
-  const k = model.h > tallest ? tallest / model.h : 1;
-  const [w, h] = [model.w * k, model.h * k];
   return {
-    x: band.x + band.w - T.titleInsetMm * scale - w,
-    y: Math.min(Math.max(centre - h / 2, block.y), block.y + block.h - h),
-    w,
-    h,
+    ...model,
+    x: band.x + band.w - TITLE_BLOCK_TYPE.titleInsetMm * scale - model.w,
+    y: Math.min(Math.max(centre - model.h / 2, block.y), block.y + block.h - model.h),
   };
 }
 

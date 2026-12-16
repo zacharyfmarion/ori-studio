@@ -295,16 +295,19 @@ export interface ModelRoom {
 /**
  * Where the block's model stands: on the pattern's lower-left corner, its
  * picture set so that it covers the corner (`TitleBlockGeometry.modelAlign`);
- * over the band's right end, centred on it, where its author set the pattern
- * to None (`artAt` `band`; Zach, 2026-12-15); or, where a pattern is asked
- * for and no step gives one, at its own size in the pattern's place — at the
- * art's room's top right, as the pattern stands, its picture at the box's top
- * right: beside the title where the art stands beside the words, level with
- * the first credit where it stands under the title.
+ * where its author set the pattern to None, where the parts stand it — over
+ * the band's right end, centred on it (`artAt` `band`; Zach, 2026-12-15), or
+ * under the title filling the art's room beside the credits (Zach,
+ * 2026-12-16); or, where a pattern is asked for and no step gives one, at its
+ * own size in the pattern's place — at the art's room's top right, as the
+ * pattern stands, its picture at the box's top right: beside the title where
+ * the art stands beside the words, level with the first credit where it
+ * stands under the title.
  */
 export function modelRoom(geometry: TitleBlockGeometry, content: ResolvedTitleBlock): ModelRoom {
   const { artRoom, model, modelAlign } = geometry;
-  if (content.pattern.scene || geometry.artAt === 'band') return { box: model, align: modelAlign };
+  if (content.pattern.scene || content.pattern.from === 'none')
+    return { box: model, align: modelAlign };
   return {
     box: { ...model, x: artRoom.x + artRoom.w - model.w, y: artRoom.y },
     align: { x: 1, y: 0 },
@@ -360,8 +363,9 @@ const CUT_TAG_MM = 5;
  * not missing, nor is an empty note or a credit with no value, which are
  * simply not drawn, nor an empty title, which prints nothing (Zach,
  * 2026-10-15). The pattern and a model with no pattern in front of it would
- * print in one square, which is one room; so no two rooms overlap. A model on
- * the band, the pattern None, is marked in its own box there.
+ * print in one square, which is one room; so no two rooms overlap. A model
+ * with the pattern None, on the band or filling the art's room under the
+ * title, is marked in its own box.
  * `drawnModel` is where the model is drawn, null where it is not
  * (`wholePictureRoom`), which the square's mark keeps clear of. For the Pages
  * view's overlay, never the page.
@@ -395,7 +399,7 @@ export function missingTitleBlockParts(
   } else {
     if (pattern.from !== 'none' && !pattern.scene) square.push(missing(pattern, 'pattern'));
     if (model.from !== 'none' && !model.step?.picture)
-      (pattern.scene || geometry.artAt === 'band' ? front : square).push(missing(model, 'model'));
+      (pattern.scene || pattern.from === 'none' ? front : square).push(missing(model, 'model'));
   }
   const cut = cutMark(block, left);
   return [

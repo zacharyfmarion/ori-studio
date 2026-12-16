@@ -7,6 +7,7 @@ import {
   PAGE_MARGIN_MM_RANGE,
   setPageSetup,
   setTitleBlockContent,
+  stepById,
   TITLE_BLOCK_ART_SIZE_DEFAULTS,
   TITLE_BLOCK_ART_SIZE_RANGE,
   type DiagramDocument,
@@ -23,7 +24,7 @@ import type { PageBox } from './pagePlacement';
 import { PRINT_PAPER_MM } from './printPaper';
 import { CAP_HEIGHT, DESCENT, HEADER_GAP_MM, wordsFoot } from './titleBlockColumn';
 import { missingTitleBlockParts, modelRoom, resolveTitleBlock } from './titleBlockContent';
-import { uploadStep } from './titleBlock.fixtures';
+import { emptyStep, uploadStep } from './titleBlock.fixtures';
 import { noteTitleBlockEdit } from './titleBlockEdits';
 import {
   ART_LEAST_MM,
@@ -202,31 +203,58 @@ describe('the title block on narrow paper', () => {
     );
   });
 
-  it('stands a model with no pattern on the band, the words across the block under it, and marks a missing pattern clear of the model and the words (Zach, 2026-12-15)', () => {
+  it('fills the art’s room beside the credits with a model alone, the pattern None, at its default size and over, and draws it smaller under that (Zach, 2026-12-16)', () => {
     const page = custom(100, 300, { layout: 'flow' });
-    const document = diagramOn(page, { pattern: { kind: 'none' } });
-    const content = resolveTitleBlock(document);
-    expect(content.pattern.scene).toBeNull();
-    for (const modelSize of [SIZES.modelSize, TITLE_BLOCK_ART_SIZE_RANGE.max]) {
-      const sized = setTitleBlockContent(document, { modelSize });
-      const block = firstBlock(layoutDiagram(sized, setter));
-      const { geometry, band } = block;
-      expect(geometry.artAt, String(modelSize)).toBe('band');
-      // The words across the block, as with no art: the credits in rows, two in the first.
-      expect(geometry.column).toEqual(geometry.block);
-      expect(geometry.creditsColumn).toEqual(geometry.block);
-      const [first, second] = block.credits!.columns;
-      expect(second!.top).toBe(first!.top);
-      expect(right(band)).toBeCloseTo(right(geometry.block), 9);
-      // The model over the band's right end, centred on it, and above the credits even at its largest.
+    const none = { kind: 'none' } as const;
+    const { min, max } = TITLE_BLOCK_ART_SIZE_RANGE;
+    for (const modelSize of [SIZES.modelSize, max, min]) {
+      const label = String(modelSize);
+      const content = resolveTitleBlock(diagramOn(page, { pattern: none, modelSize }));
+      expect(content.pattern.scene).toBeNull();
+      const block = firstBlock(
+        layoutDiagram(diagramOn(page, { pattern: none, modelSize }), setter)
+      );
+      // The words where they stand with a pattern drawn: the band across the block, the credits one to a row.
+      const shown = firstBlock(layoutDiagram(diagramOn(page, { modelSize }), setter));
+      const { geometry } = block;
+      expect(geometry.artAt, label).toBe('under');
+      expect(geometry.artRoom, label).toEqual(shown.geometry.artRoom);
+      for (const words of ['band', 'title', 'credits', 'note'] as const)
+        expect(block[words], words).toEqual(shown[words]);
+      expect(right(block.band)).toBeCloseTo(right(geometry.block), 9);
+      expect(block.credits!.dividers).toEqual([]);
+      // The model in the room, its picture at its box's top right: the room itself at the default size and over.
+      const room = geometry.artRoom;
       const { box, align } = modelRoom(geometry, content);
       expect(box).toEqual(geometry.model);
-      expect(align).toEqual({ x: 1, y: 0.5 });
-      expect(box.y + box.h / 2).toBeCloseTo(band.y + band.h / 2, 9);
-      expect(right(box)).toBeLessThan(right(band));
-      expect(foot(box), String(modelSize)).toBeLessThan(first!.top);
-      inside(box, geometry.block);
+      expect(align).toEqual({ x: 1, y: 0 });
+      const share = Math.min(1, modelSize / SIZES.modelSize);
+      expect(box.w, label).toBeCloseTo(room.w * share, 9);
+      expect(box.h, label).toBeCloseTo(room.h * share, 9);
+      expect(right(box)).toBeCloseTo(right(room), 9);
+      expect(box.y).toBeCloseTo(block.credits!.columns[0]!.top, 9);
+      expect(box.x).toBeGreaterThanOrEqual(right(geometry.creditsColumn) + HEADER_GAP_MM - 1e-9);
+      expect(block.note!.top).toBeGreaterThanOrEqual(foot(box));
     }
+    // A model asked for that no step gives: the Pages view says so in its box.
+    const document = diagramOn(page, { pattern: none });
+    const pictureless = setTitleBlockContent(insertSteps(document, [emptyStep('e1')], 12), {
+      model: { kind: 'step', stepId: 'e1' },
+    });
+    noteTitleBlockEdit(document, pictureless);
+    const empty = firstBlock(layoutDiagram(pictureless, setter));
+    expect(missingTitleBlockParts(empty, resolveTitleBlock(pictureless), null)).toEqual([
+      {
+        room: 'model',
+        key: 'model',
+        box: empty.geometry.artRoom,
+        missing: [{ part: 'model', step: stepById(pictureless, 'e1'), number: 13 }],
+      },
+    ]);
+  });
+
+  it('marks a missing pattern clear of the model and the words where the pattern is asked for and no step gives one', () => {
+    const page = custom(100, 300, { layout: 'flow' });
     // A pattern chosen from a step that has none: the Pages view says so where nothing prints, in the art's room.
     const chosen = setTitleBlockContent(insertSteps(diagramOn(page), [uploadStep('u1')], 12), {
       pattern: { kind: 'step', stepId: 'u1' },
@@ -332,20 +360,23 @@ describe('the title block on narrow paper', () => {
     expect(geometry.pattern.h).toBeLessThan(geometry.pattern.w + 1e-9);
   });
 
-  it('stands the model alone on the band where under the title it would have no room, and leaves it out where the block is too narrow for art', () => {
-    // One row of five on a sheet 100 mm across and 200 down: under the title the art is cut; on the band it has room.
-    const short = custom(100, 200, { layout: 'grid', columns: 1, rows: 5 });
-    const block = firstBlock(
-      layoutDiagram(diagramOn(short, { pattern: { kind: 'none' } }), setter)
-    );
-    expect(block.geometry.artAt).toBe('band');
-    inside(block.geometry.model, block.geometry.block);
-    expect(foot(block.geometry.model)).toBeLessThan(block.credits!.columns[0]!.top);
-    // 40 mm across: no art, as with a pattern, and the words as with none.
-    const narrow = custom(100, 300, { layout: 'grid', columns: 1, rows: 3, marginMm: 30 });
-    const cut = firstBlock(layoutDiagram(diagramOn(narrow, { pattern: { kind: 'none' } }), setter));
-    expect(cut.geometry.artAt).toBe('cut');
-    expect(cut.geometry.column).toEqual(cut.geometry.block);
+  it('leaves a model alone out where the art’s room under the title is too small, as it leaves out the pattern and the model, and says so', () => {
+    for (const page of [
+      // One row of five on a sheet 100 mm across and 200 down: with a line of the note, the room is under 20 mm.
+      custom(100, 200, { layout: 'grid', columns: 1, rows: 5 }),
+      // 40 mm across: no art, as with a pattern.
+      custom(100, 300, { layout: 'grid', columns: 1, rows: 3, marginMm: 30 }),
+    ]) {
+      const document = diagramOn(page, { pattern: { kind: 'none' } });
+      const block = firstBlock(layoutDiagram(document, setter));
+      expect(block.geometry.artAt).toBe('cut');
+      expect(block.geometry.column).toEqual(block.geometry.block);
+      const marks = missingTitleBlockParts(block, resolveTitleBlock(document), null);
+      expect(marks.map(({ room }) => room)).toEqual(['cut']);
+      expect(marks[0]!.missing.filter(({ part }) => part !== 'credits')).toEqual([
+        { part: 'model', step: null, number: null, cut: true },
+      ]);
+    }
   });
 
   it('leaves the art out where the note’s first line leaves it under the least it is drawn at', () => {
