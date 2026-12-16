@@ -81,6 +81,7 @@ import {
   getOrieditaGridBasis,
   nearestCpJunctionTarget,
   nearestCpSnapTarget,
+  nearestCpSnapTargetOfAnchors,
   nearestOrieditaDrawPointTarget,
   ORIEDITA_PAPER_BOUNDS,
   visibleOrieditaGridMetadata,
@@ -1609,24 +1610,18 @@ export function CreasePatternPanel() {
         return { delta: rawDelta, snapLabel: null };
       }
       const translated = translateCpLineSegments(selectedEditableCpLines, rawDelta);
-      const anchorPoints = cpLineSelectionMoveAnchorPoints(translated, 0);
-      let best: { target: CpSnapTarget; anchorPoint: Point } | null = null;
-      for (const anchorPoint of anchorPoints) {
-        const target = nearestCpSnapTarget(
-          selectionMoveSnapDocument,
-          anchorPoint,
-          editableCpBounds,
-          oristudioCpViewport,
-          toleranceModel
-        );
-        if (!target) continue;
-        if (!best || target.distance < best.target.distance) best = { target, anchorPoint };
-      }
+      const best = nearestCpSnapTargetOfAnchors(
+        selectionMoveSnapDocument,
+        cpLineSelectionMoveAnchorPoints(translated, 0),
+        editableCpBounds,
+        oristudioCpViewport,
+        toleranceModel
+      );
       if (!best) return { delta: rawDelta, snapLabel: null };
       return {
         delta: {
-          x: rawDelta.x + best.target.point.x - best.anchorPoint.x,
-          y: rawDelta.y + best.target.point.y - best.anchorPoint.y,
+          x: rawDelta.x + best.target.point.x - best.anchor.x,
+          y: rawDelta.y + best.target.point.y - best.anchor.y,
         },
         snapLabel: best.target.label,
       };
