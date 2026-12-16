@@ -284,4 +284,4 @@ own: it is the Columns stepper's existing `columns` count.
 - [x] QA round 4: the pattern None stands the model on a full-width band, edged in white (traced, or its silhouette grown for an upload); words kept beside on wide paper, across and under the model on narrow; tests
 - [x] QA round 4: renders against the mockup, browser check on A4 and 100 × 300, `npm run diagram-corpus`
 - [x] QA round 5: on narrow paper the pattern None keeps the two columns, the model alone filling the art's room; tests
-- [ ] QA round 5: renders of the narrow cases, browser check on 100 × 300, `npm run diagram-corpus`
+- [x] QA round 5: renders of the narrow cases, browser check on 100 × 300, `npm run diagram-corpus`
