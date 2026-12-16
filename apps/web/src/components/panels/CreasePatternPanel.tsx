@@ -3122,7 +3122,11 @@ export function CreasePatternPanel() {
                     onToolCommit={handleWebglToolCommit}
                     onToolPreviewInput={handleWebglToolPreviewInput}
                     onToolPickProgress={handleWebglToolPickProgress}
-                    onToolSnapKind={setCpMeasureSnapKind}
+                    onToolSnapKind={
+                      isCpMeasurementOperation(activeCpCommand?.operationId)
+                        ? setCpMeasureSnapKind
+                        : undefined
+                    }
                     toolCommandPreviewSegments={cpPreviewSegments}
                     toolCommandHighlightSegments={webglToolHighlightSegments}
                     toolReplacedLineIds={cpReplacedLineIds}

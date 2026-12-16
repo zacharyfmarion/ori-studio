@@ -727,8 +727,11 @@ export interface CreasePatternWebglCanvasProps {
    * free. Taken from the resolve the step already does, so naming the snap costs no
    * extra geometry scan. The measure tool uses it to say whether an endpoint is a
    * real vertex or a point that merely looks like one.
+   *
+   * Leave it unset while nothing reads it: it is reported on every pointer move,
+   * and each change re-renders whatever holds it.
    */
-  onToolSnapKind: (kind: CpSnapTarget['kind'] | null) => void;
+  onToolSnapKind?: (kind: CpSnapTarget['kind'] | null) => void;
   /**
    * Kernel-computed candidate geometry for the active sequence tool -- what the
    * tool *would create*. Stroked in {@link toolPreviewColor}.
@@ -2921,7 +2924,7 @@ export function CreasePatternWebglCanvas({
       } else {
         const resolved = liveRef.current.resolveDrawPoint(raw, tol);
         point = resolved.point;
-        liveRef.current.onToolSnapKind(resolved.snapped ? (resolved.kind ?? null) : null);
+        liveRef.current.onToolSnapKind?.(resolved.snapped ? (resolved.kind ?? null) : null);
       }
       // On a crease step, highlight the single line under the snapped point — so a
       // crease the point lands on lights up even when it snapped to a grid point on
