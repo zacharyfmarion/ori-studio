@@ -24,6 +24,9 @@ export function paperSizeLabel(size: DiagramPaperSize, t: TFunction): string {
       return t('panels:diagram.pagePane.sizes.b5Jis', 'B5 (JIS)');
     case 'letter':
       return t('panels:diagram.pagePane.sizes.letter', 'US Letter');
+    // Its sides are the Page pane's Width and Height rows, and the export preview's size line.
+    case 'custom':
+      return t('panels:diagram.pagePane.sizes.custom', 'Custom');
   }
 }
 

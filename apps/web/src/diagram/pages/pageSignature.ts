@@ -15,7 +15,9 @@
  * spine, whether it is the last page, its capacity, the diagram's steps per
  * page (the one cell every step's reference scale is found in), the page
  * setup's geometry (size, orientation, margin, the title tab shown, page
- * numbers shown), the five packing settings, on the first page the title
+ * numbers shown; a custom sheet's sides, appended while one is chosen that
+ * no named size has: one that has is signed as that size), the
+ * five packing settings, on the first page the title
  * block's share while it is on (then no tab: the block carries the title, so
  * typing one re-packs nothing there) and its height where its words grew it
  * past that share (`grownTitleBlockMm`, measured to half a millimetre, so
@@ -45,6 +47,7 @@ import type { DiagramPageArrangement, DiagramPageSetup } from '../document/diagr
 import { digest } from '../pictures/pictureKey';
 import { flowPagePlan } from './flowLane';
 import { grownTitleBlockMm, hasTitleBlock, type PaginatedStep, type PlannedPage } from './pagePlan';
+import { paperSheet, sheetSize } from './printPaper';
 
 /**
  * The signature's format, part of every signature: frozen at `pack-3`, the
@@ -62,7 +65,8 @@ import { grownTitleBlockMm, hasTitleBlock, type PaginatedStep, type PlannedPage 
  *
  * An entry appended only under a setting no page was ever saved with keeps
  * the format: every signature without it is as it was, and none with it can
- * be one without. The title block uses such an entry. Stacked pages use `stacked` in the side slot.
+ * be one without. The title block uses such an entry, and so does a custom
+ * paper size (2026-12-14). Stacked pages use `stacked` in the side slot.
  */
 export const SIGNATURE_VERSION = 'pack-3';
 
@@ -128,9 +132,13 @@ export function pageSignature(input: PageSignatureInput, pageIndex: number): str
   const lastIndex = page.steps.at(-1);
   const titleBlock = pageIndex === 0 && hasTitleBlock(setup);
   const grown = titleBlock ? grownTitleBlockMm(setup, titleBlockRoomMm) : null;
+  // The sheet, not the word that chose it: Custom chosen from A4 is A4's sheet, and re-packs nothing.
+  const size = sheetSize(setup);
+  const custom = size === 'custom' ? paperSheet(setup) : null;
   // Each entry, and its place, is the format (`SIGNATURE_VERSION`): one added, taken out or read otherwise is a new
   // one — but for the title block's, appended only while it is on (`SIGNATURE_VERSION`), its grown height only
-  // while its words grow it, so a block at its share signs as it did before blocks grew (Zach, 2026-10-15).
+  // while its words grow it, so a block at its share signs as it did before blocks grew (Zach, 2026-10-15); and the
+  // custom size's, appended only while a custom sheet no named size has is chosen.
   const structure = [
     SIGNATURE_VERSION,
     pageIndex,
@@ -143,7 +151,7 @@ export function pageSignature(input: PageSignatureInput, pageIndex: number): str
     page.capacity,
     // The cell every step's reference scale is found in, a page of its own count's too.
     setup.stepsPerPage,
-    setup.size,
+    size,
     setup.orientation,
     setup.marginMm,
     !titleBlock && titleShown(setup, title),
@@ -161,6 +169,8 @@ export function pageSignature(input: PageSignatureInput, pageIndex: number): str
     ...(titleBlock
       ? [['title-block', setup.titleBlock.heightShare, ...(grown === null ? [] : [grown])]]
       : []),
+    // A custom sheet's sides, upright, only while one no named size has is chosen: `custom` alone does not say it.
+    ...(custom ? [['custom-size', custom.widthMm, custom.heightMm]] : []),
   ];
   return `${SIGNATURE_VERSION}:${digest(JSON.stringify(structure))}`;
 }
