@@ -138,7 +138,6 @@ export function DiagramPatternPicker({
                   <DiagramPatternPreview
                     thumbnail={sheet.thumbnail}
                     title={name}
-                    alongside={list}
                     className={styles.preview}
                   />
                 )}
