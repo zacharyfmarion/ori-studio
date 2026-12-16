@@ -1380,6 +1380,8 @@
       "pageStepsTitleBlockOwn": "제목 영역을 끄면 이 단계 수에 {{number}}이(가) 더해집니다. 다음 페이지는 각자의 단계 수를 유지한 채 밀립니다.",
       "pageStepsUseDefault": "기본값 사용",
       "paper": "용지",
+      "paperHeightMm": "높이(mm)",
+      "paperWidthMm": "너비(mm)",
       "path": "경로",
       "pathColor": "색상",
       "pathWidthMm": "너비(mm)",
@@ -1392,6 +1394,7 @@
         "a4": "A4",
         "a5": "A5",
         "b5Jis": "B5 (JIS)",
+        "custom": "사용자 지정",
         "letter": "US 레터"
       },
       "stackedPages": "세로로 이어지는 페이지 (PDF)",
@@ -1461,8 +1464,10 @@
       "titleBlock": {
         "creditsCut": "일부 크레딧이 들어가지 않습니다",
         "fileNoPattern": "업로드한 파일에 접는 선이 없습니다",
+        "modelCut": "모델이 들어가지 않습니다",
         "noModel": "아직 그림이 있는 단계가 없습니다",
         "noPattern": "전개도에 연결된 단계가 없습니다",
+        "patternCut": "전개도가 들어가지 않습니다",
         "stepNoPattern": "{{number}}단계에는 전개도가 없습니다",
         "stepNoPicture": "{{number}}단계에는 아직 그림이 없습니다"
       }

@@ -345,14 +345,45 @@ describe('with no art, the block’s words run from margin to margin (Zach, 2026
     expect(again.titleBlockRoom).toBe(block.h);
   });
 
-  it('keeps the column short of the art where one part alone is None, and measures nothing again', () => {
+  it('keeps the column short of the art where the model alone is None, and measures nothing again', () => {
     const before = held();
     const column = blockOf(layout(before)).geometry.column;
-    for (const patch of [{ model: NONE }, { pattern: NONE }]) {
-      const after = chosen(before, patch);
-      expect(measuresTitleBlock(after), JSON.stringify(patch)).toBe(false);
-      expect(blockOf(layout(after)).geometry.column, JSON.stringify(patch)).toEqual(column);
-    }
+    const after = chosen(before, { model: NONE });
+    expect(measuresTitleBlock(after)).toBe(false);
+    expect(blockOf(layout(after)).geometry.column).toEqual(column);
+  });
+
+  it('stands the model over the end of a band across the block where the pattern alone is None, the words where they were, measured again (Zach, 2026-12-15)', () => {
+    const before = held();
+    const was = blockOf(layout(before));
+    const after = chosen(before, { pattern: NONE });
+    expect(measuresTitleBlock(after)).toBe(true);
+    const pages = layout(after);
+    const set = blockOf(pages);
+    const { block, column, model } = set.geometry;
+    expect(set.geometry.artAt).toBe('band');
+    // The words where they stood beside the art: a model hanging under the band reaches none of them.
+    expect(column).toEqual(was.geometry.column);
+    expect(model.x).toBeGreaterThan(column.x + column.w);
+    // The band to the block's end, and the model over its right end, as near centred on it as keeps it in the block.
+    const end = block.x + block.w;
+    expect(set.band.x + set.band.w).toBeCloseTo(end, 9);
+    expect(model.x + model.w).toBeLessThan(end);
+    expect(model.x + model.w).toBeGreaterThan(end - 10);
+    const centre = set.band.y + set.band.h / 2;
+    expect(model.y).toBeCloseTo(Math.max(block.y, centre - model.h / 2), 9);
+    // The title ends before the model, and the subtitle's rule short of it, where the model reaches up into its row.
+    const title = set.title!;
+    expect(title.x + Math.max(...title.lines.map((line) => line.widthMm))).toBeLessThan(model.x);
+    expect(model.y).toBeLessThan(set.band.y);
+    expect(set.subtitle!.rule!.x2).toBeLessThan(model.x);
+
+    // Choosing the pattern again gives the art its room back beside the words, measured again.
+    const back = chosen(adopted(after, pages), { pattern: 'auto' });
+    expect(measuresTitleBlock(back)).toBe(true);
+    const again = blockOf(layout(back));
+    expect(again.geometry.artAt).toBe('beside');
+    expect(again.band).toEqual(was.band);
   });
 });
 
