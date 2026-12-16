@@ -344,8 +344,8 @@ does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
   Move Vertex, the Eraser highlight, Hedgehog), and to main's but for one
   pixel under the translucent toolbar, which differs between main's own two
   shots as well. Move preview on
-  Hedgehog: handler 34.4 → 0.6 ms p50, 65 → 1.2 ms p95, one frame per move
-  (round trip 41.8 → 8.3 ms); on `bodo_large.osf` 118 → 0.57 ms p50 and
+  Hedgehog: handler 34.5 → 0.68 ms p50 and 64.6 → 1.18 ms p95 (medians of
+  three runs), one frame per move (round trip 41.8 → 8.3 ms); on `bodo_large.osf` 118 → 0.57 ms p50 and
   216 → 0.81 ms p95, where main spent 7.8 s of the 60 moves in long tasks.
 - **2.3 One draw per frame.** Pointer handlers mark the canvas dirty and a
   `requestAnimationFrame` draws once, instead of drawing on every event (each
@@ -380,20 +380,25 @@ does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
   anchors (a later identical one can never win under strict `<`), and query
   per anchor.
 
-  As shipped (`nearestCpSnapTargetOfAnchors`): 44 s → 1.3 ms per move for a
-  sheet in Node, the same answers as the scan. The route is still not
+  As shipped (`nearestCpSnapTargetOfAnchors`): for a 1,400-line selection on
+  Hedgehog, main's loop took 44 s for one move and the index 1.2–2.0 ms (Node;
+  a drag's first move also builds the index, 48 ms), with the same answer on
+  the move run both ways in full. The route is still not
   reachable from the UI: the panel re-arms Box Select whenever the tool goes
   idle, in Box Select a press on a selected crease draws a box, and the
   select-then-apply commands are not on the rail. So it is untimed in the
   browser.
 
-After Phase 2 a pointer move on Hedgehog costs the canvas 0.4–0.7 ms (p50,
+After Phase 2 a pointer move on Hedgehog costs the canvas 0.5–0.7 ms (p50,
 production build) and every one fits a 120 Hz frame; on `bodo_large.osf`
 0.4–0.6 ms, where main took 30 ms to hover and 118 ms to preview a move.
 Commits are unchanged, as planned: profiled on their own on Hedgehog
 (six copies of a sheet and their undos), main-thread time per copy went from
 155 to 135 ms (no snap scan on the press, no fold-angle filter on the
-render) and per undo from 145 to 146 ms.
+render) and per undo from 145 to 146 ms. Timed in runs without pointer
+moves, commits and undos land within run-to-run noise of main's, except a
+session's first commit, 7–10 ms slower on the branch in every comparison and
+not yet explained.
 
 ### Phase 3 — a commit rebuilds only what it must
 
