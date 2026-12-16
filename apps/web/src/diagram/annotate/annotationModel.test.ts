@@ -67,7 +67,7 @@ import {
   isSolidArrow,
   withConstantHead,
   withFishtail,
-  FISHTAIL_PUSH_LENGTH,
+  FISHTAIL_PUSH_REACH,
   annotationEndPoint,
   withWhiteArrowLook,
   rightAngleAt,
@@ -214,7 +214,7 @@ describe('a push arrow drawn as Lang’s fishtail', () => {
     const push = createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
     expect(push.fishtail).toBe(true);
     expect(push.to).toEqual([0.6, 0.5]);
-    expect(apart(push.from, push.to)).toBeCloseTo(FISHTAIL_PUSH_LENGTH, 12);
+    expect(apart(push.from, push.to)).toBeCloseTo(FISHTAIL_PUSH_REACH, 12);
     expect(off(push.from, [0.2, 0.3], [0.6, 0.5])).toBeCloseTo(0, 12);
     // A drag too short to point a way is none, as any arrow's is.
     expect(
@@ -234,7 +234,7 @@ describe('a push arrow drawn as Lang’s fishtail', () => {
     const turned = moveAnnotationEnd(push, 'from', [0.6, 0.1]);
     expect(turned.to).toEqual(push.to);
     expect(turned.from[0]).toBeCloseTo(0.6, 12);
-    expect(turned.from[1]).toBeCloseTo(0.5 - FISHTAIL_PUSH_LENGTH, 12);
+    expect(turned.from[1]).toBeCloseTo(0.5 - FISHTAIL_PUSH_REACH, 12);
     // A straight push saved before it keeps its ends as it always did.
     const straight: KnownDiagramAnnotation = {
       id: 'p',
@@ -255,7 +255,7 @@ describe('a push arrow drawn as Lang’s fishtail', () => {
     const fishtail = withFishtail(straight, true);
     expect(fishtail.fishtail).toBe(true);
     expect(fishtail.to).toEqual(straight.to);
-    expect(apart(fishtail.from, fishtail.to)).toBeCloseTo(FISHTAIL_PUSH_LENGTH, 12);
+    expect(apart(fishtail.from, fishtail.to)).toBeCloseTo(FISHTAIL_PUSH_REACH, 12);
     const back = withFishtail(fishtail, false);
     expect(Object.hasOwn(back, 'fishtail')).toBe(false);
     expect(back.from).toEqual(fishtail.from);
@@ -276,7 +276,7 @@ describe('a push arrow drawn as Lang’s fishtail', () => {
     const push = createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
     const carried = carryAnnotation(push, mirrorMove(SQUARE));
     expect(carried.fishtail).toBe(true);
-    expect(apart(carried.from, carried.to)).toBeCloseTo(FISHTAIL_PUSH_LENGTH, 12);
+    expect(apart(carried.from, carried.to)).toBeCloseTo(FISHTAIL_PUSH_REACH, 12);
   });
 
   it('shows its tail’s grip where its tail is drawn, however far its `from` lies', () => {
@@ -288,7 +288,7 @@ describe('a push arrow drawn as Lang’s fishtail', () => {
       fishtail: true,
     };
     const [x, y] = annotationEndPoint(far, 'from');
-    expect(x).toBeCloseTo(0.6 - FISHTAIL_PUSH_LENGTH, 12);
+    expect(x).toBeCloseTo(0.6 - FISHTAIL_PUSH_REACH, 12);
     expect(y).toBeCloseTo(0.5, 12);
     expect(annotationEndPoint(far, 'to')).toEqual([0.6, 0.5]);
     const { fishtail: _straight, ...straight } = far;

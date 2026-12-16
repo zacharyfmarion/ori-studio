@@ -248,7 +248,7 @@ describe('hitAnnotation', () => {
     expect(hitAnnotation([push], [0.4, 0.56], tight, null)).toBeNull();
   });
 
-  it('takes a fishtail push where it is drawn — its own length behind its tip — and not along the rest of the way to its `from`', () => {
+  it('takes a fishtail push where it is drawn — its own length behind its tip, which stops short of `to` — and not along the rest of the way to its `from`', () => {
     const push: KnownDiagramAnnotation = {
       id: 'push',
       kind: 'push-arrow',
@@ -258,9 +258,10 @@ describe('hitAnnotation', () => {
     };
     const tight = { ...SIZES, tolerance: 0.005 };
     const length = DIAGRAM_FISHTAIL_PUSH_INK.length * SIZES.ink;
-    const tail = 0.6 - length;
+    const tip = 0.6 - DIAGRAM_FISHTAIL_PUSH_INK.standoff * SIZES.ink;
+    const tail = tip - length;
     // In its shaft, and on a tail point, which flares as wide as its head.
-    expect(hitAnnotation([push], [0.6 - length / 2, 0.5], tight, null)?.annotationId).toBe('push');
+    expect(hitAnnotation([push], [tip - length / 2, 0.5], tight, null)?.annotationId).toBe('push');
     const flare = DIAGRAM_FISHTAIL_PUSH_INK.tailHalf * SIZES.ink;
     expect(
       hitAnnotation([push], [tail + 0.001, 0.5 + flare - 0.001], tight, null)?.annotationId
@@ -270,6 +271,10 @@ describe('hitAnnotation', () => {
     // In its notch, between the tail points: nothing.
     expect(
       hitAnnotation([push], [tail + 0.0005, 0.5], { ...SIZES, tolerance: 0 }, null)
+    ).toBeNull();
+    // In the gap between its tip and the point it pushes: nothing.
+    expect(
+      hitAnnotation([push], [(tip + 0.6) / 2, 0.5], { ...SIZES, tolerance: 0 }, null)
     ).toBeNull();
   });
 

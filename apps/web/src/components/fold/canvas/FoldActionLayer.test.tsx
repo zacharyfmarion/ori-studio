@@ -108,7 +108,7 @@ describe('FoldActionLayer', () => {
     expect(withPush - host.querySelectorAll('path').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('draws the push as Lang’s fishtail: its tip on the engine’s, its own length beside the arrowheads, whatever the pen', () => {
+  it('draws the push as Lang’s fishtail: its tip stood off the engine’s, its own length beside the arrowheads, whatever the pen', () => {
     const action: FoldActionGeometry = {
       kind: 'fold',
       direction: 'mountain',
@@ -140,14 +140,16 @@ describe('FoldActionLayer', () => {
       );
     };
     // On screen: 400 px to the unit, y up.
-    const tip = { x: 100 + 400 * 0.7, y: 500 - 400 * 0.3 };
+    const pushed = { x: 100 + 400 * 0.7, y: 500 - 400 * 0.3 };
     const way = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
-    // As long as the References view's arrowheads make it, at the size print gives an arrowhead.
-    const length =
-      (DIAGRAM_FISHTAIL_PUSH_INK.length *
-        REFERENCES_VIEW_MARKS.arrowheadLength *
-        canvasDiagramInk(DEFAULT_ORISTUDIO_CP_LINE_WIDTH)) /
+    // As large as the References view's arrowheads make it, at the size print gives an arrowhead.
+    const scale =
+      (REFERENCES_VIEW_MARKS.arrowheadLength * canvasDiagramInk(DEFAULT_ORISTUDIO_CP_LINE_WIDTH)) /
       DIAGRAM_MARKS.arrowheadLength;
+    const length = DIAGRAM_FISHTAIL_PUSH_INK.length * scale;
+    // Its tip short of the engine's by its gap, at the same scale.
+    const standoff = DIAGRAM_FISHTAIL_PUSH_INK.standoff * scale;
+    const tip = { x: pushed.x - way.x * standoff, y: pushed.y - way.y * standoff };
     const heavier = {
       ...DEFAULT_PAPER_STYLE,
       edges: { ...DEFAULT_PAPER_STYLE.edges, width: DEFAULT_PAPER_STYLE.edges.width * 3 },

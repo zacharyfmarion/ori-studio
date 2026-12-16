@@ -26,12 +26,15 @@
   (4.83, 2.04), measured from the tail, to its tail point. At an annotation's
   ink (0.331 mm) it prints 6.7 × 5.0 mm. Its outline is in the arrow pen,
   hollow, mitred to 10, as on the comparison sheet the choice was made from.
-- A fixed print size, as a book's push is: drawn with its tip at `to`,
-  pointing the way `from` → `to` runs. `from` is read only for its direction,
-  as a right angle's `to` is. A new one is laid with `from` one arrow length
-  behind the tip on the canvas, so its tail grip sits on its tail. Dragging
-  the tip moves the arrow whole, and dragging the tail turns it about its tip,
-  as a right angle's corner and arm do.
+- A fixed print size, as a book's push is: `to` is the point it pushes, and
+  its tip stops 4 ink (1.3 mm) short of it, pointing the way `from` → `to`
+  runs, so it points at the paper without touching it (Zach, 2026-12-16), as
+  Kato's and Kamiya's pushes do. About 0.7 mm of clear paper is left between
+  its outline and the edges where a corner is pushed. `from` is read only for
+  its direction, as a right angle's `to` is. A new one is laid with `from`
+  its length and the gap behind `to` on the canvas, so its tail grip sits on
+  its tail. Dragging the point moves the arrow whole, and dragging the tail
+  turns it about the point, as a right angle's corner and arm do.
 
 ### Saved diagrams
 
@@ -56,8 +59,8 @@
 
 ### Fold
 
-- `FoldActionLayer` draws the engine's push as the fishtail: its tip at
-  `toward` and its way from `at`, at the arrow's own length, not stretched
+- `FoldActionLayer` draws the engine's push as the fishtail: pushing
+  `toward`, its tip stood off it, and its way from `at`, at the arrow's own length, not stretched
   across the engine's `at`–`toward` distance. A 3D picture's placed push is
   drawn the same way.
 - A fishtail is a glyph of a fixed size, as an arrowhead is, so it is sized
@@ -116,3 +119,6 @@
       through the same layer, which a unit test pins); a pulled sink step; an
       old diagram's push arrow unchanged, and its Fishtail switch, with undo
 - [x] Draft PR (#826)
+- [x] The tip stands off the point it pushes (QA, 2026-12-16): in the shared
+      shape, so Fold, pulled steps, Annotate, the hit test and the reach agree;
+      every sink in the fold files on disk rendered in six paper settings

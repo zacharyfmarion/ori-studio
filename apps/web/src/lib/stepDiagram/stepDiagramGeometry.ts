@@ -1690,6 +1690,8 @@ export interface FishtailPushSize {
   tailHalf: number;
   notch: number;
   waist: readonly [number, number];
+  /** How far short of the point it pushes its tip stops ({@link pushArrowShape}); the outline alone ignores it. */
+  standoff: number;
 }
 
 /** The fishtail's size at `ink`, in the units `ink` is given in. */
@@ -1703,6 +1705,7 @@ export function fishtailPushSize(ink: number): FishtailPushSize {
     tailHalf: size.tailHalf * ink,
     notch: size.notch * ink,
     waist: [size.waist[0] * ink, size.waist[1] * ink],
+    standoff: size.standoff * ink,
   };
 }
 
@@ -1770,10 +1773,12 @@ export function fishtailPushOutline(
 
 /**
  * A push arrow's outline at `ink` (drawing units to one ink), from `from` to
- * its tip at `to`: Lang's fishtail at its own length, or — `fishtail` unsaid,
- * every push arrow saved before it — the straight arrow stretched from one
- * to the other. The one place its shape is chosen: the painter, the hit test
- * and a mark's reach all take it from here. Null when the ends coincide.
+ * `to`, the point it pushes: Lang's fishtail at its own length, pointing the
+ * way `from` → `to` runs, its tip stood off short of `to`; or — `fishtail`
+ * unsaid, every push arrow saved before it — the straight arrow stretched
+ * from one to the other, its tip on `to`. The one place its shape is chosen:
+ * the painter, the hit test and a mark's reach all take it from here. Null
+ * when the ends coincide.
  */
 export function pushArrowShape(
   from: SvgPoint,
@@ -1781,7 +1786,15 @@ export function pushArrowShape(
   ink: number,
   fishtail: boolean
 ): SvgPoint[] | null {
-  if (fishtail) return fishtailPushOutline(from, to, fishtailPushSize(ink));
+  if (fishtail) {
+    const size = fishtailPushSize(ink);
+    const apart = Math.hypot(to.x - from.x, to.y - from.y);
+    if (apart <= 1e-9) return null;
+    const way = { x: (to.x - from.x) / apart, y: (to.y - from.y) / apart };
+    const tip = { x: to.x - way.x * size.standoff, y: to.y - way.y * size.standoff };
+    // Its way is read from its two ends: a tail nearer the point than the stand-off would turn the tip round.
+    return fishtailPushOutline({ x: tip.x - way.x, y: tip.y - way.y }, tip, size);
+  }
   return pushArrowOutline(from, to, {
     head: DIAGRAM_PUSH_INK.head * ink,
     headHalf: DIAGRAM_PUSH_INK.headHalf * ink,

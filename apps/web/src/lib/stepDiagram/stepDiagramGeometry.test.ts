@@ -1375,26 +1375,35 @@ describe('the Diagram’s glyphs', () => {
   });
 
   it('draws a straight push as it always was and a fishtail at its own size, beside an arrowhead the view enlarges', () => {
+    const { length, standoff } = DIAGRAM_FISHTAIL_PUSH_INK;
     const print = createOverlayProjector(IDENTITY_VIEW, 2);
     const straight = pushArrowDrawn([0, 0], [300, 0], print)!;
     expect(straight).toEqual(pushArrowShape({ x: 0, y: 0 }, { x: 300, y: 0 }, 2, false));
     expect(Math.min(...straight.map((p) => p.x))).toBeCloseTo(0, 9);
+    close(straight[0]!, { x: 300, y: 0 });
     const fishtail = pushArrowDrawn([0, 0], [300, 0], print, true)!;
-    expect(Math.min(...fishtail.map((p) => p.x))).toBeCloseTo(
-      300 - 2 * DIAGRAM_FISHTAIL_PUSH_INK.length,
-      9
-    );
-    // A view whose arrowheads are half as large again draws its fishtail so too.
+    close(fishtail[0]!, { x: 300 - 2 * standoff, y: 0 });
+    expect(Math.min(...fishtail.map((p) => p.x))).toBeCloseTo(300 - 2 * (length + standoff), 9);
+    // A view whose arrowheads are half as large again draws its fishtail so too, and its gap.
     const larger = createOverlayProjector(IDENTITY_VIEW, 2, DIAGRAM_LINE_INK, {
       ...DIAGRAM_MARKS,
       arrowheadLength: DIAGRAM_MARKS.arrowheadLength * 1.5,
     });
     const enlarged = pushArrowDrawn([0, 0], [300, 0], larger, true)!;
-    expect(Math.min(...enlarged.map((p) => p.x))).toBeCloseTo(
-      300 - 3 * DIAGRAM_FISHTAIL_PUSH_INK.length,
-      9
-    );
+    close(enlarged[0]!, { x: 300 - 3 * standoff, y: 0 });
+    expect(Math.min(...enlarged.map((p) => p.x))).toBeCloseTo(300 - 3 * (length + standoff), 9);
     expect(pushArrowDrawn([0, 0], [300, 0], larger)).toEqual(straight);
+  });
+
+  it('stops a fishtail’s tip short of the point it pushes, pointing the way its ends run however near its tail is', () => {
+    const { standoff } = DIAGRAM_FISHTAIL_PUSH_INK;
+    const tip = (from: SvgPoint, to: SvgPoint) => pushArrowShape(from, to, 1, true)![0]!;
+    close(tip({ x: 0, y: 0 }, { x: 0, y: 50 }), { x: 0, y: 50 - standoff });
+    // A tail nearer the point than the gap still points it the same way, not back at itself.
+    close(tip({ x: 0, y: 50 - standoff / 2 }, { x: 0, y: 50 }), { x: 0, y: 50 - standoff });
+    const outline = pushArrowShape({ x: 0, y: 49 }, { x: 0, y: 50 }, 1, true)!;
+    expect(Math.max(...outline.map((p) => p.y))).toBeCloseTo(50 - standoff, 9);
+    expect(pushArrowShape({ x: 3, y: 3 }, { x: 3, y: 3 }, 1, true)).toBeNull();
   });
 
   it('draws the rotate glyph as two arrows going the way the model turns', () => {

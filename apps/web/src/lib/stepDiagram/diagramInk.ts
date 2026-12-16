@@ -233,6 +233,11 @@ export const DIAGRAM_PUSH_INK = { head: 12, headHalf: 7.5, shaftHalf: 3.2, cleft
  * At an annotation's ink (0.331 mm) it prints 6.7 mm long and 5.0 mm wide. A
  * fixed print size, as a book's push is: however far its two ends are apart,
  * only the way one lies from the other is read.
+ *
+ * Its tip stops `standoff` short of the point it pushes, so it points at the
+ * paper without touching it (Zach, 2026-12-16), as Kato's and Kamiya's pushes
+ * do; Lang's touch. 1.3 mm, which leaves about 0.7 mm of clear paper between
+ * its outline and the edges where a corner is pushed.
  */
 export const DIAGRAM_FISHTAIL_PUSH_INK = {
   length: 20.3,
@@ -242,6 +247,7 @@ export const DIAGRAM_FISHTAIL_PUSH_INK = {
   tailHalf: 7.5,
   notch: 2.65,
   waist: [4.83, 2.04],
+  standoff: 4,
 } as const;
 
 /** A white arrow's widths. */

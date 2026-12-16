@@ -1388,18 +1388,21 @@ function cleanConstantHead(annotation: KnownDiagramAnnotation): KnownDiagramAnno
 }
 
 /**
- * How far behind its tip a fishtail push arrow's tail is laid, in picture
- * units: its own length (`DIAGRAM_FISHTAIL_PUSH_INK`) at the ink the canvas
- * and a card draw the frame at, so the grip on its tail sits on the tail
- * drawn there. Only the way it lies from the tip is read.
+ * How far behind the point it pushes (`to`) a fishtail push arrow's tail is
+ * laid, in picture units: its own length and the gap its tip stands off
+ * (`DIAGRAM_FISHTAIL_PUSH_INK`) at the ink the canvas and a card draw the
+ * frame at, so the grip on its tail sits on the tail drawn there. Only the
+ * way it lies from the point is read.
  */
-export const FISHTAIL_PUSH_LENGTH = DIAGRAM_FISHTAIL_PUSH_INK.length * INK_UNITS;
+export const FISHTAIL_PUSH_REACH =
+  (DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.standoff) * INK_UNITS;
 
 /**
  * Where one of a mark's ends is shown, its dot and the grip that takes it: the
- * end itself, but a fishtail's tail where it is drawn, its own length behind
- * its tip — where `from` is laid, unless a picture's marks were carried to a
- * frame of another size since.
+ * end itself, but a fishtail's tail where it is drawn, {@link
+ * FISHTAIL_PUSH_REACH} behind the point it pushes — where `from` is laid,
+ * unless a picture's marks were carried to a frame of another size since. A
+ * fishtail's other grip is on that point, just past its tip.
  */
 export function annotationEndPoint(
   annotation: KnownDiagramAnnotation,
@@ -1409,7 +1412,7 @@ export function annotationEndPoint(
   if (end === 'from' && isFishtailPush(annotation)) {
     const apart = Math.hypot(from[0] - to[0], from[1] - to[1]);
     if (apart > 0) {
-      const back = FISHTAIL_PUSH_LENGTH / apart;
+      const back = FISHTAIL_PUSH_REACH / apart;
       return [to[0] + (from[0] - to[0]) * back, to[1] + (from[1] - to[1]) * back];
     }
   }
@@ -1424,25 +1427,26 @@ export function isFishtailPush(
 }
 
 /**
- * A fishtail's tail laid {@link FISHTAIL_PUSH_LENGTH} behind `tip`, the way
- * `toward` lies from it, within reach; null when `toward` is the tip, which
- * points no way.
+ * A fishtail's tail laid {@link FISHTAIL_PUSH_REACH} behind `pushed`, the
+ * point it pushes, the way `toward` lies from it, within reach; null when
+ * `toward` is that point, which points no way.
  */
-function fishtailTail(tip: PicturePoint, toward: PicturePoint): PicturePoint | null {
-  const apart = Math.hypot(toward[0] - tip[0], toward[1] - tip[1]);
+function fishtailTail(pushed: PicturePoint, toward: PicturePoint): PicturePoint | null {
+  const apart = Math.hypot(toward[0] - pushed[0], toward[1] - pushed[1]);
   if (!(apart > 0)) return null;
-  const scale = FISHTAIL_PUSH_LENGTH / apart;
+  const scale = FISHTAIL_PUSH_REACH / apart;
   return withinReach([
-    tip[0] + (toward[0] - tip[0]) * scale,
-    tip[1] + (toward[1] - tip[1]) * scale,
+    pushed[0] + (toward[0] - pushed[0]) * scale,
+    pushed[1] + (toward[1] - pushed[1]) * scale,
   ]);
 }
 
 /**
  * A push arrow drawn as Lang's fishtail, or as the straight arrow every push
  * was before it: `fishtail` written only when true, and only on a push
- * arrow. Made a fishtail, its tail is laid its length behind its tip the way
- * it pointed, so its grip sits on the tail drawn.
+ * arrow. Made a fishtail, it pushes the point the straight arrow's tip was
+ * on, and its tail is laid behind that point the way it pointed, so its grip
+ * sits on the tail drawn.
  */
 export function withFishtail(
   annotation: KnownDiagramAnnotation,
@@ -2773,8 +2777,9 @@ export function movePathNodeTo(
 /**
  * One end put at `point`. A point kind has one place, so both move; a shaped
  * arrow's end is a node, and its handle comes with it; a right angle's
- * corner moves whole, and its other end turns it; so does a fishtail push
- * arrow's tip, and its tail turns it about the tip, laid its length behind it.
+ * corner moves whole, and its other end turns it; so does the point a
+ * fishtail push arrow pushes, and its tail turns it about that point, laid
+ * {@link FISHTAIL_PUSH_REACH} behind it.
  */
 export function moveAnnotationEnd(
   annotation: KnownDiagramAnnotation,

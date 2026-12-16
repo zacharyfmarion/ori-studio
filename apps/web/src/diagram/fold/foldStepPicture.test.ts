@@ -19,7 +19,7 @@ import { storedScene } from '../pictures/storedScene';
 import { flatScenePicture, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import type { FoldStepAction } from './foldStepMarkPlan';
-import { FISHTAIL_PUSH_LENGTH } from '../annotate/annotationModel';
+import { FISHTAIL_PUSH_REACH } from '../annotate/annotationModel';
 import {
   foldScenePattern,
   foldStepPicture,
@@ -126,7 +126,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     expect(push.to[0]).toBeCloseTo(0.5, 9);
     expect(push.to[1]).toBeCloseTo(0, 9);
     expect(push.from[0]).toBeCloseTo(0.5, 9);
-    expect(push.from[1]).toBeCloseTo(-FISHTAIL_PUSH_LENGTH, 9);
+    expect(push.from[1]).toBeCloseTo(-FISHTAIL_PUSH_REACH, 9);
   });
 
   it('tones a sink’s pushed-in paper first, in Auto’s colour, as the side the picture shows sees it', () => {
@@ -186,7 +186,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     );
     if (push?.kind !== 'push-arrow') throw new Error('a push arrow');
     expect(Math.hypot(push.to[0] - push.from[0], push.to[1] - push.from[1])).toBeCloseTo(
-      FISHTAIL_PUSH_LENGTH,
+      FISHTAIL_PUSH_REACH,
       9
     );
   });
