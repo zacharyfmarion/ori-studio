@@ -115,4 +115,4 @@
 - [x] Browser: Fold's sink picture (reverse folds and squashes draw their push
       through the same layer, which a unit test pins); a pulled sink step; an
       old diagram's push arrow unchanged, and its Fishtail switch, with undo
-- [ ] Draft PR
+- [x] Draft PR (#826)
