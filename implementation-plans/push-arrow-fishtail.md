@@ -1,4 +1,4 @@
-# Push arrow: Lang's fishtail in the app; pulled steps drawn Kamiya's way
+# Push arrow: Lang's fishtail; pulled sinks and reverse folds drawn Kamiya's way
 
 ## Goal
 
@@ -14,10 +14,12 @@
   `shade` mark, as Kato and Kamiya shade a sink's point, and push it with
   Kamiya's solid black arrow (Zach, 2026-12-16: follow the Origami House and
   Kamiya books' conventions there).
-- A squash or a reverse fold pulled from Fold draws no push, as Kamiya draws
-  them (Zach, 2026-12-16: "follow how kamiya does it"); its creases and fold
-  arrow say the move.
-- The fishtail stays the app's push: Fold's picture and Annotate's tool.
+- A reverse fold pulled from Fold draws no push, as Kamiya draws one (Zach,
+  2026-12-16: "follow how kamiya does it"); its line and fold arrow say the
+  move. A pulled squash keeps its push, the fishtail, beside its creases and
+  arrow (Zach, 2026-12-16, shown both: he kept the push).
+- The fishtail stays the app's push: Fold's picture, Annotate's tool, and
+  every pulled push but a sink's.
 - Saved diagrams draw exactly as before. No saved mark changes its look, no
   step is marked out of date, and nothing is captured again unless the
   author asks.
@@ -56,11 +58,11 @@
   tip 4 ink (1.3 mm) short of it, as Kamiya's sinks stand off their point.
 - Kamiya's key draws the hollow fishtail for "Open up", not for a push, so the
   two looks stay apart in the Origami House convention.
-- Every push a pulled step draws is solid: a sink's, and the push of a squash
-  or a reverse fold the engine gives no fold arrow (below). The Fold pane and
-  Annotate's Push Arrow tool lay the fishtail.
+- Only a sink's push is solid (`pushLook` on the step's action). Every other
+  pulled push, a squash's among them, is the fishtail, as the Fold pane and
+  Annotate's Push Arrow tool lay it.
 
-### Squashes and reverse folds pulled from Fold
+### Reverse folds and squashes pulled from Fold
 
 - Kamiya draws neither with a push. His key's "Basic Folding Skills" draws an
   inside reverse fold and three squashes (a petal fold among them) by their
@@ -70,10 +72,13 @@
   arrow is for paper pushed in: sinks, a darkened area pushed in, crimps
   pressed from both sides, and shaping. One "open and squash" (the lion's)
   adds a small solid arrow over a shaded strip, an exception.
-- `foldStepAction` drops the engine's push from a squash and an inside or
-  outside reverse fold that has a fold arrow, and keeps their creases and
-  arrow. One the engine gives no fold arrow keeps its push, so no step is
-  left without one. The engine gives an outside reverse fold no push already.
+- `foldStepAction` drops the engine's push from an inside or outside reverse
+  fold that has a fold arrow, and keeps its line and arrow. One the engine
+  gives no fold arrow keeps its push, so no step is left without one. The
+  engine gives an outside reverse fold no push already.
+- A squash keeps the engine's push, the fishtail, beside its creases and
+  arrow. The first build dropped it too; shown the squash with and without
+  (QA, 2026-12-16), Zach kept the push and took the reverse folds without.
 - Kamiya's fold arrow for both starts in a small loop at its tail; the app
   has no such arrow, so the pulled step keeps the app's fold arrow.
 - The Fold pane is unchanged: it keeps the push as the fishtail, the app's
@@ -134,10 +139,9 @@
 - A pulled open or closed sink draws only its push and its shade (QA,
   2026-12-16): `foldStepAction` drops the engine's line and fold arrow, since
   the shade's edge is where it sinks and the push says the move, and gives
-  its push Kamiya's solid look, which `foldStepMarks` lays for every pulled
-  push. A sink the
-  engine gives no push keeps its line and arrow, so no step loses all its
-  marks. An unsink keeps the engine's picture. The Fold pane is unchanged: it
+  its push Kamiya's solid look (`pushLook`), which `foldStepMarks` lays.
+  Every other pulled push keeps the fishtail. A sink the engine gives no push
+  keeps its line and arrow, so no step loses all its marks. An unsink keeps the engine's picture. The Fold pane is unchanged: it
   has no shade, so its preview keeps the line that shows the depth.
 
 ## Affected Areas
@@ -188,3 +192,7 @@
       steps do (Zach, 2026-12-16); every pulled push solid; unit and
       real-engine tests; the squashes and reverse folds in the fold files on
       disk re-rendered before and after, beside Kamiya's
+- [x] Pulled squashes keep their push, the fishtail (QA, 2026-12-16: Zach
+      kept it); reverse folds stay without one; only a sink's push is solid;
+      unit and real-engine tests; the squashes re-rendered against the
+      first render

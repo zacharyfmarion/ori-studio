@@ -29,7 +29,9 @@
  *   same way, where the engine's picture names one line of several: a
  *   petal's hinge and the two kite creases its sides fold in along, a
  *   squash's crease on each layer and its spine, a swivel's creases meeting
- *   at its vertex — each in its own line. Their arrows are the engine's.
+ *   at its vertex — each in its own line. Their arrows, and a squash's
+ *   push, are the engine's (owner, 2026-12-16: a squash keeps its push
+ *   beside its arrow).
  * - **A pinch, or a precrease of a segment of its line,** draws its crease
  *   as the engine does, and the rest of its line across the paper it folds
  *   dotted ({@link uncreasedStretches}): the fold is made across the paper
@@ -42,15 +44,15 @@
  *   else (owner, 2026-12-16): the tone's edge is where it sinks, so no line,
  *   and the push says the move, so no fold arrow. An unsink, pulled rather
  *   than pushed, keeps the engine's picture.
- * - **A squash and a reverse fold** draw their creases and their fold arrow,
- *   and no push, as Kamiya's key and his diagrams draw them (owner,
+ * - **A reverse fold,** inside or outside, draws its line and its fold
+ *   arrow, and no push, as Kamiya's key and his diagrams draw one (owner,
  *   2026-12-16: "follow how kamiya does it"): the arrow says the move. One
  *   the engine gives no fold arrow keeps its push, so that no step is left
  *   without one.
  *
- * A push that is drawn is Kamiya's solid arrow, the Origami House books'
- * "push paper in" (`foldStepMarks`); the Fold pane and Annotate's tool keep
- * Lang's fishtail.
+ * A sink's push is Kamiya's solid arrow, the Origami House books' "push
+ * paper in" (`pushLook`); any other push is Lang's fishtail, as the Fold
+ * pane and Annotate's tool draw it.
  *
  * Anything else keeps the engine's picture. Every point is in the scene
  * frame of the state the step folds from — the picture's, before it is
@@ -84,6 +86,7 @@ import {
 import type { Point } from '../../lib/geometry';
 import { entirelyPrecreased } from './foldCreaseCoverage';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
+import type { PushArrowLook } from '../../lib/stepDiagram/stepDiagramGeometry';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
 export interface FoldStepRing {
@@ -109,6 +112,8 @@ export interface FoldStepAction extends FoldActionGeometry {
    * ({@link sunkArea}). In the scene frame; none for any other step.
    */
   sunk?: FoldSunkArea;
+  /** How its push is drawn: Kamiya's solid arrow for a sink; unsaid, Lang's fishtail. */
+  pushLook?: PushArrowLook;
 }
 
 /** What a step's marks are placed by: its stored operation, and the states either side of it. */
@@ -142,13 +147,6 @@ const DRAWN_BY_FOLDED_CREASES: ReadonlySet<FoldOp['kind']> = new Set([
   'petal',
   'squash',
   'swivel',
-]);
-
-/** The steps drawn without the engine's push when they have a fold arrow, as Kamiya draws them (see the module docs). */
-const DRAWN_WITHOUT_PUSH: ReadonlySet<FoldOp['kind']> = new Set([
-  'squash',
-  'inside-reverse',
-  'outside-reverse',
 ]);
 
 /**
@@ -215,15 +213,26 @@ export function foldStepAction(
     const uncreased = uncreasedStretches(action, parent);
     if (uncreased.length > 0) placed = { ...placed, uncreased };
   }
-  // A sink: its push, and its pushed-in paper toned. A sink the engine gives no push keeps its picture, so that
-  // no step is left without marks.
+  // A sink: its push, solid, and its pushed-in paper toned. A sink the engine gives no push keeps its picture, so
+  // that no step is left without marks.
   if ((op.kind === 'open-sink' || op.kind === 'closed-sink') && action.push) {
     const sunk = sunkArea(action, parent);
-    placed = { ...placed, line: null, spans: [], grip: null, ...(sunk ? { sunk } : {}) };
+    placed = {
+      ...placed,
+      line: null,
+      spans: [],
+      grip: null,
+      pushLook: 'solid',
+      ...(sunk ? { sunk } : {}),
+    };
   }
-  // A squash or a reverse fold: its creases and its fold arrow, which says the move, and no push. One with no
-  // fold arrow keeps its push.
-  if (DRAWN_WITHOUT_PUSH.has(op.kind) && placed.grip && placed.push) {
+  // A reverse fold: its line and its fold arrow, which says the move, and no push. One with no fold arrow keeps
+  // its push.
+  if (
+    (op.kind === 'inside-reverse' || op.kind === 'outside-reverse') &&
+    placed.grip &&
+    placed.push
+  ) {
     const { push: _saidByTheArrow, ...rest } = placed;
     placed = rest;
   }

@@ -363,15 +363,16 @@ function shadeOn(
  * circled (`foldStepMarkPlan.ts`), and its arrow from the paper it moves to
  * where it lands, dotted from an end under layers (15e), bowed over the
  * paper rather than off it where it can be; a precrease's arrow comes back.
- * A compound fold's push too — Kamiya's solid arrow, the Origami House
- * books' "push paper in", its tip where the engine puts it, coming the way
- * the engine's push comes, at its own print size (`withPushLook`) — or its
- * pleat arrow, and a sink's pushed-in paper toned in Auto's colour
- * (`sunkArea`), first, as a shade is painted under every other mark. Which
- * of them a step keeps is the plan's (`foldStepMarkPlan.ts`): a sink only its
- * tone and its push, a squash or a reverse fold no push beside its fold
- * arrow. Seen from the back, every fold is named from there (RM7) and its
- * layers are not the front's, so no end is marked behind.
+ * A compound fold's push too — Lang's fishtail, or a sink's Kamiya's solid
+ * arrow, the Origami House books' "push paper in", its tip where the engine
+ * puts it, coming the way the engine's push comes, at its own print size
+ * (`withPushLook`) — or its pleat arrow, and a sink's pushed-in paper toned
+ * in Auto's colour (`sunkArea`), first, as a shade is painted under every
+ * other mark. Which of them a step keeps is the plan's
+ * (`foldStepMarkPlan.ts`): a sink only its tone and its push, a reverse fold
+ * no push beside its fold arrow. Seen from the back, every fold is named
+ * from there (RM7) and its layers are not the front's, so no end is marked
+ * behind.
  */
 export function foldStepMarks(
   action: FoldStepAction | null,
@@ -469,7 +470,7 @@ export function foldStepMarks(
       frame,
       newId
     );
-    marks.push(withPushLook(push, 'solid'));
+    marks.push(withPushLook(push, action.pushLook ?? 'fishtail'));
   }
   if (action.pleat) {
     const kinks = Math.min(5, Math.max(1, Math.round(action.pleat.kinks))) as DiagramPleatKinks;

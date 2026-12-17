@@ -199,11 +199,8 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     push: { at: { x: 0.5, y: 0.4 }, toward: { x: 0.5, y: 0.5 } },
   });
 
-  /**
-   * Each op drawn by the creases it folds: the states either side say them; the engine's arrow stays, and its
-   * push unless `pushed` is false.
-   */
-  function drawnByItsCreases(op: FoldOp, pushed = true) {
+  /** Each op drawn by the creases it folds: the states either side say them; the engine's arrow and push stay. */
+  function drawnByItsCreases(op: FoldOp) {
     const action = engineArrowAndPush();
     const placed = foldStepAction(action, {
       op,
@@ -214,41 +211,20 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     expect(placed.spans.length).toBeGreaterThan(0);
     expect(placed.spans.some((span) => span.hidden)).toBe(false);
     expect(placed.grip).toEqual(action.grip);
-    if (pushed) expect(placed.push).toEqual(action.push);
-    else expect(Object.hasOwn(placed, 'push')).toBe(false);
+    expect(placed.push).toEqual(action.push);
+    // Its push drawn as the Fold pane draws one: only a sink's is solid.
+    expect(Object.hasOwn(placed, 'pushLook')).toBe(false);
   }
 
-  it('draws every crease a squash folds, each in its letter, in either form, with the engine’s arrow and no push', () => {
-    drawnByItsCreases({ kind: 'squash', flap: [0.7, 0.3], direction: 'valley' }, false);
-    drawnByItsCreases(
-      { kind: 'squash', flap: [0.7, 0.3], target: [0, 1], direction: 'valley' },
-      false
-    );
+  it('draws every crease a squash folds, each in its letter, in either form, and keeps the engine’s arrow and push', () => {
+    drawnByItsCreases({ kind: 'squash', flap: [0.7, 0.3], direction: 'valley' });
+    drawnByItsCreases({ kind: 'squash', flap: [0.7, 0.3], target: [0, 1], direction: 'valley' });
     // A drawn hinge.
-    drawnByItsCreases(
-      {
-        kind: 'squash',
-        flap: [0.7, 0.3],
-        direction: 'valley',
-        hinge: {
-          line: {
-            via: 'free',
-            through: [
-              [0, 0.5],
-              [1, 0.5],
-            ],
-          },
-        },
-      },
-      false
-    );
-  });
-
-  it('draws a reverse fold, inside or outside, with the engine’s line and arrow and no push, as Kamiya does', () => {
-    const action = engineArrowAndPush();
-    for (const kind of ['inside-reverse', 'outside-reverse'] as const) {
-      const op: FoldOp = {
-        kind,
+    drawnByItsCreases({
+      kind: 'squash',
+      flap: [0.7, 0.3],
+      direction: 'valley',
+      hinge: {
         line: {
           via: 'free',
           through: [
@@ -256,10 +232,27 @@ describe('where a Fold step’s marks go in the Diagram', () => {
             [1, 0.5],
           ],
         },
-        moving: [0.5, 0.15],
-        seed: all,
-      };
-      const placed = foldStepAction(action, { op, parent: squareScene() });
+      },
+    });
+  });
+
+  const reverseFold = (kind: 'inside-reverse' | 'outside-reverse'): FoldOp => ({
+    kind,
+    line: {
+      via: 'free',
+      through: [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    },
+    moving: [0.5, 0.15],
+    seed: all,
+  });
+
+  it('draws a reverse fold, inside or outside, with the engine’s line and arrow and no push, as Kamiya does', () => {
+    const action = engineArrowAndPush();
+    for (const kind of ['inside-reverse', 'outside-reverse'] as const) {
+      const placed = foldStepAction(action, { op: reverseFold(kind), parent: squareScene() });
       expect(placed.line).toEqual(action.line);
       expect(placed.spans).toEqual(action.spans);
       expect(placed.grip).toEqual(action.grip);
@@ -267,25 +260,11 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     }
   });
 
-  it('keeps the push of a squash or a reverse fold the engine gives no fold arrow, so it is never left without one', () => {
+  it('keeps the push of a reverse fold the engine gives no fold arrow, so it is never left without one', () => {
     const action = { ...engineArrowAndPush(), grip: null };
-    const ops: FoldOp[] = [
-      { kind: 'squash', flap: [0.7, 0.3], direction: 'valley' },
-      {
-        kind: 'inside-reverse',
-        line: {
-          via: 'free',
-          through: [
-            [0, 0.5],
-            [1, 0.5],
-          ],
-        },
-        moving: [0.5, 0.15],
-        seed: all,
-      },
-    ];
-    for (const op of ops) {
-      expect(foldStepAction(action, { op, parent: squareScene() }).push).toEqual(action.push);
+    for (const kind of ['inside-reverse', 'outside-reverse'] as const) {
+      const placed = foldStepAction(action, { op: reverseFold(kind), parent: squareScene() });
+      expect(placed.push).toEqual(action.push);
     }
   });
 

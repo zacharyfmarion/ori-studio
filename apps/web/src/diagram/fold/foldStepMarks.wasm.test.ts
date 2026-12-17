@@ -213,7 +213,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     ]);
   });
 
-  it('draws every crease of a squash — the top layer’s, the one under it hidden there, and a hinge it folds — with the engine’s arrow and no push', async () => {
+  it('draws every crease of a squash — the top layer’s, the one under it hidden there, and a hinge it folds — and keeps the engine’s arrow and push', async () => {
     const calls = await engine();
     const squashes = [
       ...exampleSteps(calls, 'petal-fold.osf'),
@@ -230,9 +230,10 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         child: squash.child,
       });
       expect(placed.grip).toEqual(squash.action.grip);
-      // The engine pushes it; Kamiya draws a squash by its fold arrow alone.
+      // The engine pushes it, and the push stays, drawn as the Fold pane draws one: only a sink's is solid.
       expect(squash.action.push).toBeDefined();
-      expect(Object.hasOwn(placed, 'push')).toBe(false);
+      expect(placed.push).toEqual(squash.action.push);
+      expect(Object.hasOwn(placed, 'pushLook')).toBe(false);
       expect(placed.spans.every((span) => !span.hidden)).toBe(true);
       // That line is the top layer's crease, its front outside the fold: a mountain as the viewer sees it. The
       // lower layer's, a valley, lies under it there, so it is not drawn.
