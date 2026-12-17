@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
-import type { DiagramStep } from '../document/diagramDocument';
+import type { DiagramStep, KnownDiagramAnnotation } from '../document/diagramDocument';
+import { rect, stackedStep } from '../xray/xray.fixtures';
 import { nearestLine } from './nearestLine';
 import { annotation, FLAT, NO_ASSETS, sceneStep, uploadStep } from './pictureSnap.fixtures';
 
@@ -85,6 +86,54 @@ describe('nearestLine (15b, Revision 2)', () => {
       [0, 0.5],
       [1, 0.5],
     ]);
+  });
+
+  it('takes no flat fold edge where a layer in front hides it, and takes it where it shows', () => {
+    // A layer at the back, and one in front over its right-hand strip and down
+    // to 0.7: the back layer's right side runs under the front one to there.
+    const flat: DiagramStep = sceneStep(
+      [face([rect(0, 0, 60, 100)], { face: 0 }), face([rect(40, 0, 100, 70)], { face: 1 })],
+      FLAT
+    );
+    const backRight = [
+      [0.6, 0],
+      [0.6, 1],
+    ];
+    expect(nearestLine(flat, NO_ASSETS, undefined, [0.605, 0.5], 0.02)).toBeNull();
+    expect(nearestLine(flat, NO_ASSETS, undefined, [0.605, 0.5], 0.02, { whole: true })).toBeNull();
+    // Below the front layer it shows.
+    expect(ends(nearestLine(flat, NO_ASSETS, undefined, [0.605, 0.85], 0.02))).toEqual(backRight);
+    // The front layer's edges show wherever it lies.
+    expect(ends(nearestLine(flat, NO_ASSETS, undefined, [0.395, 0.5], 0.02))).toEqual([
+      [0.4, 0],
+      [0.4, 0.7],
+    ]);
+  });
+
+  it('takes, inside an x-ray’s window, the edges of the faces it shows and none of those it takes away', () => {
+    // The paper's square, a small square buried in the middle (0.3–0.5) under a larger one on top (0.2–0.6).
+    const stacked = stackedStep();
+    const xray: KnownDiagramAnnotation = {
+      id: 'xray',
+      kind: 'x-ray',
+      from: [0.4, 0.4],
+      to: [0.4, 0.4],
+      radius: 0.3,
+      depth: 1,
+    };
+    const windowed = { ...stacked, annotations: [xray] };
+    // The buried face's left side: hidden, until the window shows it.
+    expect(nearestLine(stacked, NO_ASSETS, undefined, [0.305, 0.4], 0.02)).toBeNull();
+    expect(ends(nearestLine(windowed, NO_ASSETS, undefined, [0.305, 0.4], 0.02))).toEqual([
+      [0.3, 0.3],
+      [0.3, 0.5],
+    ]);
+    // The top face's left side: shown, until the window takes the face away.
+    expect(ends(nearestLine(stacked, NO_ASSETS, undefined, [0.205, 0.4], 0.02))).toEqual([
+      [0.2, 0.2],
+      [0.2, 0.6],
+    ]);
+    expect(nearestLine(windowed, NO_ASSETS, undefined, [0.205, 0.4], 0.02)).toBeNull();
   });
 
   it('takes a line drawn on an upload, which has no lines of its own', () => {

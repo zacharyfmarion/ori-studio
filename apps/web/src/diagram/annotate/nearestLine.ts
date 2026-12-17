@@ -10,25 +10,35 @@
  * the press on through every piece that continues it along the same line, end
  * to end, to its furthest ends.
  *
+ * Only a line the picture shows where it is pressed is taken. A flat fold
+ * keeps each face whole, its edges where a layer in front hides them
+ * included, so an edge counts where no face painted after it lies over it
+ * (`coveredAt`); inside an x-ray's window, the edges of the faces the window
+ * shows count, and none of those it takes away — as a point snaps there.
+ *
  * Pure: no DOM, no store.
  */
 import type { IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
 import type { DiagramAsset, DiagramStep, DiagramStyle } from '../document/diagramDocument';
 import type { PickedLine } from './angleBisector';
 import type { PicturePoint } from './annotationModel';
+import { coveredAt } from './behindFlaps';
 import {
   alongLine,
   distanceTo,
+  footOnSegment,
   PICTURE_POINT_EPSILON,
   type PictureGeometry,
 } from './pictureGeometry';
 import { markGeometry } from '../zoom/stepView';
+import { insideXRay, xraySnap } from '../xray/xraySnap';
 import { annotationsOf, drawnLines } from './pictureSnap';
 
 /**
  * The line of `step`'s picture, or drawn on it, nearest `at` within `within`
- * (picture units); null for none. With `whole`, the piece found run on
- * through the pieces that continue it ({@link wholeLine}).
+ * (picture units), of those the picture shows there; null for none. With
+ * `whole`, the piece found run on through the pieces that continue it
+ * ({@link wholeLine}).
  */
 export function nearestLine(
   step: DiagramStep,
@@ -39,9 +49,23 @@ export function nearestLine(
   { whole = false }: { whole?: boolean } = {}
 ): PickedLine | null {
   const geometry = markGeometry(step, assets, style);
-  const drawn = drawnLines(annotationsOf(step, {}));
+  const annotations = annotationsOf(step, {});
+  const drawn = drawnLines(annotations);
+  const xray = xraySnap(step, annotations);
+  const { layers } = geometry;
+  // A line of the picture, read where the press is nearest it.
+  const shown = (segment: IndexedSegment) => {
+    const foot = footOnSegment(at, segment);
+    if (xray && insideXRay(xray, foot)) return false;
+    return !layers || !coveredAt(layers, foot, layers.orders[segment.id] ?? Infinity);
+  };
+  const candidates = [
+    ...geometry.segmentIndex.segmentsNear(at[0], at[1], within).filter(shown),
+    ...(xray?.edges ?? []),
+    ...drawn,
+  ];
   let best: { segment: IndexedSegment; distance: number } | null = null;
-  for (const segment of [...geometry.segmentIndex.segmentsNear(at[0], at[1], within), ...drawn]) {
+  for (const segment of candidates) {
     const distance = distanceTo(at, segment);
     if (distance > within || (best && distance >= best.distance)) continue;
     best = { segment, distance };

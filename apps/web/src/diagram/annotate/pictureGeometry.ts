@@ -460,6 +460,11 @@ export function distanceTo([x, y]: PicturePoint, segment: IndexedSegment): numbe
   return distanceToSegment(x, y, segment.a, segment.b);
 }
 
+/** The point of a segment nearest a point, in picture units. */
+export function footOnSegment(point: PicturePoint, segment: IndexedSegment): PicturePoint {
+  return nearestOnPiece(point, [segment.a.x, segment.a.y], [segment.b.x, segment.b.y]);
+}
+
 /**
  * A line without ends, as an axiom gives one: through `at`, running both ways
  * along `along`, which has a length but no say in it. The Line tool's axiom

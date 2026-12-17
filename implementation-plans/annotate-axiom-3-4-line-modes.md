@@ -24,6 +24,15 @@ the picture, or one drawn on it, under the press, highlighted under the pointer
 and once picked. ⌘ does not apply to a line pick (there is no line to put down
 freely); it still puts a point and an end down anywhere.
 
+Only a line the picture shows where it is pressed is taken (QA round 2). A flat
+fold keeps each face whole, so its edges run on under the layers in front of
+them; one is passed over where a face painted after it lies over it
+(`behindFlaps.coveredAt`, the test right-angle marks already made of a ray), and
+taken where it shows. Inside an x-ray's window the edges of the faces the window
+shows count, and none of those it takes away, as a point snaps there. The Angle
+Bisector and Equal Divisions pick through the same `nearestLine`, so they pass
+over hidden edges too.
+
 **On the folded paper.** A point is taken to the paper as Axiom 2's are
 (`FoldedPaper.paperPoint`). A line is taken back through the layer that draws it
 where it was pressed (`FoldedPaper.paperLine`): the frontmost layer whose drawn
@@ -71,6 +80,8 @@ added`'s `line_mode` gain `axiom_3` and `axiom_4`.
 - `apps/web/src/diagram/annotate/axiomLine.ts` (was `pointOntoPoint.ts`) and its
   tests
 - `apps/web/src/diagram/annotate/foldedPaper.ts` (`paperLine`) and its tests
+- `apps/web/src/diagram/annotate/nearestLine.ts` and its tests; `behindFlaps.ts`
+  (`coveredAt`), `rightAngles.ts`, `pictureGeometry.ts` (`footOnSegment`)
 - `apps/web/src/diagram/annotate/usePickTool.ts`, `useAnnotateCanvas.ts`
 - `apps/web/src/diagram/annotate/lineMode.ts`, `pickProgress.ts`,
   `annotateTools.ts`
@@ -97,3 +108,5 @@ added`'s `line_mode` gain `axiom_3` and `axiom_4`.
 - [x] QA round 1: picked and hovered lines solid, as Fold's are
 - [x] QA round 1: Locate line as Fold's icons side by side, named in their tooltips
 - [x] QA round 1: tests, tsc, ESLint, Prettier, browser check
+- [x] QA round 2: a line pick passes over an edge where a layer in front hides it; inside an x-ray's window, the window's edges
+- [x] QA round 2: tests, tsc, ESLint, Prettier, browser check on the crane
