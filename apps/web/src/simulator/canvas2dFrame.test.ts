@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EDGE_BOUNDARY_A, EDGE_CODE, type RenderSettings } from '@treemaker/origami-simulator';
+import {
+  EDGE_BOUNDARY_A,
+  EDGE_CODE,
+  EMPHASIS_MIX,
+  type RenderSettings,
+} from '@treemaker/origami-simulator';
 import {
   drawFrame,
   drawnCameraOf,
@@ -273,6 +278,38 @@ describe('drawFrame', () => {
 
     drawFrame(canvas, MODEL, FACING_SHEET, VIEW, tint, EMPTY_HIGHLIGHTS);
     expect(centrePixel()).toEqual([128, 128, 128]);
+  });
+
+  it('draws the pin a row points at over the faces, at the GPU emphasis pass’s mix', () => {
+    const fills: unknown[] = [];
+    vi.mocked(recorded.ctx.fill).mockImplementation(() => {
+      fills.push(recorded.ctx.fillStyle);
+    });
+    const tint = paintWith({ lighting: false, highlightColor: [0, 0, 1] });
+
+    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, tint, EMPTY_HIGHLIGHTS);
+    expect(fills).toEqual([]);
+
+    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, tint, {
+      ...EMPTY_HIGHLIGHTS,
+      emphasized: new Set([0]),
+    });
+    expect(fills).toEqual([`rgb(0 0 255 / ${EMPHASIS_MIX})`]);
+  });
+
+  it('draws the emphasis last in x-ray, over every face the painter laid down', () => {
+    const fills: unknown[] = [];
+    vi.mocked(recorded.ctx.fill).mockImplementation(() => {
+      fills.push(recorded.ctx.fillStyle);
+    });
+    const xray = paintWith({ lighting: false, faceAlpha: 0.5, highlightColor: [0, 0, 1] });
+
+    drawFrame(canvas, SPLIT_MODEL, SPLIT_SHEET, VIEW, xray, {
+      ...EMPTY_HIGHLIGHTS,
+      emphasized: new Set([0]),
+    });
+    expect(fills).toHaveLength(3);
+    expect(fills.at(-1)).toBe(`rgb(0 0 255 / ${EMPHASIS_MIX})`);
   });
 
   it('casts no drop shadow', () => {

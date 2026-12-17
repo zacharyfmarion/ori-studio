@@ -109,7 +109,7 @@ function fakeHand(
       enabled,
       toolInput: TOOL_INPUT,
       highlights: HIGHLIGHTS,
-      view: { activeToolId: id, pinnedCount: pinned, posed },
+      view: { activeToolId: id, pinned: Array.from({ length: pinned }, (_, face) => face), posed },
       verbs: VERBS,
     },
     actions: { rail: buttons, picker: buttons, window, menu },

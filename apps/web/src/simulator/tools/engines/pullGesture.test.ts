@@ -3,7 +3,7 @@ import { pullGestureEngine, type PullGestureState } from './pullGesture';
 import type { SimulatorPointerInput } from '../types';
 
 function sample(kind: SimulatorPointerInput['kind'], x = 10, y = 20): SimulatorPointerInput {
-  return { kind, point: { x, y }, shift: false, touch: false };
+  return { kind, point: { x, y }, touch: false };
 }
 
 /** Feed a sequence of samples, collecting the steps the tool would be handed. */

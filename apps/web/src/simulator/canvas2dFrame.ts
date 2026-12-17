@@ -1,6 +1,7 @@
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_HIGHLIGHT_MIX,
+  EMPHASIS_MIX,
   EDGE_BOUNDARY_A,
   EDGE_BOUNDARY_B,
   EDGE_CODE,
@@ -66,30 +67,38 @@ export interface SimulatorHighlights {
   faces: ReadonlySet<number>;
   /** Tinted the way the GPU's highlight pass tints them. */
   pinned: ReadonlySet<number>;
+  /**
+   * Drawn over every layer the way the GPU's emphasis pass draws them: the pin
+   * a tool window row points at.
+   */
+  emphasized: ReadonlySet<number>;
 }
 
+const NO_TRIANGLES: ReadonlySet<number> = new Set();
+
 export const EMPTY_HIGHLIGHTS: SimulatorHighlights = {
-  creases: new Set(),
-  faces: new Set(),
-  pinned: new Set(),
+  creases: NO_TRIANGLES,
+  faces: NO_TRIANGLES,
+  pinned: NO_TRIANGLES,
+  emphasized: NO_TRIANGLES,
 };
 
 /**
- * Highlights that tint the pinned crease-pattern faces: every triangle whose
- * source face is pinned. The canvas-2D path's half of the pin overlay; the GPU
- * path's worker tints from its own copy of the set.
+ * Every triangle whose source crease-pattern face is one of `faces`: the
+ * canvas-2D path's half of the pin overlay, which the GPU path's worker draws
+ * from its own copy of the faces.
  */
-export function pinnedHighlights(
+export function faceTriangles(
   model: SimulatorRenderModel | null,
   faces: readonly number[]
-): SimulatorHighlights {
-  if (!model || faces.length === 0) return EMPTY_HIGHLIGHTS;
+): ReadonlySet<number> {
+  if (!model || faces.length === 0) return NO_TRIANGLES;
   const wanted = new Set(faces);
-  const pinned = new Set<number>();
+  const triangles = new Set<number>();
   for (let triangle = 0; triangle < model.faceGroups.length; triangle += 1) {
-    if (wanted.has(model.faceGroups[triangle] ?? -1)) pinned.add(triangle);
+    if (wanted.has(model.faceGroups[triangle] ?? -1)) triangles.add(triangle);
   }
-  return { ...EMPTY_HIGHLIGHTS, pinned };
+  return triangles;
 }
 
 interface ProjectedPoint {
@@ -269,6 +278,8 @@ export function drawFrame(
       render.lighting
     );
     if (depthSurface) {
+      // Before the creases, which draw over it as the GPU's do.
+      drawEmphasis(ctx, model, projected, map, palette, highlights.emphasized);
       if (render.showEdges) {
         drawVisibleEdges(ctx, model, projected, map, dpr, 0.94, palette, highlights, depthSurface);
       }
@@ -328,7 +339,40 @@ export function drawFrame(
   if (render.showEdges && !render.showFaces) {
     drawAllEdges(ctx, model, projected, map, dpr, 0.95, palette, highlights);
   }
+  // Last: the painter's creases go with their triangles, so there is no
+  // moment between the faces and the creases to put it in.
+  if (render.showFaces) drawEmphasis(ctx, model, projected, map, palette, highlights.emphasized);
   return arrived;
+}
+
+/**
+ * The emphasized triangles over everything drawn so far, in the pin tint at
+ * the GPU emphasis pass's mix: the pin a tool window row points at, wherever
+ * it lies in the stack. One path, so the seams between its triangles are not
+ * painted twice.
+ */
+function drawEmphasis(
+  ctx: CanvasRenderingContext2D,
+  model: SimulatorRenderModel,
+  projected: ProjectedPoint[],
+  map: (point: ProjectedPoint) => { x: number; y: number },
+  palette: SimulatorPalette,
+  emphasized: ReadonlySet<number>
+): void {
+  if (emphasized.size === 0) return;
+  ctx.beginPath();
+  for (const triangle of emphasized) {
+    for (let corner = 0; corner < 3; corner += 1) {
+      const node = model.indices[triangle * 3 + corner] ?? 0;
+      const point = map(projected[node] ?? { x: 0, y: 0, depth: 0 });
+      if (corner === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath();
+  }
+  const [r, g, b] = palette.pinnedRgb;
+  ctx.fillStyle = `rgb(${r} ${g} ${b} / ${EMPHASIS_MIX})`;
+  ctx.fill();
 }
 
 /**

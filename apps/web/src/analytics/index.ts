@@ -241,6 +241,7 @@ export {
   trackSimulatorAuxLinesChanged,
   trackSimulatorModelPulled,
   trackSimulatorPinnedFoldMoved,
+  trackSimulatorPinRemoved,
   trackSimulatorPinsCleared,
   trackSimulatorPinsEdited,
   trackSimulatorPoseReleased,
