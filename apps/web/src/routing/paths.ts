@@ -1,14 +1,25 @@
 import type { WorkspaceId } from '../workspaces/workspaces';
 
 /**
- * URL routes for the app. One path per workspace; `/welcome` is the start screen
- * and the default landing route.
+ * URL routes for the app. One path per workspace. The start screen renders at
+ * {@link HOME_PATH} on a cold start, and at {@link WELCOME_PATH} when asked for
+ * explicitly.
  *
  * Design used to have three (`/design`, `/design/treemaker`, `/design/bp`),
  * because the workspace showed exactly one design and the URL could therefore
  * name its method. With tabs it cannot: a Design workspace holding a
  * circle-packed design beside a box-pleat one has no single method to put in a
  * path. The old sub-paths redirect, so existing links and bookmarks still land.
+ */
+/**
+ * The site root, and the start screen on a cold start when "Show welcome on startup"
+ * is on (the default). It is also the landing page's canonical URL, so the page stays
+ * there rather than moving to {@link WELCOME_PATH}.
+ */
+export const HOME_PATH = '/';
+/**
+ * The start screen whatever the startup preference says. File › New comes here, and
+ * so do links from before {@link HOME_PATH} rendered the start screen in place.
  */
 export const WELCOME_PATH = '/welcome';
 export const DESIGN_PATH = '/design';

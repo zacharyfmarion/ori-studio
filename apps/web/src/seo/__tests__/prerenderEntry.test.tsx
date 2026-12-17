@@ -406,6 +406,34 @@ describe('prerenderSite', () => {
   });
 
   /**
+   * Every indexable page, in every locale, has a `<title>` and a description of its own.
+   *
+   * Two pages with the same title read to a crawler as one page twice, and Search Console
+   * reports one of them as "Duplicate, Google chose different canonical than user" even
+   * when its canonical and hreflang are right. The first export after launch had one such
+   * page, and the live site had exactly one shared title: Spanish and Portuguese both
+   * called the diagrams page "Software gratuito para diagramas de origami". Close
+   * languages make this easy to write by accident, and nothing else here compares
+   * locales with each other.
+   */
+  it('gives no two pages, in any locale, the same title or description', () => {
+    const seen = { title: new Map<string, string>(), description: new Map<string, string>() };
+    for (const locale of PAGE_LOCALES) {
+      for (const page of SITE_PAGES) {
+        const where = pagePath(page, locale);
+        const meta = pageMeta(page, locale);
+        for (const field of ['title', 'description'] as const) {
+          const first = seen[field].get(meta[field]);
+          expect(first, `${where} repeats the ${field} of ${first}: "${meta[field]}"`).toBe(
+            undefined
+          );
+          seen[field].set(meta[field], where);
+        }
+      }
+    }
+  });
+
+  /**
    * The localized copies, through the same gate. Each assertion names a way a localized
    * page fails without a sound: a Chinese page still marked English, a page whose canonical
    * points at the English one and gets dropped as a duplicate, an `hreflang` set that names
