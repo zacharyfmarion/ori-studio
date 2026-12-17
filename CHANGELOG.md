@@ -5,6 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-17
+
+Steps inserted part way through a Fold sequence, Collapses that draw new creases and fold short of flat, 3D models turned about the table in Fold and the Diagram's Pose, pins and pulls on Pose's Simulated steps, Diagram steps selected and moved together, and a Shade tool in Annotate.
+
+Earlier versions open these locked: Fold's 3D turns made with Rotate, and every Collapse step made in this version, each with the steps after it. They keep Annotate's shades without drawing them, and show a custom paper size as A4 and a one-column grid as two columns. A Simulated Diagram step pinned or pulled in Pose keeps its picture in earlier versions, but their Pose folds it from flat; orbiting, Done or saving there drops the pins and the pull, and so does leaving Pose on a step whose picture must be redrawn anyway.
+
+### Added
+
+- Add a step part way through a Fold sequence: click an earlier card and fold there, such as a forgotten precrease, and the later steps fold again on top of it. If later steps fold differently or no longer fold, the window says which. **Insert anyway** keeps the new step, with the later steps as they now fold, and deletes the first step that no longer folds and every step after it; Undo brings them back. Folding at an earlier step no longer starts a new branch.
+- Draw new creases with Fold's Collapse: set **Crease** to **New** and click where each one starts and ends, on the folded figure or the crease pattern, as a **Valley**, **Mountain** or **Auxiliary** line. With **Crease through all layers**, a line creases every layer under it, with the letter each layer's facing needs. Collapse now starts on the flat sheet too, and Undo and Redo step through its own edits while it holds any.
+- Collapse short of flat with Collapse's **Fold angle** row: the creases you set or draw fold to its angle, and below 180° the Collapse lands in 3D, with a ✕ where a vertex can't fold part way.
+- Choose the paper a Collapse holds still with the **Hold still** pin in its window's footer: click the paper that stays put on either pane. By default a Collapse now holds the side with the most paper, as Rabbit ear does; Collapse steps saved before land as they did.
+- Turn a 3D model in Fold about the table's three axes. With Rotate on a 3D step, drag its rings to tilt front/back, tilt left/right or spin, with Shift snapping to 15°, or type the angles in its window; **Set upright** stands the model on the table as you see it, and Apply adds the turn as one step. A faint floor now shows where the table lies under a 3D model.
+- Turn a 3D step's model in the Diagram's Pose with **Turn Model** on its toolbar: drag the rings as in Fold's Rotate, or type in the Step pane's **Tilt front/back**, **Tilt left/right** and **Spin** fields. Pose shows Fold's floor under the model, and **View From Above** has left its toolbar; the view cube's Top looks down and keeps the pose.
+- Pin and pull the paper of a Simulated Diagram step in Pose with Simulate's **Orbit**, **Pin** and **Pull** tools (O, P and U), on a rail at the stage's corner, with **Clear pins** and **Spring back** in the tool window. Each change is one undo step, and the step keeps its pins and pose when it is saved, reopened or duplicated.
+- Give a Diagram step another step's view with **Copy view from** in the Step pane's Pose section: choose **Previous step** or any other step and press **Apply**. The view is matched by the paper the two steps share, across any turn over or rotation between them, and the chosen step's layer spread comes with it; a 3D step keeps its own zoom.
+- Select several Diagram steps in the Steps view with ⌘-click and Shift-click, then duplicate, delete, move them to a **Position**, reset their layout or refresh their pictures at once, from the Step pane or their right-click menu. Drag a step or a selection to reorder, one undo step per drop. A **Start a New Page Here** now stays where it was when steps are moved or deleted.
+- Shade an area in Annotate with the new **Shade** tool (G): click its corners, then the first corner again or double-click. A shade lies under every other mark, in an **Auto** tone that suits the paper's colours, or a colour you pick with **Shade Color** or its **Color** row in Layers.
+- Locate a line by Axiom 2 with Annotate's **Line** tool: set **Locate line** to **Axiom 2**, click the point to move and where it lands, then put the crease's ends down along the line that folds one onto the other. Under **Spread layers**, the line is found on the folded paper.
+- Put Diagram step numbers **Before text**, in bold at the start of each caption, or keep them **Hidden**, with the Page pane's **Step numbers** row, on flow and grid pages.
+- Print a Diagram on paper of any size: the Page pane's Size list ends in **Custom**, with **Width (mm)** and **Height (mm)** rows, 100 to 1000 mm a side. **Columns** now goes down to 1, and a larger sheet offers as many rows and columns as it has room for.
+- Set **Aux line width** in Edit's View pane, and hide aux lines in Edit with the **Aux lines** switch; both apply to every project. The Eraser now lights up what a click or a box will take, hidden aux lines included.
+
+### Improved
+
+- Place each step number on a flow page 4 mm from the top left of what its step draws, with **Step numbers** set to **By drawing**, as new diagrams are. At the corner of its box, a number sat anywhere from almost touching the drawing to more than 20 mm from it. Diagrams saved before keep **At corner** until you switch them.
+- Print the steps of a flow diagram that show the same paper at the same size, and an enlarged step at **Fill** about as large as the plain steps on either side of it. An arrow reaching past the paper shrank its step and the steps around it, and Fill grew a close-up until it filled its room. Saved pages keep their sizes until they are re-packed.
+- Draw aux lines under the creases in Edit, Fold's crease pattern pane and the Layer order dialog, at three quarters of **Line width** until **Aux line width** is set, so a dense aux grid no longer hides the mountain and valley lines.
+- Commit, undo and redo in Fold without a long freeze on sequences with many Import CP steps: on a 346-step sequence each took about 6.8 s in Chrome, and now takes about 0.2 s. The Diagram's check of steps linked to Fold is faster too.
+- Copy and move lines on a large crease pattern in Edit without the wait: copying a 1,340-line selection of a 144,000-line pattern took about 3 s, and now takes 0.15 s.
+- When a Fold Collapse can't fold flat, mark the vertices it touches as Edit's foldability check does, in Edit's shapes and on both panes, and say in the window how many there are. Only the first was marked, with a red dot.
+- Run the Diagram title block's words across its whole width when **Model** and **Crease pattern** are both **None**; they stopped short of an empty square. With only **Crease pattern** at **None**, the title band runs the block's width and the model stands over its end, edged in white.
+- Find the Diagram Page pane's settings grouped by what they cover, with the title block in a section of its own, and **Han characters** shown only when some text on the page needs it. The Style list ends in **New style…**, which opens Settings ▸ Paper, in the Diagram and in Fold.
+- Show each row's tooltip in the viewport toolbar's menus, as right-click menus do. In Fold's 3D view menu, **Reset view**'s tooltip says where it will turn.
+- Step Fold's Rotate **Exact angle** by 1° with its arrows and − and +, or by 15° with Shift. It stepped by 15°.
+
+### Fixed
+
+- In Fold, swivel where the creases meet at the end of a folded edge, where the edge stops and other paper carries on, with **Edge onto line** or **Valley and mountain**, including a valley and mountain drawn on one line. Each was refused.
+- In Fold, squash a flap whose lower wall has paper folded under it along the spine. The squash read that paper into the upper wall and refused the fold with "The moving layers would pass through layers in their way".
+- In Fold's 3D view menu, **Face this paper** turns to look straight at the paper in the middle of the view. Picked from the menu, it looked for paper where the pointer left the picture, often bare table, and did nothing. P still faces the paper under the pointer.
+- In Fold's crease pattern pane, draw a precrease or pinch mark as an aux line on the step that makes it. It showed as a bold mountain or valley line until the next step.
+- In the Diagram's Pose, save a flat step shown in **Perspective 3D** after pressing a view cube face or rolling with a Shift-drag. It failed with "The picture couldn't be captured", and every later move failed until Pose was reopened.
+- In the Diagram's Pose, keep a Simulated step's picture when its saved shape can no longer be put back, as when an earlier version saved it. Pose folded the step from flat without a word, and leaving Pose saved that over the picture; Pose now shows the picture as it is, with **Fold Again**.
+- On **Facing pages (print)**, run the ribbon off the outer edge of every right page that has a page after it. A right page could end its ribbon by the spine, so in print it went nowhere and the next page's started from nothing. A saved page changes when it is re-packed.
+- Fit an enlarged Diagram step's box and selection to what it draws once it has marks. Any mark made it measure as its whole window.
+- Keep a Diagram enlarge arrow off the pictures on a flow page. The page could lift it onto a picture it stood clear of.
+- In the Diagram's Pages view, frame the new sheet after changing the paper size or orientation. The view could stay framed on the sheet before, with the new page running under the sidebar.
+- In Edit, an Eraser click takes only a line of its **Filter**'s type again. It took the line under the cursor whatever the Filter said.
+- In Edit, erase what is under a right-click that wobbles a pixel before its release. It erased a box a pixel wide instead, which could take nothing beside a line, or every line at a crossing.
+
 ## [0.13.0] - 2026-12-08
 
 The compound folds and Repeat on 3D models in Fold, diagrams that run down stacked PDF pages, Diagram steps that start where the step before left the paper, and larger crease pattern PNGs.
