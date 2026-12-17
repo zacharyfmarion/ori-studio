@@ -91,6 +91,13 @@ export {
   type EdgeBoundaryTopology,
 } from './edgeBoundary.js';
 export {
+  foldEdgeTables,
+  foldEdgesInFrame,
+  type FoldEdgeFrame,
+  type FoldEdgeTables,
+  type FoldEdgeTopology,
+} from './foldEdges.js';
+export {
   SHADE_AMBIENT,
   SHADE_DIFFUSE,
   SHADE_FACING,

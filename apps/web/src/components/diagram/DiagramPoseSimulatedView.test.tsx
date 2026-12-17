@@ -15,6 +15,7 @@ import type { SimulatorShortcutId } from '../../keyboard/shortcuts';
 import type { SimulatorToolWindowModel } from '../../simulator/tools/actions';
 import type { SimulatorToolId } from '../../simulator/tools/types';
 import { accessibleName, allByRole, byRole } from '../../test/roleQueries';
+import { SIMULATED_FOLD_EDGE_ANGLE } from '../../diagram/pictures/diagramPaperStyle';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPoseSimulatedView } from './DiagramPoseSimulatedView';
 
@@ -284,6 +285,12 @@ it('offers Fold Again only beside that line', () => {
   expect(byRole(host, 'status', /needs WebGL2/)).toBeTruthy();
   expect(allByRole(host, 'button').map(accessibleName)).not.toContain('Fold Again');
   expect(shown(client)).toBe(0);
+});
+
+it('draws a fold as one only past the angle the step’s picture draws it past', () => {
+  // The live view stands in for the picture Pose saves, which draws by it too.
+  show();
+  expect(canvas.props).toMatchObject({ foldEdgeAngle: SIMULATED_FOLD_EDGE_ANGLE });
 });
 
 it('puts the simulator’s tools on its canvas: their input, the pins’ tint, and a rail on the stage', () => {

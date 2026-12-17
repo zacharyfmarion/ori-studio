@@ -9,6 +9,8 @@ import {
   creaseWidthsPx,
   erodePx,
   fitExtent,
+  foldEdgeTables,
+  foldEdgesInFrame,
   shadeColor,
   shadeFor,
   viewRotationFor,
@@ -18,6 +20,8 @@ import type {
   CameraUniforms,
   CreaseDash,
   FoldDocument as SimulatorFoldDocument,
+  FoldEdgeTables,
+  FoldEdgeTopology,
   Vec3Like,
 } from '@treemaker/origami-simulator';
 import { erodeSegment } from '../lib/paper/paperSvg';
@@ -209,6 +213,11 @@ export function drawFrame(
   // positions (GPU-render frames are null and drawn by the worker).
   const positions = frame.positions;
   if (!positions) return true;
+  // What each edge draws as in this frame, when a fold is one only past an angle.
+  const lines =
+    render.foldEdgeAngle === undefined
+      ? model
+      : modelInFrame(model, positions, render.foldEdgeAngle);
 
   // The shape as it is, eased, as the GPU path's camera follows it — held to
   // the pinned faces, when there are any, so they stay put on screen.
@@ -270,7 +279,7 @@ export function drawFrame(
     );
     if (depthSurface) {
       if (render.showEdges) {
-        drawVisibleEdges(ctx, model, projected, map, dpr, 0.94, palette, highlights, depthSurface);
+        drawVisibleEdges(ctx, lines, projected, map, dpr, 0.94, palette, highlights, depthSurface);
       }
       return arrived;
     }
@@ -313,7 +322,7 @@ export function drawFrame(
     if (render.showEdges && render.showFaces) {
       drawTriangleEdges(
         ctx,
-        model,
+        lines,
         triangle,
         projected,
         map,
@@ -326,9 +335,46 @@ export function drawFrame(
   }
 
   if (render.showEdges && !render.showFaces) {
-    drawAllEdges(ctx, model, projected, map, dpr, 0.95, palette, highlights);
+    drawAllEdges(ctx, lines, projected, map, dpr, 0.95, palette, highlights);
   }
   return arrived;
+}
+
+/** Per model, the topology and tables the fold-angle rule reads, built by the first frame that asks. */
+const foldEdgeModels = new WeakMap<
+  SimulatorRenderModel,
+  { topology: FoldEdgeTopology; tables: FoldEdgeTables }
+>();
+
+/**
+ * The model with this frame's edge codes and erode ends, a fold being one only
+ * once it is folded to `degrees` (`RenderSettings.foldEdgeAngle`): what the GPU
+ * pass and the scene draw, from the same rule.
+ */
+function modelInFrame(
+  model: SimulatorRenderModel,
+  positions: Float32Array,
+  degrees: number
+): SimulatorRenderModel {
+  let rule = foldEdgeModels.get(model);
+  if (!rule) {
+    const topology: FoldEdgeTopology = {
+      faceIndices: model.indices,
+      edgeIndices: Uint32Array.from(model.edgesVertices.flat()),
+      edgeAssignments: model.edgeCodes,
+      ...(model.virtual ? { virtual: model.virtual } : {}),
+    };
+    rule = { topology, tables: foldEdgeTables(topology, model.edgeBoundary) };
+    foldEdgeModels.set(model, rule);
+  }
+  const frame = foldEdgesInFrame(
+    rule.topology,
+    positions,
+    degrees,
+    model.edgeBoundary,
+    rule.tables
+  );
+  return { ...model, edgeCodes: frame.codes, edgeBoundary: frame.flags };
 }
 
 /**

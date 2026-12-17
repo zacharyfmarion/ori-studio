@@ -48,7 +48,11 @@ import {
   type DiagramPictureAsset,
   stepById,
 } from '../../diagram/document/diagramDocument';
-import { diagramScenePaintStyle, diagramStyleKey } from '../../diagram/pictures/diagramPaperStyle';
+import {
+  diagramScenePaintStyle,
+  diagramStyleKey,
+  SIMULATED_FOLD_EDGE_ANGLE,
+} from '../../diagram/pictures/diagramPaperStyle';
 import { sceneMeasure } from '../../diagram/pictures/paintDiagramStep';
 import { digest } from '../../diagram/pictures/pictureKey';
 import {
@@ -621,6 +625,7 @@ export function storeSimulateFlat(store: DiagramCaptureStore): SimulateFlat {
         size: SIMULATED_FRAME_PX,
         style,
         markHidden: true,
+        foldEdgeAngle: SIMULATED_FOLD_EDGE_ANGLE,
       });
     } finally {
       releaseSimulatorClient();

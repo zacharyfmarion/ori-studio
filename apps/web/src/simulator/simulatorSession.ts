@@ -495,6 +495,12 @@ export interface SimulatorExportSceneOptions {
   style: PaperStyle;
   /** Mark the pieces no pixel shows: asked for only when the page drops them. */
   markHidden: boolean;
+  /**
+   * Draw a fold as one only once it is folded to this many degrees, as a
+   * diagram's step does (`MeshToPaperSceneOptions.foldEdgeAngle`). Absent,
+   * every fold is one.
+   */
+  foldEdgeAngle?: number;
 }
 
 /** Everything a scene of a frame is built from. */
@@ -557,7 +563,7 @@ export interface SimulatorSessionCapture {
  */
 function sceneOfFrame(
   frame: SceneFrame,
-  { style, markHidden }: SimulatorExportSceneOptions
+  { style, markHidden, foldEdgeAngle }: SimulatorExportSceneOptions
 ): PaperScene | null {
   // As the simulator draws the style: the fields its policy applies, the
   // rest at their defaults. The inline-simulation policy applies the same
@@ -574,6 +580,7 @@ function sceneOfFrame(
     lineWidth: widestPenCssPx(drawn),
     showFaces: frame.showFaces,
     showEdges: frame.showEdges,
+    ...(foldEdgeAngle === undefined ? {} : { foldEdgeAngle }),
   });
   return scene.items.length === 0 ? null : scene;
 }

@@ -28,6 +28,7 @@ import { linesAsLateAsUncovered, type DrawShape } from './lineDrawOrder.js';
 import { EDGE_CODE } from './edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B, edgeBoundaryFlags } from './edgeBoundary.js';
 import { withVirtualVertices } from './auxOverlay.js';
+import { foldEdgesInFrame } from './foldEdges.js';
 import {
   CREASE_DEPTH_BIAS_NDC,
   collectCreases,
@@ -263,6 +264,15 @@ export interface MeshToPaperSceneOptions {
   showFaces?: boolean;
   /** Leave lines out of the scene entirely. On by default. */
   showEdges?: boolean;
+  /**
+   * Degrees a mountain or valley fold has to be folded to (within half a
+   * degree, `foldEdgeCosine`) to be drawn as a fold. Short of it, it is an
+   * `aux` line that still runs to both its ends, the paper bent along it, and
+   * the aux lines meeting it do not stop short of it (`foldEdgesInFrame`).
+   * Absent, every fold is a fold however little it is folded.
+   * `RenderSettings.foldEdgeAngle` on screen.
+   */
+  foldEdgeAngle?: number;
 }
 
 const DEFAULT_LINE_WIDTH = 1.2;
@@ -319,14 +329,25 @@ export function meshToPaperScene(
   // Collected even when faces are not drawn: they are what tells a line which
   // face it is drawn on.
   const triangles = collectFaces(topology, projected);
+  // The ends that erode with every fold an edge; and, when a fold is one only
+  // past an angle, what each edge draws as in this frame.
+  const everyFold = edgeBoundaryFlags(topology, projected.count);
+  const frame =
+    options.foldEdgeAngle === undefined
+      ? null
+      : foldEdgesInFrame(topology, positions, options.foldEdgeAngle, everyFold);
   const creases =
     options.showEdges === false
       ? []
-      : collectCreases(topology, projected, (code) => code <= EDGE_CODE.aux);
+      : collectCreases(
+          frame ? { ...topology, edgeAssignments: frame.codes } : topology,
+          projected,
+          (code) => code <= EDGE_CODE.aux
+        );
   const attributes = triangleAttributes(triangles, topology, projected, options);
   const owners = creaseOwners(creases, triangles, topology.edgeTriangles);
   const faceOfLine = lineFaces(owners, triangles, attributes);
-  const boundary = edgeBoundaryFlags(topology, projected.count);
+  const boundary = frame?.flags ?? everyFold;
   // How many drawn lines end at each vertex: an end another one shares is a
   // joint, not an end of the line.
   const linesAt = new Uint32Array(projected.count);
