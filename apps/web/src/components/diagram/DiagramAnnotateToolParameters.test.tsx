@@ -86,21 +86,21 @@ describe('DiagramAnnotateToolParameters', () => {
         'fieldset[aria-label="Shape"] [role="group"][aria-label="Shape"] button'
       ),
     ];
-    // Straight, then Fishtail, as the Layers row offers them; Fishtail until Straight is chosen.
-    expect(options().map((each) => each.textContent)).toEqual(['Straight', 'Fishtail']);
+    // Fishtail, the default, first and chosen, then Straight, as the Layers row offers them.
+    expect(options().map((each) => each.textContent)).toEqual(['Fishtail', 'Straight']);
     expect(
       options().map((each) =>
         each.querySelector('[data-glyph-shape]')!.getAttribute('data-glyph-shape')
       )
-    ).toEqual(['straight', 'fishtail']);
-    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
-    act(() => options()[0]!.click());
+    ).toEqual(['fishtail', 'straight']);
+    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    act(() => options()[1]!.click());
     expect(useSettingsStore.getState().diagramAnnotatePushShape).toBe('straight');
     expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotatePushShape))).toBe(
       'straight'
     );
-    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
-    act(() => options()[1]!.click());
+    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    act(() => options()[0]!.click());
     expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotatePushShape))).toBeNull();
   });
 

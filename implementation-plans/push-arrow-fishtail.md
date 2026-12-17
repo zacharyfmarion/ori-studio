@@ -57,7 +57,7 @@
   first build drew a sink's push as a third look of the push arrow instead
   (`look: 'solid'`, Kamiya's outline as measured), which left two arrows
   called Solid in the app. Zach merged them (2026-12-17): a pulled sink lays
-  the Solid Arrow, and the push arrow's Shape is Straight or Fishtail.
+  the Solid Arrow, and the push arrow's Shape is Fishtail or Straight.
 - `sinkArrowOf` lays it pointing the way the engine's push comes, its tip
   4 ink (1.3 mm) short of the point pushed, as a fishtail's is, and laid
   straight back from there by `DIAGRAM_SINK_ARROW_INK.length`, 18.4 ink:
@@ -108,7 +108,7 @@
   takes that as `look: 'fishtail'`, and nothing writes it. Its earlier builds
   wrote a sink's push as `look: 'solid'`; the reader makes that the Solid
   Arrow it is now (`sinkArrowOf`), and nothing writes it either.
-- A **Shape** choice in the Layers inspector (Straight / Fishtail) changes
+- A **Shape** choice in the Layers inspector (Fishtail / Straight) changes
   one arrow: the deliberate way to bring an old arrow to the new look.
   Choosing a look lays the tail at that look's length behind the point it
   pushes.
@@ -116,11 +116,13 @@
   most people will use one shape throughout). It is a preference
   (`diagramAnnotatePushShape`, kept in local storage like the Star tool's
   fill): Fishtail until Straight is chosen, then Straight for every push the
-  tool lays, stretched along the drag with no look. Each option shows the
-  arrow it draws, in the window, the Layers row and the rail's tool icon;
-  the Layers list shows each push in its own shape. `diagram annotation
-  added` counts a push by its `shape`. Pushes pulled from Fold stay
-  fishtails whatever the preference.
+  tool lays, stretched along the drag with no look. Fishtail, the default,
+  comes first, in the window and the Layers row (QA, 2026-12-17). Each
+  option shows the arrow it draws, in the window, the Layers row and the
+  rail's tool icon; the Layers list shows each push in its own shape.
+  `diagram annotation added` counts a push by its `shape`. Pushes pulled
+  from Fold stay fishtails whatever the preference (Zach, 2026-12-17: "Keep
+  fishtails").
 - An older build reads a push arrow with a look as a newer build's mark and
   carries it verbatim (the file's rule for an unknown field); a look this
   build does not know is carried the same way.
@@ -231,10 +233,13 @@
       first render
 - [x] One solid arrow (Zach, 2026-12-17): a pulled sink lays Annotate's
       Solid Arrow (`sinkArrowOf`), not a solid look of the push arrow; Shape
-      is Straight / Fishtail; the earlier builds' `look: 'solid'` reads as the
+      is Fishtail / Straight; the earlier builds' `look: 'solid'` reads as the
       Solid Arrow; i18n; tests; every sink re-rendered before and after
 - [x] Shape in the Push Arrow tool's window, remembered (Zach, 2026-12-17):
       a preference kept in local storage, Fishtail until Straight is
       chosen; icons beside the words in the window and the Layers row, the
       rail's icon and the list's in the push's shape; `shape` on
       `diagram annotation added`; i18n; tests
+- [x] Fishtail, the default, first in the Shape choice (QA, 2026-12-17);
+      pulled pushes stay fishtails whatever the preference (Zach,
+      2026-12-17)

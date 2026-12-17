@@ -10,8 +10,11 @@ import type { PushArrowLook } from '../../lib/stepDiagram/stepDiagramGeometry';
  */
 export type DiagramPushShape = 'straight' | PushArrowLook;
 
-/** Every push shape, in the order the tool window and the Layers row offer them. */
-export const PUSH_SHAPES: readonly DiagramPushShape[] = ['straight', 'fishtail'];
+/**
+ * Every push shape, in the order the tool window and the Layers row offer them:
+ * the tool's default, Fishtail, first.
+ */
+export const PUSH_SHAPES: readonly DiagramPushShape[] = ['fishtail', 'straight'];
 
 /** Whether a value is a push shape: what the tool's stored choice is read as. */
 export function isPushShape(value: unknown): value is DiagramPushShape {
