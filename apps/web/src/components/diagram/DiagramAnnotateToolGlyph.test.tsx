@@ -71,7 +71,7 @@ describe('the X-ray icon', () => {
 });
 
 describe('the eye’s icon', () => {
-  it('is an eye from the front, not the mark’s profile: lids round a solid iris with a glint cut out of it', () => {
+  it('is an eye from the front, not the mark’s profile: almond lids, an iris ring, a solid pupil with a highlight bitten out', () => {
     const markup = renderToStaticMarkup(<DiagramAnnotationGlyph kind="eye" />);
     const lids = part(markup, 'lids');
     // One closed almond, its corners level and either side of the middle, as wide as the other marks' icons.
@@ -80,11 +80,14 @@ describe('the eye’s icon', () => {
     expect(y0).toBe(y1);
     expect(x0! + x1!).toBe(20);
     expect(x1! - x0!).toBeGreaterThanOrEqual(15);
-    // The iris filled, not stroked: the outlined eye is Show as's. Two runs: the disc and the glint inside it.
-    const iris = new RegExp('<path [^>]*data-glyph-part="iris"[^>]*>').exec(markup)![0];
-    expect(iris).toContain('fill="currentColor"');
-    expect(iris).toContain('fill-rule="evenodd"');
-    expect(iris).toContain('stroke="none"');
-    expect(part(markup, 'iris').runs).toBe(2);
+    // The iris a ring round the middle, the pupil inside it filled, not stroked.
+    expect(markup).toMatch(/<circle cx="10" cy="10" r="[\d.]+" data-glyph-part="iris"/);
+    const pupilElement = new RegExp('<path [^>]*data-glyph-part="pupil"[^>]*>').exec(markup)![0];
+    expect(pupilElement).toContain('fill="currentColor"');
+    expect(pupilElement).toContain('stroke="none"');
+    // The pupil one outline: the long way round its circle, then back along the highlight's, which bites it.
+    const pupil = /\sd="([^"]+)"/.exec(pupilElement)![1]!;
+    expect(pupil.match(/A/g)).toHaveLength(2);
+    expect(part(markup, 'pupil').runs).toBe(1);
   });
 });

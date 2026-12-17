@@ -388,22 +388,28 @@ export function DiagramAnnotationGlyph({
 }
 
 /**
- * The eye's icon: the Eye tool's and the list's. An eye from the front — its
- * lids an almond, mitred at the corners, round a solid iris with a glint in it
- * — not the mark's profile, which at this size read as an angle's measure.
- * The iris is solid so it is not taken for the outlined eye that shows a step
- * as something else.
+ * The eye's icon: the Eye tool's and the list's. An eye from the front, as the
+ * common eye icon draws it (Zach's reference, 2026-12-17): almond lids,
+ * pointed at the corners, an iris ring that meets them top and bottom, and a
+ * solid pupil with a highlight bitten out of its upper left. Not the mark's
+ * profile, which at this size read as an angle's measure.
  */
 export function EyeGlyph(): ReactElement {
   return (
     <Glyph>
-      <path d="M2 10 Q10 1 18 10 Q10 19 2 10 Z" strokeLinejoin="miter" data-glyph-part="lids" />
+      <g strokeWidth={1.25}>
+        <path
+          d="M2 10 Q10 1.5 18 10 Q10 18.5 2 10 Z"
+          strokeLinejoin="miter"
+          data-glyph-part="lids"
+        />
+        <circle cx={10} cy={10} r={3.6} data-glyph-part="iris" />
+      </g>
       <path
-        d="M13.4 10 A3.4 3.4 0 0 1 6.6 10 A3.4 3.4 0 0 1 13.4 10 Z M12.4 8.6 A1 1 0 0 1 10.4 8.6 A1 1 0 0 1 12.4 8.6 Z"
+        d="M9.516 8.163 A1.9 1.9 0 1 1 8.217 9.344 A0.9 0.9 0 1 0 9.516 8.163 Z"
         fill="currentColor"
-        fillRule="evenodd"
         stroke="none"
-        data-glyph-part="iris"
+        data-glyph-part="pupil"
       />
     </Glyph>
   );
