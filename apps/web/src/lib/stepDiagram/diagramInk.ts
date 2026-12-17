@@ -250,27 +250,6 @@ export const DIAGRAM_FISHTAIL_PUSH_INK = {
   standoff: 4,
 } as const;
 
-/**
- * A push arrow as Kamiya draws one, the convention of the Origami House
- * books (Zach, 2026-12-16: the arrow a sink pulled from Fold is drawn with),
- * traced from the key of *Works of Satoshi Kamiya* ("押す・つぶす", push
- * paper in), in ink, measured from its tail along the way it points:
- * `length` from its square tail to the tip; a triangular head `head` long
- * and `headHalf` either side; a straight shaft `shaftHalf` either side.
- * Filled with the marks' ink and not stroked, so it prints the size it was
- * measured at: at an annotation's ink (0.331 mm), 5.6 mm long, its head
- * 4.2 mm wide and its shaft 2.5 mm. A fixed print size, as the fishtail's
- * is, its tip stopping `standoff` short of the point it pushes, as Kamiya's
- * sinks stand clear of their point.
- */
-export const DIAGRAM_SOLID_PUSH_INK = {
-  length: 17,
-  head: 9.2,
-  headHalf: 6.35,
-  shaftHalf: 3.7,
-  standoff: 4,
-} as const;
-
 /** A white arrow's widths. */
 export type DiagramWhiteArrowWidth = 'narrow' | 'regular' | 'wide';
 
@@ -338,6 +317,19 @@ export const DIAGRAM_WHITE_ARROW_INK: Readonly<
   regular: { neck: 10.8, headLength: 12, headWidth: 24 },
   wide: { neck: 15.12, headLength: 16.8, headWidth: 33.6 },
 };
+
+/**
+ * The Solid Arrow a sink pulled from Fold is pushed with, in ink (Zach,
+ * 2026-12-17: the Solid Arrow tool's arrow, not a look of the push arrow's):
+ * `length` from tail to tip, 6.1 mm at an annotation's ink, its tip
+ * `standoff` short of the point pushed, as a fishtail's is. A white arrow
+ * that short is drawn smaller than its full size, here 85%: its head 4.2 mm
+ * wide, as the "push paper in" Kamiya pushes a sink with is.
+ */
+export const DIAGRAM_SINK_ARROW_INK = {
+  length: 18.4,
+  standoff: DIAGRAM_FISHTAIL_PUSH_INK.standoff,
+} as const;
 
 /**
  * The rotate glyph, in ink: its circle's radius, and the size of the fraction

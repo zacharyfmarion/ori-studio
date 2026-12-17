@@ -29,7 +29,7 @@ import { cjkRunAdvance, labelAdvance } from './labelAdvances';
 import {
   DIAGRAM_DIVISIONS_INK,
   DIAGRAM_FISHTAIL_PUSH_INK,
-  DIAGRAM_SOLID_PUSH_INK,
+  DIAGRAM_SINK_ARROW_INK,
   type DiagramWhiteArrowFill,
   type DiagramWhiteArrowWidth,
 } from '../../lib/stepDiagram/diagramInk';
@@ -1395,13 +1395,12 @@ function cleanConstantHead(annotation: KnownDiagramAnnotation): KnownDiagramAnno
 /**
  * How far behind the point it pushes (`to`) a push arrow with a look has its
  * tail laid, in picture units: its own length and the gap its tip stands off
- * (`DIAGRAM_FISHTAIL_PUSH_INK`, `DIAGRAM_SOLID_PUSH_INK`) at the ink the
- * canvas and a card draw the frame at, so the grip on its tail sits on the
- * tail drawn there. Only the way it lies from the point is read.
+ * (`DIAGRAM_FISHTAIL_PUSH_INK`) at the ink the canvas and a card draw the
+ * frame at, so the grip on its tail sits on the tail drawn there. Only the
+ * way it lies from the point is read.
  */
 export const PUSH_REACH: Readonly<Record<PushArrowLook, number>> = {
   fishtail: (DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.standoff) * INK_UNITS,
-  solid: (DIAGRAM_SOLID_PUSH_INK.length + DIAGRAM_SOLID_PUSH_INK.standoff) * INK_UNITS,
 };
 
 /**
@@ -1429,8 +1428,8 @@ export function annotationEndPoint(
 
 /**
  * How a push arrow is drawn when it is a glyph of a fixed size (`look`): Lang's
- * fishtail or Kamiya's solid arrow. Null for any other mark, and for the
- * straight push arrow, stretched between its ends, that every push was before.
+ * fishtail. Null for any other mark, and for the straight push arrow,
+ * stretched between its ends, that every push was before.
  */
 export function pushLookOf(
   annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
@@ -1458,12 +1457,11 @@ function pushTail(
 }
 
 /**
- * A push arrow drawn as `look` — Lang's fishtail or Kamiya's solid arrow — or,
- * for null, as the straight arrow every push was before the choice: `look`
- * written only on a push arrow. Given a look, it pushes the point the arrow
- * pushed — the straight arrow's tip, or the other look's — and its tail is
- * laid behind that point the way it pointed, so its grip sits on the tail
- * drawn.
+ * A push arrow drawn as `look`, Lang's fishtail, or, for null, as the
+ * straight arrow every push was before the choice: `look` written only on a
+ * push arrow. Given a look, it pushes the point the arrow pushed — the
+ * straight arrow's tip — and its tail is laid behind that point the way it
+ * pointed, so its grip sits on the tail drawn.
  */
 export function withPushLook(
   annotation: KnownDiagramAnnotation,
@@ -1482,6 +1480,35 @@ function cleanPushLook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotati
     return annotation;
   const { look: _dropped, ...rest } = annotation;
   return rest;
+}
+
+/**
+ * `push`, a push arrow, made the Solid Arrow a sink is pushed with (Zach,
+ * 2026-12-17: the Solid Arrow tool's own arrow, not a look of the push
+ * arrow's): narrow, its tail square, filled with ink ({@link SOLID_ARROW_LOOK}),
+ * pointing the way its `from` → `to` runs, its tip
+ * {@link DIAGRAM_SINK_ARROW_INK}'s stand-off short of `to`, the point it
+ * pushes, and laid straight its length back from there, at the ink the canvas
+ * and a card draw the frame at. From then on an ordinary Solid Arrow, shaped
+ * and lengthened with Edit Path. Its id and its tag kept; null when its ends
+ * coincide, which points no way.
+ */
+export function sinkArrowOf(push: KnownDiagramAnnotation): KnownDiagramAnnotation | null {
+  const { from, to } = push;
+  const apart = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (!(apart > 0)) return null;
+  // Back from `point` by `ink`, against the way it points.
+  const back = (point: PicturePoint, ink: number): PicturePoint => {
+    const by = (ink * INK_UNITS) / apart;
+    return withinReach([point[0] - (to[0] - from[0]) * by, point[1] - (to[1] - from[1]) * by]);
+  };
+  const tip = back(to, DIAGRAM_SINK_ARROW_INK.standoff);
+  const tail = back(tip, DIAGRAM_SINK_ARROW_INK.length);
+  const { look: _pushed, ...rest } = push;
+  return withWhiteArrowLook(
+    withPath({ ...rest, kind: 'white-arrow' }, straightPath(tail, tip)),
+    SOLID_ARROW_LOOK
+  );
 }
 
 /**

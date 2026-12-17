@@ -300,10 +300,10 @@ export function useStepAnnotations(step: DiagramStep | null) {
         );
       },
       /**
-       * How a push arrow is drawn: Lang's fishtail, Kamiya's solid arrow, or
-       * for null the straight arrow every push was before the choice — given a
-       * look, laid its length behind the point it pushes the way it pointed —
-       * as one undo step, counted when it changes it.
+       * How a push arrow is drawn: Lang's fishtail, or for null the straight
+       * arrow every push was before the choice — given a look, laid its length
+       * behind the point it pushes the way it pointed — as one undo step,
+       * counted when it changes it.
        */
       setPushLook: (id: string, look: PushArrowLook | null) => {
         const before = current(id);

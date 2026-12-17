@@ -1422,13 +1422,12 @@ export interface KnownDiagramAnnotation {
    * A push arrow drawn as a glyph of a fixed print size pointing at `to`, the
    * point it pushes, the way `from` → `to` runs — `from` is read only for its
    * direction: `fishtail`, Lang's short hollow arrow whose shaft flares into
-   * two tail points with a notch between them (Zach's pick, 2026-12-16), or
-   * `solid`, Kamiya's filled arrow, which the Origami House books push a sink
-   * with (Zach, 2026-12-16). Unsaid, the straight arrow with a cleft tail
-   * stretched from `from` to `to`, as every push arrow was before the choice:
-   * so a diagram saved then draws as it did. Every push arrow the Diagram
-   * lays from now on has one (`createAnnotation`): Annotate's a fishtail, a
-   * Fold step's a fishtail, or a sink's the solid arrow.
+   * two tail points with a notch between them (Zach's pick, 2026-12-16).
+   * Unsaid, the straight arrow with a cleft tail stretched from `from` to
+   * `to`, as every push arrow was before the choice: so a diagram saved then
+   * draws as it did. Every push arrow the Diagram lays from now on is a
+   * fishtail (`createAnnotation`), Annotate's and a Fold step's; a sink a
+   * Fold step brings is pushed with a Solid Arrow instead (`sinkArrowOf`).
    */
   look?: PushArrowLook;
   /** A white arrow's width: one of three print sizes, in ink, as every mark's is (decision 14). */

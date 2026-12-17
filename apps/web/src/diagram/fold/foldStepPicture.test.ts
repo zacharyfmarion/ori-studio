@@ -20,7 +20,9 @@ import { storedScene } from '../pictures/storedScene';
 import { flatScenePicture, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
-import { PUSH_REACH } from '../annotate/annotationModel';
+import { isSolidArrow, PUSH_REACH } from '../annotate/annotationModel';
+import { INK_UNITS } from '../annotate/canvasInk';
+import { DIAGRAM_SINK_ARROW_INK } from '../../lib/stepDiagram/diagramInk';
 import {
   foldScenePattern,
   foldStepPicture,
@@ -174,15 +176,16 @@ describe('a Fold step’s picture (D11, D17)', () => {
       foldStepPicture(input('before', action), { ...FLAT, side }, sequentialIds()).marks;
     const front = marks('front');
     // No line, and no fold arrow: the tone's edge is where it sinks, and the push says the move.
-    expect(front.map((mark) => mark.kind)).toEqual(['shade', 'push-arrow']);
-    // Kamiya's solid arrow, its tip where the engine's is, at its own length.
-    const push = front[1]!;
-    expect(push.look).toBe('solid');
-    expect(push.to[1]).toBeCloseTo(0, 9);
-    expect(Math.hypot(push.to[0] - push.from[0], push.to[1] - push.from[1])).toBeCloseTo(
-      PUSH_REACH.solid,
-      9
-    );
+    expect(front.map((mark) => mark.kind)).toEqual(['shade', 'white-arrow']);
+    // The Solid Arrow, coming the way the engine's push comes, its tip stood off the point the engine's pushes,
+    // at its own length.
+    const arrow = front[1]!;
+    expect(isSolidArrow(arrow)).toBe(true);
+    expect(arrow.imported).toBe('untouched');
+    const { length, standoff } = DIAGRAM_SINK_ARROW_INK;
+    expect(arrow.to[1]).toBeCloseTo(-standoff * INK_UNITS, 9);
+    expect(arrow.from[1]).toBeCloseTo(-(standoff + length) * INK_UNITS, 9);
+    expect(arrow.from[0]).toBeCloseTo(arrow.to[0], 9);
     const [shade] = front;
     expect(shade?.imported).toBe('untouched');
     expect(shade?.color).toBeUndefined();
@@ -193,7 +196,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     expect(shade!.from).toEqual(shade!.points![0]);
     // From the back, the back's own paper, mirrored as the picture is.
     const back = marks('back');
-    expect(back.map((mark) => mark.kind)).toEqual(['shade', 'push-arrow']);
+    expect(back.map((mark) => mark.kind)).toEqual(['shade', 'white-arrow']);
     const xs = back[0]!.points!.map(([x]) => x);
     expect(Math.min(...xs)).toBeCloseTo(0.8, 9);
     expect(Math.max(...xs)).toBeCloseTo(1, 9);

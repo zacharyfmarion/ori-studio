@@ -700,7 +700,7 @@ describe('DiagramLayersPanel', () => {
     expect(toggle()).toBeNull();
   });
 
-  it('draws a push arrow as Lang’s fishtail, Kamiya’s solid arrow or the straight arrow with Shape — straight on one saved before, which draws as it did — each choice one undo step', () => {
+  it('draws a push arrow as Lang’s fishtail or the straight arrow with Shape — straight on one saved before, which draws as it did — each choice one undo step', () => {
     const stepId = annotatedStep();
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
@@ -717,18 +717,17 @@ describe('DiagramLayersPanel', () => {
       annotations().find((annotation) => annotation.id === 'w-1') as Record<string, unknown>;
     act(() => row('Push Arrow').click());
     expect(shape('Straight')!.getAttribute('aria-pressed')).toBe('true');
+    // No Solid: a sink is pushed with a Solid Arrow, which is no push arrow.
+    expect(shape('Solid')).toBeUndefined();
     tracked.trackDiagramMarkStyled.mockClear();
     const past = state().diagramHistory.past.length;
-    act(() => shape('Solid')!.click());
-    expect(push().look).toBe('solid');
+    act(() => shape('Fishtail')!.click());
+    expect(push().look).toBe('fishtail');
     // Its tip kept, its tail laid its own length behind it, the way it pointed.
     expect(push().to).toEqual([0.4, 0.8]);
     expect((push().from as number[])[1]).toBeCloseTo(0.8, 12);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Change push arrow');
-    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('push_arrow', 'shape', 'solid');
-    act(() => shape('Fishtail')!.click());
-    expect(push().look).toBe('fishtail');
     expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
       'push_arrow',
       'shape',
@@ -741,10 +740,10 @@ describe('DiagramLayersPanel', () => {
       'shape',
       'straight'
     );
-    expect(state().diagramHistory.past).toHaveLength(past + 3);
+    expect(state().diagramHistory.past).toHaveLength(past + 2);
     // Every other mark has no such choice.
     act(() => row('Valley Fold Arrow').click());
-    expect(shape('Solid')).toBeUndefined();
+    expect(shape('Fishtail')).toBeUndefined();
   });
 
   describe('equal divisions (Revision 2)', () => {

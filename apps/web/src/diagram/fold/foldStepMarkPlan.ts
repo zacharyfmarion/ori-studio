@@ -50,9 +50,10 @@
  *   the engine gives no fold arrow keeps its push, so that no step is left
  *   without one.
  *
- * A sink's push is Kamiya's solid arrow, the Origami House books' "push
- * paper in" (`pushLook`); any other push is Lang's fishtail, as the Fold
- * pane and Annotate's tool draw it.
+ * A sink's push is the Solid Arrow (`solidPush`), as Kamiya pushes a sink
+ * with his solid "push paper in" (owner, 2026-12-17: the Solid Arrow tool's
+ * own arrow, not a look of the push arrow's); any other push is Lang's
+ * fishtail, as the Fold pane and Annotate's tool draw it.
  *
  * Anything else keeps the engine's picture. Every point is in the scene
  * frame of the state the step folds from — the picture's, before it is
@@ -86,7 +87,6 @@ import {
 import type { Point } from '../../lib/geometry';
 import { entirelyPrecreased } from './foldCreaseCoverage';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
-import type { PushArrowLook } from '../../lib/stepDiagram/stepDiagramGeometry';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
 export interface FoldStepRing {
@@ -112,8 +112,8 @@ export interface FoldStepAction extends FoldActionGeometry {
    * ({@link sunkArea}). In the scene frame; none for any other step.
    */
   sunk?: FoldSunkArea;
-  /** How its push is drawn: Kamiya's solid arrow for a sink; unsaid, Lang's fishtail. */
-  pushLook?: PushArrowLook;
+  /** Its push drawn as the Solid Arrow, as a sink's is; unsaid, as Lang's fishtail push arrow. */
+  solidPush?: true;
 }
 
 /** What a step's marks are placed by: its stored operation, and the states either side of it. */
@@ -222,7 +222,7 @@ export function foldStepAction(
       line: null,
       spans: [],
       grip: null,
-      pushLook: 'solid',
+      solidPush: true,
       ...(sunk ? { sunk } : {}),
     };
   }

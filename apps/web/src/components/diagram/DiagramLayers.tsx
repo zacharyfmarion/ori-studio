@@ -520,19 +520,18 @@ function SelectedAnnotation({
         />
       )}
       {annotation.kind === 'push-arrow' && (
-        // A fishtail for every push drawn now, solid for a sink a Fold step brought; straight on one saved before.
+        // A fishtail for every push drawn now; straight on one saved before.
         <SegmentedRow
           label={t('panels:diagram.annotations.pushShape', 'Shape')}
           help={t(
             'panels:diagram.annotations.pushShapeHelp',
-            'Fishtail and Solid are drawn at a fixed size, pointing at the spot pushed. Straight stretches between its ends.'
+            'Fishtail is drawn at a fixed size, pointing at the spot pushed. Straight stretches between its ends.'
           )}
           value={annotation.look ?? 'straight'}
           disabled={!editable}
           options={[
             { id: 'straight', label: t('panels:diagram.annotations.pushStraight', 'Straight') },
             { id: 'fishtail', label: t('panels:diagram.annotations.pushFishtail', 'Fishtail') },
-            { id: 'solid', label: t('panels:diagram.annotations.pushSolid', 'Solid') },
           ]}
           onChange={(shape) =>
             annotations.setPushLook(id, PUSH_ARROW_LOOKS.find((look) => look === shape) ?? null)

@@ -11,9 +11,11 @@
 - Use it wherever a push is drawn: Annotate's Push Arrow tool, Fold's picture
   of a step (flat and 3D), and the steps pulled from Fold into the Diagram.
 - On a sink pulled from Fold, shade the area the sink pushes in with a
-  `shade` mark, as Kato and Kamiya shade a sink's point, and push it with
-  Kamiya's solid black arrow (Zach, 2026-12-16: follow the Origami House and
-  Kamiya books' conventions there).
+  `shade` mark, as Kato and Kamiya shade a sink's point, and push it with a
+  solid black arrow, as Kamiya does (Zach, 2026-12-16: follow the Origami
+  House and Kamiya books' conventions there): the app's own Solid Arrow
+  (Zach, 2026-12-17: one solid arrow in the app, not a look of the push
+  arrow's).
 - A reverse fold pulled from Fold draws no push, as Kamiya draws one (Zach,
   2026-12-16: "follow how kamiya does it"); its line and fold arrow say the
   move. A pulled squash keeps its push, the fishtail, beside its creases and
@@ -46,21 +48,33 @@
 
 ### The solid arrow (sinks)
 
-- Kamiya's "Push paper in" from the key of *Works of Satoshi Kamiya*, which
-  his sink steps use: a filled triangular head on a short, thick, square-tailed
+- Kamiya pushes a sink with the "Push paper in" of the key of *Works of
+  Satoshi Kamiya*: a filled triangular head on a short, thick, square-tailed
   shaft. Measured from the 300 dpi key: 5.6 mm long, head 4.2 mm wide and
-  3.05 mm long, shaft 2.45 mm thick; the Origami House template's push has
-  nearly the same proportions. In ink (`DIAGRAM_SOLID_PUSH_INK`): 17 long, a
-  head 9.2 long and 12.7 wide, a shaft 7.4 wide; 5.6 mm at an annotation's
-  ink. Seven corners, filled with the marks' ink and not stroked, so it prints
-  the size it was measured at.
-- The same fixed-size rules as the fishtail: `to` is the point it pushes, its
-  tip 4 ink (1.3 mm) short of it, as Kamiya's sinks stand off their point.
+  3.05 mm long, shaft 2.45 mm thick.
+- The app already draws that arrow: Annotate's **Solid Arrow** tool (15d), a
+  white arrow that is Narrow, has a Square tail and is filled Black. The
+  first build drew a sink's push as a third look of the push arrow instead
+  (`look: 'solid'`, Kamiya's outline as measured), which left two arrows
+  called Solid in the app. Zach merged them (2026-12-17): a pulled sink lays
+  the Solid Arrow, and the push arrow's Shape is Straight or Fishtail.
+- `sinkArrowOf` lays it pointing the way the engine's push comes, its tip
+  4 ink (1.3 mm) short of the point pushed, as a fishtail's is, and laid
+  straight back from there by `DIAGRAM_SINK_ARROW_INK.length`, 18.4 ink:
+  6.1 mm at a card's frame. A white arrow shorter than its head and a shaft
+  1.5 necks long (21.6 ink for the narrow one) draws the same shape smaller,
+  so this one is drawn at 85%: its head 4.2 mm wide, as Kamiya's is, its
+  shaft 1.8 mm thick against his 2.45, the Solid Arrow's own proportions.
+- From then on it is an ordinary Solid Arrow: Edit Path shapes and lengthens
+  it, and its length is in the picture's units, as any white arrow's is. A
+  picture drawn larger or smaller than its card draws it longer or shorter:
+  5.1 to 6.4 mm across the sinks in the fold files on disk, exported at 60 mm,
+  where the fixed-size solid look was 5.6 mm in every one.
 - Kamiya's key draws the hollow fishtail for "Open up", not for a push, so the
   two looks stay apart in the Origami House convention.
-- Only a sink's push is solid (`pushLook` on the step's action). Every other
-  pulled push, a squash's among them, is the fishtail, as the Fold pane and
-  Annotate's Push Arrow tool lay it.
+- Only a sink's push is the Solid Arrow (`solidPush` on the step's action).
+  Every other pulled push, a squash's among them, is the fishtail, as the Fold
+  pane and Annotate's Push Arrow tool lay it.
 
 ### Reverse folds and squashes pulled from Fold
 
@@ -86,15 +100,16 @@
 
 ### Saved diagrams
 
-- A push arrow's look is `look?: 'fishtail' | 'solid'`. Every push arrow laid
-  from now on has one, written by `createAnnotation` (`fishtail`) or by the
-  Fold pull (`solid` for a sink). One without it — every push arrow saved
-  before — draws as it did: the straight arrow with a V cleft, stretched tail
-  to tip. This is the pattern `constantHead` set for fold arrows. This
-  change's first builds wrote `fishtail: true`; the reader takes that as
-  `look: 'fishtail'`, and nothing writes it.
-- A **Shape** choice in the Layers inspector (Straight / Fishtail / Solid)
-  changes one arrow: the deliberate way to bring an old arrow to a new look.
+- A push arrow's look is `look?: 'fishtail'`. Every push arrow laid from now
+  on has one, written by `createAnnotation` or the Fold pull. One without it —
+  every push arrow saved before — draws as it did: the straight arrow with a
+  V cleft, stretched tail to tip. This is the pattern `constantHead` set for
+  fold arrows. This change's first builds wrote `fishtail: true`; the reader
+  takes that as `look: 'fishtail'`, and nothing writes it. Its earlier builds
+  wrote a sink's push as `look: 'solid'`; the reader makes that the Solid
+  Arrow it is now (`sinkArrowOf`), and nothing writes it either.
+- A **Shape** choice in the Layers inspector (Straight / Fishtail) changes
+  one arrow: the deliberate way to bring an old arrow to the new look.
   Choosing a look lays the tail at that look's length behind the point it
   pushes.
 - An older build reads a push arrow with a look as a newer build's mark and
@@ -107,7 +122,9 @@
   for. A link's status reads the state digests, not the marks, so nothing is
   marked out of date.
 - The narrow white arrow stays sized by the straight push (`DIAGRAM_PUSH_INK`).
-- Proof: `npm run diagram-corpus` reports no step changed.
+- Proof: `npm run diagram-corpus` reports no step changed (saved data,
+  status and paper; it draws no marks), and the 23 saved steps with push
+  arrows in the external corpus draw pixel-identical to `main` (2026-12-17).
 
 ### Fold
 
@@ -138,8 +155,9 @@
   polygon of more than 64 corners, or one that closes no area, is not laid.
 - A pulled open or closed sink draws only its push and its shade (QA,
   2026-12-16): `foldStepAction` drops the engine's line and fold arrow, since
-  the shade's edge is where it sinks and the push says the move, and gives
-  its push Kamiya's solid look (`pushLook`), which `foldStepMarks` lays.
+  the shade's edge is where it sinks and the push says the move, and marks
+  its push for the Solid Arrow (`solidPush`), which `foldStepMarks` lays
+  (`sinkArrowOf`).
   Every other pulled push keeps the fishtail. A sink the engine gives no push
   keeps its line and arrow, so no step loses all its marks. An unsink keeps the engine's picture. The Fold pane is unchanged: it
   has no shade, so its preview keeps the line that shows the depth.
@@ -196,3 +214,7 @@
       kept it); reverse folds stay without one; only a sink's push is solid;
       unit and real-engine tests; the squashes re-rendered against the
       first render
+- [x] One solid arrow (Zach, 2026-12-17): a pulled sink lays Annotate's
+      Solid Arrow (`sinkArrowOf`), not a solid look of the push arrow; Shape
+      is Straight / Fishtail; the earlier builds' `look: 'solid'` reads as the
+      Solid Arrow; i18n; tests; every sink re-rendered before and after

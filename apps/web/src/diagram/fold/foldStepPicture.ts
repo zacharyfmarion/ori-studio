@@ -49,6 +49,7 @@ import {
   MAX_BEHIND_LAYERS,
   MAX_SHADE_CORNERS,
   shadeHasArea,
+  sinkArrowOf,
   withPushLook,
   withShadeCorners,
   type PictureFrame,
@@ -363,10 +364,11 @@ function shadeOn(
  * circled (`foldStepMarkPlan.ts`), and its arrow from the paper it moves to
  * where it lands, dotted from an end under layers (15e), bowed over the
  * paper rather than off it where it can be; a precrease's arrow comes back.
- * A compound fold's push too — Lang's fishtail, or a sink's Kamiya's solid
- * arrow, the Origami House books' "push paper in", its tip where the engine
- * puts it, coming the way the engine's push comes, at its own print size
- * (`withPushLook`) — or its pleat arrow, and a sink's pushed-in paper toned
+ * A compound fold's push too — Lang's fishtail (`withPushLook`), or for a
+ * sink the Solid Arrow (`sinkArrowOf`), as Kamiya pushes a sink with his
+ * solid "push paper in" — its tip where the engine puts it, coming the way
+ * the engine's push comes, at its own print size — or its pleat arrow, and a
+ * sink's pushed-in paper toned
  * in Auto's colour (`sunkArea`), first, as a shade is painted under every
  * other mark. Which of them a step keeps is the plan's
  * (`foldStepMarkPlan.ts`): a sink only its tone and its push, a reverse fold
@@ -462,7 +464,8 @@ export function foldStepMarks(
     );
   }
   if (action.push) {
-    // Laid at its own length however near the engine's tail is to its tip, as long as it points a way.
+    // Laid at its own length however near the engine's tail is to its tip, as long as it points a way: Lang's
+    // fishtail, or a sink's Solid Arrow.
     const push = createAnnotation(
       'push-arrow',
       toPicture(action.push.at),
@@ -470,7 +473,8 @@ export function foldStepMarks(
       frame,
       newId
     );
-    marks.push(withPushLook(push, action.pushLook ?? 'fishtail'));
+    const drawn = action.solidPush ? sinkArrowOf(push) : withPushLook(push, 'fishtail');
+    if (drawn) marks.push(drawn);
   }
   if (action.pleat) {
     const kinks = Math.min(5, Math.max(1, Math.round(action.pleat.kinks))) as DiagramPleatKinks;

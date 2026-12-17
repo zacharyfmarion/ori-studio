@@ -432,8 +432,8 @@ export type DiagramMarkStyleOption =
   | 'constant_head'
   | 'shape';
 
-/** A push arrow's Shape: the straight arrow, Lang's fishtail, or Kamiya's solid arrow. */
-export type DiagramPushShapeName = 'straight' | 'fishtail' | 'solid';
+/** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
+export type DiagramPushShapeName = 'straight' | 'fishtail';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';

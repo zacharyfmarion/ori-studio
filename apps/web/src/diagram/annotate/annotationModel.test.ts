@@ -65,6 +65,8 @@ import {
   RIGHT_ANGLE_DIAGONAL,
   SOLID_ARROW_LOOK,
   isSolidArrow,
+  sinkArrowOf,
+  straightPath,
   withConstantHead,
   withPushLook,
   PUSH_REACH,
@@ -114,8 +116,8 @@ import {
   type PicturePoint,
 } from './annotationModel';
 import { divisionsShape } from '../../lib/stepDiagram/stepDiagramGeometry';
-import { DIAGRAM_DIVISIONS_INK } from '../../lib/stepDiagram/diagramInk';
-import { ANNOTATION_INK_MM } from './canvasInk';
+import { DIAGRAM_DIVISIONS_INK, DIAGRAM_SINK_ARROW_INK } from '../../lib/stepDiagram/diagramInk';
+import { ANNOTATION_INK_MM, INK_UNITS } from './canvasInk';
 
 const SQUARE = { width: 1, height: 1 };
 const id = () => 'annotation-1';
@@ -199,7 +201,7 @@ describe('an arrow whose head keeps its size however short it is', () => {
   });
 });
 
-describe('a push arrow drawn as Lang’s fishtail or Kamiya’s solid arrow', () => {
+describe('a push arrow drawn as Lang’s fishtail', () => {
   const apart = (a: readonly number[], b: readonly number[]) =>
     Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
   /** How far `p` lies off the line through `a` and `b`. */
@@ -235,10 +237,6 @@ describe('a push arrow drawn as Lang’s fishtail or Kamiya’s solid arrow', ()
     expect(turned.to).toEqual(push.to);
     expect(turned.from[0]).toBeCloseTo(0.6, 12);
     expect(turned.from[1]).toBeCloseTo(0.5 - PUSH_REACH.fishtail, 12);
-    // A solid push turns about its tip at its own length.
-    const solid = withPushLook(push, 'solid');
-    const swung = moveAnnotationEnd(solid, 'from', [0.6, 0.1]);
-    expect(swung.from[1]).toBeCloseTo(0.5 - PUSH_REACH.solid, 12);
     // A straight push saved before it keeps its ends as it always did.
     const straight: KnownDiagramAnnotation = {
       id: 'p',
@@ -249,7 +247,7 @@ describe('a push arrow drawn as Lang’s fishtail or Kamiya’s solid arrow', ()
     expect(moveAnnotationEnd(straight, 'from', [0.3, 0.4]).from).toEqual([0.3, 0.4]);
   });
 
-  it('is changed only when asked, on a push arrow and no other mark, each look at its own length', () => {
+  it('is changed only when asked, on a push arrow and no other mark, at its own length', () => {
     const straight: KnownDiagramAnnotation = {
       id: 'p',
       kind: 'push-arrow',
@@ -260,28 +258,25 @@ describe('a push arrow drawn as Lang’s fishtail or Kamiya’s solid arrow', ()
     expect(fishtail.look).toBe('fishtail');
     expect(fishtail.to).toEqual(straight.to);
     expect(apart(fishtail.from, fishtail.to)).toBeCloseTo(PUSH_REACH.fishtail, 12);
-    // Solid pushes the same point, its tail laid at its own length the same way.
-    const solid = withPushLook(fishtail, 'solid');
-    expect(solid.look).toBe('solid');
-    expect(solid.to).toEqual(straight.to);
-    expect(apart(solid.from, solid.to)).toBeCloseTo(PUSH_REACH.solid, 12);
-    expect(off(solid.from, straight.from, straight.to)).toBeCloseTo(0, 12);
-    const back = withPushLook(solid, null);
+    // Its tail laid the way the straight arrow pointed.
+    expect(off(fishtail.from, straight.from, straight.to)).toBeCloseTo(0, 12);
+    const back = withPushLook(fishtail, null);
     expect(Object.hasOwn(back, 'look')).toBe(false);
-    expect(back.from).toEqual(solid.from);
+    expect(back.from).toEqual(fishtail.from);
     const valley = createAnnotation('valley-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
-    expect(Object.hasOwn(withPushLook(valley, 'solid'), 'look')).toBe(false);
+    expect(Object.hasOwn(withPushLook(valley, 'fishtail'), 'look')).toBe(false);
   });
 
   it('is written only as a look this build draws, and only on a push arrow', () => {
     const push = createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
     expect(cleanAnnotation(push)).toBe(push);
-    const solid = withPushLook(push, 'solid');
-    expect(cleanAnnotation(solid)).toBe(solid);
     const pleat = createAnnotation('pleat-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
-    expect(Object.hasOwn(cleanAnnotation({ ...pleat, look: 'solid' }), 'look')).toBe(false);
-    const unsure = { ...push, look: 'hollow' } as unknown as KnownDiagramAnnotation;
-    expect(Object.hasOwn(cleanAnnotation(unsure), 'look')).toBe(false);
+    expect(Object.hasOwn(cleanAnnotation({ ...pleat, look: 'fishtail' }), 'look')).toBe(false);
+    // Nor the solid look a sink's push once had: a sink is pushed with a Solid Arrow now.
+    for (const look of ['hollow', 'solid']) {
+      const unsure = { ...push, look } as unknown as KnownDiagramAnnotation;
+      expect(Object.hasOwn(cleanAnnotation(unsure), 'look')).toBe(false);
+    }
   });
 
   it('is kept by a carry, which changes where it is, not its look', () => {
@@ -303,12 +298,35 @@ describe('a push arrow drawn as Lang’s fishtail or Kamiya’s solid arrow', ()
     expect(x).toBeCloseTo(0.6 - PUSH_REACH.fishtail, 12);
     expect(y).toBeCloseTo(0.5, 12);
     expect(annotationEndPoint(far, 'to')).toEqual([0.6, 0.5]);
-    expect(annotationEndPoint({ ...far, look: 'solid' }, 'from')[0]).toBeCloseTo(
-      0.6 - PUSH_REACH.solid,
-      12
-    );
     const { look: _straight, ...straight } = far;
     expect(annotationEndPoint(straight, 'from')).toEqual([0.1, 0.5]);
+  });
+
+  it('is made the Solid Arrow a sink is pushed with: its tip stood off the point it pushes, laid its own length back', () => {
+    const push: KnownDiagramAnnotation = {
+      id: 'p',
+      kind: 'push-arrow',
+      from: [0.6, 0.1],
+      to: [0.6, 0.5],
+      look: 'fishtail',
+      imported: 'untouched',
+    };
+    const arrow = sinkArrowOf(push)!;
+    expect(arrow.kind).toBe('white-arrow');
+    expect(isSolidArrow(arrow)).toBe(true);
+    expect(arrow).toMatchObject({ id: 'p', imported: 'untouched', ...SOLID_ARROW_LOOK });
+    expect(Object.hasOwn(arrow, 'look')).toBe(false);
+    // Pointing the way the push did, its tip the stand-off short of the point, its tail its length behind.
+    const { length, standoff } = DIAGRAM_SINK_ARROW_INK;
+    expect(arrow.to[0]).toBeCloseTo(0.6, 12);
+    expect(arrow.to[1]).toBeCloseTo(0.5 - standoff * INK_UNITS, 12);
+    expect(arrow.from[0]).toBeCloseTo(0.6, 12);
+    expect(arrow.from[1]).toBeCloseTo(0.5 - (standoff + length) * INK_UNITS, 12);
+    // Laid straight, an ordinary Solid Arrow that Edit Path shapes, as this build writes one.
+    expect(arrow.path).toEqual(straightPath(arrow.from, arrow.to));
+    expect(cleanAnnotation(arrow)).toEqual(arrow);
+    // Its ends together, it points no way.
+    expect(sinkArrowOf({ ...push, from: push.to })).toBeNull();
   });
 });
 

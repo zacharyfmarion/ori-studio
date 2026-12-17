@@ -11,7 +11,6 @@ import {
   DIAGRAM_STAR_INK,
   DIAGRAM_EYE_INK,
   DIAGRAM_FISHTAIL_PUSH_INK,
-  DIAGRAM_SOLID_PUSH_INK,
   REFERENCES_VIEW_MARKS,
 } from './diagramInk';
 import {
@@ -45,10 +44,7 @@ import {
   fishtailPushOutline,
   fishtailPushSize,
   pushArrowDrawn,
-  pushArrowFilled,
   pushArrowShape,
-  solidPushOutline,
-  solidPushSize,
   dashRulerAlong,
   dashZeroOf,
   divisionsDrawn,
@@ -1408,45 +1404,6 @@ describe('the Diagram’s glyphs', () => {
     const outline = pushArrowShape({ x: 0, y: 49 }, { x: 0, y: 50 }, 1, 'fishtail')!;
     expect(Math.max(...outline.map((p) => p.y))).toBeCloseTo(50 - standoff, 9);
     expect(pushArrowShape({ x: 3, y: 3 }, { x: 3, y: 3 }, 1, 'fishtail')).toBeNull();
-  });
-
-  it('outlines Kamiya’s solid push at its own length: a triangular head on a square-tailed shaft, pointing the way it runs', () => {
-    const { length, head, headHalf, shaftHalf } = DIAGRAM_SOLID_PUSH_INK;
-    const outline = solidPushOutline({ x: -500, y: 0 }, { x: 100, y: 0 }, solidPushSize(1))!;
-    expect(outline).toHaveLength(7);
-    close(outline[0]!, { x: 100, y: 0 });
-    // The head's barbs, then the shaft's square tail, its own length back.
-    close(outline[1]!, { x: 100 - head, y: headHalf });
-    close(outline[2]!, { x: 100 - head, y: shaftHalf });
-    close(outline[3]!, { x: 100 - length, y: shaftHalf });
-    close(outline[4]!, { x: 100 - length, y: -shaftHalf });
-    close(outline[6]!, { x: 100 - head, y: -headHalf });
-    // Kamiya's key: the head about three quarters as wide as the arrow is long, the shaft a little over half the head.
-    expect((2 * headHalf) / length).toBeCloseTo(0.75, 1);
-    expect(shaftHalf / headHalf).toBeCloseTo(0.58, 1);
-    const down = solidPushOutline({ x: 0, y: 0 }, { x: 0, y: 50 }, solidPushSize(1))!;
-    close(down[0]!, { x: 0, y: 50 });
-    expect(Math.min(...down.map((p) => p.y))).toBeCloseTo(50 - length, 9);
-    expect(solidPushOutline({ x: 1, y: 1 }, { x: 1, y: 1 }, solidPushSize(1))).toBeNull();
-  });
-
-  it('draws a solid push filled at its own size, its tip stood off the point it pushes, beside an arrowhead the view enlarges', () => {
-    const { length, standoff } = DIAGRAM_SOLID_PUSH_INK;
-    const print = createOverlayProjector(IDENTITY_VIEW, 2);
-    const solid = pushArrowDrawn([0, 0], [300, 0], print, 'solid')!;
-    close(solid[0]!, { x: 300 - 2 * standoff, y: 0 });
-    expect(Math.min(...solid.map((p) => p.x))).toBeCloseTo(300 - 2 * (length + standoff), 9);
-    const larger = createOverlayProjector(IDENTITY_VIEW, 2, DIAGRAM_LINE_INK, {
-      ...DIAGRAM_MARKS,
-      arrowheadLength: DIAGRAM_MARKS.arrowheadLength * 1.5,
-    });
-    const enlarged = pushArrowDrawn([0, 0], [300, 0], larger, 'solid')!;
-    close(enlarged[0]!, { x: 300 - 3 * standoff, y: 0 });
-    // Filled with the ink and not stroked; the fishtail and the straight arrow are hollow.
-    expect(pushArrowFilled('solid')).toBe(true);
-    expect(pushArrowFilled('fishtail')).toBe(false);
-    expect(pushArrowFilled(undefined)).toBe(false);
-    expect(pushArrowShape({ x: 3, y: 3 }, { x: 3, y: 3 }, 1, 'solid')).toBeNull();
   });
 
   it('draws the rotate glyph as two arrows going the way the model turns', () => {

@@ -230,10 +230,10 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         child: squash.child,
       });
       expect(placed.grip).toEqual(squash.action.grip);
-      // The engine pushes it, and the push stays, drawn as the Fold pane draws one: only a sink's is solid.
+      // The engine pushes it, and the push stays, drawn as the Fold pane draws one: only a sink's is the Solid Arrow.
       expect(squash.action.push).toBeDefined();
       expect(placed.push).toEqual(squash.action.push);
-      expect(Object.hasOwn(placed, 'pushLook')).toBe(false);
+      expect(Object.hasOwn(placed, 'solidPush')).toBe(false);
       expect(placed.spans.every((span) => !span.hidden)).toBe(true);
       // That line is the top layer's crease, its front outside the fold: a mountain as the viewer sees it. The
       // lower layer's, a valley, lies under it there, so it is not drawn.

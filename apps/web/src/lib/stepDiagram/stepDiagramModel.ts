@@ -151,10 +151,10 @@ export type StepDiagramPrimitive =
   /**
    * Push here — a squash, a sink, a reverse fold's push — at `to`. With a
    * `look`, a glyph of a fixed print size pointing the way `from` → `to`
-   * runs, its tip stood off `to`: Lang's hollow fishtail, or Kamiya's solid
-   * arrow (`pushArrowShape`); without one, the hollow straight arrow with a
-   * cleft tail, from `from` to its tip on `to`, that every push was before
-   * the choice. Its size is the drawing's.
+   * runs, its tip stood off `to`: Lang's hollow fishtail (`pushArrowShape`);
+   * without one, the hollow straight arrow with a cleft tail, from `from` to
+   * its tip on `to`, that every push was before the choice. Its size is the
+   * drawing's.
    */
   | {
       kind: 'push-arrow';

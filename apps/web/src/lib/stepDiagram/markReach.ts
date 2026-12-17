@@ -22,7 +22,6 @@ import {
   pleatArrowDrawn,
   polylineMitres,
   pushArrowDrawn,
-  pushArrowFilled,
   pushArrowMiterLimit,
   rightAngleDrawn,
   rightAngleReach,
@@ -181,14 +180,12 @@ export function markReach(
       break;
     }
     case 'push-arrow': {
-      // Its outline's corners, mitred as its stroke mitres them; a solid arrow is not stroked.
+      // Its outline's corners, mitred as its stroke mitres them.
       const { look } = primitive;
       const outline = pushArrowDrawn(primitive.from, primitive.to, project, look);
       if (!outline) break;
-      const reach = pushArrowFilled(look)
-        ? outline
-        : strokedOutlinePoints(outline, pen, pushArrowMiterLimit(look));
-      for (const { x, y } of reach) take(x, y, 0);
+      for (const { x, y } of strokedOutlinePoints(outline, pen, pushArrowMiterLimit(look)))
+        take(x, y, 0);
       break;
     }
     case 'white-arrow': {

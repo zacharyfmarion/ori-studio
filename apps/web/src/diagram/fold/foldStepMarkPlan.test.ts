@@ -212,8 +212,8 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     expect(placed.spans.some((span) => span.hidden)).toBe(false);
     expect(placed.grip).toEqual(action.grip);
     expect(placed.push).toEqual(action.push);
-    // Its push drawn as the Fold pane draws one: only a sink's is solid.
-    expect(Object.hasOwn(placed, 'pushLook')).toBe(false);
+    // Its push drawn as the Fold pane draws one: only a sink's is the Solid Arrow.
+    expect(Object.hasOwn(placed, 'solidPush')).toBe(false);
   }
 
   it('draws every crease a squash folds, each in its letter, in either form, and keeps the engine’s arrow and push', () => {
