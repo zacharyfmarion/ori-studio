@@ -1365,7 +1365,11 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
   };
 
   beforeEach(() => {
-    useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotatePushShape: 'fishtail',
+    });
     marksDrawn.count = 0;
   });
 
@@ -1486,6 +1490,20 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
       'none',
       'none',
       'none',
+    ]);
+  });
+
+  it('draws a push in the tool hint’s Shape: Straight from where the drag began to where it ended, counted by its shape', () => {
+    useSettingsStore.setState({ diagramAnnotatePushShape: 'straight' });
+    drawn([], 'push-arrow');
+    drag(at(0.308, 0.394), at(0.594, 0.406));
+    rerender();
+    expect(last().kind).toBe('push-arrow');
+    expect(Object.hasOwn(last(), 'look')).toBe(false);
+    expect(last().from).toEqual([expect.closeTo(0.308, 6), expect.closeTo(0.394, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.594, 6), expect.closeTo(0.406, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['push_arrow', 'none', { shape: 'straight' }],
     ]);
   });
 

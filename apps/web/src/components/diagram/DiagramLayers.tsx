@@ -22,7 +22,10 @@ import {
   LABEL_MAX_LENGTH,
   PLEAT_KINKS,
   pleatKinks,
+  pushShapeOf,
 } from '../../diagram/annotate/annotationModel';
+import { pushShapeLabel } from '../../diagram/annotate/annotateTools';
+import { isPushShape, PUSH_SHAPES, pushLookFor } from '../../diagram/annotate/pushShape';
 import { layerNames } from '../../diagram/annotate/layerNames';
 import { useFieldFocusRequest } from '../../diagram/annotate/useFieldFocusRequest';
 import { useStepAnnotations } from '../../diagram/annotate/useStepAnnotations';
@@ -38,13 +41,17 @@ import { areaStatus } from '../../diagram/zoom/areaStatus';
 import { frameSubtitle } from '../../diagram/zoom/zoomActions';
 import { ZOOM_FRAME_ID, zoomShapeOf } from '../../diagram/zoom/zoomModel';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { PUSH_ARROW_LOOKS } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { shortcutLabelForAction } from '../../keyboard/shortcuts';
 import { useShortcutResolution } from '../../store/shortcutStore';
 import { FieldRow, NumberRow, SegmentedRow, TextAreaRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { DiagramAnnotationGlyph, EnlargeGlyph, SolidArrowGlyph } from './DiagramAnnotateToolGlyph';
+import {
+  DiagramAnnotationGlyph,
+  EnlargeGlyph,
+  PushShapeGlyph,
+  SolidArrowGlyph,
+} from './DiagramAnnotateToolGlyph';
 import { DiagramAnnotationIconVerb, DiagramAnnotationToolbar } from './DiagramAnnotationToolbar';
 import { DiagramBehindControls } from './DiagramBehindControls';
 import { DiagramCardMarksNotice } from './DiagramCardMarksNotice';
@@ -291,6 +298,7 @@ function AnnotationRow({
             kind={annotation.kind}
             color={annotation.color}
             fill={annotation.fill}
+            pushShape={pushShapeOf(annotation)}
           />
         )
       }
@@ -520,21 +528,22 @@ function SelectedAnnotation({
         />
       )}
       {annotation.kind === 'push-arrow' && (
-        // A fishtail for every push drawn now; straight on one saved before.
+        // The shape the tool hint's Shape laid it in; straight on one saved before the fishtail. Each the push it draws.
         <SegmentedRow
           label={t('panels:diagram.annotations.pushShape', 'Shape')}
           help={t(
             'panels:diagram.annotations.pushShapeHelp',
             'Fishtail is drawn at a fixed size, pointing at the spot pushed. Straight stretches between its ends.'
           )}
-          value={annotation.look ?? 'straight'}
+          value={pushShapeOf(annotation)}
           disabled={!editable}
-          options={[
-            { id: 'straight', label: t('panels:diagram.annotations.pushStraight', 'Straight') },
-            { id: 'fishtail', label: t('panels:diagram.annotations.pushFishtail', 'Fishtail') },
-          ]}
+          options={PUSH_SHAPES.map((shape) => ({
+            id: shape,
+            label: pushShapeLabel(t, shape),
+            icon: <PushShapeGlyph shape={shape} />,
+          }))}
           onChange={(shape) =>
-            annotations.setPushLook(id, PUSH_ARROW_LOOKS.find((look) => look === shape) ?? null)
+            annotations.setPushLook(id, isPushShape(shape) ? pushLookFor(shape) : null)
           }
         />
       )}

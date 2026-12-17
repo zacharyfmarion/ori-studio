@@ -112,6 +112,15 @@
   one arrow: the deliberate way to bring an old arrow to the new look.
   Choosing a look lays the tail at that look's length behind the point it
   pushes.
+- The Push Arrow tool's window offers the same **Shape** (Zach, 2026-12-17:
+  most people will use one shape throughout). It is a preference
+  (`diagramAnnotatePushShape`, kept in local storage like the Star tool's
+  fill): Fishtail until Straight is chosen, then Straight for every push the
+  tool lays, stretched along the drag with no look. Each option shows the
+  arrow it draws, in the window, the Layers row and the rail's tool icon;
+  the Layers list shows each push in its own shape. `diagram annotation
+  added` counts a push by its `shape`. Pushes pulled from Fold stay
+  fishtails whatever the preference.
 - An older build reads a push arrow with a look as a newer build's mark and
   carries it verbatim (the file's rule for an unknown field); a look this
   build does not know is carried the same way.
@@ -171,7 +180,13 @@
   `annotationPrimitives.tsx`, `annotationHit.ts`, `useStepAnnotations.ts`
 - `apps/web/src/diagram/document/`: `diagramDocument.ts`, `diagramFile.ts`
 - `apps/web/src/components/diagram/`: `DiagramLayers.tsx`,
-  `DiagramAnnotateToolGlyph.tsx`, `DiagramAnnotateCanvas.tsx`
+  `DiagramAnnotateToolGlyph.tsx`, `DiagramAnnotateCanvas.tsx`,
+  `DiagramPushShapeControl.tsx` (new), `DiagramAnnotateToolParameters.tsx`,
+  `DiagramAnnotateRail.tsx`
+- `apps/web/src/diagram/annotate/pushShape.ts` (new), `annotateTools.ts`,
+  `annotateToolParameters.ts`, `useAnnotateCanvas.ts`,
+  `annotationEventKind.ts`; `apps/web/src/store/settingsStore.ts`,
+  `apps/web/src/lib/storage.ts`
 - `apps/web/src/components/fold/canvas/FoldActionLayer.tsx`
 - `apps/web/src/diagram/fold/`: `foldStepPicture.ts`, `foldStepMarkPlan.ts`,
   `foldRunCapture.ts`, `foldSunkArea.ts` (new)
@@ -218,3 +233,8 @@
       Solid Arrow (`sinkArrowOf`), not a solid look of the push arrow; Shape
       is Straight / Fishtail; the earlier builds' `look: 'solid'` reads as the
       Solid Arrow; i18n; tests; every sink re-rendered before and after
+- [x] Shape in the Push Arrow tool's window, remembered (Zach, 2026-12-17):
+      a preference kept in local storage, Fishtail until Straight is
+      chosen; icons beside the words in the window and the Layers row, the
+      rail's icon and the list's in the push's shape; `shape` on
+      `diagram annotation added`; i18n; tests

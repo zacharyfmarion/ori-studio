@@ -10,6 +10,7 @@
  * Pure: no DOM, no store, no React.
  */
 import type { CircleDrawingMode } from './circleDrawing';
+import { pushLookFor, type DiagramPushShape } from './pushShape';
 import { flattenPath, type Cubic } from '../../lib/cubicBezier';
 import { snapAngle, TRANSFORM_ROTATION_SNAP_RADIANS } from '../../lib/transformBox';
 import { graphemesOf } from '../../lib/paper/textWrap';
@@ -1437,6 +1438,13 @@ export function pushLookOf(
   return annotation.kind === 'push-arrow' && annotation.look ? annotation.look : null;
 }
 
+/** A push arrow's shape: its look, or straight for one without, as every push saved before has. */
+export function pushShapeOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
+): DiagramPushShape {
+  return pushLookOf(annotation) ?? 'straight';
+}
+
 /**
  * The tail of a push drawn as `look`, laid its {@link PUSH_REACH} behind
  * `pushed`, the point it pushes, the way `toward` lies from it, within reach;
@@ -1959,6 +1967,7 @@ export function bendAwayFrom(from: PicturePoint, to: PicturePoint, point: Pictur
  * picture ({@link closeUpBeside}). A fold or pleat arrow keeps its head's
  * size however short it is ({@link carriesConstantHead}): every arrow laid
  * from now on, where one saved before the choice shrinks its head as it did.
+ * A push arrow is drawn in `pushShape`, the tool window's Shape.
  */
 export function createAnnotation(
   kind: DiagramAnnotationKind,
@@ -1967,7 +1976,8 @@ export function createAnnotation(
   frame: PictureFrame,
   newId: DiagramIdFactory = randomDiagramId,
   calloutText: string = NEW_CALLOUT_TEXT,
-  circleMode: CircleDrawingMode = 'bounds'
+  circleMode: CircleDrawingMode = 'bounds',
+  pushShape: DiagramPushShape = 'fishtail'
 ): KnownDiagramAnnotation {
   const id = newId('annotation');
   if (isCornerKind(kind)) {
@@ -2040,12 +2050,15 @@ export function createAnnotation(
   // A white arrow is laid straight, to be shaped with Edit Path, in the template's look.
   if (isAlwaysPath(kind))
     return { ...withPath(annotation, straightPath(from, to)), ...DEFAULT_WHITE_ARROW };
-  // A push is Lang's fishtail, its tip where the drag ended and its tail its
-  // length back toward where it began. A drag too short to say which way it
-  // points stays as short as it was, and is none (`isDegenerate`), as any arrow's.
+  // A fishtail push has its tip where the drag ended and its tail its length
+  // back toward where it began; a straight one runs from where it began. A
+  // drag too short to say which way it points stays as short as it was, and
+  // is none (`isDegenerate`), as any arrow's.
   if (kind === 'push-arrow') {
+    const look = pushLookFor(pushShape);
+    if (!look) return annotation;
     const pointed = Math.hypot(to[0] - from[0], to[1] - from[1]) >= MIN_ANNOTATION_LENGTH;
-    return pointed ? withPushLook(annotation, 'fishtail') : { ...annotation, look: 'fishtail' };
+    return pointed ? withPushLook(annotation, look) : { ...annotation, look };
   }
   const laid = withConstantHead(annotation, true);
   return isArrowKind(kind) ? { ...laid, bend: defaultBend(from, to, frame) } : laid;

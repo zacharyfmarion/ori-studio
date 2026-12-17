@@ -70,6 +70,7 @@ import {
   withConstantHead,
   withPushLook,
   PUSH_REACH,
+  pushShapeOf,
   annotationEndPoint,
   withWhiteArrowLook,
   rightAngleAt,
@@ -225,6 +226,24 @@ describe('a push arrow drawn as Lang’s fishtail', () => {
         MIN_ANNOTATION_LENGTH
       )
     ).toBe(true);
+  });
+
+  it('is drawn straight where the tool’s Shape is Straight: from where the drag began to where it ended, as every push was', () => {
+    const push = createAnnotation(
+      'push-arrow',
+      [0.2, 0.3],
+      [0.6, 0.5],
+      SQUARE,
+      id,
+      undefined,
+      undefined,
+      'straight'
+    );
+    expect(push).toEqual({ id: push.id, kind: 'push-arrow', from: [0.2, 0.3], to: [0.6, 0.5] });
+    expect(pushShapeOf(push)).toBe('straight');
+    expect(pushShapeOf(createAnnotation('push-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id))).toBe(
+      'fishtail'
+    );
   });
 
   it('moves whole by its tip, and turns about its tip by its tail, its length kept', () => {

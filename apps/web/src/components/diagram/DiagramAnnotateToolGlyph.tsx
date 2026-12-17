@@ -23,6 +23,7 @@ import {
 } from '../../diagram/annotate/annotateTools';
 import { lineKindOf, type DiagramLineType } from '../../diagram/annotate/lineTypes';
 import type { DiagramStarFill } from '../../diagram/annotate/starFill';
+import type { DiagramPushShape } from '../../diagram/annotate/pushShape';
 import type {
   DiagramAnnotationKind,
   DiagramZoomShape,
@@ -41,14 +42,17 @@ const LINE_DASH: Readonly<Record<DiagramLineType, string | undefined>> = {
 /** The shaft every fold arrow's icon shares: a 60° arc, left to right. */
 const ARC = 'M3 14 A10.5 10.5 0 0 1 15.2 8.4';
 
-/** The push tool's icon: the fishtail it lays, 15 long, pointing right. */
-const PUSH_ICON = polygonPathData(
-  fishtailPushOutline(
-    { x: 2.5, y: 10 },
-    { x: 17.5, y: 10 },
-    fishtailPushSize(15 / DIAGRAM_FISHTAIL_PUSH_INK.length)
-  ) ?? []
-);
+/** Each push shape's icon, 15 long, pointing right: Lang's fishtail, and the straight arrow every push was before it. */
+const PUSH_ICON: Readonly<Record<DiagramPushShape, string>> = {
+  fishtail: polygonPathData(
+    fishtailPushOutline(
+      { x: 2.5, y: 10 },
+      { x: 17.5, y: 10 },
+      fishtailPushSize(15 / DIAGRAM_FISHTAIL_PUSH_INK.length)
+    ) ?? []
+  ),
+  straight: 'M2.5 7.5 L10 7.5 L10 4 L17.5 10 L10 16 L10 12.5 L2.5 12.5 L5 10 Z',
+};
 
 /** One stroke, in the rail's ink or a colour of its own, for an icon drawn here. */
 function Glyph({ children, color }: { children: React.ReactNode; color?: string }) {
@@ -78,12 +82,15 @@ export function DiagramAnnotateToolGlyph({
   tool,
   lineType,
   starFill = 'black',
+  pushShape = 'fishtail',
 }: {
   tool: AnnotateTool;
   /** The type the Line tool draws in. */
   lineType: DiagramLineType;
   /** The fill the Star tool lays (Revision 3): its icon is the star it lays, as the Line tool's is its line. */
   starFill?: DiagramStarFill;
+  /** The shape the Push Arrow tool draws in: its icon is the push it lays. */
+  pushShape?: DiagramPushShape;
 }): ReactElement {
   if (tool === null) return <MousePointer2 size={17} aria-hidden="true" />;
   if (tool === EDIT_PATH) return <SplinePointer size={17} aria-hidden="true" />;
@@ -100,6 +107,7 @@ export function DiagramAnnotateToolGlyph({
   if (tool === ENLARGE) return <EnlargeGlyph shape="circle" />;
   if (tool === ENLARGE_FRAME) return <EnlargeGlyph shape="rounded" />;
   if (tool === 'star') return <StarGlyph fill={starFill} />;
+  if (tool === 'push-arrow') return <PushShapeGlyph shape={pushShape} />;
   return <DiagramAnnotationGlyph kind={tool === LINE_TOOL ? lineKindOf(lineType) : tool} />;
 }
 
@@ -121,6 +129,20 @@ export function StarGlyph({ fill }: { fill: DiagramStarFill }): ReactElement {
         strokeLinejoin="miter"
         data-glyph-fill={fill}
       />
+    </Glyph>
+  );
+}
+
+/**
+ * A push arrow's icon, in its shape: Lang's fishtail, its tail's points
+ * bevelled at this size, or the straight arrow. The Push Arrow tool's in the
+ * shape it lays, the tool hint’s Shape's and the Layers row's two options,
+ * and the list's for a push in its own shape.
+ */
+export function PushShapeGlyph({ shape }: { shape: DiagramPushShape }): ReactElement {
+  return (
+    <Glyph>
+      <path d={PUSH_ICON[shape]} strokeLinejoin="miter" data-glyph-shape={shape} />
     </Glyph>
   );
 }
@@ -178,11 +200,14 @@ export function DiagramAnnotationGlyph({
   kind,
   color,
   fill,
+  pushShape,
 }: {
   kind: DiagramAnnotationKind;
   color?: string;
   /** A star's own fill (Revision 3); unsaid, an outline, as a star with none is. */
   fill?: DiagramStarFill;
+  /** A push arrow's own shape; unsaid, straight, as a push with no look is. */
+  pushShape?: DiagramPushShape;
 }): ReactElement {
   switch (kind) {
     case 'valley-arrow':
@@ -217,12 +242,7 @@ export function DiagramAnnotationGlyph({
         </Glyph>
       );
     case 'push-arrow':
-      // Lang's fishtail, as the tool lays it; its tail's points bevelled at this size.
-      return (
-        <Glyph>
-          <path d={PUSH_ICON} strokeLinejoin="miter" />
-        </Glyph>
-      );
+      return <PushShapeGlyph shape={pushShape ?? 'straight'} />;
     case 'white-arrow':
       // Hollow, curving up into a straight-backed head from a pointed tail: a new one's look.
       return (

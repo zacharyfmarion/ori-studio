@@ -719,10 +719,17 @@ describe('DiagramLayersPanel', () => {
     expect(shape('Straight')!.getAttribute('aria-pressed')).toBe('true');
     // No Solid: a sink is pushed with a Solid Arrow, which is no push arrow.
     expect(shape('Solid')).toBeUndefined();
+    // Each option drawn as the push it lays, and the list's glyph the push's own shape.
+    const glyphShape = (element: Element) =>
+      element.querySelector('[data-glyph-shape]')!.getAttribute('data-glyph-shape');
+    expect(glyphShape(shape('Straight')!)).toBe('straight');
+    expect(glyphShape(shape('Fishtail')!)).toBe('fishtail');
+    expect(glyphShape(row('Push Arrow'))).toBe('straight');
     tracked.trackDiagramMarkStyled.mockClear();
     const past = state().diagramHistory.past.length;
     act(() => shape('Fishtail')!.click());
     expect(push().look).toBe('fishtail');
+    expect(glyphShape(row('Push Arrow'))).toBe('fishtail');
     // Its tip kept, its tail laid its own length behind it, the way it pointed.
     expect(push().to).toEqual([0.4, 0.8]);
     expect((push().from as number[])[1]).toBeCloseTo(0.8, 12);
