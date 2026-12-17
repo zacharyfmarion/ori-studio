@@ -28,7 +28,12 @@
 //!   its fixes. A landing that the 3D gate or the motion refuses keeps its
 //!   refusal; one refused for an order the paper does not take
 //!   ([`order_refused`]) is a tuck no order fits (`tuck_infeasible`, naming
-//!   the conflict's faces). Both offer the targets whose tuck lands.
+//!   the conflict's faces). Both offer the targets whose tuck lands. A
+//!   block that hinges on a crease already folded flat, which the turn
+//!   takes on past flat, is completed all the same, that crease unfolded
+//!   as flat paper's tuck toggles it: a target no order fits is flat
+//!   paper's `tuck_infeasible`, and every order the completion gives is
+//!   refused as the hinge folding past flat (`folds_past_flat`).
 //!
 //! On a flat parent read in 3D, Π holds every face and nothing leaves it,
 //! so each step is flat paper's, and a tuck lands flat paper's state.
@@ -308,6 +313,12 @@ struct Opened<'p, 'a> {
     split: Split,
     /// The hinges' room the way the turn goes.
     extent: u32,
+    /// A crease folded flat that the turn takes on past flat, turned
+    /// unfolded for the completion (`land::Split::turn_completing`): the
+    /// refusal every order meets as it lands. That hinge leaves no room
+    /// (`extent` is 0), so the motion meets no paper short of the limit:
+    /// the refusal is the hinge's own.
+    past_flat: Option<SpatialRefused>,
     child: SpatialParts,
     turned: Turned,
     open: Open,
@@ -322,7 +333,10 @@ impl<'p, 'a> PlanePrepared<'p, 'a> {
     /// its tuck's sides read toward the parent's plane `tuck_plane`: split,
     /// its hinges turned, landed up to the order (`land::Split::open`). A
     /// turn past the hinges' own limit is refused where the motion meets
-    /// paper there, as the fold refuses it.
+    /// paper there, as the fold refuses it; but a crease folded flat that
+    /// the turn takes on past flat lands unfolded, as flat paper's tuck
+    /// toggles it, so that the completion says first whether any order
+    /// fits, and every order it gives is refused as it lands.
     pub(super) fn new(
         parent: &'p Parent<'a>,
         plane: usize,
@@ -345,7 +359,7 @@ impl<'p, 'a> PlanePrepared<'p, 'a> {
             return Err(SpatialRefused::from(SpatialRefusal::TuckNeedsFlatLanding).into());
         }
         let room = split.room(Way::Forward);
-        let (child, turned) = match split.turn(op.turn) {
+        let (child, turned, past_flat) = match split.turn_completing(op.turn) {
             Ok(turned) => turned,
             Err(refused) => {
                 if let (SpatialRefusal::FoldsPastFlat { .. }, Ok(extent)) =
@@ -388,6 +402,7 @@ impl<'p, 'a> PlanePrepared<'p, 'a> {
                 moves,
                 split,
                 extent,
+                past_flat,
                 child,
                 turned,
                 open,
@@ -473,8 +488,12 @@ impl Opened<'_, '_> {
 
     /// The fold landed in `order`, then the motion check each way its
     /// hinges ended (plan, "A full fold's letter comes from the order"): a
-    /// tuck lands first.
+    /// tuck lands first. A hinge the turn takes past flat refuses every
+    /// order.
     fn land(&self, order: &LayerOrder) -> Result<Landed, Failed> {
+        if let Some(refused) = &self.past_flat {
+            return Err(refused.clone().into());
+        }
         let plan = self.plan();
         let landed =
             self.split
@@ -550,6 +569,10 @@ impl TuckPrepared for PlanePrepared<'_, '_> {
 
     fn land_order(&self, order: LayerOrder) -> Result<Landed, Failed> {
         self.landing.land(&order)
+    }
+
+    fn refused_landing(&self) -> Option<Failed> {
+        self.landing.past_flat.clone().map(Failed::from)
     }
 }
 
