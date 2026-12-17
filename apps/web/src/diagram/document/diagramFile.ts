@@ -67,7 +67,11 @@ import { ANGLE_RADIUS_MM } from '../annotate/angleMarkStyle';
 import { FOLDED_FIGURE_CAMERA_KEYS, readFoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { readLayerSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
-import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  PUSH_ARROW_LOOKS,
+  type PushArrowLook,
+  type WhiteArrowTail,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { readRegionReference } from '../../cp-workspace/regions/regionReference';
 import {
   isNewerSheetThumbnail,
@@ -797,7 +801,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     path,
     back,
     constantHead,
-    fishtail,
+    look,
     width,
     tail,
     fill,
@@ -844,8 +848,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
     // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
     ...(constantHead ? { constantHead } : {}),
-    // Only when set: a push arrow drawn before the fishtail is written as it was, and draws as it did.
-    ...(fishtail ? { fishtail } : {}),
+    // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
+    ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
     ...(tail !== undefined ? { tail } : {}),
     ...(fill !== undefined ? { fill } : {}),
@@ -2103,7 +2107,8 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     'mountain-arrow': fields('bend', 'path', 'behind', 'constantHead'),
     'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
-    'push-arrow': fields('fishtail'),
+    // `fishtail` only as this change's first builds wrote it (`readPushLook`).
+    'push-arrow': fields('look', 'fishtail'),
     'white-arrow': fields('path', 'width', 'tail', 'fill'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
@@ -2462,10 +2467,11 @@ function readAnnotationOfKind(
       return { ...annotation, radius, depth, ...(anchor !== null ? { anchor } : {}) };
     }
     case 'push-arrow': {
-      // Lang's fishtail, or unsaid the straight arrow it always was.
-      const fishtail = readFlag(entry.fishtail);
-      if (fishtail === null) return null;
-      return fishtail ? { ...annotation, fishtail: true } : annotation;
+      // Lang's fishtail or Kamiya's solid arrow, or unsaid the straight arrow it always was.
+      const look = readPushLook(entry.look, entry.fishtail);
+      if (look === NEWER) return NEWER;
+      if (look === null) return null;
+      return look ? { ...annotation, look } : annotation;
     }
     // Nothing beyond the fields every kind has. Each kind is named, so a new
     // one is a compile error here until it says what it reads.
@@ -2628,6 +2634,24 @@ function readColor(value: unknown): string | undefined | typeof NEWER | null {
 }
 
 /** A white arrow's fill: unsaid, the page's white; `black`, a solid arrow (15d); another word, a newer build's; anything else, damage. */
+/**
+ * How a push arrow is drawn: unsaid, the straight arrow every push was before
+ * the choice; a look this build draws, that look; any other word, a newer
+ * build's; anything else, damage. `fishtail: true`, as this change's first
+ * builds wrote a fishtail before there was a second look, reads as one, and
+ * is never written.
+ */
+function readPushLook(
+  look: unknown,
+  fishtail: unknown
+): PushArrowLook | undefined | typeof NEWER | null {
+  const first = readFlag(fishtail);
+  if (first === null) return null;
+  if (look === undefined) return first ? 'fishtail' : undefined;
+  if (typeof look !== 'string') return null;
+  return (PUSH_ARROW_LOOKS as readonly string[]).includes(look) ? (look as PushArrowLook) : NEWER;
+}
+
 function readFill(value: unknown): 'black' | undefined | typeof NEWER | null {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') return null;

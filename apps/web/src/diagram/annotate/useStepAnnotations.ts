@@ -25,6 +25,7 @@ import {
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
+import type { PushArrowLook } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { EDIT_PATH } from './annotateTools';
 import {
   annotationActionEdit,
@@ -45,7 +46,7 @@ import {
   withCloseUpScale,
   withColor,
   withConstantHead,
-  withFishtail,
+  withPushLook,
   withDivisionsOffset,
   withNumbered,
   withParts,
@@ -299,20 +300,17 @@ export function useStepAnnotations(step: DiagramStep | null) {
         );
       },
       /**
-       * Whether a push arrow is Lang's fishtail, or the straight arrow every
-       * push was before it — made one, laid its length behind its tip the way
-       * it pointed — as one undo step, counted when it changes it.
+       * How a push arrow is drawn: Lang's fishtail, Kamiya's solid arrow, or
+       * for null the straight arrow every push was before the choice — given a
+       * look, laid its length behind the point it pushes the way it pointed —
+       * as one undo step, counted when it changes it.
        */
-      setFishtail: (id: string, fishtail: boolean) => {
+      setPushLook: (id: string, look: PushArrowLook | null) => {
         const before = current(id);
-        change(id, 'Change push arrow', (annotation) => withFishtail(annotation, fishtail));
+        change(id, 'Change push arrow', (annotation) => withPushLook(annotation, look));
         const after = current(id);
-        if (!before || !after || before.fishtail === after.fishtail) return;
-        trackDiagramMarkStyled(
-          annotationEventKind(after),
-          'fishtail',
-          after.fishtail ? 'on' : 'off'
-        );
+        if (!before || !after || before.look === after.look) return;
+        trackDiagramMarkStyled(annotationEventKind(after), 'shape', after.look ?? 'straight');
       },
       /** A pleat arrow's Zs (15c), as one undo step. */
       setKinks: (id: string, kinks: DiagramPleatKinks) =>

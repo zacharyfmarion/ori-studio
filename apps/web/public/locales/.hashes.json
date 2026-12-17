@@ -7449,8 +7449,11 @@
     "panels:diagram.pagePane.sizes.custom": "494ca78f7374",
     "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
-    "panels:diagram.annotations.fishtail": "dada0a25e8f0",
-    "panels:diagram.annotations.fishtailHelp": "e77fa4387892"
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "4c68672c444f",
+    "panels:diagram.annotations.pushSolid": "b8b311b0f273",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14902,8 +14905,11 @@
     "panels:diagram.pagePane.sizes.custom": "494ca78f7374",
     "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
-    "panels:diagram.annotations.fishtail": "dada0a25e8f0",
-    "panels:diagram.annotations.fishtailHelp": "e77fa4387892"
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "4c68672c444f",
+    "panels:diagram.annotations.pushSolid": "b8b311b0f273",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22357,8 +22363,11 @@
     "panels:diagram.pagePane.sizes.custom": "494ca78f7374",
     "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
-    "panels:diagram.annotations.fishtail": "dada0a25e8f0",
-    "panels:diagram.annotations.fishtailHelp": "e77fa4387892"
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "4c68672c444f",
+    "panels:diagram.annotations.pushSolid": "b8b311b0f273",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29358,8 +29367,11 @@
     "panels:diagram.pagePane.sizes.custom": "494ca78f7374",
     "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
-    "panels:diagram.annotations.fishtail": "dada0a25e8f0",
-    "panels:diagram.annotations.fishtailHelp": "e77fa4387892"
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "4c68672c444f",
+    "panels:diagram.annotations.pushSolid": "b8b311b0f273",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36359,8 +36371,11 @@
     "panels:diagram.pagePane.sizes.custom": "494ca78f7374",
     "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
-    "panels:diagram.annotations.fishtail": "dada0a25e8f0",
-    "panels:diagram.annotations.fishtailHelp": "e77fa4387892"
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "4c68672c444f",
+    "panels:diagram.annotations.pushSolid": "b8b311b0f273",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43812,8 +43827,11 @@
     "panels:diagram.pagePane.sizes.custom": "494ca78f7374",
     "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
-    "panels:diagram.annotations.fishtail": "dada0a25e8f0",
-    "panels:diagram.annotations.fishtailHelp": "e77fa4387892"
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "4c68672c444f",
+    "panels:diagram.annotations.pushSolid": "b8b311b0f273",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -51265,8 +51283,11 @@
     "panels:diagram.pagePane.sizes.custom": "494ca78f7374",
     "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
-    "panels:diagram.annotations.fishtail": "dada0a25e8f0",
-    "panels:diagram.annotations.fishtailHelp": "e77fa4387892"
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "4c68672c444f",
+    "panels:diagram.annotations.pushSolid": "b8b311b0f273",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -58266,7 +58287,10 @@
     "panels:diagram.pagePane.sizes.custom": "494ca78f7374",
     "panels:diagram.pages.titleBlock.modelCut": "8a682395d776",
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
-    "panels:diagram.annotations.fishtail": "dada0a25e8f0",
-    "panels:diagram.annotations.fishtailHelp": "e77fa4387892"
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "4c68672c444f",
+    "panels:diagram.annotations.pushSolid": "b8b311b0f273",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182"
   }
 }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   calloutShape,
   closeUpShape,
-  FISHTAIL_PUSH_REACH,
+  PUSH_REACH,
   NEW_CALLOUT_TEXT,
   pathCubics,
 } from '../../diagram/annotate/annotationModel';
@@ -323,7 +323,7 @@ function fishtailTailFrom(
   start: readonly [number, number]
 ): [number, number] {
   const apart = Math.hypot(start[0] - tip[0], start[1] - tip[1]);
-  const back = FISHTAIL_PUSH_REACH / apart;
+  const back = PUSH_REACH.fishtail / apart;
   return [tip[0] + (start[0] - tip[0]) * back, tip[1] + (start[1] - tip[1]) * back];
 }
 const tool = (kind: Parameters<ReturnType<typeof state>['setDiagramAnnotateTool']>[0]) =>

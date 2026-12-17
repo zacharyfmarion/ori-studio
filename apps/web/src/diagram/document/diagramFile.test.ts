@@ -2726,16 +2726,19 @@ describe('annotations in the file', () => {
     });
   });
 
-  describe('a push arrow drawn as Lang’s fishtail', () => {
+  describe('a push arrow drawn as Lang’s fishtail or Kamiya’s solid arrow', () => {
     const tail = { from: [0.4, 0.5], to: [0.53, 0.5] };
 
-    it('round-trips', () => {
-      const fishtail = [{ id: 'f-1', kind: 'push-arrow', ...tail, fishtail: true }];
-      const read = withAnnotations(fishtail);
-      expect(read).toEqual(fishtail);
+    it('round-trips either look', () => {
+      const pushes = [
+        { id: 'f-1', kind: 'push-arrow', ...tail, look: 'fishtail' },
+        { id: 'f-5', kind: 'push-arrow', ...tail, look: 'solid' },
+      ];
+      const read = withAnnotations(pushes);
+      expect(read).toEqual(pushes);
       const document = { ...sampleDiagram() };
       document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
-      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(fishtail);
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(pushes);
     });
 
     it('stays unsaid on a push arrow saved before it, read and written again, so it draws as it did', () => {
@@ -2746,21 +2749,36 @@ describe('annotations in the file', () => {
       document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
       const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
       expect(written).toEqual([before]);
-      expect(Object.hasOwn(written[0]!, 'fishtail')).toBe(false);
-      // Said no: the same as unsaid, and written as nothing.
-      expect(withAnnotations([{ ...before, fishtail: false }])).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'look')).toBe(false);
     });
 
-    it('carries one on another kind as a newer build writes it', () => {
-      const newer = [{ id: 'f-3', kind: 'pleat-arrow', ...tail, fishtail: true }];
+    it('reads a fishtail as this change’s first builds wrote it, and writes it as a look', () => {
+      const first = { id: 'f-6', kind: 'push-arrow', ...tail, fishtail: true };
+      const read = withAnnotations([first]);
+      expect(read).toEqual([{ id: 'f-6', kind: 'push-arrow', ...tail, look: 'fishtail' }]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(Object.hasOwn(written[0]!, 'fishtail')).toBe(false);
+      // Said no: the same as unsaid.
+      const { fishtail: _first, ...straight } = first;
+      expect(withAnnotations([{ ...first, fishtail: false }])).toEqual([straight]);
+    });
+
+    it('carries a look this build does not draw, or one on another kind, as a newer build writes it', () => {
+      const newer = [
+        { id: 'f-3', kind: 'pleat-arrow', ...tail, look: 'solid' },
+        { id: 'f-7', kind: 'push-arrow', ...tail, look: 'hollow' },
+      ];
       expect(withAnnotations(newer)).toEqual(
         newer.map((entry) => ({ id: entry.id, unknown: entry }))
       );
     });
 
-    it('drops one whose choice is not a yes or a no', () => {
+    it('drops one whose look is not a word, or whose first-build choice is not a yes or a no', () => {
+      expect(withAnnotations([{ id: 'f-4', kind: 'push-arrow', ...tail, look: 1 }])).toEqual([]);
       expect(
-        withAnnotations([{ id: 'f-4', kind: 'push-arrow', ...tail, fishtail: 'yes' }])
+        withAnnotations([{ id: 'f-8', kind: 'push-arrow', ...tail, fishtail: 'yes' }])
       ).toEqual([]);
     });
   });

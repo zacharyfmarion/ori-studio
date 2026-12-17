@@ -20,7 +20,7 @@ import { storedScene } from '../pictures/storedScene';
 import { flatScenePicture, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
-import { FISHTAIL_PUSH_REACH } from '../annotate/annotationModel';
+import { PUSH_REACH } from '../annotate/annotationModel';
 import {
   foldScenePattern,
   foldStepPicture,
@@ -121,16 +121,16 @@ describe('a Fold step’s picture (D11, D17)', () => {
       (mark) => mark.kind === 'push-arrow'
     );
     if (push?.kind !== 'push-arrow') throw new Error('a push arrow');
-    expect(push.fishtail).toBe(true);
+    expect(push.look).toBe('fishtail');
     expect(push.imported).toBe('untouched');
     // The tip on the top edge's middle, the arrow coming straight down onto it, as the engine's did.
     expect(push.to[0]).toBeCloseTo(0.5, 9);
     expect(push.to[1]).toBeCloseTo(0, 9);
     expect(push.from[0]).toBeCloseTo(0.5, 9);
-    expect(push.from[1]).toBeCloseTo(-FISHTAIL_PUSH_REACH, 9);
+    expect(push.from[1]).toBeCloseTo(-PUSH_REACH.fishtail, 9);
   });
 
-  it('draws a sink as its pushed-in paper, toned first in Auto’s colour as the side shown sees it, and its push', () => {
+  it('draws a sink as its pushed-in paper, toned first in Auto’s colour as the side shown sees it, and its push, solid', () => {
     // The top two fifths of the square pushed in, seen from the front; from the back, the left fifth.
     const top = [
       { x: 0, y: 0.6 },
@@ -175,6 +175,14 @@ describe('a Fold step’s picture (D11, D17)', () => {
     const front = marks('front');
     // No line, and no fold arrow: the tone's edge is where it sinks, and the push says the move.
     expect(front.map((mark) => mark.kind)).toEqual(['shade', 'push-arrow']);
+    // Kamiya's solid arrow, its tip where the engine's is, at its own length.
+    const push = front[1]!;
+    expect(push.look).toBe('solid');
+    expect(push.to[1]).toBeCloseTo(0, 9);
+    expect(Math.hypot(push.to[0] - push.from[0], push.to[1] - push.from[1])).toBeCloseTo(
+      PUSH_REACH.solid,
+      9
+    );
     const [shade] = front;
     expect(shade?.imported).toBe('untouched');
     expect(shade?.color).toBeUndefined();
@@ -202,7 +210,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     );
     if (push?.kind !== 'push-arrow') throw new Error('a push arrow');
     expect(Math.hypot(push.to[0] - push.from[0], push.to[1] - push.from[1])).toBeCloseTo(
-      FISHTAIL_PUSH_REACH,
+      PUSH_REACH.fishtail,
       9
     );
   });

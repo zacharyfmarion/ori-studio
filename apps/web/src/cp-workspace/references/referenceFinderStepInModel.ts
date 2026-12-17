@@ -119,7 +119,7 @@ export function diagramInModel(model: StepDiagramModel, frame: PrecreaseFrame): 
         });
         break;
       case 'push-arrow':
-        // Its ends mapped, its look (a fishtail, or the straight arrow) kept.
+        // Its ends mapped, its look (a fishtail, a solid arrow, or the straight arrow) kept.
         primitives.push({ ...primitive, from: map(primitive.from), to: map(primitive.to) });
         break;
       case 'pleat-arrow':

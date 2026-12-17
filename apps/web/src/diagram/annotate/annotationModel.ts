@@ -29,10 +29,15 @@ import { cjkRunAdvance, labelAdvance } from './labelAdvances';
 import {
   DIAGRAM_DIVISIONS_INK,
   DIAGRAM_FISHTAIL_PUSH_INK,
+  DIAGRAM_SOLID_PUSH_INK,
   type DiagramWhiteArrowFill,
   type DiagramWhiteArrowWidth,
 } from '../../lib/stepDiagram/diagramInk';
-import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  PUSH_ARROW_LOOKS,
+  type PushArrowLook,
+  type WhiteArrowTail,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { withTurnDirection } from '../../lib/steps/turn';
 import {
   randomDiagramId,
@@ -607,11 +612,11 @@ export function withinReach(
  * a label at one point, a label's or a callout's text clean for XML and no
  * longer than a label may be, an arrow's bulge within a half circle, a
  * shaped arrow's path as the reader takes it ({@link cleanPath}), a constant
- * head only on an arrow that has one ({@link carriesConstantHead}), a
- * fishtail only on a push arrow. The same object when it already is.
+ * head only on an arrow that has one ({@link carriesConstantHead}), a look
+ * only on a push arrow. The same object when it already is.
  */
 export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
-  return cleanFishtail(
+  return cleanPushLook(
     cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation)))))
   );
 }
@@ -1388,53 +1393,64 @@ function cleanConstantHead(annotation: KnownDiagramAnnotation): KnownDiagramAnno
 }
 
 /**
- * How far behind the point it pushes (`to`) a fishtail push arrow's tail is
- * laid, in picture units: its own length and the gap its tip stands off
- * (`DIAGRAM_FISHTAIL_PUSH_INK`) at the ink the canvas and a card draw the
- * frame at, so the grip on its tail sits on the tail drawn there. Only the
- * way it lies from the point is read.
+ * How far behind the point it pushes (`to`) a push arrow with a look has its
+ * tail laid, in picture units: its own length and the gap its tip stands off
+ * (`DIAGRAM_FISHTAIL_PUSH_INK`, `DIAGRAM_SOLID_PUSH_INK`) at the ink the
+ * canvas and a card draw the frame at, so the grip on its tail sits on the
+ * tail drawn there. Only the way it lies from the point is read.
  */
-export const FISHTAIL_PUSH_REACH =
-  (DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.standoff) * INK_UNITS;
+export const PUSH_REACH: Readonly<Record<PushArrowLook, number>> = {
+  fishtail: (DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.standoff) * INK_UNITS,
+  solid: (DIAGRAM_SOLID_PUSH_INK.length + DIAGRAM_SOLID_PUSH_INK.standoff) * INK_UNITS,
+};
 
 /**
  * Where one of a mark's ends is shown, its dot and the grip that takes it: the
- * end itself, but a fishtail's tail where it is drawn, {@link
- * FISHTAIL_PUSH_REACH} behind the point it pushes — where `from` is laid,
- * unless a picture's marks were carried to a frame of another size since. A
- * fishtail's other grip is on that point, just past its tip.
+ * end itself, but the tail of a push with a look where it is drawn, its
+ * {@link PUSH_REACH} behind the point it pushes — where `from` is laid,
+ * unless a picture's marks were carried to a frame of another size since. Its
+ * other grip is on that point, just past its tip.
  */
 export function annotationEndPoint(
   annotation: KnownDiagramAnnotation,
   end: 'from' | 'to'
 ): PicturePoint {
   const { from, to } = annotation;
-  if (end === 'from' && isFishtailPush(annotation)) {
+  const look = pushLookOf(annotation);
+  if (end === 'from' && look) {
     const apart = Math.hypot(from[0] - to[0], from[1] - to[1]);
     if (apart > 0) {
-      const back = FISHTAIL_PUSH_REACH / apart;
+      const back = PUSH_REACH[look] / apart;
       return [to[0] + (from[0] - to[0]) * back, to[1] + (from[1] - to[1]) * back];
     }
   }
   return [annotation[end][0], annotation[end][1]];
 }
 
-/** Whether a mark is a push arrow drawn as Lang's fishtail (`fishtail`). */
-export function isFishtailPush(
-  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'fishtail'>
-): boolean {
-  return annotation.kind === 'push-arrow' && annotation.fishtail === true;
+/**
+ * How a push arrow is drawn when it is a glyph of a fixed size (`look`): Lang's
+ * fishtail or Kamiya's solid arrow. Null for any other mark, and for the
+ * straight push arrow, stretched between its ends, that every push was before.
+ */
+export function pushLookOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
+): PushArrowLook | null {
+  return annotation.kind === 'push-arrow' && annotation.look ? annotation.look : null;
 }
 
 /**
- * A fishtail's tail laid {@link FISHTAIL_PUSH_REACH} behind `pushed`, the
- * point it pushes, the way `toward` lies from it, within reach; null when
- * `toward` is that point, which points no way.
+ * The tail of a push drawn as `look`, laid its {@link PUSH_REACH} behind
+ * `pushed`, the point it pushes, the way `toward` lies from it, within reach;
+ * null when `toward` is that point, which points no way.
  */
-function fishtailTail(pushed: PicturePoint, toward: PicturePoint): PicturePoint | null {
+function pushTail(
+  pushed: PicturePoint,
+  toward: PicturePoint,
+  look: PushArrowLook
+): PicturePoint | null {
   const apart = Math.hypot(toward[0] - pushed[0], toward[1] - pushed[1]);
   if (!(apart > 0)) return null;
-  const scale = FISHTAIL_PUSH_REACH / apart;
+  const scale = PUSH_REACH[look] / apart;
   return withinReach([
     pushed[0] + (toward[0] - pushed[0]) * scale,
     pushed[1] + (toward[1] - pushed[1]) * scale,
@@ -1442,27 +1458,29 @@ function fishtailTail(pushed: PicturePoint, toward: PicturePoint): PicturePoint 
 }
 
 /**
- * A push arrow drawn as Lang's fishtail, or as the straight arrow every push
- * was before it: `fishtail` written only when true, and only on a push
- * arrow. Made a fishtail, it pushes the point the straight arrow's tip was
- * on, and its tail is laid behind that point the way it pointed, so its grip
- * sits on the tail drawn.
+ * A push arrow drawn as `look` — Lang's fishtail or Kamiya's solid arrow — or,
+ * for null, as the straight arrow every push was before the choice: `look`
+ * written only on a push arrow. Given a look, it pushes the point the arrow
+ * pushed — the straight arrow's tip, or the other look's — and its tail is
+ * laid behind that point the way it pointed, so its grip sits on the tail
+ * drawn.
  */
-export function withFishtail(
+export function withPushLook(
   annotation: KnownDiagramAnnotation,
-  fishtail: boolean
+  look: PushArrowLook | null
 ): KnownDiagramAnnotation {
-  const { fishtail: _was, ...rest } = annotation;
-  if (!fishtail || annotation.kind !== 'push-arrow') return rest;
-  const tail = fishtailTail(rest.to, rest.from);
-  return { ...rest, ...(tail ? { from: tail } : {}), fishtail: true };
+  const { look: _was, ...rest } = annotation;
+  if (!look || annotation.kind !== 'push-arrow') return rest;
+  const tail = pushTail(rest.to, rest.from, look);
+  return { ...rest, ...(tail ? { from: tail } : {}), look };
 }
 
-/** `fishtail` kept only true, and only on a push arrow: the same mark when it already is. */
-function cleanFishtail(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
-  if (annotation.fishtail === undefined) return annotation;
-  if (annotation.fishtail === true && annotation.kind === 'push-arrow') return annotation;
-  const { fishtail: _dropped, ...rest } = annotation;
+/** `look` kept only as one this build draws, and only on a push arrow: the same mark when it already is. */
+function cleanPushLook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.look === undefined) return annotation;
+  if (annotation.kind === 'push-arrow' && PUSH_ARROW_LOOKS.includes(annotation.look))
+    return annotation;
+  const { look: _dropped, ...rest } = annotation;
   return rest;
 }
 
@@ -2000,7 +2018,7 @@ export function createAnnotation(
   // points stays as short as it was, and is none (`isDegenerate`), as any arrow's.
   if (kind === 'push-arrow') {
     const pointed = Math.hypot(to[0] - from[0], to[1] - from[1]) >= MIN_ANNOTATION_LENGTH;
-    return pointed ? withFishtail(annotation, true) : { ...annotation, fishtail: true };
+    return pointed ? withPushLook(annotation, 'fishtail') : { ...annotation, look: 'fishtail' };
   }
   const laid = withConstantHead(annotation, true);
   return isArrowKind(kind) ? { ...laid, bend: defaultBend(from, to, frame) } : laid;
@@ -2777,9 +2795,9 @@ export function movePathNodeTo(
 /**
  * One end put at `point`. A point kind has one place, so both move; a shaped
  * arrow's end is a node, and its handle comes with it; a right angle's
- * corner moves whole, and its other end turns it; so does the point a
- * fishtail push arrow pushes, and its tail turns it about that point, laid
- * {@link FISHTAIL_PUSH_REACH} behind it.
+ * corner moves whole, and its other end turns it; so does the point a push
+ * arrow with a look pushes, and its tail turns it about that point, laid its
+ * {@link PUSH_REACH} behind it.
  */
 export function moveAnnotationEnd(
   annotation: KnownDiagramAnnotation,
@@ -2787,10 +2805,11 @@ export function moveAnnotationEnd(
   point: PicturePoint
 ): KnownDiagramAnnotation {
   const { path } = annotation;
-  if (isFishtailPush(annotation)) {
+  const look = pushLookOf(annotation);
+  if (look) {
     if (end === 'to')
       return moveAnnotation(annotation, [point[0] - annotation.to[0], point[1] - annotation.to[1]]);
-    const tail = fishtailTail(annotation.to, point);
+    const tail = pushTail(annotation.to, point, look);
     return tail ? { ...annotation, from: tail } : annotation;
   }
   if (path)

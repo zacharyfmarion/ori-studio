@@ -139,7 +139,7 @@ export function FoldActionLayer({
         kind: 'push-arrow',
         from: [push.at.x, push.at.y],
         to: [push.toward.x, push.toward.y],
-        fishtail: true,
+        look: 'fishtail',
       });
     if (pleat) {
       primitives.push({

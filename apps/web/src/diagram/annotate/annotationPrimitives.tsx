@@ -586,7 +586,7 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
           kind: 'push-arrow',
           from: up(from),
           to: up(to),
-          ...(annotation.fishtail === true ? { fishtail: true } : {}),
+          ...(annotation.look ? { look: annotation.look } : {}),
         },
       };
     case 'pleat-arrow':

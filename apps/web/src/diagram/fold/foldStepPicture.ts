@@ -49,7 +49,7 @@ import {
   MAX_BEHIND_LAYERS,
   MAX_SHADE_CORNERS,
   shadeHasArea,
-  withFishtail,
+  withPushLook,
   withShadeCorners,
   type PictureFrame,
   type PicturePoint,
@@ -363,12 +363,12 @@ function shadeOn(
  * circled (`foldStepMarkPlan.ts`), and its arrow from the paper it moves to
  * where it lands, dotted from an end under layers (15e), bowed over the
  * paper rather than off it where it can be; a precrease's arrow comes back.
- * A compound fold's push — Lang's fishtail, its tip where the engine puts
- * it, coming the way the engine's push comes, at its own print size
- * (`withFishtail`) — or pleat arrow too, and a sink's pushed-in paper
- * toned in Auto's colour (`sunkArea`), first, as a shade is painted under
- * every other mark; a sink draws only that and its push
- * (`foldStepMarkPlan.ts`). Seen from the back, every fold is named from
+ * A compound fold's push — Lang's fishtail, or a sink's Kamiya's solid
+ * arrow, its tip where the engine puts it, coming the way the engine's push
+ * comes, at its own print size (`withPushLook`) — or pleat arrow too, and a
+ * sink's pushed-in paper toned in Auto's colour (`sunkArea`), first, as a
+ * shade is painted under every other mark; a sink draws only that and its
+ * push (`foldStepMarkPlan.ts`). Seen from the back, every fold is named from
  * there (RM7) and its layers are not the front's, so no end is marked behind.
  */
 export function foldStepMarks(
@@ -467,7 +467,7 @@ export function foldStepMarks(
       frame,
       newId
     );
-    marks.push(withFishtail(push, true));
+    marks.push(withPushLook(push, action.pushLook ?? 'fishtail'));
   }
   if (action.pleat) {
     const kinks = Math.min(5, Math.max(1, Math.round(action.pleat.kinks))) as DiagramPleatKinks;

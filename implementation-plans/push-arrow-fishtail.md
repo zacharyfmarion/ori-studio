@@ -1,4 +1,4 @@
-# Push arrow: Lang's fishtail, in Fold and pulled steps, sinks shaded
+# Push arrow: Lang's fishtail, in Fold and pulled steps; sinks shaded, pushed with Kamiya's solid arrow
 
 ## Goal
 
@@ -11,7 +11,10 @@
 - Use it wherever a push is drawn: Annotate's Push Arrow tool, Fold's picture
   of a step (flat and 3D), and the steps pulled from Fold into the Diagram.
 - On a sink pulled from Fold, shade the area the sink pushes in with a
-  `shade` mark, as Kato and Kamiya shade a sink's point.
+  `shade` mark, as Kato and Kamiya shade a sink's point, and push it with
+  Kamiya's solid black arrow (Zach, 2026-12-16: follow the Origami House and
+  Kamiya books' conventions there). The fishtail stays the app's push
+  everywhere else.
 - Saved diagrams draw exactly as before. No saved mark changes its look, no
   step is marked out of date, and nothing is captured again unless the
   author asks.
@@ -36,18 +39,37 @@
   its tail. Dragging the point moves the arrow whole, and dragging the tail
   turns it about the point, as a right angle's corner and arm do.
 
+### The solid arrow (sinks)
+
+- Kamiya's "Push paper in" from the key of *Works of Satoshi Kamiya*, which
+  his sink steps use: a filled triangular head on a short, thick, square-tailed
+  shaft. Measured from the 300 dpi key: 5.6 mm long, head 4.2 mm wide and
+  3.05 mm long, shaft 2.45 mm thick; the Origami House template's push has
+  nearly the same proportions. In ink (`DIAGRAM_SOLID_PUSH_INK`): 17 long, a
+  head 9.2 long and 12.7 wide, a shaft 7.4 wide; 5.6 mm at an annotation's
+  ink. Seven corners, filled with the marks' ink and not stroked, so it prints
+  the size it was measured at.
+- The same fixed-size rules as the fishtail: `to` is the point it pushes, its
+  tip 4 ink (1.3 mm) short of it, as Kamiya's sinks stand off their point.
+- Kamiya's key draws the hollow fishtail for "Open up", not for a push, so the
+  two looks stay apart in the Origami House convention.
+
 ### Saved diagrams
 
-- Every push arrow laid from now on carries `fishtail: true`, written by
-  `createAnnotation`, so the tool and Fold's marks both get it. It is only
-  ever written true. One without it — every push arrow saved before — draws as
-  it did: the straight arrow with a V cleft, stretched tail to tip. This is
-  the pattern `constantHead` set for fold arrows.
-- A **Fishtail** toggle in the Layers inspector switches one arrow either way:
-  the deliberate way to bring an old arrow to the new look. Turning it on lays
-  the tail at the arrow's length behind the tip.
-- An older build reads a fishtail arrow as a newer build's mark and carries it
-  verbatim (the file's rule for an unknown field).
+- A push arrow's look is `look?: 'fishtail' | 'solid'`. Every push arrow laid
+  from now on has one, written by `createAnnotation` (`fishtail`) or by the
+  Fold pull (`solid` for a sink). One without it — every push arrow saved
+  before — draws as it did: the straight arrow with a V cleft, stretched tail
+  to tip. This is the pattern `constantHead` set for fold arrows. This
+  change's first builds wrote `fishtail: true`; the reader takes that as
+  `look: 'fishtail'`, and nothing writes it.
+- A **Shape** choice in the Layers inspector (Straight / Fishtail / Solid)
+  changes one arrow: the deliberate way to bring an old arrow to a new look.
+  Choosing a look lays the tail at that look's length behind the point it
+  pushes.
+- An older build reads a push arrow with a look as a newer build's mark and
+  carries it verbatim (the file's rule for an unknown field); a look this
+  build does not know is carried the same way.
 - A step pulled from Fold keeps its marks. Nothing is captured on open, and
   Refresh runs only when asked (`captureQueue.ts`). A capture of a step whose
   Fold step changed swaps its Fold marks for the capture's own, as today, so
@@ -86,7 +108,9 @@
   polygon of more than 64 corners, or one that closes no area, is not laid.
 - A pulled open or closed sink draws only its push and its shade (QA,
   2026-12-16): `foldStepAction` drops the engine's line and fold arrow, since
-  the shade's edge is where it sinks and the push says the move. A sink the
+  the shade's edge is where it sinks and the push says the move, and gives
+  its push Kamiya's solid look (`pushLook`), which `foldStepMarks` lays.
+  Every other pulled push keeps the fishtail. A sink the
   engine gives no push keeps its line and arrow, so no step loses all its
   marks. An unsink keeps the engine's picture. The Fold pane is unchanged: it
   has no shade, so its preview keeps the line that shows the depth.
@@ -110,9 +134,9 @@
 
 - [x] Fishtail outline and its ink sizes; one drawn-shape function for the
       painter, the hit test and the reach
-- [x] `fishtail` field: document type, file read and write, compiled primitive
+- [x] Look field (first `fishtail`, now `look`): document type, file read and write, compiled primitive
 - [x] `createAnnotation` lays it; tip drag moves it, tail drag turns it
-- [x] Layers **Fishtail** toggle, with its analytics event
+- [x] Layers **Fishtail** toggle, with its analytics event (now the **Shape** choice)
 - [x] Tool glyph redrawn as the fishtail
 - [x] Fold's picture draws the fishtail at its own length, flat and 3D
 - [x] Pulled steps lay the fishtail at its length behind the engine's tip
@@ -128,5 +152,10 @@
 - [x] The tip stands off the point it pushes (QA, 2026-12-16): in the shared
       shape, so Fold, pulled steps, Annotate, the hit test and the reach agree;
       every sink in the fold files on disk rendered in six paper settings
+- [x] Kamiya's solid push for pulled sinks (Zach, 2026-12-16): its ink
+      sizes from his key, outline, filled painter, reach and hit; `look`
+      replaces `fishtail` in the file (the first builds' `fishtail: true`
+      still reads); Layers **Shape** choice with `shape` analytics; i18n;
+      tests; every sink re-rendered
 - [x] Pulled sinks draw only the push and the shade, no line and no fold
       arrow (QA, 2026-12-16); every sink re-rendered before and after

@@ -700,7 +700,7 @@ describe('DiagramLayersPanel', () => {
     expect(toggle()).toBeNull();
   });
 
-  it('draws a push arrow as Lang’s fishtail with Fishtail — off on one saved before, which draws as it did — each switch one undo step', () => {
+  it('draws a push arrow as Lang’s fishtail, Kamiya’s solid arrow or the straight arrow with Shape — straight on one saved before, which draws as it did — each choice one undo step', () => {
     const stepId = annotatedStep();
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
@@ -709,32 +709,42 @@ describe('DiagramLayersPanel', () => {
       ]);
       state().openDiagramStep(stepId, 'annotate');
     });
-    const toggle = () =>
-      host!.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Fishtail"]');
+    const shape = (name: string) =>
+      [
+        ...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Shape"] button'),
+      ].find((option) => option.textContent?.trim() === name);
     const push = () =>
       annotations().find((annotation) => annotation.id === 'w-1') as Record<string, unknown>;
     act(() => row('Push Arrow').click());
-    expect(toggle()!.getAttribute('aria-checked')).toBe('false');
+    expect(shape('Straight')!.getAttribute('aria-pressed')).toBe('true');
     tracked.trackDiagramMarkStyled.mockClear();
     const past = state().diagramHistory.past.length;
-    act(() => toggle()!.click());
-    expect(push().fishtail).toBe(true);
+    act(() => shape('Solid')!.click());
+    expect(push().look).toBe('solid');
     // Its tip kept, its tail laid its own length behind it, the way it pointed.
     expect(push().to).toEqual([0.4, 0.8]);
     expect((push().from as number[])[1]).toBeCloseTo(0.8, 12);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Change push arrow');
-    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('push_arrow', 'fishtail', 'on');
-    act(() => toggle()!.click());
-    expect('fishtail' in push()).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('push_arrow', 'shape', 'solid');
+    act(() => shape('Fishtail')!.click());
+    expect(push().look).toBe('fishtail');
     expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
       'push_arrow',
-      'fishtail',
-      'off'
+      'shape',
+      'fishtail'
     );
-    // Every other mark has no such switch.
+    act(() => shape('Straight')!.click());
+    expect('look' in push()).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'push_arrow',
+      'shape',
+      'straight'
+    );
+    expect(state().diagramHistory.past).toHaveLength(past + 3);
+    // Every other mark has no such choice.
     act(() => row('Valley Fold Arrow').click());
-    expect(toggle()).toBeNull();
+    expect(shape('Solid')).toBeUndefined();
   });
 
   describe('equal divisions (Revision 2)', () => {

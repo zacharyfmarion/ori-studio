@@ -34,6 +34,8 @@ import {
   polylinePieces,
   projectedPathLength,
   pushArrowDrawn,
+  pushArrowFilled,
+  pushArrowMiterLimit,
   rightAngleDrawn,
   rightAnglePathData,
   reversedStretches,
@@ -49,7 +51,6 @@ import {
   whiteArrowDrawn,
   STAR_MITER_LIMIT,
   EYE_MITER_LIMIT,
-  FISHTAIL_PUSH_MITER_LIMIT,
   WHITE_ARROW_MITER_LIMIT,
 } from './stepDiagramGeometry';
 import type { DiagramLineStyleName, StepDiagramPrimitive } from './stepDiagramModel';
@@ -887,11 +888,24 @@ function diagramPrimitiveShape(
       ));
     }
     case 'push-arrow': {
-      const fishtail = primitive.fishtail === true;
-      const outline = pushArrowDrawn(primitive.from, primitive.to, project, fishtail);
+      const { look } = primitive;
+      const outline = pushArrowDrawn(primitive.from, primitive.to, project, look);
       if (!outline) return null;
       const d = polygonPathData(outline);
+      if (pushArrowFilled(look)) {
+        // Solid: the arrow's ink, as a filled head is, and no outline, so it prints the size it was measured at.
+        return onAndOffPaper(context, index, (inks) => (
+          <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
+            <path
+              d={d}
+              stroke="none"
+              {...inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))}
+            />
+          </g>
+        ));
+      }
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
+      const miterLimit = pushArrowMiterLimit(look);
       // Hollow: the paper's face inside, so a line under it does not run
       // through the shape, and the outline in the arrow's pen, solid — a
       // fishtail's tail points mitred sharp.
@@ -914,7 +928,7 @@ function diagramPrimitiveShape(
             strokeDasharray={undefined}
             strokeLinejoin="miter"
             // The straight arrow's markup as it always was: SVG's own limit.
-            {...(fishtail ? { strokeMiterlimit: FISHTAIL_PUSH_MITER_LIMIT } : {})}
+            {...(look ? { strokeMiterlimit: miterLimit } : {})}
             {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
               strokeInk(line.lines.arrow, stroke.strokeOpacity)
             )}

@@ -38,6 +38,7 @@ import {
   DIAGRAM_PUSH_INK,
   DIAGRAM_RIGHT_ANGLE_INK,
   DIAGRAM_ROTATE_INK,
+  DIAGRAM_SOLID_PUSH_INK,
   DIAGRAM_STAR_INK,
   DIAGRAM_TURN_OVER_INK,
   DIAGRAM_WHITE_ARROW_INK,
@@ -1771,29 +1772,104 @@ export function fishtailPushOutline(
   ];
 }
 
+/** A solid push arrow's shape, in the drawing's units (`DIAGRAM_SOLID_PUSH_INK` × the ink). */
+export interface SolidPushSize {
+  length: number;
+  head: number;
+  headHalf: number;
+  shaftHalf: number;
+  /** How far short of the point it pushes its tip stops ({@link pushArrowShape}); the outline alone ignores it. */
+  standoff: number;
+}
+
+/** The solid push arrow's size at `ink`, in the units `ink` is given in. */
+export function solidPushSize(ink: number): SolidPushSize {
+  const size = DIAGRAM_SOLID_PUSH_INK;
+  return {
+    length: size.length * ink,
+    head: size.head * ink,
+    headHalf: size.headHalf * ink,
+    shaftHalf: size.shaftHalf * ink,
+    standoff: size.standoff * ink,
+  };
+}
+
+/**
+ * A solid push arrow's outline, Kamiya's (`DIAGRAM_SOLID_PUSH_INK`): its tip
+ * at `tip`, pointing the way `from` → `tip` runs, its own length whatever the
+ * distance between them — the tip, a side of the head, the shaft's side to
+ * its square tail, and back up the other side, in drawing order. Null when
+ * the two coincide, which points no way.
+ */
+export function solidPushOutline(
+  from: SvgPoint,
+  tip: SvgPoint,
+  size: SolidPushSize
+): SvgPoint[] | null {
+  const apart = Math.hypot(tip.x - from.x, tip.y - from.y);
+  if (apart <= 1e-9) return null;
+  const u = { x: (tip.x - from.x) / apart, y: (tip.y - from.y) / apart };
+  const n = { x: -u.y, y: u.x };
+  // Measured from the tail, as the size is.
+  const at = (along: number, across: number): SvgPoint => ({
+    x: tip.x + u.x * (along - size.length) + n.x * across,
+    y: tip.y + u.y * (along - size.length) + n.y * across,
+  });
+  const neck = size.length - size.head;
+  return [
+    at(size.length, 0),
+    at(neck, size.headHalf),
+    at(neck, size.shaftHalf),
+    at(0, size.shaftHalf),
+    at(0, -size.shaftHalf),
+    at(neck, -size.shaftHalf),
+    at(neck, -size.headHalf),
+  ];
+}
+
+/**
+ * How a push arrow is drawn when it has a look of its own, a glyph of a fixed
+ * print size pointing at the point it pushes: Lang's hollow fishtail, or
+ * Kamiya's solid arrow. A push arrow without one is the straight arrow every
+ * push was before the choice, stretched between its ends.
+ */
+export type PushArrowLook = 'fishtail' | 'solid';
+
+/** Every look a push arrow is drawn with, in the order a choice of them lists them. */
+export const PUSH_ARROW_LOOKS: readonly PushArrowLook[] = ['fishtail', 'solid'];
+
+/** How far short of the point it pushes a push arrow's tip stops, in ink: none for the straight arrow, on it. */
+export function pushArrowStandoff(look: PushArrowLook | undefined): number {
+  if (look === 'solid') return DIAGRAM_SOLID_PUSH_INK.standoff;
+  return look === 'fishtail' ? DIAGRAM_FISHTAIL_PUSH_INK.standoff : 0;
+}
+
 /**
  * A push arrow's outline at `ink` (drawing units to one ink), from `from` to
- * `to`, the point it pushes: Lang's fishtail at its own length, pointing the
- * way `from` → `to` runs, its tip stood off short of `to`; or — `fishtail`
- * unsaid, every push arrow saved before it — the straight arrow stretched
- * from one to the other, its tip on `to`. The one place its shape is chosen:
- * the painter, the hit test and a mark's reach all take it from here. Null
- * when the ends coincide.
+ * `to`, the point it pushes: with a `look`, Lang's fishtail or Kamiya's solid
+ * arrow at its own length, pointing the way `from` → `to` runs, its tip
+ * stood off short of `to`; without one — every push arrow saved before the
+ * choice — the straight arrow stretched from one to the other, its tip on
+ * `to`. The one place its shape is chosen: the painter, the hit test and a
+ * mark's reach all take it from here. Null when the ends coincide.
  */
 export function pushArrowShape(
   from: SvgPoint,
   to: SvgPoint,
   ink: number,
-  fishtail: boolean
+  look: PushArrowLook | undefined
 ): SvgPoint[] | null {
-  if (fishtail) {
-    const size = fishtailPushSize(ink);
+  if (look) {
     const apart = Math.hypot(to.x - from.x, to.y - from.y);
     if (apart <= 1e-9) return null;
     const way = { x: (to.x - from.x) / apart, y: (to.y - from.y) / apart };
-    const tip = { x: to.x - way.x * size.standoff, y: to.y - way.y * size.standoff };
+    const standoff = pushArrowStandoff(look) * ink;
+    const tip = { x: to.x - way.x * standoff, y: to.y - way.y * standoff };
     // Its way is read from its two ends: a tail nearer the point than the stand-off would turn the tip round.
-    return fishtailPushOutline({ x: tip.x - way.x, y: tip.y - way.y }, tip, size);
+    const behind = { x: tip.x - way.x, y: tip.y - way.y };
+    return look === 'solid'
+      ? solidPushOutline(behind, tip, solidPushSize(ink))
+      : fishtailPushOutline(behind, tip, fishtailPushSize(ink));
   }
   return pushArrowOutline(from, to, {
     head: DIAGRAM_PUSH_INK.head * ink,
@@ -1803,31 +1879,40 @@ export function pushArrowShape(
   });
 }
 
+/**
+ * Whether a push arrow is filled with the marks' ink and not stroked —
+ * Kamiya's solid arrow, which prints the size it was measured at — rather
+ * than hollow, the paper's face inside its outline in the arrow's pen.
+ */
+export function pushArrowFilled(look: PushArrowLook | undefined): boolean {
+  return look === 'solid';
+}
+
 /** How far a push arrow's outline is mitred: a fishtail's sharp tail to its own limit, the straight one to SVG's. */
-export function pushArrowMiterLimit(fishtail: boolean): number {
-  return fishtail ? FISHTAIL_PUSH_MITER_LIMIT : SVG_MITER_LIMIT;
+export function pushArrowMiterLimit(look: PushArrowLook | undefined): number {
+  return look === 'fishtail' ? FISHTAIL_PUSH_MITER_LIMIT : SVG_MITER_LIMIT;
 }
 
 /**
  * A push arrow as a picture draws it, from `from` to `to` in sheet units: its
  * outline in the projector's units, sized by its ink ({@link pushArrowShape}).
  * The one place its drawn shape is decided, as {@link foldArrowDrawn} is a
- * fold arrow's. A fishtail is a glyph of a fixed size, as an arrowhead is, so
- * a view that draws its arrowheads larger than print (the Fold pane's
- * `foldActionMarks`) draws it larger by as much, and the two keep the
- * proportion they print at; a page and Annotate draw both at print size.
+ * fold arrow's. A push with a look is a glyph of a fixed size, as an
+ * arrowhead is, so a view that draws its arrowheads larger than print (the
+ * Fold pane's `foldActionMarks`) draws it larger by as much, and the two keep
+ * the proportion they print at; a page and Annotate draw both at print size.
  * Null when its ends coincide.
  */
 export function pushArrowDrawn(
   from: readonly [number, number],
   to: readonly [number, number],
   project: DiagramProjector,
-  fishtail = false
+  look?: PushArrowLook
 ): SvgPoint[] | null {
-  const ink = fishtail
+  const ink = look
     ? (project.ink * project.marks.arrowheadLength) / DIAGRAM_MARKS.arrowheadLength
     : project.ink;
-  return pushArrowShape(project(from), project(to), ink, fishtail);
+  return pushArrowShape(project(from), project(to), ink, look);
 }
 
 /** A pleat arrow's Zs, and the head they make room for, in the drawing's units (`DIAGRAM_PLEAT_INK` × the ink). */

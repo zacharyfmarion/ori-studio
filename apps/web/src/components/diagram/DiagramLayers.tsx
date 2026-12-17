@@ -38,6 +38,7 @@ import { areaStatus } from '../../diagram/zoom/areaStatus';
 import { frameSubtitle } from '../../diagram/zoom/zoomActions';
 import { ZOOM_FRAME_ID, zoomShapeOf } from '../../diagram/zoom/zoomModel';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { PUSH_ARROW_LOOKS } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { shortcutLabelForAction } from '../../keyboard/shortcuts';
 import { useShortcutResolution } from '../../store/shortcutStore';
 import { FieldRow, NumberRow, SegmentedRow, TextAreaRow, ToggleRow } from '../ui/fieldRows';
@@ -519,16 +520,23 @@ function SelectedAnnotation({
         />
       )}
       {annotation.kind === 'push-arrow' && (
-        // On for every push drawn now; off on one saved before, which draws as it did.
-        <ToggleRow
-          label={t('panels:diagram.annotations.fishtail', 'Fishtail')}
+        // A fishtail for every push drawn now, solid for a sink a Fold step brought; straight on one saved before.
+        <SegmentedRow
+          label={t('panels:diagram.annotations.pushShape', 'Shape')}
           help={t(
-            'panels:diagram.annotations.fishtailHelp',
-            'Draw the push arrow with a notched tail, at a fixed size.'
+            'panels:diagram.annotations.pushShapeHelp',
+            'Fishtail and Solid are drawn at a fixed size, pointing at the spot pushed. Straight stretches between its ends.'
           )}
-          checked={annotation.fishtail === true}
+          value={annotation.look ?? 'straight'}
           disabled={!editable}
-          onChange={(fishtail) => annotations.setFishtail(id, fishtail)}
+          options={[
+            { id: 'straight', label: t('panels:diagram.annotations.pushStraight', 'Straight') },
+            { id: 'fishtail', label: t('panels:diagram.annotations.pushFishtail', 'Fishtail') },
+            { id: 'solid', label: t('panels:diagram.annotations.pushSolid', 'Solid') },
+          ]}
+          onChange={(shape) =>
+            annotations.setPushLook(id, PUSH_ARROW_LOOKS.find((look) => look === shape) ?? null)
+          }
         />
       )}
       {annotation.kind === 'close-up' && (

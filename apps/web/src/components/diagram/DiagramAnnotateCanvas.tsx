@@ -455,7 +455,7 @@ function Selection({
       path = arrowPolyline(annotation);
       break;
     case 'push-arrow':
-      // From its tail as drawn: a fishtail's is its own length behind its tip.
+      // From its tail as drawn: a push with a look has it its own length behind its tip.
       path = [annotationEndPoint(annotation, 'from'), annotation.to];
       break;
     case 'valley-line':

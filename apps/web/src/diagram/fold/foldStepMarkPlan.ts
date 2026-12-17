@@ -41,8 +41,10 @@
  * - **An open or a closed sink** draws its push and tones the paper it
  *   pushes in, as Kato's and Kamiya's diagrams do (`sunkArea`), and nothing
  *   else (owner, 2026-12-16): the tone's edge is where it sinks, so no line,
- *   and the push says the move, so no fold arrow. An unsink, pulled rather
- *   than pushed, keeps the engine's picture.
+ *   and the push says the move, so no fold arrow. Its push is Kamiya's solid
+ *   arrow, the Origami House books' "push paper in" (`pushLook`); any other
+ *   push is Lang's fishtail. An unsink, pulled rather than pushed, keeps the
+ *   engine's picture.
  *
  * Anything else keeps the engine's picture. Every point is in the scene
  * frame of the state the step folds from — the picture's, before it is
@@ -76,6 +78,7 @@ import {
 import type { Point } from '../../lib/geometry';
 import { entirelyPrecreased } from './foldCreaseCoverage';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
+import type { PushArrowLook } from '../../lib/stepDiagram/stepDiagramGeometry';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
 export interface FoldStepRing {
@@ -101,6 +104,8 @@ export interface FoldStepAction extends FoldActionGeometry {
    * ({@link sunkArea}). In the scene frame; none for any other step.
    */
   sunk?: FoldSunkArea;
+  /** How its push is drawn: Kamiya's solid arrow for a sink; unsaid, Lang's fishtail. */
+  pushLook?: PushArrowLook;
 }
 
 /** What a step's marks are placed by: its stored operation, and the states either side of it. */
@@ -200,11 +205,18 @@ export function foldStepAction(
     const uncreased = uncreasedStretches(action, parent);
     if (uncreased.length > 0) placed = { ...placed, uncreased };
   }
-  // A sink: its push, and its pushed-in paper toned. A sink the engine gives no push keeps its picture, so that
-  // no step is left without marks.
+  // A sink: its push, solid, and its pushed-in paper toned. A sink the engine gives no push keeps its picture, so
+  // that no step is left without marks.
   if ((op.kind === 'open-sink' || op.kind === 'closed-sink') && action.push) {
     const sunk = sunkArea(action, parent);
-    placed = { ...placed, line: null, spans: [], grip: null, ...(sunk ? { sunk } : {}) };
+    placed = {
+      ...placed,
+      line: null,
+      spans: [],
+      grip: null,
+      pushLook: 'solid',
+      ...(sunk ? { sunk } : {}),
+    };
   }
   return placed;
 }

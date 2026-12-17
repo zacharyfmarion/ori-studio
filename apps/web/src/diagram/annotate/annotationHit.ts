@@ -453,7 +453,7 @@ function returnOffset(span: number, ink: number, constant: boolean): number {
   return constant ? full : Math.min(full, DIAGRAM_FOLD_RETURN_INK.ofChord * span);
 }
 
-/** How far a press is from a push arrow's hollow outline, as it is drawn (`pushArrowShape`): 0 inside it. */
+/** How far a press is from a push arrow's outline, hollow or solid, as it is drawn (`pushArrowShape`): 0 inside it. */
 function pushDistance(
   annotation: KnownDiagramAnnotation,
   point: PicturePoint,
@@ -463,7 +463,7 @@ function pushDistance(
     { x: annotation.from[0], y: annotation.from[1] },
     { x: annotation.to[0], y: annotation.to[1] },
     ink,
-    annotation.fishtail === true
+    annotation.look
   );
   if (!outline) return distanceToSegment(point, annotation.from, annotation.to);
   const ring = outline.map(({ x, y }): PicturePoint => [x, y]);
