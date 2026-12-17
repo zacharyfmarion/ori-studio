@@ -194,12 +194,14 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     expect(foldStepAction(action, { op, parent: squareScene() })).toEqual(action);
   });
 
+  const engineArrowAndPush = (): FoldActionGeometry => ({
+    ...engineAction([0, 0.5], [1, 0.5], [0.5, 0.15], [0.5, 0.85]),
+    push: { at: { x: 0.5, y: 0.4 }, toward: { x: 0.5, y: 0.5 } },
+  });
+
   /** Each op drawn by the creases it folds: the states either side say them; the engine's arrow and push stay. */
   function drawnByItsCreases(op: FoldOp) {
-    const action = {
-      ...engineAction([0, 0.5], [1, 0.5], [0.5, 0.15], [0.5, 0.85]),
-      push: { at: { x: 0.5, y: 0.4 }, toward: { x: 0.5, y: 0.5 } },
-    };
+    const action = engineArrowAndPush();
     const placed = foldStepAction(action, {
       op,
       parent: squareScene(),
@@ -210,9 +212,11 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     expect(placed.spans.some((span) => span.hidden)).toBe(false);
     expect(placed.grip).toEqual(action.grip);
     expect(placed.push).toEqual(action.push);
+    // Its push drawn as the Fold pane draws one: only a sink's is the Solid Arrow.
+    expect(Object.hasOwn(placed, 'solidPush')).toBe(false);
   }
 
-  it('draws every crease a squash folds, each in its letter, in either form, and keeps the engine’s arrows', () => {
+  it('draws every crease a squash folds, each in its letter, in either form, and keeps the engine’s arrow and push', () => {
     drawnByItsCreases({ kind: 'squash', flap: [0.7, 0.3], direction: 'valley' });
     drawnByItsCreases({ kind: 'squash', flap: [0.7, 0.3], target: [0, 1], direction: 'valley' });
     // A drawn hinge.
@@ -230,6 +234,49 @@ describe('where a Fold step’s marks go in the Diagram', () => {
         },
       },
     });
+  });
+
+  const reverseFold = (kind: 'inside-reverse' | 'outside-reverse'): FoldOp => ({
+    kind,
+    line: {
+      via: 'free',
+      through: [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    },
+    moving: [0.5, 0.15],
+    seed: all,
+  });
+
+  it('draws a reverse fold, inside or outside, with the engine’s line and arrow and no push, as Kamiya does', () => {
+    const action = engineArrowAndPush();
+    for (const kind of ['inside-reverse', 'outside-reverse'] as const) {
+      const placed = foldStepAction(action, { op: reverseFold(kind), parent: squareScene() });
+      expect(placed.line).toEqual(action.line);
+      expect(placed.spans).toEqual(action.spans);
+      expect(placed.grip).toEqual(action.grip);
+      expect(Object.hasOwn(placed, 'push')).toBe(false);
+    }
+  });
+
+  it('keeps the push of a reverse fold the engine gives no fold arrow, so it is never left without one', () => {
+    const action = { ...engineArrowAndPush(), grip: null };
+    for (const kind of ['inside-reverse', 'outside-reverse'] as const) {
+      const placed = foldStepAction(action, { op: reverseFold(kind), parent: squareScene() });
+      expect(placed.push).toEqual(action.push);
+    }
+  });
+
+  it('keeps the push of any other step the engine gives one', () => {
+    const action = engineArrowAndPush();
+    const op: FoldOp = {
+      kind: 'petal',
+      crease: [0.5, 0.5],
+      petal: [0.5, 0.2],
+      direction: 'valley',
+    };
+    expect(foldStepAction(action, { op, parent: squareScene() }).push).toEqual(action.push);
   });
 
   it('draws every crease a swivel folds, each in its letter, in every form, and keeps the engine’s arrow', () => {

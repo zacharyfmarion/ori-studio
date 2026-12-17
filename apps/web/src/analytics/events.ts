@@ -417,8 +417,8 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Which of a mark's own options changed (Revision 3): equal divisions' Short
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
- * the Layers pane's Rotation row; an x-ray's Depth and Anchor; and a fold or
- * pleat arrow's Constant Arrowhead Size.
+ * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
+ * pleat arrow's Constant Arrowhead Size; and a push arrow's Shape.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -429,7 +429,11 @@ export type DiagramMarkStyleOption =
   | 'anchor'
   | 'radius'
   | 'visibility'
-  | 'constant_head';
+  | 'constant_head'
+  | 'shape';
+
+/** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
+export type DiagramPushShapeName = 'straight' | 'fishtail';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
@@ -439,12 +443,13 @@ export type DiagramXRayDepthBucket = '1' | '2' | '3+';
  * on or off; a star filled or an outline; a size or a turn set by the
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
- * to the window's centre (`auto`).
+ * to the window's centre (`auto`); a push arrow's shape.
  */
 export type DiagramMarkStyleValue =
   | 'on'
   | 'off'
   | DiagramStarFillName
+  | DiagramPushShapeName
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket

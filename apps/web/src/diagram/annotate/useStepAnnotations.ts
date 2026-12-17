@@ -25,6 +25,7 @@ import {
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
+import type { PushArrowLook } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { EDIT_PATH } from './annotateTools';
 import {
   annotationActionEdit,
@@ -45,6 +46,7 @@ import {
   withCloseUpScale,
   withColor,
   withConstantHead,
+  withPushLook,
   withDivisionsOffset,
   withNumbered,
   withParts,
@@ -296,6 +298,19 @@ export function useStepAnnotations(step: DiagramStep | null) {
           'constant_head',
           after.constantHead ? 'on' : 'off'
         );
+      },
+      /**
+       * How a push arrow is drawn: Lang's fishtail, or for null the straight
+       * arrow every push was before the choice — given a look, laid its length
+       * behind the point it pushes the way it pointed — as one undo step,
+       * counted when it changes it.
+       */
+      setPushLook: (id: string, look: PushArrowLook | null) => {
+        const before = current(id);
+        change(id, 'Change push arrow', (annotation) => withPushLook(annotation, look));
+        const after = current(id);
+        if (!before || !after || before.look === after.look) return;
+        trackDiagramMarkStyled(annotationEventKind(after), 'shape', after.look ?? 'straight');
       },
       /** A pleat arrow's Zs (15c), as one undo step. */
       setKinks: (id: string, kinks: DiagramPleatKinks) =>

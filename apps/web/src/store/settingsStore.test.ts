@@ -238,6 +238,21 @@ describe('settingsStore', () => {
     localStorage.removeItem(key);
   });
 
+  it('lays a fishtail push until Straight is chosen, remembers it, and reads anything else as a fishtail', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotatePushShape);
+    localStorage.removeItem(key);
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('fishtail');
+    useSettingsStore.getState().setDiagramAnnotatePushShape('straight');
+    expect(localStorage.getItem(key)).toBe('straight');
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('straight');
+    // Back to Fishtail forgets the key; a hand-edited one is a fishtail.
+    useSettingsStore.getState().setDiagramAnnotatePushShape('fishtail');
+    expect(localStorage.getItem(key)).toBeNull();
+    localStorage.setItem(key, 'solid');
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('fishtail');
+    localStorage.removeItem(key);
+  });
+
   it('lays a shade in Auto until a colour is picked, remembers it, and reads anything else as Auto', async () => {
     const key = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
     localStorage.removeItem(key);

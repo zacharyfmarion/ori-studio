@@ -22,7 +22,10 @@ import {
   LABEL_MAX_LENGTH,
   PLEAT_KINKS,
   pleatKinks,
+  pushShapeOf,
 } from '../../diagram/annotate/annotationModel';
+import { pushShapeLabel } from '../../diagram/annotate/annotateTools';
+import { isPushShape, PUSH_SHAPES, pushLookFor } from '../../diagram/annotate/pushShape';
 import { layerNames } from '../../diagram/annotate/layerNames';
 import { useFieldFocusRequest } from '../../diagram/annotate/useFieldFocusRequest';
 import { useStepAnnotations } from '../../diagram/annotate/useStepAnnotations';
@@ -43,7 +46,12 @@ import { useShortcutResolution } from '../../store/shortcutStore';
 import { FieldRow, NumberRow, SegmentedRow, TextAreaRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { DiagramAnnotationGlyph, EnlargeGlyph, SolidArrowGlyph } from './DiagramAnnotateToolGlyph';
+import {
+  DiagramAnnotationGlyph,
+  EnlargeGlyph,
+  PushShapeGlyph,
+  SolidArrowGlyph,
+} from './DiagramAnnotateToolGlyph';
 import { DiagramAnnotationIconVerb, DiagramAnnotationToolbar } from './DiagramAnnotationToolbar';
 import { DiagramBehindControls } from './DiagramBehindControls';
 import { DiagramCardMarksNotice } from './DiagramCardMarksNotice';
@@ -290,6 +298,7 @@ function AnnotationRow({
             kind={annotation.kind}
             color={annotation.color}
             fill={annotation.fill}
+            pushShape={pushShapeOf(annotation)}
           />
         )
       }
@@ -516,6 +525,26 @@ function SelectedAnnotation({
           checked={annotation.constantHead === true}
           disabled={!editable}
           onChange={(constant) => annotations.setConstantHead(id, constant)}
+        />
+      )}
+      {annotation.kind === 'push-arrow' && (
+        // The shape the tool hint's Shape laid it in; straight on one saved before the fishtail. Each the push it draws.
+        <SegmentedRow
+          label={t('panels:diagram.annotations.pushShape', 'Shape')}
+          help={t(
+            'panels:diagram.annotations.pushShapeHelp',
+            'Fishtail is drawn at a fixed size, pointing at the spot pushed. Straight stretches between its ends.'
+          )}
+          value={pushShapeOf(annotation)}
+          disabled={!editable}
+          options={PUSH_SHAPES.map((shape) => ({
+            id: shape,
+            label: pushShapeLabel(t, shape),
+            icon: <PushShapeGlyph shape={shape} />,
+          }))}
+          onChange={(shape) =>
+            annotations.setPushLook(id, isPushShape(shape) ? pushLookFor(shape) : null)
+          }
         />
       )}
       {annotation.kind === 'close-up' && (

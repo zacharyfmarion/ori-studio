@@ -59,6 +59,9 @@ function actionSeenIn(
 ): FoldStepAction {
   const map = compose(to, invertIsometry(from));
   const at = (point: Point): Point => applyIsometry(map, point);
+  // A map that turns the paper over sees from one side what the other saw from the other.
+  const over = map[0] * map[4] - map[1] * map[3] < 0;
+  const rings = (each: readonly (readonly Point[])[]) => each.map((ring) => ring.map(at));
   return {
     ...action,
     line: action.line ? [at(action.line[0]), at(action.line[1])] : null,
@@ -86,6 +89,14 @@ function actionSeenIn(
             from: at(stretch.from),
             to: at(stretch.to),
           })),
+        }
+      : {}),
+    ...(action.sunk
+      ? {
+          sunk: {
+            front: rings(over ? action.sunk.back : action.sunk.front),
+            back: rings(over ? action.sunk.front : action.sunk.back),
+          },
         }
       : {}),
   };
