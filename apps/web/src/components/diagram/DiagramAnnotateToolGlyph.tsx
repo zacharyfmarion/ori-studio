@@ -4,8 +4,6 @@ import {
   TURN_OVER_BOX,
   TURN_OVER_HEAD_PATH,
   TURN_OVER_PATH,
-  eyePathData,
-  eyeShape,
   polygonPathData,
   starPoints,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
@@ -153,8 +151,8 @@ export function SolidArrowGlyph(): ReactElement {
  * list both show it. The fold, push and white arrows are the arrows
  * themselves; the lines are their dash; the circle its ring; the right angle
  * its ∟ and square inside the two lines it marks; equal divisions the
- * template's |\|\| symbol; the callout its line and box; the star, the eye, the oval,
- * the rectangle and the x-ray the marks they draw, the shade an area toned; Rotate and Label are the app's own icons for
+ * template's |\|\| symbol; the callout its line and box; the star, the oval,
+ * the rectangle and the x-ray the marks they draw, the eye an eye from the front, the shade an area toned; Rotate and Label are the app's own icons for
  * those verbs. Every kind
  * has one: the return type makes a kind left out a compile error, not a
  * blank button.
@@ -389,14 +387,30 @@ export function DiagramAnnotationGlyph({
   }
 }
 
-/** An eye's lids, cornea and iris in a glyph, as the mark draws them (`eyeShape`): looking left, as the eye in Zach's note does. */
-const EYE_GLYPH_PATH = eyePathData(eyeShape({ x: 10, y: 10 }, { x: -1, y: 0 }, 17 / 15));
-
-/** The eye's icon (Revision 3): the Eye tool's and the list's, an outline, its back corner mitred as the mark's is. */
+/**
+ * The eye's icon: the Eye tool's and the list's. An eye from the front, as the
+ * common eye icon draws it (Zach's reference, 2026-12-17): almond lids,
+ * pointed at the corners, an iris ring that meets them top and bottom, and a
+ * solid pupil with a highlight bitten out of its upper left. Not the mark's
+ * profile, which at this size read as an angle's measure.
+ */
 export function EyeGlyph(): ReactElement {
   return (
     <Glyph>
-      <path d={EYE_GLYPH_PATH} strokeWidth={1.1} strokeLinecap="butt" strokeLinejoin="miter" />
+      <g strokeWidth={1.25}>
+        <path
+          d="M2 10 Q10 1.5 18 10 Q10 18.5 2 10 Z"
+          strokeLinejoin="miter"
+          data-glyph-part="lids"
+        />
+        <circle cx={10} cy={10} r={3.6} data-glyph-part="iris" />
+      </g>
+      <path
+        d="M9.516 8.163 A1.9 1.9 0 1 1 8.217 9.344 A0.9 0.9 0 1 0 9.516 8.163 Z"
+        fill="currentColor"
+        stroke="none"
+        data-glyph-part="pupil"
+      />
     </Glyph>
   );
 }
