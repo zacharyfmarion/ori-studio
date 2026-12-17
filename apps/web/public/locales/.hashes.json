@@ -7450,7 +7450,13 @@
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
     "panels:diagram.annotate.axiomEndsFreeKey": "e3380a440235",
     "panels:diagram.annotate.lineAxiom3Help": "2badafc99e37",
-    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439"
+    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439",
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "2d0f18985647",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182",
+    "panels:diagram.annotate.pushFishtailHelp": "7055fdf7d5fc",
+    "panels:diagram.annotate.pushStraightHelp": "1ee623b221f8"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14903,7 +14909,13 @@
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
     "panels:diagram.annotate.axiomEndsFreeKey": "e3380a440235",
     "panels:diagram.annotate.lineAxiom3Help": "2badafc99e37",
-    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439"
+    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439",
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "2d0f18985647",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182",
+    "panels:diagram.annotate.pushFishtailHelp": "7055fdf7d5fc",
+    "panels:diagram.annotate.pushStraightHelp": "1ee623b221f8"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22358,7 +22370,13 @@
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
     "panels:diagram.annotate.axiomEndsFreeKey": "e3380a440235",
     "panels:diagram.annotate.lineAxiom3Help": "2badafc99e37",
-    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439"
+    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439",
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "2d0f18985647",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182",
+    "panels:diagram.annotate.pushFishtailHelp": "7055fdf7d5fc",
+    "panels:diagram.annotate.pushStraightHelp": "1ee623b221f8"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29359,7 +29377,13 @@
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
     "panels:diagram.annotate.axiomEndsFreeKey": "e3380a440235",
     "panels:diagram.annotate.lineAxiom3Help": "2badafc99e37",
-    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439"
+    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439",
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "2d0f18985647",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182",
+    "panels:diagram.annotate.pushFishtailHelp": "7055fdf7d5fc",
+    "panels:diagram.annotate.pushStraightHelp": "1ee623b221f8"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36360,7 +36384,13 @@
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
     "panels:diagram.annotate.axiomEndsFreeKey": "e3380a440235",
     "panels:diagram.annotate.lineAxiom3Help": "2badafc99e37",
-    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439"
+    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439",
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "2d0f18985647",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182",
+    "panels:diagram.annotate.pushFishtailHelp": "7055fdf7d5fc",
+    "panels:diagram.annotate.pushStraightHelp": "1ee623b221f8"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43813,7 +43843,13 @@
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
     "panels:diagram.annotate.axiomEndsFreeKey": "e3380a440235",
     "panels:diagram.annotate.lineAxiom3Help": "2badafc99e37",
-    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439"
+    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439",
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "2d0f18985647",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182",
+    "panels:diagram.annotate.pushFishtailHelp": "7055fdf7d5fc",
+    "panels:diagram.annotate.pushStraightHelp": "1ee623b221f8"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -51266,7 +51302,13 @@
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
     "panels:diagram.annotate.axiomEndsFreeKey": "e3380a440235",
     "panels:diagram.annotate.lineAxiom3Help": "2badafc99e37",
-    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439"
+    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439",
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "2d0f18985647",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182",
+    "panels:diagram.annotate.pushFishtailHelp": "7055fdf7d5fc",
+    "panels:diagram.annotate.pushStraightHelp": "1ee623b221f8"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -58267,6 +58309,12 @@
     "panels:diagram.pages.titleBlock.patternCut": "9a36f00bab92",
     "panels:diagram.annotate.axiomEndsFreeKey": "e3380a440235",
     "panels:diagram.annotate.lineAxiom3Help": "2badafc99e37",
-    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439"
+    "panels:diagram.annotate.lineAxiom4Help": "6f9e95e2a439",
+    "panels:diagram.annotations.pushFishtail": "dada0a25e8f0",
+    "panels:diagram.annotations.pushShape": "e0e492707f85",
+    "panels:diagram.annotations.pushShapeHelp": "2d0f18985647",
+    "panels:diagram.annotations.pushStraight": "dc81306b1182",
+    "panels:diagram.annotate.pushFishtailHelp": "7055fdf7d5fc",
+    "panels:diagram.annotate.pushStraightHelp": "1ee623b221f8"
   }
 }

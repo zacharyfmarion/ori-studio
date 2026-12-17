@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   calloutShape,
   closeUpShape,
+  PUSH_REACH,
   NEW_CALLOUT_TEXT,
   pathCubics,
 } from '../../diagram/annotate/annotationModel';
@@ -315,6 +316,16 @@ function touchStart(target: Element, fingers: number) {
 }
 
 const annotations = () => stepsIn(state().diagram!)[0]!.annotations as KnownDiagramAnnotation[];
+
+/** Where a fishtail laid with its tip at `tip`, dragged from `start`, has its tail: its length back toward `start`. */
+function fishtailTailFrom(
+  tip: readonly [number, number],
+  start: readonly [number, number]
+): [number, number] {
+  const apart = Math.hypot(start[0] - tip[0], start[1] - tip[1]);
+  const back = PUSH_REACH.fishtail / apart;
+  return [tip[0] + (start[0] - tip[0]) * back, tip[1] + (start[1] - tip[1]) * back];
+}
 const tool = (kind: Parameters<ReturnType<typeof state>['setDiagramAnnotateTool']>[0]) =>
   act(() => state().setDiagramAnnotateTool(kind));
 
@@ -1354,7 +1365,11 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
   };
 
   beforeEach(() => {
-    useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotatePushShape: 'fishtail',
+    });
     marksDrawn.count = 0;
   });
 
@@ -1461,7 +1476,13 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
       drag(at(0.308, 0.394), at(0.594, 0.406));
       rerender();
       expect(last().kind, kind).toBe(kind);
-      expect(last().from, kind).toEqual([expect.closeTo(0.308, 6), expect.closeTo(0.394, 6)]);
+      expect(last().to, kind).toEqual([expect.closeTo(0.594, 6), expect.closeTo(0.406, 6)]);
+      // A push is Lang's fishtail, its own length behind its tip the way the drag came: its tail on that way.
+      const tail =
+        kind === 'push-arrow'
+          ? fishtailTailFrom([0.594, 0.406], [0.308, 0.394])
+          : ([0.308, 0.394] as const);
+      expect(last().from, kind).toEqual([expect.closeTo(tail[0], 6), expect.closeTo(tail[1], 6)]);
     }
     expect(tracked.trackDiagramAnnotationAdded.mock.calls.map(([, snap]) => snap)).toEqual([
       'none',
@@ -1469,6 +1490,20 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
       'none',
       'none',
       'none',
+    ]);
+  });
+
+  it('draws a push in the tool hint’s Shape: Straight from where the drag began to where it ended, counted by its shape', () => {
+    useSettingsStore.setState({ diagramAnnotatePushShape: 'straight' });
+    drawn([], 'push-arrow');
+    drag(at(0.308, 0.394), at(0.594, 0.406));
+    rerender();
+    expect(last().kind).toBe('push-arrow');
+    expect(Object.hasOwn(last(), 'look')).toBe(false);
+    expect(last().from).toEqual([expect.closeTo(0.308, 6), expect.closeTo(0.394, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.594, 6), expect.closeTo(0.406, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['push_arrow', 'none', { shape: 'straight' }],
     ]);
   });
 

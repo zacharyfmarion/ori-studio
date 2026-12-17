@@ -34,6 +34,11 @@ describe('the rail', () => {
     expect(drawingKind('enlarge-frame', 'valley')).toBe('zoom');
     expect(drawingLook('enlarge')).toEqual({ shape: 'circle' });
     expect(drawingLook('enlarge-frame')).toEqual({ shape: 'rounded' });
+    // The Push Arrow tool lays the shape chosen in its tool hint, and no other tool takes one.
+    expect(drawingLook('push-arrow', undefined, undefined, undefined, 'straight')).toEqual({
+      pushShape: 'straight',
+    });
+    expect(drawingLook('white-arrow', undefined, undefined, undefined, 'straight')).toEqual({});
     expect(isClickTool('solid-arrow')).toBe(false);
     expect(annotationLabel(t, { kind: 'white-arrow', fill: 'black' })).toBe('Solid Arrow');
     expect(annotationLabel(t, { kind: 'white-arrow' })).toBe('White Arrow');

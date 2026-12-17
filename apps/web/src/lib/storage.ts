@@ -107,6 +107,12 @@ export const STORAGE_KEYS = {
    * anything else, means Auto — worked out from the diagram's paper.
    */
   diagramAnnotateShadeColor: 'diagram-annotate-shade-color',
+  /**
+   * The shape Annotate's Push Arrow tool lays: `straight`, stretched from
+   * where the drag starts to where it ends. Absent, or anything else, Lang's
+   * fishtail.
+   */
+  diagramAnnotatePushShape: 'diagram-annotate-push-shape',
   diagramAnnotateCircleMode: 'diagram-annotate-circle-mode',
   /**
    * How the Line tool locates its line: `free`, by its two ends, or by an

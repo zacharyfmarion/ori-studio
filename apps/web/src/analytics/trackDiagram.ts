@@ -24,6 +24,7 @@ import type {
   DiagramViewCopiedFrom,
   DiagramViewCopiedRender,
   DiagramStarFillName,
+  DiagramPushShapeName,
   DiagramLineModeName,
   DiagramTextSize,
   DiagramTextStyleOption,
@@ -184,6 +185,8 @@ export interface DiagramAnnotationAddedDetail {
   size?: DiagramTextSize;
   /** A star's fill, as the rail's Fill laid it (Revision 3). */
   fill?: DiagramStarFillName;
+  /** A push arrow's shape, as the tool hint's Shape laid it. */
+  shape?: DiagramPushShapeName;
   /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2, 3 or 4. */
   lineMode?: DiagramLineModeName;
 }
@@ -195,8 +198,9 @@ export interface DiagramAnnotationAddedDetail {
  * colour it was drawn in, by name (`color`, 17a), a label, its colour,
  * Bold, halo and size, as the rail's Text Style set them (17b), and a line,
  * how much of the picture's lines it lies along (`covers_line`), which it
- * leaves out under it, and a line the Line tool drew, how it located it
- * (`line_mode`). Which marks a diagram is drawn with, whether Annotate
+ * leaves out under it, a line the Line tool drew, how it located it
+ * (`line_mode`), and a push arrow, the shape it was laid in (`shape`).
+ * Which marks a diagram is drawn with, whether Annotate
  * is used at all, and whether snapping helps. Never where it is, nor a
  * label's words, nor a colour's value.
  */
