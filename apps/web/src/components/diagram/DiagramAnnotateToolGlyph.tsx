@@ -4,8 +4,6 @@ import {
   TURN_OVER_BOX,
   TURN_OVER_HEAD_PATH,
   TURN_OVER_PATH,
-  eyePathData,
-  eyeShape,
   polygonPathData,
   starPoints,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
@@ -153,8 +151,8 @@ export function SolidArrowGlyph(): ReactElement {
  * list both show it. The fold, push and white arrows are the arrows
  * themselves; the lines are their dash; the circle its ring; the right angle
  * its ∟ and square inside the two lines it marks; equal divisions the
- * template's |\|\| symbol; the callout its line and box; the star, the eye, the oval,
- * the rectangle and the x-ray the marks they draw, the shade an area toned; Rotate and Label are the app's own icons for
+ * template's |\|\| symbol; the callout its line and box; the star, the oval,
+ * the rectangle and the x-ray the marks they draw, the eye an eye from the front, the shade an area toned; Rotate and Label are the app's own icons for
  * those verbs. Every kind
  * has one: the return type makes a kind left out a compile error, not a
  * blank button.
@@ -389,14 +387,24 @@ export function DiagramAnnotationGlyph({
   }
 }
 
-/** An eye's lids, cornea and iris in a glyph, as the mark draws them (`eyeShape`): looking left, as the eye in Zach's note does. */
-const EYE_GLYPH_PATH = eyePathData(eyeShape({ x: 10, y: 10 }, { x: -1, y: 0 }, 17 / 15));
-
-/** The eye's icon (Revision 3): the Eye tool's and the list's, an outline, its back corner mitred as the mark's is. */
+/**
+ * The eye's icon: the Eye tool's and the list's. An eye from the front — its
+ * lids an almond, mitred at the corners, round a solid iris with a glint in it
+ * — not the mark's profile, which at this size read as an angle's measure.
+ * The iris is solid so it is not taken for the outlined eye that shows a step
+ * as something else.
+ */
 export function EyeGlyph(): ReactElement {
   return (
     <Glyph>
-      <path d={EYE_GLYPH_PATH} strokeWidth={1.1} strokeLinecap="butt" strokeLinejoin="miter" />
+      <path d="M2 10 Q10 1 18 10 Q10 19 2 10 Z" strokeLinejoin="miter" data-glyph-part="lids" />
+      <path
+        d="M13.4 10 A3.4 3.4 0 0 1 6.6 10 A3.4 3.4 0 0 1 13.4 10 Z M12.4 8.6 A1 1 0 0 1 10.4 8.6 A1 1 0 0 1 12.4 8.6 Z"
+        fill="currentColor"
+        fillRule="evenodd"
+        stroke="none"
+        data-glyph-part="iris"
+      />
     </Glyph>
   );
 }

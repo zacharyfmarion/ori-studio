@@ -2969,8 +2969,8 @@ export interface EyeShape {
  * {@link EyeShape} centred on `centre` — the middle of its length, the middle
  * of its box — looking along the unit direction `look`, `ink` units to one ink
  * of `DIAGRAM_EYE_INK`. Symmetric about the way it looks, so it has no side to
- * mirror. The one place its shape is decided: the drawing, its reach, the hit
- * and the rail's icon all take it from here.
+ * mirror. The one place its shape is decided: the drawing, its reach and the hit
+ * all take it from here.
  */
 export function eyeShape(centre: SvgPoint, look: SvgPoint, ink: number): EyeShape {
   const { length, spread, cornea, bulge, iris } = DIAGRAM_EYE_INK;
