@@ -64,6 +64,46 @@ describe('DiagramAnnotateToolParameters', () => {
     expect(useSettingsStore.getState().diagramAnnotateStarFill).toBe('white');
   });
 
+  it('offers the Push Arrow tool its Shape, each drawn as the push it lays, and keeps the choice for the next push', () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    useSettingsStore.setState({ diagramAnnotatePushShape: 'fishtail' });
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    act(() =>
+      root!.render(
+        <TooltipProvider>
+          <DiagramAnnotateToolParameters tool="push-arrow" />
+        </TooltipProvider>
+      )
+    );
+    const options = () => [
+      ...container!.querySelectorAll<HTMLButtonElement>(
+        'fieldset[aria-label="Shape"] [role="group"][aria-label="Shape"] button'
+      ),
+    ];
+    // Fishtail, the default, first and chosen, then Straight, as the Layers row offers them.
+    expect(options().map((each) => each.textContent)).toEqual(['Fishtail', 'Straight']);
+    expect(
+      options().map((each) =>
+        each.querySelector('[data-glyph-shape]')!.getAttribute('data-glyph-shape')
+      )
+    ).toEqual(['fishtail', 'straight']);
+    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    act(() => options()[1]!.click());
+    expect(useSettingsStore.getState().diagramAnnotatePushShape).toBe('straight');
+    expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotatePushShape))).toBe(
+      'straight'
+    );
+    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    act(() => options()[0]!.click());
+    expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotatePushShape))).toBeNull();
+  });
+
   it('offers the Line tool Fold’s ways to locate a line, and keeps the choice for the next line', () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: false,

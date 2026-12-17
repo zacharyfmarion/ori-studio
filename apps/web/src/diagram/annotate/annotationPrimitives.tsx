@@ -580,7 +580,15 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       };
     }
     case 'push-arrow':
-      return { kind: 'mark', primitive: { kind: 'push-arrow', from: up(from), to: up(to) } };
+      return {
+        kind: 'mark',
+        primitive: {
+          kind: 'push-arrow',
+          from: up(from),
+          to: up(to),
+          ...(annotation.look ? { look: annotation.look } : {}),
+        },
+      };
     case 'pleat-arrow':
       // Its Zs' side is the picture's, which the y-up sheet and the drawing's
       // y-down page both keep: flipped twice.

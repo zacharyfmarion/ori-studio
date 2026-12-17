@@ -24,6 +24,7 @@ import type { PickProgress, ToolNotice } from './pickProgress';
 import type { CircleDrawingMode } from './circleDrawing';
 import type { DiagramLineMode } from './lineMode';
 import type { DiagramStarFill } from './starFill';
+import type { DiagramPushShape } from './pushShape';
 
 /**
  * Annotate's tools (D8), for every surface that offers them: the rail beside
@@ -118,14 +119,15 @@ export function drawingKind(
  * The look a tool lays what it draws in, over its kind's own: the Solid
  * Arrow's (15d), the shape an enlarge area is drawn in (Revision 2) — a
  * circle with Enlarge, a rounded rectangle with Enlarge in Frame — the
- * colour the Line tool draws a solid line in (17a), or the style the Label
- * tool sets its text in (17b).
+ * colour the Line tool draws a solid line in (17a), the style the Label
+ * tool sets its text in (17b), or the shape the Push Arrow tool draws in.
  */
 export type DrawingLook = WhiteArrowLook & {
   shape?: DiagramZoomShape;
   color?: string;
   text?: TextStyle;
   circleMode?: CircleDrawingMode;
+  pushShape?: DiagramPushShape;
 };
 
 /** The line the Line tool draws: its type, and the colour a solid one is drawn in, null for the style's ink. */
@@ -137,14 +139,16 @@ export interface LineChoice {
 /**
  * The look a tool lays what it draws in ({@link DrawingLook}): `line` the
  * Line tool's choice, `text` the tool hint’s Text Style for the Label tool's
- * (17b), `starFill` the tool hint’s Fill for the Star tool's (Revision 3, R3-4 C);
- * nothing for any other tool.
+ * (17b), `starFill` the tool hint’s Fill for the Star tool's (Revision 3, R3-4 C),
+ * `pushShape` the tool hint’s Shape for the Push Arrow tool's; nothing for
+ * any other tool.
  */
 export function drawingLook(
   tool: AnnotateTool,
   line?: LineChoice,
   text?: TextStyle,
-  starFill?: DiagramStarFill
+  starFill?: DiagramStarFill,
+  pushShape?: DiagramPushShape
 ): DrawingLook {
   if (tool === SOLID_ARROW) return SOLID_ARROW_LOOK;
   if (tool === ENLARGE) return { shape: 'circle' };
@@ -153,7 +157,28 @@ export function drawingLook(
     return { color: line.color };
   if (tool === 'label' && text) return { text };
   if (tool === 'star' && starFill) return { fill: starFill };
+  if (tool === 'push-arrow' && pushShape) return { pushShape };
   return {};
+}
+
+/** A push shape's name, for the tool hint’s control and the Layers row. */
+export function pushShapeLabel(t: TFunction, shape: DiagramPushShape): string {
+  return shape === 'straight'
+    ? t('panels:diagram.annotations.pushStraight', 'Straight')
+    : t('panels:diagram.annotations.pushFishtail', 'Fishtail');
+}
+
+/** What a push shape does with the Push Arrow tool's drag: the tool hint’s tooltip for it. */
+export function pushShapeHelp(t: TFunction, shape: DiagramPushShape): string {
+  return shape === 'straight'
+    ? t(
+        'panels:diagram.annotate.pushStraightHelp',
+        'Stretched from where the drag starts to where it ends.'
+      )
+    : t(
+        'panels:diagram.annotate.pushFishtailHelp',
+        'Drawn at a fixed size, pointing at where the drag ends.'
+      );
 }
 
 /** A star fill's name, for the tool hint’s control and the Layers row. */

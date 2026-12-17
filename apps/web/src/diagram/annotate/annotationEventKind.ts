@@ -1,6 +1,7 @@
 import type {
   DiagramAnnotationColor,
   DiagramAnnotationTool,
+  DiagramPushShapeName,
   DiagramStarFillName,
   DiagramTextSize,
   DiagramTextToggle,
@@ -8,7 +9,7 @@ import type {
 } from '../../analytics/events';
 import type { DiagramAnnotationKind, KnownDiagramAnnotation } from '../document/diagramDocument';
 import { annotationColorName } from './annotationColors';
-import { carriesColor, carriesTextStyle, isSolidArrow } from './annotationModel';
+import { carriesColor, carriesTextStyle, isSolidArrow, pushShapeOf } from './annotationModel';
 import { TEXT_SIZES_PT } from './textStyle';
 
 /** Each kind in the analytics events' spelling: a new kind is a type error until it has one. */
@@ -99,19 +100,25 @@ export function starFillName(
 
 /**
  * What `diagram annotation added` says of a mark beyond its kind (17a, 17b):
- * a solid line's colour by name, a label's colour, Bold, halo and size, and
- * a star's fill (Revision 3); nothing for any other mark.
+ * a solid line's colour by name, a label's colour, Bold, halo and size, a
+ * star's fill (Revision 3), and a push arrow's shape; nothing for any other
+ * mark.
  */
 export function annotationEventDetail(
-  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'color' | 'bold' | 'halo' | 'sizePt' | 'fill'>
+  annotation: Pick<
+    KnownDiagramAnnotation,
+    'kind' | 'color' | 'bold' | 'halo' | 'sizePt' | 'fill' | 'look'
+  >
 ): {
   color?: DiagramAnnotationColor;
   bold?: DiagramTextToggle;
   halo?: DiagramTextToggle;
   size?: DiagramTextSize;
   fill?: DiagramStarFillName;
+  shape?: DiagramPushShapeName;
 } {
   if (annotation.kind === 'star') return { fill: starFillName(annotation) };
+  if (annotation.kind === 'push-arrow') return { shape: pushShapeOf(annotation) };
   const color = annotationEventColor(annotation);
   if (!carriesTextStyle(annotation.kind)) return color ? { color } : {};
   return {

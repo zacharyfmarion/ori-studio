@@ -25,6 +25,7 @@ import {
 import { circleDrawingMode, type CircleDrawingMode } from '../diagram/annotate/circleDrawing';
 import { diagramLineMode, lineModeName, type DiagramLineMode } from '../diagram/annotate/lineMode';
 import { isStarFill, type DiagramStarFill } from '../diagram/annotate/starFill';
+import { isPushShape, type DiagramPushShape } from '../diagram/annotate/pushShape';
 import {
   hasCoarsePointer,
   resolveCpSnapRadius,
@@ -125,6 +126,7 @@ const DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotate
 const DIAGRAM_ANNOTATE_LINE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
 const DIAGRAM_ANNOTATE_STAR_FILL_KEY = storageKey(STORAGE_KEYS.diagramAnnotateStarFill);
 const DIAGRAM_ANNOTATE_SHADE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
+const DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotatePushShape);
 const DIAGRAM_REFERENCES_MARKS_KEY = storageKey(STORAGE_KEYS.diagramReferencesMarks);
 const DIAGRAM_FOLD_MERGE_PRECREASES_KEY = storageKey(STORAGE_KEYS.diagramFoldMergePrecreases);
 const SIMULATOR_SETTINGS_KEY = storageKey(STORAGE_KEYS.simulatorSettings);
@@ -150,6 +152,11 @@ function readDiagramAnnotateLineType(): DiagramLineType {
 function readDiagramAnnotateStarFill(): DiagramStarFill {
   const stored = readString(DIAGRAM_ANNOTATE_STAR_FILL_KEY);
   return isStarFill(stored) ? stored : 'black';
+}
+
+function readDiagramAnnotatePushShape(): DiagramPushShape {
+  const stored = readString(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY);
+  return isPushShape(stored) ? stored : 'fishtail';
 }
 
 /** The colour Annotate last drew a solid line in (17a); the style's ink — null — when none was chosen, or the key reads as no colour. */
@@ -441,6 +448,12 @@ interface SettingsState {
    * Kept as you left it, as the line's colour is.
    */
   diagramAnnotateShadeColor: string | null;
+  /**
+   * The shape a new push arrow is laid in: the tool window's Shape while the
+   * Push Arrow tool is in hand. Lang's fishtail until Straight is chosen;
+   * kept as you left it, as the star's fill is.
+   */
+  diagramAnnotatePushShape: DiagramPushShape;
   /** Shared creation mode for all circular tools. Bounds until the author chooses Center. */
   diagramAnnotateCircleMode: CircleDrawingMode;
   /**
@@ -486,6 +499,7 @@ interface SettingsState {
   setDiagramAnnotateLineMode: (value: DiagramLineMode) => void;
   setDiagramAnnotateStarFill: (value: DiagramStarFill) => void;
   setDiagramAnnotateShadeColor: (value: string | null) => void;
+  setDiagramAnnotatePushShape: (value: DiagramPushShape) => void;
   setDiagramReferencesMarks: (value: PaperExportMarks) => void;
   setDiagramFoldMergePrecreases: (value: boolean) => void;
   /** `null` hands the choice back to the paper style. */
@@ -570,6 +584,7 @@ export const useSettingsStore = create<SettingsState>()(
       ),
       diagramAnnotateStarFill: readDiagramAnnotateStarFill(),
       diagramAnnotateShadeColor: readDiagramAnnotateShadeColor(),
+      diagramAnnotatePushShape: readDiagramAnnotatePushShape(),
       diagramAnnotateCircleMode: circleDrawingMode(readString(DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY)),
       diagramAnnotateLineMode: diagramLineMode(readString(DIAGRAM_ANNOTATE_LINE_MODE_KEY)),
       diagramReferencesMarks: normalizePaperExportMarks(
@@ -703,6 +718,14 @@ export const useSettingsStore = create<SettingsState>()(
         // No event, as for the line's type: the stars laid in each fill are
         // counted (`diagram annotation added`'s `fill`).
         set({ diagramAnnotateStarFill: value });
+      },
+      setDiagramAnnotatePushShape: (value) => {
+        if (get().diagramAnnotatePushShape === value || !isPushShape(value)) return;
+        if (value === 'fishtail') removeKey(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY);
+        else writeString(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY, value);
+        // No event, as for the star's fill: the pushes laid in each shape are
+        // counted (`diagram annotation added`'s `shape`).
+        set({ diagramAnnotatePushShape: value });
       },
       setDiagramAnnotateShadeColor: (value) => {
         if (
