@@ -88,6 +88,12 @@ export interface FoldCollapsePlacedView {
   scene: FoldPlacedScene | null;
 }
 
+/** A held flat Collapse's order on screen: its import handle, and one listed order per component (`collapseChoice`). */
+export interface FoldCollapseOrderShown {
+  readonly import: number;
+  readonly choice: readonly number[];
+}
+
 /** Collapse while it is in hand: its window, what the canvas previews and draws, and its clicks. */
 export interface FoldCreaseCollapseTool {
   view: FoldCreaseCollapseWindowView;
@@ -103,6 +109,13 @@ export interface FoldCreaseCollapseTool {
   coming: boolean;
   /** The layer order review the window's chooser reads (`FoldOrderChooser`): Enter asks it when there are several. */
   resolution: FoldOrderResolution | null;
+  /**
+   * The order on screen as the engine names it — the held Collapse and one
+   * listed order per component — which Add constraints… opens the Layer
+   * order dialog on (`useFoldCreaseCollapseConstraints`). Null while no
+   * Collapse is held, and for one that lands in 3D, which has its one order.
+   */
+  orderShown: FoldCollapseOrderShown | null;
   /** How many layer orders the creases set land in; 1 while one or none. */
   orders: number;
   /** The creases set. */
@@ -578,6 +591,13 @@ export function useFoldCreaseCollapseTool(
     // The import is read through the key it was opened for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opKey, withState]);
+  const orderShown = useMemo<FoldCollapseOrderShown | null>(
+    () =>
+      live && key !== null && live.spatial === undefined
+        ? { import: live.import, choice: collapseChoice(live.components, nav.index) }
+        : null,
+    [live, key, nav.index]
+  );
   const builtHere = built && built.key === opKey ? built : null;
   const op = builtHere?.op ?? null;
   const opFailed = builtHere !== null && op === null;
@@ -764,6 +784,7 @@ export function useFoldCreaseCollapseTool(
     step,
     coming,
     resolution,
+    orderShown,
     orders: Math.max(1, count),
     picks,
     lines,

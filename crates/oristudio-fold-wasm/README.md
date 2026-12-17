@@ -147,6 +147,15 @@ shapes are `apps/web/src/fold/engine/foldEngineWire.ts`.
     spot, the turn, the face) lands the face the pin moved to in the same
     call, turned as the dialog left it, or refuses and leaves the import as
     it was (P10).
+  - A held Collapse's orders are chosen in the same dialog (Add
+    constraints…, `implementation-plans/fold-order-constraints.md`):
+    `collapse_layer_opening(import, choice)` opens on the state the order
+    `choice` picks lands, as Adjust order opens a state (Edit's faces
+    matched with the state's across its flat creases, which Import CP's one
+    for one match cannot do), nothing held; and
+    `collapse_pick_layer_order(import, choice, digest, relations)` answers
+    the `collapse` op of the order its Apply chose, as `collapse_op`
+    answers one, landing nothing.
   - `import_edit_folded_figure(scene, target, limits)` starts from Edit's
     folded figure: the kernel's folded paper scene, whose stacks decide the
     order (Oriedita's relations, `ImportedPattern::from_oriedita`).

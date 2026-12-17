@@ -63,6 +63,13 @@ export interface FoldWasmIoEngine {
   adjust_order_pick(state: number, digest: string, relations: Uint32Array): unknown;
   collapse_open(state: number, named: unknown, limits: unknown, held: unknown): unknown;
   collapse_op(importHandle: number, choice: Uint32Array): unknown;
+  collapse_layer_opening(importHandle: number, choice: Uint32Array): unknown;
+  collapse_pick_layer_order(
+    importHandle: number,
+    choice: Uint32Array,
+    digest: string,
+    relations: Uint32Array
+  ): unknown;
   import_edit_folded_figure(scene: unknown, target: unknown, limits: unknown): unknown;
   release_imports(imports: Uint32Array): number;
   live_imports(): number;
@@ -255,6 +262,30 @@ export interface FoldEngineIoCalls {
   ): FoldEngineOutcome<FoldCollapseOpened>;
   /** Collapse: the `collapse` op one listed order per component of a held Collapse lands, as its step stores it. Nothing lands. */
   collapseOp(importHandle: number, choice: readonly number[]): FoldEngineOutcome<FoldCollapseStep>;
+  /**
+   * Add constraints… (`implementation-plans/fold-order-constraints.md`):
+   * open the Layer order dialog on the order `choice` picks of a held flat
+   * Collapse, as Adjust order opens a state (`adjustOrderOpening`): the
+   * paper collapsed, that order drawn over Edit's faces of its creases.
+   * Refused as `import_layer_unavailable` when the dialog cannot work on it.
+   * Nothing is held.
+   */
+  collapseLayerOpening(
+    importHandle: number,
+    choice: readonly number[]
+  ): FoldEngineOutcome<FoldAdjustOrderOpening>;
+  /**
+   * Add constraints…: the `collapse` op of the order the dialog's Apply
+   * chose for that Collapse, opened on the order `choice` picks —
+   * `relations` `[upper, lower, …]` over the faces of the opening whose
+   * source has `digest` — as `collapseOp` answers one. Nothing lands.
+   */
+  collapsePickLayerOrder(
+    importHandle: number,
+    choice: readonly number[],
+    digest: string,
+    relations: Uint32Array
+  ): FoldEngineOutcome<FoldCollapseStep>;
   /** Start from Edit's folded figure: the kernel's paper scene of it. */
   importEditFoldedFigure(
     scene: OristudioCpFoldedPaperScene,
@@ -423,6 +454,26 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
       return engine.collapse_op(
         requireHandle('import', importHandle),
         requireChoice(choice)
+      ) as FoldEngineOutcome<FoldCollapseStep>;
+    },
+
+    collapseLayerOpening(importHandle, choice) {
+      return engine.collapse_layer_opening(
+        requireHandle('import', importHandle),
+        requireChoice(choice)
+      ) as FoldEngineOutcome<FoldAdjustOrderOpening>;
+    },
+
+    collapsePickLayerOrder(importHandle, choice, digest, relations) {
+      if (typeof digest !== 'string') throw invalidInput('digest must be a string');
+      if (Object.prototype.toString.call(relations) !== '[object Uint32Array]') {
+        throw invalidInput('relations must be a Uint32Array');
+      }
+      return engine.collapse_pick_layer_order(
+        requireHandle('import', importHandle),
+        requireChoice(choice),
+        digest,
+        relations
       ) as FoldEngineOutcome<FoldCollapseStep>;
     },
 

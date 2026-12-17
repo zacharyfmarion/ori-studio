@@ -108,6 +108,8 @@ export interface LayerOrderLook {
  * - `fold_import`: Fold's Import CP, choosing an imported crease pattern's order (H10).
  * - `fold_adjust_order`: Fold's Adjust order, choosing the step on screen's order again
  *   (`implementation-plans/fold-adjust-order.md`);
+ * - `fold_collapse`: Add constraints… in a Collapse's Choose layer order on Fold's canvas,
+ *   choosing among the Collapse's orders (`implementation-plans/fold-order-constraints.md`);
  * - `crease_export`: the Export crease pattern dialog's folded figure;
  * - `share_card`: the Share modal's card figure.
  */
@@ -118,6 +120,7 @@ export type LayerOrderRequestSurface =
   | 'pose'
   | 'fold_import'
   | 'fold_adjust_order'
+  | 'fold_collapse'
   | 'crease_export'
   | 'share_card';
 
