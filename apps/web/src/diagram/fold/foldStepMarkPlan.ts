@@ -38,9 +38,11 @@
  * - **A collapse** — a crease pattern imported folded — has no picture of
  *   the engine's: it draws every crease it folds the same way, each mountain
  *   and valley in its own line, and no arrow ({@link collapseAction}).
- * - **An open or a closed sink** keeps the engine's picture and its push,
- *   and tones the paper it pushes in, as Kato's and Kamiya's diagrams do
- *   (`sunkArea`).
+ * - **An open or a closed sink** draws its push and tones the paper it
+ *   pushes in, as Kato's and Kamiya's diagrams do (`sunkArea`), and nothing
+ *   else (owner, 2026-12-16): the tone's edge is where it sinks, so no line,
+ *   and the push says the move, so no fold arrow. An unsink, pulled rather
+ *   than pushed, keeps the engine's picture.
  *
  * Anything else keeps the engine's picture. Every point is in the scene
  * frame of the state the step folds from — the picture's, before it is
@@ -198,10 +200,11 @@ export function foldStepAction(
     const uncreased = uncreasedStretches(action, parent);
     if (uncreased.length > 0) placed = { ...placed, uncreased };
   }
-  // A sink's pushed-in paper, toned; an unsink is pulled out, and tones nothing.
-  if (op.kind === 'open-sink' || op.kind === 'closed-sink') {
+  // A sink: its push, and its pushed-in paper toned. A sink the engine gives no push keeps its picture, so that
+  // no step is left without marks.
+  if ((op.kind === 'open-sink' || op.kind === 'closed-sink') && action.push) {
     const sunk = sunkArea(action, parent);
-    if (sunk) placed = { ...placed, sunk };
+    placed = { ...placed, line: null, spans: [], grip: null, ...(sunk ? { sunk } : {}) };
   }
   return placed;
 }

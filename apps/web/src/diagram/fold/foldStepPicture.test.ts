@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FOLD_USER_PER_UNIT } from '../../fold/canvas/foldCanvasGeometry';
 import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from '../../fold/canvas/foldPaneScenes';
+import type { FoldOp } from '../../fold/document/foldSequenceDocument';
 import type { FoldActionGeometry } from '../../fold/engine/foldEngineWire';
 import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
 import type { PaperLineItem, PaperScene } from '../../lib/paper/paperScene';
@@ -18,7 +19,7 @@ import { readPaperFaces } from '../document/paperFacesFile';
 import { storedScene } from '../pictures/storedScene';
 import { flatScenePicture, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
-import type { FoldStepAction } from './foldStepMarkPlan';
+import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
 import { FISHTAIL_PUSH_REACH } from '../annotate/annotationModel';
 import {
   foldScenePattern,
@@ -129,7 +130,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     expect(push.from[1]).toBeCloseTo(-FISHTAIL_PUSH_REACH, 9);
   });
 
-  it('tones a sink’s pushed-in paper first, in Auto’s colour, as the side the picture shows sees it', () => {
+  it('draws a sink as its pushed-in paper, toned first in Auto’s colour as the side shown sees it, and its push', () => {
     // The top two fifths of the square pushed in, seen from the front; from the back, the left fifth.
     const top = [
       { x: 0, y: 0.6 },
@@ -143,22 +144,37 @@ describe('a Fold step’s picture (D11, D17)', () => {
       { x: 0.2, y: 1 },
       { x: 0, y: 1 },
     ];
-    const action: FoldStepAction = {
+    // The engine's picture of it, with a line and a fold arrow, as the mark plan places it for a sink.
+    const engine: FoldActionGeometry = {
       ...VALLEY,
       direction: 'mountain',
-      grip: null,
       line: [
         { x: 0, y: 0.6 },
         { x: 1, y: 0.6 },
       ],
       spans: [{ from: { x: 0, y: 0.6 }, to: { x: 1, y: 0.6 }, hidden: false }],
       push: { at: { x: 0.5, y: 1.4 }, toward: { x: 0.5, y: 1 } },
+    };
+    const sink: FoldOp = {
+      kind: 'open-sink',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.6],
+          [1, 0.6],
+        ],
+      },
+      seed: { scope: 'all' },
+    };
+    const action: FoldStepAction = {
+      ...foldStepAction(engine, { op: sink, parent: squareScene() }),
       sunk: { front: [top], back: [left] },
     };
     const marks = (side: 'front' | 'back') =>
       foldStepPicture(input('before', action), { ...FLAT, side }, sequentialIds()).marks;
     const front = marks('front');
-    expect(front.map((mark) => mark.kind)).toEqual(['shade', 'mountain-line', 'push-arrow']);
+    // No line, and no fold arrow: the tone's edge is where it sinks, and the push says the move.
+    expect(front.map((mark) => mark.kind)).toEqual(['shade', 'push-arrow']);
     const [shade] = front;
     expect(shade?.imported).toBe('untouched');
     expect(shade?.color).toBeUndefined();
@@ -167,9 +183,9 @@ describe('a Fold step’s picture (D11, D17)', () => {
     expect(Math.min(...ys)).toBeCloseTo(0, 9);
     expect(Math.max(...ys)).toBeCloseTo(0.4, 9);
     expect(shade!.from).toEqual(shade!.points![0]);
-    // From the back, the back's own paper — mirrored as the picture is — and the fold a valley.
+    // From the back, the back's own paper, mirrored as the picture is.
     const back = marks('back');
-    expect(back.map((mark) => mark.kind)).toEqual(['shade', 'valley-line', 'push-arrow']);
+    expect(back.map((mark) => mark.kind)).toEqual(['shade', 'push-arrow']);
     const xs = back[0]!.points!.map(([x]) => x);
     expect(Math.min(...xs)).toBeCloseTo(0.8, 9);
     expect(Math.max(...xs)).toBeCloseTo(1, 9);

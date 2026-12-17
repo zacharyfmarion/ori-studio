@@ -97,4 +97,34 @@ describe('the paper a sink pushes in', () => {
     expect(placed('closed-sink')?.front).toHaveLength(1);
     expect(placed('unsink')).toBeUndefined();
   });
+
+  it('leaves a sink its push and its tone alone: no line, no fold arrow; an unsink keeps both', () => {
+    const grip = {
+      at: { x: 0.5, y: 0.9 },
+      image: { x: 0.5, y: 0.3 },
+      hidden_at: 0,
+      hidden_image: 0,
+    };
+    const action = { ...sinkAction([0, 0.6], [1, 0.6], [0], [0.5, 1.4]), grip };
+    const placed = (
+      kind: 'open-sink' | 'closed-sink' | 'unsink',
+      from: FoldActionGeometry = action
+    ) => foldStepAction(from, { op: sink(kind), parent: squareScene() });
+    for (const kind of ['open-sink', 'closed-sink'] as const) {
+      const sunk = placed(kind);
+      expect(sunk.line).toBeNull();
+      expect(sunk.spans).toEqual([]);
+      expect(sunk.grip).toBeNull();
+      expect(sunk.push).toEqual(action.push);
+      expect(sunk.sunk?.front).toHaveLength(1);
+    }
+    const pulled = placed('unsink');
+    expect(pulled.line).toEqual(action.line);
+    expect(pulled.spans).toEqual(action.spans);
+    expect(pulled.grip).toEqual(grip);
+    // A sink the engine gives no push keeps its line and arrow: a step is never left without marks.
+    const bare = placed('open-sink', { ...sinkAction([0, 0.6], [1, 0.6], [0], null), grip });
+    expect(bare.line).toEqual(action.line);
+    expect(bare.grip).toEqual(grip);
+  });
 });

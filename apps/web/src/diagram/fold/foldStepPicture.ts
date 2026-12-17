@@ -367,9 +367,9 @@ function shadeOn(
  * it, coming the way the engine's push comes, at its own print size
  * (`withFishtail`) — or pleat arrow too, and a sink's pushed-in paper
  * toned in Auto's colour (`sunkArea`), first, as a shade is painted under
- * every other mark. Seen from the back, every fold
- * is named from there (RM7) and its layers are not the front's, so no end is
- * marked behind.
+ * every other mark; a sink draws only that and its push
+ * (`foldStepMarkPlan.ts`). Seen from the back, every fold is named from
+ * there (RM7) and its layers are not the front's, so no end is marked behind.
  */
 export function foldStepMarks(
   action: FoldStepAction | null,

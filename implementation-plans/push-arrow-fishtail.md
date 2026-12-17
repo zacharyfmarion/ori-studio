@@ -84,6 +84,12 @@
   the paper over), and `foldStepMarks` lays each polygon as a `shade` (Auto
   colour), first, under the step's other marks, tagged as Fold's own. A
   polygon of more than 64 corners, or one that closes no area, is not laid.
+- A pulled open or closed sink draws only its push and its shade (QA,
+  2026-12-16): `foldStepAction` drops the engine's line and fold arrow, since
+  the shade's edge is where it sinks and the push says the move. A sink the
+  engine gives no push keeps its line and arrow, so no step loses all its
+  marks. An unsink keeps the engine's picture. The Fold pane is unchanged: it
+  has no shade, so its preview keeps the line that shows the depth.
 
 ## Affected Areas
 
@@ -122,3 +128,5 @@
 - [x] The tip stands off the point it pushes (QA, 2026-12-16): in the shared
       shape, so Fold, pulled steps, Annotate, the hit test and the reach agree;
       every sink in the fold files on disk rendered in six paper settings
+- [x] Pulled sinks draw only the push and the shade, no line and no fold
+      arrow (QA, 2026-12-16); every sink re-rendered before and after
