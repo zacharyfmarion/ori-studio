@@ -40,6 +40,7 @@ import {
 import type { FoldStepCaptureInput } from './foldStepCapture';
 import { spreadDiagramFoldStep, turnDiagramFoldStepTo } from './foldStepActions';
 import { storedTurnOf, type DiagramStepTurn } from '../capture/stepTurn';
+import { useEqualOpeningUpdate, type EqualOpeningUpdate } from '../capture/useEqualOpeningUpdate';
 import { useFoldStep3dPose } from './useFoldStep3dPose';
 import type { DiagramPoseSpatialView } from '../capture/poseController';
 import type { SpatialSpreadAmount } from '../capture/useSpatialSpreadAmount';
@@ -83,6 +84,12 @@ export interface DiagramFoldStepPose {
   connectedSpread: import('@oristudio/layer-spread').ConnectedSpread | null;
   setPresentation: (kind: SpreadPresentation['kind']) => Promise<void>;
   presentationHeld: boolean;
+  /**
+   * Update, for a flat picture's Default spread saved before the shared scale;
+   * null for any other. A 3D picture has none here: its gain is measured on
+   * its view, which only the open Pose holds (`useFoldStep3dPose`).
+   */
+  equalOpening: EqualOpeningUpdate | null;
   /** The live view moved; `turned` says what of Turn Model's turned the model into it, for its count. */
   onCamera: (camera: FoldedFigureCamera, turned?: DiagramTurnModelInput) => void;
   /** A drag of a 3D state's live view began or let go: no orbit is captured while one is held. */
@@ -278,7 +285,11 @@ export function useDiagramFoldStepPose(
   const source = foldSource(step);
   // Layers its Default spread could not take: no live view to solve for again, only the picture it keeps.
   const spreadFailed = spreadFailedOf(step?.picture);
-  const { view: connected, preparing } = useFoldSpreadView(spreadFailed ? null : source, live);
+  const {
+    view: connected,
+    preparing,
+    solved,
+  } = useFoldSpreadView(spreadFailed ? null : source, live);
   const stepId = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const busy = useWorkspaceStore(
@@ -439,6 +450,20 @@ export function useDiagramFoldStepPose(
       : flat?.spread?.kind === 'connected'
         ? flat.spread
         : null;
+  const applyEqualOpening = useCallback(
+    (amount: number) => {
+      if (stepId === null || readOnly || unknownMarks) return Promise.resolve(false);
+      return spreadDiagramFoldStep(stepId, { verb: 'spread-equal-opening', amount });
+    },
+    [stepId, readOnly, unknownMarks]
+  );
+  // Measured from the open Pose's solve, which the Step pane beside it does not hold itself.
+  const equalOpening = useEqualOpeningUpdate(
+    source?.render.mode === 'folded-flat' ? source.render : null,
+    solved,
+    { blocked: readOnly || unknownMarks || spreadFailed, busy },
+    applyEqualOpening
+  );
 
   const turn = useMemo((): DiagramStepTurn | null => {
     if (!source || stepId === null || key === null) return null;
@@ -493,6 +518,7 @@ export function useDiagramFoldStepPose(
             connectedSpread,
             setPresentation,
             presentationHeld: readOnly || unknownMarks || spreadFailed,
+            equalOpening,
             onCamera,
             onOrbitGesture,
             onReveal,
@@ -513,6 +539,7 @@ export function useDiagramFoldStepPose(
       connectedPreparing,
       connectedSpread,
       setPresentation,
+      equalOpening,
       onCamera,
       onOrbitGesture,
       onReveal,
