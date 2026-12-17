@@ -40,6 +40,7 @@ import {
 } from '../../diagram/annotate/useAnnotateCanvas';
 import type { PickPreview } from '../../diagram/annotate/usePickTool';
 import {
+  annotationEndPoint,
   annotationEnds,
   calloutDrawnBox,
   calloutShape,
@@ -454,6 +455,9 @@ function Selection({
       path = arrowPolyline(annotation);
       break;
     case 'push-arrow':
+      // From its tail as drawn: a push with a look has it its own length behind its tip.
+      path = [annotationEndPoint(annotation, 'from'), annotation.to];
+      break;
     case 'valley-line':
     case 'mountain-line':
     case 'hidden-line':
@@ -564,7 +568,7 @@ function Selection({
       )}
       {movable &&
         annotationEnds(annotation).map((end) => {
-          const [x, y] = at(annotation[end]);
+          const [x, y] = at(annotationEndPoint(annotation, end));
           return (
             <circle
               key={end}

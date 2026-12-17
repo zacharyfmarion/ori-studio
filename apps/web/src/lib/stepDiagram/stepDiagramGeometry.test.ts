@@ -10,6 +10,7 @@ import {
   DIAGRAM_RIGHT_ANGLE_INK,
   DIAGRAM_STAR_INK,
   DIAGRAM_EYE_INK,
+  DIAGRAM_FISHTAIL_PUSH_INK,
   REFERENCES_VIEW_MARKS,
 } from './diagramInk';
 import {
@@ -40,6 +41,10 @@ import {
   auxMarkPen,
   createDiagramProjector,
   createOverlayProjector,
+  fishtailPushOutline,
+  fishtailPushSize,
+  pushArrowDrawn,
+  pushArrowShape,
   dashRulerAlong,
   dashZeroOf,
   divisionsDrawn,
@@ -1335,6 +1340,70 @@ describe('the Diagram’s glyphs', () => {
     const short = pushArrowOutline({ x: 0, y: 0 }, { x: 10.5, y: 0 }, size)!;
     expect(Math.max(...short.map((p) => p.y))).toBeCloseTo(7.5 / 2, 6);
     expect(pushArrowOutline({ x: 1, y: 1 }, { x: 1, y: 1 }, size)).toBeNull();
+  });
+
+  /** The page's own frame: a point where it is. */
+  const IDENTITY_VIEW = { origin: [0, 0], ex: [1, 0], ey: [0, 1] } as const;
+
+  it('outlines Lang’s fishtail at its own length, its tip at the arrow’s, pointing the way it runs', () => {
+    const size = fishtailPushSize(1);
+    const outline = fishtailPushOutline({ x: -500, y: 0 }, { x: 100, y: 0 }, size)!;
+    close(outline[0]!, { x: 100, y: 0 });
+    // Its own length, however far the tail end was given.
+    expect(Math.min(...outline.map((p) => p.x))).toBeCloseTo(
+      100 - DIAGRAM_FISHTAIL_PUSH_INK.length,
+      9
+    );
+    // The head and the tail points as wide as each other; the notch's apex on the spine.
+    expect(Math.max(...outline.map((p) => p.y))).toBeCloseTo(DIAGRAM_FISHTAIL_PUSH_INK.headHalf, 9);
+    const notch = outline.find((p) => Math.abs(p.y) < 1e-9 && p.x < 100)!;
+    expect(notch.x).toBeCloseTo(
+      100 - DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.notch,
+      9
+    );
+    // Mirror-symmetric about its spine.
+    const ys = outline.map((p) => p.y);
+    expect(ys.slice(1).map((y, k) => y + ys[ys.length - 1 - k]!)).toEqual(ys.slice(1).map(() => 0));
+    // The shaft narrows to its waist before it flares to the tail.
+    const shaft = outline.filter((p) => p.y > 0 && p.x < 100 - DIAGRAM_FISHTAIL_PUSH_INK.head);
+    expect(Math.min(...shaft.map((p) => p.y))).toBeLessThan(DIAGRAM_FISHTAIL_PUSH_INK.neckHalf);
+    // Turned with its direction.
+    const down = fishtailPushOutline({ x: 0, y: 0 }, { x: 0, y: 50 }, size)!;
+    close(down[0]!, { x: 0, y: 50 });
+    expect(Math.min(...down.map((p) => p.y))).toBeCloseTo(50 - DIAGRAM_FISHTAIL_PUSH_INK.length, 9);
+    expect(fishtailPushOutline({ x: 1, y: 1 }, { x: 1, y: 1 }, size)).toBeNull();
+  });
+
+  it('draws a straight push as it always was and a fishtail at its own size, beside an arrowhead the view enlarges', () => {
+    const { length, standoff } = DIAGRAM_FISHTAIL_PUSH_INK;
+    const print = createOverlayProjector(IDENTITY_VIEW, 2);
+    const straight = pushArrowDrawn([0, 0], [300, 0], print)!;
+    expect(straight).toEqual(pushArrowShape({ x: 0, y: 0 }, { x: 300, y: 0 }, 2, undefined));
+    expect(Math.min(...straight.map((p) => p.x))).toBeCloseTo(0, 9);
+    close(straight[0]!, { x: 300, y: 0 });
+    const fishtail = pushArrowDrawn([0, 0], [300, 0], print, 'fishtail')!;
+    close(fishtail[0]!, { x: 300 - 2 * standoff, y: 0 });
+    expect(Math.min(...fishtail.map((p) => p.x))).toBeCloseTo(300 - 2 * (length + standoff), 9);
+    // A view whose arrowheads are half as large again draws its fishtail so too, and its gap.
+    const larger = createOverlayProjector(IDENTITY_VIEW, 2, DIAGRAM_LINE_INK, {
+      ...DIAGRAM_MARKS,
+      arrowheadLength: DIAGRAM_MARKS.arrowheadLength * 1.5,
+    });
+    const enlarged = pushArrowDrawn([0, 0], [300, 0], larger, 'fishtail')!;
+    close(enlarged[0]!, { x: 300 - 3 * standoff, y: 0 });
+    expect(Math.min(...enlarged.map((p) => p.x))).toBeCloseTo(300 - 3 * (length + standoff), 9);
+    expect(pushArrowDrawn([0, 0], [300, 0], larger)).toEqual(straight);
+  });
+
+  it('stops a fishtail’s tip short of the point it pushes, pointing the way its ends run however near its tail is', () => {
+    const { standoff } = DIAGRAM_FISHTAIL_PUSH_INK;
+    const tip = (from: SvgPoint, to: SvgPoint) => pushArrowShape(from, to, 1, 'fishtail')![0]!;
+    close(tip({ x: 0, y: 0 }, { x: 0, y: 50 }), { x: 0, y: 50 - standoff });
+    // A tail nearer the point than the gap still points it the same way, not back at itself.
+    close(tip({ x: 0, y: 50 - standoff / 2 }, { x: 0, y: 50 }), { x: 0, y: 50 - standoff });
+    const outline = pushArrowShape({ x: 0, y: 49 }, { x: 0, y: 50 }, 1, 'fishtail')!;
+    expect(Math.max(...outline.map((p) => p.y))).toBeCloseTo(50 - standoff, 9);
+    expect(pushArrowShape({ x: 3, y: 3 }, { x: 3, y: 3 }, 1, 'fishtail')).toBeNull();
   });
 
   it('draws the rotate glyph as two arrows going the way the model turns', () => {

@@ -543,6 +543,8 @@ export function useAnnotateCanvas({
   const lineMode = useSettingsStore((state) => state.diagramAnnotateLineMode);
   // The fill the Star tool lays (Revision 3, R3-4 C).
   const starFill = useSettingsStore((state) => state.diagramAnnotateStarFill);
+  // The shape the Push Arrow tool draws in.
+  const pushShape = useSettingsStore((state) => state.diagramAnnotatePushShape);
   const selectedId = useWorkspaceStore((state) => state.diagramSelectedAnnotationId);
   const selectedNode = useWorkspaceStore(selectedDiagramPathNode);
   // The picture, from what it is made of: a text or an annotation edit keeps
@@ -1205,7 +1207,13 @@ export function useAnnotateCanvas({
           mode: 'draw',
           kind,
           look: {
-            ...drawingLook(tool, { type: lineType, color: lineColor }, textStyle, starFill),
+            ...drawingLook(
+              tool,
+              { type: lineType, color: lineColor },
+              textStyle,
+              starFill,
+              pushShape
+            ),
             circleMode,
           },
           start: start.at,
@@ -1293,6 +1301,7 @@ export function useAnnotateCanvas({
       lineColor,
       textStyle,
       starFill,
+      pushShape,
       circleMode,
       picker,
       viewed,
@@ -2112,7 +2121,7 @@ function laid(
   newId?: DiagramIdFactory,
   calloutText?: string
 ): KnownDiagramAnnotation {
-  const { shape, color, text, circleMode, ...arrowLook } = look;
+  const { shape, color, text, circleMode, pushShape, ...arrowLook } = look;
   if (kind === 'zoom' && shape === 'rounded') {
     return zoomAreaFromCorners(start, end, { square: keys.shift, fromMiddle: keys.alt }, newId);
   }
@@ -2122,7 +2131,7 @@ function laid(
   // A solid line in the colour chosen beside the tool hint’s Line Type (17a).
   const made = withColor(
     withWhiteArrowLook(
-      createAnnotation(kind, start, end, frame, newId, calloutText, circleMode),
+      createAnnotation(kind, start, end, frame, newId, calloutText, circleMode, pushShape),
       arrowLook
     ),
     color ?? null

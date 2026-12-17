@@ -10,13 +10,14 @@
  * Pure: no DOM, no store, no React.
  */
 import type { CircleDrawingMode } from './circleDrawing';
+import { pushLookFor, type DiagramPushShape } from './pushShape';
 import { flattenPath, type Cubic } from '../../lib/cubicBezier';
 import { snapAngle, TRANSFORM_ROTATION_SNAP_RADIANS } from '../../lib/transformBox';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import { xmlText } from '../../lib/xmlEscape';
 import { needsNoGlyph, scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { isAnnotationColor } from './annotationColors';
-import { ANNOTATION_INK_MM, ptInPictureUnits } from './canvasInk';
+import { ANNOTATION_INK_MM, INK_UNITS, ptInPictureUnits } from './canvasInk';
 import {
   isTextSizePt,
   PLAIN_TEXT_STYLE,
@@ -28,10 +29,16 @@ import {
 import { cjkRunAdvance, labelAdvance } from './labelAdvances';
 import {
   DIAGRAM_DIVISIONS_INK,
+  DIAGRAM_FISHTAIL_PUSH_INK,
+  DIAGRAM_SINK_ARROW_INK,
   type DiagramWhiteArrowFill,
   type DiagramWhiteArrowWidth,
 } from '../../lib/stepDiagram/diagramInk';
-import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  PUSH_ARROW_LOOKS,
+  type PushArrowLook,
+  type WhiteArrowTail,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { withTurnDirection } from '../../lib/steps/turn';
 import {
   randomDiagramId,
@@ -606,11 +613,13 @@ export function withinReach(
  * a label at one point, a label's or a callout's text clean for XML and no
  * longer than a label may be, an arrow's bulge within a half circle, a
  * shaped arrow's path as the reader takes it ({@link cleanPath}), a constant
- * head only on an arrow that has one ({@link carriesConstantHead}). The same
- * object when it already is.
+ * head only on an arrow that has one ({@link carriesConstantHead}), a look
+ * only on a push arrow. The same object when it already is.
  */
 export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
-  return cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation)))));
+  return cleanPushLook(
+    cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation)))))
+  );
 }
 
 /**
@@ -1385,6 +1394,132 @@ function cleanConstantHead(annotation: KnownDiagramAnnotation): KnownDiagramAnno
 }
 
 /**
+ * How far behind the point it pushes (`to`) a push arrow with a look has its
+ * tail laid, in picture units: its own length and the gap its tip stands off
+ * (`DIAGRAM_FISHTAIL_PUSH_INK`) at the ink the canvas and a card draw the
+ * frame at, so the grip on its tail sits on the tail drawn there. Only the
+ * way it lies from the point is read.
+ */
+export const PUSH_REACH: Readonly<Record<PushArrowLook, number>> = {
+  fishtail: (DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.standoff) * INK_UNITS,
+};
+
+/**
+ * Where one of a mark's ends is shown, its dot and the grip that takes it: the
+ * end itself, but the tail of a push with a look where it is drawn, its
+ * {@link PUSH_REACH} behind the point it pushes — where `from` is laid,
+ * unless a picture's marks were carried to a frame of another size since. Its
+ * other grip is on that point, just past its tip.
+ */
+export function annotationEndPoint(
+  annotation: KnownDiagramAnnotation,
+  end: 'from' | 'to'
+): PicturePoint {
+  const { from, to } = annotation;
+  const look = pushLookOf(annotation);
+  if (end === 'from' && look) {
+    const apart = Math.hypot(from[0] - to[0], from[1] - to[1]);
+    if (apart > 0) {
+      const back = PUSH_REACH[look] / apart;
+      return [to[0] + (from[0] - to[0]) * back, to[1] + (from[1] - to[1]) * back];
+    }
+  }
+  return [annotation[end][0], annotation[end][1]];
+}
+
+/**
+ * How a push arrow is drawn when it is a glyph of a fixed size (`look`): Lang's
+ * fishtail. Null for any other mark, and for the straight push arrow,
+ * stretched between its ends, that every push was before.
+ */
+export function pushLookOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
+): PushArrowLook | null {
+  return annotation.kind === 'push-arrow' && annotation.look ? annotation.look : null;
+}
+
+/** A push arrow's shape: its look, or straight for one without, as every push saved before has. */
+export function pushShapeOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
+): DiagramPushShape {
+  return pushLookOf(annotation) ?? 'straight';
+}
+
+/**
+ * The tail of a push drawn as `look`, laid its {@link PUSH_REACH} behind
+ * `pushed`, the point it pushes, the way `toward` lies from it, within reach;
+ * null when `toward` is that point, which points no way.
+ */
+function pushTail(
+  pushed: PicturePoint,
+  toward: PicturePoint,
+  look: PushArrowLook
+): PicturePoint | null {
+  const apart = Math.hypot(toward[0] - pushed[0], toward[1] - pushed[1]);
+  if (!(apart > 0)) return null;
+  const scale = PUSH_REACH[look] / apart;
+  return withinReach([
+    pushed[0] + (toward[0] - pushed[0]) * scale,
+    pushed[1] + (toward[1] - pushed[1]) * scale,
+  ]);
+}
+
+/**
+ * A push arrow drawn as `look`, Lang's fishtail, or, for null, as the
+ * straight arrow every push was before the choice: `look` written only on a
+ * push arrow. Given a look, it pushes the point the arrow pushed — the
+ * straight arrow's tip — and its tail is laid behind that point the way it
+ * pointed, so its grip sits on the tail drawn.
+ */
+export function withPushLook(
+  annotation: KnownDiagramAnnotation,
+  look: PushArrowLook | null
+): KnownDiagramAnnotation {
+  const { look: _was, ...rest } = annotation;
+  if (!look || annotation.kind !== 'push-arrow') return rest;
+  const tail = pushTail(rest.to, rest.from, look);
+  return { ...rest, ...(tail ? { from: tail } : {}), look };
+}
+
+/** `look` kept only as one this build draws, and only on a push arrow: the same mark when it already is. */
+function cleanPushLook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.look === undefined) return annotation;
+  if (annotation.kind === 'push-arrow' && PUSH_ARROW_LOOKS.includes(annotation.look))
+    return annotation;
+  const { look: _dropped, ...rest } = annotation;
+  return rest;
+}
+
+/**
+ * `push`, a push arrow, made the Solid Arrow a sink is pushed with (Zach,
+ * 2026-12-17: the Solid Arrow tool's own arrow, not a look of the push
+ * arrow's): narrow, its tail square, filled with ink ({@link SOLID_ARROW_LOOK}),
+ * pointing the way its `from` → `to` runs, its tip
+ * {@link DIAGRAM_SINK_ARROW_INK}'s stand-off short of `to`, the point it
+ * pushes, and laid straight its length back from there, at the ink the canvas
+ * and a card draw the frame at. From then on an ordinary Solid Arrow, shaped
+ * and lengthened with Edit Path. Its id and its tag kept; null when its ends
+ * coincide, which points no way.
+ */
+export function sinkArrowOf(push: KnownDiagramAnnotation): KnownDiagramAnnotation | null {
+  const { from, to } = push;
+  const apart = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (!(apart > 0)) return null;
+  // Back from `point` by `ink`, against the way it points.
+  const back = (point: PicturePoint, ink: number): PicturePoint => {
+    const by = (ink * INK_UNITS) / apart;
+    return withinReach([point[0] - (to[0] - from[0]) * by, point[1] - (to[1] - from[1]) * by]);
+  };
+  const tip = back(to, DIAGRAM_SINK_ARROW_INK.standoff);
+  const tail = back(tip, DIAGRAM_SINK_ARROW_INK.length);
+  const { look: _pushed, ...rest } = push;
+  return withWhiteArrowLook(
+    withPath({ ...rest, kind: 'white-arrow' }, straightPath(tail, tip)),
+    SOLID_ARROW_LOOK
+  );
+}
+
+/**
  * A mark in `color`, or in the style's ink for null: written only where its
  * kind has a colour ({@link carriesColor}), and dropped from any other —
  * a solid line made another type of line loses it.
@@ -1832,6 +1967,7 @@ export function bendAwayFrom(from: PicturePoint, to: PicturePoint, point: Pictur
  * picture ({@link closeUpBeside}). A fold or pleat arrow keeps its head's
  * size however short it is ({@link carriesConstantHead}): every arrow laid
  * from now on, where one saved before the choice shrinks its head as it did.
+ * A push arrow is drawn in `pushShape`, the tool window's Shape.
  */
 export function createAnnotation(
   kind: DiagramAnnotationKind,
@@ -1840,7 +1976,8 @@ export function createAnnotation(
   frame: PictureFrame,
   newId: DiagramIdFactory = randomDiagramId,
   calloutText: string = NEW_CALLOUT_TEXT,
-  circleMode: CircleDrawingMode = 'bounds'
+  circleMode: CircleDrawingMode = 'bounds',
+  pushShape: DiagramPushShape = 'fishtail'
 ): KnownDiagramAnnotation {
   const id = newId('annotation');
   if (isCornerKind(kind)) {
@@ -1913,6 +2050,16 @@ export function createAnnotation(
   // A white arrow is laid straight, to be shaped with Edit Path, in the template's look.
   if (isAlwaysPath(kind))
     return { ...withPath(annotation, straightPath(from, to)), ...DEFAULT_WHITE_ARROW };
+  // A fishtail push has its tip where the drag ended and its tail its length
+  // back toward where it began; a straight one runs from where it began. A
+  // drag too short to say which way it points stays as short as it was, and
+  // is none (`isDegenerate`), as any arrow's.
+  if (kind === 'push-arrow') {
+    const look = pushLookFor(pushShape);
+    if (!look) return annotation;
+    const pointed = Math.hypot(to[0] - from[0], to[1] - from[1]) >= MIN_ANNOTATION_LENGTH;
+    return pointed ? withPushLook(annotation, look) : { ...annotation, look };
+  }
   const laid = withConstantHead(annotation, true);
   return isArrowKind(kind) ? { ...laid, bend: defaultBend(from, to, frame) } : laid;
 }
@@ -2688,7 +2835,9 @@ export function movePathNodeTo(
 /**
  * One end put at `point`. A point kind has one place, so both move; a shaped
  * arrow's end is a node, and its handle comes with it; a right angle's
- * corner moves whole, and its other end turns it.
+ * corner moves whole, and its other end turns it; so does the point a push
+ * arrow with a look pushes, and its tail turns it about that point, laid its
+ * {@link PUSH_REACH} behind it.
  */
 export function moveAnnotationEnd(
   annotation: KnownDiagramAnnotation,
@@ -2696,6 +2845,13 @@ export function moveAnnotationEnd(
   point: PicturePoint
 ): KnownDiagramAnnotation {
   const { path } = annotation;
+  const look = pushLookOf(annotation);
+  if (look) {
+    if (end === 'to')
+      return moveAnnotation(annotation, [point[0] - annotation.to[0], point[1] - annotation.to[1]]);
+    const tail = pushTail(annotation.to, point, look);
+    return tail ? { ...annotation, from: tail } : annotation;
+  }
   if (path)
     return withPath(annotation, movePathNodeTo(path, end === 'from' ? 0 : path.length - 1, point));
   if (isCornerKind(annotation.kind)) {

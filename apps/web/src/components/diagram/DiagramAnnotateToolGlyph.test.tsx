@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DiagramAnnotationGlyph } from './DiagramAnnotateToolGlyph';
+import { DiagramAnnotateToolGlyph, DiagramAnnotationGlyph } from './DiagramAnnotateToolGlyph';
 
 /** A glyph's part, by its data attribute: its path's points and its stroke's width (the icon's 1.5 unless said). */
 function part(
@@ -67,6 +67,26 @@ describe('the X-ray icon', () => {
     expect(markup).toContain('data-glyph-part="radiation"');
     expect(markup.match(/<circle/g)).toHaveLength(3);
     expect(markup.match(/<path/g)).toHaveLength(3);
+  });
+});
+
+describe('the push arrow’s icon', () => {
+  const shapeOf = (markup: string) => /data-glyph-shape="([a-z]+)"/.exec(markup)![1];
+
+  it('is the push the tool lays, in the shape its tool hint is set to: a fishtail until Straight is chosen', () => {
+    const tool = (pushShape?: 'straight' | 'fishtail') =>
+      renderToStaticMarkup(
+        <DiagramAnnotateToolGlyph tool="push-arrow" lineType="valley" pushShape={pushShape} />
+      );
+    expect(shapeOf(tool())).toBe('fishtail');
+    expect(shapeOf(tool('straight'))).toBe('straight');
+  });
+
+  it('is a push’s own shape in the list: straight for one with none, as a push saved before the fishtail is', () => {
+    const mark = (pushShape?: 'straight' | 'fishtail') =>
+      renderToStaticMarkup(<DiagramAnnotationGlyph kind="push-arrow" pushShape={pushShape} />);
+    expect(shapeOf(mark())).toBe('straight');
+    expect(shapeOf(mark('fishtail'))).toBe('fishtail');
   });
 });
 

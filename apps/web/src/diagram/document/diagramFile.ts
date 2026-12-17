@@ -67,7 +67,11 @@ import { ANGLE_RADIUS_MM } from '../annotate/angleMarkStyle';
 import { FOLDED_FIGURE_CAMERA_KEYS, readFoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { readLayerSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
-import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  PUSH_ARROW_LOOKS,
+  type PushArrowLook,
+  type WhiteArrowTail,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { readRegionReference } from '../../cp-workspace/regions/regionReference';
 import {
   isNewerSheetThumbnail,
@@ -112,6 +116,7 @@ import {
   isPointKind,
   isWithinReach,
   rectangleAngle,
+  sinkArrowOf,
   unitsPerFrame,
   type AnnotationReach,
 } from '../annotate/annotationModel';
@@ -797,6 +802,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     path,
     back,
     constantHead,
+    look,
     width,
     tail,
     fill,
@@ -843,6 +849,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
     // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
     ...(constantHead ? { constantHead } : {}),
+    // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
+    ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
     ...(tail !== undefined ? { tail } : {}),
     ...(fill !== undefined ? { fill } : {}),
@@ -2100,7 +2108,8 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     'mountain-arrow': fields('bend', 'path', 'behind', 'constantHead'),
     'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
-    'push-arrow': fields(),
+    // `fishtail` only as this change's first builds wrote it (`readPushLook`).
+    'push-arrow': fields('look', 'fishtail'),
     'white-arrow': fields('path', 'width', 'tail', 'fill'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
@@ -2458,9 +2467,17 @@ function readAnnotationOfKind(
       const anchor = readPaperPoint(entry.anchor);
       return { ...annotation, radius, depth, ...(anchor !== null ? { anchor } : {}) };
     }
+    case 'push-arrow': {
+      // Lang's fishtail, or unsaid the straight arrow it always was; a sink's
+      // push as this change's earlier builds wrote it, the Solid Arrow it is now.
+      const look = readPushLook(entry.look, entry.fishtail);
+      if (look === NEWER) return NEWER;
+      if (look === null) return null;
+      if (look === 'solid') return sinkArrowOf(annotation) ?? annotation;
+      return look ? { ...annotation, look } : annotation;
+    }
     // Nothing beyond the fields every kind has. Each kind is named, so a new
     // one is a compile error here until it says what it reads.
-    case 'push-arrow':
     case 'valley-line':
     case 'mountain-line':
     case 'hidden-line':
@@ -2617,6 +2634,27 @@ function readColor(value: unknown): string | undefined | typeof NEWER | null {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') return null;
   return isAnnotationColor(value) ? value : NEWER;
+}
+
+/**
+ * How a push arrow is drawn: unsaid, the straight arrow every push was before
+ * the choice; a look this build draws, that look; any other word, a newer
+ * build's; anything else, damage. `fishtail: true`, as this change's first
+ * builds wrote a fishtail before there was a second look, reads as one, and
+ * is never written. `solid`, which this change's earlier builds pushed a sink
+ * with before it was the Solid Arrow (owner, 2026-12-17), is told apart for
+ * the reader to make that Solid Arrow (`sinkArrowOf`); nothing writes it.
+ */
+function readPushLook(
+  look: unknown,
+  fishtail: unknown
+): PushArrowLook | 'solid' | undefined | typeof NEWER | null {
+  const first = readFlag(fishtail);
+  if (first === null) return null;
+  if (look === undefined) return first ? 'fishtail' : undefined;
+  if (typeof look !== 'string') return null;
+  if (look === 'solid') return look;
+  return (PUSH_ARROW_LOOKS as readonly string[]).includes(look) ? (look as PushArrowLook) : NEWER;
 }
 
 /** A white arrow's fill: unsaid, the page's white; `black`, a solid arrow (15d); another word, a newer build's; anything else, damage. */

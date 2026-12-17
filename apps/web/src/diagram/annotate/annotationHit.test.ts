@@ -30,6 +30,7 @@ import { pointsCard } from '../references/referencesCardMarks.fixtures';
 import { CARD_FRAME_PX } from './paintAnnotations';
 import { ANNOTATION_INK_MM, INK_UNITS } from './canvasInk';
 import { labelCentre } from './annotationModel';
+import { DIAGRAM_FISHTAIL_PUSH_INK } from '../../lib/stepDiagram/diagramInk';
 
 /** About the canvas's: an ink is about 0.0066 of the frame, a callout's outline at the default 1.05 pt pen 0.0025. */
 const SIZES = {
@@ -245,6 +246,36 @@ describe('hitAnnotation', () => {
     expect(hitAnnotation([push], [0.4, 0.521], tight, null)?.annotationId).toBe('push');
     expect(hitAnnotation([push], [0.53, 0.545], tight, null)?.annotationId).toBe('push');
     expect(hitAnnotation([push], [0.4, 0.56], tight, null)).toBeNull();
+  });
+
+  it('takes a fishtail push where it is drawn — its own length behind its tip, which stops short of `to` — and not along the rest of the way to its `from`', () => {
+    const push: KnownDiagramAnnotation = {
+      id: 'push',
+      kind: 'push-arrow',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+      look: 'fishtail',
+    };
+    const tight = { ...SIZES, tolerance: 0.005 };
+    const length = DIAGRAM_FISHTAIL_PUSH_INK.length * SIZES.ink;
+    const tip = 0.6 - DIAGRAM_FISHTAIL_PUSH_INK.standoff * SIZES.ink;
+    const tail = tip - length;
+    // In its shaft, and on a tail point, which flares as wide as its head.
+    expect(hitAnnotation([push], [tip - length / 2, 0.5], tight, null)?.annotationId).toBe('push');
+    const flare = DIAGRAM_FISHTAIL_PUSH_INK.tailHalf * SIZES.ink;
+    expect(
+      hitAnnotation([push], [tail + 0.001, 0.5 + flare - 0.001], tight, null)?.annotationId
+    ).toBe('push');
+    // Past its tail, on the way to `from`, where a straight push would be: nothing.
+    expect(hitAnnotation([push], [0.3, 0.5], tight, null)).toBeNull();
+    // In its notch, between the tail points: nothing.
+    expect(
+      hitAnnotation([push], [tail + 0.0005, 0.5], { ...SIZES, tolerance: 0 }, null)
+    ).toBeNull();
+    // In the gap between its tip and the point it pushes: nothing.
+    expect(
+      hitAnnotation([push], [(tip + 0.6) / 2, 0.5], { ...SIZES, tolerance: 0 }, null)
+    ).toBeNull();
   });
 
   it('takes a pleat arrow on its bolt as it is drawn, its Zs on the side it says, and anywhere in its head (15c)', () => {

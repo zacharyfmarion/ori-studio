@@ -11,6 +11,7 @@ import {
 } from '../cubicBezier';
 import {
   DIAGRAM_PUSH_INK,
+  DIAGRAM_SINK_ARROW_INK,
   DIAGRAM_WHITE_ARROW_INK,
   canvasDiagramInk,
   type DiagramWhiteArrowWidth,
@@ -351,6 +352,15 @@ describe('a short or broken white arrow', () => {
     // A hair long is still an arrow, of a hair.
     const hair = outlineOf([line([5, 5], [5 + 1e-6, 5])]);
     expect(hair.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
+  });
+
+  it('draws a sink’s Solid Arrow with Kamiya’s head, 4.2 mm wide', () => {
+    const mm = (px: number) => (px * 25.4) / 96;
+    const length = DIAGRAM_SINK_ARROW_INK.length * INK;
+    const outline = outlineOf([line([0, 0], [length, 0])], 'square', sized('narrow'));
+    const ys = outline.map(([, y]) => y);
+    expect(mm(length)).toBeCloseTo(6.1, 1);
+    expect(Math.abs(mm(Math.max(...ys) - Math.min(...ys)) - 4.2)).toBeLessThan(0.05);
   });
 
   it('is null for a path of no length, a broken point or a size of nothing', () => {

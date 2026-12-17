@@ -213,12 +213,42 @@ export const DIAGRAM_PLEAT_INK = { step: 6.8, back: 4.1, gap: 10.9 } as const;
 export const DIAGRAM_TURN_OVER_INK = 40.32;
 
 /**
- * A push arrow's hollow shape, in ink: its head's length and half-width, its
- * shaft's half-width, and how deep its tail is cleft. Wider than a fold
- * arrow's head, so the outline reads as a shape with an inside rather than a
- * thick line.
+ * The straight push arrow's hollow shape, in ink: its head's length and
+ * half-width, its shaft's half-width, and how deep its tail is cleft. Wider
+ * than a fold arrow's head, so the outline reads as a shape with an inside
+ * rather than a thick line. Every push arrow saved before the fishtail
+ * ({@link DIAGRAM_FISHTAIL_PUSH_INK}) keeps this shape, and the narrow white
+ * arrow is sized by it.
  */
 export const DIAGRAM_PUSH_INK = { head: 12, headHalf: 7.5, shaftHalf: 3.2, cleft: 4.5 } as const;
+
+/**
+ * A push arrow as Lang draws one (Zach's pick, 2026-12-16, traced from *Origami
+ * Design Secrets* p. 620), in ink, measured from its tail along the way it
+ * points: `length` from the tail's points to the tip; a head `head` long and
+ * `headHalf` either side; a neck `neckHalf` either side; tail points
+ * `tailHalf` either side, with a notch `notch` deep between them, its sides
+ * straight. Each side of the shaft is the quadratic from the neck through
+ * `waist` (along, across) to its tail point: it narrows a little, then flares.
+ * At an annotation's ink (0.331 mm) it prints 6.7 mm long and 5.0 mm wide. A
+ * fixed print size, as a book's push is: however far its two ends are apart,
+ * only the way one lies from the other is read.
+ *
+ * Its tip stops `standoff` short of the point it pushes, so it points at the
+ * paper without touching it (Zach, 2026-12-16), as Kato's and Kamiya's pushes
+ * do; Lang's touch. 1.3 mm, which leaves about 0.7 mm of clear paper between
+ * its outline and the edges where a corner is pushed.
+ */
+export const DIAGRAM_FISHTAIL_PUSH_INK = {
+  length: 20.3,
+  head: 7.6,
+  headHalf: 7.5,
+  neckHalf: 2.55,
+  tailHalf: 7.5,
+  notch: 2.65,
+  waist: [4.83, 2.04],
+  standoff: 4,
+} as const;
 
 /** A white arrow's widths. */
 export type DiagramWhiteArrowWidth = 'narrow' | 'regular' | 'wide';
@@ -287,6 +317,19 @@ export const DIAGRAM_WHITE_ARROW_INK: Readonly<
   regular: { neck: 10.8, headLength: 12, headWidth: 24 },
   wide: { neck: 15.12, headLength: 16.8, headWidth: 33.6 },
 };
+
+/**
+ * The Solid Arrow a sink pulled from Fold is pushed with, in ink (Zach,
+ * 2026-12-17: the Solid Arrow tool's arrow, not a look of the push arrow's):
+ * `length` from tail to tip, 6.1 mm at an annotation's ink, its tip
+ * `standoff` short of the point pushed, as a fishtail's is. A white arrow
+ * that short is drawn smaller than its full size, here 85%: its head 4.2 mm
+ * wide, as the "push paper in" Kamiya pushes a sink with is.
+ */
+export const DIAGRAM_SINK_ARROW_INK = {
+  length: 18.4,
+  standoff: DIAGRAM_FISHTAIL_PUSH_INK.standoff,
+} as const;
 
 /**
  * The rotate glyph, in ink: its circle's radius, and the size of the fraction
