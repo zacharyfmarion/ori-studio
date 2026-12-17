@@ -5,6 +5,7 @@ import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
 import { cpTransformPreviewStore } from './cpTransformPreviewStore';
 import { useSettingsStore } from '../store/settingsStore';
 import type { ToolCommit } from './tools/types';
+import { cpInputModel } from './tools/inputModelRegistry';
 import type { PointGeometry, StrokeGeometry } from './renderer/types';
 import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
 
@@ -714,6 +715,97 @@ describe('the Move Vertex tool', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/**
+ * Draw Circle and Free Circle share the click-based point sequence and differ only
+ * in their step snap. Upstream's restricted handler (CIRCLE_DRAW_42) drops a
+ * center or radius point that is not on a grid point / vertex, while the free one
+ * (CIRCLE_DRAW_FREE_47) keeps the raw point when nothing is near. The rule lives in
+ * the surface's sequence handler, so it is checked here end to end rather than
+ * only as a registry value.
+ */
+describe('restricted vs free circle draw', () => {
+  /** Two snap targets; anything else resolves to the raw point, unsnapped. */
+  const TARGETS = [
+    { x: 100, y: 100 },
+    { x: 140, y: 100 },
+  ];
+  const resolveDrawPoint: CreasePatternWebglCanvasProps['resolveDrawPoint'] = (
+    point,
+    tolerance
+  ) => {
+    const hit = TARGETS.find((t) => Math.hypot(t.x - point.x, t.y - point.y) <= tolerance);
+    return hit ? { point: hit, snapped: true, kind: 'grid' } : { point, snapped: false };
+  };
+
+  function mountCircleTool(
+    operationId: 'CircleDraw' | 'CircleDrawFree',
+    commits: ToolCommit[]
+  ): HTMLCanvasElement {
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          activeToolInputMode="sequence"
+          activeToolClickAction={null}
+          activeToolOperationId={operationId}
+          activeToolStepKinds={cpInputModel(operationId)?.snapPerStep ?? []}
+          resolveDrawPoint={resolveDrawPoint}
+          onToolCommit={(commit) => commits.push(commit)}
+        />
+      )
+    );
+    const canvas = container!.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    canvas.hasPointerCapture = () => true;
+    return canvas;
+  }
+
+  function click(canvas: HTMLCanvasElement, at: { clientX: number; clientY: number }): void {
+    act(() => {
+      canvas.dispatchEvent(pressAt(at));
+      canvas.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: 0,
+          ...at,
+        })
+      );
+    });
+  }
+
+  it('Draw Circle ignores a center or radius pick that snaps to nothing', () => {
+    const commits: ToolCommit[] = [];
+    const canvas = mountCircleTool('CircleDraw', commits);
+
+    click(canvas, clientOf(60, 160)); // off-target center: ignored
+    click(canvas, clientOf(100, 100)); // snapped center
+    click(canvas, clientOf(170, 160)); // off-target radius point: ignored
+    expect(commits).toEqual([]);
+    click(canvas, clientOf(141, 101)); // snapped radius point
+
+    expect(commits).toHaveLength(1);
+    expect(commits[0].points).toEqual(TARGETS);
+  });
+
+  it('Free Circle keeps the raw point where nothing is near, and still snaps when it is', () => {
+    const commits: ToolCommit[] = [];
+    const canvas = mountCircleTool('CircleDrawFree', commits);
+
+    click(canvas, clientOf(101, 99)); // near a target: snaps
+    click(canvas, clientOf(170, 160)); // nothing near: raw point
+
+    expect(commits).toHaveLength(1);
+    expect(commits[0].points).toEqual([
+      { x: 100, y: 100 },
+      { x: 170, y: 160 },
+    ]);
   });
 });
 
