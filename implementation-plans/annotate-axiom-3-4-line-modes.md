@@ -50,9 +50,14 @@ the usual cases and needs no key.
 **Axiom 4.** The line through the point, square to the picked line. It always
 exists.
 
-**Tool window.** Four ways do not fit a segmented control across the 288px
-tool window, so Locate line becomes a list, as Fold's own tool window has it,
-with Fold's names ("Axiom 3: edge onto edge"…).
+**Tool window.** Locate line is a segmented control, as Draw circle is: Fold's
+line-mode icons side by side (`FoldLineModeGlyph`), each named in its tooltip
+by Fold's name ("Axiom 3: edge onto edge"…). Four names do not fit across the
+tool window, which is why it was first a list; four icons do (QA round 1).
+
+**Picks.** A picked line is drawn solid in the selection's colour, and the line
+a press would pick in a solid light tint of it, as Fold draws its picks. They
+were washes, which a black edge under them darkened to navy (QA round 1).
 
 **Words.** Each pick says Fold's step words (`tools:fold.steps.*`, already
 translated). New: the Line tool's one-line help for Axiom 3 and Axiom 4, and the
@@ -88,4 +93,7 @@ added`'s `line_mode` gain `axiom_3` and `axiom_4`.
 - [x] Canvas tests for Axiom 3 and Axiom 4, plain and under Spread layers
 - [x] tsc, ESLint, Prettier, vitest over the touched areas
 - [x] Browser check on the example crane, plain and spread steps
-- [ ] Draft PR
+- [x] Draft PR
+- [x] QA round 1: picked and hovered lines solid, as Fold's are
+- [x] QA round 1: Locate line as Fold's icons side by side, named in their tooltips
+- [x] QA round 1: tests, tsc, ESLint, Prettier, browser check

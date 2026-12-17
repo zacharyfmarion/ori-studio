@@ -1,8 +1,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DIAGRAM_LINE_MODES } from '../../diagram/annotate/lineMode';
 import { storageKey, STORAGE_KEYS } from '../../lib/storage';
 import { useSettingsStore } from '../../store/settingsStore';
+import { FoldLineModeGlyph } from '../fold/FoldLineModeGlyph';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramAnnotateToolParameters } from './DiagramAnnotateToolParameters';
 
@@ -69,7 +72,7 @@ describe('DiagramAnnotateToolParameters', () => {
     expect(useSettingsStore.getState().diagramAnnotateStarFill).toBe('white');
   });
 
-  it('offers the Line tool Fold’s ways to locate a line, and keeps the choice for the next line', async () => {
+  it('offers the Line tool Fold’s ways to locate a line, by Fold’s icons, and keeps the choice for the next line', () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: false,
       addEventListener() {},
@@ -80,35 +83,36 @@ describe('DiagramAnnotateToolParameters', () => {
     root = createRoot(container);
     act(() =>
       root!.render(
-        <TooltipProvider>
+        <TooltipProvider delayDuration={0}>
           <DiagramAnnotateToolParameters tool="line" />
         </TooltipProvider>
       )
     );
-    const trigger = () =>
-      container!.querySelector<HTMLButtonElement>(
-        'fieldset[aria-label="Locate line"] button[aria-label="Locate line"]'
-      )!;
-    const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-    const open = () =>
-      act(async () => {
-        trigger().dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
-        );
-      });
-    // A free line until another way is chosen: a list, as Fold's tool window has it, by Fold's names.
-    expect(trigger().textContent).toBe('Free line');
-    await open();
-    expect(options().map((each) => each.textContent)).toEqual([
+    const options = () => [
+      ...container!.querySelectorAll<HTMLButtonElement>(
+        'fieldset[aria-label="Locate line"] [role="group"][aria-label="Locate line"] button'
+      ),
+    ];
+    const pressed = () => options().map((each) => each.getAttribute('aria-pressed'));
+    // Side by side, each Fold's icon for it alone, named by Fold's name for it.
+    expect(options().map((each) => each.getAttribute('aria-label'))).toEqual([
       'Free line',
       'Axiom 2: point onto point',
       'Axiom 3: edge onto edge',
       'Axiom 4: perpendicular through a point',
     ]);
-    await act(async () => options()[2]!.click());
+    expect(options().map((each) => each.innerHTML)).toEqual(
+      DIAGRAM_LINE_MODES.map((mode) => renderToStaticMarkup(<FoldLineModeGlyph mode={mode} />))
+    );
+    // A free line until another way is chosen.
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false']);
+    // Its name is its tooltip, as an icon's is.
+    act(() => options()[2]!.focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Axiom 3: edge onto edge');
+    act(() => options()[2]!.click());
     expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('axiom-3');
     expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotateLineMode))).toBe('axiom-3');
-    expect(trigger().textContent).toBe('Axiom 3: edge onto edge');
+    expect(pressed()).toEqual(['false', 'false', 'true', 'false']);
   });
 
   it('offers Shade Color only for Shade: a well showing Auto, from the paper, or the colour picked in it', () => {

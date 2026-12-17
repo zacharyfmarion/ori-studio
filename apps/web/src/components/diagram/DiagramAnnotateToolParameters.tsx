@@ -5,11 +5,11 @@ import {
   type AnnotateToolParameter,
 } from '../../diagram/annotate/annotateToolParameters';
 import type { CircleDrawingMode } from '../../diagram/annotate/circleDrawing';
-import { DIAGRAM_LINE_MODES, diagramLineMode } from '../../diagram/annotate/lineMode';
+import { DIAGRAM_LINE_MODES, type DiagramLineMode } from '../../diagram/annotate/lineMode';
 import { lineModeLabel } from '../../fold/tools/foldLineModes';
 import { useSettingsStore } from '../../store/settingsStore';
+import { FoldLineModeGlyph } from '../fold/FoldLineModeGlyph';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
 import { DiagramShadeColorControl } from './DiagramShadeColorControl';
 import { DiagramStarFillControl } from './DiagramStarFillControl';
 import { DiagramTextStyleControl } from './DiagramTextStyleControl';
@@ -69,25 +69,30 @@ function CircleModeControl({ label }: { label: string }) {
 
 /**
  * How the Line tool locates its line: drawn freely, or by an axiom's picks —
- * a list across the window, as Fold's tool window has it, each way by Fold's
- * name for it: four ways do not fit across it side by side.
+ * side by side as Draw circle's ways are, each by Fold's icon for it, and
+ * Fold's name for it in its tooltip.
  */
 function LineModeControl({ label }: { label: string }) {
   const { t } = useTranslation();
   const mode = useSettingsStore((state) => state.diagramAnnotateLineMode);
   const setMode = useSettingsStore((state) => state.setDiagramAnnotateLineMode);
   return (
-    <Select value={mode} onValueChange={(value) => setMode(diagramLineMode(value))}>
-      <SelectTrigger aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {DIAGRAM_LINE_MODES.map((each) => (
-          <SelectItem key={each} value={each}>
-            {lineModeLabel(t, each)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <SegmentedControl<DiagramLineMode>
+      size="sm"
+      fill
+      iconsOnly
+      aria-label={label}
+      value={mode}
+      options={DIAGRAM_LINE_MODES.map((each) => {
+        const name = lineModeLabel(t, each);
+        return {
+          value: each,
+          label: name,
+          tooltip: name,
+          icon: <FoldLineModeGlyph mode={each} />,
+        };
+      })}
+      onChange={setMode}
+    />
   );
 }
