@@ -536,11 +536,13 @@ describe('openDiagramStepInEdit', () => {
     openDiagramStepInEdit('step-flat');
     expect(useLayoutStore.getState().activeWorkspace).toBe('edit');
     const step = stepsIn(state().diagram!)[1]!;
-    expect(takeCpRegionFocus()).toEqual(
-      step.source?.kind === 'cp' && step.source.scope.kind === 'segment'
-        ? step.source.scope.region.bounds
-        : null
-    );
+    expect(takeCpRegionFocus()).toEqual({
+      bounds:
+        step.source?.kind === 'cp' && step.source.scope.kind === 'segment'
+          ? step.source.scope.region.bounds
+          : null,
+      fit: false,
+    });
     expect(analytics.trackDiagramSourceOpened).toHaveBeenCalledWith('edit');
   });
 
