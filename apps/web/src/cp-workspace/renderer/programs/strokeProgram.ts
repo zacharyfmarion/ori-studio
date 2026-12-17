@@ -2,11 +2,13 @@ import type createREGL from 'regl';
 import {
   MAX_DASH_RUNS,
   MAX_DASH_SLOTS,
+  type InstanceRun,
   type ScissorBox,
   type StrokeGeometry,
   type ViewTransform,
   type Viewport,
 } from '../types';
+import { uploadInstanceRuns } from '../instanceRuns';
 import { disposeOnce } from './disposeOnce';
 
 type Regl = ReturnType<typeof createREGL>;
@@ -197,6 +199,12 @@ export interface StrokeLaneRange {
 export interface StrokeProgram {
   /** Upload (or replace) the segment geometry. */
   setData(geometry: StrokeGeometry): void;
+  /**
+   * Upload again only these instances, every attribute of each: what a patch
+   * changed in the geometry last given to {@link setData}, which it may not
+   * have resized.
+   */
+  update(geometry: StrokeGeometry, runs: readonly InstanceRun[]): void;
   /** Draw the current geometry. No-op until {@link setData} has been called. */
   draw(props: StrokeDrawProps): void;
   /**
@@ -465,6 +473,18 @@ export function createStrokeProgram(regl: Regl, options: StrokeProgramOptions = 
       );
       dashSlotBuf = update(dashSlotBuf, dashSlots(geometry));
       dashPhaseBuf = update(dashPhaseBuf, geometry.dashPhase ?? new Float32Array(geometry.count));
+    },
+    update(geometry, runs) {
+      // What `setData` filled each buffer from; an attribute it filled with
+      // zeros or a uniform slot is absent here, and no patch can change it.
+      uploadInstanceRuns(aBuf, geometry.a, 2, runs);
+      uploadInstanceRuns(bBuf, geometry.b, 2, runs);
+      uploadInstanceRuns(colorBuf, geometry.color, 4, runs);
+      uploadInstanceRuns(widthMulBuf, geometry.widthMul, 1, runs);
+      uploadInstanceRuns(depthBuf, geometry.depth, 1, runs);
+      uploadInstanceRuns(depthEndBuf, geometry.depthEnd ?? geometry.depth, 1, runs);
+      uploadInstanceRuns(dashSlotBuf, geometry.dashSlot, 1, runs);
+      uploadInstanceRuns(dashPhaseBuf, geometry.dashPhase, 1, runs);
     },
     draw(props) {
       const params = drawParams(props);
