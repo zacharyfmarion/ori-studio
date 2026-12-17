@@ -98,7 +98,7 @@ describe('the paper a sink pushes in', () => {
     expect(placed('unsink')).toBeUndefined();
   });
 
-  it('leaves a sink its push, solid, and its tone alone: no line, no fold arrow; an unsink keeps both', () => {
+  it('leaves a sink its push and its tone alone: no line, no fold arrow; an unsink keeps both', () => {
     const grip = {
       at: { x: 0.5, y: 0.9 },
       image: { x: 0.5, y: 0.3 },
@@ -116,11 +116,9 @@ describe('the paper a sink pushes in', () => {
       expect(sunk.spans).toEqual([]);
       expect(sunk.grip).toBeNull();
       expect(sunk.push).toEqual(action.push);
-      expect(sunk.pushLook).toBe('solid');
       expect(sunk.sunk?.front).toHaveLength(1);
     }
     const pulled = placed('unsink');
-    expect(Object.hasOwn(pulled, 'pushLook')).toBe(false);
     expect(pulled.line).toEqual(action.line);
     expect(pulled.spans).toEqual(action.spans);
     expect(pulled.grip).toEqual(grip);
@@ -128,6 +126,5 @@ describe('the paper a sink pushes in', () => {
     const bare = placed('open-sink', { ...sinkAction([0, 0.6], [1, 0.6], [0], null), grip });
     expect(bare.line).toEqual(action.line);
     expect(bare.grip).toEqual(grip);
-    expect(Object.hasOwn(bare, 'pushLook')).toBe(false);
   });
 });

@@ -110,7 +110,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     }
   });
 
-  it('draws a push as Lang’s fishtail at its own length, its tip where the engine puts it', () => {
+  it('draws a push as Kamiya’s solid arrow at its own length, its tip where the engine puts it', () => {
     // The engine's push: a long way down onto the middle of the top edge.
     const action: FoldActionGeometry = {
       ...VALLEY,
@@ -121,13 +121,13 @@ describe('a Fold step’s picture (D11, D17)', () => {
       (mark) => mark.kind === 'push-arrow'
     );
     if (push?.kind !== 'push-arrow') throw new Error('a push arrow');
-    expect(push.look).toBe('fishtail');
+    expect(push.look).toBe('solid');
     expect(push.imported).toBe('untouched');
     // The tip on the top edge's middle, the arrow coming straight down onto it, as the engine's did.
     expect(push.to[0]).toBeCloseTo(0.5, 9);
     expect(push.to[1]).toBeCloseTo(0, 9);
     expect(push.from[0]).toBeCloseTo(0.5, 9);
-    expect(push.from[1]).toBeCloseTo(-PUSH_REACH.fishtail, 9);
+    expect(push.from[1]).toBeCloseTo(-PUSH_REACH.solid, 9);
   });
 
   it('draws a sink as its pushed-in paper, toned first in Auto’s colour as the side shown sees it, and its push, solid', () => {
@@ -199,7 +199,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     expect(Math.max(...xs)).toBeCloseTo(1, 9);
   });
 
-  it('lays a fishtail its own length even when the engine’s tail is nearly on its tip', () => {
+  it('lays a push its own length even when the engine’s tail is nearly on its tip', () => {
     const action: FoldActionGeometry = {
       ...VALLEY,
       grip: null,
@@ -210,7 +210,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     );
     if (push?.kind !== 'push-arrow') throw new Error('a push arrow');
     expect(Math.hypot(push.to[0] - push.from[0], push.to[1] - push.from[1])).toBeCloseTo(
-      PUSH_REACH.fishtail,
+      PUSH_REACH.solid,
       9
     );
   });
