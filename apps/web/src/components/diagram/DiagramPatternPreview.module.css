@@ -1,0 +1,38 @@
+/* A pattern picker option's eye, and the large preview it shows (DiagramPatternPreview.tsx). */
+
+/* A 20px eye on a chip, in the corner opposite the option's number. */
+.eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  cursor: zoom-in;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.eye:hover,
+.eye[data-open] {
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+}
+
+/* Placed and sized by the component, which measures the steps view it centres over. */
+.preview {
+  position: fixed;
+  z-index: var(--z-portaled-popover);
+  /* The preview is looked at, never pointed at: the pointer leaving the eye puts it away. */
+  pointer-events: none;
+}
+
+/* The pattern on the canvas ground the option draws it on, square. */
+.well {
+  aspect-ratio: 1 / 1;
+  padding: var(--space-4);
+  background: var(--bg-canvas, #0c0f12);
+}
