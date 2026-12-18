@@ -1,16 +1,18 @@
 /**
- * The folded paper under a step's picture, as the Line tool's Axiom 2 works
- * on it (implementation-plans/annotate-axiom-line-mode.md, "On the folded
- * paper"): where a point of the picture lies on the paper, and where the
- * picture draws a line of the paper.
+ * The folded paper under a step's picture, as the Line tool's axiom modes
+ * work on it (implementation-plans/annotate-axiom-line-mode.md, "On the folded
+ * paper"; annotate-axiom-3-4-line-modes.md): where a point and a line of the
+ * picture lie on the paper, and where the picture draws a line of the paper.
  *
  * Under Spread layers each layer is drawn moved by its own amount, so the
  * picture is not the paper. A point picked lies, on the folded paper, where
  * the spread of the layer drawn on top there puts it back (`offSpread`, as
- * an enlarged step's frame lands); and a line of the paper — a fold through
- * every layer it crosses — is drawn on each layer where that layer's spread
- * puts it, where the layer shows: so it steps where the layers do, as the
- * picture draws its own creases. A picture drawn as the paper lies — no
+ * an enlarged step's frame lands); a line picked, where the spread of the
+ * layer that draws it where it was pressed puts it back ({@link drawingSide});
+ * and a line of the
+ * paper — a fold through every layer it crosses — is drawn on each layer
+ * where that layer's spread puts it, where the layer shows: so it steps where
+ * the layers do, as the picture draws its own creases. A picture drawn as the paper lies — no
  * spread, or no faces to read (an upload, a 3D or Simulated view,
  * References, a capture made before faces were kept, a crease pattern) — is
  * its own paper.
@@ -28,9 +30,12 @@ import {
   pointToPicture,
   pointToScene,
   topDrawn,
+  unspreadOn,
   type StepFaces,
 } from '../zoom/zoomImprint';
+import type { PickedLine } from './angleBisector';
 import type { AnnotationReach, PicturePoint } from './annotationModel';
+import type { PaperLine } from './axiomLine';
 import { guideAcross, type DrawnGuide, type GuideLine } from './pictureGeometry';
 
 type Pt = PicturePoint;
@@ -39,12 +44,22 @@ type Pt = PicturePoint;
 export interface FoldedPaper {
   /** Where a point of the picture lies on the folded paper, in the same units. */
   paperPoint(at: PicturePoint): PicturePoint;
+  /**
+   * Where a line of the picture, pressed at `at`, lies on the folded paper:
+   * its two ends, and the press's foot on it, as the spread of the layer
+   * that draws it puts them back.
+   */
+  paperLine(line: PickedLine, at: PicturePoint): PaperLine;
   /** Where the picture draws `line`, a line of the folded paper, out to `reach`. */
   drawnLine(line: GuideLine, reach: AnnotationReach): DrawnGuide;
 }
 
-/** A picture drawn as the paper lies: a point is where it is drawn, and a line one straight run. */
-const AS_DRAWN: FoldedPaper = { paperPoint: (at) => at, drawnLine: guideAcross };
+/** A picture drawn as the paper lies: a point or a line is where it is drawn, and a line of the paper one straight run. */
+const AS_DRAWN: FoldedPaper = {
+  paperPoint: (at) => at,
+  paperLine: (line, at) => ({ a: line.a, b: line.b, at: footOn(line.a, line.b, at) }),
+  drawnLine: guideAcross,
+};
 
 /** The folded paper under `step`'s picture: read from its picture, what it shows of it, and its source. */
 export function foldedPaperOf(step: Pick<DiagramStep, 'picture' | 'source' | 'zoom'>): FoldedPaper {
@@ -58,6 +73,17 @@ export function foldedPaperOf(step: Pick<DiagramStep, 'picture' | 'source' | 'zo
   };
   return {
     paperPoint: (at) => fromScene(offSpread(faces, toScene(at))),
+    paperLine: (line, at) => {
+      const [a, b] = [toScene(line.a), toScene(line.b)];
+      const foot = footOn(a, b, toScene(at));
+      const side = drawingSide(faces, a, b, foot);
+      // Else a crease on the layer drawn on top where it was pressed; off the paper, a mark, each point as a point is.
+      const face = side ? side.face : topDrawn(faces, foot);
+      const back = (point: Pt) =>
+        fromScene(face === null ? offSpread(faces, point) : unspreadOn(faces, face, point));
+      const [from, to] = side ? [side.a, side.b] : [a, b];
+      return { a: back(from), b: back(to), at: back(foot) };
+    },
     drawnLine: (line, reach) => {
       const at = toScene(line.at);
       const past = toScene([line.at[0] + line.along[0], line.at[1] + line.along[1]]);
@@ -69,6 +95,68 @@ export function foldedPaperOf(step: Pick<DiagramStep, 'picture' | 'source' | 'zo
       return runs.map((run) => run.map(fromScene));
     },
   };
+}
+
+/**
+ * The layer whose edge the line from `a` to `b` (scene px, as drawn) is where
+ * it was pressed, at `at` on it: the frontmost whose drawn outline has a side
+ * along it through `at`, and the stretch of the line that side draws. Two
+ * layers' edges can be drawn along one line, each over its own stretch and
+ * each put back by its own spread, so the layer is read where the press is,
+ * and its spread only over its own stretch. Null where no layer's edge runs
+ * there.
+ */
+export function drawingSide(
+  faces: StepFaces,
+  a: Pt,
+  b: Pt,
+  at: Pt
+): { face: number; a: Pt; b: Pt } | null {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const length = Math.hypot(dx, dy);
+  if (!(length > faces.epsilon)) return null;
+  const way: Pt = [dx / length, dy / length];
+  for (let i = faces.order.length - 1; i >= 0; i -= 1) {
+    const face = faces.order[i]!;
+    const ring = faces.drawn[face];
+    const side = ring && ring.length >= 3 ? sideAlong(ring, at, way, faces.epsilon) : null;
+    if (!side) continue;
+    // How far along the line, from `a`, the side runs: the stretch both draw, or — met at a point — the side.
+    const along = (point: Pt) => (point[0] - a[0]) * way[0] + (point[1] - a[1]) * way[1];
+    const [p, q] = [along(side[0]), along(side[1])];
+    const [start, end] = [Math.max(0, Math.min(p, q)), Math.min(length, Math.max(p, q))];
+    if (end - start <= faces.epsilon) return { face, a: side[0], b: side[1] };
+    return { face, a: lerp(a, b, start / length), b: lerp(a, b, end / length) };
+  }
+  return null;
+}
+
+/** The side of `ring` that runs along `way` (a unit) through `point`, both within `epsilon`, if any. */
+function sideAlong(
+  ring: readonly Pt[],
+  point: Pt,
+  way: Pt,
+  epsilon: number
+): readonly [Pt, Pt] | null {
+  for (let i = 0; i < ring.length; i += 1) {
+    const p = ring[i]!;
+    const q = ring[(i + 1) % ring.length]!;
+    const [sx, sy] = [q[0] - p[0], q[1] - p[1]];
+    // Square off the way by no more than `epsilon` from end to end, and through the point.
+    if (Math.abs(sx * way[1] - sy * way[0]) > epsilon) continue;
+    const foot = footOn(p, q, point);
+    if (Math.hypot(point[0] - foot[0], point[1] - foot[1]) <= epsilon) return [p, q];
+  }
+  return null;
+}
+
+/** The point of the segment from `a` to `b` nearest `point`. */
+function footOn(a: Pt, b: Pt, point: Pt): Pt {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const squared = dx * dx + dy * dy;
+  if (!(squared > 0)) return a;
+  const t = ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / squared;
+  return lerp(a, b, Math.max(0, Math.min(1, t)));
 }
 
 /** A stretch of the line where a face shows it: its ends as drawn, and how far along the line, from its `at`, they lie on the paper. */
