@@ -10,11 +10,14 @@
  * the press on through every piece that continues it along the same line, end
  * to end, to its furthest ends.
  *
- * Only a line the picture shows where it is pressed is taken. A flat fold
- * keeps each face whole, its edges where a layer in front hides them
- * included, so an edge counts where no face painted after it lies over it
- * (`coveredAt`); inside an x-ray's window, the edges of the faces the window
- * shows count, and none of those it takes away — as a point snaps there.
+ * Only a line the picture shows where it is pressed is taken, and it is
+ * measured to where it is drawn. A flat fold keeps each face whole, its
+ * edges where a layer in front hides them included, and sides it never
+ * strokes — a woven patch's, a spread's fragment's — so a line of one counts
+ * by its ink ({@link PictureGeometry.ink}): where a piece of it is drawn, and
+ * no face painted after that piece lies over it (`coveredAt`). Inside an
+ * x-ray's window, the edges of the faces the window shows count, and none of
+ * those it takes away — as a point snaps there.
  *
  * Pure: no DOM, no store.
  */
@@ -34,6 +37,15 @@ import { markGeometry } from '../zoom/stepView';
 import { insideXRay, xraySnap } from '../xray/xraySnap';
 import { annotationsOf, drawnLines } from './pictureSnap';
 
+/** A line a press may take, and what of it is drawn where the press is measured to it. */
+interface Candidate {
+  drawnAt: IndexedSegment;
+  segment: IndexedSegment;
+}
+
+/** A line drawn whole, as it is. */
+const itself = (segment: IndexedSegment): Candidate => ({ drawnAt: segment, segment });
+
 /**
  * The line of `step`'s picture, or drawn on it, nearest `at` within `within`
  * (picture units), of those the picture shows there; null for none. With
@@ -52,21 +64,27 @@ export function nearestLine(
   const annotations = annotationsOf(step, {});
   const drawn = drawnLines(annotations);
   const xray = xraySnap(step, annotations);
-  const { layers } = geometry;
-  // A line of the picture, read where the press is nearest it.
-  const shown = (segment: IndexedSegment) => {
-    const foot = footOnSegment(at, segment);
+  const { layers, ink } = geometry;
+  // Whether what is drawn at `order` shows where the press is nearest it.
+  const shows = (drawnAt: IndexedSegment, order: number) => {
+    const foot = footOnSegment(at, drawnAt);
     if (xray && insideXRay(xray, foot)) return false;
-    return !layers || !coveredAt(layers, foot, layers.orders[segment.id] ?? Infinity);
+    return !layers || !coveredAt(layers, foot, order);
   };
-  const candidates = [
-    ...geometry.segmentIndex.segmentsNear(at[0], at[1], within).filter(shown),
-    ...(xray?.edges ?? []),
-    ...drawn,
-  ];
+  // The picture's lines near the press, each with what of it is drawn there.
+  const pictureLines: Candidate[] = ink
+    ? ink.index
+        .segmentsNear(at[0], at[1], within)
+        .filter((piece) => shows(piece, ink.orders[piece.id]!))
+        .map((piece) => ({ drawnAt: piece, segment: geometry.segments[ink.segments[piece.id]!]! }))
+    : geometry.segmentIndex
+        .segmentsNear(at[0], at[1], within)
+        .filter((segment) => shows(segment, Infinity))
+        .map(itself);
+  const candidates = [...pictureLines, ...(xray?.edges ?? []).map(itself), ...drawn.map(itself)];
   let best: { segment: IndexedSegment; distance: number } | null = null;
-  for (const segment of candidates) {
-    const distance = distanceTo(at, segment);
+  for (const { drawnAt, segment } of candidates) {
+    const distance = distanceTo(at, drawnAt);
     if (distance > within || (best && distance >= best.distance)) continue;
     best = { segment, distance };
   }

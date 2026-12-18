@@ -32,6 +32,7 @@ import {
 } from './pictureGeometry';
 import { markGeometry } from '../zoom/stepView';
 import { insideXRay, xraySnap } from '../xray/xraySnap';
+import { coveredAt } from './behindFlaps';
 
 /** What a snap landed on, for its preview to show. */
 export type SnapTargetKind = PicturePointKind | 'crossing' | 'annotation';
@@ -136,7 +137,8 @@ export const ON_GUIDE = 1e-3;
  * within `radius` of the pointer's foot on the guide, of the points of the
  * picture and of the step's annotations that lie on it — taken as they are,
  * so the end lands on the point itself — and of where it crosses a line of
- * the picture, the paper's edge or a drawn line. Inside an x-ray's window, as
+ * the picture, the paper's edge or a drawn line; a flat fold's line where it
+ * is drawn and shows (`PictureGeometry.ink`). Inside an x-ray's window, as
  * {@link pictureSnapTarget} reads one: the corners and edges of the faces it
  * shows, not the points and lines of those it takes away. Null when nothing
  * on it is that near.
@@ -176,16 +178,29 @@ export function guideSnapTarget(
   // Where the guide crosses a line: on the page whatever the picture is, as a drawn line crosses one. A crossing a
   // point of its own already stands on is that point.
   const crossings: SnapTarget[] = [];
-  const cross = (segment: IndexedSegment, taken: boolean) => {
+  const cross = (
+    segment: IndexedSegment,
+    taken: boolean,
+    hidden: (at: PicturePoint) => boolean = () => false
+  ) => {
     for (const at of drawnGuideCrossings(guide, segment, ON_GUIDE)) {
-      if (taken && inWindow(at)) continue;
+      if ((taken && inWindow(at)) || hidden(at)) continue;
       if (points.some((each) => Math.hypot(each.at[0] - at[0], each.at[1] - at[1]) <= ON_GUIDE))
         continue;
       crossings.push({ at, kind: 'crossing' });
     }
   };
-  for (const segment of geometry.segmentIndex.segmentsNear(foot[0], foot[1], radius))
-    cross(segment, true);
+  // A flat fold's line where it is drawn and shows, as a line is picked (`nearestLine`).
+  const { ink, layers } = geometry;
+  if (ink) {
+    for (const piece of ink.index.segmentsNear(foot[0], foot[1], radius)) {
+      const order = ink.orders[piece.id]!;
+      cross(piece, true, (at) => layers !== null && coveredAt(layers, at, order));
+    }
+  } else {
+    for (const segment of geometry.segmentIndex.segmentsNear(foot[0], foot[1], radius))
+      cross(segment, true);
+  }
   for (const segment of xray?.edges ?? []) cross(segment, false);
   for (const segment of drawnLines(annotations)) cross(segment, false);
   return nearestTarget([...points, ...crossings], foot, radius);

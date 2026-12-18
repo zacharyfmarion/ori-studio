@@ -33,6 +33,21 @@ shows count, and none of those it takes away, as a point snaps there. The Angle
 Bisector and Equal Divisions pick through the same `nearestLine`, so they pass
 over hidden edges too.
 
+A line is taken only where the picture draws it (QA round 3). Two kinds of line
+show nowhere though no face painted after them lies over them: a side of a face
+that strokes no outline of its own — a woven patch's, a spread capture's
+fragment's, a face whose edges go out as lines of their own — and the stretch
+of a crease the scene cut away where a layer covers it, whose piece is painted
+after every face. So a flat fold's geometry keeps its ink beside its segments
+(`PictureGeometry.ink`): what the painter strokes, piece by piece, each with the
+paint order of the item that strokes it and the segment it is a piece of — a
+line in a pen the style draws, as far as the scene drew it, and the sides of a
+face that strokes its outline, as `faceOutlineLines` reads them. A pick is
+measured to the pieces, round 2's test made at its foot on the piece, and takes
+the line the piece belongs to, whole. Where an axiom line's end lands along its
+guide (`guideSnapTarget`) reads the same ink, so an end no longer stops where
+the guide crosses a line nothing draws there. Points snap as they did.
+
 **On the folded paper.** A point is taken to the paper as Axiom 2's are
 (`FoldedPaper.paperPoint`). A line is taken back through the layer that draws it
 where it was pressed (`FoldedPaper.paperLine`): the frontmost layer whose drawn
@@ -81,7 +96,10 @@ added`'s `line_mode` gain `axiom_3` and `axiom_4`.
   tests
 - `apps/web/src/diagram/annotate/foldedPaper.ts` (`paperLine`) and its tests
 - `apps/web/src/diagram/annotate/nearestLine.ts` and its tests; `behindFlaps.ts`
-  (`coveredAt`), `rightAngles.ts`, `pictureGeometry.ts` (`footOnSegment`)
+  (`coveredAt`), `rightAngles.ts`, `pictureGeometry.ts` (`footOnSegment`,
+  `ink`)
+- `apps/web/src/diagram/annotate/pictureSnap.ts` (`guideSnapTarget`) and its
+  tests; `apps/web/src/diagram/zoom/stepView.ts` (the ink in a step's window)
 - `apps/web/src/diagram/annotate/usePickTool.ts`, `useAnnotateCanvas.ts`
 - `apps/web/src/diagram/annotate/lineMode.ts`, `pickProgress.ts`,
   `annotateTools.ts`
@@ -90,7 +108,8 @@ added`'s `line_mode` gain `axiom_3` and `axiom_4`.
 - `apps/web/src/analytics/events.ts`, `docs/analytics.md`
 - `apps/web/public/locales/*/panels.json`
 - Tests: `DiagramAnnotateCanvas.test.tsx`, `DiagramAnnotateToolParameters.test.tsx`,
-  `annotateTools.test.ts`, `settingsStore.test.ts`
+  `annotateTools.test.ts`, `settingsStore.test.ts`; `zoom.fixtures.ts`
+  (`defaultSpreadStep` draws its ink as a spread's capture does)
 
 ## Checklist
 
@@ -110,3 +129,5 @@ added`'s `line_mode` gain `axiom_3` and `axiom_4`.
 - [x] QA round 1: tests, tsc, ESLint, Prettier, browser check
 - [x] QA round 2: a line pick passes over an edge where a layer in front hides it; inside an x-ray's window, the window's edges
 - [x] QA round 2: tests, tsc, ESLint, Prettier, browser check on the crane
+- [x] QA round 3: a line pick and an axiom line's end read what the picture inks — no side of a face that strokes none, no stretch of a crease the scene cut away
+- [x] QA round 3: tests, tsc, ESLint, Prettier, before/after in the browser on two test diagrams

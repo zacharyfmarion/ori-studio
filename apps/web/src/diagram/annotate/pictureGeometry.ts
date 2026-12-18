@@ -10,7 +10,8 @@
  *   meet it; lines cross unsplit, so crossings are worked out near a point;
  * - a flat fold: every face's ring, corners covered by a layer over them
  *   included (the stored scene keeps whole faces and cannot say what shows),
- *   and each crease's whole ends where a cut left a piece of it;
+ *   and each crease's whole ends where a cut left a piece of it — and, apart,
+ *   what of its lines it inks, and where;
  * - a 3D or simulated picture: its lines' whole ends, the projections of the
  *   model's vertices — its faces' rings are cut by the painter's tree, so
  *   their corners are not the paper's, and an angle drawn through a camera is
@@ -81,6 +82,27 @@ export interface PictureGeometry {
    * covers is known for one. Null for any other picture.
    */
   layers: PictureLayers | null;
+  /**
+   * What a flat fold strokes of its lines, piece by piece: a line in a pen the
+   * style draws, as far as the scene drew it, and each side of a face that
+   * strokes its own outline. A face's side it never strokes — a woven patch's,
+   * a spread's fragment's, one whose edges are lines of their own — is none,
+   * and nor is the stretch of a crease the scene cut away; so a line is known
+   * to show only where some of it is drawn. Null for any other picture.
+   */
+  ink: PictureInk | null;
+}
+
+/** A flat fold's ink, as {@link PictureGeometry.ink} keeps it. */
+export interface PictureInk {
+  /** The pieces drawn, each `id` its index. */
+  pieces: readonly IndexedSegment[];
+  /** `pieces`, indexed. */
+  index: LineHitIndex;
+  /** Per piece `id`, the paint order of the item that draws it. */
+  orders: readonly number[];
+  /** Per piece `id`, the `id` of the segment it is a piece of. */
+  segments: readonly number[];
 }
 
 /** A flat fold's paint order, as {@link PictureGeometry.layers} keeps it. */
@@ -125,6 +147,7 @@ const NO_GEOMETRY: PictureGeometry = {
   pointIndex: new LineHitIndex([]),
   segmentIndex: new LineHitIndex([]),
   layers: null,
+  ink: null,
 };
 
 const scenes = new WeakMap<DiagramScenePicture, { geometry: PictureGeometry; aux: boolean }>();
@@ -214,7 +237,8 @@ function sceneGeometry(
     (y - minY) / longer,
   ];
   const builder = new GeometryBuilder();
-  const lines = new Set<string>();
+  // Each line once, by its whole's ends: the segment its pieces are pieces of.
+  const lines = new Map<string, number | null>();
   // A flat fold's items go out back to front: a later face covers what it lies over.
   const layered = kind === 'flat-fold';
   for (const [order, item] of scene.items.entries()) {
@@ -223,9 +247,13 @@ function sceneGeometry(
     if (item.kind === 'face') {
       // A camera's faces are cut by the painter's tree: their corners are not the paper's.
       if (kind === 'projected') continue;
+      // Its sides are inked only by an outline of its own, in a pen the style
+      // draws, round a ring it fills (`faceOutlineLines`): a patch strokes
+      // none, nor a face whose edges go out as lines of their own.
+      const strokes = item.outline !== undefined && (item.outline !== 'aux' || aux);
       for (const ring of item.rings) {
         const corners = ring.map(toPicture);
-        builder.ring(corners, kind === 'crease-pattern');
+        builder.ring(corners, kind === 'crease-pattern', strokes && ring.length >= 3);
         if (layered) builder.cover(corners);
       }
     } else if (item.kind === 'line') {
@@ -236,9 +264,13 @@ function sceneGeometry(
       const { a, b } = item.whole ?? item;
       const [from, to] = [toPicture(a), toPicture(b)];
       const key = [pointKey(from), pointKey(to)].sort().join('|');
-      if (lines.has(key)) continue;
-      lines.add(key);
-      builder.line(from, to);
+      let segment = lines.get(key);
+      if (segment === undefined) {
+        segment = builder.line(from, to);
+        lines.set(key, segment);
+      }
+      // What is drawn of it is the piece, not the crease.
+      if (segment !== null) builder.ink(toPicture(item.a), toPicture(item.b), segment);
     }
   }
   return builder.build(kind, {
@@ -283,6 +315,9 @@ class GeometryBuilder {
   private readonly segments: IndexedSegment[] = [];
   private readonly orders: number[] = [];
   private readonly covers: PictureCover[] = [];
+  private readonly pieces: IndexedSegment[] = [];
+  private readonly pieceOrders: number[] = [];
+  private readonly pieceSegments: number[] = [];
   /** The paint order of what is added next. */
   order = 0;
 
@@ -298,8 +333,11 @@ class GeometryBuilder {
     });
   }
 
-  /** A closed ring: its sides, and its points — a rim's corners the paper's when `rim`. */
-  ring(ring: readonly PicturePoint[], rim: boolean): void {
+  /**
+   * A closed ring: its sides, and its points — a rim's corners the paper's
+   * when `rim` — its sides inked when `stroked`.
+   */
+  ring(ring: readonly PicturePoint[], rim: boolean, stroked = false): void {
     const corners = ring.filter((at, index) => !samePoint(at, ring[(index + 1) % ring.length]!));
     const count = corners.length;
     for (let index = 0; index < count; index += 1) {
@@ -307,15 +345,27 @@ class GeometryBuilder {
       const before = corners[(index + count - 1) % count]!;
       const after = corners[(index + 1) % count]!;
       this.point(at, rim && !runsStraight(before, at, after) ? 'corner' : 'vertex');
-      if (count > 1) this.segment(at, after);
+      if (count < 2) continue;
+      const segment = this.segment(at, after);
+      if (stroked) this.ink(at, after, segment);
     }
   }
 
-  line(a: PicturePoint, b: PicturePoint): void {
-    if (samePoint(a, b)) return;
-    this.segment(a, b);
+  /** A line, and its ends; its segment's `id`, or null for none. */
+  line(a: PicturePoint, b: PicturePoint): number | null {
+    if (samePoint(a, b)) return null;
+    const segment = this.segment(a, b);
     this.point(a, 'end', true);
     this.point(b, 'end', true);
+    return segment;
+  }
+
+  /** A piece of `segment` the picture draws, at {@link order}. */
+  ink([ax, ay]: PicturePoint, [bx, by]: PicturePoint, segment: number): void {
+    if (samePoint([ax, ay], [bx, by])) return;
+    this.pieces.push({ id: this.pieces.length, a: { x: ax, y: ay }, b: { x: bx, y: by } });
+    this.pieceOrders.push(this.order);
+    this.pieceSegments.push(segment);
   }
 
   point(at: PicturePoint, kind: PicturePointKind, end = false): void {
@@ -355,6 +405,14 @@ class GeometryBuilder {
       points.map(({ at: [x, y] }, id) => ({ id, a: { x, y }, b: { x, y } }))
     );
     const layers = layered ? { orders: this.orders, covers: this.covers } : null;
+    const ink: PictureInk | null = layered
+      ? {
+          pieces: this.pieces,
+          index: new LineHitIndex(this.pieces),
+          orders: this.pieceOrders,
+          segments: this.pieceSegments,
+        }
+      : null;
     return {
       kind,
       trueAngles,
@@ -364,12 +422,16 @@ class GeometryBuilder {
       pointIndex,
       segmentIndex,
       layers,
+      ink,
     };
   }
 
-  private segment([ax, ay]: PicturePoint, [bx, by]: PicturePoint): void {
-    this.segments.push({ id: this.segments.length, a: { x: ax, y: ay }, b: { x: bx, y: by } });
+  /** A segment, at {@link order}; its `id`. */
+  private segment([ax, ay]: PicturePoint, [bx, by]: PicturePoint): number {
+    const id = this.segments.length;
+    this.segments.push({ id, a: { x: ax, y: ay }, b: { x: bx, y: by } });
     this.orders.push(this.order);
+    return id;
   }
 
   private find(
