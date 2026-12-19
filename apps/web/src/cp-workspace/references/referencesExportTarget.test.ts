@@ -65,6 +65,10 @@ import { decodePlanModel, planModelPoints, planStepScene } from './referencesPla
  * opens at, where it was a 41 mm diagram step. The sheet became a `<path>`
  * where it was a `<polygon>`, so an editor's node tool reshapes it, and
  * nothing else changed (`implementation-plans/editable-face-paths.md`).
+ * Then a fold-and-unfold arrow's shaft came to start at its tail where no
+ * ring is there — this step's leaves a lettered point it does not circle, as
+ * the shaped ones below leave bare paper — rather than a rim along it, and
+ * only each such shaft's first point moved.
  * The defaults page is a printed diagram's step, the size the dialog opens a
  * step at.
  */

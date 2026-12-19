@@ -96,6 +96,7 @@ import {
   withPens,
   type Arrowhead,
   type DiagramArc,
+  type DiagramRing,
   type SvgPoint,
 } from './stepDiagramGeometry';
 import { markRingWidth } from './labelLayout';
@@ -727,6 +728,60 @@ describe('foldArrowTrim', () => {
   });
 });
 
+// The landing's rule at the other end. A References mark is circled, and a
+// shaft from its middle would run over it; an arrow put down anywhere else
+// starts where it was put, not a rim further on.
+describe('where a fold-and-unfold arrow’s shaft starts', () => {
+  const rim = DIAGRAM_MARK_INK.radius * CARD.ink;
+  const p: [number, number] = [0.2, 0.2];
+  const q: [number, number] = [0.8, 0.6];
+  const out = foldArrowArc(p, q, CENTRE)!;
+  const tail = CARD(p);
+  const drawnWith = (marks: readonly DiagramRing[]) => foldArrowDrawn(out, CARD, marks)!;
+  /** Where the drawn shaft starts, on the card. */
+  const startWith = (marks: readonly DiagramRing[]) => {
+    const drawn = drawnWith(marks).out;
+    return CARD(arcEndPoint({ ...drawn, to: drawn.from }));
+  };
+  const away = (point: SvgPoint, from: SvgPoint) => Math.hypot(point.x - from.x, point.y - from.y);
+
+  it('starts at its tail where no ring is: none, one only at the far end, or one beyond the rim', () => {
+    for (const marks of [[], [CARD(q)], [{ x: tail.x + rim * 1.1, y: tail.y }]]) {
+      expect(drawnWith(marks).out.from).toBeCloseTo(out.from, 12);
+      expect(away(startWith(marks), tail)).toBeLessThan(1e-9);
+    }
+  });
+
+  it('starts a rim along from a ring at its tail, as a References mark’s arrow always has', () => {
+    const drawn = drawnWith([tail]).out;
+    expect(Math.abs(drawn.from - out.from) * out.radius).toBeCloseTo(rim / CARD.scale, 12);
+    expect(away(startWith([tail]), tail)).toBeCloseTo(rim, 2);
+  });
+
+  it('starts on the rim of a larger circle round its tail, or of a ring it is in off the middle', () => {
+    const radius = 0.12 * CARD.scale;
+    expect(away(startWith([{ ...tail, radius }]), tail)).toBeCloseTo(radius, 1);
+    const along = frame(tail, { x: CARD(q).x - tail.x, y: CARD(q).y - tail.y });
+    for (const mark of [
+      { x: tail.x + 0.5 * rim, y: tail.y },
+      { x: tail.x - 0.4 * rim, y: tail.y + 0.3 * rim },
+    ]) {
+      const start = startWith([mark]);
+      expect(away(start, mark)).toBeCloseTo(rim, 4);
+      // Out of the ring the way the arrow goes.
+      expect(along(start).along).toBeGreaterThan(0);
+    }
+  });
+
+  it('moves nothing else: the far end, the return and the head are where they were', () => {
+    const bare = drawnWith([]);
+    const ringed = drawnWith([tail]);
+    expect(ringed.out.to).toBe(bare.out.to);
+    expect(ringed.back).toEqual(bare.back);
+    expect(ringed.head).toEqual(bare.head);
+  });
+});
+
 describe('the turn-over glyph', () => {
   /** The stroke's opening: where it starts, and its first control point. */
   const [x0, y0, x1, y1] = /^M (\S+) (\S+) C (\S+) (\S+) /
@@ -846,8 +901,9 @@ describe('foldArrowLanding', () => {
     expect(foldArrowLanding(out, [CARD(nudge(rim * 1.1))], rim, CARD)).toBe(out);
   });
 
-  // The start gives up a rim too; an arc with no room for both would turn
-  // inside out rather than shorten.
+  // Room is left for a rim at the start as well, which a fold-and-unfold
+  // arrow from a ring's middle gives up: an arc too short for a rim at each
+  // end is left whole rather than shortened to nothing.
   it('leaves an arc too short to trim at both ends', () => {
     const p: [number, number] = [0.5, 0.5];
     const q: [number, number] = [0.5 + rim / CARD.scale, 0.5];

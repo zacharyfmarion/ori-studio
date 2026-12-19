@@ -13,7 +13,9 @@ const CARD = { x: 0, y: 0, width: 400, height: 300 };
  * and the canvas — on a fold's layers, recorded when they were made and
  * checked by eye (`artifacts/diagram-second-pass/15e/golden-behind-marks.png`):
  * dotted from each end that is behind until they come out from under the
- * flap and every face over it, in their own pens, their heads solid.
+ * flap and every face over it, in their own pens, their heads solid. The
+ * fold-and-unfold arrow's dotted start has since begun at its tail, which no
+ * ring marks, rather than a rim along it, and its dots are spaced from there.
  */
 describe('a mark behind a flap', () => {
   it.each(BEHIND_CASES.map((annotation) => [annotation.id, annotation] as const))(

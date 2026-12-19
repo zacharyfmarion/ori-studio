@@ -301,12 +301,39 @@ describe('a fold-and-unfold path arrow', () => {
   const length = measurePath(path).length;
   const sizes = sizesFor(length);
 
-  it('starts its shaft a rim in from the tail, a ring there or not, as the arc’s does', () => {
-    const arrow = pathArrowGeometry(path, 'fold-unfold', sizesFor, [], TOLERANCE)!;
-    expect(Math.abs(measurePath(arrow.shaft!).length - (length - sizes.rim))).toBeLessThan(0.02);
-    expect(distance(arrow.shaft![0]![0], pathPointAt(measurePath(path), sizes.rim))).toBeLessThan(
+  // Its tail put down on bare paper: the stroke starts there, with no gap
+  // between the arrow and the point it was drawn from.
+  it('starts its shaft at its tail when no ring is there, as the arc’s does', () => {
+    const tail = path[0]![0];
+    for (const marks of [[], [{ x: tail[0] + sizes.rim * 1.1, y: tail[1] }]]) {
+      const arrow = pathArrowGeometry(path, 'fold-unfold', sizesFor, marks, TOLERANCE)!;
+      expect(distance(arrow.shaft![0]![0], tail)).toBeLessThan(1e-9);
+      expect(Math.abs(measurePath(arrow.shaft!).length - length)).toBeLessThan(0.02);
+    }
+  });
+
+  // A shaft from a ring's middle would run over the mark it names.
+  it('starts its shaft where it leaves the ring its tail is in: a rim along from a ring at the tail, on the rim of one off it', () => {
+    const tail = path[0]![0];
+    const centred = pathArrowGeometry(
+      path,
+      'fold-unfold',
+      sizesFor,
+      [{ x: tail[0], y: tail[1] }],
+      TOLERANCE
+    )!;
+    expect(Math.abs(measurePath(centred.shaft!).length - (length - sizes.rim))).toBeLessThan(0.02);
+    expect(distance(centred.shaft![0]![0], pathPointAt(measurePath(path), sizes.rim))).toBeLessThan(
       1e-9
     );
+    // Off the ring's middle, on either side of it: out on its rim, wherever that is.
+    for (const mark of [
+      { x: tail[0] + 0.5 * sizes.rim, y: tail[1] },
+      { x: tail[0] - 0.3 * sizes.rim, y: tail[1] + 0.4 * sizes.rim },
+    ]) {
+      const arrow = pathArrowGeometry(path, 'fold-unfold', sizesFor, [mark], TOLERANCE)!;
+      expect(distance(arrow.shaft![0]![0], mark)).toBeCloseTo(sizes.rim, 6);
+    }
   });
 
   it('comes back from the tip to the opening beside the tail, on the side the path bulges to, and carries the head there', () => {
