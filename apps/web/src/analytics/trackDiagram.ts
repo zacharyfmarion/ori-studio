@@ -187,7 +187,7 @@ export interface DiagramAnnotationAddedDetail {
   fill?: DiagramStarFillName;
   /** A push arrow's shape, as the tool hint's Shape laid it. */
   shape?: DiagramPushShapeName;
-  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2. */
+  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2, 3 or 4. */
   lineMode?: DiagramLineModeName;
 }
 

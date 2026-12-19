@@ -1161,10 +1161,10 @@ function PathSelection({
  * A pick tool's picks (15b), over the marks: the lines picked, the one a
  * press would pick — firmly where the press takes it outright, as Equal
  * Divisions' click does — the line the ends are aimed along (the midline two
- * parallel lines make, or the line an Axiom 2 pick folds one point onto the
- * other along, as the picture draws it: stepping with Spread layers), a
- * shade's edges, and the points picked — sized for the screen. Lines run on
- * past their ends, as the bisector takes them, a little way each side.
+ * parallel lines make, or the line an axiom's picks locate on the folded
+ * paper, as the picture draws it: stepping with Spread layers), a shade's
+ * edges, and the points picked — sized for the screen. Lines run on past their
+ * ends, as the bisector takes them, a little way each side.
  */
 function PickMarks({
   preview,

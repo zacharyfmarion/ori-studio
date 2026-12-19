@@ -6,10 +6,10 @@ import { referencesStep, stepDiagramPicture } from '../document/diagramSteps.fix
 import { PICTURE_REACH } from './annotationModel';
 import { guideAcross, pictureGeometry, type DrawnGuide, type GuideLine } from './pictureGeometry';
 import { annotationSnapPoints, guideSnapTarget, ON_GUIDE, pictureSnapTarget } from './pictureSnap';
-import { pointOntoPointLine } from './pointOntoPoint';
+import { pointOntoPointLine } from './axiomLine';
 import { annotation, FLAT, IN_3D, NO_ASSETS, sceneStep, uploadStep } from './pictureSnap.fixtures';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
-import { stackedStep } from '../xray/xray.fixtures';
+import { rect, stackedStep } from '../xray/xray.fixtures';
 import { defaultSpreadStep } from '../zoom/zoom.fixtures';
 
 const crease = (a: ScenePoint, b: ScenePoint) => line('diagram-valley', a, b);
@@ -689,6 +689,34 @@ describe('guideSnapTarget: an end put down along an Axiom 2 line', () => {
     expect(
       guideSnapTarget(step, NO_ASSETS, guide, [0.36, 0.15], 0.03, { annotations: [ending] })
     ).toEqual({ at: [0.35, 0.15], kind: 'annotation' });
+  });
+
+  it('snaps where it crosses a flat fold’s line only where the line is drawn and shows', () => {
+    // The sheet, a flap over its top half, a woven patch over the lower right
+    // that strokes none of its sides, and a crease cut where the flap covers
+    // it, its piece below drawn last, as a spread's capture draws ink.
+    const flat = sceneStep(
+      [
+        face([SQUARE], { face: 0, outline: 'edge' }),
+        face([rect(0, 0, 100, 50)], { face: 1, outline: 'edge' }),
+        face([rect(60, 60, 90, 90)], { face: 0, group: 'patches' }),
+        line('edge', [30, 50], [30, 100], {
+          face: 0,
+          whole: { a: [30, 0], b: [30, 100], onBoundary: [false, false] },
+        }),
+      ],
+      FLAT
+    );
+    const across = (y: number) => drawn({ at: [0.5, y], along: [1, 0] });
+    // The crease under the flap, where the scene cut it away.
+    expect(guideSnapTarget(flat, NO_ASSETS, across(0.25), [0.31, 0.25], 0.05)).toBeNull();
+    // Below the flap, where it is drawn.
+    expect(guideSnapTarget(flat, NO_ASSETS, across(0.75), [0.31, 0.75], 0.05)).toEqual({
+      at: near([0.3, 0.75]),
+      kind: 'crossing',
+    });
+    // The patch's side, which nothing draws.
+    expect(guideSnapTarget(flat, NO_ASSETS, across(0.75), [0.61, 0.75], 0.05)).toBeNull();
   });
 
   it('snaps along a guide that steps, as Spread layers draw one: on its runs, never past them', () => {
