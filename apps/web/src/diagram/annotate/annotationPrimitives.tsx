@@ -155,6 +155,7 @@ import {
   labelHalfWidth,
   pathCubics,
   pathLength,
+  repeatCount,
   shadeCorners,
   MIN_SHADE_CORNERS,
   straightPath,
@@ -587,6 +588,16 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
           from: up(from),
           to: up(to),
           ...(annotation.look ? { look: annotation.look } : {}),
+        },
+      };
+    case 'repeat-arrow':
+      return {
+        kind: 'mark',
+        primitive: {
+          kind: 'repeat-arrow',
+          from: up(from),
+          to: up(to),
+          repeats: repeatCount(annotation.repeats),
         },
       };
     case 'pleat-arrow':

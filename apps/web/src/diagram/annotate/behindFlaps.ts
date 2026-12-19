@@ -76,6 +76,15 @@ export function facesAt(layers: PictureLayers, at: PicturePoint, rims = false): 
 }
 
 /**
+ * Whether a face painted after `order` lies over `at` — inside it, not on its
+ * rim: what hides a line of the picture painted at `order` there. A line along
+ * a later face's rim is not under it, and still shows.
+ */
+export function coveredAt(layers: PictureLayers, at: PicturePoint, order: number): boolean {
+  return layers.covers.some((cover) => cover.order > order && under(cover, at));
+}
+
+/**
  * Where `a`→`b` crosses `c`→`d`: how far along each (0 to 1), ends included;
  * null for segments that miss or run along one another, whose overlap a
  * point between the crossings either side of it tells.

@@ -326,6 +326,7 @@ export type DiagramAnnotationTool =
   | 'push_arrow'
   | 'white_arrow'
   | 'solid_arrow'
+  | 'repeat_arrow'
   // No tool draws these since turns became steps (D22): a sign kept from before can still be deleted, and a rotate flipped.
   | 'turn_over'
   | 'rotate'
@@ -357,10 +358,11 @@ export type DiagramStarFillName = 'filled' | 'outline';
 
 /**
  * How the Line tool located a line: where its two ends were put (`free`),
- * or as Axiom 2's line, which folds one point onto another, its ends put
- * down along it.
+ * or as an axiom's line, its ends put down along it — Axiom 2's, which folds
+ * one point onto another; Axiom 3's, one edge or crease onto another; Axiom
+ * 4's, through a point perpendicular to an edge or crease.
  */
-export type DiagramLineModeName = 'free' | 'axiom_2';
+export type DiagramLineModeName = 'free' | 'axiom_2' | 'axiom_3' | 'axiom_4';
 
 /**
  * How a new annotation was put down (decision 9): snapped to a point of the
@@ -418,7 +420,8 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
  * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
- * pleat arrow's Constant Arrowhead Size; and a push arrow's Shape.
+ * pleat arrow's Constant Arrowhead Size; a push arrow's Shape; and a repeat
+ * arrow's Repeats.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -430,7 +433,8 @@ export type DiagramMarkStyleOption =
   | 'radius'
   | 'visibility'
   | 'constant_head'
-  | 'shape';
+  | 'shape'
+  | 'repeats';
 
 /** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
 export type DiagramPushShapeName = 'straight' | 'fishtail';
@@ -438,12 +442,16 @@ export type DiagramPushShapeName = 'straight' | 'fishtail';
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
 
+/** How many times a repeat arrow says its step is repeated, bucketed: once, twice, or three times and more. Never the count itself past that. */
+export type DiagramRepeatsBucket = '1' | '2' | '3+';
+
 /**
  * What a mark's option became, or how it was changed (Revision 3): a switch
  * on or off; a star filled or an outline; a size or a turn set by the
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
- * to the window's centre (`auto`); a push arrow's shape.
+ * to the window's centre (`auto`); a push arrow's shape; a repeat arrow's
+ * count, bucketed.
  */
 export type DiagramMarkStyleValue =
   | 'on'
@@ -453,6 +461,7 @@ export type DiagramMarkStyleValue =
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket
+  | DiagramRepeatsBucket
   | 'picked'
   | 'auto';
 
@@ -2151,9 +2160,9 @@ export const ANALYTICS_EVENTS = {
   diagramCircleDrawingModeChanged: 'diagram circle drawing mode changed',
   /**
    * The Line tool's Locate line changed in its tool window: a free line, or
-   * Axiom 2's line, which folds one point onto another. Whether the axiom
-   * mode is found; the lines drawn in it are counted by
-   * `diagram annotation added`'s `line_mode`.
+   * an axiom's line (Axiom 2, 3 or 4). Whether the axiom modes are found; the
+   * lines drawn in them are counted by `diagram annotation added`'s
+   * `line_mode`.
    */
   diagramLineModeChanged: 'diagram line mode changed',
   /**

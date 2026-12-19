@@ -3,6 +3,7 @@ import { craneStep, defaultSpreadStep } from '../zoom/zoom.fixtures';
 import {
   faceSpreadMove,
   holds,
+  offSpread,
   paperFacesOf,
   pointToPicture,
   pointToScene,
@@ -11,9 +12,9 @@ import {
   type StepFaces,
 } from '../zoom/zoomImprint';
 import { PICTURE_REACH, type PicturePoint } from './annotationModel';
-import { foldedPaperOf, lineThroughSpread } from './foldedPaper';
+import { drawingSide, foldedPaperOf, lineThroughSpread } from './foldedPaper';
 import { distanceToDrawnGuide, guideAcross, type GuideLine } from './pictureGeometry';
-import { pointOntoPointLine } from './pointOntoPoint';
+import { pointOntoPointLine } from './axiomLine';
 
 const near = ([x, y]: PicturePoint, digits = 9) => [
   expect.closeTo(x, digits),
@@ -42,6 +43,10 @@ describe('the folded paper under a picture drawn as the paper lies', () => {
       const paper = foldedPaperOf(step);
       expect(paper.paperPoint([0.3, 0.4])).toEqual([0.3, 0.4]);
       expect(paper.drawnLine(line, PICTURE_REACH)).toEqual(guideAcross(line, PICTURE_REACH));
+      // A line where it is drawn, the press's foot on it: on the line, or at the end it is pressed past.
+      const picked = { a: [0.2, 0.2] as PicturePoint, b: [0.8, 0.2] as PicturePoint };
+      expect(paper.paperLine(picked, [0.5, 0.25])).toEqual({ ...picked, at: [0.5, 0.2] });
+      expect(paper.paperLine(picked, [1.2, 0.3])).toEqual({ ...picked, at: [0.8, 0.2] });
     }
   });
 });
@@ -84,6 +89,139 @@ describe('the folded paper under Spread layers: a fold in half, spread by Defaul
     const [run, ...rest] = paper.drawnLine(line, PICTURE_REACH);
     expect(rest).toEqual([]);
     expect(run).toEqual([near([-4, 0.7]), near([4, 0.7])]);
+  });
+
+  it('takes a line picked back through the layer that draws it: the two layers’ top edges, drawn apart, are one edge', () => {
+    // The bottom layer's top edge, along the strip above the top layer; and the top layer's, below it.
+    const bottom = paper.paperLine({ a: [0, 0], b: [0.96, 0] }, [0.5, 0.01]);
+    expect(bottom).toEqual({
+      a: near([0.02, 0.02]),
+      b: near([0.98, 0.02]),
+      at: near([0.52, 0.02]),
+    });
+    const top = paper.paperLine({ a: [0.04, 0.04], b: [1, 0.04] }, [0.5, 0.05]);
+    expect(top).toEqual({ a: near([0.02, 0.02]), b: near([0.98, 0.02]), at: near([0.48, 0.02]) });
+    // The top layer's left edge, and the bottom one's beside it.
+    expect(paper.paperLine({ a: [0.04, 0.04], b: [0.04, 0.5] }, [0.03, 0.3]).at).toEqual(
+      near([0.02, 0.28])
+    );
+    expect(paper.paperLine({ a: [0, 0], b: [0, 0.46] }, [0.01, 0.3]).at).toEqual(
+      near([0.02, 0.32])
+    );
+  });
+
+  it('takes a line off the paper — a mark drawn there — back as its points are', () => {
+    const mark = { a: [0.2, 0.7] as PicturePoint, b: [0.8, 0.7] as PicturePoint };
+    const back = paper.paperLine(mark, [0.5, 0.7]);
+    expect(back.a).toEqual(near(paper.paperPoint(mark.a)));
+    expect(back.b).toEqual(near(paper.paperPoint(mark.b)));
+  });
+});
+
+describe('the layer that draws a line picked under Spread layers', () => {
+  // Three layers, back to front 2, 1, 0: the front two one square, the back one twice as wide, under both and on past
+  // them. The spread draws the front one 2 px right of and below where it lies, the middle one where it lies, and the
+  // back one 2 px left of and above.
+  const square: PicturePoint[] = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+    [0, 10],
+  ];
+  const wide: PicturePoint[] = [
+    [0, 0],
+    [20, 0],
+    [20, 10],
+    [0, 10],
+  ];
+  const moved = (ring: PicturePoint[], [dx, dy]: PicturePoint) =>
+    ring.map(([x, y]): PicturePoint => [x + dx, y + dy]);
+  const drawn = [moved(square, [2, 2]), square, moved(wide, [-2, -2])];
+  const faces: StepFaces = {
+    kind: 'flat',
+    paper: [square, square, wide],
+    unspread: [square, square, wide],
+    drawn,
+    levels: [0, 1, 2],
+    spread: true,
+    clipped: false,
+    order: [2, 1, 0],
+    pieces: [2, 1, 0].map((face) => ({ face, ring: drawn[face]! })),
+    creases: [],
+    bounds: { minX: -2, minY: -2, maxX: 18, maxY: 12 },
+    epsilon: 1e-6,
+  };
+
+  it('is the layer whose edge it is, though a point on it would be taken to another', () => {
+    // The middle layer's top edge, drawn above the front one. Near its right end, the point there is taken to the back
+    // layer, the one on top unspread where that layer's spread puts the point back: past the front two.
+    expect(drawingSide(faces, [0, 0], [10, 0], [9, 0])).toEqual({ face: 1, a: [0, 0], b: [10, 0] });
+    expect(offSpread(faces, [9, 0])).toEqual(near([11, 2]));
+    expect(unspreadOn(faces, 1, [9, 0])).toEqual(near([9, 0]));
+  });
+
+  it('is none for a line along no layer’s edge — a crease on a layer, or a mark off the paper', () => {
+    expect(drawingSide(faces, [3, 5], [7, 5], [5, 5])).toBeNull();
+    expect(drawingSide(faces, [30, 30], [40, 30], [35, 30])).toBeNull();
+  });
+});
+
+describe('the layer that draws a line two layers’ edges are drawn along, each over its own stretch', () => {
+  // A square, and in front of it the lower half of another drawn 3 px right of where it lies: both bottom edges drawn
+  // along y = 10, the back one's from x = 0 to 10, the front one's from 3 to 13 — one line, put back by two spreads.
+  const back: PicturePoint[] = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+    [0, 10],
+  ];
+  const half: PicturePoint[] = [
+    [0, 5],
+    [10, 5],
+    [10, 10],
+    [0, 10],
+  ];
+  const front = half.map(([x, y]): PicturePoint => [x + 3, y]);
+  const faces: StepFaces = {
+    kind: 'flat',
+    paper: [back, half],
+    unspread: [back, half],
+    drawn: [back, front],
+    levels: [1, 0],
+    spread: true,
+    clipped: false,
+    order: [0, 1],
+    pieces: [
+      { face: 0, ring: back },
+      { face: 1, ring: front },
+    ],
+    creases: [],
+    bounds: { minX: 0, minY: 0, maxX: 13, maxY: 10 },
+    epsilon: 1e-6,
+  };
+
+  it('is the one drawn where it was pressed — the front one where both are — and only over its own stretch', () => {
+    expect(drawingSide(faces, [0, 10], [13, 10], [1, 10])).toEqual({
+      face: 0,
+      a: [0, 10],
+      b: [10, 10],
+    });
+    for (const at of [
+      [5, 10],
+      [12, 10],
+    ] as PicturePoint[]) {
+      expect(drawingSide(faces, [0, 10], [13, 10], at)).toEqual({
+        face: 1,
+        a: [3, 10],
+        b: [13, 10],
+      });
+    }
+    // A line that meets the front one's edge only at its end, pressed there: the stretch is that edge.
+    expect(drawingSide(faces, [0, 10], [3, 10], [3, 10])).toEqual({
+      face: 1,
+      a: [13, 10],
+      b: [3, 10],
+    });
   });
 });
 

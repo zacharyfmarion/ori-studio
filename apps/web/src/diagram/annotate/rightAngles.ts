@@ -20,9 +20,10 @@
  *
  * Pure: no DOM, no store.
  */
-import { distanceToSegment, type IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
+import type { IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
 import type { DiagramAsset, DiagramStep } from '../document/diagramDocument';
 import type { PicturePoint } from './annotationModel';
+import { coveredAt } from './behindFlaps';
 import {
   crossingsNear,
   distanceTo,
@@ -231,23 +232,7 @@ function covered(
   const out = Math.min(length / 2, RAY_COVER_SAMPLE);
   const x = at[0] + ((end.x - at[0]) / length) * out;
   const y = at[1] + ((end.y - at[1]) / length) * out;
-  return layers.covers.some(
-    ({ ring, order: over, box: [minX, minY, maxX, maxY] }) =>
-      over > order && x > minX && x < maxX && y > minY && y < maxY && strictlyInside(ring, x, y)
-  );
-}
-
-/** Inside a ring and farther than a point's tolerance from its edges. */
-function strictlyInside(ring: readonly PicturePoint[], x: number, y: number): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const [xi, yi] = ring[i]!;
-    const [xj, yj] = ring[j]!;
-    if (distanceToSegment(x, y, { x: xj, y: yj }, { x: xi, y: yi }) <= PICTURE_POINT_EPSILON)
-      return false;
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
+  return coveredAt(layers, [x, y], order);
 }
 
 /** The corner from the ray at `from` round to the one at `to`, when that is a right angle. */

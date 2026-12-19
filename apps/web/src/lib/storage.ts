@@ -115,9 +115,10 @@ export const STORAGE_KEYS = {
   diagramAnnotatePushShape: 'diagram-annotate-push-shape',
   diagramAnnotateCircleMode: 'diagram-annotate-circle-mode',
   /**
-   * How the Line tool locates its line: `free`, by its two ends, or `axiom-2`,
-   * the line that folds one point onto another. Absent, or anything else, a
-   * free line.
+   * How the Line tool locates its line: `free`, by its two ends, or by an
+   * axiom's picks — `axiom-2`, one point onto another; `axiom-3`, one edge or
+   * crease onto another; `axiom-4`, through a point, perpendicular to an edge
+   * or crease. Absent, or anything else, a free line.
    */
   diagramAnnotateLineMode: 'diagram-annotate-line-mode',
   /**
