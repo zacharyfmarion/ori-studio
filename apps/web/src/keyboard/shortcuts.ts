@@ -161,6 +161,7 @@ export type DiagramAnnotateShortcutId =
   | 'diagram.toolPushArrow'
   | 'diagram.toolWhiteArrow'
   | 'diagram.toolSolidArrow'
+  | 'diagram.toolRepeatArrow'
   | 'diagram.toolLine'
   | 'diagram.toolValleyLine'
   | 'diagram.toolMountainLine'
@@ -785,6 +786,9 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   diagramShortcut('diagram.toolWhiteArrow', 'White Arrow', { key: 'w' }),
   // S for the solid arrow (15d): plain S is free; Shift+S is the canvas's own.
   diagramShortcut('diagram.toolSolidArrow', 'Solid Arrow', { key: 's' }),
+  // Shift+R for repeat, the Fold workspace's Repeat key: the two scopes are
+  // never live together, and plain R is the Rectangle's.
+  diagramShortcut('diagram.toolRepeatArrow', 'Repeat Arrow', { shift: true, key: 'r' }),
   diagramShortcut('diagram.toolValleyLine', 'Valley Line', { shift: true, key: 'v' }),
   diagramShortcut('diagram.toolMountainLine', 'Mountain Line', { shift: true, key: 'm' }),
   diagramShortcut('diagram.toolHiddenLine', 'Hidden Line', { key: 'h' }),

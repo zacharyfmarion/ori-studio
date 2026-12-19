@@ -131,6 +131,7 @@ const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>
   'pleat-arrow': 'straight',
   'push-arrow': 'straight',
   'white-arrow': 'path',
+  'repeat-arrow': 'straight',
   'turn-over': 'point',
   rotate: 'point',
   'valley-line': 'line',
@@ -227,6 +228,29 @@ export function pleatKinks(value: number): DiagramPleatKinks {
 }
 
 /**
+ * How many times a repeat arrow can say its step is repeated, a stroke across
+ * its stem for each: Lang's Figure 22 draws up to ten, past the four or five
+ * the symbol reads well at.
+ */
+export const REPEAT_COUNT = { min: 1, max: 10 } as const;
+
+/** A count a repeat arrow can have: `value` whole, and within its range; one for none. */
+export function repeatCount(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return REPEAT_COUNT.min;
+  return Math.min(REPEAT_COUNT.max, Math.max(REPEAT_COUNT.min, Math.round(value)));
+}
+
+/** A repeat arrow saying its step is repeated `repeats` times, held to its range: written only past once, as one is unsaid. */
+export function withRepeats(
+  annotation: KnownDiagramAnnotation,
+  repeats: number
+): KnownDiagramAnnotation {
+  const { repeats: _was, ...rest } = annotation;
+  const count = repeatCount(repeats);
+  return count > REPEAT_COUNT.min ? { ...rest, repeats: count } : rest;
+}
+
+/**
  * A mark with a side, on the side `mirrored` says — a pleat arrow's Zs
  * stepping, equal divisions' line lying, to the left of the way it runs —
  * `mirrored` written only when true.
@@ -252,8 +276,8 @@ export const MAX_BEHIND_LAYERS = 9;
  * pleat arrow's tail and tip, a valley, mountain or solid line's two ends
  * (a solid line's dotted in its own pen and colour, 17a), and a circle's
  * centre. None for a hidden line, dotted already, nor in v1 for a
- * push, white or solid arrow, a sign, a label, a callout, or a mark in a
- * corner or an angle. A switch, so a new kind has to say.
+ * push, white, solid or repeat arrow, a sign, a label, a callout, or a mark
+ * in a corner or an angle. A switch, so a new kind has to say.
  */
 export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to')[] {
   switch (kind) {
@@ -268,6 +292,7 @@ export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to'
     case 'circle':
       return ['from'];
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1194,7 +1219,8 @@ export function returnFrom(back: DiagramPathNode[], tip: PicturePoint): DiagramP
 
 /**
  * Whether an arrow of `kind` may be shaped by hand (decision 1): the fold
- * arrows and the white arrow; a push, a pleat arrow and a line stay straight.
+ * arrows and the white arrow; a push, a pleat or repeat arrow and a line stay
+ * straight.
  * A switch, so a new kind has to say.
  */
 export function canBeShaped(kind: DiagramAnnotationKind): boolean {
@@ -1206,6 +1232,7 @@ export function canBeShaped(kind: DiagramAnnotationKind): boolean {
       return true;
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'turn-over':
     case 'rotate':
     case 'valley-line':
@@ -1265,6 +1292,7 @@ export function carriesText(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1307,6 +1335,7 @@ export function carriesColor(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1335,8 +1364,9 @@ export function carriesColor(kind: DiagramAnnotationKind): boolean {
  * is (`constantHead`): the arrows whose head is capped at a share of their
  * own length — the fold arrows and the pleat arrow, a stroke ending in a
  * filled or a mountain head. A push or a white arrow is an outline whose
- * head is part of its shape, drawn the same shape smaller when short, and a
- * sign has no head. A switch, so a new kind has to say.
+ * head is part of its shape, drawn the same shape smaller when short, as a
+ * repeat arrow's open head is part of its glyph, and a sign has no head. A
+ * switch, so a new kind has to say.
  */
 export function carriesConstantHead(kind: DiagramAnnotationKind): boolean {
   switch (kind) {
@@ -1346,6 +1376,7 @@ export function carriesConstantHead(kind: DiagramAnnotationKind): boolean {
     case 'pleat-arrow':
       return true;
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1548,6 +1579,7 @@ export function carriesTextStyle(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1729,6 +1761,7 @@ export function annotationEnds(
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'valley-line':
     case 'mountain-line':
@@ -2937,6 +2970,7 @@ export function flipsArc(kind: DiagramAnnotationKind): boolean {
     case 'divisions':
       return true;
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'turn-over':
     case 'rotate':
     case 'valley-line':
@@ -3148,6 +3182,7 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -3512,6 +3547,7 @@ export function flipsOver(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'rotate':
     case 'valley-line':
