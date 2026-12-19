@@ -360,6 +360,36 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
     if (process.env.SHADE_PDF_OUT) writeFileSync(process.env.SHADE_PDF_OUT, pdf);
   });
 
+  it('prints a repeat arrow as strokes in the arrow’s pen: its stem, a stroke across it for each repeat, and its head', async () => {
+    const crane = craneStep('S.none');
+    const repeat = {
+      id: 'repeat-1',
+      kind: 'repeat-arrow' as const,
+      from: [0.3, 0.6] as [number, number],
+      to: [0.45, 0.52] as [number, number],
+      repeats: 2,
+    };
+    const step = {
+      ...crane,
+      id: 'step-repeat',
+      annotations: [repeat],
+      annotatedPictureKey: crane.picture!.key,
+      text: 'Repeat on the other two flaps.',
+    };
+    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0);
+    const input = diagramPdfInput(document, FONTS, subsetter, 'home');
+    const [page] = input.pages;
+    // One stroked path, mitred at its head's tip: a run for its stem, its two strokes and its head.
+    const runs = [...page!.matchAll(/<path [^>]*>/g)]
+      .map(([tag]) => tag)
+      .filter((tag) => tag.includes('stroke-linejoin="miter"') && tag.includes('fill="none"'))
+      .map((tag) => /\bd="([^"]+)"/.exec(tag)![1]!.match(/M/g)!.length);
+    expect(runs).toContain(4);
+    const pdf = await write(input.pages, input.fonts, input.options);
+    expect(boxes(pdf, '/MediaBox')).toHaveLength(1);
+    if (process.env.REPEAT_PDF_OUT) writeFileSync(process.env.REPEAT_PDF_OUT, pdf);
+  });
+
   it('refuses a diagram with a character no font has, rather than print a box', async () => {
     const document = diagram(1);
     const input = diagramPdfInput(

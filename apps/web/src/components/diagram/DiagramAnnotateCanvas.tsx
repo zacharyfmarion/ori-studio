@@ -458,6 +458,7 @@ function Selection({
       // From its tail as drawn: a push with a look has it its own length behind its tip.
       path = [annotationEndPoint(annotation, 'from'), annotation.to];
       break;
+    case 'repeat-arrow':
     case 'valley-line':
     case 'mountain-line':
     case 'hidden-line':

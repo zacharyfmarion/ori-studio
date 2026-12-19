@@ -41,6 +41,8 @@ import {
   pathArrowGeometry,
   pleatArrowShape,
   pushArrowShape,
+  repeatArrowShape,
+  repeatArrowSize,
   returnStroke,
   rightAngleShape,
   starPoints,
@@ -77,6 +79,7 @@ import {
   labelSize,
   pathCubics,
   pathLength,
+  repeatCount,
   shadeCorners,
   type PicturePoint,
 } from './annotationModel';
@@ -518,6 +521,29 @@ function pleatArrowDistance(
   return shaft ? Math.min(head, distanceToPolyline(point, shaft)) : head;
 }
 
+/** How far a press is from a repeat arrow as it is drawn (`repeatArrowShape`): its stem, its strokes across it, and its head. */
+function repeatArrowDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
+  const shape = repeatArrowShape(
+    { x: annotation.from[0], y: annotation.from[1] },
+    { x: annotation.to[0], y: annotation.to[1] },
+    repeatCount(annotation.repeats),
+    repeatArrowSize(ink)
+  );
+  if (!shape) return Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]);
+  return Math.min(
+    ...[shape.stem, ...shape.strokes, shape.head].map((run) =>
+      distanceToPolyline(
+        point,
+        run.map(({ x, y }): PicturePoint => [x, y])
+      )
+    )
+  );
+}
+
 /**
  * A white arrow's outline in picture units, at the ink a press is measured
  * in, as the drawing shapes it (`whiteArrowOutline`): worked out once per
@@ -952,6 +978,8 @@ function bodyDistance(
       return pushDistance(annotation, point, sizes.ink);
     case 'pleat-arrow':
       return pleatArrowDistance(annotation, point, sizes.ink);
+    case 'repeat-arrow':
+      return repeatArrowDistance(annotation, point, sizes.ink);
     case 'white-arrow':
       return whiteArrowDistance(annotation, point, sizes.ink);
     case 'valley-line':

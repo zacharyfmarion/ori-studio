@@ -209,6 +209,18 @@ export const DIAGRAM_FOLD_RETURN_INK = { offset: 10.56, ofChord: 0.26 } as const
  */
 export const DIAGRAM_PLEAT_INK = { step: 6.8, back: 4.1, gap: 10.9 } as const;
 
+/**
+ * A repeat arrow's glyph (Harbin's, after Lang's conventions), in ink: its
+ * open head's depth along the stem, which is also its half-width — each side
+ * 45° off the stem — a stroke's half-length across the stem, as wide as the
+ * head, how far the first stroke is from the tail, the space from one stroke
+ * to the next, and the room left between the last stroke and the head. A
+ * fixed print size, as every mark's is: at an annotation's ink (0.331 mm) the
+ * head is 3.3 mm wide and two strokes 1.2 mm apart, and an arrow 4.6 mm long
+ * holds one stroke at full size.
+ */
+export const DIAGRAM_REPEAT_INK = { head: 5, tick: 5, first: 4, gap: 3.5, clear: 5 } as const;
+
 /** The turn-over glyph's width: 42% of the paper's shorter side on a card. */
 export const DIAGRAM_TURN_OVER_INK = 40.32;
 

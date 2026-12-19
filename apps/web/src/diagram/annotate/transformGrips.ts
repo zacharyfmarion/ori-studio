@@ -117,6 +117,7 @@ export function boxedMarkOf(
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':

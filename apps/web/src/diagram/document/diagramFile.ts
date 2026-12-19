@@ -111,6 +111,7 @@ import {
   MAX_STEP_ANNOTATIONS,
   MIN_CLOSE_UP_RADIUS,
   MIN_SHADE_CORNERS,
+  REPEAT_COUNT,
   ZOOM_SIDE,
   isAreaKind,
   isPointKind,
@@ -820,6 +821,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     radiusMm,
     hidden,
     kinks,
+    repeats,
     mirrored,
     parts,
     offset,
@@ -870,6 +872,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(radiusMm !== undefined ? { radiusMm } : {}),
     ...(hidden ? { hidden } : {}),
     ...(kinks !== undefined ? { kinks } : {}),
+    ...(repeats !== undefined ? { repeats } : {}),
     ...(mirrored ? { mirrored } : {}),
     ...(parts !== undefined ? { parts } : {}),
     ...(offset !== undefined ? { offset } : {}),
@@ -2111,6 +2114,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
     'push-arrow': fields('look', 'fishtail'),
     'white-arrow': fields('path', 'width', 'tail', 'fill'),
+    'repeat-arrow': fields('repeats'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
     'valley-line': fields('behind'),
@@ -2338,6 +2342,12 @@ function readAnnotationOfKind(
       };
       // Arms that make no angle mark none.
       return angleMarkArms(mark) ? mark : null;
+    }
+    case 'repeat-arrow': {
+      // How many times it says its step is repeated; a count past this build's is news.
+      const repeats = readRepeats(entry.repeats);
+      if (repeats === NEWER || repeats === null) return repeats;
+      return { ...annotation, ...(repeats !== undefined ? { repeats } : {}) };
     }
     case 'pleat-arrow': {
       // Its Zs and the side they step to; a count past five is news, told before damage.
@@ -3044,6 +3054,18 @@ function readPageSteps(value: unknown): number | undefined | typeof NEWER | null
   if (typeof value !== 'number' || !Number.isInteger(value) || value < PAGE_STEPS_RANGE.min)
     return null;
   return value <= PAGE_STEPS_RANGE.max ? value : NEWER;
+}
+
+/**
+ * How many times a repeat arrow says its step is repeated: unsaid, once; a
+ * whole count past the most this build draws, a newer build's; anything
+ * else, damage.
+ */
+function readRepeats(value: unknown): number | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < REPEAT_COUNT.min)
+    return null;
+  return value <= REPEAT_COUNT.max ? value : NEWER;
 }
 
 /** A pleat arrow's Zs: unsaid, one; a whole count past five, a newer build's; anything else, damage. */
