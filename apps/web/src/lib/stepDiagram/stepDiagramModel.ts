@@ -179,6 +179,18 @@ export type StepDiagramPrimitive =
       constantHead?: true;
     }
   /**
+   * Repeat the step (Harbin's symbol): a straight arrow from `from` to its tip
+   * at `to`, its head a wide open V, and `repeats` strokes across its stem
+   * near the tail, one for each time. Its glyph is the drawing's size, as an
+   * arrowhead is (`repeatArrowShape`).
+   */
+  | {
+      kind: 'repeat-arrow';
+      from: readonly [number, number];
+      to: readonly [number, number];
+      repeats: number;
+    }
+  /**
    * A white arrow (Phase 14f): a hollow band along a path, tail first, with a
    * straight-backed head at its tip and a tail drawn to a point, cut square or
    * cleft (`whiteArrowOutline`), filled with the ground — or, a solid arrow

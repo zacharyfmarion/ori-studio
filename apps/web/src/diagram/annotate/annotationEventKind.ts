@@ -2,6 +2,7 @@ import type {
   DiagramAnnotationColor,
   DiagramAnnotationTool,
   DiagramPushShapeName,
+  DiagramRepeatsBucket,
   DiagramStarFillName,
   DiagramTextSize,
   DiagramTextToggle,
@@ -20,6 +21,7 @@ const ANNOTATION_TOOL: Readonly<Record<DiagramAnnotationKind, DiagramAnnotationT
   'pleat-arrow': 'pleat_arrow',
   'push-arrow': 'push_arrow',
   'white-arrow': 'white_arrow',
+  'repeat-arrow': 'repeat_arrow',
   'turn-over': 'turn_over',
   rotate: 'rotate',
   'valley-line': 'valley_line',
@@ -89,6 +91,11 @@ export function textToggleName(on: boolean | undefined): DiagramTextToggle {
 /** An x-ray's depth as the analytics events bucket it (Revision 3): one, two, or three and more — never the count past that. */
 export function xrayDepthBucket(depth: number): DiagramXRayDepthBucket {
   return depth <= 1 ? '1' : depth === 2 ? '2' : '3+';
+}
+
+/** A repeat arrow's count as the analytics events bucket it: once, twice, or three times and more — never the count past that. */
+export function repeatsBucket(repeats: number): DiagramRepeatsBucket {
+  return repeats <= 1 ? '1' : repeats === 2 ? '2' : '3+';
 }
 
 /** A star's fill as the analytics events name it (Revision 3): `filled` with ink, or an `outline`. */

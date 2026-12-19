@@ -23,6 +23,7 @@ import {
   polylineMitres,
   pushArrowDrawn,
   pushArrowMiterLimit,
+  repeatArrowDrawn,
   rightAngleDrawn,
   rightAngleReach,
   rotateGlyphDrawn,
@@ -59,7 +60,8 @@ export type DiagramMarkPrimitive = Extract<
       | 'divisions'
       | 'star'
       | 'eye'
-      | 'pleat-arrow';
+      | 'pleat-arrow'
+      | 'repeat-arrow';
   }
 >;
 
@@ -79,6 +81,7 @@ const MARK_KINDS: ReadonlySet<StepDiagramPrimitive['kind']> = new Set<DiagramMar
     'star',
     'eye',
     'pleat-arrow',
+    'repeat-arrow',
   ]
 );
 
@@ -177,6 +180,16 @@ export function markReach(
       polylineStroke(shaft.map(({ x, y }) => [x, y] as const));
       for (const { x, y } of polylineMitres(shaft, pen)) take(x, y, 0);
       filledHead(arrow.head);
+      break;
+    }
+    case 'repeat-arrow': {
+      // Its strokes, half its pen round every end, and its head's tip mitred
+      // out past that.
+      const arrow = repeatArrowDrawn(primitive.from, primitive.to, primitive.repeats, project);
+      if (!arrow) break;
+      for (const run of [arrow.stem, ...arrow.strokes, arrow.head])
+        polylineStroke(run.map(({ x, y }) => [x, y] as const));
+      for (const { x, y } of polylineMitres(arrow.head, pen)) take(x, y, 0);
       break;
     }
     case 'push-arrow': {
