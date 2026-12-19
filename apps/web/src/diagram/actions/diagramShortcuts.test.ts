@@ -490,6 +490,30 @@ describe('Annotate’s keys', () => {
     }
   );
 
+  it('binds the repeat arrow to Shift+R, the Fold workspace’s Repeat key, which no other Diagram key or the view’s has, and picks it', () => {
+    const id = 'diagram.toolRepeatArrow';
+    expect(SHORTCUT_DEFINITIONS.find((shortcut) => shortcut.id === id)).toMatchObject({
+      scope: 'diagram',
+      defaultChord: { shift: true, key: 'r' },
+    });
+    // One concept, one key: Fold's Repeat on the Other Side.
+    expect(
+      SHORTCUT_DEFINITIONS.find((shortcut) => shortcut.id === 'fold.toolRepeat')
+    ).toMatchObject({ defaultChord: { shift: true, key: 'r' } });
+    const others = SHORTCUT_DEFINITIONS.filter(
+      (shortcut) =>
+        shortcut.id !== id &&
+        ['diagram', 'diagram-path', 'viewport', 'global'].includes(shortcut.scope) &&
+        shortcut.defaultChords.some(
+          (chord) => chord.key === 'r' && chord.shift && !chord.primary && !chord.alt
+        )
+    );
+    expect(others).toEqual([]);
+    expect(press(id, annotate()).setTool).toHaveBeenCalledWith('repeat-arrow');
+    expect(press(id, annotate('repeat-arrow')).setTool).toHaveBeenCalledWith(null);
+    expect(press(id, {})).toMatchObject({ claimed: false });
+  });
+
   it('flips only a selected fold arrow', () => {
     expect(press('diagram.flipArc', annotate(null, true))).toMatchObject({ claimed: true });
     expect(press('diagram.flipArc', annotate(null, false))).toMatchObject({ claimed: false });

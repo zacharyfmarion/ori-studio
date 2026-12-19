@@ -13,7 +13,7 @@ import { storedScene } from '../pictures/storedScene';
 import { rect } from '../xray/xray.fixtures';
 import { turnClockwise } from '../../lib/geometry';
 import type { PaperItem, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
-import { face, sceneOf } from '../../lib/paper/paperScene.fixtures';
+import { face, line, sceneOf } from '../../lib/paper/paperScene.fixtures';
 import type { PicturePoint } from '../annotate/annotationModel';
 import imprints from './__fixtures__/zoomImprint.json';
 
@@ -146,12 +146,14 @@ export const DEFAULT_SPREAD_DRAWN = { top: rect(4, 4, 100, 50), bottom: rect(0, 
  * (`DiagramPaperFaces.drawn`). The half folded over (face 0, level 0, its back
  * up) is numbered before the half under it (face 1, level 1): so the stored
  * scene draws the top face first, its two triangles whole, then the strips of
- * the bottom one that show along its top and left edges. Unspread, the two lie
+ * the bottom one that show along its top and left edges, and then the ink
+ * (`connectedPaperScene`): each face's edges, cut to the stretches of them
+ * that show, each piece with its whole edge beside it. Unspread, the two lie
  * on one rectangle; the spread draws the top one 2 px right of and below it,
  * the bottom one as far left and up. With `spread: false`, the same fold with
- * no spread, as its capture stores it: the top face alone, the bottom one
- * buried under it. With `creases`, those aux creases kept with its faces
- * (`DiagramPaperFaces.creases`), on the unspread picture.
+ * no spread, as its capture stores it: the top face alone, drawing its own
+ * outline, the bottom one buried under it. With `creases`, those aux creases
+ * kept with its faces (`DiagramPaperFaces.creases`), on the unspread picture.
  */
 export function defaultSpreadStep({
   spread = true,
@@ -159,6 +161,13 @@ export function defaultSpreadStep({
 }: { spread?: boolean; creases?: DiagramPaperCrease[] } = {}): DiagramStep {
   const unspread = rect(2, 2, 98, 48);
   const { top, bottom } = DEFAULT_SPREAD_DRAWN;
+  // An edge's ink: the piece of it that shows, its whole edge beside it.
+  const ink = (
+    face: number,
+    a: ScenePoint,
+    b: ScenePoint,
+    piece: [ScenePoint, ScenePoint] = [a, b]
+  ) => line('edge', piece[0], piece[1], { face, whole: { a, b, onBoundary: [false, false] } });
   const scene = sceneOf(
     spread
       ? [
@@ -166,8 +175,15 @@ export function defaultSpreadStep({
           face([[top[0]!, top[2]!, top[3]!]], { face: 0, side: 'back' }),
           face([rect(0, 0, 96, 4)], { face: 1, side: 'front' }),
           face([rect(0, 4, 4, 46)], { face: 1, side: 'front' }),
+          // The top face's edges whole; of the bottom one's right and lower
+          // edges, the stretches the top face leaves.
+          ...top.map((at, k) => ink(0, at, top[(k + 1) % top.length]!)),
+          ink(1, bottom[0]!, bottom[1]!),
+          ink(1, bottom[1]!, bottom[2]!, [bottom[1]!, [96, 4]]),
+          ink(1, bottom[2]!, bottom[3]!, [[4, 46], bottom[3]!]),
+          ink(1, bottom[3]!, bottom[0]!),
         ]
-      : [face([unspread], { face: 0, side: 'back' })]
+      : [face([unspread], { face: 0, side: 'back', outline: 'edge' })]
   );
   const points: [number, number, number, number][] = [];
   const ring = (mirrored: boolean) =>

@@ -119,7 +119,9 @@ export function diagramInModel(model: StepDiagramModel, frame: PrecreaseFrame): 
         });
         break;
       case 'push-arrow':
-        // Its ends mapped, its look (a fishtail, or the straight arrow) kept.
+      case 'repeat-arrow':
+        // Its ends mapped; a push's look (a fishtail, or the straight arrow)
+        // and a repeat arrow's count kept.
         primitives.push({ ...primitive, from: map(primitive.from), to: map(primitive.to) });
         break;
       case 'pleat-arrow':

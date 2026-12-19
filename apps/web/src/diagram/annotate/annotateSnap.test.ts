@@ -18,7 +18,7 @@ import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
 import { ANNOTATION_KINDS, PICTURE_REACH } from './annotationModel';
 import { guideAcross, type DrawnGuide } from './pictureGeometry';
 import { annotation, uploadStep } from './pictureSnap.fixtures';
-import { pointOntoPointLine } from './pointOntoPoint';
+import { pointOntoPointLine } from './axiomLine';
 
 describe('the snap radius (decision 10)', () => {
   it('is Edit’s setting as Edit reaches at 100%, in CSS px: 14.7 for a mouse, 22 for a finger', () => {

@@ -23,6 +23,8 @@ import {
   PLEAT_KINKS,
   pleatKinks,
   pushShapeOf,
+  REPEAT_COUNT,
+  repeatCount,
 } from '../../diagram/annotate/annotationModel';
 import { pushShapeLabel } from '../../diagram/annotate/annotateTools';
 import { isPushShape, PUSH_SHAPES, pushLookFor } from '../../diagram/annotate/pushShape';
@@ -512,6 +514,22 @@ function SelectedAnnotation({
           disabled={!editable}
           normalize={pleatKinks}
           onCommit={(kinks) => annotations.setKinks(id, pleatKinks(kinks))}
+        />
+      )}
+      {annotation.kind === 'repeat-arrow' && (
+        <NumberRow
+          label={t('panels:diagram.annotations.repeats', 'Repeats')}
+          help={t(
+            'panels:diagram.annotations.repeatsHelp',
+            'How many times the step is repeated: one stroke across the arrow for each.'
+          )}
+          value={repeatCount(annotation.repeats)}
+          min={REPEAT_COUNT.min}
+          max={REPEAT_COUNT.max}
+          minChars={2}
+          disabled={!editable}
+          normalize={repeatCount}
+          onCommit={(repeats) => annotations.setRepeats(id, repeats)}
         />
       )}
       {carriesConstantHead(annotation.kind) && (

@@ -26,6 +26,7 @@ import type {
   DiagramAnnotationKind,
   DiagramZoomShape,
 } from '../../diagram/document/diagramDocument';
+import { FoldKindMark } from '../fold/FoldKindMark';
 
 const SIZE = 20;
 
@@ -183,7 +184,8 @@ export function SolidArrowGlyph(): ReactElement {
 /**
  * Each kind's icon: the mark, small — the rail's tools and the Step pane's
  * list both show it. The fold, push and white arrows are the arrows
- * themselves; the lines are their dash; the circle its ring; the right angle
+ * themselves, the repeat arrow the Fold workspace's repeat glyph; the lines
+ * are their dash; the circle its ring; the right angle
  * its ∟ and square inside the two lines it marks; equal divisions the
  * template's |\|\| symbol; the callout its line and box; the star, the oval,
  * the rectangle and the x-ray the marks they draw, the eye an eye from the front, the shade an area toned; Rotate and Label are the app's own icons for
@@ -241,6 +243,9 @@ export function DiagramAnnotationGlyph({
       );
     case 'push-arrow':
       return <PushShapeGlyph shape={pushShape ?? 'straight'} />;
+    case 'repeat-arrow':
+      // The Fold workspace's repeat glyph, one concept with one icon, at this rail's weight (1.5 at 20 px).
+      return <FoldKindMark kind="repeat" size={SIZE} strokeWidth={1.8} />;
     case 'white-arrow':
       // Hollow, curving up into a straight-backed head from a pointed tail: a new one's look.
       return (

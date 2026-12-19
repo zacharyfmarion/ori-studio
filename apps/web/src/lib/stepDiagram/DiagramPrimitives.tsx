@@ -35,6 +35,8 @@ import {
   projectedPathLength,
   pushArrowDrawn,
   pushArrowMiterLimit,
+  repeatArrowDrawn,
+  repeatArrowPathData,
   rightAngleDrawn,
   rightAnglePathData,
   reversedStretches,
@@ -314,6 +316,7 @@ export function canLeavePaper(primitive: StepDiagramPrimitive): boolean {
     case 'path-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'rotate':
     case 'turn-over':
@@ -882,6 +885,27 @@ function diagramPrimitiveShape(
           <path
             d={arrowheadPath(arrow.head)}
             {...inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))}
+          />
+        </g>
+      ));
+    }
+    case 'repeat-arrow': {
+      // Strokes in the arrow's pen, solid: its stem, a stroke across it for
+      // each repeat, and its open head, mitred sharp at the tip.
+      const arrow = repeatArrowDrawn(primitive.from, primitive.to, primitive.repeats, project);
+      if (!arrow) return null;
+      const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
+      return onAndOffPaper(context, index, (inks) => (
+        <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
+          <path
+            d={repeatArrowPathData(arrow)}
+            fill="none"
+            {...stroke}
+            strokeDasharray={undefined}
+            strokeLinejoin="miter"
+            {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (ink) =>
+              strokeInk(ink.lines.arrow, stroke.strokeOpacity)
+            )}
           />
         </g>
       ));

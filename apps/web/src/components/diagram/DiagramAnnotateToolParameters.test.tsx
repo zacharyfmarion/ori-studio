@@ -1,12 +1,20 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DIAGRAM_LINE_MODES } from '../../diagram/annotate/lineMode';
 import { storageKey, STORAGE_KEYS } from '../../lib/storage';
 import { useSettingsStore } from '../../store/settingsStore';
+import { FoldLineModeGlyph } from '../fold/FoldLineModeGlyph';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramAnnotateToolParameters } from './DiagramAnnotateToolParameters';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Radix Select scrolls the selected option into view as it opens.
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -104,7 +112,7 @@ describe('DiagramAnnotateToolParameters', () => {
     expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotatePushShape))).toBeNull();
   });
 
-  it('offers the Line tool Fold’s ways to locate a line, and keeps the choice for the next line', () => {
+  it('offers the Line tool Fold’s ways to locate a line, by Fold’s icons, and keeps the choice for the next line', () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: false,
       addEventListener() {},
@@ -115,7 +123,7 @@ describe('DiagramAnnotateToolParameters', () => {
     root = createRoot(container);
     act(() =>
       root!.render(
-        <TooltipProvider>
+        <TooltipProvider delayDuration={0}>
           <DiagramAnnotateToolParameters tool="line" />
         </TooltipProvider>
       )
@@ -125,14 +133,26 @@ describe('DiagramAnnotateToolParameters', () => {
         'fieldset[aria-label="Locate line"] [role="group"][aria-label="Locate line"] button'
       ),
     ];
-    // Free line until Axiom 2 is chosen, each with its line mode's glyph.
-    expect(options().map((each) => each.textContent)).toEqual(['Free line', 'Axiom 2']);
-    expect(options().every((each) => each.querySelector('svg') !== null)).toBe(true);
-    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
-    act(() => options()[1]!.click());
-    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('axiom-2');
-    expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotateLineMode))).toBe('axiom-2');
-    expect(options().map((each) => each.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    const pressed = () => options().map((each) => each.getAttribute('aria-pressed'));
+    // Side by side, each Fold's icon for it alone, named by Fold's name for it.
+    expect(options().map((each) => each.getAttribute('aria-label'))).toEqual([
+      'Free line',
+      'Axiom 2: point onto point',
+      'Axiom 3: edge onto edge',
+      'Axiom 4: perpendicular through a point',
+    ]);
+    expect(options().map((each) => each.innerHTML)).toEqual(
+      DIAGRAM_LINE_MODES.map((mode) => renderToStaticMarkup(<FoldLineModeGlyph mode={mode} />))
+    );
+    // A free line until another way is chosen.
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false']);
+    // Its name is its tooltip, as an icon's is.
+    act(() => options()[2]!.focus());
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Axiom 3: edge onto edge');
+    act(() => options()[2]!.click());
+    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('axiom-3');
+    expect(localStorage.getItem(storageKey(STORAGE_KEYS.diagramAnnotateLineMode))).toBe('axiom-3');
+    expect(pressed()).toEqual(['false', 'false', 'true', 'false']);
   });
 
   it('offers Shade Color only for Shade: a well showing Auto, from the paper, or the colour picked in it', () => {
