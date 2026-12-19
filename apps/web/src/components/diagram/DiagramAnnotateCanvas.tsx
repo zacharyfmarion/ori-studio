@@ -40,12 +40,14 @@ import {
 } from '../../diagram/annotate/useAnnotateCanvas';
 import type { PickPreview } from '../../diagram/annotate/usePickTool';
 import {
+  annotationEndPoint,
   annotationEnds,
   calloutDrawnBox,
   calloutShape,
   canBeShaped,
   closeUpShape,
   LABEL_SIZE,
+  shadeCorners,
 } from '../../diagram/annotate/annotationModel';
 import {
   isKnownAnnotation,
@@ -453,6 +455,9 @@ function Selection({
       path = arrowPolyline(annotation);
       break;
     case 'push-arrow':
+      // From its tail as drawn: a push with a look has it its own length behind its tip.
+      path = [annotationEndPoint(annotation, 'from'), annotation.to];
+      break;
     case 'valley-line':
     case 'mountain-line':
     case 'hidden-line':
@@ -503,6 +508,29 @@ function Selection({
           movable={movable}
         />
       );
+    case 'shade': {
+      // Along its edge, all the way round, and a dot at each corner, which moves that corner.
+      const corners = shadeCorners(annotation).map(at);
+      return (
+        <g data-selection="">
+          <polygon
+            className={styles.selection}
+            points={corners.map((corner) => corner.join(',')).join(' ')}
+          />
+          {movable &&
+            corners.map(([x, y], index) => (
+              <circle
+                key={index}
+                className={styles.handle}
+                cx={x}
+                cy={y}
+                r={handle}
+                data-handle={`point-${index}`}
+              />
+            ))}
+        </g>
+      );
+    }
     case 'star':
     case 'eye':
     case 'oval':
@@ -540,7 +568,7 @@ function Selection({
       )}
       {movable &&
         annotationEnds(annotation).map((end) => {
-          const [x, y] = at(annotation[end]);
+          const [x, y] = at(annotationEndPoint(annotation, end));
           return (
             <circle
               key={end}
@@ -1133,10 +1161,10 @@ function PathSelection({
  * A pick tool's picks (15b), over the marks: the lines picked, the one a
  * press would pick — firmly where the press takes it outright, as Equal
  * Divisions' click does — the line the ends are aimed along (the midline two
- * parallel lines make, or the line an Axiom 2 pick folds one point onto the
- * other along, as the picture draws it: stepping with Spread layers), and the
- * points picked — sized for the screen. Lines run on past their ends, as the
- * bisector takes them, a little way each side.
+ * parallel lines make, or the line an axiom's picks locate on the folded
+ * paper, as the picture draws it: stepping with Spread layers), a shade's
+ * edges, and the points picked — sized for the screen. Lines run on past their
+ * ends, as the bisector takes them, a little way each side.
  */
 function PickMarks({
   preview,
@@ -1147,8 +1175,9 @@ function PickMarks({
   layout: AnnotateLayout;
   zoom: number;
 }) {
-  const { points, lines, hovered, guide, hoverTakes } = preview;
-  if (points.length === 0 && lines.length === 0 && !hovered && !guide?.length) return null;
+  const { points, lines, hovered, guide, hoverTakes, outline } = preview;
+  if (points.length === 0 && lines.length === 0 && !hovered && !guide?.length && !outline)
+    return null;
   const at = ([u, v]: readonly [number, number]) =>
     [layout.frame.x + u * layout.unit, layout.frame.y + v * layout.unit] as const;
   const segment = (
@@ -1189,6 +1218,20 @@ function PickMarks({
       {hovered && segment('hovered', styles.pickHover, hovered.a, hovered.b, hoverTakes)}
       {lines.map((line, index) => segment(`line-${index}`, styles.pickLine, line.a, line.b))}
       {across}
+      {outline &&
+        (outline.closed ? (
+          <polygon
+            className={styles.pickOutline}
+            points={outline.points.map((point) => at(point).join(',')).join(' ')}
+            data-pick-outline="closed"
+          />
+        ) : (
+          <polyline
+            className={styles.pickOutline}
+            points={outline.points.map((point) => at(point).join(',')).join(' ')}
+            data-pick-outline="open"
+          />
+        ))}
       {points.map((point, index) => {
         const [x, y] = at(point);
         return (

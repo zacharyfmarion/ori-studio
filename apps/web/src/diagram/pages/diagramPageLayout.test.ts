@@ -230,6 +230,74 @@ describe('printPaper', () => {
   });
 });
 
+describe('one column and a custom sheet (diagram-custom-paper-and-one-column.md)', () => {
+  /** Every number in `value` that is not finite, by its path. */
+  const notFinite = (value: unknown, path = ''): string[] => {
+    if (typeof value === 'number') return Number.isFinite(value) ? [] : [path];
+    if (value === null || typeof value !== 'object') return [];
+    return Object.entries(value).flatMap(([key, entry]) => notFinite(entry, `${path}.${key}`));
+  };
+
+  it('lays a one-column grid out a step to a row, each cell the printable width, its picture centred across it', () => {
+    const result = layout(steps(5), { columns: 1, rows: 3 });
+    expect(result.pages.map((page) => page.cells.map((cell) => cell.number))).toEqual([
+      [1, 2, 3],
+      [4, 5],
+    ]);
+    const { widthMm, marginMm } = result.paper;
+    for (const cell of result.pages.flatMap((page) => page.cells)) {
+      expect(cell.cellMm.x).toBeCloseTo(marginMm, 9);
+      expect(cell.cellMm.w).toBeCloseTo(widthMm - 2 * marginMm, 9);
+      expect(cell.pictureMm.x + cell.pictureMm.size / 2).toBeCloseTo(widthMm / 2, 9);
+    }
+    // Each under the one before.
+    const [first, second, third] = result.pages[0]!.cells;
+    expect(second!.cellMm.y).toBeCloseTo(first!.cellMm.y + first!.cellMm.h, 9);
+    expect(third!.cellMm.y).toBeCloseTo(second!.cellMm.y + second!.cellMm.h, 9);
+    // As large a picture as three rows give, where two columns halve the room across.
+    expect(first!.pictureMm.size).toBeGreaterThanOrEqual(
+      layout(steps(5), { columns: 2, rows: 3 }).pages[0]!.cells[0]!.pictureMm.size
+    );
+  });
+
+  it('prints a custom sheet at its sides, turned for landscape', () => {
+    const customSize = { widthMm: 170, heightMm: 240 };
+    const upright = layout(steps(4), { size: 'custom', customSize });
+    expect(upright.paper).toMatchObject({ widthMm: 170, heightMm: 240 });
+    const turned = layout(steps(4), { size: 'custom', customSize, orientation: 'landscape' });
+    expect(turned.paper).toMatchObject({ widthMm: 240, heightMm: 170 });
+    // Its cells are cut from it: two columns of 240 less the margins.
+    expect(
+      layout(steps(4), { size: 'custom', customSize, orientation: 'landscape', columns: 2 }).cellMm
+        .w
+    ).toBeCloseTo((240 - 2 * NO_BLOCK_SETUP.marginMm) / 2, 9);
+  });
+
+  it('lays out the smallest sheet at the widest margin, grid and flow, with its title block, every number finite', () => {
+    const smallest: Partial<DiagramPageSetup> = {
+      size: 'custom',
+      customSize: { widthMm: 100, heightMm: 100 },
+      marginMm: 30,
+    };
+    const block = { titleBlock: { enabled: true, heightShare: 0.5 } };
+    for (const setup of [
+      { layout: 'grid', columns: 5, rows: 6 },
+      { layout: 'grid', columns: 1, rows: 1 },
+      { layout: 'grid', columns: 1, rows: 2, ...block },
+      { layout: 'flow', stepsPerPage: 30 },
+      { layout: 'flow', stepsPerPage: 2, ...block },
+    ] as const) {
+      const result = layout(steps(31), { ...smallest, ...setup });
+      const label = JSON.stringify(setup);
+      expect(
+        result.pages.flatMap((page) => page.cells),
+        label
+      ).toHaveLength(31);
+      expect(notFinite(result), label).toEqual([]);
+    }
+  });
+});
+
 describe('a flow page’s cells, from its steps per page (Phase 1b), where its pictures find their reference scales', () => {
   /** The paper inside its margins, as `pageGrid` hands `flowShape` it. */
   const area = (setup: Partial<DiagramPageSetup>) => {
@@ -1763,6 +1831,7 @@ describe('the title block on the first page (`diagram-title-block.md`, section 2
       note: 'Traditional\nDiagrams: Zach',
       sizes: { modelSize: 0.5, patternSize: 0.7 },
       art: true,
+      modelOnly: false,
     };
     const set = flowLayout(steps(3), {}, { title: 'Crane', block }).pages[0]!.titleBlock!;
     expect(set.subtitle!.line.text).toBe('ORIGAMI DIAGRAM');

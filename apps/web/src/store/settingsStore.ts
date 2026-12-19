@@ -25,6 +25,7 @@ import {
 import { circleDrawingMode, type CircleDrawingMode } from '../diagram/annotate/circleDrawing';
 import { diagramLineMode, lineModeName, type DiagramLineMode } from '../diagram/annotate/lineMode';
 import { isStarFill, type DiagramStarFill } from '../diagram/annotate/starFill';
+import { isPushShape, type DiagramPushShape } from '../diagram/annotate/pushShape';
 import {
   hasCoarsePointer,
   resolveCpSnapRadius,
@@ -124,6 +125,8 @@ const DIAGRAM_ANNOTATE_TEXT_STYLE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateT
 const DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateCircleMode);
 const DIAGRAM_ANNOTATE_LINE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
 const DIAGRAM_ANNOTATE_STAR_FILL_KEY = storageKey(STORAGE_KEYS.diagramAnnotateStarFill);
+const DIAGRAM_ANNOTATE_SHADE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
+const DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotatePushShape);
 const DIAGRAM_REFERENCES_MARKS_KEY = storageKey(STORAGE_KEYS.diagramReferencesMarks);
 const DIAGRAM_FOLD_MERGE_PRECREASES_KEY = storageKey(STORAGE_KEYS.diagramFoldMergePrecreases);
 const SIMULATOR_SETTINGS_KEY = storageKey(STORAGE_KEYS.simulatorSettings);
@@ -151,9 +154,19 @@ function readDiagramAnnotateStarFill(): DiagramStarFill {
   return isStarFill(stored) ? stored : 'black';
 }
 
+function readDiagramAnnotatePushShape(): DiagramPushShape {
+  const stored = readString(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY);
+  return isPushShape(stored) ? stored : 'fishtail';
+}
+
 /** The colour Annotate last drew a solid line in (17a); the style's ink — null — when none was chosen, or the key reads as no colour. */
 function readDiagramAnnotateLineColor(): string | null {
   const stored = readString(DIAGRAM_ANNOTATE_LINE_COLOR_KEY);
+  return isAnnotationColor(stored) ? stored : null;
+}
+
+function readDiagramAnnotateShadeColor(): string | null {
+  const stored = readString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
   return isAnnotationColor(stored) ? stored : null;
 }
 
@@ -429,12 +442,24 @@ interface SettingsState {
    * chosen; kept as you left it, as the line's type is.
    */
   diagramAnnotateStarFill: DiagramStarFill;
+  /**
+   * The colour a new shade is laid in: the tool hint’s Shade Color while the
+   * Shade tool is in hand. Null is Auto, worked out from the diagram's paper.
+   * Kept as you left it, as the line's colour is.
+   */
+  diagramAnnotateShadeColor: string | null;
+  /**
+   * The shape a new push arrow is laid in: the tool window's Shape while the
+   * Push Arrow tool is in hand. Lang's fishtail until Straight is chosen;
+   * kept as you left it, as the star's fill is.
+   */
+  diagramAnnotatePushShape: DiagramPushShape;
   /** Shared creation mode for all circular tools. Bounds until the author chooses Center. */
   diagramAnnotateCircleMode: CircleDrawingMode;
   /**
    * How the Line tool locates its line: the tool window's Locate line, a free
-   * line by its two ends or Axiom 2's line, which folds one point onto
-   * another. Free until another is chosen; kept as you left it.
+   * line by its two ends or an axiom's line — Axiom 2's, 3's or 4's. Free
+   * until another is chosen; kept as you left it.
    */
   diagramAnnotateLineMode: DiagramLineMode;
   /**
@@ -473,6 +498,8 @@ interface SettingsState {
   setDiagramAnnotateCircleMode: (value: CircleDrawingMode) => void;
   setDiagramAnnotateLineMode: (value: DiagramLineMode) => void;
   setDiagramAnnotateStarFill: (value: DiagramStarFill) => void;
+  setDiagramAnnotateShadeColor: (value: string | null) => void;
+  setDiagramAnnotatePushShape: (value: DiagramPushShape) => void;
   setDiagramReferencesMarks: (value: PaperExportMarks) => void;
   setDiagramFoldMergePrecreases: (value: boolean) => void;
   /** `null` hands the choice back to the paper style. */
@@ -556,6 +583,8 @@ export const useSettingsStore = create<SettingsState>()(
         readJson<unknown>(DIAGRAM_ANNOTATE_TEXT_STYLE_KEY, null)
       ),
       diagramAnnotateStarFill: readDiagramAnnotateStarFill(),
+      diagramAnnotateShadeColor: readDiagramAnnotateShadeColor(),
+      diagramAnnotatePushShape: readDiagramAnnotatePushShape(),
       diagramAnnotateCircleMode: circleDrawingMode(readString(DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY)),
       diagramAnnotateLineMode: diagramLineMode(readString(DIAGRAM_ANNOTATE_LINE_MODE_KEY)),
       diagramReferencesMarks: normalizePaperExportMarks(
@@ -689,6 +718,26 @@ export const useSettingsStore = create<SettingsState>()(
         // No event, as for the line's type: the stars laid in each fill are
         // counted (`diagram annotation added`'s `fill`).
         set({ diagramAnnotateStarFill: value });
+      },
+      setDiagramAnnotatePushShape: (value) => {
+        if (get().diagramAnnotatePushShape === value || !isPushShape(value)) return;
+        if (value === 'fishtail') removeKey(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY);
+        else writeString(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY, value);
+        // No event, as for the star's fill: the pushes laid in each shape are
+        // counted (`diagram annotation added`'s `shape`).
+        set({ diagramAnnotatePushShape: value });
+      },
+      setDiagramAnnotateShadeColor: (value) => {
+        if (
+          get().diagramAnnotateShadeColor === value ||
+          (value !== null && !isAnnotationColor(value))
+        )
+          return;
+        if (value === null) removeKey(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
+        else writeString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY, value);
+        // No event, as for the line's colour: the shades laid in each are
+        // counted (`diagram annotation added`'s `color`, `auto` or `custom`).
+        set({ diagramAnnotateShadeColor: value });
       },
       setDiagramReferencesMarks: (value) => {
         const next = normalizePaperExportMarks(value);

@@ -430,6 +430,7 @@ describe('foldInsertWindow', () => {
         freeLineSnap: true,
         creaseCollapse: {
           mode: 'new',
+          creased: true,
           to: 'valley',
           angle: 90,
           throughAll: true,

@@ -67,7 +67,11 @@ import { ANGLE_RADIUS_MM } from '../annotate/angleMarkStyle';
 import { FOLDED_FIGURE_CAMERA_KEYS, readFoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { readLayerSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
-import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  PUSH_ARROW_LOOKS,
+  type PushArrowLook,
+  type WhiteArrowTail,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { readRegionReference } from '../../cp-workspace/regions/regionReference';
 import {
   isNewerSheetThumbnail,
@@ -103,13 +107,16 @@ import {
   MAX_BEND,
   MAX_CLOSE_UP_RADIUS,
   MAX_PATH_NODES,
+  MAX_SHADE_CORNERS,
   MAX_STEP_ANNOTATIONS,
   MIN_CLOSE_UP_RADIUS,
+  MIN_SHADE_CORNERS,
   ZOOM_SIDE,
   isAreaKind,
   isPointKind,
   isWithinReach,
   rectangleAngle,
+  sinkArrowOf,
   unitsPerFrame,
   type AnnotationReach,
 } from '../annotate/annotationModel';
@@ -145,6 +152,7 @@ import {
   PAGE_MARGIN_MM_RANGE,
   PAGE_ROWS_RANGE,
   PAGE_STEPS_RANGE,
+  PAPER_SIDE_MM_RANGE,
   PAPER_SIZES,
   PATH_WIDTH_MM_RANGE,
   STEPS_PER_PAGE_RANGE,
@@ -350,6 +358,7 @@ const PAGE_RANGES: Readonly<Record<string, { readonly min: number; readonly max:
 };
 const PAGE_NUMBERS_KEYS: ReadonlySet<string> = new Set(['enabled', 'first']);
 const TITLE_BLOCK_KEYS: ReadonlySet<string> = new Set(['enabled', 'heightShare']);
+const CUSTOM_SIZE_KEYS: ReadonlySet<string> = new Set(['widthMm', 'heightMm']);
 
 /**
  * What a newer build wrote at the document's level that this build cannot
@@ -416,6 +425,16 @@ function readNewerPage(value: unknown): Record<string, unknown> | undefined {
       isPastRange(titleBlock.heightShare, TITLE_BLOCK_SHARE_RANGE))
   ) {
     page.titleBlock = titleBlock;
+  }
+  // A side past this build's range, or a field it has no name for: a newer build's sheet, shown held to the range.
+  const customSize = value.customSize;
+  if (
+    isRecord(customSize) &&
+    (hasNewerKey(customSize, CUSTOM_SIZE_KEYS) ||
+      isPastRange(customSize.widthMm, PAPER_SIDE_MM_RANGE) ||
+      isPastRange(customSize.heightMm, PAPER_SIDE_MM_RANGE))
+  ) {
+    page.customSize = customSize;
   }
   return Object.keys(page).length > 0 ? page : undefined;
 }
@@ -686,7 +705,9 @@ function writePageSetup({ page, implicitSpreadFlow }: DiagramDocument): Record<s
       ? { enabled: page.pageNumbers.enabled, first: page.pageNumbers.first }
       : key === 'titleBlock'
         ? { enabled: page.titleBlock.enabled, heightShare: page.titleBlock.heightShare }
-        : page[key];
+        : key === 'customSize'
+          ? { widthMm: page.customSize.widthMm, heightMm: page.customSize.heightMm }
+          : page[key];
   const result = Object.fromEntries(PAGE_SETTING_KEYS.map((key) => [key, whole(key)]));
   if (implicitSpreadFlow && page.flowContinuation === 'spread') delete result.flowContinuation;
   return result;
@@ -781,6 +802,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     path,
     back,
     constantHead,
+    look,
     width,
     tail,
     fill,
@@ -793,6 +815,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     rotate,
     axis,
     other,
+    points,
     ticks,
     radiusMm,
     hidden,
@@ -826,6 +849,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
     // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
     ...(constantHead ? { constantHead } : {}),
+    // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
+    ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
     ...(tail !== undefined ? { tail } : {}),
     ...(fill !== undefined ? { fill } : {}),
@@ -839,6 +864,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(rotate !== undefined ? { rotate: writeRotation(rotate) } : {}),
     ...(axis !== undefined ? { axis } : {}),
     ...(other !== undefined ? { other } : {}),
+    // A shade's corners, each a pair, as a point is written.
+    ...(points !== undefined ? { points: points.map(([x, y]) => [x, y]) } : {}),
     ...(ticks !== undefined ? { ticks } : {}),
     ...(radiusMm !== undefined ? { radiusMm } : {}),
     ...(hidden ? { hidden } : {}),
@@ -2081,7 +2108,8 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     'mountain-arrow': fields('bend', 'path', 'behind', 'constantHead'),
     'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
-    'push-arrow': fields(),
+    // `fishtail` only as this change's first builds wrote it (`readPushLook`).
+    'push-arrow': fields('look', 'fishtail'),
     'white-arrow': fields('path', 'width', 'tail', 'fill'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
@@ -2103,6 +2131,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     oval: fields('size', 'angle'),
     rectangle: fields('size', 'angle'),
     'x-ray': fields('radius', 'anchor', 'depth'),
+    shade: fields('points', 'color'),
   };
 })();
 
@@ -2161,9 +2190,15 @@ function readAnnotationOfKind(
   const fields = ANNOTATION_FIELDS[kind];
   if (Object.keys(entry).some((key) => !fields.has(key))) return NEWER;
   const from = readAnnotationPoint(entry.from, reach);
-  // A sign's, a label's, an enlarge area's, an eye's, a shape's or an x-ray's one place is `from`; `to` is written as it again.
+  // A sign's, a label's, an enlarge area's, an eye's, a shape's, an x-ray's or a shade's one place is `from`; `to` is
+  // written as it again.
   const to =
-    isPointKind(kind) || kind === 'zoom' || kind === 'eye' || isAreaKind(kind) || kind === 'x-ray'
+    isPointKind(kind) ||
+    kind === 'zoom' ||
+    kind === 'eye' ||
+    isAreaKind(kind) ||
+    kind === 'x-ray' ||
+    kind === 'shade'
       ? from
       : readAnnotationPoint(entry.to, reach);
   if (from === null || to === null) return null;
@@ -2407,6 +2442,18 @@ function readAnnotationOfKind(
       const angle = finiteNumber(entry.angle);
       return { ...annotation, size, ...(angle !== null ? { angle: rectangleAngle(angle) } : {}) };
     }
+    case 'shade': {
+      // Its corners, which it must have, the first at `from`, and its colour;
+      // more corners than this build lays, or a corner past reach, is news,
+      // told before damage.
+      const points = readShadeCorners(entry.points, reach);
+      const color = readColor(entry.color);
+      if (points === NEWER || color === NEWER) return NEWER;
+      if (points === null || color === null) return null;
+      const first = points[0]!;
+      if (first[0] !== from[0] || first[1] !== from[1]) return null;
+      return { ...annotation, points, ...(color !== undefined ? { color } : {}) };
+    }
     case 'x-ray': {
       // Its window's radius, as an enlarge circle's is read, and its depth,
       // which it must have — a whole number from one, with no upper bound
@@ -2420,9 +2467,17 @@ function readAnnotationOfKind(
       const anchor = readPaperPoint(entry.anchor);
       return { ...annotation, radius, depth, ...(anchor !== null ? { anchor } : {}) };
     }
+    case 'push-arrow': {
+      // Lang's fishtail, or unsaid the straight arrow it always was; a sink's
+      // push as this change's earlier builds wrote it, the Solid Arrow it is now.
+      const look = readPushLook(entry.look, entry.fishtail);
+      if (look === NEWER) return NEWER;
+      if (look === null) return null;
+      if (look === 'solid') return sinkArrowOf(annotation) ?? annotation;
+      return look ? { ...annotation, look } : annotation;
+    }
     // Nothing beyond the fields every kind has. Each kind is named, so a new
     // one is a compile error here until it says what it reads.
-    case 'push-arrow':
     case 'valley-line':
     case 'mountain-line':
     case 'hidden-line':
@@ -2451,6 +2506,28 @@ const PATH_NODE_FIELDS: ReadonlySet<string> = new Set(['at', 'in', 'out', 'type'
  * reach. News is told before damage, as for a whole annotation. Whether a
  * smooth node's handles are in line is never asked: that is editing's rule.
  */
+/**
+ * A shade's corners: three or more points, each as an annotation's point is
+ * read. More than this build lays is a newer build's, as a corner past reach
+ * is; fewer than three close nothing, and do not read.
+ */
+function readShadeCorners(
+  value: unknown,
+  reach: AnnotationReach
+): [number, number][] | typeof NEWER | null {
+  if (!Array.isArray(value) || value.length < MIN_SHADE_CORNERS) return null;
+  if (value.length > MAX_SHADE_CORNERS) return NEWER;
+  const corners: [number, number][] = [];
+  let past = false;
+  for (const entry of value) {
+    const corner = readAnnotationPoint(entry, reach);
+    if (corner === null) return null;
+    if (corner === NEWER) past = true;
+    else corners.push(corner);
+  }
+  return past ? NEWER : corners;
+}
+
 function readPath(value: unknown, reach: AnnotationReach): DiagramPathNode[] | typeof NEWER | null {
   if (!Array.isArray(value) || value.length < 2) return null;
   if (value.length > MAX_PATH_NODES) return NEWER;
@@ -2557,6 +2634,27 @@ function readColor(value: unknown): string | undefined | typeof NEWER | null {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') return null;
   return isAnnotationColor(value) ? value : NEWER;
+}
+
+/**
+ * How a push arrow is drawn: unsaid, the straight arrow every push was before
+ * the choice; a look this build draws, that look; any other word, a newer
+ * build's; anything else, damage. `fishtail: true`, as this change's first
+ * builds wrote a fishtail before there was a second look, reads as one, and
+ * is never written. `solid`, which this change's earlier builds pushed a sink
+ * with before it was the Solid Arrow (owner, 2026-12-17), is told apart for
+ * the reader to make that Solid Arrow (`sinkArrowOf`); nothing writes it.
+ */
+function readPushLook(
+  look: unknown,
+  fishtail: unknown
+): PushArrowLook | 'solid' | undefined | typeof NEWER | null {
+  const first = readFlag(fishtail);
+  if (first === null) return null;
+  if (look === undefined) return first ? 'fishtail' : undefined;
+  if (typeof look !== 'string') return null;
+  if (look === 'solid') return look;
+  return (PUSH_ARROW_LOOKS as readonly string[]).includes(look) ? (look as PushArrowLook) : NEWER;
 }
 
 /** A white arrow's fill: unsaid, the page's white; `black`, a solid arrow (15d); another word, a newer build's; anything else, damage. */

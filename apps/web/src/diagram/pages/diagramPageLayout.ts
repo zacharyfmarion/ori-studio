@@ -144,16 +144,11 @@ import {
   TEXT_DESCENT_MM,
 } from './stepType';
 import { numberRoomOver, type NumberPlace, type SetNumber } from './stepNumberPlace';
-import {
-  setTitleBlock,
-  titleBlockLookOf,
-  type DiagramTitles,
-  type LayoutTitleBlock,
-} from './titleBlockColumn';
+import type { DiagramTitles, LayoutTitleBlock } from './titleBlockColumn';
 import {
   grownTitleBlockBand,
+  layoutTitleBlock,
   titleBlockBand,
-  titleBlockParts,
   titleBlockRoom,
 } from './titleBlockGeometry';
 
@@ -1765,11 +1760,7 @@ export function layoutDiagramPages(
         : null,
       ...(pageIndex === 0 && titleBand
         ? {
-            titleBlock: setTitleBlock(
-              titleBlockParts(titleBand, titleBlockLookOf(titles)),
-              titles,
-              setter
-            ),
+            titleBlock: layoutTitleBlock(titleBand, titles, setter),
           }
         : {}),
     };

@@ -24,6 +24,7 @@ import type {
   DiagramViewCopiedFrom,
   DiagramViewCopiedRender,
   DiagramStarFillName,
+  DiagramPushShapeName,
   DiagramLineModeName,
   DiagramTextSize,
   DiagramTextStyleOption,
@@ -78,6 +79,7 @@ import type {
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
   DiagramStepNumbersChoice,
+  DiagramPaperSizeChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
@@ -183,7 +185,9 @@ export interface DiagramAnnotationAddedDetail {
   size?: DiagramTextSize;
   /** A star's fill, as the rail's Fill laid it (Revision 3). */
   fill?: DiagramStarFillName;
-  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2. */
+  /** A push arrow's shape, as the tool hint's Shape laid it. */
+  shape?: DiagramPushShapeName;
+  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2, 3 or 4. */
   lineMode?: DiagramLineModeName;
 }
 
@@ -194,8 +198,9 @@ export interface DiagramAnnotationAddedDetail {
  * colour it was drawn in, by name (`color`, 17a), a label, its colour,
  * Bold, halo and size, as the rail's Text Style set them (17b), and a line,
  * how much of the picture's lines it lies along (`covers_line`), which it
- * leaves out under it, and a line the Line tool drew, how it located it
- * (`line_mode`). Which marks a diagram is drawn with, whether Annotate
+ * leaves out under it, a line the Line tool drew, how it located it
+ * (`line_mode`), and a push arrow, the shape it was laid in (`shape`).
+ * Which marks a diagram is drawn with, whether Annotate
  * is used at all, and whether snapping helps. Never where it is, nor a
  * label's words, nor a colour's value.
  */
@@ -598,8 +603,8 @@ export function trackDiagramTutorialOpened(): void {
  * see change, never the text or the size: whether its subtitle or note
  * prints, how its credits changed and how many it has, bucketed, whether
  * a size is the default, and whether the band follows the paper's colour —
- * never the colour; and where the step numbers now go, by rule, never a
- * position.
+ * never the colour; where the step numbers now go, by rule, never a
+ * position; and the paper size chosen, by name or `custom`, never its sides.
  */
 export function trackDiagramPageSetupChanged(
   setting: DiagramPageSetting,
@@ -615,6 +620,7 @@ export function trackDiagramPageSetupChanged(
     titleBlockSize?: DiagramTitleBlockSize;
     titleBlockBand?: DiagramTitleBlockBand;
     stepNumbers?: DiagramStepNumbersChoice;
+    paperSize?: DiagramPaperSizeChoice;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPageSetupChanged, {
@@ -640,6 +646,7 @@ export function trackDiagramPageSetupChanged(
     ...(detail.titleBlockSize ? { title_block_size: detail.titleBlockSize } : {}),
     ...(detail.titleBlockBand ? { title_block_band: detail.titleBlockBand } : {}),
     ...(detail.stepNumbers ? { step_numbers: detail.stepNumbers } : {}),
+    ...(detail.paperSize ? { paper_size: detail.paperSize } : {}),
   });
 }
 

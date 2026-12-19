@@ -295,14 +295,106 @@ describe('writeDiagram / readDiagram', () => {
           .stepsPerPage
       ).toBe(8);
     }
-    // A newer build's 6 columns of 3 rows, its steps per page unsaid: 18, as it meant them, saved as it came and said.
-    const wide = page({ columns: 6, rows: 3 });
-    expect(wide.document.page).toMatchObject({ columns: 5, rows: 3, stepsPerPage: 18 });
+    // A newer build's 24 columns of 1 row, its steps per page unsaid: 24, as it meant them, saved as it came and said.
+    const wide = page({ columns: 24, rows: 1 });
+    expect(wide.document.page).toMatchObject({ columns: 23, rows: 1, stepsPerPage: 24 });
     expect(throughJson(writeDiagram(wide.document)).page).toEqual({
       ...before,
-      columns: 6,
-      rows: 3,
-      stepsPerPage: 18,
+      columns: 24,
+      rows: 1,
+      stepsPerPage: 24,
+    });
+  });
+
+  describe('a custom paper size and one column (diagram-custom-paper-and-one-column.md)', () => {
+    const written = () => throughJson(writeDiagram(sampleDiagram()));
+    /** The sample diagram as a file saying `patch` on its page, its custom size unsaid unless the patch says it. */
+    const page = (patch: Record<string, unknown>) => {
+      const file = written();
+      const { customSize: _unsaid, ...before } = file.page;
+      return readDiagram({ ...file, page: { ...before, ...patch } })!;
+    };
+
+    it('writes a custom size whole, and reads it back as it was', () => {
+      const custom = setPageSetup(sampleDiagram(), {
+        size: 'custom',
+        customSize: { widthMm: 170, heightMm: 240.5 },
+        orientation: 'landscape',
+      });
+      const file = throughJson(writeDiagram(custom));
+      expect(file.page).toMatchObject({
+        size: 'custom',
+        customSize: { widthMm: 170, heightMm: 240.5 },
+        orientation: 'landscape',
+      });
+      // Right after the size, in the order of the table.
+      expect(Object.keys(file.page).slice(0, 3)).toEqual(['size', 'customSize', 'orientation']);
+      const read = readDiagram(file)!;
+      expect(read.readOnly).toBe(false);
+      expect(read.document.newer).toBeUndefined();
+      expect(read.document).toEqual(custom);
+      // Kept under a named size, for the file to say every setting.
+      const named = throughJson(writeDiagram(setPageSetup(custom, { size: 'a5' })));
+      expect(named.page.customSize).toEqual({ widthMm: 170, heightMm: 240.5 });
+    });
+
+    it('reads a custom size it is not told as A4’s sides, and damage as its legacy value', () => {
+      const legacy = { widthMm: 210, heightMm: 297 };
+      expect(page({}).document.page.customSize).toEqual(legacy);
+      // `custom` with no sides said, hand-edited: an A4 sheet.
+      expect(page({ size: 'custom' }).document.page).toMatchObject({
+        size: 'custom',
+        customSize: legacy,
+      });
+      expect(
+        page({ customSize: { widthMm: '170', heightMm: 240 } }).document.page.customSize
+      ).toEqual({ widthMm: 210, heightMm: 240 });
+      const notASheet = page({ customSize: 'big' });
+      expect(notASheet.document.page.customSize).toEqual(legacy);
+      expect(notASheet.document.newer).toBeUndefined();
+    });
+
+    it('carries a newer build’s custom size as it came, a side past the range or a field it has no name for, shown held to the range', () => {
+      for (const [customSize, shown] of [
+        [
+          { widthMm: 1200, heightMm: 240 },
+          { widthMm: 1000, heightMm: 240 },
+        ],
+        [
+          { widthMm: 170, heightMm: 40 },
+          { widthMm: 170, heightMm: 100 },
+        ],
+        [
+          { widthMm: 170, heightMm: 240, bleedMm: 3 },
+          { widthMm: 170, heightMm: 240 },
+        ],
+      ] as const) {
+        const label = JSON.stringify(customSize);
+        const newer = page({ size: 'custom', customSize });
+        expect(newer.readOnly, label).toBe(false);
+        expect(newer.document.page.customSize, label).toEqual(shown);
+        expect(newer.document.newer, label).toEqual({ page: { customSize } });
+        expect(throughJson(writeDiagram(newer.document)).page.customSize, label).toEqual(
+          customSize
+        );
+        // Typed here, it is this build's.
+        const typed = setPageSetup(newer.document, { customSize: { widthMm: 180, heightMm: 240 } });
+        expect(throughJson(writeDiagram(typed)).page.customSize, label).toEqual({
+          widthMm: 180,
+          heightMm: 240,
+        });
+      }
+    });
+
+    it('reads one column as this build’s, and none as a newer build’s', () => {
+      const one = page({ layout: 'grid', columns: 1 });
+      expect(one.document.page.columns).toBe(1);
+      expect(one.document.newer).toBeUndefined();
+      expect(throughJson(writeDiagram(one.document)).page.columns).toBe(1);
+      const none = page({ layout: 'grid', columns: 0 });
+      expect(none.document.page.columns).toBe(1);
+      expect(none.document.newer).toEqual({ page: { columns: 0 } });
+      expect(throughJson(writeDiagram(none.document)).page.columns).toBe(0);
     });
   });
 
@@ -1103,6 +1195,8 @@ describe('writeDiagram / readDiagram', () => {
         JSON.stringify(
           {
             size: 'a4',
+            // A4's sides, which an A4 draws nothing with: a file says every setting.
+            customSize: { widthMm: 210, heightMm: 297 },
             orientation: 'portrait',
             marginMm: 12,
             layout: 'flow',
@@ -1497,7 +1591,8 @@ describe('a newer build’s work', () => {
     ['a page size it does not know', { page: { size: 'a3' } }, { page: { size: 'a4' } }],
     ['a page key it does not know', { page: { bleedMm: 3 } }, {}],
     ['a margin past what it reads', { page: { marginMm: 45 } }, { page: { marginMm: 30 } }],
-    ['more columns than it lays out', { page: { columns: 8 } }, { page: { columns: 5 } }],
+    ['more columns than it lays out', { page: { columns: 30 } }, { page: { columns: 23 } }],
+    ['more rows than it lays out', { page: { rows: 21 } }, { page: { rows: 20 } }],
     [
       'page numbers with a field it does not know',
       { page: { pageNumbers: { enabled: true, first: 3, at: 'top' } } },
@@ -2631,6 +2726,93 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a push arrow drawn as Lang’s fishtail', () => {
+    const tail = { from: [0.4, 0.5], to: [0.53, 0.5] };
+
+    it('round-trips its look', () => {
+      const pushes = [{ id: 'f-1', kind: 'push-arrow', ...tail, look: 'fishtail' }];
+      const read = withAnnotations(pushes);
+      expect(read).toEqual(pushes);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(pushes);
+    });
+
+    it('stays unsaid on a push arrow saved before it, read and written again, so it draws as it did', () => {
+      const before = { id: 'f-2', kind: 'push-arrow', from: [0.1, 0.5], to: [0.6, 0.5] };
+      const read = withAnnotations([before]);
+      expect(read).toEqual([before]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'look')).toBe(false);
+    });
+
+    it('reads a fishtail as this change’s first builds wrote it, and writes it as a look', () => {
+      const first = { id: 'f-6', kind: 'push-arrow', ...tail, fishtail: true };
+      const read = withAnnotations([first]);
+      expect(read).toEqual([{ id: 'f-6', kind: 'push-arrow', ...tail, look: 'fishtail' }]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(Object.hasOwn(written[0]!, 'fishtail')).toBe(false);
+      // Said no: the same as unsaid.
+      const { fishtail: _first, ...straight } = first;
+      expect(withAnnotations([{ ...first, fishtail: false }])).toEqual([straight]);
+    });
+
+    it('reads a sink’s solid push as this change’s earlier builds wrote it: the Solid Arrow it is now', () => {
+      const earlier = {
+        id: 'f-5',
+        kind: 'push-arrow',
+        ...tail,
+        look: 'solid',
+        imported: 'untouched',
+      };
+      const read = withAnnotations([earlier]);
+      expect(read).toHaveLength(1);
+      expect(read[0]).toMatchObject({
+        id: 'f-5',
+        kind: 'white-arrow',
+        width: 'narrow',
+        tail: 'square',
+        fill: 'black',
+        imported: 'untouched',
+      });
+      expect(Object.hasOwn(read[0]!, 'look')).toBe(false);
+      // Pointing the way the push did, its tip short of the point it pushed.
+      const arrow = read[0] as unknown as { from: number[]; to: number[] };
+      expect(arrow.to[1]).toBeCloseTo(0.5, 12);
+      expect(arrow.from[1]).toBeCloseTo(0.5, 12);
+      expect(arrow.to[0]).toBeLessThan(0.53);
+      expect(arrow.from[0]).toBeLessThan(arrow.to[0]);
+      // Written as the Solid Arrow it is.
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written[0]).toMatchObject({ id: 'f-5', kind: 'white-arrow', fill: 'black' });
+      expect(Object.hasOwn(written[0]!, 'look')).toBe(false);
+    });
+
+    it('carries a look this build does not draw, or one on another kind, as a newer build writes it', () => {
+      const newer = [
+        { id: 'f-3', kind: 'pleat-arrow', ...tail, look: 'fishtail' },
+        { id: 'f-7', kind: 'push-arrow', ...tail, look: 'hollow' },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose look is not a word, or whose first-build choice is not a yes or a no', () => {
+      expect(withAnnotations([{ id: 'f-4', kind: 'push-arrow', ...tail, look: 1 }])).toEqual([]);
+      expect(
+        withAnnotations([{ id: 'f-8', kind: 'push-arrow', ...tail, fishtail: 'yes' }])
+      ).toEqual([]);
+    });
+  });
+
   describe('equal divisions (Revision 2)', () => {
     const divisions = (more: Record<string, unknown> = {}) => ({
       id: 'e-1',
@@ -2995,6 +3177,101 @@ describe('annotations in the file', () => {
       expect(
         throughJson(writeDiagram(readDiagram(written)!.document)).steps[0].annotations
       ).toEqual([older]);
+    });
+  });
+
+  describe('a shade', () => {
+    const shade = (more: Record<string, unknown> = {}) => ({
+      id: 'shade-1',
+      kind: 'shade',
+      from: [0.2, 0.3],
+      to: [0.2, 0.3],
+      points: [
+        [0.2, 0.3],
+        [0.6, 0.25],
+        [0.5, 0.7],
+      ],
+      ...more,
+    });
+
+    it('round-trips its corners, in order, and its colour — Auto when unsaid', () => {
+      const shades = [
+        shade(),
+        shade({ id: 'shade-2', color: '#c0d8ff' }),
+        shade({
+          id: 'shade-3',
+          from: [-0.2, 1.1],
+          to: [-0.2, 1.1],
+          points: [
+            [-0.2, 1.1],
+            [0.123456789, 0.5],
+            [1.2, 0.9],
+            [0.7, 1.15],
+          ],
+        }),
+      ];
+      const read = withAnnotations(shades);
+      expect(read).toEqual(shades);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual(shades);
+      expect(Object.keys(written[0]).sort()).toEqual(['from', 'id', 'kind', 'points', 'to']);
+    });
+
+    it('reads its `to` as its first corner, whatever is written there', () => {
+      expect(withAnnotations([shade({ to: [0.9, 0.1] })])).toEqual([shade()]);
+    });
+
+    it('drops one with fewer than three corners, a corner or a colour that does not read, or a first corner off its `from`', () => {
+      const { points: _none, ...cornerless } = shade({ id: 'shade-8' });
+      const damaged = [
+        shade({
+          points: [
+            [0.2, 0.3],
+            [0.6, 0.25],
+          ],
+        }),
+        shade({ id: 'shade-4', points: [[0.2, 0.3], [0.6], [0.5, 0.7]] }),
+        shade({ id: 'shade-5', points: 'round' }),
+        shade({ id: 'shade-6', from: [0.4, 0.4], to: [0.4, 0.4] }),
+        shade({ id: 'shade-7', color: 7 }),
+        cornerless,
+      ];
+      expect(withAnnotations(damaged)).toEqual([]);
+    });
+
+    it('carries what a newer build might write: more corners than it lays, a corner past its reach, a field it has no name for', () => {
+      const many = Array.from({ length: 65 }, (_, index) => [
+        0.5 + 0.4 * Math.cos((index / 65) * 2 * Math.PI),
+        0.5 + 0.4 * Math.sin((index / 65) * 2 * Math.PI),
+      ]);
+      const newer = [
+        shade({ id: 'shade-9', from: many[0], to: many[0], points: many }),
+        shade({
+          id: 'shade-10',
+          points: [
+            [0.2, 0.3],
+            [9, 0.25],
+            [0.5, 0.7],
+          ],
+        }),
+        shade({ id: 'shade-11', pattern: 'hatched' }),
+        shade({ id: 'shade-12', color: 'grey' }),
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+      const written = throughJson(writeDiagram(sampleDiagram()));
+      written.steps[0].annotations = newer;
+      expect(
+        throughJson(writeDiagram(readDiagram(written)!.document)).steps[0].annotations
+      ).toEqual(newer);
+    });
+
+    it('is kept, verbatim and undrawn, by a build that knows none: as any kind it has no name for', () => {
+      const older = shade({ kind: 'spiral-arrow' });
+      expect(withAnnotations([older])).toEqual([{ id: 'shade-1', unknown: older }]);
     });
   });
 
@@ -5372,10 +5649,12 @@ describe('a linked step’s layer order', () => {
     expect(fresh.page.flowContinuation).toBe('stacked');
     expect(fresh.page.stepNumbers).toBe('ink');
     expect(fresh.page.stepNumberDisplay).toBe('apart');
+    expect(fresh.page.customSize).toEqual({ widthMm: 210, heightMm: 297 });
     // Recreate the page setup at the time of the frozen fixture.
     delete fresh.page.flowContinuation;
     delete fresh.page.stepNumbers;
     delete fresh.page.stepNumberDisplay;
+    delete fresh.page.customSize;
     const written = JSON.stringify(fresh, null, 2);
     await expect(written).toMatchFileSnapshot(WRITTEN_BEFORE_LAYER_ORDERS);
     const again = throughJson(writeDiagram(readDiagram(JSON.parse(written))!.document));
@@ -5384,6 +5663,9 @@ describe('a linked step’s layer order', () => {
     expect(again.page.stepNumberDisplay).toBe('apart');
     delete again.page.stepNumbers;
     delete again.page.stepNumberDisplay;
+    // And a custom size's sides, A4's, as every file saved before there was one reads.
+    expect(again.page.customSize).toEqual({ widthMm: 210, heightMm: 297 });
+    delete again.page.customSize;
     expect(JSON.stringify(again, null, 2)).toBe(written);
   });
 

@@ -30,6 +30,7 @@ import {
   pictureGeometry,
   type PictureCover,
   type PictureGeometry,
+  type PictureInk,
 } from '../annotate/pictureGeometry';
 import {
   isKnownAnnotation,
@@ -194,7 +195,7 @@ function marksNear(
 }
 
 /**
- * What a mark's points span, its rings' radii round them, an area's outline
+ * What a mark's points span (a shade's corners too), its rings' radii round them, an area's outline
  * — an enlarge area's, an oval's or a rectangle's — a star's or an eye's
  * turned box at its scale (Revision 3) and hung text's words where
  * they hang (17b): near enough to tell one far off a window.
@@ -202,6 +203,8 @@ function marksNear(
 function markExtent(mark: KnownDiagramAnnotation): [number, number, number, number] {
   const points: PicturePoint[] = [mark.from, mark.to];
   if (mark.other) points.push(mark.other);
+  // A shade's corners.
+  for (const corner of mark.points ?? []) points.push(corner);
   for (const node of [...(mark.path ?? []), ...(mark.back ?? [])]) {
     points.push(node.at);
     if (node.in) points.push(node.in);
@@ -317,29 +320,51 @@ function inWindow(geometry: PictureGeometry, window: PictureBox, margin: number)
   const boxNear = (minX: number, minY: number, maxX: number, maxY: number) =>
     maxX >= -margin && minX <= w + margin && maxY >= -margin && minY <= h + margin;
 
+  // A segment in the window's units, or null when it lies nowhere near it.
+  const mapped = ({ a, b }: IndexedSegment): IndexedSegment | null => {
+    const [from, to] = [into([a.x, a.y]), into([b.x, b.y])];
+    const [minX, maxX] = from[0] < to[0] ? [from[0], to[0]] : [to[0], from[0]];
+    const [minY, maxY] = from[1] < to[1] ? [from[1], to[1]] : [to[1], from[1]];
+    if (!boxNear(minX, minY, maxX, maxY)) return null;
+    return { id: 0, a: { x: from[0], y: from[1] }, b: { x: to[0], y: to[1] } };
+  };
+
   const points = geometry.points
     .map((vertex) => ({ ...vertex, at: into(vertex.at) }))
     .filter((vertex) => near(vertex.at));
   const segments: IndexedSegment[] = [];
   const orders: number[] = [];
-  geometry.segments.forEach((segment) => {
-    const [a, b] = [into([segment.a.x, segment.a.y]), into([segment.b.x, segment.b.y])];
-    if (
-      !boxNear(
-        Math.min(a[0], b[0]),
-        Math.min(a[1], b[1]),
-        Math.max(a[0], b[0]),
-        Math.max(a[1], b[1])
-      )
-    )
-      return;
+  // Each segment kept, by its picture `id`: its `id` here.
+  const kept = new Map<number, number>();
+  for (const segment of geometry.segments) {
+    const inside = mapped(segment);
+    if (!inside) continue;
+    kept.set(segment.id, segments.length);
     orders.push(geometry.layers?.orders[segment.id] ?? 0);
-    segments.push({
-      id: segments.length,
-      a: { x: a[0], y: a[1] },
-      b: { x: b[0], y: b[1] },
-    });
-  });
+    segments.push({ ...inside, id: segments.length });
+  }
+  let ink: PictureInk | null = null;
+  if (geometry.ink) {
+    const { pieces: all, orders: inkOrders, segments: inkSegments } = geometry.ink;
+    const pieces: IndexedSegment[] = [];
+    const pieceOrders: number[] = [];
+    const pieceSegments: number[] = [];
+    for (const piece of all) {
+      // A piece lies along its segment, so its segment is kept wherever it is.
+      const segment = kept.get(inkSegments[piece.id]!);
+      const inside = mapped(piece);
+      if (segment === undefined || !inside) continue;
+      pieces.push({ ...inside, id: pieces.length });
+      pieceOrders.push(inkOrders[piece.id]!);
+      pieceSegments.push(segment);
+    }
+    ink = {
+      pieces,
+      index: new LineHitIndex(pieces),
+      orders: pieceOrders,
+      segments: pieceSegments,
+    };
+  }
   const covers: PictureCover[] = [];
   for (const cover of geometry.layers?.covers ?? []) {
     const [minX, minY] = into([cover.box[0], cover.box[1]]);
@@ -362,5 +387,6 @@ function inWindow(geometry: PictureGeometry, window: PictureBox, margin: number)
     ),
     segmentIndex: new LineHitIndex(segments),
     layers: geometry.layers ? { orders, covers } : null,
+    ink,
   };
 }

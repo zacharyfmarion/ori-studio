@@ -349,17 +349,19 @@ export type DiagramAnnotationTool =
   | 'close_up'
   | 'enlarge'
   | 'enlarge_frame'
-  | 'x_ray';
+  | 'x_ray'
+  | 'shade';
 
 /** A star's fill, by name (Revision 3): filled with ink, or an outline, white inside. */
 export type DiagramStarFillName = 'filled' | 'outline';
 
 /**
  * How the Line tool located a line: where its two ends were put (`free`),
- * or as Axiom 2's line, which folds one point onto another, its ends put
- * down along it.
+ * or as an axiom's line, its ends put down along it — Axiom 2's, which folds
+ * one point onto another; Axiom 3's, one edge or crease onto another; Axiom
+ * 4's, through a point perpendicular to an edge or crease.
  */
-export type DiagramLineModeName = 'free' | 'axiom_2';
+export type DiagramLineModeName = 'free' | 'axiom_2' | 'axiom_3' | 'axiom_4';
 
 /**
  * How a new annotation was put down (decision 9): snapped to a point of the
@@ -389,7 +391,16 @@ export type DiagramLineCover = 'whole' | 'part' | 'none';
  * colour itself.
  */
 export type DiagramAnnotationColor =
-  'ink' | 'reference' | 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'custom';
+  | 'ink'
+  | 'reference'
+  | 'red'
+  | 'orange'
+  | 'green'
+  | 'blue'
+  | 'purple'
+  | 'custom'
+  // A shade's colour worked out from the paper: the one it has until one is picked.
+  | 'auto';
 
 /** One of a label's options on or off (17b): Bold, a halo. */
 export type DiagramTextToggle = 'on' | 'off';
@@ -407,8 +418,8 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Which of a mark's own options changed (Revision 3): equal divisions' Short
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
- * the Layers pane's Rotation row; an x-ray's Depth and Anchor; and a fold or
- * pleat arrow's Constant Arrowhead Size.
+ * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
+ * pleat arrow's Constant Arrowhead Size; and a push arrow's Shape.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -419,7 +430,11 @@ export type DiagramMarkStyleOption =
   | 'anchor'
   | 'radius'
   | 'visibility'
-  | 'constant_head';
+  | 'constant_head'
+  | 'shape';
+
+/** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
+export type DiagramPushShapeName = 'straight' | 'fishtail';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
@@ -429,12 +444,13 @@ export type DiagramXRayDepthBucket = '1' | '2' | '3+';
  * on or off; a star filled or an outline; a size or a turn set by the
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
- * to the window's centre (`auto`).
+ * to the window's centre (`auto`); a push arrow's shape.
  */
 export type DiagramMarkStyleValue =
   | 'on'
   | 'off'
   | DiagramStarFillName
+  | DiagramPushShapeName
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket
@@ -773,9 +789,12 @@ export type DiagramView = 'steps' | 'pages';
  * in Header & footer: the toggle, and what the block shows — its model and crease pattern and their
  * sizes, its subtitle, credits and note (since 2026-10-15; until then a byline, `title_block_byline`,
  * on preview builds only), and its band's colour (`title_block_band_color`, since 2026-10-15).
+ * `paper_width` and `paper_height` are a custom paper size's sides, typed (since 2026-12-14).
  */
 export type DiagramPageSetting =
   | 'size'
+  | 'paper_width'
+  | 'paper_height'
   | 'orientation'
   | 'margin'
   | 'layout'
@@ -840,6 +859,9 @@ export type DiagramTitleBlockBand = 'paper' | 'custom';
  * corner or by the drawing; in bold before each caption; or hidden.
  */
 export type DiagramStepNumbersChoice = 'box' | 'ink' | 'caption' | 'hidden';
+
+/** The paper size chosen (`paper_size`, with `size` only): a named size, or `custom` (since 2026-12-14). Never its sides. */
+export type DiagramPaperSizeChoice = 'a4' | 'a5' | 'b5-jis' | 'letter' | 'custom';
 
 /** What Re-pack packed afresh: one flow page (Re-pack Page) or every one (Re-pack All Pages). */
 export type DiagramRepackScope = 'page' | 'all';
@@ -2124,9 +2146,9 @@ export const ANALYTICS_EVENTS = {
   diagramCircleDrawingModeChanged: 'diagram circle drawing mode changed',
   /**
    * The Line tool's Locate line changed in its tool window: a free line, or
-   * Axiom 2's line, which folds one point onto another. Whether the axiom
-   * mode is found; the lines drawn in it are counted by
-   * `diagram annotation added`'s `line_mode`.
+   * an axiom's line (Axiom 2, 3 or 4). Whether the axiom modes are found; the
+   * lines drawn in them are counted by `diagram annotation added`'s
+   * `line_mode`.
    */
   diagramLineModeChanged: 'diagram line mode changed',
   /**

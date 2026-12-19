@@ -102,11 +102,23 @@ export const STORAGE_KEYS = {
    * `white`, an outline. Absent, or anything else, means filled.
    */
   diagramAnnotateStarFill: 'diagram-annotate-star-fill',
+  /**
+   * The colour Annotate's Shade tool lays: a `#rrggbb` string. Absent, or
+   * anything else, means Auto — worked out from the diagram's paper.
+   */
+  diagramAnnotateShadeColor: 'diagram-annotate-shade-color',
+  /**
+   * The shape Annotate's Push Arrow tool lays: `straight`, stretched from
+   * where the drag starts to where it ends. Absent, or anything else, Lang's
+   * fishtail.
+   */
+  diagramAnnotatePushShape: 'diagram-annotate-push-shape',
   diagramAnnotateCircleMode: 'diagram-annotate-circle-mode',
   /**
-   * How the Line tool locates its line: `free`, by its two ends, or `axiom-2`,
-   * the line that folds one point onto another. Absent, or anything else, a
-   * free line.
+   * How the Line tool locates its line: `free`, by its two ends, or by an
+   * axiom's picks — `axiom-2`, one point onto another; `axiom-3`, one edge or
+   * crease onto another; `axiom-4`, through a point, perpendicular to an edge
+   * or crease. Absent, or anything else, a free line.
    */
   diagramAnnotateLineMode: 'diagram-annotate-line-mode',
   /**

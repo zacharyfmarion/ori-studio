@@ -30,7 +30,8 @@
  *   petal's hinge and the two kite creases its sides fold in along, a
  *   squash's crease on each layer and its spine, a swivel's creases meeting
  *   at its vertex — each in its own line. Their arrows, and a squash's
- *   push, are the engine's.
+ *   push, are the engine's (owner, 2026-12-16: a squash keeps its push
+ *   beside its arrow).
  * - **A pinch, or a precrease of a segment of its line,** draws its crease
  *   as the engine does, and the rest of its line across the paper it folds
  *   dotted ({@link uncreasedStretches}): the fold is made across the paper
@@ -38,6 +39,21 @@
  * - **A collapse** — a crease pattern imported folded — has no picture of
  *   the engine's: it draws every crease it folds the same way, each mountain
  *   and valley in its own line, and no arrow ({@link collapseAction}).
+ * - **An open or a closed sink** draws its push and tones the paper it
+ *   pushes in, as Kato's and Kamiya's diagrams do (`sunkArea`), and nothing
+ *   else (owner, 2026-12-16): the tone's edge is where it sinks, so no line,
+ *   and the push says the move, so no fold arrow. An unsink, pulled rather
+ *   than pushed, keeps the engine's picture.
+ * - **A reverse fold,** inside or outside, draws its line and its fold
+ *   arrow, and no push, as Kamiya's key and his diagrams draw one (owner,
+ *   2026-12-16: "follow how kamiya does it"): the arrow says the move. One
+ *   the engine gives no fold arrow keeps its push, so that no step is left
+ *   without one.
+ *
+ * A sink's push is the Solid Arrow (`solidPush`), as Kamiya pushes a sink
+ * with his solid "push paper in" (owner, 2026-12-17: the Solid Arrow tool's
+ * own arrow, not a look of the push arrow's); any other push is Lang's
+ * fishtail, as the Fold pane and Annotate's tool draw it.
  *
  * Anything else keeps the engine's picture. Every point is in the scene
  * frame of the state the step folds from — the picture's, before it is
@@ -70,6 +86,7 @@ import {
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
 import { entirelyPrecreased } from './foldCreaseCoverage';
+import { sunkArea, type FoldSunkArea } from './foldSunkArea';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
 export interface FoldStepRing {
@@ -90,6 +107,13 @@ export interface FoldStepAction extends FoldActionGeometry {
    * other step.
    */
   uncreased?: readonly { from: Point; to: Point }[];
+  /**
+   * An open or a closed sink's pushed-in paper, toned on its picture
+   * ({@link sunkArea}). In the scene frame; none for any other step.
+   */
+  sunk?: FoldSunkArea;
+  /** Its push drawn as the Solid Arrow, as a sink's is; unsaid, as Lang's fishtail push arrow. */
+  solidPush?: true;
 }
 
 /** What a step's marks are placed by: its stored operation, and the states either side of it. */
@@ -188,6 +212,29 @@ export function foldStepAction(
   if (op.kind === 'precrease' && op.extent?.kind === 'pinch') {
     const uncreased = uncreasedStretches(action, parent);
     if (uncreased.length > 0) placed = { ...placed, uncreased };
+  }
+  // A sink: its push, solid, and its pushed-in paper toned. A sink the engine gives no push keeps its picture, so
+  // that no step is left without marks.
+  if ((op.kind === 'open-sink' || op.kind === 'closed-sink') && action.push) {
+    const sunk = sunkArea(action, parent);
+    placed = {
+      ...placed,
+      line: null,
+      spans: [],
+      grip: null,
+      solidPush: true,
+      ...(sunk ? { sunk } : {}),
+    };
+  }
+  // A reverse fold: its line and its fold arrow, which says the move, and no push. One with no fold arrow keeps
+  // its push.
+  if (
+    (op.kind === 'inside-reverse' || op.kind === 'outside-reverse') &&
+    placed.grip &&
+    placed.push
+  ) {
+    const { push: _saidByTheArrow, ...rest } = placed;
+    placed = rest;
   }
   return placed;
 }

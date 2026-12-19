@@ -119,7 +119,8 @@ export function diagramInModel(model: StepDiagramModel, frame: PrecreaseFrame): 
         });
         break;
       case 'push-arrow':
-        primitives.push({ kind: 'push-arrow', from: map(primitive.from), to: map(primitive.to) });
+        // Its ends mapped, its look (a fishtail, or the straight arrow) kept.
+        primitives.push({ ...primitive, from: map(primitive.from), to: map(primitive.to) });
         break;
       case 'pleat-arrow':
         // Its ends mapped; its Zs stay on their side of the paper, so a map

@@ -402,9 +402,10 @@ describe('step and document fields', () => {
 describe('page setup', () => {
   it('clamps every field to its range and keeps the rest', () => {
     const { diagram } = diagramWith(0);
-    const next = setPageSetup(diagram, { columns: 9, rows: 0, marginMm: -4, stepsPerPage: 40 });
+    const next = setPageSetup(diagram, { columns: 30, rows: 0, marginMm: -4, stepsPerPage: 40 });
     expect(next.page).toMatchObject({
-      columns: 5,
+      // As many as the widest custom sheet offers: the Page pane offers what the sheet does (`gridLimits`).
+      columns: 23,
       rows: 1,
       marginMm: 0,
       size: 'a4',
@@ -417,6 +418,29 @@ describe('page setup', () => {
     expect(setPageSetup(diagram, { stepsPerPage: 30 }).page.stepsPerPage).toBe(30);
     // Each is its own: the grid's columns leave the flow's steps per page as they were.
     expect(setPageSetup(diagram, { columns: 4 }).page.stepsPerPage).toBe(9);
+  });
+
+  it('takes one column, and a custom size held to its range (diagram-custom-paper-and-one-column.md)', () => {
+    const { diagram } = diagramWith(0);
+    expect(setPageSetup(diagram, { layout: 'grid', columns: 1 }).page.columns).toBe(1);
+    expect(setPageSetup(diagram, { columns: 0 }).page.columns).toBe(1);
+    const custom = setPageSetup(diagram, {
+      size: 'custom',
+      customSize: { widthMm: 40, heightMm: 1500 },
+    });
+    expect(custom.page).toMatchObject({
+      size: 'custom',
+      customSize: { widthMm: 100, heightMm: 1000 },
+    });
+    // A side typed is an edit; the same sides again are none.
+    const typed = setPageSetup(custom, { customSize: { widthMm: 180, heightMm: 250 } });
+    expect(typed).not.toBe(custom);
+    expect(setPageSetup(typed, { customSize: { widthMm: 180, heightMm: 250 } })).toBe(typed);
+    // A new diagram's: A4's sides, under A4.
+    expect(DEFAULT_PAGE_SETUP).toMatchObject({
+      size: 'a4',
+      customSize: { widthMm: 210, heightMm: 297 },
+    });
   });
 
   it('starts a new diagram in the flow layout', () => {

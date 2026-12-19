@@ -320,6 +320,69 @@ describe('DiagramLayersPanel', () => {
     expect(host!.querySelector('button[aria-label="Color"]')).toBeNull();
   });
 
+  it('recolours a selected shade in its Color well: a colour picked by hand, changed where it is, or Auto from the reset, each pick one undo step and counted', () => {
+    tracked.trackDiagramAnnotationRecolored.mockClear();
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        {
+          id: 'sh-1',
+          kind: 'shade',
+          from: [0.1, 0.1],
+          to: [0.1, 0.1],
+          points: [
+            [0.1, 0.1],
+            [0.5, 0.15],
+            [0.3, 0.5],
+          ],
+        },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    act(() => row('Shade').click());
+    const well = () => host!.querySelector<HTMLButtonElement>('button[aria-label^="Color:"]')!;
+    const reset = () =>
+      host!.querySelector<HTMLButtonElement>('button[aria-label="Reset Color to default"]');
+    const shade = () =>
+      stepsIn(state().diagram!)[0]!.annotations.find(
+        (annotation) => annotation.id === 'sh-1'
+      ) as KnownDiagramAnnotation;
+    expect(well().getAttribute('aria-label')).toBe('Color: Auto');
+    expect(reset()).toBeNull();
+    const picker = host!.querySelector<HTMLInputElement>('input[type="color"]')!;
+    picker.showPicker = () => undefined;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    const move = (value: string) =>
+      act(() => {
+        setter.call(picker, value);
+        picker.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const past = state().diagramHistory.past.length;
+    act(() => well().click());
+    move('#c0d8ff');
+    move('#a0b8ef');
+    expect(shade().color).toBe('#a0b8ef');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change color');
+    expect(well().textContent).toBe('#a0b8ef');
+    // Picked again: the picker opens on the colour it has, and changes it where it is.
+    act(() => well().click());
+    expect(picker.value).toBe('#a0b8ef');
+    move('#405060');
+    expect(shade().color).toBe('#405060');
+    expect(state().diagramHistory.past).toHaveLength(past + 2);
+    // The reset before the well: Auto again.
+    act(() => reset()!.click());
+    expect(shade()).not.toHaveProperty('color');
+    expect(state().diagramHistory.past).toHaveLength(past + 3);
+    expect(tracked.trackDiagramAnnotationRecolored.mock.calls).toEqual([
+      ['shade', 'custom'],
+      ['shade', 'custom'],
+      ['shade', 'auto'],
+    ]);
+  });
+
   it('styles a selected label with Color, Bold, Halo and Size, each one undo step and counted; a callout has none of them (17b)', () => {
     Element.prototype.hasPointerCapture ??= () => false;
     Element.prototype.releasePointerCapture ??= () => undefined;
@@ -635,6 +698,59 @@ describe('DiagramLayersPanel', () => {
     // A push arrow's head is its outline, sized with it: no such switch.
     act(() => row('Push Arrow').click());
     expect(toggle()).toBeNull();
+  });
+
+  it('draws a push arrow as Lang’s fishtail or the straight arrow with Shape — straight on one saved before, which draws as it did — each choice one undo step', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'w-1', kind: 'push-arrow', from: [0.1, 0.8], to: [0.4, 0.8] },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    const shape = (name: string) =>
+      [
+        ...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Shape"] button'),
+      ].find((option) => option.textContent?.trim() === name);
+    const push = () =>
+      annotations().find((annotation) => annotation.id === 'w-1') as Record<string, unknown>;
+    act(() => row('Push Arrow').click());
+    expect(shape('Straight')!.getAttribute('aria-pressed')).toBe('true');
+    // No Solid: a sink is pushed with a Solid Arrow, which is no push arrow.
+    expect(shape('Solid')).toBeUndefined();
+    // Each option drawn as the push it lays, and the list's glyph the push's own shape.
+    const glyphShape = (element: Element) =>
+      element.querySelector('[data-glyph-shape]')!.getAttribute('data-glyph-shape');
+    expect(glyphShape(shape('Straight')!)).toBe('straight');
+    expect(glyphShape(shape('Fishtail')!)).toBe('fishtail');
+    expect(glyphShape(row('Push Arrow'))).toBe('straight');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => shape('Fishtail')!.click());
+    expect(push().look).toBe('fishtail');
+    expect(glyphShape(row('Push Arrow'))).toBe('fishtail');
+    // Its tip kept, its tail laid its own length behind it, the way it pointed.
+    expect(push().to).toEqual([0.4, 0.8]);
+    expect((push().from as number[])[1]).toBeCloseTo(0.8, 12);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change push arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'push_arrow',
+      'shape',
+      'fishtail'
+    );
+    act(() => shape('Straight')!.click());
+    expect('look' in push()).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'push_arrow',
+      'shape',
+      'straight'
+    );
+    expect(state().diagramHistory.past).toHaveLength(past + 2);
+    // Every other mark has no such choice.
+    act(() => row('Valley Fold Arrow').click());
+    expect(shape('Fishtail')).toBeUndefined();
   });
 
   describe('equal divisions (Revision 2)', () => {

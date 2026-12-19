@@ -16,6 +16,7 @@ import type {
   DiagramSheet,
   HiddenStretches,
   PathArrowFold,
+  PushArrowLook,
   WhiteArrowTail,
 } from './stepDiagramGeometry';
 
@@ -148,11 +149,19 @@ export type StepDiagramPrimitive =
       constantHead?: true;
     }
   /**
-   * Push here — a squash, a sink, a reverse fold's push: a straight hollow
-   * arrow with a cleft tail, from `from` to its tip at `to`. Its width is the
+   * Push here — a squash, a sink, a reverse fold's push — at `to`. With a
+   * `look`, a glyph of a fixed print size pointing the way `from` → `to`
+   * runs, its tip stood off `to`: Lang's hollow fishtail (`pushArrowShape`);
+   * without one, the hollow straight arrow with a cleft tail, from `from` to
+   * its tip on `to`, that every push was before the choice. Its size is the
    * drawing's.
    */
-  | { kind: 'push-arrow'; from: readonly [number, number]; to: readonly [number, number] }
+  | {
+      kind: 'push-arrow';
+      from: readonly [number, number];
+      to: readonly [number, number];
+      look?: PushArrowLook;
+    }
   /**
    * Crimp or pleat here (Phase 15c): a straight arrow from `from` to its tip
    * at `to`, its shaft a lightning bolt with `kinks` Zs, which step to the

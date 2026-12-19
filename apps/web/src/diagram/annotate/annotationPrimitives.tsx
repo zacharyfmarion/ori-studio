@@ -155,6 +155,8 @@ import {
   labelHalfWidth,
   pathCubics,
   pathLength,
+  shadeCorners,
+  MIN_SHADE_CORNERS,
   straightPath,
   type CalloutShape,
   type CloseUpShape,
@@ -168,7 +170,9 @@ import { ANNOTATION_INK_MM } from './canvasInk';
 import { hiddenArcs, hiddenStretches } from './behindFlaps';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
-import type { PictureLayers } from './pictureGeometry';
+import { PICTURE_POINT_EPSILON, type PictureLayers } from './pictureGeometry';
+import { shadedColor, shadePaint, type ShadePaint } from './shadeColor';
+import { shadeOutline, type InkedLine } from './shadeOutline';
 
 /** Where a label's baseline sits below its point, in ems: a capital's middle on the point. A callout's words sit so on its box's middle. */
 export const LABEL_BASELINE = 0.36;
@@ -282,6 +286,14 @@ export interface AnnotationArea {
   ink: string;
 }
 
+/** A shade as drawn: its outline in the drawing's px ({@link shadeOutline}), and what it is painted with ({@link shadePaint}). */
+export interface AnnotationShade {
+  id: string;
+  /** Its corners, each edge a line is drawn along out to that line's far side. */
+  points: [number, number][];
+  paint: ShadePaint;
+}
+
 /** An x-ray's window as drawn, in CSS px (Revision 3): where a surface paints its inside, and its rim. */
 export interface AnnotationXRay {
   id: string;
@@ -345,6 +357,7 @@ export type CompiledAnnotation =
   | { kind: 'zoom'; outline: DiagramZoomOutline }
   | { kind: 'area'; outline: AreaOutline }
   | { kind: 'x-ray'; outline: DiagramZoomOutline }
+  | { kind: 'shade'; corners: readonly PicturePoint[]; color?: string }
   | { kind: 'mark'; primitive: AnnotationPrimitive };
 
 /** A label's options as it is compiled (17b): each only as it is set. */
@@ -361,6 +374,8 @@ export interface AnnotationDrawing {
   /** The frame, in CSS px: where the drawing's picture is. */
   width: number;
   height: number;
+  /** Under everything else — the shapes, the lines and every mark: a shade's tone. */
+  shades: AnnotationShade[];
   /** Under the lines and every mark (Revision 3, R3-11d B): an oval's or a rectangle's outline. */
   areas: AnnotationArea[];
   lines: AnnotationLine[];
@@ -417,6 +432,13 @@ function perSeenStyle<T>(make: (seen: PaperStyle) => T): (seen: PaperStyle) => T
 /** The style's arrow ink: what a solid line with no colour of its own is drawn in (17a). */
 export function annotationInkColor(style: DiagramStyle): string {
   return seenStyle(style).arrows.color;
+}
+
+/** The tones a shade in Auto lays on the style's paper, on its front and on its back: Auto's swatch. */
+export function autoShadeTones(style: DiagramStyle): { front: string; back: string } {
+  const { paper } = seenStyle(style);
+  const paint = shadePaint(undefined, paper);
+  return { front: shadedColor(paper.front, paint), back: shadedColor(paper.back, paint) };
 }
 
 /**
@@ -558,7 +580,15 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       };
     }
     case 'push-arrow':
-      return { kind: 'mark', primitive: { kind: 'push-arrow', from: up(from), to: up(to) } };
+      return {
+        kind: 'mark',
+        primitive: {
+          kind: 'push-arrow',
+          from: up(from),
+          to: up(to),
+          ...(annotation.look ? { look: annotation.look } : {}),
+        },
+      };
     case 'pleat-arrow':
       // Its Zs' side is the picture's, which the y-up sheet and the drawing's
       // y-down page both keep: flipped twice.
@@ -688,6 +718,16 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
     // A window cut into the picture (Revision 3): a circle, as Enlarge's is.
     case 'x-ray':
       return { kind: 'x-ray', outline: zoomOutlineOf(annotation) };
+    // A tone over the area its corners close: none with too few to close one.
+    case 'shade': {
+      const corners = shadeCorners(annotation);
+      if (corners.length < MIN_SHADE_CORNERS) return null;
+      return {
+        kind: 'shade',
+        corners,
+        ...(annotation.color !== undefined ? { color: annotation.color } : {}),
+      };
+    }
   }
 }
 
@@ -817,6 +857,7 @@ export function annotationDrawing(
   const primitiveIds: string[] = [];
   const closeUps: AnnotationCloseUp[] = [];
   const zoomAreas: AnnotationZoomArea[] = [];
+  const shades: AnnotationShade[] = [];
   const areas: AnnotationArea[] = [];
   const xRays: AnnotationXRay[] = [];
   // An x-ray's rim (R3-15b (ii)): 1.5 × the edges' pen, in its ink.
@@ -995,6 +1036,14 @@ export function annotationDrawing(
         });
         break;
       }
+      case 'shade':
+        // Its colour, or Auto from the paper's two faces: the same on every surface for a style.
+        shades.push({
+          id: annotation.id,
+          points: compiled.corners.map(at),
+          paint: shadePaint(compiled.color, seen.paper),
+        });
+        break;
       case 'x-ray': {
         const { centre, radius } = compiled.outline;
         xRays.push({
@@ -1012,6 +1061,22 @@ export function annotationDrawing(
         break;
     }
   }
+  // A shade sits behind the lines drawn along its edges, out to their far side, not to their middle (Zach, 2026-12-15).
+  if (shades.length > 0) {
+    const inked: InkedLine[] = [...lines];
+    for (const primitive of primitives) {
+      if (primitive.kind !== 'line') continue;
+      const [from, to] = [project(primitive.from), project(primitive.to)];
+      inked.push({
+        a: [from.x, from.y],
+        b: [to.x, to.y],
+        halfWidth:
+          strokeAttributes(primitive.style, ink, project.dashScale, project.pens).strokeWidth / 2,
+      });
+    }
+    for (const shade of shades)
+      shade.points = shadeOutline(shade.points, inked, PICTURE_POINT_EPSILON * framePx);
+  }
   const sheet = {
     width: frame.width,
     height: frame.height,
@@ -1027,6 +1092,7 @@ export function annotationDrawing(
   return {
     width: frame.width * framePx,
     height: frame.height * framePx,
+    shades,
     areas,
     lines,
     primitives,
@@ -1190,6 +1256,8 @@ export function annotationReach(
       take(line.b[0], line.b[1], linePen / 2);
     }
   }
+  // A shade, to its outline: it has no pen.
+  for (const { points } of drawing.shades) for (const [x, y] of points) take(x, y, 0);
   // An oval or a rectangle (Revision 3), its outline and half its pen round
   // it, exactly: an ellipse's turned extents, a mitred rectangle's corners.
   for (const { outline, pen } of drawing.areas) {
@@ -1395,6 +1463,37 @@ export function zoomAreaElement(area: AnnotationZoomArea): ReactNode {
 }
 
 /**
+ * One shade as SVG: a `<polygon>` through its corners, filled with its
+ * paint's colour at its opacity, no outline — the fill every surface paints
+ * alike, the PDF too.
+ */
+export function shadeElement(shade: AnnotationShade): ReactNode {
+  return (
+    <polygon
+      key={shade.id}
+      points={shade.points.map(([x, y]) => `${round(x)},${round(y)}`).join(' ')}
+      fill={shade.paint.color}
+      fillOpacity={shade.paint.opacity}
+      stroke="none"
+    />
+  );
+}
+
+/**
+ * The shades, as React: painted first, under the ovals and rectangles, the
+ * step's lines and every mark, so all of them read over the tone. `wrap`
+ * puts each in a group of the caller's, by its annotation's id.
+ */
+export function annotationShades(
+  drawing: AnnotationDrawing,
+  wrap?: (shape: ReactNode, annotationId: string) => ReactNode
+): ReactNode {
+  return drawing.shades.map((shade) =>
+    wrap ? wrap(shadeElement(shade), shade.id) : shadeElement(shade)
+  );
+}
+
+/**
  * One oval or rectangle as SVG (Revision 3): an `<ellipse>`, or a `<rect>`
  * whose corners are mitred square whatever join the caller wraps it in
  * (R3-11b A), turned with it, in its pen and ink, nothing filled.
@@ -1483,8 +1582,9 @@ export function annotationMarks(
 }
 
 /**
- * The drawing as a paper scene: its ovals and rectangles as one markup item
- * under everything (Revision 3, R3-11d B), its lines as lines, its marks and
+ * The drawing as a paper scene: its shades as one markup item under
+ * everything, then its ovals and rectangles as one (Revision 3, R3-11d B),
+ * its lines as lines, its marks and
  * labels as one markup item over them. Its fraction digits are set in Noto
  * Sans, as a References step's letters are on a page. Null when it draws
  * nothing.
@@ -1504,9 +1604,11 @@ export function annotationScene(drawing: AnnotationDrawing): PaperScene | null {
     `font-family="${uploadTextFamily('latin')}"`
   );
   const bounds = { minX: 0, minY: 0, maxX: drawing.width, maxY: drawing.height };
-  // Most steps have no areas, and a render of none is no markup.
+  // Most steps have no shades or areas, and a render of none is no markup.
+  const shades = drawing.shades.length > 0 ? renderToStaticMarkup(annotationShades(drawing)) : '';
   const areas = drawing.areas.length > 0 ? renderToStaticMarkup(annotationAreas(drawing)) : '';
   const items: PaperItem[] = [];
+  if (shades !== '') items.push({ kind: 'markup', svg: shades, bounds, hidden: false });
   if (areas !== '') items.push({ kind: 'markup', svg: areas, bounds, hidden: false });
   items.push(...lines);
   if (svg !== '') items.push({ kind: 'markup', svg, bounds, hidden: false });
