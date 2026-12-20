@@ -31,7 +31,10 @@ import {
   ARROW_BEND,
   MAX_PATH_NODES,
   arrowApex,
+  arrowShape,
   defaultBend,
+  flipAnnotationArc,
+  hookedArrowCubics,
   pathCubics,
   type PicturePoint,
 } from './annotationModel';
@@ -204,6 +207,64 @@ describe('Reset', () => {
       ],
     };
     expect(resetPath(loop, SQUARE)).toBe(loop);
+  });
+});
+
+describe('a hooked arrow in Edit Path', () => {
+  const hooked: KnownDiagramAnnotation = {
+    id: 'h',
+    kind: 'valley-arrow',
+    from: [0.2, 0.5],
+    to: [0.5, 0.5],
+    bend: 0.2,
+    hook: true,
+  };
+  const edge: KnownDiagramAnnotation = { ...hooked, kind: 'mountain-arrow' };
+
+  it('shows its hook’s nodes: a valley fold’s loop two, a mountain fold’s U three, its top smooth', () => {
+    const [loop] = hookedArrowCubics(hooked)!;
+    expect(pathNodesOf(hooked)).toEqual([
+      { at: [0.2, 0.5], out: [...loop![1]] },
+      { at: [0.5, 0.5], in: [...loop![2]] },
+    ]);
+    const [out, back] = hookedArrowCubics(edge)!;
+    const nodes = pathNodesOf(edge)!;
+    expect(nodes).toEqual([
+      { at: [0.2, 0.5], out: [...out![1]] },
+      { at: [...out![3]], in: [...out![2]], out: [...back![1]] },
+      { at: [0.5, 0.5], in: [...back![2]] },
+    ]);
+    expect(inLine(nodes[1]!)).toBe(true);
+    // Not shaped yet: the nodes it shows, as an arc's are.
+    expect(pathRepresentation(hooked)).toEqual({ shaped: false, nodes: 2 });
+    expect(pathRepresentation(edge)).toEqual({ shaped: false, nodes: 3 });
+  });
+
+  it('bakes its hook into its path on the first edit, drawing the same curve, its hook and its side kept', () => {
+    for (const arrow of [hooked, edge]) {
+      const shaped = arcToPath(arrow);
+      expect(shaped).toMatchObject({ hook: true, bend: 0.2 });
+      expect(pathCubics(shaped.path!)).toEqual(hookedArrowCubics(arrow));
+    }
+    const moved = movePathNode(hooked, 1, [0.55, 0.45]);
+    expect(moved).toMatchObject({ hook: true, bend: 0.2, to: [0.55, 0.45] });
+    expect(moved.path![0]).toEqual(pathNodesOf(hooked)![0]);
+    expect(pathRepresentation(moved)).toEqual({ shaped: true, nodes: 2 });
+  });
+
+  it('is hooked again by Reset Shape, to the side it kept, between its ends as they are now', () => {
+    const moved = movePathNode(hooked, 1, [0.55, 0.45]);
+    expect(canResetPath(moved)).toBe(true);
+    expect(resetPath(moved, SQUARE)).toEqual({ ...hooked, to: [0.55, 0.45] });
+    // Flipped since it was shaped, it hooks to the other side.
+    expect(arrowShape(resetPath(flipAnnotationArc(moved), SQUARE))).toEqual({
+      kind: 'hook',
+      side: -1,
+      look: 'loop',
+    });
+    const edgeMoved = movePathNode(edge, 1, [0.35, 0.3]);
+    expect(edgeMoved.path).toHaveLength(3);
+    expect(resetPath(edgeMoved, SQUARE)).toEqual(edge);
   });
 });
 

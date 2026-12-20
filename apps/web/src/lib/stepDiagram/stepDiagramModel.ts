@@ -16,6 +16,7 @@ import type {
   DiagramSheet,
   HiddenStretches,
   PathArrowFold,
+  PathArrowHook,
   PushArrowLook,
   WhiteArrowTail,
 } from './stepDiagramGeometry';
@@ -139,6 +140,11 @@ export type StepDiagramPrimitive =
    * derived from the path where it is drawn (`pathArrowGeometry`) unless it
    * was shaped by hand, when `back` is its own path, from the tip. Its head
    * and return are the drawing's size, as the arc arrows' are.
+   *
+   * A hooked fold arrow (`hook`) is drawn along its hook, worked out from its
+   * ends where the drawing's ink is known (`pathArrowPath`), so its loop is
+   * the drawing's size too; its `path` is that hook as the Annotate canvas
+   * draws it, for a reader that does not work it out again.
    */
   | {
       kind: 'path-arrow';
@@ -147,6 +153,7 @@ export type StepDiagramPrimitive =
       back?: readonly DiagramCubic[];
       hidden?: HiddenStretches;
       constantHead?: true;
+      hook?: PathArrowHook;
     }
   /**
    * Push here — a squash, a sink, a reverse fold's push — at `to`. With a

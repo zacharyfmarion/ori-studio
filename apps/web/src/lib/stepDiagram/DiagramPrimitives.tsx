@@ -27,6 +27,7 @@ import {
   oneWayArrowDrawn,
   paperRingPoints,
   pathArrowDrawn,
+  pathArrowPath,
   pathPieces,
   pleatArrowDrawn,
   polygonPathData,
@@ -784,9 +785,11 @@ function diagramPrimitiveShape(
       });
     }
     case 'path-arrow': {
-      // The arc arrows' rules, along a path: see `pathArrowGeometry`.
+      // The arc arrows' rules, along a path: see `pathArrowGeometry`. A hooked
+      // arrow's is its hook at this drawing's ink (`pathArrowPath`).
+      const path = pathArrowPath(primitive, project);
       const arrow = pathArrowDrawn(
-        primitive.path,
+        path,
         primitive.fold,
         project,
         context.marks,
@@ -797,7 +800,7 @@ function diagramPrimitiveShape(
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted, measured along the
       // path it was shaped as; the return takes them from its other end.
-      const whole = primitive.hidden?.length ? projectedPathLength(primitive.path, project) : 0;
+      const whole = primitive.hidden?.length ? projectedPathLength(path, project) : 0;
       const shaft = arrow.shaft
         ? pathPieces(arrow.shaft, whole, primitive.hidden).map(({ path, hidden, length }) => ({
             d: cubicPathData(path),

@@ -19,6 +19,7 @@ import {
   halfArrowheadCorners,
   oneWayArrowDrawn,
   pathArrowDrawn,
+  pathArrowPath,
   pleatArrowDrawn,
   polylineMitres,
   pushArrowDrawn,
@@ -149,8 +150,9 @@ export function markReach(
       break;
     }
     case 'path-arrow': {
+      // A hooked arrow's loop as drawn: its hook at this drawing's ink.
       const arrow = pathArrowDrawn(
-        primitive.path,
+        pathArrowPath(primitive, project),
         primitive.fold,
         project,
         marks,

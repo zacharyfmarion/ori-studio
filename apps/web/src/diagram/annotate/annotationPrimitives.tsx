@@ -13,7 +13,8 @@
  * - A fold arrow, a push, a white arrow, the turn-over and rotate glyphs are
  *   step-diagram primitives drawn by `diagramShapes`, in the style's arrow
  *   ink, with no paper to clip to: an annotation is the author's own mark,
- *   one ink wherever it lies.
+ *   one ink wherever it lies. A hooked fold arrow is a path arrow whose hook
+ *   is worked out where it is drawn, at that drawing's ink, as a head's size is.
  * - A circle is References' ring round a point (`point`, highlight), in the
  *   annotation pen — three quarters of the style's arrow pen, in its ink
  *   (decision 7) — so an arrow that lands on it stops at its rim, as
@@ -150,6 +151,7 @@ import {
   DEFAULT_WHITE_ARROW,
   glyphAngleOf,
   glyphScaleOf,
+  hookedArrowCubics,
   isArrowKind,
   LABEL_SIZE,
   labelHalfWidth,
@@ -561,6 +563,24 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
             path: cubics(shape.path),
             fold: PATH_FOLD[annotation.kind],
             ...back,
+            ...constantHeadOf(annotation),
+          },
+        };
+      }
+      if (shape.kind === 'hook') {
+        // Drawn along its hook, worked out from its ends where the drawing's ink
+        // is known (`pathArrowPath`): its path is the hook as the canvas draws it,
+        // for a reader that does not work it out. One whose ends meet draws nothing.
+        const hook = hookedArrowCubics(annotation);
+        if (!hook) return null;
+        return {
+          kind: 'mark',
+          primitive: {
+            kind: 'path-arrow',
+            path: hook.map(([a, b, c, d]) => [up(a), up(b), up(c), up(d)] as const),
+            fold: PATH_FOLD[annotation.kind],
+            // Its side unchanged: the page's left of its travel is the left with y up, as `up` turns it.
+            hook: { from: up(from), to: up(to), side: shape.side, look: shape.look },
             ...constantHeadOf(annotation),
           },
         };

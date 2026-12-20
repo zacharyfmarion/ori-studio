@@ -2,10 +2,11 @@
  * A fold arrow or a white arrow shaped by hand (Edit Path, decision 3): the
  * edits its nodes, handles and segments take, as data.
  *
- * A fold arrow never shaped is an exact arc (`bend`, decision 2). The first
- * edit makes it a path that draws the same curve ({@link arcToPath}), and
- * Reset makes it an arc again ({@link resetPath}). A white arrow is always a
- * path, laid straight, and Reset lays it straight again. Every edit takes the
+ * A fold arrow never shaped is an exact arc (`bend`, decision 2), or a hook.
+ * The first edit makes it a path that draws the same curve
+ * ({@link arcToPath}), and Reset makes it an arc again, or a hook
+ * ({@link resetPath}). A white arrow is always a path, laid straight, and
+ * Reset lays it straight again. Every edit takes the
  * arrow, arc or path, and returns it edited, every point within reach; node
  * and segment numbers count along the path as {@link pathNodesOf} gives it,
  * tail first — for a fold-and-unfold arrow on through the tip and along its
@@ -17,13 +18,7 @@
  *
  * Pure: no DOM, no store, no React.
  */
-import {
-  cubicPoint,
-  flattenPath,
-  nearestOnPath,
-  pathChordArea,
-  splitCubic,
-} from '../../lib/cubicBezier';
+import { cubicPoint, flattenPath, nearestOnPath, splitCubic } from '../../lib/cubicBezier';
 import type { DiagramPathNode, KnownDiagramAnnotation } from '../document/diagramDocument';
 import {
   ARROW_BEND,
@@ -35,10 +30,12 @@ import {
   cleanPath,
   defaultBend,
   handleWithinReach,
+  hookedArrowCubics,
   isAlwaysPath,
   isStraightPath,
   movePathNodeTo,
   pathCubics,
+  pathSide,
   straightPath,
   withPath,
   withinReach,
@@ -193,8 +190,10 @@ export function constrainHandleAngle(node: PicturePoint, handle: PicturePoint): 
  * θ = 4·atan(2|bend|) cut into ⌈θ / 90°⌉ equal cubics, each node's handles
  * along the circle's tangent, (4/3)·tan(θ / 4n)·r long — within a micron of
  * the arc on a 15 mm arrow at its default bend, and a few on a half circle.
- * Every node smooth, the ends exactly the arrow's. The arrow as it was when
- * it is already a path, or not a fold arrow.
+ * Every node smooth, the ends exactly the arrow's. A hooked arrow's hook as
+ * the Annotate canvas draws it, exactly ({@link hookNodes}): it keeps `hook`
+ * and its bend, so Reset Shape hooks it again. The arrow as it was when it is
+ * already a path, or not a fold arrow.
  */
 export function arcToPath(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   if (!canBeShaped(annotation.kind)) return annotation;
@@ -203,8 +202,35 @@ export function arcToPath(annotation: KnownDiagramAnnotation): KnownDiagramAnnot
   // A white arrow has no arc: one without its path is the straight one it was laid as.
   if (isAlwaysPath(annotation.kind))
     return withPath(annotation, straightPath(annotation.from, annotation.to));
-  const nodes = arcNodes(annotation.from, annotation.to, shape.bend);
+  const nodes =
+    shape.kind === 'hook'
+      ? hookNodes(annotation)
+      : arcNodes(annotation.from, annotation.to, shape.bend);
   return withPath(annotation, cleanPath(nodes) ?? nodes);
+}
+
+/**
+ * A hooked arrow's hook as nodes that draw it exactly, at the Annotate
+ * canvas's ink: a node at each end of each of its cubics, carrying their
+ * handles — a valley fold's loop two nodes, the tail's handle and the tip's;
+ * a mountain fold's U three, its top carrying both its handles, which lie on
+ * one line through it, so it is smooth. Its two ends alone when they meet.
+ */
+function hookNodes(annotation: KnownDiagramAnnotation): DiagramPathNode[] {
+  const { from, to } = annotation;
+  const cubics = hookedArrowCubics(annotation);
+  if (!cubics?.length) return [{ at: [...from] }, { at: [...to] }];
+  const point = ([x, y]: readonly [number, number]): PicturePoint => [x, y];
+  return [
+    // The ends exactly the arrow's.
+    { at: [...from], out: point(cubics[0]![1]) },
+    ...cubics.slice(1).map((cubic, index) => ({
+      at: point(cubic[0]),
+      in: point(cubics[index]![2]),
+      out: point(cubic[1]),
+    })),
+    { at: [...to], in: point(cubics[cubics.length - 1]![2]) },
+  ];
 }
 
 function arcNodes(from: PicturePoint, to: PicturePoint, bend: number): DiagramPathNode[] {
@@ -248,9 +274,10 @@ function arcNodes(from: PicturePoint, to: PicturePoint, bend: number): DiagramPa
  * A shaped arrow made an arc again (Reset): References' 60° arc between its
  * ends, bulging the side the path lies on of its chord — away from the
  * frame's middle, as a new arrow does, for a path that lies on neither. A
- * white arrow, which has no arc, is laid straight between its ends again. One
- * whose ends lie closer than the shortest arrow (a loop) has no arc to go back
- * to that could be drawn or pressed, and stays.
+ * hooked arrow is hooked again, to the side it kept. A white arrow, which has
+ * no arc, is laid straight between its ends again. One whose ends lie closer
+ * than the shortest arrow (a loop) has no arc to go back to that could be
+ * drawn or pressed, and stays.
  */
 export function resetPath(
   annotation: KnownDiagramAnnotation,
@@ -261,13 +288,11 @@ export function resetPath(
   if (!path || !canResetPath(annotation)) return annotation;
   const { from, to } = annotation;
   if (isAlwaysPath(annotation.kind)) return withPath(annotation, straightPath(from, to));
-  const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const area = pathChordArea(flattenPath(pathCubics(path), chord * 1e-4));
+  // Its hook and its side are kept beside its path (`withPath`).
+  if (arrowShape(arc).kind === 'hook') return arc;
   // A path on the left of its travel as the page shows it bulges as a positive bend does (`arrowApex`).
-  const bend =
-    Math.abs(area) > 1e-6 * chord * chord
-      ? Math.sign(area) * ARROW_BEND
-      : defaultBend(from, to, frame);
+  const side = pathSide(path);
+  const bend = side !== 0 ? side * ARROW_BEND : defaultBend(from, to, frame);
   return { ...arc, bend };
 }
 

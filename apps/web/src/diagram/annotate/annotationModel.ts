@@ -10,8 +10,9 @@
  * Pure: no DOM, no store, no React.
  */
 import type { CircleDrawingMode } from './circleDrawing';
+import type { DiagramFoldArrowShape } from './foldArrowShape';
 import { pushLookFor, type DiagramPushShape } from './pushShape';
-import { flattenPath, type Cubic } from '../../lib/cubicBezier';
+import { flattenPath, pathChordArea, type Cubic } from '../../lib/cubicBezier';
 import { snapAngle, TRANSFORM_ROTATION_SNAP_RADIANS } from '../../lib/transformBox';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import { xmlText } from '../../lib/xmlEscape';
@@ -34,6 +35,12 @@ import {
   type DiagramWhiteArrowFill,
   type DiagramWhiteArrowWidth,
 } from '../../lib/stepDiagram/diagramInk';
+import {
+  hookCubics,
+  hookSideOf,
+  type HookLook,
+  type HookSide,
+} from '../../lib/stepDiagram/hookedArrowGeometry';
 import {
   PUSH_ARROW_LOOKS,
   type PushArrowLook,
@@ -639,11 +646,12 @@ export function withinReach(
  * longer than a label may be, an arrow's bulge within a half circle, a
  * shaped arrow's path as the reader takes it ({@link cleanPath}), a constant
  * head only on an arrow that has one ({@link carriesConstantHead}), a look
- * only on a push arrow. The same object when it already is.
+ * only on a push arrow, a hook only on a valley or mountain arrow
+ * ({@link hookLookOf}). The same object when it already is.
  */
 export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   return cleanPushLook(
-    cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation)))))
+    cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(cleanHook(annotation))))))
   );
 }
 
@@ -700,16 +708,21 @@ function cleanShape(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation 
       const ends = endsOf(path);
       // A return as the reader takes it too, from the tip; one this build would not write is derived again.
       const back = annotation.back && cleanPath(annotation.back);
+      // A hooked arrow keeps its side beside its path, for Reset Shape; any other has no bend.
+      const bend = annotation.hook ? cleanBend(annotation.bend) : undefined;
       const clean =
         path === annotation.path &&
         back === annotation.back &&
         (!back || samePoint(back[0]!.at, ends.to)) &&
-        annotation.bend === undefined &&
+        annotation.bend === bend &&
         samePoint(annotation.from, ends.from) &&
         samePoint(annotation.to, ends.to);
       if (clean) return annotation;
-      const { back: _was, ...arrow } = annotation;
-      return withPath(back ? { ...arrow, back } : arrow, path);
+      const { back: _was, bend: _bend, ...arrow } = annotation;
+      return withPath(
+        { ...arrow, ...(back ? { back } : {}), ...(bend !== undefined ? { bend } : {}) },
+        path
+      );
     }
     // A path this build would not write: the arrow is an arc again, its return derived.
     const { path: _dropped, back: _back, ...arc } = annotation;
@@ -1196,15 +1209,17 @@ function endsOf(path: readonly DiagramPathNode[]): { from: PicturePoint; to: Pic
 
 /**
  * An arrow along `path`, its ends the path's, with no bend: a path is not an
- * arc. A return shaped by hand starts where the path now ends: wherever the tip
- * went, the return goes from it.
+ * arc — but a hooked arrow keeps its bend, whose sign is the side Reset Shape
+ * draws its hook to again. A return shaped by hand starts where the path now
+ * ends: wherever the tip went, the return goes from it.
  */
 export function withPath(
   annotation: KnownDiagramAnnotation,
   path: DiagramPathNode[]
 ): KnownDiagramAnnotation {
-  const { bend: _arc, ...rest } = annotation;
-  const shaped = { ...rest, ...endsOf(path), path };
+  const { bend, ...rest } = annotation;
+  const side = annotation.hook && bend !== undefined ? { bend } : {};
+  const shaped = { ...rest, ...side, ...endsOf(path), path };
   return annotation.back
     ? { ...shaped, back: returnFrom(annotation.back, path[path.length - 1]!.at) }
     : shaped;
@@ -2906,17 +2921,152 @@ export function moveAnnotationEnd(
 
 /**
  * A fold arrow's shape: an arc, with the bulge it is drawn with — its own,
- * or References' 60° for one written without one — or the path it was
- * shaped along. The one place an absent bend is filled in, and a switch for
- * every caller, so none can take a shaped arrow for the default arc.
+ * or References' 60° for one written without one — a hook, looping to the
+ * side its bend says and drawn as its kind's look ({@link hookLookOf}), or the
+ * path it was shaped along, hooked or not. The one place an absent bend is
+ * filled in, and a switch for every caller, so none can take a shaped or a
+ * hooked arrow for the default arc. A hook on a kind that has none is not
+ * read: the arrow is its arc.
  */
 export type ArrowShape =
-  { kind: 'arc'; bend: number } | { kind: 'path'; path: readonly DiagramPathNode[] };
+  | { kind: 'arc'; bend: number }
+  | { kind: 'hook'; side: HookSide; look: HookLook }
+  | { kind: 'path'; path: readonly DiagramPathNode[] };
 
-export function arrowShape(annotation: Pick<KnownDiagramAnnotation, 'bend' | 'path'>): ArrowShape {
-  return annotation.path
-    ? { kind: 'path', path: annotation.path }
-    : { kind: 'arc', bend: annotation.bend ?? ARROW_BEND };
+export function arrowShape(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'bend' | 'path' | 'hook'>
+): ArrowShape {
+  if (annotation.path) return { kind: 'path', path: annotation.path };
+  const look = annotation.hook ? hookLookOf(annotation.kind) : null;
+  if (look) return { kind: 'hook', side: hookSideOf(annotation.bend), look };
+  return { kind: 'arc', bend: annotation.bend ?? ARROW_BEND };
+}
+
+/**
+ * How an arrow of `kind` is drawn hooked: a valley fold's loop at its tail, a
+ * mountain fold's U round the edge of the paper that goes behind. Null for
+ * every other kind, which is never hooked — a fold-and-unfold arrow keeps its
+ * arc. A switch, so a new kind has to say.
+ */
+export function hookLookOf(kind: DiagramAnnotationKind): HookLook | null {
+  switch (kind) {
+    case 'valley-arrow':
+      return 'loop';
+    case 'mountain-arrow':
+      return 'edge';
+    case 'fold-unfold-arrow':
+    case 'pleat-arrow':
+    case 'push-arrow':
+    case 'repeat-arrow':
+    case 'white-arrow':
+    case 'turn-over':
+    case 'rotate':
+    case 'valley-line':
+    case 'mountain-line':
+    case 'hidden-line':
+    case 'uncreased-line':
+    case 'solid-line':
+    case 'label':
+    case 'circle':
+    case 'star':
+    case 'eye':
+    case 'right-angle':
+    case 'callout':
+    case 'angle-mark':
+    case 'divisions':
+    case 'close-up':
+    case 'zoom':
+    case 'oval':
+    case 'rectangle':
+    case 'x-ray':
+    case 'shade':
+      return null;
+  }
+}
+
+/**
+ * A hooked arrow's curve, tail first, in picture units: worked out from its
+ * ends and its side at `ink` picture units to one ink — the Annotate
+ * canvas's unless asked at another — as every surface works it out at its
+ * own. Null for an arrow whose shape is not a hook, and for one whose ends
+ * meet.
+ */
+export function hookedArrowCubics(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'to' | 'bend' | 'path' | 'hook'>,
+  ink: number = INK_UNITS
+): Cubic[] | null {
+  const shape = arrowShape(annotation);
+  if (shape.kind !== 'hook') return null;
+  const at = ([x, y]: readonly [number, number]) => ({ x, y });
+  const cubics = hookCubics(at(annotation.from), at(annotation.to), shape.side, shape.look, ink);
+  const point = ({ x, y }: { x: number; y: number }): readonly [number, number] => [x, y];
+  return cubics && cubics.map(([a, b, c, d]): Cubic => [point(a), point(b), point(c), point(d)]);
+}
+
+/**
+ * A valley or mountain fold arrow's shape as its Layers row offers it: a hook
+ * when it is hooked — shaped by hand since or not, as Reset Shape brings the
+ * hook back — and an arc otherwise.
+ */
+export function foldArrowShapeOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'hook'>
+): DiagramFoldArrowShape {
+  return annotation.hook && hookLookOf(annotation.kind) ? 'hook' : 'arc';
+}
+
+/**
+ * A valley or mountain fold arrow drawn hooked, or, for false, an arc again
+ * (its Layers row's Shape): `hook` written only on a kind that has one. Either
+ * leaves any path it was shaped along. Hooked, it keeps the side it was on —
+ * its bend's sign, or for one shaped by hand the side its path lies on of its
+ * chord, the left where it lies on neither — so it loops the way it bulged.
+ * An arc again, it bulges as its bend says. One that is not hooked is left as
+ * it is by false, shaped or not; one whose ends lie closer than the shortest
+ * arrow has no hook to draw, and is left as it is by true.
+ */
+export function withHook(
+  annotation: KnownDiagramAnnotation,
+  hooked: boolean
+): KnownDiagramAnnotation {
+  const { hook: _was, path, back: _back, ...arc } = annotation;
+  if (!hooked) return annotation.hook ? arc : annotation;
+  if (annotation.hook || !canHook(annotation)) return annotation;
+  const bend = annotation.bend ?? (path ? (pathSide(path) || 1) * ARROW_BEND : ARROW_BEND);
+  return { ...arc, bend, hook: true };
+}
+
+/**
+ * Whether {@link withHook} can hook `annotation`: a valley or mountain arrow
+ * whose ends lie as far apart as the shortest arrow's, which a hook is drawn
+ * between.
+ */
+export function canHook(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'to'>): boolean {
+  const { from, to } = annotation;
+  return (
+    hookLookOf(annotation.kind) !== null &&
+    Math.hypot(to[0] - from[0], to[1] - from[1]) >= MIN_ANNOTATION_LENGTH
+  );
+}
+
+/**
+ * Which side of its chord a path lies on, as a bend's sign says it: 1 on the
+ * left of its travel as the page shows it (`arrowApex`), −1 on the right, 0
+ * on neither — a straight path, or one whose ends meet.
+ */
+export function pathSide(path: readonly DiagramPathNode[]): -1 | 0 | 1 {
+  const { from, to } = endsOf(path);
+  const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (!(chord > 0)) return 0;
+  const area = pathChordArea(flattenPath(pathCubics(path), chord * 1e-4));
+  return Math.abs(area) > 1e-6 * chord * chord ? (Math.sign(area) as -1 | 1) : 0;
+}
+
+/** `hook` kept only true, and only where its kind has one: the same mark when it already is. */
+function cleanHook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.hook === undefined) return annotation;
+  if (annotation.hook === true && hookLookOf(annotation.kind)) return annotation;
+  const { hook: _dropped, ...rest } = annotation;
+  return rest;
 }
 
 /**
@@ -2948,7 +3098,12 @@ function polylineLength(points: readonly (readonly [number, number])[]): number 
 
 /** How long a path is, to within a thousandth of a frame: what says it has a length at all. */
 export function pathLength(path: readonly DiagramPathNode[]): number {
-  return polylineLength(flattenPath(pathCubics(path), 1e-4));
+  return cubicsLength(pathCubics(path));
+}
+
+/** How long a run of cubics is, to within a thousandth of a frame, as {@link pathLength} measures a path. */
+export function cubicsLength(cubics: readonly Cubic[]): number {
+  return polylineLength(flattenPath(cubics, 1e-4));
 }
 
 /**
@@ -2996,10 +3151,11 @@ export function flipsArc(kind: DiagramAnnotationKind): boolean {
 }
 
 /**
- * Whether Flip changes what `annotation` draws: an arc that bends, or a path
- * — or a return shaped by hand — with a node or a handle off the line between
- * its ends. A straight arrow — a white arrow as it is laid, or one with nodes
- * added along it — and one whose ends meet mirror onto themselves.
+ * Whether Flip changes what `annotation` draws: an arc that bends, a hook
+ * whose ends lie apart, or a path — or a return shaped by hand — with a node
+ * or a handle off the line between its ends. A straight arrow — a white arrow
+ * as it is laid, or one with nodes added along it — and one whose ends meet
+ * mirror onto themselves.
  */
 export function flipChangesArc(annotation: KnownDiagramAnnotation): boolean {
   if (!flipsArc(annotation.kind)) return false;
@@ -3012,6 +3168,8 @@ export function flipChangesArc(annotation: KnownDiagramAnnotation): boolean {
   const { from, to } = annotation;
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
   if (!(chord > 1e-9)) return false;
+  // A hook loops to the other side of its chord.
+  if (shape.kind === 'hook') return true;
   const off = ([x, y]: PicturePoint) =>
     Math.abs((x - from[0]) * (to[1] - from[1]) - (y - from[1]) * (to[0] - from[0])) / chord > 1e-9;
   return [...shape.path, ...(annotation.back ?? [])].some(
@@ -3023,18 +3181,20 @@ export function flipChangesArc(annotation: KnownDiagramAnnotation): boolean {
 }
 
 /**
- * A fold arrow bulging the other way; a pleat arrow's Zs or equal divisions'
- * line on the other side; anything else as it was. A shaped
- * arrow is mirrored across its chord, every node and handle — a return shaped
- * by hand with it — which is what flipping an arc is; one whose ends meet has
- * no chord, and stays.
+ * A fold arrow bulging the other way, or hooked to the other side; a pleat
+ * arrow's Zs or equal divisions' line on the other side; anything else as it
+ * was. A shaped arrow is mirrored across its chord, every node and handle — a
+ * return shaped by hand with it — which is what flipping an arc is, and a
+ * hooked one shaped by hand keeps the other side for Reset Shape; one whose
+ * ends meet has no chord, and stays.
  */
 export function flipAnnotationArc(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   if (!flipsArc(annotation.kind)) return annotation;
   if (annotation.kind === 'pleat-arrow' || annotation.kind === 'divisions')
     return withSide(annotation, annotation.mirrored !== true);
   const shape = arrowShape(annotation);
-  if (shape.kind === 'arc') return { ...annotation, bend: -shape.bend };
+  // A hook's side is its bend's sign: it goes over as an arc's bulge does.
+  if (shape.kind !== 'path') return { ...annotation, bend: flippedBend(annotation) };
   const { from, to } = annotation;
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
   if (!(chord > 1e-9)) return annotation;
@@ -3059,7 +3219,16 @@ export function flipAnnotationArc(annotation: KnownDiagramAnnotation): KnownDiag
   const withBack = annotation.back
     ? { ...annotation, back: mirrored(annotation.back) }
     : annotation;
-  return withPath(withBack, mirrored(shape.path));
+  const flipped = withPath(withBack, mirrored(shape.path));
+  return annotation.hook ? { ...flipped, bend: flippedBend(annotation) } : flipped;
+}
+
+/**
+ * A fold arrow's bend the other way, References' 60° where none is written:
+ * an arc's bulge, and a hook's side, turned over.
+ */
+function flippedBend(annotation: Pick<KnownDiagramAnnotation, 'bend'>): number {
+  return -(annotation.bend ?? ARROW_BEND);
 }
 
 /**
@@ -3164,7 +3333,8 @@ export interface PictureMove {
  * The kind a mark is named by from the paper's other side (RM7): a valley
  * line or arrow seen from the back is a mountain, and a mountain a valley,
  * as References names a card's folds (`seenFromTheBack`). A shaped arrow's
- * head is its kind's, so it goes with it. Every other mark says no way to
+ * head is its kind's, so it goes with it, and so does a hooked one's look
+ * ({@link hookLookOf}): its hook is kept. Every other mark says no way to
  * fold — a fold-and-unfold arrow, a hidden or solid line, a circle, text — or
  * one no turn-over changes, and keeps its kind. A switch, so a new kind has
  * to say.
@@ -3210,10 +3380,10 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
 /**
  * An annotation carried through a picture's move. Every point moves — a
  * shaped arrow's every node and handle, which carries its curve exactly; a
- * mirror turns an arc's bulge, a rotation's sense and the side a pleat
- * arrow's Zs step to over, and needs nothing
- * done to a path, whose handles are points too; a quarter turn (or three)
- * turns a turn-over's axis. A label's text stays upright; words hung off
+ * mirror turns an arc's bulge, a hook's side, a rotation's sense and the side
+ * a pleat arrow's Zs step to over, and needs nothing done to a path, whose
+ * handles are points too; a quarter turn (or three) turns a turn-over's
+ * axis. A label's text stays upright; words hung off
  * their anchor (17b) keep their side of it as the picture turns or mirrors,
  * as far off it in print as they were ({@link carryHungText}). Onto the
  * paper's other side, a fold is named from there ({@link PictureMove.otherSide}),
@@ -3263,7 +3433,9 @@ function carriedOnPicture(
     };
     // A return shaped by hand goes with it, every point as the path's.
     const withBack = annotation.back ? { ...annotation, back: carry(annotation.back) } : annotation;
-    return withPath(withBack, carry(annotation.path));
+    const shaped = withPath(withBack, carry(annotation.path));
+    // A hooked arrow shaped by hand keeps the side Reset Shape hooks it to, which a mirror turns over.
+    return move.mirrors && annotation.hook ? { ...shaped, bend: flippedBend(annotation) } : shaped;
   }
   if (isAngleKind(annotation.kind)) return carryAngle(annotation, move);
   // Kept within reach: a carried point that would leave it was three frames off the picture already.
@@ -3298,8 +3470,9 @@ function carriedOnPicture(
     from: withinReach(move.point(annotation.from)),
     to: withinReach(move.point(annotation.to)),
   };
-  // An arc bulges the other way: the one it is drawn with, References' 60° where none is written.
-  if (move.mirrors && isArrowKind(annotation.kind)) carried.bend = -(annotation.bend ?? ARROW_BEND);
+  // An arc bulges the other way, and a hook loops to the other side: the bend it is drawn with,
+  // References' 60° where none is written.
+  if (move.mirrors && isArrowKind(annotation.kind)) carried.bend = flippedBend(annotation);
   // A pleat arrow's Zs, and equal divisions' line, stay on their side of the
   // paper: a mirror turns the side they lie on over. A turn leaves it, and
   // equal divisions' offset is a print size, which no move scales.

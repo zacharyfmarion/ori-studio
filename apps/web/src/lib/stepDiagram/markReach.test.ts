@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGRAM_LINE_INK, DIAGRAM_REPEAT_INK } from './diagramInk';
+import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from './hookedArrowGeometry';
 import { markReach, type DiagramMarkPrimitive } from './markReach';
-import { createOverlayProjector } from './stepDiagramGeometry';
+import { createOverlayProjector, pathArrowPath, type DiagramCubic } from './stepDiagramGeometry';
 
 /** The box a mark's ink takes, as a page measures it. */
 function reachBox(primitive: DiagramMarkPrimitive, ink: number) {
@@ -37,5 +38,50 @@ describe('a repeat arrow’s reach', () => {
   it('takes nothing for one whose ends meet', () => {
     const box = reachBox({ kind: 'repeat-arrow', from: [0.5, 0.5], to: [0.5, 0.5], repeats: 1 }, 2);
     expect(box.minX).toBe(Infinity);
+  });
+});
+
+describe('a hooked arrow’s reach', () => {
+  // Its tail and tip, y up; the path standing in for its hook a straight line between them.
+  const tail: [number, number] = [0.2, 0.5];
+  const tip: [number, number] = [0.6, 0.5];
+  const straight: DiagramCubic[] = [[tail, tail, tip, tip]];
+
+  it('takes its hook as drawn at the page’s ink: a valley fold’s loop behind its tail, a mountain fold’s U out past its side', () => {
+    for (const [fold, look] of [
+      ['valley', 'loop'],
+      ['mountain', 'edge'],
+    ] as const) {
+      for (const ink of [1, 2]) {
+        const hooked: DiagramMarkPrimitive = {
+          kind: 'path-arrow',
+          path: straight,
+          fold,
+          hook: { from: tail, to: tip, side: 1, look },
+        };
+        const project = createOverlayProjector(
+          { origin: [0, 0], ex: [400, 0], ey: [0, -400] },
+          ink
+        );
+        // As far as the same arrow drawn along its hook as written out, and no further.
+        const along: DiagramMarkPrimitive = {
+          kind: 'path-arrow',
+          path: pathArrowPath(hooked, project),
+          fold,
+        };
+        expect(reachBox(hooked, ink)).toEqual(reachBox(along, ink));
+        const box = reachBox(hooked, ink);
+        // Up the page: the left of its travel. Its tail is at (80, −200).
+        if (look === 'loop') {
+          expect(box.minX).toBeLessThan(80 - 4 * ink);
+        } else {
+          const pen = DIAGRAM_LINE_INK.arrow.width * ink;
+          expect(box.minY).toBeCloseTo(
+            -200 - (EDGE_HOOK_REACH_MM / HOOK_INK_MM) * ink - pen / 2,
+            9
+          );
+        }
+      }
+    }
   });
 });

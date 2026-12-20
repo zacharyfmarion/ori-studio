@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cubicPoint } from '../../lib/cubicBezier';
+import { cubicPoint, type Cubic } from '../../lib/cubicBezier';
 import { readFontMetrics } from '../fonts/fontMetrics';
 import {
   CJK_RUN_ADVANCE_RUNS,
@@ -113,9 +113,16 @@ import {
   xrayDepthOf,
   XRAY_DEPTH,
   ZOOM_CLICK,
+  canHook,
+  foldArrowShapeOf,
+  hookLookOf,
+  hookedArrowCubics,
+  pathSide,
+  withHook,
   type PictureMove,
   type PicturePoint,
 } from './annotationModel';
+import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from '../../lib/stepDiagram/hookedArrowGeometry';
 import { divisionsShape } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { DIAGRAM_DIVISIONS_INK, DIAGRAM_SINK_ARROW_INK } from '../../lib/stepDiagram/diagramInk';
 import { ANNOTATION_INK_MM, INK_UNITS } from './canvasInk';
@@ -797,8 +804,8 @@ describe('a shaped arrow', () => {
 
   it('is a path to everything that asks its shape, never the default arc', () => {
     expect(arrowShape(shaped)).toEqual({ kind: 'path', path });
-    expect(arrowShape({ bend: 0.2 })).toEqual({ kind: 'arc', bend: 0.2 });
-    expect(arrowShape({})).toEqual({ kind: 'arc', bend: ARROW_BEND });
+    expect(arrowShape({ kind: 'valley-arrow', bend: 0.2 })).toEqual({ kind: 'arc', bend: 0.2 });
+    expect(arrowShape({ kind: 'valley-arrow' })).toEqual({ kind: 'arc', bend: ARROW_BEND });
   });
 
   it('is carried point by point, handles too, a mirror needing nothing turned over', () => {
@@ -1037,6 +1044,176 @@ describe('a fold-and-unfold arrow’s return shaped by hand', () => {
     const { path: _path, ...arc } = unfold;
     expect(cleanAnnotation({ ...arc, bend: 0.2 })).not.toHaveProperty('back');
     expect(cleanAnnotation({ ...unfold, kind: 'valley-arrow' })).not.toHaveProperty('back');
+  });
+});
+
+describe('a hooked fold arrow', () => {
+  const hooked: KnownDiagramAnnotation = {
+    id: 'h',
+    kind: 'valley-arrow',
+    from: [0.2, 0.5],
+    to: [0.6, 0.5],
+    bend: 0.1,
+    hook: true,
+  };
+  const edge: KnownDiagramAnnotation = { ...hooked, id: 'e', kind: 'mountain-arrow' };
+  const { bend: _bend, ...unbent } = hooked;
+  const near = (point: readonly number[]) => point.map((value) => expect.closeTo(value, 12));
+  const nearNodes = (nodes: readonly DiagramPathNode[]) =>
+    nodes.map((node) => ({
+      ...node,
+      at: near(node.at),
+      ...(node.in ? { in: near(node.in) } : {}),
+      ...(node.out ? { out: near(node.out) } : {}),
+    }));
+  /** Every point of a run of cubics, sampled along each. */
+  const sampled = (cubics: readonly Cubic[]) =>
+    cubics.flatMap((cubic) =>
+      Array.from({ length: 41 }, (_, step) => cubicPoint(cubic, step / 40))
+    );
+
+  it('is a hook to everything that asks its shape: a valley fold’s loop, a mountain fold’s edge, to its bend’s side', () => {
+    expect(arrowShape(hooked)).toEqual({ kind: 'hook', side: 1, look: 'loop' });
+    expect(arrowShape({ ...edge, bend: -0.1 })).toEqual({ kind: 'hook', side: -1, look: 'edge' });
+    // Written with no bend, it loops to the left, the way an arc with none bulges.
+    expect(arrowShape(unbent)).toEqual({ kind: 'hook', side: 1, look: 'loop' });
+    // Shaped by hand, it is the path it was shaped along; on a kind with no hook, its arc.
+    const path: DiagramPathNode[] = [
+      { at: [0.2, 0.5], out: [0.3, 0.4] },
+      { at: [0.6, 0.5], in: [0.5, 0.4] },
+    ];
+    expect(arrowShape({ ...hooked, path })).toEqual({ kind: 'path', path });
+    expect(arrowShape({ ...hooked, kind: 'fold-unfold-arrow' })).toEqual({
+      kind: 'arc',
+      bend: 0.1,
+    });
+    for (const kind of ANNOTATION_KINDS)
+      expect(hookLookOf(kind), kind).toBe(
+        kind === 'valley-arrow' ? 'loop' : kind === 'mountain-arrow' ? 'edge' : null
+      );
+    // Its Layers row's Shape: a hook, shaped by hand since or not.
+    expect(foldArrowShapeOf(hooked)).toBe('hook');
+    expect(foldArrowShapeOf(withPath(hooked, path))).toBe('hook');
+    expect(foldArrowShapeOf({ kind: 'valley-arrow' })).toBe('arc');
+    expect(foldArrowShapeOf({ kind: 'fold-unfold-arrow', hook: true })).toBe('arc');
+  });
+
+  it('is drawn from its ends at an ink: a loop behind its tail to its side, or a U as far out as its print size', () => {
+    const loop = hookedArrowCubics(hooked)!;
+    expect(loop).toHaveLength(1);
+    expect(loop[0]![0]).toEqual([0.2, 0.5]);
+    expect(loop[0]![3]).toEqual([0.6, 0.5]);
+    const points = sampled(loop);
+    // Behind its tail, and up: the left of its travel as the page shows it.
+    expect(Math.min(...points.map(([x]) => x))).toBeLessThan(0.2 - 2 * INK_UNITS);
+    expect(Math.min(...points.map(([, y]) => y))).toBeLessThan(0.5 - 10 * INK_UNITS);
+    // To the other side, it is the same hook mirrored across its chord.
+    const other = hookedArrowCubics({ ...hooked, bend: -0.1 })!;
+    loop[0]!.forEach(([x, y], index) => expect(other[0]![index]).toEqual(near([x, 1 - y])));
+    // A mountain fold's U: out to its top halfway along, as far as its print size at the ink asked.
+    const u = hookedArrowCubics(edge)!;
+    expect(u).toHaveLength(2);
+    const reach = (EDGE_HOOK_REACH_MM / HOOK_INK_MM) * INK_UNITS;
+    expect(u[0]![3]).toEqual(near([0.4, 0.5 - reach]));
+    expect(u[1]![0]).toEqual(u[0]![3]);
+    expect(u[1]![3]).toEqual([0.6, 0.5]);
+    expect(hookedArrowCubics(edge, 2 * INK_UNITS)![0]![3]).toEqual(near([0.4, 0.5 - 2 * reach]));
+    // An arc has no hook, and nor has a hook whose ends meet.
+    const { hook: _hook, ...arc } = hooked;
+    expect(hookedArrowCubics(arc)).toBeNull();
+    expect(hookedArrowCubics({ ...hooked, to: hooked.from })).toBeNull();
+  });
+
+  it('is hooked by its Shape to the side it bulged, and made an arc again keeping it — either leaving any path', () => {
+    const arc: KnownDiagramAnnotation = {
+      id: 'a',
+      kind: 'valley-arrow',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+      bend: -0.2,
+    };
+    const hookedArc = withHook(arc, true);
+    expect(hookedArc).toEqual({ ...arc, hook: true });
+    const { bend: _arcBend, ...plain } = arc;
+    expect(withHook(plain, true)).toEqual({ ...plain, bend: ARROW_BEND, hook: true });
+    // Shaped by hand below its chord — the right of its travel — it hooks to that side, its path gone.
+    const shaped = arcToPath(arc);
+    expect(pathSide(shaped.path!)).toBe(-1);
+    expect(withHook(shaped, true)).toEqual({ ...plain, bend: -ARROW_BEND, hook: true });
+    // A straight path lies on neither side: it hooks to the left.
+    expect(withHook({ ...plain, path: straightPath(arc.from, arc.to) }, true).bend).toBe(
+      ARROW_BEND
+    );
+    // An arc again, bulging as its bend says, shaped by hand since or not.
+    expect(withHook(hookedArc, false)).toEqual(arc);
+    expect(withHook(arcToPath(hookedArc), false)).toEqual(arc);
+    // Nothing to change: the same object.
+    expect(withHook(arc, false)).toBe(arc);
+    expect(withHook(shaped, false)).toBe(shaped);
+    expect(withHook(hookedArc, true)).toBe(hookedArc);
+    const unfold = { ...arc, kind: 'fold-unfold-arrow' as const };
+    expect(canHook(unfold)).toBe(false);
+    expect(withHook(unfold, true)).toBe(unfold);
+    // Ends closer than the shortest arrow have no hook to draw between them.
+    const short = { ...arc, to: [0.2 + MIN_ANNOTATION_LENGTH / 2, 0.5] as PicturePoint };
+    expect(canHook(arc)).toBe(true);
+    expect(canHook(short)).toBe(false);
+    expect(withHook(short, true)).toBe(short);
+  });
+
+  it('keeps its hook and its side beside a path shaped from it, and is written as the reader reads it', () => {
+    const nodes: DiagramPathNode[] = [
+      { at: [0.2, 0.5], out: [0.25, 0.3] },
+      { at: [0.6, 0.5], in: [0.5, 0.3] },
+    ];
+    const shaped = withPath(hooked, nodes);
+    expect(shaped).toEqual({ ...hooked, path: nodes });
+    expect(cleanAnnotation(shaped)).toBe(shaped);
+    expect(cleanAnnotation(hooked)).toBe(hooked);
+    // An arrow that is not hooked has no bend beside its path, as before.
+    const { hook: _hook, ...plain } = hooked;
+    expect(withPath(plain, nodes)).not.toHaveProperty('bend');
+    expect(cleanAnnotation({ ...plain, path: nodes })).not.toHaveProperty('bend');
+    // A hook on a kind that has none, or one this build would not write, goes.
+    expect(cleanAnnotation({ ...hooked, kind: 'fold-unfold-arrow' })).not.toHaveProperty('hook');
+    expect(cleanAnnotation({ ...hooked, kind: 'push-arrow' })).not.toHaveProperty('hook');
+    expect(
+      cleanAnnotation({ ...hooked, hook: 'yes' } as unknown as KnownDiagramAnnotation)
+    ).not.toHaveProperty('hook');
+  });
+
+  it('flips to its other side, shaped by hand or not, as Flip Arc, Flip Horizontal and Flip Vertical do', () => {
+    expect(flipChangesArc(hooked)).toBe(true);
+    expect(flipChangesArc({ ...hooked, to: hooked.from })).toBe(false);
+    expect(flipAnnotationArc(hooked)).toEqual({ ...hooked, bend: -0.1 });
+    expect(flipAnnotationArc(unbent)).toEqual({ ...unbent, bend: -ARROW_BEND });
+    expect(flipAnnotation(hooked, 'horizontal')).toMatchObject({ hook: true, bend: -0.1 });
+    expect(flipAnnotation(hooked, 'vertical')).toMatchObject({ hook: true, bend: -0.1 });
+    // Shaped by hand: mirrored across its chord as any path is — the hook on its other side —
+    // and the side Reset Shape hooks it to with it.
+    const flipped = flipAnnotationArc(arcToPath(hooked));
+    expect(flipped).toMatchObject({ hook: true, bend: -0.1 });
+    expect(flipped.path).toEqual(nearNodes(arcToPath(flipAnnotationArc(hooked)).path!));
+  });
+
+  it('is carried with its picture, a mirror taking its hook to the other side, so it draws the hook mirrored', () => {
+    const mirror = mirrorMove(SQUARE);
+    const carried = carryAnnotation(hooked, mirror);
+    expect(carried).toEqual({ ...hooked, from: [0.8, 0.5], to: [0.4, 0.5], bend: -0.1 });
+    const drawn = hookedArrowCubics(carried)!;
+    hookedArrowCubics(hooked)!.forEach((cubic, index) =>
+      cubic.forEach(([x, y], corner) => expect(drawn[index]![corner]).toEqual(near([1 - x, y])))
+    );
+    // Shaped by hand, its path carried point by point and its side turned over with it.
+    expect(carryAnnotation(arcToPath(hooked), mirror)).toMatchObject({ hook: true, bend: -0.1 });
+    // A move that does not mirror keeps its side.
+    const shift: PictureMove = { point: ([x, y]) => [x + 0.1, y], mirrors: false, turnDeg: 0 };
+    expect(carryAnnotation(hooked, shift)).toMatchObject({ hook: true, bend: 0.1 });
+    expect(carryAnnotation(arcToPath(hooked), shift)).toMatchObject({ hook: true, bend: 0.1 });
+    // Onto the paper's other side a valley is named a mountain: hooked still, round the edge.
+    const turned = carryAnnotation(hooked, { ...mirror, otherSide: true });
+    expect(turned).toMatchObject({ kind: 'mountain-arrow', hook: true, bend: -0.1 });
+    expect(arrowShape(turned)).toEqual({ kind: 'hook', side: -1, look: 'edge' });
   });
 });
 
