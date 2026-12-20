@@ -348,10 +348,38 @@ above, this one holds.
 - **Turned repeats: two mirrored pairs make one turn.** Four folds that are
   one fold turned, whose arrows split two and two between turned and mirrored,
   are drawn as one turn, a pinwheel, as a turn one arrow short already is.
+  - As built: `completedTurns` (`foldStepPicture.ts`) sorts a turn's arrows
+    into halves of turned copies (`offTheTurn`). Where there are two halves of
+    one size, the half the step's first fold is not in is redrawn as that
+    fold's arrow turned onto each of its folds: the first fold's, as rule 3
+    lays a turn tied between two sides on its first arrow's side. Only where
+    every copy is true to its own fold (its tail on the paper that fold moves,
+    its head the tail's mirror image in its line); otherwise the turn is left
+    as it is. A turn one arrow short is completed as before. Over the external
+    corpus this changes one step, four flaps round a centre folded out: its
+    four arrows now turn one way, the other way from the designer's pinwheel,
+    whose tails also start at the flaps' shared tip (the item on flaps that
+    share a tip decides those). A split that alternates, each arrow mirrored to
+    both its neighbours, has no two neighbours turned onto each other, so no
+    turn is found and it is left as it is; the corpus has none.
 - **A tuck's arrow moves into its pocket only where it keeps most of its
   length.** Where the arrow from the paper that goes in would be much shorter
   than the fold's own arrow (a stub, because the flap mostly swings
   elsewhere), the fold's own arrow stays, solid.
+  - As built: the arrow from the paper that goes in replaces the fold's own
+    only where it is longer than half of it (`keepsMostOfItsLength`,
+    `MOST_OF_ITS_LENGTH` = 0.5, `foldTuckTail.ts`). Otherwise the fold's own
+    arrow stays without its pocket: solid, nothing dotted over the pocket, its
+    tip not sent behind. Of the 14 steps round 2 ran into their pockets, the
+    three stubs (0.22 and 0.39 of the fold's own arrow) go back; every arrow
+    the owner kept is 0.77 of it or more. A step the owner turned down, and
+    its mirror twin, keep their arrows into their pockets, at 1.11 of their
+    own: an arrow along the top of a strip whose own runs across its middle.
+    No measure of how much of the flap goes in tells them from the kept ones
+    (a kept step has less of its flap in its pocket), and the designer draws
+    no tuck there at all, which is a question of whether the fold has a
+    pocket rather than where its arrow runs: left open. A fold none of whose
+    flap as drawn goes in keeps its arrow and its dots, as before.
 
 Not in round 3: a squash arrow placed across the middle of its flap, the
 arrow of an inside reverse fold, arrowheads, pushes, fold-and-unfold arrows.
@@ -408,6 +436,6 @@ Round 3:
 - [ ] Plain arcs' ends set in from corners and edges; bow over the paper
 - [ ] Flaps that share a tip: each arrow from that tip, set in along its own flap
 - [ ] Points a fold brings together circled, one arrow per pair (investigate first)
-- [ ] Two mirrored pairs of one turn drawn as one pinwheel
-- [ ] A tuck's arrow moves into its pocket only where it keeps most of its length
+- [x] Two mirrored pairs of one turn drawn as one pinwheel
+- [x] A tuck's arrow moves into its pocket only where it keeps most of its length
 - [ ] Before/after diagrams over the external corpus (round 3)
