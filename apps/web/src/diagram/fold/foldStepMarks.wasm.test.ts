@@ -1535,6 +1535,69 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(middleOf(tilted.arrows[0]!)[0]).toBeCloseTo(tilted.front.at.x, 2);
   });
 
+  it('loops a mountain fold’s arrow over the corner that travels farthest where no U stands on it, turned off the paper, where that way goes behind none of it', async () => {
+    const calls = await engine();
+    // The square folded in half along its diagonal, the top-left half onto the bottom-right: a triangle, its
+    // right angle at (1, 0).
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const triangle = landed(
+      calls.step(sheet, {
+        kind: 'valley',
+        line: {
+          via: 'free',
+          through: [
+            [0, 0],
+            [1, 1],
+          ],
+        },
+        moving: [0.1, 0.9],
+        seed: all,
+      })
+    ).state;
+    // The triangle folded in half behind, from its right angle to the middle of its long edge, the half with the
+    // corner at (0, 0) moving. The walk out from the middle of the fold leaves that half across its bottom edge;
+    // the corner travels farthest, but its foot on the fold line is the fold's end, (0.5, 0.5): no U stands on it.
+    const op: FoldOp = {
+      kind: 'mountain',
+      line: {
+        via: 'free',
+        through: [
+          [1, 0],
+          [0.5, 0.5],
+        ],
+      },
+      moving: [0.3, 0.1],
+      seed: all,
+    };
+    const step = stepOf(calls, triangle, op);
+    const action = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+    const front = action.freeEdges!.grip!.front!;
+    expect(front.farthest).toBe(true);
+    closeTo(front.tip!.at, ...pointOf(at(step.parent, 0, 0)));
+    closeTo(front.tip!.image, ...pointOf(at(step.parent, 1, 1)));
+    expect(front.across).toBeUndefined();
+    const { marks } = foldStepPicture(
+      {
+        shown: step.parent,
+        own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
+        moment: 'before',
+        action,
+      },
+      FOLD_PULL_RENDER
+    );
+    const arrows = marks.filter((mark) => mark.kind === 'mountain-arrow');
+    expect(arrows).toHaveLength(1);
+    // The corner lands on the other end of the long edge: the loop runs along that edge from one to the other,
+    // outside the triangle, so nothing of it goes behind the paper that stays still.
+    const [loop] = arrows;
+    expect(loop!.hook).toBe('tip');
+    expect(loop!.standsOn).toBeUndefined();
+    expect(apart(loop!.from, onSquare(0, 0))).toBeLessThan(1e-3);
+    expect(apart(loop!.to, onSquare(1, 1))).toBeLessThan(1e-3);
+    // Travelling from (0, 0) to (1, 1) on the square, up the page, its left is away from the triangle.
+    expect(loop!.bend).toBeGreaterThan(0);
+  });
+
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER));

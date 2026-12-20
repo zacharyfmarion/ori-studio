@@ -85,6 +85,7 @@ import {
   FEWEST_TURNED,
   laidFoldArrows,
   standsOnTip,
+  tipLoopInSight,
   TURNED,
   turnBetween,
   turnedBy,
@@ -520,7 +521,8 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
  * it — has the U standing on it (rule 4). Over the external corpus every tip
  * the walk out from the middle of the fold finds lands on that paper or
  * 12.5 mm and more clear of it. A corner that travels farthest
- * (`FoldFreeEdge.farthest`) landing clear keeps its edge hook instead.
+ * (`FoldFreeEdge.farthest`) landing clear keeps its edge hook instead, unless
+ * a loop over it goes behind no paper one way round.
  */
 const CLEAR_OF_THE_PAPER = mmInPictureUnits(1);
 
@@ -1053,9 +1055,16 @@ function actionMarks(
         ? pictureTip(tipped.at, free.across, toPicture)
         : null;
     // The corner that travels farthest, past where the walk from the middle of the fold leaves the paper, is the
-    // arrow's only as the U standing on it: elsewhere the arrow hooks round the edge, as it did.
-    const tip = tipped && (!free?.farthest || (standing && standsOnTip(standing))) ? tipped : null;
-    const across = tip ? standing : null;
+    // arrow's only as the U standing on it, or as a loop over it that goes behind no paper one way round: elsewhere
+    // the arrow hooks round the edge, as it did.
+    const standsUp = standing !== null && standsOnTip(standing);
+    const loopsInSight =
+      tipped !== null &&
+      free?.farthest === true &&
+      !standsUp &&
+      tipLoopInSight(toPicture(tipped.at), toPicture(tipped.image), onPaper);
+    const tip = tipped && (!free?.farthest || standsUp || loopsInSight) ? tipped : null;
+    const across = tip && !loopsInSight ? standing : null;
     const grip = corner?.grip ?? tip ?? held;
     // A tuck's pocket as the side the picture shows sees it, which its arrow is dotted over (`foldArrowLooks.ts`).
     const pocket = picturePocket(

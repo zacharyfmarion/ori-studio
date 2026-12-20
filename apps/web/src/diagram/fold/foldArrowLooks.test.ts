@@ -18,6 +18,7 @@ import {
   setInEnds,
   sideScore,
   tipHookEnds,
+  tipLoopInSight,
   type PictureEdge,
   type PictureTip,
   type StepArrowPicture,
@@ -896,18 +897,37 @@ describe('a mountain fold’s tip loop', () => {
     expect(Math.abs(laid!.bend!)).toBeCloseTo(ARROW_BEND, 12);
   });
 
-  it('runs its body back across the paper on the side that keeps it over the paper', () => {
-    // The tip is the paper's top right corner: running back down its left, the body stays on the paper.
-    const corner: StepArrowPicture = {
-      ...SQUARE,
-      onPaper: ([u, v]) => v >= 0.1 && v <= 1 && u >= 0 && u <= 0.5,
-    };
+  /** A picture whose paper is the left half of the square below 0.1: the tip at its top right corner. */
+  const corner: StepArrowPicture = {
+    ...SQUARE,
+    onPaper: ([u, v]) => v >= 0.1 && v <= 1 && u >= 0 && u <= 0.5,
+  };
+
+  it('turns the way that goes behind no paper at all, where one way does: none of it dotted', () => {
+    // The tip lands on the paper's right edge: running back down outside that edge, nothing of the loop goes
+    // behind the paper that stays still, however it was laid.
+    expect(tipLoopInSight([0.5, 0.1], [0.5, 0.5], corner.onPaper)).toBe(true);
     const [laid] = laidFoldArrows(
-      [{ ...marks[0]!, bend: ARROW_BEND }],
+      [{ ...marks[0]!, bend: -ARROW_BEND }],
       [{ index: 0, tip: true }],
       corner
     );
+    // Travelling down the page, the left of travel is away from the paper, to the right on the page.
+    expect(laid!.bend).toBeGreaterThan(0);
+  });
+
+  it('runs its body back across the paper on the side that keeps it over the paper, where it goes behind it either way', () => {
+    // The tip lands 5 mm inside the paper's right edge: behind the paper that stays still either way round.
+    const inside = arrow('mountain-arrow', [0.5, 0.1], [0.4, 0.5], { behind: { to: 2 } });
+    expect(tipLoopInSight(inside.from, inside.to, corner.onPaper)).toBe(false);
+    const [laid] = laidFoldArrows([inside], [{ index: 0, tip: true }], corner);
     // Travelling down the page, the right of travel is toward the paper, to the left on the page.
+    expect(laid!.bend).toBeLessThan(0);
+  });
+
+  it('goes behind paper wherever its tail is under a flap, whichever way it turns', () => {
+    const under = { ...marks[0]!, bend: ARROW_BEND, behind: { from: 1, to: 2 } };
+    const [laid] = laidFoldArrows([under], [{ index: 0, tip: true }], corner);
     expect(laid!.bend).toBeLessThan(0);
   });
 

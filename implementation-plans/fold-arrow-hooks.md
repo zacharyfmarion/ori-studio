@@ -369,9 +369,10 @@ above, this one holds.
     (`standsOnTip`). Where it lands clear of the paper that stays still, or
     no U stands on it either way round (a corner too narrow, or an edge
     running nearly square to the walk), the arrow keeps round 2's edge U
-    where the grip's walk leaves the edge, and never loops. A long straight
-    edge folded behind, as far all along it, keeps its edge U, and so does a
-    corner the fold swings round the end of its line.
+    where the grip's walk leaves the edge, and never loops (until the way a
+    mountain loop turns, below). A long straight edge folded behind, as far
+    all along it, keeps its edge U, and so does a corner the fold swings round
+    the end of its line.
   - Measured over the external corpus: 60 mountain arrows are drawn as an
     edge U (70 U's, less the ten short-sided tips). Taking the corner nearest
     where the walk leaves would move 30 of them, ten of those off a whole
@@ -386,6 +387,26 @@ above, this one holds.
     the other three: two 22.5° corners no U fits, and one that lands 2.4 mm
     clear. Drawn again over all 112 designs against round 3, only those 12
     arrows changed, each now a U standing on the corner.
+  - The way a mountain loop turns (owner, 2026-12-20, on a fold in half behind
+    whose corner the loop above would have been drawn from): "If flipping the
+    loop direction would result in the arrow not having to go behind the
+    paper at all, do that". A tip loop's side is now scored, after its curl
+    off the paper, by whether it goes behind no paper at all: past the fold —
+    the perpendicular bisector of its ends, past which the paper stays still
+    — none of its way over the paper but its head, and its tail under no flap
+    (`inSight`, `tipLoopInSight`). Only then by keeping out of the step
+    number's and the caption's room, which the page makes room for as it does
+    for a loop, and by its body over the paper. Every tip loop the corpus drew
+    in round 3 crosses the paper that stays still either way round, so the
+    rule turns none of them; it decides where a loop runs along the outline
+    of that paper.
+  - So the corner that travels farthest is taken by a loop too, where no U
+    stands on it and one way round goes behind no paper: as from a corner a
+    fold in half takes along the outline of the paper that stays still. The
+    plan now finds that corner whatever its foot (`farthestTip`), and says
+    how a U is placed on it (`across`) only where its foot is within the
+    fold's stretch, short of its ends. Elsewhere the arrow keeps the edge U,
+    as before.
   - Not in the corpus: a long edge folded behind along a line a few degrees
     off it. Its far corner travels more than 3% farther than the near one,
     so it is the tip. Folding the square's top strip, 0.3 deep, along lines
@@ -617,4 +638,5 @@ Round 3:
 - [x] Two mirrored pairs of one turn drawn as one pinwheel
 - [x] A tuck's arrow moves into its pocket only where it keeps most of its length
 - [x] A mountain fold of a corner past where the walk leaves: the U stands on the corner that travels farthest
+- [x] A mountain loop turns the way that goes behind no paper, where one way does; a corner no U stands on takes such a loop
 - [ ] Before/after diagrams over the external corpus (round 3)

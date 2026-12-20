@@ -29,7 +29,8 @@
  *    tip.
  * 2. **Side** ({@link sideScore}): each side scored, its terms compared in
  *    order — a hook's loop off the paper, outside the paper that moves, and a
- *    corner's beyond the corner, never over that paper; clear
+ *    corner's beyond the corner, never over that paper; a mountain tip loop
+ *    behind no paper at all, where one way round goes behind none; clear
  *    of the step's other marks and of the step number's and the caption's
  *    room; an arc's bow over the paper; for an arrow running sideways, the
  *    side that bows down; the side it was laid with.
@@ -83,21 +84,30 @@
  *    on the corner of the paper that moves that travels farthest instead,
  *    where the side sees it and it is the far end of that paper, its foot on
  *    the fold line within the fold's stretch and short of its ends
- *    (`farthest`, `foldStepMarkPlan.ts`): the longest way the paper travels,
- *    its middle square to the fold line (owner, 2026-12-20). Only as that U:
- *    where the corner lands clear of the paper that stays still, or no U
- *    stands on it either way round ({@link standsOnTip}), the arrow hooks
- *    round the edge as before and never loops (`foldStepPicture.ts`). A long
- *    straight edge folded behind, as far all along it, keeps its edge hook.
+ *    (`farthest`, `across`, `foldStepMarkPlan.ts`): the longest way the paper
+ *    travels, its middle square to the fold line (owner, 2026-12-20). Only as
+ *    that U, or as a loop over it that goes behind no paper: where the corner
+ *    lands clear of the paper that stays still, its foot is past an end of
+ *    the fold or on one, or no U stands on it either way round
+ *    ({@link standsOnTip}), the arrow loops over it where one way round keeps
+ *    all of the loop off the paper ({@link tipLoopInSight}, rule 5) — as from
+ *    a corner a fold in half takes along the outline of the paper that stays
+ *    still — and otherwise hooks round the edge as before
+ *    (`foldStepPicture.ts`). A long straight edge folded behind, as far all
+ *    along it, keeps its edge hook.
  * 5. **Mountain tip loops** ({@link tipLoopCubics}): a mountain arrow from a
  *    tip the walk out from the middle of the fold finds to where the fold
  *    lands it (`tip`), where it lands more than 1 mm clear of the paper that
  *    stays still, where a reader sees it land (rule 4), or on a tip no U
  *    fits, loops over the tip, off the paper,
  *    and runs back across it to the head: dotted where it runs behind the
- *    paper that stays still, solid past it (`tipLoopHiddenStretches`). Its
- *    side scored as a valley hook's is, its curl off the paper and then its
- *    body over it.
+ *    paper that stays still, solid past it (`tipLoopHiddenStretches`). So
+ *    does one from the corner that travels farthest where no U stands on it
+ *    and one way round keeps it off the paper (rule 4). Its side scored as a
+ *    valley hook's is: its curl off the paper; then the way round that goes
+ *    behind no paper at all, so that none of it is dotted, where one way does
+ *    and the other does not (owner, 2026-12-20) — turned off the paper that
+ *    stays still rather than across it; then its body over the paper.
  * 6. **Heads that meet**: two arrows whose heads land on one point — a rabbit
  *    ear's pair, a mirrored pair — each stop 0.6 mm short of it.
  * 7. **Tucks** ({@link laidMark}): a tuck's arrow (`pocket`, a valley or
@@ -618,26 +628,77 @@ function tipLoopPoints(from: PicturePoint, to: PicturePoint, side: Side): Polyli
     : [from, to];
 }
 
+/** Whether most of a tip loop's curl, past its tail, lies off the paper, as a valley hook's loop is scored. */
+function curlsOffThePaper(
+  cubics: readonly [HookCubic, HookCubic],
+  onPaper: (point: PicturePoint) => boolean
+): boolean {
+  const curl = cubicPoints(cubics[0], 16).slice(1);
+  return curl.filter((point) => !onPaper(point)).length * 2 >= curl.length;
+}
+
+/**
+ * Rule 5: whether a tip loop on `side` goes behind no paper, so none of it is
+ * dotted: its curl lies mostly off the paper, and past the fold — the
+ * perpendicular bisector of its ends, past which the paper stays still and the
+ * tip goes behind it (`tipLoopHiddenStretches`) — none of its way runs over
+ * the paper but its head, where the fold lands the tip.
+ */
+function tipLoopInSightOn(
+  from: PicturePoint,
+  to: PicturePoint,
+  side: Side,
+  onPaper: (point: PicturePoint) => boolean
+): boolean {
+  const cubics = tipLoop(from, to, side);
+  if (!cubics || !curlsOffThePaper(cubics, onPaper)) return false;
+  const way: PicturePoint = [to[0] - from[0], to[1] - from[1]];
+  const middle: PicturePoint = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+  const pastTheFold = (point: PicturePoint) =>
+    dot([point[0] - middle[0], point[1] - middle[1]], way) > 0;
+  return [...cubicPoints(cubics[0], 16), ...cubicPoints(cubics[1], 96)].every(
+    (point) => !pastTheFold(point) || distance(point, to) <= ON_THE_PAPER || !onPaper(point)
+  );
+}
+
+/**
+ * Rule 5: whether a mountain fold's tip loop from `from`, the tip, to `to`,
+ * where the fold lands it, goes behind no paper one way round or the other
+ * ({@link tipLoopInSightOn}) — as from a corner a fold takes along the
+ * outline of the paper that stays still. What the corner that travels
+ * farthest is looped over by, where no U stands on it (`foldStepPicture.ts`).
+ */
+export function tipLoopInSight(
+  from: PicturePoint,
+  to: PicturePoint,
+  onPaper: (point: PicturePoint) => boolean
+): boolean {
+  return SIDES.some((side) => tipLoopInSightOn(from, to, side, onPaper));
+}
+
 /**
  * A tip loop's side's terms but `clear` (rule 5): `loop` 1 where its curl
- * lies mostly off the paper, as a valley hook's loop is scored; `paper` how
- * many of four points along its body, which runs back across the paper, lie
- * over it, 0 to 4 as an arc's are; `kept` 1 on the side it was laid with.
+ * lies mostly off the paper, as a valley hook's loop is scored; `inSight` 1
+ * where it goes behind no paper at all ({@link tipLoopInSightOn}) and its
+ * tail, under no flap (`tailBehind`), is not dotted either; `paper` how many
+ * of four points along its body, which runs back across the paper, lie over
+ * it, 0 to 4 as an arc's are; `kept` 1 on the side it was laid with.
  */
 function tipTerms(
   from: PicturePoint,
   to: PicturePoint,
   side: Side,
   today: Side,
-  onPaper: (point: PicturePoint) => boolean
+  onPaper: (point: PicturePoint) => boolean,
+  tailBehind: boolean
 ): Omit<SideScore, 'clear'> {
   const kept = side === today ? 1 : 0;
   const cubics = tipLoop(from, to, side);
-  if (!cubics) return { loop: 0, paper: 0, down: 0, kept };
-  const curl = cubicPoints(cubics[0], 16).slice(1);
+  if (!cubics) return { loop: 0, inSight: 0, paper: 0, down: 0, kept };
   const body = cubicPoints(cubics[1], 5).slice(1, -1);
   return {
-    loop: curl.filter((point) => !onPaper(point)).length * 2 >= curl.length ? 1 : 0,
+    loop: curlsOffThePaper(cubics, onPaper) ? 1 : 0,
+    inSight: !tailBehind && tipLoopInSightOn(from, to, side, onPaper) ? 1 : 0,
     paper: body.filter(onPaper).length,
     down: 0,
     kept,
@@ -884,7 +945,8 @@ export function tipHookEnds(tip: PictureTip, side: Side): HookEnds | null {
  * {@link NARROWEST_TIP_HOOK}. What the corner that travels farthest is the
  * arrow's tip by (`foldStepPicture.ts`): a corner whose edge runs nearly
  * square to the walk — a long edge folded along a line a little off it — has
- * no U standing on it, and keeps its edge hook.
+ * no U standing on it, and keeps its edge hook unless a loop over it goes
+ * behind no paper ({@link tipLoopInSight}).
  */
 export function standsOnTip(tip: PictureTip): boolean {
   return SIDES.every((side) => tipHookEnds(tip, side)?.standsOn !== undefined);
@@ -899,6 +961,11 @@ export function standsOnTip(tip: PictureTip): boolean {
  *   the paper that moves (`flap`), which it must lie beyond. First: the page
  *   makes room for a loop wherever it reaches, so it is laid outside even
  *   past the frame.
+ * - `inSight`: for a mountain fold's tip loop, 1 where it goes behind no
+ *   paper at all, so none of it is dotted (owner, 2026-12-20) — turned the
+ *   way that keeps it off the paper that stays still, where one way does.
+ *   Before keeping out of the step number's and the caption's room, which the
+ *   page makes room for as it does for a loop.
  * - `clear`: 1 unless its curve runs into another mark of the step — another
  *   arrow's stroke or head, a push, a pleat arrow — or past the frame where
  *   the step number is set (above the top edge near its left, left of the left
@@ -912,6 +979,7 @@ export function standsOnTip(tip: PictureTip): boolean {
  */
 export interface SideScore {
   loop: number;
+  inSight: number;
   clear: number;
   paper: number;
   down: number;
@@ -936,9 +1004,10 @@ export function sideScore(
   others: readonly StepObstacle[]
 ): SideScore {
   const curve = arrowCurve(arrow.from, arrow.to, arrow.bend, arrow.hook, side);
-  const { loop, ...rest } = ownTerms(arrow, side, picture);
+  const { loop, inSight, ...rest } = ownTerms(arrow, side, picture);
   return {
     loop,
+    inSight,
     clear: clearOf(curve, [arrow.from, arrow.to], picture.frame, others) ? 1 : 0,
     ...rest,
   };
@@ -955,6 +1024,7 @@ function ownTerms(
   const sideways = dx !== 0 && Math.abs(dy) <= SIDEWAYS * Math.abs(dx);
   return {
     loop: hook ? loopTerm(hookLoop(from, to, side), picture.onPaper, arrow.flap) : 0,
+    inSight: 0,
     paper: hook ? 0 : arcOverPaper(from, to, side * Math.abs(arrow.bend), picture.onPaper),
     // Down the page (y down) is the left of an arrow running left, the right of one running right.
     down: sideways && side === (dx < 0 ? 1 : -1) ? 1 : 0,
@@ -1514,9 +1584,16 @@ function chosenSides(
   const own: OwnTerms[][] = laid.map((arrow) =>
     SIDES.map((side) =>
       arrow.look === 'tip'
-        ? tipTerms(arrow.mark.from, arrow.mark.to, side, arrow.today, picture.onPaper)
+        ? tipTerms(
+            arrow.mark.from,
+            arrow.mark.to,
+            side,
+            arrow.today,
+            picture.onPaper,
+            (arrow.mark.behind?.from ?? 0) > 0
+          )
         : arrow.look === 'edge'
-          ? { loop: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
+          ? { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
           : ownTerms(
               {
                 from: arrow.mark.from,
@@ -1608,7 +1685,7 @@ function bestSides(
     }
     const mirrored = pairs.filter(([n, m]) => option[n] === -option[m]!).length;
     // Rule 2's terms in their order (`SideScore`), summed over the group.
-    const sums = [0, 0, 0, 0, 0];
+    const sums = [0, 0, 0, 0, 0, 0];
     for (const [n, k] of group.entries()) {
       const arrow = laid[k]!;
       const terms = own[k]![option[n] === 1 ? 0 : 1]!;
@@ -1617,10 +1694,11 @@ function bestSides(
       const clear =
         arrow.look === 'edge' || clearOf(drawn[n]!.points, drawn[n]!.ends, frame, others);
       sums[0] += terms.loop;
-      sums[1] += clear ? 1 : 0;
-      sums[2] += terms.paper;
-      sums[3] += terms.down;
-      sums[4] += terms.kept;
+      sums[1] += terms.inSight;
+      sums[2] += clear ? 1 : 0;
+      sums[3] += terms.paper;
+      sums[4] += terms.down;
+      sums[5] += terms.kept;
     }
     const terms = [-crossings, mirrored, ...sums];
     const compared = bestTerms === null ? 1 : compareTerms(terms, bestTerms);
