@@ -21,8 +21,9 @@ import { flatScenePicture, type CapturedPicture } from '../capture/captureFolded
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
 import { isSolidArrow, PUSH_REACH } from '../annotate/annotationModel';
-import { INK_UNITS } from '../annotate/canvasInk';
+import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
 import { DIAGRAM_SINK_ARROW_INK } from '../../lib/stepDiagram/diagramInk';
+import { valleyHookCubic } from '../../lib/stepDiagram/hookedArrowGeometry';
 import {
   foldScenePattern,
   foldStepPicture,
@@ -516,6 +517,183 @@ describe('a Fold step’s picture (D11, D17)', () => {
   it('keeps the step’s crease pattern as its thumbnail', () => {
     const { thumbnail } = foldStepPicture(input('before'), FLAT);
     expect(thumbnail.strokes.map((stroke) => stroke.role)).toContain('valley');
+  });
+});
+
+describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
+  const all = { scope: 'all' } as const;
+  const TAN_22_5 = Math.tan(Math.PI / 8);
+  /** Where the bottom edge's middle lands folded onto the diagonal from the bottom-left corner. */
+  const ON_DIAGONAL = { x: 0.5 * Math.SQRT1_2, y: 0.5 * Math.SQRT1_2 };
+
+  /** A valley fold of the flat square along `from`–`to`, its grip from `at` to `image`. */
+  function valleyOf(
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    at: { x: number; y: number },
+    image: { x: number; y: number }
+  ): FoldStepAction {
+    return {
+      kind: 'fold',
+      direction: 'valley',
+      line: [from, to],
+      spans: [{ from, to, hidden: false }],
+      moving: [0],
+      grip: { at, image, hidden_at: 0, hidden_image: 0 },
+    };
+  }
+
+  const arrowsOf = (marks: readonly KnownDiagramAnnotation[]) =>
+    marks.filter((mark) => mark.kind.endsWith('-arrow'));
+
+  it('hooks a fold’s valley arrow', () => {
+    const [arrow] = arrowsOf(foldStepPicture(input('before'), FLAT, sequentialIds()).marks);
+    expect(arrow).toMatchObject({ kind: 'valley-arrow', hook: true });
+  });
+
+  it('draws a bare sheet’s fold along its diagonal as a plain arc', () => {
+    const op: FoldOp = {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+      seed: all,
+    };
+    const placed = foldStepAction(VALLEY, { op, parent: squareScene() });
+    expect(placed.bareSheetFold).toBe(true);
+    const [arrow] = arrowsOf(foldStepPicture(input('before', placed), FLAT, sequentialIds()).marks);
+    expect(arrow!.kind).toBe('valley-arrow');
+    expect(arrow!.hook).toBeUndefined();
+  });
+
+  it('draws a short arrow, one from behind a flap and one from a circled point as plain arcs', () => {
+    const short = {
+      ...VALLEY,
+      grip: { ...VALLEY.grip!, at: { x: 0.47, y: 0.53 }, image: { x: 0.53, y: 0.47 } },
+    };
+    const behind = { ...VALLEY, grip: { ...VALLEY.grip!, hidden_at: 1 } };
+    const circled = { ...VALLEY, rings: [{ at: VALLEY.grip!.at, behind: 0 }] };
+    for (const action of [short, behind, circled]) {
+      const [arrow] = arrowsOf(
+        foldStepPicture(input('before', action), FLAT, sequentialIds()).marks
+      );
+      expect(arrow!.kind).toBe('valley-arrow');
+      expect(arrow!.hook).toBeUndefined();
+    }
+  });
+
+  it('hooks a kite’s two arrows, mirrored across the diagonal, the one from the bottom edge looping clear of the caption', () => {
+    // The bottom edge, then the left, folded onto the diagonal: one step drawn of the two.
+    const bottom = valleyOf({ x: 0, y: 0 }, { x: 1, y: TAN_22_5 }, { x: 0.5, y: 0 }, ON_DIAGONAL);
+    const left = valleyOf({ x: 0, y: 0 }, { x: TAN_22_5, y: 1 }, { x: 0, y: 0.5 }, ON_DIAGONAL);
+    const marks = foldStepPicture(
+      { ...input('before', bottom), merged: [left] },
+      FLAT,
+      sequentialIds()
+    ).marks;
+    const [up, across] = arrowsOf(marks);
+    expect(up).toMatchObject({ kind: 'valley-arrow', hook: true });
+    expect(across).toMatchObject({ kind: 'valley-arrow', hook: true });
+    expect(Math.sign(up!.bend!)).toBe(-Math.sign(across!.bend!));
+    // Its tail on the picture's bottom edge, the first loops on the side that keeps it out of the caption's room
+    // under the picture; the other side's loop would run down into it. That comes before the second's sag.
+    const lowest = (side: 1 | -1) => {
+      const [p0, p1, p2, p3] = valleyHookCubic(
+        { x: up!.from[0], y: up!.from[1] },
+        { x: up!.to[0], y: up!.to[1] },
+        side,
+        INK_UNITS
+      )!;
+      let v = -Infinity;
+      for (let k = 0; k <= 64; k += 1) {
+        const t = k / 64;
+        v = Math.max(
+          v,
+          (1 - t) ** 3 * p0.y +
+            3 * (1 - t) ** 2 * t * p1.y +
+            3 * (1 - t) * t ** 2 * p2.y +
+            t ** 3 * p3.y
+        );
+      }
+      return v;
+    };
+    const side = up!.bend! > 0 ? 1 : -1;
+    expect(lowest(side)).toBeLessThanOrEqual(1 + mmInPictureUnits(1));
+    expect(lowest(side === 1 ? -1 : 1)).toBeGreaterThan(1 + mmInPictureUnits(1));
+    // Two folds' heads meeting are left to meet: only a rabbit ear's stop short.
+    expect(up!.to).toEqual(across!.to);
+  });
+
+  /** The flat square's top strip folded along y = 0.75, the grip in the middle of it. */
+  function stripFold(kind: 'valley' | 'mountain') {
+    const line = [
+      { x: 0, y: 0.75 },
+      { x: 1, y: 0.75 },
+    ] as const;
+    const engine: FoldActionGeometry = {
+      kind: 'fold',
+      direction: kind,
+      line: [line[0], line[1]],
+      spans: [{ from: line[0], to: line[1], hidden: false }],
+      moving: [0],
+      grip: {
+        at: { x: 0.5, y: 0.875 },
+        image: { x: 0.5, y: 0.625 },
+        hidden_at: 0,
+        hidden_image: 1,
+      },
+    };
+    const op: FoldOp = {
+      kind,
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.75],
+          [1, 0.75],
+        ],
+      },
+      seed: all,
+    };
+    return foldStepAction(engine, { op, parent: squareScene() });
+  }
+
+  it('hooks a mountain fold’s arrow round the free edge of the paper it moves, its tip tucked under and hidden', () => {
+    const [arrow] = arrowsOf(
+      foldStepPicture(input('before', stripFold('mountain')), FLAT, sequentialIds()).marks
+    );
+    expect(arrow).toMatchObject({
+      kind: 'mountain-arrow',
+      hook: true,
+      behind: { to: 1 },
+      behindLook: 'hidden',
+    });
+    // Round the top edge, at its middle: 4 mm wide, the tail 1 mm and the tip 0.7 mm inside the edge.
+    expect(arrow!.from[1]).toBeCloseTo(mmInPictureUnits(1), 9);
+    expect(arrow!.to[1]).toBeCloseTo(mmInPictureUnits(0.7), 9);
+    expect(Math.abs(arrow!.to[0] - arrow!.from[0])).toBeCloseTo(mmInPictureUnits(4), 9);
+    expect((arrow!.to[0] + arrow!.from[0]) / 2).toBeCloseTo(0.5, 9);
+  });
+
+  it('hooks the arrow of a fold seen from the back as a mountain fold round its edge, and marks nothing behind there', () => {
+    const marks = foldStepPicture(
+      input('before', stripFold('valley')),
+      { ...FLAT, side: 'back' },
+      sequentialIds()
+    ).marks;
+    const [arrow] = arrowsOf(marks);
+    expect(arrow).toMatchObject({ kind: 'mountain-arrow', hook: true });
+    expect(arrow!.behind).toBeUndefined();
+    expect(arrow!.behindLook).toBeUndefined();
+    expect(arrow!.from[1]).toBeCloseTo(mmInPictureUnits(1), 9);
+    // Seen from the front it is the valley fold it is, hooked.
+    const [front] = arrowsOf(
+      foldStepPicture(input('before', stripFold('valley')), FLAT, sequentialIds()).marks
+    );
+    expect(front).toMatchObject({ kind: 'valley-arrow', hook: true });
   });
 });
 

@@ -21,10 +21,11 @@ import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
 import i18n from '../../i18n';
 import type { Point } from '../../lib/geometry';
 import { arrowApex } from '../annotate/annotationModel';
+import { mmInPictureUnits } from '../annotate/canvasInk';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
-import { foldStepAction, foldStepMarkAction } from './foldStepMarkPlan';
+import { foldStepAction, foldStepMarkAction, type FoldStepAction } from './foldStepMarkPlan';
 import { foldStepPicture } from './foldStepPicture';
 
 /**
@@ -116,18 +117,45 @@ const at = (scene: FoldScene, x: number, y: number): Point => {
 const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
 const length = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/**
+ * A placed action without what its fold arrows' looks are decided by (`foldArrowLooks.ts`): read off the
+ * state the step folds from, which the engine's picture of the step never carries.
+ */
+const withoutArrowFacts = ({
+  bareSheetFold: _bareSheet,
+  freeEdges: _freeEdges,
+  ...action
+}: FoldStepAction) => action;
+
 describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real engine', () => {
-  it('draws every crease of a rabbit ear — three valley folds to the corners, the mountain fold to the edge — and the ear swung over', async () => {
+  /** The fish base's two ears on its precreased square: the state before the first, and each ear's step. */
+  async function fishEars() {
     const calls = await engine();
-    // The fish base's first ear, on its precreased square.
     const sequence = JSON.parse(
       readFileSync(resolve(FIXTURES, 'rabbit-ear-precreased.osf'), 'utf8')
     ).workspace.foldSequences[0];
     let state = landed(calls.sheet(sequence.paper)).state;
     for (const step of sequence.steps.slice(0, 5))
       state = landed(calls.step(state, step.op, step.choices)).state;
-    const op = sequence.steps[5].op;
-    const ear = stepOf(calls, state, op);
+    const first = stepOf(calls, state, sequence.steps[5].op);
+    const second = stepOf(calls, first.state, sequence.steps[6].op);
+    return {
+      first: { ...first, op: sequence.steps[5].op as FoldOp },
+      second: { ...second, op: sequence.steps[6].op as FoldOp },
+    };
+  }
+
+  /** Where a picture of the flat unit square, front up and unturned, draws a sheet point: y down. */
+  const onSquare = (x: number, y: number): [number, number] => [x, 1 - y];
+  const apart = (a: readonly [number, number], b: readonly [number, number]) =>
+    Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const closeTo = (a: Point, x: number, y: number) =>
+    expect(Math.hypot(a.x - x, a.y - y)).toBeLessThan(1e-3);
+
+  it('draws every crease of a rabbit ear — three valley folds to the corners, the mountain fold to the edge — and an arrow for each piece that turns', async () => {
+    const { first: ear } = await fishEars();
+    const { op } = ear;
+    if (op.kind !== 'rabbit-ear') throw new Error('a rabbit ear');
     // The engine draws one crease of it.
     expect(ear.action.spans).toHaveLength(1);
     const placed = foldStepAction(ear.action, { op, parent: ear.parent, child: ear.child });
@@ -136,7 +164,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(directions.filter((direction) => direction === 'mountain')).toHaveLength(1);
     expect(placed.spans.every((span) => !span.hidden)).toBe(true);
     // Every one meets the others at the incenter; each valley runs on to a corner of the triangle.
-    const corners = (op.corners as [number, number][]).map(([x, y]) => at(ear.parent, x, y));
+    const corners = op.corners.map(([x, y]) => at(ear.parent, x, y));
     const ends = placed.spans.flatMap((span) => [span.from, span.to]);
     const centre = ends.find((end) => ends.filter((other) => near(other, end)).length === 4)!;
     expect(centre).toBeDefined();
@@ -144,12 +172,22 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       const far = near(span.from, centre) ? span.to : span.from;
       expect(corners.some((corner) => near(corner, far))).toBe(true);
     }
-    // The arrow: from the corner that moves — the ear's tip, which its valley ridge runs to — to where it lands,
-    // longer than half the triangle's shortest side.
-    const tip = corners.find((corner) => near(corner, placed.grip!.at));
-    expect(tip).toBeDefined();
-    const shortest = Math.min(...corners.map((corner, k) => length(corner, corners[(k + 1) % 3]!)));
-    expect(length(placed.grip!.at, placed.grip!.image)).toBeGreaterThan(shortest / 2);
+    // Two arrows, one for each piece that turns on its own valley fold, take the place of the one arrow of the
+    // ear's tip swung over, which diagrams do not draw: each from a point of a leg from the tip, (1, 0), to where
+    // the fold lands it. Where the incircle touches the legs, 1 − 1/√2 from the tip, both land on one point:
+    // where it touches the third side, the diagonal's middle.
+    expect(placed.grip).toBeNull();
+    const [toBottomLeft, toTopRight] = placed.earGrips!.tangent;
+    closeTo(toBottomLeft.at, Math.SQRT1_2, 0);
+    closeTo(toTopRight.at, 1, 1 - Math.SQRT1_2);
+    closeTo(toBottomLeft.image, 0.5, 0.5);
+    closeTo(toTopRight.image, 0.5, 0.5);
+    // From the legs' middles, each lands as far along the diagonal from the leg's far corner.
+    const [middleBottom, middleRight] = placed.earGrips!.middle;
+    closeTo(middleBottom.at, 0.5, 0);
+    closeTo(middleBottom.image, 0.5 * Math.SQRT1_2, 0.5 * Math.SQRT1_2);
+    closeTo(middleRight.at, 1, 0.5);
+    closeTo(middleRight.image, 1 - 0.5 * Math.SQRT1_2, 1 - 0.5 * Math.SQRT1_2);
     const marks = foldStepPicture(
       {
         shown: ear.parent,
@@ -163,10 +201,66 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(marks.map((mark) => mark.kind).sort()).toEqual([
       'mountain-line',
       'valley-arrow',
+      'valley-arrow',
       'valley-line',
       'valley-line',
       'valley-line',
     ]);
+    // The step's one ear: from where the incircle touches the legs, hooked, mirrored across the ear's ridge,
+    // each head stopped 0.6 mm short of the point both land on.
+    const arrows = marks.filter((mark) => mark.kind === 'valley-arrow');
+    expect(arrows.map((arrow) => arrow.from)).toHaveLength(2);
+    for (const [arrow, [x, y]] of [
+      [arrows[0]!, [Math.SQRT1_2, 0]],
+      [arrows[1]!, [1, 1 - Math.SQRT1_2]],
+    ] as const) {
+      expect(apart(arrow.from, onSquare(x, y))).toBeLessThan(1e-3);
+      expect(apart(arrow.to, onSquare(0.5, 0.5))).toBeCloseTo(mmInPictureUnits(0.6), 4);
+      expect(arrow.hook).toBe(true);
+    }
+    expect(Math.sign(arrows[0]!.bend!)).toBe(-Math.sign(arrows[1]!.bend!));
+  });
+
+  it('draws two rabbit ears in one step from their legs’ middles, the heads that meet stopped short', async () => {
+    const { first, second } = await fishEars();
+    // The second ear is drawn in the frame the first's state is: the two states are not turned from each other.
+    expect(second.parent.view_transform).toEqual(first.parent.view_transform);
+    const place = (ear: typeof first) =>
+      foldStepAction(ear.action, { op: ear.op, parent: ear.parent, child: ear.child });
+    const marks = foldStepPicture(
+      {
+        shown: first.parent,
+        own: { scene: second.child, step: second.summary.step, sheet: second.summary.sheet },
+        moment: 'before',
+        action: place(first),
+        merged: [place(second)],
+      },
+      FOLD_PULL_RENDER
+    ).marks;
+    const arrows = marks.filter((mark) => mark.kind === 'valley-arrow');
+    expect(arrows).toHaveLength(4);
+    // Each from the middle of a leg: the first ear's legs along the bottom and right edges, the second's along the
+    // left and top.
+    const tails = [
+      [0.5, 0],
+      [1, 0.5],
+      [0, 0.5],
+      [0.5, 1],
+    ] as const;
+    for (const [k, [x, y]] of tails.entries()) {
+      expect(apart(arrows[k]!.from, onSquare(x, y))).toBeLessThan(1e-3);
+    }
+    // Their heads meet in pairs on the diagonal, each stopped 0.6 mm short.
+    const low = onSquare(0.5 * Math.SQRT1_2, 0.5 * Math.SQRT1_2);
+    const high = onSquare(1 - 0.5 * Math.SQRT1_2, 1 - 0.5 * Math.SQRT1_2);
+    for (const [k, meets] of [low, high, low, high].entries()) {
+      expect(apart(arrows[k]!.to, meets)).toBeCloseTo(mmInPictureUnits(0.6), 4);
+    }
+    // Mirrored across the diagonal, ear to ear, and across the other diagonal within each ear.
+    const side = arrows.map((arrow) => Math.sign(arrow.bend!));
+    expect(side[0]).toBe(-side[2]!);
+    expect(side[1]).toBe(-side[3]!);
+    expect(side[0]).toBe(-side[1]!);
   });
 
   it('draws every crease of a petal fold — the hinge and the two kite creases its sides fold in along — and keeps the engine’s arrow', async () => {
@@ -521,9 +615,12 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         [second, reused],
         [stepOf(calls, first.state, direct, [0, 1]), direct],
       ] as const) {
-        expect(foldStepAction(step.action, { op, parent: step.parent, child: step.child })).toEqual(
-          step.action
-        );
+        // The engine's picture as it is, beside what its arrow's look is decided by, which the engine never says.
+        expect(
+          withoutArrowFacts(
+            foldStepAction(step.action, { op, parent: step.parent, child: step.child })
+          )
+        ).toEqual(step.action);
         expect(sentence(op, step)).toBe(standard);
       }
       for (const [step, op] of [
@@ -550,9 +647,28 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         const arrows = marks.filter((mark) => mark.kind.endsWith('-arrow'));
         const arrowKind = op.kind === 'precrease' ? 'fold-unfold-arrow' : `${kind}-arrow`;
         expect(arrows.map((arrow) => arrow.kind)).toEqual([arrowKind, arrowKind]);
-        expect(marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from)).toEqual(
-          arrows.flatMap((arrow) => [arrow.from, arrow.to])
-        );
+        const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+        if (arrowKind === 'mountain-arrow') {
+          // A mountain fold's arrows hook round the bottom edge its points are on, each centred on its point,
+          // its tail 1 mm and its tip 0.7 mm inside the edge, running toward the edge's middle — a mirrored
+          // pair, mirrored — the tip tucked under the paper and hidden there. The points stay circled.
+          expect(circles).toHaveLength(4);
+          for (const [arrow, point, runs] of [
+            [arrows[0]!, circles[0]!, 1],
+            [arrows[1]!, circles[2]!, -1],
+          ] as const) {
+            expect(arrow).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+            expect((arrow.from[0] + arrow.to[0]) / 2).toBeCloseTo(point[0], 9);
+            expect(arrow.from[1]).toBeCloseTo(point[1] - mmInPictureUnits(1), 9);
+            expect(arrow.to[1]).toBeCloseTo(point[1] - mmInPictureUnits(0.7), 9);
+            expect(Math.sign(arrow.to[0] - arrow.from[0])).toBe(runs);
+          }
+          expect(Math.sign(arrows[0]!.bend!)).toBe(-Math.sign(arrows[1]!.bend!));
+          continue;
+        }
+        expect(circles).toEqual(arrows.flatMap((arrow) => [arrow.from, arrow.to]));
+        // From a circled point, a valley arrow is a plain arc: the pair bowed apart, as it was laid.
+        expect(arrows.every((arrow) => arrow.hook === undefined)).toBe(true);
         const [left, right] = arrows.map((arrow) => arrowApex(arrow.from, arrow.to, arrow.bend!));
         expect(left![0]).toBeLessThan(arrows[0]!.from[0]);
         expect(right![0]).toBeGreaterThan(arrows[1]!.from[0]);
@@ -594,9 +710,9 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     };
     const step = stepOf(calls, state, op, [0, 1]);
     expect(step.parent.crease_marks).toHaveLength(2);
-    expect(foldStepAction(step.action, { op, parent: step.parent, child: step.child })).toEqual(
-      step.action
-    );
+    expect(
+      withoutArrowFacts(foldStepAction(step.action, { op, parent: step.parent, child: step.child }))
+    ).toEqual(step.action);
   });
 
   it('puts a bisector’s arrow halfway along the shorter edge, and a parallel one from line to line', async () => {

@@ -25,7 +25,9 @@ import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene'
  *   mountain and valley it folds — as the Diagram's own
  *   annotations, tagged as the source's (`imported: 'untouched'`) so a
  *   refresh brings the step's own again and the author's stay. Drawn on the
- *   folded picture, which is in the frame they are given in.
+ *   folded picture, which is in the frame they are given in. Every fold
+ *   arrow of the step — a run's every step's — is then laid as diagrams draw
+ *   it, all of them on the one picture together (`foldArrowLooks.ts`).
  *
  * Pure: no React, no store, no engine.
  */
@@ -73,8 +75,14 @@ import {
 } from '../document/diagramDocument';
 import { storedAnnotations } from '../document/diagramFile';
 import { storedScene } from '../pictures/storedScene';
+import {
+  arcOverPaper,
+  laidFoldArrows,
+  type PictureEdge,
+  type StepFoldArrow,
+} from './foldArrowLooks';
 import { repeatCalloutMark, type FoldRepeatCallout } from './foldRepeatCallout';
-import type { FoldStepAction } from './foldStepMarkPlan';
+import type { FoldFreeEdge, FoldStepAction } from './foldStepMarkPlan';
 
 /** Pattern units per Fold sheet unit: a Fold sheet the size Edit draws its paper. */
 export const PATTERN_PER_SHEET_UNIT = ORIEDITA_PAPER_SIZE;
@@ -309,19 +317,8 @@ function bowedOverPaper(
   const middle: PicturePoint = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
   const score = (sagitta: number) => {
     const apex = arrowApex(from, to, sagitta);
-    const out: PicturePoint = [apex[0] - middle[0], apex[1] - middle[1]];
-    const length = Math.hypot(out[0], out[1]);
-    if (!(length > 0) || !(chord > 0)) return 0;
-    const beside = (end: PicturePoint): PicturePoint => [
-      end[0] + (out[0] / length) * chord * 0.12,
-      end[1] + (out[1] / length) * chord * 0.12,
-    ];
-    const kept = [
-      apex,
-      [middle[0] + out[0] * 1.6, middle[1] + out[1] * 1.6] as PicturePoint,
-      beside(from),
-      beside(to),
-    ].filter(onPaper).length;
+    if (!(Math.hypot(apex[0] - middle[0], apex[1] - middle[1]) > 0) || !(chord > 0)) return 0;
+    const kept = arcOverPaper(from, to, sagitta, onPaper);
     // The arc, near enough: the parabola through its ends and its apex.
     const control: PicturePoint = [2 * apex[0] - middle[0], 2 * apex[1] - middle[1]];
     let along = 0;
@@ -356,28 +353,16 @@ function shadeOn(
 }
 
 /**
- * The step's marks on the flat picture `captured` is: its fold's line — the
- * stretches of it the moving paper is creased along that the viewer sees, a
- * stretch under a layer that stays not drawn, and a pinch's rest of it
- * dotted (`uncreased-line`); every crease of a rabbit ear,
- * a petal fold, a squash or a swivel the viewer sees — the points it names
- * circled (`foldStepMarkPlan.ts`), and its arrow from the paper it moves to
- * where it lands, dotted from an end under layers (15e), bowed over the
- * paper rather than off it where it can be; a precrease's arrow comes back.
- * A compound fold's push too — Lang's fishtail (`withPushLook`), or for a
- * sink the Solid Arrow (`sinkArrowOf`), as Kamiya pushes a sink with his
- * solid "push paper in" — its tip where the engine puts it, coming the way
- * the engine's push comes, at its own print size — or its pleat arrow, and a
- * sink's pushed-in paper toned
- * in Auto's colour (`sunkArea`), first, as a shade is painted under every
- * other mark. Which of them a step keeps is the plan's
- * (`foldStepMarkPlan.ts`): a sink only its tone and its push, a reverse fold
- * no push beside its fold arrow. Seen from the back, every fold is named
- * from there (RM7) and its layers are not the front's, so no end is marked
- * behind.
+ * The step's marks on the flat picture `captured` is: each of `actions`' —
+ * one step's, or a run's every step's — in turn ({@link actionMarks}), or
+ * with a Repeat's callout its own first. Then every fold arrow among them
+ * laid as diagrams draw it, against all the rest (`foldArrowLooks.ts`):
+ * hooked or not, on its side, a mountain fold's round the free edge of the
+ * paper it moves, a rabbit ear's stopped short where two heads land on one
+ * point.
  */
 export function foldStepMarks(
-  action: FoldStepAction | null,
+  actions: readonly FoldStepAction[],
   captured: CapturedPicture,
   render: Extract<DiagramCpRender, { mode: 'folded-flat' }>,
   newId: DiagramIdFactory = randomDiagramId,
@@ -398,18 +383,103 @@ export function foldStepMarks(
       (turned.y * CAPTURE_PX_PER_UNIT - minY) / longer,
     ];
   };
+  const marks: KnownDiagramAnnotation[] = [];
+  const arrows: StepFoldArrow[] = [];
   if (repeat) {
     const callout = repeatCalloutMark(repeat, frame, toPicture, render.side, newId);
-    return callout ? storedAnnotations([callout]) : [];
+    if (callout) marks.push(callout);
   }
-  if (!action) return [];
-  const back = render.side === 'back';
+  const place: StepPlace = {
+    frame,
+    toPicture,
+    onPaper: paperTest(scene, longer),
+    back: render.side === 'back',
+  };
+  // One ear's arrows start where its incircle touches its legs; two or more ears' at their legs' middles.
+  const ears = actions.filter((action) => action.earGrips).length;
+  for (const action of actions) {
+    const own = actionMarks(action, place, newId, ears);
+    arrows.push(...own.arrows.map((arrow) => ({ ...arrow, index: arrow.index + marks.length })));
+    marks.push(...own.marks);
+  }
+  const laid = laidFoldArrows(marks, arrows, {
+    frame,
+    onPaper: place.onPaper,
+    front: !place.back,
+  });
+  // As the file holds them, every one Fold's own.
+  return storedAnnotations(
+    laid.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
+  );
+}
+
+/** Where a step's marks go: its picture's frame, a scene point's place on it, its paper, and the side it shows. */
+interface StepPlace {
+  frame: PictureFrame;
+  toPicture: (point: Point) => PicturePoint;
+  onPaper: (point: PicturePoint) => boolean;
+  back: boolean;
+}
+
+/**
+ * A free edge as the picture shows it: its stretch through where the walk
+ * left the paper, and the way out of the paper across it — the way the walk
+ * out from the fold line went. Null for a stretch of no length.
+ */
+function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): PictureEdge | null {
+  const at = toPicture(edge.at);
+  const [a, b] = [toPicture(edge.ends[0]), toPicture(edge.ends[1])];
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(length > 0)) return null;
+  const along: PicturePoint = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const reach = (end: PicturePoint) => (end[0] - at[0]) * along[0] + (end[1] - at[1]) * along[1];
+  const from = toPicture(edge.from);
+  const normal: PicturePoint = [-along[1], along[0]];
+  const walked = normal[0] * (at[0] - from[0]) + normal[1] * (at[1] - from[1]);
+  return {
+    at,
+    along,
+    out: walked >= 0 ? normal : [-normal[0], -normal[1]],
+    reach: [Math.min(0, reach(a)), Math.max(0, reach(b))],
+  };
+}
+
+/**
+ * One action's marks, and what its fold arrows' looks are decided by, each
+ * by where its mark is among them: its fold's line — the stretches of it the
+ * moving paper is creased along that the viewer sees, a stretch under a
+ * layer that stays not drawn, and a pinch's rest of it dotted
+ * (`uncreased-line`); every crease of a rabbit ear, a petal fold, a squash
+ * or a swivel the viewer sees — the points it names circled
+ * (`foldStepMarkPlan.ts`), and its arrow from the paper it moves to where it
+ * lands, dotted from an end under layers (15e), bowed over the paper rather
+ * than off it where it can be; a rabbit ear's two, from where its incircle
+ * touches its legs where it is the step's one ear (`ears`), from their middles
+ * otherwise; a precrease's arrow comes back. A compound fold's push too —
+ * the fishtail push arrow (`withPushLook`), or for a sink the Solid Arrow
+ * (`sinkArrowOf`), the solid "push paper in" diagrams push a sink with —
+ * its tip where the engine puts it, coming the way the engine's push comes,
+ * at its own print size — or its pleat arrow, and a sink's pushed-in paper
+ * toned in Auto's colour (`sunkArea`), first, as a shade is painted under
+ * every other mark. Which of them a step keeps is the plan's
+ * (`foldStepMarkPlan.ts`): a sink only its tone and its push, a reverse fold
+ * no push beside its fold arrow. Seen from the back, every fold is named
+ * from there (RM7) and its layers are not the front's, so no end is marked
+ * behind.
+ */
+function actionMarks(
+  action: FoldStepAction,
+  place: StepPlace,
+  newId: DiagramIdFactory,
+  ears: number
+): { marks: KnownDiagramAnnotation[]; arrows: StepFoldArrow[] } {
+  const { frame, toPicture, onPaper, back } = place;
   // As the viewer sees it, from the side the picture shows.
   const valley = (action.direction === 'valley') !== back;
   const mark = (kind: DiagramAnnotationKind, from: Point, to: Point): KnownDiagramAnnotation =>
     createAnnotation(kind, toPicture(from), toPicture(to), frame, newId);
-  const onPaper = paperTest(scene, longer);
   const marks: KnownDiagramAnnotation[] = [];
+  const arrows: StepFoldArrow[] = [];
   // A sink's pushed-in paper, as the side the picture shows sees it.
   for (const ring of (back ? action.sunk?.back : action.sunk?.front) ?? []) {
     const shade = shadeOn(ring.map(toPicture), newId);
@@ -439,7 +509,13 @@ export function foldStepMarks(
   const lines = marks
     .filter((each) => each.kind.endsWith('-line'))
     .map((each) => [each.from, each.to] as const);
-  const grips = [action.grip, action.secondGrip];
+  const ear = action.earGrips;
+  const grips: readonly (FoldStepAction['grip'] | undefined)[] = ear
+    ? ears > 1
+      ? ear.middle
+      : ear.tangent
+    : [action.grip, action.secondGrip];
+  const edges = ear ? [] : [action.freeEdges?.grip, action.freeEdges?.secondGrip];
   for (const [index, grip] of grips.entries()) {
     if (!grip) continue;
     const { at, image, hidden_at: over, hidden_image: overImage } = grip;
@@ -450,7 +526,7 @@ export function foldStepMarks(
           ? 'valley-arrow'
           : 'mountain-arrow';
     const drawn = mark(kind, at, image);
-    // The paired Axiom 6 arrows bow apart so each alignment can be followed on its own.
+    // The paired Axiom 6 arrows, and a rabbit ear's two, bow apart so each can be followed on its own.
     const other = grips[1 - index];
     const arrow = other
       ? { ...drawn, bend: bendAwayFrom(drawn.from, drawn.to, toPicture(other.at)) }
@@ -462,6 +538,16 @@ export function foldStepMarks(
         ? { ...arrow, behind: { ...(from > 0 ? { from } : {}), ...(to > 0 ? { to } : {}) } }
         : arrow
     );
+    // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
+    if (kind === 'fold-unfold-arrow') continue;
+    const free = edges[index]?.[back ? 'back' : 'front'];
+    const edge = kind === 'mountain-arrow' && free ? pictureEdge(free, toPicture) : null;
+    arrows.push({
+      index: marks.length - 1,
+      ...(action.bareSheetFold ? { plain: true as const } : {}),
+      ...(ear ? { ear: true as const } : {}),
+      ...(edge ? { edge } : {}),
+    });
   }
   if (action.push) {
     // Laid at its own length however near the engine's tail is to its tip, as long as it points a way: Lang's
@@ -483,10 +569,7 @@ export function foldStepMarks(
       ...(kinks > 1 ? { kinks } : {}),
     });
   }
-  // As the file holds them, every one Fold's own.
-  return storedAnnotations(
-    marks.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
-  );
+  return { marks, arrows };
 }
 
 /**
@@ -529,14 +612,13 @@ export function foldStepPicture(
   if (input.moment !== 'before' || (!input.action && !input.repeat && merged.length === 0)) {
     return { captured, marks: [], thumbnail };
   }
-  // A run's later steps' lines and arrows join the first's, on the one picture.
+  // A run's later steps' lines and arrows join the first's, on the one picture; a Repeat's callout
+  // stands for the first's.
+  const drawn = input.repeat || !input.action ? merged : [input.action, ...merged];
   const marksOn = (
     picture: CapturedPicture,
     pose: Extract<DiagramCpRender, { mode: 'folded-flat' }>
-  ) => [
-    ...foldStepMarks(input.action, picture, pose, newId, input.repeat),
-    ...merged.flatMap((action) => foldStepMarks(action, picture, pose, newId)),
-  ];
+  ) => foldStepMarks(drawn, picture, pose, newId, input.repeat);
   if (!render.spread) return { captured, marks: marksOn(captured, render), thumbnail };
   const { spread: _spread, ...flatRender } = render;
   const flat = flatScenePicture(pattern, render.rotationDeg);

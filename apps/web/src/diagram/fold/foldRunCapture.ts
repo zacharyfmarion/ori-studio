@@ -23,7 +23,12 @@ import type { TFunction } from 'i18next';
 import { applyIsometry, invertIsometry } from '../../fold/canvas/foldCanvasGeometry';
 import { foldStepTree, pathBetween } from '../../fold/document/foldStepTree';
 import { isLockedStep, type FoldStepNode } from '../../fold/document/foldSequenceDocument';
-import { flatSceneOf, type FoldIsometry, type FoldScene } from '../../fold/engine/foldEngineWire';
+import {
+  flatSceneOf,
+  type FoldGrip,
+  type FoldIsometry,
+  type FoldScene,
+} from '../../fold/engine/foldEngineWire';
 import { foldStepReady, type FoldStepReady } from '../../fold/io/foldSessionWaits';
 import { compose } from '../../fold/repeat/repeatGeometry';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
@@ -33,7 +38,12 @@ import { FOLD_SCENE_QUERY } from '../../fold/session/foldStateQueries';
 import type { Point } from '../../lib/geometry';
 import { diagramCreaseWords, foldDiagramMergedSentence } from './foldDiagramSentence';
 import { isRepeatRun } from './foldPrecreaseMerge';
-import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
+import {
+  foldStepAction,
+  type FoldFreeEdge,
+  type FoldFreeEdges,
+  type FoldStepAction,
+} from './foldStepMarkPlan';
 import { isMergeableStep, runMergeRelation, type FoldMergeStep } from './foldStepMerge';
 import { sharedFoldMergeCache } from './foldStepMergeSession';
 import {
@@ -62,22 +72,25 @@ function actionSeenIn(
   // A map that turns the paper over sees from one side what the other saw from the other.
   const over = map[0] * map[4] - map[1] * map[3] < 0;
   const rings = (each: readonly (readonly Point[])[]) => each.map((ring) => ring.map(at));
+  const grip = (each: FoldGrip): FoldGrip => ({ ...each, at: at(each.at), image: at(each.image) });
+  const edge = (each: FoldFreeEdge): FoldFreeEdge => ({
+    from: at(each.from),
+    at: at(each.at),
+    ends: [at(each.ends[0]), at(each.ends[1])],
+  });
+  const edges = ({ front, back }: FoldFreeEdges): FoldFreeEdges => {
+    const [seenFront, seenBack] = over ? [back, front] : [front, back];
+    return {
+      ...(seenFront ? { front: edge(seenFront) } : {}),
+      ...(seenBack ? { back: edge(seenBack) } : {}),
+    };
+  };
   return {
     ...action,
     line: action.line ? [at(action.line[0]), at(action.line[1])] : null,
     spans: action.spans.map((span) => ({ ...span, from: at(span.from), to: at(span.to) })),
-    grip: action.grip
-      ? { ...action.grip, at: at(action.grip.at), image: at(action.grip.image) }
-      : null,
-    ...(action.secondGrip
-      ? {
-          secondGrip: {
-            ...action.secondGrip,
-            at: at(action.secondGrip.at),
-            image: at(action.secondGrip.image),
-          },
-        }
-      : {}),
+    grip: action.grip ? grip(action.grip) : null,
+    ...(action.secondGrip ? { secondGrip: grip(action.secondGrip) } : {}),
     ...(action.push ? { push: { at: at(action.push.at), toward: at(action.push.toward) } } : {}),
     ...(action.pleat
       ? { pleat: { ...action.pleat, from: at(action.pleat.from), to: at(action.pleat.to) } }
@@ -96,6 +109,24 @@ function actionSeenIn(
           sunk: {
             front: rings(over ? action.sunk.back : action.sunk.front),
             back: rings(over ? action.sunk.front : action.sunk.back),
+          },
+        }
+      : {}),
+    ...(action.earGrips
+      ? {
+          earGrips: {
+            tangent: [grip(action.earGrips.tangent[0]), grip(action.earGrips.tangent[1])],
+            middle: [grip(action.earGrips.middle[0]), grip(action.earGrips.middle[1])],
+          },
+        }
+      : {}),
+    ...(action.freeEdges
+      ? {
+          freeEdges: {
+            ...(action.freeEdges.grip ? { grip: edges(action.freeEdges.grip) } : {}),
+            ...(action.freeEdges.secondGrip
+              ? { secondGrip: edges(action.freeEdges.secondGrip) }
+              : {}),
           },
         }
       : {}),

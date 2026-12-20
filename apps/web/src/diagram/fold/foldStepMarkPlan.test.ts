@@ -427,6 +427,111 @@ describe('where a Fold step’s marks go in the Diagram', () => {
   });
 });
 
+describe('what a step’s fold arrows are laid by', () => {
+  /** The engine's picture of a fold of `kind` along the line `from`–`to`, moving `moving`, its grip at `at`. */
+  function foldAction(
+    kind: 'valley' | 'mountain',
+    from: [number, number],
+    to: [number, number],
+    at: [number, number],
+    moving: number[] = [0]
+  ): FoldActionGeometry {
+    return { ...engineAction(from, to, at, at), kind: 'fold', direction: kind, moving };
+  }
+
+  const freeFold = (
+    kind: 'valley' | 'mountain',
+    from: [number, number],
+    to: [number, number]
+  ): FoldOp => ({
+    kind,
+    line: { via: 'free', through: [from, to] },
+    seed: all,
+  });
+
+  it('says a fold of a bare sheet that moves much of it is a fold in half or along a diagonal', () => {
+    const diagonal = foldAction('valley', [0, 0], [1, 1], [0.25, 0.75]);
+    const op = freeFold('valley', [0, 0], [1, 1]);
+    expect(foldStepAction(diagonal, { op, parent: squareScene() }).bareSheetFold).toBe(true);
+    // A corner folded in moves a little of the sheet.
+    const corner = foldAction('valley', [0.7, 0], [1, 0.3], [0.9, 0.05]);
+    const cornerOp = freeFold('valley', [0.7, 0], [1, 0.3]);
+    expect(
+      foldStepAction(corner, { op: cornerOp, parent: squareScene() }).bareSheetFold
+    ).toBeUndefined();
+    // Two layers are no bare sheet.
+    const layered = foldAction('valley', [0.5, 0], [1, 0.5], [0.9, 0.2], [1]);
+    const layeredOp = freeFold('valley', [0.5, 0], [1, 0.5]);
+    expect(
+      foldStepAction(layered, { op: layeredOp, parent: diagonalHalfScene() }).bareSheetFold
+    ).toBeUndefined();
+    // A precrease's arrow comes back, drawn as it always was.
+    const scored = engineAction([0, 0], [1, 1], [0.25, 0.75], [0.75, 0.25]);
+    const scoredOp: FoldOp = {
+      kind: 'precrease',
+      direction: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+      seed: all,
+    };
+    expect(foldStepAction(scored, { op: scoredOp, parent: squareScene() })).toEqual(scored);
+  });
+
+  it('finds the free edge a grip’s arrow hooks round: out from the fold line through the grip, to the edge of the paper that moves', () => {
+    const strip = foldAction('mountain', [0, 0.75], [1, 0.75], [0.5, 0.875]);
+    const placed = foldStepAction(strip, {
+      op: freeFold('mountain', [0, 0.75], [1, 0.75]),
+      parent: squareScene(),
+    });
+    // The engine's grip is left as it was.
+    expect(placed.grip).toEqual(strip.grip);
+    for (const side of ['front', 'back'] as const) {
+      const edge = placed.freeEdges!.grip![side]!;
+      close(edge.from, 0.5, 0.75);
+      close(edge.at, 0.5, 1);
+      const ends = [...edge.ends].sort((a, b) => a.x - b.x);
+      close(ends[0]!, 0, 1);
+      close(ends[1]!, 1, 1);
+    }
+  });
+
+  it('finds each side’s free edge on the paper that side sees moving', () => {
+    // The half folded over along the diagonal, its top layer folded again along x = 0.75: the front sees that
+    // layer, the back only the one under it, which stays.
+    const flap = foldAction('valley', [0.75, 0], [0.75, 1], [0.875, 0.5], [1]);
+    const placed = foldStepAction(flap, {
+      op: freeFold('valley', [0.75, 0], [0.75, 1]),
+      parent: diagonalHalfScene(),
+    });
+    const { front, back } = placed.freeEdges!.grip!;
+    close(front!.at, 1, 0.5);
+    // Along the edge to the paper's corners, read a hair inside the edge: short of the acute corner by a hair.
+    const ends = [...front!.ends].sort((a, b) => a.y - b.y);
+    for (const [end, [x, y]] of [
+      [ends[0]!, [1, 0]],
+      [ends[1]!, [1, 1]],
+    ] as const) {
+      expect(end.x).toBeCloseTo(x, 5);
+      expect(end.y).toBeCloseTo(y, 5);
+    }
+    expect(back).toBeUndefined();
+  });
+
+  it('finds no free edge for a grip on the fold line', () => {
+    const on = foldAction('mountain', [0, 0.75], [1, 0.75], [0.5, 0.75]);
+    const placed = foldStepAction(on, {
+      op: freeFold('mountain', [0, 0.75], [1, 0.75]),
+      parent: squareScene(),
+    });
+    expect(placed.freeEdges).toBeUndefined();
+  });
+});
+
 describe('what a step’s marks are drawn from', () => {
   const collapse: FoldOp = { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'project_cp' };
 

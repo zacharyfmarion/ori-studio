@@ -23,8 +23,11 @@
  * - **A rabbit ear** draws every crease it folds: the three valley folds
  *   along the bisectors and the short mountain fold to the edge, each in
  *   its own line, read off the states either side of it
- *   ({@link stepFoldedCreases}), and the arrow of the flap swung over, from
- *   the ear's tip to where the fold lays it.
+ *   ({@link stepFoldedCreases}), and two arrows, one for each piece of paper
+ *   that turns on its own valley fold: from a point of each leg of the ear's
+ *   triangle to where the fold lands it ({@link FoldEarGrips}). Where the
+ *   states cannot say them, the one arrow of the flap swung over, from the
+ *   ear's tip to where the fold lays it.
  * - **A petal fold, a squash and a swivel** draw every crease they fold the
  *   same way, where the engine's picture names one line of several: a
  *   petal's hinge and the two kite creases its sides fold in along, a
@@ -59,15 +62,23 @@
  * frame of the state the step folds from — the picture's, before it is
  * posed — as the engine's are.
  *
+ * Beside its marks, a step carries what its fold arrows' looks are decided by
+ * where only the state it folds from can say (`foldArrowLooks.ts`): whether
+ * a plain fold folds a bare sheet in half or along a diagonal
+ * (`bareSheetFold`), and the free edge each grip's arrow hooks round where
+ * the viewer sees a mountain fold (`freeEdges`).
+ *
  * Pure: no React, no store, no engine.
  */
 
 import {
   alongLine,
   applyIsometry,
+  clipConvex,
   insideConvex,
   invertIsometry,
   lineThrough,
+  polygonArea,
   sideOf,
 } from '../../fold/canvas/foldCanvasGeometry';
 import { compose } from '../../fold/repeat/repeatGeometry';
@@ -75,6 +86,7 @@ import type { FoldOp, FoldRef, SheetPoint } from '../../fold/document/foldSequen
 import type {
   FoldActionGeometry,
   FoldGrip,
+  FoldIsometry,
   FoldLineSpan,
   FoldScene,
 } from '../../fold/engine/foldEngineWire';
@@ -114,6 +126,60 @@ export interface FoldStepAction extends FoldActionGeometry {
   sunk?: FoldSunkArea;
   /** Its push drawn as the Solid Arrow, as a sink's is; unsaid, as Lang's fishtail push arrow. */
   solidPush?: true;
+  /**
+   * A rabbit ear's two arrows, which take the place of `grip` (null beside
+   * them). In the scene frame; none for any other step.
+   */
+  earGrips?: FoldEarGrips;
+  /**
+   * A plain fold of a bare sheet — one layer everywhere in the state it
+   * folds from — that moves at least {@link WHOLE_SHEET_SHARE} of it: a fold
+   * in half or along a diagonal, whose arrow diagrams draw as a plain arc.
+   */
+  bareSheetFold?: true;
+  /**
+   * The free edge each grip's arrow hooks round where the viewer sees the
+   * fold as a mountain fold ({@link freeEdgesOf}), by the grip it is
+   * `grip`'s or `secondGrip`'s. None for a precrease, whose arrow comes back.
+   */
+  freeEdges?: { grip?: FoldFreeEdges; secondGrip?: FoldFreeEdges };
+}
+
+/**
+ * A rabbit ear's two arrows, one for each piece of paper that turns on its
+ * own valley fold — the piece along each leg of the ear's triangle from its
+ * tip, turning about the valley from that leg's far corner: each from a point
+ * of its leg to where the fold lands that point. Which pair is drawn is the
+ * step's to say, which knows how many ears it holds (`foldStepPicture.ts`).
+ */
+export interface FoldEarGrips {
+  /**
+   * From where the triangle's incircle touches each leg: both land on one
+   * point, where it touches the third side. One ear's, when the step holds
+   * only one.
+   */
+  tangent: readonly [FoldGrip, FoldGrip];
+  /** From the middle of each leg: an ear's, when the step holds two or more, whose heads then meet in pairs. */
+  middle: readonly [FoldGrip, FoldGrip];
+}
+
+/**
+ * The edge of the paper a mountain fold's arrow hooks round, as one side
+ * sees the paper that moves (`freeEdgeSeen`). In the scene frame.
+ */
+export interface FoldFreeEdge {
+  /** Where the walk out starts: the grip's foot on the fold line. */
+  from: Point;
+  /** Where the walk leaves the paper that moves: on its edge, as far out from the fold line as it runs. */
+  at: Point;
+  /** The two ends of the stretch of that edge, through `at`, the paper that moves runs along. */
+  ends: readonly [Point, Point];
+}
+
+/** A grip's free edge as each side sees the paper that moves; a side whose walk finds none is left out. */
+export interface FoldFreeEdges {
+  front?: FoldFreeEdge;
+  back?: FoldFreeEdge;
 }
 
 /** What a step's marks are placed by: its stored operation, and the states either side of it. */
@@ -129,6 +195,24 @@ export interface FoldStepMarkContext {
 /** Below this, in sheet units, two points are one and a length is none. */
 const EPSILON = 1e-7;
 
+/** The share of a bare sheet a fold moves, at least, to be a fold in half or along a diagonal (`bareSheetFold`). */
+const WHOLE_SHEET_SHARE = 0.4;
+
+/**
+ * How far into the paper, in sheet units, a rabbit ear's point on its leg is
+ * taken where the point on the paper's edge itself is on no face: a hair.
+ */
+const HAIR = 1e-4;
+
+/** Two stretches along a line that meet within this, in sheet units, are one. */
+const JOINED = 1e-9;
+
+/** How far inside an edge, in sheet units, the stretch of it the moving paper runs along is read: a hair. */
+const EDGE_READ_INSIDE = 1e-6;
+
+/** A polygon's edge, from one corner to the next. */
+type Edge = readonly [Point, Point];
+
 const toPoint = ([x, y]: readonly [number, number]): Point => ({ x, y });
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const unit = (v: Point): Point | null => {
@@ -136,6 +220,7 @@ const unit = (v: Point): Point | null => {
   return length > EPSILON ? { x: v.x / length, y: v.y / length } : null;
 };
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
 const along = (from: Point, direction: Point, by: number): Point => ({
   x: from.x + direction.x * by,
   y: from.y + direction.y * by,
@@ -199,8 +284,11 @@ export function foldStepAction(
     if (creases.length > 0) placed = { ...placed, spans: creases };
   }
   if (op.kind === 'rabbit-ear' && context.child) {
-    const swung = earSwung(op.corners, frame, parent, context.child);
-    if (swung) placed = { ...placed, grip: swung };
+    // An arrow for each piece that turns; where the states cannot say them, the ear's tip swung over.
+    const ear = earGrips(op.corners, frame, parent, context.child);
+    const swung = ear ? null : earSwung(op.corners, frame, parent, context.child);
+    if (ear) placed = { ...placed, grip: null, earGrips: ear };
+    else if (swung) placed = { ...placed, grip: swung };
   }
   if (
     (op.kind === 'valley' || op.kind === 'mountain' || op.kind === 'precrease') &&
@@ -236,7 +324,150 @@ export function foldStepAction(
     const { push: _saidByTheArrow, ...rest } = placed;
     placed = rest;
   }
-  return placed;
+  return withArrowFacts(placed, op, parent);
+}
+
+/**
+ * `placed` with what its fold arrows' looks are decided by that only the
+ * state it folds from can say (`foldArrowLooks.ts`): whether a plain fold
+ * folds a bare sheet in half or along a diagonal, and the free edge each
+ * grip's arrow hooks round where the viewer sees a mountain fold. Nothing for
+ * a precrease, whose fold-and-unfold arrow is drawn as it always was.
+ */
+function withArrowFacts(placed: FoldStepAction, op: FoldOp, parent: FoldScene): FoldStepAction {
+  if (placed.kind === 'precrease') return placed;
+  let facts = placed;
+  if ((op.kind === 'valley' || op.kind === 'mountain') && foldsMuchOfABareSheet(placed, parent)) {
+    facts = { ...facts, bareSheetFold: true };
+  }
+  const first = placed.grip ? freeEdgesOf(placed, placed.grip, parent) : null;
+  const second = placed.secondGrip ? freeEdgesOf(placed, placed.secondGrip, parent) : null;
+  if (first || second) {
+    facts = {
+      ...facts,
+      freeEdges: { ...(first ? { grip: first } : {}), ...(second ? { secondGrip: second } : {}) },
+    };
+  }
+  return facts;
+}
+
+/**
+ * Whether a fold folds a bare sheet — one layer everywhere — and moves at
+ * least {@link WHOLE_SHEET_SHARE} of it: the moving faces' paper on the side
+ * of the fold line its grip is on, against the whole sheet.
+ */
+function foldsMuchOfABareSheet(action: FoldStepAction, parent: FoldScene): boolean {
+  const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
+  const grip = action.grip ?? action.secondGrip;
+  if (!fold || !grip) return false;
+  if (parent.subfaces.some((cell) => cell.faces_top_to_bottom.length !== 1)) return false;
+  const keep = Math.sign(sideOf(fold, grip.at));
+  if (keep === 0) return false;
+  const moving = new Set(action.moving);
+  let [sheet, moved] = [0, 0];
+  for (const { polygon, faces_top_to_bottom: stack } of parent.subfaces) {
+    sheet += polygonArea(polygon);
+    const id = parent.lineage[stack[0]!]?.id;
+    if (id !== undefined && moving.has(id)) {
+      moved += polygonArea(clipConvex(polygon, fold, keep > 0 ? 1 : -1));
+    }
+  }
+  return sheet > 0 && moved >= WHOLE_SHEET_SHARE * sheet;
+}
+
+/**
+ * The free edge a grip's arrow hooks round, as each side sees the paper that
+ * moves: walking from the grip's foot on the fold line out through the grip
+ * ({@link freeEdgeSeen}). Null when the grip is on the line, or neither side's
+ * walk finds an edge.
+ */
+function freeEdgesOf(
+  action: FoldStepAction,
+  grip: FoldGrip,
+  parent: FoldScene
+): FoldFreeEdges | null {
+  const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
+  if (!fold) return null;
+  const offset = sideOf(fold, grip.at);
+  if (!(Math.abs(offset) > EPSILON)) return null;
+  const out = { x: Math.sign(offset) * fold.n[0], y: Math.sign(offset) * fold.n[1] };
+  const walk = { from: along(grip.at, out, -Math.abs(offset)), out, grip: Math.abs(offset) };
+  const moving = new Set(action.moving);
+  const front = freeEdgeSeen(parent, moving, 'front', walk);
+  const back = freeEdgeSeen(parent, moving, 'back', walk);
+  if (!front && !back) return null;
+  return { ...(front ? { front } : {}), ...(back ? { back } : {}) };
+}
+
+/**
+ * The free edge of the paper that moves as `side` sees it: the stacks whose
+ * top layer — the bottom one, seen from the back — is a moving face. The walk
+ * out from `walk.from` crosses runs of them; the run that holds the grip
+ * (`walk.grip` along it) ends on that paper's edge, as far from the fold
+ * line as it reaches. Where it leaves at a corner, the edge most square to
+ * the walk. With it, the stretch of that edge the moving paper runs along,
+ * read a hair inside the edge. Null when no run holds the grip.
+ */
+function freeEdgeSeen(
+  scene: FoldScene,
+  moving: ReadonlySet<number>,
+  side: 'front' | 'back',
+  walk: { from: Point; out: Point; grip: number }
+): FoldFreeEdge | null {
+  const cells = scene.subfaces.flatMap(({ polygon, faces_top_to_bottom: stack }) => {
+    const face = side === 'front' ? stack[0] : stack[stack.length - 1];
+    const id = face === undefined ? undefined : scene.lineage[face]?.id;
+    return id !== undefined && moving.has(id) ? [polygon] : [];
+  });
+  const crossings = cells
+    .flatMap((polygon) => {
+      const crossed = crossedAlong(polygon, walk.from, walk.out);
+      return crossed ? [crossed] : [];
+    })
+    .sort((a, b) => a.span[0] - b.span[0]);
+  const runs: { lo: number; hi: number; exits: Edge[] }[] = [];
+  for (const { span, exits } of crossings) {
+    const last = runs.at(-1);
+    if (!last || span[0] > last.hi + JOINED) runs.push({ lo: span[0], hi: span[1], exits });
+    else if (span[1] > last.hi + JOINED) [last.hi, last.exits] = [span[1], exits];
+    else if (span[1] >= last.hi - JOINED) last.exits = [...last.exits, ...exits];
+  }
+  const held = runs.find(({ lo, hi }) => lo <= walk.grip + JOINED && walk.grip <= hi + JOINED);
+  if (!held || !(held.hi > JOINED)) return null;
+  const at = along(walk.from, walk.out, held.hi);
+  const square = (edge: Edge) => {
+    const direction = unit({ x: edge[1].x - edge[0].x, y: edge[1].y - edge[0].y });
+    return direction ? 1 - Math.abs(dot(direction, walk.out)) : -1;
+  };
+  const edge = held.exits.reduce<Edge | null>(
+    (best, each) => (!best || square(each) > square(best) + 1e-9 ? each : best),
+    null
+  );
+  if (!edge) return null;
+  const direction = unit({ x: edge[1].x - edge[0].x, y: edge[1].y - edge[0].y });
+  if (!direction) return null;
+  // Out of the paper across the edge: the way the walk left it.
+  const normal = { x: -direction.y, y: direction.x };
+  const outward = dot(normal, walk.out) > 0 ? normal : { x: -normal.x, y: -normal.y };
+  const inside = along(at, outward, -EDGE_READ_INSIDE);
+  const stretches = cells
+    .flatMap((polygon) => {
+      const crossed = crossedAlong(polygon, inside, direction);
+      return crossed ? [crossed.span] : [];
+    })
+    .sort((a, b) => a[0] - b[0]);
+  const runsAlong: [number, number][] = [];
+  for (const [lo, hi] of stretches) {
+    const last = runsAlong.at(-1);
+    if (last && lo <= last[1] + JOINED) last[1] = Math.max(last[1], hi);
+    else runsAlong.push([lo, hi]);
+  }
+  // Where the reading misses `at` itself, the edge it left by.
+  const [lo, hi] = runsAlong.find(([lo, hi]) => lo <= JOINED && hi >= -JOINED) ?? [
+    Math.min(dot(sub(edge[0], at), direction), dot(sub(edge[1], at), direction)),
+    Math.max(dot(sub(edge[0], at), direction), dot(sub(edge[1], at), direction)),
+  ];
+  return { from: walk.from, at, ends: [along(at, direction, lo), along(at, direction, hi)] };
 }
 
 /**
@@ -295,7 +526,21 @@ function clippedAlong(
   origin: Point,
   direction: Point
 ): [number, number] | null {
+  return crossedAlong(polygon, origin, direction)?.span ?? null;
+}
+
+/**
+ * Where the line through `origin` the way `direction` runs crosses a convex
+ * polygon, along it, and the edges it leaves by — two where it leaves at a
+ * corner; null when it misses.
+ */
+function crossedAlong(
+  polygon: readonly Point[],
+  origin: Point,
+  direction: Point
+): { span: [number, number]; exits: Edge[] } | null {
   let [lo, hi] = [-Infinity, Infinity];
+  const leaving: { t: number; edge: Edge }[] = [];
   // Each edge's inside, as the polygon winds: the side its centroid is on.
   const centroid = polygon.reduce(
     (sum, p) => ({ x: sum.x + p.x / polygon.length, y: sum.y + p.y / polygon.length }),
@@ -315,16 +560,78 @@ function clippedAlong(
     }
     const t = -start / rate;
     if (rate > 0) lo = Math.max(lo, t);
-    else hi = Math.min(hi, t);
+    else {
+      hi = Math.min(hi, t);
+      leaving.push({ t, edge: [p, q] });
+    }
   }
-  return hi - lo > 1e-9 ? [lo, hi] : null;
+  if (!(hi - lo > 1e-9)) return null;
+  const exits = leaving.filter(({ t }) => Math.abs(t - hi) <= JOINED).map(({ edge }) => edge);
+  return { span: [lo, hi], exits };
 }
 
 /**
- * A rabbit ear's arrow: the ear's tip — the corner of the triangle the ear
- * is made from, the one the fold carries farthest; its ridge, a valley fold,
- * runs to it — swung over to where the fold lays it, the flap's motion as
- * diagrams draw it. Null when the states do not say.
+ * The two states a rabbit ear's arrows are read off: the one it folds from
+ * (`frame`, its scene `parent`) and the one it lands (`landed`, its scene
+ * `child`), with the map from the landed state's frame into the first's —
+ * the views differ by the model's turn at most.
+ */
+interface EarStates {
+  parent: FoldScene;
+  frame: FoldStateFrame;
+  child: FoldScene;
+  landed: FoldStateFrame;
+  toParent: FoldIsometry;
+}
+
+function earStates(frame: FoldStateFrame, parent: FoldScene, child: FoldScene): EarStates {
+  return {
+    parent,
+    frame,
+    child,
+    landed: foldStateFrame(child),
+    toParent: compose(parent.view_transform, invertIsometry(child.view_transform)),
+  };
+}
+
+/**
+ * A sheet point's grip: where the state before shows it, where the fold
+ * lands it, and the layers over it at each, as the engine's grip says them.
+ * Null when either state does not show it.
+ */
+function landingGrip(states: EarStates, sheet: SheetPoint): FoldGrip | null {
+  const [at, landed] = [scenePoint(states.frame, sheet), scenePoint(states.landed, sheet)];
+  if (!at || !landed) return null;
+  return {
+    at,
+    image: applyIsometry(states.toParent, landed),
+    hidden_at: layersOver(states.parent, states.frame, sheet, at),
+    hidden_image: landedCover(states.child, sheet, landed),
+  };
+}
+
+/**
+ * A rabbit ear's tip: the corner of the triangle the ear is made from that
+ * the fold carries farthest — its ridge, a valley fold, runs to it — and its
+ * grip. Null when the states do not say.
+ */
+function earTip(
+  corners: readonly [SheetPoint, SheetPoint, SheetPoint],
+  states: EarStates
+): { corner: SheetPoint; grip: FoldGrip } | null {
+  let tip: { corner: SheetPoint; grip: FoldGrip; moved: number } | null = null;
+  for (const corner of corners) {
+    const grip = landingGrip(states, corner);
+    const moved = grip ? distance(grip.at, grip.image) : 0;
+    if (grip && moved > EPSILON && (!tip || moved > tip.moved)) tip = { corner, grip, moved };
+  }
+  return tip;
+}
+
+/**
+ * A rabbit ear's one arrow: the ear's tip swung over to where the fold lays
+ * it, the flap's motion as a whole. Drawn only where its two arrows
+ * ({@link earGrips}) cannot be read. Null when the states do not say.
  */
 function earSwung(
   corners: readonly [SheetPoint, SheetPoint, SheetPoint],
@@ -332,25 +639,60 @@ function earSwung(
   parent: FoldScene,
   child: FoldScene
 ): FoldGrip | null {
-  const landedFrame = foldStateFrame(child);
-  // The state it lands, in the frame of the one before: the views differ by the model's turn at most.
-  const toParent = compose(parent.view_transform, invertIsometry(child.view_transform));
-  let tip: { corner: SheetPoint; at: Point; image: Point; landed: Point; moved: number } | null =
-    null;
-  for (const corner of corners) {
-    const [at, landed] = [scenePoint(frame, corner), scenePoint(landedFrame, corner)];
-    if (!at || !landed) continue;
-    const image = applyIsometry(toParent, landed);
-    const moved = distance(at, image);
-    if (moved > EPSILON && (!tip || moved > tip.moved)) tip = { corner, at, image, landed, moved };
-  }
+  return earTip(corners, earStates(frame, parent, child))?.grip ?? null;
+}
+
+/**
+ * A rabbit ear's two arrows ({@link FoldEarGrips}), read off the state it
+ * lands as its tip is: the legs run from the tip ({@link earTip}) to the
+ * triangle's other two corners, and each leg's point lands where the piece
+ * along it, turning about the valley from the leg's far corner, lays it. The
+ * incircle touches each leg as far from the tip as half of the two legs less
+ * the third side. A point on the paper's edge that is on no face is taken a
+ * hair inside the triangle, toward its incircle's centre. Null when any of
+ * the four cannot be read.
+ */
+function earGrips(
+  corners: readonly [SheetPoint, SheetPoint, SheetPoint],
+  frame: FoldStateFrame,
+  parent: FoldScene,
+  child: FoldScene
+): FoldEarGrips | null {
+  const states = earStates(frame, parent, child);
+  const tip = earTip(corners, states);
   if (!tip) return null;
-  return {
-    at: tip.at,
-    image: tip.image,
-    hidden_at: layersOver(parent, frame, tip.corner, tip.at),
-    hidden_image: landedCover(child, tip.corner, tip.landed),
+  const [p, q] = corners.filter((corner) => corner !== tip.corner);
+  if (!p || !q) return null;
+  const t = tip.corner;
+  const length = (a: SheetPoint, b: SheetPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const [tp, tq, pq] = [length(t, p), length(t, q), length(p, q)];
+  if (!(tp > EPSILON && tq > EPSILON && pq > EPSILON)) return null;
+  const touches = (tp + tq - pq) / 2;
+  // The incircle's centre: each corner weighted by the side across from it.
+  const perimeter = tp + tq + pq;
+  const centre: SheetPoint = [
+    (pq * t[0] + tq * p[0] + tp * q[0]) / perimeter,
+    (pq * t[1] + tq * p[1] + tp * q[1]) / perimeter,
+  ];
+  const onLeg = (end: SheetPoint, leg: number, by: number): SheetPoint => [
+    t[0] + ((end[0] - t[0]) * by) / leg,
+    t[1] + ((end[1] - t[1]) * by) / leg,
+  ];
+  const grip = (sheet: SheetPoint): FoldGrip | null => {
+    const inward = unit({ x: centre[0] - sheet[0], y: centre[1] - sheet[1] });
+    const hair: SheetPoint | null = inward
+      ? [sheet[0] + inward.x * HAIR, sheet[1] + inward.y * HAIR]
+      : null;
+    return landingGrip(states, sheet) ?? (hair ? landingGrip(states, hair) : null);
   };
+  const [tangentP, tangentQ, middleP, middleQ] = [
+    grip(onLeg(p, tp, touches)),
+    grip(onLeg(q, tq, touches)),
+    grip(onLeg(p, tp, tp / 2)),
+    grip(onLeg(q, tq, tq / 2)),
+  ];
+  if (!tangentP || !tangentQ || !middleP || !middleQ) return null;
+  return { tangent: [tangentP, tangentQ], middle: [middleP, middleQ] };
 }
 
 /** `action` with `rings` added, none twice. */
