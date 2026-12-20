@@ -102,6 +102,51 @@ After every action of a step has made its marks (`foldStepPicture.ts`,
   along the edge toward the longer stretch of it; mirrored pairs mirror. Where
   no edge is found, today's arc.
 
+### Round 2: what the corpus pictures showed
+
+Round 1 drew the rules above over every design in the external corpus, main
+beside this branch. The review of those pictures changed these rules. Where a
+rule below disagrees with one above, this one holds.
+
+- **An arrow traces the paper that travels farthest.** A fold turns paper
+  about its line, so the moving paper farthest from the line travels farthest.
+  Read the moving paper as the viewer sees it (the stacks whose top layer, or
+  bottom layer from the back, moves) and find its point farthest from the fold
+  line; for a squash, the point the fold moves farthest between the two
+  states.
+  - At a corner: the tail is that corner and the head is where the fold lands
+    it. This replaces a tail off to one side of a folded point, and a short
+    arrow beside a corner that the moving paper reaches.
+  - Along a whole edge (an edge of that outline lies at the farthest distance
+    along its whole length): today's ends, set in from the edge. A tail is not
+    put on an edge folded to an edge.
+  - A fold of a bare sheet stays a plain arc, its ends by the same rule.
+- **A loop starts on an edge.** A valley arrow loops only when its tail sits on
+  an edge of the moving paper: the paper's outline, or a layer's edge lying over
+  other paper, never a crease. A tail inside a face is a plain arc. A tail at a
+  corner loops round that corner, off the paper. Rabbit-ear arrows loop only
+  where their tails lie on such an edge.
+- **A mountain fold of a tip.** Where the line out from the fold leaves the
+  moving paper at a corner, the arrow starts at that tip, rises just past it,
+  loops back over it off the paper, and runs back across the paper to where the
+  tip lands, its head there. Its stretch behind paper that stays still is
+  dotted; past the paper it is solid again. This replaces the U, which slid
+  along one edge beside the tip.
+- **A mountain fold of an edge** keeps the U round the free edge, where its
+  middle runs about square to the fold line, the way the paper moves. Where it
+  would run well off that (an edge at 45° to the fold), the U leans the way
+  that brings it closer, and turns toward the fold's direction when leaning is
+  not enough, its ends still inside the paper. The U's that already run square
+  to the fold do not change.
+- **Behind means behind paper that stays still.** An end is drawn behind only
+  paper that does not move in that fold. The flap's own other layers, folded
+  over the point it lands, hide nothing of its way there. This holds for the
+  engine's grip, the grips the import places, and a rabbit ear's.
+- **Turned repeats keep their turn.** Three or more arrows of one step that are
+  one arrow turned about a point, such as four corners folded to the middle,
+  bow the same way round, a pinwheel. Only two arrows that mirror each other,
+  and are not such a turn, take mirrored sides.
+
 ## Affected Areas
 
 - `apps/web/src/lib/stepDiagram/` — the curves; the painter
@@ -121,12 +166,21 @@ After every action of a step has made its marks (`foldStepPicture.ts`,
 - [x] Hook curves, pinned to the measured table
 - [x] File fields `hook` and `behindLook`, round-trip tests
 - [x] Hook look in Annotate: shape kind, painter, hit test, reach, Edit Path, flips, Reset Shape
-- [ ] Shape row (Arc | Hook) in Layers, with analytics and locales
-- [ ] Behind: Hidden in the painter, the head tucked and clipped
-- [ ] Behind row (Dotted | Hidden) in Layers, with analytics and locales
-- [ ] Import: hook or not, sides, mirrored pairs
-- [ ] Import: rabbit ears' two arrows per ear
-- [ ] Import: mountain edge hooks, Hidden
+- [x] Shape row (Arc | Hook) in Layers, with analytics and locales
+- [x] Behind: Hidden in the painter, the head tucked and clipped
+- [x] Behind row (Dotted | Hidden) in Layers, with analytics and locales
+- [x] Import: hook or not, sides, mirrored pairs
+- [x] Import: rabbit ears' two arrows per ear
+- [x] Import: mountain edge hooks, Hidden
 - [ ] Lint, typecheck, unit tests, i18n check
 - [ ] Browser check on the dev server
-- [ ] Before/after diagrams over the external corpus
+- [x] Before/after diagrams over the external corpus (round 1)
+
+Round 2:
+
+- [x] Rabbit ears: an arrow goes behind only paper that stays still
+- [ ] Ends at the paper that travels farthest (valley folds, squashes); loops start on an edge
+- [ ] Mountain folds: the tip loop; the U square to the fold
+- [ ] Behind counts only paper that stays still (engine grip and import grips)
+- [ ] Turned repeats keep their turn
+- [ ] Before/after diagrams over the external corpus (round 2)
