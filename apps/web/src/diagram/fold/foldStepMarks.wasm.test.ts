@@ -1113,6 +1113,68 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(half.arrows.map((arrow) => arrow.hook)).toEqual([true]);
   });
 
+  it('finds a tip a flap in front hides from the walk, walking out from the middle of the fold’s whole stretch over the paper that moves', async () => {
+    const calls = await engine();
+    // The bottom-left corner folded up in front, its point at (0.8, 0.8): a flap over the middle of the diagonal.
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const flap = landed(
+      calls.step(sheet, {
+        kind: 'valley',
+        line: {
+          via: 'free',
+          through: [
+            [0.8, 0],
+            [0, 0.8],
+          ],
+        },
+        moving: [0.05, 0.05],
+        seed: all,
+      })
+    ).state;
+    // The top-right half folded behind along the diagonal, the flap in front staying where it is. The diagonal
+    // runs over the half that moves all its length, the flap over its middle, from (0.2, 0.8) to (0.8, 0.2); the
+    // grip is off beside the right edge.
+    const op: FoldOp = {
+      kind: 'mountain',
+      line: {
+        via: 'free',
+        through: [
+          [0, 1],
+          [1, 0],
+        ],
+      },
+      moving: [0.98, 0.3],
+      seed: { scope: 'depth', at: [0.98, 0.3], layers: 1 },
+    };
+    const step = stepOf(calls, flap, op);
+    const action = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+    const front = action.freeEdges!.grip!.front!;
+    // The grip's own walk, over only the paper the front shows, still leaves by the right edge.
+    expect(Math.abs(front.at.x - at(step.parent, 1, 0).x)).toBeLessThan(1e-6);
+    // From the diagonal's middle, under the flap, the walk comes out at the top-right corner, a right angle the
+    // front sees, which the fold takes across the model: the U stands on it.
+    closeTo(front.tip!.at, ...pointOf(at(step.parent, 1, 1)));
+    expect(front.tip!.hidden_at).toBe(0);
+    closeTo(front.across!.from, ...pointOf(at(step.parent, 0.5, 0.5)));
+    const { marks } = foldStepPicture(
+      {
+        shown: step.parent,
+        own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
+        moment: 'before',
+        action,
+      },
+      FOLD_PULL_RENDER
+    );
+    const arrows = marks.filter((mark) => mark.kind === 'mountain-arrow');
+    expect(arrows).toHaveLength(1);
+    const [u] = arrows;
+    expect(u).toMatchObject({ hook: true });
+    expect(apart(u!.standsOn!, onSquare(1, 1))).toBeLessThan(1e-9);
+    // Upright on it: its chord square to the walk out, the diagonal's way up the picture.
+    const chord = [u!.to[0] - u!.from[0], u!.to[1] - u!.from[1]] as const;
+    expect(Math.abs(chord[0] - chord[1]) / Math.hypot(...chord)).toBeLessThan(1e-6);
+  });
+
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER));

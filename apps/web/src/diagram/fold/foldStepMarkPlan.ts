@@ -246,12 +246,12 @@ export interface FoldFreeEdge {
   /** The two ends of the stretch of that edge, through `at`, the paper that moves runs along. */
   ends: readonly [Point, Point];
   /**
-   * Where the walk out from the middle of the fold's stretch over the paper
-   * that moves leaves it at a corner of it no wider than a right angle — a
-   * tip — rather than across an edge: the tip, where the fold lands it, and
-   * the layers over it at each ({@link tipGrip}). Its arrow loops over the
-   * tip from there, or stands on it (`across`). Only where the state the step
-   * lands is known.
+   * Where the walk out from the middle of the fold's whole stretch over the
+   * paper that moves, seen or hidden, leaves it at a corner of it no wider
+   * than a right angle that the side sees — a tip — rather than across an
+   * edge: the tip, where the fold lands it, and the layers over it at each
+   * ({@link tipGrip}). Its arrow loops over the tip from there, or stands on
+   * it (`across`). Only where the state the step lands is known.
    */
   tip?: FoldGrip;
   /**
@@ -267,14 +267,33 @@ export interface FoldFreeEdge {
  * tip, square to the fold line. In the scene frame.
  */
 export interface FoldTipAcross {
-  /** Where the walk out to the tip starts: the middle of the fold's stretch over the paper that moves. */
+  /** Where the walk out to the tip starts: the middle of the fold's whole stretch over the paper that moves. */
   from: Point;
   /** The two edges of the paper that moves that meet at the tip, each from the tip to where it stops running straight. */
   sides: readonly [Point, Point];
 }
 
-/** A free edge as the walk finds it, and where it leaves at a corner, the face there the side sees ({@link freeEdgeSeen}). */
-type SeenEdge = Omit<FoldFreeEdge, 'tip'> & { corner: number | null };
+/**
+ * A free edge as the walk finds it, and where it leaves at a corner, the
+ * moving face there nearest the side's eye and whether the side sees it
+ * ({@link freeEdgeSeen}).
+ */
+type SeenEdge = Omit<FoldFreeEdge, 'tip'> & { corner: MovingFace | null };
+
+/**
+ * A cell of the paper that moves, as a side sees it: the moving face nearest
+ * that side's eye there, and whether the side sees it — no paper that stays
+ * still lies over it from that side.
+ */
+interface MovingCell extends MovingFace {
+  polygon: readonly Point[];
+}
+
+/** The moving face of a {@link MovingCell}, and whether the side sees it. */
+interface MovingFace {
+  face: number;
+  seen: boolean;
+}
 
 /** A grip's free edge as each side sees the paper that moves; a side whose walk finds none is left out. */
 export interface FoldFreeEdges {
@@ -828,13 +847,17 @@ function foldsMuchOfABareSheet(action: FoldStepAction, parent: FoldScene): boole
 /**
  * The free edge a grip's arrow hooks round, as each side sees the paper that
  * moves: walking from the grip's foot on the fold line out through the grip
- * ({@link freeEdgeSeen}). Where the same walk from the middle of the fold's
- * stretch over that paper leaves it at a corner no wider than
- * {@link WIDEST_TIP} — a tip, which a grip off to one side of it misses — and
- * the states either side are known, the tip and where it lands
+ * ({@link freeEdgeSeen}). Where the walk from the middle of the fold's whole
+ * stretch over the paper that moves, seen or hidden, out over that paper
+ * leaves it at a corner the side sees no wider than {@link WIDEST_TIP} — a
+ * tip, which a grip off to one side of it misses, or a flap in front hides
+ * from a walk over only the paper the side sees (owner, 2026-12-20) — and the
+ * states either side are known, the tip and where it lands
  * ({@link tipGrip}); and where the fold takes that tip across the model, what
- * the U standing on it is placed by ({@link acrossTheModel}). Null when the
- * grip is on the line, or neither side's walk finds an edge.
+ * the U standing on it is placed by ({@link acrossTheModel}). A corner under
+ * paper that stays still is no tip: the arrow keeps to the edge its grip's
+ * walk finds. Null when the grip is on the line, or neither side's walk finds
+ * an edge.
  */
 function freeEdgesOf(
   action: FoldStepAction,
@@ -852,23 +875,20 @@ function freeEdgesOf(
   const lineWay = unit(sub(line[1], line[0]));
   const moving = new Set(action.moving);
   const seen = (side: 'front' | 'back'): FoldFreeEdge | null => {
-    const found = freeEdgeSeen(parent, moving, side, walk);
+    const cells = movingCells(parent, moving, side);
+    const seenCells = cells.filter((cell) => cell.seen);
+    const found = freeEdgeSeen(seenCells, walk);
     if (!found) return null;
     const { corner: _corner, ...edge } = found;
-    const middle = lineWay ? middleOfTheFold(parent, moving, side, walk.from, lineWay) : null;
-    const atTheTip = middle
-      ? freeEdgeSeen(parent, moving, side, { from: middle, out, grip: 0 })
-      : null;
-    const corner = atTheTip?.corner ?? null;
+    const middle = lineWay ? middleOfTheFold(cells, walk.from, lineWay) : null;
+    const atTheTip = middle ? freeEdgeSeen(cells, { from: middle, out, grip: 0 }) : null;
+    const corner = atTheTip?.corner?.seen ? atTheTip.corner.face : null;
     const tip =
-      atTheTip &&
-      corner !== null &&
-      states &&
-      cornerAngle(parent, moving, side, atTheTip.at) <= WIDEST_TIP
+      atTheTip && corner !== null && states && cornerAngle(seenCells, atTheTip.at) <= WIDEST_TIP
         ? tipGrip(states, { moving, side }, corner, atTheTip.at)
         : null;
     if (!tip || !states || !atTheTip || !middle) return edge;
-    const across = acrossTheModel(states, line, { moving, side }, middle, atTheTip.at);
+    const across = acrossTheModel(states, line, seenCells, middle, atTheTip.at);
     return { ...edge, tip, ...(across ? { across } : {}) };
   };
   const front = seen('front');
@@ -885,31 +905,35 @@ function seenFace(stack: readonly number[], side: 'front' | 'back'): number | un
   return side === 'front' ? stack[0] : stack[stack.length - 1];
 }
 
-/** The cells of the paper that moves as `side` sees it — whose top layer, or bottom one from the back, moves — each with that face. */
-function seenMovingCells(
+/**
+ * The cells of the paper that moves, seen or hidden — any of whose layers
+ * moves — each with its moving layer nearest `side`'s eye, and whether that
+ * side sees it: whether it is the cell's top layer, or its bottom one from
+ * the back.
+ */
+function movingCells(
   scene: FoldScene,
   moving: ReadonlySet<number>,
   side: 'front' | 'back'
-): { polygon: readonly Point[]; face: number }[] {
+): MovingCell[] {
   return scene.subfaces.flatMap(({ polygon, faces_top_to_bottom: stack }) => {
-    const face = seenFace(stack, side);
-    const id = face === undefined ? undefined : scene.lineage[face]?.id;
-    return face !== undefined && id !== undefined && moving.has(id) ? [{ polygon, face }] : [];
+    const nearestFirst = side === 'front' ? stack : [...stack].reverse();
+    const nearest = nearestFirst.findIndex((face) => {
+      const id = scene.lineage[face]?.id;
+      return id !== undefined && moving.has(id);
+    });
+    return nearest < 0 ? [] : [{ polygon, face: nearestFirst[nearest]!, seen: nearest === 0 }];
   });
 }
 
 /**
- * The angle the paper that moves as `side` sees it makes at a corner of it,
- * `at`: the angles there of its cells that meet at it, added up.
+ * The angle the paper that moves makes at a corner of it, `at`, read off its
+ * cells `movingPaper` ({@link movingCells}): the angles there of its cells
+ * that meet at it, added up.
  */
-function cornerAngle(
-  scene: FoldScene,
-  moving: ReadonlySet<number>,
-  side: 'front' | 'back',
-  at: Point
-): number {
+function cornerAngle(cells: readonly MovingCell[], at: Point): number {
   let angle = 0;
-  for (const { polygon } of seenMovingCells(scene, moving, side)) {
+  for (const { polygon } of cells) {
     const k = polygon.findIndex((corner) => distance(corner, at) <= AT_A_VERTEX);
     if (k < 0) continue;
     // Along its sides from that corner, to the next corner apart from it each way.
@@ -930,19 +954,19 @@ function cornerAngle(
 /**
  * What the U standing on a tip at `at` is placed by, where the fold takes the
  * tip across the model ({@link FOLDED_ACROSS}): where the walk out to it
- * starts, `from`, and the tip's two edges as the side sees the paper that
- * moves ({@link cornerEdges}). Null where the fold takes it a short way, or
+ * starts, `from`, and the tip's two edges, read off the paper that moves,
+ * `cells` ({@link cornerEdges}). Null where the fold takes it a short way, or
  * its edges cannot be read.
  */
 function acrossTheModel(
   states: FoldStepStates,
   line: readonly [Point, Point],
-  seen: { moving: ReadonlySet<number>; side: 'front' | 'back' },
+  cells: readonly MovingCell[],
   from: Point,
   at: Point
 ): FoldTipAcross | null {
   if (shareAcross(states, line, at) < FOLDED_ACROSS) return null;
-  const sides = cornerEdges(states.parent, seen.moving, seen.side, at);
+  const sides = cornerEdges(cells, at);
   return sides ? { from, sides } : null;
 }
 
@@ -978,19 +1002,17 @@ export function shareAcross(
 }
 
 /**
- * The two edges of the paper that moves, as `side` sees it, that meet at a
- * corner of it, `at`: the outermost two of its cells' sides from that corner,
- * each from the corner to where that paper stops running along it, read a
- * hair inside. Null where its cells there do not open from it, or either
- * edge runs nowhere.
+ * The two edges of the paper that moves, read off its cells `movingPaper`,
+ * that meet at a corner of it, `at`: the outermost two of its cells' sides
+ * from that corner, each from the corner to where that paper stops running
+ * along it, read a hair inside. Null where its cells there do not open from
+ * it, or either edge runs nowhere.
  */
 function cornerEdges(
-  scene: FoldScene,
-  moving: ReadonlySet<number>,
-  side: 'front' | 'back',
+  movingPaper: readonly MovingCell[],
   at: Point
 ): readonly [Point, Point] | null {
-  const cells = seenMovingCells(scene, moving, side).map(({ polygon }) => polygon);
+  const cells = movingPaper.map(({ polygon }) => polygon);
   // Along each side of a cell from the corner: to its next corner apart from it.
   const ways: Point[] = [];
   for (const polygon of cells) {
@@ -1045,17 +1067,15 @@ function cornerEdges(
 
 /**
  * The middle of the stretch of the fold line, through `foot` the way `way`
- * runs, that runs over the paper that moves as `side` sees it and holds
- * `foot`. Null where none does.
+ * runs, that runs over the paper that moves — its cells `movingPaper` — and
+ * holds `foot`. Null where none does.
  */
 function middleOfTheFold(
-  scene: FoldScene,
-  moving: ReadonlySet<number>,
-  side: 'front' | 'back',
+  movingPaper: readonly MovingCell[],
   foot: Point,
   way: Point
 ): Point | null {
-  const spans = seenMovingCells(scene, moving, side)
+  const spans = movingPaper
     .flatMap(({ polygon }) => {
       const span = clippedAlong(polygon, foot, way);
       return span ? [span] : [];
@@ -1145,45 +1165,46 @@ function lastOnTheSilhouette(
 }
 
 /**
- * The free edge of the paper that moves as `side` sees it: the stacks whose
- * top layer — the bottom one, seen from the back — is a moving face. The walk
- * out from `walk.from` crosses runs of them; the run that holds the grip
- * (`walk.grip` along it) ends on that paper's edge, as far from the fold
- * line as it reaches. Where it leaves at a corner, the edge most square to
- * the walk, and the face there the side sees (`corner`): a tip of the paper
- * that moves. With it, the stretch of that edge the moving paper runs along,
- * read a hair inside the edge. Null when no run holds the grip.
+ * The free edge of the paper that moves, read off its cells `movingPaper`
+ * ({@link movingCells}): all of them, seen or hidden, or only those a side
+ * sees — whose top layer, the bottom one from the back, moves. The walk out
+ * from `walk.from` crosses runs of them; the run that holds the grip
+ * (`walk.grip` along it) ends on that paper's edge, as far from the fold line
+ * as it reaches. Where it leaves at a corner, the edge most square to the
+ * walk, and the moving face there nearest the side's eye, one the side sees
+ * where there is one (`corner`): a tip of the paper that moves. With it, the
+ * stretch of that edge the moving paper runs along, read a hair inside the
+ * edge. Null when no run holds the grip.
  */
 function freeEdgeSeen(
-  scene: FoldScene,
-  moving: ReadonlySet<number>,
-  side: 'front' | 'back',
+  movingPaper: readonly MovingCell[],
   walk: { from: Point; out: Point; grip: number }
 ): SeenEdge | null {
-  const seenCells = seenMovingCells(scene, moving, side);
-  const cells = seenCells.map(({ polygon }) => polygon);
-  const crossings = seenCells
-    .flatMap(({ polygon, face }) => {
+  const cells = movingPaper.map(({ polygon }) => polygon);
+  const crossings = movingPaper
+    .flatMap(({ polygon, face, seen }) => {
       const crossed = crossedAlong(polygon, walk.from, walk.out);
-      return crossed ? [{ ...crossed, face }] : [];
+      return crossed ? [{ ...crossed, cell: { face, seen } }] : [];
     })
     .sort((a, b) => a.span[0] - b.span[0]);
-  const runs: { lo: number; hi: number; exits: Edge[]; faces: number[] }[] = [];
-  for (const { span, exits, face } of crossings) {
+  const runs: { lo: number; hi: number; exits: Edge[]; ends: MovingFace[] }[] = [];
+  for (const { span, exits, cell } of crossings) {
     const last = runs.at(-1);
     if (!last || span[0] > last.hi + JOINED)
-      runs.push({ lo: span[0], hi: span[1], exits, faces: [face] });
+      runs.push({ lo: span[0], hi: span[1], exits, ends: [cell] });
     else if (span[1] > last.hi + JOINED)
-      [last.hi, last.exits, last.faces] = [span[1], exits, [face]];
+      [last.hi, last.exits, last.ends] = [span[1], exits, [cell]];
     else if (span[1] >= last.hi - JOINED) {
       last.exits = [...last.exits, ...exits];
-      last.faces = [...last.faces, face];
+      last.ends = [...last.ends, cell];
     }
   }
   const held = runs.find(({ lo, hi }) => lo <= walk.grip + JOINED && walk.grip <= hi + JOINED);
   if (!held || !(held.hi > JOINED)) return null;
   const at = along(walk.from, walk.out, held.hi);
-  const corner = atACorner(held.exits) ? (held.faces[0] ?? null) : null;
+  const corner = atACorner(held.exits)
+    ? (held.ends.find(({ seen }) => seen) ?? held.ends[0] ?? null)
+    : null;
   const square = (edge: Edge) => {
     const direction = unit({ x: edge[1].x - edge[0].x, y: edge[1].y - edge[0].y });
     return direction ? 1 - Math.abs(dot(direction, walk.out)) : -1;

@@ -151,8 +151,19 @@ rule below disagrees with one above, this one holds.
     from the fold line is at least about 0.6 of the still paper's farthest
     reach on the other side; tune that on the corpus.
   - As built: the line runs square to the fold from the middle of the fold's
-    stretch over the moving paper, not from the engine's grip, which can sit
-    off to one side of a tip a crease splits down its middle.
+    whole stretch over the moving paper, not from the engine's grip, which can
+    sit off to one side of a tip a crease splits down its middle.
+  - As built, a tip a flap in front hides from the walk (owner, 2026-12-20):
+    the stretch and the walk out from its middle count the moving paper
+    whether the side sees it or not, so a flap that stays still in front of
+    the moving paper no longer stops the walk short of the tip beyond it,
+    which first left an edge U leaning 45° off the fold beside that flap. The
+    tip itself must be a corner the side sees, and its angle and the edges
+    either side of it are still read off the paper the side sees: a corner
+    under paper that stays still is no tip, and the arrow keeps to the edge
+    its grip's walk finds. Over the external corpus this changed three drawn
+    steps, each from an edge U to the U on a tip, and no other drawn arrow;
+    the tips it now finds under still layers it leaves alone.
   - A tip is a corner of at most a right angle (100°, for rounding). A wider
     corner, such as the 135° where two edges of a flap meet, keeps the U.
   - The dots start where the loop crosses the fold line, measured along the
@@ -169,9 +180,9 @@ rule below disagrees with one above, this one holds.
   - As built, across: the share is the tip's distance from the fold line over
     the farthest the paper that stays still reaches past the line on its other
     side, in the state before the fold (`FOLDED_ACROSS`, 0.6). Over the
-    external corpus it splits cleanly: eight tips at 0.71 to 3.4 stand the U,
-    sixteen at 0.07 to 0.5 keep the loop, none between, so 0.6 has needed no
-    tuning yet.
+    external corpus it splits cleanly: eleven tips at 0.71 to 4.8 stand the U
+    (eight before the walk counted hidden paper), sixteen at 0.07 to 0.5 keep
+    the loop, none between, so 0.6 has needed no tuning yet.
   - The U on the tip is the edge U (`hook: true`) standing on the tip: its
     tail on one edge beside the tip, its tip 0.7 mm inside the other so its
     head goes under it, Hidden on a front view. Its chord runs square to the
@@ -266,4 +277,5 @@ Round 2:
 - [x] Turned repeats keep their turn
 - [x] The U on a tip at its print size: the tip kept (`standsOn`), Annotate and the file
 - [x] Hook brings back a tip loop on a mountain arrow longer than a U is tall
+- [x] A tip a flap in front hides from the walk: the walk from the middle of the fold's whole stretch over the moving paper
 - [ ] Before/after diagrams over the external corpus (round 2)
