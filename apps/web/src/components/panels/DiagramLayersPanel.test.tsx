@@ -1154,6 +1154,69 @@ describe('DiagramLayersPanel', () => {
     expect(host!.textContent).not.toContain('Only a folded picture knows its flaps.');
   });
 
+  it('leaves a fold arrow’s stretches behind out with Behind: Hidden, one undo step, counted, gone with its last end behind', () => {
+    tracked.trackDiagramMarkStyled.mockClear();
+    const flat = {
+      mode: 'folded-flat' as const,
+      side: 'front' as const,
+      rotationDeg: 0,
+      foldCase: 1,
+    };
+    act(() => {
+      useWorkspaceStore.setState({
+        diagram: {
+          ...createDiagram({ newId: () => 'diagram-1' }),
+          steps: [cpStep('step-f', flat)],
+        },
+      });
+      state().editDiagramAnnotations('step-f', 'Add annotation', () => [
+        { id: 'a-1', kind: 'fold-unfold-arrow', from: [0.1, 0.2], to: [0.5, 0.2], bend: 0.1 },
+      ]);
+      state().openDiagramStep('step-f', 'annotate');
+    });
+    act(() => row('Fold and Unfold Arrow').click());
+    const option = (group: string, name: string) =>
+      [
+        ...host!.querySelectorAll<HTMLButtonElement>(
+          `[role="group"][aria-label="${group}"] button`
+        ),
+      ].find((button) => button.textContent?.trim() === name);
+    const arrow = () =>
+      stepsIn(state().diagram!)[0]!.annotations[0] as { behind?: unknown; behindLook?: unknown };
+    // None until an end is behind.
+    expect(option('Behind', 'Hidden')).toBeUndefined();
+    act(() => option('Tail', 'Behind')!.click());
+    expect(option('Behind', 'Dotted')!.getAttribute('aria-pressed')).toBe('true');
+    const past = state().diagramHistory.past.length;
+    act(() => option('Behind', 'Hidden')!.click());
+    expect(arrow().behindLook).toBe('hidden');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change behind');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'fold_unfold_arrow',
+      'behind_look',
+      'hidden'
+    );
+    // Pressed again, nothing changes and nothing is counted.
+    act(() => option('Behind', 'Hidden')!.click());
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(1);
+    act(() => option('Behind', 'Dotted')!.click());
+    expect(Object.hasOwn(arrow(), 'behindLook')).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'fold_unfold_arrow',
+      'behind_look',
+      'dotted'
+    );
+    // Hidden again, then its tail back in front: the look goes with it, uncounted.
+    act(() => option('Behind', 'Hidden')!.click());
+    act(() => option('Tail', 'In Front')!.click());
+    expect(arrow()).not.toHaveProperty('behind');
+    expect(arrow()).not.toHaveProperty('behindLook');
+    expect(option('Behind', 'Hidden')).toBeUndefined();
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(3);
+  });
+
   it('says, in place of a mark’s place in the folds, why a picture that knows no flaps has none (15e)', () => {
     const stepId = annotatedStep();
     act(() => state().openDiagramStep(stepId, 'annotate'));

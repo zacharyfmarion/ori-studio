@@ -420,8 +420,9 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
  * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
- * pleat arrow's Constant Arrowhead Size; a push arrow's Shape; and a repeat
- * arrow's Repeats.
+ * pleat arrow's Constant Arrowhead Size; a push arrow's Shape; a repeat
+ * arrow's Repeats; and a fold arrow's Behind, how its stretches behind a flap
+ * are drawn.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -434,10 +435,14 @@ export type DiagramMarkStyleOption =
   | 'visibility'
   | 'constant_head'
   | 'shape'
-  | 'repeats';
+  | 'repeats'
+  | 'behind_look';
 
 /** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
 export type DiagramPushShapeName = 'straight' | 'fishtail';
+
+/** How a fold arrow's stretches behind a flap are drawn, as its Behind row sets it: dotted, or left out. */
+export type DiagramBehindLookName = 'dotted' | 'hidden';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
@@ -451,13 +456,14 @@ export type DiagramRepeatsBucket = '1' | '2' | '3+';
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
  * to the window's centre (`auto`); a push arrow's shape; a repeat arrow's
- * count, bucketed.
+ * count, bucketed; a fold arrow's look behind a flap.
  */
 export type DiagramMarkStyleValue =
   | 'on'
   | 'off'
   | DiagramStarFillName
   | DiagramPushShapeName
+  | DiagramBehindLookName
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket

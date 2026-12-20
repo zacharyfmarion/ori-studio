@@ -612,6 +612,7 @@ function SelectedAnnotation({
         knowsFlaps={annotations.knowsFlaps}
         onEnd={(end, behind) => annotations.setBehind(id, end, behind)}
         onLayers={(layers) => annotations.setBehindLayers(id, layers)}
+        onLook={(look) => annotations.setBehindLook(id, look)}
       />
       {annotation.kind === 'turn-over' && (
         <SegmentedRow

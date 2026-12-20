@@ -20,6 +20,7 @@ import {
   stepById,
   type DiagramTicks,
   type DiagramAsset,
+  type DiagramBehindLook,
   type DiagramPleatKinks,
   type DiagramRotation,
   type DiagramStep,
@@ -45,6 +46,7 @@ import {
   repeatCount,
   withBehind,
   withBehindLayers,
+  withBehindLook,
   withCloseUpScale,
   withColor,
   withConstantHead,
@@ -402,6 +404,23 @@ export function useStepAnnotations(step: DiagramStep | null) {
       /** How many layers lie over every end of a mark that is behind (15e), as one undo step. */
       setBehindLayers: (id: string, layers: number) =>
         change(id, 'Change behind', (annotation) => withBehindLayers(annotation, layers)),
+      /**
+       * How a fold arrow's stretches behind a flap are drawn: left out, its
+       * head tucked under the paper where it goes under (`hidden`), or for
+       * null dotted, as every mark's were before the choice — as one undo
+       * step, counted when it changes it.
+       */
+      setBehindLook: (id: string, look: DiagramBehindLook | null) => {
+        const before = current(id);
+        change(id, 'Change behind', (annotation) => withBehindLook(annotation, look));
+        const after = current(id);
+        if (!before || !after || before.behindLook === after.behindLook) return;
+        trackDiagramMarkStyled(
+          annotationEventKind(after),
+          'behind_look',
+          after.behindLook ?? 'dotted'
+        );
+      },
       setSnap: (value: boolean) => useSettingsStore.getState().setDiagramAnnotateSnap(value),
     };
   }, [stepId, loadId]);
