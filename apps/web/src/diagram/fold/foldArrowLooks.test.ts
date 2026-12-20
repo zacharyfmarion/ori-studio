@@ -107,8 +107,19 @@ describe('the side a fold arrow is laid on', () => {
       hook: true,
     };
     // Running up the page, its left is off the paper's left edge.
-    expect(sideScore(hook, 1, SQUARE, []).paper).toBe(1);
-    expect(sideScore(hook, -1, SQUARE, []).paper).toBe(0);
+    expect(sideScore(hook, 1, SQUARE, []).loop).toBe(1);
+    expect(sideScore(hook, -1, SQUARE, []).loop).toBe(0);
+  });
+
+  it('loops a hook off the paper before keeping out of the caption’s room, which the page makes room for', () => {
+    // Along the bottom edge, running left, a hair inside it: off the paper is down, into the caption's room.
+    const marks = [arrow('valley-arrow', [0.6, 0.996], [0.2, 0.996], { bend: -ARROW_BEND })];
+    const hook = { from: marks[0]!.from, to: marks[0]!.to, bend: ARROW_BEND, hook: true };
+    expect(sideScore(hook, 1, SQUARE, [])).toMatchObject({ loop: 1, clear: 0 });
+    expect(sideScore(hook, -1, SQUARE, [])).toMatchObject({ loop: 0, clear: 1 });
+    const [laid] = laidFoldArrows(marks, allArrows(marks), SQUARE);
+    expect(laid).toMatchObject({ hook: true });
+    expect(laid!.bend).toBeGreaterThan(0);
   });
 
   it('bows an arc over the paper rather than off it', () => {
@@ -200,20 +211,29 @@ describe('a step’s fold arrows laid together', () => {
     expect(Math.sign(c!.bend!)).toBe(-Math.sign(d!.bend!));
   });
 
-  it('stops two rabbit-ear heads short of the point they both land on', () => {
+  it('stops two heads short of the point they both land on, a rabbit ear’s or a mirrored pair’s', () => {
     const meet: PicturePoint = [0.5, 0.5];
     const marks = [
       arrow('valley-arrow', [0.2, 0.8], meet),
       arrow('valley-arrow', [0.8, 0.8], meet),
     ];
-    const laid = laidFoldArrows(marks, allArrows(marks, { ear: true }), SQUARE);
-    for (const mark of laid) {
-      expect(distance(mark.to, meet)).toBeCloseTo(mm(0.6), 12);
-      expect(mark.from).toEqual(marks.find((each) => each.id === mark.id)!.from);
+    for (const facts of [{}, { plain: true as const }]) {
+      const laid = laidFoldArrows(marks, allArrows(marks, facts), SQUARE);
+      for (const mark of laid) {
+        expect(distance(mark.to, meet)).toBeCloseTo(mm(0.6), 12);
+        expect(mark.from).toEqual(marks.find((each) => each.id === mark.id)!.from);
+      }
     }
-    // Arrows of other folds that meet are left to meet.
-    const others = laidFoldArrows(marks, allArrows(marks), SQUARE);
-    expect(others.map((mark) => mark.to)).toEqual([meet, meet]);
+    // Heads apart are left where they land.
+    const apart = [
+      arrow('valley-arrow', [0.2, 0.8], [0.45, 0.5]),
+      arrow('valley-arrow', [0.8, 0.8], [0.55, 0.5]),
+    ];
+    const laid = laidFoldArrows(apart, allArrows(apart), SQUARE);
+    expect(laid.map((mark) => mark.to)).toEqual([
+      [0.45, 0.5],
+      [0.55, 0.5],
+    ]);
   });
 });
 
@@ -261,6 +281,15 @@ describe('a mountain fold’s edge hook', () => {
     expect(back!.behind).toBeUndefined();
     expect(back!.behindLook).toBeUndefined();
     expect(back!.hook).toBe(true);
+  });
+
+  it('leaves a mountain arrow between circled points an arc: it is what joins them', () => {
+    const marks = [
+      arrow('mountain-arrow', [0.2, 0.3], [0.2, 0.1]),
+      arrow('circle', [0.2, 0.3], [0.2, 0.3]),
+    ];
+    const [laid] = laidFoldArrows(marks, [{ index: 0, edge: { ...TOP, at: [0.2, 0] } }], SQUARE);
+    expect(laid).toEqual(marks[0]);
   });
 
   it('runs a mirrored pair’s two hooks mirrored', () => {

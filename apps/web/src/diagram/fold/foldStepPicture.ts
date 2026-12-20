@@ -545,7 +545,6 @@ function actionMarks(
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold ? { plain: true as const } : {}),
-      ...(ear ? { ear: true as const } : {}),
       ...(edge ? { edge } : {}),
     });
   }

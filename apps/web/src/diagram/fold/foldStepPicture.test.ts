@@ -624,8 +624,10 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     const side = up!.bend! > 0 ? 1 : -1;
     expect(lowest(side)).toBeLessThanOrEqual(1 + mmInPictureUnits(1));
     expect(lowest(side === 1 ? -1 : 1)).toBeGreaterThan(1 + mmInPictureUnits(1));
-    // Two folds' heads meeting are left to meet: only a rabbit ear's stop short.
-    expect(up!.to).toEqual(across!.to);
+    // The two heads land on one point, and each stops 0.6 mm short of it.
+    const apart = Math.hypot(up!.to[0] - across!.to[0], up!.to[1] - across!.to[1]);
+    expect(apart).toBeGreaterThan(mmInPictureUnits(0.6));
+    expect(apart).toBeLessThanOrEqual(mmInPictureUnits(1.2) + 1e-12);
   });
 
   /** The flat square's top strip folded along y = 0.75, the grip in the middle of it. */

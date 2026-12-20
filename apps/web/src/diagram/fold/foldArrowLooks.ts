@@ -11,10 +11,10 @@
  *    5 mm, a circle sits on its tail, or it is a bare sheet's fold in half or
  *    along a diagonal (`plain`), which diagrams draw as a plain arc.
  * 2. **Side** ({@link sideScore}): each side scored, its terms compared in
- *    order — clear of the step's other marks and of the step number's and the
- *    caption's room; the loop off the paper (a hook) or the bow over it (an
- *    arc); for an arrow running sideways, the side that bows down; the side
- *    it was laid with.
+ *    order — a hook's loop off the paper, outside the paper that moves; clear
+ *    of the step's other marks and of the step number's and the caption's
+ *    room; an arc's bow over the paper; for an arrow running sideways, the
+ *    side that bows down; the side it was laid with.
  * 3. **Mirrored pairs**: two arrows of one kind whose ends mirror each other
  *    across one line take mirrored sides — opposite signs of bend — scored
  *    together; the mirror is broken only where it would make the two cross
@@ -23,9 +23,10 @@
  *    free edge (`edge`) is laid as a U round it, centred where the walk out
  *    from the fold line leaves the paper, 4 mm wide, its tail 1 mm and its tip
  *    0.7 mm inside the edge, running toward the edge's longer stretch, its tip
- *    behind the paper it goes under and hidden there on a front view.
- * 5. **Rabbit ears' heads**: two of a rabbit ear's arrows whose heads land on
- *    one point each stop 0.6 mm short of it.
+ *    behind the paper it goes under and hidden there on a front view. Not one
+ *    between circled points: it is what joins them.
+ * 5. **Heads that meet**: two arrows whose heads land on one point — a rabbit
+ *    ear's pair, a mirrored pair — each stop 0.6 mm short of it.
  *
  * Fold-and-unfold arrows, pushes and pleat arrows are left as they are, and a
  * lone mountain arrow with no edge keeps its arc: they are only what a side
@@ -59,8 +60,6 @@ export interface StepFoldArrow {
   index: number;
   /** A plain arc whatever else holds: a bare sheet's fold in half or along a diagonal (`bareSheetFold`). */
   plain?: true;
-  /** One of a rabbit ear's arrows: its head stops short where another's lands on the same point. */
-  ear?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
   edge?: PictureEdge;
 }
@@ -128,7 +127,7 @@ const SIDEWAYS = Math.tan(Math.PI / 6);
 const MIRRORED = 0.01;
 /** A mountain fold's edge hook: its width along the edge, and how far inside the edge its tail and its tip are. */
 const EDGE_HOOK = { width: mm(4), tail: mm(1), tip: mm(0.7) } as const;
-/** Two rabbit-ear heads landing nearer than this each stop {@link STOP_SHORT} short (rule 5). */
+/** Two heads landing nearer than this each stop {@link STOP_SHORT} short (rule 5). */
 const HEADS_MEET = mm(1);
 const STOP_SHORT = mm(0.6);
 /** A group of mirrored arrows up to this size is tried every way; a larger one only its two mirrored ways. */
@@ -254,13 +253,15 @@ function longerReachSide(edge: PictureEdge, otherwise: Side): Side {
 /**
  * What a side is scored by (rule 2), each term larger for the better side,
  * compared in this order:
+ * - `loop`: for a hook, 1 when its loop — the stretch behind its tail, until
+ *   it crosses back beside it — lies mostly off the paper, outside the paper
+ *   that moves, as diagrams loop it. First: the page makes room for a loop
+ *   wherever it reaches, so it is laid outside even past the frame.
  * - `clear`: 1 unless its curve runs into another mark of the step — another
  *   arrow's stroke or head, a push, a pleat arrow — or past the frame where
  *   the step number is set (above the top edge near its left, left of the left
  *   edge near its top) or the caption (below the bottom edge).
- * - `paper`: for a hook, 1 when its loop — the stretch behind its tail, until
- *   it crosses back beside it — lies mostly off the paper, outside the paper
- *   that moves; for an arc, how much of its bow is over the paper, 0 to 4
+ * - `paper`: for an arc, how much of its bow is over the paper, 0 to 4
  *   ({@link arcOverPaper}), as arcs were always bowed.
  * - `down`: for an arrow running sideways, within 30° of horizontal, 1 on the
  *   side that bows down the page, as a sideways arrow sags.
@@ -268,6 +269,7 @@ function longerReachSide(edge: PictureEdge, otherwise: Side): Side {
  *   or a pair bowed apart (`foldStepPicture.ts`) — which settles the rest.
  */
 export interface SideScore {
+  loop: number;
   clear: number;
   paper: number;
   down: number;
@@ -290,9 +292,11 @@ export function sideScore(
   others: readonly StepObstacle[]
 ): SideScore {
   const curve = arrowCurve(arrow.from, arrow.to, arrow.bend, arrow.hook, side);
+  const { loop, ...rest } = ownTerms(arrow, side, picture);
   return {
+    loop,
     clear: clearOf(curve, [arrow.from, arrow.to], picture.frame, others) ? 1 : 0,
-    ...ownTerms(arrow, side, picture),
+    ...rest,
   };
 }
 
@@ -306,11 +310,8 @@ function ownTerms(
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const sideways = dx !== 0 && Math.abs(dy) <= SIDEWAYS * Math.abs(dx);
   return {
-    paper: hook
-      ? loopOffPaper(from, to, side, picture.onPaper)
-        ? 1
-        : 0
-      : arcOverPaper(from, to, side * Math.abs(arrow.bend), picture.onPaper),
+    loop: hook && loopOffPaper(from, to, side, picture.onPaper) ? 1 : 0,
+    paper: hook ? 0 : arcOverPaper(from, to, side * Math.abs(arrow.bend), picture.onPaper),
     // Down the page (y down) is the left of an arrow running left, the right of one running right.
     down: sideways && side === (dx < 0 ? 1 : -1) ? 1 : 0,
     kept: side === hookSideOf(arrow.bend) ? 1 : 0,
@@ -535,7 +536,6 @@ interface Laid {
   /** The side it was laid with: the sign of its bend. */
   today: Side;
   edge: PictureEdge | null;
-  ear: boolean;
 }
 
 /** What a laid arrow is to another's side, on `side`: its curve as it will be drawn, and its ends. */
@@ -579,8 +579,8 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
 /**
  * The step's fold arrows laid (rules 1–5 of the module docs): `marks` with
  * each of `arrows` hooked or not, on its side, a mountain arrow with a free
- * edge hooked round it, and two rabbit-ear heads that land on one point
- * stopped short of it. Every other mark as it was.
+ * edge hooked round it, and two heads that land on one point stopped short
+ * of it. Every other mark as it was.
  */
 export function laidFoldArrows(
   marks: readonly KnownDiagramAnnotation[],
@@ -588,10 +588,14 @@ export function laidFoldArrows(
   picture: StepArrowPicture
 ): KnownDiagramAnnotation[] {
   const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+  const circled = (point: PicturePoint) =>
+    circles.some((circle) => distance(circle, point) <= ON_THE_TAIL);
   const laid: Laid[] = arrows.flatMap((arrow) => {
     const mark = marks[arrow.index];
     if (!mark || (mark.kind !== 'valley-arrow' && mark.kind !== 'mountain-arrow')) return [];
-    const edge = mark.kind === 'mountain-arrow' ? (arrow.edge ?? null) : null;
+    // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
+    const joins = circled(mark.from) || circled(mark.to);
+    const edge = mark.kind === 'mountain-arrow' && !joins ? (arrow.edge ?? null) : null;
     const look: Laid['look'] = edge
       ? 'edge'
       : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles)
@@ -604,7 +608,6 @@ export function laidFoldArrows(
         look,
         today: hookSideOf(mark.bend),
         edge,
-        ear: arrow.ear === true,
       },
     ];
   });
@@ -659,7 +662,12 @@ function chosenSides(
   const own: OwnTerms[][] = laid.map((arrow) =>
     SIDES.map((side) =>
       arrow.edge
-        ? { paper: 0, down: 0, kept: side === longerReachSide(arrow.edge, arrow.today) ? 1 : 0 }
+        ? {
+            loop: 0,
+            paper: 0,
+            down: 0,
+            kept: side === longerReachSide(arrow.edge, arrow.today) ? 1 : 0,
+          }
         : ownTerms(
             {
               from: arrow.mark.from,
@@ -744,7 +752,8 @@ function bestSides(
       }
     }
     const mirrored = pairs.filter(([n, m]) => option[n] === -option[m]!).length;
-    const sums = [0, 0, 0, 0];
+    // Rule 2's terms in their order (`SideScore`), summed over the group.
+    const sums = [0, 0, 0, 0, 0];
     for (const [n, k] of group.entries()) {
       const arrow = laid[k]!;
       const terms = own[k]![option[n] === 1 ? 0 : 1]!;
@@ -752,10 +761,11 @@ function bestSides(
       // An edge hook's place is its edge's, whatever is near: only the way it runs is chosen.
       const clear =
         arrow.look === 'edge' || clearOf(drawn[n]!.points, drawn[n]!.ends, frame, others);
-      sums[0] += clear ? 1 : 0;
-      sums[1] += terms.paper;
-      sums[2] += terms.down;
-      sums[3] += terms.kept;
+      sums[0] += terms.loop;
+      sums[1] += clear ? 1 : 0;
+      sums[2] += terms.paper;
+      sums[3] += terms.down;
+      sums[4] += terms.kept;
     }
     const terms = [-crossings, mirrored, ...sums];
     const compared = bestTerms === null ? 1 : compareTerms(terms, bestTerms);
@@ -829,16 +839,19 @@ function endDirection(
 }
 
 /**
- * Rule 5: rabbit-ear arrows whose heads land within {@link HEADS_MEET} of
- * one another each stop {@link STOP_SHORT} short, pulled back along the way
- * they arrive, so the two heads do not run into each other.
+ * Rule 5: arrows whose heads land within {@link HEADS_MEET} of one another —
+ * a rabbit ear's pair, a mirrored pair — each stop {@link STOP_SHORT} short,
+ * pulled back along the way they arrive, so the two heads do not run into
+ * each other. An edge hook's tip is its edge's, and is left where it is.
  */
 function stoppedShort(
   marks: KnownDiagramAnnotation[],
   laid: readonly Laid[],
   sides: readonly Side[]
 ): KnownDiagramAnnotation[] {
-  const ears = laid.flatMap((arrow, k) => (arrow.ear ? [{ arrow, side: sides[k]! }] : []));
+  const ears = laid.flatMap((arrow, k) =>
+    arrow.look === 'edge' ? [] : [{ arrow, side: sides[k]! }]
+  );
   const meeting = new Set<number>();
   for (let n = 0; n < ears.length; n += 1) {
     for (let m = n + 1; m < ears.length; m += 1) {

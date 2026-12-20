@@ -648,26 +648,10 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         const arrowKind = op.kind === 'precrease' ? 'fold-unfold-arrow' : `${kind}-arrow`;
         expect(arrows.map((arrow) => arrow.kind)).toEqual([arrowKind, arrowKind]);
         const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
-        if (arrowKind === 'mountain-arrow') {
-          // A mountain fold's arrows hook round the bottom edge its points are on, each centred on its point,
-          // its tail 1 mm and its tip 0.7 mm inside the edge, running toward the edge's middle — a mirrored
-          // pair, mirrored — the tip tucked under the paper and hidden there. The points stay circled.
-          expect(circles).toHaveLength(4);
-          for (const [arrow, point, runs] of [
-            [arrows[0]!, circles[0]!, 1],
-            [arrows[1]!, circles[2]!, -1],
-          ] as const) {
-            expect(arrow).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
-            expect((arrow.from[0] + arrow.to[0]) / 2).toBeCloseTo(point[0], 9);
-            expect(arrow.from[1]).toBeCloseTo(point[1] - mmInPictureUnits(1), 9);
-            expect(arrow.to[1]).toBeCloseTo(point[1] - mmInPictureUnits(0.7), 9);
-            expect(Math.sign(arrow.to[0] - arrow.from[0])).toBe(runs);
-          }
-          expect(Math.sign(arrows[0]!.bend!)).toBe(-Math.sign(arrows[1]!.bend!));
-          continue;
-        }
         expect(circles).toEqual(arrows.flatMap((arrow) => [arrow.from, arrow.to]));
-        // From a circled point, a valley arrow is a plain arc: the pair bowed apart, as it was laid.
+        // From a circled point, a fold arrow is a plain arc, the pair bowed apart, as it was laid: a valley
+        // arrow's loop would hide the point, and a mountain arrow hooked round the edge would leave the points
+        // it joins.
         expect(arrows.every((arrow) => arrow.hook === undefined)).toBe(true);
         const [left, right] = arrows.map((arrow) => arrowApex(arrow.from, arrow.to, arrow.bend!));
         expect(left![0]).toBeLessThan(arrows[0]!.from[0]);
