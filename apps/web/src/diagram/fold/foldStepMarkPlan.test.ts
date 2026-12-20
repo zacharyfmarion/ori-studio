@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { FoldOp, FoldPointRef, FoldRef } from '../../fold/document/foldSequenceDocument';
 import type { FoldActionGeometry } from '../../fold/engine/foldEngineWire';
 import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
-import { foldStepAction, foldStepMarkAction, stepFoldedCreases } from './foldStepMarkPlan';
+import {
+  foldStepAction,
+  foldStepMarkAction,
+  foldStepStates,
+  landedUnderStill,
+  stepFoldedCreases,
+  stillLayersOver,
+} from './foldStepMarkPlan';
 
 const all = { scope: 'all' } as const;
 const pt = (x: number, y: number): FoldPointRef => ({ kind: 'point', at: [x, y] });
@@ -642,5 +649,32 @@ describe('the creases a step folds, as the state before it shows them', () => {
 
   it('leaves out a crease that was folded the same way already', () => {
     expect(stepFoldedCreases(diagonalHalfScene(), diagonalHalfScene())).toEqual([]);
+  });
+});
+
+describe('what a step’s arrow ends are drawn behind: only paper that stays still', () => {
+  // The top-left half folded onto the bottom-right: its point (0.1, 0.9) lands on (0.9, 0.1).
+  const folded = foldStepStates(squareScene(), diagonalHalfScene());
+  const lands = { x: 0.9, y: 0.1 };
+
+  it('counts over a point where the fold lands it the layers it leaves still, and none it moves', () => {
+    // On top of the half that stays: nothing over it.
+    expect(landedUnderStill(folded, [0.1, 0.9], lands)).toBe(0);
+    // The half that stays is under the half that moved over it: paper of the same fold, not counted.
+    expect(landedUnderStill(folded, [0.9, 0.1], lands)).toBe(0);
+    // Folded behind instead, the half that stays is over it.
+    const behind = diagonalHalfScene();
+    behind.subfaces = [{ ...behind.subfaces[0]!, faces_top_to_bottom: [0, 1] }];
+    expect(landedUnderStill(foldStepStates(squareScene(), behind), [0.1, 0.9], lands)).toBe(1);
+    // Not where the fold lands it: no count.
+    expect(landedUnderStill(folded, [0.1, 0.9], { x: 0.1, y: 0.9 })).toBeNull();
+  });
+
+  it('counts over a point before the fold the layers it leaves still, and none it moves', () => {
+    const half = diagonalHalfScene();
+    // The half over the point stays where it is.
+    expect(stillLayersOver(foldStepStates(half, diagonalHalfScene()), [0.9, 0.1], lands)).toBe(1);
+    // Unfolded, it moves off it.
+    expect(stillLayersOver(foldStepStates(half, squareScene()), [0.9, 0.1], lands)).toBe(0);
   });
 });

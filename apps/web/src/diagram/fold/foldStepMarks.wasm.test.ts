@@ -573,6 +573,92 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(placed.grip!.hidden_image).toBe(0);
   });
 
+  /** The marks a step's picture draws on the state before it. */
+  const marksOf = (
+    step: Pick<ReturnType<typeof stepOf>, 'parent' | 'child' | 'summary'>,
+    action: FoldStepAction
+  ) =>
+    foldStepPicture(
+      {
+        shown: step.parent,
+        own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
+        moment: 'before',
+        action,
+      },
+      FOLD_PULL_RENDER
+    ).marks;
+
+  it('draws a flap of two layers folded over going behind nothing: its own other layer, landed over the point, hides none of its way', async () => {
+    const calls = await engine();
+    // Each folds a half in half again, both its layers: along a free line, the engine's arrow kept, and by Axiom 2,
+    // the import's own. The layer the grip is on lands under the other, which moved with it.
+    for (const [name, index] of [
+      ['inside-reverse-nested-pairs.osf', 1],
+      ['petal-fold.osf', 1],
+    ] as const) {
+      const step = exampleSteps(calls, name)[index]!;
+      expect(step.op.kind, name).toBe('valley');
+      expect(step.action.moving, name).toHaveLength(2);
+      const placed = foldStepAction(step.action, {
+        op: step.op,
+        parent: step.parent,
+        child: step.child,
+      });
+      for (const grip of [step.action.grip!, placed.grip!])
+        expect([grip.hidden_at, grip.hidden_image], name).toEqual([0, 0]);
+      const arrows = marksOf(step, placed).filter((mark) => mark.kind === 'valley-arrow');
+      expect(arrows, name).toHaveLength(1);
+      expect(arrows[0]!.behind, name).toBeUndefined();
+    }
+  });
+
+  it('still draws an end going behind the paper that stays still: a fold behind the layers it leaves, a reverse fold in between them, a corner tucked under a flap', async () => {
+    const calls = await engine();
+    const arrowsOf = (step: ReturnType<typeof exampleSteps>[number]) =>
+      marksOf(
+        step,
+        foldStepAction(step.action, { op: step.op, parent: step.parent, child: step.child })
+      ).filter((mark) => mark.kind === 'valley-arrow' || mark.kind === 'mountain-arrow');
+    // The kite folded in half behind: the grip's flap lands behind both layers of the half that stays, and behind
+    // its own half's other layer, which is not counted. However its arrow is laid, its head goes behind.
+    const behind = exampleSteps(calls, 'kite-outside-reverse.osf')[3]!;
+    expect(behind.op.kind).toBe('mountain');
+    expect(behind.action.grip).toMatchObject({ hidden_at: 0, hidden_image: 2 });
+    const [mountain, ...others] = arrowsOf(behind);
+    expect(others).toEqual([]);
+    expect(mountain!.kind).toBe('mountain-arrow');
+    expect(mountain!.behind?.to ?? 0).toBeGreaterThan(0);
+    // Reversed inside: the corner goes in between the outer layers, which stay.
+    const reverse = exampleSteps(calls, 'inside-reverse-nested-pairs.osf')[2]!;
+    expect(reverse.op.kind).toBe('inside-reverse');
+    expect(reverse.action.grip).toMatchObject({ hidden_at: 0, hidden_image: 2 });
+    expect(arrowsOf(reverse).map((arrow) => arrow.behind)).toEqual([{ to: 2 }]);
+
+    // The two bottom corners folded in; then the top-left corner onto a point inside the left one's flap.
+    const sequence = JSON.parse(readFileSync(resolve(FIXTURES, 'tuck-under-two-flaps.osf'), 'utf8'))
+      .workspace.foldSequences[0];
+    let flaps = landed(calls.sheet(sequence.paper)).state;
+    for (const step of sequence.steps.slice(0, 2))
+      flaps = landed(calls.step(flaps, step.op, step.choices)).state;
+    for (const [landing, under] of [
+      // Tucked under the flap, which stays: the head goes behind it.
+      [{ kind: 'against', targets: [[0.05, 0.05]] }, 1],
+      // Laid over it: behind nothing.
+      [{ kind: 'outer' }, 0],
+    ] as const) {
+      const op: FoldOp = {
+        kind: 'valley',
+        line: { via: 'axiom', axiom: 2, inputs: [pt(0, 1), pt(0.15, 0.25)] },
+        seed: all,
+        landing,
+      };
+      const step = stepOf(calls, flaps, op);
+      const placed = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+      expect(near(placed.grip!.image, at(step.parent, 0.15, 0.25))).toBe(true);
+      expect([placed.grip!.hidden_at, placed.grip!.hidden_image], landing.kind).toEqual([0, under]);
+    }
+  });
+
   it('draws both Axiom 6 alignments when any part of the fold is new and keeps the ordinary drawing on an existing crease', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;

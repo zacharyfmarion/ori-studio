@@ -576,12 +576,15 @@ function crossedAlong(
 }
 
 /**
- * The two states a rabbit ear's arrows are read off: the one it folds from
- * (`frame`, its scene `parent`) and the one it lands (`landed`, its scene
- * `child`), with the map from the landed state's frame into the first's —
- * the views differ by the model's turn at most.
+ * The two states either side of a fold that its arrows' ends are read off:
+ * the one it folds from (`frame`, its scene `parent`) and the one it lands
+ * (`landed`, its scene `child`), with the map from the landed state's frame
+ * into the first's — the views differ by the model's turn at most. Between
+ * them they tell the paper the fold moves from the paper it leaves still,
+ * the only paper an arrow is drawn behind ({@link stillLayersOver},
+ * {@link landedUnderStill}).
  */
-interface EarStates {
+export interface FoldStepStates {
   parent: FoldScene;
   frame: FoldStateFrame;
   child: FoldScene;
@@ -589,7 +592,12 @@ interface EarStates {
   toParent: FoldIsometry;
 }
 
-function earStates(frame: FoldStateFrame, parent: FoldScene, child: FoldScene): EarStates {
+/** The states either side of a fold: `parent` it folds from, read as `frame`, and `child` it lands. */
+export function foldStepStates(
+  parent: FoldScene,
+  child: FoldScene,
+  frame: FoldStateFrame = foldStateFrame(parent)
+): FoldStepStates {
   return {
     parent,
     frame,
@@ -599,63 +607,95 @@ function earStates(frame: FoldStateFrame, parent: FoldScene, child: FoldScene): 
   };
 }
 
+/** The two states a rabbit ear's arrows are read off. */
+type EarStates = FoldStepStates;
+
+function earStates(frame: FoldStateFrame, parent: FoldScene, child: FoldScene): EarStates {
+  return foldStepStates(parent, child, frame);
+}
+
 /**
  * A sheet point's grip: where the state before shows it, where the fold
- * lands it, and the layers over it at each, as the engine's grip says them —
- * where it lands, only the layers that stay still ({@link landedUnderStill}).
- * Null when either state does not show it.
+ * lands it, and the layers that stay still over it at each, as the engine's
+ * grip counts them ({@link stillLayersOver}, {@link landedUnderStill}). Null
+ * when either state does not show it.
  */
 function landingGrip(states: EarStates, sheet: SheetPoint): FoldGrip | null {
   const [at, landed] = [scenePoint(states.frame, sheet), scenePoint(states.landed, sheet)];
   if (!at || !landed) return null;
+  const image = applyIsometry(states.toParent, landed);
   return {
     at,
-    image: applyIsometry(states.toParent, landed),
-    hidden_at: layersOver(states.parent, states.frame, sheet, at),
-    hidden_image: landedUnderStill(states, sheet, landed),
+    image,
+    hidden_at: stillLayersOver(states, sheet, at),
+    hidden_image: landedUnderStill(states, sheet, image),
   };
 }
 
 /**
- * How many layers that stay still lie over a sheet point where a rabbit ear
- * lands it, in the state it lands (`landed`, its scene). The ear itself is
- * laid over where one leg's point lands, but it is paper the same fold moves:
- * it arrives with the point and hides none of its way there, so it is not
- * counted, and the arrow is not drawn going behind it. A layer that stays
- * still — paper the point is tucked under — is. Null unless it lands there.
+ * How many layers that stay still lie over a sheet point at `at`, in the
+ * state a fold folds from, as the viewer sees them: what an arrow's tail is
+ * drawn behind. The flap's own layers over a point of a lower one of them
+ * move with it and are not counted; a layer the fold leaves still is.
  */
-function landedUnderStill(states: EarStates, sheet: SheetPoint, landed: Point): number | null {
-  const { child, landed: frame } = states;
-  const face = faceOf(frame, sheet);
-  const transform = face < 0 ? undefined : child.face_transforms[face];
-  if (!transform || distance(applyIsometry(transform, { x: sheet[0], y: sheet[1] }), landed) > 1e-6)
-    return null;
-  const still = (index: number): boolean => {
-    const ring = frame.faces[index]?.sheet;
-    if (!ring || ring.length === 0) return false;
-    const inside: SheetPoint = [
-      ring.reduce((sum, [x]) => sum + x, 0) / ring.length,
-      ring.reduce((sum, [, y]) => sum + y, 0) / ring.length,
-    ];
-    const [before, after] = [scenePoint(states.frame, inside), scenePoint(frame, inside)];
-    return (
-      before !== null &&
-      after !== null &&
-      distance(before, applyIsometry(states.toParent, after)) <= 1e-6
-    );
-  };
-  const holding = frame.faces.flatMap((each, index) =>
-    ringContains(each.sheet, sheet) ? [index] : []
+export function stillLayersOver(states: FoldStepStates, sheet: SheetPoint, at: Point): number {
+  const { parent, frame } = states;
+  return countOver(parent, frame, sheet, at, (face) => stillAt(states, 'before', face, at)) ?? 0;
+}
+
+/**
+ * How many layers that stay still lie over a sheet point where a fold lands
+ * it, at `image` (in the frame of the state it folds from), in the state it
+ * lands, as the viewer sees them: what an arrow's head is drawn behind. The
+ * flap's own other layers, folded over the point they arrive with, hide
+ * nothing of its way there and are not counted — a valley fold of a flap of
+ * several layers lays the point under them, a rabbit ear lays the ear over
+ * where one leg's point lands; a layer that stays still — paper the point is
+ * tucked under, or folded behind — is. Null unless the fold lands the point
+ * at `image`.
+ */
+export function landedUnderStill(
+  states: FoldStepStates,
+  sheet: SheetPoint,
+  image: Point
+): number | null {
+  const { child, landed: frame, toParent } = states;
+  const landed = scenePoint(frame, sheet);
+  if (!landed || distance(applyIsometry(toParent, landed), image) > STILL) return null;
+  return (
+    countOver(child, frame, sheet, landed, (face) => stillAt(states, 'after', face, landed)) ?? 0
   );
-  let over = Infinity;
-  for (const cell of child.subfaces) {
-    if (!insideConvex(cell.polygon, landed, 1e-9)) continue;
-    const stack = cell.faces_top_to_bottom;
-    const depths = holding.map((index) => stack.indexOf(index)).filter((depth) => depth >= 0);
-    if (depths.length === 0) continue;
-    over = Math.min(over, stack.slice(0, Math.min(...depths)).filter(still).length);
-  }
-  return Number.isFinite(over) ? over : 0;
+}
+
+/** How far, in sheet units, paper may be from where it was and be still: a point's rounding. */
+const STILL = 1e-6;
+
+/**
+ * Whether the fold leaves still the paper of one of its states' faces at that
+ * state's scene point `at` — `before`, the state it folds from; `after`, the
+ * state it lands: the other state shows that point of the paper in the same
+ * place. A fold turns the paper it moves about its line, so moved paper is
+ * somewhere else.
+ */
+function stillAt(
+  states: FoldStepStates,
+  moment: 'before' | 'after',
+  face: number,
+  at: Point
+): boolean {
+  const [here, other] =
+    moment === 'before' ? [states.frame, states.landed] : [states.landed, states.frame];
+  const toScene = here.faces[face]?.toScene;
+  if (!toScene) return false;
+  const paper = applyIsometry(invertIsometry(toScene), at);
+  const there = scenePoint(other, [paper.x, paper.y]);
+  if (!there) return false;
+  // Both in the frame of the state it folds from.
+  const [was, is] =
+    moment === 'before'
+      ? [at, applyIsometry(states.toParent, there)]
+      : [there, applyIsometry(states.toParent, at)];
+  return distance(was, is) <= STILL;
 }
 
 /**
@@ -775,12 +815,18 @@ function axiomPlaced(
   const movingPoint = action.grip?.at ?? (op.moving ? scenePoint(frame, op.moving) : null);
   const moving = movingPoint ? Math.sign(sideOf(fold, movingPoint)) : 0;
   const precrease = op.kind === 'precrease';
+  // What the fold moves and what it leaves still, where the state it lands is known.
+  const states = child ? foldStepStates(parent, child, frame) : null;
   const grip = (at: Point, sheet: SheetPoint | null, image: Point): FoldGrip => ({
     at,
     image,
-    hidden_at: sheet ? layersOver(parent, frame, sheet, at) : 0,
+    hidden_at: !sheet
+      ? 0
+      : states
+        ? stillLayersOver(states, sheet, at)
+        : layersOver(parent, frame, sheet, at),
     // A precrease unfolds again: nothing lands.
-    hidden_image: precrease || !child || !sheet ? null : landedCover(child, sheet, image),
+    hidden_image: precrease || !states || !sheet ? null : landedUnderStill(states, sheet, image),
   });
   if (axiom === 2) {
     const placed = pointOntoPoint(inputs, frame, fold, moving);
@@ -1011,41 +1057,42 @@ function lineOntoLine(
   return { at, image: along(corner, best.back, best.by), sheet: sheetAlong(best.mover, fromStart) };
 }
 
-/** The face holding a sheet point in a state's frame, or −1 off the paper. */
-function faceOf(frame: FoldStateFrame, sheet: SheetPoint): number {
-  return frame.faces.findIndex((face) => ringContains(face.sheet, sheet));
+/**
+ * How many layers lie over a sheet point at the scene point `at`, as the
+ * viewer sees them, whether the fold moves them or not: what hides a point a
+ * step circles, and an arrow's tail where the state the fold lands is not
+ * known. 0 when none can say.
+ */
+function layersOver(scene: FoldScene, frame: FoldStateFrame, sheet: SheetPoint, at: Point): number {
+  return countOver(scene, frame, sheet, at, () => true) ?? 0;
 }
 
 /**
- * How many layers lie over a sheet point at the scene point `at`, as the
- * viewer sees them: over the highest of the faces holding it — a corner or
- * the middle of the sheet is a vertex of many, all folded to one place; 0
- * when none can say.
+ * How many of the layers over a sheet point at a state's scene point `at`,
+ * as the viewer sees them, `counts`: over the highest of the faces holding it
+ * — a corner or the middle of the sheet is a vertex of many, all folded to one
+ * place — in the stack there that has fewest. Null when no stack there holds
+ * it.
  */
-function layersOver(scene: FoldScene, frame: FoldStateFrame, sheet: SheetPoint, at: Point): number {
-  const faces = frame.faces.flatMap((face, index) =>
+function countOver(
+  scene: FoldScene,
+  frame: FoldStateFrame,
+  sheet: SheetPoint,
+  at: Point,
+  counts: (face: number) => boolean
+): number | null {
+  const holding = frame.faces.flatMap((face, index) =>
     ringContains(face.sheet, sheet) ? [index] : []
   );
   let over = Infinity;
   for (const cell of scene.subfaces) {
     if (!insideConvex(cell.polygon, at, 1e-9)) continue;
-    for (const face of faces) {
-      const depth = cell.faces_top_to_bottom.indexOf(face);
-      if (depth >= 0) over = Math.min(over, depth);
-    }
+    const stack = cell.faces_top_to_bottom;
+    const depths = holding.map((index) => stack.indexOf(index)).filter((depth) => depth >= 0);
+    if (depths.length === 0) continue;
+    over = Math.min(over, stack.slice(0, Math.min(...depths)).filter(counts).length);
   }
-  return Number.isFinite(over) ? over : 0;
-}
-
-/** How many layers lie over a sheet point where a fold lands it at `image`, in the state it lands; null unless it lands there. */
-function landedCover(child: FoldScene, sheet: SheetPoint, image: Point): number | null {
-  const frame = foldStateFrame(child);
-  const face = faceOf(frame, sheet);
-  const transform = face < 0 ? undefined : child.face_transforms[face];
-  if (!transform) return null;
-  const landed = applyIsometry(transform, { x: sheet[0], y: sheet[1] });
-  if (distance(landed, image) > 1e-6) return null;
-  return layersOver(child, frame, sheet, image);
+  return Number.isFinite(over) ? over : null;
 }
 
 /**
@@ -1139,7 +1186,7 @@ function boxedState(scene: FoldScene): BoxedState {
   };
 }
 
-/** {@link faceOf}, through the boxes. */
+/** The face holding a sheet point in a state's frame, or −1 off the paper, found through the boxes. */
 function boxedFaceOf(state: BoxedState, sheet: SheetPoint): number {
   return state.frame.faces.findIndex(
     (face, index) =>
