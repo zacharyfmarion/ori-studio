@@ -508,8 +508,8 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
  * which a reader sees it land: 1 mm at the 50 mm frame. Its arrow loops over
  * the tip to where it lands (`foldArrowLooks.ts`, rule 5); a tip landing
  * nearer — behind that paper, or on its outline, as folding in half lands
- * it — has the U standing on it (rule 4). Over the external corpus none
- * lands between 1 mm and 12 mm clear.
+ * it — has the U standing on it (rule 4). Over the external corpus every
+ * mountain arrow's tip lands on that paper or 12.5 mm and more clear of it.
  */
 const CLEAR_OF_THE_PAPER = mmInPictureUnits(1);
 
