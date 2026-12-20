@@ -79,6 +79,7 @@ import {
   arcOverPaper,
   laidFoldArrows,
   type PictureEdge,
+  type PictureTip,
   type StepFoldArrow,
 } from './foldArrowLooks';
 import { repeatCalloutMark, type FoldRepeatCallout } from './foldRepeatCallout';
@@ -87,6 +88,7 @@ import type {
   FoldFarthestCorner,
   FoldFreeEdge,
   FoldStepAction,
+  FoldTipAcross,
 } from './foldStepMarkPlan';
 
 /** Pattern units per Fold sheet unit: a Fold sheet the size Edit draws its paper. */
@@ -453,6 +455,26 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
 }
 
 /**
+ * A tip folded across the model as the picture shows it: the tip, `at`, the
+ * way the walk out to it went from the fold line, and its two edges. Null for
+ * a walk of no length.
+ */
+function pictureTip(
+  at: Point,
+  across: FoldTipAcross,
+  toPicture: StepPlace['toPicture']
+): PictureTip | null {
+  const [tip, from] = [toPicture(at), toPicture(across.from)];
+  const out = Math.hypot(tip[0] - from[0], tip[1] - from[1]);
+  if (!(out > 0)) return null;
+  return {
+    at: tip,
+    walk: [(tip[0] - from[0]) / out, (tip[1] - from[1]) / out],
+    sides: [toPicture(across.sides[0]), toPicture(across.sides[1])],
+  };
+}
+
+/**
  * The corner an arrow runs from (`foldStepMarkPlan.ts`, `tails`): a valley
  * arrow's, as the viewer sees the fold, and a squash's either way, whose
  * look is a plain arc. A mountain arrow of a plain fold keeps its grip, and
@@ -595,7 +617,7 @@ function actionMarks(
     // A valley fold's or a squash's arrow from the corner that travels farthest.
     const corner = arrowCorner(tail, kind, action, shared);
     const free = kind === 'mountain-arrow' ? edges[index]?.[seen] : undefined;
-    // A tip folded behind: the arrow from the tip to where it lands, looped over it.
+    // A tip folded behind: the arrow from the tip to where it lands, looped over it, or standing on it as a U.
     const tip = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
     const { at, image, hidden_at: over, hidden_image: overImage } = corner?.grip ?? tip ?? held;
     const drawn = mark(kind, at, image);
@@ -614,10 +636,12 @@ function actionMarks(
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
+    // A tip folded across the model: the U stands on it where it fits.
+    const across = tip && free?.across ? pictureTip(tip.at, free.across, toPicture) : null;
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold || action.squash ? { plain: true as const } : {}),
-      ...(tip ? { tip: true as const } : edge ? { edge } : {}),
+      ...(tip ? { tip: true as const, ...(across ? { across } : {}) } : edge ? { edge } : {}),
       ...(corner
         ? { tail: { on: 'corner' as const, flap: corner.flap.map((ring) => ring.map(toPicture)) } }
         : tail?.onEdge

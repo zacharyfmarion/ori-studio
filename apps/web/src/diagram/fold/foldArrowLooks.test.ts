@@ -10,7 +10,9 @@ import {
   markObstacle,
   mayHook,
   sideScore,
+  tipHookEnds,
   type PictureEdge,
+  type PictureTip,
   type StepArrowPicture,
   type StepFoldArrow,
 } from './foldArrowLooks';
@@ -663,5 +665,197 @@ describe('a mountain fold’s tip loop', () => {
     expect(obstacle).not.toBeNull();
     // Its curl, out past the tip, is part of what the others keep clear of.
     expect(Math.min(...obstacle!.points.map(([, v]) => v))).toBeLessThan(0.1 - mm(1.5));
+  });
+});
+
+describe('a mountain fold’s U standing on a tip folded across the model', () => {
+  /**
+   * A tip at `at` whose edges run back from it `degrees` apart, `left` of them
+   * on the left of the walk, the walk out from the fold line running up the
+   * page through it; each edge `reach` long.
+   */
+  const tipOf = (
+    degrees: number,
+    { at = [0.5, 0.2], left = degrees / 2, reach = 0.4 } = {} as {
+      at?: PicturePoint;
+      left?: number;
+      reach?: number;
+    }
+  ): PictureTip => {
+    const ray = (from: number) => {
+      const angle = (from * Math.PI) / 180;
+      return [at[0] + Math.sin(angle) * reach, at[1] + Math.cos(angle) * reach] as PicturePoint;
+    };
+    return { at, walk: [0, -1], sides: [ray(-left), ray(degrees - left)] };
+  };
+  /** How far a point is from the line of an edge of `tip`. */
+  const offEdge = (tip: PictureTip, edge: 0 | 1, point: PicturePoint) => {
+    const end = tip.sides[edge];
+    const length = Math.hypot(end[0] - tip.at[0], end[1] - tip.at[1]);
+    const cross =
+      (end[0] - tip.at[0]) * (point[1] - tip.at[1]) - (end[1] - tip.at[1]) * (point[0] - tip.at[0]);
+    return Math.abs(cross) / length;
+  };
+  /** A U's far turn, as its curve draws it from its two ends on `side`. */
+  const farTurn = (ends: { tail: PicturePoint; tip: PicturePoint }, side: 1 | -1) => {
+    const [first] = edgeHookCubics(
+      { x: ends.tail[0], y: ends.tail[1] },
+      { x: ends.tip[0], y: ends.tip[1] },
+      side,
+      INK_UNITS
+    )!;
+    return [first[3].x, first[3].y] as PicturePoint;
+  };
+
+  it('stands on a right-angled tip: its tail on one edge, its tip under the other, its ends 4 mm apart', () => {
+    const tip = tipOf(90);
+    // As deep under the tip as sets its ends 4 mm apart, the tip's set in 0.7 mm square to its edge.
+    const depth = (4 + 0.7 / Math.cos(Math.PI / 4)) / 2;
+    for (const side of [1, -1] as const) {
+      const ends = tipHookEnds(tip, side)!;
+      // Its chord level, square to the walk.
+      expect(ends.tail[1]).toBeCloseTo(ends.tip[1], 12);
+      expect(ends.tail[1] - tip.at[1]).toBeCloseTo(mm(depth), 12);
+      expect(ends.tip[0] - ends.tail[0]).toBeCloseTo(side * mm(4), 12);
+      // The tail on its edge, the tip 0.7 mm inside the other, square to it: the left edge for side 1.
+      const [tailEdge, tipEdge] = side === 1 ? ([0, 1] as const) : ([1, 0] as const);
+      expect(offEdge(tip, tailEdge, ends.tail)).toBeCloseTo(0, 12);
+      expect(offEdge(tip, tipEdge, ends.tip)).toBeCloseTo(mm(0.7), 12);
+      // It reaches out along the walk, its far turn over the tip: 7.35 mm from its chord, about 4.9 mm past the tip.
+      const top = farTurn(ends, side);
+      expect(tip.at[1] - top[1]).toBeCloseTo(mm(7.35 - depth), 9);
+      expect(Math.abs(top[0] - tip.at[0])).toBeLessThan(mm(1));
+    }
+  });
+
+  it('stands on a narrower tip lower, its far turn kept 3 mm past the tip, the U narrower', () => {
+    const tip = tipOf(45);
+    const ends = tipHookEnds(tip, 1)!;
+    // 4.35 mm under the tip, as deep as keeps its far turn 3 mm past it: its ends there are the edges' 2 · 4.35 ·
+    // tan 22.5° apart less the tip's set-in, under 4 mm.
+    expect(ends.tail[1] - tip.at[1]).toBeCloseTo(mm(4.35), 9);
+    expect(tip.at[1] - farTurn(ends, 1)[1]).toBeCloseTo(mm(3), 9);
+    const width = ends.tip[0] - ends.tail[0];
+    expect(width).toBeCloseTo(
+      mm(2 * 4.35 * Math.tan(Math.PI / 8) - 0.7 / Math.cos(Math.PI / 8)),
+      9
+    );
+    expect(width).toBeGreaterThan(mm(2));
+  });
+
+  it('runs its middle square to the fold line however the tip leans, and no deeper than the edges run', () => {
+    // A right angle leaning off the walk: one edge 20° from it, the other 70°.
+    const leaning = tipOf(90, { left: 20 });
+    const ends = tipHookEnds(leaning, 1)!;
+    expect(ends.tail[1]).toBeCloseTo(ends.tip[1], 12);
+    const [steep, shallow] = [Math.PI / 9, (7 * Math.PI) / 18];
+    const depth = (4 + 0.7 / Math.cos(shallow)) / (Math.tan(steep) + Math.tan(shallow));
+    expect(ends.tail[1] - leaning.at[1]).toBeCloseTo(mm(depth), 12);
+    expect(ends.tip[0] - ends.tail[0]).toBeCloseTo(mm(4), 12);
+    expect(offEdge(leaning, 0, ends.tail)).toBeCloseTo(0, 12);
+    expect(offEdge(leaning, 1, ends.tip)).toBeCloseTo(mm(0.7), 12);
+    // Its edges stop 3 mm from the tip: its feet go no deeper, the tail at the end of its edge.
+    const short = tipOf(90, { reach: mm(3) });
+    const stopped = tipHookEnds(short, 1)!;
+    expect(stopped.tail[0]).toBeCloseTo(short.sides[0][0], 12);
+    expect(stopped.tail[1]).toBeCloseTo(short.sides[0][1], 12);
+  });
+
+  it('cannot stand on a tip too narrow for a U 2 mm wide, or one whose edges do not run back from the walk', () => {
+    expect(tipHookEnds(tipOf(30), 1)).toBeNull();
+    expect(tipHookEnds(tipOf(30), -1)).toBeNull();
+    // Both edges to the left of the walk.
+    expect(tipHookEnds(tipOf(60, { left: 70 }), 1)).toBeNull();
+  });
+
+  /** A tip at the top of the picture folded across the model, behind and down past the middle. */
+  const fold = arrow('mountain-arrow', [0.5, 0.2], [0.5, 0.9], { behind: { to: 2 } });
+
+  it('is laid as the edge hook is stored, its tip hidden behind the paper on the front, on the side it was laid with', () => {
+    const across = tipOf(90);
+    for (const laidWith of [1, -1] as const) {
+      const marks = [{ ...fold, bend: laidWith * ARROW_BEND }];
+      const [laid] = laidFoldArrows(marks, [{ index: 0, tip: true, across }], SQUARE);
+      const { tail, tip } = tipHookEnds(across, laidWith)!;
+      expect(laid).toMatchObject({
+        kind: 'mountain-arrow',
+        from: tail,
+        to: tip,
+        hook: true,
+        behind: { to: 1 },
+        behindLook: 'hidden',
+      });
+      expect(laid!.bend).toBeCloseTo(laidWith * ARROW_BEND, 12);
+      const [back] = laidFoldArrows(marks, [{ index: 0, tip: true, across }], {
+        ...SQUARE,
+        front: false,
+      });
+      expect(back!.behind).toBeUndefined();
+      expect(back!.behindLook).toBeUndefined();
+      expect(back!.hook).toBe(true);
+    }
+  });
+
+  it('keeps the tip loop where the U cannot stand on the tip, and a mountain arrow between circled points an arc', () => {
+    const [narrow] = laidFoldArrows([fold], [{ index: 0, tip: true, across: tipOf(30) }], SQUARE);
+    expect(narrow).toMatchObject({ hook: 'tip', from: fold.from, to: fold.to });
+    const circled = [fold, arrow('circle', fold.to, fold.to)];
+    const [joining] = laidFoldArrows(circled, [{ index: 0, tip: true, across: tipOf(90) }], SQUARE);
+    expect(joining).toEqual(fold);
+  });
+
+  it('stands a mirrored pair’s two U’s mirrored, and a turn’s the same way round', () => {
+    const pair = [
+      arrow('mountain-arrow', [0.3, 0.2], [0.3, 0.9]),
+      arrow('mountain-arrow', [0.7, 0.2], [0.7, 0.9]),
+    ];
+    const [a, b] = laidFoldArrows(
+      pair,
+      pair.map((mark, index) => ({
+        index,
+        tip: true as const,
+        across: tipOf(90, { at: mark.from }),
+      })),
+      SQUARE
+    );
+    expect([a!.hook, b!.hook]).toEqual([true, true]);
+    expect(Math.sign(a!.bend!)).toBe(-Math.sign(b!.bend!));
+    expect(a!.from[0] + b!.from[0]).toBeCloseTo(1, 12);
+    expect(a!.to[0] + b!.to[0]).toBeCloseTo(1, 12);
+    // Four tips of a square turned a quarter at a time, each folded across toward the middle.
+    const middle: PicturePoint = [0.5, 0.5];
+    const tips = [0, 1, 2, 3].map((k) => {
+      const angle = (k * Math.PI) / 2;
+      const walk: PicturePoint = [Math.sin(angle), -Math.cos(angle)];
+      const at: PicturePoint = [middle[0] + walk[0] * 0.3, middle[1] + walk[1] * 0.3];
+      const side = (turn: number): PicturePoint => {
+        const way: PicturePoint = [
+          -walk[0] * Math.cos(turn) + walk[1] * Math.sin(turn),
+          -walk[1] * Math.cos(turn) - walk[0] * Math.sin(turn),
+        ];
+        return [at[0] + way[0] * 0.2, at[1] + way[1] * 0.2];
+      };
+      return { at, walk, sides: [side(Math.PI / 4), side(-Math.PI / 4)] as const };
+    });
+    const turned = tips.map(({ at, walk }, k) =>
+      arrow('mountain-arrow', at, [at[0] - walk[0] * 0.5, at[1] - walk[1] * 0.5], {
+        bend: (k % 2 === 0 ? 1 : -1) * ARROW_BEND,
+      })
+    );
+    const laid = laidFoldArrows(
+      turned,
+      tips.map((across, index) => ({ index, tip: true as const, across })),
+      SQUARE
+    );
+    expect(laid.every((mark) => mark.hook === true)).toBe(true);
+    expect(new Set(laid.map((mark) => Math.sign(mark.bend!))).size).toBe(1);
+    // Each runs the same way round the middle: its travel, tail to tip, turning one way about it.
+    const round = laid.map((mark) =>
+      Math.sign(
+        (mark.from[0] - middle[0]) * (mark.to[1] - mark.from[1]) -
+          (mark.from[1] - middle[1]) * (mark.to[0] - mark.from[0])
+      )
+    );
+    expect(new Set(round).size).toBe(1);
   });
 });

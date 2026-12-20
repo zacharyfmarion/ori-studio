@@ -42,10 +42,18 @@
  *    paper, square to the fold line ({@link placedEdgeHook}): where it would
  *    not, it runs the other way along the edge if that is within it, and
  *    otherwise is turned toward the fold's way, its ends still inside the
- *    paper and its far turn past the edge.
+ *    paper and its far turn past the edge. A mountain arrow of a tip the fold
+ *    takes across the model (`across`) is laid as the same U standing on the
+ *    tip ({@link tipHookEnds}): its tail on one edge beside the tip and its
+ *    tip just under the other, its chord square to the walk out to the tip,
+ *    so its middle runs square to the fold line; as deep under the tip as
+ *    sets its ends 4 mm apart, its far turn at least 3 mm past the tip; on
+ *    the side it was laid with. A tip too narrow for a U 2 mm wide keeps its
+ *    loop (rule 5).
  * 5. **Mountain tip loops** ({@link tipLoopCubics}): a mountain arrow from a
- *    tip of the paper to where the fold lands it (`tip`) loops over the tip,
- *    off the paper, and runs back across it to the head; its side scored as a
+ *    tip of the paper to where the fold lands it (`tip`), folded a short way
+ *    behind rather than across the model (rule 4), loops over the tip, off
+ *    the paper, and runs back across it to the head; its side scored as a
  *    valley hook's is, its curl off the paper and then its body over it.
  * 6. **Heads that meet**: two arrows whose heads land on one point — a rabbit
  *    ear's pair, a mirrored pair — each stop 0.6 mm short of it.
@@ -96,6 +104,22 @@ export interface StepFoldArrow {
    * lands it (`FoldFreeEdge.tip`): drawn as a loop over the tip (rule 5).
    */
   tip?: true;
+  /**
+   * Beside `tip`, where the fold takes the tip across the model
+   * (`FoldFreeEdge.across`), the tip as the picture shows it: the U stands on
+   * it (rule 4) where it fits, and otherwise the loop is drawn.
+   */
+  across?: PictureTip;
+}
+
+/** A tip of the paper that moves, folded across the model, as the picture shows it: what the U standing on it is placed by. */
+export interface PictureTip {
+  /** The tip. */
+  at: PicturePoint;
+  /** The way out from the fold line through the tip, a unit vector: square to the fold line, the way the fold moves the paper. */
+  walk: PicturePoint;
+  /** The two edges of the paper that meet at the tip, each from the tip to where it stops running straight. */
+  sides: readonly [PicturePoint, PicturePoint];
 }
 
 /**
@@ -186,6 +210,14 @@ const EDGE_HOOK = { width: mm(4), tail: mm(1), tip: mm(0.7) } as const;
 const MOST_LEAN = (25 * Math.PI) / 180;
 /** How far past its edge a turned edge hook's far turn reaches, at least, square to the edge (rule 4). */
 const TURNED_PAST_THE_EDGE = mm(3);
+/**
+ * A U standing on a tip (rule 4): how far inside its edge each end is,
+ * square to the edge — its tail on its edge beside the tip, and its tip just
+ * under the other edge, as an edge hook's tip is, for its head to go under.
+ */
+const TIP_HOOK = { tail: 0, tip: EDGE_HOOK.tip } as const;
+/** The narrowest a U standing on a tip is, from its tail to its tip: half an edge hook's width (rule 4). */
+const NARROWEST_TIP_HOOK = EDGE_HOOK.width / 2;
 /** Two heads landing nearer than this each stop {@link STOP_SHORT} short (rule 6). */
 const HEADS_MEET = mm(1);
 const STOP_SHORT = mm(0.6);
@@ -467,6 +499,58 @@ function preferredEdgeSide(edge: PictureEdge, otherwise: Side): Side {
   const depth = ([x, y]: PicturePoint) =>
     (edge.at[0] - x) * edge.out[0] + (edge.at[1] - y) * edge.out[1];
   return depth(two.tail) < depth(one.tail) - 1e-12 ? other : longer;
+}
+
+/**
+ * Rule 4, a tip folded across the model: the U standing on the tip on
+ * `side`, its tail on one edge beside the tip and its tip just under the
+ * other, so its head comes down onto that edge ({@link TIP_HOOK}). Its chord
+ * runs square to the walk, so its middle runs along the walk, square to the
+ * fold line, and its far turn stands out past the tip. The chord lies as deep
+ * under the tip as sets its two ends an edge hook's width apart, as an edge
+ * hook's are, but no deeper than keeps its far turn
+ * {@link TURNED_PAST_THE_EDGE} past the tip, nor than the edges run. Null
+ * where that leaves it narrower than {@link NARROWEST_TIP_HOOK}, or the tip's
+ * edges do not run back from it either side of the walk.
+ */
+export function tipHookEnds(tip: PictureTip, side: Side): HookEnds | null {
+  const { at, walk } = tip;
+  // Tail to tip, so the U's side of its travel is out along the walk.
+  const along: PicturePoint = [-walk[1] * side, walk[0] * side];
+  // Each edge from the tip: how far it runs back under the tip and along the chord, a unit along it.
+  const edges = tip.sides.map((end) => {
+    const length = distance(end, at);
+    const way: PicturePoint =
+      length > 0 ? [(end[0] - at[0]) / length, (end[1] - at[1]) / length] : [0, 0];
+    return { length, way, back: -dot(way, walk), across: dot(way, along) };
+  });
+  const [tailEdge, tipEdge] =
+    edges[0]!.across <= edges[1]!.across ? [edges[0]!, edges[1]!] : [edges[1]!, edges[0]!];
+  if (!(tailEdge.back > 0 && tipEdge.back > 0) || tailEdge.across > 0 || tipEdge.across < 0) {
+    return null;
+  }
+  // How much farther apart the two edges are for each unit under the tip.
+  const spread = tipEdge.across / tipEdge.back - tailEdge.across / tailEdge.back;
+  if (!(spread > 0)) return null;
+  // Each end is set in from its edge along the chord: as far as lies its depth inside the edge, square to it.
+  const [tailSet, tipSet] = [TIP_HOOK.tail / tailEdge.back, TIP_HOOK.tip / tipEdge.back];
+  const deepest = Math.min(
+    mm(EDGE_HOOK_REACH_MM) - TURNED_PAST_THE_EDGE,
+    tailEdge.length * tailEdge.back,
+    tipEdge.length * tipEdge.back
+  );
+  const depth = Math.min((EDGE_HOOK.width + tailSet + tipSet) / spread, deepest);
+  // Where the chord meets an edge, set in along the chord, `inward`, by `set`.
+  const end = (edge: (typeof edges)[number], set: number, inward: 1 | -1): PicturePoint => {
+    const by = depth / edge.back;
+    return [
+      at[0] + edge.way[0] * by + along[0] * set * inward,
+      at[1] + edge.way[1] * by + along[1] * set * inward,
+    ];
+  };
+  const ends = { tail: end(tailEdge, tailSet, 1), tip: end(tipEdge, tipSet, -1) };
+  const width = dot([ends.tip[0] - ends.tail[0], ends.tip[1] - ends.tail[1]], along);
+  return width >= NARROWEST_TIP_HOOK ? ends : null;
 }
 
 /**
@@ -839,21 +923,31 @@ interface Laid {
   /** The side it was laid with: the sign of its bend. */
   today: Side;
   edge: PictureEdge | null;
+  /** For a U standing on a tip folded across the model (rule 4), that tip. */
+  onTip: PictureTip | null;
   /** For a tail at a corner, the paper that moves, which its loop keeps off. */
   flap: readonly (readonly PicturePoint[])[] | null;
 }
 
 /**
  * Whether two laid arrows are laid alike, as rule 3 pairs and turns them: of
- * one kind, an edge hook only with an edge hook, a tip loop only with a tip
- * loop.
+ * one kind, an edge hook only with an edge hook — a U on a tip only with a U
+ * on a tip — and a tip loop only with a tip loop.
  */
 function alike(a: Laid, b: Laid): boolean {
   return (
     a.mark.kind === b.mark.kind &&
     (a.look === 'edge') === (b.look === 'edge') &&
+    (a.onTip === null) === (b.onTip === null) &&
     (a.look === 'tip') === (b.look === 'tip')
   );
+}
+
+/** A laid U's tail and tip on `side` (rule 4): standing on its tip, or round its edge. Null for any other look. */
+function uEnds(arrow: Laid, side: Side): HookEnds | null {
+  if (arrow.look !== 'edge') return null;
+  if (arrow.onTip) return tipHookEnds(arrow.onTip, side);
+  return arrow.edge ? placedEdgeHook(arrow.edge, side) : null;
 }
 
 /**
@@ -902,8 +996,9 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
     const { from, to } = arrow.mark;
     return { points: tipLoopPoints(from, to, side), reach: STROKE_CLEARANCE, ends: [from, to] };
   }
-  if (arrow.look === 'edge' && arrow.edge) {
-    const { tail, tip } = placedEdgeHook(arrow.edge, side);
+  const u = uEnds(arrow, side);
+  if (u) {
+    const { tail, tip } = u;
     const cubics = edgeHookCubics(svg(tail), svg(tip), side, INK_UNITS);
     const points = cubics
       ? [...cubicPoints(cubics[0], 16), ...cubicPoints(cubics[1], 16).slice(1)]
@@ -923,8 +1018,9 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
   const { mark } = arrow;
   // A tip loop's ends are the tip and where it lands; its way behind the paper that stays still, dotted.
   if (arrow.look === 'tip') return { ...mark, bend: side * ARROW_BEND, hook: 'tip' };
-  if (arrow.look === 'edge' && arrow.edge) {
-    const { tail, tip } = placedEdgeHook(arrow.edge, side);
+  const u = uEnds(arrow, side);
+  if (u) {
+    const { tail, tip } = u;
     const { behind: _grip, behindLook: _look, ...rest } = mark;
     return {
       ...rest,
@@ -943,7 +1039,8 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
 /**
  * The step's fold arrows laid (rules 1–6 of the module docs): `marks` with
  * each of `arrows` hooked or not, on its side, a mountain arrow with a free
- * edge hooked round it or from a tip looped over it, and two heads that land
+ * edge hooked round it, from a tip folded across the model standing on it,
+ * or from a tip folded a short way looped over it, and two heads that land
  * on one point stopped short of it. Every other mark as it was.
  */
 export function laidFoldArrows(
@@ -960,9 +1057,14 @@ export function laidFoldArrows(
     // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
     const joins = circled(mark.from) || circled(mark.to);
     const mountain = mark.kind === 'mountain-arrow' && !joins;
-    const edge = mountain ? (arrow.edge ?? null) : null;
-    const look: Laid['look'] =
-      mountain && arrow.tip
+    // A tip folded across the model: the U stands on it, where it can either way round.
+    const across = mountain ? (arrow.across ?? null) : null;
+    const onTip =
+      across && SIDES.every((side) => tipHookEnds(across, side) !== null) ? across : null;
+    const edge = mountain && !onTip ? (arrow.edge ?? null) : null;
+    const look: Laid['look'] = onTip
+      ? 'edge'
+      : mountain && arrow.tip
         ? 'tip'
         : edge
           ? 'edge'
@@ -976,6 +1078,7 @@ export function laidFoldArrows(
         look,
         today: hookSideOf(mark.bend),
         edge,
+        onTip,
         flap: arrow.tail?.on === 'corner' ? arrow.tail.flap : null,
       },
     ];
@@ -993,6 +1096,16 @@ export function laidFoldArrows(
 type OwnTerms = Omit<SideScore, 'clear'>;
 
 /**
+ * The side an arrow is laid on before the step's other marks are weighed: an
+ * edge hook's by its edge ({@link preferredEdgeSide}); any other's, a U
+ * standing on a tip among them — it stands either way round — the side it was
+ * laid with.
+ */
+function startingSide(arrow: Laid): Side {
+  return arrow.edge ? preferredEdgeSide(arrow.edge, arrow.today) : arrow.today;
+}
+
+/**
  * Every laid arrow's side: rule 2 for each, rule 3 for turns and mirrored
  * pairs, and a lone mountain arc on the side it was laid with. A turn starts
  * on the side most of its arrows were laid with. Each group that turns and
@@ -1004,9 +1117,7 @@ function chosenSides(
   laid: readonly Laid[],
   picture: StepArrowPicture
 ): Side[] {
-  const sides: Side[] = laid.map((arrow) =>
-    arrow.edge ? preferredEdgeSide(arrow.edge, arrow.today) : arrow.today
-  );
+  const sides: Side[] = laid.map(startingSide);
   // Rule 3: turns, each on one side — the side most of it has, its first arrow's where they tie.
   const turns = turnGroups(laid);
   for (const turn of turns) {
@@ -1045,13 +1156,8 @@ function chosenSides(
     SIDES.map((side) =>
       arrow.look === 'tip'
         ? tipTerms(arrow.mark.from, arrow.mark.to, side, arrow.today, picture.onPaper)
-        : arrow.edge
-          ? {
-              loop: 0,
-              paper: 0,
-              down: 0,
-              kept: side === preferredEdgeSide(arrow.edge, arrow.today) ? 1 : 0,
-            }
+        : arrow.look === 'edge'
+          ? { loop: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
           : ownTerms(
               {
                 from: arrow.mark.from,
