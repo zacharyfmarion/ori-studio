@@ -88,7 +88,10 @@ import {
   strokeAttributes,
   type DiagramRenderContext,
 } from '../../lib/stepDiagram/DiagramPrimitives';
-import type { StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type {
+  DiagramHeadCover,
+  StepDiagramPrimitive,
+} from '../../lib/stepDiagram/stepDiagramModel';
 import { diagramInlineInk, type DiagramInlineInk } from '../../lib/stepDiagram/diagramColors';
 import { markRingWidth } from '../../lib/stepDiagram/labelLayout';
 import { markReach, type DiagramMarkPrimitive } from '../../lib/stepDiagram/markReach';
@@ -168,7 +171,7 @@ import { arrowPolyline } from './annotationHit';
 import { areaBox, areaOutlineOf, type AreaOutline } from './areaOutline';
 import { frameWindow, zoomCornerRadius, zoomOutlineOf, zoomShapeOf } from '../zoom/zoomModel';
 import { ANNOTATION_INK_MM } from './canvasInk';
-import { hiddenArcs, hiddenStretches } from './behindFlaps';
+import { facesOverMarkEnd, hiddenArcs, hiddenStretches } from './behindFlaps';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
 import { PICTURE_POINT_EPSILON, type PictureLayers } from './pictureGeometry';
@@ -824,10 +827,62 @@ function withHidden(primitive: AnnotationPrimitive, hidden: HiddenStretches): An
 }
 
 /**
+ * A fold arrow drawn with its stretches behind a flap left out rather than
+ * dotted (Behind: Hidden), its head clipped by `cover` when it goes under
+ * with them: the fold arrows' primitives, an arc's or a path's.
+ */
+function withLeftOut(primitive: AnnotationPrimitive, cover: DiagramHeadCover): AnnotationPrimitive {
+  switch (primitive.kind) {
+    case 'fold-arrow':
+    case 'one-way-arrow':
+    case 'path-arrow':
+      return {
+        ...primitive,
+        behindLook: 'hidden',
+        ...(cover.length > 0 ? { headCover: cover } : {}),
+      };
+    default:
+      return primitive;
+  }
+}
+
+/**
+ * The faces over the end of a fold arrow its head is on, when that end is
+ * behind (15e) — a valley or a mountain arrow's tip, or a fold-and-unfold
+ * arrow's tail, beside which its return and its head end — read along the
+ * line its stretches behind are (`behindStretches`). As rings in the
+ * primitives' space; none when that end is in front.
+ */
+function headCover(annotation: KnownDiagramAnnotation, layers: PictureLayers): DiagramHeadCover {
+  if (!annotation.behind) return [];
+  const end = annotation.kind === 'fold-unfold-arrow' ? 'from' : 'to';
+  return facesOverMarkEnd(arrowPolyline(annotation), end, annotation.behind, layers).map((face) =>
+    face.ring.map(up)
+  );
+}
+
+/**
+ * A mark as it is drawn behind a flap: its `hidden` stretches dotted, or on a
+ * fold arrow whose stretches behind are hidden (`behindLook`), left out.
+ */
+function behindFlap(
+  primitive: AnnotationPrimitive,
+  hidden: HiddenStretches,
+  annotation: KnownDiagramAnnotation,
+  layers: PictureLayers
+): AnnotationPrimitive {
+  const dotted = withHidden(primitive, hidden);
+  return annotation.behindLook === 'hidden'
+    ? withLeftOut(dotted, headCover(annotation, layers))
+    : dotted;
+}
+
+/**
  * The annotations compiled for a frame `frame` whose longer side is `framePx`
  * CSS px. One this build cannot read is not drawn: only its own build knows
  * what it is. Given its picture's `layers` — a flat fold's — a mark behind a
- * flap is dotted where it is under it (15e); without, it is drawn in front.
+ * flap is dotted where it is under it (15e), or left out there, a fold arrow
+ * whose stretches behind are hidden; without, it is drawn in front.
  * Given its `paper` — a References picture's (17b) — a label's halo is
  * filled with the face it stands on, and across the sheet's edge with the
  * face on it and the page's white off it (rf6); without, with the page's
@@ -1066,7 +1121,9 @@ export function annotationDrawing(
       }
       case 'mark':
         primitives.push(
-          hidden?.length ? withHidden(compiled.primitive, hidden) : compiled.primitive
+          hidden?.length && layers
+            ? behindFlap(compiled.primitive, hidden, annotation, layers)
+            : compiled.primitive
         );
         primitiveIds.push(annotation.id);
         break;
