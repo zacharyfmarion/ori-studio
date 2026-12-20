@@ -331,4 +331,4 @@ Round 2:
 - [x] Hook brings back a tip loop on a mountain arrow longer than a U is tall
 - [x] A tip a flap in front hides from the walk: the walk from the middle of the fold's whole stretch over the moving paper
 - [x] Tucks end in their pocket: the head run only at the pocket; an arrow that lands off it runs from the flap's paper that goes in; near dotted stretches join
-- [ ] Before/after diagrams over the external corpus (round 2)
+- [x] Before/after diagrams over the external corpus (round 2)
