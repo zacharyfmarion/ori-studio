@@ -1300,6 +1300,12 @@ export interface DiagramBehind {
 export type DiagramBehindLook = 'hidden';
 
 /**
+ * How a valley or mountain fold arrow is hooked: `true`, its kind's own hook;
+ * `tip`, a loop over the tip of the paper it starts on.
+ */
+export type DiagramFoldArrowHook = true | 'tip';
+
+/**
  * How far, and which way, a rotate glyph turns the model: a turn's rotation
  * (`lib/steps/turn.ts`) — one of the presets, or an angle of the author's own
  * (`diagramRotation.ts`), written `{ degrees, direction }` (`diagramFile.ts`).
@@ -1424,9 +1430,12 @@ export interface KnownDiagramAnnotation {
    * from its two ends and its side — the sign of `bend` — every time it is
    * drawn, so nothing else is stored. Shaped by hand it has a `path` too, and
    * keeps its `bend`, so Reset Shape brings the hook back. Unsaid, an arc, as
-   * every fold arrow was before the choice. Only ever written true.
+   * every fold arrow was before the choice. `tip`: a loop over the tip of the
+   * paper it starts on instead of its kind's own hook, as a mountain fold of a
+   * tip is drawn — out past the tip, round over it, and back across the paper
+   * to where the tip lands.
    */
-  hook?: true;
+  hook?: DiagramFoldArrowHook;
   /**
    * A fold arrow shaped by hand (Edit Path): its nodes, tail first, at least
    * two, the first at `from` and the last at `to`. Written only once an arrow

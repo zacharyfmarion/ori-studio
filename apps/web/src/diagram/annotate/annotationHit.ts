@@ -185,6 +185,22 @@ export const arrowPolyline = perAnnotation((annotation): PicturePoint[] => {
 });
 
 /**
+ * The points along an arrow as a drawing at `ink` picture units to one ink
+ * draws it: a hook worked out at that ink — its sizes are print sizes, so
+ * its share of the arrow is the drawing's own — and any other arrow as
+ * {@link arrowPolyline}.
+ */
+export function drawnArrowPolyline(
+  annotation: KnownDiagramAnnotation,
+  ink: number
+): PicturePoint[] {
+  if (arrowShape(annotation).kind !== 'hook') return arrowPolyline(annotation);
+  const cubics = hookedArrowCubics(annotation, ink);
+  if (!cubics) return [annotation.from, annotation.to];
+  return flattenPath(cubics, PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]);
+}
+
+/**
  * The curve a shaped or hooked arrow is drawn along, as a press finds it at
  * `ink`: the path it was shaped along, or its hook worked out at that ink.
  * Null for an arc, and for a hook whose ends meet.

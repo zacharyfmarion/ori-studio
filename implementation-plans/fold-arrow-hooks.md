@@ -150,6 +150,15 @@ rule below disagrees with one above, this one holds.
     dotted and say no more than the U does. Across means the tip's distance
     from the fold line is at least about 0.6 of the still paper's farthest
     reach on the other side; tune that on the corpus.
+  - As built: the line runs square to the fold from the middle of the fold's
+    stretch over the moving paper, not from the engine's grip, which can sit
+    off to one side of a tip a crease splits down its middle.
+  - A tip is a corner of at most a right angle (100°, for rounding). A wider
+    corner, such as the 135° where two edges of a flap meet, keeps the U.
+  - The dots start where the loop crosses the fold line, measured along the
+    loop as each drawing draws it: the curl is a print size, so its share of
+    the arrow changes with the size of the picture. Stored as `hook: 'tip'`;
+    Annotate's Shape row shows it as Hook.
 - **A mountain fold of an edge** keeps the U round the free edge, where its
   middle runs about square to the fold line, the way the paper moves. Where it
   would run well off that (an edge at 45° to the fold), the U leans the way
@@ -198,8 +207,8 @@ Round 2:
 
 - [x] Rabbit ears: an arrow goes behind only paper that stays still
 - [x] Ends at the paper that travels farthest (valley folds, squashes); loops start on an edge
-- [ ] Mountain folds: the tip loop; the U square to the fold
+- [x] Mountain folds: the tip loop; the U square to the fold
 - [ ] Mountain folds across the model: the U on the tip
-- [ ] Behind counts only paper that stays still (engine grip and import grips)
-- [ ] Turned repeats keep their turn
+- [x] Behind counts only paper that stays still (engine grip and import grips)
+- [x] Turned repeats keep their turn
 - [ ] Before/after diagrams over the external corpus (round 2)

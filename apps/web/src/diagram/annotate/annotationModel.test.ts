@@ -13,7 +13,7 @@ import {
 import { scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import type { DiagramPathNode, KnownDiagramAnnotation } from '../document/diagramDocument';
-import { arcToPath, bendPathSegment, pathNodesOf } from './annotationPath';
+import { arcToPath, bendPathSegment, pathNodesOf, resetPath } from './annotationPath';
 import {
   ANGLE_MARK_ARM,
   ANNOTATION_KINDS,
@@ -119,6 +119,7 @@ import {
   foldArrowShapeOf,
   hookLookOf,
   hookedArrowCubics,
+  hookedLook,
   pathSide,
   withHook,
   type PictureMove,
@@ -1216,6 +1217,80 @@ describe('a hooked fold arrow', () => {
     const turned = carryAnnotation(hooked, { ...mirror, otherSide: true });
     expect(turned).toMatchObject({ kind: 'mountain-arrow', hook: true, bend: -0.1 });
     expect(arrowShape(turned)).toEqual({ kind: 'hook', side: -1, look: 'edge' });
+  });
+});
+
+describe('a fold arrow looped over a tip', () => {
+  const tip: KnownDiagramAnnotation = {
+    id: 't',
+    kind: 'mountain-arrow',
+    from: [0.5, 0.2],
+    to: [0.5, 0.6],
+    bend: -0.1,
+    hook: 'tip',
+  };
+  const near = (point: readonly number[]) => point.map((value) => expect.closeTo(value, 12));
+
+  it('is a hook whose look is the tip loop, to its bend’s side, and its Layers row’s Shape a hook', () => {
+    expect(hookedLook(tip)).toBe('tip');
+    expect(arrowShape(tip)).toEqual({ kind: 'hook', side: -1, look: 'tip' });
+    expect(arrowShape({ ...tip, kind: 'valley-arrow' })).toEqual({
+      kind: 'hook',
+      side: -1,
+      look: 'tip',
+    });
+    expect(foldArrowShapeOf(tip)).toBe('hook');
+    // On a kind that is never hooked it is no hook at all, and is not kept.
+    expect(hookedLook({ ...tip, kind: 'fold-unfold-arrow' })).toBeNull();
+    expect(cleanAnnotation({ ...tip, kind: 'fold-unfold-arrow' })).not.toHaveProperty('hook');
+    expect(cleanAnnotation(tip)).toBe(tip);
+  });
+
+  it('is drawn from the tip, its curl out past it, to where the tip lands', () => {
+    const cubics = hookedArrowCubics(tip)!;
+    expect(cubics).toHaveLength(2);
+    expect(cubics[0]![0]).toEqual([0.5, 0.2]);
+    expect(cubics[1]![3]).toEqual([0.5, 0.6]);
+    expect(cubics[1]![0]).toEqual(cubics[0]![3]);
+    // Out past the tip, up the page, before it runs down to the head.
+    const above = Math.min(
+      ...cubics.flatMap((cubic) =>
+        Array.from({ length: 41 }, (_, step) => cubicPoint(cubic, step / 40)[1])
+      )
+    );
+    expect(above).toBeLessThan(0.2 - INK_UNITS);
+  });
+
+  it('is baked into the path it draws by Edit Path, and looped over its tip again by Reset Shape', () => {
+    const shaped = arcToPath(tip);
+    expect(shaped.hook).toBe('tip');
+    expect(shaped.bend).toBe(-0.1);
+    // Three nodes: the tip, where the curl comes back beside it, the head.
+    expect(shaped.path).toHaveLength(3);
+    const drawn = hookedArrowCubics(tip)!;
+    expect(shaped.path![1]!.at).toEqual(near(drawn[0]![3]));
+    expect(arrowShape(shaped)).toEqual({ kind: 'path', path: shaped.path });
+    expect(foldArrowShapeOf(shaped)).toBe('hook');
+    expect(resetPath(shaped, SQUARE)).toEqual(tip);
+  });
+
+  it('flips to its other side, keeps its loop through a carry, and is an arc again by its Shape', () => {
+    expect(flipAnnotationArc(tip)).toEqual({ ...tip, bend: 0.1 });
+    expect(flipAnnotation(tip, 'horizontal')).toMatchObject({ hook: 'tip', bend: 0.1 });
+    const flipped = flipAnnotationArc(arcToPath(tip));
+    expect(flipped).toMatchObject({ hook: 'tip', bend: 0.1 });
+    const carried = carryAnnotation(tip, mirrorMove(SQUARE));
+    expect(carried).toMatchObject({ hook: 'tip', bend: 0.1, from: [0.5, 0.2], to: [0.5, 0.6] });
+    // Onto the paper's other side, a mountain is named a valley: looped over the tip still.
+    expect(carryAnnotation(tip, { ...mirrorMove(SQUARE), otherSide: true })).toMatchObject({
+      kind: 'valley-arrow',
+      hook: 'tip',
+    });
+    // Its Shape: an arc keeps its side; hooked again, it is its kind's own hook.
+    const { hook: _hook, ...arc } = tip;
+    expect(withHook(tip, false)).toEqual(arc);
+    expect(withHook(tip, true)).toBe(tip);
+    expect(withHook(arc, true)).toEqual({ ...arc, hook: true });
   });
 });
 

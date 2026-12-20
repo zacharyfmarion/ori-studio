@@ -2820,8 +2820,34 @@ describe('annotations in the file', () => {
       );
     });
 
-    it('drops one whose choice is not a yes or a no', () => {
-      expect(withAnnotations([{ ...hooked[0], hook: 'yes' }])).toEqual([]);
+    it('round-trips a tip loop, beside a path shaped by hand too', () => {
+      const tip = [
+        { id: 't-1', kind: 'mountain-arrow', ...ends, bend: -0.13, hook: 'tip' },
+        { id: 't-2', kind: 'valley-arrow', ...ends, bend: 0.13, hook: 'tip' },
+      ];
+      expect(withAnnotations(tip)).toEqual(tip);
+      expect(roundTrip(tip)).toEqual(tip);
+      const shaped = [
+        {
+          ...tip[0],
+          path: [
+            { at: [0.2, 0.5], out: [0.18, 0.48] },
+            { at: [0.6, 0.45], in: [0.3, 0.3] },
+          ],
+        },
+      ];
+      expect(roundTrip(shaped)).toEqual(shaped);
+    });
+
+    it('carries a look it has no name for as a newer build’s, and drops one that is no word, yes or no', () => {
+      const newer = [{ ...hooked[0], hook: 'spiral' }];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+      expect(withAnnotations([{ ...hooked[0], hook: 3 }])).toEqual([]);
+      // Said no: the same as unsaid, and written as nothing.
+      const { hook: _unsaid, ...arc } = hooked[0]!;
+      expect(withAnnotations([{ ...hooked[0], hook: false }])).toEqual([arc]);
     });
   });
 

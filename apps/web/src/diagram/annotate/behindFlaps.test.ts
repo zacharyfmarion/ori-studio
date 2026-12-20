@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { PicturePoint } from './annotationModel';
-import { facesAt, facesOver, hiddenArcs, hiddenStretches, shareUnder } from './behindFlaps';
+import {
+  facesAt,
+  facesOver,
+  hiddenArcs,
+  hiddenStretches,
+  shareUnder,
+  tipLoopHiddenStretches,
+} from './behindFlaps';
 import type { PictureCover, PictureLayers } from './pictureGeometry';
 
 /** A face, painted `order`th, its box from its ring. */
@@ -163,6 +170,76 @@ describe('a mark behind a flap', () => {
     );
     // Paper apart: out at the first one's side.
     expect(shareUnder(line, [left, square(0.62, 0.2, 0.9, 0.6, 2)])).toBeCloseTo(0.3 / 0.7, 12);
+  });
+});
+
+describe('a tip loop behind the paper', () => {
+  /**
+   * A flap whose tip, at the top, folds behind down the page onto paper that
+   * stays still: one face in the picture before the fold, either side of the
+   * fold line, over a strip of paper apart below it.
+   */
+  const FLAP_FACE = square(0.3, 0, 0.7, 0.6, 1);
+  const STRIP = square(0.3, 0.7, 0.7, 0.8, 2);
+  const TIP_LAYERS = layers(FLAP_FACE, STRIP);
+  /** Its centreline: out past the tip, round, and on down to the head. */
+  const loop = (head: PicturePoint): PicturePoint[] => [
+    [0.5, 0],
+    [0.5, -0.05],
+    [0.45, -0.05],
+    [0.45, 0.02],
+    head,
+  ];
+  const along = (line: PicturePoint[], [x, y]: PicturePoint) => {
+    // How far along the line's last run a point on it is, as a share of the whole line.
+    let walked = 0;
+    for (let i = 0; i + 1 < line.length - 1; i += 1)
+      walked += Math.hypot(line[i + 1]![0] - line[i]![0], line[i + 1]![1] - line[i]![1]);
+    const before = line[line.length - 2]!;
+    const total = walked + Math.hypot(line.at(-1)![0] - before[0], line.at(-1)![1] - before[1]);
+    return (walked + Math.hypot(x - before[0], y - before[1])) / total;
+  };
+
+  it('is dotted from the fold line to its head where the head lands on the paper, not back over the tip', () => {
+    const line = loop([0.5, 0.5]);
+    // The fold line: square to the chord through its middle, y 0.25 — the face over the head runs on past it.
+    const crossing: PicturePoint = [0.45 + (0.05 * (0.25 - 0.02)) / 0.48, 0.25];
+    const [[start, end], ...rest] = tipLoopHiddenStretches(line, { to: 1 }, TIP_LAYERS);
+    expect(rest).toEqual([]);
+    expect(start).toBeCloseTo(along(line, crossing), 9);
+    expect(end).toBe(1);
+    // As any mark, it is dotted back from its head until it comes out from under the face over it: over the tip.
+    expect(hiddenStretches(line, { to: 1 }, TIP_LAYERS)[0]![0]).toBeLessThan(start - 0.1);
+  });
+
+  it('is dotted over every piece of the paper past the fold line, and solid across a gap and past the paper', () => {
+    const line = loop([0.5, 0.95]);
+    const stretches = tipLoopHiddenStretches(line, { to: 2 }, TIP_LAYERS);
+    // Over the flap's face from the fold line (y 0.475) to its edge (0.6), then over the strip (0.7 to 0.8).
+    expect(stretches).toHaveLength(2);
+    const y = (share: number) => {
+      const before = line[line.length - 2]!;
+      const head = line.at(-1)!;
+      const lastStart = along(line, before);
+      const t = (share - lastStart) / (1 - lastStart);
+      return before[1] + (head[1] - before[1]) * t;
+    };
+    expect(y(stretches[0]![0])).toBeCloseTo(0.475, 9);
+    expect(y(stretches[0]![1])).toBeCloseTo(0.6, 9);
+    expect(y(stretches[1]![0])).toBeCloseTo(0.7, 9);
+    expect(y(stretches[1]![1])).toBeCloseTo(0.8, 9);
+  });
+
+  it('keeps its tail’s stretch as any mark’s, and has none past the fold line where its head lands in front', () => {
+    const line = loop([0.5, 0.5]);
+    const over = square(0.4, -0.1, 0.6, 0.1, 3);
+    const covered = layers(FLAP_FACE, STRIP, over);
+    const [first] = tipLoopHiddenStretches(line, { from: 1 }, covered);
+    expect(first![0]).toBe(0);
+    expect(tipLoopHiddenStretches(line, { from: 1 }, covered)).toEqual(
+      hiddenStretches(line, { from: 1 }, covered)
+    );
+    expect(tipLoopHiddenStretches(line, {}, TIP_LAYERS)).toEqual([]);
   });
 });
 

@@ -17,6 +17,12 @@
  *   the tip, tucked just under the edge, so the paper in front can hide the
  *   head's point. Its width is the chord; it reaches
  *   {@link EDGE_HOOK_REACH_MM} out to its side.
+ * - **A mountain fold's tip loop** ({@link tipLoopCubics}): two cubics from a
+ *   tip of the paper, the tail, to where the fold lands it. The line rises
+ *   just past the tip, turned a little away from its side as the valley
+ *   hook's is, curls round over it to its side, and comes back beside it;
+ *   then runs nearly straight across the paper to the head, coming into it
+ *   along the arrow. The curl is {@link TIP_LOOP} wide whatever the length.
  *
  * Sizes are print millimetres, as an arrowhead's are: every function takes
  * `ink`, the caller's units to one ink (`project.ink` on a page, `INK_UNITS`
@@ -71,6 +77,16 @@ const EDGE_HOOK_FLARE = { tail: 1.1, top: 0.13, overTop: 0.2, tip: 0.33 } as con
 
 /** Where the edge hook's legs hand over to its top, as a share of its reach. */
 const EDGE_HOOK_LEGS = { tail: 0.55, tip: 0.45 } as const;
+
+/**
+ * A mountain fold's tip loop: how far across its curl is, mm — it comes back
+ * that far beside the tail, and reaches about half of it past the tail — and
+ * where its body's handles reach, as shares of the arrow's length: the first
+ * on along the arrow from beside the tail, the second back from the head,
+ * held a share of the curl to the side, so the body runs nearly straight and
+ * comes into the head nearly along the arrow.
+ */
+export const TIP_LOOP = { curlMm: 4.4, body: 0.3, head: 0.4, headSide: 0.25 } as const;
 
 /**
  * The frame a hook is drawn in: along the arrow from its tail, and out to its
@@ -159,6 +175,46 @@ export function edgeHookCubics(
   ];
 }
 
+/**
+ * A mountain fold's tip loop from `from`, the tip of the paper, to `to`,
+ * where the fold lands it, curling to `side`: two cubics, the curl over the
+ * tip and the body on to the head, in the units `from` and `to` are in. Null
+ * when its ends meet.
+ */
+export function tipLoopCubics(
+  from: SvgPoint,
+  to: SvgPoint,
+  side: HookSide,
+  ink: number
+): readonly [HookCubic, HookCubic] | null {
+  const frame = hookFrame(from, to, side, ink);
+  if (!frame) return null;
+  const { along, out, length, mm } = frame;
+  const at = (x: number, y: number): SvgPoint => ({
+    x: from.x + (along.x * x + out.x * y) * mm,
+    y: from.y + (along.y * x + out.y * y) * mm,
+  });
+  const lengthMm = length / mm;
+  const across = TIP_LOOP.curlMm;
+  // A half circle's handles, 4/3 of its radius: round over the tip and back beside it, heading on.
+  const handle = (2 / 3) * across;
+  const beside = at(0, across);
+  return [
+    [
+      { ...from },
+      at(-handle * Math.cos(TAIL_TURN), -handle * Math.sin(TAIL_TURN)),
+      at(-handle, across),
+      beside,
+    ],
+    [
+      beside,
+      at(TIP_LOOP.body * lengthMm, across),
+      at((1 - TIP_LOOP.head) * lengthMm, TIP_LOOP.headSide * across),
+      { ...to },
+    ],
+  ];
+}
+
 /** A hook's side from an arrow's `bend`: its sign, the way a positive bend bulges left. */
 export function hookSideOf(bend: number | undefined): HookSide {
   return (bend ?? 1) < 0 ? -1 : 1;
@@ -166,10 +222,11 @@ export function hookSideOf(bend: number | undefined): HookSide {
 
 /**
  * How a hooked arrow is drawn: a valley fold's `loop` at its tail
- * ({@link valleyHookCubic}), or a mountain fold's `edge` hook, a U round the
- * edge of the paper that goes behind ({@link edgeHookCubics}).
+ * ({@link valleyHookCubic}), a mountain fold's `edge` hook, a U round the
+ * edge of the paper that goes behind ({@link edgeHookCubics}), or a mountain
+ * fold's `tip` loop, over the tip it folds behind ({@link tipLoopCubics}).
  */
-export type HookLook = 'loop' | 'edge';
+export type HookLook = 'loop' | 'edge' | 'tip';
 
 /**
  * A hooked arrow from `from` to `to` drawn as `look`, looping to `side`: its
@@ -184,6 +241,7 @@ export function hookCubics(
   ink: number
 ): readonly HookCubic[] | null {
   if (look === 'edge') return edgeHookCubics(from, to, side, ink);
+  if (look === 'tip') return tipLoopCubics(from, to, side, ink);
   const loop = valleyHookCubic(from, to, side, ink);
   return loop && [loop];
 }

@@ -2993,7 +2993,7 @@ export function moveAnnotationEnd(
 /**
  * A fold arrow's shape: an arc, with the bulge it is drawn with — its own,
  * or References' 60° for one written without one — a hook, looping to the
- * side its bend says and drawn as its kind's look ({@link hookLookOf}), or the
+ * side its bend says and drawn as its look ({@link hookedLook}), or the
  * path it was shaped along, hooked or not. The one place an absent bend is
  * filled in, and a switch for every caller, so none can take a shaped or a
  * hooked arrow for the default arc. A hook on a kind that has none is not
@@ -3008,9 +3008,21 @@ export function arrowShape(
   annotation: Pick<KnownDiagramAnnotation, 'kind' | 'bend' | 'path' | 'hook'>
 ): ArrowShape {
   if (annotation.path) return { kind: 'path', path: annotation.path };
-  const look = annotation.hook ? hookLookOf(annotation.kind) : null;
+  const look = hookedLook(annotation);
   if (look) return { kind: 'hook', side: hookSideOf(annotation.bend), look };
   return { kind: 'arc', bend: annotation.bend ?? ARROW_BEND };
+}
+
+/**
+ * How a hooked arrow is drawn: its kind's own look ({@link hookLookOf}), or
+ * for a tip loop (`hook: 'tip'`) the loop over the tip it starts on. Null when
+ * it is not hooked, or its kind never is.
+ */
+export function hookedLook(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'hook'>
+): HookLook | null {
+  const own = annotation.hook ? hookLookOf(annotation.kind) : null;
+  return own && annotation.hook === 'tip' ? 'tip' : own;
 }
 
 /**
@@ -3132,10 +3144,11 @@ export function pathSide(path: readonly DiagramPathNode[]): -1 | 0 | 1 {
   return Math.abs(area) > 1e-6 * chord * chord ? (Math.sign(area) as -1 | 1) : 0;
 }
 
-/** `hook` kept only true, and only where its kind has one: the same mark when it already is. */
+/** `hook` kept only true or a tip loop, and only where its kind has one: the same mark when it already is. */
 function cleanHook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   if (annotation.hook === undefined) return annotation;
-  if (annotation.hook === true && hookLookOf(annotation.kind)) return annotation;
+  if ((annotation.hook === true || annotation.hook === 'tip') && hookLookOf(annotation.kind))
+    return annotation;
   const { hook: _dropped, ...rest } = annotation;
   return rest;
 }
