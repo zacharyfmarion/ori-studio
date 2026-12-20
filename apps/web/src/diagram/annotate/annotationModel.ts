@@ -52,6 +52,7 @@ import {
   type DiagramTicks,
   type DiagramAnnotationKind,
   type DiagramBehind,
+  type DiagramBehindLook,
   type DiagramIdFactory,
   type DiagramPathNode,
   type DiagramPleatKinks,
@@ -346,7 +347,11 @@ export function withBehindLayers(
   return withBehindEnds(annotation, ends);
 }
 
-/** `ends` as a mark's `behind`, `from` before `to`, only the ends its kind has, each a whole count within reach; none when no end is. */
+/**
+ * `ends` as a mark's `behind`, `from` before `to`, only the ends its kind
+ * has, each a whole count within reach; none when no end is, and then no
+ * `behindLook` either, the way its stretches behind are drawn.
+ */
 function withBehindEnds(
   annotation: KnownDiagramAnnotation,
   ends: DiagramBehind
@@ -357,21 +362,87 @@ function withBehindEnds(
     if (layers !== undefined && Number.isInteger(layers) && layers >= 1)
       kept[end] = Math.min(layers, MAX_BEHIND_LAYERS);
   }
-  const { behind: _was, ...rest } = annotation;
-  return kept.from !== undefined || kept.to !== undefined ? { ...rest, behind: kept } : rest;
+  const { behind: _was, behindLook, ...rest } = annotation;
+  if (kept.from === undefined && kept.to === undefined) return rest;
+  return behindLook !== undefined && carriesBehindLook(annotation.kind)
+    ? { ...rest, behind: kept, behindLook }
+    : { ...rest, behind: kept };
 }
 
-/** A mark's `behind` kept to what its kind can have — none on a line made a hidden line — and the same mark when it already is. */
+/**
+ * A mark's `behind` kept to what its kind can have — none on a line made a
+ * hidden line — and its `behindLook` only with it, where its kind has one;
+ * the same mark when it already is.
+ */
 function cleanBehind(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
-  if (annotation.behind === undefined) return annotation;
+  if (annotation.behind === undefined)
+    return annotation.behindLook === undefined ? annotation : withBehindLook(annotation, null);
   const cleaned = withBehindEnds(annotation, annotation.behind);
   const [was, now] = [annotation.behind, cleaned.behind];
   const same =
     now !== undefined &&
     Object.keys(was).length === Object.keys(now).length &&
     was.from === now.from &&
-    was.to === now.to;
+    was.to === now.to &&
+    cleaned.behindLook === annotation.behindLook;
   return same ? annotation : cleaned;
+}
+
+/**
+ * Whether a mark of `kind` can have its stretches behind a flap left out
+ * rather than dotted (`behindLook`): the fold arrows, whose head goes under
+ * the paper with them. A pleat arrow's bolt, a line and a circle's ring are
+ * dotted. A switch, so a new kind has to say.
+ */
+export function carriesBehindLook(kind: DiagramAnnotationKind): boolean {
+  switch (kind) {
+    case 'valley-arrow':
+    case 'mountain-arrow':
+    case 'fold-unfold-arrow':
+      return true;
+    case 'pleat-arrow':
+    case 'push-arrow':
+    case 'repeat-arrow':
+    case 'white-arrow':
+    case 'turn-over':
+    case 'rotate':
+    case 'valley-line':
+    case 'mountain-line':
+    case 'hidden-line':
+    case 'uncreased-line':
+    case 'solid-line':
+    case 'label':
+    case 'circle':
+    case 'star':
+    case 'eye':
+    case 'right-angle':
+    case 'callout':
+    case 'angle-mark':
+    case 'divisions':
+    case 'close-up':
+    case 'zoom':
+    case 'oval':
+    case 'rectangle':
+    case 'x-ray':
+    case 'shade':
+      return false;
+  }
+}
+
+/**
+ * A fold arrow whose stretches behind a flap are drawn `look` — `hidden`, left
+ * out — or for null dotted, as every mark's were before the choice:
+ * `behindLook` written only while an end is behind, and only where its kind
+ * has it ({@link carriesBehindLook}).
+ */
+export function withBehindLook(
+  annotation: KnownDiagramAnnotation,
+  look: DiagramBehindLook | null
+): KnownDiagramAnnotation {
+  const { behindLook: _was, ...rest } = annotation;
+  return look !== null && annotation.behind !== undefined && carriesBehindLook(annotation.kind)
+    ? { ...rest, behindLook: look }
+    : rest;
 }
 
 /**

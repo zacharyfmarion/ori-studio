@@ -281,6 +281,25 @@ function merged(stretches: HiddenStretch[]): HiddenStretch[] {
 }
 
 /**
+ * The faces over one end of a mark (`line`, its centreline from its `from` to
+ * its `to`) as deep as that end is behind, read a hair along the mark
+ * ({@link facesOverEnd}): what its stretch from that end is dotted under, and
+ * what a fold arrow's head on that end is clipped by when its stretches
+ * behind are left out instead. None for an end in front.
+ */
+export function facesOverMarkEnd(
+  line: readonly PicturePoint[],
+  end: 'from' | 'to',
+  behind: BehindEnds,
+  layers: PictureLayers
+): PictureCover[] {
+  const deep = behind[end];
+  if (!deep || line.length < 2) return [];
+  const run = end === 'from' ? line : [...line].reverse();
+  return facesOverEnd(layers, run[0]!, run[1]!, deep);
+}
+
+/**
  * A mark's stretches behind flaps, as shares of its length from its start
  * (`line`, its centreline from its `from` to its `to`): from each end that is
  * behind, to where it first comes out from under the layers over that end.
@@ -294,12 +313,11 @@ export function hiddenStretches(
   if (line.length < 2) return [];
   const stretches: HiddenStretch[] = [];
   if (behind.from) {
-    const share = shareUnder(line, facesOverEnd(layers, line[0]!, line[1]!, behind.from));
+    const share = shareUnder(line, facesOverMarkEnd(line, 'from', behind, layers));
     if (share > 0) stretches.push([0, share]);
   }
   if (behind.to) {
-    const back = [...line].reverse();
-    const share = shareUnder(back, facesOverEnd(layers, back[0]!, back[1]!, behind.to));
+    const share = shareUnder([...line].reverse(), facesOverMarkEnd(line, 'to', behind, layers));
     if (share > 0) stretches.push([1 - share, 1]);
   }
   return merged(stretches);

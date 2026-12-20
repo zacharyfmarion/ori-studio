@@ -18,8 +18,24 @@ import type {
   PathArrowFold,
   PathArrowHook,
   PushArrowLook,
+  SheetPoint,
   WhiteArrowTail,
 } from './stepDiagramGeometry';
+
+/**
+ * How a fold arrow's stretches behind a flap are drawn when they are not
+ * dotted: `hidden`, not at all. Annotate's alone, as `hidden` stretches are.
+ */
+export type DiagramBehindLookName = 'hidden';
+
+/**
+ * The faces over the end of a fold arrow its head is on, as rings in the
+ * primitives' space, one for each face: what a head that goes under the
+ * paper with its arrow is clipped by, and what a fold-and-unfold arrow's
+ * return, which the compile never lays, is seen to go under beside its tail
+ * (`tuckedArrowGeometry`).
+ */
+export type DiagramHeadCover = readonly (readonly SheetPoint[])[];
 
 export type DiagramLineStyleName =
   /** A crease an earlier step made: the paper as it stands. */
@@ -111,6 +127,21 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       hidden?: HiddenStretches;
       /**
+       * Its `hidden` stretches left out rather than dotted: the arrow stops
+       * where it goes under the paper, and a head whose own end is behind is
+       * laid there, its point tucked under the flap's edge
+       * (`tuckedArrowGeometry`). Only with `hidden`. The same on every fold
+       * arrow.
+       */
+      behindLook?: DiagramBehindLookName;
+      /**
+       * The faces over the end its head is on, when that end is behind: what
+       * the tucked head is clipped by, so the paper hides its point, and on a
+       * fold-and-unfold arrow where its return goes under there. Only with
+       * `behindLook`. The same on every fold arrow.
+       */
+      headCover?: DiagramHeadCover;
+      /**
        * A head the pen's full size however short the arrow is, and a return
        * that opens as wide as a long arrow's (`arrowheadSize`,
        * `foldReturnOffset`). Unsaid, both are capped at a share of the arrow's
@@ -131,6 +162,8 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       fold: 'valley' | 'mountain';
       hidden?: HiddenStretches;
+      behindLook?: DiagramBehindLookName;
+      headCover?: DiagramHeadCover;
       constantHead?: true;
     }
   /**
@@ -152,6 +185,8 @@ export type StepDiagramPrimitive =
       fold: PathArrowFold;
       back?: readonly DiagramCubic[];
       hidden?: HiddenStretches;
+      behindLook?: DiagramBehindLookName;
+      headCover?: DiagramHeadCover;
       constantHead?: true;
       hook?: PathArrowHook;
     }

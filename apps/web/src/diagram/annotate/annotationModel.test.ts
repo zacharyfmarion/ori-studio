@@ -22,9 +22,11 @@ import {
   angleMarkArms,
   angleMarkAt,
   behindEnds,
+  carriesBehindLook,
   MAX_BEHIND_LAYERS,
   withBehind,
   withBehindLayers,
+  withBehindLook,
   DEFAULT_PLEAT_KINKS,
   DEFAULT_WHITE_ARROW,
   MAX_PATH_NODES,
@@ -1916,6 +1918,46 @@ describe('a mark behind a flap (15e)', () => {
       behind: { from: 2, to: 1 },
     };
     expect(cleanAnnotation(circle).behind).toEqual({ from: 2 });
+  });
+
+  it('leaves a fold arrow’s stretches behind out, its valley, mountain and fold-and-unfold kinds alone', () => {
+    expect(ANNOTATION_KINDS.filter(carriesBehindLook)).toEqual([
+      'valley-arrow',
+      'mountain-arrow',
+      'fold-unfold-arrow',
+    ]);
+    const tip = withBehind(arrow, 'to', 1);
+    const hidden = withBehindLook(tip, 'hidden');
+    expect(hidden).toEqual({ ...tip, behindLook: 'hidden' });
+    // Dotted is every arrow's look before the choice: no field.
+    const dotted = withBehindLook(hidden, null);
+    expect(dotted).toEqual(tip);
+    expect(Object.hasOwn(dotted, 'behindLook')).toBe(false);
+    // Only once an end is behind, and only on the kinds that have it.
+    expect(withBehindLook(arrow, 'hidden')).toEqual(arrow);
+    const pleat: KnownDiagramAnnotation = { ...tip, kind: 'pleat-arrow' };
+    expect(withBehindLook(pleat, 'hidden')).toEqual(pleat);
+  });
+
+  it('drops the look with its last end behind, keeps it while one is, and keeps none its kind cannot have', () => {
+    const both = withBehindLook(withBehind(withBehind(arrow, 'from', 1), 'to', 2), 'hidden');
+    const tail = withBehind(both, 'to', null);
+    expect(tail).toEqual({ ...arrow, behind: { from: 1 }, behindLook: 'hidden' });
+    expect(withBehindLayers(tail, 3)).toEqual({
+      ...arrow,
+      behind: { from: 3 },
+      behindLook: 'hidden',
+    });
+    const front = withBehind(tail, 'from', null);
+    expect(front).toEqual(arrow);
+    expect(Object.hasOwn(front, 'behindLook')).toBe(false);
+    // Cleaned as a file reads it: kept with an end behind, dropped without one or on another kind.
+    expect(cleanAnnotation(both)).toBe(both);
+    const { behind: _behind, ...loose } = both;
+    expect(cleanAnnotation(loose as KnownDiagramAnnotation)).toEqual(arrow);
+    const pleat = cleanAnnotation({ ...both, kind: 'pleat-arrow' });
+    expect(pleat.behind).toEqual({ from: 1, to: 2 });
+    expect(Object.hasOwn(pleat, 'behindLook')).toBe(false);
   });
 });
 

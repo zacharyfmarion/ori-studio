@@ -1,7 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { behindEnds, MAX_BEHIND_LAYERS } from '../../diagram/annotate/annotationModel';
+import {
+  behindEnds,
+  carriesBehindLook,
+  MAX_BEHIND_LAYERS,
+} from '../../diagram/annotate/annotationModel';
 import { isLineKind } from '../../diagram/annotate/lineTypes';
-import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
+import type {
+  DiagramBehindLook,
+  KnownDiagramAnnotation,
+} from '../../diagram/document/diagramDocument';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { NumberRow, SegmentedRow, ToggleRow } from '../ui/fieldRows';
 
@@ -10,10 +17,12 @@ import { NumberRow, SegmentedRow, ToggleRow } from '../ui/fieldRows';
  * own section of the Layers inspector: each end of an arrow — its Tail and its
  * Tip — or of a line — its Start and its End — In Front or Behind a flap, a
  * circle Behind or not, and with any end behind, how many layers lie over it
- * (Under), each one undo step. Only a flat fold knows its flaps: on any other
- * picture the section is the one line that says so, in place of controls that
- * would refuse (redesign, 2026-10-18), and a mark that is behind keeps it,
- * drawn in front.
+ * (Under) and, on a fold arrow, how its stretches behind are drawn (Behind:
+ * Dotted, or Hidden, left out with its head tucked under the paper), each one
+ * undo step. Only a flat fold knows its flaps: on any other picture the
+ * section is the one line that says so, in place of controls that would
+ * refuse (redesign, 2026-10-18), and a mark that is behind keeps it, drawn in
+ * front.
  */
 export function DiagramBehindControls({
   annotation,
@@ -21,12 +30,15 @@ export function DiagramBehindControls({
   knowsFlaps,
   onEnd,
   onLayers,
+  onLook,
 }: {
   annotation: KnownDiagramAnnotation;
   editable: boolean;
   knowsFlaps: boolean;
   onEnd: (end: 'from' | 'to', behind: boolean) => void;
   onLayers: (layers: number) => void;
+  /** How a fold arrow's stretches behind are drawn: `hidden`, or null for dotted. */
+  onLook: (look: DiagramBehindLook | null) => void;
 }) {
   const { t } = useTranslation();
   const ends = behindEnds(annotation.kind);
@@ -93,6 +105,23 @@ export function DiagramBehindControls({
           disabled={!enabled}
           normalize={(layers) => Math.min(MAX_BEHIND_LAYERS, Math.max(1, Math.round(layers)))}
           onCommit={onLayers}
+        />
+      )}
+      {deep !== undefined && carriesBehindLook(annotation.kind) && (
+        // Dotted on an arrow saved before the choice, which draws as it did.
+        <SegmentedRow
+          label={t('panels:diagram.annotations.behindLook', 'Behind')}
+          help={t(
+            'panels:diagram.annotations.behindLookHelp',
+            'How the arrow is drawn where it goes under the paper: dotted, or left out, with its head tucked under the edge.'
+          )}
+          value={annotation.behindLook === 'hidden' ? 'hidden' : 'dotted'}
+          disabled={!enabled}
+          options={[
+            { id: 'dotted', label: t('panels:diagram.annotations.behindDotted', 'Dotted') },
+            { id: 'hidden', label: t('panels:diagram.annotations.behindHidden', 'Hidden') },
+          ]}
+          onChange={(look) => onLook(look === 'hidden' ? 'hidden' : null)}
         />
       )}
     </CollapsibleSection>

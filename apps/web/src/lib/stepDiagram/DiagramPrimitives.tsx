@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type {
+  Arrowhead,
   DiagramProjector,
   DiagramRing,
   DiagramSheet,
@@ -13,6 +14,7 @@ import {
   arcExtent,
   arcPieces,
   arcPathData,
+  arrowheadExtent,
   arrowheadPath,
   angleMarkDrawn,
   angleMarkPathData,
@@ -33,6 +35,7 @@ import {
   polygonPathData,
   polylinePathData,
   polylinePieces,
+  projectPath,
   projectedPathLength,
   pushArrowDrawn,
   pushArrowMiterLimit,
@@ -55,7 +58,12 @@ import {
   EYE_MITER_LIMIT,
   WHITE_ARROW_MITER_LIMIT,
 } from './stepDiagramGeometry';
-import type { DiagramLineStyleName, StepDiagramPrimitive } from './stepDiagramModel';
+import type {
+  DiagramHeadCover,
+  DiagramLineStyleName,
+  StepDiagramPrimitive,
+} from './stepDiagramModel';
+import { tuckedFoldArrow, tuckedOneWayArrow, tuckedPathArrow } from './tuckedArrowGeometry';
 import { centredDashOffset } from '../paper/paperSvg';
 import { turnRotationGlyphText } from '../steps/turn';
 import type { DiagramInlineInk, DiagramInlineStroke } from './diagramColors';
@@ -272,8 +280,13 @@ function safeId(id: string): string {
 
 /** A short name for an outline, the same for the same outline (FNV-1a over its points). */
 function outlineHash(paper: readonly SvgPoint[]): string {
+  return textHash(paperRingPoints(paper));
+}
+
+/** A short name for a text, the same for the same text (FNV-1a). */
+function textHash(text: string): string {
   let hash = 0x811c9dc5;
-  for (const char of paperRingPoints(paper)) {
+  for (const char of text) {
     hash ^= char.charCodeAt(0);
     hash = Math.imul(hash, 0x01000193);
   }
@@ -544,6 +557,138 @@ function strokeInk(stroke: DiagramInlineStroke, penOpacity: number | undefined) 
 }
 
 /**
+ * A fold arrow whose stretches behind a flap are left out (Behind: Hidden,
+ * `tuckedArrowGeometry`): its strokes in front as SVG path data, solid, and
+ * its head — filled, or a mountain fold's outline, whose one barb stands away
+ * from `mountain` — clipped by the faces over its end (`cover`) when it was
+ * tucked under the paper with the arrow. The clips are written once, beside
+ * the arrow, however many times the paper's edge has it drawn.
+ */
+function leftOutArrow(
+  context: DiagramRenderContext,
+  index: number,
+  arrow: {
+    strokes: readonly string[];
+    head: Arrowhead;
+    mountain: SvgPoint | null;
+    tucked: boolean;
+    cover: DiagramHeadCover | undefined;
+  }
+): ReactNode {
+  const { project } = context;
+  const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
+  const under = arrow.tucked
+    ? underCover(arrowheadExtent(arrow.head), stroke.strokeWidth, arrow.cover, project)
+    : null;
+  const drawn = onAndOffPaper(context, index, (inks) => {
+    const arrowInk = inked(inks, 'step-diagram__arc step-diagram__line--arrow', (ink) =>
+      strokeInk(ink.lines.arrow, stroke.strokeOpacity)
+    );
+    const head = arrow.mountain ? (
+      // A mountain fold's head is an outline, in the shaft's pen but solid.
+      <path
+        d={halfArrowheadPath(arrow.head, arrow.mountain)}
+        {...stroke}
+        strokeDasharray={undefined}
+        strokeLinejoin="miter"
+        {...arrowInk}
+      />
+    ) : (
+      <path
+        d={arrowheadPath(arrow.head)}
+        {...inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))}
+      />
+    );
+    return (
+      <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
+        {arrow.strokes.map((d, part) => (
+          <path key={part} d={d} {...stroke} {...arrowInk} />
+        ))}
+        {under ? under.clip(head) : head}
+      </g>
+    );
+  });
+  return under ? (
+    <g key={index}>
+      {under.defs}
+      {drawn}
+    </g>
+  ) : (
+    drawn
+  );
+}
+
+/**
+ * How a head tucked under a flap with its arrow is clipped by the faces over
+ * its end — `cover`, rings in the primitives' space — so the paper hides its
+ * point, as it hides the stretch of arrow under it: the clips (`defs`), and
+ * the head wrapped in them (`clip`). Each face that comes near the head is a
+ * clip of its own, the box round the head less the face (evenodd), and the
+ * clips are nested, so the head is drawn only where it is under none of
+ * them: one evenodd path of every face would draw it again where two of them
+ * overlap, and the faces over one end are stacked. `reach` is the head's
+ * outline, and `pen` the stroke drawn round it, if any. Each clip's id is its
+ * outline's hash, so two drawings that share an id share its geometry. Null
+ * with no face near the head: it is drawn as it is.
+ */
+function underCover(
+  reach: readonly SvgPoint[],
+  pen: number,
+  cover: DiagramHeadCover | undefined,
+  project: DiagramProjector
+): { defs: ReactNode; clip: (head: ReactNode) => ReactNode } | null {
+  if (!cover?.length || reach.length === 0) return null;
+  // Round the head and its stroke, mitred: nothing of it is clipped by the box.
+  const pad = 4 * pen;
+  const xs = reach.map((point) => point.x);
+  const ys = reach.map((point) => point.y);
+  const [minX, minY, maxX, maxY] = [
+    Math.min(...xs) - pad,
+    Math.min(...ys) - pad,
+    Math.max(...xs) + pad,
+    Math.max(...ys) + pad,
+  ];
+  const box = polygonPathData([
+    { x: minX, y: minY },
+    { x: maxX, y: minY },
+    { x: maxX, y: maxY },
+    { x: minX, y: maxY },
+  ]);
+  const near = (ring: readonly SvgPoint[]) =>
+    ring.length >= 3 &&
+    ring.some((point) => point.x > minX) &&
+    ring.some((point) => point.x < maxX) &&
+    ring.some((point) => point.y > minY) &&
+    ring.some((point) => point.y < maxY);
+  const outlines = [
+    ...new Set(
+      cover
+        .map((ring) => ring.map((point) => project(point)))
+        .filter(near)
+        .map((ring) => `${box} ${polygonPathData(ring)}`)
+    ),
+  ];
+  if (outlines.length === 0) return null;
+  const clips = outlines.map((d) => ({ d, id: `step-diagram-tuck-${textHash(d)}` }));
+  return {
+    defs: (
+      <defs>
+        {clips.map(({ d, id }) => (
+          <clipPath key={id} id={id}>
+            <path d={d} clipRule="evenodd" />
+          </clipPath>
+        ))}
+      </defs>
+    ),
+    clip: (head) =>
+      clips.reduceRight<ReactNode>(
+        (inner, { id }) => <g clipPath={`url(#${id})`}>{inner}</g>,
+        head
+      ),
+  };
+}
+
+/**
  * One primitive's shape. Drawn through {@link diagramShapes}, which puts the
  * clips it names beside it.
  */
@@ -703,6 +848,27 @@ function diagramPrimitiveShape(
         primitive.constantHead === true
       );
       if (!arrow) return null;
+      // Behind a flap with its stretches there left out (Behind: Hidden).
+      if (primitive.behindLook === 'hidden' && primitive.hidden?.length) {
+        const left = tuckedFoldArrow(
+          primitive.out,
+          arrow,
+          project,
+          primitive.hidden,
+          primitive.headCover,
+          primitive.constantHead === true
+        );
+        return (
+          left &&
+          leftOutArrow(context, index, {
+            strokes: left.strokes.map((arc) => arcPathData(arc, project)),
+            head: left.head,
+            mountain: null,
+            tucked: left.tucked,
+            cover: primitive.headCover,
+          })
+        );
+      }
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted: the return, running
       // back beside the stroke out, takes them from its other end.
@@ -745,8 +911,28 @@ function diagramPrimitiveShape(
         context.marks,
         primitive.constantHead === true
       );
-      const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       const centre = project(primitive.out.center);
+      // Behind a flap with its stretches there left out (Behind: Hidden).
+      if (primitive.behindLook === 'hidden' && primitive.hidden?.length) {
+        const left = tuckedOneWayArrow(
+          primitive.out,
+          arrow,
+          project,
+          primitive.hidden,
+          primitive.constantHead === true
+        );
+        return (
+          left &&
+          leftOutArrow(context, index, {
+            strokes: left.strokes.map((arc) => arcPathData(arc, project)),
+            head: left.head,
+            mountain: primitive.fold === 'mountain' ? centre : null,
+            tucked: left.tucked,
+            cover: primitive.headCover,
+          })
+        );
+      }
+      const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted; the head stays solid.
       const shaft = arrow.shaft
         ? arcPieces(arrow.shaft, primitive.out, primitive.hidden).map(({ arc, hidden }) => ({
@@ -797,6 +983,29 @@ function diagramPrimitiveShape(
         primitive.constantHead === true
       );
       if (!arrow) return null;
+      // Behind a flap with its stretches there left out (Behind: Hidden),
+      // measured along the path the arrow was just laid along.
+      if (primitive.behindLook === 'hidden' && primitive.hidden?.length) {
+        const left = tuckedPathArrow(
+          projectPath(path, project),
+          primitive.fold,
+          arrow,
+          project,
+          primitive.hidden,
+          primitive.headCover,
+          primitive.constantHead === true
+        );
+        return (
+          left &&
+          leftOutArrow(context, index, {
+            strokes: [...left.shaft.map(cubicPathData), ...left.back.map(polylinePathData)],
+            head: left.head,
+            mountain: primitive.fold === 'mountain' ? left.inside : null,
+            tucked: left.tucked,
+            cover: primitive.headCover,
+          })
+        );
+      }
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted, measured along the
       // path it was shaped as; the return takes them from its other end.
