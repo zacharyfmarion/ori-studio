@@ -20,8 +20,11 @@ import { foldStateFrame, sheetToScene } from '../../fold/sequence/foldStateFrame
 import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
 import i18n from '../../i18n';
 import type { Point } from '../../lib/geometry';
-import { arrowApex } from '../annotate/annotationModel';
-import { mmInPictureUnits } from '../annotate/canvasInk';
+import { arrowApex, type PicturePoint } from '../annotate/annotationModel';
+import { drawnArrowPolyline } from '../annotate/annotationHit';
+import { TUCK_HEAD_RUN_MM, tuckHiddenStretches } from '../annotate/behindFlaps';
+import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
+import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
@@ -123,6 +126,38 @@ const at = (scene: FoldScene, x: number, y: number): Point => {
 const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
 const length = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** The point a share of the way along a run of lines. */
+function pointAlong(line: readonly PicturePoint[], share: number): PicturePoint {
+  const runs = line.slice(1).map((b, i) => Math.hypot(b[0] - line[i]![0], b[1] - line[i]![1]));
+  let left = share * runs.reduce((sum, run) => sum + run, 0);
+  for (const [i, run] of runs.entries()) {
+    if (left <= run && run > 0) {
+      const [a, b] = [line[i]!, line[i + 1]!];
+      return [a[0] + ((b[0] - a[0]) * left) / run, a[1] + ((b[1] - a[1]) * left) / run];
+    }
+    left -= run;
+  }
+  return line[line.length - 1]!;
+}
+
+/** How far a point is from a ring's edge. */
+function distanceToRing(
+  [x, y]: PicturePoint,
+  ring: readonly (readonly [number, number])[]
+): number {
+  return Math.min(
+    ...ring.map(([ax, ay], i) => {
+      const [bx, by] = ring[(i + 1) % ring.length]!;
+      const [dx, dy] = [bx - ax, by - ay];
+      const t = Math.max(
+        0,
+        Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))
+      );
+      return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+    })
+  );
+}
+
 /**
  * A placed action without what its fold arrows' looks are decided by (`foldArrowLooks.ts`): read off the
  * state the step folds from, which the engine's picture of the step never carries.
@@ -133,6 +168,7 @@ const withoutArrowFacts = ({
   squash: _squash,
   tails: _tails,
   movingPaper: _movingPaper,
+  pocket: _pocket,
   ...action
 }: FoldStepAction) => action;
 
@@ -773,6 +809,72 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       expect(near(placed.grip!.image, at(step.parent, 0.15, 0.25))).toBe(true);
       expect([placed.grip!.hidden_at, placed.grip!.hidden_image], landing.kind).toEqual([0, under]);
     }
+  });
+
+  it('draws a tuck’s arrow dotted over the pocket its flap goes into, and into it at its head', async () => {
+    const calls = await engine();
+    const sequence = JSON.parse(readFileSync(resolve(FIXTURES, 'tuck-under-two-flaps.osf'), 'utf8'))
+      .workspace.foldSequences[0];
+    let flaps = landed(calls.sheet(sequence.paper)).state;
+    for (const step of sequence.steps.slice(0, 2))
+      flaps = landed(calls.step(flaps, step.op, step.choices)).state;
+    const arrowOf = (op: FoldOp) => {
+      const step = stepOf(calls, flaps, op);
+      const placed = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+      const arrows = marksOf(step, placed).filter((mark) => mark.kind === 'valley-arrow');
+      expect(arrows).toHaveLength(1);
+      return { placed, arrow: arrows[0]! };
+    };
+    const dotted = (arrow: KnownDiagramAnnotation, run: number) =>
+      tuckHiddenStretches(
+        drawnArrowPolyline(arrow, INK_UNITS),
+        arrow.behind!,
+        arrow.pocket!,
+        { orders: [], covers: [] },
+        run
+      );
+
+    // The top folded down and tucked under both corner flaps, as the example does: two pockets, one under each,
+    // and the fold's arrow down the middle, beside both. Its head goes in all the same, by its run.
+    const top = arrowOf(sequence.steps[2].op);
+    expect(top.placed.pocket?.front).toHaveLength(2);
+    expect(top.arrow.pocket).toHaveLength(2);
+    expect(top.arrow.behind?.to).toBeGreaterThanOrEqual(1);
+    expect(dotted(top.arrow, 0)).toEqual([]);
+    const run = mmInPictureUnits(TUCK_HEAD_RUN_MM);
+    const [[start, end]] = dotted(top.arrow, run) as [[number, number]];
+    expect(end).toBe(1);
+    expect(start).toBeGreaterThan(0.5);
+
+    // The top-left corner onto a point inside the left flap's: its way there dotted from the flap's edge, which
+    // stays — the corner's own paper, folded over with it, makes no pocket.
+    const corner = arrowOf({
+      kind: 'valley',
+      line: { via: 'axiom', axiom: 2, inputs: [pt(0, 1), pt(0.15, 0.25)] },
+      seed: all,
+      landing: { kind: 'against', targets: [[0.05, 0.05]] },
+    });
+    const inside = dotted(corner.arrow, 0);
+    expect(inside).toHaveLength(1);
+    expect(inside[0]![1]).toBe(1);
+    expect(inside[0]![0]).toBeGreaterThan(0.7);
+    // Where the stretch starts, the arrow is on the edge of the left flap's pocket.
+    const line = drawnArrowPolyline(corner.arrow, INK_UNITS);
+    const edgeAt = pointAlong(line, inside[0]![0]);
+    expect(
+      Math.min(...corner.arrow.pocket!.map((ring) => distanceToRing(edgeAt, ring)))
+    ).toBeLessThan(1e-6);
+
+    // Laid over the flaps instead, it lands on top: no pocket, and its arrow as any fold's.
+    const outer = arrowOf({
+      kind: 'valley',
+      line: { via: 'axiom', axiom: 2, inputs: [pt(0, 1), pt(0.15, 0.25)] },
+      seed: all,
+      landing: { kind: 'outer' },
+    });
+    expect(outer.placed.pocket).toBeUndefined();
+    expect(outer.arrow.pocket).toBeUndefined();
+    expect(outer.arrow.behind).toBeUndefined();
   });
 
   it('draws both Axiom 6 alignments when any part of the fold is new and keeps the ordinary drawing on an existing crease', async () => {

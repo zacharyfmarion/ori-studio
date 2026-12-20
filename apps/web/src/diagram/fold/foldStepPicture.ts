@@ -51,6 +51,8 @@ import {
   bendAwayFrom,
   createAnnotation,
   MAX_BEHIND_LAYERS,
+  MAX_POCKET_CORNERS,
+  MAX_POCKET_RINGS,
   MAX_SHADE_CORNERS,
   shadeHasArea,
   sinkArrowOf,
@@ -348,6 +350,41 @@ function bowedOverPaper(
     return kept * 10 - along;
   };
   return score(-bend) > score(bend) ? { ...arrow, bend: -bend } : arrow;
+}
+
+/** A pocket's corners kept to a millionth of the picture: far under what any print shows, and a short file. */
+const POCKET_PLACES = 1e6;
+
+/**
+ * A tuck's pocket on the picture (`foldTuckPocket.ts`): each ring of the scene
+ * frame placed by `toPicture`, its corners to {@link POCKET_PLACES}, the
+ * largest areas first, as many as an arrow keeps. A ring of more corners than
+ * one keeps, which no pocket cut by any number of creases should need, is
+ * left out rather than cut short. Null when no ring closes an area.
+ */
+function picturePocket(
+  rings: readonly (readonly Point[])[],
+  toPicture: StepPlace['toPicture']
+): [number, number][][] | null {
+  const placed = rings.flatMap((ring) => {
+    if (ring.length < 3 || ring.length > MAX_POCKET_CORNERS) return [];
+    const corners = ring.map((point): [number, number] => {
+      const [x, y] = toPicture(point);
+      return [
+        Math.round(x * POCKET_PLACES) / POCKET_PLACES,
+        Math.round(y * POCKET_PLACES) / POCKET_PLACES,
+      ];
+    });
+    let twice = 0;
+    for (const [k, [x0, y0]] of corners.entries()) {
+      const [x1, y1] = corners[(k + 1) % corners.length]!;
+      twice += x0 * y1 - x1 * y0;
+    }
+    return Math.abs(twice) > 0 ? [{ corners, area: Math.abs(twice) }] : [];
+  });
+  if (placed.length === 0) return null;
+  placed.sort((a, b) => b.area - a.area);
+  return placed.slice(0, MAX_POCKET_RINGS).map(({ corners }) => corners);
 }
 
 /**
@@ -841,11 +878,18 @@ function actionMarks(
       : bowedOverPaper(drawn, onPaper, lines);
     const from = back ? 0 : Math.min(over, MAX_BEHIND_LAYERS);
     const to = back || overImage === null ? 0 : Math.min(overImage, MAX_BEHIND_LAYERS);
-    marks.push(
-      from > 0 || to > 0
-        ? { ...arrow, behind: { ...(from > 0 ? { from } : {}), ...(to > 0 ? { to } : {}) } }
-        : arrow
+    // A tuck's pocket as the side the picture shows sees it, which its arrow is dotted over (`foldArrowLooks.ts`).
+    const pocket = picturePocket(
+      (back ? action.pocket?.back : action.pocket?.front) ?? [],
+      toPicture
     );
+    marks.push({
+      ...arrow,
+      ...(from > 0 || to > 0
+        ? { behind: { ...(from > 0 ? { from } : {}), ...(to > 0 ? { to } : {}) } }
+        : {}),
+      ...(pocket ? { pocket } : {}),
+    });
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;

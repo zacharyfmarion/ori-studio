@@ -356,6 +356,56 @@ export function tipLoopHiddenStretches(
 }
 
 /**
+ * How much of a tuck's arrow, at least, is dotted before its head goes in,
+ * in mm as it prints ({@link tuckHiddenStretches}): its head, 2.8 mm, and a
+ * few dots more.
+ */
+export const TUCK_HEAD_RUN_MM = 6;
+
+/**
+ * The most of a tuck's arrow its head's run ({@link TUCK_HEAD_RUN_MM}) dots,
+ * as a share of its length: so a short arrow still starts solid.
+ */
+const TUCK_HEAD_RUN_SHARE = 0.5;
+
+/**
+ * A tuck's arrow's stretches behind flaps (`line`, its centreline as drawn,
+ * from its tail to its head): its tail's as any mark's
+ * ({@link hiddenStretches}); wherever it runs over its `pocket` — where, once
+ * the fold lands, paper that stays still lies over the flap it tucks in, in
+ * rings round each area — rims and all; and the last `headRun` of its way,
+ * at most {@link TUCK_HEAD_RUN_SHARE} of it, so its head always goes in, even
+ * where it lands on the pocket's edge or beside it. Solid until it passes
+ * under the edge of the paper the flap is tucked under, dotted from there to
+ * its head, as diagrams draw a tuck. The paper the flap moves with makes no
+ * pocket, so nothing of its way is dotted for it.
+ */
+export function tuckHiddenStretches(
+  line: readonly PicturePoint[],
+  behind: BehindEnds,
+  pocket: readonly (readonly PicturePoint[])[],
+  layers: PictureLayers,
+  headRun: number
+): HiddenStretch[] {
+  if (line.length < 2) return [];
+  const stretches = behind.from ? hiddenStretches(line, { from: behind.from }, layers) : [];
+  const covers = pocket.flatMap((ring): PictureCover[] => {
+    if (ring.length < 3) return [];
+    const [xs, ys] = [ring.map(([x]) => x), ring.map(([, y]) => y)];
+    return [
+      { ring, order: 0, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] },
+    ];
+  });
+  const { pieces, length } = piecesUnder(line, covers, { rims: true });
+  if (!(length > 0)) return stretches;
+  const over = pieces.flatMap(({ start, end, under }): HiddenStretch[] =>
+    under && end - start > 1e-12 ? [[start / length, end / length]] : []
+  );
+  const run = Math.min(Math.max(headRun, 0) / length, TUCK_HEAD_RUN_SHARE);
+  return merged([...stretches, ...over, ...(run > 0 ? [[1 - run, 1] as const] : [])]);
+}
+
+/**
  * How far along a line from its start it last crosses the perpendicular
  * bisector of its ends, onto its end's side; null for a line whose ends meet.
  */

@@ -350,7 +350,9 @@ export function withBehindLayers(
 /**
  * `ends` as a mark's `behind`, `from` before `to`, only the ends its kind
  * has, each a whole count within reach; none when no end is, and then no
- * `behindLook` either, the way its stretches behind are drawn.
+ * `behindLook` either, the way its stretches behind are drawn. A tuck's
+ * `pocket` is kept only while its tip is behind as deep as it was: set
+ * otherwise, the layers over it say.
  */
 function withBehindEnds(
   annotation: KnownDiagramAnnotation,
@@ -362,7 +364,12 @@ function withBehindEnds(
     if (layers !== undefined && Number.isInteger(layers) && layers >= 1)
       kept[end] = Math.min(layers, MAX_BEHIND_LAYERS);
   }
-  const { behind: _was, behindLook, ...rest } = annotation;
+  const { behind: _was, behindLook, pocket, ...unpocketed } = annotation;
+  // A tuck's pocket stands for its tip until the tip is set otherwise.
+  const rest =
+    pocket !== undefined && kept.to !== undefined && kept.to === annotation.behind?.to
+      ? { ...unpocketed, pocket }
+      : unpocketed;
   if (kept.from === undefined && kept.to === undefined) return rest;
   return behindLook !== undefined && carriesBehindLook(annotation.kind)
     ? { ...rest, behind: kept, behindLook }
@@ -718,12 +725,26 @@ export function withinReach(
  * shaped arrow's path as the reader takes it ({@link cleanPath}), a constant
  * head only on an arrow that has one ({@link carriesConstantHead}), a look
  * only on a push arrow, a hook only on a valley or mountain arrow
- * ({@link hookLookOf}). The same object when it already is.
+ * ({@link hookLookOf}), and a tuck's pocket only on one whose tip is behind
+ * ({@link cleanPocket}). The same object when it already is.
  */
 export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   return cleanPushLook(
-    cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(cleanHook(annotation))))))
+    cleanConstantHead(
+      cleanTextStyle(cleanColor(cleanPocket(cleanBehind(cleanShape(cleanHook(annotation))))))
+    )
   );
+}
+
+/**
+ * A tuck's pocket kept only on a valley or mountain arrow whose tip is
+ * behind: on any other mark, or with its tip in front, it says nothing.
+ */
+function cleanPocket(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.pocket === undefined) return annotation;
+  if (hookLookOf(annotation.kind) && annotation.behind?.to !== undefined) return annotation;
+  const { pocket: _dropped, ...rest } = annotation;
+  return rest;
 }
 
 /**
@@ -2784,6 +2805,12 @@ export const MIN_SHADE_CORNERS = 3;
 /** The most corners a shade has: room for any area a diagram tones, and a bound on a file's. */
 export const MAX_SHADE_CORNERS = 64;
 
+/** The most areas a tuck's pocket is kept as (`pocket`): a bound on a file's. */
+export const MAX_POCKET_RINGS = 32;
+
+/** The most corners round one area of a tuck's pocket: room for a pocket cut by many creases, and a bound on a file's. */
+export const MAX_POCKET_CORNERS = 256;
+
 /** A shade's corners, in order round it: its `points`, or none on a mark that has none. */
 export function shadeCorners({
   points,
@@ -3477,7 +3504,11 @@ export function carryAnnotation(
   annotation: KnownDiagramAnnotation,
   move: PictureMove
 ): KnownDiagramAnnotation {
-  const carried = carriedOnPicture(annotation, move);
+  const moved = carriedOnPicture(annotation, move);
+  // A tuck's pocket is paper the picture shows: every corner where its point went.
+  const carried = moved.pocket
+    ? { ...moved, pocket: moved.pocket.map((ring) => ring.map(move.point)) }
+    : moved;
   if (!move.otherSide) return carried;
   const kind = kindFromOtherSide(carried.kind);
   return kind === carried.kind ? carried : { ...carried, kind };

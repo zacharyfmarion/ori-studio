@@ -7,6 +7,7 @@ import {
   hiddenStretches,
   shareUnder,
   tipLoopHiddenStretches,
+  tuckHiddenStretches,
 } from './behindFlaps';
 import type { PictureCover, PictureLayers } from './pictureGeometry';
 
@@ -240,6 +241,69 @@ describe('a tip loop behind the paper', () => {
       hiddenStretches(line, { from: 1 }, covered)
     );
     expect(tipLoopHiddenStretches(line, {}, TIP_LAYERS)).toEqual([]);
+  });
+});
+
+describe('a tuck’s arrow over its pocket', () => {
+  /** Straight across, 0.8 long: a share of it is a tenth of a unit for every 0.08. */
+  const LINE: PicturePoint[] = [
+    [0.1, 0.5],
+    [0.9, 0.5],
+  ];
+  const ring = (x0: number, y0: number, x1: number, y1: number): PicturePoint[] => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const NONE = layers();
+
+  it('is solid until it passes under the edge of the paper the flap is tucked under, dotted from there to its head', () => {
+    const stretches = tuckHiddenStretches(LINE, { to: 1 }, [ring(0.6, 0.3, 1, 0.7)], NONE, 0);
+    expect(stretches).toHaveLength(1);
+    expect(stretches[0]![0]).toBeCloseTo(0.625, 9);
+    expect(stretches[0]![1]).toBe(1);
+  });
+
+  it('is dotted wherever it runs over the pocket, and solid across the flap that lies on top', () => {
+    const stretches = tuckHiddenStretches(
+      LINE,
+      { to: 1 },
+      [ring(0.3, 0.3, 0.4, 0.7), ring(0.7, 0.3, 1, 0.7)],
+      NONE,
+      0
+    );
+    expect(stretches.map(([a, b]) => [a.toFixed(4), b.toFixed(4)])).toEqual([
+      ['0.2500', '0.3750'],
+      ['0.7500', '1.0000'],
+    ]);
+  });
+
+  it('goes in at its head even where it lands on the pocket’s edge or beside it, never more than half of it', () => {
+    // Its head on the pocket's edge, and beside it: only its head's run, a tenth of it.
+    for (const pocket of [ring(0.9, 0.3, 1.2, 0.7), ring(0.3, 0.6, 0.5, 0.9)]) {
+      const stretches = tuckHiddenStretches(LINE, { to: 1 }, [pocket], NONE, 0.08);
+      expect(stretches).toHaveLength(1);
+      expect(stretches[0]![0]).toBeCloseTo(0.9, 9);
+      expect(stretches[0]![1]).toBe(1);
+    }
+    // A run longer than the way it is dotted over the pocket takes the stretch back further.
+    expect(tuckHiddenStretches(LINE, { to: 1 }, [ring(0.85, 0.3, 1, 0.7)], NONE, 0.16)).toEqual([
+      [expect.closeTo(0.8, 9), 1],
+    ]);
+    // A run longer than the arrow: half of it.
+    expect(tuckHiddenStretches(LINE, { to: 1 }, [ring(0.3, 0.6, 0.5, 0.9)], NONE, 5)).toEqual([
+      [0.5, 1],
+    ]);
+  });
+
+  it('keeps its tail’s stretch as any mark’s', () => {
+    const over = layers(square(0, 0.4, 0.3, 0.6, 1));
+    const pocket = [ring(0.6, 0.3, 1, 0.7)];
+    const stretches = tuckHiddenStretches(LINE, { from: 1, to: 1 }, pocket, over, 0);
+    expect(stretches[0]).toEqual(hiddenStretches(LINE, { from: 1 }, over)[0]);
+    expect(stretches[0]![1]).toBeCloseTo(0.25, 9);
+    expect(stretches).toHaveLength(2);
   });
 });
 

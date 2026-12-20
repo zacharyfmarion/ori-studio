@@ -1437,6 +1437,17 @@ export interface KnownDiagramAnnotation {
    */
   hook?: DiagramFoldArrowHook;
   /**
+   * A tuck's valley or mountain fold arrow, whose tip is behind: the pocket
+   * its flap goes into — where, once it lands, paper that stays still lies
+   * over it — as rings round each area, 1 to 32 (`MAX_POCKET_RINGS`) of 3 to
+   * 256 corners (`MAX_POCKET_CORNERS`). The arrow is drawn dotted where it
+   * runs over them, and always over the last of its way to its head
+   * (`tuckHiddenStretches`), in place of the layers over its tip. Worked out
+   * when its step is pulled from Fold; set its tip's place in the folds and
+   * it is gone. Unsaid, the layers over its tip say, as every arrow before.
+   */
+  pocket?: [number, number][][];
+  /**
    * A fold arrow shaped by hand (Edit Path): its nodes, tail first, at least
    * two, the first at `from` and the last at `to`. Written only once an arrow
    * is reshaped; an arrow that never was keeps its exact arc (`bend`). A

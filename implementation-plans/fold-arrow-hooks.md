@@ -188,6 +188,19 @@ rule below disagrees with one above, this one holds.
   paper that does not move in that fold. The flap's own other layers, folded
   over the point it lands, hide nothing of its way there. This holds for the
   engine's grip, the grips the import places, and a rabbit ear's.
+  - As built for tucks (a valley or mountain fold landing `against` layers):
+    the arrow is solid until it passes under the edge of the paper the flap
+    is tucked under, and dotted from there. The import works out the pocket
+    from the landed state: every place where paper that stays still lies over
+    the moved flap, the flap's own layers never counted, joined into outlines
+    and placed in the picture (`foldTuckPocket.ts`). The arrow stores it as
+    `pocket`, and the painter dots the drawn arrow wherever it runs over those
+    outlines (`tuckHiddenStretches`). Its last 6 mm, at most half of it, are
+    always dotted, so the head goes in even where the grip lands on the
+    pocket's edge or beside it, as when the tip lands on a point and only the
+    flap's sides go under. A mountain tuck drawn as an edge hook or a tip loop
+    keeps that look, and an arrow with no pocket draws as it did. The pocket
+    is dropped once the Behind count at the arrow's tip is set by hand.
 - **Turned repeats keep their turn.** Three or more arrows of one step that are
   one arrow turned about a point, such as four corners folded to the middle,
   bow the same way round, a pinwheel. Only two arrows that mirror each other,
@@ -241,6 +254,7 @@ Round 2:
 - [x] Mountain folds: the tip loop; the U square to the fold
 - [x] Mountain folds across the model: the U on the tip
 - [x] Behind counts only paper that stays still (engine grip and import grips)
+- [x] Tucks: dotted from the pocket's edge, the head always going in
 - [x] Turned repeats keep their turn
 - [x] A turn one arrow short is completed: the odd arrow drawn as its neighbour's, turned
 - [ ] Before/after diagrams over the external corpus (round 2)
