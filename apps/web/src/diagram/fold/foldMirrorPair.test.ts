@@ -10,23 +10,25 @@ const at = (x: number, y: number) => ({ x, y });
 const on = (x: number, y: number) => ({ scene: at(x, y), sheet: [x, y] as SheetPoint });
 
 /**
- * The flat unit square folded along y = 1/2, its bottom half up: what a
- * reading of it says. `over` counts the layers over a sheet point.
+ * The flat unit square folded along y = `line`, the strip below it up: what
+ * a reading of it says. `over` counts the layers over a sheet point.
  */
-function bookFold(
+function stripFold(
   scene: FoldScene = squareScene(),
-  over: (sheet: SheetPoint) => number = () => 0
+  over: (sheet: SheetPoint) => number = () => 0,
+  line = 0.25
 ): FoldMirrorReading {
   return {
     scene,
     frame: foldStateFrame(scene),
     movesFace: () => true,
-    landedAt: ([x, y]) => (y < 0.5 ? at(x, 1 - y) : at(x, y)),
+    landedAt: ([x, y]) => (y < line ? at(x, 2 * line - y) : at(x, y)),
     layersOver: (sheet) => over(sheet),
   };
 }
 
-const ACROSS: readonly [Point, Point] = [at(0, 0.5), at(1, 0.5)];
+/** The fold line of {@link stripFold}, across the square at y = 1/4. */
+const ACROSS: readonly [Point, Point] = [at(0, 0.25), at(1, 0.25)];
 
 describe('the second pair a symmetric point-onto-point fold brings together', () => {
   it('reflects in the mirror at right angles to the fold line, through the middle of its stretch', () => {
@@ -41,19 +43,29 @@ describe('the second pair a symmetric point-onto-point fold brings together', ()
     expect(mirrorAcross([at(0.3, 0.3), at(0.3, 0.3)])).toBeNull();
   });
 
-  it('finds the mirror images of a sheet folded in half by its corners: the other two corners', () => {
-    const pair = { mover: on(0, 0), target: on(0, 1) };
-    const mirrored = foldMirrorPair(ACROSS, pair, bookFold());
+  it('finds the mirror images of a strip folded up by a corner onto its edge: the other corner, onto the other edge', () => {
+    const pair = { mover: on(0, 0), target: on(0, 0.5) };
+    const mirrored = foldMirrorPair(ACROSS, pair, stripFold());
     expect(mirrored?.mover.scene).toEqual(at(1, 0));
-    expect(mirrored?.target.scene).toEqual(at(1, 1));
+    expect(mirrored?.target.scene).toEqual(at(1, 0.5));
     expect(mirrored?.mover.sheet[0]).toBeCloseTo(1, 12);
     expect(mirrored?.mover.sheet[1]).toBeCloseTo(0, 12);
-    expect(mirrored?.target.sheet[1]).toBeCloseTo(1, 12);
+    expect(mirrored?.target.sheet[1]).toBeCloseTo(0.5, 12);
+  });
+
+  it('finds none for a sheet folded in half by its corners: a fold in half keeps its one pair', () => {
+    const pair = { mover: on(0, 0), target: on(0, 1) };
+    const half = stripFold(squareScene(), () => 0, 0.5);
+    expect(foldMirrorPair([at(0, 0.5), at(1, 0.5)], pair, half)).toBeNull();
+    // A hair under the share that folds it in half still has its second pair.
+    const under = stripFold(squareScene(), () => 0, 0.44);
+    const twice = { mover: on(0, 0), target: on(0, 0.88) };
+    expect(foldMirrorPair([at(0, 0.44), at(1, 0.44)], twice, under)?.mover.scene).toEqual(at(1, 0));
   });
 
   it('finds none where the points lie on the mirror: a corner folded to the middle', () => {
     const reading: FoldMirrorReading = {
-      ...bookFold(),
+      ...stripFold(),
       landedAt: ([x, y]) => (x + y < 0.5 ? at(0.5 - y, 0.5 - x) : at(x, y)),
     };
     const pair = { mover: on(0, 0), target: on(0.5, 0.5) };
@@ -70,22 +82,22 @@ describe('the second pair a symmetric point-onto-point fold brings together', ()
         { polygon: [at(0.7, 0), at(1, 0), at(1, 1), at(0.7, 1)], faces_top_to_bottom: [0, 0] },
       ],
     };
-    const pair = { mover: on(0, 0), target: on(0, 1) };
-    expect(foldMirrorPair(ACROSS, pair, bookFold(lopsided))).toBeNull();
+    const pair = { mover: on(0, 0), target: on(0, 0.5) };
+    expect(foldMirrorPair(ACROSS, pair, stripFold(lopsided))).toBeNull();
   });
 
   it('finds none where the paper at an image lies deeper in its stack than the point it mirrors', () => {
-    const pair = { mover: on(0, 0), target: on(0, 1) };
-    const deeper = bookFold(squareScene(), ([x]) => (x > 0.5 ? 1 : 0));
+    const pair = { mover: on(0, 0), target: on(0, 0.5) };
+    const deeper = stripFold(squareScene(), ([x]) => (x > 0.5 ? 1 : 0));
     expect(foldMirrorPair(ACROSS, pair, deeper)).toBeNull();
   });
 
   it('finds none where the paper at the mover’s image does not land on the target’s', () => {
-    const pair = { mover: on(0, 0), target: on(0, 1) };
-    // Only the left half folds: the right stays where it is.
+    const pair = { mover: on(0, 0), target: on(0, 0.5) };
+    // Only the left half of the strip folds: the right stays where it is.
     const half: FoldMirrorReading = {
-      ...bookFold(),
-      landedAt: ([x, y]) => (y < 0.5 && x < 0.5 ? at(x, 1 - y) : at(x, y)),
+      ...stripFold(),
+      landedAt: ([x, y]) => (y < 0.25 && x < 0.5 ? at(x, 0.5 - y) : at(x, y)),
     };
     expect(foldMirrorPair(ACROSS, pair, half)).toBeNull();
   });

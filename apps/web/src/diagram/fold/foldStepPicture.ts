@@ -592,15 +592,18 @@ function inwardFrom(
 /**
  * The corner an arrow runs from (`foldStepMarkPlan.ts`, `tails`): a valley
  * arrow's, as the viewer sees the fold, and a squash's either way, whose
- * look is a plain arc. A mountain arrow of a plain fold keeps its grip.
+ * look is a plain arc. A mountain arrow of a plain fold keeps its grip, and
+ * so does a fold whose corner another arrow of the step would run from to
+ * where it lands too (`together`, {@link sharedCorners}).
  */
 function arrowCorner(
   tail: FoldArrowTail | undefined,
   kind: DiagramAnnotationKind,
-  action: FoldStepAction
+  action: FoldStepAction,
+  together: ReadonlySet<FoldFarthestCorner> = new Set()
 ): FoldFarthestCorner | null {
   const corner = tail?.corner;
-  if (!corner) return null;
+  if (!corner || together.has(corner)) return null;
   return kind === 'valley-arrow' || action.squash ? corner : null;
 }
 
@@ -644,18 +647,38 @@ function arrowKind(action: FoldStepAction, back: boolean): DiagramAnnotationKind
 const ONE_POINT = 0.02;
 
 /**
- * The corners two or more of a step's arrows run from ({@link arrowCorner})
- * as the side its picture shows sees them — a pair of flaps' common tip,
- * folded down or apart together, or four flaps whose tips meet at the middle.
- * Each of those arrows still runs from the corner, the longest way its paper
- * travels, to where the fold lands it, but as a plain arc: a tail buried in
- * paper never loops, and set in along its own flap (`foldArrowLooks.ts`,
- * `setInEnds`) the tails stand apart.
+ * Two arrows from one point whose heads land nearer each other than this
+ * share of the shorter of them land together: one arrow drawn twice, the two
+ * curves a lens. Over the external corpus, arrows that share a tip land
+ * either within 0.3 of their length of each other or 0.9 of it and more
+ * apart.
+ */
+const LAND_TOGETHER = 0.5;
+
+/** The corners two or more of a step's arrows would run from ({@link sharedCorners}). */
+interface SharedCorners {
+  /** Their arrows fan out from the tip they share: each runs from it, a plain arc set in along its own flap. */
+  fanned: ReadonlySet<FoldFarthestCorner>;
+  /** Their arrows would land together: each fold keeps its grip, on its own flap ({@link arrowCorner}). */
+  together: ReadonlySet<FoldFarthestCorner>;
+}
+
+/**
+ * The corners two or more of a step's arrows would run from
+ * ({@link arrowCorner}) as the side its picture shows sees them — a pair of
+ * flaps' common tip, folded down or apart together, or four flaps whose tips
+ * meet at the middle. Where their arrows fan out from it, each still runs
+ * from the corner, the longest way its paper travels, to where the fold lands
+ * it, but as a plain arc: a tail buried in paper never loops, and set in
+ * along its own flap (`foldArrowLooks.ts`, `setInEnds`) the tails stand
+ * apart. Where two of them would land together ({@link LAND_TOGETHER}) —
+ * both halves of a flap folded up to one point — they are one arrow drawn
+ * twice, so each fold keeps its grip instead.
  */
 function sharedCorners(
   actions: readonly FoldStepAction[],
   { toPicture, back }: StepPlace
-): ReadonlySet<FoldFarthestCorner> {
+): SharedCorners {
   const seen = back ? 'back' : 'front';
   const corners = actions.flatMap((action) =>
     [action.tails?.grip, action.tails?.secondGrip].flatMap(
@@ -663,13 +686,22 @@ function sharedCorners(
     )
   );
   const at = corners.map((corner) => toPicture(corner.grip.at));
-  return new Set(
-    corners.filter((_, k) =>
-      at.some(
-        (other, j) => j !== k && Math.hypot(other[0] - at[k]![0], other[1] - at[k]![1]) <= ONE_POINT
-      )
-    )
-  );
+  const lands = corners.map((corner) => toPicture(corner.grip.image));
+  const apart = (a: PicturePoint, b: PicturePoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const fanned = new Set<FoldFarthestCorner>();
+  const together = new Set<FoldFarthestCorner>();
+  corners.forEach((corner, k) => {
+    const others = at.flatMap((other, j) =>
+      j !== k && apart(other, at[k]!) <= ONE_POINT ? [j] : []
+    );
+    if (others.length === 0) return;
+    const length = (i: number) => apart(at[i]!, lands[i]!);
+    const landsWith = others.some(
+      (j) => apart(lands[j]!, lands[k]!) < LAND_TOGETHER * Math.min(length(j), length(k))
+    );
+    (landsWith ? together : fanned).add(corner);
+  });
+  return { fanned, together };
 }
 
 /** A plain fold as a step's picture shows it: its line, and the paper it moves (`movingPaper`), each stack's polygon. */
@@ -794,7 +826,7 @@ function turnedFacts(
  * one's line and the paper it moves ({@link foldOnto}) turned onto the next
  * one's — but their arrows are not all turned copies of one another, as rule
  * 3 tells them (`turnsOnto`). The engine's grips, which a corner the folds
- * share falls back to ({@link sharedCorners}), can turn three flaps of four one
+ * land together falls back to ({@link sharedCorners}), can turn three flaps of four one
  * way and mirror the fourth, or turn two and mirror the other two. Some arrows
  * are then drawn as turned copies of another — its tail, its head, the side it
  * was laid with, and what its look is decided by ({@link offTheTurn}):
@@ -949,7 +981,7 @@ function actionMarks(
   place: StepPlace,
   newId: DiagramIdFactory,
   ears: number,
-  shared: ReadonlySet<FoldFarthestCorner>
+  shared: SharedCorners
 ): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[] } {
   const { frame, toPicture, onPaper, back } = place;
   // As the viewer sees it, from the side the picture shows.
@@ -1006,8 +1038,8 @@ function actionMarks(
   for (const [index, held] of grips.entries()) {
     if (!held) continue;
     const tail = tails[index]?.[seen];
-    // A valley fold's or a squash's arrow from the corner that travels farthest.
-    const corner = arrowCorner(tail, kind, action);
+    // A valley fold's or a squash's arrow from the corner that travels farthest, unless another lands it there too.
+    const corner = arrowCorner(tail, kind, action, shared.together);
     const free = kind === 'mountain-arrow' ? edges[index]?.[seen] : undefined;
     // A tip folded behind: the arrow from the tip to where it lands, looped over it, or standing on it as a U.
     const tip = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
@@ -1063,8 +1095,8 @@ function actionMarks(
     const flap = (tucked ? action.movingPaper?.[seen] : corner?.flap)?.map((ring) =>
       ring.map(toPicture)
     );
-    // A corner another of the step's arrows runs from too: its arrow a plain arc, set in along its own flap.
-    const sharesTip = !tucked && corner !== null && shared.has(corner);
+    // A corner another of the step's arrows fans out from too: its arrow a plain arc, set in along its own flap.
+    const sharesTip = !tucked && corner !== null && shared.fanned.has(corner);
     // On an edge, the way square in from it, where a plain arc's tail is set in to.
     const inward = tucked
       ? inwardFrom(flap ?? [], tucked.at)

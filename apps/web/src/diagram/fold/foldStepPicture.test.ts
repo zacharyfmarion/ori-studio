@@ -678,40 +678,54 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     near(arrow!.to, onSquare(1 - SET_IN_ALONG, SET_IN_ALONG));
   });
 
-  it('runs each of two flaps’ arrows from the tip they share, as plain arcs, set in along its own flap so the tails stand apart', () => {
-    // Two flaps sharing their tip, (0.5, 1), folded down together: each a triangle down to y = 0.6, either side of
-    // x = 0.5.
-    const flap = (x: number, side: number): FoldStepAction => ({
-      ...valleyOf({ x: 0, y: 0.6 }, { x: 1, y: 0.6 }, { x, y: 0.9 }, { x, y: 0.3 }),
-      tails: {
-        grip: {
-          front: {
-            onEdge: true,
-            corner: {
-              grip: {
-                at: { x: 0.5, y: 1 },
-                image: { x: 0.5, y: 0.2 },
-                hidden_at: 0,
-                hidden_image: 0,
-              },
-              flap: [
-                [
-                  { x: 0.5, y: 1 },
-                  { x: side, y: 0.6 },
-                  { x: 0.5, y: 0.6 },
-                ],
+  /**
+   * One of two flaps sharing their tip, (0.5, 1): a triangle down to y = 0.6 on one side of x = 0.5, out to `side`,
+   * its fold's grip at `at` landing on `image`, the tip landing on `lands`, its fold along `line`.
+   */
+  const sharedTipFlap = (
+    side: number,
+    line: readonly [{ x: number; y: number }, { x: number; y: number }],
+    at: { x: number; y: number },
+    image: { x: number; y: number },
+    lands: { x: number; y: number }
+  ): FoldStepAction => ({
+    ...valleyOf(line[0], line[1], at, image),
+    tails: {
+      grip: {
+        front: {
+          onEdge: true,
+          corner: {
+            grip: { at: { x: 0.5, y: 1 }, image: lands, hidden_at: 0, hidden_image: 0 },
+            flap: [
+              [
+                { x: 0.5, y: 1 },
+                { x: side, y: 0.6 },
+                { x: 0.5, y: 0.6 },
               ],
-            },
+            ],
           },
         },
       },
-    });
+    },
+  });
+
+  it('runs each of two flaps’ arrows from the tip they share where they fan out from it, as plain arcs, set in along its own flap so the tails stand apart', () => {
+    // Each flap folded out to its own side, along a line from (0.5, 0.6) through (0.5 ∓ 0.15, 0.8): the tip lands
+    // on (0.116, 0.712) and on its mirror image.
+    const out = (way: number) =>
+      sharedTipFlap(
+        0.5 + way * 0.3,
+        [
+          { x: 0.5, y: 0.6 },
+          { x: 0.5 + way * 0.15, y: 0.8 },
+        ],
+        { x: 0.5 + way * 0.05, y: 0.85 },
+        { x: 0.5 + way * 0.226, y: 0.718 },
+        { x: 0.5 + way * 0.384, y: 0.712 }
+      );
     const arrows = arrowsOf(
-      foldStepPicture(
-        { ...input('before', flap(0.4, 0.2)), merged: [flap(0.6, 0.8)] },
-        FLAT,
-        sequentialIds()
-      ).marks
+      foldStepPicture({ ...input('before', out(-1)), merged: [out(1)] }, FLAT, sequentialIds())
+        .marks
     );
     expect(arrows).toHaveLength(2);
     for (const [arrow, way] of [
@@ -722,15 +736,44 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
       // 3 mm in from the tip along the middle of its flap's corner there, which runs down and out.
       const length = Math.hypot(0.6, 1.8);
       near(arrow.from, [0.5 + (way * 0.6 * SET_IN) / length, (1.8 * SET_IN) / length]);
-      // To where the fold lands the tip, both heads stopped short of the point they meet on.
-      expect(Math.hypot(arrow.to[0] - 0.5, arrow.to[1] - 0.8)).toBeLessThan(mmInPictureUnits(1));
+      // To where the fold lands the tip, inside the paper.
+      near(arrow.to, onSquare(0.5 + way * 0.384, 0.712));
     }
     // One of them alone runs from the tip too, its fold taking it along an edge of its flap: a plain arc.
     const [alone] = arrowsOf(
-      foldStepPicture(input('before', flap(0.4, 0.2)), FLAT, sequentialIds()).marks
+      foldStepPicture(input('before', out(-1)), FLAT, sequentialIds()).marks
     );
     expect(alone!.hook).toBeUndefined();
     expect(Math.hypot(alone!.from[0] - 0.5, alone!.from[1])).toBeCloseTo(SET_IN, 12);
+  });
+
+  it('keeps each fold’s grip where two flaps that share a tip land it together: one arrow drawn twice would be a lens', () => {
+    // Both halves folded down together along y = 0.6: the tip lands on (0.5, 0.2) for each.
+    const down = (way: number) =>
+      sharedTipFlap(
+        0.5 + way * 0.3,
+        [
+          { x: 0, y: 0.6 },
+          { x: 1, y: 0.6 },
+        ],
+        { x: 0.5 + way * 0.1, y: 0.9 },
+        { x: 0.5 + way * 0.1, y: 0.3 },
+        { x: 0.5, y: 0.2 }
+      );
+    const arrows = arrowsOf(
+      foldStepPicture({ ...input('before', down(-1)), merged: [down(1)] }, FLAT, sequentialIds())
+        .marks
+    );
+    expect(arrows).toHaveLength(2);
+    for (const [arrow, way] of [
+      [arrows[0]!, -1],
+      [arrows[1]!, 1],
+    ] as const) {
+      // Each from its own fold's grip, on its own flap, to where its fold lands that: plain, apart.
+      expect(arrow.hook).toBeUndefined();
+      near(arrow.from, onSquare(0.5 + way * 0.1, 0.9));
+      near(arrow.to, onSquare(0.5 + way * 0.1, 0.3));
+    }
   });
 
   it('draws a short arrow, one from behind a flap and one from a circled point as plain arcs', () => {

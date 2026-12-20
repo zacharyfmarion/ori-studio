@@ -428,6 +428,15 @@ above, this one holds.
     flap, and four arcs bowed the same way round (engine test
     `foldArrowLoops.wasm.test.ts`). The two steps of the external corpus the
     owner named come out as one pinwheel, as their designers drew them.
+  - Where flaps that share a tip land it together, from the round-3
+    pictures: two arrows from one point to one point are a lens, one arrow
+    drawn twice — both halves of a flap folded up to one point. Where the
+    heads of two arrows that would share a tip land nearer each other than
+    half the shorter of them (`LAND_TOGETHER`), each fold keeps its grip on
+    its own flap, as round 2 did; flaps that fan out from the tip still run
+    from it. Over the external corpus that is four steps, whose heads land
+    within 0.3 of their length of each other; every other shared tip fans
+    out, 0.9 of it and more apart.
 - **Points a fold brings together are circled, one arrow per pair.** A step
   whose fold brings named points together (a point of the paper that moves
   onto a crease's end or a crossing of creases) circles both points of each
@@ -447,10 +456,13 @@ above, this one holds.
     on each other, as deep in its stack as the point each mirrors. A point on
     the mirror is its own image, so a corner folded to the middle or along a
     diagonal keeps one pair, and a precrease keeps its one pair and its one
-    fold-and-unfold arrow. The repo's book folds of a sheet by two corners
-    now circle four corners with two arrows; over the external corpus one
-    step of its 123 point-onto-point folds gains a pair, two flaps' top
-    points folded down together.
+    fold-and-unfold arrow. A fold in half keeps its one pair too: one that
+    moves 45% of the paper the picture draws or more (`FOLDED_IN_HALF`, the
+    share that keeps its arrow plain), such as a sheet folded in half by two
+    corners, which designers seldom circle at all and which four circles and
+    two arrows would say twice. Over the external corpus one step of its 123
+    point-onto-point folds gains a pair, two flaps' top points folded down
+    together.
   - Not built: the pairs a line set by hand brings together. Over the
     external corpus 1,144 of the 1,284 plain folds (89%) set their line by
     hand. A finder replaying each step with the engine reads their pairs

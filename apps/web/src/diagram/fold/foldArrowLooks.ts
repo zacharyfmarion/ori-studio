@@ -17,7 +17,8 @@
  *    (`paperArea`), so no fold in half loops. Nor is it hooked where its tail
  *    is behind a flap, it is shorter than 5 mm, a circle sits on its tail, or
  *    diagrams draw it as a plain arc (`plain`): a bare sheet's fold in half or
- *    along a diagonal, a squash, or one of several flaps that share their tip.
+ *    along a diagonal, a squash, or one of several flaps whose arrows fan out
+ *    from the tip they share.
  *    Every other valley arrow is a plain arc, whose ends are set in so both
  *    can be seen ({@link setInEnds}): its tail 3 mm into the paper, along the
  *    middle of its corner or square in from its edge (`inward`), and its
@@ -151,8 +152,8 @@ export interface StepFoldArrow {
   /**
    * A plain arc whatever else holds: a bare sheet's fold in half or along a
    * diagonal (`bareSheetFold`), a squash's (`squash`), or one of several
-   * flaps' that share the corner that travels farthest, its tail buried in
-   * paper (`foldStepPicture.ts`).
+   * flaps' that fan out from the corner they share that travels farthest,
+   * its tail buried in paper (`foldStepPicture.ts`).
    */
   plain?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
@@ -253,8 +254,12 @@ const ON_THE_TAIL = mm(1);
 const WIDEST_TIP = (100 * Math.PI) / 180;
 /** The farthest a looped arrow runs from the middle of its tip's angle (rule 1): 10°, straight across the tip. */
 const OFF_THE_MIDDLE = (10 * Math.PI) / 180;
-/** A fold that moves this share of the paper the picture draws, or more, folds the model in half: its arrow is plain (rule 1). */
-const FOLDED_IN_HALF = 0.45;
+/**
+ * A fold that moves this share of the paper the picture draws, or more,
+ * folds the model in half: its arrow is plain (rule 1), and a symmetric one
+ * circles one pair (`foldMirrorPair.ts`).
+ */
+export const FOLDED_IN_HALF = 0.45;
 /** How far out from a tip the picture draws no paper, for open page round it (rule 1). */
 const OPEN_PAGE = mm(1);
 /** How far round from either edge of a tip open page is read: a hair of a lower layer along an edge is no paper beyond it. */

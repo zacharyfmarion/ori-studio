@@ -746,20 +746,20 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       FOLD_PULL_RENDER
     ).marks;
 
-  it('circles both pairs a symmetric point-onto-point fold brings together, an arrow for each; a precrease keeps one', async () => {
+  it('circles both pairs a symmetric point-onto-point fold brings together, an arrow for each; a fold in half and a precrease keep one', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
-    // The bottom-left corner onto the top-left: the sheet folded in half, which brings the bottom-right corner onto
-    // the top-right too.
-    const line = { via: 'axiom', axiom: 2, inputs: [pt(0, 0), pt(0, 1)] } as const;
+    // The bottom-left corner onto the middle of the left edge: the strip below y = 1/4 folded up, which brings the
+    // bottom-right corner onto the middle of the right edge too.
+    const line = { via: 'axiom', axiom: 2, inputs: [pt(0, 0), pt(0, 0.5)] } as const;
     for (const kind of ['valley', 'mountain'] as const) {
       const op: FoldOp = { kind, line, seed: all };
       const step = stepOf(calls, sheet, op);
       const placed = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
       expect(near(placed.grip!.at, at(step.parent, 0, 0)), kind).toBe(true);
-      expect(near(placed.grip!.image, at(step.parent, 0, 1)), kind).toBe(true);
+      expect(near(placed.grip!.image, at(step.parent, 0, 0.5)), kind).toBe(true);
       expect(near(placed.secondGrip!.at, at(step.parent, 1, 0)), kind).toBe(true);
-      expect(near(placed.secondGrip!.image, at(step.parent, 1, 1)), kind).toBe(true);
+      expect(near(placed.secondGrip!.image, at(step.parent, 1, 0.5)), kind).toBe(true);
       expect(placed.rings!.map((ring) => ring.at)).toEqual([
         placed.grip!.at,
         placed.grip!.image,
@@ -795,20 +795,29 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         .map((mark) => mark.kind)
     ).toEqual(['fold-unfold-arrow']);
 
-    // A fixture's own book fold, the top-left corner onto the bottom-left: both pairs too.
-    const [book] = exampleSteps(calls, 'crimp.osf').filter(
+    // The sheet folded in half by its corners, the bottom-left onto the top-left: one pair, as designers draw it.
+    const halfLine = { via: 'axiom', axiom: 2, inputs: [pt(0, 0), pt(0, 1)] } as const;
+    const halved: FoldOp = { kind: 'valley', line: halfLine, seed: all };
+    const half = stepOf(calls, sheet, halved);
+    const one = foldStepAction(half.action, { op: halved, parent: half.parent, child: half.child });
+    expect(one.secondGrip ?? null).toBeNull();
+    expect(one.rings).toHaveLength(2);
+    expect(near(one.grip!.at, at(half.parent, 0, 0))).toBe(true);
+    expect(near(one.grip!.image, at(half.parent, 0, 1))).toBe(true);
+
+    // A fixture's own fold in half, the top-left corner onto the bottom-left: one pair too.
+    const [halfway] = exampleSteps(calls, 'crimp.osf').filter(
       ({ op }) => 'line' in op && op.line.via === 'axiom' && op.line.axiom === 2
     );
-    const both = foldStepAction(book!.action, {
-      op: book!.op,
-      parent: book!.parent,
-      child: book!.child,
+    const fixtureHalf = foldStepAction(halfway!.action, {
+      op: halfway!.op,
+      parent: halfway!.parent,
+      child: halfway!.child,
     });
-    expect(both.rings).toHaveLength(4);
-    expect(near(both.grip!.at, at(book!.parent, 0, 1))).toBe(true);
-    expect(near(both.grip!.image, at(book!.parent, 0, 0))).toBe(true);
-    expect(near(both.secondGrip!.at, at(book!.parent, 1, 1))).toBe(true);
-    expect(near(both.secondGrip!.image, at(book!.parent, 1, 0))).toBe(true);
+    expect(fixtureHalf.secondGrip ?? null).toBeNull();
+    expect(fixtureHalf.rings).toHaveLength(2);
+    expect(near(fixtureHalf.grip!.at, at(halfway!.parent, 0, 1))).toBe(true);
+    expect(near(fixtureHalf.grip!.image, at(halfway!.parent, 0, 0))).toBe(true);
   });
 
   it('draws a flap of two layers folded over going behind nothing: its own other layer, landed over the point, hides none of its way', async () => {

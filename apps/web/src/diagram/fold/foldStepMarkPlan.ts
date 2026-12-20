@@ -17,8 +17,8 @@
  *   brings the points' mirror images together too: that pair is circled and
  *   joined by its own arrow, the two laid as a mirrored pair
  *   (`foldMirrorPair.ts`). A point on the mirror, as a corner folded to the
- *   middle, has no second pair; a precrease keeps its one pair and its one
- *   fold-and-unfold arrow.
+ *   middle, has no second pair, nor has a fold in half; a precrease keeps its
+ *   one pair and its one fold-and-unfold arrow.
  * - **Two points onto two lines** (O6): one arrow per alignment, with both
  *   its endpoints circled on the picture before the fold. A fully precreased
  *   line keeps the engine's single arrow.

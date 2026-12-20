@@ -6,7 +6,12 @@
  * mirror and the fold's reflection in its line commute — and a diagram
  * circles both pairs and joins each with its own arrow (the plan's round 3,
  * "both pairs of a symmetric fold"): the top points of two flaps folded down
- * together, a sheet folded in half by its corners.
+ * together, two points of a strip's edges folded up onto two crossings.
+ *
+ * Not a fold in half: one that moves {@link FOLDED_IN_HALF} of the paper the
+ * picture draws or more — a sheet folded in half by its corners — keeps its
+ * one pair, as it keeps its arrow plain. Designers seldom circle one at all,
+ * and four circles and two arrows on it say one fold twice.
  *
  * Only a mirror the fold's own paper shares counts: every piece of the
  * picture the fold moves paper of, or lays that paper over, has its mirror
@@ -32,6 +37,7 @@ import type { SheetPoint } from '../../fold/document/foldSequenceDocument';
 import type { FoldScene } from '../../fold/engine/foldEngineWire';
 import { ringContains, type FoldStateFrame } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
+import { FOLDED_IN_HALF } from './foldArrowLooks';
 
 /** A point of the paper where the state before the fold shows it, and the sheet point it is. */
 export interface MirroredPoint {
@@ -78,9 +84,9 @@ export function mirrorAcross([a, b]: readonly [Point, Point]): ((at: Point) => P
 /**
  * The pair the fold's mirror gives `pair` — the fold's line `stretch` across
  * the paper, as the engine's picture has it — or null where there is none:
- * the points lie on the mirror, the paper the fold works on is not symmetric
- * across it, or the paper at the images does not move and stay as the pair's
- * does (see the module docs).
+ * the points lie on the mirror, the fold folds the paper in half, the paper
+ * the fold works on is not symmetric across it, or the paper at the images
+ * does not move and stay as the pair's does (see the module docs).
  */
 export function foldMirrorPair(
   stretch: readonly [Point, Point],
@@ -96,6 +102,9 @@ export function foldMirrorPair(
   const keep = Math.sign(sideOf(fold, pair.mover.scene));
   if (keep === 0) return null;
   const pieces = worksOn(reading.scene, fold, keep, reading.movesFace, tolerance);
+  const moving = pieces.reduce((sum, piece) => sum + (piece.moves ? piece.area : 0), 0);
+  const paper = reading.scene.subfaces.reduce((sum, { polygon }) => sum + polygonArea(polygon), 0);
+  if (!(moving < FOLDED_IN_HALF * paper)) return null;
   if (pieces.length === 0 || !symmetric(pieces, mirror, tolerance)) return null;
   // The paper at each image that lands on the target's image, as deep in its stack as the point it mirrors.
   const moved = paperAt(mover, pair.mover, target, reading, tolerance);
