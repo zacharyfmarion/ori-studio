@@ -413,14 +413,17 @@ function shadeOn(
  * laid as diagrams draw it, against all the rest (`foldArrowLooks.ts`):
  * hooked or not, on its side, a mountain fold's round the free edge of the
  * paper it moves, a rabbit ear's stopped short where two heads land on one
- * point.
+ * point. `cells` are the cells of the state the picture shows, in its scene
+ * frame: the paper it draws, which a fold's share of the paper it moves is
+ * measured against.
  */
 export function foldStepMarks(
   actions: readonly FoldStepAction[],
   captured: CapturedPicture,
   render: Extract<DiagramCpRender, { mode: 'folded-flat' }>,
   newId: DiagramIdFactory = randomDiagramId,
-  repeat?: FoldRepeatCallout
+  repeat?: FoldRepeatCallout,
+  cells: readonly { polygon: readonly Point[] }[] = []
 ): KnownDiagramAnnotation[] {
   const scene = capturedScene(captured);
   if (!scene) return [];
@@ -462,6 +465,10 @@ export function foldStepMarks(
     frame,
     onPaper: place.onPaper,
     front: !place.back,
+    paperArea: cells.reduce(
+      (sum, { polygon }) => sum + polygonArea(polygon.map(toPicture).map(([x, y]) => ({ x, y }))),
+      0
+    ),
   });
   // As the file holds them, every one Fold's own.
   return storedAnnotations(
@@ -522,21 +529,59 @@ function pictureTip(
   };
 }
 
+/** A way in the scene frame as the picture shows it, from `at`: a unit vector; null for no way. */
+function pictureWay(at: Point, way: Point, toPicture: StepPlace['toPicture']): PicturePoint | null {
+  const [from, to] = [toPicture(at), toPicture({ x: at.x + way.x, y: at.y + way.y })];
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  return length > 0 ? [(to[0] - from[0]) / length, (to[1] - from[1]) / length] : null;
+}
+
+/** How near a stack's side a tuck's tail on its flap's edge lies, in picture units, to be on it. */
+const ON_A_SIDE = 1e-6;
+
+/**
+ * The way square in from the edge of a tuck's flap its tail lies on, into
+ * that paper: its stacks `rings`, convex polygons in the picture, whose sides
+ * the flap's edges run along — each side through `at` turned toward its
+ * stack's middle, added up. Null where none runs through it, or two stacks
+ * either side of it cancel out.
+ */
+function inwardFrom(
+  rings: readonly (readonly PicturePoint[])[],
+  at: PicturePoint
+): PicturePoint | null {
+  let [x, y] = [0, 0];
+  for (const ring of rings) {
+    const middle = ring.reduce<PicturePoint>(
+      (sum, [u, v]) => [sum[0] + u / ring.length, sum[1] + v / ring.length],
+      [0, 0]
+    );
+    for (const [k, a] of ring.entries()) {
+      const b = ring[(k + 1) % ring.length]!;
+      const length = distance(a, b);
+      if (!(length > 0) || distanceToSegment(at, a, b) > ON_A_SIDE) continue;
+      const normal: PicturePoint = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+      const toward =
+        Math.sign(normal[0] * (middle[0] - a[0]) + normal[1] * (middle[1] - a[1])) || 1;
+      [x, y] = [x + normal[0] * toward, y + normal[1] * toward];
+    }
+  }
+  const length = Math.hypot(x, y);
+  return length > 1e-9 ? [x / length, y / length] : null;
+}
+
 /**
  * The corner an arrow runs from (`foldStepMarkPlan.ts`, `tails`): a valley
  * arrow's, as the viewer sees the fold, and a squash's either way, whose
- * look is a plain arc. A mountain arrow of a plain fold keeps its grip, and
- * so does a fold whose corner another of the step's arrows runs from
- * (`shared`, {@link sharedCorners}).
+ * look is a plain arc. A mountain arrow of a plain fold keeps its grip.
  */
 function arrowCorner(
   tail: FoldArrowTail | undefined,
   kind: DiagramAnnotationKind,
-  action: FoldStepAction,
-  shared: ReadonlySet<FoldFarthestCorner> = new Set()
+  action: FoldStepAction
 ): FoldFarthestCorner | null {
   const corner = tail?.corner;
-  if (!corner || shared.has(corner)) return null;
+  if (!corner) return null;
   return kind === 'valley-arrow' || action.squash ? corner : null;
 }
 
@@ -575,10 +620,13 @@ function arrowKind(action: FoldStepAction, back: boolean): DiagramAnnotationKind
 const ONE_POINT = 0.02;
 
 /**
- * The corners two or more of a step's arrows would run from
- * ({@link arrowCorner}) as the side its picture shows sees them — a pair of
- * flaps' common tip, folded down or apart together. Arrows from one point
- * cannot be told apart, so each of those folds keeps its grip.
+ * The corners two or more of a step's arrows run from ({@link arrowCorner})
+ * as the side its picture shows sees them — a pair of flaps' common tip,
+ * folded down or apart together, or four flaps whose tips meet at the middle.
+ * Each of those arrows still runs from the corner, the longest way its paper
+ * travels, to where the fold lands it, but as a plain arc: a tail buried in
+ * paper never loops, and set in along its own flap (`foldArrowLooks.ts`,
+ * `setInEnds`) the tails stand apart.
  */
 function sharedCorners(
   actions: readonly FoldStepAction[],
@@ -707,7 +755,9 @@ function turnedFacts(
           tail:
             tail.on === 'corner'
               ? { on: 'corner' as const, flap: tail.flap.map((ring) => ring.map(point)) }
-              : tail,
+              : tail.inward
+                ? { on: 'edge' as const, inward: way(tail.inward) }
+                : tail,
         }
       : {}),
   };
@@ -891,7 +941,7 @@ function actionMarks(
     if (!held) continue;
     const tail = tails[index]?.[seen];
     // A valley fold's or a squash's arrow from the corner that travels farthest.
-    const corner = arrowCorner(tail, kind, action, shared);
+    const corner = arrowCorner(tail, kind, action);
     const free = kind === 'mountain-arrow' ? edges[index]?.[seen] : undefined;
     // A tip folded behind: the arrow from the tip to where it lands, looped over it, or standing on it as a U.
     const tip = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
@@ -941,14 +991,22 @@ function actionMarks(
     const flap = (tucked ? action.movingPaper?.[seen] : corner?.flap)?.map((ring) =>
       ring.map(toPicture)
     );
+    // A corner another of the step's arrows runs from too: its arrow a plain arc, set in along its own flap.
+    const sharesTip = !tucked && corner !== null && shared.has(corner);
+    // On an edge, the way square in from it, where a plain arc's tail is set in to.
+    const inward = tucked
+      ? inwardFrom(flap ?? [], tucked.at)
+      : tail?.inward
+        ? pictureWay(at, tail.inward, toPicture)
+        : null;
     arrows.push({
       index: marks.length - 1,
-      ...(action.bareSheetFold || action.squash ? { plain: true as const } : {}),
+      ...(action.bareSheetFold || action.squash || sharesTip ? { plain: true as const } : {}),
       ...(tip ? { tip: true as const, ...(across ? { across } : {}) } : edge ? { edge } : {}),
       ...((tucked ? tucked.on === 'corner' : corner) && flap
         ? { tail: { on: 'corner' as const, flap } }
         : tucked || tail?.onEdge
-          ? { tail: { on: 'edge' as const } }
+          ? { tail: { on: 'edge' as const, ...(inward ? { inward } : {}) } }
           : {}),
       ...(paper && action.line
         ? {
@@ -1029,7 +1087,7 @@ export function foldStepPicture(
   const marksOn = (
     picture: CapturedPicture,
     pose: Extract<DiagramCpRender, { mode: 'folded-flat' }>
-  ) => foldStepMarks(drawn, picture, pose, newId, input.repeat);
+  ) => foldStepMarks(drawn, picture, pose, newId, input.repeat, shown.subfaces);
   if (!render.spread) return { captured, marks: marksOn(captured, render), thumbnail };
   const { spread: _spread, ...flatRender } = render;
   const flat = flatScenePicture(pattern, render.rotationDeg);

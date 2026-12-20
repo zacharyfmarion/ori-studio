@@ -325,11 +325,46 @@ above, this one holds.
     each loop he turned down misses one test (13° to 23° off the tip's
     middle, a corner of 115° to 145°, or 48% to 50% of the paper). Over the
     external corpus about a quarter of round 2's valley loops stay.
+  - As built (`foldArrowLooks.ts`, `mayHook`, rule 1). The tip is read off
+    the stacks of the paper that moves (`flap`): the angle at the tail summed
+    over the stacks that have a corner there (`cornerOf`), at most 100°; open
+    page is at least 9 of 12 points 1 mm out round the outside of the corner,
+    15° clear of either edge, off the paper the picture draws, so a hair of a
+    lower layer along an edge is no paper beyond it; the arrow within 10° of
+    the corner's middle; the stacks' area under 45% of the area of the
+    paper the picture draws (`paperArea`, from its cells). A corner several
+    flaps of the step share is plain too. The import's own numbers agree with
+    those read off the pictures to a few degrees, with one exception: a
+    corner the pictures read as 145° the import reads as a 45° tip lying
+    over other paper, plain all the same, with no open page round it. Over
+    the external corpus 209 of round 2's 755 valley loops stay and none is
+    added; of the 546 dropped, 177 miss only the tip's middle, 66 only open
+    page, 45 only the corner's width, 30 only the fold in half, 17 have their
+    tail on an edge, and 211 miss more than one test. Moving the thresholds
+    (95° to 105°, 40% to 50% of the paper) keeps 198 to 234. The owner's
+    three loops stay exactly as round 2 drew them; no mountain arrow changes.
 - **A plain arc's ends are set in.** An arc that does not loop does not sit on
   a corner or an edge: its tail is set in from them, inside the paper, and its
   head stops short of a corner it lands on, so both ends can be seen. About
   2 mm at the 50 mm frame, to tune on the corpus. Its bow goes over the paper
   where it can, not round the outside of the model.
+  - As built (`foldArrowLooks.ts`, `setInEnds`, rule 1): 3 mm at the 50 mm
+    frame, each end by at most a fifth of the arrow. Tuned by eye beside the
+    designers' diagrams of the steps the owner picked, which set ends in by
+    about 2 mm (the step he asked about) to about 10 mm; at 2 mm the four
+    tails of a pinwheel crowd the point they share. The tail moves
+    along the middle of its corner, or square in from its edge: the mark
+    plan says the way in (`FoldArrowTail.inward`, the edges' normals at the
+    tail turned toward their stack's middle), and a tuck's tail takes it from
+    its flap's sides (`inwardFrom`). The head stops short along the arrow
+    where it lands on the outline of the paper the picture draws (on that
+    paper to within 0.1 mm, its edge within 0.5 mm), and lands where it
+    points inside the paper or off it, on a circled point, or in a tuck's
+    pocket. Mountain arrows and loops keep their ends. The bow needed no new
+    rule: once an arrow is plain its side is scored as round 2 scores an
+    arc's (`arcOverPaper`), over the paper first, and mirrored pairs and turns
+    still take one side. Where both sides lie over the paper, a sideways
+    arrow sags down as before, where designers often bow it up.
 - **The longest way, also for flaps that share a tip.** Where several flaps of
   one step share the corner that travels farthest, such as four flaps whose
   tips meet at the centre, each arrow runs from that corner, set in along its
@@ -337,6 +372,16 @@ above, this one holds.
   tail buried in paper never loops, so these are plain arcs. This replaces
   round 2's "where two arrows of one step would start at one corner … the
   engine's grip stays".
+  - As built (`foldStepPicture.ts`): the exception is gone. A corner two or
+    more arrows of the step start from is still found (`sharedCorners`), and
+    marks its arrows plain; each runs from that corner, set in along the
+    middle of its own flap's corner there, to where its fold lands it, its
+    head set in as any plain arc's. The turn is still seen (`completedTurns`,
+    `turnGroups`): four flaps whose tips meet at the middle, folded back out,
+    give four tails standing 3 mm apart from the middle, each on its own
+    flap, and four arcs bowed the same way round (engine test
+    `foldArrowLoops.wasm.test.ts`). The two steps of the external corpus the
+    owner named come out as one pinwheel, as their designers drew them.
 - **Points a fold brings together are circled, one arrow per pair.** A step
   whose fold brings named points together (a point of the paper that moves
   onto a crease's end or a crossing of creases) circles both points of each
@@ -404,9 +449,9 @@ Round 2:
 Round 3:
 
 - [ ] Mountain folds of a tip: the U where the tip lands behind paper, the tip loop where it lands clear; a short-sided tip keeps a smaller U
-- [ ] Valley arrows loop only from a tip folded straight across, never on a fold in half
-- [ ] Plain arcs' ends set in from corners and edges; bow over the paper
-- [ ] Flaps that share a tip: each arrow from that tip, set in along its own flap
+- [x] Valley arrows loop only from a tip folded straight across, never on a fold in half
+- [x] Plain arcs' ends set in from corners and edges; bow over the paper
+- [x] Flaps that share a tip: each arrow from that tip, set in along its own flap
 - [ ] Points a fold brings together circled, one arrow per pair (investigate first)
 - [ ] Two mirrored pairs of one turn drawn as one pinwheel
 - [ ] A tuck's arrow moves into its pocket only where it keeps most of its length

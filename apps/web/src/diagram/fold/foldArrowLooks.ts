@@ -6,15 +6,26 @@
  * where a rabbit ear's heads stop. One pass over the whole step, because a
  * side is chosen against every other mark the step draws.
  *
- * 1. **Hook or not** ({@link mayHook}). A loop starts on an edge (owner,
- *    2026-12-19): a valley arrow, as the viewer sees it, is hooked only where
- *    its tail (`tail`) is at the corner of the paper that moves that travels
- *    farthest, or on an edge of that paper as drawn — its outline, or a
- *    layer's edge over other paper, never a crease. A tail inside a face is a
- *    plain arc. Nor is it hooked where its tail is behind a flap, it is
- *    shorter than 5 mm, a circle sits on its tail, or diagrams draw it as a
- *    plain arc (`plain`): a bare sheet's fold in half or along a diagonal, or
- *    a squash.
+ * 1. **Hook or not** ({@link mayHook}). A valley arrow loops only from a tip
+ *    folded straight across (owner, 2026-12-20): as the viewer sees it, its
+ *    tail (`tail`) is at the corner of the paper that moves that travels
+ *    farthest, and that corner is a tip — at most 100° on that paper's
+ *    outline (`flap`), the picture drawing no paper just beyond it — the
+ *    arrow runs within 10° of the middle of the tip's angle, so the fold
+ *    takes the tip straight across rather than along one of its edges, and
+ *    the paper that moves is less than 45% of the paper the picture draws
+ *    (`paperArea`), so no fold in half loops. Nor is it hooked where its tail
+ *    is behind a flap, it is shorter than 5 mm, a circle sits on its tail, or
+ *    diagrams draw it as a plain arc (`plain`): a bare sheet's fold in half or
+ *    along a diagonal, a squash, or one of several flaps that share their tip.
+ *    Every other valley arrow is a plain arc, whose ends are set in so both
+ *    can be seen ({@link setInEnds}): its tail 3 mm into the paper, along the
+ *    middle of its corner or square in from its edge (`inward`), and its
+ *    head, where it lands on a corner or an edge of the paper the picture
+ *    draws, stopped 3 mm short of it along the arrow — each at most a fifth
+ *    of the arrow, and neither on a circled point, which the arrow joins, nor
+ *    a tuck's head, which goes in its pocket. A loop keeps its tail on the
+ *    tip.
  * 2. **Side** ({@link sideScore}): each side scored, its terms compared in
  *    order — a hook's loop off the paper, outside the paper that moves, and a
  *    corner's beyond the corner, never over that paper; clear
@@ -125,7 +136,9 @@ export interface StepFoldArrow {
   index: number;
   /**
    * A plain arc whatever else holds: a bare sheet's fold in half or along a
-   * diagonal (`bareSheetFold`), or a squash's (`squash`).
+   * diagonal (`bareSheetFold`), a squash's (`squash`), or one of several
+   * flaps' that share the corner that travels farthest, its tail buried in
+   * paper (`foldStepPicture.ts`).
    */
   plain?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
@@ -158,11 +171,14 @@ export interface PictureTip {
 /**
  * Where an arrow's tail lies on the paper that moves, as the picture shows
  * it: at the corner of that paper that travels farthest, `flap` that paper —
- * each stack's polygon — which a loop round the corner keeps off; or on an
- * edge of it as drawn.
+ * each stack's polygon — which a loop round the corner keeps off, and whose
+ * angle there says whether the corner is a tip (rule 1); or on an edge of it
+ * as drawn, `inward` the way square in from that edge into its paper, a unit
+ * vector, where a plain arc's tail is set in to.
  */
 export type ArrowTail =
-  { on: 'corner'; flap: readonly (readonly PicturePoint[])[] } | { on: 'edge' };
+  | { on: 'corner'; flap: readonly (readonly PicturePoint[])[] }
+  | { on: 'edge'; inward?: PicturePoint };
 
 /** A free edge of the paper that moves, as the picture shows it. */
 export interface PictureEdge {
@@ -189,6 +205,11 @@ export interface StepArrowPicture {
   onPaper: (point: PicturePoint) => boolean;
   /** Whether it shows the paper's front: only there is an edge hook's tip marked behind the paper it goes under. */
   front: boolean;
+  /**
+   * How much paper the picture draws, in picture units squared: what the
+   * share of the paper a fold moves is measured against (rule 1).
+   */
+  paperArea: number;
 }
 
 /** A curve as points along it, tail first. */
@@ -211,8 +232,35 @@ const mm = mmInPictureUnits;
 
 /** Shorter than this, a valley arrow is a plain arc: a hook's loop would be most of it (rule 1). */
 const SHORTEST_HOOK = mm(5);
-/** A circle this near an arrow's tail sits on it (rule 1). */
+/** A circle this near an arrow's end sits on it (rule 1). */
 const ON_THE_TAIL = mm(1);
+/** The widest a corner of the paper that moves is, to be a tip a valley arrow loops from (rule 1): a right angle, and a little. */
+const WIDEST_TIP = (100 * Math.PI) / 180;
+/** The farthest a looped arrow runs from the middle of its tip's angle (rule 1): 10°, straight across the tip. */
+const OFF_THE_MIDDLE = (10 * Math.PI) / 180;
+/** A fold that moves this share of the paper the picture draws, or more, folds the model in half: its arrow is plain (rule 1). */
+const FOLDED_IN_HALF = 0.45;
+/** How far out from a tip the picture draws no paper, for open page round it (rule 1). */
+const OPEN_PAGE = mm(1);
+/** How far round from either edge of a tip open page is read: a hair of a lower layer along an edge is no paper beyond it. */
+const OPEN_PAGE_MARGIN = (15 * Math.PI) / 180;
+/** How many points beyond a tip are read for open page, and the share of them off the paper, at least. */
+const OPEN_PAGE_READS = { count: 12, off: 0.75 } as const;
+/** A corner of a stack this near an arrow's tail is at it: the same point, placed by the same picture. */
+const AT_THE_TAIL = 1e-6;
+/**
+ * How far a plain arc's ends are set in from a corner or an edge (rule 1): far enough that the corner reads at
+ * print size, and within the range published diagrams set them in, which runs from about 2 mm to about 10.
+ */
+const SET_IN = mm(3);
+/** The most of a plain arc either end is set in by: a fifth of it, so a short one keeps its length. */
+const MOST_SET_IN = 0.2;
+/** How near the paper a head lands to land on it: a tenth of a millimetre, so a corner it lands on exactly counts. */
+const ON_THE_PAPER = mm(0.1);
+/** How near the paper's edge a head lands to land on its outline: half a millimetre, about where its point would touch the edge's line. */
+const ON_THE_OUTLINE = mm(0.5);
+/** How many points round a head are read for where the paper the picture draws ends. */
+const OUTLINE_READS = 16;
 /** How near another arrow's stroke a curve may come: more than half a head's width, so its head is kept clear too. */
 const STROKE_CLEARANCE = mm(1);
 /** How far a push's glyph reaches either side of its line: its head's half-width. */
@@ -274,22 +322,214 @@ function leftOf(v: PicturePoint): PicturePoint | null {
   return length > 0 ? [v[1] / length, -v[0] / length] : null;
 }
 
+const clamped = (cosine: number) => Math.min(1, Math.max(-1, cosine));
+
 /**
- * Rule 1: whether a valley arrow is hooked. Only when its tail is at a corner
- * of the paper that moves or on an edge of it (`tail`): a loop starts on an
- * edge. Not when it must stay a plain arc (`plain`), its tail is behind a
- * flap, it is shorter than 5 mm, or a circle sits on its tail — a loop round
- * a circled point would hide the point it names.
+ * Rule 1: whether a valley arrow is hooked. Only when its tail is at the
+ * corner of the paper that moves that travels farthest (`tail`), and that
+ * corner is a tip the fold takes straight across ({@link fromATip}). Not when
+ * it must stay a plain arc (`plain`), its tail is behind a flap, it is shorter
+ * than 5 mm, or a circle sits on its tail — a loop round a circled point
+ * would hide the point it names.
  */
 export function mayHook(
   mark: KnownDiagramAnnotation,
   arrow: Pick<StepFoldArrow, 'plain' | 'tail'>,
-  circles: readonly PicturePoint[]
+  circles: readonly PicturePoint[],
+  picture: Pick<StepArrowPicture, 'onPaper' | 'paperArea'>
 ): boolean {
-  if (arrow.plain || !arrow.tail) return false;
+  const { tail } = arrow;
+  if (arrow.plain || tail?.on !== 'corner') return false;
   if ((mark.behind?.from ?? 0) > 0) return false;
   if (distance(mark.from, mark.to) < SHORTEST_HOOK) return false;
-  return !circles.some((circle) => distance(circle, mark.from) <= ON_THE_TAIL);
+  if (circles.some((circle) => distance(circle, mark.from) <= ON_THE_TAIL)) return false;
+  return fromATip(mark, tail.flap, picture);
+}
+
+/** A corner of the paper that moves, as the picture shows it (rule 1). */
+export interface PaperCorner {
+  /** The angle that paper makes there, in radians. */
+  angle: number;
+  /** The way into that paper along the middle of its angle, a unit vector. */
+  middle: PicturePoint;
+  /** The ways along its outermost two edges from the corner, unit vectors. */
+  sides: readonly [PicturePoint, PicturePoint];
+}
+
+/**
+ * The corner the paper that moves — its stacks `flap`, each a convex
+ * polygon — makes at `at`: the angles there of the stacks that have a corner
+ * there, added up, or the angle between the outermost two of their edges from
+ * it where that is wider, as where two flaps only touch there; and the middle
+ * of those two edges, into the paper — the other way from them where the
+ * stacks add up to more than a straight angle. Null where no stack has a
+ * corner there, or the paper runs straight through it, which has no middle.
+ */
+export function cornerOf(
+  flap: readonly (readonly PicturePoint[])[],
+  at: PicturePoint
+): PaperCorner | null {
+  const ways: PicturePoint[] = [];
+  let summed = 0;
+  for (const ring of flap) {
+    const k = ring.findIndex((corner) => distance(corner, at) <= AT_THE_TAIL);
+    if (k < 0) continue;
+    // Along its sides from that corner, to its next corner apart from it each way.
+    const away = (step: 1 | -1): PicturePoint | null => {
+      for (let i = 1; i < ring.length; i += 1) {
+        const next = ring[(k + step * i + ring.length) % ring.length]!;
+        const length = distance(next, at);
+        if (length > AT_THE_TAIL) return [(next[0] - at[0]) / length, (next[1] - at[1]) / length];
+      }
+      return null;
+    };
+    const [before, after] = [away(-1), away(1)];
+    if (!before || !after) continue;
+    summed += Math.acos(clamped(dot(before, after)));
+    ways.push(before, after);
+  }
+  let sides: readonly [PicturePoint, PicturePoint] | null = null;
+  let widest = -1;
+  for (const [k, a] of ways.entries()) {
+    for (const b of ways.slice(k + 1)) {
+      const apart = Math.acos(clamped(dot(a, b)));
+      if (apart > widest) [sides, widest] = [[a, b], apart];
+    }
+  }
+  if (!sides) return null;
+  const sum: PicturePoint = [sides[0][0] + sides[1][0], sides[0][1] + sides[1][1]];
+  const length = Math.hypot(sum[0], sum[1]);
+  if (!(length > 1e-9)) return null;
+  // Round a corner wider than a straight angle, its middle is the other way from the two edges'.
+  const way = summed > Math.PI ? -1 : 1;
+  return {
+    angle: Math.max(summed, widest),
+    middle: [(way * sum[0]) / length, (way * sum[1]) / length],
+    sides,
+  };
+}
+
+/** How much paper a set of stacks covers: their polygons' areas added up, the stacks being apart. */
+function areaOf(stacks: readonly (readonly PicturePoint[])[]): number {
+  let area = 0;
+  for (const ring of stacks) {
+    let twice = 0;
+    for (const [k, [x0, y0]] of ring.entries()) {
+      const [x1, y1] = ring[(k + 1) % ring.length]!;
+      twice += x0 * y1 - x1 * y0;
+    }
+    area += Math.abs(twice) / 2;
+  }
+  return area;
+}
+
+/**
+ * Rule 1: whether an arrow from a corner of the paper that moves, its stacks
+ * `flap`, is from a tip the fold takes straight across: a corner of at most
+ * {@link WIDEST_TIP} with open page round it ({@link openPageRound}), the
+ * arrow within {@link OFF_THE_MIDDLE} of the middle of its angle, and that
+ * paper less than {@link FOLDED_IN_HALF} of the paper the picture draws.
+ */
+function fromATip(
+  mark: KnownDiagramAnnotation,
+  flap: readonly (readonly PicturePoint[])[],
+  { onPaper, paperArea }: Pick<StepArrowPicture, 'onPaper' | 'paperArea'>
+): boolean {
+  const corner = cornerOf(flap, mark.from);
+  if (!corner || corner.angle > WIDEST_TIP) return false;
+  const chord = distance(mark.from, mark.to);
+  const way: PicturePoint = [
+    (mark.to[0] - mark.from[0]) / chord,
+    (mark.to[1] - mark.from[1]) / chord,
+  ];
+  if (Math.acos(clamped(dot(way, corner.middle))) > OFF_THE_MIDDLE) return false;
+  if (!(paperArea > 0) || areaOf(flap) >= FOLDED_IN_HALF * paperArea) return false;
+  return openPageRound(mark.from, corner, onPaper);
+}
+
+/**
+ * Whether the picture draws no paper just beyond a corner at `at`: of the
+ * points {@link OPEN_PAGE} out from it, round the other way from its paper
+ * between the lines of its two edges and kept {@link OPEN_PAGE_MARGIN} clear
+ * of either, the share {@link OPEN_PAGE_READS} says off the paper at least —
+ * so a hair of a lower layer showing along an edge is no paper beyond it.
+ */
+function openPageRound(
+  at: PicturePoint,
+  { sides: [a, b] }: PaperCorner,
+  onPaper: (point: PicturePoint) => boolean
+): boolean {
+  // The paper turns from `a` to `b` by `inside`; the page beyond goes on from `b` the same way round, back to `a`.
+  const inside = Math.atan2(a[0] * b[1] - a[1] * b[0], dot(a, b));
+  const turn = Math.sign(inside) || 1;
+  const open = 2 * Math.PI - Math.abs(inside) - 2 * OPEN_PAGE_MARGIN;
+  if (!(open > 0)) return true;
+  const start = Math.atan2(b[1], b[0]) + turn * OPEN_PAGE_MARGIN;
+  const { count, off } = OPEN_PAGE_READS;
+  let offPaper = 0;
+  for (let k = 0; k < count; k += 1) {
+    const angle = start + (turn * open * (k + 0.5)) / count;
+    if (!onPaper([at[0] + OPEN_PAGE * Math.cos(angle), at[1] + OPEN_PAGE * Math.sin(angle)])) {
+      offPaper += 1;
+    }
+  }
+  return offPaper >= off * count;
+}
+
+/**
+ * Whether a head at `at` lands on a corner or an edge of the paper the
+ * picture draws: on that paper, to within {@link ON_THE_PAPER}, and the paper
+ * ending within {@link ON_THE_OUTLINE} of it. A head that lands inside the
+ * paper, nearer an edge than a set-in or not, lands where it points.
+ */
+function landsOnTheOutline(at: PicturePoint, onPaper: (point: PicturePoint) => boolean): boolean {
+  const round = (reach: number): PicturePoint[] =>
+    Array.from({ length: OUTLINE_READS }, (_, k) => {
+      const angle = (2 * Math.PI * k) / OUTLINE_READS;
+      return [at[0] + reach * Math.cos(angle), at[1] + reach * Math.sin(angle)];
+    });
+  const on = onPaper(at) || round(ON_THE_PAPER).some(onPaper);
+  return on && !round(ON_THE_OUTLINE).every(onPaper);
+}
+
+/**
+ * Rule 1, a plain arc's ends set in so both can be seen: its tail, at a
+ * corner of the paper that moves, {@link SET_IN} into that paper along the
+ * middle of the corner's angle ({@link cornerOf}), and on an edge, as far
+ * square in from it (`inward`); its head, where it lands on a corner or an
+ * edge of the paper the picture draws ({@link landsOnTheOutline}), stopped as
+ * far short of it along the arrow. Each by at most {@link MOST_SET_IN} of the
+ * arrow; neither where a circle sits on it — the arrow joins the points the
+ * step names — nor a tuck's head (`pocket`), which goes in its pocket.
+ */
+export function setInEnds(
+  mark: KnownDiagramAnnotation,
+  tail: ArrowTail | undefined,
+  circles: readonly PicturePoint[],
+  onPaper: (point: PicturePoint) => boolean
+): KnownDiagramAnnotation {
+  const by = Math.min(SET_IN, distance(mark.from, mark.to) * MOST_SET_IN);
+  if (!(by > 0)) return mark;
+  const circled = (point: PicturePoint) =>
+    circles.some((circle) => distance(circle, point) <= ON_THE_TAIL);
+  const inward = circled(mark.from)
+    ? null
+    : tail?.on === 'corner'
+      ? (cornerOf(tail.flap, mark.from)?.middle ?? null)
+      : (tail?.inward ?? null);
+  const from: PicturePoint = inward
+    ? [mark.from[0] + inward[0] * by, mark.from[1] + inward[1] * by]
+    : mark.from;
+  const length = distance(from, mark.to);
+  const stops =
+    !circled(mark.to) && !mark.pocket && length > by && landsOnTheOutline(mark.to, onPaper);
+  const to: PicturePoint = stops
+    ? [
+        mark.to[0] - ((mark.to[0] - from[0]) / length) * by,
+        mark.to[1] - ((mark.to[1] - from[1]) / length) * by,
+      ]
+    : mark.to;
+  return inward || stops ? { ...mark, from, to } : mark;
 }
 
 /** The points of a cubic, tail first. */
@@ -1135,13 +1375,18 @@ export function laidFoldArrows(
         ? 'tip'
         : edge
           ? 'edge'
-          : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles)
+          : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles, picture)
             ? 'hook'
             : 'arc';
+    // A valley arrow that does not loop has its ends set in, before its side is chosen.
+    const drawn =
+      look === 'arc' && mark.kind === 'valley-arrow'
+        ? setInEnds(mark, arrow.tail, circles, picture.onPaper)
+        : mark;
     return [
       {
         index: arrow.index,
-        mark,
+        mark: drawn,
         look,
         today: hookSideOf(mark.bend),
         edge,

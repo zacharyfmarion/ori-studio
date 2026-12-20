@@ -830,7 +830,10 @@ describe('what a step’s fold arrows are laid by', () => {
       seed: all,
     };
     const placed = foldStepAction(strip, { op: reverse, parent: squareScene() });
-    expect(placed.tails!.grip!.front).toEqual({ onEdge: true });
+    // And the way square in from that edge, up into the paper: where a plain arc's tail is set in to.
+    const { inward, ...onEdge } = placed.tails!.grip!.front!;
+    expect(onEdge).toEqual({ onEdge: true });
+    close(inward!, 0, 1);
     const scored = engineAction([0, 0.25], [1, 0.25], [0.5, 0.0004], [0.5, 0.4996]);
     const scoredOp: FoldOp = {
       kind: 'precrease',

@@ -554,14 +554,25 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
   const arrowsOf = (marks: readonly KnownDiagramAnnotation[]) =>
     marks.filter((mark) => mark.kind.endsWith('-arrow'));
 
-  it('hooks a fold’s valley arrow whose tail lies on an edge of the paper it moves, and draws one from inside a face as a plain arc', () => {
-    const [hooked] = arrowsOf(
-      foldStepPicture(input('before', { ...VALLEY, tails: ON_EDGE }), FLAT, sequentialIds()).marks
+  /** How far a plain arc's ends are set in from a corner or an edge: 3 mm. */
+  const SET_IN = mmInPictureUnits(3);
+  /** That along the diagonal of the square, each way: how far a plain arc's ends are set in from its corners. */
+  const SET_IN_ALONG = SET_IN * Math.SQRT1_2;
+
+  it('draws a fold’s valley arrow whose tail lies on an edge of the paper it moves as a plain arc, its tail set in square from the edge, and one from inside a face as a plain arc', () => {
+    // Said, for the test, to lie on an edge whose paper is to its right.
+    const tails = { grip: { front: { onEdge: true as const, inward: { x: 1, y: 0 } } } };
+    const [fromEdge] = arrowsOf(
+      foldStepPicture(input('before', { ...VALLEY, tails }), FLAT, sequentialIds()).marks
     );
-    expect(hooked).toMatchObject({ kind: 'valley-arrow', hook: true });
+    expect(fromEdge).toMatchObject({ kind: 'valley-arrow' });
+    expect(fromEdge!.hook).toBeUndefined();
+    near(fromEdge!.from, onSquare(0.25 + SET_IN, 0.75));
+    near(fromEdge!.to, onSquare(0.75, 0.25));
     const [inside] = arrowsOf(foldStepPicture(input('before'), FLAT, sequentialIds()).marks);
     expect(inside).toMatchObject({ kind: 'valley-arrow' });
     expect(inside!.hook).toBeUndefined();
+    near(inside!.from, onSquare(0.25, 0.75));
   });
 
   const freeValley = (from: [number, number], to: [number, number]): FoldOp => ({
@@ -616,7 +627,7 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     expect(behind.every(([u, v]) => u > 1 || v < 0)).toBe(true);
   });
 
-  it('draws a bare sheet’s fold along its diagonal as a plain arc, from corner to corner', () => {
+  it('draws a bare sheet’s fold along its diagonal as a plain arc, from corner to corner, its ends set in', () => {
     const placed = foldStepAction(VALLEY, {
       op: freeValley([0, 0], [1, 1]),
       parent: squareScene(),
@@ -625,9 +636,10 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     const [arrow] = arrowsOf(foldStepPicture(input('before', placed), FLAT, sequentialIds()).marks);
     expect(arrow!.kind).toBe('valley-arrow');
     expect(arrow!.hook).toBeUndefined();
-    // The moving half's corner, the farthest of it from the diagonal, onto the one it lands on.
-    near(arrow!.from, onSquare(0, 1));
-    near(arrow!.to, onSquare(1, 0));
+    // The moving half's corner, the farthest of it from the diagonal, onto the one it lands on: its tail 3 mm in
+    // along the middle of the corner, its head stopped 3 mm short of the corner it lands on.
+    near(arrow!.from, onSquare(SET_IN_ALONG, 1 - SET_IN_ALONG));
+    near(arrow!.to, onSquare(1 - SET_IN_ALONG, SET_IN_ALONG));
   });
 
   it('keeps the engine’s grip for a bare sheet folded in half edge to edge: no tail on an edge folded to an edge', () => {
@@ -661,13 +673,14 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     const [arrow] = arrowsOf(foldStepPicture(input('before', placed), FLAT, sequentialIds()).marks);
     expect(arrow).toMatchObject({ kind: 'valley-arrow' });
     expect(arrow!.hook).toBeUndefined();
-    near(arrow!.from, onSquare(0, 1));
-    near(arrow!.to, onSquare(1, 0));
+    near(arrow!.from, onSquare(SET_IN_ALONG, 1 - SET_IN_ALONG));
+    near(arrow!.to, onSquare(1 - SET_IN_ALONG, SET_IN_ALONG));
   });
 
-  it('keeps each fold’s grip where two of a step’s arrows would run from one corner', () => {
-    // Two flaps sharing their tip, (0.5, 1), folded down together: arrows from the one tip could not be told apart.
-    const flap = (x: number): FoldStepAction => ({
+  it('runs each of two flaps’ arrows from the tip they share, as plain arcs, set in along its own flap so the tails stand apart', () => {
+    // Two flaps sharing their tip, (0.5, 1), folded down together: each a triangle down to y = 0.6, either side of
+    // x = 0.5.
+    const flap = (x: number, side: number): FoldStepAction => ({
       ...valleyOf({ x: 0, y: 0.6 }, { x: 1, y: 0.6 }, { x, y: 0.9 }, { x, y: 0.3 }),
       tails: {
         grip: {
@@ -680,23 +693,43 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
                 hidden_at: 0,
                 hidden_image: 0,
               },
-              flap: [],
+              flap: [
+                [
+                  { x: 0.5, y: 1 },
+                  { x: side, y: 0.6 },
+                  { x: 0.5, y: 0.6 },
+                ],
+              ],
             },
           },
         },
       },
     });
-    const [left, right] = arrowsOf(
-      foldStepPicture({ ...input('before', flap(0.4)), merged: [flap(0.6)] }, FLAT, sequentialIds())
-        .marks
+    const arrows = arrowsOf(
+      foldStepPicture(
+        { ...input('before', flap(0.4, 0.2)), merged: [flap(0.6, 0.8)] },
+        FLAT,
+        sequentialIds()
+      ).marks
     );
-    near(left!.from, onSquare(0.4, 0.9));
-    near(right!.from, onSquare(0.6, 0.9));
-    // One of them alone runs from the tip.
+    expect(arrows).toHaveLength(2);
+    for (const [arrow, way] of [
+      [arrows[0]!, -1],
+      [arrows[1]!, 1],
+    ] as const) {
+      expect(arrow.hook).toBeUndefined();
+      // 3 mm in from the tip along the middle of its flap's corner there, which runs down and out.
+      const length = Math.hypot(0.6, 1.8);
+      near(arrow.from, [0.5 + (way * 0.6 * SET_IN) / length, (1.8 * SET_IN) / length]);
+      // To where the fold lands the tip, both heads stopped short of the point they meet on.
+      expect(Math.hypot(arrow.to[0] - 0.5, arrow.to[1] - 0.8)).toBeLessThan(mmInPictureUnits(1));
+    }
+    // One of them alone runs from the tip too, its fold taking it along an edge of its flap: a plain arc.
     const [alone] = arrowsOf(
-      foldStepPicture(input('before', flap(0.4)), FLAT, sequentialIds()).marks
+      foldStepPicture(input('before', flap(0.4, 0.2)), FLAT, sequentialIds()).marks
     );
-    near(alone!.from, onSquare(0.5, 1));
+    expect(alone!.hook).toBeUndefined();
+    expect(Math.hypot(alone!.from[0] - 0.5, alone!.from[1])).toBeCloseTo(SET_IN, 12);
   });
 
   it('draws a short arrow, one from behind a flap and one from a circled point as plain arcs', () => {
@@ -716,44 +749,35 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     }
   });
 
-  it('hooks a kite’s two arrows, mirrored across the diagonal, the one from the bottom edge looping clear of the caption', () => {
-    // The bottom edge, then the left, folded onto the diagonal: one step drawn of the two.
-    const bottom = valleyOf({ x: 0, y: 0 }, { x: 1, y: TAN_22_5 }, { x: 0.5, y: 0 }, ON_DIAGONAL);
-    const left = valleyOf({ x: 0, y: 0 }, { x: TAN_22_5, y: 1 }, { x: 0, y: 0.5 }, ON_DIAGONAL);
+  it('draws a kite’s two arrows as plain arcs, mirrored across the diagonal, each tail set in square from its edge', () => {
+    // The bottom edge, then the left, folded onto the diagonal: one step drawn of the two. Each grip on an edge, the
+    // way into the paper square from it said, as the mark plan says it.
+    const fromEdge = (action: FoldStepAction, inward: { x: number; y: number }) => ({
+      ...action,
+      tails: { grip: { front: { onEdge: true as const, inward } } },
+    });
+    const bottom = fromEdge(
+      valleyOf({ x: 0, y: 0 }, { x: 1, y: TAN_22_5 }, { x: 0.5, y: 0 }, ON_DIAGONAL),
+      { x: 0, y: 1 }
+    );
+    const left = fromEdge(
+      valleyOf({ x: 0, y: 0 }, { x: TAN_22_5, y: 1 }, { x: 0, y: 0.5 }, ON_DIAGONAL),
+      { x: 1, y: 0 }
+    );
     const marks = foldStepPicture(
       { ...input('before', bottom), merged: [left] },
       FLAT,
       sequentialIds()
     ).marks;
     const [up, across] = arrowsOf(marks);
-    expect(up).toMatchObject({ kind: 'valley-arrow', hook: true });
-    expect(across).toMatchObject({ kind: 'valley-arrow', hook: true });
+    expect(up).toMatchObject({ kind: 'valley-arrow' });
+    expect(across).toMatchObject({ kind: 'valley-arrow' });
+    // A tail on an edge never loops.
+    expect([up!.hook, across!.hook]).toEqual([undefined, undefined]);
     expect(Math.sign(up!.bend!)).toBe(-Math.sign(across!.bend!));
-    // Its tail on the picture's bottom edge, the first loops on the side that keeps it out of the caption's room
-    // under the picture; the other side's loop would run down into it. That comes before the second's sag.
-    const lowest = (side: 1 | -1) => {
-      const [p0, p1, p2, p3] = valleyHookCubic(
-        { x: up!.from[0], y: up!.from[1] },
-        { x: up!.to[0], y: up!.to[1] },
-        side,
-        INK_UNITS
-      )!;
-      let v = -Infinity;
-      for (let k = 0; k <= 64; k += 1) {
-        const t = k / 64;
-        v = Math.max(
-          v,
-          (1 - t) ** 3 * p0.y +
-            3 * (1 - t) ** 2 * t * p1.y +
-            3 * (1 - t) * t ** 2 * p2.y +
-            t ** 3 * p3.y
-        );
-      }
-      return v;
-    };
-    const side = up!.bend! > 0 ? 1 : -1;
-    expect(lowest(side)).toBeLessThanOrEqual(1 + mmInPictureUnits(1));
-    expect(lowest(side === 1 ? -1 : 1)).toBeGreaterThan(1 + mmInPictureUnits(1));
+    // Each tail 3 mm in from its edge, square to it: mirror images across the diagonal still.
+    near(up!.from, onSquare(0.5, SET_IN));
+    near(across!.from, onSquare(SET_IN, 0.5));
     // The two heads land on one point, and each stops 0.6 mm short of it.
     const apart = Math.hypot(up!.to[0] - across!.to[0], up!.to[1] - across!.to[1]);
     expect(apart).toBeGreaterThan(mmInPictureUnits(0.6));
