@@ -46,24 +46,30 @@
  *    not, it runs the other way along the edge if that is within it, and
  *    otherwise is turned toward the fold's way, its ends still inside the
  *    paper and its far turn past the edge. A mountain arrow of a tip the fold
- *    takes across the model (`across`) is laid as the same U standing on the
- *    tip ({@link tipHookEnds}): its tail on one edge beside the tip and its
- *    tip just under the other, its chord square to the walk out to the tip,
- *    so its middle runs square to the fold line; at its print depth, where
- *    its arch rises above the tip as far as its ends lie apart (owner,
- *    2026-12-20) — a right-angled tip's about 2.8 mm deep, its ends about
- *    4.6 mm apart — its far turn at least 3 mm past the tip; on the side it
- *    was laid with. It keeps the tip (`standsOn`), so every drawing slides
- *    its ends to that depth at the size it prints, as tall a U for as wide a
- *    stance on any page; where the tip's edges do not run straight as deep as
- *    the smallest print needs, it keeps none and is laid as before, as deep
- *    as sets its ends 4 mm apart. A tip too narrow for a U 2 mm wide keeps
- *    its loop (rule 5).
+ *    lands behind the paper that stays still, or on that paper's outline as
+ *    folding in half lands it — within 1 mm of it (`across`,
+ *    `foldStepPicture.ts`) — is laid as the same U standing on the tip
+ *    ({@link tipHookEnds}), however far the tip goes (owner, round 3): its
+ *    tail on one edge beside the tip and its tip just under the other, its
+ *    chord square to the walk out to the tip, so its middle runs square to
+ *    the fold line; at its print depth, where its arch rises above the tip as
+ *    far as its ends lie apart (owner, 2026-12-20) — a right-angled tip's
+ *    about 2.8 mm deep, its ends about 4.6 mm apart — its far turn at least
+ *    3 mm past the tip; on the side it was laid with. It keeps the tip
+ *    (`standsOn`), so every drawing slides its ends to that depth at the size
+ *    it prints, as tall a U for as wide a stance on any page; where the tip's
+ *    edges do not run straight as deep as the smallest print needs, it keeps
+ *    none and is laid as before, as deep as sets its ends 4 mm apart and no
+ *    deeper than the edges run. A tip too narrow for a U 2 mm wide — under
+ *    about 35° — keeps its loop (rule 5).
  * 5. **Mountain tip loops** ({@link tipLoopCubics}): a mountain arrow from a
- *    tip of the paper to where the fold lands it (`tip`), folded a short way
- *    behind rather than across the model (rule 4), loops over the tip, off
- *    the paper, and runs back across it to the head; its side scored as a
- *    valley hook's is, its curl off the paper and then its body over it.
+ *    tip of the paper to where the fold lands it (`tip`), where it lands more
+ *    than 1 mm clear of the paper that stays still, where a reader sees it
+ *    land (rule 4), or on a tip no U fits, loops over the tip, off the paper,
+ *    and runs back across it to the head: dotted where it runs behind the
+ *    paper that stays still, solid past it (`tipLoopHiddenStretches`). Its
+ *    side scored as a valley hook's is, its curl off the paper and then its
+ *    body over it.
  * 6. **Heads that meet**: two arrows whose heads land on one point — a rabbit
  *    ear's pair, a mirrored pair — each stop 0.6 mm short of it.
  * 7. **Tucks** ({@link laidMark}): a tuck's arrow (`pocket`, a valley or
@@ -138,14 +144,15 @@ export interface StepFoldArrow {
    */
   tip?: true;
   /**
-   * Beside `tip`, where the fold takes the tip across the model
-   * (`FoldFreeEdge.across`), the tip as the picture shows it: the U stands on
-   * it (rule 4) where it fits, and otherwise the loop is drawn.
+   * Beside `tip`, where the fold lands the tip behind the paper that stays
+   * still or on its outline (`FoldFreeEdge.across`, `FoldFreeEdge.landsOff`),
+   * the tip as the picture shows it: the U stands on it (rule 4) where it
+   * fits, and otherwise the loop is drawn.
    */
   across?: PictureTip;
 }
 
-/** A tip of the paper that moves, folded across the model, as the picture shows it: what the U standing on it is placed by. */
+/** A tip of the paper that moves, as the picture shows it: what the U standing across it is placed by. */
 export interface PictureTip {
   /** The tip. */
   at: PicturePoint;
@@ -539,11 +546,12 @@ function preferredEdgeSide(edge: PictureEdge, otherwise: Side): Side {
 }
 
 /**
- * Rule 4, a tip folded across the model: the U standing on the tip on
- * `side`, its tail on one edge beside the tip and its tip just under the
- * other, so its head comes down onto that edge ({@link TIP_HOOK}). Its chord
- * runs square to the walk, so its middle runs along the walk, square to the
- * fold line, and its far turn stands out past the tip. The chord lies at its
+ * Rule 4, a tip the fold lands behind the paper that stays still: the U
+ * standing on the tip on `side`, its tail on one edge beside the tip and its
+ * tip just under the other, so its head comes down onto that edge
+ * ({@link TIP_HOOK}). Its chord runs square to the walk, so its middle runs
+ * along the walk, square to the fold line, and its far turn stands out past
+ * the tip. The chord lies at its
  * print depth under the tip, where the arch rises above the tip as far as the
  * ends lie apart — the depth every drawing slides its ends to
  * (`standingHookEnds`), so the canvas draws them where they are — but no
@@ -978,7 +986,7 @@ interface Laid {
   /** The side it was laid with: the sign of its bend. */
   today: Side;
   edge: PictureEdge | null;
-  /** For a U standing on a tip folded across the model (rule 4), that tip. */
+  /** For a U standing on a tip (rule 4), that tip. */
   onTip: PictureTip | null;
   /** For a tail at a corner, the paper that moves, which its loop keeps off. */
   flap: readonly (readonly PicturePoint[])[] | null;
@@ -1106,9 +1114,10 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
 /**
  * The step's fold arrows laid (rules 1–6 of the module docs): `marks` with
  * each of `arrows` hooked or not, on its side, a mountain arrow with a free
- * edge hooked round it, from a tip folded across the model standing on it,
- * or from a tip folded a short way looped over it, and two heads that land
- * on one point stopped short of it. Every other mark as it was.
+ * edge hooked round it, from a tip landed behind the paper that stays still
+ * standing on it, or from a tip landed clear of it looped over it, and two
+ * heads that land on one point stopped short of it. Every other mark as it
+ * was.
  */
 export function laidFoldArrows(
   marks: readonly KnownDiagramAnnotation[],
@@ -1124,7 +1133,7 @@ export function laidFoldArrows(
     // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
     const joins = circled(mark.from) || circled(mark.to);
     const mountain = mark.kind === 'mountain-arrow' && !joins;
-    // A tip folded across the model: the U stands on it, where it can either way round.
+    // A tip landed behind the paper that stays still: the U stands on it, where it can either way round.
     const across = mountain ? (arrow.across ?? null) : null;
     const onTip =
       across && SIDES.every((side) => tipHookEnds(across, side) !== null) ? across : null;

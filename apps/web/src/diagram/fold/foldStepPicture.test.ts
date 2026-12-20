@@ -919,6 +919,61 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     expect(front).toMatchObject({ kind: 'valley-arrow' });
     expect(front!.hook).toBeUndefined();
   });
+
+  /**
+   * The flat square's top-right corner folded behind along x + y = 1.5, as the mark plan gives the tip it
+   * finds: the tip, where the fold lands it, what a U across it is placed by, and, `off` from where it lands
+   * along the diagonal, the nearest point of the paper that stays still — none where it lands on that paper.
+   */
+  function cornerBehind(off?: number): FoldStepAction {
+    const line = [
+      { x: 0.5, y: 1 },
+      { x: 1, y: 0.5 },
+    ] as const;
+    const tip = { at: { x: 1, y: 1 }, image: { x: 0.5, y: 0.5 }, hidden_at: 0, hidden_image: 1 };
+    const sides = [
+      { x: 1, y: 0.5 },
+      { x: 0.5, y: 1 },
+    ] as const;
+    const landsOff =
+      off === undefined ? null : { x: 0.5 - off * Math.SQRT1_2, y: 0.5 - off * Math.SQRT1_2 };
+    return {
+      kind: 'fold',
+      direction: 'mountain',
+      line: [line[0], line[1]],
+      spans: [{ from: line[0], to: line[1], hidden: false }],
+      moving: [0],
+      grip: tip,
+      freeEdges: {
+        grip: {
+          front: {
+            from: { x: 0.75, y: 0.75 },
+            at: { x: 1, y: 1 },
+            ends: sides,
+            tip,
+            across: { from: { x: 0.75, y: 0.75 }, sides },
+            ...(landsOff ? { landsOff } : {}),
+          },
+        },
+      },
+    };
+  }
+
+  it('stands a mountain fold’s U on a tip it lands behind the paper that stays still or within 1 mm of it, and loops its arrow to where it lands farther clear', () => {
+    const mm = mmInPictureUnits;
+    const arrowOf = (action: FoldStepAction) =>
+      arrowsOf(foldStepPicture(input('before', action), FLAT, sequentialIds()).marks)[0]!;
+    for (const action of [cornerBehind(), cornerBehind(mm(0.9))]) {
+      const u = arrowOf(action);
+      expect(u).toMatchObject({ kind: 'mountain-arrow', hook: true, behind: { to: 1 } });
+      near(u.standsOn!, onSquare(1, 1));
+    }
+    const loop = arrowOf(cornerBehind(mm(1.1)));
+    expect(loop).toMatchObject({ kind: 'mountain-arrow', hook: 'tip', behind: { to: 1 } });
+    expect(loop.standsOn).toBeUndefined();
+    near(loop.from, onSquare(1, 1));
+    near(loop.to, onSquare(0.5, 0.5));
+  });
 });
 
 describe('a Fold state as the kernel’s paper scene', () => {

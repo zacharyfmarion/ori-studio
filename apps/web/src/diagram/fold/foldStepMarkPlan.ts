@@ -304,21 +304,26 @@ export interface FoldFreeEdge {
    * paper that moves, seen or hidden, leaves it at a corner of it no wider
    * than a right angle that the side sees — a tip — rather than across an
    * edge: the tip, where the fold lands it, and the layers over it at each
-   * ({@link tipGrip}). Its arrow loops over the tip from there, or stands on
-   * it (`across`). Only where the state the step lands is known.
+   * ({@link tipGrip}). Its arrow stands a U across the tip (`across`) where
+   * the tip lands behind the paper that stays still, and loops over it to
+   * where it lands where it lands clear of that paper (`landsOff`). Only
+   * where the state the step lands is known.
    */
   tip?: FoldGrip;
-  /**
-   * Beside `tip`, where the fold takes the tip across the model
-   * ({@link FOLDED_ACROSS}): what the U standing on the tip is placed by.
-   */
+  /** Beside `tip`, where its edges can be read: what the U standing across the tip is placed by. */
   across?: FoldTipAcross;
+  /**
+   * Beside `tip`, where the fold lands the tip off the paper that stays still:
+   * the point of that paper nearest where it lands ({@link nearestStillPaper}).
+   * Unsaid where it lands on that paper — behind it, or on its outline.
+   */
+  landsOff?: Point;
 }
 
 /**
- * A tip folded across the model, as one side sees the paper that moves: the
- * U standing on it is placed by these, its middle along the walk out to the
- * tip, square to the fold line. In the scene frame.
+ * A tip of the paper that moves, as one side sees that paper: the U standing
+ * across it is placed by these, its middle along the walk out to the tip,
+ * square to the fold line. In the scene frame.
  */
 export interface FoldTipAcross {
   /** Where the walk out to the tip starts: the middle of the fold's whole stretch over the paper that moves. */
@@ -421,18 +426,6 @@ const AT_A_CORNER = Math.sin(Math.PI / 180);
  * hooks round the edge.
  */
 const WIDEST_TIP = (100 * Math.PI) / 180;
-
-/**
- * How far across the model a fold takes a tip, at least, to fold it across —
- * as folding the model in half does — rather than a short way behind: the
- * tip's distance from the fold line as a share of how far the paper that
- * stays still reaches past the line on its other side ({@link shareAcross}).
- * A tip folded across has the U standing on it, which says what a long arrow
- * crossing the whole model dotted would; one folded a short way, the loop over
- * it to where it lands (`foldArrowLooks.ts`). 0.6 is the owner's pick
- * (2026-12-20), to tune on the corpus.
- */
-const FOLDED_ACROSS = 0.6;
 
 /** Within this, in sheet units, the point a walk leaves the paper by is a corner of a cell. */
 const AT_A_VERTEX = 1e-6;
@@ -563,9 +556,9 @@ export function foldStepAction(
  * states either side can say (`foldArrowLooks.ts`), for a plain valley or
  * mountain fold: whether it folds a bare sheet in half or along a diagonal,
  * and the free edge each grip's arrow hooks round where the viewer sees a
- * mountain fold — or the tip it loops over, and where that lands, where the
- * state it lands (`child`) is known, and whether the fold takes that tip
- * across the model, the U then standing on it — and a tuck's pocket, where
+ * mountain fold — or the tip it stands a U on or loops over, where that
+ * lands and how far off the paper that stays still, where the state it lands
+ * (`child`) is known — and a tuck's pocket, where
  * that state is known too ({@link tuckPocket}). Nothing for any other fold —
  * a reverse fold, a swivel, a squash — whose arrow shows where its paper
  * goes, nor for a precrease, whose fold-and-unfold arrow is drawn as it
@@ -1050,11 +1043,12 @@ function foldsMuchOfABareSheet(action: FoldStepAction, parent: FoldScene): boole
  * tip, which a grip off to one side of it misses, or a flap in front hides
  * from a walk over only the paper the side sees (owner, 2026-12-20) — and the
  * states either side are known, the tip and where it lands
- * ({@link tipGrip}); and where the fold takes that tip across the model, what
- * the U standing on it is placed by ({@link acrossTheModel}). A corner under
- * paper that stays still is no tip: the arrow keeps to the edge its grip's
- * walk finds. Null when the grip is on the line, or neither side's walk finds
- * an edge.
+ * ({@link tipGrip}), what the U standing across it is placed by — where the
+ * walk to it starts, and its two edges ({@link cornerEdges}) — and where the
+ * fold lands it off the paper that stays still, the nearest point of that
+ * paper ({@link nearestStillPaper}). A corner under paper that stays still
+ * is no tip: the arrow keeps to the edge its grip's walk finds. Null when the
+ * grip is on the line, or neither side's walk finds an edge.
  */
 function freeEdgesOf(
   action: FoldStepAction,
@@ -1085,21 +1079,19 @@ function freeEdgesOf(
         ? tipGrip(states, { moving, side }, corner, atTheTip.at)
         : null;
     if (!tip || !states || !atTheTip || !middle) return edge;
-    const across = acrossTheModel(states, line, seenCells, middle, atTheTip.at);
-    return { ...edge, tip, ...(across ? { across } : {}) };
+    const sides = cornerEdges(seenCells, atTheTip.at);
+    const landsOff = nearestStillPaper(states, fold, tip.image);
+    return {
+      ...edge,
+      tip,
+      ...(sides ? { across: { from: middle, sides } } : {}),
+      ...(landsOff ? { landsOff } : {}),
+    };
   };
   const front = seen('front');
   const back = seen('back');
   if (!front && !back) return null;
   return { ...(front ? { front } : {}), ...(back ? { back } : {}) };
-}
-
-/**
- * The face a side sees at a cell: its top one from the front, its bottom one
- * from the back. Undefined for a cell of no faces.
- */
-function seenFace(stack: readonly number[], side: 'front' | 'back'): number | undefined {
-  return side === 'front' ? stack[0] : stack[stack.length - 1];
 }
 
 /**
@@ -1149,53 +1141,40 @@ function cornerAngle(cells: readonly MovingCell[], at: Point): number {
 }
 
 /**
- * What the U standing on a tip at `at` is placed by, where the fold takes the
- * tip across the model ({@link FOLDED_ACROSS}): where the walk out to it
- * starts, `from`, and the tip's two edges, read off the paper that moves,
- * `cells` ({@link cornerEdges}). Null where the fold takes it a short way, or
- * its edges cannot be read.
+ * Where a point, `at`, lies off the paper a fold along `fold` leaves still,
+ * in the state it folds from — still where the state it lands shows that
+ * paper where it was ({@link stillAt}): the point of that paper nearest it.
+ * Null where it lies on that paper, its rim included, or no paper stays
+ * still. A cell straddling the line is read either side of it: the fold
+ * moves its paper on one side and may leave it still on the other.
  */
-function acrossTheModel(
+function nearestStillPaper(
   states: FoldStepStates,
-  line: readonly [Point, Point],
-  cells: readonly MovingCell[],
-  from: Point,
+  fold: NonNullable<ReturnType<typeof lineThrough>>,
   at: Point
-): FoldTipAcross | null {
-  if (shareAcross(states, line, at) < FOLDED_ACROSS) return null;
-  const sides = cornerEdges(cells, at);
-  return sides ? { from, sides } : null;
-}
-
-/**
- * How far across the model a fold along `line` takes a tip at `tip`: the
- * tip's distance from the fold line, as a share of the farthest the paper
- * that stays still reaches from the line on its other side, in the state the
- * fold folds from — still where the state it lands shows that paper where it
- * was ({@link stillAt}). Infinite where no still paper lies past the line:
- * the tip lands beyond it all. 0 for a tip on the line.
- */
-export function shareAcross(
-  states: FoldStepStates,
-  line: readonly [Point, Point],
-  tip: Point
-): number {
-  const fold = lineThrough(line[0], line[1]);
-  const offset = fold ? sideOf(fold, tip) : 0;
-  if (!fold || !(Math.abs(offset) > EPSILON)) return 0;
-  const away = offset > 0 ? -1 : 1;
-  let reach = 0;
+): Point | null {
+  let nearest: Point | null = null;
   for (const { polygon, faces_top_to_bottom: stack } of states.parent.subfaces) {
-    const past = clipConvex(polygon, fold, away);
-    if (past.length < 3 || !(polygonArea(past) > EPSILON * EPSILON)) continue;
-    const middle = {
-      x: past.reduce((sum, { x }) => sum + x, 0) / past.length,
-      y: past.reduce((sum, { y }) => sum + y, 0) / past.length,
-    };
-    if (!stack.some((face) => stillAt(states, 'before', face, middle))) continue;
-    for (const corner of past) reach = Math.max(reach, away * sideOf(fold, corner));
+    for (const side of [1, -1] as const) {
+      const part = clipConvex(polygon, fold, side);
+      if (part.length < 3 || !(polygonArea(part) > EPSILON * EPSILON)) continue;
+      const middle = {
+        x: part.reduce((sum, { x }) => sum + x, 0) / part.length,
+        y: part.reduce((sum, { y }) => sum + y, 0) / part.length,
+      };
+      if (!stack.some((face) => stillAt(states, 'before', face, middle))) continue;
+      if (insideConvex(part, at, 1e-9)) return null;
+      for (const [k, corner] of part.entries()) {
+        const next = part[(k + 1) % part.length]!;
+        const ab = sub(next, corner);
+        const length2 = dot(ab, ab);
+        const t = length2 > 0 ? Math.min(1, Math.max(0, dot(sub(at, corner), ab) / length2)) : 0;
+        const point = along(corner, ab, t);
+        if (!nearest || distance(point, at) < distance(nearest, at)) nearest = point;
+      }
+    }
   }
-  return reach > EPSILON ? Math.abs(offset) / reach : Infinity;
+  return nearest;
 }
 
 /**
@@ -1322,12 +1301,13 @@ function tipGrip(
     ? lastOnTheSilhouette(states.parent, middle, toward, distance(middle, grip.image))
     : null;
   if (leaves === null) return { ...grip, hidden_image: 0 };
-  // The point of the moving paper that lands there: as far back from the fold line, toward the tip.
+  // The point of the moving paper that lands there: as far back from the fold line, toward the tip — its layer
+  // there nearest the side's eye, which a flap that stays still may lie over.
   const mirrored = along(middle, toward!, -leaves);
-  const cell = states.parent.subfaces.find(({ polygon }) => insideConvex(polygon, mirrored, 1e-9));
-  const mover = cell ? seenFace(cell.faces_top_to_bottom, seen.side) : undefined;
-  const id = mover === undefined ? undefined : states.parent.lineage[mover]?.id;
-  if (mover === undefined || id === undefined || !seen.moving.has(id)) return grip;
+  const mover = movingCells(states.parent, seen.moving, seen.side).find(({ polygon }) =>
+    insideConvex(polygon, mirrored, 1e-9)
+  )?.face;
+  if (mover === undefined) return grip;
   const there = sheetPointOn(states.frame, mover, mirrored);
   const landed = there ? scenePoint(states.landed, there) : null;
   return there && landed

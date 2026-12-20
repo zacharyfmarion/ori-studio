@@ -28,13 +28,7 @@ import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
-import {
-  foldStepAction,
-  foldStepMarkAction,
-  foldStepStates,
-  shareAcross,
-  type FoldStepAction,
-} from './foldStepMarkPlan';
+import { foldStepAction, foldStepMarkAction, type FoldStepAction } from './foldStepMarkPlan';
 import { foldStepPicture } from './foldStepPicture';
 
 /**
@@ -1114,7 +1108,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(near(across.grip!.at, at(parallel.parent, 0.5, 0))).toBe(true);
   });
 
-  it('loops a mountain fold’s arrow over a tip it folds a short way behind, to where it lands, stands a U on one it folds across the model, and hooks one round a wider corner', async () => {
+  it('stands a mountain fold’s U on a tip it lands behind the paper that stays still or on its outline, loops its arrow over one it lands clear of that paper to where it lands, and hooks one round a wider corner', async () => {
     const calls = await engine();
     let state = landed(calls.sheet(SQUARE_PAPER)).state;
     // The top corners folded down to the middle of the sides: a house, its top a right angle, its eaves 135°.
@@ -1157,8 +1151,9 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     };
 
     // The roof's top folded behind onto the house, its top onto the eaves' line: the walk out from the middle of
-    // the fold line leaves the paper at the top, a right angle. The arrow loops over it and lands where it lands.
-    // (The line through two points of the sheet that did not move, where it is drawn.)
+    // the fold line leaves the paper at the top, a right angle, and the fold lands it behind the house that
+    // stays. However short the way, the U stands on it. (The line through two points of the sheet that did not
+    // move, where it is drawn.)
     const roof = drawn(
       mountainFold(
         [
@@ -1168,26 +1163,19 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         [0.5, 0.95]
       )
     );
-    const tip = roof.action.freeEdges!.grip!.front!.tip!;
+    const roofEdge = roof.action.freeEdges!.grip!.front!;
+    const tip = roofEdge.tip!;
     closeTo(tip.at, ...pointOf(at(roof.step.parent, 0.5, 1)));
     closeTo(tip.image, ...pointOf(at(roof.step.parent, 0.5, 0.5)));
     expect(tip.hidden_at).toBe(0);
-    const [loop] = roof.arrows;
+    expect(roofEdge.landsOff).toBeUndefined();
+    const [shortWay] = roof.arrows;
     expect(roof.arrows).toHaveLength(1);
-    expect(loop!.hook).toBe('tip');
-    expect(apart(loop!.from, onSquare(0.5, 1))).toBeLessThan(1e-3);
-    expect(apart(loop!.to, onSquare(0.5, 0.5))).toBeLessThan(mmInPictureUnits(1));
-    // Behind the paper that stays, there.
-    expect(loop!.behind?.to).toBeGreaterThan(0);
-    expect(loop!.behind?.from).toBeUndefined();
-    // A short way: the top 0.25 from the fold line, the house that stays reaching 0.75 past it.
-    const share = ({ step, action }: ReturnType<typeof drawn>) =>
-      shareAcross(foldStepStates(step.parent, step.child), action.line!, at(step.parent, 0.5, 1));
-    expect(share(roof)).toBeCloseTo(1 / 3, 9);
-    expect(roof.action.freeEdges!.grip!.front!.across).toBeUndefined();
+    expect(shortWay).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+    expect(apart(shortWay!.standsOn!, onSquare(0.5, 1))).toBeLessThan(1e-9);
 
-    // The roof folded behind lower down: its top 0.45 from the line, the house that stays 0.55 past it — across
-    // the model. The U stands on the top, its middle down the walk, square to the fold line.
+    // The roof folded behind lower down, its top 0.45 from the line: the U stands on the top, its middle down
+    // the walk, square to the fold line.
     const lowFold = mountainFold(
       [
         [0.3, 0.55],
@@ -1196,7 +1184,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       [0.5, 0.95]
     );
     const low = drawn(lowFold);
-    expect(share(low)).toBeCloseTo(0.45 / 0.55, 9);
+    expect(low.action.freeEdges!.grip!.front!.landsOff).toBeUndefined();
     const across = low.action.freeEdges!.grip!.front!.across!;
     closeTo(across.from, ...pointOf(at(low.step.parent, 0.5, 0.55)));
     // The two edges of the roof from its top, each as far as the fold line at least.
@@ -1249,6 +1237,52 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       Math.abs((bx - ax) * (stands[1] - ay) - (by - ay) * (stands[0] - ax)) /
       apart(spreadU!.from, spreadU!.to);
     expect(apart(spreadU!.from, spreadU!.to)).toBeCloseTo(mm(7.35) - underTip, 9);
+
+    // The roof folded behind along the eaves' line: its top lands on the house's bottom edge, on the outline of
+    // the paper that stays, as folding in half lands a corner. The U stands on it.
+    const inHalf = drawn(
+      mountainFold(
+        [
+          [0.3, 0.5],
+          [0.7, 0.5],
+        ],
+        [0.5, 0.95]
+      )
+    );
+    const inHalfEdge = inHalf.action.freeEdges!.grip!.front!;
+    closeTo(inHalfEdge.tip!.image, ...pointOf(at(inHalf.step.parent, 0.5, 0)));
+    expect(inHalfEdge.landsOff).toBeUndefined();
+    expect(inHalf.arrows).toHaveLength(1);
+    expect(inHalf.arrows[0]).toMatchObject({ hook: true });
+    expect(apart(inHalf.arrows[0]!.standsOn!, onSquare(0.5, 1))).toBeLessThan(1e-9);
+
+    // Below the eaves, along y 0.4: the top lands 0.2 past the house's bottom edge, 10 mm clear of the paper that
+    // stays, where a reader sees it land. The arrow runs from the top, looped over it, to where it lands, behind
+    // the house on its way there.
+    const past = drawn(
+      mountainFold(
+        [
+          [0.3, 0.4],
+          [0.7, 0.4],
+        ],
+        [0.5, 0.95]
+      )
+    );
+    const pastEdge = past.action.freeEdges!.grip!.front!;
+    closeTo(pastEdge.tip!.at, ...pointOf(at(past.step.parent, 0.5, 1)));
+    // The paper that stays nearest where it lands: the middle of the bottom edge.
+    closeTo(pastEdge.landsOff!, ...pointOf(at(past.step.parent, 0.5, 0)));
+    expect(length(pastEdge.tip!.image, pastEdge.landsOff!)).toBeCloseTo(0.2, 6);
+    const [clear] = past.arrows;
+    expect(past.arrows).toHaveLength(1);
+    expect(clear!.hook).toBe('tip');
+    expect(clear!.standsOn).toBeUndefined();
+    expect(apart(clear!.from, onSquare(0.5, 1))).toBeLessThan(1e-3);
+    expect(apart(clear!.to, onSquare(0.5, -0.2))).toBeLessThan(mmInPictureUnits(1));
+    // Under the house where its way leaves it: dotted behind it from the fold line, solid past its edge
+    // (`tipLoopHiddenStretches`).
+    expect(clear!.behind?.to).toBe(1);
+    expect(clear!.behind?.from).toBeUndefined();
 
     // The house folded in half behind: the same walk leaves the right half at its eave, 135° — no tip. Its arrow
     // hooks round the edge.
@@ -1305,10 +1339,13 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     // The grip's own walk, over only the paper the front shows, still leaves by the right edge.
     expect(Math.abs(front.at.x - at(step.parent, 1, 0).x)).toBeLessThan(1e-6);
     // From the diagonal's middle, under the flap, the walk comes out at the top-right corner, a right angle the
-    // front sees, which the fold takes across the model: the U stands on it.
+    // front sees: the tip, and a U across it would be placed from the diagonal's middle.
     closeTo(front.tip!.at, ...pointOf(at(step.parent, 1, 1)));
     expect(front.tip!.hidden_at).toBe(0);
     closeTo(front.across!.from, ...pointOf(at(step.parent, 0.5, 0.5)));
+    // It lands on the bottom-left corner, which the flap took away: 0.8 / √2 off the paper that stays, the
+    // folded edge's middle the nearest of it.
+    closeTo(front.landsOff!, ...pointOf(at(step.parent, 0.4, 0.4)));
     const { marks } = foldStepPicture(
       {
         shown: step.parent,
@@ -1320,12 +1357,12 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     );
     const arrows = marks.filter((mark) => mark.kind === 'mountain-arrow');
     expect(arrows).toHaveLength(1);
-    const [u] = arrows;
-    expect(u).toMatchObject({ hook: true });
-    expect(apart(u!.standsOn!, onSquare(1, 1))).toBeLessThan(1e-9);
-    // Upright on it: its chord square to the walk out, the diagonal's way up the picture.
-    const chord = [u!.to[0] - u!.from[0], u!.to[1] - u!.from[1]] as const;
-    expect(Math.abs(chord[0] - chord[1]) / Math.hypot(...chord)).toBeLessThan(1e-6);
+    // Clear of the paper that stays, the arrow loops over the tip to where it lands, behind the flap and the
+    // sheet under it where its way leaves the paper: their two layers.
+    const [loop] = arrows;
+    expect(loop).toMatchObject({ hook: 'tip', behind: { to: 2 } });
+    expect(apart(loop!.from, onSquare(1, 1))).toBeLessThan(1e-3);
+    expect(apart(loop!.to, onSquare(0, 0))).toBeLessThan(mmInPictureUnits(1));
   });
 
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {
