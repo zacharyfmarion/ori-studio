@@ -746,6 +746,71 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       FOLD_PULL_RENDER
     ).marks;
 
+  it('circles both pairs a symmetric point-onto-point fold brings together, an arrow for each; a precrease keeps one', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    // The bottom-left corner onto the top-left: the sheet folded in half, which brings the bottom-right corner onto
+    // the top-right too.
+    const line = { via: 'axiom', axiom: 2, inputs: [pt(0, 0), pt(0, 1)] } as const;
+    for (const kind of ['valley', 'mountain'] as const) {
+      const op: FoldOp = { kind, line, seed: all };
+      const step = stepOf(calls, sheet, op);
+      const placed = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+      expect(near(placed.grip!.at, at(step.parent, 0, 0)), kind).toBe(true);
+      expect(near(placed.grip!.image, at(step.parent, 0, 1)), kind).toBe(true);
+      expect(near(placed.secondGrip!.at, at(step.parent, 1, 0)), kind).toBe(true);
+      expect(near(placed.secondGrip!.image, at(step.parent, 1, 1)), kind).toBe(true);
+      expect(placed.rings!.map((ring) => ring.at)).toEqual([
+        placed.grip!.at,
+        placed.grip!.image,
+        placed.secondGrip!.at,
+        placed.secondGrip!.image,
+      ]);
+      const marks = marksOf(step, placed);
+      const arrows = marks.filter((mark) => mark.kind.endsWith('-arrow'));
+      expect(arrows.map((arrow) => arrow.kind)).toEqual([`${kind}-arrow`, `${kind}-arrow`]);
+      const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+      expect(circles).toEqual(arrows.flatMap((arrow) => [arrow.from, arrow.to]));
+      // From a circled point a fold arrow is a plain arc. The two are a mirrored pair, laid on mirrored sides, and
+      // each bows over the paper (`foldArrowLooks.ts`, rules 2 and 3).
+      expect(arrows.every((arrow) => arrow.hook === undefined)).toBe(true);
+      expect(arrows[0]!.bend).toBeCloseTo(-arrows[1]!.bend!, 12);
+      const [left, right] = arrows.map((arrow) => arrowApex(arrow.from, arrow.to, arrow.bend!));
+      expect(left![0] + right![0]).toBeCloseTo(arrows[0]!.from[0] + arrows[1]!.from[0], 9);
+      expect(left![0]).toBeGreaterThan(arrows[0]!.from[0]);
+      expect(right![0]).toBeLessThan(arrows[1]!.from[0]);
+    }
+    const scored: FoldOp = { kind: 'precrease', direction: 'valley', line, seed: all };
+    const once = stepOf(calls, sheet, scored);
+    const kept = foldStepAction(once.action, {
+      op: scored,
+      parent: once.parent,
+      child: once.child,
+    });
+    expect(kept.secondGrip ?? null).toBeNull();
+    expect(kept.rings).toHaveLength(2);
+    expect(
+      marksOf(once, kept)
+        .filter((mark) => mark.kind.endsWith('-arrow'))
+        .map((mark) => mark.kind)
+    ).toEqual(['fold-unfold-arrow']);
+
+    // A fixture's own book fold, the top-left corner onto the bottom-left: both pairs too.
+    const [book] = exampleSteps(calls, 'crimp.osf').filter(
+      ({ op }) => 'line' in op && op.line.via === 'axiom' && op.line.axiom === 2
+    );
+    const both = foldStepAction(book!.action, {
+      op: book!.op,
+      parent: book!.parent,
+      child: book!.child,
+    });
+    expect(both.rings).toHaveLength(4);
+    expect(near(both.grip!.at, at(book!.parent, 0, 1))).toBe(true);
+    expect(near(both.grip!.image, at(book!.parent, 0, 0))).toBe(true);
+    expect(near(both.secondGrip!.at, at(book!.parent, 1, 1))).toBe(true);
+    expect(near(both.secondGrip!.image, at(book!.parent, 1, 0))).toBe(true);
+  });
+
   it('draws a flap of two layers folded over going behind nothing: its own other layer, landed over the point, hides none of its way', async () => {
     const calls = await engine();
     // Each folds a half in half again, both its layers: along a free line, the engine's arrow kept, and by Axiom 2,
