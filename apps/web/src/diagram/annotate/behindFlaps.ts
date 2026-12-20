@@ -17,6 +17,7 @@
  * Pure: no DOM, no store. In picture units.
  */
 import type { PicturePoint } from './annotationModel';
+import { ANNOTATION_INK_MM } from './canvasInk';
 import { PICTURE_POINT_EPSILON, type PictureCover, type PictureLayers } from './pictureGeometry';
 
 /** A stretch of a mark behind a flap: where it starts and ends, as shares of the mark's length from its start. */
@@ -369,40 +370,94 @@ export const TUCK_HEAD_RUN_MM = 6;
 const TUCK_HEAD_RUN_SHARE = 0.5;
 
 /**
- * A tuck's arrow's stretches behind flaps (`line`, its centreline as drawn,
- * from its tail to its head): its tail's as any mark's
- * ({@link hiddenStretches}); wherever it runs over its `pocket` — where, once
- * the fold lands, paper that stays still lies over the flap it tucks in, in
- * rings round each area — rims and all; and the last `headRun` of its way,
- * at most {@link TUCK_HEAD_RUN_SHARE} of it, so its head always goes in, even
- * where it lands on the pocket's edge or beside it. Solid until it passes
- * under the edge of the paper the flap is tucked under, dotted from there to
- * its head, as diagrams draw a tuck. The paper the flap moves with makes no
- * pocket, so nothing of its way is dotted for it.
+ * How near its pocket's rim a tuck's arrow's head lands, at most, in mm as it
+ * prints, for its head's run to be dotted ({@link tuckHiddenStretches}): on
+ * the rim, or a hair beside it, the head goes in. Farther off, the head's run
+ * would dot paper nothing lies over, or no paper at all.
  */
-export function tuckHiddenStretches(
-  line: readonly PicturePoint[],
-  behind: BehindEnds,
-  pocket: readonly (readonly PicturePoint[])[],
-  layers: PictureLayers,
-  headRun: number
-): HiddenStretch[] {
-  if (line.length < 2) return [];
-  const stretches = behind.from ? hiddenStretches(line, { from: behind.from }, layers) : [];
-  const covers = pocket.flatMap((ring): PictureCover[] => {
+const TUCK_HEAD_NEAR_MM = 1;
+
+/**
+ * Dotted stretches of a tuck's arrow nearer than this, in mm as it prints,
+ * are one: a short arrow under a flap at its tail and going into a pocket at
+ * its head would otherwise stop dotted, go solid for a millimetre or so, and
+ * be dotted again (1.0 mm as a step's own file prints the external corpus's
+ * one such arrow, a little more where a page prints the step larger).
+ */
+const TUCK_JOINED_MM = 1.5;
+
+/** A pocket's rings as covers a line is cut by: each ring of three or more corners, its box from its corners. */
+function pocketCovers(pocket: readonly (readonly PicturePoint[])[]): PictureCover[] {
+  return pocket.flatMap((ring): PictureCover[] => {
     if (ring.length < 3) return [];
     const [xs, ys] = [ring.map(([x]) => x), ring.map(([, y]) => y)];
     return [
       { ring, order: 0, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] },
     ];
   });
+}
+
+/** Whether a point lies in a pocket — inside a ring or on its rim — or within `reach` of one. */
+function nearPocket(covers: readonly PictureCover[], at: PicturePoint, reach: number): boolean {
+  return covers.some(
+    (cover) =>
+      under(cover, at, true) ||
+      cover.ring.some(
+        (corner, k) =>
+          distanceToSegment(at, corner, cover.ring[(k + 1) % cover.ring.length]!) <= reach
+      )
+  );
+}
+
+/** Stretches nearer one another than `gap` (a share of the mark's length), one; in order. */
+function joined(stretches: readonly HiddenStretch[], gap: number): HiddenStretch[] {
+  const out: [number, number][] = [];
+  for (const [start, end] of stretches) {
+    const last = out[out.length - 1];
+    if (last && start - last[1] < gap) last[1] = Math.max(last[1], end);
+    else out.push([start, end]);
+  }
+  return out;
+}
+
+/**
+ * A tuck's arrow's stretches behind flaps (`line`, its centreline as drawn,
+ * from its tail to its head, at `ink` picture units to one ink, so a print
+ * length is the drawing's): its tail's as any mark's
+ * ({@link hiddenStretches}); wherever it runs over its `pocket` — where, once
+ * the fold lands, paper that stays still lies over the flap it tucks in, in
+ * rings round each area — rims and all; and, where its head lands in the
+ * pocket or within {@link TUCK_HEAD_NEAR_MM} of its rim, the last
+ * {@link TUCK_HEAD_RUN_MM} of its way, at most {@link TUCK_HEAD_RUN_SHARE} of
+ * it, so its head goes in even where it lands on the pocket's edge. A head
+ * that lands off its pocket has no run: the arrow is dotted only where it
+ * runs over the pocket. Solid until it passes under the edge of the paper the
+ * flap is tucked under, dotted from there to its head, as diagrams draw a
+ * tuck; stretches nearer than {@link TUCK_JOINED_MM} are one. The paper the
+ * flap moves with makes no pocket, so nothing of its way is dotted for it.
+ */
+export function tuckHiddenStretches(
+  line: readonly PicturePoint[],
+  behind: BehindEnds,
+  pocket: readonly (readonly PicturePoint[])[],
+  layers: PictureLayers,
+  ink: number
+): HiddenStretch[] {
+  if (line.length < 2) return [];
+  const stretches = behind.from ? hiddenStretches(line, { from: behind.from }, layers) : [];
+  const covers = pocketCovers(pocket);
   const { pieces, length } = piecesUnder(line, covers, { rims: true });
   if (!(length > 0)) return stretches;
+  const printed = (mm: number) => (mm * Math.max(ink, 0)) / ANNOTATION_INK_MM;
   const over = pieces.flatMap(({ start, end, under }): HiddenStretch[] =>
     under && end - start > 1e-12 ? [[start / length, end / length]] : []
   );
-  const run = Math.min(Math.max(headRun, 0) / length, TUCK_HEAD_RUN_SHARE);
-  return merged([...stretches, ...over, ...(run > 0 ? [[1 - run, 1] as const] : [])]);
+  const goesIn = nearPocket(covers, line[line.length - 1]!, printed(TUCK_HEAD_NEAR_MM));
+  const run = goesIn ? Math.min(printed(TUCK_HEAD_RUN_MM) / length, TUCK_HEAD_RUN_SHARE) : 0;
+  return joined(
+    merged([...stretches, ...over, ...(run > 0 ? [[1 - run, 1] as const] : [])]),
+    printed(TUCK_JOINED_MM) / length
+  );
 }
 
 /**

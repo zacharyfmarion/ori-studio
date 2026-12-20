@@ -16,13 +16,13 @@ import type { FoldActionGeometry, FoldScene } from '../../fold/engine/foldEngine
 import { withFlatScenes } from '../../fold/engine/foldFlatScenes.fixtures';
 import { foldStepCreaseDiagram } from '../../fold/io/foldStepPages';
 import { prepareRepeat, type RepeatSourceStep } from '../../fold/repeat/repeatPreparation';
-import { foldStateFrame, sheetToScene } from '../../fold/sequence/foldStateFrame';
+import { foldStateFrame, ringContains, sheetToScene } from '../../fold/sequence/foldStateFrame';
 import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
 import i18n from '../../i18n';
 import type { Point } from '../../lib/geometry';
 import { arrowApex, type PicturePoint } from '../annotate/annotationModel';
 import { drawnArrowPolyline } from '../annotate/annotationHit';
-import { TUCK_HEAD_RUN_MM, tuckHiddenStretches } from '../annotate/behindFlaps';
+import { tuckHiddenStretches } from '../annotate/behindFlaps';
 import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { FOLD_PULL_RENDER } from './foldPull';
@@ -169,6 +169,7 @@ const withoutArrowFacts = ({
   tails: _tails,
   movingPaper: _movingPaper,
   pocket: _pocket,
+  tuckFlap: _tuckFlap,
   ...action
 }: FoldStepAction) => action;
 
@@ -811,7 +812,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     }
   });
 
-  it('draws a tuck’s arrow dotted over the pocket its flap goes into, and into it at its head', async () => {
+  it('draws a tuck’s arrow into the pocket its flap goes into, dotted over it, and into it at its head', async () => {
     const calls = await engine();
     const sequence = JSON.parse(readFileSync(resolve(FIXTURES, 'tuck-under-two-flaps.osf'), 'utf8'))
       .workspace.foldSequences[0];
@@ -823,28 +824,76 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       const placed = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
       const arrows = marksOf(step, placed).filter((mark) => mark.kind === 'valley-arrow');
       expect(arrows).toHaveLength(1);
-      return { placed, arrow: arrows[0]! };
+      // The arrow as it would be drawn with nothing to run it into the pocket.
+      const { tuckFlap: _flap, ...unmoved } = placed;
+      const [kept] = marksOf(step, unmoved).filter((mark) => mark.kind === 'valley-arrow');
+      return { placed, arrow: arrows[0]!, kept: kept! };
     };
-    const dotted = (arrow: KnownDiagramAnnotation, run: number) =>
+    // Drawn as the canvas draws, `INK_UNITS` to an ink; at no ink at all, only its way over the pocket is dotted.
+    const dotted = (arrow: KnownDiagramAnnotation, ink: number) =>
       tuckHiddenStretches(
         drawnArrowPolyline(arrow, INK_UNITS),
         arrow.behind!,
         arrow.pocket!,
         { orders: [], covers: [] },
-        run
+        ink
       );
 
-    // The top folded down and tucked under both corner flaps, as the example does: two pockets, one under each,
-    // and the fold's arrow down the middle, beside both. Its head goes in all the same, by its run.
+    // The top folded down and tucked under both corner flaps, as the example does: two pockets, one under the
+    // tip of each. The engine's arrow, down the middle, lands between them, on top: it would dot paper nothing
+    // lies over. Neither top corner goes in; the top edge does, so the arrow runs from it into one of them.
     const top = arrowOf(sequence.steps[2].op);
     expect(top.placed.pocket?.front).toHaveLength(2);
     expect(top.arrow.pocket).toHaveLength(2);
     expect(top.arrow.behind?.to).toBeGreaterThanOrEqual(1);
-    expect(dotted(top.arrow, 0)).toEqual([]);
-    const run = mmInPictureUnits(TUCK_HEAD_RUN_MM);
-    const [[start, end]] = dotted(top.arrow, run) as [[number, number]];
+    expect(
+      Math.min(...top.kept.pocket!.map((ring) => distanceToRing(top.kept.to, ring)))
+    ).toBeGreaterThan(mmInPictureUnits(5));
+    const { from, to } = top.arrow;
+    // From the top edge, straight down to where the fold lands that point: in a pocket.
+    expect(from[1]).toBeCloseTo(0, 6);
+    expect(to[0]).toBeCloseTo(from[0], 6);
+    const pocket = top.arrow.pocket!.find((ring) => ringContains(ring, to, 1e-6))!;
+    expect(pocket).toBeDefined();
+    // Its head two millimetres in, at least, from where its way passes under the flap's tip.
+    const way = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    for (const back of [mmInPictureUnits(1), mmInPictureUnits(2)]) {
+      const point: [number, number] = [
+        to[0] + ((from[0] - to[0]) * back) / way,
+        to[1] + ((from[1] - to[1]) * back) / way,
+      ];
+      expect(ringContains(pocket, point, 1e-6)).toBe(true);
+    }
+    // Dotted from the pocket's edge to its head, and by its head's run, which starts farther back.
+    const [over] = dotted(top.arrow, 0) as [[number, number]];
+    expect(over[1]).toBe(1);
+    const under = pointAlong(drawnArrowPolyline(top.arrow, INK_UNITS), over[0]);
+    expect(distanceToRing(under, pocket)).toBeLessThan(1e-6);
+    const [[start, end], ...more] = dotted(top.arrow, INK_UNITS) as [[number, number]];
+    expect(more).toEqual([]);
     expect(end).toBe(1);
+    expect(start).toBeLessThan(over[0]);
     expect(start).toBeGreaterThan(0.5);
+
+    // The top-left corner folded in along a line of its own, under the left flap: it lands in its pocket, so its
+    // arrow is the one it always was, from the corner.
+    const lands = arrowOf({
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0.069, 0.65],
+          [0.769, 0.788],
+        ],
+      },
+      moving: [0.02, 0.98],
+      seed: all,
+      landing: { kind: 'against', targets: [[0.05, 0.05]] },
+    });
+    expect(lands.arrow.pocket).toHaveLength(1);
+    expect(apart(lands.arrow.from, onSquare(0, 1))).toBeLessThan(1e-6);
+    expect(ringContains(lands.arrow.pocket![0]!, lands.arrow.to, 1e-6)).toBe(true);
+    expect(lands.arrow).toEqual({ ...lands.kept, id: lands.arrow.id });
 
     // The top-left corner onto a point inside the left flap's: its way there dotted from the flap's edge, which
     // stays — the corner's own paper, folded over with it, makes no pocket.
@@ -858,6 +907,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(inside).toHaveLength(1);
     expect(inside[0]![1]).toBe(1);
     expect(inside[0]![0]).toBeGreaterThan(0.7);
+    expect(corner.arrow).toEqual({ ...corner.kept, id: corner.arrow.id });
     // Where the stretch starts, the arrow is on the edge of the left flap's pocket.
     const line = drawnArrowPolyline(corner.arrow, INK_UNITS);
     const edgeAt = pointAlong(line, inside[0]![0]);

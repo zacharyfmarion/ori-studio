@@ -195,12 +195,37 @@ rule below disagrees with one above, this one holds.
     the moved flap, the flap's own layers never counted, joined into outlines
     and placed in the picture (`foldTuckPocket.ts`). The arrow stores it as
     `pocket`, and the painter dots the drawn arrow wherever it runs over those
-    outlines (`tuckHiddenStretches`). Its last 6 mm, at most half of it, are
-    always dotted, so the head goes in even where the grip lands on the
-    pocket's edge or beside it, as when the tip lands on a point and only the
-    flap's sides go under. A mountain tuck drawn as an edge hook or a tip loop
-    keeps that look, and an arrow with no pocket draws as it did. The pocket
-    is dropped once the Behind count at the arrow's tip is set by hand.
+    outlines (`tuckHiddenStretches`). Where its head lands in the pocket or
+    within 1 mm of its rim, its last 6 mm, at most half of it, are dotted too,
+    so the head goes in even where the grip lands on the pocket's edge, as
+    when the tip lands on a point and only the flap's sides go under. A head
+    that lands farther off has no such run, which would dot open paper. Two
+    dotted stretches of one arrow nearer than 1.5 mm as printed are drawn as
+    one, so a short arrow is not dotted, solid for a millimetre, then dotted
+    again. A mountain tuck drawn as an edge hook or a tip loop keeps that
+    look, and an arrow with no pocket draws as it did. The pocket is dropped
+    once the Behind count at the arrow's tip is set by hand.
+  - As built, a tuck's arrow ends in its pocket. Where a plain fold's arrow,
+    from the corner that travels farthest or the engine's grip, would land its
+    head more than 1 mm outside its pocket, it runs instead from the paper of
+    the flap that goes in (`foldTuckTail.ts`): the flap as the picture draws
+    it, each stack's top face cut by the fold line (`tuckFlap` on the mark
+    plan's action). Its tail is the corner of that paper that travels
+    farthest among those that go in, and failing one a point on its edges (of
+    the points that travel as far, the middle of the longest stretch), so a
+    loop still starts on an edge. A point goes in when the fold lands it in
+    the pocket and the last 2 mm of the straight way there lie inside the
+    pocket, off its rim. A corner of the flap's outline lands on the
+    pocket's rim, the pocket being part of the landed flap, so the 2 mm are
+    how far in the head lands from where its way goes under the paper over
+    the pocket, measured as the import measures, a millimetre of a picture
+    50 mm across. A way along the pocket's rim, as from an edge square to the
+    fold line, never goes under that paper and does not count. Where nothing
+    of the flap as drawn goes in, because the paper that goes in is hidden
+    under other paper in the step's picture, the arrow stays, and keeps no
+    head run. Mirrored and turned runs carry the flap through the same turn
+    as the pocket (`foldRunCapture.ts`), and a moved arrow keeps the facts
+    the turned-copy check reads.
 - **Turned repeats keep their turn.** Three or more arrows of one step that are
   one arrow turned about a point, such as four corners folded to the middle,
   bow the same way round, a pinwheel. Only two arrows that mirror each other,
@@ -257,4 +282,5 @@ Round 2:
 - [x] Tucks: dotted from the pocket's edge, the head always going in
 - [x] Turned repeats keep their turn
 - [x] A turn one arrow short is completed: the odd arrow drawn as its neighbour's, turned
+- [x] Tucks end in their pocket: the head run only at the pocket; an arrow that lands off it runs from the flap's paper that goes in; near dotted stretches join
 - [ ] Before/after diagrams over the external corpus (round 2)

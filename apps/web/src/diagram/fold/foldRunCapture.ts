@@ -47,6 +47,7 @@ import {
   type FoldMovingPaper,
   type FoldStepAction,
   type FoldStepTails,
+  type FoldTuckFlap,
 } from './foldStepMarkPlan';
 import { isMergeableStep, runMergeRelation, type FoldMergeStep } from './foldStepMerge';
 import { sharedFoldMergeCache } from './foldStepMergeSession';
@@ -116,6 +117,17 @@ export function actionSeenIn(
       ...(seenBack ? { back: rings(seenBack) } : {}),
     };
   };
+  const flap = ({ corners, edges }: FoldTuckFlap): FoldTuckFlap => ({
+    corners: corners.map(at),
+    edges: edges.map(([a, b]) => [at(a), at(b)] as const),
+  });
+  const flaps = ({ front, back }: NonNullable<FoldStepAction['tuckFlap']>) => {
+    const [seenFront, seenBack] = over ? [back, front] : [front, back];
+    return {
+      ...(seenFront ? { front: flap(seenFront) } : {}),
+      ...(seenBack ? { back: flap(seenBack) } : {}),
+    };
+  };
   const pair = ([a, b]: readonly [FoldArrowTails, FoldArrowTails]) => [tails(a), tails(b)] as const;
   const stepTails = (each: FoldStepTails): FoldStepTails => ({
     ...(each.grip ? { grip: tails(each.grip) } : {}),
@@ -178,6 +190,7 @@ export function actionSeenIn(
           },
         }
       : {}),
+    ...(action.tuckFlap ? { tuckFlap: flaps(action.tuckFlap) } : {}),
   };
 }
 
