@@ -101,7 +101,7 @@ import type {
   FoldStepAction,
   FoldTipAcross,
 } from './foldStepMarkPlan';
-import { landsOffThePocket, tuckTail, type TuckTail } from './foldTuckTail';
+import { keepsMostOfItsLength, landsOffThePocket, tuckTail, type TuckTail } from './foldTuckTail';
 
 /** Pattern units per Fold sheet unit: a Fold sheet the size Edit draws its paper. */
 export const PATTERN_PER_SHEET_UNIT = ORIEDITA_PAPER_SIZE;
@@ -409,8 +409,9 @@ function shadeOn(
 /**
  * The step's marks on the flat picture `captured` is: each of `actions`' —
  * one step's, or a run's every step's — in turn ({@link actionMarks}), or
- * with a Repeat's callout its own first. A turn of folds one arrow short is
- * completed ({@link completedTurns}). Then every fold arrow among them
+ * with a Repeat's callout its own first. A turn of folds whose arrows the
+ * engine's grips do not all turn — one arrow short, or two mirrored pairs —
+ * is completed ({@link completedTurns}). Then every fold arrow among them
  * laid as diagrams draw it, against all the rest (`foldArrowLooks.ts`):
  * hooked or not, on its side, a mountain fold's round the free edge of the
  * paper it moves, a rabbit ear's stopped short where two heads land on one
@@ -605,20 +606,23 @@ function arrowCorner(
 
 /**
  * Where a tuck's arrow runs from instead, as the side the picture shows sees
- * its flap (`foldTuckTail.ts`): only where the arrow it would draw, its head
- * at `head`, lands off its `pocket`, and some of the flap as drawn goes in.
- * Null otherwise: the arrow is drawn as it would be.
+ * its flap (`foldTuckTail.ts`): only where the arrow it would draw, `own`,
+ * lands its head off its `pocket`, and some of the flap as drawn goes in.
+ * Null otherwise: the arrow is drawn as it would be, a tuck's. `'stub'` where
+ * the arrow from the paper that goes in would not keep most of the length of
+ * `own` (`keepsMostOfItsLength`): the fold's own arrow stays, drawn as any
+ * fold's, with no pocket.
  */
 function tuckedTail(
   action: FoldStepAction,
   seen: 'front' | 'back',
   pocket: readonly (readonly PicturePoint[])[],
-  head: PicturePoint,
+  own: readonly [PicturePoint, PicturePoint],
   toPicture: StepPlace['toPicture']
-): TuckTail | null {
+): TuckTail | 'stub' | null {
   const flap = action.tuckFlap?.[seen];
-  if (!flap || !action.line || !landsOffThePocket(head, pocket)) return null;
-  return tuckTail(
+  if (!flap || !action.line || !landsOffThePocket(own[1], pocket)) return null;
+  const tail = tuckTail(
     {
       corners: flap.corners.map(toPicture),
       edges: flap.edges.map(([a, b]) => [toPicture(a), toPicture(b)] as const),
@@ -626,6 +630,8 @@ function tuckedTail(
     [toPicture(action.line[0]), toPicture(action.line[1])],
     pocket
   );
+  if (!tail) return null;
+  return keepsMostOfItsLength(tail, own) ? tail : 'stub';
 }
 
 /** The arrow a fold's grip draws, as the side the picture shows sees the fold. */
@@ -782,19 +788,28 @@ function turnedFacts(
 }
 
 /**
- * A turn one arrow short, completed (`foldArrowLooks.ts`, rule 3): where
- * {@link FEWEST_TURNED} or more of a step's plain folds are one fold turned
- * about a point by equal steps — each one's line and the paper it moves
- * ({@link foldOnto}) turned onto the next one's — and all their arrows but
- * one are turned copies of one another, as rule 3 tells them
- * (`turnsOnto`), that one is drawn as the turned copy of its neighbour's
- * arrow: its tail, its head, the side it was laid with, and what its look is
- * decided by. The engine's grips, which a corner the folds share falls back
- * to ({@link sharedCorners}), can turn three flaps of four one way and mirror
- * the fourth. Only where the copy is true to its own fold: its tail on the
- * paper that fold moves as the picture shows it, its head where the fold
- * lands that point, its mirror image in the line; otherwise it is left as it
- * is. The looks then lay the turn's arrows on one side, as every turn's.
+ * A turn whose arrows the engine's grips do not all turn, completed
+ * (`foldArrowLooks.ts`, rule 3): where {@link FEWEST_TURNED} or more of a
+ * step's plain folds are one fold turned about a point by equal steps — each
+ * one's line and the paper it moves ({@link foldOnto}) turned onto the next
+ * one's — but their arrows are not all turned copies of one another, as rule
+ * 3 tells them (`turnsOnto`). The engine's grips, which a corner the folds
+ * share falls back to ({@link sharedCorners}), can turn three flaps of four one
+ * way and mirror the fourth, or turn two and mirror the other two. Some arrows
+ * are then drawn as turned copies of another — its tail, its head, the side it
+ * was laid with, and what its look is decided by ({@link offTheTurn}):
+ *
+ * - a turn one arrow short, every arrow but one turned copies of one another:
+ *   that one, as its neighbour's;
+ * - a turn split evenly in two, two mirrored pairs of four: the half the
+ *   step's first fold is not in, as that fold's arrow, as rule 3 lays a turn
+ *   tied between two sides on its first arrow's.
+ *
+ * Only where every copy is true to its own fold: its tail on the paper that
+ * fold moves as the picture shows it, its head where the fold lands that
+ * point, its mirror image in the line; otherwise the turn is left as it is.
+ * The looks then lay the turn's arrows on one side, as every turn's: one
+ * pinwheel.
  */
 function completedTurns(
   marks: readonly KnownDiagramAnnotation[],
@@ -837,38 +852,71 @@ function completedTurns(
     const by = (steps: number): Turn => ({ angle: turn.angle * steps, centre: turn.centre });
     const lays = (n: number, m: number) =>
       turnsOnto(markOf(chain[n]!), markOf(chain[m]!), by(m - n));
-    // The one arrow off the turn the others keep.
-    const odd = chain.flatMap((_, o) => {
-      const others = chain.flatMap((__, n) => (n === o ? [] : [n]));
-      return others.every((n) => lays(others[0]!, n)) && !lays(others[0]!, o) ? [o] : [];
+    // The step's first fold: of the chain's, the one whose arrow the step laid first.
+    const first = chain.indexOf(Math.min(...chain));
+    // Each copy, the n-th of the chain drawn as the s-th's turned: where it lands, and true to its own fold.
+    const copies = offTheTurn(chain.length, lays, first).map(([n, s]) => {
+      const copy = by(n - s);
+      const source = markOf(chain[s]!);
+      const [tail, head] = [turnedBy(source.from, copy), turnedBy(source.to, copy)];
+      const fold = foldOf(chain[n]!);
+      const lands = distance(head, mirrored(tail, fold.line)) <= TURNED;
+      const onItsPaper = onThePaper(fold.paper, tail);
+      return lands && onItsPaper ? { n, s, copy, source, tail, head, fold } : null;
     });
-    if (odd.length !== 1) continue;
-    const o = odd[0]!;
-    const neighbour = o > 0 ? o - 1 : 1;
-    const copy = by(o - neighbour);
-    const source = markOf(chain[neighbour]!);
-    const [tail, head] = [turnedBy(source.from, copy), turnedBy(source.to, copy)];
-    const fold = foldOf(chain[o]!);
-    // True to its own fold, or left as it is.
-    if (!onThePaper(fold.paper, tail) || distance(head, mirrored(tail, fold.line)) > TURNED) {
-      continue;
+    // Every copy true to its own fold, or the turn left as it is.
+    if (copies.length === 0 || copies.some((each) => each === null)) continue;
+    for (const each of copies) {
+      const { n, s, copy, source, tail, head, fold } = each!;
+      const { index } = out.arrows[chain[n]!]!;
+      const { behind: _own, ...mark } = out.marks[index]!;
+      out.marks[index] = {
+        ...mark,
+        from: tail,
+        to: head,
+        ...(source.bend !== undefined ? { bend: source.bend } : {}),
+        ...(source.behind ? { behind: { ...source.behind } } : {}),
+      };
+      out.arrows[chain[n]!] = { index, fold, ...turnedFacts(out.arrows[chain[s]!]!, copy) };
     }
-    const { index } = out.arrows[chain[o]!]!;
-    const { behind: _own, ...mark } = out.marks[index]!;
-    out.marks[index] = {
-      ...mark,
-      from: tail,
-      to: head,
-      ...(source.bend !== undefined ? { bend: source.bend } : {}),
-      ...(source.behind ? { behind: { ...source.behind } } : {}),
-    };
-    out.arrows[chain[o]!] = {
-      index,
-      fold,
-      ...turnedFacts(out.arrows[chain[neighbour]!]!, copy),
-    };
   }
   return out;
+}
+
+/**
+ * Which arrows of a turn of `length` folds ({@link completedTurns}) are drawn
+ * as another's turned copy, as places in its chain — `[n, s]`, the n-th as the
+ * s-th's — by which of them `lays` says are turned copies of one another:
+ *
+ * - none where all are, or where they split some other way;
+ * - a turn one arrow short: the one off the turn the others keep, as its
+ *   neighbour's — the one before it, or after it where it is first;
+ * - a turn split evenly in two: the half `first` is not in, each as `first`'s.
+ */
+export function offTheTurn(
+  length: number,
+  lays: (n: number, m: number) => boolean,
+  first: number
+): [number, number][] {
+  const places = Array.from({ length }, (_, n) => n);
+  const odd = places.filter((o) => {
+    const others = places.filter((n) => n !== o);
+    return others.every((n) => lays(others[0]!, n)) && !lays(others[0]!, o);
+  });
+  if (odd.length === 1) {
+    const o = odd[0]!;
+    return [[o, o > 0 ? o - 1 : 1]];
+  }
+  // In halves of turned copies, each by its first arrow.
+  const halves: number[][] = [];
+  for (const n of places) {
+    const own = halves.find((half) => lays(half[0]!, n));
+    if (own) own.push(n);
+    else halves.push([n]);
+  }
+  const [one, other] = halves;
+  if (halves.length !== 2 || !one || !other || one.length !== other.length) return [];
+  return (one.includes(first) ? other : one).map((n) => [n, first]);
 }
 
 /**
@@ -969,12 +1017,14 @@ function actionMarks(
       (back ? action.pocket?.back : action.pocket?.front) ?? [],
       toPicture
     );
-    // A tuck's arrow ends in its pocket: one that would land off it runs from the flap's paper that goes in. A
-    // mountain arrow hooked round its free edge, or looped over its tip, keeps its look, which goes behind already.
-    const tucked =
+    // A tuck's arrow ends in its pocket: one that would land off it runs from the flap's paper that goes in, where
+    // that keeps most of its length, and stays a plain fold's otherwise. A mountain arrow hooked round its free
+    // edge, or looped over its tip, keeps its look, which goes behind already.
+    const into =
       pocket && !free && kind !== 'fold-unfold-arrow'
-        ? tuckedTail(action, seen, pocket, toPicture(grip.image), toPicture)
+        ? tuckedTail(action, seen, pocket, [toPicture(grip.at), toPicture(grip.image)], toPicture)
         : null;
+    const tucked = into === 'stub' ? null : into;
     const { at, image } = grip;
     // The paper of the flap the tail is on is in front, and the paper over the pocket over the head.
     const [over, overImage] = tucked ? [0, 1] : [grip.hidden_at, grip.hidden_image];
@@ -993,7 +1043,7 @@ function actionMarks(
       ...(from > 0 || to > 0
         ? { behind: { ...(from > 0 ? { from } : {}), ...(to > 0 ? { to } : {}) } }
         : {}),
-      ...(pocket ? { pocket } : {}),
+      ...(pocket && into !== 'stub' ? { pocket } : {}),
     });
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;

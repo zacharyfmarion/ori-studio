@@ -27,6 +27,7 @@ import { valleyHookCubic } from '../../lib/stepDiagram/hookedArrowGeometry';
 import {
   foldScenePattern,
   foldStepPicture,
+  offTheTurn,
   PATTERN_PER_SHEET_UNIT,
   type FoldStepPictureInput,
 } from './foldStepPicture';
@@ -784,7 +785,7 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     expect(apart).toBeLessThanOrEqual(mmInPictureUnits(1.2) + 1e-12);
   });
 
-  describe('a turn one arrow short', () => {
+  describe('a turn of folds whose grips the engine does not all turn', () => {
     type SheetPoint = { x: number; y: number };
     /** A quarter turn of the square about its middle, `k` times. */
     const turned = ({ x, y }: SheetPoint, k: number): SheetPoint =>
@@ -871,6 +872,126 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
       const arrows = step([...folds, covered]);
       near(arrows[3]!.from, onSquare(0.15, 0.05));
       near(arrows[3]!.to, onSquare(0.45, 0.35));
+    });
+
+    /** A grip's mirror image across its own corner's flap, the line from its corner through the middle. */
+    const acrossFlap = ({ x, y }: SheetPoint, k: number): SheetPoint =>
+      k % 2 === 0 ? { x: 1 - y, y: 1 - x } : { x: y, y: x };
+    /** Two mirrored pairs: the first two grips `GRIP` turned and the other two the mirror images of theirs, or the other way round. */
+    const pairs = (firstTurned: boolean) =>
+      [0, 1, 2, 3].map((k) => {
+        const turnedGrip = k < 2 ? firstTurned : !firstTurned;
+        return cornerIn(k, turnedGrip ? turned(GRIP, k) : acrossFlap(turned(GRIP, k), k));
+      });
+
+    it('draws two mirrored pairs of one turn as one pinwheel: the pair the first fold is not in as its arrow turned', () => {
+      const arrows = step(pairs(true));
+      expect(arrows).toHaveLength(4);
+      // Every tail the first's turned, the first pair's where they were; each head where its own fold lands it.
+      for (const [k, arrow] of arrows.entries()) {
+        const at = turned(GRIP, k);
+        near(arrow.from, onSquare(at.x, at.y));
+      }
+      near(arrows[2]!.to, onSquare(0.45, 0.65));
+      near(arrows[3]!.to, onSquare(0.35, 0.45));
+      expect(new Set(arrows.map((arrow) => Math.sign(arrow.bend!))).size).toBe(1);
+      // The first fold's pair mirrored instead: the other pair is drawn as that, the other pinwheel.
+      const mirrored = step(pairs(false));
+      for (const [k, arrow] of mirrored.entries()) {
+        const at = acrossFlap(turned(GRIP, k), k);
+        near(arrow.from, onSquare(at.x, at.y));
+      }
+      expect(new Set(mirrored.map((arrow) => Math.sign(arrow.bend!))).size).toBe(1);
+      expect(Math.sign(mirrored[0]!.bend!)).toBe(-Math.sign(arrows[0]!.bend!));
+    });
+
+    it('redraws, of a turn’s arrows sorted into halves of turned copies, only one off it or an even half', () => {
+      /** Arrows in the halves `of` names: turned copies of one another where in one half. */
+      const halves =
+        (...of: number[]) =>
+        (n: number, m: number) =>
+          of[n] === of[m];
+      // All turned copies, or split some other way: none.
+      expect(offTheTurn(4, halves(0, 0, 0, 0), 0)).toEqual([]);
+      expect(offTheTurn(6, halves(0, 0, 0, 0, 1, 1), 0)).toEqual([]);
+      expect(offTheTurn(6, halves(0, 0, 1, 1, 2, 2), 0)).toEqual([]);
+      // One arrow short: that one, as the one before it, or after it where it is first.
+      expect(offTheTurn(4, halves(0, 0, 0, 1), 0)).toEqual([[3, 2]]);
+      expect(offTheTurn(4, halves(1, 0, 0, 0), 0)).toEqual([[0, 1]]);
+      // Split evenly: the half the first fold is not in, as the first fold's.
+      expect(offTheTurn(4, halves(0, 0, 1, 1), 0)).toEqual([
+        [2, 0],
+        [3, 0],
+      ]);
+      expect(offTheTurn(4, halves(0, 0, 1, 1), 3)).toEqual([
+        [0, 3],
+        [1, 3],
+      ]);
+    });
+
+    it('leaves two mirrored pairs as they are where a copy’s tail is off the paper its fold moves', () => {
+      const tip = (k: number) =>
+        [
+          { x: 0.9, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 0.1 },
+        ].map((point) => turned(point, k));
+      const hidden = pairs(true).map((fold, k) => ({ ...fold, movingPaper: { front: [tip(k)] } }));
+      const arrows = step(hidden);
+      for (const [k, arrow] of arrows.entries()) {
+        const at = k < 2 ? turned(GRIP, k) : acrossFlap(turned(GRIP, k), k);
+        near(arrow.from, onSquare(at.x, at.y));
+      }
+    });
+  });
+
+  describe('a tuck’s arrow run into its pocket', () => {
+    /**
+     * The square's top half folded down along y = 0.5 and tucked: the engine's grip, from (0.5, 0.9) to
+     * (0.5, 0.1), lands off its pocket, a box under paper that stays, x 0.1 to 0.3 from `low` to `low` + 0.1;
+     * of the flap as drawn, only its corner `corner` goes in.
+     */
+    function tuck(low: number, corner: { x: number; y: number }): FoldStepAction {
+      const [from, to] = [
+        { x: 0, y: 0.5 },
+        { x: 1, y: 0.5 },
+      ];
+      const box = [
+        { x: 0.1, y: low },
+        { x: 0.3, y: low },
+        { x: 0.3, y: low + 0.1 },
+        { x: 0.1, y: low + 0.1 },
+      ];
+      return {
+        kind: 'fold',
+        direction: 'valley',
+        line: [from, to],
+        spans: [{ from, to, hidden: false }],
+        moving: [0],
+        grip: { at: { x: 0.5, y: 0.9 }, image: { x: 0.5, y: 0.1 }, hidden_at: 0, hidden_image: 0 },
+        pocket: { front: [box], back: [] },
+        tuckFlap: { front: { corners: [corner], edges: [] } },
+      };
+    }
+    const arrowOf = (action: FoldStepAction) =>
+      arrowsOf(foldStepPicture(input('before', action), FLAT, sequentialIds()).marks)[0]!;
+
+    it('runs from the paper that goes in where that keeps most of the length of the fold’s own arrow', () => {
+      // From near the top: 0.7 of the grip's 0.8, dotted into the pocket, its tip behind.
+      const arrow = arrowOf(tuck(0.1, { x: 0.2, y: 0.85 }));
+      near(arrow.from, onSquare(0.2, 0.85));
+      near(arrow.to, onSquare(0.2, 0.15));
+      expect(arrow.pocket).toHaveLength(1);
+      expect(arrow.behind?.to).toBeGreaterThanOrEqual(1);
+    });
+
+    it('keeps the fold’s own arrow, solid, where only a sliver by the fold line goes in: a stub', () => {
+      // From just above the line: 0.2 of 0.8. The grip's arrow stays, drawn as any fold's: no pocket to dot.
+      const arrow = arrowOf(tuck(0.35, { x: 0.2, y: 0.6 }));
+      near(arrow.from, onSquare(0.5, 0.9));
+      near(arrow.to, onSquare(0.5, 0.1));
+      expect(arrow.pocket).toBeUndefined();
+      expect(arrow.behind).toBeUndefined();
     });
   });
 
