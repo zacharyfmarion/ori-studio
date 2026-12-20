@@ -317,10 +317,19 @@ export interface FoldFreeEdge {
    * edge: the tip, where the fold lands it, and the layers over it at each
    * ({@link tipGrip}). Its arrow stands a U across the tip (`across`) where
    * the tip lands behind the paper that stays still, and loops over it to
-   * where it lands where it lands clear of that paper (`landsOff`). Only
-   * where the state the step lands is known.
+   * where it lands where it lands clear of that paper (`landsOff`). Where the
+   * walk leaves across an edge instead, the corner of that paper that travels
+   * farthest, where it is the far end of the paper the fold moves
+   * (`farthest`). Only where the state the step lands is known.
    */
   tip?: FoldGrip;
+  /**
+   * Beside `tip`: it is the corner of the paper that moves that travels
+   * farthest, short of which the walk from the middle of the fold leaves
+   * across an edge (`farthestTip`). Its arrow takes it only as the U standing
+   * on it, and otherwise hooks round the edge (`foldStepPicture.ts`).
+   */
+  farthest?: true;
   /** Beside `tip`, where its edges can be read: what the U standing across the tip is placed by. */
   across?: FoldTipAcross;
   /**
@@ -337,7 +346,12 @@ export interface FoldFreeEdge {
  * square to the fold line. In the scene frame.
  */
 export interface FoldTipAcross {
-  /** Where the walk out to the tip starts: the middle of the fold's whole stretch over the paper that moves. */
+  /**
+   * Where the walk out to the tip starts, so that it runs square to the fold
+   * line: the middle of the fold's whole stretch over the paper that moves,
+   * where the walk from there finds the tip; the tip's foot on the fold line,
+   * where it is the corner that travels farthest (`FoldFreeEdge.farthest`).
+   */
   from: Point;
   /** The two edges of the paper that moves that meet at the tip, each from the tip to where it stops running straight. */
   sides: readonly [Point, Point];
@@ -1083,8 +1097,13 @@ function foldsMuchOfABareSheet(action: FoldStepAction, parent: FoldScene): boole
  * walk to it starts, and its two edges ({@link cornerEdges}) — and where the
  * fold lands it off the paper that stays still, the nearest point of that
  * paper ({@link nearestStillPaper}). A corner under paper that stays still
- * is no tip: the arrow keeps to the edge its grip's walk finds. Null when the
- * grip is on the line, or neither side's walk finds an edge.
+ * is no tip: the arrow keeps to the edge its grip's walk finds. Where that
+ * walk leaves the paper across an edge instead, short of the corner of it
+ * that travels farthest, that corner is the tip — said so (`farthest`) —
+ * where it is the far end of the paper the fold moves ({@link farthestTip}),
+ * the walk to it starting from its foot on the fold line: its arrow takes it
+ * only as the U standing on it (`foldStepPicture.ts`). Null when the grip is
+ * on the line, or neither side's walk finds an edge.
  */
 function freeEdgesOf(
   action: FoldStepAction,
@@ -1101,26 +1120,33 @@ function freeEdgesOf(
   const walk = { from: along(grip.at, out, -Math.abs(offset)), out, grip: Math.abs(offset) };
   const lineWay = unit(sub(line[1], line[0]));
   const moving = new Set(action.moving);
+  const keep = Math.sign(offset);
   const seen = (side: 'front' | 'back'): FoldFreeEdge | null => {
     const cells = movingCells(parent, moving, side);
     const seenCells = cells.filter((cell) => cell.seen);
     const found = freeEdgeSeen(seenCells, walk);
     if (!found) return null;
     const { corner: _corner, ...edge } = found;
-    const middle = lineWay ? middleOfTheFold(cells, walk.from, lineWay) : null;
-    const atTheTip = middle ? freeEdgeSeen(cells, { from: middle, out, grip: 0 }) : null;
-    const corner = atTheTip?.corner?.seen ? atTheTip.corner.face : null;
-    const tip =
-      atTheTip && corner !== null && states && cornerAngle(seenCells, atTheTip.at) <= WIDEST_TIP
-        ? tipGrip(states, { moving, side }, corner, atTheTip.at)
+    const stretch = lineWay ? stretchOfTheFold(cells, walk.from, lineWay) : null;
+    const atTheTip = stretch ? freeEdgeSeen(cells, { from: stretch.middle, out, grip: 0 }) : null;
+    if (!states || !lineWay || !stretch || !atTheTip) return edge;
+    const corner = atTheTip.corner?.seen ? atTheTip.corner.face : null;
+    // Out from the middle of the fold to a tip; or across an edge, short of the corner that travels farthest.
+    const walked =
+      corner !== null && cornerAngle(seenCells, atTheTip.at) <= WIDEST_TIP
+        ? { face: corner, at: atTheTip.at, from: stretch.middle }
         : null;
-    if (!tip || !states || !atTheTip || !middle) return edge;
-    const sides = cornerEdges(seenCells, atTheTip.at);
+    const farthest = walked ? null : farthestTip(seenCells, { fold, keep, way: lineWay, stretch });
+    const { face, at, from } = walked ?? farthest ?? {};
+    const tip = face !== undefined && at ? tipGrip(states, { moving, side }, face, at) : null;
+    if (!tip || !at || !from) return edge;
+    const sides = cornerEdges(seenCells, at);
     const landsOff = nearestStillPaper(states, fold, tip.image);
     return {
       ...edge,
       tip,
-      ...(sides ? { across: { from: middle, sides } } : {}),
+      ...(farthest ? { farthest: true as const } : {}),
+      ...(sides ? { across: { from, sides } } : {}),
       ...(landsOff ? { landsOff } : {}),
     };
   };
@@ -1128,6 +1154,44 @@ function freeEdgesOf(
   const back = seen('back');
   if (!front && !back) return null;
   return { ...(front ? { front } : {}), ...(back ? { back } : {}) };
+}
+
+/**
+ * The tip of the paper that moves, as a side sees it — its cells
+ * `seenCells` — where the walk out from the middle of the fold's stretch
+ * leaves that paper across an edge: the corner of it that travels farthest
+ * from the fold line, on the side `keep` says, one clear corner as a valley
+ * arrow's is ({@link farthestOf}), no wider than {@link WIDEST_TIP}, whose
+ * foot on the fold line lies within the fold's stretch over that paper —
+ * `stretch`, along `way` — short of its ends. The far end of the paper the
+ * fold moves: a U standing on it runs the longest way that paper travels, its
+ * middle square to the fold line across the line itself (owner, 2026-12-20).
+ * The corner, the face the side sees there, and its foot, where the walk out
+ * to it starts. Null where the paper that travels farthest is a whole edge —
+ * a long straight edge folded behind, whose arrow hooks round it — or two
+ * corners apart, or the corner is wider, or its foot is past an end of the
+ * fold or on one: a corner the fold swings round the end of its line, or
+ * whose edge runs square to it from there.
+ */
+function farthestTip(
+  seenCells: readonly MovingCell[],
+  {
+    fold,
+    keep,
+    way,
+    stretch,
+  }: {
+    fold: NonNullable<ReturnType<typeof lineThrough>>;
+    keep: number;
+    way: Point;
+    stretch: FoldStretch;
+  }
+): { face: number; at: Point; from: Point } | null {
+  const corner = farthestOf(seenCells, (at) => keep * sideOf(fold, at));
+  if (!corner || corner.wholeEdge || cornerAngle(seenCells, corner.at) > WIDEST_TIP) return null;
+  const foot = along(corner.at, { x: fold.n[0], y: fold.n[1] }, -sideOf(fold, corner.at));
+  if (!(Math.abs(dot(sub(foot, stretch.middle), way)) < stretch.half - EPSILON)) return null;
+  return { face: corner.face, at: corner.at, from: foot };
 }
 
 /**
@@ -1277,16 +1341,22 @@ function cornerEdges(
   return one > EPSILON && two > EPSILON ? [along(at, first, one), along(at, second, two)] : null;
 }
 
+/** A stretch of a fold line: its middle, and how far it runs either side of it, in sheet units. */
+interface FoldStretch {
+  middle: Point;
+  half: number;
+}
+
 /**
- * The middle of the stretch of the fold line, through `foot` the way `way`
- * runs, that runs over the paper that moves — its cells `movingPaper` — and
- * holds `foot`. Null where none does.
+ * The stretch of the fold line, through `foot` the way `way` runs, that runs
+ * over the paper that moves — its cells `movingPaper` — and holds `foot`.
+ * Null where none does.
  */
-function middleOfTheFold(
+function stretchOfTheFold(
   movingPaper: readonly MovingCell[],
   foot: Point,
   way: Point
-): Point | null {
+): FoldStretch | null {
   const spans = movingPaper
     .flatMap(({ polygon }) => {
       const span = clippedAlong(polygon, foot, way);
@@ -1300,7 +1370,9 @@ function middleOfTheFold(
     else runs.push([lo, hi]);
   }
   const run = runs.find(([lo, hi]) => lo <= JOINED && hi >= -JOINED);
-  return run ? along(foot, way, (run[0] + run[1]) / 2) : null;
+  return run
+    ? { middle: along(foot, way, (run[0] + run[1]) / 2), half: (run[1] - run[0]) / 2 }
+    : null;
 }
 
 /** A scene point on a face, as the sheet point it is: through the face's own placing. */

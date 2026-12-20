@@ -1454,6 +1454,87 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(apart(loop!.to, onSquare(0, 0))).toBeLessThan(mmInPictureUnits(1));
   });
 
+  it('stands a mountain fold’s U on the corner that travels farthest where the walk from the middle of the fold leaves the paper across an edge short of it, and keeps a long edge’s hook', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const drawn = (
+      through: readonly [readonly [number, number], readonly [number, number]],
+      moving: readonly [number, number]
+    ) => {
+      const op: FoldOp = { kind: 'mountain', line: { via: 'free', through }, moving, seed: all };
+      const step = stepOf(calls, sheet, op);
+      const action = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+      const { marks } = foldStepPicture(
+        {
+          shown: step.parent,
+          own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
+          moment: 'before',
+          action,
+        },
+        FOLD_PULL_RENDER
+      );
+      const front = action.freeEdges!.grip!.front!;
+      return { step, front, arrows: marks.filter((mark) => mark.kind === 'mountain-arrow') };
+    };
+    const middleOf = ({ from, to }: KnownDiagramAnnotation): [number, number] => [
+      (from[0] + to[0]) / 2,
+      (from[1] + to[1]) / 2,
+    ];
+
+    // The top-right corner folded behind along the line through (0.4, 1) and (1, 0.6). The walk out from the
+    // middle of the fold, (0.7, 0.8), leaves the top edge at (5/6, 1), short of the corner, a right angle and the
+    // one point of the paper that travels farthest: the tip, the walk out to it starting from its foot on the fold
+    // line. The fold lands it on the paper that stays, and the U stands on it.
+    const corner = drawn(
+      [
+        [0.4, 1],
+        [1, 0.6],
+      ],
+      [0.95, 0.95]
+    );
+    expect(corner.front.farthest).toBe(true);
+    closeTo(corner.front.tip!.at, ...pointOf(at(corner.step.parent, 1, 1)));
+    closeTo(corner.front.tip!.image, ...pointOf(at(corner.step.parent, 8.2 / 13, 5.8 / 13)));
+    closeTo(corner.front.across!.from, ...pointOf(at(corner.step.parent, 10.6 / 13, 9.4 / 13)));
+    expect(corner.front.landsOff).toBeUndefined();
+    expect(corner.arrows).toHaveLength(1);
+    expect(corner.arrows[0]).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+    expect(apart(corner.arrows[0]!.standsOn!, onSquare(1, 1))).toBeLessThan(1e-9);
+
+    // The top strip folded behind along y 0.7: its edge travels as far all along it, no corner farther. The arrow
+    // hooks round the edge where the grip's walk leaves it, at its middle.
+    const strip = drawn(
+      [
+        [0, 0.7],
+        [1, 0.7],
+      ],
+      [0.5, 0.95]
+    );
+    expect(strip.front.tip).toBeUndefined();
+    expect(strip.front.farthest).toBeUndefined();
+    expect(strip.arrows).toHaveLength(1);
+    expect(strip.arrows[0]).toMatchObject({ hook: true, behind: { to: 1 } });
+    expect(strip.arrows[0]!.standsOn).toBeUndefined();
+    expect(middleOf(strip.arrows[0]!)[0]).toBeCloseTo(0.5, 6);
+
+    // Along a line a degree off the edge, from (0, 0.7) to (1, 0.72): the top-left corner travels farthest, but
+    // the top edge runs nearly square to the walk out to it, too little way under it for a U to stand on. The arrow
+    // keeps the edge's hook, where the grip's walk leaves it.
+    const tilted = drawn(
+      [
+        [0, 0.7],
+        [1, 0.72],
+      ],
+      [0.5, 0.95]
+    );
+    expect(tilted.front.farthest).toBe(true);
+    closeTo(tilted.front.tip!.at, ...pointOf(at(tilted.step.parent, 0, 1)));
+    expect(tilted.arrows).toHaveLength(1);
+    expect(tilted.arrows[0]).toMatchObject({ hook: true, behind: { to: 1 } });
+    expect(tilted.arrows[0]!.standsOn).toBeUndefined();
+    expect(middleOf(tilted.arrows[0]!)[0]).toBeCloseTo(tilted.front.at.x, 2);
+  });
+
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER));
