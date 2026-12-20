@@ -7460,7 +7460,16 @@
     "panels:diagram.annotate.repeatHelp": "1e5ebc9dd97b",
     "panels:diagram.annotations.repeats": "92ee0233f013",
     "panels:diagram.annotations.repeatsHelp": "a801521a2cce",
-    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3"
+    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3",
+    "panels:diagram.annotations.behindDotted": "be454f3c8084",
+    "panels:diagram.annotations.behindHidden": "7e6fefff0f0a",
+    "panels:diagram.annotations.behindLook": "a2e92848319a",
+    "panels:diagram.annotations.behindLookHelp": "dc16894de103",
+    "panels:diagram.annotations.foldArrowArc": "7291b1b6320f",
+    "panels:diagram.annotations.foldArrowHook": "536ff5051d25",
+    "panels:diagram.annotations.foldArrowHookTooShort": "48f2d64ecc58",
+    "panels:diagram.annotations.foldArrowShape": "e0e492707f85",
+    "panels:diagram.annotations.foldArrowShapeHelp": "fe3f238d5d49"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -14923,7 +14932,16 @@
     "panels:diagram.annotate.repeatHelp": "1e5ebc9dd97b",
     "panels:diagram.annotations.repeats": "92ee0233f013",
     "panels:diagram.annotations.repeatsHelp": "a801521a2cce",
-    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3"
+    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3",
+    "panels:diagram.annotations.behindDotted": "be454f3c8084",
+    "panels:diagram.annotations.behindHidden": "7e6fefff0f0a",
+    "panels:diagram.annotations.behindLook": "a2e92848319a",
+    "panels:diagram.annotations.behindLookHelp": "dc16894de103",
+    "panels:diagram.annotations.foldArrowArc": "7291b1b6320f",
+    "panels:diagram.annotations.foldArrowHook": "536ff5051d25",
+    "panels:diagram.annotations.foldArrowHookTooShort": "48f2d64ecc58",
+    "panels:diagram.annotations.foldArrowShape": "e0e492707f85",
+    "panels:diagram.annotations.foldArrowShapeHelp": "fe3f238d5d49"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22388,7 +22406,16 @@
     "panels:diagram.annotate.repeatHelp": "1e5ebc9dd97b",
     "panels:diagram.annotations.repeats": "92ee0233f013",
     "panels:diagram.annotations.repeatsHelp": "a801521a2cce",
-    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3"
+    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3",
+    "panels:diagram.annotations.behindDotted": "be454f3c8084",
+    "panels:diagram.annotations.behindHidden": "7e6fefff0f0a",
+    "panels:diagram.annotations.behindLook": "a2e92848319a",
+    "panels:diagram.annotations.behindLookHelp": "dc16894de103",
+    "panels:diagram.annotations.foldArrowArc": "7291b1b6320f",
+    "panels:diagram.annotations.foldArrowHook": "536ff5051d25",
+    "panels:diagram.annotations.foldArrowHookTooShort": "48f2d64ecc58",
+    "panels:diagram.annotations.foldArrowShape": "e0e492707f85",
+    "panels:diagram.annotations.foldArrowShapeHelp": "fe3f238d5d49"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29399,7 +29426,16 @@
     "panels:diagram.annotate.repeatHelp": "1e5ebc9dd97b",
     "panels:diagram.annotations.repeats": "92ee0233f013",
     "panels:diagram.annotations.repeatsHelp": "a801521a2cce",
-    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3"
+    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3",
+    "panels:diagram.annotations.behindDotted": "be454f3c8084",
+    "panels:diagram.annotations.behindHidden": "7e6fefff0f0a",
+    "panels:diagram.annotations.behindLook": "a2e92848319a",
+    "panels:diagram.annotations.behindLookHelp": "dc16894de103",
+    "panels:diagram.annotations.foldArrowArc": "7291b1b6320f",
+    "panels:diagram.annotations.foldArrowHook": "536ff5051d25",
+    "panels:diagram.annotations.foldArrowHookTooShort": "48f2d64ecc58",
+    "panels:diagram.annotations.foldArrowShape": "e0e492707f85",
+    "panels:diagram.annotations.foldArrowShapeHelp": "fe3f238d5d49"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36410,7 +36446,16 @@
     "panels:diagram.annotate.repeatHelp": "1e5ebc9dd97b",
     "panels:diagram.annotations.repeats": "92ee0233f013",
     "panels:diagram.annotations.repeatsHelp": "a801521a2cce",
-    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3"
+    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3",
+    "panels:diagram.annotations.behindDotted": "be454f3c8084",
+    "panels:diagram.annotations.behindHidden": "7e6fefff0f0a",
+    "panels:diagram.annotations.behindLook": "a2e92848319a",
+    "panels:diagram.annotations.behindLookHelp": "dc16894de103",
+    "panels:diagram.annotations.foldArrowArc": "7291b1b6320f",
+    "panels:diagram.annotations.foldArrowHook": "536ff5051d25",
+    "panels:diagram.annotations.foldArrowHookTooShort": "48f2d64ecc58",
+    "panels:diagram.annotations.foldArrowShape": "e0e492707f85",
+    "panels:diagram.annotations.foldArrowShapeHelp": "fe3f238d5d49"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -43873,7 +43918,16 @@
     "panels:diagram.annotate.repeatHelp": "1e5ebc9dd97b",
     "panels:diagram.annotations.repeats": "92ee0233f013",
     "panels:diagram.annotations.repeatsHelp": "a801521a2cce",
-    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3"
+    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3",
+    "panels:diagram.annotations.behindDotted": "be454f3c8084",
+    "panels:diagram.annotations.behindHidden": "7e6fefff0f0a",
+    "panels:diagram.annotations.behindLook": "a2e92848319a",
+    "panels:diagram.annotations.behindLookHelp": "dc16894de103",
+    "panels:diagram.annotations.foldArrowArc": "7291b1b6320f",
+    "panels:diagram.annotations.foldArrowHook": "536ff5051d25",
+    "panels:diagram.annotations.foldArrowHookTooShort": "48f2d64ecc58",
+    "panels:diagram.annotations.foldArrowShape": "e0e492707f85",
+    "panels:diagram.annotations.foldArrowShapeHelp": "fe3f238d5d49"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -51336,7 +51390,16 @@
     "panels:diagram.annotate.repeatHelp": "1e5ebc9dd97b",
     "panels:diagram.annotations.repeats": "92ee0233f013",
     "panels:diagram.annotations.repeatsHelp": "a801521a2cce",
-    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3"
+    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3",
+    "panels:diagram.annotations.behindDotted": "be454f3c8084",
+    "panels:diagram.annotations.behindHidden": "7e6fefff0f0a",
+    "panels:diagram.annotations.behindLook": "a2e92848319a",
+    "panels:diagram.annotations.behindLookHelp": "dc16894de103",
+    "panels:diagram.annotations.foldArrowArc": "7291b1b6320f",
+    "panels:diagram.annotations.foldArrowHook": "536ff5051d25",
+    "panels:diagram.annotations.foldArrowHookTooShort": "48f2d64ecc58",
+    "panels:diagram.annotations.foldArrowShape": "e0e492707f85",
+    "panels:diagram.annotations.foldArrowShapeHelp": "fe3f238d5d49"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -58347,6 +58410,15 @@
     "panels:diagram.annotate.repeatHelp": "1e5ebc9dd97b",
     "panels:diagram.annotations.repeats": "92ee0233f013",
     "panels:diagram.annotations.repeatsHelp": "a801521a2cce",
-    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3"
+    "tools:diagram.toolRepeatArrow": "f7263ef3c9d3",
+    "panels:diagram.annotations.behindDotted": "be454f3c8084",
+    "panels:diagram.annotations.behindHidden": "7e6fefff0f0a",
+    "panels:diagram.annotations.behindLook": "a2e92848319a",
+    "panels:diagram.annotations.behindLookHelp": "dc16894de103",
+    "panels:diagram.annotations.foldArrowArc": "7291b1b6320f",
+    "panels:diagram.annotations.foldArrowHook": "536ff5051d25",
+    "panels:diagram.annotations.foldArrowHookTooShort": "48f2d64ecc58",
+    "panels:diagram.annotations.foldArrowShape": "e0e492707f85",
+    "panels:diagram.annotations.foldArrowShapeHelp": "fe3f238d5d49"
   }
 }
