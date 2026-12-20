@@ -87,6 +87,12 @@
  * starts where it did, and the step says whether that is on an edge of the
  * moving paper as drawn ({@link tailOnEdge}): a loop starts on an edge.
  *
+ * A plain fold says too the paper it moves, as each side sees it
+ * (`movingPaper`): where the folds of a step are one fold turned and the
+ * grips break the turn, the picture moves the odd arrow onto its
+ * neighbour's turned copy, checked against that paper
+ * (`foldStepPicture.ts`, `completedTurns`).
+ *
  * Pure: no React, no store, no engine.
  */
 
@@ -172,6 +178,25 @@ export interface FoldStepAction extends FoldActionGeometry {
    * fold-and-unfold arrow is drawn as it always was.
    */
   tails?: FoldStepTails;
+  /**
+   * The paper a plain fold moves, as each side sees it ({@link FoldMovingPaper}):
+   * only a fold whose arrow is the engine's and lands a point at its mirror
+   * image in the line ({@link farthestBy}). What another fold's arrow, turned
+   * onto this fold, is checked against before it is drawn here
+   * (`foldStepPicture.ts`).
+   */
+  movingPaper?: FoldMovingPaper;
+}
+
+/**
+ * The paper a fold moves as each side sees it, on the side of its line its
+ * grip is on ({@link seenFlap}): each stack whose face on top — the bottom
+ * one, seen from the back — moves, its polygon cut at the line. In the scene
+ * frame; a side that sees none of it is left out.
+ */
+export interface FoldMovingPaper {
+  front?: readonly (readonly Point[])[];
+  back?: readonly (readonly Point[])[];
 }
 
 /**
@@ -544,8 +569,8 @@ function farthestBy(op: FoldOp): FarthestBy | null {
  * paper that moves ({@link FoldStepTails}): on an edge of that paper as
  * drawn, and — for a plain fold or a squash ({@link farthestBy}) — at the
  * corner of it that travels farthest. A squash is said too: its arrow is a
- * plain arc. Nothing for a precrease, whose fold-and-unfold arrow is drawn
- * as it always was.
+ * plain arc. A plain fold says the paper it moves (`movingPaper`). Nothing for
+ * a precrease, whose fold-and-unfold arrow is drawn as it always was.
  */
 function withArrowTails(
   placed: FoldStepAction,
@@ -586,11 +611,57 @@ function withArrowTails(
     if (said(grip)) tails.grip = grip;
     if (said(second)) tails.secondGrip = second;
   }
+  const paper =
+    by === 'reflection' && placed.grip ? movingPaperOf(placed, placed.grip, parent, moves) : null;
   return {
     ...placed,
     ...(op.kind === 'squash' ? { squash: true as const } : {}),
     ...(Object.keys(tails).length > 0 ? { tails } : {}),
+    ...(paper ? { movingPaper: paper } : {}),
   };
+}
+
+/** The paper a fold moves as each side sees it, on the side of its line `grip` is on; null where neither sees any. */
+function movingPaperOf(
+  action: FoldStepAction,
+  grip: FoldGrip,
+  scene: FoldScene,
+  moves: MovesAt
+): FoldMovingPaper | null {
+  const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
+  const keep = fold ? Math.sign(sideOf(fold, grip.at)) : 0;
+  if (!fold || keep === 0) return null;
+  const seen = (side: 'front' | 'back') =>
+    seenFlap(scene, moves, fold, keep > 0 ? 1 : -1, side).map(({ polygon }) => polygon);
+  const [front, back] = [seen('front'), seen('back')];
+  if (front.length === 0 && back.length === 0) return null;
+  return {
+    ...(front.length > 0 ? { front } : {}),
+    ...(back.length > 0 ? { back } : {}),
+  };
+}
+
+/**
+ * The paper that moves as `side` sees it on the side `keep` of the fold
+ * line: the stacks whose face on top moves, each cut at the line — a stack
+ * can straddle it — and kept where the paper of its face moves there.
+ */
+function seenFlap(
+  scene: FoldScene,
+  moves: MovesAt,
+  fold: NonNullable<ReturnType<typeof lineThrough>>,
+  keep: 1 | -1,
+  side: 'front' | 'back'
+): SeenStack[] {
+  return seenStacks(scene, side).flatMap(({ polygon, face }): SeenStack[] => {
+    const clipped = clipConvex(polygon, fold, keep);
+    if (clipped.length < 3) return [];
+    const middle = {
+      x: clipped.reduce((sum, { x }) => sum + x, 0) / clipped.length,
+      y: clipped.reduce((sum, { y }) => sum + y, 0) / clipped.length,
+    };
+    return moves(face, middle) ? [{ polygon: clipped, face }] : [];
+  });
 }
 
 /** A stack of layers as one side sees it: its polygon, and the face on top — the bottom one, seen from the back. */
@@ -684,15 +755,7 @@ function farthestCorner(
   const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
   const keep = fold ? Math.sign(sideOf(fold, grip.at)) : 0;
   if (!fold || keep === 0 || (by === 'landing' && !states)) return null;
-  const flap = seenStacks(scene, side).flatMap(({ polygon, face }): SeenStack[] => {
-    const clipped = clipConvex(polygon, fold, keep > 0 ? 1 : -1);
-    if (clipped.length < 3) return [];
-    const middle = {
-      x: clipped.reduce((sum, { x }) => sum + x, 0) / clipped.length,
-      y: clipped.reduce((sum, { y }) => sum + y, 0) / clipped.length,
-    };
-    return moves(face, middle) ? [{ polygon: clipped, face }] : [];
-  });
+  const flap = seenFlap(scene, moves, fold, keep > 0 ? 1 : -1, side);
   const sheetOf = (at: Point, face: number): SheetPoint | null => {
     const transform = scene.face_transforms[face];
     if (!transform) return null;

@@ -529,6 +529,45 @@ describe('what a step’s fold arrows are laid by', () => {
     expect(back).toBeUndefined();
   });
 
+  it('says the paper a plain fold moves as each side sees it, on its grip’s side of the line', () => {
+    const strip = foldAction('valley', [0, 0.75], [1, 0.75], [0.5, 0.875]);
+    const placed = foldStepAction(strip, {
+      op: freeFold('valley', [0, 0.75], [1, 0.75]),
+      parent: squareScene(),
+    });
+    // The bare sheet's top strip, from either side.
+    for (const side of ['front', 'back'] as const) {
+      const [ring, ...more] = placed.movingPaper![side]!;
+      expect(more).toHaveLength(0);
+      const [xs, ys] = [ring!.map(({ x }) => x), ring!.map(({ y }) => y)];
+      expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, 1]);
+      expect(Math.min(...ys)).toBeCloseTo(0.75, 9);
+      expect(Math.max(...ys)).toBeCloseTo(1, 9);
+    }
+    // The half's top layer folded along x = 0.75: the back sees only the layer under it, which stays.
+    const flap = foldAction('valley', [0.75, 0], [0.75, 1], [0.875, 0.5], [1]);
+    const layered = foldStepAction(flap, {
+      op: freeFold('valley', [0.75, 0], [0.75, 1]),
+      parent: diagonalHalfScene(),
+    }).movingPaper!;
+    expect(layered.front!.flat().every(({ x }) => x >= 0.75 - 1e-9)).toBe(true);
+    expect(layered.back).toBeUndefined();
+    // None for an arrow between the points a fold names, nor a squash's, which turns its paper.
+    const pointToPoint: FoldOp = {
+      kind: 'valley',
+      line: { via: 'axiom', axiom: 2, inputs: [pt(0, 1), pt(1, 0)] },
+      seed: all,
+    };
+    const diagonal = foldAction('valley', [0, 0], [1, 1], [0.3, 0.7]);
+    expect(
+      foldStepAction(diagonal, { op: pointToPoint, parent: squareScene() }).movingPaper
+    ).toBeUndefined();
+    const squash: FoldOp = { kind: 'squash', flap: [0.3, 0.7], direction: 'valley' };
+    expect(foldStepAction(diagonal, { op: squash, parent: squareScene() }).movingPaper).toBe(
+      undefined
+    );
+  });
+
   it('finds no free edge for a reverse fold, a swivel or a squash: its arrow shows where its paper goes', () => {
     const strip = foldAction('mountain', [0, 0.75], [1, 0.75], [0.5, 0.875]);
     const line = {

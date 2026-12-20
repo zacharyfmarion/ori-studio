@@ -31,7 +31,10 @@
  *    half turn and a mirror at once, is such a pair. A turn, and the arrows
  *    pairs join to it or to each other, are scored together; the mirror is
  *    broken only where it would make the two cross and another choice does
- *    not, a turn never.
+ *    not, a turn never. A turn one arrow short — three or more folds one fold
+ *    turned, every arrow but one turned with them — is completed before the
+ *    arrows come here (`foldStepPicture.ts`, `completedTurns`): that one is
+ *    drawn as its neighbour's turned, where that copy is true to its own fold.
  * 4. **Mountain edge hooks** ({@link edgeHookEnds}): a mountain arrow with a
  *    free edge (`edge`) is laid as a U round it, centred where the walk out
  *    from the fold line leaves the paper, 4 mm wide, its tail 1 mm and its tip
@@ -199,11 +202,11 @@ const SIDEWAYS = Math.tan(Math.PI / 6);
 /** Two arrows whose ends mirror to within this, 1% of the picture, are a mirrored pair (rule 3). */
 const MIRRORED = 0.01;
 /** Two arrows whose ends one turn lays on each other's to within this, as near as a mirrored pair's, are one arrow turned (rule 3). */
-const TURNED = MIRRORED;
+export const TURNED = MIRRORED;
 /** A turn by less than this, 20°, is none: arrows side by side, moved along rather than turned. */
 const LEAST_TURN = Math.PI / 9;
 /** How many arrows turned by equal steps make a turn (rule 3): two are a pair at most. */
-const FEWEST_TURNED = 3;
+export const FEWEST_TURNED = 3;
 /** A mountain fold's edge hook: its width along the edge, and how far inside the edge its tail and its tip are. */
 const EDGE_HOOK = { width: mm(4), tail: mm(1), tip: mm(0.7) } as const;
 /** The most an edge hook's middle, tail to far turn, leans from the way the fold moves the paper (rule 4): 25°. */
@@ -866,13 +869,13 @@ function mirroredEnds(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): boo
 }
 
 /** A turn of the picture: by `angle` radians, the way from its x axis to its y axis, about `centre`. */
-interface Turn {
+export interface Turn {
   angle: number;
   centre: PicturePoint;
 }
 
 /** Where `turn` takes a point. */
-function turnedBy(point: PicturePoint, { angle, centre }: Turn): PicturePoint {
+export function turnedBy(point: PicturePoint, { angle, centre }: Turn): PicturePoint {
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const [x, y] = [point[0] - centre[0], point[1] - centre[1]];
   return [centre[0] + cos * x - sin * y, centre[1] + sin * x + cos * y];
@@ -889,7 +892,7 @@ const middleOf = ({ from, to }: KnownDiagramAnnotation): PicturePoint => [
  * length of theirs. Null where that is more than {@link TURNED}, or where it
  * turns less than {@link LEAST_TURN}: arrows moved along, not turned.
  */
-function turnBetween(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): Turn | null {
+export function turnBetween(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): Turn | null {
   const u: PicturePoint = [a.to[0] - a.from[0], a.to[1] - a.from[1]];
   const v: PicturePoint = [b.to[0] - b.from[0], b.to[1] - b.from[1]];
   const length = Math.hypot(u[0], u[1]);
@@ -908,7 +911,11 @@ function turnBetween(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): Turn
 }
 
 /** Whether `turn` lays `a` on `b`, tail on tail and tip on tip, to within {@link TURNED}. */
-function turnsOnto(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation, turn: Turn): boolean {
+export function turnsOnto(
+  a: KnownDiagramAnnotation,
+  b: KnownDiagramAnnotation,
+  turn: Turn
+): boolean {
   return (
     distance(turnedBy(a.from, turn), b.from) <= TURNED &&
     distance(turnedBy(a.to, turn), b.to) <= TURNED
