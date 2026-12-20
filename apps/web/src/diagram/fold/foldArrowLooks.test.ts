@@ -876,7 +876,7 @@ describe('a mountain fold’s edge hook, square to the fold', () => {
 });
 
 describe('a mountain fold’s tip loop', () => {
-  /** A tip at the top of the paper, folded behind down onto it. */
+  /** A tip at the top of the paper folded behind, with no U to stand on it (`across`). */
   const marks = [arrow('mountain-arrow', [0.5, 0.1], [0.5, 0.5], { behind: { to: 2 } })];
 
   it('runs from the tip to where it lands, looped over the tip, its way behind the still paper dotted', () => {
@@ -943,7 +943,7 @@ describe('a mountain fold’s tip loop', () => {
   });
 });
 
-describe('a mountain fold’s U standing on a tip folded across the model', () => {
+describe('a mountain fold’s U standing on a tip it lands behind the paper that stays still', () => {
   /**
    * A tip at `at` whose edges run back from it `degrees` apart, `left` of them
    * on the left of the walk, the walk out from the fold line running up the
@@ -1104,7 +1104,7 @@ describe('a mountain fold’s U standing on a tip folded across the model', () =
     expect(tipHookEnds(tipOf(60, { left: 70 }), 1)).toBeNull();
   });
 
-  /** A tip at the top of the picture folded across the model, behind and down past the middle. */
+  /** A tip at the top of the picture folded behind, down past the middle, behind the paper that stays still. */
   const fold = arrow('mountain-arrow', [0.5, 0.2], [0.5, 0.9], { behind: { to: 2 } });
 
   it('is laid as the edge hook is stored, standing on its tip, its tip hidden behind the paper on the front, on the side it was laid with', () => {

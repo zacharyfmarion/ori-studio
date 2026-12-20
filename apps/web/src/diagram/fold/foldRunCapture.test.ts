@@ -18,8 +18,8 @@ const grip = (at: Point, image: Point): FoldGrip => ({
 });
 
 /**
- * A mountain fold whose free edge leaves the paper at a tip it takes across the model, and a tuck's pocket on
- * each side, with its flap as the front sees it drawn.
+ * A mountain fold whose free edge leaves the paper at a tip it lands off the paper that stays still, and a
+ * tuck's pocket on each side, with its flap as the front sees it drawn.
  */
 const action: FoldStepAction = {
   kind: 'fold',
@@ -48,6 +48,7 @@ const action: FoldStepAction = {
             { x: 2, y: 1 },
           ],
         },
+        landsOff: { x: 1, y: -1 },
       },
     },
   },
@@ -79,7 +80,7 @@ const plain = (point: Point | undefined): Point | undefined =>
   point && { x: point.x + 0, y: point.y + 0 };
 
 describe('actionSeenIn', () => {
-  it("keeps a free edge's tip, the U on it and a tuck's pocket, each turned with the picture", () => {
+  it("keeps a free edge's tip, the U on it, where it lands off the paper and a tuck's pocket, each turned with the picture", () => {
     const seen = actionSeenIn(action, IDENTITY, TURNED);
     const edge = seen.freeEdges?.grip?.front;
     expect(plain(edge?.tip?.at)).toEqual({ x: -2, y: 1 });
@@ -89,6 +90,7 @@ describe('actionSeenIn', () => {
       { x: -1, y: 0 },
       { x: -1, y: 2 },
     ]);
+    expect(plain(edge?.landsOff)).toEqual({ x: 1, y: 1 });
     expect(seen.pocket?.front.map((ring) => ring.map(plain))).toEqual([
       [
         { x: 0, y: 0 },

@@ -309,6 +309,52 @@ above, this one holds.
   - A tip whose sides run too short for a U at its print size keeps a U on
     the tip, smaller, rather than a U on an edge beside it: the arrow belongs
     at the corner, where it is longest and its middle squarest to the fold.
+  - As built: beside a tip, the mark plan says the point of the paper that
+    stays still nearest where the fold lands it (`landsOff`), and nothing
+    where it lands on that paper or its rim (`nearestStillPaper`). The
+    picture measures the two apart in picture units: more than 1 mm at the
+    50 mm frame (`CLEAR_OF_THE_PAPER`) and the arrow is the tip loop from the
+    tip to where it lands; within that, the U stands on the tip where the
+    tip's edges take it, as round 2 said. `FOLDED_ACROSS` and `shareAcross`
+    are gone. The layer count where the tip lands (`hidden_image`,
+    `landedUnderStill`) is not the test: for a tip that lands past the paper
+    it counts where its way last passes behind the paper, which the loop
+    needs for its dots, and it has no tolerance. That count missed a still
+    flap in front of the moving paper: it read the flap's layer, found it
+    still, and left those loops solid. It now reads the moving layer nearest
+    the eye there (`tipGrip`).
+  - Measured by the import's own geometry over the external corpus: five
+    mountain arrows' tips land clear, 12.5 to 27.3 mm off the paper that
+    stays still, and every other lands on it. Drawn again over all 112
+    designs against round 2, 25 of 2196 steps changed, 33 arrows, each a
+    mountain arrow of a tip, and nothing else: the five U's whose tips land
+    clear became tip loops, dotted behind the paper that stays still; 18 tip
+    loops became the U standing on the tip; 10 tip loops on short-sided tips
+    became round 2's U laid between the tip's edges, not standing. Four tip
+    loops stay: two 22.5° tips too narrow for a U, and two tips whose edges
+    do not run back either side of the walk.
+  - Not built: the smaller U on a short-sided tip. A U standing on a tip is
+    drawn at one print size wherever it is drawn: every drawing slides its
+    ends to the print depth and draws its arch 7.35 mm tall
+    (`standingHookEnds`, `edgeHookCubics`), and the file keeps only the tip
+    (`standsOn`). A smaller U needs its size kept: in the file, or read by
+    every drawing off where its ends were laid, which a move that scales the
+    picture undoes. This round changes neither the file nor how a standing U
+    is drawn, so those ten tips (right angles whose edges run 4.6 to 7.2 mm
+    deep at the frame, against the 8.35 mm the smallest print needs) keep
+    round 2's U laid 4 mm wide between their edges, drawn at the edge U's
+    height: on the small pictures late in a sequence, tall and narrow. The
+    owner's call.
+  - The step the sub-rule above was written for is not a short-sided tip:
+    its right-angled corner is never found as a tip, because the walk out
+    from the middle of the fold's stretch leaves the paper by the long edge
+    about 5 mm short of the corner, so its arrow is round 2's edge U beside
+    the corner, unchanged. Its edges run deep enough for the full U even at
+    the smallest print, and the corner lands on the outline of the paper
+    that stays still, so found, it would stand the full U. Finding it means
+    taking a corner near where the walk leaves as the tip, which can move
+    other edge U's onto corners; not built, and how many it would move is
+    not measured.
 - **A valley arrow loops only from a tip folded straight across.** A valley
   arrow is hooked only where all of these hold, beside round 2's rules: its
   tail is a tip of the paper that moves (a corner of at most a right angle,
@@ -448,7 +494,7 @@ Round 2:
 
 Round 3:
 
-- [ ] Mountain folds of a tip: the U where the tip lands behind paper, the tip loop where it lands clear; a short-sided tip keeps a smaller U
+- [x] Mountain folds of a tip: the U where the tip lands behind paper, the tip loop where it lands clear; a short-sided tip keeps a smaller U (not built: see As built)
 - [x] Valley arrows loop only from a tip folded straight across, never on a fold in half
 - [x] Plain arcs' ends set in from corners and edges; bow over the paper
 - [x] Flaps that share a tip: each arrow from that tip, set in along its own flap

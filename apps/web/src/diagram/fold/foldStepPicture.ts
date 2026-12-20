@@ -61,6 +61,7 @@ import {
   type PictureFrame,
   type PicturePoint,
 } from '../annotate/annotationModel';
+import { mmInPictureUnits } from '../annotate/canvasInk';
 import { flatScenePicture, storeScene, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import {
@@ -510,9 +511,26 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
 }
 
 /**
- * A tip folded across the model as the picture shows it: the tip, `at`, the
- * way the walk out to it went from the fold line, and its two edges. Null for
- * a walk of no length.
+ * How far clear of the paper that stays still the fold lands a tip, more than
+ * which a reader sees it land: 1 mm at the 50 mm frame. Its arrow loops over
+ * the tip to where it lands (`foldArrowLooks.ts`, rule 5); a tip landing
+ * nearer — behind that paper, or on its outline, as folding in half lands
+ * it — has the U standing on it (rule 4). Over the external corpus every
+ * mountain arrow's tip lands on that paper or 12.5 mm and more clear of it.
+ */
+const CLEAR_OF_THE_PAPER = mmInPictureUnits(1);
+
+/** Whether the fold lands a free edge's tip clear of the paper that stays still ({@link CLEAR_OF_THE_PAPER}). */
+function landsClear(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): boolean {
+  if (!edge.tip || !edge.landsOff) return false;
+  const [lands, paper] = [toPicture(edge.tip.image), toPicture(edge.landsOff)];
+  return Math.hypot(lands[0] - paper[0], lands[1] - paper[1]) > CLEAR_OF_THE_PAPER;
+}
+
+/**
+ * A tip as the picture shows it, for the U standing across it: the tip, `at`,
+ * the way the walk out to it went from the fold line, and its two edges. Null
+ * for a walk of no length.
  */
 function pictureTip(
   at: Point,
@@ -980,8 +998,12 @@ function actionMarks(
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
-    // A tip folded across the model: the U stands on it where it fits.
-    const across = tip && free?.across ? pictureTip(tip.at, free.across, toPicture) : null;
+    // A tip the fold lands behind the paper that stays still, or on its outline: the U stands on it where it fits.
+    // One it lands clear of that paper, where a reader sees it land, keeps the loop to where it lands.
+    const across =
+      tip && free?.across && !landsClear(free, toPicture)
+        ? pictureTip(tip.at, free.across, toPicture)
+        : null;
     // A plain fold's line and paper, which a turned copy of another arrow is checked against; not between named points.
     const paper =
       index === 0 && (tucked || (!circled(at) && !circled(image)))
