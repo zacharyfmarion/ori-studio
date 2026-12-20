@@ -66,7 +66,7 @@ interface SeenAction {
 }
 
 /** `action`, drawn in the frame of a state with view `from`, as the frame of one with view `to` draws it. */
-function actionSeenIn(
+export function actionSeenIn(
   action: FoldStepAction,
   from: FoldIsometry,
   to: FoldIsometry
@@ -81,6 +81,15 @@ function actionSeenIn(
     from: at(each.from),
     at: at(each.at),
     ends: [at(each.ends[0]), at(each.ends[1])],
+    ...(each.tip ? { tip: grip(each.tip) } : {}),
+    ...(each.across
+      ? {
+          across: {
+            from: at(each.across.from),
+            sides: [at(each.across.sides[0]), at(each.across.sides[1])] as const,
+          },
+        }
+      : {}),
   });
   const edges = ({ front, back }: FoldFreeEdges): FoldFreeEdges => {
     const [seenFront, seenBack] = over ? [back, front] : [front, back];
@@ -161,6 +170,14 @@ function actionSeenIn(
       : {}),
     ...(action.tails ? { tails: stepTails(action.tails) } : {}),
     ...(action.movingPaper ? { movingPaper: papers(action.movingPaper) } : {}),
+    ...(action.pocket
+      ? {
+          pocket: {
+            front: rings(over ? action.pocket.back : action.pocket.front),
+            back: rings(over ? action.pocket.front : action.pocket.back),
+          },
+        }
+      : {}),
   };
 }
 

@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import type { FoldGrip, FoldIsometry } from '../../fold/engine/foldEngineWire';
+import type { Point } from '../../lib/geometry';
+import { actionSeenIn } from './foldRunCapture';
+import type { FoldStepAction } from './foldStepMarkPlan';
+
+const IDENTITY: FoldIsometry = [1, 0, 0, 0, 1, 0];
+/** A quarter turn about the origin. */
+const TURNED: FoldIsometry = [0, -1, 0, 1, 0, 0];
+/** A mirror in the x axis: the paper turned over. */
+const MIRRORED: FoldIsometry = [1, 0, 0, 0, -1, 0];
+
+const grip = (at: Point, image: Point): FoldGrip => ({
+  at,
+  image,
+  hidden_at: 0,
+  hidden_image: null,
+});
+
+/** A mountain fold whose free edge leaves the paper at a tip it takes across the model, and a tuck's pocket on each side. */
+const action: FoldStepAction = {
+  kind: 'fold',
+  direction: 'mountain',
+  line: [
+    { x: 0, y: 0 },
+    { x: 2, y: 0 },
+  ],
+  spans: [],
+  moving: [0],
+  grip: grip({ x: 1, y: 1 }, { x: 1, y: -1 }),
+  freeEdges: {
+    grip: {
+      front: {
+        from: { x: 1, y: 0 },
+        at: { x: 1, y: 2 },
+        ends: [
+          { x: 0, y: 2 },
+          { x: 2, y: 2 },
+        ],
+        tip: grip({ x: 1, y: 2 }, { x: 1, y: -2 }),
+        across: {
+          from: { x: 1, y: 0 },
+          sides: [
+            { x: 0, y: 1 },
+            { x: 2, y: 1 },
+          ],
+        },
+      },
+    },
+  },
+  pocket: {
+    front: [
+      [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: -1 },
+      ],
+    ],
+    back: [],
+  },
+};
+
+/** A point with any signed zero made plain, so a turned point compares as written. */
+const plain = (point: Point | undefined): Point | undefined =>
+  point && { x: point.x + 0, y: point.y + 0 };
+
+describe('actionSeenIn', () => {
+  it("keeps a free edge's tip, the U on it and a tuck's pocket, each turned with the picture", () => {
+    const seen = actionSeenIn(action, IDENTITY, TURNED);
+    const edge = seen.freeEdges?.grip?.front;
+    expect(plain(edge?.tip?.at)).toEqual({ x: -2, y: 1 });
+    expect(plain(edge?.tip?.image)).toEqual({ x: 2, y: 1 });
+    expect(plain(edge?.across?.from)).toEqual({ x: 0, y: 1 });
+    expect(edge?.across?.sides.map(plain)).toEqual([
+      { x: -1, y: 0 },
+      { x: -1, y: 2 },
+    ]);
+    expect(seen.pocket?.front.map((ring) => ring.map(plain))).toEqual([
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 1 },
+        { x: 1, y: 1 },
+      ],
+    ]);
+    expect(seen.pocket?.back).toEqual([]);
+  });
+
+  it('sees the pocket from the other side where the map turns the paper over', () => {
+    const seen = actionSeenIn(action, IDENTITY, MIRRORED);
+    expect(seen.pocket?.front).toEqual([]);
+    expect(seen.pocket?.back).toHaveLength(1);
+    expect(plain(seen.freeEdges?.grip?.back?.tip?.at)).toEqual({ x: 1, y: -2 });
+    expect(seen.freeEdges?.grip?.front).toBeUndefined();
+  });
+});
