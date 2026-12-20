@@ -155,6 +155,7 @@ import {
   glyphAngleOf,
   glyphScaleOf,
   hookedArrowCubics,
+  hookLookOf,
   isArrowKind,
   LABEL_SIZE,
   labelHalfWidth,
@@ -169,11 +170,16 @@ import {
   type PictureFrame,
   type PicturePoint,
 } from './annotationModel';
-import { arrowPolyline } from './annotationHit';
+import { arrowPolyline, drawnArrowPolyline } from './annotationHit';
 import { areaBox, areaOutlineOf, type AreaOutline } from './areaOutline';
 import { frameWindow, zoomCornerRadius, zoomOutlineOf, zoomShapeOf } from '../zoom/zoomModel';
 import { ANNOTATION_INK_MM } from './canvasInk';
-import { facesOverMarkEnd, hiddenArcs, hiddenStretches } from './behindFlaps';
+import {
+  facesOverMarkEnd,
+  hiddenArcs,
+  hiddenStretches,
+  tipLoopHiddenStretches,
+} from './behindFlaps';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
 import { PICTURE_POINT_EPSILON, type PictureLayers } from './pictureGeometry';
@@ -813,18 +819,24 @@ export function annotationTextRuns(
 /**
  * Where a mark lies behind a flap (15e), as shares of its length from its
  * tail — a circle's, of its ring — worked out along the line it is drawn
- * along: a fold arrow's arc or path, a pleat arrow's or a line's chord.
+ * along: a fold arrow's arc or path, a pleat arrow's or a line's chord. A
+ * tip loop is measured as this drawing draws it, at `hookInk` picture units
+ * to one ink, so its stretch behind starts on the fold line at any size.
  * Nothing for a mark in front, or of a kind no end of which is ever behind.
  */
 function behindStretches(
   annotation: KnownDiagramAnnotation,
   layers: PictureLayers,
-  ringRadius: number
+  ringRadius: number,
+  hookInk: number
 ): HiddenStretches | undefined {
   const { behind } = annotation;
   if (!behind || behindEnds(annotation.kind).length === 0) return undefined;
   if (annotation.kind === 'circle')
     return behind.from ? hiddenArcs(annotation.from, ringRadius, behind.from, layers) : undefined;
+  // A tip loop goes behind only the paper past the fold line, and comes out again past the paper.
+  if (annotation.hook === 'tip' && hookLookOf(annotation.kind))
+    return tipLoopHiddenStretches(drawnArrowPolyline(annotation, hookInk), behind, layers);
   const line = isArrowKind(annotation.kind)
     ? arrowPolyline(annotation)
     : [annotation.from, annotation.to];
@@ -875,6 +887,8 @@ function withLeftOut(primitive: AnnotationPrimitive, cover: DiagramHeadCover): A
  */
 function headCover(annotation: KnownDiagramAnnotation, layers: PictureLayers): DiagramHeadCover {
   if (!annotation.behind) return [];
+  // A tip loop goes under at the fold line, where its stretch behind starts, which no face over its head says.
+  if (annotation.hook === 'tip' && hookLookOf(annotation.kind)) return [];
   const end = annotation.kind === 'fold-unfold-arrow' ? 'from' : 'to';
   return facesOverMarkEnd(arrowPolyline(annotation), end, annotation.behind, layers).map((face) =>
     face.ring.map(up)
@@ -969,7 +983,8 @@ export function annotationDrawing(
         ? behindStretches(
             annotation,
             layers,
-            annotation.kind === 'circle' ? (annotation.radius ?? ringRadius) : ringRadius
+            annotation.kind === 'circle' ? (annotation.radius ?? ringRadius) : ringRadius,
+            ink / framePx
           )
         : undefined;
     switch (compiled.kind) {

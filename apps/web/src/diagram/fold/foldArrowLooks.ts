@@ -24,8 +24,17 @@
  *    from the fold line leaves the paper, 4 mm wide, its tail 1 mm and its tip
  *    0.7 mm inside the edge, running toward the edge's longer stretch, its tip
  *    behind the paper it goes under and hidden there on a front view. Not one
- *    between circled points: it is what joins them.
- * 5. **Heads that meet**: two arrows whose heads land on one point — a rabbit
+ *    between circled points: it is what joins them. Its middle — from its
+ *    tail to its far turn — runs within 25° of the way the fold moves the
+ *    paper, square to the fold line ({@link placedEdgeHook}): where it would
+ *    not, it runs the other way along the edge if that is within it, and
+ *    otherwise is turned toward the fold's way, its ends still inside the
+ *    paper and its far turn past the edge.
+ * 5. **Mountain tip loops** ({@link tipLoopCubics}): a mountain arrow from a
+ *    tip of the paper to where the fold lands it (`tip`) loops over the tip,
+ *    off the paper, and runs back across it to the head; its side scored as a
+ *    valley hook's is, its curl off the paper and then its body over it.
+ * 6. **Heads that meet**: two arrows whose heads land on one point — a rabbit
  *    ear's pair, a mirrored pair — each stop 0.6 mm short of it.
  *
  * Fold-and-unfold arrows, pushes and pleat arrows are left as they are, and a
@@ -46,8 +55,10 @@ import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { DIAGRAM_FISHTAIL_PUSH_INK, DIAGRAM_PLEAT_INK } from '../../lib/stepDiagram/diagramInk';
 import {
+  EDGE_HOOK_REACH_MM,
   edgeHookCubics,
   hookSideOf,
+  tipLoopCubics,
   valleyHookCubic,
   type HookCubic,
   type HookSide,
@@ -62,6 +73,11 @@ export interface StepFoldArrow {
   plain?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
   edge?: PictureEdge;
+  /**
+   * A mountain arrow from a tip of the paper that moves to where the fold
+   * lands it (`FoldFreeEdge.tip`): drawn as a loop over the tip (rule 5).
+   */
+  tip?: true;
 }
 
 /** A free edge of the paper that moves, as the picture shows it. */
@@ -74,6 +90,12 @@ export interface PictureEdge {
   out: PicturePoint;
   /** How far the edge runs from `at`, back against `along` (≤ 0) and on along it (≥ 0). */
   reach: readonly [number, number];
+  /**
+   * The way the walk went out from the fold line, a unit vector: square to
+   * the fold line, the way the fold moves the paper. Unsaid, a U is laid by
+   * its edge alone.
+   */
+  walk?: PicturePoint;
 }
 
 /** The picture a step's arrows are drawn on. */
@@ -127,7 +149,11 @@ const SIDEWAYS = Math.tan(Math.PI / 6);
 const MIRRORED = 0.01;
 /** A mountain fold's edge hook: its width along the edge, and how far inside the edge its tail and its tip are. */
 const EDGE_HOOK = { width: mm(4), tail: mm(1), tip: mm(0.7) } as const;
-/** Two heads landing nearer than this each stop {@link STOP_SHORT} short (rule 5). */
+/** The most an edge hook's middle, tail to far turn, leans from the way the fold moves the paper (rule 4): 25°. */
+const MOST_LEAN = (25 * Math.PI) / 180;
+/** How far past its edge a turned edge hook's far turn reaches, at least, square to the edge (rule 4). */
+const TURNED_PAST_THE_EDGE = mm(3);
+/** Two heads landing nearer than this each stop {@link STOP_SHORT} short (rule 6). */
 const HEADS_MEET = mm(1);
 const STOP_SHORT = mm(0.6);
 /** A group of mirrored arrows up to this size is tried every way; a larger one only its two mirrored ways. */
@@ -198,6 +224,49 @@ function hookCubic(from: PicturePoint, to: PicturePoint, side: Side): HookCubic 
   return valleyHookCubic(svg(from), svg(to), side, INK_UNITS);
 }
 
+/** A mountain fold's tip loop from `from` to `to`, curling to `side`, as the canvas draws it. */
+function tipLoop(
+  from: PicturePoint,
+  to: PicturePoint,
+  side: Side
+): readonly [HookCubic, HookCubic] | null {
+  return tipLoopCubics(svg(from), svg(to), side, INK_UNITS);
+}
+
+/** A tip loop's points, tail first: its curl over the tip, then its body; its chord where its ends meet. */
+function tipLoopPoints(from: PicturePoint, to: PicturePoint, side: Side): Polyline {
+  const cubics = tipLoop(from, to, side);
+  return cubics
+    ? [...cubicPoints(cubics[0], 16), ...cubicPoints(cubics[1], 24).slice(1)]
+    : [from, to];
+}
+
+/**
+ * A tip loop's side's terms but `clear` (rule 5): `loop` 1 where its curl
+ * lies mostly off the paper, as a valley hook's loop is scored; `paper` how
+ * many of four points along its body, which runs back across the paper, lie
+ * over it, 0 to 4 as an arc's are; `kept` 1 on the side it was laid with.
+ */
+function tipTerms(
+  from: PicturePoint,
+  to: PicturePoint,
+  side: Side,
+  today: Side,
+  onPaper: (point: PicturePoint) => boolean
+): Omit<SideScore, 'clear'> {
+  const kept = side === today ? 1 : 0;
+  const cubics = tipLoop(from, to, side);
+  if (!cubics) return { loop: 0, paper: 0, down: 0, kept };
+  const curl = cubicPoints(cubics[0], 16).slice(1);
+  const body = cubicPoints(cubics[1], 5).slice(1, -1);
+  return {
+    loop: curl.filter((point) => !onPaper(point)).length * 2 >= curl.length ? 1 : 0,
+    paper: body.filter(onPaper).length,
+    down: 0,
+    kept,
+  };
+}
+
 /** A valley hook's or an arc's curve on `side`. */
 function arrowCurve(
   from: PicturePoint,
@@ -248,6 +317,119 @@ function longerReachSide(edge: PictureEdge, otherwise: Side): Side {
   const toward = hi > -lo ? 1 : -1;
   const left = leftOf(edge.along) ?? [0, 0];
   return dot(left, edge.out) * toward > 0 ? 1 : -1;
+}
+
+/** An edge hook's tail and tip. */
+interface HookEnds {
+  tail: PicturePoint;
+  tip: PicturePoint;
+}
+
+/**
+ * How far an edge hook laid along its edge on `side` ({@link edgeHookEnds})
+ * leans from the way the fold moves the paper: the angle between its middle,
+ * from its tail to its far turn, and the walk. Null where the walk is not
+ * known.
+ */
+function edgeHookLean(edge: PictureEdge, side: Side): number | null {
+  const { walk } = edge;
+  if (!walk) return null;
+  const { tail, tip } = edgeHookEnds(edge, side);
+  const cubics = edgeHookCubics(svg(tail), svg(tip), side, INK_UNITS);
+  if (!cubics) return null;
+  const top = cubics[0][3];
+  const middle: PicturePoint = [top.x - tail[0], top.y - tail[1]];
+  const length = Math.hypot(middle[0], middle[1]);
+  if (!(length > 0)) return null;
+  return Math.acos(Math.min(1, Math.max(-1, dot(middle, walk) / length)));
+}
+
+/** Whether an edge hook leans more than {@link MOST_LEAN} from the fold's way whichever way it runs along its edge. */
+function leansEitherWay(edge: PictureEdge): boolean {
+  return SIDES.every((side) => (edgeHookLean(edge, side) ?? 0) > MOST_LEAN);
+}
+
+/**
+ * Rule 4: an edge hook's tail and tip on `side` — laid along its edge
+ * ({@link edgeHookEnds}), or, where it leans more than {@link MOST_LEAN} from
+ * the way the fold moves the paper whichever way it runs, turned toward that
+ * way ({@link turnedHookEnds}).
+ */
+export function placedEdgeHook(edge: PictureEdge, side: Side): HookEnds {
+  return (leansEitherWay(edge) ? turnedHookEnds(edge, side) : null) ?? edgeHookEnds(edge, side);
+}
+
+/**
+ * An edge hook turned toward the way the fold moves the paper (rule 4), on
+ * `side`: its middle, square to its chord, turned from the edge's normal
+ * toward the walk — all the way where it can, and otherwise as far as keeps
+ * its far turn {@link TURNED_PAST_THE_EDGE} past the edge. Its ends as deep
+ * inside the edge as at least an edge hook's, its tail 1 mm and its tip
+ * 0.7 mm, the one nearer the edge at that; its middle on the line through
+ * where the walk left the paper, slid along the edge only as far as keeps its
+ * ends beside the edge's stretch. Null without a walk.
+ */
+function turnedHookEnds(edge: PictureEdge, side: Side): HookEnds | null {
+  const { walk, out, at } = edge;
+  if (!walk) return null;
+  // The turn from the edge's normal to the walk, signed.
+  const full = Math.atan2(out[0] * walk[1] - out[1] * walk[0], dot(out, walk));
+  const reach = mm(EDGE_HOOK_REACH_MM);
+  const half = EDGE_HOOK.width / 2;
+  const steps = Math.ceil(Math.abs(full) / (Math.PI / 180));
+  for (let step = steps; step >= 0; step -= 1) {
+    const by = steps > 0 ? (full * step) / steps : 0;
+    const axis: PicturePoint = [
+      out[0] * Math.cos(by) - out[1] * Math.sin(by),
+      out[0] * Math.sin(by) + out[1] * Math.cos(by),
+    ];
+    // Tail to tip, so the U reaches out along `axis` on `side`.
+    const along: PicturePoint = [-axis[1] * side, axis[0] * side];
+    const across = dot(along, out);
+    // How deep the chord's middle is: each end at least as deep as an edge hook's.
+    const depth = Math.max(EDGE_HOOK.tail - half * across, EDGE_HOOK.tip + half * across);
+    const square = dot(axis, out);
+    if (!(square > 0) || reach * square - depth < TURNED_PAST_THE_EDGE) continue;
+    const inward = depth / square;
+    const middle: PicturePoint = [at[0] - axis[0] * inward, at[1] - axis[1] * inward];
+    // Along the edge, its ends beside its stretch where it is long enough.
+    const [lo, hi] = edge.reach;
+    const offsets = [-half, half].map(
+      (by) =>
+        (middle[0] + along[0] * by - at[0]) * edge.along[0] +
+        (middle[1] + along[1] * by - at[1]) * edge.along[1]
+    );
+    const [first, last] = [Math.min(...offsets), Math.max(...offsets)];
+    const slide =
+      last - first >= hi - lo
+        ? (lo + hi) / 2 - (first + last) / 2
+        : Math.max(lo - first, Math.min(0, hi - last));
+    const placed = (by: number): PicturePoint => [
+      middle[0] + along[0] * by + edge.along[0] * slide,
+      middle[1] + along[1] * by + edge.along[1] * slide,
+    ];
+    return { tail: placed(-half), tip: placed(half) };
+  }
+  return null;
+}
+
+/**
+ * The side an edge hook is laid on where no other mark decides (rule 4):
+ * toward the longer stretch of its edge ({@link longerReachSide}) where its
+ * middle leans within {@link MOST_LEAN} of the fold's way that way, the other
+ * way where only that does; turned, the side whose tail is nearer the edge.
+ */
+function preferredEdgeSide(edge: PictureEdge, otherwise: Side): Side {
+  const longer = longerReachSide(edge, otherwise);
+  const other: Side = longer === 1 ? -1 : 1;
+  const lean = (side: Side) => edgeHookLean(edge, side) ?? 0;
+  if (lean(longer) <= MOST_LEAN) return longer;
+  if (lean(other) <= MOST_LEAN) return other;
+  const [one, two] = [turnedHookEnds(edge, longer), turnedHookEnds(edge, other)];
+  if (!one || !two) return longer;
+  const depth = ([x, y]: PicturePoint) =>
+    (edge.at[0] - x) * edge.out[0] + (edge.at[1] - y) * edge.out[1];
+  return depth(two.tail) < depth(one.tail) - 1e-12 ? other : longer;
 }
 
 /**
@@ -497,7 +679,15 @@ export function markObstacle(mark: KnownDiagramAnnotation): StepObstacle | null 
     case 'fold-unfold-arrow': {
       const points = mark.path
         ? mark.path.map((node) => node.at)
-        : arrowCurve(mark.from, mark.to, mark.bend ?? 0, mark.hook === true, hookSideOf(mark.bend));
+        : mark.hook === 'tip' && mark.kind !== 'fold-unfold-arrow'
+          ? tipLoopPoints(mark.from, mark.to, hookSideOf(mark.bend))
+          : arrowCurve(
+              mark.from,
+              mark.to,
+              mark.bend ?? 0,
+              mark.hook === true,
+              hookSideOf(mark.bend)
+            );
       return { points, reach: STROKE_CLEARANCE, ends };
     }
     case 'push-arrow':
@@ -532,7 +722,7 @@ function mirroredEnds(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): boo
 interface Laid {
   index: number;
   mark: KnownDiagramAnnotation;
-  look: 'hook' | 'arc' | 'edge';
+  look: 'hook' | 'arc' | 'edge' | 'tip';
   /** The side it was laid with: the sign of its bend. */
   today: Side;
   edge: PictureEdge | null;
@@ -540,8 +730,12 @@ interface Laid {
 
 /** What a laid arrow is to another's side, on `side`: its curve as it will be drawn, and its ends. */
 function laidObstacle(arrow: Laid, side: Side): StepObstacle {
+  if (arrow.look === 'tip') {
+    const { from, to } = arrow.mark;
+    return { points: tipLoopPoints(from, to, side), reach: STROKE_CLEARANCE, ends: [from, to] };
+  }
   if (arrow.look === 'edge' && arrow.edge) {
-    const { tail, tip } = edgeHookEnds(arrow.edge, side);
+    const { tail, tip } = placedEdgeHook(arrow.edge, side);
     const cubics = edgeHookCubics(svg(tail), svg(tip), side, INK_UNITS);
     const points = cubics
       ? [...cubicPoints(cubics[0], 16), ...cubicPoints(cubics[1], 16).slice(1)]
@@ -559,8 +753,10 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
 /** A laid arrow's mark on `side`. */
 function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotation {
   const { mark } = arrow;
+  // A tip loop's ends are the tip and where it lands; its way behind the paper that stays still, dotted.
+  if (arrow.look === 'tip') return { ...mark, bend: side * ARROW_BEND, hook: 'tip' };
   if (arrow.look === 'edge' && arrow.edge) {
-    const { tail, tip } = edgeHookEnds(arrow.edge, side);
+    const { tail, tip } = placedEdgeHook(arrow.edge, side);
     const { behind: _grip, behindLook: _look, ...rest } = mark;
     return {
       ...rest,
@@ -577,10 +773,10 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
 }
 
 /**
- * The step's fold arrows laid (rules 1–5 of the module docs): `marks` with
+ * The step's fold arrows laid (rules 1–6 of the module docs): `marks` with
  * each of `arrows` hooked or not, on its side, a mountain arrow with a free
- * edge hooked round it, and two heads that land on one point stopped short
- * of it. Every other mark as it was.
+ * edge hooked round it or from a tip looped over it, and two heads that land
+ * on one point stopped short of it. Every other mark as it was.
  */
 export function laidFoldArrows(
   marks: readonly KnownDiagramAnnotation[],
@@ -595,12 +791,16 @@ export function laidFoldArrows(
     if (!mark || (mark.kind !== 'valley-arrow' && mark.kind !== 'mountain-arrow')) return [];
     // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
     const joins = circled(mark.from) || circled(mark.to);
-    const edge = mark.kind === 'mountain-arrow' && !joins ? (arrow.edge ?? null) : null;
-    const look: Laid['look'] = edge
-      ? 'edge'
-      : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles)
-        ? 'hook'
-        : 'arc';
+    const mountain = mark.kind === 'mountain-arrow' && !joins;
+    const edge = mountain ? (arrow.edge ?? null) : null;
+    const look: Laid['look'] =
+      mountain && arrow.tip
+        ? 'tip'
+        : edge
+          ? 'edge'
+          : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles)
+            ? 'hook'
+            : 'arc';
     return [
       {
         index: arrow.index,
@@ -635,14 +835,15 @@ function chosenSides(
   picture: StepArrowPicture
 ): Side[] {
   const sides: Side[] = laid.map((arrow) =>
-    arrow.edge ? longerReachSide(arrow.edge, arrow.today) : arrow.today
+    arrow.edge ? preferredEdgeSide(arrow.edge, arrow.today) : arrow.today
   );
-  // Rule 3: mirrored pairs, of one kind, laid alike (an edge hook only with an edge hook).
+  // Rule 3: mirrored pairs, of one kind, laid alike (an edge hook only with an edge hook, a tip loop with a tip loop).
   const mirrors: [number, number][] = [];
   for (let i = 0; i < laid.length; i += 1) {
     for (let j = i + 1; j < laid.length; j += 1) {
       const [a, b] = [laid[i]!, laid[j]!];
       if (a.mark.kind !== b.mark.kind || (a.look === 'edge') !== (b.look === 'edge')) continue;
+      if ((a.look === 'tip') !== (b.look === 'tip')) continue;
       if (mirroredEnds(a.mark, b.mark)) mirrors.push([i, j]);
     }
   }
@@ -651,6 +852,7 @@ function chosenSides(
     (arrow, k) =>
       arrow.mark.kind === 'valley-arrow' ||
       arrow.look === 'edge' ||
+      arrow.look === 'tip' ||
       mirrors.some(([i, j]) => i === k || j === k)
   );
   const groups = groupsOf(laid.length, mirrors).filter((group) => chosen[group[0]!]);
@@ -661,23 +863,25 @@ function chosenSides(
   });
   const own: OwnTerms[][] = laid.map((arrow) =>
     SIDES.map((side) =>
-      arrow.edge
-        ? {
-            loop: 0,
-            paper: 0,
-            down: 0,
-            kept: side === longerReachSide(arrow.edge, arrow.today) ? 1 : 0,
-          }
-        : ownTerms(
-            {
-              from: arrow.mark.from,
-              to: arrow.mark.to,
-              bend: arrow.mark.bend ?? ARROW_BEND,
-              hook: arrow.look === 'hook',
-            },
-            side,
-            picture
-          )
+      arrow.look === 'tip'
+        ? tipTerms(arrow.mark.from, arrow.mark.to, side, arrow.today, picture.onPaper)
+        : arrow.edge
+          ? {
+              loop: 0,
+              paper: 0,
+              down: 0,
+              kept: side === preferredEdgeSide(arrow.edge, arrow.today) ? 1 : 0,
+            }
+          : ownTerms(
+              {
+                from: arrow.mark.from,
+                to: arrow.mark.to,
+                bend: arrow.mark.bend ?? ARROW_BEND,
+                hook: arrow.look === 'hook',
+              },
+              side,
+              picture
+            )
     )
   );
   for (let round = 0; round < ROUNDS; round += 1) {
@@ -817,8 +1021,8 @@ function endDirection(
   side: Side
 ): PicturePoint | null {
   const { from, to } = mark;
-  if (look === 'hook') {
-    const cubic = hookCubic(from, to, side);
+  if (look === 'hook' || look === 'tip') {
+    const cubic = look === 'tip' ? tipLoop(from, to, side)?.[1] : hookCubic(from, to, side);
     if (!cubic) return null;
     const [, , handle, tip] = cubic;
     const length = Math.hypot(tip.x - handle.x, tip.y - handle.y);
@@ -839,7 +1043,7 @@ function endDirection(
 }
 
 /**
- * Rule 5: arrows whose heads land within {@link HEADS_MEET} of one another —
+ * Rule 6: arrows whose heads land within {@link HEADS_MEET} of one another —
  * a rabbit ear's pair, a mirrored pair — each stop {@link STOP_SHORT} short,
  * pulled back along the way they arrive, so the two heads do not run into
  * each other. An edge hook's tip is its edge's, and is left where it is.

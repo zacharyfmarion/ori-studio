@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { edgeHookCubics } from '../../lib/stepDiagram/hookedArrowGeometry';
 import { ARROW_BEND, type PicturePoint } from '../annotate/annotationModel';
-import { mmInPictureUnits } from '../annotate/canvasInk';
+import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
 import type { DiagramAnnotationKind, KnownDiagramAnnotation } from '../document/diagramDocument';
 import {
   edgeHookEnds,
@@ -311,5 +312,197 @@ describe('a mountain fold’s edge hook', () => {
     expect(right!.to[0]).toBeLessThan(right!.from[0]);
     expect(left!.from[0] + right!.from[0]).toBeCloseTo(1, 12);
     expect(Math.sign(left!.bend!)).toBe(-Math.sign(right!.bend!));
+  });
+});
+
+describe('a mountain fold’s edge hook, square to the fold', () => {
+  const WALK: PicturePoint = [0, -1];
+  const dot = (a: PicturePoint, b: PicturePoint) => a[0] * b[0] + a[1] * b[1];
+  /**
+   * An edge turned `degrees` from a level fold line below it, the paper under
+   * it: the fold moves the paper up the page. Its stretch runs farther on
+   * along it than back.
+   */
+  const turned = (degrees: number): PictureEdge => {
+    const angle = (degrees * Math.PI) / 180;
+    return {
+      at: [0.5, 0.3],
+      along: [Math.cos(angle), Math.sin(angle)],
+      out: [Math.sin(angle), -Math.cos(angle)],
+      reach: [-0.1, 0.3],
+      walk: WALK,
+    };
+  };
+  const drawn = arrow('mountain-arrow', [0.5, 0.6], [0.5, 0.4], { behind: { from: 1 } });
+  const laid = (edge: PictureEdge) => laidFoldArrows([drawn], [{ index: 0, edge }], SQUARE)[0]!;
+  /** A laid U's middle, from its tail to its far turn. */
+  const middleOf = (mark: KnownDiagramAnnotation): PicturePoint => {
+    const side = mark.bend! > 0 ? 1 : -1;
+    const [first] = edgeHookCubics(
+      { x: mark.from[0], y: mark.from[1] },
+      { x: mark.to[0], y: mark.to[1] },
+      side,
+      INK_UNITS
+    )!;
+    return [first[3].x - mark.from[0], first[3].y - mark.from[1]];
+  };
+  /** How far a U's middle leans from the way the fold moves the paper, in degrees. */
+  const leanOf = (mark: KnownDiagramAnnotation) => {
+    const middle = middleOf(mark);
+    return (Math.acos(dot(middle, WALK) / Math.hypot(...middle)) * 180) / Math.PI;
+  };
+  /** How deep inside the edge a point is. */
+  const depthOf = (edge: PictureEdge, point: PicturePoint) =>
+    dot([edge.at[0] - point[0], edge.at[1] - point[1]], edge.out);
+
+  it('comes out as it did where its middle runs within 25° of the way the fold moves the paper', () => {
+    for (const degrees of [0, 8, -8]) {
+      const edge = turned(degrees);
+      const { walk: _unsaid, ...alone } = edge;
+      expect(laid(edge)).toEqual(laid(alone));
+      expect(leanOf(laid(edge))).toBeLessThanOrEqual(25);
+    }
+  });
+
+  it('runs the other way along its edge where that brings its middle within 25°', () => {
+    // Toward its longer stretch, its middle would lean 45° from the fold's way; the other way, 15°.
+    const edge = turned(30);
+    const { walk: _unsaid, ...alone } = edge;
+    expect(leanOf(laid(alone))).toBeGreaterThan(40);
+    const mark = laid(edge);
+    expect(leanOf(mark)).toBeLessThanOrEqual(25);
+    expect(dot([mark.to[0] - mark.from[0], mark.to[1] - mark.from[1]], edge.along)).toBeLessThan(0);
+    // Still round the edge, its tail 1 mm and its tip 0.7 mm inside it.
+    expect(depthOf(edge, mark.from)).toBeCloseTo(mm(1), 9);
+    expect(depthOf(edge, mark.to)).toBeCloseTo(mm(0.7), 9);
+  });
+
+  it('turns toward the fold’s way where neither way along its edge is within 25°, its ends inside the paper', () => {
+    for (const degrees of [45, -45]) {
+      const edge = turned(degrees);
+      const mark = laid(edge);
+      expect(mark).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+      expect(leanOf(mark)).toBeLessThanOrEqual(25);
+      // Each end at least as deep as a U along the edge has it, its far turn past the edge.
+      expect(Math.min(depthOf(edge, mark.from), depthOf(edge, mark.to))).toBeGreaterThan(
+        mm(0.7) - 1e-12
+      );
+      const middle = middleOf(mark);
+      const top: PicturePoint = [mark.from[0] + middle[0], mark.from[1] + middle[1]];
+      expect(-depthOf(edge, top)).toBeGreaterThan(mm(3) - 1e-12);
+      // About where the walk left the paper.
+      const halfway: PicturePoint = [
+        (mark.from[0] + mark.to[0]) / 2,
+        (mark.from[1] + mark.to[1]) / 2,
+      ];
+      expect(Math.abs(halfway[0] - edge.at[0])).toBeLessThan(mm(3));
+    }
+  });
+
+  it('turns only as far as keeps its far turn past the edge', () => {
+    const edge = turned(70);
+    const mark = laid(edge);
+    const middle = middleOf(mark);
+    const top: PicturePoint = [mark.from[0] + middle[0], mark.from[1] + middle[1]];
+    expect(-depthOf(edge, top)).toBeGreaterThan(mm(3) - 1e-12);
+    // Nearer the fold's way than either way along the edge.
+    const { walk: _unsaid, ...alone } = edge;
+    expect(leanOf(mark)).toBeLessThan(leanOf(laid(alone)) - 10);
+  });
+
+  it('runs a mirrored pair’s turned hooks mirrored', () => {
+    const left = turned(-45);
+    const right: PictureEdge = {
+      ...turned(45),
+      at: [1 - left.at[0], left.at[1]],
+      reach: [-left.reach[1], -left.reach[0]],
+    };
+    const marks = [
+      arrow('mountain-arrow', [0.5, 0.6], [0.5, 0.4]),
+      arrow('mountain-arrow', [0.5, 0.6], [0.5, 0.4]),
+    ];
+    // Their arrows as the step drew them, mirrored too.
+    marks[0] = { ...marks[0]!, from: [0.4, 0.6], to: [0.4, 0.4] };
+    marks[1] = { ...marks[1]!, from: [0.6, 0.6], to: [0.6, 0.4] };
+    const [a, b] = laidFoldArrows(
+      marks,
+      [
+        { index: 0, edge: { ...left, at: [0.4, 0.3] } },
+        { index: 1, edge: { ...right, at: [0.6, 0.3] } },
+      ],
+      SQUARE
+    );
+    expect(a!.from[0] + b!.from[0]).toBeCloseTo(1, 9);
+    expect(a!.from[1]).toBeCloseTo(b!.from[1], 9);
+    expect(a!.to[0] + b!.to[0]).toBeCloseTo(1, 9);
+    expect(Math.sign(a!.bend!)).toBe(-Math.sign(b!.bend!));
+  });
+});
+
+describe('a mountain fold’s tip loop', () => {
+  /** A tip at the top of the paper, folded behind down onto it. */
+  const marks = [arrow('mountain-arrow', [0.5, 0.1], [0.5, 0.5], { behind: { to: 2 } })];
+
+  it('runs from the tip to where it lands, looped over the tip, its way behind the still paper dotted', () => {
+    const paper: StepArrowPicture = {
+      ...SQUARE,
+      onPaper: ([u, v]) => v >= 0.1 && v <= 1 && u >= 0 && u <= 1,
+    };
+    const [laid] = laidFoldArrows(marks, [{ index: 0, tip: true }], paper);
+    expect(laid).toMatchObject({
+      kind: 'mountain-arrow',
+      from: [0.5, 0.1],
+      to: [0.5, 0.5],
+      hook: 'tip',
+      behind: { to: 2 },
+    });
+    expect(laid!.behindLook).toBeUndefined();
+    expect(Math.abs(laid!.bend!)).toBeCloseTo(ARROW_BEND, 12);
+  });
+
+  it('runs its body back across the paper on the side that keeps it over the paper', () => {
+    // The tip is the paper's top right corner: running back down its left, the body stays on the paper.
+    const corner: StepArrowPicture = {
+      ...SQUARE,
+      onPaper: ([u, v]) => v >= 0.1 && v <= 1 && u >= 0 && u <= 0.5,
+    };
+    const [laid] = laidFoldArrows(
+      [{ ...marks[0]!, bend: ARROW_BEND }],
+      [{ index: 0, tip: true }],
+      corner
+    );
+    // Travelling down the page, the right of travel is toward the paper, to the left on the page.
+    expect(laid!.bend).toBeLessThan(0);
+  });
+
+  it('wins over the edge the walk found, and leaves a mountain arrow between circled points an arc', () => {
+    const edge: PictureEdge = { at: [0.5, 0.1], along: [1, 0], out: [0, -1], reach: [-0.4, 0.4] };
+    const [laid] = laidFoldArrows(marks, [{ index: 0, tip: true, edge }], SQUARE);
+    expect(laid!.hook).toBe('tip');
+    const circled = [...marks, arrow('circle', [0.5, 0.5], [0.5, 0.5])];
+    const [joining] = laidFoldArrows(circled, [{ index: 0, tip: true }], SQUARE);
+    expect(joining).toEqual(circled[0]);
+  });
+
+  it('loops a mirrored pair of tips mirrored', () => {
+    const pair = [
+      arrow('mountain-arrow', [0.3, 0.1], [0.3, 0.5]),
+      arrow('mountain-arrow', [0.7, 0.1], [0.7, 0.5]),
+    ];
+    const [a, b] = laidFoldArrows(
+      pair,
+      pair.map((_, index) => ({ index, tip: true as const })),
+      SQUARE
+    );
+    expect([a!.hook, b!.hook]).toEqual(['tip', 'tip']);
+    expect(Math.sign(a!.bend!)).toBe(-Math.sign(b!.bend!));
+  });
+
+  it('is kept clear of by the step’s other marks', () => {
+    const [laid] = laidFoldArrows(marks, [{ index: 0, tip: true }], SQUARE);
+    const obstacle = markObstacle(laid!);
+    expect(obstacle).not.toBeNull();
+    // Its curl, out past the tip, is part of what the others keep clear of.
+    expect(Math.min(...obstacle!.points.map(([, v]) => v))).toBeLessThan(0.1 - mm(1.5));
   });
 });

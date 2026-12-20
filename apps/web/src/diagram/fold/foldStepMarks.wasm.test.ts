@@ -151,6 +151,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     Math.hypot(a[0] - b[0], a[1] - b[1]);
   const closeTo = (a: Point, x: number, y: number) =>
     expect(Math.hypot(a.x - x, a.y - y)).toBeLessThan(1e-3);
+  const pointOf = ({ x, y }: Point): [number, number] => [x, y];
 
   it('draws every crease of a rabbit ear — three valley folds to the corners, the mountain fold to the edge — and an arrow for each piece that turns', async () => {
     const { first: ear } = await fishEars();
@@ -758,6 +759,89 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     });
     expect(length(across.grip!.at, across.grip!.image)).toBeCloseTo(1, 6);
     expect(near(across.grip!.at, at(parallel.parent, 0.5, 0))).toBe(true);
+  });
+
+  it('loops a mountain fold’s arrow over the tip it folds behind, to where it lands, and hooks one round a wider corner', async () => {
+    const calls = await engine();
+    let state = landed(calls.sheet(SQUARE_PAPER)).state;
+    // The top corners folded down to the middle of the sides: a house, its top a right angle, its eaves 135°.
+    for (const [through, moving] of [
+      [
+        [
+          [0, 0.5],
+          [0.5, 1],
+        ],
+        [0.05, 0.95],
+      ],
+      [
+        [
+          [0.5, 1],
+          [1, 0.5],
+        ],
+        [0.95, 0.95],
+      ],
+    ] as const)
+      state = landed(
+        calls.step(state, { kind: 'valley', line: { via: 'free', through }, moving, seed: all })
+      ).state;
+    const mountainFold = (
+      through: readonly [readonly [number, number], readonly [number, number]],
+      moving: readonly [number, number]
+    ): FoldOp => ({ kind: 'mountain', line: { via: 'free', through }, moving, seed: all });
+    const drawn = (op: FoldOp) => {
+      const step = stepOf(calls, state, op);
+      const action = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+      const { marks } = foldStepPicture(
+        {
+          shown: step.parent,
+          own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
+          moment: 'before',
+          action,
+        },
+        FOLD_PULL_RENDER
+      );
+      return { step, action, arrows: marks.filter((mark) => mark.kind === 'mountain-arrow') };
+    };
+
+    // The roof's top folded behind onto the house, its top onto the eaves' line: the walk out from the middle of
+    // the fold line leaves the paper at the top, a right angle. The arrow loops over it and lands where it lands.
+    // (The line through two points of the sheet that did not move, where it is drawn.)
+    const roof = drawn(
+      mountainFold(
+        [
+          [0.3, 0.75],
+          [0.7, 0.75],
+        ],
+        [0.5, 0.95]
+      )
+    );
+    const tip = roof.action.freeEdges!.grip!.front!.tip!;
+    closeTo(tip.at, ...pointOf(at(roof.step.parent, 0.5, 1)));
+    closeTo(tip.image, ...pointOf(at(roof.step.parent, 0.5, 0.5)));
+    expect(tip.hidden_at).toBe(0);
+    const [loop] = roof.arrows;
+    expect(roof.arrows).toHaveLength(1);
+    expect(loop!.hook).toBe('tip');
+    expect(apart(loop!.from, onSquare(0.5, 1))).toBeLessThan(1e-3);
+    expect(apart(loop!.to, onSquare(0.5, 0.5))).toBeLessThan(mmInPictureUnits(1));
+    // Behind the paper that stays, there.
+    expect(loop!.behind?.to).toBeGreaterThan(0);
+    expect(loop!.behind?.from).toBeUndefined();
+
+    // The house folded in half behind: the same walk leaves the right half at its eave, 135° — no tip. Its arrow
+    // hooks round the edge.
+    const half = drawn(
+      mountainFold(
+        [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+        [0.9, 0.2]
+      )
+    );
+    expect(half.action.freeEdges!.grip!.front).toBeDefined();
+    expect(half.action.freeEdges!.grip!.front!.tip).toBeUndefined();
+    expect(half.arrows.map((arrow) => arrow.hook)).toEqual([true]);
   });
 
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {

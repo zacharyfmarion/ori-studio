@@ -214,7 +214,9 @@ export function arcToPath(annotation: KnownDiagramAnnotation): KnownDiagramAnnot
  * canvas's ink: a node at each end of each of its cubics, carrying their
  * handles — a valley fold's loop two nodes, the tail's handle and the tip's;
  * a mountain fold's U three, its top carrying both its handles, which lie on
- * one line through it, so it is smooth. Its two ends alone when they meet.
+ * one line through it, so it is smooth; a tip loop three as well, the node
+ * where its curl comes back beside the tail smooth the same way. Its two ends
+ * alone when they meet.
  */
 function hookNodes(annotation: KnownDiagramAnnotation): DiagramPathNode[] {
   const { from, to } = annotation;

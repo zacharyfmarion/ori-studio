@@ -4,7 +4,10 @@ import {
   EDGE_HOOK_REACH_MM,
   edgeHookCubics,
   HOOK_INK_MM,
+  hookCubics,
   hookSideOf,
+  TIP_LOOP,
+  tipLoopCubics,
   valleyHookCubic,
   type HookCubic,
 } from './hookedArrowGeometry';
@@ -145,6 +148,74 @@ describe('edgeHookCubics', () => {
 
   it('is none when its ends meet', () => {
     expect(edgeHookCubics({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
+  });
+});
+
+describe('tipLoopCubics', () => {
+  const loop = (lengthMm: number, side: 1 | -1, ink = INK) => {
+    const cubics = tipLoopCubics({ x: 0, y: 0 }, { x: lengthMm * MM, y: 0 }, side, ink);
+    if (!cubics) throw new Error('no loop');
+    return cubics;
+  };
+
+  it('curls over the tip it starts on, out past it and back beside it, then runs on to the head', () => {
+    for (const length of [8, 20, 40]) {
+      const [curl, body] = loop(length, 1);
+      expect(curl[0]).toEqual({ x: 0, y: 0 });
+      expect(body[3]).toEqual({ x: length * MM, y: 0 });
+      expect(curl[3]).toEqual(body[0]);
+      // Looping to the left of travel along +x is toward −y on the page.
+      const points = sampled([curl]).map(({ x, y }) => ({ along: x / MM, out: -y / MM }));
+      // Out past the tip by about half its curl, and back beside it a curl across.
+      expect(-Math.min(...points.map((p) => p.along))).toBeCloseTo(TIP_LOOP.curlMm / 2, 0);
+      expect(points.at(-1)!.along).toBeCloseTo(0, 9);
+      expect(points.at(-1)!.out).toBeCloseTo(TIP_LOOP.curlMm, 9);
+      // Turned a little away from its side as it leaves the tip, as the valley hook's tail is.
+      expect(-curl[1].y).toBeLessThan(0);
+    }
+  });
+
+  it('runs its body nearly straight to the head, never back past the tip, and comes into the head along the arrow', () => {
+    for (const length of [8, 20, 40]) {
+      const [curl, body] = loop(length, 1);
+      const points = sampled([body]).map(({ x, y }) => ({ along: x / MM, out: -y / MM }));
+      expect(Math.min(...points.map((p) => p.along))).toBeGreaterThanOrEqual(-1e-9);
+      // Never farther to its side than where the curl came back beside the tip.
+      expect(Math.max(...points.map((p) => p.out))).toBeLessThanOrEqual(TIP_LOOP.curlMm + 1e-9);
+      const [, , handle, head] = body;
+      const way = Math.atan2(Math.abs(head.y - handle.y), head.x - handle.x);
+      expect(way).toBeLessThan((20 * Math.PI) / 180);
+      // Smooth where the curl hands over to the body: one line through the joint.
+      const [before, joint, after] = [curl[2], curl[3], body[1]];
+      const cross =
+        (joint.x - before.x) * (after.y - joint.y) - (joint.y - before.y) * (after.x - joint.x);
+      expect(Math.abs(cross)).toBeLessThan(1e-9);
+    }
+  });
+
+  it('mirrors across the chord on the other side, and keeps its curl in print millimetres at any scale', () => {
+    const left = loop(20, 1);
+    const right = loop(20, -1);
+    left.forEach((cubic, c) =>
+      cubic.forEach((point, k) => {
+        expect(right[c]![k]!.x).toBeCloseTo(point.x, 12);
+        expect(right[c]![k]!.y).toBeCloseTo(-point.y, 12);
+      })
+    );
+    const large = tipLoopCubics({ x: 0, y: 0 }, { x: 40 * MM, y: 0 }, 1, 2 * INK)!;
+    left.forEach((cubic, c) =>
+      cubic.forEach((point, k) => {
+        expect(large[c]![k]!.x).toBeCloseTo(2 * point.x, 9);
+        expect(large[c]![k]!.y).toBeCloseTo(2 * point.y, 9);
+      })
+    );
+  });
+
+  it('is what a tip look draws, and none when its ends meet', () => {
+    const from = { x: 0, y: 0 };
+    const to = { x: 20 * MM, y: 0 };
+    expect(hookCubics(from, to, 1, 'tip', INK)).toEqual(tipLoopCubics(from, to, 1, INK));
+    expect(tipLoopCubics({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
   });
 });
 

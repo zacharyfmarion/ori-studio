@@ -181,6 +181,7 @@ import {
   type DiagramAnnotationKind,
   type DiagramBehind,
   type DiagramBehindLook,
+  type DiagramFoldArrowHook,
   type DiagramImportedMark,
   type DiagramPathNode,
   type DiagramPleatKinks,
@@ -2225,8 +2226,8 @@ function readAnnotationOfKind(
   // gets this far with one.
   const behindLook = readBehindLook(entry.behindLook);
   if (behindLook === null || behindLook === NEWER) return behindLook;
-  const hook = readFlag(entry.hook);
-  if (hook === null) return null;
+  const hook = readHook(entry.hook);
+  if (hook === null || hook === NEWER) return hook;
   const annotation: KnownDiagramAnnotation = {
     id,
     kind,
@@ -2235,7 +2236,7 @@ function readAnnotationOfKind(
     ...(behind ? { behind } : {}),
     ...(behindLook ? { behindLook } : {}),
     ...(constantHead ? { constantHead: true } : {}),
-    ...(hook ? { hook: true } : {}),
+    ...(hook ? { hook } : {}),
   };
   switch (kind) {
     case 'valley-arrow':
@@ -2643,6 +2644,18 @@ function readBehindLook(value: unknown): DiagramBehindLook | undefined | typeof 
   if (value === undefined) return undefined;
   if (typeof value !== 'string') return null;
   return value === 'hidden' ? value : NEWER;
+}
+
+/**
+ * How a fold arrow is hooked: unsaid or no, not; yes, its kind's own hook; a
+ * look this build draws (`tip`), that look; any other word, a newer build's;
+ * anything else, damage.
+ */
+function readHook(value: unknown): DiagramFoldArrowHook | undefined | typeof NEWER | null {
+  if (value === undefined || value === false) return undefined;
+  if (value === true) return true;
+  if (typeof value !== 'string') return null;
+  return value === 'tip' ? value : NEWER;
 }
 
 /**

@@ -436,11 +436,13 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
   const from = toPicture(edge.from);
   const normal: PicturePoint = [-along[1], along[0]];
   const walked = normal[0] * (at[0] - from[0]) + normal[1] * (at[1] - from[1]);
+  const out = Math.hypot(at[0] - from[0], at[1] - from[1]);
   return {
     at,
     along,
     out: walked >= 0 ? normal : [-normal[0], -normal[1]],
     reach: [Math.min(0, reach(a)), Math.max(0, reach(b))],
+    ...(out > 0 ? { walk: [(at[0] - from[0]) / out, (at[1] - from[1]) / out] as const } : {}),
   };
 }
 
@@ -516,15 +518,24 @@ function actionMarks(
       : ear.tangent
     : [action.grip, action.secondGrip];
   const edges = ear ? [] : [action.freeEdges?.grip, action.freeEdges?.secondGrip];
-  for (const [index, grip] of grips.entries()) {
-    if (!grip) continue;
-    const { at, image, hidden_at: over, hidden_image: overImage } = grip;
+  // A point the step names, circled: an arrow from or to one joins it, wherever a tip is.
+  const circled = (point: Point) =>
+    (action.rings ?? []).some(
+      (ring) => Math.hypot(ring.at.x - point.x, ring.at.y - point.y) < 1e-9
+    );
+  for (const [index, held] of grips.entries()) {
+    if (!held) continue;
     const kind: DiagramAnnotationKind =
       action.kind === 'precrease'
         ? 'fold-unfold-arrow'
         : valley
           ? 'valley-arrow'
           : 'mountain-arrow';
+    const free = kind === 'mountain-arrow' ? edges[index]?.[back ? 'back' : 'front'] : undefined;
+    // A tip folded behind: the arrow from the tip to where it lands, looped over it.
+    const tip = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
+    const grip = tip ?? held;
+    const { at, image, hidden_at: over, hidden_image: overImage } = grip;
     const drawn = mark(kind, at, image);
     // The paired Axiom 6 arrows, and a rabbit ear's two, bow apart so each can be followed on its own.
     const other = grips[1 - index];
@@ -540,12 +551,11 @@ function actionMarks(
     );
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;
-    const free = edges[index]?.[back ? 'back' : 'front'];
-    const edge = kind === 'mountain-arrow' && free ? pictureEdge(free, toPicture) : null;
+    const edge = !tip && free ? pictureEdge(free, toPicture) : null;
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold ? { plain: true as const } : {}),
-      ...(edge ? { edge } : {}),
+      ...(tip ? { tip: true as const } : edge ? { edge } : {}),
     });
   }
   if (action.push) {

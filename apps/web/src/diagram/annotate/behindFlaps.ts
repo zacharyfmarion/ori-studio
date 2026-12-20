@@ -323,6 +323,76 @@ export function hiddenStretches(
   return merged(stretches);
 }
 
+/**
+ * A tip loop's stretches behind flaps (`line`, its centreline from its tail on
+ * the tip of the paper to its head where the fold lands the tip): its tail's
+ * as any mark's ({@link hiddenStretches}); and, where its head lands behind
+ * paper, its way there past the fold line — the perpendicular bisector of
+ * its ends — wherever it runs over the paper. The paper past that line stays
+ * still and the tip goes behind it, whatever faces it is cut into; the paper
+ * on the tail's side moves with the tip and hides none of its way, though in
+ * the picture before the fold it can be one face with the paper past the
+ * line. Past the paper the line is drawn again.
+ */
+export function tipLoopHiddenStretches(
+  line: readonly PicturePoint[],
+  behind: BehindEnds,
+  layers: PictureLayers
+): HiddenStretch[] {
+  if (line.length < 2) return [];
+  const stretches = behind.from ? hiddenStretches(line, { from: behind.from }, layers) : [];
+  const fold = foldLineCrossing(line);
+  if (!behind.to || fold === null) return stretches;
+  const length = line
+    .slice(1)
+    .reduce((sum, point, i) => sum + Math.hypot(point[0] - line[i]![0], point[1] - line[i]![1]), 0);
+  const rest = polylineFrom(line, fold);
+  if (!(length > 0) || rest.length < 2) return stretches;
+  const { pieces } = piecesUnder(rest, layers.covers, { rims: true });
+  const over = pieces.flatMap(({ start, end, under }): HiddenStretch[] =>
+    under && end - start > 1e-12 ? [[(fold + start) / length, (fold + end) / length]] : []
+  );
+  return merged([...stretches, ...over]);
+}
+
+/**
+ * How far along a line from its start it last crosses the perpendicular
+ * bisector of its ends, onto its end's side; null for a line whose ends meet.
+ */
+function foldLineCrossing(line: readonly PicturePoint[]): number | null {
+  const [first, last] = [line[0]!, line[line.length - 1]!];
+  const chord = Math.hypot(last[0] - first[0], last[1] - first[1]);
+  if (!(chord > 0)) return null;
+  const middle: PicturePoint = [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2];
+  const past = ([x, y]: PicturePoint) =>
+    ((x - middle[0]) * (last[0] - first[0]) + (y - middle[1]) * (last[1] - first[1])) / chord;
+  let walked = 0;
+  let crossed = 0;
+  for (let i = 0; i + 1 < line.length; i += 1) {
+    const [a, b] = [line[i]!, line[i + 1]!];
+    const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const [pa, pb] = [past(a), past(b)];
+    if (pa <= 0 && pb > 0) crossed = walked + (run * -pa) / (pb - pa);
+    walked += run;
+  }
+  return crossed;
+}
+
+/** A run of lines from `distance` along it on: its first point there. */
+function polylineFrom(line: readonly PicturePoint[], distance: number): PicturePoint[] {
+  let walked = 0;
+  for (let i = 0; i + 1 < line.length; i += 1) {
+    const [a, b] = [line[i]!, line[i + 1]!];
+    const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (walked + run >= distance && run > 0) {
+      const t = Math.max(0, (distance - walked) / run);
+      return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ...line.slice(i + 1)];
+    }
+    walked += run;
+  }
+  return [line[line.length - 1]!];
+}
+
 /** The sides a circle's ring is drawn with when it is worked out where it lies under a flap. */
 const RING_SIDES = 96;
 
