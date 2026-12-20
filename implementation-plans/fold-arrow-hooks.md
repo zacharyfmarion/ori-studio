@@ -288,6 +288,74 @@ rule below disagrees with one above, this one holds.
     on the moving paper the mark plan now says for each plain fold
     (`movingPaper`).
 
+### Round 3: what the round-2 pictures showed
+
+Round 2 was drawn over every design in the external corpus again, beside the
+designer's own diagram of each step where one is kept. The owner's review of
+those pictures changed these rules. Where a rule below disagrees with one
+above, this one holds.
+
+- **A mountain fold of a tip: where the tip lands decides.** Where the tip
+  lands behind paper that stays still, or on that paper's outline as folding
+  in half lands it, the U stands on the tip, however far the tip goes. Where
+  it lands clear of that paper, where a reader would see it, the arrow runs
+  from the tip to where it lands: the tip loop, dotted where it runs behind
+  the paper that stays still and solid past it, its head where the tip lands.
+  This replaces how far across the model the fold takes the tip
+  (`FOLDED_ACROSS`), which gave short trips the loop and long ones the U.
+  Measured over the external corpus: every tip loop round 2 laid lands behind
+  paper (to within 0.1 mm), five of the eleven U's on a tip land 12 to 23 mm
+  clear, and none lands between 1 and 12 mm clear.
+  - A tip whose sides run too short for a U at its print size keeps a U on
+    the tip, smaller, rather than a U on an edge beside it: the arrow belongs
+    at the corner, where it is longest and its middle squarest to the fold.
+- **A valley arrow loops only from a tip folded straight across.** A valley
+  arrow is hooked only where all of these hold, beside round 2's rules: its
+  tail is a tip of the paper that moves (a corner of at most a right angle,
+  100° for rounding, on that paper's outline as the viewer sees it, with open
+  page round it); the arrow runs within about 10° of the middle of the tip's
+  angle, so the fold takes the tip straight across rather than along one of
+  its edges; and the fold does not fold the model in half (the paper that
+  moves is less than about 45% of the paper the picture draws). Every other
+  valley arrow is a plain arc: a fold in half, a tip folded along one of its
+  edges to a point farther along it, a corner wider than a right angle, a tail
+  on an edge or inside a face.
+  - Measured on the owner's picks: the loops he kept have tips of 90° to 95°,
+    arrows within 2° of the tip's middle, and move 1% to 37% of the paper;
+    each loop he turned down misses one test (13° to 23° off the tip's
+    middle, a corner of 115° to 145°, or 48% to 50% of the paper). Over the
+    external corpus about a quarter of round 2's valley loops stay.
+- **A plain arc's ends are set in.** An arc that does not loop does not sit on
+  a corner or an edge: its tail is set in from them, inside the paper, and its
+  head stops short of a corner it lands on, so both ends can be seen. About
+  2 mm at the 50 mm frame, to tune on the corpus. Its bow goes over the paper
+  where it can, not round the outside of the model.
+- **The longest way, also for flaps that share a tip.** Where several flaps of
+  one step share the corner that travels farthest, such as four flaps whose
+  tips meet at the centre, each arrow runs from that corner, set in along its
+  own flap, to where the fold lands it, rather than from the engine's grip. A
+  tail buried in paper never loops, so these are plain arcs. This replaces
+  round 2's "where two arrows of one step would start at one corner … the
+  engine's grip stays".
+- **Points a fold brings together are circled, one arrow per pair.** A step
+  whose fold brings named points together (a point of the paper that moves
+  onto a crease's end or a crossing of creases) circles both points of each
+  pair and draws one arrow per pair, both pairs of a symmetric fold. Today
+  only a fold whose line an axiom located circles anything, and a point onto
+  point fold draws one pair. Investigate first: a step whose line was set by
+  hand names no points, so circling its pairs means finding them; build only
+  what the corpus shows designers circle.
+- **Turned repeats: two mirrored pairs make one turn.** Four folds that are
+  one fold turned, whose arrows split two and two between turned and mirrored,
+  are drawn as one turn, a pinwheel, as a turn one arrow short already is.
+- **A tuck's arrow moves into its pocket only where it keeps most of its
+  length.** Where the arrow from the paper that goes in would be much shorter
+  than the fold's own arrow (a stub, because the flap mostly swings
+  elsewhere), the fold's own arrow stays, solid.
+
+Not in round 3: a squash arrow placed across the middle of its flap, the
+arrow of an inside reverse fold, arrowheads, pushes, fold-and-unfold arrows.
+
 ## Affected Areas
 
 - `apps/web/src/lib/stepDiagram/` — the curves; the painter
@@ -332,3 +400,14 @@ Round 2:
 - [x] A tip a flap in front hides from the walk: the walk from the middle of the fold's whole stretch over the moving paper
 - [x] Tucks end in their pocket: the head run only at the pocket; an arrow that lands off it runs from the flap's paper that goes in; near dotted stretches join
 - [x] Before/after diagrams over the external corpus (round 2)
+
+Round 3:
+
+- [ ] Mountain folds of a tip: the U where the tip lands behind paper, the tip loop where it lands clear; a short-sided tip keeps a smaller U
+- [ ] Valley arrows loop only from a tip folded straight across, never on a fold in half
+- [ ] Plain arcs' ends set in from corners and edges; bow over the paper
+- [ ] Flaps that share a tip: each arrow from that tip, set in along its own flap
+- [ ] Points a fold brings together circled, one arrow per pair (investigate first)
+- [ ] Two mirrored pairs of one turn drawn as one pinwheel
+- [ ] A tuck's arrow moves into its pocket only where it keeps most of its length
+- [ ] Before/after diagrams over the external corpus (round 3)
