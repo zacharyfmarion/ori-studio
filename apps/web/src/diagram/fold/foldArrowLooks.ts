@@ -15,10 +15,17 @@
  *    of the step's other marks and of the step number's and the caption's
  *    room; an arc's bow over the paper; for an arrow running sideways, the
  *    side that bows down; the side it was laid with.
- * 3. **Mirrored pairs**: two arrows of one kind whose ends mirror each other
- *    across one line take mirrored sides — opposite signs of bend — scored
- *    together; the mirror is broken only where it would make the two cross
- *    and another choice does not.
+ * 3. **Turns and mirrored pairs** ({@link turnGroups}): three or more arrows
+ *    of one kind that are one arrow turned about a point by equal steps —
+ *    four corners folded to the middle, three or six round a centre — take
+ *    one side, each bowing or looping the same way about its own travel, so
+ *    the picture keeps the turn: a pinwheel. Two arrows of one kind whose ends
+ *    mirror each other across one line, and are not of one turn, take
+ *    mirrored sides — opposite signs of bend; a pair of opposite corners, a
+ *    half turn and a mirror at once, is such a pair. A turn, and the arrows
+ *    pairs join to it or to each other, are scored together; the mirror is
+ *    broken only where it would make the two cross and another choice does
+ *    not, a turn never.
  * 4. **Mountain edge hooks** ({@link edgeHookEnds}): a mountain arrow with a
  *    free edge (`edge`) is laid as a U round it, centred where the walk out
  *    from the fold line leaves the paper, 4 mm wide, its tail 1 mm and its tip
@@ -125,12 +132,21 @@ const NUMBER_CORNER = 1 / 3;
 const SIDEWAYS = Math.tan(Math.PI / 6);
 /** Two arrows whose ends mirror to within this, 1% of the picture, are a mirrored pair (rule 3). */
 const MIRRORED = 0.01;
+/** Two arrows whose ends one turn lays on each other's to within this, as near as a mirrored pair's, are one arrow turned (rule 3). */
+const TURNED = MIRRORED;
+/** A turn by less than this, 20°, is none: arrows side by side, moved along rather than turned. */
+const LEAST_TURN = Math.PI / 9;
+/** How many arrows turned by equal steps make a turn (rule 3): two are a pair at most. */
+const FEWEST_TURNED = 3;
 /** A mountain fold's edge hook: its width along the edge, and how far inside the edge its tail and its tip are. */
 const EDGE_HOOK = { width: mm(4), tail: mm(1), tip: mm(0.7) } as const;
 /** Two heads landing nearer than this each stop {@link STOP_SHORT} short (rule 5). */
 const HEADS_MEET = mm(1);
 const STOP_SHORT = mm(0.6);
-/** A group of mirrored arrows up to this size is tried every way; a larger one only its two mirrored ways. */
+/**
+ * A group of arrows taking up to this many sides — a turn's arrows one side
+ * between them — is tried every way; a larger one only its two mirrored ways.
+ */
 const TRIED_EVERY_WAY = 6;
 /** Rounds of choosing each group's sides against the others' latest: enough for a step's few arrows to settle. */
 const ROUNDS = 4;
@@ -528,6 +544,56 @@ function mirroredEnds(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): boo
   );
 }
 
+/** A turn of the picture: by `angle` radians, the way from its x axis to its y axis, about `centre`. */
+interface Turn {
+  angle: number;
+  centre: PicturePoint;
+}
+
+/** Where `turn` takes a point. */
+function turnedBy(point: PicturePoint, { angle, centre }: Turn): PicturePoint {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const [x, y] = [point[0] - centre[0], point[1] - centre[1]];
+  return [centre[0] + cos * x - sin * y, centre[1] + sin * x + cos * y];
+}
+
+const middleOf = ({ from, to }: KnownDiagramAnnotation): PicturePoint => [
+  (from[0] + to[0]) / 2,
+  (from[1] + to[1]) / 2,
+];
+
+/**
+ * The turn that lays `a` on `b`: its middle on theirs, its way from tail to
+ * tip along theirs, so its ends lie within half the two's difference in
+ * length of theirs. Null where that is more than {@link TURNED}, or where it
+ * turns less than {@link LEAST_TURN}: arrows moved along, not turned.
+ */
+function turnBetween(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): Turn | null {
+  const u: PicturePoint = [a.to[0] - a.from[0], a.to[1] - a.from[1]];
+  const v: PicturePoint = [b.to[0] - b.from[0], b.to[1] - b.from[1]];
+  const length = Math.hypot(u[0], u[1]);
+  if (!(length > 0) || Math.abs(Math.hypot(v[0], v[1]) - length) > 2 * TURNED) return null;
+  const angle = Math.atan2(u[0] * v[1] - u[1] * v[0], dot(u, v));
+  if (Math.abs(angle) < LEAST_TURN) return null;
+  // The point it keeps where it is: (I − R)·centre = b's middle − R·(a's middle).
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const [p, q] = [middleOf(a), middleOf(b)];
+  const r: PicturePoint = [q[0] - (cos * p[0] - sin * p[1]), q[1] - (sin * p[0] + cos * p[1])];
+  const det = 2 * (1 - cos);
+  return {
+    angle,
+    centre: [((1 - cos) * r[0] - sin * r[1]) / det, (sin * r[0] + (1 - cos) * r[1]) / det],
+  };
+}
+
+/** Whether `turn` lays `a` on `b`, tail on tail and tip on tip, to within {@link TURNED}. */
+function turnsOnto(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation, turn: Turn): boolean {
+  return (
+    distance(turnedBy(a.from, turn), b.from) <= TURNED &&
+    distance(turnedBy(a.to, turn), b.to) <= TURNED
+  );
+}
+
 /** One of the step's valley or mountain arrows, as the pass lays it. */
 interface Laid {
   index: number;
@@ -536,6 +602,51 @@ interface Laid {
   /** The side it was laid with: the sign of its bend. */
   today: Side;
   edge: PictureEdge | null;
+}
+
+/** Whether two laid arrows are laid alike, as rule 3 pairs and turns them: of one kind, an edge hook only with an edge hook. */
+function alike(a: Laid, b: Laid): boolean {
+  return a.mark.kind === b.mark.kind && (a.look === 'edge') === (b.look === 'edge');
+}
+
+/**
+ * Rule 3's turns: the laid arrows that are one arrow turned about one point
+ * by equal steps, {@link FEWEST_TURNED} or more of them laid alike — four
+ * corners folded to the middle, three or six round a centre — each in the
+ * order the turn takes them, an arrow in one at most, the largest first.
+ * Two opposite corners, a half turn, are two at most: a mirrored pair.
+ */
+function turnGroups(laid: readonly Laid[]): number[][] {
+  const found: number[][] = [];
+  for (const [i, a] of laid.entries()) {
+    for (const [j, b] of laid.entries()) {
+      if (i === j || !alike(a, b)) continue;
+      const turn = turnBetween(a.mark, b.mark);
+      if (!turn) continue;
+      const chain = [i, j];
+      // The arrow, alike and not yet in the chain, that the turn lays `k` on — or, going back, lays on `k`.
+      const next = (k: number, back: boolean) =>
+        laid.findIndex(
+          (each, m) =>
+            !chain.includes(m) &&
+            alike(each, laid[k]!) &&
+            (back
+              ? turnsOnto(each.mark, laid[k]!.mark, turn)
+              : turnsOnto(laid[k]!.mark, each.mark, turn))
+        );
+      for (let m = next(j, false); m >= 0; m = next(chain[chain.length - 1]!, false)) chain.push(m);
+      for (let m = next(i, true); m >= 0; m = next(chain[0]!, true)) chain.unshift(m);
+      if (chain.length >= FEWEST_TURNED) found.push(chain);
+    }
+  }
+  const taken = new Set<number>();
+  return found
+    .sort((p, q) => q.length - p.length)
+    .filter((chain) => {
+      if (chain.some((k) => taken.has(k))) return false;
+      for (const k of chain) taken.add(k);
+      return true;
+    });
 }
 
 /** What a laid arrow is to another's side, on `side`: its curve as it will be drawn, and its ends. */
@@ -624,10 +735,11 @@ export function laidFoldArrows(
 type OwnTerms = Omit<SideScore, 'clear'>;
 
 /**
- * Every laid arrow's side: rule 2 for each, rule 3 for mirrored pairs, and a
- * lone mountain arc on the side it was laid with. Each group of mirrored
- * arrows is chosen against the others' latest sides, round after round, until
- * none changes.
+ * Every laid arrow's side: rule 2 for each, rule 3 for turns and mirrored
+ * pairs, and a lone mountain arc on the side it was laid with. A turn starts
+ * on the side most of its arrows were laid with. Each group that turns and
+ * mirrored pairs join is chosen against the others' latest sides, round after
+ * round, until none changes.
  */
 function chosenSides(
   marks: readonly KnownDiagramAnnotation[],
@@ -637,23 +749,34 @@ function chosenSides(
   const sides: Side[] = laid.map((arrow) =>
     arrow.edge ? longerReachSide(arrow.edge, arrow.today) : arrow.today
   );
-  // Rule 3: mirrored pairs, of one kind, laid alike (an edge hook only with an edge hook).
+  // Rule 3: turns, each on one side — the side most of it has, its first arrow's where they tie.
+  const turns = turnGroups(laid);
+  for (const turn of turns) {
+    const lead = turn.filter((k) => sides[k] === 1).length * 2 - turn.length;
+    const side: Side = lead === 0 ? sides[turn[0]!]! : lead > 0 ? 1 : -1;
+    for (const k of turn) sides[k] = side;
+  }
+  const turnOf = laid.map((_, k) => turns.findIndex((turn) => turn.includes(k)));
+  // Rule 3: mirrored pairs, laid alike, but never two arrows of one turn: it keeps its turn.
   const mirrors: [number, number][] = [];
   for (let i = 0; i < laid.length; i += 1) {
     for (let j = i + 1; j < laid.length; j += 1) {
       const [a, b] = [laid[i]!, laid[j]!];
-      if (a.mark.kind !== b.mark.kind || (a.look === 'edge') !== (b.look === 'edge')) continue;
+      if (!alike(a, b) || (turnOf[i]! >= 0 && turnOf[i] === turnOf[j])) continue;
       if (mirroredEnds(a.mark, b.mark)) mirrors.push([i, j]);
     }
   }
-  // A lone mountain arc keeps its side; every other arrow, and a mountain arc in a pair, is chosen.
+  // A lone mountain arc keeps its side; every other arrow, and a mountain arc in a pair or a turn, is chosen.
   const chosen = laid.map(
     (arrow, k) =>
       arrow.mark.kind === 'valley-arrow' ||
       arrow.look === 'edge' ||
+      turnOf[k]! >= 0 ||
       mirrors.some(([i, j]) => i === k || j === k)
   );
-  const groups = groupsOf(laid.length, mirrors).filter((group) => chosen[group[0]!]);
+  // A turn's arrows are chosen together, each tied to its first.
+  const tied = turns.flatMap((turn) => turn.slice(1).map((k): [number, number] => [turn[0]!, k]));
+  const groups = groupsOf(laid.length, [...mirrors, ...tied]).filter((group) => chosen[group[0]!]);
   const indices = new Set(laid.map((arrow) => arrow.index));
   const fixed = marks.flatMap((mark, index) => {
     const obstacle = indices.has(index) ? null : markObstacle(mark);
@@ -687,7 +810,7 @@ function chosenSides(
         ...fixed,
         ...laid.flatMap((arrow, k) => (group.includes(k) ? [] : [laidObstacle(arrow, sides[k]!)])),
       ];
-      const best = bestSides(group, laid, sides, mirrors, own, outside, picture.frame);
+      const best = bestSides(group, laid, sides, mirrors, turnOf, own, outside, picture.frame);
       for (const [n, k] of group.entries()) {
         if (sides[k] !== best[n]) changed = true;
         sides[k] = best[n]!;
@@ -698,11 +821,14 @@ function chosenSides(
   return sides;
 }
 
-/** The groups mirrored pairs join, each in the order of its arrows; a lone arrow its own. */
-function groupsOf(count: number, mirrors: readonly [number, number][]): number[][] {
+/**
+ * The groups `links` join — mirrored pairs, a turn's arrows tied together —
+ * each in the order of its arrows; a lone arrow its own.
+ */
+function groupsOf(count: number, links: readonly [number, number][]): number[][] {
   const root = Array.from({ length: count }, (_, k) => k);
   const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k]!)));
-  for (const [i, j] of mirrors) root[find(j)] = find(i);
+  for (const [i, j] of links) root[find(j)] = find(i);
   const groups = new Map<number, number[]>();
   for (let k = 0; k < count; k += 1) {
     const group = groups.get(find(k)) ?? [];
@@ -722,16 +848,18 @@ function compareTerms(a: readonly number[], b: readonly number[]): number {
 }
 
 /**
- * A group's best sides against everything outside it: fewest crossings
- * between its own arrows, then the most mirrored pairs kept mirrored, then
- * rule 2's terms summed over it. The sides it has are kept where nothing is
- * better.
+ * A group's best sides against everything outside it, a turn's arrows always
+ * on one side (`turnOf`, each arrow's turn among the step's, −1 for none):
+ * fewest crossings between its own arrows, then the most mirrored pairs kept
+ * mirrored, then rule 2's terms summed over it. The sides it has are kept
+ * where nothing is better.
  */
 function bestSides(
   group: readonly number[],
   laid: readonly Laid[],
   sides: readonly Side[],
   mirrors: readonly [number, number][],
+  turnOf: readonly number[],
   own: readonly (readonly OwnTerms[])[],
   outside: readonly StepObstacle[],
   frame: PictureFrame
@@ -742,7 +870,7 @@ function bestSides(
   const current = group.map((k) => sides[k]!);
   let best = current;
   let bestTerms: number[] | null = null;
-  for (const option of sideOptions(group.length, pairs, current)) {
+  for (const option of sideOptions(unitsOf(group, turnOf), pairs, current)) {
     const drawn = group.map((k, n) => laidObstacle(laid[k]!, option[n]!));
     let crossings = 0;
     for (let n = 0; n < drawn.length; n += 1) {
@@ -779,35 +907,57 @@ function bestSides(
 
 const sameSides = (a: readonly Side[], b: readonly Side[]) => a.every((side, k) => side === b[k]);
 
+const flipped = (side: Side): Side => (side === 1 ? -1 : 1);
+
 /**
- * The sides a group of `count` arrows is tried with: every way for a small
- * group; for a larger one, its sides as they are and the two ways that
- * mirror every pair, read across its pairs from its first arrow.
+ * What each of a group's arrows takes its side with, numbered from 0 in the
+ * order the group comes to them: a turn's arrows (`turnOf`) one between them,
+ * any other arrow its own.
+ */
+function unitsOf(group: readonly number[], turnOf: readonly number[]): number[] {
+  const numbered = new Map<number, number>();
+  return group.map((k) => {
+    // A turn's key below 0, clear of every arrow's own.
+    const key = turnOf[k]! >= 0 ? -1 - turnOf[k]! : k;
+    if (!numbered.has(key)) numbered.set(key, numbered.size);
+    return numbered.get(key)!;
+  });
+}
+
+/**
+ * The sides a group is tried with, its n-th arrow taking the side of
+ * `units[n]` ({@link unitsOf}): every way for a group of few units; for more,
+ * its sides as they are and the two ways that mirror every pair, read across
+ * its pairs from its first arrow's unit.
  */
 function sideOptions(
-  count: number,
+  units: readonly number[],
   pairs: readonly (readonly [number, number])[],
   current: readonly Side[]
 ): Side[][] {
+  const count = units.reduce((most, unit) => Math.max(most, unit + 1), 0);
   if (count <= TRIED_EVERY_WAY) {
     return Array.from({ length: 2 ** count }, (_, bits) =>
-      Array.from({ length: count }, (_, n): Side => ((bits >> n) & 1 ? -1 : 1))
+      units.map((unit): Side => ((bits >> unit) & 1 ? -1 : 1))
     );
   }
   const mirrored: Side[] = Array.from({ length: count }, () => 1);
-  const seen = new Set([0]);
-  const queue = [0];
+  const first = units[0] ?? 0;
+  const seen = new Set([first]);
+  const queue = [first];
   while (queue.length > 0) {
-    const n = queue.shift()!;
+    const unit = queue.shift()!;
     for (const [a, b] of pairs) {
-      const other = a === n ? b : b === n ? a : null;
+      const [p, q] = [units[a]!, units[b]!];
+      const other = p === unit ? q : q === unit ? p : null;
       if (other === null || seen.has(other)) continue;
-      mirrored[other] = mirrored[n] === 1 ? -1 : 1;
+      mirrored[other] = flipped(mirrored[unit]!);
       seen.add(other);
       queue.push(other);
     }
   }
-  return [[...current], mirrored, mirrored.map((side): Side => (side === 1 ? -1 : 1))];
+  const way = units.map((unit) => mirrored[unit]!);
+  return [[...current], way, way.map(flipped)];
 }
 
 /** The way a laid arrow arrives at its tip, as a unit vector. */

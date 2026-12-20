@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ARROW_BEND, type PicturePoint } from '../annotate/annotationModel';
+import { ARROW_BEND, arrowApex, type PicturePoint } from '../annotate/annotationModel';
 import { mmInPictureUnits } from '../annotate/canvasInk';
 import type { DiagramAnnotationKind, KnownDiagramAnnotation } from '../document/diagramDocument';
 import {
@@ -233,6 +233,130 @@ describe('a step’s fold arrows laid together', () => {
     expect(laid.map((mark) => mark.to)).toEqual([
       [0.45, 0.5],
       [0.55, 0.5],
+    ]);
+  });
+});
+
+describe('a turned repeat’s fold arrows', () => {
+  const MIDDLE: PicturePoint = [0.5, 0.5];
+  const CORNERS: readonly PicturePoint[] = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ];
+
+  /** The sides the step's fold arrows are laid on, in the order of its marks: the signs of their bends. */
+  const sidesOf = (marks: readonly KnownDiagramAnnotation[]) =>
+    marks
+      .filter((mark) => mark.kind === 'valley-arrow' || mark.kind === 'mountain-arrow')
+      .map((mark) => Math.sign(mark.bend!));
+
+  /** `points` turned by `degrees` about the middle of the square, the way from its x axis to its y axis. */
+  const turned = (points: readonly PicturePoint[], degrees: number): PicturePoint[] => {
+    const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+    return points.map(([u, v]) => [
+      0.5 + cos * (u - 0.5) - sin * (v - 0.5),
+      0.5 + sin * (u - 0.5) + cos * (v - 0.5),
+    ]);
+  };
+
+  /** Each of `tails` folded onto the middle, laid on the sides `laidWith`, circled at its tail as a corner is. */
+  const toTheMiddle = (
+    kind: 'valley-arrow' | 'mountain-arrow',
+    tails: readonly PicturePoint[],
+    laidWith: readonly number[]
+  ) => [
+    ...tails.map((tail, k) => arrow(kind, tail, MIDDLE, { bend: laidWith[k]! * ARROW_BEND })),
+    ...tails.map((tail) => arrow('circle', tail, tail)),
+  ];
+
+  it('bows four corners folded to the middle the same way round, a pinwheel, however they were laid', () => {
+    for (const kind of ['valley-arrow', 'mountain-arrow'] as const) {
+      for (const laidWith of [
+        [1, 1, -1, -1],
+        [1, -1, 1, -1],
+        [-1, 1, 1, -1],
+      ]) {
+        const marks = toTheMiddle(kind, CORNERS, laidWith);
+        const sides = sidesOf(laidFoldArrows(marks, allArrows(marks), SQUARE));
+        // Every two of them mirror each other too, across one line or another: the turn holds them all on one side.
+        expect(new Set(sides).size).toBe(1);
+      }
+      // On the side most of them were laid with, where nothing else decides.
+      const most = toTheMiddle(kind, CORNERS, [-1, -1, 1, -1]);
+      expect(sidesOf(laidFoldArrows(most, allArrows(most), SQUARE))).toEqual([-1, -1, -1, -1]);
+    }
+  });
+
+  it('bows three arrows round a centre, or six, the same way round', () => {
+    for (const count of [3, 6]) {
+      const tails = Array.from(
+        { length: count },
+        (_, k) => turned([[0.5, 0.15]], (360 * k) / count)[0]!
+      );
+      const marks = toTheMiddle(
+        'valley-arrow',
+        tails,
+        tails.map((_, k) => (k % 2 === 0 ? 1 : -1))
+      );
+      const sides = sidesOf(laidFoldArrows(marks, allArrows(marks), SQUARE));
+      expect(sides).toHaveLength(count);
+      expect(new Set(sides).size).toBe(1);
+    }
+  });
+
+  it('chooses a turn’s side as one, by the side rules over all of it', () => {
+    const marks = toTheMiddle('valley-arrow', CORNERS, [1, 1, 1, 1]);
+    // A push standing over the first arc's apex on the side all four were laid with: that side runs into it.
+    const apex = arrowApex(CORNERS[0]!, MIDDLE, ARROW_BEND);
+    const push = arrow('push-arrow', [apex[0], apex[1] - 0.08], [apex[0], apex[1] - 0.02]);
+    const first = { from: CORNERS[0]!, to: MIDDLE, bend: ARROW_BEND, hook: false };
+    expect(sideScore(first, 1, SQUARE, [markObstacle(push)!]).clear).toBe(0);
+    expect(sideScore(first, -1, SQUARE, [markObstacle(push)!]).clear).toBe(1);
+    const all = [...marks, push];
+    // All four turn the other way round, though only the first's side was blocked.
+    expect(sidesOf(laidFoldArrows(all, allArrows(all), SQUARE))).toEqual([-1, -1, -1, -1]);
+  });
+
+  it('keeps two arrows a mirrored pair, a pair of opposite corners too: two make no turn', () => {
+    for (const tails of [
+      [CORNERS[0]!, CORNERS[2]!],
+      [CORNERS[0]!, CORNERS[1]!],
+    ]) {
+      const marks = toTheMiddle('valley-arrow', tails, [1, 1]);
+      const [a, b] = sidesOf(laidFoldArrows(marks, allArrows(marks), SQUARE));
+      expect(a).toBe(-b!);
+    }
+  });
+
+  it('mirrors an arrow that is no part of a turn with the turn’s: three turned, the fourth one’s mirror image', () => {
+    // Plain arcs down from the top edge, left of its middle, turned a quarter at a time: the fourth of the turn
+    // would run in from the left edge below its middle, but this one runs in above it, the first's mirror image
+    // across the diagonal.
+    const first: PicturePoint[] = [
+      [0.45, 0.1],
+      [0.45, 0.25],
+    ];
+    const [quarter, half] = [turned(first, 90), turned(first, 180)];
+    const mirrored: PicturePoint[] = first.map(([u, v]) => [v, u]);
+    const marks = [first, quarter, half, mirrored].map(([from, to]) =>
+      arrow('valley-arrow', from!, to!, { bend: ARROW_BEND })
+    );
+    const sides = sidesOf(laidFoldArrows(marks, allArrows(marks, { plain: true }), SQUARE));
+    expect(sides[1]).toBe(sides[0]);
+    expect(sides[2]).toBe(sides[0]);
+    expect(sides[3]).toBe(-sides[0]!);
+  });
+
+  it('takes no arrows set side by side for a turn: each keeps its own side', () => {
+    const marks = [0, 0.3, 0.6].map((by, k) =>
+      arrow('valley-arrow', [0.1 + by, 0.3], [0.2 + by, 0.5], {
+        bend: (k === 1 ? -1 : 1) * ARROW_BEND,
+      })
+    );
+    expect(sidesOf(laidFoldArrows(marks, allArrows(marks, { plain: true }), SQUARE))).toEqual([
+      1, -1, 1,
     ]);
   });
 });
