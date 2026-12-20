@@ -1,0 +1,144 @@
+/*
+ * On the plate, which is paper in every theme: the colours here are ink and paper, not the
+ * theme's, for the same reason the plate's own are.
+ */
+.player {
+  --ink: #4a393b;
+  --ink-soft: #7d6c6b;
+  --rule: #d9cfc9;
+  /* A cell's proportions. The component sets them from the strips; a square until it has. */
+  --cell-shape: 1;
+
+  display: grid;
+  gap: 14px;
+  padding: 18px 18px 16px;
+}
+
+/* The folded paper beside its crease pattern, as the workspace's two panes are. */
+.panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.pane {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.label {
+  color: var(--ink-soft);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+/*
+ * A window one cell wide onto a strip of them, the shape of a cell (`--cell-shape`, from
+ * the strips). The windows here clip and cannot be scrolled (`clip`, with `hidden` for a
+ * browser that has no `clip`): a script or a screen reader that brings a picture into view
+ * scrolls a hidden box to do it, and that would slide a neighbouring state into the window.
+ */
+.cell {
+  display: block;
+  width: min(100%, 220px);
+  /* A box that only clips is as wide, at the least, as what it clips: the whole strip. */
+  min-width: 0;
+  overflow: hidden;
+  overflow: clip;
+  aspect-ratio: var(--cell-shape);
+}
+
+.cell img,
+.thumbCell img {
+  display: block;
+  width: auto;
+  max-width: none;
+  height: 100%;
+  user-select: none;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.play {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: #fffdfb;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.play:hover {
+  border-color: var(--ink-soft);
+}
+
+.play:focus-visible,
+.card:focus-visible {
+  outline: 2px solid #3f6fd8;
+  outline-offset: 2px;
+}
+
+.sentence {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Every state at once, each fitted to its card: the workspace's strip of steps. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.card {
+  display: block;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.card:hover {
+  border-color: var(--rule);
+}
+
+.card[aria-selected='true'] {
+  border-color: var(--ink);
+  background: #fffdfb;
+}
+
+.thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  overflow: clip;
+  aspect-ratio: 1;
+}
+
+/* The state's cell, its middle on the card's: as tall as the fit asks, which the card sets. */
+.thumbCell {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  overflow: hidden;
+  overflow: clip;
+  aspect-ratio: var(--cell-shape);
+  transform: translate(-50%, -50%);
+}

@@ -94,7 +94,6 @@
       "title": "Primero pliega el modelo en pantalla"
     },
     "lead": "Ori Studio te permite dibujar diagramas profesionales sin tener que tocar nunca un editor de gráficos vectoriales.",
-    "openWeb": "Abrir en la web",
     "pageTitle": "Software gratuito para diagramas de origami | Ori Studio",
     "pose": {
       "crane": {
@@ -228,6 +227,168 @@
     },
     "title": "Preguntas frecuentes"
   },
+  "fold": {
+    "card": {
+      "by": "Diseño y diagrama",
+      "diagram": "Diagrama",
+      "diagramIn": "Terminado en el espacio de trabajo Diagrama",
+      "diagramSteps": "59 pasos en 11 páginas",
+      "link": "Consigue el diagrama en Ko-fi",
+      "pageAlt": "La primera página del diagrama de Christmas Tree Card: una banda de título roja, el nombre de quien diseñó el modelo, la tarjeta terminada de pie sobre su patrón de pliegues y los primeros pasos, cada uno con su flecha y su instrucción.",
+      "sequence": "Secuencia de plegado",
+      "sequenceIn": "Hecha en el espacio de trabajo Plegar",
+      "sequenceSteps": "56 pasos",
+      "windowAlt": "El espacio de trabajo Plegar en el último paso de Christmas Tree Card: el final de su tira de pasos, la tarjeta plegada con un árbol verde en el frente y el patrón de pliegues que ha dejado la secuencia."
+    },
+    "description": "Pliega origami en pantalla, paso a paso. Pliegues invertidos, aplastados y de pétalo, pliegues en 3D y un patrón de pliegues que se actualiza con cada pliegue, gratis en tu navegador o en el escritorio.",
+    "eyebrow": "Software gratuito para plegar origami",
+    "how": {
+      "alt": "El espacio de trabajo Plegar a mitad de un pliegue de valle: la línea de plegado y su flecha sobre el papel plegado, el pliegue nuevo en el patrón de pliegues y, en la herramienta, el dibujo de las capas que hay en la línea de plegado.",
+      "layers": {
+        "body": "La herramienta dibuja las capas que hay en la línea de plegado, de arriba abajo. Haz clic en una capa para incluir o excluir su solapa, y pliega una solapa, varias o todas.",
+        "title": "Elige qué capas se mueven"
+      },
+      "lead": "Sitúa la línea de plegado sobre el papel, elige las capas que se mueven y comprueba la vista previa. Con Enter, el pliegue se añade a la secuencia como un paso.",
+      "locate": {
+        "body": "Cada uno de los siete axiomas del origami es una manera de situar la línea, igual que un pliegue que ya existe o una línea libre. Los puntos se ajustan a esquinas, marcas, cruces de pliegues, puntos medios y bordes.",
+        "title": "Sitúa la línea con exactitud"
+      },
+      "preview": {
+        "body": "El papel plegado, el patrón de pliegues y la instrucción escrita del paso muestran el pliegue antes de que pulses Enter.",
+        "title": "Míralo antes de plegar"
+      },
+      "title": "Cómo se hace un pliegue"
+    },
+    "lead": "Parte de una hoja plana y pliégala como lo harías a mano. Cada paso conserva su forma plegada y su patrón de pliegues, así que un modelo terminado es una secuencia que puedes recorrer hacia atrás, modificar y convertir en un diagrama.",
+    "named": {
+      "alt": "{{fold}}: el paso tal como lo dibuja un diagrama y, después, el papel que deja.",
+      "collapse": {
+        "detail": "Cuando ninguna herramienta sirve, dibuja los pliegues uno a uno, asigna a cada uno monte o valle, y el papel se pliega por todos ellos en un solo paso.",
+        "name": "Colapsar"
+      },
+      "crimp": {
+        "detail": "Plegar una solapa hacia dentro por una línea y de vuelta hacia fuera por una segunda, de modo que su extremo gira.",
+        "name": "Pinza"
+      },
+      "insideReverse": {
+        "detail": "Invertir una solapa hacia dentro, invirtiendo su pliegue central.",
+        "name": "Pliegue invertido interior"
+      },
+      "label": "Herramientas de plegado",
+      "lead": "Elige uno entre las herramientas y se hace en un solo paso, por muchas capas que mueva. Cada imagen muestra el paso tal como lo dibuja el espacio de trabajo Diagrama, junto al papel que deja.",
+      "more": "Los pliegues escalonados, remeter una solapa, los hundidos abiertos y cerrados y deshacer un hundido también tienen su propia herramienta.",
+      "outsideReverse": {
+        "detail": "Envolver una solapa por fuera, invirtiendo su pliegue central.",
+        "name": "Pliegue invertido exterior"
+      },
+      "petal": {
+        "detail": "Levantar la punta inferior de una solapa a lo largo de una bisagra mientras sus lados se pliegan hacia dentro por dos pliegues de cometa.",
+        "name": "Pliegue pétalo"
+      },
+      "rabbitEar": {
+        "detail": "Plegar las esquinas de un triángulo a lo largo de sus bisectrices, para que se levante una punta.",
+        "name": "Oreja de conejo"
+      },
+      "squash": {
+        "detail": "Abrir una solapa de dos capas y aplastarla, con su lomo sobre su bisagra.",
+        "name": "Pliegue aplastado"
+      },
+      "swivel": {
+        "detail": "Girar un borde sobre una línea, pivotando en un punto.",
+        "name": "Pliegue pivotante"
+      },
+      "title": "Cada pliegue es una herramienta"
+    },
+    "out": {
+      "diagram": {
+        "body": "Cada paso llega ya dibujado, con sus líneas de plegado, sus flechas y su instrucción, listo para maquetar en páginas e imprimir.",
+        "title": "Envía los pasos al Diagrama"
+      },
+      "edit": {
+        "body": "Enviar a Editar pone el patrón de pliegues del paso seleccionado en el lienzo de edición, con sus prepliegues como líneas auxiliares.",
+        "title": "Envía un paso a Editar"
+      },
+      "files": {
+        "body": "Exportar FOLD guarda toda la secuencia en un solo archivo FOLD, con un fotograma por paso. Exportar pasos guarda el patrón de pliegues paso a paso, y cada página marca los pliegues que añade su paso.",
+        "title": "Exporta la secuencia"
+      },
+      "lead": "Los pasos que has plegado son los pasos del diagrama. Envíalos al espacio de trabajo Diagrama o guárdalos como archivos.",
+      "title": "De una secuencia a un diagrama"
+    },
+    "pageTitle": "Software gratuito para plegar origami | Ori Studio",
+    "paper": {
+      "alt": "El mismo pliegue de valle detenido a 105 grados: la solapa se levanta del modelo en una vista 3D y la herramienta muestra el ángulo de pliegue.",
+      "angle": {
+        "body": "Pon el ángulo de pliegue por debajo de 180° y la solapa se levanta. La vista pasa a 3D y el papel levantado se puede seguir plegando.",
+        "title": "Un pliegue puede quedarse a medias"
+      },
+      "lead": "En cada paso, el espacio de trabajo sabe qué capa queda sobre cuál. Por eso un pliegue mueve el papel que movería un pliegue real y se detiene donde se detendría el papel real.",
+      "order": {
+        "body": "Separar capas dibuja separadas las capas de una pila plana, como hace un diagrama. Ajustar orden cambia qué capas quedan delante, sin ningún pliegue nuevo.",
+        "title": "Las capas mantienen su orden"
+      },
+      "refused": {
+        "body": "Un pliegue que haría pasar papel a través de otro papel no se realiza, y el mensaje dice qué hacer: plegar menos, o plegar antes ese papel para apartarlo.",
+        "title": "El papel no atraviesa el papel"
+      },
+      "title": "Se pliega como el papel"
+    },
+    "player": {
+      "card": "{{place}}: {{instruction}}",
+      "flat": "Hoja plana",
+      "folded": "Papel plegado",
+      "foldedAlt": "El papel del cisne tal como queda plegado en este paso.",
+      "model": "Cisne de origami tradicional",
+      "mountain": "Pliegue monte.",
+      "outsideReverse": "Pliegue invertido exterior.",
+      "pattern": "Patrón de pliegues",
+      "patternAlt": "El patrón de pliegues del cisne en este paso: los pliegues monte en rojo, los pliegues valle en azul y los pliegues hechos en el paso en línea discontinua.",
+      "pause": "Pausar",
+      "place": "Paso {{number}} de {{total}}",
+      "play": "Reproducir los pasos",
+      "precrease": "Dobla y desdobla.",
+      "sheet": "Empieza con un cuadrado, con el anverso arriba.",
+      "steps": "Pasos",
+      "valley": "Pliegue valle."
+    },
+    "sequence": {
+      "changed": {
+        "body": "Cuando los pasos posteriores se vuelven a plegar, la tira marca como Cambiado cada paso que queda distinto y como Roto cada paso que ya no se puede plegar.",
+        "title": "Ver el efecto de un cambio"
+      },
+      "import": {
+        "alt": "Un patrón de pliegues paralelos sobre un cuadrado, con los pliegues monte en rojo y los pliegues valle en azul, y, después, el papel plegado por ellos en una tira estrecha de pliegues escalonados.",
+        "credit": "En la imagen: Self-folding Fan, diseñado por {{designer}}.",
+        "detail": "El papel se pliega siguiendo entero un patrón de pliegues importado, en un solo paso, para un estado que no se puede alcanzar pliegue a pliegue.",
+        "name": "Importar patrón de pliegues"
+      },
+      "insert": {
+        "body": "Vuelve a cualquier paso y pliega ahí. El paso nuevo se inserta justo después, y todos los pasos posteriores se vuelven a plegar sobre él.",
+        "title": "Insertar un paso"
+      },
+      "lead": "Cada paso se queda en la tira que hay sobre el papel. Vuelve a cualquiera de ellos, repítelos o inserta un paso nuevo entre dos.",
+      "orders": {
+        "body": "Cuando un pliegue puede quedar con más de un orden de capas, previsualiza las disposiciones y elige el que quieras.",
+        "title": "Elegir orden de capas"
+      },
+      "repeat": {
+        "alt": "Un cuadrado con una de las esquinas inferiores plegada hacia dentro y, después, el mismo pliegue repetido en la otra esquina inferior.",
+        "detail": "Vuelve a plegar una serie de pasos respecto a un eje de simetría, en el otro lado o detrás.",
+        "name": "Repetir"
+      },
+      "title": "Trabaja con toda la secuencia",
+      "unfold": {
+        "alt": "Una base de pájaro y, después, el mismo papel desplegado hasta el cuadrado inicial, con todos los pliegues de la base marcados.",
+        "detail": "Devuelve el papel a la forma de un paso anterior, conservando todos los pliegues hechos desde entonces.",
+        "name": "Desplegar hasta un paso"
+      }
+    },
+    "start": {
+      "body": "El espacio de trabajo se abre en tu navegador sin instalar nada, con un cuadrado listo para plegar.",
+      "title": "Haz tu primer pliegue"
+    },
+    "title": "Pliega papel en pantalla, paso a paso"
+  },
   "footer": {
     "communityLabel": "Comunidad",
     "discord": "Discord",
@@ -247,6 +408,7 @@
     "diagrams": "Diagramas de origami",
     "download": "Descargar",
     "faq": "Preguntas frecuentes",
+    "fold": "Plegado de origami",
     "home": "Inicio",
     "label": "Sitio",
     "oriedita": "Oriedita"
@@ -283,5 +445,8 @@
     "openEditor": "Abrir el editor",
     "pageTitle": "Oriedita en tu navegador — Ori Studio",
     "title": "Vienes de Oriedita"
+  },
+  "product": {
+    "openWeb": "Abrir en la web"
   }
 }
