@@ -2851,6 +2851,75 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a tuck’s fold arrow and its pocket', () => {
+    const ends = { from: [0.2, 0.5], to: [0.6, 0.45] };
+    const pocket = [
+      [
+        [0.5, 0.4],
+        [0.7, 0.4],
+        [0.7, 0.5],
+      ],
+      [
+        [0.1, 0.6],
+        [0.2, 0.6],
+        [0.2, 0.7],
+        [0.1, 0.7],
+      ],
+    ];
+    const tucks = [
+      { id: 'k-1', kind: 'valley-arrow', ...ends, bend: 0.13, behind: { to: 1 }, pocket },
+      {
+        id: 'k-2',
+        kind: 'mountain-arrow',
+        ...ends,
+        bend: -0.13,
+        hook: true,
+        behind: { from: 2, to: 1 },
+        pocket: [pocket[0]],
+      },
+    ];
+    const roundTrip = (annotations: unknown[]) => {
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations(annotations) },
+        stepsIn(document)[1]!,
+      ];
+      return stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+    };
+
+    it('round-trips on a valley and a mountain arrow, ring by ring, corner by corner', () => {
+      expect(withAnnotations(tucks)).toEqual(tucks);
+      expect(roundTrip(tucks)).toEqual(tucks);
+    });
+
+    it('carries more rings or corners than this build keeps, a corner past reach, or one on any other kind, as a newer build’s', () => {
+      const ring = pocket[0]!;
+      const newer = [
+        { ...tucks[0], id: 'n-1', pocket: Array.from({ length: 33 }, () => ring) },
+        {
+          ...tucks[0],
+          id: 'n-2',
+          pocket: [Array.from({ length: 257 }, (_, k) => [0.5 + k / 1000, 0.4 + (k % 2) / 10])],
+        },
+        { ...tucks[0], id: 'n-3', pocket: [[...ring, [4000, 0.5]]] },
+        { id: 'n-4', kind: 'fold-unfold-arrow', ...ends, bend: 0.13, behind: { to: 1 }, pocket },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose pocket is no rings, a ring of fewer than three corners, or no list at all', () => {
+      const line = [
+        [0.1, 0.1],
+        [0.2, 0.2],
+      ];
+      expect(withAnnotations([{ ...tucks[0], pocket: [] }])).toEqual([]);
+      expect(withAnnotations([{ ...tucks[0], pocket: [line] }])).toEqual([]);
+      expect(withAnnotations([{ ...tucks[0], pocket: 'pocket' }])).toEqual([]);
+    });
+  });
+
   describe('a fold arrow whose stretches behind a flap are hidden', () => {
     const ends = { from: [0.2, 0.5], to: [0.6, 0.45] };
     const hidden = [

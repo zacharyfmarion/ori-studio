@@ -2034,6 +2034,34 @@ describe('a mark behind a flap (15e)', () => {
     expect(pleat.behind).toEqual({ from: 1, to: 2 });
     expect(Object.hasOwn(pleat, 'behindLook')).toBe(false);
   });
+
+  it('keeps a tuck’s pocket while its tip is behind as deep as it was, and carries it with the picture', () => {
+    const pocket: [number, number][][] = [
+      [
+        [0.5, 0.4],
+        [0.7, 0.4],
+        [0.7, 0.6],
+      ],
+    ];
+    const tuck: KnownDiagramAnnotation = { ...arrow, behind: { to: 1 }, pocket };
+    expect(cleanAnnotation(tuck)).toBe(tuck);
+    // Its tail set by hand: the tip is where it was, and so is the pocket.
+    expect(withBehind(tuck, 'from', 2)).toEqual({ ...tuck, behind: { from: 2, to: 1 } });
+    // Its tip set by hand, deeper or in front: the layers over it say from then on.
+    expect(withBehind(tuck, 'to', 2)).toEqual({ ...arrow, behind: { to: 2 } });
+    expect(withBehind(tuck, 'to', null)).toEqual(arrow);
+    expect(withBehindLayers(tuck, 3)).toEqual({ ...arrow, behind: { to: 3 } });
+    // None without a tip behind, or on a kind that is never a tuck's.
+    const { behind: _behind, ...front } = tuck;
+    expect(cleanAnnotation(front as KnownDiagramAnnotation)).toEqual(arrow);
+    expect(Object.hasOwn(cleanAnnotation({ ...tuck, kind: 'fold-unfold-arrow' }), 'pocket')).toBe(
+      false
+    );
+    // Mirrored with the picture, every corner where its point goes.
+    const move = mirrorMove(SQUARE);
+    expect(carryAnnotation(tuck, move).pocket).toEqual([pocket[0]!.map(move.point)]);
+    expect(move.point([0.7, 0.4])[0]).toBeCloseTo(0.3, 9);
+  });
 });
 
 describe('equal divisions (Revision 2)', () => {

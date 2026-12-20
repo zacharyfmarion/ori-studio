@@ -107,6 +107,8 @@ import {
   MAX_BEND,
   MAX_CLOSE_UP_RADIUS,
   MAX_PATH_NODES,
+  MAX_POCKET_CORNERS,
+  MAX_POCKET_RINGS,
   MAX_SHADE_CORNERS,
   MAX_STEP_ANNOTATIONS,
   MIN_CLOSE_UP_RADIUS,
@@ -806,6 +808,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     back,
     constantHead,
     hook,
+    pocket,
     look,
     width,
     tail,
@@ -857,6 +860,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(constantHead ? { constantHead } : {}),
     // Only when set: a fold arrow drawn before the choice is written as it was, and draws as it did.
     ...(hook ? { hook } : {}),
+    // A tuck's pocket: each ring's corners, each a pair, as a point is written.
+    ...(pocket !== undefined ? { pocket: pocket.map((ring) => ring.map(([x, y]) => [x, y])) } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
     ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
@@ -2115,8 +2120,24 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
   const base = ['id', 'kind', 'from', 'to', 'imported'];
   const fields = (...more: string[]) => new Set([...base, ...more]);
   return {
-    'valley-arrow': fields('bend', 'path', 'behind', 'behindLook', 'constantHead', 'hook'),
-    'mountain-arrow': fields('bend', 'path', 'behind', 'behindLook', 'constantHead', 'hook'),
+    'valley-arrow': fields(
+      'bend',
+      'path',
+      'behind',
+      'behindLook',
+      'constantHead',
+      'hook',
+      'pocket'
+    ),
+    'mountain-arrow': fields(
+      'bend',
+      'path',
+      'behind',
+      'behindLook',
+      'constantHead',
+      'hook',
+      'pocket'
+    ),
     'fold-unfold-arrow': fields('bend', 'path', 'behind', 'behindLook', 'back', 'constantHead'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
@@ -2228,6 +2249,9 @@ function readAnnotationOfKind(
   if (behindLook === null || behindLook === NEWER) return behindLook;
   const hook = readHook(entry.hook);
   if (hook === null || hook === NEWER) return hook;
+  // A tuck's pocket: only a valley or a mountain arrow gets this far with one.
+  const pocket = readPocket(entry.pocket, reach);
+  if (pocket === null || pocket === NEWER) return pocket;
   const annotation: KnownDiagramAnnotation = {
     id,
     kind,
@@ -2237,6 +2261,7 @@ function readAnnotationOfKind(
     ...(behindLook ? { behindLook } : {}),
     ...(constantHead ? { constantHead: true } : {}),
     ...(hook ? { hook } : {}),
+    ...(pocket ? { pocket } : {}),
   };
   switch (kind) {
     case 'valley-arrow':
@@ -2644,6 +2669,36 @@ function readBehindLook(value: unknown): DiagramBehindLook | undefined | typeof 
   if (value === undefined) return undefined;
   if (typeof value !== 'string') return null;
   return value === 'hidden' ? value : NEWER;
+}
+
+/**
+ * A tuck's pocket: unsaid, none; rings of three or more corners, each corner
+ * as an annotation's point is read. More rings or corners than this build
+ * keeps is a newer build's, as a corner past reach is; anything else —
+ * no ring, a ring of fewer corners — is damage.
+ */
+function readPocket(
+  value: unknown,
+  reach: AnnotationReach
+): [number, number][][] | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0) return null;
+  if (value.length > MAX_POCKET_RINGS) return NEWER;
+  const rings: [number, number][][] = [];
+  let past = false;
+  for (const entry of value) {
+    if (!Array.isArray(entry) || entry.length < 3) return null;
+    if (entry.length > MAX_POCKET_CORNERS) past = true;
+    const ring: [number, number][] = [];
+    for (const corner of entry) {
+      const point = readAnnotationPoint(corner, reach);
+      if (point === null) return null;
+      if (point === NEWER) past = true;
+      else ring.push(point);
+    }
+    rings.push(ring);
+  }
+  return past ? NEWER : rings;
 }
 
 /**

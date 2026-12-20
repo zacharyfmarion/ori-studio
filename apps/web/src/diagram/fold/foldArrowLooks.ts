@@ -49,6 +49,18 @@
  *    valley hook's is, its curl off the paper and then its body over it.
  * 6. **Heads that meet**: two arrows whose heads land on one point — a rabbit
  *    ear's pair, a mirrored pair — each stop 0.6 mm short of it.
+ * 7. **Tucks** ({@link laidMark}): a tuck's arrow (`pocket`, a valley or
+ *    mountain fold that lands its flap against paper that stays still) is
+ *    solid until it passes under the edge of the paper the flap is tucked
+ *    under, and dotted from there to its head: dotted wherever it is drawn
+ *    over its pocket, where once the fold lands paper that stays still lies
+ *    over the flap — the flap's own layers never count — and always over the
+ *    last 6 mm of its way, at most half of it, so its head goes in even where
+ *    it lands on the pocket's edge or beside it (`tuckHiddenStretches`,
+ *    measured as the drawing draws it). Its tip is behind. A tuck whose flap
+ *    lands on top, nothing over it, has no pocket and is drawn as any fold. A
+ *    mountain tuck laid as an edge hook or a tip loop keeps that look, which
+ *    already goes behind the paper (rules 4 and 5).
  *
  * Fold-and-unfold arrows, pushes and pleat arrows are left as they are, and a
  * lone mountain arrow with no edge keeps its arc: they are only what a side
@@ -918,14 +930,24 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
   };
 }
 
+/**
+ * A tuck's arrow with its tip behind (rule 7), as deep as the layers over
+ * where it lands say and one at least: its pocket says where it is dotted.
+ */
+function tucked(mark: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  return { ...mark, behind: { ...mark.behind, to: Math.max(1, mark.behind?.to ?? 0) } };
+}
+
 /** A laid arrow's mark on `side`. */
 function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotation {
-  const { mark } = arrow;
+  // A tuck's pocket goes with the look that draws it (rule 7): not a tip loop's, nor an edge hook's.
+  const { pocket, ...unpocketed } = arrow.mark;
+  const mark = pocket ? tucked(arrow.mark) : arrow.mark;
   // A tip loop's ends are the tip and where it lands; its way behind the paper that stays still, dotted.
-  if (arrow.look === 'tip') return { ...mark, bend: side * ARROW_BEND, hook: 'tip' };
+  if (arrow.look === 'tip') return { ...unpocketed, bend: side * ARROW_BEND, hook: 'tip' };
   if (arrow.look === 'edge' && arrow.edge) {
     const { tail, tip } = placedEdgeHook(arrow.edge, side);
-    const { behind: _grip, behindLook: _look, ...rest } = mark;
+    const { behind: _grip, behindLook: _look, ...rest } = unpocketed;
     return {
       ...rest,
       from: tail,

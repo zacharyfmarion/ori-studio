@@ -179,6 +179,8 @@ import {
   hiddenArcs,
   hiddenStretches,
   tipLoopHiddenStretches,
+  TUCK_HEAD_RUN_MM,
+  tuckHiddenStretches,
 } from './behindFlaps';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
@@ -821,7 +823,8 @@ export function annotationTextRuns(
  * tail — a circle's, of its ring — worked out along the line it is drawn
  * along: a fold arrow's arc or path, a pleat arrow's or a line's chord. A
  * tip loop is measured as this drawing draws it, at `hookInk` picture units
- * to one ink, so its stretch behind starts on the fold line at any size.
+ * to one ink, so its stretch behind starts on the fold line at any size; so
+ * is a tuck's arrow over its pocket, its head going in by a print length.
  * Nothing for a mark in front, or of a kind no end of which is ever behind.
  */
 function behindStretches(
@@ -837,6 +840,15 @@ function behindStretches(
   // A tip loop goes behind only the paper past the fold line, and comes out again past the paper.
   if (annotation.hook === 'tip' && hookLookOf(annotation.kind))
     return tipLoopHiddenStretches(drawnArrowPolyline(annotation, hookInk), behind, layers);
+  // A tuck's arrow, its tip behind: dotted over the pocket its flap goes into, and into it at its head.
+  if (annotation.pocket && behind.to && hookLookOf(annotation.kind))
+    return tuckHiddenStretches(
+      drawnArrowPolyline(annotation, hookInk),
+      behind,
+      annotation.pocket,
+      layers,
+      (TUCK_HEAD_RUN_MM * hookInk) / ANNOTATION_INK_MM
+    );
   const line = isArrowKind(annotation.kind)
     ? arrowPolyline(annotation)
     : [annotation.from, annotation.to];

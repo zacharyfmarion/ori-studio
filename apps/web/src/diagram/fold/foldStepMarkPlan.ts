@@ -117,6 +117,7 @@ import {
 import type { Point } from '../../lib/geometry';
 import { entirelyPrecreased } from './foldCreaseCoverage';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
+import { tuckPocket, type FoldTuckPocket } from './foldTuckPocket';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
 export interface FoldStepRing {
@@ -171,6 +172,14 @@ export interface FoldStepAction extends FoldActionGeometry {
    * fold-and-unfold arrow is drawn as it always was.
    */
   tails?: FoldStepTails;
+  /**
+   * A tuck's pocket — a plain fold that lands its flap against layers that
+   * stay still — where, in the state it lands, that paper lies over the flap
+   * ({@link tuckPocket}): what its arrows are dotted over. Only where the
+   * state it lands is known; none for any other fold, and none for a tuck
+   * whose flap lands on top.
+   */
+  pocket?: FoldTuckPocket;
 }
 
 /**
@@ -460,7 +469,8 @@ export function foldStepAction(
  * mountain fold: whether it folds a bare sheet in half or along a diagonal,
  * and the free edge each grip's arrow hooks round where the viewer sees a
  * mountain fold — or the tip it loops over, and where that lands, where the
- * state it lands (`child`) is known. Nothing for any other fold — a reverse
+ * state it lands (`child`) is known — and a tuck's pocket, where that state
+ * is known too ({@link tuckPocket}). Nothing for any other fold — a reverse
  * fold, a swivel, a squash — whose arrow shows where its paper goes, nor for
  * a precrease, whose fold-and-unfold arrow is drawn as it always was.
  */
@@ -485,6 +495,13 @@ function withArrowFacts(
       ...facts,
       freeEdges: { ...(first ? { grip: first } : {}), ...(second ? { secondGrip: second } : {}) },
     };
+  }
+  // A tuck: the pocket its flap goes into, under paper that stays still.
+  if (op.landing?.kind === 'against' && states) {
+    const pocket = tuckPocket(states.child, states.toParent, (face, at) =>
+      stillAt(states, 'after', face, at)
+    );
+    if (pocket) facts = { ...facts, pocket };
   }
   return facts;
 }
