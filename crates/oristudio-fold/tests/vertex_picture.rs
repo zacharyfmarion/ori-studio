@@ -233,9 +233,10 @@ fn a_petal_fold_is_pictured_lifting_the_petal_across_h() {
             assert!(da + db <= length + 1e-9, "{e:?} beyond H's ends");
         }
     }
-    // The petal lands where the arrow says: one landed layer is the petal's
-    // own at the head, as the landed state stacks it.
-    assert!(grip.hidden_image.is_some(), "{grip:?}");
+    // The petal lands where the arrow says. A landed layer of the petal's own
+    // lies over the grip's face at the head, as the landed state stacks it,
+    // but it moved with it: the head is behind nothing.
+    assert_eq!(grip.hidden_image, Some(0), "{grip:?}");
 }
 
 /// The fan folds: a rabbit ear's or a swivel's crease the far wedge turns
