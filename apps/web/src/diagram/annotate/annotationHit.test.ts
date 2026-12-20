@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramAnnotation, KnownDiagramAnnotation } from '../document/diagramDocument';
-import { pathArrowGeometry } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  pathArrowGeometry,
+  repeatArrowShape,
+  repeatArrowSize,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { cubicPoint } from '../../lib/cubicBezier';
 import {
   ARROW_BEND,
@@ -300,6 +304,40 @@ describe('hitAnnotation', () => {
       (2 * tip.y + barbs[0].y + barbs[1].y) / 4,
     ];
     expect(hitAnnotation([pleat], inside, tight, null)?.annotationId).toBe('pleat');
+  });
+
+  it('takes a repeat arrow on its stem, each stroke across it and its head’s sides, as it is drawn', () => {
+    const repeat: KnownDiagramAnnotation = {
+      id: 'repeat',
+      kind: 'repeat-arrow',
+      from: [0.2, 0.5],
+      to: [0.4, 0.5],
+      repeats: 3,
+    };
+    const tight = { ...SIZES, tolerance: 0.001 };
+    const shape = repeatArrowShape(
+      { x: 0.2, y: 0.5 },
+      { x: 0.4, y: 0.5 },
+      3,
+      repeatArrowSize(SIZES.ink)
+    )!;
+    const at = (point: { x: number; y: number }) =>
+      hitAnnotation([repeat], [point.x, point.y], tight, null)?.annotationId;
+    expect(at({ x: 0.3, y: 0.5 })).toBe('repeat');
+    for (const [a, b] of shape.strokes) {
+      expect(at(a)).toBe('repeat');
+      expect(at(b)).toBe('repeat');
+    }
+    expect(at(shape.head[0])).toBe('repeat');
+    expect(at(shape.head[2])).toBe('repeat');
+    // Where a third stroke would be, an arrow that repeats once draws nothing.
+    const third = shape.strokes[2]![0];
+    expect(hitAnnotation([{ ...repeat, repeats: 1 }], [third.x, third.y], tight, null)).toBeNull();
+    // Inside the open head, halfway between a side and the stem: nothing.
+    const [side, tip] = shape.head;
+    const onSide = { x: (side.x + tip.x) / 2, y: (side.y + tip.y) / 2 };
+    expect(at(onSide)).toBe('repeat');
+    expect(at({ x: onSide.x, y: (onSide.y + 0.5) / 2 })).toBeUndefined();
   });
 
   it('takes a white arrow anywhere in its hollow outline, as wide as its width draws it', () => {

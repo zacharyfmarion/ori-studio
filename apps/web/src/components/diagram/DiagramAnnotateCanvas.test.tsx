@@ -389,6 +389,44 @@ describe('DiagramAnnotateCanvas', () => {
     expect(tracked.trackDiagramAnnotationAdded.mock.calls.at(-1)).toEqual(['white_arrow', 'none']);
   });
 
+  it('draws a repeat arrow straight with a drag, once unsaid and never snapped, a stroke across it for each repeat, and selects it by its stem', () => {
+    const stepId = mount();
+    tool('repeat-arrow');
+    drag(at(0.2, 0.3), at(0.5, 0.35));
+    expect(annotations()).toHaveLength(1);
+    const [repeat] = annotations();
+    expect(Object.keys(repeat!).sort()).toEqual(['from', 'id', 'kind', 'to']);
+    expect(repeat!.kind).toBe('repeat-arrow');
+    expect(repeat!.from[0]).toBeCloseTo(0.2, 3);
+    expect(repeat!.to[1]).toBeCloseTo(0.35, 3);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['repeat_arrow', 'none']]);
+    // A click is no arrow.
+    pointer('pointerdown', at(0.7, 0.7));
+    pointer('pointerup', at(0.7, 0.7));
+    expect(annotations()).toHaveLength(1);
+    // Drawn in the arrow's pen, one stroked path mitred at its head's tip: a run for its stem, one
+    // for each stroke across it, and its head.
+    const runs = () =>
+      [...overlay().querySelectorAll('path[fill="none"][stroke-linejoin="miter"]')].map(
+        (path) => path.getAttribute('d')!.match(/M/g)!.length
+      );
+    rerender();
+    expect(runs()).toEqual([3]);
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Change repeat arrow', (list) =>
+        list.map((annotation) => ({ ...annotation, repeats: 3 }))
+      );
+    });
+    rerender();
+    expect(runs()).toEqual([5]);
+    // Taken by its stem with Select.
+    tool(null);
+    rerender();
+    pointer('pointerdown', at(0.35, 0.325));
+    pointer('pointerup', at(0.35, 0.325));
+    expect(state().diagramSelectedAnnotationId).toBe(repeat!.id);
+  });
+
   it('draws a pleat arrow straight with a drag, one Z unsaid, a bolt with its head full size however short, and selects it by its bolt (15c)', () => {
     mount();
     tool('pleat-arrow');

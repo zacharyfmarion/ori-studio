@@ -36,6 +36,7 @@ import {
   DIAGRAM_MARKS,
   DIAGRAM_PLEAT_INK,
   DIAGRAM_PUSH_INK,
+  DIAGRAM_REPEAT_INK,
   DIAGRAM_RIGHT_ANGLE_INK,
   DIAGRAM_ROTATE_INK,
   DIAGRAM_STAR_INK,
@@ -2049,6 +2050,109 @@ export function pleatArrowDrawn(
     head,
     constant
   );
+}
+
+/** A repeat arrow's glyph, in the drawing's units (`DIAGRAM_REPEAT_INK` × the ink). */
+export interface RepeatArrowSize {
+  /** The head's depth along the stem, and its half-width: each side is 45° off the stem. */
+  head: number;
+  /** Half a stroke across the stem. */
+  tick: number;
+  /** From the tail to the first stroke. */
+  first: number;
+  /** From one stroke to the next. */
+  gap: number;
+  /** The room between the last stroke and the head. */
+  clear: number;
+}
+
+/** The repeat arrow's glyph at `ink`, in the units `ink` is given in. */
+export function repeatArrowSize(ink: number): RepeatArrowSize {
+  const size = DIAGRAM_REPEAT_INK;
+  return {
+    head: size.head * ink,
+    tick: size.tick * ink,
+    first: size.first * ink,
+    gap: size.gap * ink,
+    clear: size.clear * ink,
+  };
+}
+
+/**
+ * A repeat arrow as it is drawn, every part a stroke in the arrow's pen: its
+ * stem from tail to tip, its open head — one side's end, the tip, the other
+ * side's end, mitred at the tip — and a stroke square across the stem for
+ * each repeat, tail first.
+ */
+export interface RepeatArrowShape {
+  stem: readonly [SvgPoint, SvgPoint];
+  head: readonly [SvgPoint, SvgPoint, SvgPoint];
+  strokes: readonly (readonly [SvgPoint, SvgPoint])[];
+}
+
+/**
+ * A repeat arrow from `tail` to `tip`, in any one space's units (Harbin's
+ * symbol, after Lang's conventions): a straight stem, a wide open head at the
+ * tip, and `repeats` strokes across the stem near the tail, at a fixed size —
+ * an arrow too short for them draws the whole glyph smaller, as a short push
+ * arrow is. The one place its shape is decided: the painter, the canvas's hit
+ * test and a mark's reach all take it from here. Null when its ends
+ * coincide.
+ */
+export function repeatArrowShape(
+  tail: SvgPoint,
+  tip: SvgPoint,
+  repeats: number,
+  size: RepeatArrowSize
+): RepeatArrowShape | null {
+  const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
+  if (!(length > 1e-9)) return null;
+  const count = Math.max(1, Math.round(repeats));
+  const full = size.first + (count - 1) * size.gap + size.clear + size.head;
+  const fit = Math.min(1, length / full);
+  const head = size.head * fit;
+  const tick = size.tick * fit;
+  const u = { x: (tip.x - tail.x) / length, y: (tip.y - tail.y) / length };
+  const n = { x: -u.y, y: u.x };
+  const at = (along: number, across: number): SvgPoint => ({
+    x: tail.x + u.x * along + n.x * across,
+    y: tail.y + u.y * along + n.y * across,
+  });
+  const strokes = Array.from({ length: count }, (_, index) => {
+    const along = (size.first + index * size.gap) * fit;
+    return [at(along, tick), at(along, -tick)] as const;
+  });
+  return {
+    stem: [
+      { x: tail.x, y: tail.y },
+      { x: tip.x, y: tip.y },
+    ],
+    head: [at(length - head, head), { x: tip.x, y: tip.y }, at(length - head, -head)],
+    strokes,
+  };
+}
+
+/**
+ * A repeat arrow as a picture draws it, from `from` to `to` in sheet units:
+ * in the projector's units, its glyph sized as an arrowhead is — a view that
+ * draws its arrowheads larger than print draws it larger by as much, as a
+ * fishtail push is ({@link pushArrowDrawn}). Null when its ends coincide.
+ */
+export function repeatArrowDrawn(
+  from: readonly [number, number],
+  to: readonly [number, number],
+  repeats: number,
+  project: DiagramProjector
+): RepeatArrowShape | null {
+  const ink = (project.ink * project.marks.arrowheadLength) / DIAGRAM_MARKS.arrowheadLength;
+  return repeatArrowShape(project(from), project(to), repeats, repeatArrowSize(ink));
+}
+
+/** A repeat arrow's strokes as SVG path data: its stem, its strokes across, and its head, each a run of its own. */
+export function repeatArrowPathData(shape: RepeatArrowShape): string {
+  const run = (points: readonly SvgPoint[]) =>
+    polylinePathData(points.map(({ x, y }): Vec2 => [x, y]));
+  return [run(shape.stem), ...shape.strokes.map(run), run(shape.head)].join(' ');
 }
 
 /**

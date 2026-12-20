@@ -44,7 +44,7 @@ describe('the rail', () => {
     expect(annotationLabel(t, { kind: 'white-arrow' })).toBe('White Arrow');
   });
 
-  it('groups every tool once, after Select and Edit Path: one Line tool for the four lines (15a, 17a), the pleat and solid arrows among the arrows (15c, 15d), equal divisions, the close-up and the two Enlarge tools among the marks (Revision 2, 15f)', () => {
+  it('groups every tool once, after Select and Edit Path: one Line tool for the four lines (15a, 17a), the pleat, solid and repeat arrows among the arrows (15c, 15d), equal divisions, the close-up and the two Enlarge tools among the marks (Revision 2, 15f)', () => {
     expect(ANNOTATE_TOOL_GROUPS).toEqual([
       { id: 'select', tools: [null, 'edit-path'] },
       {
@@ -57,6 +57,7 @@ describe('the rail', () => {
           'push-arrow',
           'white-arrow',
           'solid-arrow',
+          'repeat-arrow',
         ],
       },
       { id: 'lines', tools: ['line', 'angle-bisector'] },
@@ -208,6 +209,12 @@ describe('the tool window', () => {
       'solid-arrow': {
         title: 'Solid Arrow',
         instructions: 'Drag from where the paper starts to where it goes. Shape it with Edit Path.',
+        modifiers: [],
+      },
+      // Harbin's repeat symbol, after Lang: its count is the selected arrow's, in Layers.
+      'repeat-arrow': {
+        title: 'Repeat Arrow',
+        instructions: 'Drag toward where the step is repeated. Set how many times in Layers.',
         modifiers: [],
       },
       line: { title: 'Line', instructions: 'Drag along the crease.', modifiers: [ends] },

@@ -2681,6 +2681,46 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a repeat arrow', () => {
+    const repeat = (more: Record<string, unknown> = {}) => ({
+      id: 'r-1',
+      kind: 'repeat-arrow',
+      from: [0.3, 0.6],
+      to: [0.45, 0.52],
+      ...more,
+    });
+
+    it('round-trips its ends and how many times it repeats — once when unsaid', () => {
+      const thrice = repeat({ id: 'r-2', repeats: 3 });
+      const ten = repeat({ id: 'r-3', repeats: 10 });
+      const read = withAnnotations([repeat(), thrice, ten]);
+      expect(read).toEqual([repeat(), thrice, ten]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual([
+        repeat(),
+        thrice,
+        ten,
+      ]);
+    });
+
+    it('carries what a newer build might write: more repeats than ten, a field it has no name for', () => {
+      const newer = [repeat({ id: 'r-4', repeats: 11 }), repeat({ id: 'r-5', behind: { to: 1 } })];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose repeats are no count', () => {
+      const damaged = [
+        repeat({ repeats: 0 }),
+        repeat({ id: 'r-6', repeats: 2.5 }),
+        repeat({ id: 'r-7', repeats: 'twice' }),
+      ];
+      expect(withAnnotations(damaged)).toEqual([]);
+    });
+  });
+
   describe('an arrow whose head keeps its size however short it is', () => {
     const short = { from: [0.2, 0.5], to: [0.26, 0.47] };
     const kept = [

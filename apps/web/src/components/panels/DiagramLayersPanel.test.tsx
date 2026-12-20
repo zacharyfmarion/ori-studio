@@ -655,6 +655,49 @@ describe('DiagramLayersPanel', () => {
     expect('mirrored' in pleat()).toBe(false);
   });
 
+  it('says how many times a repeat arrow repeats with Repeats, one to ten, each change one undo step, counted by how many', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'r-1', kind: 'repeat-arrow', from: [0.3, 0.6], to: [0.45, 0.52] },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    act(() => row('Repeat Arrow').click());
+    const repeat = () =>
+      annotations().find((annotation) => annotation.id === 'r-1') as Record<string, unknown>;
+    const repeats = host!.querySelector<HTMLInputElement>('input[aria-label="Repeats"]')!;
+    // Once when it says none.
+    expect(repeats.value).toBe('1');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => button('Increase Repeats')!.click());
+    expect(repeat().repeats).toBe(2);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change repeat arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('repeat_arrow', 'repeats', '2');
+    // No more than ten; the count past two bucketed.
+    act(() => repeats.focus());
+    setField(repeats, '12');
+    act(() => repeats.blur());
+    expect(repeat().repeats).toBe(10);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'repeat_arrow',
+      'repeats',
+      '3+'
+    );
+    // Back to once: written as none, as one a file leaves unsaid.
+    act(() => repeats.focus());
+    setField(repeats, '1');
+    act(() => repeats.blur());
+    expect('repeats' in repeat()).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(3);
+    // Not a repeat arrow: no Repeats.
+    act(() => row('Valley Fold Arrow').click());
+    expect(host!.querySelector('input[aria-label="Repeats"]')).toBeNull();
+  });
+
   it('keeps an arrow’s head full size however short it is with Constant Arrowhead Size — off on one saved before, on on one drawn now — each switch one undo step', () => {
     const stepId = annotatedStep();
     act(() => {

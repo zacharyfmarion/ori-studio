@@ -1092,8 +1092,10 @@ export type DiagramPicture =
  * and proportion, as a diagram rings the places a repeat applies to, and an
  * x-ray: a circular window cut into a flat fold's picture, inside which its
  * top layers at one point are taken away and the faces beneath drawn in
- * their side's colour with their edges (Revision 3) — drawing one changes no
- * other step.
+ * their side's colour with their edges (Revision 3), and a repeat arrow: a
+ * short arrow with a wide open head and a stroke across its stem for each
+ * time a step is repeated, as Harbin's repeat symbol is — drawing one changes
+ * no other step.
  */
 export type DiagramAnnotationKind =
   | 'valley-arrow'
@@ -1102,6 +1104,12 @@ export type DiagramAnnotationKind =
   | 'pleat-arrow'
   | 'push-arrow'
   | 'white-arrow'
+  /**
+   * Repeat the step (Harbin's symbol, after Lang's conventions): a short
+   * arrow toward where it is repeated, its head a wide open V, a stroke
+   * across its stem for each time.
+   */
+  | 'repeat-arrow'
   | 'turn-over'
   | 'rotate'
   | 'valley-line'
@@ -1354,6 +1362,8 @@ export interface KnownDiagramAnnotation {
   hidden?: true;
   /** A pleat arrow's Zs; one when unsaid (15c). */
   kinks?: DiagramPleatKinks;
+  /** How many times a repeat arrow says its step is repeated, a stroke across its stem for each; one when unsaid. */
+  repeats?: number;
   /**
    * A pleat arrow whose Zs step to the left of the way it points, as the
    * picture shows it; unsaid, to the right (15c). Equal divisions whose line

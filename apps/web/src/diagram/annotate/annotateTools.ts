@@ -293,6 +293,7 @@ const TOOL_GROUP: Readonly<Record<DrawingTool, Exclude<AnnotateToolGroupId, 'sel
   'push-arrow': 'arrows',
   'white-arrow': 'arrows',
   [SOLID_ARROW]: 'arrows',
+  'repeat-arrow': 'arrows',
   [LINE_TOOL]: 'lines',
   [ANGLE_BISECTOR]: 'lines',
   label: 'text',
@@ -338,6 +339,7 @@ export const ANNOTATE_TOOL_SHORTCUTS: Readonly<
   'push-arrow': 'diagram.toolPushArrow',
   'white-arrow': 'diagram.toolWhiteArrow',
   [SOLID_ARROW]: 'diagram.toolSolidArrow',
+  'repeat-arrow': 'diagram.toolRepeatArrow',
   [LINE_TOOL]: 'diagram.toolLine',
   [ANGLE_BISECTOR]: 'diagram.toolAngleBisector',
   label: 'diagram.toolLabel',
@@ -483,6 +485,8 @@ export function annotationKindLabel(t: TFunction, kind: DiagramAnnotationKind): 
       return t('tools:diagram.toolPushArrow', 'Push Arrow');
     case 'white-arrow':
       return t('tools:diagram.toolWhiteArrow', 'White Arrow');
+    case 'repeat-arrow':
+      return t('tools:diagram.toolRepeatArrow', 'Repeat Arrow');
     case 'turn-over':
       return t('tools:diagram.toolTurnOver', 'Turn Over');
     case 'rotate':
@@ -620,6 +624,11 @@ export function annotateToolHelp(
       );
     case 'push-arrow':
       return t('panels:diagram.annotate.pushHelp', 'Drag toward the place to push.');
+    case 'repeat-arrow':
+      return t(
+        'panels:diagram.annotate.repeatHelp',
+        'Drag toward where the step is repeated. Set how many times in Layers.'
+      );
     case 'white-arrow':
     case SOLID_ARROW:
       return t(
@@ -1193,6 +1202,7 @@ function annotateToolModifiers(
     case 'push-arrow':
     case 'white-arrow':
     case SOLID_ARROW:
+    case 'repeat-arrow':
     case 'label':
     case ENLARGE:
     case 'x-ray':

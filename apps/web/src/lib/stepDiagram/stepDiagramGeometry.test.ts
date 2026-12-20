@@ -11,6 +11,7 @@ import {
   DIAGRAM_STAR_INK,
   DIAGRAM_EYE_INK,
   DIAGRAM_FISHTAIL_PUSH_INK,
+  DIAGRAM_REPEAT_INK,
   REFERENCES_VIEW_MARKS,
 } from './diagramInk';
 import {
@@ -72,6 +73,10 @@ import {
   pleatBolt,
   polylineMitres,
   polylinePieces,
+  repeatArrowDrawn,
+  repeatArrowPathData,
+  repeatArrowShape,
+  repeatArrowSize,
   reversedStretches,
   ringPieces,
   strokePieces,
@@ -2105,6 +2110,102 @@ describe('a pleat arrow (15c)', () => {
     ];
     expect(polylineMitres(spike, 2)).toEqual([]);
     expect(polylineMitres(spike, 2, 40)).toHaveLength(1);
+  });
+});
+
+describe('a repeat arrow', () => {
+  const size = repeatArrowSize(1);
+  const tail = { x: 0, y: 0 };
+  const tip = { x: 100, y: 0 };
+
+  it('runs its stem from tail to tip, its open head’s sides 45° off it, and a stroke square across it near the tail for each repeat', () => {
+    for (const repeats of [1, 2, 3, 10]) {
+      const shape = repeatArrowShape(tail, tip, repeats, size)!;
+      expect(shape.stem).toEqual([tail, tip]);
+      // The head: a side's end, the tip, the other side's end — as deep as it is half wide.
+      const [sideA, point, sideB] = shape.head;
+      expect(point).toEqual(tip);
+      expect(sideA.x).toBeCloseTo(100 - DIAGRAM_REPEAT_INK.head, 12);
+      expect(sideA.y).toBeCloseTo(DIAGRAM_REPEAT_INK.head, 12);
+      expect(sideB.x).toBeCloseTo(100 - DIAGRAM_REPEAT_INK.head, 12);
+      expect(sideB.y).toBeCloseTo(-DIAGRAM_REPEAT_INK.head, 12);
+      // A stroke for each repeat, the first near the tail, the rest a gap apart, each as wide as the head.
+      expect(shape.strokes).toHaveLength(repeats);
+      shape.strokes.forEach(([a, b], index) => {
+        const along = DIAGRAM_REPEAT_INK.first + index * DIAGRAM_REPEAT_INK.gap;
+        expect(a.x).toBeCloseTo(along, 12);
+        expect(b.x).toBeCloseTo(along, 12);
+        expect(a.y).toBeCloseTo(DIAGRAM_REPEAT_INK.tick, 12);
+        expect(b.y).toBeCloseTo(-DIAGRAM_REPEAT_INK.tick, 12);
+      });
+    }
+  });
+
+  it('turns with the way it points: its strokes stay square across its stem', () => {
+    const shape = repeatArrowShape(tail, { x: 30, y: 40 }, 2, size)!;
+    const way = { x: 30 / 50, y: 40 / 50 };
+    for (const [a, b] of shape.strokes) {
+      expect((b.x - a.x) * way.x + (b.y - a.y) * way.y).toBeCloseTo(0, 12);
+      // Centred on the stem.
+      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      expect(middle.x * way.y - middle.y * way.x).toBeCloseTo(0, 12);
+    }
+  });
+
+  it('draws the whole glyph smaller on an arrow too short for it, as a short push arrow is, and nothing for one of no length', () => {
+    // At its full size: the strokes, the room after them, and the head.
+    const full =
+      DIAGRAM_REPEAT_INK.first +
+      2 * DIAGRAM_REPEAT_INK.gap +
+      DIAGRAM_REPEAT_INK.clear +
+      DIAGRAM_REPEAT_INK.head;
+    const fits = repeatArrowShape(tail, { x: full, y: 0 }, 3, size)!;
+    const short = repeatArrowShape(tail, { x: full / 2, y: 0 }, 3, size)!;
+    expect(fits.strokes[0]![0].y).toBeCloseTo(DIAGRAM_REPEAT_INK.tick, 12);
+    expect(short.strokes[0]![0].y).toBeCloseTo(DIAGRAM_REPEAT_INK.tick / 2, 12);
+    expect(short.strokes[2]![0].x).toBeCloseTo(
+      (DIAGRAM_REPEAT_INK.first + 2 * DIAGRAM_REPEAT_INK.gap) / 2,
+      12
+    );
+    expect(short.head[0].x).toBeCloseTo(full / 2 - DIAGRAM_REPEAT_INK.head / 2, 12);
+    // A longer arrow keeps the full glyph, its strokes where they were from the tail.
+    expect(repeatArrowShape(tail, tip, 3, size)!.strokes).toEqual(fits.strokes);
+    expect(repeatArrowShape(tail, tail, 1, size)).toBeNull();
+  });
+
+  it('draws a whole number of strokes, one at least', () => {
+    expect(repeatArrowShape(tail, tip, 0, size)!.strokes).toHaveLength(1);
+    expect(repeatArrowShape(tail, tip, 2.4, size)!.strokes).toHaveLength(2);
+  });
+
+  it('is drawn at its ink’s size, as an arrowhead is: larger in a view that draws its arrowheads larger', () => {
+    // At an annotation's ink (0.331 mm) its head is 3.3 mm wide.
+    expect(2 * DIAGRAM_REPEAT_INK.head * 0.331).toBeCloseTo(3.31, 2);
+    const view = { origin: [0, 0], ex: [400, 0], ey: [0, -400] } as const;
+    const page = repeatArrowDrawn([0.1, 0.5], [0.9, 0.5], 1, createOverlayProjector(view, 2))!;
+    expect(page.stem[0]).toEqual({ x: 40, y: -200 });
+    expect(page.head[1]).toEqual({ x: 360, y: -200 });
+    expect(page.strokes[0]![0].x).toBeCloseTo(40 + DIAGRAM_REPEAT_INK.first * 2, 9);
+    expect(Math.abs(page.strokes[0]![0].y + 200)).toBeCloseTo(DIAGRAM_REPEAT_INK.tick * 2, 9);
+    const screen = repeatArrowDrawn(
+      [0.1, 0.5],
+      [0.9, 0.5],
+      1,
+      createOverlayProjector(view, 2, DIAGRAM_LINE_INK, REFERENCES_VIEW_MARKS)
+    )!;
+    const scale = REFERENCES_VIEW_MARKS.arrowheadLength / DIAGRAM_MARKS.arrowheadLength;
+    expect(Math.abs(screen.strokes[0]![0].y + 200)).toBeCloseTo(
+      DIAGRAM_REPEAT_INK.tick * 2 * scale,
+      9
+    );
+  });
+
+  it('paints a run each for its stem, every stroke and its head', () => {
+    const shape = repeatArrowShape(tail, tip, 3, size)!;
+    const d = repeatArrowPathData(shape);
+    expect(d.match(/M/g)).toHaveLength(1 + 3 + 1);
+    // The head last, its tip its middle point.
+    expect(numbers(d).slice(-6)).toEqual([95, 5, 100, 0, 95, -5]);
   });
 });
 
