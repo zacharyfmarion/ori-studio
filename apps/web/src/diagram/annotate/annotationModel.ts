@@ -21,6 +21,7 @@ import { isAnnotationColor } from './annotationColors';
 import {
   ANNOTATION_INK_MM,
   INK_UNITS,
+  mmInPictureUnits,
   ptInPictureUnits,
   SMALLEST_PRINT_INK_UNITS,
 } from './canvasInk';
@@ -41,6 +42,7 @@ import {
   type DiagramWhiteArrowWidth,
 } from '../../lib/stepDiagram/diagramInk';
 import {
+  EDGE_HOOK_REACH_MM,
   hookCubics,
   hookSideOf,
   standingHookEnds,
@@ -3211,16 +3213,28 @@ export function foldArrowShapeOf(
 }
 
 /**
+ * How far apart a mountain arrow's ends lie, at least, for Hook to draw it as
+ * a tip loop rather than a U, in frame mm: farther than the U reaches
+ * (`EDGE_HOOK_REACH_MM`), where a U would be wider than it is tall and no
+ * longer read as one. Every U the Fold import lays is narrower — an edge U is
+ * 4 mm wide, and a U standing on a tip as wide as its arch rises above the
+ * tip, less than its reach — and a tip loop runs from a tip to where it lands.
+ */
+const TIP_LOOP_FROM_MM = EDGE_HOOK_REACH_MM;
+
+/**
  * A valley or mountain fold arrow drawn hooked, or, for false, an arc again
  * (its Layers row's Shape): `hook` written only on a kind that has one. Either
  * leaves any path it was shaped along. Hooked, it keeps the side it was on —
  * its bend's sign, or for one shaped by hand the side its path lies on of its
- * chord, the left where it lies on neither — so it loops the way it bulged.
- * An arc again, it bulges as its bend says, and a U that stood on a tip
- * stands on it no more, an arc between the ends the canvas showed. One that
- * is not hooked is left as it is by false, shaped or not; one whose ends lie
- * closer than the shortest arrow has no hook to draw, and is left as it is by
- * true.
+ * chord, the left where it lies on neither — so it loops the way it bulged;
+ * a mountain arrow whose ends lie farther apart than {@link TIP_LOOP_FROM_MM}
+ * as a tip loop, as the Fold import lays one from a tip to where it lands, and
+ * a shorter one as a U. An arc again, it bulges as its bend says, and a U that
+ * stood on a tip stands on it no more, an arc between the ends the canvas
+ * showed. One that is not hooked is left as it is by false, shaped or not; one
+ * whose ends lie closer than the shortest arrow has no hook to draw, and is
+ * left as it is by true.
  */
 export function withHook(
   annotation: KnownDiagramAnnotation,
@@ -3230,7 +3244,9 @@ export function withHook(
   if (!hooked) return annotation.hook ? { ...arc, ...canvasEnds(annotation) } : annotation;
   if (annotation.hook || !canHook(annotation)) return annotation;
   const bend = annotation.bend ?? (path ? (pathSide(path) || 1) * ARROW_BEND : ARROW_BEND);
-  return { ...arc, bend, hook: true };
+  const { from, to } = annotation;
+  const long = Math.hypot(to[0] - from[0], to[1] - from[1]) > mmInPictureUnits(TIP_LOOP_FROM_MM);
+  return { ...arc, bend, hook: annotation.kind === 'mountain-arrow' && long ? 'tip' : true };
 }
 
 /**

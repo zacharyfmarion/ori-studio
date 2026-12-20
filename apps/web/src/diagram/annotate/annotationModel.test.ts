@@ -1287,11 +1287,53 @@ describe('a fold arrow looped over a tip', () => {
       kind: 'valley-arrow',
       hook: 'tip',
     });
-    // Its Shape: an arc keeps its side; hooked again, it is its kind's own hook.
+    // Its Shape: an arc keeps its side; hooked again, it loops over its tip again, its ends far wider apart than
+    // a U is tall.
     const { hook: _hook, ...arc } = tip;
     expect(withHook(tip, false)).toEqual(arc);
     expect(withHook(tip, true)).toBe(tip);
-    expect(withHook(arc, true)).toEqual({ ...arc, hook: true });
+    expect(withHook(arc, true)).toEqual(tip);
+  });
+
+  it('is what Hook makes of a mountain arrow longer than a U is tall; a shorter one is a U, a valley arrow its loop', () => {
+    const mm = mmInPictureUnits;
+    const down = (length: number): KnownDiagramAnnotation => ({
+      id: 'm',
+      kind: 'mountain-arrow',
+      from: [0.5, 0.2],
+      to: [0.5, 0.2 + mm(length)],
+      bend: -0.1,
+    });
+    // Past the U's 7.35 mm height a U would be wider than it is tall: the tip loop.
+    expect(withHook(down(EDGE_HOOK_REACH_MM + 0.5), true)).toMatchObject({ hook: 'tip' });
+    expect(withHook(down(20), true)).toMatchObject({ hook: 'tip', bend: -0.1 });
+    // The U's own 4 mm, and anything up to its height: a U.
+    expect(withHook(down(4), true)).toMatchObject({ hook: true });
+    expect(withHook(down(EDGE_HOOK_REACH_MM - 0.5), true)).toMatchObject({ hook: true });
+    // A valley arrow's hook is its loop, however long.
+    expect(withHook({ ...down(20), kind: 'valley-arrow' }, true)).toMatchObject({ hook: true });
+    // Its side is the one it bulged to, shaped by hand or not; the tip loop is drawn to it.
+    const shaped = arcToPath(down(20));
+    expect(withHook(shaped, true)).toEqual({ ...down(20), bend: -ARROW_BEND, hook: 'tip' });
+    expect(arrowShape(withHook(down(20), true))).toEqual({ kind: 'hook', side: -1, look: 'tip' });
+  });
+
+  it('comes back from an arc by Hook as the tip loop the step laid, through its Layers row’s Shape', () => {
+    // A tip loop as the Fold step lays it, its ends the tip and where it lands.
+    const laid: KnownDiagramAnnotation = {
+      id: 'l',
+      kind: 'mountain-arrow',
+      from: [0.5, 0.25],
+      to: [0.5, 0.55],
+      bend: 0.1,
+      hook: 'tip',
+      behind: { to: 0.4 },
+    };
+    expect(foldArrowShapeOf(laid)).toBe('hook');
+    const arc = withHook(laid, false);
+    expect(foldArrowShapeOf(arc)).toBe('arc');
+    expect(arc).not.toHaveProperty('hook');
+    expect(withHook(arc, true)).toEqual(laid);
   });
 });
 

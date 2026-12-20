@@ -159,6 +159,13 @@ rule below disagrees with one above, this one holds.
     loop as each drawing draws it: the curl is a print size, so its share of
     the arrow changes with the size of the picture. Stored as `hook: 'tip'`;
     Annotate's Shape row shows it as Hook.
+  - As built, Hook brings a tip loop back: on a mountain arrow whose ends lie
+    farther apart than the U reaches (7.35 mm on the 50 mm frame, where a U
+    would be wider than it is tall), Hook makes the tip loop; a shorter one
+    gets the U. Every U the import lays is narrower (an edge U 4 mm, a U on a
+    tip under 7.35 mm), and the tip loops it laid over the corpus run 6.2 to
+    35 mm, so Arc then Hook gives back what the import laid, except the one
+    under 7.35 mm, which comes back a U. A valley arrow's Hook is its loop.
   - As built, across: the share is the tip's distance from the fold line over
     the farthest the paper that stays still reaches past the line on its other
     side, in the state before the fold (`FOLDED_ACROSS`, 0.6). Over the
@@ -254,4 +261,5 @@ Round 2:
 - [x] Behind counts only paper that stays still (engine grip and import grips)
 - [x] Turned repeats keep their turn
 - [x] The U on a tip at its print size: the tip kept (`standsOn`), Annotate and the file
+- [x] Hook brings back a tip loop on a mountain arrow longer than a U is tall
 - [ ] Before/after diagrams over the external corpus (round 2)
