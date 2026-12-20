@@ -522,6 +522,25 @@ describe('what a step’s fold arrows are laid by', () => {
     expect(back).toBeUndefined();
   });
 
+  it('finds no free edge for a reverse fold, a swivel or a squash: its arrow shows where its paper goes', () => {
+    const strip = foldAction('mountain', [0, 0.75], [1, 0.75], [0.5, 0.875]);
+    const line = {
+      via: 'free',
+      through: [
+        [0, 0.75],
+        [1, 0.75],
+      ],
+    } as const;
+    for (const op of [
+      { kind: 'inside-reverse', line, moving: [0.5, 0.875], seed: all },
+      { kind: 'outside-reverse', line, moving: [0.5, 0.875], seed: all },
+    ] as const satisfies readonly FoldOp[]) {
+      const placed = foldStepAction(strip, { op, parent: squareScene() });
+      expect(placed.freeEdges).toBeUndefined();
+      expect(placed.bareSheetFold).toBeUndefined();
+    }
+  });
+
   it('finds no free edge for a grip on the fold line', () => {
     const on = foldAction('mountain', [0, 0.75], [1, 0.75], [0.5, 0.75]);
     const placed = foldStepAction(on, {

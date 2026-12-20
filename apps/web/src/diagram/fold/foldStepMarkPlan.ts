@@ -140,7 +140,9 @@ export interface FoldStepAction extends FoldActionGeometry {
   /**
    * The free edge each grip's arrow hooks round where the viewer sees the
    * fold as a mountain fold ({@link freeEdgesOf}), by the grip it is
-   * `grip`'s or `secondGrip`'s. None for a precrease, whose arrow comes back.
+   * `grip`'s or `secondGrip`'s. Only a plain valley or mountain fold's: a
+   * reverse fold's arrow, a swivel's or a squash's shows where its paper
+   * goes, and a precrease's comes back.
    */
   freeEdges?: { grip?: FoldFreeEdges; secondGrip?: FoldFreeEdges };
 }
@@ -329,15 +331,18 @@ export function foldStepAction(
 
 /**
  * `placed` with what its fold arrows' looks are decided by that only the
- * state it folds from can say (`foldArrowLooks.ts`): whether a plain fold
- * folds a bare sheet in half or along a diagonal, and the free edge each
- * grip's arrow hooks round where the viewer sees a mountain fold. Nothing for
- * a precrease, whose fold-and-unfold arrow is drawn as it always was.
+ * state it folds from can say (`foldArrowLooks.ts`), for a plain valley or
+ * mountain fold: whether it folds a bare sheet in half or along a diagonal,
+ * and the free edge each grip's arrow hooks round where the viewer sees a
+ * mountain fold. Nothing for any other fold — a reverse fold, a swivel, a
+ * squash — whose arrow shows where its paper goes, nor for a precrease, whose
+ * fold-and-unfold arrow is drawn as it always was.
  */
 function withArrowFacts(placed: FoldStepAction, op: FoldOp, parent: FoldScene): FoldStepAction {
-  if (placed.kind === 'precrease') return placed;
+  if (placed.kind === 'precrease' || (op.kind !== 'valley' && op.kind !== 'mountain'))
+    return placed;
   let facts = placed;
-  if ((op.kind === 'valley' || op.kind === 'mountain') && foldsMuchOfABareSheet(placed, parent)) {
+  if (foldsMuchOfABareSheet(placed, parent)) {
     facts = { ...facts, bareSheetFold: true };
   }
   const first = placed.grip ? freeEdgesOf(placed, placed.grip, parent) : null;
