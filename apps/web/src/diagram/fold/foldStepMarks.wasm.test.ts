@@ -20,7 +20,7 @@ import { foldStateFrame, sheetToScene } from '../../fold/sequence/foldStateFrame
 import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
 import i18n from '../../i18n';
 import type { Point } from '../../lib/geometry';
-import { arrowApex } from '../annotate/annotationModel';
+import { arrowApex, withStandingEnds } from '../annotate/annotationModel';
 import { mmInPictureUnits } from '../annotate/canvasInk';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
@@ -988,7 +988,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       through: readonly [readonly [number, number], readonly [number, number]],
       moving: readonly [number, number]
     ): FoldOp => ({ kind: 'mountain', line: { via: 'free', through }, moving, seed: all });
-    const drawn = (op: FoldOp) => {
+    const drawn = (op: FoldOp, render: typeof FOLD_PULL_RENDER = FOLD_PULL_RENDER) => {
       const step = stepOf(calls, state, op);
       const action = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
       const { marks } = foldStepPicture(
@@ -998,7 +998,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
           moment: 'before',
           action,
         },
-        FOLD_PULL_RENDER
+        render
       );
       return { step, action, arrows: marks.filter((mark) => mark.kind === 'mountain-arrow') };
     };
@@ -1035,15 +1035,14 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
 
     // The roof folded behind lower down: its top 0.45 from the line, the house that stays 0.55 past it — across
     // the model. The U stands on the top, its middle down the walk, square to the fold line.
-    const low = drawn(
-      mountainFold(
-        [
-          [0.3, 0.55],
-          [0.7, 0.55],
-        ],
-        [0.5, 0.95]
-      )
+    const lowFold = mountainFold(
+      [
+        [0.3, 0.55],
+        [0.7, 0.55],
+      ],
+      [0.5, 0.95]
     );
+    const low = drawn(lowFold);
     expect(share(low)).toBeCloseTo(0.45 / 0.55, 9);
     const across = low.action.freeEdges!.grip!.front!.across!;
     closeTo(across.from, ...pointOf(at(low.step.parent, 0.5, 0.55)));
@@ -1079,6 +1078,24 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     const tailEdge = tailOff[0]! < tailOff[1]! ? 0 : 1;
     expect(tailOff[tailEdge]).toBeCloseTo(0, 9);
     expect(tipOff[1 - tailEdge]).toBeCloseTo(mm(0.7), 9);
+    // Pulled with its layers spread, as every step from Fold is, the U still stands on the top: the spread
+    // carries the tip with the paper under it, and the ends where the canvas draws them about it — its arch
+    // rising above the tip as far as they lie apart.
+    const spread = drawn(lowFold, {
+      ...FOLD_PULL_RENDER,
+      spread: { kind: 'depth', amount: 0.2, toward: 'down' },
+    });
+    const [spreadU] = spread.arrows;
+    expect(spread.arrows).toHaveLength(1);
+    expect(spreadU!.standsOn).toBeDefined();
+    const stands = spreadU!.standsOn!;
+    expect(withStandingEnds(spreadU!)).toBe(spreadU);
+    const [ax, ay] = spreadU!.from;
+    const [bx, by] = spreadU!.to;
+    const underTip =
+      Math.abs((bx - ax) * (stands[1] - ay) - (by - ay) * (stands[0] - ax)) /
+      apart(spreadU!.from, spreadU!.to);
+    expect(apart(spreadU!.from, spreadU!.to)).toBeCloseTo(mm(7.35) - underTip, 9);
 
     // The house folded in half behind: the same walk leaves the right half at its eave, 135° — no tip. Its arrow
     // hooks round the edge.

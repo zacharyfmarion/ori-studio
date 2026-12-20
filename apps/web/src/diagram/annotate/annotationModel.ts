@@ -3638,11 +3638,12 @@ export function carryAnnotation(
 
 /**
  * The tip a U stands on carried with it ({@link carriedOnPicture}): where the
- * move took it, the U's ends where the canvas draws them about it — a move
- * that scales the picture carries them off their print depth there
- * ({@link withStandingEnds}). Where the move did not carry the U and its tip
- * as one shape — a spread moves each face its own way — or took the tip out
- * of reach, a plain U between its ends as they went.
+ * move took it — a spread, as every step pulled from Fold is drawn, with the
+ * face under it, each end with its own — and the U's ends where the canvas
+ * draws them about it, which a move that scales the picture, or spreads the
+ * faces under its ends and its tip apart, carries them off
+ * ({@link withStandingEnds}). Where the move took the tip out of reach, a
+ * plain U between its ends as they went.
  */
 function carriedStand(
   was: KnownDiagramAnnotation,
@@ -3653,23 +3654,8 @@ function carriedStand(
   if (!standsOn) return carried;
   const tip = move.point(standsOn);
   const { standsOn: _was, ...plain } = carried;
-  const oneShape = sameShape([was.from, was.to, standsOn], [carried.from, carried.to, tip]);
-  if (!oneShape || !isWithinReach(tip, activeReach)) return plain;
+  if (!isWithinReach(tip, activeReach)) return plain;
   return withStandingEnds({ ...plain, standsOn: tip });
-}
-
-/** Whether two triangles are one shape, mirrored or not: each side the same share of the other's. */
-function sameShape(a: readonly PicturePoint[], b: readonly PicturePoint[]): boolean {
-  const sides = (t: readonly PicturePoint[]) =>
-    t.map((point, k) => {
-      const next = t[(k + 1) % t.length]!;
-      return Math.hypot(next[0] - point[0], next[1] - point[1]);
-    });
-  const [was, now] = [sides(a), sides(b)];
-  if (!was.every((side) => side > 0)) return false;
-  const shares = was.map((side, k) => now[k]! / side);
-  const [least, most] = [Math.min(...shares), Math.max(...shares)];
-  return most - least <= 1e-6 * most;
 }
 
 /** An annotation's every point and side carried through a picture's move ({@link carryAnnotation}), its kind kept. */

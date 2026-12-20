@@ -1431,11 +1431,19 @@ describe('a mountain fold’s U standing on a tip', () => {
     expect(big.standsOn).toEqual(near([0.5, -0.1]));
     expect(big.from).toEqual(near([u.from[0], u.from[1] - 0.3]));
     expect(big.to).toEqual(near([u.to[0], u.to[1] - 0.3]));
-    // Stretched one way only, it no longer stands on the tip: a plain U between its ends carried.
+    // Stretched one way only — as a spread moves the faces under its ends and its tip each its own way — it
+    // still stands on its tip, carried, its ends slid to where the canvas draws them about it: as far apart as
+    // its arch rises above the tip.
     const stretched: PictureMove = { point: ([x, y]) => [x * 1.5, y], mirrors: false, turnDeg: 0 };
     const carried = carryAnnotation(u, stretched);
-    expect(carried.standsOn).toBeUndefined();
-    expect(carried.from).toEqual(near([u.from[0] * 1.5, u.from[1]]));
+    expect(carried.standsOn).toEqual(near([tip[0] * 1.5, tip[1]]));
+    expect(withStandingEnds(carried)).toBe(carried);
+    const under = carried.from[1] - tip[1];
+    expect(carried.to[1] - tip[1]).toBeCloseTo(under, 12);
+    expect(carried.to[0] - carried.from[0]).toBeCloseTo(mm(7.35) - under, 12);
+    // Carried out of reach, its tip is left behind: a plain U between its ends as they went.
+    const far: PictureMove = { point: ([x, y]) => [x + 50, y], mirrors: false, turnDeg: 0 };
+    expect(carryAnnotation(u, far).standsOn).toBeUndefined();
     // Onto the paper's other side it is a valley arrow, and stands on nothing.
     expect(carryAnnotation(u, { ...mirrorMove(SQUARE), otherSide: true }).standsOn).toBeUndefined();
   });

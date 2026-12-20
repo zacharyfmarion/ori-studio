@@ -203,11 +203,15 @@ rule below disagrees with one above, this one holds.
     makes it a plain U between the ends the canvas showed. Moving, turning,
     flipping or mirroring it, a picture's carry and a step view's copy take
     the tip along, the ends put back at the print depth about it after a
-    move that scales the picture; a carry that does not keep the U and its
-    tip one shape (a spread) or takes the tip out of reach leaves a plain U.
-    Arc drops the tip with the hook; Edit Path keeps it beside the path, so
-    Reset Shape stands the U on it again. The file writes it only when set,
-    on a mountain arrow's U; anywhere else it reads as a newer build's.
+    move that scales the picture. A spread carries the tip with the face
+    under it and each end with its own, and the ends are put back about it
+    the same way: every step pulled from Fold is drawn spread, so a first
+    build that dropped the tip when a carry changed the U's shape at all lost
+    it on every pulled step. Only a carry that takes the tip out of reach
+    leaves a plain U. Arc drops the tip with the hook; Edit Path keeps it
+    beside the path, so Reset Shape stands the U on it again. The file
+    writes it only when set, on a mountain arrow's U; anywhere else it reads
+    as a newer build's.
 - **A mountain fold of an edge** keeps the U round the free edge, where its
   middle runs about square to the fold line, the way the paper moves. Where it
   would run well off that (an edge at 45° to the fold), the U leans the way
