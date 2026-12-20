@@ -3,10 +3,13 @@ import type { PicturePoint } from '../annotate/annotationModel';
 import { mmInPictureUnits } from '../annotate/canvasInk';
 import {
   INTO_THE_POCKET,
+  keepsMostOfItsLength,
   landsOffThePocket,
+  MOST_OF_ITS_LENGTH,
   OFF_THE_POCKET,
   tuckTail,
   type PictureTuckFlap,
+  type TuckTail,
 } from './foldTuckTail';
 
 const mm = mmInPictureUnits;
@@ -120,5 +123,44 @@ describe('a tuck’s arrow run into its pocket', () => {
   it('is nowhere where none of the flap as drawn goes in', () => {
     expect(tuckTail(FLAP, LINE, [box(0.85, 0.6, 0.95, 0.95)])).toBeNull();
     expect(tuckTail(FLAP, LINE, [])).toBeNull();
+  });
+});
+
+describe('whether a tuck’s arrow run into its pocket keeps most of its length', () => {
+  /** The arrow the fold would draw: from the flap's top corner, 0.8 long, to where it lands. */
+  const OWN: readonly [PicturePoint, PicturePoint] = [
+    [0.8, 0.1],
+    [0.8, 0.9],
+  ];
+
+  it('keeps it where its arrow runs from as far from the fold line as the fold’s own, or most of the way', () => {
+    expect(MOST_OF_ITS_LENGTH).toBe(0.5);
+    // From the other top corner: as long.
+    const corner = tuckTail(FLAP, LINE, [box(0.15, 0.8, 0.3, 0.95)])!;
+    expect(keepsMostOfItsLength(corner, OWN)).toBe(true);
+    // From three quarters of the way out: 0.6 of 0.8.
+    expect(keepsMostOfItsLength({ at: [0.5, 0.2], image: [0.5, 0.8], on: 'edge' }, OWN)).toBe(true);
+  });
+
+  it('does not where only a sliver of the flap near the fold line goes in: a stub, at most half as long', () => {
+    // The flap's paper that goes in reaches only 0.15 from the fold line: an arrow 0.3 long of 0.8.
+    const sliver = tuckTail(
+      {
+        corners: [[0.2, 0.35]],
+        edges: [
+          [
+            [0.2, 0.35],
+            [0.2, 0.5],
+          ],
+        ],
+      },
+      LINE,
+      [box(0.15, 0.6, 0.3, 0.7)]
+    )!;
+    near(sliver.image, [0.2, 0.65]);
+    expect(keepsMostOfItsLength(sliver, OWN)).toBe(false);
+    // Exactly half as long is not most of it.
+    const half: TuckTail = { at: [0.5, 0.3], image: [0.5, 0.7], on: 'edge' };
+    expect(keepsMostOfItsLength(half, OWN)).toBe(false);
   });
 });

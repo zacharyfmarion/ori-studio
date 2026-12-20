@@ -13,6 +13,11 @@
  * it passes under the edge of the paper over the pocket and dotted from there
  * to its head.
  *
+ * Only where that arrow keeps most of the length of the one the fold would
+ * draw ({@link keepsMostOfItsLength}): where the flap mostly swings elsewhere
+ * and only a sliver of it goes in, the arrow from that sliver is a stub that
+ * says less of the fold than its own arrow, which stays.
+ *
  * Its head goes in far enough for that dotted stretch to show: the last
  * {@link INTO_THE_POCKET} of its way, straight from the tail to the head, lies
  * inside the pocket. The flap's own edges, landed, are the pocket's far side,
@@ -51,6 +56,14 @@ export const OFF_THE_POCKET = mm(1);
 
 /** How much of the way of an arrow run into its pocket, at least, lies in the pocket, back from its head. */
 export const INTO_THE_POCKET = mm(2);
+
+/**
+ * The share of the length of the arrow a tuck's fold would draw that an arrow
+ * run into its pocket instead must keep, more than: most of it. Over the
+ * external corpus the stubs kept two fifths of it or less, and the arrows that
+ * read right run into their pockets three quarters of it or more.
+ */
+export const MOST_OF_ITS_LENGTH = 0.5;
 
 /**
  * How near a pocket's rim a point lies to be on it: far under any print, and
@@ -223,4 +236,17 @@ export function tuckTail(
   const longest = runs.reduce((best, run) => (run.length > best.length ? run : best), runs[0]!);
   const middle = longest[Math.floor((longest.length - 1) / 2)]!;
   return { at: middle.at, image: middle.image, on: 'edge' };
+}
+
+/**
+ * Whether an arrow run into its pocket from `tail` keeps most of the length
+ * of `own`, the arrow the fold would draw — from the corner that travels
+ * farthest or the engine's grip to where the fold lands it: longer than
+ * {@link MOST_OF_ITS_LENGTH} of it.
+ */
+export function keepsMostOfItsLength(
+  tail: TuckTail,
+  own: readonly [PicturePoint, PicturePoint]
+): boolean {
+  return distance(tail.at, tail.image) > MOST_OF_ITS_LENGTH * distance(own[0], own[1]);
 }

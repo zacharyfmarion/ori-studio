@@ -31,10 +31,14 @@
  *    half turn and a mirror at once, is such a pair. A turn, and the arrows
  *    pairs join to it or to each other, are scored together; the mirror is
  *    broken only where it would make the two cross and another choice does
- *    not, a turn never. A turn one arrow short — three or more folds one fold
- *    turned, every arrow but one turned with them — is completed before the
- *    arrows come here (`foldStepPicture.ts`, `completedTurns`): that one is
- *    drawn as its neighbour's turned, where that copy is true to its own fold.
+ *    not, a turn never. A turn of folds whose arrows the engine's grips do not
+ *    all turn is completed before the arrows come here (`foldStepPicture.ts`,
+ *    `completedTurns`), where every copy is true to its own fold: one arrow
+ *    short — three or more folds one fold turned, every arrow but one turned
+ *    with them — that one is drawn as its neighbour's turned; split evenly —
+ *    four folds one fold turned whose arrows are two mirrored pairs — the pair
+ *    the step's first fold is not in is drawn as that fold's arrow turned, so
+ *    the four read as one pinwheel.
  * 4. **Mountain edge hooks** ({@link edgeHookEnds}): a mountain arrow with a
  *    free edge (`edge`) is laid as a U round it, centred where the walk out
  *    from the fold line leaves the paper, 4 mm wide, its tail 1 mm and its tip
@@ -85,7 +89,11 @@
  *    so the tail rules above still hold — to where the fold lands it, the
  *    last 2 mm of its straight way inside the pocket, not along its rim
  *    (`foldStepPicture.ts`, `foldTuckTail.ts`). Where none of the flap as
- *    drawn goes in, the arrow stays. A tuck whose flap lands on top, nothing
+ *    drawn goes in, the arrow stays. Only where that arrow keeps most of the
+ *    length of the fold's own, more than half: where only a sliver of the flap
+ *    goes in, the flap mostly swinging elsewhere, the arrow from it would be a
+ *    stub, and the fold's own arrow stays instead, drawn as any fold's —
+ *    solid, with no pocket to dot. A tuck whose flap lands on top, nothing
  *    over it, has no pocket and is drawn as any fold. A mountain tuck laid as
  *    an edge hook or a tip loop keeps that look, which already goes behind the
  *    paper (rules 4 and 5).
