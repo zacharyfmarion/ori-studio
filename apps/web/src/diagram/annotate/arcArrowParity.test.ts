@@ -15,10 +15,7 @@ import { CARD_FRAME_PX, paintAnnotations } from './paintAnnotations';
  * differently, beside every other kind; they must not move by a byte.
  * Only the box each is cropped to has moved since: an arc arrow is now
  * measured where it is drawn rather than padded a head's length all round,
- * and a push and a rotate glyph by the shapes they draw. And a
- * fold-and-unfold arrow's shaft now starts at its tail, where no ring is
- * there, rather than a rim along: that left a gap between the arrow and the
- * point it was drawn from.
+ * and a push and a rotate glyph by the shapes they draw.
  */
 describe('an arrow never shaped', () => {
   it.each(ARC_ARROW_CASES.map((annotation) => [annotation.id, annotation] as const))(

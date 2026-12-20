@@ -215,6 +215,8 @@ describe('liftCardMarks', () => {
           const compiled = compiledAnnotation(arrow);
           if (compiled?.kind !== 'mark' || compiled.primitive.kind !== 'fold-arrow')
             throw new Error('an arc arrow');
+          // Its stroke a rim in from its tail, as the card draws it, not from the tail.
+          expect(Object.hasOwn(compiled.primitive, 'fromTail')).toBe(false);
           // The compiled arc is in picture units, y up: the original's points mapped there.
           const back = arcSamplePoints(compiled.primitive.out);
           const there = arcSamplePoints(arcs[index] as DiagramArc).map((point) => {

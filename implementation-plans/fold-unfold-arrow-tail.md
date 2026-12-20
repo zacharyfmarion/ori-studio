@@ -2,11 +2,11 @@
 
 ## Goal
 
-A fold-and-unfold arrow's outgoing stroke starts where its tail is. Today it
-always starts one ring radius in (3.07 ink, about 1 mm printed), so in
-Annotate there is a gap between the arrow's tail node and its stroke (Zach,
-2026-12-19: "why is there a gap between the vertex and actual start of the
-arrow?").
+A fold-and-unfold arrow drawn from now on starts its outgoing stroke where its
+tail is. Today it always starts one ring radius in (3.07 ink, about 1 mm
+printed), so in Annotate there is a gap between the arrow's tail node and its
+stroke (Zach, 2026-12-19: "why is there a gap between the vertex and actual
+start of the arrow?"). Saved diagrams draw as they did.
 
 ## Approach
 
@@ -29,43 +29,57 @@ tail itself when it is in none.
   it stands on the rim of the ring that end lies in. Both landings use it
   (unchanged behaviour), and the fold-and-unfold shaft's start uses it too.
 - A tail at a ring's centre still gives up exactly one rim, the ring's radius
-  (`backToRing` returns `nominal`). So a References card with a circled
-  reference point and an Annotate arrow drawn from a circle draw exactly as
-  before.
+  (`backToRing` returns `nominal`), so an arrow drawn from a circle looks as
+  it did.
 - Only the outgoing stroke's first stretch changes. The landing, the return,
   its opening and the head are worked out from the landed path, which always
   started at the tail. So a return derived and written by Edit Path is
-  unchanged, and the file format is untouched: no new field, no migration, no
-  flag.
+  unchanged.
 - One-way arrows keep their untrimmed tail, as they always have.
 
-### Existing diagrams
+### Existing diagrams: only new arrows
 
-There is no per-arrow switch. A fold-and-unfold arrow already saved with its
-tail off any ring loses its gap when the file is opened. That follows the
-diagram document policy: a look tweak inside a step applies to every saved
-file, and layout never moves. The change is the stroke reaching the point the
-user put it on; nothing else in the step moves.
+Zach's call (2026-12-19): only arrows drawn from now on start at the tail.
+Saved diagrams draw exactly as they did. A first build of this change applied
+the rule to every arrow and was measured over the external corpus: 93 of the
+125 steps holding a saved fold-and-unfold arrow changed (each only at an
+arrow's first point), which is what this choice keeps from happening.
 
-The one indirect effect: a page sizes a picture by how far its marks reach
-past the frame. Only an arrow whose tail lies outside its picture's frame can
-reach further, and by at most a rim.
+So the rule is a per-arrow choice, as Constant Arrowhead Size is:
+
+- `fromTail?: true` on a fold-and-unfold annotation (`diagramDocument.ts`),
+  written only when set and read only on that kind (`diagramFile.ts`); on any
+  other kind it makes the mark a newer build's, as `constantHead` does.
+- `createAnnotation` lays every new fold-and-unfold arrow with it, so the
+  Annotate tool and the Fold workspace's precrease arrows both get it. Edits
+  (moving, flipping, Edit Path) keep the annotation's other fields, so they
+  keep it too.
+- Unsaid, the old rule: a rim in from the tail, ring or no ring. That covers
+  every saved arrow, every References card's arrow, and the marks lifted from a
+  References card into Annotate, which still draw as the card does.
+- The fold-arrow and path-arrow primitives carry it (`fromTail`), and the one
+  place each is drawn (`foldArrowDrawn`, `pathArrowDrawn`) passes it on, so the
+  canvas, the export and the room a page leaves agree.
+- No switch in the Layers panel: it is a fix, not a style. A saved arrow gets
+  the new start by being drawn again.
+
+A build from before this change reads a new fold-and-unfold arrow as a newer
+build's mark: it keeps it in the file but does not draw it. That is the same
+cost every per-arrow choice has had, Constant Arrowhead Size included.
 
 ## Affected Areas
 
 - `apps/web/src/lib/stepDiagram/stepDiagramGeometry.ts`: `ringExit`,
-  `foldArrowLanding`, `foldArrowTrim`, `foldArrowDrawn`,
-  `pathArrowGeometry`, and their comments.
-- `apps/web/src/lib/stepDiagram/pathArrowGeometry.test.ts`,
-  `stepDiagramGeometry.test.ts`: the tail rule, with a ring and without one.
-- Any golden or parity test that pins a fold-and-unfold arrow whose tail
-  is off a ring. These were: the Annotate arc arrows (`arcArrowsGolden.json`),
-  the arrow behind a flap (`behindMarkGolden.json`), the References export
-  pages (`referencesStepExportGolden.json`, `referencesPathArrowsGolden.json`),
-  the enlarged References step (`zoomGolden.json`), and the page digests
-  (`placeGolden.test.ts`), whose fixture References step has an arrow from bare
-  paper. In each, only the shaft's first point moved. Behind a flap, the dots
-  of that first stretch are spaced from the new start.
+  `foldArrowLanding`, `foldArrowStart`, `foldArrowTrim`, `foldArrowDrawn`,
+  `pathArrowGeometry`, `pathArrowDrawn`, and their comments.
+- `apps/web/src/lib/stepDiagram/stepDiagramModel.ts`, `DiagramPrimitives.tsx`,
+  `markReach.ts`: the primitives' `fromTail`, drawn and measured.
+- `apps/web/src/diagram/document/diagramDocument.ts`, `diagramFile.ts`: the
+  annotation field, read and written.
+- `apps/web/src/diagram/annotate/annotationModel.ts` (`createAnnotation`),
+  `annotationPrimitives.tsx`: new arrows laid with it, and compiled with it.
+- Tests beside each. No golden changes: every golden case is an arrow saved
+  without the choice, and draws as on main.
 
 ## Checklist
 
@@ -77,17 +91,18 @@ reach further, and by at most a rim.
       the rim in one.
 - [x] Tests: no ring, a ring at the tail's centre, a larger circle, and a
       tail off-centre in a ring.
-- [x] Goldens and parity tests reviewed; only arrows with a tail off any ring
-      move. The page fixtures compared main against the branch: 16 of 27 pages
-      differ, in a path's first point only.
-- [x] Before/after renders of saved diagrams (corpus) and References cards.
-      184 saved fold-and-unfold arrows in 125 steps of 18 files. The 32 steps
-      whose arrows all have a circle centred on their tail are identical. In
-      the 93 other steps, only an arrow's first point moved, and no framing
-      changed.
+- [x] Measure the effect on saved diagrams (corpus, all arrows changed): 93
+      of 125 steps changed, only at an arrow's first point. Zach chose only
+      new arrows.
+- [x] `fromTail` on new fold-and-unfold arrows: created, read, written,
+      compiled, drawn, measured; unsaid draws as before.
+- [x] Goldens back to main's, unchanged; tests for both rules, the file round
+      trip, new arrows only, and lifted References marks without it.
+- [x] Saved diagrams: the 125 corpus steps that hold a fold-and-unfold arrow
+      are byte-for-byte identical to main.
 - [x] `npm run diagram-corpus` summary for the PR: 0 of 420 steps changed (it
       does not draw marks, hence the renders above).
-- [x] Browser check on the dev server: the stroke starts 0.001 px from the
-      tail node.
-- [x] Lint, typecheck, the web tests that cover the changed code (the full
-      web suite was run too).
+- [x] Browser check: in the example crane's step 24, the saved arrow still
+      starts one rim (3.837 units) from its tail; a new arrow drawn beside it
+      starts 0.01 px from its tail.
+- [x] Lint, typecheck, the web tests that cover the changed code.

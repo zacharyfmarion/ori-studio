@@ -733,22 +733,31 @@ describe('foldArrowTrim', () => {
   });
 });
 
-// The landing's rule at the other end. A References mark is circled, and a
-// shaft from its middle would run over it; an arrow put down anywhere else
-// starts where it was put, not a rim further on.
+// Drawn from its tail, as every one laid now is, the landing's rule at the
+// other end: a References mark is circled, and a shaft from its middle would
+// run over it; an arrow put down anywhere else starts where it was put, not a
+// rim further on. An arrow saved before keeps the rim, as References' do.
 describe('where a fold-and-unfold arrow’s shaft starts', () => {
   const rim = DIAGRAM_MARK_INK.radius * CARD.ink;
   const p: [number, number] = [0.2, 0.2];
   const q: [number, number] = [0.8, 0.6];
   const out = foldArrowArc(p, q, CENTRE)!;
   const tail = CARD(p);
-  const drawnWith = (marks: readonly DiagramRing[]) => foldArrowDrawn(out, CARD, marks)!;
+  const drawnWith = (marks: readonly DiagramRing[], fromTail = true) =>
+    foldArrowDrawn(out, CARD, marks, false, fromTail)!;
   /** Where the drawn shaft starts, on the card. */
   const startWith = (marks: readonly DiagramRing[]) => {
     const drawn = drawnWith(marks).out;
     return CARD(arcEndPoint({ ...drawn, to: drawn.from }));
   };
   const away = (point: SvgPoint, from: SvgPoint) => Math.hypot(point.x - from.x, point.y - from.y);
+
+  it('starts a rim along from its tail, ring or no ring, on an arrow saved before, as References’ arrows always have', () => {
+    for (const marks of [[], [CARD(q)], [tail], [{ x: tail.x + rim * 1.1, y: tail.y }]]) {
+      const drawn = drawnWith(marks, false).out;
+      expect(Math.abs(drawn.from - out.from) * out.radius).toBeCloseTo(rim / CARD.scale, 12);
+    }
+  });
 
   it('starts at its tail where no ring is: none, one only at the far end, or one beyond the rim', () => {
     for (const marks of [[], [CARD(q)], [{ x: tail.x + rim * 1.1, y: tail.y }]]) {
@@ -778,12 +787,13 @@ describe('where a fold-and-unfold arrow’s shaft starts', () => {
     }
   });
 
-  it('moves nothing else: the far end, the return and the head are where they were', () => {
-    const bare = drawnWith([]);
-    const ringed = drawnWith([tail]);
-    expect(ringed.out.to).toBe(bare.out.to);
-    expect(ringed.back).toEqual(bare.back);
-    expect(ringed.head).toEqual(bare.head);
+  it('moves nothing else: the far end, the return and the head are where an arrow saved before has them', () => {
+    const saved = drawnWith([], false);
+    for (const drawn of [drawnWith([]), drawnWith([tail])]) {
+      expect(drawn.out.to).toBe(saved.out.to);
+      expect(drawn.back).toEqual(saved.back);
+      expect(drawn.head).toEqual(saved.head);
+    }
   });
 });
 
@@ -906,9 +916,8 @@ describe('foldArrowLanding', () => {
     expect(foldArrowLanding(out, [CARD(nudge(rim * 1.1))], rim, CARD)).toBe(out);
   });
 
-  // Room is left for a rim at the start as well, which a fold-and-unfold
-  // arrow from a ring's middle gives up: an arc too short for a rim at each
-  // end is left whole rather than shortened to nothing.
+  // The start gives up a rim too; an arc with no room for both would turn
+  // inside out rather than shorten.
   it('leaves an arc too short to trim at both ends', () => {
     const p: [number, number] = [0.5, 0.5];
     const q: [number, number] = [0.5 + rim / CARD.scale, 0.5];
