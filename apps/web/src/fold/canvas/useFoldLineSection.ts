@@ -9,7 +9,7 @@ import {
   type FoldResolvedSeed,
   type FoldToolState,
 } from '../tools/foldToolState';
-import { lineSectionProbe, seedForTool, topFlapSeed } from '../tools/topFlapSeed';
+import { defaultFlapFocus, lineSectionProbe, seedForTool, topFlapSeed } from '../tools/topFlapSeed';
 import { reverseMaterialPoint, reverseMaterialSeed } from '../tools/reverse/reverseMaterialSeed';
 import { reverseDrawnSegment, reverseSegmentSeed } from '../tools/reverse/reverseSegmentSeed';
 import type { FoldPickIndex } from './foldPicking';
@@ -23,10 +23,11 @@ export interface FoldLineSection {
    */
   section: FoldCrossSection | null;
   /**
-   * The tools' default seed resolved: the top flap, a reverse fold's
-   * material at the picked tip, or the flaps its drawn line crosses
-   * (`reverseSegmentSeed`). Null while the section that seed is read
-   * from is still being asked: there is no step to build yet.
+   * The tools' default seed resolved: the top flap where the picks are
+   * (`defaultFlapFocus`), a reverse fold's material at the picked tip, or
+   * the flaps its drawn line crosses (`reverseSegmentSeed`). Null while the
+   * section that seed is read from is still being asked: there is no step
+   * to build yet.
    */
   seed: FoldResolvedSeed | null;
 }
@@ -124,6 +125,10 @@ export function useFoldLineSection(
     () => reverseDrawnSegment({ tool, lineMode, picks, override }),
     [tool, lineMode, picks, override]
   );
+  const focus = useMemo(
+    () => defaultFlapFocus({ tool, lineMode, picks, swapped, override }),
+    [tool, lineMode, picks, swapped, override]
+  );
   const seed = useMemo<FoldResolvedSeed | null>(() => {
     if (tools.seed.scope === 'top' && material && index && probe) {
       if (!own) return null;
@@ -141,7 +146,7 @@ export function useFoldLineSection(
     // tools refuse before the engine is asked.
     if (!probe) return FOLD_EVERY_LAYER;
     if (!own) return null;
-    return own.section ? topFlapSeed(own.section) : FOLD_EVERY_LAYER;
-  }, [asked, probe, own, tools.seed.scope, material, drawn, index]);
+    return own.section ? topFlapSeed(own.section, focus, index?.scene ?? null) : FOLD_EVERY_LAYER;
+  }, [asked, probe, own, tools.seed.scope, material, drawn, focus, index]);
   return { section: own?.section ?? null, seed };
 }

@@ -41,7 +41,12 @@ import {
   type FoldResolvedSeed,
   type FoldToolSeed,
 } from '../../tools/foldToolState';
-import { lineSectionProbe, seedForTool, topFlapSeed } from '../../tools/topFlapSeed';
+import {
+  defaultFlapFocus,
+  lineSectionProbe,
+  seedForTool,
+  topFlapSeed,
+} from '../../tools/topFlapSeed';
 import { toPoint } from '../foldCanvasGeometry';
 import type { FoldPickIndex, FoldSegmentPick } from '../foldPicking';
 import type { FoldPlacedMap } from './foldPlacedMap';
@@ -116,16 +121,15 @@ export async function foldJudgeLine(input: {
     let seed: FoldResolvedSeed = FOLD_EVERY_LAYER;
     if (chosen.scope !== 'top') seed = chosen;
     else {
-      // The top flap at the line, as the tools read it (`useFoldLineSection`); none to read, every layer.
-      const probe = lineSectionProbe(
-        { tool, lineMode: 'crease', picks, swapped, override: null },
-        index,
-        null
-      );
+      // The top flap at the line where the crease is, as the tools read it (`useFoldLineSection`); none to read, every layer.
+      const tools = { tool, lineMode: 'crease' as const, picks, swapped, override: null };
+      const probe = lineSectionProbe(tools, index, null);
       if (probe) {
         const answer = await asks.section(placed.on, probe.line, probe.side, placed.seen);
         if (!answer) return null;
-        seed = answer.section ? topFlapSeed(answer.section) : FOLD_EVERY_LAYER;
+        seed = answer.section
+          ? topFlapSeed(answer.section, defaultFlapFocus(tools), index.scene)
+          : FOLD_EVERY_LAYER;
       }
     }
     const built = buildFoldStep(

@@ -15,8 +15,11 @@
  *   joined to it, and all of them read as chosen — what is creased is what
  *   is chosen, never more. Unpicking the last layer goes back to the
  *   default.
- * - **Only layers the line crosses** are offered: within the extent, for a
- *   segment or a pinch, and never a layer it only runs along.
+ * - **Only layers the line can crease** are offered: those it crosses, and
+ *   those creased along it already (a precrease of an earlier step there),
+ *   which it creases again as the precrease of their flap does — within the
+ *   extent, for a segment or a pinch, and never a layer it only runs along
+ *   the folded or raw edge of.
  *
  * A layer is stored as its row's witness, a sheet point on the moving side
  * (`FoldCrossSectionRow.witness`), in a flaps seed; the op's `layers: 'chosen'`
@@ -116,8 +119,9 @@ export function extentStretch(
 }
 
 /**
- * Per section row, whether a precrease can choose it: the line crosses it,
- * and — for a segment or a pinch — does so within the stretch.
+ * Per section row, whether a precrease can choose it: the line crosses it or
+ * is creased along it already, and — for a segment or a pinch — meets it
+ * within the stretch.
  */
 export function offeredRows(
   section: Pick<FoldCrossSection, 'rows'>,
@@ -125,7 +129,7 @@ export function offeredRows(
 ): boolean[] {
   return section.rows.map(
     (row) =>
-      row.crossed &&
+      (row.crossed || row.creased) &&
       (stretch === null ||
         row.spans.some(
           ([start, end]) => Math.min(stretch[1], end) - Math.max(stretch[0], start) > CROSSES
@@ -140,10 +144,14 @@ export function offeredRows(
 export interface FoldLayerPick {
   /**
    * The rows picked as one, ascending: the row and every row a fold the line
-   * crosses joins to it. None when the line does not cross it there.
+   * crosses joins to it. None when the line can't crease it there
+   * (`offeredRows`).
    */
   rows: readonly number[];
-  /** The faces it creases: the engine's group, the faces the line crosses (`FoldLayerGroup.faces`). */
+  /**
+   * The faces it creases: the engine's group (`FoldLayerGroup.faces`), the
+   * faces the line crosses, or those that turn about a crease along it.
+   */
   faces: readonly number[];
   /** The folded edges that join those rows, which the canvas lights. */
   joins: readonly FoldLayerJoin[];
@@ -155,7 +163,7 @@ const NOT_OFFERED: FoldLayerPick = { rows: [], faces: [], joins: [] };
  * Per section row, what picking it chooses (`FoldLayerPick`), from the
  * engine's groups (`chosenLayerGroups`): every row holding a face of a
  * group one of its faces is in. While the groups are on their way — or the
- * engine refused them — each row the line crosses (`offered`) is picked
+ * engine refused them — each row the line can crease (`offered`) is picked
  * alone, and the engine's answer, when it comes, shows any row it joins.
  */
 export function layerPicks(
@@ -216,7 +224,8 @@ export function toggledRows(
 
 /**
  * The rows a flap's chip picks in a precrease: what picking each of its rows
- * the line crosses chooses, together.
+ * the line can crease chooses, together — a layer creased along the line
+ * already with the rest of its flap.
  */
 export function flapLayerRows(
   section: Pick<FoldCrossSection, 'rows'>,

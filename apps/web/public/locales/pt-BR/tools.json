@@ -716,6 +716,10 @@
       "newer": "Esta sequência é de uma versão mais nova do Ori Studio, então abre somente para leitura."
     },
     "refusal": {
+      "alreadyCreased": {
+        "text": "As camadas escolhidas já têm este vinco ao longo da linha, então vincar não mudaria nada. Escolha também uma camada que a linha cruza.",
+        "title": "Já vincado aqui"
+      },
       "budget": {
         "text": "Descobrir como as camadas se empilham demorou demais aqui, então não se sabe se esta dobra se encaixa. Dobre menos camadas ou dobre em outro lugar.",
         "title": "A busca ficou sem tempo"
