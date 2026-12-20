@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGRAM_LINE_INK, DIAGRAM_REPEAT_INK } from './diagramInk';
+import { HOOK_INK_MM } from './hookedArrowGeometry';
 import { markReach, type DiagramMarkPrimitive } from './markReach';
 import { createOverlayProjector } from './stepDiagramGeometry';
+import { HEAD_TUCK_MM } from './tuckedArrowGeometry';
 
 /** The box a mark's ink takes, as a page measures it. */
 function reachBox(primitive: DiagramMarkPrimitive, ink: number) {
@@ -36,6 +38,38 @@ describe('a repeat arrow’s reach', () => {
 
   it('takes nothing for one whose ends meet', () => {
     const box = reachBox({ kind: 'repeat-arrow', from: [0.5, 0.5], to: [0.5, 0.5], repeats: 1 }, 2);
+    expect(box.minX).toBe(Infinity);
+  });
+});
+
+describe('a fold arrow’s reach with its stretches behind a flap left out', () => {
+  // Straight across the middle, 40 px to 360 px.
+  const arrow: DiagramMarkPrimitive = {
+    kind: 'path-arrow',
+    path: [
+      [
+        [0.1, 0.5],
+        [0.3, 0.5],
+        [0.7, 0.5],
+        [0.9, 0.5],
+      ],
+    ],
+    fold: 'valley',
+  };
+
+  it('ends at its head’s point, a tuck past where it goes under, where dotted it reaches as in front', () => {
+    const ink = 2;
+    const front = reachBox(arrow, ink);
+    expect(front.maxX).toBeCloseTo(360, 1);
+    expect(reachBox({ ...arrow, hidden: [[0.5, 1]] }, ink)).toEqual(front);
+    const left = reachBox({ ...arrow, hidden: [[0.5, 1]], behindLook: 'hidden' }, ink);
+    // To within how finely a path is measured along.
+    expect(left.maxX).toBeCloseTo(200 + (HEAD_TUCK_MM / HOOK_INK_MM) * ink, 2);
+    expect(left.minX).toBe(front.minX);
+  });
+
+  it('takes nothing for one with nothing in front', () => {
+    const box = reachBox({ ...arrow, hidden: [[0, 1]], behindLook: 'hidden' }, 2);
     expect(box.minX).toBe(Infinity);
   });
 });

@@ -1051,14 +1051,16 @@ export function oneWayArrow(
  * and its return's opening keep their size however short it is
  * (`constantHead`); a return then too short to carry its head is not drawn,
  * the head alone set on where it would start, as a one-way arrow's is
- * ({@link oneWayArrow}).
+ * ({@link oneWayArrow}). `wholeBack` is the return as derived, before it is
+ * trimmed for its head: what its stretches behind a flap are measured along
+ * when they are left out (`tuckedArrowGeometry`).
  */
 export function foldArrowDrawn(
   arc: DiagramArc,
   project: DiagramProjector,
   marks: readonly DiagramRing[],
   constant = false
-): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead } | null {
+): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead; wholeBack: DiagramArc } | null {
   // Sized by the pen, not by the paper — see `arrowheadSize`. The trim is
   // done on radii in the same projected units, and the angles it returns
   // then apply to the sheet-unit arcs unchanged.
@@ -1091,10 +1093,11 @@ export function foldArrowDrawn(
       out: outDrawn,
       back: null,
       head: arcArrowhead({ ...arrow.back, to: arrow.back.from }, project, head),
+      wholeBack: arrow.back,
     };
   }
   const back = { ...arrow.back, to: trimmed.back.to };
-  return { out: outDrawn, back, head: arcArrowhead(back, project, head) };
+  return { out: outDrawn, back, head: arcArrowhead(back, project, head), wholeBack: arrow.back };
 }
 
 /**
@@ -1249,6 +1252,12 @@ export interface PathArrowGeometry {
   shaft: PathCubic[] | null;
   /** A fold-and-unfold arrow's return, from the tip back to beside the tail, stopped at its head's notch. */
   back: Vec2[] | null;
+  /**
+   * The same return as derived, before it is stopped for its head: what its
+   * stretches behind a flap are measured along when they are left out
+   * (`tuckedArrowGeometry`). Null on an arrow with no return.
+   */
+  wholeBack: Vec2[] | null;
   head: Arrowhead;
   /**
    * A point far inside the curve where the head is: the centre a mountain
@@ -1336,18 +1345,31 @@ export function pathArrowGeometry(
       const chord = dist(start, landed);
       if (chord > 1e-9) {
         const head = headOnChord(toSvg(start), toSvg(landed), chord, sizes.head);
-        return { shaft: null, back: null, head, inside: insideOf(measure, 0, sizes.head, head) };
+        return {
+          shaft: null,
+          back: null,
+          wholeBack: null,
+          head,
+          inside: insideOf(measure, 0, sizes.head, head),
+        };
       }
     }
     if (end <= reach) {
       const head = headAt(pathPointAt(measure, 0), pathTangentAt(measure, 0));
-      return { shaft: null, back: null, head, inside: insideOf(measure, 0, sizes.head, head) };
+      return {
+        shaft: null,
+        back: null,
+        wholeBack: null,
+        head,
+        inside: insideOf(measure, 0, sizes.head, head),
+      };
     }
     const stop = end - reach;
     const head = headAt(pathPointAt(measure, stop), pathTangentAt(measure, stop));
     return {
       shaft: trimPath(measure, 0, stop),
       back: null,
+      wholeBack: null,
       head,
       inside: insideOf(measure, stop, sizes.head, head),
     };
@@ -1360,11 +1382,11 @@ export function pathArrowGeometry(
   const shaft = sizes.rim < end ? trimPath(measure, sizes.rim, end) : null;
   if (!returning) {
     const head = headAt(pathPointAt(measure, end), pathTangentAt(measure, end));
-    return { shaft, back: null, head, inside: head.notch };
+    return { shaft, back: null, wholeBack: null, head, inside: head.notch };
   }
   const stopped = polylineStoppedShort(returning, reach);
   const head = headAt(stopped.end, stopped.direction);
-  return { shaft, back: stopped.points, head, inside: head.notch };
+  return { shaft, back: stopped.points, wholeBack: returning, head, inside: head.notch };
 }
 
 /**
@@ -1386,7 +1408,7 @@ function shapedReturn(back: readonly PathCubic[], cut: number, tolerance: number
  * runs straight there, the side away from the one the whole path bulges to.
  * Near an inflection the two can disagree, and the turn near the head wins.
  */
-function insideOf(
+export function insideOf(
   measure: PathMeasure,
   distance: number,
   head: number,
