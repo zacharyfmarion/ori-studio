@@ -2766,6 +2766,53 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a fold-and-unfold arrow whose stroke starts at its tail', () => {
+    const before = {
+      id: 't-1',
+      kind: 'fold-unfold-arrow',
+      from: [0.2, 0.5],
+      to: [0.6, 0.4],
+      bend: 0.1,
+    };
+    const rewritten = (annotations: unknown[]) => {
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations(annotations) },
+        stepsIn(document)[1]!,
+      ];
+      return stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+    };
+
+    it('round-trips', () => {
+      const drawn = [{ ...before, fromTail: true }];
+      expect(withAnnotations(drawn)).toEqual(drawn);
+      expect(rewritten(drawn)).toEqual(drawn);
+    });
+
+    it('stays unsaid on one saved before, read and written again, so it draws as it did', () => {
+      expect(withAnnotations([before])).toEqual([before]);
+      const written = rewritten([before]);
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'fromTail')).toBe(false);
+      // Said no: the same as unsaid, and written as nothing.
+      expect(withAnnotations([{ ...before, fromTail: false }])).toEqual([before]);
+    });
+
+    it('carries one on any other kind as a newer build writes it', () => {
+      const newer = [
+        { id: 'n-3', kind: 'valley-arrow', from: [0.1, 0.5], to: [0.6, 0.5], fromTail: true },
+        { id: 'n-4', kind: 'circle', from: [0.1, 0.5], to: [0.1, 0.5], fromTail: true },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose choice is not a yes or a no', () => {
+      expect(withAnnotations([{ ...before, fromTail: 'yes' }])).toEqual([]);
+    });
+  });
+
   describe('a push arrow drawn as Lang’s fishtail', () => {
     const tail = { from: [0.4, 0.5], to: [0.53, 0.5] };
 

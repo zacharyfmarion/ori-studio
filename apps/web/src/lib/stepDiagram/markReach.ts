@@ -129,7 +129,13 @@ export function markReach(
   };
   switch (primitive.kind) {
     case 'fold-arrow': {
-      const arrow = foldArrowDrawn(primitive.out, project, marks, primitive.constantHead === true);
+      const arrow = foldArrowDrawn(
+        primitive.out,
+        project,
+        marks,
+        primitive.constantHead === true,
+        primitive.fromTail === true
+      );
       if (!arrow) break;
       arcStroke(arrow.out);
       arcStroke(arrow.back);
@@ -155,7 +161,8 @@ export function markReach(
         project,
         marks,
         primitive.back,
-        primitive.constantHead === true
+        primitive.constantHead === true,
+        primitive.fromTail === true
       );
       if (!arrow) break;
       cubicStroke(arrow.shaft ?? []);
