@@ -290,6 +290,14 @@ function words(
           'The line crosses a fold that joins these layers to others, so the crease runs on into them. Choose those layers too.'
         ),
       };
+    case 'already_creased':
+      return {
+        title: t('tools:fold.refusal.alreadyCreased.title', 'Already creased here'),
+        text: t(
+          'tools:fold.refusal.alreadyCreased.text',
+          'The layers you chose already have this crease along the line, so the precrease would change nothing. Choose a layer the line crosses too.'
+        ),
+      };
     case 'layer_order':
       return {
         title: t('tools:fold.refusal.collision.title', 'Collision'),

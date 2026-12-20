@@ -19,7 +19,8 @@ import {
 } from './workspaceGateway';
 
 /**
- * The `/welcome` route: a landing page led by the start screen.
+ * The start screen route: a landing page led by the start screen. It renders at `/` on
+ * a cold start, at `/welcome` when asked for, and at each localized landing (`/zh-CN/`).
  *
  * It renders without the editor. A start action loads the workspace through
  * `workspaceGateway` — already warming by then, from the pointer or focus reaching
@@ -31,8 +32,9 @@ import {
  * actions into one column below 680px.
  *
  * Whether a cold start lands here or straight in Edit is decided by the router's
- * index redirect (the "Show welcome on startup" preference), not this component —
- * so returning here intentionally (File › New) always shows the start screen.
+ * index loader (the "Show welcome on startup" preference), not this component —
+ * so returning here intentionally (File › New, which goes to `/welcome`) always
+ * shows the start screen.
  */
 export function WelcomeRoute() {
   const { t } = useTranslation();

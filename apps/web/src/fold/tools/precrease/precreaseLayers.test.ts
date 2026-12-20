@@ -23,13 +23,15 @@ const row = (
   faces: number[],
   spans: [number, number][],
   flap: number,
-  crossed = true
+  crossed = true,
+  creased = false
 ): FoldCrossSectionRow => ({
   faces,
   spans,
   flap,
   witness: [faces[0]! / 10, 0.5],
   crossed,
+  creased,
 });
 
 /**
@@ -93,6 +95,39 @@ describe('a precrease through chosen layers', () => {
     });
     expect(segment).toEqual([0.1, 0.5]);
     expect(offeredRows(section, segment)).toEqual([true, true, false, false]);
+  });
+
+  it('offers a layer creased along the line already, and its flap’s chip takes it with the rest (owner request, 2026-12-11)', () => {
+    // Flap 1 is two layers: one the line crosses, one it runs along an earlier precrease of.
+    // A third layer only runs along the line at a folded edge.
+    const creased: Pick<FoldCrossSection, 'rows' | 'from' | 'to'> = {
+      from: { x: 0, y: 0 },
+      to: { x: 1, y: 0 },
+      rows: [
+        row([1], [[0, 0.4]], 0),
+        row([2], [[0.4, 1]], 1),
+        row([3, 4], [[0.4, 1]], 1, false, true),
+        row([5], [[0, 1]], 1, false),
+      ],
+    };
+    expect(offeredRows(creased, null)).toEqual([true, true, true, false]);
+    const picks = layerPicks(creased, null, offeredRows(creased, null));
+    expect(picks.map((pick) => pick.rows)).toEqual([[0], [1], [2], []]);
+    expect(flapLayerRows(creased, 1, picks)).toEqual([1, 2]);
+    // The engine's groups name it by the faces that turn about its crease.
+    const grouped = layerPicks(
+      creased,
+      [
+        { faces: [1], joins: [] },
+        { faces: [2], joins: [] },
+        { faces: [4], joins: [] },
+      ],
+      offeredRows(creased, null)
+    );
+    expect(grouped[2]).toEqual({ rows: [2], faces: [4], joins: [] });
+    expect(flapLayerRows(creased, 1, grouped)).toEqual([1, 2]);
+    // Within an extent, only where it meets the line.
+    expect(offeredRows(creased, [0.1, 0.3])).toEqual([true, false, false, false]);
   });
 
   it('toggles rows picked as one, and goes back to the default when the last is let go', () => {

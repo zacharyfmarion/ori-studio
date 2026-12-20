@@ -688,6 +688,10 @@
       "newer": "Diese Sequenz stammt aus einer neueren Version von Ori Studio und wird daher schreibgeschützt geöffnet."
     },
     "refusal": {
+      "alreadyCreased": {
+        "text": "Die gewählten Lagen haben diesen Knick entlang der Linie schon, also würde das Vorfalten nichts ändern. Wähle auch eine Lage, die die Linie kreuzt.",
+        "title": "Hier schon vorgefaltet"
+      },
       "budget": {
         "text": "Herauszufinden, wie sich die Lagen stapeln, hat hier zu lange gedauert, daher ist unbekannt, ob diese Faltung passt. Falte weniger Lagen oder falte an anderer Stelle.",
         "title": "Die Suche hat zu lange gedauert"

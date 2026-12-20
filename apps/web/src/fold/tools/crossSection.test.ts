@@ -8,6 +8,7 @@ import {
   foldSectionPicker,
   isWoven,
   topFlapOf,
+  topFlapsAlong,
   wovenIntervalAt,
   type FoldSeedView,
 } from './crossSection';
@@ -20,6 +21,7 @@ const row = (faces: number[], spans: [number, number][], flap: number): FoldCros
   flap,
   witness: [0.5, 0.5],
   crossed: true,
+  creased: false,
 });
 
 /** The fields of the bridge's section these tests do not read. */
@@ -96,6 +98,61 @@ describe('topFlapOf', () => {
     expect(topFlapOf(woven)).toBe(1);
     expect(topFlapOf({ ...twice, rows: [], intervals: [] })).toBeNull();
     expect(topFlapOf({ ...woven, intervals: [] })).toBeNull();
+  });
+});
+
+/**
+ * Three flaps side by side along the line, two layers each — a bird base's
+ * wings and its middle — so none is on top of another: the engine orders
+ * them by where they start on the line.
+ */
+const sideBySide: FoldCrossSection = {
+  ...along,
+  flaps: [
+    { faces: [0, 1], witness: [0.1, 0.6] },
+    { faces: [2, 3], witness: [0.5, 0.6] },
+    { faces: [4, 5], witness: [0.9, 0.6] },
+  ],
+  rows: [
+    row([0], [[0, 0.3]], 0),
+    row([1], [[0, 0.3]], 0),
+    row([2], [[0.3, 0.7]], 1),
+    row([3], [[0.3, 0.7]], 1),
+    row([4], [[0.7, 1]], 2),
+    row([5], [[0.7, 1]], 2),
+  ],
+  intervals: [
+    { start: 0, end: 0.3, faces: [0, 1], rows: [0, 1] },
+    { start: 0.3, end: 0.7, faces: [2, 3], rows: [2, 3] },
+    { start: 0.7, end: 1, faces: [4, 5], rows: [4, 5] },
+  ],
+  order: { kind: 'layered', unordered: [] },
+  layers: 2,
+  joins: [],
+};
+
+const at = (x: number, y = 0.5) => ({ x, y });
+
+describe('topFlapsAlong', () => {
+  it('is the flap on top where a stretch of the line runs, not the first flap along it', () => {
+    expect(topFlapOf(sideBySide)).toBe(0);
+    expect(topFlapsAlong(sideBySide, at(0.75), at(0.95))).toEqual([2]);
+    // Taken square onto the line, either way round.
+    expect(topFlapsAlong(sideBySide, at(0.95, 0.9), at(0.75, 0.1))).toEqual([2]);
+  });
+
+  it('is each flap on top of its own stack for a stretch over flaps side by side, and only the top of a stack', () => {
+    expect(topFlapsAlong(sideBySide, at(0.5), at(0.9))).toEqual([1, 2]);
+    // A stack the stretch only touches at an end is not run over.
+    expect(topFlapsAlong(sideBySide, at(0.5), at(0.7))).toEqual([1]);
+    expect(topFlapsAlong(twice, at(0), at(1))).toEqual([0]);
+  });
+
+  it('is the top flap of each stack a point lies in, at an end of one too; none off the paper', () => {
+    expect(topFlapsAlong(sideBySide, at(0.8), at(0.8))).toEqual([2]);
+    expect(topFlapsAlong(sideBySide, at(0.7), at(0.7))).toEqual([1, 2]);
+    expect(topFlapsAlong(sideBySide, at(1.5), at(1.5))).toEqual([]);
+    expect(topFlapsAlong(sideBySide, at(1.2), at(1.5))).toEqual([]);
   });
 });
 

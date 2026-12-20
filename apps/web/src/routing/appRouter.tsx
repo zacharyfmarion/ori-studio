@@ -1,31 +1,27 @@
 import { createBrowserRouter, createMemoryRouter, redirect } from 'react-router-dom';
 import { RouteErrorElement } from '../components/errors/RouteErrorElement';
-import { readBoolean, storageKey, STORAGE_KEYS } from '../lib/storage';
 import { getRuntimeSurface } from '../platform/runtime';
 import { SiteLocaleRoute } from '../site/SiteLocaleRoute';
 import { SitePageRoute } from '../site/SitePageRoute';
 import { CONTENT_PAGES, routeSegment, SITE_LOCALES } from '../site/sitePages';
-import { DESIGN_PATH, EDIT_PATH, LEGACY_DESIGN_PATHS, WELCOME_PATH } from './paths';
+import { DESIGN_PATH, EDIT_PATH, LEGACY_DESIGN_PATHS } from './paths';
 import { RootLayout } from './RootLayout';
+import { startupHomePath } from './startupHome';
 import { WelcomeRoute } from './WelcomeRoute';
 import { loadWorkspace } from './workspaceGateway';
 import { WorkspaceRoute } from './WorkspaceRoute';
 
 /**
- * The configured startup home for a bare `/` or an unknown path. The "Show
- * welcome on startup" preference is a synchronously-readable routing choice — the
- * welcome screen (the default) or straight into Edit.
- *
- * Every device answers it the same way. A phone used to be forced to `/welcome`
- * whatever the preference said, because the workspaces were closed to it; they
- * are not any more.
+ * A cold start at `/`. The start screen renders right there, with no redirect away
+ * from the URL — `/` is the landing page's canonical, and the address bar is what
+ * people share (see {@link startupHomePath}). The loader steps in only when the
+ * preference says to start in Edit.
  */
-export function startupHomePath(): string {
-  const showWelcome = readBoolean(storageKey(STORAGE_KEYS.showWelcomeOnStartup), true);
-  return showWelcome ? WELCOME_PATH : EDIT_PATH;
+function startupIndexLoader() {
+  return startupHomePath() === EDIT_PATH ? redirect(EDIT_PATH) : null;
 }
 
-/** Where a cold start (`/`) or an unmatched path lands. */
+/** Where an unmatched path lands: the startup home, by way of the index above. */
 function startupRedirect() {
   return redirect(startupHomePath());
 }
@@ -89,7 +85,9 @@ export function createAppRouter(): AppRouter {
       // never reach a React error boundary, so the route tree needs its own.
       errorElement: <RouteErrorElement />,
       children: [
-        { index: true, loader: startupRedirect },
+        { index: true, loader: startupIndexLoader, element: <WelcomeRoute /> },
+        // The start screen whatever the preference says: File › New comes here, and so
+        // do links and bookmarks from before `/` rendered it in place.
         { path: 'welcome', element: <WelcomeRoute /> },
         // The site's content pages — `/download/` and its siblings — built from the
         // registry, so a page the prerender writes a file for is a page the router
@@ -154,7 +152,7 @@ export function createAppRouter(): AppRouter {
   ];
 
   if (desktop) {
-    // Start at the index so `startupRedirect` applies the welcome/Edit preference
+    // Start at the index so `startupIndexLoader` applies the welcome/Edit preference
     // on desktop too (there's no address bar to deep-link from).
     return createMemoryRouter(routes, { initialEntries: ['/'] });
   }
