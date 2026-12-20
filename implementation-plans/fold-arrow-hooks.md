@@ -127,11 +127,19 @@ rule below disagrees with one above, this one holds.
   corner loops round that corner, off the paper. Rabbit-ear arrows loop only
   where their tails lie on such an edge.
 - **A mountain fold of a tip.** Where the line out from the fold leaves the
-  moving paper at a corner, the arrow starts at that tip, rises just past it,
-  loops back over it off the paper, and runs back across the paper to where the
-  tip lands, its head there. Its stretch behind paper that stays still is
-  dotted; past the paper it is solid again. This replaces the U, which slid
-  along one edge beside the tip.
+  moving paper at a corner, how far the tip goes picks the arrow. Either
+  replaces the U, which slid along one edge beside the tip.
+  - A short way behind, landing with still paper well beyond it: the arrow
+    starts at that tip, rises just past it, loops back over it off the paper,
+    and runs back across the paper to where the tip lands, its head there. Its
+    stretch behind paper that stays still is dotted; past the paper it is solid
+    again.
+  - Across the model, as in folding it in half: the U stands on the tip, its
+    tail on one edge just beside it and its head on the other, its middle
+    square to the fold line. A long arrow there would cross the whole model
+    dotted and say no more than the U does. Across means the tip's distance
+    from the fold line is at least about 0.6 of the still paper's farthest
+    reach on the other side; tune that on the corpus.
 - **A mountain fold of an edge** keeps the U round the free edge, where its
   middle runs about square to the fold line, the way the paper moves. Where it
   would run well off that (an edge at 45° to the fold), the U leans the way
@@ -181,6 +189,7 @@ Round 2:
 - [x] Rabbit ears: an arrow goes behind only paper that stays still
 - [ ] Ends at the paper that travels farthest (valley folds, squashes); loops start on an edge
 - [ ] Mountain folds: the tip loop; the U square to the fold
+- [ ] Mountain folds across the model: the U on the tip
 - [ ] Behind counts only paper that stays still (engine grip and import grips)
 - [ ] Turned repeats keep their turn
 - [ ] Before/after diagrams over the external corpus (round 2)
