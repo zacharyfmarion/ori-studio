@@ -345,6 +345,43 @@ above, this one holds.
   point fold draws one pair. Investigate first: a step whose line was set by
   hand names no points, so circling its pairs means finding them; build only
   what the corpus shows designers circle.
+  - As built: only the symmetric point-onto-point fold. A fold by Axiom 2
+    whose paper has a mirror at right angles to the fold line, through the
+    middle of the line's stretch across the paper, circles the two points'
+    mirror images too and joins them with an arrow of their own, the two
+    arrows laid as a mirrored pair (`foldMirrorPair.ts`). The mirror counts
+    only where the paper the fold moves, and the paper that paper lands over,
+    map onto themselves piece for piece with as many layers stacked, to a
+    millionth of the sheet; the images must be paper the fold lands exactly
+    on each other, as deep in its stack as the point each mirrors. A point on
+    the mirror is its own image, so a corner folded to the middle or along a
+    diagonal keeps one pair, and a precrease keeps its one pair and its one
+    fold-and-unfold arrow. The repo's book folds of a sheet by two corners
+    now circle four corners with two arrows; over the external corpus one
+    step of its 123 point-onto-point folds gains a pair, two flaps' top
+    points folded down together.
+  - Not built: the pairs a line set by hand brings together. Over the
+    external corpus 1,144 of the 1,284 plain folds (89%) set their line by
+    hand. A finder replaying each step with the engine reads their pairs
+    exactly (765 steps bring a named point, or a point of an edge, onto a
+    crossing, a crease's end or a corner), but designers rarely circle them:
+    of the 543 of those steps with the designer's picture, 26 circle anything,
+    and 31 of the 57 plain folds the designer circles have no pair it finds.
+    No narrower rule agrees with designers in most of its steps. A pair
+    landing on a crossing or a crease's end inside the paper, at most two
+    pairs, the line not along a crease (239 steps), was checked against the
+    designer on a seeded sample of 24: the same circles in 1, the landing
+    alone circled in 2, no circles in 21. Only a point of an edge onto a named
+    point (12 steps, 8 pictured): the same in 1, the landings alone in 1, a
+    different pair in 2, none in 4. Designers circle for three reasons — a
+    landing with nothing else to aim at (the landing alone), both points of a
+    pair, or the two points a fold line runs through — and no kind of point
+    separates the folds they circle from the corner-to-corner and
+    corner-to-middle folds they leave bare. The best ratio found, a moving
+    point that is not a corner of the paper that moves onto a crossing or a
+    crease's end, at most two pairs (61 steps), has the designer circling
+    anything in only 8 of its 38 pictured steps: a proposal for the owner,
+    not a rule.
 - **Turned repeats: two mirrored pairs make one turn.** Four folds that are
   one fold turned, whose arrows split two and two between turned and mirrored,
   are drawn as one turn, a pinwheel, as a turn one arrow short already is.
@@ -407,7 +444,7 @@ Round 3:
 - [ ] Valley arrows loop only from a tip folded straight across, never on a fold in half
 - [ ] Plain arcs' ends set in from corners and edges; bow over the paper
 - [ ] Flaps that share a tip: each arrow from that tip, set in along its own flap
-- [ ] Points a fold brings together circled, one arrow per pair (investigate first)
+- [x] Points a fold brings together circled, one arrow per pair (investigate first)
 - [ ] Two mirrored pairs of one turn drawn as one pinwheel
 - [ ] A tuck's arrow moves into its pocket only where it keeps most of its length
 - [ ] Before/after diagrams over the external corpus (round 3)

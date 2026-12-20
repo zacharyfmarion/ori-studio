@@ -11,7 +11,14 @@
  *   line between them say it all; no arrow. A segment's ends are otherwise
  *   left uncircled (owner, 2026-10-20).
  * - **Point onto point** (O2): both points circled, the arrow from the one
- *   that moves to the one it lands on.
+ *   that moves to the one it lands on. A symmetric fold — the paper it moves,
+ *   and the paper that paper lands on, have a mirror at right angles to the
+ *   line through the middle of the line's stretch, as many layers either side —
+ *   brings the points' mirror images together too: that pair is circled and
+ *   joined by its own arrow, the two laid as a mirrored pair
+ *   (`foldMirrorPair.ts`). A point on the mirror, as a corner folded to the
+ *   middle, has no second pair; a precrease keeps its one pair and its one
+ *   fold-and-unfold arrow.
  * - **Two points onto two lines** (O6): one arrow per alignment, with both
  *   its endpoints circled on the picture before the fold. A fully precreased
  *   line keeps the engine's single arrow.
@@ -123,6 +130,7 @@ import {
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
 import { entirelyPrecreased } from './foldCreaseCoverage';
+import { foldMirrorPair } from './foldMirrorPair';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
 import { tuckPocket, type FoldTuckPocket } from './foldTuckPocket';
 
@@ -1814,12 +1822,35 @@ function axiomPlaced(
     const placed = pointOntoPoint(inputs, frame, fold, moving);
     if (!placed) return action;
     const { mover, target } = placed;
+    // A symmetric fold brings the points' mirror images together too: that pair circled and joined as well. A
+    // precrease keeps its one fold-and-unfold arrow.
+    const movingIds = new Set(action.moving);
+    const mirrored =
+      states && action.line && !precrease
+        ? foldMirrorPair(action.line, placed, {
+            scene: parent,
+            frame,
+            movesFace: (face) => movingIds.has(parent.lineage[face]?.id ?? -1),
+            landedAt: (sheet) => landedAt(states, sheet),
+            layersOver: (sheet, at) => layersOver(parent, frame, sheet, at),
+          })
+        : null;
     return withRings(
-      { ...action, grip: grip(mover.scene, mover.sheet, target.scene) },
-      [mover, target].map(({ scene, sheet }) => ({
-        at: scene,
-        behind: layersOver(parent, frame, sheet, scene),
-      }))
+      {
+        ...action,
+        grip: grip(mover.scene, mover.sheet, target.scene),
+        ...(mirrored
+          ? {
+              secondGrip: grip(mirrored.mover.scene, mirrored.mover.sheet, mirrored.target.scene),
+            }
+          : {}),
+      },
+      [placed, ...(mirrored ? [mirrored] : [])]
+        .flatMap((pair) => [pair.mover, pair.target])
+        .map(({ scene, sheet }) => ({
+          at: scene,
+          behind: layersOver(parent, frame, sheet, scene),
+        }))
     );
   }
   if (axiom === 3) {
