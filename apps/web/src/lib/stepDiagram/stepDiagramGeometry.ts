@@ -46,6 +46,7 @@ import {
   type DiagramPens,
   type DiagramWhiteArrowWidth,
 } from './diagramInk';
+import { hookCubics, type HookLook, type HookSide } from './hookedArrowGeometry';
 import { markRingWidth } from './labelLayout';
 
 export interface DiagramSheet {
@@ -1186,6 +1187,49 @@ export type DiagramCubic = readonly [SheetPoint, SheetPoint, SheetPoint, SheetPo
 
 /** Which fold a path arrow says: a valley's or a mountain's head, or out and back with the return's. */
 export type PathArrowFold = 'valley' | 'mountain' | 'fold-unfold';
+
+/**
+ * A hooked fold arrow's hook (`hookedArrowGeometry.ts`), which a path arrow
+ * is drawn along in place of its own path: its tail and tip in the
+ * primitives' space, the side it loops to — +1 to the left of its travel
+ * there, counterclockwise with y up, which is the left as the page shows it
+ * under a projector that is not mirrored — and its look, a valley fold's loop
+ * at its tail or a mountain fold's U round the paper's edge.
+ */
+export interface PathArrowHook {
+  from: SheetPoint;
+  to: SheetPoint;
+  side: HookSide;
+  look: HookLook;
+}
+
+/**
+ * The path a path arrow is drawn along by `project`: its own, or a hooked
+ * one's worked out from its ends at the projector's ink, so its loop is the
+ * same print size wherever the arrow is drawn, as its head is. Worked out in
+ * the primitives' space at that ink: a projector is a similarity, so the hook
+ * it projects is the hook drawn at its ink, mirrored with the picture as an
+ * arc is. Its own path when the hook's ends meet.
+ */
+export function pathArrowPath(
+  primitive: { path: readonly DiagramCubic[]; hook?: PathArrowHook },
+  project: DiagramProjector
+): readonly DiagramCubic[] {
+  const { hook } = primitive;
+  if (!hook) return primitive.path;
+  const at = ([x, y]: SheetPoint): SvgPoint => ({ x, y });
+  // The curves read a side with y down, where the left of travel is the right with y up.
+  const cubics = hookCubics(
+    at(hook.from),
+    at(hook.to),
+    hook.side === 1 ? -1 : 1,
+    hook.look,
+    project.ink / project.scale
+  );
+  if (!cubics) return primitive.path;
+  const point = ({ x, y }: SvgPoint): SheetPoint => [x, y];
+  return cubics.map(([a, b, c, d]): DiagramCubic => [point(a), point(b), point(c), point(d)]);
+}
 
 /**
  * A path through a projector. A Bézier's image under an affine map is the

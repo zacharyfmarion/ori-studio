@@ -11,6 +11,7 @@ import {
   arrowApex,
   calloutShape,
   flipAnnotationArc,
+  hookedArrowCubics,
   pathCubics,
   rightAngleAt,
 } from './annotationModel';
@@ -721,6 +722,72 @@ describe('hitAnnotation', () => {
       const above = derived.back![Math.floor(derived.back!.length / 2)]!;
       expect(hitAnnotation([curve], [above[0], above[1]], tight, null)?.annotationId).toBe('fold');
       expect(hitAnnotation([shaped], [above[0], above[1]], tight, null)).toBeNull();
+    });
+  });
+
+  describe('a hooked arrow', () => {
+    // A valley fold's loop: back behind its tail, up round it, and over to its tip.
+    const hooked: KnownDiagramAnnotation = {
+      id: 'hooked',
+      kind: 'valley-arrow',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+      bend: 0.1,
+      hook: true,
+    };
+    const tight = { ...SIZES, ink: INK_UNITS, tolerance: 0.004 };
+    /** How far a point is from the hook as it is drawn at `ink`, along its finely sampled curve. */
+    const offHook = (point: readonly [number, number], ink: number) =>
+      Math.min(
+        ...hookedArrowCubics(hooked, ink)!.flatMap((cubic) =>
+          Array.from({ length: 2001 }, (_, step) => {
+            const [x, y] = cubicPoint(cubic, step / 2000);
+            return Math.hypot(point[0] - x, point[1] - y);
+          })
+        )
+      );
+
+    it('is taken along its loop behind its tail — not inside the loop, off its stroke, nor where an arc would be', () => {
+      const [loop] = hookedArrowCubics(hooked)!;
+      // Where the loop turns, behind the tail.
+      const [x, y] = cubicPoint(loop!, 0.3);
+      expect(x).toBeLessThan(0.2 - 2 * tight.tolerance);
+      expect(hitAnnotation([hooked], [x, y], tight, null)?.annotationId).toBe('hooked');
+      // Inside the loop, by the tail: further off its stroke than a press reaches.
+      const inside: [number, number] = [0.19, 0.465];
+      expect(offHook(inside, INK_UNITS)).toBeGreaterThan(3 * tight.tolerance);
+      expect(hitAnnotation([hooked], inside, tight, null)).toBeNull();
+      // Where the arc between its ends is drawn when it is not hooked, nothing is.
+      const arcTop = arrowApex(hooked.from, hooked.to, hooked.bend!);
+      expect(hitAnnotation([hooked], arcTop, tight, null)).toBeNull();
+      expect(
+        hitAnnotation([{ ...hooked, hook: undefined }], arcTop, tight, null)?.annotationId
+      ).toBe('hooked');
+      // Its points from tail to tip, for its wash and its stretches behind a flap: round the loop as the canvas draws it.
+      const line = arrowPolyline(hooked);
+      expect(line[0]).toEqual([0.2, 0.5]);
+      expect(line.at(-1)).toEqual([0.6, 0.5]);
+      expect(Math.min(...line.map(([along]) => along))).toBeLessThan(0.2 - 2 * tight.tolerance);
+      for (const point of line) expect(offHook(point, INK_UNITS)).toBeLessThan(1e-3);
+    });
+
+    it('is read at the ink a press is measured in, as each surface draws its hook at its own', () => {
+      const [big] = hookedArrowCubics(hooked, 2 * INK_UNITS)!;
+      const [x, y] = cubicPoint(big!, 0.3);
+      // On the hook twice the canvas's ink draws, and off the canvas's own.
+      expect(offHook([x, y], INK_UNITS)).toBeGreaterThan(3 * tight.tolerance);
+      expect(
+        hitAnnotation([hooked], [x, y], { ...tight, ink: 2 * INK_UNITS }, null)?.annotationId
+      ).toBe('hooked');
+      expect(hitAnnotation([hooked], [x, y], tight, null)).toBeNull();
+    });
+
+    it('is taken round a mountain fold’s U, and not inside it', () => {
+      const edge: KnownDiagramAnnotation = { ...hooked, id: 'edge', kind: 'mountain-arrow' };
+      const [out] = hookedArrowCubics(edge)!;
+      const top = out![3];
+      expect(hitAnnotation([edge], [top[0], top[1]], tight, null)?.annotationId).toBe('edge');
+      expect(hitAnnotation([edge], [0.4, 0.43], tight, null)).toBeNull();
     });
   });
 

@@ -9,6 +9,7 @@ import {
 } from '../../diagram/annotate/lineTypes';
 import { annotationInkColor, autoShadeTones } from '../../diagram/annotate/annotationPrimitives';
 import {
+  canHook,
   carriesColor,
   carriesConstantHead,
   carriesText,
@@ -18,6 +19,8 @@ import {
   closeUpScale,
   closeUpScaleWithin,
   DEFAULT_PLEAT_KINKS,
+  foldArrowShapeOf,
+  hookLookOf,
   isSolidArrow,
   LABEL_MAX_LENGTH,
   PLEAT_KINKS,
@@ -26,7 +29,8 @@ import {
   REPEAT_COUNT,
   repeatCount,
 } from '../../diagram/annotate/annotationModel';
-import { pushShapeLabel } from '../../diagram/annotate/annotateTools';
+import { foldArrowShapeLabel, pushShapeLabel } from '../../diagram/annotate/annotateTools';
+import { FOLD_ARROW_SHAPES, isFoldArrowShape } from '../../diagram/annotate/foldArrowShape';
 import { isPushShape, PUSH_SHAPES, pushLookFor } from '../../diagram/annotate/pushShape';
 import { layerNames } from '../../diagram/annotate/layerNames';
 import { useFieldFocusRequest } from '../../diagram/annotate/useFieldFocusRequest';
@@ -530,6 +534,35 @@ function SelectedAnnotation({
           disabled={!editable}
           normalize={repeatCount}
           onCommit={(repeats) => annotations.setRepeats(id, repeats)}
+        />
+      )}
+      {hookLookOf(annotation.kind) !== null && (
+        // A valley or mountain arrow's: the arc every arrow is laid as, or hooked to the side it bulged.
+        <SegmentedRow
+          label={t('panels:diagram.annotations.foldArrowShape', 'Shape')}
+          help={t(
+            'panels:diagram.annotations.foldArrowShapeHelp',
+            'Hook loops a valley arrow behind its tail, and takes a mountain arrow round the edge of the paper. Flip Arc moves the hook to the other side.'
+          )}
+          value={foldArrowShapeOf(annotation)}
+          disabled={!editable}
+          options={FOLD_ARROW_SHAPES.map((shape) =>
+            // A hook is drawn between two ends apart: one whose ends meet has none to draw.
+            shape === 'hook' && !canHook(annotation)
+              ? {
+                  id: shape,
+                  label: foldArrowShapeLabel(t, shape),
+                  disabled: true,
+                  tooltip: t(
+                    'panels:diagram.annotations.foldArrowHookTooShort',
+                    'Its ends are too close together to draw a hook between them.'
+                  ),
+                }
+              : { id: shape, label: foldArrowShapeLabel(t, shape) }
+          )}
+          onChange={(shape) => {
+            if (isFoldArrowShape(shape)) annotations.setFoldArrowShape(id, shape);
+          }}
         />
       )}
       {carriesConstantHead(annotation.kind) && (

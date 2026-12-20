@@ -120,7 +120,7 @@ After every action of a step has made its marks (`foldStepPicture.ts`,
 
 - [x] Hook curves, pinned to the measured table
 - [x] File fields `hook` and `behindLook`, round-trip tests
-- [ ] Hook look in Annotate: shape kind, painter, hit test, reach, Edit Path, flips, Reset Shape
+- [x] Hook look in Annotate: shape kind, painter, hit test, reach, Edit Path, flips, Reset Shape
 - [ ] Shape row (Arc | Hook) in Layers, with analytics and locales
 - [ ] Behind: Hidden in the painter, the head tucked and clipped
 - [ ] Behind row (Dotted | Hidden) in Layers, with analytics and locales

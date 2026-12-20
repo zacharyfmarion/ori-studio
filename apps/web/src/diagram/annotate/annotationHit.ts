@@ -54,7 +54,7 @@ import {
   type RightAngleShape,
   type SvgPoint,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
-import { flattenPath } from '../../lib/cubicBezier';
+import { flattenPath, type Cubic } from '../../lib/cubicBezier';
 import {
   DEFAULT_PLEAT_KINKS,
   AREA_KINDS,
@@ -67,10 +67,12 @@ import {
   calloutDrawnBox,
   calloutShape,
   closeUpShape,
+  cubicsLength,
   divisionsOffsetOf,
   divisionsPartsOf,
   glyphAngleOf,
   glyphScaleOf,
+  hookedArrowCubics,
   isAreaKind,
   isCornerKind,
   rightAngleDiagonal,
@@ -78,7 +80,6 @@ import {
   labelHalfWidth,
   labelSize,
   pathCubics,
-  pathLength,
   repeatCount,
   shadeCorners,
   type PicturePoint,
@@ -169,15 +170,30 @@ const ARROW_SAMPLES = 24;
 const PATH_TOLERANCE = 2e-4;
 
 /**
- * The points along an arrow, from its tail to its tip — its arc, or the
- * curve it was shaped along: worked out once per annotation object, as a
- * drag's every step asks for the one in hand and a press for them all.
+ * The points along an arrow, from its tail to its tip — its arc, its hook as
+ * the Annotate canvas draws it, or the curve it was shaped along: worked out
+ * once per annotation object, as a drag's every step asks for the one in hand
+ * and a press for them all.
  */
 export const arrowPolyline = perAnnotation((annotation): PicturePoint[] => {
   const shape = arrowShape(annotation);
   if (shape.kind === 'arc') return sampleArrow(annotation, shape.bend, ARROW_SAMPLES);
-  return flattenPath(pathCubics(shape.path), PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]);
+  const cubics = shape.kind === 'hook' ? hookedArrowCubics(annotation) : pathCubics(shape.path);
+  // A hook whose ends meet is no curve: the point they meet at.
+  if (!cubics) return [annotation.from, annotation.to];
+  return flattenPath(cubics, PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]);
 });
+
+/**
+ * The curve a shaped or hooked arrow is drawn along, as a press finds it at
+ * `ink`: the path it was shaped along, or its hook worked out at that ink.
+ * Null for an arc, and for a hook whose ends meet.
+ */
+function drawnCubics(annotation: KnownDiagramAnnotation, ink: number): Cubic[] | null {
+  const shape = arrowShape(annotation);
+  if (shape.kind === 'path') return pathCubics(shape.path);
+  return shape.kind === 'hook' ? hookedArrowCubics(annotation, ink) : null;
+}
 
 function sampleArrow(
   annotation: KnownDiagramAnnotation,
@@ -261,7 +277,7 @@ function arrowDistance(
   marks: readonly DiagramRing[]
 ): number {
   const shape = arrowShape(annotation);
-  if (shape.kind === 'path') return pathArrowDistance(annotation, shape.path, point, ink, marks);
+  if (shape.kind !== 'arc') return pathArrowDistance(annotation, point, ink, marks);
   const { from, to } = annotation;
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const constant = annotation.constantHead === true;
@@ -336,15 +352,22 @@ function headingInto(stroke: readonly PicturePoint[], tip: PicturePoint): Pictur
 }
 
 /**
- * A shaped arrow's return and head as a press finds them, by the drawing's
- * own geometry (`pathArrowGeometry`) in picture units, at the ink a press is
- * measured in: worked out once per annotation and ink.
+ * A shaped or hooked arrow's curve, return and head as a press finds them, by
+ * the drawing's own geometry (`pathArrowGeometry`) in picture units, at the
+ * ink a press is measured in — a hook worked out at that ink, as each surface
+ * works it out at its own: worked out once per annotation and ink.
  */
 const pathArrowReach = perAnnotation(
   () =>
     new Map<
       string,
-      { back: PicturePoint[]; tip: PicturePoint; direction: PicturePoint; head: number } | null
+      {
+        line: PicturePoint[];
+        back: PicturePoint[];
+        tip: PicturePoint;
+        direction: PicturePoint;
+        head: number;
+      } | null
     >()
 );
 
@@ -355,7 +378,6 @@ function unitFrom(a: { x: number; y: number }, b: { x: number; y: number }): Pic
 
 function pathArrowAt(
   annotation: KnownDiagramAnnotation,
-  path: readonly DiagramPathNode[],
   ink: number,
   marks: readonly DiagramRing[]
 ) {
@@ -363,31 +385,38 @@ function pathArrowAt(
   const key = `${ink}|${marks.map(({ x, y, radius }) => `${x},${y},${radius ?? ''}`).join(';')}`;
   const known = byInk.get(key);
   if (known !== undefined) return known;
+  const cubics = drawnCubics(annotation, ink);
   const fold = annotation.kind === 'fold-unfold-arrow' ? 'fold-unfold' : 'valley';
   const constant = annotation.constantHead === true;
-  const geometry = pathArrowGeometry(
-    pathCubics(path),
-    fold,
-    (length) => ({
-      head: headLength(length, ink, constant),
-      offset: returnOffset(length, ink, constant),
-      rim: circleRadius(ink),
-    }),
-    marks,
-    PATH_TOLERANCE,
-    // A return shaped by hand, where it is drawn.
-    annotation.kind === 'fold-unfold-arrow' && annotation.back
-      ? pathCubics(annotation.back)
-      : undefined,
-    constant
-  );
-  const found = geometry && {
-    back: (geometry.back ?? []).map(([x, y]): PicturePoint => [x, y]),
-    tip: [geometry.head.tip.x, geometry.head.tip.y] as PicturePoint,
-    // The way it points: notch to tip.
-    direction: unitFrom(geometry.head.notch, geometry.head.tip),
-    head: headLength(pathLength(path), ink, constant),
-  };
+  const geometry =
+    cubics &&
+    pathArrowGeometry(
+      cubics,
+      fold,
+      (length) => ({
+        head: headLength(length, ink, constant),
+        offset: returnOffset(length, ink, constant),
+        rim: circleRadius(ink),
+      }),
+      marks,
+      PATH_TOLERANCE,
+      // A return shaped by hand, where it is drawn.
+      annotation.kind === 'fold-unfold-arrow' && annotation.back
+        ? pathCubics(annotation.back)
+        : undefined,
+      constant
+    );
+  const found =
+    cubics && geometry
+      ? {
+          line: flattenPath(cubics, PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]),
+          back: (geometry.back ?? []).map(([x, y]): PicturePoint => [x, y]),
+          tip: [geometry.head.tip.x, geometry.head.tip.y] as PicturePoint,
+          // The way it points: notch to tip.
+          direction: unitFrom(geometry.head.notch, geometry.head.tip),
+          head: headLength(cubicsLength(cubics), ink, constant),
+        }
+      : null;
   byInk.set(key, found);
   return found;
 }
@@ -429,19 +458,19 @@ function landedTip(
 }
 
 /**
- * How far a press is from a shaped arrow as it is drawn: its path, a
- * fold-and-unfold arrow's return beside it, and its head — sized by the
- * path's length, as the drawing sizes it.
+ * How far a press is from a shaped or hooked arrow as it is drawn: its path
+ * or its hook, a fold-and-unfold arrow's return beside it, and its head —
+ * sized by the curve's length, as the drawing sizes it. Inside a hook's loop,
+ * off its stroke, is off the arrow.
  */
 function pathArrowDistance(
   annotation: KnownDiagramAnnotation,
-  path: readonly DiagramPathNode[],
   point: PicturePoint,
   ink: number,
   marks: readonly DiagramRing[]
 ): number {
-  const distance = distanceToPolyline(point, arrowPolyline(annotation));
-  const drawn = pathArrowAt(annotation, path, ink, marks);
+  const drawn = pathArrowAt(annotation, ink, marks);
+  const distance = distanceToPolyline(point, drawn?.line ?? arrowPolyline(annotation));
   if (!drawn) return distance;
   const back = drawn.back.length > 1 ? distanceToPolyline(point, drawn.back) : Infinity;
   return Math.min(distance, back, headDistance(point, drawn.tip, drawn.direction, drawn.head));

@@ -163,3 +163,27 @@ export function edgeHookCubics(
 export function hookSideOf(bend: number | undefined): HookSide {
   return (bend ?? 1) < 0 ? -1 : 1;
 }
+
+/**
+ * How a hooked arrow is drawn: a valley fold's `loop` at its tail
+ * ({@link valleyHookCubic}), or a mountain fold's `edge` hook, a U round the
+ * edge of the paper that goes behind ({@link edgeHookCubics}).
+ */
+export type HookLook = 'loop' | 'edge';
+
+/**
+ * A hooked arrow from `from` to `to` drawn as `look`, looping to `side`: its
+ * cubics, tail first, in the units `from` and `to` are in. Null when its ends
+ * meet.
+ */
+export function hookCubics(
+  from: SvgPoint,
+  to: SvgPoint,
+  side: HookSide,
+  look: HookLook,
+  ink: number
+): readonly HookCubic[] | null {
+  if (look === 'edge') return edgeHookCubics(from, to, side, ink);
+  const loop = valleyHookCubic(from, to, side, ink);
+  return loop && [loop];
+}
