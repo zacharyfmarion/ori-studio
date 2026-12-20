@@ -35,18 +35,27 @@
 //! for needing more layers than were chosen only under
 //! [`ClosurePolicy::Refuse`] (`layers_joined`), never as impossible.
 //!
-//! Creases already along the line keep their letters; a layer the line only
-//! runs along — folded there, or creased — is not one it crosses.
+//! Creases already along the line keep their letters, but for a layer the
+//! line crosses nowhere within the extent and runs along a flat crease of
+//! there: a layer *creased along* the line already. Chosen, it turns about
+//! that crease and back, as the precrease that carries its seed turns it
+//! ([`State::precrease`]): the crease takes the letter the fold leaves, and
+//! nothing splits. Such a layer is a group of its own: the joins above run
+//! through crossed faces only. A layer the line only runs along a folded or
+//! raw edge of is not one it can crease.
 //!
 //! # The seed
 //!
 //! The seed names layers, not flaps: for each face it names, the display
 //! layer that face lies on (faces joined across flat creases: one flat piece
-//! of paper), through that layer's crossed faces. A flaps seed's points name
-//! the layers they lie on, a depth seed the top layers at its point (the
-//! bottom ones for a mountain), `all` every crossed layer. A point on a layer
-//! the line does not cross within the extent is refused
-//! (`layer_not_crossed`).
+//! of paper), through that layer's crossed faces, or a layer creased along
+//! the line already. A flaps seed's points name the layers they lie on, a
+//! depth seed the top layers at its point (the bottom ones for a mountain),
+//! `all` every layer it can crease. A point on a layer the line neither
+//! crosses nor is creased along within the extent is refused
+//! (`layer_not_crossed`), and so is a choice that would change nothing:
+//! only layers creased along the line already, with the letter the fold
+//! leaves (`already_creased`).
 //!
 //! # Landing
 //!
@@ -54,8 +63,9 @@
 //! shares; no face turns. Each chord is a flat crease remembering the letter
 //! the fold would leave on it — valley iff the fold turns the face's front
 //! toward itself, as a partial precrease's mark — and the order is carried
-//! pair by pair. With an extent, S gets crease marks within it
-//! ([`super::partial`]) and nothing splits.
+//! pair by pair; a chosen layer creased along the line already has that
+//! letter put on its crease there. With an extent, S and those creases get
+//! crease marks within it ([`super::partial`]) and nothing splits.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -67,7 +77,7 @@ use crate::crease_marks::{self, Extent};
 use crate::fold::apply::Landed;
 use crate::fold::closure::{MovingSide, moving_side, resolve_seed, witness};
 use crate::fold::line::{Axis, Classified, classify_for_selection};
-use crate::fold::partial::{extent_along, marks_within};
+use crate::fold::partial::{extent_along, letter_left, marks_within};
 use crate::fold::score::{self, Piece};
 use crate::fold::section::{DepthChoice, clip_line, flat_components};
 use crate::fold::{ClosurePolicy, FoldAnalysis, FoldReport, Folded, PlainFold, ResolvedSeed, Seed};
@@ -90,9 +100,9 @@ impl State {
         let on = OnLine::new(self, op, extent)?;
         let seed_faces = on.seed_faces(self, &op.seed)?;
         let chosen = on.chosen(&op.seed, &seed_faces)?;
-        let creased = on.closure(&chosen);
+        let creased = on.closure(&chosen.faces);
         let joined: Vec<usize> = (0..creased.len())
-            .filter(|&f| creased[f] && !chosen.contains(&f))
+            .filter(|&f| creased[f] && !chosen.faces.contains(&f))
             .collect();
         if op.closure == ClosurePolicy::Refuse && !joined.is_empty() {
             return Err(Refused {
@@ -113,10 +123,19 @@ impl State {
         ) {
             return Err(refused);
         }
-        let analysis = on.analysis(self, &chosen, &creased);
+        let recreased = on.recreased(self, &chosen.along);
+        if changes_nothing(self, &creased, &recreased) {
+            return Err(FoldRefusal::AlreadyCreased.into());
+        }
+        let analysis = on.analysis(self, &chosen.faces, &creased, &recreased);
         let step = self.step() + 1;
         if extent.is_whole() {
-            let (state, landed) = land_split(self, &on.classified, &creased, on.direction, step)
+            let split = Split {
+                faces: &creased,
+                recreased: &recreased,
+                turned: &on.turned(self, &recreased),
+            };
+            let (state, landed) = land_split(self, &on.classified, &split, on.direction, step)
                 .map_err(Refused::from)?;
             return Ok(Folded {
                 state,
@@ -131,12 +150,14 @@ impl State {
                 extent: None,
             });
         }
+        // A layer creased along the line already turns about its crease, which
+        // takes marks where it is a hinge: one face turns, the other stays.
         let marks = marks_within(
             self,
             &on.classified.classes,
             on.direction,
             &creased,
-            None,
+            Some(&on.turned(self, &recreased)),
             &on.line,
             on.span,
             step,
@@ -148,8 +169,9 @@ impl State {
     /// top 1, 2, … layers at the sheet point `at` (the bottom ones for a
     /// mountain) creases, each with the depths that give it, fewest layers
     /// first: [`State::depth_choices`] for [`State::precrease_chosen`]. A
-    /// depth whose layers the line does not cross there gives nothing yet;
-    /// the closure always includes what it adds. `op`'s seed is replaced.
+    /// depth whose layers the line neither crosses there nor creases anew
+    /// gives nothing yet; the closure always includes what it adds. `op`'s
+    /// seed is replaced.
     pub fn chosen_depth_choices(
         &self,
         op: &PlainFold,
@@ -184,19 +206,20 @@ impl State {
         if on.direction == Direction::Mountain {
             stack.reverse();
         }
-        let mut chosen: BTreeSet<usize> = BTreeSet::new();
+        let mut chosen = Chosen::default();
         let mut choices: Vec<DepthChoice> = Vec::new();
         for (k, id) in stack.into_iter().enumerate() {
             let layers = k + 1;
             let Some(f) = self.face_position(id) else {
                 break;
             };
-            chosen.extend(on.crossed_layer(f));
-            if chosen.is_empty() {
+            on.choose_layer(f, &mut chosen);
+            let creased = on.closure(&chosen.faces);
+            let recreased = on.recreased(self, &chosen.along);
+            if changes_nothing(self, &creased, &recreased) {
                 continue;
             }
-            let creased = on.closure(&chosen);
-            let analysis = on.analysis(self, &chosen, &creased);
+            let analysis = on.analysis(self, &chosen.faces, &creased, &recreased);
             match choices.last_mut() {
                 Some(choice) if choice.moving == analysis.moving => choice.through = layers,
                 _ => choices.push(DepthChoice {
@@ -213,8 +236,9 @@ impl State {
 }
 
 /// Faces a precrease through chosen layers can only crease together: a class
-/// of the faces the line crosses within the extent, joined on the line
-/// ([`State::chosen_layer_groups`]).
+/// of the faces the line crosses within the extent, joined on the line, or
+/// a layer creased along the line already, by the faces that turn about its
+/// crease there ([`State::chosen_layer_groups`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LayerGroup {
     /// Ascending.
@@ -251,10 +275,32 @@ struct OnLine {
     span: [f64; 2],
     /// Per face position: the line crosses it within the extent.
     crossed: Vec<bool>,
+    /// The flat creases along the line within the extent of the layers it
+    /// crosses nowhere there, by position: what a layer creased along the
+    /// line already turns about.
+    hinges: Vec<usize>,
+    /// Per face position: its layer is creased along the line already, on a
+    /// crease of `hinges`.
+    along: Vec<bool>,
     /// The faces joined on the line, and the creases that join them.
     joins: Joins,
     /// Per face position, its display layer (the cross-section's rows).
     layers: Vec<usize>,
+}
+
+/// What a seed chooses: the crossed faces of its layers, and its layers
+/// creased along the line already (display layers, as [`OnLine::layers`]
+/// numbers them).
+#[derive(Debug, Default)]
+struct Chosen {
+    faces: BTreeSet<usize>,
+    along: BTreeSet<usize>,
+}
+
+impl Chosen {
+    fn is_empty(&self) -> bool {
+        self.faces.is_empty() && self.along.is_empty()
+    }
 }
 
 impl OnLine {
@@ -275,6 +321,16 @@ impl OnLine {
         let joins = joins(state, &classified, &line, span, &crossed);
         // The cross-section's rows, so a row's witness names its layer.
         let layers = flat_components(state);
+        let hinges = hinges(state, &classified, &line, span, &crossed, &layers);
+        let crease_faces = &state.topology().crease_faces;
+        let creased_along: BTreeSet<usize> = hinges
+            .iter()
+            .filter_map(|&k| crease_faces[k].first().map(|&f| layers[f]))
+            .collect();
+        let along = layers
+            .iter()
+            .map(|layer| creased_along.contains(layer))
+            .collect();
         Ok(OnLine {
             classified,
             direction,
@@ -282,6 +338,8 @@ impl OnLine {
             line,
             span,
             crossed,
+            hinges,
+            along,
             joins,
             layers,
         })
@@ -299,21 +357,39 @@ impl OnLine {
         )
     }
 
-    /// The crossed faces of the display layer face `f` lies on.
-    fn crossed_layer(&self, f: usize) -> Vec<usize> {
-        (0..self.crossed.len())
-            .filter(|&g| self.crossed[g] && self.layers[g] == self.layers[f])
-            .collect()
+    /// Choose the display layer face `f` lies on: its crossed faces, or the
+    /// layer when it is creased along the line already. False when the line
+    /// neither crosses it within the extent nor is creased along it there.
+    fn choose_layer(&self, f: usize, chosen: &mut Chosen) -> bool {
+        let layer = self.layers[f];
+        let crossed: Vec<usize> = (0..self.crossed.len())
+            .filter(|&g| self.crossed[g] && self.layers[g] == layer)
+            .collect();
+        if !crossed.is_empty() {
+            chosen.faces.extend(crossed);
+        } else if self.along[f] {
+            chosen.along.insert(layer);
+        } else {
+            return false;
+        }
+        true
     }
 
-    /// The crossed faces the seed chooses: those of each named face's layer.
-    /// Refused for a point whose layer the line does not cross there, or a
-    /// seed of every layer where it crosses none.
-    fn chosen(&self, seed: &Seed, seed_faces: &[usize]) -> Result<BTreeSet<usize>, Refused> {
-        let mut chosen = BTreeSet::new();
+    /// What the seed chooses: each named face's layer. Refused for a point
+    /// on a layer the line neither crosses there nor is creased along, or a
+    /// seed of every layer where it can crease none.
+    fn chosen(&self, seed: &Seed, seed_faces: &[usize]) -> Result<Chosen, Refused> {
+        let mut chosen = Chosen::default();
         match seed {
             Seed::All => {
-                chosen.extend((0..self.crossed.len()).filter(|&f| self.crossed[f]));
+                chosen
+                    .faces
+                    .extend((0..self.crossed.len()).filter(|&f| self.crossed[f]));
+                chosen.along.extend(
+                    (0..self.along.len())
+                        .filter(|&f| self.along[f])
+                        .map(|f| self.layers[f]),
+                );
                 if chosen.is_empty() {
                     return Err(FoldRefusal::ExtentMissesLayers.into());
                 }
@@ -321,16 +397,14 @@ impl OnLine {
             Seed::Flaps { at } => {
                 // One face per point, in the points' order.
                 for (&f, &point) in seed_faces.iter().zip(at) {
-                    let layer = self.crossed_layer(f);
-                    if layer.is_empty() {
+                    if !self.choose_layer(f, &mut chosen) {
                         return Err(FoldRefusal::LayerNotCrossed { point }.into());
                     }
-                    chosen.extend(layer);
                 }
             }
             Seed::Depth { at, .. } => {
                 for &f in seed_faces {
-                    chosen.extend(self.crossed_layer(f));
+                    self.choose_layer(f, &mut chosen);
                 }
                 if chosen.is_empty() {
                     return Err(FoldRefusal::LayerNotCrossed { point: *at }.into());
@@ -338,6 +412,37 @@ impl OnLine {
             }
         }
         Ok(chosen)
+    }
+
+    /// The creases the layers `along` (creased along the line already) turn
+    /// about, by position, each with the letter the fold leaves on it.
+    fn recreased(&self, state: &State, along: &BTreeSet<usize>) -> Vec<(usize, Letter)> {
+        let crease_faces = &state.topology().crease_faces;
+        let isometries = &state.geometry().isometries;
+        self.hinges
+            .iter()
+            .filter_map(|&k| {
+                let &f = crease_faces[k].first()?;
+                along
+                    .contains(&self.layers[f])
+                    .then(|| (k, letter_left(self.direction, isometries[f].front_up())))
+            })
+            .collect()
+    }
+
+    /// Per face position: it turns about a crease of `recreased`, the face
+    /// on its moving side.
+    fn turned(&self, state: &State, recreased: &[(usize, Letter)]) -> Vec<bool> {
+        let crease_faces = &state.topology().crease_faces;
+        let mut turned = vec![false; self.crossed.len()];
+        for &(k, _) in recreased {
+            for &f in &crease_faces[k] {
+                if self.side.pieces[f].is_some() {
+                    turned[f] = true;
+                }
+            }
+        }
+        turned
     }
 
     /// Per face position: creased, the chosen faces closed under joined on
@@ -369,13 +474,32 @@ impl OnLine {
                 creases.insert(k);
             }
         }
-        by_class
+        let mut groups: Vec<LayerGroup> = by_class
             .into_values()
             .map(|(faces, creases)| LayerGroup {
                 faces,
                 joins: creases.into_iter().map(|k| state.creases()[k].id).collect(),
             })
-            .collect()
+            .collect();
+        // A layer creased along the line already, alone: the faces that turn
+        // about its crease there.
+        let mut along: BTreeMap<usize, BTreeSet<FaceId>> = BTreeMap::new();
+        for &k in &self.hinges {
+            for &f in &crease_faces[k] {
+                if self.side.pieces[f].is_some() {
+                    along
+                        .entry(self.layers[f])
+                        .or_default()
+                        .insert(state.faces()[f].id);
+                }
+            }
+        }
+        groups.extend(along.into_values().map(|faces| LayerGroup {
+            faces: faces.into_iter().collect(),
+            joins: Vec::new(),
+        }));
+        groups.sort_by_key(|group| group.faces.first().copied());
+        groups
     }
 
     /// One sheet point on each display layer of `faces` (positions), in the
@@ -392,15 +516,28 @@ impl OnLine {
     /// What the precrease creases, as a fold's analysis reports it: the line
     /// and side, the moving side's flaps, the flaps of the chosen faces
     /// (`picked`) and of the ones joined to them beyond those (`added`), and
-    /// the creased faces (`moving`).
-    fn analysis(&self, state: &State, chosen: &BTreeSet<usize>, creased: &[bool]) -> FoldAnalysis {
+    /// the creased faces (`moving`): the faces the line splits, and those
+    /// that turn about a crease of `recreased`.
+    fn analysis(
+        &self,
+        state: &State,
+        chosen: &BTreeSet<usize>,
+        creased: &[bool],
+        recreased: &[(usize, Letter)],
+    ) -> FoldAnalysis {
         let flaps_of = |faces: &mut dyn Iterator<Item = usize>| -> Vec<usize> {
             let mut flaps: Vec<usize> = faces.filter_map(|f| self.side.flap_of[f]).collect();
             flaps.sort_unstable();
             flaps.dedup();
             flaps
         };
-        let picked = flaps_of(&mut chosen.iter().copied());
+        let turned = self.turned(state, recreased);
+        let picked = flaps_of(
+            &mut chosen
+                .iter()
+                .copied()
+                .chain((0..turned.len()).filter(|&f| turned[f])),
+        );
         let added: Vec<usize> = flaps_of(&mut (0..creased.len()).filter(|&f| creased[f]))
             .into_iter()
             .filter(|flap| picked.binary_search(flap).is_err())
@@ -417,12 +554,22 @@ impl OnLine {
             moving: state
                 .faces()
                 .iter()
-                .zip(creased)
-                .filter(|(_, c)| **c)
-                .map(|(face, _)| face.id)
+                .enumerate()
+                .filter(|&(f, _)| creased[f] || turned[f])
+                .map(|(_, face)| face.id)
                 .collect(),
         }
     }
+}
+
+/// Whether creasing the faces `creased` marks and putting their letters on
+/// the creases of `recreased` changes nothing: no face splits, and each of
+/// those creases has its letter already.
+fn changes_nothing(state: &State, creased: &[bool], recreased: &[(usize, Letter)]) -> bool {
+    !creased.contains(&true)
+        && recreased
+            .iter()
+            .all(|&(k, letter)| state.creases()[k].kind == CreaseKind::Flat(letter))
 }
 
 /// Per face position: the line crosses it — a vertex on either side — along
@@ -442,6 +589,45 @@ fn crossed(state: &State, classified: &Classified, line: &Line, [t0, t1]: [f64; 
                 && clip_line(&geometry.images[f], origin, along, 0.0)
                     .is_some_and(|[lo, hi]| hi.min(t1) - lo.max(t0) > TOL)
         })
+        .collect()
+}
+
+/// The flat creases along `line` within `[t0, t1]` — both ends on it, along
+/// more than the tolerance there — of the display layers (`layers`) with no
+/// crossed face, by position: the creases layers creased along the line
+/// already turn about.
+fn hinges(
+    state: &State,
+    classified: &Classified,
+    line: &Line,
+    [t0, t1]: [f64; 2],
+    crossed: &[bool],
+    layers: &[usize],
+) -> Vec<usize> {
+    let images = &state.geometry().vertex_images;
+    let crease_faces = &state.topology().crease_faces;
+    let classes = &classified.classes;
+    let crossed_layers: BTreeSet<usize> = (0..crossed.len())
+        .filter(|&f| crossed[f])
+        .map(|f| layers[f])
+        .collect();
+    state
+        .creases()
+        .iter()
+        .enumerate()
+        .filter(|&(k, crease)| {
+            let [a, b] = crease.vertices.map(|v| v.index());
+            let [lo, hi] = {
+                let (p, q) = (line.parameter(images[a]), line.parameter(images[b]));
+                [p.min(q), p.max(q)]
+            };
+            matches!(crease.kind, CreaseKind::Flat(_))
+                && classes[a] == 0
+                && classes[b] == 0
+                && hi.min(t1) - lo.max(t0) > TOL
+                && matches!(crease_faces[k][..], [f, _] if !crossed_layers.contains(&layers[f]))
+        })
+        .map(|(k, _)| k)
         .collect()
 }
 
@@ -540,13 +726,26 @@ struct Joins {
     by: Vec<(usize, usize)>,
 }
 
+/// What a precrease through chosen layers does to the paper along the whole
+/// line: the faces it splits, and the creases along the line it puts letters
+/// on, with the faces that turn about them.
+struct Split<'a> {
+    /// Per face position.
+    faces: &'a [bool],
+    /// By crease position.
+    recreased: &'a [(usize, Letter)],
+    /// Per face position.
+    turned: &'a [bool],
+}
+
 /// Split the faces `split` marks along the classified line in place, as step
-/// `step`: no face turns, and each chord is a flat crease remembering the
-/// letter a fold in `direction` (the model frame's) leaves on it.
+/// `step`, and put their letters on the creases it names: no face turns, and
+/// each chord is a flat crease remembering the letter a fold in `direction`
+/// (the model frame's) leaves on it.
 fn land_split(
     state: &State,
     classified: &Classified,
-    split: &[bool],
+    split: &Split,
     direction: Direction,
     step: u32,
 ) -> Result<(State, Landed), FoldRefusal> {
@@ -557,7 +756,7 @@ fn land_split(
         state.topology(),
         &classified.classes,
         &classified.distances,
-        split,
+        split.faces,
         step,
         state.next_ids(),
     )?;
@@ -589,18 +788,25 @@ fn land_split(
         marks,
     };
     let topology = Topology::build(next.pattern())?;
-    let valley = direction == Direction::Valley;
     for k in chords_from..next.creases.len() {
         let edge = next.creases[k].id;
         let a = *topology.crease_faces[k]
             .first()
             .ok_or(FoldRefusal::CreaseFaceCount { edge, faces: 0 })?;
         let front_up = geometry.isometries[faces[a].old].front_up();
-        next.creases[k].kind = CreaseKind::Flat(if valley == front_up {
-            Letter::Valley
-        } else {
-            Letter::Mountain
-        });
+        next.creases[k].kind = CreaseKind::Flat(letter_left(direction, front_up));
+    }
+    // The creases along the line that chosen layers turn about: none is cut,
+    // so each keeps its id.
+    let letters: BTreeMap<EdgeId, Letter> = split
+        .recreased
+        .iter()
+        .map(|&(k, letter)| (state.creases()[k].id, letter))
+        .collect();
+    for crease in &mut next.creases {
+        if let Some(&letter) = letters.get(&crease.id) {
+            crease.kind = CreaseKind::Flat(letter);
+        }
     }
     // Nothing turned: every face keeps its old face's isometry.
     let landed_geometry = Geometry::derive(&next, &topology, root, TOL)?;
@@ -618,12 +824,12 @@ fn land_split(
     next.order = carried(state, &child_of, &next, &landed_geometry)?;
     let touched: BTreeSet<FaceId> = faces
         .iter()
-        .filter(|s| split[s.old])
+        .filter(|s| split.faces[s.old])
         .map(|s| s.face.id)
         .collect();
     let moving_faces: Vec<FaceId> = faces
         .iter()
-        .filter(|s| s.piece == Piece::Positive)
+        .filter(|s| s.piece == Piece::Positive || (s.piece == Piece::Whole && split.turned[s.old]))
         .map(|s| s.face.id)
         .collect();
     let landed = State::make_after(next, state, &touched)?;

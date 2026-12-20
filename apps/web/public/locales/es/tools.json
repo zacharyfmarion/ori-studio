@@ -719,6 +719,10 @@
       "newer": "Esta secuencia es de una versión más reciente de Ori Studio, así que se abre en modo de solo lectura."
     },
     "refusal": {
+      "alreadyCreased": {
+        "text": "Las capas elegidas ya tienen este pliegue a lo largo de la línea, así que marcarlo no cambiaría nada. Elige también una capa que la línea cruce.",
+        "title": "Ya está marcado aquí"
+      },
       "budget": {
         "text": "Averiguar cómo se apilan las capas tardó demasiado aquí, así que no se sabe si este pliegue encaja. Pliega menos capas o pliega en otro sitio.",
         "title": "La búsqueda se quedó sin tiempo"

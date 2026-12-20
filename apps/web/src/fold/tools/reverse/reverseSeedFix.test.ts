@@ -13,10 +13,38 @@ const section: Pick<FoldCrossSection, 'from' | 'to' | 'rows' | 'flaps'> = {
     { faces: [2, 3], witness: [0.7, 0.6] },
   ],
   rows: [
-    { faces: [0], spans: [[0.1, 0.3]], flap: 0, witness: [0.2, 0.6], crossed: true },
-    { faces: [1], spans: [[0.1, 0.3]], flap: 0, witness: [0.2, 0.6], crossed: true },
-    { faces: [2], spans: [[0.6, 0.9]], flap: 1, witness: [0.7, 0.6], crossed: true },
-    { faces: [3], spans: [[0.6, 0.9]], flap: 1, witness: [0.7, 0.6], crossed: true },
+    {
+      faces: [0],
+      spans: [[0.1, 0.3]],
+      flap: 0,
+      witness: [0.2, 0.6],
+      crossed: true,
+      creased: false,
+    },
+    {
+      faces: [1],
+      spans: [[0.1, 0.3]],
+      flap: 0,
+      witness: [0.2, 0.6],
+      crossed: true,
+      creased: false,
+    },
+    {
+      faces: [2],
+      spans: [[0.6, 0.9]],
+      flap: 1,
+      witness: [0.7, 0.6],
+      crossed: true,
+      creased: false,
+    },
+    {
+      faces: [3],
+      spans: [[0.6, 0.9]],
+      flap: 1,
+      witness: [0.7, 0.6],
+      crossed: true,
+      creased: false,
+    },
   ],
 };
 const drawn = [

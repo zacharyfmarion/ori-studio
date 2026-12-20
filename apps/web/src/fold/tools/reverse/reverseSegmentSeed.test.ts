@@ -11,6 +11,7 @@ const row = (faces: number[], spans: [number, number][], flap: number): FoldCros
   flap,
   witness: [0.5, 0.5],
   crossed: true,
+  creased: false,
 });
 
 /**
