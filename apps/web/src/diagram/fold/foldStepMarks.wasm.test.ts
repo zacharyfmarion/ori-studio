@@ -256,6 +256,14 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     for (const [k, meets] of [low, high, low, high].entries()) {
       expect(apart(arrows[k]!.to, meets)).toBeCloseTo(mmInPictureUnits(0.6), 4);
     }
+    // Each ear, once folded, is laid over where one of its legs lands, but it is paper the same fold moves: no
+    // arrow is drawn going behind it.
+    for (const ear of [first, second]) {
+      for (const grip of [...place(ear).earGrips!.middle, ...place(ear).earGrips!.tangent]) {
+        expect(grip.hidden_image).toBe(0);
+      }
+    }
+    expect(arrows.every((arrow) => arrow.behind === undefined)).toBe(true);
     // Mirrored across the diagonal, ear to ear, and across the other diagonal within each ear.
     const side = arrows.map((arrow) => Math.sign(arrow.bend!));
     expect(side[0]).toBe(-side[2]!);

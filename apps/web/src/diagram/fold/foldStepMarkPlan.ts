@@ -601,7 +601,8 @@ function earStates(frame: FoldStateFrame, parent: FoldScene, child: FoldScene): 
 
 /**
  * A sheet point's grip: where the state before shows it, where the fold
- * lands it, and the layers over it at each, as the engine's grip says them.
+ * lands it, and the layers over it at each, as the engine's grip says them —
+ * where it lands, only the layers that stay still ({@link landedUnderStill}).
  * Null when either state does not show it.
  */
 function landingGrip(states: EarStates, sheet: SheetPoint): FoldGrip | null {
@@ -611,8 +612,50 @@ function landingGrip(states: EarStates, sheet: SheetPoint): FoldGrip | null {
     at,
     image: applyIsometry(states.toParent, landed),
     hidden_at: layersOver(states.parent, states.frame, sheet, at),
-    hidden_image: landedCover(states.child, sheet, landed),
+    hidden_image: landedUnderStill(states, sheet, landed),
   };
+}
+
+/**
+ * How many layers that stay still lie over a sheet point where a rabbit ear
+ * lands it, in the state it lands (`landed`, its scene). The ear itself is
+ * laid over where one leg's point lands, but it is paper the same fold moves:
+ * it arrives with the point and hides none of its way there, so it is not
+ * counted, and the arrow is not drawn going behind it. A layer that stays
+ * still — paper the point is tucked under — is. Null unless it lands there.
+ */
+function landedUnderStill(states: EarStates, sheet: SheetPoint, landed: Point): number | null {
+  const { child, landed: frame } = states;
+  const face = faceOf(frame, sheet);
+  const transform = face < 0 ? undefined : child.face_transforms[face];
+  if (!transform || distance(applyIsometry(transform, { x: sheet[0], y: sheet[1] }), landed) > 1e-6)
+    return null;
+  const still = (index: number): boolean => {
+    const ring = frame.faces[index]?.sheet;
+    if (!ring || ring.length === 0) return false;
+    const inside: SheetPoint = [
+      ring.reduce((sum, [x]) => sum + x, 0) / ring.length,
+      ring.reduce((sum, [, y]) => sum + y, 0) / ring.length,
+    ];
+    const [before, after] = [scenePoint(states.frame, inside), scenePoint(frame, inside)];
+    return (
+      before !== null &&
+      after !== null &&
+      distance(before, applyIsometry(states.toParent, after)) <= 1e-6
+    );
+  };
+  const holding = frame.faces.flatMap((each, index) =>
+    ringContains(each.sheet, sheet) ? [index] : []
+  );
+  let over = Infinity;
+  for (const cell of child.subfaces) {
+    if (!insideConvex(cell.polygon, landed, 1e-9)) continue;
+    const stack = cell.faces_top_to_bottom;
+    const depths = holding.map((index) => stack.indexOf(index)).filter((depth) => depth >= 0);
+    if (depths.length === 0) continue;
+    over = Math.min(over, stack.slice(0, Math.min(...depths)).filter(still).length);
+  }
+  return Number.isFinite(over) ? over : 0;
 }
 
 /**
