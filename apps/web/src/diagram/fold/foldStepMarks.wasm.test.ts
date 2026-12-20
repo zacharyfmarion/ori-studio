@@ -25,7 +25,13 @@ import { mmInPictureUnits } from '../annotate/canvasInk';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
-import { foldStepAction, foldStepMarkAction, type FoldStepAction } from './foldStepMarkPlan';
+import {
+  foldStepAction,
+  foldStepMarkAction,
+  foldStepStates,
+  shareAcross,
+  type FoldStepAction,
+} from './foldStepMarkPlan';
 import { foldStepPicture } from './foldStepPicture';
 
 /**
@@ -955,7 +961,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(near(across.grip!.at, at(parallel.parent, 0.5, 0))).toBe(true);
   });
 
-  it('loops a mountain fold’s arrow over the tip it folds behind, to where it lands, and hooks one round a wider corner', async () => {
+  it('loops a mountain fold’s arrow over a tip it folds a short way behind, to where it lands, stands a U on one it folds across the model, and hooks one round a wider corner', async () => {
     const calls = await engine();
     let state = landed(calls.sheet(SQUARE_PAPER)).state;
     // The top corners folded down to the middle of the sides: a house, its top a right angle, its eaves 135°.
@@ -1021,6 +1027,55 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     // Behind the paper that stays, there.
     expect(loop!.behind?.to).toBeGreaterThan(0);
     expect(loop!.behind?.from).toBeUndefined();
+    // A short way: the top 0.25 from the fold line, the house that stays reaching 0.75 past it.
+    const share = ({ step, action }: ReturnType<typeof drawn>) =>
+      shareAcross(foldStepStates(step.parent, step.child), action.line!, at(step.parent, 0.5, 1));
+    expect(share(roof)).toBeCloseTo(1 / 3, 9);
+    expect(roof.action.freeEdges!.grip!.front!.across).toBeUndefined();
+
+    // The roof folded behind lower down: its top 0.45 from the line, the house that stays 0.55 past it — across
+    // the model. The U stands on the top, its middle down the walk, square to the fold line.
+    const low = drawn(
+      mountainFold(
+        [
+          [0.3, 0.55],
+          [0.7, 0.55],
+        ],
+        [0.5, 0.95]
+      )
+    );
+    expect(share(low)).toBeCloseTo(0.45 / 0.55, 9);
+    const across = low.action.freeEdges!.grip!.front!.across!;
+    closeTo(across.from, ...pointOf(at(low.step.parent, 0.5, 0.55)));
+    // The two edges of the roof from its top, each as far as the fold line at least.
+    const top = at(low.step.parent, 0.5, 1);
+    const eaves = [at(low.step.parent, 0.05, 0.55), at(low.step.parent, 0.95, 0.55)];
+    for (const [k, side] of across.sides.entries()) {
+      const eave = eaves[k]!;
+      const way = {
+        x: (eave.x - top.x) / length(top, eave),
+        y: (eave.y - top.y) / length(top, eave),
+      };
+      const off = (side.x - top.x) * way.y - (side.y - top.y) * way.x;
+      expect(Math.abs(off)).toBeLessThan(1e-6);
+      expect(length(top, side)).toBeGreaterThan(length(top, eave) - 1e-6);
+    }
+    const [u] = low.arrows;
+    expect(low.arrows).toHaveLength(1);
+    // Stored as the edge hook is, its head behind the paper it goes under.
+    expect(u).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+    // Level, as deep under the top — (0.5, 0) in the picture — as sets its ends 4 mm apart: its tail on one roof
+    // edge, its tip 0.7 mm inside the other.
+    const mm = mmInPictureUnits;
+    expect(u!.to[1]).toBeCloseTo(u!.from[1], 9);
+    expect(Math.abs(u!.to[0] - u!.from[0])).toBeCloseTo(mm(4), 9);
+    expect(u!.from[1] - onSquare(0.5, 1)[1]).toBeCloseTo(mm((4 + 0.7 * Math.SQRT2) / 2), 9);
+    const offRoof = ([x, y]: readonly [number, number]) =>
+      [Math.abs(x + y - 0.5), Math.abs(x - y - 0.5)].map((off) => off / Math.SQRT2);
+    const [tailOff, tipOff] = [offRoof(u!.from), offRoof(u!.to)];
+    const tailEdge = tailOff[0]! < tailOff[1]! ? 0 : 1;
+    expect(tailOff[tailEdge]).toBeCloseTo(0, 9);
+    expect(tipOff[1 - tailEdge]).toBeCloseTo(mm(0.7), 9);
 
     // The house folded in half behind: the same walk leaves the right half at its eave, 135° — no tip. Its arrow
     // hooks round the edge.

@@ -159,6 +159,25 @@ rule below disagrees with one above, this one holds.
     loop as each drawing draws it: the curl is a print size, so its share of
     the arrow changes with the size of the picture. Stored as `hook: 'tip'`;
     Annotate's Shape row shows it as Hook.
+  - As built, across: the share is the tip's distance from the fold line over
+    the farthest the paper that stays still reaches past the line on its other
+    side, in the state before the fold (`FOLDED_ACROSS`, 0.6). Over the
+    external corpus it splits cleanly: eight tips at 0.71 to 3.4 stand the U,
+    sixteen at 0.07 to 0.5 keep the loop, none between, so 0.6 has needed no
+    tuning yet.
+  - The U on the tip is the edge U as stored (`hook: true`, so Annotate, the
+    file and the Shape row need nothing new) and as drawn: its tail on one
+    edge beside the tip, its tip 0.7 mm inside the other so its head goes
+    under it, Hidden on a front view. Its chord runs square to the walk, as
+    deep under the tip as sets its ends the U's width (4 mm) apart, but no
+    deeper than keeps its far turn 3 mm past the tip, nor than the edges run.
+    It keeps the side it was laid with; it stands either way round. A tip too
+    narrow for a U 2 mm wide there (under about 35°) keeps the loop; none in
+    the corpus is. Its height is the edge U's, a print size, while its width
+    is a share of the picture (the sizes above are for a picture 50 mm
+    across): on the corpus pages its feet are 1.7 to 2.6 mm apart and its far
+    turn 3.4 to 5.9 mm past the tip, taller for its width than the owner's
+    sketch, where the arch rises about as far as the feet are apart.
 - **A mountain fold of an edge** keeps the U round the free edge, where its
   middle runs about square to the fold line, the way the paper moves. Where it
   would run well off that (an edge at 45° to the fold), the U leans the way
@@ -208,7 +227,7 @@ Round 2:
 - [x] Rabbit ears: an arrow goes behind only paper that stays still
 - [x] Ends at the paper that travels farthest (valley folds, squashes); loops start on an edge
 - [x] Mountain folds: the tip loop; the U square to the fold
-- [ ] Mountain folds across the model: the U on the tip
+- [x] Mountain folds across the model: the U on the tip
 - [x] Behind counts only paper that stays still (engine grip and import grips)
 - [x] Turned repeats keep their turn
 - [ ] Before/after diagrams over the external corpus (round 2)
