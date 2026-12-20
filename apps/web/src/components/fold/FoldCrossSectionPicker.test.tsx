@@ -49,11 +49,18 @@ const section: FoldCrossSection = {
     { faces: [0, 1, 4, 5], witness: [0.2, 0.2] },
   ],
   rows: [
-    { faces: [3], spans: [[0, 0.6]], flap: 0, witness: [0.2, 0.7], crossed: true },
-    { faces: [2], spans: [[0, 0.6]], flap: 0, witness: [0.8, 0.7], crossed: true },
-    { faces: [1], spans: [[0, 0.6]], flap: 1, witness: [0.8, 0.2], crossed: true },
-    { faces: [0], spans: [[0, 0.6]], flap: 1, witness: [0.2, 0.2], crossed: true },
-    { faces: [4, 5], spans: [[0.7, 1]], flap: 1, witness: [0.9, 0.2], crossed: true },
+    { faces: [3], spans: [[0, 0.6]], flap: 0, witness: [0.2, 0.7], crossed: true, creased: false },
+    { faces: [2], spans: [[0, 0.6]], flap: 0, witness: [0.8, 0.7], crossed: true, creased: false },
+    { faces: [1], spans: [[0, 0.6]], flap: 1, witness: [0.8, 0.2], crossed: true, creased: false },
+    { faces: [0], spans: [[0, 0.6]], flap: 1, witness: [0.2, 0.2], crossed: true, creased: false },
+    {
+      faces: [4, 5],
+      spans: [[0.7, 1]],
+      flap: 1,
+      witness: [0.9, 0.2],
+      crossed: true,
+      creased: false,
+    },
   ],
   intervals: [
     { start: 0, end: 0.6, faces: [3, 2, 1, 0], rows: [0, 1, 2, 3] },

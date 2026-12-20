@@ -688,6 +688,10 @@
       "newer": "This sequence is from a newer Ori Studio, so it opens read-only."
     },
     "refusal": {
+      "alreadyCreased": {
+        "text": "The layers you chose already have this crease along the line, so the precrease would change nothing. Choose a layer the line crosses too.",
+        "title": "Already creased here"
+      },
       "budget": {
         "text": "Working out how the layers stack took too long here, so it is not known whether this fold fits. Fold fewer layers, or fold it elsewhere.",
         "title": "The search ran out of time"

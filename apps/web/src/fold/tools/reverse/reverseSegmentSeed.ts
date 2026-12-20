@@ -1,6 +1,7 @@
 import type { Point } from '../../../lib/geometry';
 import type { FoldCrossSection } from '../../engine/foldEngineWire';
 import { flapsAlong } from '../crossSection';
+import { pickedStretch } from '../pickedFlaps';
 import {
   FOLD_EVERY_LAYER,
   flapSeed,
@@ -27,8 +28,7 @@ export function reverseDrawnSegment(
 ): readonly [Point, Point] | null {
   if (tools.tool !== 'inside-reverse' || tools.override) return null;
   if (tools.lineMode !== 'free' && tools.lineMode !== 'axiom-1') return null;
-  const [a, b] = tools.picks.map((pick) => (pick.kind === 'segment' ? null : pick.scene));
-  return a && b ? [a, b] : null;
+  return pickedStretch(tools.lineMode, tools.picks);
 }
 
 /**
