@@ -78,12 +78,13 @@
  *    none and is laid as before, as deep as sets its ends 4 mm apart and no
  *    deeper than the edges run. A tip too narrow for a U 2 mm wide — under
  *    about 35° — keeps its loop (rule 5).
- *    Where the walk out from the middle of the fold leaves the paper across
- *    an edge, short of the corner of it that travels farthest — the far end
- *    of the paper the fold moves, its foot on the fold line within the fold's
- *    stretch and short of its ends (`farthest`, `foldStepMarkPlan.ts`) — the
- *    U stands on that corner instead: the longest way the paper travels, its
- *    middle square to the fold line (owner, 2026-12-20). Only as that U:
+ *    Where the walk out from the middle of the fold finds no tip — it leaves
+ *    the paper across an edge, or at a corner wider or hidden — the U stands
+ *    on the corner of the paper that moves that travels farthest instead,
+ *    where the side sees it and it is the far end of that paper, its foot on
+ *    the fold line within the fold's stretch and short of its ends
+ *    (`farthest`, `foldStepMarkPlan.ts`): the longest way the paper travels,
+ *    its middle square to the fold line (owner, 2026-12-20). Only as that U:
  *    where the corner lands clear of the paper that stays still, or no U
  *    stands on it either way round ({@link standsOnTip}), the arrow hooks
  *    round the edge as before and never loops (`foldStepPicture.ts`). A long

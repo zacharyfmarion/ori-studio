@@ -349,13 +349,20 @@ above, this one holds.
     the sub-rule above was written for is not a short-sided tip. The walk out
     from the middle of the fold's stretch leaves its paper by the long edge
     about 5 mm short of a right-angled corner, so round 2 drew an edge U
-    beside the corner. Where that walk leaves the paper across an edge, the
-    mark plan now takes as the tip the one corner of the paper that moves, as
-    the side sees it, that travels farthest from the fold line (`farthestTip`,
-    by a valley arrow's `farthestOf`, within 3%), where that corner is the far
-    end of the paper the fold moves: no wider than 100°, one corner rather
+    beside the corner. Where that walk finds no tip — it leaves the paper
+    across an edge, or at a corner wider than 100° or hidden — the mark plan
+    now takes as the tip the one corner of the paper that moves that travels
+    farthest from the fold line (`farthestTip`, by a valley arrow's
+    `farthestOf`, within 3%), where the side sees that corner and it is the
+    far end of the paper the fold moves: no wider than 100°, one corner rather
     than a whole edge, and its foot on the fold line within the fold's
-    stretch over that paper, short of its ends. The walk out to it starts
+    stretch over that paper, short of its ends. The corner is read off all
+    the paper that moves, seen or hidden, and must be the one the side sees:
+    where paper that stays still hides it, the farthest point of only the
+    paper the side sees is where the edge of the paper over it crosses, no
+    corner of the paper at all, and the arrow keeps its edge U. Over the
+    corpus that changes nothing, as the two readings pick the same corners
+    there; it guards the picture, not a step of it. The walk out to it starts
     from its foot, so the U standing on it runs the longest way the paper
     travels, its middle square to the fold line. The plan says so
     (`farthest`). The picture takes that corner only as the U standing on it
