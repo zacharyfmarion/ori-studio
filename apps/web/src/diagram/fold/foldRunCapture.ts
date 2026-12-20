@@ -83,6 +83,7 @@ export function actionSeenIn(
     at: at(each.at),
     ends: [at(each.ends[0]), at(each.ends[1])],
     ...(each.tip ? { tip: grip(each.tip) } : {}),
+    ...(each.farthest ? { farthest: each.farthest } : {}),
     ...(each.across
       ? {
           across: {

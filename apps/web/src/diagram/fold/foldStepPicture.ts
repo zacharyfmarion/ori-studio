@@ -84,6 +84,7 @@ import {
   arcOverPaper,
   FEWEST_TURNED,
   laidFoldArrows,
+  standsOnTip,
   TURNED,
   turnBetween,
   turnedBy,
@@ -516,8 +517,10 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
  * which a reader sees it land: 1 mm at the 50 mm frame. Its arrow loops over
  * the tip to where it lands (`foldArrowLooks.ts`, rule 5); a tip landing
  * nearer — behind that paper, or on its outline, as folding in half lands
- * it — has the U standing on it (rule 4). Over the external corpus every
- * mountain arrow's tip lands on that paper or 12.5 mm and more clear of it.
+ * it — has the U standing on it (rule 4). Over the external corpus every tip
+ * the walk out from the middle of the fold finds lands on that paper or
+ * 12.5 mm and more clear of it. A corner that travels farthest
+ * (`FoldFreeEdge.farthest`) landing clear keeps its edge hook instead.
  */
 const CLEAR_OF_THE_PAPER = mmInPictureUnits(1);
 
@@ -1042,7 +1045,17 @@ function actionMarks(
     const corner = arrowCorner(tail, kind, action, shared.together);
     const free = kind === 'mountain-arrow' ? edges[index]?.[seen] : undefined;
     // A tip folded behind: the arrow from the tip to where it lands, looped over it, or standing on it as a U.
-    const tip = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
+    const tipped = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
+    // A tip the fold lands behind the paper that stays still, or on its outline: the U stands on it where it fits.
+    // One it lands clear of that paper, where a reader sees it land, keeps the loop to where it lands.
+    const standing =
+      tipped && free?.across && !landsClear(free, toPicture)
+        ? pictureTip(tipped.at, free.across, toPicture)
+        : null;
+    // The corner that travels farthest, past where the walk from the middle of the fold leaves the paper, is the
+    // arrow's only as the U standing on it: elsewhere the arrow hooks round the edge, as it did.
+    const tip = tipped && (!free?.farthest || (standing && standsOnTip(standing))) ? tipped : null;
+    const across = tip ? standing : null;
     const grip = corner?.grip ?? tip ?? held;
     // A tuck's pocket as the side the picture shows sees it, which its arrow is dotted over (`foldArrowLooks.ts`).
     const pocket = picturePocket(
@@ -1080,12 +1093,6 @@ function actionMarks(
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
-    // A tip the fold lands behind the paper that stays still, or on its outline: the U stands on it where it fits.
-    // One it lands clear of that paper, where a reader sees it land, keeps the loop to where it lands.
-    const across =
-      tip && free?.across && !landsClear(free, toPicture)
-        ? pictureTip(tip.at, free.across, toPicture)
-        : null;
     // A plain fold's line and paper, which a turned copy of another arrow is checked against; not between named points.
     const paper =
       index === 0 && (tucked || (!circled(at) && !circled(image)))

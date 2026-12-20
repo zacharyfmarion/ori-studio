@@ -345,16 +345,47 @@ above, this one holds.
     round 2's U laid 4 mm wide between their edges, drawn at the edge U's
     height: on the small pictures late in a sequence, tall and narrow. The
     owner's call.
-  - The step the sub-rule above was written for is not a short-sided tip:
-    its right-angled corner is never found as a tip, because the walk out
-    from the middle of the fold's stretch leaves the paper by the long edge
-    about 5 mm short of the corner, so its arrow is round 2's edge U beside
-    the corner, unchanged. Its edges run deep enough for the full U even at
-    the smallest print, and the corner lands on the outline of the paper
-    that stays still, so found, it would stand the full U. Finding it means
-    taking a corner near where the walk leaves as the tip, which can move
-    other edge U's onto corners; not built, and how many it would move is
-    not measured.
+  - As built, the corner that travels farthest (owner, 2026-12-20): the step
+    the sub-rule above was written for is not a short-sided tip. The walk out
+    from the middle of the fold's stretch leaves its paper by the long edge
+    about 5 mm short of a right-angled corner, so round 2 drew an edge U
+    beside the corner. Where that walk leaves the paper across an edge, the
+    mark plan now takes as the tip the one corner of the paper that moves, as
+    the side sees it, that travels farthest from the fold line (`farthestTip`,
+    by a valley arrow's `farthestOf`, within 3%), where that corner is the far
+    end of the paper the fold moves: no wider than 100°, one corner rather
+    than a whole edge, and its foot on the fold line within the fold's
+    stretch over that paper, short of its ends. The walk out to it starts
+    from its foot, so the U standing on it runs the longest way the paper
+    travels, its middle square to the fold line. The plan says so
+    (`farthest`). The picture takes that corner only as the U standing on it
+    (`standsOnTip`). Where it lands clear of the paper that stays still, or
+    no U stands on it either way round (a corner too narrow, or an edge
+    running nearly square to the walk), the arrow keeps round 2's edge U
+    where the grip's walk leaves the edge, and never loops. A long straight
+    edge folded behind, as far all along it, keeps its edge U, and so does a
+    corner the fold swings round the end of its line.
+  - Measured over the external corpus: 60 mountain arrows are drawn as an
+    edge U (70 U's, less the ten short-sided tips). Taking the corner nearest
+    where the walk leaves would move 30 of them, ten of those off a whole
+    edge folded behind, one with its corner as near as the step this was
+    asked for. The corner that travels farthest moves 22, and no whole edge.
+    Drawn beside round 3, 12 of the 22 read better at the corner: where the
+    designer's own diagram of the step is kept and draws that fold, its arrow
+    starts at or beside that corner. One was a toss-up, and nine read worse:
+    every one of those the round-3 rule turned into a tip loop. The foot test
+    leaves out seven of those ten (corners the fold swings round the end of
+    its line, and two whose foot is the line's end). The picture leaves out
+    the other three: two 22.5° corners no U fits, and one that lands 2.4 mm
+    clear. Drawn again over all 112 designs against round 3, only those 12
+    arrows changed, each now a U standing on the corner.
+  - Not in the corpus: a long edge folded behind along a line a few degrees
+    off it. Its far corner travels more than 3% farther than the near one,
+    so it is the tip. Folding the square's top strip, 0.3 deep, along lines
+    tilted off its edge, the U stands on that corner, at the end of the
+    strip, from about 4°; nearer parallel, the edge runs too nearly square to
+    the walk for a U to stand on the corner, and the arrow keeps its edge U.
+    The owner's call.
 - **A valley arrow loops only from a tip folded straight across.** A valley
   arrow is hooked only where all of these hold, beside round 2's rules: its
   tail is a tip of the paper that moves (a corner of at most a right angle,
@@ -578,4 +609,5 @@ Round 3:
 - [x] Points a fold brings together circled, one arrow per pair (investigate first)
 - [x] Two mirrored pairs of one turn drawn as one pinwheel
 - [x] A tuck's arrow moves into its pocket only where it keeps most of its length
+- [x] A mountain fold of a corner past where the walk leaves: the U stands on the corner that travels farthest
 - [ ] Before/after diagrams over the external corpus (round 3)

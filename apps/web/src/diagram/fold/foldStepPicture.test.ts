@@ -1162,6 +1162,100 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     near(loop.from, onSquare(1, 1));
     near(loop.to, onSquare(0.5, 0.5));
   });
+
+  /** Out from the line through (0.4, 1) and (1, 0.6) toward the top-right corner, and the corner's distance from it. */
+  const OUT_TO_CORNER = { x: 2 / Math.sqrt(13), y: 3 / Math.sqrt(13) };
+  const CORNER_FAR = 1.2 / Math.sqrt(13);
+
+  /**
+   * The flat square's top-right corner folded behind along the line through (0.4, 1) and (1, 0.6), as the mark
+   * plan gives it: the walk out from the middle of the fold, (0.7, 0.8), leaves the top edge at (5/6, 1), short of
+   * the corner, which travels farthest — the tip, the walk out to it starting from its foot on the fold line.
+   * `sides`, its two edges as the plan reads them; `off` from where it lands, the nearest point of the paper that
+   * stays still — none where it lands on that paper.
+   */
+  function farthestCornerBehind({
+    off,
+    sides = [
+      { x: 1, y: 0.6 },
+      { x: 0.4, y: 1 },
+    ],
+  }: {
+    off?: number;
+    sides?: readonly [{ x: number; y: number }, { x: number; y: number }];
+  } = {}): FoldStepAction {
+    const line = [
+      { x: 0.4, y: 1 },
+      { x: 1, y: 0.6 },
+    ] as const;
+    const across = (by: number) => ({
+      x: 1 - OUT_TO_CORNER.x * by,
+      y: 1 - OUT_TO_CORNER.y * by,
+    });
+    const tip = {
+      at: { x: 1, y: 1 },
+      image: across(2 * CORNER_FAR),
+      hidden_at: 0,
+      hidden_image: 1,
+    };
+    const landsOff = off === undefined ? null : across(2 * CORNER_FAR + off);
+    return {
+      kind: 'fold',
+      direction: 'mountain',
+      line: [line[0], line[1]],
+      spans: [{ from: line[0], to: line[1], hidden: false }],
+      moving: [0],
+      grip: { at: { x: 0.8, y: 0.95 }, image: { x: 0.6, y: 0.65 }, hidden_at: 0, hidden_image: 1 },
+      freeEdges: {
+        grip: {
+          front: {
+            from: { x: 0.7, y: 0.8 },
+            at: { x: 5 / 6, y: 1 },
+            ends: [
+              { x: 0.4, y: 1 },
+              { x: 1, y: 1 },
+            ],
+            tip,
+            farthest: true,
+            across: { from: across(CORNER_FAR), sides },
+            ...(landsOff ? { landsOff } : {}),
+          },
+        },
+      },
+    };
+  }
+
+  it('stands a mountain fold’s U on the corner that travels farthest past where the walk from the middle of the fold leaves the paper, and keeps the edge’s hook where it lands clear or no U stands on it', () => {
+    const mm = mmInPictureUnits;
+    const arrowOf = (action: FoldStepAction) =>
+      arrowsOf(foldStepPicture(input('before', action), FLAT, sequentialIds()).marks)[0]!;
+    const u = arrowOf(farthestCornerBehind());
+    expect(u).toMatchObject({ kind: 'mountain-arrow', hook: true, behind: { to: 1 } });
+    near(u.standsOn!, onSquare(1, 1));
+    // Its chord square to the walk out from the corner's foot, so its middle runs square to the fold line.
+    const chord = [u.to[0] - u.from[0], u.to[1] - u.from[1]];
+    expect(chord[0] * OUT_TO_CORNER.x - chord[1] * OUT_TO_CORNER.y).toBeCloseTo(0, 9);
+    // Landing clear of the paper that stays, it does not loop as a tip the walk finds does: the arrow hooks round
+    // the top edge where the walk leaves it. So it does where the corner's edges are too narrow for a U.
+    const narrow = [10, -10].map((turn) => {
+      const by = (turn * Math.PI) / 180;
+      const [x, y] = [-OUT_TO_CORNER.x, -OUT_TO_CORNER.y];
+      return {
+        x: 1 + 0.4 * (x * Math.cos(by) - y * Math.sin(by)),
+        y: 1 + 0.4 * (x * Math.sin(by) + y * Math.cos(by)),
+      };
+    }) as [{ x: number; y: number }, { x: number; y: number }];
+    for (const action of [
+      farthestCornerBehind({ off: mm(1.1) }),
+      farthestCornerBehind({ sides: narrow }),
+    ]) {
+      const hook = arrowOf(action);
+      expect(hook).toMatchObject({ kind: 'mountain-arrow', hook: true, behind: { to: 1 } });
+      expect(hook.standsOn).toBeUndefined();
+      expect((hook.from[0] + hook.to[0]) / 2).toBeCloseTo(5 / 6, 2);
+      expect(Math.max(hook.from[1], hook.to[1])).toBeLessThan(mm(2));
+    }
+  });
 });
 
 describe('a Fold state as the kernel’s paper scene', () => {

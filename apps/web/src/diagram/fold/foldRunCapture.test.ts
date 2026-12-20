@@ -91,6 +91,17 @@ describe('actionSeenIn', () => {
       { x: -1, y: 2 },
     ]);
     expect(plain(edge?.landsOff)).toEqual({ x: 1, y: 1 });
+    expect(edge?.farthest).toBeUndefined();
+    // A tip that is the corner travelling farthest stays one, which its arrow takes only as the U standing on it.
+    const farthest = actionSeenIn(
+      {
+        ...action,
+        freeEdges: { grip: { front: { ...action.freeEdges!.grip!.front!, farthest: true } } },
+      },
+      IDENTITY,
+      TURNED
+    );
+    expect(farthest.freeEdges?.grip?.front?.farthest).toBe(true);
     expect(seen.pocket?.front.map((ring) => ring.map(plain))).toEqual([
       [
         { x: 0, y: 0 },

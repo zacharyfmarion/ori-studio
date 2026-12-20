@@ -78,10 +78,21 @@
  *    none and is laid as before, as deep as sets its ends 4 mm apart and no
  *    deeper than the edges run. A tip too narrow for a U 2 mm wide — under
  *    about 35° — keeps its loop (rule 5).
+ *    Where the walk out from the middle of the fold leaves the paper across
+ *    an edge, short of the corner of it that travels farthest — the far end
+ *    of the paper the fold moves, its foot on the fold line within the fold's
+ *    stretch and short of its ends (`farthest`, `foldStepMarkPlan.ts`) — the
+ *    U stands on that corner instead: the longest way the paper travels, its
+ *    middle square to the fold line (owner, 2026-12-20). Only as that U:
+ *    where the corner lands clear of the paper that stays still, or no U
+ *    stands on it either way round ({@link standsOnTip}), the arrow hooks
+ *    round the edge as before and never loops (`foldStepPicture.ts`). A long
+ *    straight edge folded behind, as far all along it, keeps its edge hook.
  * 5. **Mountain tip loops** ({@link tipLoopCubics}): a mountain arrow from a
- *    tip of the paper to where the fold lands it (`tip`), where it lands more
- *    than 1 mm clear of the paper that stays still, where a reader sees it
- *    land (rule 4), or on a tip no U fits, loops over the tip, off the paper,
+ *    tip the walk out from the middle of the fold finds to where the fold
+ *    lands it (`tip`), where it lands more than 1 mm clear of the paper that
+ *    stays still, where a reader sees it land (rule 4), or on a tip no U
+ *    fits, loops over the tip, off the paper,
  *    and runs back across it to the head: dotted where it runs behind the
  *    paper that stays still, solid past it (`tipLoopHiddenStretches`). Its
  *    side scored as a valley hook's is, its curl off the paper and then its
@@ -863,6 +874,19 @@ export function tipHookEnds(tip: PictureTip, side: Side): HookEnds | null {
   const width = dot([ends.tip[0] - ends.tail[0], ends.tip[1] - ends.tail[1]], along);
   if (width < NARROWEST_TIP_HOOK) return null;
   return stands ? { ...ends, standsOn: [at[0], at[1]] } : ends;
+}
+
+/**
+ * Whether the U stands on a tip either way round (rule 4, {@link tipHookEnds}):
+ * on whichever side it is laid, the tip's edges run straight as deep as the
+ * smallest print slides its ends, and leave it no narrower than
+ * {@link NARROWEST_TIP_HOOK}. What the corner that travels farthest is the
+ * arrow's tip by (`foldStepPicture.ts`): a corner whose edge runs nearly
+ * square to the walk — a long edge folded along a line a little off it — has
+ * no U standing on it, and keeps its edge hook.
+ */
+export function standsOnTip(tip: PictureTip): boolean {
+  return SIDES.every((side) => tipHookEnds(tip, side)?.standsOn !== undefined);
 }
 
 /**
