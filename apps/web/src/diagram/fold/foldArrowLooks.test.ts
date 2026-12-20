@@ -10,10 +10,12 @@ import {
 import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
 import type { DiagramAnnotationKind, KnownDiagramAnnotation } from '../document/diagramDocument';
 import {
+  cornerOf,
   edgeHookEnds,
   laidFoldArrows,
   markObstacle,
   mayHook,
+  setInEnds,
   sideScore,
   tipHookEnds,
   type PictureEdge,
@@ -29,6 +31,7 @@ const SQUARE: StepArrowPicture = {
   frame: { width: 1, height: 1 },
   onPaper: ([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1,
   front: true,
+  paperArea: 1,
 };
 
 let ids = 0;
@@ -52,31 +55,254 @@ const allArrows = (marks: readonly KnownDiagramAnnotation[], facts: Partial<Step
 /** A tail on an edge of the paper that moves (rule 1). */
 const ON_EDGE: StepFoldArrow['tail'] = { on: 'edge' };
 
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/**
+ * A tip of the paper that moves at `apex`, `degrees` wide, its middle the way `middle` (in degrees, y down), its
+ * sides `reach` long: the triangle a corner folded in is, as the picture shows it.
+ */
+function tip(apex: PicturePoint, middle: number, degrees: number, reach = 0.3): PicturePoint[] {
+  const side = (turn: number): PicturePoint => [
+    apex[0] + reach * Math.cos(radians(middle + turn)),
+    apex[1] + reach * Math.sin(radians(middle + turn)),
+  ];
+  return [apex, side(-degrees / 2), side(degrees / 2)];
+}
+
+/** Whether `point` is inside a convex ring or on its edge. */
+const inRing = (ring: readonly PicturePoint[], [u, v]: PicturePoint) => {
+  const crosses = ring.map(([ax, ay], k) => {
+    const [bx, by] = ring[(k + 1) % ring.length]!;
+    return (bx - ax) * (v - ay) - (by - ay) * (u - ax);
+  });
+  return crosses.every((cross) => cross >= -1e-12) || crosses.every((cross) => cross <= 1e-12);
+};
+
+/** A picture whose paper is `rings` alone, and the paper it draws `paperArea` (a fold's share of it, rule 1). */
+const paperOf = (rings: readonly (readonly PicturePoint[])[], paperArea = 1): StepArrowPicture => ({
+  ...SQUARE,
+  onPaper: (point) => rings.some((ring) => inRing(ring, point)),
+  paperArea,
+});
+
 describe('whether a valley arrow is hooked', () => {
-  const long = arrow('valley-arrow', [0.2, 0.5], [0.6, 0.5]);
-  const onEdge = { tail: ON_EDGE };
+  // A corner of the square's paper, the top right, folded in to land 0.3 along its middle.
+  const APEX: PicturePoint = [1, 0];
+  const corner = tip(APEX, 135, 90);
+  const folded = arrow('valley-arrow', APEX, [1 - 0.3 / Math.SQRT2, 0.3 / Math.SQRT2]);
+  const fromCorner = { tail: { on: 'corner' as const, flap: [corner] } };
+  /** An arrow from `APEX`, `off` degrees off the way `middle` (in degrees, y down), 0.3 long. */
+  const across = (middle: number, off = 0): KnownDiagramAnnotation =>
+    arrow('valley-arrow', APEX, [
+      APEX[0] + 0.3 * Math.cos(radians(middle + off)),
+      APEX[1] + 0.3 * Math.sin(radians(middle + off)),
+    ]);
 
-  it('hooks one long enough, its tail on an edge or at a corner of the paper that moves, in front, on no circled point', () => {
-    expect(mayHook(long, onEdge, [])).toBe(true);
-    expect(mayHook(long, { tail: { on: 'corner', flap: [] } }, [])).toBe(true);
+  it('loops from a tip folded straight across: at most 100°, the arrow along its middle, the paper that moves under 45% of the paper drawn, open page round it', () => {
+    expect(mayHook(folded, fromCorner, [], SQUARE)).toBe(true);
     // A circle 2 mm off its tail does not sit on it.
-    expect(mayHook(long, onEdge, [[0.2 - mm(2), 0.5]])).toBe(true);
+    expect(mayHook(folded, fromCorner, [[1 - mm(2), 0]], SQUARE)).toBe(true);
+    // A tip as sharp as a kite's, folded across.
+    const sharp = tip(APEX, 135, 30);
+    expect(
+      mayHook(across(135), { tail: { on: 'corner', flap: [sharp] } }, [], paperOf([sharp]))
+    ).toBe(true);
   });
 
-  it('draws a plain arc from a tail inside a face: a loop starts on an edge', () => {
-    expect(mayHook(long, {}, [])).toBe(false);
+  it('draws a plain arc from a corner wider than 100°', () => {
+    for (const [degrees, loops] of [
+      [95, true],
+      [110, false],
+    ] as const) {
+      const wide = tip(APEX, 180, degrees, 0.1);
+      expect(
+        mayHook(across(180), { tail: { on: 'corner', flap: [wide] } }, [], paperOf([wide]))
+      ).toBe(loops);
+    }
   });
 
-  it('draws a plain arc for a bare sheet’s fold in half or a squash, a short arrow, one from behind a flap and one from a circled point', () => {
-    expect(mayHook(long, { ...onEdge, plain: true }, [])).toBe(false);
-    expect(mayHook(arrow('valley-arrow', [0.2, 0.5], [0.2 + mm(4.9), 0.5]), onEdge, [])).toBe(
-      false
-    );
-    expect(mayHook(arrow('valley-arrow', [0.2, 0.5], [0.2 + mm(5.1), 0.5]), onEdge, [])).toBe(true);
-    expect(mayHook({ ...long, behind: { from: 1 } }, onEdge, [])).toBe(false);
+  it('draws a plain arc where the fold takes the tip off the middle of its angle, along one of its edges', () => {
+    const sharp = tip(APEX, 180, 60, 0.2);
+    const facts = { tail: { on: 'corner' as const, flap: [sharp] } };
+    for (const [off, loops] of [
+      [8, true],
+      [-8, true],
+      [12, false],
+      [-25, false],
+    ] as const) {
+      expect(mayHook(across(180, off), facts, [], paperOf([sharp]))).toBe(loops);
+    }
+  });
+
+  it('draws a plain arc where the paper that moves is 45% of the paper drawn or more: a fold in half', () => {
+    const area = 0.5 * 0.3 * 0.3;
+    for (const [share, loops] of [
+      [0.44, true],
+      [0.46, false],
+      [0.5, false],
+    ] as const) {
+      expect(mayHook(folded, fromCorner, [], { ...SQUARE, paperArea: area / share })).toBe(loops);
+    }
+    // Nothing known of the paper drawn: no loop.
+    expect(mayHook(folded, fromCorner, [], { ...SQUARE, paperArea: 0 })).toBe(false);
+  });
+
+  it('draws a plain arc from a corner the picture draws paper beyond, but not for a hair of a layer along an edge', () => {
+    // The same corner in the middle of the paper: paper all round it.
+    const middle: PicturePoint = [0.5, 0.5];
+    const buried = tip(middle, 135, 90);
+    const facts = { tail: { on: 'corner' as const, flap: [buried] } };
+    const run = arrow('valley-arrow', middle, [0.5 - 0.3 / Math.SQRT2, 0.5 + 0.3 / Math.SQRT2]);
+    expect(mayHook(run, facts, [], SQUARE)).toBe(false);
+    // The flap alone, drawn: open page round it.
+    expect(mayHook(run, facts, [], paperOf([buried]))).toBe(true);
+    // The flap alone, and a sliver of a lower layer out along its top edge.
+    const sliver: PicturePoint[] = [
+      [1, 0],
+      [0.7, 0],
+      [0.7, -mm(0.5)],
+      [1, -mm(0.5)],
+    ];
+    expect(mayHook(folded, fromCorner, [], paperOf([corner, sliver], 1))).toBe(true);
+  });
+
+  it('draws a plain arc from an edge or inside a face, and for a bare sheet’s fold in half, a squash or flaps that share a tip', () => {
+    expect(mayHook(folded, { tail: ON_EDGE }, [], SQUARE)).toBe(false);
+    expect(mayHook(folded, {}, [], SQUARE)).toBe(false);
+    expect(mayHook(folded, { ...fromCorner, plain: true }, [], SQUARE)).toBe(false);
+  });
+
+  it('draws a plain arc for a short arrow, one from behind a flap and one from a circled point', () => {
+    const short = (length: number) =>
+      arrow('valley-arrow', APEX, [1 - length / Math.SQRT2, length / Math.SQRT2]);
+    expect(mayHook(short(mm(4.9)), fromCorner, [], SQUARE)).toBe(false);
+    expect(mayHook(short(mm(5.1)), fromCorner, [], SQUARE)).toBe(true);
+    expect(mayHook({ ...folded, behind: { from: 1 } }, fromCorner, [], SQUARE)).toBe(false);
     // Only its tail counts: a tip that lands behind is still drawn hooked.
-    expect(mayHook({ ...long, behind: { to: 2 } }, onEdge, [])).toBe(true);
-    expect(mayHook(long, onEdge, [[0.2, 0.5 + mm(0.8)]])).toBe(false);
+    expect(mayHook({ ...folded, behind: { to: 2 } }, fromCorner, [], SQUARE)).toBe(true);
+    expect(mayHook(folded, fromCorner, [[1, mm(0.8)]], SQUARE)).toBe(false);
+  });
+});
+
+describe('a corner of the paper that moves', () => {
+  it('is the angle its stack makes there, its middle between its two edges', () => {
+    const corner = cornerOf([tip([0.5, 0.5], 90, 60)], [0.5, 0.5])!;
+    expect(corner.angle).toBeCloseTo(radians(60), 12);
+    expect(corner.middle[0]).toBeCloseTo(0, 12);
+    expect(corner.middle[1]).toBeCloseTo(1, 12);
+  });
+
+  // A stack right of the corner and below it: a right angle at (0.5, 0.5).
+  const right: PicturePoint[] = [
+    [0.5, 0.5],
+    [0.8, 0.5],
+    [0.5, 0.8],
+  ];
+
+  it('adds up stacks that meet there, its middle between the outermost edges', () => {
+    // Beside it, sharing the edge down from the corner, a stack 45° wide there.
+    const beside: PicturePoint[] = [
+      [0.5, 0.5],
+      [0.5, 0.8],
+      [0.35, 0.65],
+    ];
+    const corner = cornerOf([beside, right], [0.5, 0.5])!;
+    expect(corner.angle).toBeCloseTo(radians(135), 12);
+    // Between the right stack's top edge, along +x, and the other's edge down to the left.
+    expect(corner.middle[0]).toBeCloseTo(Math.cos(radians(67.5)), 12);
+    expect(corner.middle[1]).toBeCloseTo(Math.sin(radians(67.5)), 12);
+  });
+
+  it('is none where no stack has a corner there, or the paper runs straight through it', () => {
+    expect(cornerOf([tip([0.5, 0.5], 90, 60)], [0.4, 0.5])).toBeNull();
+    expect(cornerOf([], [0.5, 0.5])).toBeNull();
+    const left: PicturePoint[] = [
+      [0.5, 0.5],
+      [0.5, 0.8],
+      [0.2, 0.5],
+    ];
+    expect(cornerOf([left, right], [0.5, 0.5])).toBeNull();
+  });
+});
+
+describe('a plain arc’s ends, set in so both can be seen', () => {
+  const SET_IN = mm(3);
+  // The square's paper folded along its diagonal: the top-left half's corner, (0, 0), onto the bottom right.
+  const half: PicturePoint[] = [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+  ];
+  const diagonal = arrow('valley-arrow', [0, 0], [1, 1]);
+
+  it('sets its tail into the paper along the middle of its corner, and stops its head short of a corner it lands on', () => {
+    const { from, to } = setInEnds(diagonal, { on: 'corner', flap: [half] }, [], SQUARE.onPaper);
+    const along = SET_IN / Math.SQRT2;
+    expect(from[0]).toBeCloseTo(along, 12);
+    expect(from[1]).toBeCloseTo(along, 12);
+    expect(to[0]).toBeCloseTo(1 - along, 12);
+    expect(to[1]).toBeCloseTo(1 - along, 12);
+  });
+
+  it('sets a tail on an edge square in from it, and leaves one it knows no way in from', () => {
+    const fromEdge = arrow('valley-arrow', [0.5, 0], [0.5, 0.6]);
+    const inward: PicturePoint = [0, 1];
+    expect(setInEnds(fromEdge, { on: 'edge', inward }, [], SQUARE.onPaper).from).toEqual([
+      0.5,
+      SET_IN,
+    ]);
+    expect(setInEnds(fromEdge, { on: 'edge' }, [], SQUARE.onPaper)).toBe(fromEdge);
+    expect(setInEnds(fromEdge, undefined, [], SQUARE.onPaper)).toBe(fromEdge);
+  });
+
+  it('stops a head short of an edge it lands on, along the arrow', () => {
+    const toEdge = arrow('valley-arrow', [0.3, 0.5], [0.7, 1]);
+    const { to } = setInEnds(toEdge, undefined, [], SQUARE.onPaper);
+    const length = Math.hypot(0.4, 0.5);
+    expect(to[0]).toBeCloseTo(0.7 - (0.4 / length) * SET_IN, 12);
+    expect(to[1]).toBeCloseTo(1 - (0.5 / length) * SET_IN, 12);
+  });
+
+  it('leaves a head that lands inside the paper, even near an edge, or off it, on a circled point, or in a tuck’s pocket', () => {
+    for (const head of [
+      [0.5, 0.5],
+      [0.5, 1 - mm(1)],
+      [1.2, 0.5],
+    ] as PicturePoint[]) {
+      expect(
+        setInEnds(arrow('valley-arrow', [0.2, 0.5], head), undefined, [], SQUARE.onPaper).to
+      ).toEqual(head);
+    }
+    // A head that lands a hair inside an edge lands on it.
+    const nearly = setInEnds(
+      arrow('valley-arrow', [0.5, 0.5], [0.5, 1 - mm(0.3)]),
+      undefined,
+      [],
+      SQUARE.onPaper
+    );
+    expect(nearly.to[1]).toBeCloseTo(1 - mm(0.3) - SET_IN, 12);
+    expect(setInEnds(diagonal, undefined, [[1, 1]], SQUARE.onPaper).to).toEqual([1, 1]);
+    const pocket: [number, number][][] = [
+      [
+        [0.8, 0.8],
+        [1, 0.8],
+        [1, 1],
+      ],
+    ];
+    expect(setInEnds({ ...diagonal, pocket }, undefined, [], SQUARE.onPaper).to).toEqual([1, 1]);
+  });
+
+  it('leaves a circled tail on its point: the arrow joins the points the step names', () => {
+    expect(
+      setInEnds(diagonal, { on: 'corner', flap: [half] }, [[0, 0]], SQUARE.onPaper).from
+    ).toEqual([0, 0]);
+  });
+
+  it('sets each end in by a fifth of a short arrow at most', () => {
+    const length = mm(6);
+    const short = arrow('valley-arrow', [0, 0], [length / Math.SQRT2, length / Math.SQRT2]);
+    const { from } = setInEnds(short, { on: 'corner', flap: [half] }, [], SQUARE.onPaper);
+    expect(Math.hypot(from[0], from[1])).toBeCloseTo(length / 5, 12);
   });
 });
 
@@ -136,7 +362,23 @@ describe('the side a fold arrow is laid on', () => {
     const hook = { from: marks[0]!.from, to: marks[0]!.to, bend: ARROW_BEND, hook: true };
     expect(sideScore(hook, 1, SQUARE, [])).toMatchObject({ loop: 1, clear: 0 });
     expect(sideScore(hook, -1, SQUARE, [])).toMatchObject({ loop: 0, clear: 1 });
-    const [laid] = laidFoldArrows(marks, allArrows(marks, { tail: ON_EDGE }), SQUARE);
+    // From a sharp tip lying along that edge, with open page just round it — the picture, for the test, drawing
+    // no paper within 1.1 mm of the tip but its own — and paper beyond that, where the other side's loop runs.
+    const flap: PicturePoint[] = [
+      [0.6, 0.996],
+      [0.3, 0.99],
+      [0.3, 1],
+    ];
+    const notched: StepArrowPicture = {
+      ...SQUARE,
+      onPaper: (point) =>
+        inRing(flap, point) || (SQUARE.onPaper(point) && distance(point, flap[0]!) > mm(1.1)),
+    };
+    const [laid] = laidFoldArrows(
+      marks,
+      allArrows(marks, { tail: { on: 'corner', flap: [flap] } }),
+      notched
+    );
     expect(laid).toMatchObject({ hook: true });
     expect(laid!.bend).toBeGreaterThan(0);
   });
@@ -145,20 +387,30 @@ describe('the side a fold arrow is laid on', () => {
     // From a corner at the picture's middle, up the page; paper that moves laid, for the test, a millimetre to the
     // tail's left and behind it, where the loop on the left of its travel curls.
     const from: PicturePoint = [0.5, 0.5];
-    const flap: PicturePoint[][] = [
-      [
-        [0.5 - mm(1), 0.5],
-        [0.5 - mm(1), 0.6],
-        [0.4, 0.6],
-        [0.4, 0.5],
-      ],
+    const behind: PicturePoint[] = [
+      [0.5 - mm(1), 0.5],
+      [0.5 - mm(1), 0.6],
+      [0.4, 0.6],
+      [0.4, 0.5],
     ];
-    const hook = { from, to: [0.5, 0.1] as PicturePoint, bend: ARROW_BEND, hook: true, flap };
+    const hook = {
+      from,
+      to: [0.5, 0.1] as PicturePoint,
+      bend: ARROW_BEND,
+      hook: true,
+      flap: [behind],
+    };
     // Running up the page, its left is the left of the page: there its loop runs over the flap.
     expect(sideScore(hook, 1, SQUARE, []).loop).toBe(-1);
     expect(sideScore(hook, -1, SQUARE, []).loop).toBe(0);
+    // The tail a sharp tip of that paper, pointing down the page, the paper drawn that paper alone.
+    const sharp: PicturePoint[] = [from, [0.49, 0.2], [0.51, 0.2]];
     const marks = [arrow('valley-arrow', from, [0.5, 0.1])];
-    const [laid] = laidFoldArrows(marks, [{ index: 0, tail: { on: 'corner', flap } }], SQUARE);
+    const [laid] = laidFoldArrows(
+      marks,
+      [{ index: 0, tail: { on: 'corner', flap: [sharp, behind] } }],
+      paperOf([sharp, behind])
+    );
     expect(laid).toMatchObject({ hook: true });
     expect(laid!.bend).toBeLessThan(0);
   });
@@ -204,18 +456,36 @@ describe('the side a fold arrow is laid on', () => {
 });
 
 describe('a step’s fold arrows laid together', () => {
-  it('hooks each valley arrow from an edge, its bend’s sign the side it loops to, and leaves one from inside a face an arc', () => {
-    const marks = [arrow('valley-arrow', [0.3, 0.3], [0.5, 0.7])];
-    const [laid] = laidFoldArrows(marks, allArrows(marks, { tail: ON_EDGE }), SQUARE);
-    expect(laid).toMatchObject({
-      kind: 'valley-arrow',
-      hook: true,
-      from: [0.3, 0.3],
-      to: [0.5, 0.7],
-    });
+  it('hooks a valley arrow from a tip folded across, its bend’s sign the side it loops to, its tail kept on the tip', () => {
+    // The square's top-right corner folded in along the middle of its angle.
+    const marks = [arrow('valley-arrow', [1, 0], [0.7, 0.3])];
+    const facts = { tail: { on: 'corner' as const, flap: [tip([1, 0], 135, 90)] } };
+    const [laid] = laidFoldArrows(marks, allArrows(marks, facts), SQUARE);
+    expect(laid).toMatchObject({ kind: 'valley-arrow', hook: true, from: [1, 0], to: [0.7, 0.3] });
     expect(Math.abs(laid!.bend!)).toBeCloseTo(ARROW_BEND, 12);
-    const [arc] = laidFoldArrows(marks, allArrows(marks), SQUARE);
-    expect(arc!.hook).toBeUndefined();
+  });
+
+  it('draws one from an edge or inside a face as a plain arc, its ends set in, and leaves a mountain arrow’s ends', () => {
+    // From the top edge to the bottom one.
+    const valley = arrow('valley-arrow', [0.3, 0], [0.5, 1]);
+    const [fromEdge] = laidFoldArrows(
+      [valley],
+      allArrows([valley], { tail: { on: 'edge', inward: [0, 1] } }),
+      SQUARE
+    );
+    expect(fromEdge!.hook).toBeUndefined();
+    expect(fromEdge!.from).toEqual([0.3, mm(3)]);
+    expect(distance(fromEdge!.to, [0.5, 1])).toBeCloseTo(mm(3), 12);
+    const [inside] = laidFoldArrows([valley], allArrows([valley]), SQUARE);
+    expect(inside!.hook).toBeUndefined();
+    expect(inside!.from).toEqual([0.3, 0]);
+    const mountain = arrow('mountain-arrow', [0.3, 0], [0.5, 1]);
+    const [laid] = laidFoldArrows(
+      [mountain],
+      allArrows([mountain], { tail: { on: 'edge', inward: [0, 1] } }),
+      SQUARE
+    );
+    expect([laid!.from, laid!.to]).toEqual([mountain.from, mountain.to]);
   });
 
   it('leaves every other mark as it was, and a lone mountain arc on its side', () => {

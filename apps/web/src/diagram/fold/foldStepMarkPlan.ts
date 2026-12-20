@@ -231,12 +231,15 @@ export interface FoldMovingPaper {
 /**
  * Where a fold arrow starts, as one side sees the paper that moves: whether
  * the grip it is drawn from lies on an edge of that paper as drawn
- * ({@link tailOnEdge}), and — for a plain fold or a squash — the corner of
- * that paper that travels farthest, where one is clear
- * ({@link farthestCorner}), which the arrow then runs from.
+ * ({@link tailOnEdge}), and the way square in from that edge, into its
+ * paper, a unit vector (`inward`, where a plain arc's tail is set in to); and
+ * — for a plain fold or a squash — the corner of that paper that travels
+ * farthest, where one is clear ({@link farthestCorner}), which the arrow then
+ * runs from.
  */
 export interface FoldArrowTail {
   onEdge?: true;
+  inward?: Point;
   corner?: FoldFarthestCorner;
 }
 
@@ -643,10 +646,10 @@ function withArrowTails(
     for (const side of SEEN_FROM) {
       const corner =
         far && by ? farthestCorner(placed, grip, by, side, { scene: parent, moves }, states) : null;
-      const onEdge = tailOnEdge(parent, moves, side, grip.at);
-      if (corner || onEdge) {
+      const inward = tailOnEdge(parent, moves, side, grip.at);
+      if (corner || inward) {
         tails[side] = {
-          ...(onEdge ? { onEdge: true as const } : {}),
+          ...(inward ? { onEdge: true as const, inward } : {}),
           ...(corner ? { corner } : {}),
         };
       }
@@ -861,15 +864,40 @@ function paperThatMoves(
  * sees it, as the picture draws it: an edge of the face on top there that
  * moves — the paper's own edge, which may lie over other paper, or a fold's,
  * where the layer turns under — within {@link ON_AN_EDGE}. Never a crease
- * across the face: a loop does not start there.
+ * across the face. Where it does, the way square in from that edge into the
+ * face, toward the middle of its stack there, a unit vector — at a corner of
+ * the face, between its two edges — and null where it does not.
  */
-function tailOnEdge(scene: FoldScene, moves: MovesAt, side: 'front' | 'back', at: Point): boolean {
-  return seenStacks(scene, side).some(({ polygon, face }) => {
-    if (!insideConvex(polygon, at, ON_AN_EDGE) || !moves(face, at)) return false;
-    return (scene.faces[face]?.edges ?? []).some(
+function tailOnEdge(
+  scene: FoldScene,
+  moves: MovesAt,
+  side: 'front' | 'back',
+  at: Point
+): Point | null {
+  for (const { polygon, face } of seenStacks(scene, side)) {
+    if (!insideConvex(polygon, at, ON_AN_EDGE) || !moves(face, at)) continue;
+    const edges = (scene.faces[face]?.edges ?? []).filter(
       (edge) => edge.kind !== 'flat' && distanceToSegment(at, edge.from, edge.to) <= ON_AN_EDGE
     );
-  });
+    if (edges.length === 0) continue;
+    const middle = {
+      x: polygon.reduce((sum, { x }) => sum + x, 0) / polygon.length,
+      y: polygon.reduce((sum, { y }) => sum + y, 0) / polygon.length,
+    };
+    // Each edge's normal toward the stack's middle, added up.
+    const inward = edges.reduce(
+      (sum, edge) => {
+        const way = unit(sub(edge.to, edge.from));
+        if (!way) return sum;
+        const normal = { x: -way.y, y: way.x };
+        const toward = Math.sign(dot(normal, sub(middle, edge.from))) || 1;
+        return { x: sum.x + normal.x * toward, y: sum.y + normal.y * toward };
+      },
+      { x: 0, y: 0 }
+    );
+    return unit(inward) ?? unit(sub(middle, at)) ?? { x: 0, y: 0 };
+  }
+  return null;
 }
 
 function distanceToSegment(p: Point, a: Point, b: Point): number {
