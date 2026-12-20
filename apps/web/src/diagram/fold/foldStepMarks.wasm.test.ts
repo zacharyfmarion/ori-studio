@@ -1064,12 +1064,15 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(low.arrows).toHaveLength(1);
     // Stored as the edge hook is, its head behind the paper it goes under.
     expect(u).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
-    // Level, as deep under the top — (0.5, 0) in the picture — as sets its ends 4 mm apart: its tail on one roof
-    // edge, its tip 0.7 mm inside the other.
+    // Standing on the top — (0.5, 0) in the picture — level at its print depth under it, where its arch rises
+    // above the top as far as its ends lie apart: its tail on one roof edge, its tip 0.7 mm inside the other.
     const mm = mmInPictureUnits;
+    expect(apart(u!.standsOn!, onSquare(0.5, 1))).toBeLessThan(1e-9);
+    const depth = (7.35 + 0.7 * Math.SQRT2) / 3;
     expect(u!.to[1]).toBeCloseTo(u!.from[1], 9);
-    expect(Math.abs(u!.to[0] - u!.from[0])).toBeCloseTo(mm(4), 9);
-    expect(u!.from[1] - onSquare(0.5, 1)[1]).toBeCloseTo(mm((4 + 0.7 * Math.SQRT2) / 2), 9);
+    expect(Math.abs(u!.to[0] - u!.from[0])).toBeCloseTo(mm(2 * depth - 0.7 * Math.SQRT2), 9);
+    expect(Math.abs(u!.to[0] - u!.from[0])).toBeCloseTo(mm(7.35 - depth), 9);
+    expect(u!.from[1] - onSquare(0.5, 1)[1]).toBeCloseTo(mm(depth), 9);
     const offRoof = ([x, y]: readonly [number, number]) =>
       [Math.abs(x + y - 0.5), Math.abs(x - y - 0.5)].map((off) => off / Math.SQRT2);
     const [tailOff, tipOff] = [offRoof(u!.from), offRoof(u!.to)];

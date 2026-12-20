@@ -806,6 +806,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     back,
     constantHead,
     hook,
+    standsOn,
     look,
     width,
     tail,
@@ -857,6 +858,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(constantHead ? { constantHead } : {}),
     // Only when set: a fold arrow drawn before the choice is written as it was, and draws as it did.
     ...(hook ? { hook } : {}),
+    // Only when set: a U laid before it is written as it was, and draws between its ends as it did.
+    ...(standsOn !== undefined ? { standsOn: [standsOn[0], standsOn[1]] } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
     ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
@@ -2116,7 +2119,15 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
   const fields = (...more: string[]) => new Set([...base, ...more]);
   return {
     'valley-arrow': fields('bend', 'path', 'behind', 'behindLook', 'constantHead', 'hook'),
-    'mountain-arrow': fields('bend', 'path', 'behind', 'behindLook', 'constantHead', 'hook'),
+    'mountain-arrow': fields(
+      'bend',
+      'path',
+      'behind',
+      'behindLook',
+      'constantHead',
+      'hook',
+      'standsOn'
+    ),
     'fold-unfold-arrow': fields('bend', 'path', 'behind', 'behindLook', 'back', 'constantHead'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
@@ -2228,6 +2239,12 @@ function readAnnotationOfKind(
   if (behindLook === null || behindLook === NEWER) return behindLook;
   const hook = readHook(entry.hook);
   if (hook === null || hook === NEWER) return hook;
+  // The tip a mountain fold's U stands on: only that kind's fields name it, and
+  // only its U stands on one — no build of this one writes it beside anything else.
+  const standsOn =
+    entry.standsOn === undefined ? undefined : readAnnotationPoint(entry.standsOn, reach);
+  if (standsOn === null || standsOn === NEWER) return standsOn;
+  if (standsOn && hook !== true) return NEWER;
   const annotation: KnownDiagramAnnotation = {
     id,
     kind,
@@ -2237,6 +2254,7 @@ function readAnnotationOfKind(
     ...(behindLook ? { behindLook } : {}),
     ...(constantHead ? { constantHead: true } : {}),
     ...(hook ? { hook } : {}),
+    ...(standsOn ? { standsOn } : {}),
   };
   switch (kind) {
     case 'valley-arrow':

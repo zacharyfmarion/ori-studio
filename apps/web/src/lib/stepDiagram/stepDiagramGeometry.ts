@@ -1197,13 +1197,15 @@ export type PathArrowFold = 'valley' | 'mountain' | 'fold-unfold';
  * primitives' space, the side it loops to — +1 to the left of its travel
  * there, counterclockwise with y up, which is the left as the page shows it
  * under a projector that is not mirrored — and its look, a valley fold's loop
- * at its tail or a mountain fold's U round the paper's edge.
+ * at its tail or a mountain fold's U round the paper's edge; for a U standing
+ * on a tip, the tip and the ink of the smallest print (`HookStand`).
  */
 export interface PathArrowHook {
   from: SheetPoint;
   to: SheetPoint;
   side: HookSide;
   look: HookLook;
+  stand?: { at: SheetPoint; deepestInk: number };
 }
 
 /**
@@ -1227,7 +1229,8 @@ export function pathArrowPath(
     at(hook.to),
     hook.side === 1 ? -1 : 1,
     hook.look,
-    project.ink / project.scale
+    project.ink / project.scale,
+    hook.stand && { at: at(hook.stand.at), deepestInk: hook.stand.deepestInk }
   );
   if (!cubics) return primitive.path;
   const point = ({ x, y }: SvgPoint): SheetPoint => [x, y];

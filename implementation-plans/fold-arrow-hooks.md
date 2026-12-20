@@ -165,19 +165,42 @@ rule below disagrees with one above, this one holds.
     external corpus it splits cleanly: eight tips at 0.71 to 3.4 stand the U,
     sixteen at 0.07 to 0.5 keep the loop, none between, so 0.6 has needed no
     tuning yet.
-  - The U on the tip is the edge U as stored (`hook: true`, so Annotate, the
-    file and the Shape row need nothing new) and as drawn: its tail on one
-    edge beside the tip, its tip 0.7 mm inside the other so its head goes
-    under it, Hidden on a front view. Its chord runs square to the walk, as
-    deep under the tip as sets its ends the U's width (4 mm) apart, but no
-    deeper than keeps its far turn 3 mm past the tip, nor than the edges run.
-    It keeps the side it was laid with; it stands either way round. A tip too
-    narrow for a U 2 mm wide there (under about 35°) keeps the loop; none in
-    the corpus is. Its height is the edge U's, a print size, while its width
-    is a share of the picture (the sizes above are for a picture 50 mm
-    across): on the corpus pages its feet are 1.7 to 2.6 mm apart and its far
-    turn 3.4 to 5.9 mm past the tip, taller for its width than the owner's
-    sketch, where the arch rises about as far as the feet are apart.
+  - The U on the tip is the edge U (`hook: true`) standing on the tip: its
+    tail on one edge beside the tip, its tip 0.7 mm inside the other so its
+    head goes under it, Hidden on a front view. Its chord runs square to the
+    walk. It keeps the side it was laid with; it stands either way round. A
+    tip too narrow for a U 2 mm wide there (under about 35°) keeps the loop;
+    none in the corpus is.
+  - As first built it was laid 4 mm wide at the 50 mm frame and drawn as the
+    edge U is, its height a print size while its width was a share of the
+    picture: on the corpus pages its feet were 1.7 to 2.6 mm apart and its
+    far turn 3.4 to 5.9 mm past the tip, taller for its width than the
+    owner's sketch, where the arch rises about as far as the feet are apart.
+  - As built now, at its print size (owner, 2026-12-20): the U keeps the tip
+    (`standsOn`, picture units; `from` and `to` stay its ends as the canvas
+    draws them). Every drawing slides its ends along the lines from the tip
+    through them to its print depth, where the arch rises above the tip as
+    far as the ends lie apart: a right-angled tip's 2.78 mm deep, its ends
+    4.57 mm apart. That counts the 0.7 mm its head sits inside its edge,
+    which the sketch's c = R / (1 + 2·tan(θ/2)) leaves out (2.45 mm deep,
+    4.9 mm apart, the head then on the edge). Its far turn stays at least
+    3 mm past the tip (a 45° tip stands 4.35 mm deep). The import lays the
+    ends at that depth on the frame, so the canvas draws them where they
+    are, and a page at any size draws the same U. It stands on the tip only
+    where both edges run straight as deep as a picture printed at a third of
+    the frame slides the ends (`SMALLEST_PRINTED_PICTURE`), and no drawing
+    slides them deeper; elsewhere it is laid as before, 4 mm wide, and drawn
+    between its ends. Its stretch behind and the faces its head goes under
+    are read along the U as each drawing draws it.
+  - Editing it in Annotate: moving either end (a drag, a nudge, a snap)
+    makes it a plain U between the ends the canvas showed. Moving, turning,
+    flipping or mirroring it, a picture's carry and a step view's copy take
+    the tip along, the ends put back at the print depth about it after a
+    move that scales the picture; a carry that does not keep the U and its
+    tip one shape (a spread) or takes the tip out of reach leaves a plain U.
+    Arc drops the tip with the hook; Edit Path keeps it beside the path, so
+    Reset Shape stands the U on it again. The file writes it only when set,
+    on a mountain arrow's U; anywhere else it reads as a newer build's.
 - **A mountain fold of an edge** keeps the U round the free edge, where its
   middle runs about square to the fold line, the way the paper moves. Where it
   would run well off that (an edge at 45° to the fold), the U leans the way
@@ -230,4 +253,5 @@ Round 2:
 - [x] Mountain folds across the model: the U on the tip
 - [x] Behind counts only paper that stays still (engine grip and import grips)
 - [x] Turned repeats keep their turn
+- [x] The U on a tip at its print size: the tip kept (`standsOn`), Annotate and the file
 - [ ] Before/after diagrams over the external corpus (round 2)

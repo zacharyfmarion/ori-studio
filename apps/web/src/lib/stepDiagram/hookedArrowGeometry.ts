@@ -1,7 +1,8 @@
 /**
  * The hooked fold arrows' curves, worked out from an arrow's two ends and the
- * side it loops to. Nothing else is stored, so dragging either end redraws the
- * whole curve, as dragging an arc's end does.
+ * side it loops to — and for a U standing on a tip, the tip. Nothing else is
+ * stored, so dragging either end redraws the whole curve, as dragging an arc's
+ * end does.
  *
  * - **A valley fold's hook** ({@link valleyHookCubic}): one cubic from the tail
  *   to the tip. It leaves the tail pointing back, away from the tip, turned a
@@ -17,6 +18,14 @@
  *   the tip, tucked just under the edge, so the paper in front can hide the
  *   head's point. Its width is the chord; it reaches
  *   {@link EDGE_HOOK_REACH_MM} out to its side.
+ * - **A mountain fold's U standing on a tip** ({@link standingHookEnds}): the
+ *   same U, its tail on one edge beside a tip of the paper and its tip just
+ *   under the other, drawn at its print size wherever it is drawn (owner,
+ *   2026-12-20): its ends slide along the lines from the tip through them, to
+ *   the depth under the tip where the arch rises above the tip as far as the
+ *   ends lie apart — a right-angled tip's about 2.8 mm deep, its ends about
+ *   4.6 mm apart — its far turn at least {@link HOOK_PAST_THE_PAPER_MM} past
+ *   the tip, and no deeper than at the smallest print ({@link HookStand}).
  * - **A mountain fold's tip loop** ({@link tipLoopCubics}): two cubics from a
  *   tip of the paper, the tail, to where the fold lands it. The line rises
  *   just past the tip, turned a little away from its side as the valley
@@ -67,6 +76,13 @@ const TIP_HANDLE = { backMm: 2.18, outMm: 2.0, outOfLength: 0.44 } as const;
  * 0.85 mm inside it.
  */
 export const EDGE_HOOK_REACH_MM = 7.35;
+
+/**
+ * How far past the paper's edge, or past the tip it stands on, a mountain
+ * fold's U turns at least, mm: one laid deep inside the paper still reaches
+ * out past it.
+ */
+export const HOOK_PAST_THE_PAPER_MM = 3;
 
 /**
  * The edge hook's corners, mm: how far its first handle swings back past the
@@ -176,6 +192,60 @@ export function edgeHookCubics(
 }
 
 /**
+ * What a mountain fold's U standing on a tip stands on: the tip, in the units
+ * its ends are in, and the caller's units to one ink at the smallest a page
+ * prints its picture, past which its ends slide no deeper — as deep as the
+ * tip's edges were found to run straight.
+ */
+export interface HookStand {
+  at: SvgPoint;
+  deepestInk: number;
+}
+
+/**
+ * A U standing on a tip, its ends at `ink`: each slid along the line from the
+ * tip through it — the tail's along its edge, the tip's along the line just
+ * inside the other edge — to the depth under the tip where the U's arch rises
+ * above the tip as far as its ends lie apart, but never so deep that its far
+ * turn is less than {@link HOOK_PAST_THE_PAPER_MM} past the tip, nor deeper
+ * than at the stand's deepest ink. Slid toward the tip or away from it, its
+ * chord keeps its way, square to the walk out to the tip, and each end its
+ * share of its depth inside its edge: a U laid at its print depth on the
+ * canvas is drawn the same in print at any size. Its ends as they are where it
+ * does not stand on the tip: where the tip is not out on its side of the
+ * chord, between its ends — flipped to the other side, say.
+ */
+export function standingHookEnds(
+  from: SvgPoint,
+  to: SvgPoint,
+  side: HookSide,
+  stand: HookStand,
+  ink: number
+): { from: SvgPoint; to: SvgPoint } {
+  const frame = hookFrame(from, to, side, Math.min(ink, stand.deepestInk));
+  if (!frame) return { from, to };
+  const { along, out, length, mm } = frame;
+  const { at } = stand;
+  // How far the tip stands out from the chord on its side, and where along the chord each end lies from it.
+  const depth = (at.x - from.x) * out.x + (at.y - from.y) * out.y;
+  const tailAlong = (from.x - at.x) * along.x + (from.y - at.y) * along.y;
+  const tipAlong = (to.x - at.x) * along.x + (to.y - at.y) * along.y;
+  if (!(depth > 0 && tailAlong < 0 && tipAlong > 0)) return { from, to };
+  // The arch's top is its reach above the chord: the reach less the depth is
+  // how far it rises above the tip, which the ends' spread times the depth is.
+  const printDepth = Math.min(
+    EDGE_HOOK_REACH_MM / (1 + length / depth),
+    EDGE_HOOK_REACH_MM - HOOK_PAST_THE_PAPER_MM
+  );
+  const by = (printDepth * mm) / depth;
+  const slid = (point: SvgPoint): SvgPoint => ({
+    x: at.x + (point.x - at.x) * by,
+    y: at.y + (point.y - at.y) * by,
+  });
+  return { from: slid(from), to: slid(to) };
+}
+
+/**
  * A mountain fold's tip loop from `from`, the tip of the paper, to `to`,
  * where the fold lands it, curling to `side`: two cubics, the curl over the
  * tip and the body on to the head, in the units `from` and `to` are in. Null
@@ -230,17 +300,22 @@ export type HookLook = 'loop' | 'edge' | 'tip';
 
 /**
  * A hooked arrow from `from` to `to` drawn as `look`, looping to `side`: its
- * cubics, tail first, in the units `from` and `to` are in. Null when its ends
- * meet.
+ * cubics, tail first, in the units `from` and `to` are in — a U standing on
+ * the tip `stand` says between its ends slid to their print depth
+ * ({@link standingHookEnds}). Null when its ends meet.
  */
 export function hookCubics(
   from: SvgPoint,
   to: SvgPoint,
   side: HookSide,
   look: HookLook,
-  ink: number
+  ink: number,
+  stand?: HookStand
 ): readonly HookCubic[] | null {
-  if (look === 'edge') return edgeHookCubics(from, to, side, ink);
+  if (look === 'edge') {
+    const ends = stand ? standingHookEnds(from, to, side, stand, ink) : { from, to };
+    return edgeHookCubics(ends.from, ends.to, side, ink);
+  }
   if (look === 'tip') return tipLoopCubics(from, to, side, ink);
   const loop = valleyHookCubic(from, to, side, ink);
   return loop && [loop];

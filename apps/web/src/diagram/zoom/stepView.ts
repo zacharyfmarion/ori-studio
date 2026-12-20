@@ -203,6 +203,8 @@ function marksNear(
 function markExtent(mark: KnownDiagramAnnotation): [number, number, number, number] {
   const points: PicturePoint[] = [mark.from, mark.to];
   if (mark.other) points.push(mark.other);
+  // The tip a U stands on, which its far turn stands out past.
+  if (mark.standsOn) points.push(mark.standsOn);
   // A shade's corners.
   for (const corner of mark.points ?? []) points.push(corner);
   for (const node of [...(mark.path ?? []), ...(mark.back ?? [])]) {

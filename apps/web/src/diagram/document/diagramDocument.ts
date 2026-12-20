@@ -1437,6 +1437,21 @@ export interface KnownDiagramAnnotation {
    */
   hook?: DiagramFoldArrowHook;
   /**
+   * The tip of the paper a mountain fold's U stands on (`hook: true`), in
+   * picture units: a tip the fold takes across the model, its tail on one
+   * edge beside it and its tip just under the other. With it, the U is drawn
+   * at its print size wherever it is drawn: its ends slide along the lines
+   * from this tip through `from` and `to`, which are its ends as the canvas
+   * draws them, to where its arch rises above the tip as far as they lie
+   * apart (`standingHookEnds`). Laid by the Fold import only where the tip's
+   * edges run straight as deep as the smallest print needs. Moving either end
+   * drops it, the arrow a plain U between the ends the canvas showed; moving,
+   * turning or mirroring the whole arrow takes it along; Arc drops it with the
+   * hook. Unsaid, a U is drawn between its ends as they are, as every U was
+   * before it.
+   */
+  standsOn?: [number, number];
+  /**
    * A fold arrow shaped by hand (Edit Path): its nodes, tail first, at least
    * two, the first at `from` and the last at `to`. Written only once an arrow
    * is reshaped; an arrow that never was keeps its exact arc (`bend`). A

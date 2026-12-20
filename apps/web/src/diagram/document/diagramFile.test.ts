@@ -2849,6 +2849,37 @@ describe('annotations in the file', () => {
       const { hook: _unsaid, ...arc } = hooked[0]!;
       expect(withAnnotations([{ ...hooked[0], hook: false }])).toEqual([arc]);
     });
+
+    it('round-trips the tip a mountain fold’s U stands on, and leaves it unsaid on one laid before it', () => {
+      const standing = [{ ...hooked[1], standsOn: [0.4, 0.3] }];
+      expect(withAnnotations(standing)).toEqual(standing);
+      expect(roundTrip(standing)).toEqual(standing);
+      // A U written before it, read and written again, stands between its ends as it did.
+      const written = roundTrip([hooked[1]]);
+      expect(written).toEqual([hooked[1]]);
+      expect(Object.hasOwn(written[0]!, 'standsOn')).toBe(false);
+      // Beside a path shaped by hand, so Reset Shape stands it on the tip again.
+      const path = [
+        { at: [0.2, 0.5], out: [0.3, 0.2] },
+        { at: [0.6, 0.45], in: [0.5, 0.2] },
+      ];
+      const shaped = [{ ...standing[0], path }];
+      expect(roundTrip(shaped)).toEqual(shaped);
+    });
+
+    it('carries a tip beside anything but a mountain fold’s U as a newer build writes it, and drops a damaged one', () => {
+      const newer = [
+        { ...hooked[0], id: 'n-6', standsOn: [0.4, 0.3] },
+        { ...hooked[1], id: 'n-7', hook: 'tip', standsOn: [0.4, 0.3] },
+        { id: 'n-8', kind: 'mountain-arrow', ...ends, bend: -0.13, standsOn: [0.4, 0.3] },
+        { ...hooked[1], id: 'n-9', standsOn: [40, 0.3] },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+      expect(withAnnotations([{ ...hooked[1], standsOn: 'the top' }])).toEqual([]);
+      expect(withAnnotations([{ ...hooked[1], standsOn: [0.4] }])).toEqual([]);
+    });
   });
 
   describe('a fold arrow whose stretches behind a flap are hidden', () => {

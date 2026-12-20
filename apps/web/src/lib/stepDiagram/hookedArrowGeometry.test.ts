@@ -4,8 +4,10 @@ import {
   EDGE_HOOK_REACH_MM,
   edgeHookCubics,
   HOOK_INK_MM,
+  HOOK_PAST_THE_PAPER_MM,
   hookCubics,
   hookSideOf,
+  standingHookEnds,
   TIP_LOOP,
   tipLoopCubics,
   valleyHookCubic,
@@ -148,6 +150,93 @@ describe('edgeHookCubics', () => {
 
   it('is none when its ends meet', () => {
     expect(edgeHookCubics({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
+  });
+});
+
+describe('standingHookEnds', () => {
+  // A right-angled tip at the origin, the walk out to it up the page, its edges running down from it at 45°.
+  const tip: SvgPoint = { x: 0, y: 0 };
+  const stand = { at: tip, deepestInk: 3 * INK };
+  const inset = 0.7 * Math.SQRT2;
+  /** A U's ends `depthMm` under the tip: its tail on the left edge, its tip 0.7 mm inside the right one. */
+  const under = (depthMm: number, mm = MM) => ({
+    from: { x: -depthMm * mm, y: depthMm * mm },
+    to: { x: (depthMm - inset) * mm, y: depthMm * mm },
+  });
+  // Where the arch rises above the tip as far as the ends lie apart: reach − d = 2d − inset.
+  const printDepth = (EDGE_HOOK_REACH_MM + inset) / 3;
+  const expectAt = (
+    ends: { from: SvgPoint; to: SvgPoint },
+    want: { from: SvgPoint; to: SvgPoint }
+  ) => {
+    for (const end of ['from', 'to'] as const) {
+      expect(ends[end].x).toBeCloseTo(want[end].x, 12);
+      expect(ends[end].y).toBeCloseTo(want[end].y, 12);
+    }
+  };
+
+  it('leaves ends laid at their print depth where they are, at the ink they were laid at', () => {
+    const { from, to } = under(printDepth);
+    expectAt(standingHookEnds(from, to, 1, stand, INK), { from, to });
+  });
+
+  it('slides them out from the tip on a smaller print, so the U is drawn there at its print size', () => {
+    const { from, to } = under(printDepth);
+    // A picture printed at half its size: twice as many of its units to an ink and to a millimetre.
+    const ends = standingHookEnds(from, to, 1, stand, 2 * INK);
+    expectAt(ends, under(printDepth, 2 * MM));
+    // Its arch rises above the tip as far as its ends lie apart, in print millimetres.
+    const [up] = edgeHookCubics(ends.from, ends.to, 1, 2 * INK)!;
+    const rise = -up[3].y / (2 * MM);
+    expect(rise).toBeCloseTo((ends.to.x - ends.from.x) / (2 * MM), 9);
+    expect(rise).toBeCloseTo(4.57, 2);
+    // Its ends written twice as far from the tip are drawn where they were laid: the depth is the U's own.
+    const twice = (point: SvgPoint) => ({ x: 2 * point.x, y: 2 * point.y });
+    expectAt(standingHookEnds(twice(from), twice(to), 1, stand, INK), { from, to });
+  });
+
+  it('stands no deeper than keeps its far turn 3 mm past the tip, nor than at the smallest print', () => {
+    // A tip 45° wide: the arch as high as the ends are apart would stand it about 4.44 mm deep, past its reach
+    // less 3 mm.
+    const half = Math.tan(Math.PI / 8);
+    const set = 0.7 / Math.cos(Math.PI / 8);
+    const sharp = (depthMm: number, mm = MM) => ({
+      from: { x: -depthMm * half * mm, y: depthMm * mm },
+      to: { x: (depthMm * half - set) * mm, y: depthMm * mm },
+    });
+    const deepest = EDGE_HOOK_REACH_MM - HOOK_PAST_THE_PAPER_MM;
+    const { from: tail, to: head } = sharp(deepest);
+    expectAt(standingHookEnds(tail, head, 1, stand, INK), sharp(deepest));
+    const ends = standingHookEnds(tail, head, 1, stand, 2 * INK);
+    expectAt(ends, sharp(deepest, 2 * MM));
+    const [up] = edgeHookCubics(ends.from, ends.to, 1, 2 * INK)!;
+    expect(-up[3].y / (2 * MM)).toBeCloseTo(HOOK_PAST_THE_PAPER_MM, 9);
+    // Printed at a fifth of its size, its ends slide out only as far as at a third: the stand's deepest ink.
+    const { from, to } = under(printDepth);
+    expectAt(standingHookEnds(from, to, 1, stand, 5 * INK), under(printDepth, 3 * MM));
+  });
+
+  it('leaves its ends as they are where the tip is not out on its side, between them', () => {
+    const { from, to } = under(printDepth);
+    // Flipped to the other side, the U loops away from the tip.
+    expect(standingHookEnds(from, to, -1, stand, 2 * INK)).toEqual({ from, to });
+    // A tip past either end of the chord.
+    const aside = { ...stand, at: { x: 10 * MM, y: 0 } };
+    expect(standingHookEnds(from, to, 1, aside, 2 * INK)).toEqual({ from, to });
+    // Ends that meet.
+    expect(standingHookEnds(from, from, 1, stand, 2 * INK)).toEqual({ from, to: from });
+  });
+
+  it('is where a U standing on a tip is drawn, and only a U', () => {
+    const { from, to } = under(printDepth);
+    const slid = standingHookEnds(from, to, 1, stand, 2 * INK);
+    expect(hookCubics(from, to, 1, 'edge', 2 * INK, stand)).toEqual(
+      edgeHookCubics(slid.from, slid.to, 1, 2 * INK)
+    );
+    expect(hookCubics(from, to, 1, 'edge', 2 * INK)).toEqual(edgeHookCubics(from, to, 1, 2 * INK));
+    expect(hookCubics(from, to, 1, 'tip', 2 * INK, stand)).toEqual(
+      tipLoopCubics(from, to, 1, 2 * INK)
+    );
   });
 });
 

@@ -46,10 +46,16 @@
  *    takes across the model (`across`) is laid as the same U standing on the
  *    tip ({@link tipHookEnds}): its tail on one edge beside the tip and its
  *    tip just under the other, its chord square to the walk out to the tip,
- *    so its middle runs square to the fold line; as deep under the tip as
- *    sets its ends 4 mm apart, its far turn at least 3 mm past the tip; on
- *    the side it was laid with. A tip too narrow for a U 2 mm wide keeps its
- *    loop (rule 5).
+ *    so its middle runs square to the fold line; at its print depth, where
+ *    its arch rises above the tip as far as its ends lie apart (owner,
+ *    2026-12-20) — a right-angled tip's about 2.8 mm deep, its ends about
+ *    4.6 mm apart — its far turn at least 3 mm past the tip; on the side it
+ *    was laid with. It keeps the tip (`standsOn`), so every drawing slides
+ *    its ends to that depth at the size it prints, as tall a U for as wide a
+ *    stance on any page; where the tip's edges do not run straight as deep as
+ *    the smallest print needs, it keeps none and is laid as before, as deep
+ *    as sets its ends 4 mm apart. A tip too narrow for a U 2 mm wide keeps
+ *    its loop (rule 5).
  * 5. **Mountain tip loops** ({@link tipLoopCubics}): a mountain arrow from a
  *    tip of the paper to where the fold lands it (`tip`), folded a short way
  *    behind rather than across the model (rule 4), loops over the tip, off
@@ -72,12 +78,13 @@ import {
   type PictureFrame,
   type PicturePoint,
 } from '../annotate/annotationModel';
-import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
+import { INK_UNITS, mmInPictureUnits, SMALLEST_PRINTED_PICTURE } from '../annotate/canvasInk';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { DIAGRAM_FISHTAIL_PUSH_INK, DIAGRAM_PLEAT_INK } from '../../lib/stepDiagram/diagramInk';
 import {
   EDGE_HOOK_REACH_MM,
   edgeHookCubics,
+  HOOK_PAST_THE_PAPER_MM,
   hookSideOf,
   tipLoopCubics,
   valleyHookCubic,
@@ -208,8 +215,11 @@ const FEWEST_TURNED = 3;
 const EDGE_HOOK = { width: mm(4), tail: mm(1), tip: mm(0.7) } as const;
 /** The most an edge hook's middle, tail to far turn, leans from the way the fold moves the paper (rule 4): 25°. */
 const MOST_LEAN = (25 * Math.PI) / 180;
-/** How far past its edge a turned edge hook's far turn reaches, at least, square to the edge (rule 4). */
-const TURNED_PAST_THE_EDGE = mm(3);
+/**
+ * How far past its edge a turned edge hook's far turn reaches, at least,
+ * square to the edge, and a U standing on a tip's past the tip (rule 4).
+ */
+const TURNED_PAST_THE_EDGE = mm(HOOK_PAST_THE_PAPER_MM);
 /**
  * A U standing on a tip (rule 4): how far inside its edge each end is,
  * square to the edge — its tail on its edge beside the tip, and its tip just
@@ -388,10 +398,11 @@ function longerReachSide(edge: PictureEdge, otherwise: Side): Side {
   return dot(left, edge.out) * toward > 0 ? 1 : -1;
 }
 
-/** An edge hook's tail and tip. */
+/** A U's tail and tip, and for one standing on a tip of the paper at its print depth, that tip (rule 4). */
 interface HookEnds {
   tail: PicturePoint;
   tip: PicturePoint;
+  standsOn?: PicturePoint;
 }
 
 /**
@@ -506,12 +517,18 @@ function preferredEdgeSide(edge: PictureEdge, otherwise: Side): Side {
  * `side`, its tail on one edge beside the tip and its tip just under the
  * other, so its head comes down onto that edge ({@link TIP_HOOK}). Its chord
  * runs square to the walk, so its middle runs along the walk, square to the
- * fold line, and its far turn stands out past the tip. The chord lies as deep
- * under the tip as sets its two ends an edge hook's width apart, as an edge
- * hook's are, but no deeper than keeps its far turn
- * {@link TURNED_PAST_THE_EDGE} past the tip, nor than the edges run. Null
- * where that leaves it narrower than {@link NARROWEST_TIP_HOOK}, or the tip's
- * edges do not run back from it either side of the walk.
+ * fold line, and its far turn stands out past the tip. The chord lies at its
+ * print depth under the tip, where the arch rises above the tip as far as the
+ * ends lie apart — the depth every drawing slides its ends to
+ * (`standingHookEnds`), so the canvas draws them where they are — but no
+ * deeper than keeps its far turn {@link TURNED_PAST_THE_EDGE} past the tip.
+ * It stands on the tip (`standsOn`) where both edges run straight as deep as
+ * the smallest print slides its ends ({@link SMALLEST_PRINTED_PICTURE});
+ * where they do not, it is laid as before, as deep as sets its ends an edge
+ * hook's width apart and no deeper than the edges run, a plain U drawn
+ * between its ends as they are. Null where either leaves it narrower than
+ * {@link NARROWEST_TIP_HOOK}, or the tip's edges do not run back from it
+ * either side of the walk.
  */
 export function tipHookEnds(tip: PictureTip, side: Side): HookEnds | null {
   const { at, walk } = tip;
@@ -534,12 +551,19 @@ export function tipHookEnds(tip: PictureTip, side: Side): HookEnds | null {
   if (!(spread > 0)) return null;
   // Each end is set in from its edge along the chord: as far as lies its depth inside the edge, square to it.
   const [tailSet, tipSet] = [TIP_HOOK.tail / tailEdge.back, TIP_HOOK.tip / tipEdge.back];
-  const deepest = Math.min(
-    mm(EDGE_HOOK_REACH_MM) - TURNED_PAST_THE_EDGE,
-    tailEdge.length * tailEdge.back,
-    tipEdge.length * tipEdge.back
+  const reach = mm(EDGE_HOOK_REACH_MM);
+  // How deep under the tip both edges run straight.
+  const runs = Math.min(tailEdge.length * tailEdge.back, tipEdge.length * tipEdge.back);
+  // At its print depth the arch rises above the tip, its reach less the depth, as far as its ends lie apart: the
+  // depth times the spread, less their set-ins.
+  const printDepth = Math.min(
+    (reach + tailSet + tipSet) / (1 + spread),
+    reach - TURNED_PAST_THE_EDGE
   );
-  const depth = Math.min((EDGE_HOOK.width + tailSet + tipSet) / spread, deepest);
+  const stands = runs >= printDepth / SMALLEST_PRINTED_PICTURE;
+  const depth = stands
+    ? printDepth
+    : Math.min((EDGE_HOOK.width + tailSet + tipSet) / spread, reach - TURNED_PAST_THE_EDGE, runs);
   // Where the chord meets an edge, set in along the chord, `inward`, by `set`.
   const end = (edge: (typeof edges)[number], set: number, inward: 1 | -1): PicturePoint => {
     const by = depth / edge.back;
@@ -550,7 +574,8 @@ export function tipHookEnds(tip: PictureTip, side: Side): HookEnds | null {
   };
   const ends = { tail: end(tailEdge, tailSet, 1), tip: end(tipEdge, tipSet, -1) };
   const width = dot([ends.tip[0] - ends.tail[0], ends.tip[1] - ends.tail[1]], along);
-  return width >= NARROWEST_TIP_HOOK ? ends : null;
+  if (width < NARROWEST_TIP_HOOK) return null;
+  return stands ? { ...ends, standsOn: [at[0], at[1]] } : ends;
 }
 
 /**
@@ -1020,7 +1045,7 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
   if (arrow.look === 'tip') return { ...mark, bend: side * ARROW_BEND, hook: 'tip' };
   const u = uEnds(arrow, side);
   if (u) {
-    const { tail, tip } = u;
+    const { tail, tip, standsOn } = u;
     const { behind: _grip, behindLook: _look, ...rest } = mark;
     return {
       ...rest,
@@ -1028,6 +1053,8 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
       to: tip,
       bend: side * ARROW_BEND,
       hook: true,
+      // Standing on a tip, drawn at its print size wherever it is drawn.
+      ...(standsOn ? { standsOn } : {}),
       // Its tip tucked under the paper that goes behind, which hides it; seen from the back no end is marked behind.
       ...(front ? { behind: { to: 1 }, behindLook: 'hidden' as const } : {}),
     };
