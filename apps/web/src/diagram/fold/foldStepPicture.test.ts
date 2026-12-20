@@ -760,6 +760,96 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     expect(apart).toBeLessThanOrEqual(mmInPictureUnits(1.2) + 1e-12);
   });
 
+  describe('a turn one arrow short', () => {
+    type SheetPoint = { x: number; y: number };
+    /** A quarter turn of the square about its middle, `k` times. */
+    const turned = ({ x, y }: SheetPoint, k: number): SheetPoint =>
+      k === 0 ? { x, y } : turned({ x: 1 - y, y: x }, k - 1);
+    /**
+     * The flat square's bottom-right corner folded to the middle, turned `k` quarters, its arrow from the
+     * engine's grip at `at` — no corner said, as where the step's folds share the one that travels farthest.
+     */
+    function cornerIn(k: number, at: SheetPoint): FoldStepAction {
+      const [from, to] = [turned({ x: 0.5, y: 0 }, k), turned({ x: 1, y: 0.5 }, k)];
+      const [dx, dy] = [to.x - from.x, to.y - from.y];
+      const t = ((at.x - from.x) * dx + (at.y - from.y) * dy) / (dx * dx + dy * dy);
+      // Where the fold lands the grip: its mirror image in the line.
+      const image = { x: 2 * (from.x + dx * t) - at.x, y: 2 * (from.y + dy * t) - at.y };
+      const engine: FoldActionGeometry = {
+        ...VALLEY,
+        line: [from, to],
+        spans: [{ from, to, hidden: false }],
+        grip: { at, image, hidden_at: 0, hidden_image: 0 },
+      };
+      const { tails: _tails, ...placed } = foldStepAction(engine, {
+        op: freeValley([from.x, from.y], [to.x, to.y]),
+        parent: squareScene(),
+      });
+      return placed;
+    }
+    // Three grips one turned onto the next; the fourth fold's grip the mirror image of its turned copy, (0.05, 0.15).
+    const GRIP = { x: 0.85, y: 0.05 };
+    const step = (folds: readonly FoldStepAction[]) =>
+      arrowsOf(
+        foldStepPicture(
+          { ...input('before', folds[0]!), merged: folds.slice(1) },
+          FLAT,
+          sequentialIds()
+        ).marks
+      );
+    const folds = [0, 1, 2].map((k) => cornerIn(k, turned(GRIP, k)));
+    const odd = cornerIn(3, { x: 0.15, y: 0.05 });
+
+    it('draws the fourth arrow as its neighbour’s turned, landed by its own fold, all four on one side', () => {
+      const arrows = step([...folds, odd]);
+      expect(arrows).toHaveLength(4);
+      near(arrows[3]!.from, onSquare(0.05, 0.15));
+      near(arrows[3]!.to, onSquare(0.35, 0.45));
+      expect(new Set(arrows.map((arrow) => Math.sign(arrow.bend!))).size).toBe(1);
+      // The other three stay where they were.
+      for (const [k, arrow] of arrows.slice(0, 3).entries()) {
+        const at = turned(GRIP, k);
+        near(arrow.from, onSquare(at.x, at.y));
+      }
+    });
+
+    it('leaves it where its copy’s tail is off the paper its fold moves as the picture shows it', () => {
+      // Each fold's moving paper seen only at its corner's tip: no grip on it, the copy's neither.
+      const tip = (k: number) =>
+        [
+          { x: 0.9, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 0.1 },
+        ].map((point) => turned(point, k));
+      const hidden = [...folds, odd].map((fold, k) => ({
+        ...fold,
+        movingPaper: { front: [tip(k)] },
+      }));
+      const arrows = step(hidden);
+      near(arrows[3]!.from, onSquare(0.15, 0.05));
+      near(arrows[3]!.to, onSquare(0.45, 0.35));
+    });
+
+    it('leaves it where the picture shows the fourth fold moving other paper than the rest: no turn of folds', () => {
+      // Its flap seen only near its corner, the rest under paper that stays.
+      const covered = {
+        ...odd,
+        movingPaper: {
+          front: [
+            [
+              { x: 0, y: 0 },
+              { x: 0.3, y: 0 },
+              { x: 0, y: 0.3 },
+            ],
+          ],
+        },
+      };
+      const arrows = step([...folds, covered]);
+      near(arrows[3]!.from, onSquare(0.15, 0.05));
+      near(arrows[3]!.to, onSquare(0.45, 0.35));
+    });
+  });
+
   /** The flat square's top strip folded along y = 0.75, the grip in the middle of it. */
   function stripFold(kind: 'valley' | 'mountain') {
     const line = [

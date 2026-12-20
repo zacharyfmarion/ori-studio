@@ -44,6 +44,7 @@ import {
   type FoldArrowTails,
   type FoldFreeEdge,
   type FoldFreeEdges,
+  type FoldMovingPaper,
   type FoldStepAction,
   type FoldStepTails,
 } from './foldStepMarkPlan';
@@ -99,6 +100,13 @@ function actionSeenIn(
       ...(seenBack ? { back: tail(seenBack) } : {}),
     };
   };
+  const papers = ({ front, back }: FoldMovingPaper): FoldMovingPaper => {
+    const [seenFront, seenBack] = over ? [back, front] : [front, back];
+    return {
+      ...(seenFront ? { front: rings(seenFront) } : {}),
+      ...(seenBack ? { back: rings(seenBack) } : {}),
+    };
+  };
   const pair = ([a, b]: readonly [FoldArrowTails, FoldArrowTails]) => [tails(a), tails(b)] as const;
   const stepTails = (each: FoldStepTails): FoldStepTails => ({
     ...(each.grip ? { grip: tails(each.grip) } : {}),
@@ -152,6 +160,7 @@ function actionSeenIn(
         }
       : {}),
     ...(action.tails ? { tails: stepTails(action.tails) } : {}),
+    ...(action.movingPaper ? { movingPaper: papers(action.movingPaper) } : {}),
   };
 }
 

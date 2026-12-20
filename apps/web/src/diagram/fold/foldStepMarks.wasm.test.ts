@@ -126,6 +126,7 @@ const withoutArrowFacts = ({
   freeEdges: _freeEdges,
   squash: _squash,
   tails: _tails,
+  movingPaper: _movingPaper,
   ...action
 }: FoldStepAction) => action;
 

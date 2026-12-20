@@ -33,8 +33,10 @@ import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene'
  */
 
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import { insideConvex, polygonArea } from '../../fold/canvas/foldCanvasGeometry';
 import { creasePatternPaperScene } from '../../fold/canvas/foldPaneScenes';
 import { flatSceneOf, type FoldScene, type FoldStateScene } from '../../fold/engine/foldEngineWire';
+import { overlap } from '../../fold/repeat/repeatGeometry';
 import { foldStatePatternThumbnail } from '../../fold/sequence/foldStateFrame';
 import { ORIEDITA_PAPER_SIZE } from '../../lib/creasePatternViewport';
 import { turnClockwise, type Point } from '../../lib/geometry';
@@ -77,9 +79,15 @@ import { storedAnnotations } from '../document/diagramFile';
 import { storedScene } from '../pictures/storedScene';
 import {
   arcOverPaper,
+  FEWEST_TURNED,
   laidFoldArrows,
+  TURNED,
+  turnBetween,
+  turnedBy,
+  turnsOnto,
   type PictureEdge,
   type StepFoldArrow,
+  type Turn,
 } from './foldArrowLooks';
 import { repeatCalloutMark, type FoldRepeatCallout } from './foldRepeatCallout';
 import type {
@@ -360,7 +368,8 @@ function shadeOn(
 /**
  * The step's marks on the flat picture `captured` is: each of `actions`' —
  * one step's, or a run's every step's — in turn ({@link actionMarks}), or
- * with a Repeat's callout its own first. Then every fold arrow among them
+ * with a Repeat's callout its own first. A turn of folds one arrow short is
+ * completed ({@link completedTurns}). Then every fold arrow among them
  * laid as diagrams draw it, against all the rest (`foldArrowLooks.ts`):
  * hooked or not, on its side, a mountain fold's round the free edge of the
  * paper it moves, a rabbit ear's stopped short where two heads land on one
@@ -389,7 +398,7 @@ export function foldStepMarks(
     ];
   };
   const marks: KnownDiagramAnnotation[] = [];
-  const arrows: StepFoldArrow[] = [];
+  const arrows: PlacedArrow[] = [];
   if (repeat) {
     const callout = repeatCalloutMark(repeat, frame, toPicture, render.side, newId);
     if (callout) marks.push(callout);
@@ -408,7 +417,8 @@ export function foldStepMarks(
     arrows.push(...own.arrows.map((arrow) => ({ ...arrow, index: arrow.index + marks.length })));
     marks.push(...own.marks);
   }
-  const laid = laidFoldArrows(marks, arrows, {
+  const turned = completedTurns(marks, arrows);
+  const laid = laidFoldArrows(turned.marks, turned.arrows, {
     frame,
     onPaper: place.onPaper,
     front: !place.back,
@@ -505,6 +515,200 @@ function sharedCorners(
   );
 }
 
+/** A plain fold as a step's picture shows it: its line, and the paper it moves (`movingPaper`), each stack's polygon. */
+interface PictureFold {
+  line: readonly [PicturePoint, PicturePoint];
+  paper: readonly (readonly PicturePoint[])[];
+}
+
+/** A fold arrow as an action lays it, with its plain fold where it has one ({@link completedTurns}). */
+interface PlacedArrow extends StepFoldArrow {
+  fold?: PictureFold;
+}
+
+/**
+ * How much of either's area a fold's paper, turned onto another's, may miss
+ * of it and still be the same paper: a hair of a model folded a hair
+ * unevenly, far under what a different flap misses — half of it, or all.
+ */
+const SAME_PAPER = 0.05;
+
+/** A ring of picture points as the fold canvas's points. */
+const canvasRing = (ring: readonly PicturePoint[]): Point[] => ring.map(([x, y]) => ({ x, y }));
+
+/** How much paper two sets of stacks share: the areas their polygons, convex each, overlap by. */
+function sharedArea(
+  a: readonly (readonly PicturePoint[])[],
+  b: readonly (readonly PicturePoint[])[]
+): number {
+  let shared = 0;
+  for (const p of a)
+    for (const q of b) shared += polygonArea(overlap(canvasRing(p), canvasRing(q)));
+  return shared;
+}
+
+const paperArea = (rings: readonly (readonly PicturePoint[])[]) =>
+  rings.reduce((sum, ring) => sum + polygonArea(canvasRing(ring)), 0);
+
+/** How far a point is from the whole line through `line`'s two points. */
+function offLine(
+  [x, y]: PicturePoint,
+  [[ax, ay], [bx, by]]: readonly [PicturePoint, PicturePoint]
+): number {
+  const length = Math.hypot(bx - ax, by - ay);
+  return length > 0 ? Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / length : Infinity;
+}
+
+/** A point's mirror image in the whole line through `line`'s two points: where a fold along it lands the point. */
+function mirrored(
+  [x, y]: PicturePoint,
+  [[ax, ay], [bx, by]]: readonly [PicturePoint, PicturePoint]
+): PicturePoint {
+  const length2 = (bx - ax) ** 2 + (by - ay) ** 2;
+  const t = length2 > 0 ? ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length2 : 0;
+  return [2 * (ax + (bx - ax) * t) - x, 2 * (ay + (by - ay) * t) - y];
+}
+
+/** Whether a point lies on paper: in one of its stacks, or within {@link TURNED} of one. */
+function onThePaper(paper: readonly (readonly PicturePoint[])[], [x, y]: PicturePoint): boolean {
+  return paper.some((ring) => insideConvex(canvasRing(ring), { x, y }, TURNED));
+}
+
+const distance = (a: PicturePoint, b: PicturePoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/**
+ * Whether `turn` takes fold `a` onto fold `b`: its line onto theirs, and the
+ * paper it moves onto theirs ({@link SAME_PAPER}).
+ */
+function foldOnto(a: PictureFold, b: PictureFold, turn: Turn): boolean {
+  if (a.line.some((end) => offLine(turnedBy(end, turn), b.line) > TURNED)) return false;
+  const turned = a.paper.map((ring) => ring.map((point) => turnedBy(point, turn)));
+  const most = Math.max(paperArea(turned), paperArea(b.paper));
+  return most > 0 && sharedArea(turned, b.paper) >= (1 - SAME_PAPER) * most;
+}
+
+/** What an arrow's look is decided by beyond its mark, turned by `turn`, as its turned copy's would be. */
+function turnedFacts(
+  { plain, tip, edge, tail }: StepFoldArrow,
+  turn: Turn
+): Omit<StepFoldArrow, 'index'> {
+  const point = (at: PicturePoint) => turnedBy(at, turn);
+  const way = (v: PicturePoint) => turnedBy(v, { angle: turn.angle, centre: [0, 0] });
+  return {
+    ...(plain ? { plain } : {}),
+    ...(tip ? { tip } : {}),
+    ...(edge
+      ? {
+          edge: {
+            at: point(edge.at),
+            along: way(edge.along),
+            out: way(edge.out),
+            reach: edge.reach,
+            ...(edge.walk ? { walk: way(edge.walk) } : {}),
+          },
+        }
+      : {}),
+    ...(tail
+      ? {
+          tail:
+            tail.on === 'corner'
+              ? { on: 'corner' as const, flap: tail.flap.map((ring) => ring.map(point)) }
+              : tail,
+        }
+      : {}),
+  };
+}
+
+/**
+ * A turn one arrow short, completed (`foldArrowLooks.ts`, rule 3): where
+ * {@link FEWEST_TURNED} or more of a step's plain folds are one fold turned
+ * about a point by equal steps — each one's line and the paper it moves
+ * ({@link foldOnto}) turned onto the next one's — and all their arrows but
+ * one are turned copies of one another, as rule 3 tells them
+ * (`turnsOnto`), that one is drawn as the turned copy of its neighbour's
+ * arrow: its tail, its head, the side it was laid with, and what its look is
+ * decided by. The engine's grips, which a corner the folds share falls back
+ * to ({@link sharedCorners}), can turn three flaps of four one way and mirror
+ * the fourth. Only where the copy is true to its own fold: its tail on the
+ * paper that fold moves as the picture shows it, its head where the fold
+ * lands that point, its mirror image in the line; otherwise it is left as it
+ * is. The looks then lay the turn's arrows on one side, as every turn's.
+ */
+function completedTurns(
+  marks: readonly KnownDiagramAnnotation[],
+  arrows: readonly PlacedArrow[]
+): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[] } {
+  const out = { marks: [...marks], arrows: [...arrows] };
+  const markOf = (k: number) => out.marks[out.arrows[k]!.index]!;
+  const foldOf = (k: number) => out.arrows[k]!.fold!;
+  const plain = arrows.flatMap((arrow, k) => (arrow.fold ? [k] : []));
+  // Laid alike, as rule 3 takes a turn's arrows: of one kind, round a free edge both or neither, from a tip both or neither.
+  const alike = (i: number, j: number) =>
+    markOf(i).kind === markOf(j).kind &&
+    !out.arrows[i]!.edge === !out.arrows[j]!.edge &&
+    !out.arrows[i]!.tip === !out.arrows[j]!.tip;
+  // Every turn of folds two of whose arrows it turns onto each other, each in the order it takes them.
+  const found: { chain: number[]; turn: Turn }[] = [];
+  for (const i of plain) {
+    for (const j of plain) {
+      if (i === j || !alike(i, j)) continue;
+      const turn = turnBetween(markOf(i), markOf(j));
+      if (!turn || !foldOnto(foldOf(i), foldOf(j), turn)) continue;
+      const chain = [i, j];
+      const next = (k: number, back: boolean) =>
+        plain.find(
+          (m) =>
+            !chain.includes(m) &&
+            alike(k, m) &&
+            (back ? foldOnto(foldOf(m), foldOf(k), turn) : foldOnto(foldOf(k), foldOf(m), turn))
+        ) ?? -1;
+      for (let m = next(j, false); m >= 0; m = next(chain.at(-1)!, false)) chain.push(m);
+      for (let m = next(i, true); m >= 0; m = next(chain[0]!, true)) chain.unshift(m);
+      if (chain.length >= FEWEST_TURNED) found.push({ chain, turn });
+    }
+  }
+  const taken = new Set<number>();
+  for (const { chain, turn } of found.sort((p, q) => q.chain.length - p.chain.length)) {
+    if (chain.some((k) => taken.has(k))) continue;
+    for (const k of chain) taken.add(k);
+    // The turn taken `steps` times: from the n-th of the chain to the (n + steps)-th.
+    const by = (steps: number): Turn => ({ angle: turn.angle * steps, centre: turn.centre });
+    const lays = (n: number, m: number) =>
+      turnsOnto(markOf(chain[n]!), markOf(chain[m]!), by(m - n));
+    // The one arrow off the turn the others keep.
+    const odd = chain.flatMap((_, o) => {
+      const others = chain.flatMap((__, n) => (n === o ? [] : [n]));
+      return others.every((n) => lays(others[0]!, n)) && !lays(others[0]!, o) ? [o] : [];
+    });
+    if (odd.length !== 1) continue;
+    const o = odd[0]!;
+    const neighbour = o > 0 ? o - 1 : 1;
+    const copy = by(o - neighbour);
+    const source = markOf(chain[neighbour]!);
+    const [tail, head] = [turnedBy(source.from, copy), turnedBy(source.to, copy)];
+    const fold = foldOf(chain[o]!);
+    // True to its own fold, or left as it is.
+    if (!onThePaper(fold.paper, tail) || distance(head, mirrored(tail, fold.line)) > TURNED) {
+      continue;
+    }
+    const { index } = out.arrows[chain[o]!]!;
+    const { behind: _own, ...mark } = out.marks[index]!;
+    out.marks[index] = {
+      ...mark,
+      from: tail,
+      to: head,
+      ...(source.bend !== undefined ? { bend: source.bend } : {}),
+      ...(source.behind ? { behind: { ...source.behind } } : {}),
+    };
+    out.arrows[chain[o]!] = {
+      index,
+      fold,
+      ...turnedFacts(out.arrows[chain[neighbour]!]!, copy),
+    };
+  }
+  return out;
+}
+
 /**
  * One action's marks, and what its fold arrows' looks are decided by, each
  * by where its mark is among them: its fold's line — the stretches of it the
@@ -536,14 +740,14 @@ function actionMarks(
   newId: DiagramIdFactory,
   ears: number,
   shared: ReadonlySet<FoldFarthestCorner>
-): { marks: KnownDiagramAnnotation[]; arrows: StepFoldArrow[] } {
+): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[] } {
   const { frame, toPicture, onPaper, back } = place;
   // As the viewer sees it, from the side the picture shows.
   const kind = arrowKind(action, back);
   const mark = (markKind: DiagramAnnotationKind, from: Point, to: Point): KnownDiagramAnnotation =>
     createAnnotation(markKind, toPicture(from), toPicture(to), frame, newId);
   const marks: KnownDiagramAnnotation[] = [];
-  const arrows: StepFoldArrow[] = [];
+  const arrows: PlacedArrow[] = [];
   // A sink's pushed-in paper, as the side the picture shows sees it.
   for (const ring of (back ? action.sunk?.back : action.sunk?.front) ?? []) {
     const shade = shadeOn(ring.map(toPicture), newId);
@@ -614,6 +818,9 @@ function actionMarks(
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
+    // A plain fold's line and paper, which a turned copy of another arrow is checked against; not between named points.
+    const paper =
+      index === 0 && !circled(at) && !circled(image) ? action.movingPaper?.[seen] : null;
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold || action.squash ? { plain: true as const } : {}),
@@ -623,6 +830,14 @@ function actionMarks(
         : tail?.onEdge
           ? { tail: { on: 'edge' as const } }
           : {}),
+      ...(paper && action.line
+        ? {
+            fold: {
+              line: [toPicture(action.line[0]), toPicture(action.line[1])] as const,
+              paper: paper.map((ring) => ring.map(toPicture)),
+            },
+          }
+        : {}),
     });
   }
   if (action.push) {

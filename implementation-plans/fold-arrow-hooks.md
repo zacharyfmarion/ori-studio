@@ -173,6 +173,18 @@ rule below disagrees with one above, this one holds.
   one arrow turned about a point, such as four corners folded to the middle,
   bow the same way round, a pinwheel. Only two arrows that mirror each other,
   and are not such a turn, take mirrored sides.
+  - As built: a turn one arrow short is completed. Where three or more of a
+    step's folds are one fold turned (each fold's line and the paper it moves,
+    as the picture shows it, turned onto the next), and all their arrows but
+    one are turned copies, that one is drawn as its neighbour's arrow turned:
+    tail, head, side and look. Four folds sharing the corner that travels
+    farthest keep the engine's grips, and those can turn three and mirror the
+    fourth. The copy must be true to its own fold, its tail on the paper that
+    fold moves and its head where the fold lands that tail; otherwise the
+    arrow stays as it was. The fold check is the picture's
+    (`foldStepPicture.ts`, `completedTurns`), before the looks lay the sides,
+    on the moving paper the mark plan now says for each plain fold
+    (`movingPaper`).
 
 ## Affected Areas
 
@@ -211,4 +223,5 @@ Round 2:
 - [ ] Mountain folds across the model: the U on the tip
 - [x] Behind counts only paper that stays still (engine grip and import grips)
 - [x] Turned repeats keep their turn
+- [x] A turn one arrow short is completed: the odd arrow drawn as its neighbour's, turned
 - [ ] Before/after diagrams over the external corpus (round 2)
