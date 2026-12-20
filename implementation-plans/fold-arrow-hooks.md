@@ -1,0 +1,132 @@
+# Hooked fold arrows
+
+## Goal
+
+Fold steps brought into a diagram draw their fold arrows the way published
+diagrams do, and a reader can hide an arrow's stretch behind the paper:
+
+- **Valley arrows are hooked.** The line starts at the tail, loops round just
+  behind it, crosses back beside it, and runs on to the tip. It is worked out
+  from the two ends and the side it loops to, every time it is drawn: nothing
+  else is stored, so dragging an end redraws the whole curve.
+- **A mirrored pair loops the mirrored way.** Two arrows that mirror each
+  other on the paper loop to mirrored sides; the mirror is broken only to keep
+  them from crossing.
+- **A rabbit ear has two arrows**, one for each piece of paper that turns on
+  its own valley fold, each from a point on that piece to where that point
+  lands in the folded result.
+- **A mountain arrow hooks round the paper's free edge.** A U from the moving
+  paper, out past its free edge farthest from the fold line, and back, its tip
+  tucked just under that edge. The head is today's mountain head.
+- **Behind: Dotted | Hidden.** A Layers row for a fold arrow with an end
+  behind a flap. Hidden draws nothing under the paper: the arrow stops where
+  it goes under, and its head sits there with its point tucked under, so the
+  paper hides the point. Imported mountain hooks are laid Hidden.
+
+Arrow ends stay where the engine puts them today: only the rabbit ear's two
+arrows choose their own starting points. Saved diagrams keep the arrows they
+have; new imports and a refresh get the new ones.
+
+## Approach
+
+### The curves (`lib/stepDiagram/hookedArrowGeometry.ts`, done)
+
+Sizes are print millimetres, as an arrowhead's are, so a function takes the
+caller's units to one ink: `project.ink` on a page, `INK_UNITS` on the
+Annotate canvas, the hit test's own. `side` is the sign of `bend`: +1 loops
+to the left of travel as the page shows it.
+
+- Valley hook: one cubic. Frame: x from tail to tip, y to the side, L the
+  length in mm. P0 = tail; P1 = tail + Lb·(−cos 12°, −sin 12°) with
+  Lb = 0.85 + 0.138·min(L, 40); P2 = (−2.18, 2.0 + 0.44·L); P3 = tip.
+- Mountain edge hook: two cubics, a U whose width is the chord and whose reach
+  is 7.35 mm to its side (6.5 mm past the edge from ends laid about 0.85 mm
+  inside it).
+
+### The file (done)
+
+- `hook?: true` on a valley or mountain arrow. Its side is the sign of
+  `bend`. Edit Path bakes the hook into `path` and keeps `hook` and `bend`, so
+  Reset Shape brings the hook back; the reader accepts `bend` beside `path`
+  only on a hooked arrow.
+- `behindLook?: 'hidden'` on a valley, mountain or fold-and-unfold arrow.
+  Unsaid is dotted. Any other word is a newer build's.
+- Both are written only when set, so a saved diagram is written as it was. An
+  older build shows a hooked or hidden arrow as a newer build's mark.
+
+### Annotate (hook look)
+
+`ArrowShape` gains a third kind, the hook, and every switch over it handles
+it: the compile to the `path-arrow` primitive (the curve worked out where the
+page's ink is known), hit testing, a mark's reach, Edit Path's nodes, flips
+(which negate `bend`, so the side follows), the carry. Reset Shape removes a
+hooked arrow's `path`. A Shape row in the Layers inspector for valley and
+mountain arrows, Arc | Hook, as the push arrow has.
+
+### Annotate (Behind: Hidden)
+
+The one painter every surface uses (`diagramPrimitiveShape`) skips hidden
+stretches instead of dotting them. When the head's end is hidden, the head
+moves to where the arrow goes under the paper, pointing along the curve there,
+its point 0.7 mm under; the paper over that end (the faces `behindFlaps.ts`
+reads) clips it. A Layers row in "In the folds", under Under, shown once an
+end is Behind.
+
+### Import rules (`diagram/fold/`)
+
+After every action of a step has made its marks (`foldStepPicture.ts`,
+`marksOn`), one pass over the step's arrows decides each look and side.
+
+- **Hook or not.** A valley arrow is hooked unless: its tail is behind a flap;
+  it is shorter than 5 mm (the canvas's 50 mm frame); its tail is circled; or
+  the step folds a bare sheet (one layer everywhere) and moves at least 40% of
+  it — a fold in half or along a diagonal, which diagrams draw as a plain arc.
+  Fold-and-unfold arrows stay as they are.
+- **Side.** Each side is scored: a loop or bow running into another mark (a
+  head, an arrow, a push) or past the picture where the step number (its
+  top-left) or the caption (below it) goes is ruled out first; then the side
+  whose loop lies off the paper; then, for an arrow running sideways, the side
+  that bows down; then today's side.
+- **Mirrored pairs.** Two arrows whose ends mirror across one line take
+  mirrored sides (opposite signs), the pair scored together; the mirror breaks
+  only where mirrored sides would cross and another choice does not.
+- **Rabbit ears.** Two grips per ear, read off the landed state as the ear's
+  tip is today: for each leg from the ear's tip, a point on it and where that
+  point lands. One ear in the step: the points where the triangle's incircle
+  touches the legs (both land on one point). Two or more ears in the step: the
+  middle of each leg. Two heads landing on one point each stop 0.6 mm short.
+- **Mountain edge hooks.** From the fold line through the grip, out to where
+  the moving paper as the viewer sees it ends: the hook is centred there along
+  that edge, 4 mm wide (canvas frame), tail 1.0 mm and tip 0.7 mm inside the
+  edge, reaching out past it; its tip is behind one layer, Hidden. It runs
+  along the edge toward the longer stretch of it; mirrored pairs mirror. Where
+  no edge is found, today's arc.
+
+## Affected Areas
+
+- `apps/web/src/lib/stepDiagram/` — the curves; the painter
+  (`DiagramPrimitives.tsx`), `stepDiagramGeometry.ts`, `markReach.ts`.
+- `apps/web/src/diagram/document/` — the two fields.
+- `apps/web/src/diagram/annotate/` — `annotationModel.ts` (ArrowShape, flips,
+  Reset Shape), `annotationPrimitives.tsx`, `annotationHit.ts`,
+  `annotationPath.ts`, `behindFlaps.ts`, `useStepAnnotations.ts`.
+- `apps/web/src/components/diagram/` — `DiagramLayers.tsx` (Shape row),
+  `DiagramBehindControls.tsx` (Behind row).
+- `apps/web/src/diagram/fold/` — `foldStepPicture.ts`, `foldStepMarkPlan.ts`,
+  and a new module for the step's arrow looks.
+- Locales (8) and analytics for the two rows.
+
+## Checklist
+
+- [x] Hook curves, pinned to the measured table
+- [x] File fields `hook` and `behindLook`, round-trip tests
+- [ ] Hook look in Annotate: shape kind, painter, hit test, reach, Edit Path, flips, Reset Shape
+- [ ] Shape row (Arc | Hook) in Layers, with analytics and locales
+- [ ] Behind: Hidden in the painter, the head tucked and clipped
+- [ ] Behind row (Dotted | Hidden) in Layers, with analytics and locales
+- [ ] Import: hook or not, sides, mirrored pairs
+- [ ] Import: rabbit ears' two arrows per ear
+- [ ] Import: mountain edge hooks, Hidden
+- [ ] Lint, typecheck, unit tests, i18n check
+- [ ] Browser check on the dev server
+- [ ] Before/after diagrams over the external corpus

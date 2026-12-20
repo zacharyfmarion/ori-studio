@@ -1294,6 +1294,12 @@ export interface DiagramBehind {
 }
 
 /**
+ * How a fold arrow's stretches behind a flap are drawn: `hidden`, not at all.
+ * Unsaid, dotted, as every mark was before the choice.
+ */
+export type DiagramBehindLook = 'hidden';
+
+/**
  * How far, and which way, a rotate glyph turns the model: a turn's rotation
  * (`lib/steps/turn.ts`) — one of the presets, or an angle of the author's own
  * (`diagramRotation.ts`), written `{ degrees, direction }` (`diagramFile.ts`).
@@ -1396,11 +1402,31 @@ export interface KnownDiagramAnnotation {
    */
   behind?: DiagramBehind;
   /**
+   * How a fold arrow's stretches behind a flap are drawn: `hidden`, not at
+   * all — the arrow stops where it goes under the paper, and its head sits
+   * there with its point tucked under the paper, which hides it. Unsaid,
+   * dotted, as every mark was before the choice. A valley, mountain or
+   * fold-and-unfold arrow's.
+   */
+  behindLook?: DiagramBehindLook;
+  /**
    * A fold arrow's arc: its sagitta as a share of its chord, positive bulging
    * to the left of its travel as the page shows it. Flip arc negates it.
-   * Absent on an arrow shaped by hand, which has a `path` instead.
+   * Absent on an arrow shaped by hand, which has a `path` instead — unless it
+   * is hooked, whose side it keeps for Reset Shape.
    */
   bend?: number;
+  /**
+   * A valley or mountain fold arrow drawn hooked (`hookedArrowGeometry.ts`):
+   * a valley fold's with a loop at its tail, out past the tail and back
+   * beside it, then on to its tip; a mountain fold's as a U round the edge of
+   * the paper that goes behind, its tip tucked under that edge. Worked out
+   * from its two ends and its side — the sign of `bend` — every time it is
+   * drawn, so nothing else is stored. Shaped by hand it has a `path` too, and
+   * keeps its `bend`, so Reset Shape brings the hook back. Unsaid, an arc, as
+   * every fold arrow was before the choice. Only ever written true.
+   */
+  hook?: true;
   /**
    * A fold arrow shaped by hand (Edit Path): its nodes, tail first, at least
    * two, the first at `from` and the last at `to`. Written only once an arrow

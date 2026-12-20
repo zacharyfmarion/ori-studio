@@ -180,6 +180,7 @@ import {
   type DiagramAnnotation,
   type DiagramAnnotationKind,
   type DiagramBehind,
+  type DiagramBehindLook,
   type DiagramImportedMark,
   type DiagramPathNode,
   type DiagramPleatKinks,
@@ -803,6 +804,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     path,
     back,
     constantHead,
+    hook,
     look,
     width,
     tail,
@@ -828,6 +830,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     numbered,
     shortDividers,
     behind,
+    behindLook,
     radius,
     depth,
     scale,
@@ -851,6 +854,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
     // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
     ...(constantHead ? { constantHead } : {}),
+    // Only when set: a fold arrow drawn before the choice is written as it was, and draws as it did.
+    ...(hook ? { hook } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
     ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
@@ -896,6 +901,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
           },
         }
       : {}),
+    // Only when set: a mark drawn before the choice is written as it was, its stretches behind a flap dotted.
+    ...(behindLook !== undefined ? { behindLook } : {}),
   };
 }
 
@@ -2107,9 +2114,9 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
   const base = ['id', 'kind', 'from', 'to', 'imported'];
   const fields = (...more: string[]) => new Set([...base, ...more]);
   return {
-    'valley-arrow': fields('bend', 'path', 'behind', 'constantHead'),
-    'mountain-arrow': fields('bend', 'path', 'behind', 'constantHead'),
-    'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead'),
+    'valley-arrow': fields('bend', 'path', 'behind', 'behindLook', 'constantHead', 'hook'),
+    'mountain-arrow': fields('bend', 'path', 'behind', 'behindLook', 'constantHead', 'hook'),
+    'fold-unfold-arrow': fields('bend', 'path', 'behind', 'behindLook', 'back', 'constantHead'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
     'push-arrow': fields('look', 'fishtail'),
@@ -2214,13 +2221,21 @@ function readAnnotationOfKind(
   // fields name it gets this far with one. Unsaid, it shrinks, as it did.
   const constantHead = readFlag(entry.constantHead);
   if (constantHead === null) return null;
+  // How its stretches behind a flap are drawn, and a fold arrow drawn hooked: only a kind whose fields name them
+  // gets this far with one.
+  const behindLook = readBehindLook(entry.behindLook);
+  if (behindLook === null || behindLook === NEWER) return behindLook;
+  const hook = readFlag(entry.hook);
+  if (hook === null) return null;
   const annotation: KnownDiagramAnnotation = {
     id,
     kind,
     from,
     to: [to[0], to[1]],
     ...(behind ? { behind } : {}),
+    ...(behindLook ? { behindLook } : {}),
     ...(constantHead ? { constantHead: true } : {}),
+    ...(hook ? { hook: true } : {}),
   };
   switch (kind) {
     case 'valley-arrow':
@@ -2228,8 +2243,11 @@ function readAnnotationOfKind(
     case 'fold-unfold-arrow': {
       // A shaped arrow first, before an absent bend is filled in: a path is not the default arc.
       if (entry.path !== undefined) {
-        // An arc and a path both: no build of this one writes that.
-        if (entry.bend !== undefined) return NEWER;
+        // An arc and a path both: no build of this one writes that, but for a hooked arrow shaped by hand, which
+        // keeps its side for Reset Shape.
+        if (entry.bend !== undefined && !hook) return NEWER;
+        const bend = readBend(entry.bend);
+        if (bend === null || bend === NEWER) return bend;
         const path = readPath(entry.path, reach);
         if (path === null || path === NEWER) return path;
         const first = path[0]!.at;
@@ -2237,13 +2255,14 @@ function readAnnotationOfKind(
         // The arrow's ends are its path's: one that says otherwise does not read.
         if (first[0] !== from[0] || first[1] !== from[1] || last[0] !== to[0] || last[1] !== to[1])
           return null;
-        if (entry.back === undefined) return { ...annotation, path };
+        const shaped = { ...annotation, ...(bend !== undefined ? { bend } : {}), path };
+        if (entry.back === undefined) return shaped;
         // A fold-and-unfold arrow's return shaped by hand: a path from the tip.
         const back = readPath(entry.back, reach);
         if (back === null || back === NEWER) return back;
         const start = back[0]!.at;
         if (start[0] !== to[0] || start[1] !== to[1]) return null;
-        return { ...annotation, path, back };
+        return { ...shaped, back };
       }
       // A return with no path to return along: no build of this one writes that.
       if (entry.back !== undefined) return NEWER;
@@ -2251,9 +2270,9 @@ function readAnnotationOfKind(
         const shape = arrowShape(annotation);
         return shape.kind === 'arc' ? { ...annotation, bend: shape.bend } : annotation;
       }
-      if (typeof entry.bend !== 'number' || !Number.isFinite(entry.bend) || entry.bend === 0)
-        return null;
-      return Math.abs(entry.bend) > MAX_BEND ? NEWER : { ...annotation, bend: entry.bend };
+      const bend = readBend(entry.bend);
+      if (bend === null || bend === NEWER) return bend;
+      return { ...annotation, bend: bend! };
     }
     case 'white-arrow': {
       // Always a path, with its two presets: a value either preset does not
@@ -2602,6 +2621,28 @@ function readLabelText(value: unknown): string | typeof NEWER | null {
 function readFlag(value: unknown): boolean | null {
   if (value === undefined) return false;
   return typeof value === 'boolean' ? value : null;
+}
+
+/**
+ * A fold arrow's bend: unsaid, none; a finite number other than 0 within
+ * `MAX_BEND` either way, that bend; a larger one, a newer build's; anything
+ * else, damage.
+ */
+function readBend(value: unknown): number | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return null;
+  return Math.abs(value) > MAX_BEND ? NEWER : value;
+}
+
+/**
+ * How a fold arrow's stretches behind a flap are drawn: unsaid, dotted; a
+ * look this build draws, that look; any other word, a newer build's; anything
+ * else, damage.
+ */
+function readBehindLook(value: unknown): DiagramBehindLook | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') return null;
+  return value === 'hidden' ? value : NEWER;
 }
 
 /**
