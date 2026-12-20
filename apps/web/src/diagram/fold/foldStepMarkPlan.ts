@@ -195,6 +195,26 @@ export interface FoldStepAction extends FoldActionGeometry {
    * whose flap lands on top.
    */
   pocket?: FoldTuckPocket;
+  /**
+   * A tuck's flap as each side sees it drawn ({@link FoldTuckFlap}): what its
+   * arrow runs from where the paper it would run from lands out of its pocket
+   * (`foldTuckTail.ts`). Only a plain fold's whose arrow lands a point at its
+   * mirror image in the line ({@link farthestBy}), and that has a pocket; a
+   * side that sees none of it is left out.
+   */
+  tuckFlap?: { front?: FoldTuckFlap; back?: FoldTuckFlap };
+}
+
+/**
+ * The paper a tuck moves as one side sees it drawn, on the side of its line
+ * its grip is on ({@link tuckFlapOf}): its edges — of each stack whose face
+ * on top moves, that face's own, its outline or a layer's edge over other
+ * paper, never a crease — and its corners, where two of them meet at an
+ * angle. In the scene frame.
+ */
+export interface FoldTuckFlap {
+  corners: readonly Point[];
+  edges: readonly (readonly [Point, Point])[];
 }
 
 /**
@@ -649,12 +669,109 @@ function withArrowTails(
   }
   const paper =
     by === 'reflection' && placed.grip ? movingPaperOf(placed, placed.grip, parent, moves) : null;
+  // A tuck's flap as drawn: what its arrow runs from where the paper it would run from lands out of its pocket.
+  const flap =
+    by === 'reflection' && placed.grip && placed.pocket
+      ? tuckFlapOf(placed, placed.grip, parent, moves)
+      : null;
   return {
     ...placed,
     ...(op.kind === 'squash' ? { squash: true as const } : {}),
     ...(Object.keys(tails).length > 0 ? { tails } : {}),
     ...(paper ? { movingPaper: paper } : {}),
+    ...(flap ? { tuckFlap: flap } : {}),
   };
+}
+
+/**
+ * A tuck's flap as each side sees it drawn, on the side of its line `grip` is
+ * on ({@link FoldTuckFlap}); null where neither side sees any of its edges.
+ */
+function tuckFlapOf(
+  action: FoldStepAction,
+  grip: FoldGrip,
+  scene: FoldScene,
+  moves: MovesAt
+): FoldStepAction['tuckFlap'] | null {
+  const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
+  const keep = fold ? Math.sign(sideOf(fold, grip.at)) : 0;
+  if (!fold || keep === 0) return null;
+  const seen = (side: 'front' | 'back') =>
+    drawnFlap(scene, seenFlap(scene, moves, fold, keep > 0 ? 1 : -1, side));
+  const [front, back] = [seen('front'), seen('back')];
+  if (!front && !back) return null;
+  return { ...(front ? { front } : {}), ...(back ? { back } : {}) };
+}
+
+/**
+ * The edges and corners of the paper that moves as drawn ({@link FoldTuckFlap}):
+ * each stack's face on top's own edges — the paper's or a fold's, where its
+ * layer turns under — cut to the stack, and the points where two of those
+ * meet turning by more than {@link AT_A_CORNER}. Null where there are none.
+ */
+function drawnFlap(scene: FoldScene, stacks: readonly SeenStack[]): FoldTuckFlap | null {
+  const edges: [Point, Point][] = [];
+  for (const { polygon, face } of stacks) {
+    for (const edge of scene.faces[face]?.edges ?? []) {
+      if (edge.kind === 'flat') continue;
+      const piece = cutToConvex(polygon, edge.from, edge.to);
+      if (piece) edges.push(piece);
+    }
+  }
+  if (edges.length === 0) return null;
+  // Each edge's ends, and the way it runs from each.
+  const ends = edges.flatMap(([a, b]) => [
+    { at: a, way: unit(sub(b, a)) },
+    { at: b, way: unit(sub(a, b)) },
+  ]);
+  const corners: Point[] = [];
+  for (const [k, end] of ends.entries()) {
+    if (!end.way || corners.some((corner) => distance(corner, end.at) <= AT_A_VERTEX)) continue;
+    const turns = ends.some(
+      (other, j) =>
+        j !== k &&
+        other.way !== null &&
+        distance(other.at, end.at) <= AT_A_VERTEX &&
+        Math.abs(end.way!.x * other.way.y - end.way!.y * other.way.x) > AT_A_CORNER
+    );
+    if (turns) corners.push(end.at);
+  }
+  return { corners, edges };
+}
+
+/**
+ * The stretch of a segment inside a convex polygon, wound either way: its
+ * sides counted in, within {@link AT_A_VERTEX}, so an edge along one is kept.
+ * Null where it misses, or only touches.
+ */
+function cutToConvex(polygon: readonly Point[], from: Point, to: Point): [Point, Point] | null {
+  const way = sub(to, from);
+  if (!(Math.hypot(way.x, way.y) > EPSILON) || polygon.length < 3) return null;
+  const centroid = polygon.reduce(
+    (sum, p) => ({ x: sum.x + p.x / polygon.length, y: sum.y + p.y / polygon.length }),
+    { x: 0, y: 0 }
+  );
+  let [lo, hi] = [0, 1];
+  for (const [index, p] of polygon.entries()) {
+    const q = polygon[(index + 1) % polygon.length]!;
+    const normal = unit({ x: -(q.y - p.y), y: q.x - p.x });
+    if (!normal) continue;
+    const inward = Math.sign(dot(normal, sub(centroid, p)));
+    if (inward === 0) continue;
+    // How far inside this side `from` is, with the slack a side's own edge needs, and how fast the segment goes in.
+    const start = inward * dot(normal, sub(from, p)) + AT_A_VERTEX;
+    const rate = inward * dot(normal, way);
+    if (Math.abs(rate) < 1e-12) {
+      if (start < 0) return null;
+      continue;
+    }
+    const t = -start / rate;
+    if (rate > 0) lo = Math.max(lo, t);
+    else hi = Math.min(hi, t);
+  }
+  if (!(hi - lo > 1e-9) || !(distance(along(from, way, lo), along(from, way, hi)) > EPSILON))
+    return null;
+  return [along(from, way, lo), along(from, way, hi)];
 }
 
 /** The paper a fold moves as each side sees it, on the side of its line `grip` is on; null where neither sees any. */

@@ -9,6 +9,7 @@ import {
   tipLoopHiddenStretches,
   tuckHiddenStretches,
 } from './behindFlaps';
+import { ANNOTATION_INK_MM } from './canvasInk';
 import type { PictureCover, PictureLayers } from './pictureGeometry';
 
 /** A face, painted `order`th, its box from its ring. */
@@ -279,22 +280,77 @@ describe('a tuck’s arrow over its pocket', () => {
     ]);
   });
 
-  it('goes in at its head even where it lands on the pocket’s edge or beside it, never more than half of it', () => {
-    // Its head on the pocket's edge, and beside it: only its head's run, a tenth of it.
-    for (const pocket of [ring(0.9, 0.3, 1.2, 0.7), ring(0.3, 0.6, 0.5, 0.9)]) {
-      const stretches = tuckHiddenStretches(LINE, { to: 1 }, [pocket], NONE, 0.08);
-      expect(stretches).toHaveLength(1);
-      expect(stretches[0]![0]).toBeCloseTo(0.9, 9);
-      expect(stretches[0]![1]).toBe(1);
-    }
+  /** The ink, in picture units, a head's run (6 mm as printed) of `run` units is drawn at. */
+  const runOf = (run: number) => (run / 6) * ANNOTATION_INK_MM;
+
+  it('goes in at its head where it lands on the pocket’s edge, never more than half of it', () => {
+    // Its head on the pocket's edge: only its head's run, a tenth of it.
+    const stretches = tuckHiddenStretches(
+      LINE,
+      { to: 1 },
+      [ring(0.9, 0.3, 1.2, 0.7)],
+      NONE,
+      runOf(0.08)
+    );
+    expect(stretches).toHaveLength(1);
+    expect(stretches[0]![0]).toBeCloseTo(0.9, 9);
+    expect(stretches[0]![1]).toBe(1);
     // A run longer than the way it is dotted over the pocket takes the stretch back further.
-    expect(tuckHiddenStretches(LINE, { to: 1 }, [ring(0.85, 0.3, 1, 0.7)], NONE, 0.16)).toEqual([
-      [expect.closeTo(0.8, 9), 1],
-    ]);
+    expect(
+      tuckHiddenStretches(LINE, { to: 1 }, [ring(0.85, 0.3, 1, 0.7)], NONE, runOf(0.16))
+    ).toEqual([[expect.closeTo(0.8, 9), 1]]);
     // A run longer than the arrow: half of it.
-    expect(tuckHiddenStretches(LINE, { to: 1 }, [ring(0.3, 0.6, 0.5, 0.9)], NONE, 5)).toEqual([
-      [0.5, 1],
+    expect(tuckHiddenStretches(LINE, { to: 1 }, [ring(0.85, 0.3, 1, 0.7)], NONE, runOf(5))).toEqual(
+      [[0.5, 1]]
+    );
+  });
+
+  it('dots its head’s run only where its head lands in the pocket or within a millimetre of its rim', () => {
+    // A millimetre as printed is 0.08 / 6 units: three quarters of one off the rim, the head still goes in.
+    expect(
+      tuckHiddenStretches(LINE, { to: 1 }, [ring(0.91, 0.3, 1.2, 0.7)], NONE, runOf(0.08))
+    ).toEqual([[expect.closeTo(0.9, 9), 1]]);
+    // Farther off, beside its pocket, or with no paper over it at all: no run, nothing over the pocket dotted.
+    for (const pocket of [ring(0.92, 0.3, 1.2, 0.7), ring(0.3, 0.6, 0.5, 0.9)]) {
+      expect(tuckHiddenStretches(LINE, { to: 1 }, [pocket], NONE, runOf(0.08))).toEqual([]);
+    }
+    // Off its pocket, an arrow that crosses one is still dotted over it, and only there.
+    const crossed = tuckHiddenStretches(
+      LINE,
+      { to: 1 },
+      [ring(0.3, 0.3, 0.4, 0.7)],
+      NONE,
+      runOf(0.08)
+    );
+    expect(crossed.map(([a, b]) => [a.toFixed(4), b.toFixed(4)])).toEqual([['0.2500', '0.3750']]);
+  });
+
+  it('is one dotted stretch where two of its stretches are nearer than a millimetre and a half as printed', () => {
+    // A millimetre is 0.08 / 6 units: 0.005 apart, one stretch; 0.03 apart, two.
+    const near = tuckHiddenStretches(
+      LINE,
+      { to: 1 },
+      [ring(0.3, 0.3, 0.4, 0.7), ring(0.405, 0.3, 1, 0.7)],
+      NONE,
+      runOf(0.08)
+    );
+    expect(near.map(([a, b]) => [a.toFixed(4), b.toFixed(4)])).toEqual([['0.2500', '1.0000']]);
+    const apart = tuckHiddenStretches(
+      LINE,
+      { to: 1 },
+      [ring(0.3, 0.3, 0.4, 0.7), ring(0.43, 0.3, 1, 0.7)],
+      NONE,
+      runOf(0.08)
+    );
+    expect(apart.map(([a, b]) => [a.toFixed(4), b.toFixed(4)])).toEqual([
+      ['0.2500', '0.3750'],
+      ['0.4125', '1.0000'],
     ]);
+    // Its tail's stretch and the pocket's join the same way.
+    const tail = layers(square(0, 0.4, 0.3, 0.6, 1));
+    expect(
+      tuckHiddenStretches(LINE, { from: 1, to: 1 }, [ring(0.305, 0.3, 1, 0.7)], tail, runOf(0.08))
+    ).toEqual([[0, 1]]);
   });
 
   it('keeps its tail’s stretch as any mark’s', () => {

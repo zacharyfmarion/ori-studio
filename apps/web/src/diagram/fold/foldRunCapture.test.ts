@@ -17,7 +17,10 @@ const grip = (at: Point, image: Point): FoldGrip => ({
   hidden_image: null,
 });
 
-/** A mountain fold whose free edge leaves the paper at a tip it takes across the model, and a tuck's pocket on each side. */
+/**
+ * A mountain fold whose free edge leaves the paper at a tip it takes across the model, and a tuck's pocket on
+ * each side, with its flap as the front sees it drawn.
+ */
 const action: FoldStepAction = {
   kind: 'fold',
   direction: 'mountain',
@@ -58,6 +61,17 @@ const action: FoldStepAction = {
     ],
     back: [],
   },
+  tuckFlap: {
+    front: {
+      corners: [{ x: 0, y: 2 }],
+      edges: [
+        [
+          { x: 0, y: 2 },
+          { x: 2, y: 2 },
+        ],
+      ],
+    },
+  },
 };
 
 /** A point with any signed zero made plain, so a turned point compares as written. */
@@ -83,6 +97,15 @@ describe('actionSeenIn', () => {
       ],
     ]);
     expect(seen.pocket?.back).toEqual([]);
+    // The flap its arrow runs from where it would land off the pocket: its corners and edges turned too.
+    expect(seen.tuckFlap?.front?.corners.map(plain)).toEqual([{ x: -2, y: 0 }]);
+    expect(seen.tuckFlap?.front?.edges.map((edge) => edge.map(plain))).toEqual([
+      [
+        { x: -2, y: 0 },
+        { x: -2, y: 2 },
+      ],
+    ]);
+    expect(seen.tuckFlap?.back).toBeUndefined();
   });
 
   it('sees the pocket from the other side where the map turns the paper over', () => {
@@ -91,5 +114,7 @@ describe('actionSeenIn', () => {
     expect(seen.pocket?.back).toHaveLength(1);
     expect(plain(seen.freeEdges?.grip?.back?.tip?.at)).toEqual({ x: 1, y: -2 });
     expect(seen.freeEdges?.grip?.front).toBeUndefined();
+    expect(seen.tuckFlap?.front).toBeUndefined();
+    expect(seen.tuckFlap?.back?.corners.map(plain)).toEqual([{ x: 0, y: -2 }]);
   });
 });

@@ -100,6 +100,7 @@ import type {
   FoldStepAction,
   FoldTipAcross,
 } from './foldStepMarkPlan';
+import { landsOffThePocket, tuckTail, type TuckTail } from './foldTuckTail';
 
 /** Pattern units per Fold sheet unit: a Fold sheet the size Edit draws its paper. */
 export const PATTERN_PER_SHEET_UNIT = ORIEDITA_PAPER_SIZE;
@@ -539,6 +540,31 @@ function arrowCorner(
   return kind === 'valley-arrow' || action.squash ? corner : null;
 }
 
+/**
+ * Where a tuck's arrow runs from instead, as the side the picture shows sees
+ * its flap (`foldTuckTail.ts`): only where the arrow it would draw, its head
+ * at `head`, lands off its `pocket`, and some of the flap as drawn goes in.
+ * Null otherwise: the arrow is drawn as it would be.
+ */
+function tuckedTail(
+  action: FoldStepAction,
+  seen: 'front' | 'back',
+  pocket: readonly (readonly PicturePoint[])[],
+  head: PicturePoint,
+  toPicture: StepPlace['toPicture']
+): TuckTail | null {
+  const flap = action.tuckFlap?.[seen];
+  if (!flap || !action.line || !landsOffThePocket(head, pocket)) return null;
+  return tuckTail(
+    {
+      corners: flap.corners.map(toPicture),
+      edges: flap.edges.map(([a, b]) => [toPicture(a), toPicture(b)] as const),
+    },
+    [toPicture(action.line[0]), toPicture(action.line[1])],
+    pocket
+  );
+}
+
 /** The arrow a fold's grip draws, as the side the picture shows sees the fold. */
 function arrowKind(action: FoldStepAction, back: boolean): DiagramAnnotationKind {
   if (action.kind === 'precrease') return 'fold-unfold-arrow';
@@ -869,8 +895,24 @@ function actionMarks(
     const free = kind === 'mountain-arrow' ? edges[index]?.[seen] : undefined;
     // A tip folded behind: the arrow from the tip to where it lands, looped over it, or standing on it as a U.
     const tip = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
-    const { at, image, hidden_at: over, hidden_image: overImage } = corner?.grip ?? tip ?? held;
-    const drawn = mark(kind, at, image);
+    const grip = corner?.grip ?? tip ?? held;
+    // A tuck's pocket as the side the picture shows sees it, which its arrow is dotted over (`foldArrowLooks.ts`).
+    const pocket = picturePocket(
+      (back ? action.pocket?.back : action.pocket?.front) ?? [],
+      toPicture
+    );
+    // A tuck's arrow ends in its pocket: one that would land off it runs from the flap's paper that goes in. A
+    // mountain arrow hooked round its free edge, or looped over its tip, keeps its look, which goes behind already.
+    const tucked =
+      pocket && !free && kind !== 'fold-unfold-arrow'
+        ? tuckedTail(action, seen, pocket, toPicture(grip.image), toPicture)
+        : null;
+    const { at, image } = grip;
+    // The paper of the flap the tail is on is in front, and the paper over the pocket over the head.
+    const [over, overImage] = tucked ? [0, 1] : [grip.hidden_at, grip.hidden_image];
+    const drawn = tucked
+      ? createAnnotation(kind, tucked.at, tucked.image, frame, newId)
+      : mark(kind, at, image);
     // The paired Axiom 6 arrows, and a rabbit ear's two, bow apart so each can be followed on its own.
     const other = grips[1 - index];
     const arrow = other
@@ -878,11 +920,6 @@ function actionMarks(
       : bowedOverPaper(drawn, onPaper, lines);
     const from = back ? 0 : Math.min(over, MAX_BEHIND_LAYERS);
     const to = back || overImage === null ? 0 : Math.min(overImage, MAX_BEHIND_LAYERS);
-    // A tuck's pocket as the side the picture shows sees it, which its arrow is dotted over (`foldArrowLooks.ts`).
-    const pocket = picturePocket(
-      (back ? action.pocket?.back : action.pocket?.front) ?? [],
-      toPicture
-    );
     marks.push({
       ...arrow,
       ...(from > 0 || to > 0
@@ -897,14 +934,20 @@ function actionMarks(
     const across = tip && free?.across ? pictureTip(tip.at, free.across, toPicture) : null;
     // A plain fold's line and paper, which a turned copy of another arrow is checked against; not between named points.
     const paper =
-      index === 0 && !circled(at) && !circled(image) ? action.movingPaper?.[seen] : null;
+      index === 0 && (tucked || (!circled(at) && !circled(image)))
+        ? action.movingPaper?.[seen]
+        : null;
+    // Round a corner its loop keeps off the paper that moves, as the corner that travels farthest's does.
+    const flap = (tucked ? action.movingPaper?.[seen] : corner?.flap)?.map((ring) =>
+      ring.map(toPicture)
+    );
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold || action.squash ? { plain: true as const } : {}),
       ...(tip ? { tip: true as const, ...(across ? { across } : {}) } : edge ? { edge } : {}),
-      ...(corner
-        ? { tail: { on: 'corner' as const, flap: corner.flap.map((ring) => ring.map(toPicture)) } }
-        : tail?.onEdge
+      ...((tucked ? tucked.on === 'corner' : corner) && flap
+        ? { tail: { on: 'corner' as const, flap } }
+        : tucked || tail?.onEdge
           ? { tail: { on: 'edge' as const } }
           : {}),
       ...(paper && action.line

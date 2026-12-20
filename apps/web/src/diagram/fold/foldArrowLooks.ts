@@ -71,13 +71,24 @@
  *    solid until it passes under the edge of the paper the flap is tucked
  *    under, and dotted from there to its head: dotted wherever it is drawn
  *    over its pocket, where once the fold lands paper that stays still lies
- *    over the flap — the flap's own layers never count — and always over the
- *    last 6 mm of its way, at most half of it, so its head goes in even where
- *    it lands on the pocket's edge or beside it (`tuckHiddenStretches`,
- *    measured as the drawing draws it). Its tip is behind. A tuck whose flap
- *    lands on top, nothing over it, has no pocket and is drawn as any fold. A
- *    mountain tuck laid as an edge hook or a tip loop keeps that look, which
- *    already goes behind the paper (rules 4 and 5).
+ *    over the flap — the flap's own layers never count — and, where its head
+ *    lands in the pocket or within 1 mm of its rim, over the last 6 mm of its
+ *    way, at most half of it, so its head goes in even where it lands on the
+ *    pocket's edge (`tuckHiddenStretches`, measured as the drawing draws it;
+ *    two dotted stretches nearer than 1.5 mm are drawn as one). A head that
+ *    lands off its pocket has no such run, which would dot paper nothing lies
+ *    over. Its tip is behind.
+ *    A tuck's arrow ends in its pocket: a plain fold's whose head, from the
+ *    corner that travels farthest or the engine's grip, would land more than
+ *    1 mm outside it runs instead from the flap's paper that goes in — the
+ *    corner of it that travels farthest, and failing one a point on its edge,
+ *    so the tail rules above still hold — to where the fold lands it, the
+ *    last 2 mm of its straight way inside the pocket, not along its rim
+ *    (`foldStepPicture.ts`, `foldTuckTail.ts`). Where none of the flap as
+ *    drawn goes in, the arrow stays. A tuck whose flap lands on top, nothing
+ *    over it, has no pocket and is drawn as any fold. A mountain tuck laid as
+ *    an edge hook or a tip loop keeps that look, which already goes behind the
+ *    paper (rules 4 and 5).
  *
  * Fold-and-unfold arrows, pushes and pleat arrows are left as they are, and a
  * lone mountain arrow with no edge keeps its arc: they are only what a side
