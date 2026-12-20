@@ -41,6 +41,7 @@ import {
   textToggleName,
 } from './annotationEventKind';
 import {
+  foldArrowShapeOf,
   hasTicks,
   repeatCount,
   withBehind,
@@ -48,6 +49,7 @@ import {
   withCloseUpScale,
   withColor,
   withConstantHead,
+  withHook,
   withPushLook,
   withRepeats,
   withDivisionsOffset,
@@ -61,6 +63,7 @@ import {
 } from './annotationModel';
 import { pathNodesOf } from './annotationPath';
 import { applyAnnotationEdit } from './applyAnnotationEdit';
+import type { DiagramFoldArrowShape } from './foldArrowShape';
 import { isLineKind, lineKindOf, type DiagramLineType } from './lineTypes';
 import type { DiagramStarFill } from './starFill';
 import { boxedMarkOf } from './transformGrips';
@@ -314,6 +317,18 @@ export function useStepAnnotations(step: DiagramStep | null) {
         const after = current(id);
         if (!before || !after || before.look === after.look) return;
         trackDiagramMarkStyled(annotationEventKind(after), 'shape', after.look ?? 'straight');
+      },
+      /**
+       * Whether a valley or mountain fold arrow is drawn hooked, or as an arc —
+       * either leaving any path it was shaped along, a hook keeping the side
+       * it bulged to — as one undo step, counted when it changes it.
+       */
+      setFoldArrowShape: (id: string, shape: DiagramFoldArrowShape) => {
+        const before = current(id);
+        change(id, 'Change fold arrow', (annotation) => withHook(annotation, shape === 'hook'));
+        const after = current(id);
+        if (!before || !after || before.hook === after.hook) return;
+        trackDiagramMarkStyled(annotationEventKind(after), 'shape', foldArrowShapeOf(after));
       },
       /** A pleat arrow's Zs (15c), as one undo step. */
       setKinks: (id: string, kinks: DiagramPleatKinks) =>
