@@ -82,7 +82,12 @@ import {
   type StepFoldArrow,
 } from './foldArrowLooks';
 import { repeatCalloutMark, type FoldRepeatCallout } from './foldRepeatCallout';
-import type { FoldFreeEdge, FoldStepAction } from './foldStepMarkPlan';
+import type {
+  FoldArrowTail,
+  FoldFarthestCorner,
+  FoldFreeEdge,
+  FoldStepAction,
+} from './foldStepMarkPlan';
 
 /** Pattern units per Fold sheet unit: a Fold sheet the size Edit draws its paper. */
 export const PATTERN_PER_SHEET_UNIT = ORIEDITA_PAPER_SIZE;
@@ -397,8 +402,9 @@ export function foldStepMarks(
   };
   // One ear's arrows start where its incircle touches its legs; two or more ears' at their legs' middles.
   const ears = actions.filter((action) => action.earGrips).length;
+  const shared = sharedCorners(actions, place);
   for (const action of actions) {
-    const own = actionMarks(action, place, newId, ears);
+    const own = actionMarks(action, place, newId, ears, shared);
     arrows.push(...own.arrows.map((arrow) => ({ ...arrow, index: arrow.index + marks.length })));
     marks.push(...own.marks);
   }
@@ -445,6 +451,59 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
 }
 
 /**
+ * The corner an arrow runs from (`foldStepMarkPlan.ts`, `tails`): a valley
+ * arrow's, as the viewer sees the fold, and a squash's either way, whose
+ * look is a plain arc. A mountain arrow of a plain fold keeps its grip, and
+ * so does a fold whose corner another of the step's arrows runs from
+ * (`shared`, {@link sharedCorners}).
+ */
+function arrowCorner(
+  tail: FoldArrowTail | undefined,
+  kind: DiagramAnnotationKind,
+  action: FoldStepAction,
+  shared: ReadonlySet<FoldFarthestCorner> = new Set()
+): FoldFarthestCorner | null {
+  const corner = tail?.corner;
+  if (!corner || shared.has(corner)) return null;
+  return kind === 'valley-arrow' || action.squash ? corner : null;
+}
+
+/** The arrow a fold's grip draws, as the side the picture shows sees the fold. */
+function arrowKind(action: FoldStepAction, back: boolean): DiagramAnnotationKind {
+  if (action.kind === 'precrease') return 'fold-unfold-arrow';
+  return (action.direction === 'valley') !== back ? 'valley-arrow' : 'mountain-arrow';
+}
+
+/** How near, as a share of the longer side of a step's picture, two tails are to start at one point. */
+const ONE_POINT = 0.02;
+
+/**
+ * The corners two or more of a step's arrows would run from
+ * ({@link arrowCorner}) as the side its picture shows sees them — a pair of
+ * flaps' common tip, folded down or apart together. Arrows from one point
+ * cannot be told apart, so each of those folds keeps its grip.
+ */
+function sharedCorners(
+  actions: readonly FoldStepAction[],
+  { toPicture, back }: StepPlace
+): ReadonlySet<FoldFarthestCorner> {
+  const seen = back ? 'back' : 'front';
+  const corners = actions.flatMap((action) =>
+    [action.tails?.grip, action.tails?.secondGrip].flatMap(
+      (tails) => arrowCorner(tails?.[seen], arrowKind(action, back), action) ?? []
+    )
+  );
+  const at = corners.map((corner) => toPicture(corner.grip.at));
+  return new Set(
+    corners.filter((_, k) =>
+      at.some(
+        (other, j) => j !== k && Math.hypot(other[0] - at[k]![0], other[1] - at[k]![1]) <= ONE_POINT
+      )
+    )
+  );
+}
+
+/**
  * One action's marks, and what its fold arrows' looks are decided by, each
  * by where its mark is among them: its fold's line — the stretches of it the
  * moving paper is creased along that the viewer sees, a stretch under a
@@ -452,7 +511,9 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
  * (`uncreased-line`); every crease of a rabbit ear, a petal fold, a squash
  * or a swivel the viewer sees — the points it names circled
  * (`foldStepMarkPlan.ts`), and its arrow from the paper it moves to where it
- * lands, dotted from an end under layers (15e), bowed over the paper rather
+ * lands — a valley arrow's, and a squash's, from the corner of that paper
+ * that travels farthest where there is one ({@link arrowCorner}) — dotted
+ * from an end under layers (15e), bowed over the paper rather
  * than off it where it can be; a rabbit ear's two, from where its incircle
  * touches its legs where it is the step's one ear (`ears`), from their middles
  * otherwise; a precrease's arrow comes back. A compound fold's push too —
@@ -471,13 +532,14 @@ function actionMarks(
   action: FoldStepAction,
   place: StepPlace,
   newId: DiagramIdFactory,
-  ears: number
+  ears: number,
+  shared: ReadonlySet<FoldFarthestCorner>
 ): { marks: KnownDiagramAnnotation[]; arrows: StepFoldArrow[] } {
   const { frame, toPicture, onPaper, back } = place;
   // As the viewer sees it, from the side the picture shows.
-  const valley = (action.direction === 'valley') !== back;
-  const mark = (kind: DiagramAnnotationKind, from: Point, to: Point): KnownDiagramAnnotation =>
-    createAnnotation(kind, toPicture(from), toPicture(to), frame, newId);
+  const kind = arrowKind(action, back);
+  const mark = (markKind: DiagramAnnotationKind, from: Point, to: Point): KnownDiagramAnnotation =>
+    createAnnotation(markKind, toPicture(from), toPicture(to), frame, newId);
   const marks: KnownDiagramAnnotation[] = [];
   const arrows: StepFoldArrow[] = [];
   // A sink's pushed-in paper, as the side the picture shows sees it.
@@ -516,15 +578,15 @@ function actionMarks(
       : ear.tangent
     : [action.grip, action.secondGrip];
   const edges = ear ? [] : [action.freeEdges?.grip, action.freeEdges?.secondGrip];
+  const seen = back ? 'back' : 'front';
+  const tails = ear
+    ? ((ears > 1 ? action.tails?.middle : action.tails?.tangent) ?? [])
+    : [action.tails?.grip, action.tails?.secondGrip];
   for (const [index, grip] of grips.entries()) {
     if (!grip) continue;
-    const { at, image, hidden_at: over, hidden_image: overImage } = grip;
-    const kind: DiagramAnnotationKind =
-      action.kind === 'precrease'
-        ? 'fold-unfold-arrow'
-        : valley
-          ? 'valley-arrow'
-          : 'mountain-arrow';
+    const tail = tails[index]?.[seen];
+    const corner = arrowCorner(tail, kind, action, shared);
+    const { at, image, hidden_at: over, hidden_image: overImage } = corner?.grip ?? grip;
     const drawn = mark(kind, at, image);
     // The paired Axiom 6 arrows, and a rabbit ear's two, bow apart so each can be followed on its own.
     const other = grips[1 - index];
@@ -544,8 +606,13 @@ function actionMarks(
     const edge = kind === 'mountain-arrow' && free ? pictureEdge(free, toPicture) : null;
     arrows.push({
       index: marks.length - 1,
-      ...(action.bareSheetFold ? { plain: true as const } : {}),
+      ...(action.bareSheetFold || action.squash ? { plain: true as const } : {}),
       ...(edge ? { edge } : {}),
+      ...(corner
+        ? { tail: { on: 'corner' as const, flap: corner.flap.map((ring) => ring.map(toPicture)) } }
+        : tail?.onEdge
+          ? { tail: { on: 'edge' as const } }
+          : {}),
     });
   }
   if (action.push) {

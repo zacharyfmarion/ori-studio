@@ -65,8 +65,26 @@
  * Beside its marks, a step carries what its fold arrows' looks are decided by
  * where only the state it folds from can say (`foldArrowLooks.ts`): whether
  * a plain fold folds a bare sheet in half or along a diagonal
- * (`bareSheetFold`), and the free edge each grip's arrow hooks round where
- * the viewer sees a mountain fold (`freeEdges`).
+ * (`bareSheetFold`), the free edge each grip's arrow hooks round where the
+ * viewer sees a mountain fold (`freeEdges`), whether it is a squash, whose
+ * arrow is a plain arc (`squash`), and where each arrow starts (`tails`).
+ *
+ * **An arrow traces the paper that travels farthest** (owner, 2026-12-19):
+ * a plain fold's — one whose arrow is the engine's, not one an axiom placed
+ * between the points or lines it names — and a squash's. A fold turns paper
+ * about its line, so the moving paper farthest from the line travels
+ * farthest; a squash's, the point it moves farthest between the two states.
+ * Read off the moving paper as each side sees it, on the side of the line
+ * the engine's grip is on ({@link farthestCorner}). At a corner, the arrow
+ * runs from the corner to where the fold lands it. Along a whole edge, or
+ * where two corners apart travel as far, the engine's grip stays: diagrams
+ * do not start an edge folded to an edge on the edge — but a squash's whole
+ * edge turns, and its arrow runs from the end that travels farthest. It stays
+ * too where the corner would land far off the paper, a page shrinking every
+ * picture on it to hold that arrow ({@link FARTHEST_REACH}). Every
+ * other arrow
+ * starts where it did, and the step says whether that is on an edge of the
+ * moving paper as drawn ({@link tailOnEdge}): a loop starts on an edge.
  *
  * Pure: no React, no store, no engine.
  */
@@ -145,6 +163,56 @@ export interface FoldStepAction extends FoldActionGeometry {
    * goes, and a precrease's comes back.
    */
   freeEdges?: { grip?: FoldFreeEdges; secondGrip?: FoldFreeEdges };
+  /** A squash, whose arrow diagrams draw as a plain arc: its ends say the move. */
+  squash?: true;
+  /**
+   * Where each of its fold arrows starts, as each side sees the paper that
+   * moves ({@link withArrowTails}). None for a precrease, whose
+   * fold-and-unfold arrow is drawn as it always was.
+   */
+  tails?: FoldStepTails;
+}
+
+/**
+ * Where a fold arrow starts, as one side sees the paper that moves: whether
+ * the grip it is drawn from lies on an edge of that paper as drawn
+ * ({@link tailOnEdge}), and — for a plain fold or a squash — the corner of
+ * that paper that travels farthest, where one is clear
+ * ({@link farthestCorner}), which the arrow then runs from.
+ */
+export interface FoldArrowTail {
+  onEdge?: true;
+  corner?: FoldFarthestCorner;
+}
+
+/** The corner of the paper that moves that travels farthest, as one side sees that paper. In the scene frame. */
+export interface FoldFarthestCorner {
+  /** From the corner, which the viewer sees, to where the fold lands it. */
+  grip: FoldGrip;
+  /**
+   * The paper that moves as that side sees it, on the side of the fold line
+   * the corner is on: each stack's polygon, what a loop round the corner
+   * keeps off.
+   */
+  flap: readonly (readonly Point[])[];
+}
+
+/** A grip's tail as each side sees the paper that moves; a side that says neither is left out. */
+export interface FoldArrowTails {
+  front?: FoldArrowTail;
+  back?: FoldArrowTail;
+}
+
+/**
+ * Each fold arrow's tails ({@link FoldArrowTails}), by the grip it is drawn
+ * from: `grip`'s and `secondGrip`'s, or a rabbit ear's two pairs', in the
+ * order of `earGrips`.
+ */
+export interface FoldStepTails {
+  grip?: FoldArrowTails;
+  secondGrip?: FoldArrowTails;
+  tangent?: readonly [FoldArrowTails, FoldArrowTails];
+  middle?: readonly [FoldArrowTails, FoldArrowTails];
 }
 
 /**
@@ -211,6 +279,34 @@ const JOINED = 1e-9;
 
 /** How far inside an edge, in sheet units, the stretch of it the moving paper runs along is read: a hair. */
 const EDGE_READ_INSIDE = 1e-6;
+
+/**
+ * The share of the farthest distance the moving paper travels within which
+ * other paper travels as far ({@link farthestCorner}): a few percent. Points
+ * as far, joined by an edge longer than this share of that distance, are a
+ * whole edge; nearer together, one corner, a blunt tip at most.
+ */
+const FARTHEST_SHARE = 0.03;
+
+/**
+ * How far past the paper, as a share of the longer side of its box in the
+ * state a step folds from, the corner that travels farthest may land and
+ * still start the arrow ({@link farthestCorner}). A page sizes every picture
+ * on it to hold the farthest-reaching mark, so a flap larger than the paper
+ * it folds over, its far corner landing half the paper's size away, would
+ * shrink them all: such a fold keeps the engine's grip.
+ */
+const FARTHEST_REACH = 0.25;
+
+/**
+ * How near, in sheet units, a tail is to an edge to lie on it
+ * ({@link tailOnEdge}): well over the hair a rabbit ear's point is taken
+ * inside the paper's edge, and still a hair on the page.
+ */
+const ON_AN_EDGE = 1e-3;
+
+/** The sides the paper is seen from. */
+const SEEN_FROM = ['front', 'back'] as const;
 
 /** A polygon's edge, from one corner to the next. */
 type Edge = readonly [Point, Point];
@@ -326,7 +422,7 @@ export function foldStepAction(
     const { push: _saidByTheArrow, ...rest } = placed;
     placed = rest;
   }
-  return withArrowFacts(placed, op, parent);
+  return withArrowTails(withArrowFacts(placed, op, parent), op, context);
 }
 
 /**
@@ -354,6 +450,285 @@ function withArrowFacts(placed: FoldStepAction, op: FoldOp, parent: FoldScene): 
     };
   }
   return facts;
+}
+
+/** How far a fold carries a point of the paper that moves: by reflection in its line, or by where it lands. */
+type FarthestBy = 'reflection' | 'landing';
+
+/**
+ * How a step's arrow is read off the paper that travels farthest (see the
+ * module docs): a plain fold's whose arrow is the engine's by reflection in
+ * its line — not one an axiom placed between the points or lines it names
+ * (O2, O3, O6) — and a squash's by where it lands. Null for any other step,
+ * whose arrow starts where the engine's picture puts it.
+ */
+function farthestBy(op: FoldOp): FarthestBy | null {
+  if (op.kind === 'squash') return 'landing';
+  if (op.kind !== 'valley' && op.kind !== 'mountain') return null;
+  if (op.line.via === 'axiom' && [2, 3, 6].includes(op.line.axiom)) return null;
+  return 'reflection';
+}
+
+/**
+ * `placed` with where each of its fold arrows starts as each side sees the
+ * paper that moves ({@link FoldStepTails}): on an edge of that paper as
+ * drawn, and — for a plain fold or a squash ({@link farthestBy}) — at the
+ * corner of it that travels farthest. A squash is said too: its arrow is a
+ * plain arc. Nothing for a precrease, whose fold-and-unfold arrow is drawn
+ * as it always was.
+ */
+function withArrowTails(
+  placed: FoldStepAction,
+  op: FoldOp,
+  { parent, child }: FoldStepMarkContext
+): FoldStepAction {
+  if (placed.kind === 'precrease') return placed;
+  const by = farthestBy(op);
+  const states = child ? earStates(foldStateFrame(parent), parent, child) : null;
+  const moves = paperThatMoves(parent, placed.moving, states);
+  const tailsOf = (grip: FoldGrip | null | undefined, far: boolean): FoldArrowTails => {
+    const tails: FoldArrowTails = {};
+    if (!grip) return tails;
+    for (const side of SEEN_FROM) {
+      const corner =
+        far && by ? farthestCorner(placed, grip, by, side, { scene: parent, moves }, states) : null;
+      const onEdge = tailOnEdge(parent, moves, side, grip.at);
+      if (corner || onEdge) {
+        tails[side] = {
+          ...(onEdge ? { onEdge: true as const } : {}),
+          ...(corner ? { corner } : {}),
+        };
+      }
+    }
+    return tails;
+  };
+  const said = (tails: FoldArrowTails) => tails.front !== undefined || tails.back !== undefined;
+  const ear = placed.earGrips;
+  const tails: FoldStepTails = {};
+  if (ear) {
+    const pair = (grips: readonly [FoldGrip, FoldGrip]) =>
+      [tailsOf(grips[0], false), tailsOf(grips[1], false)] as const;
+    const [tangent, middle] = [pair(ear.tangent), pair(ear.middle)];
+    if (tangent.some(said)) tails.tangent = tangent;
+    if (middle.some(said)) tails.middle = middle;
+  } else {
+    const [grip, second] = [tailsOf(placed.grip, true), tailsOf(placed.secondGrip, false)];
+    if (said(grip)) tails.grip = grip;
+    if (said(second)) tails.secondGrip = second;
+  }
+  return {
+    ...placed,
+    ...(op.kind === 'squash' ? { squash: true as const } : {}),
+    ...(Object.keys(tails).length > 0 ? { tails } : {}),
+  };
+}
+
+/** A stack of layers as one side sees it: its polygon, and the face on top — the bottom one, seen from the back. */
+interface SeenStack {
+  polygon: readonly Point[];
+  face: number;
+}
+
+function seenStacks(scene: FoldScene, side: 'front' | 'back'): SeenStack[] {
+  return scene.subfaces.flatMap(({ polygon, faces_top_to_bottom: stack }) => {
+    const face = side === 'front' ? stack[0] : stack[stack.length - 1];
+    return face === undefined ? [] : [{ polygon, face }];
+  });
+}
+
+/** Whether the paper of a face, at a point of it, moves in the step ({@link paperThatMoves}). */
+type MovesAt = (face: number, at: Point) => boolean;
+
+/**
+ * Whether the paper of a face of `scene`, the state a step folds from, moves
+ * at a point of it: the engine names the face as moving, or the state after
+ * shows that paper elsewhere ({@link landedAt}). The engine names the faces of
+ * one side of a rabbit ear, but all of the ear's paper turns.
+ */
+function paperThatMoves(
+  scene: FoldScene,
+  moving: readonly number[],
+  states: EarStates | null
+): MovesAt {
+  const named = new Set(moving);
+  return (face, at) => {
+    const id = scene.lineage[face]?.id;
+    if (id !== undefined && named.has(id)) return true;
+    const transform = scene.face_transforms[face];
+    if (!states || !transform) return false;
+    const sheet = applyIsometry(invertIsometry(transform), at);
+    const to = landedAt(states, [sheet.x, sheet.y]);
+    return to !== null && distance(at, to) > HAIR;
+  };
+}
+
+/**
+ * Whether a tail at `at` lies on an edge of the paper that moves as `side`
+ * sees it, as the picture draws it: an edge of the face on top there that
+ * moves — the paper's own edge, which may lie over other paper, or a fold's,
+ * where the layer turns under — within {@link ON_AN_EDGE}. Never a crease
+ * across the face: a loop does not start there.
+ */
+function tailOnEdge(scene: FoldScene, moves: MovesAt, side: 'front' | 'back', at: Point): boolean {
+  return seenStacks(scene, side).some(({ polygon, face }) => {
+    if (!insideConvex(polygon, at, ON_AN_EDGE) || !moves(face, at)) return false;
+    return (scene.faces[face]?.edges ?? []).some(
+      (edge) => edge.kind !== 'flat' && distanceToSegment(at, edge.from, edge.to) <= ON_AN_EDGE
+    );
+  });
+}
+
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const ab = sub(b, a);
+  const length2 = dot(ab, ab);
+  const t = length2 > 0 ? Math.min(1, Math.max(0, dot(sub(p, a), ab) / length2)) : 0;
+  return distance(p, along(a, ab, t));
+}
+
+/**
+ * The corner of the paper that moves that travels farthest, as `side` sees
+ * that paper: the stacks whose face on top moves, clipped to the side of the
+ * fold line `grip` is on — a stack can straddle it — in `scene`, the state
+ * the step folds from, and the corner of them the fold carries farthest, `by`
+ * reflection in its line (the farthest from it) or by where it lands in the
+ * state after (`states`). Its grip: from the
+ * corner, over which nothing lies as that side sees it, to where the fold
+ * lands it, and how many layers that stay still lie over it there
+ * ({@link landingGrip}). Null where no one corner is clear
+ * ({@link farthestOf}), and for a squash whose landing the states cannot say.
+ * A plain fold of a whole edge keeps the engine's grip, as diagrams do not
+ * start an edge folded to an edge on it; a squash, whose paper turns rather
+ * than folds over its line, runs from the end of that edge that travels
+ * farthest, its far edge's travel the longest the paper makes (owner,
+ * 2026-12-19: "the longest path the paper travels in the move"). Null too
+ * where the corner lands out of reach of the paper ({@link FARTHEST_REACH}).
+ */
+function farthestCorner(
+  action: FoldStepAction,
+  grip: FoldGrip,
+  by: FarthestBy,
+  side: 'front' | 'back',
+  { scene, moves }: { scene: FoldScene; moves: MovesAt },
+  states: EarStates | null
+): FoldFarthestCorner | null {
+  const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
+  const keep = fold ? Math.sign(sideOf(fold, grip.at)) : 0;
+  if (!fold || keep === 0 || (by === 'landing' && !states)) return null;
+  const flap = seenStacks(scene, side).flatMap(({ polygon, face }): SeenStack[] => {
+    const clipped = clipConvex(polygon, fold, keep > 0 ? 1 : -1);
+    if (clipped.length < 3) return [];
+    const middle = {
+      x: clipped.reduce((sum, { x }) => sum + x, 0) / clipped.length,
+      y: clipped.reduce((sum, { y }) => sum + y, 0) / clipped.length,
+    };
+    return moves(face, middle) ? [{ polygon: clipped, face }] : [];
+  });
+  const sheetOf = (at: Point, face: number): SheetPoint | null => {
+    const transform = scene.face_transforms[face];
+    if (!transform) return null;
+    const sheet = applyIsometry(invertIsometry(transform), at);
+    return [sheet.x, sheet.y];
+  };
+  const far =
+    by === 'reflection'
+      ? (at: Point) => keep * sideOf(fold, at)
+      : (at: Point, face: number) => {
+          const sheet = sheetOf(at, face);
+          const to = sheet && states ? landedAt(states, sheet) : null;
+          return to ? distance(at, to) : null;
+        };
+  const corner = farthestOf(flap, far);
+  // A whole edge folded over: diagrams do not start an edge folded to an edge on the edge. A squash's turns.
+  if (corner?.wholeEdge && by === 'reflection') return null;
+  const sheet = corner ? sheetOf(corner.at, corner.face) : null;
+  if (!corner || !sheet) return null;
+  const landing = states ? landingGrip(states, sheet) : null;
+  const image = by === 'reflection' ? reflect(fold, corner.at) : (landing?.image ?? null);
+  if (!image || !withinReach(scene, image)) return null;
+  return {
+    grip: { at: corner.at, image, hidden_at: 0, hidden_image: landing?.hidden_image ?? null },
+    flap: flap.map(({ polygon }) => polygon),
+  };
+}
+
+/**
+ * Whether a point lies within reach of the paper of `scene`: inside the box
+ * of the paper, grown each way by {@link FARTHEST_REACH} of its longer side.
+ */
+function withinReach(scene: FoldScene, at: Point): boolean {
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { polygon } of scene.subfaces) {
+    for (const { x, y } of polygon) {
+      [minX, minY, maxX, maxY] = [
+        Math.min(minX, x),
+        Math.min(minY, y),
+        Math.max(maxX, x),
+        Math.max(maxY, y),
+      ];
+    }
+  }
+  const grown = FARTHEST_REACH * Math.max(maxX - minX, maxY - minY);
+  return (
+    at.x >= minX - grown && at.x <= maxX + grown && at.y >= minY - grown && at.y <= maxY + grown
+  );
+}
+
+/** Where the state a step lands puts a sheet point, in the frame of the state it folds from; null where it shows none. */
+function landedAt(states: EarStates, sheet: SheetPoint): Point | null {
+  const landed = scenePoint(states.landed, sheet);
+  return landed ? applyIsometry(states.toParent, landed) : null;
+}
+
+/**
+ * The paper of `stacks` that travels farthest by `far`: the corner of it that
+ * does, and the face it is on, and whether that corner is the end of a whole
+ * edge that travels as far. The points that travel as far — within
+ * {@link FARTHEST_SHARE} of it — are one corner where they lie within that
+ * share of the distance of one another, a blunt tip at most; a whole edge
+ * where an edge of a stack joins them, longer than that. Null where they are
+ * two corners apart, which no edge joins — no one corner is clear — or
+ * nothing travels at all.
+ */
+function farthestOf(
+  stacks: readonly SeenStack[],
+  far: (at: Point, face: number) => number | null
+): { at: Point; face: number; wholeEdge: boolean } | null {
+  const rings = stacks.map(({ polygon, face }) =>
+    polygon.map((at) => ({ at, face, far: far(at, face) }))
+  );
+  let farthest: { at: Point; face: number; far: number } | null = null;
+  for (const ring of rings) {
+    for (const corner of ring) {
+      if (corner.far !== null && (!farthest || corner.far > farthest.far)) {
+        farthest = { ...corner, far: corner.far };
+      }
+    }
+  }
+  if (!farthest || !(farthest.far > EPSILON)) return null;
+  const [near, apart] = [farthest.far * (1 - FARTHEST_SHARE), farthest.far * FARTHEST_SHARE];
+  // The points as far, joined where they are one corner or an edge of their stack runs between them.
+  const asFar = rings.flatMap((ring, stack) =>
+    ring.flatMap((corner, index) =>
+      corner.far !== null && corner.far >= near ? [{ at: corner.at, stack, index }] : []
+    )
+  );
+  const root = asFar.map((_, k) => k);
+  const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k]!)));
+  let wholeEdge = false;
+  for (const [k, a] of asFar.entries()) {
+    for (let j = k + 1; j < asFar.length; j += 1) {
+      const b = asFar[j]!;
+      const corners = rings[a.stack]!.length;
+      const edge =
+        a.stack === b.stack &&
+        ((a.index + 1) % corners === b.index || (b.index + 1) % corners === a.index);
+      const one = distance(a.at, b.at) <= apart;
+      if (edge && !one) wholeEdge = true;
+      if (edge || one) root[find(j)] = find(k);
+    }
+  }
+  if (asFar.some((_, k) => find(k) !== find(0))) return null;
+  return { at: farthest.at, face: farthest.face, wholeEdge };
 }
 
 /**

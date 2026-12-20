@@ -40,9 +40,12 @@ import { diagramCreaseWords, foldDiagramMergedSentence } from './foldDiagramSent
 import { isRepeatRun } from './foldPrecreaseMerge';
 import {
   foldStepAction,
+  type FoldArrowTail,
+  type FoldArrowTails,
   type FoldFreeEdge,
   type FoldFreeEdges,
   type FoldStepAction,
+  type FoldStepTails,
 } from './foldStepMarkPlan';
 import { isMergeableStep, runMergeRelation, type FoldMergeStep } from './foldStepMerge';
 import { sharedFoldMergeCache } from './foldStepMergeSession';
@@ -85,6 +88,24 @@ function actionSeenIn(
       ...(seenBack ? { back: edge(seenBack) } : {}),
     };
   };
+  const tail = ({ onEdge, corner }: FoldArrowTail): FoldArrowTail => ({
+    ...(onEdge ? { onEdge } : {}),
+    ...(corner ? { corner: { grip: grip(corner.grip), flap: rings(corner.flap) } } : {}),
+  });
+  const tails = ({ front, back }: FoldArrowTails): FoldArrowTails => {
+    const [seenFront, seenBack] = over ? [back, front] : [front, back];
+    return {
+      ...(seenFront ? { front: tail(seenFront) } : {}),
+      ...(seenBack ? { back: tail(seenBack) } : {}),
+    };
+  };
+  const pair = ([a, b]: readonly [FoldArrowTails, FoldArrowTails]) => [tails(a), tails(b)] as const;
+  const stepTails = (each: FoldStepTails): FoldStepTails => ({
+    ...(each.grip ? { grip: tails(each.grip) } : {}),
+    ...(each.secondGrip ? { secondGrip: tails(each.secondGrip) } : {}),
+    ...(each.tangent ? { tangent: pair(each.tangent) } : {}),
+    ...(each.middle ? { middle: pair(each.middle) } : {}),
+  });
   return {
     ...action,
     line: action.line ? [at(action.line[0]), at(action.line[1])] : null,
@@ -130,6 +151,7 @@ function actionSeenIn(
           },
         }
       : {}),
+    ...(action.tails ? { tails: stepTails(action.tails) } : {}),
   };
 }
 

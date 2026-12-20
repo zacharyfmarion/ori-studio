@@ -121,6 +121,16 @@ rule below disagrees with one above, this one holds.
     along its whole length): today's ends, set in from the edge. A tail is not
     put on an edge folded to an edge.
   - A fold of a bare sheet stays a plain arc, its ends by the same rule.
+  - As built: paper within 3% of the farthest distance travels as far. As-far
+    points close together are one corner (a blunt tip); joined by an edge
+    longer than that share, a whole edge; apart, no one corner, and the
+    engine's grip stays. A squash's whole edge turns rather than folds, so its
+    arrow runs from the end that travels farthest. The engine's grip also stays
+    where the corner would land more than a quarter of the paper's size off it
+    (a page shrinks every picture on it to hold its farthest-reaching mark),
+    and where two arrows of one step would start at one corner, such as a pair
+    of flaps' common tip. The paper that moves is what the engine names or what
+    the state after shows moved: the engine names one side of a rabbit ear.
 - **A loop starts on an edge.** A valley arrow loops only when its tail sits on
   an edge of the moving paper: the paper's outline, or a layer's edge lying over
   other paper, never a crease. A tail inside a face is a plain arc. A tail at a
@@ -187,7 +197,7 @@ rule below disagrees with one above, this one holds.
 Round 2:
 
 - [x] Rabbit ears: an arrow goes behind only paper that stays still
-- [ ] Ends at the paper that travels farthest (valley folds, squashes); loops start on an edge
+- [x] Ends at the paper that travels farthest (valley folds, squashes); loops start on an edge
 - [ ] Mountain folds: the tip loop; the U square to the fold
 - [ ] Mountain folds across the model: the U on the tip
 - [ ] Behind counts only paper that stays still (engine grip and import grips)

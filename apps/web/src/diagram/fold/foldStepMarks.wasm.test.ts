@@ -124,6 +124,8 @@ const length = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const withoutArrowFacts = ({
   bareSheetFold: _bareSheet,
   freeEdges: _freeEdges,
+  squash: _squash,
+  tails: _tails,
   ...action
 }: FoldStepAction) => action;
 
@@ -350,6 +352,112 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     }
     // A hinge an earlier squash left flat is folded again: a valley.
     expect(letters).toEqual([['mountain'], ['mountain', 'valley'], ['mountain', 'valley']]);
+  });
+
+  it('runs a valley fold’s arrow from the corner of the paper that travels farthest, and keeps the engine’s where a whole edge does', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const drawn = (through: [[number, number], [number, number]], moving: [number, number]) => {
+      const op: FoldOp = { kind: 'valley', line: { via: 'free', through }, moving, seed: all };
+      const step = stepOf(calls, sheet, op);
+      const action = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+      const { marks } = foldStepPicture(
+        {
+          shown: step.parent,
+          own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
+          moment: 'before',
+          action,
+        },
+        FOLD_PULL_RENDER
+      );
+      const arrows = marks.filter((mark) => mark.kind === 'valley-arrow');
+      expect(arrows).toHaveLength(1);
+      return { engine: step.action.grip!, action, arrow: arrows[0]! };
+    };
+    // The top-right corner to the middle: from the corner, which the engine's grip is short of, hooked round it.
+    const corner = drawn(
+      [
+        [0.5, 1],
+        [1, 0.5],
+      ],
+      [0.9, 0.9]
+    );
+    expect(length(corner.engine.at, { x: 1, y: 1 })).toBeGreaterThan(0.05);
+    expect(corner.action.grip).toEqual(corner.engine);
+    expect(corner.arrow.hook).toBe(true);
+    expect(apart(corner.arrow.from, onSquare(1, 1))).toBeLessThan(1e-6);
+    expect(apart(corner.arrow.to, onSquare(0.5, 0.5))).toBeLessThan(1e-6);
+    // In half, edge to edge: the engine's grip, inside the half that moves, and a plain arc.
+    const half = drawn(
+      [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      [0.9, 0.5]
+    );
+    expect(half.action.tails).toBeUndefined();
+    expect(half.arrow.hook).toBeUndefined();
+    expect(apart(half.arrow.from, onSquare(half.engine.at.x, half.engine.at.y))).toBeLessThan(1e-6);
+    // Along its diagonal: from the corner to the corner it lands on, a plain arc.
+    const diagonal = drawn(
+      [
+        [0, 0],
+        [1, 1],
+      ],
+      [0.2, 0.8]
+    );
+    expect(diagonal.action.bareSheetFold).toBe(true);
+    expect(diagonal.arrow.hook).toBeUndefined();
+    expect(apart(diagonal.arrow.from, onSquare(0, 1))).toBeLessThan(1e-6);
+    expect(apart(diagonal.arrow.to, onSquare(1, 0))).toBeLessThan(1e-6);
+  });
+
+  it('runs a squash’s arrow, a plain arc, from the corner its paper travels farthest to where it lands', async () => {
+    const calls = await engine();
+    const squashes = [
+      ...exampleSteps(calls, 'petal-fold.osf'),
+      ...exampleSteps(calls, 'swivel-on-edge.osf'),
+    ].filter((step) => step.op.kind === 'squash');
+    expect(squashes).toHaveLength(3);
+    for (const squash of squashes) {
+      const placed = foldStepAction(squash.action, {
+        op: squash.op,
+        parent: squash.parent,
+        child: squash.child,
+      });
+      expect(placed.squash).toBe(true);
+      const { grip } = placed.tails!.grip!.front!.corner!;
+      const engineGrip = squash.action.grip!;
+      // The longest way its paper travels, longer than the engine's grip's.
+      expect(length(grip.at, grip.image)).toBeGreaterThan(length(engineGrip.at, engineGrip.image));
+      const arrowOf = (action: FoldStepAction) => {
+        const { marks } = foldStepPicture(
+          {
+            shown: squash.parent,
+            own: { scene: squash.child, step: squash.summary.step, sheet: squash.summary.sheet },
+            moment: 'before',
+            action,
+          },
+          FOLD_PULL_RENDER
+        );
+        // Its fold arrow; the push beside it is the engine's, and stays.
+        const arrows = marks.filter(
+          (mark) => mark.kind === 'valley-arrow' || mark.kind === 'mountain-arrow'
+        );
+        expect(arrows).toHaveLength(1);
+        return arrows[0]!;
+      };
+      const arrow = arrowOf(placed);
+      expect(arrow.hook).toBeUndefined();
+      // Drawn from the corner's grip, not the engine's: the two arrows' lengths in the one picture as the grips'.
+      const { tails: _tails, ...fromEngine } = placed;
+      const engineArrow = arrowOf(fromEngine);
+      expect(engineArrow.hook).toBeUndefined();
+      expect(apart(arrow.from, arrow.to) / apart(engineArrow.from, engineArrow.to)).toBeCloseTo(
+        length(grip.at, grip.image) / length(engineGrip.at, engineGrip.image),
+        6
+      );
+    }
   });
 
   it('draws every crease of a swivel by its edge: the four meeting at its vertex, its ridge the other way', async () => {
