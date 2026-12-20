@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { edgeHookCubics } from '../../lib/stepDiagram/hookedArrowGeometry';
-import { ARROW_BEND, arrowApex, type PicturePoint } from '../annotate/annotationModel';
+import {
+  ARROW_BEND,
+  arrowApex,
+  hookedArrowCubics,
+  type PicturePoint,
+} from '../annotate/annotationModel';
 import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
 import type { DiagramAnnotationKind, KnownDiagramAnnotation } from '../document/diagramDocument';
 import {
@@ -707,30 +712,79 @@ describe('a mountain fold’s U standing on a tip folded across the model', () =
     return [first[3].x, first[3].y] as PicturePoint;
   };
 
-  it('stands on a right-angled tip: its tail on one edge, its tip under the other, its ends 4 mm apart', () => {
+  it('stands on a right-angled tip at its print depth: its tail on one edge, its tip under the other, its arch as far above the tip as its ends lie apart', () => {
     const tip = tipOf(90);
-    // As deep under the tip as sets its ends 4 mm apart, the tip's set in 0.7 mm square to its edge.
-    const depth = (4 + 0.7 / Math.cos(Math.PI / 4)) / 2;
+    // Its ends 2·depth mm apart less the tip's set-in, 0.7 mm square to its edge; its arch 7.35 − depth mm above
+    // the tip: the two are equal about 2.78 mm under it.
+    const set = 0.7 / Math.cos(Math.PI / 4);
+    const depth = (7.35 + set) / 3;
+    expect(depth).toBeCloseTo(2.78, 2);
     for (const side of [1, -1] as const) {
       const ends = tipHookEnds(tip, side)!;
+      expect(ends.standsOn).toEqual(tip.at);
       // Its chord level, square to the walk.
       expect(ends.tail[1]).toBeCloseTo(ends.tip[1], 12);
       expect(ends.tail[1] - tip.at[1]).toBeCloseTo(mm(depth), 12);
-      expect(ends.tip[0] - ends.tail[0]).toBeCloseTo(side * mm(4), 12);
+      const apart = ends.tip[0] - ends.tail[0];
+      expect(apart).toBeCloseTo(side * mm(2 * depth - set), 12);
+      expect(Math.abs(apart) / mm(1)).toBeCloseTo(4.57, 2);
       // The tail on its edge, the tip 0.7 mm inside the other, square to it: the left edge for side 1.
       const [tailEdge, tipEdge] = side === 1 ? ([0, 1] as const) : ([1, 0] as const);
       expect(offEdge(tip, tailEdge, ends.tail)).toBeCloseTo(0, 12);
       expect(offEdge(tip, tipEdge, ends.tip)).toBeCloseTo(mm(0.7), 12);
-      // It reaches out along the walk, its far turn over the tip: 7.35 mm from its chord, about 4.9 mm past the tip.
+      // It reaches out along the walk, its far turn over the tip: 7.35 mm from its chord, as far past the tip as
+      // its ends lie apart.
       const top = farTurn(ends, side);
-      expect(tip.at[1] - top[1]).toBeCloseTo(mm(7.35 - depth), 9);
+      expect(tip.at[1] - top[1]).toBeCloseTo(Math.abs(apart), 9);
       expect(Math.abs(top[0] - tip.at[0])).toBeLessThan(mm(1));
+    }
+  });
+
+  it('keeps no tip where its edges stop short of the depth the smallest print slides it to, and is laid as before', () => {
+    // Its print depth is 2.78 mm; a print a third of the frame slides it three times as deep in the picture.
+    const runsMm = (reach: number) => reach * Math.cos(Math.PI / 4);
+    const short = tipOf(90, { reach: mm(11) });
+    expect(runsMm(11)).toBeLessThan(3 * 2.78);
+    const ends = tipHookEnds(short, 1)!;
+    expect(ends.standsOn).toBeUndefined();
+    // As deep under the tip as sets its ends 4 mm apart, as every U was laid before.
+    expect(ends.tip[0] - ends.tail[0]).toBeCloseTo(mm(4), 12);
+    expect(ends.tail[1] - short.at[1]).toBeCloseTo(mm((4 + 0.7 * Math.SQRT2) / 2), 12);
+    const long = tipOf(90, { reach: mm(12) });
+    expect(runsMm(12)).toBeGreaterThan(3 * 2.78);
+    expect(tipHookEnds(long, 1)!.standsOn).toEqual(long.at);
+  });
+
+  it('is drawn where it is laid on the canvas, and on a page of any size as high above the tip as its ends lie apart', () => {
+    const tip = tipOf(90);
+    const [laid] = laidFoldArrows(
+      [arrow('mountain-arrow', [0.5, 0.2], [0.5, 0.9])],
+      [{ index: 0, tip: true, across: tip }],
+      SQUARE
+    );
+    const near = (point: readonly number[]) => point.map((value) => expect.closeTo(value, 12));
+    const canvas = hookedArrowCubics(laid!)!;
+    expect(canvas[0]![0]).toEqual(near(laid!.from));
+    expect(canvas[1]![3]).toEqual(near(laid!.to));
+    // A page prints the frame at a share of its 50 mm: the ends slide out from the tip, the U keeps its print size,
+    // its head 0.7 mm inside its edge.
+    const depth = (7.35 + 0.7 * Math.SQRT2) / 3;
+    for (const share of [0.43, 0.65, 1]) {
+      const drawn = hookedArrowCubics(laid!, INK_UNITS / share)!;
+      const perMm = mm(1) / share;
+      const [tail, head, top] = [drawn[0]![0], drawn[1]![3], drawn[0]![3]];
+      const apart = Math.hypot(head[0] - tail[0], head[1] - tail[1]) / perMm;
+      expect(apart).toBeCloseTo(4.57, 2);
+      expect((tip.at[1] - top[1]) / perMm).toBeCloseTo(apart, 9);
+      expect((tail[1] - tip.at[1]) / perMm).toBeCloseTo(depth, 9);
+      expect(offEdge(tip, laid!.bend! > 0 ? 1 : 0, [head[0], head[1]]) / perMm).toBeCloseTo(0.7, 9);
     }
   });
 
   it('stands on a narrower tip lower, its far turn kept 3 mm past the tip, the U narrower', () => {
     const tip = tipOf(45);
     const ends = tipHookEnds(tip, 1)!;
+    expect(ends.standsOn).toEqual(tip.at);
     // 4.35 mm under the tip, as deep as keeps its far turn 3 mm past it: its ends there are the edges' 2 · 4.35 ·
     // tan 22.5° apart less the tip's set-in, under 4 mm.
     expect(ends.tail[1] - tip.at[1]).toBeCloseTo(mm(4.35), 9);
@@ -744,19 +798,31 @@ describe('a mountain fold’s U standing on a tip folded across the model', () =
   });
 
   it('runs its middle square to the fold line however the tip leans, and no deeper than the edges run', () => {
-    // A right angle leaning off the walk: one edge 20° from it, the other 70°.
-    const leaning = tipOf(90, { left: 20 });
+    // A right angle leaning off the walk: one edge 20° from it, the other 70°, 25 mm long — so it runs 8.6 mm deep
+    // under the tip, as deep as a print a third of the frame slides the U's ends.
+    const leaning = tipOf(90, { left: 20, reach: mm(25) });
     const ends = tipHookEnds(leaning, 1)!;
+    expect(ends.standsOn).toEqual(leaning.at);
     expect(ends.tail[1]).toBeCloseTo(ends.tip[1], 12);
     const [steep, shallow] = [Math.PI / 9, (7 * Math.PI) / 18];
-    const depth = (4 + 0.7 / Math.cos(shallow)) / (Math.tan(steep) + Math.tan(shallow));
+    // At its print depth: its arch, 7.35 − depth above the tip, as high as its ends lie apart.
+    const spread = Math.tan(steep) + Math.tan(shallow);
+    const set = 0.7 / Math.cos(shallow);
+    const depth = (7.35 + set) / (1 + spread);
     expect(ends.tail[1] - leaning.at[1]).toBeCloseTo(mm(depth), 12);
-    expect(ends.tip[0] - ends.tail[0]).toBeCloseTo(mm(4), 12);
+    expect(ends.tip[0] - ends.tail[0]).toBeCloseTo(mm(depth * spread - set), 12);
+    expect(ends.tip[0] - ends.tail[0]).toBeCloseTo(mm(7.35 - depth), 12);
     expect(offEdge(leaning, 0, ends.tail)).toBeCloseTo(0, 12);
     expect(offEdge(leaning, 1, ends.tip)).toBeCloseTo(mm(0.7), 12);
-    // Its edges stop 3 mm from the tip: its feet go no deeper, the tail at the end of its edge.
+    // 20 mm long, the edge 70° off the walk runs 6.8 mm deep, short of the 6.9 mm a third-size print slides the
+    // ends to: laid as before, its ends 4 mm apart, standing on no tip.
+    const shorter = tipHookEnds(tipOf(90, { left: 20, reach: mm(20) }), 1)!;
+    expect(shorter.standsOn).toBeUndefined();
+    expect(shorter.tip[0] - shorter.tail[0]).toBeCloseTo(mm(4), 12);
+    // Its edges stop 3 mm from the tip: it stands on no tip, its feet no deeper, the tail at the end of its edge.
     const short = tipOf(90, { reach: mm(3) });
     const stopped = tipHookEnds(short, 1)!;
+    expect(stopped.standsOn).toBeUndefined();
     expect(stopped.tail[0]).toBeCloseTo(short.sides[0][0], 12);
     expect(stopped.tail[1]).toBeCloseTo(short.sides[0][1], 12);
   });
@@ -771,7 +837,7 @@ describe('a mountain fold’s U standing on a tip folded across the model', () =
   /** A tip at the top of the picture folded across the model, behind and down past the middle. */
   const fold = arrow('mountain-arrow', [0.5, 0.2], [0.5, 0.9], { behind: { to: 2 } });
 
-  it('is laid as the edge hook is stored, its tip hidden behind the paper on the front, on the side it was laid with', () => {
+  it('is laid as the edge hook is stored, standing on its tip, its tip hidden behind the paper on the front, on the side it was laid with', () => {
     const across = tipOf(90);
     for (const laidWith of [1, -1] as const) {
       const marks = [{ ...fold, bend: laidWith * ARROW_BEND }];
@@ -782,6 +848,7 @@ describe('a mountain fold’s U standing on a tip folded across the model', () =
         from: tail,
         to: tip,
         hook: true,
+        standsOn: across.at,
         behind: { to: 1 },
         behindLook: 'hidden',
       });
@@ -793,7 +860,16 @@ describe('a mountain fold’s U standing on a tip folded across the model', () =
       expect(back!.behind).toBeUndefined();
       expect(back!.behindLook).toBeUndefined();
       expect(back!.hook).toBe(true);
+      expect(back!.standsOn).toEqual(across.at);
     }
+    // Where its edges stop short of the smallest print's depth it stands on none: a U between its ends as laid.
+    const [plain] = laidFoldArrows(
+      [fold],
+      [{ index: 0, tip: true, across: tipOf(90, { reach: mm(5) }) }],
+      SQUARE
+    );
+    expect(plain).toMatchObject({ hook: true });
+    expect(plain!.standsOn).toBeUndefined();
   });
 
   it('keeps the tip loop where the U cannot stand on the tip, and a mountain arrow between circled points an arc', () => {

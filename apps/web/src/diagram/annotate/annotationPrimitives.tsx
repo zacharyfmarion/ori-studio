@@ -156,6 +156,7 @@ import {
   glyphScaleOf,
   hookedArrowCubics,
   hookLookOf,
+  hookStand,
   isArrowKind,
   LABEL_SIZE,
   labelHalfWidth,
@@ -591,7 +592,14 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
             path: hook.map(([a, b, c, d]) => [up(a), up(b), up(c), up(d)] as const),
             fold: PATH_FOLD[annotation.kind],
             // Its side unchanged: the page's left of its travel is the left with y up, as `up` turns it.
-            hook: { from: up(from), to: up(to), side: shape.side, look: shape.look },
+            hook: {
+              from: up(from),
+              to: up(to),
+              side: shape.side,
+              look: shape.look,
+              // A U standing on a tip, drawn at its print size wherever it is drawn.
+              ...(shape.standsOn ? { stand: hookStand(shape.standsOn, up) } : {}),
+            },
             ...constantHeadOf(annotation),
           },
         };
@@ -824,7 +832,8 @@ export function annotationTextRuns(
  * along: a fold arrow's arc or path, a pleat arrow's or a line's chord. A
  * tip loop is measured as this drawing draws it, at `hookInk` picture units
  * to one ink, so its stretch behind starts on the fold line at any size; so
- * is a tuck's arrow over its pocket, its head going in by a print length.
+ * is a tuck's arrow over its pocket, its head going in by a print length,
+ * and a U standing on a tip, drawn at its print size ({@link arrowLine}).
  * Nothing for a mark in front, or of a kind no end of which is ever behind.
  */
 function behindStretches(
@@ -850,9 +859,19 @@ function behindStretches(
       (TUCK_HEAD_RUN_MM * hookInk) / ANNOTATION_INK_MM
     );
   const line = isArrowKind(annotation.kind)
-    ? arrowPolyline(annotation)
+    ? arrowLine(annotation, hookInk)
     : [annotation.from, annotation.to];
   return hiddenStretches(line, behind, layers);
+}
+
+/**
+ * The line a fold arrow's stretches behind a flap are read along: as the
+ * canvas draws it, but a U standing on a tip as this drawing draws it, at
+ * `hookInk` — its ends slid to their print depth, so its head is where it
+ * goes under the paper at any size.
+ */
+function arrowLine(annotation: KnownDiagramAnnotation, hookInk: number): PicturePoint[] {
+  return annotation.standsOn ? drawnArrowPolyline(annotation, hookInk) : arrowPolyline(annotation);
 }
 
 /** A mark drawn with its `hidden` stretches dotted: the kinds a stretch behind a flap is drawn on. */
@@ -894,17 +913,20 @@ function withLeftOut(primitive: AnnotationPrimitive, cover: DiagramHeadCover): A
  * The faces over the end of a fold arrow its head is on, when that end is
  * behind (15e) — a valley or a mountain arrow's tip, or a fold-and-unfold
  * arrow's tail, beside which its return and its head end — read along the
- * line its stretches behind are (`behindStretches`). As rings in the
- * primitives' space; none when that end is in front.
+ * line its stretches behind are (`behindStretches`, at `hookInk`). As rings
+ * in the primitives' space; none when that end is in front.
  */
-function headCover(annotation: KnownDiagramAnnotation, layers: PictureLayers): DiagramHeadCover {
+function headCover(
+  annotation: KnownDiagramAnnotation,
+  layers: PictureLayers,
+  hookInk: number
+): DiagramHeadCover {
   if (!annotation.behind) return [];
   // A tip loop goes under at the fold line, where its stretch behind starts, which no face over its head says.
   if (annotation.hook === 'tip' && hookLookOf(annotation.kind)) return [];
   const end = annotation.kind === 'fold-unfold-arrow' ? 'from' : 'to';
-  return facesOverMarkEnd(arrowPolyline(annotation), end, annotation.behind, layers).map((face) =>
-    face.ring.map(up)
-  );
+  const line = arrowLine(annotation, hookInk);
+  return facesOverMarkEnd(line, end, annotation.behind, layers).map((face) => face.ring.map(up));
 }
 
 /**
@@ -915,11 +937,12 @@ function behindFlap(
   primitive: AnnotationPrimitive,
   hidden: HiddenStretches,
   annotation: KnownDiagramAnnotation,
-  layers: PictureLayers
+  layers: PictureLayers,
+  hookInk: number
 ): AnnotationPrimitive {
   const dotted = withHidden(primitive, hidden);
   return annotation.behindLook === 'hidden'
-    ? withLeftOut(dotted, headCover(annotation, layers))
+    ? withLeftOut(dotted, headCover(annotation, layers, hookInk))
     : dotted;
 }
 
@@ -1169,7 +1192,7 @@ export function annotationDrawing(
       case 'mark':
         primitives.push(
           hidden?.length && layers
-            ? behindFlap(compiled.primitive, hidden, annotation, layers)
+            ? behindFlap(compiled.primitive, hidden, annotation, layers, ink / framePx)
             : compiled.primitive
         );
         primitiveIds.push(annotation.id);

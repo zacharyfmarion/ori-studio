@@ -18,7 +18,13 @@ import { graphemesOf } from '../../lib/paper/textWrap';
 import { xmlText } from '../../lib/xmlEscape';
 import { needsNoGlyph, scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { isAnnotationColor } from './annotationColors';
-import { ANNOTATION_INK_MM, INK_UNITS, ptInPictureUnits } from './canvasInk';
+import {
+  ANNOTATION_INK_MM,
+  INK_UNITS,
+  mmInPictureUnits,
+  ptInPictureUnits,
+  SMALLEST_PRINT_INK_UNITS,
+} from './canvasInk';
 import {
   isTextSizePt,
   PLAIN_TEXT_STYLE,
@@ -36,10 +42,13 @@ import {
   type DiagramWhiteArrowWidth,
 } from '../../lib/stepDiagram/diagramInk';
 import {
+  EDGE_HOOK_REACH_MM,
   hookCubics,
   hookSideOf,
+  standingHookEnds,
   type HookLook,
   type HookSide,
+  type HookStand,
 } from '../../lib/stepDiagram/hookedArrowGeometry';
 import {
   PUSH_ARROW_LOOKS,
@@ -1302,16 +1311,26 @@ function endsOf(path: readonly DiagramPathNode[]): { from: PicturePoint; to: Pic
 /**
  * An arrow along `path`, its ends the path's, with no bend: a path is not an
  * arc — but a hooked arrow keeps its bend, whose sign is the side Reset Shape
- * draws its hook to again. A return shaped by hand starts where the path now
- * ends: wherever the tip went, the return goes from it.
+ * draws its hook to again, and a U standing on a tip its tip while its ends
+ * stay where they were; moving either makes it a plain U's. A return shaped
+ * by hand starts where the path now ends: wherever the tip went, the return
+ * goes from it.
  */
 export function withPath(
   annotation: KnownDiagramAnnotation,
   path: DiagramPathNode[]
 ): KnownDiagramAnnotation {
-  const { bend, ...rest } = annotation;
+  const { bend, standsOn, ...rest } = annotation;
   const side = annotation.hook && bend !== undefined ? { bend } : {};
-  const shaped = { ...rest, ...side, ...endsOf(path), path };
+  const ends = endsOf(path);
+  // A path mirrored across its chord keeps its ends, to a hair's rounding.
+  const stands =
+    standsOn &&
+    nearlySamePoint(ends.from, annotation.from) &&
+    nearlySamePoint(ends.to, annotation.to)
+      ? { standsOn }
+      : {};
+  const shaped = { ...rest, ...side, ...stands, ...ends, path };
   return annotation.back
     ? { ...shaped, back: returnFrom(annotation.back, path[path.length - 1]!.at) }
     : shaped;
@@ -1912,6 +1931,11 @@ export function cleanLabelText(text: string): string {
 
 function samePoint(a: PicturePoint, b: PicturePoint): boolean {
   return a[0] === b[0] && a[1] === b[1];
+}
+
+/** Whether two points are one to a hair's rounding, as a move that only rounds them leaves them. */
+function nearlySamePoint(a: PicturePoint, b: PicturePoint): boolean {
+  return Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-12;
 }
 
 /** A wide grapheme: Han, kana, Hangul, and the full-width forms and CJK punctuation. */
@@ -2927,14 +2951,20 @@ function shiftNode(node: DiagramPathNode, [dx, dy]: PicturePoint): DiagramPathNo
   };
 }
 
-/** The whole annotation moved by `delta`, no further than keeps it within reach: its shape kept. */
+/**
+ * The whole annotation moved by `delta`, no further than keeps it within
+ * reach: its shape kept, the tip a U stands on with it.
+ */
 export function moveAnnotation(
   annotation: KnownDiagramAnnotation,
   delta: PicturePoint
 ): KnownDiagramAnnotation {
-  const { from, to, path, back, points } = annotation;
+  const { from, to, path, back, points, standsOn } = annotation;
   const [dx, dy] = deltaWithinReach(
-    path ? [...pathPoints(path), ...pathPoints(back ?? [])] : points ? [...points] : [from, to],
+    [
+      ...(path ? [...pathPoints(path), ...pathPoints(back ?? [])] : points ? points : [from, to]),
+      ...(standsOn ? [standsOn] : []),
+    ],
     delta
   );
   if (dx === 0 && dy === 0) return annotation;
@@ -2945,18 +2975,23 @@ export function moveAnnotation(
       points.map(([x, y]) => [x + dx, y + dy])
     );
   }
+  const shift = (point: PicturePoint): PicturePoint => [point[0] + dx, point[1] + dy];
+  const tip = standsOn ? { standsOn: shift(standsOn) } : {};
   if (path) {
     const moved = back
       ? { ...annotation, back: back.map((node) => shiftNode(node, [dx, dy])) }
       : annotation;
-    return withPath(
-      moved,
-      path.map((node) => shiftNode(node, [dx, dy]))
-    );
+    // Its ends moved with it: the U stands on its tip where it went.
+    return {
+      ...withPath(
+        moved,
+        path.map((node) => shiftNode(node, [dx, dy]))
+      ),
+      ...tip,
+    };
   }
-  const shift = (point: PicturePoint): PicturePoint => [point[0] + dx, point[1] + dy];
   const other = annotation.other ? { other: shift(annotation.other) } : {};
-  return { ...annotation, from: shift(from), to: shift(to), ...other };
+  return { ...annotation, from: shift(from), to: shift(to), ...other, ...tip };
 }
 
 /**
@@ -2983,7 +3018,9 @@ export function movePathNodeTo(
  * arrow's end is a node, and its handle comes with it; a right angle's
  * corner moves whole, and its other end turns it; so does the point a push
  * arrow with a look pushes, and its tail turns it about that point, laid its
- * {@link PUSH_REACH} behind it.
+ * {@link PUSH_REACH} behind it. A U standing on a tip stands on it no more
+ * once either end moves: a plain U between the ends the canvas showed, the
+ * one put at `point`.
  */
 export function moveAnnotationEnd(
   annotation: KnownDiagramAnnotation,
@@ -2991,6 +3028,11 @@ export function moveAnnotationEnd(
   point: PicturePoint
 ): KnownDiagramAnnotation {
   const { path } = annotation;
+  if (annotation.standsOn && !path) {
+    // An end put where it is moves nothing.
+    if (samePoint(withinReach(point), annotation[end])) return annotation;
+    return moveAnnotationEnd(withoutStand(annotation), end, point);
+  }
   const look = pushLookOf(annotation);
   if (look) {
     if (end === 'to')
@@ -3024,20 +3066,26 @@ export function moveAnnotationEnd(
  * path it was shaped along, hooked or not. The one place an absent bend is
  * filled in, and a switch for every caller, so none can take a shaped or a
  * hooked arrow for the default arc. A hook on a kind that has none is not
- * read: the arrow is its arc.
+ * read: the arrow is its arc. A mountain fold's U standing on a tip says the
+ * tip (`standsOn`).
  */
 export type ArrowShape =
   | { kind: 'arc'; bend: number }
-  | { kind: 'hook'; side: HookSide; look: HookLook }
+  | { kind: 'hook'; side: HookSide; look: HookLook; standsOn?: PicturePoint }
   | { kind: 'path'; path: readonly DiagramPathNode[] };
 
 export function arrowShape(
-  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'bend' | 'path' | 'hook'>
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'bend' | 'path' | 'hook' | 'standsOn'>
 ): ArrowShape {
   if (annotation.path) return { kind: 'path', path: annotation.path };
   const look = hookedLook(annotation);
-  if (look) return { kind: 'hook', side: hookSideOf(annotation.bend), look };
-  return { kind: 'arc', bend: annotation.bend ?? ARROW_BEND };
+  if (!look) return { kind: 'arc', bend: annotation.bend ?? ARROW_BEND };
+  const side = hookSideOf(annotation.bend);
+  // Only a U stands on a tip: a hook with any other look has none to stand on.
+  const { standsOn } = annotation;
+  return look === 'edge' && standsOn
+    ? { kind: 'hook', side, look, standsOn }
+    : { kind: 'hook', side, look };
 }
 
 /**
@@ -3098,19 +3146,86 @@ export function hookLookOf(kind: DiagramAnnotationKind): HookLook | null {
  * A hooked arrow's curve, tail first, in picture units: worked out from its
  * ends and its side at `ink` picture units to one ink — the Annotate
  * canvas's unless asked at another — as every surface works it out at its
- * own. Null for an arrow whose shape is not a hook, and for one whose ends
+ * own; a U standing on a tip between its ends slid to their print depth
+ * there. Null for an arrow whose shape is not a hook, and for one whose ends
  * meet.
  */
 export function hookedArrowCubics(
-  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'to' | 'bend' | 'path' | 'hook'>,
+  annotation: Pick<
+    KnownDiagramAnnotation,
+    'kind' | 'from' | 'to' | 'bend' | 'path' | 'hook' | 'standsOn'
+  >,
   ink: number = INK_UNITS
 ): Cubic[] | null {
   const shape = arrowShape(annotation);
   if (shape.kind !== 'hook') return null;
   const at = ([x, y]: readonly [number, number]) => ({ x, y });
-  const cubics = hookCubics(at(annotation.from), at(annotation.to), shape.side, shape.look, ink);
+  const cubics = hookCubics(
+    at(annotation.from),
+    at(annotation.to),
+    shape.side,
+    shape.look,
+    ink,
+    shape.standsOn ? hookStand(shape.standsOn, at) : undefined
+  );
   const point = ({ x, y }: { x: number; y: number }): readonly [number, number] => [x, y];
   return cubics && cubics.map(([a, b, c, d]): Cubic => [point(a), point(b), point(c), point(d)]);
+}
+
+/**
+ * What a U standing on the tip `standsOn` stands on, as the curves take it
+ * (`HookStand`), `at` turning a picture point into their space: the tip, and
+ * the ink at the smallest printed picture, past which its ends slide no
+ * deeper. Picture units and the primitives' space, which turns them over, are
+ * one size.
+ */
+export function hookStand<T>(
+  standsOn: PicturePoint,
+  at: (point: PicturePoint) => T
+): { at: T; deepestInk: number } {
+  return { at: at(standsOn), deepestInk: SMALLEST_PRINT_INK_UNITS };
+}
+
+/**
+ * A fold arrow's ends as the Annotate canvas draws them: a U standing on a
+ * tip's slid to their print depth there (`standingHookEnds`) — where the Fold
+ * import laid them, exactly — and any other arrow's its own.
+ */
+function canvasEnds(annotation: KnownDiagramAnnotation): { from: PicturePoint; to: PicturePoint } {
+  const { from, to } = annotation;
+  const shape = arrowShape(annotation);
+  if (shape.kind !== 'hook' || !shape.standsOn) return { from, to };
+  const at = ([x, y]: PicturePoint) => ({ x, y });
+  const stand: HookStand = hookStand(shape.standsOn, at);
+  const ends = standingHookEnds(at(from), at(to), shape.side, stand, INK_UNITS);
+  return { from: [ends.from.x, ends.from.y], to: [ends.to.x, ends.to.y] };
+}
+
+/**
+ * A U standing on a tip made a plain U between the ends the canvas showed:
+ * what moving either end does first. Any other mark as it is.
+ */
+function withoutStand(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (!annotation.standsOn) return annotation;
+  const { standsOn: _tip, ...plain } = annotation;
+  if (annotation.path) return plain;
+  const { from, to } = canvasEnds(annotation);
+  return { ...plain, from: withinReach(from), to: withinReach(to) };
+}
+
+/**
+ * A U standing on a tip with its stored ends where the canvas draws them,
+ * once a move that scales the picture has carried them off their print depth
+ * there: `from` and `to` are always its ends as the canvas draws them. The
+ * same mark when they already are, to a hair's rounding, or it is no such U.
+ */
+export function withStandingEnds(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (!annotation.standsOn || annotation.path) return annotation;
+  const ends = canvasEnds(annotation);
+  const [from, to] = [withinReach(ends.from), withinReach(ends.to)];
+  return nearlySamePoint(from, annotation.from) && nearlySamePoint(to, annotation.to)
+    ? annotation
+    : { ...annotation, from, to };
 }
 
 /**
@@ -3125,24 +3240,40 @@ export function foldArrowShapeOf(
 }
 
 /**
+ * How far apart a mountain arrow's ends lie, at least, for Hook to draw it as
+ * a tip loop rather than a U, in frame mm: farther than the U reaches
+ * (`EDGE_HOOK_REACH_MM`), where a U would be wider than it is tall and no
+ * longer read as one. Every U the Fold import lays is narrower — an edge U is
+ * 4 mm wide, and a U standing on a tip as wide as its arch rises above the
+ * tip, less than its reach — and a tip loop runs from a tip to where it lands.
+ */
+const TIP_LOOP_FROM_MM = EDGE_HOOK_REACH_MM;
+
+/**
  * A valley or mountain fold arrow drawn hooked, or, for false, an arc again
  * (its Layers row's Shape): `hook` written only on a kind that has one. Either
  * leaves any path it was shaped along. Hooked, it keeps the side it was on —
  * its bend's sign, or for one shaped by hand the side its path lies on of its
- * chord, the left where it lies on neither — so it loops the way it bulged.
- * An arc again, it bulges as its bend says. One that is not hooked is left as
- * it is by false, shaped or not; one whose ends lie closer than the shortest
- * arrow has no hook to draw, and is left as it is by true.
+ * chord, the left where it lies on neither — so it loops the way it bulged;
+ * a mountain arrow whose ends lie farther apart than {@link TIP_LOOP_FROM_MM}
+ * as a tip loop, as the Fold import lays one from a tip to where it lands, and
+ * a shorter one as a U. An arc again, it bulges as its bend says, and a U that
+ * stood on a tip stands on it no more, an arc between the ends the canvas
+ * showed. One that is not hooked is left as it is by false, shaped or not; one
+ * whose ends lie closer than the shortest arrow has no hook to draw, and is
+ * left as it is by true.
  */
 export function withHook(
   annotation: KnownDiagramAnnotation,
   hooked: boolean
 ): KnownDiagramAnnotation {
-  const { hook: _was, path, back: _back, ...arc } = annotation;
-  if (!hooked) return annotation.hook ? arc : annotation;
+  const { hook: _was, path, back: _back, standsOn: _tip, ...arc } = annotation;
+  if (!hooked) return annotation.hook ? { ...arc, ...canvasEnds(annotation) } : annotation;
   if (annotation.hook || !canHook(annotation)) return annotation;
   const bend = annotation.bend ?? (path ? (pathSide(path) || 1) * ARROW_BEND : ARROW_BEND);
-  return { ...arc, bend, hook: true };
+  const { from, to } = annotation;
+  const long = Math.hypot(to[0] - from[0], to[1] - from[1]) > mmInPictureUnits(TIP_LOOP_FROM_MM);
+  return { ...arc, bend, hook: annotation.kind === 'mountain-arrow' && long ? 'tip' : true };
 }
 
 /**
@@ -3171,8 +3302,24 @@ export function pathSide(path: readonly DiagramPathNode[]): -1 | 0 | 1 {
   return Math.abs(area) > 1e-6 * chord * chord ? (Math.sign(area) as -1 | 1) : 0;
 }
 
-/** `hook` kept only true or a tip loop, and only where its kind has one: the same mark when it already is. */
+/**
+ * `hook` kept only true or a tip loop, and only where its kind has one; the
+ * tip a U stands on only beside a mountain fold's U, and within reach: the
+ * same mark when it already is.
+ */
 function cleanHook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  const { standsOn } = annotation;
+  if (
+    standsOn !== undefined &&
+    !(
+      annotation.hook === true &&
+      hookLookOf(annotation.kind) === 'edge' &&
+      isWithinReach(standsOn, activeReach)
+    )
+  ) {
+    const { standsOn: _dropped, ...rest } = annotation;
+    return cleanHook(rest);
+  }
   if (annotation.hook === undefined) return annotation;
   if ((annotation.hook === true || annotation.hook === 'tip') && hookLookOf(annotation.kind))
     return annotation;
@@ -3297,7 +3444,9 @@ export function flipChangesArc(annotation: KnownDiagramAnnotation): boolean {
  * was. A shaped arrow is mirrored across its chord, every node and handle — a
  * return shaped by hand with it — which is what flipping an arc is, and a
  * hooked one shaped by hand keeps the other side for Reset Shape; one whose
- * ends meet has no chord, and stays.
+ * ends meet has no chord, and stays. A U standing on a tip keeps its tip:
+ * looped away from it, it is drawn between its ends as they are, and flipped
+ * back it stands on it again.
  */
 export function flipAnnotationArc(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   if (!flipsArc(annotation.kind)) return annotation;
@@ -3494,7 +3643,8 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
  * mirror turns an arc's bulge, a hook's side, a rotation's sense and the side
  * a pleat arrow's Zs step to over, and needs nothing done to a path, whose
  * handles are points too; a quarter turn (or three) turns a turn-over's
- * axis. A label's text stays upright; words hung off
+ * axis; the tip a U stands on goes with it ({@link carriedStand}). A label's
+ * text stays upright; words hung off
  * their anchor (17b) keep their side of it as the picture turns or mirrors,
  * as far off it in print as they were ({@link carryHungText}). Onto the
  * paper's other side, a fold is named from there ({@link PictureMove.otherSide}),
@@ -3511,7 +3661,32 @@ export function carryAnnotation(
     : moved;
   if (!move.otherSide) return carried;
   const kind = kindFromOtherSide(carried.kind);
-  return kind === carried.kind ? carried : { ...carried, kind };
+  if (kind === carried.kind) return carried;
+  // Named from the other side, a U is a valley fold's loop, which stands on no tip.
+  const { standsOn: _tip, ...named } = carried;
+  return { ...named, kind };
+}
+
+/**
+ * The tip a U stands on carried with it ({@link carriedOnPicture}): where the
+ * move took it — a spread, as every step pulled from Fold is drawn, with the
+ * face under it, each end with its own — and the U's ends where the canvas
+ * draws them about it, which a move that scales the picture, or spreads the
+ * faces under its ends and its tip apart, carries them off
+ * ({@link withStandingEnds}). Where the move took the tip out of reach, a
+ * plain U between its ends as they went.
+ */
+function carriedStand(
+  was: KnownDiagramAnnotation,
+  carried: KnownDiagramAnnotation,
+  move: PictureMove
+): KnownDiagramAnnotation {
+  const { standsOn } = was;
+  if (!standsOn) return carried;
+  const tip = move.point(standsOn);
+  const { standsOn: _was, ...plain } = carried;
+  if (!isWithinReach(tip, activeReach)) return plain;
+  return withStandingEnds({ ...plain, standsOn: tip });
 }
 
 /** An annotation's every point and side carried through a picture's move ({@link carryAnnotation}), its kind kept. */
@@ -3549,8 +3724,13 @@ function carriedOnPicture(
     // A return shaped by hand goes with it, every point as the path's.
     const withBack = annotation.back ? { ...annotation, back: carry(annotation.back) } : annotation;
     const shaped = withPath(withBack, carry(annotation.path));
-    // A hooked arrow shaped by hand keeps the side Reset Shape hooks it to, which a mirror turns over.
-    return move.mirrors && annotation.hook ? { ...shaped, bend: flippedBend(annotation) } : shaped;
+    // A hooked arrow shaped by hand keeps the side Reset Shape hooks it to, which a mirror turns over,
+    // and a U the tip it stands on.
+    return carriedStand(
+      annotation,
+      move.mirrors && annotation.hook ? { ...shaped, bend: flippedBend(annotation) } : shaped,
+      move
+    );
   }
   if (isAngleKind(annotation.kind)) return carryAngle(annotation, move);
   // Kept within reach: a carried point that would leave it was three frames off the picture already.
@@ -3605,7 +3785,8 @@ function carriedOnPicture(
   if (annotation.axis && Math.abs(quarters) % 2 === 1) {
     carried.axis = annotation.axis === 'vertical' ? 'horizontal' : 'vertical';
   }
-  return carried;
+  // A U standing on a tip: the tip goes with it.
+  return carriedStand(annotation, carried, move);
 }
 
 /**

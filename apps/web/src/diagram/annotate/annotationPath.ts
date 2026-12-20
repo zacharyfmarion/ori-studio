@@ -38,6 +38,7 @@ import {
   pathSide,
   straightPath,
   withPath,
+  withStandingEnds,
   withinReach,
   type PictureFrame,
   type PicturePoint,
@@ -191,9 +192,10 @@ export function constrainHandleAngle(node: PicturePoint, handle: PicturePoint): 
  * along the circle's tangent, (4/3)·tan(θ / 4n)·r long — within a micron of
  * the arc on a 15 mm arrow at its default bend, and a few on a half circle.
  * Every node smooth, the ends exactly the arrow's. A hooked arrow's hook as
- * the Annotate canvas draws it, exactly ({@link hookNodes}): it keeps `hook`
- * and its bend, so Reset Shape hooks it again. The arrow as it was when it is
- * already a path, or not a fold arrow.
+ * the Annotate canvas draws it, exactly ({@link hookNodes}), a U standing on
+ * a tip between its ends where the canvas draws them: it keeps `hook`, its
+ * bend and the tip, so Reset Shape hooks it again. The arrow as it was when
+ * it is already a path, or not a fold arrow.
  */
 export function arcToPath(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   if (!canBeShaped(annotation.kind)) return annotation;
@@ -202,11 +204,13 @@ export function arcToPath(annotation: KnownDiagramAnnotation): KnownDiagramAnnot
   // A white arrow has no arc: one without its path is the straight one it was laid as.
   if (isAlwaysPath(annotation.kind))
     return withPath(annotation, straightPath(annotation.from, annotation.to));
-  const nodes =
-    shape.kind === 'hook'
-      ? hookNodes(annotation)
-      : arcNodes(annotation.from, annotation.to, shape.bend);
-  return withPath(annotation, cleanPath(nodes) ?? nodes);
+  if (shape.kind !== 'hook') {
+    const nodes = arcNodes(annotation.from, annotation.to, shape.bend);
+    return withPath(annotation, cleanPath(nodes) ?? nodes);
+  }
+  const placed = withStandingEnds(annotation);
+  const nodes = hookNodes(placed);
+  return withPath(placed, cleanPath(nodes) ?? nodes);
 }
 
 /**
@@ -290,8 +294,9 @@ export function resetPath(
   if (!path || !canResetPath(annotation)) return annotation;
   const { from, to } = annotation;
   if (isAlwaysPath(annotation.kind)) return withPath(annotation, straightPath(from, to));
-  // Its hook and its side are kept beside its path (`withPath`).
-  if (arrowShape(arc).kind === 'hook') return arc;
+  // Its hook and its side are kept beside its path (`withPath`), and a U the tip it stands on, its ends
+  // where the canvas draws them about it.
+  if (arrowShape(arc).kind === 'hook') return withStandingEnds(arc);
   // A path on the left of its travel as the page shows it bulges as a positive bend does (`arrowApex`).
   const side = pathSide(path);
   const bend = side !== 0 ? side * ARROW_BEND : defaultBend(from, to, frame);

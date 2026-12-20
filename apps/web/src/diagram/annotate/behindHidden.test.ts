@@ -4,8 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { PT_PER_MM } from '../../lib/paper/paperSvg';
 import { DEFAULT_DIAGRAM_STYLE, type KnownDiagramAnnotation } from '../document/diagramDocument';
 import { pictureInk } from '../pages/pictureInk';
+import { arrowPolyline, drawnArrowPolyline } from './annotationHit';
 import { annotationDrawing, annotationMarks } from './annotationPrimitives';
+import { facesOverMarkEnd, hiddenStretches } from './behindFlaps';
 import { BEHIND_LAYERS } from './behindMarks.cases';
+import { INK_UNITS, mmInPictureUnits } from './canvasInk';
 import { CARD_FRAME_PX, paintAnnotations } from './paintAnnotations';
 import type { PicturePoint } from './annotationModel';
 
@@ -41,7 +44,7 @@ function dotted(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   return rest;
 }
 
-const [, FLAP, OVER_FLAP] = BEHIND_LAYERS.covers;
+const [BASE, FLAP, OVER_FLAP] = BEHIND_LAYERS.covers;
 /** A face's ring in the primitives' space, y up. */
 const up = (ring: readonly PicturePoint[]) => ring.map(([x, y]) => [x, -y]);
 
@@ -130,6 +133,46 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
       }
     }
   );
+
+  it('reads a U standing on a tip behind the paper along the U as each picture draws it, at its print size', () => {
+    // A right-angled tip left of the flap, the U's head 0.7 mm inside its right edge: short of the flap on a card,
+    // under the base there, and under the flap on a page printing the frame at half the size, where the U's ends
+    // slide out twice as far.
+    const tip: PicturePoint = [0.25, 0.2];
+    const depth = mmInPictureUnits((7.35 + 0.7 * Math.SQRT2) / 3);
+    const u: KnownDiagramAnnotation = {
+      id: 'u',
+      kind: 'mountain-arrow',
+      from: [tip[0] - depth, tip[1] + depth],
+      to: [tip[0] + depth - mmInPictureUnits(0.7 * Math.SQRT2), tip[1] + depth],
+      bend: 0.1,
+      hook: true,
+      standsOn: tip,
+      behind: { to: 1 },
+      behindLook: 'hidden',
+    };
+    expect(u.to[0]).toBeLessThan(FLAP!.box[0]);
+    expect(tip[0] + 2 * (u.to[0] - tip[0])).toBeGreaterThan(FLAP!.box[0]);
+    const drawnAt = (framePx: number) =>
+      annotationDrawing([u], FRAME, framePx, DEFAULT_DIAGRAM_STYLE, BEHIND_LAYERS).primitives[0]!;
+    // The faces its head is clipped by: from the base up on the card, from the flap up on the page.
+    const coverOn = (line: readonly PicturePoint[]) =>
+      facesOverMarkEnd(line, 'to', u.behind!, BEHIND_LAYERS).map((face) => up(face.ring));
+    const atCard = coverOn(drawnArrowPolyline(u, INK_UNITS));
+    expect(atCard[0]).toEqual(up(BASE!.ring));
+    expect(drawnAt(CARD_FRAME_PX)).toMatchObject({ headCover: atCard });
+    const page = drawnAt(CARD_FRAME_PX / 2);
+    const line = drawnArrowPolyline(u, 2 * INK_UNITS);
+    const atPage = coverOn(line);
+    expect(atPage[0]).toEqual(up(FLAP!.ring));
+    const hidden = hiddenStretches(line, u.behind!, BEHIND_LAYERS);
+    expect(page).toMatchObject({ hidden, behindLook: 'hidden', headCover: atPage });
+    // Its head's stretch under the flap, not the whole U under the base its head is over on the canvas.
+    expect(hidden).toHaveLength(1);
+    expect(hidden[0]![1]).toBe(1);
+    expect(hidden[0]![0]).toBeGreaterThan(0.5);
+    expect(hiddenStretches(arrowPolyline(u), u.behind!, BEHIND_LAYERS)).toEqual([[0, 1]]);
+  });
 
   it('is measured on a page as far as it is drawn, its tucked head whole and none of the faces it is clipped by', () => {
     const ink = (annotation: KnownDiagramAnnotation) =>

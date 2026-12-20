@@ -20,7 +20,7 @@ import { foldStateFrame, sheetToScene } from '../../fold/sequence/foldStateFrame
 import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
 import i18n from '../../i18n';
 import type { Point } from '../../lib/geometry';
-import { arrowApex, type PicturePoint } from '../annotate/annotationModel';
+import { arrowApex, withStandingEnds, type PicturePoint } from '../annotate/annotationModel';
 import { drawnArrowPolyline } from '../annotate/annotationHit';
 import { TUCK_HEAD_RUN_MM, tuckHiddenStretches } from '../annotate/behindFlaps';
 import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
@@ -1091,7 +1091,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       through: readonly [readonly [number, number], readonly [number, number]],
       moving: readonly [number, number]
     ): FoldOp => ({ kind: 'mountain', line: { via: 'free', through }, moving, seed: all });
-    const drawn = (op: FoldOp) => {
+    const drawn = (op: FoldOp, render: typeof FOLD_PULL_RENDER = FOLD_PULL_RENDER) => {
       const step = stepOf(calls, state, op);
       const action = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
       const { marks } = foldStepPicture(
@@ -1101,7 +1101,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
           moment: 'before',
           action,
         },
-        FOLD_PULL_RENDER
+        render
       );
       return { step, action, arrows: marks.filter((mark) => mark.kind === 'mountain-arrow') };
     };
@@ -1138,15 +1138,14 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
 
     // The roof folded behind lower down: its top 0.45 from the line, the house that stays 0.55 past it — across
     // the model. The U stands on the top, its middle down the walk, square to the fold line.
-    const low = drawn(
-      mountainFold(
-        [
-          [0.3, 0.55],
-          [0.7, 0.55],
-        ],
-        [0.5, 0.95]
-      )
+    const lowFold = mountainFold(
+      [
+        [0.3, 0.55],
+        [0.7, 0.55],
+      ],
+      [0.5, 0.95]
     );
+    const low = drawn(lowFold);
     expect(share(low)).toBeCloseTo(0.45 / 0.55, 9);
     const across = low.action.freeEdges!.grip!.front!.across!;
     closeTo(across.from, ...pointOf(at(low.step.parent, 0.5, 0.55)));
@@ -1167,18 +1166,39 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(low.arrows).toHaveLength(1);
     // Stored as the edge hook is, its head behind the paper it goes under.
     expect(u).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
-    // Level, as deep under the top — (0.5, 0) in the picture — as sets its ends 4 mm apart: its tail on one roof
-    // edge, its tip 0.7 mm inside the other.
+    // Standing on the top — (0.5, 0) in the picture — level at its print depth under it, where its arch rises
+    // above the top as far as its ends lie apart: its tail on one roof edge, its tip 0.7 mm inside the other.
     const mm = mmInPictureUnits;
+    expect(apart(u!.standsOn!, onSquare(0.5, 1))).toBeLessThan(1e-9);
+    const depth = (7.35 + 0.7 * Math.SQRT2) / 3;
     expect(u!.to[1]).toBeCloseTo(u!.from[1], 9);
-    expect(Math.abs(u!.to[0] - u!.from[0])).toBeCloseTo(mm(4), 9);
-    expect(u!.from[1] - onSquare(0.5, 1)[1]).toBeCloseTo(mm((4 + 0.7 * Math.SQRT2) / 2), 9);
+    expect(Math.abs(u!.to[0] - u!.from[0])).toBeCloseTo(mm(2 * depth - 0.7 * Math.SQRT2), 9);
+    expect(Math.abs(u!.to[0] - u!.from[0])).toBeCloseTo(mm(7.35 - depth), 9);
+    expect(u!.from[1] - onSquare(0.5, 1)[1]).toBeCloseTo(mm(depth), 9);
     const offRoof = ([x, y]: readonly [number, number]) =>
       [Math.abs(x + y - 0.5), Math.abs(x - y - 0.5)].map((off) => off / Math.SQRT2);
     const [tailOff, tipOff] = [offRoof(u!.from), offRoof(u!.to)];
     const tailEdge = tailOff[0]! < tailOff[1]! ? 0 : 1;
     expect(tailOff[tailEdge]).toBeCloseTo(0, 9);
     expect(tipOff[1 - tailEdge]).toBeCloseTo(mm(0.7), 9);
+    // Pulled with its layers spread, as every step from Fold is, the U still stands on the top: the spread
+    // carries the tip with the paper under it, and the ends where the canvas draws them about it — its arch
+    // rising above the tip as far as they lie apart.
+    const spread = drawn(lowFold, {
+      ...FOLD_PULL_RENDER,
+      spread: { kind: 'depth', amount: 0.2, toward: 'down' },
+    });
+    const [spreadU] = spread.arrows;
+    expect(spread.arrows).toHaveLength(1);
+    expect(spreadU!.standsOn).toBeDefined();
+    const stands = spreadU!.standsOn!;
+    expect(withStandingEnds(spreadU!)).toBe(spreadU);
+    const [ax, ay] = spreadU!.from;
+    const [bx, by] = spreadU!.to;
+    const underTip =
+      Math.abs((bx - ax) * (stands[1] - ay) - (by - ay) * (stands[0] - ax)) /
+      apart(spreadU!.from, spreadU!.to);
+    expect(apart(spreadU!.from, spreadU!.to)).toBeCloseTo(mm(7.35) - underTip, 9);
 
     // The house folded in half behind: the same walk leaves the right half at its eave, 135° — no tip. Its arrow
     // hooks round the edge.
@@ -1194,6 +1214,68 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(half.action.freeEdges!.grip!.front).toBeDefined();
     expect(half.action.freeEdges!.grip!.front!.tip).toBeUndefined();
     expect(half.arrows.map((arrow) => arrow.hook)).toEqual([true]);
+  });
+
+  it('finds a tip a flap in front hides from the walk, walking out from the middle of the fold’s whole stretch over the paper that moves', async () => {
+    const calls = await engine();
+    // The bottom-left corner folded up in front, its point at (0.8, 0.8): a flap over the middle of the diagonal.
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const flap = landed(
+      calls.step(sheet, {
+        kind: 'valley',
+        line: {
+          via: 'free',
+          through: [
+            [0.8, 0],
+            [0, 0.8],
+          ],
+        },
+        moving: [0.05, 0.05],
+        seed: all,
+      })
+    ).state;
+    // The top-right half folded behind along the diagonal, the flap in front staying where it is. The diagonal
+    // runs over the half that moves all its length, the flap over its middle, from (0.2, 0.8) to (0.8, 0.2); the
+    // grip is off beside the right edge.
+    const op: FoldOp = {
+      kind: 'mountain',
+      line: {
+        via: 'free',
+        through: [
+          [0, 1],
+          [1, 0],
+        ],
+      },
+      moving: [0.98, 0.3],
+      seed: { scope: 'depth', at: [0.98, 0.3], layers: 1 },
+    };
+    const step = stepOf(calls, flap, op);
+    const action = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+    const front = action.freeEdges!.grip!.front!;
+    // The grip's own walk, over only the paper the front shows, still leaves by the right edge.
+    expect(Math.abs(front.at.x - at(step.parent, 1, 0).x)).toBeLessThan(1e-6);
+    // From the diagonal's middle, under the flap, the walk comes out at the top-right corner, a right angle the
+    // front sees, which the fold takes across the model: the U stands on it.
+    closeTo(front.tip!.at, ...pointOf(at(step.parent, 1, 1)));
+    expect(front.tip!.hidden_at).toBe(0);
+    closeTo(front.across!.from, ...pointOf(at(step.parent, 0.5, 0.5)));
+    const { marks } = foldStepPicture(
+      {
+        shown: step.parent,
+        own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
+        moment: 'before',
+        action,
+      },
+      FOLD_PULL_RENDER
+    );
+    const arrows = marks.filter((mark) => mark.kind === 'mountain-arrow');
+    expect(arrows).toHaveLength(1);
+    const [u] = arrows;
+    expect(u).toMatchObject({ hook: true });
+    expect(apart(u!.standsOn!, onSquare(1, 1))).toBeLessThan(1e-9);
+    // Upright on it: its chord square to the walk out, the diagonal's way up the picture.
+    const chord = [u!.to[0] - u!.from[0], u!.to[1] - u!.from[1]] as const;
+    expect(Math.abs(chord[0] - chord[1]) / Math.hypot(...chord)).toBeLessThan(1e-6);
   });
 
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {

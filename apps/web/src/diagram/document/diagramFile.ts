@@ -809,6 +809,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     constantHead,
     hook,
     pocket,
+    standsOn,
     look,
     width,
     tail,
@@ -862,6 +863,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(hook ? { hook } : {}),
     // A tuck's pocket: each ring's corners, each a pair, as a point is written.
     ...(pocket !== undefined ? { pocket: pocket.map((ring) => ring.map(([x, y]) => [x, y])) } : {}),
+    // Only when set: a U laid before it is written as it was, and draws between its ends as it did.
+    ...(standsOn !== undefined ? { standsOn: [standsOn[0], standsOn[1]] } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
     ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
@@ -2136,7 +2139,8 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
       'behindLook',
       'constantHead',
       'hook',
-      'pocket'
+      'pocket',
+      'standsOn'
     ),
     'fold-unfold-arrow': fields('bend', 'path', 'behind', 'behindLook', 'back', 'constantHead'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
@@ -2252,6 +2256,12 @@ function readAnnotationOfKind(
   // A tuck's pocket: only a valley or a mountain arrow gets this far with one.
   const pocket = readPocket(entry.pocket, reach);
   if (pocket === null || pocket === NEWER) return pocket;
+  // The tip a mountain fold's U stands on: only that kind's fields name it, and
+  // only its U stands on one — no build of this one writes it beside anything else.
+  const standsOn =
+    entry.standsOn === undefined ? undefined : readAnnotationPoint(entry.standsOn, reach);
+  if (standsOn === null || standsOn === NEWER) return standsOn;
+  if (standsOn && hook !== true) return NEWER;
   const annotation: KnownDiagramAnnotation = {
     id,
     kind,
@@ -2262,6 +2272,7 @@ function readAnnotationOfKind(
     ...(constantHead ? { constantHead: true } : {}),
     ...(hook ? { hook } : {}),
     ...(pocket ? { pocket } : {}),
+    ...(standsOn ? { standsOn } : {}),
   };
   switch (kind) {
     case 'valley-arrow':

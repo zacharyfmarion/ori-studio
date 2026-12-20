@@ -839,10 +839,12 @@ describe('DiagramLayersPanel', () => {
     expect(arrow('a-1').bend).toBe(0.1);
     expect(state().diagramHistory.past).toHaveLength(past + 2);
     expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('valley_arrow', 'shape', 'arc');
-    // A mountain arrow's, hooked to the right of its travel, where it bulged.
+    // A mountain arrow's, hooked to the right of its travel, where it bulged: its ends 20 mm apart, farther than a U
+    // is tall, a tip loop.
     act(() => row('Mountain Fold Arrow').click());
     act(() => shape('Hook')!.click());
-    expect(arrow('m-1')).toMatchObject({ hook: true, bend: -0.2 });
+    expect(arrow('m-1')).toMatchObject({ hook: 'tip', bend: -0.2 });
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('true');
     expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
       'mountain_arrow',
       'shape',
