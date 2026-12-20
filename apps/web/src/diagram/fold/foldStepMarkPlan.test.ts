@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldOp, FoldPointRef, FoldRef } from '../../fold/document/foldSequenceDocument';
-import type { FoldActionGeometry } from '../../fold/engine/foldEngineWire';
+import type { FoldActionGeometry, FoldScene } from '../../fold/engine/foldEngineWire';
 import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
 import { foldStepAction, foldStepMarkAction, stepFoldedCreases } from './foldStepMarkPlan';
 
@@ -548,6 +548,257 @@ describe('what a step’s fold arrows are laid by', () => {
       parent: squareScene(),
     });
     expect(placed.freeEdges).toBeUndefined();
+  });
+
+  it('runs a fold’s arrow from the corner of the paper that travels farthest to where the fold lands it', () => {
+    // The bottom-right corner folded in along x − y = 0.7: the corner is the paper farthest from the line.
+    const corner = foldAction('valley', [0.7, 0], [1, 0.3], [0.9, 0.05]);
+    const placed = foldStepAction(corner, {
+      op: freeFold('valley', [0.7, 0], [1, 0.3]),
+      parent: squareScene(),
+    });
+    // The engine's grip is left as it was; the corner beside it, as each side sees the one layer.
+    expect(placed.grip).toEqual(corner.grip);
+    for (const side of ['front', 'back'] as const) {
+      const tail = placed.tails!.grip![side]!;
+      close(tail.corner!.grip.at, 1, 0);
+      close(tail.corner!.grip.image, 0.7, 0.3);
+      // Seen, so nothing over it; where it lands, unknown without the state it lands.
+      expect(tail.corner!.grip.hidden_at).toBe(0);
+      expect(tail.corner!.grip.hidden_image).toBeNull();
+      // The paper it moves, on the corner's side of the line: the triangle it folds over.
+      expect(tail.corner!.flap).toHaveLength(1);
+      expect(tail.onEdge).toBeUndefined();
+    }
+    // A mountain fold's tells the same, for whichever side sees it as a valley fold.
+    const mountain = foldStepAction(
+      { ...corner, direction: 'mountain' },
+      { op: freeFold('mountain', [0.7, 0], [1, 0.3]), parent: squareScene() }
+    );
+    close(mountain.tails!.grip!.back!.corner!.grip.at, 1, 0);
+  });
+
+  it('keeps the engine’s grip where the paper that travels farthest is a whole edge, within a few percent', () => {
+    // The top strip, folded along y = 0.75: its whole top edge travels as far.
+    const strip = foldAction('valley', [0, 0.75], [1, 0.75], [0.5, 0.875]);
+    const placed = foldStepAction(strip, {
+      op: freeFold('valley', [0, 0.75], [1, 0.75]),
+      parent: squareScene(),
+    });
+    expect(placed.grip).toEqual(strip.grip);
+    // Its grip inside the strip: on no edge, and at no corner.
+    expect(placed.tails).toBeUndefined();
+    // A line 2% off square to the edge still folds it whole; 5% off, its far corner travels farthest.
+    const slant = (rise: number) =>
+      foldStepAction(foldAction('valley', [0, 0.75], [1, 0.75 + rise], [0.5, 0.875]), {
+        op: freeFold('valley', [0, 0.75], [1, 0.75 + rise]),
+        parent: squareScene(),
+      });
+    expect(slant(0.005).tails).toBeUndefined();
+    close(slant(-0.0125).tails!.grip!.front!.corner!.grip.at, 1, 1);
+  });
+
+  it('keeps the engine’s grip where the corner that travels farthest lands far off the paper', () => {
+    // Most of the square folded up along y = 0.7 + 0.2x: its bottom-right corner, the farthest from the line,
+    // lands at y ≈ 1.73, past the top edge by more than a quarter of the square.
+    const most = foldStepAction(foldAction('valley', [0, 0.7], [1, 0.9], [0.5, 0.4]), {
+      op: freeFold('valley', [0, 0.7], [1, 0.9]),
+      parent: squareScene(),
+    });
+    expect(most.tails?.grip?.front?.corner).toBeUndefined();
+    // Along y = 0.3 + 0.1x, the same corner lands at y ≈ 0.79: on the paper.
+    const less = foldStepAction(foldAction('valley', [0, 0.3], [1, 0.4], [0.5, 0.1]), {
+      op: freeFold('valley', [0, 0.3], [1, 0.4]),
+      parent: squareScene(),
+    });
+    close(less.tails!.grip!.front!.corner!.grip.at, 1, 0);
+  });
+
+  it('keeps the engine’s grip where two corners apart travel as far: no one corner is clear', () => {
+    // Two triangular flaps side by side, each standing on the line y = 0.5 with its tip 0.4 above it, on a strip
+    // of paper below the line that stays.
+    const flap = (left: number) => [
+      { x: left, y: 0.5 },
+      { x: left + 0.2, y: 0.5 },
+      { x: left + 0.1, y: 0.9 },
+    ];
+    const strip = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 0.5 },
+      { x: 0, y: 0.5 },
+    ];
+    const [a, b] = [flap(0.1), flap(0.6)];
+    const scene: FoldScene = {
+      ...squareScene(),
+      faces: [a, b, strip].map((ring) => ({
+        outline: ring,
+        points: [],
+        front_up: true,
+        edges: ring.map((from, k) => ({
+          from,
+          to: ring[(k + 1) % ring.length]!,
+          kind: 'border' as const,
+        })),
+      })),
+      subfaces: [
+        { polygon: a, faces_top_to_bottom: [0] },
+        { polygon: b, faces_top_to_bottom: [1] },
+        { polygon: strip, faces_top_to_bottom: [2] },
+      ],
+      face_transforms: [
+        [1, 0, 0, 0, 1, 0],
+        [1, 0, 0, 0, 1, 0],
+        [1, 0, 0, 0, 1, 0],
+      ],
+      lineage: [
+        { id: 0, parent: null, born: 0 },
+        { id: 1, parent: null, born: 0 },
+        { id: 2, parent: null, born: 0 },
+      ],
+    };
+    const both = foldAction('valley', [0, 0.5], [1, 0.5], [0.2, 0.6], [0, 1]);
+    const placed = foldStepAction(both, {
+      op: freeFold('valley', [0, 0.5], [1, 0.5]),
+      parent: scene,
+    });
+    expect(placed.tails).toBeUndefined();
+    // One flap alone: its tip.
+    const one = foldStepAction(
+      { ...both, moving: [0] },
+      { op: freeFold('valley', [0, 0.5], [1, 0.5]), parent: scene }
+    );
+    close(one.tails!.grip!.front!.corner!.grip.at, 0.2, 0.9);
+  });
+
+  it('says a tail lies on an edge of the paper that moves, as each side sees it, and never on a crease', () => {
+    const op = freeFold('valley', [0.75, 0], [0.75, 1]);
+    // On the edge of the top layer, a hair inside it: that layer moves, and the front sees it; the back sees the
+    // layer under it, which stays.
+    const onEdge = foldAction('valley', [0.75, 0], [0.75, 1], [0.9995, 0.5], [1]);
+    const placed = foldStepAction(onEdge, { op, parent: diagonalHalfScene() });
+    expect(placed.tails!.grip!.front!.onEdge).toBe(true);
+    expect(placed.tails!.grip!.back).toBeUndefined();
+    // On the fold the top layer turns under along: an edge as drawn.
+    const onFold = foldAction('valley', [0.75, 0], [0.75, 1], [0.8, 0.8], [1]);
+    expect(
+      foldStepAction(onFold, { op, parent: diagonalHalfScene() }).tails!.grip!.front!.onEdge
+    ).toBe(true);
+    // On a crease across a face: two faces of one layer, joined flat along x = 0.5.
+    const halves: FoldScene = {
+      ...squareScene(),
+      faces: [
+        [0, 0.5],
+        [0.5, 1],
+      ].map(([lo, hi]) => {
+        const ring = [
+          { x: lo!, y: 0 },
+          { x: hi!, y: 0 },
+          { x: hi!, y: 1 },
+          { x: lo!, y: 1 },
+        ];
+        return {
+          outline: ring,
+          points: [],
+          front_up: true,
+          edges: ring.map((from, k) => ({
+            from,
+            to: ring[(k + 1) % 4]!,
+            kind:
+              from.x === 0.5 && ring[(k + 1) % 4]!.x === 0.5
+                ? ('flat' as const)
+                : ('border' as const),
+          })),
+        };
+      }),
+      face_transforms: [
+        [1, 0, 0, 0, 1, 0],
+        [1, 0, 0, 0, 1, 0],
+      ],
+      lineage: [
+        { id: 0, parent: null, born: 0 },
+        { id: 1, parent: null, born: 0 },
+      ],
+    };
+    halves.subfaces = halves.faces.map((face, k) => ({
+      polygon: face.outline,
+      faces_top_to_bottom: [k],
+    }));
+    const onCrease = foldAction('valley', [0, 0.25], [1, 0.25], [0.5, 0.6], [0, 1]);
+    const creased = foldStepAction(onCrease, {
+      op: freeFold('valley', [0, 0.25], [1, 0.25]),
+      parent: halves,
+    });
+    expect(creased.tails?.grip?.front?.onEdge).toBeUndefined();
+  });
+
+  it('takes paper the state after shows moved as paper that moves, where the engine does not name its face', () => {
+    // The engine names the faces of one side of a rabbit ear as moving, though all the ear's paper turns. Here it
+    // names none: the square folded along its diagonal, the top-left half over.
+    const op = freeFold('valley', [0, 0], [1, 1]);
+    const context = { op, parent: squareScene(), child: diagonalHalfScene() };
+    const turned = foldStepAction(foldAction('valley', [0, 0], [1, 1], [0.0005, 0.6], []), context);
+    expect(turned.tails!.grip!.front!.onEdge).toBe(true);
+    close(turned.tails!.grip!.front!.corner!.grip.at, 0, 1);
+    // The bottom edge, in the half that stays: no edge of the paper that moves.
+    const still = foldStepAction(foldAction('valley', [0, 0], [1, 1], [0.6, 0.0005], []), context);
+    expect(still.tails?.grip?.front?.onEdge).toBeUndefined();
+  });
+
+  it('runs a squash’s arrow from the corner it moves farthest between the two states, its arrow a plain arc', () => {
+    // The states either side of a fold along the diagonal stand in for a squash's: the top-left corner goes
+    // farthest, onto the bottom-right one.
+    const squash: FoldOp = { kind: 'squash', flap: [0.3, 0.7], direction: 'valley' };
+    const action = foldAction('valley', [0, 0], [1, 1], [0.3, 0.7]);
+    const placed = foldStepAction(action, {
+      op: squash,
+      parent: squareScene(),
+      child: diagonalHalfScene(),
+    });
+    expect(placed.squash).toBe(true);
+    expect(placed.grip).toEqual(action.grip);
+    const { corner } = placed.tails!.grip!.front!;
+    close(corner!.grip.at, 0, 1);
+    close(corner!.grip.image, 1, 0);
+    // Where it lands, it lies on top: nothing over it.
+    expect(corner!.grip.hidden_image).toBe(0);
+    // Without the state it lands, nothing says where its paper goes.
+    expect(
+      foldStepAction(action, { op: squash, parent: squareScene() }).tails?.grip?.front?.corner
+    ).toBeUndefined();
+  });
+
+  it('says where a rabbit ear’s and any other step’s arrows start, and nothing of a precrease’s', () => {
+    // A reverse fold's engine grip, on the square's bottom edge: on an edge, but at no corner of its own.
+    const strip = foldAction('valley', [0, 0.25], [1, 0.25], [0.5, 0.0004]);
+    const reverse: FoldOp = {
+      kind: 'inside-reverse',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      },
+      moving: [0.5, 0.1],
+      seed: all,
+    };
+    const placed = foldStepAction(strip, { op: reverse, parent: squareScene() });
+    expect(placed.tails!.grip!.front).toEqual({ onEdge: true });
+    const scored = engineAction([0, 0.25], [1, 0.25], [0.5, 0.0004], [0.5, 0.4996]);
+    const scoredOp: FoldOp = {
+      kind: 'precrease',
+      direction: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      },
+      seed: all,
+    };
+    expect(foldStepAction(scored, { op: scoredOp, parent: squareScene() }).tails).toBeUndefined();
   });
 });
 

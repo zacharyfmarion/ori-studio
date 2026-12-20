@@ -41,23 +41,34 @@ const allArrows = (marks: readonly KnownDiagramAnnotation[], facts: Partial<Step
     mark.kind === 'valley-arrow' || mark.kind === 'mountain-arrow' ? [{ ...facts, index }] : []
   );
 
+/** A tail on an edge of the paper that moves (rule 1). */
+const ON_EDGE: StepFoldArrow['tail'] = { on: 'edge' };
+
 describe('whether a valley arrow is hooked', () => {
   const long = arrow('valley-arrow', [0.2, 0.5], [0.6, 0.5]);
+  const onEdge = { tail: ON_EDGE };
 
-  it('hooks one long enough, from paper in front, from no circled point', () => {
-    expect(mayHook(long, {}, [])).toBe(true);
+  it('hooks one long enough, its tail on an edge or at a corner of the paper that moves, in front, on no circled point', () => {
+    expect(mayHook(long, onEdge, [])).toBe(true);
+    expect(mayHook(long, { tail: { on: 'corner', flap: [] } }, [])).toBe(true);
     // A circle 2 mm off its tail does not sit on it.
-    expect(mayHook(long, {}, [[0.2 - mm(2), 0.5]])).toBe(true);
+    expect(mayHook(long, onEdge, [[0.2 - mm(2), 0.5]])).toBe(true);
   });
 
-  it('draws a plain arc for a bare sheet’s fold in half, a short arrow, one from behind a flap and one from a circled point', () => {
-    expect(mayHook(long, { plain: true }, [])).toBe(false);
-    expect(mayHook(arrow('valley-arrow', [0.2, 0.5], [0.2 + mm(4.9), 0.5]), {}, [])).toBe(false);
-    expect(mayHook(arrow('valley-arrow', [0.2, 0.5], [0.2 + mm(5.1), 0.5]), {}, [])).toBe(true);
-    expect(mayHook({ ...long, behind: { from: 1 } }, {}, [])).toBe(false);
+  it('draws a plain arc from a tail inside a face: a loop starts on an edge', () => {
+    expect(mayHook(long, {}, [])).toBe(false);
+  });
+
+  it('draws a plain arc for a bare sheet’s fold in half or a squash, a short arrow, one from behind a flap and one from a circled point', () => {
+    expect(mayHook(long, { ...onEdge, plain: true }, [])).toBe(false);
+    expect(mayHook(arrow('valley-arrow', [0.2, 0.5], [0.2 + mm(4.9), 0.5]), onEdge, [])).toBe(
+      false
+    );
+    expect(mayHook(arrow('valley-arrow', [0.2, 0.5], [0.2 + mm(5.1), 0.5]), onEdge, [])).toBe(true);
+    expect(mayHook({ ...long, behind: { from: 1 } }, onEdge, [])).toBe(false);
     // Only its tail counts: a tip that lands behind is still drawn hooked.
-    expect(mayHook({ ...long, behind: { to: 2 } }, {}, [])).toBe(true);
-    expect(mayHook(long, {}, [[0.2, 0.5 + mm(0.8)]])).toBe(false);
+    expect(mayHook({ ...long, behind: { to: 2 } }, onEdge, [])).toBe(true);
+    expect(mayHook(long, onEdge, [[0.2, 0.5 + mm(0.8)]])).toBe(false);
   });
 });
 
@@ -117,9 +128,31 @@ describe('the side a fold arrow is laid on', () => {
     const hook = { from: marks[0]!.from, to: marks[0]!.to, bend: ARROW_BEND, hook: true };
     expect(sideScore(hook, 1, SQUARE, [])).toMatchObject({ loop: 1, clear: 0 });
     expect(sideScore(hook, -1, SQUARE, [])).toMatchObject({ loop: 0, clear: 1 });
-    const [laid] = laidFoldArrows(marks, allArrows(marks), SQUARE);
+    const [laid] = laidFoldArrows(marks, allArrows(marks, { tail: ON_EDGE }), SQUARE);
     expect(laid).toMatchObject({ hook: true });
     expect(laid!.bend).toBeGreaterThan(0);
+  });
+
+  it('loops a hook round a corner beyond it, never over the paper that moves', () => {
+    // From a corner at the picture's middle, up the page; paper that moves laid, for the test, a millimetre to the
+    // tail's left and behind it, where the loop on the left of its travel curls.
+    const from: PicturePoint = [0.5, 0.5];
+    const flap: PicturePoint[][] = [
+      [
+        [0.5 - mm(1), 0.5],
+        [0.5 - mm(1), 0.6],
+        [0.4, 0.6],
+        [0.4, 0.5],
+      ],
+    ];
+    const hook = { from, to: [0.5, 0.1] as PicturePoint, bend: ARROW_BEND, hook: true, flap };
+    // Running up the page, its left is the left of the page: there its loop runs over the flap.
+    expect(sideScore(hook, 1, SQUARE, []).loop).toBe(-1);
+    expect(sideScore(hook, -1, SQUARE, []).loop).toBe(0);
+    const marks = [arrow('valley-arrow', from, [0.5, 0.1])];
+    const [laid] = laidFoldArrows(marks, [{ index: 0, tail: { on: 'corner', flap } }], SQUARE);
+    expect(laid).toMatchObject({ hook: true });
+    expect(laid!.bend).toBeLessThan(0);
   });
 
   it('bows an arc over the paper rather than off it', () => {
@@ -163,9 +196,9 @@ describe('the side a fold arrow is laid on', () => {
 });
 
 describe('a step’s fold arrows laid together', () => {
-  it('hooks each valley arrow, its bend’s sign the side it loops to', () => {
+  it('hooks each valley arrow from an edge, its bend’s sign the side it loops to, and leaves one from inside a face an arc', () => {
     const marks = [arrow('valley-arrow', [0.3, 0.3], [0.5, 0.7])];
-    const [laid] = laidFoldArrows(marks, allArrows(marks), SQUARE);
+    const [laid] = laidFoldArrows(marks, allArrows(marks, { tail: ON_EDGE }), SQUARE);
     expect(laid).toMatchObject({
       kind: 'valley-arrow',
       hook: true,
@@ -173,6 +206,8 @@ describe('a step’s fold arrows laid together', () => {
       to: [0.5, 0.7],
     });
     expect(Math.abs(laid!.bend!)).toBeCloseTo(ARROW_BEND, 12);
+    const [arc] = laidFoldArrows(marks, allArrows(marks), SQUARE);
+    expect(arc!.hook).toBeUndefined();
   });
 
   it('leaves every other mark as it was, and a lone mountain arc on its side', () => {

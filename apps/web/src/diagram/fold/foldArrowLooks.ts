@@ -6,12 +6,18 @@
  * where a rabbit ear's heads stop. One pass over the whole step, because a
  * side is chosen against every other mark the step draws.
  *
- * 1. **Hook or not** ({@link mayHook}). A valley arrow, as the viewer sees
- *    it, is hooked unless its tail is behind a flap, it is shorter than
- *    5 mm, a circle sits on its tail, or it is a bare sheet's fold in half or
- *    along a diagonal (`plain`), which diagrams draw as a plain arc.
+ * 1. **Hook or not** ({@link mayHook}). A loop starts on an edge (owner,
+ *    2026-12-19): a valley arrow, as the viewer sees it, is hooked only where
+ *    its tail (`tail`) is at the corner of the paper that moves that travels
+ *    farthest, or on an edge of that paper as drawn — its outline, or a
+ *    layer's edge over other paper, never a crease. A tail inside a face is a
+ *    plain arc. Nor is it hooked where its tail is behind a flap, it is
+ *    shorter than 5 mm, a circle sits on its tail, or diagrams draw it as a
+ *    plain arc (`plain`): a bare sheet's fold in half or along a diagonal, or
+ *    a squash.
  * 2. **Side** ({@link sideScore}): each side scored, its terms compared in
- *    order — a hook's loop off the paper, outside the paper that moves; clear
+ *    order — a hook's loop off the paper, outside the paper that moves, and a
+ *    corner's beyond the corner, never over that paper; clear
  *    of the step's other marks and of the step number's and the caption's
  *    room; an arc's bow over the paper; for an arrow running sideways, the
  *    side that bows down; the side it was laid with.
@@ -58,11 +64,25 @@ import { arcExtent, arcThroughPoints } from '../../lib/stepDiagram/stepDiagramGe
 export interface StepFoldArrow {
   /** Where its mark is among the step's marks. */
   index: number;
-  /** A plain arc whatever else holds: a bare sheet's fold in half or along a diagonal (`bareSheetFold`). */
+  /**
+   * A plain arc whatever else holds: a bare sheet's fold in half or along a
+   * diagonal (`bareSheetFold`), or a squash's (`squash`).
+   */
   plain?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
   edge?: PictureEdge;
+  /** Where its tail lies on the paper that moves (rule 1); unsaid, inside a face, where no loop starts. */
+  tail?: ArrowTail;
 }
+
+/**
+ * Where an arrow's tail lies on the paper that moves, as the picture shows
+ * it: at the corner of that paper that travels farthest, `flap` that paper —
+ * each stack's polygon — which a loop round the corner keeps off; or on an
+ * edge of it as drawn.
+ */
+export type ArrowTail =
+  { on: 'corner'; flap: readonly (readonly PicturePoint[])[] } | { on: 'edge' };
 
 /** A free edge of the paper that moves, as the picture shows it. */
 export interface PictureEdge {
@@ -145,17 +165,18 @@ function leftOf(v: PicturePoint): PicturePoint | null {
 }
 
 /**
- * Rule 1: whether a valley arrow is hooked. Not when it must stay a plain arc
- * (`plain`), its tail is behind a flap, it is shorter than 5 mm, or a circle
- * sits on its tail — a loop round a circled point would hide the point it
- * names.
+ * Rule 1: whether a valley arrow is hooked. Only when its tail is at a corner
+ * of the paper that moves or on an edge of it (`tail`): a loop starts on an
+ * edge. Not when it must stay a plain arc (`plain`), its tail is behind a
+ * flap, it is shorter than 5 mm, or a circle sits on its tail — a loop round
+ * a circled point would hide the point it names.
  */
 export function mayHook(
   mark: KnownDiagramAnnotation,
-  arrow: Pick<StepFoldArrow, 'plain'>,
+  arrow: Pick<StepFoldArrow, 'plain' | 'tail'>,
   circles: readonly PicturePoint[]
 ): boolean {
-  if (arrow.plain) return false;
+  if (arrow.plain || !arrow.tail) return false;
   if ((mark.behind?.from ?? 0) > 0) return false;
   if (distance(mark.from, mark.to) < SHORTEST_HOOK) return false;
   return !circles.some((circle) => distance(circle, mark.from) <= ON_THE_TAIL);
@@ -255,8 +276,10 @@ function longerReachSide(edge: PictureEdge, otherwise: Side): Side {
  * compared in this order:
  * - `loop`: for a hook, 1 when its loop — the stretch behind its tail, until
  *   it crosses back beside it — lies mostly off the paper, outside the paper
- *   that moves, as diagrams loop it. First: the page makes room for a loop
- *   wherever it reaches, so it is laid outside even past the frame.
+ *   that moves, as diagrams loop it; −1 when a loop round a corner runs over
+ *   the paper that moves (`flap`), which it must lie beyond. First: the page
+ *   makes room for a loop wherever it reaches, so it is laid outside even
+ *   past the frame.
  * - `clear`: 1 unless its curve runs into another mark of the step — another
  *   arrow's stroke or head, a push, a pleat arrow — or past the frame where
  *   the step number is set (above the top edge near its left, left of the left
@@ -282,6 +305,8 @@ export interface ScoredArrow {
   to: PicturePoint;
   bend: number;
   hook: boolean;
+  /** For a tail at a corner, the paper that moves, which a loop round the corner keeps off (`ArrowTail`). */
+  flap?: readonly (readonly PicturePoint[])[];
 }
 
 /** An arrow's side scored (rule 2), against the step's other marks. */
@@ -310,7 +335,7 @@ function ownTerms(
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const sideways = dx !== 0 && Math.abs(dy) <= SIDEWAYS * Math.abs(dx);
   return {
-    loop: hook && loopOffPaper(from, to, side, picture.onPaper) ? 1 : 0,
+    loop: hook ? loopTerm(hookLoop(from, to, side), picture.onPaper, arrow.flap) : 0,
     paper: hook ? 0 : arcOverPaper(from, to, side * Math.abs(arrow.bend), picture.onPaper),
     // Down the page (y down) is the left of an arrow running left, the right of one running right.
     down: sideways && side === (dx < 0 ? 1 : -1) ? 1 : 0,
@@ -347,18 +372,10 @@ export function arcOverPaper(
   ].filter(onPaper).length;
 }
 
-/**
- * Whether a valley hook's loop on `side` — its stretch behind the tail,
- * before it crosses back beside it — lies mostly off the paper.
- */
-function loopOffPaper(
-  from: PicturePoint,
-  to: PicturePoint,
-  side: Side,
-  onPaper: (point: PicturePoint) => boolean
-): boolean {
+/** A valley hook's loop on `side`: its stretch behind the tail, before it crosses back beside it. */
+function hookLoop(from: PicturePoint, to: PicturePoint, side: Side): PicturePoint[] {
   const cubic = hookCubic(from, to, side);
-  if (!cubic) return false;
+  if (!cubic) return [];
   const length = distance(from, to);
   const along: PicturePoint = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
   const loop: PicturePoint[] = [];
@@ -366,8 +383,38 @@ function loopOffPaper(
     if (dot([point[0] - from[0], point[1] - from[1]], along) < 0) loop.push(point);
     else if (loop.length > 0) break;
   }
+  return loop;
+}
+
+/**
+ * A hook's `loop` term ({@link SideScore}): −1 when its loop runs over
+ * `flap`, the paper that moves round whose corner it loops; 1 when it lies
+ * mostly off the paper; 0 otherwise.
+ */
+function loopTerm(
+  loop: readonly PicturePoint[],
+  onPaper: (point: PicturePoint) => boolean,
+  flap: readonly (readonly PicturePoint[])[] | undefined
+): number {
+  if (loop.length === 0) return 0;
+  if (flap && loop.some((point) => flap.some((ring) => strictlyInside(ring, point)))) return -1;
   const off = loop.filter((point) => !onPaper(point)).length;
-  return loop.length > 0 && off * 2 >= loop.length;
+  return off * 2 >= loop.length ? 1 : 0;
+}
+
+/** Whether a point lies inside a convex ring, wound either way, and not on its edge. */
+function strictlyInside(ring: readonly PicturePoint[], [u, v]: PicturePoint): boolean {
+  let sign = 0;
+  for (const [k, [ax, ay]] of ring.entries()) {
+    const [bx, by] = ring[(k + 1) % ring.length]!;
+    const length = Math.hypot(bx - ax, by - ay);
+    if (!(length > 0)) continue;
+    const cross = ((bx - ax) * (v - ay) - (by - ay) * (u - ax)) / length;
+    if (Math.abs(cross) <= 1e-9) return false;
+    if (sign === 0) sign = Math.sign(cross);
+    else if (Math.sign(cross) !== sign) return false;
+  }
+  return sign !== 0;
 }
 
 /**
@@ -536,6 +583,8 @@ interface Laid {
   /** The side it was laid with: the sign of its bend. */
   today: Side;
   edge: PictureEdge | null;
+  /** For a tail at a corner, the paper that moves, which its loop keeps off. */
+  flap: readonly (readonly PicturePoint[])[] | null;
 }
 
 /** What a laid arrow is to another's side, on `side`: its curve as it will be drawn, and its ends. */
@@ -608,6 +657,7 @@ export function laidFoldArrows(
         look,
         today: hookSideOf(mark.bend),
         edge,
+        flap: arrow.tail?.on === 'corner' ? arrow.tail.flap : null,
       },
     ];
   });
@@ -674,6 +724,7 @@ function chosenSides(
               to: arrow.mark.to,
               bend: arrow.mark.bend ?? ARROW_BEND,
               hook: arrow.look === 'hook',
+              ...(arrow.flap ? { flap: arrow.flap } : {}),
             },
             side,
             picture
