@@ -178,9 +178,11 @@ describe.skipIf(!available)('which valley arrows loop, from the real engine', ()
     expect(half!.hook).toBeUndefined();
     // 3 mm in from the point along the middle of its angle, and 3 mm short of the point it lands on — but those
     // lie on the crease the two points share, which a plain arc never runs along: both ends 1.5 mm off it, to the
-    // side the arc bows. Its head, then, 1.5 mm clear of the edges that meet at the point it lands on.
+    // side the arc bows. Its head, then, 1.5 mm clear of the edges that meet at the point it lands on; its tail on
+    // along the middle of its point, in 0.1 mm steps, till it is as clear of the point's edges (round 6): 0.7 mm.
     const offTheCrease = 0.5 - mmInPictureUnits(1.5);
-    expect(apart(half!.from, onSquare(1 - SET_IN, offTheCrease))).toBeLessThan(1e-6);
+    const onTillClear = mmInPictureUnits(0.7);
+    expect(apart(half!.from, onSquare(1 - SET_IN - onTillClear, offTheCrease))).toBeLessThan(1e-6);
     expect(half!.to[1]).toBeCloseTo(onSquare(0, offTheCrease)[1], 6);
     expect(half!.to[0]).toBeGreaterThan(SET_IN);
     expect(half!.to[0]).toBeLessThan(SET_IN + mmInPictureUnits(2.5));

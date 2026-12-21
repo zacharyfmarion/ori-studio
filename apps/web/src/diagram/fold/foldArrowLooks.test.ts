@@ -299,11 +299,15 @@ describe('a plain arc’s ends, set in so both can be seen', () => {
     ).toEqual([0, 0]);
   });
 
-  it('sets each end in by a fifth of a short arrow at most', () => {
+  it('sets each end in by a fifth of a short arrow at most, and a tail still near the edges on to a quarter of it', () => {
     const length = mm(6);
+    const toEdge = arrow('valley-arrow', [0.5, 1 - length], [0.5, 1]);
+    expect(1 - setInEnds(toEdge, undefined, [], SQUARE.onPaper).to[1]).toBeCloseTo(length / 5, 12);
+    // A fifth in along the middle of the square's corner is 0.85 mm from its edges: the tail goes on in, to a quarter
+    // of the arrow at most, to keep clear of them (round 6).
     const short = arrow('valley-arrow', [0, 0], [length / Math.SQRT2, length / Math.SQRT2]);
     const { from } = setInEnds(short, { on: 'corner', flap: [half] }, [], SQUARE.onPaper);
-    expect(Math.hypot(from[0], from[1])).toBeCloseTo(length / 5, 12);
+    expect(Math.hypot(from[0], from[1])).toBeCloseTo(length / 4, 9);
   });
 });
 
