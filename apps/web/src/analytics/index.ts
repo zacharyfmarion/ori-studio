@@ -197,6 +197,7 @@ export {
   trackDiagramStepAdded,
   trackDiagramTurnAdded,
   trackDiagramStepOpened,
+  trackDiagramPatternPreviewed,
   trackDiagramPageSetupChanged,
   trackDiagramPagesRepacked,
   trackDiagramViewSwitched,

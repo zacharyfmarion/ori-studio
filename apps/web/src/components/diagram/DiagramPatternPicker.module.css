@@ -99,6 +99,13 @@
   line-height: 1;
 }
 
+/* The eye that shows the pattern large (DiagramPatternPreview), in the corner opposite the number. */
+.preview {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
 .option[data-selected] .number {
   background: var(--accent-primary);
   color: var(--bg-primary);

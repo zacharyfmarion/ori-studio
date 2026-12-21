@@ -162,6 +162,14 @@ export function trackDiagramSimulationFoldedAgain(): void {
   track(ANALYTICS_EVENTS.diagramSimulationFoldedAgain);
 }
 
+/**
+ * A pattern shown large from the eye on a pattern picker's option, by hover or
+ * a tap. Once each time the preview opens.
+ */
+export function trackDiagramPatternPreviewed(): void {
+  track(ANALYTICS_EVENTS.diagramPatternPreviewed);
+}
+
 /** A step opened in detail, and in which half. */
 export function trackDiagramStepOpened(
   via: DiagramStepOpenedVia,

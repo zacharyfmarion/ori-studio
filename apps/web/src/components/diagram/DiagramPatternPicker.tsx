@@ -10,6 +10,7 @@ import { DIAGRAM_SHOW_AS, type DiagramShowAs } from '../../diagram/document/diag
 import { Button } from '../ui/Button';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { PatternThumbnail } from '../ui/PatternThumbnail';
+import { DiagramPatternPreview } from './DiagramPatternPreview';
 import styles from './DiagramPatternPicker.module.css';
 
 /**
@@ -18,7 +19,9 @@ import styles from './DiagramPatternPicker.module.css';
  * an empty step, whose picker has no Cancel.
  *
  * Two to a row, each a drawing and its number, as the pattern rails number
- * them; the one the step shows is marked. Above them, how the step will show
+ * them; the one the step shows is marked. An eye in each one's other corner
+ * shows it large while the pointer rests there, since a crease pattern's later
+ * sheets look alike this small and a press links at once. Above them, how the step will show
  * the pattern (D19): a press links the step (or relinks it) shown that way,
  * and the picker closes when the picture is in. With no crease pattern open
  * there is nothing to show, so only the note saying where to open one.
@@ -131,6 +134,13 @@ export function DiagramPatternPicker({
                 <span className={styles.number} aria-hidden="true">
                   {index + 1}
                 </span>
+                {sheet.thumbnail && (
+                  <DiagramPatternPreview
+                    thumbnail={sheet.thumbnail}
+                    title={name}
+                    className={styles.preview}
+                  />
+                )}
               </button>
             );
           })}

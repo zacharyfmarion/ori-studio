@@ -54,6 +54,7 @@ import { useReferencesStepWays } from '../../diagram/references/useReferencesSte
 import { usePublishPrintedFrames } from '../../diagram/pages/printedFrames';
 import { DiagramStepDetail } from '../diagram/DiagramStepDetail';
 import { DiagramStepsGrid } from '../diagram/DiagramStepsGrid';
+import { DIAGRAM_STEPS_VIEW_ATTRIBUTE } from '../../diagram/stepsView';
 import { ContextMenu } from '../ui/ContextMenu';
 import { Notice } from '../ui/Notice';
 import styles from './DiagramPanel.module.css';
@@ -260,6 +261,7 @@ export function DiagramPanel() {
       )}
       <div
         className="panel-body"
+        {...{ [DIAGRAM_STEPS_VIEW_ATTRIBUTE]: '' }}
         onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}
       >
         {entries.length > 0 && view === 'pages' ? (
