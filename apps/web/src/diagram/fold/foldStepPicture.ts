@@ -1089,8 +1089,8 @@ function actionMarks(
       : mark(kind, at, image);
     // The paired Axiom 6 arrows, and a rabbit ear's two, bow apart so each can be followed on its own.
     const other = grips[1 - index];
-    // A reverse fold's arrow from its tip sweeps round outside the model, bowed by the looks (`foldArrowLooks.ts`);
-    // one whose tip is not clear keeps the engine's grip and its arc.
+    // A reverse fold's arrow from its tip is bowed, or dropped where it lies wholly over the model, by the looks
+    // (`foldArrowLooks.ts`); one whose tip is not clear keeps the engine's grip and its arc.
     const sweeps = action.reverse === true && corner !== null && !tucked;
     const arrow = other
       ? { ...drawn, bend: bendAwayFrom(drawn.from, drawn.to, toPicture(other.at)) }

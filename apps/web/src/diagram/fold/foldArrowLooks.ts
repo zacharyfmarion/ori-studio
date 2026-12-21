@@ -149,7 +149,6 @@
 import {
   ARROW_BEND,
   arrowApex,
-  MAX_BEND,
   type PictureFrame,
   type PicturePoint,
 } from '../annotate/annotationModel';
@@ -180,10 +179,11 @@ export interface StepFoldArrow {
    */
   plain?: true;
   /**
-   * A reverse fold's arrow (prototype, round 4): from the tip that moves to
-   * where the fold lands it, an arc swept round outside the model — bowed to
-   * the side and as far as keeps it off the paper ({@link sweepOn}). Never
-   * hooked, its ends never set in.
+   * A reverse fold's arrow (prototype, round 5): from the tip that moves to
+   * where the fold lands it, an arc of an arc's own bend, bowed to the side
+   * where fewest of its points lie over the paper ({@link sweepOn}); where
+   * all of them do, the fold draws no arrow. Never hooked, its ends never set
+   * in.
    */
   sweep?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
@@ -612,23 +612,27 @@ function arcPoints(from: PicturePoint, to: PicturePoint, bend: number, count = 2
   return points;
 }
 
-/** The bends a reverse fold's sweep is tried at, smallest first: from an arc's own to a half circle. */
-const SWEEP_BENDS = [ARROW_BEND, 0.18, 0.22, 0.26, 0.3, 0.35, 0.4, 0.45, MAX_BEND] as const;
 /** How near its ends a sweep's points are not counted over the paper: its tail is on the tip, its head where the tip lands. */
 const SWEEP_ENDS = mm(1.5);
+/** How many steps along a sweep its points are counted at. */
+const SWEEP_STEPS = 48;
 
-/** A reverse fold's sweep on one side: the bend it is drawn with, and how many of its points still lie over the paper. */
+/**
+ * A reverse fold's sweep on one side: the bend it is drawn with, how many of
+ * its points lie over the paper, and whether every one counted does — the arc
+ * wholly over the model, so the fold draws no arrow (round 5).
+ */
 interface Sweep {
   bend: number;
   over: number;
+  buried: boolean;
 }
 
 /**
- * A reverse fold's sweep on `side` (prototype, round 4): the smallest of
- * {@link SWEEP_BENDS} that keeps the whole arc off the paper, counted at 48
- * points along it, those within {@link SWEEP_ENDS} of an end left out. When
- * none does — the tip lands inside the model — an arc's own bend, crossing
- * the paper where it must.
+ * A reverse fold's sweep on `side` (prototype, round 5): always an arc's own
+ * bend, never raised to keep it off the paper — it crosses the model where it
+ * must (owner, round 4 notes) — its points counted at {@link SWEEP_STEPS}
+ * steps along it, those within {@link SWEEP_ENDS} of an end left out.
  */
 function sweepOn(
   from: PicturePoint,
@@ -636,21 +640,17 @@ function sweepOn(
   side: Side,
   onPaper: (point: PicturePoint) => boolean
 ): Sweep {
-  const overAt = (bend: number) =>
-    arcPoints(from, to, side * bend, 48).filter(
-      (point) =>
-        distance(point, from) > SWEEP_ENDS && distance(point, to) > SWEEP_ENDS && onPaper(point)
-    ).length;
-  const clear = SWEEP_BENDS.find((bend) => overAt(bend) === 0);
-  return clear === undefined
-    ? { bend: ARROW_BEND, over: overAt(ARROW_BEND) }
-    : { bend: clear, over: 0 };
+  const counted = arcPoints(from, to, side * ARROW_BEND, SWEEP_STEPS).filter(
+    (point) => distance(point, from) > SWEEP_ENDS && distance(point, to) > SWEEP_ENDS
+  );
+  const over = counted.filter((point) => onPaper(point)).length;
+  return { bend: ARROW_BEND, over, buried: counted.length > 0 && over === counted.length };
 }
 
 /**
  * A sweep's side's terms but `clear`: `loop` how few of its points lie over
- * the paper (their count, negated), so it goes round outside the model rather
- * than across it; `paper` how few of an arc's four test points
+ * the paper (their count, negated), so it crosses as little of the model as
+ * it can; `paper` how few of an arc's four test points
  * ({@link arcOverPaper}) do, the open-page side; `kept` the side it was laid
  * with.
  */
@@ -1560,7 +1560,7 @@ export function laidFoldArrows(
   const laid: Laid[] = arrows.flatMap((arrow): Laid[] => {
     const mark = marks[arrow.index];
     if (!mark || (mark.kind !== 'valley-arrow' && mark.kind !== 'mountain-arrow')) return [];
-    // A reverse fold's sweep: an arc from the tip round outside the model, never hooked nor set in.
+    // A reverse fold's sweep: an arc of an arc's own bend from the tip, never hooked nor set in.
     if (arrow.sweep) {
       const sweeps = [
         sweepOn(mark.from, mark.to, 1, picture.onPaper),
@@ -1620,7 +1620,16 @@ export function laidFoldArrows(
   for (const [k, arrow] of laid.entries()) {
     out[arrow.index] = laidMark(arrow, sides[k]!, picture.front);
   }
-  return stoppedShort(out, laid, sides);
+  // A reverse fold's arc wholly over the model on its side draws no arrow (prototype, round 5); its lines stay.
+  const buried = new Set(
+    laid.flatMap((arrow, k) => (arrow.sweeps?.[sides[k] === 1 ? 0 : 1].buried ? [arrow.index] : []))
+  );
+  const shown = laid.flatMap((_, k) => (buried.has(laid[k]!.index) ? [] : [k]));
+  return stoppedShort(
+    out,
+    shown.map((k) => laid[k]!),
+    shown.map((k) => sides[k]!)
+  ).filter((_, index) => !buried.has(index));
 }
 
 /** A side's terms but `clear`, for an arrow: an edge hook's only the way its edge is longer. */
