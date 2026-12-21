@@ -31,10 +31,11 @@ import { foldStepPicture } from './foldStepPicture';
  * loop over its tip however near the tip lands (rule 5); a fold drawn with
  * others in one step keeps every fact its tail is set in by
  * (`foldRunCapture.ts`), so a rabbit ear's tails come in off the edges there
- * as they do alone (rule 1); and no set-in leaves an arrow out — one the
- * whole set-in leaves too short to draw is set in only as deep as keeps it
- * 4.22 mm long (rule 1). Every picture and fold sequence is built here; the
- * engine's tests are skipped where the bridge has not been built.
+ * as they do alone (rule 1); and an arrow's ends are set in as deep as rule 1
+ * says however short that leaves it — none is set in less to keep it drawn,
+ * so a set-in may leave an arrow out (rule 1, round 7). Every picture and fold
+ * sequence is built here; the engine's tests are skipped where the bridge has
+ * not been built.
  */
 
 const WASM = resolve(
@@ -362,7 +363,7 @@ describe('a fold drawn with others in one step', () => {
   });
 });
 
-describe('a set-in that would leave an arrow too short to draw', () => {
+describe('a set-in that leaves an arrow too short to draw', () => {
   // A 30° corner of the paper that moves, lying in the middle of the square, its edges drawn over the paper under it.
   const C: PicturePoint = [0.5, 0.5];
   const flap = [C, moved(C, towards(-30), 0.3), moved(C, towards(0), 0.3)];
@@ -380,28 +381,21 @@ describe('a set-in that would leave an arrow too short to draw', () => {
     bend: ARROW_BEND,
   });
 
-  it('sets its tail in, and takes it on in, only as deep as leaves it drawn 4.22 mm long', () => {
+  it('sets its tail in, and takes it on in, as deep as rule 1 says, though that leaves it too short (round 7)', () => {
+    // Drawn 5.2 mm long from the corner, long enough to draw: 1.75 of its head is 4.92 mm.
     const short = along(mm(5));
-    // Drawn 5.2 mm long: set in 1 mm, a fifth of it, and on in toward 1.5 mm clear of the corner's edges, shorter.
-    expect(drawnPathLength(setInEnds(short, tail, [], onSquare, edges))).toBeLessThan(
-      SHORTEST_ARROW_PATH
-    );
-    const kept = setInEnds(short, tail, [], onSquare, edges, true);
-    expect(drawnPathLength(kept)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
-    expect(drawnPathLength(kept)).toBeCloseTo(SHORTEST_ARROW_PATH, 6);
-    // In along the corner's middle as far as that allows, short of the fifth; its head where it lands.
-    const depth = distance(kept.from, C);
-    expect(depth).toBeGreaterThan(mm(0.5));
-    expect(depth).toBeLessThan(mm(1));
-    expect(Math.atan2(kept.from[1] - C[1], kept.from[0] - C[0])).toBeCloseTo(radians(-15), 9);
-    expect(kept.to).toEqual(short.to);
+    expect(drawnPathLength(short)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
+    // Set in 1 mm, a fifth of it, along the corner's middle, then on in by 0.1 mm at a time toward 1.5 mm clear of the
+    // corner's edges, to 1.2 mm: a quarter of it at most. That leaves it too short to draw. Round 6b set it in less to
+    // keep it drawn; round 7 does not.
+    const set = setInEnds(short, tail, [], onSquare, edges);
+    expect(distance(set.from, C)).toBeCloseTo(mm(1.2), 9);
+    expect(Math.atan2(set.from[1] - C[1], set.from[0] - C[0])).toBeCloseTo(radians(-15), 9);
+    expect(set.to).toEqual(short.to);
+    expect(drawnPathLength(set)).toBeLessThan(SHORTEST_ARROW_PATH);
   });
 
-  it('leaves its tail on the corner where the arrow is drawn shorter than that already', () => {
-    expect(setInEnds(along(mm(3.5)), tail, [], onSquare, edges, true).from).toEqual(C);
-  });
-
-  it('is laid so among the step’s arrows where the step keeps it drawn', () => {
+  it('is laid so among the step’s arrows: no lay keeps it drawn, so the step leaves it out', () => {
     // A 150° corner of the paper that moves, its middle the same way: the arrow's head lands clear of every line.
     const wide = [C, moved(C, towards(-90), 0.3), moved(C, towards(60), 0.3)];
     const wideEdges: PictureLine[] = [
@@ -416,24 +410,13 @@ describe('a set-in that would leave an arrow too short to draw', () => {
       lines: wideEdges,
       drawnLines: wideEdges.map(({ a, b }) => [a, b] as const),
     };
-    const laid = (keptDrawn: boolean) =>
-      laidFoldArrows(
-        [along(mm(5))],
-        [
-          {
-            index: 0,
-            plain: true,
-            tail: { on: 'corner', flap: [wide] },
-            ...(keptDrawn ? { keptDrawn: true as const } : {}),
-          },
-        ],
-        picture
-      )[0]!;
-    // Set in 1 mm, then on in to a quarter of it toward 1.5 mm clear of the corner's edges, it is too short to draw.
-    expect(drawnPathLength(laid(false))).toBeLessThan(SHORTEST_ARROW_PATH);
-    const kept = laid(true);
-    expect(drawnPathLength(kept)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
-    expect(drawnPathLength(kept)).toBeCloseTo(SHORTEST_ARROW_PATH, 6);
-    expect(distance(kept.from, C)).toBeGreaterThan(mm(0.5));
+    const [laid] = laidFoldArrows(
+      [along(mm(5))],
+      [{ index: 0, plain: true, tail: { on: 'corner', flap: [wide] } }],
+      picture
+    );
+    // Set in 1 mm, then on in toward 1.5 mm clear of the corner's edges, it is too short to draw.
+    expect(distance(laid!.from, C)).toBeGreaterThanOrEqual(mm(1) - 1e-12);
+    expect(drawnPathLength(laid!)).toBeLessThan(SHORTEST_ARROW_PATH);
   });
 });

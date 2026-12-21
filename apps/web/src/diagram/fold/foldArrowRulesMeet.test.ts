@@ -17,9 +17,9 @@ import {
  * Where the fold arrows' rules meet (round 6b): a tail rule 1 moved off a
  * line stays off it when rule 12 moves the arrow; rule 11 judges a head on
  * the arc from the tail as rule 1 draws it; rule 12 never turns a segment
- * precrease's arrow off the segment it crosses (rule 2); and the tail of an
- * arrow its set-in would leave too short goes off a crease only as far as
- * keeps it drawn.
+ * precrease's arrow off the segment it crosses (rule 2); and a tail goes off
+ * a crease as far as it must, though that leaves its arrow too short to draw
+ * — no tail is moved less to keep its arrow drawn (round 7).
  */
 
 const mm = mmInPictureUnits;
@@ -193,9 +193,9 @@ describe('rule 12 keeps a segment precrease’s arrow across its segment (rule 2
   });
 });
 
-describe('a tail its set-in would leave too short goes off a crease only as far as keeps it drawn', () => {
+describe('a tail near a crease is set in as deep as rule 1 says, though that leaves its arrow too short', () => {
   // A 30° corner of the paper that moves, a crease along its middle near the corner: the arrow from the corner along
-  // its middle is drawn just over 4.22 mm only where its tail goes in no deeper than that allows.
+  // its middle is set in onto the crease, and the corner is too narrow there for the tail to go off it.
   const C: PicturePoint = [0.5, 0.5];
   const towards = (degrees: number): PicturePoint => [
     Math.cos((degrees * Math.PI) / 180),
@@ -209,17 +209,23 @@ describe('a tail its set-in would leave too short goes off a crease only as far 
   const edges = [line(C, flap[1]!, true), line(C, flap[2]!, true)];
   const crease = line(C, at(towards(-15), mm(1.5)));
 
-  it('keeps it drawn at least 4.22 mm long', () => {
+  it('leaves the arrow as short as its whole set-in makes it, for the step to leave out', () => {
     const short = mark('valley-arrow', C, at(towards(-15), mm(5)), { bend: ARROW_BEND });
+    // 5.2 mm long from the corner: long enough to draw before its set-in.
+    expect(drawnPathLength(short)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
     const laid = laidFoldArrows(
       [short],
-      [{ index: 0, plain: true, tail: { on: 'corner', flap: [flap] }, keptDrawn: true }],
+      [{ index: 0, plain: true, tail: { on: 'corner', flap: [flap] } }],
       {
         ...pictureOf([...edges, crease]),
         drawnLines: [...edges, crease].map(({ a, b }) => [a, b] as const),
       }
     )[0]!;
-    expect(drawnPathLength(laid)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH - 1e-9);
+    // In along the corner's middle the whole fifth, 1 mm, or deeper: not set in less to keep it drawn (round 7), as
+    // round 6b did. Its head where it lands, it is too short to draw, which the step leaves out (`foldStepPicture.ts`).
+    expect(distance(laid.from, C)).toBeGreaterThanOrEqual(mm(1) - 1e-12);
+    expect(toSegment(laid.from, crease)).toBeLessThan(1e-9);
     expect(laid.to).toEqual(short.to);
+    expect(drawnPathLength(laid)).toBeLessThan(SHORTEST_ARROW_PATH);
   });
 });

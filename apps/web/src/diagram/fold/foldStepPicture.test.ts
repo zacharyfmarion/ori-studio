@@ -777,10 +777,12 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
   });
 
   it('draws a short arrow, one from behind a flap and one from a circled point as plain arcs', () => {
+    // 4.8 mm across: short of the 5 mm a hook needs, but its path, 5.0 mm, still long enough to draw — 1.75 of its
+    // head, 4.92 mm (round 7).
     const short = {
       ...VALLEY,
       tails: ON_EDGE,
-      grip: { ...VALLEY.grip!, at: { x: 0.47, y: 0.53 }, image: { x: 0.53, y: 0.47 } },
+      grip: { ...VALLEY.grip!, at: { x: 0.466, y: 0.534 }, image: { x: 0.534, y: 0.466 } },
     };
     const behind = { ...VALLEY, tails: ON_EDGE, grip: { ...VALLEY.grip!, hidden_at: 1 } };
     const circled = { ...VALLEY, tails: ON_EDGE, rings: [{ at: VALLEY.grip!.at, behind: 0 }] };
@@ -791,6 +793,17 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
       expect(arrow!.kind).toBe('valley-arrow');
       expect(arrow!.hook).toBeUndefined();
     }
+  });
+
+  it('leaves out an arrow drawn under 1.75 of its head, its line saying the fold alone (round 7)', () => {
+    // 4.24 mm across, its path 4.44 mm: over 1.5 of its 2.81 mm head, which round 6 drew, and under 1.75 of it, 4.92 mm.
+    const shorter = {
+      ...VALLEY,
+      tails: ON_EDGE,
+      grip: { ...VALLEY.grip!, at: { x: 0.47, y: 0.53 }, image: { x: 0.53, y: 0.47 } },
+    };
+    const marks = foldStepPicture(input('before', shorter), FLAT, sequentialIds()).marks;
+    expect(marks.map((mark) => mark.kind)).toEqual(['valley-line']);
   });
 
   it('draws a kite’s two arrows as plain arcs, mirrored across the diagonal, each tail set in square from its edge', () => {

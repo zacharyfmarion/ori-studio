@@ -44,14 +44,11 @@
  *    A tail inside a face, which has no way in, moves sideways only. Its head
  *    stays where the rules placed it, rule 11 then keeping it off the lines;
  *    rule 12 moves no tail back within 1.5 mm of a crease or a fold line,
- *    nearer than it was. No set-in leaves an arrow out (owner, round 6b): one
- *    these ends leave too short to draw (`foldStepPicture.ts`) is laid again
- *    with each set in, and its tail taken on in and off the lines, only as
- *    deep as keeps it 4.22 mm long ({@link SHORTEST_ARROW_PATH}, `keptDrawn`),
- *    its tail as far in as that allows, and not at all where it is shorter as
- *    it stands — but not a fold's that is small where the engine grips it
- *    (rule 8). A loop keeps its tail on the tip, and so does an inside reverse
- *    fold's arc (rule 8). A fold-and-unfold arrow is
+ *    nearer than it was. No arrow is laid again to keep it drawn (owner,
+ *    round 7): one these ends, with every other move, leave drawn shorter than
+ *    {@link SHORTEST_ARROW_PATH} is left out (`foldStepPicture.ts`), as an
+ *    arrow too small to draw is. A loop keeps its tail on the tip, and so
+ *    does an inside reverse fold's arc (rule 8). A fold-and-unfold arrow is
  *    laid by these rules as a valley arrow is: it loops only from a tip folded
  *    straight across — a small round cap over the tip, then on beside the
  *    flap to where it lands, so its return comes back up beside it — and is
@@ -215,13 +212,7 @@
  *    the paper it starts or lands inside; where it never does, it keeps an
  *    arc's own bend (owner, round 7: a leg's arrow bows round the outside of
  *    the leg). An inside reverse fold's arrow is the valley arrow
- *    (`foldStepPicture.ts`). A fold small where the engine grips it — its own
- *    arrow there, as round 5 drew and measured it, under 4.22 mm — is not
- *    laid again to keep its arc drawn (rule 1): the arc from its tip is drawn
- *    only where it keeps 4.22 mm with its whole set-in, so round 5's
- *    small-arrow test still leaves it out (owner, round 4). So too a
- *    precrease's arrow, which round 5 also drew at the engine's grip and
- *    which runs from the corner that travels farthest now.
+ *    (`foldStepPicture.ts`).
  * 9. **Arcs off the lines** ({@link offTheLines}): a plain arc, not a reverse
  *    fold's (rule 8) nor a fold-and-unfold arrow's, whose tail and head both
  *    lie within 1.5 mm of a crease or an edge the picture draws, or one of the
@@ -411,13 +402,6 @@ export interface StepFoldArrow {
    */
   under?: readonly (readonly PicturePoint[])[];
   /**
-   * Its ends set in, and its tail taken on in clear of the edges, only as
-   * deep as leaves it drawn {@link SHORTEST_ARROW_PATH} long (rule 1): an
-   * arrow the whole set-in left too short to draw, laid again so that no
-   * set-in leaves it out (`foldStepPicture.ts`).
-   */
-  keptDrawn?: true;
-  /**
    * For a fold-and-unfold arrow of a precrease that creases a segment of its
    * line (`foldStepMarkPlan.ts`, `creasesSegment`): that segment, which it is
    * laid to cross within where one side does (rule 2).
@@ -566,17 +550,15 @@ const MOST_TAIL_MOVE = mm(3);
 /** Where no spot that near is {@link TAIL_CLEARANCE} clear of every line, how clear the one it is moved to is at least. */
 const LEAST_TAIL_CLEARANCE = mm(0.75);
 /**
- * How long, in picture units, a fold arrow's whole path must be as drawn for
- * it to be drawn at all: 1.5 of its head, which prints 2.81 mm long at any
- * size (`DIAGRAM_ARROWHEAD_INK`, `constantHead`) — 4.22 mm — both at the
- * 50 mm frame the canvas and a step file draw the picture at. One shorter as
- * laid is left out (`foldStepPicture.ts`); one its whole set-in left shorter
- * is laid again, its ends set in no deeper than keeps it this long (rule 1,
- * `StepFoldArrow.keptDrawn`).
+ * How long, in picture units, a fold arrow's whole path must be as drawn —
+ * its ends set in and every move made — for it to be drawn at all: 1.75 of
+ * its head, which prints 2.81 mm long at any size (`DIAGRAM_ARROWHEAD_INK`,
+ * `constantHead`) — 4.92 mm — both at the 50 mm frame the canvas and a step
+ * file draw the picture at. One shorter as laid is left out
+ * (`foldStepPicture.ts`), its line saying the fold alone: shorter, it is
+ * nearly all head (owner, round 7).
  */
-export const SHORTEST_ARROW_PATH = mm(1.5 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM);
-/** How many times the depth an arrow's ends may be set in to is halved in finding it ({@link deepestDrawn}). */
-const DEPTH_HALVINGS = 20;
+export const SHORTEST_ARROW_PATH = mm(1.75 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM);
 /**
  * A tip loop whose tip lands nearer than this is drawn as a plain arc instead (rule 5): a loop of its fixed curl
  * over so short a way reads as a knot, not as the tip going behind. Not a tuck's, whose loop is what takes the tip
@@ -849,21 +831,18 @@ function roundAbout(at: PicturePoint, reach: number): PicturePoint[] {
  * tail then goes on in the same way, inside the paper that moves, until it is
  * clear of every edge and corner of the paper as the viewer sees it — where
  * the paper `onPaper` draws ends, and the edges among `lines` — and off any
- * crease or fold line among them it lies near ({@link keptClear}). Where it
- * `keepsDrawn` — an arrow its whole set-in left too short to draw
- * (`StepFoldArrow.keptDrawn`) — neither the set-in nor a move of its tail
- * takes it under {@link SHORTEST_ARROW_PATH}: each stops as deep as leaves it
- * that long, so no set-in leaves an arrow out.
+ * crease or fold line among them it lies near ({@link keptClear}). As deep as
+ * the arrow is long enough for: one these ends leave too short to draw is
+ * left out, not set in less (`foldStepPicture.ts`).
  */
 export function setInEnds(
   mark: KnownDiagramAnnotation,
   tail: ArrowTail | undefined,
   circles: readonly PicturePoint[],
   onPaper: (point: PicturePoint) => boolean,
-  lines: readonly PictureLine[] = [],
-  keepsDrawn = false
+  lines: readonly PictureLine[] = []
 ): KnownDiagramAnnotation {
-  const { set, way } = setInOnItsWay(mark, tail, circles, onPaper, keepsDrawn);
+  const { set, way } = setInOnItsWay(mark, tail, circles, onPaper);
   if (!way) return set;
   const from = keptClear(set, way, onPaper, lines);
   return from === set.from ? set : { ...set, from };
@@ -873,23 +852,17 @@ export function setInEnds(
  * Rule 1, a plain arc's ends set in ({@link setInEnds}), and the way its tail
  * was set in by, along which it goes on to keep clear of the edges
  * ({@link keptClear}) — which {@link laidFoldArrows} does last, once every
- * other rule has placed the arc from its tail as set in here. Where it
- * `keepsDrawn`, no deeper than leaves it drawn {@link SHORTEST_ARROW_PATH}
- * long ({@link deepestDrawn}).
+ * other rule has placed the arc from its tail as set in here.
  */
 function setInOnItsWay(
   mark: KnownDiagramAnnotation,
   tail: ArrowTail | undefined,
   circles: readonly PicturePoint[],
-  onPaper: (point: PicturePoint) => boolean,
-  keepsDrawn: boolean
+  onPaper: (point: PicturePoint) => boolean
 ): { set: KnownDiagramAnnotation; way: TailWay | null } {
-  const way = tailWay(mark, tail, circles, onPaper, keepsDrawn);
+  const way = tailWay(mark, tail, circles, onPaper);
   // A tail inside the paper has a way off a line it lies on (rule 1), but none it is set in along.
-  return {
-    set: endsSetIn(mark, way && way.by > 0 ? way : null, circles, onPaper, keepsDrawn),
-    way,
-  };
+  return { set: endsSetIn(mark, way && way.by > 0 ? way : null, circles, onPaper), way };
 }
 
 /**
@@ -904,16 +877,15 @@ function setInDepth({ from, to }: ArcEnds): number {
  * Rule 1: `mark` with its tail set in along `along`, where it has a way in,
  * and its head, where it lands on the outline ({@link landsOnTheOutline}) —
  * not on a circled point, nor a tuck's in its pocket — stopped as far short of
- * where it lands, along the arrow from the tail as set in. Where it
- * `keepsDrawn`, no deeper than leaves it drawn {@link SHORTEST_ARROW_PATH}
- * long ({@link deepestDrawn}).
+ * where it lands, along the arrow from the tail as set in. As deep as the
+ * arrow is long enough for: one these ends leave too short to draw is left
+ * out, not set in less (`foldStepPicture.ts`).
  */
 function endsSetIn(
   mark: KnownDiagramAnnotation,
   along: TailWay | null,
   circles: readonly PicturePoint[],
-  onPaper: (point: PicturePoint) => boolean,
-  keepsDrawn: boolean
+  onPaper: (point: PicturePoint) => boolean
 ): KnownDiagramAnnotation {
   const by = setInDepth(mark);
   const stops =
@@ -921,21 +893,18 @@ function endsSetIn(
     !mark.pocket &&
     landsOnTheOutline(mark.to, onPaper);
   if (!(by > 0) || (!along && !stops)) return mark;
-  // Both ends set in `depth`: the tail along its way in, the head stopped as far short of where it lands, along the
-  // arrow from the tail — where the arrow is longer than that.
-  const setInBy = (depth: number): KnownDiagramAnnotation => {
-    const from = along ? wayIn(along, depth) : mark.from;
-    const length = distance(from, mark.to);
-    const to: PicturePoint =
-      stops && length > depth
-        ? [
-            mark.to[0] - ((mark.to[0] - from[0]) / length) * depth,
-            mark.to[1] - ((mark.to[1] - from[1]) / length) * depth,
-          ]
-        : mark.to;
-    return { ...mark, from, to };
-  };
-  return setInBy(keepsDrawn ? deepestDrawn(by, setInBy) : by);
+  // The tail set in along its way in, and the head stopped as far short of where it lands, along the arrow from the
+  // tail — where the arrow is longer than that.
+  const from = along ? wayIn(along, by) : mark.from;
+  const length = distance(from, mark.to);
+  const to: PicturePoint =
+    stops && length > by
+      ? [
+          mark.to[0] - ((mark.to[0] - from[0]) / length) * by,
+          mark.to[1] - ((mark.to[1] - from[1]) / length) * by,
+        ]
+      : mark.to;
+  return { ...mark, from, to };
 }
 
 /**
@@ -949,27 +918,6 @@ export function drawnPathLength(mark: KnownDiagramAnnotation): number {
   let length = 0;
   for (let k = 1; k < points.length; k += 1) length += distance(points[k - 1]!, points[k]!);
   return length;
-}
-
-/**
- * Rule 1: how deep, up to `most`, the ends of an arrow its whole set-in left
- * too short to draw are set in — set in to `depth`, it is `setIn(depth)`,
- * shorter the deeper — leaving it drawn {@link SHORTEST_ARROW_PATH} long or
- * longer: `most` where that does, and otherwise as deep as does, found by
- * halving; none where the arrow is drawn shorter than that as it stands, so
- * it keeps all the length it has for the rules after to lengthen.
- */
-function deepestDrawn(most: number, setIn: (depth: number) => KnownDiagramAnnotation): number {
-  const drawn = (depth: number) => drawnPathLength(setIn(depth)) >= SHORTEST_ARROW_PATH;
-  if (drawn(most)) return most;
-  if (!drawn(0)) return 0;
-  let [deepest, tooDeep] = [0, most];
-  for (let k = 0; k < DEPTH_HALVINGS; k += 1) {
-    const depth = (deepest + tooDeep) / 2;
-    if (drawn(depth)) deepest = depth;
-    else tooDeep = depth;
-  }
-  return deepest;
 }
 
 /** The way a plain arc's tail is set in (rule 1). */
@@ -991,8 +939,6 @@ interface TailWay {
   most: number;
   /** Whether a point is on the paper that moves, which it stays on. */
   moves: (point: PicturePoint) => boolean;
-  /** Whether it goes in no deeper than leaves its arrow drawn {@link SHORTEST_ARROW_PATH} long (`StepFoldArrow.keptDrawn`). */
-  keepsDrawn: boolean;
 }
 
 /**
@@ -1002,16 +948,13 @@ interface TailWay {
  * paper the picture draws. Inside the paper (no `tail`) it is set in from
  * nothing, but is moved off a line it lies on as any tail is
  * ({@link keptClear}), on the paper the picture draws. Null where a circle sits
- * on the tail, which the arrow joins, and on an edge with no way in. Where it
- * `keepsDrawn`, it goes on in, and off a line, no deeper than leaves the arrow
- * drawn {@link SHORTEST_ARROW_PATH} long ({@link keptClear}).
+ * on the tail, which the arrow joins, and on an edge with no way in.
  */
 function tailWay(
   mark: KnownDiagramAnnotation,
   tail: ArrowTail | undefined,
   circles: readonly PicturePoint[],
-  onPaper: (point: PicturePoint) => boolean,
-  keepsDrawn: boolean
+  onPaper: (point: PicturePoint) => boolean
 ): TailWay | null {
   const chord = distance(mark.from, mark.to);
   const by = setInDepth(mark);
@@ -1022,18 +965,16 @@ function tailWay(
     const { flap } = tail;
     const inward = cornerOf(flap, mark.from)?.middle;
     return inward
-      ? { at: mark.from, inward, by, most, moves: (point) => inStacks(flap, point), keepsDrawn }
+      ? { at: mark.from, inward, by, most, moves: (point) => inStacks(flap, point) }
       : null;
   }
   if (tail)
-    return tail.inward
-      ? { at: mark.from, inward: tail.inward, by, most, moves: onPaper, keepsDrawn }
-      : null;
+    return tail.inward ? { at: mark.from, inward: tail.inward, by, most, moves: onPaper } : null;
   const runs: PicturePoint = [
     (mark.to[0] - mark.from[0]) / chord,
     (mark.to[1] - mark.from[1]) / chord,
   ];
-  return { at: mark.from, inward: runs, by: 0, most: 0, moves: onPaper, keepsDrawn };
+  return { at: mark.from, inward: runs, by: 0, most: 0, moves: onPaper };
 }
 
 /** The point `depth` along a tail's way in. */
@@ -1066,9 +1007,7 @@ function inStacks(flap: readonly (readonly PicturePoint[])[], point: PicturePoin
  * Then, where it lies nearer a crease or a fold line among `lines` than
  * {@link TAIL_CLEARANCE}, it is moved off it ({@link offTheCreases}), and
  * stays where nothing near is clear enough. The point it is set in at itself
- * where it does not move. Where the way `keepsDrawn`, neither takes the tail
- * where the arc from there to its head is drawn shorter than
- * {@link SHORTEST_ARROW_PATH} ({@link keepsItDrawn}).
+ * where it does not move.
  */
 function keptClear(
   arc: KnownDiagramAnnotation,
@@ -1091,25 +1030,13 @@ function keptClear(
 }
 
 /**
- * Rule 1: whether `arc`'s tail may be taken to `point` on its `way`: always,
- * but where the way `keepsDrawn` — an arrow its whole set-in left too short to
- * draw — only where the arc from there to its head is drawn
- * {@link SHORTEST_ARROW_PATH} long or longer, so no move of its tail leaves it
- * out (owner, round 6b).
- */
-function keepsItDrawn(arc: KnownDiagramAnnotation, way: TailWay, point: PicturePoint): boolean {
-  return !way.keepsDrawn || drawnPathLength({ ...arc, from: point }) >= SHORTEST_ARROW_PATH;
-}
-
-/**
  * Rule 1: where the tail of `arc`, at its `from`, goes on to along its way in
- * (`way`), by {@link TAIL_STEP} at a time while it is on the paper that moves,
- * no deeper than `way.most` and while it keeps the arc drawn
- * ({@link keepsItDrawn}): the first point {@link TAIL_CLEARANCE} clear of
- * every edge and corner ({@link clearance}) among `edges`; where none is, the
- * clearest, and its `from` where none is clearer. Square in from an edge or
- * along a corner's middle, so the arc leaves the edge rather than running on
- * beside it.
+ * (`way`), by {@link TAIL_STEP} at a time while it is on the paper that moves
+ * and no deeper than `way.most`: the first point {@link TAIL_CLEARANCE} clear
+ * of every edge and corner ({@link clearance}) among `edges`; where none is,
+ * the clearest, and its `from` where none is clearer. Square in from an edge
+ * or along a corner's middle, so the arc leaves the edge rather than running
+ * on beside it.
  */
 function goneOnIn(
   arc: KnownDiagramAnnotation,
@@ -1127,7 +1054,7 @@ function goneOnIn(
     d += TAIL_STEP
   ) {
     const point: PicturePoint = [start[0] + way.inward[0] * d, start[1] + way.inward[1] * d];
-    if (!way.moves(point) || !keepsItDrawn(arc, way, point)) break;
+    if (!way.moves(point)) break;
     const clear = clearance(point, onPaper, edges);
     if (clear > clearest) [best, clearest] = [point, clear];
   }
@@ -1139,11 +1066,11 @@ function goneOnIn(
  * to (owner, round 6b) — the nearest spot, in steps of {@link TAIL_STEP} up to
  * {@link MOST_TAIL_MOVE}, along its way in (no deeper than `way.most`) or
  * sideways, square to it, toward the side `arc` bows to first: on the paper
- * that moves, across none of `barriers` but one it lies on, keeping the arc
- * drawn ({@link keepsItDrawn}), and {@link TAIL_CLEARANCE} clear of every one
- * of `lines` and of the paper's outline ({@link clearance}). Failing that, the
- * nearest at least {@link LEAST_TAIL_CLEARANCE} clear — `at` itself where it
- * is. Null where none is.
+ * that moves, across none of `barriers` but one it lies on, and
+ * {@link TAIL_CLEARANCE} clear of every one of `lines` and of the paper's
+ * outline ({@link clearance}). Failing that, the nearest at least
+ * {@link LEAST_TAIL_CLEARANCE} clear — `at` itself where it is. Null where
+ * none is.
  */
 function offTheCreases(
   at: PicturePoint,
@@ -1175,7 +1102,6 @@ function offTheCreases(
       if (by > most + 1e-12) continue;
       const point: PicturePoint = [at[0] + toward[0] * by, at[1] + toward[1] * by];
       if (!way.moves(point) || crossesALine(at, point, across)) continue;
-      if (!keepsItDrawn(arc, way, point)) continue;
       const clear = clearance(point, onPaper, near);
       if (clear >= TAIL_CLEARANCE - 1e-12) return point;
       if (!fallback && clear >= LEAST_TAIL_CLEARANCE) fallback = point;
@@ -1377,12 +1303,10 @@ function sweptEnds(
   mark: KnownDiagramAnnotation,
   arrow: StepFoldArrow,
   circles: readonly PicturePoint[],
-  onPaper: (point: PicturePoint) => boolean,
-  keepsDrawn: boolean
+  onPaper: (point: PicturePoint) => boolean
 ): { set: KnownDiagramAnnotation; way: TailWay | null } {
-  if (arrow.reverse === 'inside')
-    return { set: endsSetIn(mark, null, circles, onPaper, keepsDrawn), way: null };
-  return setInOnItsWay(mark, arrow.tail, circles, onPaper, keepsDrawn);
+  if (arrow.reverse === 'inside') return { set: endsSetIn(mark, null, circles, onPaper), way: null };
+  return setInOnItsWay(mark, arrow.tail, circles, onPaper);
 }
 
 /**
@@ -2512,11 +2436,10 @@ export function laidFoldArrows(
   const asLoops: Laid[] = arrows.flatMap((arrow): Laid[] => {
     const mark = marks[arrow.index];
     if (!mark || !LAID_KINDS.has(mark.kind)) return [];
-    const keepsDrawn = arrow.keptDrawn === true;
     // A reverse fold's sweep: an arc from the tip, never hooked, bent a little more where that clears the model; an
     // outside reverse fold's tail goes on in last, as a plain arc's does, an inside one's stays on its tip.
     if (arrow.sweep) {
-      const { set: drawn, way } = sweptEnds(mark, arrow, circles, picture.onPaper, keepsDrawn);
+      const { set: drawn, way } = sweptEnds(mark, arrow, circles, picture.onPaper);
       const start = arrow.reverse === 'inside' ? 'tip' : 'set-in';
       const clearing = clearingBends(mark, drawn, picture.onPaper, start);
       return [
@@ -2567,20 +2490,14 @@ export function laidFoldArrows(
       mark.kind === 'mountain-arrow' && arrow.tail?.on === 'corner' && !arrow.plain;
     const { set: drawn, way } =
       look === 'arc' && (valley || fromCorner)
-        ? setInOnItsWay(mark, arrow.tail, circles, picture.onPaper, keepsDrawn)
+        ? setInOnItsWay(mark, arrow.tail, circles, picture.onPaper)
         : { set: mark, way: null };
     // A tip that lands near: the plain arc its loop gives way to (rule 5), its tail set in along the middle of the tip.
     // Not a tuck's (`pocket`), which keeps its loop (rule 7).
     const { hook: _loop, ...unlooped } = mark;
     const plain =
       look === 'tip' && !mark.pocket && distance(mark.from, mark.to) < SHORTEST_TIP_LOOP
-        ? setInOnItsWay(
-            { ...unlooped, bend: ARROW_BEND },
-            arrow.tail,
-            circles,
-            picture.onPaper,
-            keepsDrawn
-          )
+        ? setInOnItsWay({ ...unlooped, bend: ARROW_BEND }, arrow.tail, circles, picture.onPaper)
         : null;
     // A reverse fold's arc from the engine's grip keeps its own bend too (rule 8): the least that clears the model.
     const reverse = arrow.reverse !== undefined && look === 'arc';
