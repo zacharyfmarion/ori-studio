@@ -2810,9 +2810,18 @@ describe('annotations in the file', () => {
       );
     });
 
+    it('round-trips on a fold-and-unfold arrow, which loops as a valley arrow does', () => {
+      const looped = [
+        { id: 'u-1', kind: 'fold-unfold-arrow', ...ends, bend: 0.13, hook: true },
+        { id: 'u-2', kind: 'fold-unfold-arrow', ...ends, bend: -0.13, hook: 'tip' },
+      ];
+      expect(withAnnotations(looped)).toEqual(looped);
+      expect(roundTrip(looped)).toEqual(looped);
+    });
+
     it('carries one on a kind that is never hooked as a newer build writes it', () => {
       const newer = [
-        { id: 'n-4', kind: 'fold-unfold-arrow', ...ends, bend: 0.13, hook: true },
+        { id: 'n-4', kind: 'pleat-arrow', ...ends, hook: true },
         { id: 'n-5', kind: 'push-arrow', ...ends, hook: true },
       ];
       expect(withAnnotations(newer)).toEqual(

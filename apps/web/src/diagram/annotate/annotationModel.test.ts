@@ -1076,7 +1076,7 @@ describe('a hooked fold arrow', () => {
       Array.from({ length: 41 }, (_, step) => cubicPoint(cubic, step / 40))
     );
 
-  it('is a hook to everything that asks its shape: a valley fold’s loop, a mountain fold’s edge, to its bend’s side', () => {
+  it('is a hook to everything that asks its shape: a valley or fold-and-unfold arrow’s loop, a mountain fold’s edge, to its bend’s side', () => {
     expect(arrowShape(hooked)).toEqual({ kind: 'hook', side: 1, look: 'loop' });
     expect(arrowShape({ ...edge, bend: -0.1 })).toEqual({ kind: 'hook', side: -1, look: 'edge' });
     // Written with no bend, it loops to the left, the way an arc with none bulges.
@@ -1087,19 +1087,27 @@ describe('a hooked fold arrow', () => {
       { at: [0.6, 0.5], in: [0.5, 0.4] },
     ];
     expect(arrowShape({ ...hooked, path })).toEqual({ kind: 'path', path });
+    // A fold-and-unfold arrow loops as a valley arrow does.
     expect(arrowShape({ ...hooked, kind: 'fold-unfold-arrow' })).toEqual({
-      kind: 'arc',
-      bend: 0.1,
+      kind: 'hook',
+      side: 1,
+      look: 'loop',
     });
+    expect(arrowShape({ ...hooked, kind: 'push-arrow' })).toEqual({ kind: 'arc', bend: 0.1 });
     for (const kind of ANNOTATION_KINDS)
       expect(hookLookOf(kind), kind).toBe(
-        kind === 'valley-arrow' ? 'loop' : kind === 'mountain-arrow' ? 'edge' : null
+        kind === 'valley-arrow' || kind === 'fold-unfold-arrow'
+          ? 'loop'
+          : kind === 'mountain-arrow'
+            ? 'edge'
+            : null
       );
     // Its Layers row's Shape: a hook, shaped by hand since or not.
     expect(foldArrowShapeOf(hooked)).toBe('hook');
     expect(foldArrowShapeOf(withPath(hooked, path))).toBe('hook');
     expect(foldArrowShapeOf({ kind: 'valley-arrow' })).toBe('arc');
-    expect(foldArrowShapeOf({ kind: 'fold-unfold-arrow', hook: true })).toBe('arc');
+    expect(foldArrowShapeOf({ kind: 'fold-unfold-arrow', hook: true })).toBe('hook');
+    expect(foldArrowShapeOf({ kind: 'push-arrow', hook: true })).toBe('arc');
   });
 
   it('is drawn from its ends at an ink: a loop behind its tail to its side, or a U as far out as its print size', () => {
@@ -1155,9 +1163,13 @@ describe('a hooked fold arrow', () => {
     expect(withHook(arc, false)).toBe(arc);
     expect(withHook(shaped, false)).toBe(shaped);
     expect(withHook(hookedArc, true)).toBe(hookedArc);
+    // A fold-and-unfold arrow hooks as a valley arrow does; a push never.
     const unfold = { ...arc, kind: 'fold-unfold-arrow' as const };
-    expect(canHook(unfold)).toBe(false);
-    expect(withHook(unfold, true)).toBe(unfold);
+    expect(canHook(unfold)).toBe(true);
+    expect(withHook(unfold, true)).toEqual({ ...unfold, hook: true });
+    const push = { ...arc, kind: 'push-arrow' as const };
+    expect(canHook(push)).toBe(false);
+    expect(withHook(push, true)).toBe(push);
     // Ends closer than the shortest arrow have no hook to draw between them.
     const short = { ...arc, to: [0.2 + MIN_ANNOTATION_LENGTH / 2, 0.5] as PicturePoint };
     expect(canHook(arc)).toBe(true);
@@ -1178,8 +1190,8 @@ describe('a hooked fold arrow', () => {
     const { hook: _hook, ...plain } = hooked;
     expect(withPath(plain, nodes)).not.toHaveProperty('bend');
     expect(cleanAnnotation({ ...plain, path: nodes })).not.toHaveProperty('bend');
-    // A hook on a kind that has none, or one this build would not write, goes.
-    expect(cleanAnnotation({ ...hooked, kind: 'fold-unfold-arrow' })).not.toHaveProperty('hook');
+    // A hook on a kind that has none, or one this build would not write, goes; a fold-and-unfold arrow's stays.
+    expect(cleanAnnotation({ ...hooked, kind: 'fold-unfold-arrow' })).toHaveProperty('hook', true);
     expect(cleanAnnotation({ ...hooked, kind: 'push-arrow' })).not.toHaveProperty('hook');
     expect(
       cleanAnnotation({ ...hooked, hook: 'yes' } as unknown as KnownDiagramAnnotation)
@@ -1241,9 +1253,12 @@ describe('a fold arrow looped over a tip', () => {
       look: 'tip',
     });
     expect(foldArrowShapeOf(tip)).toBe('hook');
-    // On a kind that is never hooked it is no hook at all, and is not kept.
-    expect(hookedLook({ ...tip, kind: 'fold-unfold-arrow' })).toBeNull();
-    expect(cleanAnnotation({ ...tip, kind: 'fold-unfold-arrow' })).not.toHaveProperty('hook');
+    // A fold-and-unfold arrow loops over a tip as a valley arrow does; on a kind that is never hooked it is no hook
+    // at all, and is not kept.
+    expect(hookedLook({ ...tip, kind: 'fold-unfold-arrow' })).toBe('tip');
+    expect(cleanAnnotation({ ...tip, kind: 'fold-unfold-arrow' })).toHaveProperty('hook', 'tip');
+    expect(hookedLook({ ...tip, kind: 'pleat-arrow' })).toBeNull();
+    expect(cleanAnnotation({ ...tip, kind: 'pleat-arrow' })).not.toHaveProperty('hook');
     expect(cleanAnnotation(tip)).toBe(tip);
   });
 

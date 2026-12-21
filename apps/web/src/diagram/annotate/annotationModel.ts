@@ -733,9 +733,10 @@ export function withinReach(
  * longer than a label may be, an arrow's bulge within a half circle, a
  * shaped arrow's path as the reader takes it ({@link cleanPath}), a constant
  * head only on an arrow that has one ({@link carriesConstantHead}), a look
- * only on a push arrow, a hook only on a valley or mountain arrow
- * ({@link hookLookOf}), and a tuck's pocket only on one whose tip is behind
- * ({@link cleanPocket}). The same object when it already is.
+ * only on a push arrow, a hook only on a valley, mountain or fold-and-unfold
+ * arrow ({@link hookLookOf}), and a tuck's pocket only on a valley or
+ * mountain arrow whose tip is behind ({@link cleanPocket}). The same object
+ * when it already is.
  */
 export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   return cleanPushLook(
@@ -751,7 +752,8 @@ export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagra
  */
 function cleanPocket(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   if (annotation.pocket === undefined) return annotation;
-  if (hookLookOf(annotation.kind) && annotation.behind?.to !== undefined) return annotation;
+  const tucks = annotation.kind === 'valley-arrow' || annotation.kind === 'mountain-arrow';
+  if (tucks && annotation.behind?.to !== undefined) return annotation;
   const { pocket: _dropped, ...rest } = annotation;
   return rest;
 }
@@ -3101,15 +3103,14 @@ export function hookedLook(
 }
 
 /**
- * How an arrow of `kind` is drawn hooked: a valley fold's loop at its tail, a
+ * How an arrow of `kind` is drawn hooked: a valley fold's loop at its tail —
+ * a fold-and-unfold arrow's too, from a tip folded straight across — and a
  * mountain fold's U round the edge of the paper that goes behind. Null for
- * every other kind, which is never hooked — a fold-and-unfold arrow keeps its
- * arc. A switch, so a new kind has to say.
+ * every other kind, which is never hooked. A switch, so a new kind has to say.
  */
 export function hookLookOf(kind: DiagramAnnotationKind): HookLook | null {
   switch (kind) {
     case 'valley-arrow':
-    // Round 4 prototype: a fold-and-unfold arrow from a tip folded straight across loops as a valley arrow does.
     case 'fold-unfold-arrow':
       return 'loop';
     case 'mountain-arrow':

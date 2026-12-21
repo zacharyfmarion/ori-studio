@@ -197,8 +197,12 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     });
     expect(placed.spans).toEqual(stepFoldedCreases(squareScene(), diagonalHalfScene()));
     expect(placed.grip).toEqual(action.grip);
-    // Without the state it lands, the engine's own line.
-    expect(foldStepAction(action, { op, parent: squareScene() })).toEqual(action);
+    // Without the state it lands, the engine's own line. The engine pictures it as a fold-and-unfold, whose arrow
+    // follows a valley fold's rules: this one folds much of the bare sheet, which its arrow is laid by.
+    expect(foldStepAction(action, { op, parent: squareScene() })).toEqual({
+      ...action,
+      bareSheetFold: true,
+    });
   });
 
   const engineArrowAndPush = (): FoldActionGeometry => ({
@@ -354,7 +358,7 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     });
   });
 
-  it('draws a pinch as its crease and the rest of its line across the paper it folds, the two never overlapping', () => {
+  it('draws a pinch or a segment as its crease and the rest of its line across the paper it folds, the two never overlapping', () => {
     // O3, the bottom edge onto the top: the middle line y = 0.5, pinched in the middle only.
     const action = engineAction([0.45, 0.5], [0.55, 0.5], [0.5, 0.3], [0.5, 0.7]);
     const inputs = [edge([0, 0], [1, 0]), edge([0, 1], [1, 1])];
@@ -372,7 +376,8 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     expect(placed.grip).toEqual(
       foldStepAction(action, { op: precrease(3, inputs), parent: squareScene() }).grip
     );
-    // A segment draws no rest, whatever locates its line: pinches alone do.
+    // A segment draws the rest of its line too, whatever locates its line: the paper the fold would carry on
+    // across, past the crease it makes.
     const segment = foldStepAction(engineAction([0, 0.5], [0.5, 0.5], [0.25, 0.3], [0.25, 0.7]), {
       op: precrease(3, [edge([0, 0], [1, 0]), edge([0, 1], [1, 1])], {
         kind: 'segment',
@@ -381,8 +386,10 @@ describe('where a Fold step’s marks go in the Diagram', () => {
       }),
       parent: squareScene(),
     });
-    expect(segment.uncreased).toBeUndefined();
-    // Nor through two points.
+    expect(segment.uncreased).toHaveLength(1);
+    close(segment.uncreased![0]!.from, 0.5, 0.5);
+    close(segment.uncreased![0]!.to, 1, 0.5);
+    // Through two points, its line on to each corner.
     const twoPoints = foldStepAction(engineAction([0.2, 0.2], [0.8, 0.8], [0.4, 0.6], [0.6, 0.4]), {
       op: precrease(1, [pt(0.2, 0.2), pt(0.8, 0.8)], {
         kind: 'segment',
@@ -391,7 +398,12 @@ describe('where a Fold step’s marks go in the Diagram', () => {
       }),
       parent: squareScene(),
     });
-    expect(twoPoints.uncreased).toBeUndefined();
+    const rest = [...twoPoints.uncreased!].sort((a, b) => a.from.x - b.from.x);
+    expect(rest).toHaveLength(2);
+    close(rest[0]!.from, 0, 0);
+    close(rest[0]!.to, 0.2, 0.2);
+    close(rest[1]!.from, 0.8, 0.8);
+    close(rest[1]!.to, 1, 1);
   });
 
   it('draws a pinch’s rest only where the paper it folds is on top', () => {
@@ -429,7 +441,15 @@ describe('where a Fold step’s marks go in the Diagram', () => {
       },
       seed: all,
     };
-    expect(foldStepAction(action, { op: free, parent: squareScene() })).toEqual(action);
+    // Its picture as the engine's. A fold-and-unfold's arrow follows a valley fold's rules, so what its arrow is
+    // laid by is said beside it: it folds much of the bare sheet, and the paper it carries over.
+    const { bareSheetFold, movingPaper, ...picture } = foldStepAction(action, {
+      op: free,
+      parent: squareScene(),
+    });
+    expect(picture).toEqual(action);
+    expect(bareSheetFold).toBe(true);
+    expect(movingPaper?.front).toHaveLength(1);
     expect(foldStepAction(action, { op: null, parent: squareScene() })).toEqual(action);
   });
 });
@@ -472,7 +492,7 @@ describe('what a step’s fold arrows are laid by', () => {
     expect(
       foldStepAction(layered, { op: layeredOp, parent: diagonalHalfScene() }).bareSheetFold
     ).toBeUndefined();
-    // A precrease's arrow comes back, drawn as it always was.
+    // A fold-and-unfold follows a valley fold's rules: along the diagonal, it folds much of the sheet too.
     const scored = engineAction([0, 0], [1, 1], [0.25, 0.75], [0.75, 0.25]);
     const scoredOp: FoldOp = {
       kind: 'precrease',
@@ -486,7 +506,9 @@ describe('what a step’s fold arrows are laid by', () => {
       },
       seed: all,
     };
-    expect(foldStepAction(scored, { op: scoredOp, parent: squareScene() })).toEqual(scored);
+    expect(foldStepAction(scored, { op: scoredOp, parent: squareScene() }).bareSheetFold).toBe(
+      true
+    );
   });
 
   it('finds the free edge a grip’s arrow hooks round: out from the fold line through the grip, to the edge of the paper that moves', () => {
@@ -516,7 +538,9 @@ describe('what a step’s fold arrows are laid by', () => {
       parent: diagonalHalfScene(),
     });
     const { front, back } = placed.freeEdges!.grip!;
-    close(front!.at, 1, 0.5);
+    // Out square from the middle of the fold's stretch over the paper that moves, not from the grip's foot: the
+    // line crosses the triangle from y = 0 to 0.75.
+    close(front!.at, 1, 0.375);
     // Along the edge to the paper's corners, read a hair inside the edge: short of the acute corner by a hair.
     const ends = [...front!.ends].sort((a, b) => a.y - b.y);
     for (const [end, [x, y]] of [
@@ -624,7 +648,7 @@ describe('what a step’s fold arrows are laid by', () => {
     close(mountain.tails!.grip!.back!.corner!.grip.at, 1, 0);
   });
 
-  it('keeps the engine’s grip where the paper that travels farthest is a whole edge, within a few percent', () => {
+  it('crosses the line at the middle of a whole edge that travels farthest, as far out as the engine’s grip, within a few percent', () => {
     // The top strip, folded along y = 0.75: its whole top edge travels as far.
     const strip = foldAction('valley', [0, 0.75], [1, 0.75], [0.5, 0.875]);
     const placed = foldStepAction(strip, {
@@ -632,16 +656,24 @@ describe('what a step’s fold arrows are laid by', () => {
       parent: squareScene(),
     });
     expect(placed.grip).toEqual(strip.grip);
-    // Its grip inside the strip: on no edge, and at no corner.
-    expect(placed.tails).toBeUndefined();
+    // The middle of the edge's stretch along the line, 0.7 of the strip's reach out from it — the engine's first
+    // try — to its mirror image: not from a corner, as the arrow does not start an edge folded onto an edge there.
+    for (const side of ['front', 'back'] as const) {
+      const { corner } = placed.tails!.grip![side]!;
+      expect(corner!.along).toBe(true);
+      close(corner!.grip.at, 0.5, 0.925);
+      close(corner!.grip.image, 0.5, 0.575);
+    }
     // A line 2% off square to the edge still folds it whole; 5% off, its far corner travels farthest.
     const slant = (rise: number) =>
       foldStepAction(foldAction('valley', [0, 0.75], [1, 0.75 + rise], [0.5, 0.875]), {
         op: freeFold('valley', [0, 0.75], [1, 0.75 + rise]),
         parent: squareScene(),
       });
-    expect(slant(0.005).tails).toBeUndefined();
-    close(slant(-0.0125).tails!.grip!.front!.corner!.grip.at, 1, 1);
+    expect(slant(0.005).tails!.grip!.front!.corner!.along).toBe(true);
+    const corner = slant(-0.0125).tails!.grip!.front!.corner!;
+    close(corner.grip.at, 1, 1);
+    expect(corner.along).toBeUndefined();
   });
 
   it('keeps the engine’s grip where the corner that travels farthest lands far off the paper', () => {
@@ -660,7 +692,7 @@ describe('what a step’s fold arrows are laid by', () => {
     close(less.tails!.grip!.front!.corner!.grip.at, 1, 0);
   });
 
-  it('keeps the engine’s grip where two corners apart travel as far: no one corner is clear', () => {
+  it('runs from the corner nearest the middle of the line where two corners apart travel as far', () => {
     // Two triangular flaps side by side, each standing on the line y = 0.5 with its tip 0.4 above it, on a strip
     // of paper below the line that stays.
     const flap = (left: number) => [
@@ -708,7 +740,12 @@ describe('what a step’s fold arrows are laid by', () => {
       op: freeFold('valley', [0, 0.5], [1, 0.5]),
       parent: scene,
     });
-    expect(placed.tails).toBeUndefined();
+    // The line runs from x = 0 to 1: the right flap's tip stands 0.2 off its middle, the left one's 0.3.
+    for (const side of ['front', 'back'] as const) {
+      const { corner } = placed.tails!.grip![side]!;
+      close(corner!.grip.at, 0.7, 0.9);
+      close(corner!.grip.image, 0.7, 0.1);
+    }
     // One flap alone: its tip.
     const one = foldStepAction(
       { ...both, moving: [0] },
@@ -814,7 +851,7 @@ describe('what a step’s fold arrows are laid by', () => {
     ).toBeUndefined();
   });
 
-  it('says where a rabbit ear’s and any other step’s arrows start, and nothing of a precrease’s', () => {
+  it('says where a rabbit ear’s and any other step’s arrows start, a fold-and-unfold’s as a valley fold’s', () => {
     // A reverse fold's engine grip, on the square's bottom edge: on an edge, but at no corner of its own.
     const strip = foldAction('valley', [0, 0.25], [1, 0.25], [0.5, 0.0004]);
     const reverse: FoldOp = {
@@ -847,7 +884,13 @@ describe('what a step’s fold arrows are laid by', () => {
       },
       seed: all,
     };
-    expect(foldStepAction(scored, { op: scoredOp, parent: squareScene() }).tails).toBeUndefined();
+    // Its grip on the same edge: set in square from it, as a valley fold's plain arc is.
+    const scoredTail = foldStepAction(scored, { op: scoredOp, parent: squareScene() }).tails!.grip!;
+    for (const side of ['front', 'back'] as const) {
+      const { inward, ...onItsEdge } = scoredTail[side]!;
+      expect(onItsEdge).toEqual({ onEdge: true });
+      close(inward!, 0, 1);
+    }
   });
 });
 

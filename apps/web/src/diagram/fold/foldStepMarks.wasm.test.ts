@@ -248,8 +248,9 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       'valley-line',
     ]);
     // The step's one ear: from where the incircle touches the legs, plain arcs — a tail on an edge never loops —
-    // each tail set in 3 mm square from its leg, mirrored across the ear's ridge, each head stopped 0.6 mm short
-    // of the point both land on.
+    // each tail set in 3 mm square from its leg, mirrored across the ear's ridge, each head stopped short of the
+    // point both land on, where the ear's creases meet, and kept 1.5 mm clear of those creases: the two moved as
+    // mirror images, as far from that point each.
     const arrows = marks.filter((mark) => mark.kind === 'valley-arrow');
     expect(arrows.map((arrow) => arrow.from)).toHaveLength(2);
     const setIn = mmInPictureUnits(3);
@@ -258,9 +259,14 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       [arrows[1]!, [1 - setIn, 1 - Math.SQRT1_2]],
     ] as const) {
       expect(apart(arrow.from, onSquare(x, y))).toBeLessThan(1e-3);
-      expect(apart(arrow.to, onSquare(0.5, 0.5))).toBeCloseTo(mmInPictureUnits(0.6), 4);
+      expect(apart(arrow.to, onSquare(0.5, 0.5))).toBeGreaterThan(mmInPictureUnits(1.5));
+      expect(apart(arrow.to, onSquare(0.5, 0.5))).toBeLessThan(mmInPictureUnits(2.5));
       expect(arrow.hook).toBeUndefined();
     }
+    expect(apart(arrows[0]!.to, onSquare(0.5, 0.5))).toBeCloseTo(
+      apart(arrows[1]!.to, onSquare(0.5, 0.5)),
+      6
+    );
     expect(Math.sign(arrows[0]!.bend!)).toBe(-Math.sign(arrows[1]!.bend!));
   });
 
@@ -294,11 +300,13 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     for (const [k, [x, y]] of tails.entries()) {
       expect(apart(arrows[k]!.from, onSquare(x, y))).toBeLessThan(1e-3);
     }
-    // Their heads meet in pairs on the diagonal, each stopped 0.6 mm short.
+    // Their heads meet in pairs on the diagonal, where each ear's creases meet: each stopped short, and kept 1.5 mm
+    // clear of those creases.
     const low = onSquare(0.5 * Math.SQRT1_2, 0.5 * Math.SQRT1_2);
     const high = onSquare(1 - 0.5 * Math.SQRT1_2, 1 - 0.5 * Math.SQRT1_2);
     for (const [k, meets] of [low, high, low, high].entries()) {
-      expect(apart(arrows[k]!.to, meets)).toBeCloseTo(mmInPictureUnits(0.6), 4);
+      expect(apart(arrows[k]!.to, meets)).toBeGreaterThan(mmInPictureUnits(1.5));
+      expect(apart(arrows[k]!.to, meets)).toBeLessThan(mmInPictureUnits(2.5));
     }
     // Each ear, once folded, is laid over where one of its legs lands, but it is paper the same fold moves: no
     // arrow is drawn going behind it.
@@ -429,7 +437,8 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(corner.arrow.hook).toBe(true);
     expect(apart(corner.arrow.from, onSquare(1, 1))).toBeLessThan(1e-6);
     expect(apart(corner.arrow.to, onSquare(0.5, 0.5))).toBeLessThan(1e-6);
-    // In half, edge to edge: the engine's grip, inside the half that moves, and a plain arc.
+    // In half, edge to edge: across the middle of the edge that travels farthest, as far out as the engine's grip
+    // — its grip, inside the half that moves — and a plain arc.
     const half = drawn(
       [
         [0.5, 0],
@@ -437,7 +446,9 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       ],
       [0.9, 0.5]
     );
-    expect(half.action.tails).toBeUndefined();
+    const across = half.action.tails!.grip!.front!.corner!;
+    expect(across.along).toBe(true);
+    expect(length(across.grip.at, half.engine.at)).toBeLessThan(1e-5);
     expect(half.arrow.hook).toBeUndefined();
     expect(apart(half.arrow.from, onSquare(half.engine.at.x, half.engine.at.y))).toBeLessThan(1e-6);
     // Along its diagonal: from the corner to the corner it lands on, a plain arc, its ends set in 3 mm so both can
@@ -494,19 +505,21 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       const arrow = arrowOf(placed);
       expect(arrow.hook).toBeUndefined();
       // Drawn from the corner's grip, not the engine's: the two arrows' lengths in the one picture as the grips',
-      // but for their ends set in from the corners and edges they lie on, 3 mm at most each.
+      // but for their ends set in from the corners and edges they lie on, 3 mm at most each, and a head moved off
+      // the edges and creases it would land on, 4 mm at most.
       const { tails: _tails, ...fromEngine } = placed;
       const engineArrow = arrowOf(fromEngine);
       expect(engineArrow.hook).toBeUndefined();
       const setIn = mmInPictureUnits(3);
+      const headMove = mmInPictureUnits(4);
       const [drawn, engineDrawn] = [
         apart(arrow.from, arrow.to),
         apart(engineArrow.from, engineArrow.to),
       ];
       const ratio = length(grip.at, grip.image) / length(engineGrip.at, engineGrip.image);
       expect(drawn).toBeGreaterThan(engineDrawn);
-      expect(drawn).toBeLessThanOrEqual(ratio * (engineDrawn + setIn) + 1e-9);
-      expect(drawn).toBeGreaterThanOrEqual(ratio * engineDrawn - 2 * setIn - 1e-9);
+      expect(drawn).toBeLessThanOrEqual(ratio * (engineDrawn + setIn + headMove) + 1e-9);
+      expect(drawn).toBeGreaterThanOrEqual(ratio * engineDrawn - 2 * setIn - headMove - 1e-9);
     }
   });
 
@@ -860,11 +873,13 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(others).toEqual([]);
     expect(mountain!.kind).toBe('mountain-arrow');
     expect(mountain!.behind?.to ?? 0).toBeGreaterThan(0);
-    // Reversed inside: the corner goes in between the outer layers, which stay.
+    // Reversed inside, the corner goes in between the outer layers, which stay — but a reverse fold's arrow runs
+    // round the outside from its tip, and is left out where that way lies wholly over the model, as here: its line
+    // says the fold alone.
     const reverse = exampleSteps(calls, 'inside-reverse-nested-pairs.osf')[2]!;
     expect(reverse.op.kind).toBe('inside-reverse');
     expect(reverse.action.grip).toMatchObject({ hidden_at: 0, hidden_image: 2 });
-    expect(arrowsOf(reverse).map((arrow) => arrow.behind)).toEqual([{ to: 2 }]);
+    expect(arrowsOf(reverse)).toEqual([]);
 
     // The two bottom corners folded in; then the top-left corner onto a point inside the left one's flap.
     const sequence = JSON.parse(readFileSync(resolve(FIXTURES, 'tuck-under-two-flaps.osf'), 'utf8'))
@@ -1535,7 +1550,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(middleOf(tilted.arrows[0]!)[0]).toBeCloseTo(tilted.front.at.x, 2);
   });
 
-  it('loops a mountain fold’s arrow over the corner that travels farthest where no U stands on it, turned off the paper, where that way goes behind none of it', async () => {
+  it('keeps a mountain fold’s U round its edge where the corner that travels farthest lands on the paper, though no U stands on that corner', async () => {
     const calls = await engine();
     // The square folded in half along its diagonal, the top-left half onto the bottom-right: a triangle, its
     // right angle at (1, 0).
@@ -1587,15 +1602,20 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     );
     const arrows = marks.filter((mark) => mark.kind === 'mountain-arrow');
     expect(arrows).toHaveLength(1);
-    // The corner lands on the other end of the long edge: the loop runs along that edge from one to the other,
-    // outside the triangle, so nothing of it goes behind the paper that stays still.
-    const [loop] = arrows;
-    expect(loop!.hook).toBe('tip');
-    expect(loop!.standsOn).toBeUndefined();
-    expect(apart(loop!.from, onSquare(0, 0))).toBeLessThan(1e-3);
-    expect(apart(loop!.to, onSquare(1, 1))).toBeLessThan(1e-3);
-    // Travelling from (0, 0) to (1, 1) on the square, up the page, its left is away from the triangle.
-    expect(loop!.bend).toBeGreaterThan(0);
+    // The corner lands on the paper — the other end of the long edge, on its outline — so no loop over the corner:
+    // the U round the edge the walk leaves by, its head behind.
+    const [u] = arrows;
+    expect(u!.hook).toBe(true);
+    expect(u!.standsOn).toBeUndefined();
+    expect(u!.behind).toEqual({ to: 1 });
+    const middle: [number, number] = [(u!.from[0] + u!.to[0]) / 2, (u!.from[1] + u!.to[1]) / 2];
+    expect(apart(middle, onSquare(0.5, 0))).toBeLessThan(mmInPictureUnits(4));
+    // It goes under the half that moves, and none of the paper that stays.
+    const [under] = u!.pocket!;
+    const corners = [onSquare(0, 0), onSquare(1, 0), onSquare(0.5, 0.5)];
+    expect(under).toHaveLength(3);
+    for (const corner of corners)
+      expect(under!.some((point) => apart(point, corner) < 1e-6)).toBe(true);
   });
 
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {
