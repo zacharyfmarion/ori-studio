@@ -12,6 +12,17 @@
  *   handle is 0.85 mm + 0.138 of the length long (held at its 40 mm size past
  *   40 mm), the tip handle reaches back to 2.18 mm behind the tail and
  *   2.0 mm + 0.44 of the length out to the side.
+ * - **A fold-and-unfold arrow's loop** ({@link unfoldLoopCubic}): the valley
+ *   hook's one cubic, drawn as diagrams loop a fold-and-unfold arrow over the
+ *   tip it starts on — a narrower loop, rising a little less far behind the
+ *   tail, and a shallower bow on to the turn (round 7): the tail handle is
+ *   0.15 of the length long, the tip handle reaches back to 2.18 mm behind the
+ *   tail and 2.0 mm + 0.30 of the length out to the side, both held at their
+ *   30 mm sizes past 30 mm. Its return ({@link unfoldReturnCubic}) is one cubic
+ *   from the turn back up on the loop's side, bowed out away from the arrow
+ *   0.11 of its chord, to its head's tip 5.6 mm out beside the tail and 1.8 mm
+ *   back past it — on an arrow shorter than 13 mm, as much less as it is
+ *   shorter — so it never comes back round over the loop.
  * - **A mountain fold's edge hook** ({@link edgeHookCubics}): a U round the
  *   edge of the paper that goes behind. The tail starts on the paper just
  *   inside its edge, the line runs out past the edge, turns, and comes back to
@@ -61,14 +72,41 @@ const CSS_PX_PER_MM = 96 / 25.4;
  */
 export const HOOK_INK_MM = canvasDiagramInk(DEFAULT_ORISTUDIO_CP_LINE_WIDTH) / CSS_PX_PER_MM;
 
-/** The valley hook's tail handle: 0.85 mm plus this share of the arrow's length. */
-const TAIL_HANDLE = { mm: 0.85, ofLength: 0.138, heldPastMm: 40 } as const;
+/**
+ * A loop drawn as one cubic from the tail to the tip ({@link loopCubic}), mm:
+ * its tail handle, `mm` plus `ofLength` of the arrow's length long, and the end
+ * of its tip handle, from the tail, `backMm` behind it and `outMm` plus
+ * `outOfLength` of the length out to its side — each held at its size for an
+ * arrow `heldPastMm` long on any longer one.
+ */
+interface LoopShape {
+  tail: { mm: number; ofLength: number; heldPastMm: number };
+  tip: { backMm: number; outMm: number; outOfLength: number; heldPastMm: number };
+}
 
-/** How far the tail handle turns away from the hook's side, from straight back. */
+/** A valley fold's hook ({@link valleyHookCubic}). */
+const VALLEY_HOOK: LoopShape = {
+  tail: { mm: 0.85, ofLength: 0.138, heldPastMm: 40 },
+  tip: { backMm: 2.18, outMm: 2.0, outOfLength: 0.44, heldPastMm: Infinity },
+};
+
+/**
+ * A fold-and-unfold arrow's loop ({@link unfoldLoopCubic}): fitted to the
+ * looped fold-and-unfold arrows of published diagrams (round 7), whose loop
+ * is narrower than a valley fold's hook and whose stroke bows less — about
+ * 3.4 mm of it turning 133° at the tail, and bowed 0.19 of the chord out about
+ * a quarter of the way along, on a typical 18 mm arrow. They bow less of their
+ * length the longer they are, and none is longer than 31 mm: a longer arrow
+ * keeps a 30 mm arrow's handles, its stroke run on flatter, rather than
+ * swinging out farther than any diagram draws one.
+ */
+const UNFOLD_LOOP: LoopShape = {
+  tail: { mm: 0, ofLength: 0.15, heldPastMm: 30 },
+  tip: { backMm: 2.18, outMm: 2.0, outOfLength: 0.3, heldPastMm: 30 },
+};
+
+/** How far a loop's tail handle turns away from its side, from straight back. */
 const TAIL_TURN = (12 * Math.PI) / 180;
-
-/** The valley hook's tip handle: its end, from the tail, along the arrow and out to its side. */
-const TIP_HANDLE = { backMm: 2.18, outMm: 2.0, outOfLength: 0.44 } as const;
 
 /**
  * How far a mountain fold's edge hook reaches out to its side, mm, from the
@@ -136,6 +174,36 @@ export function valleyHookCubic(
   side: HookSide,
   ink: number
 ): HookCubic | null {
+  return loopCubic(from, to, side, ink, VALLEY_HOOK);
+}
+
+/**
+ * A fold-and-unfold arrow's loop from `from`, the tip it starts on, to `to`,
+ * its turn, looping to `side`: one cubic, as a valley fold's hook is drawn, in
+ * the units `from` and `to` are in. Null when its ends meet.
+ */
+export function unfoldLoopCubic(
+  from: SvgPoint,
+  to: SvgPoint,
+  side: HookSide,
+  ink: number
+): HookCubic | null {
+  return loopCubic(from, to, side, ink, UNFOLD_LOOP);
+}
+
+/**
+ * A loop from `from` to `to` as one cubic of `shape`: it leaves the tail
+ * pointing back, away from the tip, turned {@link TAIL_TURN} away from `side`;
+ * loops round just behind the tail on that side; crosses back beside it; and
+ * runs on to the tip, bowed to that side. Null when its ends meet.
+ */
+function loopCubic(
+  from: SvgPoint,
+  to: SvgPoint,
+  side: HookSide,
+  ink: number,
+  { tail, tip }: LoopShape
+): HookCubic | null {
   const frame = hookFrame(from, to, side, ink);
   if (!frame) return null;
   const { along, out, length, mm } = frame;
@@ -144,11 +212,12 @@ export function valleyHookCubic(
     y: from.y + (along.y * x + out.y * y) * mm,
   });
   const lengthMm = length / mm;
-  const tail = TAIL_HANDLE.mm + TAIL_HANDLE.ofLength * Math.min(lengthMm, TAIL_HANDLE.heldPastMm);
+  const handle = tail.mm + tail.ofLength * Math.min(lengthMm, tail.heldPastMm);
+  const reach = tip.outMm + tip.outOfLength * Math.min(lengthMm, tip.heldPastMm);
   return [
     { ...from },
-    at(-tail * Math.cos(TAIL_TURN), -tail * Math.sin(TAIL_TURN)),
-    at(-TIP_HANDLE.backMm, TIP_HANDLE.outMm + TIP_HANDLE.outOfLength * lengthMm),
+    at(-handle * Math.cos(TAIL_TURN), -handle * Math.sin(TAIL_TURN)),
+    at(-tip.backMm, reach),
     { ...to },
   ];
 }
@@ -286,64 +355,66 @@ export function tipLoopCubics(
 }
 
 /**
- * A hooked fold-and-unfold arrow's return, mm: how far past the loop's outer
- * side its head ends, how far above the loop's top, and how far from straight
- * back it leaves the turn, out to the loop's side.
+ * A looped fold-and-unfold arrow's return ({@link unfoldReturnCubic}), mm and
+ * shares: where its head's tip ends, from the tail — `acrossMm` out to the
+ * loop's side and `pastMm` back past the tail, away from the turn — on an
+ * arrow `fullFromMm` long or longer, and on a shorter one that much less in
+ * proportion to its length; and its `bow`, its sagitta as a share of its
+ * chord. The looped fold-and-unfold arrows of published diagrams, round 7:
+ * their median head 5.6 mm across and 1.8 mm past, bowed 0.11; their shorter
+ * arrows' heads about 0.43 of the arrow across, as 5.6 mm is of 13 mm.
+ * `tightBow`, a return drawn beside its loop (`tightReturn`): bowed as their
+ * tightest tenth are, 0.073.
  */
-const HOOK_RETURN = { besideMm: 3, aboveMm: 0.4, leaves: (30 * Math.PI) / 180 } as const;
+const UNFOLD_RETURN = {
+  acrossMm: 5.6,
+  pastMm: 1.8,
+  fullFromMm: 13,
+  bow: 0.11,
+  tightBow: 0.073,
+} as const;
 
 /**
- * A hooked fold-and-unfold arrow's return, its own curve (one cubic, in the
- * units the hook is in): from the hook's tip, where it turns in a sharp V,
- * back up beside the way it came, on the loop's outer side and spreading
- * wider as it rises, to {@link HOOK_RETURN} past the outer side of the loop
- * over the tail, at about the loop's height, coming in pointing straight back
- * along the arrow — away from where it lands. It never goes back over the
- * loop. Null when the hook has none.
+ * A looped fold-and-unfold arrow's return from `to`, its turn, where it
+ * turns in a sharp V, for the arrow from `from` looping to `side`: one cubic,
+ * in the units `from` and `to` are in, back up beside the way it came on the
+ * loop's side, bowed out away from the arrow as a circle's arc of
+ * {@link UNFOLD_RETURN}'s bow is — its tight bow, `tight` — to its head's tip
+ * beside the tail, never farther back round past the tail than that. Its head
+ * is drawn at its end. Null when the arrow's ends meet.
  */
-export function hookReturnCubic(
-  hook: readonly HookCubic[],
+export function unfoldReturnCubic(
+  from: SvgPoint,
+  to: SvgPoint,
   side: HookSide,
-  ink: number
+  ink: number,
+  tight = false
 ): HookCubic | null {
-  const first = hook[0];
-  const last = hook[hook.length - 1];
-  if (!first || !last) return null;
-  const frame = hookFrame(first[0], last[3], side, ink);
+  const frame = hookFrame(from, to, side, ink);
   if (!frame) return null;
   const { along, out, length, mm } = frame;
-  const tail = first[0];
-  // The hook's points in its frame, mm: along the arrow from the tail, and out to its side.
-  const inFrame = (p: SvgPoint): [number, number] => {
-    const dx = (p.x - tail.x) / mm;
-    const dy = (p.y - tail.y) / mm;
-    return [dx * along.x + dy * along.y, dx * out.x + dy * out.y];
-  };
-  const points = hook.flatMap((cubic) =>
-    Array.from({ length: 17 }, (_, k) => {
-      const t = k / 16;
-      const [a, b, c, d] = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t ** 2, t ** 3];
-      return inFrame({
-        x: a * cubic[0].x + b * cubic[1].x + c * cubic[2].x + d * cubic[3].x,
-        y: a * cubic[0].y + b * cubic[1].y + c * cubic[2].y + d * cubic[3].y,
-      });
-    })
-  );
-  const lengthMm = length / mm;
-  // The loop over the tail: its top, and how far out it reaches in the arrow's first quarter.
-  const top = Math.min(0, ...points.map(([x]) => x));
-  const loopOut = Math.max(0, ...points.filter(([x]) => x <= lengthMm / 4).map(([, y]) => y));
-  const end: [number, number] = [top - HOOK_RETURN.aboveMm, loopOut + HOOK_RETURN.besideMm];
-  const reach = (lengthMm - end[0]) * 0.36;
   const at = (x: number, y: number): SvgPoint => ({
-    x: tail.x + (along.x * x + out.x * y) * mm,
-    y: tail.y + (along.y * x + out.y * y) * mm,
+    x: from.x + (along.x * x + out.x * y) * mm,
+    y: from.y + (along.y * x + out.y * y) * mm,
   });
+  const lengthMm = length / mm;
+  const share = Math.min(1, lengthMm / UNFOLD_RETURN.fullFromMm);
+  const end = { x: -UNFOLD_RETURN.pastMm * share, y: UNFOLD_RETURN.acrossMm * share };
+  // Its chord, from the turn to the head's tip, and square to it out away from the arrow.
+  const span = Math.hypot(end.x - lengthMm, end.y);
+  const way = { x: (end.x - lengthMm) / span, y: end.y / span };
+  const away = { x: way.y, y: -way.x };
+  // A circle's arc leaves its chord and meets it again turned twice atan(2·bow) from it; handles that way this long
+  // bow a cubic as far out at its middle.
+  const bow = tight ? UNFOLD_RETURN.tightBow : UNFOLD_RETURN.bow;
+  const turn = 2 * Math.atan(2 * bow);
+  const handle = (bow * span) / (0.75 * Math.sin(turn));
+  const [onward, outward] = [handle * Math.cos(turn), handle * Math.sin(turn)];
   return [
-    { ...last[3] },
-    at(lengthMm - reach * Math.cos(HOOK_RETURN.leaves), reach * Math.sin(HOOK_RETURN.leaves)),
-    at(end[0] + reach, end[1]),
-    at(end[0], end[1]),
+    { ...to },
+    at(lengthMm + onward * way.x + outward * away.x, onward * way.y + outward * away.y),
+    at(end.x - onward * way.x + outward * away.x, end.y - onward * way.y + outward * away.y),
+    at(end.x, end.y),
   ];
 }
 
@@ -354,11 +425,13 @@ export function hookSideOf(bend: number | undefined): HookSide {
 
 /**
  * How a hooked arrow is drawn: a valley fold's `loop` at its tail
- * ({@link valleyHookCubic}), a mountain fold's `edge` hook, a U round the
- * edge of the paper that goes behind ({@link edgeHookCubics}), or a mountain
- * fold's `tip` loop, over the tip it folds behind ({@link tipLoopCubics}).
+ * ({@link valleyHookCubic}), a fold-and-unfold arrow's `unfold` loop over the
+ * tip it starts on ({@link unfoldLoopCubic}), a mountain fold's `edge` hook, a
+ * U round the edge of the paper that goes behind ({@link edgeHookCubics}), or
+ * a mountain fold's `tip` loop, over the tip it folds behind
+ * ({@link tipLoopCubics}).
  */
-export type HookLook = 'loop' | 'edge' | 'tip';
+export type HookLook = 'loop' | 'unfold' | 'edge' | 'tip';
 
 /**
  * A hooked arrow from `from` to `to` drawn as `look`, looping to `side`: its
@@ -379,6 +452,6 @@ export function hookCubics(
     return edgeHookCubics(ends.from, ends.to, side, ink);
   }
   if (look === 'tip') return tipLoopCubics(from, to, side, ink);
-  const loop = valleyHookCubic(from, to, side, ink);
+  const loop = (look === 'unfold' ? unfoldLoopCubic : valleyHookCubic)(from, to, side, ink);
   return loop && [loop];
 }

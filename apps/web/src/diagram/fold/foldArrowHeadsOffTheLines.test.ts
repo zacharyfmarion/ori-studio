@@ -6,6 +6,7 @@ import {
   createOverlayProjector,
   foldArrowDrawn,
   oneWayArrowDrawn,
+  pathArrowBack,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { ARROW_BEND, arrowApex, type PicturePoint } from '../annotate/annotationModel';
 import { compiledAnnotation } from '../annotate/annotationPrimitives';
@@ -125,7 +126,13 @@ function drawnHead(
   const { primitive } = compiled;
   const drawn =
     primitive.kind === 'fold-arrow'
-      ? foldArrowDrawn(primitive.out, project, [], primitive.constantHead === true)
+      ? foldArrowDrawn(
+          primitive.out,
+          project,
+          [],
+          primitive.constantHead === true,
+          primitive.tightReturn === true
+        )
       : primitive.kind === 'one-way-arrow'
         ? oneWayArrowDrawn(primitive.out, project, [], primitive.constantHead === true)
         : null;
@@ -137,18 +144,22 @@ function drawnHead(
 }
 
 /**
- * Points along the whole return the frame draws on a fold-and-unfold arrow,
+ * Points along the whole return a page printing the picture at `print` of
+ * the frame (the frame itself by default) draws on a fold-and-unfold arrow,
  * from its turn to beside its tail, in picture units: the drawing's arc is
  * the picture's, y up.
  */
-function returnPoints(each: KnownDiagramAnnotation, count = 40): PicturePoint[] {
+function returnPoints(each: KnownDiagramAnnotation, count = 40, print = 1): PicturePoint[] {
   const compiled = compiledAnnotation(each);
   if (compiled?.kind !== 'mark' || compiled.primitive.kind !== 'fold-arrow') {
     throw new Error(`draws no return: ${each.kind}`);
   }
-  const project = createOverlayProjector({ origin: [0, 0], ex: [1, 0], ey: [0, -1] }, INK_UNITS);
-  const { out, constantHead } = compiled.primitive;
-  const drawn = foldArrowDrawn(out, project, [], constantHead === true);
+  const project = createOverlayProjector(
+    { origin: [0, 0], ex: [1, 0], ey: [0, -1] },
+    INK_UNITS / print
+  );
+  const { out, constantHead, tightReturn } = compiled.primitive;
+  const drawn = foldArrowDrawn(out, project, [], constantHead === true, tightReturn === true);
   if (!drawn) throw new Error('draws no return');
   const { center, radius, from, to, ccw } = drawn.wholeBack;
   const whole = 2 * Math.PI;
@@ -374,6 +385,213 @@ describe('a fold-and-unfold arrow’s return head kept off the lines (rule 12)',
     expect(turned!.from).toEqual(beside.from);
     expect(turned!.to).toEqual(beside.to);
     expectClear(turned!, SQUARE_EDGES);
+    // Turned, its return runs along no edge: drawn as usual.
+    expect(turned!.tightReturn).toBeUndefined();
+  });
+
+  /** The same arrow, its return drawn as usual. */
+  function usualOf(each: KnownDiagramAnnotation): KnownDiagramAnnotation {
+    const usual = { ...each };
+    delete usual.tightReturn;
+    return usual;
+  }
+
+  /** How far the return the frame draws runs within 1 mm and 10° of one of `edges`, at most. */
+  const runAlong = (each: KnownDiagramAnnotation, edges: readonly PictureLine[]) =>
+    runAlongPoints(returnPoints(each, 400), edges);
+
+  /** How far a line through `points` runs within `near` (1 mm) and 10° of one of `edges`, at most. */
+  function runAlongPoints(
+    points: readonly PicturePoint[],
+    edges: readonly PictureLine[],
+    near = mm(1)
+  ): number {
+    let [run, longest] = [0, 0];
+    for (let k = 1; k < points.length; k += 1) {
+      const [p, q] = [points[k - 1]!, points[k]!];
+      const middle: PicturePoint = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const along = edges.some(({ a, b }) => {
+        const way = Math.abs(
+          ((q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1])) /
+            (distance(p, q) * distance(a, b))
+        );
+        return toSegment(middle, a, b) <= near && way >= Math.cos((10 * Math.PI) / 180);
+      });
+      run = along ? run + distance(p, q) : 0;
+      longest = Math.max(longest, run);
+    }
+    return longest;
+  }
+
+  /**
+   * How far a line through `points`, drawn for a page printing the picture at
+   * `print` of the frame, runs along one of `edges` as that page prints it, in
+   * the frame's units: within 1 mm and 10° of it there, for more than 3 mm there.
+   */
+  function printedRun(
+    points: readonly PicturePoint[],
+    edges: readonly PictureLine[],
+    print: number
+  ): number {
+    const run = runAlongPoints(points, edges, mm(1) / print) * print;
+    return run > mm(3) ? run : 0;
+  }
+
+  /** A strip of paper `width` wide (22 mm), its left edge at `left`, and whether a point is on it. */
+  const strip = (left: number, width = 0.44) => ({
+    edges: [
+      line([left, 0], [left + width, 0], true),
+      line([left + width, 0], [left + width, 1], true),
+      line([left + width, 1], [left, 1], true),
+      line([left, 1], [left, 0], true),
+    ],
+    on: ([u, v]: PicturePoint) => u >= left && u <= left + width && v >= 0 && v <= 1,
+  });
+  /** A 40 mm arrow down the middle of a strip `width` wide, bowing `bend`, and its fold across the strip. */
+  const downStrip = (left: number, bend: number, width = 0.44) => {
+    const middle = left + width / 2;
+    const down = arrow('fold-unfold-arrow', [middle, 0.1], [middle, 0.9], bend);
+    const fold: [PicturePoint, PicturePoint] = [
+      [left, 0.5],
+      [left + width, 0.5],
+    ];
+    return { down, unfold: unfoldOf(down, fold) };
+  };
+
+  it('draws a return beside its arrow where it runs along an edge on either side', () => {
+    // Its return runs within 1 mm of the edge it bows toward on pages printing it at 60% to the frame; turned, of
+    // the other. Drawn beside its arrow, it runs along neither on any page.
+    const { edges, on } = strip(0);
+    const { down, unfold } = downStrip(0, -ARROW_BEND);
+    expect(runAlong(down, edges)).toBeGreaterThan(mm(3));
+    const [laid] = clearedReturns([down], [unfold], pictureOf(edges, on));
+    expect(laid!.tightReturn).toBe(true);
+    // Placed as it was; only its return is drawn nearer it, along the edge less, its head as clear.
+    expect(usualOf(laid!)).toEqual(down);
+    expect(runAlong(laid!, edges)).toBeLessThan(runAlong(down, edges));
+    for (const print of [1, SMALL]) {
+      expect(nearest(laid!, edges, print)).toBeGreaterThanOrEqual(
+        Math.min(nearest(down, edges, print), print === 1 ? FRAME_CLEAR : SMALL_CLEAR) -
+          drawnHead(laid!, print).off
+      );
+    }
+  });
+
+  it('draws a mirrored pair’s returns beside them together, so they stay mirror images', () => {
+    // Two strips, mirrored across the square's middle, an arrow down each bowing out.
+    const [left, right] = [strip(0), strip(0.56)];
+    const [a, b] = [downStrip(0, -ARROW_BEND), downStrip(0.56, ARROW_BEND)];
+    const [one, other] = clearedReturns(
+      [a.down, b.down],
+      [a.unfold, b.unfold],
+      pictureOf([...left.edges, ...right.edges], (p) => left.on(p) || right.on(p)),
+      [[a.down.id, b.down.id]]
+    );
+    expect(one!.tightReturn).toBe(true);
+    expect(other!.tightReturn).toBe(true);
+    expect(usualOf(one!)).toEqual(a.down);
+    expect(usualOf(other!)).toEqual(b.down);
+  });
+
+  it('leaves a return as drawn where beside its arrow it would run along an edge on another page', () => {
+    // An 18 mm strip: as drawn, its return runs along the edge it bows toward on a page printing it at 1.2 of the
+    // frame; drawn beside its arrow, it would on one at 70%, where it now runs clear.
+    const { edges, on } = strip(0, 0.36);
+    const { down, unfold } = downStrip(0, -ARROW_BEND, 0.36);
+    const along = (each: KnownDiagramAnnotation, print: number) =>
+      printedRun(returnPoints(each, 400, print), edges, print);
+    expect(along(down, 1.2)).toBeGreaterThan(mm(3));
+    expect(along({ ...down, tightReturn: true }, 0.7)).toBeGreaterThan(along(down, 0.7));
+    const [kept] = clearedReturns([down], [unfold], pictureOf(edges, on));
+    expect(kept!.tightReturn).toBeUndefined();
+  });
+
+  /**
+   * Points along the return a page printing its picture at `print` of the
+   * frame draws on a looped fold-and-unfold arrow, from its turn to its head's tip.
+   */
+  function loopReturnPoints(each: KnownDiagramAnnotation, print = 1): PicturePoint[] {
+    const compiled = compiledAnnotation(each);
+    if (compiled?.kind !== 'mark' || compiled.primitive.kind !== 'path-arrow') {
+      throw new Error(`draws no loop: ${each.kind}`);
+    }
+    const project = createOverlayProjector(
+      { origin: [0, 0], ex: [1, 0], ey: [0, -1] },
+      INK_UNITS / print
+    );
+    const [back] = pathArrowBack(compiled.primitive, project) ?? [];
+    if (!back) throw new Error('draws no return');
+    return Array.from({ length: 401 }, (_, k): PicturePoint => {
+      const t = k / 400;
+      const w = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+      const [x, y] = [0, 1].map((i) => back.reduce((sum, p, n) => sum + w[n]! * p[i]!, 0));
+      return [x!, -y!];
+    });
+  }
+
+  /** A 27.5 mm looped arrow down the square, `gap` inside its right edge, its return bowing out toward it. */
+  function loopBeside(gap: number): KnownDiagramAnnotation {
+    const loopOf = (bend: number) =>
+      mark('fold-unfold-arrow', [1 - mm(gap), 0.2], [1 - mm(gap), 0.75], {
+        bend,
+        hook: true,
+        constantHead: true,
+      });
+    const farthest = (each: KnownDiagramAnnotation) =>
+      Math.max(...loopReturnPoints(each).map(([u]) => u));
+    return [loopOf(ARROW_BEND), loopOf(-ARROW_BEND)].sort((a, b) => farthest(b) - farthest(a))[0]!;
+  }
+
+  /** How far a looped arrow's return runs along the square's right edge as a page printing at `print` prints it. */
+  const loopAlong = (each: KnownDiagramAnnotation, print: number) =>
+    printedRun(loopReturnPoints(each, print), [SQUARE_EDGES[1]!], print);
+
+  /** A looped arrow as rule 12 lays it, folding across the square's middle. */
+  const laidLoop = (loop: KnownDiagramAnnotation) =>
+    clearedReturns(
+      [loop],
+      [
+        unfoldOf(loop, [
+          [0, 0.475],
+          [1, 0.475],
+        ]),
+      ],
+      pictureOf(SQUARE_EDGES)
+    )[0]!;
+
+  it('draws a looped arrow’s return beside its loop where it would run along an edge', () => {
+    // 9 mm inside the right edge: on a page printing it at 70%, its return, its head 5.6 mm out beside the tail
+    // there, bows on out along the edge.
+    const loop = loopBeside(9);
+    expect(loopAlong(loop, 0.7)).toBeGreaterThan(mm(3));
+    const laid = laidLoop(loop);
+    expect(laid.tightReturn).toBe(true);
+    // Its loop where it was, its head's tip too; its return nearer it: along the edge less, and on no page farther.
+    expect(usualOf(laid)).toEqual(loop);
+    for (const print of [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2]) {
+      const [before, after] = [loopReturnPoints(loop, print), loopReturnPoints(laid, print)];
+      expect(distance(before.at(-1)!, after.at(-1)!)).toBeLessThan(1e-12);
+      expect(loopAlong(laid, print)).toBeLessThanOrEqual(loopAlong(loop, print));
+    }
+    expect(loopAlong(laid, 0.7)).toBeLessThan(loopAlong(loop, 0.7));
+  });
+
+  it('leaves a looped arrow’s return as drawn where beside its loop it would run along the edge on another page', () => {
+    // 7 mm inside: its return runs along the edge as the frame draws it; drawn beside its loop, it would on a page
+    // at 70%, where it now runs clear.
+    const loop = loopBeside(7);
+    expect(loopAlong(loop, 1)).toBeGreaterThan(mm(3));
+    expect(loopAlong({ ...loop, tightReturn: true }, 0.7)).toBeGreaterThan(loopAlong(loop, 0.7));
+    expect(laidLoop(loop).tightReturn).toBeUndefined();
+  });
+
+  it('leaves a return as drawn where it runs along no edge', () => {
+    const [kept] = clearedReturns(
+      [across()],
+      [unfoldOf(across(), foldLine, lands)],
+      pictureOf(lines)
+    );
+    expect(kept!.tightReturn).toBeUndefined();
   });
 });
 

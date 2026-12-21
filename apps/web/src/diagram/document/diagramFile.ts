@@ -808,6 +808,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     path,
     back,
     constantHead,
+    tightReturn,
     hook,
     pocket,
     standsOn,
@@ -861,6 +862,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
     // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
     ...(constantHead ? { constantHead } : {}),
+    // Only when set: a return laid before it is written as it was, and draws as it did.
+    ...(tightReturn ? { tightReturn } : {}),
     // Only when set: a fold arrow drawn before the choice is written as it was, and draws as it did.
     ...(hook ? { hook } : {}),
     // A tuck's pocket: each ring's corners, each a pair, as a point is written.
@@ -2151,7 +2154,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
       'pocket',
       'standsOn'
     ),
-    // `hook`, a fold-and-unfold arrow's loop: it loops as a valley arrow does.
+    // `hook`, a fold-and-unfold arrow's loop over its tip; `tightReturn`, its arc's return drawn beside it.
     'fold-unfold-arrow': fields(
       'bend',
       'path',
@@ -2159,6 +2162,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
       'behindLook',
       'back',
       'constantHead',
+      'tightReturn',
       'hook'
     ),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
@@ -2265,6 +2269,9 @@ function readAnnotationOfKind(
   // fields name it gets this far with one. Unsaid, it shrinks, as it did.
   const constantHead = readFlag(entry.constantHead);
   if (constantHead === null) return null;
+  // A fold-and-unfold arc's return drawn beside it: only that kind's fields name it. Unsaid, it bows wider, as it did.
+  const tightReturn = readFlag(entry.tightReturn);
+  if (tightReturn === null) return null;
   // How its stretches behind a flap are drawn, and a fold arrow drawn hooked: only a kind whose fields name them
   // gets this far with one.
   const behindLook = readBehindLook(entry.behindLook);
@@ -2288,6 +2295,7 @@ function readAnnotationOfKind(
     ...(behind ? { behind } : {}),
     ...(behindLook ? { behindLook } : {}),
     ...(constantHead ? { constantHead: true } : {}),
+    ...(tightReturn ? { tightReturn: true } : {}),
     ...(hook ? { hook } : {}),
     ...(pocket ? { pocket } : {}),
     ...(standsOn ? { standsOn } : {}),

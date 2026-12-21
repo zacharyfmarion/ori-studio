@@ -52,9 +52,10 @@
  *    it stands — but not a fold's that is small where the engine grips it
  *    (rule 8). A loop keeps its tail on the tip. A fold-and-unfold arrow is
  *    laid by these rules as a valley arrow is: it loops only from a tip folded
- *    straight across — a small round cap over the tip, then on beside the
- *    flap to where it lands, so its return comes back up beside it — and is
- *    otherwise a plain arc, its ends set in.
+ *    straight across — with its own loop, narrower than a valley hook's,
+ *    round just behind the tip and on to where it lands, its return coming
+ *    back up beside it (`unfoldLoopCubic`, round 7) — and is otherwise a
+ *    plain arc, its ends set in.
  *    A mountain arc from the corner that travels farthest has its ends set in
  *    too, unless diagrams draw it plain.
  * 2. **Side** ({@link sideScore}): each side scored, its terms compared in
@@ -291,7 +292,21 @@
  *    segment precrease's arrow still crosses its segment. A mirrored pair
  *    and a turn of three or more move as one, each its own way about its bow,
  *    so they stay mirror images or turned copies. One nothing clears stays.
- *    Not a looped arrow, which keeps its loop on its tip.
+ *    A return that, so placed, still runs within 1 mm and 10° of an edge for
+ *    more than 3 mm, as a page printing its picture at 60% to 1.2 of the
+ *    frame prints it, is drawn beside its arrow (`tightReturn`, round 7):
+ *    turning as its arc does — 30° rather than 45° each side of its chord,
+ *    for the usual bow — from the same turn to the same place beside the
+ *    tail, so it reads as the arrow's way back, not a line along the paper's
+ *    edge. Its print size is fixed while the paper's grows, so a return
+ *    nearer its arrow can run along an edge on another page instead: it is
+ *    taken only where it runs along the edges less on one of those pages and
+ *    farther on none, every head stays as clear, it lays no stroke along a
+ *    crease or a fold line and brings no more heads onto other marks; a set
+ *    as one. A looped arrow is not moved: it keeps its loop on its tip, and
+ *    only its return is drawn beside its loop the same way, bowed 0.073 of
+ *    its chord, as the tightest tenth of published looped returns are,
+ *    rather than 0.11, its head where it was.
  *
  * Pushes and pleat arrows are left as they are, and a lone mountain arrow with
  * no edge keeps its arc: they are only what a side keeps clear of. Every point
@@ -305,6 +320,7 @@ import {
   ARROW_BEND,
   arrowApex,
   arrowShape,
+  hookLookOf,
   type PictureFrame,
   type PicturePoint,
 } from '../annotate/annotationModel';
@@ -329,6 +345,8 @@ import {
   HOOK_PAST_THE_PAPER_MM,
   hookSideOf,
   tipLoopCubics,
+  unfoldLoopCubic,
+  unfoldReturnCubic,
   valleyHookCubic,
   type HookCubic,
   type HookSide,
@@ -1345,9 +1363,34 @@ function sweepTerms(sweep: Sweep, side: Side, today: Side): ShapeTerms {
 
 const svg = ([x, y]: PicturePoint) => ({ x, y });
 
-/** A valley hook's cubic from `from` to `to`, looping to `side`, as the canvas draws it. */
-function hookCubic(from: PicturePoint, to: PicturePoint, side: Side): HookCubic | null {
-  return valleyHookCubic(svg(from), svg(to), side, INK_UNITS);
+/**
+ * A hooked arrow's one cubic from `from` to `to`, looping to `side`, as the
+ * canvas draws it: `loop`'s — a fold-and-unfold arrow's own loop, or a valley
+ * hook.
+ */
+function hookCubic(
+  from: PicturePoint,
+  to: PicturePoint,
+  side: Side,
+  loop: HookLoop
+): HookCubic | null {
+  return (loop === 'unfold' ? unfoldLoopCubic : valleyHookCubic)(
+    svg(from),
+    svg(to),
+    side,
+    INK_UNITS
+  );
+}
+
+/**
+ * The loop a hooked arrow is drawn with, as its side is scored: `unfold`, a
+ * fold-and-unfold arrow's own (`unfoldLoopCubic`); `true`, a valley hook.
+ */
+type HookLoop = true | 'unfold';
+
+/** The loop an arrow of `kind` is drawn with hooked, as its side is scored ({@link HookLoop}). */
+function hookLoopOf(kind: KnownDiagramAnnotation['kind']): HookLoop {
+  return hookLookOf(kind) === 'unfold' ? 'unfold' : true;
 }
 
 /** A mountain fold's tip loop from `from` to `to`, curling to `side`, as the canvas draws it. */
@@ -1445,16 +1488,16 @@ function tipTerms(
   };
 }
 
-/** A valley hook's or an arc's curve on `side`. */
+/** A hooked arrow's curve on `side`, drawn with its loop ({@link HookLoop}), or an arc's. */
 function arrowCurve(
   from: PicturePoint,
   to: PicturePoint,
   bend: number,
-  hook: boolean,
+  hook: HookLoop | false,
   side: Side
 ): Polyline {
   if (hook) {
-    const cubic = hookCubic(from, to, side);
+    const cubic = hookCubic(from, to, side, hook);
     return cubic ? cubicPoints(cubic) : [from, to];
   }
   return arcPoints(from, to, side * Math.abs(bend));
@@ -1712,7 +1755,7 @@ export function standsOnTip(tip: PictureTip): boolean {
  *   edge near its top) or the caption (below the bottom edge).
  * - `creased`: for the arrow of a precrease that creases a segment of its
  *   line (`creased`), 1 where it crosses the line within that segment as it
- *   is drawn — its arc, or the tip loop its hook is drawn as — ends included
+ *   is drawn — its arc, or the loop its hook is drawn with — ends included
  *   ({@link crossesWithin}), as diagrams draw the arrow across the crease it
  *   makes (owner, round 6). Before `head`: an arrow that names the wrong
  *   stretch of its line reads worse than a head near a line.
@@ -1738,12 +1781,16 @@ export interface SideScore {
   kept: number;
 }
 
-/** A valley arrow, or a mountain arrow with no edge, as a side is scored for it: `bend` the one it was laid with. */
+/**
+ * A valley or fold-and-unfold arrow, or a mountain arrow with no edge, as a
+ * side is scored for it: `bend` the one it was laid with.
+ */
 export interface ScoredArrow {
   from: PicturePoint;
   to: PicturePoint;
   bend: number;
-  hook: boolean;
+  /** Hooked, the loop it is drawn with ({@link HookLoop}); false, an arc. */
+  hook: HookLoop | false;
   /** For a tail at a corner, the paper that moves, which a loop round the corner keeps off (`ArrowTail`). */
   flap?: readonly (readonly PicturePoint[])[];
   /** For a precrease that creases a segment of its line, that segment (`StepFoldArrow.creased`). */
@@ -1779,7 +1826,7 @@ function ownTerms(arrow: ScoredArrow, side: Side, picture: StepArrowPicture): Sh
   const sideways = dx !== 0 && Math.abs(dy) <= SIDEWAYS * Math.abs(dx);
   const bend = side * Math.abs(arrow.bend);
   return {
-    loop: hook ? loopTerm(hookLoop(from, to, side), picture.onPaper, arrow.flap) : 0,
+    loop: hook ? loopTerm(hookLoop(from, to, side, hook), picture.onPaper, arrow.flap) : 0,
     inSight: 0,
     creased:
       creased && crossesWithin(segmentArrowCurve(from, to, bend, hook, side), creased) ? 1 : 0,
@@ -1791,19 +1838,18 @@ function ownTerms(arrow: ScoredArrow, side: Side, picture: StepArrowPicture): Sh
 }
 
 /**
- * A segment's arrow as drawn on `side`, for rule 2's `creased`: a
- * fold-and-unfold arrow, so a hook is its tip loop — a cap over its tip, then
- * on to where it lands ({@link laidMark}) — and anything else its arc of
- * `bend`.
+ * A segment's arrow as drawn on `side`, for rule 2's `creased`: hooked, its
+ * loop's curve — a fold-and-unfold arrow's own loop over its tip, then on to
+ * where it lands — and anything else its arc of `bend`.
  */
 function segmentArrowCurve(
   from: PicturePoint,
   to: PicturePoint,
   bend: number,
-  hook: boolean,
+  hook: HookLoop | false,
   side: Side
 ): Polyline {
-  return hook ? tipLoopPoints(from, to, side) : arcPoints(from, to, bend, CROSSING_STEPS);
+  return hook ? arrowCurve(from, to, bend, hook, side) : arcPoints(from, to, bend, CROSSING_STEPS);
 }
 
 /**
@@ -1879,9 +1925,14 @@ export function arcOverPaper(
   ].filter(onPaper).length;
 }
 
-/** A valley hook's loop on `side`: its stretch behind the tail, before it crosses back beside it. */
-function hookLoop(from: PicturePoint, to: PicturePoint, side: Side): PicturePoint[] {
-  const cubic = hookCubic(from, to, side);
+/** A hook's loop on `side`, drawn as `drawnAs`: its stretch behind the tail, before it crosses back beside it. */
+function hookLoop(
+  from: PicturePoint,
+  to: PicturePoint,
+  side: Side,
+  drawnAs: HookLoop
+): PicturePoint[] {
+  const cubic = hookCubic(from, to, side, drawnAs);
   if (!cubic) return [];
   const length = distance(from, to);
   const along: PicturePoint = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
@@ -2064,13 +2115,13 @@ export function markObstacle(mark: KnownDiagramAnnotation): StepObstacle | null 
     case 'fold-unfold-arrow': {
       const points = mark.path
         ? mark.path.map((node) => node.at)
-        : mark.hook === 'tip' && mark.kind !== 'fold-unfold-arrow'
+        : mark.hook === 'tip'
           ? tipLoopPoints(mark.from, mark.to, hookSideOf(mark.bend))
           : arrowCurve(
               mark.from,
               mark.to,
               mark.bend ?? 0,
-              mark.hook === true,
+              mark.hook === true && hookLoopOf(mark.kind),
               hookSideOf(mark.bend)
             );
       return { points, reach: STROKE_CLEARANCE, ends };
@@ -2284,7 +2335,7 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
       from,
       to,
       sweepBend(arrow, side) ?? bend ?? ARROW_BEND,
-      arrow.look === 'hook',
+      arrow.look === 'hook' && hookLoopOf(arrow.mark.kind),
       side
     ),
     reach: STROKE_CLEARANCE,
@@ -2331,9 +2382,8 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
     ...mark,
     bend: side * (sweepBend(arrow, side) ?? (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND)),
   };
-  // A fold-and-unfold arrow's loop is a small round cap over its tip, then on beside the flap to where it lands —
-  // the tip loop's curl and body — so its return can come back up beside it (rule 1).
-  if (arrow.look === 'hook' && mark.kind === 'fold-unfold-arrow') return { ...bowed, hook: 'tip' };
+  // Hooked, with its kind's own loop (`hookLookOf`): a fold-and-unfold arrow's over its tip, its return coming back
+  // up beside it (rule 1).
   return arrow.look === 'hook' ? { ...bowed, hook: true } : bowed;
 }
 
@@ -2675,7 +2725,7 @@ function shapeTerms(arrow: Laid, side: Side, picture: StepArrowPicture): ShapeTe
       from,
       to,
       bend: bend ?? ARROW_BEND,
-      hook: arrow.look === 'hook',
+      hook: arrow.look === 'hook' && hookLoopOf(arrow.mark.kind),
       ...(arrow.flap ? { flap: arrow.flap } : {}),
       ...(arrow.creased ? { creased: arrow.creased } : {}),
     },
@@ -3009,7 +3059,10 @@ function endDirection(
 ): PicturePoint | null {
   const { from, to } = mark;
   if (look === 'hook' || look === 'tip') {
-    const cubic = look === 'tip' ? tipLoop(from, to, side)?.[1] : hookCubic(from, to, side);
+    const cubic =
+      look === 'tip'
+        ? tipLoop(from, to, side)?.[1]
+        : hookCubic(from, to, side, hookLoopOf(mark.kind));
     if (!cubic) return null;
     const [, , handle, tip] = cubic;
     const length = Math.hypot(tip.x - handle.x, tip.y - handle.y);
@@ -3161,7 +3214,7 @@ function drawnCurve(mark: KnownDiagramAnnotation, look: Laid['look'], side: Side
   const { from, to } = mark;
   if (look === 'tip') return tipLoopPoints(from, to, side);
   if (look === 'hook') {
-    const cubic = hookCubic(from, to, side);
+    const cubic = hookCubic(from, to, side, hookLoopOf(mark.kind));
     return cubic ? cubicPoints(cubic, 48) : [from, to];
   }
   return arcPoints(from, to, mark.bend ?? side * ARROW_BEND, 48);
@@ -3595,8 +3648,24 @@ function runsAlongAnEdge(
   near = ALONG_AN_EDGE,
   longest = LONGEST_ALONG
 ): boolean {
+  return longestAlong(curve, edges, near, longest) > longest;
+}
+
+/**
+ * How far a curve runs along an edge of the paper at most, as rule 10 reads
+ * one ({@link runsAlongAnEdge}): within `near` of it and {@link ALONG_ANGLE}
+ * of its way, an edge's pieces read as one. Read no farther than past
+ * `enough`, where that is all that is asked.
+ */
+function longestAlong(
+  curve: Polyline,
+  edges: readonly PictureLine[],
+  near: number,
+  enough = Infinity
+): number {
   let run = 0;
-  for (let k = 1; k < curve.length; k += 1) {
+  let longest = 0;
+  for (let k = 1; k < curve.length && longest <= enough; k += 1) {
     const [p, q] = [curve[k - 1]!, curve[k]!];
     const step = distance(p, q);
     if (!(step > 0)) continue;
@@ -3611,9 +3680,9 @@ function runsAlongAnEdge(
       );
     });
     run = along ? run + step : 0;
-    if (run > longest) return true;
+    longest = Math.max(longest, run);
   }
-  return false;
+  return longest;
 }
 
 /** A plain arc as rule 10 bows it off the edges ({@link edgeArcs}). */
@@ -3895,8 +3964,9 @@ function printedLength(
 /**
  * A plain fold-and-unfold arrow's return as a page printing its picture at
  * `print` of the frame draws it (`returnStroke`, as its drawing and its hit
- * test build it), from its turn to beside its tail, and the head on its end.
- * Null for a looped one, whose return its loop gives, and one with none.
+ * test build it — beside the arc where it is drawn so, `tightReturn`), from
+ * its turn to beside its tail, and the head on its end. Null for a looped
+ * one, whose return its loop gives, and one with none.
  */
 function drawnReturn(
   mark: KnownDiagramAnnotation,
@@ -3914,7 +3984,7 @@ function drawnReturn(
     DIAGRAM_FOLD_RETURN_INK.ofChord,
     print
   );
-  const back = out && returnStroke(out, opening);
+  const back = out && returnStroke(out, opening, mark.tightReturn === true);
   if (!back) return null;
   const curve = arcPolyline(back).map(flip);
   const length = printedLength(
@@ -4248,10 +4318,16 @@ function laysAlong(
 
 /**
  * The strokes a page printing its picture at `print` of the frame draws a
- * plain fold-and-unfold arrow with: its arc, and its return
- * ({@link drawnReturn}).
+ * fold-and-unfold arrow with: a plain one's arc and its return
+ * ({@link drawnReturn}); a looped one's loop and its return
+ * ({@link loopReturn}).
  */
 function returnStrokes(mark: KnownDiagramAnnotation, print: number): Polyline[] {
+  const looped = loopReturn(mark, print);
+  if (looped) {
+    const loop = hookCubic(mark.from, mark.to, hookSideOf(mark.bend), 'unfold');
+    return loop ? [cubicPoints(loop), looped] : [looped];
+  }
   const arc = arcPoints(mark.from, mark.to, mark.bend ?? ARROW_BEND, 48);
   const back = drawnReturn(mark, print);
   return back ? [arc, back.curve] : [arc];
@@ -4295,8 +4371,11 @@ function returnSets(
  * long enough to draw (`drawable`); one none clears stays. A mirrored pair
  * (`mirrored`, by id) and a turn of three or more move as one
  * ({@link returnSets}): each its own way about its bow, so they stay mirror
- * images or turned copies, and only by a move that clears them all. Not a
- * looped arrow, which keeps its loop on its tip.
+ * images or turned copies, and only by a move that clears them all. A set
+ * whose return still runs close along an edge then has its returns drawn
+ * beside its arrows ({@link tightenedSet}). A looped arrow is not moved: it
+ * keeps its loop on its tip, and only its return is drawn beside its loop
+ * where it would run close along an edge.
  */
 export function clearedReturns(
   marks: readonly KnownDiagramAnnotation[],
@@ -4342,8 +4421,112 @@ export function clearedReturns(
       members.forEach(({ k }, n) => (out[k] = placed[n]!));
       break;
     }
+    const tight = tightenedSet(
+      members.map(({ k }) => out[k]!),
+      lines,
+      edges,
+      others
+    );
+    if (tight) members.forEach(({ k }, n) => (out[k] = tight[n]!));
+  }
+  // A looped arrow keeps its loop on its tip; only its return is drawn beside it, its set as one.
+  const looped = out.flatMap((mark, k) => (loopReturn(mark, 1) ? [k] : []));
+  for (const set of returnSets(
+    looped.map((k) => out[k]!),
+    mirrored
+  )) {
+    const members = set.map((n) => looped[n]!);
+    const others = out.filter((_, k) => !members.includes(k));
+    const tight = tightenedSet(
+      members.map((k) => out[k]!),
+      lines,
+      edges,
+      others
+    );
+    if (tight) members.forEach((k, n) => (out[k] = tight[n]!));
   }
   return out;
+}
+
+/**
+ * Rule 12, last (round 7): a set of fold-and-unfold arrows as placed, all
+ * plain or all looped, their returns drawn beside them (`tightReturn`) where
+ * one still runs along an edge as rule 10 reads a line along one — within
+ * {@link ALONG_AN_EDGE} of it and {@link ALONG_ANGLE} of its way for more
+ * than {@link LONGEST_ALONG} — on a page of {@link ALONG_PRINTS}
+ * ({@link alongEdges}). Each from the same turn to the same place beside its
+ * tail, its placement kept: a plain one turning as its arc does
+ * (`returnStroke`), a looped one bowed less (`unfoldReturnCubic`). Taken
+ * where that runs along the edges less: on no page farther, on one less;
+ * every head rule 12 keeps clear stays as clear of `lines` on every page it
+ * is kept clear on ({@link HEAD_PRINTS}), or clear; no stroke is laid along
+ * a crease or a fold line ({@link laysAlong}); and no more heads meet the
+ * step's `others` ({@link meetsMore}). Null where not.
+ */
+function tightenedSet(
+  set: readonly KnownDiagramAnnotation[],
+  lines: readonly PictureLine[],
+  edges: readonly PictureLine[],
+  others: readonly KnownDiagramAnnotation[]
+): KnownDiagramAnnotation[] | null {
+  const was = set.map((mark) => alongEdges(mark, edges)).flat();
+  if (!was.some((run) => run > 0)) return null;
+  const tight = set.map((mark): KnownDiagramAnnotation => ({ ...mark, tightReturn: true }));
+  const now = tight.map((mark) => alongEdges(mark, edges)).flat();
+  if (now.some((run, k) => run > was[k]!) || !now.some((run, k) => run < was[k]!)) return null;
+  const creases = lines.filter((line) => !line.edge);
+  const kept = tight.every((mark, n) => {
+    // A plain arrow's head, which rule 12 keeps clear; a looped one's is its loop's.
+    const [fit, before] = [returnFit(mark, lines, edges), returnFit(set[n]!, lines, edges)];
+    const asClear =
+      !before || (!!fit && fit.slacks.every((slack, k) => slack >= Math.min(0, before.slacks[k]!)));
+    return asClear && !laysAlong(set[n]!, mark, creases);
+  });
+  return kept && !meetsMore(set, tight, others) ? tight : null;
+}
+
+/**
+ * How far a fold-and-unfold arrow's return runs along one of `edges` on each
+ * page of {@link ALONG_PRINTS}, as that page prints it, in the frame's units:
+ * within {@link ALONG_AN_EDGE} of it there and {@link ALONG_ANGLE} of its way
+ * for more than {@link LONGEST_ALONG} there, as rule 10 counts a line along
+ * one; a shorter run nothing. A plain one's return ({@link drawnReturn}), or
+ * a looped one's ({@link loopReturn}).
+ */
+function alongEdges(mark: KnownDiagramAnnotation, edges: readonly PictureLine[]): number[] {
+  return ALONG_PRINTS.map((print) => {
+    const back = drawnReturn(mark, print)?.curve ?? loopReturn(mark, print);
+    const run = back ? longestAlong(back, edges, ALONG_AN_EDGE / print) * print : 0;
+    return run > LONGEST_ALONG ? run : 0;
+  });
+}
+
+/**
+ * The pages a return's run along an edge is read on (rule 12, round 7), as
+ * shares of the frame: from a small page's print ({@link SMALL_PRINT}) to 1.2
+ * of it, 60 mm, by tenths; nine in ten pictures with a looped arrow print
+ * between them. A return keeps its print size as its picture grows and the
+ * paper's edges move out from it, so it can run along an edge on one page
+ * and clear of it on the next: each is read.
+ */
+const ALONG_PRINTS = Array.from({ length: 7 }, (_, k) => SMALL_PRINT + k / 10);
+
+/**
+ * A looped fold-and-unfold arrow's return as a page printing its picture at
+ * `print` of the frame draws it (`unfoldReturnCubic`, at that page's ink),
+ * from its turn to its head's tip — beside its loop where it is drawn so
+ * (`tightReturn`). Null for any other arrow.
+ */
+function loopReturn(mark: KnownDiagramAnnotation, print: number): Polyline | null {
+  if (mark.kind !== 'fold-unfold-arrow' || mark.hook !== true || mark.path) return null;
+  const back = unfoldReturnCubic(
+    svg(mark.from),
+    svg(mark.to),
+    hookSideOf(mark.bend),
+    INK_UNITS / print,
+    mark.tightReturn === true
+  );
+  return back && cubicPoints(back);
 }
 
 /** A fold-and-unfold arrow rule 12 keeps its return clear for: its mark, and its fold as {@link StepUnfold} gives it. */

@@ -3103,16 +3103,18 @@ export function hookedLook(
 }
 
 /**
- * How an arrow of `kind` is drawn hooked: a valley fold's loop at its tail —
- * a fold-and-unfold arrow's too, from a tip folded straight across — and a
+ * How an arrow of `kind` is drawn hooked: a valley fold's loop at its tail; a
+ * fold-and-unfold arrow's own loop over the tip it starts on, folded straight
+ * across, which its return comes back up beside (`unfoldLoopCubic`); and a
  * mountain fold's U round the edge of the paper that goes behind. Null for
  * every other kind, which is never hooked. A switch, so a new kind has to say.
  */
 export function hookLookOf(kind: DiagramAnnotationKind): HookLook | null {
   switch (kind) {
     case 'valley-arrow':
-    case 'fold-unfold-arrow':
       return 'loop';
+    case 'fold-unfold-arrow':
+      return 'unfold';
     case 'mountain-arrow':
       return 'edge';
     case 'pleat-arrow':

@@ -24,8 +24,8 @@ import { foldStepPicture } from './foldStepPicture';
 
 /**
  * Fold-and-unfold arrows drawn from the real engine's pictures of precreases
- * of the square: a corner precreased along the middle of its angle loops as a
- * valley arrow does, its return coming back up beside the loop; a corner
+ * of the square: a corner precreased along the middle of its angle loops over
+ * its tip with its own loop, its return coming back up beside it; a corner
  * precreased onto a crease already made turns 1.5 mm short of that crease; and
  * two precreases mirrored across the diagonal, which would share the corner
  * they move, run each in its own half. Skipped when the bridge has not been
@@ -141,7 +141,7 @@ const CORNER_ONTO_THE_MIDDLE_LINE: readonly [Pair, Pair] = [
 ];
 
 describe.skipIf(!available)('fold-and-unfold arrows, from the real engine', () => {
-  it('loops a corner precreased along the middle of its angle as a valley arrow does, its return back up beside the loop', async () => {
+  it('loops a corner precreased along the middle of its angle over its tip, its return back up beside the loop', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
     const arrows = unfoldArrowsOf(calls.scene(sheet), [
@@ -159,8 +159,8 @@ describe.skipIf(!available)('fold-and-unfold arrows, from the real engine', () =
     ]);
     expect(arrows).toHaveLength(1);
     const [arrow] = arrows;
-    // A loop over the tip: from the corner itself to where the fold lands it.
-    expect(arrow!.hook).toBe('tip');
+    // Hooked with its kind's own loop over the tip (round 7): from the corner itself to where the fold lands it.
+    expect(arrow!.hook).toBe(true);
     expect(apart(arrow!.from, onSquare(1, 0))).toBeLessThan(1e-6);
     expect(apart(arrow!.to, onSquare(0.6, 0.4))).toBeLessThan(1e-6);
 
@@ -169,7 +169,7 @@ describe.skipIf(!available)('fold-and-unfold arrows, from the real engine', () =
     if (compiled?.kind !== 'mark' || compiled.primitive.kind !== 'path-arrow')
       throw new Error(`not a path arrow: ${JSON.stringify(compiled)}`);
     const primitive = compiled.primitive;
-    expect(primitive.hook?.look).toBe('tip');
+    expect(primitive.hook?.look).toBe('unfold');
     expect(pathArrowFromTail(primitive)).toBe(true);
     const project = createOverlayProjector({ origin: [0, 0], ex: [1, 0], ey: [0, -1] }, INK_UNITS);
     const loop = pathArrowPath(primitive, project);
@@ -191,16 +191,27 @@ describe.skipIf(!available)('fold-and-unfold arrows, from the real engine', () =
       Math.abs(dot(minus(p, tail), left)) > Math.abs(dot(minus(most, tail), left)) ? p : most
     );
     const out: Pair = dot(minus(widest, tail), left) > 0 ? left : [-left[0], -left[1]];
-    const loopOut = Math.max(...firstQuarter.map((p) => dot(minus(p, tail), out)));
-    const top = Math.min(0, ...loopPoints.map((p) => dot(minus(p, tail), along)));
-    // It ends 0.4 mm above the loop's top and 3 mm past the loop's outer side, pointing straight back along the arrow.
+    // Its head's tip ends beside the tail, 5.6 mm out on the loop's side and 1.8 mm back past it, as diagrams end it
+    // (round 7) — the arrow is longer than 13 mm — and no stretch of it comes back round farther than that.
+    expect(length).toBeGreaterThan(mm(13));
     const end = minus(back[3], tail);
-    expect(Math.abs(dot(end, along) - (top - mm(0.4)))).toBeLessThan(mm(0.05));
-    expect(Math.abs(dot(end, out) - (loopOut + mm(3)))).toBeLessThan(mm(0.05));
-    const arrives = minus(back[3], back[2]);
-    expect(dot(arrives, along) / Math.hypot(...arrives)).toBeCloseTo(-1, 9);
-    // On the loop's outer side all the way, and never back over the loop.
+    expect(dot(end, out)).toBeCloseTo(mm(5.6), 9);
+    expect(dot(end, along)).toBeCloseTo(-mm(1.8), 9);
     const returnPoints = cubicPoints(back, 64);
+    for (const p of returnPoints)
+      expect(dot(minus(p, tail), along)).toBeGreaterThan(-mm(1.8) - 1e-9);
+    // Bowed out away from the arrow 0.11 of its chord, its head coming in pointing back along the arrow.
+    const chord = minus(back[3], back[0]);
+    const span = Math.hypot(...chord);
+    const away: Pair = [chord[1] / span, -chord[0] / span];
+    const outward: Pair = dot(away, out) > 0 ? away : [-away[0], -away[1]];
+    const bow = Math.max(...returnPoints.map((p) => dot(minus(p, back[0]), outward)));
+    expect(bow / span).toBeCloseTo(0.11, 2);
+    const arrives = minus(back[3], back[2]);
+    expect(dot(arrives, along) / Math.hypot(...arrives)).toBeLessThan(
+      -Math.cos((20 * Math.PI) / 180)
+    );
+    // On the loop's outer side all the way, and never back over the loop.
     for (const p of returnPoints.slice(1)) expect(dot(minus(p, tail), out)).toBeGreaterThan(0);
     for (const [i, p] of returnPoints.slice(1).entries()) {
       for (const [j, q] of loopPoints.slice(1).entries())

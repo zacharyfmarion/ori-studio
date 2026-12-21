@@ -2766,6 +2766,50 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a fold-and-unfold arrow whose return is drawn beside it', () => {
+    const ends = { from: [0.12, 0.3], to: [0.12, 0.7] };
+    const tight = {
+      id: 't-1',
+      kind: 'fold-unfold-arrow',
+      ...ends,
+      bend: -0.134,
+      tightReturn: true,
+    };
+
+    it('round-trips', () => {
+      const read = withAnnotations([tight]);
+      expect(read).toEqual([tight]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual([tight]);
+    });
+
+    it('stays unsaid on an arrow saved before it, so its return draws as it did', () => {
+      const before = { id: 't-2', kind: 'fold-unfold-arrow', ...ends, bend: -0.134 };
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations([before]) },
+        stepsIn(document)[1]!,
+      ];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'tightReturn')).toBe(false);
+      // Said no: the same as unsaid.
+      expect(withAnnotations([{ ...before, tightReturn: false }])).toEqual([before]);
+    });
+
+    it('carries one on another kind as a newer build writes it', () => {
+      const newer = [{ id: 't-3', kind: 'valley-arrow', ...ends, bend: 0.134, tightReturn: true }];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose choice is not a yes or a no', () => {
+      expect(withAnnotations([{ ...tight, tightReturn: 'yes' }])).toEqual([]);
+    });
+  });
+
   describe('a hooked fold arrow', () => {
     const ends = { from: [0.2, 0.5], to: [0.6, 0.45] };
     const hooked = [

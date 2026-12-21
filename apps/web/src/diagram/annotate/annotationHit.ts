@@ -327,7 +327,8 @@ function arcArrowDrawn(
     const tip = landedTip(outgoing, marks, circleRadius(ink));
     return { strokes: [outgoing], head: headOn(outgoing, tip, out) };
   }
-  const back = out && returnStroke(out, returnOffset(chord, ink, constant));
+  const tight = annotation.tightReturn === true;
+  const back = out && returnStroke(out, returnOffset(chord, ink, constant), tight);
   if (!back) return { strokes: [outgoing], head: headOn(outgoing, to, out) };
   const returning = arcPolyline(back).map(down);
   return {

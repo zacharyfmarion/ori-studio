@@ -143,7 +143,13 @@ export function markReach(
   };
   switch (primitive.kind) {
     case 'fold-arrow': {
-      const arrow = foldArrowDrawn(primitive.out, project, marks, primitive.constantHead === true);
+      const arrow = foldArrowDrawn(
+        primitive.out,
+        project,
+        marks,
+        primitive.constantHead === true,
+        primitive.tightReturn === true
+      );
       if (!arrow) break;
       const left: ArcArrowReach | null =
         primitive.behindLook === 'hidden' && primitive.hidden?.length

@@ -603,6 +603,8 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
               ...(shape.standsOn ? { stand: hookStand(shape.standsOn, up) } : {}),
             },
             ...constantHeadOf(annotation),
+            // Only when set: a loop laid before it draws its return as it did.
+            ...(annotation.tightReturn === true ? { tightReturn: true } : {}),
           },
         };
       }
@@ -612,7 +614,13 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
         kind: 'mark',
         primitive:
           annotation.kind === 'fold-unfold-arrow'
-            ? { kind: 'fold-arrow', out, ...constantHeadOf(annotation) }
+            ? {
+                kind: 'fold-arrow',
+                out,
+                ...constantHeadOf(annotation),
+                // Only when set: a return laid before it draws as it did.
+                ...(annotation.tightReturn === true ? { tightReturn: true } : {}),
+              }
             : {
                 kind: 'one-way-arrow',
                 out,

@@ -847,7 +847,8 @@ function diagramPrimitiveShape(
         primitive.out,
         project,
         context.marks,
-        primitive.constantHead === true
+        primitive.constantHead === true,
+        primitive.tightReturn === true
       );
       if (!arrow) return null;
       // Behind a flap with its stretches there left out (Behind: Hidden).
