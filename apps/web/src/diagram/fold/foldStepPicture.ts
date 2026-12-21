@@ -61,7 +61,8 @@ import {
   type PictureFrame,
   type PicturePoint,
 } from '../annotate/annotationModel';
-import { mmInPictureUnits } from '../annotate/canvasInk';
+import { ANNOTATION_INK_MM, mmInPictureUnits } from '../annotate/canvasInk';
+import { DIAGRAM_ARROWHEAD_INK } from '../../lib/stepDiagram/diagramInk';
 import { flatScenePicture, storeScene, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import {
@@ -957,6 +958,60 @@ export function offTheTurn(
 }
 
 /**
+ * The share of the 50 mm frame a picture is taken to print at when a fold's
+ * travel is measured against {@link TINY_TRAVEL}: 1, the frame the canvas and
+ * a step file draw it at, or `SMALLEST_PRINTED_PICTURE`, a third of it.
+ * Prototype (round 4, tiny folds).
+ */
+const TRAVEL_PRINTED_AT: number = 1;
+
+/**
+ * Prototype (round 4, tiny folds), the owner on a fold of a tiny point: "if
+ * the distance that the paper would move is smaller than maybe 1.5x the
+ * length of the arrowhead, the arrow should be ommitted altogether". How far,
+ * in picture units, the paper a fold moves must travel for its arrow to be
+ * drawn: 1.5 of a fold arrow's head, which prints 2.8 mm long at any size
+ * (`DIAGRAM_ARROWHEAD_INK`, `constantHead`) — 4.2 mm — on the picture as it
+ * prints at {@link TRAVEL_PRINTED_AT} of the frame.
+ */
+const TINY_TRAVEL =
+  mmInPictureUnits(1.5 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM) / TRAVEL_PRINTED_AT;
+
+/**
+ * How far, in picture units, an arrow's paper travels: the farthest the fold
+ * carries any of the paper it moves (`FoldStepAction.travel`), and at least
+ * as far as the arrow's own ends — the engine's grip's and the one drawn —
+ * lie apart, each a point the fold carries.
+ */
+function arrowTravel(
+  action: FoldStepAction,
+  held: { at: Point; image: Point },
+  drawn: { from: PicturePoint; to: PicturePoint },
+  toPicture: StepPlace['toPicture']
+): number {
+  const far = action.travel
+    ? distance(toPicture(action.travel.at), toPicture(action.travel.image))
+    : 0;
+  return Math.max(
+    far,
+    distance(toPicture(held.at), toPicture(held.image)),
+    distance(drawn.from, drawn.to)
+  );
+}
+
+/**
+ * Prototype measurement hook: where a page has set `__r4TinyTravel` to an
+ * array, each fold arrow's travel is pushed onto it with the Fold step it is
+ * drawn for (`__r4Step`, set around the capture), so a corpus run can list
+ * them. Nothing happens anywhere else.
+ */
+function recordTravel(record: Record<string, unknown>): void {
+  const page = globalThis as { __r4TinyTravel?: unknown[]; __r4Step?: string };
+  if (!Array.isArray(page.__r4TinyTravel) || page.__r4Step === undefined) return;
+  page.__r4TinyTravel.push({ step: page.__r4Step, ...record });
+}
+
+/**
  * One action's marks, and what its fold arrows' looks are decided by, each
  * by where its mark is among them: its fold's line — the stretches of it the
  * moving paper is creased along that the viewer sees, a stretch under a
@@ -1085,6 +1140,19 @@ function actionMarks(
     const drawn = tucked
       ? createAnnotation(kind, tucked.at, tucked.image, frame, newId)
       : mark(kind, at, image);
+    // Prototype (round 4): a fold whose paper hardly moves has no arrow, its line saying the fold alone. One whose
+    // line the viewer does not see keeps its arrow, so the fold is not left unmarked.
+    const travel = arrowTravel(action, held, drawn, toPicture);
+    const tiny = travel < TINY_TRAVEL && lines.length > 0;
+    recordTravel({
+      kind,
+      travelMm: travel / mmInPictureUnits(1),
+      lines: lines.length,
+      leftOut: tiny,
+      tail: drawn.from,
+      head: drawn.to,
+    });
+    if (tiny) continue;
     // The paired Axiom 6 arrows, and a rabbit ear's two, bow apart so each can be followed on its own.
     const other = grips[1 - index];
     const arrow = other

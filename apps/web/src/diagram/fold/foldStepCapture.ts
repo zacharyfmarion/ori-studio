@@ -59,7 +59,7 @@ import { storedFoldStepSource } from '../document/diagramFile';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
 import { foldStepMarkAction } from './foldStepMarkPlan';
-import { foldStepPicture, type FoldStepPictureInput } from './foldStepPicture';
+import { foldStepPicture as foldStepPictureOf, type FoldStepPictureInput } from './foldStepPicture';
 import { foldStateHomeView, foldStateSeenFromAbove, type FoldStateView } from './foldStep3dCamera';
 import { foldStep3dPicture, foldStepRenderFor } from './foldStep3dPicture';
 import { foldRepeatCallout, foldRepeatCalloutOnCreases } from './foldRepeatCallout';
@@ -387,6 +387,17 @@ export async function captureFoldStep(
         foldShownSpread(session.store.getState().sequence, request.sequence, request),
     });
     let render = asked;
+    // Prototype measurement hook (round 4, tiny folds): the Fold step each picture's arrows are drawn for, said only
+    // while that picture is drawn, which is synchronous (`foldStepPicture.ts`, `recordTravel`).
+    const foldStepPicture: typeof foldStepPictureOf = (...args) => {
+      const page = globalThis as { __r4Step?: string };
+      page.__r4Step = request.step;
+      try {
+        return foldStepPictureOf(...args);
+      } finally {
+        delete page.__r4Step;
+      }
+    };
     let picture: ReturnType<typeof foldStepPicture>;
     const shownFlat = flatSceneOf(input.shown);
     if (asked.mode === 'folded-3d') {
