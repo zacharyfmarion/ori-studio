@@ -273,18 +273,22 @@
  *    the least move, in steps of 0.25 mm, that clears it: slid along its fold
  *    line either way by up to 4 mm, its turn as far from the line it lands on
  *    and still beside it, or shortened from its tail by up to a quarter of the
- *    arrow. Never its tail off the paper or nearer an edge, nor nearer a
- *    crease or a fold line where it is within 1.5 mm of one (rule 1 kept it
- *    off), its turn onto the paper or off it, its return along an edge, nor
- *    the arrow too short to draw; nor, as rule 9 moves no arc, a stretch of
- *    its arc or its return along a line no stretch of them lay along before;
- *    nor more return heads
- *    within 1 mm of another arrow, on the frame or a small page, than there
- *    were. Kept clear on the frame alone, never its head on the small page
- *    nearer the lines unless clear there. A return that runs along an edge —
- *    within 2 mm of it and 10° of its way, for more than 3 mm — goes on the
- *    arrow's other side where none of its set runs along one there, nor lays
- *    a stroke along a line, and their heads are clear there. A mirrored pair
+ *    arrow, the tail taken toward the head — along a crease or fold line it
+ *    lies within 1.5 mm of that runs within 10° of the arrow, so a tail rule 1
+ *    moved off that line goes on in no nearer it (round 6b). Never its tail
+ *    off the paper or nearer an edge, nor nearer a crease or a fold line where
+ *    it is within 1.5 mm of one (rule 1 kept it off), its turn onto the paper
+ *    or off it, its return along an edge, nor the arrow too short to draw;
+ *    nor a segment precrease's arrow off the segment it crosses (rule 2,
+ *    round 6b); nor, as rule 9 moves no arc, a stretch of its arc or its
+ *    return along a line no stretch of them lay along before; nor more return
+ *    heads within 1 mm of another arrow, on the frame or a small page, than
+ *    there were. Kept clear on the frame alone, never its head on the small
+ *    page nearer the lines unless clear there. A return that runs along an
+ *    edge — within 2 mm of it and 10° of its way, for more than 3 mm — goes on
+ *    the arrow's other side where none of its set runs along one there, nor
+ *    lays a stroke along a line, and their heads are clear there, and a
+ *    segment precrease's arrow still crosses its segment. A mirrored pair
  *    and a turn of three or more move as one, each its own way about its bow,
  *    so they stay mirror images or turned copies. One nothing clears stays.
  *    Not a looped arrow, which keeps its loop on its tip.
@@ -3865,6 +3869,12 @@ export interface StepUnfold {
   id: string;
   line: readonly [PicturePoint, PicturePoint];
   lands: readonly [PicturePoint, PicturePoint] | null;
+  /**
+   * For a precrease that creases a segment of its line, that segment
+   * (`StepFoldArrow.creased`): rule 12 turns no arrow off the side where it
+   * crosses it (rule 2).
+   */
+  creased?: readonly [PicturePoint, PicturePoint];
 }
 
 /**
@@ -4086,13 +4096,15 @@ function returnMoves(shortest: number): ReturnMove[] {
 
 /**
  * A fold-and-unfold arrow moved by `move` (rule 12), its shape kept: shorter
- * from its tail, its turn where it was, by up to a quarter of the arrow; or
- * slid whole along its fold line, as any point along it folds onto the line
- * it lands on as far from it. Null where the move is not one it may make: its
- * tail off the paper, nearer an edge than it was, or nearer one of `creases`
- * than it was where that is under {@link TAIL_CLEARANCE} — back onto a line
- * rule 1 kept it off — its turn onto the paper or off it, or slid nearer the
- * line it lands on or farther, or off its ends.
+ * from its tail, its turn where it was, by up to a quarter of the arrow, the
+ * tail taken toward the head ({@link shortenedWay}); or slid whole along its
+ * fold line, as any point along it folds onto the line it lands on as far
+ * from it. Null where the move is not one it may make: its tail off the
+ * paper, nearer an edge than it was, or nearer one of `creases` than it was
+ * where that is under {@link TAIL_CLEARANCE} — back onto a line rule 1 kept
+ * it off — its turn onto the paper or off it, slid nearer the line it lands
+ * on or farther, or off its ends, or, for a segment precrease's arrow that
+ * crosses its segment, no longer crossing it (rule 2).
  */
 function movedReturn(
   mark: KnownDiagramAnnotation,
@@ -4107,12 +4119,11 @@ function movedReturn(
   const way = move.way === 'in' ? null : slideWay(mark, unfold.line, move.way);
   if (move.way === 'in' ? move.by > chord * MOST_TAIL_SET_IN + 1e-12 : !way) return null;
   const shift: PicturePoint = way ? [way[0] * move.by, way[1] * move.by] : [0, 0];
-  const from: PicturePoint = way
-    ? [mark.from[0] + shift[0], mark.from[1] + shift[1]]
-    : [
-        mark.from[0] + ((mark.to[0] - mark.from[0]) / chord) * move.by,
-        mark.from[1] + ((mark.to[1] - mark.from[1]) / chord) * move.by,
-      ];
+  const tailWay = way ?? shortenedWay(mark.from, mark.to, creases);
+  const from: PicturePoint = [
+    mark.from[0] + tailWay[0] * move.by,
+    mark.from[1] + tailWay[1] * move.by,
+  ];
   const to: PicturePoint = [mark.to[0] + shift[0], mark.to[1] + shift[1]];
   const offTheCreases = (point: PicturePoint) =>
     Math.min(nearestLine(point, creases), TAIL_CLEARANCE);
@@ -4121,8 +4132,54 @@ function movedReturn(
     clearance(from, onPaper, edges) >= clearance(mark.from, onPaper, edges) &&
     offTheCreases(from) >= offTheCreases(mark.from) - 1e-12 &&
     onPaper(to) === onPaper(mark.to) &&
-    (!way || landsAlike(mark.to, to, unfold.lands));
+    (!way || landsAlike(mark.to, to, unfold.lands)) &&
+    (!crossesSegment(mark, unfold) || crossesSegment({ ...mark, from, to }, unfold));
   return fair ? { ...mark, from, to } : null;
+}
+
+/**
+ * Whether a plain fold-and-unfold arc of a segment precrease (`unfold.creased`)
+ * crosses its line within that segment (rule 2's `creased`), which rule 12
+ * keeps.
+ */
+function crossesSegment(mark: KnownDiagramAnnotation, unfold: StepUnfold): boolean {
+  return (
+    !!unfold.creased &&
+    crossesWithin(
+      arcPoints(mark.from, mark.to, mark.bend ?? ARROW_BEND, CROSSING_STEPS),
+      unfold.creased
+    )
+  );
+}
+
+/**
+ * The way rule 12 shortens a fold-and-unfold arrow from its tail, a unit step
+ * toward its head: along its chord — or, where the tail lies within
+ * {@link TAIL_CLEARANCE} of one of `creases` that runs within
+ * {@link ALONG_A_LINE} of the chord, along the nearest such line, so a tail
+ * rule 1 moved off that line goes on in no nearer it. Along the chord, which
+ * meets the line at the head, it would come nearer at every step.
+ */
+function shortenedWay(
+  from: PicturePoint,
+  to: PicturePoint,
+  creases: readonly PictureLine[]
+): PicturePoint {
+  const chord = distance(from, to);
+  const ahead: PicturePoint = [(to[0] - from[0]) / chord, (to[1] - from[1]) / chord];
+  let way = ahead;
+  let nearest = TAIL_CLEARANCE;
+  for (const { a, b } of creases) {
+    const length = distance(a, b);
+    const near = distanceToSegment(from, a, b);
+    if (!(length > 0) || near >= nearest) continue;
+    const along: PicturePoint = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    const cos = dot(along, ahead);
+    if (Math.abs(cos) < Math.cos(ALONG_A_LINE)) continue;
+    nearest = near;
+    way = cos >= 0 ? along : [-along[0], -along[1]];
+  }
+  return way;
 }
 
 /**
@@ -4259,6 +4316,8 @@ export function clearedReturns(
     return k !== undefined && drawnReturn(out[k]!, 1) ? [{ k, unfold }] : [];
   });
   const runsAlong = ({ mark }: ReturnArrow) => returnFit(mark, [], edges)?.along === true;
+  // A segment precrease's arrow crosses its segment on the side rule 2 laid it on, which a turn would undo.
+  const crossesItsSegment = ({ mark, unfold }: ReturnArrow) => crossesSegment(mark, unfold);
   for (const set of returnSets(
     plain.map(({ k }) => out[k]!),
     mirrored
@@ -4274,7 +4333,8 @@ export function clearedReturns(
     const turns =
       laid.some(runsAlong) &&
       !turned.some(runsAlong) &&
-      !turned.some(({ mark }, n) => laysAlong(laid[n]!.mark, mark, lines));
+      !turned.some(({ mark }, n) => laysAlong(laid[n]!.mark, mark, lines)) &&
+      laid.every((each, n) => !crossesItsSegment(each) || crossesItsSegment(turned[n]!));
     const sides = turns ? [turned, laid] : [laid];
     for (const arrows of sides) {
       const placed = clearedSet(arrows, lines, keeps);

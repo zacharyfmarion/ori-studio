@@ -624,7 +624,7 @@ export function foldStepMarks(
     const turned = completedTurns(mirroredSet.marks, mirroredSet.arrows);
     const { pairs } = mirroredSet;
     const mirroredIds = pairs.map(({ ids }) => ids);
-    const unfoldsLaid = stepUnfolds(halves.marks, halves.unfolds, lands);
+    const unfoldsLaid = stepUnfolds(halves.marks, halves.unfolds, lands, halves.arrows);
     // Laid, each fold-and-unfold arrow's turn stopped short of the line it lands on and its return kept off the
     // lines, and mirrored folds' arrows kept mirror images.
     const laidAndTurned = (
@@ -784,17 +784,22 @@ function landingLines(
 
 /**
  * The step's fold-and-unfold arrows as rule 12 keeps their returns clear
- * (`foldArrowLooks.ts`): each by its mark's id, with its fold's line and the
- * line it lands on.
+ * (`foldArrowLooks.ts`): each by its mark's id, with its fold's line, the
+ * line it lands on and, for a segment precrease, the segment its arrow
+ * crosses (`creased`).
  */
 function stepUnfolds(
   marks: readonly KnownDiagramAnnotation[],
   unfolds: readonly UnfoldArrow[],
-  lands: ReadonlyMap<string, readonly [PicturePoint, PicturePoint]>
+  lands: ReadonlyMap<string, readonly [PicturePoint, PicturePoint]>,
+  arrows: readonly PlacedArrow[]
 ): StepUnfold[] {
   return unfolds.flatMap(({ index, line }) => {
     const mark = marks[index];
-    return mark ? [{ id: mark.id, line, lands: lands.get(mark.id) ?? null }] : [];
+    const creased = arrows.find((arrow) => arrow.index === index)?.creased;
+    return mark
+      ? [{ id: mark.id, line, lands: lands.get(mark.id) ?? null, ...(creased ? { creased } : {}) }]
+      : [];
   });
 }
 

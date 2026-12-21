@@ -141,9 +141,14 @@ describe.skipIf(!available)('a segment’s arrow, from the real engine', () => {
       folded(calls, sheet, segmentPrecrease(diagonal, half, [0.9, 0.1])),
     ]);
     expect(others).toHaveLength(0);
-    // From that corner, to where it lands.
-    expect(apart(arrow!.from, onSquare([1, 0]))).toBeLessThan(0.1);
-    expect(apart(arrow!.to, onSquare([0, 1]))).toBeLessThan(0.1);
+    // From that corner, to where it lands: its tail on the corner's way there, set in, and taken on in along it by
+    // rule 12 to keep its return's head, beside the tail, clear of the corner's edges — at most a quarter of the way.
+    const [corner, lands] = [onSquare([1, 0]), onSquare([0, 1])];
+    const way = apart(corner, lands);
+    const ahead = apart(corner, arrow!.from) + apart(arrow!.from, lands);
+    expect(ahead - way).toBeLessThan(1e-6);
+    expect(apart(arrow!.from, corner)).toBeLessThanOrEqual(way / 4 + 1e-9);
+    expect(apart(arrow!.to, lands)).toBeLessThan(0.1);
     const crossed = crossings(arrow!, [onSquare(half[0]), onSquare(half[1])]);
     expect(crossed).toHaveLength(1);
     expect(within(crossed[0]!)).toBe(true);

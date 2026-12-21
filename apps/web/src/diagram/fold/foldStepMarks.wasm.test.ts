@@ -508,12 +508,14 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       expect(arrow.hook).toBeUndefined();
       // Drawn from the corner's grip, not the engine's: the two arrows' lengths in the one picture as the grips',
       // but for their ends set in from the corners and edges they lie on, 3 mm at most each, and a head moved off
-      // the edges and creases it would land on, 4 mm at most.
+      // the edges and creases it would land on, 2.5 mm at most as a 30 mm page prints it — 4.17 mm at the frame
+      // (rule 11). Judged on the arc as drawn, its tail taken on in first (round 6b), the first squash's head stops a
+      // 0.25 mm step farther back than judged from its tail as set in, past the 4 mm this allowed before.
       const { tails: _tails, ...fromEngine } = placed;
       const engineArrow = arrowOf(fromEngine);
       expect(engineArrow.hook).toBeUndefined();
       const setIn = mmInPictureUnits(3);
-      const headMove = mmInPictureUnits(4);
+      const headMove = mmInPictureUnits(2.5 / 0.6);
       const [drawn, engineDrawn] = [
         apart(arrow.from, arrow.to),
         apart(engineArrow.from, engineArrow.to),

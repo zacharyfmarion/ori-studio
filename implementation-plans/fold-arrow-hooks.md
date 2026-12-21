@@ -68,6 +68,9 @@ The round sections after this one keep how each rule was built.
   (and 10, 12, 13): "the arrow would be long enough if it was just higher up
   on the model so thats just a bug in the positioning of the arrow. same wiht
   Cat · step 4".
+  - Out-of-reach corners (round 6b; built). Where the paper's farthest corner
+    lands out of reach, the arrow takes room where the paper whose landing is
+    within reach travels farthest, before it is left out: giraffe 22 is drawn.
 - **Mirrored folds draw mirror-image arrows** (built). Sides are round 1's,
   fold-and-unfold sets round 4's, and positions round 6's.
   - Two arrows that mirror take mirrored sides. The mirror breaks only to
@@ -85,6 +88,10 @@ The round sections after this one keep how each rule was built.
 - **Rabbit ears: two arrows, one per piece that turns, hooked** (round 1;
   built). Review: "i prefer the one on the right". That is four hooks, each
   loop outside its own edge, even on a bare sheet.
+  - Rabbit-ear tails (round 6b; built). A fold drawn with others in one step
+    keeps every fact its tail is set in by, so whale 3's four tails are set in
+    off the square's edge, not on it.
+  - Open: whale 3's four arcs now bow the other way round.
 - **Points a fold brings together are circled, one arrow per pair**
   (round 3; built): angel 3, "showing the circles and the two arrows, one per
   circle".
@@ -103,6 +110,11 @@ The round sections after this one keep how each rule was built.
     be offset off the corner".
   - Loops, U's and circled points still start on their edge or point by
     design.
+- **Tails off lines** (round 6b; built). A plain arc's tail within 1.5 mm of
+  a crease or a fold line moves off it, along its way in or sideways, to the
+  nearest spot 1.5 mm clear within 3 mm, else 0.75 mm clear, else it stays:
+  heart-card-2 8's tail 1.5 mm off the middle crease, sitting crane 2's and
+  angel 1's 0.8 mm off the line they started on.
 - **Heads stay off edges** (round 4; built, agreed): about 1.5 mm.
   - Sparrow 12: "the arrowhead is also really close to the edge which makes
     it read not as well".
@@ -110,6 +122,21 @@ The round sections after this one keep how each rule was built.
     better".
   - Rabbit 2.
   - Of the two clearances shown, review said "either looks good".
+  - Every kind (round 6b; built). Every head — valley, mountain, reverse,
+    squash and unfold arrows, and a fold-and-unfold arrow's return head
+    beside its tail — keeps 1.5 mm clear of every edge, crease and fold line
+    at the 50 mm frame, and 0.5 mm as a 30 mm page prints it where a move
+    allows (rules 11 and 12), judged on the arrow as every other rule has
+    moved it. Now off their lines: sparrow 8, giraffe 10, panda 1 and 2,
+    5-petal-lily 3, lazy-susan 10 and 11, rose 5, sitting crane 2.
+  - Open: sitting crane 7's return heads are clear at the frame but 0.34 mm
+    from the edge at its 29.6 mm print; celebration-crane 18's head left the
+    mountain line but touches the thin crease beside it; vase 2 is
+    unchanged; fox 6 and skull-advanced 35 read worse at their own small
+    prints (21 and 23 mm). Where the bow cap returns an arc to an arc's own
+    bow inside the model (bird 18 and 19, crow 16, lion 13, sitting crane 14,
+    shark 13, traditional-frog 29), its head lands in a narrow tip no move
+    clears, and stays there.
 - **An arrow never lies along a line already drawn** (rounds 4–6; built).
   - An arc whose two ends lie within 1.5 mm of one crease or edge, running
     within 10° of it, slides 1.5 mm off that line, toward the side it bows to.
@@ -121,9 +148,19 @@ The round sections after this one keep how each rule was built.
     reference diagram)".
   - Round 6: a move may not put an end on another line or against an edge
     (heart-card-2 11, seen in round 5).
+  - Slides never left on a line (round 6b; built). An arc on a line tries
+    slides of 1.5, 2, 2.5 and 3 mm, each way, and takes the first that leaves
+    its tail and head 1.5 mm clear of every other line, no stretch along one;
+    failing that, the one whose ends lie farthest from the lines, at least
+    0.5 mm. A line a move only slides an end along does not count.
+    Heart-card-2 16 and snowflake 61 now slide off their creases (1.5 and
+    3 mm).
   - Open: bird 18 stays on its line. Its tail is in a narrow tip, and its
     published diagram's arrow also runs along that line. The build draws it
-    on its line, bowed 0.24 off the edge (rule 10), its tail 1 mm farther in.
+    on its line at an arc's own bow, 0.134 (rule 10 finds no raise that
+    clears the edge without crossing the outline more), its tail 0.8 mm off
+    the middle crease, its head on the narrow tip, where no move of 2.5 mm
+    clears it.
 - **Small arrows are left out** (rounds 4–5; built). An arrow whose own drawn
   path is under 1.5 × the arrowhead (4.22 mm) is not drawn.
   - Panda 9: "if the distance that the paper would move is smaller than maybe
@@ -135,6 +172,11 @@ The round sections after this one keep how each rule was built.
     the whole path of the arrow is smaller than 1.5x of the arrow head".
   - Placement comes first (see "Room before removal"). Mirror-image arrows
     are therefore kept or left out together.
+  - Set-ins never drop an arrow (round 6b; built). An arrow its set-in would
+    take under 4.22 mm is laid again with its tail set in only as deep as
+    keeps it 4.22 mm, and is then kept off the lines: sparrow 14 is drawn.
+    Not a fold small where the engine grips it: chicken 16, giraffe 25 and
+    squirrel 22 are still left out, as round 5's test left them.
 
 **Valley arrows**
 
@@ -170,10 +212,10 @@ The round sections after this one keep how each rule was built.
 - **A short tip loop becomes a plain arc** (round 6; built). A tip loop under
   15 mm is drawn as a plain mountain arc from the tip to where it lands.
   Whale 9: "M1: plain arc" (round 4: "the loop just looks bad here").
-  - Open: the same threshold also catches heart-envelope 20 and snail 33–34.
-    Review has not looked at those two on their own. The build draws them as
-    plain arcs too: tucks, small on their pictures, which read worse than
-    their loops did.
+  - Tucks keep their loop (round 6b; built). A tuck keeps its loop over its
+    tip however near the tip lands; only a fold that tucks nothing becomes a
+    plain arc. The build draws heart-envelope 20 and snail 33–34 as loops
+    again, their heads in their pockets.
 - **A head tucks only under the paper it goes behind** (round 4; built,
   agreed). Cat 37: "we should take into account what we are
   mountain folding behind and in front of". There the flap tucks in front of
@@ -215,6 +257,13 @@ The round sections after this one keep how each rule was built.
   - Round 6, pig 35: "allow for some increased bend to let the arc clear the
     model, but cap it so its not extreme". Ditto 23 hugs an edge the same
     way.
+  - The bow cap (round 6b; built). A plain arc that runs along an edge is
+    raised only through the same steps, 0.144 to the cap 0.25, to a bow that
+    runs along no edge and crosses the paper's outline no more often than
+    its own; failing that it bows the other way where the side rules allow;
+    failing both it keeps its bow over the edge. Bat 4 and sunglasses 1 drop
+    from 0.36 to 0.134, dog 3 from 0.30 to 0.174, angel 6 from 0.24 to
+    0.134.
 - **No arrow where it lies wholly on the model** (round 4; built). Lion 7:
   "if the entirety of the arrow is inside of the model (like the flap would
   be entirely encased as it is inside reversing), then lets just omit the
@@ -246,12 +295,22 @@ The round sections after this one keep how each rule was built.
   long enough UNLESS one side is off the model and the other side is on the
   model, in which case only extendo nthe side that is off the model. Crow ·
   step 18 is confusing because it does not do this".
-  - Open: crow 18 and pig 35. The build runs each past its end on blank page
-    only as far as the arrow there leaves room (1.5 and 2 mm), and the rest
-    past the end on the model.
+  - Built (round 6b): crow 18 and pig 35 now run on past their end on blank
+    page only, across their own reverse fold's arc.
+  - The run-on crosses its own arrow (round 6b; built). A line's own fold's
+    arrows no longer stop its run-on, nor do the step number's corner and the
+    caption's band; the run keeps 1.5 mm from every arrowhead as the page
+    draws it, its own fold's too. A line whose ends have less room together
+    than it needs runs on as far as they go: kissing-lips 16's mirrored pair
+    now shows two whole cycles. A line whose arrow is left out runs on as any
+    line: giraffe 25's runs on equally past both ends.
 - **A precreased segment's line is dotted across the rest of the sheet**
   (round 4; built, agreed). Panda 2: "if its a segment that is
   precreased, the rest of the line as it crosses the sheet should be dotted".
+  - Segment precreases cross their segment (round 6b; built). A precrease
+    that creases a fifth of its line or more creases a segment, and its arrow
+    crosses the line within that segment, on the side whose drawn path does:
+    panda 2's arrow bows up across the creased upper half.
 
 **Behind and dotted**
 
@@ -1189,6 +1248,151 @@ Sizes are at the 50 mm frame.
     where they were, 72 moved their heads, 23 changed their bend and 12
     their bow.
 
+### Round 6b: what the check of round 6 found
+
+An independent check of round 6's build compared every example step named
+above with its rule, round 3's pictures and, where one is kept, the
+published picture. It found 11 named steps against a rule, 4 regressions in
+a sample of 40 changed steps, and rule 10's raised bows reading worse. Five
+branches fixed them, each drawn over all 112 designs against
+`claude/arrow-r6-final` — `claude/arrow-r6b-ends`, `-place`, `-arcs`,
+`-heads` and `-lines` — then merged here in that order
+(`claude/arrow-r6b-final`). Where a rule below disagrees with one above,
+this one holds. Sizes are at the 50 mm frame.
+
+- **Heads on edges and lines.** Rose 5, giraffe 10, sitting crane 2 and 7,
+  sparrow 8, panda 1 and 2, 5-petal-lily 3, lazy-susan 10 and 11, and
+  celebration-crane 18, whose slid arc put its head on the mountain line.
+  - Cause: rule 11 kept a head clear only as the frame draws it, so a head,
+    which prints one size on every page, covered lines on a small picture;
+    it did not count the fold line an arrow lands on; and nothing kept a
+    fold-and-unfold arrow's return head, drawn beside its tail, off the
+    lines.
+  - As built (heads; rules 11, 12 and 2): see "Heads stay off edges" above.
+    Rule 11 keeps every head 1.5 mm clear of every edge, crease and fold
+    line on the frame and, where a move allows, 0.5 mm as a 30 mm page
+    prints it, counting a fold line its arrow meets within 1.5 mm of its
+    tip; the least move in 0.25 mm steps, at most 2.5 mm (back along an
+    arrow that comes from off the paper, up to 4 mm and a quarter of it).
+    Rule 12 keeps a return head clear the same way, the whole arrow slid
+    along its fold line up to 4 mm or shortened from its tail by up to a
+    quarter, its bow and its turn kept; a return that runs along an edge
+    goes on the arrow's other side. Rule 2 scores a fold-and-unfold arrow's
+    side by where its return head lands, after `creased`.
+  - Measured over the corpus, heads within 0.05 mm of an edge: 572 on BASE,
+    326 on the heads branch, 346 merged; of any line 894, 618 and 661.
+- **Raised bows swing off the model.** Bat 4 and sunglasses 1 at 0.36, cup
+  4, dog 3 and elephant 3 at 0.30, angel 6 at 0.24 under its flap's edge.
+  - Cause: rule 10 raised a bow until the arc ran along no edge, with no
+    cap, so an arc hugging one edge swung out to hug another.
+  - As built (arcs, rule 10): see "The bow cap" above — 0.144 to 0.25 on its
+    own side, judged from the tail as rule 1 draws it, else the other way,
+    else 0.134.
+- **Slides and tails left on lines.** Heart-card-2 8, whose tail sat on the
+  centre crease; heart-card-2 16 and snowflake 61, slid 1.5 mm and still on
+  a line.
+  - Cause: rule 9 tried only 1.5 mm and kept a slide that left an end on
+    another line, and rule 1 took tails off edges only.
+  - As built (arcs, rules 9 and 1): see "Slides never left on a line" and
+    "Tails off lines" above — slides of 1.5, 2, 2.5 and 3 mm; tails 1.5 mm
+    off creases and fold lines within 3 mm, else 0.75 mm, else where they
+    are.
+- **Tucks drawn as arcs** (heart-envelope 20, snail 33–34). Cause: round
+  6's short-tip-loop rule did not tell a tuck from a fold that tucks
+  nothing. As built (ends): see "Tucks keep their loop" above.
+- **Rabbit-ear tails on the edge** (whale 3). Cause: a run of folds drawn
+  as one step kept the first fold's tail facts only, so the later folds'
+  tails, with no way in, were not set in. As built (ends): a run carries
+  every tail fact — its edge and way in, its corner, its roomier place.
+- **A set-in dropped an arrow** (sparrow 14). Cause: the set-in and going
+  on in took a 4.3 mm arrow under 4.22 mm, and the small-arrow test then
+  left it out. As built (ends): see "Set-ins never drop an arrow" above.
+- **A segment precrease's arrow over the dotted rest** (panda 2). Cause:
+  the corner that travels farthest was taken whatever the stretch it
+  crosses, and rule 2 chose its side without the segment. As built (place):
+  see "Segment precreases cross their segment" above; 38 arrows in 32
+  steps moved on the place branch.
+- **Out-of-reach corners** (giraffe 22). Cause: room before removal looked
+  only where the paper travels farthest, which here lands out of reach. As
+  built (place): see "Out-of-reach corners" above.
+- **Run-ons short of their own arrow** (crow 18, pig 35; kissing-lips 16's
+  two short lines read as solid strokes). Cause: a line's room stopped 1 mm
+  short of its own fold's arrow and of the number's corner and the
+  caption's band, and a line whose rooms fell short was drawn between its
+  ends. As built (lines): see "The run-on crosses its own arrow" above; on
+  the lines branch 68 lines in 54 steps changed, and short lines that show
+  two cycles rose from 153 to 166 of 195.
+- **Where the rules meet, as built in the merge.**
+  - The order in `laidFoldArrows` is now: rule 9's slides and rule 10's
+    bows, both judged from the tail as rule 1 will draw it; the heads that
+    meet; every plain arc's tail, on in clear of the edges and then off the
+    creases (`keptClear`), each no deeper than keeps a kept-drawn arrow
+    4.22 mm long (`keepsItDrawn`); and last rule 11, so a head is judged on
+    the arc from its tail as drawn. Round 6 ran rule 11 before the tail.
+    Rule 2's head term reads the return head from the tail as rule 1 will
+    draw it (`plainUnfoldOn`).
+  - Rule 12 runs after `turnsShort`. It never brings a tail rule 1 moved
+    back within 1.5 mm of a crease or fold line it was farther from, and it
+    shortens an arrow along the crease or fold line its tail lies within
+    1.5 mm of, where that runs within 10° of the arrow (`shortenedWay`), so
+    the tail goes on in no nearer it. It never turns a segment precrease's
+    arrow, nor moves it, off the segment it crosses.
+  - The run-on is read last, round the heads as finally placed
+    (`withLinesRunOn`), and the small-arrow test follows every placement.
+  - Two problems the merge itself made, and their causes: with only the
+    guard, a tail rule 1 had moved 0.8 mm beside a line along its arrow
+    could not be shortened, as the chord leans toward that line, and 67
+    steps lost their return heads' clearance (most designs' first
+    fold-and-unfold steps; sitting crane 2, angel 1) — hence
+    `shortenedWay`. With that, rule 12 found a clearing move on the turned
+    side of panda 2 and bookmark 2 and turned them off their segments —
+    hence the segment guard.
+  - Two tests pinned what the order changes: a squash's head, moved by
+    rule 11 after the tail goes on in, lies 39.98 mm from where it was
+    bounded at 40.00 (`foldStepMarks.wasm.test.ts`); a corner's
+    fold-and-unfold arrow is shortened along the corner's way
+    (`foldSegmentArrows.wasm.test.ts`). `foldArrowRulesMeet.test.ts` pins
+    where the rules meet, on pictures built in the test.
+- **Measured: the merge against each branch**, drawn over all 112 designs
+  (2196 steps, 2625 arrows).
+  - Steps changed against BASE: ends 19, place 38, arcs 559, heads 405,
+    lines 214; merged 946, of which 869 in their marks and the rest only in
+    their picture's scale.
+  - Of the 743 steps one branch changed, 601 are as that branch drew them.
+    88 differ only in scale: a page sizes its pictures to the mark that
+    reaches farthest, and rule 12 shortens one on another step of the page
+    (seven designs). 54 differ in their marks: 20 of the heads branch's, 33
+    of the arcs branch's, 1 of the lines branch's — rule 11 judged after
+    the tail (heads moved up to 2.5 mm), rule 12's guard (six as BASE), the
+    run-on read round the merged arrows (chicken 4, dove 4 and 8,
+    dragon-advanced 20, panda 17, 22 and 23), and twelve first
+    fold-and-unfold steps that rule 2's head term lays on the other side,
+    their tails 0.8 mm off the line the other way. Not explained: vase 26's
+    tail, 1.2 mm off its crease where the arcs branch takes it 1.5 mm.
+  - Of the 1220 steps no branch changed, 1172 are as BASE. 47 differ by
+    rule 11 judged after the tail; panda 10 draws an arrow only the merge
+    draws, 3.91 mm across, its head on a line.
+  - Of the 233 steps two or more branches changed, every named example and
+    16 more were looked at; each branch's rule shows in each.
+  - 18 steps draw arrows BASE left out (sparrow 14, giraffe 22, and arrows
+    a set-in no longer drops); heart-envelope 19 leaves its pair out: rule
+    11, judged after the tail, has only its fold line to move the heads
+    onto.
+- **Open.**
+  - The bow cap and the heads: where rule 10 returns an arc to its own bow
+    inside the model, its head lands in a narrow tip no 2.5 mm move clears
+    (bird 18 and 19, crow 16, lion 13, sitting crane 14, shark 13,
+    traditional-frog 29).
+  - Heart-envelope 19's pair left out, and panda 10's arrow drawn with its
+    head on a line: is a cramped arrow better than none?
+  - 5-petal-lily 14: its segment's short arrow lands on a line on either
+    side — on the corner's edge as the place branch drew it, on the end of
+    the segment merged.
+  - Sitting crane 7 at its 29.6 mm print, celebration-crane 18's thin
+    crease, vase 2, fox 6 and skull-advanced 35 at their small prints;
+    whale 3's arcs bowing the other way; kissing-lips 16's dash phase;
+    leviathan 20 and styracosaurus 30.
+
 ## Affected Areas
 
 - `apps/web/src/lib/stepDiagram/` — the curves; the painter
@@ -1269,3 +1473,15 @@ Round 6:
 - [x] Merge the four round-6 branches, each rule checked over the corpus against its own branch
 - [x] Before/after pictures of every example in "The rules, every round"
 - [ ] Lint, typecheck, unit tests, i18n check; browser check; `npm run diagram-corpus`
+
+Round 6b:
+
+- [x] Every head off the lines on the frame and a 30 mm page, return heads too (rules 11, 12, 2; `claude/arrow-r6b-heads`)
+- [x] Bows capped at 0.25; slides up to 3 mm; tails off creases (rules 10, 9, 1; `claude/arrow-r6b-arcs`)
+- [x] The run-on crosses its own arrow, keeps clear of heads as drawn, runs as far as its rooms go (`claude/arrow-r6b-lines`)
+- [x] Tucks keep their loop; a run carries every tail fact; set-ins never drop an arrow (`claude/arrow-r6b-ends`)
+- [x] Segment precreases cross their segment; room within reach (`claude/arrow-r6b-place`)
+- [x] Merge the five branches: rule 11 after the tail; rule 12 keeps rule 1's tails off their lines and a segment's arrow across it
+- [x] Each step checked over the corpus against the branch that changed it; named examples beside BASE
+- [x] Lint, typecheck, unit tests (no strings changed, so no i18n check)
+- [ ] Browser check; `npm run diagram-corpus`
