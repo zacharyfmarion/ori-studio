@@ -268,6 +268,13 @@ const SIDES: readonly Side[] = [1, -1];
 
 const mm = mmInPictureUnits;
 
+/** The arrows the pass lays; a fold-and-unfold arrow as a valley arrow is (round 4 prototype). */
+const LAID_KINDS: ReadonlySet<KnownDiagramAnnotation['kind']> = new Set([
+  'valley-arrow',
+  'mountain-arrow',
+  'fold-unfold-arrow',
+]);
+
 /** Shorter than this, a valley arrow is a plain arc: a hook's loop would be most of it (rule 1). */
 const SHORTEST_HOOK = mm(5);
 /** A circle this near an arrow's end sits on it (rule 1). */
@@ -1477,7 +1484,10 @@ export function laidFoldArrows(
     circles.some((circle) => distance(circle, point) <= ON_THE_TAIL);
   const laid: Laid[] = arrows.flatMap((arrow) => {
     const mark = marks[arrow.index];
-    if (!mark || (mark.kind !== 'valley-arrow' && mark.kind !== 'mountain-arrow')) return [];
+    if (!mark || !LAID_KINDS.has(mark.kind)) return [];
+    // Round 4 prototype: a fold-and-unfold arrow follows the valley rules — a loop from a tip folded straight
+    // across, every other a plain arc with its ends set in.
+    const valley = mark.kind === 'valley-arrow' || mark.kind === 'fold-unfold-arrow';
     // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
     const joins = circled(mark.from) || circled(mark.to);
     const mountain = mark.kind === 'mountain-arrow' && !joins;
@@ -1492,14 +1502,12 @@ export function laidFoldArrows(
         ? 'tip'
         : edge
           ? 'edge'
-          : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles, picture)
+          : valley && mayHook(mark, arrow, circles, picture)
             ? 'hook'
             : 'arc';
     // A valley arrow that does not loop has its ends set in, before its side is chosen.
     const drawn =
-      look === 'arc' && mark.kind === 'valley-arrow'
-        ? setInEnds(mark, arrow.tail, circles, picture.onPaper)
-        : mark;
+      look === 'arc' && valley ? setInEnds(mark, arrow.tail, circles, picture.onPaper) : mark;
     return [
       {
         index: arrow.index,
@@ -1568,6 +1576,7 @@ function chosenSides(
   const chosen = laid.map(
     (arrow, k) =>
       arrow.mark.kind === 'valley-arrow' ||
+      arrow.mark.kind === 'fold-unfold-arrow' ||
       arrow.look === 'edge' ||
       arrow.look === 'tip' ||
       turnOf[k]! >= 0 ||

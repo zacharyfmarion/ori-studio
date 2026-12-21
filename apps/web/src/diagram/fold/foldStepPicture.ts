@@ -459,12 +459,21 @@ export function foldStepMarks(
   // One ear's arrows start where its incircle touches its legs; two or more ears' at their legs' middles.
   const ears = actions.filter((action) => action.earGrips).length;
   const shared = sharedCorners(actions, place);
+  const unfolds: UnfoldArrow[] = [];
   for (const action of actions) {
     const own = actionMarks(action, place, newId, ears, shared);
-    arrows.push(...own.arrows.map((arrow) => ({ ...arrow, index: arrow.index + marks.length })));
+    const placed = own.arrows.map((arrow) => ({ ...arrow, index: arrow.index + marks.length }));
+    arrows.push(...placed);
     marks.push(...own.marks);
+    if (action.kind === 'precrease' && action.line) {
+      const line = [toPicture(action.line[0]), toPicture(action.line[1])] as const;
+      for (const arrow of placed)
+        unfolds.push({ index: arrow.index, line, corner: arrow.tail?.on === 'corner' });
+    }
   }
-  const turned = completedTurns(marks, arrows);
+  const crossed = crossedAtTheMiddle(marks, unfolds, place.onPaper);
+  const mirroredSet = mirroredUnfolds(crossed, arrows, unfolds, place);
+  const turned = completedTurns(mirroredSet.marks, mirroredSet.arrows);
   const laid = laidFoldArrows(turned.marks, turned.arrows, {
     frame,
     onPaper: place.onPaper,
@@ -478,6 +487,250 @@ export function foldStepMarks(
   return storedAnnotations(
     laid.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
   );
+}
+
+/** A fold-and-unfold arrow of a step, with its fold's line on the picture and whether its tail is at a corner. */
+interface UnfoldArrow {
+  index: number;
+  line: readonly [PicturePoint, PicturePoint];
+  corner: boolean;
+}
+
+/** How near, as a share of the longer side of a step's picture, two lines cross to their middles to cross at them. */
+const AT_THE_MIDDLE = 0.02;
+
+/** Where the whole lines through two pairs of points cross; null where they run parallel. */
+function linesCross(
+  [a, b]: readonly [PicturePoint, PicturePoint],
+  [c, d]: readonly [PicturePoint, PicturePoint]
+): PicturePoint | null {
+  const r: PicturePoint = [b[0] - a[0], b[1] - a[1]];
+  const s: PicturePoint = [d[0] - c[0], d[1] - c[1]];
+  const across = r[0] * s[1] - r[1] * s[0];
+  if (Math.abs(across) < 1e-12) return null;
+  const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / across;
+  return [a[0] + r[0] * t, a[1] + r[1] * t];
+}
+
+/**
+ * Round 4 prototype, a step's fold-and-unfold arrows as a symmetric set: where
+ * two of its lines cross at their middles, each arrow not drawn from a corner
+ * slides along its line until its chord crosses the line where the two lines
+ * cross — so the two arrows cross at the middle, as a sheet's two middle lines
+ * are drawn. An arrow from a corner keeps its corner, the longest way its paper
+ * travels; a diagonal's corner already lies square across from the middle.
+ */
+function crossedAtTheMiddle(
+  marks: readonly KnownDiagramAnnotation[],
+  unfolds: readonly UnfoldArrow[],
+  onPaper: (point: PicturePoint) => boolean
+): KnownDiagramAnnotation[] {
+  const out = [...marks];
+  const middle = ([a, b]: readonly [PicturePoint, PicturePoint]): PicturePoint => [
+    (a[0] + b[0]) / 2,
+    (a[1] + b[1]) / 2,
+  ];
+  for (const [i, own] of unfolds.entries()) {
+    if (own.corner) continue;
+    for (const [j, other] of unfolds.entries()) {
+      if (i === j) continue;
+      const at = linesCross(own.line, other.line);
+      if (!at) continue;
+      if (distance(at, middle(own.line)) > AT_THE_MIDDLE) continue;
+      if (distance(at, middle(other.line)) > AT_THE_MIDDLE) continue;
+      const mark = out[own.index]!;
+      const chord = linesCross([mark.from, mark.to], own.line);
+      if (!chord) continue;
+      const by: PicturePoint = [at[0] - chord[0], at[1] - chord[1]];
+      const from: PicturePoint = [mark.from[0] + by[0], mark.from[1] + by[1]];
+      const to: PicturePoint = [mark.to[0] + by[0], mark.to[1] + by[1]];
+      if (!onPaper(from) || !onPaper(to)) continue;
+      out[own.index] = { ...mark, from, to };
+      break;
+    }
+  }
+  return out;
+}
+
+/** A mirror on the picture: a point on it, and the unit way along it. */
+interface Mirror {
+  at: PicturePoint;
+  along: PicturePoint;
+}
+
+/** A point's mirror image in `mirror`. */
+function inMirror([x, y]: PicturePoint, { at, along }: Mirror): PicturePoint {
+  const t = (x - at[0]) * along[0] + (y - at[1]) * along[1];
+  return [2 * (at[0] + along[0] * t) - x, 2 * (at[1] + along[1] * t) - y];
+}
+
+/** A way's mirror image in `mirror`: a unit vector stays one. */
+function wayInMirror(v: PicturePoint, { along }: Mirror): PicturePoint {
+  const t = 2 * (v[0] * along[0] + v[1] * along[1]);
+  return [along[0] * t - v[0], along[1] * t - v[1]];
+}
+
+/** The mirrors that lay line `a` on line `b`, each end on one of the other's, to within {@link TURNED}. */
+function mirrorsBetween(
+  a: readonly [PicturePoint, PicturePoint],
+  b: readonly [PicturePoint, PicturePoint]
+): Mirror[] {
+  const mirrors: Mirror[] = [];
+  for (const [p, q] of [
+    [b[0], b[1]],
+    [b[1], b[0]],
+  ] as const) {
+    // The square bisector of an end and the end it lands on: of the first ends, or the second where the first meet.
+    const [from, to] = distance(a[0], p) > TURNED ? [a[0], p] : [a[1], q];
+    const length = distance(from, to);
+    if (!(length > TURNED)) continue;
+    const mirror: Mirror = {
+      at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
+      along: [-(to[1] - from[1]) / length, (to[0] - from[0]) / length],
+    };
+    if (
+      distance(inMirror(a[0], mirror), p) <= TURNED &&
+      distance(inMirror(a[1], mirror), q) <= TURNED
+    )
+      mirrors.push(mirror);
+  }
+  return mirrors;
+}
+
+/** The share of the paper a mirror must lay on paper for the paper to be its own mirror image: a hair of a fold off. */
+const PAPER_MIRRORED = 0.97;
+
+/** Whether the paper the picture draws is its own mirror image in `mirror`: read on a grid over the frame. */
+function paperMirrored(mirror: Mirror, { frame, onPaper }: StepPlace): boolean {
+  const count = 24;
+  let [on, kept] = [0, 0];
+  for (let i = 0; i < count; i += 1) {
+    for (let j = 0; j < count; j += 1) {
+      const point: PicturePoint = [
+        ((i + 0.5) / count) * frame.width,
+        ((j + 0.5) / count) * frame.height,
+      ];
+      if (!onPaper(point)) continue;
+      on += 1;
+      if (onPaper(inMirror(point, mirror))) kept += 1;
+    }
+  }
+  return on > 0 && kept >= PAPER_MIRRORED * on;
+}
+
+/** Whether a point is on the paper or within {@link TURNED} of it: an end at a corner or on an edge counts. */
+function nearPaper([x, y]: PicturePoint, { onPaper }: StepPlace): boolean {
+  return [
+    [0, 0],
+    [TURNED, 0],
+    [-TURNED, 0],
+    [0, TURNED],
+    [0, -TURNED],
+  ].some(([dx, dy]) => onPaper([x + dx!, y + dy!]));
+}
+
+/** What an arrow's look is decided by, mirrored in `mirror`, as its mirrored copy's would be. */
+function mirroredFacts(
+  { plain, tail, fold }: PlacedArrow,
+  mirror: Mirror
+): Omit<PlacedArrow, 'index'> {
+  const point = (at: PicturePoint) => inMirror(at, mirror);
+  return {
+    ...(plain ? { plain } : {}),
+    ...(tail
+      ? {
+          tail:
+            tail.on === 'corner'
+              ? { on: 'corner' as const, flap: tail.flap.map((ring) => ring.map(point)) }
+              : tail.inward
+                ? { on: 'edge' as const, inward: wayInMirror(tail.inward, mirror) }
+                : tail,
+        }
+      : {}),
+    ...(fold
+      ? {
+          fold: {
+            line: [point(fold.line[0]), point(fold.line[1])] as const,
+            paper: fold.paper.map((ring) => ring.map(point)),
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * Round 4 prototype, a step's fold-and-unfold arrows as a symmetric set: folds
+ * that are mirror images get mirror-image arrows of one size. Where two of its
+ * lines are one line mirrored, end onto end, in a mirror the paper the picture
+ * draws is its own image in, and their arrows are not mirror images in any
+ * mirror that lays the lines on each other, the longer arrow — the fold that
+ * moves its paper farther — is drawn as the shorter one's mirror image: which
+ * half a fold-and-unfold moves does not change its result, so the half that
+ * makes the set symmetric is taken. Only where the copy lies on the paper.
+ * Arrows three or more of which are one arrow turned — a pinwheel — keep their
+ * turn.
+ */
+function mirroredUnfolds(
+  marks: readonly KnownDiagramAnnotation[],
+  arrows: readonly PlacedArrow[],
+  unfolds: readonly UnfoldArrow[],
+  place: StepPlace
+): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[] } {
+  const out = { marks: [...marks], arrows: [...arrows] };
+  const markOf = (k: number) => out.marks[unfolds[k]!.index]!;
+  // A turn of three or more of them, as rule 3 keeps one.
+  const inTurn = new Set<number>();
+  for (const i of unfolds.keys()) {
+    for (const j of unfolds.keys()) {
+      if (i === j) continue;
+      const turn = turnBetween(markOf(i), markOf(j));
+      if (!turn) continue;
+      const chain = [i, j];
+      for (;;) {
+        const last = chain[chain.length - 1]!;
+        const next = [...unfolds.keys()].find(
+          (m) => !chain.includes(m) && turnsOnto(markOf(last), markOf(m), turn)
+        );
+        if (next === undefined) break;
+        chain.push(next);
+      }
+      if (chain.length >= FEWEST_TURNED) for (const k of chain) inTurn.add(k);
+    }
+  }
+  const length = (mark: KnownDiagramAnnotation) => distance(mark.from, mark.to);
+  for (let i = 0; i < unfolds.length; i += 1) {
+    for (let j = i + 1; j < unfolds.length; j += 1) {
+      if (inTurn.has(i) && inTurn.has(j)) continue;
+      const mirrors = mirrorsBetween(unfolds[i]!.line, unfolds[j]!.line);
+      const [a, b] = [markOf(i), markOf(j)];
+      const pair = (mirror: Mirror) =>
+        distance(inMirror(a.from, mirror), b.from) <= TURNED &&
+        distance(inMirror(a.to, mirror), b.to) <= TURNED;
+      if (mirrors.length === 0 || mirrors.some(pair)) continue;
+      const mirror = mirrors.find((each) => paperMirrored(each, place));
+      if (!mirror) continue;
+      const [source, copy] = length(a) <= length(b) ? [i, j] : [j, i];
+      const from = markOf(source);
+      const [tail, head] = [inMirror(from.from, mirror), inMirror(from.to, mirror)];
+      // The lines are each other's image, so the copy lands where its own fold takes it as the source does; it only
+      // must not leave the paper where the source stays on it. Its tail is the image of a point of the paper.
+      if (nearPaper(from.to, place) && !nearPaper(head, place)) continue;
+      const { index } = unfolds[copy]!;
+      const { behind: _own, ...mark } = out.marks[index]!;
+      out.marks[index] = {
+        ...mark,
+        from: tail,
+        to: head,
+        ...(from.bend !== undefined ? { bend: -from.bend } : {}),
+      };
+      const [s, k] = [unfolds[source]!.index, index].map((at) =>
+        out.arrows.findIndex((arrow) => arrow.index === at)
+      );
+      if (s !== undefined && k !== undefined && s >= 0 && k >= 0)
+        out.arrows[k] = { index, ...mirroredFacts(out.arrows[s]!, mirror) };
+    }
+  }
+  return out;
 }
 
 /** Where a step's marks go: its picture's frame, a scene point's place on it, its paper, and the side it shows. */
@@ -609,7 +862,8 @@ function arrowCorner(
 ): FoldFarthestCorner | null {
   const corner = tail?.corner;
   if (!corner || together.has(corner)) return null;
-  return kind === 'valley-arrow' || action.squash ? corner : null;
+  // Round 4 prototype: a fold-and-unfold arrow runs from that corner too, as a valley arrow does.
+  return kind === 'valley-arrow' || kind === 'fold-unfold-arrow' || action.squash ? corner : null;
 }
 
 /**
@@ -1099,8 +1353,7 @@ function actionMarks(
         : {}),
       ...(pocket && into !== 'stub' ? { pocket } : {}),
     });
-    // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
-    if (kind === 'fold-unfold-arrow') continue;
+    // Round 4 prototype: a precrease's arrow is laid with the step's others, by the valley rules.
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
     // A plain fold's line and paper, which a turned copy of another arrow is checked against; not between named points.
     const paper =

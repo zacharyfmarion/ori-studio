@@ -3109,10 +3109,11 @@ export function hookedLook(
 export function hookLookOf(kind: DiagramAnnotationKind): HookLook | null {
   switch (kind) {
     case 'valley-arrow':
+    // Round 4 prototype: a fold-and-unfold arrow from a tip folded straight across loops as a valley arrow does.
+    case 'fold-unfold-arrow':
       return 'loop';
     case 'mountain-arrow':
       return 'edge';
-    case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
     case 'repeat-arrow':

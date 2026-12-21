@@ -601,8 +601,11 @@ function withArrowFacts(
   parent: FoldScene,
   child: FoldScene | null
 ): FoldStepAction {
-  if (placed.kind === 'precrease' || (op.kind !== 'valley' && op.kind !== 'mountain'))
-    return placed;
+  // Round 4 prototype: a fold-and-unfold's arrow is plain where it folds a bare sheet in half, as a valley's is.
+  if (placed.kind === 'precrease') {
+    return foldsMuchOfABareSheet(placed, parent) ? { ...placed, bareSheetFold: true } : placed;
+  }
+  if (op.kind !== 'valley' && op.kind !== 'mountain') return placed;
   let facts = placed;
   if (foldsMuchOfABareSheet(placed, parent)) {
     facts = { ...facts, bareSheetFold: true };
@@ -638,7 +641,8 @@ type FarthestBy = 'reflection' | 'landing';
  */
 function farthestBy(op: FoldOp): FarthestBy | null {
   if (op.kind === 'squash') return 'landing';
-  if (op.kind !== 'valley' && op.kind !== 'mountain') return null;
+  // Round 4 prototype: a fold-and-unfold follows the valley rules, its paper carried by reflection.
+  if (op.kind !== 'valley' && op.kind !== 'mountain' && op.kind !== 'precrease') return null;
   if (op.line.via === 'axiom' && [2, 3, 6].includes(op.line.axiom)) return null;
   return 'reflection';
 }
@@ -656,9 +660,10 @@ function withArrowTails(
   op: FoldOp,
   { parent, child }: FoldStepMarkContext
 ): FoldStepAction {
-  if (placed.kind === 'precrease') return placed;
   const by = farthestBy(op);
-  const states = child ? earStates(foldStateFrame(parent), parent, child) : null;
+  // A precrease unfolds again: the state after shows nothing landed, so its paper is read by reflection alone.
+  const states =
+    child && placed.kind !== 'precrease' ? earStates(foldStateFrame(parent), parent, child) : null;
   const moves = paperThatMoves(parent, placed.moving, states);
   const tailsOf = (grip: FoldGrip | null | undefined, far: boolean): FoldArrowTails => {
     const tails: FoldArrowTails = {};
