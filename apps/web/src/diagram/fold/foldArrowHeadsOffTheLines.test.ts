@@ -931,4 +931,38 @@ describe('a head kept off the stretch a short fold line runs on along (rule 11, 
     expect(nearest(laid!, frameStretch)).toBeGreaterThanOrEqual(FRAME_CLEAR - drawnHead(laid!).off);
     expect(nearest(laid!, smallStretch, SMALL)).toBeLessThan(SMALL_CLEAR);
   });
+
+  it('keeps a head off a stretch only on the paper it lands on (round 7, where the two rules meet)', () => {
+    // The paper is the lower middle of the frame; a mountain line 2.5 mm long lies 2.5 mm under its top edge and runs
+    // on past both its ends. An arrow comes down from above the paper to land on the stretch past the line's `to`
+    // end, its head across the paper's edge.
+    const inside = ([u, v]: PicturePoint) => u >= 0.2 && u <= 0.8 && v >= 0.4 && v <= 0.8;
+    const edges = [
+      line([0.2, 0.4], [0.8, 0.4], true),
+      line([0.8, 0.4], [0.8, 0.8], true),
+      line([0.8, 0.8], [0.2, 0.8], true),
+      line([0.2, 0.8], [0.2, 0.4], true),
+    ];
+    const short = mark('mountain-line', [0.45, 0.45], [0.5, 0.45]);
+    const fold = mark('valley-line', [0, 0.6], [1, 0.6]);
+    const valley = arrow('valley-arrow', [0.53, 0.05], [0.53, 0.45], -ARROW_BEND);
+    expect(nearest(valley, stretchesOf([short], inside, 1))).toBe(0);
+    // Back along its arrow it would clear the stretch and the edge only off the paper: it stays where it lands.
+    const [, , kept] = laidFoldArrows(
+      [short, fold, valley],
+      [{ index: 2 }],
+      pictureOf(edges, inside)
+    );
+    expect(kept!.to).toEqual(valley.to);
+    // Where the paper reaches on past it, the stretch alone moves it back, clear.
+    const [, , moved] = laidFoldArrows(
+      [short, fold, valley],
+      [{ index: 2 }],
+      pictureOf(SQUARE_EDGES)
+    );
+    expect(moved!.to[1]).toBeLessThan(valley.to[1]);
+    expect(nearest(moved!, stretchesOf([short], onSquare, 1))).toBeGreaterThanOrEqual(
+      FRAME_CLEAR - drawnHead(moved!).off
+    );
+  });
 });

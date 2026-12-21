@@ -6,7 +6,13 @@ import { arcExtent, arcThroughPoints } from '../../lib/stepDiagram/stepDiagramGe
 import { ARROW_BEND, arrowApex, type PicturePoint } from '../annotate/annotationModel';
 import { mmInPictureUnits } from '../annotate/canvasInk';
 import type { DiagramIdFactory, KnownDiagramAnnotation } from '../document/diagramDocument';
-import { laidFoldArrows, type StepArrowPicture, type StepFoldArrow } from './foldArrowLooks';
+import {
+  drawnPathLength,
+  laidFoldArrows,
+  SHORTEST_ARROW_PATH,
+  type StepArrowPicture,
+  type StepFoldArrow,
+} from './foldArrowLooks';
 import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
 import { foldStepPicture } from './foldStepPicture';
 
@@ -369,6 +375,20 @@ describe('an inside reverse fold’s arrow look', () => {
       );
     expect(nearest(bend)).toBeGreaterThan(mm(0.98));
     expect(nearest(bend - 0.01)).toBeLessThan(mm(1));
+  });
+
+  it('is measured for the small-arrow cut from the tip it starts on (round 7, where the two rules meet)', () => {
+    // The tip lands 9 mm off: from the tip, its arc runs the 6 mm to its head, 3 mm short. With its tail set in off the
+    // tip, as an outside fold's is, it would be under 3 mm, too short to draw.
+    const near: PicturePoint = [TIP[0] - mm(9), TIP[1]];
+    const [arrow] = laidInside(paperOf([FLAP, BODY]), FLAP, [TIP, near]);
+    expect(arrow!.from).toEqual(TIP);
+    expect(drawnPathLength(arrow!)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
+    const setIn: PicturePoint = [
+      TIP[0] - INTO_A_45_TIP * Math.cos(Math.PI / 8),
+      TIP[1] + INTO_A_45_TIP * Math.sin(Math.PI / 8),
+    ];
+    expect(distance(setIn, arrow!.to)).toBeLessThan(SHORTEST_ARROW_PATH);
   });
 
   it('is not slid off an edge its ends lie near: its tail stays on the corner it swings from', () => {

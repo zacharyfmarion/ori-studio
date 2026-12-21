@@ -1358,7 +1358,8 @@ function sweptEnds(
   circles: readonly PicturePoint[],
   onPaper: (point: PicturePoint) => boolean
 ): { set: KnownDiagramAnnotation; way: TailWay | null } {
-  if (arrow.reverse === 'inside') return { set: endsSetIn(mark, null, circles, onPaper), way: null };
+  if (arrow.reverse === 'inside')
+    return { set: endsSetIn(mark, null, circles, onPaper), way: null };
   return setInOnItsWay(mark, arrow.tail, circles, onPaper);
 }
 
