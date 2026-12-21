@@ -218,16 +218,20 @@ The round sections after this one keep how each rule was built.
     slighly more than 1.5x?". Dragon v2 (dragon-advanced) 24: "arrow should
     be hidden here". Ghost 12: "arrrow should be hidden here". No arrow is
     laid again; an arrow whose drawn path, after every move, is under the
-    cut is left out. The cut is 1.75 × the head (4.92 mm) unless the
-    corpus's lengths show a clearer break. The same rule decides the arrows
-    that are nearly all head, gained and lost alike (santa 7, snake 19,
-    panda 10, heart-envelope 19); each one it newly hides is shown for
-    review. Built so: no clearer break between 4.6 and 5.6 mm, so 4.92 mm.
-    Sparrow 14, dragon-advanced 24, ghost 12, santa 7, snake 19 and panda 10
-    draw their lines alone; heart-envelope 19, chicken 16, giraffe 25 and
-    squirrel 22 stay out. The test reads each arrow as finally drawn, an
-    inside reverse fold's from its tip: crocodile 32 and 35 keep theirs.
-    Over the corpus it leaves out 45 arrows round 6b drew, in 38 steps.
+    cut is left out. The same rule decides the arrows that are nearly all
+    head, gained and lost alike; each one it newly hides is shown for
+    review. Measured as drawn, 1.5 × the head already hides all three, so
+    the cut stays at 1.5 × (4.22 mm). The branch first drew it at 1.75 ×
+    (4.92 mm); asked which to keep, review answered "Keep 1.5×". Built so:
+    sparrow 14 (4.1 mm as drawn), dragon-advanced 24 and ghost 12 (3.3 mm)
+    draw their lines alone, as do santa 7, snake 19 and panda 10. The test
+    reads each arrow as finally drawn, an inside reverse fold's from its
+    tip, so crocodile 32 and 35 keep theirs, and giraffe 25 (4.5 mm) and
+    squirrel 22 (7.8 mm) are drawn again. Giraffe 25 is drawn against its
+    round-5 note because from the tip it now measures over the cut; where
+    its head may sit is the round-7 page's question. Over the corpus the cut
+    leaves out 20 arrows round 6b drew, in 17 steps; chameleon 10's and
+    squid 15's pairs, which round 5 drew and which read, are among them.
 
 **Valley arrows**
 
@@ -1675,14 +1679,16 @@ named step checked against the branch that drew it.
   0.01 steps up to 0.25 that clears the model by 1 mm (`reverseBendOn`) is
   judged on the arc from the tip, and, for an arc that keeps the engine's
   grip, from where it first gets 1 mm clear of the paper.
-- **No arrow laid again; the cut at 1.75 × the head** (`-small`). Root
-  cause: round 6b set an arrow's ends in only as deep as kept it 4.22 mm,
-  so arrows were drawn nearly all head. Built: the re-lay is gone
-  (`keptDrawn`, the depth search and the exemption for folds small where
-  the engine grips them); `SHORTEST_ARROW_PATH` is 1.75 × 2.81 mm =
-  4.92 mm, and `shortArrows` (`foldStepPicture.ts`) leaves out an arrow
-  whose whole path as finally drawn (`drawnPathLength`) is shorter. Room
-  before removal and mirrored pairs stand.
+- **No arrow laid again; the cut at 1.5 × the head** (`-small`, then
+  `claude/arrow-r7-small-cut`). Root cause: round 6b set an arrow's ends in
+  only as deep as kept it 4.22 mm, so arrows were drawn nearly all head.
+  Built: the re-lay is gone (`keptDrawn`, the depth search and the
+  exemption for folds small where the engine grips them), and `shortArrows`
+  (`foldStepPicture.ts`) leaves out an arrow whose whole path as finally
+  drawn (`drawnPathLength`) is shorter than `SHORTEST_ARROW_PATH`. The
+  branch set that to 1.75 × 2.81 mm = 4.92 mm; review kept 1.5 ×
+  (4.22 mm), "Keep 1.5×", set on top of the merge. Room before removal and
+  mirrored pairs stand.
 - **Run-ons by their sides** (`-lines`). Root cause: an end with a head in
   its way handed its share to the other end; an end counted as open from
   0.5 mm past it; and heads ignored the stretch a short line needs. Built
@@ -1749,11 +1755,12 @@ Where the rules meet, in the merge:
   lines' stretches.
 - The small-arrow test reads the arrows as finally drawn: the reverse
   tails, rule 11's moves and the new loop's path. Crocodile 32 and 35 keep
-  their arrows, long enough from the tip; giraffe 25 and squirrel 22 stay
-  out.
+  their arrows, long enough from the tip. At 1.75 × giraffe 25 and
+  squirrel 22 stayed out; at 1.5 × both are drawn (4.5 and 7.8 mm).
 - The run-on is read last, round the heads as finally placed.
 
-Counts over the 112 designs (2196 steps), against round 6b:
+Counts over the 112 designs (2196 steps), against round 6b, as merged with
+the cut at 1.75 ×:
 
 - Marks: 325 steps change. 282 are as the one branch that changed them drew
   them, 2 as one of the two that did. 41 differ from round 6b and from
@@ -1779,21 +1786,70 @@ Counts over the 112 designs (2196 steps), against round 6b:
   9's second arrows): 2580 fold arrows in all.
 - Not built: fox 6 and skull-advanced 35 at the frame, and vase 2's return.
 
-Open, for the round-7 page:
+With the cut at 1.5 × (`claude/arrow-r7-small-cut`, merged on top), against
+round 6b:
 
-- Elephant 11: the arrow now starts on the flap's tip, but its head stays
-  on the end of the mountain line, where it was laid, so the arrow is short
-  and crowded; the reverse branch alone had moved the head 3.5 mm out onto
-  blank page. Traditional-frog 29's heads likewise stay on the legs'
-  edges; round 5 drew them beside the legs.
-- Hummingbird 22: its arrow from the tip is under the cut, so room before
-  removal draws a 26 mm arc from the body's right edge, not from a tip.
-- Fan 2 keeps 6 of its 8 arrows ("in all 8 places"); leviathan 25 keeps 1
-  of 2; manta-ray 25 now draws its two dashed lines with no arrow.
-- Lucky-cat 9 draws two circled pairs and two short arrows where round 6b
-  drew one long arrow from the top corner.
-- Leviathan 20's top line and traditional-frog 33's lines are not yet as
-  asked (see "Strict sides and arrows that give way").
+- Marks: 299 steps change, in 83 designs; 84 of them draw byte for byte as
+  round 6b.
+- Drawings: 603 steps change, 388 of them with round 6b's marks.
+- By step kind, steps whose marks change: inside reverse folds 69 of 116,
+  precreases 113 of 543, valley folds 52 of 995, mountain folds 17 of 125,
+  squashes 16 of 88, swivels 13 of 49, collapses 8 of 50, outside reverse
+  folds 2 of 18, unfolds 1 of 102; petals, turns and rotations none.
+- Arrows: 22 that round 6b drew are left out (20 by the cut, in 17 steps:
+  chameleon 10, dragon-advanced 24, 25, 29 and 30, ghost 12 and 15,
+  heart-corner-bookmark 9, panda 10, santa 7, skull-advanced 14 and 22,
+  snake 19, sparrow 9 and 14, squid 15 and sunglasses 7; manta-ray 25's
+  pair by the segment rule); 4 are new (angel 3's and lucky-cat 9's second
+  arrows, giraffe 25 and squirrel 22): 2607 fold arrows in all.
+- Against the merge at 1.75 ×, 34 steps change: 27 arrows return, in 23
+  steps, and 11 steps draw as round 6b again, as room before removal no
+  longer moves their arrows (hummingbird 22 among them).
+
+The round-7 page (sent 12-21; private, local):
+
+- The one question: may an inside reverse fold's head sit on blank page
+  beside where its tip goes in? Rule 11 keeps a head on the paper it lands
+  on (leviathan 17), so giraffe 25's head stays on the beak, its arrow
+  4.5 mm and nearly all head; elephant 11's stays on the end of its line,
+  and traditional-frog 29's on the legs' edges. The reverse branch alone
+  had moved each out onto blank page beside where the tip goes in, where
+  they read clearly (giraffe 25 a 7.2 mm swing; elephant 11 3.5 mm out,
+  frog 29 3.7 mm), and the published pictures of giraffe 25 and frog 29
+  put the heads there. Phoenix 13's heads, moved across flap edges onto
+  other paper by the reverse branch alone, read worse. My pick: yes, onto
+  blank page only, never onto other paper. It replaces the question on
+  giraffe 25 and squirrel 22: at 1.5 × squirrel 22's arrow is 7.8 mm and
+  reads clearly.
+- My picks, shown for review: manta-ray 25 keeps its dashed lines with no
+  arrow, as the segment rule gives (round 6b drew two loops across the
+  whole model; the published picture two arrows of about 4.6 mm);
+  lucky-cat 9 keeps its two circled pairs, an arrow each, as angel 3's
+  published picture draws them (lucky-cat 9's published picture also draws
+  the corner's long arrow).
+- Fan 2 (8 of 8), leviathan 25 (2 of 2) and hummingbird 22 (as round 6b)
+  need nothing at 1.5 ×.
+- Not yet as asked: leviathan 20's top line and traditional-frog 33's ends
+  (see "Strict sides and arrows that give way").
+
+Round 8, my fixes (standing recommendations):
+
+- Leviathan 20: the top U's head moves back about 0.2 mm along its own
+  stroke, so the top line runs on.
+- Traditional-frog 33: find why the arm's head by the upper end did not
+  give way.
+- Short lines at small prints: traditional-frog 34's and snail 32's lines
+  are specks and rabbit 12's is short, stopped by heads that clear them at
+  the frame. Heads give way at prints under 30 mm too.
+- Tight returns keep a gap from their own arrows (dragon 8 and envelope 3
+  are cramped), and the test takes vase 2's.
+- Heart-card 5: the edge its head would cross lies 1.56 mm from the tip,
+  just past the 1.5 mm a move may cross.
+- Manta-ray 27: a reverse fold's bow keeps off an edge it would run along
+  (at 0.134 it runs 0.2 mm beside one for about 8 mm).
+- Fox 6 and skull-advanced 35 at their own print sizes; the hook `'tip'`
+  migration; the Annotate hit test for the new loop; room before removal
+  keeping to the segment rule; outside reverse folds' tails.
 
 ## Affected Areas
 
@@ -1891,9 +1947,11 @@ Round 6b:
 Round 7:
 
 - [x] Inside reverse folds start on the tip of the flap that swings; a reverse fold keeps its own bend (`claude/arrow-r7-reverse`)
-- [x] No arrow laid again; the small-arrow cut at about 1.75 × the head, measured as drawn (`claude/arrow-r7-small`)
+- [x] No arrow laid again; the small-arrow cut at 1.5 × the head ("Keep 1.5×"), measured as drawn (`claude/arrow-r7-small`, `claude/arrow-r7-small-cut`)
 - [x] Run-ons: strict sides, equal ends, heads give way, open ends read along the stretch, dash-dot-dash (`claude/arrow-r7-lines`; leviathan 20's top line and traditional-frog 33's equal ends not as asked)
 - [x] The fold-and-unfold loop as the valley hook, fitted to the reference; the return refit; vase 2 (`claude/arrow-r7-loop`; rule 12's tight return is built but does not take vase 2, which draws as round 6b)
 - [x] Layer edges in the crossing test; heads stay on their paper; wallet 5; fox 6 and skull-advanced 35 (`claude/arrow-r7-heads`; fox 6 and skull-advanced 35 not built, both draw as round 6b)
 - [x] Segment precreases high on the flap; the nearest corner that crosses; angel 3's circles (`claude/arrow-r7-place`)
-- [ ] Merge the six; each named step checked; the round-7 page (merged and every named step checked on `claude/arrow-r7-final`; the page is not made yet)
+- [x] Merge the six; each named step checked; the cut at 1.5 × on top; the round-7 page (sent 12-21)
+- [ ] His answer: may an inside reverse fold's head sit on blank page beside where its tip goes in?
+- [ ] Round 8: leviathan 20's top line, traditional-frog 33's ends, short lines at small prints, tight returns, heart-card 5, manta-ray 27
