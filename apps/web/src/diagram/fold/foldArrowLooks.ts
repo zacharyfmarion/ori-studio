@@ -33,14 +33,21 @@
  *    edges of layers lying over other paper — as far as a head keeps
  *    (rule 11); where the paper that moves is too narrow for that, as clear as
  *    it gets there. An edge that runs along its way in, within 10°, is not one
- *    it keeps clear of. Its head stays where the rules placed it. No set-in
- *    leaves an arrow out (owner, round 6b): one these ends leave too short to
- *    draw (`foldStepPicture.ts`) is laid again with each set in, and its tail
- *    taken on in, only as deep as keeps it 4.22 mm long
- *    ({@link SHORTEST_ARROW_PATH}, `keptDrawn`), its tail as far in as that
- *    allows, and not at all where it is shorter as it stands — but not a
- *    fold's that is small where the engine grips it (rule 8). A loop keeps
- *    its tail on the tip. A fold-and-unfold arrow is laid by these rules as a
+ *    it keeps clear of. Then, where it lies within 1.5 mm of a crease or a
+ *    fold line, it is moved off it (owner, round 6b): to the nearest spot
+ *    1.5 mm clear of every line and of the outline, in steps of 0.1 mm up to
+ *    3 mm, on along its way in — to a quarter of the arrow at most — or
+ *    sideways, square to it, toward the side the arc bows to first; on the
+ *    paper that moves and across no line. Failing that, to the nearest spot
+ *    0.75 mm clear; failing both, it stays. A tail inside a face, which has no
+ *    way in, moves sideways only. Its head stays where the rules placed it. No
+ *    set-in leaves an arrow out (owner, round 6b): one these ends leave too
+ *    short to draw (`foldStepPicture.ts`) is laid again with each set in, and
+ *    its tail taken on in and off the lines, only as deep as keeps it 4.22 mm
+ *    long ({@link SHORTEST_ARROW_PATH}, `keptDrawn`), its tail as far in as
+ *    that allows, and not at all where it is shorter as it stands — but not a
+ *    fold's that is small where the engine grips it (rule 8). A loop keeps its
+ *    tail on the tip. A fold-and-unfold arrow is laid by these rules as a
  *    valley arrow is: it loops only from a tip folded straight across — a
  *    small round cap
  *    over the tip, then on beside the flap to where it lands, so its return
@@ -190,22 +197,37 @@
  *    precrease's arrow, which round 5 also drew at the engine's grip and
  *    which runs from the corner that travels farthest now.
  * 9. **Arcs off the lines** ({@link offTheLines}): a plain arc, not a reverse
- *    fold's (rule 8), whose tail and head both lie within 1.5 mm of a crease
- *    or an edge the picture draws, or one of the step's own lines, its chord
- *    within 10° of it, is moved whole, square to that line, to the side it
- *    bows to, until both ends are 1.5 mm clear of it — the other way where
- *    that would take an end off its paper, bowing then to the side it moved
- *    to, away from the line (owner, round 6). Nor is it moved onto another
- *    line: a move that brings its tail within 1.5 mm of another line the page
- *    shows, or nearer one it was already that near, or lays a stretch of the
- *    arc along one — from its tail as rule 1 sets it in, or as it takes it
- *    on — is not made, and where neither way is, the arc stays. A head a move
- *    leaves near a line is moved off it by rule 11.
+ *    fold's (rule 8) nor a fold-and-unfold arrow's, whose tail and head both
+ *    lie within 1.5 mm of a crease or an edge the picture draws, or one of the
+ *    step's own lines, its chord within 10° of it, is moved whole, square to
+ *    that line, until both its ends are 1.5 mm clear of it, then 2, 2.5 and
+ *    3 mm: each first toward the side it bows to, then the other way, bowing
+ *    then to the side it moved to, away from the line (owner, round 6b). It
+ *    takes the first move that is clean: its tail as rule 1 draws it and its
+ *    head both 1.5 mm clear of every other line the page shows, and no stretch
+ *    of the arc as drawn along one. Not counted: for its tail, the lines it
+ *    starts from, which rule 1 keeps it off; for either end, a line the move
+ *    leaves it as near as it was, which it slides along. Where none is clean,
+ *    it takes the move whose ends lie farthest from the other lines, neither
+ *    nearer one than 0.5 mm, with no stretch along one — of two as far, the
+ *    nearer move. No move takes an end off its paper; where none is taken,
+ *    the arc stays. A head a move leaves near a line is moved off it by
+ *    rule 11.
  * 10. **Bows off the edges** ({@link bowedOffEdges}): a plain arc that runs
- *    along an edge of the paper — within 1 mm of it and 10° of its way, for
- *    more than 3 mm — has its bow raised to the least of 0.18, 0.24, 0.3 and
- *    0.36 (sagitta over chord, from 0.134) that runs along none; a mirrored
- *    pair by the larger raise of the two.
+ *    along an edge of the paper as it is drawn, from its tail as rule 1 keeps
+ *    it clear — within 1 mm of the edge and 10° of its way, for more than
+ *    3 mm — has its bow raised, on its side, to the least of 0.144, 0.154, …
+ *    0.244 and 0.25 (sagitta over chord, a reverse fold's steps and cap,
+ *    rule 8) that runs along no edge and crosses the paper's outline no more
+ *    often than its own bow does: a little more bend to clear the model,
+ *    never far round it (owner, round 6b). Failing that it bows the other
+ *    way, as much, where that runs along no edge and the rules that set its
+ *    side allow it — it is in no turn (rule 3), not kept on its loop's side
+ *    (rule 5) nor moved off a line (rule 9), it crosses no arc of its pair it
+ *    did not, and it stays as clear of the step's other marks and as much
+ *    over the paper (rule 2). Failing both it keeps its bow, over the edge:
+ *    overlap is fine. A mirrored pair is bowed together, by the larger raise
+ *    of the two, or turned over both at once.
  * 11. **Heads off the lines** ({@link clearedHeads}): every head's tip and
  *    barbs keep 1.5 mm clear of every edge, crease and fold line the picture
  *    draws but the fold line its arrow crosses and the creases along it. One
@@ -449,10 +471,14 @@ const MOST_SET_IN = 0.2;
 const TAIL_CLEARANCE = mm(1.5);
 /** The most a tail is set in to keep that clear: a quarter of its arrow, so a short one still reads as one. */
 const MOST_TAIL_SET_IN = 0.25;
-/** The steps a tail goes on in by, past its set-in, until it is clear. */
+/** The steps a tail goes on in by, past its set-in, until it is clear; and the steps it is moved off a line by. */
 const TAIL_STEP = mm(0.1);
 /** How many rings round a tail, out to {@link TAIL_CLEARANCE}, are read for how far the paper goes on round it. */
 const CLEARANCE_RINGS = 6;
+/** The farthest a tail is moved off a crease or a fold line it lies near (rule 1), along its way in or sideways. */
+const MOST_TAIL_MOVE = mm(3);
+/** Where no spot that near is {@link TAIL_CLEARANCE} clear of every line, how clear the one it is moved to is at least. */
+const LEAST_TAIL_CLEARANCE = mm(0.75);
 /**
  * How long, in picture units, a fold arrow's whole path must be as drawn for
  * it to be drawn at all: 1.5 of its head, which prints 2.81 mm long at any
@@ -530,8 +556,14 @@ const TRIED_EVERY_WAY = 6;
 const ROUNDS = 4;
 /** An arc whose two ends lie this near a line it runs along lies on it (rule 9): 1.5 mm. */
 const ON_A_LINE = mm(1.5);
-/** How far clear of that line both its ends are moved (rule 9): 1.5 mm, as a head is kept off a line. */
+/** How far off that line both its ends are moved (rule 9), tried in turn, each both ways: 1.5 mm, then 2, 2.5 and 3. */
+const OFF_A_LINE = [1.5, 2, 2.5, 3].map((each) => mm(each));
+/** How clear of every other line both its ends are, moved, for the move to be clean (rule 9): as a head is kept. */
 const CLEAR_OF_A_LINE = mm(1.5);
+/** Where no move is clean, how clear of every other line both its ends are at least, for one to be made (rule 9). */
+const LEAST_CLEAR_OF_A_LINE = mm(0.5);
+/** A move that leaves an end as near a line as it was, to within this, slides it along that line (rule 9). */
+const AS_NEAR_AS_IT_WAS = mm(0.1);
 /** The most an arc's chord turns from a line it runs along (rule 9): 10°. */
 const ALONG_A_LINE = (10 * Math.PI) / 180;
 /** Two pieces this near one straight line, and as near parallel, are pieces of one line: a crease the mesh cut. */
@@ -730,11 +762,12 @@ function roundAbout(at: PicturePoint, reach: number): PicturePoint[] {
  * step names — nor a tuck's head (`pocket`), which goes in its pocket. The
  * tail then goes on in the same way, inside the paper that moves, until it is
  * clear of every edge and corner of the paper as the viewer sees it — where
- * the paper `onPaper` draws ends, and the edges among `lines`
- * ({@link keptClear}). Where it `keepsDrawn` — an arrow its whole set-in left
- * too short to draw (`StepFoldArrow.keptDrawn`) — neither the set-in nor
- * going on in takes it under {@link SHORTEST_ARROW_PATH}: each stops as deep
- * as leaves it that long, so no set-in leaves an arrow out.
+ * the paper `onPaper` draws ends, and the edges among `lines` — and off any
+ * crease or fold line among them it lies near ({@link keptClear}). Where it
+ * `keepsDrawn` — an arrow its whole set-in left too short to draw
+ * (`StepFoldArrow.keptDrawn`) — neither the set-in nor a move of its tail
+ * takes it under {@link SHORTEST_ARROW_PATH}: each stops as deep as leaves it
+ * that long, so no set-in leaves an arrow out.
  */
 export function setInEnds(
   mark: KnownDiagramAnnotation,
@@ -745,7 +778,9 @@ export function setInEnds(
   keepsDrawn = false
 ): KnownDiagramAnnotation {
   const { set, way } = setInOnItsWay(mark, tail, circles, onPaper, keepsDrawn);
-  return way ? { ...set, from: keptClear(set, way, onPaper, lines) } : set;
+  if (!way) return set;
+  const from = keptClear(set, way, onPaper, lines);
+  return from === set.from ? set : { ...set, from };
 }
 
 /**
@@ -766,15 +801,17 @@ function setInOnItsWay(
   const by = Math.min(SET_IN, distance(mark.from, mark.to) * MOST_SET_IN);
   if (!(by > 0)) return { set: mark, way: null };
   const way = tailWay(mark, tail, circles, onPaper, keepsDrawn);
+  // A tail inside the paper has a way off a line it lies on (rule 1), but none it is set in along.
+  const setInAlong = way && way.by > 0 ? way : null;
   const stops =
     !circles.some((circle) => distance(circle, mark.to) <= ON_THE_TAIL) &&
     !mark.pocket &&
     landsOnTheOutline(mark.to, onPaper);
-  if (!way && !stops) return { set: mark, way };
+  if (!setInAlong && !stops) return { set: mark, way };
   // Both ends set in `depth`: the tail along its way in, the head stopped as far short of where it lands, along the
   // arrow from the tail — where the arrow is longer than that.
   const setInBy = (depth: number): KnownDiagramAnnotation => {
-    const from = way ? wayIn(way, depth) : mark.from;
+    const from = setInAlong ? wayIn(setInAlong, depth) : mark.from;
     const length = distance(from, mark.to);
     const to: PicturePoint =
       stops && length > depth
@@ -824,13 +861,20 @@ function deepestDrawn(most: number, setIn: (depth: number) => KnownDiagramAnnota
 
 /** The way a plain arc's tail is set in (rule 1). */
 interface TailWay {
-  /** Where its tail was: a corner of the paper that moves, or a point on an edge. */
+  /** Where its tail was: a corner of the paper that moves, a point on an edge, or a point inside it. */
   at: PicturePoint;
-  /** The way in, a unit vector: along the middle of the corner's angle, or square in from the edge. */
+  /**
+   * The way in, a unit vector: along the middle of the corner's angle, or
+   * square in from the edge; inside the paper, which it is not set in from,
+   * the way its arrow runs.
+   */
   inward: PicturePoint;
-  /** How far it is set in: {@link SET_IN}, at most {@link MOST_SET_IN} of the arrow. */
+  /** How far it is set in: {@link SET_IN}, at most {@link MOST_SET_IN} of the arrow; inside the paper, not at all. */
   by: number;
-  /** How far in it may go on to keep clear of the edges: {@link MOST_TAIL_SET_IN} of the arrow, and `by` at least. */
+  /**
+   * How far in it may go on to keep clear of the edges: {@link MOST_TAIL_SET_IN}
+   * of the arrow, and `by` at least; inside the paper, no farther.
+   */
   most: number;
   /** Whether a point is on the paper that moves, which it stays on. */
   moves: (point: PicturePoint) => boolean;
@@ -842,10 +886,12 @@ interface TailWay {
  * Rule 1: the way a plain arc's tail is set in — at a corner of the paper
  * that moves (`tail.flap`), along the middle of its angle ({@link cornerOf})
  * and inside that paper; on an edge, square in from it (`inward`) and on the
- * paper the picture draws. Null where a circle sits on the tail, which the
- * arrow joins, and where there is no way in. Where it `keepsDrawn`, it goes
- * on in no deeper than leaves the arrow drawn {@link SHORTEST_ARROW_PATH}
- * long ({@link keptClear}).
+ * paper the picture draws. Inside the paper (no `tail`) it is set in from
+ * nothing, but is moved off a line it lies on as any tail is
+ * ({@link keptClear}), on the paper the picture draws. Null where a circle sits
+ * on the tail, which the arrow joins, and on an edge with no way in. Where it
+ * `keepsDrawn`, it goes on in, and off a line, no deeper than leaves the arrow
+ * drawn {@link SHORTEST_ARROW_PATH} long ({@link keptClear}).
  */
 function tailWay(
   mark: KnownDiagramAnnotation,
@@ -866,9 +912,15 @@ function tailWay(
       ? { at: mark.from, inward, by, most, moves: (point) => inStacks(flap, point), keepsDrawn }
       : null;
   }
-  return tail?.inward
-    ? { at: mark.from, inward: tail.inward, by, most, moves: onPaper, keepsDrawn }
-    : null;
+  if (tail)
+    return tail.inward
+      ? { at: mark.from, inward: tail.inward, by, most, moves: onPaper, keepsDrawn }
+      : null;
+  const runs: PicturePoint = [
+    (mark.to[0] - mark.from[0]) / chord,
+    (mark.to[1] - mark.from[1]) / chord,
+  ];
+  return { at: mark.from, inward: runs, by: 0, most: 0, moves: onPaper, keepsDrawn };
 }
 
 /** The point `depth` along a tail's way in. */
@@ -893,25 +945,24 @@ function inStacks(flap: readonly (readonly PicturePoint[])[], point: PicturePoin
 }
 
 /**
- * Rule 1: where the tail of `arrow`, at its `from`, goes on to along its way
- * in (`way`), by {@link TAIL_STEP} at a time while it is on the paper that
- * moves, no deeper than `way.most` — and, where the way `keepsDrawn`, while
- * the arrow from there to its head is drawn {@link SHORTEST_ARROW_PATH} long
- * or longer: the first point {@link TAIL_CLEARANCE} clear of every edge and
- * corner ({@link clearance}); where none is, the clearest, and its `from`
- * where none is clearer. Square in from an edge or along a corner's middle,
- * so the arc leaves the edge rather than running on beside it. An edge among
- * `lines` that runs along the way in is not one it keeps clear of: going on
- * along it brings the tail no clearer — the raw edges that meet down the
- * middle of a kite's tip, say.
+ * Rule 1: where the tail of `arc`, as set in, is drawn, `way` its way in.
+ * First it goes on in along that way ({@link goneOnIn}) till it is clear of
+ * every edge and corner of the paper; an edge among `lines` that runs along
+ * the way in is not one it keeps clear of: going on along it brings the tail
+ * no clearer — the raw edges that meet down the middle of a kite's tip, say.
+ * Then, where it lies nearer a crease or a fold line among `lines` than
+ * {@link TAIL_CLEARANCE}, it is moved off it ({@link offTheCreases}), and
+ * stays where nothing near is clear enough. The point it is set in at itself
+ * where it does not move. Where the way `keepsDrawn`, neither takes the tail
+ * where the arc from there to its head is drawn shorter than
+ * {@link SHORTEST_ARROW_PATH} ({@link keepsItDrawn}).
  */
 function keptClear(
-  arrow: KnownDiagramAnnotation,
+  arc: KnownDiagramAnnotation,
   way: TailWay,
   onPaper: (point: PicturePoint) => boolean,
   lines: readonly PictureLine[]
 ): PicturePoint {
-  const start = arrow.from;
   const edges = lines.filter(
     ({ a, b, edge }) =>
       edge &&
@@ -920,6 +971,40 @@ function keptClear(
         distance(a, b) * Math.sin(ALONG_A_LINE)
       )
   );
+  const gone = goneOnIn(arc, way, onPaper, edges);
+  const creases = lines.filter(({ edge }) => !edge);
+  if (nearestLine(gone, creases) >= TAIL_CLEARANCE - 1e-12) return gone;
+  return offTheCreases(gone, arc, way, onPaper, [...edges, ...creases], lines) ?? gone;
+}
+
+/**
+ * Rule 1: whether `arc`'s tail may be taken to `point` on its `way`: always,
+ * but where the way `keepsDrawn` — an arrow its whole set-in left too short to
+ * draw — only where the arc from there to its head is drawn
+ * {@link SHORTEST_ARROW_PATH} long or longer, so no move of its tail leaves it
+ * out (owner, round 6b).
+ */
+function keepsItDrawn(arc: KnownDiagramAnnotation, way: TailWay, point: PicturePoint): boolean {
+  return !way.keepsDrawn || drawnPathLength({ ...arc, from: point }) >= SHORTEST_ARROW_PATH;
+}
+
+/**
+ * Rule 1: where the tail of `arc`, at its `from`, goes on to along its way in
+ * (`way`), by {@link TAIL_STEP} at a time while it is on the paper that moves,
+ * no deeper than `way.most` and while it keeps the arc drawn
+ * ({@link keepsItDrawn}): the first point {@link TAIL_CLEARANCE} clear of
+ * every edge and corner ({@link clearance}) among `edges`; where none is, the
+ * clearest, and its `from` where none is clearer. Square in from an edge or
+ * along a corner's middle, so the arc leaves the edge rather than running on
+ * beside it.
+ */
+function goneOnIn(
+  arc: KnownDiagramAnnotation,
+  way: TailWay,
+  onPaper: (point: PicturePoint) => boolean,
+  edges: readonly PictureLine[]
+): PicturePoint {
+  const start = arc.from;
   const depth = dot([start[0] - way.at[0], start[1] - way.at[1]], way.inward);
   let best = start;
   let clearest = clearance(start, onPaper, edges);
@@ -929,12 +1014,108 @@ function keptClear(
     d += TAIL_STEP
   ) {
     const point: PicturePoint = [start[0] + way.inward[0] * d, start[1] + way.inward[1] * d];
-    if (!way.moves(point)) break;
-    if (way.keepsDrawn && drawnPathLength({ ...arrow, from: point }) < SHORTEST_ARROW_PATH) break;
+    if (!way.moves(point) || !keepsItDrawn(arc, way, point)) break;
     const clear = clearance(point, onPaper, edges);
     if (clear > clearest) [best, clearest] = [point, clear];
   }
   return best;
+}
+
+/**
+ * Rule 1: where a tail at `at` that lies near a crease or a fold line is moved
+ * to (owner, round 6b) — the nearest spot, in steps of {@link TAIL_STEP} up to
+ * {@link MOST_TAIL_MOVE}, along its way in (no deeper than `way.most`) or
+ * sideways, square to it, toward the side `arc` bows to first: on the paper
+ * that moves, across none of `barriers` but one it lies on, keeping the arc
+ * drawn ({@link keepsItDrawn}), and {@link TAIL_CLEARANCE} clear of every one
+ * of `lines` and of the paper's outline ({@link clearance}). Failing that, the
+ * nearest at least {@link LEAST_TAIL_CLEARANCE} clear — `at` itself where it
+ * is. Null where none is.
+ */
+function offTheCreases(
+  at: PicturePoint,
+  arc: KnownDiagramAnnotation,
+  way: TailWay,
+  onPaper: (point: PicturePoint) => boolean,
+  lines: readonly PictureLine[],
+  barriers: readonly PictureLine[]
+): PicturePoint | null {
+  // Only what a spot within reach can come near.
+  const reach = MOST_TAIL_MOVE + TAIL_CLEARANCE + TAIL_STEP;
+  const within = (among: readonly PictureLine[]) =>
+    among.filter(({ a, b }) => distanceToSegment(at, a, b) <= reach);
+  const [near, across] = [within(lines), within(barriers)];
+  const sideways = leftOf(way.inward);
+  const bow = bowOf(arc);
+  if (!sideways) return null;
+  const first: PicturePoint =
+    bow && dot(sideways, bow) < 0 ? [-sideways[0], -sideways[1]] : sideways;
+  const deeper = way.most - dot([at[0] - way.at[0], at[1] - way.at[1]], way.inward);
+  const ways: [PicturePoint, number][] = [
+    [way.inward, deeper],
+    [first, MOST_TAIL_MOVE],
+    [[-first[0], -first[1]], MOST_TAIL_MOVE],
+  ];
+  let fallback = clearance(at, onPaper, near) >= LEAST_TAIL_CLEARANCE ? at : null;
+  for (let by = TAIL_STEP; by <= MOST_TAIL_MOVE + 1e-12; by += TAIL_STEP) {
+    for (const [toward, most] of ways) {
+      if (by > most + 1e-12) continue;
+      const point: PicturePoint = [at[0] + toward[0] * by, at[1] + toward[1] * by];
+      if (!way.moves(point) || crossesALine(at, point, across)) continue;
+      if (!keepsItDrawn(arc, way, point)) continue;
+      const clear = clearance(point, onPaper, near);
+      if (clear >= TAIL_CLEARANCE - 1e-12) return point;
+      if (!fallback && clear >= LEAST_TAIL_CLEARANCE) fallback = point;
+    }
+  }
+  return fallback;
+}
+
+/** How near a point comes to any of `lines`: infinitely far from none. */
+function nearestLine(point: PicturePoint, lines: readonly PictureLine[]): number {
+  return lines.reduce(
+    (least, { a, b }) => Math.min(least, distanceToSegment(point, a, b)),
+    Infinity
+  );
+}
+
+/**
+ * How near an end moved to `point` from `was` lies to the nearest of `lines`
+ * but those it lies as near as it did, to within {@link AS_NEAR_AS_IT_WAS}:
+ * the lines it slid along, which the move left it no nearer (rule 9).
+ */
+function nearestMovedTo(
+  point: PicturePoint,
+  was: PicturePoint,
+  lines: readonly PictureLine[]
+): number {
+  return nearestLine(
+    point,
+    lines.filter(
+      ({ a, b }) =>
+        Math.abs(distanceToSegment(point, a, b) - distanceToSegment(was, a, b)) > AS_NEAR_AS_IT_WAS
+    )
+  );
+}
+
+/** Whether going straight from `from` to `to` crosses one of `lines`, but at `from`: a line it starts on it leaves. */
+function crossesALine(
+  from: PicturePoint,
+  to: PicturePoint,
+  lines: readonly PictureLine[]
+): boolean {
+  const length = distance(from, to);
+  return lines.some(({ a, b }) => {
+    const t = crossing(from, to, a, b);
+    return t !== null && t * length > ONE_LINE;
+  });
+}
+
+/** The way an arc bows from its chord, a unit vector: its left as the page shows it for a positive bend. */
+function bowOf({ from, to, bend }: KnownDiagramAnnotation): PicturePoint | null {
+  const left = leftOf([to[0] - from[0], to[1] - from[1]]);
+  const sign = Math.sign(bend ?? ARROW_BEND);
+  return left && sign !== 0 ? [left[0] * sign, left[1] * sign] : null;
 }
 
 /**
@@ -2186,11 +2367,13 @@ export function laidFoldArrows(
     .filter((mark) => mark.kind.endsWith('-line'))
     .map((mark) => [mark.from, mark.to] as const);
   const drawnLines = [...(picture.drawnLines ?? []), ...stepLines];
-  // And as the page shows them, which an arc moved off one is kept off (rule 9).
+  // And as the page shows them, which an arc moved off one is kept off (rule 9), and a tail is moved off (rule 1).
   const shownLines: PictureLine[] = [
     ...lines,
     ...stepLines.map(([a, b]) => ({ a, b, edge: false })),
   ];
+  // The laid arrows rule 9 moves off a line, which bow away from it.
+  const slid = new Set<number>();
   for (const [k, arrow] of laid.entries()) {
     const mark = laidMark(arrow, sides[k]!, picture.front);
     // A plain arc, not one between circled points, which it joins: a loop's tail is its tip's, a U's its edge's. Nor
@@ -2201,9 +2384,11 @@ export function laidFoldArrows(
       mark.kind !== 'fold-unfold-arrow' &&
       !circled(mark.from) &&
       !circled(mark.to);
-    out[arrow.index] = plainArc
+    const placed = plainArc
       ? offTheLines(mark, drawnLines, shownLines, picture.onPaper, arrow.flap, arrow.way)
       : mark;
+    if (placed !== mark) slid.add(k);
+    out[arrow.index] = placed;
   }
   // A reverse fold's arc wholly over the model on its side draws no arrow (rule 8); its lines stay.
   const buried = new Set(
@@ -2213,17 +2398,19 @@ export function laidFoldArrows(
   const folds = shown.filter((k) => laid[k]!.mark.kind !== 'fold-unfold-arrow');
   const picked = (ks: readonly number[]) =>
     [ks.map((k) => laid[k]!), ks.map((k) => sides[k]!)] as const;
-  const bowed = bowedOffEdges(out, ...picked(folds), lines);
+  const { arcs, joined } = edgeArcs(laid, sides, folds, sideLinks(laid, mirrored), slid);
+  const obstacles = stepObstacles(out, laid, sides);
+  const bowed = bowedOffEdges(out, arcs, joined, obstacles, picture, shownLines);
   const short = stoppedShort(bowed, ...picked(shown));
   const cleared = clearedHeads(short, ...picked(folds), marks, lines, circled, picture.onPaper);
-  // Last, a set-in tail goes on in to keep clear of the edges (rule 1): its head keeps the place the rules above gave
-  // it, on the arc from the tail as set in.
+  // Last, a set-in tail goes on in to keep clear of the edges, and off a crease or a fold line (rule 1): its head keeps
+  // the place the rules above gave it, on the arc from the tail as set in.
   for (const arrow of laid) {
     const mark = cleared[arrow.index];
     if (!arrow.way || arrow.look !== 'arc' || !mark) continue;
     cleared[arrow.index] = {
       ...mark,
-      from: keptClear(mark, arrow.way, picture.onPaper, lines),
+      from: keptClear(mark, arrow.way, picture.onPaper, shownLines),
     };
   }
   return cleared.filter((_, index) => !buried.has(index));
@@ -2233,21 +2420,25 @@ export function laidFoldArrows(
  * Rule 9: an arrow does not run along a line the picture already draws. A
  * plain arc whose tail and head both lie within {@link ON_A_LINE} of a crease
  * or an edge — the pieces of one straight line as one — that its chord runs
- * within {@link ALONG_A_LINE} of is moved whole, square to that line, toward
- * the side it bows to, until both its ends are {@link CLEAR_OF_A_LINE} clear
- * of it; failing that, the other way as far, bowing then to the side it moved
- * to, away from the line. A move fails where it takes an end off the paper it
- * was on — its tail off the paper that moves (`flap`, where its tail is at a
- * corner of it), its head off the paper the picture draws — or puts it on
- * another of the lines the page shows (`shown`): its tail, where it goes on to
- * keep clear of the edges (`way`, rule 1), brought within
- * {@link CLEAR_OF_A_LINE} of one, or nearer one it was already that near —
- * not the lines it starts from, its corner's or its edge's, which rule 1 keeps
- * it off as far as it can — or a stretch of the arc laid along one
- * ({@link runsAlongAnEdge}), from its tail there or from its tail before rule 1
- * takes it on in, as rule 10 reads it ({@link bowedOffEdges}). A head the move
- * leaves near a line is moved off it by rule 11, as every head is. Where both
- * moves fail, the arc stays where it was.
+ * within {@link ALONG_A_LINE} of is moved whole, square to that line, until
+ * both its ends are 1.5 mm clear of it, then 2, 2.5 and 3 mm
+ * ({@link OFF_A_LINE}): each first toward the side it bows to, then the other
+ * way, bowing then to the side it moved to, away from the line (owner,
+ * round 6b). It takes the first move that is clean: its tail as drawn (`way`,
+ * rule 1) and its head both {@link CLEAR_OF_A_LINE} clear of every other line
+ * the page shows (`shown`), and no stretch of the arc as drawn laid along one
+ * ({@link runsAlongAnEdge}). Not counted against a move: for its tail, the
+ * lines it starts from, its corner's or its edge's, which rule 1 keeps it off
+ * as far as it can; for either end, a line the move leaves it as near as it
+ * was ({@link nearestMovedTo}) — one it slides along, as a head landing on an
+ * edge or a crease square to the arc does, which staying leaves it no clearer
+ * of. Where none is clean, it takes the move whose ends lie farthest from the
+ * other lines, neither nearer one than {@link LEAST_CLEAR_OF_A_LINE}, with no
+ * stretch along one: of two as far, the nearer, the one tried first. No move
+ * takes an end off the paper it was on — its tail
+ * off the paper that moves (`flap`, where its tail is at a corner of it), its
+ * head off the paper the picture draws. Where no move is taken, the arc stays
+ * where it was.
  */
 function offTheLines(
   mark: KnownDiagramAnnotation,
@@ -2290,28 +2481,17 @@ function offTheLines(
     );
     const starts = linesThrough(way?.at ?? from, shown);
     const near = others.filter((line) => !starts.some((start) => sameLine(line, start)));
-    const tailOf = (arc: KnownDiagramAnnotation) =>
+    const drawnTail = (arc: KnownDiagramAnnotation) =>
       way ? keptClear(arc, way, onPaper, shown) : arc.from;
-    const unmoved = tailOf(mark);
-    // A move puts its tail on a line where it brings it within reach of one, or nearer one it was within reach of.
-    const putsOnALine = (tailAt: PicturePoint) =>
-      near.some(({ a: p, b: q }) => {
-        const now = distanceToSegment(tailAt, p, q);
-        return now < CLEAR_OF_A_LINE && now < distanceToSegment(unmoved, p, q) - ONE_LINE;
-      });
-    // Its stretches as drawn, and as rule 10 reads them, from its tail before rule 1 takes it on in: one laid along an
-    // edge there would have its bow raised, over that edge.
-    const landsOnALine = (moved: KnownDiagramAnnotation) => {
-      const tailAt = tailOf(moved);
-      const bend = moved.bend ?? ARROW_BEND;
-      return (
-        putsOnALine(tailAt) ||
-        [tailAt, moved.from].some((start) =>
-          runsAlongAnEdge(arcPoints(start, moved.to, bend, 48), others)
-        )
-      );
+    const stays = drawnTail(mark);
+    // How clear of the other lines a moved arc's ends are, as drawn: null where a stretch of it lies along one.
+    const clearOfOthers = (arc: KnownDiagramAnnotation): number | null => {
+      const tailAt = drawnTail(arc);
+      if (runsAlongAnEdge(arcPoints(tailAt, arc.to, arc.bend ?? ARROW_BEND, 48), others))
+        return null;
+      return Math.min(nearestMovedTo(tailAt, stays, near), nearestMovedTo(arc.to, to, others));
     };
-    // Moved by `by` toward the side it bows to; moved the other way, it bows to that side.
+    // Moved by `by` toward the side it bows to; moved the other way, it bows to that side. Null off its paper.
     const moved = (by: number): KnownDiagramAnnotation | null => {
       const shift = (point: PicturePoint): PicturePoint => [
         point[0] + normal[0] * by,
@@ -2325,19 +2505,29 @@ function offTheLines(
         at: PicturePoint
       ) => (paper(was) || roundAbout(was, ON_THE_PAPER).some(paper)) && !paper(at);
       if (leaves(tailPaper, from, movedFrom) || leaves(onPaper, to, movedTo)) return null;
-      const out: KnownDiagramAnnotation = {
+      return {
         ...mark,
         from: movedFrom,
         to: movedTo,
         ...(by < 0 ? { bend: -(mark.bend ?? ARROW_BEND) } : {}),
       };
-      return landsOnALine(out) ? null : out;
     };
-    return (
-      moved(CLEAR_OF_A_LINE - Math.min(tail, head)) ??
-      moved(-(CLEAR_OF_A_LINE + Math.max(tail, head))) ??
-      mark
-    );
+    // Both ends that far off the line, toward the side it bows to and then the other way, nearest first.
+    const moves = OFF_A_LINE.flatMap((each) => [
+      each - Math.min(tail, head),
+      -(each + Math.max(tail, head)),
+    ]);
+    let farthest: { arc: KnownDiagramAnnotation; clear: number } | null = null;
+    for (const by of moves) {
+      const arc = moved(by);
+      const clear = arc ? clearOfOthers(arc) : null;
+      if (!arc || clear === null) continue;
+      if (clear >= CLEAR_OF_A_LINE - 1e-12) return arc;
+      // The nearer move where two leave their ends as far from the lines: rounding decides no tie.
+      if (clear >= LEAST_CLEAR_OF_A_LINE - 1e-12 && clear > (farthest?.clear ?? -Infinity) + 1e-12)
+        farthest = { arc, clear };
+    }
+    return farthest?.arc ?? mark;
   }
   return mark;
 }
@@ -2417,26 +2607,12 @@ function chosenSides(
   mirrored: readonly (readonly [string, string])[]
 ): Side[] {
   const sides: Side[] = laid.map(startingSide);
+  const { turns, turnOf, mirrors } = sideLinks(laid, mirrored);
   // Rule 3: turns, each on one side — the side most of it has, its first arrow's where they tie.
-  const turns = turnGroups(laid).filter((turn) => turn.every((k) => !laid[k]!.kept));
   for (const turn of turns) {
     const lead = turn.filter((k) => sides[k] === 1).length * 2 - turn.length;
     const side: Side = lead === 0 ? sides[turn[0]!]! : lead > 0 ? 1 : -1;
     for (const k of turn) sides[k] = side;
-  }
-  const turnOf = laid.map((_, k) => turns.findIndex((turn) => turn.includes(k)));
-  // Rule 3: mirrored pairs, laid alike, but never two arrows of one turn: it keeps its turn.
-  const folds = new Set(mirrored.map(([a, b]) => `${a} ${b}`));
-  const foldsMirror = (a: Laid, b: Laid) =>
-    folds.has(`${a.mark.id} ${b.mark.id}`) || folds.has(`${b.mark.id} ${a.mark.id}`);
-  const mirrors: [number, number][] = [];
-  for (let i = 0; i < laid.length; i += 1) {
-    for (let j = i + 1; j < laid.length; j += 1) {
-      const [a, b] = [laid[i]!, laid[j]!];
-      if (!alike(a, b) || a.kept || b.kept || (turnOf[i]! >= 0 && turnOf[i] === turnOf[j]))
-        continue;
-      if (foldsMirror(a, b) || mirroredEnds(a.mark, b.mark)) mirrors.push([i, j]);
-    }
   }
   // A lone mountain arc keeps its side; every other arrow, and a mountain arc in a pair or a turn, is chosen.
   const chosen = laid.map(
@@ -2510,6 +2686,43 @@ function chosenSides(
     if (!changed) break;
   }
   return sides;
+}
+
+/** Rule 3's turns and mirrored pairs among the laid arrows ({@link sideLinks}), by their places among them. */
+interface SideLinks {
+  /** The turns, none of whose arrows is kept on its side, each in the order the turn takes them ({@link turnGroups}). */
+  turns: number[][];
+  /** Each arrow's turn among `turns`; −1 for none. */
+  turnOf: number[];
+  /** The mirrored pairs. */
+  mirrors: [number, number][];
+}
+
+/**
+ * Rule 3's turns ({@link turnGroups}) and mirrored pairs: two arrows laid
+ * alike whose ends mirror each other, or of folds that mirror (`mirrored`, by
+ * their marks' ids) — never two of one turn, which keeps its turn. An arrow
+ * `kept` on its side is in neither.
+ */
+function sideLinks(
+  laid: readonly Laid[],
+  mirrored: readonly (readonly [string, string])[]
+): SideLinks {
+  const turns = turnGroups(laid).filter((turn) => turn.every((k) => !laid[k]!.kept));
+  const turnOf = laid.map((_, k) => turns.findIndex((turn) => turn.includes(k)));
+  const folds = new Set(mirrored.map(([a, b]) => `${a} ${b}`));
+  const foldsMirror = (a: Laid, b: Laid) =>
+    folds.has(`${a.mark.id} ${b.mark.id}`) || folds.has(`${b.mark.id} ${a.mark.id}`);
+  const mirrors: [number, number][] = [];
+  for (let i = 0; i < laid.length; i += 1) {
+    for (let j = i + 1; j < laid.length; j += 1) {
+      const [a, b] = [laid[i]!, laid[j]!];
+      if (!alike(a, b) || a.kept || b.kept || (turnOf[i]! >= 0 && turnOf[i] === turnOf[j]))
+        continue;
+      if (foldsMirror(a, b) || mirroredEnds(a.mark, b.mark)) mirrors.push([i, j]);
+    }
+  }
+  return { turns, turnOf, mirrors };
 }
 
 /**
@@ -2750,8 +2963,15 @@ const MOUNTAIN_BARB_SPREAD = 1.8;
 const ALONG_AN_EDGE = mm(1);
 const LONGEST_ALONG = mm(3);
 const ALONG_ANGLE = (10 * Math.PI) / 180;
-/** The bows, sagitta over chord, an arc is raised through until it runs along no edge. */
-const RAISED_BOWS = [0.18, 0.24, 0.3, 0.36] as const;
+/**
+ * The bows, sagitta over chord, an arc that runs along an edge is raised
+ * through (rule 10), least first: a reverse fold's (rule 8), from an arc's own
+ * 0.134 by 0.01 up to the same cap, 0.25 — a little more bend to clear the
+ * model, never so much that it swings wide of it (owner, round 6b).
+ */
+const RAISED_BOWS = SWEEP_BENDS;
+/** How far apart an arc is read, along it, for where it crosses the paper's outline (rule 10). */
+const OUTLINE_STEP = mm(0.25);
 /** A line this near parallel to a fold line, and this near it, lies along it: a crease the fold folds on. */
 const ALONG_THE_FOLD = { angle: (2 * Math.PI) / 180, distance: mm(0.2) } as const;
 
@@ -3038,54 +3258,236 @@ function runsAlongAnEdge(curve: Polyline, edges: readonly PictureLine[]): boolea
   return false;
 }
 
+/** A plain arc as rule 10 bows it off the edges ({@link edgeArcs}). */
+interface EdgeArc {
+  /** Where its mark is among the step's marks. */
+  index: number;
+  /** Its tail's way in (rule 1), along which its tail is drawn kept clear; null for a tail that keeps its place. */
+  way: TailWay | null;
+  /** The side it was laid on, for an arc whose bend says none. */
+  side: Side;
+  /**
+   * Whether the rules that set its side let it bow to the other: it is in no
+   * turn (rule 3), not kept on its loop's side (rule 5), and not moved off a
+   * line, which it bows away from (rule 9).
+   */
+  free: boolean;
+}
+
 /**
- * Rule 10: a plain arc that runs along an edge of the paper
- * ({@link runsAlongAnEdge}) has its bow raised, on the side it bows to — the
- * side rule 9 turned it to, where it moved one off a line — to the least of
- * {@link RAISED_BOWS} that runs along none; mirrored pairs by the larger raise
- * of the two. One no raise clears keeps its bow.
+ * The plain arcs rule 10 bows off the edges — of the laid arrows at `ks`, those
+ * neither looped nor a reverse fold's — and the links between them, by their
+ * places in that list, of rule 3's mirrored pairs (`links`), which it bows
+ * together. `slid`: the laid arrows rule 9 moved off a line.
+ */
+function edgeArcs(
+  laid: readonly Laid[],
+  sides: readonly Side[],
+  ks: readonly number[],
+  links: SideLinks,
+  slid: ReadonlySet<number>
+): { arcs: EdgeArc[]; joined: [number, number][] } {
+  const plain = ks.filter((k) => laid[k]!.look === 'arc' && !laid[k]!.sweeps);
+  const place = new Map(plain.map((k, n) => [k, n]));
+  const joined = links.mirrors.flatMap(([i, j]): [number, number][] => {
+    const [p, q] = [place.get(i), place.get(j)];
+    return p === undefined || q === undefined ? [] : [[p, q]];
+  });
+  const arcs = plain.map((k): EdgeArc => ({
+    index: laid[k]!.index,
+    way: laid[k]!.way,
+    side: sides[k]!,
+    free: links.turnOf[k]! < 0 && !laid[k]!.kept && !slid.has(k),
+  }));
+  return { arcs, joined };
+}
+
+/**
+ * What each of the step's marks is to an arc beside it (rule 2): a laid U as
+ * it is drawn ({@link laidObstacle}), any other mark as it now lies
+ * ({@link markObstacle}).
+ */
+function stepObstacles(
+  marks: readonly KnownDiagramAnnotation[],
+  laid: readonly Laid[],
+  sides: readonly Side[]
+): (StepObstacle | null)[] {
+  const us = new Map(
+    laid.flatMap((arrow, k) =>
+      arrow.look === 'edge' ? [[arrow.index, laidObstacle(arrow, sides[k]!)] as const] : []
+    )
+  );
+  return marks.map((mark, index) => us.get(index) ?? markObstacle(mark));
+}
+
+/** A plain arc rule 10 weighs: as the rules before it left it, and as it is drawn so. */
+interface WeighedArc {
+  arc: EdgeArc;
+  /** Its mark, its tail as set in. */
+  mark: KnownDiagramAnnotation;
+  /** Its mark as drawn, its tail kept clear (rule 1). */
+  drawn: KnownDiagramAnnotation;
+}
+
+/** `mark` bowed by `bend`, from its tail as drawn: kept clear as rule 1 keeps it ({@link keptClear}). */
+function drawnArc(
+  mark: KnownDiagramAnnotation,
+  way: TailWay | null,
+  bend: number,
+  onPaper: (point: PicturePoint) => boolean,
+  lines: readonly PictureLine[]
+): KnownDiagramAnnotation {
+  const bowed = { ...mark, bend };
+  return way ? { ...bowed, from: keptClear(bowed, way, onPaper, lines) } : bowed;
+}
+
+/** A drawn arc's points, tail first. */
+const arcOf = ({ from, to, bend }: KnownDiagramAnnotation) =>
+  arcPoints(from, to, bend ?? ARROW_BEND, 48);
+
+/**
+ * Rule 10: a plain arc that runs along an edge of the paper as it is drawn —
+ * from its tail as rule 1 keeps it clear ({@link keptClear}) — within
+ * {@link ALONG_AN_EDGE} of it and {@link ALONG_ANGLE} of its way for more
+ * than {@link LONGEST_ALONG} ({@link runsAlongAnEdge}) has its bow raised, on
+ * the side it bows to, to the least of {@link RAISED_BOWS} that runs along no
+ * edge and crosses the paper's outline no more often than its own bow does
+ * ({@link outlineCrossings}): a little more bend to clear the model, never
+ * far round it (owner, round 6b). Failing that it bows the other way, as much,
+ * where that runs along no edge and the rules that set its side allow it
+ * ({@link mayTurnOver}); failing both it keeps its bow, over the edge. A
+ * mirrored pair's two (`joined`, rule 3) are bowed together: raised by the
+ * larger raise of the two, or turned over both at once. `obstacles`: what
+ * each of the step's marks is to an arc beside it ({@link stepObstacles}).
  */
 function bowedOffEdges(
   marks: KnownDiagramAnnotation[],
-  laid: readonly Laid[],
-  chosen: readonly Side[],
+  arcs: readonly EdgeArc[],
+  joined: readonly [number, number][],
+  obstacles: readonly (StepObstacle | null)[],
+  picture: StepArrowPicture,
   lines: readonly PictureLine[]
 ): KnownDiagramAnnotation[] {
   const edges = lines.filter((line) => line.edge);
   if (edges.length === 0) return marks;
-  const sides = laid.map((arrow, k): Side => {
-    const bend = marks[arrow.index]?.bend ?? 0;
-    return bend < 0 ? -1 : bend > 0 ? 1 : chosen[k]!;
-  });
-  const raised = new Map<number, number>();
-  for (const [k, arrow] of laid.entries()) {
-    if (arrow.look !== 'arc' || arrow.sweeps) continue;
-    const mark = marks[arrow.index]!;
-    const bow = Math.abs(mark.bend ?? ARROW_BEND);
-    const side = sides[k]!;
-    if (!runsAlongAnEdge(arcPoints(mark.from, mark.to, side * bow, 48), edges)) continue;
-    const better = RAISED_BOWS.find(
-      (each) =>
-        each > bow && !runsAlongAnEdge(arcPoints(mark.from, mark.to, side * each, 48), edges)
-    );
-    if (better !== undefined) raised.set(k, better);
-  }
-  for (const [i, a] of laid.entries()) {
-    for (const [j, b] of laid.entries()) {
-      if (j <= i || a.look !== 'arc' || !alike(a, b)) continue;
-      if (!mirroredEnds(marks[a.index]!, marks[b.index]!)) continue;
-      const most = Math.max(raised.get(i) ?? 0, raised.get(j) ?? 0);
-      if (most > 0) {
-        raised.set(i, most);
-        raised.set(j, most);
-      }
+  const { onPaper } = picture;
+  const along = (mark: KnownDiagramAnnotation) => runsAlongAnEdge(arcOf(mark), edges);
+  const out = [...marks];
+  for (const group of groupsOf(arcs.length, joined)) {
+    const weighed = group.map((n): WeighedArc => {
+      const arc = arcs[n]!;
+      const mark = marks[arc.index]!;
+      const bend = mark.bend || arc.side * ARROW_BEND;
+      return { arc, mark, drawn: drawnArc(mark, arc.way, bend, onPaper, lines) };
+    });
+    const alongAnEdge = weighed.filter(({ drawn }) => along(drawn));
+    if (alongAnEdge.length === 0) continue;
+    const raises = alongAnEdge.flatMap(({ drawn }) => raisedBow(drawn, edges, onPaper) ?? []);
+    const turned = raises.length === 0 && mayTurnOver(weighed, obstacles, picture, edges, lines);
+    if (raises.length === 0 && !turned) continue;
+    for (const { arc, drawn } of weighed) {
+      const bend = drawn.bend!;
+      out[arc.index] = {
+        ...marks[arc.index]!,
+        bend: turned ? -bend : Math.sign(bend) * Math.max(Math.abs(bend), ...raises),
+      };
     }
   }
-  const out = [...marks];
-  for (const [k, bow] of raised) {
-    const index = laid[k]!.index;
-    const mark = out[index]!;
-    out[index] = { ...mark, bend: sides[k]! * Math.max(bow, Math.abs(mark.bend ?? ARROW_BEND)) };
-  }
   return out;
+}
+
+/**
+ * Rule 10: the least of {@link RAISED_BOWS} past its own bow, on its side, at
+ * which an arc as drawn (`drawn`) runs along none of `edges` and crosses the
+ * paper's outline no more often than it does; null where none does.
+ */
+function raisedBow(
+  drawn: KnownDiagramAnnotation,
+  edges: readonly PictureLine[],
+  onPaper: (point: PicturePoint) => boolean
+): number | null {
+  const bend = drawn.bend ?? ARROW_BEND;
+  const crossings = outlineCrossings(drawn, onPaper);
+  return (
+    RAISED_BOWS.find((bow) => {
+      if (!(bow > Math.abs(bend) + 1e-12)) return false;
+      const raised = { ...drawn, bend: Math.sign(bend) * bow };
+      return (
+        !runsAlongAnEdge(arcOf(raised), edges) && outlineCrossings(raised, onPaper) <= crossings
+      );
+    }) ?? null
+  );
+}
+
+/** How many times an arc as drawn crosses the outline of the paper `onPaper` draws, read every {@link OUTLINE_STEP}. */
+function outlineCrossings(
+  { from, to, bend }: KnownDiagramAnnotation,
+  onPaper: (point: PicturePoint) => boolean
+): number {
+  const b = bend ?? ARROW_BEND;
+  // An arc of a bend this small is at most this much longer than its chord.
+  const steps = Math.max(1, Math.ceil((distance(from, to) * (1 + Math.abs(b))) / OUTLINE_STEP));
+  let crossings = 0;
+  let was: boolean | null = null;
+  for (const point of arcPoints(from, to, b, steps)) {
+    const on = onPaper(point);
+    if (was !== null && on !== was) crossings += 1;
+    was = on;
+  }
+  return crossings;
+}
+
+/**
+ * Rule 10: whether the rules that set a group of arcs' sides allow it to bow
+ * the other way, each as much — a mirrored pair's two at once: each is free
+ * to ({@link EdgeArc.free}); none then runs along an edge; no two of them
+ * cross that did not (rule 3); and each is as clear of the step's
+ * other marks and of the step number's and the caption's room, and bows as
+ * much over the paper, as it does now (rule 2). The rest of rule 2 — a
+ * sideways arrow bowing down, the side it was laid with — gives way to the
+ * edge.
+ */
+function mayTurnOver(
+  group: readonly WeighedArc[],
+  obstacles: readonly (StepObstacle | null)[],
+  picture: StepArrowPicture,
+  edges: readonly PictureLine[],
+  lines: readonly PictureLine[]
+): boolean {
+  if (!group.every(({ arc }) => arc.free)) return false;
+  const now = group.map(({ drawn }) => drawn);
+  const over = group.map(({ arc, mark, drawn }) =>
+    drawnArc(mark, arc.way, -drawn.bend!, picture.onPaper, lines)
+  );
+  if (over.some((mark) => runsAlongAnEdge(arcOf(mark), edges))) return false;
+  if (crossingsAmong(over) > crossingsAmong(now)) return false;
+  const own = new Set(group.map(({ arc }) => arc.index));
+  const others = obstacles.filter(
+    (obstacle, index): obstacle is StepObstacle => obstacle !== null && !own.has(index)
+  );
+  // Rule 2's terms ahead of the sag, each against the step's other marks and the rest of the group as it would be.
+  const terms = (drawn: readonly KnownDiagramAnnotation[], n: number) => {
+    const { from, to, bend } = drawn[n]!;
+    const beside = drawn.flatMap((mark, m) => (m === n ? [] : (markObstacle(mark) ?? [])));
+    return [
+      clearOf(arcOf(drawn[n]!), [from, to], picture.frame, [...others, ...beside]) ? 1 : 0,
+      arcOverPaper(from, to, bend ?? ARROW_BEND, picture.onPaper),
+    ];
+  };
+  return group.every((_, n) => {
+    const before = terms(now, n);
+    return terms(over, n).every((term, t) => term >= before[t]!);
+  });
+}
+
+/** How many pairs of the arcs cross each other away from an end they share. */
+function crossingsAmong(arcs: readonly KnownDiagramAnnotation[]): number {
+  let crossings = 0;
+  for (let n = 0; n < arcs.length; n += 1) {
+    for (let m = n + 1; m < arcs.length; m += 1) {
+      const [p, q] = [arcs[n]!, arcs[m]!];
+      if (curvesCross(arcOf(p), [p.from, p.to], arcOf(q), [q.from, q.to])) crossings += 1;
+    }
+  }
+  return crossings;
 }

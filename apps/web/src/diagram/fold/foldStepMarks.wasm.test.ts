@@ -250,13 +250,15 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     // The step's one ear: from where the incircle touches the legs, plain arcs — a tail on an edge never loops —
     // each tail set in 3 mm square from its leg, mirrored across the ear's ridge, each head stopped short of the
     // point both land on, where the ear's creases meet, and kept 1.5 mm clear of those creases: the two moved as
-    // mirror images, as far from that point each.
+    // mirror images, as far from that point each. The tail set in from the leg the ear's mountain fold meets lies on
+    // that fold's line, and is moved 1.5 mm off it, sideways toward the side its arc bows to (rule 1, round 6b: no
+    // tail is drawn on a crease); the other lies on no line and stays.
     const arrows = marks.filter((mark) => mark.kind === 'valley-arrow');
     expect(arrows.map((arrow) => arrow.from)).toHaveLength(2);
     const setIn = mmInPictureUnits(3);
     for (const [arrow, [x, y]] of [
       [arrows[0]!, [Math.SQRT1_2, setIn]],
-      [arrows[1]!, [1 - setIn, 1 - Math.SQRT1_2]],
+      [arrows[1]!, [1 - setIn, 1 - Math.SQRT1_2 + mmInPictureUnits(1.5)]],
     ] as const) {
       expect(apart(arrow.from, onSquare(x, y))).toBeLessThan(1e-3);
       expect(apart(arrow.to, onSquare(0.5, 0.5))).toBeGreaterThan(mmInPictureUnits(1.5));

@@ -288,9 +288,12 @@ describe('a plain arc moved off a line it lies along', () => {
     expect(bowsDown(laid)).toBe(-side);
   });
 
-  it('stays where it is where both ways would put its tail on another line', () => {
+  it('stays where it is where every move, both ways, would put its ends on another line', () => {
+    // Rule 9 now tries 1.5, 2, 2.5 and 3 mm (round 6b): a crease at each, on both sides. Nothing within 3 mm of its
+    // tail is 0.75 mm clear of them, so rule 1 leaves it on the crease too.
     const side = bowsDown(lay([CREASE]));
-    const laid = lay([CREASE, across(mm(2)), across(-mm(2))]);
+    const ladder = [1.5, 2, 2.5, 3].flatMap((each) => [across(mm(each)), across(-mm(each))]);
+    const laid = lay([CREASE, ...ladder]);
     expect(laid.from).toEqual(along.from);
     expect(bowsDown(laid)).toBe(side);
   });
@@ -325,12 +328,14 @@ describe('a plain arc moved off a line it lies along', () => {
     expect(laid!.from[0]).toBeCloseTo(0.2 + mm(5), 9);
   });
 
-  it('is not moved where, from its tail as rule 1 sets it in, its first stretch would run along its corner’s edge', () => {
-    // The square's top-left corner, its arrow 30 mm along a crease 30° down from it. Moved up off the crease, its tail
-    // is set in 0.15 mm under the top edge and leaves along it, which rule 10 would bow it over; going on in takes it
-    // 1.5 mm clear only after. The way down is shut by another crease 2 mm below.
+  it('is judged from its tail as rule 1 draws it: gone on in clear of its corner’s edge, which it then leaves', () => {
+    // The square's top-left corner, its arrow 30 mm along a crease 30° down from it, another crease 2 mm below. Moved
+    // up off the crease, its tail is set in 0.15 mm under the top edge, where its first stretch would run along it;
+    // but rule 1 takes it on in 1.5 mm clear of that edge before it is drawn, and from there it leaves the edge.
+    // Round 6 judged it from the tail as set in, and left it on the crease; rule 9 now judges the arc as drawn.
     const C: PicturePoint = [0, 0];
     const way = towards(30);
+    const up: PicturePoint = [way[1], -way[0]];
     const below = moved(C, [-way[1], way[0]], mm(2));
     const edges = [line(C, [1, 0], true), line(C, [0, 1], true)];
     const [laid] = laidFoldArrows(
@@ -338,8 +343,16 @@ describe('a plain arc moved off a line it lies along', () => {
       [{ index: 0, plain: true, tail: { on: 'corner', flap: [corner(C, 45, 90)] } }],
       drawing([line(C, moved(C, way, 0.9)), line(below, moved(below, way, 0.9)), ...edges])
     );
-    const setIn = moved(C, towards(45), mm(3));
-    expect(laid!.from[0]).toBeCloseTo(setIn[0], 12);
-    expect(laid!.from[1]).toBeCloseTo(setIn[1], 12);
+    // Moved up off the crease, its head 1.5 mm and more, bowing up; its tail, taken on in, above the crease and 1.5 mm
+    // under the top edge.
+    const off = (point: PicturePoint) => point[0] * up[0] + point[1] * up[1];
+    const middle: PicturePoint = [
+      (laid!.from[0] + laid!.to[0]) / 2,
+      (laid!.from[1] + laid!.to[1]) / 2,
+    ];
+    expect(off(laid!.to)).toBeGreaterThanOrEqual(mm(1.5) - 1e-12);
+    expect(off(laid!.from)).toBeGreaterThan(0);
+    expect(laid!.from[1]).toBeGreaterThanOrEqual(mm(1.5) - 1e-12);
+    expect(off(arrowApex(laid!.from, laid!.to, laid!.bend!))).toBeGreaterThan(off(middle));
   });
 });
