@@ -147,9 +147,9 @@ describe.skipIf(!available)('mountain folds’ Us, from the real engine', () => 
     // What its head may tuck under: the paper that moves, and the larger flap, which lies over the folded paper.
     expect(under(onSquare(0.8, 0.5))).toBe(true);
     expect(under(onSquare(0.25, 0.8))).toBe(true);
-    // Not the small flap, which the folded paper goes behind nowhere; nor the paper that stays beside the fold.
+    // Not the small flap, which the folded paper goes behind nowhere; nor the sheet left of where it lands.
     expect(under(onSquare(0.18, 0.18))).toBe(false);
-    expect(under(onSquare(0.5, 0.3))).toBe(false);
+    expect(under(onSquare(0.15, 0.5))).toBe(false);
   });
 
   it('keeps the U round its edge where the corner that travels farthest lands on the outline of the paper that stays, and loops over it where it lands clear', async () => {

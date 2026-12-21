@@ -219,7 +219,7 @@ describe.skipIf(!available)('fold-and-unfold arrows, from the real engine', () =
       folded(calls, middle.state, precrease(CORNER_ONTO_THE_MIDDLE_LINE, [0.95, 0.05])),
     ]);
     expect(arrow!.hook).toBeUndefined();
-    // From the corner, set in 3 mm along the middle of its angle: off that middle by more than a loop allows.
+    // A plain arc, running more than 10° off the middle of the corner's angle: its tail set in 3 mm along that middle.
     const setIn = SET_IN * Math.SQRT1_2;
     expect(apart(arrow!.from, onSquare(1 - setIn, setIn))).toBeLessThan(1e-6);
     expect(apart(arrow!.to, onSquare(0.7, 0.5 - mm(1.5)))).toBeLessThan(1e-6);
