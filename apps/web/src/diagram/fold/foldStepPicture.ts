@@ -643,7 +643,7 @@ export function foldStepMarks(
         pairs
       );
     const firstLaid = laidAndTurned(turned.marks, turned.arrows);
-    // An arrow whose whole path, as laid, is drawn shorter than 1.75 of its head is left out, its line saying the
+    // An arrow whose whole path, as laid, is drawn shorter than 1.5 of its head is left out, its line saying the
     // fold alone; the step's other arrows are then laid again without it. Measured once laid — its look chosen, its
     // ends set in, and every move made — so an arrow its set-in or its head's clearance shortens may be left out: none
     // is laid again to keep it drawn (owner, round 7). Found by id: the looks leave out a reverse fold's arc wholly

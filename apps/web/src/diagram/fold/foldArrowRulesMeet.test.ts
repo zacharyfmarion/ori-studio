@@ -211,7 +211,7 @@ describe('a tail near a crease is set in as deep as rule 1 says, though that lea
 
   it('leaves the arrow as short as its whole set-in makes it, for the step to leave out', () => {
     const short = mark('valley-arrow', C, at(towards(-15), mm(5)), { bend: ARROW_BEND });
-    // 5.2 mm long from the corner: long enough to draw before its set-in.
+    // 5.24 mm long from the corner: long enough to draw before its set-in, over the 4.22 mm a step draws.
     expect(drawnPathLength(short)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
     const laid = laidFoldArrows(
       [short],
@@ -222,7 +222,8 @@ describe('a tail near a crease is set in as deep as rule 1 says, though that lea
       }
     )[0]!;
     // In along the corner's middle the whole fifth, 1 mm, or deeper: not set in less to keep it drawn (round 7), as
-    // round 6b did. Its head where it lands, it is too short to draw, which the step leaves out (`foldStepPicture.ts`).
+    // round 6b did. Its head where it lands, it is drawn 3.98 mm, too short to draw, which the step leaves out
+    // (`foldStepPicture.ts`).
     expect(distance(laid.from, C)).toBeGreaterThanOrEqual(mm(1) - 1e-12);
     expect(toSegment(laid.from, crease)).toBeLessThan(1e-9);
     expect(laid.to).toEqual(short.to);
