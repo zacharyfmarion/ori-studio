@@ -76,17 +76,28 @@ const offLine = (point: PicturePoint, a: PicturePoint, way: PicturePoint) =>
   Math.abs((point[0] - a[0]) * way[1] - (point[1] - a[1]) * way[0]);
 
 describe('a plain arc that runs along an edge (rule 10)', () => {
-  it('has its bow raised, on its side, to the least that runs along no edge: a little, over a layer’s edge', () => {
-    // Running right, 40 mm long, sagging 0.134 of that: its middle runs 0.5 mm over the edge of a layer lying on
-    // other paper, inside the paper's outline.
-    const apex = 0.4 + ARROW_BEND * 0.8;
-    const layer = line([0.2, apex + mm(0.5)], [0.8, apex + mm(0.5)], true);
+  // Running right, 40 mm long, sagging 0.134 of that: its middle is this low.
+  const apex = 0.4 + ARROW_BEND * 0.8;
+
+  it('has its bow raised, on its side, to the least that runs along no edge: a little, clear of a layer’s edge', () => {
+    // A layer's edge 5 mm long, lying on other paper inside the paper's outline, 0.5 mm inside the arc's bow: the
+    // arc's middle runs along it, and raised it runs on away from it, crossing nothing.
+    const layer = line([0.45, apex - mm(0.5)], [0.55, apex - mm(0.5)], true);
     const arc = valley([0.1, 0.4], [0.9, 0.4]);
     // Its right as it runs, down the page: a negative bend. Without the layer, 0.134.
     expect(laidPlain([arc], drawing(OUTLINE))[0]!.bend).toBeCloseTo(-ARROW_BEND, 12);
-    // Raised by 0.01 at a time from 0.144: at 0.174 it no longer runs along the edge.
+    // Raised by 0.01 at a time from 0.144: at 0.154 its middle is 1.3 mm from the edge.
     const [laid] = laidPlain([arc], drawing([...OUTLINE, layer]));
-    expect(laid!.bend).toBeCloseTo(-(ARROW_BEND + 0.04), 12);
+    expect(laid!.bend).toBeCloseTo(-(ARROW_BEND + 0.02), 12);
+  });
+
+  it('is never raised over a layer’s edge it would cross, as no more than the outline counts (round 7)', () => {
+    // A layer's edge 0.5 mm under the arc's middle: every raise that clears it carries the arc across it and back, two
+    // crossings its own bow does not make, though inside the paper's outline. It bows the other way instead.
+    const layer = line([0.2, apex + mm(0.5)], [0.8, apex + mm(0.5)], true);
+    const arc = valley([0.1, 0.4], [0.9, 0.4]);
+    const [laid] = laidPlain([arc], drawing([...OUTLINE, layer]));
+    expect(laid!.bend).toBeCloseTo(ARROW_BEND, 12);
   });
 
   /** Paper between `top` and `bottom`, the square's width, its two long edges drawn. */
@@ -115,15 +126,16 @@ describe('a plain arc that runs along an edge (rule 10)', () => {
   });
 
   it('raises a mirrored pair together, by the larger raise of the two', () => {
-    // Two arcs running in from the sides to near the middle, mirror images; a layer's edge under the left one only.
-    const apex = 0.4 + ARROW_BEND * 0.35;
-    const layer = line([0.15, apex + mm(0.4)], [0.4, apex + mm(0.4)], true);
+    // Two arcs running in from the sides to near the middle, mirror images; a layer's edge 5 mm long inside the left
+    // one's bow only, 0.4 mm from its middle.
+    const low = 0.4 + ARROW_BEND * 0.35;
+    const layer = line([0.25, low - mm(0.4)], [0.3, low - mm(0.4)], true);
     const left = valley([0.1, 0.4], [0.45, 0.4]);
     const right = valley([0.9, 0.4], [0.55, 0.4]);
-    // Alone, the right one keeps 0.134; the left one is raised to 0.224.
+    // Alone, the right one keeps 0.134; the left one is raised to 0.174.
     expect(laidPlain([right], drawing([...OUTLINE, layer]))[0]!.bend).toBeCloseTo(ARROW_BEND, 12);
     const [lone] = laidPlain([left], drawing([...OUTLINE, layer]));
-    expect(lone!.bend).toBeCloseTo(-(ARROW_BEND + 0.09), 12);
+    expect(lone!.bend).toBeCloseTo(-(ARROW_BEND + 0.04), 12);
     const [a, b] = laidPlain([left, right], drawing([...OUTLINE, layer]));
     expect(a!.bend).toBeCloseTo(lone!.bend!, 12);
     expect(b!.bend).toBeCloseTo(-lone!.bend!, 12);
