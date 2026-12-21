@@ -26,7 +26,12 @@
  *    draws, stopped 3 mm short of it along the arrow — each at most a fifth
  *    of the arrow, and neither on a circled point, which the arrow joins, nor
  *    a tuck's head, which goes in its pocket. A loop keeps its tail on the
- *    tip.
+ *    tip. A fold-and-unfold arrow is laid by these rules as a valley arrow
+ *    is: it loops only from a tip folded straight across — a small round cap
+ *    over the tip, then on beside the flap to where it lands, so its return
+ *    comes back up beside it — and is otherwise a plain arc, its ends set in.
+ *    A mountain arc from the corner that travels farthest has its ends set in
+ *    too, unless diagrams draw it plain.
  * 2. **Side** ({@link sideScore}): each side scored, its terms compared in
  *    order — a hook's loop off the paper, outside the paper that moves, and a
  *    corner's beyond the corner, never over that paper; a mountain tip loop
@@ -56,8 +61,10 @@
  *    free edge (`edge`) is laid as a U round it, centred where the walk out
  *    from the fold line leaves the paper, 4 mm wide, its tail 1 mm and its tip
  *    0.7 mm inside the edge, running toward the edge's longer stretch, its tip
- *    behind the paper it goes under and hidden there on a front view. Not one
- *    between circled points: it is what joins them. Its middle — from its
+ *    behind the paper it goes under and hidden there on a front view — tucked
+ *    only under the paper the flap goes behind, never paper beside its head
+ *    that the flap is folded in front of (`under`). Not one between circled
+ *    points: it is what joins them. Its middle — from its
  *    tail to its far turn — runs within 25° of the way the fold moves the
  *    paper, square to the fold line ({@link placedEdgeHook}): where it would
  *    not, it runs the other way along the edge if that is within it, and
@@ -86,15 +93,15 @@
  *    the fold line within the fold's stretch and short of its ends
  *    (`farthest`, `across`, `foldStepMarkPlan.ts`): the longest way the paper
  *    travels, its middle square to the fold line (owner, 2026-12-20). Only as
- *    that U, or as a loop over it that goes behind no paper: where the corner
- *    lands clear of the paper that stays still, its foot is past an end of
- *    the fold or on one, or no U stands on it either way round
- *    ({@link standsOnTip}), the arrow loops over it where one way round keeps
- *    all of the loop off the paper ({@link tipLoopInSight}, rule 5) — as from
- *    a corner a fold in half takes along the outline of the paper that stays
- *    still — and otherwise hooks round the edge as before
- *    (`foldStepPicture.ts`). A long straight edge folded behind, as far all
- *    along it, keeps its edge hook.
+ *    that U, or as a loop over it that goes behind no paper: where its foot
+ *    is past an end of the fold or on one, or no U stands on it either way
+ *    round ({@link standsOnTip}), the arrow loops over it only where the
+ *    corner lands more than 1 mm clear of the paper that stays still and one
+ *    way round keeps all of the loop off the paper ({@link tipLoopInSight},
+ *    rule 5). A corner that lands on that paper or on its outline, as folding
+ *    in half lands one, keeps the U round the edge (`foldStepPicture.ts`). A
+ *    long straight edge folded behind, as far all along it, keeps its edge
+ *    hook.
  * 5. **Mountain tip loops** ({@link tipLoopCubics}): a mountain arrow from a
  *    tip the walk out from the middle of the fold finds to where the fold
  *    lands it (`tip`), where it lands more than 1 mm clear of the paper that
@@ -137,11 +144,39 @@
  *    over it, has no pocket and is drawn as any fold. A mountain tuck laid as
  *    an edge hook or a tip loop keeps that look, which already goes behind the
  *    paper (rules 4 and 5).
+ * 8. **Reverse folds** ({@link sweepOn}): a reverse fold's arrow, inside or
+ *    outside, runs from the tip that moves to where the fold lands it, an arc
+ *    of an arc's own bend, never raised to keep it off the paper, bowed to the
+ *    side where fewest of its points lie over the paper — round the outside.
+ *    Where every one of them does, either way, the fold draws no arrow: its
+ *    line says the fold alone. Never hooked, its ends never set in.
+ * 9. **Arcs off the lines** ({@link offTheLines}): a plain arc whose tail and
+ *    head both lie within 1.5 mm of a crease or an edge the picture draws, or
+ *    one of the step's own lines, its chord within 10° of it, is moved whole,
+ *    square to that line, to the side it bows to, until both ends are 1.5 mm
+ *    clear of it — the other way where that would take an end off its paper.
+ * 10. **Bows off the edges** ({@link bowedOffEdges}): a plain arc that runs
+ *    along an edge of the paper — within 1 mm of it and 10° of its way, for
+ *    more than 3 mm — has its bow raised to the least of 0.18, 0.24, 0.3 and
+ *    0.36 (sagitta over chord, from 0.134) that runs along none; a mirrored
+ *    pair by the larger raise of the two.
+ * 11. **Heads off the lines** ({@link clearedHeads}): every head's tip and
+ *    barbs keep 1.5 mm clear of every edge, crease and fold line the picture
+ *    draws but the fold line its arrow crosses and the creases along it. One
+ *    nearer is moved, in steps of 0.25 mm and at most 2.5 mm, straight in
+ *    from the line it is nearest, back along its arrow — up to 4 mm, a quarter
+ *    of the arrow at most, for one that comes in from off the paper — or
+ *    turned from straight in by 15° to 75°: by the least move that clears
+ *    every line, failing that the least that clears the edges and fold lines
+ *    alone. Never across a line (back along its arrow, never across a fold
+ *    line), nor onto or off the paper; one nothing clears stays. A mirrored
+ *    pair moves as mirror images. Not a U, a tuck's head, nor a head on a
+ *    circled point.
  *
- * Fold-and-unfold arrows, pushes and pleat arrows are left as they are, and a
- * lone mountain arrow with no edge keeps its arc: they are only what a side
- * keeps clear of. Every point is in picture units, y down, and a millimetre is
- * the canvas's (`mmInPictureUnits`).
+ * Pushes and pleat arrows are left as they are, and a lone mountain arrow with
+ * no edge keeps its arc: they are only what a side keeps clear of. Every point
+ * is in picture units, y down, and a millimetre is the canvas's
+ * (`mmInPictureUnits`).
  *
  * Pure: no React, no store, no engine.
  */
@@ -184,11 +219,10 @@ export interface StepFoldArrow {
    */
   plain?: true;
   /**
-   * A reverse fold's arrow (prototype, round 5): from the tip that moves to
-   * where the fold lands it, an arc of an arc's own bend, bowed to the side
-   * where fewest of its points lie over the paper ({@link sweepOn}); where
-   * all of them do, the fold draws no arrow. Never hooked, its ends never set
-   * in.
+   * A reverse fold's arrow (rule 8): from the tip that moves to where the
+   * fold lands it, an arc of an arc's own bend, bowed to the side where fewest
+   * of its points lie over the paper ({@link sweepOn}); where all of them do,
+   * the fold draws no arrow. Never hooked, its ends never set in.
    */
   sweep?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
@@ -208,11 +242,11 @@ export interface StepFoldArrow {
    */
   across?: PictureTip;
   /**
-   * Draft (round 4): for a mountain arrow with a free edge, what a U round it
-   * may tuck its head under, as the picture shows it (`FoldFreeEdge.under`):
-   * the paper that moves, and paper that stays still only where it really
-   * lies over the flap. Kept on the U as its `pocket`, which the painter
-   * reads for a U in place of whatever paper lies at its head.
+   * For a mountain arrow with a free edge, what a U round it may tuck its head
+   * under (rule 4), as the picture shows it (`FoldFreeEdge.under`): the paper
+   * that moves, and paper that stays still only where it really lies over the
+   * flap. Kept on the U as its `pocket`, which the painter reads for a U in
+   * place of whatever paper lies at its head.
    */
   under?: readonly (readonly PicturePoint[])[];
 }
@@ -276,11 +310,14 @@ export interface StepArrowPicture {
    * share of the paper a fold moves is measured against (rule 1).
    */
   paperArea: number;
-  /** Round 4 prototype: the lines the picture draws, which heads and arcs keep clear of. */
+  /**
+   * The pieces of line the page shows — what faces painted over them leave —
+   * which heads keep clear of and plain arcs bow off (rules 10 and 11).
+   */
   lines?: readonly PictureLine[];
   /**
-   * Round 5 draft: the creases and edges the picture draws, each a straight
-   * piece, which a plain arc is moved off where it would run along one.
+   * The creases and edges the picture draws, each a straight piece whole,
+   * which a plain arc is moved off where it would run along one (rule 9).
    */
   drawnLines?: readonly (readonly [PicturePoint, PicturePoint])[];
 }
@@ -303,7 +340,7 @@ const SIDES: readonly Side[] = [1, -1];
 
 const mm = mmInPictureUnits;
 
-/** The arrows the pass lays; a fold-and-unfold arrow as a valley arrow is (round 4 prototype). */
+/** The arrows the pass lays; a fold-and-unfold arrow as a valley arrow is (rule 1). */
 const LAID_KINDS: ReadonlySet<KnownDiagramAnnotation['kind']> = new Set([
   'valley-arrow',
   'mountain-arrow',
@@ -396,11 +433,11 @@ const STOP_SHORT = mm(0.6);
 const TRIED_EVERY_WAY = 6;
 /** Rounds of choosing each group's sides against the others' latest: enough for a step's few arrows to settle. */
 const ROUNDS = 4;
-/** Round 5 draft: an arc whose two ends lie this near a line it runs along lies on it: 1.5 mm. */
+/** An arc whose two ends lie this near a line it runs along lies on it (rule 9): 1.5 mm. */
 const ON_A_LINE = mm(1.5);
-/** Round 5 draft: how far clear of that line both its ends are moved: 1.5 mm, as a head is kept off an edge. */
+/** How far clear of that line both its ends are moved (rule 9): 1.5 mm, as a head is kept off a line. */
 const CLEAR_OF_A_LINE = mm(1.5);
-/** Round 5 draft: the most an arc's chord turns from a line it runs along: 10°. */
+/** The most an arc's chord turns from a line it runs along (rule 9): 10°. */
 const ALONG_A_LINE = (10 * Math.PI) / 180;
 /** Two pieces this near one straight line, and as near parallel, are pieces of one line: a crease the mesh cut. */
 const ONE_LINE = mm(0.1);
@@ -665,7 +702,7 @@ const SWEEP_STEPS = 48;
 /**
  * A reverse fold's sweep on one side: the bend it is drawn with, how many of
  * its points lie over the paper, and whether every one counted does — the arc
- * wholly over the model, so the fold draws no arrow (round 5).
+ * wholly over the model, so the fold draws no arrow (rule 8).
  */
 interface Sweep {
   bend: number;
@@ -674,10 +711,10 @@ interface Sweep {
 }
 
 /**
- * A reverse fold's sweep on `side` (prototype, round 5): always an arc's own
- * bend, never raised to keep it off the paper — it crosses the model where it
- * must (owner, round 4 notes) — its points counted at {@link SWEEP_STEPS}
- * steps along it, those within {@link SWEEP_ENDS} of an end left out.
+ * A reverse fold's sweep on `side` (rule 8): always an arc's own bend, never
+ * raised to keep it off the paper — it crosses the model where it must — its
+ * points counted at {@link SWEEP_STEPS} steps along it, those within
+ * {@link SWEEP_ENDS} of an end left out.
  */
 function sweepOn(
   from: PicturePoint,
@@ -1449,7 +1486,7 @@ interface Laid {
   onTip: PictureTip | null;
   /** For a tail at a corner, the paper that moves, which its loop keeps off. */
   flap: readonly (readonly PicturePoint[])[] | null;
-  /** Draft (round 4): what a U's head may tuck under (`StepFoldArrow.under`). */
+  /** What a U's head may tuck under (`StepFoldArrow.under`, rule 4). */
   under: readonly (readonly PicturePoint[])[] | null;
   /** For a reverse fold's sweep, its bend and its points over the paper on side +1 and on side −1 ({@link sweepOn}). */
   sweeps: readonly [Sweep, Sweep] | null;
@@ -1579,7 +1616,7 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
       ...(standsOn ? { standsOn } : {}),
       // Its tip tucked under the paper that goes behind, which hides it; seen from the back no end is marked behind.
       ...(front ? { behind: { to: 1 }, behindLook: 'hidden' as const } : {}),
-      // Draft (round 4): and only under the paper the flap really goes behind, not paper beside its head.
+      // And only under the paper the flap really goes behind, not paper beside its head.
       ...(front && arrow.under && arrow.under.length > 0
         ? { pocket: arrow.under.map((ring) => ring.map(([x, y]): [number, number] => [x, y])) }
         : {}),
@@ -1589,8 +1626,8 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
     ...mark,
     bend: side * (sweepBend(arrow, side) ?? (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND)),
   };
-  // Round 5 prototype: a fold-and-unfold arrow's loop is a small round cap over its tip, then on beside the flap to
-  // where it lands — the tip loop's curl and body — so its return can come back up beside it.
+  // A fold-and-unfold arrow's loop is a small round cap over its tip, then on beside the flap to where it lands —
+  // the tip loop's curl and body — so its return can come back up beside it (rule 1).
   if (arrow.look === 'hook' && mark.kind === 'fold-unfold-arrow') return { ...bowed, hook: 'tip' };
   return arrow.look === 'hook' ? { ...bowed, hook: true } : bowed;
 }
@@ -1634,8 +1671,8 @@ export function laidFoldArrows(
         },
       ];
     }
-    // Round 4 prototype: a fold-and-unfold arrow follows the valley rules — a loop from a tip folded straight
-    // across, every other a plain arc with its ends set in.
+    // A fold-and-unfold arrow follows the valley rules — a loop from a tip folded straight across, every other a
+    // plain arc with its ends set in (rule 1).
     const valley = mark.kind === 'valley-arrow' || mark.kind === 'fold-unfold-arrow';
     // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
     const joins = circled(mark.from) || circled(mark.to);
@@ -1655,8 +1692,9 @@ export function laidFoldArrows(
             ? 'hook'
             : 'arc';
     // A valley arrow that does not loop has its ends set in, before its side is chosen; so does a mountain arc from
-    // the corner that travels farthest (round 4 draft), but a squash's.
-    const fromCorner = mark.kind === 'mountain-arrow' && arrow.tail?.on === 'corner' && !arrow.plain;
+    // the corner that travels farthest, unless diagrams draw it plain — a squash's, say.
+    const fromCorner =
+      mark.kind === 'mountain-arrow' && arrow.tail?.on === 'corner' && !arrow.plain;
     const drawn =
       look === 'arc' && (valley || fromCorner)
         ? setInEnds(mark, arrow.tail, circles, picture.onPaper)
@@ -1678,7 +1716,7 @@ export function laidFoldArrows(
   if (laid.length === 0) return [...marks];
   const sides = chosenSides(marks, laid, picture);
   const out = [...marks];
-  // Round 5 draft: the lines the picture draws — its creases and edges, and the step's own lines — an arc keeps off.
+  // The lines the picture draws — its creases and edges, and the step's own lines — a plain arc keeps off (rule 9).
   const drawnLines = [
     ...(picture.drawnLines ?? []),
     ...marks
@@ -1695,7 +1733,7 @@ export function laidFoldArrows(
       !circled(mark.to);
     out[arrow.index] = plainArc ? offTheLines(mark, drawnLines, picture.onPaper, arrow.flap) : mark;
   }
-  // A reverse fold's arc wholly over the model on its side draws no arrow (prototype, round 5); its lines stay.
+  // A reverse fold's arc wholly over the model on its side draws no arrow (rule 8); its lines stay.
   const buried = new Set(
     laid.flatMap((arrow, k) => (arrow.sweeps?.[sides[k] === 1 ? 0 : 1].buried ? [arrow.index] : []))
   );
@@ -1712,10 +1750,10 @@ export function laidFoldArrows(
 }
 
 /**
- * Round 5 draft (prototype): an arrow does not run along a line the picture
- * already draws. A plain arc whose tail and head both lie within
- * {@link ON_A_LINE} of a crease or an edge — the pieces of one straight line
- * as one — that its chord runs within {@link ALONG_A_LINE} of is moved whole,
+ * Rule 9: an arrow does not run along a line the picture already draws. A
+ * plain arc whose tail and head both lie within {@link ON_A_LINE} of a crease
+ * or an edge — the pieces of one straight line as one — that its chord runs
+ * within {@link ALONG_A_LINE} of is moved whole,
  * square to that line, toward the side it bows to, until both its ends are
  * {@link CLEAR_OF_A_LINE} clear of it. Where that takes an end off the paper
  * it was on — its tail off the paper that moves (`flap`, where its tail is at
@@ -2100,8 +2138,7 @@ function stoppedShort(
   return out;
 }
 
-// Round 4 prototype (owner, 2026-12-20): heads and arcs kept off the picture's lines. A draft rule to show on the
-// owner's examples, not for merging as it is.
+// Rules 10 and 11: arcs bowed off the paper's edges, and heads kept off the picture's lines.
 
 /** How far an arrowhead's tip and barbs keep from every line the picture draws but the fold line its arrow crosses. */
 const HEAD_CLEARANCE = mm(1.5);
@@ -2230,7 +2267,7 @@ function alongLine(line: PictureLine, a: PicturePoint, b: PicturePoint): boolean
 }
 
 /**
- * Round 4 prototype: where a head that comes nearer a line than
+ * Rule 11: where a head that comes nearer a line than
  * {@link HEAD_CLEARANCE} moves to — straight in from the line it is nearest,
  * toward its own shaft, or back along its arrow, by the least that clears
  * every line; failing that, turned from straight in by up to 75°; failing
@@ -2325,7 +2362,7 @@ function clearedHead(
 }
 
 /**
- * Round 4 prototype: every head kept clear of the picture's lines — its tip
+ * Rule 11: every head kept clear of the picture's lines — its tip
  * and barbs {@link HEAD_CLEARANCE} from every edge of the paper, crease and
  * fold line the picture draws, but the fold line its arrow crosses and the
  * creases along it ({@link clearedHead}). Mirrored pairs move as mirror
@@ -2394,7 +2431,7 @@ function clearedHeads(
 }
 
 /**
- * Round 4 prototype: whether a curve runs along an edge of the paper —
+ * Rule 10: whether a curve runs along an edge of the paper —
  * within {@link ALONG_AN_EDGE} of it and {@link ALONG_ANGLE} of its way —
  * for more than {@link LONGEST_ALONG}, an edge's pieces read as one.
  */
@@ -2421,7 +2458,7 @@ function runsAlongAnEdge(curve: Polyline, edges: readonly PictureLine[]): boolea
 }
 
 /**
- * Round 4 prototype: a plain arc that runs along an edge of the paper
+ * Rule 10: a plain arc that runs along an edge of the paper
  * ({@link runsAlongAnEdge}) has its bow raised, on the side it bows to, to
  * the least of {@link RAISED_BOWS} that runs along none; mirrored pairs by
  * the larger raise of the two. One no raise clears keeps its bow.

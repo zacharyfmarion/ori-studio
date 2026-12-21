@@ -2145,7 +2145,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
       'pocket',
       'standsOn'
     ),
-    // Round 4 prototype: `hook`, a fold-and-unfold arrow's loop.
+    // `hook`, a fold-and-unfold arrow's loop: it loops as a valley arrow does.
     'fold-unfold-arrow': fields(
       'bend',
       'path',
@@ -2558,7 +2558,7 @@ function readAnnotationOfKind(
     // one is a compile error here until it says what it reads.
     case 'valley-line':
     case 'mountain-line': {
-      // The end a line too short to show its pattern runs on past (round 4 prototype).
+      // The end a line too short to show its pattern runs on past.
       if (entry.runsOn === undefined) return annotation;
       if (entry.runsOn !== 'from' && entry.runsOn !== 'to') return NEWER;
       return { ...annotation, runsOn: entry.runsOn };

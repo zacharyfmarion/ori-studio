@@ -1239,9 +1239,9 @@ export function pathArrowPath(
 
 /**
  * A path arrow's return as `project` draws it: its own where it was shaped by
- * hand; for a hooked fold-and-unfold arrow (round 5 prototype), its own curve
- * from the turn back up beside the hook, at the projector's ink, as its hook
- * is (`hookReturnCubic`); none otherwise, where it is derived from the path.
+ * hand; for a hooked fold-and-unfold arrow, its own curve from the turn back
+ * up beside the hook, at the projector's ink, as its hook is
+ * (`hookReturnCubic`); none otherwise, where it is derived from the path.
  */
 export function pathArrowBack(
   primitive: {
@@ -1264,7 +1264,7 @@ export function pathArrowBack(
   return [[point(back[0]), point(back[1]), point(back[2]), point(back[3])]];
 }
 
-/** Whether a path arrow's line starts at its tail itself: a hooked fold-and-unfold arrow's (round 5 prototype). */
+/** Whether a path arrow's line starts at its tail itself: a hooked fold-and-unfold arrow's. */
 export function pathArrowFromTail(primitive: {
   hook?: PathArrowHook;
   fold: PathArrowFold;
@@ -1462,7 +1462,7 @@ export function pathArrowGeometry(
   const returning = back
     ? shapedReturn(back, length - end, tolerance)
     : pathReturn(landed, sizes.offset, tolerance);
-  // Round 5 prototype: a hooked fold-and-unfold arrow's line starts at the corner itself, its return ending clear.
+  // A hooked fold-and-unfold arrow's line starts at the corner itself, its return ending clear.
   const start = fromTail ? 0 : sizes.rim;
   const shaft = start < end ? trimPath(measure, start, end) : null;
   if (!returning) {

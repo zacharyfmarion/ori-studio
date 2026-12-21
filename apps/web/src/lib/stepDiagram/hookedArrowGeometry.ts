@@ -286,20 +286,20 @@ export function tipLoopCubics(
 }
 
 /**
- * Round 5 prototype, a hooked fold-and-unfold arrow's return, mm: how far
- * past the loop's outer side its head ends, how far above the loop's top, and
- * how far from straight back it leaves the turn, out to the loop's side.
+ * A hooked fold-and-unfold arrow's return, mm: how far past the loop's outer
+ * side its head ends, how far above the loop's top, and how far from straight
+ * back it leaves the turn, out to the loop's side.
  */
 const HOOK_RETURN = { besideMm: 3, aboveMm: 0.4, leaves: (30 * Math.PI) / 180 } as const;
 
 /**
- * Round 5 prototype: a hooked fold-and-unfold arrow's return, its own curve
- * (one cubic, in the units the hook is in): from the hook's tip, where it
- * turns in a sharp V, back up beside the way it came, on the loop's outer
- * side and spreading wider as it rises, to {@link HOOK_RETURN} past the outer
- * side of the loop over the tail, at about the loop's height, coming in
- * pointing straight back along the arrow — away from where it lands. It never
- * goes back over the loop. Null when the hook has none.
+ * A hooked fold-and-unfold arrow's return, its own curve (one cubic, in the
+ * units the hook is in): from the hook's tip, where it turns in a sharp V,
+ * back up beside the way it came, on the loop's outer side and spreading
+ * wider as it rises, to {@link HOOK_RETURN} past the outer side of the loop
+ * over the tail, at about the loop's height, coming in pointing straight back
+ * along the arrow — away from where it lands. It never goes back over the
+ * loop. Null when the hook has none.
  */
 export function hookReturnCubic(
   hook: readonly HookCubic[],

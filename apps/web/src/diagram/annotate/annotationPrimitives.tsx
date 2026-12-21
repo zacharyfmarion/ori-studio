@@ -850,7 +850,7 @@ function behindStretches(
   // A tip loop goes behind only the paper past the fold line, and comes out again past the paper.
   if (annotation.hook === 'tip' && hookLookOf(annotation.kind))
     return tipLoopHiddenStretches(drawnArrowPolyline(annotation, hookInk), behind, layers);
-  // Draft (round 4): a mountain U goes under only the paper the flap really goes behind.
+  // A mountain U goes under only the paper the flap really goes behind.
   const u = uUnder(annotation, hookInk);
   if (u) return u.stretches;
   // A tuck's arrow, its tip behind: dotted over the pocket its flap goes into, and into it at its head.
@@ -869,19 +869,19 @@ function behindStretches(
 }
 
 /**
- * Draft (round 4): a mountain fold's U whose `pocket` says what its head goes
- * under — the paper that moves, and paper that stays still only where it
- * really lies over the flap (`foldStepMarkPlan.ts`, `headCover`) — its
- * stretch behind and its head's clip read off that, not off every face at its
- * head and every face over those; null for any other mark, or a U whose head
- * is not under it, which keeps the faces at its head (never a tuck's look).
+ * A mountain fold's U whose `pocket` says what its head goes under — the
+ * paper that moves, and paper that stays still only where it really lies over
+ * the flap (`foldStepMarkPlan.ts`, `headCover`) — its stretch behind and its
+ * head's clip read off that, not off every face at its head and every face
+ * over those; null for any other mark, or a U whose head is not under it,
+ * which keeps the faces at its head (never a tuck's look).
  */
 function uUnder(annotation: KnownDiagramAnnotation, hookInk: number) {
   if (!pocketedU(annotation) || !annotation.pocket) return null;
   return underStretches(arrowLine(annotation, hookInk), annotation.pocket);
 }
 
-/** Draft (round 4): a mountain fold's U that carries what its head may go under. */
+/** A mountain fold's U that carries what its head may go under. */
 function pocketedU(annotation: KnownDiagramAnnotation): boolean {
   return (
     annotation.kind === 'mountain-arrow' &&
@@ -951,7 +951,7 @@ function headCover(
   if (!annotation.behind) return [];
   // A tip loop goes under at the fold line, where its stretch behind starts, which no face over its head says.
   if (annotation.hook === 'tip' && hookLookOf(annotation.kind)) return [];
-  // Draft (round 4): a U's head is clipped only by the paper the flap really goes behind.
+  // A U's head is clipped only by the paper the flap really goes behind.
   const u = uUnder(annotation, hookInk);
   if (u) return u.covers.map((cover) => cover.ring.map(up));
   const end = annotation.kind === 'fold-unfold-arrow' ? 'from' : 'to';
@@ -981,7 +981,7 @@ function behindFlap(
  * whole cycles of its pen's dash at the size it is drawn, in the drawing's px:
  * centred as the painter centres a dash, a whole dash in the middle, the dot
  * or a gap either side, and half a dash at each end. One that long already,
- * or drawn solid, as it is (round 4 prototype, `foldLineRunOn.ts`).
+ * or drawn solid, as it is (`foldLineRunOn.ts`).
  */
 function ranOn(
   a: [number, number],
@@ -1082,7 +1082,7 @@ export function annotationDrawing(
       case 'line': {
         const [a, b] = [at(compiled.from), at(compiled.to)];
         if (!hidden?.length && annotation.runsOn) {
-          // Too short to read at this size: run on past its end until it shows its pattern (round 4 prototype).
+          // Too short to read at this size: run on past its end until it shows its pattern.
           const pen = penForRole(surface, compiled.role);
           const [ranA, ranB] = ranOn(a, b, annotation.runsOn, pen);
           lines.push({

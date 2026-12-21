@@ -183,9 +183,10 @@ export interface FoldStepAction extends FoldActionGeometry {
   /** A squash, whose arrow diagrams draw as a plain arc: its ends say the move. */
   squash?: true;
   /**
-   * A reverse fold, inside or outside (prototype, round 4): its arrow runs
-   * from the tip that moves — the corner of the flap farthest from the fold
-   * line — to where the fold lands it, and sweeps round outside the model.
+   * A reverse fold, inside or outside: its arrow runs from the tip that
+   * moves — the corner of the flap farthest from the fold line — to where the
+   * fold lands it, and sweeps round outside the model (`foldArrowLooks.ts`,
+   * rule 8).
    */
   reverse?: true;
   /**
@@ -269,9 +270,9 @@ export interface FoldFarthestCorner {
    */
   flap: readonly (readonly Point[])[];
   /**
-   * Round 4 draft: the paper that travels farthest is a whole edge, and the
-   * grip is today's ends across the middle of its stretch — inside the paper,
-   * no corner.
+   * The paper that travels farthest is a whole edge, and the grip is the
+   * engine's ends moved across the middle of its stretch — inside the paper,
+   * no corner ({@link farthestPaperGrip}).
    */
   along?: true;
 }
@@ -357,8 +358,8 @@ export interface FoldFreeEdge {
    */
   landsOff?: Point;
   /**
-   * Draft (round 4): what a U round this edge, or standing on its tip, may
-   * tuck its head under, as the side sees the state the fold folds from
+   * What a U round this edge, or standing on its tip, may tuck its head
+   * under, as the side sees the state the fold folds from
    * ({@link headCover}): the paper that moves, and paper that stays still
    * only where it really lies over the flap — over it before the fold, or
    * over it where the fold lands it. Only where the state the step lands is
@@ -366,8 +367,8 @@ export interface FoldFreeEdge {
    */
   under?: readonly (readonly Point[])[];
   /**
-   * Round 4 draft: where the walk out from the middle of the fold's stretch
-   * leaves the paper the side sees at a corner wider than a tip (`at`): the
+   * Where the walk out from the middle of the fold's stretch leaves the paper
+   * the side sees at a corner wider than a tip (`at`): the
    * edge U stands across that corner, centred on the fold, as a U stands on a
    * tip — the walk's start and the corner's two edges, cut at the line.
    */
@@ -575,7 +576,7 @@ export function foldStepAction(
   ) {
     placed = axiomPlaced(placed, op, frame, context);
   }
-  // A pinch, or a segment (round 4 prototype): the rest of its line across the paper dotted.
+  // A pinch, or a segment: the rest of its line across the paper dotted.
   if (op.kind === 'precrease' && op.extent) {
     const uncreased = uncreasedStretches(action, parent);
     if (uncreased.length > 0) placed = { ...placed, uncreased };
@@ -630,7 +631,7 @@ function withArrowFacts(
   parent: FoldScene,
   child: FoldScene | null
 ): FoldStepAction {
-  // Round 4 prototype: a fold-and-unfold's arrow is plain where it folds a bare sheet in half, as a valley's is.
+  // A fold-and-unfold's arrow is plain where it folds a bare sheet in half, as a valley's is.
   if (placed.kind === 'precrease') {
     return foldsMuchOfABareSheet(placed, parent) ? { ...placed, bareSheetFold: true } : placed;
   }
@@ -1023,7 +1024,8 @@ function farthestCorner(
     const sheet = applyIsometry(invertIsometry(transform), at);
     return [sheet.x, sheet.y];
   };
-  if (by === 'reflection') return farthestPaperGrip(action, fold, keep, flap, sheetOf, scene, states);
+  if (by === 'reflection')
+    return farthestPaperGrip(action, fold, keep, flap, sheetOf, scene, states);
   const far =
     by === 'corner'
       ? (at: Point) => keep * sideOf(fold, at)
@@ -1047,15 +1049,16 @@ function farthestCorner(
 }
 
 /**
- * Round 4 draft (prototype): where a plain fold's arrow crosses its line —
- * where the paper that moves travels farthest, its point farthest from the
- * line ({@link farthestPaper}). At a corner, whatever its angle, the arrow
- * runs from the corner to where the fold lands it, its tail set in later as a
- * plain arc's is. Along a whole edge as far, the arrow keeps today's ends —
- * its tail the first of {@link GRIP_REACH} of the paper's reach out from the
- * line that lies on the paper, its head its mirror image — but crosses the
- * line at the middle of that stretch of edge (`along`). Null where nothing
- * travels, or the head would land out of reach ({@link FARTHEST_REACH}).
+ * Where a plain fold's arrow — a valley's, a mountain's or a fold-and-unfold's,
+ * by {@link farthestBy} — crosses its line: where the paper that moves travels
+ * farthest, its point farthest from the line ({@link farthestPaper}). At a
+ * corner, whatever its angle, the arrow runs from the corner to where the fold
+ * lands it, its tail set in later as a plain arc's is. Along a whole edge as
+ * far, the arrow keeps the engine's ends — its tail the first of
+ * {@link GRIP_REACH} of the paper's reach out from the line that lies on the
+ * paper, its head its mirror image — but crosses the line at the middle of
+ * that stretch of edge (`along`). Null where nothing travels, or the head
+ * would land out of reach ({@link FARTHEST_REACH}).
  */
 function farthestPaperGrip(
   action: FoldStepAction,
@@ -1136,11 +1139,11 @@ function foldMiddle(action: FoldStepAction, way: Point | null): Point | null {
 }
 
 /**
- * Round 4 draft (prototype): the point of the paper that moves — its stacks
- * `stacks` — that travels farthest by `far`, which the arrow crosses its line
- * from. The points within {@link FARTHEST_SHARE} of the farthest are joined as
- * {@link farthestOf} joins them, into one corner or a whole edge each; where
- * they make several, apart, the one whose foot on the line is nearest the
+ * The point of the paper that moves — its stacks `stacks` — that travels
+ * farthest by `far`, which the arrow crosses its line from. The points within
+ * {@link FARTHEST_SHARE} of the farthest are joined as {@link farthestOf}
+ * joins them, into one corner or a whole edge each; where they make several,
+ * apart, the one whose foot on the line is nearest the
  * middle of the fold's stretch (`middle`, along `way`). A corner, whatever its
  * angle, is that corner; a whole edge, the middle of its stretch along the
  * line (`edge`). Null where nothing travels.
@@ -1155,7 +1158,8 @@ function farthestPaper(
     polygon.map((at) => ({ at, face, far: far(at, face) }))
   );
   let farthest = -Infinity;
-  for (const ring of rings) for (const corner of ring) farthest = Math.max(farthest, corner.far ?? -Infinity);
+  for (const ring of rings)
+    for (const corner of ring) farthest = Math.max(farthest, corner.far ?? -Infinity);
   if (!(farthest > EPSILON)) return null;
   const [near, apart] = [farthest * (1 - FARTHEST_SHARE), farthest * FARTHEST_SHARE];
   const asFar = rings.flatMap((ring, stack) =>
@@ -1349,12 +1353,12 @@ function freeEdgesOf(
     const seenCells = cells.filter((cell) => cell.seen);
     const found = freeEdgeSeen(seenCells, walk);
     if (!found) return null;
-    // Draft (round 4): what the U's head may go under, read off both states.
+    // What the U's head may go under, read off both states.
     const under = states ? headCover(states, { moving, side }, fold, keep > 0 ? 1 : -1) : [];
     const stretch = lineWay ? stretchOfTheFold(cells, walk.from, lineWay) : null;
-    // Round 4 draft: the U stands over the middle of the paper it hooks, centred on the fold — out from the middle
-    // of the fold's stretch over the paper that moves, where that walk crosses paper the side sees. Its edge only
-    // as far as it runs on the side of the line that moves.
+    // The U stands over the middle of the paper it hooks, centred on the fold — out from the middle of the fold's
+    // stretch over the paper that moves, where that walk crosses paper the side sees. Its edge only as far as it
+    // runs on the side of the line that moves.
     const centred = stretch
       ? freeEdgeSeen(seenCells, { from: stretch.middle, out, grip: 0 })
       : null;
@@ -1407,9 +1411,9 @@ function freeEdgesOf(
 }
 
 /**
- * Round 4 draft: a free edge with its stretch cut where it crosses the fold
- * line, so that it runs only on the side `keep` of the line, where the paper
- * moves: the cells it is read off straddle the line.
+ * A free edge with its stretch cut where it crosses the fold line, so that it
+ * runs only on the side `keep` of the line, where the paper moves: the cells
+ * it is read off straddle the line.
  */
 function onTheMovingSide(
   edge: SeenEdge,
@@ -1505,12 +1509,12 @@ function movingCells(
 }
 
 /**
- * Draft (round 4, owner: "we should take into account what we are mountain
- * folding behind and in front of"). What the head of a mountain
- * fold's U may tuck under, as `seen.side` sees the state the fold folds
- * from: the U is drawn at the moving paper's edge or tip, not where the fold
- * lands it, so the paper beside it there is not, by being there, paper the
- * flap goes behind. Each stack of that state (in the scene frame):
+ * What the head of a mountain fold's U may tuck under — only what the flap is
+ * folded behind, never what it is folded in front of — as `seen.side` sees
+ * the state the fold folds from: the U is drawn at the moving paper's edge or
+ * tip, not where the fold lands it, so the paper beside it there is not, by
+ * being there, paper the flap goes behind. Each stack of that state (in the
+ * scene frame):
  *
  * - whose face nearest the side's eye moves: the paper that moves, which the
  *   U goes round, cut at the fold line on its side (`keep`);
@@ -1529,7 +1533,8 @@ function headCover(
   keep: 1 | -1
 ): Point[][] {
   const { parent, child } = states;
-  const fromEye = (stack: readonly number[]) => (seen.side === 'front' ? stack : [...stack].reverse());
+  const fromEye = (stack: readonly number[]) =>
+    seen.side === 'front' ? stack : [...stack].reverse();
   // The fold names the faces it moves as the state before has them; it cuts some, whose parts name them as parent.
   const movesBefore = (face: number) => seen.moving.has(parent.lineage[face]?.id ?? -1);
   const cutFrom = (face: number) => {
@@ -1548,7 +1553,9 @@ function headCover(
       y: polygon.reduce((sum, { y }) => sum + y, 0) / polygon.length,
     };
     const ordered = fromEye(stack);
-    const flap = ordered.findIndex((face) => cutFrom(face) && !stillAt(states, 'after', face, middle));
+    const flap = ordered.findIndex(
+      (face) => cutFrom(face) && !stillAt(states, 'after', face, middle)
+    );
     for (const face of ordered.slice(0, Math.max(flap, 0))) {
       const lineage = child.lineage[face];
       if (lineage) overTheFlap.add(lineage.id);

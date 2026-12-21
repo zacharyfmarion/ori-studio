@@ -1,6 +1,5 @@
 /**
- * Round 4 prototype (not for merging as it is): a fold line long enough to
- * read as a valley or a mountain fold.
+ * A fold line long enough to read as a valley or a mountain fold.
  *
  * A line's dash is a print size while its picture prints at the size its page
  * gives it, so a fold across a narrow strip can print shorter than one cycle
@@ -21,10 +20,10 @@
  * end inside the paper, where it would draw a fold on paper that does not
  * fold — and whose run keeps clear of the step's other marks and of the step
  * number's and the caption's room (`clearOf`). Of two such ends, the one whose
- * run keeps farther from the other marks. Neither (round 5): the end whose run
- * over the paper beyond keeps clear of the other marks and farthest from them,
- * so the line still shows whether it is a mountain or a valley; neither of
- * those either, the line stays as it is.
+ * run keeps farther from the other marks. Neither: the end whose run over the
+ * paper beyond keeps clear of the other marks and farthest from them, so the
+ * line still shows whether it is a mountain or a valley; neither of those
+ * either, the line stays as it is.
  *
  * Pure: no React, no store, no engine.
  */
@@ -98,7 +97,10 @@ function overOpenPage(
     const t = PAST_THE_END + ((length - PAST_THE_END) * k) / steps;
     const at = along(end, u, t);
     if (onPaper(at)) return false;
-    if (t >= GRAZE.from && (onPaper(along(at, side, GRAZE.off)) || onPaper(along(at, side, -GRAZE.off))))
+    if (
+      t >= GRAZE.from &&
+      (onPaper(along(at, side, GRAZE.off)) || onPaper(along(at, side, -GRAZE.off)))
+    )
       return false;
   }
   return true;
@@ -120,7 +122,8 @@ function nearest(run: readonly PicturePoint[], others: readonly StepObstacle[]):
   for (const other of others) {
     const points = other.points;
     for (const p of run) {
-      if (points.length === 1) least = Math.min(least, Math.hypot(p[0] - points[0]![0], p[1] - points[0]![1]));
+      if (points.length === 1)
+        least = Math.min(least, Math.hypot(p[0] - points[0]![0], p[1] - points[0]![1]));
       for (let k = 1; k < points.length; k += 1)
         least = Math.min(least, distanceToSegment(p, points[k - 1]!, points[k]!));
     }
@@ -145,14 +148,16 @@ export function linesRunOn(
         other.kind === 'mountain-line' ||
         other.kind === 'uncreased-line'
       )
-        return [{ points: [other.from, other.to], reach: LINE_REACH, ends: [other.from, other.to] }];
+        return [
+          { points: [other.from, other.to], reach: LINE_REACH, ends: [other.from, other.to] },
+        ];
       const obstacle = markObstacle(other);
       return obstacle ? [obstacle] : [];
     });
     let best: { end: DiagramLineRunOn; room: number } | null = null;
-    // Round 5 prototype: where neither end has open page beyond it clear of the marks, the line still has to show
-    // whether it is a mountain or a valley, so it runs on over the paper beyond the end with the most room — ties to
-    // the run with more of it off the paper.
+    // Where neither end has open page beyond it clear of the marks, the line still has to show whether it is a
+    // mountain or a valley, so it runs on over the paper beyond the end with the most room — ties to the run with
+    // more of it off the paper.
     let overPaper: { end: DiagramLineRunOn; room: number; off: number } | null = null;
     for (const end of ['to', 'from'] as const) {
       const [tail, head] = end === 'to' ? [mark.from, mark.to] : [mark.to, mark.from];

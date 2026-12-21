@@ -308,9 +308,9 @@ function paperTest(scene: PaperScene, longer: number): (point: PicturePoint) => 
 }
 
 /**
- * Round 4 prototype: the lines the picture draws, in its units — every line
- * of the scene, and the outline of every face that draws its own, each said
- * an edge of the paper or not (`foldArrowLooks.ts`, which keeps heads and
+ * The lines the picture draws, in its units — every line of the scene, and
+ * the outline of every face that draws its own, each said an edge of the
+ * paper or not (`foldArrowLooks.ts`, rules 10 and 11, which keep heads and
  * arcs off them). Only the pieces the page shows: a face painted after a line
  * covers what of it lies inside that face, more than a hair from its outline.
  */
@@ -385,9 +385,9 @@ function pictureLines(scene: PaperScene, longer: number): PictureLine[] {
 }
 
 /**
- * Round 5 draft: the creases and edges the picture draws, in its units — each
- * line the scene shows, and each edge of a face that draws its own outline —
- * which a plain arc keeps off (`foldArrowLooks.ts`).
+ * The creases and edges the picture draws, in its units — each line the scene
+ * shows, and each edge of a face that draws its own outline, whole — which a
+ * plain arc keeps off (`foldArrowLooks.ts`, rule 9).
  */
 function drawnLines(scene: PaperScene, longer: number): [PicturePoint, PicturePoint][] {
   const { minX, minY } = scene.bounds;
@@ -597,9 +597,10 @@ export function foldStepMarks(
     stepArrows: readonly PlacedArrow[]
   ) => turnsShort(laidFoldArrows(stepMarks, stepArrows, looks), lands);
   const firstLaid = laidAndTurned(turned.marks, turned.arrows);
-  // Prototype (round 5): an arrow whose whole path, as laid, is drawn shorter than 1.5 of its head is left out, its
-  // line saying the fold alone; the step's other arrows are then laid again without it. Found by id: the looks
-  // leave out a reverse fold's arc wholly over the model, so a mark's place among them is not its place here.
+  // An arrow whose whole path, as laid, is drawn shorter than 1.5 of its head is left out, its line saying the fold
+  // alone; the step's other arrows are then laid again without it. Measured once laid — its look chosen, its ends
+  // set in and moved off the lines — so an arrow its head's clearance shortens may be left out. Found by id: the
+  // looks leave out a reverse fold's arc wholly over the model, so a mark's place among them is not its place here.
   const laidById = new Map(firstLaid.map((each) => [each.id, each]));
   const short = new Set(
     leftOutIfShort.filter((index) => {
@@ -609,7 +610,7 @@ export function foldStepMarks(
   );
   const kept = short.size > 0 ? withoutMarks(turned.marks, turned.arrows, short) : null;
   const laid = kept ? laidAndTurned(kept.marks, kept.arrows) : firstLaid;
-  // A fold line too short to read at the smallest print runs on past an end into open page (round 4 prototype).
+  // A fold line too short to read at the smallest print runs on past an end into open page (`foldLineRunOn.ts`).
   const runOn = linesRunOn(laid, { frame, onPaper: place.onPaper });
   // As the file holds them, every one Fold's own.
   return storedAnnotations(
@@ -617,7 +618,7 @@ export function foldStepMarks(
   );
 }
 
-/** Round 5 prototype: how far short of the line it lands on a there-and-back arrow turns, at a 50 mm frame. */
+/** How far short of the line it lands on a there-and-back arrow turns, at a 50 mm frame: 1.5 mm. */
 const TURN_SHORT = mmInPictureUnits(1.5);
 /** How near a line, in picture units, a landing point lies on it. */
 const ON_A_LINE = mmInPictureUnits(0.3);
@@ -645,9 +646,9 @@ function sceneLines(scene: PaperScene, longer: number): (readonly [PicturePoint,
 }
 
 /**
- * Round 5 prototype: the line each fold-and-unfold arrow lands on, by its
- * mark's id — a line the picture draws through where its paper lands, the one
- * it meets most squarely where several do.
+ * The line each fold-and-unfold arrow lands on, by its mark's id — a line the
+ * picture draws through where its paper lands, the one it meets most squarely
+ * where several do.
  */
 function landingLines(
   marks: readonly KnownDiagramAnnotation[],
@@ -681,11 +682,11 @@ function landingLines(
 }
 
 /**
- * Round 5 prototype: every fold-and-unfold arrow's turn — its far end, where
- * it turns back — stopped {@link TURN_SHORT} short of the line it lands on, on
- * its own side: the side its tail is on, or for an arrow that runs along the
- * line, the side it bows or loops to. Not one at a circle marking that exact
- * point, which it stays joined to, nor one that already turns as far short.
+ * Every fold-and-unfold arrow's turn — its far end, where it turns back —
+ * stopped {@link TURN_SHORT} short of the line it lands on, on its own side:
+ * the side its tail is on, or for an arrow that runs along the line, the side
+ * it bows or loops to. Not one at a circle marking that exact point, which it
+ * stays joined to, nor one that already turns as far short.
  */
 function turnsShort(
   marks: readonly KnownDiagramAnnotation[],
@@ -725,13 +726,13 @@ function turnsShort(
 }
 
 /**
- * Round 5 prototype: fold-and-unfold arrows that would share their farthest
- * tip, their lines each other's mirror image, run each in its own half: from
- * the edge of its own flap, across its own line, to where its own fold lands
- * that edge, {@link TURN_SHORT} or more short of the mirror between them — the
- * longest such arrow, its tail and head both on its own side of the mirror. A
- * pair whose lines no mirror lays on each other, in a mirror the paper is its
- * own image in, keeps its tip.
+ * Fold-and-unfold arrows that would share their farthest tip, their lines
+ * each other's mirror image, run each in its own half: from the edge of its
+ * own flap, across its own line, to where its own fold lands that edge,
+ * {@link TURN_SHORT} or more short of the mirror between them — the longest
+ * such arrow, its tail and head both on its own side of the mirror. A pair
+ * whose lines no mirror lays on each other, in a mirror the paper is its own
+ * image in, keeps its tip.
  */
 function ownHalves(
   marks: readonly KnownDiagramAnnotation[],
@@ -853,12 +854,12 @@ function linesCross(
 }
 
 /**
- * Round 4 prototype, a step's fold-and-unfold arrows as a symmetric set: where
- * two of its lines cross at their middles, each arrow not drawn from a corner
- * slides along its line until its chord crosses the line where the two lines
- * cross — so the two arrows cross at the middle, as a sheet's two middle lines
- * are drawn. An arrow from a corner keeps its corner, the longest way its paper
- * travels; a diagonal's corner already lies square across from the middle.
+ * A step's fold-and-unfold arrows as a symmetric set: where two of its lines
+ * cross at their middles, each arrow not drawn from a corner slides along its
+ * line until its chord crosses the line where the two lines cross — so the two
+ * arrows cross at the middle, as a sheet's two middle lines are drawn. An
+ * arrow from a corner keeps its corner, the longest way its paper travels; a
+ * diagonal's corner already lies square across from the middle.
  */
 function crossedAtTheMiddle(
   marks: readonly KnownDiagramAnnotation[],
@@ -999,11 +1000,11 @@ function mirroredFacts(
 }
 
 /**
- * Round 4 prototype, a step's fold-and-unfold arrows as a symmetric set: folds
- * that are mirror images get mirror-image arrows of one size. Where two of its
- * lines are one line mirrored, end onto end, in a mirror the paper the picture
- * draws is its own image in, and their arrows are not mirror images in any
- * mirror that lays the lines on each other, the longer arrow — the fold that
+ * A step's fold-and-unfold arrows as a symmetric set: folds that are mirror
+ * images get mirror-image arrows of one size. Where two of its lines are one
+ * line mirrored, end onto end, in a mirror the paper the picture draws is its
+ * own image in, and their arrows are not mirror images in any mirror that
+ * lays the lines on each other, the longer arrow — the fold that
  * moves its paper farther — is drawn as the shorter one's mirror image: which
  * half a fold-and-unfold moves does not change its result, so the half that
  * makes the set symmetric is taken. Only where the copy lies on the paper.
@@ -1203,9 +1204,8 @@ function arrowCorner(
 ): FoldFarthestCorner | null {
   const corner = tail?.corner;
   if (!corner || together.has(corner)) return null;
-  // Round 4 draft: a mountain arrow that hooks round no edge and loops over no tip, a plain arc, runs from it too.
-  // A reverse fold's arrow, inside or outside, from the tip that moves (prototype, round 4).
-  // Round 4 prototype: a fold-and-unfold arrow runs from that corner too, as a valley arrow does.
+  // A mountain arrow that hooks round no edge and loops over no tip, a plain arc, runs from it too; a reverse fold's
+  // arrow, inside or outside, from the tip that moves; and a fold-and-unfold arrow, as a valley arrow does.
   return kind === 'valley-arrow' ||
     kind === 'fold-unfold-arrow' ||
     action.squash ||
@@ -1564,9 +1564,7 @@ export function offTheTurn(
 }
 
 /**
- * Prototype (round 5, small arrows), the owner: "its basically just if the
- * length of the whole path of the arrow is smaller than 1.5x of the arrow
- * head". How long, in picture units, a fold arrow's path must be as drawn for
+ * How long, in picture units, a fold arrow's whole path must be as drawn for
  * it to be drawn at all: 1.5 of its head, which prints 2.81 mm long at any
  * size (`DIAGRAM_ARROWHEAD_INK`, `constantHead`) — 4.22 mm — both at the
  * 50 mm frame the canvas and a step file draw the picture at.
@@ -1589,9 +1587,8 @@ function drawnPathLength(mark: KnownDiagramAnnotation): number {
 }
 
 /**
- * Prototype (round 5): the step's marks and arrows with the marks at
- * `leftOut` taken away, and every arrow that stays pointing at its mark where
- * it now is.
+ * The step's marks and arrows with the marks at `leftOut` taken away, and
+ * every arrow that stays pointing at its mark where it now is.
  */
 function withoutMarks(
   marks: readonly KnownDiagramAnnotation[],
@@ -1652,8 +1649,8 @@ function actionMarks(
     createAnnotation(markKind, toPicture(from), toPicture(to), frame, newId);
   const marks: KnownDiagramAnnotation[] = [];
   const arrows: PlacedArrow[] = [];
-  // Prototype (round 5): the fold arrows left out where their path is drawn too short, as `foldStepMarks` measures
-  // them once laid — only a fold whose valley or mountain line the viewer sees, so no fold is left unmarked.
+  // The fold arrows left out where their path is drawn too short, as `foldStepMarks` measures them once laid — only
+  // a fold whose valley or mountain line the viewer sees, so no fold is left unmarked.
   const leftOutIfShort: number[] = [];
   // A sink's pushed-in paper, as the side the picture shows sees it.
   for (const ring of (back ? action.sunk?.back : action.sunk?.front) ?? []) {
@@ -1723,8 +1720,8 @@ function actionMarks(
       free?.farthest === true &&
       !standsUp &&
       tipLoopInSight(toPicture(tipped.at), toPicture(tipped.image), onPaper);
-    // Round 4 prototype: the loop only where the corner lands clear of the paper that stays still. Landing on that
-    // paper or its outline, it keeps round 3b's edge U.
+    // The loop only where the corner lands clear of the paper that stays still. Landing on that paper or its outline,
+    // it keeps the edge U (`foldArrowLooks.ts`, rule 4).
     const loopsInSight = inSight && free !== undefined && landsClear(free, toPicture);
     const tip = tipped && (!free?.farthest || standsUp || loopsInSight) ? tipped : null;
     const across = tip && !loopsInSight ? standing : null;
@@ -1769,9 +1766,9 @@ function actionMarks(
     });
     if (marks.some((each) => each.kind === 'valley-line' || each.kind === 'mountain-line'))
       leftOutIfShort.push(marks.length - 1);
-    // Round 4 prototype: a precrease's arrow is laid with the step's others, by the valley rules.
+    // A precrease's arrow is laid with the step's others, by the valley rules.
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
-    // Round 4 draft: an edge U whose walk from the middle of the fold leaves at a corner wider than a tip stands across it.
+    // An edge U whose walk from the middle of the fold leaves at a corner wider than a tip stands across it.
     const wide = edge && free?.wide ? pictureTip(free.wide.at, free.wide, toPicture) : null;
     // A plain fold's line and paper, which a turned copy of another arrow is checked against; not between named points.
     const paper =
@@ -1779,7 +1776,7 @@ function actionMarks(
         ? action.movingPaper?.[seen]
         : null;
     // Round a corner its loop keeps off the paper that moves, as the corner that travels farthest's does. A whole
-    // edge's grip (round 4 draft) is inside the paper: no corner, and nothing said of the engine's grip.
+    // edge's grip is inside the paper: no corner, and nothing said of the engine's grip.
     const flap = (
       tucked ? action.movingPaper?.[seen] : corner && !corner.along ? corner.flap : undefined
     )?.map((ring) => ring.map(toPicture));
@@ -1801,7 +1798,7 @@ function actionMarks(
         : edge
           ? { edge, ...(wide ? { across: wide } : {}) }
           : {}),
-      // Draft (round 4): what a U's head may tuck under — not paper beside it the flap is folded in front of.
+      // What a U's head may tuck under — not paper beside it the flap is folded in front of.
       ...(free?.under ? { under: picturePocket(free.under, toPicture) ?? [] } : {}),
       ...((tucked ? tucked.on === 'corner' : corner) && flap
         ? { tail: { on: 'corner' as const, flap } }

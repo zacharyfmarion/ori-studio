@@ -1467,10 +1467,9 @@ export interface KnownDiagramAnnotation {
   standsOn?: [number, number];
   /**
    * A valley or mountain line too short to show its pattern at the smallest
-   * print (round 4 prototype, `foldLineRunOn.ts`): the end it runs on past,
-   * into open page. Every drawing lengthens it there, at the size it prints,
-   * until it shows two whole cycles of its pen's dash. Unsaid, drawn between
-   * its ends.
+   * print (`foldLineRunOn.ts`): the end it runs on past, into open page.
+   * Every drawing lengthens it there, at the size it prints, until it shows
+   * two whole cycles of its pen's dash. Unsaid, drawn between its ends.
    */
   runsOn?: DiagramLineRunOn;
   /**
