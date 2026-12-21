@@ -575,8 +575,8 @@ export function foldStepAction(
   ) {
     placed = axiomPlaced(placed, op, frame, context);
   }
-  // A pinch alone: a segment is the crease it says, with no rest drawn.
-  if (op.kind === 'precrease' && op.extent?.kind === 'pinch') {
+  // A pinch, or a segment (round 4 prototype): the rest of its line across the paper dotted.
+  if (op.kind === 'precrease' && op.extent) {
     const uncreased = uncreasedStretches(action, parent);
     if (uncreased.length > 0) placed = { ...placed, uncreased };
   }

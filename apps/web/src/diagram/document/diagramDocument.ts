@@ -1305,6 +1305,9 @@ export type DiagramBehindLook = 'hidden';
  */
 export type DiagramFoldArrowHook = true | 'tip';
 
+/** The end of a valley or mountain line it runs on past, where it is too short to show its pattern: `from` or `to`. */
+export type DiagramLineRunOn = 'from' | 'to';
+
 /**
  * How far, and which way, a rotate glyph turns the model: a turn's rotation
  * (`lib/steps/turn.ts`) — one of the presets, or an angle of the author's own
@@ -1462,6 +1465,14 @@ export interface KnownDiagramAnnotation {
    * before it.
    */
   standsOn?: [number, number];
+  /**
+   * A valley or mountain line too short to show its pattern at the smallest
+   * print (round 4 prototype, `foldLineRunOn.ts`): the end it runs on past,
+   * into open page. Every drawing lengthens it there, at the size it prints,
+   * until it shows two whole cycles of its pen's dash. Unsaid, drawn between
+   * its ends.
+   */
+  runsOn?: DiagramLineRunOn;
   /**
    * A fold arrow shaped by hand (Edit Path): its nodes, tail first, at least
    * two, the first at `from` and the last at `to`. Written only once an arrow

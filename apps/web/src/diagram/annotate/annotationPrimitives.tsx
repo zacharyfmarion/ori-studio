@@ -977,6 +977,32 @@ function behindFlap(
 }
 
 /**
+ * A fold line lengthened past the end it runs on (`runsOn`) until it is two
+ * whole cycles of its pen's dash at the size it is drawn, in the drawing's px:
+ * centred as the painter centres a dash, a whole dash in the middle, the dot
+ * or a gap either side, and half a dash at each end. One that long already,
+ * or drawn solid, as it is (round 4 prototype, `foldLineRunOn.ts`).
+ */
+function ranOn(
+  a: [number, number],
+  b: [number, number],
+  runsOn: 'from' | 'to',
+  pen: { width: number; dash: readonly number[] | null } | null
+): [[number, number], [number, number]] {
+  const runs = pen?.dash ?? [];
+  const sum = runs.reduce((total, run) => total + run, 0);
+  const period = (runs.length % 2 === 1 ? 2 * sum : sum) * (pen?.width ?? 0) * PT_TO_CSS_PX;
+  const least = 2 * period;
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(length > 0) || !(least > length)) return [a, b];
+  const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const more = least - length;
+  return runsOn === 'to'
+    ? [a, [b[0] + ux * more, b[1] + uy * more]]
+    : [[a[0] - ux * more, a[1] - uy * more], b];
+}
+
+/**
  * The annotations compiled for a frame `frame` whose longer side is `framePx`
  * CSS px. One this build cannot read is not drawn: only its own build knows
  * what it is. Given its picture's `layers` — a flat fold's — a mark behind a
@@ -1055,6 +1081,19 @@ export function annotationDrawing(
     switch (compiled.kind) {
       case 'line': {
         const [a, b] = [at(compiled.from), at(compiled.to)];
+        if (!hidden?.length && annotation.runsOn) {
+          // Too short to read at this size: run on past its end until it shows its pattern (round 4 prototype).
+          const pen = penForRole(surface, compiled.role);
+          const [ranA, ranB] = ranOn(a, b, annotation.runsOn, pen);
+          lines.push({
+            id: annotation.id,
+            role: compiled.role,
+            a: ranA,
+            b: ranB,
+            halfWidth: ((pen?.width ?? 0) * PT_TO_CSS_PX) / 2,
+          });
+          break;
+        }
         if (!hidden?.length) {
           lines.push({
             id: annotation.id,

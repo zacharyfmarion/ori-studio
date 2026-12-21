@@ -1216,7 +1216,7 @@ function strictlyInside(ring: readonly PicturePoint[], [u, v]: PicturePoint): bo
  * shares with another mark — two heads landing on one point — it meets that
  * mark as it must, so that stretch is left out of the test.
  */
-function clearOf(
+export function clearOf(
   curve: Polyline,
   ends: readonly PicturePoint[],
   frame: PictureFrame,
