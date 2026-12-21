@@ -1392,6 +1392,20 @@ this one holds. Sizes are at the 50 mm frame.
     crease, vase 2, fox 6 and skull-advanced 35 at their small prints;
     whale 3's arcs bowing the other way; kissing-lips 16's dash phase;
     leviathan 20 and styracosaurus 30.
+- **Found writing the round-6 review page** (all open):
+  - Giraffe 10 and 12 each crease a segment, yet each arrow still runs from the
+    bottom tip, off the creased segment: giraffe 11's review asks for it
+    "higher up", and giraffe 10's published picture draws a small arrow
+    across the dashed part. The segment rule does not hold here yet.
+  - Lion 13's published picture runs its arc over the model, as the plain
+    bow does, and circles both tips: circles may answer a head in a narrow
+    tip better than a raised bow.
+  - A tail beside a line that runs along its arrow stays under 1.5 mm off
+    it: cat 1 and candy-box 1 at 0.4 mm, each arc crossing its line just
+    past the tail; panda 2 and camellia 1 at 1.2 mm; sitting crane 2 at
+    1.4 mm.
+  - Arrows that are nearly all head are both gained (santa 7, snake 19,
+    panda 10) and lost (heart-envelope 19): one rule should decide.
 
 ## Affected Areas
 
