@@ -1468,7 +1468,7 @@ function arrowCorner(
   return kind === 'valley-arrow' ||
     kind === 'fold-unfold-arrow' ||
     action.squash ||
-    action.reverse ||
+    action.reverse !== undefined ||
     (kind === 'mountain-arrow' && !hooks)
     ? corner
     : null;
@@ -1504,9 +1504,14 @@ function tuckedTail(
   return keepsMostOfItsLength(tail, own) ? tail : 'stub';
 }
 
-/** The arrow a fold's grip draws, as the side the picture shows sees the fold. */
+/**
+ * The arrow a fold's grip draws, as the side the picture shows sees the fold:
+ * an inside reverse fold's is the valley arrow from either side, whatever its
+ * line says (owner, round 6).
+ */
 function arrowKind(action: FoldStepAction, back: boolean): DiagramAnnotationKind {
   if (action.kind === 'precrease') return 'fold-unfold-arrow';
+  if (action.reverse === 'inside') return 'valley-arrow';
   return (action.direction === 'valley') !== back ? 'valley-arrow' : 'mountain-arrow';
 }
 
@@ -2085,7 +2090,7 @@ function actionMarks(
     const other = grips[1 - index];
     // A reverse fold's arrow from its tip is bowed, or dropped where it lies wholly over the model, by the looks
     // (`foldArrowLooks.ts`); one whose tip is not clear keeps the engine's grip and its arc.
-    const sweeps = action.reverse === true && corner !== null && !tucked;
+    const sweeps = action.reverse !== undefined && corner !== null && !tucked;
     // The arrow as drawn, `over` layers over its tail and `overImage` over its head: bowed, and dotted from an end
     // under layers.
     const laidOut = (

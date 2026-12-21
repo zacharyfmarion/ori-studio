@@ -188,12 +188,14 @@ export interface FoldStepAction extends FoldActionGeometry {
   /** A squash, whose arrow diagrams draw as a plain arc: its ends say the move. */
   squash?: true;
   /**
-   * A reverse fold, inside or outside: its arrow runs from the tip that
-   * moves — the corner of the flap farthest from the fold line — to where the
-   * fold lands it, and sweeps round outside the model (`foldArrowLooks.ts`,
-   * rule 8).
+   * A reverse fold, and which: its arrow runs from the tip that moves — the
+   * corner of the flap farthest from the fold line — to where the fold lands
+   * it, and sweeps round outside the model (`foldArrowLooks.ts`, rule 8). An
+   * inside one's arrow is the valley arrow, though the viewer sees its near
+   * layer turn as a mountain (`direction`), which its line still says
+   * (owner, round 6); an outside one's follows its direction, as any fold's.
    */
-  reverse?: true;
+  reverse?: 'inside' | 'outside';
   /**
    * Where each of its fold arrows starts, as each side sees the paper that
    * moves ({@link withArrowTails}). None for a precrease, whose
@@ -782,9 +784,8 @@ function withArrowTails(
   return {
     ...placed,
     ...(op.kind === 'squash' ? { squash: true as const } : {}),
-    ...(op.kind === 'inside-reverse' || op.kind === 'outside-reverse'
-      ? { reverse: true as const }
-      : {}),
+    ...(op.kind === 'inside-reverse' ? { reverse: 'inside' as const } : {}),
+    ...(op.kind === 'outside-reverse' ? { reverse: 'outside' as const } : {}),
     ...(Object.keys(tails).length > 0 ? { tails } : {}),
     ...(paper ? { movingPaper: paper } : {}),
     ...(flap ? { tuckFlap: flap } : {}),
