@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { track, type LandingCta, type LandingSectionId } from '../../analytics';
 import { DISCORD_URL, REPOSITORY_URL } from '../../constants/release';
 import { isWebRuntime } from '../../platform/runtime';
-import { DIAGRAMS_PAGE, pagePath } from '../../site/sitePages';
+import { DIAGRAMS_PAGE, FOLD_PAGE, pagePath } from '../../site/sitePages';
 import { useSitePage } from '../../site/useSitePage';
 import { EDIT_PATH } from '../../routing/paths';
 import { buttonClassName, ButtonLink } from '../ui/Button';
@@ -241,6 +241,14 @@ export function WelcomeLanding() {
           'landing:fold.lead',
           'Fold a model as you would by hand, one step at a time from a flat sheet of paper. Import from and export to the Edit workspace for steps that need a complicated collapse. When you are done, import the entire sequence into the Diagram workspace for complete, formatted diagrams!'
         )}
+        leadLink={
+          // The site pages are the web's: the desktop app has no `/origami-folding/`.
+          isWebRuntime() ? (
+            <Link className="landing-section__link" to={pagePath(FOLD_PAGE, locale)}>
+              {t('landing:fold.learnMore', 'Learn more')}
+            </Link>
+          ) : null
+        }
       >
         <LandingFigure
           name="fold"

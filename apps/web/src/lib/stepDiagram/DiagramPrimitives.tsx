@@ -699,7 +699,8 @@ function diagramPrimitiveShape(
         primitive.out,
         project,
         context.marks,
-        primitive.constantHead === true
+        primitive.constantHead === true,
+        primitive.fromTail === true
       );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
@@ -791,7 +792,8 @@ function diagramPrimitiveShape(
         project,
         context.marks,
         primitive.back,
-        primitive.constantHead === true
+        primitive.constantHead === true,
+        primitive.fromTail === true
       );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
