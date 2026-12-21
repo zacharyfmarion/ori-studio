@@ -46,7 +46,7 @@ import {
   type DiagramPens,
   type DiagramWhiteArrowWidth,
 } from './diagramInk';
-import { hookCubics, hookReturnCubic, type HookLook, type HookSide } from './hookedArrowGeometry';
+import { hookCubics, unfoldReturnCubic, type HookLook, type HookSide } from './hookedArrowGeometry';
 import { markRingWidth } from './labelLayout';
 
 export interface DiagramSheet {
@@ -654,8 +654,12 @@ export interface FoldUnfoldArrow {
  * chosen. Whichever side upstream bulged to, the return goes with it, and the
  * offset goes further that way still: the loop then opens where the head is and
  * closes at the far end, which is the shape a diagram draws.
+ *
+ * `tight`, a return drawn beside its arrow (`tightReturn`): from the same turn
+ * to the same end, turning only as far as the arrow does
+ * ({@link tightReturnHalfAngle}).
  */
-export function returnStroke(out: DiagramArc, offset: number): DiagramArc | null {
+export function returnStroke(out: DiagramArc, offset: number, tight = false): DiagramArc | null {
   const a = pointOnArc(out, out.from);
   const b = pointOnArc(out, out.to);
   const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -670,13 +674,25 @@ export function returnStroke(out: DiagramArc, offset: number): DiagramArc | null
     a[1] + normal[1] * bulge * offset,
   ];
 
-  const centres = curvatureCentres(b, end, RETURN_HALF_ANGLE);
+  const centres = curvatureCentres(b, end, tight ? tightReturnHalfAngle(out) : RETURN_HALF_ANGLE);
   if (!centres) return null;
   const endMid: [number, number] = [(b[0] + end[0]) / 2, (b[1] + end[1]) / 2];
   const side = (c: readonly [number, number]) =>
     (c[0] - endMid[0]) * (out.center[0] - endMid[0]) +
     (c[1] - endMid[1]) * (out.center[1] - endMid[1]);
   return arcThrough(b, end, side(centres[0]) > side(centres[1]) ? centres[0] : centres[1]);
+}
+
+/**
+ * How far a return drawn beside its arrow turns each side of its chord: as far
+ * as the arrow's own arc does, never more than {@link RETURN_HALF_ANGLE}. So it
+ * bows as its arrow bows, as published diagrams draw a plain return (their
+ * returns' bow within 0.01 of their arrows' at the median), and runs beside it
+ * the whole way, nearer than the usual return. Any less and, ending to the
+ * side of the tail, it would cross its arrow.
+ */
+function tightReturnHalfAngle(out: DiagramArc): number {
+  return Math.min(RETURN_HALF_ANGLE, arcExtent(out) / 2);
 }
 
 /**
@@ -688,10 +704,15 @@ export function returnStroke(out: DiagramArc, offset: number): DiagramArc | null
  * one read off the wire cannot end up with different symbols. `offset` is how
  * far to the side the return ends, in the arc's own units —
  * {@link foldReturnOffset}, which the *drawing* decides, because a card sizes
- * it by the paper and a camera view sizes it by the pen.
+ * it by the paper and a camera view sizes it by the pen. `tight`, its return
+ * drawn beside it ({@link returnStroke}).
  */
-export function foldAndUnfoldFromArc(out: DiagramArc, offset: number): FoldUnfoldArrow | null {
-  const back = returnStroke(out, offset);
+export function foldAndUnfoldFromArc(
+  out: DiagramArc,
+  offset: number,
+  tight = false
+): FoldUnfoldArrow | null {
+  const back = returnStroke(out, offset, tight);
   return back ? { out, back } : null;
 }
 
@@ -1052,15 +1073,17 @@ export function oneWayArrow(
  * and its return's opening keep their size however short it is
  * (`constantHead`); a return then too short to carry its head is not drawn,
  * the head alone set on where it would start, as a one-way arrow's is
- * ({@link oneWayArrow}). `wholeBack` is the return as derived, before it is
- * trimmed for its head: what its stretches behind a flap are measured along
- * when they are left out (`tuckedArrowGeometry`).
+ * ({@link oneWayArrow}). With `tight`, its return is drawn beside it
+ * ({@link returnStroke}, `tightReturn`). `wholeBack` is the return as derived,
+ * before it is trimmed for its head: what its stretches behind a flap are
+ * measured along when they are left out (`tuckedArrowGeometry`).
  */
 export function foldArrowDrawn(
   arc: DiagramArc,
   project: DiagramProjector,
   marks: readonly DiagramRing[],
-  constant = false
+  constant = false,
+  tight = false
 ): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead; wholeBack: DiagramArc } | null {
   // Sized by the pen, not by the paper — see `arrowheadSize`. The trim is
   // done on radii in the same projected units, and the angles it returns
@@ -1072,7 +1095,11 @@ export function foldArrowDrawn(
   const out = foldArrowLanding(arc, marks, rim, project);
   // The return, derived here rather than carried: how far to the side it
   // ends is the drawing's business — see the primitive's own note.
-  const arrow = foldAndUnfoldFromArc(out, foldReturnOffset(arc, project, constant) / project.scale);
+  const arrow = foldAndUnfoldFromArc(
+    out,
+    foldReturnOffset(arc, project, constant) / project.scale,
+    tight
+  );
   if (!arrow) return null;
   const trimmed = foldArrowTrim(
     {
@@ -1197,8 +1224,9 @@ export type PathArrowFold = 'valley' | 'mountain' | 'fold-unfold';
  * primitives' space, the side it loops to — +1 to the left of its travel
  * there, counterclockwise with y up, which is the left as the page shows it
  * under a projector that is not mirrored — and its look, a valley fold's loop
- * at its tail or a mountain fold's U round the paper's edge; for a U standing
- * on a tip, the tip and the ink of the smallest print (`HookStand`).
+ * at its tail, a fold-and-unfold arrow's over the tip it starts on, or a
+ * mountain fold's U round the paper's edge or loop over a tip; for a U
+ * standing on a tip, the tip and the ink of the smallest print (`HookStand`).
  */
 export interface PathArrowHook {
   from: SheetPoint;
@@ -1241,7 +1269,8 @@ export function pathArrowPath(
  * A path arrow's return as `project` draws it: its own where it was shaped by
  * hand; for a hooked fold-and-unfold arrow, its own curve from the turn back
  * up beside the hook, at the projector's ink, as its hook is
- * (`hookReturnCubic`); none otherwise, where it is derived from the path.
+ * (`unfoldReturnCubic`) — beside its loop where it is drawn so
+ * (`tightReturn`); none otherwise, where it is derived from the path.
  */
 export function pathArrowBack(
   primitive: {
@@ -1249,16 +1278,22 @@ export function pathArrowBack(
     hook?: PathArrowHook;
     fold: PathArrowFold;
     back?: readonly DiagramCubic[];
+    tightReturn?: true;
   },
   project: DiagramProjector
 ): readonly DiagramCubic[] | undefined {
-  if (primitive.back || !primitive.hook || primitive.fold !== 'fold-unfold') return primitive.back;
+  const { hook } = primitive;
+  if (primitive.back || !hook || primitive.fold !== 'fold-unfold') return primitive.back;
   const at = ([x, y]: SheetPoint): SvgPoint => ({ x, y });
-  const side: HookSide = primitive.hook.side === 1 ? -1 : 1;
-  const hook = pathArrowPath(primitive, project).map(
-    ([a, b, c, d]) => [at(a), at(b), at(c), at(d)] as const
+  // The curves read a side with y down, where the left of travel is the right with y up.
+  const side: HookSide = hook.side === 1 ? -1 : 1;
+  const back = unfoldReturnCubic(
+    at(hook.from),
+    at(hook.to),
+    side,
+    project.ink / project.scale,
+    primitive.tightReturn === true
   );
-  const back = hookReturnCubic(hook, side, project.ink / project.scale);
   if (!back) return undefined;
   const point = ({ x, y }: SvgPoint): SheetPoint => [x, y];
   return [[point(back[0]), point(back[1]), point(back[2]), point(back[3])]];

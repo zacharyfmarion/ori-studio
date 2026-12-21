@@ -150,6 +150,13 @@ export type StepDiagramPrimitive =
        * arrow that carries a filled or a mountain head.
        */
       constantHead?: true;
+      /**
+       * A return drawn beside the arrow, turning as `out` does rather than
+       * bowing wider (`returnStroke`): one that would run along an edge of
+       * the paper (the Fold import's rule 12). Unsaid, it bows wider, as every
+       * return did before.
+       */
+      tightReturn?: true;
     }
   /**
    * A fold that is made and kept: the paper goes over along `out` and stays.
@@ -189,6 +196,11 @@ export type StepDiagramPrimitive =
       headCover?: DiagramHeadCover;
       constantHead?: true;
       hook?: PathArrowHook;
+      /**
+       * A looped fold-and-unfold arrow's return drawn beside its loop, bowed
+       * less than the usual one (`unfoldReturnCubic`). Only ever true.
+       */
+      tightReturn?: true;
     }
   /**
    * Push here — a squash, a sink, a reverse fold's push — at `to`. With a

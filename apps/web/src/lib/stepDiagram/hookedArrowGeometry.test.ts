@@ -10,6 +10,8 @@ import {
   standingHookEnds,
   TIP_LOOP,
   tipLoopCubics,
+  unfoldLoopCubic,
+  unfoldReturnCubic,
   valleyHookCubic,
   type HookCubic,
 } from './hookedArrowGeometry';
@@ -105,6 +107,189 @@ describe('valleyHookCubic', () => {
   it('is none when its ends meet or the ink is no size', () => {
     expect(valleyHookCubic({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
     expect(valleyHookCubic({ x: 0, y: 0 }, { x: 1, y: 0 }, 1, 0)).toBeNull();
+  });
+});
+
+/** A point in a hook's frame, mm: along the arrow from its tail, and out to the side it loops to. */
+interface FramePoint {
+  along: number;
+  out: number;
+}
+
+/** A point of a hook along +x from the origin in its frame, looping to its left (−y on the page). */
+function frameOf({ x, y }: SvgPoint): FramePoint {
+  return { along: x / MM, out: -y / MM };
+}
+
+/** A loop's points in its frame ({@link frameOf}). */
+function inFrame(cubics: readonly HookCubic[]): FramePoint[] {
+  return sampled(cubics).map(frameOf);
+}
+
+/** Whether two segments in a hook's frame cross, each strictly between its ends. */
+function segmentsCross(a: FramePoint, b: FramePoint, c: FramePoint, d: FramePoint): boolean {
+  const turn = (p: FramePoint, q: FramePoint, r: FramePoint) =>
+    (q.along - p.along) * (r.out - p.out) - (q.out - p.out) * (r.along - p.along);
+  return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+}
+
+/** How far a loop reaches behind its tail, how far beside the tail it crosses back, and how far out it rises, mm. */
+function loopMeasures(cubic: HookCubic) {
+  const points = inFrame([cubic]);
+  const crossing = points.findIndex(
+    (p, k) => k > 0 && points[k - 1]!.along < 0 && p.along >= 0 && p.out > 0
+  );
+  return {
+    behind: -Math.min(...points.map((p) => p.along)),
+    beside: points[crossing]!.out,
+    highest: Math.max(...points.map((p) => p.out)),
+  };
+}
+
+describe('unfoldLoopCubic', () => {
+  const loop = (lengthMm: number, side: 1 | -1 = 1, ink = INK) => {
+    const cubic = unfoldLoopCubic({ x: 0, y: 0 }, { x: lengthMm * MM, y: 0 }, side, ink);
+    if (!cubic) throw new Error('no loop');
+    return cubic;
+  };
+
+  it.each([
+    // length, reach behind the tail, crosses back beside it, highest point, all mm
+    [6, 0.65, 1.56, 1.65],
+    [10, 0.79, 1.82, 2.15],
+    [15, 1.0, 2.14, 2.79],
+    [20, 1.23, 2.48, 3.42],
+    [30, 1.7, 3.18, 4.69],
+    // Past 30 mm it keeps a 30 mm arrow's handles: it rises no farther out, its loop a little tighter.
+    [40, 1.59, 2.75, 4.69],
+    [50, 1.5, 2.42, 4.69],
+  ])(
+    'a %i mm fold-and-unfold arrow loops %f mm behind its tail, crosses back %f mm beside it and rises %f mm',
+    (length, behind, beside, highest) => {
+      const measures = loopMeasures(loop(length));
+      expect(measures.behind).toBeCloseTo(behind, 1);
+      expect(measures.beside).toBeCloseTo(beside, 1);
+      expect(measures.highest).toBeCloseTo(highest, 1);
+    }
+  );
+
+  it('is narrower and bows less than a valley fold’s hook of the same length', () => {
+    for (const length of [6, 12, 18, 25, 40]) {
+      const unfold = loopMeasures(loop(length));
+      const valley = loopMeasures(valleyAlongX(length, 1));
+      expect(unfold.beside).toBeLessThan(valley.beside);
+      expect(unfold.behind).toBeLessThan(valley.behind);
+      expect(unfold.highest).toBeLessThan(valley.highest);
+    }
+  });
+
+  it('starts on the tail, ends on the tip, mirrors on the other side, and keeps its size in print millimetres', () => {
+    const left = loop(20);
+    expect(left[0]).toEqual({ x: 0, y: 0 });
+    expect(left[3]).toEqual({ x: 20 * MM, y: 0 });
+    const right = loop(20, -1);
+    // Twice the ink per unit, twice as many units long: the same 20 mm arrow drawn twice as large.
+    const large = loop(40, 1, 2 * INK);
+    for (const [index, point] of left.entries()) {
+      expect(right[index]!.x).toBeCloseTo(point.x, 12);
+      expect(right[index]!.y).toBeCloseTo(-point.y, 12);
+      expect(large[index]!.x).toBeCloseTo(2 * point.x, 9);
+      expect(large[index]!.y).toBeCloseTo(2 * point.y, 9);
+    }
+  });
+
+  it('is what an unfold look draws, and none when its ends meet', () => {
+    const from = { x: 0, y: 0 };
+    const to = { x: 20 * MM, y: 0 };
+    expect(hookCubics(from, to, 1, 'unfold', INK)).toEqual([unfoldLoopCubic(from, to, 1, INK)]);
+    expect(unfoldLoopCubic({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
+  });
+});
+
+describe('unfoldReturnCubic', () => {
+  const along = (lengthMm: number, side: 1 | -1 = 1, ink = INK, tight = false) => {
+    const from = { x: 0, y: 0 };
+    const to = { x: lengthMm * MM, y: 0 };
+    const back = unfoldReturnCubic(from, to, side, ink, tight);
+    const out = unfoldLoopCubic(from, to, side, ink);
+    if (!back || !out) throw new Error('no arrow');
+    return { back, out };
+  };
+
+  /** How far out from its chord a return bows at most, as a share of it. */
+  const bowOf = (back: HookCubic) => {
+    const points = inFrame([back]);
+    const [turn, end] = [frameOf(back[0]), frameOf(back[3])];
+    const span = Math.hypot(end.along - turn.along, end.out - turn.out);
+    const away = { along: (end.out - turn.out) / span, out: -(end.along - turn.along) / span };
+    return (
+      Math.max(
+        ...points.map((p) => (p.along - turn.along) * away.along + (p.out - turn.out) * away.out)
+      ) / span
+    );
+  };
+
+  it('drawn beside its loop, bows 0.073 of its chord to the same head', () => {
+    for (const length of [13, 30, 50]) {
+      const [usual, tight] = [along(length).back, along(length, 1, INK, true).back];
+      expect(tight[0]).toEqual(usual[0]);
+      expect(tight[3]).toEqual(usual[3]);
+      expect(bowOf(tight)).toBeCloseTo(0.073, 3);
+      expect(bowOf(usual)).toBeCloseTo(0.11, 3);
+    }
+  });
+
+  it('runs from the turn to its head’s tip 5.6 mm out beside the tail and 1.8 mm back past it', () => {
+    for (const length of [13, 18, 30, 50]) {
+      const { back } = along(length);
+      expect(back[0]).toEqual({ x: length * MM, y: 0 });
+      const end = frameOf(back[3]);
+      expect(end.out).toBeCloseTo(5.6, 9);
+      expect(end.along).toBeCloseTo(-1.8, 9);
+    }
+  });
+
+  it('ends nearer on an arrow shorter than 13 mm, in proportion to its length', () => {
+    const end = frameOf(along(6.5).back[3]);
+    expect(end.out).toBeCloseTo(2.8, 9);
+    expect(end.along).toBeCloseTo(-0.9, 9);
+  });
+
+  it('bows out away from the arrow 0.11 of its chord, never back round past its head, nor over the loop', () => {
+    for (const length of [6, 13, 18, 30, 50]) {
+      const { back, out } = along(length);
+      const points = inFrame([back]);
+      const [turn, end] = [frameOf(back[0]), frameOf(back[3])];
+      const span = Math.hypot(end.along - turn.along, end.out - turn.out);
+      // Square to its chord, out away from the arrow: toward the loop's side and on along the arrow.
+      const away = { along: (end.out - turn.out) / span, out: -(end.along - turn.along) / span };
+      const bows = points.map(
+        (p) => (p.along - turn.along) * away.along + (p.out - turn.out) * away.out
+      );
+      expect(Math.max(...bows) / span).toBeCloseTo(0.11, 3);
+      expect(Math.min(...points.map((p) => p.along))).toBeGreaterThanOrEqual(end.along - 1e-9);
+      // On the loop's side all the way, and never across the loop: they meet only at the turn.
+      for (const p of points.slice(1)) expect(p.out).toBeGreaterThan(0);
+      const [returning, looping] = [points, inFrame([out])].map((run) =>
+        run.filter((_, k) => k % 20 === 0)
+      );
+      for (const [i, p] of returning.slice(2).entries())
+        for (const [j, q] of looping.slice(1, -1).entries())
+          expect(segmentsCross(returning[i + 1]!, p, looping[j]!, q)).toBe(false);
+    }
+  });
+
+  it('mirrors on the other side and keeps its size in print millimetres', () => {
+    const { back: left } = along(20);
+    const { back: right } = along(20, -1);
+    const { back: large } = along(40, 1, 2 * INK);
+    for (const [index, point] of left.entries()) {
+      expect(right[index]!.x).toBeCloseTo(point.x, 12);
+      expect(right[index]!.y).toBeCloseTo(-point.y, 12);
+      expect(large[index]!.x).toBeCloseTo(2 * point.x, 9);
+      expect(large[index]!.y).toBeCloseTo(2 * point.y, 9);
+    }
+    expect(unfoldReturnCubic({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
   });
 });
 

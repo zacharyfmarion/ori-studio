@@ -1087,20 +1087,22 @@ describe('a hooked fold arrow', () => {
       { at: [0.6, 0.5], in: [0.5, 0.4] },
     ];
     expect(arrowShape({ ...hooked, path })).toEqual({ kind: 'path', path });
-    // A fold-and-unfold arrow loops as a valley arrow does.
+    // A fold-and-unfold arrow loops with its own loop over its tip (round 7), which its return comes back beside.
     expect(arrowShape({ ...hooked, kind: 'fold-unfold-arrow' })).toEqual({
       kind: 'hook',
       side: 1,
-      look: 'loop',
+      look: 'unfold',
     });
     expect(arrowShape({ ...hooked, kind: 'push-arrow' })).toEqual({ kind: 'arc', bend: 0.1 });
     for (const kind of ANNOTATION_KINDS)
       expect(hookLookOf(kind), kind).toBe(
-        kind === 'valley-arrow' || kind === 'fold-unfold-arrow'
+        kind === 'valley-arrow'
           ? 'loop'
-          : kind === 'mountain-arrow'
-            ? 'edge'
-            : null
+          : kind === 'fold-unfold-arrow'
+            ? 'unfold'
+            : kind === 'mountain-arrow'
+              ? 'edge'
+              : null
       );
     // Its Layers row's Shape: a hook, shaped by hand since or not.
     expect(foldArrowShapeOf(hooked)).toBe('hook');

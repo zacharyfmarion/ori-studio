@@ -271,8 +271,8 @@ describe('the side a segment’s arrow is laid on', () => {
   ];
   const from: PicturePoint = [0.95, 0.5];
   const to: PicturePoint = [0.05, 0.5];
-  /** The arrow as the canvas draws it: an arc of `bend`, or its loop over the tip. */
-  const drawn = (bend: number, hook?: 'tip') =>
+  /** The arrow as the canvas draws it: an arc of `bend`, or hooked, its own loop over the tip. */
+  const drawn = (bend: number, hook?: true) =>
     arrowPolyline({
       id: 'annotation-1',
       kind: 'fold-unfold-arrow',
@@ -302,9 +302,10 @@ describe('the side a segment’s arrow is laid on', () => {
   });
 
   it('scores the side whose loop crosses within the segment, for an arrow drawn looped over its tip', () => {
-    const arrow = { from, to, bend: ARROW_BEND, hook: true, creased };
+    // Scored with the loop it is drawn with: a fold-and-unfold arrow's own (round 7), not a valley hook's.
+    const arrow = { from, to, bend: ARROW_BEND, hook: 'unfold' as const, creased };
     const sides = [1, -1] as const;
-    const within = sides.map((side) => crossesWithin(drawn(side * ARROW_BEND, 'tip'), creased));
+    const within = sides.map((side) => crossesWithin(drawn(side * ARROW_BEND, true), creased));
     // One way round crosses within the segment, the other past its end.
     expect(within).toContain(true);
     expect(within).toContain(false);

@@ -112,13 +112,15 @@ export function derivedReturn(out: readonly DiagramPathNode[]): DiagramPathNode[
  * from the tip: one cubic for each quarter turn of it, exactly that arc. An
  * arc is drawn with a return of its own, not a path's ({@link derivedReturn});
  * Edit Path shows that one, so its nodes sit on the line drawn, and the
- * arrow's first edit writes it. Null where the arc has none: ends that meet,
- * or a bend of nothing.
+ * arrow's first edit writes it — `tight`, one drawn beside the arc
+ * (`tightReturn`). Null where the arc has none: ends that meet, or a bend of
+ * nothing.
  */
 export function arcReturn(
   from: PicturePoint,
   to: PicturePoint,
-  bend: number
+  bend: number,
+  tight = false
 ): DiagramPathNode[] | null {
   const up = ([x, y]: readonly [number, number]): [number, number] => [x, -y];
   const out = arcThroughPoints(up(from), up(arrowApex(from, to, bend)), up(to));
@@ -127,7 +129,7 @@ export function arcReturn(
     DIAGRAM_FOLD_RETURN_INK.offset * INK_UNITS,
     DIAGRAM_FOLD_RETURN_INK.ofChord * chord
   );
-  const back = out && returnStroke(out, offset);
+  const back = out && returnStroke(out, offset, tight);
   if (!back) return null;
   const sweep = arcExtent(back);
   if (!(sweep > 1e-9)) return null;

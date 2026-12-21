@@ -1448,7 +1448,9 @@ export interface KnownDiagramAnnotation {
   /**
    * A valley or mountain fold arrow drawn hooked (`hookedArrowGeometry.ts`):
    * a valley fold's with a loop at its tail, out past the tail and back
-   * beside it, then on to its tip; a mountain fold's as a U round the edge of
+   * beside it, then on to its tip; a fold-and-unfold arrow's with a smaller
+   * loop of its own, over the tip it starts on, its return coming back up
+   * beside it; a mountain fold's as a U round the edge of
    * the paper that goes behind, its tip tucked under that edge. Worked out
    * from its two ends and its side — the sign of `bend` — every time it is
    * drawn, so nothing else is stored. Shaped by hand it has a `path` too, and
@@ -1519,6 +1521,16 @@ export interface KnownDiagramAnnotation {
    * not, so it still draws as the card does. Only ever written true.
    */
   constantHead?: true;
+  /**
+   * A fold-and-unfold arrow's return drawn beside the arrow, from the same
+   * turn to the same place beside the tail: an arc's turning as the arc does,
+   * rather than bowing wider; a looped arrow's bowed less than the usual
+   * one. Laid by the Fold import on a return that would otherwise run along
+   * an edge of the paper (`foldArrowLooks.ts`, rule 12, round 7). Unsaid, the
+   * return is drawn as every return was before. Only ever written true; a
+   * path shaped by hand draws its own return.
+   */
+  tightReturn?: true;
   /**
    * A push arrow drawn as a glyph of a fixed print size pointing at `to`, the
    * point it pushes, the way `from` → `to` runs — `from` is read only for its

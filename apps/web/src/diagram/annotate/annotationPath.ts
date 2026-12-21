@@ -75,7 +75,7 @@ export const pathNodesOf = perAnnotation((annotation): readonly DiagramPathNode[
   const back =
     annotation.back ??
     (shape.kind === 'arc'
-      ? arcReturn(annotation.from, annotation.to, shape.bend)
+      ? arcReturn(annotation.from, annotation.to, shape.bend, annotation.tightReturn === true)
       : derivedReturn(out));
   if (!back || back.length < 2) return out;
   const tip: DiagramPathNode = {
