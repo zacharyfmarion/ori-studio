@@ -46,7 +46,7 @@ import {
   type DiagramPens,
   type DiagramWhiteArrowWidth,
 } from './diagramInk';
-import { hookCubics, type HookLook, type HookSide } from './hookedArrowGeometry';
+import { hookCubics, hookReturnCubic, type HookLook, type HookSide } from './hookedArrowGeometry';
 import { markRingWidth } from './labelLayout';
 
 export interface DiagramSheet {
@@ -1238,6 +1238,41 @@ export function pathArrowPath(
 }
 
 /**
+ * A path arrow's return as `project` draws it: its own where it was shaped by
+ * hand; for a hooked fold-and-unfold arrow (round 5 prototype), its own curve
+ * from the turn back up beside the hook, at the projector's ink, as its hook
+ * is (`hookReturnCubic`); none otherwise, where it is derived from the path.
+ */
+export function pathArrowBack(
+  primitive: {
+    path: readonly DiagramCubic[];
+    hook?: PathArrowHook;
+    fold: PathArrowFold;
+    back?: readonly DiagramCubic[];
+  },
+  project: DiagramProjector
+): readonly DiagramCubic[] | undefined {
+  if (primitive.back || !primitive.hook || primitive.fold !== 'fold-unfold') return primitive.back;
+  const at = ([x, y]: SheetPoint): SvgPoint => ({ x, y });
+  const side: HookSide = primitive.hook.side === 1 ? -1 : 1;
+  const hook = pathArrowPath(primitive, project).map(
+    ([a, b, c, d]) => [at(a), at(b), at(c), at(d)] as const
+  );
+  const back = hookReturnCubic(hook, side, project.ink / project.scale);
+  if (!back) return undefined;
+  const point = ({ x, y }: SvgPoint): SheetPoint => [x, y];
+  return [[point(back[0]), point(back[1]), point(back[2]), point(back[3])]];
+}
+
+/** Whether a path arrow's line starts at its tail itself: a hooked fold-and-unfold arrow's (round 5 prototype). */
+export function pathArrowFromTail(primitive: {
+  hook?: PathArrowHook;
+  fold: PathArrowFold;
+}): boolean {
+  return primitive.hook !== undefined && primitive.fold === 'fold-unfold';
+}
+
+/**
  * A path through a projector. A Bézier's image under an affine map is the
  * Bézier of its control points' images, so the curve drawn is exactly the
  * one carried.
@@ -1360,7 +1395,8 @@ export function pathArrowGeometry(
   marks: readonly DiagramRing[],
   tolerance: number,
   back?: readonly PathCubic[],
-  constant = false
+  constant = false,
+  fromTail = false
 ): PathArrowGeometry | null {
   const measure = measurePath(path);
   const { length } = measure;
@@ -1426,7 +1462,9 @@ export function pathArrowGeometry(
   const returning = back
     ? shapedReturn(back, length - end, tolerance)
     : pathReturn(landed, sizes.offset, tolerance);
-  const shaft = sizes.rim < end ? trimPath(measure, sizes.rim, end) : null;
+  // Round 5 prototype: a hooked fold-and-unfold arrow's line starts at the corner itself, its return ending clear.
+  const start = fromTail ? 0 : sizes.rim;
+  const shaft = start < end ? trimPath(measure, start, end) : null;
   if (!returning) {
     const head = headAt(pathPointAt(measure, end), pathTangentAt(measure, end));
     return { shaft, back: null, wholeBack: null, head, inside: head.notch };
@@ -1689,7 +1727,8 @@ export function pathArrowDrawn(
   project: DiagramProjector,
   marks: readonly DiagramRing[],
   back?: readonly DiagramCubic[],
-  constant = false
+  constant = false,
+  fromTail = false
 ): PathArrowGeometry | null {
   return pathArrowGeometry(
     projectPath(path, project),
@@ -1698,7 +1737,8 @@ export function pathArrowDrawn(
     marks,
     PATH_FLATTEN_INK * project.ink,
     back && projectPath(back, project),
-    constant
+    constant,
+    fromTail
   );
 }
 

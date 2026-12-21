@@ -2145,7 +2145,16 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
       'pocket',
       'standsOn'
     ),
-    'fold-unfold-arrow': fields('bend', 'path', 'behind', 'behindLook', 'back', 'constantHead'),
+    // Round 4 prototype: `hook`, a fold-and-unfold arrow's loop.
+    'fold-unfold-arrow': fields(
+      'bend',
+      'path',
+      'behind',
+      'behindLook',
+      'back',
+      'constantHead',
+      'hook'
+    ),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
     'push-arrow': fields('look', 'fishtail'),

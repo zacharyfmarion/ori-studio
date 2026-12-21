@@ -303,6 +303,13 @@ const SIDES: readonly Side[] = [1, -1];
 
 const mm = mmInPictureUnits;
 
+/** The arrows the pass lays; a fold-and-unfold arrow as a valley arrow is (round 4 prototype). */
+const LAID_KINDS: ReadonlySet<KnownDiagramAnnotation['kind']> = new Set([
+  'valley-arrow',
+  'mountain-arrow',
+  'fold-unfold-arrow',
+]);
+
 /** Shorter than this, a valley arrow is a plain arc: a hook's loop would be most of it (rule 1). */
 const SHORTEST_HOOK = mm(5);
 /** A circle this near an arrow's end sits on it (rule 1). */
@@ -1582,6 +1589,9 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
     ...mark,
     bend: side * (sweepBend(arrow, side) ?? (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND)),
   };
+  // Round 5 prototype: a fold-and-unfold arrow's loop is a small round cap over its tip, then on beside the flap to
+  // where it lands — the tip loop's curl and body — so its return can come back up beside it.
+  if (arrow.look === 'hook' && mark.kind === 'fold-unfold-arrow') return { ...bowed, hook: 'tip' };
   return arrow.look === 'hook' ? { ...bowed, hook: true } : bowed;
 }
 
@@ -1603,7 +1613,7 @@ export function laidFoldArrows(
     circles.some((circle) => distance(circle, point) <= ON_THE_TAIL);
   const laid: Laid[] = arrows.flatMap((arrow): Laid[] => {
     const mark = marks[arrow.index];
-    if (!mark || (mark.kind !== 'valley-arrow' && mark.kind !== 'mountain-arrow')) return [];
+    if (!mark || !LAID_KINDS.has(mark.kind)) return [];
     // A reverse fold's sweep: an arc of an arc's own bend from the tip, never hooked nor set in.
     if (arrow.sweep) {
       const sweeps = [
@@ -1624,6 +1634,9 @@ export function laidFoldArrows(
         },
       ];
     }
+    // Round 4 prototype: a fold-and-unfold arrow follows the valley rules — a loop from a tip folded straight
+    // across, every other a plain arc with its ends set in.
+    const valley = mark.kind === 'valley-arrow' || mark.kind === 'fold-unfold-arrow';
     // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
     const joins = circled(mark.from) || circled(mark.to);
     const mountain = mark.kind === 'mountain-arrow' && !joins;
@@ -1638,14 +1651,14 @@ export function laidFoldArrows(
         ? 'tip'
         : edge
           ? 'edge'
-          : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles, picture)
+          : valley && mayHook(mark, arrow, circles, picture)
             ? 'hook'
             : 'arc';
     // A valley arrow that does not loop has its ends set in, before its side is chosen; so does a mountain arc from
     // the corner that travels farthest (round 4 draft), but a squash's.
     const fromCorner = mark.kind === 'mountain-arrow' && arrow.tail?.on === 'corner' && !arrow.plain;
     const drawn =
-      look === 'arc' && (mark.kind === 'valley-arrow' || fromCorner)
+      look === 'arc' && (valley || fromCorner)
         ? setInEnds(mark, arrow.tail, circles, picture.onPaper)
         : mark;
     return [
@@ -1675,7 +1688,11 @@ export function laidFoldArrows(
   for (const [k, arrow] of laid.entries()) {
     const mark = laidMark(arrow, sides[k]!, picture.front);
     // A plain arc, not one between circled points, which it joins: a loop's tail is its tip's, a U's its edge's.
-    const plainArc = arrow.look === 'arc' && !circled(mark.from) && !circled(mark.to);
+    const plainArc =
+      arrow.look === 'arc' &&
+      mark.kind !== 'fold-unfold-arrow' &&
+      !circled(mark.from) &&
+      !circled(mark.to);
     out[arrow.index] = plainArc ? offTheLines(mark, drawnLines, picture.onPaper, arrow.flap) : mark;
   }
   // A reverse fold's arc wholly over the model on its side draws no arrow (prototype, round 5); its lines stay.
@@ -1683,11 +1700,13 @@ export function laidFoldArrows(
     laid.flatMap((arrow, k) => (arrow.sweeps?.[sides[k] === 1 ? 0 : 1].buried ? [arrow.index] : []))
   );
   const shown = laid.flatMap((_, k) => (buried.has(laid[k]!.index) ? [] : [k]));
-  const [shownLaid, shownSides] = [shown.map((k) => laid[k]!), shown.map((k) => sides[k]!)];
+  const folds = shown.filter((k) => laid[k]!.mark.kind !== 'fold-unfold-arrow');
+  const picked = (ks: readonly number[]) =>
+    [ks.map((k) => laid[k]!), ks.map((k) => sides[k]!)] as const;
   const lines = picture.lines ?? [];
-  const bowed = bowedOffEdges(out, shownLaid, shownSides, lines);
-  const short = stoppedShort(bowed, shownLaid, shownSides);
-  return clearedHeads(short, shownLaid, shownSides, marks, lines, circled, picture.onPaper).filter(
+  const bowed = bowedOffEdges(out, ...picked(folds), lines);
+  const short = stoppedShort(bowed, ...picked(shown));
+  return clearedHeads(short, ...picked(folds), marks, lines, circled, picture.onPaper).filter(
     (_, index) => !buried.has(index)
   );
 }
@@ -1809,6 +1828,7 @@ function chosenSides(
     (arrow, k) =>
       arrow.mark.kind === 'valley-arrow' ||
       arrow.sweeps !== null ||
+      arrow.mark.kind === 'fold-unfold-arrow' ||
       arrow.look === 'edge' ||
       arrow.look === 'tip' ||
       turnOf[k]! >= 0 ||

@@ -28,7 +28,9 @@ import {
   offPaperPathData,
   oneWayArrowDrawn,
   paperRingPoints,
+  pathArrowBack,
   pathArrowDrawn,
+  pathArrowFromTail,
   pathArrowPath,
   pathPieces,
   pleatArrowDrawn,
@@ -979,8 +981,9 @@ function diagramPrimitiveShape(
         primitive.fold,
         project,
         context.marks,
-        primitive.back,
-        primitive.constantHead === true
+        pathArrowBack(primitive, project),
+        primitive.constantHead === true,
+        pathArrowFromTail(primitive)
       );
       if (!arrow) return null;
       // Behind a flap with its stretches there left out (Behind: Hidden),
