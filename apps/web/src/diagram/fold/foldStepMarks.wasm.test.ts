@@ -34,7 +34,8 @@ import { foldStepPicture } from './foldStepPicture';
 /**
  * A Fold step's marks in the Diagram drawn from the real engine's picture of
  * it and the real states either side: a rabbit ear's every crease and the
- * flap swung over, a petal fold's every crease, the circles and arrows the axioms place, a Repeat's
+ * flap swung over, a petal fold's every crease, the circles and arrows the axioms place and a fold set by hand
+ * brings together, a Repeat's
  * every crease as its crease pattern's instruction, and a collapse's every mountain and valley. Skipped when the bridge
  * has not been built.
  */
@@ -835,6 +836,136 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(fixtureHalf.rings).toHaveLength(2);
     expect(near(fixtureHalf.grip!.at, at(halfway!.parent, 0, 1))).toBe(true);
     expect(near(fixtureHalf.grip!.image, at(halfway!.parent, 0, 0))).toBe(true);
+  });
+
+  /** A fold-and-unfold of the whole line through two sheet points, set by hand, the paper at `moving` folding. */
+  const creaseThrough = (
+    a: [number, number],
+    b: [number, number],
+    moving: [number, number]
+  ): FoldOp => ({
+    kind: 'precrease',
+    direction: 'valley',
+    line: { via: 'free', through: [a, b] },
+    moving,
+    seed: all,
+  });
+
+  /** `ops` folded in turn from the plain square: the state after the last. */
+  function foldedFromSquare(calls: Engine, ops: readonly FoldOp[]): number {
+    let state = landed(calls.sheet(SQUARE_PAPER)).state;
+    for (const op of ops) state = stepOf(calls, state, op).state;
+    return state;
+  }
+
+  it('circles the points a fold set by hand lands from along an edge onto crossings of the paper that stays still, an arrow for each pair (round 7)', async () => {
+    const calls = await engine();
+    // Four creases crossing in pairs at (1/4, 1/2) and (3/4, 1/2), none of them along the bottom edge's way.
+    const creased = foldedFromSquare(calls, [
+      creaseThrough([0, 0], [0.5, 1], [0.9, 0.1]),
+      creaseThrough([0.5, 0], [0, 1], [0.9, 0.9]),
+      creaseThrough([1, 0], [0.5, 1], [0.1, 0.1]),
+      creaseThrough([0.5, 0], [1, 1], [0.1, 0.9]),
+    ]);
+    // The strip below y = 1/4 folded up along a line set by hand: the bottom edge lands on y = 1/2, its points at
+    // x = 1/4 and 3/4 — no corner of the paper — exactly on the crossings.
+    const op: FoldOp = {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      },
+      moving: [0.5, 0.1],
+      seed: all,
+    };
+    const step = stepOf(calls, creased, op);
+    const placed = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
+    const pairs = [placed.grip!, placed.secondGrip!]
+      .map(({ at: from, image }) => ({ from, image }))
+      .sort((a, b) => a.from.x - b.from.x);
+    const expected = [0.25, 0.75].map((x) => ({
+      from: at(step.parent, x, 0),
+      image: at(step.parent, x, 0.5),
+    }));
+    for (const [k, pair] of pairs.entries()) {
+      expect(near(pair.from, expected[k]!.from)).toBe(true);
+      expect(near(pair.image, expected[k]!.image)).toBe(true);
+    }
+    expect(placed.rings!.map((ring) => ring.at)).toEqual([
+      placed.grip!.at,
+      placed.grip!.image,
+      placed.secondGrip!.at,
+      placed.secondGrip!.image,
+    ]);
+    // Each pair circled and joined by its own arrow, a mirrored pair.
+    const marks = marksOf(step, placed);
+    const arrows = marks.filter((mark) => mark.kind.endsWith('-arrow'));
+    expect(arrows.map((arrow) => arrow.kind)).toEqual(['valley-arrow', 'valley-arrow']);
+    const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+    expect(circles).toEqual(arrows.flatMap((arrow) => [arrow.from, arrow.to]));
+    expect(arrows[0]!.bend).toBeCloseTo(-arrows[1]!.bend!, 12);
+  });
+
+  it('leaves bare a fold set by hand that lays an edge along a line through the crossing it lands on, or brings a corner onto one (round 7)', async () => {
+    const calls = await engine();
+    const across = (a: [number, number], b: [number, number]) => ({
+      via: 'free' as const,
+      through: [a, b] as [[number, number], [number, number]],
+    });
+    const diagonals = [
+      creaseThrough([0, 0], [1, 1], [0.9, 0.1]),
+      creaseThrough([1, 0], [0, 1], [0.1, 0.1]),
+    ];
+    const cases: readonly { name: string; creases: readonly FoldOp[]; fold: FoldOp }[] = [
+      {
+        // The bottom edge folded to the middle crease, its middle onto the crossing there.
+        name: 'an edge to a crease',
+        creases: [
+          creaseThrough([0, 0.5], [1, 0.5], [0.5, 0.1]),
+          creaseThrough([0.5, 0], [0.5, 1], [0.9, 0.5]),
+        ],
+        fold: { kind: 'valley', line: across([0, 0.25], [1, 0.25]), moving: [0.5, 0.1], seed: all },
+      },
+      {
+        // A kite: the bottom edge folded to the diagonal, a point of it onto the diagonals' crossing.
+        name: 'a kite',
+        creases: diagonals,
+        fold: {
+          kind: 'valley',
+          line: across([0, 0], [1, Math.tan(Math.PI / 8)]),
+          moving: [0.9, 0.05],
+          seed: all,
+        },
+      },
+      {
+        // The bottom-left corner onto the diagonals' crossing.
+        name: 'a corner',
+        creases: diagonals,
+        fold: { kind: 'valley', line: across([0.5, 0], [0, 0.5]), moving: [0.1, 0.1], seed: all },
+      },
+    ];
+    for (const { name, creases, fold } of cases) {
+      const step = stepOf(calls, foldedFromSquare(calls, creases), fold);
+      const placed = foldStepAction(step.action, {
+        op: fold,
+        parent: step.parent,
+        child: step.child,
+      });
+      expect(placed.rings, name).toBeUndefined();
+      expect(placed.secondGrip ?? null, name).toBeNull();
+      const marks = marksOf(step, placed);
+      expect(
+        marks.filter((mark) => mark.kind.endsWith('-arrow')).map((mark) => mark.kind),
+        name
+      ).toEqual(['valley-arrow']);
+      expect(
+        marks.some((mark) => mark.kind === 'circle'),
+        name
+      ).toBe(false);
+    }
   });
 
   it('draws a flap of two layers folded over going behind nothing: its own other layer, landed over the point, hides none of its way', async () => {
