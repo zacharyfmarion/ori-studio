@@ -434,6 +434,8 @@ interface SimulatorPalette {
   paperBack: Vec3Like;
   /** Where the light comes from, in view space; the same vector the GPU and SVG paths shade with. */
   lightDir: Vec3Like;
+  /** How much of the shading band the light applies, as the GPU and SVG paths apply it. */
+  lightStrength: number | undefined;
   /**
    * Device-pixel width by crease kind in this frame, indexed by assignment
    * code — the widths the shader gets, shrunk as it shrinks them, so every
@@ -479,6 +481,7 @@ function paletteFrom(paint: SimulatorPaint, width: number, height: number): Simu
     paperFront: render.frontColor,
     paperBack: render.backColor,
     lightDir: render.lightDir,
+    lightStrength: render.lightStrength,
     widthsPx: [edge * shrink, mountain * shrink, valley * shrink, aux * shrink],
     dash: render.creaseDash,
     aux: renderColorToCss(render.auxColor ?? render.borderColor),
@@ -694,7 +697,9 @@ function triangleShadedRgb(
   lighting: boolean
 ): Rgb {
   const base = triangleFaceColor(triangle, projected, palette);
-  const shade = lighting ? shadeFor(triangleNormal(triangle, projected), palette.lightDir) : 1;
+  const shade = lighting
+    ? shadeFor(triangleNormal(triangle, projected), palette.lightDir, palette.lightStrength)
+    : 1;
   return renderColorToRgb(shadeColor(base, shade));
 }
 

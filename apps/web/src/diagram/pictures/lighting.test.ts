@@ -3,6 +3,7 @@ import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { createStep, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
 import { cpSource, scenePicture } from '../document/diagramSteps.fixtures';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
+import { withLightStrength } from '../../lib/paper/paperStyle';
 import { diagramPaperStyle, diagramStyleKey } from './diagramPaperStyle';
 import { capturedStyleChange, lightingChanged } from './lighting';
 
@@ -28,6 +29,29 @@ describe('capturedStyleChange', () => {
     expect(lightingChanged(lit, RELIT)).toBe(true);
     // A flat scene keeps no light, and is re-inked whatever the style.
     expect(capturedStyleChange(step(scenePicture()), RELIT)).toBeNull();
+  });
+
+  it('keeps the key every picture was captured with before lights had a strength', () => {
+    // Four parts, as always: on, azimuth, elevation and the widest pen.
+    expect(folded3dSceneStyleKey(style).split('|')).toHaveLength(4);
+    expect(simulatorSceneStyleKey(style).split('|')).toHaveLength(4);
+    const full = { ...style, light: withLightStrength({ ...style.light, strength: 0.5 }, 1) };
+    expect(folded3dSceneStyleKey(full)).toBe(folded3dSceneStyleKey(style));
+    expect(simulatorSceneStyleKey(full)).toBe(simulatorSceneStyleKey(style));
+  });
+
+  it('says a change of strength is a change of light', () => {
+    const softer: DiagramStyle = {
+      style: { ...style, light: withLightStrength(style.light, 0.6) },
+    };
+    const lit = step({ ...scenePicture(), styleKey: folded3dSceneStyleKey(style) });
+    expect(capturedStyleChange(lit, softer)).toBe('light');
+    const soft = step({
+      ...scenePicture(),
+      styleKey: folded3dSceneStyleKey(diagramPaperStyle(softer)),
+    });
+    expect(capturedStyleChange(soft, softer)).toBeNull();
+    expect(capturedStyleChange(soft, DIAGRAM)).toBe('light');
   });
 
   it('says nothing of a newer build’s step, which is never captured again here', () => {

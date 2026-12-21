@@ -976,6 +976,9 @@
       "lightEnabled": "방향광",
       "lightEnabledHint": "접힌 종이에 음영을 넣습니다. 평면 도형은 음영 없이 유지됩니다.",
       "lightHint": "시뮬레이터, 접힌 도형",
+      "lightStrength": "세기",
+      "lightStrengthAmount": "{{percent}}%",
+      "lightStrengthHint": "빛을 등진 면을 얼마나 어둡게 할지 정합니다. 낮출수록 각 면이 본래 색에 더 가깝게 남습니다.",
       "linesHint": "시뮬레이션, 접힌 도형, 참조의 전개도",
       "linesTitle": "선",
       "link": {

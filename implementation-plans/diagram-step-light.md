@@ -450,7 +450,7 @@ No global CSS moves and no rule is added to it:
 ## Checklist
 
 - [x] Decisions answered by Zach ("include strength and build", 2026-12-21)
-- [ ] Strength: the field, its reading, the formula and its GLSL, every
+- [x] Strength: the field, its reading, the formula and its GLSL, every
       renderer, the keys, Settings' slider (S1–S5)
 - [ ] `DiagramStep.light`, `setStepLight`, the drop rule (D4)
 - [ ] File: written only when set; read by the three rules; `STEP_KEYS`;

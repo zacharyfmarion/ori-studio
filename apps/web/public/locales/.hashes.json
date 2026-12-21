@@ -7562,7 +7562,10 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15127,7 +15130,10 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22694,7 +22700,10 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29807,7 +29816,10 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36920,7 +36932,10 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44485,7 +44500,10 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52050,7 +52068,10 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59163,6 +59184,9 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33"
   }
 }

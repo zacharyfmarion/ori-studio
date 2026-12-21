@@ -99,6 +99,7 @@ export {
   SHADE_MIN,
   shadeColor,
   shadeFor,
+  shadeStrength,
   type Vec3Like,
 } from './shading.js';
 export { findVisiblePieces, type DrawnPiece, type VisibilityOptions } from './hiddenPieces.js';
