@@ -9,6 +9,7 @@ import {
   withFlatScenes,
   type FlatFoldEngineCalls,
 } from '../../fold/engine/foldFlatScenes.fixtures';
+import { arrowPolyline } from '../annotate/annotationHit';
 import { mmInPictureUnits } from '../annotate/canvasInk';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { foldStepAction } from './foldStepMarkPlan';
@@ -121,13 +122,18 @@ function marksOf(shown: FoldScene, steps: readonly ReturnType<typeof folded>[]) 
   ).marks;
 }
 
-/** The arrows of `kind` among a step's marks, with their ends and bend. */
+/**
+ * The arrows of `kind` among a step's marks, with their ends, bend, and how
+ * long their whole path is as drawn — what an arrow too short to draw is
+ * measured by.
+ */
 function arrowsOf(marks: ReturnType<typeof marksOf>, kind: string) {
-  return marks.flatMap((mark) =>
-    mark.kind === kind && 'from' in mark && 'to' in mark
-      ? [{ from: mark.from, to: mark.to, bend: 'bend' in mark ? (mark.bend ?? 0) : 0 }]
-      : []
-  );
+  return marks.flatMap((mark) => {
+    if (mark.kind !== kind || !('from' in mark) || !('to' in mark)) return [];
+    const path = arrowPolyline(mark);
+    const length = path.slice(1).reduce((sum, point, k) => sum + apart(path[k]!, point), 0);
+    return [{ from: mark.from, to: mark.to, bend: 'bend' in mark ? (mark.bend ?? 0) : 0, length }];
+  });
 }
 
 describe.skipIf(!available)('room before removal, from the real engine', () => {
@@ -142,12 +148,13 @@ describe.skipIf(!available)('room before removal, from the real engine', () => {
       'valley-arrow'
     );
     expect(others).toHaveLength(0);
-    // From the edge, set in, to where the edge lands: long enough there.
+    // From the edge, set in, to where the edge lands: long enough there, its whole path as drawn. Its tail goes on in
+    // off the edge (rule 1, round 6), which leaves its chord a hair under the shortest, but not its path.
     expect(apart(arrow!.to, onSquare(0.5, 1 - 2 * depth))).toBeLessThan(1e-6);
     expect(arrow!.from[0]).toBeCloseTo(0.5, 9);
     expect(arrow!.from[1]).toBeGreaterThan(0);
     expect(arrow!.from[1]).toBeLessThan(depth);
-    expect(apart(arrow!.from, arrow!.to)).toBeGreaterThanOrEqual(SHORTEST);
+    expect(arrow!.length).toBeGreaterThanOrEqual(SHORTEST);
   });
 
   it('keeps a strip’s arrow at the engine’s grip where it is long enough there', async () => {
@@ -187,7 +194,7 @@ describe.skipIf(!available)('room before removal, from the real engine', () => {
     expect(apart(arrow!.to, onSquare(0.5, 2 * depth))).toBeLessThan(1e-6);
     expect(arrow!.from[1]).toBeGreaterThan(1 - depth);
     expect(arrow!.from[1]).toBeLessThan(1);
-    expect(apart(arrow!.from, arrow!.to)).toBeGreaterThanOrEqual(SHORTEST);
+    expect(arrow!.length).toBeGreaterThanOrEqual(SHORTEST);
   });
 
   it('still leaves out an arrow too short even from the edge, its line saying the fold alone', async () => {

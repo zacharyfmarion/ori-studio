@@ -165,7 +165,10 @@
  *    least from an arc's own 0.134 up to 0.25, in steps of 0.01, that clears
  *    the model: none of its points over the paper or within 1 mm of its
  *    outline, but within 1.5 mm of an end and as much farther as that end was
- *    set in. Where none does it keeps an arc's own bend and crosses the model;
+ *    set in — its tail as set in 3 mm, before it goes on in clear of the
+ *    edges, last, as every plain arc's does (rule 1), so going on in never
+ *    lowers the bend that clears the model nor moves its head. Where none
+ *    does it keeps an arc's own bend and crosses the model;
  *    and where every point of that arc lies over the paper, either way, the
  *    fold draws no arrow: its line says the fold alone. Never hooked, nor slid
  *    off a line its ends lie near (rule 9), which would take it onto the
@@ -1734,7 +1737,7 @@ interface Laid {
   sweeps: readonly [Sweep, Sweep] | null;
   /** For a tip loop drawn as a plain arc (rule 5), that arc, its ends set in. */
   plainTip: KnownDiagramAnnotation | null;
-  /** For a plain arc whose tail is set in, or such a tip's, the way it is set in (rule 1). */
+  /** For a plain arc whose tail is set in — such a tip's, and a reverse fold's sweep's too — the way it is set in (rule 1). */
   way: TailWay | null;
   /** Whether it keeps the side it was laid with, chosen by no other rule: such a plain arc, on its loop's side. */
   kept: boolean;
@@ -1904,10 +1907,9 @@ export function laidFoldArrows(
     const mark = marks[arrow.index];
     if (!mark || !LAID_KINDS.has(mark.kind)) return [];
     // A reverse fold's sweep: an arc from the tip, never hooked, its ends set in from the corners as a plain arc's
-    // are — its tail on in, clear of every edge the viewer sees, before its bend is chosen from there — and bent a
-    // little more where that clears the model.
+    // are, and bent a little more where that clears the model; its tail goes on in last, as a plain arc's does.
     if (arrow.sweep) {
-      const drawn = setInEnds(mark, arrow.tail, circles, picture.onPaper, lines);
+      const { set: drawn, way } = setInOnItsWay(mark, arrow.tail, circles, picture.onPaper);
       const sweeps = [
         sweepOn(mark, drawn, 1, picture.onPaper),
         sweepOn(mark, drawn, -1, picture.onPaper),
@@ -1924,7 +1926,7 @@ export function laidFoldArrows(
           under: null,
           sweeps,
           plainTip: null,
-          way: null,
+          way,
           kept: false,
         },
       ];

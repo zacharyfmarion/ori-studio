@@ -12,9 +12,10 @@ import { foldStepPicture } from './foldStepPicture';
 
 /**
  * A reverse fold's arrow (`foldArrowLooks.ts`, rule 8; owner, round 6): the
- * valley arrow for an inside one, its ends set in off the corners, bent a
- * little more — never past a cap — where that clears the model, and left out
- * where it lies wholly over the model.
+ * valley arrow for an inside one, its ends set in off the corners and its
+ * tail on in clear of the edges, bent a little more — never past a cap —
+ * where that clears the model, and left out where it lies wholly over the
+ * model.
  */
 
 const mm = mmInPictureUnits;
@@ -185,14 +186,28 @@ function laidSweep(
   return laidFoldArrows([mark, ...others], arrows, picture);
 }
 
+/**
+ * How deep a tail goes into a 45° tip along its middle: set in 3 mm, then on
+ * in by 0.1 mm steps until it is 1.5 mm clear of the tip's edges (rule 1,
+ * round 6) — past 1.5 mm / sin 22.5° = 3.92 mm, so 4 mm.
+ */
+const INTO_A_45_TIP = mm(4);
+
+/** The tail as first set in, 3 mm into the tip along its middle, 22.5° below its top edge: what the bend is chosen from. */
+const SET_IN_TAIL: PicturePoint = [
+  TIP[0] - mm(3) * Math.cos(Math.PI / 8),
+  TIP[1] + mm(3) * Math.sin(Math.PI / 8),
+];
+
 describe('a reverse fold’s arrow look', () => {
-  it('sets its ends in off the corners: its tail 3 mm into the tip, its head 3 mm short of the corner it lands on', () => {
+  it('sets its ends in off the corners and the edges: its tail into the tip until clear of its edges, its head 3 mm short of the corner it lands on', () => {
     const [arrow] = laidSweep(paperOf([FLAP, BODY]));
-    expect(distance(arrow!.from, TIP)).toBeCloseTo(mm(3), 9);
+    expect(distance(arrow!.from, TIP)).toBeCloseTo(INTO_A_45_TIP, 9);
     expect(inRing(FLAP, arrow!.from)).toBe(true);
     // Into the tip along its middle, 22.5° below its top edge (y down).
     const way = Math.atan2(arrow!.from[1] - TIP[1], TIP[0] - arrow!.from[0]);
     expect(way).toBeCloseTo(Math.PI / 8, 9);
+    // Its head stopped short along the way from its tail as first set in, 3 mm into the tip.
     expect(distance(arrow!.to, LANDS)).toBeCloseTo(mm(3), 9);
   });
 
@@ -212,15 +227,32 @@ describe('a reverse fold’s arrow look', () => {
     // Raised in steps of 0.01 from an arc's own.
     const steps = (bend - ARROW_BEND) / 0.01;
     expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6);
+    // Judged on the arc from its tail as set in, before the tail goes on in clear of the edges, last (rule 1).
     const nearest = (at: number) =>
       Math.min(
-        ...arcSamples(arrow!.from, arrow!.to, Math.sign(arrow!.bend!) * at).map((point) =>
+        ...arcSamples(SET_IN_TAIL, arrow!.to, Math.sign(arrow!.bend!) * at).map((point) =>
           fromBox(point, bump)
         )
       );
     // Clear of the bump by 1 mm where the arc is read, to within its 16 reads round each point; a step less is not.
     expect(nearest(bend)).toBeGreaterThan(mm(0.98));
     expect(nearest(bend - 0.01)).toBeLessThan(mm(1));
+  });
+
+  it('takes its tail on in clear of the edges last: its bend and its head stay those its tail as set in gives', () => {
+    const rings = [FLAP, BODY, ringOf(bumpBox(0.08))];
+    const [clear] = laidSweep(paperOf(rings));
+    // A layer's edge across the tip, 1 mm under its top edge: the tail goes on in past it, deeper than the tip alone takes it.
+    const layer = { a: [0.5, 0.52] as PicturePoint, b: [0.9, 0.52] as PicturePoint, edge: true };
+    const [deeper] = laidSweep({ ...paperOf(rings), lines: [layer] });
+    expect(distance(clear!.from, TIP)).toBeCloseTo(INTO_A_45_TIP, 9);
+    expect(distance(deeper!.from, TIP)).toBeGreaterThan(INTO_A_45_TIP + mm(1));
+    expect(Math.abs(deeper!.from[1] - 0.52)).toBeGreaterThanOrEqual(mm(1.5) - 1e-9);
+    // Along the same way in, the tip's middle.
+    const way = Math.atan2(deeper!.from[1] - TIP[1], TIP[0] - deeper!.from[0]);
+    expect(way).toBeCloseTo(Math.PI / 8, 9);
+    expect(deeper!.to).toEqual(clear!.to);
+    expect(deeper!.bend).toBe(clear!.bend);
   });
 
   it('keeps an arc’s own bend where nothing up to the cap clears the model, and crosses it', () => {
@@ -266,13 +298,19 @@ describe('a reverse fold’s arrow look', () => {
       [1, 0],
       [0.5, 0.5],
     ]);
-    // Its tail set in along the corner's middle, 22.5° below the top edge, and its head stopped short along its way:
-    // neither moved off the side, which both lie within 1.5 mm of.
-    expect(arrow!.from[0]).toBeCloseTo(1 - mm(3) * Math.cos(Math.PI / 8), 9);
-    expect(arrow!.from[1]).toBeCloseTo(mm(3) * Math.sin(Math.PI / 8), 9);
-    const way = distance(arrow!.from, [0.5, 0.5]);
-    expect(arrow!.to[0]).toBeCloseTo(0.5 + ((arrow!.from[0] - 0.5) / way) * mm(3), 9);
-    expect(arrow!.to[1]).toBeCloseTo(0.5 + ((arrow!.from[1] - 0.5) / way) * mm(3), 9);
+    // Its tail set in along the corner's middle, 22.5° below the top edge, on until clear of the corner's edges, and
+    // its head stopped short along its way from the tail as first set in: neither moved off the side, which both lie
+    // within 1.5 mm of.
+    const intoTheCorner = (depth: number): PicturePoint => [
+      1 - depth * Math.cos(Math.PI / 8),
+      depth * Math.sin(Math.PI / 8),
+    ];
+    expect(arrow!.from[0]).toBeCloseTo(intoTheCorner(INTO_A_45_TIP)[0], 9);
+    expect(arrow!.from[1]).toBeCloseTo(intoTheCorner(INTO_A_45_TIP)[1], 9);
+    const setIn = intoTheCorner(mm(3));
+    const way = distance(setIn, [0.5, 0.5]);
+    expect(arrow!.to[0]).toBeCloseTo(0.5 + ((setIn[0] - 0.5) / way) * mm(3), 9);
+    expect(arrow!.to[1]).toBeCloseTo(0.5 + ((setIn[1] - 0.5) / way) * mm(3), 9);
     // Bowed round the outside of the side, off the triangle.
     const apex = arrowApex(arrow!.from, arrow!.to, arrow!.bend!);
     expect(apex[0] + apex[1]).toBeGreaterThan(1);
