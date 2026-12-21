@@ -127,6 +127,7 @@ import {
   isKnownAnnotation,
   type DiagramAnnotation,
   type DiagramHanStyle,
+  type DiagramLineRunOn,
   type DiagramPathNode,
   type DiagramStyle,
   type DiagramZoomOutline,
@@ -977,16 +978,40 @@ function behindFlap(
 }
 
 /**
- * A fold line lengthened past the end it runs on (`runsOn`) until it is two
- * whole cycles of its pen's dash at the size it is drawn, in the drawing's px:
- * centred as the painter centres a dash, a whole dash in the middle, the dot
- * or a gap either side, and half a dash at each end. One that long already,
- * or drawn solid, as it is (`foldLineRunOn.ts`).
+ * How far a line that lacks `more` runs on past each end, each within its
+ * `room`, the two rooms together room enough: all of it past `first` where it
+ * has one, else half past each end; what an end has no room for, past the
+ * other.
+ */
+function runOnLengths(
+  more: number,
+  room: { from: number; to: number },
+  first: DiagramLineRunOn['first']
+): { from: number; to: number } {
+  if (first === 'from') {
+    const from = Math.min(more, room.from);
+    return { from, to: Math.min(more - from, room.to) };
+  }
+  if (first === 'to') {
+    const to = Math.min(more, room.to);
+    return { from: Math.min(more - to, room.from), to };
+  }
+  const to = Math.min(more - Math.min(more / 2, room.from), room.to);
+  return { from: Math.min(more - to, room.from), to };
+}
+
+/**
+ * A fold line run on past its ends (`runsOn`) until it is two whole cycles of
+ * its pen's dash at the size it is drawn, in the drawing's px — centred as the
+ * painter centres a dash, a whole dash in the middle, the dot or a gap either
+ * side, and half a dash at each end — each end within its room, in lengths of
+ * the line. One that long already, drawn solid, or whose ends' rooms together
+ * fall short of what it lacks, as it is (`foldLineRunOn.ts`).
  */
 function ranOn(
   a: [number, number],
   b: [number, number],
-  runsOn: 'from' | 'to',
+  runsOn: DiagramLineRunOn,
   pen: { width: number; dash: readonly number[] | null } | null
 ): [[number, number], [number, number]] {
   const runs = pen?.dash ?? [];
@@ -995,11 +1020,15 @@ function ranOn(
   const least = 2 * period;
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (!(length > 0) || !(least > length)) return [a, b];
-  const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   const more = least - length;
-  return runsOn === 'to'
-    ? [a, [b[0] + ux * more, b[1] + uy * more]]
-    : [[a[0] - ux * more, a[1] - uy * more], b];
+  const room = { from: runsOn.from * length, to: runsOn.to * length };
+  if (room.from + room.to < more) return [a, b];
+  const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const past = runOnLengths(more, room, runsOn.first);
+  return [
+    [a[0] - ux * past.from, a[1] - uy * past.from],
+    [b[0] + ux * past.to, b[1] + uy * past.to],
+  ];
 }
 
 /**
@@ -1082,7 +1111,7 @@ export function annotationDrawing(
       case 'line': {
         const [a, b] = [at(compiled.from), at(compiled.to)];
         if (!hidden?.length && annotation.runsOn) {
-          // Too short to read at this size: run on past its end until it shows its pattern.
+          // Too short to read at this size: run on past its ends until it shows its pattern.
           const pen = penForRole(surface, compiled.role);
           const [ranA, ranB] = ranOn(a, b, annotation.runsOn, pen);
           lines.push({

@@ -3014,6 +3014,54 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a fold line too short to read, run on past its ends', () => {
+    const ends = { from: [0.4, 0.5], to: [0.45, 0.5] };
+    const runOn = [
+      { id: 'r-1', kind: 'valley-line', ...ends, runsOn: { from: 2.5, to: 0 } },
+      { id: 'r-2', kind: 'mountain-line', ...ends, runsOn: { from: 1.5, to: 3.25, first: 'to' } },
+    ];
+
+    it('round-trips each end’s room and the end it runs on past first', () => {
+      expect(withAnnotations(runOn)).toEqual(runOn);
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations(runOn) },
+        stepsIn(document)[1]!,
+      ];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(runOn);
+    });
+
+    it('reads an end alone, as the first builds wrote it, as running on past that end as far as it needs', () => {
+      const alone = [
+        { id: 'r-3', kind: 'valley-line', ...ends, runsOn: 'to' },
+        { id: 'r-4', kind: 'mountain-line', ...ends, runsOn: 'from' },
+      ];
+      expect(withAnnotations(alone)).toEqual([
+        { ...alone[0], runsOn: { from: 0, to: 1000 } },
+        { ...alone[1], runsOn: { from: 1000, to: 0 } },
+      ]);
+    });
+
+    it('carries a word, a field or a first end it does not know as a newer build writes it', () => {
+      const newer = [
+        { id: 'n-1', kind: 'valley-line', ...ends, runsOn: 'both' },
+        { id: 'n-2', kind: 'mountain-line', ...ends, runsOn: { from: 1, to: 1, upTo: 2 } },
+        { id: 'n-3', kind: 'mountain-line', ...ends, runsOn: { from: 1, to: 1, first: 'middle' } },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose room is not a length, or whose run-on is no record', () => {
+      expect(withAnnotations([{ ...runOn[0], runsOn: { from: -1, to: 1 } }])).toEqual([]);
+      expect(withAnnotations([{ ...runOn[0], runsOn: { from: '1', to: 1 } }])).toEqual([]);
+      expect(withAnnotations([{ ...runOn[0], runsOn: { from: 1 } }])).toEqual([]);
+      expect(withAnnotations([{ ...runOn[0], runsOn: 3 }])).toEqual([]);
+      expect(withAnnotations([{ ...runOn[1], runsOn: { from: 1, to: 1, first: 2 } }])).toEqual([]);
+    });
+  });
+
   describe('a push arrow drawn as Lang’s fishtail', () => {
     const tail = { from: [0.4, 0.5], to: [0.53, 0.5] };
 
