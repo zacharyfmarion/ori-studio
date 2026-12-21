@@ -36,11 +36,10 @@ set it, so none is lost between rounds. Steps are numbered as our corpus render
 numbers them (a published diagram's own numbers differ). Quotes are from the
 review. Sizes are at the canvas's 50 mm frame. Status:
 
-- **built**: on this branch.
-- **prototype**: on its own `claude/arrow-r4-*` or `claude/arrow-r5-*`
-  branch, reviewed; merged in round 6.
-- **round 6**: asked for in the round-5 review, being built.
-- **open**: a call still to make.
+- **built**: on this branch. The round-4 and round-5 prototypes (their own
+  `claude/arrow-r4-*` and `claude/arrow-r5-*` branches, reviewed) and the
+  rules the round-5 review asked for were merged here in round 6.
+- **open**: a call still to make. Each says what the build draws there now.
 
 The round sections after this one keep how each rule was built.
 
@@ -54,9 +53,8 @@ The round sections after this one keep how each rule was built.
   arrow is like right on the edge when folding an edge to an edge from square".
 - **Flaps that share a tip each take the longest way** (round 3; built):
   lazy-susan 4, rose 5.
-- **An arrow crosses where the paper travels farthest** (round 4; prototype
-  `-travel`). It does not sit at the middle of the longest run between
-  creases.
+- **An arrow crosses where the paper travels farthest** (round 4; built). It
+  does not sit at the middle of the longest run between creases.
   - Cat 4: "it should follow the same principle and be closer to the right
     side where it can be longer".
   - Lily 47: "same rule of maximizing distance".
@@ -65,14 +63,13 @@ The round sections after this one keep how each rule was built.
     line between creases, at 70% of the reach (`grip()`). Where a crease cuts
     the line, that lands on a narrow sliver (cat 1, cat 4, sitting crane 1
     and 8).
-- **Room before removal** (round 6). An arrow that would be long enough
+- **Room before removal** (round 6; built). An arrow that would be long enough
   elsewhere on its flap moves there instead of being left out. Giraffe 11
   (and 10, 12, 13): "the arrow would be long enough if it was just higher up
   on the model so thats just a bug in the positioning of the arrow. same wiht
   Cat · step 4".
-- **Mirrored folds draw mirror-image arrows.** Sides are built (round 1);
-  fold-and-unfold sets are prototype `-unfold` (round 4); positions are
-  round 6.
+- **Mirrored folds draw mirror-image arrows** (built). Sides are round 1's,
+  fold-and-unfold sets round 4's, and positions round 6's.
   - Two arrows that mirror take mirrored sides. The mirror breaks only to
     avoid a crossing (round 1).
   - Sitting crane 1–2: "these fold and unfold arrows should be symmetric but
@@ -97,24 +94,23 @@ The round sections after this one keep how each rule was built.
 - **A plain arc's ends are set in from corners** (round 3; built): 3 mm, at
   most a fifth of the arrow. Rabbit 1: "we shouldn't put the arrow right on
   the corner it should be offset for visibility if we are not doing the loop".
-- **No end of a plain arc touches an edge** (round 6). The set-in takes the
-  tail off the edge it starts on; it must not slide the tail along that edge.
+- **No end of a plain arc touches an edge** (round 6; built). The set-in takes
+  the tail off the edge it starts on; it must not slide the tail along that
+  edge.
   - Waterbomb 5: "the bottom edge of both arrows sits right on the edge, it
     should be offset so its not touching".
   - It covers reverse-fold arcs too. 5-petal-lily 3: "the arrow edge should
     be offset off the corner".
   - Loops, U's and circled points still start on their edge or point by
     design.
-- **Heads stay off edges** (round 4; prototype `-edges`, agreed): about
-  1.5 mm.
+- **Heads stay off edges** (round 4; built, agreed): about 1.5 mm.
   - Sparrow 12: "the arrowhead is also really close to the edge which makes
     it read not as well".
   - Cat 20: "if the arrowhead was a little further to the right it would read
     better".
   - Rabbit 2.
   - Of the two clearances shown, review said "either looks good".
-- **An arrow never lies along a line already drawn** (rounds 4–5; prototype
-  `-travel`).
+- **An arrow never lies along a line already drawn** (rounds 4–6; built).
   - An arc whose two ends lie within 1.5 mm of one crease or edge, running
     within 10° of it, slides 1.5 mm off that line, toward the side it bows to.
   - Waterbomb 3: "would look better if it was offset a bit towards the
@@ -126,9 +122,10 @@ The round sections after this one keep how each rule was built.
   - Round 6: a move may not put an end on another line or against an edge
     (heart-card-2 11, seen in round 5).
   - Open: bird 18 stays on its line. Its tail is in a narrow tip, and its
-    published diagram's arrow also runs along that line.
-- **Small arrows are left out** (rounds 4–5; prototype `-small`). An arrow
-  whose own drawn path is under 1.5 × the arrowhead (4.22 mm) is not drawn.
+    published diagram's arrow also runs along that line. The build draws it
+    on its line, bowed 0.24 off the edge (rule 10), its tail 1 mm farther in.
+- **Small arrows are left out** (rounds 4–5; built). An arrow whose own drawn
+  path is under 1.5 × the arrowhead (4.22 mm) is not drawn.
   - Panda 9: "if the distance that the paper would move is smaller than maybe
     1.5x the length of the arrowhead, the arrow should be ommitted
     altogether".
@@ -163,30 +160,32 @@ The round sections after this one keep how each rule was built.
   - Lands clear of it: the tip loop, dotted behind, its head where the tip
     lands (whale 4).
 - **A corner that lands on paper gets the edge U, not a loop** (round 4,
-  "A"; prototype `-edges`; review: "I like A").
+  "A"; built; review: "I like A").
   - Sparrow 4: "the loop just doesn't look nice, and the arrow being tangent
     to edge makes it not read well".
   - Rabbit 9: "the moutain loop shape looking ugly and arrowhead being right
     on the edge".
   - It replaces round 3c's in-sight loop on sparrow 4, cat 12 and rabbit 9.
     The flip rule still picks the side of a tip loop.
-- **A short tip loop becomes a plain arc** (round 6). A tip loop under 15 mm
-  is drawn as a plain mountain arc from the tip to where it lands. Whale 9:
-  "M1: plain arc" (round 4: "the loop just looks bad here").
-  - The same threshold also catches heart-envelope 20 and snail 33–34. Review
-    has not looked at those two on their own.
-- **A head tucks only under the paper it goes behind** (round 4; prototype
-  `-behind`, agreed). Cat 37: "we should take into account what we are
+- **A short tip loop becomes a plain arc** (round 6; built). A tip loop under
+  15 mm is drawn as a plain mountain arc from the tip to where it lands.
+  Whale 9: "M1: plain arc" (round 4: "the loop just looks bad here").
+  - Open: the same threshold also catches heart-envelope 20 and snail 33–34.
+    Review has not looked at those two on their own. The build draws them as
+    plain arcs too: tucks, small on their pictures, which read worse than
+    their loops did.
+- **A head tucks only under the paper it goes behind** (round 4; built,
+  agreed). Cat 37: "we should take into account what we are
   mountain folding behind and in front of". There the flap tucks in front of
   the tail.
 
 **Fold and unfold**
 
 - **Fold-and-unfold arrows follow the valley rules, as symmetric sets**
-  (round 4; prototype `-unfold`, agreed): sitting crane 1–2, cat 1, and
+  (round 4; built, agreed): sitting crane 1–2, cat 1, and
   sparrow 8 ("did we not apply the changes to fold and unfold arrows?").
-- **The fold-and-unfold loop's shape** (round 5; prototype `-unfold`), after a
-  reference picture supplied in review.
+- **The fold-and-unfold loop's shape** (round 5; built), after a reference
+  picture supplied in review.
   - The arrow starts on the tip itself and makes a small cap over it. It runs
     to where the tip lands and turns in a sharp V. It comes back on the outer
     side as its own curve, its head beside the cap.
@@ -197,41 +196,42 @@ The round sections after this one keep how each rule was built.
   - Sitting crane 8 (round 4): "id expect a loop and folded and unfold from
     the top for this step".
 - **A there-and-back arrow turns short of the line it lands on** (round 5;
-  prototype `-unfold`), unless a circle marks that exact point. Sitting crane
-  7: "the turn of the there and back arrow should be offset from the edge
-  (unless its connected to a circle showing the exact point)".
-- **Arrows from a shared tip do not cross** (round 5; prototype `-unfold`).
+  built), unless a circle marks that exact point. Sitting crane 7: "the turn
+  of the there and back arrow should be offset from the edge (unless its
+  connected to a circle showing the exact point)".
+- **Arrows from a shared tip do not cross** (round 5; built).
   Each arrow keeps to its own half. Sparrow 3: "worse - why was it changed?
   please fix".
 
 **Reverse folds**
 
-- **From the tip, round the outside of the model** (round 4; prototype
-  `-reverse`, agreed). Sparrow 17: "shown from the point at the top right and
-  the arrow sweeping down the right side outside of the model". Also
-  crocodile 22 and duck 6.
-- **The usual bend, a little more to clear the model** (rounds 4–6).
+- **From the tip, round the outside of the model** (round 4; built, agreed).
+  Sparrow 17: "shown from the point at the top right and the arrow sweeping
+  down the right side outside of the model". Also crocodile 22 and duck 6.
+- **The usual bend, a little more to clear the model** (rounds 4–6; built).
   - Never bend an arc a lot to keep it off the model; overlap is fine.
     Waterbomb 4: "its okay if it overlaps".
   - The dotted parts of these arrows come in a later pass.
   - Round 6, pig 35: "allow for some increased bend to let the arc clear the
     model, but cap it so its not extreme". Ditto 23 hugs an edge the same
     way.
-- **No arrow where it lies wholly on the model** (round 4; prototype
-  `-reverse`). Lion 7: "if the entirety of the arrow is inside of the model
-  (like the flap would be entirely encased as it is inside reversing), then
-  lets just omit the arrows entirely". Also tiger 16.
+- **No arrow where it lies wholly on the model** (round 4; built). Lion 7:
+  "if the entirety of the arrow is inside of the model (like the flap would
+  be entirely encased as it is inside reversing), then lets just omit the
+  arrows entirely". Also tiger 16.
   - Open: waterbomb 4 (and its twins) and chick 9. Review's "its okay if it
-    overlaps" may mean these keep their arrows.
+    overlaps" may mean these keep their arrows. The build draws their lines
+    only, no arrow, as round 5 did.
   - Open: jumping-frog 7, whose published diagram draws its arrows over the
-    model.
-- **Inside reverse folds use the valley arrow** (round 6). 5-petal-lily 3:
-  "inside reverse folds use the valley arrow, not the mountain arrow".
+    model. The build draws its line only.
+- **Inside reverse folds use the valley arrow** (round 6; built).
+  5-petal-lily 3: "inside reverse folds use the valley arrow, not the
+  mountain arrow".
 
 **Fold lines**
 
-- **A line shows more than one cycle of its dash** (round 4; prototype
-  `-small`). Where a line is shorter, it runs on.
+- **A line shows more than one cycle of its dash** (round 4; built). Where a
+  line is shorter, it runs on.
   - Star 3: "we want more than one cycle of the dash...if there is not
     enough room for that we should extend the line in one direction to show
     it".
@@ -239,15 +239,18 @@ The round sections after this one keep how each rule was built.
     mountain or valley".
   - Pig 35 (round 6): "the crease isn't long enoguh so you can't tell if its
     mountain or valley".
-- **Which way a line runs on** (round 6). It runs on equally past both ends,
-  unless one end opens onto blank page and the other onto the model; then it
-  runs on only past the end on blank page. Review: "extend it symmetrically
-  on both sides instead of extending only one side until its long enough
-  UNLESS one side is off the model and the other side is on the model, in
-  which case only extendo nthe side that is off the model. Crow · step 18 is
-  confusing because it does not do this".
+- **Which way a line runs on** (round 6; built). It runs on equally past both
+  ends, unless one end opens onto blank page and the other onto the model;
+  then it runs on only past the end on blank page. Review: "extend it
+  symmetrically on both sides instead of extending only one side until its
+  long enough UNLESS one side is off the model and the other side is on the
+  model, in which case only extendo nthe side that is off the model. Crow ·
+  step 18 is confusing because it does not do this".
+  - Open: crow 18 and pig 35. The build runs each past its end on blank page
+    only as far as the arrow there leaves room (1.5 and 2 mm), and the rest
+    past the end on the model.
 - **A precreased segment's line is dotted across the rest of the sheet**
-  (round 4; prototype `-small`, agreed). Panda 2: "if its a segment that is
+  (round 4; built, agreed). Panda 2: "if its a segment that is
   precreased, the rest of the line as it crosses the sheet should be dotted".
 
 **Behind and dotted**
@@ -262,19 +265,28 @@ The round sections after this one keep how each rule was built.
 
 - Published diagrams place some arrows better than our grip:
   celebration-crane 18, santa 12, lucky-cat 10, panda 5. Review: "maybe this
-  is out of scope" (round 2).
+  is out of scope" (round 2). The build draws a tip loop from the tip to
+  where it lands in santa 12, lucky-cat 10 and panda 5 (round 3), and moves
+  celebration-crane 18's squash arc off its line the other way, bowed away
+  from it (round 6).
 - Published diagrams draw plain arcs where we keep loops: ghost 32,
   sparrow 21, pig 3, seal 3, bird 8. Lazy-susan 4's pinwheel turns opposite
-  to its published one.
+  to its published one. The build still loops all five, and turns
+  lazy-susan 4 as before, its four tails 0.7 mm farther in.
 - An independent read of ten whole diagrams (round 3) found these, still to
-  fix:
-  - panda 20/25's squash-behind arc runs across the face;
-  - star 3's edge U is oversized on a narrow flap;
-  - cat 11's fold in half drops into the cluttered base;
-  - 5-petal-lily 44–51's loops are oversized on small pictures;
-  - angel 8 loops though its mirror, angel 6, does not;
-  - cat 37/38's U is unclear;
-  - sitting-crane 31's head lands on a hanging flap.
+  fix. What the build draws now follows each.
+  - panda 20/25's squash-behind arc runs across the face: still a plain
+    mountain arc across it;
+  - star 3's edge U is oversized on a narrow flap: still the 4 mm edge U;
+  - cat 11's fold in half drops into the cluttered base: the same plain arc,
+    its tail 1 mm farther in;
+  - 5-petal-lily 44–51's loops are oversized on small pictures: 44, 46, 48,
+    49 and 51 still loop; 45, 47 and 50 are plain arcs, 45 now bowed the
+    other way off its line (round 6);
+  - angel 8 loops though its mirror, angel 6, does not: still so, angel 6's
+    plain arc bowed 0.24 off the edge and its tail 1 mm farther in;
+  - cat 37/38's U is unclear: still the U standing on the tip;
+  - sitting-crane 31's head lands on a hanging flap: unchanged.
 
 ### The curves (`lib/stepDiagram/hookedArrowGeometry.ts`, done)
 
@@ -830,6 +842,353 @@ above, this one holds.
 Not in round 3: a squash arrow placed across the middle of its flap, the
 arrow of an inside reverse fold, arrowheads, pushes, fold-and-unfold arrows.
 
+### Round 6: what the round-5 pictures showed
+
+The owner's review of the round-5 prototypes' pictures asked for the rules
+below. The six prototypes were merged (`claude/arrow-r6-combined`), and four
+branches built the rules on that merge, each drawn over all 112 designs of
+the external corpus against it — `claude/arrow-r6-ends` (the first three
+rules), `-place` (the next two), `-reverse` and `-lines` — then merged here
+in that order. Where a rule below disagrees with one above, this one holds.
+Sizes are at the 50 mm frame.
+
+- **A short tip loop becomes a plain arc.** Whale 9: "M1: plain arc".
+  - As built (`foldArrowLooks.ts`, `laidFoldArrows`, rule 5): a mountain
+    arrow laid as a tip loop whose tip lands less than 15 mm from where it
+    was (`SHORTEST_TIP_LOOP`) is laid instead as a plain mountain arc from the
+    tip to where it lands. Its tail is set in 3 mm along the middle of the
+    tip, at most a fifth of the arrow (`setInOnItsWay`), and goes on in clear
+    of the edges as every plain arc's does (the next rule). It is bowed 0.134
+    on the side its loop was laid on among the step's other arrows, and kept
+    there (`plainTip`): it joins no turn or mirrored pair. It is dotted where
+    it runs behind paper that stays still, as any mountain arc is, and a
+    tuck keeps its pocket.
+  - Measured over the external corpus: five arrows in four steps — whale 9,
+    heart-envelope 20 (two) and snail 33 and 34, whose arcs then run along
+    an edge and are bowed 0.24 (rule 10).
+  - Open: heart-envelope 20 and snail 33–34 are tucks, small on their
+    pictures, and read worse as arcs than as their loops. Round 3 keeps a
+    mountain tuck laid as a tip loop in that look; leaving tucks out of this
+    rule would leave whale 9 the only arc it draws.
+- **No end of a plain arc touches an edge or a corner, reverse folds
+  included.** Waterbomb 5: "the bottom edge of both arrows sits right on the
+  edge, it should be offset so its not touching". 5-petal-lily 3: "the arrow
+  edge should be offset off the corner".
+  - As built (`keptClear`, `clearance`, `tailWay`, rule 1): once every other
+    rule has placed a plain arc — a valley arc, a mountain arc from the
+    corner that travels farthest or from a short tip loop, a fold-and-unfold
+    drawn plain, a reverse fold's arc — its tail goes on in the way it was
+    set in (`TailWay`: along the middle of its corner, inside the paper that
+    moves, or square in from its edge), 0.1 mm at a time (`TAIL_STEP`), until
+    it is 1.5 mm clear (`TAIL_CLEARANCE`, the clearance heads keep) of every
+    edge and corner the viewer sees: where the paper the picture draws ends,
+    read on six rings round it out to 1.5 mm (`CLEARANCE_RINGS`), and the
+    edges among the picture's lines, layers lying over other paper
+    included. It stays on the paper that moves, and goes no deeper than a
+    quarter of the arrow from where the tail was (`MOST_TAIL_SET_IN`), or
+    the 3 mm set-in where that is more; where the paper is too narrow, it
+    stops where it is clearest. An edge within 10° of
+    its way in is not counted (`ALONG_A_LINE`): going on along it gains
+    nothing. This runs last, after rule 11, so every head stays where the
+    rules put it. Loops, U's, circled points and tucks' heads keep their
+    ends, and a tail with no way in (inside a face, an arc a squash draws
+    plain) stays. `setInEnds` takes the lines to keep clear of as an optional
+    last argument.
+  - A reverse fold's arc chooses its bend and its head from its tail as set
+    in 3 mm, and its tail goes on in last, in the same pass as every plain
+    arc's (decided in the merge). Going on in before the bend search widened
+    the stretch by the tail that the search does not judge (rule 8) by the
+    extra depth, so a lower bend passed: the two arcs of each of three
+    triangles (ditto 4, sanbou-box 7, witch-hat-bookmark 5) fell from 0.144
+    to 0.134, their heads onto the triangle's edges, and ditto 27 and 33 fell
+    from 0.194 to 0.134. The cost: near its tail the drawn arc can come
+    nearer the model than 1 mm, by about half the extra depth.
+  - Measured over the external corpus: 515 tails in 426 steps went on in on
+    the ends branch (383 valley, 130 fold-and-unfold, 2 mountain arrows) —
+    380 by up to 1 mm, 34 by 1–2 mm, 17 by 2–3 mm, 84 by more, at most
+    4.75 mm — and no head moved. In the merge, 65 reverse folds' arcs in 55
+    steps also go on in past their 3 mm set-in, by 0.2 to 4.7 mm, their
+    bends and heads as the reverse branch drew them.
+  - Open: whale 9's 22.6° tip cannot hold a tail 1.5 mm clear within a
+    quarter of its 8.7 mm arrow (that needs 7.65 mm in), so its tail sits
+    about 0.4 mm under the top edge. Sparrow 14's arrow is left out: going on
+    in takes it under 4.22 mm. The quarter of the arrow is the builder's
+    number, not the review's.
+- **An arc moved off a line bows away from it, and no move puts an end on
+  another line.** Pig 18: "flipping the arrows arc would fix that it is
+  tangent / touching the centerline and look better (like reference
+  diagram)". Heart-card-2 11 (round 5).
+  - As built (`offTheLines`, rule 9): a plain arc, not a reverse fold's,
+    whose two ends lie within 1.5 mm of one crease, edge or step line
+    (`ON_A_LINE`), its chord within 10° of it, still moves whole, square to
+    the line, toward its bow first, until both ends are 1.5 mm clear
+    (`CLEAR_OF_A_LINE`). Where it moves the other way, its bow flips to the
+    side it moved to. A move is not made, and the other way is tried, where
+    it brings the tail within 1.5 mm of another line the page shows — a tail
+    already that near may move if it comes no nearer, and the edges of its
+    own corner do not count — or lays a stretch of the arc along another
+    line, read from the tail as set in and as it goes on in (rule 10 reads
+    the first). Where neither way is made, the arc stays. Only the tail is
+    tested: rule 11 moves a head off a line.
+  - Measured on the ends branch: 8 bows flipped (pig 18, pig 26, skull 11,
+    5-petal-lily 45, celebration-crane 18 and 29, squirrel 9 and 12); 5 arcs
+    that round 5 moved off a line now stay on it (ghost 27, skull 16,
+    snowflake 9 and 58, vampire-mouth 5), and about 14 more, their tails
+    about 1.5 mm and their heads elsewhere, look like the same refusal
+    (heart-card-2 16 and snowflake 61 and 62 viewed, not each). Arcs along a
+    line, both ends within 0.3 mm of it: 98 before, 106 after; the new ones
+    are rhinoceros 26, skull 16, skull-advanced 24, snail 33 and 34,
+    snowflake 9 and 58, vampire-mouth 5.
+  - Open: the arcs that now stay on their line read worse than the move
+    they had. Take the move that leaves the tail least near a line, or
+    refuse a move only within 0.5 mm?
+- **Room before removal.** Giraffe 11 (and 10, 12, 13): "the arrow would be
+  long enough if it was just higher up on the model so thats just a bug in
+  the positioning of the arrow. same wiht Cat · step 4".
+  - The cause, giraffe 10–13 and cat 4: in the round-5 pictures each arrow
+    sat at the engine's grip — the middle of the longest visible run of its
+    line between creases, 70% of the way out — low on its flap, where the
+    paper hardly travels, and the small-arrow test left it out. Round 4's
+    travel rule, merged in round 6, already crosses the line where the paper
+    travels farthest: giraffe 11 is drawn 10.21 mm long, cat 4 10.26 mm, giraffe 10,
+    12 and 13 27.09, 26.12 and 10.66 mm. This rule covers the arrows that
+    rule leaves at the engine's grip.
+  - As built (`foldStepMarkPlan.ts`, `farthestPaperGrip`, `roomierGrip`;
+    `foldStepPicture.ts`, `foldStepMarks`, `shortArrows`,
+    `withRoomierArrows`): every arrow is placed as before first. The plan
+    also says a second place where the paper gives more room: for a valley
+    or mountain fold along a whole edge, the arrow from that edge itself to
+    where it lands (`fromEdge`), its tail set in a fifth of the arrow, at most
+    3 mm; for a fold-and-unfold the engine leaves at its grip — no one corner
+    of its paper clear — the arrow where its paper travels farthest
+    (`roomier`), unless that lands more than a quarter of the paper's size
+    past it (`FARTHEST_REACH`). Once the looks are laid, an arrow whose drawn
+    path is under 4.22 mm that has such a place is drawn from there, and the
+    whole step is laid again; only an arrow still under 4.22 mm is left out.
+    An arrow long enough where it was first placed never moves — moving every
+    such fold-and-unfold read worse on six unflagged steps — nor does one
+    another rule places: a corner's tail (already where its paper travels
+    farthest), a circled point, a U on a tip, a tuck. A reverse fold at the
+    engine's grip stays: in the corpus each one's farthest point lands past
+    the reach.
+  - Measured: 60 arrows were left out, now 57. Envelope 14 (4.50 mm),
+    paper-envelope 4 (4.53 mm) and kimono 5 (5.55 mm) are drawn. Of the 57,
+    39 start at a corner, already where their paper travels farthest; 7 are
+    compound folds with no travel; 6 are folds along a whole edge still
+    under 4.22 mm from the edge; 1 moves its paper 3.13 mm in all; and 4 land
+    their farthest point past the reach (giraffe 22, leviathan 31, swan 5,
+    and leviathan 30 by its look).
+  - Open: a place partway out, at the reach, for those four.
+- **Mirrored folds draw mirror-image arrows.** Envelope 6, one valley fold
+  made on both sides, whose two arrows were 3.8 and 7.6 mm long: "the left
+  arrow should be a mirror image of the left, root cause and fix".
+  - The cause: each arrow of a pair was placed on its own, at its engine
+    grip, and creases and layers cut the two mirrored lines into different
+    visible runs, so the two grips were not mirror images. Round 4's travel
+    rule placed envelope 6's two as mirror images already, but nothing paired
+    valley, mountain, reverse or unfold arrows (ghost 5: 5.5 and 12.4 mm;
+    pinwheel 4), and the looks moved an end of one fold-and-unfold arrow of
+    a pair alone (vase 21, squid 2: about 1.5 mm off).
+  - As built (`foldStepPicture.ts`, `mirroredFolds`, `foldsMirror`,
+    `mirroredMark`, `keptMirrorImages`, `shortArrows`; `foldArrowLooks.ts`,
+    `chosenSides`): two arrows of one kind are a pair where one mirror lays
+    their fold lines on each other end onto end, and the paper each moves is
+    the other's mirror image — mirrored, they share 95% of the larger one's
+    area (`SAME_PAPER`, `sharedArea`; a polygon of no area, under 1e-12,
+    shares none) — or, for fold-and-unfold arrows, where the paper the
+    picture draws is its own mirror image (`paperMirrored`, 97% of a grid:
+    round 4's sets). A pair is drawn as one arrow and its mirror image,
+    bowing and dotted the mirrored way (`mirroredFacts`): of plain folds the
+    longer arrow, where its copy's tail lies on the paper the other fold
+    moves and it keeps to its own half (`acrossTheMirror`), and the shorter
+    otherwise; of fold-and-unfolds the shorter, set by set. The looks lay a
+    pair on mirrored sides (`laidFoldArrows`'s `mirrored`, `chosenSides`), an
+    end the looks move on one arrow is moved the same on its image
+    (`keptMirrorImages`), and the small-arrow test keeps or leaves out a pair
+    together. The arrows a turn takes keep the turn, not a pair
+    (`turnedArrows`): three or more of one kind that are one arrow turned
+    (`FEWEST_TURNED`), and plain folds that are one fold turned
+    (`foldTurns`). A pinwheel keeps its turn.
+  - Measured: of 611 mirrored pairs, 173 were not mirror images; now 164 of
+    610. Mirror images now: ghost 5, pinwheel 4, 6-pointed-star 15,
+    heart-card-2 9, squid 2, vase 21 and 23, hedgehog 5; a false pair in
+    leviathan 14 no longer counts, and leviathan 13's pair bows apart rather
+    than crossing. Still not mirror images, outside turns: 27 in sets read
+    as turns (skull 2, skull-advanced 2, snowflake 2, wallet 5), 4 half
+    turns (chameleon 4, lucky-cat 12, manta-ray 25, vase 4), 8 in
+    fold-and-unfold sets of four (kissing-lips 8; leviathan 2 and 3 and
+    whale 2, whose drawn paper is not mirrored), 5 not traced (leviathan 14,
+    fan 1, fan 2, vase 6).
+  - Open: a rule of their own for fold-and-unfold sets of four; whether half
+    turns should take mirrored sides.
+- **Reverse folds: inside reverse folds use the valley arrow; a little more
+  bend, capped; ends off the corners.** 5-petal-lily 3: "inside reverse folds
+  use the valley arrow, not the mountain arrow". Pig 35: "allow for some
+  increased bend to let the arc clear the model, but cap it so its not
+  extreme".
+  - As built, the arrow (`foldStepPicture.ts`, `arrowKind`): an inside
+    reverse fold's arrow is the valley arrow, its head solid, seen from
+    either side; its line still shows the near layer turning, a mountain
+    from the front. An outside reverse fold's arrow follows its fold as any
+    fold's does. Every inside reverse arrow, the plain arcs from a tucked or
+    cornerless tip too (lion 8, camel 15, ghost 5).
+  - As built, the bend (`foldArrowLooks.ts`, `sweepOn`, `clearsTheModel`,
+    rule 8): the arc keeps an arc's own 0.134 (`ARROW_BEND`) where that
+    clears the model, and otherwise takes the least of 0.144 to 0.244, in
+    steps of 0.01 (`SWEEP_BEND_STEP`), then 0.25 (`MOST_SWEEP_BEND`), that
+    does; where none does it keeps 0.134 and crosses the model. It clears
+    where every point of the arc as drawn, read at 48 points
+    (`SWEEP_STEPS`), is off the paper and more than 1 mm from it
+    (`CLEAR_OF_THE_MODEL`, 16 reads round each), but within 1.5 mm of each
+    end (`SWEEP_ENDS`) and as much farther as that end was set in. Its side
+    is chosen as before, where fewest of its points at 0.134 lie over the
+    paper (`sweepTerms`); the bend is searched on each side. No arrow, as in
+    round 4, where every point of the fold's own arc at 0.134 lies over the
+    paper on both sides, 1.5 mm left at each end, and no bend up to 0.25
+    clears either.
+  - As built, the ends: set in as a plain arc's (`setInOnItsWay`), the tail
+    3 mm into the tip along the middle of its angle and the head 3 mm short
+    where it lands on an edge or a corner, each at most a fifth of the
+    arrow; then the tail goes on in clear of the edges, last (the second
+    rule above). A reverse fold's arc is not slid off a line (rule 9): with
+    its tail set in, sliding it out took the tail off its paper, and sliding
+    it in took it onto the model (ditto 4, sanbou-box 7).
+  - Measured: every inside reverse fold's arrow, 91 in the corpus, is the
+    valley arrow. Of 83 arcs, 49 clear at 0.134 and 20 bend more: 0.144
+    ditto 4 (two), lazy-susan 10 and 11 (two each), sanbou-box 7 (two),
+    witch-hat-bookmark 5 (two) and squirrel 19; 0.154 camellia 6 and
+    crocodile 24; 0.174 crocodile 25; 0.194 ditto 27 and 33 and pig 35;
+    0.234 5-petal-lily 3; 0.244 ditto 23 and 29. Squirrel 20 (needs 0.284)
+    and squid 10 (0.384) keep 0.134 and cross the model, and 12 clear at no
+    bend up to 0.49. The set-in takes three arrows under 4.22 mm, left out:
+    chicken 16, giraffe 25 (round 5: "should be hidden") and squirrel 22.
+  - Open: the keepers (sparrow 17, crocodile 22, duck 6) now start inside
+    their tips rather than on them; lazy-susan 10 and 11's heads sit on the
+    top edge, stopped short along a chord that runs just under it; a cap of
+    0.3 would clear squirrel 20; ditto 27 reads cramped.
+- **Short lines run on equally past both ends, or only past the end on blank
+  page.** Pig 35: "the crease isn't long enoguh so you can't tell if its
+  mountain or valley". Crow 18, and the review quoted at "Which way a line
+  runs on".
+  - As built (`foldLineRunOn.ts`, `linesRunOn`; `foldStepPicture.ts`,
+    `withLinesRunOn`; the painter, `annotationPrimitives.tsx`): a valley or
+    mountain fold line shows two whole cycles of its dash (`LINE_CYCLES`) at
+    the size it prints: 12 pen widths for a valley, 26 for a mountain, 9 pt
+    (3.2 mm) and 19.5 pt (6.9 mm) in the Diagram style's 0.75 pt pen. The
+    import does not know the print size, so it measures at the smallest
+    print, a third of the 50 mm frame (`SMALLEST_PRINTED_PICTURE`), in the
+    widest built-in pen (0.825 pt): at the frame, a valley line under about
+    10.5 mm and a mountain line under about 22.7 mm get a run-on
+    (`leastLineLength`). Each end is read 0.5 mm past it (`PAST_THE_END`): no
+    paper there, it opens onto open page. Where exactly one end opens onto
+    open page, all the length the line lacks goes past that end first
+    (`first`); otherwise half goes past each end. An end's room is how far
+    past it the run stays clear of the step's other marks, read every 0.5 mm
+    (`READ_EVERY`): 0.5 mm short of another fold line or a precrease's
+    dotted line (`LINE_REACH`), arrows and glyphs by the test the arrows'
+    sides keep clear by (`markObstacle`, `clearOf`), and the step number's
+    corner and the caption's band. An end that meets another line, within
+    0.25 mm (`MEET`), has no room into the paper; past it on the paper's
+    edge it may still run into open page. An end that cannot take its share
+    takes its room, and the other end the rest as far as its own room goes;
+    where both rooms together fall short, the line is drawn between its
+    ends. Two lines of one kind that are mirror images, end onto end within
+    0.5 mm (`MIRRORED`), share their rooms end by end, each the smaller, and
+    an end opens onto open page only where both do. The rooms are measured
+    last, on the picture as drawn — spread where the step is spread, once
+    its marks are carried onto it (`marksCarriedOntoSpread`) — so they are
+    read round the arrows as finally laid. A line keeps them as
+    `runsOn: {from, to, first?}`, each end's room in lengths of the line
+    (`diagramDocument.ts`, `diagramFile.ts`), which turning or scaling the
+    picture leaves true, and every drawing turns them into lengths at the
+    size it prints. The bare `'from'` or `'to'` earlier builds wrote reads as
+    running on past that end only, as far as it needs.
+  - The cause of star 3's change in the first build: the run-on was measured
+    on the flat picture before the marks were carried onto the spread one,
+    where an end read as open page that is not.
+  - Measured on the lines branch, every line matched by its ends and its
+    drawn dashes: of 3065 lines, 195 are shorter than two cycles at the
+    render's print, and 111 draw differently. 48 ran on past one end and now
+    run on past both equally; 22 past both unequally, an end held to its
+    room; 10 now past the other end; 17 now run on that did not (whale 9,
+    elephant-head 9, frog 30, leviathan 15–17, squirrel 20 and 22, ghost 23);
+    14 are now drawn between their ends (10 petal-fold lines whose ends are
+    where folds meet on the paper, shark 15, fox 6, and the mirror pairs
+    kissing-lips 16 and leviathan 20, one line of each hemmed in). Short
+    lines that show two cycles: 153 of 195, from 150.
+  - In the merge the rooms are read round the merged arrows, so 82 lines in
+    70 steps take other rooms than the lines branch read round round 5's.
+    Crow 18: its reverse fold's arc, set into the tip, passes nearer the
+    line's end on blank page, whose room falls from 2.99 to 1.50 mm, so more
+    of the run-on crosses the centre line. Pig 35: its arc, bent to 0.194,
+    leaves 2 mm past the end on blank page, where there was none.
+  - Open: crow 18 and pig 35 run past the end on blank page only as far as
+    their arrows leave room, and the rest past the end on the model; one
+    line of a mirror pair hemmed in keeps both short (kissing-lips 16,
+    leviathan 20); petal-fold lines no longer run on through where folds
+    meet; a picture printed smaller than the smallest print may not run on;
+    squirrel 28's run-on stops 0.6 pt from a barb.
+- **The order it all runs in, as built.**
+  1. The mark plan, per fold (`foldStepMarkPlan.ts`, `withArrowTails`): the
+     engine's grip, or the corner and travel rules (`farthestBy`: valley,
+     mountain and unfold folds where their paper travels farthest,
+     precreases and reverse folds from the corner that travels farthest,
+     squashes by where the edge lands). Each tail says its way in, and
+     `fromEdge` or `roomier` where it has one; a reverse fold says inside or
+     outside.
+  2. Per action (`actionMarks`): the marks and arrows, each arrow's kind (an
+     inside reverse fold's is the valley arrow), and an arc from the tip
+     (`sweep`) for a reverse fold with a clear corner, not tucked.
+  3. Per step (`foldStepMarks`): `ownHalves`, `landingLines`,
+     `crossedAtTheMiddle`, `mirroredFolds` (the pairs), `completedTurns`;
+     then `laidFoldArrows`: reverse folds' arcs (set in, their bend) and
+     every other look, plain arcs' ends set in, short tip loops drawn plain;
+     sides, with the pairs and turns; rule 9's moves and flips; buried
+     reverse arcs dropped; rule 10's bows; rule 6's heads that meet; rule
+     11's heads off lines; and last, every plain arc's tail on in clear of
+     the edges. Then `turnsShort` and `keptMirrorImages`.
+  4. `shortArrows`: arrows whose drawn path is under 4.22 mm, a mirrored pair
+     only together. Where one has a roomier place it is drawn from there
+     (`withRoomierArrows`) and step 3 runs again; only arrows still short are
+     left out. Then the stored marks.
+  5. `foldStepPicture`: the marks carried onto the spread picture, then
+     `withLinesRunOn`, last.
+- **The merge.** The four branches merged without dropping either side of a
+  conflict. In `foldArrowLooks.ts`: the short tip loop's sides
+  (`laidSides`, ends) take the mirrored pairs (place), and an arrow kept on
+  its side joins neither a turn nor a pair; rules 8 and 9's notes were
+  joined. In `foldStepPicture.ts`: a reverse fold read as inside or outside
+  (reverse) inside the drawing of an arrow and its mirror image (`laidOut`,
+  place); and the pairs and room before removal stay in `foldStepMarks`
+  while the run-on moves out of it into `withLinesRunOn` (lines). One
+  change was made in the merge: a reverse fold's tail goes on in last (the
+  second rule above). Two tests pinned what that changes. The
+  room-before-removal tests measure the arrow's drawn path, not its chord,
+  which the tail going on in leaves a hair under 4.22 mm (4.20 mm). The
+  reverse fold tests expect the tail 4 mm into a 45° tip — set in 3 mm,
+  then on until 1.5 mm clear of both edges — and a new test pins that going
+  on in keeps the bend and the head.
+  - Drawn again over all 112 designs (2196 steps) against the merged
+    prototypes. Every step no branch changed (1350) is unchanged. Of the
+    steps one branch changed, every one is as that branch drew it — ends
+    332 of 332, lines 267 of 267, place 24 of 26, reverse 10 of 19 — but
+    for 11 where a tail went on in, its head and bend as that branch drew
+    them: kimono 5 and paper-envelope 4, the two arrows room before removal
+    now draws, by 0.1 and 0.2 mm, and nine reverse folds' arcs, by 0.4 to
+    4.7 mm. Of the 202 steps two or more branches changed, 126 are each
+    branch's change exactly. The other 76 differ only where one branch's
+    change meets another's: a reverse fold's tail going on in (46 steps; no
+    head or bend moved), run-on rooms read round the merged arrows (70
+    steps), or both; and ghost 5, whose pair is drawn where the place branch
+    mirrors it, as the reverse branch's valley arrows.
+  - Arrows over the corpus: 2515 drawn by the merged prototypes, 2514 now —
+    four left out (chicken 16, giraffe 25 and squirrel 22 by the set-in of
+    a reverse fold's arc, sparrow 14 by its tail going on in), three drawn
+    (envelope 14, kimono 5, paper-envelope 4). All 91 inside reverse arrows
+    drawn are valley arrows; 572 arrows moved their tails with their heads
+    where they were, 72 moved their heads, 23 changed their bend and 12
+    their bow.
+
 ## Affected Areas
 
 - `apps/web/src/lib/stepDiagram/` — the curves; the painter
@@ -899,13 +1258,14 @@ Rounds 4–5 (prototypes, each on its own branch, reviewed on corpus pictures):
 
 Round 6:
 
-- [ ] Merge the six prototypes onto this branch and take out their prototype-only switches
-- [ ] A short tip loop becomes a plain arc
-- [ ] No end of a plain arc touches an edge or corner, reverse folds included
-- [ ] An arc that slides off a line bows away from it; a move never lands an end on another line or an edge
-- [ ] Room before removal: arrows placed where the paper travels farthest before the small-arrow test (giraffe 10–13, cat 4)
-- [ ] Mirror-image arrows for mirrored folds (envelope 6), with the root cause
-- [ ] Reverse folds: a capped extra bend to clear the model; inside reverse folds use the valley arrow
-- [ ] Short lines run on equally past both ends, or only past the end on blank page
-- [ ] Before/after pictures of every example in "The rules, every round"
+- [x] Merge the six prototypes onto this branch and take out their prototype-only switches
+- [x] A short tip loop becomes a plain arc
+- [x] No end of a plain arc touches an edge or corner, reverse folds included
+- [x] An arc that slides off a line bows away from it; a move never lands an end on another line or an edge
+- [x] Room before removal: arrows placed where the paper travels farthest before the small-arrow test (giraffe 10–13, cat 4)
+- [x] Mirror-image arrows for mirrored folds (envelope 6), with the root cause
+- [x] Reverse folds: a capped extra bend to clear the model; inside reverse folds use the valley arrow
+- [x] Short lines run on equally past both ends, or only past the end on blank page
+- [x] Merge the four round-6 branches, each rule checked over the corpus against its own branch
+- [x] Before/after pictures of every example in "The rules, every round"
 - [ ] Lint, typecheck, unit tests, i18n check; browser check; `npm run diagram-corpus`
