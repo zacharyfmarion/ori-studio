@@ -18,7 +18,10 @@
  * centred on its dot instead and run on to dash, dot, dash: the shortest line
  * that shows its pattern whole and starts and ends with a dash — where that
  * puts a dash on both its own ends. A head that cuts the run short leaves it
- * shorter, centred on its dot all the same where that still does.
+ * shorter, centred on its dot all the same where that still does. Where one
+ * end's run is cut short — a head, or no room — and that leaves a gap on one
+ * of its own ends, the line lacks as much more as puts dashes there, each end
+ * its half of that, drawn no longer than dash, dot, dash.
  *
  * Pure: no DOM, no store.
  */
@@ -113,13 +116,37 @@ export function dashDotDash(runs: readonly number[]): number | null {
 }
 
 /**
+ * How far past each end a line `length` long runs on centred on its dot,
+ * where that puts a dash on both its own ends: as far as `ranTo` runs it to
+ * the shortest it may lack, from dash, dot, dash (`shortest`) on, sought every
+ * `step`, drawn no longer than dash, dot, dash. Past that, even one end's half
+ * alone draws it longer. Null where no such run does.
+ */
+function runOnItsDot(
+  runs: readonly number[],
+  length: number,
+  shortest: number,
+  step: number,
+  ranTo: (least: number) => PastEnds
+): PastEnds | null {
+  const hair = shortest * 1e-9;
+  for (let least = shortest; least <= 2 * shortest - length + hair; least += step) {
+    const past = ranTo(least);
+    if (past.from + length + past.to > shortest + hair) return null;
+    if (dashesOnOwnEnds(runs, length, past, 'dot')) return past;
+  }
+  return null;
+}
+
+/**
  * A fold line from `a` to `b`, in a drawing's px, run on (`runsOn`) in `pen`
  * as far as it lacks two whole cycles of its dash at this size, each end
  * within its room, in lengths of the line, and clear of every one of `heads`,
  * the step's arrowheads as this drawing draws them. Where centred on a dash
  * its dot or a gap would fall on one of its own ends, centred on its dot and
- * run on to dash, dot, dash — as far as the heads let it — where that puts
- * dashes there. One that long already, or drawn solid, as it is.
+ * run on to dash, dot, dash — as far as the heads let it, or further where one
+ * end runs short (`runOnItsDot`) — where that puts dashes there. One that long
+ * already, or drawn solid, as it is.
  */
 export function drawnRunOn(
   a: Point,
@@ -152,6 +179,7 @@ export function drawnRunOn(
   const shortest = dashDotDash(runs);
   if (shortest === null || !(shortest > length)) return drawn(twoCycles);
   if (dashesOnOwnEnds(runs, length, twoCycles, 'dash')) return drawn(twoCycles);
-  const onItsDot = ranTo(shortest);
-  return dashesOnOwnEnds(runs, length, onItsDot, 'dot') ? drawn(onItsDot, 'dot') : drawn(twoCycles);
+  const halfAWidth = ((pen?.width ?? 0) * PT_TO_CSS_PX) / 2;
+  const onItsDot = runOnItsDot(runs, length, shortest, halfAWidth, ranTo);
+  return onItsDot ? drawn(onItsDot, 'dot') : drawn(twoCycles);
 }

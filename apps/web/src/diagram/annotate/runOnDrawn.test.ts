@@ -63,6 +63,29 @@ describe('how a drawing runs a short fold line on', () => {
     expect(dashesOnOwnEnds(RUNS, 5, { from: 0, to: drawn.b[0] - 5 }, 'dot')).toBe(true);
   });
 
+  it('runs the other end on further, centred on its dot, where one end has no room and dash, dot, dash would leave a gap on its own end', () => {
+    // 4.1 px, no room past `from`: its half of dash, dot, dash (8.45 px past `to`) puts its own `to` end in the gap by the dot.
+    const own: [number, number] = [4.1, 0];
+    expect(dashesOnOwnEnds(RUNS, 4.1, { from: 0, to: 8.45 }, 'dot')).toBe(false);
+    const drawn = drawnRunOn(a, own, { from: 0, to: 100 }, MOUNTAIN, noHeads);
+    expect(drawn.dashCentre).toBe('dot');
+    expect(drawn.a).toEqual([0, 0]);
+    const past = drawn.b[0] - 4.1;
+    expect(dashesOnOwnEnds(RUNS, 4.1, { from: 0, to: past }, 'dot')).toBe(true);
+    // The shortest that does, sought a quarter of a width at a time past `to`; drawn no longer than dash, dot, dash.
+    expect(dashesOnOwnEnds(RUNS, 4.1, { from: 0, to: past - 0.25 }, 'dot')).toBe(false);
+    expect(drawn.b[0]).toBeLessThanOrEqual(21);
+  });
+
+  it('runs it on to two cycles centred on a dash after all, where no run up to dash, dot, dash puts dashes on its own ends', () => {
+    // 9 px, no room past `from`: centred on its dot, its own `to` end falls by the dot however far it runs.
+    const own: [number, number] = [9, 0];
+    expect(drawnRunOn(a, own, { from: 0, to: 100 }, MOUNTAIN, noHeads)).toEqual({
+      a: [0, 0],
+      b: [17.5, 0],
+    });
+  });
+
   it('leaves a line long enough, or drawn solid, as it is', () => {
     const long: [number, number] = [26, 0];
     expect(drawnRunOn(a, long, { from: 100, to: 100 }, MOUNTAIN, noHeads)).toEqual({ a, b: long });
