@@ -1312,19 +1312,25 @@ export type DiagramLineEnd = 'from' | 'to';
  * How a valley or mountain line too short to show its pattern runs on
  * (`foldLineRunOn.ts`): how far past each end it may, in lengths of the line
  * itself — which a move that turns or scales the picture leaves true — and
- * the end it runs on past first, where there is one. What it lacks goes half
- * past each end, or with `first` all past that end; an end whose room runs
- * out leaves the rest to the other. Where the two rooms together are less
- * than it lacks, it runs on as far as they go. Every drawing also keeps it
- * 1.5 mm from each arrowhead as it draws it, or leads it away from one its
- * end lies nearer already (`runOnHeads.ts`).
+ * the end it runs on past alone, where there is one. What it lacks goes half
+ * past each end, or with `first` all past that end — unless the other end
+ * has room for its half where it is drawn, and then half past each after all.
+ * No end takes what another has no room for: an end whose room runs out runs
+ * on as far as it goes, and the line is that much shorter. Every drawing also
+ * passes each arrowhead beside it no nearer than 0.4 mm as it draws it, and
+ * stops 1.5 mm short of one in its way (`runOnHeads.ts`).
  */
 export interface DiagramLineRunOn {
   /** How far past `from` it may run on, in lengths of the line. */
   from: number;
   /** How far past `to` it may run on, in lengths of the line. */
   to: number;
-  /** The end that takes all the line lacks, as far as its room goes. Unsaid: half past each end. */
+  /**
+   * The end on blank page, where the other end opens onto the model: all the
+   * line lacks goes past it, as far as its room goes, and none past the other
+   * end, whose room is then how far its page stays blank. Unsaid: half past
+   * each end.
+   */
   first?: DiagramLineEnd;
 }
 

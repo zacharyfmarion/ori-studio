@@ -7,15 +7,17 @@ import { arrowheadDistance } from '../annotate/annotationHit';
 import type { PictureFrame, PicturePoint } from '../annotate/annotationModel';
 import { annotationDrawing } from '../annotate/annotationPrimitives';
 import { mmInPictureUnits, STEP_DIAGRAM_LINE_WIDTH } from '../annotate/canvasInk';
-import { drawnHeads, RUN_ON_HEAD_ROOM_MM } from '../annotate/runOnHeads';
+import { drawnHeads, RUN_ON_HEAD_ROOM_MM, RUN_ON_PASSES_HEAD_MM } from '../annotate/runOnHeads';
 import {
   DEFAULT_DIAGRAM_STYLE,
   type DiagramCpRender,
   type DiagramIdFactory,
+  type DiagramLineRunOn,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { markObstacle } from './foldArrowLooks';
-import { leastLineLength, linesRunOn } from './foldLineRunOn';
+import { linesRunOn } from './foldLineRunOn';
+import { leastLineLength } from './foldLineSides';
 import { foldStepPicture } from './foldStepPicture';
 
 const mm = mmInPictureUnits;
@@ -93,9 +95,13 @@ describe('a short fold line among its step’s arrows', () => {
 
 describe('a short fold line as a drawing runs it on among arrowheads', () => {
   /** How far a drawing `print` mm across runs `SHORT` on past each end among `arrows`, in mm as it prints. */
-  const past = (arrows: readonly KnownDiagramAnnotation[], print = 50) => {
+  const past = (
+    arrows: readonly KnownDiagramAnnotation[],
+    print = 50,
+    runsOn: DiagramLineRunOn = { from: 100, to: 100 }
+  ) => {
     const framePx = mmToCssPx(print);
-    const marks = [{ ...SHORT, runsOn: { from: 100, to: 100 } }, ...arrows];
+    const marks = [{ ...SHORT, runsOn }, ...arrows];
     const drawn = annotationDrawing(marks, FRAME, framePx, DEFAULT_DIAGRAM_STYLE).lines.find(
       (one) => one.id === 'short'
     )!;
@@ -109,33 +115,54 @@ describe('a short fold line as a drawing runs it on among arrowheads', () => {
   };
   /** What the line lacks at a 50 mm print, in mm: all it runs on with no head near. */
   const LACKS = (({ from, to }) => from + to)(past([]));
-  /** A head pointing down at the line 1 mm above it, 2.5 mm past its `to` end. */
-  const ABOVE = arrow('above', [0.5 + mm(2.5), 0.5 - mm(8)], [0.5 + mm(2.5), 0.5 - mm(1)]);
+  /** A head pointing down at the line, its tip `above` mm over it, 2.5 mm past its `to` end. */
+  const over = (above: number) =>
+    arrow('over', [0.5 + mm(2.5), 0.5 - mm(8)], [0.5 + mm(2.5), 0.5 - mm(above)]);
+  /** One beside its way, 1 mm over it; one in its way, 0.2 mm over it. */
+  const [BESIDE, IN_THE_WAY] = [over(1), over(0.2)];
 
-  it(`keeps ${RUN_ON_HEAD_ROOM_MM} mm from an arrowhead past an end, and runs the rest on past the other`, () => {
-    const { from, to, toHead } = past([ABOVE]);
+  it(`passes a head beside its way, no nearer than ${RUN_ON_PASSES_HEAD_MM} mm (rule 2)`, () => {
+    const marks = [{ ...SHORT, runsOn: { from: 100, to: 100 } }, BESIDE];
+    const { from, to } = past([BESIDE]);
+    expect(from).toBeCloseTo(LACKS / 2, 9);
+    expect(to).toBeCloseTo(LACKS / 2, 9);
+    // Every point of the run past `to` keeps that far from the head.
+    const framePx = mmToCssPx(50);
+    const [head] = drawnHeads(marks, framePx, canvasDiagramInk(STEP_DIAGRAM_LINE_WIDTH));
+    for (let k = 0; k <= 20; k += 1) {
+      const at: PicturePoint = [(0.5 + ((to / 50) * k) / 20) * framePx, 0.5 * framePx];
+      expect(arrowheadDistance(at, head!) / mmToCssPx(1)).toBeGreaterThanOrEqual(
+        RUN_ON_PASSES_HEAD_MM
+      );
+    }
+  });
+
+  it(`keeps ${RUN_ON_HEAD_ROOM_MM} mm from a head in its way past an end, and never runs the rest on past the other (rules 1 and 2)`, () => {
+    const { from, to, toHead } = past([IN_THE_WAY]);
     expect(to).toBeGreaterThan(0);
     expect(to).toBeLessThan(LACKS / 2);
     expect(toHead).toBeGreaterThanOrEqual(RUN_ON_HEAD_ROOM_MM - 1e-9);
-    expect(from + to).toBeCloseTo(LACKS, 9);
+    expect(from).toBeCloseTo(LACKS / 2, 9);
   });
 
   it('keeps clear of a head at the size it prints: twice the print sets it twice as far off', () => {
-    const { from, to } = past([ABOVE], 100);
+    const { from, to } = past([IN_THE_WAY], 100);
     expect(from).toBeGreaterThan(0);
     expect(to).toBeCloseTo(from, 9);
   });
 
-  it('runs on away from a head its end lies near, never toward it', () => {
-    // A head pointing up at the line 0.6 mm below it: 0.3 mm short of its `to` end, or 1 mm past it.
+  it('runs on away from a head in its way that its end lies near, never toward it', () => {
+    // A head pointing up at the line 0.2 mm below it: 0.3 mm short of its `to` end, or 1 mm past it.
     const below = (by: number) =>
-      arrow('below', [0.5 + mm(by), 0.5 + mm(8)], [0.5 + mm(by), 0.5 + mm(0.6)]);
+      arrow('below', [0.5 + mm(by), 0.5 + mm(8)], [0.5 + mm(by), 0.5 + mm(0.2)]);
     const away = past([below(-0.3)]);
     expect(away.to).toBeCloseTo(LACKS / 2, 9);
     expect(away.from).toBeCloseTo(LACKS / 2, 9);
     const toward = past([below(1)]);
     expect(toward.to).toBe(0);
-    expect(toward.from).toBeCloseTo(LACKS, 9);
+    // Past `from` it runs on as it would were there no room past `to` at all: no end takes the other's share.
+    expect(toward.from).toBeCloseTo(past([], 50, { from: 100, to: 0 }).from, 9);
+    expect(toward.from).toBeLessThan(LACKS);
   });
 });
 
