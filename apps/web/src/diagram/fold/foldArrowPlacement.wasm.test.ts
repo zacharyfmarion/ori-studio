@@ -23,6 +23,9 @@ import { foldStepPicture } from './foldStepPicture';
  *   drawn where its paper gives it the most room on its line — along a whole
  *   edge, from the edge itself to where that edge lands — and left out only
  *   when it is too short there too;
+ * - too short is measured as drawn: an arrow whose whole path, its ends set in
+ *   and every move made, is under 1.75 of its head is left out, however long
+ *   it was before its set-in — none is laid again to keep it drawn (round 7);
  * - mirrored folds draw mirror-image arrows: two folds of one step that
  *   mirror each other, whose arrows would each be placed a little differently
  *   alone, are drawn as one arrow and its mirror image.
@@ -49,8 +52,8 @@ function landed<T extends { status: string }>(outcome: T): Extract<T, { status: 
 type Pair = readonly [number, number];
 
 const mm = mmInPictureUnits;
-/** The shortest arrow a step draws: 1.5 of its 2.81 mm head. */
-const SHORTEST = mm(1.5 * 2.81);
+/** The shortest arrow a step draws: 1.75 of its 2.81 mm head (round 7). */
+const SHORTEST = mm(1.75 * 2.81);
 /** Where a picture of the flat unit square, front up and unturned, draws a sheet point: y down. */
 const onSquare = (x: number, y: number): [number, number] => [x, 1 - y];
 const apart = (a: Pair, b: Pair) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -140,16 +143,16 @@ describe.skipIf(!available)('room before removal, from the real engine', () => {
   it('draws a narrow strip’s arrow from its edge, where the engine’s grip leaves it too short', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
-    // The top 2.75 mm of a 50 mm square folded down: at the engine's grip, 70% of the way out to the edge, its arc
-    // would run 3.85 mm, under the shortest a step draws.
-    const depth = 0.055;
+    // The top 3.25 mm of a 50 mm square folded down: at the engine's grip, 70% of the way out to the edge, its arc
+    // would run 4.55 mm across, 4.76 mm along it, under the shortest a step draws.
+    const depth = 0.065;
     const [arrow, ...others] = arrowsOf(
       marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(depth))]),
       'valley-arrow'
     );
     expect(others).toHaveLength(0);
     // From the edge, set in, to where the edge lands: long enough there, its whole path as drawn. Its tail goes on in
-    // off the edge (rule 1, round 6), which leaves its chord a hair under the shortest, but not its path.
+    // off the edge (rule 1, round 6), which leaves its chord under the shortest, but not its path.
     expect(apart(arrow!.to, onSquare(0.5, 1 - 2 * depth))).toBeLessThan(1e-6);
     expect(arrow!.from[0]).toBeCloseTo(0.5, 9);
     expect(arrow!.from[1]).toBeGreaterThan(0);
@@ -165,15 +168,16 @@ describe.skipIf(!available)('room before removal, from the real engine', () => {
       marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(depth))]),
       'valley-arrow'
     );
-    // Its head lands short of where the edge lands: it was not moved to the edge.
+    // Its head lands short of where the edge lands: it was not moved to the edge. 4.9 mm across, its whole path is
+    // long enough.
     expect(arrow!.to[1]).toBeLessThan(2 * depth - mm(0.5));
-    expect(apart(arrow!.from, arrow!.to)).toBeGreaterThanOrEqual(SHORTEST);
+    expect(arrow!.length).toBeGreaterThanOrEqual(SHORTEST);
   });
 
   it('draws a fold-and-unfold of a narrow strip from its edge too, where the engine’s grip leaves it too short', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
-    const depth = 0.055;
+    const depth = 0.065;
     const [arrow, ...others] = arrowsOf(
       marksOf(calls.scene(sheet), [
         folded(
@@ -197,38 +201,53 @@ describe.skipIf(!available)('room before removal, from the real engine', () => {
     expect(arrow!.length).toBeGreaterThanOrEqual(SHORTEST);
   });
 
-  it('draws an arrow from the edge that only its whole set-in would leave too short, set in no deeper than keeps it drawn', async () => {
+  it('leaves out an arrow its whole set-in leaves too short, though from the edge it was long enough before it', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
-    // 2.5 mm folded down: from the edge, set in a fifth of the way, to where it lands would be 4 mm. No set-in leaves
-    // an arrow out (rule 1, round 6b): its tail is set in only as deep as keeps it 4.22 mm long.
-    const depth = 0.05;
-    const marks = marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(depth))]);
-    const [arrow, ...others] = arrowsOf(marks, 'valley-arrow');
-    expect(others).toHaveLength(0);
-    expect(apart(arrow!.to, onSquare(0.5, 1 - 2 * depth))).toBeLessThan(1e-6);
-    expect(arrow!.from[0]).toBeCloseTo(0.5, 9);
-    expect(arrow!.from[1]).toBeGreaterThan(0);
-    expect(arrow!.from[1]).toBeLessThan(mm(1));
-    expect(arrow!.length).toBeGreaterThanOrEqual(SHORTEST);
-    expect(arrow!.length).toBeLessThan(SHORTEST + mm(0.1));
+    // 2.5 mm folded down: from the edge to where it lands is 5 mm across, its path 5.24 mm, long enough to draw; its
+    // tail set in a fifth of that and on in toward clear of the edge, it is drawn 3.98 mm. No arrow is laid again, set
+    // in less to keep it drawn (rule 1, round 7): its line says the fold alone.
+    const marks = marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(0.05))]);
+    expect(arrowsOf(marks, 'valley-arrow')).toHaveLength(0);
+    expect(marks.some((mark) => mark.kind === 'valley-line')).toBe(true);
+  });
+
+  it('leaves out an arrow drawn under 1.75 of its head, from the edge as from the grip', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    // 3 mm folded down: from the edge, set in, to where it lands, its path is 4.71 mm — over 1.5 of its 2.81 mm head,
+    // which round 6 drew, and under the 1.75 of it, 4.92 mm, that a step draws (round 7). At the engine's grip it is
+    // shorter still, 4.4 mm.
+    const marks = marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(0.06))]);
+    expect(arrowsOf(marks, 'valley-arrow')).toHaveLength(0);
+    expect(marks.some((mark) => mark.kind === 'valley-line')).toBe(true);
   });
 
   it('still leaves out an arrow too short even from the edge, its line saying the fold alone', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
     // 0.75 mm folded down: from the edge to where it lands is 1.5 mm, too short with no set-in, and still too short
-    // with its head moved off the lines its barbs near (rule 11), 2.5 mm at most. (A strip folded 1 mm down is drawn:
-    // with its head so moved, it is long enough.)
+    // with its head moved off the lines its barbs near (rule 11), 2.5 mm at most.
     const marks = marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(0.015))]);
     expect(arrowsOf(marks, 'valley-arrow')).toHaveLength(0);
     expect(marks.some((mark) => mark.kind === 'valley-line')).toBe(true);
   });
 
+  it('leaves out two mirrored strips’ arrows together, each too short from its edge', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const depth = 0.06;
+    const top = folded(calls, sheet, topStrip(depth));
+    const bottom = folded(calls, top.state, bottomStrip(depth));
+    const marks = marksOf(calls.scene(sheet), [top, bottom]);
+    expect(arrowsOf(marks, 'valley-arrow')).toHaveLength(0);
+    expect(marks.filter((mark) => mark.kind === 'valley-line')).toHaveLength(2);
+  });
+
   it('draws two mirrored strips, each too short at the engine’s grip, from their edges as mirror images', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
-    const depth = 0.055;
+    const depth = 0.065;
     const top = folded(calls, sheet, topStrip(depth));
     const bottom = folded(calls, top.state, bottomStrip(depth));
     const arrows = arrowsOf(marksOf(calls.scene(sheet), [top, bottom]), 'valley-arrow');
