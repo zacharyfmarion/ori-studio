@@ -1,14 +1,12 @@
 /**
- * The Diagram's steps view — its grid of steps, or its pages — marked so a
- * surface in another pane can place itself over it: the pattern picker's
- * large preview, which is centred there because that is where the room is.
+ * The overlay over the Diagram's steps view (its grid of steps, or its pages):
+ * an empty box the Diagram panel keeps over them, for a surface in another
+ * pane to render into. The pattern picker's large preview is centred there,
+ * because that is where the room is.
  */
-export const DIAGRAM_STEPS_VIEW_ATTRIBUTE = 'data-diagram-steps-view';
+export const DIAGRAM_STEPS_OVERLAY_ATTRIBUTE = 'data-diagram-steps-overlay';
 
-/** The steps view on screen, or null when the Diagram is not showing one. */
-export function diagramStepsView(): HTMLElement | null {
-  const view = document.querySelector<HTMLElement>(`[${DIAGRAM_STEPS_VIEW_ATTRIBUTE}]`);
-  if (!view) return null;
-  const { width, height } = view.getBoundingClientRect();
-  return width > 0 && height > 0 ? view : null;
+/** The overlay, or null when no Diagram panel is mounted. */
+export function diagramStepsOverlay(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[${DIAGRAM_STEPS_OVERLAY_ATTRIBUTE}]`);
 }

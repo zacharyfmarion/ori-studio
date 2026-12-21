@@ -2,3 +2,20 @@
 .notice {
   padding: var(--space-3) var(--space-5) 0;
 }
+
+/* The steps view, and the overlay beside it that another pane shows things over it in. */
+.stepsArea {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A sibling of the scrolling steps, so what it holds stays put while they scroll. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-canvas-overlay);
+  pointer-events: none;
+}

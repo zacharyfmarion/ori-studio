@@ -7,6 +7,7 @@ import type { DiagramPatternSheets } from '../../diagram/capture/useDiagramPatte
 import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { fitSheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
+import { DIAGRAM_STEPS_OVERLAY_ATTRIBUTE } from '../../diagram/stepsView';
 import { twoSquaresIndex } from '../../diagram/capture/capture.fixtures';
 import { DiagramPatternPicker } from './DiagramPatternPicker';
 import { DiagramStepPicture } from './DiagramStepPicture';
@@ -177,6 +178,16 @@ describe('DiagramPatternPicker', () => {
     tap();
     expect(panel()).toBeNull();
     expect(onPick).not.toHaveBeenCalled();
+
+    // With the Diagram's steps on screen, it renders into the overlay over them.
+    const overlay = document.createElement('div');
+    overlay.setAttribute(DIAGRAM_STEPS_OVERLAY_ATTRIBUTE, '');
+    document.body.append(overlay);
+    tap();
+    expect(overlay.contains(panel())).toBe(true);
+    tap();
+    expect(panel()).toBeNull();
+    overlay.remove();
 
     // The option itself still links.
     act(() => options()[0]!.click());

@@ -54,7 +54,7 @@ import { useReferencesStepWays } from '../../diagram/references/useReferencesSte
 import { usePublishPrintedFrames } from '../../diagram/pages/printedFrames';
 import { DiagramStepDetail } from '../diagram/DiagramStepDetail';
 import { DiagramStepsGrid } from '../diagram/DiagramStepsGrid';
-import { DIAGRAM_STEPS_VIEW_ATTRIBUTE } from '../../diagram/stepsView';
+import { DIAGRAM_STEPS_OVERLAY_ATTRIBUTE } from '../../diagram/stepsView';
 import { ContextMenu } from '../ui/ContextMenu';
 import { Notice } from '../ui/Notice';
 import styles from './DiagramPanel.module.css';
@@ -259,61 +259,64 @@ export function DiagramPanel() {
       {view === 'pages' && steps.length > 0 && (
         <DiagramPageOverflowNotice pages={pages.pages} className={styles.notice} />
       )}
-      <div
-        className="panel-body"
-        {...{ [DIAGRAM_STEPS_VIEW_ATTRIBUTE]: '' }}
-        onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}
-      >
-        {entries.length > 0 && view === 'pages' ? (
-          <DiagramPagesView
-            pages={pages.pages}
-            failed={pages.failed}
-            steps={steps}
-            selectedStepId={selectedStepId}
-            pathColor={page.pathColor}
-            fitKey={`${diagram?.id ?? ''}:${page.size}:${page.orientation}`}
-            onSelect={selectStep}
-            onPageClick={revealPagePane}
-          />
-        ) : entries.length === 0 ? (
-          <DiagramEmptyState
-            readOnly={readOnly}
-            dropTarget={dropTarget !== null}
-            onAddStep={addStep}
-            onImport={importInto}
-            patternOpen={patternOpen}
-            foldSteps={foldSteps}
-            onLink={linkNewStep}
-            onGoToEdit={goToEdit}
-          />
-        ) : (
-          <DiagramStepsGrid
-            entries={entries}
-            assets={assets}
-            style={style}
-            selectedStepId={selectedStepId}
-            selectedStepIds={selectedStepIds}
-            dropTarget={dropTarget}
-            readOnly={readOnly}
-            onPress={pressStep}
-            onClear={clearSelection}
-            onMenu={menu.openStepMenuAt}
-            onOpen={openOnDoubleClick}
-            onUpload={uploadPictureFor}
-            links={links}
-            pageFits={pageFits}
-            patternOpen={patternOpen}
-            foldSteps={foldSteps}
-            onLink={openDiagramPatternPicker}
-            onImport={importIntoStep}
-            onOpenIn={openFromCard}
-            onGoToEdit={goToEdit}
-            onAppend={readOnly ? undefined : appendStep}
-            onInsertBefore={readOnly ? undefined : insertBefore}
-            onMakeTurn={makeTurn}
-            onDelete={deleteFromCard}
-          />
-        )}
+      <div className={styles.stepsArea}>
+        <div
+          className="panel-body"
+          onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}
+        >
+          {entries.length > 0 && view === 'pages' ? (
+            <DiagramPagesView
+              pages={pages.pages}
+              failed={pages.failed}
+              steps={steps}
+              selectedStepId={selectedStepId}
+              pathColor={page.pathColor}
+              fitKey={`${diagram?.id ?? ''}:${page.size}:${page.orientation}`}
+              onSelect={selectStep}
+              onPageClick={revealPagePane}
+            />
+          ) : entries.length === 0 ? (
+            <DiagramEmptyState
+              readOnly={readOnly}
+              dropTarget={dropTarget !== null}
+              onAddStep={addStep}
+              onImport={importInto}
+              patternOpen={patternOpen}
+              foldSteps={foldSteps}
+              onLink={linkNewStep}
+              onGoToEdit={goToEdit}
+            />
+          ) : (
+            <DiagramStepsGrid
+              entries={entries}
+              assets={assets}
+              style={style}
+              selectedStepId={selectedStepId}
+              selectedStepIds={selectedStepIds}
+              dropTarget={dropTarget}
+              readOnly={readOnly}
+              onPress={pressStep}
+              onClear={clearSelection}
+              onMenu={menu.openStepMenuAt}
+              onOpen={openOnDoubleClick}
+              onUpload={uploadPictureFor}
+              links={links}
+              pageFits={pageFits}
+              patternOpen={patternOpen}
+              foldSteps={foldSteps}
+              onLink={openDiagramPatternPicker}
+              onImport={importIntoStep}
+              onOpenIn={openFromCard}
+              onGoToEdit={goToEdit}
+              onAppend={readOnly ? undefined : appendStep}
+              onInsertBefore={readOnly ? undefined : insertBefore}
+              onMakeTurn={makeTurn}
+              onDelete={deleteFromCard}
+            />
+          )}
+        </div>
+        {/* What another pane shows over the steps, such as the pattern picker's large preview. */}
+        <div className={styles.overlay} {...{ [DIAGRAM_STEPS_OVERLAY_ATTRIBUTE]: '' }} />
       </div>
       <ContextMenu
         open={menu.controller.open}
