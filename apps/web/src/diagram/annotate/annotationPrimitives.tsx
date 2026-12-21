@@ -127,7 +127,6 @@ import {
   isKnownAnnotation,
   type DiagramAnnotation,
   type DiagramHanStyle,
-  type DiagramLineRunOn,
   type DiagramPathNode,
   type DiagramStyle,
   type DiagramZoomOutline,
@@ -187,7 +186,8 @@ import {
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
 import { PICTURE_POINT_EPSILON, type PictureLayers } from './pictureGeometry';
-import { clearOfHeads, drawnHeads } from './runOnHeads';
+import { drawnRunOn } from './runOnDrawn';
+import { drawnHeads } from './runOnHeads';
 import { shadedColor, shadePaint, type ShadePaint } from './shadeColor';
 import { shadeOutline, type InkedLine } from './shadeOutline';
 
@@ -342,6 +342,8 @@ export interface AnnotationLine {
   halfWidth: number;
   /** Its piece, from its start: a line behind a flap is drawn in pieces, each in its role's pen (15e). */
   part?: number;
+  /** `dot` where its pen's dash is centred on the dot rather than a dash: a short mountain line run on (`runOnDrawn.ts`). */
+  dashCentre?: 'dot';
 }
 
 /** A References line, as a solid line compiles to one (17a). */
@@ -979,64 +981,6 @@ function behindFlap(
 }
 
 /**
- * How far a line that lacks `more` runs on past each end, each within its
- * `room`: all of it past `first` where it has one, else half past each end;
- * what an end has no room for, past the other, as far as that one has room.
- */
-function runOnLengths(
-  more: number,
-  room: { from: number; to: number },
-  first: DiagramLineRunOn['first']
-): { from: number; to: number } {
-  if (first === 'from') {
-    const from = Math.min(more, room.from);
-    return { from, to: Math.min(more - from, room.to) };
-  }
-  if (first === 'to') {
-    const to = Math.min(more, room.to);
-    return { from: Math.min(more - to, room.from), to };
-  }
-  const to = Math.min(more - Math.min(more / 2, room.from), room.to);
-  return { from: Math.min(more - to, room.from), to };
-}
-
-/**
- * A fold line run on past its ends (`runsOn`) until it is two whole cycles of
- * its pen's dash at the size it is drawn, in the drawing's px — centred as the
- * painter centres a dash, a whole dash in the middle, the dot or a gap either
- * side, and half a dash at each end — each end within its room, in lengths of
- * the line, and clear of every one of `heads` (`runOnHeads.ts`), the step's
- * arrowheads as this drawing draws them. Where the rooms together fall short
- * of what it lacks, as far as they go. One that long already, or drawn solid,
- * as it is (`foldLineRunOn.ts`).
- */
-function ranOn(
-  a: [number, number],
-  b: [number, number],
-  runsOn: DiagramLineRunOn,
-  pen: { width: number; dash: readonly number[] | null } | null,
-  heads: () => readonly DrawnArrowhead[]
-): [[number, number], [number, number]] {
-  const runs = pen?.dash ?? [];
-  const sum = runs.reduce((total, run) => total + run, 0);
-  const period = (runs.length % 2 === 1 ? 2 * sum : sum) * (pen?.width ?? 0) * PT_TO_CSS_PX;
-  const least = 2 * period;
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (!(length > 0) || !(least > length)) return [a, b];
-  const more = least - length;
-  const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-  const room = {
-    from: clearOfHeads(a, [-ux, -uy], Math.min(runsOn.from * length, more), heads()),
-    to: clearOfHeads(b, [ux, uy], Math.min(runsOn.to * length, more), heads()),
-  };
-  const past = runOnLengths(more, room, runsOn.first);
-  return [
-    [a[0] - ux * past.from, a[1] - uy * past.from],
-    [b[0] + ux * past.to, b[1] + uy * past.to],
-  ];
-}
-
-/**
  * The annotations compiled for a frame `frame` whose longer side is `framePx`
  * CSS px. One this build cannot read is not drawn: only its own build knows
  * what it is. Given its picture's `layers` — a flat fold's — a mark behind a
@@ -1121,12 +1065,10 @@ export function annotationDrawing(
         if (!hidden?.length && annotation.runsOn) {
           // Too short to read at this size: run on past its ends until it shows its pattern.
           const pen = penForRole(surface, compiled.role);
-          const [ranA, ranB] = ranOn(a, b, annotation.runsOn, pen, headsDrawn);
           lines.push({
             id: annotation.id,
             role: compiled.role,
-            a: ranA,
-            b: ranB,
+            ...drawnRunOn(a, b, annotation.runsOn, pen, headsDrawn),
             halfWidth: ((pen?.width ?? 0) * PT_TO_CSS_PX) / 2,
           });
           break;
@@ -1840,6 +1782,7 @@ export function annotationScene(drawing: AnnotationDrawing): PaperScene | null {
     a: line.a,
     b: line.b,
     onBoundary: [false, false],
+    ...(line.dashCentre ? { dashCentre: line.dashCentre } : {}),
     face: 0,
     hidden: false,
   }));

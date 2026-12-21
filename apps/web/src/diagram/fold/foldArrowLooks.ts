@@ -242,17 +242,23 @@
  *    (rule 1): every head's tip and barbs keep 1.5 mm clear of every edge,
  *    crease and fold line the picture draws but the fold line its arrow
  *    crosses and the creases along it; a fold line its arrow meets only
- *    within 1.5 mm of its tip it lands on, and keeps clear of too. A head
- *    prints one size on every page, so on a
- *    picture printed small it covers more of it: one the 50 mm frame finds
- *    nearer is moved, in steps of 0.25 mm, straight in from the line it is
- *    nearest, back along its arrow, or turned from straight in by 15° to 75°,
- *    by the least move that clears every line at the frame and keeps it
- *    0.5 mm clear of them as a 30 mm page prints it; failing that, the least
- *    that clears every line at the frame; failing that, the edges and fold
- *    lines alone. At most 2.5 mm as the smallest page the move keeps it clear
- *    on prints it — back along an arrow that comes in from off the paper, up
- *    to 4 mm and a quarter of the arrow. A head the frame finds clear stays.
+ *    within 1.5 mm of its tip it lands on, and keeps clear of too. And of the
+ *    stretch past a short fold line's ends that it runs on along
+ *    (`foldLineSides.ts`), its own arrow's head too: a run-on is part of the
+ *    line, and a head in its way would stop it short — on each page a head
+ *    is kept clear on, the stretch that page's print needs. A head prints one
+ *    size on every page, so on a picture printed small it covers more of it:
+ *    one the 50 mm frame finds nearer is moved, in steps of 0.25 mm, straight
+ *    in from the line it is nearest, back along its arrow, or turned from
+ *    straight in by 15° to 75°, by the least move that clears every line at
+ *    the frame and keeps it 0.5 mm clear of them as a 30 mm page prints it;
+ *    failing that, the same with the 30 mm page's run-on let go, as a head on
+ *    a crease is wrong on every page and a run-on stopped short on a small
+ *    page only shorter; failing that, the least that clears every line at the
+ *    frame; failing that, the edges and fold lines alone. At most 2.5 mm as
+ *    the smallest page the move keeps it clear on prints it — back along an
+ *    arrow that comes in from off the paper, up to 4 mm and a quarter of the
+ *    arrow. A head the frame finds clear stays.
  *    Never across a line (back along its arrow, never across a fold line), nor
  *    onto the paper, nor off it but where its arrow comes in from off the
  *    paper — a reverse fold's, round the model — across the edge it lands by,
@@ -339,6 +345,7 @@ import {
   arcThroughPoints,
   returnStroke,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
+import { runOnStretches } from './foldLineSides';
 
 /** One of the step's fold arrows: where its mark is, and what its look is decided by beyond the mark. */
 export interface StepFoldArrow {
@@ -403,6 +410,12 @@ export interface PictureLine {
   a: PicturePoint;
   b: PicturePoint;
   edge: boolean;
+  /**
+   * The one page a head is kept clear on that draws it, by its place in
+   * {@link HEAD_PRINTS}: a short fold line's run-on as long as that page's
+   * print needs it. Every page draws a line without one.
+   */
+  page?: number;
 }
 
 /** A tip of the paper that moves, as the picture shows it: what the U standing across it is placed by. */
@@ -3102,21 +3115,30 @@ function headSlack(
 ): number {
   let slack = Infinity;
   for (const [k, head] of heads.entries()) {
-    slack = Math.min(slack, slackOn(head, among, HEAD_PRINTS[k]?.clear ?? HEAD_CLEARANCE));
+    slack = Math.min(slack, slackOn(head, among, HEAD_PRINTS[k]?.clear ?? HEAD_CLEARANCE, k));
   }
   return slack;
 }
 
-/** How much clearer of `among` than `keep` a head's outline is: clear where not negative. */
+/**
+ * How much clearer of `among` than `keep` a head's outline is on `page` of
+ * {@link HEAD_PRINTS}, of the lines that page draws: clear where not negative.
+ */
 function slackOn(
   head: readonly PicturePoint[],
   among: readonly PictureLine[],
-  keep: number
+  keep: number,
+  page: number
 ): number {
   let slack = Infinity;
-  for (const { a, b } of among) slack = Math.min(slack, headToSegment(head, a, b) - keep);
+  for (const { a, b, page: only } of among) {
+    if (only === undefined || only === page) {
+      slack = Math.min(slack, headToSegment(head, a, b) - keep);
+    }
+  }
   return slack;
 }
+
 /**
  * The farthest a head is moved to keep clear, and the step its moves are
  * tried at. Farther, it no longer shows where the paper lands: a head that
@@ -3262,17 +3284,23 @@ function alongLine(line: PictureLine, a: PicturePoint, b: PicturePoint): boolean
 
 /**
  * Rule 11's tiers, in the order a head is kept clear by them: of every line
- * on each page it is kept clear on ({@link HEAD_PRINTS}), then on the frame
- * alone; failing both, of the edges and fold lines alone, on the frame. A
- * head that cannot keep clear of every line moves no farther than the frame
- * needs: farther, kept off the edges for a small page, it runs onto the
- * creases it is let cross. `pages`: how many of {@link HEAD_PRINTS} a move
- * must keep it clear on. A head the frame keeps clear of a tier's lines stays.
+ * on each page it is kept clear on ({@link HEAD_PRINTS}), the run-on each
+ * page draws too; then of every line on each page, but of the frame's run-on
+ * alone; then on the frame alone; failing those, of the edges and fold lines
+ * alone, on the frame. A small page's run-on gives way before its lines do: a
+ * head on a crease is wrong on every page, a run-on that stops short of it on
+ * a small page only shorter there. A head that cannot keep clear of every
+ * line moves no farther than the frame needs: farther, kept off the edges for
+ * a small page, it runs onto the creases it is let cross. `pages`: how many
+ * of {@link HEAD_PRINTS} a move must keep it clear on; `runOns`: of how many
+ * of them it keeps clear of the run-on that page draws. A head the frame
+ * keeps clear of a tier's lines stays.
  */
 const HEAD_TIERS = [
-  { every: true, pages: HEAD_PRINTS.length },
-  { every: true, pages: 1 },
-  { every: false, pages: 1 },
+  { every: true, pages: HEAD_PRINTS.length, runOns: HEAD_PRINTS.length },
+  { every: true, pages: HEAD_PRINTS.length, runOns: 1 },
+  { every: true, pages: 1, runOns: 1 },
+  { every: false, pages: 1, runOns: 1 },
 ] as const;
 
 /**
@@ -3386,8 +3414,10 @@ function clearedHead(
     return pages === 1 || after === drawn;
   };
   const edges = near.filter((line) => line.edge);
-  for (const { every, pages } of HEAD_TIERS) {
-    const among = every ? near : edges;
+  for (const { every, pages, runOns } of HEAD_TIERS) {
+    const among = (every ? near : edges).filter(
+      (line) => line.page === undefined || line.page < runOns
+    );
     const on = (outline: PicturePoint[][]) => outline.slice(0, pages);
     if (headSlack(head.slice(0, 1), among) >= 0) return null;
     const nearest = near.reduce((best, line) =>
@@ -3450,7 +3480,12 @@ function straightIn(
  * creases along it ({@link clearedHead}). A fold line its arrow meets only
  * within {@link HEAD_CLEARANCE} of its tip it lands on rather than crosses:
  * its head keeps clear of that one too, and may move back across it to do
- * so. Mirrored pairs move as mirror images: the one that moved farther,
+ * so. The stretch past a short fold line's ends that it runs on along
+ * ({@link runOnStretches}) is part of the line: every head keeps clear of it,
+ * as of a fold line, its own fold's too, so the line finds the room it needs
+ * where the page draws it — on each page it is kept clear on, the stretch the
+ * line needs at that page's print; one the frame finds clear of the frame's
+ * stretch stays. Mirrored pairs move as mirror images: the one that moved farther,
  * mirrored onto the other; a turn's heads all as the one that moved farthest,
  * turned with each copy (rule 3). Not a U, whose head goes under its edge;
  * not a tuck's head, which goes in its pocket; not a head on a circled point,
@@ -3470,6 +3505,9 @@ function clearedHeads(
   const moved = new Map<number, PicturePoint>();
   const foldLines = folds.map((fold) => ({ a: fold.from, b: fold.to, edge: false }));
   const barriers: PictureLine[] = [...lines, ...foldLines];
+  const stretches = HEAD_PRINTS.flatMap(({ print }, page) =>
+    runOnStretches(step, onPaper, print).map(([a, b]): PictureLine => ({ a, b, edge: true, page }))
+  );
   const cleared = new Set<number>();
   for (const [k, arrow] of laid.entries()) {
     if (arrow.look === 'edge') continue;
@@ -3490,6 +3528,7 @@ function clearedHeads(
           ...folds
             .filter((fold) => !crossed.includes(fold))
             .map((fold) => ({ a: fold.from, b: fold.to, edge: true })),
+          ...stretches,
         ],
         barriers: barriers.filter((line) => !along(line, landsOn)),
         folds: foldLines.filter((line) => !along(line, landsOn)),
@@ -3942,7 +3981,7 @@ function returnFit(
   const shown = drawn.filter((each) => each !== null);
   if (shown.length < drawn.length) return null;
   return {
-    slacks: shown.map(({ head }, k) => slackOn(head, lines, HEAD_PRINTS[k]!.clear)),
+    slacks: shown.map(({ head }, k) => slackOn(head, lines, HEAD_PRINTS[k]!.clear, k)),
     along: shown.some(({ curve }) => runsAlongAnEdge(curve, edges, RETURN_ALONG_AN_EDGE)),
   };
 }

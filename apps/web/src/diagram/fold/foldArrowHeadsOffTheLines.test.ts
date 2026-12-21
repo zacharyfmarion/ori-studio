@@ -18,6 +18,7 @@ import {
   type StepArrowPicture,
   type StepUnfold,
 } from './foldArrowLooks';
+import { runOnStretches } from './foldLineSides';
 
 /**
  * Rules 11 and 12 of the fold arrows' looks, measured on the heads a page
@@ -542,5 +543,87 @@ describe('a head kept off the lines (rule 11)', () => {
       expect(distance(quarter(laid[k - 1]!.from), laid[k]!.from)).toBeLessThan(1e-9);
     }
     expect(distance(laid[0]!.to, first.to)).toBeGreaterThan(0);
+  });
+});
+
+describe('a head kept off the stretch a short fold line runs on along (rule 11, and rule 2 of the run-on)', () => {
+  /** The stretches a short line runs on along on the frame (`print` 1) or a 30 mm page, as picture lines. */
+  const stretchesOf = (
+    marks: readonly KnownDiagramAnnotation[],
+    onPaper: (point: PicturePoint) => boolean,
+    print: number
+  ) => runOnStretches(marks, onPaper, print).map(([a, b]) => line(a, b, true));
+
+  it('moves a head off the stretch at the frame, as off the line, and leaves one the frame finds clear', () => {
+    // A mountain line 2.5 mm long across the square's middle: it runs on equally past both ends.
+    const short = mark('mountain-line', [0.45, 0.5], [0.5, 0.5]);
+    const frameStretch = stretchesOf([short], onSquare, 1);
+    const smallStretch = stretchesOf([short], onSquare, SMALL);
+    // Coming up from below to 1 mm under the stretch past its `to` end.
+    const valley = arrow('valley-arrow', [0.53, 0.8], [0.53, 0.5 + mm(1)], -ARROW_BEND);
+    expect(nearest(valley, frameStretch)).toBeLessThan(FRAME_CLEAR);
+    const [, laid] = laidFoldArrows([short, valley], [{ index: 1 }], pictureOf(SQUARE_EDGES));
+    expect(laid!.to).not.toEqual(valley.to);
+    expect(nearest(laid!, frameStretch)).toBeGreaterThanOrEqual(FRAME_CLEAR - drawnHead(laid!).off);
+    expect(nearest(laid!, smallStretch, SMALL)).toBeGreaterThanOrEqual(
+      SMALL_CLEAR - drawnHead(laid!, SMALL).off
+    );
+    // A line long enough at the frame runs on nowhere there: the same head stays.
+    const long = mark('mountain-line', [0.2, 0.5], [0.5, 0.5]);
+    expect(stretchesOf([long], onSquare, 1)).toEqual([]);
+    const [, kept] = laidFoldArrows([long, valley], [{ index: 1 }], pictureOf(SQUARE_EDGES));
+    expect(kept!.to).toEqual(valley.to);
+  });
+
+  it('leaves a head the frame finds clear of its stretch, though a 30 mm page’s longer run-on would meet it', () => {
+    const short = mark('mountain-line', [0.45, 0.5], [0.5, 0.5]);
+    const [frameEnd] = stretchesOf([short], onSquare, 1)
+      .map(({ b }) => b)
+      .filter(([u]) => u > 0.5);
+    // Coming up from below to 0.7 mm under where the 30 mm page runs it on, 1.5 mm past where the frame stops.
+    const valley = arrow(
+      'valley-arrow',
+      [frameEnd![0] + mm(1.5), 0.8],
+      [frameEnd![0] + mm(1.5), 0.5 + mm(0.7)],
+      -ARROW_BEND
+    );
+    expect(nearest(valley, stretchesOf([short], onSquare, 1))).toBeGreaterThanOrEqual(FRAME_CLEAR);
+    expect(nearest(valley, stretchesOf([short], onSquare, SMALL), SMALL)).toBeLessThan(SMALL_CLEAR);
+    const [, laid] = laidFoldArrows([short, valley], [{ index: 1 }], pictureOf(SQUARE_EDGES));
+    expect(laid!.to).toEqual(valley.to);
+  });
+
+  it('lets a 30 mm page’s run-on go before it lets a head onto a line on that page', () => {
+    // The paper is the square's left half; a mountain line 0.5 mm long ends on its right edge, so it runs on past
+    // that end alone, out over blank page: 7.1 mm at the frame, 12.1 mm on a 30 mm page.
+    const onLeft = ([u, v]: PicturePoint) => u >= 0 && u <= 0.5 && v >= 0 && v <= 1;
+    const edges = [
+      line([0, 0], [0.5, 0], true),
+      line([0.5, 0], [0.5, 1], true),
+      line([0.5, 1], [0, 1], true),
+      line([0, 1], [0, 0], true),
+    ];
+    // Creases 2.6 mm either side of its way: a head that lies along it has no room to move aside.
+    const creases = [0.5 - mm(2.6), 0.5 + mm(2.6)].map((v) => line([0.55, v], [0.95, v]));
+    const lines = [...edges, ...creases];
+    const short = mark('mountain-line', [0.49, 0.5], [0.5, 0.5]);
+    const frameStretch = stretchesOf([short], onLeft, 1);
+    const smallStretch = stretchesOf([short], onLeft, SMALL);
+    const [frameEnd] = frameStretch.map(({ b }) => b);
+    // An arrow along its way, nearly straight, its head 1.25 mm inside the frame's stretch: clearing that takes a move
+    // back of more than 2.5 mm, farther than the frame alone moves a head — the arrow is too short, at 9.2 mm, to be
+    // pulled back a quarter of it; clearing the 30 mm page's run-on would take over 4 mm more.
+    const head = frameEnd![0] - mm(1.25);
+    const valley = arrow('valley-arrow', [head + mm(9.2), 0.5], [head, 0.5], 0.01);
+    expect(nearest(valley, frameStretch)).toBeLessThan(FRAME_CLEAR);
+    expectClear(valley, lines);
+    const [, laid] = laidFoldArrows([short, valley], [{ index: 1 }], pictureOf(lines, onLeft));
+    const moved = distance(laid!.to, valley.to);
+    expect(moved).toBeGreaterThan(mm(2.5));
+    expect(moved).toBeLessThanOrEqual(mm(2.5) / SMALL + 1e-12);
+    // Clear of the lines on both pages, and of the frame's run-on; not of the one a 30 mm page draws.
+    expectClear(laid!, lines);
+    expect(nearest(laid!, frameStretch)).toBeGreaterThanOrEqual(FRAME_CLEAR - drawnHead(laid!).off);
+    expect(nearest(laid!, smallStretch, SMALL)).toBeLessThan(SMALL_CLEAR);
   });
 });

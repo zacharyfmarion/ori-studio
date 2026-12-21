@@ -12,66 +12,61 @@
  *
  * A shorter line runs on (`runsOn`), and every drawing lengthens it, at the
  * size it prints and in its own pen, just as far as it needs
- * (`annotationPrimitives.tsx`): half past each end, unless one end opens onto
- * open page — no paper just past it — and the other onto the paper; then past
- * the end on open page alone. An end whose room runs out runs on as far as it
- * may, and the other end takes the rest; where the two ends' rooms together
- * fall short of what it lacks, it runs on as far as they go.
+ * (`annotationPrimitives.tsx`): equally past both ends, unless one end opens
+ * onto blank page and the other onto the model; then past the end on blank
+ * page alone, never onto the model (`foldLineSides.ts`, which also says when
+ * an end opens onto blank page). No end hands its share to the other: an end
+ * whose room runs out runs on as far as it may, and the line is that much
+ * shorter.
  *
- * The import cannot know the print size, so it measures each end's room once,
- * on the picture as it is drawn (spread, where it is), where a line lacks the
- * most: at the smallest print (`SMALLEST_PRINTED_PICTURE`, a third of the
- * 50 mm frame), in the widest of the built-in styles' diagram crease pens.
- * An end's room is how far past it the run keeps clear of the step's other
- * marks (`clearOfMarks`): every arrow's stroke but its own fold's — an arrow
- * crosses its own fold's line by nature, and diagrams run a line on across
- * its own arrow — push and pleat arrows, and the step's other lines; none
- * into the paper where it meets another line. Not the step number's room or
- * the caption's: the page sets those clear of all the picture draws, a line
- * run on past the frame too. An arrowhead is a print size, so the drawing
- * keeps the run 1.5 mm from every one at the size it draws it, the line's own
- * fold's too, or leads it away from one its end lies nearer already
- * (`runOnHeads.ts`). The room is kept in lengths of the line, which a move
- * that turns or scales the picture leaves true. Two lines that are each
- * other's mirror image run on as mirror images: each end takes the room its
- * image has too, and opens onto open page only where its image does, so where
- * one is hemmed in both run on as far as it can.
+ * The import cannot know the print size, so it measures each end once, on the
+ * picture as it is drawn (spread, where it is), where a line lacks the most:
+ * at the smallest print (`SMALLEST_PRINTED_PICTURE`, a third of the 50 mm
+ * frame), in the widest of the built-in styles' diagram crease pens. An end's
+ * room is how far past it the run keeps clear of the step's other marks
+ * (`clearOfMarks`): every arrow's stroke but its own fold's — an arrow crosses
+ * its own fold's line by nature, and diagrams run a line on across its own
+ * arrow — push and pleat arrows, and the step's other lines; none into the
+ * paper where it meets another line. Not the step number's room or the
+ * caption's: the page sets those clear of all the picture draws, a line run
+ * on past the frame too. Where the line runs on past one end alone, each
+ * end's room goes only as far as its page stays blank. An arrowhead is a
+ * print size, so the drawing passes the heads at the size it draws them
+ * (`runOnHeads.ts`), and rule 11 moves the heads it moves off the stretch the
+ * line needs (`foldArrowLooks.ts`). The room is kept in lengths of the line,
+ * which a move that turns or scales the picture leaves true. Two lines that
+ * are each other's mirror image run on as mirror images: each end takes the
+ * room its image has too, and reads the page as blank only as far as its
+ * image does, so where one is hemmed in both run on as far as it can.
  *
  * Pure: no React, no store, no engine.
  */
 
 import type { PicturePoint } from '../annotate/annotationModel';
-import { mmInPictureUnits, SMALLEST_PRINTED_PICTURE } from '../annotate/canvasInk';
+import { mmInPictureUnits } from '../annotate/canvasInk';
 import type {
   DiagramLineEnd,
   DiagramLineRunOn,
   KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { BUILT_IN_PAPER_PRESETS } from '../../lib/paper/paperPresets';
-import { PT_PER_MM } from '../../lib/paper/paperSvg';
 import { clearOfMarks, markObstacle, type StepObstacle } from './foldArrowLooks';
+import {
+  aloneEnd,
+  along,
+  blankPast,
+  distance,
+  isStepLine,
+  leastAmongMirrorImages,
+  meetsAnother,
+  pastEnd,
+  READ_EVERY,
+  shortLines,
+  type EndReadings,
+  type FoldLine,
+} from './foldLineSides';
 
-/** How many whole cycles of its dash a fold line shows, at least. */
-export const LINE_CYCLES = 2;
-
-const mm = mmInPictureUnits;
-
-/** How far past a line's end the paper is read, for whether the end opens onto open page: a line that stops a hair inside the outline still does. */
-const PAST_THE_END = mm(0.5);
-/** How finely a run is read. */
-const READ_EVERY = mm(0.5);
 /** How near another fold line a run may come. */
-const LINE_REACH = mm(0.5);
-/** Two lines' ends this near meet: a point both are drawn to. */
-const MEET = mm(0.25);
-/** How near a mirror must lay one line's ends on another's for the two to be mirror images. */
-const MIRRORED = mm(0.5);
-
-const ENDS: readonly DiagramLineEnd[] = ['from', 'to'];
-
-type LineKind = 'valley-line' | 'mountain-line';
-
-type FoldLine = KnownDiagramAnnotation & { kind: LineKind };
+const LINE_REACH = mmInPictureUnits(0.5);
 
 /** The picture a run-on is measured on: where its paper is. */
 export interface RunOnPicture {
@@ -83,71 +78,13 @@ export type FoldMarkIds = ReadonlySet<string>;
 
 const NO_MARKS: FoldMarkIds = new Set();
 
-/** What lies past one end of a line, and how far past it the line may run on, in picture units. */
-interface EndRoom {
-  /** Open page — no paper — rather than the paper. */
-  openPage: boolean;
-  room: number;
-}
-
-/** A line too short to read: where it is among the step's marks, and its ends' rooms. */
-interface ShortLine {
-  index: number;
-  line: FoldLine;
-  ends: Record<DiagramLineEnd, EndRoom>;
-}
-
-/** The step's marks other than one line, as its run meets them. */
-interface OtherMarks {
-  /** The step's other lines: fold lines, and precreases' dotted rests. */
-  lines: readonly KnownDiagramAnnotation[];
-  /** What every other mark is to a run: a line with the room it keeps, a glyph's or an arrow's stroke. */
-  obstacles: readonly StepObstacle[];
-}
-
-const isFoldLine = (mark: KnownDiagramAnnotation): mark is FoldLine =>
-  mark.kind === 'valley-line' || mark.kind === 'mountain-line';
+/** What lies past one end of a line, in picture units: how far the page stays blank, and how far the line may run on. */
+type EndReading = { blank: number; room: number };
 
 const isFoldArrow = (mark: KnownDiagramAnnotation): boolean =>
   mark.kind === 'valley-arrow' ||
   mark.kind === 'mountain-arrow' ||
   mark.kind === 'fold-unfold-arrow';
-
-/** A pen's dash period, in pt: as `centredDashOffset` repeats it. */
-function periodPt(pen: { width: number; dash: readonly number[] | null }): number {
-  const runs = pen.dash ?? [];
-  const sum = runs.reduce((total, run) => total + run, 0);
-  return (runs.length % 2 === 1 ? 2 * sum : sum) * pen.width;
-}
-
-/**
- * The shortest a line of `kind` shows {@link LINE_CYCLES} whole cycles of its
- * dash at the smallest print, in picture units: in the widest of the built-in
- * styles' pens for it (the Default's 0.825 pt; the Diagram's 0.75 pt needs a
- * tenth less).
- */
-export function leastLineLength(kind: LineKind): number {
-  const pt = Math.max(
-    ...BUILT_IN_PAPER_PRESETS.map(({ style }) =>
-      periodPt(kind === 'valley-line' ? style.valleyDiagramCreases : style.mountainDiagramCreases)
-    )
-  );
-  return mm((LINE_CYCLES * pt) / PT_PER_MM) / SMALLEST_PRINTED_PICTURE;
-}
-
-const along = (p: PicturePoint, u: PicturePoint, t: number): PicturePoint => [
-  p[0] + u[0] * t,
-  p[1] + u[1] * t,
-];
-
-const distance = (a: PicturePoint, b: PicturePoint): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
-
-/** A line's end, and the way past it: away from the line's other end. */
-function pastEnd(line: FoldLine, end: DiagramLineEnd): { at: PicturePoint; way: PicturePoint } {
-  const [at, other] = end === 'to' ? [line.to, line.from] : [line.from, line.to];
-  const length = distance(at, other);
-  return { at, way: [(at[0] - other[0]) / length, (at[1] - other[1]) / length] };
-}
 
 /**
  * How far past `at`, the way `way` goes, the run keeps clear of `obstacles`,
@@ -173,124 +110,67 @@ function clearRun(
 }
 
 /**
- * What lies past `end` of `line`, and how far past it the line may run on, up
- * to `need`. None into the paper past a point where it meets another line:
- * run on, it would draw a fold on through where folds meet, or over a line
- * that continues it, a precrease's dotted rest. Past such a point on the
- * paper's edge it runs on into open page, as a fold drawn past the edge does.
+ * What lies past `end` of `line`, up to `need`: how far its page stays blank,
+ * and how far past it the line may run on. None into the paper past a point
+ * where it meets another line: run on, it would draw a fold on through where
+ * folds meet, or over a line that continues it, a precrease's dotted rest.
+ * Past such a point on the paper's edge it runs on into blank page, as a fold
+ * drawn past the edge does.
  */
-function endRoom(
+function endReading(
   line: FoldLine,
   end: DiagramLineEnd,
   need: number,
   picture: RunOnPicture,
-  others: OtherMarks
-): EndRoom {
+  marks: readonly KnownDiagramAnnotation[],
+  obstacles: readonly StepObstacle[]
+): EndReading {
+  const blank = blankPast(line, end, need, picture.onPaper);
+  if (blank === 0 && meetsAnother(line, end, marks)) return { blank, room: 0 };
   const { at, way } = pastEnd(line, end);
-  const openPage = !picture.onPaper(along(at, way, PAST_THE_END));
-  const meets = others.lines.some(
-    ({ from, to }) => distance(from, at) < MEET || distance(to, at) < MEET
-  );
-  if (meets && !openPage) return { openPage, room: 0 };
-  return { openPage, room: clearRun(at, way, need, others.obstacles) };
+  return { blank, room: clearRun(at, way, need, obstacles) };
 }
 
 /**
- * The step's marks other than the one at `index`, as a run meets them: of
- * `own`, its own fold's marks, an arrow's stroke is none — the line runs on
- * across it, as the arrow crosses the line.
+ * What the step's marks other than the one at `index` are to its run: the
+ * step's other lines, with the room a run keeps from them, and every other
+ * mark's stroke or glyph (`markObstacle`) — but an arrow of `own`, its own
+ * fold's marks: the line runs on across it, as the arrow crosses the line.
  */
-function marksBesides(
+function obstaclesBesides(
   marks: readonly KnownDiagramAnnotation[],
   index: number,
   own: FoldMarkIds
-): OtherMarks {
-  const besides = marks.filter((_, at) => at !== index);
-  const lines = besides.filter((other) => isFoldLine(other) || other.kind === 'uncreased-line');
-  const obstacles = besides.flatMap((other): StepObstacle[] => {
-    if (lines.includes(other))
+): StepObstacle[] {
+  return marks.flatMap((other, at): StepObstacle[] => {
+    if (at === index) return [];
+    if (isStepLine(other))
       return [{ points: [other.from, other.to], reach: LINE_REACH, ends: [other.from, other.to] }];
     if (isFoldArrow(other) && own.has(other.id)) return [];
     const obstacle = markObstacle(other);
     return obstacle ? [obstacle] : [];
   });
-  return { lines, obstacles };
-}
-
-/** Whether one mirror lays `p`'s two points on `q`'s, each on its own. */
-function reflectsOnto(
-  p: readonly [PicturePoint, PicturePoint],
-  q: readonly [PicturePoint, PicturePoint]
-): boolean {
-  // The mirror is square to the pair that lies farther apart, through its middle; the other pair lies across it too.
-  const [far, near] = distance(p[0], q[0]) >= distance(p[1], q[1]) ? [0, 1] : [1, 0];
-  const [pFar, qFar, pNear, qNear] = [p[far]!, q[far]!, p[near]!, q[near]!];
-  const apart = distance(pFar, qFar);
-  if (apart < MIRRORED) return false;
-  const w: PicturePoint = [(qFar[0] - pFar[0]) / apart, (qFar[1] - pFar[1]) / apart];
-  const middle: PicturePoint = [(pFar[0] + qFar[0]) / 2, (pFar[1] + qFar[1]) / 2];
-  const by = 2 * ((pNear[0] - middle[0]) * w[0] + (pNear[1] - middle[1]) * w[1]);
-  return distance([pNear[0] - w[0] * by, pNear[1] - w[1] * by], qNear) <= MIRRORED;
-}
-
-/** The end of `b` each end of `a` is the mirror image of, where the two lines are mirror images; null where not. */
-function mirrorImageEnds(a: FoldLine, b: FoldLine): Record<DiagramLineEnd, DiagramLineEnd> | null {
-  if (a.kind !== b.kind) return null;
-  if (reflectsOnto([a.from, a.to], [b.from, b.to])) return { from: 'from', to: 'to' };
-  if (reflectsOnto([a.from, a.to], [b.to, b.from])) return { from: 'to', to: 'from' };
-  return null;
 }
 
 /**
- * The short lines with every end and its mirror images sharing one room: the
- * least of theirs, open page only where all of them open onto it.
- */
-function mirroredRooms(lines: readonly ShortLine[]): ShortLine[] {
-  const node = (k: number, end: DiagramLineEnd) => 2 * k + (end === 'from' ? 0 : 1);
-  const parent = Array.from({ length: 2 * lines.length }, (_, k) => k);
-  const root = (start: number): number => {
-    let at = start;
-    while (parent[at] !== at) at = parent[at]!;
-    return at;
-  };
-  lines.forEach((a, i) => {
-    lines.slice(i + 1).forEach((b, offset) => {
-      const image = mirrorImageEnds(a.line, b.line);
-      if (!image) return;
-      for (const end of ENDS) parent[root(node(i, end))] = root(node(i + 1 + offset, image[end]));
-    });
-  });
-  const shared = new Map<number, EndRoom>();
-  lines.forEach((line, k) => {
-    for (const end of ENDS) {
-      const at = root(node(k, end));
-      const was = shared.get(at);
-      const own = line.ends[end];
-      shared.set(
-        at,
-        was ? { openPage: was.openPage && own.openPage, room: Math.min(was.room, own.room) } : own
-      );
-    }
-  });
-  return lines.map((line, k) => ({
-    ...line,
-    ends: { from: shared.get(root(node(k, 'from')))!, to: shared.get(root(node(k, 'to')))! },
-  }));
-}
-
-/**
- * How a line `length` long whose ends have these rooms runs on: each room in
- * lengths of the line, past the end on open page first where the other opens
- * onto the paper, else half past each. Null where neither end has room.
+ * How a line `length` long that lacks `need` runs on, its ends read as
+ * `ends`: each end's room in lengths of the line; past the end it runs on
+ * past alone (`aloneEnd`), named `first`, with each end's room going only as
+ * far as its page stays blank — so the drawing runs the line on equally after
+ * all where the other end's page stays blank for its half. Null where
+ * neither end has room.
  */
 function runOnOf(
-  { from, to }: Record<DiagramLineEnd, EndRoom>,
+  ends: EndReadings<EndReading>,
+  need: number,
   length: number
 ): DiagramLineRunOn | null {
-  if (!(from.room > 0) && !(to.room > 0)) return null;
-  const rooms = { from: from.room / length, to: to.room / length };
-  if (from.openPage === to.openPage) return rooms;
-  return { ...rooms, first: from.openPage ? 'from' : 'to' };
+  const first = aloneEnd(need, { from: ends.from.blank, to: ends.to.blank });
+  const room = (end: DiagramLineEnd) =>
+    first ? Math.min(ends[end].room, ends[end].blank) : ends[end].room;
+  const rooms = { from: room('from') / length, to: room('to') / length };
+  if (!(rooms.from > 0) && !(rooms.to > 0)) return null;
+  return first ? { ...rooms, first } : rooms;
 }
 
 /**
@@ -303,20 +183,21 @@ export function linesRunOn(
   picture: RunOnPicture,
   folds: readonly FoldMarkIds[] = []
 ): KnownDiagramAnnotation[] {
-  const short = marks.flatMap((mark, index): ShortLine[] => {
-    if (!isFoldLine(mark)) return [];
-    const length = distance(mark.from, mark.to);
-    const need = leastLineLength(mark.kind) - length;
-    if (!(length > 0) || need <= 0) return [];
-    const own = folds.find((ids) => ids.has(mark.id)) ?? NO_MARKS;
-    const others = marksBesides(marks, index, own);
-    const room = (end: DiagramLineEnd) => endRoom(mark, end, need, picture, others);
-    return [{ index, line: mark, ends: { from: room('from'), to: room('to') } }];
+  const short = shortLines(marks);
+  const readings = short.map(({ index, line, need }): EndReadings<EndReading> => {
+    const own = folds.find((ids) => ids.has(line.id)) ?? NO_MARKS;
+    const obstacles = obstaclesBesides(marks, index, own);
+    const read = (end: DiagramLineEnd) => endReading(line, end, need, picture, marks, obstacles);
+    return { from: read('from'), to: read('to') };
   });
+  const shared = leastAmongMirrorImages(
+    short.map(({ line }) => line),
+    readings
+  );
   const runOn = new Map(
-    mirroredRooms(short).map(({ index, line, ends }) => [
+    short.map(({ index, line, need }, k) => [
       index,
-      runOnOf(ends, distance(line.from, line.to)),
+      runOnOf(shared[k]!, need, distance(line.from, line.to)),
     ])
   );
   return marks.map((mark, index) => {

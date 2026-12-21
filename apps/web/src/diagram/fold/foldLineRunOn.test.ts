@@ -7,7 +7,8 @@ import {
   type DiagramLineRunOn,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { leastLineLength, linesRunOn } from './foldLineRunOn';
+import { linesRunOn } from './foldLineRunOn';
+import { leastLineLength } from './foldLineSides';
 
 const mm = mmInPictureUnits;
 const FRAME: PictureFrame = { width: 1, height: 1 };
@@ -58,6 +59,24 @@ describe('how a fold line too short to read runs on', () => {
     expect(runOf([atTheEdge])?.first).toBe('to');
     const turned = line('short', 'mountain-line', [0.8, 0.5], [0.75, 0.5]);
     expect(runOf([turned])?.first).toBe('from');
+  });
+
+  it('never runs onto the model past the end that opens onto it, where the other opens onto blank page (rule 1)', () => {
+    const atTheEdge = line('short', 'mountain-line', [0.75, 0.5], [0.8, 0.5]);
+    const runsOn = runOf([atTheEdge]);
+    // Past the end on the paper it has no room: its room goes only as far as its page stays blank.
+    expect(runsOn?.from).toBe(0);
+    expect(runsOn?.to).toBeCloseTo(NEED / LENGTH, 6);
+  });
+
+  it('opens onto blank page only where the page stays blank all along its share, not just past it (rule 3)', () => {
+    // Another piece of the model 1 mm past the square's edge: within the line's half of what it lacks.
+    const near = ([u, v]: PicturePoint) => SQUARE([u, v]) || (u >= 0.82 && u <= 0.9);
+    const atTheEdge = line('short', 'mountain-line', [0.75, 0.5], [0.8, 0.5]);
+    expect(runOf([atTheEdge], near)?.first).toBeUndefined();
+    // Past its share, the page past that end is blank all along it.
+    const beyond = ([u, v]: PicturePoint) => SQUARE([u, v]) || (u >= 0.82 + NEED / 2 && u <= 1);
+    expect(runOf([atTheEdge], beyond)?.first).toBe('to');
   });
 
   it('has room past an end only up to a mark in its way, and the other end all it lacks', () => {
@@ -111,18 +130,21 @@ describe('how a fold line too short to read runs on', () => {
 
 describe('a short fold line as a drawing runs it on', () => {
   const FRAME_PX = 100;
-  /** How far the drawing runs `SHORT` on past each end, in px, 5 px long at 100 px across the frame. */
-  const past = (runsOn: DiagramLineRunOn, framePx = FRAME_PX) => {
-    const [drawn] = annotationDrawing(
-      [{ ...SHORT, runsOn }],
-      FRAME,
-      framePx,
-      DEFAULT_DIAGRAM_STYLE
-    ).lines;
-    return { from: 0.45 * framePx - drawn!.a[0], to: drawn!.b[0] - 0.5 * framePx };
+  /** `SHORT`'s twin in a valley pen, which has no dot to centre on. */
+  const VALLEY = { ...SHORT, kind: 'valley-line' } as const;
+  /** The line as the drawing runs `mark` on, 5 px long at 100 px across the frame. */
+  const drawnLine = (runsOn: DiagramLineRunOn, framePx = FRAME_PX, mark = SHORT) =>
+    annotationDrawing([{ ...mark, runsOn }], FRAME, framePx, DEFAULT_DIAGRAM_STYLE).lines[0]!;
+  /** How far the drawing runs `mark` on past each end, in px. */
+  const past = (runsOn: DiagramLineRunOn, framePx = FRAME_PX, mark = SHORT) => {
+    const drawn = drawnLine(runsOn, framePx, mark);
+    return { from: 0.45 * framePx - drawn.a[0], to: drawn.b[0] - 0.5 * framePx };
   };
-  /** What the line lacks of two whole cycles of its pen's dash, drawn: all the room it is given past both ends. */
-  const lacks = (({ from, to }) => from + to)(past({ from: 100, to: 100 }));
+  /** What a line lacks of two whole cycles of its pen's dash, drawn: all the room it is given past both ends. */
+  const lacksOf = (mark: KnownDiagramAnnotation) =>
+    (({ from, to }) => from + to)(past({ from: 100, to: 100 }, FRAME_PX, mark));
+  const lacks = lacksOf(SHORT);
+  const valleyLacks = lacksOf(VALLEY);
   const near = (actual: { from: number; to: number }, from: number, to: number) => {
     expect(actual.from).toBeCloseTo(from, 9);
     expect(actual.to).toBeCloseTo(to, 9);
@@ -134,21 +156,46 @@ describe('a short fold line as a drawing runs it on', () => {
     near(past({ from: 100, to: 100 }), lacks / 2, lacks / 2);
   });
 
-  it('lengthens it past its first end alone', () => {
-    near(past({ from: 100, to: 100, first: 'to' }), 0, lacks);
-    near(past({ from: 100, to: 100, first: 'from' }), lacks, 0);
+  it('lengthens it past the end on blank page alone, where the other has no room there for its half (rule 1)', () => {
+    near(past({ from: 0, to: 100, first: 'to' }, FRAME_PX, VALLEY), 0, valleyLacks);
+    near(past({ from: 100, to: 0, first: 'from' }, FRAME_PX, VALLEY), valleyLacks, 0);
+    // Room for less than its half past the other end is no room for it.
+    const less = (valleyLacks / 2 - 1) / 5;
+    near(past({ from: less, to: 100, first: 'to' }, FRAME_PX, VALLEY), 0, valleyLacks);
   });
 
-  it('runs an end on only as far as its room, the other end on the rest', () => {
-    // Half a length of room: 2.5 px.
-    near(past({ from: 0.5, to: 100 }), 2.5, lacks - 2.5);
-    near(past({ from: 100, to: 0.5, first: 'to' }), lacks - 2.5, 2.5);
+  it('lengthens it half past each end after all where the other end has room for its half at that size', () => {
+    // The import found its `from` end on the model at the smallest print; drawn here, the page holds its half.
+    near(
+      past({ from: 100, to: 100, first: 'to' }, FRAME_PX, VALLEY),
+      valleyLacks / 2,
+      valleyLacks / 2
+    );
+  });
+
+  it('runs an end on only as far as its room, the other its half: no end takes the other’s share (rule 1)', () => {
+    // Half a length of room: 2.5 px, less than half of what it lacks.
+    expect(valleyLacks / 2).toBeGreaterThan(2.5);
+    near(past({ from: 0.5, to: 100 }, FRAME_PX, VALLEY), 2.5, valleyLacks / 2);
+    near(past({ from: 100, to: 0.5 }, FRAME_PX, VALLEY), valleyLacks / 2, 2.5);
   });
 
   it('runs it on as far as its ends have room where they together have less than it lacks', () => {
-    // 5 px of room past each end: a line hemmed in reads as nearly as it can.
-    near(past({ from: 1, to: 1 }), 5, 5);
-    near(past({ from: 1, to: 1, first: 'to' }), 5, 5);
+    // 2 px of room past each end: a line hemmed in reads as nearly as it can.
+    near(past({ from: 0.4, to: 0.4 }, FRAME_PX, VALLEY), 2, 2);
+    // Past its end on blank page alone, never onto the model past the other.
+    near(past({ from: 0.4, to: 0.4, first: 'to' }, FRAME_PX, VALLEY), 0, 2);
+  });
+
+  it('centres a mountain line on its dot, run on to dash, dot, dash, where two cycles would put a gap on its own end (rule 4)', () => {
+    // Run on past `to` alone to two cycles of 8:2:1:2 — 26 widths — centred on a dash, the pattern would put a gap at
+    // the line's `to` end; dash, dot, dash is 21 widths, which puts a dash on both of its own.
+    const width = (lacks + 5) / 26;
+    const drawn = drawnLine({ from: 0, to: 100, first: 'to' });
+    expect(drawn.dashCentre).toBe('dot');
+    near(past({ from: 0, to: 100, first: 'to' }), 0, 21 * width - 5);
+    // Run on equally, two cycles centred on a dash put a dash on both of its own ends already.
+    expect(drawnLine({ from: 100, to: 100 }).dashCentre).toBeUndefined();
   });
 
   it('draws it between its ends at a size it is long enough at', () => {
