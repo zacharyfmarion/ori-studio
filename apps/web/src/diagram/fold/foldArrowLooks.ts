@@ -50,7 +50,8 @@
  *    deep as keeps it 4.22 mm long ({@link SHORTEST_ARROW_PATH}, `keptDrawn`),
  *    its tail as far in as that allows, and not at all where it is shorter as
  *    it stands — but not a fold's that is small where the engine grips it
- *    (rule 8). A loop keeps its tail on the tip. A fold-and-unfold arrow is
+ *    (rule 8). A loop keeps its tail on the tip, and so does an inside reverse
+ *    fold's arc (rule 8). A fold-and-unfold arrow is
  *    laid by these rules as a valley arrow is: it loops only from a tip folded
  *    straight across — a small round cap over the tip, then on beside the
  *    flap to where it lands, so its return comes back up beside it — and is
@@ -185,18 +186,35 @@
  * 8. **Reverse folds** ({@link sweepOn}): a reverse fold's arrow, inside or
  *    outside, runs from the tip that moves to where the fold lands it, bowed
  *    to the side where fewest of its points lie over the paper — round the
- *    outside — its ends set in as a plain arc's are (rule 1). Its bend is the
- *    least from an arc's own 0.134 up to 0.25, in steps of 0.01, that clears
- *    the model: none of its points over the paper or within 1 mm of its
- *    outline, but within 1.5 mm of an end and as much farther as that end was
- *    set in — its tail as set in 3 mm, before it goes on in clear of the
- *    edges, last, as every plain arc's does (rule 1), so going on in never
- *    lowers the bend that clears the model nor moves its head. Where none
- *    does it keeps an arc's own bend and crosses the model;
- *    and where every point of that arc lies over the paper, either way, the
- *    fold draws no arrow: its line says the fold alone. Never hooked, nor slid
- *    off a line its ends lie near (rule 9), which would take it onto the
- *    model. An inside reverse fold's arrow is the valley arrow
+ *    outside. An inside reverse fold's tail is the tip itself, on the edge of
+ *    the flap that swings (owner, round 7): set into the paper, it reads as a
+ *    valley fold's. It is not set in, does not go on in, and no rule after
+ *    moves it — neither off a crease (rule 1) nor off a line it lies along
+ *    (rule 9); only its head is set in, 3 mm short of the corner it lands on
+ *    (rule 1), and kept off the lines (rule 11). An outside reverse fold's
+ *    ends are set in as a plain arc's are, its tail going on in clear of the
+ *    edges last (rule 1).
+ *    Its bend is the least from an arc's own 0.134 up to 0.25, in steps of
+ *    0.01, that clears the model: none of its points over the paper or within
+ *    1 mm of its outline, but within 1.5 mm of an end and as much farther as
+ *    rule 1 sets a plain arc's end in there — 3 mm, at most a fifth of the
+ *    arrow, at its tail whether or not it is set in: the way an arc from a
+ *    tip takes to leave it, between the tip's edges. An outside one's is
+ *    judged from its tail as set in, before it goes on in, so going on in
+ *    never lowers the bend that clears the model nor moves its head; an
+ *    inside one's from the tip. Where none does it keeps an arc's own bend
+ *    and crosses the model; and where every point of that arc lies over the
+ *    paper, either way, the fold draws no arrow: its line says the fold
+ *    alone. Never hooked, nor slid off a line its ends lie near (rule 9) nor
+ *    raised off an edge (rule 10), which would take it onto the model or
+ *    round it: a reverse fold keeps its own bend. So does one whose arrow
+ *    keeps the engine's grip on the flap's face, from no tip
+ *    (`foldStepPicture.ts`) — two flaps folded from one corner whose arrows
+ *    would land together, say a model's two legs: bent the least up to 0.25
+ *    that clears the model, judged from where it first gets 1 mm clear of
+ *    the paper it starts or lands inside; where it never does, it keeps an
+ *    arc's own bend (owner, round 7: a leg's arrow bows round the outside of
+ *    the leg). An inside reverse fold's arrow is the valley arrow
  *    (`foldStepPicture.ts`). A fold small where the engine grips it — its own
  *    arrow there, as round 5 drew and measured it, under 4.22 mm — is not
  *    laid again to keep its arc drawn (rule 1): the arc from its tip is drawn
@@ -221,7 +239,8 @@
  *    nearer move. No move takes an end off its paper; where none is taken,
  *    the arc stays. A head a move leaves near a line is moved off it by
  *    rule 11.
- * 10. **Bows off the edges** ({@link bowedOffEdges}): a plain arc that runs
+ * 10. **Bows off the edges** ({@link bowedOffEdges}): a plain arc, not a
+ *    reverse fold's, which keeps its own bend (rule 8), that runs
  *    along an edge of the paper as it is drawn, from its tail as rule 1 keeps
  *    it clear — within 1 mm of the edge and 10° of its way, for more than
  *    3 mm — has its bow raised, on its side, to the least of 0.144, 0.154, …
@@ -352,11 +371,19 @@ export interface StepFoldArrow {
    */
   plain?: true;
   /**
-   * A reverse fold's arrow (rule 8): from the tip that moves to where the
-   * fold lands it, bowed to the side where fewest of its points lie over the
-   * paper, its ends set in, and bent a little more where that clears the
-   * model ({@link sweepOn}); where all of them lie over the paper and no bend
-   * clears it, the fold draws no arrow. Never hooked.
+   * A reverse fold's arrow, and which (rule 8): a plain arc bent the least
+   * that clears the model, up to 0.25 ({@link reverseBend}), never slid off a
+   * line by rule 9 nor raised off an edge by rule 10 — a reverse fold keeps
+   * its own bend — whether it sweeps from the tip or keeps the engine's grip.
+   */
+  reverse?: 'inside' | 'outside';
+  /**
+   * A reverse fold's arrow from the tip that moves to where the fold lands it
+   * (rule 8): bowed to the side where fewest of its points lie over the paper
+   * ({@link sweepOn}), its head set in; an inside reverse fold's tail on the
+   * tip itself, an outside one's set in as a plain arc's is. Where all of its
+   * points lie over the paper and no bend clears the model, the fold draws no
+   * arrow. Never hooked.
    */
   sweep?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
@@ -857,20 +884,47 @@ function setInOnItsWay(
   onPaper: (point: PicturePoint) => boolean,
   keepsDrawn: boolean
 ): { set: KnownDiagramAnnotation; way: TailWay | null } {
-  const by = Math.min(SET_IN, distance(mark.from, mark.to) * MOST_SET_IN);
-  if (!(by > 0)) return { set: mark, way: null };
   const way = tailWay(mark, tail, circles, onPaper, keepsDrawn);
   // A tail inside the paper has a way off a line it lies on (rule 1), but none it is set in along.
-  const setInAlong = way && way.by > 0 ? way : null;
+  return {
+    set: endsSetIn(mark, way && way.by > 0 ? way : null, circles, onPaper, keepsDrawn),
+    way,
+  };
+}
+
+/**
+ * How far rule 1 sets a plain arc's ends in from the corner or the edge they
+ * are on: {@link SET_IN}, at most {@link MOST_SET_IN} of the arrow.
+ */
+function setInDepth({ from, to }: ArcEnds): number {
+  return Math.min(SET_IN, distance(from, to) * MOST_SET_IN);
+}
+
+/**
+ * Rule 1: `mark` with its tail set in along `along`, where it has a way in,
+ * and its head, where it lands on the outline ({@link landsOnTheOutline}) —
+ * not on a circled point, nor a tuck's in its pocket — stopped as far short of
+ * where it lands, along the arrow from the tail as set in. Where it
+ * `keepsDrawn`, no deeper than leaves it drawn {@link SHORTEST_ARROW_PATH}
+ * long ({@link deepestDrawn}).
+ */
+function endsSetIn(
+  mark: KnownDiagramAnnotation,
+  along: TailWay | null,
+  circles: readonly PicturePoint[],
+  onPaper: (point: PicturePoint) => boolean,
+  keepsDrawn: boolean
+): KnownDiagramAnnotation {
+  const by = setInDepth(mark);
   const stops =
     !circles.some((circle) => distance(circle, mark.to) <= ON_THE_TAIL) &&
     !mark.pocket &&
     landsOnTheOutline(mark.to, onPaper);
-  if (!setInAlong && !stops) return { set: mark, way };
+  if (!(by > 0) || (!along && !stops)) return mark;
   // Both ends set in `depth`: the tail along its way in, the head stopped as far short of where it lands, along the
   // arrow from the tail — where the arrow is longer than that.
   const setInBy = (depth: number): KnownDiagramAnnotation => {
-    const from = setInAlong ? wayIn(setInAlong, depth) : mark.from;
+    const from = along ? wayIn(along, depth) : mark.from;
     const length = distance(from, mark.to);
     const to: PicturePoint =
       stops && length > depth
@@ -881,7 +935,7 @@ function setInOnItsWay(
         : mark.to;
     return { ...mark, from, to };
   };
-  return { set: setInBy(keepsDrawn ? deepestDrawn(by, setInBy) : by), way };
+  return setInBy(keepsDrawn ? deepestDrawn(by, setInBy) : by);
 }
 
 /**
@@ -960,7 +1014,7 @@ function tailWay(
   keepsDrawn: boolean
 ): TailWay | null {
   const chord = distance(mark.from, mark.to);
-  const by = Math.min(SET_IN, chord * MOST_SET_IN);
+  const by = setInDepth(mark);
   if (!(by > 0) || circles.some((circle) => distance(circle, mark.from) <= ON_THE_TAIL))
     return null;
   const most = Math.max(by, chord * MOST_TAIL_SET_IN);
@@ -1251,13 +1305,12 @@ interface ArcEnds {
 }
 
 /**
- * A reverse fold's sweep on one side (rule 8): the bend it is drawn with; how
- * many of the fold's own arc's points, and of an arc's four test points
- * ({@link arcOverPaper}), lie over the paper, which its side is chosen by;
- * and whether the fold draws no arrow, its arc wholly over the model.
+ * A reverse fold's sweep on one side (rule 8): how many of the fold's own
+ * arc's points, and of an arc's four test points ({@link arcOverPaper}), lie
+ * over the paper, which its side is chosen by; and whether the fold draws no
+ * arrow, its arc wholly over the model.
  */
 interface Sweep {
-  bend: number;
   over: number;
   paper: number;
   buried: boolean;
@@ -1270,59 +1323,153 @@ const SWEEP_BENDS: readonly number[] = Array.from(
 ).concat(MOST_SWEEP_BEND);
 
 /**
+ * Where a reverse fold's arc starts (rule 8): on the tip that moves itself,
+ * as an inside one's does; set in from it, as an outside one's is; or at the
+ * engine's grip on the flap's face, where it sweeps from no tip.
+ */
+type ArcStart = 'tip' | 'set-in' | 'grip';
+
+/**
+ * A reverse fold's arc's bend on `side` (rule 8): the least of
+ * {@link SWEEP_BENDS} at which the arc as drawn (`drawn`) clears the model
+ * ({@link clearsTheModel}), the fold's own arc running from `fold.from` — the
+ * tip that moves, or the engine's grip — to where it lands; null where none
+ * does, and it keeps an arc's own bend, crossing the model where it must.
+ */
+function reverseBend(
+  fold: ArcEnds,
+  drawn: ArcEnds,
+  side: Side,
+  onPaper: (point: PicturePoint) => boolean,
+  start: ArcStart
+): number | null {
+  return (
+    SWEEP_BENDS.find((bend) => clearsTheModel(fold, drawn, side * bend, onPaper, start)) ?? null
+  );
+}
+
+/** A reverse fold's arc's least bend that clears the model on side +1 and on side −1 ({@link reverseBend}). */
+function clearingBends(
+  fold: ArcEnds,
+  drawn: ArcEnds,
+  onPaper: (point: PicturePoint) => boolean,
+  start: ArcStart
+): readonly [number | null, number | null] {
+  return [
+    reverseBend(fold, drawn, 1, onPaper, start),
+    reverseBend(fold, drawn, -1, onPaper, start),
+  ];
+}
+
+/** The bends a reverse fold's arc is drawn with on side +1 and on side −1: the least that clears the model, else an arc's own. */
+function bendsOf(clearing: readonly [number | null, number | null]): readonly [number, number] {
+  return [clearing[0] ?? ARROW_BEND, clearing[1] ?? ARROW_BEND];
+}
+
+/**
+ * Rule 8: a reverse fold's sweep's ends, and the way its tail goes on in. An
+ * inside reverse fold's tail stays on the tip of the flap that swings, on its
+ * edge — set into the paper, it reads as a valley fold's (owner, round 7) —
+ * with no way on in: only its head is set in (rule 1). An outside reverse
+ * fold's ends are set in as a plain arc's are.
+ */
+function sweptEnds(
+  mark: KnownDiagramAnnotation,
+  arrow: StepFoldArrow,
+  circles: readonly PicturePoint[],
+  onPaper: (point: PicturePoint) => boolean,
+  keepsDrawn: boolean
+): { set: KnownDiagramAnnotation; way: TailWay | null } {
+  if (arrow.reverse === 'inside')
+    return { set: endsSetIn(mark, null, circles, onPaper, keepsDrawn), way: null };
+  return setInOnItsWay(mark, arrow.tail, circles, onPaper, keepsDrawn);
+}
+
+/**
  * A reverse fold's sweep on `side` (rule 8). Its side and whether it is
  * drawn are judged on the fold's own arc, from the tip to where it lands
  * (`fold`), at an arc's own bend, as always: its points counted at
  * {@link SWEEP_STEPS} steps along it, those within {@link SWEEP_ENDS} of an
- * end left out. Its bend is the least of {@link SWEEP_BENDS} at which the arc
- * as drawn, between its ends set in (`drawn`), clears the model
- * ({@link clearsTheModel}); where none does, an arc's own, crossing the model
- * where it must. The fold draws no arrow only where every point counted lies
- * over the paper and no bend clears it.
+ * end left out. The fold draws no arrow only where every point counted lies
+ * over the paper and no bend `clears` the model ({@link reverseBend}).
  */
 function sweepOn(
   fold: ArcEnds,
-  drawn: ArcEnds,
   side: Side,
+  clears: boolean,
   onPaper: (point: PicturePoint) => boolean
 ): Sweep {
   const counted = arcPoints(fold.from, fold.to, side * ARROW_BEND, SWEEP_STEPS).filter(
     (point) => distance(point, fold.from) > SWEEP_ENDS && distance(point, fold.to) > SWEEP_ENDS
   );
   const over = counted.filter((point) => onPaper(point)).length;
-  const clearing = SWEEP_BENDS.find((bend) => clearsTheModel(fold, drawn, side * bend, onPaper));
   return {
-    bend: clearing ?? ARROW_BEND,
     over,
     paper: arcOverPaper(fold.from, fold.to, side * ARROW_BEND, onPaper),
-    buried: clearing === undefined && counted.length > 0 && over === counted.length,
+    buried: !clears && counted.length > 0 && over === counted.length,
   };
 }
 
 /**
  * Rule 8: whether a reverse fold's arc of `bend`, between its ends as drawn,
  * clears the model: none of its points lies over the paper or within
- * {@link CLEAR_OF_THE_MODEL} of its outline. Near each end, where it meets
- * the paper as it must, it is not judged: within {@link SWEEP_ENDS} of the
- * end as drawn and as much farther as that end was set in (rule 1) — the way
- * a tail set into its tip takes to leave the paper.
+ * {@link CLEAR_OF_THE_MODEL} of its outline ({@link clearOfTheModel}), but
+ * near its ends, where it meets the paper as it must. There it is not judged
+ * within {@link SWEEP_ENDS} of an end as drawn and as much farther as that
+ * end was set in (rule 1) — the way a tail set into its tip takes to leave
+ * the paper; a tail on the tip itself (`start`), as far as rule 1 would have
+ * set it in, the way the arc takes to leave the tip between its edges. An arc
+ * from the engine's grip must cross the paper to leave the flap's face, or to
+ * reach a landing on the paper's face: from such an end it is not judged
+ * until it first gets clear of the model ({@link fromInsideThePaper}), and it
+ * clears nothing where it never does.
  */
 function clearsTheModel(
   fold: ArcEnds,
   drawn: ArcEnds,
   bend: number,
-  onPaper: (point: PicturePoint) => boolean
+  onPaper: (point: PicturePoint) => boolean,
+  start: ArcStart
 ): boolean {
-  const [tail, head] = [
-    SWEEP_ENDS + distance(fold.from, drawn.from),
-    SWEEP_ENDS + distance(fold.to, drawn.to),
-  ];
-  return arcPoints(drawn.from, drawn.to, bend, SWEEP_STEPS).every(
+  const points = arcPoints(drawn.from, drawn.to, bend, SWEEP_STEPS);
+  const tailSetIn = start === 'tip' ? setInDepth(fold) : distance(fold.from, drawn.from);
+  const near = (end: PicturePoint, from: readonly PicturePoint[], setIn: number) =>
+    start === 'grip' && insideThePaper(end, onPaper)
+      ? fromInsideThePaper(from, SWEEP_ENDS + setIn, onPaper)
+      : SWEEP_ENDS + setIn;
+  const tail = near(fold.from, points, tailSetIn);
+  const head = near(fold.to, [...points].reverse(), distance(fold.to, drawn.to));
+  if (tail === null || head === null) return false;
+  return points.every(
     (point) =>
       distance(point, drawn.from) <= tail ||
       distance(point, drawn.to) <= head ||
-      (!onPaper(point) && !roundAbout(point, CLEAR_OF_THE_MODEL).some(onPaper))
+      clearOfTheModel(point, onPaper)
   );
+}
+
+/** Whether a point is clear of the model (rule 8): off the paper, and none within {@link CLEAR_OF_THE_MODEL} of it. */
+function clearOfTheModel(point: PicturePoint, onPaper: (point: PicturePoint) => boolean): boolean {
+  return !onPaper(point) && !roundAbout(point, CLEAR_OF_THE_MODEL).some(onPaper);
+}
+
+/**
+ * Rule 8: how near an end inside the paper an arc's points `from` that end
+ * on are not judged for clearing the model: to the first that is clear of
+ * it, and at least `least`; null where none is.
+ */
+function fromInsideThePaper(
+  from: readonly PicturePoint[],
+  least: number,
+  onPaper: (point: PicturePoint) => boolean
+): number | null {
+  const clear = from.find((point) => clearOfTheModel(point, onPaper));
+  return clear ? Math.max(least, distance(clear, from[0]!)) : null;
+}
+
+/** Whether a point lies inside the paper the picture draws: on it, the paper going on all round it to {@link ON_THE_OUTLINE}. */
+function insideThePaper(at: PicturePoint, onPaper: (point: PicturePoint) => boolean): boolean {
+  return onPaper(at) && roundAbout(at, ON_THE_OUTLINE).every(onPaper);
 }
 
 /**
@@ -2171,11 +2318,13 @@ interface Laid {
   flap: readonly (readonly PicturePoint[])[] | null;
   /** What a U's head may tuck under (`StepFoldArrow.under`, rule 4). */
   under: readonly (readonly PicturePoint[])[] | null;
-  /** For a reverse fold's sweep, its bend and its points over the paper on side +1 and on side −1 ({@link sweepOn}). */
+  /** For a reverse fold's arc, its bend on side +1 and on side −1 (rule 8, {@link reverseBend}). */
+  bends: readonly [number, number] | null;
+  /** For a reverse fold's sweep, its points over the paper on side +1 and on side −1 ({@link sweepOn}). */
   sweeps: readonly [Sweep, Sweep] | null;
   /** For a tip loop drawn as a plain arc (rule 5), that arc, its ends set in. */
   plainTip: KnownDiagramAnnotation | null;
-  /** For a plain arc whose tail is set in — such a tip's, and a reverse fold's sweep's too — the way it is set in (rule 1). */
+  /** For a plain arc whose tail is set in — such a tip's, and an outside reverse fold's sweep's too — the way it is set in (rule 1). */
   way: TailWay | null;
   /** Whether it keeps the side it was laid with, chosen by no other rule: such a plain arc, on its loop's side. */
   kept: boolean;
@@ -2183,9 +2332,9 @@ interface Laid {
   creased: readonly [PicturePoint, PicturePoint] | null;
 }
 
-/** A sweep's bend on `side`, or null for an arrow that does not sweep. */
-function sweepBend(arrow: Laid, side: Side): number | null {
-  return arrow.sweeps ? arrow.sweeps[side === 1 ? 0 : 1].bend : null;
+/** A reverse fold's arc's bend on `side` (rule 8), or null for any other arrow. */
+function reverseBendOn(arrow: Laid, side: Side): number | null {
+  return arrow.bends ? arrow.bends[side === 1 ? 0 : 1] : null;
 }
 
 /**
@@ -2283,7 +2432,7 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
     points: arrowCurve(
       from,
       to,
-      sweepBend(arrow, side) ?? bend ?? ARROW_BEND,
+      reverseBendOn(arrow, side) ?? bend ?? ARROW_BEND,
       arrow.look === 'hook',
       side
     ),
@@ -2329,7 +2478,7 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
   }
   const bowed = {
     ...mark,
-    bend: side * (sweepBend(arrow, side) ?? (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND)),
+    bend: side * (reverseBendOn(arrow, side) ?? (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND)),
   };
   // A fold-and-unfold arrow's loop is a small round cap over its tip, then on beside the flap to where it lands —
   // the tip loop's curl and body — so its return can come back up beside it (rule 1).
@@ -2364,20 +2513,12 @@ export function laidFoldArrows(
     const mark = marks[arrow.index];
     if (!mark || !LAID_KINDS.has(mark.kind)) return [];
     const keepsDrawn = arrow.keptDrawn === true;
-    // A reverse fold's sweep: an arc from the tip, never hooked, its ends set in from the corners as a plain arc's
-    // are, and bent a little more where that clears the model; its tail goes on in last, as a plain arc's does.
+    // A reverse fold's sweep: an arc from the tip, never hooked, bent a little more where that clears the model; an
+    // outside reverse fold's tail goes on in last, as a plain arc's does, an inside one's stays on its tip.
     if (arrow.sweep) {
-      const { set: drawn, way } = setInOnItsWay(
-        mark,
-        arrow.tail,
-        circles,
-        picture.onPaper,
-        keepsDrawn
-      );
-      const sweeps = [
-        sweepOn(mark, drawn, 1, picture.onPaper),
-        sweepOn(mark, drawn, -1, picture.onPaper),
-      ] as const;
+      const { set: drawn, way } = sweptEnds(mark, arrow, circles, picture.onPaper, keepsDrawn);
+      const start = arrow.reverse === 'inside' ? 'tip' : 'set-in';
+      const clearing = clearingBends(mark, drawn, picture.onPaper, start);
       return [
         {
           index: arrow.index,
@@ -2388,7 +2529,11 @@ export function laidFoldArrows(
           onTip: null,
           flap: null,
           under: null,
-          sweeps,
+          bends: bendsOf(clearing),
+          sweeps: [
+            sweepOn(mark, 1, clearing[0] !== null, picture.onPaper),
+            sweepOn(mark, -1, clearing[1] !== null, picture.onPaper),
+          ],
           plainTip: null,
           way,
           kept: false,
@@ -2437,6 +2582,8 @@ export function laidFoldArrows(
             keepsDrawn
           )
         : null;
+    // A reverse fold's arc from the engine's grip keeps its own bend too (rule 8): the least that clears the model.
+    const reverse = arrow.reverse !== undefined && look === 'arc';
     return [
       {
         index: arrow.index,
@@ -2447,6 +2594,7 @@ export function laidFoldArrows(
         onTip,
         flap: arrow.tail?.on === 'corner' ? arrow.tail.flap : null,
         under: arrow.under ?? null,
+        bends: reverse ? bendsOf(clearingBends(mark, drawn, picture.onPaper, 'grip')) : null,
         sweeps: null,
         plainTip: plain?.set ?? null,
         way: way ?? plain?.way ?? null,
@@ -2476,7 +2624,7 @@ export function laidFoldArrows(
     // a reverse fold's, which its bend keeps off the model: slid off a line its ends lie near, it would cross it.
     const plainArc =
       arrow.look === 'arc' &&
-      !arrow.sweeps &&
+      !arrow.bends &&
       mark.kind !== 'fold-unfold-arrow' &&
       !circled(mark.from) &&
       !circled(mark.to);
@@ -2670,11 +2818,13 @@ function shapeTerms(arrow: Laid, side: Side, picture: StepArrowPicture): ShapeTe
     return { loop: 0, inSight: 0, creased: 0, paper: 0, down: 0, kept };
   }
   const { from, to, bend } = arrow.mark;
+  const own = bend ?? ARROW_BEND;
   return ownTerms(
     {
       from,
       to,
-      bend: bend ?? ARROW_BEND,
+      // A reverse fold's arc as it is drawn on that side, with its own bend there (rule 8).
+      bend: hookSideOf(own) * (reverseBendOn(arrow, side) ?? Math.abs(own)),
       hook: arrow.look === 'hook',
       ...(arrow.flap ? { flap: arrow.flap } : {}),
       ...(arrow.creased ? { creased: arrow.creased } : {}),
@@ -3645,7 +3795,7 @@ function edgeArcs(
   links: SideLinks,
   slid: ReadonlySet<number>
 ): { arcs: EdgeArc[]; joined: [number, number][] } {
-  const plain = ks.filter((k) => laid[k]!.look === 'arc' && !laid[k]!.sweeps);
+  const plain = ks.filter((k) => laid[k]!.look === 'arc' && !laid[k]!.bends);
   const place = new Map(plain.map((k, n) => [k, n]));
   const joined = links.mirrors.flatMap(([i, j]): [number, number][] => {
     const [p, q] = [place.get(i), place.get(j)];
