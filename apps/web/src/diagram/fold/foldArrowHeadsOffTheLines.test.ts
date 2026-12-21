@@ -1,0 +1,546 @@
+import { describe, expect, it } from 'vitest';
+
+import { DIAGRAM_ARROWHEAD_INK } from '../../lib/stepDiagram/diagramInk';
+import {
+  arrowheadReach,
+  createOverlayProjector,
+  foldArrowDrawn,
+  oneWayArrowDrawn,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
+import { ARROW_BEND, arrowApex, type PicturePoint } from '../annotate/annotationModel';
+import { compiledAnnotation } from '../annotate/annotationPrimitives';
+import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
+import type { DiagramAnnotationKind, KnownDiagramAnnotation } from '../document/diagramDocument';
+import {
+  clearedReturns,
+  laidFoldArrows,
+  type PictureLine,
+  type StepArrowPicture,
+  type StepUnfold,
+} from './foldArrowLooks';
+
+/**
+ * Rules 11 and 12 of the fold arrows' looks, measured on the heads a page
+ * draws: every head kept off the picture's lines on the 50 mm frame and on a
+ * 30 mm page; a fold-and-unfold arrow's return head moved with its whole
+ * arrow, its shape kept; a mirrored pair, and a turn, moved as one.
+ */
+
+const mm = mmInPictureUnits;
+/** A small page's print of the picture, as a share of the 50 mm frame: 30 mm. */
+const SMALL = 0.6;
+/** How clear a head keeps of a line: 1.5 mm on the frame; 0.5 mm as a 30 mm page prints it. */
+const FRAME_CLEAR = mm(1.5);
+const SMALL_CLEAR = mm(0.5 / SMALL);
+/** A head as the frame draws it, tip to barbs, in picture units. */
+const HEAD = DIAGRAM_ARROWHEAD_INK.length * INK_UNITS;
+/** How much nearer a line a page's head may come besides, the rules reading its arc off points along it. */
+const DRAWN = mm(0.02);
+
+let ids = 0;
+function mark(
+  kind: DiagramAnnotationKind,
+  from: PicturePoint,
+  to: PicturePoint,
+  rest: Partial<KnownDiagramAnnotation> = {}
+): KnownDiagramAnnotation {
+  return { id: `annotation-${(ids += 1)}`, kind, from, to, ...rest };
+}
+
+/** An arrow as the step lays it: its head kept its size however short it is. */
+const arrow = (kind: DiagramAnnotationKind, from: PicturePoint, to: PicturePoint, bend: number) =>
+  mark(kind, from, to, { bend, constantHead: true });
+
+const line = (a: PicturePoint, b: PicturePoint, edge = false): PictureLine => ({ a, b, edge });
+
+/** The unit square's outline. */
+const SQUARE_EDGES = [
+  line([0, 0], [1, 0], true),
+  line([1, 0], [1, 1], true),
+  line([1, 1], [0, 1], true),
+  line([0, 1], [0, 0], true),
+];
+
+const onSquare = ([u, v]: PicturePoint) => u >= 0 && u <= 1 && v >= 0 && v <= 1;
+
+/** A picture of the unit square's paper, the page showing `lines`. */
+const pictureOf = (
+  lines: readonly PictureLine[],
+  onPaper: (point: PicturePoint) => boolean = onSquare
+): StepArrowPicture => ({
+  frame: { width: 1, height: 1 },
+  onPaper,
+  front: true,
+  paperArea: 1,
+  lines,
+});
+
+const distance = (a: PicturePoint, b: PicturePoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const minus = (a: PicturePoint, b: PicturePoint): PicturePoint => [a[0] - b[0], a[1] - b[1]];
+
+function toSegment(p: PicturePoint, a: PicturePoint, b: PicturePoint): number {
+  const [dx, dy] = minus(b, a);
+  const length = dx * dx + dy * dy;
+  const t =
+    length > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length)) : 0;
+  return distance(p, [a[0] + t * dx, a[1] + t * dy]);
+}
+
+const cross = (o: PicturePoint, a: PicturePoint, b: PicturePoint) =>
+  (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+
+/** Whether segments pq and ab cross or touch. */
+const meet = (p: PicturePoint, q: PicturePoint, a: PicturePoint, b: PicturePoint) =>
+  cross(p, q, a) * cross(p, q, b) <= 0 && cross(a, b, p) * cross(a, b, q) <= 0;
+
+/** How far a head's outline is from a line: 0 where they meet. */
+function gap(head: readonly PicturePoint[], { a, b }: PictureLine): number {
+  const sides = head.map((p, k) => [p, head[(k + 1) % head.length]!] as const);
+  if (sides.some(([p, q]) => meet(p, q, a, b))) return 0;
+  return Math.min(
+    ...head.map((p) => toSegment(p, a, b)),
+    ...sides.flatMap(([p, q]) => [toSegment(a, p, q), toSegment(b, p, q)])
+  );
+}
+
+/**
+ * The head a page printing the picture at `print` of the frame draws on an
+ * arrow — a one-way arrow's, or a fold-and-unfold arrow's on its return — as
+ * its tip and barbs, in picture units; and how much nearer a line it may come
+ * than the head the rules measure (`off`). The rules lay a head's tip on the
+ * end of the arc it ends; a page lays the head along the arc's way at its
+ * notch, its tip out from that end by about its reach squared over twice the
+ * arc's radius.
+ */
+function drawnHead(
+  each: KnownDiagramAnnotation,
+  print = 1
+): { corners: PicturePoint[]; off: number } {
+  const compiled = compiledAnnotation(each);
+  if (compiled?.kind !== 'mark') throw new Error(`draws no mark: ${each.kind}`);
+  const project = createOverlayProjector(
+    { origin: [0, 0], ex: [1, 0], ey: [0, -1] },
+    INK_UNITS / print
+  );
+  const { primitive } = compiled;
+  const drawn =
+    primitive.kind === 'fold-arrow'
+      ? foldArrowDrawn(primitive.out, project, [], primitive.constantHead === true)
+      : primitive.kind === 'one-way-arrow'
+        ? oneWayArrowDrawn(primitive.out, project, [], primitive.constantHead === true)
+        : null;
+  if (!drawn) throw new Error(`draws no plain arc: ${each.kind}`);
+  const arc = 'back' in drawn ? drawn.back : drawn.shaft;
+  const reach = arrowheadReach(HEAD / print);
+  const corners = [drawn.head.tip, ...drawn.head.barbs].map(({ x, y }): PicturePoint => [x, y]);
+  return { corners, off: (arc ? (reach * reach) / (2 * Math.abs(arc.radius)) : 0) + DRAWN };
+}
+
+/**
+ * Points along the whole return the frame draws on a fold-and-unfold arrow,
+ * from its turn to beside its tail, in picture units: the drawing's arc is
+ * the picture's, y up.
+ */
+function returnPoints(each: KnownDiagramAnnotation, count = 40): PicturePoint[] {
+  const compiled = compiledAnnotation(each);
+  if (compiled?.kind !== 'mark' || compiled.primitive.kind !== 'fold-arrow') {
+    throw new Error(`draws no return: ${each.kind}`);
+  }
+  const project = createOverlayProjector({ origin: [0, 0], ex: [1, 0], ey: [0, -1] }, INK_UNITS);
+  const { out, constantHead } = compiled.primitive;
+  const drawn = foldArrowDrawn(out, project, [], constantHead === true);
+  if (!drawn) throw new Error('draws no return');
+  const { center, radius, from, to, ccw } = drawn.wholeBack;
+  const whole = 2 * Math.PI;
+  const sweep = ((((ccw ? to - from : from - to) % whole) + whole) % whole) * (ccw ? 1 : -1);
+  return Array.from({ length: count + 1 }, (_, k): PicturePoint => {
+    const angle = from + (sweep * k) / count;
+    return [center[0] + radius * Math.cos(angle), -(center[1] + radius * Math.sin(angle))];
+  });
+}
+
+/** How near the head a page printing at `print` draws comes to `lines`. */
+const nearest = (each: KnownDiagramAnnotation, lines: readonly PictureLine[], print = 1) =>
+  Math.min(...lines.map((one) => gap(drawnHead(each, print).corners, one)));
+
+/** That an arrow's head keeps clear of `lines` on the frame and on a 30 mm page, as near as a page draws the rules' head. */
+function expectClear(each: KnownDiagramAnnotation, lines: readonly PictureLine[]) {
+  for (const [print, clear] of [
+    [1, FRAME_CLEAR],
+    [SMALL, SMALL_CLEAR],
+  ] as const) {
+    expect(nearest(each, lines, print)).toBeGreaterThanOrEqual(clear - drawnHead(each, print).off);
+  }
+}
+
+/** A step's fold-and-unfold arrow as rule 12 is given it: its fold's line, and the line its turn lands on. */
+const unfoldOf = (
+  each: KnownDiagramAnnotation,
+  foldLine: readonly [PicturePoint, PicturePoint],
+  lands: readonly [PicturePoint, PicturePoint] | null = null
+): StepUnfold => ({ id: each.id, line: foldLine, lands });
+
+/** A quarter turn about the square's middle. */
+const quarter = ([u, v]: PicturePoint): PicturePoint => [1 - v, u];
+
+describe('a fold-and-unfold arrow’s return head kept off the lines (rule 12)', () => {
+  // Across the square's middle, bowing down: its return comes back below it, its head beside its tail, 1 mm under a
+  // crease that runs across the square there. Its turn lands 1.5 mm short of a crease it lands on.
+  const crease = line([0, 0.65], [1, 0.65]);
+  const lines = [...SQUARE_EDGES, crease];
+  const lands: [PicturePoint, PicturePoint] = [
+    [0.73, 0.4],
+    [0.73, 0.8],
+  ];
+  const across = () => arrow('fold-unfold-arrow', [0.3, 0.6], [0.7, 0.6], -ARROW_BEND);
+  const foldLine: [PicturePoint, PicturePoint] = [
+    [0.5, 0],
+    [0.5, 1],
+  ];
+
+  it('slides the whole arrow along its fold line, its bow and its turn kept, until its head is clear', () => {
+    const laid = across();
+    expect(nearest(laid, [crease])).toBeLessThan(FRAME_CLEAR);
+    const [moved] = clearedReturns([laid], [unfoldOf(laid, foldLine, lands)], pictureOf(lines));
+    expectClear(moved!, lines);
+    // Slid along its fold line, toward its bow, no farther than 4 mm: tail and turn alike.
+    const by = minus(moved!.from, laid.from);
+    expect(minus(moved!.to, laid.to)).toEqual(by);
+    expect(Math.abs(by[0])).toBeLessThan(1e-12);
+    expect(by[1]).toBeGreaterThan(0);
+    expect(by[1]).toBeLessThanOrEqual(mm(4) + 1e-12);
+    // Its bow and its turn's 1.5 mm short of the crease it lands on, as they were.
+    expect(moved!.bend).toBe(laid.bend);
+    expect(lands[0][0] - moved!.to[0]).toBeCloseTo(lands[0][0] - laid.to[0], 12);
+  });
+
+  it('never slides an arrow to lay its arc along a line, as rule 9 moves none', () => {
+    const laid = across();
+    const unfolds = [unfoldOf(laid, foldLine, lands)];
+    // A crease just under the return's head: the least slide that clears it goes toward the bow, by over 1.5 mm.
+    const near = [...SQUARE_EDGES, line([0, 0.67], [1, 0.67])];
+    const [slid] = clearedReturns([laid], unfolds, pictureOf(near));
+    const bottom = (each: KnownDiagramAnnotation) => arrowApex(each.from, each.to, each.bend!)[1];
+    expect(bottom(slid!) - bottom(laid)).toBeGreaterThan(mm(1.5));
+    // A crease where that slide would lay the bottom of the arc, well clear of its head.
+    const under = line([0.42, bottom(slid!)], [0.58, bottom(slid!)]);
+    const [kept] = clearedReturns([laid], unfolds, pictureOf([...near, under]));
+    expect(kept).not.toEqual(slid);
+    expect(Math.abs(bottom(kept!) - under.a[1])).toBeGreaterThan(mm(1));
+  });
+
+  it('never slides an arrow to lay its return along a line', () => {
+    const laid = across();
+    const unfolds = [unfoldOf(laid, foldLine, lands)];
+    const near = [...SQUARE_EDGES, line([0, 0.67], [1, 0.67])];
+    const [slid] = clearedReturns([laid], unfolds, pictureOf(near));
+    // A crease on the chord of a stretch of that slide's return, some 6 mm of it: within half a millimetre of it
+    // there, and over a millimetre from the return where it was laid.
+    const stretch = (each: KnownDiagramAnnotation) => returnPoints(each).slice(14, 27);
+    const off = (points: readonly PicturePoint[], { a, b }: PictureLine) =>
+      points.map((p) => toSegment(p, a, b));
+    const slidStretch = stretch(slid!);
+    const over = line(slidStretch[0]!, slidStretch[slidStretch.length - 1]!);
+    expect(Math.max(...off(slidStretch, over))).toBeLessThan(mm(0.5));
+    expect(Math.min(...off(returnPoints(laid), over))).toBeGreaterThan(mm(1));
+    const [kept] = clearedReturns([laid], unfolds, pictureOf([...near, over]));
+    expect(kept).not.toEqual(slid);
+    expect(Math.max(...off(stretch(kept!), over))).toBeGreaterThan(mm(1));
+  });
+
+  it('never moves an arrow to bring its return head within 1 mm of another arrow', () => {
+    const laid = across();
+    const unfolds = [unfoldOf(laid, foldLine, lands)];
+    const [slid] = clearedReturns([laid], unfolds, pictureOf(lines));
+    // Another arrow, straight, 0.6 mm under the head where the least move takes it: 1.6 mm under it as laid.
+    const under = Math.max(...drawnHead(slid!).corners.map(([, v]) => v)) + mm(0.6);
+    const other = mark('valley-arrow', [0.2, under], [0.45, under], { bend: 0 });
+    const shaft = line(other.from, other.to);
+    const off = (each: KnownDiagramAnnotation) => gap(drawnHead(each).corners, shaft);
+    expect(off(slid!)).toBeLessThan(mm(1));
+    expect(off(laid)).toBeGreaterThan(mm(1));
+    const [kept] = clearedReturns([laid, other], unfolds, pictureOf(lines));
+    expect(kept).not.toEqual(slid);
+    expect(off(kept!)).toBeGreaterThan(mm(1));
+  });
+
+  it('leaves an arrow the frame finds clear, though a 30 mm page would draw its head over a crease', () => {
+    const laid = across();
+    const unfolds = [unfoldOf(laid, foldLine, lands)];
+    const under = (y: number) => [...SQUARE_EDGES, line([0, y], [1, y])];
+    // A crease 2.4 mm under the head as the frame draws it, under the head a 30 mm page draws: it stays.
+    expect(nearest(laid, under(0.76))).toBeGreaterThan(FRAME_CLEAR);
+    expect(nearest(laid, under(0.76), SMALL)).toBeLessThan(SMALL_CLEAR);
+    expect(clearedReturns([laid], unfolds, pictureOf(under(0.76)))).toEqual([laid]);
+    // The same crease nearer, where the frame finds the head on it: it moves.
+    expect(nearest(laid, under(0.72))).toBeLessThan(FRAME_CLEAR);
+    expect(clearedReturns([laid], unfolds, pictureOf(under(0.72)))).not.toEqual([laid]);
+  });
+
+  it('leaves an arrow as it is where any move that clears it would leave it too short to draw', () => {
+    const laid = across();
+    const [kept] = clearedReturns(
+      [laid],
+      [unfoldOf(laid, foldLine, lands)],
+      pictureOf(lines),
+      [],
+      () => false
+    );
+    expect(kept).toEqual(laid);
+  });
+
+  it('moves a mirrored pair as mirror images, though only one of them is near a line', () => {
+    // Mirrored across the square's middle; the crease is under the left one alone.
+    const left = arrow('fold-unfold-arrow', [0.1, 0.6], [0.4, 0.6], -ARROW_BEND);
+    const right = arrow('fold-unfold-arrow', [0.9, 0.6], [0.6, 0.6], ARROW_BEND);
+    const halfCrease = line([0, 0.65], [0.45, 0.65]);
+    const pairLines = [...SQUARE_EDGES, halfCrease];
+    expect(nearest(left, [halfCrease])).toBeLessThan(FRAME_CLEAR);
+    expect(nearest(right, pairLines)).toBeGreaterThanOrEqual(FRAME_CLEAR);
+    const [a, b] = clearedReturns(
+      [left, right],
+      [
+        unfoldOf(left, [
+          [0.25, 0],
+          [0.25, 1],
+        ]),
+        unfoldOf(right, [
+          [0.75, 0],
+          [0.75, 1],
+        ]),
+      ],
+      pictureOf(pairLines),
+      [[left.id, right.id]]
+    );
+    expectClear(a!, pairLines);
+    expectClear(b!, pairLines);
+    const mirror = ([u, v]: PicturePoint): PicturePoint => [1 - u, v];
+    expect(distance(a!.from, left.from)).toBeGreaterThan(0);
+    expect(distance(mirror(a!.from), b!.from)).toBeLessThan(1e-12);
+    expect(distance(mirror(a!.to), b!.to)).toBeLessThan(1e-12);
+    expect(b!.bend).toBe(-a!.bend!);
+  });
+
+  it('moves a turn of four as one, each its own way, so they stay turned copies', () => {
+    // A pinwheel of four, each from 1 mm inside an edge; only the left edge is a line, by the first one's head.
+    const first = arrow('fold-unfold-arrow', [0.02, 0.3], [0.42, 0.3], ARROW_BEND);
+    const firstFold: [PicturePoint, PicturePoint] = [
+      [0.22, 0],
+      [0.22, 1],
+    ];
+    const turns = [first];
+    const folds = [firstFold];
+    for (let k = 1; k < 4; k += 1) {
+      const last = turns[k - 1]!;
+      turns.push(arrow('fold-unfold-arrow', quarter(last.from), quarter(last.to), ARROW_BEND));
+      const [a, b] = folds[k - 1]!;
+      folds.push([quarter(a), quarter(b)]);
+    }
+    const left = [SQUARE_EDGES[3]!];
+    expect(nearest(first, left)).toBeLessThan(FRAME_CLEAR);
+    const moved = clearedReturns(
+      turns,
+      turns.map((each, k) => unfoldOf(each, folds[k]!)),
+      pictureOf(left)
+    );
+    expectClear(moved[0]!, left);
+    // Each tail on in along its arrow by the same, toward a head that stays.
+    const by = distance(moved[0]!.from, first.from);
+    expect(by).toBeGreaterThan(0);
+    for (const [k, each] of moved.entries()) {
+      expect(each.to).toEqual(turns[k]!.to);
+      expect(distance(each.from, turns[k]!.from)).toBeCloseTo(by, 12);
+      if (k > 0) {
+        expect(distance(quarter(moved[k - 1]!.from), each.from)).toBeLessThan(1e-12);
+        expect(distance(quarter(moved[k - 1]!.to), each.to)).toBeLessThan(1e-12);
+      }
+    }
+  });
+
+  it('turns a return that runs along an edge to the arrow’s other side', () => {
+    // Down beside the left edge, bowing toward it: its return runs along the edge, 1 mm outside it.
+    const beside = arrow('fold-unfold-arrow', [0.1, 0.3], [0.1, 0.7], -ARROW_BEND);
+    const [turned] = clearedReturns(
+      [beside],
+      [
+        unfoldOf(beside, [
+          [0, 0.5],
+          [1, 0.5],
+        ]),
+      ],
+      pictureOf(SQUARE_EDGES)
+    );
+    expect(turned!.bend).toBe(ARROW_BEND);
+    expect(turned!.from).toEqual(beside.from);
+    expect(turned!.to).toEqual(beside.to);
+    expectClear(turned!, SQUARE_EDGES);
+  });
+});
+
+describe('a fold-and-unfold arrow laid on the side its return’s head keeps clear (rule 2)', () => {
+  // A mirrored pair folding up across y = 0.7, tails 13.7 mm apart. Bowed in, their returns end toward each other:
+  // 3.6 mm apart as the frame draws them, on each other as a 30 mm page does.
+  const fold = mark('valley-line', [0, 0.7], [1, 0.7]);
+  const pair = (inward: boolean) => {
+    const out = inward ? -ARROW_BEND : ARROW_BEND;
+    return [
+      arrow('fold-unfold-arrow', [0.363, 0.8], [0.363, 0.6], out),
+      arrow('fold-unfold-arrow', [0.637, 0.8], [0.637, 0.6], -out),
+    ] as const;
+  };
+  const headsOverlap = (a: KnownDiagramAnnotation, b: KnownDiagramAnnotation, print: number) => {
+    const xs = (each: KnownDiagramAnnotation) => drawnHead(each, print).corners.map(([u]) => u);
+    return Math.max(...xs(a)) >= Math.min(...xs(b));
+  };
+  const laidPair = (inward: boolean, lines: readonly PictureLine[]) => {
+    const [left, right] = pair(inward);
+    const [, a, b] = laidFoldArrows(
+      [fold, left, right],
+      [{ index: 1 }, { index: 2 }],
+      pictureOf(lines)
+    );
+    return [a!, b!] as const;
+  };
+
+  it('never turns a pair to bow in where their return heads would meet on a small page', () => {
+    const [inLeft, inRight] = pair(true);
+    expect(headsOverlap(inLeft, inRight, 1)).toBe(false);
+    expect(headsOverlap(inLeft, inRight, SMALL)).toBe(true);
+    // Creases through the heads as laid, bowed out: bowed in, their heads would be clear on the frame.
+    const creases = [line([0.28, 0.65], [0.28, 0.85]), line([0.72, 0.65], [0.72, 0.85])];
+    const [outLeft] = pair(false);
+    expect(nearest(outLeft, creases)).toBeLessThan(FRAME_CLEAR);
+    expect(nearest(inLeft, creases)).toBeGreaterThanOrEqual(FRAME_CLEAR);
+    const [a, b] = laidPair(false, [...SQUARE_EDGES, ...creases]);
+    expect(a.bend).toBe(ARROW_BEND);
+    expect(b.bend).toBe(-ARROW_BEND);
+  });
+
+  it('leaves a pair laid bowing in where their return heads meet on a small page', () => {
+    const [a, b] = laidPair(true, SQUARE_EDGES);
+    expect(a.bend).toBe(-ARROW_BEND);
+    expect(b.bend).toBe(ARROW_BEND);
+  });
+
+  it('bows away from the edge its return would end on, where an arrow running sideways bows down', () => {
+    // 3.5 mm over the bottom edge: bowed down, its return would come back onto that edge.
+    const down = mark('valley-line', [0.5, 0], [0.5, 1]);
+    const low = arrow('fold-unfold-arrow', [0.3, 0.93], [0.7, 0.93], -ARROW_BEND);
+    const [, laid] = laidFoldArrows([down, low], [{ index: 1 }], pictureOf(SQUARE_EDGES));
+    expect(arrowApex(laid!.from, laid!.to, laid!.bend!)[1]).toBeLessThan(0.93);
+  });
+});
+
+describe('a head kept off the lines (rule 11)', () => {
+  /** A valley arrow across a fold line at x = `foldAt`, laid alone with the step's fold line on the square. */
+  const laidAcross = (
+    from: PicturePoint,
+    to: PicturePoint,
+    foldAt: number,
+    lines: readonly PictureLine[],
+    onPaper?: (point: PicturePoint) => boolean
+  ) => {
+    const fold = mark('valley-line', [foldAt, 0], [foldAt, 1]);
+    const valley = arrow('valley-arrow', from, to, -ARROW_BEND);
+    const [, laid] = laidFoldArrows([fold, valley], [{ index: 1 }], pictureOf(lines, onPaper));
+    return { valley, laid: laid! };
+  };
+
+  it('moves a head 0.5 mm short of a crease back until it is clear on a small page too', () => {
+    const crease = line([0.61, 0], [0.61, 1]);
+    const lines = [...SQUARE_EDGES, crease];
+    const { valley, laid } = laidAcross([0.2, 0.5], [0.6, 0.5], 0.4, lines);
+    expect(nearest(valley, [crease])).toBeLessThan(FRAME_CLEAR);
+    expectClear(laid, lines);
+    // Not across the crease, and no farther than 2.5 mm as the small page prints it.
+    expect(laid.to[0]).toBeLessThan(0.61);
+    expect(distance(laid.to, valley.to)).toBeLessThanOrEqual(mm(2.5) / SMALL + 1e-12);
+  });
+
+  it('leaves a head the frame finds clear, though a small page would draw it over a crease', () => {
+    const valley = arrow('valley-arrow', [0.2, 0.5], [0.6, 0.5], -ARROW_BEND);
+    // A crease across the shaft, 1.6 mm behind the head as the frame draws it.
+    const behind = Math.min(...drawnHead(valley).corners.map(([u]) => u)) - mm(1.6);
+    const crease = line([behind, 0], [behind, 1]);
+    expect(nearest(valley, [crease], SMALL)).toBeLessThan(SMALL_CLEAR);
+    const { laid } = laidAcross(valley.from, valley.to, 0.4, [...SQUARE_EDGES, crease]);
+    expect(laid.to).toEqual(valley.to);
+  });
+
+  it('never moves a head onto its own fold line: one that would have to stays', () => {
+    // A flap's edge 0.5 mm past the head: clearing it takes the head back by 1 mm.
+    const flapEdge = line([0.51, 0], [0.51, 1], true);
+    const lines = [...SQUARE_EDGES, flapEdge];
+    // With its fold line well behind it, the head goes back off the edge.
+    const far = laidAcross([0.3, 0.5], [0.5, 0.5], 0.35, lines);
+    expect(nearest(far.valley, [flapEdge])).toBeLessThan(FRAME_CLEAR);
+    expectClear(far.laid, lines);
+    // With its fold line just behind its barbs, going back would lay it on that line, where it would read as stopping
+    // at the fold: it stays.
+    const near = laidAcross([0.3, 0.5], [0.5, 0.5], 0.43, lines);
+    expect(near.laid.to).toEqual(near.valley.to);
+  });
+
+  it('leaves out an arrow whose head has no room but on its own fold line', () => {
+    // A narrow strip, between creases 3.2 mm either side, folded up: a layer's edge lies 0.4 mm past the head, and
+    // the strip's fold line just behind its barbs.
+    const layerEdge = line([0, 0.68], [1, 0.68], true);
+    const sides = [line([0.436, 0], [0.436, 1]), line([0.564, 0], [0.564, 1])];
+    const lines = [...SQUARE_EDGES, layerEdge, ...sides];
+    const fold = mark('valley-line', [0, 0.755], [1, 0.755]);
+    const valley = arrow('valley-arrow', [0.5, 0.78], [0.5, 0.688], -ARROW_BEND);
+    const longEnough = (each: KnownDiagramAnnotation) => distance(each.from, each.to) >= mm(4.22);
+    const laid = (drawable: (each: KnownDiagramAnnotation) => boolean) =>
+      laidFoldArrows([fold, valley], [{ index: 1 }], pictureOf(lines), [], drawable)[1]!;
+    expect(nearest(valley, [layerEdge])).toBeLessThan(FRAME_CLEAR);
+    // An arrow still long enough to draw wherever its head went stays: on its fold line it would read as stopping there.
+    expect(laid(() => true).to).toEqual(valley.to);
+    // This one, back off the edge onto its fold line, is too short to draw: it is left out, its line saying the fold.
+    const moved = laid(longEnough);
+    expect(longEnough(valley)).toBe(true);
+    expect(longEnough(moved)).toBe(false);
+    expect(nearest(moved, [layerEdge])).toBeGreaterThanOrEqual(FRAME_CLEAR - drawnHead(moved).off);
+  });
+
+  it('takes a head off the paper toward an arrow that comes from off it, to stop short outside', () => {
+    // The paper is the middle of the frame; the arrow comes down from above it to land 1 mm inside its top edge.
+    const inside = ([u, v]: PicturePoint) => u >= 0.2 && u <= 0.8 && v >= 0.2 && v <= 0.8;
+    const edges = [
+      line([0.2, 0.2], [0.8, 0.2], true),
+      line([0.8, 0.2], [0.8, 0.8], true),
+      line([0.8, 0.8], [0.2, 0.8], true),
+      line([0.2, 0.8], [0.2, 0.2], true),
+    ];
+    const fold = mark('valley-line', [0, 0.5], [1, 0.5]);
+    const valley = arrow('valley-arrow', [0.5, 0.05], [0.5, 0.22], -ARROW_BEND);
+    expect(nearest(valley, edges)).toBe(0);
+    const [, laid] = laidFoldArrows([fold, valley], [{ index: 1 }], pictureOf(edges, inside));
+    expect(inside(laid!.to)).toBe(false);
+    expect(laid!.to[1]).toBeLessThan(0.2);
+    expectClear(laid!, edges);
+  });
+
+  it('moves a turn’s heads as one, each turned with its copy', () => {
+    // A pinwheel of four; a crease 0.5 mm past the first one's head alone.
+    const first = arrow('valley-arrow', [0.3, 0.2], [0.7, 0.2], -ARROW_BEND);
+    const turns = [first];
+    for (let k = 1; k < 4; k += 1) {
+      const last = turns[k - 1]!;
+      turns.push(arrow('valley-arrow', quarter(last.from), quarter(last.to), -ARROW_BEND));
+    }
+    const crease = line([0.71, 0.05], [0.71, 0.35]);
+    const lines = [...SQUARE_EDGES, crease];
+    const laid = laidFoldArrows(
+      turns,
+      turns.map((_, index) => ({ index })),
+      pictureOf(lines)
+    );
+    expect(nearest(first, [crease])).toBeLessThan(FRAME_CLEAR);
+    expectClear(laid[0]!, lines);
+    for (let k = 1; k < 4; k += 1) {
+      expect(distance(quarter(laid[k - 1]!.to), laid[k]!.to)).toBeLessThan(1e-9);
+      expect(distance(quarter(laid[k - 1]!.from), laid[k]!.from)).toBeLessThan(1e-9);
+    }
+    expect(distance(laid[0]!.to, first.to)).toBeGreaterThan(0);
+  });
+});

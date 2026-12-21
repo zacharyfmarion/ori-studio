@@ -59,6 +59,22 @@ const apart = (a: Pair, b: Pair) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const minus = (a: Pair, b: Pair): Pair => [a[0] - b[0], a[1] - b[1]];
 const dot = (a: Pair, b: Pair) => a[0] * b[0] + a[1] * b[1];
 
+/**
+ * That a fold-and-unfold arrow's tail, set in at `setIn`, went on in along
+ * the arrow, toward its head, as its return's head keeps clear of the lines
+ * beside it: by whole 0.25 mm steps, 4 mm at most.
+ */
+function expectWentOnIn(arrow: { from: Pair; to: Pair }, setIn: Pair) {
+  const chord = minus(arrow.to, setIn);
+  const length = Math.hypot(...chord);
+  const went = minus(arrow.from, setIn);
+  const along = dot(went, chord) / length;
+  expect(Math.abs(went[0] * chord[1] - went[1] * chord[0]) / length).toBeLessThan(1e-9);
+  expect(along).toBeGreaterThan(0);
+  expect(along).toBeLessThanOrEqual(mm(4) + 1e-9);
+  expect(Math.abs(along / mm(0.25) - Math.round(along / mm(0.25)))).toBeLessThan(1e-6);
+}
+
 /** A valley precrease along the line through `through`, the paper at `moving` folding and unfolding. */
 const precrease = (through: readonly [Pair, Pair], moving: Pair): FoldOp => ({
   kind: 'precrease',
@@ -219,9 +235,10 @@ describe.skipIf(!available)('fold-and-unfold arrows, from the real engine', () =
       folded(calls, middle.state, precrease(CORNER_ONTO_THE_MIDDLE_LINE, [0.95, 0.05])),
     ]);
     expect(arrow!.hook).toBeUndefined();
-    // A plain arc, running more than 10° off the middle of the corner's angle: its tail set in 3 mm along that middle.
+    // A plain arc, running more than 10° off the middle of the corner's angle: its tail set in 3 mm along that middle,
+    // then on in along the arrow, where its return's head, beside the tail, would lie on the corner's edges.
     const setIn = SET_IN * Math.SQRT1_2;
-    expect(apart(arrow!.from, onSquare(1 - setIn, setIn))).toBeLessThan(1e-6);
+    expectWentOnIn(arrow!, onSquare(1 - setIn, setIn));
     expect(apart(arrow!.to, onSquare(0.7, 0.5 - mm(1.5)))).toBeLessThan(1e-6);
   });
 
@@ -252,10 +269,11 @@ describe.skipIf(!available)('fold-and-unfold arrows, from the real engine', () =
       )
     );
 
-    // Alone, one runs from the corner it moves, set in along the middle of its angle, to where the fold lands it.
+    // Alone, one runs from the corner it moves, set in along the middle of its angle and on in along the arrow as its
+    // return's head keeps clear of the corner's edges, to where the fold lands it.
     const [alone] = unfoldArrowsOf(calls.scene(sheet), [first]);
     const setIn = SET_IN * Math.SQRT1_2;
-    expect(apart(alone!.from, onSquare(setIn, setIn))).toBeLessThan(1e-6);
+    expectWentOnIn(alone!, onSquare(setIn, setIn));
     expect(apart(alone!.to, onSquare(0.24, 0.48))).toBeLessThan(1e-6);
 
     // Together, each runs in its own half of the diagonal: from the edge of its own flap, set in 3 mm square from

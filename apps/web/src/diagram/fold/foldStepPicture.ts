@@ -87,6 +87,7 @@ import { storedAnnotations } from '../document/diagramFile';
 import { storedScene } from '../pictures/storedScene';
 import {
   arcOverPaper,
+  clearedReturns,
   drawnPathLength,
   FEWEST_TURNED,
   footWithin,
@@ -103,6 +104,7 @@ import {
   type PictureLine,
   type PictureTip,
   type StepFoldArrow,
+  type StepUnfold,
   type Turn,
 } from './foldArrowLooks';
 import { linesRunOn } from './foldLineRunOn';
@@ -609,29 +611,32 @@ export function foldStepMarks(
   const drawn = (
     stepMarks: readonly KnownDiagramAnnotation[],
     stepArrows: readonly PlacedArrow[],
-    stepUnfolds: readonly UnfoldArrow[]
+    placedUnfolds: readonly UnfoldArrow[]
   ) => {
-    const halves = ownHalves(stepMarks, stepArrows, stepUnfolds, place);
+    const halves = ownHalves(stepMarks, stepArrows, placedUnfolds, place);
     const lands = landingLines(halves.marks, halves.unfolds, lines);
     const crossed = crossedAtTheMiddle(halves.marks, halves.unfolds, place.onPaper);
     const mirroredSet = mirroredFolds(crossed, halves.arrows, halves.unfolds, place);
     const turned = completedTurns(mirroredSet.marks, mirroredSet.arrows);
     const { pairs } = mirroredSet;
-    // Laid, each fold-and-unfold arrow's turn stopped short of the line it lands on, and mirrored folds' arrows kept
-    // mirror images.
+    const mirroredIds = pairs.map(({ ids }) => ids);
+    const unfoldsLaid = stepUnfolds(halves.marks, halves.unfolds, lands);
+    // Laid, each fold-and-unfold arrow's turn stopped short of the line it lands on and its return kept off the
+    // lines, and mirrored folds' arrows kept mirror images.
     const laidAndTurned = (
       laidMarks: readonly KnownDiagramAnnotation[],
       laidArrows: readonly PlacedArrow[]
     ) =>
       keptMirrorImages(
-        turnsShort(
-          laidFoldArrows(
-            laidMarks,
-            laidArrows,
-            looks,
-            pairs.map(({ ids }) => ids)
+        clearedReturns(
+          turnsShort(
+            laidFoldArrows(laidMarks, laidArrows, looks, mirroredIds, longEnoughToDraw),
+            lands
           ),
-          lands
+          unfoldsLaid,
+          looks,
+          mirroredIds,
+          longEnoughToDraw
         ),
         turned.marks,
         pairs
@@ -762,6 +767,22 @@ function landingLines(
     if (best) lands.set(mark.id, best.line);
   }
   return lands;
+}
+
+/**
+ * The step's fold-and-unfold arrows as rule 12 keeps their returns clear
+ * (`foldArrowLooks.ts`): each by its mark's id, with its fold's line and the
+ * line it lands on.
+ */
+function stepUnfolds(
+  marks: readonly KnownDiagramAnnotation[],
+  unfolds: readonly UnfoldArrow[],
+  lands: ReadonlyMap<string, readonly [PicturePoint, PicturePoint]>
+): StepUnfold[] {
+  return unfolds.flatMap(({ index, line }) => {
+    const mark = marks[index];
+    return mark ? [{ id: mark.id, line, lands: lands.get(mark.id) ?? null }] : [];
+  });
 }
 
 /**
@@ -1983,6 +2004,14 @@ export function offTheTurn(
   const [one, other] = halves;
   if (halves.length !== 2 || !one || !other || one.length !== other.length) return [];
   return (one.includes(first) ? other : one).map((n) => [n, first]);
+}
+
+/**
+ * Whether a fold arrow is long enough to be drawn ({@link SHORTEST_ARROW_PATH}),
+ * which a move that keeps its head clear on a small page never changes.
+ */
+function longEnoughToDraw(mark: KnownDiagramAnnotation): boolean {
+  return drawnPathLength(mark) >= SHORTEST_ARROW_PATH;
 }
 
 /**
