@@ -42,6 +42,11 @@
  *   at its vertex — each in its own line. Their arrows, and a squash's
  *   push, are the engine's (owner, 2026-12-16: a squash keeps its push
  *   beside its arrow).
+ * - **A crimp** draws both of its lines, the mountain and the valley, where
+ *   the engine's picture names the first alone, under the engine's pleat
+ *   arrow across the two. The spine between them, which a crimp turns the
+ *   other way, is the paper's folded edge and takes no line
+ *   ({@link stepFoldedCreases}, `turned`).
  * - **A pinch, or a precrease of a segment of its line,** draws its crease
  *   as the engine does, and the rest of its line across the paper it folds
  *   dotted ({@link uncreasedStretches}): the fold is made across the paper
@@ -583,12 +588,16 @@ const along = (from: Point, direction: Point, by: number): Point => ({
   y: from.y + direction.y * by,
 });
 
-/** The steps drawn by every crease they fold, read off the states either side (see the module docs): every form of each. */
-const DRAWN_BY_FOLDED_CREASES: ReadonlySet<FoldOp['kind']> = new Set([
-  'rabbit-ear',
-  'petal',
-  'squash',
-  'swivel',
+/**
+ * The steps drawn by every crease they fold, read off the states either side (see the module docs), every form
+ * of each: and what each does with a crease folded before that it turns the other way ({@link stepFoldedCreases}).
+ */
+const DRAWN_BY_FOLDED_CREASES: ReadonlyMap<FoldOp['kind'], TurnedCreases> = new Map([
+  ['rabbit-ear', 'drawn'],
+  ['petal', 'drawn'],
+  ['squash', 'drawn'],
+  ['swivel', 'drawn'],
+  ['crimp', 'left-out'],
 ]);
 
 /**
@@ -636,8 +645,9 @@ export function foldStepAction(
   if (!op) return action;
   const frame = foldStateFrame(parent);
   let placed: FoldStepAction = action;
-  if (DRAWN_BY_FOLDED_CREASES.has(op.kind) && context.child) {
-    const creases = stepFoldedCreases(parent, context.child);
+  const turned = DRAWN_BY_FOLDED_CREASES.get(op.kind);
+  if (turned && context.child) {
+    const creases = stepFoldedCreases(parent, context.child, turned);
     if (creases.length > 0) placed = { ...placed, spans: creases };
   }
   if (op.kind === 'rabbit-ear' && context.child) {
@@ -3172,6 +3182,13 @@ function countOver(
 }
 
 /**
+ * What becomes of a crease folded before that a step folds the other way: drawn, as a
+ * swivel's ridge is, in its new letter; or left out, as the spine between a crimp's two
+ * lines is, which lies along the paper's folded edge.
+ */
+export type TurnedCreases = 'drawn' | 'left-out';
+
+/**
  * Every crease a step folds, as the state it folds from shows it: each crease
  * folded in the state it lands that was not folded — flat, or not there — in
  * the state before, where that state puts it, in the letter the viewer sees
@@ -3179,9 +3196,13 @@ function countOver(
  * the viewer sees it: a stretch a layer covers is not drawn. Read off the
  * two states' scenes, so a fold along creases precreased before — a rabbit
  * ear's bisectors, often — is drawn whole, not only along the crease it
- * made.
+ * made. A crease folded before the other way is `turned`'s.
  */
-export function stepFoldedCreases(parent: FoldScene, child: FoldScene): FoldLineSpan[] {
+export function stepFoldedCreases(
+  parent: FoldScene,
+  child: FoldScene,
+  turned: TurnedCreases = 'drawn'
+): FoldLineSpan[] {
   const state = boxedState(parent);
   const folded = parent.creases.filter(
     (crease) => crease.kind === 'fold' && crease.letter !== null
@@ -3190,13 +3211,10 @@ export function stepFoldedCreases(parent: FoldScene, child: FoldScene): FoldLine
   for (const crease of child.creases) {
     if (crease.kind !== 'fold' || crease.letter === null) continue;
     const [from, to] = [crease.from, crease.to];
+    const before = folded.filter((each) => covers(each.from, each.to, from, to));
     // Folded before, the same way: not this step's.
-    if (
-      folded.some(
-        (before) => before.letter === crease.letter && covers(before.from, before.to, from, to)
-      )
-    )
-      continue;
+    if (before.some((each) => each.letter === crease.letter)) continue;
+    if (turned === 'left-out' && before.length > 0) continue;
     const middle: SheetPoint = [(from.x + to.x) / 2, (from.y + to.y) / 2];
     const face = boxedFaceOf(state, middle);
     const transform = face < 0 ? undefined : parent.face_transforms[face];

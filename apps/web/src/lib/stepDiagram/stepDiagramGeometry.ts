@@ -761,9 +761,6 @@ export function foldArrowLanding(
   rim: number,
   project: DiagramProjector
 ): DiagramArc {
-  const end = project(arcEndPoint(out));
-  const mark = nearestWithin(marks, end, rim);
-  if (!mark) return out;
   const extent = out.radius * arcExtent(out);
   const at = (back: number): Vec2 => {
     const { x, y } = project(pointOnArc(out, out.to - alongArc(out, back)));
@@ -771,12 +768,41 @@ export function foldArrowLanding(
   };
   // An end at the mark — References' own, always — gives up a rim; one
   // elsewhere in the ring, as far as it takes to stand on it.
-  const radius = mark.radius ?? rim;
-  const by = backToRing(at, [mark.x, mark.y], radius, radius / project.scale, extent);
-  // The start gives up a rim too (`foldArrowTrim`); an arc with no room for
-  // both would turn inside out rather than shorten.
+  const by = ringExit(at, marks, rim, project.scale, extent);
+  // The start gives up a rim too, on an arrow from a ring's middle and on
+  // every one not drawn from its tail (`foldArrowStart`); an arc with no
+  // room for both would turn inside out rather than shorten.
   if (by === null || extent <= by + rim / project.scale) return out;
   return { ...out, to: out.to - alongArc(out, by) };
+}
+
+/**
+ * How far in from its tail a fold-and-unfold arrow's shaft starts, in the
+ * projector's units.
+ *
+ * Drawn `fromTail`, as every one the Diagram lays now is: where it leaves
+ * the ring its tail is in — one rim, for a tail at the ring's centre — or
+ * nothing, for a tail in no ring, so the stroke starts where it was put. It
+ * is the landing's rule at the other end ({@link foldArrowLanding}).
+ *
+ * Otherwise one rim, ring or no ring: References' rule, made for a tail on
+ * a ringed mark, whose shaft would run over the mark from its centre. Every
+ * arrow saved before `fromTail` draws by it, gap and all, as it did.
+ */
+function foldArrowStart(
+  out: DiagramArc,
+  marks: readonly DiagramRing[],
+  rim: number,
+  project: DiagramProjector,
+  fromTail: boolean
+): number {
+  if (!fromTail) return rim;
+  const at = (along: number): Vec2 => {
+    const { x, y } = project(pointOnArc(out, out.from + alongArc(out, along)));
+    return [x, y];
+  };
+  const by = ringExit(at, marks, rim, project.scale, out.radius * arcExtent(out));
+  return by === null ? 0 : by * project.scale;
 }
 
 /** The mark nearest `at` within `reach` of it, or null. */
@@ -838,22 +864,45 @@ export function backToRing(
 }
 
 /**
+ * How far along a stroke, from one of its ends, it stands on the rim of the
+ * ring that end lies in ({@link backToRing}). Null when the end lies in no
+ * ring, or when the stroke never leaves it. `at(along)` is the point `along`
+ * from that end, in the projector's units, as the marks and `rim` are.
+ * `along` and `longest` are in the stroke's own units, `unit` of the
+ * projector's to one of the stroke's.
+ */
+function ringExit(
+  at: (along: number) => Vec2,
+  marks: readonly DiagramRing[],
+  rim: number,
+  unit: number,
+  longest: number
+): number | null {
+  const [x, y] = at(0);
+  const mark = nearestWithin(marks, { x, y }, rim);
+  if (!mark) return null;
+  const radius = mark.radius ?? rim;
+  return backToRing(at, [mark.x, mark.y], radius, radius / unit, longest);
+}
+
+/**
  * The two strokes as drawn.
  *
- * The shaft starts on the rim of the ring round the mark rather than at its
- * centre. The return stops where its head's notch goes: the head's reach
+ * The shaft starts `start` along from its tail, where {@link foldArrowStart}
+ * puts it: on the rim of a ring round the mark rather than at its centre.
+ * The return stops where its head's notch goes: the head's reach
  * ({@link arrowheadReach}) short of its own end, so that the head, laid on
  * that end along the stroke's own direction ({@link arcArrowhead}), puts its
  * tip within a hair of where the return used to end — beside the mark, not on
  * it and not past it. The hair is how far the arc bends away from its tangent
  * over the reach, about `reach² / 2r`: a pixel or so on a step's page.
  *
- * `head` and `rim` are lengths in the same units as the radii, so the caller
- * passes all three in whichever space it is drawing.
+ * `head` and `start` are lengths in the same units as the radii, so the
+ * caller passes all three in whichever space it is drawing.
  */
-export function foldArrowTrim(arrow: FoldUnfoldArrow, head: number, rim = 0): FoldUnfoldArrow {
+export function foldArrowTrim(arrow: FoldUnfoldArrow, head: number, start = 0): FoldUnfoldArrow {
   return {
-    out: { ...arrow.out, from: arrow.out.from + alongArc(arrow.out, rim) },
+    out: { ...arrow.out, from: arrow.out.from + alongArc(arrow.out, start) },
     back: { ...arrow.back, to: arrow.back.to - alongArc(arrow.back, arrowheadReach(head)) },
   };
 }
@@ -1065,7 +1114,7 @@ export function oneWayArrow(
 /**
  * A fold-and-unfold arrow as a picture draws it: landing on the picture's
  * rings, its return beside the mark it left, both strokes trimmed — the
- * outgoing one for the ring, the return for its head — and the head on the
+ * outgoing one for its rings, the return for its head — and the head on the
  * return's end. The one place its drawn shape is decided, so its drawing and
  * the room a page leaves it agree. The strokes are in the arc's own units,
  * the head in the projector's; `marks` are the picture's ring centres, in
@@ -1073,7 +1122,9 @@ export function oneWayArrow(
  * and its return's opening keep their size however short it is
  * (`constantHead`); a return then too short to carry its head is not drawn,
  * the head alone set on where it would start, as a one-way arrow's is
- * ({@link oneWayArrow}). With `tight`, its return is drawn beside it
+ * ({@link oneWayArrow}). With `fromTail`, its shaft starts at its tail, or
+ * where it leaves the ring its tail is in, rather than a rim in
+ * ({@link foldArrowStart}). With `tight`, its return is drawn beside it
  * ({@link returnStroke}, `tightReturn`). `wholeBack` is the return as derived,
  * before it is trimmed for its head: what its stretches behind a flap are
  * measured along when they are left out (`tuckedArrowGeometry`).
@@ -1083,6 +1134,7 @@ export function foldArrowDrawn(
   project: DiagramProjector,
   marks: readonly DiagramRing[],
   constant = false,
+  fromTail = false,
   tight = false
 ): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead; wholeBack: DiagramArc } | null {
   // Sized by the pen, not by the paper — see `arrowheadSize`. The trim is
@@ -1107,7 +1159,7 @@ export function foldArrowDrawn(
       back: { ...arrow.back, radius: arrow.back.radius * project.scale },
     },
     head,
-    rim
+    foldArrowStart(out, marks, rim, project, fromTail)
   );
   const outDrawn = { ...arrow.out, from: trimmed.out.from };
   // A head as long as the return or longer would trim it past its start,
@@ -1299,12 +1351,21 @@ export function pathArrowBack(
   return [[point(back[0]), point(back[1]), point(back[2]), point(back[3])]];
 }
 
-/** Whether a path arrow's line starts at its tail itself: a hooked fold-and-unfold arrow's. */
+/**
+ * Whether a path arrow's line starts at its tail, or where it leaves the ring
+ * its tail is in, rather than a rim in (`fromTail`, {@link pathArrowGeometry}):
+ * a fold-and-unfold arrow laid with the choice, and a hooked one, saved with
+ * it or not, whose loop starts on its corner.
+ */
 export function pathArrowFromTail(primitive: {
   hook?: PathArrowHook;
   fold: PathArrowFold;
+  fromTail?: true;
 }): boolean {
-  return primitive.hook !== undefined && primitive.fold === 'fold-unfold';
+  return (
+    primitive.fromTail === true ||
+    (primitive.hook !== undefined && primitive.fold === 'fold-unfold')
+  );
 }
 
 /**
@@ -1411,10 +1472,11 @@ const toSvg = (p: Vec2): SvgPoint => ({ x: p[0], y: p[1] });
  *   measured along the path.
  * - A one-way arrow's shaft stops at its head's notch, and the head sits
  *   there along the shaft's direction where it stops (`oneWayArrow`).
- * - A fold-and-unfold arrow's shaft starts a rim in from its tail, always
- *   (`foldArrowTrim`), and its return — derived from the landed path
- *   ({@link pathReturn}), or `back` where it was shaped by hand — carries the
- *   head.
+ * - A fold-and-unfold arrow's shaft starts where an arc arrow's does
+ *   (`foldArrowStart`): `fromTail`, at its tail or where it leaves the ring
+ *   its tail is in; otherwise a rim in. Its return — derived from the landed
+ *   path ({@link pathReturn}), or `back` where it was shaped by hand —
+ *   carries the head.
  *
  * `sizes` are asked for by the path's whole length; `marks` are the ring
  * centres, and `tolerance` how far the return's runs may stand off the
@@ -1437,19 +1499,8 @@ export function pathArrowGeometry(
   const { length } = measure;
   if (!(length > 1e-9)) return null;
   const sizes = sizesFor(length);
-  const tip = pathPointAt(measure, length);
-  const mark = nearestWithin(marks, toSvg(tip), sizes.rim);
   // Stopped on the ring of a mark it lands in, as an arc arrow is (`foldArrowLanding`).
-  const radius = mark?.radius ?? sizes.rim;
-  const by = mark
-    ? backToRing(
-        (back) => pathPointAt(measure, length - back),
-        [mark.x, mark.y],
-        radius,
-        radius,
-        length
-      )
-    : null;
+  const by = ringExit((back) => pathPointAt(measure, length - back), marks, sizes.rim, 1, length);
   // A path with no room for a rim at each end would turn inside out rather than shorten.
   const end = by !== null && length > by + sizes.rim ? length - by : length;
   const reach = arrowheadReach(sizes.head);
@@ -1497,8 +1548,11 @@ export function pathArrowGeometry(
   const returning = back
     ? shapedReturn(back, length - end, tolerance)
     : pathReturn(landed, sizes.offset, tolerance);
-  // A hooked fold-and-unfold arrow's line starts at the corner itself, its return ending clear.
-  const start = fromTail ? 0 : sizes.rim;
+  // Where an arc arrow's starts (`foldArrowStart`). A hooked fold-and-unfold arrow always starts so
+  // (`pathArrowFromTail`): its loop from its corner, its return ending clear.
+  const start = fromTail
+    ? (ringExit((along) => pathPointAt(measure, along), marks, sizes.rim, 1, end) ?? 0)
+    : sizes.rim;
   const shaft = start < end ? trimPath(measure, start, end) : null;
   if (!returning) {
     const head = headAt(pathPointAt(measure, end), pathTangentAt(measure, end));
@@ -1753,8 +1807,10 @@ function polylineStoppedShort(
 /**
  * A path arrow primitive as a picture draws it: projected, sized by the
  * drawing's pen and its own length — by the pen alone, with `constant` —
- * landing on the picture's rings. The one place the primitive's shape is
- * decided, so its drawing and the box a file is cropped to agree.
+ * landing on the picture's rings, and a fold-and-unfold one's shaft started
+ * as `fromTail` says ({@link pathArrowGeometry}). The one place the
+ * primitive's shape is decided, so its drawing and the box a file is cropped
+ * to agree.
  */
 export function pathArrowDrawn(
   path: readonly DiagramCubic[],

@@ -1538,6 +1538,15 @@ export interface KnownDiagramAnnotation {
    */
   tightReturn?: true;
   /**
+   * A fold-and-unfold arrow whose stroke starts at its tail, or where it
+   * leaves the ring its tail is in. Unsaid, it starts a ring's radius in,
+   * ring or no ring, leaving a gap at a tail with no ring: so a diagram saved
+   * before draws as it did, and a mark lifted from a References card draws as
+   * the card does. Every fold-and-unfold arrow the Diagram draws from now on
+   * is laid with it (`createAnnotation`). Only ever written true.
+   */
+  fromTail?: true;
+  /**
    * A push arrow drawn as a glyph of a fixed print size pointing at `to`, the
    * point it pushes, the way `from` → `to` runs — `from` is read only for its
    * direction: `fishtail`, Lang's short hollow arrow whose shaft flares into

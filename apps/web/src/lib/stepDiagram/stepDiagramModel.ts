@@ -157,6 +157,13 @@ export type StepDiagramPrimitive =
        * return did before.
        */
       tightReturn?: true;
+      /**
+       * A shaft that starts at the tail, or where it leaves the ring the tail
+       * is in (`foldArrowStart`). Unsaid, it starts a ring's radius in, ring
+       * or no ring: References' arrows, which leave a ringed mark, and every
+       * Diagram arrow drawn before the choice.
+       */
+      fromTail?: true;
     }
   /**
    * A fold that is made and kept: the paper goes over along `out` and stays.
@@ -201,6 +208,8 @@ export type StepDiagramPrimitive =
        * less than the usual one (`unfoldReturnCubic`). Only ever true.
        */
       tightReturn?: true;
+      /** A fold-and-unfold arrow's shaft started as a fold arrow's is (`fromTail`). */
+      fromTail?: true;
     }
   /**
    * Push here — a squash, a sink, a reverse fold's push — at `to`. With a

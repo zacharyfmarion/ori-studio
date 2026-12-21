@@ -14,6 +14,7 @@ import { scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import type { DiagramPathNode, KnownDiagramAnnotation } from '../document/diagramDocument';
 import { arcToPath, bendPathSegment, pathNodesOf, resetPath } from './annotationPath';
+import { compiledAnnotation } from './annotationPrimitives';
 import {
   ANGLE_MARK_ARM,
   ANNOTATION_KINDS,
@@ -210,6 +211,40 @@ describe('an arrow whose head keeps its size however short it is', () => {
     );
     const unsure = { ...arrow, constantHead: false } as unknown as KnownDiagramAnnotation;
     expect(Object.hasOwn(cleanAnnotation(unsure), 'constantHead')).toBe(false);
+  });
+});
+
+describe('a fold-and-unfold arrow whose stroke starts at its tail', () => {
+  it('is every fold-and-unfold arrow laid from now on, and no other mark', () => {
+    for (const kind of ANNOTATION_KINDS) {
+      const laid = createAnnotation(kind, [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+      if (kind === 'fold-unfold-arrow') expect(laid.fromTail, kind).toBe(true);
+      else expect(Object.hasOwn(laid, 'fromTail'), kind).toBe(false);
+    }
+  });
+
+  it('is kept by a carry, a flip and a shaping, which change where the arrow runs, not where its stroke starts', () => {
+    const arrow = createAnnotation('fold-unfold-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    expect(carryAnnotation(arrow, mirrorMove(SQUARE)).fromTail).toBe(true);
+    expect(flipAnnotationArc(arrow).fromTail).toBe(true);
+    const shaped = arcToPath(arrow);
+    expect(shaped.path).toBeDefined();
+    expect(shaped.fromTail).toBe(true);
+    expect(cleanAnnotation(shaped).fromTail).toBe(true);
+  });
+
+  it('reaches the drawing, arc or shaped, where an arrow saved before draws without it', () => {
+    const arrow = createAnnotation('fold-unfold-arrow', [0.2, 0.3], [0.6, 0.5], SQUARE, id);
+    const { fromTail: _laid, ...saved } = arrow;
+    const primitiveOf = (annotation: KnownDiagramAnnotation) => {
+      const compiled = compiledAnnotation(annotation);
+      if (compiled?.kind !== 'mark') throw new Error('an arrow');
+      return compiled.primitive;
+    };
+    expect(primitiveOf(arrow)).toMatchObject({ kind: 'fold-arrow', fromTail: true });
+    expect(primitiveOf(arcToPath(arrow))).toMatchObject({ kind: 'path-arrow', fromTail: true });
+    expect(Object.hasOwn(primitiveOf(saved), 'fromTail')).toBe(false);
+    expect(Object.hasOwn(primitiveOf(arcToPath(saved)), 'fromTail')).toBe(false);
   });
 });
 

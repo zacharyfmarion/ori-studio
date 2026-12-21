@@ -156,11 +156,17 @@ export const FOLD_PARTIAL_PRECREASE_REFUSAL_CODES = [
 
 /**
  * A precrease through chosen layers (`layers: 'chosen'`, the engine's
- * `fold/chosen.rs`): a chosen layer the line does not cross within the
- * extent, and — under the refuse policy only — chosen layers the line joins
- * to others, which cannot be creased alone.
+ * `fold/chosen.rs`): a chosen layer the line neither crosses within the
+ * extent nor runs along a crease of; — under the refuse policy only — chosen
+ * layers the line joins to others, which cannot be creased alone; and a
+ * choice of layers creased along the line already, with the letter this
+ * precrease leaves, which would change nothing.
  */
-export const FOLD_CHOSEN_PRECREASE_REFUSAL_CODES = ['layer_not_crossed', 'layers_joined'] as const;
+export const FOLD_CHOSEN_PRECREASE_REFUSAL_CODES = [
+  'layer_not_crossed',
+  'layers_joined',
+  'already_creased',
+] as const;
 
 /** The engine's refusals, in `FoldRefusal::code`'s order (`oristudio-fold/src/refusal.rs`). */
 export const FOLD_ENGINE_REFUSAL_CODES = [
@@ -911,6 +917,12 @@ export interface FoldCrossSectionRow {
    * only running along it: a layer a precrease through chosen layers creases.
    */
   crossed: boolean;
+  /**
+   * The line crosses none of it but runs along a flat crease of it: a layer
+   * creased along the line already, which a precrease through chosen layers
+   * creases again, turning it about that crease.
+   */
+  creased: boolean;
 }
 
 /**

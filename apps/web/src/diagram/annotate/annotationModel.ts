@@ -2131,9 +2131,10 @@ export function bendAwayFrom(from: PicturePoint, to: PicturePoint, point: Pictur
  * box put beside its point ({@link calloutBeside}). A close-up's drag bounds its
  * area, a click's a corner's worth, and its close-up goes beside the
  * picture ({@link closeUpBeside}). A fold or pleat arrow keeps its head's
- * size however short it is ({@link carriesConstantHead}): every arrow laid
- * from now on, where one saved before the choice shrinks its head as it did.
- * A push arrow is drawn in `pushShape`, the tool window's Shape.
+ * size however short it is ({@link carriesConstantHead}), and a
+ * fold-and-unfold arrow's stroke starts at its tail (`fromTail`): every
+ * arrow laid from now on, where one saved before either choice draws as it
+ * did. A push arrow is drawn in `pushShape`, the tool window's Shape.
  */
 export function createAnnotation(
   kind: DiagramAnnotationKind,
@@ -2226,7 +2227,9 @@ export function createAnnotation(
     const pointed = Math.hypot(to[0] - from[0], to[1] - from[1]) >= MIN_ANNOTATION_LENGTH;
     return pointed ? withPushLook(annotation, look) : { ...annotation, look };
   }
-  const laid = withConstantHead(annotation, true);
+  const headed = withConstantHead(annotation, true);
+  const laid: KnownDiagramAnnotation =
+    kind === 'fold-unfold-arrow' ? { ...headed, fromTail: true } : headed;
   return isArrowKind(kind) ? { ...laid, bend: defaultBend(from, to, frame) } : laid;
 }
 

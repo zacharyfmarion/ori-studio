@@ -28,7 +28,12 @@ import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
-import { foldStepAction, foldStepMarkAction, type FoldStepAction } from './foldStepMarkPlan';
+import {
+  foldStepAction,
+  foldStepMarkAction,
+  stepFoldedCreases,
+  type FoldStepAction,
+} from './foldStepMarkPlan';
 import { foldStepPicture } from './foldStepPicture';
 
 /**
@@ -599,6 +604,59 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(inside).toHaveLength(2);
     expect(inside.find((span) => along(span, V, TIP))?.direction).toBe('valley');
     expect(inside.find((span) => along(span, V, CORNER))?.direction).toBe('mountain');
+  });
+
+  it('draws both lines of a crimp, its mountain and its valley, and not the folded edge it turns over between them', async () => {
+    const calls = await engine();
+    const crimps = exampleSteps(calls, 'crimp.osf').filter((step) => step.op.kind === 'crimp');
+    expect(crimps.map((step) => step.op.kind === 'crimp' && step.op.crimp)).toEqual([
+      'inside',
+      'outside',
+    ]);
+    const same = (a: { from: Point; to: Point }, b: { from: Point; to: Point }) =>
+      (near(a.from, b.from) && near(a.to, b.to)) || (near(a.from, b.to) && near(a.to, b.from));
+    for (const crimp of crimps) {
+      // The engine's picture names the first of its two lines alone.
+      expect(crimp.action.spans).toHaveLength(1);
+      const first = crimp.action.spans[0]!;
+      const placed = foldStepAction(crimp.action, {
+        op: crimp.op,
+        parent: crimp.parent,
+        child: crimp.child,
+      });
+      // Both lines, one each way, the engine's among them as the engine folds it; its arrow kept.
+      expect(placed.spans).toHaveLength(2);
+      expect(placed.spans.map((span) => span.direction).sort()).toEqual(['mountain', 'valley']);
+      const kept = placed.spans.find((span) => same(span, first))!;
+      expect(kept.direction).toBe(crimp.action.direction);
+      expect(placed.pleat).toEqual(crimp.action.pleat);
+      expect(placed.pleat).toBeTruthy();
+      // The crimp folds a third crease the viewer sees: the spine between the two, turned the other way. It
+      // joins their ends along the paper's folded edge, and is the one left out.
+      const folded = stepFoldedCreases(crimp.parent, crimp.child);
+      expect(folded).toHaveLength(3);
+      const spine = folded.filter((span) => !placed.spans.some((line) => same(line, span)));
+      expect(spine).toHaveLength(1);
+      const ends = placed.spans.flatMap((line) => [line.from, line.to]);
+      for (const end of [spine[0]!.from, spine[0]!.to])
+        expect(ends.some((point) => near(point, end))).toBe(true);
+      expect(stepFoldedCreases(crimp.parent, crimp.child, 'left-out')).toEqual(placed.spans);
+      // As marks: a mountain line, a valley line and the pleat arrow, and nothing else.
+      const marks = foldStepPicture(
+        {
+          shown: crimp.parent,
+          own: { scene: crimp.child, step: crimp.summary.step, sheet: crimp.summary.sheet },
+          moment: 'before',
+          action: placed,
+        },
+        FOLD_PULL_RENDER
+      ).marks;
+      expect(marks.map((mark) => mark.kind).sort()).toEqual([
+        'mountain-line',
+        'pleat-arrow',
+        'valley-line',
+      ]);
+    }
   });
 
   it('draws a pinch as its crease and the rest of its line across the paper dotted, the two apart', async () => {

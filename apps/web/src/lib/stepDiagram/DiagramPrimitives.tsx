@@ -848,6 +848,7 @@ function diagramPrimitiveShape(
         project,
         context.marks,
         primitive.constantHead === true,
+        primitive.fromTail === true,
         primitive.tightReturn === true
       );
       if (!arrow) return null;

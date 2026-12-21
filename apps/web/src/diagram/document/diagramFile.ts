@@ -813,6 +813,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     pocket,
     standsOn,
     runsOn,
+    fromTail,
     look,
     width,
     tail,
@@ -872,6 +873,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(standsOn !== undefined ? { standsOn: [standsOn[0], standsOn[1]] } : {}),
     // Only when set: a line laid before it is written as it was, and draws between its ends as it did.
     ...(runsOn !== undefined ? { runsOn: writeRunsOn(runsOn) } : {}),
+    // Only when set: a fold-and-unfold arrow drawn before the choice is written as it was, and draws as it did.
+    ...(fromTail ? { fromTail } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
     ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
@@ -2154,7 +2157,8 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
       'pocket',
       'standsOn'
     ),
-    // `hook`, a fold-and-unfold arrow's loop over its tip; `tightReturn`, its arc's return drawn beside it.
+    // `hook`, a fold-and-unfold arrow's loop over its tip; `tightReturn`, its arc's return drawn beside it;
+    // `fromTail`, its stroke started at its tail.
     'fold-unfold-arrow': fields(
       'bend',
       'path',
@@ -2163,7 +2167,8 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
       'back',
       'constantHead',
       'tightReturn',
-      'hook'
+      'hook',
+      'fromTail'
     ),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
@@ -2287,6 +2292,9 @@ function readAnnotationOfKind(
     entry.standsOn === undefined ? undefined : readAnnotationPoint(entry.standsOn, reach);
   if (standsOn === null || standsOn === NEWER) return standsOn;
   if (standsOn && hook !== true) return NEWER;
+  // A fold-and-unfold arrow's stroke started at its tail: unsaid, a rim in, as it was.
+  const fromTail = readFlag(entry.fromTail);
+  if (fromTail === null) return null;
   const annotation: KnownDiagramAnnotation = {
     id,
     kind,
@@ -2299,6 +2307,7 @@ function readAnnotationOfKind(
     ...(hook ? { hook } : {}),
     ...(pocket ? { pocket } : {}),
     ...(standsOn ? { standsOn } : {}),
+    ...(fromTail ? { fromTail: true } : {}),
   };
   switch (kind) {
     case 'valley-arrow':

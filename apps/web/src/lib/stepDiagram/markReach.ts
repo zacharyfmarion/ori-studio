@@ -148,6 +148,7 @@ export function markReach(
         project,
         marks,
         primitive.constantHead === true,
+        primitive.fromTail === true,
         primitive.tightReturn === true
       );
       if (!arrow) break;

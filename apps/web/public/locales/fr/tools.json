@@ -716,6 +716,10 @@
       "newer": "Cette séquence vient d’une version plus récente d’Ori Studio : elle s’ouvre en lecture seule."
     },
     "refusal": {
+      "alreadyCreased": {
+        "text": "Les couches choisies ont déjà ce pli le long de la ligne : le marquer ne changerait rien. Choisissez aussi une couche que la ligne croise.",
+        "title": "Déjà marqué ici"
+      },
       "budget": {
         "text": "Déterminer comment les couches s’empilent a pris trop de temps ici : on ne sait donc pas si ce pli convient. Pliez moins de couches, ou pliez ailleurs.",
         "title": "La recherche a manqué de temps"

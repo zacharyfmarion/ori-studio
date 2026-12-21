@@ -132,6 +132,7 @@ function drawnHead(
           project,
           [],
           primitive.constantHead === true,
+          primitive.fromTail === true,
           primitive.tightReturn === true
         )
       : primitive.kind === 'one-way-arrow'
@@ -159,8 +160,15 @@ function returnPoints(each: KnownDiagramAnnotation, count = 40, print = 1): Pict
     { origin: [0, 0], ex: [1, 0], ey: [0, -1] },
     INK_UNITS / print
   );
-  const { out, constantHead, tightReturn } = compiled.primitive;
-  const drawn = foldArrowDrawn(out, project, [], constantHead === true, tightReturn === true);
+  const { out, constantHead, fromTail, tightReturn } = compiled.primitive;
+  const drawn = foldArrowDrawn(
+    out,
+    project,
+    [],
+    constantHead === true,
+    fromTail === true,
+    tightReturn === true
+  );
   if (!drawn) throw new Error('draws no return');
   const { center, radius, from, to, ccw } = drawn.wholeBack;
   const whole = 2 * Math.PI;
