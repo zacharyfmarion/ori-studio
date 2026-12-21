@@ -46,8 +46,13 @@
  *    corner's beyond the corner, never over that paper; a mountain tip loop
  *    behind no paper at all, where one way round goes behind none; clear
  *    of the step's other marks and of the step number's and the caption's
- *    room; an arc's bow over the paper; for an arrow running sideways, the
- *    side that bows down; the side it was laid with.
+ *    room; for a plain fold-and-unfold arc, the side where its return's head,
+ *    beside its tail, keeps clear of the lines (rule 12) on a small page as
+ *    well as the frame, then on the frame alone — no side, though, where on
+ *    either it comes within 1 mm of another arrow of its pair or turn (rule
+ *    3), as it did not on the sides they were laid with; an arc's bow over
+ *    the paper; for an arrow running sideways, the side that bows down; the
+ *    side it was laid with.
  * 3. **Turns and mirrored pairs** ({@link turnGroups}): three or more arrows
  *    of one kind that are one arrow turned about a point by equal steps —
  *    four corners folded to the middle, three or six round a centre — take
@@ -193,16 +198,51 @@
  *    pair by the larger raise of the two.
  * 11. **Heads off the lines** ({@link clearedHeads}): every head's tip and
  *    barbs keep 1.5 mm clear of every edge, crease and fold line the picture
- *    draws but the fold line its arrow crosses and the creases along it. One
- *    nearer is moved, in steps of 0.25 mm and at most 2.5 mm, straight in
- *    from the line it is nearest, back along its arrow — up to 4 mm, a quarter
- *    of the arrow at most, for one that comes in from off the paper — or
- *    turned from straight in by 15° to 75°: by the least move that clears
- *    every line, failing that the least that clears the edges and fold lines
- *    alone. Never across a line (back along its arrow, never across a fold
- *    line), nor onto or off the paper; one nothing clears stays. A mirrored
- *    pair moves as mirror images. Not a U, a tuck's head, nor a head on a
- *    circled point.
+ *    draws but the fold line its arrow crosses and the creases along it; a
+ *    fold line its arrow meets only within 1.5 mm of its tip it lands on, and
+ *    keeps clear of too. A head prints one size on every page, so on a
+ *    picture printed small it covers more of it: one the 50 mm frame finds
+ *    nearer is moved, in steps of 0.25 mm, straight in from the line it is
+ *    nearest, back along its arrow, or turned from straight in by 15° to 75°,
+ *    by the least move that clears every line at the frame and keeps it
+ *    0.5 mm clear of them as a 30 mm page prints it; failing that, the least
+ *    that clears every line at the frame; failing that, the edges and fold
+ *    lines alone. At most 2.5 mm as the smallest page the move keeps it clear
+ *    on prints it — back along an arrow that comes in from off the paper, up
+ *    to 4 mm and a quarter of the arrow. A head the frame finds clear stays.
+ *    Never across a line (back along its arrow, never across a fold line), nor
+ *    onto the paper, nor off it but where its arrow comes in from off the
+ *    paper — a reverse fold's, round the model — across the edge it lands by,
+ *    so it stops short outside, on its arrow's side; never onto its own fold
+ *    line, where it would read as stopping at the fold, but where that leaves
+ *    the arrow too short to draw: a head with no room but there leaves its
+ *    arrow out, the fold's line saying it alone. No move for the small page
+ *    changes whether its arrow is long enough to draw. One nothing clears
+ *    stays. A mirrored pair moves as mirror images, a turn's heads all as the
+ *    one that moved farthest, turned with each copy. Not a U, a tuck's head,
+ *    nor a head on a circled point.
+ * 12. **Returns off the lines** ({@link clearedReturns}): a plain
+ *    fold-and-unfold arc's return keeps its head — drawn at its end, beside
+ *    the tail — clear of every edge and crease the picture draws and every
+ *    line the step draws, its own fold line too, as rule 11 keeps a head: on
+ *    the frame and a 30 mm page, else on the frame alone; one the frame finds
+ *    clear stays. One nearer is moved with its whole arrow, its bow kept, by
+ *    the least move, in steps of 0.25 mm, that clears it: slid along its fold
+ *    line either way by up to 4 mm, its turn as far from the line it lands on
+ *    and still beside it, or shortened from its tail by up to a quarter of the
+ *    arrow. Never its tail off the paper or nearer an edge, its turn onto the
+ *    paper or off it, its return along an edge, nor the arrow too short to
+ *    draw; nor, as rule 9 moves no arc, a stretch of its arc or its return
+ *    along a line no stretch of them lay along before; nor more return heads
+ *    within 1 mm of another arrow, on the frame or a small page, than there
+ *    were. Kept clear on the frame alone, never its head on the small page
+ *    nearer the lines unless clear there. A return that runs along an edge —
+ *    within 2 mm of it and 10° of its way, for more than 3 mm — goes on the
+ *    arrow's other side where none of its set runs along one there, nor lays
+ *    a stroke along a line, and their heads are clear there. A mirrored pair
+ *    and a turn of three or more move as one, each its own way about its bow,
+ *    so they stay mirror images or turned copies. One nothing clears stays.
+ *    Not a looped arrow, which keeps its loop on its tip.
  *
  * Pushes and pleat arrows are left as they are, and a lone mountain arrow with
  * no edge keeps its arc: they are only what a side keeps clear of. Every point
@@ -215,6 +255,7 @@
 import {
   ARROW_BEND,
   arrowApex,
+  arrowShape,
   type PictureFrame,
   type PicturePoint,
 } from '../annotate/annotationModel';
@@ -223,6 +264,7 @@ import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import {
   DIAGRAM_ARROWHEAD_INK,
   DIAGRAM_FISHTAIL_PUSH_INK,
+  DIAGRAM_FOLD_RETURN_INK,
   DIAGRAM_PLEAT_INK,
 } from '../../lib/stepDiagram/diagramInk';
 import { ARROWHEAD_ASPECT, ARROWHEAD_NOTCH } from '../../lib/stepDiagram/stepDiagramGeometry';
@@ -236,7 +278,12 @@ import {
   type HookCubic,
   type HookSide,
 } from '../../lib/stepDiagram/hookedArrowGeometry';
-import { arcExtent, arcThroughPoints } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  arcExtent,
+  arcPolyline,
+  arcThroughPoints,
+  returnStroke,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 
 /** One of the step's fold arrows: where its mark is, and what its look is decided by beyond the mark. */
 export interface StepFoldArrow {
@@ -987,7 +1034,7 @@ function clearsTheModel(
  * of an arc's four test points do, the open-page side; `kept` the side it was
  * laid with.
  */
-function sweepTerms(sweep: Sweep, side: Side, today: Side): Omit<SideScore, 'clear'> {
+function sweepTerms(sweep: Sweep, side: Side, today: Side): ShapeTerms {
   return {
     loop: -sweep.over,
     inSight: 0,
@@ -1084,7 +1131,7 @@ function tipTerms(
   today: Side,
   onPaper: (point: PicturePoint) => boolean,
   tailBehind: boolean
-): Omit<SideScore, 'clear'> {
+): ShapeTerms {
   const kept = side === today ? 1 : 0;
   const cubics = tipLoop(from, to, side);
   if (!cubics) return { loop: 0, inSight: 0, paper: 0, down: 0, kept };
@@ -1363,6 +1410,10 @@ export function standsOnTip(tip: PictureTip): boolean {
  *   arrow's stroke or head, a push, a pleat arrow — or past the frame where
  *   the step number is set (above the top edge near its left, left of the left
  *   edge near its top) or the caption (below the bottom edge).
+ * - `head`: for a plain fold-and-unfold arc, 2 on a side where its return's
+ *   head, beside its tail, keeps clear of the picture's lines on every page
+ *   (rule 12), 1 on the frame alone: the side a return comes back on is where
+ *   its head lands.
  * - `paper`: for an arc, how much of its bow is over the paper, 0 to 4
  *   ({@link arcOverPaper}), as arcs were always bowed.
  * - `down`: for an arrow running sideways, within 30° of horizontal, 1 on the
@@ -1374,6 +1425,7 @@ export interface SideScore {
   loop: number;
   inSight: number;
   clear: number;
+  head: number;
   paper: number;
   down: number;
   kept: number;
@@ -1402,16 +1454,17 @@ export function sideScore(
     loop,
     inSight,
     clear: clearOf(curve, [arrow.from, arrow.to], picture.frame, others) ? 1 : 0,
+    // No return: a valley or mountain arrow's head is rule 11's.
+    head: 0,
     ...rest,
   };
 }
 
-/** A side's terms no other mark changes: rule 2 but `clear`. */
-function ownTerms(
-  arrow: ScoredArrow,
-  side: Side,
-  picture: StepArrowPicture
-): Omit<SideScore, 'clear'> {
+/** A side's terms its arrow's own shape decides: rule 2 but `clear` and `head`. */
+type ShapeTerms = Omit<SideScore, 'clear' | 'head'>;
+
+/** A side's terms no other mark changes: rule 2 but `clear` and `head`. */
+function ownTerms(arrow: ScoredArrow, side: Side, picture: StepArrowPicture): ShapeTerms {
   const { from, to, hook } = arrow;
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const sideways = dx !== 0 && Math.abs(dy) <= SIDEWAYS * Math.abs(dx);
@@ -1512,6 +1565,15 @@ export function clearOf(
   others: readonly StepObstacle[]
 ): boolean {
   if (curve.some((point) => pastTheFrame(point, frame))) return false;
+  return clearOfMarks(curve, ends, others);
+}
+
+/** {@link clearOf} but for the step number's and the caption's room: whether a curve with ends `ends` keeps clear of every one of `others`. */
+function clearOfMarks(
+  curve: Polyline,
+  ends: readonly PicturePoint[],
+  others: readonly StepObstacle[]
+): boolean {
   for (const other of others) {
     const shared = ends.filter((end) => other.ends.some((each) => distance(each, end) < SAME_END));
     for (const run of runsAwayFrom(curve, shared)) {
@@ -1777,22 +1839,36 @@ function uEnds(arrow: Laid, side: Side): HookEnds | null {
  * Two opposite corners, a half turn, are two at most: a mirrored pair.
  */
 function turnGroups(laid: readonly Laid[]): number[][] {
+  return turnChains(
+    laid.map(({ mark }) => mark),
+    (i, j) => alike(laid[i]!, laid[j]!)
+  );
+}
+
+/**
+ * The arrows of `marks` that are one arrow turned about one point by equal
+ * steps, {@link FEWEST_TURNED} or more of them that `match` (by index), each
+ * in the order the turn takes them, an arrow in one at most, the largest
+ * first: rule 3's turns ({@link turnGroups}), and rule 12's.
+ */
+function turnChains(
+  marks: readonly KnownDiagramAnnotation[],
+  match: (i: number, j: number) => boolean
+): number[][] {
   const found: number[][] = [];
-  for (const [i, a] of laid.entries()) {
-    for (const [j, b] of laid.entries()) {
-      if (i === j || !alike(a, b)) continue;
-      const turn = turnBetween(a.mark, b.mark);
+  for (const [i, a] of marks.entries()) {
+    for (const [j, b] of marks.entries()) {
+      if (i === j || !match(i, j)) continue;
+      const turn = turnBetween(a, b);
       if (!turn) continue;
       const chain = [i, j];
       // The arrow, alike and not yet in the chain, that the turn lays `k` on — or, going back, lays on `k`.
       const next = (k: number, back: boolean) =>
-        laid.findIndex(
+        marks.findIndex(
           (each, m) =>
             !chain.includes(m) &&
-            alike(each, laid[k]!) &&
-            (back
-              ? turnsOnto(each.mark, laid[k]!.mark, turn)
-              : turnsOnto(laid[k]!.mark, each.mark, turn))
+            match(m, k) &&
+            (back ? turnsOnto(each, marks[k]!, turn) : turnsOnto(marks[k]!, each, turn))
         );
       for (let m = next(j, false); m >= 0; m = next(chain[chain.length - 1]!, false)) chain.push(m);
       for (let m = next(i, true); m >= 0; m = next(chain[0]!, true)) chain.unshift(m);
@@ -1891,13 +1967,16 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
  * heads that land on one point stopped short of it. Every other mark as it
  * was. `mirrored`: the arrows, by their marks' ids, of folds that mirror each
  * other (`foldStepPicture.ts`), each pair laid as a mirrored pair as rule 3
- * lays two arrows whose ends mirror.
+ * lays two arrows whose ends mirror. `drawable`: whether an arrow is long
+ * enough to draw, which no move of its head for a small page changes
+ * (rule 11).
  */
 export function laidFoldArrows(
   marks: readonly KnownDiagramAnnotation[],
   arrows: readonly StepFoldArrow[],
   picture: StepArrowPicture,
-  mirrored: readonly (readonly [string, string])[] = []
+  mirrored: readonly (readonly [string, string])[] = [],
+  drawable: (mark: KnownDiagramAnnotation) => boolean = () => true
 ): KnownDiagramAnnotation[] {
   const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
   const circled = (point: PicturePoint) =>
@@ -2019,7 +2098,15 @@ export function laidFoldArrows(
     [ks.map((k) => laid[k]!), ks.map((k) => sides[k]!)] as const;
   const bowed = bowedOffEdges(out, ...picked(folds), lines);
   const short = stoppedShort(bowed, ...picked(shown));
-  const cleared = clearedHeads(short, ...picked(folds), marks, lines, circled, picture.onPaper);
+  const cleared = clearedHeads(
+    short,
+    ...picked(folds),
+    marks,
+    lines,
+    circled,
+    picture.onPaper,
+    drawable
+  );
   // Last, a set-in tail goes on in to keep clear of the edges (rule 1): its head keeps the place the rules above gave
   // it, on the arc from the tail as set in.
   for (const arrow of laid) {
@@ -2165,6 +2252,30 @@ function sameLine(piece: PictureLine, line: PictureLine): boolean {
 /** A side's terms but `clear`, for an arrow: an edge hook's only the way its edge is longer. */
 type OwnTerms = Omit<SideScore, 'clear'>;
 
+/** A laid arrow's {@link ShapeTerms} on `side`, by its look. */
+function shapeTerms(arrow: Laid, side: Side, picture: StepArrowPicture): ShapeTerms {
+  if (arrow.sweeps) return sweepTerms(arrow.sweeps[side === 1 ? 0 : 1], side, arrow.today);
+  if (arrow.look === 'tip') {
+    const { from, to, behind } = arrow.mark;
+    return tipTerms(from, to, side, arrow.today, picture.onPaper, (behind?.from ?? 0) > 0);
+  }
+  if (arrow.look === 'edge') {
+    return { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 };
+  }
+  const { from, to, bend } = arrow.mark;
+  return ownTerms(
+    {
+      from,
+      to,
+      bend: bend ?? ARROW_BEND,
+      hook: arrow.look === 'hook',
+      ...(arrow.flap ? { flap: arrow.flap } : {}),
+    },
+    side,
+    picture
+  );
+}
+
 /**
  * The side an arrow is laid on before the step's other marks are weighed: an
  * edge hook's by its edge ({@link preferredEdgeSide}); any other's, a U
@@ -2262,33 +2373,12 @@ function chosenSides(
     const obstacle = indices.has(index) ? null : markObstacle(mark);
     return obstacle ? [obstacle] : [];
   });
-  const own: OwnTerms[][] = laid.map((arrow) =>
-    SIDES.map((side) =>
-      arrow.sweeps
-        ? sweepTerms(arrow.sweeps[side === 1 ? 0 : 1], side, arrow.today)
-        : arrow.look === 'tip'
-          ? tipTerms(
-              arrow.mark.from,
-              arrow.mark.to,
-              side,
-              arrow.today,
-              picture.onPaper,
-              (arrow.mark.behind?.from ?? 0) > 0
-            )
-          : arrow.look === 'edge'
-            ? { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
-            : ownTerms(
-                {
-                  from: arrow.mark.from,
-                  to: arrow.mark.to,
-                  bend: arrow.mark.bend ?? ARROW_BEND,
-                  hook: arrow.look === 'hook',
-                  ...(arrow.flap ? { flap: arrow.flap } : {}),
-                },
-                side,
-                picture
-              )
-    )
+  const unfolds = laid.map((arrow) => SIDES.map((side) => plainUnfoldOn(arrow, side, picture)));
+  const own: OwnTerms[][] = laid.map((arrow, k) =>
+    SIDES.map((side, s) => ({
+      ...shapeTerms(arrow, side, picture),
+      head: returnHeadTerm(unfolds[k]![s]!, picture, marks),
+    }))
   );
   for (let round = 0; round < ROUNDS; round += 1) {
     let changed = false;
@@ -2297,7 +2387,17 @@ function chosenSides(
         ...fixed,
         ...laid.flatMap((arrow, k) => (group.includes(k) ? [] : [laidObstacle(arrow, sides[k]!)])),
       ];
-      const best = bestSides(group, laid, sides, mirrors, turnOf, own, outside, picture.frame);
+      const best = bestSides(
+        group,
+        laid,
+        sides,
+        mirrors,
+        turnOf,
+        own,
+        outside,
+        picture.frame,
+        unfolds
+      );
       for (const [n, k] of group.entries()) {
         if (sides[k] !== best[n]) changed = true;
         sides[k] = best[n]!;
@@ -2338,8 +2438,11 @@ function compareTerms(a: readonly number[], b: readonly number[]): number {
  * A group's best sides against everything outside it, a turn's arrows always
  * on one side (`turnOf`, each arrow's turn among the step's, −1 for none):
  * fewest crossings between its own arrows, then the most mirrored pairs kept
- * mirrored, then rule 2's terms summed over it. The sides it has are kept
- * where nothing is better.
+ * mirrored, then rule 2's terms summed over it — but a plain fold-and-unfold
+ * arc's `head` term (`unfolds`, each on each side, as {@link plainUnfoldOn}
+ * lays it) where the head on its return meets another of the group as it did
+ * not on the sides they were laid with ({@link headsMeetOn}). The sides it has
+ * are kept where nothing is better.
  */
 function bestSides(
   group: readonly number[],
@@ -2349,7 +2452,8 @@ function bestSides(
   turnOf: readonly number[],
   own: readonly (readonly OwnTerms[])[],
   outside: readonly StepObstacle[],
-  frame: PictureFrame
+  frame: PictureFrame,
+  unfolds: readonly (readonly (KnownDiagramAnnotation | null)[])[]
 ): Side[] {
   const pairs = mirrors
     .filter(([i]) => group.includes(i))
@@ -2366,9 +2470,21 @@ function bestSides(
         if (curvesCross(p.points, p.ends, q.points, q.ends)) crossings += 1;
       }
     }
+    // Rule 2's head term never turns a return's head onto another of the group's arrows.
+    const meets = (n: number) =>
+      group.some(
+        (j, m) =>
+          m !== n &&
+          headsMeetOn(
+            unfolds[group[n]!]!,
+            unfolds[j]!,
+            [option[n]!, option[m]!],
+            [startingSide(laid[group[n]!]!), startingSide(laid[j]!)]
+          )
+      );
     const mirrored = pairs.filter(([n, m]) => option[n] === -option[m]!).length;
     // Rule 2's terms in their order (`SideScore`), summed over the group.
-    const sums = [0, 0, 0, 0, 0, 0];
+    const sums = [0, 0, 0, 0, 0, 0, 0];
     for (const [n, k] of group.entries()) {
       const arrow = laid[k]!;
       const terms = own[k]![option[n] === 1 ? 0 : 1]!;
@@ -2379,9 +2495,10 @@ function bestSides(
       sums[0] += terms.loop;
       sums[1] += terms.inSight;
       sums[2] += clear ? 1 : 0;
-      sums[3] += terms.paper;
-      sums[4] += terms.down;
-      sums[5] += terms.kept;
+      sums[3] += terms.head > 0 && meets(n) ? 0 : terms.head;
+      sums[4] += terms.paper;
+      sums[5] += terms.down;
+      sums[6] += terms.kept;
     }
     const terms = [-crossings, mirrored, ...sums];
     const compared = bestTerms === null ? 1 : compareTerms(terms, bestTerms);
@@ -2519,6 +2636,52 @@ function stoppedShort(
 /** How far an arrowhead's tip and barbs keep from every line the picture draws but the fold line its arrow crosses. */
 const HEAD_CLEARANCE = mm(1.5);
 /**
+ * A small page's print of a picture, as a share of the 50 mm frame: 30 mm, as
+ * a quarter of the pages print one at or under. A head prints at one size
+ * wherever its picture is drawn, so there it covers more of the picture than
+ * at the frame, and a fold-and-unfold arrow's head stands farther from its
+ * tail.
+ */
+const SMALL_PRINT = 0.6;
+/**
+ * The pages a head is kept clear on (rules 11 and 12), as shares of the
+ * frame, and how clear, in picture units: the frame itself by
+ * {@link HEAD_CLEARANCE}; a small page's ({@link SMALL_PRINT}) by 0.5 mm as it
+ * prints there, a gap a reader sees. Clear on both, a head is clear, near
+ * enough, on the pages between and on every larger one.
+ */
+const HEAD_PRINTS = [
+  { print: 1, clear: HEAD_CLEARANCE },
+  { print: SMALL_PRINT, clear: mm(0.5 / SMALL_PRINT) },
+] as const;
+
+/**
+ * How much clearer of `among` than it must be a head is on the pages it is
+ * kept clear on ({@link HEAD_PRINTS}), `heads` its outline on each: the least
+ * of its clearances there less what each must keep; clear where not negative.
+ */
+function headSlack(
+  heads: readonly (readonly PicturePoint[])[],
+  among: readonly PictureLine[]
+): number {
+  let slack = Infinity;
+  for (const [k, head] of heads.entries()) {
+    slack = Math.min(slack, slackOn(head, among, HEAD_PRINTS[k]?.clear ?? HEAD_CLEARANCE));
+  }
+  return slack;
+}
+
+/** How much clearer of `among` than `keep` a head's outline is: clear where not negative. */
+function slackOn(
+  head: readonly PicturePoint[],
+  among: readonly PictureLine[],
+  keep: number
+): number {
+  let slack = Infinity;
+  for (const { a, b } of among) slack = Math.min(slack, headToSegment(head, a, b) - keep);
+  return slack;
+}
+/**
  * The farthest a head is moved to keep clear, and the step its moves are
  * tried at. Farther, it no longer shows where the paper lands: a head that
  * cannot clear within this stays where it was.
@@ -2577,25 +2740,37 @@ function pointBack(curve: Polyline, length: number): PicturePoint {
 }
 
 /**
- * A head's outline at the end of `curve`, its tip on the end: a filled head's
- * tip and two barbs, or a mountain fold's tip, its one barb on the outside of
- * the curve, and its notch. Null for a curve of no length.
+ * A head's outline at the end of `curve`, its tip on the end, `length` long
+ * (the frame's {@link HEAD_LENGTH}, unless drawn at another print): a filled
+ * head's tip and two barbs, or a mountain fold's tip, its one barb on the
+ * outside of the curve, and its notch. Null for a curve of no length.
+ *
+ * Its axis is the chord from its notch to the end, where a page lays a head
+ * along the curve's own way at its notch (`arcArrowhead`): a page's tip
+ * stands out from a bent curve's end by about the reach squared over twice
+ * its radius.
  */
-function headCorners(curve: Polyline, mountain: boolean): PicturePoint[] | null {
+function headCorners(
+  curve: Polyline,
+  mountain: boolean,
+  length = HEAD_LENGTH
+): PicturePoint[] | null {
   const tip = curve[curve.length - 1];
   if (!tip) return null;
-  const notch = pointBack(curve, HEAD_REACH);
+  const headReach = length * (HEAD_REACH / HEAD_LENGTH);
+  const half = length * (HEAD_HALF / HEAD_LENGTH);
+  const notch = pointBack(curve, headReach);
   const reach = distance(notch, tip);
   if (!(reach > 0)) return null;
   const way: PicturePoint = [(tip[0] - notch[0]) / reach, (tip[1] - notch[1]) / reach];
   const left: PicturePoint = [way[1], -way[0]];
-  const base: PicturePoint = [tip[0] - way[0] * HEAD_LENGTH, tip[1] - way[1] * HEAD_LENGTH];
+  const base: PicturePoint = [tip[0] - way[0] * length, tip[1] - way[1] * length];
   const barb = (by: number): PicturePoint => [base[0] + left[0] * by, base[1] + left[1] * by];
-  if (!mountain) return [tip, barb(HEAD_HALF), barb(-HEAD_HALF)];
+  if (!mountain) return [tip, barb(half), barb(-half)];
   // The curve turns toward its centre; the one barb stands on the other side.
-  const before = pointBack(curve, 2 * HEAD_REACH);
+  const before = pointBack(curve, 2 * headReach);
   const turn = dot(way, [notch[1] - before[1], -(notch[0] - before[0])]);
-  const spread = HEAD_HALF * MOUNTAIN_BARB_SPREAD;
+  const spread = half * MOUNTAIN_BARB_SPREAD;
   if (Math.abs(turn) < 1e-12) return [tip, barb(spread), notch, barb(-spread)];
   return [tip, barb(turn > 0 ? -spread : spread), notch];
 }
@@ -2643,44 +2818,72 @@ function alongLine(line: PictureLine, a: PicturePoint, b: PicturePoint): boolean
 }
 
 /**
- * Rule 11: where a head that comes nearer a line than
- * {@link HEAD_CLEARANCE} moves to — straight in from the line it is nearest,
- * toward its own shaft, or back along its arrow, by the least that clears
- * every line; failing that, turned from straight in by up to 75°; failing
- * both, the least that clears the edges and fold lines alone, where it is
- * not clear of those already. Never across one of `barriers`, nor onto or off
- * the paper. Null where it is clear, or nothing within {@link MOST_HEAD_MOVE}
- * clears it.
+ * Rule 11's tiers, in the order a head is kept clear by them: of every line
+ * on each page it is kept clear on ({@link HEAD_PRINTS}), then on the frame
+ * alone; failing both, of the edges and fold lines alone, on the frame. A
+ * head that cannot keep clear of every line moves no farther than the frame
+ * needs: farther, kept off the edges for a small page, it runs onto the
+ * creases it is let cross. `pages`: how many of {@link HEAD_PRINTS} a move
+ * must keep it clear on. A head the frame keeps clear of a tier's lines stays.
+ */
+const HEAD_TIERS = [
+  { every: true, pages: HEAD_PRINTS.length },
+  { every: true, pages: 1 },
+  { every: false, pages: 1 },
+] as const;
+
+/**
+ * The lines rule 11 keeps a head by: those it keeps clear of (`kept`), those
+ * no move of it crosses (`barriers`), the fold lines a move back along its
+ * arrow does not cross either (`folds`), and its own fold lines, those its
+ * arrow crosses and the creases along them (`own`), which no move takes it
+ * onto while its arrow is still drawn.
+ */
+interface HeadLines {
+  kept: readonly PictureLine[];
+  barriers: readonly PictureLine[];
+  folds: readonly PictureLine[];
+  own: readonly PictureLine[];
+}
+
+/**
+ * Rule 11: where a head that comes nearer a line than it keeps at the frame
+ * ({@link HEAD_CLEARANCE}) moves to, by the first of {@link HEAD_TIERS} that
+ * a move clears it by — the least move: straight in from the line it is
+ * nearest ({@link straightIn}) or back along its arrow; failing those, turned
+ * from straight in by up to 75°. At most {@link MOST_HEAD_MOVE} as the
+ * smallest page the tier keeps it clear on prints it. Never across one of
+ * `barriers`, nor onto the paper, nor off it but toward a shaft that comes
+ * from off it — across the edge it lands by, then — nor onto its own fold
+ * line where its arrow is still long enough to draw (`drawable`). Null where
+ * the frame keeps it clear, or no move clears it: a head is moved only where
+ * the frame needs it, and then to where a small page keeps it clear too, by
+ * no move that changes whether its arrow is long enough to draw: it neither
+ * draws a fold too small for an arrow, which its line alone says, nor leaves
+ * out one that was drawn.
  */
 function clearedHead(
   mark: KnownDiagramAnnotation,
   look: Laid['look'],
   side: Side,
-  lines: readonly PictureLine[],
   onPaper: (point: PicturePoint) => boolean,
-  barriers: readonly PictureLine[],
-  folds: readonly PictureLine[]
+  { kept, barriers, folds, own }: HeadLines,
+  drawable: (mark: KnownDiagramAnnotation) => boolean
 ): PicturePoint | null {
   const mountain = mark.kind === 'mountain-arrow';
-  const reach = Math.max(MOST_HEAD_MOVE, MOST_PULL_BACK) + HEAD_LENGTH + HEAD_CLEARANCE * 2;
-  const near = lines.filter((line) => distanceToSegment(mark.to, line.a, line.b) <= reach);
+  const reach =
+    (Math.max(MOST_HEAD_MOVE, MOST_PULL_BACK) + HEAD_LENGTH) / SMALL_PRINT + HEAD_CLEARANCE * 2;
+  const near = kept.filter((line) => distanceToSegment(mark.to, line.a, line.b) <= reach);
   if (near.length === 0) return null;
-  const headAt = (to: PicturePoint) =>
-    headCorners(drawnCurve({ ...mark, to }, look, side), mountain);
-  const clearance = (head: readonly PicturePoint[], among: readonly PictureLine[]) =>
-    among.reduce((least, line) => Math.min(least, headToSegment(head, line.a, line.b)), Infinity);
+  // Its outline on each page it is kept clear on: larger where a page prints the picture smaller.
+  const headAt = (to: PicturePoint) => {
+    const curve = drawnCurve({ ...mark, to }, look, side);
+    const heads = HEAD_PRINTS.map(({ print }) => headCorners(curve, mountain, HEAD_LENGTH / print));
+    return heads.every((each) => each !== null) ? (heads as PicturePoint[][]) : null;
+  };
   const head = headAt(mark.to);
-  if (!head || clearance(head, near) >= HEAD_CLEARANCE) return null;
-  let nearest = near[0]!;
-  for (const line of near) {
-    if (headToSegment(head, line.a, line.b) < headToSegment(head, nearest.a, nearest.b))
-      nearest = line;
-  }
-  const curve = drawnCurve(mark, look, side);
-  const shaft = pointBack(curve, HEAD_LENGTH * 1.5);
-  const normal = leftOf([nearest.b[0] - nearest.a[0], nearest.b[1] - nearest.a[1]]);
-  if (!normal) return null;
-  const shaftSide = dot([shaft[0] - nearest.a[0], shaft[1] - nearest.a[1]], normal);
+  if (!head) return null;
+  const shaft = pointBack(drawnCurve(mark, look, side), HEAD_LENGTH * 1.5);
   // A tip on the paper's outline lands on that paper.
   const startsOnPaper = [
     [0, 0],
@@ -2689,23 +2892,10 @@ function clearedHead(
     [0, 1],
     [0, -1],
   ].some(([du, dv]) => onPaper([mark.to[0] + du! * mm(0.1), mark.to[1] + dv! * mm(0.1)]));
-  // A head that lands off the paper moves out, to the side of the line its point is on, so it still shows where the
-  // paper lands; any other toward its own shaft.
-  const pointSide = dot([mark.to[0] - nearest.a[0], mark.to[1] - nearest.a[1]], normal);
-  const out = startsOnPaper || Math.abs(pointSide) < mm(0.05) ? null : pointSide > 0 ? 1 : -1;
-  const inward: PicturePoint =
-    (out ?? (shaftSide >= 0 ? 1 : -1)) === 1 ? normal : [-normal[0], -normal[1]];
-  const turned = (angle: number): PicturePoint => [
-    inward[0] * Math.cos(angle) - inward[1] * Math.sin(angle),
-    inward[0] * Math.sin(angle) + inward[1] * Math.cos(angle),
-  ];
   // Back along the arrow: toward its shaft.
   const toShaft = distance(shaft, mark.to);
   const back: PicturePoint[] =
     toShaft > 0 ? [[(shaft[0] - mark.to[0]) / toShaft, (shaft[1] - mark.to[1]) / toShaft]] : [];
-  const ways: PicturePoint[] = [inward, ...back, ...HEAD_MOVE_TURNS.map(turned)];
-  const edges = near.filter((line) => line.edge);
-  const tiers = [near, ...(clearance(head, edges) < HEAD_CLEARANCE ? [edges] : [])];
   // It stays on the paper where it lands there, or off it, and crosses no line the picture draws, its fold line's
   // included: it still points at the piece of the picture it did. Pulled back along its arrow it only falls short:
   // it may cross what the arrow crosses, but a fold line, and leave the paper its shaft comes from off.
@@ -2715,22 +2905,75 @@ function clearedHead(
       return t !== null && t * by > mm(0.05);
     });
   const shaftOnPaper = onPaper(shaft);
+  // So does one whose arrow comes in from off the paper — a reverse fold's, round the model — moved toward its shaft
+  // off the paper, across the edge it lands by: it stops short, outside, where its arrow comes from.
+  const creases = barriers.filter((line) => !line.edge);
+  const leaves = (to: PicturePoint, by: number) =>
+    startsOnPaper && !shaftOnPaper && !onPaper(to) && !crosses(to, by, creases);
   const fair = (to: PicturePoint, by: number, way: PicturePoint) =>
     way === back[0]
       ? (onPaper(to) === startsOnPaper || !shaftOnPaper) && !crosses(to, by, folds)
-      : onPaper(to) === startsOnPaper && !crosses(to, by, barriers);
-  // Back along an arrow that comes in from off the paper it may go farther, to a quarter of the arrow's length.
-  const mostBack = shaftOnPaper
-    ? MOST_HEAD_MOVE
-    : Math.max(MOST_HEAD_MOVE, Math.min(MOST_PULL_BACK, distance(mark.from, mark.to) / 4));
-  const most = Math.max(MOST_HEAD_MOVE, mostBack);
-  for (const among of tiers) {
-    for (let by = HEAD_MOVE_STEP; by <= most + 1e-12; by += HEAD_MOVE_STEP) {
+      : (onPaper(to) === startsOnPaper && !crosses(to, by, barriers)) || leaves(to, by);
+  // Its own fold line it may lie on where laid, but no move takes it onto one where its arrow is still drawn: there it
+  // reads as stopping at the fold, short of where the paper lands.
+  const ontoOwn = (moved: PicturePoint[][], pages: number) =>
+    own.some((line) =>
+      moved
+        .slice(0, pages)
+        .some(
+          (outline, k) =>
+            headToSegment(outline, line.a, line.b) === 0 &&
+            headToSegment(head[k]!, line.a, line.b) > 0
+        )
+    );
+  const drawn = drawable(mark);
+  // A move a tier may make: fair; onto its own fold line only where that leaves the arrow too short to draw — a head
+  // with no room but there, its arrow is left out and its line says the fold alone; for a small page, never changing
+  // whether the arrow is drawn.
+  const allowed = (
+    to: PicturePoint,
+    by: number,
+    way: PicturePoint,
+    moved: PicturePoint[][],
+    pages: number
+  ) => {
+    if (!fair(to, by, way)) return false;
+    const after = drawable({ ...mark, to });
+    if (after && ontoOwn(moved, pages)) return false;
+    return pages === 1 || after === drawn;
+  };
+  const edges = near.filter((line) => line.edge);
+  for (const { every, pages } of HEAD_TIERS) {
+    const among = every ? near : edges;
+    const on = (outline: PicturePoint[][]) => outline.slice(0, pages);
+    if (headSlack(head.slice(0, 1), among) >= 0) return null;
+    const nearest = near.reduce((best, line) =>
+      headSlack(on(head), [line]) < headSlack(on(head), [best]) ? line : best
+    );
+    const inward = straightIn(nearest, mark.to, shaft, startsOnPaper);
+    if (!inward) return null;
+    const ways: PicturePoint[] = [
+      inward,
+      ...back,
+      ...HEAD_MOVE_TURNS.map((angle): PicturePoint => [
+        inward[0] * Math.cos(angle) - inward[1] * Math.sin(angle),
+        inward[0] * Math.sin(angle) + inward[1] * Math.cos(angle),
+      ]),
+    ];
+    // Back along an arrow that comes in from off the paper it may go farther, to a quarter of the arrow's length.
+    const print = HEAD_PRINTS[pages - 1]!.print;
+    const most = MOST_HEAD_MOVE / print;
+    const mostBack = shaftOnPaper
+      ? most
+      : Math.max(most, Math.min(MOST_PULL_BACK / print, distance(mark.from, mark.to) / 4));
+    for (let by = HEAD_MOVE_STEP; by <= Math.max(most, mostBack) + 1e-12; by += HEAD_MOVE_STEP) {
       for (const way of ways) {
-        if (by > (way === back[0] ? mostBack : MOST_HEAD_MOVE) + 1e-12) continue;
+        if (by > (way === back[0] ? mostBack : most) + 1e-12) continue;
         const to: PicturePoint = [mark.to[0] + way[0] * by, mark.to[1] + way[1] * by];
         const moved = headAt(to);
-        if (moved && fair(to, by, way) && clearance(moved, among) >= HEAD_CLEARANCE) return to;
+        if (moved && headSlack(on(moved), among) >= 0 && allowed(to, by, way, moved, pages)) {
+          return to;
+        }
       }
     }
   }
@@ -2738,13 +2981,37 @@ function clearedHead(
 }
 
 /**
+ * The way straight in from `line` a head at `to` moves (rule 11): one that
+ * lands off the paper out, to the side of the line its point is on, so it
+ * still shows where the paper lands; any other toward its own `shaft`. Null
+ * for a line of no length.
+ */
+function straightIn(
+  line: PictureLine,
+  to: PicturePoint,
+  shaft: PicturePoint,
+  startsOnPaper: boolean
+): PicturePoint | null {
+  const normal = leftOf([line.b[0] - line.a[0], line.b[1] - line.a[1]]);
+  if (!normal) return null;
+  const shaftSide = dot([shaft[0] - line.a[0], shaft[1] - line.a[1]], normal);
+  const pointSide = dot([to[0] - line.a[0], to[1] - line.a[1]], normal);
+  const out = startsOnPaper || Math.abs(pointSide) < mm(0.05) ? null : pointSide > 0 ? 1 : -1;
+  return (out ?? (shaftSide >= 0 ? 1 : -1)) === 1 ? normal : [-normal[0], -normal[1]];
+}
+
+/**
  * Rule 11: every head kept clear of the picture's lines — its tip
  * and barbs {@link HEAD_CLEARANCE} from every edge of the paper, crease and
  * fold line the picture draws, but the fold line its arrow crosses and the
- * creases along it ({@link clearedHead}). Mirrored pairs move as mirror
- * images: the one that moved farther, mirrored onto the other. Not a U, whose
- * head goes under its edge; not a tuck's head, which goes in its pocket; not
- * a head on a circled point, which the arrow joins.
+ * creases along it ({@link clearedHead}). A fold line its arrow meets only
+ * within {@link HEAD_CLEARANCE} of its tip it lands on rather than crosses:
+ * its head keeps clear of that one too, and may move back across it to do
+ * so. Mirrored pairs move as mirror images: the one that moved farther,
+ * mirrored onto the other; a turn's heads all as the one that moved farthest,
+ * turned with each copy (rule 3). Not a U, whose head goes under its edge;
+ * not a tuck's head, which goes in its pocket; not a head on a circled point,
+ * which the arrow joins. `drawable`: whether an arrow is long enough to draw.
  */
 function clearedHeads(
   marks: KnownDiagramAnnotation[],
@@ -2753,29 +3020,43 @@ function clearedHeads(
   step: readonly KnownDiagramAnnotation[],
   lines: readonly PictureLine[],
   circled: (point: PicturePoint) => boolean,
-  onPaper: (point: PicturePoint) => boolean
+  onPaper: (point: PicturePoint) => boolean,
+  drawable: (mark: KnownDiagramAnnotation) => boolean
 ): KnownDiagramAnnotation[] {
-  const folds = step.filter(
-    (mark) =>
-      mark.kind === 'valley-line' || mark.kind === 'mountain-line' || mark.kind === 'uncreased-line'
-  );
+  const folds = step.filter(isFoldLine);
   const moved = new Map<number, PicturePoint>();
   const foldLines = folds.map((fold) => ({ a: fold.from, b: fold.to, edge: false }));
   const barriers: PictureLine[] = [...lines, ...foldLines];
+  const cleared = new Set<number>();
   for (const [k, arrow] of laid.entries()) {
     if (arrow.look === 'edge') continue;
     const mark = marks[arrow.index]!;
     if (mark.pocket || circled(mark.to)) continue;
-    const crossed = folds.filter(
-      (fold) => crossing(mark.from, mark.to, fold.from, fold.to) !== null
+    cleared.add(k);
+    const { crossed, landsOn } = foldsMet(mark, folds);
+    const along = (line: PictureLine, among: readonly KnownDiagramAnnotation[]) =>
+      among.some((fold) => alongLine(line, fold.from, fold.to));
+    const to = clearedHead(
+      mark,
+      arrow.look,
+      sides[k]!,
+      onPaper,
+      {
+        kept: [
+          ...lines.filter((line) => !along(line, crossed)),
+          ...folds
+            .filter((fold) => !crossed.includes(fold))
+            .map((fold) => ({ a: fold.from, b: fold.to, edge: true })),
+        ],
+        barriers: barriers.filter((line) => !along(line, landsOn)),
+        folds: foldLines.filter((line) => !along(line, landsOn)),
+        own: [
+          ...lines.filter((line) => along(line, crossed)),
+          ...crossed.map((fold) => ({ a: fold.from, b: fold.to, edge: false })),
+        ],
+      },
+      drawable
     );
-    const kept: PictureLine[] = [
-      ...lines.filter((line) => !crossed.some((fold) => alongLine(line, fold.from, fold.to))),
-      ...folds
-        .filter((fold) => !crossed.includes(fold))
-        .map((fold) => ({ a: fold.from, b: fold.to, edge: true })),
-    ];
-    const to = clearedHead(mark, arrow.look, sides[k]!, kept, onPaper, barriers, foldLines);
     if (to) moved.set(k, [to[0] - mark.to[0], to[1] - mark.to[1]]);
   }
   for (const [i, a] of laid.entries()) {
@@ -2797,6 +3078,7 @@ function clearedHeads(
       else moved.set(i, mirror(v!));
     }
   }
+  for (const turn of turnGroups(laid)) turnedMoves(turn, laid, moved, cleared);
   const out = [...marks];
   for (const [k, d] of moved) {
     const index = laid[k]!.index;
@@ -2806,12 +3088,70 @@ function clearedHeads(
   return out;
 }
 
+/** Whether a mark of the step is one of its fold lines: a valley, a mountain, or a fold not yet creased. */
+function isFoldLine(mark: KnownDiagramAnnotation): boolean {
+  return (
+    mark.kind === 'valley-line' || mark.kind === 'mountain-line' || mark.kind === 'uncreased-line'
+  );
+}
+
+/**
+ * The step's fold lines an arrow's chord meets (rule 11): those it crosses,
+ * which it folds across, and those it meets only within
+ * {@link HEAD_CLEARANCE} of its tip, which it lands on.
+ */
+function foldsMet(
+  mark: KnownDiagramAnnotation,
+  folds: readonly KnownDiagramAnnotation[]
+): { crossed: KnownDiagramAnnotation[]; landsOn: KnownDiagramAnnotation[] } {
+  const chord = distance(mark.from, mark.to);
+  const met = folds.flatMap((fold) => {
+    const t = crossing(mark.from, mark.to, fold.from, fold.to);
+    return t === null ? [] : [{ fold, lands: (1 - t) * chord <= HEAD_CLEARANCE }];
+  });
+  return {
+    crossed: met.filter(({ lands }) => !lands).map(({ fold }) => fold),
+    landsOn: met.filter(({ lands }) => lands).map(({ fold }) => fold),
+  };
+}
+
+/**
+ * A turn's heads moved as one (rules 3 and 11): each of `turn` that rule 11
+ * clears by the move of the one that moved farthest, turned with its copy,
+ * so the pinwheel keeps its turn.
+ */
+function turnedMoves(
+  turn: readonly number[],
+  laid: readonly Laid[],
+  moved: Map<number, PicturePoint>,
+  cleared: ReadonlySet<number>
+): void {
+  const length = (k: number) => {
+    const move = moved.get(k);
+    return move ? Math.hypot(move[0], move[1]) : 0;
+  };
+  const farthest = turn.reduce((best, k) => (length(k) > length(best) ? k : best), turn[0]!);
+  const move = moved.get(farthest);
+  if (!move) return;
+  for (const k of turn) {
+    if (k === farthest || !cleared.has(k)) continue;
+    const by = turnBetween(laid[farthest]!.mark, laid[k]!.mark);
+    if (by) moved.set(k, turnedBy(move, { angle: by.angle, centre: [0, 0] }));
+  }
+}
+
 /**
  * Rule 10: whether a curve runs along an edge of the paper —
- * within {@link ALONG_AN_EDGE} of it and {@link ALONG_ANGLE} of its way —
- * for more than {@link LONGEST_ALONG}, an edge's pieces read as one.
+ * within `near` of it ({@link ALONG_AN_EDGE}, unless said) and
+ * {@link ALONG_ANGLE} of its way — for more than `longest`
+ * ({@link LONGEST_ALONG}, unless said), an edge's pieces read as one.
  */
-function runsAlongAnEdge(curve: Polyline, edges: readonly PictureLine[]): boolean {
+function runsAlongAnEdge(
+  curve: Polyline,
+  edges: readonly PictureLine[],
+  near = ALONG_AN_EDGE,
+  longest = LONGEST_ALONG
+): boolean {
   let run = 0;
   for (let k = 1; k < curve.length; k += 1) {
     const [p, q] = [curve[k - 1]!, curve[k]!];
@@ -2821,14 +3161,14 @@ function runsAlongAnEdge(curve: Polyline, edges: readonly PictureLine[]): boolea
     const way: PicturePoint = [(q[0] - p[0]) / step, (q[1] - p[1]) / step];
     const along = edges.some(({ a, b }) => {
       const length = distance(a, b);
-      if (!(length > 0) || distanceToSegment(middle, a, b) > ALONG_AN_EDGE) return false;
+      if (!(length > 0) || distanceToSegment(middle, a, b) > near) return false;
       return (
         Math.abs(dot(way, [(b[0] - a[0]) / length, (b[1] - a[1]) / length])) >=
         Math.cos(ALONG_ANGLE)
       );
     });
     run = along ? run + step : 0;
-    if (run > LONGEST_ALONG) return true;
+    if (run > longest) return true;
   }
   return false;
 }
@@ -2883,4 +3223,533 @@ function bowedOffEdges(
     out[index] = { ...mark, bend: sides[k]! * Math.max(bow, Math.abs(mark.bend ?? ARROW_BEND)) };
   }
   return out;
+}
+
+/**
+ * How near an edge a return runs along it (rule 12): 2 mm, where rule 10's
+ * arcs run along one within 1 mm. A return 1–2 mm outside an edge for 25 mm
+ * read in review as running along it.
+ */
+const RETURN_ALONG_AN_EDGE = mm(2);
+/** The farthest a fold-and-unfold arrow slides along its fold line to clear its head (rule 12). */
+const MOST_RETURN_SLIDE = mm(4);
+/** How far a slide may take an arrow's turn nearer the line it lands on, or farther: none, but rounding. */
+const TURN_KEPT = mm(0.05);
+
+/**
+ * A fold-and-unfold arrow of the step, for rule 12: its mark's id, the line
+ * its fold folds on, and the line the picture draws where it lands, if any.
+ */
+export interface StepUnfold {
+  id: string;
+  line: readonly [PicturePoint, PicturePoint];
+  lands: readonly [PicturePoint, PicturePoint] | null;
+}
+
+/**
+ * A length a page draws by its pen, `inks` of it, at `print` of the frame:
+ * at most `ofChord` of the arrow's chord, unless its head keeps its size
+ * however short it is (`constantHead`), as the drawing sizes it.
+ */
+function printedLength(
+  mark: KnownDiagramAnnotation,
+  inks: number,
+  ofChord: number,
+  print: number
+): number {
+  const full = (inks * INK_UNITS) / print;
+  return mark.constantHead ? full : Math.min(full, ofChord * distance(mark.from, mark.to));
+}
+
+/**
+ * A plain fold-and-unfold arrow's return as a page printing its picture at
+ * `print` of the frame draws it (`returnStroke`, as its drawing and its hit
+ * test build it), from its turn to beside its tail, and the head on its end.
+ * Null for a looped one, whose return its loop gives, and one with none.
+ */
+function drawnReturn(
+  mark: KnownDiagramAnnotation,
+  print: number
+): { curve: Polyline; head: PicturePoint[] } | null {
+  const shape = arrowShape(mark);
+  if (shape.kind !== 'arc') return null;
+  // The arc is built y up, as the drawing builds it; flipping y back is the same flip.
+  const flip = ([x, y]: readonly [number, number]): PicturePoint => [x, -y];
+  const apex = arrowApex(mark.from, mark.to, shape.bend);
+  const out = arcThroughPoints(flip(mark.from), flip(apex), flip(mark.to));
+  const opening = printedLength(
+    mark,
+    DIAGRAM_FOLD_RETURN_INK.offset,
+    DIAGRAM_FOLD_RETURN_INK.ofChord,
+    print
+  );
+  const back = out && returnStroke(out, opening);
+  if (!back) return null;
+  const curve = arcPolyline(back).map(flip);
+  const length = printedLength(
+    mark,
+    DIAGRAM_ARROWHEAD_INK.length,
+    DIAGRAM_ARROWHEAD_INK.ofChord,
+    print
+  );
+  const head = headCorners(curve, false, length);
+  return head ? { curve, head } : null;
+}
+
+/**
+ * How a fold-and-unfold arrow's return is drawn on the pages its head is kept
+ * clear on ({@link HEAD_PRINTS}): how much clearer of `lines` than it must be
+ * its head is on each ({@link slackOn}), and whether the return runs along
+ * one of `edges` on any. Null for one with no plain return.
+ */
+function returnFit(
+  mark: KnownDiagramAnnotation,
+  lines: readonly PictureLine[],
+  edges: readonly PictureLine[]
+): { slacks: number[]; along: boolean } | null {
+  const drawn = HEAD_PRINTS.map(({ print }) => drawnReturn(mark, print));
+  const shown = drawn.filter((each) => each !== null);
+  if (shown.length < drawn.length) return null;
+  return {
+    slacks: shown.map(({ head }, k) => slackOn(head, lines, HEAD_PRINTS[k]!.clear)),
+    along: shown.some(({ curve }) => runsAlongAnEdge(curve, edges, RETURN_ALONG_AN_EDGE)),
+  };
+}
+
+/** The least of `slacks` on the first `pages` of {@link HEAD_PRINTS}: clear there where not negative. */
+function slackOver(slacks: readonly number[], pages: number): number {
+  return Math.min(...slacks.slice(0, pages));
+}
+
+/** Whether a return's head keeps clear of `lines` on the first `pages` of {@link HEAD_PRINTS}: so does one with none. */
+function returnClear(
+  mark: KnownDiagramAnnotation,
+  lines: readonly PictureLine[],
+  pages: number
+): boolean {
+  const fit = returnFit(mark, lines, []);
+  return !fit || slackOver(fit.slacks, pages) >= 0;
+}
+
+/**
+ * The lines a fold-and-unfold arrow's return keeps its head clear of (rules 2
+ * and 12): every edge and crease the picture draws (`shown`) and every line
+ * the step draws (`step`), its arrow's own fold line too. Where a valley
+ * arrow's head lands past the fold line it crosses, a return's ends beside
+ * the tail, on the flap the arrow folds: no line there is one it lands on.
+ */
+function returnLines(
+  shown: readonly PictureLine[],
+  step: readonly KnownDiagramAnnotation[]
+): PictureLine[] {
+  return [
+    ...shown,
+    ...step
+      .filter((each) => each.kind.endsWith('-line'))
+      .map((each): PictureLine => ({ a: each.from, b: each.to, edge: false })),
+  ];
+}
+
+/**
+ * A plain fold-and-unfold arc laid on `side`, as its return is drawn: its
+ * tail set in as rule 1 sets it, and bowed to that side. Null for any other
+ * arrow.
+ */
+function plainUnfoldOn(
+  arrow: Laid,
+  side: Side,
+  picture: StepArrowPicture
+): KnownDiagramAnnotation | null {
+  if (arrow.look !== 'arc' || arrow.mark.kind !== 'fold-unfold-arrow') return null;
+  const from = arrow.way
+    ? keptClear(arrow.mark.from, arrow.way, picture.onPaper, picture.lines ?? [])
+    : arrow.mark.from;
+  const bend = side * (Math.abs(arrow.mark.bend ?? ARROW_BEND) || ARROW_BEND);
+  return { ...arrow.mark, from, bend };
+}
+
+/**
+ * Rule 2's `head` term: for a plain fold-and-unfold arc laid on a side
+ * ({@link plainUnfoldOn}), where its return's head (rule 12) keeps clear of
+ * the lines on every page it is kept clear on ({@link HEAD_PRINTS}), 2; on
+ * the frame alone, 1; else 0, as for any other arrow.
+ */
+function returnHeadTerm(
+  mark: KnownDiagramAnnotation | null,
+  picture: StepArrowPicture,
+  step: readonly KnownDiagramAnnotation[]
+): number {
+  if (!mark || !drawnReturn(mark, 1)) return 0;
+  const lines = returnLines(picture.lines ?? [], step);
+  return returnClear(mark, lines, HEAD_PRINTS.length) ? 2 : returnClear(mark, lines, 1) ? 1 : 0;
+}
+
+/**
+ * What a page printing its picture at `print` of the frame draws of a mark,
+ * as another arrow keeps clear of it: {@link markObstacle}'s, its reach as
+ * that page prints it, and a plain fold-and-unfold arrow's return and the
+ * head on it ({@link drawnReturn}), kept {@link STROKE_CLEARANCE} from as that
+ * page prints it.
+ */
+function inkOf(mark: KnownDiagramAnnotation, print: number): StepObstacle[] {
+  const obstacle = markObstacle(mark);
+  if (!obstacle) return [];
+  const drawn = { ...obstacle, reach: obstacle.reach / print };
+  const back = mark.kind === 'fold-unfold-arrow' ? drawnReturn(mark, print) : null;
+  if (!back) return [drawn];
+  const head = [...back.head, back.head[0]!];
+  return [drawn, ...[back.curve, head].map((points) => ({ ...drawn, points }))];
+}
+
+/**
+ * Whether, on a page printing its picture at `print` of the frame, the head
+ * on the return of either of two marks, fold-and-unfold arrows
+ * ({@link drawnReturn}), comes onto the other ({@link inkOf}), away from an
+ * end they share.
+ */
+function headsMeet(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation, print: number): boolean {
+  const onto = (mark: KnownDiagramAnnotation, other: KnownDiagramAnnotation) => {
+    const back = mark.kind === 'fold-unfold-arrow' ? drawnReturn(mark, print) : null;
+    const head = back && [...back.head, back.head[0]!];
+    return head !== null && !clearOfMarks(head, [mark.from, mark.to], inkOf(other, print));
+  };
+  return onto(a, b) || onto(b, a);
+}
+
+/**
+ * Rule 2: whether two plain fold-and-unfold arcs, `a` and `b` on each side as
+ * {@link plainUnfoldOn} lays them, meet on `sides` as they did not on the
+ * sides they were laid with (`laidWith`): on a page their heads are kept
+ * clear on ({@link HEAD_PRINTS}), the head on one's return comes onto the
+ * other ({@link headsMeet}).
+ */
+function headsMeetOn(
+  a: readonly (KnownDiagramAnnotation | null)[],
+  b: readonly (KnownDiagramAnnotation | null)[],
+  sides: readonly [Side, Side],
+  laidWith: readonly [Side, Side]
+): boolean {
+  const meet = ([one, other]: readonly [Side, Side]) => {
+    const [p, q] = [a[one === 1 ? 0 : 1], b[other === 1 ? 0 : 1]];
+    return !!p && !!q && HEAD_PRINTS.some(({ print }) => headsMeet(p, q, print));
+  };
+  return meet(sides) && !meet(laidWith);
+}
+
+/**
+ * One of rule 12's moves of a fold-and-unfold arrow, `by` picture units: slid
+ * along its fold line toward the side it bows to (`bow`) or away from it
+ * (`away`), or shortened from its tail (`in`) — each the same move about an
+ * arrow's own bow, so a mirrored pair's two, or a turn's, moved alike stay
+ * mirror images or turned copies.
+ */
+interface ReturnMove {
+  way: 'bow' | 'away' | 'in';
+  by: number;
+}
+
+/**
+ * Rule 12's moves, least first, in steps of {@link HEAD_MOVE_STEP}: slid
+ * either way along the fold line by up to {@link MOST_RETURN_SLIDE}, then
+ * shortened, at each step; shortened by up to `shortest`.
+ */
+function returnMoves(shortest: number): ReturnMove[] {
+  const moves: ReturnMove[] = [];
+  const most = Math.max(shortest, MOST_RETURN_SLIDE);
+  for (let by = HEAD_MOVE_STEP; by <= most + 1e-12; by += HEAD_MOVE_STEP) {
+    if (by <= MOST_RETURN_SLIDE + 1e-12) moves.push({ way: 'bow', by }, { way: 'away', by });
+    if (by <= shortest + 1e-12) moves.push({ way: 'in', by });
+  }
+  return moves;
+}
+
+/**
+ * A fold-and-unfold arrow moved by `move` (rule 12), its shape kept: shorter
+ * from its tail, its turn where it was, by up to a quarter of the arrow; or
+ * slid whole along its fold line, as any point along it folds onto the line
+ * it lands on as far from it. Null where the move is not one it may make: its
+ * tail off the paper or nearer an edge than it was, its turn onto the paper
+ * or off it, or slid nearer the line it lands on or farther, or off its ends.
+ */
+function movedReturn(
+  mark: KnownDiagramAnnotation,
+  unfold: StepUnfold,
+  move: ReturnMove,
+  onPaper: (point: PicturePoint) => boolean,
+  edges: readonly PictureLine[]
+): KnownDiagramAnnotation | null {
+  const chord = distance(mark.from, mark.to);
+  if (!(chord > 0)) return null;
+  const way = move.way === 'in' ? null : slideWay(mark, unfold.line, move.way);
+  if (move.way === 'in' ? move.by > chord * MOST_TAIL_SET_IN + 1e-12 : !way) return null;
+  const shift: PicturePoint = way ? [way[0] * move.by, way[1] * move.by] : [0, 0];
+  const from: PicturePoint = way
+    ? [mark.from[0] + shift[0], mark.from[1] + shift[1]]
+    : [
+        mark.from[0] + ((mark.to[0] - mark.from[0]) / chord) * move.by,
+        mark.from[1] + ((mark.to[1] - mark.from[1]) / chord) * move.by,
+      ];
+  const to: PicturePoint = [mark.to[0] + shift[0], mark.to[1] + shift[1]];
+  const fair =
+    onPaper(from) &&
+    clearance(from, onPaper, edges) >= clearance(mark.from, onPaper, edges) &&
+    onPaper(to) === onPaper(mark.to) &&
+    (!way || landsAlike(mark.to, to, unfold.lands));
+  return fair ? { ...mark, from, to } : null;
+}
+
+/**
+ * The way along `line` that slides an arrow toward the side it bows to
+ * (`bow`) or away from it, a unit step. Null for a line of no length.
+ */
+function slideWay(
+  mark: KnownDiagramAnnotation,
+  [a, b]: readonly [PicturePoint, PicturePoint],
+  toward: 'bow' | 'away'
+): PicturePoint | null {
+  const length = distance(a, b);
+  if (!(length > 0)) return null;
+  const along: PicturePoint = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const apex = arrowApex(mark.from, mark.to, mark.bend ?? ARROW_BEND);
+  const middle: PicturePoint = [(mark.from[0] + mark.to[0]) / 2, (mark.from[1] + mark.to[1]) / 2];
+  const bows = dot(along, [apex[0] - middle[0], apex[1] - middle[1]]) >= 0 ? 1 : -1;
+  const sign = toward === 'bow' ? bows : -bows;
+  return [along[0] * sign, along[1] * sign];
+}
+
+/**
+ * Whether a turn slid from `was` to `now` lands as it did on `lands`, the line
+ * it lands on: as far from it, within {@link TURN_KEPT}, and beside it where it
+ * was beside it, not past its ends. Any turn, where it lands on no line.
+ */
+function landsAlike(
+  was: PicturePoint,
+  now: PicturePoint,
+  lands: readonly [PicturePoint, PicturePoint] | null
+): boolean {
+  if (!lands) return true;
+  const [c, d] = lands;
+  const length = distance(c, d);
+  if (!(length > 0)) return true;
+  const way: PicturePoint = [(d[0] - c[0]) / length, (d[1] - c[1]) / length];
+  const off = (p: PicturePoint) => (p[0] - c[0]) * way[1] - (p[1] - c[1]) * way[0];
+  const beside = (p: PicturePoint) => {
+    const t = dot([p[0] - c[0], p[1] - c[1]], way);
+    return t >= 0 && t <= length;
+  };
+  return Math.abs(off(now) - off(was)) <= TURN_KEPT && (beside(now) || !beside(was));
+}
+
+/**
+ * Whether a fold-and-unfold arrow moved or turned from `was` to `now` (rule
+ * 12) is laid along one of `lines`, as rule 9 moves no arc: on a page its
+ * head is kept clear on ({@link HEAD_PRINTS}), a stretch of a stroke it draws
+ * there ({@link returnStrokes}) runs along a line, as rules 9 and 10 read one
+ * ({@link runsAlongAnEdge}), that no stretch of its strokes there lay along
+ * before.
+ */
+function laysAlong(
+  was: KnownDiagramAnnotation,
+  now: KnownDiagramAnnotation,
+  lines: readonly PictureLine[]
+): boolean {
+  return HEAD_PRINTS.some(({ print }) => {
+    const before = returnStrokes(was, print);
+    const fresh = lines.filter(
+      (line) => !before.some((stroke) => runsAlongAnEdge(stroke, [line], ALONG_AN_EDGE, 0))
+    );
+    return returnStrokes(now, print).some((stroke) => runsAlongAnEdge(stroke, fresh));
+  });
+}
+
+/**
+ * The strokes a page printing its picture at `print` of the frame draws a
+ * plain fold-and-unfold arrow with: its arc, and its return
+ * ({@link drawnReturn}).
+ */
+function returnStrokes(mark: KnownDiagramAnnotation, print: number): Polyline[] {
+  const arc = arcPoints(mark.from, mark.to, mark.bend ?? ARROW_BEND, 48);
+  const back = drawnReturn(mark, print);
+  return back ? [arc, back.curve] : [arc];
+}
+
+/**
+ * Rule 12's sets of the step's plain fold-and-unfold arrows, as indices into
+ * `arrows`: a turn of three or more ({@link turnChains}) and a mirrored pair
+ * (`mirrored`, by id) each move as one; every other arrow alone.
+ */
+function returnSets(
+  arrows: readonly KnownDiagramAnnotation[],
+  mirrored: readonly (readonly [string, string])[]
+): number[][] {
+  const sets = turnChains(arrows, () => true);
+  const taken = new Set(sets.flat());
+  for (const pair of mirrored) {
+    const [i, j] = pair.map((id) => arrows.findIndex((arrow) => arrow.id === id));
+    if (i === undefined || j === undefined || i < 0 || j < 0 || taken.has(i) || taken.has(j))
+      continue;
+    sets.push([i, j]);
+    taken.add(i).add(j);
+  }
+  for (const k of arrows.keys()) if (!taken.has(k)) sets.push([k]);
+  return sets;
+}
+
+/**
+ * Rule 12: every plain fold-and-unfold arrow's return kept off the picture's
+ * lines, as rule 11 keeps a head. A return that runs along an edge — within
+ * {@link RETURN_ALONG_AN_EDGE} of it and 10° of its way for more than 3 mm —
+ * goes on the arrow's other side where none of its set then runs along one,
+ * nor lays a stroke along a line ({@link laysAlong}), and their heads keep
+ * clear there, or a move clears them. Its head — drawn
+ * at the end of the return, beside the tail — keeps clear of every line
+ * {@link returnLines} gives on every page it is kept clear on
+ * ({@link HEAD_PRINTS}); failing that, on the frame alone
+ * ({@link clearedSet}). One the frame finds clear stays, as rule 11 leaves a
+ * head; one nearer is moved, its shape kept, by the least of
+ * {@link returnMoves} that clears it ({@link clearingMove}) and leaves it
+ * long enough to draw (`drawable`); one none clears stays. A mirrored pair
+ * (`mirrored`, by id) and a turn of three or more move as one
+ * ({@link returnSets}): each its own way about its bow, so they stay mirror
+ * images or turned copies, and only by a move that clears them all. Not a
+ * looped arrow, which keeps its loop on its tip.
+ */
+export function clearedReturns(
+  marks: readonly KnownDiagramAnnotation[],
+  unfolds: readonly StepUnfold[],
+  picture: Pick<StepArrowPicture, 'lines' | 'onPaper'>,
+  mirrored: readonly (readonly [string, string])[] = [],
+  drawable: (mark: KnownDiagramAnnotation) => boolean = () => true
+): KnownDiagramAnnotation[] {
+  const out = [...marks];
+  const at = new Map(out.map((mark, k) => [mark.id, k]));
+  const shown = picture.lines ?? [];
+  const edges = shown.filter((line) => line.edge);
+  const lines = returnLines(shown, marks);
+  const plain = unfolds.flatMap((unfold) => {
+    const k = at.get(unfold.id);
+    return k !== undefined && drawnReturn(out[k]!, 1) ? [{ k, unfold }] : [];
+  });
+  const runsAlong = ({ mark }: ReturnArrow) => returnFit(mark, [], edges)?.along === true;
+  for (const set of returnSets(
+    plain.map(({ k }) => out[k]!),
+    mirrored
+  )) {
+    const members = set.map((n) => plain[n]!);
+    const laid = members.map(({ k, unfold }): ReturnArrow => ({ mark: out[k]!, unfold }));
+    const others = out.filter((_, k) => !members.some((member) => member.k === k));
+    const keeps: MoveKeeps = { onPaper: picture.onPaper, edges, drawable, others };
+    const turned = laid.map(({ mark, unfold }) => ({
+      mark: { ...mark, bend: -(mark.bend ?? ARROW_BEND) },
+      unfold,
+    }));
+    const turns =
+      laid.some(runsAlong) &&
+      !turned.some(runsAlong) &&
+      !turned.some(({ mark }, n) => laysAlong(laid[n]!.mark, mark, lines));
+    const sides = turns ? [turned, laid] : [laid];
+    for (const arrows of sides) {
+      const placed = clearedSet(arrows, lines, keeps);
+      if (!placed) continue;
+      members.forEach(({ k }, n) => (out[k] = placed[n]!));
+      break;
+    }
+  }
+  return out;
+}
+
+/** A fold-and-unfold arrow rule 12 keeps its return clear for: its mark, and its fold as {@link StepUnfold} gives it. */
+interface ReturnArrow {
+  mark: KnownDiagramAnnotation;
+  unfold: StepUnfold;
+}
+
+/**
+ * Rule 12: a set's arrows where their return heads keep clear of `lines`: as
+ * they are, where the frame finds them clear, as rule 11 leaves a head; else
+ * moved where they keep clear on every page they are kept clear on
+ * ({@link HEAD_PRINTS}), or failing that on the frame alone
+ * ({@link clearingMove}). Null where no move does.
+ */
+function clearedSet(
+  arrows: readonly ReturnArrow[],
+  lines: readonly PictureLine[],
+  keeps: MoveKeeps
+): KnownDiagramAnnotation[] | null {
+  if (arrows.every(({ mark }) => returnClear(mark, lines, 1))) {
+    return arrows.map(({ mark }) => mark);
+  }
+  for (const pages of [HEAD_PRINTS.length, 1]) {
+    const moved = clearingMove(arrows, lines, pages, keeps);
+    if (moved) return moved;
+  }
+  return null;
+}
+
+/**
+ * What every move of rule 12 keeps: its tail on the paper, `onPaper`, and no
+ * nearer the paper's `edges` than it was ({@link movedReturn}); no return run
+ * along an edge it did not run along; each arrow long enough to draw; no
+ * stroke laid along a line, as rule 9 moves none ({@link laysAlong}); no
+ * more return heads on the step's `others` marks or on one another than
+ * there were ({@link meetsMore}); and on a page its head is not kept clear
+ * on, the head no nearer the lines than it was, unless clear there.
+ */
+interface MoveKeeps {
+  onPaper: (point: PicturePoint) => boolean;
+  edges: readonly PictureLine[];
+  drawable: (mark: KnownDiagramAnnotation) => boolean;
+  others: readonly KnownDiagramAnnotation[];
+}
+
+/**
+ * Whether a set's fold-and-unfold arrows moved from `was` to `now` (rule 12)
+ * meet more of the step's `others` marks, or of one another, than they did,
+ * on a page their heads are kept clear on ({@link HEAD_PRINTS}): the head on
+ * one's return onto the other ({@link headsMeet}).
+ */
+function meetsMore(
+  was: readonly KnownDiagramAnnotation[],
+  now: readonly KnownDiagramAnnotation[],
+  others: readonly KnownDiagramAnnotation[]
+): boolean {
+  const met = (set: readonly KnownDiagramAnnotation[], print: number) =>
+    set.reduce((count, mark, n) => {
+      const rest = [...others, ...set.filter((_, m) => m !== n)];
+      return count + rest.filter((other) => headsMeet(mark, other, print)).length;
+    }, 0);
+  return HEAD_PRINTS.some(({ print }) => met(now, print) > met(was, print));
+}
+
+/**
+ * Rule 12: a set's fold-and-unfold arrows moved by the least of
+ * {@link returnMoves} ({@link movedReturn}) that keeps every one's return
+ * head clear of `lines` on the first `pages` of {@link HEAD_PRINTS}, as
+ * {@link MoveKeeps} says. Null where none does.
+ */
+function clearingMove(
+  set: readonly ReturnArrow[],
+  lines: readonly PictureLine[],
+  pages: number,
+  { onPaper, edges, drawable, others }: MoveKeeps
+): KnownDiagramAnnotation[] | null {
+  const was = set.map(({ mark }) => returnFit(mark, lines, edges));
+  const quarters = set.map(({ mark }) => distance(mark.from, mark.to) * MOST_TAIL_SET_IN);
+  // On the pages it is not kept clear on, a head the move leaves nearer the lines than it was, and not clear, is worse.
+  const harmless = (slacks: readonly number[], before: readonly number[] | undefined) =>
+    slacks.every((slack, k) => k < pages || slack >= Math.min(0, before?.[k] ?? -Infinity));
+  for (const move of returnMoves(Math.max(...quarters))) {
+    const moved: KnownDiagramAnnotation[] = [];
+    for (const [n, { mark, unfold }] of set.entries()) {
+      const each = movedReturn(mark, unfold, move, onPaper, edges);
+      const fit = each && drawable(each) && returnFit(each, lines, edges);
+      if (!each || !fit || slackOver(fit.slacks, pages) < 0) break;
+      if ((fit.along && !was[n]?.along) || !harmless(fit.slacks, was[n]?.slacks)) break;
+      if (laysAlong(mark, each, lines)) break;
+      moved.push(each);
+    }
+    const marks = set.map(({ mark }) => mark);
+    if (moved.length === set.length && !meetsMore(marks, moved, others)) return moved;
+  }
+  return null;
 }
