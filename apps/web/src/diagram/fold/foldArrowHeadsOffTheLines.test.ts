@@ -520,6 +520,45 @@ describe('a head kept off the lines (rule 11)', () => {
     expectClear(laid!, edges);
   });
 
+  it('never takes a head off the paper it lands on where the paper ends farther off than its clearance (round 7)', () => {
+    // The paper is the lower middle of the frame; the arrow comes down from above it to land on a layer's edge 2.5 mm
+    // inside the paper's top edge. Back along its arrow, 4 mm off the paper, it would clear both, but no longer show
+    // where it lands; nothing on the paper clears it, so it stays where it was.
+    const inside = ([u, v]: PicturePoint) => u >= 0.2 && u <= 0.8 && v >= 0.4 && v <= 0.8;
+    const edges = [
+      line([0.2, 0.4], [0.8, 0.4], true),
+      line([0.8, 0.4], [0.8, 0.8], true),
+      line([0.8, 0.8], [0.2, 0.8], true),
+      line([0.2, 0.8], [0.2, 0.4], true),
+    ];
+    const layer = line([0.2, 0.45], [0.8, 0.45], true);
+    const fold = mark('valley-line', [0, 0.6], [1, 0.6]);
+    const valley = arrow('valley-arrow', [0.5, 0.05], [0.5, 0.45], -ARROW_BEND);
+    expect(nearest(valley, [layer])).toBe(0);
+    const [, laid] = laidFoldArrows(
+      [fold, valley],
+      [{ index: 1 }],
+      pictureOf([...edges, layer], inside)
+    );
+    expect(laid!.to).toEqual(valley.to);
+  });
+
+  it('never pulls a head back across an edge it does not land by, onto other paper (round 7)', () => {
+    // Two layers meeting at x = 0.56; the arrow runs right across that edge to land 2 mm past it, 0.25 mm short of a
+    // crease. Only back on the other layer would it clear both: it stays where it was.
+    const meet = line([0.56, 0], [0.56, 1], true);
+    const crease = line([0.605, 0], [0.605, 1]);
+    const lines = [...SQUARE_EDGES, meet, crease];
+    const { valley, laid } = laidAcross([0.2, 0.5], [0.6, 0.5], 0.4, lines);
+    expect(nearest(valley, [crease])).toBeLessThan(FRAME_CLEAR);
+    expect(laid.to).toEqual(valley.to);
+    // The same edge within 1.5 mm of its tip is one it lands by: it moves back across it, to stop short of it.
+    const by = line([0.575, 0], [0.575, 1], true);
+    const near = laidAcross([0.2, 0.5], [0.6, 0.5], 0.4, [...SQUARE_EDGES, by, crease]);
+    expect(near.laid.to[0]).toBeLessThan(0.575);
+    expectClear(near.laid, [by, crease]);
+  });
+
   it('moves a turn’s heads as one, each turned with its copy', () => {
     // A pinwheel of four; a crease 0.5 mm past the first one's head alone.
     const first = arrow('valley-arrow', [0.3, 0.2], [0.7, 0.2], -ARROW_BEND);
@@ -543,4 +582,52 @@ describe('a head kept off the lines (rule 11)', () => {
     }
     expect(distance(laid[0]!.to, first.to)).toBeGreaterThan(0);
   });
+
+  it('moves a turn’s heads each back along its own arrow, where the lines round them are no turned copies (round 7)', () => {
+    // A pinwheel of four, and four creases that all run down the page: one 0.5 mm past each head that runs across
+    // them, one 0.5 mm beside each head that runs along them. One head's move straight in from its crease, turned onto
+    // another, would slide that one along its line, off where its corner lands; back along each arrow cannot.
+    const first = arrow('valley-arrow', [0.3, 0.2], [0.7, 0.2], -ARROW_BEND);
+    const turns = [first];
+    for (let k = 1; k < 4; k += 1) {
+      const last = turns[k - 1]!;
+      turns.push(arrow('valley-arrow', quarter(last.from), quarter(last.to), -ARROW_BEND));
+    }
+    const creases = [
+      line([0.71, 0.05], [0.71, 0.35]),
+      line([0.81, 0.55], [0.81, 0.85]),
+      line([0.29, 0.65], [0.29, 0.95]),
+      line([0.19, 0.15], [0.19, 0.45]),
+    ];
+    const lines = [...SQUARE_EDGES, ...creases];
+    const laid = laidFoldArrows(
+      turns,
+      turns.map((_, index) => ({ index })),
+      pictureOf(lines)
+    );
+    expect(nearest(first, [creases[0]!])).toBeLessThan(FRAME_CLEAR);
+    expectClear(laid[0]!, lines);
+    for (const [k, each] of laid.entries()) {
+      // Moved straight back along its arrow's last few millimetres, toward its tail: within a hair of its arc as laid,
+      // where a move along its line would leave it 2 mm off it.
+      expect(distance(each.to, turns[k]!.to)).toBeGreaterThan(0);
+      expect(offArc(each.to, turns[k]!)).toBeLessThan(mm(0.25));
+      expect(distance(each.to, turns[k]!.from)).toBeLessThan(
+        distance(turns[k]!.to, turns[k]!.from)
+      );
+      if (k > 0) expect(distance(quarter(laid[k - 1]!.to), each.to)).toBeLessThan(1e-9);
+    }
+  });
 });
+
+/** How far a point lies from the circle an arrow's arc as laid lies on: through its tail, its apex and its head. */
+function offArc(point: PicturePoint, each: KnownDiagramAnnotation): number {
+  const [a, b, c] = [each.from, arrowApex(each.from, each.to, each.bend!), each.to];
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  const square = (p: PicturePoint) => p[0] * p[0] + p[1] * p[1];
+  const centre: PicturePoint = [
+    (square(a) * (b[1] - c[1]) + square(b) * (c[1] - a[1]) + square(c) * (a[1] - b[1])) / d,
+    (square(a) * (c[0] - b[0]) + square(b) * (a[0] - c[0]) + square(c) * (b[0] - a[0])) / d,
+  ];
+  return Math.abs(distance(point, centre) - distance(a, centre));
+}
