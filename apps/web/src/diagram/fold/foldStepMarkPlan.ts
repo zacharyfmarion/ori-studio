@@ -658,35 +658,52 @@ function withArrowFacts(
   return facts;
 }
 
-/** How far a fold carries a point of the paper that moves: by reflection in its line, or by where it lands. */
-type FarthestBy = 'reflection' | 'landing';
+/**
+ * How far a fold carries a point of the paper that moves, and so where its
+ * arrow runs ({@link farthestCorner}):
+ *
+ * - `'reflection'`: by reflection in its line, the arrow crossing the line
+ *   where that paper travels farthest ({@link farthestPaperGrip});
+ * - `'corner'`: by reflection too, the arrow from the corner of that paper
+ *   farthest from the line to its mirror image, none along a whole edge;
+ * - `'landing'`: by where it lands.
+ */
+type FarthestBy = 'reflection' | 'corner' | 'landing';
+
+/** Whether a fold carries the paper that moves by reflection in its line ({@link FarthestBy}). */
+const byReflection = (by: FarthestBy | null) => by === 'reflection' || by === 'corner';
 
 /**
  * How a step's arrow is read off the paper that travels farthest (see the
  * module docs): a plain fold's whose arrow is the engine's by reflection in
  * its line — not one an axiom placed between the points or lines it names
- * (O2, O3, O6) — and a squash's by where it lands. Null for any other step,
- * whose arrow starts where the engine's picture puts it.
+ * (O2, O3, O6) — and an unfold's, crossing the line where that paper travels
+ * farthest; a fold-and-unfold's, which follows the valley rules, and a
+ * reverse fold's, which lays its flap over in the picture as a plain fold
+ * does, from the corner that travels farthest; and a squash's by where it
+ * lands. Null for any other step, whose arrow starts where the engine's
+ * picture puts it.
  */
 function farthestBy(op: FoldOp): FarthestBy | null {
   if (op.kind === 'squash') return 'landing';
   // An unfold turns its flap back over the crease it lies folded along: a plain fold's reflection.
   if (op.kind === 'unfold') return 'reflection';
-  // A reverse fold lays its flap over in the picture as a plain fold does: the tip lands at its mirror image.
-  if (op.kind === 'inside-reverse' || op.kind === 'outside-reverse') return 'reflection';
-  // Round 4 prototype: a fold-and-unfold follows the valley rules, its paper carried by reflection.
+  if (op.kind === 'inside-reverse' || op.kind === 'outside-reverse') return 'corner';
   if (op.kind !== 'valley' && op.kind !== 'mountain' && op.kind !== 'precrease') return null;
   if (op.line.via === 'axiom' && [2, 3, 6].includes(op.line.axiom)) return null;
-  return 'reflection';
+  return op.kind === 'precrease' ? 'corner' : 'reflection';
 }
 
 /**
  * `placed` with where each of its fold arrows starts as each side sees the
  * paper that moves ({@link FoldStepTails}): on an edge of that paper as
- * drawn, and — for a plain fold or a squash ({@link farthestBy}) — at the
- * corner of it that travels farthest. A squash is said too: its arrow is a
- * plain arc. A plain fold says the paper it moves (`movingPaper`). Nothing for
- * a precrease, whose fold-and-unfold arrow is drawn as it always was.
+ * drawn, and — for a fold read off the paper that travels farthest
+ * ({@link farthestBy}) — at the corner of it that travels farthest, or where
+ * its arrow crosses the line. A squash is said too: its arrow is a plain arc;
+ * and a reverse fold, whose arrow is laid from its tip. A fold that carries
+ * its paper by reflection says the paper it moves (`movingPaper`). A
+ * precrease's paper is read by reflection alone: the state after it shows
+ * nothing landed.
  */
 function withArrowTails(
   placed: FoldStepAction,
@@ -729,10 +746,10 @@ function withArrowTails(
     if (said(second)) tails.secondGrip = second;
   }
   const paper =
-    by === 'reflection' && placed.grip ? movingPaperOf(placed, placed.grip, parent, moves) : null;
+    byReflection(by) && placed.grip ? movingPaperOf(placed, placed.grip, parent, moves) : null;
   // A tuck's flap as drawn: what its arrow runs from where the paper it would run from lands out of its pocket.
   const flap =
-    by === 'reflection' && placed.grip && placed.pocket
+    byReflection(by) && placed.grip && placed.pocket
       ? tuckFlapOf(placed, placed.grip, parent, moves)
       : null;
   return {
@@ -979,12 +996,14 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
  * lands it, and how many layers that stay still lie over it there
  * ({@link landingGrip}). Null where no one corner is clear
  * ({@link farthestOf}), and for a squash whose landing the states cannot say.
- * A plain fold of a whole edge keeps the engine's grip, as diagrams do not
- * start an edge folded to an edge on it; a squash, whose paper turns rather
- * than folds over its line, runs from the end of that edge that travels
- * farthest, its far edge's travel the longest the paper makes (owner,
- * 2026-12-19: "the longest path the paper travels in the move"). Null too
- * where the corner lands out of reach of the paper ({@link FARTHEST_REACH}).
+ * A plain fold's grip is where its paper travels farthest
+ * ({@link farthestPaperGrip}). A fold-and-unfold or a reverse fold of a whole
+ * edge keeps the engine's grip, as diagrams do not start an edge folded to an
+ * edge on it; a squash, whose paper turns rather than folds over its line,
+ * runs from the end of that edge that travels farthest, its far edge's travel
+ * the longest the paper makes (owner, 2026-12-19: "the longest path the paper
+ * travels in the move"). Null too where the corner lands out of reach of the
+ * paper ({@link FARTHEST_REACH}).
  */
 function farthestCorner(
   action: FoldStepAction,
@@ -1004,25 +1023,26 @@ function farthestCorner(
     const sheet = applyIsometry(invertIsometry(transform), at);
     return [sheet.x, sheet.y];
   };
+  if (by === 'reflection') return farthestPaperGrip(action, fold, keep, flap, sheetOf, scene, states);
   const far =
-    by === 'reflection'
+    by === 'corner'
       ? (at: Point) => keep * sideOf(fold, at)
       : (at: Point, face: number) => {
           const sheet = sheetOf(at, face);
           const to = sheet && states ? landedAt(states, sheet) : null;
           return to ? distance(at, to) : null;
         };
-  const rings = flap.map(({ polygon }) => polygon);
-  if (by === 'reflection') return farthestPaperGrip(action, fold, keep, flap, sheetOf, scene, states);
   const corner = farthestOf(flap, far);
+  // A whole edge folded over: diagrams do not start an edge folded to an edge on the edge. A squash's turns.
+  if (corner?.wholeEdge && by === 'corner') return null;
   const sheet = corner ? sheetOf(corner.at, corner.face) : null;
   if (!corner || !sheet) return null;
   const landing = states ? landingGrip(states, sheet) : null;
-  const image = landing?.image ?? null;
+  const image = by === 'corner' ? reflect(fold, corner.at) : (landing?.image ?? null);
   if (!image || !withinReach(scene, image)) return null;
   return {
     grip: { at: corner.at, image, hidden_at: 0, hidden_image: landing?.hidden_image ?? null },
-    flap: rings,
+    flap: flap.map(({ polygon }) => polygon),
   };
 }
 
