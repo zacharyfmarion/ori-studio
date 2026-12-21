@@ -197,11 +197,30 @@ describe.skipIf(!available)('room before removal, from the real engine', () => {
     expect(arrow!.length).toBeGreaterThanOrEqual(SHORTEST);
   });
 
+  it('draws an arrow from the edge that only its whole set-in would leave too short, set in no deeper than keeps it drawn', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    // 2.5 mm folded down: from the edge, set in a fifth of the way, to where it lands would be 4 mm. No set-in leaves
+    // an arrow out (rule 1, round 6b): its tail is set in only as deep as keeps it 4.22 mm long.
+    const depth = 0.05;
+    const marks = marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(depth))]);
+    const [arrow, ...others] = arrowsOf(marks, 'valley-arrow');
+    expect(others).toHaveLength(0);
+    expect(apart(arrow!.to, onSquare(0.5, 1 - 2 * depth))).toBeLessThan(1e-6);
+    expect(arrow!.from[0]).toBeCloseTo(0.5, 9);
+    expect(arrow!.from[1]).toBeGreaterThan(0);
+    expect(arrow!.from[1]).toBeLessThan(mm(1));
+    expect(arrow!.length).toBeGreaterThanOrEqual(SHORTEST);
+    expect(arrow!.length).toBeLessThan(SHORTEST + mm(0.1));
+  });
+
   it('still leaves out an arrow too short even from the edge, its line saying the fold alone', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
-    // 2.5 mm folded down: from the edge, set in a fifth of the way, to where it lands is 4 mm.
-    const marks = marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(0.05))]);
+    // 0.75 mm folded down: from the edge to where it lands is 1.5 mm, too short with no set-in, and still too short
+    // with its head moved off the lines its barbs near (rule 11), 2.5 mm at most. (A strip folded 1 mm down is drawn:
+    // with its head so moved, it is long enough.)
+    const marks = marksOf(calls.scene(sheet), [folded(calls, sheet, topStrip(0.015))]);
     expect(arrowsOf(marks, 'valley-arrow')).toHaveLength(0);
     expect(marks.some((mark) => mark.kind === 'valley-line')).toBe(true);
   });
