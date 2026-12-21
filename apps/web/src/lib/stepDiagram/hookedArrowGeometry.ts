@@ -285,6 +285,68 @@ export function tipLoopCubics(
   ];
 }
 
+/**
+ * Round 5 prototype, a hooked fold-and-unfold arrow's return, mm: how far
+ * past the loop's outer side its head ends, how far above the loop's top, and
+ * how far from straight back it leaves the turn, out to the loop's side.
+ */
+const HOOK_RETURN = { besideMm: 3, aboveMm: 0.4, leaves: (30 * Math.PI) / 180 } as const;
+
+/**
+ * Round 5 prototype: a hooked fold-and-unfold arrow's return, its own curve
+ * (one cubic, in the units the hook is in): from the hook's tip, where it
+ * turns in a sharp V, back up beside the way it came, on the loop's outer
+ * side and spreading wider as it rises, to {@link HOOK_RETURN} past the outer
+ * side of the loop over the tail, at about the loop's height, coming in
+ * pointing straight back along the arrow — away from where it lands. It never
+ * goes back over the loop. Null when the hook has none.
+ */
+export function hookReturnCubic(
+  hook: readonly HookCubic[],
+  side: HookSide,
+  ink: number
+): HookCubic | null {
+  const first = hook[0];
+  const last = hook[hook.length - 1];
+  if (!first || !last) return null;
+  const frame = hookFrame(first[0], last[3], side, ink);
+  if (!frame) return null;
+  const { along, out, length, mm } = frame;
+  const tail = first[0];
+  // The hook's points in its frame, mm: along the arrow from the tail, and out to its side.
+  const inFrame = (p: SvgPoint): [number, number] => {
+    const dx = (p.x - tail.x) / mm;
+    const dy = (p.y - tail.y) / mm;
+    return [dx * along.x + dy * along.y, dx * out.x + dy * out.y];
+  };
+  const points = hook.flatMap((cubic) =>
+    Array.from({ length: 17 }, (_, k) => {
+      const t = k / 16;
+      const [a, b, c, d] = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t ** 2, t ** 3];
+      return inFrame({
+        x: a * cubic[0].x + b * cubic[1].x + c * cubic[2].x + d * cubic[3].x,
+        y: a * cubic[0].y + b * cubic[1].y + c * cubic[2].y + d * cubic[3].y,
+      });
+    })
+  );
+  const lengthMm = length / mm;
+  // The loop over the tail: its top, and how far out it reaches in the arrow's first quarter.
+  const top = Math.min(0, ...points.map(([x]) => x));
+  const loopOut = Math.max(0, ...points.filter(([x]) => x <= lengthMm / 4).map(([, y]) => y));
+  const end: [number, number] = [top - HOOK_RETURN.aboveMm, loopOut + HOOK_RETURN.besideMm];
+  const reach = (lengthMm - end[0]) * 0.36;
+  const at = (x: number, y: number): SvgPoint => ({
+    x: tail.x + (along.x * x + out.x * y) * mm,
+    y: tail.y + (along.y * x + out.y * y) * mm,
+  });
+  return [
+    { ...last[3] },
+    at(lengthMm - reach * Math.cos(HOOK_RETURN.leaves), reach * Math.sin(HOOK_RETURN.leaves)),
+    at(end[0] + reach, end[1]),
+    at(end[0], end[1]),
+  ];
+}
+
 /** A hook's side from an arrow's `bend`: its sign, the way a positive bend bulges left. */
 export function hookSideOf(bend: number | undefined): HookSide {
   return (bend ?? 1) < 0 ? -1 : 1;

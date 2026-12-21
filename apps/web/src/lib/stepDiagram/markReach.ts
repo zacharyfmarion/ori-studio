@@ -18,7 +18,9 @@ import {
   foldArrowDrawn,
   halfArrowheadCorners,
   oneWayArrowDrawn,
+  pathArrowBack,
   pathArrowDrawn,
+  pathArrowFromTail,
   pathArrowPath,
   pleatArrowDrawn,
   polylineMitres,
@@ -190,8 +192,9 @@ export function markReach(
         primitive.fold,
         project,
         marks,
-        primitive.back,
-        primitive.constantHead === true
+        pathArrowBack(primitive, project),
+        primitive.constantHead === true,
+        pathArrowFromTail(primitive)
       );
       if (!arrow) break;
       if (primitive.behindLook === 'hidden' && primitive.hidden?.length) {

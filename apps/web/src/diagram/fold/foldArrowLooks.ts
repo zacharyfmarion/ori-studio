@@ -1463,6 +1463,9 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
     };
   }
   const bowed = { ...mark, bend: side * (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND) };
+  // Round 5 prototype: a fold-and-unfold arrow's loop is a small round cap over its tip, then on beside the flap to
+  // where it lands — the tip loop's curl and body — so its return can come back up beside it.
+  if (arrow.look === 'hook' && mark.kind === 'fold-unfold-arrow') return { ...bowed, hook: 'tip' };
   return arrow.look === 'hook' ? { ...bowed, hook: true } : bowed;
 }
 
