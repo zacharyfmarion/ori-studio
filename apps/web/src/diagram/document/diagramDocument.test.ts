@@ -32,6 +32,7 @@ import {
   stepHasContent,
   insertPictureSteps,
   setStepPicture,
+  setStepLight,
   removeStepPicture,
   stepAsset,
   stepHasPicture,
@@ -80,6 +81,7 @@ import {
   sameSpread,
   SPREAD_AMOUNT_RANGE,
   spreadStartsFor,
+  type DiagramCpRender,
   type DiagramLayerSpread,
   type SentReferencesEntry,
   type SentReferencesStep,
@@ -905,6 +907,62 @@ describe('pictures', () => {
     const { diagram } = diagramWith(1);
     const stepId = stepsIn(diagram)[0].id;
     expect(stepHasContent(stepsIn(setStepPicture(diagram, stepId, svgAsset('a')))[0])).toBe(true);
+  });
+});
+
+describe('a step’s own light (diagram-step-light, D1, D4)', () => {
+  const LIGHT = { enabled: true, azimuth: 0, elevation: 90, strength: 0.5 };
+  const FOLDED_3D: DiagramCpRender = {
+    mode: 'folded-3d',
+    camera: { yaw: 0, pitch: 0, zoom: 1 },
+    side: 'front',
+  };
+  const lit = (step: DiagramStep) => {
+    const ids = sequentialIds();
+    const diagram = insertSteps(createDiagram({ title: 'Crane', newId: ids }), [step], 0);
+    return setStepLight(diagram, step.id, LIGHT);
+  };
+
+  it('is set and taken back on a linked step or a Fold step, a new one bumping its revision', () => {
+    const document = lit(cpStep('step-3d', FOLDED_3D));
+    const step = stepsIn(document)[0];
+    expect(step.light).toEqual(LIGHT);
+    expect(step.revision).toBe(1);
+    // The same light again is no edit.
+    expect(setStepLight(document, step.id, { ...LIGHT })).toBe(document);
+    const followed = setStepLight(document, step.id, null);
+    expect('light' in stepsIn(followed)[0]).toBe(false);
+    expect(stepsIn(followed)[0].revision).toBe(2);
+    expect(setStepLight(followed, step.id, null)).toBe(followed);
+  });
+
+  it('is never set on a step whose picture cannot be drawn lit', () => {
+    for (const step of [createStep(() => 'step-empty'), referencesStep('step-card')]) {
+      const ids = sequentialIds();
+      const diagram = insertSteps(createDiagram({ title: 'Crane', newId: ids }), [step], 0);
+      expect(setStepLight(diagram, step.id, LIGHT)).toBe(diagram);
+    }
+  });
+
+  it('goes with a source that cannot be drawn lit, and stays through every other edit', () => {
+    const document = lit(cpStep('step-3d', FOLDED_3D));
+    const id = 'step-3d';
+    // Words, and Show as, keep it for when it is shown lit again (D8).
+    expect(stepsIn(setStepText(document, id, 'Fold.'))[0].light).toEqual(LIGHT);
+    const shownAsPattern = setLinkedPicture(document, id, {
+      source: cpSource({ mode: 'crease-pattern', rotationDeg: 0 }),
+      picture: scenePicture('scene-cp'),
+    });
+    expect(stepsIn(shownAsPattern)[0].light).toEqual(LIGHT);
+    // An upload, or no picture, cannot be lit: the light goes with the source.
+    expect('light' in stepsIn(setStepPicture(document, id, svgAsset('a')))[0]).toBe(false);
+    expect('light' in stepsIn(removeStepPicture(document, id))[0]).toBe(false);
+  });
+
+  it('is copied by Duplicate', () => {
+    const document = lit(cpStep('step-3d', FOLDED_3D));
+    const copied = duplicateStep(document, 'step-3d', sequentialIds());
+    expect(stepById(copied!.document, copied!.stepId)?.light).toEqual(LIGHT);
   });
 });
 

@@ -116,10 +116,11 @@ that builds a render has to remember the light; on the step, none does.
 #### D3. The file
 
 The field is written only when the step has its own light, after
-`breakBefore`, as `{ enabled, azimuth, elevation }` in that order:
+`breakBefore`, as `{ enabled, azimuth, elevation }` in that order, with
+`strength` last only below full (S2):
 
 ```json
-"light": { "enabled": true, "azimuth": 0, "elevation": 90 }
+"light": { "enabled": true, "azimuth": 0, "elevation": 90, "strength": 0.5 }
 ```
 
 - **A file without one is written byte for byte as before.** The frozen launch
@@ -128,8 +129,9 @@ The field is written only when the step has its own light, after
 - **Reading follows the file contract's rules** (`diagram-workspace.md`,
   "Reading"):
   - `enabled` a boolean, `azimuth` a finite number in [0, 360), `elevation` a
-    finite number in [−90, 90]: kept as it is.
-  - A key this build has no name for (a later Strength, say), or a number past
+    finite number in [−90, 90], and `strength`, when present, a finite number
+    in [0, 1]: kept as it is (a strength of 1 is kept as none, S2).
+  - A key this build has no name for (a later colour, say), or a number past
     those ranges: the step is a newer build's, carried verbatim and locked
     (rule 2).
   - A field missing or of the wrong type: damage. The light alone is dropped
@@ -415,9 +417,10 @@ No global CSS moves and no rule is added to it:
 - `apps/web/src/components/settings/PaperFoldedCard.tsx`: the Strength slider.
 - `apps/web/src/diagram/document/diagramDocument.ts`: `DiagramStep.light`,
   `setStepLight`, the drop rule in the edits that replace a step's source.
-- `apps/web/src/diagram/document/diagramFile.ts`: `STEP_KEYS`, a step light
-  reader with its own key set, `writeStep`. Tests in `diagramFile.test.ts`;
-  `diagramFileV1.test.ts` passes unchanged.
+- `apps/web/src/diagram/document/diagramFile.ts`: `STEP_KEYS`, `writeStep`,
+  `readStep`; the step light's own reader and writer, with its key set, in
+  `stepLightFile.ts`. Tests in `diagramFile.test.ts`; `diagramFileV1.test.ts`
+  passes unchanged.
 - `apps/web/src/diagram/pictures/`: `stepDiagramStyle` (new), `lighting.ts`.
 - `apps/web/src/store/workspaceStore/diagramCapture.ts` and
   `diagramFoldCapture.ts`: the step's style, `StepCaptured.light`, the
@@ -452,8 +455,8 @@ No global CSS moves and no rule is added to it:
 - [x] Decisions answered by Zach ("include strength and build", 2026-12-21)
 - [x] Strength: the field, its reading, the formula and its GLSL, every
       renderer, the keys, Settings' slider (S1–S5)
-- [ ] `DiagramStep.light`, `setStepLight`, the drop rule (D4)
-- [ ] File: written only when set; read by the three rules; `STEP_KEYS`;
+- [x] `DiagramStep.light`, `setStepLight`, the drop rule (D4)
+- [x] File: written only when set; read by the three rules; `STEP_KEYS`;
       frozen launch file unchanged (D3)
 - [ ] `stepDiagramStyle` wired through every capture and staleness check
       (D5)
