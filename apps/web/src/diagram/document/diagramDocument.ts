@@ -1315,7 +1315,9 @@ export type DiagramLineEnd = 'from' | 'to';
  * the end it runs on past first, where there is one. What it lacks goes half
  * past each end, or with `first` all past that end; an end whose room runs
  * out leaves the rest to the other. Where the two rooms together are less
- * than it lacks, it does not run on.
+ * than it lacks, it runs on as far as they go. Every drawing also keeps it
+ * 1.5 mm from each arrowhead as it draws it, or leads it away from one its
+ * end lies nearer already (`runOnHeads.ts`).
  */
 export interface DiagramLineRunOn {
   /** How far past `from` it may run on, in lengths of the line. */
@@ -1486,9 +1488,8 @@ export interface KnownDiagramAnnotation {
   /**
    * A valley or mountain line too short to show its pattern at the smallest
    * print (`foldLineRunOn.ts`): how it runs on past its ends. Every drawing
-   * lengthens it, at the size it prints, until it shows two whole cycles of
-   * its pen's dash, where its ends have the room. Unsaid, drawn between its
-   * ends.
+   * lengthens it, at the size it prints, toward two whole cycles of its pen's
+   * dash, as far as its ends have the room. Unsaid, drawn between its ends.
    */
   runsOn?: DiagramLineRunOn;
   /**

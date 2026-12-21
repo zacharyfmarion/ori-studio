@@ -107,7 +107,7 @@ import {
   type StepUnfold,
   type Turn,
 } from './foldArrowLooks';
-import { linesRunOn } from './foldLineRunOn';
+import { linesRunOn, type FoldMarkIds } from './foldLineRunOn';
 import { repeatCalloutMark, type FoldRepeatCallout } from './foldRepeatCallout';
 import type {
   FoldArrowTail,
@@ -538,7 +538,8 @@ function shadeOn(
  * ({@link RoomierArrow}), and the step drawn again. `cells` are the cells of
  * the state the picture shows, in its scene
  * frame: the paper it draws, which a fold's share of the paper it moves is
- * measured against.
+ * measured against. With the marks, the ids of each fold's own: what a fold
+ * line runs on across ({@link withLinesRunOn}).
  */
 export function foldStepMarks(
   actions: readonly FoldStepAction[],
@@ -547,10 +548,10 @@ export function foldStepMarks(
   newId: DiagramIdFactory = randomDiagramId,
   repeat?: FoldRepeatCallout,
   cells: readonly { polygon: readonly Point[] }[] = []
-): KnownDiagramAnnotation[] {
+): FoldStepMarks {
   const scene = capturedScene(captured);
   const framed = scene && sceneFrame(scene);
-  if (!scene || !framed) return [];
+  if (!scene || !framed) return { marks: [], folds: [] };
   const { minX, minY } = scene.bounds;
   const { longer, frame } = framed;
   const look = seenFrom(render.side);
@@ -581,6 +582,7 @@ export function foldStepMarks(
   const smallFolds: number[] = [];
   const roomier: RoomierArrow[] = [];
   const unfolds: UnfoldArrow[] = [];
+  const folds: FoldMarkIds[] = [];
   for (const action of actions) {
     const own = actionMarks(action, place, newId, ears, shared);
     const placed = own.arrows.map((arrow) => ({ ...arrow, index: arrow.index + marks.length }));
@@ -589,6 +591,8 @@ export function foldStepMarks(
     smallFolds.push(...own.smallFolds.map((index) => index + marks.length));
     roomier.push(...own.roomier.map((each) => ({ ...each, index: each.index + marks.length })));
     marks.push(...own.marks);
+    // Laid, mirrored, turned or drawn where there is more room, every mark keeps its id.
+    folds.push(new Set(own.marks.map(({ id }) => id)));
     if (action.kind === 'precrease' && action.line) {
       const line = [toPicture(action.line[0]), toPicture(action.line[1])] as const;
       for (const arrow of placed)
@@ -677,9 +681,16 @@ export function foldStepMarks(
   const laid =
     roomy.length > 0 ? drawn(...withRoomierArrows(marks, arrows, unfolds, roomy)).laid : first.laid;
   // As the file holds them, every one Fold's own.
-  return storedAnnotations(
+  const stored = storedAnnotations(
     laid.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
   );
+  return { marks: stored, folds };
+}
+
+/** A step's marks, and the ids of each of its folds' own marks: its lines, and the arrows that cross them. */
+interface FoldStepMarks {
+  marks: KnownDiagramAnnotation[];
+  folds: FoldMarkIds[];
 }
 
 /** A scene's picture frame, its longer side 1, and how long that side is in the scene's units; null for a scene with no extent. */
@@ -694,16 +705,18 @@ function sceneFrame(scene: PaperScene): { longer: number; frame: PictureFrame } 
  * `marks` with every fold line too short to read at the smallest print run on
  * past its ends (`foldLineRunOn.ts`), measured on the picture as `captured`
  * draws it — spread, where it is — so the paper past a line's ends, and the
- * marks in its way, are the ones the page shows.
+ * marks in its way, are the ones the page shows; each across its own fold's
+ * arrows, `folds` saying which those are.
  */
 function withLinesRunOn(
   marks: KnownDiagramAnnotation[],
-  captured: CapturedPicture
+  captured: CapturedPicture,
+  folds: readonly FoldMarkIds[]
 ): KnownDiagramAnnotation[] {
   const scene = capturedScene(captured);
   const framed = scene && sceneFrame(scene);
   if (!scene || !framed) return marks;
-  return linesRunOn(marks, { frame: framed.frame, onPaper: paperTest(scene, framed.longer) });
+  return linesRunOn(marks, { onPaper: paperTest(scene, framed.longer) }, folds);
 }
 
 /** How far short of the line it lands on a there-and-back arrow turns, at a 50 mm frame: 1.5 mm. */
@@ -2395,18 +2408,21 @@ export function foldStepPicture(
     picture: CapturedPicture,
     pose: Extract<DiagramCpRender, { mode: 'folded-flat' }>
   ) => foldStepMarks(drawn, picture, pose, newId, input.repeat, shown.subfaces);
-  if (!render.spread)
-    return { captured, marks: withLinesRunOn(marksOn(captured, render), captured), thumbnail };
+  if (!render.spread) {
+    const { marks, folds } = marksOn(captured, render);
+    return { captured, marks: withLinesRunOn(marks, captured, folds), thumbnail };
+  }
   const { spread: _spread, ...flatRender } = render;
   const flat = flatScenePicture(pattern, render.rotationDeg);
-  const marks = marksOn(flat, flatRender);
+  const { marks, folds } = marksOn(flat, flatRender);
+  // Carried with the faces they lie on, every mark keeps its id.
   const carried = marksCarriedOntoSpread(
     marks,
     { flat, flatRender },
     { captured, render },
     thumbnail
   );
-  return { captured, marks: withLinesRunOn(carried, captured), thumbnail };
+  return { captured, marks: withLinesRunOn(carried, captured, folds), thumbnail };
 }
 
 /**

@@ -37,6 +37,7 @@ import {
   arcThroughPoints,
   divisionsShape,
   divisionsStrokes,
+  halfArrowheadCorners,
   outlineDistance,
   pathArrowGeometry,
   pleatArrowShape,
@@ -48,6 +49,8 @@ import {
   starPoints,
   whiteArrowOutline,
   type AngleMarkShape,
+  type Arrowhead,
+  type DiagramArc,
   type DivisionsShape,
   type DiagramRing,
   type PleatArrowShape,
@@ -281,10 +284,62 @@ function headLength(chord: number, ink: number, constant: boolean): number {
 }
 
 /**
+ * Where a fold arrow's head is drawn, in picture units: its tip, the way it
+ * points, how long it is, and a point inside the bend of the stroke that
+ * carries it — the centre a mountain fold's one barb stands away from — or
+ * null on a stroke that runs straight.
+ */
+interface HeadPlace {
+  tip: PicturePoint;
+  direction: PicturePoint;
+  length: number;
+  inside: PicturePoint | null;
+}
+
+/** A head's outline in picture units, tip first: the corners it is filled or stroked round. */
+export type DrawnArrowhead = readonly PicturePoint[];
+
+/**
+ * An arc arrow as it is drawn at `ink`: its strokes — its arc, and a
+ * fold-and-unfold arrow's return beside it — and its head at the end of
+ * whichever carries it, a one-way arrow's stopped on the ring of a circle it
+ * lands in (`marks`, the circles' centres), as it is drawn there.
+ */
+function arcArrowDrawn(
+  annotation: KnownDiagramAnnotation,
+  bend: number,
+  ink: number,
+  marks: readonly DiagramRing[]
+): { strokes: PicturePoint[][]; head: HeadPlace } {
+  const { from, to } = annotation;
+  const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const constant = annotation.constantHead === true;
+  const length = headLength(chord, ink, constant);
+  const outgoing = arrowPolyline(annotation);
+  const out = arcThroughPoints(up(from), up(arrowApex(from, to, bend)), up(to));
+  const headOn = (stroke: PicturePoint[], tip: PicturePoint, arc: DiagramArc | null) => ({
+    tip,
+    direction: headingInto(stroke, tip),
+    length,
+    inside: arc && down(arc.center),
+  });
+  if (annotation.kind !== 'fold-unfold-arrow') {
+    const tip = landedTip(outgoing, marks, circleRadius(ink));
+    return { strokes: [outgoing], head: headOn(outgoing, tip, out) };
+  }
+  const back = out && returnStroke(out, returnOffset(chord, ink, constant));
+  if (!back) return { strokes: [outgoing], head: headOn(outgoing, to, out) };
+  const returning = arcPolyline(back).map(down);
+  return {
+    strokes: [outgoing, returning],
+    head: headOn(returning, returning[returning.length - 1]!, back),
+  };
+}
+
+/**
  * How far a press is from a fold arrow as it is drawn: its arc, a
  * fold-and-unfold arrow's return stroke beside it, and the head at the end of
- * whichever carries it — a one-way arrow's stopped on the ring of a circle
- * it lands in (`marks`, the circles' centres), as it is drawn there.
+ * whichever carries it ({@link arcArrowDrawn}).
  */
 function arrowDistance(
   annotation: KnownDiagramAnnotation,
@@ -294,56 +349,91 @@ function arrowDistance(
 ): number {
   const shape = arrowShape(annotation);
   if (shape.kind !== 'arc') return pathArrowDistance(annotation, point, ink, marks);
-  const { from, to } = annotation;
-  const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const constant = annotation.constantHead === true;
-  const outgoing = arrowPolyline(annotation);
-  let distance = distanceToPolyline(point, outgoing);
-  let carrier: readonly PicturePoint[] = outgoing;
-  let tip =
-    annotation.kind === 'fold-unfold-arrow' ? to : landedTip(outgoing, marks, circleRadius(ink));
-  if (annotation.kind === 'fold-unfold-arrow') {
-    const out = arcThroughPoints(up(from), up(arrowApex(from, to, shape.bend)), up(to));
-    const back = out ? returnStroke(out, returnOffset(chord, ink, constant)) : null;
-    if (back) {
-      const returning = arcPolyline(back).map(down);
-      distance = Math.min(distance, distanceToPolyline(point, returning));
-      carrier = returning;
-      tip = returning[returning.length - 1]!;
-    }
-  }
+  const { strokes, head } = arcArrowDrawn(annotation, shape.bend, ink, marks);
   return Math.min(
-    distance,
-    headDistance(point, tip, headingInto(carrier, tip), headLength(chord, ink, constant))
+    ...strokes.map((stroke) => distanceToPolyline(point, stroke)),
+    headDistance(point, head)
   );
 }
 
-/**
- * How far a press is from a head `length` long whose tip is at `tip`,
- * pointing along `direction`: 0 inside its outline — a mountain's wider
- * barb on either side (`arrowheadExtent`) — the distance to it outside. The
- * head lies behind its tip, along the stroke: an arrow landing on a ring
- * keeps off it.
- */
-function headDistance(
-  point: PicturePoint,
-  tip: PicturePoint,
-  direction: PicturePoint,
-  length: number
-): number {
+/** The head drawn at `place`: its notch behind its tip, along the way it points. */
+function headAt({ tip, direction, length }: HeadPlace): Arrowhead {
   const reach = arrowheadReach(length);
-  const head = arrowheadAt(
+  return arrowheadAt(
     { x: tip[0] - direction[0] * reach, y: tip[1] - direction[1] * reach },
     { x: direction[0], y: direction[1] },
     length
   );
-  const [tipAt, notch, barbA, barbB] = arrowheadExtent(head).map(({ x, y }): PicturePoint => [
-    x,
-    y,
-  ]);
-  const outline = [tipAt!, barbA!, notch!, barbB!];
-  if (insidePolygon(point, outline)) return 0;
-  return distanceToPolyline(point, [...outline, outline[0]!]);
+}
+
+const pictureCorners = (corners: readonly SvgPoint[]): DrawnArrowhead =>
+  corners.map(({ x, y }): PicturePoint => [x, y]);
+
+/**
+ * How far a press is from the head drawn at `place`: 0 inside its outline —
+ * a mountain's wider barb on either side (`arrowheadExtent`) — the distance to
+ * it outside. The head lies behind its tip, along the stroke: an arrow landing
+ * on a ring keeps off it.
+ */
+function headDistance(point: PicturePoint, place: HeadPlace): number {
+  const [tip, notch, barbA, barbB] = pictureCorners(arrowheadExtent(headAt(place)));
+  return arrowheadDistance(point, [tip!, barbA!, notch!, barbB!]);
+}
+
+/** How far a point is from a head's outline, in its units: 0 inside it. */
+export function arrowheadDistance(point: PicturePoint, head: DrawnArrowhead): number {
+  if (insidePolygon(point, head)) return 0;
+  return distanceToPolyline(point, [...head, head[0]!]);
+}
+
+/**
+ * Where a fold arrow's head is drawn at `ink`: at the end of the stroke that
+ * carries it, an arc's ({@link arcArrowDrawn}) or a hook's or a shaped path's
+ * ({@link pathArrowAt}). Null for any other mark, and for a curve with no
+ * length to carry one.
+ */
+function headPlace(
+  annotation: KnownDiagramAnnotation,
+  ink: number,
+  marks: readonly DiagramRing[]
+): HeadPlace | null {
+  if (!FOLD_ARROW_KINDS.has(annotation.kind)) return null;
+  const shape = arrowShape(annotation);
+  if (shape.kind === 'arc') return arcArrowDrawn(annotation, shape.bend, ink, marks).head;
+  return pathArrowAt(annotation, ink, marks)?.head ?? null;
+}
+
+/** The arrows a fold says: each carries a head at the end of its stroke. */
+const FOLD_ARROW_KINDS: ReadonlySet<DiagramAnnotationKind> = new Set([
+  'valley-arrow',
+  'mountain-arrow',
+  'fold-unfold-arrow',
+]);
+
+/**
+ * A fold arrow's head as a drawing at `ink` picture units to one ink draws
+ * it, in picture units ({@link headPlace}): a valley fold's or a
+ * fold-and-unfold arrow's filled head — tip, barb, notch, barb — or a
+ * mountain fold's tip, its one barb on the outside of the bend, and its notch
+ * (`halfArrowheadCorners`), its barb on either side where the stroke runs
+ * straight. Null for any other mark.
+ */
+export function drawnArrowhead(
+  annotation: KnownDiagramAnnotation,
+  ink: number,
+  marks: readonly DiagramRing[] = []
+): DrawnArrowhead | null {
+  const place = headPlace(annotation, ink, marks);
+  if (!place) return null;
+  const head = headAt(place);
+  if (annotation.kind !== 'mountain-arrow')
+    return pictureCorners([head.tip, head.barbs[0], head.notch, head.barbs[1]]);
+  if (place.inside) {
+    const [x, y] = place.inside;
+    return pictureCorners(halfArrowheadCorners(head, { x, y }));
+  }
+  const [tip, notch, barbA, barbB] = pictureCorners(arrowheadExtent(head));
+  return [tip!, barbA!, notch!, barbB!];
 }
 
 /**
@@ -380,9 +470,7 @@ const pathArrowReach = perAnnotation(
       {
         line: PicturePoint[];
         back: PicturePoint[];
-        tip: PicturePoint;
-        direction: PicturePoint;
-        head: number;
+        head: HeadPlace;
       } | null
     >()
 );
@@ -427,10 +515,13 @@ function pathArrowAt(
       ? {
           line: flattenPath(cubics, PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]),
           back: (geometry.back ?? []).map(([x, y]): PicturePoint => [x, y]),
-          tip: [geometry.head.tip.x, geometry.head.tip.y] as PicturePoint,
-          // The way it points: notch to tip.
-          direction: unitFrom(geometry.head.notch, geometry.head.tip),
-          head: headLength(cubicsLength(cubics), ink, constant),
+          head: {
+            tip: [geometry.head.tip.x, geometry.head.tip.y] as PicturePoint,
+            // The way it points: notch to tip.
+            direction: unitFrom(geometry.head.notch, geometry.head.tip),
+            length: headLength(cubicsLength(cubics), ink, constant),
+            inside: [geometry.inside.x, geometry.inside.y] as PicturePoint,
+          },
         }
       : null;
   byInk.set(key, found);
@@ -489,7 +580,7 @@ function pathArrowDistance(
   const distance = distanceToPolyline(point, drawn?.line ?? arrowPolyline(annotation));
   if (!drawn) return distance;
   const back = drawn.back.length > 1 ? distanceToPolyline(point, drawn.back) : Infinity;
-  return Math.min(distance, back, headDistance(point, drawn.tip, drawn.direction, drawn.head));
+  return Math.min(distance, back, headDistance(point, drawn.head));
 }
 
 /**

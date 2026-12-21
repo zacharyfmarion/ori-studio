@@ -172,7 +172,7 @@ import {
   type PictureFrame,
   type PicturePoint,
 } from './annotationModel';
-import { arrowPolyline, drawnArrowPolyline } from './annotationHit';
+import { arrowPolyline, drawnArrowPolyline, type DrawnArrowhead } from './annotationHit';
 import { areaBox, areaOutlineOf, type AreaOutline } from './areaOutline';
 import { frameWindow, zoomCornerRadius, zoomOutlineOf, zoomShapeOf } from '../zoom/zoomModel';
 import { ANNOTATION_INK_MM } from './canvasInk';
@@ -187,6 +187,7 @@ import {
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
 import { PICTURE_POINT_EPSILON, type PictureLayers } from './pictureGeometry';
+import { clearOfHeads, drawnHeads } from './runOnHeads';
 import { shadedColor, shadePaint, type ShadePaint } from './shadeColor';
 import { shadeOutline, type InkedLine } from './shadeOutline';
 
@@ -979,9 +980,8 @@ function behindFlap(
 
 /**
  * How far a line that lacks `more` runs on past each end, each within its
- * `room`, the two rooms together room enough: all of it past `first` where it
- * has one, else half past each end; what an end has no room for, past the
- * other.
+ * `room`: all of it past `first` where it has one, else half past each end;
+ * what an end has no room for, past the other, as far as that one has room.
  */
 function runOnLengths(
   more: number,
@@ -1005,14 +1005,17 @@ function runOnLengths(
  * its pen's dash at the size it is drawn, in the drawing's px — centred as the
  * painter centres a dash, a whole dash in the middle, the dot or a gap either
  * side, and half a dash at each end — each end within its room, in lengths of
- * the line. One that long already, drawn solid, or whose ends' rooms together
- * fall short of what it lacks, as it is (`foldLineRunOn.ts`).
+ * the line, and clear of every one of `heads` (`runOnHeads.ts`), the step's
+ * arrowheads as this drawing draws them. Where the rooms together fall short
+ * of what it lacks, as far as they go. One that long already, or drawn solid,
+ * as it is (`foldLineRunOn.ts`).
  */
 function ranOn(
   a: [number, number],
   b: [number, number],
   runsOn: DiagramLineRunOn,
-  pen: { width: number; dash: readonly number[] | null } | null
+  pen: { width: number; dash: readonly number[] | null } | null,
+  heads: () => readonly DrawnArrowhead[]
 ): [[number, number], [number, number]] {
   const runs = pen?.dash ?? [];
   const sum = runs.reduce((total, run) => total + run, 0);
@@ -1021,9 +1024,11 @@ function ranOn(
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (!(length > 0) || !(least > length)) return [a, b];
   const more = least - length;
-  const room = { from: runsOn.from * length, to: runsOn.to * length };
-  if (room.from + room.to < more) return [a, b];
   const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const room = {
+    from: clearOfHeads(a, [-ux, -uy], Math.min(runsOn.from * length, more), heads()),
+    to: clearOfHeads(b, [ux, uy], Math.min(runsOn.to * length, more), heads()),
+  };
   const past = runOnLengths(more, room, runsOn.first);
   return [
     [a[0] - ux * past.from, a[1] - uy * past.from],
@@ -1093,6 +1098,9 @@ export function annotationDrawing(
   const linePen = markRingWidth(project);
   // A circle's ring, in picture units: where a ring behind a flap is worked out.
   const ringRadius = (project.marks.ringRadius * project.ink) / framePx;
+  // The step's arrowheads as drawn here, which a short line's run-on keeps clear of: worked out once, when one runs on.
+  let heads: readonly DrawnArrowhead[] | null = null;
+  const headsDrawn = () => (heads ??= drawnHeads(annotations, framePx, ink));
   for (const annotation of annotations) {
     if (!isKnownAnnotation(annotation)) continue;
     const compiled = compiledAnnotation(annotation);
@@ -1113,7 +1121,7 @@ export function annotationDrawing(
         if (!hidden?.length && annotation.runsOn) {
           // Too short to read at this size: run on past its ends until it shows its pattern.
           const pen = penForRole(surface, compiled.role);
-          const [ranA, ranB] = ranOn(a, b, annotation.runsOn, pen);
+          const [ranA, ranB] = ranOn(a, b, annotation.runsOn, pen, headsDrawn);
           lines.push({
             id: annotation.id,
             role: compiled.role,
