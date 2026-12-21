@@ -712,7 +712,11 @@ function arrowCorner(
   const corner = tail?.corner;
   if (!corner || together.has(corner)) return null;
   // Round 4 draft: a mountain arrow that hooks round no edge and loops over no tip, a plain arc, runs from it too.
-  return kind === 'valley-arrow' || action.squash || (kind === 'mountain-arrow' && !hooks)
+  // A reverse fold's arrow, inside or outside, from the tip that moves (prototype, round 4).
+  return kind === 'valley-arrow' ||
+    action.squash ||
+    action.reverse ||
+    (kind === 'mountain-arrow' && !hooks)
     ? corner
     : null;
 }
@@ -891,13 +895,14 @@ function foldOnto(a: PictureFold, b: PictureFold, turn: Turn): boolean {
 
 /** What an arrow's look is decided by beyond its mark, turned by `turn`, as its turned copy's would be. */
 function turnedFacts(
-  { plain, tip, across, edge, tail }: StepFoldArrow,
+  { plain, sweep, tip, across, edge, tail }: StepFoldArrow,
   turn: Turn
 ): Omit<StepFoldArrow, 'index'> {
   const point = (at: PicturePoint) => turnedBy(at, turn);
   const way = (v: PicturePoint) => turnedBy(v, { angle: turn.angle, centre: [0, 0] });
   return {
     ...(plain ? { plain } : {}),
+    ...(sweep ? { sweep } : {}),
     ...(tip ? { tip } : {}),
     ...(across
       ? {
@@ -1198,9 +1203,14 @@ function actionMarks(
       : mark(kind, at, image);
     // The paired Axiom 6 arrows, and a rabbit ear's two, bow apart so each can be followed on its own.
     const other = grips[1 - index];
+    // A reverse fold's arrow from its tip is bowed, or dropped where it lies wholly over the model, by the looks
+    // (`foldArrowLooks.ts`); one whose tip is not clear keeps the engine's grip and its arc.
+    const sweeps = action.reverse === true && corner !== null && !tucked;
     const arrow = other
       ? { ...drawn, bend: bendAwayFrom(drawn.from, drawn.to, toPicture(other.at)) }
-      : bowedOverPaper(drawn, onPaper, lines);
+      : sweeps
+        ? drawn
+        : bowedOverPaper(drawn, onPaper, lines);
     const from = back ? 0 : Math.min(over, MAX_BEHIND_LAYERS);
     const to = back || overImage === null ? 0 : Math.min(overImage, MAX_BEHIND_LAYERS);
     marks.push({
@@ -1237,6 +1247,7 @@ function actionMarks(
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold || action.squash || sharesTip ? { plain: true as const } : {}),
+      ...(sweeps ? { sweep: true as const } : {}),
       ...(tip
         ? { tip: true as const, ...(across ? { across } : {}) }
         : edge

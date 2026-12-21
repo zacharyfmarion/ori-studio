@@ -183,6 +183,12 @@ export interface FoldStepAction extends FoldActionGeometry {
   /** A squash, whose arrow diagrams draw as a plain arc: its ends say the move. */
   squash?: true;
   /**
+   * A reverse fold, inside or outside (prototype, round 4): its arrow runs
+   * from the tip that moves — the corner of the flap farthest from the fold
+   * line — to where the fold lands it, and sweeps round outside the model.
+   */
+  reverse?: true;
+  /**
    * Where each of its fold arrows starts, as each side sees the paper that
    * moves ({@link withArrowTails}). None for a precrease, whose
    * fold-and-unfold arrow is drawn as it always was.
@@ -663,6 +669,8 @@ function farthestBy(op: FoldOp): FarthestBy | null {
   if (op.kind === 'squash') return 'landing';
   // An unfold turns its flap back over the crease it lies folded along: a plain fold's reflection.
   if (op.kind === 'unfold') return 'reflection';
+  // A reverse fold lays its flap over in the picture as a plain fold does: the tip lands at its mirror image.
+  if (op.kind === 'inside-reverse' || op.kind === 'outside-reverse') return 'reflection';
   if (op.kind !== 'valley' && op.kind !== 'mountain') return null;
   if (op.line.via === 'axiom' && [2, 3, 6].includes(op.line.axiom)) return null;
   return 'reflection';
@@ -725,6 +733,9 @@ function withArrowTails(
   return {
     ...placed,
     ...(op.kind === 'squash' ? { squash: true as const } : {}),
+    ...(op.kind === 'inside-reverse' || op.kind === 'outside-reverse'
+      ? { reverse: true as const }
+      : {}),
     ...(Object.keys(tails).length > 0 ? { tails } : {}),
     ...(paper ? { movingPaper: paper } : {}),
     ...(flap ? { tuckFlap: flap } : {}),

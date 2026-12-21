@@ -183,6 +183,14 @@ export interface StepFoldArrow {
    * its tail buried in paper (`foldStepPicture.ts`).
    */
   plain?: true;
+  /**
+   * A reverse fold's arrow (prototype, round 5): from the tip that moves to
+   * where the fold lands it, an arc of an arc's own bend, bowed to the side
+   * where fewest of its points lie over the paper ({@link sweepOn}); where
+   * all of them do, the fold draws no arrow. Never hooked, its ends never set
+   * in.
+   */
+  sweep?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
   edge?: PictureEdge;
   /** Where its tail lies on the paper that moves (rule 1); unsaid, inside a face, where no loop starts. */
@@ -640,6 +648,64 @@ function arcPoints(from: PicturePoint, to: PicturePoint, bend: number, count = 2
     ]);
   }
   return points;
+}
+
+/** How near its ends a sweep's points are not counted over the paper: its tail is on the tip, its head where the tip lands. */
+const SWEEP_ENDS = mm(1.5);
+/** How many steps along a sweep its points are counted at. */
+const SWEEP_STEPS = 48;
+
+/**
+ * A reverse fold's sweep on one side: the bend it is drawn with, how many of
+ * its points lie over the paper, and whether every one counted does — the arc
+ * wholly over the model, so the fold draws no arrow (round 5).
+ */
+interface Sweep {
+  bend: number;
+  over: number;
+  buried: boolean;
+}
+
+/**
+ * A reverse fold's sweep on `side` (prototype, round 5): always an arc's own
+ * bend, never raised to keep it off the paper — it crosses the model where it
+ * must (owner, round 4 notes) — its points counted at {@link SWEEP_STEPS}
+ * steps along it, those within {@link SWEEP_ENDS} of an end left out.
+ */
+function sweepOn(
+  from: PicturePoint,
+  to: PicturePoint,
+  side: Side,
+  onPaper: (point: PicturePoint) => boolean
+): Sweep {
+  const counted = arcPoints(from, to, side * ARROW_BEND, SWEEP_STEPS).filter(
+    (point) => distance(point, from) > SWEEP_ENDS && distance(point, to) > SWEEP_ENDS
+  );
+  const over = counted.filter((point) => onPaper(point)).length;
+  return { bend: ARROW_BEND, over, buried: counted.length > 0 && over === counted.length };
+}
+
+/**
+ * A sweep's side's terms but `clear`: `loop` how few of its points lie over
+ * the paper (their count, negated), so it crosses as little of the model as
+ * it can; `paper` how few of an arc's four test points
+ * ({@link arcOverPaper}) do, the open-page side; `kept` the side it was laid
+ * with.
+ */
+function sweepTerms(
+  { from, to }: KnownDiagramAnnotation,
+  sweep: Sweep,
+  side: Side,
+  today: Side,
+  onPaper: (point: PicturePoint) => boolean
+): Omit<SideScore, 'clear'> {
+  return {
+    loop: -sweep.over,
+    inSight: 0,
+    paper: -arcOverPaper(from, to, side * sweep.bend, onPaper),
+    down: 0,
+    kept: side === today ? 1 : 0,
+  };
 }
 
 const svg = ([x, y]: PicturePoint) => ({ x, y });
@@ -1378,6 +1444,13 @@ interface Laid {
   flap: readonly (readonly PicturePoint[])[] | null;
   /** Draft (round 4): what a U's head may tuck under (`StepFoldArrow.under`). */
   under: readonly (readonly PicturePoint[])[] | null;
+  /** For a reverse fold's sweep, its bend and its points over the paper on side +1 and on side −1 ({@link sweepOn}). */
+  sweeps: readonly [Sweep, Sweep] | null;
+}
+
+/** A sweep's bend on `side`, or null for an arrow that does not sweep. */
+function sweepBend(arrow: Laid, side: Side): number | null {
+  return arrow.sweeps ? arrow.sweeps[side === 1 ? 0 : 1].bend : null;
 }
 
 /**
@@ -1458,7 +1531,13 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
   }
   const { from, to, bend } = arrow.mark;
   return {
-    points: arrowCurve(from, to, bend ?? ARROW_BEND, arrow.look === 'hook', side),
+    points: arrowCurve(
+      from,
+      to,
+      sweepBend(arrow, side) ?? bend ?? ARROW_BEND,
+      arrow.look === 'hook',
+      side
+    ),
     reach: STROKE_CLEARANCE,
     ends: [from, to],
   };
@@ -1499,7 +1578,10 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
         : {}),
     };
   }
-  const bowed = { ...mark, bend: side * (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND) };
+  const bowed = {
+    ...mark,
+    bend: side * (sweepBend(arrow, side) ?? (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND)),
+  };
   return arrow.look === 'hook' ? { ...bowed, hook: true } : bowed;
 }
 
@@ -1519,9 +1601,29 @@ export function laidFoldArrows(
   const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
   const circled = (point: PicturePoint) =>
     circles.some((circle) => distance(circle, point) <= ON_THE_TAIL);
-  const laid: Laid[] = arrows.flatMap((arrow) => {
+  const laid: Laid[] = arrows.flatMap((arrow): Laid[] => {
     const mark = marks[arrow.index];
     if (!mark || (mark.kind !== 'valley-arrow' && mark.kind !== 'mountain-arrow')) return [];
+    // A reverse fold's sweep: an arc of an arc's own bend from the tip, never hooked nor set in.
+    if (arrow.sweep) {
+      const sweeps = [
+        sweepOn(mark.from, mark.to, 1, picture.onPaper),
+        sweepOn(mark.from, mark.to, -1, picture.onPaper),
+      ] as const;
+      return [
+        {
+          index: arrow.index,
+          mark,
+          look: 'arc',
+          today: hookSideOf(mark.bend),
+          edge: null,
+          onTip: null,
+          flap: null,
+          under: null,
+          sweeps,
+        },
+      ];
+    }
     // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
     const joins = circled(mark.from) || circled(mark.to);
     const mountain = mark.kind === 'mountain-arrow' && !joins;
@@ -1556,6 +1658,7 @@ export function laidFoldArrows(
         onTip,
         flap: arrow.tail?.on === 'corner' ? arrow.tail.flap : null,
         under: arrow.under ?? null,
+        sweeps: null,
       },
     ];
   });
@@ -1575,10 +1678,18 @@ export function laidFoldArrows(
     const plainArc = arrow.look === 'arc' && !circled(mark.from) && !circled(mark.to);
     out[arrow.index] = plainArc ? offTheLines(mark, drawnLines, picture.onPaper, arrow.flap) : mark;
   }
+  // A reverse fold's arc wholly over the model on its side draws no arrow (prototype, round 5); its lines stay.
+  const buried = new Set(
+    laid.flatMap((arrow, k) => (arrow.sweeps?.[sides[k] === 1 ? 0 : 1].buried ? [arrow.index] : []))
+  );
+  const shown = laid.flatMap((_, k) => (buried.has(laid[k]!.index) ? [] : [k]));
+  const [shownLaid, shownSides] = [shown.map((k) => laid[k]!), shown.map((k) => sides[k]!)];
   const lines = picture.lines ?? [];
-  const bowed = bowedOffEdges(out, laid, sides, lines);
-  const short = stoppedShort(bowed, laid, sides);
-  return clearedHeads(short, laid, sides, marks, lines, circled, picture.onPaper);
+  const bowed = bowedOffEdges(out, shownLaid, shownSides, lines);
+  const short = stoppedShort(bowed, shownLaid, shownSides);
+  return clearedHeads(short, shownLaid, shownSides, marks, lines, circled, picture.onPaper).filter(
+    (_, index) => !buried.has(index)
+  );
 }
 
 /**
@@ -1697,6 +1808,7 @@ function chosenSides(
   const chosen = laid.map(
     (arrow, k) =>
       arrow.mark.kind === 'valley-arrow' ||
+      arrow.sweeps !== null ||
       arrow.look === 'edge' ||
       arrow.look === 'tip' ||
       turnOf[k]! >= 0 ||
@@ -1712,28 +1824,36 @@ function chosenSides(
   });
   const own: OwnTerms[][] = laid.map((arrow) =>
     SIDES.map((side) =>
-      arrow.look === 'tip'
-        ? tipTerms(
-            arrow.mark.from,
-            arrow.mark.to,
+      arrow.sweeps
+        ? sweepTerms(
+            arrow.mark,
+            arrow.sweeps[side === 1 ? 0 : 1],
             side,
             arrow.today,
-            picture.onPaper,
-            (arrow.mark.behind?.from ?? 0) > 0
+            picture.onPaper
           )
-        : arrow.look === 'edge'
-          ? { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
-          : ownTerms(
-              {
-                from: arrow.mark.from,
-                to: arrow.mark.to,
-                bend: arrow.mark.bend ?? ARROW_BEND,
-                hook: arrow.look === 'hook',
-                ...(arrow.flap ? { flap: arrow.flap } : {}),
-              },
+        : arrow.look === 'tip'
+          ? tipTerms(
+              arrow.mark.from,
+              arrow.mark.to,
               side,
-              picture
+              arrow.today,
+              picture.onPaper,
+              (arrow.mark.behind?.from ?? 0) > 0
             )
+          : arrow.look === 'edge'
+            ? { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
+            : ownTerms(
+                {
+                  from: arrow.mark.from,
+                  to: arrow.mark.to,
+                  bend: arrow.mark.bend ?? ARROW_BEND,
+                  hook: arrow.look === 'hook',
+                  ...(arrow.flap ? { flap: arrow.flap } : {}),
+                },
+                side,
+                picture
+              )
     )
   );
   for (let round = 0; round < ROUNDS; round += 1) {
@@ -2296,7 +2416,7 @@ function bowedOffEdges(
   if (edges.length === 0) return marks;
   const raised = new Map<number, number>();
   for (const [k, arrow] of laid.entries()) {
-    if (arrow.look !== 'arc') continue;
+    if (arrow.look !== 'arc' || arrow.sweeps) continue;
     const mark = marks[arrow.index]!;
     const bow = Math.abs(mark.bend ?? ARROW_BEND);
     const side = sides[k]!;
