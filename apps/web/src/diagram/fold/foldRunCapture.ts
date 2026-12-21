@@ -117,11 +117,18 @@ export function actionSeenIn(
       : {}),
   });
   // Every fact an arrow's tail is drawn by: on an edge, the way in from it its tail is set in along; the corner it
-  // runs from; and where the paper gives it more room.
-  const tail = ({ onEdge, inward, corner, roomier }: FoldArrowTail): FoldArrowTail => ({
+  // runs from; the corner set aside for one that crosses a creased segment; and where the paper gives it more room.
+  const tail = ({
+    onEdge,
+    inward,
+    corner,
+    farthest: setAside,
+    roomier,
+  }: FoldArrowTail): FoldArrowTail => ({
     ...(onEdge ? { onEdge } : {}),
     ...(inward ? { inward: way(inward) } : {}),
     ...(corner ? { corner: farthest(corner) } : {}),
+    ...(setAside ? { farthest: farthest(setAside) } : {}),
     ...(roomier ? { roomier: farthest(roomier) } : {}),
   });
   const tails = ({ front, back }: FoldArrowTails): FoldArrowTails => {

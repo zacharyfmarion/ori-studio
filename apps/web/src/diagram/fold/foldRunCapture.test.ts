@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { FoldGrip, FoldIsometry } from '../../fold/engine/foldEngineWire';
 import type { Point } from '../../lib/geometry';
 import { actionSeenIn } from './foldRunCapture';
-import type { FoldStepAction } from './foldStepMarkPlan';
+import type { FoldArrowTail, FoldFarthestCorner, FoldStepAction } from './foldStepMarkPlan';
 
 const IDENTITY: FoldIsometry = [1, 0, 0, 0, 1, 0];
 /** A quarter turn about the origin. */
 const TURNED: FoldIsometry = [0, -1, 0, 1, 0, 0];
 /** A mirror in the x axis: the paper turned over. */
 const MIRRORED: FoldIsometry = [1, 0, 0, 0, -1, 0];
+/** A quarter turn about the origin, then moved by (2, 3). */
+const MOVED: FoldIsometry = [0, -1, 2, 1, 0, 3];
 
 const grip = (at: Point, image: Point): FoldGrip => ({
   at,
@@ -119,6 +121,40 @@ describe('actionSeenIn', () => {
       ],
     ]);
     expect(seen.tuckFlap?.back).toBeUndefined();
+  });
+
+  it('keeps where each arrow may run from — its corner, one set aside, its room — a point moved, a way only turned', () => {
+    const corner = (x: number, y: number): FoldFarthestCorner => ({
+      grip: grip({ x, y }, { x: -x, y }),
+      flap: [
+        [
+          { x, y },
+          { x: 0, y: 0 },
+          { x: 0, y },
+        ],
+      ],
+    });
+    const tail: FoldArrowTail = {
+      onEdge: true,
+      inward: { x: 1, y: 0 },
+      corner: corner(0.5, 0.25),
+      farthest: corner(1, 0.75),
+      roomier: {
+        ...corner(1, 0.75),
+        along: true,
+        fromEdge: { grip: grip({ x: 1, y: 0.5 }, { x: -1, y: 0.5 }), inward: { x: -1, y: 0 } },
+      },
+    };
+    const seen = actionSeenIn({ ...action, tails: { grip: { front: tail } } }, IDENTITY, MOVED)
+      .tails?.grip?.front;
+    expect(seen?.onEdge).toBe(true);
+    expect(plain(seen?.inward)).toEqual({ x: 0, y: 1 });
+    expect(seen?.corner?.grip.at).toEqual({ x: 1.75, y: 3.5 });
+    expect(seen?.corner?.flap[0]?.[1]).toEqual({ x: 2, y: 3 });
+    expect(seen?.farthest?.grip.at).toEqual({ x: 1.25, y: 4 });
+    expect(seen?.roomier?.along).toBe(true);
+    expect(seen?.roomier?.fromEdge?.grip.at).toEqual({ x: 1.5, y: 4 });
+    expect(plain(seen?.roomier?.fromEdge?.inward)).toEqual({ x: 0, y: -1 });
   });
 
   it('sees the pocket from the other side where the map turns the paper over', () => {
