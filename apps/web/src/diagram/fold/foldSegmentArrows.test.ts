@@ -17,18 +17,21 @@ import { foldStepAction } from './foldStepMarkPlan';
 
 /**
  * Where a precrease of a segment of its line runs its arrow from, and where an
- * arrow left at the engine's grip finds room within reach (round 6b), on flat
- * sheets built here:
+ * arrow left at the engine's grip finds room within reach (rounds 6b and 7),
+ * on flat sheets built here:
  *
  * - a partial precrease that creases a fifth of its line or more creases a
  *   segment, and its arrow crosses the line within that segment: from the
  *   corner that travels farthest where that corner's way crosses it, ends
- *   included; otherwise from the farthest corner whose way does, failing one
- *   from the engine's grip, across the segment's middle — bowed to the side
- *   whose arc crosses within it. Less is a pinch, whose arrow says the move;
+ *   included; otherwise from the nearest corner whose way does, small near
+ *   the crease, with room at the farthest that does (round 7); failing one,
+ *   with the engine's ends across the middle of the segment, high on the
+ *   flap, with room across the quarter whose paper reaches farther (round 7)
+ *   — bowed to the side whose arc crosses within it. Less is a pinch, whose
+ *   arrow says the move;
  * - where the paper's farthest point lands out of reach, the arrow left at
  *   the engine's grip has room where its paper travels farthest among the
- *   paper whose landing is within reach.
+ *   paper whose landing is within reach — for a segment, within it (round 7).
  */
 
 type Pair = readonly [number, number];
@@ -99,8 +102,8 @@ const PENTAGON = flatSheet([
   [-1, 0.2],
 ]);
 
-/** A valley precrease of the pentagon's axis creasing it from `from` to `to`, the paper above it folding down. */
-function creasingTheAxis(from: Pair, to: Pair, grip: Pair) {
+/** A valley precrease of a sheet's axis — the pentagon's by default — creasing it from `from` to `to`, the paper above it folding down. */
+function creasingTheAxis(from: Pair, to: Pair, grip: Pair, sheet: FoldScene = PENTAGON) {
   const op: FoldOp = {
     kind: 'precrease',
     direction: 'valley',
@@ -118,23 +121,29 @@ function creasingTheAxis(from: Pair, to: Pair, grip: Pair) {
       to: { kind: 'point', at: [...to] },
     },
   };
-  const placed = foldStepAction(engineAction('precrease', [from, to], grip), {
-    op,
-    parent: PENTAGON,
-  });
+  const placed = foldStepAction(engineAction('precrease', [from, to], grip), { op, parent: sheet });
   return { placed, tail: placed.tails?.grip?.front };
 }
 
 describe('a precrease of a segment of its line', () => {
-  it('runs from the farthest corner whose way crosses the segment, where the one that travels farthest crosses outside it', () => {
+  it('runs from the nearest corner whose way crosses the segment, where the one that travels farthest crosses outside it, with room at the farthest that does (round 7)', () => {
     // The left half of the axis creased: a segment, half its line across the paper.
     const { placed, tail } = creasingTheAxis([-1, 0], [0, 0], [-0.5, 0.25]);
     expect(placed.creasesSegment).toBe(true);
     // The corner that travels farthest lands across the dotted right half: set aside.
     expectAt(tail?.farthest?.grip.at, [0.8, 1]);
-    // The nearer corner over the left half runs to where it lands, across the creased segment.
+    // Of the two corners over the left half, the nearer the line runs to where it lands, small near the crease.
+    expectAt(tail?.corner?.grip.at, [-1, 0.2]);
+    expectAt(tail?.corner?.grip.image, [-1, -0.2]);
+    // The farther, should that be too short to draw.
+    expectAt(tail?.roomier?.grip.at, [-0.6, 0.6]);
+    expectAt(tail?.roomier?.grip.image, [-0.6, -0.6]);
+  });
+
+  it('has no room elsewhere where one corner alone crosses the segment', () => {
+    // Creased from (−0.7, 0) to the middle: (−0.6, 0.6) alone lies over it.
+    const { tail } = creasingTheAxis([-0.7, 0], [0, 0], [-0.35, 0.25]);
     expectAt(tail?.corner?.grip.at, [-0.6, 0.6]);
-    expectAt(tail?.corner?.grip.image, [-0.6, -0.6]);
     expect(tail?.roomier).toBeUndefined();
   });
 
@@ -146,14 +155,22 @@ describe('a precrease of a segment of its line', () => {
     expect(tail?.farthest).toBeUndefined();
   });
 
-  it('keeps the engine’s grip, across the middle of the segment, where no corner’s way crosses it', () => {
+  it('crosses the middle of the segment with the engine’s ends, high on the flap, where no corner’s way crosses it, with room across its quarter that reaches farther (round 7)', () => {
     // The middle of the axis creased: no corner of the paper above it lies over that stretch.
     const { placed, tail } = creasingTheAxis([-0.4, 0], [0.5, 0], [0.05, 0.3]);
     expect(placed.creasesSegment).toBe(true);
-    expect(tail?.corner).toBeUndefined();
     expectAt(tail?.farthest?.grip.at, [0.8, 1]);
-    // An arrow too short at the engine's grip is drawn where its paper travels farthest before it is left out.
-    expectAt(tail?.roomier?.grip.at, [0.8, 1]);
+    // Above a point x of the axis, the paper reaches the top edge, the line from (−0.6, 0.6) to (0.8, 1); the
+    // engine's tail is 0.7 of the way out.
+    const top = (x: number) => 0.6 + ((x + 0.6) / 1.4) * 0.4;
+    // Square out from the segment's middle, x = 0.05, rather than from the corner set aside, whose way crosses the
+    // dotted rest of the line.
+    expect(tail?.corner?.along).toBe(true);
+    expectAt(tail?.corner?.grip.at, [0.05, 0.7 * top(0.05)]);
+    expectAt(tail?.corner?.grip.image, [0.05, -0.7 * top(0.05)]);
+    // Its quarter toward (0.8, 1), x = 0.275, reaches farther than the other, x = −0.175.
+    expect(tail?.roomier?.along).toBe(true);
+    expectAt(tail?.roomier?.grip.at, [0.275, 0.7 * top(0.275)]);
   });
 
   it('is a pinch where it creases less than a fifth of its line, its arrow from the corner that travels farthest', () => {
@@ -163,6 +180,26 @@ describe('a precrease of a segment of its line', () => {
     expect(placed.uncreased).toHaveLength(1);
     expectAt(tail?.corner?.grip.at, [0.8, 1]);
     expect(tail?.farthest).toBeUndefined();
+  });
+
+  it('finds an arrow left at the engine’s grip room within the segment, not where its paper travels farthest beyond it (round 7)', () => {
+    // A rectangle whose top edge runs parallel to the axis: a whole edge travels farthest, no one corner.
+    const rectangle = flatSheet([
+      [-1, -0.5],
+      [1, -0.5],
+      [1, 0.5],
+      [-1, 0.5],
+    ]);
+    // The axis creased over its left 0.6 of 2.
+    const { placed, tail } = creasingTheAxis([-1, 0], [-0.4, 0], [-0.7, 0.25], rectangle);
+    expect(placed.creasesSegment).toBe(true);
+    expect(tail?.corner).toBeUndefined();
+    expect(tail?.farthest).toBeUndefined();
+    // The edge travels farthest across the middle of its stretch, x = 0, on the dotted rest of the line: the room is
+    // across the segment's middle instead, x = −0.7, the paper reaching as far over both its quarters.
+    expect(tail?.roomier?.along).toBe(true);
+    expectAt(tail?.roomier?.grip.at, [-0.7, 0.35]);
+    expectAt(tail?.roomier?.grip.image, [-0.7, -0.35]);
   });
 });
 

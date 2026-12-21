@@ -1700,13 +1700,18 @@ interface RoomierArrow {
  * engine's grip, where its paper travels farthest among the paper whose
  * landing is within reach — from the edge itself there too along a whole
  * edge, and otherwise from the point that travels farthest, as from a corner
- * (`flap`). Null where the paper gives no more.
+ * (`flap`) — and for a segment precrease's arrow from the nearest corner whose
+ * way crosses its segment, the farthest such corner. Null where the paper
+ * gives no more.
  */
 function roomOnTheLine(
   corner: FoldFarthestCorner | null,
   tail: FoldArrowTail | undefined
 ): { grip: FoldGrip; inward?: Point; flap?: FoldFarthestCorner['flap'] } | null {
-  if (corner) return corner.along ? (corner.fromEdge ?? null) : null;
+  if (corner?.fromEdge) return corner.fromEdge;
+  // Otherwise only the tail's own has room elsewhere: a segment's — from its nearest corner the farthest that crosses
+  // it, from its middle the quarter that reaches farther.
+  if (corner && corner !== tail?.corner) return null;
   const room = tail?.roomier;
   if (!room) return null;
   if (room.along) return room.fromEdge ?? { grip: room.grip };
