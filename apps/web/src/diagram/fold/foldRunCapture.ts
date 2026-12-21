@@ -42,6 +42,7 @@ import {
   foldStepAction,
   type FoldArrowTail,
   type FoldArrowTails,
+  type FoldFarthestCorner,
   type FoldFreeEdge,
   type FoldFreeEdges,
   type FoldMovingPaper,
@@ -102,9 +103,26 @@ export function actionSeenIn(
       ...(seenBack ? { back: edge(seenBack) } : {}),
     };
   };
-  const tail = ({ onEdge, corner }: FoldArrowTail): FoldArrowTail => ({
+  // A way, a unit vector, turns with the picture and is not moved.
+  const way = ({ x, y }: Point): Point => ({
+    x: map[0] * x + map[1] * y,
+    y: map[3] * x + map[4] * y,
+  });
+  const farthest = (each: FoldFarthestCorner): FoldFarthestCorner => ({
+    grip: grip(each.grip),
+    flap: rings(each.flap),
+    ...(each.along ? { along: each.along } : {}),
+    ...(each.fromEdge
+      ? { fromEdge: { grip: grip(each.fromEdge.grip), inward: way(each.fromEdge.inward) } }
+      : {}),
+  });
+  // Every fact an arrow's tail is drawn by: on an edge, the way in from it its tail is set in along; the corner it
+  // runs from; and where the paper gives it more room.
+  const tail = ({ onEdge, inward, corner, roomier }: FoldArrowTail): FoldArrowTail => ({
     ...(onEdge ? { onEdge } : {}),
-    ...(corner ? { corner: { grip: grip(corner.grip), flap: rings(corner.flap) } } : {}),
+    ...(inward ? { inward: way(inward) } : {}),
+    ...(corner ? { corner: farthest(corner) } : {}),
+    ...(roomier ? { roomier: farthest(roomier) } : {}),
   });
   const tails = ({ front, back }: FoldArrowTails): FoldArrowTails => {
     const [seenFront, seenBack] = over ? [back, front] : [front, back];

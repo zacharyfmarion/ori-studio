@@ -51,7 +51,6 @@ import {
   type SheetThumbnail,
 } from '../../cp-workspace/sheets/sheetThumbnail';
 import { withCarriedAnnotations } from '../annotate/annotationCarry';
-import { arrowPolyline } from '../annotate/annotationHit';
 import {
   arrowApex,
   bendAwayFrom,
@@ -67,8 +66,7 @@ import {
   type PictureFrame,
   type PicturePoint,
 } from '../annotate/annotationModel';
-import { ANNOTATION_INK_MM, mmInPictureUnits } from '../annotate/canvasInk';
-import { DIAGRAM_ARROWHEAD_INK } from '../../lib/stepDiagram/diagramInk';
+import { mmInPictureUnits } from '../annotate/canvasInk';
 import { flatScenePicture, storeScene, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import {
@@ -89,8 +87,10 @@ import { storedAnnotations } from '../document/diagramFile';
 import { storedScene } from '../pictures/storedScene';
 import {
   arcOverPaper,
+  drawnPathLength,
   FEWEST_TURNED,
   laidFoldArrows,
+  SHORTEST_ARROW_PATH,
   standsOnTip,
   tipLoopInSight,
   TURNED,
@@ -528,10 +528,12 @@ function shadeOn(
  * the free edge of the paper it moves, a rabbit ear's stopped short where two
  * heads land on one point, a mirrored pair kept mirror images
  * ({@link keptMirrorImages}). An arrow then drawn too short is left out
- * ({@link shortArrows}) — but only once it is placed where its paper gives it
- * the most room: one too short where it was placed is drawn from there
- * instead, where the plan says one ({@link RoomierArrow}), and the step drawn
- * again. `cells` are the cells of the state the picture shows, in its scene
+ * ({@link shortArrows}) — but only once its ends are set in no deeper than
+ * keeps it drawn, the step laid again so ({@link keptDrawnArrows}), and once
+ * it is placed where its paper gives it the most room: one too short where it
+ * was placed is drawn from there instead, where the plan says one
+ * ({@link RoomierArrow}), and the step drawn again. `cells` are the cells of
+ * the state the picture shows, in its scene
  * frame: the paper it draws, which a fold's share of the paper it moves is
  * measured against.
  */
@@ -573,6 +575,7 @@ export function foldStepMarks(
   const ears = actions.filter((action) => action.earGrips).length;
   const shared = sharedCorners(actions, place);
   const leftOutIfShort: number[] = [];
+  const smallFolds: number[] = [];
   const roomier: RoomierArrow[] = [];
   const unfolds: UnfoldArrow[] = [];
   for (const action of actions) {
@@ -580,6 +583,7 @@ export function foldStepMarks(
     const placed = own.arrows.map((arrow) => ({ ...arrow, index: arrow.index + marks.length }));
     arrows.push(...placed);
     leftOutIfShort.push(...own.leftOutIfShort.map((index) => index + marks.length));
+    smallFolds.push(...own.smallFolds.map((index) => index + marks.length));
     roomier.push(...own.roomier.map((each) => ({ ...each, index: each.index + marks.length })));
     marks.push(...own.marks);
     if (action.kind === 'precrease' && action.line) {
@@ -635,20 +639,29 @@ export function foldStepMarks(
     // fold alone; the step's other arrows are then laid again without it. Measured once laid — its look chosen, its
     // ends set in and moved off the lines — so an arrow its head's clearance shortens may be left out. Found by id:
     // the looks leave out a reverse fold's arc wholly over the model, so a mark's place among them is not its place.
-    const short = shortArrows(
-      firstLaid,
-      leftOutIfShort.map((index) => turned.marks[index]!.id),
-      pairs
+    const candidates = leftOutIfShort.map((index) => turned.marks[index]!.id);
+    const firstShort = shortArrows(firstLaid, candidates, pairs);
+    // But no set-in leaves an arrow out: one its whole set-in left too short is laid again, set in only as deep as
+    // keeps it drawn (`foldArrowLooks.ts`, rule 1) — not one of a fold small where the engine grips it, which round 5's
+    // small-arrow test left out (`smallFolds`).
+    const keptDrawn = keptDrawnArrows(
+      turned.marks,
+      turned.arrows,
+      firstShort,
+      new Set(smallFolds.map((index) => turned.marks[index]!.id))
     );
+    const placedArrows = keptDrawn ?? turned.arrows;
+    const laidOnce = keptDrawn ? laidAndTurned(turned.marks, keptDrawn) : firstLaid;
+    const short = keptDrawn ? shortArrows(laidOnce, candidates, pairs) : firstShort;
     const kept =
       short.size > 0
         ? withoutMarks(
             turned.marks,
-            turned.arrows,
+            placedArrows,
             new Set(turned.marks.flatMap((mark, k) => (short.has(mark.id) ? [k] : [])))
           )
         : null;
-    return { laid: kept ? laidAndTurned(kept.marks, kept.arrows) : firstLaid, short };
+    return { laid: kept ? laidAndTurned(kept.marks, kept.arrows) : laidOnce, short };
   };
   const first = drawn(marks, arrows);
   // Room before removal: an arrow too short where it was placed is drawn where its paper gives it the most room
@@ -1337,6 +1350,27 @@ function shortArrows(
   return short;
 }
 
+/**
+ * `arrows` with each of `short` — the ids of the arrows the whole set-in left
+ * too short to draw — set in only as deep as keeps it drawn
+ * (`StepFoldArrow.keptDrawn`), but not one of `small`: the arrow of a fold
+ * small where the engine grips it ({@link actionMarks}). Null where that sets
+ * none so.
+ */
+function keptDrawnArrows(
+  marks: readonly KnownDiagramAnnotation[],
+  arrows: readonly PlacedArrow[],
+  short: ReadonlySet<string>,
+  small: ReadonlySet<string>
+): PlacedArrow[] | null {
+  const kept = (arrow: PlacedArrow) => {
+    const id = marks[arrow.index]?.id;
+    return id !== undefined && short.has(id) && !small.has(id);
+  };
+  if (!arrows.some(kept)) return null;
+  return arrows.map((arrow) => (kept(arrow) ? { ...arrow, keptDrawn: true as const } : arrow));
+}
+
 /** The step's marks and arrows with each of `roomy`'s arrows drawn from where its paper gives it the most room. */
 function withRoomierArrows(
   marks: readonly KnownDiagramAnnotation[],
@@ -1924,29 +1958,6 @@ export function offTheTurn(
 }
 
 /**
- * How long, in picture units, a fold arrow's whole path must be as drawn for
- * it to be drawn at all: 1.5 of its head, which prints 2.81 mm long at any
- * size (`DIAGRAM_ARROWHEAD_INK`, `constantHead`) — 4.22 mm — both at the
- * 50 mm frame the canvas and a step file draw the picture at.
- */
-const SHORTEST_ARROW_PATH = mmInPictureUnits(
-  1.5 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM
-);
-
-/**
- * How long a fold arrow's path is as drawn at the 50 mm frame, in picture
- * units: its whole curve, tail to head ({@link arrowPolyline}) — an arc's
- * length, a valley loop's, a tip loop's or a U's with its curl — and a
- * fold-and-unfold arrow's one way, its return not added.
- */
-function drawnPathLength(mark: KnownDiagramAnnotation): number {
-  const points = arrowPolyline(mark);
-  let length = 0;
-  for (let k = 1; k < points.length; k += 1) length += distance(points[k - 1]!, points[k]!);
-  return length;
-}
-
-/**
  * The step's marks and arrows with the marks at `leftOut` taken away, and
  * every arrow that stays pointing at its mark where it now is.
  */
@@ -1993,7 +2004,12 @@ function withoutMarks(
  * (`foldStepMarkPlan.ts`): a sink only its tone and its push, a reverse fold
  * no push beside its fold arrow. Seen from the back, every fold is named
  * from there (RM7) and its layers are not the front's, so no end is marked
- * behind.
+ * behind. `smallFolds`: the arrows of folds drawn from the corner that
+ * travels farthest where round 5 drew them at the engine's grip — a reverse
+ * fold's, from its tip, and a precrease's — whose fold is small there: its
+ * own arrow at that grip, the one round 5's small-arrow test measured, drawn
+ * under 4.22 mm ({@link smallWhereGripped}). {@link foldStepMarks} draws
+ * such an arrow only where it keeps that length with its whole set-in.
  */
 function actionMarks(
   action: FoldStepAction,
@@ -2005,6 +2021,7 @@ function actionMarks(
   marks: KnownDiagramAnnotation[];
   arrows: PlacedArrow[];
   leftOutIfShort: number[];
+  smallFolds: number[];
   roomier: RoomierArrow[];
 } {
   const { frame, toPicture, onPaper, back } = place;
@@ -2018,6 +2035,7 @@ function actionMarks(
   // a fold whose valley or mountain line the viewer sees, so no fold is left unmarked — and where the paper gives
   // one more room, the arrow from there.
   const leftOutIfShort: number[] = [];
+  const smallFolds: number[] = [];
   const roomier: RoomierArrow[] = [];
   // A sink's pushed-in paper, as the side the picture shows sees it.
   for (const ring of (back ? action.sunk?.back : action.sunk?.front) ?? []) {
@@ -2142,6 +2160,11 @@ function actionMarks(
     );
     if (marks.some((each) => each.kind === 'valley-line' || each.kind === 'mountain-line'))
       leftOutIfShort.push(marks.length - 1);
+    // Drawn from the corner that travels farthest where round 5 drew it at the engine's grip: a reverse fold's arrow
+    // from its tip, and a precrease's.
+    const offItsGrip = sweeps || (action.kind === 'precrease' && corner !== null);
+    if (offItsGrip && smallWhereGripped(marks[marks.length - 1]!, held, toPicture))
+      smallFolds.push(marks.length - 1);
     // A precrease's arrow is laid with the step's others, by the valley rules.
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
     // An edge U whose walk from the middle of the fold leaves at a corner wider than a tip stands across it.
@@ -2244,7 +2267,22 @@ function actionMarks(
       ...(kinks > 1 ? { kinks } : {}),
     });
   }
-  return { marks, arrows, leftOutIfShort, roomier };
+  return { marks, arrows, leftOutIfShort, smallFolds, roomier };
+}
+
+/**
+ * Whether a fold whose arrow (`arrow`) is drawn from the corner that travels
+ * farthest is small where the engine grips it (`held`): its own arrow there —
+ * the one round 5 drew, and its small-arrow test measured — drawn under
+ * {@link SHORTEST_ARROW_PATH}, as an arc of the arrow's own look.
+ */
+function smallWhereGripped(
+  arrow: KnownDiagramAnnotation,
+  held: FoldGrip,
+  toPicture: StepPlace['toPicture']
+): boolean {
+  const gripped = { ...arrow, from: toPicture(held.at), to: toPicture(held.image) };
+  return drawnPathLength(gripped) < SHORTEST_ARROW_PATH;
 }
 
 /**
