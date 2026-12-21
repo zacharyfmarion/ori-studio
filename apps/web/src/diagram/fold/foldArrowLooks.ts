@@ -270,6 +270,11 @@ export interface StepArrowPicture {
   paperArea: number;
   /** Round 4 prototype: the lines the picture draws, which heads and arcs keep clear of. */
   lines?: readonly PictureLine[];
+  /**
+   * Round 5 draft: the creases and edges the picture draws, each a straight
+   * piece, which a plain arc is moved off where it would run along one.
+   */
+  drawnLines?: readonly (readonly [PicturePoint, PicturePoint])[];
 }
 
 /** A curve as points along it, tail first. */
@@ -376,6 +381,14 @@ const STOP_SHORT = mm(0.6);
 const TRIED_EVERY_WAY = 6;
 /** Rounds of choosing each group's sides against the others' latest: enough for a step's few arrows to settle. */
 const ROUNDS = 4;
+/** Round 5 draft: an arc whose two ends lie this near a line it runs along lies on it: 1.5 mm. */
+const ON_A_LINE = mm(1.5);
+/** Round 5 draft: how far clear of that line both its ends are moved: 1.5 mm, as a head is kept off an edge. */
+const CLEAR_OF_A_LINE = mm(1.5);
+/** Round 5 draft: the most an arc's chord turns from a line it runs along: 10°. */
+const ALONG_A_LINE = (10 * Math.PI) / 180;
+/** Two pieces this near one straight line, and as near parallel, are pieces of one line: a crease the mesh cut. */
+const ONE_LINE = mm(0.1);
 
 const distance = (a: PicturePoint, b: PicturePoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const dot = (a: PicturePoint, b: PicturePoint) => a[0] * b[0] + a[1] * b[1];
@@ -547,13 +560,16 @@ function openPageRound(
  * paper, nearer an edge than a set-in or not, lands where it points.
  */
 function landsOnTheOutline(at: PicturePoint, onPaper: (point: PicturePoint) => boolean): boolean {
-  const round = (reach: number): PicturePoint[] =>
-    Array.from({ length: OUTLINE_READS }, (_, k) => {
-      const angle = (2 * Math.PI * k) / OUTLINE_READS;
-      return [at[0] + reach * Math.cos(angle), at[1] + reach * Math.sin(angle)];
-    });
-  const on = onPaper(at) || round(ON_THE_PAPER).some(onPaper);
-  return on && !round(ON_THE_OUTLINE).every(onPaper);
+  const on = onPaper(at) || roundAbout(at, ON_THE_PAPER).some(onPaper);
+  return on && !roundAbout(at, ON_THE_OUTLINE).every(onPaper);
+}
+
+/** {@link OUTLINE_READS} points round `at`, `reach` from it. */
+function roundAbout(at: PicturePoint, reach: number): PicturePoint[] {
+  return Array.from({ length: OUTLINE_READS }, (_, k) => {
+    const angle = (2 * Math.PI * k) / OUTLINE_READS;
+    return [at[0] + reach * Math.cos(angle), at[1] + reach * Math.sin(angle)];
+  });
 }
 
 /**
@@ -1523,9 +1539,11 @@ export function laidFoldArrows(
           : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles, picture)
             ? 'hook'
             : 'arc';
-    // A valley arrow that does not loop has its ends set in, before its side is chosen.
+    // A valley arrow that does not loop has its ends set in, before its side is chosen; so does a mountain arc from
+    // the corner that travels farthest (round 4 draft), but a squash's.
+    const fromCorner = mark.kind === 'mountain-arrow' && arrow.tail?.on === 'corner' && !arrow.plain;
     const drawn =
-      look === 'arc' && mark.kind === 'valley-arrow'
+      look === 'arc' && (mark.kind === 'valley-arrow' || fromCorner)
         ? setInEnds(mark, arrow.tail, circles, picture.onPaper)
         : mark;
     return [
@@ -1544,13 +1562,92 @@ export function laidFoldArrows(
   if (laid.length === 0) return [...marks];
   const sides = chosenSides(marks, laid, picture);
   const out = [...marks];
+  // Round 5 draft: the lines the picture draws — its creases and edges, and the step's own lines — an arc keeps off.
+  const drawnLines = [
+    ...(picture.drawnLines ?? []),
+    ...marks
+      .filter((mark) => mark.kind.endsWith('-line'))
+      .map((mark) => [mark.from, mark.to] as const),
+  ];
   for (const [k, arrow] of laid.entries()) {
-    out[arrow.index] = laidMark(arrow, sides[k]!, picture.front);
+    const mark = laidMark(arrow, sides[k]!, picture.front);
+    // A plain arc, not one between circled points, which it joins: a loop's tail is its tip's, a U's its edge's.
+    const plainArc = arrow.look === 'arc' && !circled(mark.from) && !circled(mark.to);
+    out[arrow.index] = plainArc ? offTheLines(mark, drawnLines, picture.onPaper, arrow.flap) : mark;
   }
   const lines = picture.lines ?? [];
   const bowed = bowedOffEdges(out, laid, sides, lines);
   const short = stoppedShort(bowed, laid, sides);
   return clearedHeads(short, laid, sides, marks, lines, circled, picture.onPaper);
+}
+
+/**
+ * Round 5 draft (prototype): an arrow does not run along a line the picture
+ * already draws. A plain arc whose tail and head both lie within
+ * {@link ON_A_LINE} of a crease or an edge — the pieces of one straight line
+ * as one — that its chord runs within {@link ALONG_A_LINE} of is moved whole,
+ * square to that line, toward the side it bows to, until both its ends are
+ * {@link CLEAR_OF_A_LINE} clear of it. Where that takes an end off the paper
+ * it was on — its tail off the paper that moves (`flap`, where its tail is at
+ * a corner of it), its head off the paper the picture draws — it is moved the
+ * other way as far; where that does too, it stays where it was.
+ */
+function offTheLines(
+  mark: KnownDiagramAnnotation,
+  lines: readonly (readonly [PicturePoint, PicturePoint])[],
+  onPaper: (point: PicturePoint) => boolean,
+  flap: readonly (readonly PicturePoint[])[] | null
+): KnownDiagramAnnotation {
+  const tailPaper = flap
+    ? (point: PicturePoint) => flap.some((ring) => strictlyInside(ring, point))
+    : onPaper;
+  const { from, to } = mark;
+  const chord = distance(from, to);
+  if (!(chord > 0)) return mark;
+  const way: PicturePoint = [(to[0] - from[0]) / chord, (to[1] - from[1]) / chord];
+  const apex = arrowApex(from, to, mark.bend ?? 0);
+  const bow: PicturePoint = [apex[0] - (from[0] + to[0]) / 2, apex[1] - (from[1] + to[1]) / 2];
+  for (const [a, b] of lines) {
+    const length = distance(a, b);
+    if (!(length > 0)) continue;
+    const along: PicturePoint = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    if (Math.abs(way[0] * along[1] - way[1] * along[0]) > Math.sin(ALONG_A_LINE)) continue;
+    // Square to the line, toward the side the arc bows to.
+    const square: PicturePoint = [-along[1], along[0]];
+    const toward = dot(bow, square) < 0 ? -1 : 1;
+    const normal: PicturePoint = [toward * square[0], toward * square[1]];
+    const off = (point: PicturePoint) => dot([point[0] - a[0], point[1] - a[1]], normal);
+    // The line's every piece: the mesh draws a crease cut where others cross it.
+    const pieces = lines.filter(
+      ([p, q]) => Math.abs(off(p)) <= ONE_LINE && Math.abs(off(q)) <= ONE_LINE && distance(p, q) > 0
+    );
+    const onTheLine = (point: PicturePoint) =>
+      pieces.some(([p, q]) => distanceToSegment(point, p, q) <= ON_A_LINE);
+    if (!onTheLine(from) || !onTheLine(to)) continue;
+    const [tail, head] = [off(from), off(to)];
+    const moved = (by: number): KnownDiagramAnnotation | null => {
+      const shift = (point: PicturePoint): PicturePoint => [
+        point[0] + normal[0] * by,
+        point[1] + normal[1] * by,
+      ];
+      const [movedFrom, movedTo] = [shift(from), shift(to)];
+      // On its paper, to within a tenth of a millimetre, as an end on its corner or its edge is; and then off it.
+      const leaves = (
+        paper: (point: PicturePoint) => boolean,
+        was: PicturePoint,
+        at: PicturePoint
+      ) => (paper(was) || roundAbout(was, ON_THE_PAPER).some(paper)) && !paper(at);
+      return leaves(tailPaper, from, movedFrom) || leaves(onPaper, to, movedTo)
+        ? null
+        : { ...mark, from: movedFrom, to: movedTo };
+    };
+    return (
+      moved(CLEAR_OF_A_LINE - Math.min(tail, head)) ??
+      moved(-(CLEAR_OF_A_LINE + Math.max(tail, head))) ??
+      mark
+    );
+  }
+  return mark;
 }
 
 /** A side's terms but `clear`, for an arrow: an edge hook's only the way its edge is longer. */
