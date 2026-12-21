@@ -1832,16 +1832,17 @@ function turnedFacts(arrow: StepFoldArrow, turn: Turn): Omit<StepFoldArrow, 'ind
 }
 
 /**
- * What an arrow's look is decided by beyond its mark — plain, a sweep, from a
- * tip, the tip a U stands across, the edge it hooks round, where its tail
- * lies — carried as its copy's would be.
+ * What an arrow's look is decided by beyond its mark — plain, a reverse
+ * fold's and a sweep, from a tip, the tip a U stands across, the edge it
+ * hooks round, where its tail lies — carried as its copy's would be.
  */
 function carriedFacts(
-  { plain, sweep, tip, across, edge, tail }: StepFoldArrow,
+  { plain, reverse, sweep, tip, across, edge, tail }: StepFoldArrow,
   { point, way }: Carry
 ): Omit<StepFoldArrow, 'index'> {
   return {
     ...(plain ? { plain } : {}),
+    ...(reverse ? { reverse } : {}),
     ...(sweep ? { sweep } : {}),
     ...(tip ? { tip } : {}),
     ...(across
@@ -2276,6 +2277,8 @@ function actionMarks(
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold || action.squash || sharesTip ? { plain: true as const } : {}),
+      // A reverse fold's own arrow keeps its own bend (`foldArrowLooks.ts`, rule 8); a tuck's goes in its pocket.
+      ...(action.reverse && !tucked ? { reverse: action.reverse } : {}),
       ...(sweeps ? { sweep: true as const } : {}),
       ...(tip
         ? { tip: true as const, ...(across ? { across } : {}) }
