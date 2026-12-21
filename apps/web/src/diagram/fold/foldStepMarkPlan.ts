@@ -89,7 +89,12 @@
  * do not start an edge folded to an edge on the edge — but a squash's whole
  * edge turns, and its arrow runs from the end that travels farthest. It stays
  * too where the corner would land far off the paper, a page shrinking every
- * picture on it to hold that arrow ({@link FARTHEST_REACH}). Every
+ * picture on it to hold that arrow ({@link FARTHEST_REACH}). Where the paper
+ * gives an arrow more room on its line than where it is placed — the edge
+ * itself, along a whole edge; where its paper travels farthest, for a
+ * fold-and-unfold left at the engine's grip — the step says that too
+ * (`fromEdge`, `roomier`): an arrow too short to draw is drawn from there
+ * before it is left out (room before removal, round 6). Every
  * other arrow
  * starts where it did, and the step says whether that is on an edge of the
  * moving paper as drawn ({@link tailOnEdge}): a loop starts on an edge.
@@ -257,6 +262,13 @@ export interface FoldArrowTail {
   onEdge?: true;
   inward?: Point;
   corner?: FoldFarthestCorner;
+  /**
+   * For a fold-and-unfold left at the engine's grip, no one corner of its
+   * paper clear: where that paper travels farthest ({@link roomierGrip}),
+   * which an arrow too short to draw at the engine's grip is drawn from
+   * instead (`foldStepPicture.ts`, room before removal).
+   */
+  roomier?: FoldFarthestCorner;
 }
 
 /** The corner of the paper that moves that travels farthest, as one side sees that paper. In the scene frame. */
@@ -275,6 +287,15 @@ export interface FoldFarthestCorner {
    * no corner ({@link farthestPaperGrip}).
    */
   along?: true;
+  /**
+   * For a grip `along` a whole edge, the arrow from that edge itself, at the
+   * middle of its stretch, to where the fold lands it, and the way square in
+   * from the edge into its paper, a unit vector, where its tail is set in to:
+   * the most room the paper gives the arrow, which one too short at the
+   * engine's reach is drawn from instead (`foldStepPicture.ts`, room before
+   * removal).
+   */
+  fromEdge?: { grip: FoldGrip; inward: Point };
 }
 
 /** A grip's tail as each side sees the paper that moves; a side that says neither is left out. */
@@ -720,13 +741,18 @@ function withArrowTails(
     const tails: FoldArrowTails = {};
     if (!grip) return tails;
     for (const side of SEEN_FROM) {
-      const corner =
-        far && by ? farthestCorner(placed, grip, by, side, { scene: parent, moves }, states) : null;
+      const paper = { scene: parent, moves };
+      const corner = far && by ? farthestCorner(placed, grip, by, side, paper, states) : null;
+      const roomier =
+        far && by === 'corner' && placed.kind === 'precrease' && !corner
+          ? roomierGrip(placed, grip, side, paper, states)
+          : null;
       const inward = tailOnEdge(parent, moves, side, grip.at);
-      if (corner || inward) {
+      if (corner || roomier || inward) {
         tails[side] = {
           ...(inward ? { onEdge: true as const, inward } : {}),
           ...(corner ? { corner } : {}),
+          ...(roomier ? { roomier } : {}),
         };
       }
     }
@@ -1011,21 +1037,13 @@ function farthestCorner(
   grip: FoldGrip,
   by: FarthestBy,
   side: 'front' | 'back',
-  { scene, moves }: { scene: FoldScene; moves: MovesAt },
+  paper: { scene: FoldScene; moves: MovesAt },
   states: EarStates | null
 ): FoldFarthestCorner | null {
-  const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
-  const keep = fold ? Math.sign(sideOf(fold, grip.at)) : 0;
-  if (!fold || keep === 0 || (by === 'landing' && !states)) return null;
-  const flap = seenFlap(scene, moves, fold, keep > 0 ? 1 : -1, side);
-  const sheetOf = (at: Point, face: number): SheetPoint | null => {
-    const transform = scene.face_transforms[face];
-    if (!transform) return null;
-    const sheet = applyIsometry(invertIsometry(transform), at);
-    return [sheet.x, sheet.y];
-  };
-  if (by === 'reflection')
-    return farthestPaperGrip(action, fold, keep, flap, sheetOf, scene, states);
+  const seen = by === 'landing' && !states ? null : seenFold(action, grip, side, paper);
+  if (!seen) return null;
+  const { fold, keep, flap, sheetOf } = seen;
+  if (by === 'reflection') return farthestPaperGrip(action, seen, paper.scene, states);
   const far =
     by === 'corner'
       ? (at: Point) => keep * sideOf(fold, at)
@@ -1041,11 +1059,67 @@ function farthestCorner(
   if (!corner || !sheet) return null;
   const landing = states ? landingGrip(states, sheet) : null;
   const image = by === 'corner' ? reflect(fold, corner.at) : (landing?.image ?? null);
-  if (!image || !withinReach(scene, image)) return null;
+  if (!image || !withinReach(paper.scene, image)) return null;
   return {
     grip: { at: corner.at, image, hidden_at: 0, hidden_image: landing?.hidden_image ?? null },
     flap: flap.map(({ polygon }) => polygon),
   };
+}
+
+/**
+ * A fold as one side sees the paper it moves: its line (`fold`), the side of
+ * it the paper that stays still is on, by the engine's grip (`keep`, ±1), the
+ * stacks whose face on top moves on the other side, clipped to it (`flap`,
+ * {@link seenFlap}), and where a point of one of them is on the sheet
+ * (`sheetOf`).
+ */
+interface SeenFold {
+  fold: NonNullable<ReturnType<typeof lineThrough>>;
+  keep: number;
+  flap: readonly SeenStack[];
+  sheetOf: (at: Point, face: number) => SheetPoint | null;
+}
+
+/** `action`'s fold as `side` sees the paper it moves ({@link SeenFold}); null for one with no line, or a grip on it. */
+function seenFold(
+  action: FoldStepAction,
+  grip: FoldGrip,
+  side: 'front' | 'back',
+  { scene, moves }: { scene: FoldScene; moves: MovesAt }
+): SeenFold | null {
+  const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
+  const keep = fold ? Math.sign(sideOf(fold, grip.at)) : 0;
+  if (!fold || keep === 0) return null;
+  const flap = seenFlap(scene, moves, fold, keep > 0 ? 1 : -1, side);
+  const sheetOf = (at: Point, face: number): SheetPoint | null => {
+    const transform = scene.face_transforms[face];
+    if (!transform) return null;
+    const sheet = applyIsometry(invertIsometry(transform), at);
+    return [sheet.x, sheet.y];
+  };
+  return { fold, keep, flap, sheetOf };
+}
+
+/**
+ * Where a fold-and-unfold's arrow has the most room on its line, for one left
+ * at the engine's grip — no one corner of its paper clear, a whole edge or two
+ * corners apart ({@link farthestCorner}): where that paper travels farthest,
+ * as a plain fold's arrow crosses its line ({@link farthestPaperGrip}). The
+ * engine's grip stays the arrow's, as diagrams do not start an edge folded to
+ * an edge on the edge; this is drawn instead only where that one is too short
+ * to draw, before it is left out (`foldStepPicture.ts`, room before removal,
+ * round 6: "the arrow would be long enough if it was just higher up on the
+ * model").
+ */
+function roomierGrip(
+  action: FoldStepAction,
+  grip: FoldGrip,
+  side: 'front' | 'back',
+  paper: { scene: FoldScene; moves: MovesAt },
+  states: EarStates | null
+): FoldFarthestCorner | null {
+  const seen = seenFold(action, grip, side, paper);
+  return seen ? farthestPaperGrip(action, seen, paper.scene, states) : null;
 }
 
 /**
@@ -1057,15 +1131,14 @@ function farthestCorner(
  * far, the arrow keeps the engine's ends — its tail the first of
  * {@link GRIP_REACH} of the paper's reach out from the line that lies on the
  * paper, its head its mirror image — but crosses the line at the middle of
- * that stretch of edge (`along`). Null where nothing travels, or the head
- * would land out of reach ({@link FARTHEST_REACH}).
+ * that stretch of edge (`along`), and says the arrow from the edge itself
+ * there too (`fromEdge`), which one too short at the engine's reach is drawn
+ * from instead. Null where nothing travels, or the head would land out of
+ * reach ({@link FARTHEST_REACH}).
  */
 function farthestPaperGrip(
   action: FoldStepAction,
-  fold: NonNullable<ReturnType<typeof lineThrough>>,
-  keep: number,
-  flap: readonly SeenStack[],
-  sheetOf: (at: Point, face: number) => SheetPoint | null,
+  { fold, keep, flap, sheetOf }: SeenFold,
   scene: FoldScene,
   states: EarStates | null
 ): FoldFarthestCorner | null {
@@ -1098,20 +1171,33 @@ function farthestPaperGrip(
     reach = Math.max(reach, hi);
   }
   if (!(reach > EPSILON)) return null;
-  for (const fraction of GRIP_REACH) {
-    const at = along(foot, out, fraction * reach);
-    // On the paper, a crease between two of its stacks included: the middle of an edge is often on one.
+  // Where a point of the paper is on the sheet — a crease between two of its stacks included: the middle of an edge
+  // is often on one — and its grip, to where the fold lands it.
+  const sheetAt = (at: Point) => {
     const stack = flap.find(({ polygon }) => insideConvex(polygon, at, EPSILON));
-    const sheet = stack ? sheetOf(at, stack.face) : null;
-    if (!sheet) continue;
-    const image = reflect(fold, at);
-    if (!withinReach(scene, image)) return null;
+    return stack ? sheetOf(at, stack.face) : null;
+  };
+  const gripAt = (at: Point, sheet: SheetPoint): FoldGrip => {
     const landing = states ? landingGrip(states, sheet) : null;
     return {
-      grip: { at, image, hidden_at: 0, hidden_image: landing?.hidden_image ?? null },
-      flap: rings,
-      along: true,
+      at,
+      image: reflect(fold, at),
+      hidden_at: 0,
+      hidden_image: landing?.hidden_image ?? null,
     };
+  };
+  for (const fraction of GRIP_REACH) {
+    const at = along(foot, out, fraction * reach);
+    const sheet = sheetAt(at);
+    if (!sheet) continue;
+    if (!withinReach(scene, reflect(fold, at))) return null;
+    // The edge itself, where the paper travels farthest: the most room the arrow has, its tail set in toward the line.
+    const edge = sheetAt(paper.at);
+    const fromEdge =
+      edge && withinReach(scene, reflect(fold, paper.at))
+        ? { grip: gripAt(paper.at, edge), inward: { x: -out.x, y: -out.y } }
+        : null;
+    return { grip: gripAt(at, sheet), flap: rings, along: true, ...(fromEdge ? { fromEdge } : {}) };
   }
   return null;
 }

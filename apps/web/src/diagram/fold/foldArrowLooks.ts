@@ -1823,12 +1823,15 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
  * edge hooked round it, from a tip landed behind the paper that stays still
  * standing on it, or from a tip landed clear of it looped over it, and two
  * heads that land on one point stopped short of it. Every other mark as it
- * was.
+ * was. `mirrored`: the arrows, by their marks' ids, of folds that mirror each
+ * other (`foldStepPicture.ts`), each pair laid as a mirrored pair as rule 3
+ * lays two arrows whose ends mirror.
  */
 export function laidFoldArrows(
   marks: readonly KnownDiagramAnnotation[],
   arrows: readonly StepFoldArrow[],
-  picture: StepArrowPicture
+  picture: StepArrowPicture,
+  mirrored: readonly (readonly [string, string])[] = []
 ): KnownDiagramAnnotation[] {
   const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
   const circled = (point: PicturePoint) =>
@@ -1912,7 +1915,7 @@ export function laidFoldArrows(
     ];
   });
   if (asLoops.length === 0) return [...marks];
-  const { laid, sides } = laidSides(marks, asLoops, picture);
+  const { laid, sides } = laidSides(marks, asLoops, picture, mirrored);
   const out = [...marks];
   // The lines the picture draws — its creases and edges, and the step's own lines — a plain arc keeps off (rule 9).
   const stepLines = marks
@@ -2106,14 +2109,16 @@ function startingSide(arrow: Laid): Side {
  * The laid arrows and their sides (rule 5 and {@link chosenSides}): a tip
  * loop too short to read (`plainTip`) drawn as its plain arc, on the side the
  * loop is laid on with the step's other arrows — laid first as loops — and
- * kept there; then every other arrow's side chosen again round it.
+ * kept there; then every other arrow's side chosen again round it. `mirrored`
+ * as {@link chosenSides} takes it.
  */
 function laidSides(
   marks: readonly KnownDiagramAnnotation[],
   asLoops: readonly Laid[],
-  picture: StepArrowPicture
+  picture: StepArrowPicture,
+  mirrored: readonly (readonly [string, string])[]
 ): { laid: readonly Laid[]; sides: Side[] } {
-  const loopSides = chosenSides(marks, asLoops, picture);
+  const loopSides = chosenSides(marks, asLoops, picture, mirrored);
   if (asLoops.every((arrow) => !arrow.plainTip)) return { laid: asLoops, sides: loopSides };
   const laid = asLoops.map((arrow, k): Laid => {
     if (!arrow.plainTip) return arrow;
@@ -2127,21 +2132,23 @@ function laidSides(
       kept: true,
     };
   });
-  return { laid, sides: chosenSides(marks, laid, picture) };
+  return { laid, sides: chosenSides(marks, laid, picture, mirrored) };
 }
 
 /**
  * Every laid arrow's side: rule 2 for each, rule 3 for turns and mirrored
- * pairs, and a lone mountain arc on the side it was laid with. A turn starts
- * on the side most of its arrows were laid with. Each group that turns and
- * mirrored pairs join is chosen against the others' latest sides, round after
- * round, until none changes. An arrow `kept` on its side joins no turn nor
- * pair, and stays on it.
+ * pairs — two arrows whose ends mirror, or of folds that mirror (`mirrored`,
+ * by their marks' ids) — and a lone mountain arc on the side it was laid
+ * with. A turn starts on the side most of its arrows were laid with. Each
+ * group that turns and mirrored pairs join is chosen against the others'
+ * latest sides, round after round, until none changes. An arrow `kept` on its
+ * side joins no turn nor pair, and stays on it.
  */
 function chosenSides(
   marks: readonly KnownDiagramAnnotation[],
   laid: readonly Laid[],
-  picture: StepArrowPicture
+  picture: StepArrowPicture,
+  mirrored: readonly (readonly [string, string])[]
 ): Side[] {
   const sides: Side[] = laid.map(startingSide);
   // Rule 3: turns, each on one side — the side most of it has, its first arrow's where they tie.
@@ -2153,13 +2160,16 @@ function chosenSides(
   }
   const turnOf = laid.map((_, k) => turns.findIndex((turn) => turn.includes(k)));
   // Rule 3: mirrored pairs, laid alike, but never two arrows of one turn: it keeps its turn.
+  const folds = new Set(mirrored.map(([a, b]) => `${a} ${b}`));
+  const foldsMirror = (a: Laid, b: Laid) =>
+    folds.has(`${a.mark.id} ${b.mark.id}`) || folds.has(`${b.mark.id} ${a.mark.id}`);
   const mirrors: [number, number][] = [];
   for (let i = 0; i < laid.length; i += 1) {
     for (let j = i + 1; j < laid.length; j += 1) {
       const [a, b] = [laid[i]!, laid[j]!];
       if (!alike(a, b) || a.kept || b.kept || (turnOf[i]! >= 0 && turnOf[i] === turnOf[j]))
         continue;
-      if (mirroredEnds(a.mark, b.mark)) mirrors.push([i, j]);
+      if (foldsMirror(a, b) || mirroredEnds(a.mark, b.mark)) mirrors.push([i, j]);
     }
   }
   // A lone mountain arc keeps its side; every other arrow, and a mountain arc in a pair or a turn, is chosen.

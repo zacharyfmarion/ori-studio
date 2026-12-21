@@ -443,13 +443,23 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     };
     // Its picture as the engine's. A fold-and-unfold's arrow follows a valley fold's rules, so what its arrow is
     // laid by is said beside it: it folds much of the bare sheet, and the paper it carries over.
-    const { bareSheetFold, movingPaper, ...picture } = foldStepAction(action, {
+    const { bareSheetFold, movingPaper, tails, ...picture } = foldStepAction(action, {
       op: free,
       parent: squareScene(),
     });
     expect(picture).toEqual(action);
     expect(bareSheetFold).toBe(true);
     expect(movingPaper?.front).toHaveLength(1);
+    // Its grip stays the engine's, a whole edge having no one corner to start from; beside it, where that paper
+    // travels farthest — its edge — for an arrow too short at the grip to be drawn from instead (room before
+    // removal, round 6).
+    for (const side of ['front', 'back'] as const) {
+      const { roomier, ...tail } = tails!.grip![side]!;
+      expect(tail).toEqual({});
+      expect(roomier?.along).toBe(true);
+      close(roomier!.fromEdge!.grip.at, 0.5, 0);
+      close(roomier!.fromEdge!.grip.image, 0.5, 1);
+    }
     expect(foldStepAction(action, { op: null, parent: squareScene() })).toEqual(action);
   });
 });
@@ -884,12 +894,15 @@ describe('what a step’s fold arrows are laid by', () => {
       },
       seed: all,
     };
-    // Its grip on the same edge: set in square from it, as a valley fold's plain arc is.
+    // Its grip on the same edge: set in square from it, as a valley fold's plain arc is. Beside it, where the paper
+    // travels farthest along that whole edge, for an arrow too short at the grip (room before removal, round 6).
     const scoredTail = foldStepAction(scored, { op: scoredOp, parent: squareScene() }).tails!.grip!;
     for (const side of ['front', 'back'] as const) {
-      const { inward, ...onItsEdge } = scoredTail[side]!;
+      const { inward, roomier, ...onItsEdge } = scoredTail[side]!;
       expect(onItsEdge).toEqual({ onEdge: true });
       close(inward!, 0, 1);
+      expect(roomier?.along).toBe(true);
+      close(roomier!.fromEdge!.grip.at, 0.5, 0);
     }
   });
 });
