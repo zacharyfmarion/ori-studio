@@ -72,7 +72,7 @@ describe('how a fold line too short to read runs on', () => {
     expect(runsOn?.first).toBeUndefined();
   });
 
-  it('has no room past an end where it meets another line, as a precrease meets its dotted rest', () => {
+  it('has no room into the paper past an end where it meets another line, as a precrease meets its dotted rest', () => {
     const rest = line('rest', 'uncreased-line', [0.5, 0.5], [0.7, 0.5]);
     const runsOn = runOf([SHORT, rest]);
     expect(runsOn?.to).toBe(0);
@@ -80,6 +80,14 @@ describe('how a fold line too short to read runs on', () => {
     // Met at both ends, it does not run on at all.
     const before = line('before', 'uncreased-line', [0.3, 0.5], [0.45, 0.5]);
     expect(runOf([SHORT, rest, before])).toBeUndefined();
+  });
+
+  it('runs on into open page past a point on the paper’s edge where it meets another line', () => {
+    const atTheEdge = line('short', 'mountain-line', [0.75, 0.5], [0.8, 0.5]);
+    const fold = line('fold', 'valley-line', [0.8, 0.5], [0.6, 0.3]);
+    const runsOn = runOf([atTheEdge, fold]);
+    expect(runsOn?.first).toBe('to');
+    expect(runsOn?.to).toBeCloseTo(NEED / LENGTH, 6);
   });
 
   it('runs two lines that are mirror images on as mirror images, each end with its image’s room', () => {

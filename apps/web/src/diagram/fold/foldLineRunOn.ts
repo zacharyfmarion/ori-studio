@@ -24,10 +24,11 @@
  * 50 mm frame), in the widest of the built-in styles' diagram crease pens.
  * An end's room is how far past it the run keeps clear of the step's other
  * marks and of the step number's and the caption's room (`clearOf`); none
- * where it meets another line. It is kept in lengths of the line, which a move
- * that turns or scales the picture leaves true. Two lines that are each
- * other's mirror image run on as mirror images: each end takes the room its
- * image has too, and opens onto open page only where its image does.
+ * into the paper where it meets another line. It is kept in lengths of the
+ * line, which a move that turns or scales the picture leaves true. Two lines
+ * that are each other's mirror image run on as mirror images: each end takes
+ * the room its image has too, and opens onto open page only where its image
+ * does.
  *
  * Pure: no React, no store, no engine.
  */
@@ -159,9 +160,10 @@ function clearRun(
 
 /**
  * What lies past `end` of `line`, and how far past it the line may run on, up
- * to `need`. None past a point where it meets another line: run on, it would
- * cross through where the two meet, or over a line that continues it, a
- * precrease's dotted rest.
+ * to `need`. None into the paper past a point where it meets another line:
+ * run on, it would draw a fold on through where folds meet, or over a line
+ * that continues it, a precrease's dotted rest. Past such a point on the
+ * paper's edge it runs on into open page, as a fold drawn past the edge does.
  */
 function endRoom(
   line: FoldLine,
@@ -175,7 +177,7 @@ function endRoom(
   const meets = others.lines.some(
     ({ from, to }) => distance(from, at) < MEET || distance(to, at) < MEET
   );
-  if (meets) return { openPage, room: 0 };
+  if (meets && !openPage) return { openPage, room: 0 };
   return { openPage, room: clearRun(at, way, need, picture.frame, others.obstacles) };
 }
 
