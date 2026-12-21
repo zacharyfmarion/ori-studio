@@ -90,6 +90,7 @@ import { storedScene } from '../pictures/storedScene';
 import {
   arcOverPaper,
   FEWEST_TURNED,
+  footWithin,
   laidFoldArrows,
   standsOnTip,
   tipLoopInSight,
@@ -603,9 +604,10 @@ export function foldStepMarks(
   // The step's marks as drawn from its arrows as placed, and the ids of the arrows left out as too short.
   const drawn = (
     stepMarks: readonly KnownDiagramAnnotation[],
-    stepArrows: readonly PlacedArrow[]
+    stepArrows: readonly PlacedArrow[],
+    stepUnfolds: readonly UnfoldArrow[]
   ) => {
-    const halves = ownHalves(stepMarks, stepArrows, unfolds, place);
+    const halves = ownHalves(stepMarks, stepArrows, stepUnfolds, place);
     const lands = landingLines(halves.marks, halves.unfolds, lines);
     const crossed = crossedAtTheMiddle(halves.marks, halves.unfolds, place.onPaper);
     const mirroredSet = mirroredFolds(crossed, halves.arrows, halves.unfolds, place);
@@ -650,12 +652,12 @@ export function foldStepMarks(
         : null;
     return { laid: kept ? laidAndTurned(kept.marks, kept.arrows) : firstLaid, short };
   };
-  const first = drawn(marks, arrows);
+  const first = drawn(marks, arrows, unfolds);
   // Room before removal: an arrow too short where it was placed is drawn where its paper gives it the most room
   // instead, and the step drawn again; only one too short there too is left out.
   const roomy = roomier.filter(({ mark }) => first.short.has(mark.id));
   const laid =
-    roomy.length > 0 ? drawn(...withRoomierArrows(marks, arrows, roomy)).laid : first.laid;
+    roomy.length > 0 ? drawn(...withRoomierArrows(marks, arrows, unfolds, roomy)).laid : first.laid;
   // As the file holds them, every one Fold's own.
   return storedAnnotations(
     laid.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
@@ -796,7 +798,8 @@ function turnsShort(
 /**
  * Fold-and-unfold arrows that would share their farthest tip, their lines
  * each other's mirror image, run each in its own half: from the edge of its
- * own flap, across its own line, to where its own fold lands that edge,
+ * own flap, across its own line — within the segment it creases, for a
+ * precrease of a segment (`creased`) — to where its own fold lands that edge,
  * {@link TURN_SHORT} or more short of the mirror between them — the longest
  * such arrow, its tail and head both on its own side of the mirror. A pair
  * whose lines no mirror lays on each other, in a mirror the paper is its own
@@ -873,6 +876,8 @@ function ownHalves(
           if (side * across(from) < TURN_SHORT || side * across(to) < TURN_SHORT) continue;
           if (side * across(setIn) < TURN_SHORT || !place.onPaper(setIn)) continue;
           if (!nearPaper(to, place)) continue;
+          // Square across its line, it crosses where `from`'s foot is: a segment's, within it.
+          if (placed.creased && !footWithin(placed.creased, from)) continue;
           if (!best || distance(from, to) > distance(best.from, best.to))
             best = { from, to, inward };
         }
@@ -1337,19 +1342,31 @@ function shortArrows(
   return short;
 }
 
-/** The step's marks and arrows with each of `roomy`'s arrows drawn from where its paper gives it the most room. */
+/**
+ * The step's marks, arrows and fold-and-unfold arrows with each of `roomy`'s
+ * arrows drawn from where its paper gives it the most room, a fold-and-unfold
+ * arrow from a corner where its tail is now at one.
+ */
 function withRoomierArrows(
   marks: readonly KnownDiagramAnnotation[],
   arrows: readonly PlacedArrow[],
+  unfolds: readonly UnfoldArrow[],
   roomy: readonly RoomierArrow[]
-): [KnownDiagramAnnotation[], PlacedArrow[]] {
-  const out: [KnownDiagramAnnotation[], PlacedArrow[]] = [[...marks], [...arrows]];
+): [KnownDiagramAnnotation[], PlacedArrow[], UnfoldArrow[]] {
+  const out: [KnownDiagramAnnotation[], PlacedArrow[], UnfoldArrow[]] = [
+    [...marks],
+    [...arrows],
+    [...unfolds],
+  ];
   for (const { index, mark, tail } of roomy) {
     out[0][index] = mark;
     const k = arrows.findIndex((arrow) => arrow.index === index);
-    if (k < 0) continue;
-    const { tail: _placed, ...arrow } = arrows[k]!;
-    out[1][k] = { ...arrow, ...(tail ? { tail } : {}) };
+    if (k >= 0) {
+      const { tail: _placed, ...arrow } = arrows[k]!;
+      out[1][k] = { ...arrow, ...(tail ? { tail } : {}) };
+    }
+    const u = unfolds.findIndex((unfold) => unfold.index === index);
+    if (u >= 0) out[2][u] = { ...unfolds[u]!, corner: tail?.on === 'corner' };
   }
   return out;
 }
@@ -1473,17 +1490,20 @@ function inwardFrom(
  * arrow's, as the viewer sees the fold, and a squash's either way, whose
  * look is a plain arc. A mountain arrow of a plain fold keeps its grip, and
  * so does a fold whose corner another arrow of the step would run from to
- * where it lands too (`together`, {@link sharedCorners}).
+ * where it lands too (`together`, {@link sharedCorners}). A precrease of a
+ * segment of its line runs from the corner that travels farthest that it set
+ * aside (`farthest`) where another arrow fans out from it too (`fanned`), to
+ * keep to its own half ({@link ownHalves}).
  */
 function arrowCorner(
   tail: FoldArrowTail | undefined,
   kind: DiagramAnnotationKind,
   action: FoldStepAction,
-  together: ReadonlySet<FoldFarthestCorner> = new Set(),
+  shared: SharedCorners = NONE_SHARED,
   hooks = false
 ): FoldFarthestCorner | null {
-  const corner = tail?.corner;
-  if (!corner || together.has(corner)) return null;
+  const corner = tail?.farthest && shared.fanned.has(tail.farthest) ? tail.farthest : tail?.corner;
+  if (!corner || shared.together.has(corner)) return null;
   // A mountain arrow that hooks round no edge and loops over no tip, a plain arc, runs from it too; a reverse fold's
   // arrow, inside or outside, from the tip that moves; and a fold-and-unfold arrow, as a valley arrow does.
   return kind === 'valley-arrow' ||
@@ -1556,6 +1576,9 @@ interface SharedCorners {
   together: ReadonlySet<FoldFarthestCorner>;
 }
 
+/** No corner shared. */
+const NONE_SHARED: SharedCorners = { fanned: new Set(), together: new Set() };
+
 /**
  * The corners two or more of a step's arrows would run from
  * ({@link arrowCorner}) as the side its picture shows sees them — a pair of
@@ -1566,7 +1589,9 @@ interface SharedCorners {
  * along its own flap (`foldArrowLooks.ts`, `setInEnds`) the tails stand
  * apart. Where two of them would land together ({@link LAND_TOGETHER}) —
  * both halves of a flap folded up to one point — they are one arrow drawn
- * twice, so each fold keeps its grip instead.
+ * twice, so each fold keeps its grip instead. A precrease of a segment of its
+ * line shares the corner that travels farthest, which it set aside
+ * (`farthest`), as it would before keeping to its segment.
  */
 function sharedCorners(
   actions: readonly FoldStepAction[],
@@ -1576,7 +1601,9 @@ function sharedCorners(
   const corners = actions.flatMap((action) =>
     [action.tails?.grip, action.tails?.secondGrip].flatMap((tails, k) => {
       const free = (k === 0 ? action.freeEdges?.grip : action.freeEdges?.secondGrip)?.[seen];
-      const corner = arrowCorner(tails?.[seen], arrowKind(action, back), action, new Set(), !!free);
+      const tail = tails?.[seen];
+      const farthest = tail?.farthest ? { ...tail, corner: tail.farthest } : tail;
+      const corner = arrowCorner(farthest, arrowKind(action, back), action, NONE_SHARED, !!free);
       // A whole edge's grip is inside the paper, no corner to share.
       return corner && !corner.along ? [corner] : [];
     })
@@ -1629,9 +1656,10 @@ interface RoomierArrow {
  * Where the paper gives an arrow more room on its line than where it is placed
  * (`foldStepMarkPlan.ts`): along a whole edge, the arrow from the edge itself,
  * its tail set in from it toward the line (`inward`); for an arrow left at the
- * engine's grip, where its paper travels farthest — from the edge itself there
- * too along a whole edge, and otherwise from the point that travels farthest,
- * as from a corner (`flap`). Null where the paper gives no more.
+ * engine's grip, where its paper travels farthest among the paper whose
+ * landing is within reach — from the edge itself there too along a whole
+ * edge, and otherwise from the point that travels farthest, as from a corner
+ * (`flap`). Null where the paper gives no more.
  */
 function roomOnTheLine(
   corner: FoldFarthestCorner | null,
@@ -2069,7 +2097,7 @@ function actionMarks(
     const tail = tails[index]?.[seen];
     const free = kind === 'mountain-arrow' ? edges[index]?.[seen] : undefined;
     // A valley fold's or a squash's arrow from the corner that travels farthest, unless another lands it there too.
-    const corner = arrowCorner(tail, kind, action, shared.together, !!free);
+    const corner = arrowCorner(tail, kind, action, shared, !!free);
     // A tip folded behind: the arrow from the tip to where it lands, looped over it, or standing on it as a U.
     const tipped = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
     // A tip the fold lands behind the paper that stays still, or on its outline: the U stands on it where it fits.
@@ -2198,6 +2226,10 @@ function actionMarks(
               paper: paper.map((ring) => ring.map(toPicture)),
             },
           }
+        : {}),
+      // A precrease of a segment of its line: the segment, which its arrow crosses within (`foldArrowLooks.ts`, rule 2).
+      ...(action.creasesSegment && action.line
+        ? { creased: [toPicture(action.line[0]), toPicture(action.line[1])] as const }
         : {}),
     });
     // Where the paper gives the arrow more room on its line: what one too short to draw is drawn as before it is left

@@ -45,7 +45,12 @@
  * - **A pinch, or a precrease of a segment of its line,** draws its crease
  *   as the engine does, and the rest of its line across the paper it folds
  *   dotted ({@link uncreasedStretches}): the fold is made across the paper
- *   and pressed only at the mark.
+ *   and pressed only at the mark. A segment — a fifth of its line or more
+ *   ({@link PINCH_SHARE}) — is crossed by its arrow within it
+ *   (`creasesSegment`): where the corner that travels farthest crosses
+ *   outside, from the farthest corner whose way crosses it, failing one from
+ *   the engine's grip ({@link farthestCorner}). A pinch's arrow says the move,
+ *   from the corner that travels farthest to where it lands.
  * - **A collapse** — a crease pattern imported folded — has no picture of
  *   the engine's: it draws every crease it folds the same way, each mountain
  *   and valley in its own line, and no arrow ({@link collapseAction}).
@@ -91,13 +96,13 @@
  * too where the corner would land far off the paper, a page shrinking every
  * picture on it to hold that arrow ({@link FARTHEST_REACH}). Where the paper
  * gives an arrow more room on its line than where it is placed — the edge
- * itself, along a whole edge; where its paper travels farthest, for a
- * fold-and-unfold left at the engine's grip — the step says that too
- * (`fromEdge`, `roomier`): an arrow too short to draw is drawn from there
- * before it is left out (room before removal, round 6). Every
- * other arrow
- * starts where it did, and the step says whether that is on an edge of the
- * moving paper as drawn ({@link tailOnEdge}): a loop starts on an edge.
+ * itself, along a whole edge; for an arrow left at the engine's grip, where
+ * its paper travels farthest among the paper whose landing is within reach —
+ * the step says that too (`fromEdge`, `roomier`): an arrow too short to draw
+ * is drawn from there before it is left out (room before removal, round 6).
+ * Every other arrow starts where it did, and the step says whether that is on
+ * an edge of the moving paper as drawn ({@link tailOnEdge}): a loop starts on
+ * an edge.
  *
  * A plain fold says too the paper it moves, as each side sees it
  * (`movingPaper`): where the folds of a step are one fold turned and the
@@ -159,6 +164,15 @@ export interface FoldStepAction extends FoldActionGeometry {
    * other step.
    */
   uncreased?: readonly { from: Point; to: Point }[];
+  /**
+   * A partial precrease that creases a segment of its line rather than
+   * pinching it ({@link creasesASegment}): its arrow crosses the line within
+   * the segment it creases (`line`) — where the corner that travels farthest
+   * crosses outside it, from the farthest corner whose way to where it lands
+   * crosses it, failing one from the engine's grip (`FoldArrowTail.farthest`)
+   * — laid on the side that crosses within it (`foldArrowLooks.ts`, rule 2).
+   */
+  creasesSegment?: true;
   /**
    * An open or a closed sink's pushed-in paper, toned on its picture
    * ({@link sunkArea}). In the scene frame; none for any other step.
@@ -265,10 +279,22 @@ export interface FoldArrowTail {
   inward?: Point;
   corner?: FoldFarthestCorner;
   /**
-   * For a fold-and-unfold left at the engine's grip, no one corner of its
-   * paper clear: where that paper travels farthest ({@link roomierGrip}),
-   * which an arrow too short to draw at the engine's grip is drawn from
-   * instead (`foldStepPicture.ts`, room before removal).
+   * For a precrease of a segment of its line whose corner that travels
+   * farthest crosses the line outside that segment (`creasesSegment`): that
+   * corner, set aside for the farthest one whose way crosses the segment
+   * (`corner`), or for the engine's grip where none does. Its arrow still runs
+   * from it where another fold-and-unfold arrow of the step fans out from it
+   * too, each then kept to its own half (`foldStepPicture.ts`,
+   * `sharedCorners`, `ownHalves`).
+   */
+  farthest?: FoldFarthestCorner;
+  /**
+   * For an arrow left at the engine's grip — a fold-and-unfold's with no
+   * corner of its paper to run from ({@link farthestCorner}), any other
+   * fold's whose paper's farthest point lands out of reach — where that paper
+   * travels farthest among the paper whose landing is within reach
+   * ({@link roomierGrip}), which an arrow too short to draw at the engine's
+   * grip is drawn from instead (`foldStepPicture.ts`, room before removal).
    */
   roomier?: FoldFarthestCorner;
 }
@@ -490,6 +516,19 @@ const FARTHEST_SHARE = 0.03;
 const FARTHEST_REACH = 0.25;
 
 /**
+ * The least share of its line across the paper it folds that a partial
+ * precrease creases to crease a segment of it ({@link creasesASegment}): a
+ * fifth. Less is a pinch, a mark where the line crosses a reference, whose
+ * arrow says the move — from the corner that travels farthest to where it
+ * lands, wherever that crosses the line — as published diagrams draw a corner
+ * folded to a line and pinched only where the fold crosses another. Over the
+ * external corpus, the pinches whose arrow from that corner misses the mark
+ * crease 5–14% of their line, and the segments whose arrow misses the
+ * segment 28% and more.
+ */
+const PINCH_SHARE = 0.2;
+
+/**
  * How near, in sheet units, a tail is to an edge to lie on it
  * ({@link tailOnEdge}): well over the hair a rabbit ear's point is taken
  * inside the paper's edge, and still a hair on the page.
@@ -602,7 +641,10 @@ export function foldStepAction(
   // A pinch, or a segment: the rest of its line across the paper dotted.
   if (op.kind === 'precrease' && op.extent) {
     const uncreased = uncreasedStretches(action, parent);
-    if (uncreased.length > 0) placed = { ...placed, uncreased };
+    if (uncreased.length > 0) {
+      const segment = creasesASegment(action, uncreased);
+      placed = { ...placed, uncreased, ...(segment ? { creasesSegment: true as const } : {}) };
+    }
   }
   // A sink: its push, solid, and its pushed-in paper toned. A sink the engine gives no push keeps its picture, so
   // that no step is left without marks.
@@ -723,7 +765,11 @@ function farthestBy(op: FoldOp): FarthestBy | null {
  * paper that moves ({@link FoldStepTails}): on an edge of that paper as
  * drawn, and — for a fold read off the paper that travels farthest
  * ({@link farthestBy}) — at the corner of it that travels farthest, or where
- * its arrow crosses the line. A squash is said too: its arrow is a plain arc;
+ * its arrow crosses the line (for a precrease of a segment, the farthest
+ * corner whose way crosses the segment, `farthest` the one set aside), and
+ * for one left at the engine's grip, where its paper travels farthest within
+ * reach (`roomier`, {@link roomierGrip}). A squash is said too: its arrow is
+ * a plain arc;
  * and a reverse fold, whose arrow is laid from its tip. A fold that carries
  * its paper by reflection says the paper it moves (`movingPaper`). A
  * precrease's paper is read by reflection alone: the state after it shows
@@ -744,16 +790,29 @@ function withArrowTails(
     if (!grip) return tails;
     for (const side of SEEN_FROM) {
       const paper = { scene: parent, moves };
-      const corner = far && by ? farthestCorner(placed, grip, by, side, paper, states) : null;
+      const farthest = far && by ? farthestCorner(placed, grip, by, side, paper, states) : null;
+      // A segment's arrow crosses it: where the corner that travels farthest crosses outside, the farthest whose way
+      // crosses it, failing one the engine's grip.
+      const segment = placed.creasesSegment ? placed.line : null;
+      const corner =
+        farthest && by && segment && !footWithin(segment, farthest.grip.at)
+          ? farthestCorner(placed, grip, by, side, paper, states, segment)
+          : farthest;
+      // Left at the engine's grip — a fold-and-unfold's for any reason, any other fold's where its paper's farthest
+      // point lands out of reach: where its paper travels farthest within reach, should the arrow be too short there.
       const roomier =
-        far && by === 'corner' && placed.kind === 'precrease' && !corner
+        far &&
+        byReflection(by) &&
+        !corner &&
+        (placed.kind === 'precrease' || landsOutOfReach(placed, grip, side, paper))
           ? roomierGrip(placed, grip, side, paper, states)
           : null;
       const inward = tailOnEdge(parent, moves, side, grip.at);
-      if (corner || roomier || inward) {
+      if (farthest || roomier || inward) {
         tails[side] = {
           ...(inward ? { onEdge: true as const, inward } : {}),
           ...(corner ? { corner } : {}),
+          ...(farthest && farthest !== corner ? { farthest } : {}),
           ...(roomier ? { roomier } : {}),
         };
       }
@@ -1031,7 +1090,11 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
  * runs from the end of that edge that travels farthest, its far edge's travel
  * the longest the paper makes (owner, 2026-12-19: "the longest path the paper
  * travels in the move"). Null too where the corner lands out of reach of the
- * paper ({@link FARTHEST_REACH}).
+ * paper ({@link FARTHEST_REACH}). Given a segment of the line (`within`),
+ * the corner is the farthest whose way to where it lands crosses it, ends
+ * included: a precrease of a segment crosses its line within it (owner,
+ * round 6), failing such a corner at the engine's grip, the middle of the
+ * segment's longest run.
  */
 function farthestCorner(
   action: FoldStepAction,
@@ -1039,7 +1102,8 @@ function farthestCorner(
   by: FarthestBy,
   side: 'front' | 'back',
   paper: { scene: FoldScene; moves: MovesAt },
-  states: EarStates | null
+  states: EarStates | null,
+  within: readonly [Point, Point] | null = null
 ): FoldFarthestCorner | null {
   const seen = by === 'landing' && !states ? null : seenFold(action, grip, side, paper);
   if (!seen) return null;
@@ -1047,7 +1111,7 @@ function farthestCorner(
   if (by === 'reflection') return farthestPaperGrip(action, seen, paper.scene, states);
   const far =
     by === 'corner'
-      ? (at: Point) => keep * sideOf(fold, at)
+      ? (at: Point) => (within && !footWithin(within, at) ? null : keep * sideOf(fold, at))
       : (at: Point, face: number) => {
           const sheet = sheetOf(at, face);
           const to = sheet && states ? landedAt(states, sheet) : null;
@@ -1102,15 +1166,18 @@ function seenFold(
 }
 
 /**
- * Where a fold-and-unfold's arrow has the most room on its line, for one left
- * at the engine's grip — no one corner of its paper clear, a whole edge or two
- * corners apart ({@link farthestCorner}): where that paper travels farthest,
- * as a plain fold's arrow crosses its line ({@link farthestPaperGrip}). The
- * engine's grip stays the arrow's, as diagrams do not start an edge folded to
- * an edge on the edge; this is drawn instead only where that one is too short
- * to draw, before it is left out (`foldStepPicture.ts`, room before removal,
- * round 6: "the arrow would be long enough if it was just higher up on the
- * model").
+ * Where an arrow has the most room on its line, for one left at the engine's
+ * grip — no corner of its paper the arrow may run from ({@link farthestCorner}):
+ * a whole edge or two corners apart, a segment of its line no corner's way
+ * crosses, or the paper's farthest point landing out of reach — where that
+ * paper travels farthest, as a plain fold's arrow crosses its line
+ * ({@link farthestPaperGrip}), among the paper whose landing is within reach
+ * ({@link reachablePaper}). The engine's grip stays the arrow's, as diagrams
+ * do not start an edge folded to an edge on the edge; this is drawn instead
+ * only where that one is too short to draw, before it is left out
+ * (`foldStepPicture.ts`, room before removal, round 6: "the arrow would be
+ * long enough if it was just higher up on the model"; for a segment, drawn
+ * at all before drawn within it).
  */
 function roomierGrip(
   action: FoldStepAction,
@@ -1120,7 +1187,95 @@ function roomierGrip(
   states: EarStates | null
 ): FoldFarthestCorner | null {
   const seen = seenFold(action, grip, side, paper);
-  return seen ? farthestPaperGrip(action, seen, paper.scene, states) : null;
+  if (!seen) return null;
+  const flap = reachablePaper(seen.flap, seen.fold, paper.scene);
+  return flap.length > 0 ? farthestPaperGrip(action, { ...seen, flap }, paper.scene, states) : null;
+}
+
+/**
+ * The paper of `stacks` whose landing — its mirror image in the fold line —
+ * lies within reach of the paper of `scene` ({@link withinReach}): each stack
+ * cut to the mirror image of the box an arrow may reach, a hair inside it; a
+ * stack left with no paper is dropped.
+ */
+function reachablePaper(
+  stacks: readonly SeenStack[],
+  fold: NonNullable<ReturnType<typeof lineThrough>>,
+  scene: FoldScene
+): SeenStack[] {
+  const box = reachBox(scene, -EPSILON);
+  if (!box) return [];
+  const corners = [
+    { x: box.minX, y: box.minY },
+    { x: box.maxX, y: box.minY },
+    { x: box.maxX, y: box.maxY },
+    { x: box.minX, y: box.maxY },
+  ].map((corner) => reflect(fold, corner));
+  const middle = {
+    x: corners.reduce((sum, { x }) => sum + x, 0) / corners.length,
+    y: corners.reduce((sum, { y }) => sum + y, 0) / corners.length,
+  };
+  const sides = corners.flatMap((corner, k) => {
+    const line = lineThrough(corner, corners[(k + 1) % corners.length]!);
+    return line ? [{ line, keep: sideOf(line, middle) >= 0 ? (1 as const) : (-1 as const) }] : [];
+  });
+  return stacks.flatMap(({ polygon, face }) => {
+    const cut = sides.reduce<Point[]>(
+      (ring, { line, keep }) => (ring.length > 0 ? clipConvex(ring, line, keep) : ring),
+      [...polygon]
+    );
+    return cut.length >= 3 && polygonArea(cut) > EPSILON * EPSILON ? [{ polygon: cut, face }] : [];
+  });
+}
+
+/**
+ * Whether the point of the paper that moves farthest from the fold line — the
+ * corner a reverse fold's arrow runs from, where a plain fold's crosses its
+ * line — lands out of reach of the paper ({@link withinReach}).
+ */
+function landsOutOfReach(
+  action: FoldStepAction,
+  grip: FoldGrip,
+  side: 'front' | 'back',
+  paper: { scene: FoldScene; moves: MovesAt }
+): boolean {
+  const seen = seenFold(action, grip, side, paper);
+  if (!seen) return false;
+  let farthest: { at: Point; far: number } | null = null;
+  for (const { polygon } of seen.flap) {
+    for (const at of polygon) {
+      const far = seen.keep * sideOf(seen.fold, at);
+      if (far > EPSILON && (!farthest || far > farthest.far)) farthest = { at, far };
+    }
+  }
+  return farthest !== null && !withinReach(paper.scene, reflect(seen.fold, farthest.at));
+}
+
+/**
+ * Whether the foot of `at` on the line through a segment lies within it, ends
+ * included, to within {@link EPSILON}: on the sheet, as `foldArrowLooks.ts`'s
+ * `footWithin` asks it of the picture, to within a hair of print.
+ */
+function footWithin([a, b]: readonly [Point, Point], at: Point): boolean {
+  const length = distance(a, b);
+  if (!(length > EPSILON)) return false;
+  const reach = dot(sub(at, a), sub(b, a)) / length;
+  return reach >= -EPSILON && reach <= length + EPSILON;
+}
+
+/**
+ * Whether a partial precrease creases a segment of its line rather than
+ * pinching it: the stretch it creases (`line`) at least {@link PINCH_SHARE} of
+ * its whole line across the paper it folds, the rest `uncreased`.
+ */
+function creasesASegment(
+  action: FoldActionGeometry,
+  uncreased: readonly { from: Point; to: Point }[]
+): boolean {
+  if (!action.line) return false;
+  const creased = distance(action.line[0], action.line[1]);
+  const rest = uncreased.reduce((sum, { from, to }) => sum + distance(from, to), 0);
+  return creased >= PINCH_SHARE * (creased + rest);
 }
 
 /**
@@ -1294,9 +1449,25 @@ function farthestPaper(
 
 /**
  * Whether a point lies within reach of the paper of `scene`: inside the box
- * of the paper, grown each way by {@link FARTHEST_REACH} of its longer side.
+ * of the paper, grown each way by {@link FARTHEST_REACH} of its longer side
+ * ({@link reachBox}).
  */
 function withinReach(scene: FoldScene, at: Point): boolean {
+  const box = reachBox(scene);
+  return (
+    box !== null && at.x >= box.minX && at.x <= box.maxX && at.y >= box.minY && at.y <= box.maxY
+  );
+}
+
+/**
+ * The box an arrow may reach on the picture of `scene`: the box of its paper,
+ * grown each way by {@link FARTHEST_REACH} of its longer side, and `by` more.
+ * Null for a scene with no paper.
+ */
+function reachBox(
+  scene: FoldScene,
+  by = 0
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { polygon } of scene.subfaces) {
     for (const { x, y } of polygon) {
@@ -1308,10 +1479,9 @@ function withinReach(scene: FoldScene, at: Point): boolean {
       ];
     }
   }
-  const grown = FARTHEST_REACH * Math.max(maxX - minX, maxY - minY);
-  return (
-    at.x >= minX - grown && at.x <= maxX + grown && at.y >= minY - grown && at.y <= maxY + grown
-  );
+  if (!(maxX >= minX && maxY >= minY)) return null;
+  const grown = FARTHEST_REACH * Math.max(maxX - minX, maxY - minY) + by;
+  return { minX: minX - grown, minY: minY - grown, maxX: maxX + grown, maxY: maxY + grown };
 }
 
 /** Where the state a step lands puts a sheet point, in the frame of the state it folds from; null where it shows none. */

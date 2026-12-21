@@ -46,8 +46,10 @@
  *    corner's beyond the corner, never over that paper; a mountain tip loop
  *    behind no paper at all, where one way round goes behind none; clear
  *    of the step's other marks and of the step number's and the caption's
- *    room; an arc's bow over the paper; for an arrow running sideways, the
- *    side that bows down; the side it was laid with.
+ *    room; for a precrease of a segment of its line, the side whose arrow
+ *    crosses the line within that segment (owner, round 6); an arc's bow over
+ *    the paper; for an arrow running sideways, the side that bows down; the
+ *    side it was laid with.
  * 3. **Turns and mirrored pairs** ({@link turnGroups}): three or more arrows
  *    of one kind that are one arrow turned about a point by equal steps —
  *    four corners folded to the middle, three or six round a centre — take
@@ -281,6 +283,12 @@ export interface StepFoldArrow {
    * place of whatever paper lies at its head.
    */
   under?: readonly (readonly PicturePoint[])[];
+  /**
+   * For a fold-and-unfold arrow of a precrease that creases a segment of its
+   * line (`foldStepMarkPlan.ts`, `creasesSegment`): that segment, which it is
+   * laid to cross within where one side does (rule 2).
+   */
+  creased?: readonly [PicturePoint, PicturePoint];
 }
 
 /** A line the picture draws, in picture units, and whether it is an edge of the paper rather than a crease. */
@@ -991,6 +999,7 @@ function sweepTerms(sweep: Sweep, side: Side, today: Side): Omit<SideScore, 'cle
   return {
     loop: -sweep.over,
     inSight: 0,
+    creased: 0,
     paper: -sweep.paper,
     down: 0,
     kept: side === today ? 1 : 0,
@@ -1087,11 +1096,12 @@ function tipTerms(
 ): Omit<SideScore, 'clear'> {
   const kept = side === today ? 1 : 0;
   const cubics = tipLoop(from, to, side);
-  if (!cubics) return { loop: 0, inSight: 0, paper: 0, down: 0, kept };
+  if (!cubics) return { loop: 0, inSight: 0, creased: 0, paper: 0, down: 0, kept };
   const body = cubicPoints(cubics[1], 5).slice(1, -1);
   return {
     loop: curlsOffThePaper(cubics, onPaper) ? 1 : 0,
     inSight: !tailBehind && tipLoopInSightOn(from, to, side, onPaper) ? 1 : 0,
+    creased: 0,
     paper: body.filter(onPaper).length,
     down: 0,
     kept,
@@ -1363,6 +1373,11 @@ export function standsOnTip(tip: PictureTip): boolean {
  *   arrow's stroke or head, a push, a pleat arrow — or past the frame where
  *   the step number is set (above the top edge near its left, left of the left
  *   edge near its top) or the caption (below the bottom edge).
+ * - `creased`: for the arrow of a precrease that creases a segment of its
+ *   line (`creased`), 1 where it crosses the line within that segment as it
+ *   is drawn — its arc, or the tip loop its hook is drawn as — ends included
+ *   ({@link crossesWithin}), as diagrams draw the arrow across the crease it
+ *   makes (owner, round 6).
  * - `paper`: for an arc, how much of its bow is over the paper, 0 to 4
  *   ({@link arcOverPaper}), as arcs were always bowed.
  * - `down`: for an arrow running sideways, within 30° of horizontal, 1 on the
@@ -1374,6 +1389,7 @@ export interface SideScore {
   loop: number;
   inSight: number;
   clear: number;
+  creased: number;
   paper: number;
   down: number;
   kept: number;
@@ -1387,6 +1403,8 @@ export interface ScoredArrow {
   hook: boolean;
   /** For a tail at a corner, the paper that moves, which a loop round the corner keeps off (`ArrowTail`). */
   flap?: readonly (readonly PicturePoint[])[];
+  /** For a precrease that creases a segment of its line, that segment (`StepFoldArrow.creased`). */
+  creased?: readonly [PicturePoint, PicturePoint];
 }
 
 /** An arrow's side scored (rule 2), against the step's other marks. */
@@ -1412,18 +1430,81 @@ function ownTerms(
   side: Side,
   picture: StepArrowPicture
 ): Omit<SideScore, 'clear'> {
-  const { from, to, hook } = arrow;
+  const { from, to, hook, creased } = arrow;
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const sideways = dx !== 0 && Math.abs(dy) <= SIDEWAYS * Math.abs(dx);
+  const bend = side * Math.abs(arrow.bend);
   return {
     loop: hook ? loopTerm(hookLoop(from, to, side), picture.onPaper, arrow.flap) : 0,
     inSight: 0,
-    paper: hook ? 0 : arcOverPaper(from, to, side * Math.abs(arrow.bend), picture.onPaper),
+    creased:
+      creased && crossesWithin(segmentArrowCurve(from, to, bend, hook, side), creased) ? 1 : 0,
+    paper: hook ? 0 : arcOverPaper(from, to, bend, picture.onPaper),
     // Down the page (y down) is the left of an arrow running left, the right of one running right.
     down: sideways && side === (dx < 0 ? 1 : -1) ? 1 : 0,
     kept: side === hookSideOf(arrow.bend) ? 1 : 0,
   };
 }
+
+/**
+ * A segment's arrow as drawn on `side`, for rule 2's `creased`: a
+ * fold-and-unfold arrow, so a hook is its tip loop — a cap over its tip, then
+ * on to where it lands ({@link laidMark}) — and anything else its arc of
+ * `bend`.
+ */
+function segmentArrowCurve(
+  from: PicturePoint,
+  to: PicturePoint,
+  bend: number,
+  hook: boolean,
+  side: Side
+): Polyline {
+  return hook ? tipLoopPoints(from, to, side) : arcPoints(from, to, bend, CROSSING_STEPS);
+}
+
+/**
+ * Whether `curve` crosses the line through `segment` within it, ends
+ * included (rule 2's `creased`): where it crosses that line, between two of
+ * its points either side of it.
+ */
+export function crossesWithin(
+  curve: Polyline,
+  segment: readonly [PicturePoint, PicturePoint]
+): boolean {
+  const [a, b] = segment;
+  const across = ([x, y]: PicturePoint) => (x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0]);
+  return curve.slice(1).some((point, k) => {
+    const before = curve[k]!;
+    const [s, t] = [across(before), across(point)];
+    if (s * t > 0 || s === t) return false;
+    const share = s / (s - t);
+    return footWithin(segment, [
+      before[0] + (point[0] - before[0]) * share,
+      before[1] + (point[1] - before[1]) * share,
+    ]);
+  });
+}
+
+/** How many steps along an arc {@link segmentArrowCurve} reads it in. */
+const CROSSING_STEPS = 48;
+
+/**
+ * Whether the foot of `point` on the line through a segment lies within it,
+ * ends included, to within {@link ON_THE_SEGMENT}: where an arrow square
+ * across the line from it crosses.
+ */
+export function footWithin(
+  [a, b]: readonly [PicturePoint, PicturePoint],
+  point: PicturePoint
+): boolean {
+  const length = distance(a, b);
+  if (!(length > 0)) return false;
+  const reach = ((point[0] - a[0]) * (b[0] - a[0]) + (point[1] - a[1]) * (b[1] - a[1])) / length;
+  return reach >= -ON_THE_SEGMENT && reach <= length + ON_THE_SEGMENT;
+}
+
+/** How far past the end of a segment a foot still lies within it ({@link footWithin}): a hair. */
+const ON_THE_SEGMENT = mm(0.01);
 
 /**
  * How much of a fold arrow's arc lies over the paper, 0 to 4: its apex, the
@@ -1741,6 +1822,8 @@ interface Laid {
   way: TailWay | null;
   /** Whether it keeps the side it was laid with, chosen by no other rule: such a plain arc, on its loop's side. */
   kept: boolean;
+  /** For a precrease that creases a segment of its line, that segment, which it crosses within (rule 2). */
+  creased: readonly [PicturePoint, PicturePoint] | null;
 }
 
 /** A sweep's bend on `side`, or null for an arrow that does not sweep. */
@@ -1928,6 +2011,7 @@ export function laidFoldArrows(
           plainTip: null,
           way,
           kept: false,
+          creased: null,
         },
       ];
     }
@@ -1979,6 +2063,7 @@ export function laidFoldArrows(
         plainTip: plain?.set ?? null,
         way: way ?? plain?.way ?? null,
         kept: false,
+        creased: arrow.creased ?? null,
       },
     ];
   });
@@ -2276,7 +2361,14 @@ function chosenSides(
               (arrow.mark.behind?.from ?? 0) > 0
             )
           : arrow.look === 'edge'
-            ? { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
+            ? {
+                loop: 0,
+                inSight: 0,
+                creased: 0,
+                paper: 0,
+                down: 0,
+                kept: side === startingSide(arrow) ? 1 : 0,
+              }
             : ownTerms(
                 {
                   from: arrow.mark.from,
@@ -2284,6 +2376,7 @@ function chosenSides(
                   bend: arrow.mark.bend ?? ARROW_BEND,
                   hook: arrow.look === 'hook',
                   ...(arrow.flap ? { flap: arrow.flap } : {}),
+                  ...(arrow.creased ? { creased: arrow.creased } : {}),
                 },
                 side,
                 picture
@@ -2368,7 +2461,7 @@ function bestSides(
     }
     const mirrored = pairs.filter(([n, m]) => option[n] === -option[m]!).length;
     // Rule 2's terms in their order (`SideScore`), summed over the group.
-    const sums = [0, 0, 0, 0, 0, 0];
+    const sums = [0, 0, 0, 0, 0, 0, 0];
     for (const [n, k] of group.entries()) {
       const arrow = laid[k]!;
       const terms = own[k]![option[n] === 1 ? 0 : 1]!;
@@ -2379,9 +2472,10 @@ function bestSides(
       sums[0] += terms.loop;
       sums[1] += terms.inSight;
       sums[2] += clear ? 1 : 0;
-      sums[3] += terms.paper;
-      sums[4] += terms.down;
-      sums[5] += terms.kept;
+      sums[3] += terms.creased;
+      sums[4] += terms.paper;
+      sums[5] += terms.down;
+      sums[6] += terms.kept;
     }
     const terms = [-crossings, mirrored, ...sums];
     const compared = bestTerms === null ? 1 : compareTerms(terms, bestTerms);

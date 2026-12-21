@@ -42,6 +42,7 @@ import {
   foldStepAction,
   type FoldArrowTail,
   type FoldArrowTails,
+  type FoldFarthestCorner,
   type FoldFreeEdge,
   type FoldFreeEdges,
   type FoldMovingPaper,
@@ -102,9 +103,26 @@ export function actionSeenIn(
       ...(seenBack ? { back: edge(seenBack) } : {}),
     };
   };
-  const tail = ({ onEdge, corner }: FoldArrowTail): FoldArrowTail => ({
-    ...(onEdge ? { onEdge } : {}),
-    ...(corner ? { corner: { grip: grip(corner.grip), flap: rings(corner.flap) } } : {}),
+  // A way, a unit vector: turned by the map, not moved.
+  const origin = at({ x: 0, y: 0 });
+  const way = (each: Point): Point => {
+    const turned = at(each);
+    return { x: turned.x - origin.x, y: turned.y - origin.y };
+  };
+  const farthest = (each: FoldFarthestCorner): FoldFarthestCorner => ({
+    grip: grip(each.grip),
+    flap: rings(each.flap),
+    ...(each.along ? { along: each.along } : {}),
+    ...(each.fromEdge
+      ? { fromEdge: { grip: grip(each.fromEdge.grip), inward: way(each.fromEdge.inward) } }
+      : {}),
+  });
+  const tail = (each: FoldArrowTail): FoldArrowTail => ({
+    ...(each.onEdge ? { onEdge: each.onEdge } : {}),
+    ...(each.inward ? { inward: way(each.inward) } : {}),
+    ...(each.corner ? { corner: farthest(each.corner) } : {}),
+    ...(each.farthest ? { farthest: farthest(each.farthest) } : {}),
+    ...(each.roomier ? { roomier: farthest(each.roomier) } : {}),
   });
   const tails = ({ front, back }: FoldArrowTails): FoldArrowTails => {
     const [seenFront, seenBack] = over ? [back, front] : [front, back];
