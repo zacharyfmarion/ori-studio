@@ -77,13 +77,21 @@ function StripCell({
  * A state on its card, as the workspace's own step cards show one: fitted, where the
  * panes above keep the paper's size. The cell is scaled until the paper's longer side
  * fills the card, and the card crops the empty rest of the cell.
+ *
+ * The cell's window is given both its sides, each a share of the square card. Given only
+ * its height, Firefox and Safari make a positioned box as wide as what is in it, here the
+ * whole strip, rather than take the width from the box's shape.
  */
 function CardPicture({ step }: { step: number }) {
+  const fit = (CARD_FILL * cellHeight) / states[step].extent;
   return (
     <span className={styles.thumb}>
       <StripCell
         className={styles.thumbCell}
-        style={{ height: `${((CARD_FILL * cellHeight) / states[step].extent) * 100}%` }}
+        style={{
+          width: `${((fit * cellWidth) / cellHeight) * 100}%`,
+          height: `${fit * 100}%`,
+        }}
         src={SEQUENCE_STRIP.folded}
         at={step}
         alt=""

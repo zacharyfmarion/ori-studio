@@ -131,7 +131,7 @@
   aspect-ratio: 1;
 }
 
-/* The state's cell, its middle on the card's: as tall as the fit asks, which the card sets. */
+/* The state's cell, its middle on the card's: as big as the fit asks, which the card sets. */
 .thumbCell {
   position: absolute;
   top: 50%;
@@ -139,6 +139,5 @@
   display: block;
   overflow: hidden;
   overflow: clip;
-  aspect-ratio: var(--cell-shape);
   transform: translate(-50%, -50%);
 }
