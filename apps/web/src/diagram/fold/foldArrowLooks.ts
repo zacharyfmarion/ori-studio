@@ -1500,10 +1500,9 @@ function strictlyInside(ring: readonly PicturePoint[], [u, v]: PicturePoint): bo
 }
 
 /**
- * Whether a curve with ends `ends` keeps clear of every one of `others`, and
- * of the step number's and the caption's room past the frame. Near an end it
- * shares with another mark — two heads landing on one point — it meets that
- * mark as it must, so that stretch is left out of the test.
+ * Whether a curve with ends `ends` keeps clear of every one of `others`
+ * ({@link clearOfMarks}), and of the step number's and the caption's room past
+ * the frame.
  */
 export function clearOf(
   curve: Polyline,
@@ -1512,6 +1511,19 @@ export function clearOf(
   others: readonly StepObstacle[]
 ): boolean {
   if (curve.some((point) => pastTheFrame(point, frame))) return false;
+  return clearOfMarks(curve, ends, others);
+}
+
+/**
+ * Whether a curve with ends `ends` keeps clear of every one of `others`. Near
+ * an end it shares with another mark — two heads landing on one point — it
+ * meets that mark as it must, so that stretch is left out of the test.
+ */
+export function clearOfMarks(
+  curve: Polyline,
+  ends: readonly PicturePoint[],
+  others: readonly StepObstacle[]
+): boolean {
   for (const other of others) {
     const shared = ends.filter((end) => other.ends.some((each) => distance(each, end) < SAME_END));
     for (const run of runsAwayFrom(curve, shared)) {

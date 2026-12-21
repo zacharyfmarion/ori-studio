@@ -15,25 +15,32 @@
  * (`annotationPrimitives.tsx`): half past each end, unless one end opens onto
  * open page — no paper just past it — and the other onto the paper; then past
  * the end on open page alone. An end whose room runs out runs on as far as it
- * may, and the other end takes the rest. Where the two ends' rooms together
- * fall short of what it lacks, it is drawn between its ends, as it was.
+ * may, and the other end takes the rest; where the two ends' rooms together
+ * fall short of what it lacks, it runs on as far as they go.
  *
  * The import cannot know the print size, so it measures each end's room once,
  * on the picture as it is drawn (spread, where it is), where a line lacks the
  * most: at the smallest print (`SMALLEST_PRINTED_PICTURE`, a third of the
  * 50 mm frame), in the widest of the built-in styles' diagram crease pens.
  * An end's room is how far past it the run keeps clear of the step's other
- * marks and of the step number's and the caption's room (`clearOf`); none
- * into the paper where it meets another line. It is kept in lengths of the
- * line, which a move that turns or scales the picture leaves true. Two lines
- * that are each other's mirror image run on as mirror images: each end takes
- * the room its image has too, and opens onto open page only where its image
- * does.
+ * marks (`clearOfMarks`): every arrow's stroke but its own fold's — an arrow
+ * crosses its own fold's line by nature, and diagrams run a line on across
+ * its own arrow — push and pleat arrows, and the step's other lines; none
+ * into the paper where it meets another line. Not the step number's room or
+ * the caption's: the page sets those clear of all the picture draws, a line
+ * run on past the frame too. An arrowhead is a print size, so the drawing
+ * keeps the run 1.5 mm from every one at the size it draws it, the line's own
+ * fold's too, or leads it away from one its end lies nearer already
+ * (`runOnHeads.ts`). The room is kept in lengths of the line, which a move
+ * that turns or scales the picture leaves true. Two lines that are each
+ * other's mirror image run on as mirror images: each end takes the room its
+ * image has too, and opens onto open page only where its image does, so where
+ * one is hemmed in both run on as far as it can.
  *
  * Pure: no React, no store, no engine.
  */
 
-import type { PictureFrame, PicturePoint } from '../annotate/annotationModel';
+import type { PicturePoint } from '../annotate/annotationModel';
 import { mmInPictureUnits, SMALLEST_PRINTED_PICTURE } from '../annotate/canvasInk';
 import type {
   DiagramLineEnd,
@@ -42,7 +49,7 @@ import type {
 } from '../document/diagramDocument';
 import { BUILT_IN_PAPER_PRESETS } from '../../lib/paper/paperPresets';
 import { PT_PER_MM } from '../../lib/paper/paperSvg';
-import { clearOf, markObstacle, type StepObstacle } from './foldArrowLooks';
+import { clearOfMarks, markObstacle, type StepObstacle } from './foldArrowLooks';
 
 /** How many whole cycles of its dash a fold line shows, at least. */
 export const LINE_CYCLES = 2;
@@ -66,11 +73,15 @@ type LineKind = 'valley-line' | 'mountain-line';
 
 type FoldLine = KnownDiagramAnnotation & { kind: LineKind };
 
-/** The run-on picture: its frame and its paper. */
+/** The picture a run-on is measured on: where its paper is. */
 export interface RunOnPicture {
-  frame: PictureFrame;
   onPaper: (point: PicturePoint) => boolean;
 }
+
+/** The ids of one fold's marks as the step drew them: its lines, and its arrows, which cross them. */
+export type FoldMarkIds = ReadonlySet<string>;
+
+const NO_MARKS: FoldMarkIds = new Set();
 
 /** What lies past one end of a line, and how far past it the line may run on, in picture units. */
 interface EndRoom {
@@ -96,6 +107,11 @@ interface OtherMarks {
 
 const isFoldLine = (mark: KnownDiagramAnnotation): mark is FoldLine =>
   mark.kind === 'valley-line' || mark.kind === 'mountain-line';
+
+const isFoldArrow = (mark: KnownDiagramAnnotation): boolean =>
+  mark.kind === 'valley-arrow' ||
+  mark.kind === 'mountain-arrow' ||
+  mark.kind === 'fold-unfold-arrow';
 
 /** A pen's dash period, in pt: as `centredDashOffset` repeats it. */
 function periodPt(pen: { width: number; dash: readonly number[] | null }): number {
@@ -134,15 +150,13 @@ function pastEnd(line: FoldLine, end: DiagramLineEnd): { at: PicturePoint; way: 
 }
 
 /**
- * How far past `at`, the way `way` goes, the run keeps clear of `obstacles`
- * and of the step number's and the caption's room, up to `length`: read
- * every {@link READ_EVERY}.
+ * How far past `at`, the way `way` goes, the run keeps clear of `obstacles`,
+ * up to `length`: read every {@link READ_EVERY}.
  */
 function clearRun(
   at: PicturePoint,
   way: PicturePoint,
   length: number,
-  frame: PictureFrame,
   obstacles: readonly StepObstacle[]
 ): number {
   const steps = Math.max(1, Math.ceil(length / READ_EVERY));
@@ -151,7 +165,7 @@ function clearRun(
   for (let k = 1; k <= steps; k += 1) {
     const t = (length * k) / steps;
     const point = along(at, way, t);
-    if (!clearOf([last, point], [at], frame, obstacles)) return reached;
+    if (!clearOfMarks([last, point], [at], obstacles)) return reached;
     reached = t;
     last = point;
   }
@@ -178,16 +192,25 @@ function endRoom(
     ({ from, to }) => distance(from, at) < MEET || distance(to, at) < MEET
   );
   if (meets && !openPage) return { openPage, room: 0 };
-  return { openPage, room: clearRun(at, way, need, picture.frame, others.obstacles) };
+  return { openPage, room: clearRun(at, way, need, others.obstacles) };
 }
 
-/** The step's marks other than the one at `index`, as a run meets them. */
-function marksBesides(marks: readonly KnownDiagramAnnotation[], index: number): OtherMarks {
+/**
+ * The step's marks other than the one at `index`, as a run meets them: of
+ * `own`, its own fold's marks, an arrow's stroke is none — the line runs on
+ * across it, as the arrow crosses the line.
+ */
+function marksBesides(
+  marks: readonly KnownDiagramAnnotation[],
+  index: number,
+  own: FoldMarkIds
+): OtherMarks {
   const besides = marks.filter((_, at) => at !== index);
   const lines = besides.filter((other) => isFoldLine(other) || other.kind === 'uncreased-line');
   const obstacles = besides.flatMap((other): StepObstacle[] => {
     if (lines.includes(other))
       return [{ points: [other.from, other.to], reach: LINE_REACH, ends: [other.from, other.to] }];
+    if (isFoldArrow(other) && own.has(other.id)) return [];
     const obstacle = markObstacle(other);
     return obstacle ? [obstacle] : [];
   });
@@ -270,17 +293,23 @@ function runOnOf(
   return { ...rooms, first: from.openPage ? 'from' : 'to' };
 }
 
-/** The step's marks, each fold line too short to read given how it runs on past its ends, where it has room to. */
+/**
+ * The step's marks, each fold line too short to read given how it runs on
+ * past its ends, where it has room to. `folds` are the ids of each of the
+ * step's folds' marks: a line runs on across its own fold's arrows.
+ */
 export function linesRunOn(
   marks: readonly KnownDiagramAnnotation[],
-  picture: RunOnPicture
+  picture: RunOnPicture,
+  folds: readonly FoldMarkIds[] = []
 ): KnownDiagramAnnotation[] {
   const short = marks.flatMap((mark, index): ShortLine[] => {
     if (!isFoldLine(mark)) return [];
     const length = distance(mark.from, mark.to);
     const need = leastLineLength(mark.kind) - length;
     if (!(length > 0) || need <= 0) return [];
-    const others = marksBesides(marks, index);
+    const own = folds.find((ids) => ids.has(mark.id)) ?? NO_MARKS;
+    const others = marksBesides(marks, index, own);
     const room = (end: DiagramLineEnd) => endRoom(mark, end, need, picture, others);
     return [{ index, line: mark, ends: { from: room('from'), to: room('to') } }];
   });

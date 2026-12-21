@@ -33,7 +33,7 @@ const runOf = (
   onPaper: (point: PicturePoint) => boolean = SQUARE,
   id = 'short'
 ): DiagramLineRunOn | undefined =>
-  linesRunOn(marks, { frame: FRAME, onPaper }).find((mark) => mark.id === id)?.runsOn;
+  linesRunOn(marks, { onPaper }).find((mark) => mark.id === id)?.runsOn;
 
 describe('how a fold line too short to read runs on', () => {
   it('may run on half past each end where both open onto the paper, as far as it lacks', () => {
@@ -105,7 +105,7 @@ describe('how a fold line too short to read runs on', () => {
 
   it('leaves a line long enough to read as it is', () => {
     const long = line('long', 'mountain-line', [0.25, 0.5], [0.75, 0.5]);
-    expect(linesRunOn([long], { frame: FRAME, onPaper: SQUARE })).toEqual([long]);
+    expect(linesRunOn([long], { onPaper: SQUARE })).toEqual([long]);
   });
 });
 
@@ -145,9 +145,10 @@ describe('a short fold line as a drawing runs it on', () => {
     near(past({ from: 100, to: 0.5, first: 'to' }), lacks - 2.5, 2.5);
   });
 
-  it('draws it between its ends where its ends together have less room than it lacks', () => {
-    // 5 px of room past each end.
-    near(past({ from: 1, to: 1 }), 0, 0);
+  it('runs it on as far as its ends have room where they together have less than it lacks', () => {
+    // 5 px of room past each end: a line hemmed in reads as nearly as it can.
+    near(past({ from: 1, to: 1 }), 5, 5);
+    near(past({ from: 1, to: 1, first: 'to' }), 5, 5);
   });
 
   it('draws it between its ends at a size it is long enough at', () => {
