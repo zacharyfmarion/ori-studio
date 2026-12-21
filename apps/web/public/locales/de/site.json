@@ -94,7 +94,6 @@
       "title": "Das Modell zuerst am Bildschirm falten"
     },
     "lead": "Mit Ori Studio zeichnest du professionelle Diagramme, ohne jemals ein Vektorgrafikprogramm anfassen zu müssen.",
-    "openWeb": "Im Browser öffnen",
     "pageTitle": "Kostenlose Software für Origami-Faltanleitungen | Ori Studio",
     "pose": {
       "crane": {
@@ -228,6 +227,168 @@
     },
     "title": "Häufig gestellte Fragen"
   },
+  "fold": {
+    "card": {
+      "by": "Entwurf und Diagramm",
+      "diagram": "Diagramm",
+      "diagramIn": "Im Arbeitsbereich Diagramm fertiggestellt",
+      "diagramSteps": "59 Schritte auf 11 Seiten",
+      "link": "Zum Diagramm auf Ko-fi",
+      "pageAlt": "Die erste Seite des Diagramms der Christmas Tree Card: ein rotes Titelband, der Name der Person, die das Modell entworfen hat, die fertige Karte, die über ihrem Faltmuster steht, und die ersten Schritte, jeder mit Pfeil und Anleitung.",
+      "sequence": "Faltfolge",
+      "sequenceIn": "Im Arbeitsbereich Falten entstanden",
+      "sequenceSteps": "56 Schritte",
+      "windowAlt": "Der Arbeitsbereich Falten auf dem letzten Schritt der Christmas Tree Card: das Ende ihrer Schrittleiste, die gefaltete Karte mit einem grünen Baum auf der Vorderseite und das Faltmuster, das die Faltfolge ergeben hat."
+    },
+    "description": "Falte Origami am Bildschirm, Schritt für Schritt. Gegenbrüche, Quetsch- und Blütenblattfalten, Faltungen in 3D und ein Faltmuster, das mit jeder Faltung mitwächst, kostenlos im Browser oder auf dem Desktop.",
+    "eyebrow": "Kostenlose Software zum Origami-Falten",
+    "how": {
+      "alt": "Der Arbeitsbereich Falten mitten in einer Talfalte: die Faltlinie und ihr Pfeil auf dem gefalteten Papier, die neue Falte im Faltmuster und im Werkzeug die Zeichnung der Lagen an der Faltlinie.",
+      "layers": {
+        "body": "Das Werkzeug zeichnet die Lagen an der Faltlinie, von oben nach unten. Klicke auf eine Lage, um ihre Lasche ein- oder auszuschließen, und falte eine Lasche, mehrere oder alle.",
+        "title": "Wähle, welche Lagen sich bewegen"
+      },
+      "lead": "Lege die Faltlinie auf dem Papier fest, wähle die Lagen, die sich bewegen, und prüfe die Vorschau. Mit Enter kommt die Faltung als Schritt in die Faltfolge.",
+      "locate": {
+        "body": "Jedes der sieben Origami-Axiome ist eine Art, die Linie festzulegen, ebenso eine Falte, die schon da ist, oder eine freie Linie. Punkte rasten an Ecken, Markierungen, Kreuzungen von Faltlinien, Mittelpunkten und Kanten ein.",
+        "title": "Die Linie genau festlegen"
+      },
+      "preview": {
+        "body": "Das gefaltete Papier, das Faltmuster und die geschriebene Anleitung des Schritts zeigen die Faltung, bevor du Enter drückst.",
+        "title": "Vor dem Falten sehen, was passiert"
+      },
+      "title": "So entsteht eine Faltung"
+    },
+    "lead": "Beginne mit einem flachen Blatt und falte es, wie du es von Hand tun würdest. Jeder Schritt behält seine gefaltete Form und sein Faltmuster. Ein fertiges Modell ist deshalb eine Faltfolge, die du zurückverfolgen, ändern und in ein Diagramm verwandeln kannst.",
+    "named": {
+      "alt": "{{fold}}: der Schritt, wie ihn ein Diagramm zeichnet, und danach das Papier, das er hinterlässt.",
+      "collapse": {
+        "detail": "Wenn kein Werkzeug passt, zeichne die Falten einzeln, setze jede auf Berg oder Tal, und das Papier faltet sich in einem einzigen Schritt entlang aller dieser Linien.",
+        "name": "Zusammenfalten"
+      },
+      "crimp": {
+        "detail": "Eine Lasche entlang einer Linie hinein- und entlang einer zweiten wieder herausfalten, sodass sich ihr Ende dreht.",
+        "name": "Stauchfalte"
+      },
+      "insideReverse": {
+        "detail": "Eine Lasche nach innen falten und dabei ihre Rückenkante umkehren.",
+        "name": "Innerer Gegenbruch"
+      },
+      "label": "Faltwerkzeuge",
+      "lead": "Wähle eine unter den Werkzeugen, und sie entsteht in einem einzigen Schritt, egal wie viele Lagen sie bewegt. Jedes Bild zeigt den Schritt, wie ihn der Arbeitsbereich Diagramm zeichnet, neben dem Papier, das er hinterlässt.",
+      "more": "Auch Zickzackfalten, Einstecken, offenes und geschlossenes Versenken und das Aufheben eines Versenkens haben eigene Werkzeuge.",
+      "outsideReverse": {
+        "detail": "Eine Lasche nach außen umstülpen und dabei ihre Rückenkante umkehren.",
+        "name": "Äußerer Gegenbruch"
+      },
+      "petal": {
+        "detail": "Die untere Spitze einer Lasche entlang eines Scharniers anheben, während sich ihre Seiten entlang zweier Drachenlinien einfalten.",
+        "name": "Blütenblattfalte"
+      },
+      "rabbitEar": {
+        "detail": "Die Ecken eines Dreiecks entlang ihrer Winkelhalbierenden einfalten, sodass sich eine Spitze aufstellt.",
+        "name": "Hasenohr"
+      },
+      "squash": {
+        "detail": "Eine zweilagige Lasche öffnen und flach drücken, ihren Rücken auf ihr Scharnier.",
+        "name": "Quetschfalte"
+      },
+      "swivel": {
+        "detail": "Eine Kante um einen Drehpunkt auf eine Linie schwenken.",
+        "name": "Schwenkfalte"
+      },
+      "title": "Jede Faltung ist ein Werkzeug"
+    },
+    "out": {
+      "diagram": {
+        "body": "Jeder Schritt kommt fertig gezeichnet an, mit Faltlinien, Pfeilen und Anleitung, bereit zum Setzen auf Seiten und zum Drucken.",
+        "title": "Die Schritte an Diagramm senden"
+      },
+      "edit": {
+        "body": "„An Bearbeiten senden“ legt das Faltmuster des ausgewählten Schritts auf die Bearbeiten-Leinwand, mit seinen Vorfalten als Hilfslinien.",
+        "title": "Einen Schritt an Bearbeiten senden"
+      },
+      "files": {
+        "body": "„FOLD exportieren“ speichert die ganze Faltfolge als eine FOLD-Datei, mit einem Frame je Schritt. „Schritte exportieren“ speichert das Faltmuster Schritt für Schritt, und jede Seite markiert die Falten, die ihr Schritt hinzufügt.",
+        "title": "Die Faltfolge exportieren"
+      },
+      "lead": "Die Schritte, die du gefaltet hast, sind die Schritte des Diagramms. Sende sie an den Arbeitsbereich Diagramm oder speichere sie als Dateien.",
+      "title": "Von der Faltfolge zum Diagramm"
+    },
+    "pageTitle": "Kostenlose Software zum Origami-Falten | Ori Studio",
+    "paper": {
+      "alt": "Dieselbe Talfalte, bei 105 Grad angehalten: In einer 3D-Ansicht steht die Lasche vom Modell ab, und das Werkzeug zeigt den Faltwinkel.",
+      "angle": {
+        "body": "Stelle den Faltwinkel unter 180° ein, und die Lasche stellt sich auf. Die Ansicht wechselt zu 3D, und das aufgestellte Papier lässt sich weiter falten.",
+        "title": "Faltungen können auf halbem Weg anhalten"
+      },
+      "lead": "Der Arbeitsbereich weiß in jedem Schritt, welche Lage auf welcher liegt. Eine Faltung bewegt deshalb das Papier, das eine echte Faltung bewegen würde, und hält an, wo echtes Papier anhalten würde.",
+      "order": {
+        "body": "„Lagen auffächern“ zeichnet die Lagen eines flachen Stapels versetzt, wie es ein Diagramm tut. „Reihenfolge anpassen“ ändert, welche Lagen vorne liegen, ohne neue Falte.",
+        "title": "Die Lagen behalten ihre Reihenfolge"
+      },
+      "refused": {
+        "body": "Eine Faltung, die Papier durch anderes Papier schieben würde, wird nicht ausgeführt, und die Meldung sagt, was zu tun ist: weniger weit falten oder dieses Papier zuerst aus dem Weg falten.",
+        "title": "Papier geht nicht durch Papier"
+      },
+      "title": "Es faltet sich wie Papier"
+    },
+    "player": {
+      "card": "{{place}}: {{instruction}}",
+      "flat": "Flaches Blatt",
+      "folded": "Gefaltetes Papier",
+      "foldedAlt": "Das Papier des Schwans, wie es in diesem Schritt gefaltet ist.",
+      "model": "Traditioneller Origami-Schwan",
+      "mountain": "Bergfalte.",
+      "outsideReverse": "Äußerer Gegenbruch.",
+      "pattern": "Faltmuster",
+      "patternAlt": "Das Faltmuster des Schwans in diesem Schritt: Bergfalten rot, Talfalten blau; die Falten, die der Schritt gemacht hat, sind gestrichelt.",
+      "pause": "Pause",
+      "place": "Schritt {{number}} von {{total}}",
+      "play": "Schritte abspielen",
+      "precrease": "Falten und wieder öffnen.",
+      "sheet": "Beginne mit einem Quadrat, Vorderseite oben.",
+      "steps": "Schritte",
+      "valley": "Talfalte."
+    },
+    "sequence": {
+      "changed": {
+        "body": "Wenn spätere Schritte erneut gefaltet werden, markiert die Leiste jeden Schritt, der anders ausfällt, als Geändert und jeden, der sich nicht mehr falten lässt, als Defekt.",
+        "title": "Sehen, was eine Änderung bewirkt"
+      },
+      "import": {
+        "alt": "Ein Faltmuster aus parallelen Falten auf einem Quadrat, Bergfalten rot und Talfalten blau, und daneben das Papier, entlang dieser Falten zu einem schmalen Streifen aus Zickzackfalten gefaltet.",
+        "credit": "Im Bild: Self-folding Fan, entworfen von {{designer}}.",
+        "detail": "Das Papier faltet sich in einem Schritt entlang eines ganzen importierten Faltmusters, für einen Zustand, der sich nicht Faltung für Faltung erreichen lässt.",
+        "name": "Faltmuster importieren"
+      },
+      "insert": {
+        "body": "Gehe zu einem beliebigen Schritt zurück und falte dort. Der neue Schritt wird direkt danach eingefügt, und alle späteren Schritte werden darauf erneut gefaltet.",
+        "title": "Einen Schritt einfügen"
+      },
+      "lead": "Jeder Schritt bleibt in der Leiste über dem Papier. Gehe zu einem beliebigen zurück, wiederhole Schritte oder füge zwischen zwei Schritten einen neuen ein.",
+      "orders": {
+        "body": "Wenn eine Faltung in mehr als einer Lagenreihenfolge enden kann, sieh dir die Anordnungen an und wähle die gewünschte.",
+        "title": "Lagenreihenfolge wählen"
+      },
+      "repeat": {
+        "alt": "Ein Quadrat, bei dem eine untere Ecke eingefaltet ist, und daneben dieselbe Faltung an der anderen unteren Ecke wiederholt.",
+        "detail": "Falte eine Folge von Schritten an einer Symmetrieachse erneut, auf der anderen Seite oder hinten.",
+        "name": "Wiederholen"
+      },
+      "title": "Mit der ganzen Faltfolge arbeiten",
+      "unfold": {
+        "alt": "Eine Vogelgrundform und daneben dasselbe Papier, bis zum Ausgangsquadrat entfaltet, mit allen Falten der Grundform darauf.",
+        "detail": "Bringe das Papier in die Form eines früheren Schritts zurück und behalte alle seither entstandenen Falten.",
+        "name": "Bis zu Schritt entfalten"
+      }
+    },
+    "start": {
+      "body": "Der Arbeitsbereich öffnet sich im Browser, ohne dass du etwas installieren musst, mit einem Quadrat, das bereit zum Falten ist.",
+      "title": "Mach deine erste Faltung"
+    },
+    "title": "Papier am Bildschirm falten, Schritt für Schritt"
+  },
   "footer": {
     "communityLabel": "Community",
     "discord": "Discord",
@@ -247,6 +408,7 @@
     "diagrams": "Origami-Faltanleitungen",
     "download": "Download",
     "faq": "FAQ",
+    "fold": "Origami falten",
     "home": "Startseite",
     "label": "Website",
     "oriedita": "Oriedita"
@@ -283,5 +445,8 @@
     "openEditor": "Editor öffnen",
     "pageTitle": "Oriedita im Browser — Ori Studio",
     "title": "Sie kommen von Oriedita"
+  },
+  "product": {
+    "openWeb": "Im Browser öffnen"
   }
 }

@@ -1,7 +1,5 @@
 import {
-  ArrowRight,
   ArrowUpRight,
-  Download,
   FileText,
   FlipHorizontal2,
   Images,
@@ -12,17 +10,23 @@ import {
   StickyNote,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import { ANALYTICS_EVENTS, track } from '../../analytics';
 import { DiagramFeatures } from './DiagramFeatures';
 import { DiagramTutorialVideo } from './DiagramTutorialVideo';
 import { LandingFigure } from '../../components/landing/LandingFigure';
-import { buttonClassName } from '../../components/ui/Button';
 import { DIAGRAM_PATH } from '../../routing/paths';
-import { SiteLayout } from '../SiteLayout';
-import { DOWNLOAD_PAGE, pagePath } from '../sitePages';
-import { useSitePage } from '../useSitePage';
 import styles from './DiagramsPage.module.css';
+import {
+  PRODUCT_MARK_ICON as MARK,
+  ProductClosing,
+  ProductHero,
+  ProductMark,
+  ProductPage,
+  ProductPlate,
+  ProductPoints,
+  ProductSection,
+  ProductSplit,
+} from './ProductPage';
 
 const SAMPLE_DIR = '/diagram-samples/';
 
@@ -56,10 +60,7 @@ function DiagramSamples() {
   ] as const;
 
   return (
-    <section id="examples" aria-labelledby="examples-title" className={styles.section}>
-      <div className={styles.sectionHead}>
-        <h2 id="examples-title">{t('site:diagrams.examples', 'Printable diagram examples')}</h2>
-      </div>
+    <ProductSection id="examples" title={t('site:diagrams.examples', 'Printable diagram examples')}>
       <ul className={styles.gallery}>
         {samples.map(({ id, steps, pages, title, detail }) => (
           <li key={id}>
@@ -94,12 +95,9 @@ function DiagramSamples() {
           </li>
         ))}
       </ul>
-    </section>
+    </ProductSection>
   );
 }
-
-/** Lucide's default stroke is heavier than the type these sit beside. */
-const MARK = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const;
 
 /**
  * What happens to the steps once they are drawn: the page they go on, and the files that
@@ -115,8 +113,8 @@ function DiagramDetails() {
     {
       id: 'layout',
       icon: <Route {...MARK} />,
-      term: t('site:diagrams.details.layout.title', 'Pages lay themselves out'),
-      detail: t(
+      title: t('site:diagrams.details.layout.title', 'Pages lay themselves out'),
+      body: t(
         'site:diagrams.details.layout.body',
         'Steps follow a ribbon down the page, or sit in a grid. Drag any of them to adjust.'
       ),
@@ -124,8 +122,8 @@ function DiagramDetails() {
     {
       id: 'paper',
       icon: <StickyNote {...MARK} />,
-      term: t('site:diagrams.details.paper.title', 'Paper and a title block'),
-      detail: t(
+      title: t('site:diagrams.details.paper.title', 'Paper and a title block'),
+      body: t(
         'site:diagrams.details.paper.body',
         'A4, A5, B5 or US Letter, with the title, credits and crease pattern on page one.'
       ),
@@ -133,8 +131,8 @@ function DiagramDetails() {
     {
       id: 'turns',
       icon: <FlipHorizontal2 {...MARK} />,
-      term: t('site:diagrams.details.turns.title', 'Turn over and rotate'),
-      detail: t(
+      title: t('site:diagrams.details.turns.title', 'Turn over and rotate'),
+      body: t(
         'site:diagrams.details.turns.body',
         'Turns sit between steps, and their symbol prints in the gap.'
       ),
@@ -142,8 +140,8 @@ function DiagramDetails() {
     {
       id: 'script',
       icon: <Languages {...MARK} />,
-      term: t('site:diagrams.details.script.title', 'Captions in your script'),
-      detail: t(
+      title: t('site:diagrams.details.script.title', 'Captions in your script'),
+      body: t(
         'site:diagrams.details.script.body',
         'Latin, Cyrillic and Greek are built in. Chinese, Japanese and Korean fonts load when needed.'
       ),
@@ -180,155 +178,108 @@ function DiagramDetails() {
   ];
 
   return (
-    <section id="details" aria-labelledby="details-title" className={styles.section}>
-      <div className={styles.sectionHead}>
-        <h2 id="details-title">
-          {t('site:diagrams.details.title', 'From the first arrow to the final diagram')}
-        </h2>
-        <p>
-          {t(
-            'site:diagrams.details.lead',
-            'The steps arrange themselves on the page. Adjust what you want, then print or export.'
-          )}
-        </p>
-      </div>
-      <div className={styles.pages}>
-        <LandingFigure
-          name="diagram-pages"
-          alt={t(
-            'site:diagrams.details.pagesAlt',
-            'The Pages view: the crane diagram’s first page, with its title block and steps along a ribbon, beside the page settings.'
-          )}
-        />
-        <ul className={styles.points}>
-          {pagePoints.map(({ id, icon, term, detail }) => (
-            <li key={id}>
-              <span className={styles.mark}>{icon}</span>
-              <div>
-                <h3>{term}</h3>
-                <p>{detail}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
+    <ProductSection
+      id="details"
+      title={t('site:diagrams.details.title', 'From the first arrow to the final diagram')}
+      lead={t(
+        'site:diagrams.details.lead',
+        'The steps arrange themselves on the page. Adjust what you want, then print or export.'
+      )}
+    >
+      {/* The Pages view, and beside it the four things it sets. */}
+      <ProductSplit
+        figure={
+          <LandingFigure
+            name="diagram-pages"
+            alt={t(
+              'site:diagrams.details.pagesAlt',
+              'The Pages view: the crane diagram’s first page, with its title block and steps along a ribbon, beside the page settings.'
+            )}
+          />
+        }
+      >
+        <ProductPoints points={pagePoints} />
+      </ProductSplit>
       <ul
         className={styles.formats}
         aria-label={t('site:diagrams.details.formatsLabel', 'Export formats')}
       >
         {formats.map(({ icon, name, detail }) => (
           <li key={name}>
-            <span className={styles.mark}>{icon}</span>
+            <ProductMark>{icon}</ProductMark>
             <h3>{name}</h3>
             <p>{detail}</p>
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-/**
- * The two ways in, by where each one runs: the editor in this browser, or the desktop app.
- * The hero and the page's last section offer the same pair, in the same words.
- */
-function WaysIn({ locale }: { locale: string }) {
-  const { t } = useTranslation();
-  return (
-    <div className={styles.actions}>
-      <Link className={buttonClassName({ variant: 'primary', size: 'lg' })} to={DIAGRAM_PATH}>
-        {t('site:diagrams.openWeb', 'Open on web')} <ArrowRight size={16} aria-hidden="true" />
-      </Link>
-      <Link
-        className={buttonClassName({ variant: 'secondary', size: 'lg' })}
-        to={pagePath(DOWNLOAD_PAGE, locale)}
-      >
-        <Download size={16} aria-hidden="true" /> {t('site:nav.download', 'Download')}
-      </Link>
-    </div>
+    </ProductSection>
   );
 }
 
 export function DiagramsPage() {
   const { t } = useTranslation();
-  const { locale } = useSitePage();
   return (
-    <SiteLayout>
-      <article className={styles.page}>
-        <header className={styles.hero}>
-          <div className={styles.intro}>
-            {/* The words of the page's `<title>`, so the reader a search sent here sees them first. */}
-            <p className={styles.eyebrow}>
-              {t('site:diagrams.eyebrow', 'Free origami diagram software')}
-            </p>
-            <h1>{t('site:diagrams.title', 'Create origami diagrams')}</h1>
-            <p className={styles.lead}>
-              {t(
-                'site:diagrams.lead',
-                'Ori Studio allows you to draw professional diagrams without ever having to touch a vector graphics editor.'
+    <ProductPage>
+      <ProductHero
+        eyebrow={t('site:diagrams.eyebrow', 'Free origami diagram software')}
+        title={t('site:diagrams.title', 'Create origami diagrams')}
+        lead={t(
+          'site:diagrams.lead',
+          'Ori Studio allows you to draw professional diagrams without ever having to touch a vector graphics editor.'
+        )}
+        workspace={DIAGRAM_PATH}
+      >
+        <ProductPlate
+          caption={[
+            t('site:diagrams.crane', 'Traditional crane'),
+            t('site:diagrams.craneStep', 'Step 28 of 28'),
+          ]}
+        >
+          <div className={styles.drawing}>
+            <img
+              src={SAMPLE_DIR + 'folded-crane.webp'}
+              width="920"
+              height="848"
+              alt={t(
+                'site:diagrams.craneAlt',
+                'The final diagram step shows a pink paper crane with its wings open.'
               )}
-            </p>
-            <WaysIn locale={locale} />
+            />
           </div>
-          <figure className={styles.plate}>
-            <div className={styles.drawing}>
-              <img
-                src={SAMPLE_DIR + 'folded-crane.webp'}
-                width="920"
-                height="848"
-                alt={t(
-                  'site:diagrams.craneAlt',
-                  'The final diagram step shows a pink paper crane with its wings open.'
-                )}
-              />
-            </div>
-            <figcaption>
-              <span>{t('site:diagrams.crane', 'Traditional crane')}</span>
-              <span>{t('site:diagrams.craneStep', 'Step 28 of 28')}</span>
-            </figcaption>
-          </figure>
-        </header>
+        </ProductPlate>
+      </ProductHero>
 
-        <DiagramSamples />
+      <DiagramSamples />
 
-        <section id="features" aria-labelledby="features-title" className={styles.section}>
-          <div className={styles.sectionHead}>
-            <h2 id="features-title">{t('site:diagrams.features', 'Diagram editor features')}</h2>
-            <p>
-              {t('site:diagrams.featuresLead', 'Every picture below is a capture from the editor.')}
-            </p>
-          </div>
-          <DiagramFeatures />
-        </section>
+      <ProductSection
+        id="features"
+        title={t('site:diagrams.features', 'Diagram editor features')}
+        lead={t('site:diagrams.featuresLead', 'Every picture below is a capture from the editor.')}
+      >
+        <DiagramFeatures />
+      </ProductSection>
 
-        <DiagramDetails />
+      <DiagramDetails />
 
-        <section id="tutorial" aria-labelledby="tutorial-title" className={styles.section}>
-          <div className={styles.sectionHead}>
-            <h2 id="tutorial-title">
-              {t('site:diagrams.tutorial.title', 'Watch a diagram come together')}
-            </h2>
-            <p>
-              {t(
-                'site:diagrams.tutorial.lead',
-                'The getting-started tutorial, start to finish. It shows an earlier version of the editor.'
-              )}
-            </p>
-          </div>
-          <DiagramTutorialVideo />
-        </section>
+      <ProductSection
+        id="tutorial"
+        title={t('site:diagrams.tutorial.title', 'Watch a diagram come together')}
+        lead={t(
+          'site:diagrams.tutorial.lead',
+          'The getting-started tutorial, start to finish. It shows an earlier version of the editor.'
+        )}
+      >
+        <DiagramTutorialVideo />
+      </ProductSection>
 
-        <section className={styles.closing} aria-labelledby="start-title">
-          <h2 id="start-title">{t('site:diagrams.start.title', 'Start your first diagram')}</h2>
-          <p>
-            {t(
-              'site:diagrams.start.body',
-              'The editor opens in your browser with nothing to install. An empty diagram offers a finished crane to open, if you would rather start from an example.'
-            )}
-          </p>
-          <WaysIn locale={locale} />
-        </section>
-      </article>
-    </SiteLayout>
+      <ProductClosing
+        title={t('site:diagrams.start.title', 'Start your first diagram')}
+        body={t(
+          'site:diagrams.start.body',
+          'The editor opens in your browser with nothing to install. An empty diagram offers a finished crane to open, if you would rather start from an example.'
+        )}
+        workspace={DIAGRAM_PATH}
+      />
+    </ProductPage>
   );
 }

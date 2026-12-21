@@ -82,6 +82,7 @@
     "eyebrow": "Dobrar",
     "figureAlt": "O espaço de trabalho Dobrar: uma faixa de passos de dobradura acima do papel dobrado e do seu padrão de vincos.",
     "lead": "Dobre um modelo como faria à mão, um passo de cada vez a partir de uma folha de papel plana. Importe do workspace de Edição e exporte para ele os passos que precisam de um colapso complicado. Quando terminar, importe a sequência inteira para o workspace de Diagrama e tenha diagramas completos e formatados!",
+    "learnMore": "Saiba mais",
     "title": "Dobre uma folha como você faria à mão"
   },
   "formats": {

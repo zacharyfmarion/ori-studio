@@ -94,7 +94,6 @@
       "title": "Pliez d’abord le modèle à l’écran"
     },
     "lead": "Ori Studio vous permet de dessiner des diagrammes professionnels sans jamais toucher à un éditeur de graphismes vectoriels.",
-    "openWeb": "Ouvrir dans le navigateur",
     "pageTitle": "Logiciel gratuit de diagrammes d’origami | Ori Studio",
     "pose": {
       "crane": {
@@ -228,6 +227,168 @@
     },
     "title": "Questions fréquentes"
   },
+  "fold": {
+    "card": {
+      "by": "Création et diagramme",
+      "diagram": "Diagramme",
+      "diagramIn": "Terminé dans l’espace de travail Diagramme",
+      "diagramSteps": "59 étapes sur 11 pages",
+      "link": "Obtenir le diagramme sur Ko-fi",
+      "pageAlt": "La première page du diagramme de Christmas Tree Card : un bandeau de titre rouge, le nom de la personne qui a créé le modèle, la carte terminée debout sur son patron de plis, et les premières étapes, chacune avec sa flèche et son instruction.",
+      "sequence": "Séquence de pliage",
+      "sequenceIn": "Réalisée dans l’espace de travail Plier",
+      "sequenceSteps": "56 étapes",
+      "windowAlt": "L’espace de travail Plier à la dernière étape de Christmas Tree Card : la fin de sa bande d’étapes, la carte pliée avec un sapin vert sur le devant, et le patron de plis que la séquence a produit."
+    },
+    "description": "Pliez de l’origami à l’écran, étape par étape. Plis inversés, écrasés et pétale, plis en 3D et un patron de plis mis à jour à chaque pli, gratuitement dans votre navigateur ou sur ordinateur.",
+    "eyebrow": "Logiciel gratuit de pliage d’origami",
+    "how": {
+      "alt": "L’espace de travail Plier au milieu d’un pli vallée : la ligne de pli et sa flèche sur le papier plié, le nouveau pli sur le patron de plis et, dans l’outil, le dessin des couches présentes sur la ligne de pli.",
+      "layers": {
+        "body": "L’outil dessine les couches présentes sur la ligne de pli, de haut en bas. Cliquez sur une couche pour inclure ou exclure son rabat, et pliez un rabat, plusieurs ou tous.",
+        "title": "Choisissez les couches qui bougent"
+      },
+      "lead": "Placez la ligne de pli sur le papier, choisissez les couches qui bougent et vérifiez l’aperçu. Entrée ajoute le pli à la séquence comme une étape.",
+      "locate": {
+        "body": "Chacun des sept axiomes de l’origami est une façon de placer la ligne, tout comme un pli déjà là ou une ligne libre. Les points s’accrochent aux coins, aux repères, aux croisements de plis, aux milieux et aux bords.",
+        "title": "Placez la ligne avec précision"
+      },
+      "preview": {
+        "body": "Le papier plié, le patron de plis et l’instruction écrite de l’étape montrent tous le pli avant que vous n’appuyiez sur Entrée.",
+        "title": "Voyez-le avant de plier"
+      },
+      "title": "Comment se fait un pli"
+    },
+    "lead": "Partez d’une feuille à plat et pliez-la comme vous le feriez à la main. Chaque étape conserve sa forme pliée et son patron de plis : un modèle terminé est donc une séquence que vous pouvez remonter, modifier et transformer en diagramme.",
+    "named": {
+      "alt": "{{fold}} : l’étape telle qu’un diagramme la dessine, puis le papier qu’elle laisse.",
+      "collapse": {
+        "detail": "Quand aucun outil ne convient, tracez les plis un à un, donnez à chacun montagne ou vallée, et le papier se plie le long de tous ces plis en une seule étape.",
+        "name": "Mettre en forme"
+      },
+      "crimp": {
+        "detail": "Plier un rabat vers l’intérieur le long d’une ligne et de nouveau vers l’extérieur le long d’une seconde, pour que son extrémité tourne.",
+        "name": "Pli serti"
+      },
+      "insideReverse": {
+        "detail": "Inverser un rabat vers l’intérieur, en inversant son pli central.",
+        "name": "Pli inversé intérieur"
+      },
+      "label": "Outils de pliage",
+      "lead": "Choisissez-en un parmi les outils : il se fait en une seule étape, quel que soit le nombre de couches qu’il déplace. Chaque image montre l’étape telle que l’espace de travail Diagramme la dessine, à côté du papier qu’elle laisse.",
+      "more": "Les plis en accordéon, les rabats rentrés, les enfoncements ouverts et fermés et le désenfoncement ont eux aussi leur propre outil.",
+      "outsideReverse": {
+        "detail": "Envelopper un rabat par l’extérieur, en inversant son pli central.",
+        "name": "Pli inversé extérieur"
+      },
+      "petal": {
+        "detail": "Soulever la pointe inférieure d’un rabat le long d’une charnière pendant que ses côtés se replient le long de deux plis en cerf-volant.",
+        "name": "Pli pétale"
+      },
+      "rabbitEar": {
+        "detail": "Replier les coins d’un triangle le long de leurs bissectrices, pour qu’une pointe se dresse.",
+        "name": "Oreille de lapin"
+      },
+      "squash": {
+        "detail": "Ouvrir un rabat de deux couches et l’aplatir, son dos sur sa charnière.",
+        "name": "Pli écrasé"
+      },
+      "swivel": {
+        "detail": "Faire pivoter un bord sur une ligne, autour d’un point.",
+        "name": "Pli pivoté"
+      },
+      "title": "Chaque pli est un outil"
+    },
+    "out": {
+      "diagram": {
+        "body": "Chaque étape arrive déjà dessinée, avec ses lignes de pli, ses flèches et son instruction, prête à être mise en page et imprimée.",
+        "title": "Envoyez les étapes vers Diagramme"
+      },
+      "edit": {
+        "body": "Envoyer vers Édition place le patron de plis de l’étape sélectionnée sur le canevas Édition, avec ses prépliages en lignes auxiliaires.",
+        "title": "Envoyez une étape vers Édition"
+      },
+      "files": {
+        "body": "Exporter FOLD enregistre toute la séquence dans un seul fichier FOLD, avec une image par étape. Exporter les étapes enregistre le patron de plis étape par étape, chaque page marquant les plis que son étape ajoute.",
+        "title": "Exportez la séquence"
+      },
+      "lead": "Les étapes que vous avez pliées sont les étapes du diagramme. Envoyez-les vers l’espace de travail Diagramme, ou enregistrez-les sous forme de fichiers.",
+      "title": "D’une séquence à un diagramme"
+    },
+    "pageTitle": "Logiciel gratuit de pliage d’origami | Ori Studio",
+    "paper": {
+      "alt": "Le même pli vallée arrêté à 105 degrés : le rabat se dresse au-dessus du modèle dans une vue 3D, et l’outil affiche l’angle de pli.",
+      "angle": {
+        "body": "Réglez l’angle de pli en dessous de 180° et le rabat se dresse. La vue passe en 3D, et le papier dressé peut encore être plié.",
+        "title": "Un pli peut s’arrêter en chemin"
+      },
+      "lead": "À chaque étape, l’espace de travail sait quelle couche repose sur quelle autre. Un pli déplace donc le papier qu’un vrai pli déplacerait, et s’arrête là où du vrai papier s’arrêterait.",
+      "order": {
+        "body": "Écarter les couches dessine les couches d’une pile à plat en les écartant, comme le fait un diagramme. Ajuster l’ordre change les couches qui se trouvent devant, sans nouveau pli.",
+        "title": "Les couches restent dans l’ordre"
+      },
+      "refused": {
+        "body": "Un pli qui ferait passer du papier à travers d’autre papier est refusé, et le message dit quoi faire : plier moins loin, ou plier d’abord ce papier pour l’écarter.",
+        "title": "Le papier ne traverse pas le papier"
+      },
+      "title": "Il se plie comme du papier"
+    },
+    "player": {
+      "card": "{{place}} : {{instruction}}",
+      "flat": "Feuille à plat",
+      "folded": "Papier plié",
+      "foldedAlt": "Le papier du cygne tel qu’il est plié à cette étape.",
+      "model": "Cygne en origami traditionnel",
+      "mountain": "Pli montagne.",
+      "outsideReverse": "Pli inversé extérieur.",
+      "pattern": "Patron de plis",
+      "patternAlt": "Le patron de plis du cygne à cette étape : les plis montagne en rouge, les plis vallée en bleu, et les plis faits par l’étape en pointillés.",
+      "pause": "Pause",
+      "place": "Étape {{number}} sur {{total}}",
+      "play": "Lire les étapes",
+      "precrease": "Pliez et dépliez.",
+      "sheet": "Commencez avec un carré, recto dessus.",
+      "steps": "Étapes",
+      "valley": "Pli vallée."
+    },
+    "sequence": {
+      "changed": {
+        "body": "Quand les étapes suivantes sont pliées à nouveau, la bande marque comme Modifiée chaque étape dont le résultat diffère, et comme Cassée chaque étape qui ne peut plus se plier.",
+        "title": "Voir l’effet d’une modification"
+      },
+      "import": {
+        "alt": "Un patron de plis parallèles sur un carré, les plis montagne en rouge et les plis vallée en bleu, puis le papier plié le long de ces plis en une étroite bande de plis en accordéon.",
+        "credit": "Sur l’image : Self-folding Fan, conçu par {{designer}}.",
+        "detail": "Le papier se plie le long de tout un patron de plis importé, en une seule étape, pour un état qui ne peut pas être atteint pli après pli.",
+        "name": "Importer un patron de plis"
+      },
+      "insert": {
+        "body": "Revenez à n’importe quelle étape et pliez à cet endroit. La nouvelle étape s’insère juste après, et toutes les étapes suivantes sont pliées à nouveau par-dessus.",
+        "title": "Insérer une étape"
+      },
+      "lead": "Chaque étape reste dans la bande au-dessus du papier. Revenez à n’importe laquelle, répétez-les ou insérez une nouvelle étape entre deux autres.",
+      "orders": {
+        "body": "Quand un pli peut aboutir à plusieurs ordres des couches, prévisualisez les dispositions et choisissez celle que vous voulez.",
+        "title": "Choisir l’ordre des couches"
+      },
+      "repeat": {
+        "alt": "Un carré dont un coin du bas est replié vers l’intérieur, puis le même pli répété sur l’autre coin du bas.",
+        "detail": "Pliez à nouveau une suite d’étapes par rapport à un axe de symétrie, de l’autre côté ou derrière.",
+        "name": "Répéter"
+      },
+      "title": "Travaillez sur toute la séquence",
+      "unfold": {
+        "alt": "Une base de l’oiseau, puis le même papier déplié jusqu’à son carré de départ, avec tous les plis de la base marqués.",
+        "detail": "Ramenez le papier à la forme d’une étape antérieure, en conservant tous les plis faits depuis.",
+        "name": "Déplier jusqu’à une étape"
+      }
+    },
+    "start": {
+      "body": "L’espace de travail s’ouvre dans votre navigateur, sans rien installer, sur un carré prêt à plier.",
+      "title": "Faites votre premier pli"
+    },
+    "title": "Pliez le papier à l’écran, étape par étape"
+  },
   "footer": {
     "communityLabel": "Communauté",
     "discord": "Discord",
@@ -247,6 +408,7 @@
     "diagrams": "Diagrammes d’origami",
     "download": "Télécharger",
     "faq": "FAQ",
+    "fold": "Pliage d’origami",
     "home": "Accueil",
     "label": "Site",
     "oriedita": "Oriedita"
@@ -283,5 +445,8 @@
     "openEditor": "Ouvrir l’éditeur",
     "pageTitle": "Oriedita dans votre navigateur — Ori Studio",
     "title": "Vous venez d’Oriedita"
+  },
+  "product": {
+    "openWeb": "Ouvrir dans le navigateur"
   }
 }

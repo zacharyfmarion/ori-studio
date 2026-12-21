@@ -1,0 +1,101 @@
+/* --- Folds as pictures --- */
+
+.cards {
+  display: grid;
+  gap: 30px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards[data-across='4'] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.cards[data-across='3'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* The paper before and after, with room around it on its plate. */
+.pair {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: clamp(12px, 1.6vw, 18px);
+}
+
+/* On a slide of the phone's slideshow: as wide as its frame, less the margin a plate gives it. */
+.pair[data-on='slide'] {
+  --side: 14px;
+  width: calc(100% - 2 * var(--side));
+  padding: 0;
+}
+
+/*
+ * A phone on its side is wide enough for the slideshow's arrows, which lie over the two
+ * sides of its frame (above 560px, `WelcomeLanding.css`): the picture stops short of them,
+ * an arrow's 40px and a gap, so that no arrow covers a paper.
+ */
+@media (min-width: 561px) {
+  .pair[data-on='slide'] {
+    --side: 52px;
+  }
+}
+
+.cards h3 {
+  margin: 14px 0 0;
+  font-size: 1.02rem;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.cards p {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+/* Whose model a picture is of. */
+.cards .credit {
+  margin-top: 8px;
+  font-size: 0.8rem;
+}
+
+/* What a section has to say after its pictures. */
+.more {
+  margin-top: clamp(28px, 4vw, 44px);
+  padding-top: clamp(24px, 3.4vw, 36px);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* A sentence after a section's pictures: what else there is. */
+.aside {
+  max-width: 68ch;
+  margin: clamp(22px, 3vw, 34px) 0 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+@media (max-width: 980px) {
+  .cards[data-across='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .cards[data-across='3'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .cards[data-across='4'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
