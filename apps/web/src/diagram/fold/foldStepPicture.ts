@@ -1775,10 +1775,20 @@ function actionMarks(
       index === 0 && (tucked || (!circled(at) && !circled(image)))
         ? action.movingPaper?.[seen]
         : null;
-    // Round a corner its loop keeps off the paper that moves, as the corner that travels farthest's does. A whole
-    // edge's grip is inside the paper: no corner, and nothing said of the engine's grip.
+    // Round a corner its loop keeps off the paper that moves, as the corner that travels farthest's does; a tip folded
+    // behind is a corner of that paper too, along whose middle a short loop drawn as a plain arc is set in
+    // (`foldArrowLooks.ts`, rule 5). A whole edge's grip is inside the paper: no corner, and nothing said of the
+    // engine's grip.
     const flap = (
-      tucked ? action.movingPaper?.[seen] : corner && !corner.along ? corner.flap : undefined
+      tucked
+        ? action.movingPaper?.[seen]
+        : corner
+          ? corner.along
+            ? undefined
+            : corner.flap
+          : tip
+            ? action.movingPaper?.[seen]
+            : undefined
     )?.map((ring) => ring.map(toPicture));
     const ownTail = !corner;
     // A corner another of the step's arrows fans out from too: its arrow a plain arc, set in along its own flap.
@@ -1800,7 +1810,7 @@ function actionMarks(
           : {}),
       // What a U's head may tuck under — not paper beside it the flap is folded in front of.
       ...(free?.under ? { under: picturePocket(free.under, toPicture) ?? [] } : {}),
-      ...((tucked ? tucked.on === 'corner' : corner) && flap
+      ...((tucked ? tucked.on === 'corner' : corner !== null || tip !== null) && flap
         ? { tail: { on: 'corner' as const, flap } }
         : tucked || (ownTail && tail?.onEdge)
           ? { tail: { on: 'edge' as const, ...(inward ? { inward } : {}) } }
