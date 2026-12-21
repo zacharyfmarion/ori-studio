@@ -1495,9 +1495,11 @@ export function laidFoldArrows(
           : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles, picture)
             ? 'hook'
             : 'arc';
-    // A valley arrow that does not loop has its ends set in, before its side is chosen.
+    // A valley arrow that does not loop has its ends set in, before its side is chosen; so does a mountain arc from
+    // the corner that travels farthest (round 4 draft), but a squash's.
+    const fromCorner = mark.kind === 'mountain-arrow' && arrow.tail?.on === 'corner' && !arrow.plain;
     const drawn =
-      look === 'arc' && mark.kind === 'valley-arrow'
+      look === 'arc' && (mark.kind === 'valley-arrow' || fromCorner)
         ? setInEnds(mark, arrow.tail, circles, picture.onPaper)
         : mark;
     return [

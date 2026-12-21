@@ -605,11 +605,15 @@ function arrowCorner(
   tail: FoldArrowTail | undefined,
   kind: DiagramAnnotationKind,
   action: FoldStepAction,
-  together: ReadonlySet<FoldFarthestCorner> = new Set()
+  together: ReadonlySet<FoldFarthestCorner> = new Set(),
+  hooks = false
 ): FoldFarthestCorner | null {
   const corner = tail?.corner;
   if (!corner || together.has(corner)) return null;
-  return kind === 'valley-arrow' || action.squash ? corner : null;
+  // Round 4 draft: a mountain arrow that hooks round no edge and loops over no tip, a plain arc, runs from it too.
+  return kind === 'valley-arrow' || action.squash || (kind === 'mountain-arrow' && !hooks)
+    ? corner
+    : null;
 }
 
 /**
@@ -686,9 +690,12 @@ function sharedCorners(
 ): SharedCorners {
   const seen = back ? 'back' : 'front';
   const corners = actions.flatMap((action) =>
-    [action.tails?.grip, action.tails?.secondGrip].flatMap(
-      (tails) => arrowCorner(tails?.[seen], arrowKind(action, back), action) ?? []
-    )
+    [action.tails?.grip, action.tails?.secondGrip].flatMap((tails, k) => {
+      const free = (k === 0 ? action.freeEdges?.grip : action.freeEdges?.secondGrip)?.[seen];
+      const corner = arrowCorner(tails?.[seen], arrowKind(action, back), action, new Set(), !!free);
+      // A whole edge's grip is inside the paper, no corner to share.
+      return corner && !corner.along ? [corner] : [];
+    })
   );
   const at = corners.map((corner) => toPicture(corner.grip.at));
   const lands = corners.map((corner) => toPicture(corner.grip.image));
@@ -1043,9 +1050,9 @@ function actionMarks(
   for (const [index, held] of grips.entries()) {
     if (!held) continue;
     const tail = tails[index]?.[seen];
-    // A valley fold's or a squash's arrow from the corner that travels farthest, unless another lands it there too.
-    const corner = arrowCorner(tail, kind, action, shared.together);
     const free = kind === 'mountain-arrow' ? edges[index]?.[seen] : undefined;
+    // A valley fold's or a squash's arrow from the corner that travels farthest, unless another lands it there too.
+    const corner = arrowCorner(tail, kind, action, shared.together, !!free);
     // A tip folded behind: the arrow from the tip to where it lands, looped over it, or standing on it as a U.
     const tipped = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
     // A tip the fold lands behind the paper that stays still, or on its outline: the U stands on it where it fits.
@@ -1102,15 +1109,19 @@ function actionMarks(
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
+    // Round 4 draft: an edge U whose walk from the middle of the fold leaves at a corner wider than a tip stands across it.
+    const wide = edge && free?.wide ? pictureTip(free.wide.at, free.wide, toPicture) : null;
     // A plain fold's line and paper, which a turned copy of another arrow is checked against; not between named points.
     const paper =
       index === 0 && (tucked || (!circled(at) && !circled(image)))
         ? action.movingPaper?.[seen]
         : null;
-    // Round a corner its loop keeps off the paper that moves, as the corner that travels farthest's does.
-    const flap = (tucked ? action.movingPaper?.[seen] : corner?.flap)?.map((ring) =>
-      ring.map(toPicture)
-    );
+    // Round a corner its loop keeps off the paper that moves, as the corner that travels farthest's does. A whole
+    // edge's grip (round 4 draft) is inside the paper: no corner, and nothing said of the engine's grip.
+    const flap = (
+      tucked ? action.movingPaper?.[seen] : corner && !corner.along ? corner.flap : undefined
+    )?.map((ring) => ring.map(toPicture));
+    const ownTail = !corner;
     // A corner another of the step's arrows fans out from too: its arrow a plain arc, set in along its own flap.
     const sharesTip = !tucked && corner !== null && shared.fanned.has(corner);
     // On an edge, the way square in from it, where a plain arc's tail is set in to.
@@ -1122,10 +1133,14 @@ function actionMarks(
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold || action.squash || sharesTip ? { plain: true as const } : {}),
-      ...(tip ? { tip: true as const, ...(across ? { across } : {}) } : edge ? { edge } : {}),
+      ...(tip
+        ? { tip: true as const, ...(across ? { across } : {}) }
+        : edge
+          ? { edge, ...(wide ? { across: wide } : {}) }
+          : {}),
       ...((tucked ? tucked.on === 'corner' : corner) && flap
         ? { tail: { on: 'corner' as const, flap } }
-        : tucked || tail?.onEdge
+        : tucked || (ownTail && tail?.onEdge)
           ? { tail: { on: 'edge' as const, ...(inward ? { inward } : {}) } }
           : {}),
       ...(paper && action.line

@@ -261,6 +261,12 @@ export interface FoldFarthestCorner {
    * keeps off.
    */
   flap: readonly (readonly Point[])[];
+  /**
+   * Round 4 draft: the paper that travels farthest is a whole edge, and the
+   * grip is today's ends across the middle of its stretch — inside the paper,
+   * no corner.
+   */
+  along?: true;
 }
 
 /** A grip's tail as each side sees the paper that moves; a side that says neither is left out. */
@@ -343,6 +349,13 @@ export interface FoldFreeEdge {
    * Unsaid where it lands on that paper — behind it, or on its outline.
    */
   landsOff?: Point;
+  /**
+   * Round 4 draft: where the walk out from the middle of the fold's stretch
+   * leaves the paper the side sees at a corner wider than a tip (`at`): the
+   * edge U stands across that corner, centred on the fold, as a U stands on a
+   * tip — the walk's start and the corner's two edges, cut at the line.
+   */
+  wide?: FoldTipAcross & { at: Point };
 }
 
 /**
@@ -638,6 +651,8 @@ type FarthestBy = 'reflection' | 'landing';
  */
 function farthestBy(op: FoldOp): FarthestBy | null {
   if (op.kind === 'squash') return 'landing';
+  // An unfold turns its flap back over the crease it lies folded along: a plain fold's reflection.
+  if (op.kind === 'unfold') return 'reflection';
   if (op.kind !== 'valley' && op.kind !== 'mountain') return null;
   if (op.line.via === 'axiom' && [2, 3, 6].includes(op.line.axiom)) return null;
   return 'reflection';
@@ -971,18 +986,173 @@ function farthestCorner(
           const to = sheet && states ? landedAt(states, sheet) : null;
           return to ? distance(at, to) : null;
         };
+  const rings = flap.map(({ polygon }) => polygon);
+  if (by === 'reflection') return farthestPaperGrip(action, fold, keep, flap, sheetOf, scene, states);
   const corner = farthestOf(flap, far);
-  // A whole edge folded over: diagrams do not start an edge folded to an edge on the edge. A squash's turns.
-  if (corner?.wholeEdge && by === 'reflection') return null;
   const sheet = corner ? sheetOf(corner.at, corner.face) : null;
   if (!corner || !sheet) return null;
   const landing = states ? landingGrip(states, sheet) : null;
-  const image = by === 'reflection' ? reflect(fold, corner.at) : (landing?.image ?? null);
+  const image = landing?.image ?? null;
   if (!image || !withinReach(scene, image)) return null;
   return {
     grip: { at: corner.at, image, hidden_at: 0, hidden_image: landing?.hidden_image ?? null },
-    flap: flap.map(({ polygon }) => polygon),
+    flap: rings,
   };
+}
+
+/**
+ * Round 4 draft (prototype): where a plain fold's arrow crosses its line —
+ * where the paper that moves travels farthest, its point farthest from the
+ * line ({@link farthestPaper}). At a corner, whatever its angle, the arrow
+ * runs from the corner to where the fold lands it, its tail set in later as a
+ * plain arc's is. Along a whole edge as far, the arrow keeps today's ends —
+ * its tail the first of {@link GRIP_REACH} of the paper's reach out from the
+ * line that lies on the paper, its head its mirror image — but crosses the
+ * line at the middle of that stretch of edge (`along`). Null where nothing
+ * travels, or the head would land out of reach ({@link FARTHEST_REACH}).
+ */
+function farthestPaperGrip(
+  action: FoldStepAction,
+  fold: NonNullable<ReturnType<typeof lineThrough>>,
+  keep: number,
+  flap: readonly SeenStack[],
+  sheetOf: (at: Point, face: number) => SheetPoint | null,
+  scene: FoldScene,
+  states: EarStates | null
+): FoldFarthestCorner | null {
+  const way = action.line ? unit(sub(action.line[1], action.line[0])) : null;
+  const paper = farthestPaper(flap, (at) => keep * sideOf(fold, at), foldMiddle(action, way), way);
+  if (!paper) return null;
+  const rings = flap.map(({ polygon }) => polygon);
+  if (!paper.edge) {
+    const sheet = sheetOf(paper.at, paper.face);
+    const image = reflect(fold, paper.at);
+    if (!sheet || !withinReach(scene, image)) return null;
+    const landing = states ? landingGrip(states, sheet) : null;
+    return {
+      grip: { at: paper.at, image, hidden_at: 0, hidden_image: landing?.hidden_image ?? null },
+      flap: rings,
+    };
+  }
+  // Today's ends, across the middle of the edge's stretch: out from its foot on the line.
+  const out = { x: keep * fold.n[0], y: keep * fold.n[1] };
+  const foot = along(paper.at, out, -keep * sideOf(fold, paper.at));
+  const spans = rings
+    .flatMap((polygon) => {
+      const span = clippedAlong(polygon, foot, out);
+      return span ? [span] : [];
+    })
+    .sort((a, b) => a[0] - b[0]);
+  let reach = 0;
+  for (const [lo, hi] of spans) {
+    if (lo > reach + JOINED_REACH) break;
+    reach = Math.max(reach, hi);
+  }
+  if (!(reach > EPSILON)) return null;
+  for (const fraction of GRIP_REACH) {
+    const at = along(foot, out, fraction * reach);
+    // On the paper, a crease between two of its stacks included: the middle of an edge is often on one.
+    const stack = flap.find(({ polygon }) => insideConvex(polygon, at, EPSILON));
+    const sheet = stack ? sheetOf(at, stack.face) : null;
+    if (!sheet) continue;
+    const image = reflect(fold, at);
+    if (!withinReach(scene, image)) return null;
+    const landing = states ? landingGrip(states, sheet) : null;
+    return {
+      grip: { at, image, hidden_at: 0, hidden_image: landing?.hidden_image ?? null },
+      flap: rings,
+      along: true,
+    };
+  }
+  return null;
+}
+
+/** The engine's fractions of the moving paper's reach from the fold line tried for a grip, in turn (`action.rs`). */
+const GRIP_REACH = [0.7, 0.6, 0.8, 0.45, 0.9] as const;
+
+/** A gap along a walk out from the fold line, in sheet units, the paper's reach steps over: the engine's tolerance. */
+const JOINED_REACH = 1e-6;
+
+/**
+ * The middle of the stretch of the fold line the paper that moves meets — its
+ * spans', seen or hidden, first to last along `way` — or of its line where it
+ * has none. Null without a line.
+ */
+function foldMiddle(action: FoldStepAction, way: Point | null): Point | null {
+  const ends = action.spans.flatMap(({ from, to }) => [from, to]);
+  const points = ends.length > 0 ? ends : action.line ? [...action.line] : [];
+  if (!way || points.length === 0) return null;
+  const at = points.map((point) => dot(point, way));
+  const [lo, hi] = [Math.min(...at), Math.max(...at)];
+  const first = points[at.indexOf(lo)]!;
+  const last = points[at.indexOf(hi)]!;
+  return { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 };
+}
+
+/**
+ * Round 4 draft (prototype): the point of the paper that moves — its stacks
+ * `stacks` — that travels farthest by `far`, which the arrow crosses its line
+ * from. The points within {@link FARTHEST_SHARE} of the farthest are joined as
+ * {@link farthestOf} joins them, into one corner or a whole edge each; where
+ * they make several, apart, the one whose foot on the line is nearest the
+ * middle of the fold's stretch (`middle`, along `way`). A corner, whatever its
+ * angle, is that corner; a whole edge, the middle of its stretch along the
+ * line (`edge`). Null where nothing travels.
+ */
+function farthestPaper(
+  stacks: readonly SeenStack[],
+  far: (at: Point, face: number) => number | null,
+  middle: Point | null,
+  way: Point | null
+): { at: Point; face: number; edge: boolean } | null {
+  const rings = stacks.map(({ polygon, face }) =>
+    polygon.map((at) => ({ at, face, far: far(at, face) }))
+  );
+  let farthest = -Infinity;
+  for (const ring of rings) for (const corner of ring) farthest = Math.max(farthest, corner.far ?? -Infinity);
+  if (!(farthest > EPSILON)) return null;
+  const [near, apart] = [farthest * (1 - FARTHEST_SHARE), farthest * FARTHEST_SHARE];
+  const asFar = rings.flatMap((ring, stack) =>
+    ring.flatMap((corner, index) =>
+      corner.far !== null && corner.far >= near
+        ? [{ at: corner.at, face: corner.face, far: corner.far, stack, index }]
+        : []
+    )
+  );
+  const root = asFar.map((_, k) => k);
+  const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k]!)));
+  for (const [k, a] of asFar.entries()) {
+    for (let j = k + 1; j < asFar.length; j += 1) {
+      const b = asFar[j]!;
+      const corners = rings[a.stack]!.length;
+      const edge =
+        a.stack === b.stack &&
+        ((a.index + 1) % corners === b.index || (b.index + 1) % corners === a.index);
+      if (edge || distance(a.at, b.at) <= apart) root[find(j)] = find(k);
+    }
+  }
+  const groups = new Map<number, typeof asFar>();
+  for (const [k, point] of asFar.entries()) {
+    const group = groups.get(find(k)) ?? [];
+    group.push(point);
+    groups.set(find(k), group);
+  }
+  const alongLine = (point: Point) => (way ? dot(point, way) : 0);
+  const placed = [...groups.values()].map((group) => {
+    const top = group.reduce((a, b) => (b.far > a.far ? b : a));
+    const wide = group.some((a) => group.some((b) => distance(a.at, b.at) > apart));
+    if (!wide) return { at: top.at, face: top.face, edge: false };
+    const first = group.reduce((a, b) => (alongLine(b.at) < alongLine(a.at) ? b : a));
+    const last = group.reduce((a, b) => (alongLine(b.at) > alongLine(a.at) ? b : a));
+    return {
+      at: { x: (first.at.x + last.at.x) / 2, y: (first.at.y + last.at.y) / 2 },
+      face: top.face,
+      edge: true,
+    };
+  });
+  if (placed.length === 1 || !middle) return placed[0] ?? null;
+  const offMiddle = (point: Point) => Math.abs(alongLine(point) - alongLine(middle));
+  return placed.reduce((a, b) => (offMiddle(b.at) < offMiddle(a.at) ? b : a));
 }
 
 /**
@@ -1133,10 +1303,32 @@ function freeEdgesOf(
     const seenCells = cells.filter((cell) => cell.seen);
     const found = freeEdgeSeen(seenCells, walk);
     if (!found) return null;
-    const { corner: _corner, ...edge } = found;
     const stretch = lineWay ? stretchOfTheFold(cells, walk.from, lineWay) : null;
+    // Round 4 draft: the U stands over the middle of the paper it hooks, centred on the fold — out from the middle
+    // of the fold's stretch over the paper that moves, where that walk crosses paper the side sees. Its edge only
+    // as far as it runs on the side of the line that moves.
+    const centred = stretch
+      ? freeEdgeSeen(seenCells, { from: stretch.middle, out, grip: 0 })
+      : null;
+    const { corner: hooked, ...edge } = onTheMovingSide(centred ?? found, fold, keep);
+    // Leaving at a corner wider than a tip, the U stands across that corner, its middle along the walk.
+    const wideSides =
+      centred && hooked && cornerAngle(seenCells, edge.at) > WIDEST_TIP
+        ? cornerEdges(seenCells, edge.at)
+        : null;
+    const wide =
+      wideSides && stretch
+        ? {
+            at: edge.at,
+            from: stretch.middle,
+            sides: [
+              cutAtTheLine(edge.at, wideSides[0], fold, keep),
+              cutAtTheLine(edge.at, wideSides[1], fold, keep),
+            ] as const,
+          }
+        : null;
     const atTheTip = stretch ? freeEdgeSeen(cells, { from: stretch.middle, out, grip: 0 }) : null;
-    if (!states || !lineWay || !stretch || !atTheTip) return edge;
+    if (!states || !lineWay || !stretch || !atTheTip) return { ...edge, ...(wide ? { wide } : {}) };
     const corner = atTheTip.corner?.seen ? atTheTip.corner.face : null;
     // Out from the middle of the fold to a tip; where it finds none, the corner that travels farthest.
     const walked =
@@ -1146,12 +1338,13 @@ function freeEdgesOf(
     const farthest = walked ? null : farthestTip(cells, { fold, keep, way: lineWay, stretch });
     const { face, at, from } = walked ?? farthest ?? {};
     const tip = face !== undefined && at ? tipGrip(states, { moving, side }, face, at) : null;
-    if (!tip || !at) return edge;
+    if (!tip || !at) return { ...edge, ...(wide ? { wide } : {}) };
     // A corner whose foot is past an end of the fold, or on one, has no U standing on it: only a loop over it.
     const sides = from ? cornerEdges(seenCells, at) : null;
     const landsOff = nearestStillPaper(states, fold, tip.image);
     return {
       ...edge,
+      ...(wide ? { wide } : {}),
       tip,
       ...(farthest ? { farthest: true as const } : {}),
       ...(sides && from ? { across: { from, sides } } : {}),
@@ -1162,6 +1355,36 @@ function freeEdgesOf(
   const back = seen('back');
   if (!front && !back) return null;
   return { ...(front ? { front } : {}), ...(back ? { back } : {}) };
+}
+
+/**
+ * Round 4 draft: a free edge with its stretch cut where it crosses the fold
+ * line, so that it runs only on the side `keep` of the line, where the paper
+ * moves: the cells it is read off straddle the line.
+ */
+function onTheMovingSide(
+  edge: SeenEdge,
+  fold: NonNullable<ReturnType<typeof lineThrough>>,
+  keep: number
+): SeenEdge {
+  const [a, b] = edge.ends;
+  return { ...edge, ends: [cutAtTheLine(b, a, fold, keep), cutAtTheLine(a, b, fold, keep)] };
+}
+
+/**
+ * The end `to` of a segment from `from`, on the side `keep` of the fold line,
+ * brought back to where the segment crosses the line where it runs past it.
+ */
+function cutAtTheLine(
+  from: Point,
+  to: Point,
+  fold: NonNullable<ReturnType<typeof lineThrough>>,
+  keep: number
+): Point {
+  const [start, end] = [keep * sideOf(fold, from), keep * sideOf(fold, to)];
+  if (end >= 0 || !(start > 0)) return to;
+  const t = start / (start - end);
+  return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
 }
 
 /**
