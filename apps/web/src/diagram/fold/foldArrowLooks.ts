@@ -199,14 +199,6 @@ export interface StepFoldArrow {
    * fits, and otherwise the loop is drawn.
    */
   across?: PictureTip;
-  /**
-   * Round 4 prototype, variant B: a mountain arrow from the corner that
-   * travels farthest, where the fold lands it on the paper that stays still
-   * or on its outline and no U stands on it: a plain arc, no curl, from the
-   * corner (set in, as a valley arc's tail along `tail`) to where it lands
-   * (set in), bowed off the paper.
-   */
-  cornerArc?: true;
 }
 
 /** A line the picture draws, in picture units, and whether it is an edge of the paper rather than a crease. */
@@ -1360,8 +1352,6 @@ interface Laid {
   onTip: PictureTip | null;
   /** For a tail at a corner, the paper that moves, which its loop keeps off. */
   flap: readonly (readonly PicturePoint[])[] | null;
-  /** Round 4 prototype, variant B: a plain arc from a corner, bowed off the paper rather than over it. */
-  offPaper: boolean;
 }
 
 /**
@@ -1519,10 +1509,9 @@ export function laidFoldArrows(
           : mark.kind === 'valley-arrow' && mayHook(mark, arrow, circles, picture)
             ? 'hook'
             : 'arc';
-    // A valley arrow that does not loop has its ends set in, before its side is chosen; so does a corner's arc.
-    const offPaper = look === 'arc' && arrow.cornerArc === true;
+    // A valley arrow that does not loop has its ends set in, before its side is chosen.
     const drawn =
-      look === 'arc' && (mark.kind === 'valley-arrow' || offPaper)
+      look === 'arc' && mark.kind === 'valley-arrow'
         ? setInEnds(mark, arrow.tail, circles, picture.onPaper)
         : mark;
     return [
@@ -1534,7 +1523,6 @@ export function laidFoldArrows(
         edge,
         onTip,
         flap: arrow.tail?.on === 'corner' ? arrow.tail.flap : null,
-        offPaper,
       },
     ];
   });
@@ -1599,7 +1587,6 @@ function chosenSides(
       arrow.mark.kind === 'valley-arrow' ||
       arrow.look === 'edge' ||
       arrow.look === 'tip' ||
-      arrow.offPaper ||
       turnOf[k]! >= 0 ||
       mirrors.some(([i, j]) => i === k || j === k)
   );
@@ -1624,19 +1611,16 @@ function chosenSides(
           )
         : arrow.look === 'edge'
           ? { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
-          : offPaperTerms(
-              arrow,
-              ownTerms(
-                {
-                  from: arrow.mark.from,
-                  to: arrow.mark.to,
-                  bend: arrow.mark.bend ?? ARROW_BEND,
-                  hook: arrow.look === 'hook',
-                  ...(arrow.flap ? { flap: arrow.flap } : {}),
-                },
-                side,
-                picture
-              )
+          : ownTerms(
+              {
+                from: arrow.mark.from,
+                to: arrow.mark.to,
+                bend: arrow.mark.bend ?? ARROW_BEND,
+                hook: arrow.look === 'hook',
+                ...(arrow.flap ? { flap: arrow.flap } : {}),
+              },
+              side,
+              picture
             )
     )
   );
@@ -1900,17 +1884,6 @@ const ALONG_ANGLE = (10 * Math.PI) / 180;
 const RAISED_BOWS = [0.18, 0.24, 0.3, 0.36] as const;
 /** A line this near parallel to a fold line, and this near it, lies along it: a crease the fold folds on. */
 const ALONG_THE_FOLD = { angle: (2 * Math.PI) / 180, distance: mm(0.2) } as const;
-
-/**
- * Variant B's corner arc is bowed off the paper: scored first, as a loop's
- * curl is (the page makes room for it wherever it reaches), where at most one
- * of its bow's four points lies over the paper; its `paper` term counts them
- * off it.
- */
-function offPaperTerms(arrow: Laid, terms: OwnTerms): OwnTerms {
-  if (!arrow.offPaper) return terms;
-  return { ...terms, loop: terms.paper <= 1 ? 1 : 0, paper: 4 - terms.paper };
-}
 
 /** A laid arrow's curve as drawn, tail first. */
 function drawnCurve(mark: KnownDiagramAnnotation, look: Laid['look'], side: Side): Polyline {

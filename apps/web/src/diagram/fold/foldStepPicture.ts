@@ -605,17 +605,6 @@ function pictureEdge(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): Pic
  */
 const CLEAR_OF_THE_PAPER = mmInPictureUnits(1);
 
-/**
- * Round 4 prototype: how a mountain arrow from the corner that travels
- * farthest is drawn where the fold lands that corner on the paper that stays
- * still, or on its outline, and no U stands on it — where round 3 drew the
- * loop that goes behind no paper. Variant A, `'edge-u'`: round 3b's edge U.
- * Variant B, `'arc'`: a plain arc from the corner, set in, to where it lands,
- * set in, bowed off the paper (`foldArrowLooks.ts`, `cornerArc`). A corner
- * that lands clear of that paper keeps its loop either way.
- */
-const CORNER_LANDING_ON_PAPER: 'edge-u' | 'arc' = 'edge-u';
-
 /** Whether the fold lands a free edge's tip clear of the paper that stays still ({@link CLEAR_OF_THE_PAPER}). */
 function landsClear(edge: FoldFreeEdge, toPicture: StepPlace['toPicture']): boolean {
   if (!edge.tip || !edge.landsOff) return false;
@@ -1154,13 +1143,10 @@ function actionMarks(
       !standsUp &&
       tipLoopInSight(toPicture(tipped.at), toPicture(tipped.image), onPaper);
     // Round 4 prototype: the loop only where the corner lands clear of the paper that stays still. Landing on that
-    // paper or its outline, variant A keeps round 3b's edge U and variant B draws a plain arc from the corner.
-    const landsClearOff = free !== undefined && landsClear(free, toPicture);
-    const loopsInSight = inSight && landsClearOff;
-    const cornerArc = inSight && !landsClearOff && CORNER_LANDING_ON_PAPER === 'arc';
-    const tip =
-      tipped && (!free?.farthest || standsUp || loopsInSight || cornerArc) ? tipped : null;
-    const across = tip && !loopsInSight && !cornerArc ? standing : null;
+    // paper or its outline, it keeps round 3b's edge U.
+    const loopsInSight = inSight && free !== undefined && landsClear(free, toPicture);
+    const tip = tipped && (!free?.farthest || standsUp || loopsInSight) ? tipped : null;
+    const across = tip && !loopsInSight ? standing : null;
     const grip = corner?.grip ?? tip ?? held;
     // A tuck's pocket as the side the picture shows sees it, which its arrow is dotted over (`foldArrowLooks.ts`).
     const pocket = picturePocket(
@@ -1215,30 +1201,15 @@ function actionMarks(
       : tail?.inward
         ? pictureWay(at, tail.inward, toPicture)
         : null;
-    // Round 4 prototype, variant B: the corner's arc is set in along the middle of the corner of the paper that moves.
-    const cornerFlap = cornerArc
-      ? action.movingPaper?.[seen]?.map((ring) => ring.map(toPicture))
-      : undefined;
     arrows.push({
       index: marks.length - 1,
       ...(action.bareSheetFold || action.squash || sharesTip ? { plain: true as const } : {}),
-      ...(cornerArc
-        ? {
-            cornerArc: true as const,
-            ...(cornerFlap ? { tail: { on: 'corner' as const, flap: cornerFlap } } : {}),
-          }
-        : tip
-          ? { tip: true as const, ...(across ? { across } : {}) }
-          : edge
-            ? { edge }
-            : {}),
-      ...(cornerArc
-        ? {}
-        : (tucked ? tucked.on === 'corner' : corner) && flap
-          ? { tail: { on: 'corner' as const, flap } }
-          : tucked || tail?.onEdge
-            ? { tail: { on: 'edge' as const, ...(inward ? { inward } : {}) } }
-            : {}),
+      ...(tip ? { tip: true as const, ...(across ? { across } : {}) } : edge ? { edge } : {}),
+      ...((tucked ? tucked.on === 'corner' : corner) && flap
+        ? { tail: { on: 'corner' as const, flap } }
+        : tucked || tail?.onEdge
+          ? { tail: { on: 'edge' as const, ...(inward ? { inward } : {}) } }
+          : {}),
       ...(paper && action.line
         ? {
             fold: {
