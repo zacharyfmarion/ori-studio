@@ -418,7 +418,8 @@ The round sections after this one keep how each rule was built.
     than it needs runs on as far as they go: kissing-lips 16's mirrored pair
     now shows two whole cycles. A line whose arrow is left out runs on as any
     line: giraffe 25's runs on equally past both ends.
-  - Strict sides and arrows that give way (round 7; built).
+  - Strict sides and arrows that give way (round 7; built, but two of its
+    three named steps are not as asked).
     - Leviathan 20: "the crease line isn't long enough for me to tell
       whether its mountain or valley - it should be extended like in round 5
       , but for bto hthe top and bottom crease". Each line's own U's head
@@ -437,11 +438,20 @@ The round sections after this one keep how each rule was built.
       head in the way gives way: the heads keep off the stretch a short
       line needs, as off any line. A U's head, which no rule moves, is
       passed beside, as round 5 passed leviathan 20's, never crossed.
-    - Built so: leviathan 20's two lines run on past both ends, beside
-      their U's heads; celebration-crane 39's runs on only up and left, onto
-      blank page; traditional-frog 33's lines run on equally at both ends.
-      A head keeps off the stretch only on the paper it lands on: where
-      clearing a stretch would take it off that paper, it stays.
+    - Built so: celebration-crane 39's line runs on only up and left, onto
+      blank page, the 0.5 mm it lacks; its arrow's head moved 2.2 mm out of
+      the way. A head keeps off the stretch only on the paper it lands on:
+      where clearing a stretch would take it off that paper, it stays.
+    - Not as asked, as the lines branch drew them and the merge keeps them:
+      leviathan 20's bottom line runs on 5.8 mm past its end on blank page,
+      beside its U's head, but the top line does not run on at all. By the
+      marks, the top U's head lies about 0.25 mm from the top line's path
+      (the bottom one 0.47 mm), inside the 0.4 mm the drawing keeps from a
+      head, so the run stops short of it, and nothing moves a U's head.
+      Traditional-frog 33's lines no longer hand one end's share to the
+      other (6.0 mm past one end before), but they still run on unequally:
+      0.1 mm past the end by the arm's head, which did not give way, and
+      2.4 mm past the other.
   - An end is open only if the page stays blank (round 7; built).
     Whether an end opens onto blank page was read 0.5 mm past it, so
     styracosaurus 30's 2 mm gap counted, and its run-on crossed the gap onto
@@ -1619,7 +1629,8 @@ picture of 5-petal-lily 3 whose tail starts inside the paper:
 > 5-Petal Lily · step 44 - that loop looks pretty good
 
 "Dragon v2" is dragon-advanced, "Frog" traditional-frog. Each note became a
-rule in "The rules, every round", marked "round 7; to build":
+rule in "The rules, every round", marked "round 7; to build" (now "built" or
+"not built"; see "Round 7 as built"):
 
 - Inside reverse folds: the tail on the edge that swings ("Reverse folds").
 - Sparrow 14, dragon-advanced 24, ghost 12: no arrow laid again, and a
@@ -1753,11 +1764,36 @@ Counts over the 112 designs (2196 steps), against round 6b:
   as round 6b.
 - Drawings: 621 steps change, 376 of them with round 6b's marks: the new
   loop on every looped fold-and-unfold arrow, dash, dot, dash, and pages
-  scaled to their farthest-reaching mark.
+  scaled to their farthest-reaching mark. 81 of the 325 whose marks change
+  draw byte for byte as round 6b: only the room a short line may run on
+  into changed, and their drawings do not need it.
+- By step kind, steps whose marks change and then steps drawn otherwise
+  with the same marks: inside reverse folds 69 and 14 of 116, precreases
+  118 and 97 of 543, valley folds 64 and 179 of 995, mountain folds 18 and
+  17 of 125, squashes 18 and 6 of 88, swivels 14 and 10 of 49, collapses 8
+  and 10 of 50, unfolds 2 and 18 of 102, outside reverse folds 2 and 1 of
+  18 (two run-ons and one page's scale; every outside reverse fold's arrow
+  keeps round 6b's marks, its tail included).
 - Arrows: 47 that round 6b drew are left out (45 by the cut, in 38 steps;
   manta-ray 25's pair by the segment rule); 2 are new (angel 3 and lucky-cat
   9's second arrows): 2580 fold arrows in all.
 - Not built: fox 6 and skull-advanced 35 at the frame, and vase 2's return.
+
+Open, for the round-7 page:
+
+- Elephant 11: the arrow now starts on the flap's tip, but its head stays
+  on the end of the mountain line, where it was laid, so the arrow is short
+  and crowded; the reverse branch alone had moved the head 3.5 mm out onto
+  blank page. Traditional-frog 29's heads likewise stay on the legs'
+  edges; round 5 drew them beside the legs.
+- Hummingbird 22: its arrow from the tip is under the cut, so room before
+  removal draws a 26 mm arc from the body's right edge, not from a tip.
+- Fan 2 keeps 6 of its 8 arrows ("in all 8 places"); leviathan 25 keeps 1
+  of 2; manta-ray 25 now draws its two dashed lines with no arrow.
+- Lucky-cat 9 draws two circled pairs and two short arrows where round 6b
+  drew one long arrow from the top corner.
+- Leviathan 20's top line and traditional-frog 33's lines are not yet as
+  asked (see "Strict sides and arrows that give way").
 
 ## Affected Areas
 
@@ -1856,7 +1892,7 @@ Round 7:
 
 - [x] Inside reverse folds start on the tip of the flap that swings; a reverse fold keeps its own bend (`claude/arrow-r7-reverse`)
 - [x] No arrow laid again; the small-arrow cut at about 1.75 × the head, measured as drawn (`claude/arrow-r7-small`)
-- [x] Run-ons: strict sides, equal ends, heads give way, open ends read along the stretch, dash-dot-dash (`claude/arrow-r7-lines`)
+- [x] Run-ons: strict sides, equal ends, heads give way, open ends read along the stretch, dash-dot-dash (`claude/arrow-r7-lines`; leviathan 20's top line and traditional-frog 33's equal ends not as asked)
 - [x] The fold-and-unfold loop as the valley hook, fitted to the reference; the return refit; vase 2 (`claude/arrow-r7-loop`; rule 12's tight return is built but does not take vase 2, which draws as round 6b)
 - [x] Layer edges in the crossing test; heads stay on their paper; wallet 5; fox 6 and skull-advanced 35 (`claude/arrow-r7-heads`; fox 6 and skull-advanced 35 not built, both draw as round 6b)
 - [x] Segment precreases high on the flap; the nearest corner that crosses; angel 3's circles (`claude/arrow-r7-place`)
