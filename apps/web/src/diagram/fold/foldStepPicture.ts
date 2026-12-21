@@ -46,6 +46,7 @@ import {
   type SheetThumbnail,
 } from '../../cp-workspace/sheets/sheetThumbnail';
 import { withCarriedAnnotations } from '../annotate/annotationCarry';
+import { arrowPolyline } from '../annotate/annotationHit';
 import {
   arrowApex,
   bendAwayFrom,
@@ -461,13 +462,15 @@ export function foldStepMarks(
   // One ear's arrows start where its incircle touches its legs; two or more ears' at their legs' middles.
   const ears = actions.filter((action) => action.earGrips).length;
   const shared = sharedCorners(actions, place);
+  const leftOutIfShort: number[] = [];
   for (const action of actions) {
     const own = actionMarks(action, place, newId, ears, shared);
     arrows.push(...own.arrows.map((arrow) => ({ ...arrow, index: arrow.index + marks.length })));
+    leftOutIfShort.push(...own.leftOutIfShort.map((index) => index + marks.length));
     marks.push(...own.marks);
   }
   const turned = completedTurns(marks, arrows);
-  const laid = laidFoldArrows(turned.marks, turned.arrows, {
+  const looks = {
     frame,
     onPaper: place.onPaper,
     front: !place.back,
@@ -475,7 +478,18 @@ export function foldStepMarks(
       (sum, { polygon }) => sum + polygonArea(polygon.map(toPicture).map(([x, y]) => ({ x, y }))),
       0
     ),
-  });
+  };
+  const firstLaid = laidFoldArrows(turned.marks, turned.arrows, looks);
+  // Prototype (round 5): an arrow whose whole path, as laid, is drawn shorter than 1.5 of its head is left out, its
+  // line saying the fold alone; the step's other arrows are then laid again without it.
+  const short = new Set(
+    leftOutIfShort.filter((index) => {
+      const each = firstLaid[index];
+      return each !== undefined && drawnPathLength(each) < SHORTEST_ARROW_PATH;
+    })
+  );
+  const kept = short.size > 0 ? withoutMarks(turned.marks, turned.arrows, short) : null;
+  const laid = kept ? laidFoldArrows(kept.marks, kept.arrows, looks) : firstLaid;
   // A fold line too short to read at the smallest print runs on past an end into open page (round 4 prototype).
   const runOn = linesRunOn(laid, { frame, onPaper: place.onPaper });
   // As the file holds them, every one Fold's own.
@@ -961,57 +975,53 @@ export function offTheTurn(
 }
 
 /**
- * The share of the 50 mm frame a picture is taken to print at when a fold's
- * travel is measured against {@link TINY_TRAVEL}: 1, the frame the canvas and
- * a step file draw it at, or `SMALLEST_PRINTED_PICTURE`, a third of it.
- * Prototype (round 4, tiny folds).
+ * Prototype (round 5, small arrows), the owner: "its basically just if the
+ * length of the whole path of the arrow is smaller than 1.5x of the arrow
+ * head". How long, in picture units, a fold arrow's path must be as drawn for
+ * it to be drawn at all: 1.5 of its head, which prints 2.81 mm long at any
+ * size (`DIAGRAM_ARROWHEAD_INK`, `constantHead`) — 4.22 mm — both at the
+ * 50 mm frame the canvas and a step file draw the picture at.
  */
-const TRAVEL_PRINTED_AT: number = 1;
+const SHORTEST_ARROW_PATH = mmInPictureUnits(
+  1.5 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM
+);
 
 /**
- * Prototype (round 4, tiny folds), the owner on a fold of a tiny point: "if
- * the distance that the paper would move is smaller than maybe 1.5x the
- * length of the arrowhead, the arrow should be ommitted altogether". How far,
- * in picture units, the paper a fold moves must travel for its arrow to be
- * drawn: 1.5 of a fold arrow's head, which prints 2.8 mm long at any size
- * (`DIAGRAM_ARROWHEAD_INK`, `constantHead`) — 4.2 mm — on the picture as it
- * prints at {@link TRAVEL_PRINTED_AT} of the frame.
+ * How long a fold arrow's path is as drawn at the 50 mm frame, in picture
+ * units: its whole curve, tail to head ({@link arrowPolyline}) — an arc's
+ * length, a valley loop's, a tip loop's or a U's with its curl — and a
+ * fold-and-unfold arrow's one way, its return not added.
  */
-const TINY_TRAVEL =
-  mmInPictureUnits(1.5 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM) / TRAVEL_PRINTED_AT;
-
-/**
- * How far, in picture units, an arrow's paper travels: the farthest the fold
- * carries any of the paper it moves (`FoldStepAction.travel`), and at least
- * as far as the arrow's own ends — the engine's grip's and the one drawn —
- * lie apart, each a point the fold carries.
- */
-function arrowTravel(
-  action: FoldStepAction,
-  held: { at: Point; image: Point },
-  drawn: { from: PicturePoint; to: PicturePoint },
-  toPicture: StepPlace['toPicture']
-): number {
-  const far = action.travel
-    ? distance(toPicture(action.travel.at), toPicture(action.travel.image))
-    : 0;
-  return Math.max(
-    far,
-    distance(toPicture(held.at), toPicture(held.image)),
-    distance(drawn.from, drawn.to)
-  );
+function drawnPathLength(mark: KnownDiagramAnnotation): number {
+  const points = arrowPolyline(mark);
+  let length = 0;
+  for (let k = 1; k < points.length; k += 1) length += distance(points[k - 1]!, points[k]!);
+  return length;
 }
 
 /**
- * Prototype measurement hook: where a page has set `__r4TinyTravel` to an
- * array, each fold arrow's travel is pushed onto it with the Fold step it is
- * drawn for (`__r4Step`, set around the capture), so a corpus run can list
- * them. Nothing happens anywhere else.
+ * Prototype (round 5): the step's marks and arrows with the marks at
+ * `leftOut` taken away, and every arrow that stays pointing at its mark where
+ * it now is.
  */
-function recordTravel(record: Record<string, unknown>): void {
-  const page = globalThis as { __r4TinyTravel?: unknown[]; __r4Step?: string };
-  if (!Array.isArray(page.__r4TinyTravel) || page.__r4Step === undefined) return;
-  page.__r4TinyTravel.push({ step: page.__r4Step, ...record });
+function withoutMarks(
+  marks: readonly KnownDiagramAnnotation[],
+  arrows: readonly PlacedArrow[],
+  leftOut: ReadonlySet<number>
+): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[] } {
+  const moved = new Map<number, number>();
+  const kept = marks.filter((_, k) => {
+    if (leftOut.has(k)) return false;
+    moved.set(k, moved.size);
+    return true;
+  });
+  return {
+    marks: kept,
+    arrows: arrows.flatMap((arrow) => {
+      const index = moved.get(arrow.index);
+      return index === undefined ? [] : [{ ...arrow, index }];
+    }),
+  };
 }
 
 /**
@@ -1045,7 +1055,7 @@ function actionMarks(
   newId: DiagramIdFactory,
   ears: number,
   shared: SharedCorners
-): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[] } {
+): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[]; leftOutIfShort: number[] } {
   const { frame, toPicture, onPaper, back } = place;
   // As the viewer sees it, from the side the picture shows.
   const kind = arrowKind(action, back);
@@ -1053,6 +1063,9 @@ function actionMarks(
     createAnnotation(markKind, toPicture(from), toPicture(to), frame, newId);
   const marks: KnownDiagramAnnotation[] = [];
   const arrows: PlacedArrow[] = [];
+  // Prototype (round 5): the fold arrows left out where their path is drawn too short, as `foldStepMarks` measures
+  // them once laid — only a fold whose valley or mountain line the viewer sees, so no fold is left unmarked.
+  const leftOutIfShort: number[] = [];
   // A sink's pushed-in paper, as the side the picture shows sees it.
   for (const ring of (back ? action.sunk?.back : action.sunk?.front) ?? []) {
     const shade = shadeOn(ring.map(toPicture), newId);
@@ -1143,19 +1156,6 @@ function actionMarks(
     const drawn = tucked
       ? createAnnotation(kind, tucked.at, tucked.image, frame, newId)
       : mark(kind, at, image);
-    // Prototype (round 4): a fold whose paper hardly moves has no arrow, its line saying the fold alone. One whose
-    // line the viewer does not see keeps its arrow, so the fold is not left unmarked.
-    const travel = arrowTravel(action, held, drawn, toPicture);
-    const tiny = travel < TINY_TRAVEL && lines.length > 0;
-    recordTravel({
-      kind,
-      travelMm: travel / mmInPictureUnits(1),
-      lines: lines.length,
-      leftOut: tiny,
-      tail: drawn.from,
-      head: drawn.to,
-    });
-    if (tiny) continue;
     // The paired Axiom 6 arrows, and a rabbit ear's two, bow apart so each can be followed on its own.
     const other = grips[1 - index];
     const arrow = other
@@ -1170,6 +1170,8 @@ function actionMarks(
         : {}),
       ...(pocket && into !== 'stub' ? { pocket } : {}),
     });
+    if (marks.some((each) => each.kind === 'valley-line' || each.kind === 'mountain-line'))
+      leftOutIfShort.push(marks.length - 1);
     // A precrease's arrow comes back, drawn as it always was; a fold's is laid with the step's others.
     if (kind === 'fold-unfold-arrow') continue;
     const edge = !tip && free ? pictureEdge(free, toPicture) : null;
@@ -1229,7 +1231,7 @@ function actionMarks(
       ...(kinks > 1 ? { kinks } : {}),
     });
   }
-  return { marks, arrows };
+  return { marks, arrows, leftOutIfShort };
 }
 
 /**

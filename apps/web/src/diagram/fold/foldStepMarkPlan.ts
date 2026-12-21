@@ -211,13 +211,6 @@ export interface FoldStepAction extends FoldActionGeometry {
    * side that sees none of it is left out.
    */
   tuckFlap?: { front?: FoldTuckFlap; back?: FoldTuckFlap };
-  /**
-   * Prototype (round 4, tiny folds): the point of the paper the fold moves
-   * that travels farthest, and its mirror image in the fold line — how far
-   * the paper moves ({@link farthestTravel}). The picture leaves out an arrow
-   * whose paper moves less than 1.5 arrowheads (`foldStepPicture.ts`).
-   */
-  travel?: { at: Point; image: Point };
 }
 
 /**
@@ -581,47 +574,11 @@ export function foldStepAction(
     const { push: _saidByTheArrow, ...rest } = placed;
     placed = rest;
   }
-  const laid = withArrowTails(
+  return withArrowTails(
     withArrowFacts(placed, op, frame, parent, context.child ?? null),
     op,
     context
   );
-  const travel = farthestTravel(laid, parent);
-  return travel ? { ...laid, travel } : laid;
-}
-
-/**
- * Prototype (round 4, tiny folds): the point of the paper a fold moves that
- * the fold carries farthest, and where it puts it, its mirror image in the
- * fold line — so the paper moves twice that point's distance from the line.
- * The paper that moves is every cell of `scene`, the state the step folds
- * from, that holds a face the step moves, seen or hidden, cut at the line on
- * the side the grip is on. Null without a line, a grip on one side of it, or
- * any such paper: a rabbit ear's arrows, whose pieces turn about their own
- * folds, keep only their own lengths.
- */
-function farthestTravel(action: FoldStepAction, scene: FoldScene): FoldStepAction['travel'] | null {
-  const grip = action.grip ?? action.secondGrip;
-  const fold = action.line ? lineThrough(action.line[0], action.line[1]) : null;
-  if (!fold || !grip) return null;
-  const keep = Math.sign(sideOf(fold, grip.at));
-  if (keep === 0) return null;
-  const moving = new Set(action.moving);
-  let farthest: { at: Point; far: number } | null = null;
-  for (const { polygon, faces_top_to_bottom: stack } of scene.subfaces) {
-    const moves = stack.some((face) => {
-      const id = scene.lineage[face]?.id;
-      return id !== undefined && moving.has(id);
-    });
-    if (!moves) continue;
-    for (const at of clipConvex(polygon, fold, keep > 0 ? 1 : -1)) {
-      const far = keep * sideOf(fold, at);
-      if (!farthest || far > farthest.far) farthest = { at, far };
-    }
-  }
-  return farthest && farthest.far > EPSILON
-    ? { at: farthest.at, image: reflect(fold, farthest.at) }
-    : null;
 }
 
 /**

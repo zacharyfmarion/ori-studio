@@ -21,7 +21,10 @@
  * end inside the paper, where it would draw a fold on paper that does not
  * fold — and whose run keeps clear of the step's other marks and of the step
  * number's and the caption's room (`clearOf`). Of two such ends, the one whose
- * run keeps farther from the other marks. Neither: the line stays as it is.
+ * run keeps farther from the other marks. Neither (round 5): the end whose run
+ * over the paper beyond keeps clear of the other marks and farthest from them,
+ * so the line still shows whether it is a mountain or a valley; neither of
+ * those either, the line stays as it is.
  *
  * Pure: no React, no store, no engine.
  */
@@ -147,15 +150,25 @@ export function linesRunOn(
       return obstacle ? [obstacle] : [];
     });
     let best: { end: DiagramLineRunOn; room: number } | null = null;
+    // Round 5 prototype: where neither end has open page beyond it clear of the marks, the line still has to show
+    // whether it is a mountain or a valley, so it runs on over the paper beyond the end with the most room — ties to
+    // the run with more of it off the paper.
+    let overPaper: { end: DiagramLineRunOn; room: number; off: number } | null = null;
     for (const end of ['to', 'from'] as const) {
       const [tail, head] = end === 'to' ? [mark.from, mark.to] : [mark.to, mark.from];
       const u: PicturePoint = [(head[0] - tail[0]) / length, (head[1] - tail[1]) / length];
-      if (!overOpenPage(head, u, need, picture.onPaper)) continue;
       const run = Array.from({ length: 9 }, (_, k) => along(head, u, (need * k) / 8));
       if (!clearOf(run, [head], picture.frame, others)) continue;
       const room = nearest(run, others);
-      if (!best || room > best.room) best = { end, room };
+      if (overOpenPage(head, u, need, picture.onPaper)) {
+        if (!best || room > best.room) best = { end, room };
+        continue;
+      }
+      const off = run.filter((point) => !picture.onPaper(point)).length;
+      if (!overPaper || room > overPaper.room || (room === overPaper.room && off > overPaper.off))
+        overPaper = { end, room, off };
     }
-    return best ? { ...mark, runsOn: best.end } : mark;
+    const chosen = best ?? overPaper;
+    return chosen ? { ...mark, runsOn: chosen.end } : mark;
   });
 }
