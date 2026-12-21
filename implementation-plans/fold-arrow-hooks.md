@@ -40,6 +40,8 @@ review. Sizes are at the canvas's 50 mm frame. Status:
   `claude/arrow-r4-*` and `claude/arrow-r5-*` branches, reviewed) and the
   rules the round-5 review asked for were merged here in round 6.
 - **open**: a call still to make. Each says what the build draws there now.
+- **to build**: agreed in review, or a pick of mine on the review page that
+  he did not object to; being built in the round named.
 
 The round sections after this one keep how each rule was built.
 
@@ -85,6 +87,10 @@ The round sections after this one keep how each rule was built.
   turned copies bow one way round, as a pinwheel, and two mirrored pairs make
   one turn. Fortune-teller 2 disliked mirroring "on some arbitrary axis".
   Also lazy-susan 4, rose 5 and rose 8.
+  - Heads aimed where the corners land (round 7; to build). Wallet 5's four
+    loops keep their turn, but each head points at where its corner lands
+    and stops short of the lines there, as round 5 drew them; round 6 left
+    each head 2 mm to the side (round-6 page, my plan, not objected to).
 - **Rabbit ears: two arrows, one per piece that turns, hooked** (round 1;
   built). Review: "i prefer the one on the right". That is four hooks, each
   loop outside its own edge, even on a bare sheet.
@@ -95,6 +101,11 @@ The round sections after this one keep how each rule was built.
 - **Points a fold brings together are circled, one arrow per pair**
   (round 3; built): angel 3, "showing the circles and the two arrows, one per
   circle".
+  - Lines set by hand (round 7; to build). Angel 3's line was set by hand,
+    not found by its points, so it still draws one loop and no circles. The
+    points are found for a hand-set line too, where the fold brings a corner
+    onto a crease's end or a crossing (round-6 page, my pick, not objected
+    to).
 
 **Keeping arrows readable**
 
@@ -106,8 +117,10 @@ The round sections after this one keep how each rule was built.
   edge.
   - Waterbomb 5: "the bottom edge of both arrows sits right on the edge, it
     should be offset so its not touching".
-  - It covers reverse-fold arcs too. 5-petal-lily 3: "the arrow edge should
-    be offset off the corner".
+  - It covered reverse-fold arcs too, after 5-petal-lily 3 (round 5): "the
+    arrow edge should be offset off the corner". Round 7 takes a reverse
+    fold's tail out of it; only its head stays off the corner it lands on
+    (see "Reverse folds: the tail on the edge that swings").
   - Loops, U's and circled points still start on their edge or point by
     design.
 - **Tails off lines** (round 6b; built). A plain arc's tail within 1.5 mm of
@@ -129,14 +142,23 @@ The round sections after this one keep how each rule was built.
     allows (rules 11 and 12), judged on the arrow as every other rule has
     moved it. Now off their lines: sparrow 8, giraffe 10, panda 1 and 2,
     5-petal-lily 3, lazy-susan 10 and 11, rose 5, sitting crane 2.
+  - A head is never moved off the paper it lands on (round 7; to build).
+    If nothing on that paper clears it, it stays where it was. Leviathan
+    17's head moved 4 mm, off the model, and no longer showed where it
+    lands; review of that plan: "worse agree".
+  - Heads that touch at the frame (round 7; to build). Fox 6's outer barb
+    meets the flap's right edge and its arc's bow runs along that edge;
+    skull-advanced 35's return head crosses the flap's right edge. Both are
+    fixed at the 50 mm frame; checking each step at its own print size
+    waits (round-6 page, my pick, not objected to).
+  - Seen and left (round 7): tulip 18, "eh looks fine to me", and skull 1,
+    "looks fine". Tulip 18's plan to draw its pair as published is dropped.
   - Open: sitting crane 7's return heads are clear at the frame but 0.34 mm
     from the edge at its 29.6 mm print; celebration-crane 18's head left the
-    mountain line but touches the thin crease beside it; vase 2 is
-    unchanged; fox 6 and skull-advanced 35 read worse at their own small
-    prints (21 and 23 mm). Where the bow cap returns an arc to an arc's own
-    bow inside the model (bird 18 and 19, crow 16, lion 13, sitting crane 14,
-    shark 13, traditional-frog 29), its head lands in a narrow tip no move
-    clears, and stays there.
+    mountain line but touches the thin crease beside it. Where the bow cap
+    returns an arc to an arc's own bow inside the model (bird 18 and 19,
+    crow 16, lion 13, sitting crane 14, shark 13, traditional-frog 29), its
+    head lands in a narrow tip no move clears, and stays there.
 - **An arrow never lies along a line already drawn** (rounds 4–6; built).
   - An arc whose two ends lie within 1.5 mm of one crease or edge, running
     within 10° of it, slides 1.5 mm off that line, toward the side it bows to.
@@ -172,11 +194,21 @@ The round sections after this one keep how each rule was built.
     the whole path of the arrow is smaller than 1.5x of the arrow head".
   - Placement comes first (see "Room before removal"). Mirror-image arrows
     are therefore kept or left out together.
-  - Set-ins never drop an arrow (round 6b; built). An arrow its set-in would
-    take under 4.22 mm is laid again with its tail set in only as deep as
-    keeps it 4.22 mm, and is then kept off the lines: sparrow 14 is drawn.
-    Not a fold small where the engine grips it: chicken 16, giraffe 25 and
-    squirrel 22 are still left out, as round 5's test left them.
+  - Set-ins never drop an arrow (round 6b; withdrawn in round 7). An arrow
+    its set-in would take under 4.22 mm was laid again with its tail set in
+    only as deep as keeps it 4.22 mm. That drew arrows that are nearly all
+    head: sparrow 14, dragon-advanced 24, ghost 12, santa 7, snake 19 and
+    panda 10. Chicken 16, giraffe 25 and squirrel 22 stayed out.
+  - A slightly higher cut, measured as drawn (round 7; to build). Sparrow 14
+    (4.3 mm before its set-in): "hmm yeah arrow should be hidden, maybe
+    slighly more than 1.5x?". Dragon v2 (dragon-advanced) 24: "arrow should
+    be hidden here". Ghost 12: "arrrow should be hidden here". No arrow is
+    laid again; an arrow whose drawn path, after every move, is under the
+    cut is left out. The cut is 1.75 × the head (4.92 mm) unless the
+    corpus's lengths show a clearer break. The same rule decides the arrows
+    that are nearly all head, gained and lost alike (santa 7, snake 19,
+    panda 10, heart-envelope 19); each one it newly hides is shown for
+    review.
 
 **Valley arrows**
 
@@ -237,6 +269,28 @@ The round sections after this one keep how each rule was built.
     start of the shaft".
   - Sitting crane 8 (round 4): "id expect a loop and folded and unfold from
     the top for this step".
+  - The loop drawn after the reference pictures (round 7; to build). Round
+    6 draws the outgoing stroke as the mountain tip loop: a 4.4 mm round
+    cap, then a nearly straight body, with a long return ending well past
+    the tip. Sitting crane 8: "the path looks bad, like the loop is not nice
+    looking, can you please go back and look at the references [...] and
+    make the loop look more like that. If an extra control point is
+    necessary that is okay but ideally we could do it with as few as
+    possible". 5-petal-lily 44, a valley hook: "that loop looks pretty
+    good".
+  - The reference's 36 looped fold-and-unfold arrows (medians): a small
+    narrow loop, 3.35 mm along its stroke, turning 133°, that crosses back
+    over its own start beside the tail; a gentle bow, 0.19 of the chord at
+    0.23 of the way, to a sharp V; the return on the outer side, bowed 0.11
+    at its middle, its head 5.6 mm beside the tail and 1.8 mm past it. The
+    valley hook's own medians are close (3.7 mm, 136°, 0.25 at 0.16).
+  - To build: the outgoing stroke as the valley hook's one cubic, fitted to
+    those medians, and the return refit to them. The mountain tip loop keeps
+    its shape.
+  - Vase 2's return (round 7; to build). Its return runs 1–2 mm outside the
+    left edge for about 25 mm; a return that would run along an edge is
+    drawn tighter, keeping the agreed placement (round-6 page, my pick, not
+    objected to).
 - **A there-and-back arrow turns short of the line it lands on** (round 5;
   built), unless a circle marks that exact point. Sitting crane 7: "the turn
   of the there and back arrow should be offset from the edge (unless its
@@ -250,6 +304,23 @@ The round sections after this one keep how each rule was built.
 - **From the tip, round the outside of the model** (round 4; built, agreed).
   Sparrow 17: "shown from the point at the top right and the arrow sweeping
   down the right side outside of the model". Also crocodile 22 and duck 6.
+- **The tail on the edge that swings** (round 7; to build). Round 6 set a
+  reverse fold's tail in 3 mm and on until clear of edges, so 5-petal-lily
+  3's tail sits 5 mm inside the right corner and duck 10's 2.5 mm below the
+  neck's tip. Review: "for inside reverse folds, i dont think we want the
+  start of the shaft to be inside the paper, because it makes it look like
+  a valley fold. we want it on the edge (like the edge on the side that is
+  swinging). Duck · step 10 is a good example of where the old one had the
+  right path starting from the corner, but it should be a valley
+  arrowhead".
+  - An inside reverse fold's arrow starts on the flap that swings, at its
+    tip, as round 5 drew duck 10, never set in. Its head keeps round 6's
+    offset off the corner it lands on, and the valley head.
+  - Also traditional-frog 33 (each arm's tail, set in 2 mm, left a stub),
+    celebration-crane 39, sparrow 17, crocodile 22, duck 6, pig 35 and
+    crow 18.
+  - Outside reverse folds were not named: the build lists the ones whose
+    tails sit inside the paper, for review, and leaves them.
 - **The usual bend, a little more to clear the model** (rounds 4–6; built).
   - Never bend an arc a lot to keep it off the model; overlap is fine.
     Waterbomb 4: "its okay if it overlaps".
@@ -264,6 +335,15 @@ The round sections after this one keep how each rule was built.
     failing both it keeps its bow over the edge. Bat 4 and sunglasses 1 drop
     from 0.36 to 0.134, dog 3 from 0.30 to 0.174, angel 6 from 0.24 to
     0.134.
+  - The crossing test counts layer edges (round 7; to build). Rhinoceros
+    16's arc was raised to 0.25 and runs out over the small diamond's corner
+    and along its edge, because the test counted only the paper's outline.
+    Review of that plan: "agree worse for right reason".
+  - A reverse fold keeps its own bend (round 7; to build). Traditional-frog
+    29's leg arrows lost the 0.24 bow that swung them round the thin legs:
+    the edge rule for plain arcs refused it. A reverse fold's arrow keeps
+    its own bend rule, up to 0.25 to clear the model (round-6 page, my plan,
+    not objected to).
 - **No arrow where it lies wholly on the model** (round 4; built). Lion 7:
   "if the entirety of the arrow is inside of the model (like the flap would
   be entirely encased as it is inside reversing), then lets just omit the
@@ -304,6 +384,36 @@ The round sections after this one keep how each rule was built.
     than it needs runs on as far as they go: kissing-lips 16's mirrored pair
     now shows two whole cycles. A line whose arrow is left out runs on as any
     line: giraffe 25's runs on equally past both ends.
+  - Strict sides and arrows that give way (round 7; to build).
+    - Leviathan 20: "the crease line isn't long enough for me to tell
+      whether its mountain or valley - it should be extended like in round 5
+      , but for bto hthe top and bottom crease". Each line's own U's head
+      sits just past its end on blank page, and the run keeps 1.5 mm from
+      every head, so round 6 runs each 1.3 mm onto the model instead.
+    - Celebration crane 39: "the line extenion is on the wrong side - it
+      should be extended up and left because there is no model behind that
+      part". Its arrow sits at the end on blank page, so the end on the
+      model took the rest.
+    - Frog (traditional-frog) 33: "both sides on the mountain line should be
+      equally extended". Both ends open alike, but its arrow's head cut one
+      end short and the other took the rest.
+    - The rule: where one end opens onto blank page, the line runs on past
+      that end only, never onto the model; where both ends are alike, it
+      runs on equally past both. No end hands its share to the other. A
+      head in the way gives way: the heads keep off the stretch a short
+      line needs, as off any line. A U's head, which no rule moves, is
+      passed beside, as round 5 passed leviathan 20's, never crossed.
+  - An end is open only if the page stays blank (round 7; to build).
+    Whether an end opens onto blank page was read 0.5 mm past it, so
+    styracosaurus 30's 2 mm gap counted, and its run-on crossed the gap onto
+    the model. An end is open only where the page is blank all along the
+    stretch the line would run on past it (round-6 page, my pick; built
+    without a new file field).
+  - Dash, dot, dash (round 7; to build). Kissing-lips 16's two lines and
+    crow 23's, run on to two cycles, put their dots exactly on their own
+    ends, under the edges, so they read as valley lines. Where a dot would
+    land on an end, the pattern is centred on a dot instead: dash, dot,
+    dash, 5.6 mm long (round-6 page, my pick, not objected to).
 - **A precreased segment's line is dotted across the rest of the sheet**
   (round 4; built, agreed). Panda 2: "if its a segment that is
   precreased, the rest of the line as it crosses the sheet should be dotted".
@@ -311,6 +421,17 @@ The round sections after this one keep how each rule was built.
     that creases a fifth of its line or more creases a segment, and its arrow
     crosses the line within that segment, on the side whose drawn path does:
     panda 2's arrow bows up across the creased upper half.
+  - High on the flap (round 7; to build). Giraffe 10 and 12 crease a
+    segment, yet each arrow still runs from the bottom tip, off the creased
+    part: giraffe 11's review asks for it "higher up". Their arrows cross
+    the creased segment high on the flap, as giraffe 10's published picture
+    does (round-6 page, my plan, not objected to).
+  - The nearest corner that crosses (round 7; to build). Dragon-advanced 7
+    starts from the bottom corners, so it draws two 33 mm arrows whose
+    returns lie almost on top of each other. Its arrows start from the
+    nearest corner whose way crosses the segment, small near the crease, as
+    published; panda 2 keeps its agreed arrow (round-6 page, my pick, not
+    objected to).
 
 **Behind and dotted**
 
@@ -1407,6 +1528,78 @@ this one holds. Sizes are at the 50 mm frame.
   - Arrows that are nearly all head are both gained (santa 7, snake 19,
     panda 10) and lost (heart-envelope 19): one rule should decide.
 
+### Round 7: what the round-6 pictures showed
+
+The round-6 page (139 rows: his round-6 notes, what changed, and my picks
+on the calls) went to review on 2026-12-21. His notes, as written, against a
+picture of 5-petal-lily 3 whose tail starts inside the paper:
+
+> for inside reverse folds, i dont think we want the start of the shaft to
+> be inside the paper, because it makes it look like a valley fold. we want
+> it on the edge (like the edge on the side that is swinging). Duck · step
+> 10 is a good example of where the old one had the right path starting
+> from the corner, but it should be a valley arrowhead
+>
+> Sparrow · step 14 - hmm yeah arrow should be hidden, maybe slighly more
+> than 1.5x?
+>
+> Leviathan · step 20 - the crease line isn't long enough for me to tell
+> whether its mountain or valley - it should be extended like in round 5 ,
+> but for bto hthe top and bottom crease
+>
+> Celebration Crane · step 39 - the line extenion is on the wrong side - it
+> should be extended up and left because there is no model behind that part
+>
+> Dragon v2 · step 24 - arrow should be hidden here
+>
+> Ghost · step 12 - arrrow should be hidden here
+>
+> Frog · step 33 - both sides on the mountain line should be equally
+> extended
+>
+> Rhinoceros · step 16 - agree worse for right reason
+>
+> Leviathan · step 17 - worse agree
+>
+> Tulip · step 18 - eh looks fine to me
+>
+> Skull · step 1 - looks fine
+>
+> Sitting Crane · step 8 - the path looks bad, like the loop is not nice
+> looking, can you please go back and look at the references [...] and make
+> the loop look more like that. If an extra control point is necessary that
+> is okay but ideally we could do it with as few as possible
+>
+> 5-Petal Lily · step 44 - that loop looks pretty good
+
+"Dragon v2" is dragon-advanced, "Frog" traditional-frog. Each note became a
+rule in "The rules, every round", marked "round 7; to build":
+
+- Inside reverse folds: the tail on the edge that swings ("Reverse folds").
+- Sparrow 14, dragon-advanced 24, ghost 12: no arrow laid again, and a
+  slightly higher cut ("Small arrows are left out").
+- Leviathan 20, celebration-crane 39, traditional-frog 33: strict sides and
+  arrows that give way ("Which way a line runs on").
+- Rhinoceros 16: the crossing test counts layer edges ("The bow cap").
+- Leviathan 17: a head never leaves the paper it lands on ("Heads stay off
+  edges").
+- Sitting crane 8, with 5-petal-lily 44: the loop after the reference ("The
+  fold-and-unfold loop's shape").
+- Tulip 18 and skull 1: left as drawn.
+
+The picks of mine he did not object to stand. Those that need building:
+giraffe 10 and 12 high on the flap, dragon-advanced 7's nearest corner,
+angel 3's circles for a hand-set line, wallet 5's heads, traditional-frog
+29's bend, fox 6 and skull-advanced 35 at the frame, vase 2's return,
+styracosaurus 30's open ends, and kissing-lips 16's and crow 23's dash,
+dot, dash. Those that keep the build as it is: giraffe 25, chicken 16 and
+squirrel 22 left out; whale 3, cat 1, bird 18 and squirrel 20's cap as
+drawn; waterbomb 4, chick 9 and jumping-frog 7 with no arrow for now.
+
+Six branches build them from this commit, each drawn over all 112 designs:
+`claude/arrow-r7-reverse`, `-small`, `-lines`, `-loop`, `-heads` and
+`-place`, then merged on `claude/arrow-r7-final`.
+
 ## Affected Areas
 
 - `apps/web/src/lib/stepDiagram/` — the curves; the painter
@@ -1499,3 +1692,13 @@ Round 6b:
 - [x] Each step checked over the corpus against the branch that changed it; named examples beside BASE
 - [x] Lint, typecheck, unit tests (no strings changed, so no i18n check)
 - [ ] Browser check; `npm run diagram-corpus`
+
+Round 7:
+
+- [ ] Inside reverse folds start on the tip of the flap that swings; a reverse fold keeps its own bend (`claude/arrow-r7-reverse`)
+- [ ] No arrow laid again; the small-arrow cut at about 1.75 × the head, measured as drawn (`claude/arrow-r7-small`)
+- [ ] Run-ons: strict sides, equal ends, heads give way, open ends read along the stretch, dash-dot-dash (`claude/arrow-r7-lines`)
+- [ ] The fold-and-unfold loop as the valley hook, fitted to the reference; the return refit; vase 2 (`claude/arrow-r7-loop`)
+- [ ] Layer edges in the crossing test; heads stay on their paper; wallet 5; fox 6 and skull-advanced 35 (`claude/arrow-r7-heads`)
+- [ ] Segment precreases high on the flap; the nearest corner that crosses; angel 3's circles (`claude/arrow-r7-place`)
+- [ ] Merge the six; each named step checked; the round-7 page
