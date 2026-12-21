@@ -303,6 +303,27 @@ function paperTest(scene: PaperScene, longer: number): (point: PicturePoint) => 
   };
 }
 
+/**
+ * Round 5 draft: the creases and edges the picture draws, in its units — each
+ * line the scene shows, and each edge of a face that draws its own outline —
+ * which a plain arc keeps off (`foldArrowLooks.ts`).
+ */
+function drawnLines(scene: PaperScene, longer: number): [PicturePoint, PicturePoint][] {
+  const { minX, minY } = scene.bounds;
+  const at = ([x, y]: ScenePoint): PicturePoint => [(x - minX) / longer, (y - minY) / longer];
+  return scene.items.flatMap((item): [PicturePoint, PicturePoint][] => {
+    if (item.hidden) return [];
+    if (item.kind === 'line') return [[at(item.a), at(item.b)]];
+    if (item.kind !== 'face' || !item.outline) return [];
+    return item.rings.flatMap((ring) =>
+      ring.map((point, k): [PicturePoint, PicturePoint] => [
+        at(point),
+        at(ring[(k + 1) % ring.length]!),
+      ])
+    );
+  });
+}
+
 /** How close to a line, in picture units, an arrow's arc runs along it rather than past it. */
 const ALONG_A_LINE = 0.012;
 
@@ -473,6 +494,7 @@ export function foldStepMarks(
       (sum, { polygon }) => sum + polygonArea(polygon.map(toPicture).map(([x, y]) => ({ x, y }))),
       0
     ),
+    lines: drawnLines(scene, longer),
   });
   // As the file holds them, every one Fold's own.
   return storedAnnotations(
