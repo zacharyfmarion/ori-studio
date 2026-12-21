@@ -149,6 +149,7 @@
 import {
   ARROW_BEND,
   arrowApex,
+  MAX_BEND,
   type PictureFrame,
   type PicturePoint,
 } from '../annotate/annotationModel';
@@ -178,6 +179,13 @@ export interface StepFoldArrow {
    * its tail buried in paper (`foldStepPicture.ts`).
    */
   plain?: true;
+  /**
+   * A reverse fold's arrow (prototype, round 4): from the tip that moves to
+   * where the fold lands it, an arc swept round outside the model — bowed to
+   * the side and as far as keeps it off the paper ({@link sweepOn}). Never
+   * hooked, its ends never set in.
+   */
+  sweep?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
   edge?: PictureEdge;
   /** Where its tail lies on the paper that moves (rule 1); unsaid, inside a face, where no loop starts. */
@@ -602,6 +610,64 @@ function arcPoints(from: PicturePoint, to: PicturePoint, bend: number, count = 2
     ]);
   }
   return points;
+}
+
+/** The bends a reverse fold's sweep is tried at, smallest first: from an arc's own to a half circle. */
+const SWEEP_BENDS = [ARROW_BEND, 0.18, 0.22, 0.26, 0.3, 0.35, 0.4, 0.45, MAX_BEND] as const;
+/** How near its ends a sweep's points are not counted over the paper: its tail is on the tip, its head where the tip lands. */
+const SWEEP_ENDS = mm(1.5);
+
+/** A reverse fold's sweep on one side: the bend it is drawn with, and how many of its points still lie over the paper. */
+interface Sweep {
+  bend: number;
+  over: number;
+}
+
+/**
+ * A reverse fold's sweep on `side` (prototype, round 4): the smallest of
+ * {@link SWEEP_BENDS} that keeps the whole arc off the paper, counted at 48
+ * points along it, those within {@link SWEEP_ENDS} of an end left out. When
+ * none does — the tip lands inside the model — an arc's own bend, crossing
+ * the paper where it must.
+ */
+function sweepOn(
+  from: PicturePoint,
+  to: PicturePoint,
+  side: Side,
+  onPaper: (point: PicturePoint) => boolean
+): Sweep {
+  const overAt = (bend: number) =>
+    arcPoints(from, to, side * bend, 48).filter(
+      (point) =>
+        distance(point, from) > SWEEP_ENDS && distance(point, to) > SWEEP_ENDS && onPaper(point)
+    ).length;
+  const clear = SWEEP_BENDS.find((bend) => overAt(bend) === 0);
+  return clear === undefined
+    ? { bend: ARROW_BEND, over: overAt(ARROW_BEND) }
+    : { bend: clear, over: 0 };
+}
+
+/**
+ * A sweep's side's terms but `clear`: `loop` how few of its points lie over
+ * the paper (their count, negated), so it goes round outside the model rather
+ * than across it; `paper` how few of an arc's four test points
+ * ({@link arcOverPaper}) do, the open-page side; `kept` the side it was laid
+ * with.
+ */
+function sweepTerms(
+  { from, to }: KnownDiagramAnnotation,
+  sweep: Sweep,
+  side: Side,
+  today: Side,
+  onPaper: (point: PicturePoint) => boolean
+): Omit<SideScore, 'clear'> {
+  return {
+    loop: -sweep.over,
+    inSight: 0,
+    paper: -arcOverPaper(from, to, side * sweep.bend, onPaper),
+    down: 0,
+    kept: side === today ? 1 : 0,
+  };
 }
 
 const svg = ([x, y]: PicturePoint) => ({ x, y });
@@ -1338,6 +1404,13 @@ interface Laid {
   onTip: PictureTip | null;
   /** For a tail at a corner, the paper that moves, which its loop keeps off. */
   flap: readonly (readonly PicturePoint[])[] | null;
+  /** For a reverse fold's sweep, its bend and its points over the paper on side +1 and on side −1 ({@link sweepOn}). */
+  sweeps: readonly [Sweep, Sweep] | null;
+}
+
+/** A sweep's bend on `side`, or null for an arrow that does not sweep. */
+function sweepBend(arrow: Laid, side: Side): number | null {
+  return arrow.sweeps ? arrow.sweeps[side === 1 ? 0 : 1].bend : null;
 }
 
 /**
@@ -1418,7 +1491,13 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
   }
   const { from, to, bend } = arrow.mark;
   return {
-    points: arrowCurve(from, to, bend ?? ARROW_BEND, arrow.look === 'hook', side),
+    points: arrowCurve(
+      from,
+      to,
+      sweepBend(arrow, side) ?? bend ?? ARROW_BEND,
+      arrow.look === 'hook',
+      side
+    ),
     reach: STROKE_CLEARANCE,
     ends: [from, to],
   };
@@ -1455,7 +1534,10 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
       ...(front ? { behind: { to: 1 }, behindLook: 'hidden' as const } : {}),
     };
   }
-  const bowed = { ...mark, bend: side * (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND) };
+  const bowed = {
+    ...mark,
+    bend: side * (sweepBend(arrow, side) ?? (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND)),
+  };
   return arrow.look === 'hook' ? { ...bowed, hook: true } : bowed;
 }
 
@@ -1475,9 +1557,28 @@ export function laidFoldArrows(
   const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
   const circled = (point: PicturePoint) =>
     circles.some((circle) => distance(circle, point) <= ON_THE_TAIL);
-  const laid: Laid[] = arrows.flatMap((arrow) => {
+  const laid: Laid[] = arrows.flatMap((arrow): Laid[] => {
     const mark = marks[arrow.index];
     if (!mark || (mark.kind !== 'valley-arrow' && mark.kind !== 'mountain-arrow')) return [];
+    // A reverse fold's sweep: an arc from the tip round outside the model, never hooked nor set in.
+    if (arrow.sweep) {
+      const sweeps = [
+        sweepOn(mark.from, mark.to, 1, picture.onPaper),
+        sweepOn(mark.from, mark.to, -1, picture.onPaper),
+      ] as const;
+      return [
+        {
+          index: arrow.index,
+          mark,
+          look: 'arc',
+          today: hookSideOf(mark.bend),
+          edge: null,
+          onTip: null,
+          flap: null,
+          sweeps,
+        },
+      ];
+    }
     // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
     const joins = circled(mark.from) || circled(mark.to);
     const mountain = mark.kind === 'mountain-arrow' && !joins;
@@ -1509,6 +1610,7 @@ export function laidFoldArrows(
         edge,
         onTip,
         flap: arrow.tail?.on === 'corner' ? arrow.tail.flap : null,
+        sweeps: null,
       },
     ];
   });
@@ -1568,6 +1670,7 @@ function chosenSides(
   const chosen = laid.map(
     (arrow, k) =>
       arrow.mark.kind === 'valley-arrow' ||
+      arrow.sweeps !== null ||
       arrow.look === 'edge' ||
       arrow.look === 'tip' ||
       turnOf[k]! >= 0 ||
@@ -1583,28 +1686,36 @@ function chosenSides(
   });
   const own: OwnTerms[][] = laid.map((arrow) =>
     SIDES.map((side) =>
-      arrow.look === 'tip'
-        ? tipTerms(
-            arrow.mark.from,
-            arrow.mark.to,
+      arrow.sweeps
+        ? sweepTerms(
+            arrow.mark,
+            arrow.sweeps[side === 1 ? 0 : 1],
             side,
             arrow.today,
-            picture.onPaper,
-            (arrow.mark.behind?.from ?? 0) > 0
+            picture.onPaper
           )
-        : arrow.look === 'edge'
-          ? { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
-          : ownTerms(
-              {
-                from: arrow.mark.from,
-                to: arrow.mark.to,
-                bend: arrow.mark.bend ?? ARROW_BEND,
-                hook: arrow.look === 'hook',
-                ...(arrow.flap ? { flap: arrow.flap } : {}),
-              },
+        : arrow.look === 'tip'
+          ? tipTerms(
+              arrow.mark.from,
+              arrow.mark.to,
               side,
-              picture
+              arrow.today,
+              picture.onPaper,
+              (arrow.mark.behind?.from ?? 0) > 0
             )
+          : arrow.look === 'edge'
+            ? { loop: 0, inSight: 0, paper: 0, down: 0, kept: side === startingSide(arrow) ? 1 : 0 }
+            : ownTerms(
+                {
+                  from: arrow.mark.from,
+                  to: arrow.mark.to,
+                  bend: arrow.mark.bend ?? ARROW_BEND,
+                  hook: arrow.look === 'hook',
+                  ...(arrow.flap ? { flap: arrow.flap } : {}),
+                },
+                side,
+                picture
+              )
     )
   );
   for (let round = 0; round < ROUNDS; round += 1) {
