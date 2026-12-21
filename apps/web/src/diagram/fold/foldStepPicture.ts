@@ -96,6 +96,7 @@ import {
   type StepFoldArrow,
   type Turn,
 } from './foldArrowLooks';
+import { linesRunOn } from './foldLineRunOn';
 import { repeatCalloutMark, type FoldRepeatCallout } from './foldRepeatCallout';
 import type {
   FoldArrowTail,
@@ -475,9 +476,11 @@ export function foldStepMarks(
       0
     ),
   });
+  // A fold line too short to read at the smallest print runs on past an end into open page (round 4 prototype).
+  const runOn = linesRunOn(laid, { frame, onPaper: place.onPaper });
   // As the file holds them, every one Fold's own.
   return storedAnnotations(
-    laid.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
+    runOn.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
   );
 }
 

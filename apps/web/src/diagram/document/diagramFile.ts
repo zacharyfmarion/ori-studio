@@ -810,6 +810,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     hook,
     pocket,
     standsOn,
+    runsOn,
     look,
     width,
     tail,
@@ -865,6 +866,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(pocket !== undefined ? { pocket: pocket.map((ring) => ring.map(([x, y]) => [x, y])) } : {}),
     // Only when set: a U laid before it is written as it was, and draws between its ends as it did.
     ...(standsOn !== undefined ? { standsOn: [standsOn[0], standsOn[1]] } : {}),
+    // Only when set: a line laid before it is written as it was, and draws between its ends as it did.
+    ...(runsOn !== undefined ? { runsOn } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
     ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
@@ -2150,8 +2153,8 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     'repeat-arrow': fields('repeats'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
-    'valley-line': fields('behind'),
-    'mountain-line': fields('behind'),
+    'valley-line': fields('behind', 'runsOn'),
+    'mountain-line': fields('behind', 'runsOn'),
     'hidden-line': fields(),
     'uncreased-line': fields(),
     'solid-line': fields('color', 'behind'),
@@ -2545,7 +2548,12 @@ function readAnnotationOfKind(
     // Nothing beyond the fields every kind has. Each kind is named, so a new
     // one is a compile error here until it says what it reads.
     case 'valley-line':
-    case 'mountain-line':
+    case 'mountain-line': {
+      // The end a line too short to show its pattern runs on past (round 4 prototype).
+      if (entry.runsOn === undefined) return annotation;
+      if (entry.runsOn !== 'from' && entry.runsOn !== 'to') return NEWER;
+      return { ...annotation, runsOn: entry.runsOn };
+    }
     case 'hidden-line':
     case 'uncreased-line':
       return annotation;
