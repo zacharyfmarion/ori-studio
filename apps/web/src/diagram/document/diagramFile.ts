@@ -185,6 +185,7 @@ import {
   type DiagramBehindLook,
   type DiagramFoldArrowHook,
   type DiagramImportedMark,
+  type DiagramLineRunOn,
   type DiagramPathNode,
   type DiagramPleatKinks,
   type DiagramRotation,
@@ -867,7 +868,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     // Only when set: a U laid before it is written as it was, and draws between its ends as it did.
     ...(standsOn !== undefined ? { standsOn: [standsOn[0], standsOn[1]] } : {}),
     // Only when set: a line laid before it is written as it was, and draws between its ends as it did.
-    ...(runsOn !== undefined ? { runsOn } : {}),
+    ...(runsOn !== undefined ? { runsOn: writeRunsOn(runsOn) } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
     ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
@@ -926,6 +927,11 @@ function writePathNode(node: DiagramPathNode): Record<string, unknown> {
     ...(node.out !== undefined ? { out: node.out } : {}),
     ...(node.type !== undefined ? { type: node.type } : {}),
   };
+}
+
+/** How a line runs on, every field named: its first end only when it has one. */
+function writeRunsOn({ from, to, first }: DiagramLineRunOn): Record<string, unknown> {
+  return { from, to, ...(first !== undefined ? { first } : {}) };
 }
 
 function writeAsset(asset: DiagramAsset): Record<string, unknown> {
@@ -2558,10 +2564,10 @@ function readAnnotationOfKind(
     // one is a compile error here until it says what it reads.
     case 'valley-line':
     case 'mountain-line': {
-      // The end a line too short to show its pattern runs on past.
-      if (entry.runsOn === undefined) return annotation;
-      if (entry.runsOn !== 'from' && entry.runsOn !== 'to') return NEWER;
-      return { ...annotation, runsOn: entry.runsOn };
+      // How a line too short to show its pattern runs on past its ends.
+      const runsOn = readRunsOn(entry.runsOn);
+      if (runsOn === NEWER || runsOn === null) return runsOn;
+      return runsOn ? { ...annotation, runsOn } : annotation;
     }
     case 'hidden-line':
     case 'uncreased-line':
@@ -2833,6 +2839,36 @@ function readBehind(
     behind[end] = layers;
   }
   return behind.from !== undefined || behind.to !== undefined ? behind : undefined;
+}
+
+/** The fields a line's run-on is written with; any other makes the line a newer build's. */
+const RUN_ON_FIELDS: ReadonlySet<string> = new Set(['from', 'to', 'first']);
+
+/** The room an end alone gives a line past that end, in its lengths: as far as it needs, for any line longer than a thousandth of the length it must show. */
+const AS_FAR_AS_IT_NEEDS = 1000;
+
+/**
+ * How a line too short to show its pattern runs on (`DiagramLineRunOn`):
+ * unsaid, it does not. Its room past each end, in lengths of the line, and
+ * the end it runs on past first, where it has one. A field it has no name
+ * for, or a first end that is a word but no end, is a newer build's; a room
+ * that is not a length, or no record, is damage. An end alone, as this
+ * change's first builds wrote it, runs on past that end as far as it needs,
+ * and not past the other.
+ */
+function readRunsOn(value: unknown): DiagramLineRunOn | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (value === 'from') return { from: AS_FAR_AS_IT_NEEDS, to: 0 };
+  if (value === 'to') return { from: 0, to: AS_FAR_AS_IT_NEEDS };
+  if (typeof value === 'string') return NEWER;
+  if (!isRecord(value)) return null;
+  if (hasNewerKey(value, RUN_ON_FIELDS)) return NEWER;
+  const [from, to] = [finiteNumber(value.from), finiteNumber(value.to)];
+  if (from === null || to === null || from < 0 || to < 0) return null;
+  const { first } = value;
+  if (first === undefined) return { from, to };
+  if (first === 'from' || first === 'to') return { from, to, first };
+  return typeof first === 'string' ? NEWER : null;
 }
 
 /**

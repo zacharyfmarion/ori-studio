@@ -1305,8 +1305,26 @@ export type DiagramBehindLook = 'hidden';
  */
 export type DiagramFoldArrowHook = true | 'tip';
 
-/** The end of a valley or mountain line it runs on past, where it is too short to show its pattern: `from` or `to`. */
-export type DiagramLineRunOn = 'from' | 'to';
+/** An end of a line: `from` or `to`. */
+export type DiagramLineEnd = 'from' | 'to';
+
+/**
+ * How a valley or mountain line too short to show its pattern runs on
+ * (`foldLineRunOn.ts`): how far past each end it may, in lengths of the line
+ * itself — which a move that turns or scales the picture leaves true — and
+ * the end it runs on past first, where there is one. What it lacks goes half
+ * past each end, or with `first` all past that end; an end whose room runs
+ * out leaves the rest to the other. Where the two rooms together are less
+ * than it lacks, it does not run on.
+ */
+export interface DiagramLineRunOn {
+  /** How far past `from` it may run on, in lengths of the line. */
+  from: number;
+  /** How far past `to` it may run on, in lengths of the line. */
+  to: number;
+  /** The end that takes all the line lacks, as far as its room goes. Unsaid: half past each end. */
+  first?: DiagramLineEnd;
+}
 
 /**
  * How far, and which way, a rotate glyph turns the model: a turn's rotation
@@ -1467,9 +1485,10 @@ export interface KnownDiagramAnnotation {
   standsOn?: [number, number];
   /**
    * A valley or mountain line too short to show its pattern at the smallest
-   * print (`foldLineRunOn.ts`): the end it runs on past, into open page.
-   * Every drawing lengthens it there, at the size it prints, until it shows
-   * two whole cycles of its pen's dash. Unsaid, drawn between its ends.
+   * print (`foldLineRunOn.ts`): how it runs on past its ends. Every drawing
+   * lengthens it, at the size it prints, until it shows two whole cycles of
+   * its pen's dash, where its ends have the room. Unsaid, drawn between its
+   * ends.
    */
   runsOn?: DiagramLineRunOn;
   /**

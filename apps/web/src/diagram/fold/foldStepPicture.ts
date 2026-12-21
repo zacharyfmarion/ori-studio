@@ -544,11 +544,10 @@ export function foldStepMarks(
   cells: readonly { polygon: readonly Point[] }[] = []
 ): KnownDiagramAnnotation[] {
   const scene = capturedScene(captured);
-  if (!scene) return [];
-  const { minX, minY, maxX, maxY } = scene.bounds;
-  const longer = Math.max(maxX - minX, maxY - minY);
-  if (!(longer > 0)) return [];
-  const frame: PictureFrame = { width: (maxX - minX) / longer, height: (maxY - minY) / longer };
+  const framed = scene && sceneFrame(scene);
+  if (!scene || !framed) return [];
+  const { minX, minY } = scene.bounds;
+  const { longer, frame } = framed;
   const look = seenFrom(render.side);
   const turn = turnClockwise(render.rotationDeg);
   const toPicture = (point: Point): PicturePoint => {
@@ -657,12 +656,34 @@ export function foldStepMarks(
   const roomy = roomier.filter(({ mark }) => first.short.has(mark.id));
   const laid =
     roomy.length > 0 ? drawn(...withRoomierArrows(marks, arrows, roomy)).laid : first.laid;
-  // A fold line too short to read at the smallest print runs on past an end into open page (`foldLineRunOn.ts`).
-  const runOn = linesRunOn(laid, { frame, onPaper: place.onPaper });
   // As the file holds them, every one Fold's own.
   return storedAnnotations(
-    runOn.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
+    laid.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
   );
+}
+
+/** A scene's picture frame, its longer side 1, and how long that side is in the scene's units; null for a scene with no extent. */
+function sceneFrame(scene: PaperScene): { longer: number; frame: PictureFrame } | null {
+  const { minX, minY, maxX, maxY } = scene.bounds;
+  const longer = Math.max(maxX - minX, maxY - minY);
+  if (!(longer > 0)) return null;
+  return { longer, frame: { width: (maxX - minX) / longer, height: (maxY - minY) / longer } };
+}
+
+/**
+ * `marks` with every fold line too short to read at the smallest print run on
+ * past its ends (`foldLineRunOn.ts`), measured on the picture as `captured`
+ * draws it — spread, where it is — so the paper past a line's ends, and the
+ * marks in its way, are the ones the page shows.
+ */
+function withLinesRunOn(
+  marks: KnownDiagramAnnotation[],
+  captured: CapturedPicture
+): KnownDiagramAnnotation[] {
+  const scene = capturedScene(captured);
+  const framed = scene && sceneFrame(scene);
+  if (!scene || !framed) return marks;
+  return linesRunOn(marks, { frame: framed.frame, onPaper: paperTest(scene, framed.longer) });
 }
 
 /** How far short of the line it lands on a there-and-back arrow turns, at a 50 mm frame: 1.5 mm. */
@@ -2237,7 +2258,9 @@ function actionMarks(
  * carried onto the spread one as a pose that spreads a step carries every
  * mark (`withCarriedAnnotations`): each point with the face it lies on. So a
  * step pulled with its spread, and one spread in the Diagram after it was
- * pulled, show their marks in one place.
+ * pulled, show their marks in one place. How a fold line too short to read
+ * runs on is measured last, on the picture as it is drawn
+ * ({@link withLinesRunOn}).
  */
 export function foldStepPicture(
   input: FoldStepPictureInput,
@@ -2273,15 +2296,18 @@ export function foldStepPicture(
     picture: CapturedPicture,
     pose: Extract<DiagramCpRender, { mode: 'folded-flat' }>
   ) => foldStepMarks(drawn, picture, pose, newId, input.repeat, shown.subfaces);
-  if (!render.spread) return { captured, marks: marksOn(captured, render), thumbnail };
+  if (!render.spread)
+    return { captured, marks: withLinesRunOn(marksOn(captured, render), captured), thumbnail };
   const { spread: _spread, ...flatRender } = render;
   const flat = flatScenePicture(pattern, render.rotationDeg);
   const marks = marksOn(flat, flatRender);
-  return {
-    captured,
-    marks: marksCarriedOntoSpread(marks, { flat, flatRender }, { captured, render }, thumbnail),
-    thumbnail,
-  };
+  const carried = marksCarriedOntoSpread(
+    marks,
+    { flat, flatRender },
+    { captured, render },
+    thumbnail
+  );
+  return { captured, marks: withLinesRunOn(carried, captured), thumbnail };
 }
 
 /**
