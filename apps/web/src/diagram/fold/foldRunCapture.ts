@@ -93,6 +93,7 @@ export function actionSeenIn(
         }
       : {}),
     ...(each.landsOff ? { landsOff: at(each.landsOff) } : {}),
+    ...(each.under ? { under: rings(each.under) } : {}),
   });
   const edges = ({ front, back }: FoldFreeEdges): FoldFreeEdges => {
     const [seenFront, seenBack] = over ? [back, front] : [front, back];

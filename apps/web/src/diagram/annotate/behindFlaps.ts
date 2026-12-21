@@ -461,6 +461,26 @@ export function tuckHiddenStretches(
 }
 
 /**
+ * Draft (round 4): a mountain fold's U whose head goes under only the paper
+ * the import says it does (`under`, kept as the U's `pocket`: the paper that
+ * moves, and paper that stays still only where it really lies over the
+ * flap), in place of every face at its head and every face over those. Its
+ * stretch from its head back to where it first comes out from under that
+ * paper, and the rings that clip its head; null where its head is not under
+ * that paper, which leaves it to the faces at its head.
+ */
+export function underStretches(
+  line: readonly PicturePoint[],
+  under: readonly (readonly PicturePoint[])[]
+): { stretches: HiddenStretch[]; covers: PictureCover[] } | null {
+  if (line.length < 2) return null;
+  const covers = pocketCovers(under);
+  const share = shareUnder([...line].reverse(), covers);
+  if (!(share > 0)) return null;
+  return { stretches: [[1 - share, 1]], covers };
+}
+
+/**
  * How far along a line from its start it last crosses the perpendicular
  * bisector of its ends, onto its end's side; null for a line whose ends meet.
  */
