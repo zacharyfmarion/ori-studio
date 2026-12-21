@@ -499,6 +499,11 @@ function constantHeadOf(annotation: KnownDiagramAnnotation): { constantHead?: tr
   return annotation.constantHead === true ? { constantHead: true } : {};
 }
 
+/** A fold-and-unfold arrow's shaft started at its tail, as its primitive carries it: nothing for one saved before. */
+function fromTailOf(annotation: KnownDiagramAnnotation): { fromTail?: true } {
+  return annotation.fromTail === true ? { fromTail: true } : {};
+}
+
 /**
  * What an annotation is drawn as, or null when it draws nothing: an arrow too
  * short to have an arc, a label or a callout with no text. Every kind says which (a
@@ -562,6 +567,7 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
             fold: PATH_FOLD[annotation.kind],
             ...back,
             ...constantHeadOf(annotation),
+            ...fromTailOf(annotation),
           },
         };
       }
@@ -571,7 +577,7 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
         kind: 'mark',
         primitive:
           annotation.kind === 'fold-unfold-arrow'
-            ? { kind: 'fold-arrow', out, ...constantHeadOf(annotation) }
+            ? { kind: 'fold-arrow', out, ...constantHeadOf(annotation), ...fromTailOf(annotation) }
             : {
                 kind: 'one-way-arrow',
                 out,

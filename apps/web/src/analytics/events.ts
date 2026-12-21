@@ -929,6 +929,12 @@ export type LandingCta = 'discord' | 'github' | 'scroll' | 'download' | 'start';
 export type CommunityLinkSurface = 'toolbar';
 
 /**
+ * A model the site shows with its designer's leave, as a stable id of ours: never the
+ * model's title or its designer's name.
+ */
+export type DesignerLinkModel = 'christmas-tree-card';
+
+/**
  * Which desktop build a download was started for.
  *
  * `releases-page` is not a build: it is the link a control carries when it has
@@ -983,7 +989,7 @@ export type DesktopDownloadSurface =
  * a `surface` this one does not need; it is not folded in here so its history stays
  * comparable. Kept in step with `SitePageId` by the `viewed` hook's parameter type.
  */
-export type SitePageViewedId = 'download' | 'diagrams' | 'oriedita' | 'faq';
+export type SitePageViewedId = 'download' | 'fold' | 'diagrams' | 'oriedita' | 'faq';
 
 /**
  * A feature slide in one of the landing carousels.
@@ -1015,7 +1021,16 @@ export type LandingFeatureId =
   | 'diagrams-annotate-enlarged'
   | 'diagrams-simulate'
   | 'diagrams-3d-rose'
-  | 'diagrams-3d-box';
+  | 'diagrams-3d-box'
+  | 'fold-sequence'
+  | 'fold-tool-inside-reverse'
+  | 'fold-tool-outside-reverse'
+  | 'fold-tool-squash'
+  | 'fold-tool-petal'
+  | 'fold-tool-rabbit-ear'
+  | 'fold-tool-crimp'
+  | 'fold-tool-swivel'
+  | 'fold-tool-collapse';
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =
@@ -2326,6 +2341,14 @@ export const ANALYTICS_EVENTS = {
    * argument as `desktop download started`'s `toolbar` surface.
    */
   communityLinkOpened: 'community link opened',
+  /**
+   * The link to where a pictured model's designer offers it was followed.
+   *
+   * A site page shows a designer's work with their leave and a link in return. Whether
+   * anyone follows it is what we can tell that designer, and what says the link earns
+   * its place beside the picture.
+   */
+  designerLinkOpened: 'designer link opened',
   orieditaShortcutsImported: 'oriedita shortcuts imported',
   orieditaShortcutsOverrideAll: 'oriedita shortcuts override all',
   shortcutDefaultsSourceChanged: 'shortcut defaults source changed',

@@ -6,6 +6,7 @@ import { LANDING_SECTIONS } from '../../components/landing/WelcomeLanding';
 import {
   CONTENT_PAGES,
   DIAGRAMS_PAGE,
+  FOLD_PAGE,
   LANDING_PAGE,
   PAGE_LOCALES,
   pagePath,
@@ -282,6 +283,164 @@ describe('each content page says what it is for', () => {
     ]) {
       expect(markup, tab).toContain('>' + tab + '</button>');
     }
+  });
+
+  it('opens and closes the folding page with the way into the Fold workspace', () => {
+    const markup = renderPageMarkup(FOLD_PAGE);
+    const closing = markup.slice(markup.indexOf('id="start-title"'));
+    for (const part of [markup.slice(0, markup.indexOf('id="how"')), closing]) {
+      expect(part).toContain('href="/fold"');
+      expect(part).toContain('href="/download/"');
+    }
+  });
+
+  it('takes the folding page through a fold, the named folds, the paper, the sequence and the diagram', () => {
+    const markup = renderPageMarkup(FOLD_PAGE);
+    let previous = -1;
+    for (const heading of [
+      'How a fold is made',
+      'Every fold is a tool',
+      'It folds like paper',
+      'Work on the whole sequence',
+      'From a sequence to a diagram',
+      'Make your first fold',
+    ]) {
+      const index = markup.indexOf('>' + heading + '</h2>');
+      expect(index, heading).toBeGreaterThan(previous);
+      previous = index;
+    }
+    // Each fold by the name its tool has, in the words its tool says; Collapse last, for
+    // the fold none of the others makes.
+    for (const fold of [
+      'Inside reverse fold',
+      'Outside reverse fold',
+      'Squash fold',
+      'Petal fold',
+      'Rabbit ear',
+      'Crimp',
+      'Swivel fold',
+      'Collapse',
+      'Repeat',
+      'Unfold to step',
+      'Import crease pattern',
+    ]) {
+      expect(markup, fold).toContain('>' + fold + '</h3>');
+    }
+    expect(markup).toContain('Self-folding Fan, designed by Malcolm Smith');
+  });
+
+  it('pictures each fold as a diagram step beside the paper it leaves, and says so', () => {
+    const markup = renderPageMarkup(FOLD_PAGE);
+    const folds = markup.slice(markup.indexOf('id="folds"'), markup.indexOf('id="paper"'));
+    expect(folds).toContain('as the Diagram workspace draws its step');
+    const pictures = folds.match(/<img[^>]*>/g) ?? [];
+    expect(pictures).toHaveLength(8);
+    for (const picture of pictures) {
+      expect(picture).toMatch(
+        /alt="[^"]+: the step as a diagram draws it, then the paper it leaves\."/
+      );
+    }
+  });
+
+  it('says a step folded part way is inserted, and nothing of branches', () => {
+    const markup = renderPageMarkup(FOLD_PAGE);
+    expect(markup).toContain('>Insert a step</h3>');
+    // The workspace starts no branches, so the page has no word for one.
+    expect(markup).not.toMatch(/branch/i);
+  });
+
+  it('has a picture behind everything the folding page shows', () => {
+    // A missing file is a broken image in the browser, and `LandingFigure` shows a
+    // placeholder for a missing capture, both without a word; this is where it is said.
+    const markup = renderPageMarkup(FOLD_PAGE);
+    const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public');
+    const drawings = [...new Set(markup.match(/\/fold-page\/[a-z-]+\.svg/g))];
+    expect(drawings).toHaveLength(13);
+    for (const url of drawings) {
+      expect(readFileSync(join(publicDir, url), 'utf8').slice(0, 4), url).toBe('<svg');
+    }
+    const captures = [
+      ...new Set(
+        Array.from(
+          markup.matchAll(/\/landing\/(fold-page-[a-z-]+?)-dark\.webp/g),
+          ([, name]) => name
+        )
+      ),
+    ];
+    expect(captures).toEqual(['fold-page-tool', 'fold-page-angle', 'fold-page-tree-card']);
+    for (const name of captures) {
+      for (const theme of ['dark', 'light']) {
+        expect(
+          readFileSync(join(publicDir, 'landing', `${name}-${theme}.webp`))
+            .subarray(8, 12)
+            .toString(),
+          name
+        ).toBe('WEBP');
+      }
+    }
+  });
+
+  it('shows a published model on the folding page, with its designer and where they offer it', () => {
+    const markup = renderPageMarkup(FOLD_PAGE);
+    const section = markup.slice(
+      markup.indexOf('id="diagram"'),
+      markup.indexOf('id="start-title"')
+    );
+    expect(section.length).toBeGreaterThan(0);
+    expect(section).toContain('>Christmas Tree Card</h3>');
+    expect(section).toContain('>FoxInTheClouds</dd>');
+    expect(section).toContain('href="https://ko-fi.com/s/d2bcfb8ed8"');
+    // The window, and after it the first page of the diagram the sequence became.
+    const window = section.indexOf('/landing/fold-page-tree-card-');
+    const page = section.indexOf('src="/fold-page/tree-card-diagram-page.webp"');
+    expect(window).toBeGreaterThan(-1);
+    expect(page).toBeGreaterThan(window);
+    const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public');
+    expect(
+      readFileSync(join(publicDir, 'fold-page/tree-card-diagram-page.webp'))
+        .subarray(8, 12)
+        .toString()
+    ).toBe('WEBP');
+    // Pictures of it only: its steps are not played, as the swan's are.
+    expect(section).not.toContain('role="tab"');
+    // Its diagram's fact leads on to the page about the workspace that finished it, and
+    // nothing on the page claims the swan has a diagram of its own.
+    expect(section).toMatch(
+      /<a[^>]*href="\/origami-diagrams\/"[^>]*>Finished in the Diagram workspace/
+    );
+    expect(markup).not.toContain('#examples');
+  });
+
+  it('prerenders the swan on its flat sheet, where the steps start, with every step a reader can pick', () => {
+    const markup = renderPageMarkup(FOLD_PAGE);
+    const cards = markup.match(/<button[^>]*role="tab"[^>]*>/g) ?? [];
+    expect(cards).toHaveLength(7);
+    // The copy is the frame the steps start from: a reader who glimpses it before the app takes over sees
+    // no step the page then goes back from.
+    const shown = cards.filter((card) => card.includes('aria-selected="true"'));
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toContain('aria-label="Flat sheet: Start with a square, front side up."');
+    expect(cards.at(-1)).toContain('aria-label="Step 6 of 6: Outside reverse fold."');
+    expect(markup).toContain('Traditional origami swan');
+    // Nothing plays before there is a reader to say whether they want motion.
+    expect(markup).toContain('aria-label="Play the steps"');
+    expect(markup).not.toContain('aria-label="Pause"');
+  });
+
+  it('says the folding page in the reader’s language, steps and fold names included', () => {
+    const markup = renderPageMarkup(FOLD_PAGE, 'ja');
+    expect(markup).toContain('>中割り折り</h3>');
+    expect(markup).toContain('aria-label="ステップ 6 / 6：かぶせ折り。"');
+    expect(markup).toContain('>折りたたむ</h3>');
+    expect(markup).not.toContain('How a fold is made');
+    // A model keeps the title its designer gave it, and the link to it is the same one.
+    expect(markup).toContain('>Christmas Tree Card</h3>');
+    expect(markup).toContain('>折りワークスペースで作成</dd>');
+    expect(markup).toContain('href="https://ko-fi.com/s/d2bcfb8ed8"');
+    // The way on to the diagrams page stays in the reader's language.
+    expect(markup).toMatch(
+      /<a[^>]*href="\/ja\/origami-diagrams\/"[^>]*>折り図ワークスペースで仕上げ/
+    );
   });
 
   it('the FAQ is a list of questions, each an h2, each a real question', () => {

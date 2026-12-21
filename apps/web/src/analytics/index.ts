@@ -32,6 +32,7 @@ export type {
   DesignMethod,
   DesignTabSource,
   DesignVariant,
+  DesignerLinkModel,
   DesktopDownloadBuild,
   DesktopDownloadSurface,
   DiagramPictureExportFormat,

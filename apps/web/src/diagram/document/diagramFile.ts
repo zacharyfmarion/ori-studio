@@ -803,6 +803,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     path,
     back,
     constantHead,
+    fromTail,
     look,
     width,
     tail,
@@ -851,6 +852,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
     // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
     ...(constantHead ? { constantHead } : {}),
+    // Only when set: a fold-and-unfold arrow drawn before the choice is written as it was, and draws as it did.
+    ...(fromTail ? { fromTail } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
     ...(look ? { look } : {}),
     ...(width !== undefined ? { width } : {}),
@@ -2109,7 +2112,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
   return {
     'valley-arrow': fields('bend', 'path', 'behind', 'constantHead'),
     'mountain-arrow': fields('bend', 'path', 'behind', 'constantHead'),
-    'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead'),
+    'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead', 'fromTail'),
     'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
     'push-arrow': fields('look', 'fishtail'),
@@ -2214,6 +2217,9 @@ function readAnnotationOfKind(
   // fields name it gets this far with one. Unsaid, it shrinks, as it did.
   const constantHead = readFlag(entry.constantHead);
   if (constantHead === null) return null;
+  // A fold-and-unfold arrow's stroke started at its tail: unsaid, a rim in, as it was.
+  const fromTail = readFlag(entry.fromTail);
+  if (fromTail === null) return null;
   const annotation: KnownDiagramAnnotation = {
     id,
     kind,
@@ -2221,6 +2227,7 @@ function readAnnotationOfKind(
     to: [to[0], to[1]],
     ...(behind ? { behind } : {}),
     ...(constantHead ? { constantHead: true } : {}),
+    ...(fromTail ? { fromTail: true } : {}),
   };
   switch (kind) {
     case 'valley-arrow':

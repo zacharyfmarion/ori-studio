@@ -82,6 +82,7 @@
     "eyebrow": "Fold",
     "figureAlt": "The Fold workspace: a strip of folding steps above the folded paper and its crease pattern.",
     "lead": "Fold a model as you would by hand, one step at a time from a flat sheet of paper. Import from and export to the Edit workspace for steps that need a complicated collapse. When you are done, import the entire sequence into the Diagram workspace for complete, formatted diagrams!",
+    "learnMore": "Learn more",
     "title": "Fold a sheet the way you would by hand"
   },
   "formats": {

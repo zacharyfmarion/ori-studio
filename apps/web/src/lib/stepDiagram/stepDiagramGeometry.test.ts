@@ -101,6 +101,7 @@ import {
   withPens,
   type Arrowhead,
   type DiagramArc,
+  type DiagramRing,
   type SvgPoint,
 } from './stepDiagramGeometry';
 import { markRingWidth } from './labelLayout';
@@ -728,6 +729,70 @@ describe('foldArrowTrim', () => {
       const ratio = length(arrow.back) / length(arrow.out);
       expect(ratio).toBeGreaterThan(0.85);
       expect(ratio).toBeLessThan(1.2);
+    }
+  });
+});
+
+// Drawn from its tail, as every one laid now is, the landing's rule at the
+// other end: a References mark is circled, and a shaft from its middle would
+// run over it; an arrow put down anywhere else starts where it was put, not a
+// rim further on. An arrow saved before keeps the rim, as References' do.
+describe('where a fold-and-unfold arrow’s shaft starts', () => {
+  const rim = DIAGRAM_MARK_INK.radius * CARD.ink;
+  const p: [number, number] = [0.2, 0.2];
+  const q: [number, number] = [0.8, 0.6];
+  const out = foldArrowArc(p, q, CENTRE)!;
+  const tail = CARD(p);
+  const drawnWith = (marks: readonly DiagramRing[], fromTail = true) =>
+    foldArrowDrawn(out, CARD, marks, false, fromTail)!;
+  /** Where the drawn shaft starts, on the card. */
+  const startWith = (marks: readonly DiagramRing[]) => {
+    const drawn = drawnWith(marks).out;
+    return CARD(arcEndPoint({ ...drawn, to: drawn.from }));
+  };
+  const away = (point: SvgPoint, from: SvgPoint) => Math.hypot(point.x - from.x, point.y - from.y);
+
+  it('starts a rim along from its tail, ring or no ring, on an arrow saved before, as References’ arrows always have', () => {
+    for (const marks of [[], [CARD(q)], [tail], [{ x: tail.x + rim * 1.1, y: tail.y }]]) {
+      const drawn = drawnWith(marks, false).out;
+      expect(Math.abs(drawn.from - out.from) * out.radius).toBeCloseTo(rim / CARD.scale, 12);
+    }
+  });
+
+  it('starts at its tail where no ring is: none, one only at the far end, or one beyond the rim', () => {
+    for (const marks of [[], [CARD(q)], [{ x: tail.x + rim * 1.1, y: tail.y }]]) {
+      expect(drawnWith(marks).out.from).toBeCloseTo(out.from, 12);
+      expect(away(startWith(marks), tail)).toBeLessThan(1e-9);
+    }
+  });
+
+  it('starts a rim along from a ring at its tail, as a References mark’s arrow always has', () => {
+    const drawn = drawnWith([tail]).out;
+    expect(Math.abs(drawn.from - out.from) * out.radius).toBeCloseTo(rim / CARD.scale, 12);
+    expect(away(startWith([tail]), tail)).toBeCloseTo(rim, 2);
+  });
+
+  it('starts on the rim of a larger circle round its tail, or of a ring it is in off the middle', () => {
+    const radius = 0.12 * CARD.scale;
+    expect(away(startWith([{ ...tail, radius }]), tail)).toBeCloseTo(radius, 1);
+    const along = frame(tail, { x: CARD(q).x - tail.x, y: CARD(q).y - tail.y });
+    for (const mark of [
+      { x: tail.x + 0.5 * rim, y: tail.y },
+      { x: tail.x - 0.4 * rim, y: tail.y + 0.3 * rim },
+    ]) {
+      const start = startWith([mark]);
+      expect(away(start, mark)).toBeCloseTo(rim, 4);
+      // Out of the ring the way the arrow goes.
+      expect(along(start).along).toBeGreaterThan(0);
+    }
+  });
+
+  it('moves nothing else: the far end, the return and the head are where an arrow saved before has them', () => {
+    const saved = drawnWith([], false);
+    for (const drawn of [drawnWith([]), drawnWith([tail])]) {
+      expect(drawn.out.to).toBe(saved.out.to);
+      expect(drawn.back).toEqual(saved.back);
+      expect(drawn.head).toEqual(saved.head);
     }
   });
 });
