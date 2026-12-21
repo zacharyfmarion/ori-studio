@@ -154,7 +154,12 @@ import {
 } from '../annotate/annotationModel';
 import { INK_UNITS, mmInPictureUnits, SMALLEST_PRINTED_PICTURE } from '../annotate/canvasInk';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
-import { DIAGRAM_FISHTAIL_PUSH_INK, DIAGRAM_PLEAT_INK } from '../../lib/stepDiagram/diagramInk';
+import {
+  DIAGRAM_ARROWHEAD_INK,
+  DIAGRAM_FISHTAIL_PUSH_INK,
+  DIAGRAM_PLEAT_INK,
+} from '../../lib/stepDiagram/diagramInk';
+import { ARROWHEAD_ASPECT, ARROWHEAD_NOTCH } from '../../lib/stepDiagram/stepDiagramGeometry';
 import {
   EDGE_HOOK_REACH_MM,
   edgeHookCubics,
@@ -202,6 +207,13 @@ export interface StepFoldArrow {
    * reads for a U in place of whatever paper lies at its head.
    */
   under?: readonly (readonly PicturePoint[])[];
+}
+
+/** A line the picture draws, in picture units, and whether it is an edge of the paper rather than a crease. */
+export interface PictureLine {
+  a: PicturePoint;
+  b: PicturePoint;
+  edge: boolean;
 }
 
 /** A tip of the paper that moves, as the picture shows it: what the U standing across it is placed by. */
@@ -256,6 +268,8 @@ export interface StepArrowPicture {
    * share of the paper a fold moves is measured against (rule 1).
    */
   paperArea: number;
+  /** Round 4 prototype: the lines the picture draws, which heads and arcs keep clear of. */
+  lines?: readonly PictureLine[];
 }
 
 /** A curve as points along it, tail first. */
@@ -1533,7 +1547,10 @@ export function laidFoldArrows(
   for (const [k, arrow] of laid.entries()) {
     out[arrow.index] = laidMark(arrow, sides[k]!, picture.front);
   }
-  return stoppedShort(out, laid, sides);
+  const lines = picture.lines ?? [];
+  const bowed = bowedOffEdges(out, laid, sides, lines);
+  const short = stoppedShort(bowed, laid, sides);
+  return clearedHeads(short, laid, sides, marks, lines, circled, picture.onPaper);
 }
 
 /** A side's terms but `clear`, for an arrow: an edge hook's only the way its edge is longer. */
@@ -1842,6 +1859,373 @@ function stoppedShort(
       ...mark,
       to: [mark.to[0] - way[0] * STOP_SHORT, mark.to[1] - way[1] * STOP_SHORT],
     };
+  }
+  return out;
+}
+
+// Round 4 prototype (owner, 2026-12-20): heads and arcs kept off the picture's lines. A draft rule to show on the
+// owner's examples, not for merging as it is.
+
+/** How far an arrowhead's tip and barbs keep from every line the picture draws but the fold line its arrow crosses. */
+const HEAD_CLEARANCE = mm(1.5);
+/**
+ * The farthest a head is moved to keep clear, and the step its moves are
+ * tried at. Farther, it no longer shows where the paper lands: a head that
+ * cannot clear within this stays where it was.
+ */
+const MOST_HEAD_MOVE = mm(2.5);
+/**
+ * The farthest a head is pulled back along an arrow that comes in from off
+ * the paper, which only shortens it: at most a quarter of its length.
+ */
+const MOST_PULL_BACK = mm(4);
+const HEAD_MOVE_STEP = mm(0.25);
+/** The ways a head is moved besides straight in from the line it is nearest and back along its arrow: turned from straight in. */
+const HEAD_MOVE_TURNS = [15, -15, 30, -30, 45, -45, 60, -60, 75, -75].map(
+  (degrees) => (degrees * Math.PI) / 180
+);
+/** An arrowhead as the canvas draws it (every page prints it at one size): tip to barbs, and half its width. */
+const HEAD_LENGTH = DIAGRAM_ARROWHEAD_INK.length * INK_UNITS;
+const HEAD_HALF = HEAD_LENGTH / ARROWHEAD_ASPECT;
+/** How far in front of its notch a head's tip stands. */
+const HEAD_REACH = HEAD_LENGTH * (1 - ARROWHEAD_NOTCH);
+/** How much farther a mountain fold's one barb stands out than a filled head's (`halfArrowheadCorners`). */
+const MOUNTAIN_BARB_SPREAD = 1.8;
+/** An arrow's line keeps this far off an edge of the paper it runs along, for longer than this, within this angle of it. */
+const ALONG_AN_EDGE = mm(1);
+const LONGEST_ALONG = mm(3);
+const ALONG_ANGLE = (10 * Math.PI) / 180;
+/** The bows, sagitta over chord, an arc is raised through until it runs along no edge. */
+const RAISED_BOWS = [0.18, 0.24, 0.3, 0.36] as const;
+/** A line this near parallel to a fold line, and this near it, lies along it: a crease the fold folds on. */
+const ALONG_THE_FOLD = { angle: (2 * Math.PI) / 180, distance: mm(0.2) } as const;
+
+/** A laid arrow's curve as drawn, tail first. */
+function drawnCurve(mark: KnownDiagramAnnotation, look: Laid['look'], side: Side): Polyline {
+  const { from, to } = mark;
+  if (look === 'tip') return tipLoopPoints(from, to, side);
+  if (look === 'hook') {
+    const cubic = hookCubic(from, to, side);
+    return cubic ? cubicPoints(cubic, 48) : [from, to];
+  }
+  return arcPoints(from, to, mark.bend ?? side * ARROW_BEND, 48);
+}
+
+/** The point `length` back along a curve from its end. */
+function pointBack(curve: Polyline, length: number): PicturePoint {
+  let left = length;
+  for (let k = curve.length - 1; k > 0; k -= 1) {
+    const [p, q] = [curve[k]!, curve[k - 1]!];
+    const step = distance(p, q);
+    if (step >= left && step > 0) {
+      const t = left / step;
+      return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    }
+    left -= step;
+  }
+  return curve[0]!;
+}
+
+/**
+ * A head's outline at the end of `curve`, its tip on the end: a filled head's
+ * tip and two barbs, or a mountain fold's tip, its one barb on the outside of
+ * the curve, and its notch. Null for a curve of no length.
+ */
+function headCorners(curve: Polyline, mountain: boolean): PicturePoint[] | null {
+  const tip = curve[curve.length - 1];
+  if (!tip) return null;
+  const notch = pointBack(curve, HEAD_REACH);
+  const reach = distance(notch, tip);
+  if (!(reach > 0)) return null;
+  const way: PicturePoint = [(tip[0] - notch[0]) / reach, (tip[1] - notch[1]) / reach];
+  const left: PicturePoint = [way[1], -way[0]];
+  const base: PicturePoint = [tip[0] - way[0] * HEAD_LENGTH, tip[1] - way[1] * HEAD_LENGTH];
+  const barb = (by: number): PicturePoint => [base[0] + left[0] * by, base[1] + left[1] * by];
+  if (!mountain) return [tip, barb(HEAD_HALF), barb(-HEAD_HALF)];
+  // The curve turns toward its centre; the one barb stands on the other side.
+  const before = pointBack(curve, 2 * HEAD_REACH);
+  const turn = dot(way, [notch[1] - before[1], -(notch[0] - before[0])]);
+  const spread = HEAD_HALF * MOUNTAIN_BARB_SPREAD;
+  if (Math.abs(turn) < 1e-12) return [tip, barb(spread), notch, barb(-spread)];
+  return [tip, barb(turn > 0 ? -spread : spread), notch];
+}
+
+/** Whether a point lies inside a polygon, by the even-odd rule. */
+function insidePolygon(polygon: readonly PicturePoint[], [x, y]: PicturePoint): boolean {
+  let inside = false;
+  for (let k = 0, j = polygon.length - 1; k < polygon.length; j = k, k += 1) {
+    const [ax, ay] = polygon[k]!;
+    const [bx, by] = polygon[j]!;
+    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+  }
+  return inside;
+}
+
+/** How near a segment comes to a head's outline: 0 where it crosses it or lies inside. */
+function headToSegment(head: readonly PicturePoint[], a: PicturePoint, b: PicturePoint): number {
+  if (insidePolygon(head, a) || insidePolygon(head, b)) return 0;
+  let least = Infinity;
+  for (let k = 0; k < head.length; k += 1) {
+    const [p, q] = [head[k]!, head[(k + 1) % head.length]!];
+    if (crossing(p, q, a, b) !== null) return 0;
+    least = Math.min(
+      least,
+      distanceToSegment(p, a, b),
+      distanceToSegment(a, p, q),
+      distanceToSegment(b, p, q)
+    );
+  }
+  return least;
+}
+
+/** Whether a line of the picture lies along the line through `a` and `b`, as a crease a fold folds on does. */
+function alongLine(line: PictureLine, a: PicturePoint, b: PicturePoint): boolean {
+  const length = distance(a, b);
+  const own = distance(line.a, line.b);
+  if (!(length > 0) || !(own > 0)) return false;
+  const way: PicturePoint = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const cross = Math.abs(
+    ((line.b[0] - line.a[0]) * way[1] - (line.b[1] - line.a[1]) * way[0]) / own
+  );
+  if (cross > Math.sin(ALONG_THE_FOLD.angle)) return false;
+  const off = (p: PicturePoint) => Math.abs((p[0] - a[0]) * way[1] - (p[1] - a[1]) * way[0]);
+  return off(line.a) <= ALONG_THE_FOLD.distance && off(line.b) <= ALONG_THE_FOLD.distance;
+}
+
+/**
+ * Round 4 prototype: where a head that comes nearer a line than
+ * {@link HEAD_CLEARANCE} moves to — straight in from the line it is nearest,
+ * toward its own shaft, or back along its arrow, by the least that clears
+ * every line; failing that, turned from straight in by up to 75°; failing
+ * both, the least that clears the edges and fold lines alone, where it is
+ * not clear of those already. Never across one of `barriers`, nor onto or off
+ * the paper. Null where it is clear, or nothing within {@link MOST_HEAD_MOVE}
+ * clears it.
+ */
+function clearedHead(
+  mark: KnownDiagramAnnotation,
+  look: Laid['look'],
+  side: Side,
+  lines: readonly PictureLine[],
+  onPaper: (point: PicturePoint) => boolean,
+  barriers: readonly PictureLine[],
+  folds: readonly PictureLine[]
+): PicturePoint | null {
+  const mountain = mark.kind === 'mountain-arrow';
+  const reach = Math.max(MOST_HEAD_MOVE, MOST_PULL_BACK) + HEAD_LENGTH + HEAD_CLEARANCE * 2;
+  const near = lines.filter((line) => distanceToSegment(mark.to, line.a, line.b) <= reach);
+  if (near.length === 0) return null;
+  const headAt = (to: PicturePoint) =>
+    headCorners(drawnCurve({ ...mark, to }, look, side), mountain);
+  const clearance = (head: readonly PicturePoint[], among: readonly PictureLine[]) =>
+    among.reduce((least, line) => Math.min(least, headToSegment(head, line.a, line.b)), Infinity);
+  const head = headAt(mark.to);
+  if (!head || clearance(head, near) >= HEAD_CLEARANCE) return null;
+  let nearest = near[0]!;
+  for (const line of near) {
+    if (headToSegment(head, line.a, line.b) < headToSegment(head, nearest.a, nearest.b))
+      nearest = line;
+  }
+  const curve = drawnCurve(mark, look, side);
+  const shaft = pointBack(curve, HEAD_LENGTH * 1.5);
+  const normal = leftOf([nearest.b[0] - nearest.a[0], nearest.b[1] - nearest.a[1]]);
+  if (!normal) return null;
+  const shaftSide = dot([shaft[0] - nearest.a[0], shaft[1] - nearest.a[1]], normal);
+  // A tip on the paper's outline lands on that paper.
+  const startsOnPaper = [
+    [0, 0],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ].some(([du, dv]) => onPaper([mark.to[0] + du! * mm(0.1), mark.to[1] + dv! * mm(0.1)]));
+  // A head that lands off the paper moves out, to the side of the line its point is on, so it still shows where the
+  // paper lands; any other toward its own shaft.
+  const pointSide = dot([mark.to[0] - nearest.a[0], mark.to[1] - nearest.a[1]], normal);
+  const out = startsOnPaper || Math.abs(pointSide) < mm(0.05) ? null : pointSide > 0 ? 1 : -1;
+  const inward: PicturePoint =
+    (out ?? (shaftSide >= 0 ? 1 : -1)) === 1 ? normal : [-normal[0], -normal[1]];
+  const turned = (angle: number): PicturePoint => [
+    inward[0] * Math.cos(angle) - inward[1] * Math.sin(angle),
+    inward[0] * Math.sin(angle) + inward[1] * Math.cos(angle),
+  ];
+  // Back along the arrow: toward its shaft.
+  const toShaft = distance(shaft, mark.to);
+  const back: PicturePoint[] =
+    toShaft > 0 ? [[(shaft[0] - mark.to[0]) / toShaft, (shaft[1] - mark.to[1]) / toShaft]] : [];
+  const ways: PicturePoint[] = [inward, ...back, ...HEAD_MOVE_TURNS.map(turned)];
+  const edges = near.filter((line) => line.edge);
+  const tiers = [near, ...(clearance(head, edges) < HEAD_CLEARANCE ? [edges] : [])];
+  // It stays on the paper where it lands there, or off it, and crosses no line the picture draws, its fold line's
+  // included: it still points at the piece of the picture it did. Pulled back along its arrow it only falls short:
+  // it may cross what the arrow crosses, but a fold line, and leave the paper its shaft comes from off.
+  const crosses = (to: PicturePoint, by: number, among: readonly PictureLine[]) =>
+    among.some((line) => {
+      const t = crossing(mark.to, to, line.a, line.b);
+      return t !== null && t * by > mm(0.05);
+    });
+  const shaftOnPaper = onPaper(shaft);
+  const fair = (to: PicturePoint, by: number, way: PicturePoint) =>
+    way === back[0]
+      ? (onPaper(to) === startsOnPaper || !shaftOnPaper) && !crosses(to, by, folds)
+      : onPaper(to) === startsOnPaper && !crosses(to, by, barriers);
+  // Back along an arrow that comes in from off the paper it may go farther, to a quarter of the arrow's length.
+  const mostBack = shaftOnPaper
+    ? MOST_HEAD_MOVE
+    : Math.max(MOST_HEAD_MOVE, Math.min(MOST_PULL_BACK, distance(mark.from, mark.to) / 4));
+  const most = Math.max(MOST_HEAD_MOVE, mostBack);
+  for (const among of tiers) {
+    for (let by = HEAD_MOVE_STEP; by <= most + 1e-12; by += HEAD_MOVE_STEP) {
+      for (const way of ways) {
+        if (by > (way === back[0] ? mostBack : MOST_HEAD_MOVE) + 1e-12) continue;
+        const to: PicturePoint = [mark.to[0] + way[0] * by, mark.to[1] + way[1] * by];
+        const moved = headAt(to);
+        if (moved && fair(to, by, way) && clearance(moved, among) >= HEAD_CLEARANCE) return to;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Round 4 prototype: every head kept clear of the picture's lines — its tip
+ * and barbs {@link HEAD_CLEARANCE} from every edge of the paper, crease and
+ * fold line the picture draws, but the fold line its arrow crosses and the
+ * creases along it ({@link clearedHead}). Mirrored pairs move as mirror
+ * images: the one that moved farther, mirrored onto the other. Not a U, whose
+ * head goes under its edge; not a tuck's head, which goes in its pocket; not
+ * a head on a circled point, which the arrow joins.
+ */
+function clearedHeads(
+  marks: KnownDiagramAnnotation[],
+  laid: readonly Laid[],
+  sides: readonly Side[],
+  step: readonly KnownDiagramAnnotation[],
+  lines: readonly PictureLine[],
+  circled: (point: PicturePoint) => boolean,
+  onPaper: (point: PicturePoint) => boolean
+): KnownDiagramAnnotation[] {
+  const folds = step.filter(
+    (mark) =>
+      mark.kind === 'valley-line' || mark.kind === 'mountain-line' || mark.kind === 'uncreased-line'
+  );
+  const moved = new Map<number, PicturePoint>();
+  const foldLines = folds.map((fold) => ({ a: fold.from, b: fold.to, edge: false }));
+  const barriers: PictureLine[] = [...lines, ...foldLines];
+  for (const [k, arrow] of laid.entries()) {
+    if (arrow.look === 'edge') continue;
+    const mark = marks[arrow.index]!;
+    if (mark.pocket || circled(mark.to)) continue;
+    const crossed = folds.filter(
+      (fold) => crossing(mark.from, mark.to, fold.from, fold.to) !== null
+    );
+    const kept: PictureLine[] = [
+      ...lines.filter((line) => !crossed.some((fold) => alongLine(line, fold.from, fold.to))),
+      ...folds
+        .filter((fold) => !crossed.includes(fold))
+        .map((fold) => ({ a: fold.from, b: fold.to, edge: true })),
+    ];
+    const to = clearedHead(mark, arrow.look, sides[k]!, kept, onPaper, barriers, foldLines);
+    if (to) moved.set(k, [to[0] - mark.to[0], to[1] - mark.to[1]]);
+  }
+  for (const [i, a] of laid.entries()) {
+    for (const [j, b] of laid.entries()) {
+      if (j <= i || !alike(a, b)) continue;
+      const [p, q] = [marks[a.index]!, marks[b.index]!];
+      if (!mirroredEnds(p, q)) continue;
+      const [u, v] = [moved.get(i), moved.get(j)];
+      const [lu, lv] = [u ? Math.hypot(u[0], u[1]) : 0, v ? Math.hypot(v[0], v[1]) : 0];
+      if (!(lu > 0) && !(lv > 0)) continue;
+      // Across the perpendicular bisector of the two tails.
+      const apart = distance(p.from, q.from);
+      const w: PicturePoint = [(q.from[0] - p.from[0]) / apart, (q.from[1] - p.from[1]) / apart];
+      const mirror = (d: PicturePoint): PicturePoint => {
+        const by = 2 * dot(d, w);
+        return [d[0] - w[0] * by, d[1] - w[1] * by];
+      };
+      if (lu >= lv) moved.set(j, mirror(u!));
+      else moved.set(i, mirror(v!));
+    }
+  }
+  const out = [...marks];
+  for (const [k, d] of moved) {
+    const index = laid[k]!.index;
+    const mark = out[index]!;
+    out[index] = { ...mark, to: [mark.to[0] + d[0], mark.to[1] + d[1]] };
+  }
+  return out;
+}
+
+/**
+ * Round 4 prototype: whether a curve runs along an edge of the paper —
+ * within {@link ALONG_AN_EDGE} of it and {@link ALONG_ANGLE} of its way —
+ * for more than {@link LONGEST_ALONG}, an edge's pieces read as one.
+ */
+function runsAlongAnEdge(curve: Polyline, edges: readonly PictureLine[]): boolean {
+  let run = 0;
+  for (let k = 1; k < curve.length; k += 1) {
+    const [p, q] = [curve[k - 1]!, curve[k]!];
+    const step = distance(p, q);
+    if (!(step > 0)) continue;
+    const middle: PicturePoint = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const way: PicturePoint = [(q[0] - p[0]) / step, (q[1] - p[1]) / step];
+    const along = edges.some(({ a, b }) => {
+      const length = distance(a, b);
+      if (!(length > 0) || distanceToSegment(middle, a, b) > ALONG_AN_EDGE) return false;
+      return (
+        Math.abs(dot(way, [(b[0] - a[0]) / length, (b[1] - a[1]) / length])) >=
+        Math.cos(ALONG_ANGLE)
+      );
+    });
+    run = along ? run + step : 0;
+    if (run > LONGEST_ALONG) return true;
+  }
+  return false;
+}
+
+/**
+ * Round 4 prototype: a plain arc that runs along an edge of the paper
+ * ({@link runsAlongAnEdge}) has its bow raised, on the side it bows to, to
+ * the least of {@link RAISED_BOWS} that runs along none; mirrored pairs by
+ * the larger raise of the two. One no raise clears keeps its bow.
+ */
+function bowedOffEdges(
+  marks: KnownDiagramAnnotation[],
+  laid: readonly Laid[],
+  sides: readonly Side[],
+  lines: readonly PictureLine[]
+): KnownDiagramAnnotation[] {
+  const edges = lines.filter((line) => line.edge);
+  if (edges.length === 0) return marks;
+  const raised = new Map<number, number>();
+  for (const [k, arrow] of laid.entries()) {
+    if (arrow.look !== 'arc') continue;
+    const mark = marks[arrow.index]!;
+    const bow = Math.abs(mark.bend ?? ARROW_BEND);
+    const side = sides[k]!;
+    if (!runsAlongAnEdge(arcPoints(mark.from, mark.to, side * bow, 48), edges)) continue;
+    const better = RAISED_BOWS.find(
+      (each) =>
+        each > bow && !runsAlongAnEdge(arcPoints(mark.from, mark.to, side * each, 48), edges)
+    );
+    if (better !== undefined) raised.set(k, better);
+  }
+  for (const [i, a] of laid.entries()) {
+    for (const [j, b] of laid.entries()) {
+      if (j <= i || a.look !== 'arc' || !alike(a, b)) continue;
+      if (!mirroredEnds(marks[a.index]!, marks[b.index]!)) continue;
+      const most = Math.max(raised.get(i) ?? 0, raised.get(j) ?? 0);
+      if (most > 0) {
+        raised.set(i, most);
+        raised.set(j, most);
+      }
+    }
+  }
+  const out = [...marks];
+  for (const [k, bow] of raised) {
+    const index = laid[k]!.index;
+    const mark = out[index]!;
+    out[index] = { ...mark, bend: sides[k]! * Math.max(bow, Math.abs(mark.bend ?? ARROW_BEND)) };
   }
   return out;
 }

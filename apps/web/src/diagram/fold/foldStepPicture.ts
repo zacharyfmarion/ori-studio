@@ -91,6 +91,7 @@ import {
   turnedBy,
   turnsOnto,
   type PictureEdge,
+  type PictureLine,
   type PictureTip,
   type StepFoldArrow,
   type Turn,
@@ -303,6 +304,83 @@ function paperTest(scene: PaperScene, longer: number): (point: PicturePoint) => 
   };
 }
 
+/**
+ * Round 4 prototype: the lines the picture draws, in its units — every line
+ * of the scene, and the outline of every face that draws its own, each said
+ * an edge of the paper or not (`foldArrowLooks.ts`, which keeps heads and
+ * arcs off them). Only the pieces the page shows: a face painted after a line
+ * covers what of it lies inside that face, more than a hair from its outline.
+ */
+function pictureLines(scene: PaperScene, longer: number): PictureLine[] {
+  const { minX, minY } = scene.bounds;
+  const at = ([x, y]: ScenePoint): PicturePoint => [(x - minX) / longer, (y - minY) / longer];
+  const faces = scene.items.flatMap((item, index) => {
+    if (item.kind !== 'face' || item.hidden) return [];
+    const rings = item.rings.map((ring) => ring.map(at));
+    const points = rings.flat();
+    const box = {
+      minU: Math.min(...points.map(([u]) => u)),
+      maxU: Math.max(...points.map(([u]) => u)),
+      minV: Math.min(...points.map(([, v]) => v)),
+      maxV: Math.max(...points.map(([, v]) => v)),
+    };
+    return [{ index, rings, box }];
+  });
+  const hair = mmInPictureUnits(0.1);
+  const covered = (point: PicturePoint, after: number) =>
+    faces.some(({ index, rings, box }) => {
+      const [u, v] = point;
+      if (index <= after || u < box.minU || u > box.maxU || v < box.minV || v > box.maxV)
+        return false;
+      let inside = false;
+      let near = Infinity;
+      for (const ring of rings) {
+        for (let k = 0, j = ring.length - 1; k < ring.length; j = k, k += 1) {
+          const [au, av] = ring[k]!;
+          const [bu, bv] = ring[j]!;
+          if (av > v !== bv > v && u < au + ((v - av) / (bv - av)) * (bu - au)) inside = !inside;
+          near = Math.min(near, distanceToSegment(point, ring[k]!, ring[j]!));
+        }
+      }
+      return inside && near > hair;
+    });
+  const lines: PictureLine[] = [];
+  const shown = (a: PicturePoint, b: PicturePoint, edge: boolean, after: number) => {
+    const count = Math.max(
+      1,
+      Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / mmInPictureUnits(0.5))
+    );
+    let start: PicturePoint | null = null;
+    let last: PicturePoint = a;
+    for (let k = 0; k <= count; k += 1) {
+      const point: PicturePoint = [
+        a[0] + ((b[0] - a[0]) * k) / count,
+        a[1] + ((b[1] - a[1]) * k) / count,
+      ];
+      const shows = !covered(point, after);
+      if (shows && !start) start = point;
+      if (!shows && start) {
+        lines.push({ a: start, b: last, edge });
+        start = null;
+      }
+      last = point;
+    }
+    if (start) lines.push({ a: start, b, edge });
+  };
+  for (const [index, item] of scene.items.entries()) {
+    if (item.kind === 'line' && !item.hidden) {
+      shown(at(item.a), at(item.b), item.role === 'edge', index);
+    } else if (item.kind === 'face' && !item.hidden && item.outline) {
+      for (const ring of item.rings) {
+        for (const [k, point] of ring.entries()) {
+          shown(at(point), at(ring[(k + 1) % ring.length]!), item.outline === 'edge', index);
+        }
+      }
+    }
+  }
+  return lines;
+}
+
 /** How close to a line, in picture units, an arrow's arc runs along it rather than past it. */
 const ALONG_A_LINE = 0.012;
 
@@ -473,6 +551,7 @@ export function foldStepMarks(
       (sum, { polygon }) => sum + polygonArea(polygon.map(toPicture).map(([x, y]) => ({ x, y }))),
       0
     ),
+    lines: pictureLines(scene, longer),
   });
   // As the file holds them, every one Fold's own.
   return storedAnnotations(
@@ -1058,11 +1137,14 @@ function actionMarks(
     // arrow's only as the U standing on it, or as a loop over it that goes behind no paper one way round: elsewhere
     // the arrow hooks round the edge, as it did.
     const standsUp = standing !== null && standsOnTip(standing);
-    const loopsInSight =
+    const inSight =
       tipped !== null &&
       free?.farthest === true &&
       !standsUp &&
       tipLoopInSight(toPicture(tipped.at), toPicture(tipped.image), onPaper);
+    // Round 4 prototype: the loop only where the corner lands clear of the paper that stays still. Landing on that
+    // paper or its outline, it keeps round 3b's edge U.
+    const loopsInSight = inSight && free !== undefined && landsClear(free, toPicture);
     const tip = tipped && (!free?.farthest || standsUp || loopsInSight) ? tipped : null;
     const across = tip && !loopsInSight ? standing : null;
     const grip = corner?.grip ?? tip ?? held;
