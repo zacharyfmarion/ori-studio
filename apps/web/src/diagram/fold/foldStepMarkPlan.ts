@@ -129,6 +129,7 @@ import {
   type FoldStateFrame,
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
+import { tiledOutline } from '../../lib/tiledOutline';
 import { entirelyPrecreased } from './foldCreaseCoverage';
 import { foldMirrorPair } from './foldMirrorPair';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
@@ -343,6 +344,15 @@ export interface FoldFreeEdge {
    * Unsaid where it lands on that paper — behind it, or on its outline.
    */
   landsOff?: Point;
+  /**
+   * Draft (round 4): what a U round this edge, or standing on its tip, may
+   * tuck its head under, as the side sees the state the fold folds from
+   * ({@link headCover}): the paper that moves, and paper that stays still
+   * only where it really lies over the flap — over it before the fold, or
+   * over it where the fold lands it. Only where the state the step lands is
+   * known.
+   */
+  under?: readonly (readonly Point[])[];
 }
 
 /**
@@ -1133,7 +1143,10 @@ function freeEdgesOf(
     const seenCells = cells.filter((cell) => cell.seen);
     const found = freeEdgeSeen(seenCells, walk);
     if (!found) return null;
-    const { corner: _corner, ...edge } = found;
+    const { corner: _corner, ...seenEdge } = found;
+    // Draft (round 4): what the U's head may go under, read off both states.
+    const under = states ? headCover(states, { moving, side }, fold, keep > 0 ? 1 : -1) : [];
+    const edge = under.length > 0 ? { ...seenEdge, under } : seenEdge;
     const stretch = lineWay ? stretchOfTheFold(cells, walk.from, lineWay) : null;
     const atTheTip = stretch ? freeEdgeSeen(cells, { from: stretch.middle, out, grip: 0 }) : null;
     if (!states || !lineWay || !stretch || !atTheTip) return edge;
@@ -1230,6 +1243,77 @@ function movingCells(
     });
     return nearest < 0 ? [] : [{ polygon, face: nearestFirst[nearest]!, seen: nearest === 0 }];
   });
+}
+
+/**
+ * Draft (round 4, owner: "we should take into account what we are mountain
+ * folding behind and in front of"). What the head of a mountain
+ * fold's U may tuck under, as `seen.side` sees the state the fold folds
+ * from: the U is drawn at the moving paper's edge or tip, not where the fold
+ * lands it, so the paper beside it there is not, by being there, paper the
+ * flap goes behind. Each stack of that state (in the scene frame):
+ *
+ * - whose face nearest the side's eye moves: the paper that moves, which the
+ *   U goes round, cut at the fold line on its side (`keep`);
+ * - whose face nearest the eye stays still, only where that face really lies
+ *   over the flap: over paper that moves in that stack, before the fold; or,
+ *   in the state the fold lands, over the folded flap in some stack there.
+ *
+ * Paper the flap ends up in front of — a flap beside the tip that the fold
+ * tucks the flap over, or lays it on — is none of it, so the U is drawn over
+ * that paper and its head is not tucked under it.
+ */
+function headCover(
+  states: FoldStepStates,
+  seen: { moving: ReadonlySet<number>; side: 'front' | 'back' },
+  fold: NonNullable<ReturnType<typeof lineThrough>>,
+  keep: 1 | -1
+): Point[][] {
+  const { parent, child } = states;
+  const fromEye = (stack: readonly number[]) => (seen.side === 'front' ? stack : [...stack].reverse());
+  // The fold names the faces it moves as the state before has them; it cuts some, whose parts name them as parent.
+  const movesBefore = (face: number) => seen.moving.has(parent.lineage[face]?.id ?? -1);
+  const cutFrom = (face: number) => {
+    const lineage = child.lineage[face];
+    return (
+      lineage !== undefined &&
+      (seen.moving.has(lineage.id) || (lineage.parent !== null && seen.moving.has(lineage.parent)))
+    );
+  };
+  // In the state it lands: the faces nearer the eye than the folded flap, wherever the flap lies.
+  const overTheFlap = new Set<number>();
+  for (const { polygon, faces_top_to_bottom: stack } of child.subfaces) {
+    if (polygon.length < 3) continue;
+    const middle = {
+      x: polygon.reduce((sum, { x }) => sum + x, 0) / polygon.length,
+      y: polygon.reduce((sum, { y }) => sum + y, 0) / polygon.length,
+    };
+    const ordered = fromEye(stack);
+    const flap = ordered.findIndex((face) => cutFrom(face) && !stillAt(states, 'after', face, middle));
+    for (const face of ordered.slice(0, Math.max(flap, 0))) {
+      const lineage = child.lineage[face];
+      if (lineage) overTheFlap.add(lineage.id);
+    }
+  }
+  const [over, near]: [Point[][], Point[][]] = [[], []];
+  for (const { polygon, faces_top_to_bottom: stack } of parent.subfaces) {
+    const ordered = fromEye(stack);
+    const top = ordered[0];
+    if (top === undefined) continue;
+    const topId = parent.lineage[top]?.id;
+    if (topId === undefined) continue;
+    if (overTheFlap.has(topId) && !seen.moving.has(topId)) {
+      over.push([...polygon]);
+      continue;
+    }
+    // The paper that moves, or paper that stays over it: on the side of the line that moves.
+    if (!movesBefore(top) && !ordered.slice(1).some(movesBefore)) continue;
+    const part = clipConvex(polygon, fold, keep);
+    if (part.length >= 3 && polygonArea(part) > EPSILON * EPSILON) near.push(part);
+  }
+  // Joined into outlines, few enough for a mark to keep.
+  const tolerance = 1e-7 * (parent.sheet > 0 ? parent.sheet : 1);
+  return [...tiledOutline(near, tolerance), ...tiledOutline(over, tolerance)];
 }
 
 /**

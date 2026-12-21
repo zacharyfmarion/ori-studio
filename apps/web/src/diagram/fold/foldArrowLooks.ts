@@ -194,6 +194,14 @@ export interface StepFoldArrow {
    * fits, and otherwise the loop is drawn.
    */
   across?: PictureTip;
+  /**
+   * Draft (round 4): for a mountain arrow with a free edge, what a U round it
+   * may tuck its head under, as the picture shows it (`FoldFreeEdge.under`):
+   * the paper that moves, and paper that stays still only where it really
+   * lies over the flap. Kept on the U as its `pocket`, which the painter
+   * reads for a U in place of whatever paper lies at its head.
+   */
+  under?: readonly (readonly PicturePoint[])[];
 }
 
 /** A tip of the paper that moves, as the picture shows it: what the U standing across it is placed by. */
@@ -1338,6 +1346,8 @@ interface Laid {
   onTip: PictureTip | null;
   /** For a tail at a corner, the paper that moves, which its loop keeps off. */
   flap: readonly (readonly PicturePoint[])[] | null;
+  /** Draft (round 4): what a U's head may tuck under (`StepFoldArrow.under`). */
+  under: readonly (readonly PicturePoint[])[] | null;
 }
 
 /**
@@ -1453,6 +1463,10 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
       ...(standsOn ? { standsOn } : {}),
       // Its tip tucked under the paper that goes behind, which hides it; seen from the back no end is marked behind.
       ...(front ? { behind: { to: 1 }, behindLook: 'hidden' as const } : {}),
+      // Draft (round 4): and only under the paper the flap really goes behind, not paper beside its head.
+      ...(front && arrow.under && arrow.under.length > 0
+        ? { pocket: arrow.under.map((ring) => ring.map(([x, y]): [number, number] => [x, y])) }
+        : {}),
     };
   }
   const bowed = { ...mark, bend: side * (Math.abs(mark.bend ?? ARROW_BEND) || ARROW_BEND) };
@@ -1509,6 +1523,7 @@ export function laidFoldArrows(
         edge,
         onTip,
         flap: arrow.tail?.on === 'corner' ? arrow.tail.flap : null,
+        under: arrow.under ?? null,
       },
     ];
   });

@@ -1123,6 +1123,8 @@ function actionMarks(
       index: marks.length - 1,
       ...(action.bareSheetFold || action.squash || sharesTip ? { plain: true as const } : {}),
       ...(tip ? { tip: true as const, ...(across ? { across } : {}) } : edge ? { edge } : {}),
+      // Draft (round 4): what a U's head may tuck under — not paper beside it the flap is folded in front of.
+      ...(free?.under ? { under: picturePocket(free.under, toPicture) ?? [] } : {}),
       ...((tucked ? tucked.on === 'corner' : corner) && flap
         ? { tail: { on: 'corner' as const, flap } }
         : tucked || tail?.onEdge

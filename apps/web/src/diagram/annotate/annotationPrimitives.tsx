@@ -181,6 +181,7 @@ import {
   hiddenStretches,
   tipLoopHiddenStretches,
   tuckHiddenStretches,
+  underStretches,
 } from './behindFlaps';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
@@ -849,8 +850,11 @@ function behindStretches(
   // A tip loop goes behind only the paper past the fold line, and comes out again past the paper.
   if (annotation.hook === 'tip' && hookLookOf(annotation.kind))
     return tipLoopHiddenStretches(drawnArrowPolyline(annotation, hookInk), behind, layers);
+  // Draft (round 4): a mountain U goes under only the paper the flap really goes behind.
+  const u = uUnder(annotation, hookInk);
+  if (u) return u.stretches;
   // A tuck's arrow, its tip behind: dotted over the pocket its flap goes into, and into it at its head.
-  if (annotation.pocket && behind.to && hookLookOf(annotation.kind))
+  if (annotation.pocket && behind.to && hookLookOf(annotation.kind) && !pocketedU(annotation))
     return tuckHiddenStretches(
       drawnArrowPolyline(annotation, hookInk),
       behind,
@@ -862,6 +866,29 @@ function behindStretches(
     ? arrowLine(annotation, hookInk)
     : [annotation.from, annotation.to];
   return hiddenStretches(line, behind, layers);
+}
+
+/**
+ * Draft (round 4): a mountain fold's U whose `pocket` says what its head goes
+ * under — the paper that moves, and paper that stays still only where it
+ * really lies over the flap (`foldStepMarkPlan.ts`, `headCover`) — its
+ * stretch behind and its head's clip read off that, not off every face at its
+ * head and every face over those; null for any other mark, or a U whose head
+ * is not under it, which keeps the faces at its head (never a tuck's look).
+ */
+function uUnder(annotation: KnownDiagramAnnotation, hookInk: number) {
+  if (!pocketedU(annotation) || !annotation.pocket) return null;
+  return underStretches(arrowLine(annotation, hookInk), annotation.pocket);
+}
+
+/** Draft (round 4): a mountain fold's U that carries what its head may go under. */
+function pocketedU(annotation: KnownDiagramAnnotation): boolean {
+  return (
+    annotation.kind === 'mountain-arrow' &&
+    annotation.hook === true &&
+    annotation.pocket !== undefined &&
+    annotation.behind?.to !== undefined
+  );
 }
 
 /**
@@ -924,6 +951,9 @@ function headCover(
   if (!annotation.behind) return [];
   // A tip loop goes under at the fold line, where its stretch behind starts, which no face over its head says.
   if (annotation.hook === 'tip' && hookLookOf(annotation.kind)) return [];
+  // Draft (round 4): a U's head is clipped only by the paper the flap really goes behind.
+  const u = uUnder(annotation, hookInk);
+  if (u) return u.covers.map((cover) => cover.ring.map(up));
   const end = annotation.kind === 'fold-unfold-arrow' ? 'from' : 'to';
   const line = arrowLine(annotation, hookInk);
   return facesOverMarkEnd(line, end, annotation.behind, layers).map((face) => face.ring.map(up));
