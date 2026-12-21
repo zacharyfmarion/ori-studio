@@ -599,14 +599,16 @@ const MOST_TAIL_MOVE = mm(3);
 const LEAST_TAIL_CLEARANCE = mm(0.75);
 /**
  * How long, in picture units, a fold arrow's whole path must be as drawn —
- * its ends set in and every move made — for it to be drawn at all: 1.75 of
+ * its ends set in and every move made — for it to be drawn at all: 1.5 of
  * its head, which prints 2.81 mm long at any size (`DIAGRAM_ARROWHEAD_INK`,
- * `constantHead`) — 4.92 mm — both at the 50 mm frame the canvas and a step
+ * `constantHead`) — 4.22 mm — both at the 50 mm frame the canvas and a step
  * file draw the picture at. One shorter as laid is left out
  * (`foldStepPicture.ts`), its line saying the fold alone: shorter, it is
- * nearly all head (owner, round 7).
+ * nearly all head. The cut stays 1.5, not higher (owner, round 7): with no
+ * arrow laid again to keep it drawn (rule 1), that alone leaves out the
+ * arrows that are nearly all head, and 1.75 left out arrows that read well.
  */
-export const SHORTEST_ARROW_PATH = mm(1.75 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM);
+export const SHORTEST_ARROW_PATH = mm(1.5 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM);
 /**
  * A tip loop whose tip lands nearer than this is drawn as a plain arc instead (rule 5): a loop of its fixed curl
  * over so short a way reads as a knot, not as the tip going behind. Not a tuck's, whose loop is what takes the tip

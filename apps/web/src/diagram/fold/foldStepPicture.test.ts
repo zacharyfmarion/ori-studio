@@ -20,6 +20,7 @@ import { storedScene } from '../pictures/storedScene';
 import { flatScenePicture, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
+import { drawnPathLength, SHORTEST_ARROW_PATH } from './foldArrowLooks';
 import { isSolidArrow, PUSH_REACH } from '../annotate/annotationModel';
 import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
 import { DIAGRAM_SINK_ARROW_INK } from '../../lib/stepDiagram/diagramInk';
@@ -777,8 +778,7 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
   });
 
   it('draws a short arrow, one from behind a flap and one from a circled point as plain arcs', () => {
-    // 4.8 mm across: short of the 5 mm a hook needs, but its path, 5.0 mm, still long enough to draw — 1.75 of its
-    // head, 4.92 mm (round 7).
+    // 4.8 mm across: short of the 5 mm a hook needs, its path, 5.0 mm, long enough to draw.
     const short = {
       ...VALLEY,
       tails: ON_EDGE,
@@ -795,14 +795,50 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     }
   });
 
-  it('leaves out an arrow drawn under 1.75 of its head, its line saying the fold alone (round 7)', () => {
-    // 4.24 mm across, its path 4.44 mm: over 1.5 of its 2.81 mm head, which round 6 drew, and under 1.75 of it, 4.92 mm.
-    const shorter = {
-      ...VALLEY,
-      tails: ON_EDGE,
-      grip: { ...VALLEY.grip!, at: { x: 0.47, y: 0.53 }, image: { x: 0.53, y: 0.47 } },
+  /** The diagonal valley, its grip `reach` either side of the square's middle, its tail on an edge. */
+  const gripped = (reach: number, tails: FoldStepAction['tails'] = ON_EDGE): FoldStepAction => ({
+    ...VALLEY,
+    tails,
+    grip: {
+      ...VALLEY.grip!,
+      at: { x: 0.5 - reach, y: 0.5 + reach },
+      image: { x: 0.5 + reach, y: 0.5 - reach },
+    },
+  });
+  /** The higher cut round 7 tried and put back: 1.75 of the arrow's 2.81 mm head, 4.92 mm. */
+  const HIGHER_CUT = mmInPictureUnits(1.75 * 2.81);
+
+  it('leaves out an arrow drawn under 1.5 of its head, its line saying the fold alone', () => {
+    // 3.68 mm across, its path 3.85 mm: under 1.5 of its 2.81 mm head, 4.22 mm.
+    const marks = foldStepPicture(input('before', gripped(0.026)), FLAT, sequentialIds()).marks;
+    expect(marks.map((mark) => mark.kind)).toEqual(['valley-line']);
+  });
+
+  it('draws an arrow over 1.5 of its head though under 1.75 of it (round 7)', () => {
+    // 4.38 mm across, its path 4.59 mm: over 1.5 of its head, 4.22 mm, and under the 4.92 mm of the higher cut round 7
+    // tried and put back.
+    const [arrow, ...others] = arrowsOf(
+      foldStepPicture(input('before', gripped(0.031)), FLAT, sequentialIds()).marks
+    );
+    expect(others).toHaveLength(0);
+    expect(arrow!.kind).toBe('valley-arrow');
+    expect(drawnPathLength(arrow!)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
+    expect(drawnPathLength(arrow!)).toBeLessThan(HIGHER_CUT);
+  });
+
+  it('leaves out an arrow its set-in takes under 1.5 of its head, not set in less to keep it drawn (round 7)', () => {
+    // Said, for the test, to lie on an edge square to the arrow, its paper toward the head, as a strip's tail does.
+    const square = {
+      grip: { front: { onEdge: true as const, inward: { x: Math.SQRT1_2, y: -Math.SQRT1_2 } } },
     };
-    const marks = foldStepPicture(input('before', shorter), FLAT, sequentialIds()).marks;
+    // 4.53 mm across, its path 4.74 mm: long enough to draw as it stands. Its tail set in a fifth of it, 0.9 mm, along
+    // the way in, its path is 3.79 mm: under 4.22 mm, so the step leaves it out, as round 6b, which set it in less to
+    // keep it drawn, did not.
+    const marks = foldStepPicture(
+      input('before', gripped(0.032, square)),
+      FLAT,
+      sequentialIds()
+    ).marks;
     expect(marks.map((mark) => mark.kind)).toEqual(['valley-line']);
   });
 

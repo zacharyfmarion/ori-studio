@@ -382,12 +382,12 @@ describe('a set-in that leaves an arrow too short to draw', () => {
   });
 
   it('sets its tail in, and takes it on in, as deep as rule 1 says, though that leaves it too short (round 7)', () => {
-    // Drawn 5.2 mm long from the corner, long enough to draw: 1.75 of its head is 4.92 mm.
+    // Drawn 5.24 mm long from the corner, long enough to draw: 1.5 of its head is 4.22 mm.
     const short = along(mm(5));
     expect(drawnPathLength(short)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
     // Set in 1 mm, a fifth of it, along the corner's middle, then on in by 0.1 mm at a time toward 1.5 mm clear of the
-    // corner's edges, to 1.2 mm: a quarter of it at most. That leaves it too short to draw. Round 6b set it in less to
-    // keep it drawn; round 7 does not.
+    // corner's edges, to 1.2 mm: a quarter of it at most. That leaves it 3.98 mm, too short to draw. Round 6b set it in
+    // less to keep it drawn; round 7 does not.
     const set = setInEnds(short, tail, [], onSquare, edges);
     expect(distance(set.from, C)).toBeCloseTo(mm(1.2), 9);
     expect(Math.atan2(set.from[1] - C[1], set.from[0] - C[0])).toBeCloseTo(radians(-15), 9);
@@ -415,7 +415,7 @@ describe('a set-in that leaves an arrow too short to draw', () => {
       [{ index: 0, plain: true, tail: { on: 'corner', flap: [wide] } }],
       picture
     );
-    // Set in 1 mm, then on in toward 1.5 mm clear of the corner's edges, it is too short to draw.
+    // Set in 1 mm, then on in toward 1.5 mm clear of the corner's edges, it is drawn 3.98 mm, too short to draw.
     expect(distance(laid!.from, C)).toBeGreaterThanOrEqual(mm(1) - 1e-12);
     expect(drawnPathLength(laid!)).toBeLessThan(SHORTEST_ARROW_PATH);
   });
