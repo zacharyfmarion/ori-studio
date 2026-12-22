@@ -1378,8 +1378,9 @@ step of each track re-reads what it touches.
   waiting for CI. What CI finds later is fixed in a later commit, at the
   latest on the final pull request.
 - **`main` is merged in,** never rebased on, at the start of each wave.
-- **On `main` first.** Until Zach merges #825 and #835, both branches carry them,
-  merged in, so nothing waits. They have to land before Edit's side does.
+- **On `main` first.** Until Zach merges #825, both branches carry it, merged
+  in, so nothing waits. It has to land before Edit's side does. #835 landed on
+  2026-12-22.
   - #825 before 2.1. It changes `CreasePatternPanel.tsx`,
     `CreasePatternWebglCanvas.tsx` and `CpFoldAngleLayer.tsx`, which 2.1 and
     wave 3 take apart.
@@ -2757,7 +2758,8 @@ measurements for the build.
 - [x] The other decisions, D2–D12, D14–D18, D20–D24 and D26–D28: as recommended, by Zach's go (2026-12-22)
 - [x] The keys are Edit's: read in the code and tried in Edit (Zach, 2026-12-22)
 - [x] The build plan, step by step (section 10)
-- [ ] On `main`: #825 and #835 (both branches carry them until then); #694, #695 and #492 landed or closed
+- [x] #835 on `main` (2026-12-22)
+- [ ] #825 on `main` (both branches carry it until then); #694, #695 and #492 landed or closed
 - [ ] The Shift+F fix in Edit
 - [ ] 1.1 Edit's tools pinned: the tests and the drawing script
 - [ ] 1.2 Editing, apart from Edit's store
