@@ -79,7 +79,7 @@ export function useCpMeasureSession(tool: CpToolLifecycle): CpMeasureSession {
   const { previewCommand } = useCpEditorController();
   const { toolState, activeCommand, gridWidth, buildPayload, showProgress } = tool;
   const pattern = open?.document ?? null;
-  const handle = open?.handle ?? null;
+  const loadSerial = open?.loadSerial ?? null;
 
   // Readings taken in this measure session, oldest first, so several can be compared
   // side by side. They live for the tool session only — Escape (which deactivates the
@@ -188,10 +188,11 @@ export function useCpMeasureSession(tool: CpToolLifecycle): CpMeasureSession {
     return true;
   }, [pattern, selectionSize, measurements.length, toolState.activeOperationId]);
 
+  // Not by the handle, which the kernel gives again to the next file.
   useEffect(() => {
     setMeasurements([]);
     setPicked(0);
-  }, [handle]);
+  }, [loadSerial]);
 
   // V1 measurement lifetime: a reading lives only while the measure tool is active.
   // Escape deactivates the tool (cancelOristudioCpToolState → idle) and switching

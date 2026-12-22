@@ -51,7 +51,7 @@ export function useCpToolPreview(
   const { activeCommand, options, lineColor, creaseAngle, buildPayload } = tool;
   const { showPoints: showMeasurePoints, showValue: showMeasureValue } = measure;
   const pattern = open?.document ?? null;
-  const handle = open?.handle ?? null;
+  const loadSerial = open?.loadSerial ?? null;
 
   // Only crease-drawing tools preview in the active line colour; select / toggle /
   // transform box + lasso tools preview in the neutral selection accent so a
@@ -254,7 +254,7 @@ export function useCpToolPreview(
     if (mode !== 'sequence' || transform) clear();
   }, [mode, transform, clear]);
   // Nor does the preview of a point placed on one pattern belong on the next.
-  useEffect(clear, [handle, clear]);
+  useEffect(clear, [loadSerial, clear]);
 
   return {
     /** What the candidates are drawn in, unless they carry a crease of their own. */

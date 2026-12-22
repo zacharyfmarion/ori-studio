@@ -30,10 +30,12 @@ export function crease(a: Point, b: Point, color: OristudioCpLineSegment['color'
   return { ...border, a, b, color } as OristudioCpLineSegment;
 }
 
-export function patternOpen(handle = 1): OristudioCpDocumentState {
+/** The kernel gives the next file the handle of the one it replaces: only the load is another. */
+export function patternOpen(loadSerial = 1): OristudioCpDocumentState {
   const starter = createStarterOristudioCpDocument();
   return {
-    handle,
+    handle: 0,
+    loadSerial,
     document: {
       ...starter,
       crease_pattern: {
