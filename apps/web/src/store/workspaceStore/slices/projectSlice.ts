@@ -173,6 +173,7 @@ import { noteFoldedFigureIds } from '../../../cp-workspace/folded/foldedFigureId
 import { linkHeldSpots } from '../../../cp-workspace/held/heldFacesFile';
 import { reanchoredHeldSpots, type HeldSpotEntry } from '../../../cp-workspace/held/heldSpots';
 import { ensureCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
+import { createCpCheckRunner } from '../../../cp-editor/cpCheckRunner';
 import {
   NON_MUTATING_CP_OPERATIONS,
   normalizeOristudioCpGridPatch,
@@ -437,18 +438,16 @@ function importedSourceFromNativeSource(
 // Deferred always-on CAMV recompute: a passive diagnostic overlay does not need to
 // block the edit's critical path, so edits/undo/redo apply + render immediately and
 // schedule this instead. The short debounce coalesces bursts (e.g. held cmd+z).
-const CAMV_REFRESH_DEBOUNCE_MS = 120;
-let camvRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+const camvRefresh = createCpCheckRunner();
 
 /**
- * Drop a refresh still waiting out its debounce. The timer is module-level, so
+ * Drop a refresh still waiting out its debounce. The runner is module-level, so
  * it outlives the document it was scheduled for: closing that document drops
  * it here, and a test's store reset must too, or a refresh one test scheduled
  * runs a check against the next test's document when its 120ms come round.
  */
 export function cancelOristudioCamvRefresh(): void {
-  if (camvRefreshTimer !== null) clearTimeout(camvRefreshTimer);
-  camvRefreshTimer = null;
+  camvRefresh.cancel();
 }
 
 /**
@@ -2911,25 +2910,16 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     },
 
     scheduleOristudioCamvRefresh: () => {
-      if (camvRefreshTimer !== null) clearTimeout(camvRefreshTimer);
-      camvRefreshTimer = setTimeout(() => {
-        camvRefreshTimer = null;
-        // Snapshot the document we're checking; the result is discarded if any edit,
+      camvRefresh.schedule({
+        // The snapshot being checked: the result is discarded if any edit,
         // undo/redo, or load replaces it (reference change) before the check lands.
         // A selection keeps the snapshot, so it does not discard the check.
-        const pending = get().oristudioCpDocument?.document;
-        if (!pending) return;
-        void runOristudioCpCheckCommand('CheckCamv')
-          .then((result) => {
-            if (get().oristudioCpDocument?.document !== pending) return;
-            set({
-              oristudioCpCamvResult: result.operation === 'CheckCamv' ? result : null,
-            });
-          })
-          .catch(() => {
-            // Leave the existing overlay in place on failure.
-          });
-      }, CAMV_REFRESH_DEBOUNCE_MS);
+        subject: () => get().oristudioCpDocument?.document,
+        run: () => runOristudioCpCheckCommand('CheckCamv'),
+        landed: (result) => set({ oristudioCpCamvResult: result }),
+        // Leave the existing overlay in place on failure.
+        failed: () => undefined,
+      });
     },
 
     openProject: async (fileService = getFileService(), options = {}) => {
