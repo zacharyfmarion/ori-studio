@@ -118,7 +118,20 @@ describe("Edit's verbs", () => {
     },
     setGridSize: { action: 'setOristudioCpGridSize', args: [16] },
     changeGrid: { action: 'updateOristudioCpGrid', args: [{ grid_angle: 30 }, 'Set angle'] },
+    previewCommand: {
+      action: 'previewOristudioCpCommand',
+      args: ['CreaseMakeUnassigned', { line_ids: [1] }],
+    },
+    toggleLine: { action: 'toggleOristudioCpLineSelection', args: [4, true] },
+    togglePoint: { action: 'toggleOristudioCpPointSelection', args: [4, true] },
+    toggleCircle: { action: 'toggleOristudioCpCircleSelection', args: [4, true] },
+    unselectLine: { action: 'unselectOristudioCpLine', args: [4] },
+    setSelection: { action: 'setOristudioCpSelection', args: [emptyOristudioCpSelection()] },
     clearSelection: { action: 'clearOristudioCpSelection', args: [] },
+    transformSelection: {
+      action: 'transformOristudioCpSelection',
+      args: [{ kind: 'translate', delta: { x: 1, y: 2 } }],
+    },
     setViewOption: { action: 'setOristudioCpViewportOption', args: ['gridVisible', false] },
     setActiveFinding: { action: 'setOristudioCpActiveDiagnostic', args: ['finding'] },
     setCamera: { action: 'setOristudioCpCamera', args: [null] },
@@ -132,6 +145,11 @@ describe("Edit's verbs", () => {
     const answered = run(...args);
     expect(act.mock.calls).toEqual([args]);
     // A verb that can fail has to pass on whether it did.
-    if (['runCommand', 'setGridSize', 'changeGrid'].includes(verb)) expect(answered).toBe(answer);
+    if (
+      ['runCommand', 'setGridSize', 'changeGrid', 'previewCommand', 'transformSelection'].includes(
+        verb
+      )
+    )
+      expect(answered).toBe(answer);
   });
 });
