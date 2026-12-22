@@ -28,7 +28,7 @@ import {
   selectedLineSelectionFromDocument,
   SELECTION_ONLY_CP_OPERATIONS,
 } from './cpCommandRules';
-import type { CpDocumentBinding } from './cpDocumentBinding';
+import type { CpDocumentEditing } from './cpDocumentBinding';
 import {
   cpUndoEntry,
   openCpPattern,
@@ -54,7 +54,7 @@ export interface CpCommandEdit extends CpEdit {
 
 /** Run a command. `payload` has been through `normalizeOristudioCpCommandPayload`. */
 export async function runCpCommand(
-  binding: CpDocumentBinding,
+  binding: CpDocumentEditing,
   live: LiveCpPattern,
   operationId: OristudioCpOperationId,
   payload: OristudioCpCommandPayload
@@ -108,7 +108,7 @@ export async function editCpLines(
 
 /** Add creases, as a paste does. Null when there are none to add. */
 export async function insertCpLines(
-  binding: CpDocumentBinding,
+  binding: CpDocumentEditing,
   live: LiveCpPattern,
   segments: OristudioCpLineSegment[],
   label: string
@@ -119,7 +119,7 @@ export async function insertCpLines(
 
 /** Put other creases in the place of some, as moving a selection does. Null with nothing to do. */
 export async function replaceCpLines(
-  binding: CpDocumentBinding,
+  binding: CpDocumentEditing,
   live: LiveCpPattern,
   lineIds: number[],
   segments: OristudioCpLineSegment[],
@@ -131,7 +131,7 @@ export async function replaceCpLines(
 
 /** Change the pattern's grid. Null when `patch` leaves it as it is. */
 export async function changeCpGrid(
-  binding: CpDocumentBinding,
+  binding: CpDocumentEditing,
   live: LiveCpPattern,
   patch: Partial<OristudioCpGridMetadata>,
   label: string
@@ -161,7 +161,7 @@ const NO_LINES = { ids: new Uint32Array(0), values: new Int32Array(0) };
  * none: nothing is open, or something has been selected meanwhile.
  */
 export async function deselectCpLines(
-  binding: CpDocumentBinding,
+  binding: CpDocumentEditing,
   live: LiveCpPattern
 ): Promise<OristudioCpDocumentState | null> {
   const started = live();

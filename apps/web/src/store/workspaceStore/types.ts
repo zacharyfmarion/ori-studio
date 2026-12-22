@@ -8,7 +8,7 @@ import type {
   WasmErrorEnvelope,
 } from '../../engine/types';
 import type { Point } from '../../lib/geometry';
-import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import type { CpUndoEntry } from '../../cp-editor/cpUndo';
 import type { RegionReference } from '../../cp-workspace/regions/regionReference';
 import type { PaperLight, PaperStyleField, PaperStyleValue } from '../../lib/paper/paperStyle';
 import type { DocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
@@ -117,7 +117,6 @@ import type {
   OristudioCpCommandPayload,
   OristudioCpCommandPreview,
   OristudioCpCommandResult,
-  OristudioCpDocumentSnapshot,
   OristudioCpDocumentState,
   OristudioCpEstimationOrder,
   OristudioCpFold3dGivenOrder,
@@ -130,7 +129,6 @@ import type {
   OristudioCpGridMetadata,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
-  OristudioCpSelectedLines,
 } from '../../engine/oristudioCpTypes';
 import type { LayerOrderApplied, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
@@ -169,37 +167,13 @@ import type {
 } from '../../engine/oristudioBpTypes';
 
 /**
- * The crease pattern an undo entry puts back into the kernel.
- *
- * `geometry` is the compact typed arrays the store already holds beside its
- * decoded snapshot (`OristudioCpDocumentState.geometry`), which the kernel
- * restores from directly (`restore_from_compact`). On a canvas of 489k creases
- * that is 26 MiB, where the decoded snapshot is an object graph several times
- * that size (Phase 3 of `implementation-plans/large-document-open-and-select.md`).
- * `snapshot` is for a state read without its geometry, which no load or
- * refresh produces; only a test builds one.
- *
- * The arrays are the store's own, shared rather than copied, and nothing writes
- * into them once an entry holds them: the one in-place writer, a selection
- * (`mirrorSelectedLines`), writes only into the store's current state, and a
- * state stops being current the moment an edit or undo that will keep it is
- * asked for. Restoring copies them across to the kernel and never transfers
- * them, so an entry can be restored again (undo, redo, undo).
+ * One step of Edit's undo stack: the pattern's part ({@link CpUndoEntry}), and
+ * what else is on the canvas. An overlay entry (`overlayOnly`) holds no pattern,
+ * as a selection's holds none, since keeping the store's geometry there would
+ * keep it alive after an edit replaced it.
  */
-export type OristudioCpHistoryDocument =
-  { geometry: CpGeometryTransport } | { snapshot: OristudioCpDocumentSnapshot };
-
-export interface OristudioCpHistoryEntry {
+export interface OristudioCpHistoryEntry extends CpUndoEntry {
   compoundId?: string;
-  /**
-   * The crease pattern before the change, which undo or redo puts back. Only on
-   * an entry for a change to the document: an overlay entry (`overlayOnly`) or
-   * a selection entry (`selectedLines`) leaves the document alone and holds
-   * none, since keeping the store's snapshot there would keep it alive after
-   * an edit replaced it.
-   */
-  document?: OristudioCpHistoryDocument;
-  selection: OristudioCpSelection;
   /** Annotation layer (images + text boxes) at the captured moment. */
   annotations: CanvasAnnotation[];
   /**
@@ -242,16 +216,6 @@ export interface OristudioCpHistoryEntry {
    * without reloading the (unchanged) wasm document, keeping edits cheap.
    */
   overlayOnly?: boolean;
-  /**
-   * Set when the entry records a crease selection and nothing else: the
-   * kernel's selected lines at the captured moment, which undo and redo put
-   * back together with `selection`. The document is left alone, so the entry
-   * has no `document` and costs the selection, not the document (Phase 3 of
-   * `implementation-plans/large-document-open-and-select.md`).
-   */
-  selectedLines?: OristudioCpSelectedLines;
-  label: string;
-  timestamp: string;
 }
 
 export interface OristudioCpActionRequest {
