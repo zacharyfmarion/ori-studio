@@ -87,6 +87,7 @@ function show(
           onBack={() => {}}
           onStep={() => {}}
           onUpload={() => {}}
+          onDraw={() => {}}
           patternOpen
           onLink={() => {}}
           onFromReferences={() => {}}

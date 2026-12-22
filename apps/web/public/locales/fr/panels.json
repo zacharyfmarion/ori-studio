@@ -774,6 +774,7 @@
       "capturingHint": "Son image est en cours de capture",
       "currentHint": "Montre déjà son patron tel qu’il est",
       "delete": "Supprimer l’étape",
+      "drawPattern": "Dessiner un patron…",
       "duplicate": "Dupliquer l’étape",
       "duplicateAs": "Dupliquer en",
       "exportPicture": "Exporter l’image…",
@@ -1171,6 +1172,7 @@
       "badgeSimulated": "Simulé · {{percent}} %",
       "badgeSvg": "SVG",
       "capturing": "Capture…",
+      "draw": "Dessiner…",
       "enlarged": "Agrandie",
       "enlargedFrom": "Agrandie · {{number}}",
       "goToEdit": "Aller dans Édition",
@@ -1211,6 +1213,7 @@
     },
     "empty": {
       "addStep": "Ajouter une étape",
+      "draw": "Dessiner un patron…",
       "goToEdit": "Aller dans Édition",
       "learn": "Première fois avec les diagrammes ?",
       "link": "Lier un patron…",

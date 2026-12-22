@@ -177,6 +177,7 @@ function detail(linked: boolean) {
           onBack={() => {}}
           onStep={() => {}}
           onUpload={() => {}}
+          onDraw={() => {}}
           patternOpen
           onLink={() => {}}
           onFromReferences={() => {}}

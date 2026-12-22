@@ -130,6 +130,7 @@ function grid(step: DiagramStep, link: 'current' | 'stale' | 'missing', patternO
       onClear={nothing}
       onOpen={nothing}
       onUpload={nothing}
+      onDraw={nothing}
       links={{
         statuses: new Map([[step.id, link]]),
         captures: {},
@@ -168,6 +169,7 @@ function detail(step: DiagramStep) {
       onBack={nothing}
       onStep={nothing}
       onUpload={nothing}
+      onDraw={nothing}
       patternOpen={false}
       onLink={nothing}
       onFromReferences={nothing}

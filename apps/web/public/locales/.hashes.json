@@ -7615,7 +7615,10 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15233,7 +15236,10 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22853,7 +22859,10 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30019,7 +30028,10 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37185,7 +37197,10 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44803,7 +44818,10 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52421,7 +52439,10 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59587,6 +59608,9 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362"
   }
 }

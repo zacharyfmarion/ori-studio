@@ -47,8 +47,15 @@ const { signal } = new AbortController();
 const DRAWN = cpDocumentAsset('drawn', 7);
 const ASSETS: Record<string, DiagramAsset> = { drawn: DRAWN };
 
-/** What Draw pattern… asks the editor for, with `steps` in the diagram and `selected` selected. */
-async function asked(steps: DiagramEntry[] = [], selected: string | null = null) {
+/**
+ * What Draw pattern… asks the editor for, with `steps` in the diagram and
+ * `selected` selected, asked as `call` says.
+ */
+async function asked(
+  steps: DiagramEntry[] = [],
+  selected: string | null = null,
+  ...call: Parameters<typeof drawPattern>
+) {
   const diagram =
     steps.length > 0
       ? insertSteps({ ...createDiagram({ title: 'D' }), assets: ASSETS }, steps, 0)
@@ -58,7 +65,7 @@ async function asked(steps: DiagramEntry[] = [], selected: string | null = null)
     diagramSelectedStepId: selected,
     diagramSelectedStepIds: selected === null ? [] : [selected],
   });
-  await drawPattern();
+  await drawPattern(...call);
   return vi.mocked(openCpEditor).mock.lastCall![0] as CpEditorRequest;
 }
 const empty = (id: string) => createStep(() => id);
@@ -116,6 +123,21 @@ describe('Draw pattern…', () => {
     expect(vi.mocked(commitPattern).mock.lastCall![2].place).toEqual({
       kind: 'fill',
       stepId: 'one',
+    });
+  });
+
+  it('is for the empty step it is asked for, whatever is selected', async () => {
+    const steps = [ownedStep('one', 'drawn'), empty('two'), empty('three')];
+    const request = await asked(steps, 'three', 'two');
+    expect(request).toMatchObject({
+      subject: 'Step 2',
+      commitLabel: 'Apply',
+      start: { kind: 'previous', byline: 'from step 1' },
+    });
+    await request.commit(DRAFT, signal);
+    expect(vi.mocked(commitPattern).mock.lastCall![2].place).toEqual({
+      kind: 'fill',
+      stepId: 'two',
     });
   });
 
@@ -240,6 +262,27 @@ describe('the focus, once the window is gone', () => {
     await request.commit(DRAFT, signal);
     shown.remove();
     expect(request.returnFocus()).toBe(from);
+  });
+
+  it('goes back to what it was opened from, not to what had it', async () => {
+    opener();
+    const shown = card('two');
+    const request = await asked([step('one'), empty('two')], 'one', 'two', shown);
+    expect(request.returnFocus()).toBe(shown);
+  });
+
+  it('is on the step open in detail, where its picture has taken the button’s place', async () => {
+    const detail = document.createElement('div');
+    detail.dataset.stepDetail = '';
+    detail.tabIndex = -1;
+    document.body.append(detail);
+    const from = opener();
+    const request = await asked([empty('one')], 'one', 'one');
+    expect(request.returnFocus()).toBe(from);
+    vi.mocked(commitPattern).mockResolvedValue({ status: 'committed' });
+    await request.commit(DRAFT, signal);
+    from.remove();
+    expect(request.returnFocus()).toBe(detail);
   });
 
   it('is on the step’s card when what opened it is gone', async () => {

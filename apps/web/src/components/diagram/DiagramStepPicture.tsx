@@ -52,6 +52,7 @@ const FILE_VERBS: readonly DiagramStepActionId[] = [
  */
 const WAYS_IN: readonly DiagramStepActionId[] = [
   'upload-picture',
+  'draw-pattern',
   'from-references',
   'from-fold',
   'import-steps',

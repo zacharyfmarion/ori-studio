@@ -7,3 +7,8 @@ export function stepCard(stepId: string): HTMLElement | null {
   const cards = document.querySelectorAll<HTMLElement>('[role="option"][data-step-id]');
   return [...cards].find((card) => card.dataset.stepId === stepId) ?? null;
 }
+
+/** The view of the step open in detail, for focus to go to; null with none open. */
+export function stepDetail(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-step-detail]');
+}

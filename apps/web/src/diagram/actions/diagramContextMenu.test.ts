@@ -42,6 +42,7 @@ function actions(state: Partial<DiagramStepActionState> = {}) {
       move: vi.fn(),
       toggleBreak: vi.fn(),
       uploadPicture: vi.fn(),
+      drawPattern: vi.fn(),
       linkPattern: vi.fn(),
       refreshPicture: vi.fn(),
       updateEnlarged: vi.fn(),

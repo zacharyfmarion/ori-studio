@@ -41,6 +41,7 @@ export type DiagramStepActionId =
   | 'reset-position'
   | 'reset-layout'
   | 'upload-picture'
+  | 'draw-pattern'
   | 'link-pattern'
   | 'from-references'
   | 'from-fold'
@@ -262,6 +263,8 @@ export interface DiagramStepActionDeps {
   resetPlacement?: (part: 'scale' | 'position' | 'all') => void;
   /** Pick a file for the step's picture: its first, or in place of the one it has. */
   uploadPicture: () => void;
+  /** Draw an empty step's pattern, in the crease pattern editor. */
+  drawPattern: () => void;
   /** Choose the pattern the step shows: the picker, in the Step pane. */
   linkPattern: () => void;
   /**
@@ -590,6 +593,15 @@ export function buildDiagramStepActions(
     state.locked || state.capturing,
     state.locked ? lockedEditHint : capturingHint
   );
+  const drawPattern = state.hasSource
+    ? null
+    : command(
+        'draw-pattern',
+        t('panels:diagram.actions.drawPattern', 'Draw Pattern…'),
+        deps.drawPattern,
+        state.locked || state.capturing,
+        state.locked ? lockedEditHint : capturingHint
+      );
   const link = command(
     'link-pattern',
     state.linkKind !== 'cp'
@@ -811,7 +823,7 @@ export function buildDiagramStepActions(
   // ways to give it one, or to make it a turn — what its Step pane offers.
   const first = state.hasSource
     ? present(adjustPose, annotate)
-    : [upload, link, ...present(fromReferences, fromFold, importSteps), ...makeTurn];
+    : [...present(upload, drawPattern, link, fromReferences, fromFold, importSteps), ...makeTurn];
   const picture: DiagramStepGroup['items'] = [
     ...(state.hasSource ? [upload, link] : present(adjustPose, annotate)),
     ...present(
