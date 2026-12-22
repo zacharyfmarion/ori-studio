@@ -25,6 +25,7 @@
  * nodes every frame. Promoting the container (`FoldAngleBadgeLayer`) is what fixed it; not
  * re-rendering is what lets a promoted layer stay promoted.
  */
+import { useMemo } from 'react';
 import { usePannedOverlayView } from '../camera/usePannedOverlayView';
 import { useCpTransformPreview } from '../cpTransformPreviewStore';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
@@ -42,6 +43,44 @@ import {
 import type { ToolPreviewSegment } from '../tools/types';
 import { planFoldAngleBadges, type FoldAngleBadgeInput } from './foldAngleBadges';
 import { FoldAngleBadgeLayer } from './FoldAngleBadgeLayer';
+
+/** A document crease that carries a badge, and the angle it reads. */
+interface BadgedCrease {
+  lineId: number;
+  segment: OristudioCpLineSegment;
+  degrees: number;
+}
+
+/**
+ * The creases that carry a badge, in line order: everything about them but
+ * where they are drawn, which a move changes on every pointer move. On an
+ * Oriedita pattern there are none, and finding that out means looking at every
+ * line, so it is done once per document rather than once per move.
+ */
+function badgedCreases(
+  lineSegments: readonly OristudioCpLineSegment[],
+  toolReplacedLineIds: readonly number[]
+): BadgedCrease[] {
+  // Built the way the canvas builds its own: a set only when there is something
+  // in it, so the ordinary render pays nothing for a tool that is not open.
+  const replaced = toolReplacedLineIds.length > 0 ? new Set(toolReplacedLineIds) : undefined;
+  const found: BadgedCrease[] = [];
+  lineSegments.forEach((segment, index) => {
+    // Before the fold-state filters, matching the scene builders: a replaced
+    // crease drops out whatever it is, so the rule stays "the canvas is not
+    // drawing it" rather than a second opinion about which creases count.
+    if (replaced?.has(index + 1)) return;
+    if (!isFoldingCrease(segment.color) || isClassicCrease(segment)) return;
+    // Signed, not |rho|. The sign duplicates what the colour already says, and
+    // that redundancy is the point: a red crease reading -90 teaches the
+    // convention for free, where an unsigned 90 on both a red and a blue crease
+    // teaches nothing and quietly implies they are the same fold.
+    const degrees = creaseFoldAngle(segment);
+    if (degrees === null) return;
+    found.push({ lineId: index + 1, segment, degrees });
+  });
+  return found;
+}
 
 /**
  * Where a crease is *drawn* right now: its stored endpoint, or that endpoint
@@ -124,35 +163,18 @@ export function CpFoldAngleLayer({
   const labelsVisible = useWorkspaceStore(
     (state) => state.oristudioCpViewport.foldAngleLabelsVisible !== false
   );
+  const badged = useMemo(
+    () => (lineSegments && labelsVisible ? badgedCreases(lineSegments, toolReplacedLineIds) : []),
+    [lineSegments, labelsVisible, toolReplacedLineIds]
+  );
   if (!view) return null;
 
-  // Built the way the canvas builds its own: a set only when there is something
-  // in it, so the ordinary render pays nothing for a tool that is not open.
-  const replaced = toolReplacedLineIds.length > 0 ? new Set(toolReplacedLineIds) : undefined;
-
-  const creases: FoldAngleBadgeInput[] = [];
-  if (lineSegments && labelsVisible) {
-    lineSegments.forEach((segment, index) => {
-      // Before the fold-state filters, matching the scene builders: a replaced
-      // crease drops out whatever it is, so the rule stays "the canvas is not
-      // drawing it" rather than a second opinion about which creases count.
-      if (replaced?.has(index + 1)) return;
-      if (!isFoldingCrease(segment.color) || isClassicCrease(segment)) return;
-      // Signed, not |rho|. The sign duplicates what the colour already says, and
-      // that redundancy is the point: a red crease reading -90 teaches the
-      // convention for free, where an unsigned 90 on both a red and a blue crease
-      // teaches nothing and quietly implies they are the same fold.
-      const degrees = creaseFoldAngle(segment);
-      if (degrees === null) return;
-      const lineId = index + 1;
-      creases.push({
-        lineId,
-        a: overlayModelToCss(view, drawnAt(move, lineId, 'a', segment.a)),
-        b: overlayModelToCss(view, drawnAt(move, lineId, 'b', segment.b)),
-        degrees,
-      });
-    });
-  }
+  const creases: FoldAngleBadgeInput[] = badged.map(({ lineId, segment, degrees }) => ({
+    lineId,
+    a: overlayModelToCss(view, drawnAt(move, lineId, 'a', segment.a)),
+    b: overlayModelToCss(view, drawnAt(move, lineId, 'b', segment.b)),
+    degrees,
+  }));
 
   const candidates: FoldAngleBadgeInput[] = [];
   (toolCandidates ?? []).forEach((segment, index) => {

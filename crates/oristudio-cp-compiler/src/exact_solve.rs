@@ -6129,8 +6129,8 @@ const DEGREE_TWO_MERGE_TOLERANCE_DEGREES: f64 = 5.0;
 ///
 /// **Only collinear ones.** A degree-2 vertex whose creases genuinely turn is a
 /// corner, and merging it would fabricate geometry the user never drew — it is a
-/// real defect and it should stay visible. Upstream draws the same line:
-/// `del_v_all` merges only through a `Parallel*` intersection.
+/// real defect and it should stay visible. The editor draws the same line:
+/// `del_v_all` joins only pieces that run on straight.
 ///
 /// Vertices are **not renumbered**. A merged-away vertex simply stops being
 /// referenced, so `vertices_exact` stays index-aligned with `input.vertices` and

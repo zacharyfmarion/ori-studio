@@ -1,4 +1,7 @@
-use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point};
+use oristudio_cp::geometry::{
+    Epsilon, FoldMagnitude, Intersection, LineColor, LineSegment, Point,
+    determine_line_segment_intersection_with_precision,
+};
 use oristudio_cp::model::CreasePatternModel;
 use oristudio_cp::operations::arrangement::{
     branch_trim, del_v_all, del_v_all_color_change, del_v_among_lines, del_v_at_point,
@@ -1185,6 +1188,237 @@ fn del_v_all_collapses_a_dense_grid_without_going_quadratic() {
         elapsed < std::time::Duration::from_millis(500),
         "dense-grid sweep took {elapsed:?}; suspect a reintroduced quadratic"
     );
+}
+
+/// One crease through `vertex`, drawn as two pieces that end on it: `long`
+/// units to the right and `short` to the left, the left piece's far end `drop`
+/// below the line.
+fn split_crease(vertex: Point, long: f64, short: f64, drop: f64) -> [LineSegment; 2] {
+    [
+        LineSegment::with_color(
+            Point::new(vertex.x + long, vertex.y),
+            vertex,
+            LineColor::Red1,
+        ),
+        LineSegment::with_color(
+            Point::new(vertex.x - short, vertex.y - drop),
+            vertex,
+            LineColor::Red1,
+        ),
+    ]
+}
+
+/// The report's crease: about 83,000 units from the origin, split into pieces
+/// 1,750 and 350 long, the short one's far end 8e-10 below the line. Rounding.
+fn reported_split_crease() -> ([LineSegment; 2], Point) {
+    let vertex = Point::new(83_550.0, 19_050.0);
+    (split_crease(vertex, 1_750.0, 350.0, 8e-10), vertex)
+}
+
+/// What each way of taking a vertex out leaves of `pieces`: Delete Extra
+/// Vertices under both colour rules, the clean-up after a solve, Delete Vertex
+/// clicked at `vertex` with the app's radius, and the pair merge.
+fn after_each_vertex_removal(
+    pieces: &[LineSegment],
+    vertex: Point,
+) -> Vec<(&'static str, Vec<LineSegment>)> {
+    type Removal<'a> = (&'static str, Box<dyn Fn(&mut CreasePatternModel) + 'a>);
+    let removals: [Removal<'_>; 5] = [
+        ("del_v_all", Box::new(del_v_all)),
+        ("del_v_all_color_change", Box::new(del_v_all_color_change)),
+        (
+            "del_v_among_lines",
+            Box::new(|model| del_v_among_lines(model, &[0, 1])),
+        ),
+        (
+            "del_v_at_point",
+            Box::new(move |model| {
+                del_v_at_point(model, vertex, 1.0, Epsilon::UNKNOWN_1EN6);
+            }),
+        ),
+        (
+            "del_v_pair",
+            Box::new(|model| {
+                let _ = del_v_pair(model, &pieces[0], &pieces[1]);
+            }),
+        ),
+    ];
+    removals
+        .into_iter()
+        .map(|(name, remove)| {
+            let mut model = CreasePatternModel::default();
+            for piece in pieces {
+                model.add_line_segment(piece.clone());
+            }
+            remove(&mut model);
+            (name, model.line_segments)
+        })
+        .collect()
+}
+
+/// Every removal joins `pieces` into the crease from `pieces[0]`'s far end
+/// to `pieces[1]`'s, which is the way round upstream joins them.
+fn assert_joined(pieces: &[LineSegment; 2], vertex: Point, from: Point, to: Point, context: &str) {
+    for (removal, lines) in after_each_vertex_removal(pieces, vertex) {
+        assert_eq!(lines.len(), 1, "{removal} {context}: {lines:?}");
+        assert_segment(&lines[0], from, to, LineColor::Red1);
+    }
+}
+
+fn assert_kept(pieces: &[LineSegment], vertex: Point, context: &str) {
+    for (removal, lines) in after_each_vertex_removal(pieces, vertex) {
+        assert_eq!(lines, pieces, "{removal} {context}");
+    }
+}
+
+/// Whether Oriedita's own test joins the pair, at the tolerance `del_V` uses.
+fn upstream_joins(first: &LineSegment, second: &LineSegment) -> bool {
+    matches!(
+        determine_line_segment_intersection_with_precision(first, second, Epsilon::UNKNOWN_1EN5),
+        Intersection::ParallelStartOfS1IntersectsStartOfS2_323
+            | Intersection::ParallelStartOfS1IntersectsEndOfS2_333
+            | Intersection::ParallelEndOfS1IntersectsStartOfS2_343
+            | Intersection::ParallelEndOfS1IntersectsEndOfS2_353
+    )
+}
+
+/// Where the split creases below are placed: on the default sheet, where the
+/// report's pattern sat, and further out still.
+const POSITIONS: [(f64, f64); 3] = [(0.0, 0.0), (83_550.0, 19_050.0), (-120_000.0, 45_000.0)];
+
+/// Upstream reads the pair's bend times both lengths, 1,750 × 350 × sin(bend)
+/// = 1.4e-6, against 1e-7 and keeps the vertex. Taking it out moves the crease
+/// by 6.7e-10.
+#[test]
+fn delete_extra_vertices_joins_the_reported_straight_crease() {
+    let (pieces, vertex) = reported_split_crease();
+    assert!(!upstream_joins(&pieces[0], &pieces[1]));
+
+    assert_joined(&pieces, vertex, pieces[0].a, pieces[1].a, "reported");
+}
+
+/// A split that only rounding bent: the left piece's far end 1e-9 off the line.
+#[test]
+fn a_straight_split_crease_joins_at_any_length_and_position() {
+    for (x, y) in POSITIONS {
+        for (long, short) in [(1_750.0, 350.0), (1.0, 1.0), (40_000.0, 25_000.0)] {
+            let vertex = Point::new(x, y);
+            let pieces = split_crease(vertex, long, short, 1e-9);
+            let context = format!("at ({x}, {y}), {long} + {short}");
+            assert_joined(&pieces, vertex, pieces[0].a, pieces[1].a, &context);
+        }
+    }
+}
+
+/// Bent so that taking the vertex out would move the crease by 1e-6, ten times
+/// what Delete Extra Vertices allows. Upstream keeps all of these too.
+#[test]
+fn a_bent_split_crease_keeps_its_vertex_at_any_length_and_position() {
+    for (x, y) in POSITIONS {
+        for (long, short) in [(1_750.0, 350.0), (1.0, 1.0), (40_000.0, 25_000.0)] {
+            let vertex = Point::new(x, y);
+            let drop = 1e-6 * (long + short) / long;
+            let pieces = split_crease(vertex, long, short, drop);
+            assert!(!upstream_joins(&pieces[0], &pieces[1]));
+            assert_kept(&pieces, vertex, &format!("at ({x}, {y}), {long} + {short}"));
+        }
+    }
+}
+
+/// Each way two pieces can share a point (Oriedita's cases 323, 333, 343 and
+/// 353) joins the same way round whether upstream's test or the straightness
+/// check takes it: exact on the default sheet, rounded far from it.
+#[test]
+fn a_split_crease_joins_the_same_way_round_wherever_it_is() {
+    for ((x, y), drop) in [((0.0, 0.0), 0.0), ((83_550.0, 19_050.0), 1e-9)] {
+        let vertex = Point::new(x, y);
+        let right = Point::new(x + 1_750.0, y);
+        let left = Point::new(x - 350.0, y - drop);
+        for (case, first, second) in [
+            ("323", (vertex, right), (vertex, left)),
+            ("333", (vertex, right), (left, vertex)),
+            ("343", (right, vertex), (vertex, left)),
+            ("353", (right, vertex), (left, vertex)),
+        ] {
+            let pieces = [
+                LineSegment::with_color(first.0, first.1, LineColor::Red1),
+                LineSegment::with_color(second.0, second.1, LineColor::Red1),
+            ];
+            assert_eq!(upstream_joins(&pieces[0], &pieces[1]), drop == 0.0);
+            assert_joined(
+                &pieces,
+                vertex,
+                right,
+                left,
+                &format!("{case} at ({x}, {y})"),
+            );
+        }
+    }
+}
+
+/// Far from the origin, where upstream joins none of these, the straightness
+/// check still keeps a vertex where the pieces double back over each other
+/// (either one the longer), where their ends are 5e-7 apart, and at a corner.
+#[test]
+fn pieces_that_double_back_or_do_not_meet_keep_their_vertex() {
+    let vertex = Point::new(83_550.0, 19_050.0);
+    let at = |dx: f64, dy: f64| Point::new(vertex.x + dx, vertex.y + dy);
+    let red = |a, b| LineSegment::with_color(a, b, LineColor::Red1);
+    for (case, pieces) in [
+        (
+            "doubles back, long first",
+            [red(vertex, at(1_750.0, 0.0)), red(vertex, at(350.0, 1e-9))],
+        ),
+        (
+            "doubles back, short first",
+            [red(vertex, at(350.0, 1e-9)), red(vertex, at(1_750.0, 0.0))],
+        ),
+        (
+            "ends 5e-7 apart",
+            [
+                red(at(1_750.0, 0.0), vertex),
+                red(at(-350.0, 0.0), at(-5e-7, 0.0)),
+            ],
+        ),
+        (
+            "corner",
+            [red(at(1_750.0, 0.0), vertex), red(at(0.0, 350.0), vertex)],
+        ),
+    ] {
+        assert_kept(&pieces, vertex, case);
+    }
+
+    let dot = red(vertex, vertex);
+    let piece = red(vertex, at(350.0, 0.0));
+    let mut model = CreasePatternModel::default();
+    model.add_line_segment(dot.clone());
+    model.add_line_segment(piece.clone());
+    assert_eq!(del_v_pair(&mut model, &dot, &piece), None);
+    assert_eq!(del_v_pair(&mut model, &piece, &dot), None);
+}
+
+/// The sweep folds each joined piece into the next. The longer the joined
+/// crease gets, the more upstream's test refuses, so the straightness check
+/// carries the chain the rest of the way.
+#[test]
+fn a_straight_chain_far_from_the_origin_joins_into_one_crease() {
+    let y = 19_050.0;
+    let stops = [
+        Point::new(83_200.0, y),
+        Point::new(83_550.0, y + 1e-9),
+        Point::new(84_000.0, y - 2e-9),
+        Point::new(84_700.0, y + 1e-9),
+        Point::new(85_300.0, y),
+    ];
+    let mut model = CreasePatternModel::default();
+    for pair in stops.windows(2) {
+        model.add_line_segment(LineSegment::with_color(pair[0], pair[1], LineColor::Red1));
+    }
+
+    del_v_all(&mut model);
+
+    assert_eq!(model.line_segments.len(), 1, "{:?}", model.line_segments);
+    assert!(contains_span(&model, stops[0], stops[4], LineColor::Red1));
 }
 
 fn assert_segment(segment: &LineSegment, a: Point, b: Point, color: LineColor) {

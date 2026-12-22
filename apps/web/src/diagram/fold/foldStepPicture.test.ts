@@ -437,6 +437,25 @@ describe('a Fold step’s picture (D11, D17)', () => {
     expect(drawn().map((line) => line.role)).toEqual(['diagram-mountain']);
   });
 
+  it('draws a collapse’s crease pattern from the creases dated for it, its thumbnail from its state', () => {
+    const asked = input('before');
+    // The diagonal as a fold the paper had, where the engine dates it as the step's.
+    const creases = asked.own.scene.creases.map((crease) => ({ ...crease, made_at: 0 }));
+    const drawn = (own: FoldStepPictureInput['own']) =>
+      foldStepPicture({ ...asked, own }, { mode: 'crease-pattern', rotationDeg: 0 });
+    const roles = (own: FoldStepPictureInput['own']) =>
+      lines(sceneOf(drawn(own).captured).scene).map((line) => line.role);
+    expect(roles(asked.own)).toContain('diagram-valley');
+    expect(roles({ ...asked.own, creases }).sort()).toEqual([
+      'edge',
+      'edge',
+      'edge',
+      'edge',
+      'valley',
+    ]);
+    expect(drawn({ ...asked.own, creases }).thumbnail).toEqual(drawn(asked.own).thumbnail);
+  });
+
   it('spreads the state’s layers, and carries the fold’s marks onto them as a spread pose would', () => {
     const layered: FoldStepPictureInput = { ...input('before'), shown: diagonalHalfScene() };
     const spread = { kind: 'depth' as const, amount: 0.2, toward: 'down' as const };

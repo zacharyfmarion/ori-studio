@@ -27,6 +27,7 @@ import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
+import { collapseCreases } from './foldCreaseCoverage';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
 import {
   foldStepAction,
@@ -2022,5 +2023,92 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(
       foldStepMarkAction(null, { op: collapse.op, parent: collapse.child, child: collapse.child })
     ).toBeNull();
+  });
+
+  /** One free-line step of `state`: the paper at `moving` folded, or creased and unfolded, along `through`. */
+  function lineStep(
+    calls: Engine,
+    state: number,
+    kind: 'valley' | 'precrease',
+    through: [[number, number], [number, number]],
+    moving: [number, number]
+  ) {
+    const line = { via: 'free' as const, through };
+    const op: FoldOp =
+      kind === 'precrease'
+        ? { kind, direction: 'valley', line, moving, seed: all }
+        : { kind, line, moving, seed: all };
+    return landed(calls.step(state, op)).state;
+  }
+
+  /**
+   * The square folded in half along its diagonal, bottom left to top right, then in half again: the
+   * diagonal one valley fold, whole. A pattern's y runs down, so the sheet's is this upside down.
+   */
+  const QUARTERED = JSON.stringify({
+    vertices_coords: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [0.5, 0.5],
+    ],
+    edges_vertices: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 0],
+      [0, 4],
+      [4, 2],
+      [1, 4],
+      [4, 3],
+    ],
+    edges_assignment: ['B', 'B', 'B', 'B', 'M', 'V', 'V', 'V'],
+  });
+
+  it('draws only what a collapse folds: not a fold the paper has already, which a precrease the collapse drops had cut', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const DIAGONAL: [[number, number], [number, number]] = [
+      [0, 0],
+      [1, 1],
+    ];
+    const half = lineStep(calls, sheet, 'valley', DIAGONAL, [0.1, 0.9]);
+    // Across both layers of the triangle's corner, so the folded diagonal is in two pieces.
+    const creased = lineStep(
+      calls,
+      half,
+      'precrease',
+      [
+        [0.5, 0],
+        [0.25, 0.25],
+      ],
+      [0.1, 0.05]
+    );
+    const collapse = collapseAfter(calls, creased, QUARTERED);
+    const folds = (scene: FoldScene) => scene.creases.filter((crease) => crease.kind === 'fold');
+    const [corner, middle, far] = [
+      { x: 0, y: 0 },
+      { x: 0.5, y: 0.5 },
+      { x: 1, y: 1 },
+    ];
+    expect(folds(collapse.parent)).toHaveLength(2);
+    expect(folds(collapse.parent).some((crease) => lies(crease, corner, middle))).toBe(false);
+    expect(folds(collapse.child).filter((crease) => lies(crease, corner, middle))).toHaveLength(1);
+    const { spans } = foldStepMarkAction(null, collapse)!;
+    // The triangle folded in half, on the layer the viewer sees, and nothing along its folded edge.
+    expect(spans).toHaveLength(1);
+    expect(lies(spans[0]!, middle, { x: 1, y: 0 })).toBe(true);
+    expect(spans.some((span) => lies(span, corner, middle) || lies(span, middle, far))).toBe(false);
+    // Its crease pattern says the same on the sheet, where the triangle's fold is one through each layer.
+    const { step, sheet: outline } = collapse.summary;
+    const dates = { step, since: step - 1 };
+    const { items } = creasePatternPaperScene(
+      { creases: collapseCreases(collapse.parent, collapse.child, dates) },
+      { display: FOLD_PANE_DISPLAY_DEFAULT, sheet: outline, ...dates }
+    );
+    const roles = items.flatMap((item) => (item.kind === 'line' ? [item.role] : []));
+    expect(roles.filter((role) => role.startsWith('diagram-'))).toHaveLength(2);
+    expect(roles.filter((role) => role === 'mountain' || role === 'valley')).toHaveLength(2);
   });
 });

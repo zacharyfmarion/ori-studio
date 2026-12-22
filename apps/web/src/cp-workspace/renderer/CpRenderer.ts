@@ -3,6 +3,7 @@ import type { CpSuppressionRegion } from '../annotations/suppressionRegion';
 import type {
   FillGeometry,
   FoldedGeometry,
+  InstanceRun,
   MarkerGeometry,
   PointGeometry,
   Rgba,
@@ -35,6 +36,15 @@ export interface CpRenderer {
    * of the moved lines follow them without a full scene re-upload.
    */
   setPoints(points: PointGeometry): void;
+  /**
+   * Show `strokes` again after only the instances in `runs` changed: what a
+   * move preview or a highlight does to the buffers it built, on each pointer
+   * move. Uploads just those runs when `strokes` is the geometry last shown, and
+   * all of it, as {@link setStrokes} does, when it is not.
+   */
+  updateStrokes(strokes: StrokeGeometry, runs: readonly InstanceRun[]): void;
+  /** {@link updateStrokes} for the point buffer. */
+  updatePoints(points: PointGeometry, runs: readonly InstanceRun[]): void;
   /**
    * Replace only the folded-figure buffers (fills + edge strokes), leaving creases
    * and points untouched. Used to preview a folded form being scaled during a

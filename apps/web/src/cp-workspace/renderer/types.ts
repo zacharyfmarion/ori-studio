@@ -39,6 +39,12 @@ export interface ModelPoint {
   y: number;
 }
 
+/** Consecutive instances of a geometry buffer: `first` up to `first + count`. */
+export interface InstanceRun {
+  first: number;
+  count: number;
+}
+
 /**
  * Affine mapping from model coordinates to device pixels (relative to the
  * canvas top-left), expressed as an origin plus basis vectors:

@@ -39,6 +39,7 @@ import {
   flatSceneOf,
   type FoldGrip,
   type FoldScene,
+  type FoldSceneCrease,
   type FoldStateScene,
 } from '../../fold/engine/foldEngineWire';
 import { overlap } from '../../fold/repeat/repeatGeometry';
@@ -192,6 +193,12 @@ export interface FoldStepOwnState {
    * absent.
    */
   since?: number;
+  /**
+   * The creases its crease pattern draws, where the engine's dates do not say
+   * which are the step's own: a collapse's (`collapseCreases`). The scene's
+   * when absent.
+   */
+  creases?: FoldSceneCrease[];
 }
 
 export interface FoldStepPictureInput {
@@ -263,7 +270,9 @@ function creasePatternPicture(
     const turned = turn({ x: across * (placed.x - middle.x), y: placed.y - middle.y });
     return [turned.x * CAPTURE_PX_PER_UNIT, turned.y * CAPTURE_PX_PER_UNIT];
   };
-  const scene = creasePatternPaperScene(own.scene, {
+  const { creases = own.scene.creases } = own;
+  const pattern = { creases, crease_marks: own.scene.crease_marks };
+  const scene = creasePatternPaperScene(pattern, {
     // Before the step its creases are its instruction; after it, folds like any.
     display: { stepCreases: moment === 'before', precreases: true },
     sheet: own.sheet,

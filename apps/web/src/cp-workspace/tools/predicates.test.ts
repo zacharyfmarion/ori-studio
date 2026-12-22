@@ -6,6 +6,7 @@ import {
 import {
   allowsDirectEntitySelection,
   cpCommandRequiresContextApply,
+  cpCommandRunsWhenPicked,
   creaseClickSelection,
   creaseTransformTool,
   isCircleTangentPointOperation,
@@ -223,6 +224,31 @@ describe('cpCommandRequiresContextApply', () => {
     // selected there is nothing left to click, and without this the button
     // never mounts, so the selection route would exist with no way in.
     expect(cpCommandRequiresContextApply(cpCommandByOperation('PropagateFoldAngles')!)).toBe(true);
+  });
+});
+
+describe('cpCommandRunsWhenPicked', () => {
+  it('holds for a verb that says all it needs, on the selection or the document', () => {
+    for (const op of ['CreaseMakeMountain', 'CreaseMakeUnassigned', 'Fix1'] as const) {
+      expect(cpCommandRunsWhenPicked(cpCommandByOperation(op)!)).toBe(true);
+    }
+  });
+
+  it('does not hold while a value, a canvas step or an Apply is still to come', () => {
+    for (const op of [
+      'CreaseSetFoldAngle',
+      'CreaseSetDirectionHint',
+      'DrawCreaseFree',
+      'ReplaceLineTypeSelect',
+    ] as const) {
+      expect(cpCommandRunsWhenPicked(cpCommandByOperation(op)!)).toBe(false);
+    }
+  });
+
+  it('adds no Apply button to the tools whose window sets the value', () => {
+    for (const op of ['CreaseSetFoldAngle', 'CreaseSetDirectionHint'] as const) {
+      expect(cpCommandRequiresContextApply(cpCommandByOperation(op)!)).toBe(false);
+    }
   });
 });
 

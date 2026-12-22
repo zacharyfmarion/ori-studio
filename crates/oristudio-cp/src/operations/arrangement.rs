@@ -7,10 +7,11 @@ use crate::geometry::{
     determine_line_segment_intersection_sweet,
     determine_line_segment_intersection_sweet_with_tolerances,
     determine_line_segment_intersection_with_precision,
-    determine_line_segment_intersection_with_tolerances, find_intersection_segments,
-    find_intersection_straight_lines, find_projection, is_line_segment_overlapping,
-    line_segment_to_straight_line, line_segment_x_kousa_decide,
+    determine_line_segment_intersection_with_tolerances, equal_with_radius,
+    find_intersection_segments, find_intersection_straight_lines, find_projection,
+    is_line_segment_overlapping, line_segment_to_straight_line, line_segment_x_kousa_decide,
 };
+use crate::meetings::{cross, dot, sub};
 use crate::model::CreasePatternModel;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
@@ -747,7 +748,8 @@ pub(crate) fn line_value_key(line: &LineSegment) -> [u64; 4] {
     ]
 }
 
-/// Oriedita `FoldLineSet.del_V(Point, hikiyose, r)`.
+/// Oriedita `FoldLineSet.del_V(Point, hikiyose, r)`, with the straightness
+/// test of [`del_v_join`].
 ///
 /// The Java method returns `false` even after a successful merge; this function
 /// preserves that observable return value.
@@ -774,7 +776,8 @@ pub fn del_v_at_point_color_change(
 }
 
 /// Oriedita `FoldLineSet.del_V_all()`, then a pass upstream does not have that
-/// merges collinear auxiliary pieces too ([`SweepPass::Auxiliary`]).
+/// merges collinear auxiliary pieces too ([`SweepPass::Auxiliary`]). Both
+/// passes test straightness with [`del_v_join`].
 pub fn del_v_all(model: &mut CreasePatternModel) {
     del_v_all_impl(model, false);
 }
@@ -807,15 +810,14 @@ pub fn del_v_among_lines(model: &mut CreasePatternModel, line_indices: &[usize])
     del_v_sweep(model, false, Some(scope));
 }
 
-/// Oriedita `FoldLineSet.del_V(LineSegment, LineSegment)`.
+/// Oriedita `FoldLineSet.del_V(LineSegment, LineSegment)`, with the
+/// straightness test of [`del_v_join`].
 pub fn del_v_pair(
     model: &mut CreasePatternModel,
     first: &LineSegment,
     second: &LineSegment,
 ) -> Option<LineSegment> {
-    let intersection =
-        determine_line_segment_intersection_with_precision(first, second, Epsilon::UNKNOWN_1EN5);
-    let (a, b) = del_v_merge_endpoints(first, second, intersection)?;
+    let (a, b) = del_v_join(first, second, Epsilon::UNKNOWN_1EN5)?;
     let color = del_v_pair_color(first.color, second.color)?;
     let fold_magnitude = del_v_merged_fold_magnitude(first, second, color)?;
 
@@ -951,10 +953,7 @@ fn del_v_at_point_impl(
     let iy = adjacent[1];
     let lix = model.line_segments[ix].clone();
     let liy = model.line_segments[iy].clone();
-    let intersection =
-        determine_line_segment_intersection_with_precision(&lix, &liy, Epsilon::UNKNOWN_1EN6);
-
-    let Some((a, b)) = del_v_merge_endpoints(&lix, &liy, intersection) else {
+    let Some((a, b)) = del_v_join(&lix, &liy, Epsilon::UNKNOWN_1EN6) else {
         return false;
     };
 
@@ -1119,12 +1118,7 @@ fn del_v_pass(model: &mut CreasePatternModel, pass: SweepPass, scope: &mut Optio
             continue;
         }
 
-        let intersection = determine_line_segment_intersection_with_precision(
-            &first,
-            &second,
-            Epsilon::UNKNOWN_1EN5,
-        );
-        let Some((a, b)) = del_v_merge_endpoints(&first, &second, intersection) else {
+        let Some((a, b)) = del_v_join(&first, &second, Epsilon::UNKNOWN_1EN5) else {
             continue;
         };
         let Some(color) = del_v_pair_color(first.color, second.color) else {
@@ -1379,6 +1373,56 @@ fn vertex_surrounding_line_indices(
         }
     }
     indices
+}
+
+/// Where two pieces join end to end as one straight crease: the far ends the
+/// merged crease runs between, `first`'s then `second`'s.
+///
+/// Oriedita `del_V`'s test, then [`del_v_straight_join`], which only adds
+/// merges. Upstream's parallel test multiplies the bend by both lengths and
+/// measures the gap where the origin projects onto the lines, so far from the
+/// origin it keeps split points that are straight to within rounding
+/// (PORTING.md).
+fn del_v_join(first: &LineSegment, second: &LineSegment, precision: f64) -> Option<(Point, Point)> {
+    let intersection = determine_line_segment_intersection_with_precision(first, second, precision);
+    del_v_merge_endpoints(first, second, intersection)
+        .or_else(|| del_v_straight_join(first, second, precision))
+}
+
+/// Ori Studio: two ends meet within `precision`, and dropping them moves the
+/// crease by less than `precision`, measured at those ends rather than at the
+/// origin. Ends pair in upstream's order: 323, 333, 343, 353.
+fn del_v_straight_join(
+    first: &LineSegment,
+    second: &LineSegment,
+    precision: f64,
+) -> Option<(Point, Point)> {
+    [
+        (first.a, second.a, first.b, second.b),
+        (first.a, second.b, first.b, second.a),
+        (first.b, second.a, first.a, second.b),
+        (first.b, second.b, first.a, second.a),
+    ]
+    .into_iter()
+    .find(|&(near_first, near_second, far_first, far_second)| {
+        equal_with_radius(near_first, near_second, precision)
+            && lies_on_chord(near_first, far_first, far_second, precision)
+            && lies_on_chord(near_second, far_first, far_second, precision)
+    })
+    .map(|(_, _, far_first, far_second)| (far_first, far_second))
+}
+
+/// `point` falls strictly between `from` and `to`, within `precision` of the
+/// line through them. Worked relative to `from`, so where the line sits does
+/// not change the answer.
+fn lies_on_chord(point: Point, from: Point, to: Point, precision: f64) -> bool {
+    let chord = sub(to, from);
+    let offset = sub(point, from);
+    let along = dot(offset, chord);
+    let length_squared = dot(chord, chord);
+    0.0 < along
+        && along < length_squared
+        && cross(offset, chord).abs() < precision * length_squared.sqrt()
 }
 
 fn del_v_merge_endpoints(
