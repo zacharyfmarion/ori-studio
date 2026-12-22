@@ -7,6 +7,7 @@ import type {
 } from '../../engine/oristudioCpTypes';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { CpCheckClass } from '../annotations/suppressionRegion';
+import { EditCpEditorProvider } from '../editing/EditCpEditorProvider';
 import { visibleCpDiagnosticEntries } from './visibleEntries';
 import { CpDiagnosticHud } from './CpDiagnosticHud';
 
@@ -108,7 +109,7 @@ function renderHud(
   document.body.append(container);
   root = createRoot(container);
   act(() => {
-    root?.render(screen);
+    root?.render(<EditCpEditorProvider>{screen}</EditCpEditorProvider>);
   });
   return container;
 }
