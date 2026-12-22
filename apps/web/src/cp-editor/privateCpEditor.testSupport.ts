@@ -24,14 +24,21 @@ export interface TestEngine {
 
 /** Every engine started since the last `resetTestEngines`, in order. */
 export const engines: TestEngine[] = [];
-/** When set, no engine starts, and this is why. */
-export const starting: { fails: Error | null } = { fails: null };
+/**
+ * How the next engines start: `fails`, when set, is why none does, and
+ * `instead` is what theirs is from their first call.
+ */
+export const starting: { fails: Error | null; instead: TestEngine['instead'] } = {
+  fails: null,
+  instead: new Map(),
+};
 /** When set, called while an engine is closing. */
 export const closing: { meanwhile: (() => void) | null } = { meanwhile: null };
 
 export function resetTestEngines(): void {
   engines.length = 0;
   starting.fails = null;
+  starting.instead.clear();
   closing.meanwhile = null;
 }
 
@@ -49,7 +56,7 @@ export async function testTaskSession(
   const engine: TestEngine = {
     wasm,
     calls: [],
-    instead: new Map(),
+    instead: new Map(starting.instead),
     crash: () => void die(false),
     unload: () => void die(true),
     closed: false,

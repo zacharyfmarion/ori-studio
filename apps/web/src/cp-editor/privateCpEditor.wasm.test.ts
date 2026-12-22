@@ -394,10 +394,10 @@ describe.skipIf(!wasmAvailable)('the check', () => {
   });
 
   it('that could not run says so for the pattern it was asked about', async () => {
-    const editor = await open(STRAY);
-    engines[0]!.instead.set('executeCommand', () =>
+    starting.instead.set('executeCommand', () =>
       Promise.reject({ code: 'refused', message: 'refused' })
     );
+    const editor = await open(STRAY);
     await settled(editor, examinedNow);
     expect(editor.getState().examined!.check.result).toBeNull();
     expect(editor.getState().examined!.sheets!.sheetCount).toBe(1);
@@ -502,9 +502,10 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
   });
 
   it('during a check is asked again after, over the very creases there were', async () => {
+    starting.instead.set('executeCommand', () => new Promise(() => undefined));
     const editor = await open(STRAY);
+    starting.instead.clear();
     const shown = lines(editor);
-    engines[0]!.instead.set('executeCommand', () => new Promise(() => undefined));
     await vi.waitFor(() => expect(engines[0]!.calls).toContain('executeCommand'));
     const dying = editor.setGridSize(16);
     engines[0]!.crash();
