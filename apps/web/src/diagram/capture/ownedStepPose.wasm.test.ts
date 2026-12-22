@@ -1,0 +1,351 @@
+/**
+ * Pose on a step that owns its pattern, with the real kernels: every verb
+ * drawn as a linked step's is, on one engine from the first verb until the
+ * step is left, whatever happens to the step, to that engine, or to Edit.
+ */
+import '../../layer-spread/captureWorker.testSupport';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
+import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
+import { useLayoutStore } from '../../store/layoutStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
+import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
+import { stepById, type DiagramCpSource } from '../document/diagramDocument';
+import { flipCreasePatternCreases, showCreasePatternSide } from './creasePatternSide';
+import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
+import { openInEdit, ownStep } from './ownedStep.testSupport';
+import { createPoseController, type PoseController } from './poseController';
+import { queueStepPoseEdit } from './stepPoseQueue';
+import { showLinkedStepAs } from './stepCaptureActions';
+
+const edit = vi.hoisted(() => ({
+  kernel: null as unknown,
+  lost: new Set<(loss: { engine: string }) => void>(),
+}));
+// Edit's kernel in-process, where the app reaches it through its worker.
+vi.mock('../../engines/engineHost', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../engines/engineHost')>()),
+  connectEngine: async () => edit.kernel,
+  isEngineConnected: () => edit.kernel !== null,
+  onEngineLost: (listener: (loss: { engine: string }) => void) => {
+    edit.lost.add(listener);
+    return () => edit.lost.delete(listener);
+  },
+}));
+vi.mock('../../monitoring', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  reportError: vi.fn(),
+}));
+const toasts = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toasts }));
+
+const { engines, instead } = InProcessWorker;
+const state = () => useWorkspaceStore.getState();
+const step = (stepId: string) => stepById(state().diagram!, stepId)!;
+const source = (stepId: string) => step(stepId).source as DiagramCpSource;
+const picture = (stepId: string) => step(stepId).picture;
+const labels = () => state().diagramHistory.past.map((entry) => entry.label);
+/** Undo, as its key does it. */
+const undo = () => {
+  endOpenCanvasSessions('history');
+  state().undoDiagram();
+};
+const never = () => new Promise<never>(() => undefined);
+/** How many engines were started, and how many of them still run. */
+const count = () => [engines.length, InProcessWorker.running()];
+const calls = (engine: InProcessWorker | undefined, method: string) =>
+  engine?.calls.filter((called) => called === method).length ?? 0;
+
+describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
+  let kernel: OristudioCpWorkerApi;
+  /** What Edit's kernel was asked for. */
+  let asked: string[];
+  const open: { controller: PoseController; leave: () => void }[] = [];
+
+  beforeAll(async () => {
+    const { cpKernel } = await import('../dataset/datasetKernel');
+    kernel = cpKernel();
+  });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal('Worker', InProcessWorker);
+    vi.stubGlobal('ErrorEvent', WorkerErrorEvent);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    InProcessWorker.reset();
+    asked = [];
+    edit.kernel = null;
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    useLayoutStore.setState({ activeWorkspace: 'diagram' });
+  });
+  afterEach(() => {
+    for (const { leave } of open.splice(0)) leave();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function connectEdit() {
+    edit.kernel = new Proxy(kernel, {
+      get: (target, name: string) => {
+        asked.push(name);
+        return target[name as keyof OristudioCpWorkerApi];
+      },
+    });
+  }
+
+  /** The step open in Pose, its controller hearing Edit as the app has it, and what it told its view. */
+  function pose(stepId: string) {
+    const views = {
+      spatial: vi.fn(),
+      connected: vi.fn(),
+      solutions: vi.fn(),
+      mirrorAxes: vi.fn(),
+      preview: vi.fn(),
+      turn: vi.fn(),
+    };
+    const controller = createPoseController(stepId, views);
+    const unwatch = watchEditPattern(controller);
+    const leave = () => {
+      unwatch();
+      controller.dispose();
+    };
+    open.push({ controller, leave });
+    return { ...views, ...controller, leave };
+  }
+
+  /** A step that owns the sheet folded in half, shown folded, no engine open and nothing to undo. */
+  async function folded(drawing = HALVED): Promise<string> {
+    const stepId = await ownStep(kernel, drawing);
+    expect(await showLinkedStepAs(stepId, 'folded', 'card')).toBe(true);
+    InProcessWorker.reset();
+    useWorkspaceStore.setState({ diagramHistory: { past: [], future: [] } });
+    return stepId;
+  }
+
+  /** `press` made while a fold of the kernel hangs, and `then` once it does. */
+  async function whileFolding(press: () => Promise<unknown>, then: () => void): Promise<void> {
+    instead.set('foldFigure', never);
+    const pressed = press();
+    await vi.waitFor(() => expect(engines.at(-1)?.calls).toContain('foldFigure'));
+    then();
+    await pressed;
+    instead.clear();
+  }
+
+  it('draws every flat verb as a linked step’s is drawn, on one engine folded once', async () => {
+    const own = await folded();
+    connectEdit();
+    const [linked] = await openInEdit(HALVED, 1);
+    const drawn = async (stepId: string) => {
+      useWorkspaceStore.setState({ diagramHistory: { past: [], future: [] } });
+      const posing = pose(stepId);
+      const pictures = [];
+      const take = async (gesture: Promise<unknown>) => {
+        await gesture;
+        const { render, thumbnail } = source(stepId);
+        pictures.push([render, thumbnail, picture(stepId)]);
+      };
+      await take(posing.run({ verb: 'rotate-right' }));
+      await take(posing.run({ verb: 'turn-over' }));
+      await take(posing.run({ verb: 'upright' }));
+      // It starts with its layers spread, whose own live view turns itself: off for a turn's preview, then on.
+      await take(posing.run({ verb: 'spread-layers' }));
+      posing.previewTurn(33);
+      expect(posing.turn.mock.lastCall![0]).toMatchObject({ picture: { kind: 'scene' } });
+      pictures.push(posing.turn.mock.lastCall![0]);
+      await take(posing.commitTurn(33));
+      await take(posing.run({ verb: 'spread-layers' }));
+      posing.previewSpread({ slider: 'reveal', value: [0.4, 0.6] });
+      await take(posing.commitSpread());
+      await take(posing.run({ verb: 'spread-kind', kind: 'depth' }));
+      posing.previewSpread({ slider: 'amount', kind: 'depth', value: 0.7 });
+      expect(posing.preview.mock.lastCall![0]).toMatchObject({ picture: { kind: 'scene' } });
+      pictures.push(posing.preview.mock.lastCall![0]);
+      await take(posing.commitSpread());
+      await take(posing.run({ verb: 'reset' }));
+      await take(posing.run({ verb: 'show-crease-pattern' }));
+      await take(posing.run({ verb: 'paper-side', side: 'back' }));
+      await take(posing.run({ verb: 'flip-creases', on: true }));
+      await take(posing.run({ verb: 'rotate-left' }));
+      expect(new Set(pictures.map((entry) => JSON.stringify(entry))).size).toBeGreaterThan(10);
+      return {
+        pictures,
+        undo: labels(),
+        orders: posing.solutions.mock.calls.map(([told]) => told),
+      };
+    };
+    asked.length = 0;
+    const owned = await drawn(own);
+    expect(asked).toEqual([]);
+    expect(count()).toEqual([1, 1]);
+    expect(calls(engines[0], 'foldFigure')).toBe(1);
+    expect(owned).toEqual(await drawn(linked!));
+    expect(count()).toEqual([1, 1]);
+    expect(asked.filter((method) => method === 'foldFigure')).toHaveLength(1);
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('starts no engine until a control is used, with nothing open in Edit, and closes it when the step is left', async () => {
+    const stepId = await folded();
+    const { leave, run } = pose(stepId);
+    await new Promise((settle) => setTimeout(settle, 20));
+    expect(count()).toEqual([0, 0]);
+    await run({ verb: 'turn-over' });
+    await run({ verb: 'turn-over' });
+    expect(count()).toEqual([1, 1]);
+    leave();
+    await vi.waitFor(() => expect(count()).toEqual([1, 0]));
+
+    // The next step has an engine of its own.
+    const other = await folded();
+    const next = pose(other);
+    await next.run({ verb: 'turn-over' });
+    expect(count()).toEqual([1, 1]);
+    next.leave();
+    await vi.waitFor(() => expect(count()).toEqual([1, 0]));
+  });
+
+  it('goes on with its fold when Edit opens another pattern, or loses its engine', async () => {
+    const stepId = await folded();
+    const { run, spatial } = pose(stepId);
+    await run({ verb: 'turn-over' });
+    connectEdit();
+    endOpenCanvasSessions('document-replaced');
+    await openInEdit(RAISED);
+    for (const listener of [...edit.lost]) listener({ engine: 'oristudio-cp' });
+    asked.length = 0;
+    await run({ verb: 'turn-over' });
+    expect(labels()).toEqual(['Adjust pose', 'Adjust pose']);
+    expect(count()).toEqual([1, 1]);
+    expect(calls(engines[0], 'foldFigure')).toBe(1);
+    expect(spatial).not.toHaveBeenCalled();
+    expect(asked).toEqual([]);
+  });
+
+  it('keeps an edit waiting for the picture through another pattern opened in Edit, and not through an undo', async () => {
+    const stepId = await folded();
+    for (const [reason, written] of [
+      ['document-replaced', 1],
+      ['history', 0],
+    ] as const) {
+      useWorkspaceStore.setState({
+        diagramCaptures: { [stepId]: { runId: null, stoppable: false } } as never,
+      });
+      const write = vi.fn(async () => undefined);
+      const waiting = queueStepPoseEdit(stepId, 'presentation', write);
+      await Promise.resolve();
+      endOpenCanvasSessions(reason);
+      useWorkspaceStore.setState({ diagramCaptures: {} });
+      await waiting;
+      expect(write, reason).toHaveBeenCalledTimes(written);
+    }
+  });
+
+  it('folds the pattern it has now, on another engine, after one put in its place and after its undo', async () => {
+    const stepId = await folded();
+    const { run, mirrorAxes, spatial } = pose(stepId);
+    await run({ verb: 'turn-over' });
+    const before = picture(stepId);
+    await ownStep(kernel, RAISED, stepId);
+    await vi.waitFor(() => expect(count()).toEqual([1, 0]));
+    await run({ verb: 'show-folded' });
+    expect(source(stepId).render.mode).toBe('folded-3d');
+    expect(count()).toEqual([2, 1]);
+    expect(spatial.mock.lastCall![0]).not.toBeNull();
+
+    undo();
+    undo();
+    expect(picture(stepId)).toEqual(before);
+    await vi.waitFor(() => expect(count()).toEqual([2, 0]));
+    expect(spatial.mock.lastCall![0]).toBeNull();
+    mirrorAxes.mockClear();
+    await run({ verb: 'turn-over' });
+    expect(source(stepId).render).toMatchObject({ mode: 'folded-flat', side: 'front' });
+    expect(mirrorAxes.mock.lastCall![0]).not.toBeNull();
+    expect(count()).toEqual([3, 1]);
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps its engine through an undo that leaves its pattern as it was, even of a drag', async () => {
+    const stepId = await folded();
+    const { run, previewTurn, commitTurn, turn } = pose(stepId);
+    await run({ verb: 'spread-layers' });
+    await run({ verb: 'turn-over' });
+    previewTurn(20);
+    expect(turn.mock.lastCall![0]).toMatchObject({ turn: 20, picture: { kind: 'scene' } });
+    undo();
+    await vi.waitFor(() => expect(turn.mock.lastCall![0]).toBeNull());
+    await commitTurn(20);
+    expect(source(stepId).render).toMatchObject({ side: 'front', rotationDeg: 20 });
+    expect(count()).toEqual([1, 1]);
+  });
+
+  it('is stopped in silence, and folds on another engine when asked again', async () => {
+    const stepId = await folded();
+    const { run } = pose(stepId);
+    const before = state().diagram;
+    await whileFolding(
+      () => run({ verb: 'turn-over' }),
+      () => expect(state().stopDiagramCapture(stepId)).toBe(true)
+    );
+    expect(state().diagram).toBe(before);
+    expect(count()).toEqual([1, 0]);
+    await run({ verb: 'turn-over' });
+    expect(source(stepId).render).toMatchObject({ side: 'back' });
+    expect(count()).toEqual([2, 1]);
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('says the picture was not captured when its own engine crashes, frees nothing of it, and starts another', async () => {
+    const stepId = await folded();
+    const { run } = pose(stepId);
+    await run({ verb: 'turn-over' });
+    await whileFoldingAgain(
+      () => run({ verb: 'turn-over' }),
+      () => engines[0]!.crash()
+    );
+    expect(toasts.error).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(toasts.error.mock.calls)).not.toMatch(/\bEdit\b/);
+    await run({ verb: 'turn-over' });
+    expect(source(stepId).render).toMatchObject({ side: 'front' });
+    expect(count()).toEqual([2, 1]);
+    expect(calls(engines[1], 'foldFigure')).toBe(1);
+    expect(calls(engines[1], 'freeFoldedFigure')).toBe(0);
+  });
+
+  /** `press` made while a turn-over of the held fold hangs, and `then` once it does. */
+  async function whileFoldingAgain(press: () => Promise<unknown>, then: () => void) {
+    const [engine] = engines;
+    const seen = engine!.calls.length;
+    for (const method of ['flipFoldedFigure', 'foldedFigurePaperScene', 'foldedRenderSnapshot'])
+      instead.set(method, never);
+    const pressed = press();
+    await vi.waitFor(() => expect(engine!.calls.length).toBeGreaterThan(seen));
+    then();
+    await pressed;
+    instead.clear();
+  }
+
+  it.each<[string, (stepId: string, leave: () => void) => void]>([
+    ['the step is left', (_stepId, leave) => leave()],
+    ['the step is deleted', (stepId) => state().deleteDiagramSteps([stepId])],
+  ])('says nothing and leaves no engine when %s in the middle of a fold', async (_when, gone) => {
+    const stepId = await folded();
+    const { run, leave } = pose(stepId);
+    await whileFolding(
+      () => run({ verb: 'turn-over' }),
+      () => gone(stepId, leave)
+    );
+    await vi.waitFor(() => expect(count()).toEqual([1, 0]));
+    expect(state().diagramCaptures).toEqual({});
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('is put on its other side, and its creases turned over, from the Step pane with no Pose open', async () => {
+    const stepId = await ownStep(kernel, HALVED);
+    expect(await showCreasePatternSide(stepId, 'back')).toBe(true);
+    expect(await flipCreasePatternCreases(stepId, true)).toBe(true);
+    expect(source(stepId).render).toMatchObject({ side: 'back', flipCreases: true });
+    await vi.waitFor(() => expect(count()).toEqual([2, 0]));
+  });
+});

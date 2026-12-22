@@ -92,6 +92,14 @@ export interface DiagramCapturePattern {
   engine?: PatternEngine;
 }
 
+/** A step's own pattern as whoever asks keeps it open (Pose, between its verbs): theirs to close. */
+export interface LentCapturePattern {
+  pattern: string;
+  linksEdit?: undefined;
+  /** Asked for only once the capture can begin; null when the file has no such pattern. */
+  lent: () => DiagramPattern | null;
+}
+
 export interface DiagramCaptureRequest extends DiagramCapturePattern {
   scope: DiagramCpScope;
   /**
@@ -279,14 +287,15 @@ export interface StepCaptureStart {
  * cannot be — a read-only diagram, Edit's pattern asked for a step that owns
  * its own, no pattern open or none by that name, a step that is not there or
  * not this build's, or one already capturing. End it with
- * {@link endStepCapture}, whatever happens, and close its pattern.
+ * {@link endStepCapture}, whatever happens, and close its pattern, unless it
+ * was lent.
  */
 export function beginStepCapture(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false,
   light?: PaperLight | null,
-  from: DiagramCapturePattern = {}
+  from: DiagramCapturePattern | LentCapturePattern = {}
 ):
   | StepCaptureStart
   | Extract<
@@ -300,7 +309,11 @@ export function beginStepCapture(
   if (from.pattern === undefined && !from.linksEdit && ownsPattern(step?.source))
     return { status: 'own-pattern' };
   const pattern =
-    from.pattern === undefined ? editPattern(store) : stepPattern(store, from.pattern, from.engine);
+    from.pattern === undefined
+      ? editPattern(store)
+      : 'lent' in from
+        ? from.lent()
+        : stepPattern(store, from.pattern, from.engine);
   if (!pattern) return { status: from.pattern === undefined ? 'no-pattern' : 'missing' };
   const run = beginCaptureRun(store, stepId, blocksPose, light);
   if ('status' in run) return run;
@@ -550,6 +563,23 @@ export function captureFailure(
   return { status: 'failed', code, message };
 }
 
+/**
+ * A step's capture that threw ({@link captureFailure}), or was dropped: the
+ * fold of a step's own pattern ends with its step, where nobody pressed Stop.
+ */
+export function stepCaptureFailure(
+  store: DiagramCaptureStore,
+  start: StepCaptureStart,
+  error: unknown
+): Extract<DiagramCaptureOutcome, { status: 'stopped' | 'failed' | 'discarded' }> {
+  const failure = captureFailure(error);
+  return failure.status === 'stopped' &&
+    start.pattern.id !== null &&
+    !capturedStep(store, start.guard)
+    ? { status: 'discarded' }
+    : failure;
+}
+
 /** The slice's commit: one undo step, the project dirty, nothing for an edit that changes nothing. */
 export type DiagramCommit = ProjectDocumentCommit<DiagramDocument>;
 
@@ -638,13 +668,7 @@ export async function runDiagramCapture(
         result.attention && !sameAttention(before, result.attention) ? result.attention : null,
     };
   } catch (error) {
-    const failure = captureFailure(error);
-    // An owned pattern's fold that ended with its step: nobody pressed Stop.
-    return failure.status === 'stopped' &&
-      start.pattern.id !== null &&
-      !capturedStep(store, start.guard)
-      ? { status: 'discarded' }
-      : failure;
+    return stepCaptureFailure(store, start, error);
   } finally {
     endStepCapture(store, stepId);
     await start.pattern.close();

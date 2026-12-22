@@ -21,7 +21,6 @@
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   creasePatternSide,
-  isEditLink,
   isLockedStep,
   stepById,
   type DiagramCreasePatternRender,
@@ -45,11 +44,11 @@ const UNWATCHED: PoseControllerListener = {
   preview: () => {},
 };
 
-/** The render of a step shown as its crease pattern in Edit; null for any other step. */
+/** The render of a step shown as its crease pattern, Edit's or its own; null for any other step. */
 function shownRender(stepId: string): DiagramCreasePatternRender | null {
   const { diagram } = useWorkspaceStore.getState();
   const step = diagram ? stepById(diagram, stepId) : null;
-  if (!step || isLockedStep(step) || !isEditLink(step.source)) return null;
+  if (!step || isLockedStep(step) || step.source?.kind !== 'cp') return null;
   const { render } = step.source;
   return render.mode === 'crease-pattern' ? render : null;
 }

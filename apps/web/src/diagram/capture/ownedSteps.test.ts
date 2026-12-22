@@ -22,7 +22,6 @@ import {
 import { cpDocumentAsset, cpStep, scenePicture, stepsIn } from '../document/diagramSteps.fixtures';
 import { cpDocument, fakeCaptureRuntime, TWO_SQUARES, twoSquaresIndex } from './capture.fixtures';
 import type { CpCaptureRuntime } from './captureFolded';
-import { flipCreasePatternCreases, showCreasePatternSide } from './creasePatternSide';
 import { linkDiagramStep, openDiagramStepInEdit } from './stepCaptureActions';
 import { resetStepHeldFace } from './stepHeldFaceActions';
 import { NEW_LINK_HOLD } from './stepHold';
@@ -140,28 +139,8 @@ describe('a step that owns its pattern, beside a pattern of the same outline in 
     }
   });
 
-  it('is not changed by Side, which a linked step is', async () => {
-    await given('linked');
-    editHolds('edited');
-    const linked = state().diagram;
-    await showCreasePatternSide(STEP, 'back');
-    expect(state().diagram).not.toBe(linked);
-
-    editHolds('as drawn');
+  it('is not put on Edit’s held face, nor opened in the Layer order dialog', async () => {
     await given('owned');
-    editHolds('edited');
-    const owned = state().diagram;
-    await showCreasePatternSide(STEP, 'back');
-    expect(state().diagram).toBe(owned);
-    expect(toasts.error).not.toHaveBeenCalled();
-  });
-
-  it('is not turned over by Flip creases, nor put on Edit’s held face, nor opened in the Layer order dialog', async () => {
-    await given('owned');
-    own({ render: { mode: 'crease-pattern', rotationDeg: 0, side: 'back' } });
-    const onItsBack = state().diagram;
-    expect(await flipCreasePatternCreases(STEP, true)).toBe(false);
-    expect(state().diagram).toBe(onItsBack);
     own({ render: FLAT, held: { at: [0.25, 0.75], own: true } });
     const before = state().diagram;
     expect(await resetStepHeldFace(STEP)).toBe(false);
