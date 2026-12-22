@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
@@ -1509,20 +1509,66 @@ describe('Escape on the canvas', () => {
     expect(reported).toEqual([1, 0]);
   });
 
+  /** Voronoi's points wait in the tool, not on the canvas. */
+  const voronoi = (canvas: Partial<CreasePatternWebglCanvasProps>): Gesture => ({
+    mode: 'sequence',
+    canvas: { activeToolVoronoi: true, ...canvas },
+    start: noop,
+    finish: noop,
+    escapeDropsIt: true,
+  });
+
   it('takes Voronoi’s points away', () => {
     const changes: unknown[] = [];
-    mountGesture({
-      mode: 'sequence',
-      canvas: {
-        activeToolVoronoi: true,
+    mountGesture(
+      voronoi({
         voronoiSeeds: [{ x: 20, y: 40 }],
         onVoronoiSeedsChange: (seeds) => changes.push(seeds),
-      },
-      start: noop,
-      finish: noop,
-      escapeDropsIt: true,
-    });
+      })
+    );
     escape();
     expect(changes).toEqual([[]]);
+  });
+
+  describe('asked for by a screen of its own', () => {
+    /** Presses Escape by the canvas's own handle, which answers whether it did anything. */
+    function mountWithCancel(gesture: Gesture) {
+      const cancelInputRef = createRef<() => boolean>();
+      const hand = mountGesture({ ...gesture, canvas: { ...gesture.canvas, cancelInputRef } });
+      const cancel = () => {
+        let did: boolean | undefined;
+        act(() => void (did = cancelInputRef.current?.()));
+        return did;
+      };
+      return { hand, cancel };
+    }
+
+    it.each(Object.entries(GESTURES))('it says whether it dropped %s', (_name, gesture) => {
+      const { hand, cancel } = mountWithCancel(gesture);
+      hand.move(B);
+      hand.move([CREASE.a.x, CREASE.a.y]);
+      expect(cancel()).toBe(false);
+
+      gesture.start(hand);
+      expect(cancel()).toBe(gesture.escapeDropsIt);
+      expect(cancel()).toBe(false);
+
+      gesture.finish(hand);
+      expect(made).toBe(gesture.escapeDropsIt ? 0 : 1);
+    });
+
+    it('it has nothing to drop once the gesture is finished', () => {
+      for (const gesture of Object.values(GESTURES)) {
+        const { hand, cancel } = mountWithCancel(gesture);
+        gesture.start(hand);
+        gesture.finish(hand);
+        expect(cancel()).toBe(false);
+      }
+    });
+
+    it('it goes by the points Voronoi has', () => {
+      expect(mountWithCancel(voronoi({ voronoiSeeds: [{ x: 20, y: 40 }] })).cancel()).toBe(true);
+      expect(mountWithCancel(voronoi({ voronoiSeeds: [] })).cancel()).toBe(false);
+    });
   });
 });

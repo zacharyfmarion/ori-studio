@@ -59,6 +59,7 @@ export const preview = (
 
 export interface Hand extends Pick<CpEditingSession, 'tool' | 'measure' | 'input'> {
   readonly editor: FakeCpEditor;
+  readonly session: CpEditingSession;
   readonly pick: (operation: OristudioCpOperationId) => Promise<void>;
   readonly letGo: () => void;
 }
@@ -103,6 +104,9 @@ export function toolInHand(
   );
   return {
     editor,
+    get session() {
+      return held;
+    },
     get tool() {
       return held.tool;
     },

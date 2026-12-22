@@ -1094,7 +1094,6 @@ function CreasePatternPanelBody() {
                     diagnosticMarkers={cpDiagnosticGeometry.markers}
                     diagnosticWedges={cpDiagnosticGeometry.wedges}
                     operationFrame={cpOperationFrameStrokes}
-                    panToolActive={panToolActive}
                     wheelGesture={cpWheelGesture}
                     onRotationChange={setViewRotation}
                     onZoomPercentChange={handleWebglZoomPercent}

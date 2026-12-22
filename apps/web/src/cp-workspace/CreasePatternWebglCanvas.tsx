@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from 'react';
 import { createReglRenderer } from './renderer/reglRenderer';
 import { CpRendererUnavailable, type CpRendererStatus } from './CpRendererUnavailable';
 import {
@@ -723,6 +732,11 @@ export interface CreasePatternWebglCanvasProps {
    */
   onToolPickProgress: (picked: number) => void;
   /**
+   * Set to what Escape does here, for a screen where that key never reaches
+   * `window`: drop what is half placed. It answers whether anything was.
+   */
+  cancelInputRef?: Ref<() => boolean>;
+  /**
    * What the live point of a `sequence` tool has snapped onto, or null when it is
    * free. Taken from the resolve the step already does, so naming the snap costs no
    * extra geometry scan. The measure tool uses it to say whether an endpoint is a
@@ -928,6 +942,7 @@ export function CreasePatternWebglCanvas({
   onToolCommit,
   onToolPreviewInput,
   onToolPickProgress,
+  cancelInputRef,
   onToolSnapKind,
   toolCommandPreviewSegments,
   toolCommandHighlightSegments,
@@ -1016,6 +1031,8 @@ export function CreasePatternWebglCanvas({
   // what ending a preview puts back, rather than building them again.
   const restingSceneRef = useRef<{ strokes: StrokeGeometry; points: PointGeometry } | null>(null);
   const renderNowRef = useRef<() => void>(() => {});
+  const cancelInputHereRef = useRef<() => boolean>(() => false);
+  useImperativeHandle(cancelInputRef, () => () => cancelInputHereRef.current(), []);
   // Late-bound `buildStrokes` so effects declared before it (the tool-reset
   // effect) can rebuild strokes; assigned once `buildStrokes` is defined.
   const buildStrokesRef = useRef<
@@ -4272,9 +4289,23 @@ export function CreasePatternWebglCanvas({
       parkDrawPreview();
       renderNow();
     };
+    /** Whether the tool holds something placed, picked or grabbed that is not committed yet. */
+    const holdsInput = (): boolean => {
+      const live = liveRef.current;
+      const mode = live.activeToolInputMode;
+      if (mode === 'sequence') {
+        if (live.activeToolConverging) return convergingBaseRef.current.length > 0;
+        if (live.activeToolSquareBisector) return squareBisectorRef.current.mode !== null;
+        if (live.activeToolVoronoi) return live.voronoiSeeds.length > 0;
+        return sequenceStepRef.current > 0;
+      }
+      if (mode === 'line-entity') return linePickHighlightRef.current.length > 0;
+      if (mode === 'lengthen') return lengthenRef.current.a !== null;
+      return toolModeSnapsDrawPoint(mode) && drawRuntime()?.atRest() === false;
+    };
     // Escape abandons an in-progress point sequence, entity pick, or armed draw.
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+    const cancelInput = (): boolean => {
+      const held = holdsInput();
       if (liveRef.current.activeToolInputMode === 'sequence') {
         feedSequenceTool('cancel', 0, 0);
       } else if (liveRef.current.activeToolInputMode === 'line-entity') {
@@ -4284,6 +4315,11 @@ export function CreasePatternWebglCanvas({
       } else if (toolModeSnapsDrawPoint(liveRef.current.activeToolInputMode)) {
         feedTool('cancel', 0, 0);
       }
+      return held;
+    };
+    cancelInputHereRef.current = cancelInput;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelInput();
     };
     // This canvas owns the camera, so it takes every camera sample the surface
     // produces — including ones measured from a contact the overlay captured.
@@ -4374,6 +4410,7 @@ export function CreasePatternWebglCanvas({
       window.removeEventListener('keydown', onKeyDown);
       marquee.remove();
       renderNowRef.current = () => {};
+      cancelInputHereRef.current = () => false;
       cameraRef.current = null;
       // Module state, so a gesture interrupted by a context loss or a workspace
       // switch would otherwise hand the next surface a transform belonging to a

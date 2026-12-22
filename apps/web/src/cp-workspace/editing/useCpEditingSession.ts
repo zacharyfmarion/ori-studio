@@ -3,13 +3,18 @@
  * what a tool measures, what a press on the canvas does with it, and Escape. The
  * pattern is that of the editor it is under.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import { cpSelectionSize } from '../../lib/creasePatternViewport';
-import type { OristudioCpActionDefinition } from '../../lib/oristudioCpActions';
+import {
+  DEFAULT_ORISTUDIO_CP_ACTION_ID,
+  type OristudioCpActionDefinition,
+} from '../../lib/oristudioCpActions';
+import type { CreasePatternWebglCanvasProps } from '../CreasePatternWebglCanvas';
 import {
   useCpCanvasInput,
   type CpCanvasInput,
+  type CpCanvasInputProps,
   type CpCanvasSurroundings,
 } from './useCpCanvasInput';
 import { useCpMeasureSession, type CpMeasureSession } from './useCpMeasureSession';
@@ -19,22 +24,33 @@ import {
   type CpToolSurroundings,
 } from './useCpToolLifecycle';
 
+/** With what a press on the canvas needs, what the session itself gives the canvas. */
+export type CpSessionCanvasProps = CpCanvasInputProps &
+  Readonly<Required<Pick<CreasePatternWebglCanvasProps, 'panToolActive' | 'cancelInputRef'>>>;
+
 /**
  * Take the fields one by one, and those of the first three: each is a new object
- * at every render. `togglePanTool` never changes.
+ * at every render. `togglePanTool` and `cancelOnCanvas` never change.
  */
 export interface CpEditingSession {
   readonly tool: CpToolLifecycle;
   readonly measure: CpMeasureSession;
-  readonly input: CpCanvasInput;
+  readonly input: CpCanvasInput & { readonly canvas: CpSessionCanvasProps };
 
   /** The hand is out: a drag moves the view, and the tool waits. */
   readonly panToolActive: boolean;
   readonly togglePanTool: () => void;
   /** `tool.pickTool` for a button or a key: it puts the hand away too. */
   readonly pickTool: CpToolLifecycle['pickTool'];
-  /** Escape: one press takes back one thing. */
-  readonly cancel: () => void;
+  /** Escape: take back one thing. False when there was nothing but Box Select at rest. */
+  readonly cancel: () => boolean;
+  /**
+   * The canvas's half of the same press: drop what is half placed there. False
+   * when nothing was. The canvas hears Escape by itself wherever the key reaches
+   * `window`; a dialog, where it does not, calls both halves, whatever the first
+   * one answers.
+   */
+  readonly cancelOnCanvas: () => boolean;
 }
 
 export function useCpEditingSession(
@@ -48,6 +64,7 @@ export function useCpEditingSession(
   const input = useCpCanvasInput(tool, measure, surroundings);
   const { pickTool: takeUpTool, putDown, inputPending } = tool;
   const { turnDown: turnDownProposal } = input.proposal;
+  const boxSelectInHand = tool.toolState.activeActionId === DEFAULT_ORISTUDIO_CP_ACTION_ID;
 
   // Hand tool: a plain drag pans the canvas instead of running the active
   // tool. Accel-drag pan stays available whether or not this is on.
@@ -69,25 +86,29 @@ export function useCpEditingSession(
    * deactivate the tool. Matches Oriedita, and fixes "select-all, Escape,
    * select-one ⇒ everything selected again" for Polygon/Lasso and friends.
    */
-  const cancel = useCallback(() => {
-    if (!pattern) return;
+  const cancel = useCallback((): boolean => {
+    if (!pattern) return false;
     if (panToolActive) {
       setPanToolActive(false);
-      return;
+      return true;
     }
     // A fold-angle solve waiting for a choice is an in-progress gesture, and
     // Escape discards it — leaving the three creases exactly as they were,
     // because nothing has been applied yet.
-    if (turnDownProposal()) return;
+    if (turnDownProposal()) return true;
     // A selection takes priority as long as no gesture is in progress; a second
     // Escape then cancels the tool.
     if (selectionSize > 0 && !inputPending) {
       clearSelection();
-      return;
+      return true;
     }
-    if (putDown()) return;
-    if (selectionSize > 0) clearSelection();
+    // Box Select is taken up again as soon as a tool is put down.
+    if (putDown()) return inputPending || !boxSelectInHand;
+    if (selectionSize === 0) return false;
+    clearSelection();
+    return true;
   }, [
+    boxSelectInHand,
     turnDownProposal,
     clearSelection,
     inputPending,
@@ -97,5 +118,17 @@ export function useCpEditingSession(
     putDown,
   ]);
 
-  return { tool, measure, input, panToolActive, togglePanTool, pickTool, cancel };
+  const cancelInputRef = useRef<() => boolean>(null);
+  const cancelOnCanvas = useCallback(() => cancelInputRef.current?.() ?? false, []);
+
+  return {
+    tool,
+    measure,
+    input: { ...input, canvas: { ...input.canvas, panToolActive, cancelInputRef } },
+    panToolActive,
+    togglePanTool,
+    pickTool,
+    cancel,
+    cancelOnCanvas,
+  };
 }

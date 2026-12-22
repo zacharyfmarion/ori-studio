@@ -9,6 +9,8 @@ import type { ToolEngine, ToolInput, ToolOutput } from './types';
 export interface ToolRuntime {
   feed(input: ToolInput): ToolOutput<unknown>;
   reset(): void;
+  /** Nothing is placed or grabbed: as before the first press, or after a commit or a cancel. */
+  atRest(): boolean;
 }
 
 export function createToolRuntime<S>(engine: ToolEngine<S>): ToolRuntime {
@@ -22,5 +24,6 @@ export function createToolRuntime<S>(engine: ToolEngine<S>): ToolRuntime {
     reset(): void {
       state = engine.initialState;
     },
+    atRest: () => state === engine.initialState,
   };
 }
