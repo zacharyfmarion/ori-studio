@@ -253,4 +253,14 @@ describe.skipIf(!wasmAvailable)('Escape', () => {
     await key('Escape');
     expect(opened.outcome).toBe('cancelled');
   });
+
+  it('leaves the focus in the window when the findings go', async () => {
+    await openOn(STRAY);
+    await press('Add step');
+    await key('Escape');
+    await put(DIAGONAL);
+    await checked();
+    expect(queryByRole(document, 'button', /Foldability/)).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-cp-editor-stage]'));
+  });
 });
