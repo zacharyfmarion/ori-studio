@@ -567,8 +567,9 @@ pointer, and a shorter side of 600px or less.
 - **The gate reads the background check only.** The panel also lists what a check
   run by hand found (`visibleEntries.ts:115-145`), and that must not block.
 - **The gate**, `checkGate.ts`, is pure and tested:
-  - `evaluateCpCheckGate(check, policy, suppression?)` returns
-    `{ state: 'ok' | 'warn' | 'blocked' | 'checking', reasons }`.
+  - `evaluateCpCheckGate(check, revision, policy, suppression?)` returns
+    `'ok' | 'warn' | 'blocked' | 'checking'`. It gives no reasons: the panel
+    lists the findings, and nothing else would read them.
   - `CpGateKey` is `numberOfFolds | maekawa | kawasaki | bigLittleBig |
     vertexClosure | interiorBorder | undecided | unexamined`.
   - `CpGateAction` is `block | warn | ignore`.
@@ -796,8 +797,8 @@ kernel are never read or written for it.
     and of a 10,000-line one about 80 MB. A smaller form would be a second
     format to keep for ever, so v0 keeps the plain one.
   - Ids stay random. A commit reuses an existing asset only when the text is
-    identical (digest first, then the whole string), so an unchanged pattern
-    adds nothing. A hash used as the id could collide; this cannot.
+    identical, compared as a string, so an unchanged pattern adds nothing. A
+    hash used as the id could collide; this cannot.
   - **Copy-on-write.** A changed pattern is always a new asset. A duplicated
     step shares its asset until one of the two is edited, and that edit
     changes only that step.
@@ -1582,7 +1583,7 @@ the app writes one until wave 2.
   - a round trip that loses nothing, and one with the asset gone;
   - an asset nobody names is dropped, and one over the cap is carried
     untouched, as a newer build's would be;
-  - a duplicated or pasted step shares the asset until one of them is edited.
+  - a duplicated step shares the asset until one of them is edited.
 - **Done when** `main`'s own reader, in a checkout of its own, opens such a
   file with the step locked and its picture kept, and saves it back unchanged.
   That check comes before anything else builds on this: a format cannot be
@@ -1702,22 +1703,20 @@ pattern, and the footer.
   here, and from wave 4 every one-off capture does.
 
 **2.4 Checks and the gate** (1–1.5 h). `cp-workspace/diagnostics/checkGate.ts`
-(new) with the two tests in section 5, the markers, the panel, and a commit
+with the two tests in section 5 (built), the markers, the panel, and a commit
 button that is blocked but never natively disabled. With #835 in, one more
 test: a clean pattern moved 83,550 units along and 19,050 up, as in the report
 behind it, can still be added. The footer's note, for a refusal or a failure,
-comes out of the Layer order dialog into `components/ui/`
-(`LayerOrderDialogFrame.tsx:214-238`).
+is `components/ui/DialogFootNote.tsx`, out of the Layer order dialog (built).
 
 **2.5 Start, import and close** (1.75–2.25 h). The empty state, Import CP… and
 a dropped file as one undo step, what counts as a change, the discard question,
 the Escape ladder (the foldability list, then the modal), and the draft counted
 in `lib/unsavedWork.ts`, so that a closing tab asks.
 
-- **A file** is read in an engine of its own, as the title block's patterns are
-  (`titleBlockPatternFile.ts:99-128`), so one that hangs or crashes its engine
-  costs the drawing nothing. One over 64 MiB is refused unread, as in Fold
-  (`fold/io/foldImportFiles.ts:63`).
+- **A file** is read in an engine of its own, as the title block's patterns are,
+  so one that hangs or crashes its engine costs the drawing nothing. One over
+  64 MiB is refused unread, as in Fold.
   - It is brought to its stored form (1.4), and only then put in the pattern's
     place, and the camera fits it. Undo brings back the old pattern with its
     byline and its view.
@@ -1731,9 +1730,9 @@ in `lib/unsavedWork.ts`, so that a closing tab asks.
 - **Whether it has changed** is asked while the page closes
   (`lib/unsavedWork.ts:5-18`, `App.tsx:90-124`), so the answer cannot wait for
   the kernel.
-- **Which files are crease patterns** is decided in three places today
-  (`lib/fileDrop.ts:30-48`, `fold/io/foldImportFiles.ts:36-49`,
-  `diagram/pages/titleBlockPatternFile.ts:32-45`). They become one.
+- **Which files are crease patterns** was decided in three places. It is one
+  now, `lib/fileFormats.ts`, and `engines/readCpFile.ts` reads a file in an
+  engine of its own (built).
 - **Tests:** all four formats open with the right number of lines; a file that
   is refused changes nothing; undoing back to the start reads as unchanged; the
   grid counts, and the selection, the view, the tool and the camera do not.
