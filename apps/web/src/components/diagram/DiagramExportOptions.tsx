@@ -181,7 +181,7 @@ export function DiagramExportOptions({
             label={t('dialogs:diagramExport.sameSize', 'Same size for every step')}
             help={t(
               'dialogs:diagramExport.sameSizeHelp',
-              'Every file is the size below, so the steps line up. Off, each file is cut to its drawing. Either way every step is drawn at one scale.'
+              'Every file is the size below, so the steps line up. Off, each file is cut to its drawing. Either way the model keeps one scale from step to step, and is drawn larger once it has become much smaller.'
             )}
             checked={draft.sameSize}
             onChange={(sameSize) => patch({ sameSize })}

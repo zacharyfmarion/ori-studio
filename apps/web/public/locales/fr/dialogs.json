@@ -208,7 +208,7 @@
     "resolution": "Résolution",
     "retry": "Réessayer",
     "sameSize": "Même taille pour chaque étape",
-    "sameSizeHelp": "Chaque fichier a la taille ci-dessous, pour que les étapes s’alignent. Désactivé, chaque fichier est recadré sur son dessin. Dans les deux cas, toutes les étapes sont dessinées à la même échelle.",
+    "sameSizeHelp": "Chaque fichier a la taille ci-dessous, pour que les étapes s’alignent. Désactivé, chaque fichier est recadré sur son dessin. Dans les deux cas, le modèle garde la même échelle d’une étape à l’autre, et est dessiné plus grand une fois devenu beaucoup plus petit.",
     "saveFailed": "Exportation impossible : {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",

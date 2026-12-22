@@ -202,7 +202,7 @@
     "resolution": "Auflösung",
     "retry": "Erneut versuchen",
     "sameSize": "Gleiche Größe für jeden Schritt",
-    "sameSizeHelp": "Jede Datei hat die Größe unten, damit die Schritte zueinander passen. Ausgeschaltet wird jede Datei auf ihre Zeichnung zugeschnitten. In beiden Fällen werden alle Schritte im selben Maßstab gezeichnet.",
+    "sameSizeHelp": "Jede Datei hat die Größe unten, damit die Schritte zueinander passen. Ausgeschaltet wird jede Datei auf ihre Zeichnung zugeschnitten. In beiden Fällen behält das Modell von Schritt zu Schritt seinen Maßstab und wird größer gezeichnet, sobald es viel kleiner geworden ist.",
     "saveFailed": "Export nicht möglich: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",

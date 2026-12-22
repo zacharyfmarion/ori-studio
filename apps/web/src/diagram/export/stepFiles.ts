@@ -5,11 +5,11 @@
  *
  * - **Same size for every step:** every file is the canvas, W × H mm. The
  *   picture's box is the square left between the number and a five-line slot
- *   for the instruction, and every picture that knows its paper is drawn at
- *   one scale, the largest at which each fits that box (D10's rule), so the
- *   files line up side by side. An instruction longer than its slot is cut
- *   with "…".
- * - **Cropped:** the same scale, so the steps still match one another, but
+ *   for the instruction, and every picture that knows its paper is sized by
+ *   the pages' rule (`scaleRuns`): one scale from step to step while it can,
+ *   zooming in where the model has grown much smaller. An instruction longer
+ *   than its slot is cut with "…".
+ * - **Cropped:** the same scales, so the steps still match one another, but
  *   each file is cut to its own drawing, with the number over its corner and
  *   the whole instruction under it.
  *
@@ -24,7 +24,7 @@
  * An enlarged step (Revision 2) is its window, framed alone, at the size the
  * pages print it — the page's enlargement of the area it enlarges, as the
  * page prints that (Zach, 2026-10-07) — no larger than its file's box holds.
- * Its area's own file is drawn at the files' one scale, which can be far
+ * Its area's own file is drawn at its files' scale, which can be far
  * smaller than its page's: measured against that, the crane's step 22 printed
  * half its page size. No enlarge arrow: files are steps, not the gutters
  * between them.
@@ -44,6 +44,7 @@ import {
   STEP_TEXT_LEADING_MM,
   STEP_TEXT_SIZE_MM,
   pictureFit,
+  scaleRuns,
   type LayoutStep,
   type SetLine,
 } from '../pages/diagramPageLayout';
@@ -91,6 +92,8 @@ export interface StepFile {
   number: number;
   /** The file's name in the archive, before its extension: `<title>-step-07`. */
   fileStem: string;
+  /** The mm per pattern unit its picture is drawn at; null for one that is not whole paper (an upload, an enlarged step). */
+  mmPerUnit: number | null;
 }
 
 export interface PreparedStepFiles {
@@ -102,8 +105,6 @@ export interface PreparedStepFiles {
   cut: number[];
   /** Characters no font has: drawn as a missing-glyph box. */
   missing: string[];
-  /** The mm per pattern unit every paper picture is drawn at (D10); null with none. */
-  mmPerUnit: number | null;
   /** File `index` (of `files`) as an SVG document. */
   compose: (index: number) => PaperSvgResult;
 }
@@ -111,25 +112,27 @@ export interface PreparedStepFiles {
 /** The least of its box's fit a picture is drawn at to keep its whole reach on a canvas of one size. */
 const CANVAS_KEEP = 0.5;
 
-/** How many times the shared scale may be taken down for a picture that does not hold at it. */
+/** How many times the scales may be found again for a picture that does not hold at its own. */
 const HOLD_PASSES = 8;
 
 /**
- * D10's shared scale for a box: the largest mm per unit at which every paper
- * picture holds the box, its marks as the pages count them, measured at that
- * scale (`largestHeld`). On a canvas of one size (`canvas`, the room round
- * the box's centre), where marks the floor lets reach out of the box would be
- * cut at its edge, no larger than keeps a picture's whole reach on the
- * canvas, placed in the box as a file places it — or off it the least it can,
- * never drawn under {@link CANVAS_KEEP} of its box's fit for it. A picture
- * drawn smaller than its own at the shared scale, whose marks reach out
- * unevenly, may not hold there: the scale goes down to the largest it does.
+ * The mm per unit each step's paper picture is drawn at in a box, by step id:
+ * the pages' runs ({@link scaleRuns}) over the largest scale at which each
+ * holds the box, its marks as the pages count them, measured at that scale
+ * (`largestHeld`) — a grid's rule, the box being all the room a file has. On a
+ * canvas of one size (`canvas`, the room round the box's centre), where marks
+ * the floor lets reach out of the box would be cut at its edge, no larger than
+ * keeps a picture's whole reach on the canvas, placed in the box as a file
+ * places it — or off it the least it can, never drawn under
+ * {@link CANVAS_KEEP} of its box's fit for it. A picture drawn smaller than
+ * its own at its run's scale, whose marks reach out unevenly, may not hold
+ * there: the runs are found again with it held to the largest at which it does.
  */
-function sharedScale(
+function stepScales(
   document: DiagramDocument,
   boxMm: number,
   canvas: { across: number; down: number } | null
-): number | null {
+): Map<string, number> {
   const lip = canvas
     ? { across: (canvas.across - boxMm) / 2, down: (canvas.down - boxMm) / 2 }
     : null;
@@ -153,19 +156,26 @@ function sharedScale(
       return onCanvas === null ? inBox : Math.min(inBox, onCanvas);
     };
     const held = lip ? largestHeld(fit) : boxFit;
-    return held !== null && held > 0 ? [{ fit, held }] : [];
+    return held !== null && held > 0 ? [{ id: step.id, fit, held }] : [];
   });
-  if (pictures.length === 0) return null;
-  let scale = Math.min(...pictures.map(({ held }) => held));
+  const runs = () =>
+    scaleRuns(pictures.map(({ held }) => ({ own: held, shared: held }))).map(({ scale }) => scale);
+  let scales = runs();
   for (let pass = 0; pass < HOLD_PASSES; pass += 1) {
-    const failing = pictures.filter(({ fit }) => {
-      const there = fit(scale);
-      return there === null || there < scale * (1 - MEASURE_SETTLED);
+    let lowered = false;
+    pictures.forEach((picture, index) => {
+      const scale = scales[index]!;
+      const there = picture.fit(scale);
+      if (there !== null && there >= scale * (1 - MEASURE_SETTLED)) return;
+      const holds = largestHeld(picture.fit, scale) ?? 0;
+      if (!(holds > 0 && holds < picture.held)) return;
+      picture.held = holds;
+      lowered = true;
     });
-    if (failing.length === 0) break;
-    scale = Math.min(...failing.map(({ fit }) => largestHeld(fit, scale) ?? 0));
+    if (!lowered) break;
+    scales = runs();
   }
-  return scale;
+  return new Map(pictures.map(({ id }, index) => [id, scales[index]!]));
 }
 
 /**
@@ -224,7 +234,7 @@ export function prepareStepFiles(
   // picture is known only at its scale: each found where it holds, measured
   // there, as the pages find theirs (`layoutDiagram`).
   const layoutSteps = diagramLayoutSteps(document);
-  const scale = sharedScale(document, box.size, canvas);
+  const scales = stepScales(document, box.size, canvas);
   /**
    * The window each enlarged step's page cell prints, mm: what its file is
    * drawn at. The pages laid out once, on the first enlarged step's file, by
@@ -285,6 +295,7 @@ export function prepareStepFiles(
       stepId: step.id,
       number,
       fileStem: `${title}-step-${String(number).padStart(digits, '0')}`,
+      mmPerUnit: scales.get(step.id) ?? null,
       index,
       lines,
       ...(runIn ? { runIn } : {}),
@@ -298,8 +309,12 @@ export function prepareStepFiles(
     for (const { number } of files) setter.line(String(number), STEP_NUMBER_SIZE_MM, 700);
 
   return {
-    files: files.map(({ stepId, number, fileStem }) => ({ stepId, number, fileStem })),
-    mmPerUnit: scale,
+    files: files.map(({ stepId, number, fileStem, mmPerUnit }) => ({
+      stepId,
+      number,
+      fileStem,
+      mmPerUnit,
+    })),
     skipped,
     cut,
     missing: [...setter.missing],
@@ -314,7 +329,6 @@ export function prepareStepFiles(
         usage.set(face, characters);
       };
       const laidOut = layoutSteps[file.index];
-      const paper = laidOut?.picture?.kind === 'paper';
       const zoomFrame =
         laidOut?.picture?.kind === 'zoom'
           ? zoomFileFrameMm(document, laidOut, step, box, pageFrameOf(step.id))
@@ -323,7 +337,7 @@ export function prepareStepFiles(
         step,
         document.assets,
         document.style,
-        { pictureMm: box, mmPerUnit: paper ? scale : null, frameMm: zoomFrame },
+        { pictureMm: box, mmPerUnit: file.mmPerUnit, frameMm: zoomFrame },
         's-',
         { hanStyle: document.hanStyle, runs: setter.runs }
       );

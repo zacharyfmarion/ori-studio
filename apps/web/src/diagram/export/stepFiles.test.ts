@@ -97,7 +97,7 @@ describe('prepareStepFiles', () => {
     expect(files.missing).toEqual([]);
   });
 
-  it('makes every file the canvas, and draws every sheet at one scale', () => {
+  it('makes every file the canvas, and keeps one scale across a step or two of another size', () => {
     const files = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, SAME);
     const [one, two] = [files.compose(0), files.compose(1)];
     for (const file of [one, two]) {
@@ -106,6 +106,30 @@ describe('prepareStepFiles', () => {
     }
     // The second sheet is two units across: twice the first, which is half its box.
     expect(sheetWidth(two.svg) / sheetWidth(one.svg)).toBeCloseTo(2, 2);
+  });
+
+  it('zooms in where the model has grown much smaller, as the pages do, one scale to each run', () => {
+    // A sheet folded in half again and again: two steps at each size (paperScale: scene px per unit).
+    const halving = [100, 100, 200, 200, 400, 400].map((paperScale, index) =>
+      cpStep(`step-${index}`, undefined, { ...scenePicture(`scene-${index}`), paperScale })
+    );
+    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), halving, 0);
+    for (const sameSize of [true, false]) {
+      const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, { ...SAME, sameSize });
+      const scales = files.files.map((file) => file.mmPerUnit! / files.files[0]!.mmPerUnit!);
+      [1, 1, 2, 2, 4, 4].forEach((scale, index) => expect(scales[index]).toBeCloseTo(scale, 2));
+      const widths = files.files.map((_, index) => sheetWidth(files.compose(index).svg));
+      for (const width of widths) expect(width / widths[0]!).toBeCloseTo(1, 2);
+    }
+    // One smaller step between larger ones keeps their scale: no zoom in and straight out again.
+    const dip = [halving[0]!, halving[2]!, halving[1]!];
+    const kept = prepareStepFiles(
+      insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), dip, 0),
+      FIXTURE_FONTS,
+      subsetter,
+      SAME
+    );
+    expect(new Set(kept.files.map((file) => file.mmPerUnit)).size).toBe(1);
   });
 
   it('prints the number and the instruction when asked, the instruction cut to its slot', () => {
@@ -312,7 +336,7 @@ describe('prepareStepFiles', () => {
         heightMm: size,
       };
       const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, options);
-      const at = files.mmPerUnit!;
+      const at = files.files[0]!.mmPerUnit!;
       const reach = pictureExtent(
         layoutPicture(glyphs, document.assets, style, { mmPerUnit: at })!,
         at
@@ -324,7 +348,7 @@ describe('prepareStepFiles', () => {
         ...options,
         sameSize: false,
       });
-      expect(cropped.mmPerUnit!).toBeGreaterThanOrEqual(at);
+      expect(cropped.files[0]!.mmPerUnit!).toBeGreaterThanOrEqual(at);
     }
   });
 
@@ -366,13 +390,13 @@ describe('prepareStepFiles', () => {
         widthMm: size,
         heightMm: size,
       };
-      const at = prepareStepFiles(document, FIXTURE_FONTS, subsetter, options).mmPerUnit!;
+      const at = prepareStepFiles(document, FIXTURE_FONTS, subsetter, options).files[0]!.mmPerUnit!;
       // Past the glyphs' own width the cap once dropped from 4.06 to 0.53 mm per unit: every file a dot.
       expect(at, `${size} mm`).toBeGreaterThanOrEqual(last * (1 - 1e-6));
       const boxFit = prepareStepFiles(document, FIXTURE_FONTS, subsetter, {
         ...options,
         sameSize: false,
-      }).mmPerUnit!;
+      }).files[0]!.mmPerUnit!;
       expect(at / boxFit, `${size} mm`).toBeGreaterThanOrEqual(0.5 * (1 - 1e-3));
       last = at;
     }
@@ -412,7 +436,7 @@ describe('prepareStepFiles', () => {
         step,
         document.assets,
         document.style,
-        { pictureMm: box, mmPerUnit: files.mmPerUnit, frameMm: null },
+        { pictureMm: box, mmPerUnit: files.files[0]!.mmPerUnit, frameMm: null },
         's-',
         {
           hanStyle: 'sc',
@@ -613,7 +637,7 @@ describe('an enlarged step’s file (Revision 2)', () => {
       radius *
       printedFrameMm(areaStep!, {}, document.style, {
         pictureMm: box,
-        mmPerUnit: files.mmPerUnit,
+        mmPerUnit: files.files[0]!.mmPerUnit,
         frameMm: null,
       })!;
     const pageAreaMm = 2 * radius * printedFrameMm(areaStep!, {}, document.style, areaCell)!;

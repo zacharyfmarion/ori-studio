@@ -208,7 +208,7 @@
     "resolution": "Resolução",
     "retry": "Tentar de novo",
     "sameSize": "Mesmo tamanho para todos os passos",
-    "sameSizeHelp": "Cada arquivo tem o tamanho abaixo, para que os passos fiquem alinhados. Desativado, cada arquivo é recortado no seu desenho. Em ambos os casos, todos os passos são desenhados na mesma escala.",
+    "sameSizeHelp": "Cada arquivo tem o tamanho abaixo, para que os passos fiquem alinhados. Desativado, cada arquivo é recortado no seu desenho. Em ambos os casos, o modelo mantém a mesma escala de um passo a outro e é desenhado maior quando fica muito menor.",
     "saveFailed": "Não foi possível exportar: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
