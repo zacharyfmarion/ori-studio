@@ -1604,9 +1604,11 @@ ever.
   (`oristudioCpWorkerApi.ts:135-149`), and `engine_task`, then
   `engine_poisoned`, in the desktop app (`cp_engine.rs:197-215`). Any other
   code is the kernel refusing one call, and the session goes on. The web's code
-  also covers an error that has none of its own, so one cheap call (`summary`)
-  decides: after a crash every call fails, because the kernel's session stays
-  borrowed (`crates/oristudio-cp-wasm/src/lib.rs:30-41`).
+  also covers an error that has none of its own, so one cheap call decides. It
+  has to be one that changes the kernel (freeing a document that does not
+  exist): a crash leaves the kernel's session borrowed
+  (`crates/oristudio-cp-wasm/src/lib.rs:30-41`), and after a crash in a read,
+  reads still answer.
 - **Tests,** with a made-up worker: no call is left waiting after a crash or a
   close, the loss is told once, and a refused call loses nothing.
 
@@ -2761,8 +2763,8 @@ measurements for the build.
 - [ ] 1.1 Edit's tools pinned: the tests and the drawing script
 - [ ] 1.2 Editing, apart from Edit's store
 - [ ] 1.3 The frame, the drop zone and the panel
-- [ ] 1.4 The pattern in the file
-- [ ] 1.5 An engine an editor can hold
+- [x] 1.4 The pattern in the file
+- [x] 1.5 An engine an editor can hold
 - [ ] 2.1 The controller
 - [ ] 2.2 The modal's own editor
 - [ ] 2.3 The door, the frame and a view
