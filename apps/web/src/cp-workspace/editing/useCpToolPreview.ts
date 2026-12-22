@@ -34,39 +34,24 @@ import { forcedAssignmentNotice } from '../tools/toolUnavailable';
 import type { ToolPreviewSegment } from '../tools/types';
 import type { CpMeasureSession } from './useCpMeasureSession';
 import type { CpToolLifecycle } from './useCpToolLifecycle';
-import type { FoldAngleProposal } from './useFoldAngleProposal';
-
-/** How the canvas takes the tool's input, which decides whose preview is drawn. */
-export interface CpToolPreviewInput {
-  readonly mode: ActiveToolInput['mode'];
-  readonly transform: ReturnType<typeof creaseTransformTool>;
-}
 
 export function useCpToolPreview(
   tool: CpToolLifecycle,
   measure: CpMeasureSession,
-  { propagation, vertexSolve }: FoldAngleProposal,
-  { mode: webglActiveToolMode, transform: webglActiveToolTransform }: CpToolPreviewInput
+  /** How the canvas takes the tool's input. */
+  mode: ActiveToolInput['mode'],
+  /** Set for a tool whose preview the canvas draws itself, by moving what is selected. */
+  transform: ReturnType<typeof creaseTransformTool>
 ) {
   const { t } = useTranslation();
   const open = useCpEditor((state) => state.document);
-  const oristudioCpSelection = useCpEditor((state) => state.selection);
-  const oristudioCpViewport = useCpEditor((state) => state.viewOptions);
-  const { previewCommand: previewOristudioCpCommand } = useCpEditorController();
-  const {
-    activeCommand: activeCpCommand,
-    options: cpToolOptions,
-    lineColor: effectiveCpLineColor,
-    creaseAngle: activeCpCreaseAngle,
-    buildPayload: buildCpCommandPayload,
-  } = tool;
+  const selection = useCpEditor((state) => state.selection);
+  const foldAngleDisplay = useCpEditor((state) => state.viewOptions.foldAngleDisplay);
+  const { previewCommand } = useCpEditorController();
+  const { activeCommand, options, lineColor, creaseAngle, buildPayload } = tool;
   const { showPoints: showMeasurePoints, showValue: showMeasureValue } = measure;
-  const editableCp = open?.document ?? null;
-  const editableCpHandle = open?.handle ?? null;
-  const editableCpBounds = ORIEDITA_PAPER_BOUNDS;
-  const mode = 'mvf' as const;
-
-  const [cpToolUnavailable, setCpToolUnavailable] = useState<string | null>(null);
+  const pattern = open?.document ?? null;
+  const handle = open?.handle ?? null;
 
   // Only crease-drawing tools preview in the active line colour; select / toggle /
   // transform box + lasso tools preview in the neutral selection accent so a
@@ -91,8 +76,8 @@ export function useCpToolPreview(
   // `cpCommandUsesActiveCreaseAngle` — the predicate that decides the *payload* —
   // so a tool whose creases are 180 by construction (the classical bases, the
   // vertex-completion tools) previews flat because it commits flat.
-  const toolPreviewColor = useMemo(() => {
-    const operationId = activeCpCommand?.operationId;
+  const color = useMemo(() => {
+    const operationId = activeCommand?.operationId;
     if (!cpCommandUsesActiveLineColor(operationId)) {
       return readCssVarColor(document.documentElement, '--accent-primary', [
         0.4, 0.6, 1, 1,
@@ -101,101 +86,70 @@ export function useCpToolPreview(
     // `resolveCpToolLineColor`, not the active colour directly: Square can
     // override it, and the payload resolves through the same function.
     const ink = resolveCpLineColor(
-      resolveCpToolLineColor(operationId, cpToolOptions, effectiveCpLineColor),
-      mode,
+      resolveCpToolLineColor(operationId, options, lineColor),
+      'mvf',
       document.documentElement
     );
     if (!cpCommandUsesActiveCreaseAngle(operationId)) return ink;
-    return foldAngleInk(ink, creaseAnglePreviewMagnitude(activeCpCreaseAngle), {
-      display: oristudioCpViewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
+    return foldAngleInk(ink, creaseAnglePreviewMagnitude(creaseAngle), {
+      display: foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
       anchor: readCssVarColor(
         document.documentElement,
         FOLD_ANGLE_ANCHOR_VAR,
         FOLD_ANGLE_ANCHOR_FALLBACK
       ),
     });
-  }, [
-    activeCpCommand?.operationId,
-    cpToolOptions,
-    effectiveCpLineColor,
-    mode,
-    activeCpCreaseAngle,
-    oristudioCpViewport.foldAngleDisplay,
-  ]);
+  }, [activeCommand?.operationId, options, lineColor, creaseAngle, foldAngleDisplay]);
 
   // Sequence-tool live preview for the WebGL surface: kernel-computed candidate
   // segments from the live points + picked/hovered creases, plus a highlight of
   // those creases. Picked creases show immediately; the kernel result merges in.
-  const [webglToolPreviewSegments, setWebglToolPreviewSegments] = useState<
-    readonly ToolPreviewSegment[]
-  >([]);
+  const [segments, setSegments] = useState<readonly ToolPreviewSegment[]>([]);
   // Existing creases the tool is snapping to or has picked, kept apart from the
   // candidate segments above because they are stroked in the selection accent
   // rather than the crease colour. They shared one array until the preview colour
   // started tracking the crease colour, at which point a hovered crease read as
   // though the tool had recoloured it.
-  const [webglToolHighlightSegments, setWebglToolHighlightSegments] = useState<
-    readonly { a: Point; b: Point }[]
-  >([]);
+  const [highlights, setHighlights] = useState<readonly { a: Point; b: Point }[]>([]);
   // Kernel-computed candidate *points* (e.g. Converging Lines ray intersections)
   // rendered as pickable dots on the canvas, separate from candidate segments.
-  const [webglToolPreviewPoints, setWebglToolPreviewPoints] = useState<readonly Point[]>([]);
+  const [points, setPoints] = useState<readonly Point[]>([]);
   // Why the tool has nothing to offer for the points placed so far — the
   // vertex-completion solve's "no single crease closes this vertex", which is a
   // real answer and would otherwise show as an empty canvas.
+  const [unavailable, setUnavailable] = useState<string | null>(null);
   // The completion tool determines mountain/valley itself, so the crease can come
   // out the opposite colour to the one selected in the rail. Correct, and worth a
   // word: nothing else in the editor overrides the active line type.
-  // While the solve is in review the three creases-as-they-would-be are the
-  // preview. They ride the same channel as every other tool candidate, so the
-  // fold-angle ramp and the angle badges pick them up with nothing new added.
-  // A union rather than a chain: the two tools are mutually exclusive by the
-  // effect above, and a chain would silently hide one of them if that ever
-  // stopped being true.
-  const cpPreviewSegments = useMemo(
-    () =>
-      propagation.segments.length === 0 && vertexSolve.segments.length === 0
-        ? webglToolPreviewSegments
-        : [...webglToolPreviewSegments, ...propagation.segments, ...vertexSolve.segments],
-    [propagation.segments, vertexSolve.segments, webglToolPreviewSegments]
+  const notice = useMemo(
+    () => forcedAssignmentNotice(t, segments, lineColor),
+    [t, segments, lineColor]
   );
 
-  // One prop, two tools, one id space: the creases either of them is standing in
-  // for. The canvas skips drawing these, which is what makes a held proposal
-  // read as a proposal instead of painting over the creases it would replace.
-  const cpReplacedLineIds = useMemo(
-    () => [...propagation.replacedLineIds, ...vertexSolve.replacedLineIds],
-    [propagation.replacedLineIds, vertexSolve.replacedLineIds]
-  );
-
-  const cpToolForcedAssignment = useMemo(
-    () => forcedAssignmentNotice(t, webglToolPreviewSegments, effectiveCpLineColor),
-    [t, webglToolPreviewSegments, effectiveCpLineColor]
-  );
-  const webglPreviewRequestRef = useRef(0);
-  const handleWebglToolPreviewInput = useCallback(
+  const requestRef = useRef(0);
+  const follow = useCallback(
     (
-      points: readonly Point[],
+      placed: readonly Point[],
       highlightLineIds: readonly number[],
       pickedLineIds: readonly number[] = []
     ) => {
-      const command = activeCpCommand;
+      const command = activeCommand;
       // `highlightLineIds` are the hovered crease(s) — highlight only. The kernel
       // resolves creases from the points, so its payload carries the selection.
       // `pickedLineIds` are the creases a tool has actually *taken*, which do go
       // to the kernel: a tool that picks creases rather than placing points has
       // no points to preview from, and would otherwise never get a preview at all.
       const highlight = highlightLineIds
-        .map((id) => editableCp?.crease_pattern.line_segments[id - 1])
+        .map((id) => pattern?.crease_pattern.line_segments[id - 1])
         .filter((s): s is OristudioCpLineSegment => Boolean(s))
         .map((s) => ({ a: s.a, b: s.b }));
-      if (isCpMeasurementOperation(command?.operationId)) showMeasurePoints(points);
-      if (!command || (points.length === 0 && pickedLineIds.length === 0)) {
-        webglPreviewRequestRef.current += 1;
-        setWebglToolPreviewSegments([]);
-        setWebglToolHighlightSegments(highlight);
-        setWebglToolPreviewPoints([]);
-        setCpToolUnavailable(null);
+      if (isCpMeasurementOperation(command?.operationId)) showMeasurePoints(placed);
+      if (!command || (placed.length === 0 && pickedLineIds.length === 0)) {
+        requestRef.current += 1;
+        setSegments([]);
+        setHighlights(highlight);
+        setPoints([]);
+        setUnavailable(null);
         return;
       }
       // Propagation owns its own preview channel — the hook holds the draft and
@@ -204,67 +158,67 @@ export function useCpToolPreview(
       // been picked, and, the draft being confluent, the same answer wherever
       // the cursor went. Cancel then reads as a no-op, because what it discards
       // is one of two copies on screen. Cleared identity-preservingly so an
-      // armed tool does not re-render this panel on every pointer move.
+      // armed tool does not re-render its panel on every pointer move.
       if (
         command.operationId === 'PropagateFoldAngles' ||
         command.operationId === 'VertexAddCreaseAdjustFold'
       ) {
-        webglPreviewRequestRef.current += 1;
-        setWebglToolPreviewSegments((current) => (current.length === 0 ? current : []));
-        setWebglToolHighlightSegments((current) =>
+        requestRef.current += 1;
+        setSegments((current) => (current.length === 0 ? current : []));
+        setHighlights((current) =>
           current.length === 0 && highlight.length === 0 ? current : highlight
         );
         return;
       }
       // A web-side tool has nothing to ask the kernel for — the drag box is
       // already drawn by the tool engine's own preview. Asking anyway is worse
-      // than useless: `previewOristudioCpCommand` catches the refusal into
-      // `oristudioCpError` instead of throwing, so an unrecognised operation
-      // raises an error banner on every pointer move of the drag while the tool
-      // otherwise appears to work.
+      // than useless: `previewCommand` turns the refusal into the editor's
+      // `error` instead of throwing, so an unrecognised operation raises an error
+      // banner on every pointer move of the drag while the tool otherwise appears
+      // to work.
       if (cpCommandCommitsWebSide(command.operationId)) return;
       // Show a hovered-crease highlight immediately, but when there is none don't blank
       // the current kernel preview while the async recompute is in flight: that
       // clear-then-repopulate on every mouse move is what makes continuous guide lines
       // (e.g. Converging Lines' rays) flicker. Leaving the last preview in place until
       // the new one arrives keeps them steady; the async result replaces it below.
-      if (highlight.length > 0) setWebglToolHighlightSegments(highlight);
-      const requestId = ++webglPreviewRequestRef.current;
-      void previewOristudioCpCommand(
+      if (highlight.length > 0) setHighlights(highlight);
+      const requestId = ++requestRef.current;
+      void previewCommand(
         command.operationId,
-        buildCpCommandPayload(command, {
-          line_ids: pickedLineIds.length > 0 ? [...pickedLineIds] : oristudioCpSelection.lines,
-          circle_ids: oristudioCpSelection.circles,
-          points: [...points],
+        buildPayload(command, {
+          line_ids: pickedLineIds.length > 0 ? [...pickedLineIds] : selection.lines,
+          circle_ids: selection.circles,
+          points: [...placed],
         })
       ).then((preview) => {
-        if (webglPreviewRequestRef.current !== requestId) return;
+        if (requestRef.current !== requestId) return;
         const kernel = toolPreviewSegments(preview?.segments, command.operationId);
         const rings = (preview?.circles ?? []).flatMap((c) => cpCircleRingSegments(c.x, c.y, c.r));
         // Also highlight any existing crease the previewed line actually lands on
         // (its kernel-computed endpoints), so an angle-constrained draw that snaps
         // to an intersection lights up that crease even though the cursor point is
         // off it. `highlight` already covers tools whose point snaps onto the line.
-        const onCreaseEps = editableCpBounds.spanX * 1e-3;
+        const onCreaseEps = ORIEDITA_PAPER_BOUNDS.spanX * 1e-3;
         // Exclude the already-placed points (all but the live cursor) so only the
         // crease the *active* endpoint snaps to lights up — a crease under a fixed
         // anchor must not stay pinned.
-        const anchors = points.slice(0, -1);
-        const snapped = editableCp
+        const anchors = placed.slice(0, -1);
+        const snapped = pattern
           ? cpCreasesUnderPreviewEndpoints(
               kernel,
               anchors,
-              editableCp.crease_pattern.line_segments,
+              pattern.crease_pattern.line_segments,
               onCreaseEps
             )
           : [];
         // Candidate geometry and existing-crease highlights go to separate
         // channels: the first is stroked in the crease colour the tool would
         // commit, the second in the selection accent.
-        setWebglToolPreviewSegments([...kernel, ...rings]);
-        setWebglToolHighlightSegments([...highlight, ...snapped]);
-        setWebglToolPreviewPoints(preview?.points ?? []);
-        setCpToolUnavailable(preview?.unavailable ?? null);
+        setSegments([...kernel, ...rings]);
+        setHighlights([...highlight, ...snapped]);
+        setPoints(preview?.points ?? []);
+        setUnavailable(preview?.unavailable ?? null);
         // Measure: surface the kernel-computed length/angle live as points are placed
         // (Oriedita-parity math, never recomputed in JS). Only once the kernel returns
         // a value — it needs the full point count for the kind.
@@ -274,43 +228,43 @@ export function useCpToolPreview(
       });
     },
     [
-      activeCpCommand,
-      buildCpCommandPayload,
-      editableCp,
-      editableCpBounds,
-      oristudioCpSelection.circles,
-      oristudioCpSelection.lines,
-      previewOristudioCpCommand,
+      activeCommand,
+      buildPayload,
+      pattern,
+      previewCommand,
+      selection.circles,
+      selection.lines,
       showMeasurePoints,
       showMeasureValue,
     ]
   );
 
-  // Clear the WebGL point-sequence preview when that mode is no longer active, or
-  // when a transform tool takes over the preview channel with its own ghost — the
+  // Clear the point-sequence preview when that mode is no longer active, or when
+  // a transform tool takes over the preview channel with its own ghost — the
   // transform tools are `sequence` tools too, so without the second condition a
   // previous tool's candidate segments would linger under the ghost.
-  const clearToolPreview = useCallback(() => {
-    webglPreviewRequestRef.current += 1;
-    setWebglToolPreviewSegments([]);
-    setWebglToolHighlightSegments([]);
-    setWebglToolPreviewPoints([]);
-    setCpToolUnavailable(null);
+  const clear = useCallback(() => {
+    requestRef.current += 1;
+    setSegments([]);
+    setHighlights([]);
+    setPoints([]);
+    setUnavailable(null);
   }, []);
   useEffect(() => {
-    if (webglActiveToolMode !== 'sequence' || webglActiveToolTransform) clearToolPreview();
-  }, [webglActiveToolMode, webglActiveToolTransform, clearToolPreview]);
+    if (mode !== 'sequence' || transform) clear();
+  }, [mode, transform, clear]);
   // Nor does the preview of a point placed on one pattern belong on the next.
-  useEffect(clearToolPreview, [editableCpHandle, clearToolPreview]);
+  useEffect(clear, [handle, clear]);
 
   return {
-    toolPreviewColor,
-    cpPreviewSegments,
-    cpReplacedLineIds,
-    webglToolHighlightSegments,
-    webglToolPreviewPoints,
-    cpToolUnavailable,
-    cpToolForcedAssignment,
-    handleWebglToolPreviewInput,
+    /** What the candidates are drawn in, unless they carry a crease of their own. */
+    color,
+    segments,
+    highlights,
+    points,
+    unavailable,
+    notice,
+    /** The pointer moved: `placed` ends with where it is now. */
+    follow,
   };
 }

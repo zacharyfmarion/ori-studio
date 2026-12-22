@@ -122,10 +122,7 @@ import {
   type Rgba,
   type StrokeGeometry,
 } from '../../cp-workspace/renderer/types';
-import {
-  allowsDirectEntitySelection,
-  cpCommandRequiresContextApply,
-} from '../../cp-workspace/tools/predicates';
+import { allowsDirectEntitySelection } from '../../cp-workspace/tools/predicates';
 import { SurfaceLoading } from '../ui/SurfaceLoading';
 import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { ViewportStatusReadout } from '../ui/ViewportStatusReadout';
@@ -372,7 +369,6 @@ function CreasePatternPanelBody() {
     setLineColor: setActiveCpLineColor,
     creaseAngle: activeCpCreaseAngle,
     enterCreaseAngle,
-    points: cpToolPoints,
     inputPending: cpInputPending,
   } = tool;
   const measure = useCpMeasureSession(tool);
@@ -769,19 +765,12 @@ function CreasePatternPanelBody() {
   }, [clearOristudioCpSurfaceRequest, imageFileInputRef, oristudioCpSurfaceRequest]);
 
   const commitWebSide = useWebSideToolCommit(vertexPins, webglOverlayView);
-  const {
-    canvas,
-    propagation,
-    vertexSolve,
-    openToolOptionWindow,
-    cpToolUnavailable,
-    cpToolForcedAssignment,
-    handleApplyActiveContextCommand,
-    handleClearActiveContextInput,
-  } = useCpCanvasInput(tool, measure, {
+  const input = useCpCanvasInput(tool, measure, {
     releaseCanvasObjects: () => selectCanvasObject(null),
     commitWebSide,
   });
+  const { step: stepProposal, accept: acceptProposal, turnDown: turnDownProposal } = input.proposal;
+  const textToolInHand = input.canvas.activeToolInputMode === 'text';
 
   const emptyStatusLabel =
     status === 'building_crease_pattern'
@@ -845,13 +834,7 @@ function CreasePatternPanelBody() {
     // A fold-angle solve waiting for a choice is an in-progress gesture, and
     // Escape discards it — leaving the three creases exactly as they were,
     // because nothing has been applied yet.
-    if (propagation.draft) {
-      propagation.cancel();
-      return;
-    }
-    // Escape can also arrive between the final pick and the worker reply.
-    vertexSolve.cancel();
-    if (vertexSolve.review) return;
+    if (turnDownProposal()) return;
     // A selection takes priority as long as no gesture is in progress; a second
     // Escape then cancels the tool.
     if (editableSelectionSize > 0 && !cpInputPending) {
@@ -861,7 +844,7 @@ function CreasePatternPanelBody() {
     if (putDown()) return;
     if (editableSelectionSize > 0) clearOristudioCpSelection();
   }, [
-    propagation,
+    turnDownProposal,
     clearOristudioCpSelection,
     stopOristudioCpFolds,
     cpInputPending,
@@ -870,7 +853,6 @@ function CreasePatternPanelBody() {
     editingTextId,
     annotations,
     panToolActive,
-    vertexSolve,
     putDown,
   ]);
 
@@ -906,21 +888,11 @@ function CreasePatternPanelBody() {
         // not. Returning `true` unconditionally would swallow them app-wide for
         // a tool that is almost never in review.
         case 'viewport.solveAnglesPrevious':
-          if (!vertexSolve.steppable) return false;
-          vertexSolve.step(-1);
-          return true;
+          return stepProposal(-1);
         case 'viewport.solveAnglesNext':
-          if (!vertexSolve.steppable) return false;
-          vertexSolve.step(1);
-          return true;
+          return stepProposal(1);
         case 'viewport.solveAnglesApply':
-          if (propagation.draft) {
-            void propagation.apply();
-            return true;
-          }
-          if (!vertexSolve.review) return false;
-          void vertexSolve.apply();
-          return true;
+          return acceptProposal();
         case 'viewport.zoomIn':
           cpCamera()?.zoomIn();
           return true;
@@ -950,10 +922,10 @@ function CreasePatternPanelBody() {
       }
     },
     [
-      propagation,
       cancelActiveCpInput,
       simulateSelectionInline,
-      vertexSolve,
+      stepProposal,
+      acceptProposal,
       deleteSelectedCanvasObject,
       dropLastMeasurement,
       cpContextMenu,
@@ -1147,16 +1119,10 @@ function CreasePatternPanelBody() {
                     selectedLineIds={oristudioCpSelection.lines}
                     selectedPointIds={oristudioCpSelection.points}
                     selectedCircleIds={oristudioCpSelection.circles}
-                    {...canvas}
+                    {...input.canvas}
                     snapRadius={cpSnapRadius}
-                    onTextCreate={
-                      canvas.activeToolInputMode === 'text' ? annotations.createTextAt : undefined
-                    }
-                    onTextCreateBox={
-                      canvas.activeToolInputMode === 'text'
-                        ? annotations.createTextBoxFromDrag
-                        : undefined
-                    }
+                    onTextCreate={textToolInHand ? annotations.createTextAt : undefined}
+                    onTextCreateBox={textToolInHand ? annotations.createTextBoxFromDrag : undefined}
                     diagnosticMarkers={cpDiagnosticGeometry.markers}
                     diagnosticWedges={cpDiagnosticGeometry.wedges}
                     operationFrame={cpOperationFrameStrokes}
@@ -1199,16 +1165,13 @@ function CreasePatternPanelBody() {
                   {webglOverlayView && (
                     <CpFoldAngleLayer
                       lineSegments={editableCp?.crease_pattern.line_segments}
-                      toolCandidates={canvas.toolCommandPreviewSegments}
-                      toolReplacedLineIds={canvas.toolReplacedLineIds}
+                      toolCandidates={input.canvas.toolCommandPreviewSegments}
+                      toolReplacedLineIds={input.canvas.toolReplacedLineIds}
                     />
                   )}
                   {/* Subscribes to the camera itself and renders nothing without
                     an option, so it needs no gate of its own. */}
-                  {/* One layer, two tools: whichever currently holds a window
-                    owns it. They cannot both be open — arming one disarms the
-                    other, which the effect beside the two hooks enforces. */}
-                  <CpToolOptionLayer option={openToolOptionWindow} />
+                  <CpToolOptionLayer option={input.proposal.option} />
                   {webglOverlayView && (oristudioCpAnnotations.length > 0 || editingTextId) && (
                     <CpTextAnnotationLayer
                       annotations={oristudioCpAnnotations}
@@ -1310,7 +1273,7 @@ function CreasePatternPanelBody() {
                     the crease selection, which a click on a region leaves
                     standing, so without the guard picking a region while creases
                     are selected puts two toolbars on the canvas at once. */}
-                  {!editingTextId && !selectedCanvasObject && !openToolOptionWindow && (
+                  {!editingTextId && !selectedCanvasObject && !input.proposal.option && (
                     <CpSelectionToolbar
                       container={toolbarContainer}
                       fold={folded.foldLines}
@@ -1415,20 +1378,8 @@ function CreasePatternPanelBody() {
                   setOptions={setCpToolOptions}
                   activeLineColor={effectiveCpLineColor}
                   {...measure.window}
-                  pendingPointCount={cpToolPoints.length}
+                  {...input.window}
                   selection={oristudioCpSelection}
-                  unavailable={cpToolUnavailable}
-                  toolNotice={cpToolForcedAssignment}
-                  onApply={
-                    cpCommandRequiresContextApply(activeCpCommand)
-                      ? handleApplyActiveContextCommand
-                      : undefined
-                  }
-                  onClearInput={
-                    activeCpCommand.operationId === 'VoronoiCreate' && cpToolPoints.length > 0
-                      ? handleClearActiveContextInput
-                      : undefined
-                  }
                   onCancelInput={cpInputPending ? cancelActiveCpInput : undefined}
                 />
               )}
