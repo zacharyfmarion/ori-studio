@@ -40,6 +40,8 @@ function rerender(style: PaperStyle, editable = true) {
 }
 
 const erode = () => container!.querySelector<HTMLInputElement>('input[aria-label="Erode"]')!;
+const strength = () =>
+  container!.querySelector<HTMLInputElement>('input[aria-label="Strength"]') ?? null;
 const disc = () =>
   container!.querySelector<HTMLButtonElement>('.settings-paper-light__disc') ?? null;
 const switches = () => Array.from(container!.querySelectorAll<HTMLElement>('[role="switch"]'));
@@ -104,6 +106,39 @@ describe('erode label', () => {
       '2.5% of the sheet'
     );
     expect(erode().getAttribute('aria-valuetext')).toBe('2.5% of the sheet');
+  });
+});
+
+describe('light strength', () => {
+  it('shows only while the light is on, at full strength by default', () => {
+    render(DEFAULT_PAPER_STYLE);
+    expect(strength()?.value).toBe('100');
+    expect(strength()?.getAttribute('aria-valuetext')).toBe('100%');
+    rerender({ ...DEFAULT_PAPER_STYLE, light: { ...DEFAULT_PAPER_STYLE.light, enabled: false } });
+    expect(strength()).toBeNull();
+  });
+
+  it('states a stored strength as a percentage', () => {
+    render({ ...DEFAULT_PAPER_STYLE, light: { ...DEFAULT_PAPER_STYLE.light, strength: 0.6 } });
+    expect(strength()?.value).toBe('60');
+    expect(strength()?.getAttribute('aria-valuetext')).toBe('60%');
+  });
+
+  it('adjusts the light as it is dragged, keeping its direction', () => {
+    render(DEFAULT_PAPER_STYLE);
+    drag(strength()!, '40');
+    expect(calls.adjustField).toHaveBeenLastCalledWith('light', {
+      ...DEFAULT_PAPER_STYLE.light,
+      strength: 0.4,
+    });
+  });
+
+  it('writes full strength as a light without one', () => {
+    render({ ...DEFAULT_PAPER_STYLE, light: { ...DEFAULT_PAPER_STYLE.light, strength: 0.5 } });
+    drag(strength()!, '100');
+    const light = calls.adjustField.mock.lastCall?.[1] as PaperStyle['light'];
+    expect(light).toEqual(DEFAULT_PAPER_STYLE.light);
+    expect('strength' in light).toBe(false);
   });
 });
 

@@ -222,16 +222,19 @@ describe('Copy view from over the real core', () => {
     expect(applyButton().getAttribute('aria-disabled')).toBeNull();
     expect(reason().textContent).toBe('');
     await act(async () => applyButton().click());
+    // No light: a view not drawn lit leaves the step's own (diagram-step-light D9).
     expect(fold.applyDiagramFoldStepView).toHaveBeenCalledExactlyOnceWith(
       'b',
       pattern(120),
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
     expect(analytics.trackDiagramViewCopied).toHaveBeenCalledExactlyOnceWith({
       from: 'previous',
       render: 'crease_pattern',
       acrossTurn: true,
       spreadChanged: false,
+      lightChanged: false,
     });
   });
 
@@ -247,6 +250,7 @@ describe('Copy view from over the real core', () => {
       render: 'folded_flat',
       acrossTurn: true,
       spreadChanged: false,
+      lightChanged: false,
     });
   });
 
@@ -278,13 +282,15 @@ describe('Copy view from over the real core', () => {
     expect(fold.applyDiagramFoldStepView).toHaveBeenCalledExactlyOnceWith(
       'b',
       { ...flat('front', 30), spread: depth },
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
     expect(analytics.trackDiagramViewCopied).toHaveBeenCalledExactlyOnceWith({
       from: 'previous',
       render: 'folded_flat',
       acrossTurn: false,
       spreadChanged: true,
+      lightChanged: false,
     });
   });
 
@@ -365,7 +371,8 @@ describe('a linked step, given the view through its open Pose', () => {
     await act(async () => applyButton().click());
     expect(applyView).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ mode: 'folded-flat', side: 'front', rotationDeg: 120 }),
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
     expect(fold.applyDiagramFoldStepView).not.toHaveBeenCalled();
     expect(analytics.trackDiagramViewCopied).toHaveBeenCalledExactlyOnceWith({
@@ -373,6 +380,7 @@ describe('a linked step, given the view through its open Pose', () => {
       render: 'folded_flat',
       acrossTurn: true,
       spreadChanged: false,
+      lightChanged: false,
     });
     expect(reason().textContent).toBe('');
   });
@@ -394,13 +402,15 @@ describe('a linked step, given the view through its open Pose', () => {
     await act(async () => applyButton().click());
     expect(applyView).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ mode: 'folded-flat', rotationDeg: 30, spread: affine }),
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
     expect(analytics.trackDiagramViewCopied).toHaveBeenCalledExactlyOnceWith({
       from: 'previous',
       render: 'folded_flat',
       acrossTurn: false,
       spreadChanged: true,
+      lightChanged: false,
     });
   });
 

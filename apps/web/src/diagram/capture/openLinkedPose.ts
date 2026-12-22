@@ -9,6 +9,7 @@
  * capture session on the same step; this only shares the first.
  */
 import { useSyncExternalStore } from 'react';
+import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { DiagramLinkedPose } from './useDiagramLinkedPose';
 
 let open: { stepId: string; pose: DiagramLinkedPose } | null = null;
@@ -42,12 +43,16 @@ export function openLinkedPoseOf(stepId: string): DiagramLinkedPose | null {
  * The live simulator Pose shows for a step shown as Simulated, as far as a
  * surface beside it needs it: its "save now", which saves the model as it is
  * shown, as Done would, and stays in Pose — Refresh on a step already open
- * (D19). Registered by the view while it is up.
+ * (D19) — or, given a light, saves it drawn in that light and gives the step
+ * the light with its picture (`diagram-step-light.md`, D7). Registered by the
+ * view while it is up.
  */
-let saveNow: { stepId: string; run: () => void } | null = null;
+type SimulatedSaveNow = (light?: PaperLight | null) => Promise<void> | void;
+
+let saveNow: { stepId: string; run: SimulatedSaveNow } | null = null;
 
 /** The open simulated view's save now, until the returned function lets it go. */
-export function registerSimulatedSaveNow(stepId: string, run: () => void): () => void {
+export function registerSimulatedSaveNow(stepId: string, run: SimulatedSaveNow): () => void {
   const entry = { stepId, run };
   saveNow = entry;
   return () => {
@@ -60,4 +65,18 @@ export function simulatedSaveNow(stepId: string): boolean {
   if (saveNow === null || saveNow.stepId !== stepId) return false;
   saveNow.run();
   return true;
+}
+
+/**
+ * Save `stepId`'s live simulator as it is shown now, drawn in `light` — null
+ * for the diagram's — and give the step that light with its picture, as one
+ * undo step (D7): settled once that save is committed. Null when Pose shows
+ * no simulator for it.
+ */
+export function simulatedRelightNow(
+  stepId: string,
+  light: PaperLight | null
+): Promise<void> | null {
+  if (saveNow === null || saveNow.stepId !== stepId) return null;
+  return saveNow.run(light) ?? Promise.resolve();
 }

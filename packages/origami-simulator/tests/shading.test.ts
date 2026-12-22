@@ -8,6 +8,7 @@ import {
   SHADE_MIN,
   shadeColor,
   shadeFor,
+  shadeStrength,
 } from '../src/shading.js';
 
 /**
@@ -41,6 +42,25 @@ describe('shadeFor', () => {
     expect(shadeFor([0, 0, 5], light)).toBeCloseTo(shadeFor([0, 0, 1], light), 12);
     expect(shadeFor([0, 0, 1], [-4.5, 5.8, 6.8])).toBeCloseTo(shadeFor([0, 0, 1], light), 12);
   });
+
+  it('applies the strength’s share of the band, pulling every shade toward 1', () => {
+    const away: [number, number, number] = [0.83, 0, 0.55];
+    const full = shadeFor(away, light);
+    expect(shadeFor(away, light, 1)).toBe(full);
+    expect(shadeFor(away, light, 0)).toBe(1);
+    expect(shadeFor(away, light, 0.5)).toBeCloseTo(1 + (full - 1) / 2, 12);
+    // A face square to the light lifts less, too: the light still reads as one light.
+    const square = shadeFor([0, 0, 1], [0, 0, 1]);
+    expect(shadeFor([0, 0, 1], [0, 0, 1], 0.5)).toBeCloseTo(1 + (square - 1) / 2, 12);
+  });
+
+  it('reads a strength outside 0–1 as its nearest end, and a non-number as full', () => {
+    expect(shadeStrength(undefined)).toBe(1);
+    expect(shadeStrength(Number.NaN)).toBe(1);
+    expect(shadeStrength(-0.5)).toBe(0);
+    expect(shadeStrength(3)).toBe(1);
+    expect(shadeFor([0.83, 0, 0.55], light, 3)).toBe(shadeFor([0.83, 0, 0.55], light));
+  });
 });
 
 describe('shadeColor', () => {
@@ -55,7 +75,8 @@ describe('SHADE_GLSL', () => {
     for (const constant of [SHADE_AMBIENT, SHADE_DIFFUSE, SHADE_FACING, SHADE_MIN, SHADE_MAX]) {
       expect(SHADE_GLSL).toContain(String(constant));
     }
-    expect(SHADE_GLSL).toContain('float shadeFor(vec3 normal, vec3 lightDir)');
+    expect(SHADE_GLSL).toContain('float shadeFor(vec3 normal, vec3 lightDir, float strength)');
+    expect(SHADE_GLSL).toContain('mix(1.0, band, clamp(strength, 0.0, 1.0))');
   });
 
   it('prints every constant as a float literal', () => {

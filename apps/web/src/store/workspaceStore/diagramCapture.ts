@@ -36,6 +36,7 @@ import {
   setFoldStepPicture,
   setLinkedLayerOrder,
   setLinkedPicture,
+  setStepLight,
   spreadFailedOf,
   spreadStartsFor,
   type DiagramCpRender,
@@ -51,6 +52,8 @@ import {
 import { diagramScenePaintStyle, diagramStyleKey } from '../../diagram/pictures/diagramPaperStyle';
 import { sceneMeasure } from '../../diagram/pictures/paintDiagramStep';
 import { digest } from '../../diagram/pictures/pictureKey';
+import { stepDiagramStyle } from '../../diagram/pictures/stepDiagramStyle';
+import type { PaperLight } from '../../lib/paper/paperStyle';
 import {
   ensureCpSheetArtifacts,
   ensureCpSheetSimulationArtifacts,
@@ -259,7 +262,14 @@ export interface StepCaptureGuard {
 export interface StepCaptureStart {
   guard: StepCaptureGuard;
   cp: OristudioCpDocumentState;
+  /** The style it is drawn in: the diagram's, in the step's own light, or in {@link light}. */
   style: DiagramStyle;
+  /**
+   * A light the capture gives the step, committed with its picture as one
+   * undo step (`implementation-plans/diagram-step-light.md`, D7): null to
+   * follow the diagram's again. Absent, the step's light stays as it is.
+   */
+  light?: PaperLight | null;
   /** The document whose aux lines a 3D figure carries, or null when it has none. */
   auxHandle: number | null;
 }
@@ -273,7 +283,8 @@ export interface StepCaptureStart {
 export function beginStepCapture(
   store: DiagramCaptureStore,
   stepId: string,
-  blocksPose = false
+  blocksPose = false,
+  light?: PaperLight | null
 ):
   | StepCaptureStart
   | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'no-pattern' | 'discarded' | 'busy' }> {
@@ -282,7 +293,7 @@ export function beginStepCapture(
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
   const cp = state.oristudioCpDocument;
   if (!cp) return { status: 'no-pattern' };
-  const run = beginCaptureRun(store, stepId, blocksPose);
+  const run = beginCaptureRun(store, stepId, blocksPose, light);
   if ('status' in run) return run;
   return {
     ...run,
@@ -292,8 +303,8 @@ export function beginStepCapture(
   };
 }
 
-/** A capture begun from any source: the guard its commit checks, and the style it is drawn in. */
-export type CaptureRunStart = Pick<StepCaptureStart, 'guard' | 'style'>;
+/** A capture begun from any source: the guard its commit checks, the style it is drawn in, and a light it gives the step. */
+export type CaptureRunStart = Pick<StepCaptureStart, 'guard' | 'style' | 'light'>;
 
 /**
  * Begin a capture of a step from whatever it shows — Edit's pattern
@@ -304,7 +315,8 @@ export type CaptureRunStart = Pick<StepCaptureStart, 'guard' | 'style'>;
 export function beginCaptureRun(
   store: DiagramCaptureStore,
   stepId: string,
-  blocksPose = false
+  blocksPose = false,
+  light?: PaperLight | null
 ):
   CaptureRunStart | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'discarded' | 'busy' }> {
   const state = store.get();
@@ -313,9 +325,16 @@ export function beginCaptureRun(
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
   if (!step || isLockedStep(step)) return { status: 'discarded' };
   setRun(store, stepId, { runId: null, ...(blocksPose ? { blocksPose: true } : {}) });
+  const diagramStyle = state.diagram?.style ?? DEFAULT_DIAGRAM_STYLE;
   return {
     guard: { stepId, loadId: state.diagramLoadId, revision: step.revision },
-    style: state.diagram?.style ?? DEFAULT_DIAGRAM_STYLE,
+    // In the step's own light when it has one (D5), or in the one it is being given (D7):
+    // what its picture's key is compared with.
+    style:
+      light === undefined
+        ? stepDiagramStyle(diagramStyle, step)
+        : stepDiagramStyle(diagramStyle, light === null ? {} : { light }),
+    ...(light !== undefined ? { light } : {}),
   };
 }
 
@@ -399,10 +418,12 @@ export async function commitStepCapture(
   const next = commit(
     label,
     (diagram) => {
+      // A light the capture was drawn in lands with its picture (D7).
+      const lit = start.light === undefined ? diagram : setStepLight(diagram, stepId, start.light);
       let pictured: DiagramDocument;
       if (captured.source.kind === 'fold-step') {
         // A Fold step's marks follow its source (plan D17), as a References card's do.
-        const set = setFoldStepPicture(diagram, stepId, {
+        const set = setFoldStepPicture(lit, stepId, {
           source: captured.source,
           marks: captured.marks ?? [],
           ...kept,
@@ -410,7 +431,7 @@ export async function commitStepCapture(
         pictured = set.document;
         replaced = set.replaced;
       } else {
-        pictured = setLinkedPicture(diagram, stepId, { source: captured.source, ...kept });
+        pictured = setLinkedPicture(lit, stepId, { source: captured.source, ...kept });
       }
       landed = landSeededFrame(diagram, pictured, stepId);
       return landed.document;

@@ -44,6 +44,14 @@ export interface PaperLight {
   azimuth: number;
   /** Degrees out of the screen toward the eye; 90 is on the view axis. */
   elevation: number;
+  /**
+   * How much the light darkens a face turned away from it, 0–1: the share of
+   * the shading band it applies (`shadeFor`). 0 shades every face flat, as an
+   * unlit one; absent is 1, the full band every light had before there was a
+   * strength. Kept only below 1 ({@link withLightStrength}), so a light at
+   * full strength is written as it always was.
+   */
+  strength?: number;
 }
 
 export interface PaperStyle {
@@ -136,6 +144,35 @@ export const ORIEDITA_LINE_COLOR: Hex = '#000000';
  */
 export const DEFAULT_LIGHT_AZIMUTH = 322.19347;
 export const DEFAULT_LIGHT_ELEVATION = 42.80915;
+
+/** The strengths a light may have: none of the band to all of it. */
+export const LIGHT_STRENGTH_RANGE = { min: 0, max: 1 } as const;
+
+/** How much of the shading band a light applies: its strength, or the full band without one. */
+export function lightStrength(light: PaperLight): number {
+  return light.strength ?? LIGHT_STRENGTH_RANGE.max;
+}
+
+/**
+ * The light at `strength`, held to 0–1, in the one form a light is kept in:
+ * without the field at full strength, so a light set back to full is the
+ * same light, and written the same, as one that never had a strength.
+ */
+export function withLightStrength(light: PaperLight, strength: number): PaperLight {
+  const { strength: _previous, ...rest } = light;
+  if (!Number.isFinite(strength) || strength >= LIGHT_STRENGTH_RANGE.max) return rest;
+  return { ...rest, strength: Math.max(LIGHT_STRENGTH_RANGE.min, strength) };
+}
+
+/**
+ * The strength as a picture key's last part: nothing at full strength, so a
+ * key recorded before lights had a strength still matches its light, and
+ * `|0.6` below it, so a strength change marks the pictures it changes.
+ */
+export function lightStrengthKey(light: PaperLight): string {
+  const strength = lightStrength(light);
+  return strength < LIGHT_STRENGTH_RANGE.max ? `|${strength}` : '';
+}
 
 /**
  * The mountain and valley dashes a printed diagram draws — the Diagram
@@ -354,18 +391,25 @@ export function wrapDegrees(degrees: number): number {
   return wrapped < 0 ? wrapped + 360 : wrapped;
 }
 
+/**
+ * A light from untrusted data. The strength is read leniently: a number is
+ * held to 0–1, and anything else is no strength, the full band — so a style
+ * a later build wrote still draws, and a light at full strength keeps the
+ * three-field form it was always written in.
+ */
 function parseLight(value: unknown): PaperLight | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const raw = value as Record<string, unknown>;
-  const { enabled, azimuth, elevation } = raw;
+  const { enabled, azimuth, elevation, strength } = raw;
   if (typeof enabled !== 'boolean') return undefined;
   if (typeof azimuth !== 'number' || !Number.isFinite(azimuth)) return undefined;
   if (typeof elevation !== 'number' || !Number.isFinite(elevation)) return undefined;
-  return {
+  const light: PaperLight = {
     enabled,
     azimuth: wrapDegrees(azimuth),
     elevation: Math.min(90, Math.max(-90, elevation)),
   };
+  return typeof strength === 'number' ? withLightStrength(light, strength) : light;
 }
 
 /**

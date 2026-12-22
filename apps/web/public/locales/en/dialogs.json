@@ -1009,6 +1009,9 @@
       "lightEnabled": "Directional light",
       "lightEnabledHint": "Shades folded paper. Flat figures stay unlit.",
       "lightHint": "Simulator, folded figures",
+      "lightStrength": "Strength",
+      "lightStrengthAmount": "{{percent}}%",
+      "lightStrengthHint": "How much the light darkens faces turned away from it. Lower keeps each side nearer its own colour.",
       "linesHint": "Simulations, folded figures, the pattern in References",
       "linesTitle": "Lines",
       "link": {

@@ -20,6 +20,7 @@ import type { FoldStepCaptureRequest } from '../../diagram/fold/foldStepCapture'
 import type { DiagramCpRender } from '../../diagram/document/diagramDocument';
 import type { FoldSession } from '../../fold/session/foldSession';
 import { loadFold } from '../../workspaces/foldGateway';
+import type { PaperLight } from '../../lib/paper/paperStyle';
 import {
   beginCaptureRun,
   commitStepCapture,
@@ -40,6 +41,12 @@ export interface DiagramFoldCaptureRequest extends FoldStepCaptureRequest {
   joinEntry?: object;
   /** Stops the capture where it can, as `discarded`: a press on the Pose view it was captured from. */
   signal?: AbortSignal;
+  /**
+   * A light the capture gives the step, drawn in and committed with its
+   * picture as one undo step (`implementation-plans/diagram-step-light.md`,
+   * D7): null for the diagram's. Absent, the step's own as it is.
+   */
+  light?: PaperLight | null;
 }
 
 export type DiagramFoldCaptureOutcome =
@@ -71,12 +78,12 @@ export async function runDiagramFoldCapture(
   request: DiagramFoldCaptureRequest,
   session?: FoldSession
 ): Promise<DiagramFoldCaptureOutcome> {
-  const start = beginCaptureRun(store, stepId, request.blocksPose);
+  const start = beginCaptureRun(store, stepId, request.blocksPose, request.light);
   if ('status' in start) return start;
   start.guard.current = request.current;
   try {
     const fold = await loadFold();
-    // A 3D state is drawn in the diagram's light, as a linked pattern's is.
+    // A 3D state is drawn in the step's light, as a linked pattern's is: its own, or the diagram's.
     const result = await fold.captureFoldStep(session ?? fold.foldSession(), request, {
       t: i18n.t.bind(i18n),
       style: start.style,
