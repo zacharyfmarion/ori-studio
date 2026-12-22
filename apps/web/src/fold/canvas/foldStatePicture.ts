@@ -14,7 +14,7 @@
  */
 
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
-import type { PaperStyle } from '../../lib/paper/paperStyle';
+import { lightStrengthKey, type PaperStyle } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../../lib/paper/paperStyleResolve';
 import { paperSceneToSvg } from '../../lib/paper/paperSvg';
 import type { FoldScene } from '../engine/foldEngineWire';
@@ -43,7 +43,7 @@ function paneStyle(style: PaperStyle): { style: PaperStyle; key: string } {
     const { enabled, azimuth, elevation } = style.light;
     read = {
       style: seen,
-      key: `${JSON.stringify(seen)}|light:${enabled ? `${azimuth},${elevation}` : 'off'}`,
+      key: `${JSON.stringify(seen)}|light:${enabled ? `${azimuth},${elevation}${lightStrengthKey(style.light)}` : 'off'}`,
     };
     surfaced.set(style, read);
   }

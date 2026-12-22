@@ -1,5 +1,5 @@
 import { transfer } from 'comlink';
-import type { PaperStyle } from '../lib/paper/paperStyle';
+import { lightStrength, type PaperStyle } from '../lib/paper/paperStyle';
 import {
   PAPER_STYLE_POLICIES,
   lightVector,
@@ -576,6 +576,7 @@ function sceneOfFrame(
     markHidden,
     lighting: drawn.light.enabled,
     lightDir: lightVector(drawn.light.azimuth, drawn.light.elevation),
+    lightStrength: lightStrength(drawn.light),
     lineWidth: widestPenCssPx(drawn),
     showFaces: frame.showFaces,
     showEdges: frame.showEdges,

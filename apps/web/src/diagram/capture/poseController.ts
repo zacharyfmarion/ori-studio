@@ -72,6 +72,7 @@ import {
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
 import type { PaperScene } from '../../lib/paper/paperScene';
+import type { PaperLight } from '../../lib/paper/paperStyle';
 import { storedCpSource } from '../document/diagramFile';
 import { fingerprintRule } from '../../cp-workspace/regions/regionIdentity';
 import {
@@ -128,6 +129,9 @@ import {
 /** The undo step a pose makes. */
 const POSE_LABEL = 'Adjust pose';
 
+/** The undo step a light given in Pose makes, with the picture drawn in it (D7). */
+export const CHANGE_LIGHT_LABEL = 'Change light';
+
 /**
  * The undo step a constrained step's ‹ or › makes (H9): the words a
  * constrained figure's step has in Edit (`foldedFigureVerbs.ts`), so both
@@ -150,6 +154,12 @@ interface PoseOptions {
   turned?: DiagramTurnModelInput;
   /** Stops a 3D picture between its stages, as `discarded` with nothing said: an orbit a press let go of. */
   signal?: AbortSignal;
+  /**
+   * A light the pose gives the step, drawn in and committed with its picture
+   * as one undo step (`implementation-plans/diagram-step-light.md`, D7): null
+   * to follow the diagram's again. Absent, the step's own as it is.
+   */
+  light?: PaperLight | null;
 }
 
 /** Who asked Pose for the Layer order dialog: its own Edit order…, or the Step pane beside it. */
@@ -167,11 +177,14 @@ interface WaitingOrbit {
 
 /**
  * The verbs counted as `diagram picture posed`: every pose but an order the
- * Layer order dialog applied, which the dialog counts as its own (H8), and
+ * Layer order dialog applied, which the dialog counts as its own (H8),
  * another step's view applied, which Copy view from counts as its own
- * (`diagram view copied`).
+ * (`diagram view copied`), and a step relit, which its Light row counts.
  */
-export type TrackedPoseVerb = Exclude<LinkedPoseRequest['verb'], 'layer-order' | 'apply-view'>;
+export type TrackedPoseVerb = Exclude<
+  LinkedPoseRequest['verb'],
+  'layer-order' | 'apply-view' | 'relight'
+>;
 
 const TRACKED: Record<TrackedPoseVerb, TrackedPoseAction> = {
   'show-crease-pattern': 'show_crease_pattern',
@@ -335,7 +348,8 @@ const SLIDE_VERBS: ReadonlySet<LinkedPoseRequest['verb']> = new Set([
 
 /** Discrete changes need a replacement picture; live gestures already show their new pose while capturing. */
 export function poseCaptureBlocksViewport(verb: LinkedPoseRequest['verb']): boolean {
-  return !SLIDE_VERBS.has(verb) && verb !== 'orbit' && verb !== 'simulate';
+  // A light shows in the live view as it is set (D6): its capture waits behind it, as an orbit's does.
+  return !SLIDE_VERBS.has(verb) && verb !== 'orbit' && verb !== 'simulate' && verb !== 'relight';
 }
 
 /**
@@ -347,6 +361,12 @@ export interface SimulatedSave {
   foldPercent: number;
   view: DiagramSimulatedView;
   capture: Promise<SimulatedCapture | null>;
+  /**
+   * A light the save was drawn in, given to the step with its picture as one
+   * undo step "Change light" (D7): null for the diagram's. Absent, the
+   * step's own as it is.
+   */
+  light?: PaperLight | null;
 }
 
 /** The model as the simulator held it: its picture, and the positions it was drawn from. */
@@ -458,7 +478,12 @@ export interface PoseController {
    */
   run: (
     request: LinkedPoseRequest,
-    options?: { tracked?: boolean; current?: () => boolean; label?: string }
+    options?: {
+      tracked?: boolean;
+      current?: () => boolean;
+      label?: string;
+      light?: PaperLight | null;
+    }
   ) => Promise<DiagramCaptureOutcome | null>;
   /**
    * The 3D view moved: capture it once it rests, if it is not where the step
@@ -594,7 +619,7 @@ const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState
  * source at once would be refused as busy, and Pose would be left on the
  * step's picture, with nothing to drag or zoom.
  */
-function stepCaptureOver(stepId: string): Promise<void> {
+export function stepCaptureOver(stepId: string): Promise<void> {
   if (!Object.hasOwn(store.get().diagramCaptures, stepId)) return Promise.resolve();
   return new Promise((resolve) => {
     const unsubscribe = useWorkspaceStore.subscribe((state) => {
@@ -689,12 +714,13 @@ export function createPoseController(
   const capturing = <T>(
     work: (begun: StepCaptureStart, linked: DiagramCpSource) => Promise<T>,
     blocksPose = false,
-    label = POSE_LABEL
+    label = POSE_LABEL,
+    light?: PaperLight | null
   ): Promise<T | DiagramCaptureOutcome | null> => {
     if (disposed) return Promise.resolve(null);
     const linked = currentLinkedSource(stepId);
     if (!linked) return Promise.resolve(null);
-    const begun = beginStepCapture(store, stepId, blocksPose);
+    const begun = beginStepCapture(store, stepId, blocksPose, light);
     if ('status' in begun) return Promise.resolve(begun);
     const task = (async (): Promise<T | DiagramCaptureOutcome | null> => {
       start = begun;
@@ -818,7 +844,8 @@ export function createPoseController(
       committed.changed &&
       options.tracked !== false &&
       request.verb !== 'layer-order' &&
-      request.verb !== 'apply-view'
+      request.verb !== 'apply-view' &&
+      request.verb !== 'relight'
     ) {
       trackPose(request.verb, result.render, {
         ...(options.turnedBy ? { turnedBy: options.turnedBy } : {}),
@@ -889,7 +916,8 @@ export function createPoseController(
         }
       },
       poseCaptureBlocksViewport(request.verb),
-      options.label
+      options.label,
+      options.light
     );
     // A drag begun while this verb captured was drawn over the spread before
     // it: drawn again over the one it left, or taken down if that has none.
@@ -1483,18 +1511,22 @@ export function createPoseController(
         await null;
         try {
           while (nextSave) {
-            const { foldPercent, view, capture } = nextSave;
+            const { foldPercent, view, capture, light } = nextSave;
             nextSave = null;
             const captured = await capture;
             const scene = captured?.scene ?? null;
             const shape = captured?.shape;
-            await run({
-              verb: 'simulate',
-              foldPercent,
-              view,
-              still: async () => scene,
-              ...(shape ? { shape } : {}),
-            });
+            await run(
+              {
+                verb: 'simulate',
+                foldPercent,
+                view,
+                still: async () => scene,
+                ...(shape ? { shape } : {}),
+              },
+              // Drawn in a light it gives the step: that light's undo step, counted by the Light row (D7, D11).
+              light !== undefined ? { light, label: CHANGE_LIGHT_LABEL, tracked: false } : undefined
+            );
           }
         } finally {
           simulating = null;

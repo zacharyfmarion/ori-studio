@@ -112,7 +112,14 @@ export type LinkedPoseRequest =
       verb: 'layer-order';
       render: Extract<DiagramCpRender, { mode: 'folded-flat' }>;
     } & AppliedLayerOrder)
-  | { verb: 'apply-view'; view: DiagramCpRender };
+  | { verb: 'apply-view'; view: DiagramCpRender }
+  /**
+   * The step as it is shown, captured again in the light its capture is
+   * drawn in (`implementation-plans/diagram-step-light.md`, D7): a 3D fold.
+   * A simulation is captured again by its own simulator, and nothing else is
+   * lit.
+   */
+  | { verb: 'relight' };
 
 /** The verbs that set one field of a spread: each a no-op on a fold with none, or of the other kind. */
 function isSpreadFieldRequest(request: LinkedPoseRequest): request is LayerSpreadEdit {
@@ -436,6 +443,11 @@ export async function poseLinkedStep(
         : posed;
     }
     return { status: 'view-refused' };
+  }
+  if (request.verb === 'relight') {
+    return render.mode === 'folded-3d' && spatialRoute
+      ? spatial(render.camera, render.side)
+      : { status: 'view-refused' };
   }
   const { verb } = request;
   if (verb === 'show-simulated') {
