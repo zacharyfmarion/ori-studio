@@ -11,9 +11,10 @@
  * Writing on every change would write once per keystroke in a number field.
  * Writing on tool deactivation instead would lose a setting whenever the tab is
  * closed with the tool still active, which is the ordinary way people leave.
- * So: on change, a few hundred milliseconds late.
+ * So: on change, a few hundred milliseconds late, or as the screen closes if that
+ * is sooner.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { readCpToolOptions, writeCpToolOptions } from '../../lib/cpToolOptionPersistence';
 import type { OristudioCpToolOptions } from '../../lib/oristudioCpToolSettings';
 
@@ -26,10 +27,23 @@ export function usePersistedCpToolOptions(): [
 ] {
   const [options, setOptions] = useState<OristudioCpToolOptions>(readCpToolOptions);
 
+  const unwritten = useRef<OristudioCpToolOptions | null>(null);
+
   useEffect(() => {
-    const timer = window.setTimeout(() => writeCpToolOptions(options), WRITE_DEBOUNCE_MS);
+    unwritten.current = options;
+    const timer = window.setTimeout(() => {
+      unwritten.current = null;
+      writeCpToolOptions(options);
+    }, WRITE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [options]);
+
+  useEffect(
+    () => () => {
+      if (unwritten.current) writeCpToolOptions(unwritten.current);
+    },
+    []
+  );
 
   return [options, setOptions];
 }
