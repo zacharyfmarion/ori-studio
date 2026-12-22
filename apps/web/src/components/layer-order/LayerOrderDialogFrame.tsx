@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleAlert, Info } from 'lucide-react';
 import type { ModalHistory } from '../../keyboard/dialogShortcuts';
 import type { FaceLetters } from '../../layer-order/engine/faceIndex';
 import type { LayerRefusal } from '../../layer-order/engine/layerOrderEngine';
@@ -16,6 +15,7 @@ import type {
 } from '../../layer-order/panes/layerPaneMarks';
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { Button } from '../ui/Button';
+import { DialogFootNote } from '../ui/DialogFootNote';
 import { ModalFrame } from '../ui/ModalFrame';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -213,27 +213,16 @@ export function LayerOrderDialogFrame({
       history={history}
       footer={
         applyRefusal ? (
-          <p
-            className={styles.footNote}
-            data-layout={phonePane === null ? 'wide' : 'narrow'}
-            role="alert"
-          >
-            <CircleAlert size={14} className={styles.footIcon} aria-hidden="true" />
+          <DialogFootNote tone="danger" layout={phonePane === null ? 'wide' : 'narrow'}>
             {applyRefusalText(t, applyRefusal)}
-          </p>
+          </DialogFootNote>
         ) : note && status.kind === 'ready' ? (
-          <p
-            className={styles.footNote}
-            data-tone="info"
-            data-layout={phonePane === null ? 'wide' : 'narrow'}
-            role="status"
-            title={note.text}
-            onPointerEnter={() => note.onHover?.(true)}
-            onPointerLeave={() => note.onHover?.(false)}
-          >
-            <Info size={14} className={styles.footIcon} data-tone="info" aria-hidden="true" />
-            <span className={styles.footText}>{note.text}</span>
-          </p>
+          <DialogFootNote
+            tone="info"
+            layout={phonePane === null ? 'wide' : 'narrow'}
+            text={note.text}
+            onHover={note.onHover}
+          />
         ) : undefined
       }
       actions={
