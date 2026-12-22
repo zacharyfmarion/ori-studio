@@ -80,6 +80,16 @@ says what is done.
   - the tool code reads one interface, `CpEditorController`, from React
     context: the document, the selection, the view options, the camera, the
     check, and the verbs that change them.
+- **The controller as built** (2.1) is in `cp-editor/cpEditorController.ts`.
+  `CpEditorProvider` hands it down, and the tool code reads it with
+  `useCpEditor(selector)` and `useCpEditorController()`, which throw when there is
+  none above them. Edit's is `store/workspaceStore/editCpEditor.ts`.
+  - It holds only what has a reader. Undo and redo, setting the selection, a
+    preview, and inserting or replacing lines join it as wave 3 moves the code
+    that calls them.
+  - Whoever implements it keeps two promises. The state and each of its fields
+    stay the same object until they change, and `line_segments` is a new array
+    only when the creases are. The controller and its verbs are made once.
 - **Edit's controller is a view of its store,** and its slices keep their own
   writes around the shared functions. **The modal's holds its own state,** in a
   small store made for each opening, with no figures, simulations or
@@ -2779,7 +2789,7 @@ measurements for the build.
 - [x] 1.3 The frame, the drop zone and the panel
 - [x] 1.4 The pattern in the file
 - [x] 1.5 An engine an editor can hold
-- [ ] 2.1 The controller
+- [x] 2.1 The controller
 - [ ] 2.2 The modal's own editor
 - [ ] 2.3 The door, the frame and a view
 - [ ] 2.4 Checks and the gate
