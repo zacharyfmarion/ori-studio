@@ -22,9 +22,11 @@ import {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const patternOpen = (handle = 1) =>
+// The kernel gives the next file the handle of the one it replaces.
+const patternOpen = (loadSerial = 1) =>
   ({
-    handle,
+    handle: 0,
+    loadSerial,
     document: createStarterOristudioCpDocument(),
     lastCommandResult: null,
   }) as OristudioCpDocumentState;

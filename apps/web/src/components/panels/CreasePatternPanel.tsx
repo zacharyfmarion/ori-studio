@@ -1530,7 +1530,7 @@ function CreasePatternPanelBody() {
     if (webglActiveTool.mode !== 'sequence' || webglActiveToolTransform) clearToolPreview();
   }, [webglActiveTool.mode, webglActiveToolTransform, clearToolPreview]);
   // Nor does the preview of a point placed on one pattern belong on the next.
-  useEffect(clearToolPreview, [editableCpHandle, clearToolPreview]);
+  useEffect(clearToolPreview, [oristudioCpDocument?.loadSerial, clearToolPreview]);
 
   const handleEditableLineClick = useCallback(
     (id: number, additive = false) => {
