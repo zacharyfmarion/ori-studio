@@ -1,12 +1,11 @@
 /**
- * Store bindings for the fold-angle verbs.
+ * The editor's bindings for the fold-angle verbs.
  *
  * Lives beside the fold-angle modules rather than in a panel (AGENTS.md >
- * "Panel components"): the panel composes, it does not accumulate store
- * plumbing.
+ * "Panel components"): the panel composes, it does not accumulate plumbing.
  */
 import { useCallback, useMemo } from 'react';
-import { useWorkspaceStore } from '../../store/workspaceStore/store';
+import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import type { OristudioCpSelection } from '../../lib/creasePatternViewport';
 import { selectedCpLineSegments } from '../../lib/creasePatternClipboard';
@@ -37,8 +36,8 @@ export function hasFoldableCpSelection(
  * the summary the control itself needs.
  */
 export function useFoldAngleAvailable(): boolean {
-  const selection = useWorkspaceStore((s) => s.oristudioCpSelection);
-  const cpDocument = useWorkspaceStore((s) => s.oristudioCpDocument?.document ?? null);
+  const selection = useCpEditor((state) => state.selection);
+  const cpDocument = useCpEditor((state) => state.document?.document ?? null);
   return useMemo(() => hasFoldableCpSelection(cpDocument, selection), [cpDocument, selection]);
 }
 
@@ -67,9 +66,9 @@ export interface FoldAngleSelectionBinding {
 }
 
 export function useFoldAngleSelection(): FoldAngleSelectionBinding {
-  const selection = useWorkspaceStore((s) => s.oristudioCpSelection);
-  const cpDocument = useWorkspaceStore((s) => s.oristudioCpDocument?.document ?? null);
-  const executeCommand = useWorkspaceStore((s) => s.executeOristudioCpCommand);
+  const selection = useCpEditor((state) => state.selection);
+  const cpDocument = useCpEditor((state) => state.document?.document ?? null);
+  const { runCommand } = useCpEditorController();
 
   const summary = useMemo(() => {
     const segments = selectedCpLineSegments(cpDocument, selection);
@@ -83,19 +82,19 @@ export function useFoldAngleSelection(): FoldAngleSelectionBinding {
   const setUnassigned = useCallback(async () => {
     if (selection.lines.length === 0) return false;
     // The default keeps the direction; forgetting it is the menu's explicit ask.
-    return executeCommand('CreaseMakeUnassigned', { line_ids: selection.lines });
-  }, [executeCommand, selection.lines]);
+    return runCommand('CreaseMakeUnassigned', { line_ids: selection.lines });
+  }, [runCommand, selection.lines]);
 
   const setDegrees = useCallback(
     async (degrees: number | null) => {
       if (selection.lines.length === 0) return false;
-      return executeCommand('CreaseSetFoldAngle', {
+      return runCommand('CreaseSetFoldAngle', {
         line_ids: selection.lines,
         // Omitting the field is how the kernel is told "make classic".
         ...(degrees === null ? {} : { fold_magnitude_degrees: degrees }),
       });
     },
-    [executeCommand, selection.lines]
+    [runCommand, selection.lines]
   );
 
   return {

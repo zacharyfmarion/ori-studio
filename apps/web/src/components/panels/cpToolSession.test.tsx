@@ -6,7 +6,10 @@ import {
   type CpCameraHandle,
 } from '../../cp-workspace/renderer/cpCameraRegistry';
 import { resetShiftLatch, setShiftLatched } from '../../cp-workspace/touchModifiers/shiftLatch';
-import type { OristudioCpCommandPreview } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpCommandPreview,
+  OristudioCpCommandResult,
+} from '../../engine/oristudioCpTypes';
 import { SHORTCUT_DEFINITIONS } from '../../keyboard/shortcuts';
 import { useShortcutStore } from '../../store/shortcutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -125,6 +128,36 @@ describe('a command the kernel refuses', () => {
     kernel.accepts = true;
     await commit(gesture);
     expect(asked()).toEqual([`runs ${operation}`, `runs ${operation}`]);
+  });
+});
+
+describe('a foldability issue', () => {
+  it('has no marker while its class is hidden', async () => {
+    await surface.mount();
+    act(() =>
+      useWorkspaceStore.setState({
+        oristudioCpCamvResult: {
+          operation: 'CheckCamv',
+          status: 'OracleTested',
+          diagnostics: ['1 issue'],
+          diagnostic_entries: [
+            {
+              id: 'finding',
+              kind: 'CheckCamv',
+              severity: 'error',
+              message: '',
+              rule: 'Angles',
+              point: { x: 0, y: 0 },
+            },
+          ],
+        } as unknown as OristudioCpCommandResult,
+      })
+    );
+    const markers = () => canvas().diagnosticMarkers?.count ?? 0;
+    expect(markers()).toBe(1);
+    const hide = useWorkspaceStore.getState().setOristudioCpViewportOption;
+    act(() => hide('suppressedCheckClasses', ['kawasaki']));
+    expect(markers()).toBe(0);
   });
 });
 
