@@ -390,7 +390,8 @@
     "increase": "{{label}} 늘리기"
   },
   "startFigure": {
-    "credit": "디자인: <2>Brandon Wong</2>"
+    "credit": "디자인: <0>{{designer}}</0>",
+    "diagram": "{{site}}에서 도해 받기"
   },
   "toolbar": {
     "discord": "Discord 참여하기",

@@ -288,7 +288,7 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
+    "common:startFigure.credit": "30f55b9a0deb",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -7574,7 +7574,8 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "common:startFigure.diagram": "c0ada4fd007d"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -7865,7 +7866,7 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
+    "common:startFigure.credit": "30f55b9a0deb",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -15151,7 +15152,8 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "common:startFigure.diagram": "c0ada4fd007d"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -15442,7 +15444,7 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
+    "common:startFigure.credit": "30f55b9a0deb",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -22730,7 +22732,8 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "common:startFigure.diagram": "c0ada4fd007d"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -23021,7 +23024,7 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
+    "common:startFigure.credit": "30f55b9a0deb",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -29855,7 +29858,8 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "common:startFigure.diagram": "c0ada4fd007d"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -30146,7 +30150,7 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
+    "common:startFigure.credit": "30f55b9a0deb",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -36980,7 +36984,8 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "common:startFigure.diagram": "c0ada4fd007d"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -37271,7 +37276,7 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
+    "common:startFigure.credit": "30f55b9a0deb",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -44557,7 +44562,8 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "common:startFigure.diagram": "c0ada4fd007d"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -44848,7 +44854,7 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
+    "common:startFigure.credit": "30f55b9a0deb",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -52134,7 +52140,8 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "common:startFigure.diagram": "c0ada4fd007d"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -52425,7 +52432,7 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
+    "common:startFigure.credit": "30f55b9a0deb",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -59259,6 +59266,7 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "common:startFigure.diagram": "c0ada4fd007d"
   }
 }
