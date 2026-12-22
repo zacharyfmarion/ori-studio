@@ -1611,6 +1611,16 @@
         "stepNoPicture": "El paso {{number}} aún no tiene imagen"
       }
     },
+    "pattern": {
+      "busy": "Se están importando pasos al diagrama: vuelve a intentarlo en un momento",
+      "gone": "El paso del que procede este patrón ya no está o ahora muestra otra cosa",
+      "noSheet": "No se encontró ninguna hoja de papel: el patrón necesita un borde cerrado",
+      "notAdded": "No se pudo añadir este paso",
+      "notApplied": "No se pudo aplicar este patrón",
+      "replaced": "Se abrió otro proyecto, y este patrón pertenece al anterior",
+      "severalSheets": "Un paso muestra una sola hoja de papel: elimina las demás",
+      "tooLarge": "El patrón es demasiado grande para guardarlo en el proyecto: ocupa {{size}} MB, y un paso admite {{limit}} MB"
+    },
     "picker": {
       "cancel": "Cancelar",
       "failed": "No se encontraron los patrones del patrón de pliegues.",

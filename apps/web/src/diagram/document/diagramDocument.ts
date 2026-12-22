@@ -2587,6 +2587,8 @@ export interface CapturedLink {
   picture: DiagramPicture | null;
   /** The bitmap a picture too detailed to keep as vector is kept as; `picture` names it. */
   asset?: KnownDiagramAsset;
+  /** The pattern a step comes to own with this capture; `source` names it. */
+  pattern?: DiagramCpDocumentAsset;
 }
 
 /**
@@ -2611,7 +2613,10 @@ export function setLinkedPicture(
   ) {
     return document;
   }
-  const withAsset = withAssets(document, link.asset ? [link.asset] : []);
+  const withAsset = withAssets(
+    document,
+    [link.asset, link.pattern].filter((asset) => asset !== undefined)
+  );
   return updatePicture(withAsset, stepId, (current) =>
     // A card's marks are the author's once its picture is a capture (17d).
     releaseCardMarks(

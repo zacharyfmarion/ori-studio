@@ -1483,6 +1483,16 @@
         "stepNoPicture": "第 {{number}} 步还没有图"
       }
     },
+    "pattern": {
+      "busy": "正在向图解导入步骤，请稍后重试",
+      "gone": "此图样所属的步骤已不存在，或现在显示的是其他内容",
+      "noSheet": "未找到纸张：图样需要闭合的边界",
+      "notAdded": "无法添加此步骤",
+      "notApplied": "无法应用此图样",
+      "replaced": "已打开另一个项目，而此图样属于之前的项目",
+      "severalSheets": "一个步骤只能显示一张纸：请删除其他纸张",
+      "tooLarge": "图样过大，无法保存在项目中：它需要 {{size}} MB，而一个步骤最多可容纳 {{limit}} MB"
+    },
     "picker": {
       "cancel": "取消",
       "failed": "未能找到折痕图中的图样。",

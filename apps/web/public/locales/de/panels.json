@@ -1547,6 +1547,16 @@
         "stepNoPicture": "Schritt {{number}} hat noch kein Bild"
       }
     },
+    "pattern": {
+      "busy": "Es werden gerade Schritte in das Diagramm importiert: Versuchen Sie es gleich noch einmal",
+      "gone": "Der Schritt, aus dem dieses Muster stammt, ist nicht mehr da oder zeigt jetzt etwas anderes",
+      "noSheet": "Es wurde kein Blatt Papier gefunden: Das Muster braucht einen geschlossenen Rand",
+      "notAdded": "Dieser Schritt konnte nicht hinzugefügt werden",
+      "notApplied": "Dieses Muster konnte nicht übernommen werden",
+      "replaced": "Ein anderes Projekt wurde geöffnet, und dieses Muster gehört zum vorherigen",
+      "severalSheets": "Ein Schritt zeigt ein einziges Blatt Papier: Löschen Sie die anderen",
+      "tooLarge": "Das Muster ist zu groß, um es im Projekt zu speichern: Es braucht {{size}} MB, und ein Schritt kann höchstens {{limit}} MB aufnehmen"
+    },
     "picker": {
       "cancel": "Abbrechen",
       "failed": "Die Muster des Faltmusters wurden nicht gefunden.",

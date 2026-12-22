@@ -204,8 +204,8 @@ function sayCopyNotFolded(attention: LayerOrderAttention): void {
   );
 }
 
-/** A relink to another sheet left the step's layer order behind: said, with the way back. */
-function sayLayerOrderLeftBehind(was: DiagramCpSource): void {
+/** A relink to another sheet, or a step's own pattern changed, left its layer order behind: said, with the way back. */
+export function sayLayerOrderLeftBehind(was: DiagramCpSource): void {
   const t = i18n.t;
   const constraints = layerOrderSummaryOf(was)?.constraints ?? 0;
   toast.message(

@@ -1611,6 +1611,16 @@
         "stepNoPicture": "L’étape {{number}} n’a pas encore d’image"
       }
     },
+    "pattern": {
+      "busy": "Des étapes sont en cours d’importation dans le diagramme : réessayez dans un instant",
+      "gone": "L’étape d’où vient ce patron n’est plus là, ou montre maintenant autre chose",
+      "noSheet": "Aucune feuille de papier trouvée : le patron a besoin d’un bord fermé",
+      "notAdded": "Impossible d’ajouter cette étape",
+      "notApplied": "Impossible d’appliquer ce patron",
+      "replaced": "Un autre projet a été ouvert, et ce patron appartient au précédent",
+      "severalSheets": "Une étape montre une seule feuille de papier : supprimez les autres",
+      "tooLarge": "Le patron est trop volumineux pour être conservé dans le projet : il occupe {{size}} Mo, et une étape en accepte {{limit}}"
+    },
     "picker": {
       "cancel": "Annuler",
       "failed": "Les patrons du patron de plis sont introuvables.",

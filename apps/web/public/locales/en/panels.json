@@ -1547,6 +1547,16 @@
         "stepNoPicture": "Step {{number}} has no picture yet"
       }
     },
+    "pattern": {
+      "busy": "Steps are being imported into the diagram: try again in a moment",
+      "gone": "The step this pattern came from is gone, or shows something else now",
+      "noSheet": "No sheet of paper was found: the pattern needs a closed border",
+      "notAdded": "Couldn’t add this step",
+      "notApplied": "Couldn’t apply this pattern",
+      "replaced": "Another project was opened, and this pattern belongs to the one before",
+      "severalSheets": "A step shows one sheet of paper: delete the others",
+      "tooLarge": "The pattern is too large to keep in the project: it takes {{size}} MB, and a step can take {{limit}} MB"
+    },
     "picker": {
       "cancel": "Cancel",
       "failed": "The crease pattern’s patterns couldn’t be found.",

@@ -99,6 +99,11 @@ import type {
   StepCaptureStart,
 } from './diagramCapture';
 import type { DiagramFoldCaptureOutcome, DiagramFoldCaptureRequest } from './diagramFoldCapture';
+import type {
+  DiagramPatternTarget,
+  PatternLanding,
+  PatternLandingOutcome,
+} from './diagramPatternStep';
 import type { CapturedPicture } from '../../diagram/capture/captureFolded';
 import type { FoldReaderState } from '../../fold/document/foldReaderState';
 import type {
@@ -3046,6 +3051,14 @@ export interface DiagramSliceActions {
     layerOrder: string,
     label: string
   ) => { changed: boolean } | null;
+  /**
+   * Land a drawn pattern, its picture taken, in a step that owns it, as one
+   * undo step; a step it lands in anew is selected. Or why it did not land.
+   */
+  landDiagramPattern: (
+    target: DiagramPatternTarget,
+    landing: PatternLanding
+  ) => PatternLandingOutcome;
   /**
    * Choose a step's pattern: select it and show the pattern picker for it.
    * False for a step that is not there, or cannot be changed.
