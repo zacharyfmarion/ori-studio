@@ -1,8 +1,7 @@
-import { useEffect, useState, type DragEvent as ReactDragEvent } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { dragCarriesFiles } from '../../../lib/fileDrop';
-import { pickedFileFromFile, type PickedFile } from '../../../platform/fileService';
+import type { PickedFile } from '../../../platform/fileService';
 import { useLayoutStore } from '../../../store/layoutStore';
 import { useFoldSessionState } from '../../../fold/session/useFoldSession';
 import {
@@ -19,6 +18,7 @@ import { useFoldImportUiStore, type FoldImportOpening } from '../../../fold/io/f
 import { useFoldImportFlow } from '../../../fold/io/useFoldImport';
 import { useFoldStartingSheetFlow } from '../../../fold/io/useFoldStartingSheet';
 import { ModalFrame } from '../../ui/ModalFrame';
+import { useDialogFileDrop } from '../../ui/useDialogFileDrop';
 import { FoldRefusalNotice } from '../FoldRefusalNotice';
 import { FoldImportPicker } from './FoldImportPicker';
 import styles from './FoldImportDialog.module.css';
@@ -347,45 +347,14 @@ function ImportDialogFrame({
   notice: FoldImportNoticeModel | null;
   footer: string;
 }) {
-  const [dragging, setDragging] = useState(false);
-
-  // Files dropped anywhere on the dialog are imported: the dialog covers the
-  // workspace, whose own target would otherwise never see the drag, and the
-  // browser would open the file in place of the app.
-  const onDragOver = (event: ReactDragEvent<HTMLElement>) => {
-    if (
-      !dragCarriesFiles({
-        types: Array.from(event.dataTransfer.types),
-        items: event.dataTransfer.items,
-      })
-    )
-      return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.dataTransfer.dropEffect = 'copy';
-    setDragging(true);
-  };
-  const onDragLeave = (event: ReactDragEvent<HTMLElement>) => {
-    const into = event.relatedTarget;
-    if (!(into instanceof Node) || !event.currentTarget.contains(into)) setDragging(false);
-  };
-  const onDrop = (event: ReactDragEvent<HTMLElement>) => {
-    setDragging(false);
-    const files = Array.from(event.dataTransfer.files);
-    if (files.length === 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    onFiles(files.map(pickedFileFromFile), 'drop');
-  };
+  const { dragging, dropHandlers } = useDialogFileDrop((files) => onFiles(files, 'drop'));
 
   return (
     <ModalFrame
       title={title}
       onClose={onClose}
       returnFocus={opening.returnFocus}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      {...dropHandlers}
       footer={<p className={styles.placement}>{footer}</p>}
     >
       <FoldImportPicker
