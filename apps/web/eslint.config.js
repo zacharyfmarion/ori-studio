@@ -297,7 +297,11 @@ const OVERSIZED_PANELS = {
   // (`useCpCanvasInput`, `useCpToolPreview`, `useFoldAngleProposal` and
   // `useCpMeasureSession`, beside the tool in hand). The canvas's props for it are
   // one object, spread. Measured.
-  'CreasePatternPanel.tsx': 1195,
+  //
+  // 1195 -> 1123: the hand, what Escape takes back and what each key does left
+  // (`useCpEditingSession`, `cpEditingShortcuts`). What stays is Edit's own: its
+  // folds, texts, pictures, simulations and context menu. Measured.
+  'CreasePatternPanel.tsx': 1123,
   // 2085 -> 2095: the "no crease pattern" marking. The warning used to name an
   // internal class and point at nothing, so this adds the canvas layer that
   // shows which flaps it means, its Layers toggle, and the alert copy that
