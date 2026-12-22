@@ -1524,6 +1524,38 @@ describe('the ways a linked pattern is shown (D19)', () => {
     ).toBe(refreshed);
   });
 
+  it('takes a capture drawn the same in another light, its marks kept in step (diagram-step-light D7)', () => {
+    const mark = {
+      id: 'annotation-1',
+      kind: 'valley-line' as const,
+      from: [0, 0] as [number, number],
+      to: [1, 1] as [number, number],
+    };
+    const step = {
+      ...createStep(() => 'step-1'),
+      source: cpSource(flat),
+      picture: { ...scenePicture('a'), styleKey: 'false|322|43|0.67' },
+      annotations: [mark],
+      annotatedPictureKey: 'a',
+    };
+    const document = insertSteps(createDiagram({ newId: () => 'diagram-1' }), [step], 0);
+    // Unlit, and lit at no strength: every face shaded alike, so the same drawing and key.
+    const relit = { ...scenePicture('a'), styleKey: 'true|0|90|0.67|0' };
+    const refreshed = setLinkedPicture(document, 'step-1', {
+      source: cpSource(flat),
+      picture: relit,
+    });
+    expect(refreshed).not.toBe(document);
+    expect(stepsIn(refreshed)[0]).toMatchObject({
+      picture: { key: 'a', styleKey: 'true|0|90|0.67|0' },
+      annotations: [mark],
+      annotatedPictureKey: 'a',
+    });
+    expect(setLinkedPicture(refreshed, 'step-1', { source: cpSource(flat), picture: relit })).toBe(
+      refreshed
+    );
+  });
+
   it('remembers a fold’s spread while the pattern is shown, and brings it back with the fold (Phase 13)', () => {
     const spread = {
       ...flat,

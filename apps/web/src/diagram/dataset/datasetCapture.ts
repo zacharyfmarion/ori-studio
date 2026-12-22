@@ -24,6 +24,7 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { sha256 } from './datasetCorpus';
 import { CORPUS_HELD_SPOTS, stepStartingFace } from './datasetHold';
@@ -95,7 +96,8 @@ export async function captureForRefresh(
       scope: source.scope,
       known: knownCreasesOf(source),
       render: source.render,
-      style: diagram.style,
+      // In the step's own light when it has one, as Refresh captures it (D5).
+      style: stepDiagramStyle(diagram.style, step),
       sheetPaper: pattern.sheetPaper,
       spreadStart: spreadStartsFor(diagram, step.id).any,
       // As Refresh holds it (`followSheetHold`, written out: `datasetHold.ts`), on a corpus file with no picked
@@ -204,7 +206,7 @@ export async function windowCheck(
     if (built.kind !== 'mesh') return null;
     const camera = folded3dSceneCamera(source.render.camera, built.mesh, WINDOW_PARITY_BOX);
     const scene = folded3dPaperScene(built.mesh, folded.render, camera, {
-      style: diagramPaperStyle(diagram.style),
+      style: diagramPaperStyle(stepDiagramStyle(diagram.style, step)),
       markHidden: true,
       tolerances: folded.snapshot.diagnostics.tolerances,
       displayStyle: 'Paper5',

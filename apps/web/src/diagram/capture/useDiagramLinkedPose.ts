@@ -51,7 +51,10 @@ import {
 } from './stepSolutionCursor';
 import { useDiagramLinkStatuses } from './useLinkStatus';
 import type { DiagramStepLayerOrderVia, StepLayerOrderOptions } from './stepLayerOrderActions';
+import type { PaperLight } from '../../lib/paper/paperStyle';
+import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
 import {
+  CHANGE_LIGHT_LABEL,
   createPoseController,
   linkedFoldKey,
   withSlide,
@@ -180,6 +183,13 @@ export interface DiagramLinkedPose {
   flatFold?: () => Promise<PaperMap | null>;
   /** Pose's simulator saved: Done, Pose left another way, or Refresh while it is open (D19). */
   simulate: (save: SimulatedSave) => Promise<void>;
+  /**
+   * A 3D fold captured again as it is shown, in `light` — null for the
+   * diagram's — given to the step with its picture as one undo step "Change
+   * light" (`implementation-plans/diagram-step-light.md`, D7). What it came
+   * to. Absent on a pose built without it, as {@link DiagramLinkedPose.applyView} is.
+   */
+  relight?: (light: PaperLight | null) => Promise<DiagramCaptureOutcome | null>;
   /** Whether a save now would commit anything (`PoseController.wantsSave`): asked before its picture is drawn. */
   wantsSave: (untouched: boolean) => boolean;
   /** A flat fold's spread, for the Step pane, while its layers are spread; null otherwise (Phase 13). */
@@ -618,6 +628,14 @@ export function useDiagramLinkedPose(
     [controller, readOnly]
   );
 
+  const relight = useCallback(
+    async (light: PaperLight | null): Promise<DiagramCaptureOutcome | null> =>
+      controller && !readOnly
+        ? controller.run({ verb: 'relight' }, { light, label: CHANGE_LIGHT_LABEL, tracked: false })
+        : null,
+    [controller, readOnly]
+  );
+
   const spatialAmount = useSpatialSpreadAmount(foldKey, render, controller, readOnly || busy);
   const pose = useMemo(
     () =>
@@ -651,6 +669,7 @@ export function useDiagramLinkedPose(
             applyView,
             flatFold,
             simulate,
+            relight,
             wantsSave,
             spread,
             preview,
@@ -683,6 +702,7 @@ export function useDiagramLinkedPose(
       applyView,
       flatFold,
       simulate,
+      relight,
       wantsSave,
       spread,
       preview,

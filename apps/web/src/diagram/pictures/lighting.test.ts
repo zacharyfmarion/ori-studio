@@ -6,6 +6,7 @@ import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
 import { withLightStrength } from '../../lib/paper/paperStyle';
 import { diagramPaperStyle, diagramStyleKey } from './diagramPaperStyle';
 import { capturedStyleChange, lightingChanged } from './lighting';
+import { stepDiagramStyle } from './stepDiagramStyle';
 
 const DIAGRAM: DiagramStyle = { preset: 'diagram' };
 const style = diagramPaperStyle(DIAGRAM);
@@ -86,5 +87,50 @@ describe('capturedStyleChange', () => {
       key: 'asset:asset-up',
     });
     expect(capturedStyleChange(upload, REPENNED)).toBeNull();
+  });
+});
+
+describe('a step with a light of its own (diagram-step-light D5)', () => {
+  const OWN = { enabled: true, azimuth: 0, elevation: 90, strength: 0.4 };
+  /** A 3D step's picture, captured in `drawnIn`, with `light` its own. */
+  const captured = (drawnIn: DiagramStyle, light?: typeof OWN): DiagramStep => ({
+    ...step({ ...scenePicture(), styleKey: folded3dSceneStyleKey(diagramPaperStyle(drawnIn)) }),
+    ...(light ? { light } : {}),
+  });
+
+  it('is drawn in its own light, which a change of the diagram’s leaves alone', () => {
+    const own = captured(stepDiagramStyle(DIAGRAM, { light: OWN }), OWN);
+    expect(capturedStyleChange(own, DIAGRAM)).toBeNull();
+    expect(capturedStyleChange(own, RELIT)).toBeNull();
+    // A step that follows the diagram is marked by the same change.
+    const follows = captured(DIAGRAM);
+    expect(capturedStyleChange(follows, RELIT)).toBe('light');
+  });
+
+  it('says a picture drawn in another light than the step’s own, as one given its light alone would be', () => {
+    // Drawn in the diagram's, then given its own: the picture is behind.
+    expect(capturedStyleChange(captured(DIAGRAM, OWN), DIAGRAM)).toBe('light');
+    // Given the diagram's back, a picture drawn in its own light is behind.
+    expect(capturedStyleChange(captured(stepDiagramStyle(DIAGRAM, { light: OWN })), DIAGRAM)).toBe(
+      'light'
+    );
+  });
+
+  it('keeps a bitmap kept in its own light current against the diagram’s pens and light', () => {
+    const drawn = stepDiagramStyle(DIAGRAM, { light: OWN });
+    const bitmap: DiagramStep = {
+      ...step({
+        kind: 'asset',
+        assetId: 'asset-raster-1',
+        paperScale: 2,
+        styleKey: diagramStyleKey(drawn),
+        key: 'raster-1',
+      }),
+      light: OWN,
+    };
+    expect(capturedStyleChange(bitmap, DIAGRAM)).toBeNull();
+    expect(capturedStyleChange(bitmap, RELIT)).toBeNull();
+    // Its pens are still the diagram's.
+    expect(capturedStyleChange(bitmap, REPENNED)).toBe('style');
   });
 });

@@ -2538,6 +2538,7 @@ export function setLinkedPicture(
   if (
     (step.picture?.key ?? null) === (link.picture?.key ?? null) &&
     paperFacesOn(step.picture) === paperFacesOn(link.picture) &&
+    styleKeyOn(step.picture) === styleKeyOn(link.picture) &&
     JSON.stringify(step.source) === JSON.stringify(withRememberedPoses(step.source, link.source))
   ) {
     return document;
@@ -2609,6 +2610,7 @@ export function setFoldStepPicture(
   if (
     (step.picture?.key ?? null) === (link.picture?.key ?? null) &&
     paperFacesOn(step.picture) === paperFacesOn(link.picture) &&
+    styleKeyOn(step.picture) === styleKeyOn(link.picture) &&
     JSON.stringify(step.source) === JSON.stringify(source)
   ) {
     return { document, replaced: 0 };
@@ -2676,6 +2678,17 @@ function renderSide(render: DiagramCpRender): 'front' | 'back' {
  */
 function paperFacesOn(picture: DiagramPicture | null): string | undefined {
   return picture?.kind === 'scene' ? picture.paperFaces : undefined;
+}
+
+/**
+ * The style a captured picture says it was drawn in: a 3D one's light, a
+ * bitmap's pens. A picture drawn the same in another — Off and a light at no
+ * strength shade every face alike — is still an edit, or the step would go on
+ * saying its light changed (`implementation-plans/diagram-step-light.md`, D7).
+ */
+function styleKeyOn(picture: DiagramPicture | null): string | null {
+  if (picture?.kind === 'scene') return picture.styleKey;
+  return picture?.kind === 'asset' ? (picture.styleKey ?? null) : null;
 }
 
 /** One References card, as a step is made from it. */

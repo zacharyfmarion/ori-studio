@@ -6,6 +6,7 @@ import {
 import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 import type { FoldStateView } from './foldStep3dCamera';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
+import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 /**
  * The verbs of a Diagram step linked to a Fold step (plan D17), bound to the
@@ -49,6 +50,7 @@ import {
 import { turnedOverFrom } from '../capture/linkedPose';
 import { storedTurnOf } from '../capture/stepTurn';
 import {
+  CHANGE_LIGHT_LABEL,
   poseCaptureBlocksViewport,
   trackPose,
   type TrackedPoseVerb,
@@ -93,7 +95,8 @@ async function captureAs(
   current?: () => boolean,
   blocksPose = true,
   view?: FoldStateView,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  light?: PaperLight | null
 ): Promise<DiagramFoldCaptureOutcome> {
   const { sequence, step, through, moment } = source;
   const outcome = await useWorkspaceStore.getState().captureDiagramFoldStep(stepId, {
@@ -110,6 +113,7 @@ async function captureAs(
     blocksPose,
     ...(joinEntry ? { joinEntry } : {}),
     ...(signal ? { signal } : {}),
+    ...(light !== undefined ? { light } : {}),
   });
   sayFoldCaptureOutcome(outcome);
   return outcome;
@@ -431,6 +435,33 @@ export async function orbitDiagramFoldStep(
         ...(turned ? { turned } : {}),
       })
     : false;
+}
+
+/**
+ * A Fold step's 3D picture captured again as it is, in `light` — null for
+ * the diagram's — given to the step with it as one undo step "Change light"
+ * (`implementation-plans/diagram-step-light.md`, D7). Its live view already
+ * shows the light, so nothing waits on the capture. What it came to; null for
+ * a step not shown in 3D.
+ */
+export async function relightDiagramFoldStep(
+  stepId: string,
+  light: PaperLight | null
+): Promise<DiagramFoldCaptureOutcome | null> {
+  const source = fold3dSourceOf(stepId);
+  if (!source) return null;
+  return captureAs(
+    stepId,
+    source,
+    source.render,
+    CHANGE_LIGHT_LABEL,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    light
+  );
 }
 
 /** A Fold step's 3D layers spread by `amount` (Pose's Amount slider, let go), as one undo step. */
