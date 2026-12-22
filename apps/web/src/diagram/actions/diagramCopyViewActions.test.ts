@@ -51,9 +51,12 @@ describe('the Copy view from row', () => {
     });
   });
 
-  it('says Apply gives a folded step the spread with the view, and a crease pattern its view', () => {
-    expect(row({ target: 'folded-3d' }).row.apply.hint).toBe(
+  it('says Apply gives a folded step the spread with the view, in 3D the light too, and a crease pattern its view', () => {
+    expect(row({ target: 'folded-flat' }).row.apply.hint).toBe(
       'Give this step the view and layer spread of step 2'
+    );
+    expect(row({ target: 'folded-3d' }).row.apply.hint).toBe(
+      'Give this step the view, layer spread and light of step 2'
     );
     expect(row({ target: 'crease-pattern' }).row.apply.hint).toBe(
       'Give this step the view of step 2'

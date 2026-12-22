@@ -30,6 +30,7 @@ import { DiagramPoseTurnFields } from './DiagramPoseTurnFields';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
 import { FieldRow, SegmentedRow } from '../ui/fieldRows';
+import { DiagramStepLight } from './DiagramStepLight';
 import { DiagramStepRotationRow } from './DiagramStepRotationRow';
 import styles from './DiagramStepPose.module.css';
 
@@ -60,6 +61,9 @@ interface SideChoice {
  * - **Either's 3D picture, while Turn Model is on:** the model's turn as
  *   three angles, after every other row (`DiagramPoseTurnFields`;
  *   `implementation-plans/pose-floor-rotation.md`, L8).
+ * - **A step shown Folded in 3D or Simulated:** its light — the diagram's,
+ *   its own, or none — after the spread rows and before Turn Model's angles
+ *   (`DiagramStepLight`; `implementation-plans/diagram-step-light.md`, D6).
  * - **A linked pattern's Simulated picture:** what the simulator's hands left
  *   on it, as a line to read — "Pinned: 3 faces · Pulled by hand" — which
  *   says why Reset or Show as would change more than the camera
@@ -229,6 +233,7 @@ export function DiagramStepPose({
                 {foldPose.spatialAmount && (
                   <SpatialSpreadAmountRow value={foldPose.spatialAmount} />
                 )}
+                <DiagramStepLight step={step} />
                 {foldPose.turnModel && <DiagramPoseTurnFields stepId={step.id} />}
               </>
             )}
@@ -242,14 +247,17 @@ export function DiagramStepPose({
   const { render } = source;
   if (render.mode === 'simulated') {
     // Pose's alone, as a flat fold's held face is: not one of the Layers inspector's main rows.
-    const hand = main ? null : simulatedHandLine(t, shapeHandOf(render.shape));
-    return (
-      hand &&
-      section(
-        <p className={styles.hand} data-simulated-hand="">
-          {hand}
-        </p>
-      )
+    if (main) return null;
+    const hand = simulatedHandLine(t, shapeHandOf(render.shape));
+    return section(
+      <>
+        <DiagramStepLight step={step} />
+        {hand && (
+          <p className={styles.hand} data-simulated-hand="">
+            {hand}
+          </p>
+        )}
+      </>
     );
   }
   const perspective = drawnInPerspective(render);
@@ -334,6 +342,7 @@ export function DiagramStepPose({
           )}
         </>
       )}
+      {render.mode === 'folded-3d' && !main && <DiagramStepLight step={step} />}
       {render.mode === 'folded-3d' && linkedPose.turnModel && !main && (
         <DiagramPoseTurnFields stepId={step.id} />
       )}

@@ -976,6 +976,9 @@
       "lightEnabled": "方向光",
       "lightEnabledHint": "为折叠后的纸张着色。平面图形不受光照。",
       "lightHint": "模拟器、折叠图形",
+      "lightStrength": "强度",
+      "lightStrengthAmount": "{{percent}}%",
+      "lightStrengthHint": "光照使背光面变暗的程度。调低后，各面更接近自身的颜色。",
       "linesHint": "模拟、折叠图形、参考中的折痕图",
       "linesTitle": "线条",
       "link": {

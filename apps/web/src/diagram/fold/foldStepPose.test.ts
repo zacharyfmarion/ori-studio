@@ -13,6 +13,7 @@ import {
   orbitDiagramFoldStep,
   posedFold3dRender,
   posedFoldRender,
+  relightDiagramFoldStep,
   rotatedFoldRender,
   showFoldStepPaperSide,
   spreadFoldRender,
@@ -251,6 +252,58 @@ describe('a Fold step’s crease pattern turned over (Flip creases)', () => {
   });
 });
 
+describe('a Fold step’s 3D picture given a light of its own (diagram-step-light D7)', () => {
+  const capture = vi.fn();
+  const LIGHT = { enabled: true, azimuth: 0, elevation: 90, strength: 0.5 };
+
+  beforeEach(() => {
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    analytics.trackDiagramPicturePosed.mockClear();
+    capture.mockReset();
+    capture.mockImplementation(async (_stepId: string, request: { render: DiagramCpRender }) => ({
+      status: 'captured',
+      changed: true,
+      render: request.render,
+      tooDetailed: false,
+      replaced: 0,
+    }));
+    useWorkspaceStore.setState({ captureDiagramFoldStep: capture });
+  });
+
+  function install(render: DiagramCpRender) {
+    const document = insertSteps(createDiagram(), [foldStepStep('s', { render })], 0);
+    useWorkspaceStore.getState().installDiagram({ document, readOnly: false, raw: {} });
+  }
+
+  it('captures the view it shows in the light, as one undo step "Change light", leaving Pose free', async () => {
+    install(SPATIAL);
+    expect(await relightDiagramFoldStep('s', LIGHT)).toMatchObject({ status: 'captured' });
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      's',
+      expect.objectContaining({
+        render: SPATIAL,
+        label: 'Change light',
+        blocksPose: false,
+        light: LIGHT,
+      })
+    );
+    // The Light row counts it, not Pose.
+    expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
+  });
+
+  it('asks the diagram’s light back with none', async () => {
+    install(SPATIAL);
+    await relightDiagramFoldStep('s', null);
+    expect(capture.mock.calls[0]?.[1]).toMatchObject({ light: null });
+  });
+
+  it('captures nothing for a step not shown in 3D', async () => {
+    install(FLAT);
+    expect(await relightDiagramFoldStep('s', LIGHT)).toBeNull();
+    expect(capture).not.toHaveBeenCalled();
+  });
+});
+
 describe('another step’s view, applied to a Fold step (Copy view from)', () => {
   const capture = vi.fn();
 
@@ -326,6 +379,31 @@ describe('another step’s view, applied to a Fold step (Copy view from)', () =>
       camera: { yaw: 2, pitch: 0.25, zoom: SPATIAL.camera.zoom },
       spread,
     });
+  });
+
+  it('gives a 3D step the light the view was taken in, in the same capture (diagram-step-light D9)', async () => {
+    const light = { enabled: false, azimuth: 30, elevation: 60 };
+    install(SPATIAL);
+    // The view it shows already, in another light: the light is applied.
+    expect(await applyDiagramFoldStepView('s', { ...SPATIAL }, undefined, light)).toBe('applied');
+    expect(asked()).toEqual(
+      expect.objectContaining({ render: SPATIAL, label: 'Apply view', light })
+    );
+    // Lit so already, the same view is the same.
+    capture.mockClear();
+    const lit = insertSteps(
+      createDiagram(),
+      [{ ...foldStepStep('s', { render: SPATIAL }), light }],
+      0
+    );
+    useWorkspaceStore.getState().installDiagram({ document: lit, readOnly: false, raw: {} });
+    expect(await applyDiagramFoldStepView('s', { ...SPATIAL }, undefined, { ...light })).toBe(
+      'same'
+    );
+    expect(capture).not.toHaveBeenCalled();
+    // The diagram's light, for a view taken from a step that follows it.
+    expect(await applyDiagramFoldStepView('s', { ...SPATIAL }, undefined, null)).toBe('applied');
+    expect(asked()).toEqual(expect.objectContaining({ light: null }));
   });
 
   it('takes a 3D view’s direction at the step’s own zoom', async () => {

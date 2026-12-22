@@ -589,7 +589,12 @@ export type DiagramPoseAction =
   | 'paper_side'
   // A crease pattern on its back turned over side to side, or back (the Step pane's Flip creases).
   | 'flip_creases_on'
-  | 'flip_creases_off';
+  | 'flip_creases_off'
+  // A 3D or Simulated step given a light of its own in Pose's Light row (diagram-step-light D11): Custom set or
+  // moved (once per drag or key press), Off, or back to the diagram's. Never its angles or strength.
+  | 'light_custom'
+  | 'light_off'
+  | 'light_diagram';
 
 /**
  * A side of the paper, for `diagram picture posed`: the one a picture shows

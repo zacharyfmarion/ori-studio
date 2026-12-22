@@ -4325,6 +4325,105 @@ describe('a page’s own count in the file (diagram-flow-pages)', () => {
   });
 });
 
+describe('a step’s own light in the file (diagram-step-light, D3)', () => {
+  const LIGHT = { enabled: true, azimuth: 0, elevation: 90 };
+  /** `linkedDiagram()` written, its 3D step (the third) given `value` as its light, and read back. */
+  function withLight(value: unknown, step = 2) {
+    const written = throughJson(writeDiagram(linkedDiagram()));
+    written.steps[step].light = value;
+    const read = readDiagram(written)!;
+    return { written, read, step: stepsIn(read.document)[step]! };
+  }
+
+  it('writes none for a step that follows the diagram’s, so a file without lights saves as it did', () => {
+    const written = throughJson(writeDiagram(linkedDiagram()));
+    expect(written.steps.every((step: Record<string, unknown>) => !('light' in step))).toBe(true);
+  });
+
+  it('round-trips a light, on or off, at full strength or below, after the page break, byte for byte', () => {
+    for (const value of [
+      LIGHT,
+      { ...LIGHT, enabled: false },
+      { enabled: true, azimuth: 322.19347, elevation: -12.5, strength: 0.35 },
+      { ...LIGHT, strength: 0 },
+    ]) {
+      const { written, read, step } = withLight(value);
+      expect(read.readOnly).toBe(false);
+      expect(step.unknown).toBeUndefined();
+      expect(step.light).toEqual(value);
+      const again = throughJson(writeDiagram(read.document));
+      expect(JSON.stringify(again)).toBe(JSON.stringify(written));
+      const keys = Object.keys(again.steps[2]);
+      expect(keys[keys.indexOf('breakBefore') + 1]).toBe('light');
+    }
+  });
+
+  it('reads full strength as a light without one, the form every light is kept in', () => {
+    const { read, step } = withLight({ ...LIGHT, strength: 1 });
+    expect(step.unknown).toBeUndefined();
+    expect(step.light).toEqual(LIGHT);
+    expect(throughJson(writeDiagram(read.document)).steps[2].light).toEqual(LIGHT);
+  });
+
+  it.each([
+    ['a field it has no name for', { ...LIGHT, warmth: 0.2 }],
+    ['an azimuth of a whole turn', { ...LIGHT, azimuth: 360 }],
+    ['an azimuth below none', { ...LIGHT, azimuth: -1 }],
+    ['an elevation past straight on', { ...LIGHT, elevation: 91 }],
+    ['a strength past full', { ...LIGHT, strength: 1.5 }],
+    ['a strength below none', { ...LIGHT, strength: -0.1 }],
+  ])('carries a light with %s: the step a newer build’s, locked and verbatim', (_label, value) => {
+    const { written, read, step } = withLight(value);
+    expect(read.readOnly).toBe(false);
+    expect(step.unknown).toEqual(written.steps[2]);
+    // Its picture is shown, lit as that build lit it.
+    expect(step.picture).not.toBeNull();
+    expect(JSON.stringify(writeDiagram(read.document))).toBe(JSON.stringify(written));
+  });
+
+  it.each([
+    ['a word', 'bright'],
+    ['nothing', null],
+    ['a list', [LIGHT]],
+    ['a switch that is not one', { ...LIGHT, enabled: 'yes' }],
+    ['no elevation', { enabled: true, azimuth: 0 }],
+    ['an azimuth that is no number', { ...LIGHT, azimuth: null }],
+    ['a strength that is no number', { ...LIGHT, strength: 'soft' }],
+  ])('drops a light of %s alone: the step editable, following the diagram’s', (_label, value) => {
+    const { read, step } = withLight(value);
+    expect(read.readOnly).toBe(false);
+    expect(step.unknown).toBeUndefined();
+    expect('light' in step).toBe(false);
+    expect(step.picture).not.toBeNull();
+    expect(throughJson(writeDiagram(read.document)).steps[2].light).toBeUndefined();
+  });
+
+  it('keeps no light on a step whose picture cannot be drawn lit (D4)', () => {
+    const written = throughJson(writeDiagram(sampleDiagram()));
+    written.steps[0].light = LIGHT;
+    const step = stepsIn(readDiagram(written)!.document)[0]!;
+    expect(step.unknown).toBeUndefined();
+    expect('light' in step).toBe(false);
+  });
+
+  it('is copied by Duplicate, and written with the copy', () => {
+    const { read } = withLight(LIGHT);
+    const copied = duplicateStep(read.document, 'step-3d', sequentialIds())!;
+    const written = throughJson(writeDiagram(copied.document));
+    expect(written.steps[3].light).toEqual(LIGHT);
+  });
+
+  it('is kept, locked and verbatim, by a build that reads no light: as any step field it has no name for (D4)', () => {
+    // A build before step lights knows no `light` key (`STEP_KEYS`): `hologram` stands for it here.
+    const { written } = withLight(undefined);
+    delete written.steps[2].light;
+    written.steps[2].hologram = LIGHT;
+    const older = readDiagram(written)!;
+    expect(stepsIn(older.document)[2]!.unknown).toEqual(written.steps[2]);
+    expect(JSON.stringify(writeDiagram(older.document))).toBe(JSON.stringify(written));
+  });
+});
+
 describe('a flat capture’s faces in the file (Revision 2)', () => {
   /** A flat step whose scene draws faces 0 and 1, and its faces as a capture keeps them. */
   function flatFaces(spread: boolean, faces: Record<string, unknown> = {}) {

@@ -5,7 +5,14 @@ import {
   DEFAULT_DEPTH_SPREAD,
 } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramCpRender } from '../document/diagramDocument';
-import { appliedViewOf, spreadAlike, withAppliedView, withSpreadOf } from './applyView';
+import {
+  appliedLightOf,
+  appliedViewOf,
+  lightAlike,
+  spreadAlike,
+  withAppliedView,
+  withSpreadOf,
+} from './applyView';
 
 /** A flat fold presented in Perspective: drawn so only while its layers are spread connected. */
 const PERSPECTIVE = {
@@ -246,5 +253,30 @@ describe('what an Apply came to', () => {
     expect(appliedViewOf({ status: 'needs-attention', attention, changed: false })).toBe(
       'not-applied'
     );
+  });
+});
+
+describe('the light a view brings (diagram-step-light D9)', () => {
+  const OWN = { enabled: true, azimuth: 0, elevation: 90, strength: 0.5 };
+
+  it('gives a 3D view’s light with it: the step’s own, Off included, or the diagram’s', () => {
+    expect(appliedLightOf(SPATIAL, OWN)).toBe(OWN);
+    expect(appliedLightOf(SPATIAL, { ...OWN, enabled: false })).toEqual({ ...OWN, enabled: false });
+    expect(appliedLightOf(SPATIAL, null)).toBeNull();
+  });
+
+  it('leaves the light of a step given a view not drawn lit as it is', () => {
+    expect(appliedLightOf(FLAT, OWN)).toBeUndefined();
+    expect(appliedLightOf(PATTERN, OWN)).toBeUndefined();
+  });
+
+  it('says a step lit alike by value, the diagram’s by none, and any light by undefined', () => {
+    expect(lightAlike(OWN, { ...OWN })).toBe(true);
+    expect(lightAlike(OWN, { ...OWN, strength: 0.6 })).toBe(false);
+    expect(lightAlike(null, null)).toBe(true);
+    // A light of its own the same as the diagram's is still not following it.
+    expect(lightAlike(OWN, null)).toBe(false);
+    expect(lightAlike(null, OWN)).toBe(false);
+    expect(lightAlike(OWN, undefined)).toBe(true);
   });
 });

@@ -38,6 +38,7 @@ import {
   type DocumentPaperStyle,
   type ResolvedDocumentPaperStyle,
 } from '../../lib/paper/documentPaperStyle';
+import { paperStyleValueEquals, type PaperLight } from '../../lib/paper/paperStyle';
 import { sameTurnKind, type TurnKind, type TurnRotation } from '../../lib/steps/turn';
 import { xmlText } from '../../lib/xmlEscape';
 import { withCarriedAnnotations } from '../annotate/annotationCarry';
@@ -1795,6 +1796,15 @@ export interface DiagramStep {
   pageSteps?: number;
   /** Set when the step is enlarged (Revision 2): the frame of its picture it shows. */
   zoom?: DiagramStepZoom;
+  /**
+   * The step's own light (`implementation-plans/diagram-step-light.md`, D1):
+   * what it is drawn in when it is shown lit — Folded in 3D, or Simulated —
+   * in place of the diagram's, which a later change of the diagram's light
+   * does not reach. Unset, the step follows the diagram's light, as every
+   * step did before. Kept only while its source can be drawn lit
+   * ({@link canHoldLight}).
+   */
+  light?: PaperLight;
   /** Set when the step is placed by hand on the printed pages; never empty. */
   place?: DiagramStepPlace;
   /**
@@ -2451,6 +2461,41 @@ export function indexForStepNumber(
 }
 
 /**
+ * Whether a step's source can be drawn lit, and so keep a light of its own
+ * (D4): a linked pattern or a Fold step, whichever way it is shown now. Show
+ * as keeps the light for when it is shown lit again (D8).
+ */
+export function canHoldLight(source: DiagramStepSource | null): boolean {
+  return source?.kind === 'cp' || source?.kind === 'fold-step';
+}
+
+/**
+ * A step with its own light, or with none — following the diagram's again —
+ * for `null` (D1). The same light again is the step itself, and a step whose
+ * source cannot be drawn lit takes none. A new light bumps the revision, so a
+ * capture begun in the old one never lands.
+ */
+export function withStepLight(step: DiagramStep, light: PaperLight | null): DiagramStep {
+  if (light === null) {
+    if (step.light === undefined) return step;
+    const { light: _dropped, ...rest } = step;
+    return { ...rest, revision: step.revision + 1 };
+  }
+  if (!canHoldLight(step.source)) return step;
+  if (step.light !== undefined && paperStyleValueEquals(step.light, light)) return step;
+  return { ...step, light, revision: step.revision + 1 };
+}
+
+/** Give a step its own light, or `null` to follow the diagram's again, its picture as it is (D1). */
+export function setStepLight(
+  document: DiagramDocument,
+  stepId: string,
+  light: PaperLight | null
+): DiagramDocument {
+  return updateStep(document, stepId, (step) => withStepLight(step, light));
+}
+
+/**
  * A copy of a step of this build's, with fresh ids for the step and its
  * annotations: what Duplicate places after it. Assets are shared by id, so a
  * copy costs no bytes. It starts no page — a new page, and its count, belong
@@ -2602,6 +2647,7 @@ export function setLinkedPicture(
   if (
     (step.picture?.key ?? null) === (link.picture?.key ?? null) &&
     paperFacesOn(step.picture) === paperFacesOn(link.picture) &&
+    styleKeyOn(step.picture) === styleKeyOn(link.picture) &&
     JSON.stringify(step.source) === JSON.stringify(withRememberedPoses(step.source, link.source))
   ) {
     return document;
@@ -2673,6 +2719,7 @@ export function setFoldStepPicture(
   if (
     (step.picture?.key ?? null) === (link.picture?.key ?? null) &&
     paperFacesOn(step.picture) === paperFacesOn(link.picture) &&
+    styleKeyOn(step.picture) === styleKeyOn(link.picture) &&
     JSON.stringify(step.source) === JSON.stringify(source)
   ) {
     return { document, replaced: 0 };
@@ -2740,6 +2787,17 @@ function renderSide(render: DiagramCpRender): 'front' | 'back' {
  */
 function paperFacesOn(picture: DiagramPicture | null): string | undefined {
   return picture?.kind === 'scene' ? picture.paperFaces : undefined;
+}
+
+/**
+ * The style a captured picture says it was drawn in: a 3D one's light, a
+ * bitmap's pens. A picture drawn the same in another — Off and a light at no
+ * strength shade every face alike — is still an edit, or the step would go on
+ * saying its light changed (`implementation-plans/diagram-step-light.md`, D7).
+ */
+function styleKeyOn(picture: DiagramPicture | null): string | null {
+  if (picture?.kind === 'scene') return picture.styleKey;
+  return picture?.kind === 'asset' ? (picture.styleKey ?? null) : null;
 }
 
 /** One References card, as a step is made from it. */
@@ -3931,7 +3989,11 @@ function updatePicture(
   return followAreaRecords(document, updateStep(document, stepId, edit), stepId);
 }
 
-/** Edit one step; a turn, an unknown id or a newer build's step is left as it is. */
+/**
+ * Edit one step; a turn, an unknown id or a newer build's step is left as it
+ * is. An edit that leaves the step a source that cannot be drawn lit — an
+ * upload, a References card, none — takes its own light with it (D4).
+ */
 function updateStep(
   document: DiagramDocument,
   stepId: string,
@@ -3941,7 +4003,8 @@ function updateStep(
   if (index < 0) return document;
   const step = document.steps[index];
   if (isTurn(step) || isLockedStep(step)) return document;
-  const next = edit(step);
+  const edited = edit(step);
+  const next = canHoldLight(edited.source) ? edited : withStepLight(edited, null);
   if (next === step) return document;
   const steps = document.steps.slice();
   steps[index] = next;

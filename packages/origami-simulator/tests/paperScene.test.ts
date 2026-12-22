@@ -163,6 +163,21 @@ describe('the scene a mesh makes', () => {
     expect(lit[0]!.shade).toBeCloseTo(shadeFor([0, 0, 1], [0, 0, 1]), 6);
     expect(lit[0]!.shade).toBe(SHADE_MAX);
 
+    // At half strength the lift is halved, as `shadeFor` halves it.
+    const half = faces(
+      scene(
+        { showEdges: false, lighting: true, lightDir: [0, 0, 1], lightStrength: 0.5 },
+        flat,
+        {
+          faceIndices: new Uint32Array([0, 1, 2]),
+          edgeIndices: new Uint32Array(),
+          edgeAssignments: new Uint8Array(),
+        },
+        OVERHEAD
+      )
+    );
+    expect(half[0]!.shade).toBeCloseTo(1 + (SHADE_MAX - 1) / 2, 6);
+
     // Lighting asked for with no direction is unlit, not an error.
     const blind = faces(scene({ showEdges: false, lighting: true }));
     expect(blind.every((face) => face.shade === 1)).toBe(true);

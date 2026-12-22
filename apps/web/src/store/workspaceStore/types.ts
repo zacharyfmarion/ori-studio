@@ -10,7 +10,7 @@ import type {
 import type { Point } from '../../lib/geometry';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import type { RegionReference } from '../../cp-workspace/regions/regionReference';
-import type { PaperStyleField, PaperStyleValue } from '../../lib/paper/paperStyle';
+import type { PaperLight, PaperStyleField, PaperStyleValue } from '../../lib/paper/paperStyle';
 import type { DocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
 import type { CpVertexPin } from '../../cp-workspace/pins/vertexPins';
 import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
@@ -2909,6 +2909,13 @@ export interface DiagramSliceActions {
   ) => boolean;
   /** Start a new page at the step, or stop doing so ("Start a new page here", D10). */
   setDiagramStepBreakBefore: (stepId: string, breakBefore: boolean) => boolean;
+  /**
+   * Give a step its own light, or — null — let it follow the diagram's again,
+   * as one undo step "Change light", its picture as it is: for a light its
+   * picture is already drawn in (`implementation-plans/diagram-step-light.md`,
+   * D3). A light that needs a new picture is committed with it (D7).
+   */
+  setDiagramStepLight: (stepId: string, light: PaperLight | null) => boolean;
   /**
    * Give flow page `pageIndex` (from 0) its own count of steps, or — null —
    * take it away so it fills with the default (`setPageSteps` in

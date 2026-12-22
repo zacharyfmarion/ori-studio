@@ -227,19 +227,32 @@ function applyHeldReason(t: TFunction, apply: DiagramCopyViewApply, number: numb
 
 /**
  * What Apply does, as its tooltip says it: a folded step takes the layer
- * spread with the view (`implementation-plans/diagram-copy-view-spread.md`);
- * a crease pattern has no layers.
+ * spread with the view (`implementation-plans/diagram-copy-view-spread.md`),
+ * and in 3D the light, which is fixed to the view
+ * (`implementation-plans/diagram-step-light.md`, D9); a crease pattern has
+ * no layers.
  */
 function applyHint(t: TFunction, target: DiagramCopyViewTarget, number: number): string {
-  return target === 'crease-pattern'
-    ? t('panels:diagram.pose.copyViewApplyHint', 'Give this step the view of step {{number}}', {
-        number,
-      })
-    : t(
+  switch (target) {
+    case 'crease-pattern':
+      return t(
+        'panels:diagram.pose.copyViewApplyHint',
+        'Give this step the view of step {{number}}',
+        { number }
+      );
+    case 'folded-3d':
+      return t(
+        'panels:diagram.pose.copyViewApply3dHint',
+        'Give this step the view, layer spread and light of step {{number}}',
+        { number }
+      );
+    default:
+      return t(
         'panels:diagram.pose.copyViewApplySpreadHint',
         'Give this step the view and layer spread of step {{number}}',
         { number }
       );
+  }
 }
 
 /**
