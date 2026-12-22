@@ -1,0 +1,169 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CpClient } from '../engines/cpTaskSession';
+import type {
+  OristudioCpDocumentSnapshot,
+  OristudioCpDocumentState,
+} from '../engine/oristudioCpTypes';
+import { createStarterOristudioCpDocument } from '../lib/oristudioCpStarterDocument';
+import { createCpDocumentBinding, type CpDocumentBinding } from './cpDocumentBinding';
+import {
+  inProcessClient,
+  startCpKernel,
+  wasmAvailable,
+  type CpWasm,
+} from './inProcessCpKernel.testSupport';
+
+const SOURCE = { format: 'cp' as const, filename: 'case.cp', path: null };
+const NO_LINES = { ids: new Uint32Array(0), values: new Int32Array(0) };
+
+/** An editor over a kernel of its own: a client that counts its calls, and a binding on it. */
+function editorOver(wasm: CpWasm) {
+  const calls: string[] = [];
+  const client = new Proxy(inProcessClient(wasm), {
+    get(target, name: string) {
+      const method = target[name as keyof typeof target];
+      if (typeof method !== 'function') return undefined;
+      return (...args: never[]) => {
+        calls.push(name);
+        return (method as (...given: never[]) => unknown)(...args);
+      };
+    },
+  }) as unknown as CpClient;
+  const connect = vi.fn(async () => client);
+  const binding = createCpDocumentBinding({ client: connect, isConnected: () => true });
+  return { wasm, calls, client, connect, binding };
+}
+
+type Editor = ReturnType<typeof editorOver>;
+
+const open = (editor: Editor, title = 'case') =>
+  editor.binding.load((api) => api.loadDocument(createStarterOristudioCpDocument(title)), SOURCE);
+const colors = (document: OristudioCpDocumentSnapshot) =>
+  document.crease_pattern.line_segments.map((line) => line.color);
+const inKernel = (editor: Editor, handle: number) =>
+  editor.wasm.document_snapshot(handle) as OristudioCpDocumentSnapshot;
+
+describe.skipIf(!wasmAvailable)('createCpDocumentBinding', () => {
+  let wasm: CpWasm;
+
+  beforeAll(async () => {
+    wasm = await startCpKernel();
+  });
+
+  let editor: Editor;
+  beforeEach(() => {
+    editor = editorOver(wasm);
+  });
+
+  type Call = [string, (binding: CpDocumentBinding, state: OristudioCpDocumentState) => unknown];
+  const line = (state: OristudioCpDocumentState) => state.document.crease_pattern.line_segments[0]!;
+  const changes: Call[] = [
+    ['a command', (binding) => binding.execute('CreaseMakeValley', { line_ids: [1] })],
+    ['an insert', (binding, state) => binding.insertLineSegments([line(state)])],
+    ['a replace', (binding, state) => binding.replaceLineSegments([1], [line(state)])],
+    ['a restore', (binding, state) => binding.restoreDocument(state.document)],
+    ['a compact restore', (binding, state) => binding.restoreGeometry(state.geometry!)],
+  ];
+  const questions: Call[] = [
+    ['a preview', (binding) => binding.preview('CreaseMakeValley', { line_ids: [1] })],
+    ['a check', (binding) => binding.runCheck('CheckCamv')],
+    ['a selection', (binding) => binding.setSelectedLines(NO_LINES)],
+    ['a deselect', (binding) => binding.deselectAll()],
+    ['the sheets', (binding) => binding.sheetIndex()],
+    ['a refresh', (binding) => binding.refresh()],
+  ];
+
+  it('keeps two editors apart whose handles are the same number', async () => {
+    // Kernels of their own, so that each gives its first document the same handle.
+    vi.resetModules();
+    editor = editorOver(await startCpKernel());
+    vi.resetModules();
+    const other = editorOver(await startCpKernel());
+    const [mine, theirs] = [await open(editor), await open(other)];
+    expect([mine.handle, theirs.handle]).toEqual([0, 0]);
+    other.calls.length = 0;
+    const before = inKernel(other, 0);
+
+    for (const [, ask] of [...changes, ...questions]) await ask(editor.binding, mine);
+    await editor.binding.execute('CreaseMakeValley', { line_ids: [1] });
+    editor.binding.setSource({ ...SOURCE, filename: 'mine.cp' });
+
+    expect(colors(inKernel(editor, 0))).toContain('Blue2');
+    expect(other.calls).toEqual([]);
+    expect(inKernel(other, 0)).toEqual(before);
+    // Nor does an edit in one look like an edit in the other.
+    expect(editor.binding.isCurrent(mine)).toBe(false);
+    expect(other.binding.isCurrent(theirs)).toBe(true);
+    expect((await other.binding.refresh())?.source.filename).toBe('case.cp');
+
+    // Closing one frees its own document and nobody else's.
+    await editor.binding.release();
+    expect(editor.binding.handle).toBeNull();
+    expect(other.calls).not.toContain('freeDocument');
+    expect((await other.binding.refresh())?.document).toEqual(theirs.document);
+  });
+
+  it.each(changes)('takes a state out of date the moment %s is asked for', async (_, change) => {
+    const state = await open(editor);
+    expect(editor.binding.isCurrent(state)).toBe(true);
+    const changing = change(editor.binding, state);
+    expect(editor.binding.isCurrent(state)).toBe(false);
+    const changed = (await changing) as OristudioCpDocumentState;
+    expect(editor.binding.isCurrent(changed)).toBe(true);
+    expect(changed.loadSerial).toBe(state.loadSerial);
+    expect(changed.handle).toBe(state.handle);
+  });
+
+  /**
+   * The change is held at the engine's door while a refresh goes in and reads the
+   * pattern as it was. Taken for current, that state would let a selection write
+   * into it by ids the change moves.
+   */
+  it.each(changes)('counts %s again as it goes out', async (_, change) => {
+    const state = await open(editor);
+    let letIn: () => void = () => undefined;
+    editor.connect.mockImplementationOnce(
+      () => new Promise((resolve) => (letIn = () => resolve(editor.client)))
+    );
+    const changing = change(editor.binding, state);
+    const readMeanwhile = await editor.binding.refresh();
+    letIn();
+    await changing;
+    expect(editor.binding.isCurrent(readMeanwhile!)).toBe(false);
+  });
+
+  it.each(questions)('leaves a state current through %s', async (_, ask) => {
+    const state = await open(editor);
+    await ask(editor.binding, state);
+    expect(editor.binding.isCurrent(state)).toBe(true);
+  });
+
+  it('frees the document a load replaces, and only once the new one is read', async () => {
+    const first = await open(editor, 'first');
+    const second = await open(editor, 'second');
+    expect(second.loadSerial).toBe(first.loadSerial + 1);
+    expect(editor.binding.handle).toBe(second.handle);
+    expect(() => inKernel(editor, first.handle)).toThrow();
+
+    const unreadable = editorOver(wasm);
+    await open(unreadable, 'kept');
+    const kept = unreadable.binding.handle;
+    await expect(unreadable.binding.load(async () => 9999, SOURCE)).rejects.toMatchObject({
+      code: 'invalid_handle',
+    });
+    expect(unreadable.binding.handle).toBe(kept);
+  });
+
+  it('refuses every call but a refresh with no document open', async () => {
+    const state = await open(editor);
+    const closed = editorOver(wasm).binding;
+    await expect(closed.execute('CreaseMakeValley')).rejects.toThrow(/No editable crease-pattern/);
+    await expect(closed.preview('CreaseMakeValley')).rejects.toThrow(/No editable crease-pattern/);
+    await expect(closed.refresh()).resolves.toBeNull();
+    await expect(closed.deselectAll()).resolves.toBeNull();
+    // Putting a pattern back opens it: there may be no document left to put it in.
+    const restored = await closed.restoreGeometry(state.geometry!, SOURCE);
+    expect(restored.document).toEqual(state.document);
+    expect(closed.handle).toBe(restored.handle);
+  });
+});
