@@ -1750,6 +1750,8 @@ as, Duplicate as and Adjust Pose come back in 4.4 and 4.5.
   Edit's pattern in a step that has nothing to do with it. As a backstop, a
   capture of an owned step that names no pattern is refused, unless it is Link
   Pattern…, the one caller of nine that means Edit's.
+- **A pattern that is not in the file,** or that this build cannot read, is
+  `missing`: its card says "Pattern missing", whatever is open in Edit.
 - **Tests,** on a fixture:
   - with another pattern of the same outline open in Edit, editing it changes
     nothing about the step: not its status, its chip or its actions;
@@ -1772,9 +1774,13 @@ fixture, without the modal.
   moved out so that the modal, the import and the corpus share it. `HARNESS` in
   `scripts/diagram-dataset/run.mjs` lists the new file, or the corpus's
   "before" side lacks it.
-- **Trap:** the Diagram's commit says the same thing when nothing changed and
-  when the diagram is read-only. The landing checks for read-only, and for
-  another project having been opened, before it calls anything unchanged.
+- **Traps:**
+  - The Diagram's commit says the same thing when nothing changed and when the
+    diagram is read-only. The landing checks for read-only, and for another
+    project having been opened, before it calls anything unchanged.
+  - A pattern with a coordinate that is not a number has no fingerprint, so
+    keeping it throws. The landing has to answer with a failure, not leave the
+    modal waiting.
 - **Tests:** each of the four places; the place gone or filled meanwhile; one
   undo that takes back all of it; a pattern identical to a stored one shares
   its asset; save and reopen; and Edit's document, revision and history
@@ -2757,8 +2763,8 @@ measurements for the build.
 - [x] #825, #835 and the Shift+F fix (#838) on `main` (2026-12-22)
 - [x] The Shift+F fix in Edit (#838)
 - [ ] 1.1 Edit's tools pinned: the tests and the drawing script
-- [ ] 1.2 Editing, apart from Edit's store
-- [ ] 1.3 The frame, the drop zone and the panel
+- [x] 1.2 Editing, apart from Edit's store
+- [x] 1.3 The frame, the drop zone and the panel
 - [x] 1.4 The pattern in the file
 - [x] 1.5 An engine an editor can hold
 - [ ] 2.1 The controller
@@ -2775,7 +2781,7 @@ measurements for the build.
 - [ ] 3.4 Input on the canvas
 - [ ] 3.5 Escape, keys and the camera
 - [ ] 3.6 The shared surface and its bar
-- [ ] 3.7 Keys and menus in a dialog
+- [x] 3.7 Keys and menus in a dialog
 - [ ] 3.8 The rail's column, the pills and the View sheet
 - [ ] 3.9 The menus and the tool list
 - [ ] 4.1 The pattern source, for captures
