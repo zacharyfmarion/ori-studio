@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Puedes desactivar estas sugerencias en Ajustes ▸ General ▸ Modelos."
   },
+  "cpEditor": {
+    "editOpen": "El editor de patrones de pliegues no puede abrirse mientras haya un patrón de pliegues abierto en Editar.",
+    "unavailable": "El editor de patrones de pliegues no se inició. Inténtalo de nuevo."
+  },
   "cpRegionSolve": {
     "failed": "No se pudo resolver este patrón",
     "incompleteAction": "Usa Reintentar para reparar la topología y volver a resolver, o Aceptar de todos modos para conservar estas coordenadas.",

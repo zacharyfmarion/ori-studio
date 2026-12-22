@@ -118,6 +118,15 @@
       "timeoutPartial_other": "Der Solver hatte {{count}} Knoten an ihre Plätze gerückt, bevor die Zeit ablief; Sie können dieses Teilergebnis statt des rohen Kandidaten hinzufügen."
     }
   },
+  "cpEditor": {
+    "canvas": "Faltmuster. Ziehen zum Verschieben, scrollen oder mit zwei Fingern zoomen.",
+    "carryOn": "Weitermachen",
+    "lost": "Der Editor funktioniert nicht mehr. Dein Faltmuster ist noch da, und nichts ist verloren.",
+    "lostEmpty": "Der Editor hat angehalten, bevor er ein Faltmuster öffnen konnte.",
+    "opening": "Faltmuster wird geöffnet …",
+    "startFailed": "Dieses Faltmuster konnte nicht geöffnet werden.",
+    "tryAgain": "Erneut versuchen"
+  },
   "diagram": {
     "deleteStepConfirm": "Löschen",
     "deleteStepMessage": "Bild und Anleitung werden mit gelöscht. Sie können das rückgängig machen.",

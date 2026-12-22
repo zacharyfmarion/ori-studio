@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Vous pouvez désactiver ces suggestions dans Réglages ▸ Général ▸ Modèles."
   },
+  "cpEditor": {
+    "editOpen": "L’éditeur de patrons de plis ne peut pas s’ouvrir tant qu’un patron de plis est ouvert dans Édition.",
+    "unavailable": "L’éditeur de patrons de plis n’a pas démarré. Réessayez."
+  },
   "cpRegionSolve": {
     "failed": "Impossible de résoudre ce patron",
     "incompleteAction": "« Réessayer » pour réparer la topologie et relancer la résolution, ou « Accepter quand même » pour conserver ces coordonnées.",

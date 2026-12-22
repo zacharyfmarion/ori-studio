@@ -120,6 +120,15 @@
       "timeoutPartial_other": "Ele havia colocado {{count}} vértices no lugar antes de o tempo acabar, e você pode adicionar esse resultado parcial em vez do candidato bruto."
     }
   },
+  "cpEditor": {
+    "canvas": "Padrão de vincos. Arraste para mover; role ou use o gesto de pinça para aplicar zoom.",
+    "carryOn": "Continuar",
+    "lost": "O editor parou de funcionar. Seu padrão de vincos continua aqui e nada foi perdido.",
+    "lostEmpty": "O editor parou antes de conseguir abrir um padrão de vincos.",
+    "opening": "Abrindo o padrão de vincos…",
+    "startFailed": "Não foi possível abrir este padrão de vincos.",
+    "tryAgain": "Tentar de novo"
+  },
   "diagram": {
     "deleteStepConfirm": "Excluir",
     "deleteStepMessage": "A imagem e a instrução dele são excluídas junto. Você pode desfazer isso.",

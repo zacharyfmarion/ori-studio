@@ -1,11 +1,17 @@
 /**
- * What the crease pattern editor and the workspace that opens it say to each
- * other. The editor knows nothing about steps, so nothing here imports the
- * store, `components/` or `diagram/`.
+ * The one door into the crease pattern editor's window, and what the editor and
+ * the workspace that opens it say to each other. The editor knows nothing about
+ * steps, so nothing here imports the store, `components/` or `diagram/`.
  */
+import { toast } from 'sonner';
+import { create } from 'zustand';
+import type { CpGatePolicy } from '../cp-workspace/diagnostics/checkGate';
+import { cpCamera } from '../cp-workspace/renderer/cpCameraRegistry';
 import type { CpSheetIndex } from '../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
+import i18n from '../i18n';
+import type { CpEditorStart, PrivateCpEditor } from './privateCpEditor';
 
 /** The pattern as it is drawn, handed to the opener to land. */
 export interface CpEditorDraft {
@@ -26,3 +32,123 @@ export type CpEditorCommit =
       /** Another way to land it. */
       readonly instead?: { readonly label: string; run(): Promise<CpEditorCommit> };
     };
+
+/** What keeps a pattern from being landed. */
+export interface CpEditorGate {
+  readonly checks: CpGatePolicy;
+  /** What the button says while the check's findings block it. */
+  readonly blockedReason: string;
+  /** Why these sheets cannot be landed, or null. Asked before the findings count. */
+  condition?(sheets: CpSheetIndex): string | null;
+}
+
+/** What to open the editor on. Its words are the opener's, translated. */
+export interface CpEditorRequest {
+  /** Who opened it, for analytics. */
+  readonly surface: 'diagram';
+  readonly title: string;
+  /** What it is drawn for ("Step 7"). */
+  readonly subject?: string;
+  readonly start:
+    | { readonly kind: 'empty' }
+    | {
+        readonly kind: 'previous' | 'step';
+        readonly document: Exclude<CpEditorStart, null>;
+        /** Where the pattern came from ("from step 6"). */
+        readonly byline?: string;
+      };
+  readonly commitLabel: string;
+  readonly discardMessage: string;
+  readonly gate: CpEditorGate;
+  /** Land the pattern. Nothing may land once `signal` aborts: the answer is not read. */
+  commit(draft: CpEditorDraft, signal: AbortSignal): Promise<CpEditorCommit>;
+  /** Where focus goes as it closes. */
+  returnFocus(): HTMLElement | null;
+}
+
+/** How an opening ended. */
+export type CpEditorOutcome =
+  | 'committed'
+  | 'unchanged'
+  | 'cancelled'
+  /** Another one is open. */
+  | 'busy'
+  /** Its engine did not start, or Edit's canvas is on screen. The user has been told. */
+  | 'unavailable';
+
+/** One opening, as the window shows it. */
+export interface CpEditorOpening {
+  readonly id: number;
+  readonly request: CpEditorRequest;
+  readonly editor: PrivateCpEditor;
+}
+
+type MakeEditor = (start: CpEditorStart) => PrivateCpEditor;
+
+const useOpening = create<{ opening: CpEditorOpening | null }>()(() => ({ opening: null }));
+let settle: ((outcome: CpEditorOutcome) => void) | null = null;
+let makeEditor: MakeEditor | null = null;
+let lastId = 0;
+
+function sayUnavailable(): 'unavailable' {
+  toast.error(
+    i18n.t('toasts:cpEditor.unavailable', 'The crease pattern editor didn’t start. Try again.')
+  );
+  return 'unavailable';
+}
+
+/** Open the editor, and answer once with how it ended. Never rejects. */
+export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome> {
+  const { opening } = useOpening.getState();
+  if (opening) return Promise.resolve('busy');
+  // Two canvases that answer to the same keys and tools.
+  if (cpCamera()) {
+    toast.error(
+      i18n.t(
+        'toasts:cpEditor.editOpen',
+        'The crease pattern editor can’t open while a crease pattern is open in Edit.'
+      )
+    );
+    return Promise.resolve('unavailable');
+  }
+  if (!makeEditor) return Promise.resolve(sayUnavailable());
+
+  const { start } = request;
+  const id = (lastId += 1);
+  const editor = makeEditor(start.kind === 'empty' ? null : start.document);
+  const outcome = new Promise<CpEditorOutcome>((resolve) => {
+    settle = resolve;
+  });
+  useOpening.setState({ opening: { id, request, editor } });
+  editor.subscribe(() => {
+    if (editor.getState().engine !== 'unavailable') return;
+    if (closeCpEditor(id, 'unavailable')) sayUnavailable();
+  });
+  return outcome;
+}
+
+/** End opening `id`, and its engine with it. Whether it was still open. */
+export function closeCpEditor(id: number, outcome: CpEditorOutcome): boolean {
+  const { opening } = useOpening.getState();
+  if (opening?.id !== id) return false;
+  useOpening.setState({ opening: null });
+  void opening.editor.close();
+  settle?.(outcome);
+  settle = null;
+  return true;
+}
+
+/** The window is there to show an opening. Answers with its leaving, which cancels one. */
+export function registerCpEditorMount(make: MakeEditor): () => void {
+  makeEditor = make;
+  return () => {
+    if (makeEditor !== make) return;
+    makeEditor = null;
+    const { opening } = useOpening.getState();
+    if (opening) closeCpEditor(opening.id, 'cancelled');
+  };
+}
+
+export function useCpEditorOpening(): CpEditorOpening | null {
+  return useOpening((state) => state.opening);
+}

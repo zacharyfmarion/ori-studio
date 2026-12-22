@@ -17,6 +17,7 @@ import { DiagramExportModal } from './components/diagram/DiagramExportModal';
 import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBrowser';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
 import { FoldImportOverlay, FoldInsertOverlay } from './components/fold/FoldGate';
+import { CpEditorMount } from './components/cp-editor/CpEditorMount';
 import { LayerOrderDialogMount } from './components/layer-order/LayerOrderDialogMount';
 import { isLayerOrderDialogOpen } from './layer-order/dialog/layerOrderDialogGateway';
 import { SheetLayer } from './components/SheetLayer';
@@ -208,6 +209,10 @@ export default function App() {
           (`layer-order/dialog/layerOrderDialogGateway.ts`). */}
       <OverlayErrorBoundary id="layer-order">
         <LayerOrderDialogMount />
+      </OverlayErrorBoundary>
+      {/* The crease pattern editor, from a Diagram step: under every other modal too. */}
+      <OverlayErrorBoundary id="cp-editor">
+        <CpEditorMount />
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="help">
         <HelpModal />

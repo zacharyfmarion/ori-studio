@@ -7585,7 +7585,16 @@
     "panels:diagram.pattern.notApplied": "15f34a86101b",
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
-    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
+    "dialogs:cpEditor.canvas": "00d6249a4160",
+    "dialogs:cpEditor.carryOn": "7ec80004ea12",
+    "dialogs:cpEditor.lost": "6e5d45ad7217",
+    "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
+    "dialogs:cpEditor.opening": "4dafda5cfe1c",
+    "dialogs:cpEditor.startFailed": "bf5921cefa00",
+    "dialogs:cpEditor.tryAgain": "d8b8392e2c54",
+    "toasts:cpEditor.editOpen": "e4f660b0db68",
+    "toasts:cpEditor.unavailable": "c694a2cc0476"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15173,7 +15182,16 @@
     "panels:diagram.pattern.notApplied": "15f34a86101b",
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
-    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
+    "dialogs:cpEditor.canvas": "00d6249a4160",
+    "dialogs:cpEditor.carryOn": "7ec80004ea12",
+    "dialogs:cpEditor.lost": "6e5d45ad7217",
+    "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
+    "dialogs:cpEditor.opening": "4dafda5cfe1c",
+    "dialogs:cpEditor.startFailed": "bf5921cefa00",
+    "dialogs:cpEditor.tryAgain": "d8b8392e2c54",
+    "toasts:cpEditor.editOpen": "e4f660b0db68",
+    "toasts:cpEditor.unavailable": "c694a2cc0476"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22763,7 +22781,16 @@
     "panels:diagram.pattern.notApplied": "15f34a86101b",
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
-    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
+    "dialogs:cpEditor.canvas": "00d6249a4160",
+    "dialogs:cpEditor.carryOn": "7ec80004ea12",
+    "dialogs:cpEditor.lost": "6e5d45ad7217",
+    "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
+    "dialogs:cpEditor.opening": "4dafda5cfe1c",
+    "dialogs:cpEditor.startFailed": "bf5921cefa00",
+    "dialogs:cpEditor.tryAgain": "d8b8392e2c54",
+    "toasts:cpEditor.editOpen": "e4f660b0db68",
+    "toasts:cpEditor.unavailable": "c694a2cc0476"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29899,7 +29926,16 @@
     "panels:diagram.pattern.notApplied": "15f34a86101b",
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
-    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
+    "dialogs:cpEditor.canvas": "00d6249a4160",
+    "dialogs:cpEditor.carryOn": "7ec80004ea12",
+    "dialogs:cpEditor.lost": "6e5d45ad7217",
+    "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
+    "dialogs:cpEditor.opening": "4dafda5cfe1c",
+    "dialogs:cpEditor.startFailed": "bf5921cefa00",
+    "dialogs:cpEditor.tryAgain": "d8b8392e2c54",
+    "toasts:cpEditor.editOpen": "e4f660b0db68",
+    "toasts:cpEditor.unavailable": "c694a2cc0476"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37035,7 +37071,16 @@
     "panels:diagram.pattern.notApplied": "15f34a86101b",
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
-    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
+    "dialogs:cpEditor.canvas": "00d6249a4160",
+    "dialogs:cpEditor.carryOn": "7ec80004ea12",
+    "dialogs:cpEditor.lost": "6e5d45ad7217",
+    "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
+    "dialogs:cpEditor.opening": "4dafda5cfe1c",
+    "dialogs:cpEditor.startFailed": "bf5921cefa00",
+    "dialogs:cpEditor.tryAgain": "d8b8392e2c54",
+    "toasts:cpEditor.editOpen": "e4f660b0db68",
+    "toasts:cpEditor.unavailable": "c694a2cc0476"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44623,7 +44668,16 @@
     "panels:diagram.pattern.notApplied": "15f34a86101b",
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
-    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
+    "dialogs:cpEditor.canvas": "00d6249a4160",
+    "dialogs:cpEditor.carryOn": "7ec80004ea12",
+    "dialogs:cpEditor.lost": "6e5d45ad7217",
+    "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
+    "dialogs:cpEditor.opening": "4dafda5cfe1c",
+    "dialogs:cpEditor.startFailed": "bf5921cefa00",
+    "dialogs:cpEditor.tryAgain": "d8b8392e2c54",
+    "toasts:cpEditor.editOpen": "e4f660b0db68",
+    "toasts:cpEditor.unavailable": "c694a2cc0476"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52211,7 +52265,16 @@
     "panels:diagram.pattern.notApplied": "15f34a86101b",
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
-    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
+    "dialogs:cpEditor.canvas": "00d6249a4160",
+    "dialogs:cpEditor.carryOn": "7ec80004ea12",
+    "dialogs:cpEditor.lost": "6e5d45ad7217",
+    "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
+    "dialogs:cpEditor.opening": "4dafda5cfe1c",
+    "dialogs:cpEditor.startFailed": "bf5921cefa00",
+    "dialogs:cpEditor.tryAgain": "d8b8392e2c54",
+    "toasts:cpEditor.editOpen": "e4f660b0db68",
+    "toasts:cpEditor.unavailable": "c694a2cc0476"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59347,6 +59410,15 @@
     "panels:diagram.pattern.notApplied": "15f34a86101b",
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
-    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
+    "dialogs:cpEditor.canvas": "00d6249a4160",
+    "dialogs:cpEditor.carryOn": "7ec80004ea12",
+    "dialogs:cpEditor.lost": "6e5d45ad7217",
+    "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
+    "dialogs:cpEditor.opening": "4dafda5cfe1c",
+    "dialogs:cpEditor.startFailed": "bf5921cefa00",
+    "dialogs:cpEditor.tryAgain": "d8b8392e2c54",
+    "toasts:cpEditor.editOpen": "e4f660b0db68",
+    "toasts:cpEditor.unavailable": "c694a2cc0476"
   }
 }

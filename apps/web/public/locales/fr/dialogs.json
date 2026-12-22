@@ -120,6 +120,15 @@
       "timeoutPartial_other": "Le solveur avait mis {{count}} sommets en place avant l’expiration du délai, et vous pouvez ajouter ce résultat partiel plutôt que le candidat brut."
     }
   },
+  "cpEditor": {
+    "canvas": "Patron de plis. Faites glisser pour déplacer, faites défiler ou pincez pour zoomer.",
+    "carryOn": "Continuer",
+    "lost": "L’éditeur a cessé de fonctionner. Votre patron de plis est toujours là et rien n’est perdu.",
+    "lostEmpty": "L’éditeur s’est arrêté avant de pouvoir ouvrir un patron de plis.",
+    "opening": "Ouverture du patron de plis…",
+    "startFailed": "Impossible d’ouvrir ce patron de plis.",
+    "tryAgain": "Réessayer"
+  },
   "diagram": {
     "deleteStepConfirm": "Supprimer",
     "deleteStepMessage": "Son image et son instruction seront supprimées avec elle. Vous pourrez annuler.",

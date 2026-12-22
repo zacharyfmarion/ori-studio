@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "이 제안은 설정 ▸ 일반 ▸ 모델에서 끌 수 있습니다."
   },
+  "cpEditor": {
+    "editOpen": "편집에 전개도가 열려 있는 동안에는 전개도 편집기를 열 수 없습니다.",
+    "unavailable": "전개도 편집기가 시작되지 않았습니다. 다시 시도하세요."
+  },
   "cpRegionSolve": {
     "failed": "이 전개도를 풀지 못했습니다",
     "incompleteAction": "‘다시 시도’로 위상을 고친 뒤 다시 풀거나, ‘그래도 적용’으로 이 좌표를 그대로 둘 수 있습니다.",

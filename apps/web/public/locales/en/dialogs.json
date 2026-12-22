@@ -118,6 +118,15 @@
       "timeoutPartial_other": "It had moved {{count}} vertices into place before the clock ran out, and you can add that partial result instead of the raw candidate."
     }
   },
+  "cpEditor": {
+    "canvas": "Crease pattern. Drag to pan, scroll or pinch to zoom.",
+    "carryOn": "Carry on",
+    "lost": "The editor stopped working. Your crease pattern is still here, and nothing is lost.",
+    "lostEmpty": "The editor stopped before it could open a crease pattern.",
+    "opening": "Opening the crease pattern…",
+    "startFailed": "This crease pattern couldn’t be opened.",
+    "tryAgain": "Try again"
+  },
   "diagram": {
     "deleteStepConfirm": "Delete",
     "deleteStepMessage": "Its picture and instruction go with it. You can undo this.",

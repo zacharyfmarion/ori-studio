@@ -1,0 +1,40 @@
+/* The body of the crease pattern editor's window (CpEditorStage.tsx): one cell, for the pattern or what stands in for it. */
+.stage {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-primary);
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-5);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+/* In the middle, over the canvas and its bars (the view controls are at 17). */
+.over {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  padding: var(--space-4);
+}
+
+.over > * {
+  max-width: 380px;
+}
+
+/* Nothing under it can be worked on until its button is pressed. */
+.over[data-veil] {
+  background: color-mix(in srgb, var(--bg-primary) 55%, transparent);
+}
