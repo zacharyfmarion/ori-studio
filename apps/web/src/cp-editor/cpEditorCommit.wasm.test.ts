@@ -326,4 +326,17 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     quiet(all);
     expect(await all.committing.press()).toBe(false);
   });
+
+  it('is not called a failure when that is how the opener answers it', async () => {
+    const all = await openChecked(CLEAN, async (draft) => {
+      const making = draft.withKernel((client) => client.loadDocument(CLEAN));
+      engines[0]!.crash();
+      return making.then(
+        () => ({ status: 'committed' }) as const,
+        () => ({ status: 'failed', title: 'Not added', detail: 'It stopped.' }) as const
+      );
+    });
+    await all.committing.press();
+    quiet(all);
+  });
 });

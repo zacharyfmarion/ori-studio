@@ -103,7 +103,9 @@ export function createCpEditorCommit(
       const { draft } = hold;
       const block = cpCommitBlock({ check: examined.check, sheets: draft.sheets }, request.gate);
       if (block) return { status: 'blocked', block };
-      return await Promise.race([request.commit(draft, signal), given]);
+      const ending = await Promise.race([request.commit(draft, signal), given]);
+      // The opener takes a dead engine for a failure of its own: that has its notice.
+      return ending.status === 'failed' && !isRunning() ? STOPPED : ending;
     } finally {
       hold.release();
     }
