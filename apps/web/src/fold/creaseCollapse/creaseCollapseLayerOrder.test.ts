@@ -6,7 +6,7 @@ import type { FoldAdjustOrderOpening } from '../engine/foldEngineIoWire';
 import type { FoldImportView } from '../io/foldImportLayerOrder';
 import { collapseLayerOrderAnswer, collapseLayerOrderRequest } from './creaseCollapseLayerOrder';
 
-/** Add constraints…: what a Collapse's review asks the Layer order dialog, and what of its answer the step takes. */
+/** Edit layer order…: what a Collapse's review asks the Layer order dialog, and what of its answer the step takes. */
 const SHOWN = { flipped: false, subfaces: [], faces: [] } as unknown as OristudioCpFoldedPaperScene;
 const OPENING: FoldAdjustOrderOpening = {
   source: { segments: [], starting_face_id: 1, aux_segments: [], digest: '0123456789abcdef' },
@@ -20,7 +20,7 @@ const VIEW: FoldImportView = {
   foldAngleDisplay: 'opacity',
 };
 
-describe('Add constraints…’ Layer order request', () => {
+describe('The Layer order request of Edit layer order…', () => {
   it('opens on the order on screen as Adjust order opens a state: no record, no Rotate, nothing held', () => {
     const request = collapseLayerOrderRequest(OPENING, VIEW);
     expect(request).toMatchObject({

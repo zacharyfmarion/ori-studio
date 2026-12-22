@@ -207,7 +207,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   // when the state is its own step being committed.
   useFoldPlacedToolDrop(tools, committing);
   useEffect(() => registerFoldCanvasVerbs(verbs), [verbs]);
-  // A Collapse's orders reviewed: the Layer order dialog chooses among them, as Add constraints… asks.
+  // A Collapse's orders reviewed: the Layer order dialog chooses among them, as Edit layer order… asks.
   const constrain = useFoldCreaseCollapseConstraints(
     session,
     preview.creaseCollapse ?? null,

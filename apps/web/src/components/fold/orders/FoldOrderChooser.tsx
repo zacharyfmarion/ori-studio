@@ -143,7 +143,8 @@ export function FoldOrderChooser({
           onFocus={constrain.prefetch}
           data-fold-order-constrain=""
         >
-          {t('tools:fold.order.constrain', 'Add constraints…')}
+          {/* Adjust order's own words: both open the Layer order dialog. */}
+          {t('tools:fold.adjustOrder.open', 'Edit layer order…')}
         </Button>
       )}
       {constrain?.failed && (

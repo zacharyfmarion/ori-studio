@@ -1,5 +1,5 @@
 /**
- * Add constraints… in a Collapse's Choose layer order
+ * Edit layer order… in a Collapse's Choose layer order
  * (`implementation-plans/fold-order-constraints.md`): when a Collapse lands
  * in more orders than anyone would page through, the Layer order dialog
  * chooses among them by constraints. This is its ask of the dialog, and what

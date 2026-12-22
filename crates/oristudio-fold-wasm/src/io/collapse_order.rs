@@ -1,4 +1,4 @@
-//! Add constraints… for a Collapse
+//! Edit layer order… for a Collapse
 //! (`implementation-plans/fold-order-constraints.md`): the Layer order
 //! dialog opened on a held Collapse's paper, so a Collapse with more orders
 //! than anyone would page through is chosen by constraints, and its Apply

@@ -216,7 +216,7 @@ export function FoldToolWindow({
   resolution?: FoldOrderResolution | null;
   acceptOrder?: () => void;
   orderReady?: boolean;
-  /** Add constraints… for a Collapse's orders reviewed (`useFoldCreaseCollapseConstraints`); null for every other review. */
+  /** Edit layer order… for a Collapse's orders reviewed (`useFoldCreaseCollapseConstraints`); null for every other review. */
   constrain?: FoldCollapseConstraints | null;
   inspection?: FoldOrderInspection;
   container: HTMLElement | null;

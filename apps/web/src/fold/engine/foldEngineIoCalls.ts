@@ -263,7 +263,7 @@ export interface FoldEngineIoCalls {
   /** Collapse: the `collapse` op one listed order per component of a held Collapse lands, as its step stores it. Nothing lands. */
   collapseOp(importHandle: number, choice: readonly number[]): FoldEngineOutcome<FoldCollapseStep>;
   /**
-   * Add constraints… (`implementation-plans/fold-order-constraints.md`):
+   * Edit layer order… (`implementation-plans/fold-order-constraints.md`):
    * open the Layer order dialog on the order `choice` picks of a held flat
    * Collapse, as Adjust order opens a state (`adjustOrderOpening`): the
    * paper collapsed, that order drawn over Edit's faces of its creases.
@@ -275,7 +275,7 @@ export interface FoldEngineIoCalls {
     choice: readonly number[]
   ): FoldEngineOutcome<FoldAdjustOrderOpening>;
   /**
-   * Add constraints…: the `collapse` op of the order the dialog's Apply
+   * Edit layer order…: the `collapse` op of the order the dialog's Apply
    * chose for that Collapse, opened on the order `choice` picks —
    * `relations` `[upper, lower, …]` over the faces of the opening whose
    * source has `digest` — as `collapseOp` answers one. Nothing lands.

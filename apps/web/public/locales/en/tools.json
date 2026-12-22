@@ -633,7 +633,6 @@
       "acceptUpdate": "Use orders and update step",
       "back": "Back",
       "choose": "Choose layer order",
-      "constrain": "Add constraints…",
       "constrainFailed": "That order could not be added as a step. Try again, or use the arrows.",
       "constrainUnavailable": "The Layer order dialog can’t open on this order. Use the arrows to choose it.",
       "count_one": "Order {{index}} of {{count}}",

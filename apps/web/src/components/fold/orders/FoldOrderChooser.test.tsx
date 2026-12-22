@@ -81,7 +81,7 @@ it('cannot accept a candidate while it is loading, and names incomplete searches
   );
 });
 
-describe('Add constraints…', () => {
+describe('Edit layer order…', () => {
   const constrain = (over: Partial<FoldCollapseConstraints> = {}): FoldCollapseConstraints => ({
     ready: true,
     busy: false,
@@ -97,7 +97,7 @@ describe('Add constraints…', () => {
     expect(button()).toBeNull();
     const c = constrain();
     act(() => root.render(<FoldOrderChooser {...props()} constrain={c} />));
-    expect(button()!.textContent).toBe('Add constraints…');
+    expect(button()!.textContent).toBe('Edit layer order…');
     expect(button()!.disabled).toBe(false);
     act(() => button()!.click());
     expect(c.open).toHaveBeenCalledOnce();

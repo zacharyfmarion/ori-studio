@@ -1,12 +1,12 @@
-# Fold: Add constraints to a Collapse's layer order
+# Fold: Edit a Collapse's layer order in the Layer order dialog
 
 ## Goal
 
 When a Collapse lands in several layer orders, the Fold tool window's
 **Choose layer order** view lets you page through them (‹ Order n of m ›),
 which is useless when there are thousands or millions, or when the search
-stopped short ("Search incomplete. More orders may exist."). Add **Add
-constraints…** to that view: it opens the Layer order dialog (the one Import
+stopped short ("Search incomplete. More orders may exist."). Add **Edit
+layer order…** to that view: it opens the Layer order dialog (the one Import
 CP, Adjust order and Edit use) on the order on screen, and its **Apply adds the
 Collapse in the order the dialog shows**, as Use this order adds the one on
 screen. Cancel goes back to the chooser with nothing changed.
@@ -43,9 +43,10 @@ does not — only the orders its search never reached as well.
    `FoldOrderChooser` draws the entry; the commit is `acceptOrder`'s with the
    op the dialog chose (`acceptCollapseOrder`). Apply-unchanged commits the
    order on screen, as Use this order would.
-5. **Words and analytics**: the button and its notes in every locale; the
-   dialog's `surface` gains `fold_collapse`; `fold order resolved` gains `via`
-   (`pager`/`dialog`).
+5. **Words and analytics**: the button says Adjust order's **Edit layer
+   order…**, the same string, as it opens the same dialog; its notes in
+   every locale; the dialog's `surface` gains `fold_collapse`; `fold order
+   resolved` gains `via` (`pager`/`dialog`).
 
 Not in this change: every other review (a fold's orders, Repeat's source
 orders), Import CP's chooser (it opens the dialog already), and a Collapse that
@@ -83,3 +84,5 @@ order. A refused open says so under the button and leaves the arrows.
       shows; a swivel's review has no button
 - [x] First version, built for every fold's review, taken back to Collapse
       only (its held pairs in the dialog removed with it)
+- [x] The button renamed from Add constraints… to Edit layer order…, Adjust
+      order's string (2026-12-21)

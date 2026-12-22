@@ -44,7 +44,7 @@
 //! - the Layer order dialog opens on a held Collapse as Adjust order opens
 //!   the state its order on screen lands, and an Apply of any order of it
 //!   comes back as the op the ‹ n of m › builds for that order, byte for
-//!   byte (Add constraints…, `implementation-plans/fold-order-constraints.md`);
+//!   byte (Edit layer order…, `implementation-plans/fold-order-constraints.md`);
 //! - a stored op whose order no longer reads, whose stretch the parent no
 //!   longer has, or whose new entry carries a key it does not know, is
 //!   refused.
@@ -257,7 +257,7 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
         Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
         Err(e) => panic!("{e}"),
     }
-    // Import CP's Layer order opening does not open on it: Add constraints…
+    // Import CP's Layer order opening does not open on it: Edit layer order…
     // opens it as Adjust order opens a state (`collapse_order`, below).
     match imports.layer_opening(import, &[]) {
         Ok(Outcome::Refused(r)) => assert_eq!(r.code(), "import_layer_unavailable"),
@@ -355,7 +355,7 @@ fn two_flaps() -> CollapseNamed {
     }))
 }
 
-/// Add constraints… on the book's two flaps: the dialog opens on the order
+/// Edit layer order… on the book's two flaps: the dialog opens on the order
 /// on screen exactly as Adjust order opens the state it lands, and an Apply
 /// of any order of the Collapse, from any order it opened on, comes back as
 /// the op the ‹ n of m › builds for that order.

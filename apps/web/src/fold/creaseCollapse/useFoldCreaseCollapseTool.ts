@@ -111,7 +111,7 @@ export interface FoldCreaseCollapseTool {
   resolution: FoldOrderResolution | null;
   /**
    * The order on screen as the engine names it — the held Collapse and one
-   * listed order per component — which Add constraints… opens the Layer
+   * listed order per component — which Edit layer order… opens the Layer
    * order dialog on (`useFoldCreaseCollapseConstraints`). Null while no
    * Collapse is held, and for one that lands in 3D, which has its one order.
    */

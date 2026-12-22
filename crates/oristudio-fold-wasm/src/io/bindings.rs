@@ -97,14 +97,14 @@
 //!   collapse_op(import: number, choice: Uint32Array):
 //!     Outcome<{ op: { kind: 'collapse'; creases: …; newCreases?: …;
 //!       newMarks?: …; heldAt?: [number, number]; orderJson: string } }>;
-//!   /** Add constraints…: the Layer order dialog's opening on the order
+//!   /** Edit layer order…: the Layer order dialog's opening on the order
 //!    *  `choice` picks of a held flat Collapse, as Adjust order's on a
 //!    *  state: its paper, that order drawn over Edit's faces of its creases.
 //!    *  Nothing is held. */
 //!   collapse_layer_opening(import: number, choice: Uint32Array):
 //!     Outcome<{ source: FoldSource; shown: FoldedPaperScene;
 //!       look: { side: 'front' | 'back'; turn_deg: number } }>;
-//!   /** Add constraints…: the `collapse` op of the order the dialog's Apply
+//!   /** Edit layer order…: the `collapse` op of the order the dialog's Apply
 //!    *  chose for that Collapse, as `collapse_op` answers one; nothing
 //!    *  lands. */
 //!   collapse_pick_layer_order(import: number, choice: Uint32Array,
@@ -364,7 +364,7 @@ impl FoldEngine {
         to_js_value(&op)
     }
 
-    /// Add constraints… (`implementation-plans/fold-order-constraints.md`):
+    /// Edit layer order… (`implementation-plans/fold-order-constraints.md`):
     /// open a held flat Collapse onto the Layer order dialog, as Adjust order
     /// opens a state — the fold the dialog analyses, the order `choice`
     /// picks drawn over its faces (the dialog opens on it) and how Fold shows
@@ -375,7 +375,7 @@ impl FoldEngine {
         to_js_value(&collapse_order::opening(&self.imports, import, &choice).map_err(thrown)?)
     }
 
-    /// Add constraints…: the `collapse` op that lands the order the Layer
+    /// Edit layer order…: the `collapse` op that lands the order the Layer
     /// order dialog's Apply chose for a held flat Collapse opened on the
     /// order `choice` picks — `relations` `[upper, lower, …]` over the faces
     /// of the opening whose source digest is `digest` — as [`Self::collapse_op`]

@@ -13,13 +13,13 @@ import { collapseLayerOrderAnswer, collapseLayerOrderRequest } from './creaseCol
 import type { FoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
 
 /**
- * Where a press of Add constraints… failed for the order on screen: the
+ * Where a press of Edit layer order… failed for the order on screen: the
  * dialog could not open on it (`open`), or the order its Apply chose could
  * not be added as the step (`apply`).
  */
 export type FoldCollapseConstrainFailure = 'open' | 'apply';
 
-/** Add constraints… while a Collapse's orders are reviewed: what its button shows, and its verbs. */
+/** Edit layer order… while a Collapse's orders are reviewed: what its button shows, and its verbs. */
 export interface FoldCollapseConstraints {
   /** The order on screen has landed, so the dialog can open on it; until then the button waits, disabled. */
   ready: boolean;
@@ -34,7 +34,7 @@ export interface FoldCollapseConstraints {
 }
 
 /**
- * Add constraints… (`implementation-plans/fold-order-constraints.md`): while
+ * Edit layer order… (`implementation-plans/fold-order-constraints.md`): while
  * a Collapse's orders are reviewed, open the Layer order dialog on the order
  * on screen (`creaseCollapseLayerOrder.ts`), and commit the order its Apply
  * chose as Use this order commits the order on screen (`accept`, given the

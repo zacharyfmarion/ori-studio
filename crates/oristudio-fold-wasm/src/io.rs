@@ -32,7 +32,7 @@
 //!   import is, so its ‹ n of m › is an import's; the `collapse` step stores
 //!   the stretches it changed and the order, and is derived from its parent
 //!   again on every replay (`implementation-plans/fold-collapse-existing-creases.md`).
-//! - **Add constraints…** ([`collapse_order`]): the Layer order dialog opened
+//! - **Edit layer order…** ([`collapse_order`]): the Layer order dialog opened
 //!   on a held Collapse's paper, the state the order on screen lands matched
 //!   as Adjust order matches one, nothing held; Apply comes back as the
 //!   Collapse's op for the order chosen, landed nowhere

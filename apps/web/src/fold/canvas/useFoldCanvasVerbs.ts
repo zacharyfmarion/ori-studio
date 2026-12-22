@@ -243,7 +243,7 @@ export interface FoldCanvasVerbs {
   acceptOrder?: () => boolean;
   /**
    * Commit `op` in place of a Collapse's order on screen: the Collapse's op
-   * for the order Add constraints… chose in the Layer order dialog, for the
+   * for the order Edit layer order… chose in the Layer order dialog, for the
    * step whose key was `stepKey` when the dialog opened
    * (`fold/creaseCollapse/useFoldCreaseCollapseConstraints`). Whether it
    * committed: not when Use this order could not, nor once the step on

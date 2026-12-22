@@ -1,5 +1,5 @@
 /**
- * Add constraints… as a Collapse's review takes it
+ * Edit layer order… as a Collapse's review takes it
  * (`implementation-plans/fold-order-constraints.md`): the dialog opens on the
  * held Collapse's order on screen, and its Apply commits the Collapse's op
  * the engine built from the relations chosen, as Use this order commits the
@@ -117,7 +117,7 @@ afterEach(() => {
   host.remove();
 });
 
-/** Press Add constraints… and let the dialog answer `outcome`. */
+/** Press Edit layer order… and let the dialog answer `outcome`. */
 async function press(
   outcome: LayerOrderDialogOutcome,
   fold = engine(),
@@ -134,7 +134,7 @@ async function press(
   return { fold, accept };
 }
 
-describe('Add constraints… on a Collapse', () => {
+describe('Edit layer order… on a Collapse', () => {
   it('opens the dialog on the order on screen and commits the op of the order its Apply chose', async () => {
     const relations = Uint32Array.from([1, 0]);
     const { fold, accept } = await press({

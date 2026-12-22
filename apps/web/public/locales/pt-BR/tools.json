@@ -659,7 +659,6 @@
       "acceptUpdate": "Usar ordens e atualizar etapa",
       "back": "Voltar",
       "choose": "Escolher ordem das camadas",
-      "constrain": "Adicionar restrições…",
       "constrainFailed": "Não foi possível adicionar essa ordem como passo. Tente novamente ou use as setas.",
       "constrainUnavailable": "A caixa de diálogo Ordem das camadas não pode abrir nesta ordem. Use as setas para escolhê-la.",
       "count_one": "Ordem {{index}} de {{count}}",

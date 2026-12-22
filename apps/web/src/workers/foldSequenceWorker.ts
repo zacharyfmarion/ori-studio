@@ -661,7 +661,7 @@ const api = {
     return call((calls) => calls.collapseOp(importHandle, choice));
   },
 
-  /** Add constraints…: the Layer order dialog's opening on an order of a held flat Collapse. Nothing is held. */
+  /** Edit layer order…: the Layer order dialog's opening on an order of a held flat Collapse. Nothing is held. */
   async collapseLayerOpening(
     importHandle: number,
     choice: readonly number[]
@@ -669,7 +669,7 @@ const api = {
     return call((calls) => calls.collapseLayerOpening(importHandle, choice));
   },
 
-  /** Add constraints…: the `collapse` op of the order the dialog's Apply chose. Nothing lands. */
+  /** Edit layer order…: the `collapse` op of the order the dialog's Apply chose. Nothing lands. */
   async collapsePickLayerOrder(
     importHandle: number,
     choice: readonly number[],
