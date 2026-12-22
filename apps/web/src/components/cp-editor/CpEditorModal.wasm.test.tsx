@@ -2,13 +2,12 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
-import { engines, square } from '../../cp-editor/privateCpEditor.testSupport';
+import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { allByRole, byRole, queryByRole } from '../../test/roleQueries';
 import { CpEditorMount } from './CpEditorMount';
 import {
   button,
-  canvas,
   editor,
   EditorOnScreen,
   editorWindow,
@@ -147,18 +146,10 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
   });
 
   it('is not held by a check that could not run, which is said', async () => {
-    show(
-      <>
-        <CpEditorMount />
-        <EditorOnScreen />
-      </>
-    );
-    const opened = open({ start: { kind: 'previous', document: STRAY } });
-    await until(() => expect(canvas()).not.toBeNull());
-    engines[0]!.instead.set('executeCommand', () =>
+    starting.instead.set('executeCommand', () =>
       Promise.reject({ code: 'refused', message: 'refused' })
     );
-    await checked();
+    const opened = await openOn(STRAY);
     expect(byRole(document, 'status', 'The foldability check couldn’t run')).toBeTruthy();
     expect(held()).toBe(false);
     await press('Add step');
@@ -261,5 +252,15 @@ describe.skipIf(!wasmAvailable)('Escape', () => {
     expect(opened.outcome).toBeNull();
     await key('Escape');
     expect(opened.outcome).toBe('cancelled');
+  });
+
+  it('leaves the focus in the window when the findings go', async () => {
+    await openOn(STRAY);
+    await press('Add step');
+    await key('Escape');
+    await put(DIAGONAL);
+    await checked();
+    expect(queryByRole(document, 'button', /Foldability/)).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-cp-editor-stage]'));
   });
 });
