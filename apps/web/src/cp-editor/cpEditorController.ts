@@ -2,9 +2,11 @@ import type { CpCheckSuppressionRule } from '../cp-workspace/diagnostics/checkSu
 import type { UserCamera } from '../cp-workspace/renderer/camera';
 import type {
   OristudioCpCommandPayload,
+  OristudioCpCommandPreview,
   OristudioCpCommandResult,
   OristudioCpGridMetadata,
 } from '../engine/oristudioCpTypes';
+import type { CpSelectionTransform } from '../lib/creasePatternClipboard';
 import type {
   OristudioCpViewportOptionKey,
   OristudioCpViewportOptions,
@@ -47,7 +49,21 @@ export interface CpEditorVerbs {
     patch: Partial<OristudioCpGridMetadata>,
     label?: string
   ) => Promise<boolean>;
+  /** What a command would do, which changes nothing. Null when there is no answer to show. */
+  readonly previewCommand: (
+    operationId: OristudioCpOperationId,
+    payload?: OristudioCpCommandPayload
+  ) => Promise<OristudioCpCommandPreview | null>;
+  /** A click on a crease: it alone, or with `additive` put in or taken out of what is selected. */
+  readonly toggleLine: (id: number, additive?: boolean) => void;
+  readonly togglePoint: (id: number, additive?: boolean) => void;
+  readonly toggleCircle: (id: number, additive?: boolean) => void;
+  /** Take a crease out. One that is not selected stays so. */
+  readonly unselectLine: (id: number) => void;
+  readonly setSelection: (selection: CpEditorState['selection']) => void;
   readonly clearSelection: () => void;
+  /** Move or scale what is selected. */
+  readonly transformSelection: (transform: CpSelectionTransform) => Promise<boolean>;
   readonly setViewOption: <K extends OristudioCpViewportOptionKey>(
     key: K,
     value: OristudioCpViewportOptions[K]
