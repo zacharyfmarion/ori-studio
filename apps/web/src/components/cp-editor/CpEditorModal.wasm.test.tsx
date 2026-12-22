@@ -1,0 +1,257 @@
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGateway';
+import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
+import { engines, square } from '../../cp-editor/privateCpEditor.testSupport';
+import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import { allByRole, byRole, queryByRole } from '../../test/roleQueries';
+import { CpEditorMount } from './CpEditorMount';
+import {
+  button,
+  canvas,
+  editor,
+  EditorOnScreen,
+  editorWindow,
+  key,
+  open,
+  press,
+  setUpWindow,
+  show,
+  STEP_CHECKS,
+  tearDownWindow,
+  until,
+} from './cpEditorWindow.testSupport';
+
+vi.mock('../../engines/cpTaskSession', async () => {
+  const { testTaskSession } = await import('../../cp-editor/privateCpEditor.testSupport');
+  return { createCpTaskSession: testTaskSession };
+});
+vi.mock('../../monitoring', () => ({ reportError: vi.fn() }));
+vi.mock('../../cp-workspace/renderer/reglRenderer', async () => ({
+  createReglRenderer: (await import('./cpEditorWindow.testSupport')).testRenderer,
+}));
+vi.mock('../../cp-workspace/renderer/webglSupport', async (original) => ({
+  ...(await original<typeof import('../../cp-workspace/renderer/webglSupport')>()),
+  cpWebglSupport: () => ({ supported: true }),
+}));
+
+/** Its one crease folds flat. */
+const DIAGONAL = square(['Red1', -200, -200, 200, 200]);
+/** A crease that ends inside the paper, which no flat fold has. */
+const STRAY = square(['Red1', -200, -200, 0, 0]);
+const TWO_SHEETS = 'A step shows one sheet of paper: delete the others';
+
+async function openOn(document: OristudioCpDocumentSnapshot, given: Partial<CpEditorRequest> = {}) {
+  show(
+    <>
+      <CpEditorMount />
+      <EditorOnScreen />
+    </>
+  );
+  const opened = open({ start: { kind: 'previous', document }, ...given });
+  await checked();
+  return opened;
+}
+const checked = () =>
+  until(() => {
+    const { examined, revision } = editor!.getState();
+    expect(examined?.check.revision).toBe(revision);
+  });
+const put = (document: OristudioCpDocumentSnapshot) =>
+  act(async () => void (await editor!.putPattern(document, 'Import')));
+
+const add = () => button('Add step');
+const held = () => add().getAttribute('aria-disabled') === 'true';
+/** What a screen reader says of the button after its name. */
+const description = () => {
+  const id = add().getAttribute('aria-describedby');
+  return id && document.getElementById(id)?.textContent;
+};
+const headline = () => button(/Foldability Error/);
+const listIsOpen = () => headline().getAttribute('aria-expanded') === 'true';
+const said = () => allByRole(document, 'alert').map((note) => note.textContent);
+
+/** A commit that answers when told to. */
+function waiting() {
+  let answer: (ending: CpEditorCommit) => void = () => undefined;
+  const commit = vi.fn(
+    () =>
+      new Promise<CpEditorCommit>((resolve) => {
+        answer = resolve;
+      })
+  );
+  return { commit, give: (ending: CpEditorCommit) => act(async () => answer(ending)) };
+}
+
+beforeEach(setUpWindow);
+afterEach(tearDownWindow);
+
+describe.skipIf(!wasmAvailable)('the commit button', () => {
+  it('lands a pattern with nothing wrong with it, and closes the window', async () => {
+    const opened = await openOn(DIAGONAL);
+    expect(held()).toBe(false);
+    expect(description()).toBeNull();
+    await press('Add step');
+    await until(() => expect(opened.outcome).toBe('committed'));
+    expect(editorWindow()).toBeNull();
+  });
+
+  it('is held by the findings, which name it, and still takes the press: it opens their list', async () => {
+    const opened = await openOn(STRAY);
+    expect(held()).toBe(true);
+    expect((add() as HTMLButtonElement).disabled).toBe(false);
+    expect(description()).toContain('1 Foldability Error');
+    act(() => add().focus());
+    await until(() =>
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+        'Fix the foldability errors to add this step'
+      )
+    );
+    expect(listIsOpen()).toBe(false);
+    await press('Add step');
+    expect(listIsOpen()).toBe(true);
+    expect(opened.outcome).toBeNull();
+  });
+
+  it("is held by the opener's condition, and says it", async () => {
+    await openOn(STRAY, {
+      gate: { checks: STEP_CHECKS, blockedReason: 'Fix', condition: () => TWO_SHEETS },
+    });
+    expect(held()).toBe(true);
+    expect(description()).toBe(TWO_SHEETS);
+    expect(said()).toEqual([]);
+    await press('Add step');
+    expect(said()).toEqual([TWO_SHEETS]);
+    expect(listIsOpen()).toBe(false);
+  });
+
+  it('keeps its last verdict until the next one is in', async () => {
+    await openOn(DIAGONAL);
+    await put(STRAY);
+    await checked();
+    await act(async () => void (await editor!.undo()));
+    const { examined, revision } = editor!.getState();
+    expect(examined!.check.revision).not.toBe(revision);
+    expect(held()).toBe(true);
+    await checked();
+    expect(held()).toBe(false);
+    expect(queryByRole(document, 'button', /Foldability/)).toBeNull();
+  });
+
+  it('is not held by a check that could not run, which is said', async () => {
+    show(
+      <>
+        <CpEditorMount />
+        <EditorOnScreen />
+      </>
+    );
+    const opened = open({ start: { kind: 'previous', document: STRAY } });
+    await until(() => expect(canvas()).not.toBeNull());
+    engines[0]!.instead.set('executeCommand', () =>
+      Promise.reject({ code: 'refused', message: 'refused' })
+    );
+    await checked();
+    expect(byRole(document, 'status', 'The foldability check couldn’t run')).toBeTruthy();
+    expect(held()).toBe(false);
+    await press('Add step');
+    await until(() => expect(opened.outcome).toBe('committed'));
+  });
+
+  it('is held while there is no pattern, and while the engine has stopped', async () => {
+    show(<CpEditorMount />);
+    open();
+    await until(() => expect(engines).toHaveLength(1));
+    await until(() => expect(description()).toMatch(/Import a pattern/));
+    expect(held()).toBe(true);
+    await press('Cancel');
+
+    await openOn(DIAGONAL);
+    expect(held()).toBe(false);
+    act(() => engines[1]!.crash());
+    await until(() => expect(description()).toBe('The editor has stopped working'));
+    expect(held()).toBe(true);
+    await press('Carry on');
+    await until(() => expect(held()).toBe(false));
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a commit under way', () => {
+  it('shows on the button, which keeps the focus', async () => {
+    const late = waiting();
+    const opened = await openOn(DIAGONAL, { commit: late.commit });
+    act(() => add().focus());
+    await press('Add step');
+    await until(() => expect(late.commit).toHaveBeenCalledOnce());
+    expect(add().getAttribute('aria-busy')).toBe('true');
+    expect(held()).toBe(true);
+    expect(add().querySelector('[data-spinner]')).not.toBeNull();
+    expect(document.activeElement).toBe(add());
+    await late.give({ status: 'unchanged' });
+    expect(opened.outcome).toBe('unchanged');
+  });
+
+  it.each([
+    ['Cancel', () => press('Cancel')],
+    ['the close button', () => press('Close Draw pattern')],
+    ['Escape', () => key('Escape')],
+  ])('is stopped by %s first, which closes the window the second time', async (_name, leave) => {
+    const late = waiting();
+    const opened = await openOn(DIAGONAL, { commit: late.commit });
+    await press('Add step');
+    await until(() => expect(late.commit).toHaveBeenCalledOnce());
+    await leave();
+    expect(add().getAttribute('aria-busy')).toBeNull();
+    await late.give({ status: 'committed' });
+    expect(editorWindow()).not.toBeNull();
+    expect(opened.outcome).toBeNull();
+    await leave();
+    expect(opened.outcome).toBe('cancelled');
+  });
+
+  it('that lands nothing says why, until the pattern is another', async () => {
+    const opened = await openOn(DIAGONAL, {
+      commit: async () => ({
+        status: 'refused',
+        title: 'This pattern doesn’t fold flat.',
+        detail: 'Its layers cross.',
+      }),
+    });
+    act(() => add().focus());
+    await press('Add step');
+    await until(() =>
+      expect(said()).toEqual(['This pattern doesn’t fold flat. Its layers cross.'])
+    );
+    expect(held()).toBe(false);
+    expect(document.activeElement).toBe(add());
+    expect(opened.outcome).toBeNull();
+    await put(square(['Blue2', -200, -200, 200, 200]));
+    expect(said()).toEqual([]);
+  });
+
+  it('ends with the window', async () => {
+    const signals: AbortSignal[] = [];
+    await openOn(DIAGONAL, {
+      commit: (_draft, signal) => {
+        signals.push(signal);
+        return new Promise(() => undefined);
+      },
+    });
+    await press('Add step');
+    await until(() => expect(signals).toHaveLength(1));
+    show(null);
+    expect(signals[0]!.aborted).toBe(true);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('Escape', () => {
+  it('closes the list of findings first, and leaves the focus on what opens it', async () => {
+    const opened = await openOn(STRAY);
+    await press('Add step');
+    await key('Escape');
+    expect(listIsOpen()).toBe(false);
+    expect(document.activeElement).toBe(headline());
+    expect(opened.outcome).toBeNull();
+    await key('Escape');
+    expect(opened.outcome).toBe('cancelled');
+  });
+});

@@ -11,6 +11,7 @@ import type { CpSheetIndex } from '../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
 import i18n from '../i18n';
+import { createCpEditorCommit, type CpEditorCommitting } from './cpEditorCommit';
 import type { CpEditorStart, PrivateCpEditor } from './privateCpEditor';
 
 /** The pattern as it is drawn, handed to the opener to land. */
@@ -81,6 +82,7 @@ export interface CpEditorOpening {
   readonly id: number;
   readonly request: CpEditorRequest;
   readonly editor: PrivateCpEditor;
+  readonly committing: CpEditorCommitting;
 }
 
 type MakeEditor = (start: CpEditorStart) => PrivateCpEditor;
@@ -119,7 +121,8 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
   const outcome = new Promise<CpEditorOutcome>((resolve) => {
     settle = resolve;
   });
-  useOpening.setState({ opening: { id, request, editor } });
+  const committing = createCpEditorCommit(editor, request, (how) => closeCpEditor(id, how));
+  useOpening.setState({ opening: { id, request, editor, committing } });
   editor.subscribe(() => {
     if (editor.getState().engine !== 'unavailable') return;
     if (closeCpEditor(id, 'unavailable')) sayUnavailable();
@@ -132,6 +135,7 @@ export function closeCpEditor(id: number, outcome: CpEditorOutcome): boolean {
   const { opening } = useOpening.getState();
   if (opening?.id !== id) return false;
   useOpening.setState({ opening: null });
+  opening.committing.stop();
   void opening.editor.close();
   settle?.(outcome);
   settle = null;

@@ -123,11 +123,17 @@
   "cpEditor": {
     "canvas": "Patron de plis. Faites glisser pour déplacer, faites défiler ou pincez pour zoomer.",
     "carryOn": "Continuer",
+    "empty": "Importez d’abord un patron ou partez d’un carré vierge",
+    "failed": "Impossible d’enregistrer ce patron de plis.",
+    "failedDetail": "Rien n’a changé. Réessayez.",
     "lost": "L’éditeur a cessé de fonctionner. Votre patron de plis est toujours là et rien n’est perdu.",
     "lostEmpty": "L’éditeur s’est arrêté avant de pouvoir ouvrir un patron de plis.",
     "opening": "Ouverture du patron de plis…",
     "startFailed": "Impossible d’ouvrir ce patron de plis.",
-    "tryAgain": "Réessayer"
+    "stopped": "L’éditeur a cessé de fonctionner",
+    "tryAgain": "Réessayer",
+    "unchecked": "La vérification de pliabilité n’a pas pu s’exécuter",
+    "unread": "Impossible de lire ce patron de plis."
   },
   "diagram": {
     "deleteStepConfirm": "Supprimer",

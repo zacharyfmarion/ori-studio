@@ -1,11 +1,13 @@
-import { act, StrictMode, type ReactNode } from 'react';
+import { act, StrictMode, useEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi } from 'vitest';
 import {
   openCpEditor,
+  useCpEditorOpening,
   type CpEditorOutcome,
   type CpEditorRequest,
 } from '../../cp-editor/cpEditorGateway';
+import type { PrivateCpEditor } from '../../cp-editor/privateCpEditor';
 import { resetTestEngines } from '../../cp-editor/privateCpEditor.testSupport';
 import type { CpGatePolicy } from '../../cp-workspace/diagnostics/checkGate';
 import { byRole, queryByRole } from '../../test/roleQueries';
@@ -45,6 +47,16 @@ export function request(given: Partial<CpEditorRequest> = {}): CpEditorRequest {
     returnFocus: () => null,
     ...given,
   };
+}
+
+/** The editor on screen, for a change nothing in the window makes yet. */
+export let editor: PrivateCpEditor | null = null;
+export function EditorOnScreen() {
+  const opening = useCpEditorOpening();
+  useEffect(() => {
+    editor = opening?.editor ?? null;
+  }, [opening]);
+  return null;
 }
 
 let root: Root | null = null;

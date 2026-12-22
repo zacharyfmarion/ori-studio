@@ -119,11 +119,17 @@
   "cpEditor": {
     "canvas": "折痕图。拖动以平移，滚动或双指捏合以缩放。",
     "carryOn": "继续",
+    "empty": "请先导入折痕图，或从空白正方形开始",
+    "failed": "无法保存此折痕图。",
+    "failedDetail": "没有任何更改。请重试。",
     "lost": "编辑器停止工作了。你的折痕图仍在这里，没有丢失任何内容。",
     "lostEmpty": "编辑器在打开折痕图之前就停止了。",
     "opening": "正在打开折痕图…",
     "startFailed": "无法打开此折痕图。",
-    "tryAgain": "重试"
+    "stopped": "编辑器停止工作了",
+    "tryAgain": "重试",
+    "unchecked": "无法运行可折叠性检查",
+    "unread": "无法读取此折痕图。"
   },
   "diagram": {
     "deleteStepConfirm": "删除",

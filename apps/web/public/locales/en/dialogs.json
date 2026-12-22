@@ -121,11 +121,17 @@
   "cpEditor": {
     "canvas": "Crease pattern. Drag to pan, scroll or pinch to zoom.",
     "carryOn": "Carry on",
+    "empty": "Import a pattern or start with a blank square first",
+    "failed": "This crease pattern couldn’t be saved.",
+    "failedDetail": "Nothing has changed. Try again.",
     "lost": "The editor stopped working. Your crease pattern is still here, and nothing is lost.",
     "lostEmpty": "The editor stopped before it could open a crease pattern.",
     "opening": "Opening the crease pattern…",
     "startFailed": "This crease pattern couldn’t be opened.",
-    "tryAgain": "Try again"
+    "stopped": "The editor has stopped working",
+    "tryAgain": "Try again",
+    "unchecked": "The foldability check couldn’t run",
+    "unread": "This crease pattern couldn’t be read."
   },
   "diagram": {
     "deleteStepConfirm": "Delete",

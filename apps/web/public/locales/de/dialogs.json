@@ -121,11 +121,17 @@
   "cpEditor": {
     "canvas": "Faltmuster. Ziehen zum Verschieben, scrollen oder mit zwei Fingern zoomen.",
     "carryOn": "Weitermachen",
+    "empty": "Importiere zuerst ein Muster oder beginne mit einem leeren Quadrat",
+    "failed": "Dieses Faltmuster konnte nicht gespeichert werden.",
+    "failedDetail": "Es hat sich nichts geändert. Versuche es erneut.",
     "lost": "Der Editor funktioniert nicht mehr. Dein Faltmuster ist noch da, und nichts ist verloren.",
     "lostEmpty": "Der Editor hat angehalten, bevor er ein Faltmuster öffnen konnte.",
     "opening": "Faltmuster wird geöffnet …",
     "startFailed": "Dieses Faltmuster konnte nicht geöffnet werden.",
-    "tryAgain": "Erneut versuchen"
+    "stopped": "Der Editor funktioniert nicht mehr",
+    "tryAgain": "Erneut versuchen",
+    "unchecked": "Die Faltbarkeitsprüfung konnte nicht ausgeführt werden",
+    "unread": "Dieses Faltmuster konnte nicht gelesen werden."
   },
   "diagram": {
     "deleteStepConfirm": "Löschen",
