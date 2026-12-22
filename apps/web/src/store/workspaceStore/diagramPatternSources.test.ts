@@ -5,11 +5,12 @@ import {
   resetCanvasSessionEndersForTests,
 } from '../../cp-workspace/canvasObjects/canvasSessions';
 import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
+import { CaptureEngineLostError } from '../../diagram/capture/engineLoss';
 import { editPatternDocument, editPatternOpen } from '../../diagram/capture/useEditPattern';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
 import { useWorkspaceStore } from '../workspaceStore';
-import { editLinkContextNow, watchEditPattern } from './diagramPatternSources';
+import { editLinkContextNow, editPattern, watchEditPattern } from './diagramPatternSources';
 
 const engines = vi.hoisted(() => ({ listeners: new Set<(loss: { engine: string }) => void>() }));
 vi.mock('../../engines/engineHost', async (importOriginal) => ({
@@ -51,6 +52,45 @@ describe('watching Edit’s pattern', () => {
     endOpenCanvasSessions('history');
     lose('oristudio-cp');
     expect(heard).toHaveLength(3);
+  });
+});
+
+describe('work on Edit’s pattern', () => {
+  // A call on a dead worker never settles, so nothing else would end what waits on one.
+  const dead = new Promise<never>(() => {});
+  const pattern = () => {
+    useWorkspaceStore.setState({ oristudioCpDocument: EDIT });
+    return editPattern({ get: useWorkspaceStore.getState, set: useWorkspaceStore.setState })!;
+  };
+  const ended = (work: Promise<unknown>) => {
+    const end = vi.fn();
+    work.then(end, end);
+    return end;
+  };
+
+  it('gives up a call when its engine is lost, and only then', async () => {
+    const end = ended(pattern().whileAlive(dead));
+    lose('oristudio-bp');
+    await Promise.resolve();
+    expect(end).not.toHaveBeenCalled();
+    lose('oristudio-cp');
+    await vi.waitFor(() => expect(end).toHaveBeenCalledWith(expect.any(CaptureEngineLostError)));
+  });
+
+  it('gives up a fold when its engine is lost, and only then', async () => {
+    let running: number | undefined;
+    const end = ended(
+      pattern().runFold('diagram-capture', (_runtime, _stop, _controls, runId) => {
+        running = runId;
+        return dead;
+      })
+    );
+    expect(state().oristudioCpFoldRuns[running!]).toMatchObject({ kind: 'diagram-capture' });
+    lose('oristudio-bp');
+    await Promise.resolve();
+    expect(end).not.toHaveBeenCalled();
+    lose('oristudio-cp');
+    await vi.waitFor(() => expect(end).toHaveBeenCalledWith(expect.any(CaptureEngineLostError)));
   });
 });
 
