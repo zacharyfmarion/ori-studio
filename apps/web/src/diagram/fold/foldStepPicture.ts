@@ -32,7 +32,12 @@ import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene'
 
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { creasePatternPaperScene } from '../../fold/canvas/foldPaneScenes';
-import { flatSceneOf, type FoldScene, type FoldStateScene } from '../../fold/engine/foldEngineWire';
+import {
+  flatSceneOf,
+  type FoldScene,
+  type FoldSceneCrease,
+  type FoldStateScene,
+} from '../../fold/engine/foldEngineWire';
 import { foldStatePatternThumbnail } from '../../fold/sequence/foldStateFrame';
 import { ORIEDITA_PAPER_SIZE } from '../../lib/creasePatternViewport';
 import { turnClockwise, type Point } from '../../lib/geometry';
@@ -148,6 +153,12 @@ export interface FoldStepOwnState {
    * absent.
    */
   since?: number;
+  /**
+   * The creases its crease pattern draws, where the engine's dates do not say
+   * which are the step's own: a collapse's (`collapseCreases`). The scene's
+   * when absent.
+   */
+  creases?: FoldSceneCrease[];
 }
 
 export interface FoldStepPictureInput {
@@ -219,7 +230,9 @@ function creasePatternPicture(
     const turned = turn({ x: across * (placed.x - middle.x), y: placed.y - middle.y });
     return [turned.x * CAPTURE_PX_PER_UNIT, turned.y * CAPTURE_PX_PER_UNIT];
   };
-  const scene = creasePatternPaperScene(own.scene, {
+  const { creases = own.scene.creases } = own;
+  const pattern = { creases, crease_marks: own.scene.crease_marks };
+  const scene = creasePatternPaperScene(pattern, {
     // Before the step its creases are its instruction; after it, folds like any.
     display: { stepCreases: moment === 'before', precreases: true },
     sheet: own.sheet,
