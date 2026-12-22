@@ -7,10 +7,10 @@ import {
   restoreOristudioCpDocumentInPlace,
   restoreOristudioCpGeometryInPlace,
 } from './oristudioCpRuntime';
+import { MAX_CP_HISTORY } from '../../cp-editor/cpCommandRules';
 import type { OristudioCpHistoryDocument, OristudioCpHistoryEntry } from './types';
 
-/** Cap on the CP undo stack (matches historySlice's MAX_HISTORY). */
-export const MAX_CP_HISTORY = 100;
+export { MAX_CP_HISTORY };
 
 /**
  * The CP undo stack with `entry` on top, at most {@link MAX_CP_HISTORY} deep.
