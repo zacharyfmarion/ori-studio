@@ -519,4 +519,38 @@ describe('the creases a step folds, as the state before it shows them', () => {
   it('leaves out a crease that was folded the same way already', () => {
     expect(stepFoldedCreases(diagonalHalfScene(), diagonalHalfScene())).toEqual([]);
   });
+
+  it('leaves out a crease folded the same way already in pieces, as a precrease that met it cut it', () => {
+    const parent = diagonalHalfScene();
+    const diagonal = parent.creases[4]!;
+    const met = { x: 0.3, y: 0.3 };
+    parent.creases.splice(4, 1, { ...diagonal, to: met }, { ...diagonal, id: 5, from: met });
+    expect(stepFoldedCreases(parent, diagonalHalfScene())).toEqual([]);
+    // One of the pieces folded the other way: that much of it is this step's.
+    parent.creases[4] = { ...diagonal, to: met, letter: 'mountain' };
+    const [turned, ...others] = stepFoldedCreases(parent, diagonalHalfScene());
+    expect(others).toEqual([]);
+    close(turned!.from, 0, 0);
+    close(turned!.to, 0.3, 0.3);
+  });
+
+  it('draws a crease folded before along part of it only where the step folds it', () => {
+    // On the layer on top, which the diagonal carries from (0, 0.5)–(0.5, 1) to (0.5, 0)–(1, 0.5).
+    const child = diagonalHalfScene();
+    const whole = {
+      id: 5,
+      kind: 'fold' as const,
+      letter: 'valley' as const,
+      made_at: 2,
+      vertices: [0, 0] as [number, number],
+      from: { x: 0, y: 0.5 },
+      to: { x: 0.5, y: 1 },
+    };
+    const parent = diagonalHalfScene();
+    parent.creases.push({ ...whole, to: { x: 0.2, y: 0.7 } });
+    const spans = stepFoldedCreases(parent, { ...child, creases: [...child.creases, whole] });
+    expect(spans).toHaveLength(1);
+    close(spans[0]!.from, 0.7, 0.2);
+    close(spans[0]!.to, 1, 0.5);
+  });
 });

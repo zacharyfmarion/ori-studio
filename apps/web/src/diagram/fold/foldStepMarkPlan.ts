@@ -80,8 +80,10 @@ import type { FoldOp, FoldRef, SheetPoint } from '../../fold/document/foldSequen
 import type {
   FoldActionGeometry,
   FoldGrip,
+  FoldLetter,
   FoldLineSpan,
   FoldScene,
+  FoldSceneCrease,
 } from '../../fold/engine/foldEngineWire';
 import {
   foldStateFrame,
@@ -90,7 +92,7 @@ import {
   type FoldStateFrame,
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
-import { entirelyPrecreased } from './foldCreaseCoverage';
+import { entirelyPrecreased, uncoveredStretches } from './foldCreaseCoverage';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
@@ -141,6 +143,9 @@ const unit = (v: Point): Point | null => {
   return length > EPSILON ? { x: v.x / length, y: v.y / length } : null;
 };
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+/** The point `t` of the way from `a` to `b`: each end exactly, at 0 and 1. */
+const between = (a: Point, b: Point, t: number): Point =>
+  t === 1 ? b : { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 const along = (from: Point, direction: Point, by: number): Point => ({
   x: from.x + direction.x * by,
   y: from.y + direction.y * by,
@@ -676,6 +681,19 @@ function landedCover(child: FoldScene, sheet: SheetPoint, image: Point): number 
 export type TurnedCreases = 'drawn' | 'left-out';
 
 /**
+ * How far off, in sheet units, a fold may lie from one of the state before
+ * and still be it: less than a line is wide. An imported pattern can draw a
+ * crease up to 6e-4 from where the steps before it folded it; the nearest
+ * fold that is another one lies 4.6e-3 away, over the files this was
+ * measured on (`implementation-plans/diagram-collapse-unchanged-creases.md`).
+ */
+const SAME_FOLD = 1e-3;
+
+/** A crease folded in its state, by its letter. */
+const isFolded = (crease: FoldSceneCrease): crease is FoldSceneCrease & { letter: FoldLetter } =>
+  crease.kind === 'fold' && crease.letter !== null;
+
+/**
  * Every crease a step folds, as the state it folds from shows it: each crease
  * folded in the state it lands that was not folded — flat, or not there — in
  * the state before, where that state puts it, in the letter the viewer sees
@@ -683,7 +701,10 @@ export type TurnedCreases = 'drawn' | 'left-out';
  * the viewer sees it: a stretch a layer covers is not drawn. Read off the
  * two states' scenes, so a fold along creases precreased before — a rabbit
  * ear's bisectors, often — is drawn whole, not only along the crease it
- * made. A crease folded before the other way is `turned`'s.
+ * made. Compared by the stretch, not the crease: the two states can cut one
+ * fold into different pieces, as where a precrease that met it is dropped,
+ * and a crease can be new for part of its length. One folded before the
+ * other way is `turned`'s.
  */
 export function stepFoldedCreases(
   parent: FoldScene,
@@ -691,30 +712,36 @@ export function stepFoldedCreases(
   turned: TurnedCreases = 'drawn'
 ): FoldLineSpan[] {
   const state = boxedState(parent);
-  const folded = parent.creases.filter(
-    (crease) => crease.kind === 'fold' && crease.letter !== null
-  );
+  const folded = parent.creases.filter(isFolded);
   const spans: FoldLineSpan[] = [];
   for (const crease of child.creases) {
-    if (crease.kind !== 'fold' || crease.letter === null) continue;
-    const [from, to] = [crease.from, crease.to];
-    const before = folded.filter((each) => covers(each.from, each.to, from, to));
+    if (!isFolded(crease)) continue;
     // Folded before, the same way: not this step's.
-    if (before.some((each) => each.letter === crease.letter)) continue;
-    if (turned === 'left-out' && before.length > 0) continue;
-    const middle: SheetPoint = [(from.x + to.x) / 2, (from.y + to.y) / 2];
-    const face = boxedFaceOf(state, middle);
-    const transform = face < 0 ? undefined : parent.face_transforms[face];
-    if (!transform) continue;
-    const seen = parent.faces[face]!.front_up
-      ? crease.letter
-      : crease.letter === 'valley'
-        ? 'mountain'
-        : 'valley';
-    const [a, b] = [applyIsometry(transform, from), applyIsometry(transform, to)];
-    const at = (t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-    for (const [t0, t1, shown] of seenStretches(state, from, to, a, b)) {
-      if (shown) spans.push({ from: at(t0), to: at(t1), direction: seen, hidden: false });
+    const before = folded.filter(({ letter }) => letter === crease.letter || turned === 'left-out');
+    for (const [start, end] of uncoveredStretches(crease, before, SAME_FOLD)) {
+      const [from, to] = [
+        between(crease.from, crease.to, start),
+        between(crease.from, crease.to, end),
+      ];
+      const middle: SheetPoint = [(from.x + to.x) / 2, (from.y + to.y) / 2];
+      const face = boxedFaceOf(state, middle);
+      const transform = face < 0 ? undefined : parent.face_transforms[face];
+      if (!transform) continue;
+      const seen = parent.faces[face]!.front_up
+        ? crease.letter
+        : crease.letter === 'valley'
+          ? 'mountain'
+          : 'valley';
+      const [a, b] = [applyIsometry(transform, from), applyIsometry(transform, to)];
+      for (const [t0, t1, shown] of seenStretches(state, from, to, a, b)) {
+        if (shown)
+          spans.push({
+            from: between(a, b, t0),
+            to: between(a, b, t1),
+            direction: seen,
+            hidden: false,
+          });
+      }
     }
   }
   return joinedSpans(spans);
