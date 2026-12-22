@@ -961,7 +961,7 @@
       "foldArrowHook": "갈고리",
       "foldArrowHookTooShort": "양 끝이 너무 가까워 그 사이에 갈고리를 그릴 수 없습니다.",
       "foldArrowShape": "모양",
-      "foldArrowShapeHelp": "‘갈고리’는 골접기 화살표를 꼬리 뒤에서 고리 모양으로 돌리고, 산접기 화살표를 종이 가장자리 둘레로 돌립니다. ‘호 뒤집기’로 갈고리를 반대쪽으로 옮깁니다.",
+      "foldArrowShapeHelp": "‘갈고리’는 골접기 화살표와 접었다 펴기 화살표를 꼬리 뒤에서 고리 모양으로 돌리고, 산접기 화살표를 종이 가장자리 둘레로 돌립니다. ‘호 뒤집기’로 갈고리를 반대쪽으로 옮깁니다.",
       "frameFromArea": "단계 {{number}}의 영역에서",
       "frameFromGone": "다이어그램에 더 이상 없는 영역에서",
       "frameNoteGone": "‘확대됨’을 껐다 켜면 이 틀을 다시 놓습니다.",

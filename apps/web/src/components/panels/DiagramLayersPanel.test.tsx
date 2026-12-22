@@ -796,13 +796,20 @@ describe('DiagramLayersPanel', () => {
     expect(shape('Fishtail')).toBeUndefined();
   });
 
-  it('hooks a valley or mountain fold arrow with Shape, to the side it bulged, and makes it an arc again — each choice one undo step', () => {
+  it('hooks a valley, mountain or fold-and-unfold arrow with Shape, to the side it bulged, and makes it an arc again — each choice one undo step', () => {
     const stepId = annotatedStep();
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
         ...list,
         { id: 'm-1', kind: 'mountain-arrow', from: [0.2, 0.6], to: [0.6, 0.6], bend: -0.2 },
-        { id: 'u-1', kind: 'fold-unfold-arrow', from: [0.1, 0.9], to: [0.5, 0.9] },
+        {
+          id: 'u-1',
+          kind: 'fold-unfold-arrow',
+          from: [0.1, 0.9],
+          to: [0.5, 0.9],
+          bend: -0.15,
+          fromTail: true,
+        },
       ]);
       state().openDiagramStep(stepId, 'annotate');
     });
@@ -862,9 +869,46 @@ describe('DiagramLayersPanel', () => {
     act(() => shape('Hook')!.click());
     expect('hook' in arrow('a-1')).toBe(false);
     expect(state().diagramHistory.past).toHaveLength(before);
-    // A fold-and-unfold arrow keeps its arc: no such choice.
+    // A fold-and-unfold arrow's, which the row's help names: hooked to the right of its travel, where it bulged, its
+    // stroke still starting at its tail.
     act(() => row('Fold and Unfold Arrow').click());
-    expect(shapes()).toBeNull();
+    expect(shape('Arc')!.getAttribute('aria-pressed')).toBe('true');
+    const help = shapes()!
+      .closest('[data-field-value]')!
+      .parentElement!.querySelector('[data-field-help]');
+    expect(help!.getAttribute('aria-label')).toContain('fold-and-unfold arrow');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const unfoldPast = state().diagramHistory.past.length;
+    act(() => shape('Hook')!.click());
+    expect(arrow('u-1')).toMatchObject({ hook: true, bend: -0.15, fromTail: true });
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('true');
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change fold arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'fold_unfold_arrow',
+      'shape',
+      'hook'
+    );
+    // Pressed to what it already is, Hook changes nothing and counts nothing.
+    act(() => shape('Hook')!.click());
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 1);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(1);
+    // An arc again, bulging the side it did.
+    act(() => shape('Arc')!.click());
+    expect('hook' in arrow('u-1')).toBe(false);
+    expect(arrow('u-1')).toMatchObject({ bend: -0.15, fromTail: true });
+    expect(shape('Arc')!.getAttribute('aria-pressed')).toBe('true');
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 2);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change fold arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'fold_unfold_arrow',
+      'shape',
+      'arc'
+    );
+    // Pressed to what it already is, Arc changes nothing and counts nothing.
+    act(() => shape('Arc')!.click());
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 2);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(2);
   });
 
   describe('equal divisions (Revision 2)', () => {
