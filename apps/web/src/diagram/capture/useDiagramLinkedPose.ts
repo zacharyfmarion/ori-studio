@@ -31,11 +31,12 @@ import {
   clampSpreadAmount,
   clampSpreadAxis,
   clampSpreadSkew,
-  isEditLink,
+  ownsPattern,
   showAsOf,
   spreadFailedOf,
   stepById,
   type DiagramCpRender,
+  type DiagramCpSource,
   type DiagramShowAs,
   type DiagramStep,
 } from '../document/diagramDocument';
@@ -106,7 +107,7 @@ export interface DiagramLinkedPose {
    * and null before; null for any other render.
    */
   layerOrder: { count: string } | null;
-  /** The toolbar's Edit order… (H8): the Layer order dialog on the fold Pose holds; null for a step not folded. */
+  /** The toolbar's Edit order… (H8): the Layer order dialog on the fold Pose holds; null for a step not folded, or that owns its pattern. */
   layerOrderEdit: DiagramStepLayerOrderEntry | null;
   /**
    * Open the Layer order dialog on the fold Pose holds, and commit an Apply
@@ -210,27 +211,35 @@ export interface DiagramLinkedPose {
 
 const NO_STEPS: readonly DiagramStep[] = [];
 
+/** Whether Pose has verbs for a source: Edit's pattern shown any way, or the step's own shown flat. */
+function isPosable(source: DiagramStep['source']): source is DiagramCpSource {
+  if (source?.kind !== 'cp') return false;
+  const { mode } = source.render;
+  return !ownsPattern(source) || (mode !== 'folded-3d' && mode !== 'simulated');
+}
+
 /** Turn Model on or off (`diagramPoseTurnModel`): view state, never history. */
 const setDiagramPoseTurnModel = (on: boolean) =>
   useWorkspaceStore.getState().setDiagramPoseTurnModel(on);
 
 /**
- * Pose for a step linked to the crease pattern, while its detail is open
- * (`poseController.ts`): its verbs, its live 3D fold, and a flat fold's spread
- * with the preview a drag of one of its sliders shows (Phase 13). One controller per
- * open step, let go when the step changes or the detail closes; it hears an
- * undo or redo, the crease pattern being replaced and the engine being lost.
- * Null for a step that is not linked to Edit's pattern. What it returns is also published for
- * the Step pane (`openLinkedPose.ts`), so the pane's verbs are this
- * controller's.
+ * Pose for a step that shows a crease pattern, Edit's or its own, while its
+ * detail is open (`poseController.ts`): its verbs, its live 3D fold, and a flat
+ * fold's spread with the preview a drag of one of its sliders shows (Phase 13).
+ * One controller per open step, let go when the step changes or the detail
+ * closes; it hears an undo or redo, Edit's crease pattern being replaced and
+ * its engine being lost. Null for a step it has no verbs for ({@link isPosable}).
+ * What it returns is also published for the Step pane (`openLinkedPose.ts`),
+ * so the pane's verbs are this controller's.
  */
 export function useDiagramLinkedPose(
   step: DiagramStep | null,
   { live = true }: { live?: boolean } = {}
 ): DiagramLinkedPose | null {
   const { t } = useTranslation();
-  const source = step && !step.unknown && isEditLink(step.source) ? step.source : null;
+  const source = step && !step.unknown && isPosable(step.source) ? step.source : null;
   const stepId = source ? step!.id : null;
+  const ownPattern = ownsPattern(source);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const turnModelOn = useWorkspaceStore((state) => state.diagramPoseTurnModel);
   const busy = useWorkspaceStore(
@@ -408,6 +417,7 @@ export function useDiagramLinkedPose(
             mirrorAxes,
             liveView: liveView !== null,
             turnModel: turnModelOn,
+            ownPattern,
             constrained,
             place,
             record,
@@ -424,6 +434,7 @@ export function useDiagramLinkedPose(
       mirrorAxes,
       liveView,
       turnModelOn,
+      ownPattern,
       constrained,
       place,
       record,
@@ -463,13 +474,13 @@ export function useDiagramLinkedPose(
   );
   const layerOrderEdit = useMemo(
     () =>
-      render
+      render && !ownPattern
         ? buildDiagramPoseLayerOrderEntry(
             { render, record, readOnly, busy, seeThrough },
             { t, open: () => void editLayerOrder() }
           )
         : null,
-    [render, record, readOnly, busy, seeThrough, t, editLayerOrder]
+    [render, ownPattern, record, readOnly, busy, seeThrough, t, editLayerOrder]
   );
 
   // A drag of a spread's slider, previewed: shown only while the step links to the creases it was drawn from.
