@@ -1,4 +1,4 @@
-import { act, createRef } from 'react';
+import { act, createRef, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
@@ -335,6 +335,17 @@ describe('the radius the canvas snaps with', () => {
     mountAt(2);
     expect(reported).toHaveLength(2);
     expect(reported[1]).toBeCloseTo(reported[0] / 2);
+  });
+});
+
+describe('the view the canvas says it has', () => {
+  it('is taken back when it goes, and said again when React runs its effects twice', () => {
+    const said: unknown[] = [];
+    const canvas = <CreasePatternWebglCanvas {...props()} onViewChange={(v) => said.push(v)} />;
+    act(() => root?.render(<StrictMode>{canvas}</StrictMode>));
+    expect(said.at(-1)).toMatchObject({ model: { origin: [100, 100] } });
+    act(() => root?.render(null));
+    expect(said.at(-1)).toBeNull();
   });
 });
 

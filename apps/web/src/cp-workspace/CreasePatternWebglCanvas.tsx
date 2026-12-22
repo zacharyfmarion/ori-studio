@@ -781,8 +781,11 @@ export interface CreasePatternWebglCanvasProps {
   onZoomPercentChange: (percent: number) => void;
   /** Current view rotation in radians, so the toolbar can show and clear it. */
   onRotationChange: (radians: number) => void;
-  /** Report the camera's model→CSS and user→CSS affines so DOM overlays can position to them. */
-  onViewChange: (views: CpOverlayViews) => void;
+  /**
+   * Report the camera's model→CSS and user→CSS affines so DOM overlays can
+   * position to them, and null as the canvas goes.
+   */
+  onViewChange: (views: CpOverlayViews | null) => void;
   /**
    * The camera the document was saved at, adopted once per {@link framingKey}
    * in place of the auto-fit. Null (or absent) fits to content as before.
@@ -1828,6 +1831,15 @@ export function CreasePatternWebglCanvas({
   const contradictionFaceFills = useMemo(
     () => cpContradictionFaceFills(foldedFigures),
     [foldedFigures]
+  );
+
+  // Not in the renderer's own cleanup: a lost context keeps the view it had.
+  useEffect(
+    () => () => {
+      lastReportedViewRef.current = null;
+      liveRef.current.onViewChange(null);
+    },
+    []
   );
 
   // Renderer lifecycle + render loop. Re-runs only when the GL context is lost
