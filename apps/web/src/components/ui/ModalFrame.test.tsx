@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleDialogShortcutKeyDown, runModalHistory } from '../../keyboard/dialogShortcuts';
+import { modalShortcuts } from '../../test/modalShortcuts';
 import { byRole, queryByRole } from '../../test/roleQueries';
 import { MODAL_FULL_SCREEN_QUERY, ModalFrame, type ModalFrameProps } from './ModalFrame';
 import { useFloatingLayer } from './modalLayer';
@@ -197,7 +198,7 @@ describe('a modal frame', () => {
   });
 
   it('gives Edit’s keys to its shortcuts while it is open, however often it renders', () => {
-    const shortcuts = { cpAction: vi.fn(), viewport: () => true };
+    const shortcuts = modalShortcuts({ cpAction: vi.fn(), subscribe: vi.fn(() => () => {}) });
     const send = (target: Element, key: string) => {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       Object.defineProperty(event, 'target', { value: target });
@@ -206,6 +207,7 @@ describe('a modal frame', () => {
     const actions = <button type="button">Add step</button>;
     render({ shortcuts, actions });
     render({ shortcuts, actions });
+    expect(shortcuts.subscribe).toHaveBeenCalledOnce();
     expect(send(byRole(dialog(), 'button', 'Inside'), ' ')).toBe(true);
     expect(shortcuts.cpAction).toHaveBeenCalledOnce();
     // Its bar's and its foot's own buttons keep Space.

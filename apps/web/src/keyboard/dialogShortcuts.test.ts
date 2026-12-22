@@ -9,6 +9,7 @@ import {
   type ModalHistory,
   type ModalShortcuts,
 } from './dialogShortcuts';
+import { modalShortcuts } from '../test/modalShortcuts';
 import { installFocusOriginTracker } from './focusOrigin';
 
 const cleanups: Array<() => void> = [];
@@ -253,7 +254,7 @@ describe('a dialog that answers Edit’s keys', () => {
     const dialog = openDialog();
     const cpAction = vi.fn();
     const viewport = vi.fn<ModalShortcuts['viewport']>(() => true);
-    const unregister = registerModalShortcuts(dialog, { cpAction, viewport });
+    const unregister = registerModalShortcuts(dialog, modalShortcuts({ cpAction, viewport }));
     cleanups.push(unregister);
     const menu = vi.fn();
     const send = (
@@ -419,7 +420,7 @@ describe('a dialog that answers Edit’s keys', () => {
 
   it('is a dialog like any other once it unregisters, which leaves a newer registration be', () => {
     const { dialog, cpAction, unregister, send } = openEditor();
-    const newer = { cpAction: vi.fn(), viewport: () => true };
+    const newer = modalShortcuts({ cpAction: vi.fn() });
     const unregisterNewer = registerModalShortcuts(dialog, newer);
 
     unregister();

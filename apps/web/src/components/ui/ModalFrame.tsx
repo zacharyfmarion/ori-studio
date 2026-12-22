@@ -117,9 +117,9 @@ export interface ModalFrameProps {
    */
   history?: ModalHistory;
   /**
-   * Edit's keys, for a dialog that edits a crease pattern
-   * (`registerModalShortcuts`). Make it once, reading the latest state when it
-   * is called: another object is another registration.
+   * Edit's keys and the menus' commands, for a dialog that edits a crease
+   * pattern (`registerModalShortcuts`). Make it once, reading the latest state
+   * when it is called: another object is another registration.
    */
   shortcuts?: ModalShortcuts;
   /** A drag over any of the dialog, backdrop included: a dialog that takes a dropped file. */

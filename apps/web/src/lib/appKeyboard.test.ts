@@ -7,6 +7,7 @@ import {
   registerViewportShortcutExecutor,
 } from '../keyboard/shortcutRuntime';
 import type { ShortcutDefaultsSource, ShortcutOverrides } from '../keyboard/shortcuts';
+import { modalShortcuts } from '../test/modalShortcuts';
 import { handleAppKeyDown, installAppKeyboardListener } from './appKeyboard';
 import { createSampleProject, type Selection } from './sampleProject';
 import { selectEverything } from './selection';
@@ -627,7 +628,7 @@ describe('app keyboard — a dialog with a history of its own', () => {
     cleanups.push(registerViewportShortcutExecutor('crease-pattern', behind));
     const dialog = openDialog();
     const shortcuts = { cpAction: vi.fn(), viewport: vi.fn(() => true) };
-    cleanups.push(registerModalShortcuts(dialog, shortcuts));
+    cleanups.push(registerModalShortcuts(dialog, modalShortcuts(shortcuts)));
     const field = dialog.appendChild(document.createElement('input'));
     const actions = listen();
 
