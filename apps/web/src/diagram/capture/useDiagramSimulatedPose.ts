@@ -7,10 +7,7 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import type { FoldDocument as SimulatorFoldDocument } from '@treemaker/origami-simulator';
-import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { KnownCreases } from './captureCreases';
-import { stepLinkStatus, stepSheet } from './linkStatus';
 import { foldedFigureCameraOf } from '../../paper3d/folded3dCamera';
 import type { SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
 import { DEFAULT_SIMULATOR_SETTINGS, simulatorMaterialOptions } from '../../lib/simulatorSettings';
@@ -34,13 +31,11 @@ import {
 } from '../../simulator/useSimulatorRuntime';
 import { useWorkerGpuSupport } from '../../simulator/workerGpuSupport';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { storeSimulationFold } from '../../store/workspaceStore/diagramCapture';
 import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramPatternSources';
 import {
   releaseSimulatorClient,
   retainSimulatorClient,
 } from '../../store/workspaceStore/simulatorRuntime';
-import type { WorkspaceState } from '../../store/workspaceStore/types';
 import {
   stepById,
   type DiagramCpScope,
@@ -55,11 +50,7 @@ import { registerSimulatedSaveNow } from './openLinkedPose';
 import { sameCamera, type SimulatedCapture, type SimulatedSave } from './poseController';
 import { savedShapeOf, simulatorShapeOf, storedSimulatedShape } from './simulatedShape';
 import { useDiagramSimulatedHand, type DiagramSimulatedHand } from './useDiagramSimulatedHand';
-import {
-  useEditAuxLinesAreFacets,
-  useEditPatternDocument,
-  useEditSheetIndexState,
-} from './useEditPattern';
+import { useSimulatedModel } from './useSimulatedModel';
 
 /** Fold % per arrow press and per Step: Simulate's and an inline window's. */
 const FOLD_STEP_PERCENT = 5;
@@ -121,18 +112,6 @@ function shapeOutdated(
  */
 function shapeKey(shape: DiagramSimulatedShape | undefined): string {
   return shape ? `${String(shape.state)}|${String(shape.pins ?? '')}|${shape.posed === true}` : '';
-}
-
-/**
- * The fingerprint of every line the step's sheet held when it was captured.
- * With the pattern's aux lines built into the simulated paper as facets, an
- * aux line moved since then moved the mesh the step was posed on
- * (`stepLinkStatus`).
- */
-function meshedLinesOf(state: WorkspaceState, stepId: string): string | undefined {
-  if (!state.diagram) return undefined;
-  const source = stepById(state.diagram, stepId)?.source;
-  return source?.kind === 'cp' ? source.drawnFingerprint : undefined;
 }
 
 /**
@@ -260,7 +239,7 @@ export interface DiagramSimulatedPose {
  * restore — an undo, Reset, Fold Again — drops it.
  *
  * The model is the one the step's 0% picture is drawn from
- * (`storeSimulationFold`), so 0% here and headless are one picture, framed
+ * (`useSimulatedModel`), so 0% here and headless are one picture, framed
  * on its shape (D3) as the picture is.
  */
 export function useDiagramSimulatedPose({
@@ -281,46 +260,8 @@ export function useDiagramSimulatedPose({
   /** Whether a save would commit anything, `untouched` the view still the step's own positions. */
   wantsSave: (untouched: boolean) => boolean;
 }): DiagramSimulatedPose {
-  // The sheet's model, built as the 0% picture builds it, again whenever the
-  // pattern's sheet index is.
-  const sheets = useEditSheetIndexState(true);
-  const index = sheets.status === 'ready' ? sheets.index : null;
-  const document = useEditPatternDocument();
-  const { fingerprint, drawn } = known;
-  const sheet = useMemo(
-    // Undefined while the index is not ready; null when the sheet is gone.
-    () => (index ? stepSheet(scope, { fingerprint, drawn }, document, index) : undefined),
-    [index, scope, fingerprint, drawn, document]
-  );
-  // Its mesh changed since it was posed — its creases, or with aux lines as
-  // facets any line of its sheet: a refused shape is then the pattern's
-  // doing, and folding afresh is what brings the step up to date.
-  const facets = useEditAuxLinesAreFacets();
-  const meshedLines = useWorkspaceStore((state) =>
-    facets ? meshedLinesOf(state, stepId) : undefined
-  );
-  const stale = useMemo(
-    () =>
-      index !== null &&
-      stepLinkStatus(scope, { fingerprint, drawn }, document, index, meshedLines) === 'stale',
-    [index, scope, fingerprint, drawn, document, meshedLines]
-  );
-  const [model, setModel] = useState<{
-    sheet: CpSheetRegion;
-    fold: SimulatorFoldDocument | null;
-  } | null>(null);
-  useEffect(() => {
-    if (!sheet) return undefined;
-    let live = true;
-    const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
-    void storeSimulationFold(store, sheet).then((fold) => {
-      if (live) setModel({ sheet, fold: fold as unknown as SimulatorFoldDocument | null });
-    });
-    return () => {
-      live = false;
-    };
-  }, [sheet]);
-  const fold = sheet && model?.sheet === sheet ? model.fold : undefined;
+  const model = useSimulatedModel({ stepId, scope, known });
+  const { stale, fold } = model;
 
   const gpu = useWorkerGpuSupport();
   const bitmapOutput = useMemo(
@@ -594,7 +535,7 @@ export function useDiagramSimulatedPose({
   const initialShape = useMemo(() => simulatorShapeOf(storedShape), [storedShape]);
 
   const runtime = useSimulatorRuntime({
-    fold: gpu === true && fold ? fold : null,
+    fold: gpu === true ? fold : null,
     // Read when a model loads: the step's pose at first, the playhead's after.
     solverOptions: { ...MATERIAL, foldPercent },
     triangulate: true,
@@ -667,23 +608,19 @@ export function useDiagramSimulatedPose({
   }, [fire]);
 
   const status: DiagramSimulatedPoseStatus =
-    sheets.status === 'no-pattern'
-      ? 'no-pattern'
-      : sheets.status === 'failed'
-        ? 'unavailable'
-        : sheet === null
-          ? 'missing'
-          : gpu === false
-            ? 'no-gpu'
-            : fold === null
-              ? 'unavailable'
-              : runtimeStatus === 'error'
-                ? 'error'
-                : runtimeStatus === 'ready'
-                  ? outdated
-                    ? 'outdated'
-                    : 'ready'
-                  : 'loading';
+    model.status === 'no-pattern' || model.status === 'missing'
+      ? model.status
+      : gpu === false
+        ? 'no-gpu'
+        : model.status === 'none'
+          ? 'unavailable'
+          : runtimeStatus === 'error'
+            ? 'error'
+            : runtimeStatus === 'ready'
+              ? outdated
+                ? 'outdated'
+                : 'ready'
+              : 'loading';
 
   // The tools act only on a step that is up and current: never while it
   // loads, nor on an outdated one's picture.
