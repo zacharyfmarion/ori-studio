@@ -1,7 +1,6 @@
 import { selectProject } from '../../store/workspaceStore/designTabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import { Loader2, Origami, SlidersHorizontal } from 'lucide-react';
 import { ProtractorIcon } from '../ui/ProtractorIcon';
 import {
@@ -209,11 +208,11 @@ import {
   cpMeasurePointCount,
   isCpMeasurementOperation,
   type CpAngleUnit,
-  type CpMeasureKind,
   type CpMeasureScale,
   type CpMeasureUnit,
   type CpMeasurement,
 } from '../../cp-workspace/measure';
+import { measureSnapLabel, measureStepPrompt } from '../../cp-workspace/measurePrompts';
 import {
   readCpMeasurePreferences,
   writeCpMeasurePreferences,
@@ -244,39 +243,6 @@ function formatZoom(scale: number): string {
  * origami work is laid out along.
  */
 const VIEW_ROTATION_STEP_RADIANS = Math.PI / 16;
-
-/**
- * The measure tool's per-step prompt. Literal `t()` keys so the i18n extractor
- * sees every prompt; the step list follows the kind (2 points / 3 with a vertex).
- */
-function measureStepPrompt(t: TFunction, kind: CpMeasureKind, picked: number): string {
-  if (kind === 'angle') {
-    if (picked <= 0) return t('panels:creasePattern.measurePickFirstPoint', 'Pick first point');
-    if (picked === 1) return t('panels:creasePattern.measurePickVertexPoint', 'Pick vertex point');
-    return t('panels:creasePattern.measurePickSecondPoint', 'Pick second point');
-  }
-  return picked <= 0
-    ? t('panels:creasePattern.measurePickFirstPoint', 'Pick first point')
-    : t('panels:creasePattern.measurePickSecondPoint', 'Pick second point');
-}
-
-/** Literal-key `t()` calls so the extractor sees every snap name. */
-function measureSnapLabel(t: TFunction, kind: CpSnapTarget['kind'] | null): string {
-  switch (kind) {
-    case 'vertex':
-      return t('panels:creasePattern.measureSnapVertex', 'vertex');
-    case 'grid':
-      return t('panels:creasePattern.measureSnapGrid', 'grid');
-    case 'point':
-      return t('panels:creasePattern.measureSnapPoint', 'point');
-    case 'line':
-      return t('panels:creasePattern.measureSnapCrease', 'crease');
-    case 'crossing':
-      return t('panels:creasePattern.measureSnapCrossing', 'crossing');
-    default:
-      return t('panels:creasePattern.measureSnapFree', 'free');
-  }
-}
 
 export function CreasePatternPanel() {
   return (
