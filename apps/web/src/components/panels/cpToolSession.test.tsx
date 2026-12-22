@@ -730,6 +730,24 @@ describe('picking another tool', () => {
 });
 
 describe('Voronoi’s points', () => {
+  it('stay behind when another file is opened, with what was drawn for them', async () => {
+    await surface.mount();
+    kernel.answerPreview = async () => ({ ...previewTo(20), points: [A, B] });
+    await pickOnRail('VoronoiCreate');
+    await act(async () => canvas().onVoronoiSeedsChange([A, B]));
+    expect(shownPreview()).toEqual([20]);
+    act(() =>
+      useWorkspaceStore.setState(({ oristudioCpDocument: open }) => ({
+        oristudioCpDocument: { ...open!, loadSerial: open!.loadSerial + 1 },
+      }))
+    );
+    expect(inHand()).toBe('VoronoiCreate');
+    expect(canvas().voronoiSeeds).toEqual([]);
+    expect(shownPreview()).toEqual([]);
+    expect(canvas().toolCommandPreviewPoints).toEqual([]);
+    expect(toolWindow()?.textContent).not.toContain('Clear seeds');
+  });
+
   it('go with their button, and the tool stays', async () => {
     await surface.mount();
     await pickOnRail('VoronoiCreate');
