@@ -91,6 +91,19 @@ describe('usePersistedCpToolOptions', () => {
     expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').angleSystemDivider).toBe(8);
   });
 
+  it.each([
+    ['closes at once', 0],
+    ['stays open', 1000],
+  ])('never writes back what it only read, when the screen %s', (_, openFor) => {
+    localStorage.setItem(KEY, JSON.stringify({ angleSystemDivider: 8 }));
+    mount();
+    // Another screen's choice since it was read.
+    localStorage.setItem(KEY, JSON.stringify({ angleSystemDivider: 16 }));
+    act(() => vi.advanceTimersByTime(openFor));
+    act(() => root.render(null));
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').angleSystemDivider).toBe(16);
+  });
+
   it('writes only the opted-in keys', () => {
     // The registry decides that, not this hook — asserted here so the seam
     // cannot quietly widen to the whole struct.
