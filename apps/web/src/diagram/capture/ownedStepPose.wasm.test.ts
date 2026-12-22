@@ -281,6 +281,22 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     expect(asked).toEqual([]);
   });
 
+  it('can still be stopped when Edit loses its engine in the middle of its fold', async () => {
+    const stepId = await folded();
+    const { run } = pose(stepId);
+    await whileFolding(
+      () => run({ verb: 'turn-over' }),
+      () => {
+        for (const listener of [...edit.lost]) listener({ engine: 'oristudio-cp' });
+        expect(count()).toEqual([1, 1]);
+        expect(state().stopDiagramCapture(stepId)).toBe(true);
+      }
+    );
+    expect(count()).toEqual([1, 0]);
+    expect(state().oristudioCpFoldRuns).toEqual({});
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
   it('keeps an edit waiting for the picture through another pattern opened in Edit, and not through an undo', async () => {
     const stepId = await folded();
     for (const [reason, written] of [

@@ -135,7 +135,7 @@ export function stepPattern(
         kind,
         (runId, stop) =>
           session.fold((runtime) => work(runtime, stop, ALWAYS_STOPPABLE, runId), stop),
-        { ...options, stoppable: true }
+        { ...options, stoppable: true, ownEngine: true }
       ),
     // Every call on the engine settles when it goes, so work on it does too.
     whileAlive: (work) => work.catch(rethrowLoss),
