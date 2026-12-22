@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import type { FoldHit, FoldHitRadii, FoldPaneId } from '../canvas/foldPicking';
 import type { SheetPoint } from '../document/foldSequenceDocument';
-import { bookScene, precreasedSquare, stripScene } from './creaseCollapse.fixtures';
+import { bookScene, flatSquare, precreasedSquare, stripScene } from './creaseCollapse.fixtures';
 import { FOLD_COLLAPSE_UNUSED, type FoldCollapseStart } from './creaseCollapseHistory';
 import {
   collapseClicked,
   collapseEndOf,
   collapseExistingHit,
   collapseLitOn,
+  collapseModeOn,
   collapseNewHit,
+  collapsePaperCreased,
   type FoldCollapseClick,
   type FoldCollapseInputState,
 } from './creaseCollapseInput';
@@ -23,6 +25,7 @@ const RADII: FoldHitRadii = { point: 0.02, line: 0.02 };
 const state = (over: Partial<FoldCollapseInputState> = {}): FoldCollapseInputState => ({
   collapseMode: 'new',
   collapseTo: 'valley',
+  collapseAngle: 180,
   collapseThroughAll: false,
   collapsePicks: [],
   collapseLines: [],
@@ -211,6 +214,47 @@ describe('Collapse drawing a new crease', () => {
   });
 });
 
+describe('Collapse on paper with no crease of its own', () => {
+  it('draws new creases on the flat sheet whichever mode is chosen, and keeps the mode for creased paper', () => {
+    const sheet = collapsePieceIndex(flatSquare(), flatSquare());
+    expect(collapsePaperCreased(sheet)).toBe(false);
+    expect(collapseModeOn('existing', sheet)).toBe('new');
+    // Existing chosen: the first click places a start all the same, and the second draws the line.
+    const existing = state({ collapseMode: 'existing' });
+    const corner = { x: 0, y: 0 };
+    expect(
+      collapseClicked(existing, sheet, freeEnd(sheet, null, 'crease-pattern', corner))
+    ).toEqual({ kind: 'start', start: { pane: 'crease-pattern', at: corner } });
+    const start: FoldCollapseStart = { pane: 'crease-pattern', at: corner };
+    const edit = edited(
+      collapseClicked(
+        { ...existing, collapseStart: start },
+        sheet,
+        freeEnd(sheet, start, 'crease-pattern', { x: 1, y: 1 })
+      )
+    );
+    expect(plain(edit.lines)).toEqual([
+      {
+        ends: [
+          [0, 0],
+          [1, 1],
+        ],
+        to: 'valley',
+      },
+    ]);
+    // A line drawn is no crease of the paper's own: the next click is New's still.
+    const drawn = collapsePieceIndex(flatSquare(), flatSquare(), edit.lines);
+    expect(collapsePaperCreased(drawn)).toBe(false);
+    expect(collapseModeOn('existing', drawn)).toBe('new');
+    // Creased paper, or none known yet, keeps the mode chosen.
+    const creased = collapsePieceIndex(precreasedSquare(), precreasedSquare());
+    expect(collapsePaperCreased(creased)).toBe(true);
+    expect(collapseModeOn('existing', creased)).toBe('existing');
+    expect(collapseModeOn('new', creased)).toBe('new');
+    expect(collapseModeOn('existing', null)).toBe('existing');
+  });
+});
+
 describe('Collapse setting the creases the paper has', () => {
   it('with Crease through all layers sets every layer lying on the crease clicked, and lights them on both panes', () => {
     const scene = precreasedBook();
@@ -349,5 +393,75 @@ describe('Collapse setting the creases the paper has', () => {
         to: 'mountain',
       },
     ]);
+  });
+});
+
+describe('Collapse at the angle in hand', () => {
+  /** What each stretch folds to, by where it runs across the sheet: its letter and its angle, if any. */
+  const folds = (lines: readonly (FoldCollapseNewLine | FoldCollapsePick)[]) =>
+    lines
+      .map(({ a, b, to, angle }) => ({ x: rounded((a[0] + b[0]) / 2), to, angle }))
+      .sort((m, n) => m.x - n.x);
+
+  it('sets every layer through all layers at that angle: the letter flips where the paper shows its back, never the angle', () => {
+    const scene = precreasedBook();
+    const index = collapsePieceIndex(scene, scene);
+    const hit = collapseExistingHit(index, 'folded', { x: 0.25, y: 0.5 }, 0.02, true);
+    const at = (collapseAngle: number) =>
+      edited(
+        collapseClicked(
+          state({ collapseMode: 'existing', collapseThroughAll: true, collapseAngle }),
+          index,
+          hit
+        )
+      ).picks;
+    expect(folds(at(90))).toEqual([
+      { x: 0.25, to: 'valley', angle: 90 },
+      { x: 0.75, to: 'mountain', angle: 90 },
+    ]);
+    // At 180° they fold flat, as a Collapse always did: no angle is kept.
+    expect(folds(at(180))).toEqual([
+      { x: 0.25, to: 'valley', angle: undefined },
+      { x: 0.75, to: 'mountain', angle: undefined },
+    ]);
+    // Auxiliary takes no angle: the precreases are open already, whatever the angle in hand.
+    expect(
+      collapseClicked(
+        state({
+          collapseMode: 'existing',
+          collapseTo: 'open',
+          collapseThroughAll: true,
+          collapseAngle: 90,
+        }),
+        index,
+        hit
+      )
+    ).toEqual({ kind: 'none' });
+  });
+
+  it('draws a new line at that angle, through all layers too', () => {
+    const index = collapsePieceIndex(bookScene(), bookScene());
+    const start: FoldCollapseStart = { pane: 'folded', at: { x: -0.1, y: 0.5 } };
+    const edit = edited(
+      collapseClicked(
+        state({ collapseStart: start, collapseThroughAll: true, collapseAngle: 90 }),
+        index,
+        freeEnd(index, start, 'folded', { x: 0.6, y: 0.5 })
+      )
+    );
+    expect(folds(edit.lines)).toEqual([
+      { x: 0.25, to: 'valley', angle: 90 },
+      { x: 0.75, to: 'mountain', angle: 90 },
+    ]);
+    // Drawn with Auxiliary: flat, with no angle.
+    const flat = edited(
+      collapseClicked(
+        state({ collapseStart: start, collapseTo: 'open', collapseAngle: 90 }),
+        index,
+        freeEnd(index, start, 'folded', { x: 0.6, y: 0.5 })
+      )
+    );
+    expect(flat.lines.length).toBeGreaterThan(0);
+    expect(flat.lines.every((line) => line.to === 'open' && line.angle === undefined)).toBe(true);
   });
 });

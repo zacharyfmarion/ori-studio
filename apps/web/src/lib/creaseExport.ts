@@ -44,12 +44,14 @@ import type {
 import { turnClockwise, type Point } from './geometry';
 import type { FoldedFigureSide } from './foldedFigureSides';
 import {
+  clampOristudioCpFineLineWidth,
   DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
   DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
   expandedModelBoundsFromPoints,
-  ORISTUDIO_CP_MAX_LINE_WIDTH,
+  ORISTUDIO_CP_FINE_LINE_WIDTH_STEP,
   ORISTUDIO_CP_MAX_POINT_SIZE,
+  ORISTUDIO_CP_MIN_FINE_LINE_WIDTH,
   ORISTUDIO_CP_MIN_POINT_SIZE,
   orieditaGridLinesForModelBounds,
   visibleOrieditaGridMetadata,
@@ -221,21 +223,15 @@ export interface CreaseExportOptions {
  * the stroke has a floor of half a unit (`buildCreaseExportArtwork`), and 0.25
  * is the last quarter above it: 0.53 units.
  */
-export const CREASE_EXPORT_MIN_LINE_WIDTH = 0.25;
+export const CREASE_EXPORT_MIN_LINE_WIDTH = ORISTUDIO_CP_MIN_FINE_LINE_WIDTH;
 
 /** What the export's line width and point size step by. */
-export const CREASE_EXPORT_SIZE_STEP = 0.25;
+export const CREASE_EXPORT_SIZE_STEP = ORISTUDIO_CP_FINE_LINE_WIDTH_STEP;
 
 const nearestQuarter = (value: number) => Math.round(value * 4) / 4;
 
 /** An export line width: the nearest quarter, from {@link CREASE_EXPORT_MIN_LINE_WIDTH} to the View panel's widest. */
-export function clampCreaseExportLineWidth(value: number): number {
-  if (!Number.isFinite(value)) return DEFAULT_ORISTUDIO_CP_LINE_WIDTH;
-  return Math.min(
-    ORISTUDIO_CP_MAX_LINE_WIDTH,
-    Math.max(CREASE_EXPORT_MIN_LINE_WIDTH, nearestQuarter(value))
-  );
-}
+export const clampCreaseExportLineWidth = clampOristudioCpFineLineWidth;
 
 /** An export point size: the nearest quarter, from none to the View panel's largest. */
 export function clampCreaseExportPointSize(value: number): number {

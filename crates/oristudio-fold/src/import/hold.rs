@@ -30,19 +30,73 @@
 //!
 //! The pieces are read from the faces' isometries alone, before any layer
 //! order: what an import derives first, and cheaply.
+//!
+//! **In 3D** (`implementation-plans/fold-collapse-fold-angles.md`, D7) a
+//! face's motion is its pose after the previous state's place for its paper,
+//! lifted off the table ([`Motion`]), grouped by the same rule: read flat, a
+//! crease opened part way would leave both its sides in one piece. Only
+//! Edit's gate places the poses, so the most paper of a 3D pattern is read
+//! after it is admitted with the previous root continued
+//! ([`most_paper_spatial`]), and the pattern is then read again holding that
+//! point (`super::Imported::new`). A held point needs no poses: the root it
+//! chooses is found as it is flat.
 
 use oristudio_geometry::convex;
 
+#[cfg(feature = "kernel")]
+use super::ImportedSpatial;
 use super::placement::Placement;
 use super::{HeldPoint, face_under};
 use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
+use crate::pattern::{Face, FaceId};
+#[cfg(feature = "kernel")]
+use crate::spatial::Pose;
 use crate::state::{Geometry, State, StateParts, sheet_checks};
 
 type Point = [f64; 2];
 
 /// Two motions are one within this, entry by entry (see the module docs).
 const SAME_MOTION: f64 = MIN_FEATURE / 4.0;
+
+/// How a face moved from where the previous state has its paper (see the
+/// module docs): an isometry of the table, or a pose in 3D.
+pub(crate) trait Motion: Copy {
+    /// The motion that takes the paper from `was`, the previous state's
+    /// place for it, to this place.
+    fn since(&self, was: &Isometry) -> Self;
+
+    /// Whether two motions are one: entry by entry within [`SAME_MOTION`].
+    fn same(&self, other: &Self) -> bool;
+}
+
+impl Motion for Isometry {
+    fn since(&self, was: &Isometry) -> Isometry {
+        self.after(&was.inverse())
+    }
+
+    fn same(&self, other: &Isometry) -> bool {
+        within(self.0.iter(), other.0.iter())
+    }
+}
+
+#[cfg(feature = "kernel")]
+impl Motion for Pose {
+    fn since(&self, was: &Isometry) -> Pose {
+        self.compose(&Pose::embed(was).inverse())
+    }
+
+    fn same(&self, other: &Pose) -> bool {
+        within(
+            self.r.iter().flatten().chain(&self.t),
+            other.r.iter().flatten().chain(&other.t),
+        )
+    }
+}
+
+fn within<'a>(a: impl Iterator<Item = &'a f64>, b: impl Iterator<Item = &'a f64>) -> bool {
+    a.zip(b).all(|(x, y)| (x - y).abs() <= SAME_MOTION)
+}
 
 /// Two pieces' shares of the sheet tie within this: a minimum feature's
 /// square, far above the rounding of mirror images and far below any real
@@ -101,7 +155,7 @@ impl<'a> Before<'a> {
 
 /// A piece of the paper that moves as one (see the module docs).
 #[derive(Debug, Clone)]
-pub(crate) struct Piece {
+pub(crate) struct Piece<M> {
     /// Its faces, by position, in order.
     pub(crate) faces: Vec<usize>,
     /// Its share of the sheet.
@@ -110,15 +164,14 @@ pub(crate) struct Piece {
     pub(crate) largest: usize,
     largest_area: f64,
     /// How it moved: the previous state's model frame to the pattern's.
-    motion: Isometry,
+    motion: M,
 }
 
 /// Each face's polygon, by position, in sheet coordinates.
-fn polygons(parts: &StateParts) -> Vec<Vec<Point>> {
-    parts
-        .faces
+fn polygons(faces: &[Face], vertices: &[Point]) -> Vec<Vec<Point>> {
+    faces
         .iter()
-        .map(|f| f.ring.iter().map(|v| parts.vertices[v.index()]).collect())
+        .map(|f| f.ring.iter().map(|v| vertices[v.index()]).collect())
         .collect()
 }
 
@@ -135,11 +188,11 @@ pub(super) fn hold(
     parts: &mut StateParts,
 ) -> Option<Point> {
     let before = Before::of(previous);
-    let polygons = polygons(parts);
+    let polygons = polygons(&parts.faces, &parts.vertices);
     let p = match held {
         HeldPoint::Input(p) => placement.to_sheet(p),
         HeldPoint::Sheet(p) => p,
-        HeldPoint::MostPaper => most_paper(&before, parts, &polygons)?,
+        HeldPoint::MostPaper => most_paper_flat(&before, parts, &polygons)?,
     };
     let (root, isometry) = held_root(&before, parts, &polygons, p)?;
     parts.root = parts.faces[root].id;
@@ -171,24 +224,21 @@ fn held_root(
 }
 
 /// The pieces of parts read after the previous state, whose faces are
-/// `polygons` and have `isometries` by position (see the module docs). A
-/// face whose middle no face of the previous state holds — none does, for
-/// parts derived from it — is in none.
-fn pieces(before: &Before, polygons: &[Vec<Point>], isometries: &[Isometry]) -> Vec<Piece> {
-    let mut pieces: Vec<Piece> = Vec::new();
+/// `polygons` and are placed as `places` says, by position: isometries, or
+/// poses in 3D (see the module docs). A face whose middle no face of the
+/// previous state holds — none does, for parts derived from it — is in none.
+fn pieces<M: Motion>(before: &Before, polygons: &[Vec<Point>], places: &[M]) -> Vec<Piece<M>> {
+    let mut pieces: Vec<Piece<M>> = Vec::new();
     for (f, ring) in polygons.iter().enumerate() {
-        let Some(t) = isometries.get(f) else {
+        let Some(place) = places.get(f) else {
             continue;
         };
         let Some(was) = convex::centroid(ring).and_then(|middle| before.isometry_at(middle)) else {
             continue;
         };
-        let motion = t.after(&was.inverse());
+        let motion = place.since(&was);
         let area = convex::signed_area(ring).abs();
-        match pieces
-            .iter_mut()
-            .find(|piece| same_motion(&piece.motion, &motion))
-        {
+        match pieces.iter_mut().find(|piece| piece.motion.same(&motion)) {
             Some(piece) => {
                 piece.faces.push(f);
                 piece.area += area;
@@ -209,22 +259,41 @@ fn pieces(before: &Before, polygons: &[Vec<Point>], isometries: &[Isometry]) -> 
     pieces
 }
 
-fn same_motion(a: &Isometry, b: &Isometry) -> bool {
-    a.0.iter()
-        .zip(b.0)
-        .all(|(x, y)| (x - y).abs() <= SAME_MOTION)
-}
-
-/// The point whose paper holding still leaves the most of the sheet where
-/// the previous state has it (see the module docs), in parts read after it
-/// with the previous root continued, whose faces are `polygons`. None when
-/// the parts do not derive.
-fn most_paper(before: &Before, parts: &StateParts, polygons: &[Vec<Point>]) -> Option<Point> {
+/// [`most_paper`] of flat parts read after the previous state with its root
+/// continued, whose faces are `polygons`: by the isometries they derive.
+/// None when they do not derive.
+fn most_paper_flat(before: &Before, parts: &StateParts, polygons: &[Vec<Point>]) -> Option<Point> {
     let (topology, root) = sheet_checks(parts).ok()?;
     let geometry = Geometry::derive(parts, &topology, root, TOL).ok()?;
     let pieces = pieces(before, polygons, &geometry.isometries);
+    most_paper(before, polygons, &pieces, root)
+}
+
+/// [`most_paper`] of a pattern Edit's gate admitted in 3D after `previous`
+/// with its root continued: by the poses it placed (see the module docs).
+/// None when the root is in no face.
+#[cfg(feature = "kernel")]
+pub(super) fn most_paper_spatial(previous: &State, spatial: &ImportedSpatial) -> Option<Point> {
+    let parts = spatial.parts();
+    let before = Before::of(previous);
+    let polygons = polygons(&parts.faces, &parts.vertices);
+    let root = parts.faces.iter().position(|f| f.id == parts.root)?;
+    let pieces = pieces(&before, &polygons, spatial.poses());
+    most_paper(&before, &polygons, &pieces, root)
+}
+
+/// The point whose paper holding still leaves the most of the sheet where
+/// the previous state has it (see the module docs), among `pieces` of faces
+/// `polygons` read with the previous root continued, that root at position
+/// `root`.
+fn most_paper<M>(
+    before: &Before,
+    polygons: &[Vec<Point>],
+    pieces: &[Piece<M>],
+    root: usize,
+) -> Option<Point> {
     let most = pieces.iter().map(|piece| piece.area).fold(0.0, f64::max);
-    let mut tied: Vec<&Piece> = pieces
+    let mut tied: Vec<&Piece<M>> = pieces
         .iter()
         .filter(|piece| piece.area >= most - SAME_AREA)
         .collect();
@@ -233,11 +302,11 @@ fn most_paper(before: &Before, parts: &StateParts, polygons: &[Vec<Point>]) -> O
     }
     // Where the previous state shows a piece: the middle of its largest face.
     let view = before.state.view().transform();
-    let shown = |piece: &Piece| {
+    let shown = |piece: &Piece<M>| {
         let middle = convex::centroid(&polygons[piece.largest])?;
         Some(view.apply(before.isometry_at(middle)?.apply(middle)))
     };
-    let mut placed: Vec<(&Piece, Option<Point>)> = tied
+    let mut placed: Vec<(&Piece<M>, Option<Point>)> = tied
         .into_iter()
         .map(|piece| (piece, shown(piece)))
         .collect();
@@ -269,18 +338,21 @@ pub struct HeldPieces {
     pub root: usize,
 }
 
-/// The pieces of parts read after `previous`, with their faces' isometries
-/// by position, as a step reports them ([`HeldPieces`]). None when their
-/// root, or the previous root's paper, is in no piece.
-pub(crate) fn held_pieces(
+/// The pieces of parts read after `previous` — their `faces` and `vertices`,
+/// their `root`, and each face placed as `places` says, by position:
+/// isometries, or poses in 3D — as a step reports them ([`HeldPieces`]).
+/// None when their root, or the previous root's paper, is in no piece.
+pub(crate) fn held_pieces<M: Motion>(
     previous: &State,
-    parts: &StateParts,
-    isometries: &[Isometry],
+    faces: &[Face],
+    vertices: &[Point],
+    root: FaceId,
+    places: &[M],
 ) -> Option<HeldPieces> {
     let before = Before::of(previous);
-    let polygons = polygons(parts);
-    let pieces = pieces(&before, &polygons, isometries);
-    let root = parts.faces.iter().position(|f| f.id == parts.root)?;
+    let polygons = polygons(faces, vertices);
+    let pieces = pieces(&before, &polygons, places);
+    let root = faces.iter().position(|f| f.id == root)?;
     let witness = previous.face_witness(previous.root())?;
     let previous_root = face_under(&polygons, witness);
     let piece_of = |face: usize| pieces.iter().position(|piece| piece.faces.contains(&face));

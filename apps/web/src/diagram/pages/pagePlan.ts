@@ -31,7 +31,7 @@
 import type { DiagramPageLayout, DiagramPageSetup, DiagramStep } from '../document/diagramDocument';
 import { PAGE_STEPS_RANGE } from '../document/pageRanges';
 import { flowPagePlan, handsLaneOn } from './flowLane';
-import { printPaper } from './printPaper';
+import { printPaper, type PaperChoice } from './printPaper';
 
 /** The most of a cell's height its picture box takes: the rest is its number and its text. */
 export const PICTURE_HEIGHT_SHARE = 0.64;
@@ -169,7 +169,9 @@ export function defaultPageCapacity(setup: DiagramPageSetup, pageIndex: number):
  * on. Never less the header or the footer, so a title typed or page numbers
  * turned on never re-cut a page.
  */
-export function printableArea(setup: Pick<DiagramPageSetup, 'size' | 'orientation' | 'marginMm'>): {
+export function printableArea(
+  setup: PaperChoice & Pick<DiagramPageSetup, 'orientation' | 'marginMm'>
+): {
   w: number;
   h: number;
 } {

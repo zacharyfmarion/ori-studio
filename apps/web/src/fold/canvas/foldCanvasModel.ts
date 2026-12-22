@@ -166,11 +166,11 @@ export function retryStep(tools: FoldToolState): FoldRetryStep | null {
 
 /**
  * A precrease's rows as its Layers section reads them
- * (`precrease/precreaseLayers`): which the line crosses — within the extent,
- * once its points are in — and, once the tools choose layers, the rows chosen
- * and every row the engine creases. `sheetScale` is the scene's units per
- * sheet unit, which sizes a pinch along the line; without it a pinch offers
- * every row the line crosses.
+ * (`precrease/precreaseLayers`): which the line can crease — within the
+ * extent, once its points are in — and, once the tools choose layers, the
+ * rows chosen and every row the engine creases. `sheetScale` is the scene's
+ * units per sheet unit, which sizes a pinch along the line; without it a
+ * pinch offers every row the line can crease.
  */
 export function precreaseLayersPreview(
   tools: FoldToolState,

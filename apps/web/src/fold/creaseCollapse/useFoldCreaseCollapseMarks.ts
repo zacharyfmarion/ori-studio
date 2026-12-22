@@ -18,6 +18,7 @@ import {
 import type { FoldPendingCreases } from '../canvas/foldPaneScenes';
 import { sheetToScene, type FoldHit, type FoldPaneId } from '../canvas/foldPicking';
 import type { FoldInstructionLine } from '../canvas/foldCreasePatternLines';
+import type { FoldPlacedRegionTint } from '../canvas/placed/foldPlacedOverlays';
 import type { FoldCanvasInks } from '../canvas/useFoldCanvasInks';
 import {
   FOLD_INSTRUCTION_WIDTH_MUL,
@@ -33,7 +34,8 @@ import type { FoldCollapseDrawn } from './creaseCollapseNewCrease';
 import { collapseStretchImages } from './creaseCollapseNewCrease';
 import type { FoldCollapsePieceIndex } from './creaseCollapsePieces';
 import { piecesOfPick } from './creaseCollapsePicks';
-import { SAME, type FoldCollapseNewLine } from './creaseCollapseStretches';
+import { collapseLitPlaced } from './creaseCollapsePlaced';
+import { FOLD_COLLAPSE_FLAT, SAME, type FoldCollapseNewLine } from './creaseCollapseStretches';
 import { useFoldCreaseCollapseHold } from './useFoldCreaseCollapseHold';
 import type { FoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
 
@@ -94,8 +96,13 @@ export interface FoldCreaseCollapseMarks {
    */
   folded: FoldOverlayMarks | null;
   creasePattern: FoldOverlayMarks | null;
-  /** While the Hold still pin is pressed, the paper a click holds still, piece by piece, on each pane. */
-  regions: Readonly<Record<FoldPaneId, FoldOverlayRegions>> | null;
+  /**
+   * While the Hold still pin is pressed, the paper a click holds still, piece
+   * by piece, on each pane; on a 3D preview the crease pattern's alone.
+   */
+  regions: Readonly<Partial<Record<FoldPaneId, FoldOverlayRegions>>> | null;
+  /** The same on a 3D preview's model, for the 3D pane's tool fills (`useFoldPlacedOverlays`); null on flat paper. */
+  placedRegions: FoldPlacedRegionTint | null;
   /** The vertices a refusal marks, as Edit's foldability check draws them, on each pane; null for none. */
   diagnostics: Readonly<Record<FoldPaneId, FoldCollapseDiagnosticMarks>> | null;
   /** The pointer on each pane (null: off it), for what the other pane previews. */
@@ -290,6 +297,16 @@ function drawnOnOtherPane(
  * - **the paper held still** (`useFoldCreaseCollapseHold`): its pieces lit
  *   while the Hold still pin is pressed, and once it lands, the face held
  *   dotted on both panes.
+ *
+ * A crease set or line drawn short of flat carries its angle on the crease
+ * pattern (`degrees`), which the pane badges as Edit badges a 3D state's
+ * open folds (`FoldCreaseAngleBadges`). While the Collapse previewed lands in
+ * 3D (`FoldCreaseCollapseTool.placed`;
+ * `implementation-plans/fold-collapse-fold-angles.md`, D8), the model itself
+ * shows the creases set, and the folded pane draws only what follows the
+ * pointer, where the eye sees it on the picture (`creaseCollapsePlaced.ts`):
+ * what a click through all layers on the crease pattern sets, and the paper
+ * the pin lights, on the model (`placedRegions`), with the face held's dot.
  */
 export function useFoldCreaseCollapseMarks(
   collapse: FoldCreaseCollapseTool | null | undefined,
@@ -300,10 +317,15 @@ export function useFoldCreaseCollapseMarks(
   const picks = collapse?.picks ?? null;
   const lines = collapse?.lines ?? NO_LINES;
   const index = collapse?.index ?? null;
+  // The folded pane draws the flat paper the pieces are read on, or a 3D preview, which its map places marks on.
+  const placedMap = collapse?.placed?.map ?? null;
+  const onFolded = !collapse?.placed;
+  const foldedScene = onFolded ? shown : null;
   const findings = collapse?.findings ?? null;
   const marked = collapse?.marked ?? null;
   const mode = collapse?.mode ?? 'existing';
   const to = collapse?.to ?? 'valley';
+  const angle = collapse?.angle ?? FOLD_COLLAPSE_FLAT;
   const throughAll = collapse?.throughAll ?? false;
   const start = collapse?.start ?? null;
   const lineWidth = useWorkspaceStore((state) => state.oristudioCpViewport.lineWidth ?? 1);
@@ -324,7 +346,7 @@ export function useFoldCreaseCollapseMarks(
       }),
     []
   );
-  const onFoldedHover = useMemo(() => hoverOn('folded'), [hoverOn]);
+  const aimOnFolded = useMemo(() => hoverOn('folded'), [hoverOn]);
   const onCreaseHover = useMemo(() => hoverOn('crease-pattern'), [hoverOn]);
   // A start let go, another mode or the toggle: what the pointer previewed was the last one's.
   useEffect(() => setAim(null), [start, mode, throughAll]);
@@ -346,8 +368,9 @@ export function useFoldCreaseCollapseMarks(
         b: toPoint(pick.b),
         letter,
         ...(open ? { open: true as const } : {}),
+        ...(pick.angle !== undefined ? { degrees: pick.angle } : {}),
       });
-      if (inks)
+      if (inks && onFolded)
         for (const piece of covered)
           pieceThroughFaces(strokes, index, inks, width, piece, pick.to, letter);
     }
@@ -357,9 +380,10 @@ export function useFoldCreaseCollapseMarks(
         b: toPoint(line.b),
         letter: letterOf(line.to, line.letter),
         ...(line.to === 'open' ? { open: true as const } : {}),
+        ...(line.angle !== undefined ? { degrees: line.angle } : {}),
       });
     }
-    if (inks)
+    if (inks && onFolded)
       index.pieces.forEach((piece, k) => {
         if (piece.line !== undefined)
           pieceThroughFaces(strokes, index, inks, width, k, piece.now, piece.letter);
@@ -380,12 +404,12 @@ export function useFoldCreaseCollapseMarks(
     return {
       pending,
       folded: {
-        dots: dots((p) => (shown ? sheetToScene(shown, p) : null)),
+        dots: dots((p) => (foldedScene ? sheetToScene(foldedScene, p) : null)),
         strokes: ranked(strokes),
       },
       creasePattern: { dots: dots((p) => toPoint(p)), strokes: [] as FoldOverlayStroke[] },
     };
-  }, [picks, lines, index, marked, shown, inks, lineWidth]);
+  }, [picks, lines, index, marked, foldedScene, onFolded, inks, lineWidth]);
 
   // --- What follows the pointer: a line being drawn and what it creases, or what a click through all layers sets.
   const live = useMemo(() => {
@@ -415,8 +439,8 @@ export function useFoldCreaseCollapseMarks(
           color: to === 'open' ? inks.creases.open : inks.creases[to],
           widthMul: start.pane === 'folded' ? width : FOLD_INSTRUCTION_WIDTH_MUL,
         });
-        const drawn = collapseLineFrom(index, start, aim.at, to, throughAll);
-        if (!drawn.refused) {
+        const drawn = collapseLineFrom(index, start, aim.at, to, throughAll, angle);
+        if (!drawn.refused && (start.pane === 'folded' || onFolded)) {
           const other = start.pane === 'folded' ? creasePattern : folded;
           other.strokes.push(...drawnOnOtherPane(index, drawn, start, inks, width));
         }
@@ -424,24 +448,37 @@ export function useFoldCreaseCollapseMarks(
     }
     if (mode === 'existing' && throughAll && aim?.kind === 'piece') {
       const other: FoldPaneId = aim.pane === 'folded' ? 'crease-pattern' : 'folded';
-      on(other).strokes.push(
-        ...foldHoverLitStrokes(collapseLitOn(index, other, aim.piece, aim.lying), inks.overlay)
-      );
+      // On a 3D preview's model, where the eye sees each piece; on flat paper, where the index has it.
+      const lit =
+        other === 'crease-pattern' || onFolded
+          ? collapseLitOn(index, other, aim.piece, aim.lying)
+          : placedMap
+            ? collapseLitPlaced(placedMap, index, aim.piece, aim.lying)
+            : [];
+      on(other).strokes.push(...foldHoverLitStrokes(lit, inks.overlay));
     }
     return { folded, creasePattern };
-  }, [index, inks, lineWidth, mode, start, aim, to, throughAll]);
+  }, [index, inks, lineWidth, mode, start, aim, to, angle, throughAll, onFolded, placedMap]);
 
   // --- The vertices a refusal marks, apart from the pointer: a move draws them again on neither pane.
   const diagnostics = useMemo(
     () =>
       inks && findings && findings.length > 0
-        ? collapseDiagnostics(findings, shown, inks.diagnostics)
+        ? collapseDiagnostics(findings, foldedScene, inks.diagnostics)
         : null,
-    [findings, shown, inks]
+    [findings, foldedScene, inks]
   );
 
   // --- The paper held still: lit while the pin picks it, then dotted.
   const hold = useFoldCreaseCollapseHold(collapse, inks);
+  const { onFoldedHover: holdOnFolded } = hold;
+  const onFoldedHover = useCallback(
+    (hit: FoldHit | null) => {
+      aimOnFolded(hit);
+      holdOnFolded(hit);
+    },
+    [aimOnFolded, holdOnFolded]
+  );
 
   // One object while nothing changes: the 3D pane keeps the folded pane's picture by its marks' identity.
   return useMemo(() => {
@@ -460,6 +497,7 @@ export function useFoldCreaseCollapseMarks(
       folded: join(held?.folded, live.folded, hold.dots?.folded),
       creasePattern: join(held?.creasePattern, live.creasePattern, hold.dots?.['crease-pattern']),
       regions: hold.regions,
+      placedRegions: hold.placedRegions,
       diagnostics,
       onFoldedHover,
       onCreaseHover,

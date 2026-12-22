@@ -20,6 +20,7 @@ import {
   type DiagramStyle,
 } from '../document/diagramDocument';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
+import type { DiagramCaptureVia } from '../../analytics';
 import { refreshDiagramFoldStep } from '../fold/foldStepActions';
 import { knownCreasesOf } from './captureCreases';
 import { diagramLinkStatus } from './diagramLinks';
@@ -31,10 +32,20 @@ import { linkContextNow } from './useLinkStatus';
 
 /** The label Refresh all's one undo entry carries. */
 const REFRESH_ALL_LABEL = 'Refresh out-of-date steps';
+/** The label the one undo entry of a refresh of the selected steps carries. */
+const REFRESH_SELECTED_LABEL = 'Refresh pictures';
 
 let cancelRun: (() => void) | null = null;
-/** The step Refresh all is capturing now: the one capture its Stop is for. */
+/** The step a refresh run is capturing now: the one capture its Stop is for. */
 let refreshing: string | null = null;
+
+/** A refresh run: the steps it may refresh, and what its undo entry and its captures are recorded as. */
+interface RefreshRun {
+  /** The steps it looks at, of the diagram as it is once its sheets are known: every step for Refresh all. */
+  readonly among: (steps: readonly DiagramStep[]) => readonly DiagramStep[];
+  readonly label: string;
+  readonly via: Extract<DiagramCaptureVia, 'refresh_all' | 'refresh_selected'>;
+}
 
 /**
  * Refresh all out-of-date steps (D4): every linked step whose pattern changed
@@ -56,7 +67,30 @@ let refreshing: string | null = null;
  * Never on open, and never on its own: only when asked. Resolves how many
  * steps were refreshed.
  */
-export async function refreshAllDiagramSteps(): Promise<number> {
+export function refreshAllDiagramSteps(): Promise<number> {
+  return refreshSteps({ among: (steps) => steps, label: REFRESH_ALL_LABEL, via: 'refresh_all' });
+}
+
+/**
+ * Refresh the out-of-date steps among `stepIds` — the selected steps'
+ * Refresh (`implementation-plans/diagram-batch-step-actions.md`): Refresh
+ * all's run over those steps alone, with its progress, its Stop, its one undo
+ * entry and its one toast. A step folded part way in the simulator, which
+ * only Pose captures again (D19), is left as Refresh all leaves it; count
+ * those apart with `useDiagramCardLinks`' `poseAgain`. One run at a time:
+ * while one is going, nothing. Resolves how many steps were refreshed.
+ */
+export function refreshDiagramSteps(stepIds: Iterable<string>): Promise<number> {
+  const wanted = new Set(stepIds);
+  return refreshSteps({
+    among: (steps) => steps.filter((step) => wanted.has(step.id)),
+    label: REFRESH_SELECTED_LABEL,
+    via: 'refresh_selected',
+  });
+}
+
+/** A refresh run ({@link refreshAllDiagramSteps}) over the steps `run` names. */
+async function refreshSteps(run: RefreshRun): Promise<number> {
   if (cancelRun) return 0;
   const state = useWorkspaceStore.getState();
   const cp = state.oristudioCpDocument;
@@ -66,8 +100,10 @@ export async function refreshAllDiagramSteps(): Promise<number> {
   const sheets = cp
     ? await abandonOnEngineLoss(ensureCpSheetIndex(cp.document)).catch(() => null)
     : null;
+  // Asked again while the sheets were indexed: the run that came first goes on alone.
+  if (cancelRun) return 0;
   const current = useWorkspaceStore.getState().diagram;
-  const stale = current ? outOfDate(stepsOf(current), current.style, sheets) : [];
+  const stale = current ? outOfDate(run.among(stepsOf(current)), current.style, sheets) : [];
   if (stale.length === 0) return 0;
   if (useWorkspaceStore.getState().diagramHistory.future.length > 0) {
     const t = i18n.t;
@@ -82,7 +118,7 @@ export async function refreshAllDiagramSteps(): Promise<number> {
       confirmLabel: t('dialogs:diagram.refreshAllConfirm', 'Refresh'),
       cancelLabel: t('dialogs:common.cancel', 'Cancel'),
     });
-    if (!confirmed || useWorkspaceStore.getState().diagramLoadId !== loadId) return 0;
+    if (!confirmed || useWorkspaceStore.getState().diagramLoadId !== loadId || cancelRun) return 0;
   }
 
   let cancelled = false;
@@ -130,7 +166,7 @@ export async function refreshAllDiagramSteps(): Promise<number> {
         // Captured from Fold's replay: no kernel to share with Edit, and nothing to stop.
         refreshing = stepId;
         const outcome = await refreshDiagramFoldStep(stepId, {
-          label: REFRESH_ALL_LABEL,
+          label: run.label,
           joinEntry,
         })?.finally(() => {
           refreshing = null;
@@ -155,7 +191,7 @@ export async function refreshAllDiagramSteps(): Promise<number> {
           known: knownCreasesOf(step.source),
           render,
           kind: 'diagram-refresh',
-          label: REFRESH_ALL_LABEL,
+          label: run.label,
           joinEntry,
           hold: followSheetHold(step.source),
           ...layerOrderOf(step.source),
@@ -164,7 +200,7 @@ export async function refreshAllDiagramSteps(): Promise<number> {
         .finally(() => {
           refreshing = null;
         });
-      trackCapture(outcome, render, 'refresh_all');
+      trackCapture(outcome, render, run.via);
       if (outcome.status === 'captured' && outcome.changed) {
         refreshed += 1;
         joinEntry ??= useWorkspaceStore.getState().diagramHistory.past.at(-1);

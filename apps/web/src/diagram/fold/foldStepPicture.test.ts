@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FOLD_USER_PER_UNIT } from '../../fold/canvas/foldCanvasGeometry';
 import { FOLD_PANE_DISPLAY_DEFAULT, foldedPaneScene } from '../../fold/canvas/foldPaneScenes';
+import type { FoldOp } from '../../fold/document/foldSequenceDocument';
 import type { FoldActionGeometry } from '../../fold/engine/foldEngineWire';
 import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
 import type { PaperLineItem, PaperScene } from '../../lib/paper/paperScene';
@@ -18,11 +19,11 @@ import { readPaperFaces } from '../document/paperFacesFile';
 import { storedScene } from '../pictures/storedScene';
 import { flatScenePicture, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
-import type { FoldStepAction } from './foldStepMarkPlan';
-import { DIAGRAM_PUSH_INK } from '../../lib/stepDiagram/diagramInk';
+import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
+import { isSolidArrow, PUSH_REACH } from '../annotate/annotationModel';
 import { INK_UNITS } from '../annotate/canvasInk';
+import { DIAGRAM_SINK_ARROW_INK } from '../../lib/stepDiagram/diagramInk';
 import {
-  FOLD_PUSH_ARROW_LENGTH,
   foldScenePattern,
   foldStepPicture,
   PATTERN_PER_SHEET_UNIT,
@@ -111,7 +112,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     }
   });
 
-  it('draws a push arrow its own short length — about twice its head’s width — its tip where the engine puts it', () => {
+  it('draws a push as Lang’s fishtail at its own length, its tip where the engine puts it', () => {
     // The engine's push: a long way down onto the middle of the top edge.
     const action: FoldActionGeometry = {
       ...VALLEY,
@@ -122,16 +123,99 @@ describe('a Fold step’s picture (D11, D17)', () => {
       (mark) => mark.kind === 'push-arrow'
     );
     if (push?.kind !== 'push-arrow') throw new Error('a push arrow');
-    const length = Math.hypot(push.to[0] - push.from[0], push.to[1] - push.from[1]);
-    const headWidth = 2 * DIAGRAM_PUSH_INK.headHalf * INK_UNITS;
-    expect(length).toBeCloseTo(FOLD_PUSH_ARROW_LENGTH, 9);
-    expect(length / headWidth).toBeGreaterThanOrEqual(2);
-    expect(length / headWidth).toBeLessThanOrEqual(2.5);
+    expect(push.look).toBe('fishtail');
+    expect(push.imported).toBe('untouched');
     // The tip on the top edge's middle, the arrow coming straight down onto it, as the engine's did.
     expect(push.to[0]).toBeCloseTo(0.5, 9);
     expect(push.to[1]).toBeCloseTo(0, 9);
     expect(push.from[0]).toBeCloseTo(0.5, 9);
-    expect(push.from[1]).toBeCloseTo(-FOLD_PUSH_ARROW_LENGTH, 9);
+    expect(push.from[1]).toBeCloseTo(-PUSH_REACH.fishtail, 9);
+  });
+
+  it('draws a sink as its pushed-in paper, toned first in Auto’s colour as the side shown sees it, and its push, solid', () => {
+    // The top two fifths of the square pushed in, seen from the front; from the back, the left fifth.
+    const top = [
+      { x: 0, y: 0.6 },
+      { x: 1, y: 0.6 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ];
+    const left = [
+      { x: 0, y: 0 },
+      { x: 0.2, y: 0 },
+      { x: 0.2, y: 1 },
+      { x: 0, y: 1 },
+    ];
+    // The engine's picture of it, with a line and a fold arrow, as the mark plan places it for a sink.
+    const engine: FoldActionGeometry = {
+      ...VALLEY,
+      direction: 'mountain',
+      line: [
+        { x: 0, y: 0.6 },
+        { x: 1, y: 0.6 },
+      ],
+      spans: [{ from: { x: 0, y: 0.6 }, to: { x: 1, y: 0.6 }, hidden: false }],
+      push: { at: { x: 0.5, y: 1.4 }, toward: { x: 0.5, y: 1 } },
+    };
+    const sink: FoldOp = {
+      kind: 'open-sink',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.6],
+          [1, 0.6],
+        ],
+      },
+      seed: { scope: 'all' },
+    };
+    const action: FoldStepAction = {
+      ...foldStepAction(engine, { op: sink, parent: squareScene() }),
+      sunk: { front: [top], back: [left] },
+    };
+    const marks = (side: 'front' | 'back') =>
+      foldStepPicture(input('before', action), { ...FLAT, side }, sequentialIds()).marks;
+    const front = marks('front');
+    // No line, and no fold arrow: the tone's edge is where it sinks, and the push says the move.
+    expect(front.map((mark) => mark.kind)).toEqual(['shade', 'white-arrow']);
+    // The Solid Arrow, coming the way the engine's push comes, its tip stood off the point the engine's pushes,
+    // at its own length.
+    const arrow = front[1]!;
+    expect(isSolidArrow(arrow)).toBe(true);
+    expect(arrow.imported).toBe('untouched');
+    const { length, standoff } = DIAGRAM_SINK_ARROW_INK;
+    expect(arrow.to[1]).toBeCloseTo(-standoff * INK_UNITS, 9);
+    expect(arrow.from[1]).toBeCloseTo(-(standoff + length) * INK_UNITS, 9);
+    expect(arrow.from[0]).toBeCloseTo(arrow.to[0], 9);
+    const [shade] = front;
+    expect(shade?.imported).toBe('untouched');
+    expect(shade?.color).toBeUndefined();
+    // The sheet's top in the picture's frame, y down: the picture's top two fifths.
+    const ys = shade!.points!.map(([, y]) => y);
+    expect(Math.min(...ys)).toBeCloseTo(0, 9);
+    expect(Math.max(...ys)).toBeCloseTo(0.4, 9);
+    expect(shade!.from).toEqual(shade!.points![0]);
+    // From the back, the back's own paper, mirrored as the picture is.
+    const back = marks('back');
+    expect(back.map((mark) => mark.kind)).toEqual(['shade', 'white-arrow']);
+    const xs = back[0]!.points!.map(([x]) => x);
+    expect(Math.min(...xs)).toBeCloseTo(0.8, 9);
+    expect(Math.max(...xs)).toBeCloseTo(1, 9);
+  });
+
+  it('lays a fishtail its own length even when the engine’s tail is nearly on its tip', () => {
+    const action: FoldActionGeometry = {
+      ...VALLEY,
+      grip: null,
+      push: { at: { x: 0.5, y: 1.001 }, toward: { x: 0.5, y: 1 } },
+    };
+    const [push] = foldStepPicture(input('before', action), FLAT, sequentialIds()).marks.filter(
+      (mark) => mark.kind === 'push-arrow'
+    );
+    if (push?.kind !== 'push-arrow') throw new Error('a push arrow');
+    expect(Math.hypot(push.to[0] - push.from[0], push.to[1] - push.from[1])).toBeCloseTo(
+      PUSH_REACH.fishtail,
+      9
+    );
   });
 
   it('draws its crease pattern before the step with the step’s creases as its instruction, and after it as folds', () => {

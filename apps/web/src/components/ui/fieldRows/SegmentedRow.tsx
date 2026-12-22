@@ -8,6 +8,8 @@ export interface SegmentedRowOption {
   icon?: ReactNode;
   /** The app's tooltip over the option, rather than the native title (`SegmentedOption.tooltip`). */
   tooltip?: ReactNode;
+  /** This option alone refuses a choice, its tooltip saying why (`SegmentedOption.disabled`). */
+  disabled?: boolean;
 }
 
 /**
@@ -60,6 +62,7 @@ export function SegmentedRow({
           label: option.label,
           icon: option.icon,
           ...(option.tooltip !== undefined ? { tooltip: option.tooltip } : {}),
+          ...(option.disabled ? { disabled: true } : {}),
         }))}
         value={value}
         disabled={disabled}

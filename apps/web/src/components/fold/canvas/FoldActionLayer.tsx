@@ -129,14 +129,17 @@ export function FoldActionLayer({
           : { kind: 'one-way-arrow', out, fold }
       );
     }
-    // A compound fold's push — a reverse fold's, the hollow arrow at the
-    // spine, pushing it in — and its pleat, the lightning bolt across a
-    // crimp's or a pleat's lines: whichever its engine fills.
+    // A compound fold's push — a sink's, a reverse fold's or a squash's:
+    // Lang's fishtail, its tip where the engine's push lands, coming the way
+    // the engine's comes, a glyph its own size beside the arrow's head
+    // however far the camera zooms — and its pleat, the lightning bolt across
+    // a crimp's or a pleat's lines: whichever its engine fills.
     if (push)
       primitives.push({
         kind: 'push-arrow',
         from: [push.at.x, push.at.y],
         to: [push.toward.x, push.toward.y],
+        look: 'fishtail',
       });
     if (pleat) {
       primitives.push({

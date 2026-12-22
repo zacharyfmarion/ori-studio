@@ -136,8 +136,16 @@ export interface PackStep {
    * number stands in the fixed room over its picture ({@link NUMBER_ROOM_MM}).
    */
   numberAt?: { x: number; contact: number; over: number; above: number };
+  /**
+   * It has no number over its picture: the diagram shows its numbers before
+   * their captions or hides them (`DiagramPageSetup.stepNumberDisplay`). Its box
+   * keeps no room for one, and {@link numberWidth} is 0.
+   */
+  noNumber?: true;
   /** Its caption, set by the page's text setter. */
   text: string;
+  /** The run-in its caption starts with: its number, bold, where the numbers go before their captions. */
+  runIn?: string;
   /**
    * Its caption's measure, pinned by hand (`DiagramStepPlace.textWidth`), mm:
    * its caption is set at this at every scale, and its box is at least this
@@ -190,7 +198,8 @@ export interface PackedStep {
   numberAt: { x: number; y: number };
   /**
    * How far under its box's top its picture stands, for its number, mm, where
-   * the number goes by its drawing ({@link PackStep.numberAt}); absent, the
+   * the number goes by its drawing ({@link PackStep.numberAt}) — none where it
+   * has no number over its picture ({@link PackStep.noNumber}); absent, the
    * fixed {@link NUMBER_ROOM_MM}.
    */
   numberRoom?: number;
@@ -402,6 +411,8 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
   const drawnW = new Float64Array(n);
   // Where its number goes by its drawing, at its reference scale, or null for the fixed room.
   const numberOf: (PackStep['numberAt'] | null)[] = new Array(n).fill(null);
+  // It has no number over its picture, and keeps no room for one.
+  const noNumber = new Uint8Array(n);
   for (let i = 0; i < n; i += 1) {
     const s = i % real;
     const step = steps[s]!;
@@ -415,6 +426,7 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     hFix[i] = marksH;
     least[i] = step.numberWidth;
     numberOf[i] = step.numberAt ?? null;
+    noNumber[i] = step.noNumber ? 1 : 0;
     gapBefore[i] = i < real && step.turnsBefore ? PACKED_TURN_GUTTER_MM : STEP_GAP_MM;
     pinned[i] =
       step.textWidth !== undefined && Number.isFinite(step.textWidth) && step.textWidth > 0
@@ -430,14 +442,25 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
   const measures = CAPTION_WIDTH_MM.max - CAPTION_WIDTH_MM.min + 1;
   const lineCounts = new Int32Array(real * measures).fill(-1);
   const lineSets: (SetLine[] | undefined)[] = new Array(real * measures);
+  /** Step `s`'s caption at `measure`, after its run-in; null for none. */
+  const captionAt = (s: number, measure: number) => {
+    const { text, runIn } = steps[s]!;
+    return text.trim() === '' && !runIn
+      ? null
+      : setter.paragraph(
+          text,
+          measure,
+          STEP_TEXT_SIZE_MM,
+          Number.MAX_SAFE_INTEGER,
+          400,
+          'collapse',
+          runIn
+        );
+  };
   const setAt = (s: number, measure: number) => {
     const slot = s * measures + measure - CAPTION_WIDTH_MM.min;
     if (lineCounts[slot]! < 0) {
-      const text = steps[s]!.text;
-      const set =
-        text.trim() === ''
-          ? null
-          : setter.paragraph(text, measure, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER);
+      const set = captionAt(s, measure);
       lineCounts[slot] = set ? set.lines.length : 0;
       lineSets[slot] = set ? set.lines : [];
     }
@@ -449,11 +472,7 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
   const pinnedSet = (s: number): SetLine[] => {
     let lines = pinnedSets[s];
     if (!lines) {
-      const text = steps[s]!.text;
-      lines =
-        text.trim() === ''
-          ? []
-          : setter.paragraph(text, pinned[s]!, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER).lines;
+      lines = captionAt(s, pinned[s]!)?.lines ?? [];
       pinnedSets[s] = lines;
     }
     return lines;
@@ -469,10 +488,11 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     pinned[i]! > 0
       ? Math.max(pinned[i]! + PICTURE_SIDE_MM, CAPTION_WIDTH_MM.min)
       : captionWidthFor(pw);
-  // The room over its picture its number takes: the fixed room, or where its drawing puts it.
+  // The room over its picture its number takes: the fixed room, or where its drawing puts it; none with no number there.
   const roomAt = (i: number, k: number) => {
     const number = numberOf[i];
-    return number ? numberRoomAt(number, k) : NUMBER_ROOM_MM;
+    if (number) return numberRoomAt(number, k);
+    return noNumber[i] ? 0 : NUMBER_ROOM_MM;
   };
   const widthAt = (i: number, k: number) => {
     const pw = pictureW(i, k);
@@ -897,7 +917,7 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
             y: parts.picture.y + number.contact * k - number.over,
           }
         : parts.numberAt,
-      ...(number ? { numberRoom: room } : {}),
+      ...(number || noNumber[i] ? { numberRoom: room } : {}),
       caption: {
         ...parts.caption,
         widthMm: measure,

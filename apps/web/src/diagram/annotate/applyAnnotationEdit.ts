@@ -95,6 +95,7 @@ function shapedKind(kind: DiagramAnnotationKind): DiagramShapedArrowKind | null 
       return 'white_arrow';
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'turn-over':
     case 'rotate':
     case 'valley-line':
@@ -115,6 +116,7 @@ function shapedKind(kind: DiagramAnnotationKind): DiagramShapedArrowKind | null 
     case 'close-up':
     case 'zoom':
     case 'x-ray':
+    case 'shade':
       return null;
   }
 }

@@ -38,6 +38,8 @@ import {
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { capturedStyleChange } from '../pictures/lighting';
+import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
 import { folded3dSceneMesh } from '../../cp-workspace/folded/folded3dStoredScene';
 import { foldDiagramSentence } from './foldDiagramSentence';
 import { pullFoldTargets, type FoldPullTarget } from './foldPull';
@@ -368,6 +370,7 @@ const {
   poseDiagramFoldStep,
   poseDiagramFoldStep3d,
   refreshDiagramFoldStep,
+  relightDiagramFoldStep,
   spreadDiagramFoldStep3d,
 } = await import('./foldStepActions');
 const { useFoldStep3dPose } = await import('./useFoldStep3dPose');
@@ -469,6 +472,58 @@ describe.skipIf(!available)(
       expect(relit).not.toBe(LIGHT);
       expect((await refreshDiagramFoldStep(id))?.status).toBe('captured');
       expect(onlyStep().picture).toMatchObject({ styleKey: relit });
+    }, 60_000);
+
+    it('gives it a light of its own, drawn in with its picture as one undo step, kept through a pose, Refresh and the file (diagram-step-light)', async () => {
+      const raise = state().foldSequences[0]!.document.steps[0]!;
+      expect(
+        await pullFromFold(
+          [{ kind: 'step', step: raise.id, moment: 'after' }],
+          { kind: 'end' },
+          { via: 'fold' }
+        )
+      ).toBe(1);
+      const id = onlyStep().id;
+      expect(onlyStep().picture).toMatchObject({ styleKey: LIGHT });
+      const pulled = state().diagramHistory.past.length;
+      const own = { enabled: true, azimuth: 0, elevation: 90, strength: 0.4 };
+      const ownKey = folded3dSceneStyleKey(
+        diagramPaperStyle(stepDiagramStyle(state().diagram!.style, { light: own }))
+      );
+      expect(ownKey).not.toBe(LIGHT);
+
+      expect((await relightDiagramFoldStep(id, own))?.status).toBe('captured');
+      expect(onlyStep()).toMatchObject({ light: own, picture: { styleKey: ownKey } });
+      expect(state().diagramHistory.past.length).toBe(pulled + 1);
+      expect(state().diagramHistory.past.at(-1)?.label).toBe('Change light');
+      // Undo takes the light and its picture back together; redo gives both.
+      state().undoDiagram();
+      expect(onlyStep().light).toBeUndefined();
+      expect(onlyStep().picture).toMatchObject({ styleKey: LIGHT });
+      state().redoDiagram();
+      expect(onlyStep()).toMatchObject({ light: own, picture: { styleKey: ownKey } });
+
+      // A pose is drawn in it too.
+      expect(await poseDiagramFoldStep3d(id, 'turn-over')).toBe(true);
+      expect(onlyStep().picture).toMatchObject({ styleKey: ownKey });
+      // The diagram's light moves: this step is not behind it, and Refresh keeps its own.
+      const base = diagramPaperStyle(DEFAULT_DIAGRAM_STYLE);
+      expect(
+        state().setDiagramStyle({ style: { ...base, light: { ...base.light, azimuth: 200 } } })
+      ).toBe(true);
+      expect(capturedStyleChange(onlyStep(), state().diagram!.style)).toBeNull();
+      expect((await refreshDiagramFoldStep(id))?.status).toBe('captured');
+      expect(onlyStep()).toMatchObject({ light: own, picture: { styleKey: ownKey } });
+      // The file reads it back as it is.
+      const loaded = readDiagram(JSON.parse(JSON.stringify(writeDiagram(state().diagram!))))!;
+      expect(loaded.document.steps).toEqual(state().diagram!.steps);
+
+      // Back to the diagram's light: drawn in the one the diagram has now.
+      expect((await relightDiagramFoldStep(id, null))?.status).toBe('captured');
+      expect(onlyStep().light).toBeUndefined();
+      expect(onlyStep().picture).toMatchObject({
+        styleKey: folded3dSceneStyleKey(diagramPaperStyle(state().diagram!.style)),
+      });
     }, 60_000);
 
     it('keeps one undo step for a drag of the live view that pauses, and none for a capture a press stopped', async () => {

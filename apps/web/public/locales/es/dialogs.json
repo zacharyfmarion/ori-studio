@@ -1042,6 +1042,9 @@
       "lightEnabled": "Luz direccional",
       "lightEnabledHint": "Sombrea el papel plegado. Las figuras planas quedan sin iluminar.",
       "lightHint": "Simulador, figuras plegadas",
+      "lightStrength": "Intensidad",
+      "lightStrengthAmount": "{{percent}} %",
+      "lightStrengthHint": "Cuánto oscurece la luz las caras que no miran hacia ella. Con menos, cada lado queda más cerca de su propio color.",
       "linesHint": "Simulaciones, figuras plegadas, el patrón en Referencias",
       "linesTitle": "Líneas",
       "link": {

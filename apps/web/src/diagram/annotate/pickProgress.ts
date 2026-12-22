@@ -1,7 +1,8 @@
 /**
  * What the tool in hand has to say about its last press, for the tool window:
- * how far a pick tool's sequence has come (15b) — the step the next press is
- * for, and why the last finished nothing, if it did not — and a drawing
+ * how far a pick tool's sequence has come (15b), or the Line tool's axiom
+ * picks (implementation-plans/annotate-axiom-line-mode.md) — the step the
+ * next press is for, and why the last finished nothing, if it did not — and a drawing
  * tool's notice of a press that put nothing down (equal divisions clicked on
  * no line, Revision 2; an x-ray laid off the paper, Revision 3). What the canvas knows and the tool window says. One
  * of each is ever current: the canvas open in Annotate writes them, and
@@ -9,13 +10,20 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { BisectorRefusal, BisectorStep } from './angleBisector';
+import type { AxiomRefusal, AxiomStep } from './axiomLine';
+import type { ShadeRefusal, ShadeStep } from './shadePicks';
 
 /** The steps of the equal-angle mark put down on its own: an arm, the vertex, the other arm. */
 export type AngleMarkStep = 'arm' | 'mark-vertex' | 'other-arm';
 
+/**
+ * The step the next press is for — the Angle Bisector's, the equal-angle
+ * mark's, or the Line tool's while it locates its line by an axiom — and why
+ * the last finished nothing, if it did not.
+ */
 export interface PickProgress {
-  step: BisectorStep | AngleMarkStep;
-  refusal: BisectorRefusal | null;
+  step: BisectorStep | AngleMarkStep | AxiomStep | ShadeStep;
+  refusal: BisectorRefusal | AxiomRefusal | ShadeRefusal | null;
 }
 
 /**

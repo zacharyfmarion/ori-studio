@@ -11,7 +11,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ERODE_SLIDER_RANGE, type PaperLight } from '../../lib/paper/paperStyle';
+import {
+  ERODE_SLIDER_RANGE,
+  lightStrength,
+  withLightStrength,
+  type PaperLight,
+} from '../../lib/paper/paperStyle';
 import { Slider } from '../ui/Slider';
 import { PaperErodePreview } from './PaperErodePreview';
 import { PaperLightDisc } from './PaperLightDisc';
@@ -20,6 +25,12 @@ import type { PaperSettingsBinding } from './usePaperSettings';
 
 /** Erode is stated as a percentage of the sheet; the style keeps a fraction. */
 const ERODE_PERCENT = 100;
+
+/** A light's strength is stated as a percentage of the shading band; the style keeps a fraction. */
+const STRENGTH_PERCENT = 100;
+
+/** The strength slider's step, in percent: fine enough to settle a diagram's look, coarse enough to land on. */
+const STRENGTH_STEP_PERCENT = 5;
 
 /** A percentage as the label states it: two decimals at most, and no trailing zeroes. */
 export function formatErodePercent(percent: number): string {
@@ -90,6 +101,12 @@ export function PaperFoldedCard({ paper }: { paper: PaperSettingsBinding }) {
       })
     : t('dialogs:settings.paper.erodeOff', 'Off');
 
+  const strengthSettled = useSettleOnChange(paper.endAdjustment);
+  const strengthPercent = Math.round(lightStrength(style.light) * STRENGTH_PERCENT);
+  const strengthLabel = t('dialogs:settings.paper.lightStrengthAmount', '{{percent}}%', {
+    percent: strengthPercent,
+  });
+
   const setLight = (light: PaperLight) => paper.setField('light', light);
 
   return (
@@ -155,7 +172,7 @@ export function PaperFoldedCard({ paper }: { paper: PaperSettingsBinding }) {
         disabled={!editable}
         onChange={(enabled) => setLight({ ...style.light, enabled })}
       />
-      {/* Unlit, the angles are nothing: the disc shows only what it governs. */}
+      {/* Unlit, the angles and the strength are nothing: the disc shows only what it governs. */}
       {style.light.enabled && (
         <PaperLightDisc
           light={style.light}
@@ -164,6 +181,36 @@ export function PaperFoldedCard({ paper }: { paper: PaperSettingsBinding }) {
           onSet={setLight}
           onCommit={paper.endAdjustment}
         />
+      )}
+      {style.light.enabled && (
+        <div className="settings-paper-folded__field">
+          <div className="settings-paper-folded__head">
+            {/* Decoration: the slider carries the name, and the value with it. */}
+            <span className="settings-paper-folded__name" aria-hidden="true">
+              {t('dialogs:settings.paper.lightStrength', 'Strength')}
+            </span>
+            <span className="settings-paper-folded__value">{strengthLabel}</span>
+          </div>
+          <Slider
+            ref={strengthSettled}
+            aria-label={t('dialogs:settings.paper.lightStrength', 'Strength')}
+            aria-valuetext={strengthLabel}
+            value={strengthPercent}
+            min={0}
+            max={STRENGTH_PERCENT}
+            step={STRENGTH_STEP_PERCENT}
+            disabled={!editable}
+            onChange={(percent) =>
+              paper.adjustField('light', withLightStrength(style.light, percent / STRENGTH_PERCENT))
+            }
+          />
+          <span className="settings-paper-folded__desc">
+            {t(
+              'dialogs:settings.paper.lightStrengthHint',
+              'How much the light darkens faces turned away from it. Lower keeps each side nearer its own colour.'
+            )}
+          </span>
+        </div>
       )}
     </div>
   );

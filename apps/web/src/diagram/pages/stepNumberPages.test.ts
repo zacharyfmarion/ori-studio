@@ -65,6 +65,12 @@ function flowDiagram(rule: DiagramStepNumberPlace): DiagramDocument {
   );
 }
 
+/** Numbers standing apart, placed by `rule`: a choice of the Step numbers dropdown's. */
+const apartBy = (rule: DiagramStepNumberPlace) => ({
+  stepNumberDisplay: 'apart' as const,
+  stepNumbers: rule,
+});
+
 /** The diagram as the store holds it once the Pages view has laid it out: its flow pages' packing adopted. */
 const adopted = (document: DiagramDocument) =>
   adoptPageArrangements(document, layoutDiagram(document, setter).packed ?? {});
@@ -99,17 +105,17 @@ describe('step numbers by the drawing, on the pages', () => {
       const number = setNumber(cell.number);
       // To a hundredth of a mm: the page writes its drawing's lengths rounded, wherever on the page it stands.
       const left = inkLeftBetween(ink, bounds.minY, (bounds.minY + bounds.maxY) / 2)!;
-      expect(Math.abs(cell.numberAt.x - left), cell.stepId).toBeLessThan(0.01);
-      const under = inkTopBetween(ink, cell.numberAt.x - G, cell.numberAt.x + number.width + G)!;
-      expect(Math.abs(under - (cell.numberAt.y + number.below) - G), cell.stepId).toBeLessThan(
+      expect(Math.abs(cell.numberAt!.x - left), cell.stepId).toBeLessThan(0.01);
+      const under = inkTopBetween(ink, cell.numberAt!.x - G, cell.numberAt!.x + number.width + G)!;
+      expect(Math.abs(under - (cell.numberAt!.y + number.below) - G), cell.stepId).toBeLessThan(
         0.01
       );
     }
     // A slope's number drops into the room its paper leaves at the left; a square's stands over the square.
     const square = cells.find((cell) => cell.stepId === 's0')!;
     const slope = cells.find((cell) => cell.stepId === 's1')!;
-    expect(square.numberAt.y).toBeLessThan(square.drawMm.y);
-    expect(slope.numberAt.y).toBeGreaterThan(slope.drawMm.y);
+    expect(square.numberAt!.y).toBeLessThan(square.drawMm.y);
+    expect(slope.numberAt!.y).toBeGreaterThan(slope.drawMm.y);
   });
 
   it('are packed into their boxes, each box keeping the room over its picture it packed, since pack-8', () => {
@@ -124,11 +130,11 @@ describe('step numbers by the drawing, on the pages', () => {
     for (const cell of cellsOf(document)) {
       const number = setNumber(cell.number);
       const box = cell.cellMm;
-      expect(cell.numberAt.y - number.above, cell.stepId).toBeGreaterThanOrEqual(
+      expect(cell.numberAt!.y - number.above, cell.stepId).toBeGreaterThanOrEqual(
         box.y - ARRANGED_SLACK_MM
       );
-      expect(cell.numberAt.x, cell.stepId).toBeGreaterThanOrEqual(box.x - ARRANGED_SLACK_MM);
-      expect(cell.numberAt.x + number.width, cell.stepId).toBeLessThanOrEqual(
+      expect(cell.numberAt!.x, cell.stepId).toBeGreaterThanOrEqual(box.x - ARRANGED_SLACK_MM);
+      expect(cell.numberAt!.x + number.width, cell.stepId).toBeLessThanOrEqual(
         box.x + box.w + ARRANGED_SLACK_MM
       );
       // The picture stands where the room its box kept puts it.
@@ -148,7 +154,7 @@ describe('step numbers by the drawing, on the pages', () => {
       for (const step of Object.values(arrangement.steps)) expect(step.numberRoom).toBeUndefined();
     }
     for (const cell of cellsOf(document)) {
-      expect(cell.numberAt.x).toBe(cell.cellMm.x);
+      expect(cell.numberAt!.x).toBe(cell.cellMm.x);
       expect(cell.drawMm.y - cell.cellMm.y).toBeCloseTo(5, 9);
     }
   });
@@ -168,13 +174,13 @@ describe('step numbers by the drawing, on the pages', () => {
     const home = cellsOf(document).find((cell) => cell.stepId === 's1')!;
     const moved = setStepPlace(document, 's1', { picture: [6, -3] });
     const cell = cellsOf(moved).find((each) => each.stepId === 's1')!;
-    expect(cell.numberAt.x).toBeCloseTo(home.numberAt.x + 6, 6);
-    expect(cell.numberAt.y).toBeCloseTo(home.numberAt.y - 3, 6);
-    expect(cell.homeParts!.number.x).toBeCloseTo(home.homeParts!.number.x + 6, 6);
+    expect(cell.numberAt!.x).toBeCloseTo(home.numberAt!.x + 6, 6);
+    expect(cell.numberAt!.y).toBeCloseTo(home.numberAt!.y - 3, 6);
+    expect(cell.homeParts!.number!.x).toBeCloseTo(home.homeParts!.number!.x + 6, 6);
     const both = setStepPlace(moved, 's1', { number: [2, 1] });
     const placed = cellsOf(both).find((each) => each.stepId === 's1')!;
-    expect(placed.numberAt.x).toBeCloseTo(home.numberAt.x + 8, 6);
-    expect(placed.numberAt.y).toBeCloseTo(home.numberAt.y - 2, 6);
+    expect(placed.numberAt!.x).toBeCloseTo(home.numberAt!.x + 8, 6);
+    expect(placed.numberAt!.y).toBeCloseTo(home.numberAt!.y - 2, 6);
   });
 });
 
@@ -190,9 +196,9 @@ describe('switching where a diagram’s numbers go', () => {
       let document = setStepPlace(held, 's1', { number: [3, -2], picture: [4, 1] });
       document = setStepPlace(document, 's4', { number: [-1.5, 2.5] });
       const before = new Map(cellsOf(document).map((cell) => [cell.stepId, cell]));
-      const offsets = keptNumberOffsets(document, to, setter);
+      const offsets = keptNumberOffsets(document, apartBy(to), setter);
       expect([...offsets.keys()].sort()).toEqual(['s1', 's4']);
-      const switched = setStepNumberRule(document, to, offsets);
+      const switched = setStepNumberRule(document, apartBy(to), offsets);
       expect(switched.page.stepNumbers).toBe(to);
       // Every page keeps its layout.
       expect(switched.pageArrangements).toBe(document.pageArrangements);
@@ -203,20 +209,52 @@ describe('switching where a diagram’s numbers go', () => {
         expect(cell.cellMm, cell.stepId).toEqual(was.cellMm);
         if (cell.stepId === 's1' || cell.stepId === 's4') {
           // To the tenth of a mm an offset is kept to.
-          expect(Math.abs(cell.numberAt.x - was.numberAt.x), cell.stepId).toBeLessThanOrEqual(0.05);
-          expect(Math.abs(cell.numberAt.y - was.numberAt.y), cell.stepId).toBeLessThanOrEqual(0.05);
+          expect(Math.abs(cell.numberAt!.x - was.numberAt!.x), cell.stepId).toBeLessThanOrEqual(
+            0.05
+          );
+          expect(Math.abs(cell.numberAt!.y - was.numberAt!.y), cell.stepId).toBeLessThanOrEqual(
+            0.05
+          );
         }
       }
       // A number never moved takes the new rule's spot: at the corner, or by the drawing.
       const s0 = after.pages.flatMap((page) => page.cells).find((cell) => cell.stepId === 's0')!;
-      if (to === 'box') expect(s0.numberAt.x).toBe(s0.cellMm.x);
-      else expect(s0.numberAt.x).not.toBe(s0.cellMm.x);
+      if (to === 'box') expect(s0.numberAt!.x).toBe(s0.cellMm.x);
+      else expect(s0.numberAt!.x).not.toBe(s0.cellMm.x);
     }
   );
 
+  it('keeps every page, and each number a hand moved, through numbers before their captions or hidden and back', () => {
+    let held = adopted(flowDiagram('ink'));
+    held = setStepPlace(held, 's1', { number: [3, -2] });
+    const before = new Map(cellsOf(held).map((cell) => [cell.stepId, cell.numberAt]));
+    for (const display of ['caption', 'hidden'] as const) {
+      // Shown otherwise, the rule stays and no offset changes: nothing to lay out.
+      expect(keptNumberOffsets(held, { stepNumberDisplay: display }, setter).size).toBe(0);
+      const shown = setStepNumberRule(held, { stepNumberDisplay: display }, new Map());
+      expect(shown.page).toMatchObject({ stepNumberDisplay: display, stepNumbers: 'ink' });
+      expect(shown.pageArrangements).toBe(held.pageArrangements);
+      expect(shown.steps).toBe(held.steps);
+      expect(cellsOf(shown).every((cell) => cell.numberAt === null)).toBe(true);
+      // Back to the rule they kept: each number where it was.
+      const back = setStepNumberRule(
+        shown,
+        apartBy('ink'),
+        keptNumberOffsets(shown, apartBy('ink'), setter)
+      );
+      expect(back.page).toEqual(held.page);
+      for (const cell of cellsOf(back))
+        expect(cell.numberAt, cell.stepId).toEqual(before.get(cell.stepId));
+      // To the other rule: the offsets a switch from numbers apart gives.
+      expect(keptNumberOffsets(shown, apartBy('box'), setter)).toEqual(
+        keptNumberOffsets(held, apartBy('box'), setter)
+      );
+    }
+  });
+
   it('changes nothing for a diagram already placing its numbers so, and needs no layout with no number moved', () => {
     const document = adopted(flowDiagram('ink'));
-    expect(setStepNumberRule(document, 'ink', new Map())).toBe(document);
-    expect(keptNumberOffsets(document, 'box', setter).size).toBe(0);
+    expect(setStepNumberRule(document, apartBy('ink'), new Map())).toBe(document);
+    expect(keptNumberOffsets(document, apartBy('box'), setter).size).toBe(0);
   });
 });

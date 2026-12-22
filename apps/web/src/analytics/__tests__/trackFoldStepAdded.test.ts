@@ -26,6 +26,7 @@ it('counts a Collapse by its creases set, its new lines, its orders, the toggle,
     collapse: {
       creases: 3,
       newCreases: 0,
+      openCreases: 0,
       orders: 1,
       throughAllLayers: false,
       drawnOn: 'none',
@@ -36,6 +37,7 @@ it('counts a Collapse by its creases set, its new lines, its orders, the toggle,
     op_kind: 'collapse',
     crease_count_bucket: '<=5',
     new_creases: '<=0',
+    open_creases: '<=0',
     order_count_bucket: '<=2',
     through_all_layers: false,
     drawn_on: 'none',
@@ -46,6 +48,7 @@ it('counts a Collapse by its creases set, its new lines, its orders, the toggle,
     collapse: {
       creases: 0,
       newCreases: 2,
+      openCreases: 0,
       orders: 5,
       throughAllLayers: true,
       drawnOn: 'both',
@@ -56,6 +59,7 @@ it('counts a Collapse by its creases set, its new lines, its orders, the toggle,
     op_kind: 'collapse',
     crease_count_bucket: '<=1',
     new_creases: '<=5',
+    open_creases: '<=0',
     order_count_bucket: '<=8',
     through_all_layers: true,
     drawn_on: 'both',
@@ -65,6 +69,7 @@ it('counts a Collapse by its creases set, its new lines, its orders, the toggle,
     collapse: {
       creases: 1,
       newCreases: 1,
+      openCreases: 0,
       orders: 1,
       throughAllLayers: false,
       drawnOn: 'folded',
@@ -77,11 +82,45 @@ it('counts a Collapse by its creases set, its new lines, its orders, the toggle,
   );
 });
 
+it('counts a Collapse’s folds short of flat on the new lines’ ladder, never the angles', () => {
+  // One crease opened part way, and a new fold at an angle: a 3D Collapse.
+  trackFoldStepAdded('collapse', {
+    collapse: {
+      creases: 1,
+      newCreases: 1,
+      openCreases: 2,
+      orders: 1,
+      throughAllLayers: false,
+      drawnOn: 'crease_pattern',
+      hold: 'default_root',
+    },
+  });
+  expect(runtime.track).toHaveBeenLastCalledWith(
+    'fold step added',
+    expect.objectContaining({ op_kind: 'collapse', new_creases: '<=1', open_creases: '<=5' })
+  );
+  trackFoldStepAdded('collapse', {
+    collapse: {
+      creases: 1,
+      newCreases: 0,
+      openCreases: 1,
+      orders: 1,
+      throughAllLayers: false,
+      drawnOn: 'none',
+      hold: 'default_root',
+    },
+  });
+  const properties = runtime.track.mock.lastCall?.[1] as Record<string, unknown>;
+  expect(properties.open_creases).toBe('<=1');
+  expect(Object.values(properties).every((value) => typeof value !== 'number')).toBe(true);
+});
+
 it('says what a Collapse held as an enum alone, never the point', () => {
   trackFoldStepAdded('collapse', {
     collapse: {
       creases: 2,
       newCreases: 0,
+      openCreases: 0,
       orders: 1,
       throughAllLayers: false,
       drawnOn: 'none',

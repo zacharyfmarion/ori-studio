@@ -10,6 +10,7 @@ import type { PaperExportMark } from '../../lib/paperExportSettings';
 import { useSettingsStore } from '../../store/settingsStore';
 import { stepSheetNow } from '../capture/stepSheetNow';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { diagramAddAnchor } from '../../store/workspaceStore/diagramState';
 import type { DiagramReferencesBrowserState } from '../../store/workspaceStore/types';
 import {
   anchorTakesCard,
@@ -21,17 +22,18 @@ import {
 /**
  * From References… for the diagram, by the insertion rule (D2): an empty
  * selected step takes the first card, the rest after it; any other selected
- * step has the cards after it; with none selected they go at the end.
+ * step has the cards after it; with none selected they go at the end. With
+ * several selected, all go after the last of them (D7).
  */
 export function openReferencesBrowser(): void {
   const store = useWorkspaceStore.getState();
-  const selected = store.diagramSelectedStepId;
+  const { stepId: selected, fills } = diagramAddAnchor(store);
   if (selected === null || !store.diagram || stepIndex(store.diagram, selected) < 0) {
     open({ kind: 'end' });
     return;
   }
   const fill: DiagramPullAnchor = { kind: 'fill', stepId: selected };
-  open(anchorTakesCard(store.diagram, fill) ? fill : { kind: 'after', stepId: selected });
+  open(fills && anchorTakesCard(store.diagram, fill) ? fill : { kind: 'after', stepId: selected });
 }
 
 /** From References… on an empty step: the first card fills it, the rest follow it. */

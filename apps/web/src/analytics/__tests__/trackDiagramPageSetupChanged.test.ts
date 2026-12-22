@@ -30,12 +30,30 @@ describe('trackDiagramPageSetupChanged', () => {
     ]);
   });
 
-  it('sends where the step numbers now go, by rule, never a position', () => {
+  it('sends how the step numbers now print, by choice, never a position', () => {
     trackDiagramPageSetupChanged('step_numbers', { stepNumbers: 'ink' });
     expect(runtime.track).toHaveBeenCalledWith('diagram page setup changed', {
       setting: 'step_numbers',
       step_numbers: 'ink',
     });
+    trackDiagramPageSetupChanged('step_numbers', { stepNumbers: 'caption' });
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram page setup changed', {
+      setting: 'step_numbers',
+      step_numbers: 'caption',
+    });
+  });
+
+  it('sends the paper size chosen by name, or custom, and a custom side typed, never a measurement', () => {
+    trackDiagramPageSetupChanged('size', { paperSize: 'custom' });
+    trackDiagramPageSetupChanged('size', { paperSize: 'b5-jis' });
+    trackDiagramPageSetupChanged('paper_width');
+    trackDiagramPageSetupChanged('paper_height');
+    expect(runtime.track.mock.calls).toEqual([
+      ['diagram page setup changed', { setting: 'size', paper_size: 'custom' }],
+      ['diagram page setup changed', { setting: 'size', paper_size: 'b5-jis' }],
+      ['diagram page setup changed', { setting: 'paper_width' }],
+      ['diagram page setup changed', { setting: 'paper_height' }],
+    ]);
   });
 
   it('sends the style as named', () => {

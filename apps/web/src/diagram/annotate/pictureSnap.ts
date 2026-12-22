@@ -20,10 +20,19 @@ import {
   type DiagramStyle,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { divisionsPartsOf, type PicturePoint } from './annotationModel';
-import { crossingsNear, PICTURE_POINT_EPSILON, type PicturePointKind } from './pictureGeometry';
+import { divisionsPartsOf, shadeCorners, type PicturePoint } from './annotationModel';
+import {
+  crossingsNear,
+  distanceToDrawnGuide,
+  drawnGuideCrossings,
+  footOnDrawnGuide,
+  PICTURE_POINT_EPSILON,
+  type DrawnGuide,
+  type PicturePointKind,
+} from './pictureGeometry';
 import { markGeometry } from '../zoom/stepView';
 import { insideXRay, xraySnap } from '../xray/xraySnap';
+import { coveredAt } from './behindFlaps';
 
 /** What a snap landed on, for its preview to show. */
 export type SnapTargetKind = PicturePointKind | 'crossing' | 'annotation';
@@ -110,7 +119,102 @@ export function pictureSnapTarget(
   for (const at of crossings) {
     candidates.push({ at, kind: 'crossing' });
   }
+  return nearestTarget(candidates, point, radius);
+}
 
+/**
+ * How near a point of the picture or of an annotation must be to a guide —
+ * the line an axiom gives, as the picture draws it, which the Line tool's
+ * axiom modes put ends down along — to lie on it, in picture units: past
+ * the rounding of a stored picture and of the points the guide was worked
+ * out from, and far under anything a pointer tells apart (half a px of a
+ * 500 px frame).
+ */
+export const ON_GUIDE = 1e-3;
+
+/**
+ * The point on `guide` an end put down near `point` snaps to: the nearest,
+ * within `radius` of the pointer's foot on the guide, of the points of the
+ * picture and of the step's annotations that lie on it — taken as they are,
+ * so the end lands on the point itself — and of where it crosses a line of
+ * the picture, the paper's edge or a drawn line; a flat fold's line where it
+ * is drawn and shows (`PictureGeometry.ink`). Inside an x-ray's window, as
+ * {@link pictureSnapTarget} reads one: the corners and edges of the faces it
+ * shows, not the points and lines of those it takes away. Null when nothing
+ * on it is that near.
+ */
+export function guideSnapTarget(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>,
+  guide: DrawnGuide,
+  point: PicturePoint,
+  radius: number,
+  options: SnapOptions = {}
+): SnapTarget | null {
+  if (!(radius > 0)) return null;
+  const foot = footOnDrawnGuide(guide, point);
+  if (!foot) return null;
+  const geometry = markGeometry(step, assets, options.style);
+  const annotations = annotationsOf(step, options);
+  const xray = xraySnap(step, annotations);
+  const inWindow = (at: PicturePoint) => xray !== null && insideXRay(xray, at);
+  const onGuide = (at: PicturePoint) => distanceToDrawnGuide(guide, at) <= ON_GUIDE;
+  const points: SnapTarget[] = [];
+  for (const { id } of geometry.pointIndex.segmentsNear(foot[0], foot[1], radius)) {
+    const vertex = geometry.points[id];
+    if (vertex && onGuide(vertex.at) && !inWindow(vertex.at)) points.push(vertex);
+  }
+  for (const at of xray?.corners ?? []) {
+    if (onGuide(at)) points.push({ at, kind: 'vertex' });
+  }
+  const divisionPoints = geometry.kind !== 'projected';
+  for (const annotation of annotations) {
+    const kind: SnapTargetKind =
+      annotation.kind === 'circle' || annotation.kind === 'star' ? 'point' : 'annotation';
+    for (const at of annotationSnapPoints(annotation, { divisionPoints })) {
+      if (onGuide(at)) points.push({ at, kind });
+    }
+  }
+  // Where the guide crosses a line: on the page whatever the picture is, as a drawn line crosses one. A crossing a
+  // point of its own already stands on is that point.
+  const crossings: SnapTarget[] = [];
+  const cross = (
+    segment: IndexedSegment,
+    taken: boolean,
+    hidden: (at: PicturePoint) => boolean = () => false
+  ) => {
+    for (const at of drawnGuideCrossings(guide, segment, ON_GUIDE)) {
+      if ((taken && inWindow(at)) || hidden(at)) continue;
+      if (points.some((each) => Math.hypot(each.at[0] - at[0], each.at[1] - at[1]) <= ON_GUIDE))
+        continue;
+      crossings.push({ at, kind: 'crossing' });
+    }
+  };
+  // A flat fold's line where it is drawn and shows, as a line is picked (`nearestLine`).
+  const { ink, layers } = geometry;
+  if (ink) {
+    for (const piece of ink.index.segmentsNear(foot[0], foot[1], radius)) {
+      const order = ink.orders[piece.id]!;
+      cross(piece, true, (at) => layers !== null && coveredAt(layers, at, order));
+    }
+  } else {
+    for (const segment of geometry.segmentIndex.segmentsNear(foot[0], foot[1], radius))
+      cross(segment, true);
+  }
+  for (const segment of xray?.edges ?? []) cross(segment, false);
+  for (const segment of drawnLines(annotations)) cross(segment, false);
+  return nearestTarget([...points, ...crossings], foot, radius);
+}
+
+/**
+ * The target nearest `point` within `radius`; where two lie on one point,
+ * the better kind of it ({@link TARGET_RANK}). Null when none is that near.
+ */
+function nearestTarget(
+  candidates: readonly SnapTarget[],
+  point: PicturePoint,
+  radius: number
+): SnapTarget | null {
   let best: SnapTarget | null = null;
   let bestDistance = radius;
   for (const candidate of candidates) {
@@ -187,6 +291,7 @@ export function annotationSnapPoints(
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -206,6 +311,9 @@ export function annotationSnapPoints(
     case 'oval':
     case 'rectangle':
       return [];
+    // A shade's corners were laid on the picture's points, mostly: another shade beside it shares them.
+    case 'shade':
+      return [...shadeCorners(annotation)];
     default: {
       // Every kind says what it offers: a new one is a compile error here.
       const _unsaid: never = annotation.kind;

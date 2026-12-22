@@ -305,6 +305,88 @@ describe('the flow’s title block grows to its words after an edit of them', ()
   });
 });
 
+describe('with no art, the block’s words run from margin to margin (Zach, 2026-12-11)', () => {
+  const NONE = { kind: 'none' as const };
+  /** `document` with its parts set by `patch`, as an edit leaves it. */
+  const chosen = (
+    document: DiagramDocument,
+    patch: Parameters<typeof setTitleBlockContent>[1]
+  ): DiagramDocument => {
+    const next = setTitleBlockContent(document, patch);
+    noteTitleBlockEdit(document, next);
+    return next;
+  };
+
+  it('runs the band, the subtitle’s rule and the note across the block where both parts are None, measured again', () => {
+    const before = adopted(edited(held(), LOREM));
+    const was = blockOf(layout(before));
+    const { block } = was.geometry;
+    const end = block.x + block.w;
+    expect(was.geometry.column.x + was.geometry.column.w).toBeLessThan(end - 10);
+
+    const after = chosen(before, { model: NONE, pattern: NONE });
+    expect(measuresTitleBlock(after)).toBe(true);
+    const pages = layout(after);
+    const set = blockOf(pages);
+    expect(set.geometry.column).toEqual({ ...set.geometry.block });
+    expect(set.band.x + set.band.w).toBeCloseTo(end, 9);
+    expect(set.subtitle!.rule!.x2).toBeCloseTo(end, 9);
+    // The note wraps across the wider column: fewer lines, and the block grows less for them.
+    expect(set.note!.lines.length).toBeLessThan(was.note!.lines.length);
+    expect(set.note!.cut).toBe(false);
+    expect(pages.titleBlockRoom).toBeLessThan(block.h);
+    expect(set.geometry.block.h).toBe(pages.titleBlockRoom);
+
+    // Choosing the model again gives the art its room back, measured again.
+    const back = chosen(adopted(after, pages), { model: 'auto' });
+    expect(measuresTitleBlock(back)).toBe(true);
+    const again = layout(back);
+    expect(blockOf(again).geometry.column).toEqual(was.geometry.column);
+    expect(again.titleBlockRoom).toBe(block.h);
+  });
+
+  it('keeps the column short of the art where the model alone is None, and measures nothing again', () => {
+    const before = held();
+    const column = blockOf(layout(before)).geometry.column;
+    const after = chosen(before, { model: NONE });
+    expect(measuresTitleBlock(after)).toBe(false);
+    expect(blockOf(layout(after)).geometry.column).toEqual(column);
+  });
+
+  it('stands the model over the end of a band across the block where the pattern alone is None, the words where they were, measured again (Zach, 2026-12-15)', () => {
+    const before = held();
+    const was = blockOf(layout(before));
+    const after = chosen(before, { pattern: NONE });
+    expect(measuresTitleBlock(after)).toBe(true);
+    const pages = layout(after);
+    const set = blockOf(pages);
+    const { block, column, model } = set.geometry;
+    expect(set.geometry.artAt).toBe('band');
+    // The words where they stood beside the art: a model hanging under the band reaches none of them.
+    expect(column).toEqual(was.geometry.column);
+    expect(model.x).toBeGreaterThan(column.x + column.w);
+    // The band to the block's end, and the model over its right end, as near centred on it as keeps it in the block.
+    const end = block.x + block.w;
+    expect(set.band.x + set.band.w).toBeCloseTo(end, 9);
+    expect(model.x + model.w).toBeLessThan(end);
+    expect(model.x + model.w).toBeGreaterThan(end - 10);
+    const centre = set.band.y + set.band.h / 2;
+    expect(model.y).toBeCloseTo(Math.max(block.y, centre - model.h / 2), 9);
+    // The title ends before the model, and the subtitle's rule short of it, where the model reaches up into its row.
+    const title = set.title!;
+    expect(title.x + Math.max(...title.lines.map((line) => line.widthMm))).toBeLessThan(model.x);
+    expect(model.y).toBeLessThan(set.band.y);
+    expect(set.subtitle!.rule!.x2).toBeLessThan(model.x);
+
+    // Choosing the pattern again gives the art its room back beside the words, measured again.
+    const back = chosen(adopted(after, pages), { pattern: 'auto' });
+    expect(measuresTitleBlock(back)).toBe(true);
+    const again = blockOf(layout(back));
+    expect(again.geometry.artAt).toBe('beside');
+    expect(again.band).toEqual(was.band);
+  });
+});
+
 describe('through the store', () => {
   const state = () => useWorkspaceStore.getState();
   beforeEach(() => {

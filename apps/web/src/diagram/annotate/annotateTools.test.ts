@@ -6,6 +6,7 @@ import { SHORTCUT_DEFINITIONS } from '../../keyboard/shortcuts';
 import {
   ANNOTATE_TOOL_GROUPS,
   annotateToolBlocker,
+  annotateToolHelp,
   annotateToolHint,
   annotationLabel,
   drawingKind,
@@ -13,6 +14,7 @@ import {
   EDIT_PATH,
   isClickTool,
   isPickTool,
+  LINE_TOOL,
   LINE_TYPE_SHORTCUTS,
   lineTypeForShortcut,
   toolForShortcut,
@@ -32,12 +34,17 @@ describe('the rail', () => {
     expect(drawingKind('enlarge-frame', 'valley')).toBe('zoom');
     expect(drawingLook('enlarge')).toEqual({ shape: 'circle' });
     expect(drawingLook('enlarge-frame')).toEqual({ shape: 'rounded' });
+    // The Push Arrow tool lays the shape chosen in its tool hint, and no other tool takes one.
+    expect(drawingLook('push-arrow', undefined, undefined, undefined, 'straight')).toEqual({
+      pushShape: 'straight',
+    });
+    expect(drawingLook('white-arrow', undefined, undefined, undefined, 'straight')).toEqual({});
     expect(isClickTool('solid-arrow')).toBe(false);
     expect(annotationLabel(t, { kind: 'white-arrow', fill: 'black' })).toBe('Solid Arrow');
     expect(annotationLabel(t, { kind: 'white-arrow' })).toBe('White Arrow');
   });
 
-  it('groups every tool once, after Select and Edit Path: one Line tool for the four lines (15a, 17a), the pleat and solid arrows among the arrows (15c, 15d), equal divisions, the close-up and the two Enlarge tools among the marks (Revision 2, 15f)', () => {
+  it('groups every tool once, after Select and Edit Path: one Line tool for the four lines (15a, 17a), the pleat, solid and repeat arrows among the arrows (15c, 15d), equal divisions, the close-up and the two Enlarge tools among the marks (Revision 2, 15f)', () => {
     expect(ANNOTATE_TOOL_GROUPS).toEqual([
       { id: 'select', tools: [null, 'edit-path'] },
       {
@@ -50,6 +57,7 @@ describe('the rail', () => {
           'push-arrow',
           'white-arrow',
           'solid-arrow',
+          'repeat-arrow',
         ],
       },
       { id: 'lines', tools: ['line', 'angle-bisector'] },
@@ -71,19 +79,21 @@ describe('the rail', () => {
           'x-ray',
         ],
       },
-      // The two drawing tools in a group of their own after Marks, as Affinity's rail has them (Revision 3, R3-25 A).
-      { id: 'shapes', tools: ['oval', 'rectangle'] },
+      // The two shapes in a group of their own after Marks, as Affinity's rail has them (Revision 3, R3-25 A), and the
+      // Shade, which tones an area.
+      { id: 'shapes', tools: ['oval', 'rectangle', 'shade'] },
       { id: 'text', tools: ['label', 'callout'] },
     ]);
     // Every kind is drawn by a tool: each its own, the lines by Line in each
-    // type, the angle mark by its picks (alone, or with a bisector's line) —
+    // type, the angle mark by its picks (alone, or with a bisector's line) and
+    // the shade by its corners' —
     // but the turn signs, which none draws: turning the model over or round is
     // a step between steps (D22; Zach, 2026-10-05) — and a pinch's uncreased
     // rest, a Fold step's mark. The enlarge area is laid by two tools of its
     // own, one for each shape (Revision 2).
     const drawn = ANNOTATE_TOOL_GROUPS.flatMap((group) => group.tools).flatMap((tool) =>
       isPickTool(tool)
-        ? ['angle-mark' as const]
+        ? [tool === 'shade' ? tool : ('angle-mark' as const)]
         : DIAGRAM_LINE_TYPES.map((type) => drawingKind(tool, type))
     );
     expect([...new Set(drawn.filter((kind) => kind !== null))].sort()).toEqual(
@@ -101,6 +111,7 @@ describe('the rail', () => {
     expect(plain).toContain('space');
     expect(plain.filter((key) => key === 'r')).toEqual(['r']);
     expect(toolForShortcut('diagram.toolRectangle')).toBe('rectangle');
+    expect(toolForShortcut('diagram.toolShade')).toBe('shade');
     expect(toolForShortcut('diagram.toolOval')).toBe('oval');
     // D divides (ED8), and picks Equal Divisions; E enlarges, Shift+E in a frame (Z1).
     expect(plain).toContain('d');
@@ -198,6 +209,12 @@ describe('the tool window', () => {
       'solid-arrow': {
         title: 'Solid Arrow',
         instructions: 'Drag from where the paper starts to where it goes. Shape it with Edit Path.',
+        modifiers: [],
+      },
+      // Harbin's repeat symbol, after Lang: its count is the selected arrow's, in Layers.
+      'repeat-arrow': {
+        title: 'Repeat Arrow',
+        instructions: 'Drag toward where the step is repeated. Set how many times in Layers.',
         modifiers: [],
       },
       line: { title: 'Line', instructions: 'Drag along the crease.', modifiers: [ends] },
@@ -320,6 +337,13 @@ describe('the tool window', () => {
           'Option-drag a square to resize it about its middle.',
         ],
       },
+      // A press at each corner, snapped as a pick tool's points are; the first corner again lays it.
+      shade: {
+        title: 'Shade',
+        instructions:
+          'Click each corner of the area to shade, then click the first corner again to finish.',
+        modifiers: [picks],
+      },
     });
   });
 
@@ -337,7 +361,7 @@ describe('the tool window', () => {
 
   it('says what a pick tool’s next press is for, and why its last drew nothing (15b)', () => {
     const hint = (
-      tool: 'angle-bisector' | 'angle-mark',
+      tool: 'angle-bisector' | 'angle-mark' | 'shade',
       progress: Parameters<typeof annotateToolHint>[4]
     ) => annotateToolHint(t, tool, null, mac, progress)!.instructions;
     expect(hint('angle-bisector', { step: 'vertex', refusal: null })).toBe(
@@ -355,6 +379,74 @@ describe('the tool window', () => {
     // With no sequence under way, its help.
     expect(hint('angle-mark', null)).toBe(
       'Click a point on one arm, the vertex, then a point on the other arm.'
+    );
+    // A shade's corners: the first, the next, and — from the third — the next or the close.
+    expect(hint('shade', { step: 'shade-first', refusal: null })).toBe(
+      'Click the first corner of the area to shade.'
+    );
+    expect(hint('shade', { step: 'shade-next', refusal: null })).toBe('Click the next corner.');
+    expect(hint('shade', { step: 'shade-close', refusal: 'no-area' })).toBe(
+      'Those corners close no area. Click the next corner, or the first corner again to finish.'
+    );
+  });
+
+  it('says, locating a line by Axiom 2, what each press is for in Fold’s words, and why one picked nothing', () => {
+    const hint = (progress: Parameters<typeof annotateToolHint>[4]) =>
+      annotateToolHint(t, LINE_TOOL, null, mac, progress, null, 'bounds', 'axiom-2')!;
+    expect(hint({ step: 'point-to-move', refusal: null }).instructions).toBe(
+      'Click the point to move.'
+    );
+    expect(hint({ step: 'land', refusal: null }).instructions).toBe('Click where it should land.');
+    expect(hint({ step: 'land', refusal: 'same-point' }).instructions).toBe(
+      'It would land on itself. Click where it should land.'
+    );
+    expect(hint({ step: 'ends', refusal: null }).instructions).toBe(
+      'Drag along the line from one end of the crease to the other, or click each end.'
+    );
+    expect(hint({ step: 'other-end', refusal: null }).instructions).toBe('Click where it ends.');
+    expect(hint(null).modifiers).toEqual([
+      'Hold Cmd to put a point down anywhere, or an end anywhere along the line, without snapping.',
+    ]);
+    expect(annotateToolHelp(t, LINE_TOOL, 'bounds', 'axiom-2')).toBe(
+      'Click the point to move and where it lands, then drag along the line that folds it there.'
+    );
+    // Drawn freely, the Line tool's own help and key, whatever progress was last said.
+    const free = annotateToolHint(t, LINE_TOOL, null, mac, { step: 'land', refusal: null })!;
+    expect(free.instructions).toBe('Drag along the crease.');
+    expect(free.modifiers).toEqual(['Hold Cmd to put an end down anywhere, without snapping.']);
+  });
+
+  it('says, locating a line by Axiom 3 or 4, what each press is for in Fold’s words', () => {
+    const hint = (mode: 'axiom-3' | 'axiom-4', progress: Parameters<typeof annotateToolHint>[4]) =>
+      annotateToolHint(t, LINE_TOOL, null, mac, progress, null, 'bounds', mode)!;
+    expect(hint('axiom-3', { step: 'line-to-move', refusal: null }).instructions).toBe(
+      'Click the edge or crease to move.'
+    );
+    expect(hint('axiom-3', { step: 'line-onto', refusal: null }).instructions).toBe(
+      'Click the edge or crease to lay it on.'
+    );
+    expect(hint('axiom-3', { step: 'line-onto', refusal: 'same-line' }).instructions).toBe(
+      'It would land on itself. Click the edge or crease to lay it on.'
+    );
+    // Its picks are lines, which no key frees: the key frees only the ends.
+    expect(hint('axiom-3', null).modifiers).toEqual([
+      'Hold Cmd to put an end down anywhere along the line, without snapping.',
+    ]);
+    expect(annotateToolHelp(t, LINE_TOOL, 'bounds', 'axiom-3')).toBe(
+      'Click the edge or crease to move and the one to lay it on, then drag along the line that folds it there.'
+    );
+    expect(hint('axiom-4', { step: 'perpendicular-to', refusal: null }).instructions).toBe(
+      'Click the edge or crease the fold is perpendicular to.'
+    );
+    expect(hint('axiom-4', { step: 'through', refusal: null }).instructions).toBe(
+      'Click the point the fold passes through.'
+    );
+    // Its point is put down as Axiom 2's are.
+    expect(hint('axiom-4', null).modifiers).toEqual([
+      'Hold Cmd to put a point down anywhere, or an end anywhere along the line, without snapping.',
+    ]);
+    expect(annotateToolHelp(t, LINE_TOOL, 'bounds', 'axiom-4')).toBe(
+      'Click an edge or crease and a point, then drag along the perpendicular through the point.'
     );
   });
 

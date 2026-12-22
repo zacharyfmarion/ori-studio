@@ -18,6 +18,7 @@ import { readFoldSequences } from '../document/foldSequenceFile';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { settle } from '../session/foldSession.fixtures';
 import { selectFoldCursorNode } from '../session/foldSessionState';
+import { flapsHolding } from '../tools/pickedFlaps';
 import { foldRefusalNotice } from '../tools/refusalNotice';
 import { createFoldTools, type FoldTools } from '../tools/foldToolState';
 import { foldWindowPreview } from './foldCanvasModel';
@@ -117,7 +118,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('Fold regression fixtures through the canv
     return { last, tools, index, seen, verbs };
   }
 
-  it('takes the flap’s corner on the folded pane, and offers it when the strip’s corner is picked', async () => {
+  it('takes the flap’s corner on the folded pane, and the strip’s when the strip’s corner is picked', async () => {
     const {
       last: precrease,
       tools,
@@ -165,7 +166,9 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('Fold regression fixtures through the canv
       line: precrease.op.kind === 'precrease' ? precrease.op.line : null,
     });
 
-    // The strip's corner, picked on the crease pattern at the same spot: refused, the point staying put.
+    // The strip's corner, picked on the crease pattern at the same spot: the paper under the
+    // flap. The point an axiom moves names the flap a fold takes by default (owner request,
+    // 2026-12-11), so the precrease takes the strip's flap, and lands.
     await act(async () => {
       verbs().cancel();
       await settle();
@@ -174,10 +177,46 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('Fold regression fixtures through the canv
     await clickPane(seen, { x: under[0], y: under[1] }, 'crease-pattern');
     await clickPane(seen, shown(Q));
     expect(picked()).toEqual([under, Q]);
+    const lower = await untilFlow(() => {
+      const preview = seen.current?.preview;
+      return preview?.step && preview.section && !preview.landing && !preview.refused
+        ? preview
+        : null;
+    }, 'the strip’s precrease');
+    const flapAt = (at: SheetPoint) => {
+      const section = lower.section!;
+      const [held] = flapsHolding(index.scene, section, at);
+      return held ? section.flaps.indexOf(held) : -1;
+    };
+    const [strip, flap] = [flapAt(under), flapAt(P)];
+    expect(strip).toBeGreaterThanOrEqual(0);
+    expect(flap).toBeGreaterThanOrEqual(0);
+    expect(strip).not.toBe(flap);
+    expect(foldWindowPreview(tools.store.getState(), lower)?.seed).toEqual([strip]);
+
+    // A valley fold of the flap on top alone leaves the strip's corner where it is: refused,
+    // and the refusal offers the point on the moving flap, which lands.
+    await act(async () => {
+      verbs().cancel();
+      verbs().selectTool('valley');
+      verbs().selectLineMode('axiom-2');
+      await settle();
+    });
+    await clickPane(seen, { x: under[0], y: under[1] }, 'crease-pattern');
+    await clickPane(seen, shown(Q));
+    expect(picked()).toEqual([under, Q]);
+    await untilFlow(() => seen.current?.preview.section, 'the valley fold’s section');
+    for (const each of [flap, strip]) {
+      await act(async () => {
+        verbs().toggleFlap(each);
+        await settle();
+      });
+    }
     const offered = await untilFlow(() => {
       const preview = seen.current?.preview;
       return preview?.refused?.refusal.code === 'mover_stays' && preview.moverFix ? preview : null;
     }, 'the refusal and its fix');
+    expect(foldWindowPreview(tools.store.getState(), offered)?.seed).toEqual([flap]);
     expect(offered.moverFix).toMatchObject({ from: under, to: P });
     const window = foldWindowPreview(tools.store.getState(), offered);
     expect(window?.movingPoint).toBe(true);
@@ -185,7 +224,7 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('Fold regression fixtures through the canv
       t,
       offered.refused!,
       {
-        kind: 'precrease',
+        kind: 'valley',
         readOnly: false,
         flapNumber: (flap) => flap + 1,
         flapOf: null,
@@ -200,9 +239,19 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('Fold regression fixtures through the canv
       await settle();
     });
     expect(picked()).toEqual([P, Q]);
+    await landed();
+
+    // The precrease from the flap's corner, committed, is the fixture's step.
+    await act(async () => {
+      verbs().cancel();
+      verbs().selectTool('precrease');
+      verbs().selectLineMode('axiom-2');
+      await settle();
+    });
+    await clickPane(seen, shown(P));
+    await clickPane(seen, shown(Q));
     const fixed = await landed();
     expect(fixed.op).toEqual(folded.op);
-    // Committed, it is the fixture's step.
     const committed = await commitPreviewed(session, seen);
     expect(committed.fingerprint).toBe(precrease.expect);
   });

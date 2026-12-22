@@ -40,7 +40,9 @@ import type { LayerOrderRequest, LayerOrderSource } from '../../lib/layerOrder/l
 import { diagramStepLayerOrderLook } from './stepLayerOrderActions';
 import { refreshDiagramStep } from './stepCaptureActions';
 import { appliedViewOf } from './applyView';
-import { createPoseController, linkedFoldKey } from './poseController';
+import { CHANGE_LIGHT_LABEL, createPoseController, linkedFoldKey } from './poseController';
+import { capturedStyleChange } from '../pictures/lighting';
+import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { poseTurnOrient } from './poseTurn';
 import { isDefaultRender } from '../actions/diagramLinkedPoseActions';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
@@ -529,6 +531,28 @@ describe('the Pose controller', () => {
       ['simulate', 'simulated', { hand: 'posed' }],
       ['simulate', 'simulated', { hand: 'posed' }],
     ]);
+    controller.dispose();
+  });
+
+  it('gives the step a light a save carries, with its picture, as one undo step "Change light" (diagram-step-light D7)', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    await controller.simulate(saved(40, view, positions('ss1:AAAAAA==')));
+    const before = state().diagramHistory.past.length;
+    const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+    const light = { enabled: false, azimuth: 10, elevation: 20 };
+    const lightOf = () => stepsIn(state().diagram!).find((step) => step.id === stepId)!.light;
+    // The same paper, shown the same: the light is the change.
+    await controller.simulate({ ...saved(40, view, positions('ss1:AAAAAA==')), light });
+    expect(lightOf()).toEqual(light);
+    expect(state().diagramHistory.past.length).toBe(before + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change light');
+    // Counted by the Light row, not as a pose.
+    expect(analytics.trackDiagramPicturePosed.mock.calls.length).toBe(posed);
+    state().undoDiagram();
+    expect(lightOf()).toBeUndefined();
     controller.dispose();
   });
 
@@ -1671,6 +1695,110 @@ describe('a pattern sent from Fold in 3D, captured and posed', () => {
     expect(vi.mocked(runtime.fold3dWithOrder!).mock.calls[1]![1]).toEqual(order);
     expect(runtime.fold3d).not.toHaveBeenCalled();
     controller.dispose();
+  });
+
+  describe('a light of its own (diagram-step-light D5, D7)', () => {
+    const light = { enabled: true, azimuth: 0, elevation: 90, strength: 0.4 };
+    const stepOf = (stepId: string) =>
+      stepsIn(state().diagram!).find((step) => step.id === stepId)!;
+    const keyOf = (stepId: string) => {
+      const picture = stepOf(stepId).picture;
+      return picture && 'styleKey' in picture ? picture.styleKey : undefined;
+    };
+
+    /** A step sent from Fold in 3D, shown Folded. */
+    async function shownIn3d(): Promise<string> {
+      const stepId = await sentStep(JSON.stringify(order));
+      await state().captureDiagramStep(stepId, {
+        scope: { kind: 'segment', region: regionReferenceFor(left!) },
+        render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+        kind: 'diagram-capture',
+        label: 'Show folded',
+        hold: followSheetHold(render(stepId) as DiagramCpSource),
+      });
+      expect(render(stepId)).toMatchObject({ render: { mode: 'folded-3d' } });
+      return stepId;
+    }
+
+    it('gives the step the light with a picture drawn in it, as one undo step, and undo puts both back', async () => {
+      const stepId = await shownIn3d();
+      const keyBefore = keyOf(stepId);
+      const camera = (render(stepId) as DiagramCpSource).render;
+      const before = state().diagramHistory.past.length;
+      const controller = createPoseController(stepId, listener());
+      const outcome = await controller.run(
+        { verb: 'relight' },
+        { light, label: CHANGE_LIGHT_LABEL, tracked: false }
+      );
+      expect(outcome).toMatchObject({ status: 'captured' });
+      expect(stepOf(stepId).light).toEqual(light);
+      // Drawn in the step's light, so nothing says Lighting changed; and in no other.
+      expect(keyOf(stepId)).not.toBe(keyBefore);
+      expect(capturedStyleChange(stepOf(stepId), state().diagram!.style)).toBeNull();
+      // The light alone changed: the same camera and side.
+      expect((render(stepId) as DiagramCpSource).render).toEqual(camera);
+      expect(
+        state()
+          .diagramHistory.past.slice(before)
+          .map((entry) => entry.label)
+      ).toEqual(['Change light']);
+      // The Light row counts it (D11), not Pose's verbs.
+      expect(analytics.trackDiagramPicturePosed).not.toHaveBeenCalled();
+      state().undoDiagram();
+      expect(stepOf(stepId).light).toBeUndefined();
+      expect(keyOf(stepId)).toBe(keyBefore);
+      controller.dispose();
+    });
+
+    it('draws every later capture of the step in its own light, which a change of the diagram’s leaves alone', async () => {
+      const stepId = await shownIn3d();
+      const controller = createPoseController(stepId, listener());
+      await controller.run(
+        { verb: 'relight' },
+        { light, label: CHANGE_LIGHT_LABEL, tracked: false }
+      );
+      const lit = keyOf(stepId);
+      await controller.run({ verb: 'turn-over' });
+      expect(render(stepId)).toMatchObject({ render: { mode: 'folded-3d', side: 'back' } });
+      expect(keyOf(stepId)).toBe(lit);
+      expect(stepOf(stepId).light).toEqual(light);
+      state().setDiagramStyle({
+        style: { ...diagramPaperStyle(DEFAULT_DIAGRAM_STYLE), light: { ...light, azimuth: 90 } },
+      });
+      expect(capturedStyleChange(stepOf(stepId), state().diagram!.style)).toBeNull();
+      controller.dispose();
+    });
+
+    it('follows the diagram’s light again given none, captured in it', async () => {
+      const stepId = await shownIn3d();
+      const keyBefore = keyOf(stepId);
+      const controller = createPoseController(stepId, listener());
+      await controller.run(
+        { verb: 'relight' },
+        { light, label: CHANGE_LIGHT_LABEL, tracked: false }
+      );
+      await controller.run(
+        { verb: 'relight' },
+        { light: null, label: CHANGE_LIGHT_LABEL, tracked: false }
+      );
+      expect(stepOf(stepId).light).toBeUndefined();
+      expect(keyOf(stepId)).toBe(keyBefore);
+      controller.dispose();
+    });
+
+    it('refuses a step not drawn in 3D, which a light never reaches, and changes nothing', async () => {
+      const stepId = await linkedStep();
+      const before = state().diagramHistory.past.length;
+      const controller = createPoseController(stepId, listener());
+      const outcome = await controller.run(
+        { verb: 'relight' },
+        { light, label: CHANGE_LIGHT_LABEL, tracked: false }
+      );
+      expect(outcome).toEqual({ status: 'view-refused' });
+      expect(stepOf(stepId).light).toBeUndefined();
+      expect(state().diagramHistory.past.length).toBe(before);
+      controller.dispose();
+    });
   });
 
   it('searches it where Edit’s figure keeps no order, as every capture did before', async () => {

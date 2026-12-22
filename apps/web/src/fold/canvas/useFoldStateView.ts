@@ -111,6 +111,14 @@ export interface FoldStateView {
    */
   shownState?: FoldEngineStateHandle | null;
   /**
+   * The state shown is a landing kept on show while the tool's next preview
+   * is on its way: the session let it go when it asked for the next
+   * (`FoldSession.preview`). What was asked of it is still known; nothing new
+   * may be asked of it, which the engine, no longer holding it, would answer
+   * `unknown_state`, and the session take for a replay it lost.
+   */
+  shownLetGo?: boolean;
+  /**
    * On a 3D state, the map of its picture at the frame the camera settled on
    * (`FoldPlacedMap`), which the tools draw on its paper through; set on the
    * view the tools read (`useFoldPlacedTools`), null until the frame settles.
@@ -300,6 +308,7 @@ export function useFoldStateView(): FoldStateView {
     pictureless: returned === null && !landing,
     shown,
     shownState,
+    shownLetGo: landedReturn === null && returned !== null,
   };
 }
 

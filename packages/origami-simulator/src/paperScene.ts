@@ -204,6 +204,8 @@ export interface MeshToPaperSceneOptions {
   lighting?: boolean;
   /** View-space light direction (x right, y up, z toward the eye). Unlit when absent. */
   lightDir?: Vec3Like;
+  /** How much of the shading band the light applies (`shadeFor`'s strength); absent is the full band. */
+  lightStrength?: number;
   /**
    * Source face per triangle of `faceIndices`. Absent, triangles joined by a
    * facet edge are one face (`sourceFaceGroups`).
@@ -760,7 +762,9 @@ function triangleAttributes(
       : triangle.winding >= 0
         ? 'front'
         : 'back',
-    shade: lightDir ? shadeFor(viewNormal(triangle, projected), lightDir) : 1,
+    shade: lightDir
+      ? shadeFor(viewNormal(triangle, projected), lightDir, options.lightStrength)
+      : 1,
   }));
 }
 

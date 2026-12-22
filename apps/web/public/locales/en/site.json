@@ -94,7 +94,6 @@
       "title": "Fold the model on screen first"
     },
     "lead": "Ori Studio allows you to draw professional diagrams without ever having to touch a vector graphics editor.",
-    "openWeb": "Open on web",
     "pageTitle": "Free Origami Diagram Software | Ori Studio",
     "pose": {
       "crane": {
@@ -228,6 +227,168 @@
     },
     "title": "Frequently asked questions"
   },
+  "fold": {
+    "card": {
+      "by": "Designer and diagrammer",
+      "diagram": "Diagram",
+      "diagramIn": "Finished in the Diagram workspace",
+      "diagramSteps": "59 steps on 11 pages",
+      "link": "Get the diagram on Ko-fi",
+      "pageAlt": "The first page of the Christmas Tree Card’s diagram: a red title band, the designer’s name, the finished card standing over its crease pattern, and the first steps, each with its arrow and instruction.",
+      "sequence": "Folding sequence",
+      "sequenceIn": "Made in the Fold workspace",
+      "sequenceSteps": "56 steps",
+      "windowAlt": "The Fold workspace on the last step of the Christmas Tree Card: the end of its strip of steps, the folded card with a green tree on its front, and the crease pattern the sequence made."
+    },
+    "description": "Fold origami on screen, one step at a time. Reverse, squash and petal folds, 3D folds and a live crease pattern, free in your browser or on desktop.",
+    "eyebrow": "Free origami folding software",
+    "how": {
+      "alt": "The Fold workspace part way through a valley fold: the fold line and its arrow on the folded paper, the new crease on the crease pattern, and the tool’s drawing of the layers at the fold line.",
+      "layers": {
+        "body": "The tool draws the layers at the fold line, top to bottom. Click a layer to include or exclude its flap, and fold one flap, several, or all of them.",
+        "title": "Pick which layers move"
+      },
+      "lead": "Locate the fold line on the paper, choose the layers that move and check the preview. Enter adds the fold to the sequence as a step.",
+      "locate": {
+        "body": "Each of the seven origami axioms is a way to place the line, as is a crease already there or a free line. Points snap to corners, marks, crease crossings, midpoints and edges.",
+        "title": "Locate the line exactly"
+      },
+      "preview": {
+        "body": "The folded paper, the crease pattern and the step’s written instruction all show the fold before you press Enter.",
+        "title": "See it before it lands"
+      },
+      "title": "How a fold is made"
+    },
+    "lead": "Start from a flat sheet and fold it as you would by hand. Every step keeps its folded shape and its crease pattern, so a finished model is a sequence you can step back through, change and turn into a diagram.",
+    "named": {
+      "alt": "{{fold}}: the step as a diagram draws it, then the paper it leaves.",
+      "collapse": {
+        "detail": "When no tool fits, draw the creases one by one, set each to mountain or valley, and the paper folds along all of them in a single step.",
+        "name": "Collapse"
+      },
+      "crimp": {
+        "detail": "Fold a flap in along one line and back out along a second, so its end turns.",
+        "name": "Crimp"
+      },
+      "insideReverse": {
+        "detail": "Reverse a flap inside itself, reversing its spine.",
+        "name": "Inside reverse fold"
+      },
+      "label": "Fold tools",
+      "lead": "Pick one from the tool rail and it lands as a single step, however many layers it moves. Each is pictured as the Diagram workspace draws its step, beside the paper it leaves.",
+      "more": "Pleats, tucks, open sinks, closed sinks and unsinks have tools of their own too.",
+      "outsideReverse": {
+        "detail": "Wrap a flap around the outside, reversing its spine.",
+        "name": "Outside reverse fold"
+      },
+      "petal": {
+        "detail": "Lift a flap’s lower point along a hinge while its sides fold in along two kite creases.",
+        "name": "Petal fold"
+      },
+      "rabbitEar": {
+        "detail": "Fold a triangle’s corners in along their bisectors, so a point stands up.",
+        "name": "Rabbit ear"
+      },
+      "squash": {
+        "detail": "Open a two-layer flap and press it flat, its spine onto its hinge.",
+        "name": "Squash fold"
+      },
+      "swivel": {
+        "detail": "Swivel an edge onto a line, pivoting at a point.",
+        "name": "Swivel fold"
+      },
+      "title": "Every fold is a tool"
+    },
+    "out": {
+      "diagram": {
+        "body": "Each step arrives drawn, with its fold lines, arrows and instruction, ready to lay out on pages and print.",
+        "title": "Send the steps to Diagram"
+      },
+      "edit": {
+        "body": "Send to Edit puts the selected step’s crease pattern on the Edit canvas, with its precreases as auxiliary lines.",
+        "title": "Send a step to Edit"
+      },
+      "files": {
+        "body": "Export FOLD saves the whole sequence as one FOLD file, with a frame for each step. Export steps saves the crease pattern step by step, each page marking the creases its step adds.",
+        "title": "Export the sequence"
+      },
+      "lead": "The steps you folded are the steps of the diagram. Send them to the Diagram workspace, or save them as files.",
+      "title": "From a sequence to a diagram"
+    },
+    "pageTitle": "Free Origami Folding Software | Ori Studio",
+    "paper": {
+      "alt": "The same valley fold stopped at 105 degrees: the flap stands up from the model in a 3D view, and the tool shows the fold angle.",
+      "angle": {
+        "body": "Set the fold angle below 180° and the flap stands up. The view turns to 3D, and the standing paper can be folded again.",
+        "title": "Folds can stop part way"
+      },
+      "lead": "The workspace knows which layer lies on which at every step, so a fold moves the paper a real fold would move, and stops where real paper would.",
+      "order": {
+        "body": "Spread layers draws a flat stack with its layers apart, as a diagram does. Adjust order changes which layers lie in front, with no new crease.",
+        "title": "Layers stay in order"
+      },
+      "refused": {
+        "body": "A fold that would push paper through other paper is refused, and the message says what to do: fold less far, or fold that paper out of the way first.",
+        "title": "Paper cannot pass through paper"
+      },
+      "title": "It folds like paper"
+    },
+    "player": {
+      "card": "{{place}}: {{instruction}}",
+      "flat": "Flat sheet",
+      "folded": "Folded paper",
+      "foldedAlt": "The swan’s paper as folded at this step.",
+      "model": "Traditional origami swan",
+      "mountain": "Mountain fold.",
+      "outsideReverse": "Outside reverse fold.",
+      "pattern": "Crease pattern",
+      "patternAlt": "The swan’s crease pattern at this step: mountain folds red, valley folds blue, and the creases the step made dashed.",
+      "pause": "Pause",
+      "place": "Step {{number}} of {{total}}",
+      "play": "Play the steps",
+      "precrease": "Fold and unfold.",
+      "sheet": "Start with a square, front side up.",
+      "steps": "Steps",
+      "valley": "Valley fold."
+    },
+    "sequence": {
+      "changed": {
+        "body": "When later steps are folded again, the strip marks each one that lands differently as Changed, and each one that can no longer fold as Broken.",
+        "title": "See what a change did"
+      },
+      "import": {
+        "alt": "A crease pattern of parallel folds on a square, the mountain folds red and the valley folds blue, then the paper folded along them into a narrow strip of pleats.",
+        "credit": "Pictured: Self-folding Fan, designed by {{designer}}.",
+        "detail": "The paper folds along a whole imported crease pattern in one step, for a state that can’t be reached one fold at a time.",
+        "name": "Import crease pattern"
+      },
+      "insert": {
+        "body": "Go back to any step and fold there. The new step goes in after it, and every later step is folded again on top of it.",
+        "title": "Insert a step"
+      },
+      "lead": "Every step stays in the strip above the paper. Go back to any of them, repeat them, or insert a new step between two.",
+      "orders": {
+        "body": "When a fold can land in more than one layer order, preview the arrangements and choose the one you want.",
+        "title": "Choose the layer order"
+      },
+      "repeat": {
+        "alt": "A square with one lower corner folded in, then the same fold repeated on the other lower corner.",
+        "detail": "Fold a range of steps again across a symmetry axis, on the other side or behind.",
+        "name": "Repeat"
+      },
+      "title": "Work on the whole sequence",
+      "unfold": {
+        "alt": "A bird base, then the same paper unfolded to its starting square with every crease of the base on it.",
+        "detail": "Return the paper to an earlier step’s pose, keeping every crease made since.",
+        "name": "Unfold to step"
+      }
+    },
+    "start": {
+      "body": "The workspace opens in your browser on a square ready to fold, with nothing to install.",
+      "title": "Make your first fold"
+    },
+    "title": "Fold paper on screen, one step at a time"
+  },
   "footer": {
     "communityLabel": "Community",
     "discord": "Discord",
@@ -247,6 +408,7 @@
     "diagrams": "Origami diagrams",
     "download": "Download",
     "faq": "FAQ",
+    "fold": "Origami folding",
     "home": "Home",
     "label": "Site",
     "oriedita": "Oriedita"
@@ -283,5 +445,8 @@
     "openEditor": "Open the editor",
     "pageTitle": "Oriedita in your browser — Ori Studio",
     "title": "Coming from Oriedita"
+  },
+  "product": {
+    "openWeb": "Open on web"
   }
 }

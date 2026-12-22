@@ -51,6 +51,12 @@ export function legacyStepsPerPage(said: SaidColumnsRows): number {
 
 export const PAGE_SETTINGS: PageSettingValues = {
   size: { default: 'a4', legacy: 'a4' },
+  // A4's sides, until Custom is first chosen, which starts it from the sheet the page has then. No file before it
+  // could say `custom`, so its legacy value draws no page a saved file drew (2026-12-14).
+  customSize: {
+    default: { widthMm: 210, heightMm: 297 },
+    legacy: { widthMm: 210, heightMm: 297 },
+  },
   orientation: { default: 'portrait', legacy: 'portrait' },
   marginMm: { default: 12, legacy: 12 },
   // A new diagram starts in the flow. The grid was every diagram's layout until the flow became a new one's
@@ -83,6 +89,9 @@ export const PAGE_SETTINGS: PageSettingValues = {
   // By the drawing for a new diagram (Zach, 2026-12-08, `step-number-placement.md`): a fixed gap from its ink. Every
   // flow page drew its numbers at the box's corner before the choice, so a file that does not say it reads as `box`.
   stepNumbers: { default: 'ink', legacy: 'box' },
+  // On their own for a new diagram, as every diagram showed them before they could go before the caption or be
+  // hidden (2026-12-14, `step-number-display.md`).
+  stepNumberDisplay: { default: 'apart', legacy: 'apart' },
   // A new diagram has the block (2026-10-14, `diagram-title-block.md`); every first page saved before it existed was
   // drawn without one. Its share was 0.27 until Zach's header (J1b, 2026-10-15) made it shorter: a file saved with
   // the block keeps the share it says.

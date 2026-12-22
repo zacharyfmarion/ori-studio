@@ -9,6 +9,7 @@ import {
   DIAGRAM_SPREAD_AXIS_DEGREE_BUCKETS,
   DIAGRAM_SPREAD_PERCENT_BUCKETS,
   DIAGRAM_SPREAD_SKEW_PERCENT_BUCKETS,
+  DIAGRAM_STEP_BATCH_BUCKETS,
   DIAGRAM_TITLE_BLOCK_CREDIT_BUCKETS,
   bucketCount,
 } from './events';
@@ -23,6 +24,8 @@ import type {
   DiagramViewCopiedFrom,
   DiagramViewCopiedRender,
   DiagramStarFillName,
+  DiagramPushShapeName,
+  DiagramLineModeName,
   DiagramTextSize,
   DiagramTextStyleOption,
   DiagramTextToggle,
@@ -76,12 +79,16 @@ import type {
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
   DiagramStepNumbersChoice,
+  DiagramPaperSizeChoice,
   DiagramTitleBlockChoice,
   DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
   DiagramTitleBlockSize,
   DiagramTitleBlockTextShown,
   DiagramView,
+  DiagramStepsAction,
+  DiagramStepsActionVia,
+  DiagramStepsReorderMethod,
 } from './events';
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import { SPREAD_AMOUNT_RANGE } from '../cp-workspace/folded/layerSpreadSettings';
@@ -178,6 +185,10 @@ export interface DiagramAnnotationAddedDetail {
   size?: DiagramTextSize;
   /** A star's fill, as the rail's Fill laid it (Revision 3). */
   fill?: DiagramStarFillName;
+  /** A push arrow's shape, as the tool hint's Shape laid it. */
+  shape?: DiagramPushShapeName;
+  /** How the Line tool located a line it drew: where its ends were put (`free`), or by Axiom 2, 3 or 4. */
+  lineMode?: DiagramLineModeName;
 }
 
 /**
@@ -187,14 +198,16 @@ export interface DiagramAnnotationAddedDetail {
  * colour it was drawn in, by name (`color`, 17a), a label, its colour,
  * Bold, halo and size, as the rail's Text Style set them (17b), and a line,
  * how much of the picture's lines it lies along (`covers_line`), which it
- * leaves out under it. Which marks a diagram is drawn with, whether Annotate
+ * leaves out under it, a line the Line tool drew, how it located it
+ * (`line_mode`), and a push arrow, the shape it was laid in (`shape`).
+ * Which marks a diagram is drawn with, whether Annotate
  * is used at all, and whether snapping helps. Never where it is, nor a
  * label's words, nor a colour's value.
  */
 export function trackDiagramAnnotationAdded(
   tool: DiagramAnnotationTool,
   snap: DiagramAnnotationSnap,
-  { placed, size, covers, ...detail }: DiagramAnnotationAddedDetail = {}
+  { placed, size, covers, lineMode, ...detail }: DiagramAnnotationAddedDetail = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramAnnotationAdded, {
     mark: tool,
@@ -202,6 +215,7 @@ export function trackDiagramAnnotationAdded(
     ...(placed === undefined ? {} : { divisions: placed }),
     ...(size === undefined ? {} : { text_size: size }),
     ...(covers === undefined ? {} : { covers_line: covers }),
+    ...(lineMode === undefined ? {} : { line_mode: lineMode }),
     ...detail,
   });
 }
@@ -440,27 +454,32 @@ export function trackDiagramPoseCarried(
  * Copy view from's Apply gave a step another step's view
  * (`implementation-plans/diagram-copy-step-view.md`): from which entry, how
  * the step shows its paper, `across_turn` only when a turn or rotate symbol
- * lay between the two steps, and `spread_changed` only when the Apply gave
- * the step another layer spread than its own with the view
- * (`implementation-plans/diagram-copy-view-spread.md`). Never the view or
- * the spread itself.
+ * lay between the two steps, `spread_changed` only when the Apply gave the
+ * step another layer spread than its own with the view
+ * (`implementation-plans/diagram-copy-view-spread.md`), and `light_changed`
+ * only when it gave a 3D step another light than its own
+ * (`implementation-plans/diagram-step-light.md`, D9). Never the view, the
+ * spread or the light itself.
  */
 export function trackDiagramViewCopied({
   from,
   render,
   acrossTurn,
   spreadChanged,
+  lightChanged = false,
 }: {
   from: DiagramViewCopiedFrom;
   render: DiagramViewCopiedRender;
   acrossTurn: boolean;
   spreadChanged: boolean;
+  lightChanged?: boolean;
 }): void {
   track(ANALYTICS_EVENTS.diagramViewCopied, {
     from,
     render,
     ...(acrossTurn ? { across_turn: true } : {}),
     ...(spreadChanged ? { spread_changed: true } : {}),
+    ...(lightChanged ? { light_changed: true } : {}),
   });
 }
 
@@ -537,6 +556,39 @@ export function trackDiagramViewSwitched(view: DiagramView): void {
   track(ANALYTICS_EVENTS.diagramViewSwitched, { view });
 }
 
+/**
+ * A verb done to several selected steps at once (`diagram-batch-step-actions.md`):
+ * which, how many steps and turns it took (bucketed), and where it was
+ * pressed. Never which steps.
+ */
+export function trackDiagramStepsActedOn(
+  action: DiagramStepsAction,
+  count: number,
+  via: DiagramStepsActionVia
+): void {
+  track(ANALYTICS_EVENTS.diagramStepsActedOn, {
+    action,
+    count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS),
+    via,
+  });
+}
+
+/**
+ * Steps and turns moved in the order: how, how many (bucketed), and whether
+ * a split selection was gathered into one block. Never where to.
+ */
+export function trackDiagramStepsReordered(
+  method: DiagramStepsReorderMethod,
+  count: number,
+  gathered: boolean
+): void {
+  track(ANALYTICS_EVENTS.diagramStepsReordered, {
+    method,
+    count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS),
+    gathered,
+  });
+}
+
 /** The empty Diagram's example pressed, and what became of it. Never which file. */
 export function trackDiagramExampleOpened(outcome: DiagramExampleOutcome): void {
   track(ANALYTICS_EVENTS.diagramExampleOpened, { outcome });
@@ -556,8 +608,8 @@ export function trackDiagramTutorialOpened(): void {
  * see change, never the text or the size: whether its subtitle or note
  * prints, how its credits changed and how many it has, bucketed, whether
  * a size is the default, and whether the band follows the paper's colour —
- * never the colour; and where the step numbers now go, by rule, never a
- * position.
+ * never the colour; where the step numbers now go, by rule, never a
+ * position; and the paper size chosen, by name or `custom`, never its sides.
  */
 export function trackDiagramPageSetupChanged(
   setting: DiagramPageSetting,
@@ -573,6 +625,7 @@ export function trackDiagramPageSetupChanged(
     titleBlockSize?: DiagramTitleBlockSize;
     titleBlockBand?: DiagramTitleBlockBand;
     stepNumbers?: DiagramStepNumbersChoice;
+    paperSize?: DiagramPaperSizeChoice;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPageSetupChanged, {
@@ -598,6 +651,7 @@ export function trackDiagramPageSetupChanged(
     ...(detail.titleBlockSize ? { title_block_size: detail.titleBlockSize } : {}),
     ...(detail.titleBlockBand ? { title_block_band: detail.titleBlockBand } : {}),
     ...(detail.stepNumbers ? { step_numbers: detail.stepNumbers } : {}),
+    ...(detail.paperSize ? { paper_size: detail.paperSize } : {}),
   });
 }
 

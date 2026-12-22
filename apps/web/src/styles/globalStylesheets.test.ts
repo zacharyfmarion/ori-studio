@@ -34,7 +34,10 @@ const CEILINGS: Record<string, number> = {
   'index.css': 67,
   'site/site.css': 306,
   'styles/sonner.css': 55,
-  'styles/theme.css': 4651,
+  // 4651 -> 4654: `--card-stack-one` / `--card-stack-two`, the stack of card
+  // edges a Fold pull card and a Steps grid drag both draw — a token, since the
+  // two do not know about each other and must look the same.
+  'styles/theme.css': 4654,
 };
 
 /** How far under its ceiling a stylesheet may sit before the ceiling follows it down. */

@@ -326,6 +326,7 @@ export type DiagramAnnotationTool =
   | 'push_arrow'
   | 'white_arrow'
   | 'solid_arrow'
+  | 'repeat_arrow'
   // No tool draws these since turns became steps (D22): a sign kept from before can still be deleted, and a rotate flipped.
   | 'turn_over'
   | 'rotate'
@@ -349,10 +350,19 @@ export type DiagramAnnotationTool =
   | 'close_up'
   | 'enlarge'
   | 'enlarge_frame'
-  | 'x_ray';
+  | 'x_ray'
+  | 'shade';
 
 /** A star's fill, by name (Revision 3): filled with ink, or an outline, white inside. */
 export type DiagramStarFillName = 'filled' | 'outline';
+
+/**
+ * How the Line tool located a line: where its two ends were put (`free`),
+ * or as an axiom's line, its ends put down along it — Axiom 2's, which folds
+ * one point onto another; Axiom 3's, one edge or crease onto another; Axiom
+ * 4's, through a point perpendicular to an edge or crease.
+ */
+export type DiagramLineModeName = 'free' | 'axiom_2' | 'axiom_3' | 'axiom_4';
 
 /**
  * How a new annotation was put down (decision 9): snapped to a point of the
@@ -382,7 +392,16 @@ export type DiagramLineCover = 'whole' | 'part' | 'none';
  * colour itself.
  */
 export type DiagramAnnotationColor =
-  'ink' | 'reference' | 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'custom';
+  | 'ink'
+  | 'reference'
+  | 'red'
+  | 'orange'
+  | 'green'
+  | 'blue'
+  | 'purple'
+  | 'custom'
+  // A shade's colour worked out from the paper: the one it has until one is picked.
+  | 'auto';
 
 /** One of a label's options on or off (17b): Bold, a halo. */
 export type DiagramTextToggle = 'on' | 'off';
@@ -400,8 +419,9 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Which of a mark's own options changed (Revision 3): equal divisions' Short
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
- * the Layers pane's Rotation row; an x-ray's Depth and Anchor; and a fold or
- * pleat arrow's Constant Arrowhead Size.
+ * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
+ * pleat arrow's Constant Arrowhead Size; a push arrow's Shape; and a repeat
+ * arrow's Repeats.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -412,25 +432,36 @@ export type DiagramMarkStyleOption =
   | 'anchor'
   | 'radius'
   | 'visibility'
-  | 'constant_head';
+  | 'constant_head'
+  | 'shape'
+  | 'repeats';
+
+/** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
+export type DiagramPushShapeName = 'straight' | 'fishtail';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
+
+/** How many times a repeat arrow says its step is repeated, bucketed: once, twice, or three times and more. Never the count itself past that. */
+export type DiagramRepeatsBucket = '1' | '2' | '3+';
 
 /**
  * What a mark's option became, or how it was changed (Revision 3): a switch
  * on or off; a star filled or an outline; a size or a turn set by the
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
- * to the window's centre (`auto`).
+ * to the window's centre (`auto`); a push arrow's shape; a repeat arrow's
+ * count, bucketed.
  */
 export type DiagramMarkStyleValue =
   | 'on'
   | 'off'
   | DiagramStarFillName
+  | DiagramPushShapeName
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket
+  | DiagramRepeatsBucket
   | 'picked'
   | 'auto';
 
@@ -550,7 +581,12 @@ export type DiagramPoseAction =
   | 'paper_side'
   // A crease pattern on its back turned over side to side, or back (the Step pane's Flip creases).
   | 'flip_creases_on'
-  | 'flip_creases_off';
+  | 'flip_creases_off'
+  // A 3D or Simulated step given a light of its own in Pose's Light row (diagram-step-light D11): Custom set or
+  // moved (once per drag or key press), Off, or back to the diagram's. Never its angles or strength.
+  | 'light_custom'
+  | 'light_off'
+  | 'light_diagram';
 
 /**
  * A side of the paper, for `diagram picture posed`: the one a picture shows
@@ -646,10 +682,11 @@ export type DiagramCaptureOutcome =
 
 /**
  * Which flow captured a picture: linking a step, relinking it, Refresh on one
- * step, or Refresh all. A Pose verb is `diagram picture posed`.
+ * step, Refresh all, or Refresh on the selected steps. A Pose verb is
+ * `diagram picture posed`.
  */
 export type DiagramCaptureVia =
-  'link' | 'relink' | 'refresh' | 'refresh_all' | 'show_as' | 'duplicate_as';
+  'link' | 'relink' | 'refresh' | 'refresh_all' | 'refresh_selected' | 'show_as' | 'duplicate_as';
 
 /** A way a linked step shows its pattern (D19), in the event's own spelling. */
 export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
@@ -698,6 +735,22 @@ export type DiagramSourceWorkspace = 'edit' | 'references' | 'fold';
  * be downloaded (offline, and not in the browser's cache).
  */
 export type DiagramExampleOutcome = 'opened' | 'cancelled' | 'failed' | 'unavailable';
+
+/**
+ * What was done to several selected steps at once
+ * (`implementation-plans/diagram-batch-step-actions.md`): deleted,
+ * duplicated, their pictures refreshed, or their layout on the pages reset.
+ */
+export type DiagramStepsAction = 'delete' | 'duplicate' | 'refresh' | 'reset_layout';
+
+/** Where a verb on several selected steps was pressed: the Step pane, a menu, or the keys. */
+export type DiagramStepsActionVia = 'pane' | 'menu' | 'keys';
+
+/**
+ * How steps were moved in the order: dragged, Move Earlier or Later by the
+ * keys, the Step pane's Position, or a menu's Move Earlier or Later.
+ */
+export type DiagramStepsReorderMethod = 'drag' | 'keys' | 'position' | 'menu';
 
 /** The list the References browser pulled cards from: a planned pattern's sequence, or the Find answer. */
 export type DiagramPulledMode = 'sequence' | 'find';
@@ -753,9 +806,12 @@ export type DiagramView = 'steps' | 'pages';
  * in Header & footer: the toggle, and what the block shows — its model and crease pattern and their
  * sizes, its subtitle, credits and note (since 2026-10-15; until then a byline, `title_block_byline`,
  * on preview builds only), and its band's colour (`title_block_band_color`, since 2026-10-15).
+ * `paper_width` and `paper_height` are a custom paper size's sides, typed (since 2026-12-14).
  */
 export type DiagramPageSetting =
   | 'size'
+  | 'paper_width'
+  | 'paper_height'
   | 'orientation'
   | 'margin'
   | 'layout'
@@ -815,8 +871,14 @@ export type DiagramTitleBlockSize = 'default' | 'custom';
 /** The title block's band colour after the change: following the paper's colour, or one the author chose. */
 export type DiagramTitleBlockBand = 'paper' | 'custom';
 
-/** Where a flow diagram's step numbers go after the change: at each box's corner, or by the drawing. */
-export type DiagramStepNumbersChoice = 'box' | 'ink';
+/**
+ * How a diagram's step numbers show after the change: apart, at each box's
+ * corner or by the drawing; in bold before each caption; or hidden.
+ */
+export type DiagramStepNumbersChoice = 'box' | 'ink' | 'caption' | 'hidden';
+
+/** The paper size chosen (`paper_size`, with `size` only): a named size, or `custom` (since 2026-12-14). Never its sides. */
+export type DiagramPaperSizeChoice = 'a4' | 'a5' | 'b5-jis' | 'letter' | 'custom';
 
 /** What Re-pack packed afresh: one flow page (Re-pack Page) or every one (Re-pack All Pages). */
 export type DiagramRepackScope = 'page' | 'all';
@@ -876,6 +938,12 @@ export type LandingCta = 'discord' | 'github' | 'scroll' | 'download' | 'start';
 export type CommunityLinkSurface = 'toolbar';
 
 /**
+ * A model the site shows with its designer's leave, as a stable id of ours: never the
+ * model's title or its designer's name.
+ */
+export type DesignerLinkModel = 'christmas-tree-card';
+
+/**
  * Which desktop build a download was started for.
  *
  * `releases-page` is not a build: it is the link a control carries when it has
@@ -930,7 +998,7 @@ export type DesktopDownloadSurface =
  * a `surface` this one does not need; it is not folded in here so its history stays
  * comparable. Kept in step with `SitePageId` by the `viewed` hook's parameter type.
  */
-export type SitePageViewedId = 'download' | 'diagrams' | 'oriedita' | 'faq';
+export type SitePageViewedId = 'download' | 'fold' | 'diagrams' | 'oriedita' | 'faq';
 
 /**
  * A feature slide in one of the landing carousels.
@@ -962,7 +1030,16 @@ export type LandingFeatureId =
   | 'diagrams-annotate-enlarged'
   | 'diagrams-simulate'
   | 'diagrams-3d-rose'
-  | 'diagrams-3d-box';
+  | 'diagrams-3d-box'
+  | 'fold-sequence'
+  | 'fold-tool-inside-reverse'
+  | 'fold-tool-outside-reverse'
+  | 'fold-tool-squash'
+  | 'fold-tool-petal'
+  | 'fold-tool-rabbit-ear'
+  | 'fold-tool-crimp'
+  | 'fold-tool-swivel'
+  | 'fold-tool-collapse';
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =
@@ -2101,6 +2178,13 @@ export const ANALYTICS_EVENTS = {
   /** A circular tool creation preference changed in the tool hint. */
   diagramCircleDrawingModeChanged: 'diagram circle drawing mode changed',
   /**
+   * The Line tool's Locate line changed in its tool window: a free line, or
+   * an axiom's line (Axiom 2, 3 or 4). Whether the axiom modes are found; the
+   * lines drawn in them are counted by `diagram annotation added`'s
+   * `line_mode`.
+   */
+  diagramLineModeChanged: 'diagram line mode changed',
+  /**
    * An arrow shaped by hand for the first time (Edit Path): a fold arrow's arc
    * made a path, or a white arrow bent from the straight one it was laid as —
    * not each edit after. A fold-and-unfold arrow's says which half.
@@ -2124,6 +2208,18 @@ export const ANALYTICS_EVENTS = {
   diagramSourceOpened: 'diagram source opened',
   /** The Diagram switched between its steps and its pages: whether the pages are looked at. */
   diagramViewSwitched: 'diagram view switched',
+  /**
+   * A verb done to several selected steps at once — Delete, Duplicate,
+   * Refresh, Reset Layout — how many, and where it was pressed: whether
+   * selecting several steps is found, and what it is for.
+   */
+  diagramStepsActedOn: 'diagram steps acted on',
+  /**
+   * Steps moved in the order — dragged, nudged by the keys, given a Position,
+   * or moved from a menu — how many, and whether a split selection was
+   * gathered into one block.
+   */
+  diagramStepsReordered: 'diagram steps reordered',
   /**
    * The empty Diagram's example crane pressed, and what became of it: whether
    * a finished diagram to look at is wanted, and how often it fails to arrive.
@@ -2255,11 +2351,26 @@ export const ANALYTICS_EVENTS = {
    * argument as `desktop download started`'s `toolbar` surface.
    */
   communityLinkOpened: 'community link opened',
+  /**
+   * The link to where a pictured model's designer offers it was followed.
+   *
+   * A site page shows a designer's work with their leave and a link in return. Whether
+   * anyone follows it is what we can tell that designer, and what says the link earns
+   * its place beside the picture.
+   */
+  designerLinkOpened: 'designer link opened',
   orieditaShortcutsImported: 'oriedita shortcuts imported',
   orieditaShortcutsOverrideAll: 'oriedita shortcuts override all',
   shortcutDefaultsSourceChanged: 'shortcut defaults source changed',
   cpSnapRadiusChanged: 'cp snap radius changed',
   cpWheelGestureChanged: 'cp wheel gesture changed',
+  /**
+   * The View pane's Aux line width was set. Fires only on a change, so the
+   * event existing says the default (three quarters of Line width) was left.
+   */
+  cpAuxLineWidthChanged: 'cp aux line width changed',
+  /** The View pane's Aux lines switch was flipped: whether hiding them is used at all. */
+  cpAuxLinesVisibilityChanged: 'cp aux lines visibility changed',
   /**
    * The touch-only View drawer was opened.
    *
@@ -2472,6 +2583,9 @@ export const DIAGRAM_UPLOAD_COUNT_BUCKETS = [1, 5, 20, 50] as const;
 /** A diagram's pages, or its steps' files: a leaflet, a booklet, a book. */
 export const DIAGRAM_PAGE_COUNT_BUCKETS = [1, 2, 5, 10, 25] as const;
 
+/** How many steps one verb moved or acted on: one, two, a few, a page, most of a diagram. */
+export const DIAGRAM_STEP_BATCH_BUCKETS = [1, 2, 5, 10, 20, 50] as const;
+
 /** How many of a diagram's steps had no picture when it was exported: none, one, a few, many. */
 export const DIAGRAM_EMPTY_STEP_BUCKETS = [0, 1, 5, 20] as const;
 
@@ -2493,7 +2607,8 @@ export const FOLD_CHOICE_COUNT_BUCKETS = [2, 3, 4, 8] as const;
  * Threshold ladder for how many new lines a Fold Collapse adds
  * (`new_creases`): the standard count buckets, with none as a bucket of its
  * own, so a Collapse along the creases the paper has reads apart from one
- * that drew a line.
+ * that drew a line. Its folds short of flat (`open_creases`) are counted on
+ * the same ladder, so a flat Collapse reads apart from a 3D one.
  */
 export const FOLD_NEW_CREASE_COUNT_BUCKETS = [0, ...COUNT_BUCKETS] as const;
 

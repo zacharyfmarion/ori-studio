@@ -44,6 +44,7 @@ import {
   type TextSetter,
 } from './diagramPageLayout';
 import { fontTextSetter } from './fontTextSetter';
+import { numbersByInk } from './stepNumberDisplay';
 import { textUsesHanStyle } from '../fonts/fontScripts';
 import { UPLOAD_HAN_KEY, uploadTextRuns, type UploadTextRun } from '../upload/uploadText';
 import {
@@ -136,7 +137,7 @@ export function diagramLayoutSteps(
   const steps: LayoutStep[] = [];
   const index = zoomIndex(document);
   // A flow diagram whose numbers go by the drawing places each by its picture's ink, as the page draws it.
-  const byInk = document.page.layout === 'flow' && document.page.stepNumbers === 'ink';
+  const byInk = numbersByInk(document.page);
   let turns: LayoutTurn[] = [];
   for (const entry of document.steps) {
     if (isTurn(entry)) {
@@ -647,7 +648,11 @@ export function preparedPages(
       if (model.box === undefined) {
         const block = layout.pages[0]?.titleBlock;
         const step = titleBlock?.model.step;
-        const room = block && titleBlock ? modelRoom(block.geometry, titleBlock) : null;
+        // None drawn where a narrow block's words leave its art no room (`artAt`).
+        const room =
+          block && titleBlock && block.geometry.artAt !== 'cut'
+            ? modelRoom(block.geometry, titleBlock)
+            : null;
         model.box =
           room && step
             ? wholePictureRoom(step, document.assets, document.style, room.box, room.align)

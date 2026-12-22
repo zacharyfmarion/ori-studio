@@ -23,6 +23,17 @@ export const SHADE_MAX = 1.08;
 export type Vec3Like = readonly [number, number, number];
 
 /**
+ * How much of the band a light applies, read for the formula: a number held
+ * to 0–1, and anything else the full band — what a light without a strength
+ * has always shaded with.
+ */
+export function shadeStrength(strength: number | undefined): number {
+  return typeof strength === 'number' && Number.isFinite(strength)
+    ? Math.min(1, Math.max(0, strength))
+    : 1;
+}
+
+/**
  * Shade factor for a face with this geometric normal, lit from `lightDir`, both
  * in view space (x right, y up, z toward the eye).
  *
@@ -31,8 +42,14 @@ export type Vec3Like = readonly [number, number, number];
  * sides apart, not the light. Neither vector need be unit length; a degenerate
  * normal (a sliver triangle) shades 1, which is "unlit", the same answer the
  * SVG path has always given it.
+ *
+ * `strength` is the light's: how much of the band it applies. At 1, the
+ * default, the band is as above; at 0 every face shades 1, as an unlit one;
+ * between, every shade is pulled toward 1 in proportion, so a face turned
+ * away from the light darkens less and one square to it lifts less, and the
+ * light still reads as one light.
  */
-export function shadeFor(normal: Vec3Like, lightDir: Vec3Like): number {
+export function shadeFor(normal: Vec3Like, lightDir: Vec3Like, strength = 1): number {
   const length = Math.hypot(normal[0], normal[1], normal[2]);
   if (length < 0.0001) return 1;
   let nx = normal[0] / length;
@@ -46,10 +63,11 @@ export function shadeFor(normal: Vec3Like, lightDir: Vec3Like): number {
   const [lx, ly, lz] = lightDir;
   const lightLength = Math.hypot(lx, ly, lz) || 1;
   const diffuse = Math.max(0, (nx * lx + ny * ly + nz * lz) / lightLength);
-  return Math.min(
+  const band = Math.min(
     SHADE_MAX,
     Math.max(SHADE_MIN, SHADE_AMBIENT + diffuse * SHADE_DIFFUSE + nz * SHADE_FACING)
   );
+  return 1 + shadeStrength(strength) * (band - 1);
 }
 
 /**
@@ -73,12 +91,14 @@ function glslFloat(value: number): string {
 /**
  * `shadeFor` as GLSL, for the face fragment shader to paste in. The constants
  * are the ones above, printed at build time, so the shader and {@link shadeFor}
- * cannot disagree about the band.
+ * cannot disagree about the band; the strength is the caller's uniform, held
+ * to 0–1 as {@link shadeStrength} holds it.
  */
 export const SHADE_GLSL = `
-float shadeFor(vec3 normal, vec3 lightDir){
+float shadeFor(vec3 normal, vec3 lightDir, float strength){
   vec3 n = normal.z < 0.0 ? -normal : normal;
   float diffuse = max(0.0, dot(n, normalize(lightDir)));
-  return clamp(${glslFloat(SHADE_AMBIENT)} + diffuse*${glslFloat(SHADE_DIFFUSE)} + n.z*${glslFloat(SHADE_FACING)}, ${glslFloat(SHADE_MIN)}, ${glslFloat(SHADE_MAX)});
+  float band = clamp(${glslFloat(SHADE_AMBIENT)} + diffuse*${glslFloat(SHADE_DIFFUSE)} + n.z*${glslFloat(SHADE_FACING)}, ${glslFloat(SHADE_MIN)}, ${glslFloat(SHADE_MAX)});
+  return mix(1.0, band, clamp(strength, 0.0, 1.0));
 }
 `;

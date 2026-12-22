@@ -22,7 +22,9 @@ import {
 } from './lineTypes';
 import type { PickProgress, ToolNotice } from './pickProgress';
 import type { CircleDrawingMode } from './circleDrawing';
+import type { DiagramLineMode } from './lineMode';
 import type { DiagramStarFill } from './starFill';
+import type { DiagramPushShape } from './pushShape';
 
 /**
  * Annotate's tools (D8), for every surface that offers them: the rail beside
@@ -117,14 +119,15 @@ export function drawingKind(
  * The look a tool lays what it draws in, over its kind's own: the Solid
  * Arrow's (15d), the shape an enlarge area is drawn in (Revision 2) — a
  * circle with Enlarge, a rounded rectangle with Enlarge in Frame — the
- * colour the Line tool draws a solid line in (17a), or the style the Label
- * tool sets its text in (17b).
+ * colour the Line tool draws a solid line in (17a), the style the Label
+ * tool sets its text in (17b), or the shape the Push Arrow tool draws in.
  */
 export type DrawingLook = WhiteArrowLook & {
   shape?: DiagramZoomShape;
   color?: string;
   text?: TextStyle;
   circleMode?: CircleDrawingMode;
+  pushShape?: DiagramPushShape;
 };
 
 /** The line the Line tool draws: its type, and the colour a solid one is drawn in, null for the style's ink. */
@@ -136,14 +139,16 @@ export interface LineChoice {
 /**
  * The look a tool lays what it draws in ({@link DrawingLook}): `line` the
  * Line tool's choice, `text` the tool hint’s Text Style for the Label tool's
- * (17b), `starFill` the tool hint’s Fill for the Star tool's (Revision 3, R3-4 C);
- * nothing for any other tool.
+ * (17b), `starFill` the tool hint’s Fill for the Star tool's (Revision 3, R3-4 C),
+ * `pushShape` the tool hint’s Shape for the Push Arrow tool's; nothing for
+ * any other tool.
  */
 export function drawingLook(
   tool: AnnotateTool,
   line?: LineChoice,
   text?: TextStyle,
-  starFill?: DiagramStarFill
+  starFill?: DiagramStarFill,
+  pushShape?: DiagramPushShape
 ): DrawingLook {
   if (tool === SOLID_ARROW) return SOLID_ARROW_LOOK;
   if (tool === ENLARGE) return { shape: 'circle' };
@@ -152,7 +157,28 @@ export function drawingLook(
     return { color: line.color };
   if (tool === 'label' && text) return { text };
   if (tool === 'star' && starFill) return { fill: starFill };
+  if (tool === 'push-arrow' && pushShape) return { pushShape };
   return {};
+}
+
+/** A push shape's name, for the tool hint’s control and the Layers row. */
+export function pushShapeLabel(t: TFunction, shape: DiagramPushShape): string {
+  return shape === 'straight'
+    ? t('panels:diagram.annotations.pushStraight', 'Straight')
+    : t('panels:diagram.annotations.pushFishtail', 'Fishtail');
+}
+
+/** What a push shape does with the Push Arrow tool's drag: the tool hint’s tooltip for it. */
+export function pushShapeHelp(t: TFunction, shape: DiagramPushShape): string {
+  return shape === 'straight'
+    ? t(
+        'panels:diagram.annotate.pushStraightHelp',
+        'Stretched from where the drag starts to where it ends.'
+      )
+    : t(
+        'panels:diagram.annotate.pushFishtailHelp',
+        'Drawn at a fixed size, pointing at where the drag ends.'
+      );
 }
 
 /** A star fill's name, for the tool hint’s control and the Layers row. */
@@ -240,14 +266,17 @@ export function isLineTool(tool: AnnotateTool): boolean {
 
 /**
  * Whether a tool draws by a sequence of presses, each a pick, rather than a
- * drag or a click: the Angle Bisector, and the equal-angle mark put down on
- * its own (three points: an arm, the vertex, the other arm).
+ * drag or a click: the Angle Bisector, the equal-angle mark put down on its
+ * own (three points: an arm, the vertex, the other arm), and the Shade, a
+ * press at each corner of the area it tones.
  */
-export function isPickTool(tool: AnnotateTool): tool is typeof ANGLE_BISECTOR | 'angle-mark' {
-  return tool === ANGLE_BISECTOR || tool === 'angle-mark';
+export function isPickTool(
+  tool: AnnotateTool
+): tool is typeof ANGLE_BISECTOR | 'angle-mark' | 'shade' {
+  return tool === ANGLE_BISECTOR || tool === 'angle-mark' || tool === 'shade';
 }
 
-/** The rail's groups: Shapes, after Marks, holds the Oval and the Rectangle (Revision 3, R3-25 A). */
+/** The rail's groups: Shapes, after Marks, holds the Oval, the Rectangle (Revision 3, R3-25 A) and the Shade. */
 export type AnnotateToolGroupId = 'select' | 'arrows' | 'lines' | 'marks' | 'shapes' | 'text';
 
 export interface AnnotateToolGroup {
@@ -264,6 +293,7 @@ const TOOL_GROUP: Readonly<Record<DrawingTool, Exclude<AnnotateToolGroupId, 'sel
   'push-arrow': 'arrows',
   'white-arrow': 'arrows',
   [SOLID_ARROW]: 'arrows',
+  'repeat-arrow': 'arrows',
   [LINE_TOOL]: 'lines',
   [ANGLE_BISECTOR]: 'lines',
   label: 'text',
@@ -279,6 +309,7 @@ const TOOL_GROUP: Readonly<Record<DrawingTool, Exclude<AnnotateToolGroupId, 'sel
   'x-ray': 'marks',
   oval: 'shapes',
   rectangle: 'shapes',
+  shade: 'shapes',
   callout: 'text',
 };
 
@@ -308,6 +339,7 @@ export const ANNOTATE_TOOL_SHORTCUTS: Readonly<
   'push-arrow': 'diagram.toolPushArrow',
   'white-arrow': 'diagram.toolWhiteArrow',
   [SOLID_ARROW]: 'diagram.toolSolidArrow',
+  'repeat-arrow': 'diagram.toolRepeatArrow',
   [LINE_TOOL]: 'diagram.toolLine',
   [ANGLE_BISECTOR]: 'diagram.toolAngleBisector',
   label: 'diagram.toolLabel',
@@ -323,6 +355,7 @@ export const ANNOTATE_TOOL_SHORTCUTS: Readonly<
   'x-ray': 'diagram.toolXRay',
   oval: 'diagram.toolOval',
   rectangle: 'diagram.toolRectangle',
+  shade: 'diagram.toolShade',
   callout: 'diagram.toolCallout',
 };
 
@@ -452,6 +485,8 @@ export function annotationKindLabel(t: TFunction, kind: DiagramAnnotationKind): 
       return t('tools:diagram.toolPushArrow', 'Push Arrow');
     case 'white-arrow':
       return t('tools:diagram.toolWhiteArrow', 'White Arrow');
+    case 'repeat-arrow':
+      return t('tools:diagram.toolRepeatArrow', 'Repeat Arrow');
     case 'turn-over':
       return t('tools:diagram.toolTurnOver', 'Turn Over');
     case 'rotate':
@@ -492,6 +527,8 @@ export function annotationKindLabel(t: TFunction, kind: DiagramAnnotationKind): 
       return t('tools:diagram.toolRectangle', 'Rectangle');
     case 'x-ray':
       return t('tools:diagram.toolXRay', 'X-Ray');
+    case 'shade':
+      return t('tools:diagram.toolShade', 'Shade');
   }
 }
 
@@ -519,11 +556,43 @@ export function annotateToolLabel(t: TFunction, tool: AnnotateTool): string {
   return annotationKindLabel(t, tool);
 }
 
+/**
+ * Whether the Line tool is in hand locating its line by an axiom (implementation-plans/annotate-axiom-line-mode.md,
+ * annotate-axiom-3-4-line-modes.md): its presses are picks before they are ends, as a pick tool's are.
+ */
+export function locatesByAxiom(tool: AnnotateTool, lineMode: DiagramLineMode): boolean {
+  return tool === LINE_TOOL && lineMode !== 'free';
+}
+
+/** What the Line tool does, in a line, as it locates its line: by its ends, or by an axiom's picks. */
+function lineHelp(t: TFunction, lineMode: DiagramLineMode): string {
+  switch (lineMode) {
+    case 'free':
+      return t('panels:diagram.annotate.lineHelp', 'Drag along the crease.');
+    case 'axiom-2':
+      return t(
+        'panels:diagram.annotate.lineAxiom2Help',
+        'Click the point to move and where it lands, then drag along the line that folds it there.'
+      );
+    case 'axiom-3':
+      return t(
+        'panels:diagram.annotate.lineAxiom3Help',
+        'Click the edge or crease to move and the one to lay it on, then drag along the line that folds it there.'
+      );
+    case 'axiom-4':
+      return t(
+        'panels:diagram.annotate.lineAxiom4Help',
+        'Click an edge or crease and a point, then drag along the perpendicular through the point.'
+      );
+  }
+}
+
 /** What a tool does, in a line: the tool window says it under the tool's name, and the rail's tooltip after it. */
 export function annotateToolHelp(
   t: TFunction,
   tool: AnnotateTool,
-  circleMode: CircleDrawingMode = 'bounds'
+  circleMode: CircleDrawingMode = 'bounds',
+  lineMode: DiagramLineMode = 'free'
 ): string {
   if (tool === null) {
     return t(
@@ -555,6 +624,11 @@ export function annotateToolHelp(
       );
     case 'push-arrow':
       return t('panels:diagram.annotate.pushHelp', 'Drag toward the place to push.');
+    case 'repeat-arrow':
+      return t(
+        'panels:diagram.annotate.repeatHelp',
+        'Drag toward where the step is repeated. Set how many times in Layers.'
+      );
     case 'white-arrow':
     case SOLID_ARROW:
       return t(
@@ -562,7 +636,7 @@ export function annotateToolHelp(
         'Drag from where the paper starts to where it goes. Shape it with Edit Path.'
       );
     case LINE_TOOL:
-      return t('panels:diagram.annotate.lineHelp', 'Drag along the crease.');
+      return lineHelp(t, lineMode);
     case ANGLE_BISECTOR:
       return t(
         'panels:diagram.annotate.bisectorHelp',
@@ -640,6 +714,11 @@ export function annotateToolHelp(
       return t(
         'panels:diagram.annotate.shapeHelp',
         'Drag from corner to corner round an area to ring it. Click for a standard size.'
+      );
+    case 'shade':
+      return t(
+        'panels:diagram.annotate.shadeHelp',
+        'Click each corner of the area to shade, then click the first corner again to finish.'
       );
     case 'x-ray':
       if (circleMode === 'center')
@@ -723,8 +802,8 @@ export interface AnnotateToolHint {
 /**
  * The tool window for `tool`. Edit Path says what it can do to the selected
  * annotation, by its kind (null for none selected). A pick tool says what its
- * next press is for; a drawing tool, what its last press could not do, when
- * it set a `notice`. None for Select, where Annotate rests, as Edit's Box
+ * next press is for, as the Line tool does locating its line by an axiom; a
+ * drawing tool, what its last press could not do, when it set a `notice`. None for Select, where Annotate rests, as Edit's Box
  * Select and the Simulator's orbit have none: up whenever Annotate is open,
  * it would lie over the Step pane's last fields.
  */
@@ -735,29 +814,32 @@ export function annotateToolHint(
   host: AnnotateToolHost,
   progress: PickProgress | null = null,
   notice: ToolNotice | null = null,
-  circleMode: CircleDrawingMode = 'bounds'
+  circleMode: CircleDrawingMode = 'bounds',
+  lineMode: DiagramLineMode = 'free'
 ): AnnotateToolHint | null {
   if (tool === null) return null;
   let instructions: string;
   if (tool === EDIT_PATH) instructions = editPathHelp(t, selected);
-  else if (isPickTool(tool) && progress) instructions = pickHelp(t, progress);
+  else if ((isPickTool(tool) || locatesByAxiom(tool, lineMode)) && progress)
+    instructions = pickHelp(t, progress);
   else if (notice !== null && notice.tool === tool) instructions = noticeHelp(t, notice);
   else if (
     host.coarse &&
     (tool === 'label' || tool === 'callout' || tool === 'divisions' || tool === 'x-ray')
   ) {
     instructions = textHelpOnTouch(t, tool, circleMode);
-  } else instructions = annotateToolHelp(t, tool, circleMode);
+  } else instructions = annotateToolHelp(t, tool, circleMode, lineMode);
   return {
     title: annotateToolLabel(t, tool),
     instructions,
-    modifiers: host.coarse ? [] : annotateToolModifiers(t, tool, host),
+    modifiers: host.coarse ? [] : annotateToolModifiers(t, tool, host, lineMode),
   };
 }
 
 /**
- * What a pick tool's next press is for (15b), and — when its last sequence
- * drew nothing — why, first.
+ * What a pick tool's next press is for (15b), or the Line tool's locating its
+ * line by an axiom — in Fold's words for the same picks — and, when its last
+ * press picked or drew nothing, why, first.
  */
 function pickHelp(t: TFunction, { step, refusal }: PickProgress): string {
   const next = (() => {
@@ -795,6 +877,40 @@ function pickHelp(t: TFunction, { step, refusal }: PickProgress): string {
         return t('panels:diagram.annotate.markVertex', 'Click the angle’s vertex.');
       case 'other-arm':
         return t('panels:diagram.annotate.markOtherArm', 'Click a point on the other arm.');
+      case 'point-to-move':
+        return t('tools:fold.steps.pointToMove', 'Click the point to move.');
+      case 'land':
+        return t('tools:fold.steps.axiom2Land', 'Click where it should land.');
+      case 'line-to-move':
+        return t('tools:fold.steps.axiom3Move', 'Click the edge or crease to move.');
+      case 'line-onto':
+        return t('tools:fold.steps.axiom3Onto', 'Click the edge or crease to lay it on.');
+      case 'perpendicular-to':
+        return t(
+          'tools:fold.steps.perpendicularTo',
+          'Click the edge or crease the fold is perpendicular to.'
+        );
+      case 'through':
+        return t('tools:fold.steps.axiom4Through', 'Click the point the fold passes through.');
+      case 'ends':
+        return t(
+          'panels:diagram.annotate.axiomEnds',
+          'Drag along the line from one end of the crease to the other, or click each end.'
+        );
+      case 'other-end':
+        return t('tools:fold.steps.freeEnd', 'Click where it ends.');
+      case 'shade-first':
+        return t(
+          'panels:diagram.annotate.shadeFirst',
+          'Click the first corner of the area to shade.'
+        );
+      case 'shade-next':
+        return t('panels:diagram.annotate.shadeNext', 'Click the next corner.');
+      case 'shade-close':
+        return t(
+          'panels:diagram.annotate.shadeClose',
+          'Click the next corner, or the first corner again to finish.'
+        );
     }
   })();
   if (refusal === null) return next;
@@ -809,6 +925,12 @@ function pickHelp(t: TFunction, { step, refusal }: PickProgress): string {
         );
       case 'no-length':
         return t('panels:diagram.annotate.refusedNoLength', 'It would have no length.');
+      // A point onto itself, or a line: on the folded paper, two picked on two layers can be one.
+      case 'same-point':
+      case 'same-line':
+        return t('panels:diagram.annotate.refusedSamePoint', 'It would land on itself.');
+      case 'no-area':
+        return t('panels:diagram.annotate.refusedNoArea', 'Those corners close no area.');
     }
   })();
   return `${why} ${next}`;
@@ -883,6 +1005,35 @@ function textHelpOnTouch(
 }
 
 /**
+ * What ⌘ does with the Line tool in hand: puts an end down anywhere; locating
+ * its line by an axiom, a point anywhere too, and an end anywhere along the
+ * line — Axiom 3 picks lines alone, which no key puts down.
+ */
+function lineFreeKey(t: TFunction, lineMode: DiagramLineMode, modifier: string): string {
+  switch (lineMode) {
+    case 'free':
+      return t(
+        'panels:diagram.annotate.endsFreeKey',
+        'Hold {{modifier}} to put an end down anywhere, without snapping.',
+        { modifier }
+      );
+    case 'axiom-2':
+    case 'axiom-4':
+      return t(
+        'panels:diagram.annotate.axiomFreeKey',
+        'Hold {{modifier}} to put a point down anywhere, or an end anywhere along the line, without snapping.',
+        { modifier }
+      );
+    case 'axiom-3':
+      return t(
+        'panels:diagram.annotate.axiomEndsFreeKey',
+        'Hold {{modifier}} to put an end down anywhere along the line, without snapping.',
+        { modifier }
+      );
+  }
+}
+
+/**
  * The keys a tool honours, a line each: ⌘ (Ctrl) puts what snaps down
  * anywhere (an arrow snaps nowhere, `snapsWhenPlaced`); Shift holds a right
  * angle to 45° steps, an eye to 15° steps as it is laid or turned (Revision
@@ -894,7 +1045,8 @@ function textHelpOnTouch(
 function annotateToolModifiers(
   t: TFunction,
   tool: Exclude<AnnotateTool, null>,
-  { primary, alt }: AnnotateToolHost
+  { primary, alt }: AnnotateToolHost,
+  lineMode: DiagramLineMode
 ): string[] {
   switch (tool) {
     case EDIT_PATH:
@@ -911,17 +1063,10 @@ function annotateToolModifiers(
         ),
       ];
     case LINE_TOOL:
-      return [
-        t(
-          'panels:diagram.annotate.endsFreeKey',
-          'Hold {{modifier}} to put an end down anywhere, without snapping.',
-          {
-            modifier: primary,
-          }
-        ),
-      ];
+      return [lineFreeKey(t, lineMode, primary)];
     case ANGLE_BISECTOR:
     case 'angle-mark':
+    case 'shade':
       return [
         t(
           'panels:diagram.annotate.pickFreeKey',
@@ -1057,6 +1202,7 @@ function annotateToolModifiers(
     case 'push-arrow':
     case 'white-arrow':
     case SOLID_ARROW:
+    case 'repeat-arrow':
     case 'label':
     case ENLARGE:
     case 'x-ray':

@@ -23,7 +23,7 @@ import {
   type PaperLineRole,
 } from '@treemaker/origami-simulator';
 import type { Folded3dMesh } from './folded3dMesh';
-import type { PaperStyle } from '../lib/paper/paperStyle';
+import { lightStrength, type PaperStyle } from '../lib/paper/paperStyle';
 import { lightVector } from '../lib/paper/paperStyleResolve';
 import { intersectInkIntervals, spatialInkOwnership } from './spatialInkOwnership';
 import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';
@@ -283,7 +283,7 @@ export function spatialPaperScene(
     const front = (y[0] - x[0]) * (z[1] - x[1]) - (y[1] - x[1]) * (z[0] - x[0]) < 0;
     return {
       side: front ? ('front' as const) : ('back' as const),
-      shade: style.light.enabled ? shadeFor(normal, light) : 1,
+      shade: style.light.enabled ? shadeFor(normal, light, lightStrength(style.light)) : 1,
     };
   });
   projected.triangles.forEach((ids, t) =>

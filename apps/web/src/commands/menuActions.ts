@@ -11,7 +11,10 @@ import { focusedElement } from '../store/paperExportUiStore';
 import { useSelectionUiStore } from '../store/selectionUiStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import { selectWorkspaceCapabilities } from '../store/workspaceStore/capabilities';
+import {
+  canSelectAllDiagramSteps,
+  selectWorkspaceCapabilities,
+} from '../store/workspaceStore/capabilities';
 import { isDiagramAnnotating, selectedDiagramPathNode } from '../store/workspaceStore/diagramState';
 import { deleteKeyEdit } from '../diagram/annotate/annotationActions';
 import { applyAnnotationEdit } from '../diagram/annotate/applyAnnotationEdit';
@@ -259,11 +262,14 @@ export interface WorkspaceCommands {
   transformOristudioCpSelection(transform: CpSelectionTransform): Promise<boolean>;
   diagram: WorkspaceState['diagram'];
   diagramSelectedStepId: string | null;
+  diagramSelectedStepIds: readonly string[];
+  diagramView: WorkspaceState['diagramView'];
   diagramDetail: DiagramDetailMode | null;
   diagramSelectedAnnotationId: string | null;
   diagramAnnotateTool: WorkspaceState['diagramAnnotateTool'];
   diagramSelectedPathNode: WorkspaceState['diagramSelectedPathNode'];
   confirmDeleteDiagramSteps(stepIds: readonly string[]): Promise<boolean>;
+  selectAllDiagramSteps(): void;
   editDiagramAnnotations: WorkspaceState['editDiagramAnnotations'];
 }
 
@@ -780,7 +786,12 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
             const edit = deleteKeyEdit(annotationId, selectedDiagramPathNode(deps.workspace));
             return applyAnnotationEdit(deps.workspace, stepId, edit);
           }
-          return deps.workspace.confirmDeleteDiagramSteps([stepId]);
+          // Every entry selected: several are asked about together, as the
+          // batch menu's Delete asks, and go as one undo step.
+          const selected = deps.workspace.diagramSelectedStepIds;
+          return deps.workspace.confirmDeleteDiagramSteps(
+            selected.length > 1 ? selected : [stepId]
+          );
         }
         // *What* to delete is the design kind's answer, asked once. *How* stays
         // here, because each kind's delete is a different store action — but the
@@ -836,6 +847,13 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         }
       }
       case 'edit.selectAll':
+        // The Diagram owns Select All, as it owns Delete: every step and turn
+        // in the Steps view's grid (D1). The Pages view and the step detail
+        // show one step, and select no more.
+        if (deps.workspace.activeEditingContext === 'diagram') {
+          if (canSelectAllDiagramSteps(deps.workspace)) deps.workspace.selectAllDiagramSteps();
+          return true;
+        }
         if (
           deps.workspace.activeEditingContext === 'crease-pattern' &&
           deps.workspace.oristudioCpDocument

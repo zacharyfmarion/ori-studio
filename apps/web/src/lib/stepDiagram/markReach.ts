@@ -22,6 +22,8 @@ import {
   pleatArrowDrawn,
   polylineMitres,
   pushArrowDrawn,
+  pushArrowMiterLimit,
+  repeatArrowDrawn,
   rightAngleDrawn,
   rightAngleReach,
   rotateGlyphDrawn,
@@ -58,7 +60,8 @@ export type DiagramMarkPrimitive = Extract<
       | 'divisions'
       | 'star'
       | 'eye'
-      | 'pleat-arrow';
+      | 'pleat-arrow'
+      | 'repeat-arrow';
   }
 >;
 
@@ -78,6 +81,7 @@ const MARK_KINDS: ReadonlySet<StepDiagramPrimitive['kind']> = new Set<DiagramMar
     'star',
     'eye',
     'pleat-arrow',
+    'repeat-arrow',
   ]
 );
 
@@ -125,7 +129,13 @@ export function markReach(
   };
   switch (primitive.kind) {
     case 'fold-arrow': {
-      const arrow = foldArrowDrawn(primitive.out, project, marks, primitive.constantHead === true);
+      const arrow = foldArrowDrawn(
+        primitive.out,
+        project,
+        marks,
+        primitive.constantHead === true,
+        primitive.fromTail === true
+      );
       if (!arrow) break;
       arcStroke(arrow.out);
       arcStroke(arrow.back);
@@ -151,7 +161,8 @@ export function markReach(
         project,
         marks,
         primitive.back,
-        primitive.constantHead === true
+        primitive.constantHead === true,
+        primitive.fromTail === true
       );
       if (!arrow) break;
       cubicStroke(arrow.shaft ?? []);
@@ -178,11 +189,23 @@ export function markReach(
       filledHead(arrow.head);
       break;
     }
+    case 'repeat-arrow': {
+      // Its strokes, half its pen round every end, and its head's tip mitred
+      // out past that.
+      const arrow = repeatArrowDrawn(primitive.from, primitive.to, primitive.repeats, project);
+      if (!arrow) break;
+      for (const run of [arrow.stem, ...arrow.strokes, arrow.head])
+        polylineStroke(run.map(({ x, y }) => [x, y] as const));
+      for (const { x, y } of polylineMitres(arrow.head, pen)) take(x, y, 0);
+      break;
+    }
     case 'push-arrow': {
-      // Its outline's corners, mitred.
-      const outline = pushArrowDrawn(primitive.from, primitive.to, project);
+      // Its outline's corners, mitred as its stroke mitres them.
+      const { look } = primitive;
+      const outline = pushArrowDrawn(primitive.from, primitive.to, project, look);
       if (!outline) break;
-      for (const { x, y } of strokedOutlinePoints(outline, pen)) take(x, y, 0);
+      for (const { x, y } of strokedOutlinePoints(outline, pen, pushArrowMiterLimit(look)))
+        take(x, y, 0);
       break;
     }
     case 'white-arrow': {

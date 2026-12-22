@@ -1042,6 +1042,9 @@
       "lightEnabled": "Luz direcional",
       "lightEnabledHint": "Sombreia o papel dobrado. Figuras planas ficam sem iluminação.",
       "lightHint": "Simulador, figuras dobradas",
+      "lightStrength": "Intensidade",
+      "lightStrengthAmount": "{{percent}}%",
+      "lightStrengthHint": "Quanto a luz escurece as faces voltadas para longe dela. Mais baixo, cada lado fica mais perto da própria cor.",
       "linesHint": "Simulações, figuras dobradas, o padrão em Referências",
       "linesTitle": "Linhas",
       "link": {

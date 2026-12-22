@@ -1753,9 +1753,15 @@ on its next save.
   `diagram-document-evolution.md`, part 3); one a file does not say was
   written before this build knew it, or before every setting was said, and
   reads as its legacy value (`PAGE_SETTINGS` in `pageSettings.ts`), never
-  today's default. `size` (`a4`/`a5`/`b5-jis`/`letter`), `orientation`,
+  today's default. `size` (`a4`/`a5`/`b5-jis`/`letter`; `custom` since
+  2026-12-14, `diagram-custom-paper-and-one-column.md`), `customSize`
+  (`{ widthMm, heightMm }`, 100–1000 mm a side, the `custom` size's sheet,
+  which `orientation` turns, its shorter side across when upright; written
+  whole under every size, unsaid A4's 210 × 297; a side past its range or a
+  field it has no name for is a newer build's), `orientation`,
   `marginMm` (0–30), `layout` (`grid`/`flow`; unsaid reads as the grid),
-  `columns` (2–5), `rows` (1–6), `stepsPerPage` (2–30, the flow's default
+  `columns` (1–23; 2–5 until 2026-12-14), `rows` (1–20; 1–6 until 2026-12-15 — the Page pane
+  offers as many as the sheet has room for, never fewer than 5 × 6), `stepsPerPage` (2–30, the flow's default
   count of a page; unsaid reads `columns × rows` — the columns and rows the
   file says, a newer build's past their ranges included), `showPath`,
   `pathWidthMm` (4–60; unsaid 20), `pathColor` (`#rrggbb`; unsaid
@@ -1872,8 +1878,17 @@ on its next save.
   table holds each thumbnail inline in its source.
 
 **A step** — `id` (`step-<uuid>`), `revision`, `source`, `picture`,
-`annotations`, `annotatedPictureKey`, `text`, `breakBefore`, and `pageSteps`,
-`zoom` and `place` only when set:
+`annotations`, `annotatedPictureKey`, `text`, `breakBefore`, and `light`,
+`pageSteps`, `zoom` and `place` only when set:
+- `light` (added 2026-12-21, `diagram-step-light.md`), after `breakBefore`: a
+  light of the step's own, `{ enabled, azimuth, elevation, strength? }` in
+  that order — `enabled` a boolean, `azimuth` in [0, 360), `elevation` in
+  [−90, 90], `strength` in [0, 1] and written only below 1 — that a linked
+  pattern or a Fold step is drawn in when it is shown Folded in 3D or
+  Simulated, in place of the diagram's light. Unsaid, the step is drawn in the
+  diagram's light, for good. A key this build has no name for, or a number
+  past those ranges, is a newer build's (the step carried, locked); a field
+  missing or of the wrong type, damage, the light alone dropped.
 - `pageSteps` (added 2026-10-11, `diagram-flow-pages.md`), a whole number
   1–30: a page starts at this step and holds this many steps. Past 30 it is a
   newer build's (the step carried, locked); under 1 or not whole, damage,

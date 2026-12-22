@@ -29,12 +29,14 @@ import {
   DIAGRAM_ARROWHEAD_INK,
   DIAGRAM_DIVISIONS_INK,
   DIAGRAM_EYE_INK,
+  DIAGRAM_FISHTAIL_PUSH_INK,
   DIAGRAM_FOLD_RETURN_INK,
   DIAGRAM_INK_PER_SHEET,
   DIAGRAM_LINE_INK,
   DIAGRAM_MARKS,
   DIAGRAM_PLEAT_INK,
   DIAGRAM_PUSH_INK,
+  DIAGRAM_REPEAT_INK,
   DIAGRAM_RIGHT_ANGLE_INK,
   DIAGRAM_ROTATE_INK,
   DIAGRAM_STAR_INK,
@@ -737,9 +739,6 @@ export function foldArrowLanding(
   rim: number,
   project: DiagramProjector
 ): DiagramArc {
-  const end = project(arcEndPoint(out));
-  const mark = nearestWithin(marks, end, rim);
-  if (!mark) return out;
   const extent = out.radius * arcExtent(out);
   const at = (back: number): Vec2 => {
     const { x, y } = project(pointOnArc(out, out.to - alongArc(out, back)));
@@ -747,12 +746,41 @@ export function foldArrowLanding(
   };
   // An end at the mark — References' own, always — gives up a rim; one
   // elsewhere in the ring, as far as it takes to stand on it.
-  const radius = mark.radius ?? rim;
-  const by = backToRing(at, [mark.x, mark.y], radius, radius / project.scale, extent);
-  // The start gives up a rim too (`foldArrowTrim`); an arc with no room for
-  // both would turn inside out rather than shorten.
+  const by = ringExit(at, marks, rim, project.scale, extent);
+  // The start gives up a rim too, on an arrow from a ring's middle and on
+  // every one not drawn from its tail (`foldArrowStart`); an arc with no
+  // room for both would turn inside out rather than shorten.
   if (by === null || extent <= by + rim / project.scale) return out;
   return { ...out, to: out.to - alongArc(out, by) };
+}
+
+/**
+ * How far in from its tail a fold-and-unfold arrow's shaft starts, in the
+ * projector's units.
+ *
+ * Drawn `fromTail`, as every one the Diagram lays now is: where it leaves
+ * the ring its tail is in — one rim, for a tail at the ring's centre — or
+ * nothing, for a tail in no ring, so the stroke starts where it was put. It
+ * is the landing's rule at the other end ({@link foldArrowLanding}).
+ *
+ * Otherwise one rim, ring or no ring: References' rule, made for a tail on
+ * a ringed mark, whose shaft would run over the mark from its centre. Every
+ * arrow saved before `fromTail` draws by it, gap and all, as it did.
+ */
+function foldArrowStart(
+  out: DiagramArc,
+  marks: readonly DiagramRing[],
+  rim: number,
+  project: DiagramProjector,
+  fromTail: boolean
+): number {
+  if (!fromTail) return rim;
+  const at = (along: number): Vec2 => {
+    const { x, y } = project(pointOnArc(out, out.from + alongArc(out, along)));
+    return [x, y];
+  };
+  const by = ringExit(at, marks, rim, project.scale, out.radius * arcExtent(out));
+  return by === null ? 0 : by * project.scale;
 }
 
 /** The mark nearest `at` within `reach` of it, or null. */
@@ -814,22 +842,45 @@ export function backToRing(
 }
 
 /**
+ * How far along a stroke, from one of its ends, it stands on the rim of the
+ * ring that end lies in ({@link backToRing}). Null when the end lies in no
+ * ring, or when the stroke never leaves it. `at(along)` is the point `along`
+ * from that end, in the projector's units, as the marks and `rim` are.
+ * `along` and `longest` are in the stroke's own units, `unit` of the
+ * projector's to one of the stroke's.
+ */
+function ringExit(
+  at: (along: number) => Vec2,
+  marks: readonly DiagramRing[],
+  rim: number,
+  unit: number,
+  longest: number
+): number | null {
+  const [x, y] = at(0);
+  const mark = nearestWithin(marks, { x, y }, rim);
+  if (!mark) return null;
+  const radius = mark.radius ?? rim;
+  return backToRing(at, [mark.x, mark.y], radius, radius / unit, longest);
+}
+
+/**
  * The two strokes as drawn.
  *
- * The shaft starts on the rim of the ring round the mark rather than at its
- * centre. The return stops where its head's notch goes: the head's reach
+ * The shaft starts `start` along from its tail, where {@link foldArrowStart}
+ * puts it: on the rim of a ring round the mark rather than at its centre.
+ * The return stops where its head's notch goes: the head's reach
  * ({@link arrowheadReach}) short of its own end, so that the head, laid on
  * that end along the stroke's own direction ({@link arcArrowhead}), puts its
  * tip within a hair of where the return used to end — beside the mark, not on
  * it and not past it. The hair is how far the arc bends away from its tangent
  * over the reach, about `reach² / 2r`: a pixel or so on a step's page.
  *
- * `head` and `rim` are lengths in the same units as the radii, so the caller
- * passes all three in whichever space it is drawing.
+ * `head` and `start` are lengths in the same units as the radii, so the
+ * caller passes all three in whichever space it is drawing.
  */
-export function foldArrowTrim(arrow: FoldUnfoldArrow, head: number, rim = 0): FoldUnfoldArrow {
+export function foldArrowTrim(arrow: FoldUnfoldArrow, head: number, start = 0): FoldUnfoldArrow {
   return {
-    out: { ...arrow.out, from: arrow.out.from + alongArc(arrow.out, rim) },
+    out: { ...arrow.out, from: arrow.out.from + alongArc(arrow.out, start) },
     back: { ...arrow.back, to: arrow.back.to - alongArc(arrow.back, arrowheadReach(head)) },
   };
 }
@@ -1041,7 +1092,7 @@ export function oneWayArrow(
 /**
  * A fold-and-unfold arrow as a picture draws it: landing on the picture's
  * rings, its return beside the mark it left, both strokes trimmed — the
- * outgoing one for the ring, the return for its head — and the head on the
+ * outgoing one for its rings, the return for its head — and the head on the
  * return's end. The one place its drawn shape is decided, so its drawing and
  * the room a page leaves it agree. The strokes are in the arc's own units,
  * the head in the projector's; `marks` are the picture's ring centres, in
@@ -1049,13 +1100,16 @@ export function oneWayArrow(
  * and its return's opening keep their size however short it is
  * (`constantHead`); a return then too short to carry its head is not drawn,
  * the head alone set on where it would start, as a one-way arrow's is
- * ({@link oneWayArrow}).
+ * ({@link oneWayArrow}). With `fromTail`, its shaft starts at its tail, or
+ * where it leaves the ring its tail is in, rather than a rim in
+ * ({@link foldArrowStart}).
  */
 export function foldArrowDrawn(
   arc: DiagramArc,
   project: DiagramProjector,
   marks: readonly DiagramRing[],
-  constant = false
+  constant = false,
+  fromTail = false
 ): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead } | null {
   // Sized by the pen, not by the paper — see `arrowheadSize`. The trim is
   // done on radii in the same projected units, and the angles it returns
@@ -1075,7 +1129,7 @@ export function foldArrowDrawn(
       back: { ...arrow.back, radius: arrow.back.radius * project.scale },
     },
     head,
-    rim
+    foldArrowStart(out, marks, rim, project, fromTail)
   );
   const outDrawn = { ...arrow.out, from: trimmed.out.from };
   // A head as long as the return or longer would trim it past its start,
@@ -1283,10 +1337,11 @@ const toSvg = (p: Vec2): SvgPoint => ({ x: p[0], y: p[1] });
  *   measured along the path.
  * - A one-way arrow's shaft stops at its head's notch, and the head sits
  *   there along the shaft's direction where it stops (`oneWayArrow`).
- * - A fold-and-unfold arrow's shaft starts a rim in from its tail, always
- *   (`foldArrowTrim`), and its return — derived from the landed path
- *   ({@link pathReturn}), or `back` where it was shaped by hand — carries the
- *   head.
+ * - A fold-and-unfold arrow's shaft starts where an arc arrow's does
+ *   (`foldArrowStart`): `fromTail`, at its tail or where it leaves the ring
+ *   its tail is in; otherwise a rim in. Its return — derived from the landed
+ *   path ({@link pathReturn}), or `back` where it was shaped by hand —
+ *   carries the head.
  *
  * `sizes` are asked for by the path's whole length; `marks` are the ring
  * centres, and `tolerance` how far the return's runs may stand off the
@@ -1302,25 +1357,15 @@ export function pathArrowGeometry(
   marks: readonly DiagramRing[],
   tolerance: number,
   back?: readonly PathCubic[],
-  constant = false
+  constant = false,
+  fromTail = false
 ): PathArrowGeometry | null {
   const measure = measurePath(path);
   const { length } = measure;
   if (!(length > 1e-9)) return null;
   const sizes = sizesFor(length);
-  const tip = pathPointAt(measure, length);
-  const mark = nearestWithin(marks, toSvg(tip), sizes.rim);
   // Stopped on the ring of a mark it lands in, as an arc arrow is (`foldArrowLanding`).
-  const radius = mark?.radius ?? sizes.rim;
-  const by = mark
-    ? backToRing(
-        (back) => pathPointAt(measure, length - back),
-        [mark.x, mark.y],
-        radius,
-        radius,
-        length
-      )
-    : null;
+  const by = ringExit((back) => pathPointAt(measure, length - back), marks, sizes.rim, 1, length);
   // A path with no room for a rim at each end would turn inside out rather than shorten.
   const end = by !== null && length > by + sizes.rim ? length - by : length;
   const reach = arrowheadReach(sizes.head);
@@ -1355,7 +1400,11 @@ export function pathArrowGeometry(
   const returning = back
     ? shapedReturn(back, length - end, tolerance)
     : pathReturn(landed, sizes.offset, tolerance);
-  const shaft = sizes.rim < end ? trimPath(measure, sizes.rim, end) : null;
+  // Where an arc arrow's starts (`foldArrowStart`).
+  const start = fromTail
+    ? (ringExit((along) => pathPointAt(measure, along), marks, sizes.rim, 1, end) ?? 0)
+    : sizes.rim;
+  const shaft = start < end ? trimPath(measure, start, end) : null;
   if (!returning) {
     const head = headAt(pathPointAt(measure, end), pathTangentAt(measure, end));
     return { shaft, back: null, head, inside: head.notch };
@@ -1609,8 +1658,10 @@ function polylineStoppedShort(
 /**
  * A path arrow primitive as a picture draws it: projected, sized by the
  * drawing's pen and its own length — by the pen alone, with `constant` —
- * landing on the picture's rings. The one place the primitive's shape is
- * decided, so its drawing and the box a file is cropped to agree.
+ * landing on the picture's rings, and a fold-and-unfold one's shaft started
+ * as `fromTail` says ({@link pathArrowGeometry}). The one place the
+ * primitive's shape is decided, so its drawing and the box a file is cropped
+ * to agree.
  */
 export function pathArrowDrawn(
   path: readonly DiagramCubic[],
@@ -1618,7 +1669,8 @@ export function pathArrowDrawn(
   project: DiagramProjector,
   marks: readonly DiagramRing[],
   back?: readonly DiagramCubic[],
-  constant = false
+  constant = false,
+  fromTail = false
 ): PathArrowGeometry | null {
   return pathArrowGeometry(
     projectPath(path, project),
@@ -1627,14 +1679,15 @@ export function pathArrowDrawn(
     marks,
     PATH_FLATTEN_INK * project.ink,
     back && projectPath(back, project),
-    constant
+    constant,
+    fromTail
   );
 }
 
 /** How far a drawn return's runs may stand off the curve they follow, in ink: far under its pen. */
 const PATH_FLATTEN_INK = 0.05;
 
-/** A push arrow's shape, in the drawing's units (`DIAGRAM_PUSH_INK` × the ink). */
+/** The straight push arrow's shape, in the drawing's units (`DIAGRAM_PUSH_INK` × the ink). */
 export interface PushArrowSize {
   head: number;
   headHalf: number;
@@ -1643,10 +1696,11 @@ export interface PushArrowSize {
 }
 
 /**
- * A push arrow's outline, from its tail to its tip: a straight shaft, a head
- * wider than it, and a tail cleft in a V — eight corners, in drawing order.
- * An arrow shorter than its head and cleft is the same shape smaller. Null
- * when the two ends coincide.
+ * The straight push arrow's outline — every push arrow saved before the
+ * fishtail ({@link fishtailPushOutline}) — from its tail to its tip: a
+ * straight shaft, a head wider than it, and a tail cleft in a V — eight
+ * corners, in drawing order. An arrow shorter than its head and cleft is the
+ * same shape smaller. Null when the two ends coincide.
  */
 export function pushArrowOutline(
   tail: SvgPoint,
@@ -1679,24 +1733,171 @@ export function pushArrowOutline(
   ];
 }
 
+/** A fishtail push arrow's shape, in the drawing's units (`DIAGRAM_FISHTAIL_PUSH_INK` × the ink). */
+export interface FishtailPushSize {
+  length: number;
+  head: number;
+  headHalf: number;
+  neckHalf: number;
+  tailHalf: number;
+  notch: number;
+  waist: readonly [number, number];
+  /** How far short of the point it pushes its tip stops ({@link pushArrowShape}); the outline alone ignores it. */
+  standoff: number;
+}
+
+/** The fishtail's size at `ink`, in the units `ink` is given in. */
+export function fishtailPushSize(ink: number): FishtailPushSize {
+  const size = DIAGRAM_FISHTAIL_PUSH_INK;
+  return {
+    length: size.length * ink,
+    head: size.head * ink,
+    headHalf: size.headHalf * ink,
+    neckHalf: size.neckHalf * ink,
+    tailHalf: size.tailHalf * ink,
+    notch: size.notch * ink,
+    waist: [size.waist[0] * ink, size.waist[1] * ink],
+    standoff: size.standoff * ink,
+  };
+}
+
+/** Points along each side of a fishtail's shaft: a curve to the eye at any size it is drawn. */
+const FISHTAIL_SHAFT_SAMPLES = 16;
+
 /**
- * A push arrow as a picture draws it, from `from` to `to` in sheet units: its
- * outline in the projector's units, sized by its ink. The one place its drawn
- * shape is decided, as {@link foldArrowDrawn} is a fold arrow's. Null when its
- * ends coincide.
+ * How far a fishtail's outline is mitred: its tail's points are sharp
+ * (about 22°), and stay sharp, as on the sheet it was chosen from.
  */
-export function pushArrowDrawn(
-  from: readonly [number, number],
-  to: readonly [number, number],
-  project: DiagramProjector
+export const FISHTAIL_PUSH_MITER_LIMIT = 10;
+
+/**
+ * A fishtail push arrow's outline, Lang's (`DIAGRAM_FISHTAIL_PUSH_INK`): its
+ * tip at `tip`, pointing the way `from` → `tip` runs, its own length whatever
+ * the distance between them — the tip, a head's barb and neck, a waisted side
+ * of the shaft flaring to a tail point, the notch's straight sides, and back
+ * up the other side, in drawing order. Null when the two coincide, which
+ * points no way.
+ */
+export function fishtailPushOutline(
+  from: SvgPoint,
+  tip: SvgPoint,
+  size: FishtailPushSize
 ): SvgPoint[] | null {
-  const ink = project.ink;
-  return pushArrowOutline(project(from), project(to), {
+  const apart = Math.hypot(tip.x - from.x, tip.y - from.y);
+  if (apart <= 1e-9) return null;
+  const u = { x: (tip.x - from.x) / apart, y: (tip.y - from.y) / apart };
+  const n = { x: -u.y, y: u.x };
+  // Measured from the tail, as the size is.
+  const at = (along: number, across: number): SvgPoint => ({
+    x: tip.x + u.x * (along - size.length) + n.x * across,
+    y: tip.y + u.y * (along - size.length) + n.y * across,
+  });
+  const neck = size.length - size.head;
+  const [waistAlong, waistAcross] = size.waist;
+  // A side of the shaft, neck to tail point (side 1) or tail point to neck (side −1).
+  const shaft = (side: 1 | -1, fromNeck: boolean): SvgPoint[] => {
+    const points: SvgPoint[] = [];
+    for (let k = 1; k < FISHTAIL_SHAFT_SAMPLES; k += 1) {
+      const t = fromNeck ? k / FISHTAIL_SHAFT_SAMPLES : 1 - k / FISHTAIL_SHAFT_SAMPLES;
+      const s = 1 - t;
+      points.push(
+        at(
+          s * s * neck + 2 * s * t * waistAlong,
+          side * (s * s * size.neckHalf + 2 * s * t * waistAcross + t * t * size.tailHalf)
+        )
+      );
+    }
+    return points;
+  };
+  return [
+    at(size.length, 0),
+    at(neck, size.headHalf),
+    at(neck, size.neckHalf),
+    ...shaft(1, true),
+    at(0, size.tailHalf),
+    at(size.notch, 0),
+    at(0, -size.tailHalf),
+    ...shaft(-1, false),
+    at(neck, -size.neckHalf),
+    at(neck, -size.headHalf),
+  ];
+}
+
+/**
+ * How a push arrow is drawn when it has a look of its own: Lang's hollow
+ * fishtail, a glyph of a fixed print size pointing at the point it pushes. A
+ * push arrow without one is the straight arrow every push was before the
+ * choice, stretched between its ends. A sink pulled from Fold is pushed with
+ * no push arrow, but the Solid Arrow (`DIAGRAM_SINK_ARROW_INK`).
+ */
+export type PushArrowLook = 'fishtail';
+
+/** Every look a push arrow is drawn with, in the order a choice of them lists them. */
+export const PUSH_ARROW_LOOKS: readonly PushArrowLook[] = ['fishtail'];
+
+/** How far short of the point it pushes a push arrow's tip stops, in ink: none for the straight arrow, on it. */
+export function pushArrowStandoff(look: PushArrowLook | undefined): number {
+  return look === 'fishtail' ? DIAGRAM_FISHTAIL_PUSH_INK.standoff : 0;
+}
+
+/**
+ * A push arrow's outline at `ink` (drawing units to one ink), from `from` to
+ * `to`, the point it pushes: with a `look`, Lang's fishtail at its own
+ * length, pointing the way `from` → `to` runs, its tip stood off short of
+ * `to`; without one — every push arrow saved before the choice — the
+ * straight arrow stretched from one to the other, its tip on `to`. The one
+ * place its shape is chosen: the painter, the hit test and a mark's reach all
+ * take it from here. Null when the ends coincide.
+ */
+export function pushArrowShape(
+  from: SvgPoint,
+  to: SvgPoint,
+  ink: number,
+  look: PushArrowLook | undefined
+): SvgPoint[] | null {
+  if (look) {
+    const apart = Math.hypot(to.x - from.x, to.y - from.y);
+    if (apart <= 1e-9) return null;
+    const way = { x: (to.x - from.x) / apart, y: (to.y - from.y) / apart };
+    const standoff = pushArrowStandoff(look) * ink;
+    const tip = { x: to.x - way.x * standoff, y: to.y - way.y * standoff };
+    // Its way is read from its two ends: a tail nearer the point than the stand-off would turn the tip round.
+    const behind = { x: tip.x - way.x, y: tip.y - way.y };
+    return fishtailPushOutline(behind, tip, fishtailPushSize(ink));
+  }
+  return pushArrowOutline(from, to, {
     head: DIAGRAM_PUSH_INK.head * ink,
     headHalf: DIAGRAM_PUSH_INK.headHalf * ink,
     shaftHalf: DIAGRAM_PUSH_INK.shaftHalf * ink,
     cleft: DIAGRAM_PUSH_INK.cleft * ink,
   });
+}
+
+/** How far a push arrow's outline is mitred: a fishtail's sharp tail to its own limit, the straight one to SVG's. */
+export function pushArrowMiterLimit(look: PushArrowLook | undefined): number {
+  return look === 'fishtail' ? FISHTAIL_PUSH_MITER_LIMIT : SVG_MITER_LIMIT;
+}
+
+/**
+ * A push arrow as a picture draws it, from `from` to `to` in sheet units: its
+ * outline in the projector's units, sized by its ink ({@link pushArrowShape}).
+ * The one place its drawn shape is decided, as {@link foldArrowDrawn} is a
+ * fold arrow's. A push with a look is a glyph of a fixed size, as an
+ * arrowhead is, so a view that draws its arrowheads larger than print (the
+ * Fold pane's `foldActionMarks`) draws it larger by as much, and the two keep
+ * the proportion they print at; a page and Annotate draw both at print size.
+ * Null when its ends coincide.
+ */
+export function pushArrowDrawn(
+  from: readonly [number, number],
+  to: readonly [number, number],
+  project: DiagramProjector,
+  look?: PushArrowLook
+): SvgPoint[] | null {
+  const ink = look
+    ? (project.ink * project.marks.arrowheadLength) / DIAGRAM_MARKS.arrowheadLength
+    : project.ink;
+  return pushArrowShape(project(from), project(to), ink, look);
 }
 
 /** A pleat arrow's Zs, and the head they make room for, in the drawing's units (`DIAGRAM_PLEAT_INK` × the ink). */
@@ -1865,6 +2066,109 @@ export function pleatArrowDrawn(
     head,
     constant
   );
+}
+
+/** A repeat arrow's glyph, in the drawing's units (`DIAGRAM_REPEAT_INK` × the ink). */
+export interface RepeatArrowSize {
+  /** The head's depth along the stem, and its half-width: each side is 45° off the stem. */
+  head: number;
+  /** Half a stroke across the stem. */
+  tick: number;
+  /** From the tail to the first stroke. */
+  first: number;
+  /** From one stroke to the next. */
+  gap: number;
+  /** The room between the last stroke and the head. */
+  clear: number;
+}
+
+/** The repeat arrow's glyph at `ink`, in the units `ink` is given in. */
+export function repeatArrowSize(ink: number): RepeatArrowSize {
+  const size = DIAGRAM_REPEAT_INK;
+  return {
+    head: size.head * ink,
+    tick: size.tick * ink,
+    first: size.first * ink,
+    gap: size.gap * ink,
+    clear: size.clear * ink,
+  };
+}
+
+/**
+ * A repeat arrow as it is drawn, every part a stroke in the arrow's pen: its
+ * stem from tail to tip, its open head — one side's end, the tip, the other
+ * side's end, mitred at the tip — and a stroke square across the stem for
+ * each repeat, tail first.
+ */
+export interface RepeatArrowShape {
+  stem: readonly [SvgPoint, SvgPoint];
+  head: readonly [SvgPoint, SvgPoint, SvgPoint];
+  strokes: readonly (readonly [SvgPoint, SvgPoint])[];
+}
+
+/**
+ * A repeat arrow from `tail` to `tip`, in any one space's units (Harbin's
+ * symbol, after Lang's conventions): a straight stem, a wide open head at the
+ * tip, and `repeats` strokes across the stem near the tail, at a fixed size —
+ * an arrow too short for them draws the whole glyph smaller, as a short push
+ * arrow is. The one place its shape is decided: the painter, the canvas's hit
+ * test and a mark's reach all take it from here. Null when its ends
+ * coincide.
+ */
+export function repeatArrowShape(
+  tail: SvgPoint,
+  tip: SvgPoint,
+  repeats: number,
+  size: RepeatArrowSize
+): RepeatArrowShape | null {
+  const length = Math.hypot(tip.x - tail.x, tip.y - tail.y);
+  if (!(length > 1e-9)) return null;
+  const count = Math.max(1, Math.round(repeats));
+  const full = size.first + (count - 1) * size.gap + size.clear + size.head;
+  const fit = Math.min(1, length / full);
+  const head = size.head * fit;
+  const tick = size.tick * fit;
+  const u = { x: (tip.x - tail.x) / length, y: (tip.y - tail.y) / length };
+  const n = { x: -u.y, y: u.x };
+  const at = (along: number, across: number): SvgPoint => ({
+    x: tail.x + u.x * along + n.x * across,
+    y: tail.y + u.y * along + n.y * across,
+  });
+  const strokes = Array.from({ length: count }, (_, index) => {
+    const along = (size.first + index * size.gap) * fit;
+    return [at(along, tick), at(along, -tick)] as const;
+  });
+  return {
+    stem: [
+      { x: tail.x, y: tail.y },
+      { x: tip.x, y: tip.y },
+    ],
+    head: [at(length - head, head), { x: tip.x, y: tip.y }, at(length - head, -head)],
+    strokes,
+  };
+}
+
+/**
+ * A repeat arrow as a picture draws it, from `from` to `to` in sheet units:
+ * in the projector's units, its glyph sized as an arrowhead is — a view that
+ * draws its arrowheads larger than print draws it larger by as much, as a
+ * fishtail push is ({@link pushArrowDrawn}). Null when its ends coincide.
+ */
+export function repeatArrowDrawn(
+  from: readonly [number, number],
+  to: readonly [number, number],
+  repeats: number,
+  project: DiagramProjector
+): RepeatArrowShape | null {
+  const ink = (project.ink * project.marks.arrowheadLength) / DIAGRAM_MARKS.arrowheadLength;
+  return repeatArrowShape(project(from), project(to), repeats, repeatArrowSize(ink));
+}
+
+/** A repeat arrow's strokes as SVG path data: its stem, its strokes across, and its head, each a run of its own. */
+export function repeatArrowPathData(shape: RepeatArrowShape): string {
+  const run = (points: readonly SvgPoint[]) =>
+    polylinePathData(points.map(({ x, y }): Vec2 => [x, y]));
+  return [run(shape.stem), ...shape.strokes.map(run), run(shape.head)].join(' ');
 }
 
 /**
@@ -2969,8 +3273,8 @@ export interface EyeShape {
  * {@link EyeShape} centred on `centre` — the middle of its length, the middle
  * of its box — looking along the unit direction `look`, `ink` units to one ink
  * of `DIAGRAM_EYE_INK`. Symmetric about the way it looks, so it has no side to
- * mirror. The one place its shape is decided: the drawing, its reach, the hit
- * and the rail's icon all take it from here.
+ * mirror. The one place its shape is decided: the drawing, its reach and the hit
+ * all take it from here.
  */
 export function eyeShape(centre: SvgPoint, look: SvgPoint, ink: number): EyeShape {
   const { length, spread, cornea, bulge, iris } = DIAGRAM_EYE_INK;

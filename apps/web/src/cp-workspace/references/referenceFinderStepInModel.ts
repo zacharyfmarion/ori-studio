@@ -119,7 +119,10 @@ export function diagramInModel(model: StepDiagramModel, frame: PrecreaseFrame): 
         });
         break;
       case 'push-arrow':
-        primitives.push({ kind: 'push-arrow', from: map(primitive.from), to: map(primitive.to) });
+      case 'repeat-arrow':
+        // Its ends mapped; a push's look (a fishtail, or the straight arrow)
+        // and a repeat arrow's count kept.
+        primitives.push({ ...primitive, from: map(primitive.from), to: map(primitive.to) });
         break;
       case 'pleat-arrow':
         // Its ends mapped; its Zs stay on their side of the paper, so a map

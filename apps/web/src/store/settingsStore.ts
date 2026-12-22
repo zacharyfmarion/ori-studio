@@ -5,6 +5,7 @@ import { devtools } from 'zustand/middleware';
 // cycle that Rollup cannot order once the landing and the workspace are separate chunks.
 import { ANALYTICS_EVENTS, bucketCount, CP_SNAP_RADIUS_BUCKETS } from '../analytics/events';
 import { track } from '../analytics/runtime';
+import { creasePatternLineWidthBucket } from '../analytics/trackCreasePatternExport';
 import {
   normalizeDiagramExportSettings,
   type DiagramExportSettings,
@@ -22,12 +23,15 @@ import {
   type TextStyle,
 } from '../diagram/annotate/textStyle';
 import { circleDrawingMode, type CircleDrawingMode } from '../diagram/annotate/circleDrawing';
+import { diagramLineMode, lineModeName, type DiagramLineMode } from '../diagram/annotate/lineMode';
 import { isStarFill, type DiagramStarFill } from '../diagram/annotate/starFill';
+import { isPushShape, type DiagramPushShape } from '../diagram/annotate/pushShape';
 import {
   hasCoarsePointer,
   resolveCpSnapRadius,
   subscribeCoarsePointer,
 } from '../lib/cpSnapRadiusSetting';
+import { clampOristudioCpFineLineWidth } from '../lib/creasePatternViewport';
 import {
   DEFAULT_BP_PACKING_VIEW_LAYERS,
   DEFAULT_BP_TREE_VIEW_LAYERS,
@@ -106,6 +110,8 @@ const FOLD_WARNING_KEY = storageKey(STORAGE_KEYS.foldWarning);
 const ANALYTICS_ENABLED_KEY = storageKey(STORAGE_KEYS.analyticsEnabled);
 const CP_WHEEL_GESTURE_KEY = storageKey(STORAGE_KEYS.cpWheelGesture);
 const CP_SNAP_RADIUS_KEY = storageKey(STORAGE_KEYS.cpSnapRadius);
+const CP_AUX_LINE_WIDTH_KEY = storageKey(STORAGE_KEYS.cpAuxLineWidth);
+const CP_AUX_LINES_VISIBLE_KEY = storageKey(STORAGE_KEYS.cpAuxLinesVisible);
 const REFERENCES_AUTO_PLAY_FOLDS_KEY = storageKey(STORAGE_KEYS.referencesAutoPlayFolds);
 const REFERENCES_SHOW_AUX_CREASES_KEY = storageKey(STORAGE_KEYS.referencesShowAuxCreases);
 const PAPER_STYLE_KEY = storageKey(STORAGE_KEYS.paperStyle);
@@ -117,7 +123,10 @@ const DIAGRAM_ANNOTATE_LINE_TYPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLi
 const DIAGRAM_ANNOTATE_LINE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineColor);
 const DIAGRAM_ANNOTATE_TEXT_STYLE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateTextStyle);
 const DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateCircleMode);
+const DIAGRAM_ANNOTATE_LINE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
 const DIAGRAM_ANNOTATE_STAR_FILL_KEY = storageKey(STORAGE_KEYS.diagramAnnotateStarFill);
+const DIAGRAM_ANNOTATE_SHADE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
+const DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotatePushShape);
 const DIAGRAM_REFERENCES_MARKS_KEY = storageKey(STORAGE_KEYS.diagramReferencesMarks);
 const DIAGRAM_FOLD_MERGE_PRECREASES_KEY = storageKey(STORAGE_KEYS.diagramFoldMergePrecreases);
 const SIMULATOR_SETTINGS_KEY = storageKey(STORAGE_KEYS.simulatorSettings);
@@ -145,9 +154,19 @@ function readDiagramAnnotateStarFill(): DiagramStarFill {
   return isStarFill(stored) ? stored : 'black';
 }
 
+function readDiagramAnnotatePushShape(): DiagramPushShape {
+  const stored = readString(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY);
+  return isPushShape(stored) ? stored : 'fishtail';
+}
+
 /** The colour Annotate last drew a solid line in (17a); the style's ink — null — when none was chosen, or the key reads as no colour. */
 function readDiagramAnnotateLineColor(): string | null {
   const stored = readString(DIAGRAM_ANNOTATE_LINE_COLOR_KEY);
+  return isAnnotationColor(stored) ? stored : null;
+}
+
+function readDiagramAnnotateShadeColor(): string | null {
+  const stored = readString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
   return isAnnotationColor(stored) ? stored : null;
 }
 
@@ -168,6 +187,17 @@ function storedCpSnapRadius(): number | null {
 /** A choice if there is one; otherwise the default this pointer deserves. */
 function readCpSnapRadius(): number {
   return resolveCpSnapRadius(storedCpSnapRadius(), hasCoarsePointer());
+}
+
+/**
+ * The aux line width someone set, or `null` while it follows Line width. As
+ * with the snap radius, the key is only written by the View pane's field, so
+ * its absence is what "never set" means; an unreadable value is not a choice
+ * either.
+ */
+function readCpAuxLineWidth(): number | null {
+  const stored = readNumber(CP_AUX_LINE_WIDTH_KEY, Number.NaN);
+  return Number.isFinite(stored) ? clampOristudioCpFineLineWidth(stored) : null;
 }
 
 function persistPaperStyle(settings: PaperStyleSettings): void {
@@ -326,6 +356,19 @@ interface SettingsState {
    */
   cpSnapRadius: number;
   /**
+   * How wide Edit draws its aux lines, in Line width's units, or `null` while
+   * it follows Line width (`resolveOristudioCpAuxLineWidth`). App-wide, where
+   * Line width is saved with the project: it is how this person likes to see a
+   * crease pattern, as Oriedita keeps `auxLineWidth` in its preferences.
+   */
+  cpAuxLineWidth: number | null;
+  /**
+   * Whether Edit's canvas draws its aux lines — Oriedita's View ▸ Show aux
+   * lines (`displayAuxLines`), app-wide as upstream keeps it. Drawing only:
+   * a hidden aux line still snaps and selects, as upstream's does.
+   */
+  cpAuxLinesVisible: boolean;
+  /**
    * Play a step's fold as soon as its card is reached in the References
    * workspace. Off by default (Zach, 2026-09-21, reversing the 2026-09-16
    * call to play on arrival): the paper moves when asked, and a reader who
@@ -399,8 +442,26 @@ interface SettingsState {
    * chosen; kept as you left it, as the line's type is.
    */
   diagramAnnotateStarFill: DiagramStarFill;
+  /**
+   * The colour a new shade is laid in: the tool hint’s Shade Color while the
+   * Shade tool is in hand. Null is Auto, worked out from the diagram's paper.
+   * Kept as you left it, as the line's colour is.
+   */
+  diagramAnnotateShadeColor: string | null;
+  /**
+   * The shape a new push arrow is laid in: the tool window's Shape while the
+   * Push Arrow tool is in hand. Lang's fishtail until Straight is chosen;
+   * kept as you left it, as the star's fill is.
+   */
+  diagramAnnotatePushShape: DiagramPushShape;
   /** Shared creation mode for all circular tools. Bounds until the author chooses Center. */
   diagramAnnotateCircleMode: CircleDrawingMode;
+  /**
+   * How the Line tool locates its line: the tool window's Locate line, a free
+   * line by its two ends or an axiom's line — Axiom 2's, 3's or 4's. Free
+   * until another is chosen; kept as you left it.
+   */
+  diagramAnnotateLineMode: DiagramLineMode;
   /**
    * Which of a References card's marks the Diagram's References browser
    * pulls (17d, RM4): its letters and its reference lines, as its Show menu
@@ -425,6 +486,8 @@ interface SettingsState {
   setCpDetectSuggestions: (value: boolean) => void;
   setCpWheelGesture: (value: WheelGesturePreference) => void;
   setCpSnapRadius: (value: number) => void;
+  setCpAuxLineWidth: (value: number) => void;
+  setCpAuxLinesVisible: (value: boolean) => void;
   setReferencesAutoPlayFolds: (value: boolean) => void;
   setDiagramAnnotateSnap: (value: boolean) => void;
   setDiagramAnnotateLineType: (value: DiagramLineType) => void;
@@ -433,7 +496,10 @@ interface SettingsState {
   /** One option or more of the next label's style, the rest as they were. */
   setDiagramAnnotateTextStyle: (value: Partial<TextStyle>) => void;
   setDiagramAnnotateCircleMode: (value: CircleDrawingMode) => void;
+  setDiagramAnnotateLineMode: (value: DiagramLineMode) => void;
   setDiagramAnnotateStarFill: (value: DiagramStarFill) => void;
+  setDiagramAnnotateShadeColor: (value: string | null) => void;
+  setDiagramAnnotatePushShape: (value: DiagramPushShape) => void;
   setDiagramReferencesMarks: (value: PaperExportMarks) => void;
   setDiagramFoldMergePrecreases: (value: boolean) => void;
   /** `null` hands the choice back to the paper style. */
@@ -497,6 +563,8 @@ export const useSettingsStore = create<SettingsState>()(
       cpDetectSuggestions: readBoolean(CP_DETECT_SUGGESTIONS_KEY, true),
       cpWheelGesture: readCpWheelGesture(),
       cpSnapRadius: readCpSnapRadius(),
+      cpAuxLineWidth: readCpAuxLineWidth(),
+      cpAuxLinesVisible: readBoolean(CP_AUX_LINES_VISIBLE_KEY, true),
       referencesAutoPlayFolds: readBoolean(REFERENCES_AUTO_PLAY_FOLDS_KEY, false),
       referencesShowAuxCreases: readOptionalBoolean(REFERENCES_SHOW_AUX_CREASES_KEY),
       paperStyle: readPaperStyleSettings(),
@@ -515,7 +583,10 @@ export const useSettingsStore = create<SettingsState>()(
         readJson<unknown>(DIAGRAM_ANNOTATE_TEXT_STYLE_KEY, null)
       ),
       diagramAnnotateStarFill: readDiagramAnnotateStarFill(),
+      diagramAnnotateShadeColor: readDiagramAnnotateShadeColor(),
+      diagramAnnotatePushShape: readDiagramAnnotatePushShape(),
       diagramAnnotateCircleMode: circleDrawingMode(readString(DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY)),
+      diagramAnnotateLineMode: diagramLineMode(readString(DIAGRAM_ANNOTATE_LINE_MODE_KEY)),
       diagramReferencesMarks: normalizePaperExportMarks(
         readJson<unknown>(DIAGRAM_REFERENCES_MARKS_KEY, null)
       ),
@@ -565,6 +636,21 @@ export const useSettingsStore = create<SettingsState>()(
         track(ANALYTICS_EVENTS.cpSnapRadiusChanged, {
           snap_radius: bucketCount(radius, CP_SNAP_RADIUS_BUCKETS),
         });
+      },
+      setCpAuxLineWidth: (value) => {
+        const width = clampOristudioCpFineLineWidth(value);
+        writeNumber(CP_AUX_LINE_WIDTH_KEY, width);
+        set({ cpAuxLineWidth: width });
+        // Hand-placed like the snap radius: no chokepoint sees a preference
+        // change. Bucketed, as the export's line width is.
+        track(ANALYTICS_EVENTS.cpAuxLineWidthChanged, {
+          aux_line_width: creasePatternLineWidthBucket(width),
+        });
+      },
+      setCpAuxLinesVisible: (value) => {
+        writeBoolean(CP_AUX_LINES_VISIBLE_KEY, value);
+        set({ cpAuxLinesVisible: value });
+        track(ANALYTICS_EVENTS.cpAuxLinesVisibilityChanged, { visible: value ? 'on' : 'off' });
       },
       setReferencesAutoPlayFolds: (value) => {
         writeBoolean(REFERENCES_AUTO_PLAY_FOLDS_KEY, value);
@@ -617,6 +703,14 @@ export const useSettingsStore = create<SettingsState>()(
         set({ diagramAnnotateCircleMode: mode });
         track(ANALYTICS_EVENTS.diagramCircleDrawingModeChanged, { mode });
       },
+      setDiagramAnnotateLineMode: (value) => {
+        const mode = diagramLineMode(value);
+        if (get().diagramAnnotateLineMode === mode) return;
+        if (mode === 'free') removeKey(DIAGRAM_ANNOTATE_LINE_MODE_KEY);
+        else writeString(DIAGRAM_ANNOTATE_LINE_MODE_KEY, mode);
+        set({ diagramAnnotateLineMode: mode });
+        track(ANALYTICS_EVENTS.diagramLineModeChanged, { mode: lineModeName(mode) });
+      },
       setDiagramAnnotateStarFill: (value) => {
         if (get().diagramAnnotateStarFill === value || !isStarFill(value)) return;
         if (value === 'black') removeKey(DIAGRAM_ANNOTATE_STAR_FILL_KEY);
@@ -624,6 +718,26 @@ export const useSettingsStore = create<SettingsState>()(
         // No event, as for the line's type: the stars laid in each fill are
         // counted (`diagram annotation added`'s `fill`).
         set({ diagramAnnotateStarFill: value });
+      },
+      setDiagramAnnotatePushShape: (value) => {
+        if (get().diagramAnnotatePushShape === value || !isPushShape(value)) return;
+        if (value === 'fishtail') removeKey(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY);
+        else writeString(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY, value);
+        // No event, as for the star's fill: the pushes laid in each shape are
+        // counted (`diagram annotation added`'s `shape`).
+        set({ diagramAnnotatePushShape: value });
+      },
+      setDiagramAnnotateShadeColor: (value) => {
+        if (
+          get().diagramAnnotateShadeColor === value ||
+          (value !== null && !isAnnotationColor(value))
+        )
+          return;
+        if (value === null) removeKey(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
+        else writeString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY, value);
+        // No event, as for the line's colour: the shades laid in each are
+        // counted (`diagram annotation added`'s `color`, `auto` or `custom`).
+        set({ diagramAnnotateShadeColor: value });
       },
       setDiagramReferencesMarks: (value) => {
         const next = normalizePaperExportMarks(value);
