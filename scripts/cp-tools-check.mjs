@@ -257,6 +257,7 @@ const GROUPS = {
       await hand.click(200, 20);
     },
     'Extend Line by its key': async (hand) => {
+      await hand.pick(BOX_SELECT);
       await hand.key('e');
       await hand.click(...ON_VALLEY);
       await hand.move(-60, 100);
@@ -274,6 +275,13 @@ const GROUPS = {
       await hand.keyUp('Shift');
     },
     'Box Select, a click': oneClick(BOX_SELECT, ON_VALLEY),
+    'A box with no tool on the canvas': async (hand) => {
+      await hand.pickByName('CreaseSetFoldAngle');
+      await hand.press(-170, -170);
+      await hand.move(-120, 20);
+      await hand.during();
+      await hand.release();
+    },
     'Box Deselect': withSelected(ON_VALLEY, drag('Box Deselect', [-120, -160], [-80, 60])),
     'Flip Mountain/Valley, a box': drag('Flip Mountain/Valley', [-170, -170], [70, 70]),
     'Flip Mountain/Valley, a click': oneClick('Flip Mountain/Valley', ON_LOOSE),
@@ -432,6 +440,16 @@ const GROUPS = {
       await drag(LINE, [50, 50], [150, 150])(hand);
       await hand.setCreaseAngle('180');
     },
+    'Line type and angle changed with Line in hand': async (hand) => {
+      await hand.pick(LINE);
+      await hand.pressLineType('Valley');
+      await hand.setCreaseAngle('90');
+      await hand.press(50, 50);
+      await hand.move(150, 150);
+      await hand.during();
+      await hand.release();
+      await hand.setCreaseAngle('180');
+    },
     'Rabbit Ear at 90 degrees': async (hand) => {
       await hand.setCreaseAngle('90');
       await clicks('Rabbit Ear', [50, 50], [150, 50], [50, 150])(hand);
@@ -542,6 +560,7 @@ const GROUPS = {
       await hand.touch('touchCancel');
     },
     'the Shift button, then two creases': async (hand) => {
+      await hand.pick(BOX_SELECT);
       await hand.pressOnRail('Add to selection');
       await hand.tap(...ON_LOOSE);
       await hand.during();
@@ -702,6 +721,7 @@ class Hand {
   /** On the pattern, framed, with Box Select in hand and nothing under the pointer. */
   async begin() {
     this.shots = {};
+    this.before = null;
     this.drawsNothing = false;
     this.saidDuring = {};
     await this.surface.start(this.page);
@@ -758,6 +778,7 @@ class Hand {
 
   /** The picture in the middle of the gesture. */
   async during({ drawsNothing = false } = {}) {
+    if (!this.before) throw new Error('The case takes a picture before it picks a tool');
     this.shots.during = await this.shot();
     this.drawsNothing = !drawsNothing && this.shots.during.equals(this.before);
     this.saidDuring = await this.said();
@@ -806,9 +827,12 @@ class Hand {
 
   async setCreaseAngle(degrees) {
     const field = this.page.getByLabel('Crease angle in degrees', { exact: true });
-    await field.fill(degrees);
-    await field.press('Enter');
-    await field.blur();
+    // Clicked and typed: the field rewrites its text when it takes focus, which `fill` types into.
+    await field.click();
+    await this.page.keyboard.type(degrees);
+    await this.page.keyboard.press('Enter');
+    const taken = await field.inputValue();
+    if (taken !== `${degrees}°`) throw new Error(`The crease angle reads ${taken}, not ${degrees}`);
     await this.rest();
   }
 
