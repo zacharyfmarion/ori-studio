@@ -8,6 +8,7 @@ import type {
   OristudioCpDiagnosticEntry,
 } from '../../engine/oristudioCpTypes';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { EditCpEditorProvider } from '../editing/EditCpEditorProvider';
 import { CpDiagnosticHud } from './CpDiagnosticHud';
 import { CP_HUD_LANE_GAP } from './hudPlacement';
 
@@ -77,7 +78,11 @@ function renderLane(widths: { viewport: number; readoutRight: number; readoutBot
 
   root = createRoot(mount);
   act(() => {
-    root?.render(<CpDiagnosticHud />);
+    root?.render(
+      <EditCpEditorProvider>
+        <CpDiagnosticHud />
+      </EditCpEditorProvider>
+    );
   });
 
   const hud = viewport.querySelector<HTMLElement>('[data-diagnostic-hud]');
