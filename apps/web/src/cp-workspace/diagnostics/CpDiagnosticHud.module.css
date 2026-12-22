@@ -4,11 +4,25 @@
  * the list of every entry. Its rows' glyphs are CpDiagnosticGlyph's.
  */
 .hud {
+  /* `useCpDiagnosticHudLane` writes this inline when the badge drops a row. */
+  --hud-top: var(--space-4);
+  /* Further down still, on touch (below). */
+  --hud-drop: 0px;
+  /* What the canvas's bottom bar takes, which is over this one: its inset, its
+     height on one line and a gap. */
+  --hud-foot: calc(var(--space-3) + 38px + var(--space-2));
+
   position: absolute;
   z-index: 12;
-  top: var(--space-4);
+  top: calc(var(--hud-top) + var(--hud-drop));
   right: var(--space-4);
-  display: grid;
+  /* A column, so the list is what gives way where the canvas is short. */
+  display: flex;
+  flex-direction: column;
+  /* The canvas's height, not the window's: a dialog, a header or a pane beside
+     it can leave the canvas a good deal shorter. Never less than the headline
+     and a row, though: under that it is better over the bar than cut off. */
+  max-height: max(84px, calc(100% - var(--hud-top) - var(--hud-drop) - var(--hud-foot)));
   /* One number for both states: the cap a collapsed badge may grow to, and the
      width an expanded panel takes. Sharing it is what stops the badge from
      being able to come out wider closed than open.
@@ -43,6 +57,7 @@
 }
 
 .summary {
+  flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -79,7 +94,9 @@
 }
 
 .list {
-  max-height: min(320px, calc(100vh - 170px));
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 320px;
   overflow: auto;
   border-top: 1px solid var(--border-subtle);
   text-align: left;
@@ -182,15 +199,13 @@
 @media (pointer: coarse) {
   /*
    * On touch the View drawer's trigger owns the canvas's top-right corner, so
-   * the HUD moves down out of its lane (`--view-drawer-lane`, theme.css).
-   *
-   * `margin-top` and not `top`: `useCpDiagnosticHudLane` writes an inline `top`
-   * whenever the HUD would collide with the viewport status readout, and an
-   * inline style beats any stylesheet rule. A margin composes with whichever
-   * `top` is in force instead of racing it. The subtraction is the HUD's own
-   * inset, which already counts toward the lane.
+   * the HUD moves down out of its lane (`--view-drawer-lane`, theme.css), on top
+   * of whichever `--hud-top` is in force. The subtraction is the HUD's own
+   * inset, which already counts toward the lane. The bottom bar is as tall as a
+   * touch target, its inset and its border.
    */
   .hud {
-    margin-top: calc(var(--view-drawer-lane) - var(--space-4));
+    --hud-drop: calc(var(--view-drawer-lane) - var(--space-4));
+    --hud-foot: calc(var(--space-3) + var(--touch-target) + 10px + var(--space-2));
   }
 }

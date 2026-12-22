@@ -554,7 +554,7 @@
     },
     "cp_action_circle_draw_concentric_two_circle_select": {
       "label": "Konzentrisch aus zwei Kreisen",
-      "tooltip": "Die beiden konzentrischen Oriedita-Versatzkreise aus ausgewählten Kreisen erstellen",
+      "tooltip": "Die beiden konzentrischen Versatzkreise aus ausgewählten Kreisen erstellen",
       "disabledReason": "Bereit"
     },
     "cp_action_parallel_draw_width": {

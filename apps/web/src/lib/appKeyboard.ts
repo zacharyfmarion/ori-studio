@@ -65,8 +65,9 @@ export function handleAppKeyDown(event: KeyboardEvent, actions: AppKeyboardActio
 
   // A dialog that owns every key: nothing behind it acts, wherever the key was
   // aimed. The dialog on top may claim Undo and Redo for a history of its own,
-  // from a menu it opened too (the dispatcher leaves that menu every other key);
-  // nothing else reaches the runtime, and no Escape reaches the deselect below.
+  // from a menu it opened too (the dispatcher leaves that menu every other key),
+  // or all of Edit's keys when it edits a crease pattern; nothing else reaches
+  // the runtime, and no Escape reaches the deselect below.
   if (isShortcutBarrierTarget(event.target) || isShortcutBarrierOpen()) {
     return handleDialogShortcutKeyDown(event, {
       overrides: actions.getShortcutOverrides?.(),

@@ -1,7 +1,6 @@
-import { useEffect, useRef, type ComponentType } from 'react';
+import type { ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { SlidersHorizontal, X } from 'lucide-react';
 import { useWorkspaceViewDrawer } from '../hooks/useWorkspaceViewDrawer';
 import {
   drawerTriggerFor,
@@ -18,10 +17,10 @@ import { DiagramStepPanel } from './panels/DiagramStepPanel';
 import { LazyFoldPaperPanel, LazyFoldStepPanel } from './fold/FoldGate';
 import { ReferencesViewControlsPanel } from './panels/ReferencesViewControlsPanel';
 import { SimulatorViewControlsPanel } from './panels/SimulatorViewControlsPanel';
-import { Button } from './ui/Button';
 import { SheetPortal } from './SheetLayer';
-import { IconButton } from './ui/IconButton';
 import { SegmentedControl } from './ui/SegmentedControl';
+import { ViewSheet } from './ui/ViewSheet';
+import { ViewTriggerButton } from './ui/ViewTriggerButton';
 
 /**
  * What the sheet shows, per side pane.
@@ -64,13 +63,6 @@ export function WorkspaceViewDrawer() {
     useWorkspaceViewDrawer();
   const activeWorkspace = useLayoutStore((state) => state.activeWorkspace);
   const slot = useLayoutStore((state) => state.viewDrawerSlot);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-
-  // Focus the dialog itself rather than the first control in it, so a screen
-  // reader announces what just opened before reading its contents.
-  useEffect(() => {
-    if (open) dialogRef.current?.focus();
-  }, [open]);
 
   if (!activePane) return null;
   // A pane that seats the pill itself has nowhere for it until its view is
@@ -97,19 +89,14 @@ export function WorkspaceViewDrawer() {
   const Body = VIEW_DRAWER_BODIES[activePane.id];
 
   const trigger = (
-    <Button
-      ref={triggerRef}
-      size="md"
-      variant="secondary"
-      className="view-drawer__trigger"
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      aria-controls={drawerId}
-      onClick={() => openDrawer()}
-    >
-      <SlidersHorizontal size={15} aria-hidden="true" />
-      {openLabel}
-    </Button>
+    <ViewTriggerButton
+      label={openLabel}
+      open={open}
+      sheetId={drawerId}
+      onOpen={() => openDrawer()}
+      triggerRef={triggerRef}
+      inToolbar={!!seat}
+    />
   );
 
   return (
@@ -133,75 +120,34 @@ export function WorkspaceViewDrawer() {
       */}
       {open && (
         <SheetPortal>
-          <div
-            id={drawerId}
-            role="dialog"
-            aria-modal="true"
-            aria-label={title}
-            className="view-drawer"
-            /*
-              `click`, not `pointerdown`.
-
-              Dismissing on `pointerdown` unmounts this backdrop inside the same
-              commit, and the browser then retargets the rest of the gesture to
-              whatever is newly under the finger — so the tap that dismissed the
-              sheet also pressed the control behind it. Measured on an iPad: a
-              backdrop tap over the tool rail closed the drawer *and* switched the
-              active tool to Eraser, which leaves the next canvas tap deleting a
-              crease the user never aimed at. `preventDefault()` here does not help;
-              it suppresses the compatibility *mouse* events, not `click`.
-
-              `click` fires only after the whole press/release has resolved against
-              this element, so there is nothing left to retarget. It is also
-              reliable under touch, which is the objection that pushed the first
-              version onto a pointer event — that objection applies to `mousedown`,
-              which the other modals in this repo use and which Safari does suppress.
-            */
-            onClick={close}
+          <ViewSheet
+            sheetId={drawerId}
+            title={title}
+            closeLabel={closeLabel}
+            close={close}
+            // One pane is the sheet's whole subject; two or more are tabs of it.
+            // The Simulate workspace has one and keeps its plain title.
+            tabs={
+              panes.length > 1 ? (
+                <SegmentedControl
+                  aria-label={title}
+                  options={panes.map((pane) => ({ value: pane.id, label: sidePaneTitle(pane) }))}
+                  value={activePane.id}
+                  onChange={(id) => setActivePane(id as SidePaneId)}
+                />
+              ) : undefined
+            }
           >
-            <div
-              ref={dialogRef}
-              role="document"
-              tabIndex={-1}
-              className="view-drawer__sheet"
-              /* Clicks inside the sheet are not a dismissal. */
-              onClick={(event) => event.stopPropagation()}
-            >
-              <header className="view-drawer__header">
-                {/* One pane is the sheet's whole subject; two or more are tabs
-                    of it. The Simulate workspace has one and keeps its plain
-                    title. */}
-                {panes.length > 1 ? (
-                  <SegmentedControl
-                    aria-label={title}
-                    options={panes.map((pane) => ({ value: pane.id, label: sidePaneTitle(pane) }))}
-                    value={activePane.id}
-                    onChange={(id) => setActivePane(id as SidePaneId)}
-                  />
-                ) : (
-                  <span className="view-drawer__title">{title}</span>
-                )}
-                <IconButton size="sm" aria-label={closeLabel} onClick={close}>
-                  <X size={15} />
-                </IconButton>
-              </header>
-              <div className="view-drawer__body">
-                {/*
-                  The pane's own boundary, so a crash in the view controls costs the
-                  controls and leaves the sheet's header — and the way out of it —
-                  standing. The dock gives every panel one for the same reason (see
-                  `withPanelErrorBoundary`).
-                */}
-                <ErrorBoundary
-                  key={activePane.id}
-                  surface={`drawer:${activePane.id}`}
-                  variant="pane"
-                >
-                  <Body />
-                </ErrorBoundary>
-              </div>
-            </div>
-          </div>
+            {/*
+              The pane's own boundary, so a crash in the view controls costs the
+              controls and leaves the sheet's header — and the way out of it —
+              standing. The dock gives every panel one for the same reason (see
+              `withPanelErrorBoundary`).
+            */}
+            <ErrorBoundary key={activePane.id} surface={`drawer:${activePane.id}`} variant="pane">
+              <Body />
+            </ErrorBoundary>
+          </ViewSheet>
         </SheetPortal>
       )}
     </>

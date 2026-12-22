@@ -1,18 +1,32 @@
-import { useEffect, useSyncExternalStore, type DragEventHandler, type ReactNode } from 'react';
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type DragEventHandler,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
-import { registerModalHistory, type ModalHistory } from '../../keyboard/dialogShortcuts';
+import {
+  registerModalHistory,
+  registerModalShortcuts,
+  type ModalHistory,
+  type ModalShortcuts,
+} from '../../keyboard/dialogShortcuts';
 import { IconButton } from './IconButton';
-import { useModalDialog } from './useModalDialog';
+import { ModalLayerContext } from './modalLayer';
+import { useModalDialog, type ReturnFocus } from './useModalDialog';
 import styles from './ModalFrame.module.css';
 
 /**
  * How big the dialog is on a screen wider than a phone:
  * - `form`: up to 560px wide, as tall as its content, up to 760px (Import CP);
  * - `workspace`: up to 1320 × 880, a fixed height its content lays out in
- *   (two canvases and an inspector).
+ *   (two canvases and an inspector);
+ * - `viewport`: the whole window, less a 16px gutter, for an editor. When its
+ *   bar runs out of room the title gives way before the detail.
  */
-export type ModalFrameSize = 'form' | 'workspace';
+export type ModalFrameSize = 'form' | 'workspace' | 'viewport';
 
 /**
  * When the frame is the whole screen: below 720px wide, the References
@@ -94,14 +108,20 @@ export interface ModalFrameProps {
    * dialog's constraints) closes only by its own verbs and the close button.
    */
   closeOnBackdrop?: boolean;
-  /** Focus goes back here when the dialog closes, if it is still in the document. */
-  returnFocus: HTMLElement | null;
+  /** Focus goes back here when the dialog closes, if it is still in the document; a function is asked once, as it closes. */
+  returnFocus: ReturnFocus;
   /**
    * The dialog's own undo history: Undo and Redo, from the keys and the menu
    * bar, act on it while the dialog is on top (`registerModalHistory`).
    * Without one they are refused while it is open.
    */
   history?: ModalHistory;
+  /**
+   * Edit's keys and the menus' commands, for a dialog that edits a crease
+   * pattern (`registerModalShortcuts`). Make it once, reading the latest state
+   * when it is called: another object is another registration.
+   */
+  shortcuts?: ModalShortcuts;
   /** A drag over any of the dialog, backdrop included: a dialog that takes a dropped file. */
   onDragOver?: DragEventHandler<HTMLDivElement>;
   onDragLeave?: DragEventHandler<HTMLDivElement>;
@@ -120,6 +140,10 @@ export interface ModalFrameProps {
  * to `returnFocus` on close, and Escape (unless `onEscape` gives it another
  * job), the close button and a press on the backdrop (unless
  * `closeOnBackdrop` is false) call `onClose`.
+ *
+ * Over the surface it keeps a layer for what floats: a tool window, a popover
+ * or a sheet of the dialog's own renders there (`useFloatingLayer`), over the
+ * content and inside the dialog's focus.
  */
 export function ModalFrame({
   title,
@@ -136,6 +160,7 @@ export function ModalFrame({
   closeOnBackdrop = true,
   returnFocus,
   history,
+  shortcuts,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -149,6 +174,14 @@ export function ModalFrame({
     if (!history || !root) return;
     return registerModalHistory(root, history);
   }, [history, rootRef]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!shortcuts || !root) return;
+    return registerModalShortcuts(root, shortcuts);
+  }, [shortcuts, rootRef]);
+
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
 
   const heading = (
     <>
@@ -183,27 +216,30 @@ export function ModalFrame({
         onMouseDown={(event) => event.stopPropagation()}
         onBlur={keepFocus}
       >
-        <div className={styles.bar} data-rows={rows || undefined}>
-          {rows ? <div className={styles.head}>{heading}</div> : heading}
-          {tools !== undefined && <div className={styles.tools}>{tools}</div>}
-          <IconButton
-            size="sm"
-            aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: title })}
-            onClick={onClose}
-          >
-            <X size={15} />
-          </IconButton>
-        </div>
-        <div className={styles.body} data-layout={layout}>
-          {children}
-        </div>
-        {(footer !== undefined || actions !== undefined) && (
-          <div className={styles.footer}>
-            {footer}
-            {actions !== undefined && <div className={styles.actions}>{actions}</div>}
+        <ModalLayerContext.Provider value={layer}>
+          <div className={styles.bar} data-rows={rows || undefined} data-dialog-verbs="">
+            {rows ? <div className={styles.head}>{heading}</div> : heading}
+            {tools !== undefined && <div className={styles.tools}>{tools}</div>}
+            <IconButton
+              size="sm"
+              aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: title })}
+              onClick={onClose}
+            >
+              <X size={15} />
+            </IconButton>
           </div>
-        )}
+          <div className={styles.body} data-layout={layout}>
+            {children}
+          </div>
+          {(footer !== undefined || actions !== undefined) && (
+            <div className={styles.footer} data-dialog-verbs="">
+              {footer}
+              {actions !== undefined && <div className={styles.actions}>{actions}</div>}
+            </div>
+          )}
+        </ModalLayerContext.Provider>
       </div>
+      <div ref={setLayer} className={styles.layer} data-modal-layer="" />
     </div>
   );
 }

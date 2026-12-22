@@ -81,11 +81,17 @@ export interface ShortcutDispatchOptions {
    * workspace's, but only the definitions that reach into a barrier dialog
    * (`inBarrierDialogs`) can match.
    *
-   * Only while it is the dialog on top: a dialog opened over it owns the keys
-   * then. A key aimed into another barrier (a popover of its own that holds
-   * every key) stays that one's.
+   * Only while it is the dialog that answers ({@link answeringDialog}): a dialog
+   * opened over it owns the keys then. A key aimed into another barrier (a
+   * popover of its own that holds every key) stays that one's.
    */
   insideBarrier?: Element;
+  /**
+   * With `insideBarrier`, a dialog that answers every key of the scopes: any
+   * definition can match, not only those `inBarrierDialogs`. A menu it opened
+   * is held to those still.
+   */
+  answersEveryKey?: boolean;
 }
 
 export function isShortcutEditingTarget(target: EventTarget | null): boolean {
@@ -206,17 +212,27 @@ export function isTopmostDialog(root: Element | null): boolean {
 }
 
 /**
+ * The dialog that answers for the keys and the menus: the one on top, unless
+ * that is a sheet or a popover inside a barrier dialog. Then it is the barrier
+ * dialog, as the workspace answers with a sheet of its own open.
+ */
+export function answeringDialog(): Element | null {
+  const top = topmostModalDialog();
+  return top?.closest('[role="dialog"][aria-modal="true"][data-shortcut-barrier]') ?? top;
+}
+
+/**
  * May a key aimed at `target` reach a dispatch for `barrier`, or for the
  * workspace when none is named?
  *
  * The workspace gets no key aimed into a barrier: the dialog owns it. A
- * barrier gets its keys only while it is the dialog on top, and not one aimed
- * into another barrier. A key that slipped out of it with focus is still its
- * own, because nothing behind a modal dialog may act.
+ * barrier gets its keys only while it is the dialog that answers, and not one
+ * aimed into another barrier. A key that slipped out of it with focus is still
+ * its own, because nothing behind a modal dialog may act.
  */
 function keyReachesDispatch(target: EventTarget | null, barrier: Element | undefined): boolean {
   if (!barrier) return !isShortcutBarrierTarget(target);
-  if (!isTopmostDialog(barrier)) return false;
+  if (answeringDialog() !== barrier) return false;
   const holder = target instanceof Element ? target.closest('[data-shortcut-barrier]') : null;
   return holder === null || holder === barrier;
 }
@@ -224,14 +240,18 @@ function keyReachesDispatch(target: EventTarget | null, barrier: Element | undef
 /**
  * Was the open layer `target` sits in opened from inside `barrier`: a menu the
  * dialog portalled out of itself, whose open trigger (`aria-controls`) is the
- * dialog's? Then the dialog's own ⌘/Ctrl chords (Undo, Redo) still reach it.
+ * dialog's, or a submenu of one? Then the dialog's own ⌘/Ctrl chords (Undo,
+ * Redo) still reach it.
  */
 function layerOpenedInside(target: EventTarget | null, barrier: Element | undefined): boolean {
   if (!barrier || !(target instanceof Element)) return false;
   const layer = target.closest('[role="menu"]');
   if (!layer || !layer.id) return false;
-  return Array.from(barrier.querySelectorAll('[aria-controls]')).some(
-    (el) => el.getAttribute('aria-controls') === layer.id
+  const trigger = Array.from(document.querySelectorAll('[aria-controls]')).find(
+    (el) => el.getAttribute('aria-controls') === layer.id && !layer.contains(el)
+  );
+  return (
+    trigger !== undefined && (barrier.contains(trigger) || layerOpenedInside(trigger, barrier))
   );
 }
 
@@ -258,6 +278,8 @@ export function handleShortcutKeyDown(
   // One that takes no typing has no ⌘/Ctrl chord to keep, nor Escape.
   if (!chord.primary && keepsPlainKey(event.target, chord)) return false;
   const ownsChords = ownsPrimaryChords(event.target);
+  const barrierKeysOnly =
+    options.insideBarrier !== undefined && (inLayer || !options.answersEveryKey);
 
   const resolution = {
     overrides: options.overrides,
@@ -268,7 +290,7 @@ export function handleShortcutKeyDown(
     const definition = SHORTCUT_DEFINITIONS.find((candidate) => {
       if (candidate.scope !== scope) return false;
       if (ownsChords && !candidate.inFormControls) return false;
-      if (options.insideBarrier && !candidate.inBarrierDialogs) return false;
+      if (barrierKeysOnly && !candidate.inBarrierDialogs) return false;
       return getResolvedShortcuts(candidate.id, resolution).some((shortcut) =>
         keyChordEquals(shortcut, chord)
       );

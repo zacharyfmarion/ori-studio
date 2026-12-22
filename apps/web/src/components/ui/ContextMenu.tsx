@@ -16,6 +16,7 @@ import {
 } from './Menu';
 import { MenuPickerProvider, hoverFocusProps, useMenuPicker } from './contextMenuPicker';
 import type { ContextMenuItem } from './contextMenuTypes';
+import { useFloatingLayer } from './modalLayer';
 
 /** Whether a row draws something in the leading column: an icon, or a check. */
 function drawsLeadingSlot(item: ContextMenuItem): boolean {
@@ -202,6 +203,9 @@ interface ContextMenuProps {
  * gets centred by the grid — instead of sitting under the cursor. Portaling to
  * body makes `x`/`y` unambiguously viewport coordinates. React portals preserve
  * context, so Radix still wires the trigger to the menu.
+ *
+ * In a modal frame it goes to the frame's own layer, which starts at the
+ * viewport's corner too: the dialog then knows the menu for one it opened.
  */
 export function ContextMenu({
   open,
@@ -211,25 +215,27 @@ export function ContextMenu({
   onOpenChange,
   onCloseAutoFocus,
 }: ContextMenuProps) {
+  const layer = useFloatingLayer();
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
-      {createPortal(
-        <DropdownMenu.Trigger asChild>
-          <span
-            aria-hidden
-            data-context-menu-anchor=""
-            style={{
-              position: 'fixed',
-              left: x,
-              top: y,
-              width: 0,
-              height: 0,
-              pointerEvents: 'none',
-            }}
-          />
-        </DropdownMenu.Trigger>,
-        document.body
-      )}
+      {layer &&
+        createPortal(
+          <DropdownMenu.Trigger asChild>
+            <span
+              aria-hidden
+              data-context-menu-anchor=""
+              style={{
+                position: 'fixed',
+                left: x,
+                top: y,
+                width: 0,
+                height: 0,
+                pointerEvents: 'none',
+              }}
+            />
+          </DropdownMenu.Trigger>,
+          layer
+        )}
       <MenuContent
         side="bottom"
         align="start"

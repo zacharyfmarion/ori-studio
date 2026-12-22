@@ -100,7 +100,7 @@ function measureUnitLabel(t: TFunction, unit: CpMeasureUnit): string {
     case 'in':
       return t('tools:cpContext.measureUnitIn', 'Inches');
     case 'model':
-      return t('tools:cpContext.measureUnitModel', 'Model units (Oriedita)');
+      return t('tools:cpContext.measureUnitModel', 'Model units');
   }
 }
 

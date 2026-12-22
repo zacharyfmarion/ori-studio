@@ -1,7 +1,7 @@
 /**
  * Everything the diagnostic HUD needs from the store, and nothing else.
  *
- * The HUD takes no props. It is mounted inside the crease-pattern panel's
+ * The HUD is handed none of it. It is mounted inside the crease-pattern panel's
  * viewport, but the panel is a composition site — it should not be assembling a
  * status object, holding an entry list, and adapting a select callback on the
  * HUD's behalf. So the bindings live here, beside the modules they derive from,

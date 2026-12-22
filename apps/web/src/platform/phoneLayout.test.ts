@@ -114,7 +114,7 @@ describe('the layout predicate against the gate', () => {
 
 /**
  * CSS cannot import the constant, so the query string is written out again in
- * two stylesheets. A copy that drifts does not fail — it just quietly stops
+ * the stylesheets below. A copy that drifts does not fail — it just quietly stops
  * matching, and the layout it guards half-applies.
  *
  * Reading the stylesheet from disk is what `styles/themeTokens.test.ts` already
@@ -125,7 +125,11 @@ describe('the layout predicate against the gate', () => {
 describe('the stylesheet copies of the query', () => {
   // Vitest's root is `apps/web`. Resolved from there rather than from
   // `import.meta.url`, which is not a file: URL once Vite has transformed this.
-  const files = ['src/App.css', 'src/styles/theme.css'];
+  const files = [
+    'src/App.css',
+    'src/styles/theme.css',
+    'src/components/ui/ToolRailLayout.module.css',
+  ];
 
   it.each(files)('%s uses the query verbatim', (file) => {
     const css = readFileSync(resolve(process.cwd(), file), 'utf8');
@@ -133,7 +137,7 @@ describe('the stylesheet copies of the query', () => {
   });
 
   it('has no other copy anywhere', () => {
-    // A third stylesheet reaching for the phone layout should join the list
+    // Another stylesheet reaching for the phone layout should join the list
     // above rather than restating the numbers, which is how the 820px threshold
     // survived in `WelcomeLanding.css` comments after the constant moved on.
     for (const file of files) {

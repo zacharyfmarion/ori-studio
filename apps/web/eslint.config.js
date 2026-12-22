@@ -537,7 +537,7 @@ export default tseslint.config(
   },
   {
     // Tests may seed/inspect/spy on raw storage to verify persistence behavior.
-    files: ['**/*.test.{ts,tsx}'],
+    files: ['**/*.test.{ts,tsx}', '**/*.testSupport.{ts,tsx}'],
     rules: {
       'no-restricted-globals': 'off',
       'no-restricted-properties': 'off',
@@ -545,7 +545,7 @@ export default tseslint.config(
   },
   {
     files: ['src/components/panels/**/*.tsx'],
-    ignores: ['src/components/panels/**/*.test.tsx'],
+    ignores: ['src/components/panels/**/*.{test,testSupport}.tsx'],
     rules: {
       'max-lines': maxLines(PANEL_MAX_LINES),
       'no-restricted-syntax': noPanelKeydown,

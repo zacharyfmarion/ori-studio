@@ -225,6 +225,7 @@ import {
   writeCpMeasurePreferences,
 } from '../../cp-workspace/measurePreferences';
 import { SurfaceLoading } from '../ui/SurfaceLoading';
+import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { ViewportStatusReadout } from '../ui/ViewportStatusReadout';
 import { ANALYTICS_EVENTS, track } from '../../analytics';
 import { CpToolRail } from './CpToolRail';
@@ -3003,10 +3004,7 @@ export function CreasePatternPanel() {
     <section className="panel-shell cp-panel">
       <div
         ref={containerRef}
-        className={[
-          'panel-body cp-panel__body',
-          editableCp ? 'cp-panel__body--with-tools' : '',
-        ].join(' ')}
+        className="panel-body cp-panel__body"
         tabIndex={-1}
         onPointerDownCapture={(event) => {
           setActiveShortcutViewportSurface('crease-pattern');
@@ -3014,16 +3012,19 @@ export function CreasePatternPanel() {
         }}
       >
         {hasCreasePattern ? (
-          <>
-            {editableCp && (
-              <CpToolRail
-                activeActionId={cpToolState.activeActionId}
-                activeOperationId={cpToolState.activeOperationId}
-                activeLineColor={effectiveCpLineColor}
-                editable={!!editableCp}
-                onSelectAction={handleCpToolAction}
-              />
-            )}
+          <ToolRailLayout
+            rail={
+              editableCp && (
+                <CpToolRail
+                  activeActionId={cpToolState.activeActionId}
+                  activeOperationId={cpToolState.activeOperationId}
+                  activeLineColor={effectiveCpLineColor}
+                  editable={!!editableCp}
+                  onSelectAction={handleCpToolAction}
+                />
+              )
+            }
+          >
             <div
               className="cp-panel__viewport"
               ref={attachViewport}
@@ -3469,7 +3470,7 @@ export function CreasePatternPanel() {
                 )}
               </ViewportStatusReadout>
             </div>
-          </>
+          </ToolRailLayout>
         ) : (
           <div className="cp-panel__empty">
             {isProvisioningInitialCp ? (
