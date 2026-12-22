@@ -165,6 +165,7 @@ import {
   repeatCount,
   shadeCorners,
   MIN_SHADE_CORNERS,
+  startsFromTail,
   straightPath,
   type CalloutShape,
   type CloseUpShape,
@@ -585,7 +586,8 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
             fold: PATH_FOLD[annotation.kind],
             ...back,
             ...constantHeadOf(annotation),
-            ...fromTailOf(annotation),
+            // A hooked one's loop, shaped by hand, still starts on its corner, as its hook did.
+            ...(startsFromTail(annotation) ? { fromTail: true } : {}),
           },
         };
       }

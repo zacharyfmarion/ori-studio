@@ -39,6 +39,7 @@ import {
   type PicturePoint,
 } from './annotationModel';
 import { arcReturn, derivedReturn } from './derivedReturn';
+import { paintedOnCanvas } from './paintedPathArrow.fixtures';
 
 const SQUARE = { width: 1, height: 1 };
 
@@ -265,6 +266,44 @@ describe('a hooked arrow in Edit Path', () => {
     const edgeMoved = movePathNode(edge, 1, [0.35, 0.3]);
     expect(edgeMoved.path).toHaveLength(3);
     expect(resetPath(edgeMoved, SQUARE)).toEqual(edge);
+  });
+
+  it('shows a fold-and-unfold arrow’s return as the canvas draws it, and writes it so: the arrow drawn as before', () => {
+    for (const hook of [true, 'tip'] as const)
+      for (const bend of [0.2, -0.2])
+        for (const tightReturn of [false, true])
+          for (const fromTail of [false, true]) {
+            const unfold: KnownDiagramAnnotation = {
+              ...hooked,
+              kind: 'fold-unfold-arrow',
+              hook,
+              bend,
+              constantHead: true,
+              ...(tightReturn ? { tightReturn } : {}),
+              ...(fromTail ? { fromTail } : {}),
+            };
+            const label = `${hook} ${bend} ${tightReturn} ${fromTail}`;
+            const painted = paintedOnCanvas(unfold);
+            const shown = pathNodesOf(unfold)!;
+            // After the tip, the one curve its return is drawn along.
+            expect(pathCubics(shown.slice(returnTurnOf(unfold)!)), label).toEqual(
+              painted.returnCurve
+            );
+            // Any node put down where it is shown writes both halves: its loop, its return, its
+            // head and where its stroke starts drawn exactly as they were.
+            for (const node of shown.keys()) {
+              const written = movePathNode(unfold, node, shown[node]!.at);
+              expect(written, `${label} ${node}`).toMatchObject({
+                hook,
+                bend,
+                path: expect.any(Array),
+                back: expect.any(Array),
+              });
+              expect(paintedOnCanvas(written).geometry, `${label} ${node}`).toEqual(
+                painted.geometry
+              );
+            }
+          }
   });
 });
 
