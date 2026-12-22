@@ -11,6 +11,7 @@ import {
   cpActionsForGroup,
   type OristudioCpActionDefinition,
   type OristudioCpActionGroupDefinition,
+  type OristudioCpActionId,
 } from '../../lib/oristudioCpActions';
 
 export interface CpRailGroup {
@@ -23,10 +24,15 @@ export function isCpRailAction(action: OristudioCpActionDefinition): boolean {
   return action.placement === 'left-rail' || action.placement === 'left-rail-overflow';
 }
 
+/** Which tools a screen has, for one that does not have them all. */
+export type CpToolFilter = (id: OristudioCpActionId) => boolean;
+
 /** Every rail group that has at least one tool, in catalogue order. */
-export function cpRailGroups(): readonly CpRailGroup[] {
+export function cpRailGroups(offers?: CpToolFilter): readonly CpRailGroup[] {
   return ORISTUDIO_CP_ACTION_GROUPS.map((group) => ({
     group,
-    actions: cpActionsForGroup(group.id).filter(isCpRailAction),
+    actions: cpActionsForGroup(group.id).filter(
+      (action) => isCpRailAction(action) && (!offers || offers(action.id))
+    ),
   })).filter((entry) => entry.actions.length > 0);
 }
