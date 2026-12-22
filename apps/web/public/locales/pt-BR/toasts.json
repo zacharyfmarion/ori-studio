@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Você pode desativar essas sugestões em Configurações ▸ Geral ▸ Modelos."
   },
+  "cpEditor": {
+    "editOpen": "O editor de padrões de vincos não pode ser aberto enquanto houver um padrão de vincos aberto em Editar.",
+    "unavailable": "O editor de padrões de vincos não iniciou. Tente de novo."
+  },
   "cpRegionSolve": {
     "failed": "Não foi possível resolver este padrão",
     "incompleteAction": "Use Tentar novamente para reparar a topologia e resolver de novo, ou Aceitar mesmo assim para manter estas coordenadas.",

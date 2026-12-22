@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "You can turn off these suggestions in Settings ▸ General ▸ Models."
   },
+  "cpEditor": {
+    "editOpen": "The crease pattern editor can’t open while a crease pattern is open in Edit.",
+    "unavailable": "The crease pattern editor didn’t start. Try again."
+  },
   "cpRegionSolve": {
     "failed": "Could not solve this pattern",
     "incompleteAction": "Try again to repair the topology and solve again, or Accept anyway to keep these coordinates.",

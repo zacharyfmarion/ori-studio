@@ -123,6 +123,13 @@ describe.skipIf(!wasmAvailable)('opening', () => {
     expect(editor.getState().document).toBeNull();
   });
 
+  it('says so too when only its first call finds that out', async () => {
+    const editor = start(() => new Promise(() => undefined));
+    await settled(editor, ({ engine }) => engine === 'running');
+    engines[0]!.unload();
+    await settled(editor, ({ engine }) => engine === 'unavailable');
+  });
+
   it('says that its engine never started', async () => {
     starting.fails = new Error('no worker');
     const editor = start(DIAGONAL);

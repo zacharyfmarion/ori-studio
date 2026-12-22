@@ -120,6 +120,21 @@
       "timeoutPartial_other": "Había colocado {{count}} vértices en su sitio antes de agotarse el tiempo, y puedes añadir ese resultado parcial en lugar del candidato sin resolver."
     }
   },
+  "cpEditor": {
+    "canvas": "Patrón de pliegues. Arrastra para mover; desplázate o pellizca para hacer zoom.",
+    "carryOn": "Continuar",
+    "empty": "Primero importa un patrón o empieza con un cuadrado en blanco",
+    "failed": "No se pudo guardar este patrón de pliegues.",
+    "failedDetail": "No ha cambiado nada. Inténtalo de nuevo.",
+    "lost": "El editor dejó de funcionar. Tu patrón de pliegues sigue aquí y no se ha perdido nada.",
+    "lostEmpty": "El editor se detuvo antes de poder abrir un patrón de pliegues.",
+    "opening": "Abriendo el patrón de pliegues…",
+    "startFailed": "No se pudo abrir este patrón de pliegues.",
+    "stopped": "El editor dejó de funcionar",
+    "tryAgain": "Reintentar",
+    "unchecked": "No se pudo ejecutar la comprobación de plegabilidad",
+    "unread": "No se pudo leer este patrón de pliegues."
+  },
   "diagram": {
     "deleteStepConfirm": "Eliminar",
     "deleteStepMessage": "Su imagen y su instrucción se eliminan con él. Puedes deshacerlo.",

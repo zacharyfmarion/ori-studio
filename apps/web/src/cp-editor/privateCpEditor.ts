@@ -188,7 +188,10 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     session.then(
       ({ lost }) => {
         set({ engine: 'running' });
-        void lost.then(({ message }) => set({ engine: 'lost', error: message }));
+        void lost.then(({ reason, message }) =>
+          // Where nothing waits for the worker to load, one that never did is only known now.
+          set({ engine: reason === 'unloaded' ? otherwise : 'lost', error: message })
+        );
       },
       (error: unknown) => {
         set({ engine: otherwise });

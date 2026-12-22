@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Diese Vorschläge lassen sich unter Einstellungen ▸ Allgemein ▸ Modelle abschalten."
   },
+  "cpEditor": {
+    "editOpen": "Der Faltmuster-Editor kann nicht geöffnet werden, solange in Bearbeiten ein Faltmuster offen ist.",
+    "unavailable": "Der Faltmuster-Editor ist nicht gestartet. Versuche es erneut."
+  },
   "cpRegionSolve": {
     "failed": "Dieses Muster konnte nicht gelöst werden",
     "incompleteAction": "„Erneut versuchen“, um die Topologie zu reparieren und erneut zu lösen, oder „Trotzdem übernehmen“, um diese Koordinaten zu behalten.",
