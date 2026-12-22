@@ -11,6 +11,7 @@ import {
   type OristudioCpActionDefinition,
 } from '../../lib/oristudioCpActions';
 import type { CreasePatternWebglCanvasProps } from '../CreasePatternWebglCanvas';
+import { cpSurfaceGestures } from '../gestures/cpSurfaceGestures';
 import {
   useCpCanvasInput,
   type CpCanvasInput,
@@ -121,9 +122,16 @@ export function useCpEditingSession(
   const cancelInputRef = useRef<() => boolean>(null);
   const cancelOnCanvas = useCallback(() => cancelInputRef.current?.() ?? false, []);
 
-  // What is half placed on one pattern is never finished on the next.
+  // What is half placed on one pattern is never finished on the next, nor is a box
+  // or a lasso still being drawn, which Escape leaves alone.
   const loadSerial = useCpEditor((state) => state.document?.loadSerial ?? null);
-  useEffect(() => void cancelOnCanvas(), [loadSerial, cancelOnCanvas]);
+  const loadedRef = useRef(loadSerial);
+  useEffect(() => {
+    if (loadedRef.current === loadSerial) return;
+    loadedRef.current = loadSerial;
+    cpSurfaceGestures.abort('canvas');
+    cancelOnCanvas();
+  }, [loadSerial, cancelOnCanvas]);
 
   return {
     tool,
