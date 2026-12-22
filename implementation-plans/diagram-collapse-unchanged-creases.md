@@ -67,6 +67,11 @@ crease whole where part of it is new, and the dates also decide how later steps
 are worded and re-seated. The Fold workspace's own crease-pattern pane and step
 pages therefore still show an import's whole pattern as its step's.
 
+**Steps already in a diagram** keep the lines they were captured with, and read
+Up to date, because the state they show has not changed. Show as, to Crease
+Pattern and back to Folded, captures one again by the new rule, and leaves the
+author's own annotations as they were.
+
 ## Affected Areas
 
 - `apps/web/src/diagram/fold/foldCreaseCoverage.ts`: the comparison, and a
@@ -86,5 +91,5 @@ pages therefore still show an import's whole pattern as its step's.
 - [x] Crease-pattern view, flat and 3D
 - [x] Unit tests, and tests over the real engine
 - [x] Audit again, and compare the other steps drawn by this reader
-- [ ] Browser check, before and after
-- [ ] Lint, typecheck, tests, diagram corpus; draft PR
+- [x] Browser check, before and after
+- [x] Lint, typecheck, tests, diagram corpus; draft PR
