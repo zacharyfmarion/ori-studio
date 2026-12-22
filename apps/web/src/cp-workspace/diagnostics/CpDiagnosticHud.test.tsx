@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useRef, useState, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -79,12 +79,15 @@ function angleResult(operation: string, ids: string[]): OristudioCpCommandResult
   return { ...result(operation, ids), diagnostic_entries: ids.map(angleEntry) };
 }
 
-function renderHud(options: {
-  camvResult?: OristudioCpCommandResult | null;
-  lastCommandResult?: OristudioCpCommandResult | null;
-  camvIssuesVisible?: boolean;
-  suppressedCheckClasses?: CpCheckClass[];
-}) {
+function renderHud(
+  options: {
+    camvResult?: OristudioCpCommandResult | null;
+    lastCommandResult?: OristudioCpCommandResult | null;
+    camvIssuesVisible?: boolean;
+    suppressedCheckClasses?: CpCheckClass[];
+  },
+  screen: ReactElement = <CpDiagnosticHud />
+) {
   const initial = useWorkspaceStore.getInitialState();
   useWorkspaceStore.setState(
     {
@@ -105,7 +108,7 @@ function renderHud(options: {
   document.body.append(container);
   root = createRoot(container);
   act(() => {
-    root?.render(<CpDiagnosticHud />);
+    root?.render(screen);
   });
   return container;
 }
@@ -325,6 +328,67 @@ describe('CpDiagnosticHud', () => {
       rows[1]?.click();
     });
     expect(useWorkspaceStore.getState().oristudioCpActiveDiagnosticId).toBe('camv-2');
+  });
+
+  describe('opened by the screen it is on', () => {
+    function Screen({ onChange }: { onChange: (open: boolean) => void }) {
+      const [open, setOpen] = useState(false);
+      const headline = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button
+            type="button"
+            data-opens=""
+            onClick={() => {
+              setOpen(true);
+              headline.current?.focus();
+            }}
+          />
+          <CpDiagnosticHud
+            expanded={open}
+            onExpandedChange={(next) => {
+              onChange(next);
+              setOpen(next);
+            }}
+            headlineId="errors"
+            headlineRef={headline}
+          />
+        </>
+      );
+    }
+
+    it('opens and closes as it is told, and hands over its headline', () => {
+      const onChange = vi.fn();
+      const view = renderHud(
+        { camvResult: result('CheckCamv', ['camv-1']) },
+        <Screen onChange={onChange} />
+      );
+      expect(rowIds(view)).toEqual([]);
+      act(() => view.querySelector<HTMLElement>('[data-opens]')!.click());
+      expect(rowIds(view)).toEqual(['camv-1']);
+      const headline = document.getElementById('errors');
+      expect(headline?.textContent).toContain('1 Foldability Error');
+      expect(document.activeElement).toBe(headline);
+      // Its own press goes through the screen too.
+      expand(view);
+      expect(onChange.mock.calls).toEqual([[false]]);
+      expect(rowIds(view)).toEqual([]);
+    });
+
+    it('says so as the last issue goes, so the next one does not come back open', () => {
+      const onChange = vi.fn();
+      const view = renderHud(
+        { camvResult: result('CheckCamv', ['camv-1']) },
+        <Screen onChange={onChange} />
+      );
+      expand(view);
+      act(() => useWorkspaceStore.setState({ oristudioCpCamvResult: null }));
+      expect(onChange.mock.calls).toEqual([[true], [false]]);
+      act(() =>
+        useWorkspaceStore.setState({ oristudioCpCamvResult: result('CheckCamv', ['camv-2']) })
+      );
+      expect(rowIds(view)).toEqual([]);
+    });
   });
 
   // What the scoped check filter costs has to be readable, or "no errors" comes

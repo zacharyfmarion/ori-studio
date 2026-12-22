@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -93,18 +95,34 @@ function renderLane(widths: { viewport: number; readoutRight: number; readoutBot
   return hud;
 }
 
+/** The top it writes over the stylesheet's, or nothing. */
+const laneTop = (hud: HTMLElement) => hud.style.getPropertyValue('--hud-top');
+
 describe('the diagnostic HUD in the viewport top lane', () => {
   it('writes no top at desktop width', () => {
-    // The stylesheet's `top: var(--space-4)` has to stay in charge wherever the
+    // The stylesheet's `--hud-top: var(--space-4)` has to stay in charge wherever the
     // two clear each other, or this hook becomes a second place the inset lives.
     const hud = renderLane({ viewport: 1120, readoutRight: 402, readoutBottom: 36 });
-    expect(hud.style.top).toBe('');
+    expect(laneTop(hud)).toBe('');
   });
 
   it('drops below the readout when a wrapped strip runs under it', () => {
     // 820pt portrait, the iPad case: the strip reaches the pane's right edge.
     const hud = renderLane({ viewport: 820, readoutRight: 808, readoutBottom: 52 });
-    expect(hud.style.top).toBe(`${52 + CP_HUD_LANE_GAP}px`);
+    expect(laneTop(hud)).toBe(`${52 + CP_HUD_LANE_GAP}px`);
+  });
+
+  it('takes its place and its height from that top, and its height from the canvas, not the window', () => {
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/cp-workspace/diagnostics/CpDiagnosticHud.module.css'),
+      'utf8'
+    );
+    expect(css).toContain('top: calc(var(--hud-top) + var(--hud-drop));');
+    // With a floor: on a canvas shorter than what it keeps clear, the headline is still whole.
+    expect(css).toMatch(
+      /max-height: max\(\d+px, calc\(100% - var\(--hud-top\) - var\(--hud-drop\)/
+    );
+    expect(css).not.toMatch(/\d[sdl]?vh\b/);
   });
 
   it('writes no top with no readout in the viewport', () => {
@@ -113,6 +131,6 @@ describe('the diagnostic HUD in the viewport top lane', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    expect(hud.style.top).toBe('');
+    expect(laneTop(hud)).toBe('');
   });
 });

@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runModalHistory } from '../../keyboard/dialogShortcuts';
 import { byRole, queryByRole } from '../../test/roleQueries';
 import { MODAL_FULL_SCREEN_QUERY, ModalFrame, type ModalFrameProps } from './ModalFrame';
+import { useFloatingLayer } from './modalLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -67,6 +69,22 @@ describe('a modal frame', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('asks a function where focus goes once, as it closes, however often it renders', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    const asked = vi.fn(() => opener);
+    // Written inline, so every render hands over a new function.
+    render({ returnFocus: () => asked() });
+    byRole(dialog(), 'button', 'Inside').focus();
+    render({ returnFocus: () => asked() });
+    render({ returnFocus: () => asked() });
+    expect(document.activeElement).toBe(byRole(dialog(), 'button', 'Inside'));
+    expect(asked).not.toHaveBeenCalled();
+    act(() => root.render(null));
+    expect(asked).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('closes on Escape, the close button and a press on the backdrop, not a press inside', () => {
     const { onClose } = render();
     act(() => {
@@ -103,6 +121,21 @@ describe('a modal frame', () => {
     render({ size: 'workspace', layout: 'fill' });
     expect(surface().dataset.size).toBe('workspace');
     expect(byRole(dialog(), 'button', 'Inside').parentElement?.dataset.layout).toBe('fill');
+    render({ size: 'viewport' });
+    expect(surface().dataset.size).toBe('viewport');
+  });
+
+  it('keeps a layer after its surface for what floats over it, which the page is outside one', () => {
+    function Floating() {
+      const layer = useFloatingLayer();
+      return layer && createPortal(<button type="button">Floating</button>, layer);
+    }
+    render({ children: <Floating /> });
+    const layer = surface().nextElementSibling;
+    expect(byRole(document, 'button', 'Floating').parentElement).toBe(layer);
+    expect(dialog().contains(layer)).toBe(true);
+    act(() => root.render(<Floating />));
+    expect(byRole(document, 'button', 'Floating').parentElement).toBe(document.body);
   });
 
   it('shows the detail and the tools in the bar, before the close button', () => {
