@@ -54,6 +54,14 @@ beforeEach(() => {
       disconnect() {}
     }
   );
+  // An engine or a simulator starts, and never answers.
+  vi.stubGlobal(
+    'Worker',
+    class extends EventTarget {
+      postMessage() {}
+      terminate() {}
+    }
+  );
   useWorkspaceStore.setState(initialState, true);
   host = document.createElement('div');
   document.body.append(host);
@@ -84,6 +92,11 @@ const IN_3D = {
   mode: 'folded-3d' as const,
   side: 'front' as const,
   camera: DEFAULT_FOLDED_3D_CAMERA,
+};
+const SIMULATED = {
+  mode: 'simulated' as const,
+  foldPercent: 40,
+  view: { yaw: 0.8, pitch: -0.9, zoom: 1.4 },
 };
 
 function open(
@@ -224,8 +237,8 @@ describe('a step that owns its pattern', () => {
       grid(step, 'current', inEdit),
       <InPose key="pose" step={step} />,
     ];
-    const inSpace = ownedStep(OWNED.id, PATTERN.id, IN_3D);
-    for (const [step, surface] of [OWNED, FOLDED, inSpace].flatMap((of) =>
+    const others = [IN_3D, SIMULATED].map((render) => ownedStep(OWNED.id, PATTERN.id, render));
+    for (const [step, surface] of [OWNED, FOLDED, ...others].flatMap((of) =>
       surfaces(of).map((surface) => [of, surface] as const)
     )) {
       act(() => open(step, inEdit, { inPose: surface.key === 'pose' }));
@@ -323,8 +336,11 @@ describe('a step that owns its pattern', () => {
       expect(host.textContent, name).toContain(name);
   });
 
-  it('has a linked step’s verbs and its light when it is shown in 3D', () => {
-    const verbs = [cpStep('step-linked', IN_3D), ownedStep(OWNED.id, PATTERN.id, IN_3D)].map(
+  it.each([
+    ['in 3D', IN_3D, 'Turn Model'],
+    ['Simulated', SIMULATED, 'Fold a Step'],
+  ])('has a linked step’s verbs and its light when it is shown %s', (_how, render, verb) => {
+    const verbs = [cpStep('step-linked', render), ownedStep(OWNED.id, PATTERN.id, render)].map(
       (step) => {
         act(() => open(step, true, { inPose: true }));
         show(<InPose step={step} />);
@@ -332,7 +348,7 @@ describe('a step that owns its pattern', () => {
         return toolbar();
       }
     );
-    expect(verbs[0]).toEqual(expect.arrayContaining(['Set Upright', 'Turn Model']));
+    expect(verbs[0]).toEqual(expect.arrayContaining(['Set Upright', verb]));
     expect(verbs[1]).toEqual(verbs[0]!.filter((name) => name !== 'Edit order…'));
   });
 

@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FoldDocument as SimulatorFoldDocument } from '@treemaker/origami-simulator';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
+import type { CpSheetIndexState } from '../../cp-workspace/sheets/useCpSheetIndexState';
+import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
+import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { storeSimulationFold } from '../../store/workspaceStore/diagramCapture';
 import type { WorkspaceState } from '../../store/workspaceStore/types';
-import { stepById, type DiagramCpScope } from '../document/diagramDocument';
+import { cpDocumentOf } from '../document/cpDocumentAsset';
+import { isCpDocumentAsset, stepById, type DiagramCpScope } from '../document/diagramDocument';
 import type { KnownCreases } from './captureCreases';
 import { stepLinkStatus, stepSheet } from './linkStatus';
+import type { PoseController } from './poseController';
 import {
   useEditAuxLinesAreFacets,
   useEditPatternDocument,
@@ -21,10 +26,10 @@ export interface SimulatedModel {
   /**
    * - `building`: its sheet is being looked for, or meshed;
    * - `built`: `fold` is it;
-   * - `no-pattern`: no crease pattern is open to build it from;
-   * - `missing`: its sheet is not in the crease pattern any more;
+   * - `no-pattern`: no crease pattern is open in Edit to build it from;
+   * - `missing`: its sheet is not in Edit's crease pattern any more;
    * - `none`: the sheet has no model the simulator can fold, or the pattern
-   *   could not be read.
+   *   could not be read, or a step's own has no such sheet.
    */
   status: 'building' | 'built' | 'no-pattern' | 'missing' | 'none';
   /** Set only while `built`. */
@@ -35,6 +40,12 @@ export interface SimulatedModel {
    * pattern's doing, and folding afresh is what brings the step up to date.
    */
   stale: boolean;
+}
+
+/** A step's own pattern as Pose keeps it open: the diagram's asset `id`, read through the step's controller. */
+export interface OwnSimulatorPattern {
+  id: string;
+  on: PoseController['onOwnPattern'];
 }
 
 /**
@@ -49,27 +60,70 @@ function meshedLinesOf(state: WorkspaceState, stepId: string): string | undefine
   return source?.kind === 'cp' ? source.drawnFingerprint : undefined;
 }
 
-/** {@link SimulatedModel} of a step, built again whenever its pattern's sheets are. */
+/** A step's own pattern, and where its sheets are, as `useEditSheetIndexState` says of Edit's. */
+function useOwnSheets(own: OwnSimulatorPattern | null): {
+  document: OristudioCpDocumentSnapshot | null;
+  sheets: CpSheetIndexState;
+} {
+  const document = useWorkspaceStore((state) => {
+    const asset = own ? state.diagram?.assets[own.id] : undefined;
+    return isCpDocumentAsset(asset) ? cpDocumentOf(asset) : null;
+  });
+  const [read, setRead] = useState<{
+    document: OristudioCpDocumentSnapshot;
+    index: CpSheetIndex | null;
+  } | null>(null);
+  const on = own?.on;
+  useEffect(() => {
+    if (!on || !document) return undefined;
+    let live = true;
+    const settle = (index: CpSheetIndex | null) => {
+      if (live) setRead({ document, index });
+    };
+    on((pattern) => pattern.sheets()).then(settle, () => settle(null));
+    return () => {
+      live = false;
+    };
+  }, [on, document]);
+  const sheets = useMemo((): CpSheetIndexState => {
+    if (!document) return { status: 'failed' };
+    if (read?.document !== document) return { status: 'pending' };
+    return read.index ? { status: 'ready', index: read.index } : { status: 'failed' };
+  }, [document, read]);
+  return { document, sheets };
+}
+
+/**
+ * {@link SimulatedModel} of a step, built again whenever its pattern's sheets
+ * are: from Edit's pattern, or from the step's `own`, which nothing in Edit —
+ * its pattern, its engine, what it does with aux lines — has a part in.
+ */
 export function useSimulatedModel({
   stepId,
   scope,
   known,
+  own = null,
 }: {
   stepId: string;
   scope: DiagramCpScope;
   /** What the step remembers of its creases: its sheet is found wherever it is now. */
   known: KnownCreases;
+  own?: OwnSimulatorPattern | null;
 }): SimulatedModel {
-  const sheets = useEditSheetIndexState(true);
+  const ofStep = useOwnSheets(own);
+  const ofEdit = useEditSheetIndexState(own === null);
+  const sheets = own ? ofStep.sheets : ofEdit;
   const index = sheets.status === 'ready' ? sheets.index : null;
-  const document = useEditPatternDocument();
+  const editDocument = useEditPatternDocument();
+  const document = own ? ofStep.document : editDocument;
   const { fingerprint, drawn } = known;
   const sheet = useMemo(
     // Undefined while the index is not ready; null when the sheet is gone.
     () => (index ? stepSheet(scope, { fingerprint, drawn }, document, index) : undefined),
     [index, scope, fingerprint, drawn, document]
   );
-  const facets = useEditAuxLinesAreFacets();
+  // A step's own pattern has its aux lines drawn on its paper, never folded in it.
+  const facets = useEditAuxLinesAreFacets() && own === null;
   const meshedLines = useWorkspaceStore((state) =>
     facets ? meshedLinesOf(state, stepId) : undefined
   );
@@ -79,6 +133,7 @@ export function useSimulatedModel({
       stepLinkStatus(scope, { fingerprint, drawn }, document, index, meshedLines) === 'stale',
     [index, scope, fingerprint, drawn, document, meshedLines]
   );
+  const on = own?.on;
   const [model, setModel] = useState<{
     sheet: CpSheetRegion;
     fold: SimulatorFoldDocument | null;
@@ -87,13 +142,16 @@ export function useSimulatedModel({
     if (!sheet) return undefined;
     let live = true;
     const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
-    void storeSimulationFold(store, sheet).then((fold) => {
+    const built = on
+      ? on((pattern) => pattern.simulationFold(sheet)).catch(() => null)
+      : storeSimulationFold(store, sheet);
+    void built.then((fold) => {
       if (live) setModel({ sheet, fold: fold as unknown as SimulatorFoldDocument | null });
     });
     return () => {
       live = false;
     };
-  }, [sheet]);
+  }, [sheet, on]);
   const fold = sheet && model?.sheet === sheet ? model.fold : undefined;
 
   const status: SimulatedModel['status'] =
@@ -102,7 +160,9 @@ export function useSimulatedModel({
       : sheets.status === 'failed'
         ? 'none'
         : sheet === null
-          ? 'missing'
+          ? own
+            ? 'none'
+            : 'missing'
           : fold === undefined
             ? 'building'
             : fold === null

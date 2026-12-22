@@ -50,7 +50,7 @@ import { registerSimulatedSaveNow } from './openLinkedPose';
 import { sameCamera, type SimulatedCapture, type SimulatedSave } from './poseController';
 import { savedShapeOf, simulatorShapeOf, storedSimulatedShape } from './simulatedShape';
 import { useDiagramSimulatedHand, type DiagramSimulatedHand } from './useDiagramSimulatedHand';
-import { useSimulatedModel } from './useSimulatedModel';
+import { useSimulatedModel, type OwnSimulatorPattern } from './useSimulatedModel';
 
 /** Fold % per arrow press and per Step: Simulate's and an inline window's. */
 const FOLD_STEP_PERCENT = 5;
@@ -246,6 +246,7 @@ export function useDiagramSimulatedPose({
   stepId,
   scope,
   known,
+  own = null,
   render,
   onSave,
   wantsSave,
@@ -254,13 +255,15 @@ export function useDiagramSimulatedPose({
   scope: DiagramCpScope;
   /** What the step remembers of its creases: its sheet is found wherever it is now. */
   known: KnownCreases;
+  /** The step's own pattern, for one that has its own; null or absent for Edit's. */
+  own?: OwnSimulatorPattern | null;
   /** The step's simulated pose: what the view opens at, and follows on an undo. */
   render: DiagramSimulatedPoseRender;
   onSave: (save: SimulatedSave) => Promise<void>;
   /** Whether a save would commit anything, `untouched` the view still the step's own positions. */
   wantsSave: (untouched: boolean) => boolean;
 }): DiagramSimulatedPose {
-  const model = useSimulatedModel({ stepId, scope, known });
+  const model = useSimulatedModel({ stepId, scope, known, own });
   const { stale, fold } = model;
 
   const gpu = useWorkerGpuSupport();

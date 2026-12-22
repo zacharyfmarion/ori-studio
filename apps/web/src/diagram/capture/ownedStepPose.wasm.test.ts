@@ -7,16 +7,25 @@ import '../../layer-spread/captureWorker.testSupport';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
 import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
+import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
+import { editPattern, watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
 import { isDiagramTurningModel } from '../../store/workspaceStore/diagramState';
 import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 import { stepById, type DiagramCpSource } from '../document/diagramDocument';
 import { flipCreasePatternCreases, showCreasePatternSide } from './creasePatternSide';
 import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
 import { openInEdit, ownStep } from './ownedStep.testSupport';
-import { CHANGE_LIGHT_LABEL, createPoseController, type PoseController } from './poseController';
+import { knownCreasesOf } from './captureCreases';
+import { stepSheet } from './linkStatus';
+import type { DiagramPattern } from './patternSource';
+import {
+  CHANGE_LIGHT_LABEL,
+  createPoseController,
+  type PoseController,
+  type SimulatedCapture,
+} from './poseController';
 import { queueStepPoseEdit } from './stepPoseQueue';
 import { showLinkedStepAs } from './stepCaptureActions';
 
@@ -388,6 +397,62 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     );
     await vi.waitFor(() => expect(count()).toEqual([1, 0]));
     expect(state().diagramCaptures).toEqual({});
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  /** The model Pose's simulator loads for a step, as `useSimulatedModel` asks for it. */
+  const modelOf = async (stepId: string, pattern: DiagramPattern) => {
+    const of = source(stepId);
+    const known = knownCreasesOf(of);
+    const sheet = stepSheet(of.scope, known, pattern.document, await pattern.sheets());
+    return sheet && pattern.simulationFold(sheet);
+  };
+
+  it('gives its simulator the model a linked step’s is given, on one engine, and lands the save it is left with', async () => {
+    const stepId = await folded(RAISED);
+    expect(await showLinkedStepAs(stepId, 'simulated', 'card')).toBe(true);
+    InProcessWorker.reset();
+    connectEdit();
+    const { onOwnPattern, simulate, leave } = pose(stepId);
+    const model = await onOwnPattern((pattern) => modelOf(stepId, pattern));
+    expect(model?.faces_vertices?.length).toBeGreaterThan(1);
+    expect(await onOwnPattern((pattern) => modelOf(stepId, pattern))).toEqual(model);
+    expect(asked).toEqual([]);
+
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    const scene = sheetWithCrease();
+    let read = () => {};
+    const capture = new Promise<SimulatedCapture>((resolve) => (read = () => resolve({ scene })));
+    const landing = simulate({ foldPercent: 35, view, capture });
+    leave();
+    expect(count()).toEqual([1, 1]);
+    read();
+    await landing;
+    expect(source(stepId).render).toMatchObject({ mode: 'simulated', foldPercent: 35, view });
+    await vi.waitFor(() => expect(count()).toEqual([1, 0]));
+    expect(await onOwnPattern((pattern) => pattern.sheets())).toBeNull();
+    expect(count()).toEqual([1, 0]);
+    expect(asked).toEqual([]);
+
+    const [linked] = await openInEdit(RAISED, 1);
+    expect(await pose(linked!).onOwnPattern((pattern) => pattern.sheets())).toBeNull();
+    const edits = editPattern({ get: useWorkspaceStore.getState, set: useWorkspaceStore.setState });
+    // Edit's says its document's title too.
+    expect(await modelOf(linked!, edits!)).toMatchObject(model!);
+  });
+
+  it('builds its simulator’s model again when its engine goes under it, and closes both', async () => {
+    const stepId = await folded(RAISED);
+    const { onOwnPattern, leave } = pose(stepId);
+    instead.set('sheetIndex', never);
+    const model = onOwnPattern((pattern) => modelOf(stepId, pattern));
+    await vi.waitFor(() => expect(calls(engines[0], 'sheetIndex')).toBe(1));
+    instead.clear();
+    engines[0]!.crash();
+    expect((await model)?.faces_vertices?.length).toBeGreaterThan(1);
+    expect(count()).toEqual([2, 1]);
+    leave();
+    await vi.waitFor(() => expect(count()).toEqual([2, 0]));
     expect(toasts.error).not.toHaveBeenCalled();
   });
 

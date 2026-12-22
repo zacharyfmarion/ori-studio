@@ -89,6 +89,8 @@ import { lightingChanged } from '../pictures/lighting';
 import { poseLinkedStep, type FlatSolutions, type LinkedPoseRequest } from './linkedPose';
 import { foldOfScene, poseCarryFor, type PaperMap, type PoseCarryLookup } from './poseCarry';
 import { createPosePatterns } from './posePatterns';
+import type { DiagramPattern } from './patternSource';
+import { CaptureEngineLostError } from './engineLoss';
 import type { TurnMeasure } from './rotationStops';
 import { trackPoseCarry } from './poseCarryTracking';
 import {
@@ -518,6 +520,13 @@ export interface PoseController {
   wantsSave: (untouched: boolean) => boolean;
   /** Fold a step shown in 3D for its live view. */
   prepareSpatial: () => Promise<void>;
+  /**
+   * Read the step's own pattern beside its captures (its simulator's model),
+   * on the engine Pose keeps for it: after a capture that is running, and once
+   * more when the engine goes under it, as a Stop of a fold ends it. Null for
+   * a step with none, or once the controller is let go of.
+   */
+  onOwnPattern: <T>(work: (pattern: DiagramPattern) => Promise<T>) => Promise<T | null>;
   prepareConnected: () => Promise<void>;
   /**
    * Show the step's flat fold with one slider of its spread at this value,
@@ -1771,6 +1780,21 @@ export function createPoseController(
         }
         return null;
       });
+    },
+
+    async onOwnPattern(work) {
+      for (let retry = true; ; retry = false) {
+        while (own) await own;
+        const linked = disposed ? null : currentLinkedSource(stepId);
+        const from = linked ? patterns.captureFrom(linked) : {};
+        const pattern = 'lent' in from ? from.lent() : null;
+        if (!pattern) return null;
+        try {
+          return await work(pattern);
+        } catch (error) {
+          if (!retry || !(error instanceof CaptureEngineLostError)) throw error;
+        }
+      }
     },
 
     historyMoved() {

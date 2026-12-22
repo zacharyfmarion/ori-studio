@@ -27,7 +27,6 @@ import type {
 import {
   annotationsOutOfStep,
   isLockedStep,
-  ownsPattern,
   type DiagramAsset,
   type DiagramStep,
   type DiagramStyle,
@@ -439,6 +438,7 @@ export function DiagramStepDetail({
               stepId={step.id}
               scope={linked.scope}
               known={knownCreasesOf(linked)}
+              own={linkedPose.simulatorPattern}
               render={linked.render}
               style={drawnStyle}
               annotations={ghost}
@@ -531,8 +531,7 @@ export function DiagramStepDetail({
                   </p>
                 </div>
               )}
-              {/* A step's own pattern Pose has no verbs for is looked at here. */}
-              {(linkedPose || !ownsPattern(step.source)) && poseToolbar(null)}
+              {poseToolbar(null)}
             </>
           ) : (
             <div className={styles.message}>

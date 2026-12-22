@@ -36,11 +36,11 @@ import {
   spreadFailedOf,
   stepById,
   type DiagramCpRender,
-  type DiagramCpSource,
   type DiagramShowAs,
   type DiagramStep,
 } from '../document/diagramDocument';
 import { APPLY_VIEW_LABEL, appliedViewOf, type AppliedStepView } from './applyView';
+import type { OwnSimulatorPattern } from './useSimulatedModel';
 import type { PaperMap } from './poseCarry';
 import { creasePatternPaperShows, type CreasePatternPaperRequest } from './creasePatternSide';
 import { publishOpenLinkedPose } from './openLinkedPose';
@@ -188,6 +188,8 @@ export interface DiagramLinkedPose {
    * as {@link DiagramLinkedPose.applyView} is.
    */
   flatFold?: () => Promise<PaperMap | null>;
+  /** The step's own pattern, for its simulator's model; null or absent for a step on Edit's. */
+  simulatorPattern?: OwnSimulatorPattern | null;
   /** Pose's simulator saved: Done, Pose left another way, or Refresh while it is open (D19). */
   simulate: (save: SimulatedSave) => Promise<void>;
   /**
@@ -211,11 +213,6 @@ export interface DiagramLinkedPose {
 
 const NO_STEPS: readonly DiagramStep[] = [];
 
-/** Whether Pose has verbs for a source: a crease pattern's, but one of the step's own shown Simulated. */
-function isPosable(source: DiagramStep['source']): source is DiagramCpSource {
-  return source?.kind === 'cp' && !(ownsPattern(source) && source.render.mode === 'simulated');
-}
-
 /** Turn Model on or off (`diagramPoseTurnModel`): view state, never history. */
 const setDiagramPoseTurnModel = (on: boolean) =>
   useWorkspaceStore.getState().setDiagramPoseTurnModel(on);
@@ -226,7 +223,7 @@ const setDiagramPoseTurnModel = (on: boolean) =>
  * fold's spread with the preview a drag of one of its sliders shows (Phase 13).
  * One controller per open step, let go when the step changes or the detail
  * closes; it hears an undo or redo, Edit's crease pattern being replaced and
- * its engine being lost. Null for a step it has no verbs for ({@link isPosable}).
+ * its engine being lost. Null for a step that shows none.
  * What it returns is also published for the Step pane (`openLinkedPose.ts`),
  * so the pane's verbs are this controller's.
  */
@@ -235,7 +232,7 @@ export function useDiagramLinkedPose(
   { live = true }: { live?: boolean } = {}
 ): DiagramLinkedPose | null {
   const { t } = useTranslation();
-  const source = step && !step.unknown && isPosable(step.source) ? step.source : null;
+  const source = step && !step.unknown && step.source?.kind === 'cp' ? step.source : null;
   const stepId = source ? step!.id : null;
   const ownPattern = ownsPattern(source);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
@@ -629,6 +626,12 @@ export function useDiagramLinkedPose(
     [controller]
   );
 
+  const patternId = ownsPattern(source) ? source.pattern : null;
+  const simulatorPattern = useMemo(
+    () =>
+      controller && patternId !== null ? { id: patternId, on: controller.onOwnPattern } : null,
+    [controller, patternId]
+  );
   const simulate = useCallback(
     async (save: SimulatedSave) => {
       if (controller && !readOnly) await controller.simulate(save);
@@ -681,6 +684,7 @@ export function useDiagramLinkedPose(
             setFlipCreases,
             applyView,
             flatFold,
+            simulatorPattern,
             simulate,
             relight,
             wantsSave,
@@ -714,6 +718,7 @@ export function useDiagramLinkedPose(
       setFlipCreases,
       applyView,
       flatFold,
+      simulatorPattern,
       simulate,
       relight,
       wantsSave,
