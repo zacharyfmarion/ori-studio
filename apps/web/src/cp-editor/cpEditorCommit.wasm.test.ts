@@ -185,13 +185,20 @@ describe.skipIf(!wasmAvailable)('a press', () => {
     void editor.putPattern(STRAY, 'Import');
     expect(await committing.press()).toBe(true);
     expect(commit).not.toHaveBeenCalled();
+
+    // One that mends it, whatever the last answer was.
+    await settled(editor, examinedNow);
+    void editor.putPattern(CLEAN, 'Import');
+    expect(await committing.press()).toBe(false);
+    expect(commit).toHaveBeenCalledOnce();
   });
 
-  it('is refused at once by an answer that is in', async () => {
+  it('is refused by an answer that is in, with nothing asked of the engine', async () => {
     const { committing, commit, editor } = await openChecked(STRAY);
-    const pressing = committing.press();
+    const asked = engines[0]!.calls.length;
+    expect(await committing.press()).toBe(true);
+    expect(engines[0]!.calls).toHaveLength(asked);
     expect(committing.getState().busy).toBe(false);
-    expect(await pressing).toBe(true);
 
     await editor.putPattern(NO_SHEET, 'Import');
     await settled(editor, examinedNow);

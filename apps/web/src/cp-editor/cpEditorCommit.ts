@@ -128,13 +128,9 @@ export function createCpEditorCommit(
     subscribe: (listener) => store.subscribe(() => listener()),
     press: async () => {
       if (running || !isRunning() || !editor.getState().document) return false;
-      store.setState({ note: null });
-      const examined = current();
-      const block = examined && cpCommitBlock(examined, request.gate);
-      if (block) return refuse(block);
-
+      // Not by the answers in hand: a change asked for and not in yet may mend the pattern.
       const mine = (running = new AbortController());
-      store.setState({ busy: true });
+      store.setState({ busy: true, note: null });
       const run = last.then(() => attempt(mine.signal)).catch(failure);
       last = run;
       const ending = await run;
