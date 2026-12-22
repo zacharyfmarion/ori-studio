@@ -501,6 +501,40 @@ are unchanged:
   cleanup after a solve or import still keeps aux lines out
   (`apps/web/src/lib/cpGraphCleanup.ts`), because there they are references.
 
+- **Delete Extra Vertices joins straight pieces wherever they are drawn.**
+  Upstream joins two pieces at a vertex only when
+  `OritaCalc.determineLineSegmentIntersection` calls them parallel and touching
+  end to end (cases 323, 333, 343 and 353): `del_V(LineSegment, LineSegment)`
+  at `Epsilon.UNKNOWN_1EN5` (`FoldLineSet.java:1388`), which `del_V_all` and
+  `del_V_all_cc` use, and `del_V(Point, …)` at `UNKNOWN_1EN6` (`:1519`). That is
+  the parallel test described under CheckCamv above, which depends on the
+  pieces' lengths and position as well as their bend. So far from the origin,
+  split points that are straight to within rounding stay. In the reported
+  pattern drawn about 83,000 units out, one Delete Extra Vertices left 131 of
+  its 309 straight split points.
+
+  `operations::arrangement::del_v_join` runs upstream's test, and when it
+  refuses, `del_v_straight_join` asks the same question where the crease would
+  move. The two ends must meet within the same tolerance (upstream's
+  `equal_with_radius`), the point where they meet must lie between the far
+  ends, and both ends must lie within the tolerance of the crease that replaces
+  them. Taking the vertex out then moves the crease by less than the tolerance,
+  wherever it sits. Every pair upstream joins is still joined, the same way
+  round. The colour rules, fold angles and the sweep's walk are unchanged. Both
+  Delete Extra Vertices variants, both Delete Vertex variants and the cleanup
+  after a detection import or region solve (`del_v_among_lines`) share it.
+
+  Over the same 1,306 crease patterns, as saved and moved by (83,550, 19,050),
+  no vertex upstream removes stays, no pair of different colours joins, and
+  every new join moves its crease by at most 1.3e-8 units. As saved, 10 files
+  change: the reported pattern and a copy of it, five vertices in a fixture,
+  one in another local file, and aux pieces in six more. The reported pattern
+  keeps 3 straight split points instead of 131; those pass upstream's own test
+  and are left by its walk, which a second press finishes, as in Oriedita. The
+  result depended on where the pattern sat in 46 files before, and in none
+  after. Pinned by `delete_extra_vertices_joins_the_reported_straight_crease`
+  and `a_split_crease_joins_the_same_way_round_wherever_it_is`.
+
 ### Holes in the sheet
 
 `PointSet.calculateFaces` keeps every traced region whose signed area is
