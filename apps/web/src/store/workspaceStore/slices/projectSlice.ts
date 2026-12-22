@@ -126,17 +126,13 @@ import {
 } from '../../../lib/creasePatternImport';
 import { openProjectDialog } from '../../../lib/fileFormats';
 import {
-  clampOrieditaGridAngle,
   DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
   DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   cpSelectionSize,
   emptyOristudioCpSelection,
-  isValidOrieditaGridScale,
   normalizeOrieditaGridSize,
-  normalizeOrieditaIntervalGridSize,
-  ORIEDITA_GRID_SCALE_DEFAULTS,
   textCoordinate,
 } from '../../../lib/creasePatternViewport';
 import { importedCpLineage, markCpLineageEdited } from '../../../lib/oristudioCpLineage';
@@ -177,6 +173,15 @@ import { noteFoldedFigureIds } from '../../../cp-workspace/folded/foldedFigureId
 import { linkHeldSpots } from '../../../cp-workspace/held/heldFacesFile';
 import { reanchoredHeldSpots, type HeldSpotEntry } from '../../../cp-workspace/held/heldSpots';
 import { ensureCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
+import { createCpCheckRunner } from '../../../cp-editor/cpCheckRunner';
+import {
+  NON_MUTATING_CP_OPERATIONS,
+  normalizeOristudioCpGridPatch,
+  oristudioCpGridEquals,
+  oristudioCpSelectionAfterCommand,
+  selectedLineSelectionFromDocument,
+  SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS,
+} from '../../../cp-editor/cpCommandRules';
 import { discardCpDocumentState } from '../cpDocumentState';
 import { cpHistoryDocumentOf, withCpHistoryEntry } from '../cpHistory';
 import {
@@ -313,7 +318,6 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpDocumentState,
   OristudioCpFoldedFigureEntry,
-  OristudioCpGridMetadata,
 } from '../../../engine/oristudioCpTypes';
 
 /** The folded figure beside a crease pattern, as the analytics name it: its style, or none. */
@@ -434,18 +438,16 @@ function importedSourceFromNativeSource(
 // Deferred always-on CAMV recompute: a passive diagnostic overlay does not need to
 // block the edit's critical path, so edits/undo/redo apply + render immediately and
 // schedule this instead. The short debounce coalesces bursts (e.g. held cmd+z).
-const CAMV_REFRESH_DEBOUNCE_MS = 120;
-let camvRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+const camvRefresh = createCpCheckRunner();
 
 /**
- * Drop a refresh still waiting out its debounce. The timer is module-level, so
+ * Drop a refresh still waiting out its debounce. The runner is module-level, so
  * it outlives the document it was scheduled for: closing that document drops
  * it here, and a test's store reset must too, or a refresh one test scheduled
  * runs a check against the next test's document when its 120ms come round.
  */
 export function cancelOristudioCamvRefresh(): void {
-  if (camvRefreshTimer !== null) clearTimeout(camvRefreshTimer);
-  camvRefreshTimer = null;
+  camvRefresh.cancel();
 }
 
 /**
@@ -472,140 +474,6 @@ async function refreshAlwaysOnCamvDiagnostics(documentState: OristudioCpDocument
   } catch {
     return { documentState, camvResult: null };
   }
-}
-
-const CLEAR_CP_SELECTION_AFTER_OPERATIONS = new Set<OristudioCpOperationId>([
-  'LineSegmentDelete',
-  'CreaseMakeAux',
-  'CreaseMove',
-  'CreaseCopy',
-  'CreaseMove4p',
-  'CreaseCopy4p',
-  'CreaseDeleteOverlapping',
-  'CreaseDeleteIntersecting',
-  'DeletePoint',
-  'FixInaccurate',
-  'ReplaceLineTypeSelect',
-  'DeleteLineTypeSelect',
-  'VertexDeleteOnCrease',
-  // A vertex drag re-inserts the creases it touched through the splitter, so
-  // every line id above the removed ones shifts. A preserved selection would
-  // name creases the user never picked.
-  'VertexMove',
-]);
-
-// The store's line selection is rebuilt from the kernel's flags after these.
-// The selection commands get theirs the same way, but from the selected lines the
-// kernel answers with (`applyOristudioCpSelectionCommand`), not from a document.
-const SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS = new Set<OristudioCpOperationId>([
-  // Not a selection tool, and here for the reason the sync exists: a split keeps
-  // both halves' `selected` flag, but only the first half keeps the *id* the
-  // store is holding — the second is appended at a new index the store has never
-  // seen. Left to the id filter below, selecting a crease and inserting a vertex
-  // on it would silently leave half of it selected, so a following Make Mountain
-  // would recolour half a crease.
-  'VertexInsertOnCreases',
-]);
-
-const NON_MUTATING_CP_OPERATIONS = new Set<OristudioCpOperationId>([
-  'Check1',
-  'Check2',
-  'Check3',
-  'Check4',
-  'CheckCamv',
-  'FlatFoldableCheck',
-]);
-
-function oristudioCpSelectionAfterCommand(
-  operationId: OristudioCpOperationId,
-  selection: OristudioCpSelection,
-  document: OristudioCpDocumentSnapshot
-): OristudioCpSelection {
-  if (CLEAR_CP_SELECTION_AFTER_OPERATIONS.has(operationId)) {
-    return emptyOristudioCpSelection();
-  }
-
-  if (SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS.has(operationId)) {
-    return {
-      ...emptyOristudioCpSelection(),
-      lines: document.crease_pattern.line_segments
-        .map((line, index) => (line.selected === 0 ? null : index + 1))
-        .filter((id): id is number => id !== null),
-    };
-  }
-
-  return {
-    lines: selection.lines.filter(
-      (id) => id >= 1 && id <= document.crease_pattern.line_segments.length
-    ),
-    points: selection.points.filter((id) => id >= 1 && id <= document.crease_pattern.points.length),
-    circles: selection.circles.filter(
-      (id) => id >= 1 && id <= document.crease_pattern.circles.length
-    ),
-    texts: selection.texts.filter((id) => id >= 1 && id <= document.crease_pattern.texts.length),
-    faces: selection.faces,
-  };
-}
-
-// Applies a partial grid-metadata patch with the same validation Oriedita's
-// GridMetadata setters enforce: size/interval floors, angle clamp, and the
-// axis-scale validity check that resets an axis to `1 + 0*sqrt(1)` when the
-// resolved length is degenerate. Grid X and grid Y are each validated as a
-// group so an invalid trio resets that axis rather than partially applying.
-function normalizeOristudioCpGridPatch(
-  grid: OristudioCpGridMetadata,
-  patch: Partial<OristudioCpGridMetadata>
-): OristudioCpGridMetadata {
-  const merged: OristudioCpGridMetadata = { ...grid, ...patch };
-
-  const next: OristudioCpGridMetadata = {
-    ...merged,
-    grid_size: normalizeOrieditaGridSize(merged.grid_size),
-    interval_grid_size: normalizeOrieditaIntervalGridSize(merged.interval_grid_size),
-    grid_angle: clampOrieditaGridAngle(merged.grid_angle),
-  };
-
-  if (!isValidOrieditaGridScale(next.grid_xa, next.grid_xb, next.grid_xc)) {
-    next.grid_xa = ORIEDITA_GRID_SCALE_DEFAULTS.a;
-    next.grid_xb = ORIEDITA_GRID_SCALE_DEFAULTS.b;
-    next.grid_xc = ORIEDITA_GRID_SCALE_DEFAULTS.c;
-  }
-  if (!isValidOrieditaGridScale(next.grid_ya, next.grid_yb, next.grid_yc)) {
-    next.grid_ya = ORIEDITA_GRID_SCALE_DEFAULTS.a;
-    next.grid_yb = ORIEDITA_GRID_SCALE_DEFAULTS.b;
-    next.grid_yc = ORIEDITA_GRID_SCALE_DEFAULTS.c;
-  }
-
-  return next;
-}
-
-function oristudioCpGridEquals(a: OristudioCpGridMetadata, b: OristudioCpGridMetadata): boolean {
-  return (
-    a.grid_size === b.grid_size &&
-    a.interval_grid_size === b.interval_grid_size &&
-    a.grid_xa === b.grid_xa &&
-    a.grid_xb === b.grid_xb &&
-    a.grid_xc === b.grid_xc &&
-    a.grid_ya === b.grid_ya &&
-    a.grid_yb === b.grid_yb &&
-    a.grid_yc === b.grid_yc &&
-    a.grid_angle === b.grid_angle &&
-    a.base_state === b.base_state &&
-    a.vertical_scale_position === b.vertical_scale_position &&
-    a.horizontal_scale_position === b.horizontal_scale_position &&
-    a.draw_diagonal_gridlines === b.draw_diagonal_gridlines
-  );
-}
-
-function selectedLineSelectionFromDocument(
-  document: OristudioCpDocumentSnapshot
-): OristudioCpSelection {
-  return {
-    ...emptyOristudioCpSelection(),
-    lines: document.crease_pattern.line_segments
-      .map((line, index) => (line.selected === 0 ? null : index + 1))
-      .filter((id): id is number => id !== null),
-  };
 }
 
 // A project source this large risks exhausting the desktop WebView's memory as
@@ -3042,25 +2910,16 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     },
 
     scheduleOristudioCamvRefresh: () => {
-      if (camvRefreshTimer !== null) clearTimeout(camvRefreshTimer);
-      camvRefreshTimer = setTimeout(() => {
-        camvRefreshTimer = null;
-        // Snapshot the document we're checking; the result is discarded if any edit,
+      camvRefresh.schedule({
+        // The snapshot being checked: the result is discarded if any edit,
         // undo/redo, or load replaces it (reference change) before the check lands.
         // A selection keeps the snapshot, so it does not discard the check.
-        const pending = get().oristudioCpDocument?.document;
-        if (!pending) return;
-        void runOristudioCpCheckCommand('CheckCamv')
-          .then((result) => {
-            if (get().oristudioCpDocument?.document !== pending) return;
-            set({
-              oristudioCpCamvResult: result.operation === 'CheckCamv' ? result : null,
-            });
-          })
-          .catch(() => {
-            // Leave the existing overlay in place on failure.
-          });
-      }, CAMV_REFRESH_DEBOUNCE_MS);
+        subject: () => get().oristudioCpDocument?.document,
+        run: () => runOristudioCpCheckCommand('CheckCamv'),
+        landed: (result) => set({ oristudioCpCamvResult: result }),
+        // Leave the existing overlay in place on failure.
+        failed: () => undefined,
+      });
     },
 
     openProject: async (fileService = getFileService(), options = {}) => {

@@ -1,10 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  inProcessClient,
+  startCpKernel,
+  unanswered,
+  wasmAvailable,
+  type CpWasm,
+} from '../../cp-editor/inProcessCpKernel.testSupport';
 import type {
   OristudioCpCommandPayload,
   OristudioCpDocumentSnapshot,
-  OristudioCpSelectedLines,
 } from '../../engine/oristudioCpTypes';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import { createStep } from '../../diagram/document/diagramDocument';
@@ -19,14 +23,7 @@ import type { OristudioCpHistoryEntry } from './types';
  * snapshot. Two copies of the selection have to stay right — the store's ids,
  * which the canvas draws, and the kernel's flags, which region commands read —
  * through undo, redo, the edits around them and a deselect.
- *
- * The kernel stands in for the worker as an in-process client over the same
- * wasm calls. Skipped when the bridge has not been built; CI builds it first.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm');
-const wasmAvailable = existsSync(WASM);
-type CpWasm = typeof import('../../generated/oristudio-cp-wasm/oristudio_cp_wasm');
-
 const kernel = vi.hoisted(() => ({ client: null as unknown }));
 
 vi.mock('../../engines/engineHost', async (importOriginal) => {
@@ -37,85 +34,6 @@ vi.mock('../../engines/engineHost', async (importOriginal) => {
     isEngineConnected: () => kernel.client !== null,
   };
 });
-
-/** Calls the in-process kernel has run and not yet answered. */
-let unanswered = 0;
-
-/**
- * As the worker does: a call reaches the kernel the moment it is made, so calls
- * run in the order they are made, and its answer arrives in a later task. That
- * is what lets one call land while another is still in flight.
- */
-function answerLater<T>(call: () => T): Promise<T> {
-  let outcome: { value: T } | { error: unknown };
-  try {
-    outcome = { value: call() };
-  } catch (error) {
-    outcome = { error };
-  }
-  unanswered += 1;
-  return new Promise((resolve, reject) =>
-    setTimeout(() => {
-      unanswered -= 1;
-      if ('error' in outcome) reject(outcome.error);
-      else resolve(outcome.value);
-    }, 0)
-  );
-}
-
-/**
- * `geometry` as the worker receives it: a copy, which is what posting it
- * without `transfer` makes. Copied array by array rather than with
- * `structuredClone`, whose arrays come from another realm under jsdom and fail
- * the bridge's `instanceof` checks.
- */
-function posted(geometry: CpGeometryTransport): CpGeometryTransport {
-  return {
-    ...geometry,
-    segEndpoints: geometry.segEndpoints.slice(),
-    segAttr: geometry.segAttr.slice(),
-    segCustomColor: geometry.segCustomColor.slice(),
-    segFoldMagnitude: geometry.segFoldMagnitude?.slice(),
-    auxEndpoints: geometry.auxEndpoints.slice(),
-    auxAttr: geometry.auxAttr.slice(),
-    auxCustomColor: geometry.auxCustomColor.slice(),
-    pointCoords: geometry.pointCoords.slice(),
-    circleData: geometry.circleData.slice(),
-    circleAttr: geometry.circleAttr.slice(),
-    circleCustomColor: geometry.circleCustomColor.slice(),
-    tail: structuredClone(geometry.tail),
-  };
-}
-
-/** The worker's API, the parts a selection reaches, over the wasm calls the worker makes. */
-function inProcessClient(wasm: CpWasm) {
-  return {
-    operationDescriptors: () => answerLater(() => wasm.cp_operation_descriptors()),
-    loadCp: (text: string, title = '') => answerLater(() => wasm.load_cp(text, title)),
-    documentGeometry: (handle: number) => answerLater(() => wasm.document_geometry(handle)),
-    summary: (handle: number) => answerLater(() => wasm.document_summary(handle)),
-    sheetIndex: (handle: number) => answerLater(() => wasm.sheet_index(handle)),
-    executeCommand: (
-      handle: number,
-      operationId: OristudioCpOperationId,
-      payload: OristudioCpCommandPayload = {}
-    ) => answerLater(() => wasm.execute_cp_command(handle, operationId, payload)),
-    executeSelectionCommand: (
-      handle: number,
-      operationId: OristudioCpOperationId,
-      payload: OristudioCpCommandPayload = {}
-    ) => answerLater(() => wasm.execute_cp_selection_command(handle, operationId, payload)),
-    setSelectedLines: (handle: number, lines: OristudioCpSelectedLines) =>
-      answerLater(() => wasm.set_selected_lines(handle, lines.ids, lines.values)),
-    restoreDocument: (handle: number, document: OristudioCpDocumentSnapshot) =>
-      answerLater(() => wasm.restore_document(handle, document)),
-    restoreFromCompact: (handle: number, geometry: CpGeometryTransport) =>
-      answerLater(() => wasm.restore_from_compact(handle, posted(geometry))),
-    appendDisjoint: (handle: number, parts: CpGeometryTransport[], replaceStarter: boolean) =>
-      answerLater(() => wasm.append_disjoint(handle, parts, replaceStarter) as [number, number][]),
-    freeDocument: (handle: number) => answerLater(() => wasm.free_document(handle)),
-  };
-}
 
 /** Four separate mountain creases, one unit apart, ids 1-4 from the bottom. */
 const PARALLEL_CP = '2 0 0 1 0\n2 0 1 1 1\n2 0 2 1 2\n2 0 3 1 3\n';
@@ -136,8 +54,7 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
   let store: typeof import('./store').useWorkspaceStore;
 
   beforeAll(async () => {
-    wasm = await import('../../generated/oristudio-cp-wasm/oristudio_cp_wasm');
-    wasm.initSync({ module: readFileSync(WASM) });
+    wasm = await startCpKernel();
     kernel.client = inProcessClient(wasm);
     store = (await import('./store')).useWorkspaceStore;
   });
