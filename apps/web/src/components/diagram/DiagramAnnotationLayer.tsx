@@ -2,6 +2,7 @@ import { memo, useId, type ReactNode } from 'react';
 import {
   annotationAreas,
   annotationMarks,
+  annotationShades,
   type AnnotationDrawing,
   type AnnotationLine,
 } from '../../diagram/annotate/annotationPrimitives';
@@ -37,8 +38,8 @@ function AnnotationLineShape({ line, style }: { line: AnnotationLine; style: Pap
 
 /**
  * Annotations drawn live, as React, exactly as a picture is painted with them
- * (`paintAnnotations`): the ovals and rectangles (Revision 3), the lines in
- * the style's pens, then the marks and labels. In the drawing's px; the
+ * (`paintAnnotations`): the shades, the ovals and rectangles (Revision 3),
+ * the lines in the style's pens, then the marks and labels. In the drawing's px; the
  * canvas places it on the picture's frame.
  * Each annotation is a group named by its id — but not drawn again inside a
  * close-up (`named` false), where they are only what the close-up shows.
@@ -70,6 +71,7 @@ export const DiagramAnnotationLayer = memo(function DiagramAnnotationLayer({
   );
   return (
     <g strokeLinejoin="round">
+      {annotationShades(drawing, wrap)}
       {annotationAreas(drawing, wrap)}
       {drawing.lines.map((line) => (
         // A line behind a flap is drawn in pieces: one group each, all named by the line.

@@ -106,7 +106,7 @@ const memo = new WeakMap<DiagramScenePicture, { render: string; faces: StepFaces
  * to (3D, simulated, References, an upload, a fixed or raster picture, a flat
  * capture made before it kept them, none at all). Read once per picture.
  */
-export function paperFacesOf(step: DiagramStep): StepFaces | null {
+export function paperFacesOf(step: Pick<DiagramStep, 'picture' | 'source'>): StepFaces | null {
   const { picture } = step;
   // A newer build's step that this build reads has faces as any other (decision 2 of the launch review).
   const render = posedRenderOf(step.source);
@@ -287,6 +287,12 @@ export function pointToScene(faces: Pick<StepFaces, 'bounds'>, [u, v]: Pt): Pt {
   return [faces.bounds.minX + u * unit, faces.bounds.minY + v * unit];
 }
 
+/** A point in scene px, in picture units. */
+export function pointToPicture(faces: Pick<StepFaces, 'bounds'>, [x, y]: Pt): Pt {
+  const unit = unitOf(faces.bounds);
+  return [(x - faces.bounds.minX) / unit, (y - faces.bounds.minY) / unit];
+}
+
 /** An outline about a new centre, its sizes times `by`, its turn kept. */
 function scaled(outline: DiagramZoomOutline, centre: Pt, by: number): DiagramZoomOutline {
   return {
@@ -465,14 +471,32 @@ export function faceSpreadMove(faces: StepFaces, face: number, point: Pt): Pt {
  * when the step is not spread.
  */
 export function faceSpreadSegments(faces: StepFaces, face: number, a: Pt, b: Pt): [Pt, Pt][] {
-  if (!faces.spread) return [[a, b]];
+  return faceSpreadPieces(faces, face, a, b).map((piece) => [piece.from, piece.to]);
+}
+
+/** One piece of a line drawn through a face's spread: its ends as drawn, and where along the line, from 0 at its start to 1 at its end, they are. */
+export interface SpreadPiece {
+  from: Pt;
+  to: Pt;
+  start: number;
+  end: number;
+}
+
+/**
+ * {@link faceSpreadSegments}, each piece with where along the line it lies:
+ * a piece of the unspread line between those two shares of it, drawn — under
+ * a Default spread, by the one triangle it lies in, so any share of a piece
+ * as drawn is that share of its stretch of the line.
+ */
+export function faceSpreadPieces(faces: StepFaces, face: number, a: Pt, b: Pt): SpreadPiece[] {
+  if (!faces.spread) return [{ from: a, to: b, start: 0, end: 1 }];
   const [unspread, drawn, triangles] = [
     faces.unspread[face],
     faces.drawn[face],
     faces.triangles?.[face],
   ];
-  const whole = (): [Pt, Pt][] => [
-    [faceSpreadMove(faces, face, a), faceSpreadMove(faces, face, b)],
+  const whole = (): SpreadPiece[] => [
+    { from: faceSpreadMove(faces, face, a), to: faceSpreadMove(faces, face, b), start: 0, end: 1 },
   ];
   if (!unspread || !drawn || drawn.length !== unspread.length || !triangles || triangles.length < 2)
     return whole();
@@ -486,7 +510,7 @@ export function faceSpreadSegments(faces: StepFaces, face: number, a: Pt, b: Pt)
   }
   cuts.sort((x, y) => x - y);
   const at = (t: number): Pt => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-  const pieces: [Pt, Pt][] = [];
+  const pieces: SpreadPiece[] = [];
   for (let i = 1; i < cuts.length; i += 1) {
     const [t0, t1] = [cuts[i - 1]!, cuts[i]!];
     if (t1 - t0 < 1e-9) continue;
@@ -507,7 +531,7 @@ export function faceSpreadSegments(faces: StepFaces, face: number, a: Pt, b: Pt)
       if (!ids || !sample) return faceSpreadMove(faces, face, point);
       return blend(sample, [drawn[ids[0]]!, drawn[ids[1]]!, drawn[ids[2]]!]);
     };
-    pieces.push([move(at(t0)), move(at(t1))]);
+    pieces.push({ from: move(at(t0)), to: move(at(t1)), start: t0, end: t1 });
   }
   return pieces.length > 0 ? pieces : whole();
 }

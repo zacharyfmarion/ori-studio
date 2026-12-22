@@ -51,6 +51,8 @@ import { cellPicture, fittedScene, wholePicture, type CellPicture } from './page
 import { placedZoomArrows } from './zoomArrows';
 import type { PagePart } from './pagePlacement';
 import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
+import { stepPictureSource } from '../pictures/paintDiagramStep';
+import { whiteEdgeMarkup, whiteHaloMarkup } from '../pictures/whiteEdge';
 import { titleBlockInks, type LayoutTitleBlock } from './titleBlockColumn';
 import { modelRoom, type ResolvedTitleBlock } from './titleBlockContent';
 import type { TitleBlockGeometry } from './titleBlockGeometry';
@@ -168,9 +170,11 @@ export function composeDiagramPage(input: ComposeDiagramPageInput): ComposedPage
       parts.push(picture.markup);
       for (const { face, characters } of picture.text) use(face, characters);
     }
-    const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
-    if (draw('number'))
+    // A number that does not stand apart is in its caption's first line, or hidden (`stepNumberDisplay.ts`).
+    if (draw('number') && cell.numberAt) {
+      const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
       parts.push(stepNumberElement(number, cell.numberAt.x, cell.numberAt.y, use));
+    }
     if (draw('text') && cell.text.lines.length > 0)
       parts.push(stepTextElement(cell.text.lines, cell.text.x, cell.text.firstBaseline, use));
     body.push(`<g>\n${parts.join('\n')}\n</g>`);
@@ -242,7 +246,8 @@ export type FontUse = (face: string, text: string) => void;
  * for it, the subtitle's rule and the credits' dividers; the words — the subtitle, the title on the
  * band, the credits and the note; then the crease pattern in its square, in
  * the style's fold pens, and the finished model in front of it — in the
- * pattern's place, where there is no pattern. The model is on top of
+ * pattern's place, where there is no pattern, or on the band, over a white
+ * edge, where its author set the pattern to None. The model is on top of
  * everything in the block, the band and its words included, where it
  * reaches them (Zach, 2026-10-15).
  */
@@ -306,18 +311,18 @@ function titleBlockElements(
         [column.label],
         column.x,
         column.labelBaseline,
-        credits!.labelSizeMm,
+        column.labelSizeMm,
         0,
         700,
         TEXT_INK,
         count,
-        credits!.trackingMm
+        column.trackingMm
       ),
       textElement(
         [column.value],
         column.x,
         column.valueBaseline,
-        credits!.valueSizeMm,
+        column.valueSizeMm,
         0,
         400,
         TEXT_INK,
@@ -338,7 +343,9 @@ function titleBlockElements(
         count
       )
     );
-  if (input.titleBlock) elements.push(...titleBlockArt(geometry, input.titleBlock, input, count));
+  // A narrow block whose words leave its art no room draws none (`artAt`).
+  if (input.titleBlock && geometry.artAt !== 'cut')
+    elements.push(...titleBlockArt(geometry, input.titleBlock, input, count));
   return elements;
 }
 
@@ -387,11 +394,33 @@ function titleBlockArt(
   const picture = model.step
     ? wholePicture(model.step, input.assets, input.style, box, 'title-block-', text, align)
     : null;
-  if (picture) {
+  if (picture && model.step) {
+    if (geometry.artAt === 'band') elements.push(modelEdge(model.step, picture, input.assets));
     elements.push(picture.markup);
     for (const { face, characters } of picture.text) count(face, characters);
   }
   return elements;
+}
+
+/** How far past its outline a model on the band is edged in white, mm: as far as its round joins reach. */
+export const MODEL_EDGE_MM = 0.9;
+
+/**
+ * The white edge a model on the band is drawn over, so that it stands out from
+ * a band of its own paper's colour (Zach, 2026-12-15: the one "with the white
+ * outline"): its drawing traced in white where the page draws it — a folded
+ * model, a step diagram — or else its silhouette grown as far: an upload's
+ * drawing, or a fold's with no layer order, is not the page's own to trace.
+ */
+function modelEdge(
+  step: DiagramStep,
+  picture: CellPicture,
+  assets: Readonly<Record<string, DiagramAsset>>
+): string {
+  const kind = stepPictureSource(step, assets)?.kind;
+  if (kind === 'scene' || kind === 'step-diagram')
+    return whiteEdgeMarkup(picture.markup, 2 * MODEL_EDGE_MM * PT_PER_MM, 'edge-');
+  return whiteHaloMarkup(picture.markup, picture.framePt, MODEL_EDGE_MM * PT_PER_MM, 'edge-');
 }
 
 /**
@@ -454,8 +483,10 @@ export function stepTextElement(
 /**
  * Set lines as one `<text>`: a `<tspan>` per run, each at its own x, every
  * line `leadingMm` below the last. Runs of the estimate setter, which name no
- * face, fall back to Noto Sans. A tracked line (`trackingMm`) was set with
- * the room after each letter (`trackedLine`), which `letter-spacing` prints.
+ * face, fall back to Noto Sans. A run set in another weight than the text's —
+ * a caption's run-in, its step's number in bold — says its own. A tracked
+ * line (`trackingMm`) was set with the room after each letter
+ * (`trackedLine`), which `letter-spacing` prints.
  */
 function textElement(
   lines: readonly SetLine[],
@@ -475,8 +506,10 @@ function textElement(
       const face = parseFontFaceId(run.font);
       const family = DIAGRAM_FONT_FAMILY[face?.key ?? 'latin'];
       if (face) use(run.font, run.text);
+      const ownWeight =
+        run.weight !== undefined && run.weight !== weight ? ` font-weight="${run.weight}"` : '';
       spans.push(
-        `<tspan x="${pt(xMm + run.xMm)}" y="${y}" font-family="'${family}', sans-serif">` +
+        `<tspan x="${pt(xMm + run.xMm)}" y="${y}" font-family="'${family}', sans-serif"${ownWeight}>` +
           `${escapeXml(xmlText(run.text))}</tspan>`
       );
     }

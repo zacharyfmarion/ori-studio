@@ -18,6 +18,7 @@ import {
   appendDiagramStep,
   diagramStepActions,
   insertDiagramStepBeside,
+  moveDiagramStepToNumber,
   openDiagramStep,
   useDiagramPoseActions,
   useDiagramStepActions,
@@ -30,6 +31,7 @@ const analytics = vi.hoisted(() => ({
   trackDiagramPictureRemoved: vi.fn(),
   trackDiagramPictureExported: vi.fn(),
   trackDiagramStepAdded: vi.fn(),
+  trackDiagramStepsReordered: vi.fn(),
 }));
 vi.mock('../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../analytics')>()),
@@ -273,6 +275,27 @@ describe('the Diagram’s analytics', () => {
     const stepId = pictureStep();
     diagramStepCommand(diagramStepActions(stepId, t), 'remove-picture')?.run();
     expect(analytics.trackDiagramPictureRemoved).toHaveBeenCalledWith('svg');
+  });
+
+  it('counts one step or turn moved from its menu, or by the Step pane’s number, once it moved', () => {
+    const first = state().addDiagramStep()!;
+    const turn = state().insertDiagramTurn({ kind: 'turn-over', axis: 'vertical' })!;
+    const second = state().addDiagramStep()!;
+    const order = () => state().diagram!.steps.map((entry) => entry.id);
+    diagramStepCommand(diagramStepActions(first, t), 'move-later')?.run();
+    expect(order()).toEqual([turn, first, second]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenLastCalledWith('menu', 1, false);
+    // A turn's moves are its menu's, wherever they are listed.
+    diagramStepCommand(diagramStepActions(turn, t), 'move-later')?.run();
+    expect(order()).toEqual([first, turn, second]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledTimes(2);
+    // Step 2 typed as step 1: the turn stays before the step it came before.
+    moveDiagramStepToNumber(second, 1);
+    expect(order()).toEqual([second, first, turn]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenLastCalledWith('position', 1, false);
+    // Already there: nothing moved, nothing counted.
+    moveDiagramStepToNumber(second, 1);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledTimes(3);
   });
 
   it('counts an export once a file is written, by its format', async () => {

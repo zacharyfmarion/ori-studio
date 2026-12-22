@@ -25,6 +25,7 @@ import {
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
+import type { PushArrowLook } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { EDIT_PATH } from './annotateTools';
 import {
   annotationActionEdit,
@@ -34,17 +35,21 @@ import {
 import {
   annotationEventColor,
   annotationEventKind,
+  repeatsBucket,
   starFillName,
   textSizeName,
   textToggleName,
 } from './annotationEventKind';
 import {
   hasTicks,
+  repeatCount,
   withBehind,
   withBehindLayers,
   withCloseUpScale,
   withColor,
   withConstantHead,
+  withPushLook,
+  withRepeats,
   withDivisionsOffset,
   withNumbered,
   withParts,
@@ -297,9 +302,37 @@ export function useStepAnnotations(step: DiagramStep | null) {
           after.constantHead ? 'on' : 'off'
         );
       },
+      /**
+       * How a push arrow is drawn: Lang's fishtail, or for null the straight
+       * arrow every push was before the choice — given a look, laid its length
+       * behind the point it pushes the way it pointed — as one undo step,
+       * counted when it changes it.
+       */
+      setPushLook: (id: string, look: PushArrowLook | null) => {
+        const before = current(id);
+        change(id, 'Change push arrow', (annotation) => withPushLook(annotation, look));
+        const after = current(id);
+        if (!before || !after || before.look === after.look) return;
+        trackDiagramMarkStyled(annotationEventKind(after), 'shape', after.look ?? 'straight');
+      },
       /** A pleat arrow's Zs (15c), as one undo step. */
       setKinks: (id: string, kinks: DiagramPleatKinks) =>
         change(id, 'Change pleat arrow', (annotation) => ({ ...annotation, kinks })),
+      /**
+       * How many times a repeat arrow says its step is repeated, held to its
+       * range, as one undo step, counted when it changes it.
+       */
+      setRepeats: (id: string, repeats: number) => {
+        const before = current(id);
+        change(id, 'Change repeat arrow', (annotation) =>
+          annotation.kind === 'repeat-arrow' ? withRepeats(annotation, repeats) : annotation
+        );
+        const after = current(id);
+        if (!before || !after) return;
+        const count = repeatCount(after.repeats);
+        if (repeatCount(before.repeats) === count) return;
+        trackDiagramMarkStyled(annotationEventKind(after), 'repeats', repeatsBucket(count));
+      },
       /** How many times larger a close-up draws its area (15f), held to its range, as one undo step. */
       setCloseUpScale: (id: string, scale: number) =>
         change(id, 'Change close-up', (annotation) => withCloseUpScale(annotation, scale)),

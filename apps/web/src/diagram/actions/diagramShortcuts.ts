@@ -18,7 +18,10 @@ import { NUDGE_STEP } from '../annotate/annotationActions';
 /** What the Diagram's keys act on: the steps in order, and which is selected. */
 export interface DiagramKeyState {
   stepIds: readonly string[];
+  /** The selected entry, or the primary of several. */
   selectedStepId: string | null;
+  /** Every selected entry, the primary among them; absent, the primary alone. */
+  selectedStepIds?: readonly string[];
   /**
    * The step whose card has focus, when one does. With nothing selected the
    * arrows start from it: Tab onto a card, or Escape out of a selection, and
@@ -28,6 +31,8 @@ export interface DiagramKeyState {
   readOnly: boolean;
   /** The step detail is open on the selected step. */
   detailOpen?: boolean;
+  /** The view the Diagram shows: its steps' grid, where several may be selected, or its pages. */
+  view?: 'steps' | 'pages';
   /**
    * The References browser is open (D20): a modal over the steps, whose keys
    * are its own. Escape closes it first.
@@ -66,6 +71,14 @@ export interface DiagramKeyActions {
   select: (stepId: string | null) => void;
   /** Move a step so it lands at a 0-based index. */
   move: (stepId: string, toIndex: number) => void;
+  /** Move several selected entries, each run one place, as the batch menu's Move does. */
+  moveSelection?: (direction: 'earlier' | 'later') => void;
+  /**
+   * Grow or shrink the selection by one entry, from its anchor
+   * (`extendStepSelection`); with nothing selected, on from `from`, the
+   * focused card.
+   */
+  extendSelection?: (direction: 'earlier' | 'later', from: string | null) => void;
   /** Open a step in detail. */
   open: (stepId: string) => void;
   /** Leave the detail for the list. */
@@ -107,6 +120,11 @@ export interface DiagramKeyActions {
  *
  * Enter opens the selected (or focused) step in detail, and declines inside
  * one, where it belongs to whatever control has focus.
+ *
+ * Shift with an arrow grows or shrinks the selection by one entry, in the
+ * Steps view's grid alone: the detail and the Pages view show one step, and
+ * there they decline. Alt with an arrow moves the selection: one entry to the
+ * next place, or each run of several one place.
  */
 export function runDiagramShortcut(
   id: DiagramShortcutId,
@@ -146,13 +164,28 @@ export function runDiagramShortcut(
       // Claimed even when there is nothing to move: Alt+← is the browser's Back
       // on Windows and Linux, and a press meant for a step must not leave the
       // workspace because the step was already first. Only the *selected* step
-      // moves: a move is an edit, and edits act on the selection.
+      // moves: a move is an edit, and edits act on the selection — all of it,
+      // when several are selected.
       const selected = selectedStepId === null ? -1 : stepIds.indexOf(selectedStepId);
       if (selected < 0 || state.readOnly) return true;
-      const to = id === 'diagram.moveStepEarlier' ? selected - 1 : selected + 1;
+      const direction = id === 'diagram.moveStepEarlier' ? 'earlier' : 'later';
+      if ((state.selectedStepIds?.length ?? 0) > 1) {
+        actions.moveSelection?.(direction);
+        return true;
+      }
+      const to = direction === 'earlier' ? selected - 1 : selected + 1;
       if (to >= 0 && to <= last) actions.move(stepIds[selected], to);
       return true;
     }
+    case 'diagram.extendSelectionEarlier':
+    case 'diagram.extendSelectionLater':
+      if (state.detailOpen || state.view === 'pages' || !actions.extendSelection) return false;
+      // From where the plain arrows would go on from: the focused card, with nothing selected.
+      actions.extendSelection(
+        id === 'diagram.extendSelectionEarlier' ? 'earlier' : 'later',
+        state.focusedStepId ?? null
+      );
+      return true;
   }
   return false; // Page placement has its own executor and declines outside Pages.
 }
@@ -167,6 +200,7 @@ const ANNOTATE_SHORTCUT_IDS: Readonly<Record<DiagramAnnotateShortcutId, true>> =
   'diagram.toolPushArrow': true,
   'diagram.toolWhiteArrow': true,
   'diagram.toolSolidArrow': true,
+  'diagram.toolRepeatArrow': true,
   'diagram.toolLine': true,
   'diagram.toolValleyLine': true,
   'diagram.toolMountainLine': true,
@@ -178,6 +212,7 @@ const ANNOTATE_SHORTCUT_IDS: Readonly<Record<DiagramAnnotateShortcutId, true>> =
   'diagram.toolEye': true,
   'diagram.toolOval': true,
   'diagram.toolRectangle': true,
+  'diagram.toolShade': true,
   'diagram.toolRightAngle': true,
   'diagram.toolCallout': true,
   'diagram.toolAngleBisector': true,

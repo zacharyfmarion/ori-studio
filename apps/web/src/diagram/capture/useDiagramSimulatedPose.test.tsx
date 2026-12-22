@@ -8,13 +8,13 @@ import {
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
 import { cpSource, cpStep } from '../document/diagramSteps.fixtures';
-import { SIMULATED_FOLD_EDGE_ANGLE } from '../pictures/diagramPaperStyle';
+import { diagramPaperStyle, SIMULATED_FOLD_EDGE_ANGLE } from '../pictures/diagramPaperStyle';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { SimulatorFrameView } from '../../simulator/useSimulatorRuntime';
 import type { SimulatorShapeRead, SimulatorShapeRestore } from '../../simulator/simulatorSession';
 import { encodeSimulatorShapeState, type SimulatorShape } from '../../simulator/simulatorShape';
 import type { UseDiagramSimulatedHandOptions } from './useDiagramSimulatedHand';
-import { simulatedSaveNow } from './openLinkedPose';
+import { simulatedRelightNow, simulatedSaveNow } from './openLinkedPose';
 import type { SimulatedSave } from './poseController';
 import {
   useDiagramSimulatedPose,
@@ -598,6 +598,31 @@ describe('useDiagramSimulatedPose', () => {
     unmount();
     // Pose closed: nothing open to save.
     expect(simulatedSaveNow('step-s')).toBe(false);
+  });
+
+  it('saves now in a light given it, a change of its own though the paper is untouched (diagram-step-light D7)', async () => {
+    const { onSave, wantsSave } = mount();
+    await act(async () => {});
+    push(VIEW);
+    const light = { enabled: false, azimuth: 10, elevation: 20 };
+    expect(simulatedRelightNow('another-step', light)).toBeNull();
+    await act(async () => {
+      await simulatedRelightNow('step-s', light);
+    });
+    expect(wantsSave).toHaveBeenLastCalledWith(false);
+    expect(vi.mocked(onSave).mock.calls[0]![0]).toMatchObject({ light });
+    expect(stillCapture.mock.calls.at(-1)![0]).toMatchObject({ style: { light } });
+    // None: the diagram's light, drawn in it.
+    await act(async () => {
+      await simulatedRelightNow('step-s', null);
+    });
+    expect(vi.mocked(onSave).mock.calls[1]![0]).toMatchObject({ light: null });
+    expect(stillCapture.mock.calls.at(-1)![0]).toMatchObject({
+      style: { light: diagramPaperStyle(useWorkspaceStore.getState().diagram!.style).light },
+    });
+    // A Refresh gives no light: the step keeps the one it has.
+    act(() => void simulatedSaveNow('step-s'));
+    expect('light' in vi.mocked(onSave).mock.calls[2]![0]).toBe(false);
   });
 
   it('captures nothing as the model moves or rests', async () => {

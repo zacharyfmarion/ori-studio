@@ -6,7 +6,8 @@ import type { StepViewMode } from '../capture/stepViewCarry';
  * The Step pane's Copy view from row (`implementation-plans/diagram-copy-step-view.md`):
  * a dropdown of the steps the step open in Pose can take a view from —
  * Previous step first, then each step that can give one, in diagram order —
- * and Apply, which gives the step the chosen step's view once.
+ * and Apply, which gives the step the chosen step's view once, and a folded
+ * step its layer spread with it (`implementation-plans/diagram-copy-view-spread.md`).
  *
  * The row is always there for a step shown in 3D, flat or as a crease
  * pattern, held with its reason when nothing can be copied, so the rows under
@@ -225,6 +226,36 @@ function applyHeldReason(t: TFunction, apply: DiagramCopyViewApply, number: numb
 }
 
 /**
+ * What Apply does, as its tooltip says it: a folded step takes the layer
+ * spread with the view (`implementation-plans/diagram-copy-view-spread.md`),
+ * and in 3D the light, which is fixed to the view
+ * (`implementation-plans/diagram-step-light.md`, D9); a crease pattern has
+ * no layers.
+ */
+function applyHint(t: TFunction, target: DiagramCopyViewTarget, number: number): string {
+  switch (target) {
+    case 'crease-pattern':
+      return t(
+        'panels:diagram.pose.copyViewApplyHint',
+        'Give this step the view of step {{number}}',
+        { number }
+      );
+    case 'folded-3d':
+      return t(
+        'panels:diagram.pose.copyViewApply3dHint',
+        'Give this step the view, layer spread and light of step {{number}}',
+        { number }
+      );
+    default:
+      return t(
+        'panels:diagram.pose.copyViewApplySpreadHint',
+        'Give this step the view and layer spread of step {{number}}',
+        { number }
+      );
+  }
+}
+
+/**
  * The Copy view from row for a step shown in 3D, flat or as a crease
  * pattern. Previous step is chosen until another entry is, and is held — the
  * dropdown empty — when the step before cannot give its view; an entry
@@ -296,11 +327,7 @@ export function buildDiagramCopyViewRow(
         : (applyReason ??
           (state.busy
             ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
-            : t(
-                'panels:diagram.pose.copyViewApplyHint',
-                'Give this step the view of step {{number}}',
-                { number: chosen.source.number }
-              ))),
+            : applyHint(t, state.target, chosen.source.number))),
     disabled: held,
     waiting,
     run: () => {

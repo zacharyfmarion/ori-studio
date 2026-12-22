@@ -30,9 +30,10 @@ import {
 } from '../../cp-workspace/folded/foldedFiguresAtRest';
 import { staleFoldArtifactResourceState } from './foldArtifactResource';
 import { snapshotEntry, recordSnapshot, undoSnapshot, redoSnapshot } from './snapshotHistory';
-import { trimDiagramHistory } from './diagramState';
+import { diagramAddAnchor, trimDiagramHistory } from './diagramState';
 import {
   placeImportedSteps,
+  type DiagramAddAnchor,
   type DiagramStep,
   type DiagramPictureAsset,
 } from '../../diagram/document/diagramDocument';
@@ -52,7 +53,8 @@ export interface ImportTarget {
   cpLoadSerial: number | null;
   cpRevision: number;
   diagram: WorkspaceState['diagram'];
-  anchor: string | null;
+  /** Where the steps land (`diagramAddAnchor`): read when the import was asked for. */
+  anchor: DiagramAddAnchor;
   annotations: WorkspaceState['oristudioCpAnnotations'];
   figures: WorkspaceState['oristudioCpFoldedFigures'];
   simulations: WorkspaceState['oristudioCpInlineSimulations'];
@@ -75,7 +77,7 @@ export function importTarget(): ImportTarget {
     cpLoadSerial: s.oristudioCpDocument?.loadSerial ?? null,
     cpRevision: s.oristudioCpRevision,
     diagram: s.diagram,
-    anchor: s.diagramSelectedStepId,
+    anchor: diagramAddAnchor(s),
     annotations: s.oristudioCpAnnotations,
     figures: s.oristudioCpFoldedFigures,
     simulations: s.oristudioCpInlineSimulations,
@@ -178,7 +180,7 @@ export async function commitDiagramImport(
     return (
       before.addDiagramPictures(
         groups.flatMap((g) => g.assets!),
-        { loadId: target.loadId, anchorStepId: target.anchor }
+        { loadId: target.loadId, anchor: target.anchor }
       )?.stepIds.length ?? 0
     );
   }
@@ -262,7 +264,12 @@ export async function commitDiagramImport(
   if (!steps.length) return 0;
   const base = before.diagram ?? newDiagram();
   // An empty anchor step takes the first, as a pull fills it (D2); the rest go after it.
-  const placed = placeImportedSteps({ ...base, assets }, steps, target.anchor);
+  const placed = placeImportedSteps(
+    { ...base, assets },
+    steps,
+    target.anchor.stepId,
+    target.anchor.fills
+  );
   const next = settlePlaces(
     base,
     followPageArrangements(base, retainPageCounts(base, placed.document))
@@ -409,9 +416,10 @@ export function compoundImportTravel(direction: 'undo' | 'redo'): Promise<boolea
         dirty: true,
         ...staleFoldArtifactResourceState(s.foldArtifactRevision),
       });
-      // The selection survives if its step does; otherwise the slice's rule
-      // also closes a detail or picker left open on an imported step.
-      get().selectDiagramStep(get().diagramSelectedStepId);
+      // The selection keeps the steps that survive; a primary that went passes to
+      // the last of them, and the slice's rule closes a detail or picker left open
+      // on an imported step.
+      get().reconcileDiagramSelection();
       get().scheduleOristudioCamvRefresh();
       void get().restoreOristudioCpInlineSimulationSources();
       return true;

@@ -28,6 +28,7 @@ describe('SITE_PAGES', () => {
     expect(CONTENT_PAGES.map((page) => page.id)).toEqual([
       'download',
       'diagrams',
+      'fold',
       'oriedita',
       'faq',
     ]);

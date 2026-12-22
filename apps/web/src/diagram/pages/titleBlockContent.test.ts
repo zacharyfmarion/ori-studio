@@ -388,6 +388,8 @@ describe('titleBlockLook', () => {
       ],
       note: 'Use thin paper.',
       sizes: { modelSize: 0.5, patternSize: TITLE_BLOCK_ART_SIZE_DEFAULTS.patternSize },
+      art: true,
+      modelOnly: false,
     });
     // The count follows the steps.
     expect(titleBlockLook(removeSteps(credited, ['s1'])).credits[1]).toEqual({
@@ -403,7 +405,37 @@ describe('titleBlockLook', () => {
       credits: [],
       note: '',
       sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS,
+      art: true,
+      modelOnly: false,
     });
+  });
+
+  it('has no art only where its author set both the model and the crease pattern to None (Zach, 2026-12-11)', () => {
+    const steps = [cpStep('s1'), uploadStep('s2')];
+    const none = { kind: 'none' as const };
+    const artOf = (content: Parameters<typeof titleBlockDiagram>[1]) =>
+      titleBlockLook(titleBlockDiagram(steps, content)).art;
+    expect(artOf({})).toBe(true);
+    expect(artOf({ model: none })).toBe(true);
+    expect(artOf({ pattern: none })).toBe(true);
+    expect(artOf({ model: none, pattern: { kind: 'step', stepId: 's1' } })).toBe(true);
+    expect(artOf({ model: none, pattern: none })).toBe(false);
+    // Auto finding nothing is not the author's None: its square is kept, and marked on the Pages view.
+    expect(titleBlockLook(titleBlockDiagram([])).art).toBe(true);
+  });
+
+  it('has the model alone only where its author set the crease pattern, and not the model, to None (Zach, 2026-12-15)', () => {
+    const steps = [cpStep('s1'), uploadStep('s2')];
+    const none = { kind: 'none' as const };
+    const modelOnlyOf = (content: Parameters<typeof titleBlockDiagram>[1]) =>
+      titleBlockLook(titleBlockDiagram(steps, content)).modelOnly;
+    expect(modelOnlyOf({})).toBe(false);
+    expect(modelOnlyOf({ pattern: none })).toBe(true);
+    expect(modelOnlyOf({ pattern: none, model: { kind: 'step', stepId: 's2' } })).toBe(true);
+    expect(modelOnlyOf({ model: none })).toBe(false);
+    expect(modelOnlyOf({ model: none, pattern: none })).toBe(false);
+    // Auto finding no pattern is not the author's None: the pattern's square is kept, and marked on the Pages view.
+    expect(titleBlockLook(titleBlockDiagram([uploadStep('s1')])).modelOnly).toBe(false);
   });
 });
 
@@ -415,25 +447,39 @@ describe('modelRoom', () => {
     TITLE_BLOCK_ART_SIZE_DEFAULTS
   )!;
 
-  it('stands the model on the pattern’s corner where one is drawn, and at its own size in the pattern’s place where none is', () => {
+  it('stands the model on the pattern’s corner where one is drawn, at its own size in the pattern’s place, the block’s top right, where none is found, and on the band where the pattern is None (Zach, 2026-12-15)', () => {
     expect(modelRoom(geometry, resolveTitleBlock(titleBlockDiagram([cpStep('s1')])))).toEqual({
       box: geometry.model,
       align: geometry.modelAlign,
     });
     const { block, model } = geometry;
+    // Its top on the block's, as the pattern's, and its picture at the top of its box: level with the subtitle.
     const alone = {
-      box: { ...model, x: block.x + block.w - model.w, y: block.y + block.h - model.h },
-      align: { x: 1, y: 1 },
+      box: { ...model, x: block.x + block.w - model.w, y: block.y },
+      align: { x: 1, y: 0 },
     };
-    expect(
-      modelRoom(
-        geometry,
-        resolveTitleBlock(titleBlockDiagram([cpStep('s1')], { pattern: { kind: 'none' } }))
-      )
-    ).toEqual(alone);
     expect(modelRoom(geometry, resolveTitleBlock(titleBlockDiagram([uploadStep('s1')])))).toEqual(
       alone
     );
+    // The pattern None: the box the words set on the band, its picture at the box's right and middle.
+    const onBand = setTitleBlock(
+      titleBlockGeometry(
+        { ...DEFAULT_PAGE_SETUP, layout: 'flow' },
+        11,
+        8,
+        TITLE_BLOCK_ART_SIZE_DEFAULTS,
+        true
+      )!,
+      { title: 'Crane', block: { ...emptyTitleBlockLook(), modelOnly: true } },
+      estimateTextSetter
+    ).geometry;
+    expect(onBand.artAt).toBe('band');
+    expect(
+      modelRoom(
+        onBand,
+        resolveTitleBlock(titleBlockDiagram([cpStep('s1')], { pattern: { kind: 'none' } }))
+      )
+    ).toEqual({ box: onBand.model, align: { x: 1, y: 0.5 } });
   });
 
   it('draws the model’s picture over the pattern’s lower-left corner, whatever its shape and both sizes, on every paper and share (Zach, 2026-10-15)', () => {
@@ -525,20 +571,30 @@ describe('missingTitleBlockParts', () => {
     8,
     TITLE_BLOCK_ART_SIZE_DEFAULTS
   )!;
+  const onBand = titleBlockGeometry(
+    { ...DEFAULT_PAGE_SETUP, layout: 'flow' },
+    11,
+    8,
+    TITLE_BLOCK_ART_SIZE_DEFAULTS,
+    true
+  )!;
   const set = (title = 'Crane', block: Partial<TitleBlockLook> = {}) =>
     setTitleBlock(
-      geometry,
+      block.modelOnly ? onBand : geometry,
       { title, block: { ...emptyTitleBlockLook(), ...block } },
       estimateTextSetter
     );
+  /** The parts `document` marks missing, its block's parts laid out as its look says. */
   const missing = (document: DiagramDocument, title = 'Crane') =>
-    missingTitleBlockParts(set(title), resolveTitleBlock(document), null).map(
-      ({ room, box, missing: parts }) => [
-        room,
-        box,
-        parts.map(({ part, step, number }) => [part, step?.id ?? null, number]),
-      ]
-    );
+    missingTitleBlockParts(
+      set(title, { modelOnly: titleBlockLook(document).modelOnly }),
+      resolveTitleBlock(document),
+      null
+    ).map(({ room, box, missing: parts }) => [
+      room,
+      box,
+      parts.map(({ part, step, number }) => [part, step?.id ?? null, number]),
+    ]);
 
   it('marks nothing where every part prints', () => {
     expect(missing(titleBlockDiagram([cpStep('s1'), cpStep('s2')]))).toEqual([]);
@@ -583,8 +639,9 @@ describe('missingTitleBlockParts', () => {
     expect(missing(titleBlockDiagram([uploadStep('s1')]))).toEqual([
       ['square', geometry.pattern, [['pattern', null, null]]],
     ]);
+    // The pattern set to None: the model stands on the band, and is marked in its own box there.
     expect(missing(titleBlockDiagram([emptyStep('s1')], { pattern: { kind: 'none' } }))).toEqual([
-      ['square', geometry.pattern, [['model', null, null]]],
+      ['model', set('Crane', { modelOnly: true }).geometry.model, [['model', null, null]]],
     ]);
   });
 
@@ -716,30 +773,38 @@ describe('missingTitleBlockParts', () => {
     expect(cuts).toBeGreaterThan(0);
   });
 
-  it('keeps the square’s mark clear of a model drawn in it: the strip it leaves, else the column under what it prints', () => {
+  it('keeps the square’s mark clear of a model drawn in it: the largest strip it leaves where no word prints, else the column under what it prints', () => {
     const block = set('Crane');
     const content = resolveTitleBlock(titleBlockDiagram([uploadStep('s1')]));
     const square = geometry.pattern;
+    const { column, artRoom } = geometry;
+    // The art's room right of the words: from the column's end to the block's right, as tall as the band's share.
+    const words = column.x + column.w;
+    const free = { ...artRoom, x: words, w: artRoom.x + artRoom.w - words };
     const near = ({ x, y, w, h }: PageBox) => [x, y, w, h].map((value) => expect.closeTo(value, 9));
     const mark = (model: PageBox | null, on = block) =>
       missingTitleBlockParts(on, content, model).map(({ room, box: { x, y, w, h } }) => [
         room,
         [x, y, w, h],
       ]);
+    // At its top right, as a model with no pattern stands: the strip under it, larger than the one beside it.
+    const alone = { x: free.x + free.w / 4, y: free.y, w: (3 * free.w) / 4, h: free.h / 2 };
+    expect(mark(alone)).toEqual([
+      ['square', near({ ...free, y: free.y + free.h / 2, h: free.h / 2 })],
+    ]);
     // Taller than wide, a portrait upload: the strip beside it.
-    const tall = { x: square.x + square.w / 4, y: square.y, w: (3 * square.w) / 4, h: square.h };
-    expect(mark(tall)).toEqual([['square', near({ ...square, w: square.w / 4 })]]);
-    // Wider than tall: the strip above it.
-    const wide = { x: square.x, y: square.y + square.h / 4, w: square.w, h: (3 * square.h) / 4 };
-    expect(mark(wide)).toEqual([['square', near({ ...square, h: square.h / 4 })]]);
+    const tall = { x: free.x + free.w / 2, y: free.y, w: free.w / 2, h: free.h };
+    expect(mark(tall)).toEqual([['square', near({ ...free, w: free.w / 2 })]]);
+    // Wider than tall, on the room's foot: the strip above it.
+    const wide = { x: free.x, y: free.y + free.h / 4, w: free.w, h: (3 * free.h) / 4 };
+    expect(mark(wide)).toEqual([['square', near({ ...free, h: free.h / 4 })]]);
     // Filling it: in the column, under the band — and under the credits where there are some.
-    const { column } = geometry;
     const foot = column.y + column.h;
     const under = (top: number) => near({ x: column.x, y: top, w: column.w, h: foot - top });
-    expect(mark(square)).toEqual([['square', under(block.band.y + block.band.h)]]);
+    expect(mark(free)).toEqual([['square', under(block.band.y + block.band.h)]]);
     const credited = set('Crane', { credits: [{ label: 'STEPS', value: '9' }] });
     const row = credited.credits!.columns[0]!;
-    expect(mark(square, credited)).toEqual([
+    expect(mark(free, credited)).toEqual([
       ['square', under(row.valueBaseline + 0.24 * credited.credits!.valueSizeMm)],
     ]);
     // No model drawn: the square.
@@ -763,6 +828,7 @@ describe('missingTitleBlockParts', () => {
     const pictureless = titleBlockDiagram([cpStep('s1'), cpStep('s2')], {
       model: { kind: 'step', stepId: 's2' },
     });
+    // Each with whether its block has the model alone, which lays its parts out (`titleBlockParts`).
     const contents = [
       titleBlockDiagram([cpStep('s1')]),
       titleBlockDiagram([uploadStep('s1')]),
@@ -771,7 +837,10 @@ describe('missingTitleBlockParts', () => {
       titleBlockDiagram([uploadStep('s1')], { pattern: { kind: 'none' } }),
       titleBlockDiagram([emptyStep('s1')], { pattern: { kind: 'none' } }),
       titleBlockDiagram([cpStep('s1')], { model: { kind: 'none' } }),
-    ].map(resolveTitleBlock);
+    ].map((document) => ({
+      content: resolveTitleBlock(document),
+      modelOnly: titleBlockLook(document).modelOnly,
+    }));
     const looks: Partial<TitleBlockLook>[] = [
       {},
       {
@@ -815,16 +884,16 @@ describe('missingTitleBlockParts', () => {
               titleBlock: { enabled: true, heightShare },
             } as DiagramPageSetup;
             const label = JSON.stringify({ ...paper, ...layout, heightShare, ...size });
-            const shape = titleBlockGeometry(setup, 11, 8, size)!;
-            for (const content of contents) {
-              const room = modelRoom(shape, content);
+            for (const { content, modelOnly } of contents) {
+              const shape = titleBlockGeometry(setup, 11, 8, size, modelOnly)!;
               for (const look of looks) {
                 for (const title of ['', 'Crane']) {
                   const block = setTitleBlock(
                     shape,
-                    { title, block: { ...emptyTitleBlockLook(), ...look, sizes: size } },
+                    { title, block: { ...emptyTitleBlockLook(), ...look, sizes: size, modelOnly } },
                     estimateTextSetter
                   );
+                  const room = modelRoom(block.geometry, content);
                   // The model as drawn where it is: tall, square or wide, standing where its room says.
                   for (const aspect of [3 / 4, 1, 4 / 3]) {
                     const drawn = content.model.step?.picture ? standing(room, aspect) : null;

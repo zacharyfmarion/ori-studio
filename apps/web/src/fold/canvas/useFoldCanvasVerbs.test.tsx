@@ -83,7 +83,8 @@ import { seedForTool } from '../tools/topFlapSeed';
 import { runToolHistory, toolHistoryAnswer } from '../../workspaces/toolHistory';
 import { flatSquareLandmarks, flatSquareScene } from './foldCanvas.fixtures';
 import { foldAlongLine } from './foldAlongLine';
-import { foldPickIndex, type FoldPaneId } from './foldPicking';
+import { foldPickIndex, type FoldPaneId, type FoldPickIndex } from './foldPicking';
+import type { FoldPlacedPicking } from './placed/foldPlacedPicking';
 import {
   compoundListed,
   foldCanvasChoice,
@@ -188,12 +189,16 @@ function Harness(props: {
   tools: FoldTools;
   preview: FoldToolPreview;
   view?: FoldStateView;
+  /** A 3D state's picks, which the panes are hit-tested through. */
+  placed?: FoldPlacedPicking | null;
 }) {
   const binding = useFoldCanvasVerbs(
     props.session,
     props.tools,
     props.view ?? ({} as FoldStateView),
-    props.preview
+    props.preview,
+    undefined,
+    props.placed
   );
   useEffect(() => {
     bound = binding;
@@ -1168,8 +1173,8 @@ describe('what the precrease folds, while an insert is under way', () => {
     to: { x: 1, y: 0.5 },
     flaps: FLAPS,
     rows: [
-      { faces: [1], spans: [[0, 1]], flap: 0, witness: [0.8, 0.2], crossed: true },
-      { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.2, 0.2], crossed: true },
+      { faces: [1], spans: [[0, 1]], flap: 0, witness: [0.8, 0.2], crossed: true, creased: false },
+      { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.2, 0.2], crossed: true, creased: false },
     ],
     intervals: [{ start: 0, end: 1, faces: [1, 0], rows: [0, 1] }],
     order: { kind: 'layered', unordered: [] },
@@ -2760,15 +2765,63 @@ describe('Collapse on the canvas', () => {
       { point: 0.02, line: 0.02 }
     );
     expect(found).toBe(hit);
-    // Both reaches, and no free point held: a new crease's end snaps.
+    // Both reaches, and no free point held: a new crease's end snaps. A flat state has no plane to read.
     expect(hitTest).toHaveBeenCalledWith(
       'crease-pattern',
       { x: 0.25, y: 0.25 },
       { point: 0.02, line: 0.02 },
-      false
+      false,
+      null
     );
     act(() => bound!.verbs.pick(found));
     expect(pick).toHaveBeenCalledWith(hit);
+  });
+
+  it('on a 3D preview reads the folded pane’s pieces on the plane under the pointer, as the 3D picks find it, and the crease pattern’s as ever', () => {
+    const tools = createFoldTools();
+    const at = { x: 0.4, y: 0.3 };
+    const radii = { point: 0.02, line: 0.02 };
+    const held = { sheet: [0.6, 0.2] as const, piece: 1 };
+    const hitTest = vi.fn((pane: FoldPaneId) => ({
+      pane,
+      at,
+      pick: null,
+      collapseHold: held,
+    }));
+    const creaseCollapse = { hitTest, pick: vi.fn() } as unknown as NonNullable<
+      FoldToolPreview['creaseCollapse']
+    >;
+    // The paper under the pointer is plane 3's, whose index is in.
+    const plane = { scene: flatSquareScene() } as unknown as FoldPickIndex;
+    const paperAt = vi.fn(() => ({ face: 0, plane: 3, sheet: [0.6, 0.2], seen: 'front' }));
+    const placed = {
+      map: { paperAt },
+      index: (asked: number) => (asked === 3 ? plane : null),
+    } as unknown as FoldPlacedPicking;
+    act(() =>
+      root.render(
+        <Harness
+          session={session(vi.fn())}
+          tools={tools}
+          preview={preview({ step: null, creaseCollapse })}
+          view={{ index: null, placed: true } as unknown as FoldStateView}
+          placed={placed}
+        />
+      )
+    );
+    act(() => tools.selectTool('collapse'));
+    const onModel = bound!.verbs.hitTest('folded', at, radii);
+    expect(paperAt).toHaveBeenCalledWith(at);
+    expect(hitTest).toHaveBeenLastCalledWith('folded', at, radii, false, plane);
+    expect(onModel).toEqual({ pane: 'folded', at, pick: null, collapseHold: held });
+    // The crease pattern: Collapse's own pieces, no plane.
+    paperAt.mockClear();
+    bound!.verbs.hitTest('crease-pattern', at, radii);
+    expect(hitTest).toHaveBeenLastCalledWith('crease-pattern', at, radii, false, null);
+    expect(paperAt).not.toHaveBeenCalled();
+    // Off every plane's paper, nothing is offered.
+    paperAt.mockReturnValue(null as never);
+    expect(bound!.verbs.hitTest('folded', { x: 9, y: 9 }, radii)).toBeNull();
   });
 
   it('counts the new lines a Collapse adds, its toggle and the panes they were drawn on, read before the commit lets go', async () => {
@@ -2824,6 +2877,8 @@ describe('Collapse on the canvas', () => {
         collapse: {
           creases: 1,
           newCreases: 3,
+          // Every fold flat.
+          openCreases: 0,
           orders: 3,
           throughAllLayers: true,
           drawnOn: 'both',
@@ -2835,6 +2890,52 @@ describe('Collapse on the canvas', () => {
     // A Collapse is one step: put down, what it held let go.
     expect(tools.store.getState()).toMatchObject({ collapseLines: [] });
     expect(tools.store.getState().tool).not.toBe('collapse');
+  });
+
+  it('counts the folds a Collapse stops short of flat, a crease’s and a new one’s, as stored', async () => {
+    const commitStep = vi.fn<FoldSessionSurface['commitStep']>(() =>
+      Promise.resolve({
+        status: 'committed' as const,
+        id: 'fstep-c',
+        fingerprint: 'fs1:0',
+      } as never)
+    );
+    const tools = createFoldTools();
+    const op: FoldOp = {
+      kind: 'collapse',
+      creases: [
+        { a: [0, 0], b: [1, 1], to: 'valley', angle: 90 },
+        { a: [0, 1], b: [1, 0], to: 'open' },
+      ],
+      newCreases: [
+        { a: [0, 0.5], b: [0.5, 0.5], to: 'mountain', angle: 45 },
+        { a: [0.5, 0.5], b: [1, 0.5], to: 'valley' },
+      ],
+      orderJson: '[]',
+    };
+    const creaseCollapse = {
+      view: { status: 'landed' },
+      orders: 1,
+      hold: 'default_root',
+      hitTest: vi.fn(),
+      pick: vi.fn(),
+    } as unknown as NonNullable<FoldToolPreview['creaseCollapse']>;
+    act(() =>
+      root.render(
+        <Harness
+          session={session(commitStep)}
+          tools={tools}
+          preview={preview({ step: { op, key: 'collapse' }, creaseCollapse })}
+        />
+      )
+    );
+    act(() => tools.selectTool('collapse'));
+    await act(async () => void bound!.verbs.commit());
+    expect(tracked.added).toHaveBeenLastCalledWith(
+      'collapse',
+      { collapse: expect.objectContaining({ creases: 2, newCreases: 2, openCreases: 2 }) },
+      'append'
+    );
   });
 
   it('steps back on its own ladder with Escape: the start placed, then everything set, then Collapse', () => {

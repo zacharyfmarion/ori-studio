@@ -429,12 +429,13 @@ leave.
 
 | Field | Where | Class |
 | --- | --- | --- |
-| Page: `stepsPerPage`, `pathWidthMm`, `pathColor`, `firstPageSide`, `flowBands`, `flowPreferBands`, `flowBendSteps`, `flowNesting`, `flowSteadiness`, `stepNumbers` (added 2026-12-08) | `writePageSetup` | (a) — now always written (band width and colour are look, but are page settings and go with them) |
+| Page: `stepsPerPage`, `pathWidthMm`, `pathColor`, `firstPageSide`, `flowBands`, `flowPreferBands`, `flowBendSteps`, `flowNesting`, `flowSteadiness`, `stepNumbers` (added 2026-12-08), `stepNumberDisplay` (added 2026-12-14) | `writePageSetup` | (a) — now always written (band width and colour are look, but are page settings and go with them) |
 | Step `pageSteps` | `writeStep` | (c) no own count: the page fills with the default |
 | Step `zoom` | `writeStep` | (c) not enlarged |
 | Zoom `scale` | `writeStepZoom` | (c) Fill |
 | Zoom `edge`, `frame`, `imprint`, `areaWas` and their `anchor`/`scale`/`edge`; outline `radius`/`size`/`angle` | `writeStepZoom` | (c) the shape's own edge, no frame set, no capture record; `edge` absent is also a look rule (b) |
 | Step `place` and each offset, `scale` pin, `textWidth` | `writeStepPlace` | (c) where the layout puts it |
+| Step `light` (added 2026-12-21, `diagram-step-light.md`), and a light's `strength` | `writeStep` (`writeStepLight`) | (c) an unsaid light is the diagram's, and an unsaid strength full, for good |
 | Arrangement step `bend`, `zoomScale`, `numberRoom` (added 2026-12-08, `step-number-placement.md`); arrangement `packer` | `writePageArrangements` | (c) not in a bend; packed at Fill; the 5 mm over its picture every box kept for its number before; packed before packers were recorded |
 | Annotation `width`, `tail`, `color`, `bold`, `halo`, `sizePt`, `offsetPt`, `radiusMm`, `edge`, a star's or eye's `scale` | `writeAnnotation` | (b) look: a pen, a size, a colour. A held page never moves for them; a mark that reaches further prints past its box until Re-pack |
 | Annotation `anchor` | `writeAnnotation` | (b) "the default rule" picks where an enlarged step's frame lands: picture content, never a page's layout |
@@ -511,4 +512,5 @@ legacy value.
 - [x] File contract: settings said, adding (legacy value) and retiring (`RETIRED_PAGE_KEYS`) a setting
 - [x] Audit of the other fields written only when not default (table above); only page settings changed
 - [x] `stepNumbers` added (2026-12-08, `step-number-placement.md`): legacy `box`, a new diagram's `ink`; every saved file writes `box` back
+- [x] `stepNumberDisplay` added (2026-12-14, `step-number-display.md`): legacy and default `apart`; every saved file writes `apart` back, and a newer build's unknown value reads `apart` and is written back as it came
 - [x] Browser proof in `artifacts/layout-review/out/document-evolution/`

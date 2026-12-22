@@ -279,12 +279,15 @@ describe('Copy view from', () => {
     expect(fold.applyDiagramFoldStepView).toHaveBeenCalledWith(
       'b',
       pattern(90),
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
     expect(analytics.trackDiagramViewCopied).toHaveBeenCalledWith({
       from: 'previous',
       render: 'crease_pattern',
       acrossTurn: false,
+      spreadChanged: false,
+      lightChanged: false,
     });
 
     await pick('Step 3');
@@ -293,12 +296,15 @@ describe('Copy view from', () => {
     expect(fold.applyDiagramFoldStepView).toHaveBeenLastCalledWith(
       'b',
       pattern(180),
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
     expect(analytics.trackDiagramViewCopied).toHaveBeenLastCalledWith({
       from: 'step',
       render: 'crease_pattern',
       acrossTurn: false,
+      spreadChanged: false,
+      lightChanged: false,
     });
   });
 

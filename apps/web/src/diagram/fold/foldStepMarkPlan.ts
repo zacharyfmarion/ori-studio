@@ -30,7 +30,13 @@
  *   petal's hinge and the two kite creases its sides fold in along, a
  *   squash's crease on each layer and its spine, a swivel's creases meeting
  *   at its vertex — each in its own line. Their arrows, and a squash's
- *   push, are the engine's.
+ *   push, are the engine's (owner, 2026-12-16: a squash keeps its push
+ *   beside its arrow).
+ * - **A crimp** draws both of its lines, the mountain and the valley, where
+ *   the engine's picture names the first alone, under the engine's pleat
+ *   arrow across the two. The spine between them, which a crimp turns the
+ *   other way, is the paper's folded edge and takes no line
+ *   ({@link stepFoldedCreases}, `turned`).
  * - **A pinch, or a precrease of a segment of its line,** draws its crease
  *   as the engine does, and the rest of its line across the paper it folds
  *   dotted ({@link uncreasedStretches}): the fold is made across the paper
@@ -38,6 +44,21 @@
  * - **A collapse** — a crease pattern imported folded — has no picture of
  *   the engine's: it draws every crease it folds the same way, each mountain
  *   and valley in its own line, and no arrow ({@link collapseAction}).
+ * - **An open or a closed sink** draws its push and tones the paper it
+ *   pushes in, as Kato's and Kamiya's diagrams do (`sunkArea`), and nothing
+ *   else (owner, 2026-12-16): the tone's edge is where it sinks, so no line,
+ *   and the push says the move, so no fold arrow. An unsink, pulled rather
+ *   than pushed, keeps the engine's picture.
+ * - **A reverse fold,** inside or outside, draws its line and its fold
+ *   arrow, and no push, as Kamiya's key and his diagrams draw one (owner,
+ *   2026-12-16: "follow how kamiya does it"): the arrow says the move. One
+ *   the engine gives no fold arrow keeps its push, so that no step is left
+ *   without one.
+ *
+ * A sink's push is the Solid Arrow (`solidPush`), as Kamiya pushes a sink
+ * with his solid "push paper in" (owner, 2026-12-17: the Solid Arrow tool's
+ * own arrow, not a look of the push arrow's); any other push is Lang's
+ * fishtail, as the Fold pane and Annotate's tool draw it.
  *
  * Anything else keeps the engine's picture. Every point is in the scene
  * frame of the state the step folds from — the picture's, before it is
@@ -70,6 +91,7 @@ import {
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
 import { entirelyPrecreased } from './foldCreaseCoverage';
+import { sunkArea, type FoldSunkArea } from './foldSunkArea';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
 export interface FoldStepRing {
@@ -90,6 +112,13 @@ export interface FoldStepAction extends FoldActionGeometry {
    * other step.
    */
   uncreased?: readonly { from: Point; to: Point }[];
+  /**
+   * An open or a closed sink's pushed-in paper, toned on its picture
+   * ({@link sunkArea}). In the scene frame; none for any other step.
+   */
+  sunk?: FoldSunkArea;
+  /** Its push drawn as the Solid Arrow, as a sink's is; unsaid, as Lang's fishtail push arrow. */
+  solidPush?: true;
 }
 
 /** What a step's marks are placed by: its stored operation, and the states either side of it. */
@@ -117,12 +146,16 @@ const along = (from: Point, direction: Point, by: number): Point => ({
   y: from.y + direction.y * by,
 });
 
-/** The steps drawn by every crease they fold, read off the states either side (see the module docs): every form of each. */
-const DRAWN_BY_FOLDED_CREASES: ReadonlySet<FoldOp['kind']> = new Set([
-  'rabbit-ear',
-  'petal',
-  'squash',
-  'swivel',
+/**
+ * The steps drawn by every crease they fold, read off the states either side (see the module docs), every form
+ * of each: and what each does with a crease folded before that it turns the other way ({@link stepFoldedCreases}).
+ */
+const DRAWN_BY_FOLDED_CREASES: ReadonlyMap<FoldOp['kind'], TurnedCreases> = new Map([
+  ['rabbit-ear', 'drawn'],
+  ['petal', 'drawn'],
+  ['squash', 'drawn'],
+  ['swivel', 'drawn'],
+  ['crimp', 'left-out'],
 ]);
 
 /**
@@ -170,8 +203,9 @@ export function foldStepAction(
   if (!op) return action;
   const frame = foldStateFrame(parent);
   let placed: FoldStepAction = action;
-  if (DRAWN_BY_FOLDED_CREASES.has(op.kind) && context.child) {
-    const creases = stepFoldedCreases(parent, context.child);
+  const turned = DRAWN_BY_FOLDED_CREASES.get(op.kind);
+  if (turned && context.child) {
+    const creases = stepFoldedCreases(parent, context.child, turned);
     if (creases.length > 0) placed = { ...placed, spans: creases };
   }
   if (op.kind === 'rabbit-ear' && context.child) {
@@ -188,6 +222,29 @@ export function foldStepAction(
   if (op.kind === 'precrease' && op.extent?.kind === 'pinch') {
     const uncreased = uncreasedStretches(action, parent);
     if (uncreased.length > 0) placed = { ...placed, uncreased };
+  }
+  // A sink: its push, solid, and its pushed-in paper toned. A sink the engine gives no push keeps its picture, so
+  // that no step is left without marks.
+  if ((op.kind === 'open-sink' || op.kind === 'closed-sink') && action.push) {
+    const sunk = sunkArea(action, parent);
+    placed = {
+      ...placed,
+      line: null,
+      spans: [],
+      grip: null,
+      solidPush: true,
+      ...(sunk ? { sunk } : {}),
+    };
+  }
+  // A reverse fold: its line and its fold arrow, which says the move, and no push. One with no fold arrow keeps
+  // its push.
+  if (
+    (op.kind === 'inside-reverse' || op.kind === 'outside-reverse') &&
+    placed.grip &&
+    placed.push
+  ) {
+    const { push: _saidByTheArrow, ...rest } = placed;
+    placed = rest;
   }
   return placed;
 }
@@ -612,6 +669,13 @@ function landedCover(child: FoldScene, sheet: SheetPoint, image: Point): number 
 }
 
 /**
+ * What becomes of a crease folded before that a step folds the other way: drawn, as a
+ * swivel's ridge is, in its new letter; or left out, as the spine between a crimp's two
+ * lines is, which lies along the paper's folded edge.
+ */
+export type TurnedCreases = 'drawn' | 'left-out';
+
+/**
  * Every crease a step folds, as the state it folds from shows it: each crease
  * folded in the state it lands that was not folded — flat, or not there — in
  * the state before, where that state puts it, in the letter the viewer sees
@@ -619,9 +683,13 @@ function landedCover(child: FoldScene, sheet: SheetPoint, image: Point): number 
  * the viewer sees it: a stretch a layer covers is not drawn. Read off the
  * two states' scenes, so a fold along creases precreased before — a rabbit
  * ear's bisectors, often — is drawn whole, not only along the crease it
- * made.
+ * made. A crease folded before the other way is `turned`'s.
  */
-export function stepFoldedCreases(parent: FoldScene, child: FoldScene): FoldLineSpan[] {
+export function stepFoldedCreases(
+  parent: FoldScene,
+  child: FoldScene,
+  turned: TurnedCreases = 'drawn'
+): FoldLineSpan[] {
   const state = boxedState(parent);
   const folded = parent.creases.filter(
     (crease) => crease.kind === 'fold' && crease.letter !== null
@@ -630,13 +698,10 @@ export function stepFoldedCreases(parent: FoldScene, child: FoldScene): FoldLine
   for (const crease of child.creases) {
     if (crease.kind !== 'fold' || crease.letter === null) continue;
     const [from, to] = [crease.from, crease.to];
+    const before = folded.filter((each) => covers(each.from, each.to, from, to));
     // Folded before, the same way: not this step's.
-    if (
-      folded.some(
-        (before) => before.letter === crease.letter && covers(before.from, before.to, from, to)
-      )
-    )
-      continue;
+    if (before.some((each) => each.letter === crease.letter)) continue;
+    if (turned === 'left-out' && before.length > 0) continue;
     const middle: SheetPoint = [(from.x + to.x) / 2, (from.y + to.y) / 2];
     const face = boxedFaceOf(state, middle);
     const transform = face < 0 ? undefined : parent.face_transforms[face];

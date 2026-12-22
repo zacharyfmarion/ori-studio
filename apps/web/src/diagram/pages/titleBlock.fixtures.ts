@@ -82,15 +82,19 @@ export function foldPatternStep(
   });
 }
 
-/** The band and its parts at once, as the layout takes them: `titleBlockBand`, then `titleBlockParts`. */
+/**
+ * The band and its parts at once, as the layout takes them: `titleBlockBand`, then `titleBlockParts` — with art, and
+ * the model alone where `modelOnly` says so, as for a crease pattern set to None.
+ */
 export function titleBlockGeometry(
   setup: DiagramPageSetup,
   headMm: number,
   footMm: number,
-  sizes: TitleBlockSizes
+  sizes: TitleBlockSizes,
+  modelOnly = false
 ): TitleBlockGeometry | null {
   const band = titleBlockBand(setup, headMm, footMm);
-  return band ? titleBlockParts(band, sizes) : null;
+  return band ? titleBlockParts(band, { sizes, art: true, modelOnly }) : null;
 }
 
 /** A diagram of `entries`, its title block's content set by `content`. */

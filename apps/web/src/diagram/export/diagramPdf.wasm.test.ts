@@ -115,6 +115,32 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
     expect(text.match(/\/FontFile2/g)).toHaveLength(4);
   });
 
+  it('prints a custom paper size at its sides, turned as Orientation turns it, a one-column grid on it (diagram-custom-paper-and-one-column.md)', async () => {
+    const document = diagram(4);
+    for (const [orientation, across, down] of [
+      ['portrait', 200, 250],
+      ['landscape', 250, 200],
+    ] as const) {
+      // The sides in either order: the sheet stands upright, and Orientation turns it.
+      const page = {
+        ...document.page,
+        size: 'custom' as const,
+        customSize: { widthMm: 250, heightMm: 200 },
+        orientation,
+        layout: 'grid' as const,
+        columns: 1,
+      };
+      const input = diagramPdfInput({ ...document, page }, FONTS, subsetter, 'home');
+      const pdf = await write(input.pages, input.fonts, input.options);
+      const media = boxes(pdf, '/MediaBox');
+      expect(media).toHaveLength(input.pages.length);
+      for (const box of media) {
+        expect(box[2]).toBeCloseTo(across * PT, 1);
+        expect(box[3]).toBeCloseTo(down * PT, 1);
+      }
+    }
+  });
+
   it('prints matching ribbon ends on consecutive PDF pages in stacked flow', async () => {
     const document = diagram(20);
     const page = {
@@ -292,6 +318,76 @@ describe.skipIf(!available)('a diagram as one PDF', () => {
     const pdf = await write(input.pages, input.fonts, input.options);
     expect(boxes(pdf, '/MediaBox').length).toBe(input.pages.length);
     if (process.env.XRAY_PDF_OUT) writeFileSync(process.env.XRAY_PDF_OUT, pdf);
+  });
+
+  it('prints a shade as a see-through tone over the area it covers', async () => {
+    const crane = craneStep('S.none');
+    const corners: [number, number][] = [
+      [0.3, 0.2],
+      [0.5, 0.25],
+      [0.4, 0.45],
+    ];
+    const shade = {
+      id: 'shade-1',
+      kind: 'shade' as const,
+      from: corners[0]!,
+      to: corners[0]!,
+      points: corners,
+    };
+    const step = {
+      ...crane,
+      id: 'step-shade',
+      annotations: [shade],
+      annotatedPictureKey: crane.picture!.key,
+      text: 'Sink the point.',
+    };
+    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0);
+    const input = diagramPdfInput(document, FONTS, subsetter, 'home');
+    const [page] = input.pages;
+    // One tone with no outline, laid see-through so the lines under it still print.
+    const shades = [
+      ...page!.matchAll(
+        /<polygon points="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="([\d.]+)" stroke="none"/g
+      ),
+    ];
+    expect(shades).toHaveLength(1);
+    const pdf = await write(input.pages, input.fonts, input.options);
+    expect(boxes(pdf, '/MediaBox')).toHaveLength(1);
+    // The file fills it at that opacity, not opaque.
+    const opacity = Number(shades[0]![1]);
+    const fills = [...new TextDecoder('latin1').decode(pdf).matchAll(/\/ca ([\d.]+)/g)];
+    expect(fills.map(([, value]) => Number(value))).toContain(opacity);
+    if (process.env.SHADE_PDF_OUT) writeFileSync(process.env.SHADE_PDF_OUT, pdf);
+  });
+
+  it('prints a repeat arrow as strokes in the arrow’s pen: its stem, a stroke across it for each repeat, and its head', async () => {
+    const crane = craneStep('S.none');
+    const repeat = {
+      id: 'repeat-1',
+      kind: 'repeat-arrow' as const,
+      from: [0.3, 0.6] as [number, number],
+      to: [0.45, 0.52] as [number, number],
+      repeats: 2,
+    };
+    const step = {
+      ...crane,
+      id: 'step-repeat',
+      annotations: [repeat],
+      annotatedPictureKey: crane.picture!.key,
+      text: 'Repeat on the other two flaps.',
+    };
+    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0);
+    const input = diagramPdfInput(document, FONTS, subsetter, 'home');
+    const [page] = input.pages;
+    // One stroked path, mitred at its head's tip: a run for its stem, its two strokes and its head.
+    const runs = [...page!.matchAll(/<path [^>]*>/g)]
+      .map(([tag]) => tag)
+      .filter((tag) => tag.includes('stroke-linejoin="miter"') && tag.includes('fill="none"'))
+      .map((tag) => /\bd="([^"]+)"/.exec(tag)![1]!.match(/M/g)!.length);
+    expect(runs).toContain(4);
+    const pdf = await write(input.pages, input.fonts, input.options);
+    expect(boxes(pdf, '/MediaBox')).toHaveLength(1);
+    if (process.env.REPEAT_PDF_OUT) writeFileSync(process.env.REPEAT_PDF_OUT, pdf);
   });
 
   it('refuses a diagram with a character no font has, rather than print a box', async () => {

@@ -3,11 +3,15 @@
  * `implementation-plans/fold-collapse-new-creases.md`): which creases the
  * folder has set, and to what.
  *
- * The folder holds a letter — Valley, Mountain or Open — and a click on a
- * piece sets it to that letter. Only a choice that changes something is
- * taken: a click on a piece already set to the letter in hand unsets it, and
- * one on a piece that already is that letter (a mountain fold clicked with
- * Mountain, a precrease with Open) leaves it as it is.
+ * The folder holds a letter — Valley, Mountain or Open — and an angle, and a
+ * click on a piece sets it to that letter at that angle
+ * (`implementation-plans/fold-collapse-fold-angles.md`, D4): 180° folds it
+ * flat, as a Collapse always did; short of that it folds part way, and an
+ * open crease has no angle. Only a choice that changes something is taken: a
+ * click on a piece already set to the letter and angle in hand unsets it, and
+ * one on a piece that already is that letter, flat (a mountain fold clicked
+ * with Mountain at 180°, a precrease with Open), leaves it as it is. A fold
+ * clicked with its own letter short of flat opens part way.
  *
  * A pick is a stretch of the sheet, kept by the sheet it covers rather than
  * by the piece it was set on: a piece is picked when it lies within a pick,
@@ -20,7 +24,8 @@
  * The letter is the paper's as the folder sees it where they click
  * (`implementation-plans/fold-collapse-lines-and-letters.md`): a valley drawn
  * on paper turned over is a mountain from the front, which is how a pick, and
- * the engine, read it (`collapseLetterOnSheet`).
+ * the engine, read it (`collapseLetterOnSheet`). The angle is the same from
+ * either side.
  *
  * Pure: no React, no store, no engine.
  */
@@ -34,15 +39,18 @@ import type { FoldCollapseLying, FoldCollapsePiece } from './creaseCollapsePiece
 import {
   SAME,
   cutAlong,
+  foldKey,
   intervalsJoined,
   joinedStretch,
   newLinesRelettered,
   newLinesWithout,
   overlapOn,
   partOf,
+  sameFold,
   stretchAlong,
   stretchBoxesMeet,
   stretchesContinue,
+  stretchKey,
   stretchLength,
   type FoldCollapseNewLine,
   type FoldCollapseStretch,
@@ -53,11 +61,23 @@ export interface FoldCollapsePick {
   a: SheetPoint;
   b: SheetPoint;
   to: FoldCollapseTo;
+  /** How far it folds, in degrees, short of flat (`collapseAngleOf`): absent folds it flat, and an open one has none. */
+  angle?: number;
   /** What the crease is on the step on screen. */
   was: FoldCollapseTo;
   /** The letter it has or remembers there: what an open crease is drawn by. */
   letter: FoldLetter;
 }
+
+/** What a crease folds to: its letter as the front reads it, and its angle short of flat. */
+type Fold = Pick<FoldCollapsePick, 'to' | 'angle'>;
+
+/** `to` at `angle`: an open crease has no angle, whatever is in hand. */
+const foldOf = (to: FoldCollapseTo, angle: number | undefined): Fold =>
+  to === 'open' || angle === undefined ? { to } : { to, angle };
+
+/** What a piece is on the paper: a crease the paper has folds flat or is open; a new line as it is drawn. */
+const pieceFold = (piece: FoldCollapsePiece): Fold => foldOf(piece.now, piece.angle);
 
 /** Everything Collapse holds: the creases the paper has that it sets, and the new lines it draws. */
 export interface FoldCollapseHeld {
@@ -148,7 +168,7 @@ function picksWith(
   const rest: FoldCollapsePick[] = [];
   for (const other of picks) {
     const alike =
-      other.to === merged.to && other.was === merged.was && other.letter === merged.letter;
+      sameFold(other, merged) && other.was === merged.was && other.letter === merged.letter;
     if (!alike || !stretchesContinue(merged, other)) {
       rest.push(other);
       continue;
@@ -160,60 +180,74 @@ function picksWith(
 }
 
 /**
- * The picks after `piece` is set to `to`, as the front reads it: a set, not a
- * toggle. A piece already that on the paper needs no pick; one picked with
- * another letter is picked again. The same array when nothing changes.
+ * The picks after `piece` is set to `to` at `angle` (absent: flat), as the
+ * front reads it: a set, not a toggle. A piece already that on the paper
+ * needs no pick; one picked otherwise is picked again. The same array when
+ * nothing changes.
  */
 export function setPiece(
   picks: readonly FoldCollapsePick[],
   piece: FoldCollapsePiece,
-  to: FoldCollapseTo
+  to: FoldCollapseTo,
+  angle?: number
 ): readonly FoldCollapsePick[] {
-  if (pickOf(picks, piece)?.to === to) return picks;
+  const fold = foldOf(to, angle);
+  const set = pickOf(picks, piece);
+  if (set && sameFold(set, fold)) return picks;
   const rest = picksWithout(picks, piece);
-  if (piece.now === to) return rest;
+  if (sameFold(pieceFold(piece), fold)) return rest;
   return picksWith(rest, {
     a: piece.sheet[0],
     b: piece.sheet[1],
-    to,
+    ...fold,
     was: piece.now,
     letter: piece.letter,
   });
 }
 
 /**
- * The picks after a click on `piece` with `to` in hand, as the front reads
- * it (see the module docs): set, set again, unset, or as they were.
+ * The picks after a click on `piece` with `to` at `angle` in hand (absent:
+ * flat), as the front reads it (see the module docs): set, set again, unset,
+ * or as they were.
  */
 export function clickPiece(
   picks: readonly FoldCollapsePick[],
   piece: FoldCollapsePiece,
-  to: FoldCollapseTo
+  to: FoldCollapseTo,
+  angle?: number
 ): readonly FoldCollapsePick[] {
+  const fold = foldOf(to, angle);
+  const set = pickOf(picks, piece);
   // Set to it already: unset. Already it on the paper: the piece goes back to what it is.
-  if (pickOf(picks, piece)?.to === to || piece.now === to) return picksWithout(picks, piece);
-  return setPiece(picks, piece, to);
+  if ((set && sameFold(set, fold)) || sameFold(pieceFold(piece), fold))
+    return picksWithout(picks, piece);
+  return setPiece(picks, piece, to, angle);
 }
 
-/** What Collapse holds of one piece: a pick's letter, or a new line's own. Null when it holds nothing there. */
-function heldAs(held: FoldCollapseHeld, piece: FoldCollapsePiece): FoldCollapseTo | null {
-  return piece.line === undefined ? (pickOf(held.picks, piece)?.to ?? null) : piece.now;
+/** What Collapse holds of one piece: a pick's fold, or a new line's own. Null when it holds nothing there. */
+function heldAs(held: FoldCollapseHeld, piece: FoldCollapsePiece): Fold | null {
+  return piece.line === undefined ? pickOf(held.picks, piece) : pieceFold(piece);
 }
 
-/** `piece` set to `to`, as the front reads it: a pick of a crease the paper has; a new line's stretch re-lettered. */
+/**
+ * `piece` set to `to` at `angle`, as the front reads it: a pick of a crease
+ * the paper has; a new line's stretch re-lettered.
+ */
 function heldWithPieceSet(
   held: FoldCollapseHeld,
   piece: FoldCollapsePiece,
-  to: FoldCollapseTo
+  to: FoldCollapseTo,
+  angle: number | undefined
 ): FoldCollapseHeld {
   if (piece.line === undefined) {
-    const picks = setPiece(held.picks, piece, to);
+    const picks = setPiece(held.picks, piece, to, angle);
     return picks === held.picks ? held : { ...held, picks };
   }
-  if (piece.now === to) return held;
+  const fold = foldOf(to, angle);
+  if (sameFold(pieceFold(piece), fold)) return held;
   // A new line opened remembers the letter it had; folded, its letter is its fold's.
   const letter: FoldLetter = to === 'open' ? piece.letter : to;
-  const lines = newLinesRelettered(held.lines, { ...stretchOf(piece), to, letter });
+  const lines = newLinesRelettered(held.lines, { ...stretchOf(piece), ...fold, letter });
   return lines === held.lines ? held : { ...held, lines };
 }
 
@@ -228,19 +262,19 @@ function heldWithPieceLetGo(held: FoldCollapseHeld, piece: FoldCollapsePiece): F
 }
 
 /**
- * What Collapse holds after a click on piece `clicked` with `to` in hand, as
- * the front reads it there (`collapseLetterOnSheet`), for a piece of any
- * kind:
+ * What Collapse holds after a click on piece `clicked` with `to` at `angle`
+ * in hand (absent: flat), as the front reads it there
+ * (`collapseLetterOnSheet`), for a piece of any kind:
  *
  * - **A crease the paper has** is set, set again or unset (`clickPiece`).
- * - **A new line's piece** clicked with its own letter is taken out of the
- *   line, which splits there; with another letter, that stretch is
+ * - **A new line's piece** clicked with its own letter and angle is taken out
+ *   of the line, which splits there; with another, that stretch is
  *   re-lettered.
  * - **With Crease through all layers**, `lying` are the pieces lying on it in
  *   the other layers (`collapsePiecesLyingOn`). A click that sets the piece
  *   sets each of them too, to the letter in hand or, where `flip`, the other
- *   one; a click that unsets it unsets each that Collapse has set to its
- *   letter.
+ *   one, at the same angle; a click that unsets it unsets each that Collapse
+ *   has set to its letter at that angle.
  *
  * The same object when nothing changes.
  */
@@ -249,7 +283,8 @@ export function collapseClick(
   pieces: readonly FoldCollapsePiece[],
   clicked: number,
   to: FoldCollapseTo,
-  lying: readonly FoldCollapseLying[] = []
+  lying: readonly FoldCollapseLying[] = [],
+  angle?: number
 ): FoldCollapseHeld {
   const piece = pieces[clicked];
   if (!piece) return held;
@@ -262,28 +297,37 @@ export function collapseClick(
         : [];
     }),
   ];
-  // Set by Collapse to the letter in hand already: the click lets go, here and on every layer.
-  const lettingGo = heldAs(held, piece) === to;
+  // Set by Collapse to the letter and angle in hand already: the click lets go, here and on every layer.
+  const heldThere = (from: FoldCollapseHeld, one: (typeof each)[number]) => {
+    const now = heldAs(from, one.piece);
+    return now !== null && sameFold(now, foldOf(one.to, angle));
+  };
+  const lettingGo = heldThere(held, each[0]!);
   let next = held;
   for (const one of each) {
-    if (!lettingGo) next = heldWithPieceSet(next, one.piece, one.to);
-    else if (heldAs(next, one.piece) === one.to) next = heldWithPieceLetGo(next, one.piece);
+    if (!lettingGo) next = heldWithPieceSet(next, one.piece, one.to, angle);
+    else if (heldThere(next, one)) next = heldWithPieceLetGo(next, one.piece);
   }
   return next;
 }
 
-/** What a Collapse is asked for: the picks' stretches and what each becomes. The engine merges and orders them. */
+/**
+ * What a Collapse is asked for: the picks' stretches, what each becomes and,
+ * short of flat, its angle. The engine merges and orders them.
+ */
 export function collapseStretches(picks: readonly FoldCollapsePick[]): FoldCollapseCrease[] {
-  return picks.map(({ a, b, to }) => ({ a, b, to }));
+  return picks.map(({ a, b, to, angle }) => ({
+    a,
+    b,
+    to,
+    ...(angle !== undefined ? { angle } : {}),
+  }));
 }
 
 /** The picks as a key: one set of picks, whatever order they were made in. */
 export function collapsePicksKey(picks: readonly FoldCollapsePick[]): string {
   return picks
-    .map(({ a, b, to }) => {
-      const [p, q] = a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a, b] : [b, a];
-      return `${p[0].toFixed(9)},${p[1].toFixed(9)};${q[0].toFixed(9)},${q[1].toFixed(9)}:${to}`;
-    })
+    .map((pick) => `${stretchKey(pick)}:${foldKey(pick)}`)
     .sort()
     .join('|');
 }

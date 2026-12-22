@@ -50,7 +50,8 @@ import {
 import { DEFAULT_PAPER_STYLE, PEN_WIDTH_RANGE } from '../../lib/paper/paperStyle';
 import { estimateTextSetter } from './estimateTextSetter';
 import { diagramFontTexts, diagramLayoutSteps, layoutDiagram, preparedPages } from './diagramPages';
-import { composeDiagramPage } from './composeDiagramPage';
+import { MODEL_EDGE_MM, composeDiagramPage } from './composeDiagramPage';
+import { whiteEdgeMarkup, whiteHaloMarkup } from '../pictures/whiteEdge';
 import { cellPicture, layoutPicture, wholePicture } from './pagePictures';
 import { modelRoom, type ModelRoom } from './titleBlockContent';
 import { composeEveryPage } from '../export/diagramPdf';
@@ -1058,19 +1059,14 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     });
   const textsOf = (svg: string) =>
     [...parse(svg).querySelectorAll('svg > text')].map((text) => text.textContent);
-  /** The model as the block draws it into `room`. */
-  /** The model drawn as the first page draws it: in its room (`modelRoom`), or in `box` from its bottom right. */
+  /** The model drawn as the first page draws it: in its room (`modelRoom`), or in `room`. */
   const modelOf = (
     document: DiagramDocument,
-    room: Box | ModelRoom | null = null,
+    room: ModelRoom | null = null,
     pages = preparedPages(document, FONTS, subsetter)
   ) => {
     const { box, align } =
-      room === null
-        ? modelRoom(pages.layout.pages[0]!.titleBlock!.geometry, pages.titleBlock!)
-        : 'box' in room
-          ? room
-          : { box: room, align: { x: 1, y: 1 } };
+      room ?? modelRoom(pages.layout.pages[0]!.titleBlock!.geometry, pages.titleBlock!);
     return wholePicture(
       pages.titleBlock!.model.step!,
       document.assets,
@@ -1216,19 +1212,69 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     };
     expect((corner.x - drawn.x) / drawn.w).toBeCloseTo(geometry.modelAlign.x, 1);
     expect((corner.y - drawn.y) / drawn.h).toBeCloseTo(geometry.modelAlign.y, 1);
-    // No pattern: the model at its own size in the pattern's place, on the band's right and its foot, clear of the column.
-    const alone = blockDiagram({ pattern: { kind: 'none' } }, marked);
-    const alonePages = preparedPages(alone, FONTS, subsetter);
-    const room = {
-      ...geometry.model,
-      x: geometry.block.x + geometry.block.w - geometry.model.w,
-      y: geometry.block.y + geometry.block.h - geometry.model.h,
+    // With a pattern, no white edge.
+    expect(svg).not.toContain(whiteEdgeOf(model.markup));
+  });
+
+  /** `markup` traced in white, as the page edges a model on the band. */
+  const whiteEdgeOf = (markup: string) =>
+    whiteEdgeMarkup(markup, 2 * MODEL_EDGE_MM * PT_PER_MM, 'edge-');
+  /** `mm` in pt as the page writes it. */
+  const pt = (mm: number) => Math.round(mm * PT_PER_MM * 1000) / 1000;
+
+  it('stands the model over the end of a band across the block where the pattern is None, on its own drawing traced in white (Zach, 2026-12-15)', () => {
+    const alone = blockDiagram({ pattern: { kind: 'none' } });
+    const pages = preparedPages(alone, FONTS, subsetter);
+    const { geometry, band } = pages.layout.pages[0]!.titleBlock!;
+    expect(geometry.artAt).toBe('band');
+    const svg = pages.compose(0).svg;
+    // The band to the block's end, drawn first.
+    const end = geometry.block.x + geometry.block.w;
+    expect(band.x + band.w).toBeCloseTo(end, 9);
+    const bandAt = svg.indexOf(`width="${pt(band.w)}" height="${pt(band.h)}"`);
+    expect(bandAt).toBeGreaterThan(-1);
+    // The model in its box on the band, at the box's right, its edge drawn just before it, over everything else.
+    const model = modelOf(alone, null, pages);
+    const right = (model.boundsPt.x + model.boundsPt.width) / PT_PER_MM;
+    expect(right).toBeCloseTo(geometry.model.x + geometry.model.w, 0);
+    const edge = whiteEdgeOf(model.markup);
+    expect(edge).toContain('stroke="#ffffff"');
+    expect(svg).toContain(`${edge}\n${model.markup}`);
+    expect(svg.indexOf('>Crane')).toBeLessThan(svg.indexOf(edge));
+    expect(bandAt).toBeLessThan(svg.indexOf(edge));
+  });
+
+  it('stands an uploaded model on the band over its own silhouette grown in white, as far past it as a traced edge', () => {
+    const upload = blockDiagram({ pattern: { kind: 'none' } }, uploadStep('step-9'));
+    const document = { ...upload, assets: { [UPLOAD.id]: UPLOAD } };
+    const pages = preparedPages(document, FONTS, subsetter);
+    const svg = pages.compose(0).svg;
+    const model = modelOf(document, null, pages);
+    const halo = whiteHaloMarkup(model.markup, model.framePt, MODEL_EDGE_MM * PT_PER_MM, 'edge-');
+    expect(halo).toContain('operator="dilate"');
+    expect(svg).toContain(`${halo}\n${model.markup}`);
+    // Not traced: an upload's drawing says its colours as it likes.
+    expect(svg).not.toContain(whiteEdgeOf(model.markup));
+  });
+
+  it('stands a model alone in the art’s room beside the credits on narrow paper, with no white edge (Zach, 2026-12-16)', () => {
+    const made = blockDiagram({ pattern: { kind: 'none' } });
+    const narrow = {
+      ...made,
+      page: { ...made.page, size: 'custom' as const, customSize: { widthMm: 100, heightMm: 300 } },
     };
-    const standing = modelOf(alone, room, alonePages);
-    expect(alonePages.compose(0).svg).toContain(standing.markup);
-    expect(standing.boundsPt.x / PT_PER_MM).toBeGreaterThanOrEqual(
-      geometry.column.x + geometry.column.w
-    );
+    const pages = preparedPages(narrow, FONTS, subsetter);
+    const { geometry, band } = pages.layout.pages[0]!.titleBlock!;
+    expect(geometry.artAt).toBe('under');
+    const svg = pages.compose(0).svg;
+    const model = modelOf(narrow, null, pages);
+    expect(svg).toContain(model.markup);
+    expect(svg).not.toContain(whiteEdgeOf(model.markup));
+    // Its drawing in the room under the band, at the room's right.
+    const room = geometry.artRoom;
+    expect(room.y).toBeGreaterThan(band.y + band.h);
+    expect((model.boundsPt.x + model.boundsPt.width) / PT_PER_MM).toBeCloseTo(room.x + room.w, 0);
+    expect(model.boundsPt.y / PT_PER_MM).toBeGreaterThanOrEqual(room.y - 0.5);
   });
 
   it('draws only the words where there is neither pattern nor model, and keeps the block’s room', () => {
@@ -1289,6 +1335,34 @@ describe('the title block on the first page (`diagram-title-block.md`, section 6
     // The tab: on the second page, not the first.
     expect(svg).not.toMatch(/<rect [^>]*rx=/);
     expect(pages.compose(1).svg).toMatch(/<rect [^>]*rx=/);
+  });
+
+  it('prints a narrow block with no room for its art as it prints with no art (Zach, 2026-12-15)', () => {
+    // A sheet 100 mm across and 150 down, four rows of one: under the band, the block's row leaves the art less than
+    // the least it is drawn at beside the credits.
+    const strip = (content: DiagramTitleBlockContentPatch = {}) => {
+      const made = blockDiagram(content);
+      return {
+        ...made,
+        page: {
+          ...made.page,
+          size: 'custom' as const,
+          customSize: { widthMm: 100, heightMm: 150 },
+          layout: 'grid' as const,
+          columns: 1,
+          rows: 4,
+        },
+      };
+    };
+    const cut = preparedPages(strip(), FONTS, subsetter);
+    expect(cut.layout.pages[0]!.titleBlock!.geometry.artAt).toBe('cut');
+    expect(cut.titleBlock?.pattern.scene).not.toBeNull();
+    const none = preparedPages(
+      strip({ model: { kind: 'none' }, pattern: { kind: 'none' } }),
+      FONTS,
+      subsetter
+    );
+    expect(cut.compose(0).svg).toBe(none.compose(0).svg);
   });
 
   it('neither loads the note’s faces nor works out what the block shows where the first page has no block', () => {

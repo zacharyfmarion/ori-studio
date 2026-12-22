@@ -222,15 +222,19 @@ describe('Copy view from over the real core', () => {
     expect(applyButton().getAttribute('aria-disabled')).toBeNull();
     expect(reason().textContent).toBe('');
     await act(async () => applyButton().click());
+    // No light: a view not drawn lit leaves the step's own (diagram-step-light D9).
     expect(fold.applyDiagramFoldStepView).toHaveBeenCalledExactlyOnceWith(
       'b',
       pattern(120),
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
     expect(analytics.trackDiagramViewCopied).toHaveBeenCalledExactlyOnceWith({
       from: 'previous',
       render: 'crease_pattern',
       acrossTurn: true,
+      spreadChanged: false,
+      lightChanged: false,
     });
   });
 
@@ -245,6 +249,8 @@ describe('Copy view from over the real core', () => {
       from: 'previous',
       render: 'folded_flat',
       acrossTurn: true,
+      spreadChanged: false,
+      lightChanged: false,
     });
   });
 
@@ -255,6 +261,37 @@ describe('Copy view from over the real core', () => {
     expect(applyButton().getAttribute('aria-disabled')).toBe('true');
     await act(async () => applyButton().click());
     expect(fold.applyDiagramFoldStepView).not.toHaveBeenCalled();
+  });
+
+  it('gives a step showing the view already the chosen step’s spread, and counts it', async () => {
+    const depth = { kind: 'depth' as const, amount: 0.05, toward: 'down' as const };
+    const spreadStep = (id: string, spread = depth) =>
+      foldStepStep(id, { render: { ...flat('front', 30), spread } }, bookPicture(id, 'front', 30));
+    // Alike, view and spread: held, as before.
+    diagram(spreadStep('a'), spreadStep('b'));
+    show('b', 'folded-flat');
+    expect(reason().textContent).toBe('Same view as step 1');
+
+    // The same view under another spread, or none: Apply gives the spread.
+    diagram(spreadStep('a'), flatFoldStep('b', 'front', 30));
+    show('b', 'folded-flat');
+    expect(reason().textContent).toBe('');
+    expect(applyButton().getAttribute('aria-disabled')).toBeNull();
+    expect(applyButton().title).toBe('Give this step the view and layer spread of step 1');
+    await act(async () => applyButton().click());
+    expect(fold.applyDiagramFoldStepView).toHaveBeenCalledExactlyOnceWith(
+      'b',
+      { ...flat('front', 30), spread: depth },
+      expect.any(Function),
+      undefined
+    );
+    expect(analytics.trackDiagramViewCopied).toHaveBeenCalledExactlyOnceWith({
+      from: 'previous',
+      render: 'folded_flat',
+      acrossTurn: false,
+      spreadChanged: true,
+      lightChanged: false,
+    });
   });
 
   it('offers a flat fold a Perspective presentation was left on, unspread, the view of the flat fold it draws', async () => {
@@ -334,15 +371,47 @@ describe('a linked step, given the view through its open Pose', () => {
     await act(async () => applyButton().click());
     expect(applyView).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ mode: 'folded-flat', side: 'front', rotationDeg: 120 }),
-      expect.any(Function)
+      expect.any(Function),
+      undefined
     );
     expect(fold.applyDiagramFoldStepView).not.toHaveBeenCalled();
     expect(analytics.trackDiagramViewCopied).toHaveBeenCalledExactlyOnceWith({
       from: 'previous',
       render: 'folded_flat',
       acrossTurn: true,
+      spreadChanged: false,
+      lightChanged: false,
     });
     expect(reason().textContent).toBe('');
+  });
+
+  it('gives a linked step the chosen step’s spread through its open Pose', async () => {
+    const affine = {
+      kind: 'affine' as const,
+      amount: 0.06,
+      keep: 'bottom' as const,
+      skew: 0.7,
+      axisDeg: 120,
+    };
+    diagram(
+      cpStep('s', { ...flat('front', 30), spread: affine }, bookPicture('s', 'front', 30)),
+      flatLinkedStep('t', 'front', 0)
+    );
+    const applyView = openPose('t');
+    show('t', 'folded-flat');
+    await act(async () => applyButton().click());
+    expect(applyView).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ mode: 'folded-flat', rotationDeg: 30, spread: affine }),
+      expect.any(Function),
+      undefined
+    );
+    expect(analytics.trackDiagramViewCopied).toHaveBeenCalledExactlyOnceWith({
+      from: 'previous',
+      render: 'folded_flat',
+      acrossTurn: false,
+      spreadChanged: true,
+      lightChanged: false,
+    });
   });
 
   it('says to Refresh the step when it refuses the view, and counts nothing', async () => {

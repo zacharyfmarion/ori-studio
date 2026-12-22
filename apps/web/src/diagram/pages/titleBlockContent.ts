@@ -31,7 +31,7 @@
 import type { SheetStrokeRole, SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
 import type { PaperLineItem, PaperLineRole, PaperScene } from '../../lib/paper/paperScene';
 import type { PageBox } from './pagePlacement';
-import { DESCENT, type LayoutTitleBlock, type TitleBlockLook } from './titleBlockColumn';
+import { wordsFoot, type LayoutTitleBlock, type TitleBlockLook } from './titleBlockColumn';
 import type { PictureAlign, TitleBlockGeometry } from './titleBlockGeometry';
 import {
   isLockedStep,
@@ -261,7 +261,9 @@ function thumbnailBox(
  * What the block prints of its own, as it prints it (`titleBlockColumn.ts`):
  * the subtitle and the credits' labels in capitals, each credit's value — the
  * live step count as the number the last numbered step prints — the note,
- * and the art's sizes. One answer for the layout and for the fonts it loads.
+ * the art's sizes, and whether it has art: none where its author set both the
+ * model and the crease pattern to None, the model alone where the pattern
+ * only. One answer for the layout and for the fonts it loads.
  */
 export function titleBlockLook(document: DiagramDocument): TitleBlockLook {
   const content = document.titleBlockContent;
@@ -274,6 +276,8 @@ export function titleBlockLook(document: DiagramDocument): TitleBlockLook {
     })),
     note: content?.note ?? '',
     sizes: titleBlockArtSizes(content),
+    art: !(content?.model?.kind === 'none' && content.pattern?.kind === 'none'),
+    modelOnly: content?.pattern?.kind === 'none' && content.model?.kind !== 'none',
   };
 }
 
@@ -291,16 +295,22 @@ export interface ModelRoom {
 /**
  * Where the block's model stands: on the pattern's lower-left corner, its
  * picture set so that it covers the corner (`TitleBlockGeometry.modelAlign`);
- * or, where no pattern is drawn, at its own size in the pattern's place, on
- * the band's right and the foot of its share (`artH`: the block its words
- * grew stands taller under it), its picture at the box's bottom right.
+ * where its author set the pattern to None, where the parts stand it — over
+ * the band's right end, centred on it (`artAt` `band`; Zach, 2026-12-15), or
+ * under the title filling the art's room beside the credits (Zach,
+ * 2026-12-16); or, where a pattern is asked for and no step gives one, at its
+ * own size in the pattern's place — at the art's room's top right, as the
+ * pattern stands, its picture at the box's top right: beside the title where
+ * the art stands beside the words, level with the first credit where it
+ * stands under the title.
  */
 export function modelRoom(geometry: TitleBlockGeometry, content: ResolvedTitleBlock): ModelRoom {
-  const { block, artH, model, modelAlign } = geometry;
-  if (content.pattern.scene) return { box: model, align: modelAlign };
+  const { artRoom, model, modelAlign } = geometry;
+  if (content.pattern.scene || content.pattern.from === 'none')
+    return { box: model, align: modelAlign };
   return {
-    box: { ...model, x: block.x + block.w - model.w, y: block.y + artH - model.h },
-    align: { x: 1, y: 1 },
+    box: { ...model, x: artRoom.x + artRoom.w - model.w, y: artRoom.y },
+    align: { x: 1, y: 0 },
   };
 }
 
@@ -318,6 +328,8 @@ export interface MissingTitleBlockPart {
   number: number | null;
   /** The crease pattern is a file uploaded for it, with no line the block draws. */
   file?: true;
+  /** The pattern or the model is left out for want of room: a narrow block's words leave its art none (`artAt`). */
+  cut?: true;
 }
 
 /** A room of the block where what would print there prints nothing ({@link missingTitleBlockParts}). */
@@ -345,12 +357,15 @@ const CUT_TAG_MM = 5;
 
 /**
  * What of the block prints nothing where it would show, room by room: where
- * the credits are cut; the pattern and the model where they are Auto or a
+ * the credits are cut, and the art of a narrow block whose words leave it no
+ * room; the pattern and the model where they are Auto or a
  * step, and no step gives them — a part set to none is the author's, and is
  * not missing, nor is an empty note or a credit with no value, which are
  * simply not drawn, nor an empty title, which prints nothing (Zach,
  * 2026-10-15). The pattern and a model with no pattern in front of it would
- * print in one square, which is one room; so no two rooms overlap.
+ * print in one square, which is one room; so no two rooms overlap. A model
+ * with the pattern None, on the band or filling the art's room under the
+ * title, is marked in its own box.
  * `drawnModel` is where the model is drawn, null where it is not
  * (`wholePictureRoom`), which the square's mark keeps clear of. For the Pages
  * view's overlay, never the page.
@@ -373,10 +388,20 @@ export function missingTitleBlockParts(
   });
   const square: MissingTitleBlockPart[] = [];
   const front: MissingTitleBlockPart[] = [];
-  if (pattern.from !== 'none' && !pattern.scene) square.push(missing(pattern, 'pattern'));
-  if (model.from !== 'none' && !model.step?.picture)
-    (pattern.scene ? front : square).push(missing(model, 'model'));
-  const cut = cutMark(block);
+  const left: MissingTitleBlockPart[] = [];
+  if (geometry.artAt === 'cut') {
+    // Left out for want of room, whatever a step would give: the tag says so.
+    for (const [part, of] of [
+      ['pattern', pattern],
+      ['model', model],
+    ] as const)
+      if (of.from !== 'none') left.push({ part, step: null, number: null, cut: true });
+  } else {
+    if (pattern.from !== 'none' && !pattern.scene) square.push(missing(pattern, 'pattern'));
+    if (model.from !== 'none' && !model.step?.picture)
+      (pattern.scene || pattern.from === 'none' ? front : square).push(missing(model, 'model'));
+  }
+  const cut = cutMark(block, left);
   return [
     ...(cut ? [cut] : []),
     ...(square.length > 0
@@ -397,15 +422,22 @@ export function missingTitleBlockParts(
 
 /**
  * Where credits are left out for want of room — past half the page, or in a
- * grid's rows — marked by a tag hanging under the block's foot at the
+ * grid's rows — and `art`, the parts of it a narrow block has no room for,
+ * marked by a tag hanging under the block's foot at the
  * column's end, over nothing the block prints, whatever the paper. A note's
  * end cut with "…" is not marked (Zach, 2026-10-15).
  */
-function cutMark(block: LayoutTitleBlock): TitleBlockPlaceholder | null {
+function cutMark(
+  block: LayoutTitleBlock,
+  art: readonly MissingTitleBlockPart[]
+): TitleBlockPlaceholder | null {
   const { column } = block.geometry;
   const { credits } = block;
-  if (!credits || credits.cut === 0) return null;
-  const missing: MissingTitleBlockPart[] = [{ part: 'credits', step: null, number: null }];
+  const missing: MissingTitleBlockPart[] = [
+    ...(credits && credits.cut > 0 ? [{ part: 'credits' as const, step: null, number: null }] : []),
+    ...art,
+  ];
+  if (missing.length === 0) return null;
   return {
     room: 'cut',
     key: 'cut',
@@ -416,19 +448,19 @@ function cutMark(block: LayoutTitleBlock): TitleBlockPlaceholder | null {
 
 /**
  * Where the pattern's square is marked, clear of a model drawn in it
- * (`inSquare`): the square, less the model — the strip it leaves above
- * itself or beside itself, whichever is larger — or, where it leaves no room
- * for words, the column under all it prints, left of the model; the square itself
- * where neither has room.
+ * (`inSquare`): the largest strip the model leaves above, under or beside
+ * itself in the art's room right of the credits, where no word prints — or,
+ * where that leaves no room for words, the column under all it prints, left
+ * of the model; the square itself where neither has room.
  */
 function squareMark(block: LayoutTitleBlock, inSquare: PageBox | null): PageBox {
-  const { pattern: square, column } = block.geometry;
+  const { pattern: square, column, creditsColumn, artRoom } = block.geometry;
   if (!inSquare) return square;
-  const above = { ...square, h: Math.max(0, inSquare.y - square.y) };
-  const beside = { ...square, w: Math.max(0, inSquare.x - square.x) };
-  const strip = above.w * above.h >= beside.w * beside.h ? above : beside;
+  const words = creditsColumn.x + creditsColumn.w;
+  const free = { ...artRoom, x: words, w: Math.max(0, artRoom.x + artRoom.w - words) };
+  const strip = largestStrip(free, inSquare);
   if (Math.min(strip.w, strip.h) >= MARK_ROOM_MM) return strip;
-  const top = columnFoot(block);
+  const top = wordsFoot(block);
   const under = leftOf(
     { x: column.x, y: top, w: column.w, h: column.y + column.h - top },
     inSquare
@@ -436,22 +468,27 @@ function squareMark(block: LayoutTitleBlock, inSquare: PageBox | null): PageBox 
   return Math.min(under.w, under.h) >= MARK_ROOM_MM ? under : square;
 }
 
+/** The largest of the strips `room` leaves above, under, left and right of `inner`: each as wide or as tall as it. */
+function largestStrip(room: PageBox, inner: PageBox): PageBox {
+  const right = room.x + room.w;
+  const foot = room.y + room.h;
+  const within = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
+  const top = within(inner.y, room.y, foot);
+  const bottom = within(inner.y + inner.h, room.y, foot);
+  const left = within(inner.x, room.x, right);
+  const end = within(inner.x + inner.w, room.x, right);
+  const strips = [
+    { ...room, h: top - room.y },
+    { ...room, y: bottom, h: foot - bottom },
+    { ...room, w: left - room.x },
+    { ...room, x: end, w: right - end },
+  ];
+  return strips.reduce((best, strip) => (strip.w * strip.h > best.w * best.h ? strip : best));
+}
+
 /** `box`, ending where `other` begins where the two meet: what of it stands left of `other`. */
 function leftOf(box: PageBox, other: PageBox | null): PageBox {
   const meet =
     other && other.y < box.y + box.h && other.y + other.h > box.y && other.x < box.x + box.w;
   return meet ? { ...box, w: Math.max(0, other.x - box.x) } : box;
-}
-
-/** How far down the column what it prints reaches: the band, the credits and the note. */
-function columnFoot(block: LayoutTitleBlock): number {
-  const { band, credits, note } = block;
-  const feet = [band.y + band.h];
-  const lastRow = credits?.columns.at(-1);
-  if (lastRow && credits) feet.push(lastRow.valueBaseline + DESCENT * credits.valueSizeMm);
-  if (note && note.lines.length > 0)
-    feet.push(
-      note.firstBaseline + (note.lines.length - 1) * note.leadingMm + DESCENT * note.sizeMm
-    );
-  return Math.max(...feet);
 }

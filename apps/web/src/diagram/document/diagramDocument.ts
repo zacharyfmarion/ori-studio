@@ -28,7 +28,7 @@ import {
 } from '../../cp-workspace/folded/layerSpreadSettings';
 import type { DiagramWhiteArrowWidth } from '../../lib/stepDiagram/diagramInk';
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
-import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
+import type { PushArrowLook, WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
 import type { RegionReference } from '../../cp-workspace/regions/regionReference';
 import type { SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
 import { randomId, type IdFactory } from '../../lib/documentFile';
@@ -38,6 +38,7 @@ import {
   type DocumentPaperStyle,
   type ResolvedDocumentPaperStyle,
 } from '../../lib/paper/documentPaperStyle';
+import { paperStyleValueEquals, type PaperLight } from '../../lib/paper/paperStyle';
 import { sameTurnKind, type TurnKind, type TurnRotation } from '../../lib/steps/turn';
 import { xmlText } from '../../lib/xmlEscape';
 import { withCarriedAnnotations } from '../annotate/annotationCarry';
@@ -58,11 +59,16 @@ import {
   releaseCardMarks,
   withEditTags,
 } from './cardMarks';
+import { noteOrderGesture } from './orderGesture';
 import { samePageArrangements } from './pageArrangements';
 import {
   FLOW_BANDS_RANGE,
   FLOW_WEIGHT_RANGE,
+  GRID_PITCH_MM,
+  PAGE_COLUMNS_RANGE,
+  PAGE_ROWS_RANGE,
   PAGE_STEPS_RANGE,
+  PAPER_SIDE_MM_RANGE,
   STEPS_PER_PAGE_RANGE,
   TITLE_BLOCK_ART_SIZE_DEFAULTS,
   TITLE_BLOCK_ART_SIZE_RANGE,
@@ -88,7 +94,21 @@ export const DIAGRAM_FORMAT_VERSION = 1;
  */
 export type DiagramHanStyle = 'sc' | 'tc' | 'jp' | 'kr';
 
-export type DiagramPaperSize = 'a4' | 'a5' | 'b5-jis' | 'letter';
+/**
+ * The sheet a diagram prints on: a named size, or `custom`, whose sides the
+ * page setup says ({@link DiagramPageSetup.customSize}; since 2026-12-14,
+ * `implementation-plans/diagram-custom-paper-and-one-column.md`). A build
+ * before reads `custom` as a newer build's word: A4 there, written back as it
+ * came.
+ */
+export type DiagramPaperSize = 'a4' | 'a5' | 'b5-jis' | 'letter' | 'custom';
+/** A size with sides of its own (`PRINT_PAPER_MM`): every size but `custom`. */
+export type DiagramNamedPaperSize = Exclude<DiagramPaperSize, 'custom'>;
+/** A sheet's two sides, in mm. */
+export interface DiagramPaperSheet {
+  widthMm: number;
+  heightMm: number;
+}
 export type DiagramPageOrientation = 'portrait' | 'landscape';
 export type DiagramPageLayout = 'grid' | 'flow';
 /**
@@ -117,6 +137,27 @@ export const STEP_NUMBER_PLACES = ['box', 'ink'] as const;
 export type DiagramStepNumberPlace = (typeof STEP_NUMBER_PLACES)[number];
 
 /**
+ * How a diagram shows each step's number
+ * (`implementation-plans/step-number-display.md`), on either layout: `apart`,
+ * on its own — on a flow page where {@link DiagramStepNumberPlace} puts it, on
+ * a grid at its cell's corner — as every diagram drew it before the choice;
+ * `caption`, in bold before its caption's first line (a run-in,
+ * `pages/stepNumberDisplay.ts`); `hidden`, nowhere. The flow's rule is kept
+ * while its numbers are shown otherwise, so a number a hand moved keeps the
+ * spot its offset is from.
+ */
+export const STEP_NUMBER_DISPLAYS = ['apart', 'caption', 'hidden'] as const;
+export type DiagramStepNumberDisplay = (typeof STEP_NUMBER_DISPLAYS)[number];
+
+/**
+ * How a diagram's step numbers show, as one choice of the Page pane's sets it
+ * (`pages/stepNumberDisplay.ts`): the display, and, where the choice is a flow
+ * rule for numbers standing apart, that rule.
+ */
+export type DiagramStepNumbersSetup = Pick<DiagramPageSetup, 'stepNumberDisplay'> &
+  Partial<Pick<DiagramPageSetup, 'stepNumbers'>>;
+
+/**
  * How a diagram's pages are set up. Every setting is written to the file,
  * always; one a file does not say reads as its legacy value, and a new
  * diagram starts from each one's default: both are in one table
@@ -124,11 +165,20 @@ export type DiagramStepNumberPlace = (typeof STEP_NUMBER_PLACES)[number];
  */
 export interface DiagramPageSetup {
   size: DiagramPaperSize;
+  /**
+   * The `custom` size's sides ({@link PAPER_SIDE_MM_RANGE}): a paper size as
+   * the named ones are, which {@link orientation} turns, its shorter side
+   * across when upright whatever order they are said in (`paperSheet`).
+   * Kept under a named size, and drawing nothing there; choosing Custom
+   * starts it from the sheet the page has then, so no page moves
+   * (`paperSizeEdit`).
+   */
+  customSize: DiagramPaperSheet;
   orientation: DiagramPageOrientation;
   /** 0–30 mm. */
   marginMm: number;
   layout: DiagramPageLayout;
-  /** Grid layout only: 2–5. */
+  /** Grid layout only: 1–5 (one, a step to a row across the page, since 2026-12-14; 2–5 before). */
   columns: number;
   /** Grid layout only: 1–6. */
   rows: number;
@@ -171,10 +221,17 @@ export interface DiagramPageSetup {
   /** How strongly a page's scale is held to the page before's, 0–1. */
   flowSteadiness: number;
   /**
-   * Flow layout only: where each step's number goes ({@link DiagramStepNumberPlace}).
-   * Not part of a page's signature: switching keeps every page as packed.
+   * Flow layout only: where each step's number goes while it stands apart
+   * ({@link DiagramStepNumberPlace}). Not part of a page's signature:
+   * switching keeps every page as packed.
    */
   stepNumbers: DiagramStepNumberPlace;
+  /**
+   * How each step's number is shown, on either layout ({@link DiagramStepNumberDisplay}):
+   * apart, before its caption, or not at all. Not part of a page's signature,
+   * as a caption is not: switching keeps every page as packed.
+   */
+  stepNumberDisplay: DiagramStepNumberDisplay;
   /**
    * A title block at the top of the first page (`implementation-plans/
    * diagram-title-block.md`): the title, the crease pattern and the finished
@@ -1036,8 +1093,10 @@ export type DiagramPicture =
  * and proportion, as a diagram rings the places a repeat applies to, and an
  * x-ray: a circular window cut into a flat fold's picture, inside which its
  * top layers at one point are taken away and the faces beneath drawn in
- * their side's colour with their edges (Revision 3) — drawing one changes no
- * other step.
+ * their side's colour with their edges (Revision 3), and a repeat arrow: a
+ * short arrow with a wide open head and a stroke across its stem for each
+ * time a step is repeated, as Harbin's repeat symbol is — drawing one changes
+ * no other step.
  */
 export type DiagramAnnotationKind =
   | 'valley-arrow'
@@ -1046,6 +1105,12 @@ export type DiagramAnnotationKind =
   | 'pleat-arrow'
   | 'push-arrow'
   | 'white-arrow'
+  /**
+   * Repeat the step (Harbin's symbol, after Lang's conventions): a short
+   * arrow toward where it is repeated, its head a wide open V, a stroke
+   * across its stem for each time.
+   */
+  | 'repeat-arrow'
   | 'turn-over'
   | 'rotate'
   | 'valley-line'
@@ -1070,7 +1135,12 @@ export type DiagramAnnotationKind =
   | 'eye'
   | 'oval'
   | 'rectangle'
-  | 'x-ray';
+  | 'x-ray'
+  /**
+   * A shade: a translucent tone over an area of the picture — the part a sink
+   * pushes in, a flap to squash — laid by its corners, under every other mark.
+   */
+  | 'shade';
 
 /**
  * How an enlarged step draws its frame (Revision 2): only where it crosses
@@ -1279,6 +1349,12 @@ export interface KnownDiagramAnnotation {
   to: [number, number];
   /** An angle mark's second arm: a point along it, only its direction read (15b). */
   other?: [number, number];
+  /**
+   * A shade's corners, in order round it: 3 to 64 (`MAX_SHADE_CORNERS`),
+   * always written, the first at `from` (`to` is `from` again). The area they
+   * close is what it tones.
+   */
+  points?: [number, number][];
   /** An angle mark's ticks across each half, or equal divisions' on each part; one when unsaid (15b, Revision 2). */
   ticks?: DiagramTicks;
   /** Equal-angle indicator radius in printed millimetres; absent keeps its original size. */
@@ -1287,6 +1363,8 @@ export interface KnownDiagramAnnotation {
   hidden?: true;
   /** A pleat arrow's Zs; one when unsaid (15c). */
   kinks?: DiagramPleatKinks;
+  /** How many times a repeat arrow says its step is repeated, a stroke across its stem for each; one when unsaid. */
+  repeats?: number;
   /**
    * A pleat arrow whose Zs step to the left of the way it points, as the
    * picture shows it; unsaid, to the right (15c). Equal divisions whose line
@@ -1351,6 +1429,27 @@ export interface KnownDiagramAnnotation {
    * not, so it still draws as the card does. Only ever written true.
    */
   constantHead?: true;
+  /**
+   * A fold-and-unfold arrow whose stroke starts at its tail, or where it
+   * leaves the ring its tail is in. Unsaid, it starts a ring's radius in,
+   * ring or no ring, leaving a gap at a tail with no ring: so a diagram saved
+   * before draws as it did, and a mark lifted from a References card draws as
+   * the card does. Every fold-and-unfold arrow the Diagram draws from now on
+   * is laid with it (`createAnnotation`). Only ever written true.
+   */
+  fromTail?: true;
+  /**
+   * A push arrow drawn as a glyph of a fixed print size pointing at `to`, the
+   * point it pushes, the way `from` → `to` runs — `from` is read only for its
+   * direction: `fishtail`, Lang's short hollow arrow whose shaft flares into
+   * two tail points with a notch between them (Zach's pick, 2026-12-16).
+   * Unsaid, the straight arrow with a cleft tail stretched from `from` to
+   * `to`, as every push arrow was before the choice: so a diagram saved then
+   * draws as it did. Every push arrow the Diagram lays from now on is a
+   * fishtail (`createAnnotation`), Annotate's and a Fold step's; a sink a
+   * Fold step brings is pushed with a Solid Arrow instead (`sinkArrowOf`).
+   */
+  look?: PushArrowLook;
   /** A white arrow's width: one of three print sizes, in ink, as every mark's is (decision 14). */
   width?: DiagramWhiteArrowWidth;
   /** A white arrow's tail: drawn to a point, cut square, or cleft in a V. */
@@ -1411,7 +1510,9 @@ export interface KnownDiagramAnnotation {
   /**
    * A solid line's colour (17a), or a label's (17b): a `#rrggbb` string,
    * printed as given in any style. Unsaid, the style's arrow ink, so a change
-   * of style recolours it.
+   * of style recolours it. A shade's: the colour it gives white paper, laid
+   * as a highlighter is; unsaid, Auto — a tone worked out from the style's
+   * paper, so a change of paper recolours it.
    */
   color?: string;
   /** A label's or a callout's text. */
@@ -1586,6 +1687,15 @@ export interface DiagramStep {
   pageSteps?: number;
   /** Set when the step is enlarged (Revision 2): the frame of its picture it shows. */
   zoom?: DiagramStepZoom;
+  /**
+   * The step's own light (`implementation-plans/diagram-step-light.md`, D1):
+   * what it is drawn in when it is shown lit — Folded in 3D, or Simulated —
+   * in place of the diagram's, which a later change of the diagram's light
+   * does not reach. Unset, the step follows the diagram's light, as every
+   * step did before. Kept only while its source can be drawn lit
+   * ({@link canHoldLight}).
+   */
+  light?: PaperLight;
   /** Set when the step is placed by hand on the printed pages; never empty. */
   place?: DiagramStepPlace;
   /**
@@ -1731,7 +1841,8 @@ export interface DiagramTitleBlockContent {
    */
   bandColor?: string;
   /**
-   * How tall its words stood, mm, as the layout measured them after the author's last edit of them, to half a
+   * How tall its words stood, mm — with the art, where a narrow block stands it under them — as the layout measured
+   * them after the author's last edit of them, to half a
    * millimetre (`pages/titleBlockGeometry.ts`, `titleBlockRoom`; Zach, 2026-10-15: the header reflows): layout,
    * kept as the file says it, so a file opens as it was saved. The flow's block grows to it past its share, up to half
    * the printable height (`grownTitleBlockMm`). Unsaid: the block at its share. Written by the store with the
@@ -1890,11 +2001,17 @@ export type DiagramIdFactory = IdFactory<'diagram' | 'step' | 'turn' | 'annotati
 export const randomDiagramId: DiagramIdFactory = randomId;
 
 export const PAGE_MARGIN_MM_RANGE = { min: 0, max: 30 } as const;
-export const PAGE_COLUMNS_RANGE = { min: 2, max: 5 } as const;
-export const PAGE_ROWS_RANGE = { min: 1, max: 6 } as const;
-// How many steps a page holds, by default and by its own count, and the title block's share: a module of their own,
-// for the pagination.
-export { PAGE_STEPS_RANGE, STEPS_PER_PAGE_RANGE, TITLE_BLOCK_SHARE_RANGE };
+// How many steps a page holds, by default and by its own count, the title block's share, a custom size's sides and
+// a grid's columns and rows: a module of their own, for the pagination.
+export {
+  GRID_PITCH_MM,
+  PAGE_COLUMNS_RANGE,
+  PAGE_ROWS_RANGE,
+  PAGE_STEPS_RANGE,
+  PAPER_SIDE_MM_RANGE,
+  STEPS_PER_PAGE_RANGE,
+  TITLE_BLOCK_SHARE_RANGE,
+};
 export const FIRST_PAGE_NUMBER_RANGE = { min: 1, max: 9999 } as const;
 /** The flow band's width, mm: from a thin line to three times the default. */
 export const PATH_WIDTH_MM_RANGE = { min: 4, max: 60 } as const;
@@ -2090,6 +2207,17 @@ function numbering(entries: readonly DiagramEntry[]): {
 }
 
 /**
+ * Where an add lands, read from a selection (D2, D7): after `stepId`, or at
+ * the end when it is null; and whether an add may fill that step instead,
+ * when it is an empty step — never after several selected entries, which an
+ * add goes after.
+ */
+export interface DiagramAddAnchor {
+  readonly stepId: string | null;
+  readonly fills: boolean;
+}
+
+/**
  * Where an add lands: after the selected step, or at the end when nothing is
  * selected (D2's insertion rule).
  */
@@ -2122,17 +2250,19 @@ export function filledText(step: DiagramStep, incoming: string): string {
  * cards: onto an empty anchor step, the first takes its place — the anchor's
  * id, its instruction if it has one, and its own marks, which stay as an
  * upload into the step keeps them — and the rest follow it; otherwise (or
- * when the first brings no picture to fill it with) all go after the
- * anchor, or at the end with none. The steps they became, in order.
+ * when the first brings no picture to fill it with, or `fills` is false, as
+ * after several selected entries) all go after the anchor, or at the end
+ * with none. The steps they became, in order.
  */
 export function placeImportedSteps(
   document: DiagramDocument,
   steps: readonly DiagramStep[],
-  anchorStepId: string | null
+  anchorStepId: string | null,
+  fills = true
 ): { document: DiagramDocument; stepIds: string[] } {
   const [first, ...rest] = steps;
   const fill: DiagramPullAnchor | null =
-    anchorStepId === null ? null : { kind: 'fill', stepId: anchorStepId };
+    anchorStepId === null || !fills ? null : { kind: 'fill', stepId: anchorStepId };
   if (!first || !stepHasPicture(first) || !fill || !anchorTakesCard(document, fill)) {
     return {
       document: insertSteps(document, steps, insertionIndex(document, anchorStepId)),
@@ -2162,6 +2292,12 @@ export function placeImportedSteps(
   };
 }
 
+/**
+ * The entries `stepIds` names taken out; the same document for none. The
+ * order alone: a page break or a page's own count on a removed step stays at
+ * its place, handed to the next step that remains, by the store's
+ * `retainPageCounts` as the edit lands (`pageCounts.ts`, rules 2 and 8).
+ */
 export function removeSteps(
   document: DiagramDocument,
   stepIds: readonly string[]
@@ -2171,7 +2307,13 @@ export function removeSteps(
   return steps.length === document.steps.length ? document : { ...document, steps };
 }
 
-/** Move an entry — a step or a turn — so it ends up at `toIndex` among the entries (clamped). */
+/**
+ * Move an entry — a step or a turn — so it ends up at `toIndex` among the
+ * entries (clamped). The order, and that this entry is the one picked up
+ * (`orderGesture.ts`): page breaks and counts stay at their place, a moved
+ * step's handed on, by the store's `retainPageCounts` as the edit lands
+ * (`pageCounts.ts`, rules 3, 6 and 8). Several at once: `stepOrder.ts`.
+ */
 export function moveStep(
   document: DiagramDocument,
   stepId: string,
@@ -2184,7 +2326,11 @@ export function moveStep(
   const steps = document.steps.slice();
   const [step] = steps.splice(from, 1);
   steps.splice(to, 0, step);
-  return { ...document, steps };
+  return noteOrderGesture(
+    document,
+    { ...document, steps },
+    { kind: 'moved', ids: new Set([stepId]) }
+  );
 }
 
 /**
@@ -2206,33 +2352,59 @@ export function indexForStepNumber(
 }
 
 /**
- * A copy of a step, placed right after it, with fresh ids for the step and its
- * annotations. Assets are shared by id, so a duplicate costs no bytes. A locked
- * step is not duplicated: its raw form names its own id, and a copy could only
- * be a second step with the same one.
+ * Whether a step's source can be drawn lit, and so keep a light of its own
+ * (D4): a linked pattern or a Fold step, whichever way it is shown now. Show
+ * as keeps the light for when it is shown lit again (D8).
  */
-export function duplicateStep(
+export function canHoldLight(source: DiagramStepSource | null): boolean {
+  return source?.kind === 'cp' || source?.kind === 'fold-step';
+}
+
+/**
+ * A step with its own light, or with none — following the diagram's again —
+ * for `null` (D1). The same light again is the step itself, and a step whose
+ * source cannot be drawn lit takes none. A new light bumps the revision, so a
+ * capture begun in the old one never lands.
+ */
+export function withStepLight(step: DiagramStep, light: PaperLight | null): DiagramStep {
+  if (light === null) {
+    if (step.light === undefined) return step;
+    const { light: _dropped, ...rest } = step;
+    return { ...rest, revision: step.revision + 1 };
+  }
+  if (!canHoldLight(step.source)) return step;
+  if (step.light !== undefined && paperStyleValueEquals(step.light, light)) return step;
+  return { ...step, light, revision: step.revision + 1 };
+}
+
+/** Give a step its own light, or `null` to follow the diagram's again, its picture as it is (D1). */
+export function setStepLight(
   document: DiagramDocument,
   stepId: string,
-  newId: DiagramIdFactory = randomDiagramId
-): { document: DiagramDocument; stepId: string } | null {
-  const index = stepIndex(document, stepId);
-  if (index < 0) return null;
-  const original = document.steps[index];
-  // A turn is not duplicated: two turns in a row are one turn, or none.
-  if (isTurn(original) || isLockedStep(original)) return null;
+  light: PaperLight | null
+): DiagramDocument {
+  return updateStep(document, stepId, (step) => withStepLight(step, light));
+}
+
+/**
+ * A copy of a step of this build's, with fresh ids for the step and its
+ * annotations: what Duplicate places after it. Assets are shared by id, so a
+ * copy costs no bytes. It starts no page — a new page, and its count, belong
+ * to where the original starts one — and keeps no frame offset, which belongs
+ * to the original's cell.
+ */
+export function copyStep(original: DiagramStep, newId: DiagramIdFactory): DiagramStep {
   const { place, placeNewer, pageSteps: _pageSteps, ...kept } = original;
   // Its pin and its parts' offsets are the original's; a frame offset belongs
   // to the original's cell — a newer build's too, whose `frame` this one knows.
   const { frame: _cell, ...placed } = place ?? {};
   const { frame: _newerCell, ...newer } = placeNewer ?? {};
-  const copy: DiagramStep = {
+  return {
     ...kept,
     ...(Object.keys(placed).length > 0 ? { place: placed } : {}),
     ...(Object.keys(newer).length > 0 ? { placeNewer: newer } : {}),
     id: newId('step'),
     revision: 0,
-    // A new page, and its count, belong to where the original starts one; the copy follows it.
     breakBefore: false,
     annotations: original.annotations.map((annotation) => {
       const id = newId('annotation');
@@ -2244,6 +2416,25 @@ export function duplicateStep(
         : { ...annotation, id };
     }),
   };
+}
+
+/**
+ * A copy of a step, placed right after it, with fresh ids for the step and its
+ * annotations ({@link copyStep}). A locked step is not duplicated: its raw
+ * form names its own id, and a copy could only be a second step with the same
+ * one.
+ */
+export function duplicateStep(
+  document: DiagramDocument,
+  stepId: string,
+  newId: DiagramIdFactory = randomDiagramId
+): { document: DiagramDocument; stepId: string } | null {
+  const index = stepIndex(document, stepId);
+  if (index < 0) return null;
+  const original = document.steps[index];
+  // A turn is not duplicated: two turns in a row are one turn, or none.
+  if (isTurn(original) || isLockedStep(original)) return null;
+  const copy = copyStep(original, newId);
   return { document: insertSteps(document, [copy], index + 1), stepId: copy.id };
 }
 
@@ -2347,6 +2538,7 @@ export function setLinkedPicture(
   if (
     (step.picture?.key ?? null) === (link.picture?.key ?? null) &&
     paperFacesOn(step.picture) === paperFacesOn(link.picture) &&
+    styleKeyOn(step.picture) === styleKeyOn(link.picture) &&
     JSON.stringify(step.source) === JSON.stringify(withRememberedPoses(step.source, link.source))
   ) {
     return document;
@@ -2418,6 +2610,7 @@ export function setFoldStepPicture(
   if (
     (step.picture?.key ?? null) === (link.picture?.key ?? null) &&
     paperFacesOn(step.picture) === paperFacesOn(link.picture) &&
+    styleKeyOn(step.picture) === styleKeyOn(link.picture) &&
     JSON.stringify(step.source) === JSON.stringify(source)
   ) {
     return { document, replaced: 0 };
@@ -2485,6 +2678,17 @@ function renderSide(render: DiagramCpRender): 'front' | 'back' {
  */
 function paperFacesOn(picture: DiagramPicture | null): string | undefined {
   return picture?.kind === 'scene' ? picture.paperFaces : undefined;
+}
+
+/**
+ * The style a captured picture says it was drawn in: a 3D one's light, a
+ * bitmap's pens. A picture drawn the same in another — Off and a light at no
+ * strength shade every face alike — is still an edit, or the step would go on
+ * saying its light changed (`implementation-plans/diagram-step-light.md`, D7).
+ */
+function styleKeyOn(picture: DiagramPicture | null): string | null {
+  if (picture?.kind === 'scene') return picture.styleKey;
+  return picture?.kind === 'asset' ? (picture.styleKey ?? null) : null;
 }
 
 /** One References card, as a step is made from it. */
@@ -3676,7 +3880,11 @@ function updatePicture(
   return followAreaRecords(document, updateStep(document, stepId, edit), stepId);
 }
 
-/** Edit one step; a turn, an unknown id or a newer build's step is left as it is. */
+/**
+ * Edit one step; a turn, an unknown id or a newer build's step is left as it
+ * is. An edit that leaves the step a source that cannot be drawn lit — an
+ * upload, a References card, none — takes its own light with it (D4).
+ */
 function updateStep(
   document: DiagramDocument,
   stepId: string,
@@ -3686,14 +3894,16 @@ function updateStep(
   if (index < 0) return document;
   const step = document.steps[index];
   if (isTurn(step) || isLockedStep(step)) return document;
-  const next = edit(step);
+  const edited = edit(step);
+  const next = canHoldLight(edited.source) ? edited : withStepLight(edited, null);
   if (next === step) return document;
   const steps = document.steps.slice();
   steps[index] = next;
   return { ...document, steps };
 }
 
-export const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', 'letter'];
+/** Every paper size, as the Page pane offers them: Custom last. */
+export const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', 'letter', 'custom'];
 
 /**
  * A page setup from anything, every field checked and clamped, each falling
@@ -3714,6 +3924,7 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
     size: PAPER_SIZES.includes(source.size as DiagramPaperSize)
       ? (source.size as DiagramPaperSize)
       : legacy('size'),
+    customSize: readPaperSheet(source.customSize),
     orientation:
       source.orientation === 'landscape' || source.orientation === 'portrait'
         ? source.orientation
@@ -3760,7 +3971,22 @@ export function normalizePageSetup(value: unknown): DiagramPageSetup {
     stepNumbers: STEP_NUMBER_PLACES.includes(source.stepNumbers as DiagramStepNumberPlace)
       ? (source.stepNumbers as DiagramStepNumberPlace)
       : legacy('stepNumbers'),
+    stepNumberDisplay: STEP_NUMBER_DISPLAYS.includes(
+      source.stepNumberDisplay as DiagramStepNumberDisplay
+    )
+      ? (source.stepNumberDisplay as DiagramStepNumberDisplay)
+      : legacy('stepNumberDisplay'),
     titleBlock: readTitleBlockSetup(source.titleBlock),
+  };
+}
+
+/** The custom size's sides from anything: each one checked and held to its range, else its legacy value. */
+function readPaperSheet(value: unknown): DiagramPaperSheet {
+  const legacy = PAGE_SETTINGS.customSize.legacy;
+  if (!isRecord(value)) return legacy;
+  return {
+    widthMm: clampNumber(value.widthMm, PAPER_SIDE_MM_RANGE, legacy.widthMm),
+    heightMm: clampNumber(value.heightMm, PAPER_SIDE_MM_RANGE, legacy.heightMm),
   };
 }
 
@@ -3787,6 +4013,8 @@ function readFlowBands(value: unknown): DiagramFlowBands {
 export function pageSetupEquals(a: DiagramPageSetup, b: DiagramPageSetup): boolean {
   return (
     a.size === b.size &&
+    a.customSize.widthMm === b.customSize.widthMm &&
+    a.customSize.heightMm === b.customSize.heightMm &&
     a.orientation === b.orientation &&
     a.marginMm === b.marginMm &&
     a.layout === b.layout &&
@@ -3807,6 +4035,7 @@ export function pageSetupEquals(a: DiagramPageSetup, b: DiagramPageSetup): boole
     a.flowNesting === b.flowNesting &&
     a.flowSteadiness === b.flowSteadiness &&
     a.stepNumbers === b.stepNumbers &&
+    a.stepNumberDisplay === b.stepNumberDisplay &&
     a.titleBlock.enabled === b.titleBlock.enabled &&
     a.titleBlock.heightShare === b.titleBlock.heightShare
   );

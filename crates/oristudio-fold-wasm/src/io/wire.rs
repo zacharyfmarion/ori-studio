@@ -217,6 +217,22 @@ pub struct Collapse {
 }
 
 impl Collapse {
+    /// The step that asks `named` of its parent, holding the paper under
+    /// `held_at` still, with the order `order_json`.
+    pub fn of(
+        named: &oristudio_fold::CollapseNamed,
+        held_at: Option<[f64; 2]>,
+        order_json: String,
+    ) -> Collapse {
+        Collapse {
+            creases: named.creases.clone(),
+            new_creases: named.new_creases.clone(),
+            new_marks: named.new_marks.clone(),
+            held_at,
+            order_json,
+        }
+    }
+
     /// What the step asks of its parent, as the engine reads it.
     pub fn named(&self) -> oristudio_fold::CollapseNamed {
         oristudio_fold::CollapseNamed {
@@ -526,6 +542,16 @@ pub enum JumpOp {
     /// newMarks?, orderJson }`.
     #[serde(rename = "collapse")]
     Collapse(Collapse),
+}
+
+impl JumpOp {
+    /// The op `Bridge::apply` lands for it.
+    pub fn applied(&self) -> crate::wire::Op {
+        match self {
+            JumpOp::CpJump(jump) => crate::wire::Op::CpJump(jump.clone()),
+            JumpOp::Collapse(collapse) => crate::wire::Op::Collapse(collapse.clone()),
+        }
+    }
 }
 
 /// An `adjust-order` op as the document stores it:

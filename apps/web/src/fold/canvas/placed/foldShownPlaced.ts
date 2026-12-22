@@ -36,9 +36,30 @@ export function isAngledFoldOp(op: FoldOp): boolean {
   );
 }
 
-/** Whether a step's path, the first step first, holds an angled op; a locked step holds none it can read. */
+/**
+ * A Collapse that folds a crease short of flat: an angle on a crease or a new
+ * crease it names (`implementation-plans/fold-collapse-fold-angles.md`). Such
+ * a step lands 3D; one with no angle lands flat, as every Collapse before
+ * angles did.
+ */
+export function isAngledCollapseOp(op: FoldOp): boolean {
+  return (
+    op.kind === 'collapse' &&
+    [...op.creases, ...(op.newCreases ?? [])].some(
+      ({ angle }) => angle !== undefined && isAngleShortOfFlat(angle)
+    )
+  );
+}
+
+/**
+ * Whether a step's path, the first step first, holds an angled op — a fold
+ * or a Collapse short of flat; a locked step holds none it can read.
+ */
 export function foldPathHoldsAngle(path: readonly FoldStepNode[] | null): boolean {
-  return path?.some((step) => step.op !== undefined && isAngledFoldOp(step.op)) ?? false;
+  return (
+    path?.some(({ op }) => op !== undefined && (isAngledFoldOp(op) || isAngledCollapseOp(op))) ??
+    false
+  );
 }
 
 /**

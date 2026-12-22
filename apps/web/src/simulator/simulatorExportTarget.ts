@@ -10,7 +10,11 @@
  * applies the same fields as the simulator's, so one policy draws both.
  */
 import type { PaperExportSurface } from '../analytics';
-import type { PaperStyle, PaperStyleOverrides } from '../lib/paper/paperStyle';
+import {
+  lightStrengthKey,
+  type PaperStyle,
+  type PaperStyleOverrides,
+} from '../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../lib/paper/paperStyleResolve';
 import { widestPenCssPx } from '../lib/paper/paperSvg';
 import type { PaperExportTarget } from '../paperExport/paperExportTarget';
@@ -23,8 +27,9 @@ function simulatorStyle(style: PaperStyle): PaperStyle {
 
 /** What of a style a simulation's scene is built with: the light, and the widest pen. */
 export function simulatorSceneStyleKey(style: PaperStyle): string {
-  const { enabled, azimuth, elevation } = simulatorStyle(style).light;
-  return `${enabled}|${azimuth}|${elevation}|${widestPenCssPx(simulatorStyle(style))}`;
+  const { light } = simulatorStyle(style);
+  const { enabled, azimuth, elevation } = light;
+  return `${enabled}|${azimuth}|${elevation}|${widestPenCssPx(simulatorStyle(style))}${lightStrengthKey(light)}`;
 }
 
 export interface SimulatorExportCapture {

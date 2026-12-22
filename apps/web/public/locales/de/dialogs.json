@@ -1009,6 +1009,9 @@
       "lightEnabled": "Gerichtetes Licht",
       "lightEnabledHint": "Schattiert gefaltetes Papier. Flache Figuren bleiben unbeleuchtet.",
       "lightHint": "Simulator, gefaltete Figuren",
+      "lightStrength": "Stärke",
+      "lightStrengthAmount": "{{percent}} %",
+      "lightStrengthHint": "Wie stark das Licht Flächen abdunkelt, die von ihm abgewandt sind. Niedriger bleibt jede Seite näher an ihrer eigenen Farbe.",
       "linesHint": "Simulationen, gefaltete Figuren, das Faltmuster in Referenzen",
       "linesTitle": "Linien",
       "link": {

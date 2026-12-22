@@ -6,6 +6,8 @@ import {
   PAGE_COLUMNS_RANGE,
   PAGE_MARGIN_MM_RANGE,
   PAGE_ROWS_RANGE,
+  PAPER_SIDE_MM_RANGE,
+  PAPER_SIZES,
   PATH_WIDTH_MM_RANGE,
   STEPS_PER_PAGE_RANGE,
   type DiagramFlowContinuation,
@@ -17,11 +19,13 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { hasTitleBlock } from '../../diagram/pages/pagePlan';
 import { layoutLabel, orientationLabel, paperSizeLabel } from '../../diagram/pages/pageSetupLabels';
+import { printPaper } from '../../diagram/pages/printPaper';
 import { useDiagramPageSetup } from '../../diagram/pages/useDiagramPageSetup';
 import { DiagramPagePacking } from '../diagram/DiagramPagePacking';
 import { DiagramPagePlacements } from '../diagram/DiagramPagePlacements';
 import { CurrentDiagramPageStepsRow } from '../diagram/DiagramPageStepsRow';
 import { DiagramPathColorRow } from '../diagram/DiagramPathColorRow';
+import { DiagramStepNumbersRow } from '../diagram/DiagramStepNumbersRow';
 import { DiagramStyleControl } from '../diagram/DiagramStyleControl';
 import { DiagramTitleBlockSection } from '../diagram/DiagramTitleBlockSection';
 import { DiagramTitleRow } from '../diagram/DiagramTitleRow';
@@ -30,14 +34,16 @@ import { NumberRow, SegmentedRow, SelectRow, ToggleRow } from '../ui/fieldRows';
 import { OptionCards } from '../ui/OptionCard';
 import styles from './DiagramPagePanel.module.css';
 
-const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', 'letter'];
+/** A custom side as typed: to a tenth of a millimetre, so US Letter's 215.9 survives Custom. */
+const tenthMm = (mm: number) => Math.round(mm * 10) / 10;
 
 /**
  * The Page pane, its settings grouped by what they cover
  * (`implementation-plans/page-pane-cleanup.md`): the diagram as a whole — its
  * title (`DiagramTitleRow`) and the style every step is drawn in, with how Han
  * characters are drawn while a text it sets is in the diagram — then the
- * paper, how steps are laid out on it (in the flow, how its pages are packed,
+ * paper, how steps are laid out on it and how their numbers print
+ * (`DiagramStepNumbersRow`; in the flow, how its pages are packed,
  * `DiagramPagePacking`, right under the counts), the steps placed by hand, the
  * flow's path, what the header and footer carry, and last the first page's
  * title block (`DiagramTitleBlockSection`), so turning it on or off moves
@@ -55,6 +61,8 @@ export function DiagramPagePanel() {
   const setup = useDiagramPageSetup();
   const { page, readOnly, setPage } = setup;
   const flow = page.layout === 'flow';
+  // A custom size's sides, as the page prints: across and down.
+  const paper = page.size === 'custom' ? printPaper(page) : null;
   return (
     <section className="panel-shell" aria-label={t('panels:diagram.pagePane.label', 'Page setup')}>
       <div className="panel-body">
@@ -87,8 +95,37 @@ export function DiagramPagePanel() {
             value={page.size}
             disabled={readOnly}
             options={PAPER_SIZES.map((size) => ({ id: size, label: paperSizeLabel(size, t) }))}
-            onChange={(size) => setPage({ size: size as DiagramPaperSize }, 'size')}
+            onChange={(size) => setup.setPaperSize(size as DiagramPaperSize)}
           />
+          {/* Under Size, so choosing Custom moves no row above them; a width past the height turns the page. */}
+          {paper && (
+            <>
+              <NumberRow
+                label={t('panels:diagram.pagePane.paperWidthMm', 'Width (mm)')}
+                value={paper.widthMm}
+                min={PAPER_SIDE_MM_RANGE.min}
+                max={PAPER_SIDE_MM_RANGE.max}
+                step={1}
+                bigStep={10}
+                minChars={5}
+                normalize={tenthMm}
+                disabled={readOnly}
+                onCommit={(mm) => setup.setPaperSide('width', mm)}
+              />
+              <NumberRow
+                label={t('panels:diagram.pagePane.paperHeightMm', 'Height (mm)')}
+                value={paper.heightMm}
+                min={PAPER_SIDE_MM_RANGE.min}
+                max={PAPER_SIDE_MM_RANGE.max}
+                step={1}
+                bigStep={10}
+                minChars={5}
+                normalize={tenthMm}
+                disabled={readOnly}
+                onCommit={(mm) => setup.setPaperSide('height', mm)}
+              />
+            </>
+          )}
           <SegmentedRow
             label={t('panels:diagram.pagePane.orientation', 'Orientation')}
             value={page.orientation}
@@ -99,9 +136,7 @@ export function DiagramPagePanel() {
               { id: 'portrait', label: orientationLabel('portrait', t) },
               { id: 'landscape', label: orientationLabel('landscape', t) },
             ]}
-            onChange={(orientation) =>
-              setPage({ orientation: orientation as DiagramPageOrientation }, 'orientation')
-            }
+            onChange={(orientation) => setup.setOrientation(orientation as DiagramPageOrientation)}
           />
           <NumberRow
             // The unit in the label, not after the field: the stepper with a
@@ -181,7 +216,7 @@ export function DiagramPagePanel() {
                 label={t('panels:diagram.pagePane.columns', 'Columns')}
                 value={page.columns}
                 min={PAGE_COLUMNS_RANGE.min}
-                max={PAGE_COLUMNS_RANGE.max}
+                max={setup.gridLimits.columns}
                 step={1}
                 disabled={readOnly}
                 onCommit={(columns) => setPage({ columns }, 'columns')}
@@ -190,13 +225,18 @@ export function DiagramPagePanel() {
                 label={t('panels:diagram.pagePane.rows', 'Rows')}
                 value={page.rows}
                 min={PAGE_ROWS_RANGE.min}
-                max={PAGE_ROWS_RANGE.max}
+                max={setup.gridLimits.rows}
                 step={1}
                 disabled={readOnly}
                 onCommit={(rows) => setPage({ rows }, 'rows')}
               />
             </>
           )}
+          <DiagramStepNumbersRow
+            page={page}
+            readOnly={readOnly}
+            setStepNumbers={setup.setStepNumbers}
+          />
           <SegmentedRow
             label={t('panels:diagram.pagePane.firstPageSide', 'First page')}
             value={page.firstPageSide}
@@ -221,14 +261,7 @@ export function DiagramPagePanel() {
             }
           />
         </CollapsibleSection>
-        {flow && (
-          <DiagramPagePacking
-            page={page}
-            readOnly={readOnly}
-            setPage={setPage}
-            setStepNumbers={setup.setStepNumbers}
-          />
-        )}
+        {flow && <DiagramPagePacking page={page} readOnly={readOnly} setPage={setPage} />}
         <DiagramPagePlacements />
         {flow && (
           <CollapsibleSection

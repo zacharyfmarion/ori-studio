@@ -295,6 +295,10 @@ pub struct SectionRow {
     /// only running along it: a layer a precrease through chosen layers can
     /// crease.
     pub crossed: bool,
+    /// ℓ crosses none of it but runs along a flat crease of it: a layer
+    /// creased along ℓ already, which a precrease through chosen layers can
+    /// crease again, turning it about that crease.
+    pub creased: bool,
 }
 
 /// How the rows are ordered.
@@ -494,6 +498,23 @@ fn section<L: Layers>(layers: &L, view: View, along: &Along) -> CrossSection {
 
     // Display layers, numbered as they first appear.
     let layer_of = flat_components(layers);
+    // The display layers with a flat crease along ℓ.
+    let creased_along: BTreeSet<usize> = layers
+        .creases()
+        .iter()
+        .enumerate()
+        .filter(|(_, crease)| {
+            matches!(crease.kind, CreaseKind::Flat(_))
+                && crease
+                    .vertices
+                    .iter()
+                    .all(|v| along.classified.classes[v.index()] == 0)
+        })
+        .filter_map(|(k, _)| match layers.crease_faces(k) {
+            &[f, g] if layers.contains(f) && layers.contains(g) => Some(layer_of[f]),
+            _ => None,
+        })
+        .collect();
     let mut row_of_layer: BTreeMap<usize, usize> = BTreeMap::new();
     let mut drafts: Vec<Draft> = Vec::new();
     let mut stacks: Vec<Vec<usize>> = Vec::with_capacity(stretches.len());
@@ -582,6 +603,7 @@ fn section<L: Layers>(layers: &L, view: View, along: &Along) -> CrossSection {
                 &along.classified.axis,
             ),
             crossed: d.crossed,
+            creased: !d.crossed && creased_along.contains(&layer_of[d.first]),
         })
         .collect();
     CrossSection {

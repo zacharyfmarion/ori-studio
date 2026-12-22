@@ -412,10 +412,16 @@ describe('the pane’s strokes, through Edit’s renderer path', () => {
       frame
     );
     expect(edit).toBeCloseTo(CP_CREASE_WIDTH_FACTOR * 1.5 * ratio * widthBoost, 9);
-    // Fold's pane: the same width on its crease channel, every crease of the pattern at 1×...
+    // Fold's pane: the same width on its crease channel, every crease of the pattern at 1×
+    // but the aux lines, which paint first at Edit's aux width (3/4 of 1.5, to a quarter)...
     const fold = foldPaneStrokeWidthPx(strokes, frame);
     expect(fold).toBe(edit);
-    expect([...strokes.creases.widthMul]).toEqual(Array(strokes.creases.count).fill(1));
+    const aux = lines!.creases.filter((line) => line.color === 'Cyan3').length;
+    expect(aux).toBeGreaterThan(0);
+    expect([...strokes.creases.widthMul]).toEqual([
+      ...Array(aux).fill(Math.fround(1.25 / 1.5)),
+      ...Array(strokes.creases.count - aux).fill(1),
+    ]);
     // ...and the step's own valley, on the preview channel, at twice Edit's.
     expect(fold * strokes.instruction!.widthMul[0]!).toBe(2 * edit);
   });

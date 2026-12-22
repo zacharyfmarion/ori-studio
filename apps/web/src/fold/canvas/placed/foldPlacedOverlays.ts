@@ -134,6 +134,18 @@ export function foldPlacedMovingClip(
   return [normal[0] * k, normal[1] * k, normal[2] * k, offset * k];
 }
 
+/**
+ * Paper picked among region by region, as a flat pane lights its regions
+ * (`FoldOverlayRegions`): the region picked and the one under the pointer,
+ * each whole, by the engine's face ids, in `ink` (the accent when absent).
+ * Collapse's paper held still, while the Hold still pin picks it.
+ */
+export interface FoldPlacedRegionTint {
+  picked: readonly number[];
+  hovered: readonly number[];
+  ink?: Rgba;
+}
+
 /** What the tool lights on a 3D state, faces by the engine's ids (`FoldAnalysis.moving`, a tuck's targets). */
 export interface FoldPlacedToolTint {
   /** Material faces of a two-layer squash under the pointer. */
@@ -147,15 +159,19 @@ export interface FoldPlacedToolTint {
   } | null;
   /** The layers a tuck may go against, and the ones taken. */
   targets: { listed: readonly number[]; taken: readonly number[] } | null;
+  /** Paper picked among by region. */
+  regions?: FoldPlacedRegionTint | null;
 }
 
 /**
  * The tool's tint on a 3D state as fills on the mesh (see the module notes),
  * bottom to top as the flat painter lays them (`foldTargetsTint`, then
- * `foldMovingTint`): the targets whole, faintly and the taken brighter; what
- * moves, on its plane cut to the moving side and carried off it whole; the
- * flap under the pointer brighter over it. In `accent`, at the flat tints'
- * strengths. Empty for nothing lit.
+ * `foldMovingTint`, then the regions a click picks among): the targets whole,
+ * faintly and the taken brighter; what moves, on its plane cut to the moving
+ * side and carried off it whole; the flap under the pointer brighter over
+ * it; the region picked, and the one under the pointer fainter. In `accent`
+ * (the regions in their own ink), at the flat tints' strengths. Empty for
+ * nothing lit.
  */
 export function foldPlacedToolFills(
   scene: FoldPlacedScene,
@@ -169,11 +185,20 @@ export function foldPlacedToolFills(
       const face = faceOf.get(id);
       return face === undefined ? [] : [face];
     });
-  const color: [number, number, number] = [accent[0], accent[1], accent[2]];
   const fills: SpatialFaceFill[] = [];
-  const add = (faces: readonly number[], strength: number, clip?: SpatialFaceClip) => {
+  const add = (
+    faces: readonly number[],
+    strength: number,
+    clip?: SpatialFaceClip,
+    ink: Rgba = accent
+  ) => {
     if (faces.length > 0)
-      fills.push({ faces, color, mix: accent[3] * strength, ...(clip ? { clip } : {}) });
+      fills.push({
+        faces,
+        color: [ink[0], ink[1], ink[2]],
+        mix: ink[3] * strength,
+        ...(clip ? { clip } : {}),
+      });
   };
   if (tint.targets) {
     add(drawn(tint.targets.listed), TINT.faint);
@@ -195,6 +220,11 @@ export function foldPlacedToolFills(
     };
     lay(drawn(moving.faces), TINT.moving);
     lay(drawn(moving.hovered), TINT.emphasis);
+  }
+  const regions = tint.regions;
+  if (regions) {
+    add(drawn(regions.picked), TINT.picked, undefined, regions.ink);
+    add(drawn(regions.hovered), TINT.hover, undefined, regions.ink);
   }
   return fills;
 }

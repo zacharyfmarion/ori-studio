@@ -141,6 +141,8 @@ export type DiagramShortcutId =
   | 'diagram.openStep'
   | 'diagram.moveStepEarlier'
   | 'diagram.moveStepLater'
+  | 'diagram.extendSelectionEarlier'
+  | 'diagram.extendSelectionLater'
   | DiagramAnnotateShortcutId
   | DiagramPathShortcutId
   | DiagramPlacementShortcutId;
@@ -159,6 +161,7 @@ export type DiagramAnnotateShortcutId =
   | 'diagram.toolPushArrow'
   | 'diagram.toolWhiteArrow'
   | 'diagram.toolSolidArrow'
+  | 'diagram.toolRepeatArrow'
   | 'diagram.toolLine'
   | 'diagram.toolValleyLine'
   | 'diagram.toolMountainLine'
@@ -177,6 +180,7 @@ export type DiagramAnnotateShortcutId =
   | 'diagram.toolEnlargeFrame'
   | 'diagram.toolOval'
   | 'diagram.toolRectangle'
+  | 'diagram.toolShade'
   | 'diagram.toolXRay'
   | 'diagram.flipArc';
 
@@ -756,6 +760,17 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
     { alt: true, key: 'arrowright' },
     { alt: true, key: 'arrowdown' },
   ]),
+  // Shift+arrows grow or shrink the selection by one entry, as Finder's do
+  // (`diagram-batch-step-actions.md`, D1). `diagram-place` and `diagram-path`,
+  // ahead of this scope, take them only while they nudge a part or a node.
+  diagramShortcut('diagram.extendSelectionEarlier', 'Extend Selection Earlier', [
+    { shift: true, key: 'arrowleft' },
+    { shift: true, key: 'arrowup' },
+  ]),
+  diagramShortcut('diagram.extendSelectionLater', 'Extend Selection Later', [
+    { shift: true, key: 'arrowright' },
+    { shift: true, key: 'arrowdown' },
+  ]),
   // Annotate's tools (D8). Letters a crease-pattern tool also has: the
   // diagram scope is pushed only in the Diagram, never with `crease-pattern`,
   // and its executor declines outside Annotate. A for Edit Path, as Affinity's
@@ -771,6 +786,9 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   diagramShortcut('diagram.toolWhiteArrow', 'White Arrow', { key: 'w' }),
   // S for the solid arrow (15d): plain S is free; Shift+S is the canvas's own.
   diagramShortcut('diagram.toolSolidArrow', 'Solid Arrow', { key: 's' }),
+  // Shift+R for repeat, the Fold workspace's Repeat key: the two scopes are
+  // never live together, and plain R is the Rectangle's.
+  diagramShortcut('diagram.toolRepeatArrow', 'Repeat Arrow', { shift: true, key: 'r' }),
   diagramShortcut('diagram.toolValleyLine', 'Valley Line', { shift: true, key: 'v' }),
   diagramShortcut('diagram.toolMountainLine', 'Mountain Line', { shift: true, key: 'm' }),
   diagramShortcut('diagram.toolHiddenLine', 'Hidden Line', { key: 'h' }),
@@ -809,6 +827,9 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   // pass before merge.
   diagramShortcut('diagram.toolOval', 'Oval', { shift: true, key: 'o' }),
   diagramShortcut('diagram.toolRectangle', 'Rectangle', { key: 'r' }),
+  // G for the grey a shade lays: free in this scope, where G is otherwise
+  // only the Fold workspace's Squash, never live with it.
+  diagramShortcut('diagram.toolShade', 'Shade', { key: 'g' }),
   // X for the x-ray (Revision 3, R3-25 A): free in this scope, where X is
   // otherwise only ⌘X. Zach plans a shortcut pass before merge.
   diagramShortcut('diagram.toolXRay', 'X-Ray', { key: 'x' }),

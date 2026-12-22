@@ -3,6 +3,7 @@ import {
   cpPatternStrokes,
   type CpPatternStrokes,
 } from '../../cp-workspace/adapters/cpPatternStrokes';
+import { useCpAuxLineView } from '../../cp-workspace/auxLines/useCpAuxLineView';
 import { cpCreaseStrokeWidthPx } from '../../cp-workspace/cpSizingScales';
 import { useFoldAngleDisplay } from '../../cp-workspace/foldAngle/useFoldAngleDisplay';
 import { DEFAULT_ORISTUDIO_CP_LINE_STYLE } from '../../lib/creasePatternViewport';
@@ -84,6 +85,7 @@ export function useFoldCreasePatternStrokes(
   );
   const lineWidth = useWorkspaceStore((state) => state.oristudioCpViewport.lineWidth ?? 1);
   const foldAngleDisplay = useFoldAngleDisplay();
+  const auxWidthMul = useCpAuxLineView(lineWidth).widthMul;
   return useMemo(() => {
     if (!element || !lines) return null;
     // A crease left open — the step's precrease or mark, or one Collapse sets
@@ -98,10 +100,10 @@ export function useFoldCreasePatternStrokes(
     return cpPatternStrokes(
       lines.creases,
       element,
-      { lineStyle, lineWidth, foldAngleDisplay },
+      { lineStyle, lineWidth, foldAngleDisplay, auxWidthMul },
       { groups, widthMul: FOLD_INSTRUCTION_WIDTH_MUL }
     );
     // The theme is read off the element: its key is what says it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, element, themeKey, lineStyle, lineWidth, foldAngleDisplay]);
+  }, [lines, element, themeKey, lineStyle, lineWidth, foldAngleDisplay, auxWidthMul]);
 }

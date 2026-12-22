@@ -5,12 +5,12 @@ import { useDiagramStepLayerOrder } from '../../diagram/capture/useDiagramStepLa
 import { useDiagramStepLink } from '../../diagram/capture/useStepLink';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
 import {
+  moveDiagramStepToNumber,
   useDiagramPoseActions,
   useDiagramStepActions,
   useDiagramTurn,
 } from '../../diagram/useDiagramActions';
 import {
-  indexForStepNumber,
   isLockedStep,
   stepAsset,
   stepById,
@@ -20,6 +20,7 @@ import {
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { isDiagramAnnotating } from '../../store/workspaceStore/diagramState';
+import { DiagramBatchStepPane } from '../diagram/DiagramBatchStepPane';
 import { DiagramPatternPicker } from '../diagram/DiagramPatternPicker';
 import { DiagramStepAnnotations } from '../diagram/DiagramStepAnnotations';
 import { DiagramStepEnlarged } from '../diagram/DiagramStepEnlarged';
@@ -37,15 +38,35 @@ import styles from './DiagramStepPanel.module.css';
 const NO_NOTICES: readonly SanitizeNotice[] = [];
 
 /**
- * The Step pane: the selected step's position, verbs and instruction.
+ * The Step pane: what is selected, and what can be done to it.
  *
- * A composition site (AGENTS.md › Panel components): the verbs come from the
- * action catalog through `useDiagramStepActions`, and the rows are the shared
- * field rows. A linked step's Show as leads, the choice everything under it is
- * about (D19) — with, for a crease pattern, its paper's colour, front or
- * back. In Annotate, Annotate's own section leads (D13): the Snap switch,
- * and a notice when the picture changed under the marks — the list and the
- * selected one's controls are the Layers pane's (`DiagramLayersPanel`);
+ * A composition site (AGENTS.md › Panel components) that only chooses: with
+ * several steps and turns selected, the batch pane (`DiagramBatchStepPane`),
+ * whose verbs act on them all; else the one step or turn selected, or a word
+ * on what to select.
+ */
+export function DiagramStepPanel() {
+  const several = useWorkspaceStore((state) => state.diagramSelectedStepIds.length > 1);
+  return several ? (
+    <section className="panel-shell">
+      <DiagramBatchStepPane />
+    </section>
+  ) : (
+    <DiagramEntryPane />
+  );
+}
+
+/**
+ * The Step pane for one entry: the selected step's position, verbs and
+ * instruction, or the selected turn's pane.
+ *
+ * The verbs come from the action catalog through `useDiagramStepActions`, and
+ * the rows are the shared field rows. A linked step's Show as leads, the
+ * choice everything under it is about (D19) — with, for a crease pattern, its
+ * paper's colour, front or back. In Annotate, Annotate's own section leads
+ * (D13): the Snap switch, and a notice when the picture changed under the
+ * marks — the list and the selected one's controls are the Layers pane's
+ * (`DiagramLayersPanel`);
  * elsewhere the Annotations section between the picture and the instruction
  * counts them and leads in. Enlarged follows Show as: in Annotate, where an
  * area is drawn and a frame moved, the section that turns it on and sets it
@@ -56,7 +77,7 @@ const NO_NOTICES: readonly SanitizeNotice[] = [];
  * Where a step sits on the page is the Pages view's Layers pane's
  * (`DiagramPageLayers`), with the page it is on.
  */
-export function DiagramStepPanel() {
+function DiagramEntryPane() {
   const { t } = useTranslation();
   const stepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
   const step = useWorkspaceStore((state) =>
@@ -70,7 +91,6 @@ export function DiagramStepPanel() {
   const entryCount = useWorkspaceStore((state) => state.diagram?.steps.length ?? 0);
   const turn = useDiagramTurn(stepId);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const moveStep = useWorkspaceStore((state) => state.moveDiagramStep);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
   const asset = useWorkspaceStore((state) =>
     state.diagram && step ? stepAsset(state.diagram, step) : null
@@ -133,10 +153,7 @@ export function DiagramStepPanel() {
         count={count}
         readOnly={readOnly}
         actions={actions}
-        onMoveTo={(position) => {
-          const diagram = useWorkspaceStore.getState().diagram;
-          if (diagram) moveStep(step.id, indexForStepNumber(diagram, step.id, position));
-        }}
+        onMoveTo={(position) => moveDiagramStepToNumber(step.id, position)}
         onStep={(direction) => {
           // The step before or after, turns passed over.
           const diagram = useWorkspaceStore.getState().diagram;

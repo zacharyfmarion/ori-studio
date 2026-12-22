@@ -71,8 +71,16 @@ import {
   ZOOM_FRAME_ID,
 } from '../zoom/zoomModel';
 import { registerDiagramGestureCancel, registerDiagramViewCamera } from '../useDiagramShortcuts';
-import { EDIT_PATH, drawingKind, drawingLook, isPickTool, type DrawingLook } from './annotateTools';
 import {
+  EDIT_PATH,
+  LINE_TOOL,
+  drawingKind,
+  drawingLook,
+  isPickTool,
+  type DrawingLook,
+} from './annotateTools';
+import {
+  placeOnGuide,
   placePoint,
   snapOutcome,
   snapsAnchor,
@@ -118,6 +126,7 @@ import {
   isPointKind,
   moveAnnotation,
   moveAnnotationEnd,
+  moveShadeCorner,
   moveLabelWords,
   placedByClick,
   rightAngleAt,
@@ -146,6 +155,9 @@ import type { SnapTarget } from './pictureSnap';
 import { useAnnotateSnap } from './useAnnotateSnap';
 import { useAnnotateToolInHand } from './useAnnotateToolInHand';
 import { usePickTool } from './usePickTool';
+import type { AxiomLineMode } from './axiomLine';
+import { lineModeName } from './lineMode';
+import type { DrawnGuide } from './pictureGeometry';
 import {
   clickedOpening,
   draggedOpening,
@@ -260,6 +272,8 @@ type Gesture =
       opens?: PicturePoint | null;
       /** Where the pointer pressed, unsnapped: the line equal divisions clicked there divide (Revision 2). */
       pressed: PicturePoint;
+      /** A line put down along the line an axiom's picks located: its ends land on it. */
+      guide?: GuidedDraw;
     })
   /** `px` is one screen px in picture units as the press was made: what a transform box's handles were drawn at (Revision 3). */
   | (Press & {
@@ -281,6 +295,20 @@ type Gesture =
       /** Shift and Alt as the preview last drew them: the drop lands where it was shown. */
       modifiers: PathModifiers;
     });
+
+/**
+ * A line drawn along a guide (implementation-plans/annotate-axiom-line-mode.md):
+ * the guide, as the picture draws it, and the axiom that located it; whether
+ * the gesture's start is the first end a click put down before it, rather than
+ * where this press landed; and where this press landed on the guide, which a
+ * click puts the other end on.
+ */
+interface GuidedDraw {
+  along: DrawnGuide;
+  mode: AxiomLineMode;
+  armed: boolean;
+  landed: PlacedPoint;
+}
 
 /**
  * The last press, for counting a double-click: when and where, how many
@@ -509,11 +537,16 @@ export function useAnnotateCanvas({
   const lineType = useSettingsStore((state) => state.diagramAnnotateLineType);
   // The colour it draws a solid line in (17a).
   const lineColor = useSettingsStore((state) => state.diagramAnnotateLineColor);
+  const shadeColor = useSettingsStore((state) => state.diagramAnnotateShadeColor);
   // The style the Label tool sets its text in (17b).
   const textStyle = useSettingsStore((state) => state.diagramAnnotateTextStyle);
   const circleMode = useSettingsStore((state) => state.diagramAnnotateCircleMode);
+  // How the Line tool locates its line: drawn freely, or along the line an axiom's picks locate.
+  const lineMode = useSettingsStore((state) => state.diagramAnnotateLineMode);
   // The fill the Star tool lays (Revision 3, R3-4 C).
   const starFill = useSettingsStore((state) => state.diagramAnnotateStarFill);
+  // The shape the Push Arrow tool draws in.
+  const pushShape = useSettingsStore((state) => state.diagramAnnotatePushShape);
   const selectedId = useWorkspaceStore((state) => state.diagramSelectedAnnotationId);
   const selectedNode = useWorkspaceStore(selectedDiagramPathNode);
   // The picture, from what it is made of: a text or an annotation edit keeps
@@ -719,14 +752,19 @@ export function useAnnotateCanvas({
     };
   }, [coarse, layout, screenPerUnit, style]);
 
-  /** The Angle Bisector's and the equal-angle mark's picks (15b), while one of them is in hand. */
+  /**
+   * The Angle Bisector's and the equal-angle mark's picks (15b), and the Shade's corners, while one of them is in hand,
+   * and the Line tool's while it locates its line by an axiom.
+   */
   const picker = usePickTool({
     step,
     assets,
     style,
     tool,
+    lineMode,
     lineType,
     lineColor,
+    shadeColor,
     readOnly,
     snapContext,
     showSnap,
@@ -952,6 +990,8 @@ export function useAnnotateCanvas({
       const loose = { at, target: null };
       switch (current.mode) {
         case 'draw':
+          // A line along a guide: its end on the guide, snapped to what lies on it.
+          if (current.guide) return placeOnGuide(snapContext(), current.guide.along, at, { free });
           if (current.kind === 'circle') return loose;
           // A right angle's drag says which way it opens from its corner: a point along that way.
           if (isCornerKind(current.kind)) {
@@ -992,6 +1032,8 @@ export function useAnnotateCanvas({
               : undefined;
           if (
             grip.part === 'corner' ||
+            // A shade's corner lands where it snaps, as it was laid.
+            grip.part === 'point' ||
             anchor ||
             ((grip.part === 'from' || grip.part === 'to') && snapsEnd(original.kind, grip.part))
           ) {
@@ -1121,11 +1163,13 @@ export function useAnnotateCanvas({
         event.preventDefault();
         return;
       }
-      if (isPickTool(tool)) {
-        // A pick, on the press: the Angle Bisector's, or the equal-angle mark's (15b).
-        if (picker.press(at, isPrimaryModifier(event))) event.preventDefault();
+      // A pick, on the press: the Angle Bisector's, the equal-angle mark's (15b) or a shade's corner, whose double press
+      // closes it — or, with the Line tool locating its line by an axiom, the axiom's points and lines.
+      if (picker.press(at, isPrimaryModifier(event), count.count)) {
+        event.preventDefault();
         return;
       }
+      if (isPickTool(tool)) return;
       const kind = drawingKind(tool, lineType);
       // The selected mark's box, a handle pressed with that mark's own tool in hand: the handle's (18d).
       const handle = handlesInHand(kind) && !readOnly ? handleGripAt(at) : null;
@@ -1143,32 +1187,51 @@ export function useAnnotateCanvas({
         // the rail holds its tool: Select is in hand there, `useAnnotateToolInHand`.)
         if (readOnly || (kind === 'zoom' && step.zoom)) return;
         const free = isPrimaryModifier(event);
+        // Along the line an axiom's picks located: from the first end a click put down, else where the press lands on it.
+        const standing = picker.standing();
+        const guide: GuidedDraw | null = standing && {
+          along: standing.guide,
+          mode: standing.mode,
+          armed: standing.end !== null,
+          landed: placeOnGuide(snapContext(), standing.guide, at, { free }),
+        };
         // A right angle's corner, and the way a click opens it when the press is in a right angle.
-        const start = isCornerKind(kind)
-          ? placeRightAngle(snapContext(), at, { free })
-          : {
-              ...(snapsEnd(kind, 'from')
-                ? placePoint(snapContext(), at, { free })
-                : { at, target: null }),
-              opens: null,
-            };
+        const start = guide
+          ? { ...(standing?.end ?? guide.landed), opens: null }
+          : isCornerKind(kind)
+            ? placeRightAngle(snapContext(), at, { free })
+            : {
+                ...(snapsEnd(kind, 'from')
+                  ? placePoint(snapContext(), at, { free })
+                  : { at, target: null }),
+                opens: null,
+              };
         gesture.current = {
           mode: 'draw',
           kind,
           look: {
-            ...drawingLook(tool, { type: lineType, color: lineColor }, textStyle, starFill),
+            ...drawingLook(
+              tool,
+              { type: lineType, color: lineColor },
+              textStyle,
+              starFill,
+              pushShape
+            ),
             circleMode,
           },
           start: start.at,
           startTarget: start.target,
-          free,
+          free: standing?.end ? standing.end.free : free,
           opens: start.opens,
           pressed: at,
+          ...(guide ? { guide } : {}),
           ...press,
         };
         showLineHover(null);
+        // The line from the first end follows the drag now, not the pointer's hover.
+        if (guide) picker.hover(null, false);
         // Where the press landed, at once: a finger sees it before its slop — and a right angle, the mark a click puts down.
-        showSnap([start.target]);
+        showSnap(guide?.armed ? [start.target, guide.landed.target] : [start.target]);
         showRightAngle(
           isCornerKind(kind) && layout ? clickPreview(start, layout.pictureFrame, free) : null
         );
@@ -1241,6 +1304,7 @@ export function useAnnotateCanvas({
       lineColor,
       textStyle,
       starFill,
+      pushShape,
       circleMode,
       picker,
       viewed,
@@ -1352,6 +1416,9 @@ export function useAnnotateCanvas({
           shift: keys.shift,
           alt: keys.alt,
         });
+      case 'point':
+        // A shade's corner, where it landed: its other corners stay.
+        return moveShadeCorner(annotation, grip.point, at);
     }
   };
 
@@ -1371,7 +1438,7 @@ export function useAnnotateCanvas({
         showSnap([]);
         return;
       }
-      if (isPickTool(tool)) {
+      if (picker.active) {
         const over =
           !readOnly &&
           !spacePressed &&
@@ -1803,24 +1870,29 @@ export function useAnnotateCanvas({
       }
       if (current.mode === 'draw') {
         const point = isPointKind(current.kind) && current.kind !== 'circle';
+        const { guide } = current;
         // A line or an arrow is drawn by a drag; a sign or a label is put down
         // by a click; a right angle or a callout by either, a click putting a
-        // callout's box beside its point.
-        if (!placedByClick(current.kind) && !current.moved) return;
+        // callout's box beside its point. A line along a guide by either too: a
+        // click puts its first end down, and the next its other.
+        if (!placedByClick(current.kind) && !current.moved && !guide) return;
         // A click puts a point where its press showed it: a hand or a finger
         // drifting within its slop before it lifts has not moved it. A
         // callout clicked ends where it began, so its box goes beside its
         // point, however far the press snapped from the pointer; a right
-        // angle clicked opens the way its press found.
+        // angle clicked opens the way its press found. A click along a guide
+        // puts the other end where it landed on the guide.
         const { at, target } =
-          !current.moved && !isCornerKind(current.kind)
-            ? { at: current.start, target: current.startTarget }
-            : placeInHand(
-                current,
-                toPicture(event.clientX, event.clientY) ?? current.start,
-                free,
-                event.shiftKey
-              );
+          !current.moved && guide
+            ? guide.landed
+            : !current.moved && !isCornerKind(current.kind)
+              ? { at: current.start, target: current.startTarget }
+              : placeInHand(
+                  current,
+                  toPicture(event.clientX, event.clientY) ?? current.start,
+                  free,
+                  event.shiftKey
+                );
         const annotation = laid(
           current.kind,
           current.look,
@@ -1831,7 +1903,13 @@ export function useAnnotateCanvas({
           undefined,
           calloutText
         );
-        if (isDegenerate(annotation, MIN_ANNOTATION_LENGTH)) return;
+        if (isDegenerate(annotation, MIN_ANNOTATION_LENGTH)) {
+          // Along a guide, a click is an end: the first put down, or — on the first again — let go.
+          if (guide?.armed) picker.unpick();
+          else if (guide)
+            picker.arm({ at: current.start, target: current.startTarget, free: current.free });
+          return;
+        }
         const area = annotation.kind === 'zoom';
         const xray = annotation.kind === 'x-ray';
         const added = store.editDiagramAnnotations(
@@ -1841,6 +1919,8 @@ export function useAnnotateCanvas({
           { select: annotation.id, loadId }
         );
         if (!added) return;
+        // A line along a guide is drawn: the axiom's picks start again.
+        if (guide) picker.reset();
         // The step is an enlarge source now, or x-rayed: an older flat capture gets its faces, in the same undo step
         // (Revision 2; Revision 3, R3-18a A).
         if (area || xray) void store.giveDiagramStepPaperFaces(step.id);
@@ -1861,6 +1941,8 @@ export function useAnnotateCanvas({
           ...(hidesLinesUnder(annotation)
             ? { covers: markLineCover(annotation, step, assets, style) }
             : {}),
+          // How a line drawn with the Line tool was located: freely, or along an axiom's guide.
+          ...(tool === LINE_TOOL ? { lineMode: lineModeName(guide ? guide.mode : 'free') } : {}),
         };
         if (Object.keys(detail).length > 0) trackDiagramAnnotationAdded(eventKind, how, detail);
         else trackDiagramAnnotationAdded(eventKind, how);
@@ -1936,6 +2018,8 @@ export function useAnnotateCanvas({
       calloutText,
       camera,
       layDivisions,
+      picker,
+      tool,
     ]
   );
 
@@ -2040,7 +2124,7 @@ function laid(
   newId?: DiagramIdFactory,
   calloutText?: string
 ): KnownDiagramAnnotation {
-  const { shape, color, text, circleMode, ...arrowLook } = look;
+  const { shape, color, text, circleMode, pushShape, ...arrowLook } = look;
   if (kind === 'zoom' && shape === 'rounded') {
     return zoomAreaFromCorners(start, end, { square: keys.shift, fromMiddle: keys.alt }, newId);
   }
@@ -2050,7 +2134,7 @@ function laid(
   // A solid line in the colour chosen beside the tool hint’s Line Type (17a).
   const made = withColor(
     withWhiteArrowLook(
-      createAnnotation(kind, start, end, frame, newId, calloutText, circleMode),
+      createAnnotation(kind, start, end, frame, newId, calloutText, circleMode, pushShape),
       arrowLook
     ),
     color ?? null

@@ -10,13 +10,14 @@
  * Pure: no DOM, no store, no React.
  */
 import type { CircleDrawingMode } from './circleDrawing';
+import { pushLookFor, type DiagramPushShape } from './pushShape';
 import { flattenPath, type Cubic } from '../../lib/cubicBezier';
 import { snapAngle, TRANSFORM_ROTATION_SNAP_RADIANS } from '../../lib/transformBox';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import { xmlText } from '../../lib/xmlEscape';
 import { needsNoGlyph, scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { isAnnotationColor } from './annotationColors';
-import { ANNOTATION_INK_MM, ptInPictureUnits } from './canvasInk';
+import { ANNOTATION_INK_MM, INK_UNITS, ptInPictureUnits } from './canvasInk';
 import {
   isTextSizePt,
   PLAIN_TEXT_STYLE,
@@ -28,10 +29,16 @@ import {
 import { cjkRunAdvance, labelAdvance } from './labelAdvances';
 import {
   DIAGRAM_DIVISIONS_INK,
+  DIAGRAM_FISHTAIL_PUSH_INK,
+  DIAGRAM_SINK_ARROW_INK,
   type DiagramWhiteArrowFill,
   type DiagramWhiteArrowWidth,
 } from '../../lib/stepDiagram/diagramInk';
-import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  PUSH_ARROW_LOOKS,
+  type PushArrowLook,
+  type WhiteArrowTail,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { withTurnDirection } from '../../lib/steps/turn';
 import {
   randomDiagramId,
@@ -95,7 +102,10 @@ export interface PictureFrame {
  *   peels its `depth`, and the point on the paper whose nearest face each
  *   step takes first its `anchor` (R3-34 A, R3-35 A) — dragged between its
  *   bounding corners, or put down a standard size with a click
- *   (Revision 3, R3-14 A).
+ *   (Revision 3, R3-14 A);
+ * - `polygon`: a shade, a tone over the area its `points` close, put down a
+ *   press at each corner (`usePickTool`), `from` its first corner and `to`
+ *   `from` again.
  */
 type AnnotationShape =
   | 'arc'
@@ -111,7 +121,8 @@ type AnnotationShape =
   | 'zoom'
   | 'sight'
   | 'area'
-  | 'x-ray';
+  | 'x-ray'
+  | 'polygon';
 
 const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>> = {
   'valley-arrow': 'arc',
@@ -120,6 +131,7 @@ const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>
   'pleat-arrow': 'straight',
   'push-arrow': 'straight',
   'white-arrow': 'path',
+  'repeat-arrow': 'straight',
   'turn-over': 'point',
   rotate: 'point',
   'valley-line': 'line',
@@ -139,6 +151,7 @@ const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>
   eye: 'sight',
   oval: 'area',
   rectangle: 'area',
+  shade: 'polygon',
   'x-ray': 'x-ray',
 };
 
@@ -215,6 +228,29 @@ export function pleatKinks(value: number): DiagramPleatKinks {
 }
 
 /**
+ * How many times a repeat arrow can say its step is repeated, a stroke across
+ * its stem for each: Lang's Figure 22 draws up to ten, past the four or five
+ * the symbol reads well at.
+ */
+export const REPEAT_COUNT = { min: 1, max: 10 } as const;
+
+/** A count a repeat arrow can have: `value` whole, and within its range; one for none. */
+export function repeatCount(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return REPEAT_COUNT.min;
+  return Math.min(REPEAT_COUNT.max, Math.max(REPEAT_COUNT.min, Math.round(value)));
+}
+
+/** A repeat arrow saying its step is repeated `repeats` times, held to its range: written only past once, as one is unsaid. */
+export function withRepeats(
+  annotation: KnownDiagramAnnotation,
+  repeats: number
+): KnownDiagramAnnotation {
+  const { repeats: _was, ...rest } = annotation;
+  const count = repeatCount(repeats);
+  return count > REPEAT_COUNT.min ? { ...rest, repeats: count } : rest;
+}
+
+/**
  * A mark with a side, on the side `mirrored` says — a pleat arrow's Zs
  * stepping, equal divisions' line lying, to the left of the way it runs —
  * `mirrored` written only when true.
@@ -240,8 +276,8 @@ export const MAX_BEHIND_LAYERS = 9;
  * pleat arrow's tail and tip, a valley, mountain or solid line's two ends
  * (a solid line's dotted in its own pen and colour, 17a), and a circle's
  * centre. None for a hidden line, dotted already, nor in v1 for a
- * push, white or solid arrow, a sign, a label, a callout, or a mark in a
- * corner or an angle. A switch, so a new kind has to say.
+ * push, white, solid or repeat arrow, a sign, a label, a callout, or a mark
+ * in a corner or an angle. A switch, so a new kind has to say.
  */
 export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to')[] {
   switch (kind) {
@@ -256,6 +292,7 @@ export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to'
     case 'circle':
       return ['from'];
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -271,6 +308,7 @@ export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to'
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
     case 'star':
     case 'eye':
       return [];
@@ -600,11 +638,13 @@ export function withinReach(
  * a label at one point, a label's or a callout's text clean for XML and no
  * longer than a label may be, an arrow's bulge within a half circle, a
  * shaped arrow's path as the reader takes it ({@link cleanPath}), a constant
- * head only on an arrow that has one ({@link carriesConstantHead}). The same
- * object when it already is.
+ * head only on an arrow that has one ({@link carriesConstantHead}), a look
+ * only on a push arrow. The same object when it already is.
  */
 export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
-  return cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation)))));
+  return cleanPushLook(
+    cleanConstantHead(cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation)))))
+  );
 }
 
 /**
@@ -683,6 +723,7 @@ function cleanShape(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation 
   if (annotation.kind === 'star' || annotation.kind === 'eye') return cleanGlyph(annotation);
   if (isAreaKind(annotation.kind)) return cleanArea(annotation);
   if (annotation.kind === 'x-ray') return cleanXRay(annotation);
+  if (annotation.kind === 'shade') return cleanShade(annotation);
   const from = withinReach(annotation.from);
   const to = isPointKind(annotation.kind) ? from : withinReach(annotation.to);
   const text = annotation.text === undefined ? undefined : cleanLabelText(annotation.text);
@@ -1178,7 +1219,8 @@ export function returnFrom(back: DiagramPathNode[], tip: PicturePoint): DiagramP
 
 /**
  * Whether an arrow of `kind` may be shaped by hand (decision 1): the fold
- * arrows and the white arrow; a push, a pleat arrow and a line stay straight.
+ * arrows and the white arrow; a push, a pleat or repeat arrow and a line stay
+ * straight.
  * A switch, so a new kind has to say.
  */
 export function canBeShaped(kind: DiagramAnnotationKind): boolean {
@@ -1190,6 +1232,7 @@ export function canBeShaped(kind: DiagramAnnotationKind): boolean {
       return true;
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'turn-over':
     case 'rotate':
     case 'valley-line':
@@ -1210,6 +1253,7 @@ export function canBeShaped(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -1248,6 +1292,7 @@ export function carriesText(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1267,13 +1312,15 @@ export function carriesText(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
 
 /**
  * Whether an annotation of `kind` has a colour of its own (RM3): a solid line
- * (17a) and a label (17b). Every other mark is drawn in the style's inks, as
+ * (17a), a label (17b) and a shade, whose unsaid colour is Auto rather than
+ * the arrows' ink (`shadePaint`). Every other mark is drawn in the style's inks, as
  * Annotate's decision 7 has it — a callout too, whose words, box and line
  * would each need one. A switch, so a new kind has to say.
  */
@@ -1281,12 +1328,14 @@ export function carriesColor(kind: DiagramAnnotationKind): boolean {
   switch (kind) {
     case 'solid-line':
     case 'label':
+    case 'shade':
       return true;
     case 'valley-arrow':
     case 'mountain-arrow':
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1315,8 +1364,9 @@ export function carriesColor(kind: DiagramAnnotationKind): boolean {
  * is (`constantHead`): the arrows whose head is capped at a share of their
  * own length — the fold arrows and the pleat arrow, a stroke ending in a
  * filled or a mountain head. A push or a white arrow is an outline whose
- * head is part of its shape, drawn the same shape smaller when short, and a
- * sign has no head. A switch, so a new kind has to say.
+ * head is part of its shape, drawn the same shape smaller when short, as a
+ * repeat arrow's open head is part of its glyph, and a sign has no head. A
+ * switch, so a new kind has to say.
  */
 export function carriesConstantHead(kind: DiagramAnnotationKind): boolean {
   switch (kind) {
@@ -1326,6 +1376,7 @@ export function carriesConstantHead(kind: DiagramAnnotationKind): boolean {
     case 'pleat-arrow':
       return true;
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1347,6 +1398,7 @@ export function carriesConstantHead(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -1370,6 +1422,132 @@ function cleanConstantHead(annotation: KnownDiagramAnnotation): KnownDiagramAnno
   return annotation.constantHead === true && carriesConstantHead(annotation.kind)
     ? annotation
     : withConstantHead(annotation, false);
+}
+
+/**
+ * How far behind the point it pushes (`to`) a push arrow with a look has its
+ * tail laid, in picture units: its own length and the gap its tip stands off
+ * (`DIAGRAM_FISHTAIL_PUSH_INK`) at the ink the canvas and a card draw the
+ * frame at, so the grip on its tail sits on the tail drawn there. Only the
+ * way it lies from the point is read.
+ */
+export const PUSH_REACH: Readonly<Record<PushArrowLook, number>> = {
+  fishtail: (DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.standoff) * INK_UNITS,
+};
+
+/**
+ * Where one of a mark's ends is shown, its dot and the grip that takes it: the
+ * end itself, but the tail of a push with a look where it is drawn, its
+ * {@link PUSH_REACH} behind the point it pushes — where `from` is laid,
+ * unless a picture's marks were carried to a frame of another size since. Its
+ * other grip is on that point, just past its tip.
+ */
+export function annotationEndPoint(
+  annotation: KnownDiagramAnnotation,
+  end: 'from' | 'to'
+): PicturePoint {
+  const { from, to } = annotation;
+  const look = pushLookOf(annotation);
+  if (end === 'from' && look) {
+    const apart = Math.hypot(from[0] - to[0], from[1] - to[1]);
+    if (apart > 0) {
+      const back = PUSH_REACH[look] / apart;
+      return [to[0] + (from[0] - to[0]) * back, to[1] + (from[1] - to[1]) * back];
+    }
+  }
+  return [annotation[end][0], annotation[end][1]];
+}
+
+/**
+ * How a push arrow is drawn when it is a glyph of a fixed size (`look`): Lang's
+ * fishtail. Null for any other mark, and for the straight push arrow,
+ * stretched between its ends, that every push was before.
+ */
+export function pushLookOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
+): PushArrowLook | null {
+  return annotation.kind === 'push-arrow' && annotation.look ? annotation.look : null;
+}
+
+/** A push arrow's shape: its look, or straight for one without, as every push saved before has. */
+export function pushShapeOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
+): DiagramPushShape {
+  return pushLookOf(annotation) ?? 'straight';
+}
+
+/**
+ * The tail of a push drawn as `look`, laid its {@link PUSH_REACH} behind
+ * `pushed`, the point it pushes, the way `toward` lies from it, within reach;
+ * null when `toward` is that point, which points no way.
+ */
+function pushTail(
+  pushed: PicturePoint,
+  toward: PicturePoint,
+  look: PushArrowLook
+): PicturePoint | null {
+  const apart = Math.hypot(toward[0] - pushed[0], toward[1] - pushed[1]);
+  if (!(apart > 0)) return null;
+  const scale = PUSH_REACH[look] / apart;
+  return withinReach([
+    pushed[0] + (toward[0] - pushed[0]) * scale,
+    pushed[1] + (toward[1] - pushed[1]) * scale,
+  ]);
+}
+
+/**
+ * A push arrow drawn as `look`, Lang's fishtail, or, for null, as the
+ * straight arrow every push was before the choice: `look` written only on a
+ * push arrow. Given a look, it pushes the point the arrow pushed — the
+ * straight arrow's tip — and its tail is laid behind that point the way it
+ * pointed, so its grip sits on the tail drawn.
+ */
+export function withPushLook(
+  annotation: KnownDiagramAnnotation,
+  look: PushArrowLook | null
+): KnownDiagramAnnotation {
+  const { look: _was, ...rest } = annotation;
+  if (!look || annotation.kind !== 'push-arrow') return rest;
+  const tail = pushTail(rest.to, rest.from, look);
+  return { ...rest, ...(tail ? { from: tail } : {}), look };
+}
+
+/** `look` kept only as one this build draws, and only on a push arrow: the same mark when it already is. */
+function cleanPushLook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.look === undefined) return annotation;
+  if (annotation.kind === 'push-arrow' && PUSH_ARROW_LOOKS.includes(annotation.look))
+    return annotation;
+  const { look: _dropped, ...rest } = annotation;
+  return rest;
+}
+
+/**
+ * `push`, a push arrow, made the Solid Arrow a sink is pushed with (Zach,
+ * 2026-12-17: the Solid Arrow tool's own arrow, not a look of the push
+ * arrow's): narrow, its tail square, filled with ink ({@link SOLID_ARROW_LOOK}),
+ * pointing the way its `from` → `to` runs, its tip
+ * {@link DIAGRAM_SINK_ARROW_INK}'s stand-off short of `to`, the point it
+ * pushes, and laid straight its length back from there, at the ink the canvas
+ * and a card draw the frame at. From then on an ordinary Solid Arrow, shaped
+ * and lengthened with Edit Path. Its id and its tag kept; null when its ends
+ * coincide, which points no way.
+ */
+export function sinkArrowOf(push: KnownDiagramAnnotation): KnownDiagramAnnotation | null {
+  const { from, to } = push;
+  const apart = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (!(apart > 0)) return null;
+  // Back from `point` by `ink`, against the way it points.
+  const back = (point: PicturePoint, ink: number): PicturePoint => {
+    const by = (ink * INK_UNITS) / apart;
+    return withinReach([point[0] - (to[0] - from[0]) * by, point[1] - (to[1] - from[1]) * by]);
+  };
+  const tip = back(to, DIAGRAM_SINK_ARROW_INK.standoff);
+  const tail = back(tip, DIAGRAM_SINK_ARROW_INK.length);
+  const { look: _pushed, ...rest } = push;
+  return withWhiteArrowLook(
+    withPath({ ...rest, kind: 'white-arrow' }, straightPath(tail, tip)),
+    SOLID_ARROW_LOOK
+  );
 }
 
 /**
@@ -1401,6 +1579,7 @@ export function carriesTextStyle(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1421,6 +1600,7 @@ export function carriesTextStyle(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -1581,6 +1761,7 @@ export function annotationEnds(
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'valley-line':
     case 'mountain-line':
@@ -1605,6 +1786,7 @@ export function annotationEnds(
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return [];
   }
 }
@@ -1816,8 +1998,10 @@ export function bendAwayFrom(from: PicturePoint, to: PicturePoint, point: Pictur
  * box put beside its point ({@link calloutBeside}). A close-up's drag bounds its
  * area, a click's a corner's worth, and its close-up goes beside the
  * picture ({@link closeUpBeside}). A fold or pleat arrow keeps its head's
- * size however short it is ({@link carriesConstantHead}): every arrow laid
- * from now on, where one saved before the choice shrinks its head as it did.
+ * size however short it is ({@link carriesConstantHead}), and a
+ * fold-and-unfold arrow's stroke starts at its tail (`fromTail`): every
+ * arrow laid from now on, where one saved before either choice draws as it
+ * did. A push arrow is drawn in `pushShape`, the tool window's Shape.
  */
 export function createAnnotation(
   kind: DiagramAnnotationKind,
@@ -1826,7 +2010,8 @@ export function createAnnotation(
   frame: PictureFrame,
   newId: DiagramIdFactory = randomDiagramId,
   calloutText: string = NEW_CALLOUT_TEXT,
-  circleMode: CircleDrawingMode = 'bounds'
+  circleMode: CircleDrawingMode = 'bounds',
+  pushShape: DiagramPushShape = 'fishtail'
 ): KnownDiagramAnnotation {
   const id = newId('annotation');
   if (isCornerKind(kind)) {
@@ -1899,7 +2084,19 @@ export function createAnnotation(
   // A white arrow is laid straight, to be shaped with Edit Path, in the template's look.
   if (isAlwaysPath(kind))
     return { ...withPath(annotation, straightPath(from, to)), ...DEFAULT_WHITE_ARROW };
-  const laid = withConstantHead(annotation, true);
+  // A fishtail push has its tip where the drag ended and its tail its length
+  // back toward where it began; a straight one runs from where it began. A
+  // drag too short to say which way it points stays as short as it was, and
+  // is none (`isDegenerate`), as any arrow's.
+  if (kind === 'push-arrow') {
+    const look = pushLookFor(pushShape);
+    if (!look) return annotation;
+    const pointed = Math.hypot(to[0] - from[0], to[1] - from[1]) >= MIN_ANNOTATION_LENGTH;
+    return pointed ? withPushLook(annotation, look) : { ...annotation, look };
+  }
+  const headed = withConstantHead(annotation, true);
+  const laid: KnownDiagramAnnotation =
+    kind === 'fold-unfold-arrow' ? { ...headed, fromTail: true } : headed;
   return isArrowKind(kind) ? { ...laid, bend: defaultBend(from, to, frame) } : laid;
 }
 
@@ -2498,6 +2695,88 @@ function cleanXRay(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   };
 }
 
+/** The fewest corners a shade has: three close an area. */
+export const MIN_SHADE_CORNERS = 3;
+
+/** The most corners a shade has: room for any area a diagram tones, and a bound on a file's. */
+export const MAX_SHADE_CORNERS = 64;
+
+/** A shade's corners, in order round it: its `points`, or none on a mark that has none. */
+export function shadeCorners({
+  points,
+}: Pick<KnownDiagramAnnotation, 'points'>): readonly PicturePoint[] {
+  return points ?? [];
+}
+
+/**
+ * A shade laid on `corners`, each kept within reach: its `points` those, its
+ * `from` the first and its `to` `from` again, as the file reads one.
+ */
+export function withShadeCorners(
+  annotation: KnownDiagramAnnotation,
+  corners: readonly PicturePoint[]
+): KnownDiagramAnnotation {
+  const points = corners.map((corner) => withinReach(corner));
+  const first = points[0] ?? annotation.from;
+  return { ...annotation, points, from: [first[0], first[1]], to: [first[0], first[1]] };
+}
+
+/** The area `corners` close, in picture units squared, whichever way round they run. */
+export function shadeArea(corners: readonly PicturePoint[]): number {
+  let twice = 0;
+  for (let index = 0; index < corners.length; index += 1) {
+    const [x0, y0] = corners[index]!;
+    const [x1, y1] = corners[(index + 1) % corners.length]!;
+    twice += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(twice) / 2;
+}
+
+/**
+ * Whether `corners` close an area: three or more, round more than a slip's
+ * triangle would — legs `minLength` long — so corners laid along one line,
+ * or all but on one point, tone nothing.
+ */
+export function shadeHasArea(
+  corners: readonly PicturePoint[],
+  minLength: number = MIN_ANNOTATION_LENGTH
+): boolean {
+  return corners.length >= MIN_SHADE_CORNERS && shadeArea(corners) >= (minLength * minLength) / 2;
+}
+
+/** A shade's corner put at `point`, within reach: the first moves `from` with it. */
+export function moveShadeCorner(
+  annotation: KnownDiagramAnnotation,
+  index: number,
+  point: PicturePoint
+): KnownDiagramAnnotation {
+  const corners = shadeCorners(annotation);
+  if (index < 0 || index >= corners.length) return annotation;
+  return withShadeCorners(
+    annotation,
+    corners.map((corner, at) => (at === index ? point : corner))
+  );
+}
+
+/**
+ * A shade as this build writes it: no more than {@link MAX_SHADE_CORNERS}
+ * corners, each within reach, `from` the first and `to` `from` again. The
+ * same object when it already is. One with fewer than three is left as it
+ * is: it closes nothing, and nothing lays one ({@link isDegenerate}).
+ */
+function cleanShade(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  const { points } = annotation;
+  if (!points || points.length < MIN_SHADE_CORNERS) return annotation;
+  const kept = points.slice(0, MAX_SHADE_CORNERS).map((corner) => withinReach(corner));
+  const first = kept[0]!;
+  const same =
+    kept.length === points.length &&
+    kept.every((corner, index) => samePoint(corner, points[index]!)) &&
+    samePoint(annotation.from, first) &&
+    samePoint(annotation.to, first);
+  return same ? annotation : withShadeCorners(annotation, kept);
+}
+
 /**
  * `delta`, cut short so that every one of `points` moved by it stays within
  * reach: what keeps a shape whole when it is moved against reach's edge.
@@ -2543,12 +2822,19 @@ export function moveAnnotation(
   annotation: KnownDiagramAnnotation,
   delta: PicturePoint
 ): KnownDiagramAnnotation {
-  const { from, to, path, back } = annotation;
+  const { from, to, path, back, points } = annotation;
   const [dx, dy] = deltaWithinReach(
-    path ? [...pathPoints(path), ...pathPoints(back ?? [])] : [from, to],
+    path ? [...pathPoints(path), ...pathPoints(back ?? [])] : points ? [...points] : [from, to],
     delta
   );
   if (dx === 0 && dy === 0) return annotation;
+  if (points) {
+    // A shade: every corner by the same, its shape kept.
+    return withShadeCorners(
+      annotation,
+      points.map(([x, y]) => [x + dx, y + dy])
+    );
+  }
   if (path) {
     const moved = back
       ? { ...annotation, back: back.map((node) => shiftNode(node, [dx, dy])) }
@@ -2585,7 +2871,9 @@ export function movePathNodeTo(
 /**
  * One end put at `point`. A point kind has one place, so both move; a shaped
  * arrow's end is a node, and its handle comes with it; a right angle's
- * corner moves whole, and its other end turns it.
+ * corner moves whole, and its other end turns it; so does the point a push
+ * arrow with a look pushes, and its tail turns it about that point, laid its
+ * {@link PUSH_REACH} behind it.
  */
 export function moveAnnotationEnd(
   annotation: KnownDiagramAnnotation,
@@ -2593,6 +2881,13 @@ export function moveAnnotationEnd(
   point: PicturePoint
 ): KnownDiagramAnnotation {
   const { path } = annotation;
+  const look = pushLookOf(annotation);
+  if (look) {
+    if (end === 'to')
+      return moveAnnotation(annotation, [point[0] - annotation.to[0], point[1] - annotation.to[1]]);
+    const tail = pushTail(annotation.to, point, look);
+    return tail ? { ...annotation, from: tail } : annotation;
+  }
   if (path)
     return withPath(annotation, movePathNodeTo(path, end === 'from' ? 0 : path.length - 1, point));
   if (isCornerKind(annotation.kind)) {
@@ -2678,6 +2973,7 @@ export function flipsArc(kind: DiagramAnnotationKind): boolean {
     case 'divisions':
       return true;
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'turn-over':
     case 'rotate':
     case 'valley-line':
@@ -2697,6 +2993,7 @@ export function flipsArc(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -2793,6 +3090,8 @@ export function isDegenerate(annotation: KnownDiagramAnnotation, minLength: numb
   }
   // An angle mark has a vertex and two arms, not a length: none when its arms make no angle.
   if (isAngleKind(annotation.kind)) return angleMarkArms(annotation) === null;
+  // A shade has an area, not a length.
+  if (shape === 'polygon') return !shadeHasArea(shadeCorners(annotation), minLength);
   if (annotation.path) return pathLength(annotation.path) < minLength;
   return (
     Math.hypot(annotation.to[0] - annotation.from[0], annotation.to[1] - annotation.from[1]) <
@@ -2886,6 +3185,7 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -2905,6 +3205,7 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return kind;
   }
 }
@@ -2949,6 +3250,9 @@ function carriedOnPicture(
     return carryZoom(annotation, move);
   if (annotation.kind === 'eye') return carryEye(annotation, move);
   if (isAreaKind(annotation.kind)) return carryArea(annotation, move);
+  // A shade: every corner where its point went, so it tones the same paper.
+  if (annotation.kind === 'shade')
+    return withShadeCorners(annotation, shadeCorners(annotation).map(move.point));
   if (annotation.path) {
     const carry = (nodes: readonly DiagramPathNode[]) => {
       const carried = nodes.map((node) => ({
@@ -3246,6 +3550,7 @@ export function flipsOver(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'rotate':
     case 'valley-line':
@@ -3269,6 +3574,7 @@ export function flipsOver(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }

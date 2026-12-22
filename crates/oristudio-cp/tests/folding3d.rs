@@ -10,7 +10,7 @@ use oristudio_cp::CLOSURE_RESIDUAL_BAR_DEGREES;
 use oristudio_cp::checks_spatial::{Vec3, dispatched_camv};
 use oristudio_cp::folding3d::{
     Fold3dOutcome, Fold3dPlacementError, Fold3dRefusal, Fold3dTolerances, Placement3d, admit,
-    admit_with, place_segments,
+    admit_trusting, admit_with, place_segments,
 };
 use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point};
 use oristudio_cp::io::fold::import_fold_document;
@@ -763,4 +763,106 @@ fn the_loop_gap_refusal_fires_when_the_measured_gap_exceeds_the_bar() {
         ..Fold3dTolerances::DEFAULT
     };
     assert!(admit_with(&model.line_segments, 1, loosened).is_ok());
+}
+
+/// Creases on a 400-unit square sheet, its border split wherever one ends on
+/// it, so the arrangement traces.
+fn on_square(creases: Vec<LineSegment>) -> Vec<LineSegment> {
+    let r = 200.0;
+    let corners = [
+        Point::new(-r, -r),
+        Point::new(r, -r),
+        Point::new(r, r),
+        Point::new(-r, r),
+    ];
+    let mut segments = Vec::new();
+    for k in 0..4 {
+        let (a, b) = (corners[k], corners[(k + 1) % 4]);
+        let along = |p: Point| (p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y);
+        let on_edge = |p: &Point| {
+            let cross = (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x);
+            cross.abs() < 1e-9 && along(*p) > 0.0 && along(*p) < along(b)
+        };
+        let mut stops: Vec<Point> = creases
+            .iter()
+            .flat_map(|s| [s.a, s.b])
+            .filter(on_edge)
+            .collect();
+        stops.sort_by(|p, q| along(*p).total_cmp(&along(*q)));
+        let mut from = a;
+        for stop in stops.into_iter().chain([b]) {
+            segments.push(LineSegment::with_color(from, stop, LineColor::Black0));
+            from = stop;
+        }
+    }
+    segments.extend(creases);
+    segments
+}
+
+/// One degree-4 vertex of full folds at (−100, 100), its upward fold's far end
+/// `nudge` off the line through the rest — a vertex an imported design lands
+/// with — and a corner folded to 90° that touches none of it.
+fn nudged_with_a_corner(nudge: f64) -> Vec<LineSegment> {
+    let p = Point::new(-100.0, 100.0);
+    let crease = |a: Point, b: Point, color: LineColor| LineSegment::with_color(a, b, color);
+    on_square(vec![
+        crease(Point::new(-200.0, 100.0), p, LineColor::Red1),
+        crease(p, Point::new(200.0, 100.0), LineColor::Red1),
+        crease(Point::new(-100.0, 200.0), p, LineColor::Blue2),
+        crease(p, Point::new(-100.0 + nudge, -200.0), LineColor::Red1),
+        crease(
+            Point::new(120.0, -200.0),
+            Point::new(200.0, -120.0),
+            LineColor::Blue2,
+        )
+        .with_fold_magnitude(FoldMagnitude::from_degrees(90.0)),
+    ])
+}
+
+/// Fold's Collapse (`implementation-plans/fold-collapse-fold-angles.md`, D15):
+/// a vertex the caller trusts is not held to the flat rules, and the loop gap
+/// is allowed its residual, while every other vertex is asked as before.
+#[test]
+fn a_trusted_vertex_is_left_its_flat_rules_and_its_residual() {
+    let p = Point::new(-100.0, 100.0);
+    // Exact, nothing is trusted and nothing needs to be.
+    let exact = admit(&nudged_with_a_corner(0.0), 1).expect("the exact pattern is admitted");
+    assert_eq!(exact.diagnostics.trusted_residual_radians, 0.0);
+
+    // 2.6e-5 units over 300: a Kawasaki sum ten times Edit's flat bar.
+    let segments = nudged_with_a_corner(2.6e-5);
+    match admit(&segments, 1) {
+        Err(Fold3dPlacementError::Refused(Fold3dRefusal::FlatFoldability { point, .. })) => {
+            assert!(point.distance(p) < 1e-9, "{point:?}");
+        }
+        other => panic!("expected the flat rules to refuse, got {other:?}"),
+    }
+    // Trusting another point changes nothing.
+    let elsewhere = [Point::new(0.0, 0.0), Point::new(120.0, -200.0)];
+    assert!(matches!(
+        admit_trusting(&segments, 1, Fold3dTolerances::DEFAULT, &elsewhere),
+        Err(Fold3dPlacementError::Refused(
+            Fold3dRefusal::FlatFoldability { .. }
+        ))
+    ));
+
+    // Trusted, it is admitted: the loop around it is open by more than the
+    // bar, and the bar allows exactly its residual.
+    let admitted = admit_trusting(&segments, 1, Fold3dTolerances::DEFAULT, &[p])
+        .expect("the trusted vertex is admitted");
+    let slack = admitted.diagnostics.trusted_residual_radians;
+    let gap = &admitted.placement.loop_gap;
+    let residual = gap
+        .vertex_residuals
+        .iter()
+        .find(|(q, _)| q.distance(p) < 1e-9)
+        .map(|&(_, r)| r)
+        .expect("a residual at the trusted vertex");
+    assert_eq!(slack, residual);
+    assert!(
+        gap.rotation_radians > Fold3dTolerances::DEFAULT.angle_radians,
+        "{}",
+        gap.rotation_radians
+    );
+    assert!(gap.rotation_radians <= Fold3dTolerances::DEFAULT.angle_radians + slack);
 }

@@ -86,9 +86,9 @@ import {
  * drawn in the order the Layer order dialog applied (H8), in the flat pose
  * the dialog was opened on: the step's, or for one shown another way, the
  * one it would show (Review…) — or another step's view, carried onto this
- * one by the paper they share (Copy view from's Apply): `view` is the step's
- * render with that view (`carriedStepView`), of which only the view is taken
- * (`withAppliedView`).
+ * one by the paper they share, with that step's layer spread (Copy view
+ * from's Apply): `view` is the step's render with that view and spread
+ * (`carriedStepView`), of which only those are taken (`withAppliedView`).
  */
 export type LinkedPoseRequest =
   | { verb: DiagramLinkedPoseVerb }
@@ -112,7 +112,14 @@ export type LinkedPoseRequest =
       verb: 'layer-order';
       render: Extract<DiagramCpRender, { mode: 'folded-flat' }>;
     } & AppliedLayerOrder)
-  | { verb: 'apply-view'; view: DiagramCpRender };
+  | { verb: 'apply-view'; view: DiagramCpRender }
+  /**
+   * The step as it is shown, captured again in the light its capture is
+   * drawn in (`implementation-plans/diagram-step-light.md`, D7): a 3D fold.
+   * A simulation is captured again by its own simulator, and nothing else is
+   * lit.
+   */
+  | { verb: 'relight' };
 
 /** The verbs that set one field of a spread: each a no-op on a fold with none, or of the other kind. */
 function isSpreadFieldRequest(request: LinkedPoseRequest): request is LayerSpreadEdit {
@@ -418,16 +425,29 @@ export async function poseLinkedStep(
     );
   }
   if (request.verb === 'apply-view') {
-    // Another step's view, on the step only as it is shown now: a 3D camera
-    // through its 3D fold, a flat side and turn through its held fold (a
-    // change of side as Turn Over makes one), a crease pattern's turn and side.
+    // Another step's view and layer spread, on the step only as it is shown
+    // now: a 3D camera through its 3D fold, a flat side and turn through its
+    // held fold (a change of side as Turn Over makes one), a crease pattern's
+    // turn and side.
     const applied = withAppliedView(render, request.view);
     if (applied?.mode === 'crease-pattern') return creasePattern(applied);
     if (!applied || (applied.mode === 'folded-3d') !== spatialRoute)
       return { status: 'view-refused' };
     if (applied.mode === 'folded-flat') return flat(applied);
-    if (applied.mode === 'folded-3d') return spatial(applied.camera, applied.side);
+    if (applied.mode === 'folded-3d') {
+      const posed = await spatial(applied.camera, applied.side, applied.spread ?? null);
+      // A fold with no layer order has no layers to spread, as its Spread
+      // layers says: it takes the view alone.
+      return posed.status === 'unavailable' && applied.spread
+        ? spatial(applied.camera, applied.side, null)
+        : posed;
+    }
     return { status: 'view-refused' };
+  }
+  if (request.verb === 'relight') {
+    return render.mode === 'folded-3d' && spatialRoute
+      ? spatial(render.camera, render.side)
+      : { status: 'view-refused' };
   }
   const { verb } = request;
   if (verb === 'show-simulated') {

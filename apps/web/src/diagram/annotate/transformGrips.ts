@@ -95,7 +95,8 @@ export interface BoxedMark {
 
 /**
  * A mark as its transform box sees it, at the canvas's ink (`ink`, picture
- * units to one ink); null for a mark that keeps its grips: every other kind.
+ * units to one ink); null for a mark that keeps its grips: every other kind,
+ * a shade its corners.
  * A switch, so a new kind has to say whether it has a box, and a kind that
  * has one, how it is resized and turned.
  */
@@ -116,6 +117,7 @@ export function boxedMarkOf(
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -133,6 +135,7 @@ export function boxedMarkOf(
     case 'close-up':
     case 'zoom':
     case 'x-ray':
+    case 'shade':
       return null;
   }
 }

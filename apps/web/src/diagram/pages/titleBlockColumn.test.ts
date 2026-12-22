@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PAGE_SETUP,
   TITLE_BLOCK_ART_SIZE_DEFAULTS,
+  TITLE_BLOCK_ART_SIZE_RANGE,
   type DiagramPageSetup,
   type DiagramPaperSize,
 } from '../document/diagramDocument';
@@ -15,6 +16,7 @@ import type { PageBox } from './pagePlacement';
 import { PRINT_PAPER_MM } from './printPaper';
 import {
   LEAST_SCALE,
+  TITLE_BLOCK_TYPE,
   setTitleBlock,
   titleBlockInks,
   trackedLine,
@@ -58,6 +60,8 @@ const lookOf = (patch: Partial<TitleBlockLook> = {}): TitleBlockLook => ({
   credits: CREDITS,
   note: '',
   sizes: TITLE_BLOCK_ART_SIZE_DEFAULTS,
+  art: true,
+  modelOnly: false,
   ...patch,
 });
 const setOf = (
@@ -68,7 +72,7 @@ const setOf = (
 ): LayoutTitleBlock => {
   const block = lookOf(patch);
   return setTitleBlock(
-    titleBlockGeometry(setup, HEADER_MM, FOOTER_MM, block.sizes)!,
+    titleBlockGeometry(setup, HEADER_MM, FOOTER_MM, block.sizes, block.modelOnly)!,
     { title, block },
     setter
   );
@@ -344,6 +348,53 @@ describe('setTitleBlock: J1b on A4 portrait', () => {
       expect(line.runs.every((run) => run.font === 'sc-400')).toBe(true);
       expect(line.widthMm).toBeLessThanOrEqual(set.band.w + 1e-9);
     }
+  });
+});
+
+describe('setTitleBlock: the model alone, on the band (Zach, 2026-12-15)', () => {
+  const T = TITLE_BLOCK_TYPE;
+
+  it('runs the band across the block, stands the model over its right end as far in as the title is, as near centred as the block keeps it, and wraps the title before it', () => {
+    const long = 'Star Garland of Five Folded Units';
+    const { band, geometry, title, scale } = setOf({ modelOnly: true }, J1B_SETUP, long);
+    const { block, model } = geometry;
+    expect(geometry.artAt).toBe('band');
+    expect(geometry.modelAlign).toEqual({ x: 1, y: 0.5 });
+    expect(band.x).toBe(block.x);
+    expect(right(band)).toBeCloseTo(right(block), 9);
+    expect(right(band) - right(model)).toBeCloseTo(T.titleInsetMm * scale, 9);
+    expect(model.y).toBeCloseTo(Math.max(block.y, band.y + band.h / 2 - model.h / 2), 9);
+    // Its own size, as said: the band takes none of it.
+    expect(model.h).toBe(setOf().geometry.model.h);
+    // The title in the band's room short of the model: two lines, each ending before it.
+    expect(title!.lines.length).toBe(2);
+    for (const line of title!.lines) expect(title!.x + line.widthMm).toBeLessThan(model.x);
+    // On one line it would have reached under the model.
+    expect(title!.x + fonts.line(long, title!.sizeMm, 700).widthMm).toBeGreaterThan(model.x);
+  });
+
+  it('ends the subtitle’s rule short of a model that reaches up into its row, and at the band’s end under one that does not', () => {
+    const tall = setOf({ modelOnly: true });
+    expect(tall.geometry.model.y).toBeLessThan(tall.band.y);
+    expect(tall.subtitle!.rule!.x2).toBeCloseTo(
+      tall.geometry.model.x - T.ruleGapMm * tall.scale,
+      9
+    );
+    const sizes = { ...TITLE_BLOCK_ART_SIZE_DEFAULTS, modelSize: TITLE_BLOCK_ART_SIZE_RANGE.min };
+    const small = setOf({ modelOnly: true, sizes });
+    expect(small.geometry.model.y).toBeGreaterThanOrEqual(small.band.y);
+    expect(small.subtitle!.rule!.x2).toBeCloseTo(right(small.band), 9);
+  });
+
+  it('keeps the words where they stand beside the art: the column, the credits and the note', () => {
+    const look = {
+      note: 'Use thin paper. The neck and the tail are reverse folded at the same angle.',
+    };
+    const beside = setOf(look);
+    const onBand = setOf({ ...look, modelOnly: true });
+    expect(onBand.geometry.column).toEqual(beside.geometry.column);
+    expect(onBand.credits).toEqual(beside.credits);
+    expect(onBand.note).toEqual(beside.note);
   });
 });
 

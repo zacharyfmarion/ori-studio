@@ -75,6 +75,10 @@
   },
   "page": {
     "size": "a4",
+    "customSize": {
+      "widthMm": 210,
+      "heightMm": 297
+    },
     "orientation": "portrait",
     "marginMm": 12,
     "layout": "flow",
@@ -96,6 +100,7 @@
     "flowNesting": 0.8,
     "flowSteadiness": 0.5,
     "stepNumbers": "box",
+    "stepNumberDisplay": "apart",
     "titleBlock": {
       "enabled": true,
       "heightShare": 0.23

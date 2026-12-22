@@ -42,6 +42,7 @@ import { knownCreasesOf } from '../../diagram/capture/captureCreases';
 import { storedTurnOf } from '../../diagram/capture/stepTurn';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
+import { useStepDrawnStyle } from '../../diagram/capture/stepLightPreview';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -181,6 +182,8 @@ export function DiagramStepDetail({
   const previewedTurn =
     mode === 'pose' ? (linkedPose?.turn?.previewed ?? foldPose?.turn?.previewed ?? null) : null;
   const turnPreviewed = previewedTurn === null ? null : storedTurnOf(previewedTurn);
+  // Pose's live views draw in the step's light, or in the one its Light row is giving it (diagram-step-light D6).
+  const drawnStyle = useStepDrawnStyle(step, style);
   // In Pose, a spread or a turn being dragged shows in the step's place before it is committed (Phase 13).
   const posed = (mode === 'pose' && (linkedPose?.preview ?? foldPose?.preview)) || step;
   const source = useMemo(() => stepPictureSource(posed, assets), [posed, assets]);
@@ -432,7 +435,7 @@ export function DiagramStepDetail({
               scope={linked.scope}
               known={knownCreasesOf(linked)}
               render={linked.render}
-              style={style}
+              style={drawnStyle}
               annotations={ghost}
               onSave={linkedPose.simulate}
               wantsSave={linkedPose.wantsSave}
@@ -483,7 +486,7 @@ export function DiagramStepDetail({
                       ? { ...linked.render.spread, amount: linkedPose.spatialAmount.amount }
                       : linked.render.spread
                   }
-                  style={style}
+                  style={drawnStyle}
                   onCamera={linkedPose.onCamera}
                   onOrbitGesture={linkedPose.onOrbitGesture}
                   registerLiveView={linkedPose.registerLiveView}
@@ -502,7 +505,7 @@ export function DiagramStepDetail({
                       ? { ...fold3d.spread, amount: foldPose.spatialAmount.amount }
                       : fold3d.spread
                   }
-                  style={style}
+                  style={drawnStyle}
                   onCamera={foldPose.onCamera}
                   onOrbitGesture={foldPose.onOrbitGesture}
                   registerLiveView={foldPose.registerLiveView}

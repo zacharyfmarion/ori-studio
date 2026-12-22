@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { DIAGRAM_LINE_INK, DIAGRAM_REPEAT_INK } from './diagramInk';
+import { markReach, type DiagramMarkPrimitive } from './markReach';
+import { createOverlayProjector } from './stepDiagramGeometry';
+
+/** The box a mark's ink takes, as a page measures it. */
+function reachBox(primitive: DiagramMarkPrimitive, ink: number) {
+  const project = createOverlayProjector({ origin: [0, 0], ex: [400, 0], ey: [0, -400] }, ink);
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  markReach(primitive, project, [], (x, y, pad) => {
+    box.minX = Math.min(box.minX, x - pad);
+    box.minY = Math.min(box.minY, y - pad);
+    box.maxX = Math.max(box.maxX, x + pad);
+    box.maxY = Math.max(box.maxY, y + pad);
+  });
+  return box;
+}
+
+describe('a repeat arrow’s reach', () => {
+  it('takes half its pen past every stroke’s end, and its head’s tip mitred out past that', () => {
+    const ink = 2;
+    const pen = DIAGRAM_LINE_INK.arrow.width * ink;
+    const box = reachBox(
+      { kind: 'repeat-arrow', from: [0.1, 0.5], to: [0.9, 0.5], repeats: 2 },
+      ink
+    );
+    // Its tail's cap, half the pen behind it.
+    expect(box.minX).toBeCloseTo(40 - pen / 2, 9);
+    // Its head's tip, a right angle mitred √2 halves of the pen past it.
+    expect(box.maxX).toBeCloseTo(360 + (Math.SQRT2 * pen) / 2, 9);
+    // Across its stem, as far as its head and its strokes are wide, and half the pen.
+    const across = Math.max(DIAGRAM_REPEAT_INK.head, DIAGRAM_REPEAT_INK.tick) * ink + pen / 2;
+    expect(box.minY).toBeCloseTo(-200 - across, 9);
+    expect(box.maxY).toBeCloseTo(-200 + across, 9);
+  });
+
+  it('takes nothing for one whose ends meet', () => {
+    const box = reachBox({ kind: 'repeat-arrow', from: [0.5, 0.5], to: [0.5, 0.5], repeats: 1 }, 2);
+    expect(box.minX).toBe(Infinity);
+  });
+});

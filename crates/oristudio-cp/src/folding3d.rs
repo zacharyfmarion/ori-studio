@@ -64,7 +64,7 @@ pub mod session;
 pub mod snapshot;
 pub mod wire;
 
-pub use admit::{Admission, Fold3dDiagnostics, Fold3dOutcome, admit, admit_with};
+pub use admit::{Admission, Fold3dDiagnostics, Fold3dOutcome, admit, admit_trusting, admit_with};
 pub use cells::{Cell, CellError, CellIndex, cell_index};
 pub use census::{
     CoplanarPair, Fold3dCensus, FoldedLineGroup, FoldedLineIndex, census, census_placement,

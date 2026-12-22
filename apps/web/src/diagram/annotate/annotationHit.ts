@@ -22,7 +22,6 @@ import {
   DIAGRAM_LINE_INK,
   DIAGRAM_MARK_INK,
   DIAGRAM_PLEAT_INK,
-  DIAGRAM_PUSH_INK,
   DIAGRAM_RIGHT_ANGLE_INK,
   DIAGRAM_STAR_INK,
   DIAGRAM_WHITE_ARROW_INK,
@@ -41,7 +40,9 @@ import {
   outlineDistance,
   pathArrowGeometry,
   pleatArrowShape,
-  pushArrowOutline,
+  pushArrowShape,
+  repeatArrowShape,
+  repeatArrowSize,
   returnStroke,
   rightAngleShape,
   starPoints,
@@ -59,6 +60,7 @@ import {
   AREA_KINDS,
   DEFAULT_WHITE_ARROW,
   LINE_KINDS,
+  annotationEndPoint,
   annotationEnds,
   arrowApex,
   arrowShape,
@@ -77,6 +79,8 @@ import {
   labelSize,
   pathCubics,
   pathLength,
+  repeatCount,
+  shadeCorners,
   type PicturePoint,
 } from './annotationModel';
 import { nearestPathPoint, pathNodesOf, visiblePathHandles } from './annotationPath';
@@ -111,7 +115,8 @@ import { distanceToRim, zoomOutlineOf } from '../zoom/zoomModel';
  * line they measure it stands, as a drag of the mark does (Revision 2); and
  * a selected enlarge area's centre, rim, corners or edges (`zoomGrips.ts`);
  * and a selected star's, eye's or shape's transform box, a scale square or a turn
- * handle (Revision 3, `transformGrips.ts`).
+ * handle (Revision 3, `transformGrips.ts`); and a selected shade's corner, by
+ * its place in its `points`.
  */
 export type AnnotationGripPart =
   | { part: 'body' }
@@ -127,7 +132,8 @@ export type AnnotationGripPart =
   | { part: 'ring'; end: 'from' | 'to' }
   | { part: 'offset' }
   | { part: 'zoom'; zoom: ZoomGrip }
-  | { part: 'transform'; handle: TransformHandle };
+  | { part: 'transform'; handle: TransformHandle }
+  | { part: 'point'; point: number };
 
 /** What a press took hold of: the annotation, and which part of it. */
 export type AnnotationGrip = { annotationId: string } & AnnotationGripPart;
@@ -450,21 +456,17 @@ function returnOffset(span: number, ink: number, constant: boolean): number {
   return constant ? full : Math.min(full, DIAGRAM_FOLD_RETURN_INK.ofChord * span);
 }
 
-/** How far a press is from a push arrow's hollow outline: 0 inside it. */
+/** How far a press is from a push arrow's outline, hollow or solid, as it is drawn (`pushArrowShape`): 0 inside it. */
 function pushDistance(
   annotation: KnownDiagramAnnotation,
   point: PicturePoint,
   ink: number
 ): number {
-  const outline = pushArrowOutline(
+  const outline = pushArrowShape(
     { x: annotation.from[0], y: annotation.from[1] },
     { x: annotation.to[0], y: annotation.to[1] },
-    {
-      head: DIAGRAM_PUSH_INK.head * ink,
-      headHalf: DIAGRAM_PUSH_INK.headHalf * ink,
-      shaftHalf: DIAGRAM_PUSH_INK.shaftHalf * ink,
-      cleft: DIAGRAM_PUSH_INK.cleft * ink,
-    }
+    ink,
+    annotation.look
   );
   if (!outline) return distanceToSegment(point, annotation.from, annotation.to);
   const ring = outline.map(({ x, y }): PicturePoint => [x, y]);
@@ -517,6 +519,29 @@ function pleatArrowDistance(
     : distanceToPolyline(point, [...outline, outline[0]!]);
   const shaft = shape.shaft?.map(({ x, y }): PicturePoint => [x, y]);
   return shaft ? Math.min(head, distanceToPolyline(point, shaft)) : head;
+}
+
+/** How far a press is from a repeat arrow as it is drawn (`repeatArrowShape`): its stem, its strokes across it, and its head. */
+function repeatArrowDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
+  const shape = repeatArrowShape(
+    { x: annotation.from[0], y: annotation.from[1] },
+    { x: annotation.to[0], y: annotation.to[1] },
+    repeatCount(annotation.repeats),
+    repeatArrowSize(ink)
+  );
+  if (!shape) return Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]);
+  return Math.min(
+    ...[shape.stem, ...shape.strokes, shape.head].map((run) =>
+      distanceToPolyline(
+        point,
+        run.map(({ x, y }): PicturePoint => [x, y])
+      )
+    )
+  );
 }
 
 /**
@@ -953,6 +978,8 @@ function bodyDistance(
       return pushDistance(annotation, point, sizes.ink);
     case 'pleat-arrow':
       return pleatArrowDistance(annotation, point, sizes.ink);
+    case 'repeat-arrow':
+      return repeatArrowDistance(annotation, point, sizes.ink);
     case 'white-arrow':
       return whiteArrowDistance(annotation, point, sizes.ink);
     case 'valley-line':
@@ -998,6 +1025,14 @@ function bodyDistance(
     case 'rectangle':
       // Its rim, not its inside, as an enlarge area's (Revision 3): the marks drawn inside it are pressed there.
       return areaRimDistance(areaOutlineOf(annotation), point);
+    case 'shade': {
+      // Anywhere inside the tone it lays, and round its edge: it is under every other mark, which is pressed first.
+      const corners = shadeCorners(annotation);
+      if (corners.length < 3) return Infinity;
+      return insidePolygon(point, corners)
+        ? 0
+        : distanceToPolyline(point, [...corners, corners[0]!]);
+    }
   }
 }
 
@@ -1061,6 +1096,13 @@ export function hitAnnotation(
       sizes: sizes.handles,
     });
     if (handle) return { annotationId: selected.id, part: 'transform', handle };
+  } else if (selected?.kind === 'shade') {
+    // A corner's dot moves that corner: the nearest within reach.
+    const near = shadeCorners(selected)
+      .map((at, index) => ({ index, distance: Math.hypot(point[0] - at[0], point[1] - at[1]) }))
+      .filter(({ distance }) => distance <= sizes.tolerance)
+      .sort((a, b) => a.distance - b.distance);
+    if (near[0]) return { annotationId: selected.id, part: 'point', point: near[0].index };
   } else if (selected?.kind === 'close-up') {
     // A ring resizes what it is round, a centre's dot moves its circle.
     const grip = closeUpGripAt(selected, point, sizes.tolerance);
@@ -1085,7 +1127,10 @@ export function hitAnnotation(
     // The ends it shows, and equal divisions' handle at the middle of their line.
     const handle = selected.kind === 'divisions' ? divisionsOffsetGrip(selected, sizes.ink) : null;
     const grips: { part: 'from' | 'to' | 'offset'; at: PicturePoint }[] = [
-      ...annotationEnds(selected).map((part) => ({ part, at: selected[part] })),
+      ...annotationEnds(selected).map((part) => ({
+        part,
+        at: annotationEndPoint(selected, part),
+      })),
       ...(handle ? [{ part: 'offset' as const, at: handle }] : []),
     ];
     const near = grips
@@ -1104,9 +1149,16 @@ export function hitAnnotation(
   // enlarge areas and x-ray windows over ovals and rectangles — and
   // a circle over the other marks, its ring the one place to take it, where
   // an arrow that lands on it has the rest of its length; but not where a
-  // hollow arrow drawn after it hides it.
+  // hollow arrow drawn after it hides it. A shade, under them all, is taken
+  // after them below.
   const last = new Set(['circle', 'callout', 'label']);
-  const under = new Set<DiagramAnnotationKind>(['zoom', 'x-ray', 'close-up', ...AREA_KINDS]);
+  const under = new Set<DiagramAnnotationKind>([
+    'zoom',
+    'x-ray',
+    'close-up',
+    'shade',
+    ...AREA_KINDS,
+  ]);
   const drawn = [
     // An oval or a rectangle under everything, as it is painted (Revision 3, R3-11d B): pressed on its rim, and
     // — selected — anywhere in its box, but a mark or a line under the press is taken first (R3-31 A).
@@ -1184,6 +1236,15 @@ export function hitAnnotation(
   // Inside a selected shape's box, where nothing drawn takes the press: the shape, moved by it (R3-31 A).
   if (selected && boxBehind && turnedBoxDistance(point, boxBehind) <= sizes.tolerance)
     return { annotationId: selected.id, part: 'body' };
+  // A shade, a tone under everything — a label's margin and a selected
+  // shape's box too: pressed anywhere inside it, the last laid first, where
+  // nothing else takes the press.
+  const shades = known.filter((annotation) => annotation.kind === 'shade');
+  for (let index = shades.length - 1; index >= 0; index -= 1) {
+    const shade = shades[index]!;
+    if (bodyDistance(shade, point, sizes, marks) <= sizes.tolerance)
+      return { annotationId: shade.id, part: 'body' };
+  }
   return null;
 }
 
