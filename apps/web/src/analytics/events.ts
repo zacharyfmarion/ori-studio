@@ -934,10 +934,13 @@ export type LandingCta = 'discord' | 'github' | 'scroll' | 'download' | 'start';
 export type CommunityLinkSurface = 'toolbar';
 
 /**
- * A model the site shows with its designer's leave, as a stable id of ours: never the
- * model's title or its designer's name.
+ * A model the site or the start screen shows with its designer's leave, as a stable id of
+ * ours: never the model's title or its designer's name.
  */
-export type DesignerLinkModel = 'christmas-tree-card';
+export type DesignerLinkModel = 'christmas-tree-card' | 'penguin';
+
+/** Where a designer's link was followed from. */
+export type DesignerLinkSurface = 'fold-page' | 'start-screen';
 
 /**
  * Which desktop build a download was started for.
@@ -2353,11 +2356,12 @@ export const ANALYTICS_EVENTS = {
    */
   communityLinkOpened: 'community link opened',
   /**
-   * The link to where a pictured model's designer offers it was followed.
+   * A link to the designer of a model we show was followed: to their own page, or to
+   * where they offer the model's diagram.
    *
-   * A site page shows a designer's work with their leave and a link in return. Whether
-   * anyone follows it is what we can tell that designer, and what says the link earns
-   * its place beside the picture.
+   * We show a designer's work with their leave and a link in return. Whether anyone
+   * follows it is what we can tell that designer, and what says the link earns its place
+   * beside the picture.
    */
   designerLinkOpened: 'designer link opened',
   orieditaShortcutsImported: 'oriedita shortcuts imported',

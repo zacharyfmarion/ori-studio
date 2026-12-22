@@ -1,4 +1,5 @@
 import type { ModelPoint, PointGeometry, Rgba } from '../renderer/types';
+import { applyAffine, type CpAffineMatrix } from './cpSnapshotToScene';
 
 /** SVG editable radii, in user units: `calc(var(--cp-point-size) * N)`. */
 const POINT_RADIUS_FACTOR = 2;
@@ -164,4 +165,29 @@ export function cpPointsToScene(
   }
 
   return { center, radius, screenSpace, fill, stroke, count };
+}
+
+/**
+ * Redraw a move preview's vertices through `matrix`, in place: `scene` comes out
+ * exactly as {@link cpPointsToScene} builds it when each vertex in `moved` is
+ * passed through `applyAffine(matrix, …)`, provided it was built that way with
+ * any matrix. `moved` holds the indices into `vertices` of the dots that move
+ * and are drawn: a hidden vertex's slot is left empty by the build, and so here.
+ *
+ * Only where a moving dot sits depends on the matrix, so that is all this
+ * rewrites, for each pointer move of a drag.
+ */
+export function cpPatchMovedVertexCenters(
+  scene: PointGeometry,
+  pointCount: number,
+  vertices: readonly ModelPoint[],
+  moved: readonly number[],
+  matrix: CpAffineMatrix
+): void {
+  for (const j of moved) {
+    const at = (pointCount + j) * 2;
+    const p = applyAffine(matrix, vertices[j].x, vertices[j].y);
+    scene.center[at] = p.x;
+    scene.center[at + 1] = p.y;
+  }
 }

@@ -8,8 +8,8 @@ import { FoldPublishedModel } from './FoldPublishedModel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { track } = vi.hoisted(() => ({ track: vi.fn() }));
-vi.mock('../../analytics', () => ({ track }));
+const { trackDesignerLink } = vi.hoisted(() => ({ trackDesignerLink: vi.fn() }));
+vi.mock('../../analytics', () => ({ trackDesignerLink }));
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -29,7 +29,7 @@ function render(path = '/origami-folding/'): HTMLDivElement {
 }
 
 beforeEach(() => {
-  track.mockClear();
+  trackDesignerLink.mockClear();
 });
 
 afterEach(() => {
@@ -84,13 +84,16 @@ describe('FoldPublishedModel', () => {
 
     const link = byRole(published, 'link', 'Get the diagram on Ko-fi');
     expect(link.getAttribute('href')).toBe('https://ko-fi.com/s/d2bcfb8ed8');
-    expect(track).not.toHaveBeenCalled();
+    expect(trackDesignerLink).not.toHaveBeenCalled();
 
     // The click is the reader's; the page it would open is not this test's to load.
     link.addEventListener('click', (event) => event.preventDefault());
     act(() => link.click());
-    expect(track).toHaveBeenCalledTimes(1);
-    expect(track).toHaveBeenCalledWith('designer link opened', { model: 'christmas-tree-card' });
+    expect(trackDesignerLink).toHaveBeenCalledTimes(1);
+    expect(trackDesignerLink).toHaveBeenCalledWith({
+      model: 'christmas-tree-card',
+      surface: 'fold-page',
+    });
   });
 
   it.each([
@@ -103,6 +106,6 @@ describe('FoldPublishedModel', () => {
     const onward = byRole(published, 'link', 'Finished in the Diagram workspace');
     expect(onward.getAttribute('href')).toBe(to);
     // Following it is ordinary navigation, not the designer's link.
-    expect(track).not.toHaveBeenCalled();
+    expect(trackDesignerLink).not.toHaveBeenCalled();
   });
 });

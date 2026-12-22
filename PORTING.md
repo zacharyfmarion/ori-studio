@@ -391,6 +391,32 @@ are unchanged:
   call sites outside these checks, and so are `Epsilon::FLAT`, the algorithm's
   control flow, and the big-little-big condition.
 
+  `Refined` also changes one decision upstream makes without the fan: whether a
+  vertex with exactly two creases is straight (`Check4.java:151-172`,
+  `Check3.java:221-237`). Upstream asks
+  `OritaCalc.determineLineSegmentIntersection` for a parallel pair touching end
+  to end. Its parallel test (`OritaCalc.java:815`) is
+  `|a1*b2 - a2*b1| < Epsilon.FLAT` on unnormalised line coefficients, which is
+  `len1 * len2 * sin(bend)` against a fixed number. The collinearity test after
+  it (`:819`) measures the gap between the two lines at the projection of the
+  origin. So the verdict depends on the creases' lengths and position as well
+  as their bend. In a reported pattern drawn about 83,000 units from the origin,
+  pieces 1,750 and 350 units long failed at a bend of 1.3e-10°. Each Crease
+  Through Layers stroke re-split those creases and re-rolled the rounding behind
+  that number, so `Angles` rings appeared and disappeared on vertices the stroke
+  never touched. Under `Refined`, a pair upstream calls bent is still straight
+  when its bearings are opposite within the Kawasaki bar,
+  `|360 - 2·sector| < Epsilon::FLAT` degrees. Upstream's test still runs, and
+  everything it accepts stays accepted. That includes short pairs bent past the
+  bar, which upstream accepts and which existing files may contain. So the
+  change can only clear a marker, or relabel a straight mountain-valley pair
+  from `Angles` to `Maekawa`, which is upstream's own verdict for that pair near
+  the origin. Over 1,306 crease patterns (real designs, CP detection output, the
+  repo's fixtures and local test files), as saved and moved by
+  (83,550, 19,050), it added no marker. As saved, it changed one vertex: the
+  reported one. Pinned by `the_reported_straight_crease_is_clean` and
+  `a_split_crease_upstream_accepts_stays_accepted`.
+
 - **Flip Mountain/Valley also flips a direction hint.** `CreaseToggleMv`'s
   dispatch runs the port and then
   `operations::native::direction_hint::flip_direction_hints`, so the tool
@@ -474,6 +500,40 @@ are unchanged:
   `crates/oristudio-cp/tests/operations.rs` covers the new pass. The automatic
   cleanup after a solve or import still keeps aux lines out
   (`apps/web/src/lib/cpGraphCleanup.ts`), because there they are references.
+
+- **Delete Extra Vertices joins straight pieces wherever they are drawn.**
+  Upstream joins two pieces at a vertex only when
+  `OritaCalc.determineLineSegmentIntersection` calls them parallel and touching
+  end to end (cases 323, 333, 343 and 353): `del_V(LineSegment, LineSegment)`
+  at `Epsilon.UNKNOWN_1EN5` (`FoldLineSet.java:1388`), which `del_V_all` and
+  `del_V_all_cc` use, and `del_V(Point, …)` at `UNKNOWN_1EN6` (`:1519`). That is
+  the parallel test described under CheckCamv above, which depends on the
+  pieces' lengths and position as well as their bend. So far from the origin,
+  split points that are straight to within rounding stay. In the reported
+  pattern drawn about 83,000 units out, one Delete Extra Vertices left 131 of
+  its 309 straight split points.
+
+  `operations::arrangement::del_v_join` runs upstream's test, and when it
+  refuses, `del_v_straight_join` asks the same question where the crease would
+  move. The two ends must meet within the same tolerance (upstream's
+  `equal_with_radius`), the point where they meet must lie between the far
+  ends, and both ends must lie within the tolerance of the crease that replaces
+  them. Taking the vertex out then moves the crease by less than the tolerance,
+  wherever it sits. Every pair upstream joins is still joined, the same way
+  round. The colour rules, fold angles and the sweep's walk are unchanged. Both
+  Delete Extra Vertices variants, both Delete Vertex variants and the cleanup
+  after a detection import or region solve (`del_v_among_lines`) share it.
+
+  Over the same 1,306 crease patterns, as saved and moved by (83,550, 19,050),
+  no vertex upstream removes stays, no pair of different colours joins, and
+  every new join moves its crease by at most 1.3e-8 units. As saved, 10 files
+  change: the reported pattern and a copy of it, five vertices in a fixture,
+  one in another local file, and aux pieces in six more. The reported pattern
+  keeps 3 straight split points instead of 131; those pass upstream's own test
+  and are left by its walk, which a second press finishes, as in Oriedita. The
+  result depended on where the pattern sat in 46 files before, and in none
+  after. Pinned by `delete_extra_vertices_joins_the_reported_straight_crease`
+  and `a_split_crease_joins_the_same_way_round_wherever_it_is`.
 
 ### Holes in the sheet
 

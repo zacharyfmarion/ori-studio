@@ -201,6 +201,24 @@ export function cpCommandRequiresContextApply(command: OristudioCpCommandDefinit
 }
 
 /**
+ * Commands whose value is picked in the tool window itself, by `FoldAngleControl`
+ * and `DirectionHintControl`. Picking the tool only opens the window: run without
+ * a value, the first flattens the selected creases to 180° and the second fails.
+ */
+function takesValueInToolWindow(operationId: OpId): boolean {
+  return operationId === 'CreaseSetFoldAngle' || operationId === 'CreaseSetDirectionHint';
+}
+
+/** Does picking this command run it, with no canvas step, Apply or value to wait for? */
+export function cpCommandRunsWhenPicked(command: OristudioCpCommandDefinition): boolean {
+  return (
+    (command.toolSteps?.length ?? 0) === 0 &&
+    !cpCommandRequiresContextApply(command) &&
+    !takesValueInToolWindow(command.operationId)
+  );
+}
+
+/**
  * A verb over the whole document: nothing to pick on the canvas, nothing to
  * select first, nothing to configure. Check1-4, CheckCamv, Fix1/Fix2, the
  * delete-extra-vertices sweeps, OrganizeCircles.
