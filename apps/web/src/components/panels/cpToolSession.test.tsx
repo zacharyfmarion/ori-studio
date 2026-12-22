@@ -738,7 +738,7 @@ describe('Voronoi’s points', () => {
     expect(shownPreview()).toEqual([20]);
     act(() =>
       useWorkspaceStore.setState(({ oristudioCpDocument: open }) => ({
-        oristudioCpDocument: { ...open!, handle: open!.handle + 1 },
+        oristudioCpDocument: { ...open!, loadSerial: open!.loadSerial + 1 },
       }))
     );
     expect(inHand()).toBe('VoronoiCreate');

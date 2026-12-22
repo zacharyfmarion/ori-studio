@@ -27,12 +27,15 @@ export function usePersistedCpToolOptions(): [
 ] {
   const [options, setOptions] = useState<OristudioCpToolOptions>(readCpToolOptions);
 
-  const unwritten = useRef<OristudioCpToolOptions | null>(null);
+  // What was read is not written back: another screen may have written since.
+  const stored = useRef(options);
+  const latest = useRef(options);
 
   useEffect(() => {
-    unwritten.current = options;
+    latest.current = options;
+    if (options === stored.current) return undefined;
     const timer = window.setTimeout(() => {
-      unwritten.current = null;
+      stored.current = options;
       writeCpToolOptions(options);
     }, WRITE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
@@ -40,7 +43,7 @@ export function usePersistedCpToolOptions(): [
 
   useEffect(
     () => () => {
-      if (unwritten.current) writeCpToolOptions(unwritten.current);
+      if (latest.current !== stored.current) writeCpToolOptions(latest.current);
     },
     []
   );

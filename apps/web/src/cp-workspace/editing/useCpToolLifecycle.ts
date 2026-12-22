@@ -138,6 +138,7 @@ export function useCpToolLifecycle({
   const snapRadius = useSettingsStore((state) => state.cpSnapRadius);
   const pattern = open?.document ?? null;
   const handle = open?.handle ?? null;
+  const loadSerial = open?.loadSerial ?? null;
 
   const [toolState, setToolState] = useState(IDLE_ORISTUDIO_CP_TOOL_STATE);
   const [chosenLineColor, setLineColor] = useState<OristudioCpLineColor>('Red1');
@@ -365,6 +366,11 @@ export function useCpToolLifecycle({
       setToolState(IDLE_ORISTUDIO_CP_TOOL_STATE);
     }
   }, [pattern]);
+
+  // Not by the handle, which the kernel gives again to the next file.
+  useEffect(() => {
+    setPoints([]);
+  }, [loadSerial]);
 
   useEffect(() => {
     setPicked(0);
