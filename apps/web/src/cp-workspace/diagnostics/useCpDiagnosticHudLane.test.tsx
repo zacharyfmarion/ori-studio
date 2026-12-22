@@ -118,7 +118,10 @@ describe('the diagnostic HUD in the viewport top lane', () => {
       'utf8'
     );
     expect(css).toContain('top: calc(var(--hud-top) + var(--hud-drop));');
-    expect(css).toMatch(/max-height: calc\(100% - var\(--hud-top\) - var\(--hud-drop\)/);
+    // With a floor: on a canvas shorter than what it keeps clear, the headline is still whole.
+    expect(css).toMatch(
+      /max-height: max\(\d+px, calc\(100% - var\(--hud-top\) - var\(--hud-drop\)/
+    );
     expect(css).not.toMatch(/\d[sdl]?vh\b/);
   });
 

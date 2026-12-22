@@ -20,8 +20,9 @@
   display: flex;
   flex-direction: column;
   /* The canvas's height, not the window's: a dialog, a header or a pane beside
-     it can leave the canvas a good deal shorter. */
-  max-height: calc(100% - var(--hud-top) - var(--hud-drop) - var(--hud-foot));
+     it can leave the canvas a good deal shorter. Never less than the headline
+     and a row, though: under that it is better over the bar than cut off. */
+  max-height: max(84px, calc(100% - var(--hud-top) - var(--hud-drop) - var(--hud-foot)));
   /* One number for both states: the cap a collapsed badge may grow to, and the
      width an expanded panel takes. Sharing it is what stops the badge from
      being able to come out wider closed than open.
