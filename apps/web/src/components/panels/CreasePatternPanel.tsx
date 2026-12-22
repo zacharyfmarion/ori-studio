@@ -160,6 +160,7 @@ import { useBlurOnPressOutside } from '../../cp-workspace/inlineSimulation/useBl
 import { cpOverlayViewStore } from '../../cp-workspace/cpOverlayViewStore';
 import type { CpOverlayViews } from '../../cp-workspace/cpOverlayViewStore';
 import { useCpDocumentCamera } from '../../cp-workspace/camera/useCpDocumentCamera';
+import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
 import { useCpAnnotations } from '../../cp-workspace/annotations/useCpAnnotations';
 import { CpRegionLayer } from '../../cp-workspace/regions/CpRegionLayer';
@@ -485,6 +486,14 @@ function cpCreasesUnderPreviewEndpoints(
 }
 
 export function CreasePatternPanel() {
+  return (
+    <EditCpEditorProvider>
+      <CreasePatternPanelBody />
+    </EditCpEditorProvider>
+  );
+}
+
+function CreasePatternPanelBody() {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cpViewportRef = useRef<HTMLDivElement | null>(null);

@@ -11,7 +11,7 @@ import {
 } from '../store/layoutStore';
 import { ErrorBoundary } from './errors/ErrorBoundary';
 import { CpPropertiesPanel } from './panels/CpPropertiesPanel';
-import { CpViewControlsPanel } from './panels/CpViewControlsPanel';
+import { EditCpViewControlsPanel } from './panels/EditCpViewControlsPanel';
 import { DiagramLayersPanel } from './panels/DiagramLayersPanel';
 import { DiagramPagePanel } from './panels/DiagramPagePanel';
 import { DiagramStepPanel } from './panels/DiagramStepPanel';
@@ -32,7 +32,7 @@ import { SegmentedControl } from './ui/SegmentedControl';
  * `Record<string, …>` would let it.
  */
 const VIEW_DRAWER_BODIES: Record<SidePaneId, ComponentType> = {
-  'cp-view-controls': CpViewControlsPanel,
+  'cp-view-controls': EditCpViewControlsPanel,
   'cp-properties': CpPropertiesPanel,
   'simulator-view-controls': SimulatorViewControlsPanel,
   'references-view-controls': ReferencesViewControlsPanel,

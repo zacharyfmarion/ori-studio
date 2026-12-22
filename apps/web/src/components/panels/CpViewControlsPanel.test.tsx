@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -52,7 +53,11 @@ function renderPanel(state: Partial<ReturnType<typeof useWorkspaceStore.getState
   document.body.append(container);
   root = createRoot(container);
   act(() => {
-    root?.render(<CpViewControlsPanel />);
+    root?.render(
+      <EditCpEditorProvider>
+        <CpViewControlsPanel />
+      </EditCpEditorProvider>
+    );
   });
   return container;
 }
