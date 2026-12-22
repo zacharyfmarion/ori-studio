@@ -46,6 +46,7 @@ import {
   hookCubics,
   hookSideOf,
   standingHookEnds,
+  unfoldReturnCubic,
   type HookLook,
   type HookSide,
   type HookStand,
@@ -3177,6 +3178,53 @@ export function hookedArrowCubics(
   );
   const point = ({ x, y }: { x: number; y: number }): readonly [number, number] => [x, y];
   return cubics && cubics.map(([a, b, c, d]): Cubic => [point(a), point(b), point(c), point(d)]);
+}
+
+/**
+ * A hooked fold-and-unfold arrow's return, from its turn to its head's tip, in
+ * picture units at `ink` picture units to one ink — the Annotate canvas's
+ * unless asked at another: the curve every surface draws it with
+ * (`pathArrowBack`), worked out from its ends and its side as its loop is
+ * (`unfoldReturnCubic`), beside its loop where it is drawn so
+ * (`tightReturn`). Null for any other arrow — one shaped by hand draws its
+ * own return, or one derived along its path — and for one whose ends meet.
+ */
+export function hookedArrowReturn(
+  annotation: Pick<
+    KnownDiagramAnnotation,
+    'kind' | 'from' | 'to' | 'bend' | 'path' | 'hook' | 'standsOn' | 'tightReturn'
+  >,
+  ink: number = INK_UNITS
+): Cubic | null {
+  if (annotation.kind !== 'fold-unfold-arrow') return null;
+  const shape = arrowShape(annotation);
+  if (shape.kind !== 'hook') return null;
+  const at = ([x, y]: readonly [number, number]) => ({ x, y });
+  const back = unfoldReturnCubic(
+    at(annotation.from),
+    at(annotation.to),
+    shape.side,
+    ink,
+    annotation.tightReturn === true
+  );
+  if (!back) return null;
+  const point = ({ x, y }: { x: number; y: number }): readonly [number, number] => [x, y];
+  return [point(back[0]), point(back[1]), point(back[2]), point(back[3])];
+}
+
+/**
+ * Whether a fold-and-unfold arrow's stroke starts at its tail, or where it
+ * leaves the ring its tail is in, rather than a rim in, as the painter starts
+ * it (`pathArrowFromTail`): one laid so (`fromTail`), and a hooked one, shaped
+ * by hand since or not, whose loop starts on its corner.
+ */
+export function startsFromTail(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'hook' | 'fromTail'>
+): boolean {
+  return (
+    annotation.fromTail === true ||
+    (annotation.kind === 'fold-unfold-arrow' && hookedLook(annotation) !== null)
+  );
 }
 
 /**

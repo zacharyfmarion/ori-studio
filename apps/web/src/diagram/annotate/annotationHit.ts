@@ -76,6 +76,7 @@ import {
   glyphAngleOf,
   glyphScaleOf,
   hookedArrowCubics,
+  hookedArrowReturn,
   isAreaKind,
   isCornerKind,
   rightAngleDiagonal,
@@ -85,6 +86,7 @@ import {
   pathCubics,
   repeatCount,
   shadeCorners,
+  startsFromTail,
   type PicturePoint,
 } from './annotationModel';
 import { nearestPathPoint, pathNodesOf, visiblePathHandles } from './annotationPath';
@@ -461,8 +463,9 @@ function headingInto(stroke: readonly PicturePoint[], tip: PicturePoint): Pictur
 /**
  * A shaped or hooked arrow's curve, return and head as a press finds them, by
  * the drawing's own geometry (`pathArrowGeometry`) in picture units, at the
- * ink a press is measured in — a hook worked out at that ink, as each surface
- * works it out at its own: worked out once per annotation and ink.
+ * ink a press is measured in — a hook, and a hooked fold-and-unfold arrow's
+ * return, worked out at that ink, as each surface works them out at its own:
+ * worked out once per annotation and ink.
  */
 const pathArrowReach = perAnnotation(
   () =>
@@ -479,6 +482,20 @@ const pathArrowReach = perAnnotation(
 function unitFrom(a: { x: number; y: number }, b: { x: number; y: number }): PicturePoint {
   const d = Math.hypot(b.x - a.x, b.y - a.y);
   return d > 0 ? [(b.x - a.x) / d, (b.y - a.y) / d] : [1, 0];
+}
+
+/**
+ * A fold-and-unfold arrow's return where it is drawn as a curve of its own
+ * rather than derived along its path, as a press finds it at `ink`: a hooked
+ * one's, worked out at that ink as its loop is (`hookedArrowReturn`), or one
+ * shaped by hand. None for any other arrow.
+ */
+function ownReturn(annotation: KnownDiagramAnnotation, ink: number): Cubic[] | undefined {
+  const hooked = hookedArrowReturn(annotation, ink);
+  if (hooked) return [hooked];
+  return annotation.kind === 'fold-unfold-arrow' && annotation.back
+    ? pathCubics(annotation.back)
+    : undefined;
 }
 
 function pathArrowAt(
@@ -505,11 +522,9 @@ function pathArrowAt(
       }),
       marks,
       PATH_TOLERANCE,
-      // A return shaped by hand, where it is drawn.
-      annotation.kind === 'fold-unfold-arrow' && annotation.back
-        ? pathCubics(annotation.back)
-        : undefined,
-      constant
+      ownReturn(annotation, ink),
+      constant,
+      startsFromTail(annotation)
     );
   const found =
     cubics && geometry
