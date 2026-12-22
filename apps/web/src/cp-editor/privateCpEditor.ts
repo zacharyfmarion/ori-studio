@@ -373,7 +373,8 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
 
   const reopen = (): Promise<boolean> => {
     if (closing.signal.aborted || getState().engine !== 'lost') return Promise.resolve(false);
-    set({ engine: 'starting', error: null });
+    const opening = getState().document === null && pending !== null;
+    set({ engine: 'starting', opening, error: null });
     startEngine('lost');
     return inTurn(async () => {
       const { document } = getState();
@@ -399,7 +400,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     }).catch((error: unknown) => {
       // An engine without the pattern is of no use to anyone.
       void session.then((opened) => opened.close()).catch(() => undefined);
-      set({ engine: 'lost' });
+      set({ engine: 'lost', opening: false });
       return fail(error);
     });
   };

@@ -533,7 +533,14 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     give(DIAGONAL);
     await settled(editor, (state) => !state.opening);
     expect(editor.getState()).toMatchObject({ engine: 'lost', document: null });
+    starting.fails = new Error('no worker');
+    expect(await editor.reopen()).toBe(false);
+    expect(editor.getState()).toMatchObject({ engine: 'lost', opening: false });
+    starting.fails = null;
+
     const back = editor.reopen();
+    // Not an empty editor while its engine starts: the pattern is on its way again.
+    expect(editor.getState().opening).toBe(true);
     await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
     give(DIAGONAL);
     expect(await back).toBe(true);
