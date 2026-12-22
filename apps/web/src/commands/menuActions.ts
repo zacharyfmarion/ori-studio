@@ -33,12 +33,9 @@ import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
 import type { DiagramDetailMode, WorkspaceState } from '../store/workspaceStore/types';
 import type { EditingContext } from '../workspaces/editingContext';
 import {
-  CP_CONTEXT_ACTIONS,
-  CP_OPERATION_ACTIONS,
-  CP_SELECTED_LINE_ACTIONS,
-  CP_SELECTION_TRANSFORM_ACTIONS,
-  CP_SURFACE_ACTIONS,
-  selectedCpDeletePoints,
+  runCpMenuCommand,
+  type CpCommandEditor,
+  type CpCommandScreen,
   type CpScreenSurface,
 } from '../cp-editor/cpEditorVerbs';
 import type { FoldIoCommand } from '../fold/io/foldIoCommands';
@@ -537,6 +534,49 @@ function runOnDialog(id: string, dialog: ModalShortcuts | null): Promise<boolean
  */
 export const CP_EXACT_SOLVE_REQUEST_EVENT = 'ori-studio:cp-exact-solve';
 
+/** Is Edit's crease pattern what the Edit menu acts on now? */
+function isCreasePatternEdited(workspace: WorkspaceCommands): boolean {
+  return (
+    workspace.activeEditingContext === 'crease-pattern' && workspace.oristudioCpDocument !== null
+  );
+}
+
+/** The pattern open in Edit, for the commands every crease-pattern editor has. */
+function editCommandEditor(workspace: WorkspaceCommands): CpCommandEditor {
+  return {
+    getState: () => ({
+      document: workspace.oristudioCpDocument,
+      selection: workspace.oristudioCpSelection,
+    }),
+    runCommand: (...args) => workspace.executeOristudioCpCommand(...args),
+    setSelection: (selection) => workspace.setOristudioCpSelection(selection),
+    clearSelection: () => workspace.clearOristudioCpSelection(),
+    transformSelection: (transform) => workspace.transformOristudioCpSelection(transform),
+  };
+}
+
+/** Edit's screen, which is asked through the store: its panel arms the tool or opens the surface. */
+function editCommandScreen(workspace: WorkspaceCommands): CpCommandScreen {
+  return {
+    pickTool: (operationId) => {
+      workspace.requestOristudioCpAction(operationId);
+      return true;
+    },
+    openSurface: (surface) => {
+      workspace.requestOristudioCpSurface(surface);
+      return true;
+    },
+    copy: () => {
+      workspace.copySelection();
+      return true;
+    },
+    paste: async () => {
+      await workspace.pasteClipboard();
+      return true;
+    },
+  };
+}
+
 export function createMenuActionHandler(deps: MenuActionDependencies) {
   const showWorkspace = () => (deps.showWorkspace ?? showActiveWorkspace)();
 
@@ -604,58 +644,14 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
       return unhandled;
     }
 
-    const cpOperation = CP_OPERATION_ACTIONS[id];
-    if (cpOperation) {
-      return deps.workspace.executeOristudioCpCommand(cpOperation);
-    }
-
-    const cpSelectedLineOperation = CP_SELECTED_LINE_ACTIONS[id];
-    if (cpSelectedLineOperation) {
-      const lineIds = deps.workspace.oristudioCpSelection.lines;
-      if (lineIds.length === 0) return false;
-      const operation =
-        typeof cpSelectedLineOperation === 'string'
-          ? cpSelectedLineOperation
-          : cpSelectedLineOperation.operation;
-      const extra =
-        typeof cpSelectedLineOperation === 'string' ? {} : cpSelectedLineOperation.payload;
-      return deps.workspace.executeOristudioCpCommand(operation, {
-        line_ids: lineIds,
-        ...extra,
-      });
-    }
-
-    const cpContextOperation = CP_CONTEXT_ACTIONS[id];
-    if (cpContextOperation) {
-      const selection = deps.workspace.oristudioCpSelection;
-      if (
-        (cpContextOperation === 'ReplaceLineTypeSelect' ||
-          cpContextOperation === 'DeleteLineTypeSelect' ||
-          cpContextOperation === 'FixInaccurate') &&
-        selection.lines.length === 0
-      ) {
-        return false;
-      }
-      if (
-        cpContextOperation === 'CircleChangeColor' &&
-        selection.lines.length === 0 &&
-        selection.circles.length === 0
-      ) {
-        return false;
-      }
-      deps.workspace.requestOristudioCpAction(cpContextOperation);
-      return true;
-    }
-
-    const cpSurfaceKind = CP_SURFACE_ACTIONS[id];
-    if (cpSurfaceKind) {
-      deps.workspace.requestOristudioCpSurface(cpSurfaceKind);
-      return true;
-    }
-
-    const cpSelectionTransform = CP_SELECTION_TRANSFORM_ACTIONS[id];
-    if (cpSelectionTransform) {
-      return deps.workspace.transformOristudioCpSelection(cpSelectionTransform);
+    // The Edit menu's own verbs belong to whichever workspace is being edited.
+    if (!id.startsWith('edit.') || isCreasePatternEdited(deps.workspace)) {
+      const ran = runCpMenuCommand(
+        id,
+        editCommandEditor(deps.workspace),
+        editCommandScreen(deps.workspace)
+      );
+      if (ran) return ran;
     }
 
     const foldVerb = FOLD_SEQUENCE_ACTIONS[id];
@@ -767,50 +763,15 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         if (kind?.deletableTarget) {
           const target = kind.deletableTarget(activeDesignTab(deps.workspace));
           // A design context owns Delete whether or not it has a target: falling
-          // through to the crease-pattern branch would delete creases from under
-          // a tree pane that simply had nothing selected.
+          // through would delete tree parts from under a pane that simply had
+          // nothing selected.
           if (target === null) return false;
           if (kind.id === 'box-pleat') return deps.workspace.deleteOristudioBpTreeNode(target);
           if (kind.id === 'explori') return deps.workspace.deleteExploriNode(target);
           return false;
         }
-        if (
-          deps.workspace.activeEditingContext === 'crease-pattern' &&
-          deps.workspace.oristudioCpDocument
-        ) {
-          const lineIds = deps.workspace.oristudioCpSelection.lines;
-          const circleIds = deps.workspace.oristudioCpSelection.circles;
-          const points = selectedCpDeletePoints(
-            deps.workspace.oristudioCpSelection,
-            deps.workspace.oristudioCpDocument
-          );
-          if (lineIds.length === 0 && circleIds.length === 0 && points.length === 0) return false;
-          let succeeded = false;
-          // Lines and circles go in one command so a mixed selection produces a
-          // single history entry. Oriedita has no circle selection at all, so this
-          // is an Ori Studio addition rather than ported behavior.
-          if (lineIds.length > 0 || circleIds.length > 0) {
-            succeeded = await deps.workspace.executeOristudioCpCommand('LineSegmentDelete', {
-              line_ids: lineIds,
-              circle_ids: circleIds,
-            });
-          }
-          for (const point of points) {
-            succeeded =
-              (await deps.workspace.executeOristudioCpCommand('DeletePoint', {
-                points: [point],
-                // Not the snap radius, and it must never become it: these are the
-                // exact stored coordinates of an already-selected point, so this
-                // only has to cover float noise. At the user's snap radius a wide
-                // setting would delete a *neighbouring* point instead.
-                selection_distance: 1,
-              })) || succeeded;
-          }
-          return succeeded;
-        } else {
-          await deps.workspace.deleteSelection();
-          return true;
-        }
+        await deps.workspace.deleteSelection();
+        return true;
       }
       case 'edit.selectAll':
         // The Diagram owns Select All, as it owns Delete: every step and turn
@@ -820,32 +781,10 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
           if (canSelectAllDiagramSteps(deps.workspace)) deps.workspace.selectAllDiagramSteps();
           return true;
         }
-        if (
-          deps.workspace.activeEditingContext === 'crease-pattern' &&
-          deps.workspace.oristudioCpDocument
-        ) {
-          const lineCount =
-            deps.workspace.oristudioCpDocument?.document.crease_pattern.line_segments.length ?? 0;
-          deps.workspace.setOristudioCpSelection({
-            lines: Array.from({ length: lineCount }, (_value, index) => index + 1),
-            points: [],
-            circles: [],
-            texts: [],
-            faces: [],
-          });
-        } else {
-          deps.workspace.selectAll();
-        }
+        deps.workspace.selectAll();
         return true;
       case 'edit.deselectAll':
-        if (
-          deps.workspace.activeEditingContext === 'crease-pattern' &&
-          deps.workspace.oristudioCpDocument
-        ) {
-          deps.workspace.clearOristudioCpSelection();
-        } else {
-          deps.workspace.selectNone();
-        }
+        deps.workspace.selectNone();
         return true;
       case 'edit.selectByIndex':
         deps.selectByIndex?.();
@@ -971,15 +910,6 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
       case 'cp.build':
         await deps.workspace.buildCreasePattern();
         return true;
-      case 'cp.deleteSelectedLines': {
-        const lineIds = deps.workspace.oristudioCpSelection.lines;
-        if (lineIds.length === 0) return false;
-        return deps.workspace.executeOristudioCpCommand('LineSegmentDelete', {
-          line_ids: lineIds,
-        });
-      }
-      case 'cp.organizeCircles':
-        return deps.workspace.executeOristudioCpCommand('OrganizeCircles');
       // Whether there is anything to solve is `cp.exactSolve`'s capability, and
       // it is checked at the top of this handler like every other action's. The
       // listener (`useCpRegionSolve`) must still refuse a request that resolves
