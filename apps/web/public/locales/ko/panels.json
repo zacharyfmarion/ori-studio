@@ -1578,6 +1578,7 @@
       "backToFlat": "평평하게 되돌리기",
       "cameraReadout": "요 {{yaw}}° · 피치 {{pitch}}°",
       "copyViewApply": "적용",
+      "copyViewApply3dHint": "이 단계에 단계 {{number}}의 보기, 층 벌림, 빛을 적용합니다",
       "copyViewApplyHint": "이 단계에 단계 {{number}}의 보기를 적용합니다",
       "copyViewApplySpreadHint": "이 단계에 단계 {{number}}의 보기와 층 벌림을 적용합니다",
       "copyViewChoose": "단계 선택",

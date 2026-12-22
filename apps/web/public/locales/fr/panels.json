@@ -1710,6 +1710,7 @@
       "backToFlat": "Revenir à plat",
       "cameraReadout": "Lacet {{yaw}}° · Tangage {{pitch}}°",
       "copyViewApply": "Appliquer",
+      "copyViewApply3dHint": "Donner à cette étape la vue, l’écartement des couches et la lumière de l’étape {{number}}",
       "copyViewApplyHint": "Donner à cette étape la vue de l’étape {{number}}",
       "copyViewApplySpreadHint": "Donner à cette étape la vue et l’écartement des couches de l’étape {{number}}",
       "copyViewChoose": "Choisissez une étape",

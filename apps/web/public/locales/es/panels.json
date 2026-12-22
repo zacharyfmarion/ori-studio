@@ -1710,6 +1710,7 @@
       "backToFlat": "Volver a plano",
       "cameraReadout": "Guiñada {{yaw}}° · Cabeceo {{pitch}}°",
       "copyViewApply": "Aplicar",
+      "copyViewApply3dHint": "Dar a este paso la vista, la separación de capas y la luz del paso {{number}}",
       "copyViewApplyHint": "Dar a este paso la vista del paso {{number}}",
       "copyViewApplySpreadHint": "Dar a este paso la vista y la separación de capas del paso {{number}}",
       "copyViewChoose": "Elige un paso",

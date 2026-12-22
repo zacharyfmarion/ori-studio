@@ -168,12 +168,18 @@ export interface DiagramLinkedPose {
   /**
    * Give the step another step's view (Copy view from's Apply): `view` is the
    * step's render with that view (`carriedStepView`), of which only the view
-   * is taken, onto the step as it is now — one capture, one undo step "Apply
-   * view", never counted as a pose. `current`, whether the edit that asked
-   * still stands (`queueStepPoseEdit`). What it came to. Absent on a pose
-   * built without it, which no Apply runs through.
+   * is taken, onto the step as it is now — in 3D with that step's `light`,
+   * drawn in and given with the picture (`appliedLightOf`; undefined leaves
+   * the step's own) — one capture, one undo step "Apply view", never counted
+   * as a pose. `current`, whether the edit that asked still stands
+   * (`queueStepPoseEdit`). What it came to. Absent on a pose built without
+   * it, which no Apply runs through.
    */
-  applyView?: (view: DiagramCpRender, current?: () => boolean) => Promise<AppliedStepView>;
+  applyView?: (
+    view: DiagramCpRender,
+    current?: () => boolean,
+    light?: PaperLight | null
+  ) => Promise<AppliedStepView>;
   /**
    * The step's flat fold as Pose holds it, held first if need be
    * (`PoseController.heldFlatFold`): Copy view from's model of a step whose
@@ -601,11 +607,15 @@ export function useDiagramLinkedPose(
   );
 
   const applyView = useCallback(
-    async (view: DiagramCpRender, current?: () => boolean): Promise<AppliedStepView> => {
+    async (
+      view: DiagramCpRender,
+      current?: () => boolean,
+      light?: PaperLight | null
+    ): Promise<AppliedStepView> => {
       if (!controller || readOnly) return 'not-applied';
       const outcome = await controller.run(
         { verb: 'apply-view', view },
-        { label: APPLY_VIEW_LABEL, current }
+        { label: APPLY_VIEW_LABEL, current, ...(light !== undefined ? { light } : {}) }
       );
       return appliedViewOf(outcome);
     },

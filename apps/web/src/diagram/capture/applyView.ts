@@ -1,7 +1,8 @@
 /**
  * Copy view from's Apply (`implementation-plans/diagram-copy-step-view.md`):
  * a view carried from another step (`carriedStepView`), with that step's
- * layer spread (`implementation-plans/diagram-copy-view-spread.md`), taken
+ * layer spread (`implementation-plans/diagram-copy-view-spread.md`) and, in
+ * 3D, its light (`appliedLightOf`), taken
  * onto a step as it stands when the Apply runs, through that step's own pose
  * path — a linked pattern's `apply-view` request (`linkedPose.ts`), a Fold
  * step's capture (`applyDiagramFoldStepView`).
@@ -10,6 +11,7 @@
  */
 import { sameSpread } from '../../cp-workspace/folded/layerSpreadSettings';
 import { sameJson } from '../../lib/documentFile/values';
+import { paperStyleValueEquals, type PaperLight } from '../../lib/paper/paperStyle';
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
 import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
 import {
@@ -59,6 +61,28 @@ export function withSpreadOf(render: DiagramCpRender, from: DiagramCpRender): Di
       : spread;
   }
   return render;
+}
+
+/**
+ * The light an Apply gives a step shown `render` from a step lit `from` —
+ * its own light, Custom or Off, or null for the diagram's
+ * (`implementation-plans/diagram-step-light.md`, D9): in 3D that light, which
+ * is fixed to the view as the camera is, so a step given another's camera
+ * looks lit the same way only in that step's light too. Undefined for a view
+ * not drawn lit, which leaves the step's light as it is.
+ */
+export function appliedLightOf(
+  render: DiagramCpRender,
+  from: PaperLight | null
+): PaperLight | null | undefined {
+  return render.mode === 'folded-3d' ? from : undefined;
+}
+
+/** Whether a step lit `own` (null: the diagram's) is lit `light` already; any light is, for undefined. */
+export function lightAlike(own: PaperLight | null, light: PaperLight | null | undefined): boolean {
+  if (light === undefined) return true;
+  if (light === null || own === null) return light === own;
+  return paperStyleValueEquals(own, light);
 }
 
 /** Whether two renders' layers are spread alike: one spread, or none on either. A crease pattern has none. */

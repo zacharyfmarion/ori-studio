@@ -1644,6 +1644,7 @@
       "backToFlat": "Back to Flat",
       "cameraReadout": "Yaw {{yaw}}° · Pitch {{pitch}}°",
       "copyViewApply": "Apply",
+      "copyViewApply3dHint": "Give this step the view, layer spread and light of step {{number}}",
       "copyViewApplyHint": "Give this step the view of step {{number}}",
       "copyViewApplySpreadHint": "Give this step the view and layer spread of step {{number}}",
       "copyViewChoose": "Choose a step",

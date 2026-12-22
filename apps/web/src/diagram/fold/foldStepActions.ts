@@ -44,6 +44,7 @@ import { sameJson } from '../../lib/documentFile/values';
 import {
   APPLY_VIEW_LABEL,
   appliedViewOf,
+  lightAlike,
   withAppliedView,
   type AppliedStepView,
 } from '../capture/applyView';
@@ -331,7 +332,8 @@ async function poseAs(
  * Give a Fold step another step's view and layer spread (Copy view from's
  * Apply): `view` is the step's render with that view and spread
  * (`carriedStepView`), of which only those are taken, onto the step as it is
- * now (`withAppliedView`) — one undo step "Apply view", never counted as a
+ * now (`withAppliedView`), and in 3D that step's `light` (`appliedLightOf`;
+ * undefined leaves the step's own) — one undo step "Apply view", never counted as a
  * pose; the view not yet on screen, so Pose waits for its picture. A spread
  * its 3D state cannot solve is drawn at rest and not kept, and a Default one
  * its layers cannot take is kept and said, as one set by hand is
@@ -343,16 +345,34 @@ async function poseAs(
 export async function applyDiagramFoldStepView(
   stepId: string,
   view: DiagramCpRender,
-  current?: () => boolean
+  current?: () => boolean,
+  light?: PaperLight | null
 ): Promise<AppliedStepView> {
   const source = foldSourceOf(stepId);
   const render = source ? withAppliedView(source.render, view) : null;
   if (!source || !render) return 'not-applied';
-  if (sameJson(render, source.render)) return 'same';
+  if (sameJson(render, source.render) && lightAlike(stepLightOf(stepId), light)) return 'same';
   // Captured as a pose is (`poseAs`), never counted as one: `diagram view copied` is Copy view from's.
   return appliedViewOf(
-    await captureAs(stepId, source, render, APPLY_VIEW_LABEL, undefined, current, true)
+    await captureAs(
+      stepId,
+      source,
+      render,
+      APPLY_VIEW_LABEL,
+      undefined,
+      current,
+      true,
+      undefined,
+      undefined,
+      light
+    )
   );
+}
+
+/** The light `stepId` keeps of its own; null when it follows the diagram's, or is gone. */
+function stepLightOf(stepId: string): PaperLight | null {
+  const { diagram } = useWorkspaceStore.getState();
+  return (diagram ? stepById(diagram, stepId)?.light : undefined) ?? null;
 }
 
 /** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */

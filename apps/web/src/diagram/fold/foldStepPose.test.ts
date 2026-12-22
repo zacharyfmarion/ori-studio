@@ -381,6 +381,31 @@ describe('another step’s view, applied to a Fold step (Copy view from)', () =>
     });
   });
 
+  it('gives a 3D step the light the view was taken in, in the same capture (diagram-step-light D9)', async () => {
+    const light = { enabled: false, azimuth: 30, elevation: 60 };
+    install(SPATIAL);
+    // The view it shows already, in another light: the light is applied.
+    expect(await applyDiagramFoldStepView('s', { ...SPATIAL }, undefined, light)).toBe('applied');
+    expect(asked()).toEqual(
+      expect.objectContaining({ render: SPATIAL, label: 'Apply view', light })
+    );
+    // Lit so already, the same view is the same.
+    capture.mockClear();
+    const lit = insertSteps(
+      createDiagram(),
+      [{ ...foldStepStep('s', { render: SPATIAL }), light }],
+      0
+    );
+    useWorkspaceStore.getState().installDiagram({ document: lit, readOnly: false, raw: {} });
+    expect(await applyDiagramFoldStepView('s', { ...SPATIAL }, undefined, { ...light })).toBe(
+      'same'
+    );
+    expect(capture).not.toHaveBeenCalled();
+    // The diagram's light, for a view taken from a step that follows it.
+    expect(await applyDiagramFoldStepView('s', { ...SPATIAL }, undefined, null)).toBe('applied');
+    expect(asked()).toEqual(expect.objectContaining({ light: null }));
+  });
+
   it('takes a 3D view’s direction at the step’s own zoom', async () => {
     install(SPATIAL);
     const view: DiagramCpRender = {

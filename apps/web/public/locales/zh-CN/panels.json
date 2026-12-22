@@ -1578,6 +1578,7 @@
       "backToFlat": "恢复为平面",
       "cameraReadout": "偏航 {{yaw}}° · 俯仰 {{pitch}}°",
       "copyViewApply": "应用",
+      "copyViewApply3dHint": "将步骤 {{number}} 的视图、层错开和光照应用到此步骤",
       "copyViewApplyHint": "将步骤 {{number}} 的视图应用到此步骤",
       "copyViewApplySpreadHint": "将步骤 {{number}} 的视图和层错开应用到此步骤",
       "copyViewChoose": "选择步骤",
