@@ -7,12 +7,17 @@ import {
   encodeLayerOrderRecord,
 } from '../../lib/layerOrder/layerOrderRecord';
 import { layerOrderRecordOfSize } from '../../lib/layerOrder/layerOrderRecord.fixtures';
+import { cpPatternText } from '../../lib/cpPatternText';
+import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
 import {
   createDiagram,
+  duplicateStep,
   insertSteps,
   type DiagramCpSource,
+  type DiagramDocument,
   type DiagramStep,
 } from './diagramDocument';
+import { cpDocumentAsset, ownedStep } from './diagramSteps.fixtures';
 import { readDiagram, writeDiagram } from './diagramFile';
 
 /**
@@ -97,5 +102,29 @@ describe('what a diagram costs in the file', () => {
     expect((read.document.steps[0] as { source: DiagramCpSource }).source.layerOrder).toBe(
       encoded.json
     );
+  });
+
+  it('writes a step’s own pattern as one string, once: a duplicated step adds no second', () => {
+    const pattern = createStarterOristudioCpDocument();
+    const [edge] = pattern.crease_pattern.line_segments;
+    pattern.crease_pattern.line_segments = strokes(2000).map(({ x1, y1, x2, y2 }) => ({
+      ...edge!,
+      a: { x: x1, y: y1 },
+      b: { x: x2, y: y2 },
+    }));
+    const { text } = cpPatternText(pattern);
+    const asset = { ...cpDocumentAsset('asset-cp'), document: text, bytes: text.length };
+    const one = {
+      ...insertSteps(createDiagram({ title: 'Own' }), [ownedStep('step-1', asset.id)], 0),
+      assets: { [asset.id]: asset },
+    };
+    const costOf = (diagram: DiagramDocument) => JSON.stringify(writeDiagram(diagram)).length;
+    const cost = costOf(one) - costOf({ ...one, assets: {} });
+    // About 190 bytes a line, and the backslash before each quote of the string it is.
+    expect(text.length / 2000).toBeLessThan(230);
+    expect(cost).toBeGreaterThan(text.length);
+    expect(cost).toBeLessThan(text.length * 1.3);
+    const two = duplicateStep(one, 'step-1')!.document;
+    expect(costOf(two) - costOf(one)).toBeLessThan(text.length / 10);
   });
 });

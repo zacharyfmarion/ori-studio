@@ -631,9 +631,17 @@ export function showAsOf(render: DiagramCpRender): DiagramShowAs {
 export type DiagramHeldFace =
   'middle' | { readonly at: readonly [number, number]; readonly own?: true };
 
-/** A step drawn from the open crease pattern, and linked to it (D3). */
+/** A step drawn from a crease pattern: the open one, which it is linked to (D3), or its own. */
 export interface DiagramCpSource {
   kind: 'cp';
+  /**
+   * The step's own pattern, as the {@link DiagramCpDocumentAsset} that holds
+   * it: the step has nothing to do with Edit's. Absent, never null, on a step
+   * linked to Edit's pattern. Kept when that asset is gone, since a step
+   * without it would read as linked to Edit's. A build without the field
+   * carries the step locked, as any source field it has no name for.
+   */
+  pattern?: string;
   scope: DiagramCpScope;
   /**
    * `foldedSourceFingerprint` over the creases the scope chose, from the same
@@ -1627,8 +1635,31 @@ export interface DiagramCreasePatternAsset {
  */
 export const CREASE_PATTERN_ASSET_BOX = 1000;
 
-/** An asset this build reads: a picture, or an uploaded crease pattern. */
-export type KnownDiagramAsset = DiagramPictureAsset | DiagramCreasePatternAsset;
+/**
+ * A crease pattern a step owns ({@link DiagramCpSource.pattern}), whole and
+ * editable, where {@link DiagramCreasePatternAsset} is only a drawing of one.
+ * Never changed in place: an edited pattern is a new asset, so steps that
+ * share one part when either is edited.
+ */
+export interface DiagramCpDocumentAsset {
+  id: string;
+  kind: 'cp-document';
+  /** The pattern as text (`lib/cpPatternText.ts`), read on first use (`cpDocumentOf`). */
+  document: string;
+  /**
+   * The fingerprints of its one sheet, as a capture of it keeps them: over the
+   * lines it folds, and over every line it draws. Aux lines make them differ,
+   * and one pattern can serve steps shown both ways.
+   */
+  fingerprint: string;
+  drawnFingerprint: string;
+  /** What it costs in the file: its text's length. */
+  bytes: number;
+}
+
+/** An asset this build reads: a picture, an uploaded crease pattern, or a step's own. */
+export type KnownDiagramAsset =
+  DiagramPictureAsset | DiagramCreasePatternAsset | DiagramCpDocumentAsset;
 
 /** An asset this build cannot read, kept verbatim like an unknown annotation. */
 export interface UnknownDiagramAsset {
@@ -1644,7 +1675,9 @@ export function isKnownAsset(asset: DiagramAsset): asset is KnownDiagramAsset {
 
 /** Whether an asset is a picture a step can show: this build's SVG or bitmap. */
 export function isPictureAsset(asset: DiagramAsset | undefined): asset is DiagramPictureAsset {
-  return asset !== undefined && isKnownAsset(asset) && asset.kind !== 'crease-pattern';
+  return (
+    asset !== undefined && isKnownAsset(asset) && (asset.kind === 'svg' || asset.kind === 'raster')
+  );
 }
 
 /** Whether an asset is an uploaded crease pattern this build reads. */
@@ -1652,6 +1685,13 @@ export function isCreasePatternAsset(
   asset: DiagramAsset | undefined
 ): asset is DiagramCreasePatternAsset {
   return asset !== undefined && isKnownAsset(asset) && asset.kind === 'crease-pattern';
+}
+
+/** Whether an asset is a step's own crease pattern this build reads. */
+export function isCpDocumentAsset(
+  asset: DiagramAsset | undefined
+): asset is DiagramCpDocumentAsset {
+  return asset !== undefined && isKnownAsset(asset) && asset.kind === 'cp-document';
 }
 
 export interface DiagramStep {
@@ -3345,10 +3385,11 @@ export function carriedJson(
  * The store prunes as every edit lands, since each undo snapshot keeps its own
  * table, and the writer prunes again for a document from anywhere else (one
  * read from a hand-edited file). Four things keep an asset: a step's source
- * or picture naming it; the title block's crease pattern naming it (a file
- * uploaded for it); its id anywhere a newer build wrote ({@link carriedJson}),
- * which this build cannot read but must not break; and being of a kind this
- * build does not know, since only that newer build knows what refers to it.
+ * (the art it shows, or its own pattern) or picture naming it; the title
+ * block's crease pattern naming it (a file uploaded for it); its id anywhere a
+ * newer build wrote ({@link carriedJson}), which this build cannot read but
+ * must not break; and being of a kind this build does not know, since only
+ * that newer build knows what refers to it.
  * The same document comes back when nothing is dropped.
  */
 export function withReferencedAssets(document: DiagramDocument): DiagramDocument {
@@ -3356,6 +3397,7 @@ export function withReferencedAssets(document: DiagramDocument): DiagramDocument
   for (const step of stepsOf(document)) {
     if (step.unknown) continue;
     if (step.source?.kind === 'upload') kept.add(step.source.assetId);
+    if (step.source?.kind === 'cp' && step.source.pattern) kept.add(step.source.pattern);
     if (step.picture?.kind === 'asset') kept.add(step.picture.assetId);
   }
   const pattern = document.titleBlockContent?.pattern;

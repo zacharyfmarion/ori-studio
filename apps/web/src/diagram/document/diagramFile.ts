@@ -227,6 +227,7 @@ import {
   type ReferencesPlanSettings,
 } from './diagramDocument';
 import { readPageArrangements, writePageArrangements } from './pageArrangements';
+import { CP_DOCUMENT_KEYS, readCpDocumentAsset, writeCpDocumentAsset } from './cpDocumentAsset';
 import { readStepLight, writeStepLight } from './stepLightFile';
 import { validateStepDiagramModel } from './stepDiagramModelFile';
 import {
@@ -948,6 +949,8 @@ function writeAsset(asset: DiagramAsset): Record<string, unknown> {
         bytes: pattern.length,
       };
     }
+    case 'cp-document':
+      return writeCpDocumentAsset(asset);
   }
 }
 
@@ -962,6 +965,7 @@ const SOURCE_KEYS: Readonly<Record<DiagramStepSource['kind'], ReadonlySet<string
   upload: new Set(['kind', 'assetId', 'rotationQuarterTurns', 'mirrored']),
   cp: new Set([
     'kind',
+    'pattern',
     'scope',
     'fingerprint',
     'drawnFingerprint',
@@ -1074,6 +1078,7 @@ const ASSET_KEYS: Readonly<Record<KnownDiagramAsset['kind'], ReadonlySet<string>
   svg: new Set(['id', 'kind', 'svg', 'widthPx', 'heightPx', 'bytes']),
   raster: new Set(['id', 'kind', 'src', 'widthPx', 'heightPx', 'bytes']),
   'crease-pattern': new Set(['id', 'kind', 'name', 'pattern', 'bytes']),
+  'cp-document': CP_DOCUMENT_KEYS,
 };
 
 /**
@@ -1348,13 +1353,18 @@ function isNewerFoldSource(value: Record<string, unknown>): boolean {
 /**
  * A crease-pattern source a newer build wrote: a field, a scope, a render —
  * the one shown, or one remembered for another way of showing (D19) — a
- * thumbnail, a layer order or a held face this build has no name for. Read
- * here, such a source would be written back without what this build cannot
- * name, so the step is carried whole instead.
+ * thumbnail, a layer order or a held face this build has no name for, or a
+ * pattern of its own that this build cannot read. Read here, such a source
+ * would be written back without what this build cannot name, so the step is
+ * carried whole instead.
  */
-function isNewerCpSource(value: Record<string, unknown>): boolean {
+function isNewerCpSource(
+  value: Record<string, unknown>,
+  assets: Record<string, DiagramAsset>
+): boolean {
   return (
     hasNewerKey(value, SOURCE_KEYS.cp) ||
+    isNewerPattern(value.pattern, assets) ||
     isNewerScope(value.scope) ||
     isNewerRender(value.render) ||
     isNewerRemembered(value.remembered) ||
@@ -1363,6 +1373,16 @@ function isNewerCpSource(value: Record<string, unknown>): boolean {
     isNewerWord(value.held, HELD_WORDS) ||
     isNewerRecord(value.held, HELD_SPOT_KEYS)
   );
+}
+
+/**
+ * A step's own pattern that this build cannot name: anything but an id, or an
+ * asset it does not read. Never damage to drop, which would leave the step
+ * linked to Edit's pattern. One whose asset is gone reads as it is.
+ */
+function isNewerPattern(value: unknown, assets: Record<string, DiagramAsset>): boolean {
+  if (value === undefined) return false;
+  return typeof value !== 'string' || value.length === 0 || isUnknownAsset(value, assets);
 }
 
 /** A region with a field this build has no name for: of its own, of its box, or of a point of its rim. */
@@ -1486,8 +1506,11 @@ function namesUnknownAsset(
   value: Record<string, unknown>,
   assets: Record<string, DiagramAsset>
 ): boolean {
-  if (typeof value.assetId !== 'string') return false;
-  const asset = Object.hasOwn(assets, value.assetId) ? assets[value.assetId] : undefined;
+  return typeof value.assetId === 'string' && isUnknownAsset(value.assetId, assets);
+}
+
+function isUnknownAsset(id: string, assets: Record<string, DiagramAsset>): boolean {
+  const asset = Object.hasOwn(assets, id) ? assets[id] : undefined;
   return asset !== undefined && !isKnownAsset(asset);
 }
 
@@ -1567,7 +1590,7 @@ function readSource(
     case 'upload':
       return { read: readUploadSource(value, assets), newer: isNewerUploadSource(value, assets) };
     case 'cp':
-      return { read: readCpSource(value), newer: isNewerCpSource(value) };
+      return { read: readCpSource(value), newer: isNewerCpSource(value, assets) };
     case 'references-step':
       return { read: readReferencesSource(value), newer: isNewerReferencesSource(value) };
     case 'fold-step':
@@ -1631,6 +1654,9 @@ function readCpSource(value: Record<string, unknown>): DiagramCpSource | null {
   const held = readHeldFace(value.held);
   return {
     kind: 'cp',
+    ...(typeof value.pattern === 'string' && value.pattern.length > 0
+      ? { pattern: value.pattern }
+      : {}),
     scope,
     fingerprint,
     ...(drawnFingerprint ? { drawnFingerprint } : {}),
@@ -3234,8 +3260,9 @@ function readAnnotationPoint(
  * header-checked, and one that fails is dropped (the steps that showed it
  * become empty). One a newer build wrote — of a kind, or with a field, this
  * build has no name for; an SVG longer, or a bitmap larger, than it keeps; a
- * bitmap in a format it does not read — is carried verbatim, and the steps
- * that show it are carried, locked, with it.
+ * bitmap in a format it does not read; a step's own pattern longer than it
+ * keeps, or damaged ({@link readCpDocumentAsset}) — is carried verbatim, and
+ * the steps that name it are carried, locked, with it.
  */
 function readAssets(value: unknown, env: () => SanitizeEnv): Record<string, DiagramAsset> {
   if (!isRecord(value)) return {};
@@ -3264,6 +3291,8 @@ function readAsset(
       return readRasterAsset(id, entry);
     case 'crease-pattern':
       return readCreasePatternAsset(id, entry);
+    case 'cp-document':
+      return readCpDocumentAsset(id, entry);
   }
 }
 
