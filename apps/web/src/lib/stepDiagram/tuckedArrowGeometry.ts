@@ -176,9 +176,8 @@ export function tuckedPathArrow(
   const ruler = pathRuler(path);
   const sizes = pathArrowSizes(ruler.length, project, constant);
   const tuck = headTuck(project);
-  // The stroke out as drawn: from the tail, or a rim in from it on a
-  // fold-and-unfold arrow (`pathArrowGeometry`), for as long as it runs.
-  const start = fold === 'fold-unfold' ? sizes.rim : 0;
+  // The stroke out as drawn, from where it starts (`pathArrowGeometry`) for as long as it runs.
+  const { start } = drawn;
   const shaftEnd = drawn.shaft ? start + measurePath(drawn.shaft).length : start;
   const asDrawn = (shaft: PathCubic[][], back: Vec2[][]): TuckedPathArrow => ({
     shaft,
