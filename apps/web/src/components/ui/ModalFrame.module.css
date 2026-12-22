@@ -50,9 +50,11 @@
   height: 100%;
 }
 
-/* Its detail says which one is open (a step): the title gives way first. */
-.surface[data-size='viewport'] .title {
-  flex: 0 1000 auto;
+/* Its detail says which one is open (a step): the title gives way first. So much
+   more readily that the detail's share is under a rounding step: any more and
+   the detail has an ellipsis while the title still has room. */
+.surface[data-size='viewport'] .bar .title {
+  flex: 0 1000000 auto;
   min-width: 4em;
 }
 
