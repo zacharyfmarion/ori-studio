@@ -101,7 +101,7 @@ function stillOwnsPattern(document: DiagramDocument | null, stepId: string): boo
   return !!step && !isLockedStep(step) && ownsPattern(step.source);
 }
 
-/** Why nothing can land:another diagram is open, this one can't be changed, or is being imported into, or the step is gone. */
+/** Why nothing can land: another diagram is open, this one can't be changed, or is being imported into, or the step is gone. */
 export type PatternLandingRefusal = 'replaced' | 'read-only' | 'busy' | 'gone';
 
 export function patternLandingRefusal(
