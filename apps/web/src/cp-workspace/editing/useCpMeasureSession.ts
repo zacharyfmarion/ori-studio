@@ -191,6 +191,7 @@ export function useCpMeasureSession(tool: CpToolLifecycle): CpMeasureSession {
   // Not by the handle, which the kernel gives again to the next file.
   useEffect(() => {
     setMeasurements([]);
+    setHoveredIndex(null);
     setPicked(0);
   }, [loadSerial]);
 
