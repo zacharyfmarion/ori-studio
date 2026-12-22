@@ -248,7 +248,7 @@ function sheetMiddle(sheet: FoldStepOwnState['sheet']): Point {
  * mountain drawn as a valley and every valley as a mountain.
  */
 function creasePatternPicture(
-  input: FoldStepPictureInput,
+  input: Pick<FoldStepPictureInput, 'own' | 'moment'>,
   render: Extract<DiagramCpRender, { mode: 'crease-pattern' }>
 ): CapturedPicture {
   const { own, moment } = input;
@@ -2314,6 +2314,43 @@ function actionMarks(
 }
 
 /**
+ * A Fold step's picture in `render`'s pose, without its marks: what
+ * {@link foldStepPicture} lays the step's marks on, and all a Pose slider's
+ * preview draws as the slider moves (`useDiagramFoldStepPose.ts`), so that
+ * no move lays an arrow. A crease pattern, of a flat state or a 3D one, and
+ * a flat fold of a flat state, spread or not, are drawn; any other pose is
+ * not drawn here (null): a 3D state in 3D is `foldStep3dPicture`'s, and is
+ * never drawn flat.
+ */
+export function foldStepCapturedPicture(
+  input: Pick<FoldStepPictureInput, 'shown' | 'own' | 'moment'>,
+  render: Extract<DiagramCpRender, { mode: 'crease-pattern' }>
+): CapturedPicture;
+export function foldStepCapturedPicture(
+  input: Pick<FoldStepPictureInput, 'own' | 'moment'> & { shown: FoldScene },
+  render: Extract<DiagramCpRender, { mode: 'folded-flat' }>,
+  connected?: PreparedConnectedSpread
+): CapturedPicture;
+export function foldStepCapturedPicture(
+  input: Pick<FoldStepPictureInput, 'shown' | 'own' | 'moment'>,
+  render: DiagramCpRender,
+  connected?: PreparedConnectedSpread
+): CapturedPicture | null;
+export function foldStepCapturedPicture(
+  input: Pick<FoldStepPictureInput, 'shown' | 'own' | 'moment'>,
+  render: DiagramCpRender,
+  connected?: PreparedConnectedSpread
+): CapturedPicture | null {
+  if (render.mode === 'crease-pattern') return creasePatternPicture(input, render);
+  const shown = flatSceneOf(input.shown);
+  if (render.mode !== 'folded-flat' || !shown) return null;
+  return flatScenePicture(foldScenePattern(shown, render.side), render.rotationDeg, render.spread, {
+    connected,
+    presentation: render.presentation,
+  });
+}
+
+/**
  * A Fold step's picture in `render`'s pose, its marks, and its thumbnail.
  * `render` is a crease pattern, of a flat state or a 3D one, or a flat fold
  * of a flat state; the marks are a flat fold's, before the step, when it
@@ -2337,20 +2374,15 @@ export function foldStepPicture(
 ): FoldStepPicture {
   const thumbnail = foldStepThumbnail(input.own);
   if (render.mode === 'crease-pattern') {
-    return { captured: creasePatternPicture(input, render), marks: [], thumbnail };
+    return { captured: foldStepCapturedPicture(input, render), marks: [], thumbnail };
   }
   if (render.mode !== 'folded-flat')
     throw new Error(`A Fold step is not shown ${render.mode} here`);
   // A 3D state is never drawn flat (`foldStep3dPicture.ts` draws it).
   const shown = flatSceneOf(input.shown);
   if (!shown) throw new Error('A 3D Fold state is not shown flat');
-  const pattern = foldScenePattern(shown, render.side);
   const captured =
-    capturedOverride ??
-    flatScenePicture(pattern, render.rotationDeg, render.spread, {
-      connected,
-      presentation: render.presentation,
-    });
+    capturedOverride ?? foldStepCapturedPicture({ ...input, shown }, render, connected);
   const merged = input.merged ?? [];
   if (input.moment !== 'before' || (!input.action && !input.repeat && merged.length === 0)) {
     return { captured, marks: [], thumbnail };
@@ -2367,7 +2399,7 @@ export function foldStepPicture(
     return { captured, marks: withLinesRunOn(marks, captured, folds), thumbnail };
   }
   const { spread: _spread, ...flatRender } = render;
-  const flat = flatScenePicture(pattern, render.rotationDeg);
+  const flat = flatScenePicture(foldScenePattern(shown, render.side), render.rotationDeg);
   const { marks, folds } = marksOn(flat, flatRender);
   // Carried with the faces they lie on, every mark keeps its id.
   const carried = marksCarriedOntoSpread(

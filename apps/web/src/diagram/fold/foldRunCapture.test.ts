@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { FoldGrip, FoldIsometry } from '../../fold/engine/foldEngineWire';
 import type { Point } from '../../lib/geometry';
 import { actionSeenIn } from './foldRunCapture';
-import type { FoldArrowTail, FoldFarthestCorner, FoldStepAction } from './foldStepMarkPlan';
+import type {
+  FoldArrowTail,
+  FoldFarthestCorner,
+  FoldFreeEdge,
+  FoldStepAction,
+} from './foldStepMarkPlan';
 
 const IDENTITY: FoldIsometry = [1, 0, 0, 0, 1, 0];
 /** A quarter turn about the origin. */
@@ -155,6 +160,50 @@ describe('actionSeenIn', () => {
     expect(seen?.roomier?.along).toBe(true);
     expect(seen?.roomier?.fromEdge?.grip.at).toEqual({ x: 1.5, y: 4 });
     expect(plain(seen?.roomier?.fromEdge?.inward)).toEqual({ x: 0, y: -1 });
+  });
+
+  it('keeps every fact of a free edge, each moved with the picture: a corner wider than a tip that an edge U stands across too', () => {
+    const everyFact: FoldFreeEdge = {
+      ...action.freeEdges!.grip!.front!,
+      farthest: true,
+      under: [
+        [
+          { x: 0, y: 1 },
+          { x: 2, y: 1 },
+          { x: 1, y: 2 },
+        ],
+      ],
+      wide: {
+        at: { x: 1, y: 2 },
+        from: { x: 1, y: 0 },
+        sides: [
+          { x: 0, y: 1 },
+          { x: 2, y: 1 },
+        ],
+      },
+    };
+    const seen = actionSeenIn(
+      { ...action, freeEdges: { grip: { front: everyFact } } },
+      IDENTITY,
+      MOVED
+    ).freeEdges?.grip?.front;
+    // None left behind: a merged or repeated step's U stands across a wide corner as the step drawn alone does.
+    expect(Object.keys(seen ?? {}).sort()).toEqual(Object.keys(everyFact).sort());
+    // Moved as the U on a tip is: (x, y) to (2 - y, x + 3).
+    expect(plain(seen?.wide?.at)).toEqual({ x: 0, y: 4 });
+    expect(plain(seen?.wide?.from)).toEqual({ x: 2, y: 4 });
+    expect(seen?.wide?.sides.map(plain)).toEqual([
+      { x: 1, y: 3 },
+      { x: 1, y: 5 },
+    ]);
+    expect(seen?.under?.map((ring) => ring.map(plain))).toEqual([
+      [
+        { x: 1, y: 3 },
+        { x: 1, y: 5 },
+        { x: 0, y: 4 },
+      ],
+    ]);
+    expect(seen?.farthest).toBe(true);
   });
 
   it('sees the pocket from the other side where the map turns the paper over', () => {
