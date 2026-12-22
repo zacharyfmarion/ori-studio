@@ -18,6 +18,7 @@ import type {
 import type { WasmErrorEnvelope } from '../engine/types';
 import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
 import { orieditaDocumentTitle } from '../lib/orieditaDocumentTitle';
+import { mirrorSelectedLines } from './cpCommandRules';
 
 export const NO_CP_DOCUMENT = 'No editable crease-pattern document is loaded';
 
@@ -401,6 +402,32 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
     return setSelectedLines({ ids: new Uint32Array(0), values: new Int32Array(0) });
   }
 
+  /**
+   * The document state to install once the kernel's selected lines went from
+   * `replaced` to `current`, in a change made while `started` was the editor's.
+   *
+   * Normally the same snapshot and geometry, mirrored ({@link
+   * mirrorSelectedLines}), in a new state object carrying `lastCommandResult`.
+   * The document is fetched again instead when the editor replaced its snapshot
+   * while the change was in flight, or when any other change to the document has
+   * been asked for since the snapshot was read, even one that has not landed: the
+   * ids may no longer name the same lines in it, and an edit or undo in flight
+   * may be holding it for an undo entry.
+   */
+  async function stateAfterSelection(
+    started: OristudioCpDocumentState,
+    live: OristudioCpDocumentState | null,
+    replaced: OristudioCpSelectedLines,
+    current: OristudioCpSelectedLines,
+    lastCommandResult: OristudioCpCommandResult | null
+  ): Promise<OristudioCpDocumentState> {
+    if (live && live.document === started.document && isCurrent(live)) {
+      mirrorSelectedLines(live, replaced, current);
+      return { ...live, lastCommandResult };
+    }
+    return refreshAfterChange(lastCommandResult);
+  }
+
   async function insertLineSegments(
     segments: OristudioCpLineSegment[]
   ): Promise<OristudioCpDocumentState> {
@@ -456,5 +483,6 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
     runCheck,
     setSelectedLines,
     sheetIndex,
+    stateAfterSelection,
   };
 }
