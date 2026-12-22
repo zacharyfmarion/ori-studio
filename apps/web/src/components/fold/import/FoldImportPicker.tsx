@@ -6,8 +6,8 @@ import { useCpPatternSheets } from '../../../cp-workspace/sheets/useCpPatternShe
 import { type FoldSampleId } from '../../../fold/engine/foldEngineIoSamples';
 import { foldFaceCapNote, foldOverFaceCap } from '../../../fold/foldFaceCap';
 import { foldStartingFigure } from '../../../fold/io/foldEditFigure';
-import { FOLD_IMPORT_EXTENSIONS } from '../../../fold/io/foldImportFiles';
 import type { FoldImportRequest } from '../../../fold/io/foldImportFlow';
+import { creasePatternFilePicker } from '../../../lib/fileFormats';
 import { getFileService, type PickedFile } from '../../../platform/fileService';
 import { useIsCoarsePointerSurface } from '../../../platform/pointerSurface';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
@@ -68,13 +68,7 @@ export function FoldImportPicker({
   // Inside the press: a browser allows a picker only from a gesture.
   const pick = async () => {
     const files = await getFileService().openBinaryFiles({
-      title: t('dialogs:foldImport.pickTitle', 'Import Crease Pattern'),
-      extensions: [...FOLD_IMPORT_EXTENSIONS],
-      // As every document open offers it (`inputAccept`): none of these formats
-      // is registered with Apple, and iOS greys out a file it cannot match. The
-      // import reads the format from the name, and refuses one it cannot.
-      mimeTypes: ['application/octet-stream'],
-      filterName: 'Ori Studio',
+      ...creasePatternFilePicker(t('dialogs:foldImport.pickTitle', 'Import Crease Pattern')),
       multiple,
     });
     if (files) onFiles(files);
