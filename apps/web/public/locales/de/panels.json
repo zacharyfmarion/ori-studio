@@ -412,8 +412,6 @@
   },
   "creasePattern": {
     "addImage": "Bild hinzufügen",
-    "angleBisectorSelect2Lines": "Winkelhalbierende: 2 Linien auswählen",
-    "angleBisectorSelectSegmentToEnd": "Winkelhalbierende: Segment zum Beenden auswählen",
     "anotherSolutionAction": "Andere Lösung anzeigen",
     "bringImageToFront": "Bild in den Vordergrund bringen",
     "bringTextToFront": "Text in den Vordergrund bringen",
