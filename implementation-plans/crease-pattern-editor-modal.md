@@ -2802,8 +2802,8 @@ measurements for the build.
 - [x] 1.5 An engine an editor can hold
 - [x] 2.1 The controller
 - [x] 2.2 The modal's own editor
-- [ ] 2.3 The door, the frame and a view
-- [ ] 2.4 Checks and the gate
+- [x] 2.3 The door, the frame and a view
+- [x] 2.4 Checks and the gate
 - [ ] 2.5 Start, import and close
 - [x] 2.6 Owned steps told apart
 - [x] 2.7 Landing a drawn pattern
