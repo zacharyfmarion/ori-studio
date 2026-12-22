@@ -230,6 +230,32 @@ describe('the Pose controller', () => {
     controller.dispose();
   });
 
+  it('leaves a step its own pattern when it is turned, and gives a linked step none', async () => {
+    for (const pattern of ['asset-cp', undefined]) {
+      const stepId = await linkedStep();
+      const diagram = state().diagram!;
+      if (pattern) {
+        useWorkspaceStore.setState({
+          diagram: {
+            ...diagram,
+            steps: stepsIn(diagram).map((step) =>
+              step.id === stepId
+                ? { ...step, source: { ...(step.source as DiagramCpSource), pattern } }
+                : step
+            ),
+          },
+        });
+      }
+      const controller = createPoseController(stepId, listener());
+      await controller.run({ verb: 'rotate-right' });
+      const after = render(stepId) as DiagramCpSource;
+      expect(after.render).toMatchObject({ rotationDeg: 15 });
+      expect(after.pattern).toBe(pattern);
+      expect('pattern' in after).toBe(pattern !== undefined);
+      controller.dispose();
+    }
+  });
+
   // Bug 2: a folded pose draws the sheet's aux lines, so its link keeps them,
   // and a look at the crease pattern, whose fingerprint covers them, does not.
   it('keeps the sheet’s drawn lines on a folded pose’s link, and none on a crease pattern’s', async () => {

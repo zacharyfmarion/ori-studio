@@ -1867,6 +1867,7 @@ function linkedSource(
   const drawnFingerprint = drawnLinesFingerprint(creases, render);
   const stored = storedCpSource({
     kind: 'cp',
+    ...(previous.pattern !== undefined ? { pattern: previous.pattern } : {}),
     scope: followedScope(previous.scope, creases),
     fingerprint: keep ? previous.fingerprint : creasesFingerprint(creases, render),
     ...(drawnFingerprint ? { drawnFingerprint } : {}),

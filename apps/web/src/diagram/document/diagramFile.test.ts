@@ -45,10 +45,18 @@ import {
   setStepText as setText,
   type KnownDiagramAsset,
 } from './diagramDocument';
+import { CP_DOCUMENT_MAX_BYTES } from './cpDocumentAsset';
 import {
+  createNativeProjectFile,
+  parseNativeProjectFile,
+  serializeNativeProjectFile,
+} from '../../lib/nativeProjectFile';
+import {
+  cpDocumentAsset,
   cpStep,
   fixedPicture,
   FIXED_SVG,
+  ownedStep,
   referencesStep,
   scenePicture,
   stepDiagramPicture,
@@ -6059,6 +6067,144 @@ describe('a linked step’s held face', () => {
       at: [3, 4],
       own: true,
     });
+  });
+});
+
+describe('a step’s own pattern in the file', () => {
+  const RENDERS: DiagramCpRender[] = [
+    { mode: 'crease-pattern', rotationDeg: 0 },
+    { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+  ];
+  /** Two steps of one pattern, one shown each way, a third of its own, and a step linked to Edit's. */
+  function ownedDiagram() {
+    const steps = [
+      ownedStep('step-a', 'asset-cp', RENDERS[0]),
+      ownedStep('step-b', 'asset-cp', RENDERS[1]),
+      ownedStep('step-c', 'asset-other', RENDERS[0]),
+      cpStep('step-linked', RENDERS[0]),
+    ];
+    const diagram = createDiagram({ title: 'Own', newId: sequentialIds() });
+    return {
+      ...insertSteps(diagram, steps, 0),
+      assets: {
+        'asset-cp': cpDocumentAsset('asset-cp'),
+        'asset-other': cpDocumentAsset('asset-other', 12.5),
+      },
+    };
+  }
+  const written = () => throughJson(writeDiagram(ownedDiagram()));
+  const patterns = (document: ReturnType<typeof ownedDiagram>) =>
+    stepsIn(document).map((step) => (step.source as DiagramCpSource).pattern);
+
+  it('comes back whole: the same steps and patterns, saved again byte for byte', () => {
+    const { document, readOnly } = readDiagram(written())!;
+    expect(readOnly).toBe(false);
+    expect(stepsIn(document).every((step) => step.unknown === undefined)).toBe(true);
+    expect(document.assets).toEqual(ownedDiagram().assets);
+    expect(document.steps).toEqual(ownedDiagram().steps);
+    expect(JSON.stringify(throughJson(writeDiagram(document)))).toBe(JSON.stringify(written()));
+  });
+
+  it('writes the pattern once for the steps that share it, as one string', () => {
+    const { assets } = written();
+    expect(Object.keys(assets)).toEqual(['asset-cp', 'asset-other']);
+    expect(assets['asset-cp']).toEqual(cpDocumentAsset('asset-cp'));
+    expect(typeof assets['asset-cp'].document).toBe('string');
+  });
+
+  // Two sources are compared as JSON: a key in another place would read as an edit.
+  it('names the pattern right after the source’s kind, and says nothing on a linked step', () => {
+    const [own, , , linked] = written().steps;
+    expect(Object.keys(own.source).slice(0, 3)).toEqual(['kind', 'pattern', 'scope']);
+    expect('pattern' in linked.source).toBe(false);
+    const read = stepsIn(readDiagram(written())!.document);
+    expect('pattern' in read[3]!.source!).toBe(false);
+    const { pattern, ...rest } = read[0]!.source as DiagramCpSource;
+    expect(JSON.stringify(storedCpSource({ ...rest, pattern }))).toBe(
+      JSON.stringify(read[0]!.source)
+    );
+  });
+
+  it('keeps the name of a pattern that is gone, or is no pattern: never a link to Edit’s', () => {
+    for (const assets of [{}, { 'asset-cp': { ...rasterAsset('asset-cp', 4, 4) } }] as Record<
+      string,
+      KnownDiagramAsset
+    >[]) {
+      const file = { ...written(), assets };
+      const { document } = readDiagram(file)!;
+      expect(stepsIn(document).every((step) => step.unknown === undefined)).toBe(true);
+      expect(patterns(document as ReturnType<typeof ownedDiagram>)).toEqual([
+        'asset-cp',
+        'asset-cp',
+        'asset-other',
+        undefined,
+      ]);
+      expect(throughJson(writeDiagram(document)).steps).toEqual(file.steps);
+    }
+  });
+
+  it('leaves out a pattern no step names', () => {
+    const { document } = readDiagram(written())!;
+    const without = { ...document, steps: document.steps.slice(0, 2) };
+    expect(Object.keys(throughJson(writeDiagram(without)).assets)).toEqual(['asset-cp']);
+  });
+
+  it.each([
+    ['longer than a file takes', { document: 'x'.repeat(CP_DOCUMENT_MAX_BYTES + 1) }],
+    ['with a field it has no name for', { sheets: 2 }],
+    ['that says what it holds another way', { document: { lines: [] } }],
+    ['of a kind it does not know', { kind: 'cp-document-2' }],
+  ])('locks the steps of a pattern %s, and saves them and it unchanged', (_label, patch) => {
+    const file = written();
+    Object.assign(file.assets['asset-cp'], patch);
+    const { document, readOnly } = readDiagram(file)!;
+    expect(readOnly).toBe(false);
+    expect(document.assets['asset-cp']).toEqual({
+      id: 'asset-cp',
+      unknown: file.assets['asset-cp'],
+    });
+    expect(stepsIn(document).map((step) => step.unknown)).toEqual([
+      file.steps[0],
+      file.steps[1],
+      undefined,
+      undefined,
+    ]);
+    expect(JSON.stringify(throughJson(writeDiagram(document)))).toBe(JSON.stringify(file));
+  });
+
+  it.each([
+    ['null', null],
+    ['an empty name', ''],
+    ['a record', { asset: 'asset-cp', sheet: 1 }],
+  ])('locks a step whose pattern is %s, rather than link it to Edit’s', (_label, pattern) => {
+    const file = written();
+    file.steps[0].source.pattern = pattern;
+    const { document } = readDiagram(file)!;
+    expect(stepsIn(document)[0]!.unknown).toEqual(file.steps[0]);
+    expect(throughJson(writeDiagram(document)).steps[0]).toEqual(file.steps[0]);
+  });
+
+  it('keeps a pattern only a newer build’s step names', () => {
+    const file = written();
+    file.steps = [{ ...file.steps[2], source: { ...file.steps[2].source, sheets: ['x'] } }];
+    const { document } = readDiagram(file)!;
+    expect(stepsIn(document)[0]!.unknown).toBeDefined();
+    expect(Object.keys(throughJson(writeDiagram(document)).assets)).toEqual(['asset-other']);
+  });
+
+  it('opens and saves with the whole project file', () => {
+    const project = createNativeProjectFile({
+      workspaceTitle: 'Own',
+      filename: 'own.osf',
+      path: null,
+      designs: [],
+      diagrams: [writeDiagram(ownedDiagram())],
+      appVersion: '0',
+    });
+    const opened = parseNativeProjectFile(serializeNativeProjectFile(project));
+    const { document } = readDiagram(opened.workspace.diagrams![0])!;
+    expect(document.assets).toEqual(ownedDiagram().assets);
+    expect(patterns(document as ReturnType<typeof ownedDiagram>)).toEqual(patterns(ownedDiagram()));
   });
 });
 
