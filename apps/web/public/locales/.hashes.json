@@ -7607,7 +7607,13 @@
     "dialogs:cpEditor.file.otherDetail": "66b02a8b1338",
     "dialogs:cpEditor.file.slow": "c048c17c2efb",
     "dialogs:cpEditor.file.unopened": "4b9d63113a0f",
-    "dialogs:cpEditor.keepEditing": "e76fd2add010"
+    "dialogs:cpEditor.keepEditing": "e76fd2add010",
+    "panels:diagram.header.drawPattern": "64a5002bf45e",
+    "dialogs:drawPattern.apply": "31e392d1c037",
+    "dialogs:drawPattern.discard": "2bd0731acadd",
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
+    "dialogs:drawPattern.title": "0bd430dfcfd4"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15217,7 +15223,13 @@
     "dialogs:cpEditor.file.otherDetail": "66b02a8b1338",
     "dialogs:cpEditor.file.slow": "c048c17c2efb",
     "dialogs:cpEditor.file.unopened": "4b9d63113a0f",
-    "dialogs:cpEditor.keepEditing": "e76fd2add010"
+    "dialogs:cpEditor.keepEditing": "e76fd2add010",
+    "panels:diagram.header.drawPattern": "64a5002bf45e",
+    "dialogs:drawPattern.apply": "31e392d1c037",
+    "dialogs:drawPattern.discard": "2bd0731acadd",
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
+    "dialogs:drawPattern.title": "0bd430dfcfd4"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22829,7 +22841,13 @@
     "dialogs:cpEditor.file.otherDetail": "66b02a8b1338",
     "dialogs:cpEditor.file.slow": "c048c17c2efb",
     "dialogs:cpEditor.file.unopened": "4b9d63113a0f",
-    "dialogs:cpEditor.keepEditing": "e76fd2add010"
+    "dialogs:cpEditor.keepEditing": "e76fd2add010",
+    "panels:diagram.header.drawPattern": "64a5002bf45e",
+    "dialogs:drawPattern.apply": "31e392d1c037",
+    "dialogs:drawPattern.discard": "2bd0731acadd",
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
+    "dialogs:drawPattern.title": "0bd430dfcfd4"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29987,7 +30005,13 @@
     "dialogs:cpEditor.file.otherDetail": "66b02a8b1338",
     "dialogs:cpEditor.file.slow": "c048c17c2efb",
     "dialogs:cpEditor.file.unopened": "4b9d63113a0f",
-    "dialogs:cpEditor.keepEditing": "e76fd2add010"
+    "dialogs:cpEditor.keepEditing": "e76fd2add010",
+    "panels:diagram.header.drawPattern": "64a5002bf45e",
+    "dialogs:drawPattern.apply": "31e392d1c037",
+    "dialogs:drawPattern.discard": "2bd0731acadd",
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
+    "dialogs:drawPattern.title": "0bd430dfcfd4"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37145,7 +37169,13 @@
     "dialogs:cpEditor.file.otherDetail": "66b02a8b1338",
     "dialogs:cpEditor.file.slow": "c048c17c2efb",
     "dialogs:cpEditor.file.unopened": "4b9d63113a0f",
-    "dialogs:cpEditor.keepEditing": "e76fd2add010"
+    "dialogs:cpEditor.keepEditing": "e76fd2add010",
+    "panels:diagram.header.drawPattern": "64a5002bf45e",
+    "dialogs:drawPattern.apply": "31e392d1c037",
+    "dialogs:drawPattern.discard": "2bd0731acadd",
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
+    "dialogs:drawPattern.title": "0bd430dfcfd4"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44755,7 +44785,13 @@
     "dialogs:cpEditor.file.otherDetail": "66b02a8b1338",
     "dialogs:cpEditor.file.slow": "c048c17c2efb",
     "dialogs:cpEditor.file.unopened": "4b9d63113a0f",
-    "dialogs:cpEditor.keepEditing": "e76fd2add010"
+    "dialogs:cpEditor.keepEditing": "e76fd2add010",
+    "panels:diagram.header.drawPattern": "64a5002bf45e",
+    "dialogs:drawPattern.apply": "31e392d1c037",
+    "dialogs:drawPattern.discard": "2bd0731acadd",
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
+    "dialogs:drawPattern.title": "0bd430dfcfd4"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52365,7 +52401,13 @@
     "dialogs:cpEditor.file.otherDetail": "66b02a8b1338",
     "dialogs:cpEditor.file.slow": "c048c17c2efb",
     "dialogs:cpEditor.file.unopened": "4b9d63113a0f",
-    "dialogs:cpEditor.keepEditing": "e76fd2add010"
+    "dialogs:cpEditor.keepEditing": "e76fd2add010",
+    "panels:diagram.header.drawPattern": "64a5002bf45e",
+    "dialogs:drawPattern.apply": "31e392d1c037",
+    "dialogs:drawPattern.discard": "2bd0731acadd",
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
+    "dialogs:drawPattern.title": "0bd430dfcfd4"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59523,6 +59565,12 @@
     "dialogs:cpEditor.file.otherDetail": "66b02a8b1338",
     "dialogs:cpEditor.file.slow": "c048c17c2efb",
     "dialogs:cpEditor.file.unopened": "4b9d63113a0f",
-    "dialogs:cpEditor.keepEditing": "e76fd2add010"
+    "dialogs:cpEditor.keepEditing": "e76fd2add010",
+    "panels:diagram.header.drawPattern": "64a5002bf45e",
+    "dialogs:drawPattern.apply": "31e392d1c037",
+    "dialogs:drawPattern.discard": "2bd0731acadd",
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
+    "dialogs:drawPattern.title": "0bd430dfcfd4"
   }
 }

@@ -17,6 +17,7 @@ import {
   fillStepFromReferences,
   openReferencesBrowser,
 } from '../../diagram/references/referencesBrowserActions';
+import { drawPattern } from '../../diagram/pattern/patternEditorActions';
 import { hasFoldSteps, openFoldBrowser } from '../../diagram/fold/foldBrowserActions';
 import {
   DIAGRAM_PAGE_PANE_ID,
@@ -74,6 +75,7 @@ const uploadPictures = () => void pickStepPictures();
 const uploadPictureFor = (stepId: string) => void pickStepPictures({ replaceStepId: stepId });
 /** Link pattern… from the header or the empty diagram: a new step, and its pattern picker. */
 const refreshAll = () => void refreshAllDiagramSteps();
+const drawNewPattern = () => void drawPattern();
 const appendStep = () => void appendDiagramStep();
 const insertBefore = (stepId: string) => void insertDiagramStepBeside(stepId, 'before');
 const addTurn = (kind: 'turn-over' | 'rotate') => void insertDiagramTurn(kind, 'add_menu');
@@ -232,6 +234,7 @@ export function DiagramPanel() {
         onUpload={uploadPictures}
         patternOpen={patternOpen}
         onLink={linkNewStep}
+        onDrawPattern={drawNewPattern}
         onFromReferences={openReferencesBrowser}
         foldSteps={foldSteps}
         onFromFold={openFoldBrowser}

@@ -245,6 +245,13 @@
     "width": "너비",
     "writingPdf": "PDF 만드는 중…"
   },
+  "drawPattern": {
+    "apply": "적용",
+    "discard": "이 패턴의 변경 사항이 아직 도해에 반영되지 않았습니다. 닫고 버릴까요?",
+    "fixToAdd": "이 단계를 추가하려면 접힘 가능성 오류를 수정하세요",
+    "fixToApply": "이 패턴을 적용하려면 접힘 가능성 오류를 수정하세요",
+    "title": "패턴 그리기"
+  },
   "export": {
     "allPatterns": "모든 패턴",
     "appearanceSection": "모양",

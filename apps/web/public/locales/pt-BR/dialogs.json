@@ -261,6 +261,13 @@
     "width": "Largura",
     "writingPdf": "Criando o PDF…"
   },
+  "drawPattern": {
+    "apply": "Aplicar",
+    "discard": "Suas alterações neste padrão ainda não estão no diagrama. Fechar e descartá-las?",
+    "fixToAdd": "Corrija os erros de dobrabilidade para adicionar este passo",
+    "fixToApply": "Corrija os erros de dobrabilidade para aplicar este padrão",
+    "title": "Desenhar padrão"
+  },
   "export": {
     "allPatterns": "Todos os padrões",
     "appearanceSection": "Aparência",

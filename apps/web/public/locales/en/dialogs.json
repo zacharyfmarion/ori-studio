@@ -253,6 +253,13 @@
     "width": "Width",
     "writingPdf": "Writing PDF…"
   },
+  "drawPattern": {
+    "apply": "Apply",
+    "discard": "Your changes to this pattern aren’t in the diagram yet. Close and discard them?",
+    "fixToAdd": "Fix the foldability errors to add this step",
+    "fixToApply": "Fix the foldability errors to apply this pattern",
+    "title": "Draw pattern"
+  },
   "export": {
     "allPatterns": "All patterns",
     "appearanceSection": "Appearance",

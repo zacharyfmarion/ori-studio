@@ -1286,6 +1286,7 @@
       "addStep": "Add step",
       "addTurnHint": "Between steps, unnumbered: the model turned over or round",
       "addTurnOver": "Turn Over",
+      "drawPattern": "Draw pattern…",
       "export": "Export…",
       "fromReferences": "From References…",
       "linkPattern": "Link pattern…",

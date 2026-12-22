@@ -245,6 +245,13 @@
     "width": "宽度",
     "writingPdf": "正在生成 PDF…"
   },
+  "drawPattern": {
+    "apply": "应用",
+    "discard": "你对此图样的更改尚未加入折纸图解。关闭并放弃更改？",
+    "fixToAdd": "请先修复可折叠性错误，再添加此步骤",
+    "fixToApply": "请先修复可折叠性错误，再应用此图样",
+    "title": "绘制图样"
+  },
   "export": {
     "allPatterns": "所有折痕图",
     "appearanceSection": "外观",

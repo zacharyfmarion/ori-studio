@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { readDiagram } from '../../diagram/document/diagramFile';
+import { drawPattern } from '../../diagram/pattern/patternEditorActions';
 import { handleMenuAction } from '../../commands/menuActions';
 import { handleShortcutRuntimeKeyDown } from '../../keyboard/shortcutRuntime';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -22,6 +23,8 @@ vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
 }));
+
+vi.mock('../../diagram/pattern/patternEditorActions', () => ({ drawPattern: vi.fn() }));
 
 const initialState = useWorkspaceStore.getInitialState();
 let root: Root | null = null;
@@ -115,6 +118,20 @@ describe('DiagramPanel', () => {
     expect(first?.textContent).toBe('Steps');
     expect(host?.textContent).not.toContain('2 steps');
     expect(host?.textContent).not.toContain('1 page');
+  });
+
+  it('offers to draw a pattern with none open in Edit, beside linking one', () => {
+    const more = document.querySelector('button[aria-label="More ways to add steps"]')!;
+    act(() => {
+      more.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const draw = rows.findIndex((row) => row.textContent === 'Draw pattern…');
+    expect(rows[draw - 1]!.textContent).toBe('Link pattern…');
+    expect(rows[draw - 1]!.hasAttribute('data-disabled')).toBe(true);
+    expect(rows[draw]!.hasAttribute('data-disabled')).toBe(false);
+    act(() => rows[draw]!.click());
+    expect(drawPattern).toHaveBeenCalledOnce();
   });
 
   it('adds a step from the empty state, then from the header, each selected', () => {

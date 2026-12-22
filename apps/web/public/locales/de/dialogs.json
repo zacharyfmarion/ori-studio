@@ -253,6 +253,13 @@
     "width": "Breite",
     "writingPdf": "PDF wird erstellt …"
   },
+  "drawPattern": {
+    "apply": "Anwenden",
+    "discard": "Deine Änderungen an diesem Muster sind noch nicht im Diagramm. Schließen und verwerfen?",
+    "fixToAdd": "Behebe die Faltbarkeitsfehler, um diesen Schritt hinzuzufügen",
+    "fixToApply": "Behebe die Faltbarkeitsfehler, um dieses Muster anzuwenden",
+    "title": "Muster zeichnen"
+  },
   "export": {
     "allPatterns": "Alle Muster",
     "appearanceSection": "Erscheinungsbild",

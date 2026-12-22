@@ -245,6 +245,13 @@
     "width": "幅",
     "writingPdf": "PDF を作成中…"
   },
+  "drawPattern": {
+    "apply": "適用",
+    "discard": "このパターンへの変更はまだ折り図に反映されていません。閉じて破棄しますか？",
+    "fixToAdd": "このステップを追加するには、折り可能性エラーを修正してください",
+    "fixToApply": "このパターンを適用するには、折り可能性エラーを修正してください",
+    "title": "パターンを描く"
+  },
   "export": {
     "allPatterns": "すべてのパターン",
     "appearanceSection": "外観",
