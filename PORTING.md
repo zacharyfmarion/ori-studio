@@ -391,6 +391,32 @@ are unchanged:
   call sites outside these checks, and so are `Epsilon::FLAT`, the algorithm's
   control flow, and the big-little-big condition.
 
+  `Refined` also changes one decision upstream makes without the fan: whether a
+  vertex with exactly two creases is straight (`Check4.java:151-172`,
+  `Check3.java:221-237`). Upstream asks
+  `OritaCalc.determineLineSegmentIntersection` for a parallel pair touching end
+  to end. Its parallel test (`OritaCalc.java:815`) is
+  `|a1*b2 - a2*b1| < Epsilon.FLAT` on unnormalised line coefficients, which is
+  `len1 * len2 * sin(bend)` against a fixed number. The collinearity test after
+  it (`:819`) measures the gap between the two lines at the projection of the
+  origin. So the verdict depends on the creases' lengths and position as well
+  as their bend. In a reported pattern drawn about 83,000 units from the origin,
+  pieces 1,750 and 350 units long failed at a bend of 1.3e-10°. Each Crease
+  Through Layers stroke re-split those creases and re-rolled the rounding behind
+  that number, so `Angles` rings appeared and disappeared on vertices the stroke
+  never touched. Under `Refined`, a pair upstream calls bent is still straight
+  when its bearings are opposite within the Kawasaki bar,
+  `|360 - 2·sector| < Epsilon::FLAT` degrees. Upstream's test still runs, and
+  everything it accepts stays accepted. That includes short pairs bent past the
+  bar, which upstream accepts and which existing files may contain. So the
+  change can only clear a marker, or relabel a straight mountain-valley pair
+  from `Angles` to `Maekawa`, which is upstream's own verdict for that pair near
+  the origin. Over 1,306 crease patterns (real designs, CP detection output, the
+  repo's fixtures and local test files), as saved and moved by
+  (83,550, 19,050), it added no marker. As saved, it changed one vertex: the
+  reported one. Pinned by `the_reported_straight_crease_is_clean` and
+  `a_split_crease_upstream_accepts_stays_accepted`.
+
 - **Flip Mountain/Valley also flips a direction hint.** `CreaseToggleMv`'s
   dispatch runs the port and then
   `operations::native::direction_hint::flip_direction_hints`, so the tool
