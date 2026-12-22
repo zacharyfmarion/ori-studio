@@ -2,7 +2,6 @@ import { selectProject } from '../../store/workspaceStore/designTabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Origami, SlidersHorizontal } from 'lucide-react';
-import { ProtractorIcon } from '../ui/ProtractorIcon';
 import {
   registerCpActionShortcutExecutor,
   registerViewportShortcutExecutor,
@@ -49,12 +48,6 @@ import { foldedGeometryFromShapes } from '../../cp-workspace/adapters/cpFoldedTo
 import { CanvasObjectOverlay } from '../../cp-workspace/CanvasObjectOverlay';
 import type { CanvasObjectBoxUpdate } from '../../cp-workspace/CanvasObjectOverlay';
 import { CpTextAnnotationLayer } from '../../cp-workspace/CpTextAnnotationLayer';
-import {
-  formatCreaseAngle,
-  isClassicCreaseAngle,
-} from '../../cp-workspace/foldAngle/activeCreaseAngle';
-import { CreaseAngleField } from '../../cp-workspace/foldAngle/CreaseAngleField';
-import { CreaseAnglePopover } from '../../cp-workspace/foldAngle/CreaseAnglePopover';
 import { CpFloatingInspectors } from '../../cp-workspace/canvasObjects/CpFloatingInspectors';
 import { useSelectedCanvasObject } from '../../cp-workspace/canvasObjects/useSelectedCanvasObject';
 import { usePropertiesPaneActivation } from '../../cp-workspace/properties/usePropertiesPaneActivation';
@@ -75,8 +68,8 @@ import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorPro
 import {
   handleCpShortcutAction,
   handleCpViewportShortcut,
-  VIEW_ROTATION_STEP_RADIANS,
 } from '../../cp-workspace/editing/cpEditingShortcuts';
+import { CpCanvasBar } from '../../cp-workspace/editing/CpCanvasBar';
 import { CpEditingSurface } from '../../cp-workspace/editing/CpEditingSurface';
 import { useCpCanvasView } from '../../cp-workspace/editing/useCpCanvasView';
 import { useCpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
@@ -99,7 +92,6 @@ import { CpToolRail } from './CpToolRail';
 import { NextDocumentAction } from './NextDocumentAction';
 import {
   isViewportInteractiveTarget,
-  ViewportToolbar,
   ViewportToolbarButton,
   type ViewportToolbarGroupSpec,
 } from './ViewportToolbar';
@@ -122,11 +114,8 @@ function CreasePatternPanelBody() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cpViewportRef = useRef<HTMLDivElement | null>(null);
   const view = useCpCanvasView();
-  const { zoomPercent, rotation: viewRotation, settled: webglOverlayView } = view;
+  const { zoomPercent, settled: webglOverlayView } = view;
   const [creaseAnglePopoverOpen, setCreaseAnglePopoverOpen] = useState(false);
-  // The field the popover hangs off. A rect rather than the node, because that
-  // is what `FloatingToolbar` anchors against.
-  const creaseAngleAnchorRef = useRef<HTMLDivElement | null>(null);
   const restoredNativeCanvasModelRef = useRef<string | null>(null);
 
   const project = useWorkspaceStore((state) => selectProject(state));
@@ -239,10 +228,6 @@ function CreasePatternPanelBody() {
   // `handleCpShortcutAction` routes both to the real fold path.
   const foldShortcutLabel = shortcutLabelForAction(
     'cp.action.folding-estimate',
-    shortcutResolution
-  );
-  const creaseAngleShortcutLabel = shortcutLabelForAction(
-    'cp.setActiveCreaseAngle',
     shortcutResolution
   );
 
@@ -378,8 +363,6 @@ function CreasePatternPanelBody() {
     setOptions: setCpToolOptions,
     lineColor: effectiveCpLineColor,
     setLineColor: setActiveCpLineColor,
-    creaseAngle: activeCpCreaseAngle,
-    enterCreaseAngle,
     inputPending: cpInputPending,
   } = tool;
   const { dropLast: dropLastMeasurement } = measure;
@@ -597,8 +580,6 @@ function CreasePatternPanelBody() {
     status !== 'error' &&
     status !== 'building_crease_pattern' &&
     status !== 'optimizing';
-  // The zoom-preset dropdown passes a scale (preset/100); the owned camera takes a percent.
-  const setZoomLevel = useCallback((scale: number) => cpCamera()?.setZoomPercent(scale * 100), []);
 
   /**
    * Escape: stop a running fold, else leave the text being edited, else what it
@@ -666,60 +647,11 @@ function CreasePatternPanelBody() {
     [handleViewportShortcut]
   );
 
-  // What this surface adds to the shared view controls. The crease angle is a
-  // readout you set and then draw against, so it earns a place on the bar; Fold
-  // and its figure menu stay too, because after drawing folding is the verb and
-  // no gesture stands in for it. (Insertion left this bar for the Insert menu.)
+  // What this surface adds to the shared bar. Fold and its figure menu are here
+  // because after drawing folding is the verb and no gesture stands in for it.
+  // (Insertion left this bar for the Insert menu.)
   const viewportGroups: ViewportToolbarGroupSpec[] = editableCp
     ? [
-        {
-          id: 'crease-angle',
-          items: [
-            {
-              kind: 'node',
-              id: 'crease-angle',
-              // A text field cannot become a `role="menuitem"`, so it cannot
-              // collapse — the coarse row below is the touch form of it.
-              only: 'fine',
-              node: (
-                <CreaseAngleField
-                  degrees={activeCpCreaseAngle}
-                  onChange={enterCreaseAngle}
-                  onOpenPopover={() => setCreaseAnglePopoverOpen(true)}
-                  shortcutLabel={creaseAngleShortcutLabel}
-                  anchorRef={(element) => {
-                    creaseAngleAnchorRef.current = element;
-                  }}
-                />
-              ),
-            },
-            {
-              kind: 'action',
-              id: 'crease-angle',
-              only: 'coarse',
-              // Carries the live value, because on touch this row is the only
-              // place the pen is visible at all.
-              label: t('tools:creaseAngle.menuRow', 'Crease angle: {{angle}}', {
-                angle: formatCreaseAngle(activeCpCreaseAngle),
-              }),
-              icon: <ProtractorIcon size={14} />,
-              // Deliberately **no** `checked`. This row opens a control; it is
-              // not a mode you switch. `OverflowItem` reads any `checked` at all
-              // as "this is a mode" and renders a `CheckboxItem`, which swaps
-              // the icon for a tick and cancels the select so the menu stays
-              // open for runs of layer toggles. Both were wrong here, and both
-              // shipped: the row showed a tick instead of a protractor and did
-              // not close when tapped.
-              opensDialog: true,
-              // A pen off 180 changes what every stroke does, and on a phone
-              // there is nothing else on screen that says so — the field is not
-              // rendered and the status readout is hidden outright. So the
-              // trigger carries it, the same way it carries an active pan.
-              unseenWhenCollapsed: !isClassicCreaseAngle(activeCpCreaseAngle),
-              onSelect: () => setCreaseAnglePopoverOpen(true),
-            },
-          ],
-        },
         {
           id: 'fold',
           // Fold is the one figure verb on the bar. Everything about a figure
@@ -981,51 +913,17 @@ function CreasePatternPanelBody() {
                   {cpLoadError && <code className="cp-panel__unopened-reason">{cpLoadError}</code>}
                 </div>
               )}
-              <ViewportToolbar
-                ariaLabel={t(
-                  'panels:creasePattern.viewportControls',
-                  'Crease pattern viewport controls'
-                )}
-                zoomPercent={zoomPercent}
-                zoomIn={() => cpCamera()?.zoomIn()}
-                zoomOut={() => cpCamera()?.zoomOut()}
-                fitToView={() => cpCamera()?.fit()}
-                setZoomLevel={setZoomLevel}
-                panToolActive={panToolActive}
-                togglePanTool={togglePanTool}
-                panShortcutLabel={shortcutLabelForAction('viewport.pan', shortcutResolution)}
-                viewRotation={viewRotation}
-                rotateView={(direction) =>
-                  cpCamera()?.rotateBy(direction * VIEW_ROTATION_STEP_RADIANS)
-                }
-                setViewRotation={(degrees) => cpCamera()?.rotateTo((degrees * Math.PI) / 180)}
-                rotateCcwShortcutLabel={shortcutLabelForAction(
-                  'viewport.rotateCcw',
-                  shortcutResolution
-                )}
-                rotateCwShortcutLabel={shortcutLabelForAction(
-                  'viewport.rotateCw',
-                  shortcutResolution
-                )}
-                resetViewRotation={() => cpCamera()?.rotateReset()}
+              <CpCanvasBar
+                session={session}
+                view={view}
                 groups={
                   favoriteToolbarGroup ? [...viewportGroups, favoriteToolbarGroup] : viewportGroups
                 }
                 phoneViewControls="collapsed"
+                creaseAngleOpen={creaseAnglePopoverOpen}
+                onCreaseAngleOpenChange={setCreaseAnglePopoverOpen}
+                boundaryRef={cpViewportRef}
               />
-              {/* Portals itself, so where it is mounted only decides its
-                  lifetime. Beside the bar rather than inside it because it
-                  outlives the field it anchors to: `Shift+A` opens it on a
-                  phone, where there is no field at all. */}
-              {editableCp && creaseAnglePopoverOpen && (
-                <CreaseAnglePopover
-                  degrees={activeCpCreaseAngle}
-                  onChange={enterCreaseAngle}
-                  onClose={() => setCreaseAnglePopoverOpen(false)}
-                  anchorRef={creaseAngleAnchorRef}
-                  boundaryRef={cpViewportRef}
-                />
-              )}
               {/* Outside the bar rather than in it: the picker is
                   `display: none`, so as a toolbar item it would be a group with
                   nothing visible in it — and the bar draws a hairline between
