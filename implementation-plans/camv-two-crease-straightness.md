@@ -126,3 +126,75 @@ change.
 Each test was checked against a deliberately broken build: without the change,
 with the bearing test replacing upstream's, and with a weaker zero-length
 guard. Each break failed the test written for it.
+
+## Delete Extra Vertices
+
+### Goal
+
+The same reporter found that Delete Extra Vertices (Cmd+Shift+V) left those
+split points in place. Upstream's `del_V` joins two pieces through the same
+`determineLineSegmentIntersection` parallel test, at `Epsilon.UNKNOWN_1EN5`
+(1e-7) for the pair and the sweep, and `UNKNOWN_1EN6` (1e-8) for Delete Vertex.
+That is ten and a hundred times tighter than the check's 1e-6. In the reported
+pattern, one press left 131 of its 309 straight split points, all five on the
+column among them. 125 of those 131 fail upstream's test. The other 6 pass it
+and are left by upstream's single walk, so a second press removes them.
+
+### Approach
+
+`operations::arrangement::del_v_join` runs upstream's test first. When upstream
+refuses, `del_v_straight_join` asks whether taking the vertex out would move the
+crease by less than the same tolerance, measured at the vertex: the two ends
+meet within it (upstream's `equal_with_radius`), the meeting point lies between
+the far ends, and both ends lie within it of the line between the far ends. It
+measures a distance at the vertex rather than a product of lengths, and works
+relative to a far end, so where the crease sits does not change the answer.
+
+It is an **or** with upstream's test, so every pair upstream joins is joined the
+same way round, and the colour rules, fold angles and the sweep's walk are
+untouched. Every path that runs `del_V` goes through it: both Delete Extra
+Vertices variants, both Delete Vertex variants, `del_v_pair` and the cleanup
+after a detection import or region solve (`del_v_among_lines`).
+
+### Affected Areas
+
+- `crates/oristudio-cp/src/operations/arrangement.rs`: `del_v_join`,
+  `del_v_straight_join` and `lies_on_chord`, called from `del_v_pass`,
+  `del_v_at_point_impl` and `del_v_pair`.
+- `crates/oristudio-cp/tests/operations.rs`: regression tests.
+- `PORTING.md`: the divergence, after the auxiliary-pass entry.
+
+### Checklist
+
+- [x] Measured on the reporter's file: why each straight split point survives.
+- [x] Baseline sweep with the unchanged code: lines, vertices and the remaining
+      two-line vertices per file after `del_v_all`, as saved and moved.
+- [x] `del_v_join` at the three call sites.
+- [x] Tests: the reported crease joins under every removal; straight pieces
+      join at any length and position; a bend that would move the crease by
+      1e-6 keeps its vertex everywhere; all four ways two pieces share a point
+      join the same way round, under upstream's test and under the new one;
+      pieces that double back, ends 5e-7 apart, a corner and a dot keep their
+      vertex; a straight chain far out joins into one crease.
+- [x] Sweep again and compare.
+- [x] Each condition broken in turn; each break fails a test written for it.
+- [x] `PORTING.md` entry.
+- [x] `cargo clippy`, `cargo test --workspace` and the Oriedita oracle tests.
+- [x] In the app (CP wasm rebuilt): one Cmd+Shift+V takes the reported file
+      from 2,098 lines to 1,777, and every crease through the column is one
+      line again.
+
+### Results
+
+Same 1,306 crease patterns, as saved and moved by (83,550, 19,050):
+
+- No vertex the old code removed stays, no pair of different colours joins,
+  and every new join moves its crease by at most 1.3e-8 units, under the 1e-7
+  tolerance.
+- As saved, 10 files change: the reported pattern and its `.ori` copy, five
+  vertices in a repo fixture (`iguana_24.osf`), one vertex in another local file,
+  and aux pieces in six local files. The reported pattern keeps 3 straight split
+  points instead of 131. All 3 pass upstream's test, and a second press removes
+  them.
+- Files whose result changed when moved: 46 before, none after, comparing the
+  vertices left in each.
