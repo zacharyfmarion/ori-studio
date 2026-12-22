@@ -1878,8 +1878,17 @@ on its next save.
   table holds each thumbnail inline in its source.
 
 **A step** — `id` (`step-<uuid>`), `revision`, `source`, `picture`,
-`annotations`, `annotatedPictureKey`, `text`, `breakBefore`, and `pageSteps`,
-`zoom` and `place` only when set:
+`annotations`, `annotatedPictureKey`, `text`, `breakBefore`, and `light`,
+`pageSteps`, `zoom` and `place` only when set:
+- `light` (added 2026-12-21, `diagram-step-light.md`), after `breakBefore`: a
+  light of the step's own, `{ enabled, azimuth, elevation, strength? }` in
+  that order — `enabled` a boolean, `azimuth` in [0, 360), `elevation` in
+  [−90, 90], `strength` in [0, 1] and written only below 1 — that a linked
+  pattern or a Fold step is drawn in when it is shown Folded in 3D or
+  Simulated, in place of the diagram's light. Unsaid, the step is drawn in the
+  diagram's light, for good. A key this build has no name for, or a number
+  past those ranges, is a newer build's (the step carried, locked); a field
+  missing or of the wrong type, damage, the light alone dropped.
 - `pageSteps` (added 2026-10-11, `diagram-flow-pages.md`), a whole number
   1–30: a page starts at this step and holds this many steps. Past 30 it is a
   newer build's (the step carried, locked); under 1 or not whole, damage,

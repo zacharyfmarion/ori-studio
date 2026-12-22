@@ -454,27 +454,32 @@ export function trackDiagramPoseCarried(
  * Copy view from's Apply gave a step another step's view
  * (`implementation-plans/diagram-copy-step-view.md`): from which entry, how
  * the step shows its paper, `across_turn` only when a turn or rotate symbol
- * lay between the two steps, and `spread_changed` only when the Apply gave
- * the step another layer spread than its own with the view
- * (`implementation-plans/diagram-copy-view-spread.md`). Never the view or
- * the spread itself.
+ * lay between the two steps, `spread_changed` only when the Apply gave the
+ * step another layer spread than its own with the view
+ * (`implementation-plans/diagram-copy-view-spread.md`), and `light_changed`
+ * only when it gave a 3D step another light than its own
+ * (`implementation-plans/diagram-step-light.md`, D9). Never the view, the
+ * spread or the light itself.
  */
 export function trackDiagramViewCopied({
   from,
   render,
   acrossTurn,
   spreadChanged,
+  lightChanged = false,
 }: {
   from: DiagramViewCopiedFrom;
   render: DiagramViewCopiedRender;
   acrossTurn: boolean;
   spreadChanged: boolean;
+  lightChanged?: boolean;
 }): void {
   track(ANALYTICS_EVENTS.diagramViewCopied, {
     from,
     render,
     ...(acrossTurn ? { across_turn: true } : {}),
     ...(spreadChanged ? { spread_changed: true } : {}),
+    ...(lightChanged ? { light_changed: true } : {}),
   });
 }
 

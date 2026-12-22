@@ -13,7 +13,7 @@
 import type { GlCore } from './glCore.js';
 import { sheetExtent, type CameraUniforms, type Mat3 } from './camera.js';
 import type { FoldAssignment } from '../types.js';
-import { SHADE_GLSL } from '../shading.js';
+import { SHADE_GLSL, shadeStrength } from '../shading.js';
 import { EDGE_CODE } from '../edgeCodes.js';
 import {
   AUX_END_ON_OUTLINE_RELATIVE,
@@ -187,6 +187,12 @@ export interface RenderSettings {
   showFaces: boolean;
   showEdges: boolean;
   lighting: boolean;
+  /**
+   * How much of the shading band the light applies, 0–1 (`shadeFor`'s
+   * strength): 1, the default, is the full band; 0 shades every face as an
+   * unlit one. Read only while {@link lighting} is on.
+   */
+  lightStrength?: number;
   /**
    * The paper's edge — a border ribbon, {@link EDGE_CODE.border} — width in
    * device pixels. Every kind of line has its own width, as each has its own
@@ -690,6 +696,8 @@ in vec3 v_rest;
 uniform vec3 u_frontColor;
 uniform vec3 u_backColor;
 uniform vec3 u_lightDir;
+// How much of the light's shading applies: 0 unlit, 1 the full band. The
+// switch and the strength in one uniform, so a lit frame sets no more of them.
 uniform float u_lighting;
 uniform float u_alpha;
 uniform float u_strainMode;
@@ -727,7 +735,8 @@ void main(){
     // Flat-shade strain: lighting would read as strain that is not there.
     color = hueToRgb(clamp((1.0 - e/max(u_strainClip, 0.0001)) * 0.7, 0.0, 1.0));
   } else {
-    float shade = u_lighting > 0.5 ? shadeFor(normal, u_lightDir) : 1.0;
+    // Unlit draws no light at all, as it always did, whatever the direction holds.
+    float shade = u_lighting > 0.0 ? shadeFor(normal, u_lightDir, u_lighting) : 1.0;
     color = base*shade;
   }
   vec4 tint = vec4(u_tintColor, u_tintMix);
@@ -1362,7 +1371,12 @@ export class MeshRenderer {
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_frontColor', settings.frontColor);
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_backColor', settings.backColor);
         this.setVec3(this.faceProgram, this.faceUniforms, 'u_lightDir', settings.lightDir);
-        this.setFloat(this.faceProgram, this.faceUniforms, 'u_lighting', settings.lighting ? 1 : 0);
+        this.setFloat(
+          this.faceProgram,
+          this.faceUniforms,
+          'u_lighting',
+          settings.lighting ? shadeStrength(settings.lightStrength) : 0
+        );
         this.setFloat(this.faceProgram, this.faceUniforms, 'u_alpha', settings.faceAlpha);
         this.setFloat(
           this.faceProgram,

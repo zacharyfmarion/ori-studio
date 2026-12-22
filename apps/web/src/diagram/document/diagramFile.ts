@@ -161,6 +161,7 @@ import {
   TITLE_BLOCK_PARTS,
   TITLE_BLOCK_SHARE_RANGE,
   isTurn,
+  canHoldLight,
   showAsOf,
   titleBlockCredit,
   titleBlockLine,
@@ -226,6 +227,7 @@ import {
   type ReferencesPlanSettings,
 } from './diagramDocument';
 import { readPageArrangements, writePageArrangements } from './pageArrangements';
+import { readStepLight, writeStepLight } from './stepLightFile';
 import { validateStepDiagramModel } from './stepDiagramModelFile';
 import {
   normalizeStepPlace,
@@ -759,6 +761,8 @@ function writeStep(step: DiagramEntry, thumbnails: ThumbnailWriter): Record<stri
     annotatedPictureKey: step.annotatedPictureKey,
     text: step.text,
     breakBefore: step.breakBefore,
+    // Only on a step with its own light: one that follows the diagram's saves as it did.
+    ...(step.light ? { light: writeStepLight(step.light) } : {}),
     ...(step.importStatus ? { importStatus: step.importStatus } : {}),
     // Only on a step that starts a page with its own count: a file without one saves as it did.
     ...(step.pageSteps !== undefined ? { pageSteps: step.pageSteps } : {}),
@@ -1127,6 +1131,7 @@ const STEP_KEYS: ReadonlySet<string> = new Set([
   'annotatedPictureKey',
   'text',
   'breakBefore',
+  'light',
   'pageSteps',
   'zoom',
   'place',
@@ -1151,8 +1156,9 @@ function isNewerWord(value: unknown, known: readonly string[]): boolean {
  * than this build keeps, or naming an asset of a kind this build does not
  * know, which only that newer build can draw ({@link readSource},
  * {@link readPicture}). So does a field of the step this build has no name
- * for ({@link STEP_KEYS}), and a page count past the most it lays out
- * ({@link readPageSteps}). One of a known kind that does not read — or that
+ * for ({@link STEP_KEYS}), a page count past the most it lays out
+ * ({@link readPageSteps}), and a light past what it draws
+ * ({@link readStepLight}). One of a known kind that does not read — or that
  * names an asset the file does not hold, or one dropped on the way in — is
  * left out, and the step keeps its words.
  */
@@ -1167,6 +1173,7 @@ function readStep(
   // An enlarged step's marks are in its window's units, and reach as far as its window's reach.
   const reach = zoom && zoom !== NEWER && zoom.frame ? windowReach(zoom.frame) : PICTURE_REACH;
   const pageSteps = readPageSteps(value.pageSteps);
+  const light = value.light === undefined ? undefined : readStepLight(value.light);
   const base: DiagramStep = {
     id,
     revision: wholeNumber(value.revision) ?? 0,
@@ -1209,6 +1216,7 @@ function readStep(
     hasNewerKey(value, STEP_KEYS) ||
     isNewerWord(value.importStatus, ['pending', 'failed']) ||
     pageSteps === NEWER ||
+    light === NEWER ||
     paperFaces === NEWER_PAPER_FACES ||
     sourceRead.newer ||
     pictureRead.newer
@@ -1218,12 +1226,14 @@ function readStep(
       unknown: value,
     };
   }
-  return withPicture(
+  const read = withPicture(
     { ...framed, ...readStepPlace(value.place) },
     sourceRead.read,
     pictureRead.read,
     paperFaces
   );
+  // A light is kept only on a step that can be drawn lit (D4); a damaged one is dropped.
+  return light && canHoldLight(read.source) ? { ...read, light } : read;
 }
 
 /**

@@ -21,6 +21,7 @@ import {
   setTitleBlockPatternUpload,
   setTitleBlockShown,
   setStepBreakBefore,
+  setStepLight,
   setReferencesSide,
   setStepPicture,
   setStepText,
@@ -855,6 +856,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       commit(breakBefore ? 'Start a new page' : 'Continue the page', (document) =>
         setStepBreakBefore(document, stepId, breakBefore)
       ) !== null,
+
+    setDiagramStepLight: (stepId, light) =>
+      commit('Change light', (document) => setStepLight(document, stepId, light)) !== null,
 
     setDiagramPageSteps: (pageIndex, count) =>
       commit(count === null ? 'Fill page by default' : 'Set steps on page', (document) =>

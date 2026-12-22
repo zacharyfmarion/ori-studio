@@ -6,6 +6,7 @@ import {
 import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 import type { FoldStateView } from './foldStep3dCamera';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
+import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 /**
  * The verbs of a Diagram step linked to a Fold step (plan D17), bound to the
@@ -43,12 +44,14 @@ import { sameJson } from '../../lib/documentFile/values';
 import {
   APPLY_VIEW_LABEL,
   appliedViewOf,
+  lightAlike,
   withAppliedView,
   type AppliedStepView,
 } from '../capture/applyView';
 import { turnedOverFrom } from '../capture/linkedPose';
 import { storedTurnOf } from '../capture/stepTurn';
 import {
+  CHANGE_LIGHT_LABEL,
   poseCaptureBlocksViewport,
   trackPose,
   type TrackedPoseVerb,
@@ -93,7 +96,8 @@ async function captureAs(
   current?: () => boolean,
   blocksPose = true,
   view?: FoldStateView,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  light?: PaperLight | null
 ): Promise<DiagramFoldCaptureOutcome> {
   const { sequence, step, through, moment } = source;
   const outcome = await useWorkspaceStore.getState().captureDiagramFoldStep(stepId, {
@@ -110,6 +114,7 @@ async function captureAs(
     blocksPose,
     ...(joinEntry ? { joinEntry } : {}),
     ...(signal ? { signal } : {}),
+    ...(light !== undefined ? { light } : {}),
   });
   sayFoldCaptureOutcome(outcome);
   return outcome;
@@ -327,7 +332,8 @@ async function poseAs(
  * Give a Fold step another step's view and layer spread (Copy view from's
  * Apply): `view` is the step's render with that view and spread
  * (`carriedStepView`), of which only those are taken, onto the step as it is
- * now (`withAppliedView`) — one undo step "Apply view", never counted as a
+ * now (`withAppliedView`), and in 3D that step's `light` (`appliedLightOf`;
+ * undefined leaves the step's own) — one undo step "Apply view", never counted as a
  * pose; the view not yet on screen, so Pose waits for its picture. A spread
  * its 3D state cannot solve is drawn at rest and not kept, and a Default one
  * its layers cannot take is kept and said, as one set by hand is
@@ -339,16 +345,34 @@ async function poseAs(
 export async function applyDiagramFoldStepView(
   stepId: string,
   view: DiagramCpRender,
-  current?: () => boolean
+  current?: () => boolean,
+  light?: PaperLight | null
 ): Promise<AppliedStepView> {
   const source = foldSourceOf(stepId);
   const render = source ? withAppliedView(source.render, view) : null;
   if (!source || !render) return 'not-applied';
-  if (sameJson(render, source.render)) return 'same';
+  if (sameJson(render, source.render) && lightAlike(stepLightOf(stepId), light)) return 'same';
   // Captured as a pose is (`poseAs`), never counted as one: `diagram view copied` is Copy view from's.
   return appliedViewOf(
-    await captureAs(stepId, source, render, APPLY_VIEW_LABEL, undefined, current, true)
+    await captureAs(
+      stepId,
+      source,
+      render,
+      APPLY_VIEW_LABEL,
+      undefined,
+      current,
+      true,
+      undefined,
+      undefined,
+      light
+    )
   );
+}
+
+/** The light `stepId` keeps of its own; null when it follows the diagram's, or is gone. */
+function stepLightOf(stepId: string): PaperLight | null {
+  const { diagram } = useWorkspaceStore.getState();
+  return (diagram ? stepById(diagram, stepId)?.light : undefined) ?? null;
 }
 
 /** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */
@@ -431,6 +455,33 @@ export async function orbitDiagramFoldStep(
         ...(turned ? { turned } : {}),
       })
     : false;
+}
+
+/**
+ * A Fold step's 3D picture captured again as it is, in `light` — null for
+ * the diagram's — given to the step with it as one undo step "Change light"
+ * (`implementation-plans/diagram-step-light.md`, D7). Its live view already
+ * shows the light, so nothing waits on the capture. What it came to; null for
+ * a step not shown in 3D.
+ */
+export async function relightDiagramFoldStep(
+  stepId: string,
+  light: PaperLight | null
+): Promise<DiagramFoldCaptureOutcome | null> {
+  const source = fold3dSourceOf(stepId);
+  if (!source) return null;
+  return captureAs(
+    stepId,
+    source,
+    source.render,
+    CHANGE_LIGHT_LABEL,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    light
+  );
 }
 
 /** A Fold step's 3D layers spread by `amount` (Pose's Amount slider, let go), as one undo step. */

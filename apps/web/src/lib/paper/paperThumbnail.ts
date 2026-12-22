@@ -14,7 +14,7 @@
  */
 import { shadeColor, shadeFor, type Vec3Like } from '@treemaker/origami-simulator';
 import { hexToUnitRgb, lightVector, unitRgbToHex } from './paperStyleResolve';
-import { PT_TO_CSS_PX, type Hex, type PaperStyle, type Pen } from './paperStyle';
+import { lightStrength, PT_TO_CSS_PX, type Hex, type PaperStyle, type Pen } from './paperStyle';
 
 /** The drawing's own coordinate space; a card scales it through a viewBox. */
 export const PAPER_THUMBNAIL_WIDTH = 136;
@@ -149,7 +149,9 @@ export function paperThumbnail(style: PaperStyle): PaperThumbnail {
   const figureSize = size * FIGURE_SCALE;
   const light = lightVector(style.light.azimuth, style.light.elevation);
   const faces = FIGURE.map((face) => {
-    const shade = style.light.enabled ? shadeFor(face.normal, light) : 1;
+    const shade = style.light.enabled
+      ? shadeFor(face.normal, light, lightStrength(style.light))
+      : 1;
     const base = face.side === 'front' ? style.paper.front : style.paper.back;
     return {
       d: `${face.points

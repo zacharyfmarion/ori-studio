@@ -976,6 +976,9 @@
       "lightEnabled": "平行光源",
       "lightEnabledHint": "折った用紙に陰影を付けます。平らな図形は陰影なしのままです。",
       "lightHint": "シミュレーター、折り上がり図",
+      "lightStrength": "強さ",
+      "lightStrengthAmount": "{{percent}}%",
+      "lightStrengthHint": "光から背けた面をどれだけ暗くするか。低くすると、それぞれの面が本来の色に近いまま残ります。",
       "linesHint": "シミュレーション、折り上がり図、リファレンスの展開図",
       "linesTitle": "線",
       "link": {

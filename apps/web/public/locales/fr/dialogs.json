@@ -1042,6 +1042,9 @@
       "lightEnabled": "Lumière directionnelle",
       "lightEnabledHint": "Ombre le papier plié. Les figures à plat restent sans éclairage.",
       "lightHint": "Simulateur, figures pliées",
+      "lightStrength": "Intensité",
+      "lightStrengthAmount": "{{percent}}\u00a0%",
+      "lightStrengthHint": "À quel point la lumière assombrit les faces qui ne lui font pas face. Plus bas, chaque côté reste plus proche de sa propre couleur.",
       "linesHint": "Simulations, figures pliées, le patron dans Références",
       "linesTitle": "Lignes",
       "link": {

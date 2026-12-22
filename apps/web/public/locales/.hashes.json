@@ -7562,7 +7562,19 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.light": "dbcd5e7bb7a0",
+    "panels:diagram.pose.lightCustom": "494ca78f7374",
+    "panels:diagram.pose.lightDiagram": "913c5e96ccce",
+    "panels:diagram.pose.lightHelp": "9614e207b504",
+    "panels:diagram.pose.lightOff": "ca7981b46ecf",
+    "panels:diagram.pose.lightStrength": "63ee3a1b965a",
+    "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
+    "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15127,7 +15139,19 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.light": "dbcd5e7bb7a0",
+    "panels:diagram.pose.lightCustom": "494ca78f7374",
+    "panels:diagram.pose.lightDiagram": "913c5e96ccce",
+    "panels:diagram.pose.lightHelp": "9614e207b504",
+    "panels:diagram.pose.lightOff": "ca7981b46ecf",
+    "panels:diagram.pose.lightStrength": "63ee3a1b965a",
+    "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
+    "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22694,7 +22718,19 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.light": "dbcd5e7bb7a0",
+    "panels:diagram.pose.lightCustom": "494ca78f7374",
+    "panels:diagram.pose.lightDiagram": "913c5e96ccce",
+    "panels:diagram.pose.lightHelp": "9614e207b504",
+    "panels:diagram.pose.lightOff": "ca7981b46ecf",
+    "panels:diagram.pose.lightStrength": "63ee3a1b965a",
+    "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
+    "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29807,7 +29843,19 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.light": "dbcd5e7bb7a0",
+    "panels:diagram.pose.lightCustom": "494ca78f7374",
+    "panels:diagram.pose.lightDiagram": "913c5e96ccce",
+    "panels:diagram.pose.lightHelp": "9614e207b504",
+    "panels:diagram.pose.lightOff": "ca7981b46ecf",
+    "panels:diagram.pose.lightStrength": "63ee3a1b965a",
+    "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
+    "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36920,7 +36968,19 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.light": "dbcd5e7bb7a0",
+    "panels:diagram.pose.lightCustom": "494ca78f7374",
+    "panels:diagram.pose.lightDiagram": "913c5e96ccce",
+    "panels:diagram.pose.lightHelp": "9614e207b504",
+    "panels:diagram.pose.lightOff": "ca7981b46ecf",
+    "panels:diagram.pose.lightStrength": "63ee3a1b965a",
+    "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
+    "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44485,7 +44545,19 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.light": "dbcd5e7bb7a0",
+    "panels:diagram.pose.lightCustom": "494ca78f7374",
+    "panels:diagram.pose.lightDiagram": "913c5e96ccce",
+    "panels:diagram.pose.lightHelp": "9614e207b504",
+    "panels:diagram.pose.lightOff": "ca7981b46ecf",
+    "panels:diagram.pose.lightStrength": "63ee3a1b965a",
+    "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
+    "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52050,7 +52122,19 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.light": "dbcd5e7bb7a0",
+    "panels:diagram.pose.lightCustom": "494ca78f7374",
+    "panels:diagram.pose.lightDiagram": "913c5e96ccce",
+    "panels:diagram.pose.lightHelp": "9614e207b504",
+    "panels:diagram.pose.lightOff": "ca7981b46ecf",
+    "panels:diagram.pose.lightStrength": "63ee3a1b965a",
+    "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
+    "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59163,6 +59247,18 @@
     "site:fold.sequence.import.credit": "4b18f3711431",
     "site:fold.sequence.import.detail": "37ad2c28c42b",
     "site:fold.sequence.import.name": "d802193e6a8d",
-    "site:fold.named.label": "aa566c43ecce"
+    "site:fold.named.label": "aa566c43ecce",
+    "dialogs:settings.paper.lightStrength": "63ee3a1b965a",
+    "dialogs:settings.paper.lightStrengthAmount": "6eae0dff5b4b",
+    "dialogs:settings.paper.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.light": "dbcd5e7bb7a0",
+    "panels:diagram.pose.lightCustom": "494ca78f7374",
+    "panels:diagram.pose.lightDiagram": "913c5e96ccce",
+    "panels:diagram.pose.lightHelp": "9614e207b504",
+    "panels:diagram.pose.lightOff": "ca7981b46ecf",
+    "panels:diagram.pose.lightStrength": "63ee3a1b965a",
+    "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
+    "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
   }
 }

@@ -1,0 +1,12 @@
+/* The Step pane's Light row (DiagramStepLight.tsx): its choice, then, for a
+   light of the step's own, the disc and Strength under it. */
+.light {
+  display: grid;
+}
+
+/* The disc sits where a row's control would, padded and ruled as the rows
+   around it are, so the section reads as one list. */
+.disc {
+  padding: 7px var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}

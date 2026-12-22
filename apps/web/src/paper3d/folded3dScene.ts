@@ -69,7 +69,7 @@ import {
   type OristudioCpFolded3dRenderModel,
   type OristudioCpFoldedFigureDisplayStyle,
 } from '../engine/oristudioCpTypes';
-import type { PaperStyle } from '../lib/paper/paperStyle';
+import { lightStrength, lightStrengthKey, type PaperStyle } from '../lib/paper/paperStyle';
 import {
   PAPER_STYLE_POLICIES,
   lightVector,
@@ -139,6 +139,7 @@ export function folded3dPaperScene(
     markHidden: options.markHidden,
     lighting: style.light.enabled,
     lightDir: lightVector(style.light.azimuth, style.light.elevation),
+    lightStrength: lightStrength(style.light),
     faceGroups: geometry.faceGroups,
     order: geometry.order,
     edgeOrder: geometry.edgeOrder,
@@ -325,7 +326,7 @@ function cutSkinsScene(
 export function folded3dSceneStyleKey(effective: PaperStyle): string {
   const style = surfacePaperStyle(effective, PAPER_STYLE_POLICIES['folded-3d']);
   const { enabled, azimuth, elevation } = style.light;
-  return `${enabled}|${azimuth}|${elevation}|${widestPenCssPx(style)}`;
+  return `${enabled}|${azimuth}|${elevation}|${widestPenCssPx(style)}${lightStrengthKey(style.light)}`;
 }
 
 /**

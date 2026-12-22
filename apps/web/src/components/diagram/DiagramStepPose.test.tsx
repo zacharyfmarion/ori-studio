@@ -165,8 +165,15 @@ describe('a Simulated picture’s line about what the hands left on it (D4)', ()
     );
     show(step, main);
     const line = host!.querySelector('[data-simulated-hand]')?.textContent ?? null;
-    // The line is all the section says; with none there is no section.
-    expect(host!.textContent).toBe(line === null ? '' : `Pose${line}`);
+    if (main) {
+      // Pose's alone, as a flat fold's held face is: the Layers inspector shows none of it.
+      expect(host!.textContent).toBe('');
+    } else {
+      // The step's light comes first (diagram-step-light D6), then the line when there is one.
+      const light = host!.querySelector('[data-step-light]');
+      expect(light).not.toBeNull();
+      expect(host!.textContent).toBe(`Pose${light!.textContent}${line ?? ''}`);
+    }
     return line;
   }
   const SHAPE = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };

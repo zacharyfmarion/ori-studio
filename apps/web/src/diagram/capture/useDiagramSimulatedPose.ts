@@ -48,6 +48,8 @@ import {
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
+import type { PaperLight } from '../../lib/paper/paperStyle';
 import { trackDiagramSimulationFoldedAgain, trackDiagramSimulationResumed } from '../../analytics';
 import { registerSimulatedSaveNow } from './openLinkedPose';
 import { sameCamera, type SimulatedCapture, type SimulatedSave } from './poseController';
@@ -401,24 +403,40 @@ export function useDiagramSimulatedPose({
   /**
    * What a save of the view now asks the worker for: the fold % and camera
    * shown — the stored camera while the view is still at it, so float noise
-   * is no change — in the diagram's style; null with no diagram.
+   * is no change — in the style the step is drawn in, in its own light or in
+   * `light`, the one it is being given (null, the diagram's); null with no
+   * diagram.
    */
-  const captureRequest = useCallback((keepPull: boolean) => {
-    const { diagram } = useWorkspaceStore.getState();
-    if (!diagram) return null;
-    const stored = followedRef.current;
-    const shown = viewRef.current ?? stored.view;
-    const atStoredCamera = sameCamera(shown, stored.view);
-    const view = atStoredCamera ? stored.view : shown;
-    const options: Omit<SimulatorSessionCaptureOptions, 'token'> = {
-      view,
-      size: SIMULATED_FRAME_PX,
-      style: diagramPaperStyle(diagram.style),
-      markHidden: true,
-      ...(keepPull ? { keepPull: true } : {}),
-    };
-    return { view, foldPercent: storedPercent(playheadRef.current.value), atStoredCamera, options };
-  }, []);
+  const captureRequest = useCallback(
+    (keepPull: boolean, light?: PaperLight | null) => {
+      const { diagram } = useWorkspaceStore.getState();
+      if (!diagram) return null;
+      // A step gone by now has nothing to save; the controller drops what lands for it.
+      const step = stepById(diagram, stepId) ?? {};
+      const drawn = stepDiagramStyle(
+        diagram.style,
+        light === undefined ? step : light === null ? {} : { light }
+      );
+      const stored = followedRef.current;
+      const shown = viewRef.current ?? stored.view;
+      const atStoredCamera = sameCamera(shown, stored.view);
+      const view = atStoredCamera ? stored.view : shown;
+      const options: Omit<SimulatorSessionCaptureOptions, 'token'> = {
+        view,
+        size: SIMULATED_FRAME_PX,
+        style: diagramPaperStyle(drawn),
+        markHidden: true,
+        ...(keepPull ? { keepPull: true } : {}),
+      };
+      return {
+        view,
+        foldPercent: storedPercent(playheadRef.current.value),
+        atStoredCamera,
+        options,
+      };
+    },
+    [stepId]
+  );
 
   /**
    * Save the model as it is shown now: the worker asked at once for its
@@ -428,15 +446,17 @@ export function useDiagramSimulatedPose({
    * no model up, or nothing a save would commit.
    */
   const save = useCallback(
-    (leaving: boolean) => {
+    (leaving: boolean, light?: PaperLight | null): Promise<void> | undefined => {
       // An outdated step's picture stays until Fold Again: what the paused solver holds was never shown.
       if (outdatedRef.current) return;
       const capture = captureRef.current;
-      const request = captureRequest(leaving);
+      const request = captureRequest(leaving, light);
       if (!capture || !request || !readyRef.current) return;
       // A pull in the hand is the hand's change, though not yet let go.
       const pulling = handRef.current?.pulling() ?? false;
-      const untouched = ownShapeRef.current && request.atStoredCamera && !pulling;
+      // A light given is a change of its own, whatever the paper did.
+      const untouched =
+        light === undefined && ownShapeRef.current && request.atStoredCamera && !pulling;
       if (!handOver.current.wantsSave(untouched)) return;
       const { view, foldPercent } = request;
       // Held positions are the unsettled ones they were saved as, whatever the still solver says.
@@ -467,7 +487,12 @@ export function useDiagramSimulatedPose({
         })
         .finally(releaseSimulatorClient);
       sentRef.current.push(sent);
-      void handOver.current.onSave({ foldPercent, view, capture: pending });
+      return handOver.current.onSave({
+        foldPercent,
+        view,
+        capture: pending,
+        ...(light !== undefined ? { light } : {}),
+      });
     },
     [captureRequest]
   );
@@ -689,8 +714,10 @@ export function useDiagramSimulatedPose({
   // store the paper moving as an undo step of its own.
   useEffect(
     () =>
-      registerSimulatedSaveNow(stepId, () => {
-        if (!waitRef.current) save(false);
+      registerSimulatedSaveNow(stepId, (light) => {
+        // A light given saves now, in it; a Refresh lets a hand commit waiting save it once the paper rests.
+        if (light !== undefined) return save(false, light);
+        if (!waitRef.current) void save(false);
       }),
     [stepId, save]
   );
