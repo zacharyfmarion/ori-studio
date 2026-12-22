@@ -16,17 +16,14 @@ import {
   type CaptureLayerOrder,
   type CapturedPicture,
   type CpCaptureRuntime,
-  type SheetPaper,
-  type SimulateFlat,
 } from '../../diagram/capture/captureFolded';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import type { CarriedFlatPose, PoseCarrySource } from '../../diagram/capture/poseCarry';
-import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
 import {
   layerOrderSummaryOf,
   type CaptureLayerOrderResolve,
 } from '../../diagram/capture/captureLayerOrder';
-import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
+import type { DiagramPattern } from '../../diagram/capture/patternSource';
 import type { StepHoldRequest } from '../../diagram/capture/stepHold';
 import { dropStepSolutionCursor } from '../../diagram/capture/stepSolutionCursor';
 import {
@@ -55,24 +52,14 @@ import { sceneMeasure } from '../../diagram/pictures/paintDiagramStep';
 import { digest } from '../../diagram/pictures/pictureKey';
 import { stepDiagramStyle } from '../../diagram/pictures/stepDiagramStyle';
 import type { PaperLight } from '../../lib/paper/paperStyle';
-import {
-  ensureCpSheetArtifacts,
-  ensureCpSheetSimulationArtifacts,
-} from '../../cp-workspace/sheets/cpSheetArtifacts';
-import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
-import { cpAuxLinesKey, NO_AUX_LINES_KEY } from '../../cp-workspace/folded/foldedAuxSource';
-import type {
-  OristudioCpDocumentState,
-  OristudioCpFold3dRefusal,
-} from '../../engine/oristudioCpTypes';
+import type { OristudioCpFold3dRefusal } from '../../engine/oristudioCpTypes';
 import type { FoldDocument } from '../../engine/types';
 import {
   resolveLayerOrder,
   type LayerOrderResolveBatch,
 } from '../../layer-order/host/hostEngineGateway';
 import { sameLayerOrderAttention } from '../../layer-order/host/layerOrderResolution';
-import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import type { AppliedHold } from '../../lib/layerOrder/layerOrderFold';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderApplied } from '../../lib/layerOrder/layerOrderRequest';
@@ -80,19 +67,11 @@ import type { PaperFrame } from '../../lib/layerOrder/paperFrame';
 import { paperPngSize, paperSvgToPng } from '../../lib/paper/paperPng';
 import type { PaperPage } from '../../lib/paper/paperPage';
 import { pageMarginPt, pagePtPerPx, paperSceneToSvg } from '../../lib/paper/paperSvg';
-import { buildSegmentSimulationFold, resolveCpSegments } from '../../lib/creasePatternSegmentation';
-import { createCpCaptureRuntime } from './cpFoldRuntimeBindings';
 import type { ProjectDocumentCommit } from './projectDocumentHistory';
 import { landSeededFrame, type LandedFirstFrame } from '../../diagram/zoom/zoomFrames';
+import { editPattern } from './diagramPatternSources';
 import { trackSeeded } from './diagramZoom';
-import { releaseSimulatorClient, retainSimulatorClient } from './simulatorRuntime';
-import { selectCpAuxLinesAreFacets } from './cpSimulationAuxLines';
-import {
-  stopFoldRun,
-  withFoldInFlight,
-  type FoldRunControls,
-  type FoldRunOptions,
-} from './foldRuns';
+import { stopFoldRun, type FoldRunControls, type FoldRunOptions } from './foldRuns';
 import { isFoldCancellation, oristudioCpError } from './oristudioCpRuntime';
 import type { WorkspaceState } from './types';
 import { bytesToBase64 } from '../../lib/base64';
@@ -270,7 +249,8 @@ export interface StepCaptureGuard {
 /** A step's capture, begun: what it captures from, and the guard its commit checks. */
 export interface StepCaptureStart {
   guard: StepCaptureGuard;
-  cp: OristudioCpDocumentState;
+  /** The pattern it is drawn from, as it was when the capture began. */
+  pattern: DiagramPattern;
   /** The style it is drawn in: the diagram's, in the step's own light, or in {@link light}. */
   style: DiagramStyle;
   /**
@@ -279,8 +259,6 @@ export interface StepCaptureStart {
    * follow the diagram's again. Absent, the step's light stays as it is.
    */
   light?: PaperLight | null;
-  /** The document whose aux lines a 3D figure carries, or null when it has none. */
-  auxHandle: number | null;
 }
 
 /**
@@ -307,16 +285,11 @@ export function beginStepCapture(
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
   if (!linksEdit && ownsPattern(step?.source)) return { status: 'own-pattern' };
-  const cp = state.oristudioCpDocument;
-  if (!cp) return { status: 'no-pattern' };
+  const pattern = editPattern(store);
+  if (!pattern) return { status: 'no-pattern' };
   const run = beginCaptureRun(store, stepId, blocksPose, light);
   if ('status' in run) return run;
-  return {
-    ...run,
-    cp,
-    // A 3D figure carries the document's aux lines; a document with none asks nothing.
-    auxHandle: cpAuxLinesKey(cp.geometry) === NO_AUX_LINES_KEY ? null : cp.handle,
-  };
+  return { ...run, pattern };
 }
 
 /** A capture begun from any source: the guard its commit checks, the style it is drawn in, and a light it gives the step. */
@@ -375,23 +348,15 @@ export function runStepFold<T>(
   options?: FoldRunOptions
 ): Promise<T> {
   const { stepId } = start.guard;
-  return abandonOnEngineLoss(
-    withFoldInFlight(
-      store,
-      kind,
-      (runId, stop, controls) => {
-        const capture = store.get().diagramCaptures[stepId];
-        if (capture) setRun(store, stepId, { ...capture, runId });
-        return work(createCpCaptureRuntime(runId, start.auxHandle), stop, controls);
-      },
-      options
-    )
+  return start.pattern.runFold(
+    kind,
+    (runtime, stop, controls, runId) => {
+      const capture = store.get().diagramCaptures[stepId];
+      if (capture) setRun(store, stepId, { ...capture, runId });
+      return work(runtime, stop, controls);
+    },
+    options
   );
-}
-
-/** The kernel calls a step's capture makes outside a fold run. */
-export function stepCaptureRuntime(start: StepCaptureStart): CpCaptureRuntime {
-  return createCpCaptureRuntime(FOLD_RUN_NONE, start.auxHandle);
 }
 
 /**
@@ -567,8 +532,9 @@ export async function runDiagramCapture(
   // goes (layer order H9), and the next press makes one from what it lands.
   dropStepSolutionCursor(stepId);
   try {
-    const document = start.cp.document;
-    const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(document));
+    const { pattern } = start;
+    const { document } = pattern;
+    const sheets = await pattern.whileAlive(pattern.sheets());
     const { diagram } = store.get();
     const capture = (runtime: CpCaptureRuntime, stop?: AbortSignal) =>
       captureStep(runtime, {
@@ -578,22 +544,23 @@ export async function runDiagramCapture(
         known: request.known ?? null,
         render: request.render,
         style: start.style,
-        simulateFlat: storeSimulateFlat(store),
-        sheetPaper: storeSheetPaper(store),
+        simulateFlat: pattern.simulateFlat,
+        sheetPaper: pattern.sheetPaper,
         spreadStart: diagram ? spreadStartsFor(diagram, stepId).any : DEFAULT_LAYER_SPREAD,
         hold: request.hold,
-        heldSpots: store.get().oristudioCpHeldSpots,
+        // Asked for here, once the sheets are in: a spot picked meanwhile is the one held.
+        heldSpots: pattern.heldSpots(),
         // A flat fold moved to another face keeps its order with a record the engine makes of it.
         reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
         ...captureLayerOrderOf(request, stop),
         ...(request.carry ? { carry: request.carry } : {}),
         // Creases a 3D Send to Edit landed fold in the order Fold sent, as Edit's figure of them does.
-        givenOrder: figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
+        givenOrder: pattern.givenOrder(),
       });
     const result =
       request.render.mode === 'crease-pattern' || request.render.mode === 'simulated'
         ? // The kernel folds nothing: there is no run to show or stop.
-          await capture(stepCaptureRuntime(start))
+          await capture(pattern.runtime())
         : await runStepFold(store, start, request.kind, capture);
     if (result.status === 'needs-attention') {
       const flagged = commitStepLayerOrder(
@@ -641,73 +608,13 @@ export async function runDiagramCapture(
   }
 }
 
-/**
- * The simulator's flat sheet for a sheet (D19), bound to the store: the
- * sheet's own triangulated mesh, as an inline simulation's is, and the
- * simulator's worker, held only for the call. Null when the sheet has no
- * faces in that mesh.
- */
-export function storeSimulateFlat(store: DiagramCaptureStore): SimulateFlat {
-  return async (sheet, view, style) => {
-    const fold = await storeSimulationFold(store, sheet);
-    if (!fold) return null;
-    const client = retainSimulatorClient();
-    try {
-      return await client.flatScene(fold, {
-        view,
-        size: SIMULATED_FRAME_PX,
-        style,
-        markHidden: true,
-      });
-    } finally {
-      releaseSimulatorClient();
-    }
-  };
-}
-
-/**
- * A sheet's paper, from the faces built for it alone (`ensureCpSheetArtifacts`):
- * the rim of every face, so a hole the kernel left out is left out of the
- * paper a crease-pattern picture fills, as it was when the paper came from
- * the whole canvas's faces.
- */
-export function storeSheetPaper(store: DiagramCaptureStore): SheetPaper {
-  return async (sheet) => {
-    const artifacts = await ensureCpSheetArtifacts(
-      store.get().oristudioCpDocument?.document,
-      sheet.id
-    );
-    return resolveCpSegments(artifacts)[0]?.boundary ?? null;
-  };
-}
-
-/**
- * The model the simulator folds for a sheet, as an inline simulation builds
- * it: the sheet's own mesh (`ensureCpSheetSimulationArtifacts`), what a 0%
- * picture is drawn from and what Pose's live simulator loads (D19), so the
- * two are one model. Null when the mesh cannot be built or has no faces.
- */
+/** The model Pose's live simulator loads for a sheet of the pattern open now; null with none, or for a sheet with none. */
 export async function storeSimulationFold(
   store: DiagramCaptureStore,
   sheet: CpSheetRegion
 ): Promise<FoldDocument | null> {
-  const artifacts = await ensureCpSheetSimulationArtifacts(
-    store.get().oristudioCpDocument?.document,
-    sheet.id,
-    selectCpAuxLinesAreFacets(store.get())
-  );
-  const [segment] = resolveCpSegments(artifacts);
-  if (!artifacts || !segment) return null;
-  const fold = buildSegmentSimulationFold(artifacts, segment);
-  return (fold.faces_vertices?.length ?? 0) === 0 ? null : fold;
+  return (await editPattern(store)?.simulationFold(sheet)) ?? null;
 }
-
-/**
- * The square a simulated picture is framed in, CSS px: a size, not a scale (it
- * carries no paper scale). Pose's captures use it too, so a step framed at 0%
- * headless and in Pose is one picture.
- */
-export const SIMULATED_FRAME_PX = 512;
 
 /** Stop a step's capture, if it is folding. */
 export function stopDiagramCapture(store: DiagramCaptureStore, stepId: string): boolean {

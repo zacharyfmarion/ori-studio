@@ -25,7 +25,7 @@ import { SimulatorViewport } from '../../simulator/SimulatorViewport';
 import { simulatorDevicePixelRatio } from '../../simulator/simulatorDevicePixelRatio';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { simulatorCanvasLabels } from '../../simulator/tools/actions';
-import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramCapture';
+import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramPatternSources';
 import { useDiagramOutdatedShapeEvent } from '../../analytics';
 import { Button } from '../ui/Button';
 import { ContextMenu } from '../ui/ContextMenu';

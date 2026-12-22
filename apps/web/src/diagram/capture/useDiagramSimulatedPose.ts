@@ -35,7 +35,8 @@ import {
 import { useWorkerGpuSupport } from '../../simulator/workerGpuSupport';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { selectCpAuxLinesAreFacets } from '../../store/workspaceStore/cpSimulationAuxLines';
-import { SIMULATED_FRAME_PX, storeSimulationFold } from '../../store/workspaceStore/diagramCapture';
+import { storeSimulationFold } from '../../store/workspaceStore/diagramCapture';
+import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramPatternSources';
 import {
   releaseSimulatorClient,
   retainSimulatorClient,

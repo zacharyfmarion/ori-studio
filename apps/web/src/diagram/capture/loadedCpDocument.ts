@@ -26,7 +26,7 @@ export interface LoadedCpDocument {
   document: OristudioCpDocumentSnapshot;
   sheets: CpSheetIndex;
   runtime: CpCaptureRuntime;
-  /** A sheet's paper as `storeSheetPaper` builds it: the rims of the faces built for that sheet alone. */
+  /** A sheet's paper as `editPattern` builds it: the rims of the faces built for that sheet alone. */
   sheetPaper: SheetPaper;
   /** A sheet's own fold, by its place in the index, as `ensureCpSheetArtifacts` builds it. */
   sheetFold: (sheet: number) => Promise<FoldDocument>;

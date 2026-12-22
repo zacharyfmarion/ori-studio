@@ -8,7 +8,7 @@ import {
   type DiagramTurnModelInput,
 } from '../../analytics';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
-import { ensureCpSheetIndex, peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
+import { peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { SpreadSlider } from '../../cp-workspace/folded/layerSpreadControls';
@@ -31,9 +31,6 @@ import {
   layerOrderResolver,
   runStepFold,
   sameAttention,
-  stepCaptureRuntime,
-  storeSheetPaper,
-  storeSimulateFlat,
   type DiagramCaptureOutcome,
   type StepCaptureStart,
 } from '../../store/workspaceStore/diagramCapture';
@@ -696,7 +693,7 @@ export function createPoseController(
     },
     runtime: () => {
       if (!start) throw new Error('A pose read ran outside a capture');
-      return stepCaptureRuntime(start);
+      return start.pattern.runtime();
     },
     retain: retainFoldedFigureHandle,
     release: releaseFoldedFigureHandle,
@@ -750,15 +747,13 @@ export function createPoseController(
   };
 
   const creasesFor = async (begun: StepCaptureStart, linked: DiagramCpSource) => {
-    const document = begun.cp.document;
-    const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(document));
+    const { pattern } = begun;
+    const { document } = pattern;
+    const sheets = await pattern.whileAlive(pattern.sheets());
     const choice = chooseStepCreases(document, linked.scope, sheets, knownCreasesOf(linked));
     if (choice.status !== 'found') return { document, choice };
     // A crease-pattern pose fills the sheet's paper: its faces' rim, holes and all.
-    const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
-    const creases = await abandonOnEngineLoss(
-      withSheetPaper(choice.creases, storeSheetPaper(store))
-    );
+    const creases = await pattern.whileAlive(withSheetPaper(choice.creases, pattern.sheetPaper));
     return { document, choice: { ...choice, creases } };
   };
 
@@ -774,11 +769,12 @@ export function createPoseController(
   ): Promise<number> => {
     const hold = stepOwnHold(linked.held, { origin: sheetOrigin(creases) });
     if (hold.kind === 'face') return hold.face;
-    const document = begun.cp.document;
+    const { pattern } = begun;
+    const { document } = pattern;
     const key = JSON.stringify([creases.foldLineIds.join(','), hold.spot]);
     if (faceAsked?.document === document && faceAsked.key === key) return faceAsked.face;
-    const face = await abandonOnEngineLoss(
-      heldStartingFace(stepCaptureRuntime(begun), creases.foldLineIds, hold)
+    const face = await pattern.whileAlive(
+      heldStartingFace(pattern.runtime(), creases.foldLineIds, hold)
     );
     faceAsked = { document, key, face };
     return face;
@@ -800,7 +796,7 @@ export function createPoseController(
     options: PoseOptions
   ): Promise<DiagramCaptureOutcome> => {
     const face = await faceFor(begun, linked, creases);
-    const result = await abandonOnEngineLoss(
+    const result = await begun.pattern.whileAlive(
       poseLinkedStep(
         session,
         {
@@ -810,10 +806,7 @@ export function createPoseController(
           render: linked.render,
           remembered: linked.remembered,
           style: begun.style,
-          simulateFlat: storeSimulateFlat({
-            get: useWorkspaceStore.getState,
-            set: useWorkspaceStore.setState,
-          }),
+          simulateFlat: begun.pattern.simulateFlat,
           spreadStart: spreadStartsOf(stepId),
           layerOrder: heldLayerOrderOf(linked),
           carry: () => poseCarryOf(stepId),
