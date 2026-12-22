@@ -362,10 +362,10 @@ Edit on 2026-12-22.
     (`CreasePatternPanel.tsx:3140`).
 - **The rail's tooltips** show each tool's key, as they do in Edit.
 
-**Shift+F has a bug in Edit today,** found and tried on 2026-12-22. It asks for no
-angle: a selected crease at 90° went back to 180°. The modal runs the same code,
-so it is fixed in Edit first, in a change of its own, before step 1.1 pins what
-each tool sends.
+**Shift+F had a bug in Edit,** found on 2026-12-22 and fixed there first (#838),
+because the modal runs the same code. It asked for no angle, so a selected crease
+at 90° went back to 180°. It opens the tool's window now, which shows the
+selected creases' own angle, and changes nothing until an angle is picked.
 
 **Escape does one thing more.** In Edit, Escape with nothing left to cancel
 does nothing. Here it closes the modal, and asks first when the pattern has
@@ -1378,9 +1378,8 @@ step of each track re-reads what it touches.
   waiting for CI. What CI finds later is fixed in a later commit, at the
   latest on the final pull request.
 - **`main` is merged in,** never rebased on, at the start of each wave.
-- **On `main` first.** Until Zach merges #825, both branches carry it, merged
-  in, so nothing waits. It has to land before Edit's side does. #835 landed on
-  2026-12-22.
+- **On `main` first.** #825, #835 and the fix for Shift+F (#838) landed on
+  2026-12-22, so Edit's side can. #694 and #695 are still open.
   - #825 before 2.1. It changes `CreasePatternPanel.tsx`,
     `CreasePatternWebglCanvas.tsx` and `CpFoldAngleLayer.tsx`, which 2.1 and
     wave 3 take apart.
@@ -2758,9 +2757,9 @@ measurements for the build.
 - [x] The other decisions, D2–D12, D14–D18, D20–D24 and D26–D28: as recommended, by Zach's go (2026-12-22)
 - [x] The keys are Edit's: read in the code and tried in Edit (Zach, 2026-12-22)
 - [x] The build plan, step by step (section 10)
-- [x] #835 on `main` (2026-12-22)
-- [ ] #825 on `main` (both branches carry it until then); #694, #695 and #492 landed or closed
-- [ ] The Shift+F fix in Edit
+- [x] #825, #835 and the Shift+F fix (#838) on `main` (2026-12-22)
+- [ ] #694, #695 and #492 landed or closed
+- [x] The Shift+F fix in Edit (#838)
 - [ ] 1.1 Edit's tools pinned: the tests and the drawing script
 - [ ] 1.2 Editing, apart from Edit's store
 - [ ] 1.3 The frame, the drop zone and the panel
