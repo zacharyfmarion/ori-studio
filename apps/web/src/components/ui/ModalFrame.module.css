@@ -44,6 +44,20 @@
   height: min(880px, 100%);
 }
 
+/* The window, inside the backdrop's gutter. */
+.surface[data-size='viewport'] {
+  width: 100%;
+  height: 100%;
+}
+
+/* Its detail says which one is open (a step): the title gives way first. So much
+   more readily that the detail's share is under a rounding step: any more and
+   the detail has an ellipsis while the title still has room. */
+.surface[data-size='viewport'] .bar .title {
+  flex: 0 1000000 auto;
+  min-width: 4em;
+}
+
 /* The title at the start and the close button at the end; a detail follows the title, tools sit before the close button. */
 .bar {
   display: flex;
@@ -130,6 +144,17 @@
   display: flex;
   gap: var(--space-2);
   margin-left: auto;
+}
+
+/*
+ * Where what floats over the surface renders (`useFloatingLayer`). No size, so
+ * it takes no press, and no z-index: with one its contents would stack as one,
+ * and a sheet would be under the pills beside it.
+ */
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 
 /* MODAL_FULL_SCREEN_QUERY (ModalFrame.tsx): the same string, held to it by a test. */

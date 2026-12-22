@@ -52,6 +52,9 @@ describe('the Step pane’s Held face row', () => {
     });
     row.actions[1]!.run();
     expect(verbs.reset).toHaveBeenCalledOnce();
+    // Edit holds no face for a step that owns its pattern.
+    const own = buildDiagramStepHeldFaceRow(state({ picked: true, ownPattern: true }), deps())!;
+    expect(own.actions[1]!.hint).toBe('Hold the face at the middle of the paper again');
   });
 
   it('holds Pick exactly as the Layer order row holds Edit…, with its hint', () => {

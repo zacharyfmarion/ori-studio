@@ -7,6 +7,7 @@ import { cpOverlayViewStore } from '../cpOverlayViewStore';
 import { cpTransformPreviewStore } from '../cpTransformPreviewStore';
 import { translationMatrix, type CpAffineMatrix } from '../adapters/cpSnapshotToScene';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
+import { EditCpEditorProvider } from '../editing/EditCpEditorProvider';
 import type { ToolPreviewSegment } from '../tools/types';
 import { CpFoldAngleLayer } from './CpFoldAngleLayer';
 
@@ -42,7 +43,11 @@ describe('CpFoldAngleLayer', () => {
     });
     host = document.createElement('div');
     document.body.appendChild(host);
-    root = createRoot(host);
+    const mounted = createRoot(host);
+    root = {
+      render: (part) => mounted.render(<EditCpEditorProvider>{part}</EditCpEditorProvider>),
+      unmount: () => mounted.unmount(),
+    };
   });
 
   afterEach(() => {

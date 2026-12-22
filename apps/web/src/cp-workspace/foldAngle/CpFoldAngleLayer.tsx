@@ -28,7 +28,7 @@
 import { useMemo } from 'react';
 import { usePannedOverlayView } from '../camera/usePannedOverlayView';
 import { useCpTransformPreview } from '../cpTransformPreviewStore';
-import { useWorkspaceStore } from '../../store/workspaceStore/store';
+import { useCpEditor } from '../../cp-editor/CpEditorContext';
 import { overlayModelToCss } from '../annotations/annotationTransform';
 import { applyAffine, type CpTransformPreview } from '../adapters/cpSnapshotToScene';
 import type { ModelPoint } from '../renderer/types';
@@ -160,9 +160,7 @@ export function CpFoldAngleLayer({
   // The layer owns its own visibility rather than the panel deciding for it.
   // Note this gates the *badges* only — crease colour is unconditional, and
   // lives in the stroke builders where no visibility flag reaches it.
-  const labelsVisible = useWorkspaceStore(
-    (state) => state.oristudioCpViewport.foldAngleLabelsVisible !== false
-  );
+  const labelsVisible = useCpEditor((state) => state.viewOptions.foldAngleLabelsVisible !== false);
   const badged = useMemo(
     () => (lineSegments && labelsVisible ? badgedCreases(lineSegments, toolReplacedLineIds) : []),
     [lineSegments, labelsVisible, toolReplacedLineIds]

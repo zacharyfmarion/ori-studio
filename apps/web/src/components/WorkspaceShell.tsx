@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { ToolbarDownloadButton } from './download/ToolbarDownloadButton';
 import { MenuBar } from './MenuBar';
-import { CanvasHistoryPills } from './CanvasHistoryPills';
 import { CanvasPillLane } from './CanvasPillLane';
 import { DesignAttributionFooter } from './DesignAttributionFooter';
 import { DesignPaneSwitcher } from './DesignPaneSwitcher';
@@ -29,6 +28,7 @@ import { DesignTabStrip } from './panels/DesignTabStrip';
 import { FixedDockTab } from './panels/FixedDockTab';
 import { ErrorBoundary } from './errors/ErrorBoundary';
 import { FileDropOverlay } from './FileDropOverlay';
+import { WorkspaceHistoryPills } from './WorkspaceHistoryPills';
 import { WorkspaceViewDrawer } from './WorkspaceViewDrawer';
 import { CpToolsTrigger } from '../cp-workspace/toolCatalog/CpToolsTrigger';
 import { panelComponents } from './panels/PanelComponents';
@@ -478,7 +478,7 @@ export function WorkspaceShell() {
           */}
           <ErrorBoundary surface="shell:canvas-pills" variant="mini">
             <CanvasPillLane>
-              <CanvasHistoryPills />
+              <WorkspaceHistoryPills />
               <DesignPaneSwitcher />
               <CpToolsTrigger />
               <WorkspaceViewDrawer />

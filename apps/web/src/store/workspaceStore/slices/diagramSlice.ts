@@ -59,6 +59,7 @@ import {
   stopDiagramCapture,
 } from '../diagramCapture';
 import { runDiagramFoldCapture } from '../diagramFoldCapture';
+import { landPatternStep } from '../diagramPatternStep';
 import {
   diagramAddAnchor,
   discardDiagramState,
@@ -1053,6 +1054,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     commitDiagramLayerOrder: (start, layerOrder, label) =>
       commitStepLayerOrder({ get, set }, commit, start, layerOrder, label),
+
+    landDiagramPattern: (target, landing) => {
+      const outcome = landPatternStep({ get, set }, commit, target, landing);
+      if (outcome.status === 'landed' && target.place.kind !== 'step')
+        set(selection(outcome.stepId));
+      return outcome;
+    },
 
     undoDiagram: () => travel('undo'),
     redoDiagram: () => travel('redo'),

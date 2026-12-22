@@ -52,7 +52,13 @@ import type { FoldMenuVerb } from '../fold/sequence/foldCommands';
 import { loadFold } from '../workspaces/foldGateway';
 import { runToolHistory } from '../workspaces/toolHistory';
 import { isShortcutBarrierOpen } from '../keyboard/shortcutDispatcher';
-import { runModalHistory, type ModalHistoryVerb } from '../keyboard/dialogShortcuts';
+import {
+  hasModalShortcuts,
+  runModalHistory,
+  topModalShortcuts,
+  type ModalHistoryVerb,
+  type ModalShortcuts,
+} from '../keyboard/dialogShortcuts';
 
 export const MENU_ACTION_IDS = [
   'file.importDiagramSteps',
@@ -480,6 +486,8 @@ const OPEN_EXAMPLE_PREFIX = 'file.openExample:';
  * document under it, or load another into it: the File menu's New, Open,
  * Import (Add), Import Diagram Steps and Detect CP from Image, and Fold's
  * Import CP, Start from Edit's Folded Figure, Send to Edit and Send to Diagram.
+ * So are the Edit menu's clipboard, Delete and selection verbs, which act on
+ * what is selected behind the dialog.
  * The examples and Fold's samples are held by their prefix
  * ({@link HELD_BEHIND_MODAL_PREFIXES}). A key stops at the dialog
  * (`handleAppKeyDown`), but a menu reaches {@link handleMenuAction} with no key
@@ -490,7 +498,8 @@ const OPEN_EXAMPLE_PREFIX = 'file.openExample:';
  * `App.tsx` stacks the modals for it.
  *
  * Undo and Redo go to the dialog's own history instead, when the dialog on top
- * keeps one ({@link MODAL_HISTORY_VERBS}).
+ * keeps one ({@link MODAL_HISTORY_VERBS}). A dialog that answers the menus
+ * itself is asked before this list is ({@link runOnDialog}).
  */
 const HELD_BEHIND_MODAL_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
   'edit.undo',
@@ -507,6 +516,13 @@ const HELD_BEHIND_MODAL_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionI
   'fold.send-to-edit',
   'fold.send-to-diagram',
   'fold.send-path-to-diagram',
+  'edit.cut',
+  'edit.copy',
+  'edit.paste',
+  'edit.delete',
+  'edit.selectAll',
+  'edit.deselectAll',
+  'edit.selectByIndex',
 ]);
 
 /**
@@ -547,6 +563,39 @@ function isHeldBehindModal(id: string): boolean {
 function runInsteadBehindModal(id: string): boolean {
   const verb = isMenuActionId(id) ? MODAL_HISTORY_VERBS[id] : undefined;
   return verb !== undefined && runModalHistory(verb);
+}
+
+/** The app's own commands, which run over a dialog that answers the menus: Save, Print, Settings, About. */
+const APP_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
+  'app.about',
+  'app.quit',
+  'file.save',
+  'file.saveAs',
+  'file.printDiagram',
+  'file.settings',
+  'help.about',
+  'help.checkForUpdates',
+]);
+
+/** The app's own by a prefix: every export. */
+const APP_ACTION_PREFIXES: readonly string[] = ['file.export', 'fold.export-'];
+
+/**
+ * A command with a dialog open that answers the menus itself
+ * (`registerModalShortcuts`): whether it ran there. `dialog` is that one while
+ * it is on top, and null with another over it, which runs nothing of it. False
+ * for one it refuses, and for one that is neither its own nor the app's, which
+ * goes nowhere: the workspace behind would act on it. Null leaves the app's own
+ * to run.
+ */
+function runOnDialog(id: string, dialog: ModalShortcuts | null): Promise<boolean> | null {
+  if (!isMenuActionId(id)) return Promise.resolve(false);
+  if (MODAL_HISTORY_VERBS[id]) return Promise.resolve(runInsteadBehindModal(id));
+  const ran = dialog?.command(id);
+  if (ran) return ran;
+  const appsOwn =
+    APP_ACTIONS.has(id) || APP_ACTION_PREFIXES.some((prefix) => id.startsWith(prefix));
+  return appsOwn ? null : Promise.resolve(false);
 }
 
 /**
@@ -1073,6 +1122,14 @@ function trackCommandInvoked(id: string): void {
 }
 
 export function handleMenuAction(id: string): Promise<boolean> {
+  const onDialog = hasModalShortcuts() ? runOnDialog(id, topModalShortcuts()) : null;
+  if (onDialog) {
+    // After it ran: a command the dialog refuses is not counted, as a held one is not.
+    return onDialog.then((ran) => {
+      if (ran) trackCommandInvoked(id);
+      return ran;
+    });
+  }
   if (isHeldBehindModal(id)) {
     // Before the event: an action a modal held back did nothing to count. A
     // step on the dialog's own history is an Undo or Redo like any other.

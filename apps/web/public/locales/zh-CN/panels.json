@@ -1483,6 +1483,16 @@
         "stepNoPicture": "第 {{number}} 步还没有图"
       }
     },
+    "pattern": {
+      "busy": "正在向图解导入步骤，请稍后重试",
+      "gone": "此图样所属的步骤已不存在，或现在显示的是其他内容",
+      "noSheet": "未找到纸张：图样需要闭合的边界",
+      "notAdded": "无法添加此步骤",
+      "notApplied": "无法应用此图样",
+      "replaced": "已打开另一个项目，而此图样属于之前的项目",
+      "severalSheets": "一个步骤只能显示一张纸：请删除其他纸张",
+      "tooLarge": "图样过大，无法保存在项目中：它需要 {{size}} MB，而一个步骤最多可容纳 {{limit}} MB"
+    },
     "picker": {
       "cancel": "取消",
       "failed": "未能找到折痕图中的图样。",
@@ -1516,6 +1526,7 @@
       "missing": "图样缺失",
       "noLayerOrder": "无法确定其层序，因此以透视方式显示折叠后的纸。",
       "none": "尚无图片",
+      "ownPattern": "自有图样 · {{shown}}",
       "pattern": "图样",
       "raster": "上传的图像，{{width}} × {{height}} px",
       "sentBack": "{{card}}（从背面看）",
@@ -1625,11 +1636,13 @@
       "handPulled": "已手动拉动",
       "heldFace": "固定面",
       "heldFaceAutoHint": "固定与编辑中相同的面",
+      "heldFaceAutoOwnHint": "固定纸张中心的面",
       "heldFacePick": "选取",
       "heldFacePickedHint": "固定为此步骤选取的面",
       "heldFacePickHint": "在层叠顺序对话框中选取保持不动的面",
       "heldFaceReset": "重置",
       "heldFaceResetHint": "重新固定与编辑中相同的面",
+      "heldFaceResetOwnHint": "重新固定纸张中心的面",
       "lastSolution": "这是最后一种层序",
       "layerOrder": "层序",
       "layerOrderNone": "无",

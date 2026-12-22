@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { useCpSheetIndex } from '../../cp-workspace/sheets/useCpSheetIndexState';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import type { DiagramStep } from '../document/diagramDocument';
+import { ownsPattern, type DiagramStep } from '../document/diagramDocument';
 import { foldLinkNeedsReplay, type FoldLinkContext } from '../fold/foldStepLink';
 import { foldLinkContextNow, useFoldLinkContext } from '../fold/useFoldLinkContext';
 import { diagramLinkStatus } from './diagramLinks';
@@ -14,9 +14,11 @@ const NO_STATUSES: ReadonlyMap<string, DiagramLinkStatus> = new Map();
 function wantsSheetIndex(steps: readonly DiagramStep[]): boolean {
   return steps.some((step) => {
     const source = linkedSourceOf(step);
-    return source !== null && source.kind !== 'fold-step';
+    return source !== null && source.kind !== 'fold-step' && !ownsPattern(source);
   });
 }
+
+const NO_ASSETS: DiagramLinkContext['assets'] = {};
 
 /**
  * Whether any of these steps is linked to a Fold step the session's replay can
@@ -54,9 +56,12 @@ export function useDiagramLinkStatuses(
   const sequences = useWorkspaceStore((state) => state.foldSequences);
   const wantsFold = useMemo(() => wantsFoldReplay(steps, sequences), [steps, sequences]);
   const fold = useFoldLinkContext(wantsFold);
+  // Asked for only by a step that owns its pattern, so no other diagram is checked again as its assets change.
+  const owned = useMemo(() => steps.some((step) => ownsPattern(step.source)), [steps]);
+  const assets = useWorkspaceStore((state) => (owned && state.diagram?.assets) || NO_ASSETS);
   const context = useMemo(
-    (): DiagramLinkContext => ({ cp: { document, sheets, heldSpots }, fold }),
-    [document, sheets, heldSpots, fold]
+    (): DiagramLinkContext => ({ cp: { document, sheets, heldSpots }, assets, fold }),
+    [document, sheets, heldSpots, assets, fold]
   );
   const [checked, setChecked] = useState<ReadonlyMap<string, DiagramLinkStatus> | null>(null);
   useEffect(() => {
@@ -133,10 +138,11 @@ export function linkStatusNow(step: DiagramStep): DiagramLinkStatus | null {
 
 /** Everything a link is told against, as it stands now. */
 export function linkContextNow(): DiagramLinkContext {
-  const { oristudioCpDocument, oristudioCpHeldSpots } = useWorkspaceStore.getState();
+  const { diagram, oristudioCpDocument, oristudioCpHeldSpots } = useWorkspaceStore.getState();
   const document = oristudioCpDocument?.document ?? null;
   return {
     cp: { document, sheets: peekCpSheetIndex(document), heldSpots: oristudioCpHeldSpots },
+    assets: diagram?.assets ?? NO_ASSETS,
     fold: foldLinkContextNow(),
   };
 }

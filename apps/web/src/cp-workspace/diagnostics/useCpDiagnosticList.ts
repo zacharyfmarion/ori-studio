@@ -1,7 +1,7 @@
 /**
- * Everything the diagnostic HUD needs from the store, and nothing else.
+ * Everything the diagnostic HUD needs from the editor it is in, and nothing else.
  *
- * The HUD takes no props. It is mounted inside the crease-pattern panel's
+ * The HUD is handed none of it. It is mounted inside the crease-pattern panel's
  * viewport, but the panel is a composition site — it should not be assembling a
  * status object, holding an entry list, and adapting a select callback on the
  * HUD's behalf. So the bindings live here, beside the modules they derive from,
@@ -13,9 +13,9 @@
  */
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useWorkspaceStore } from '../../store/workspaceStore';
+import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import type { OristudioCpDiagnosticEntry } from '../../engine/oristudioCpTypes';
-import { cpCheckSuppressionRules, cpCommandResultWithSuppression } from './checkSuppression';
+import { cpCommandResultWithSuppression } from './checkSuppression';
 import {
   diagnosticHudStatus,
   diagnosticHudStatusForEntries,
@@ -45,32 +45,12 @@ export interface CpDiagnosticList {
 
 export function useCpDiagnosticList(): CpDiagnosticList {
   const { t } = useTranslation();
-  const camvResult = useWorkspaceStore((state) => state.oristudioCpCamvResult);
-  const lastCommandResult = useWorkspaceStore(
-    (state) => state.oristudioCpDocument?.lastCommandResult ?? null
-  );
-  const camvIssuesVisible = useWorkspaceStore(
-    (state) => state.oristudioCpViewport.camvIssuesVisible !== false
-  );
-  const suppressedCheckClasses = useWorkspaceStore(
-    (state) => state.oristudioCpViewport.suppressedCheckClasses
-  );
-  const annotations = useWorkspaceStore((state) => state.oristudioCpAnnotations);
-  const activeId = useWorkspaceStore((state) => state.oristudioCpActiveDiagnosticId);
-  const setActive = useWorkspaceStore((state) => state.setOristudioCpActiveDiagnostic);
-
-  // The document-wide rule and every region's, composed the ordinary way:
-  // document default, regional override.
-  //
-  // Subscribing to the whole annotation array is wider than this hook's usual
-  // discipline, and it costs nothing in the case that matters: with no regions
-  // and nothing suppressed `cpCheckSuppressionRules` hands back its shared empty
-  // list, so dragging an image re-runs this memo and leaves `rules` identical —
-  // and the entry list below never recomputes.
-  const rules = useMemo(
-    () => cpCheckSuppressionRules(suppressedCheckClasses, annotations),
-    [annotations, suppressedCheckClasses]
-  );
+  const camvResult = useCpEditor((state) => state.checkResult);
+  const lastCommandResult = useCpEditor((state) => state.document?.lastCommandResult ?? null);
+  const camvIssuesVisible = useCpEditor((state) => state.viewOptions.camvIssuesVisible !== false);
+  const rules = useCpEditor((state) => state.suppressionRules);
+  const activeId = useCpEditor((state) => state.activeFinding);
+  const { setActiveFinding } = useCpEditorController();
 
   // The same call the canvas overlay makes.
   //
@@ -129,7 +109,7 @@ export function useCpDiagnosticList(): CpDiagnosticList {
     );
   }, [entries, headline, t]);
 
-  const selectDiagnostic = useCallback((id: string) => setActive(id), [setActive]);
+  const selectDiagnostic = useCallback((id: string) => setActiveFinding(id), [setActiveFinding]);
 
   return { entries, status, hiddenCount, activeId, selectDiagnostic };
 }

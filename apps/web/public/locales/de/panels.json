@@ -1547,6 +1547,16 @@
         "stepNoPicture": "Schritt {{number}} hat noch kein Bild"
       }
     },
+    "pattern": {
+      "busy": "Es werden gerade Schritte in das Diagramm importiert: Versuchen Sie es gleich noch einmal",
+      "gone": "Der Schritt, aus dem dieses Muster stammt, ist nicht mehr da oder zeigt jetzt etwas anderes",
+      "noSheet": "Es wurde kein Blatt Papier gefunden: Das Muster braucht einen geschlossenen Rand",
+      "notAdded": "Dieser Schritt konnte nicht hinzugefügt werden",
+      "notApplied": "Dieses Muster konnte nicht übernommen werden",
+      "replaced": "Ein anderes Projekt wurde geöffnet, und dieses Muster gehört zum vorherigen",
+      "severalSheets": "Ein Schritt zeigt ein einziges Blatt Papier: Löschen Sie die anderen",
+      "tooLarge": "Das Muster ist zu groß, um es im Projekt zu speichern: Es braucht {{size}} MB, und ein Schritt kann höchstens {{limit}} MB aufnehmen"
+    },
     "picker": {
       "cancel": "Abbrechen",
       "failed": "Die Muster des Faltmusters wurden nicht gefunden.",
@@ -1580,6 +1590,7 @@
       "missing": "Muster fehlt",
       "noLayerOrder": "Seine Lagen ließen sich nicht ordnen, daher zeigt es das gefaltete Papier durchsichtig.",
       "none": "Noch kein Bild",
+      "ownPattern": "Eigenes Muster · {{shown}}",
       "pattern": "Muster",
       "raster": "Hochgeladenes Bild, {{width}} × {{height}} px",
       "sentBack": "{{card}}, von hinten",
@@ -1693,11 +1704,13 @@
       "handPulled": "Von Hand gezogen",
       "heldFace": "Feste Fläche",
       "heldFaceAutoHint": "Hält dieselbe Fläche fest wie Bearbeiten",
+      "heldFaceAutoOwnHint": "Hält die Fläche in der Papiermitte fest",
       "heldFacePick": "Wählen",
       "heldFacePickedHint": "Hält eine für diesen Schritt gewählte Fläche fest",
       "heldFacePickHint": "Die Fläche wählen, die stillhält, im Dialog Lagenreihenfolge",
       "heldFaceReset": "Zurücksetzen",
       "heldFaceResetHint": "Wieder dieselbe Fläche festhalten wie Bearbeiten",
+      "heldFaceResetOwnHint": "Wieder die Fläche in der Papiermitte festhalten",
       "lastSolution": "Das ist die letzte Lagenfolge",
       "layerOrder": "Lagenfolge",
       "layerOrderNone": "Keine",

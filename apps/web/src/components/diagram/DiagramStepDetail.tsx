@@ -26,7 +26,9 @@ import type {
 } from '../../diagram/actions/diagramPoseActions';
 import {
   annotationsOutOfStep,
+  isEditLink,
   isLockedStep,
+  ownsPattern,
   type DiagramAsset,
   type DiagramStep,
   type DiagramStyle,
@@ -47,6 +49,7 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Toolbar } from '../ui/Toolbar';
+import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
 import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
 import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
@@ -221,7 +224,7 @@ export function DiagramStepDetail({
     if (marks.length === 0 && !zoom) return null;
     return { annotations: marks, bounds, zoom };
   }, [step, annotations]);
-  const linked = !locked && step.source?.kind === 'cp' ? step.source : null;
+  const linked = !locked && isEditLink(step.source) ? step.source : null;
   // A Fold step showing a 3D state: turned in its live view, as a linked pattern's 3D picture is.
   const fold3d =
     !locked && step.source?.kind === 'fold-step' && step.source.render.mode === 'folded-3d'
@@ -392,16 +395,19 @@ export function DiagramStepDetail({
             </div>
           </div>
         ) : (
-          <div className={styles.annotate}>
-            <DiagramAnnotateRail
-              tool={annotateTool}
-              readOnly={readOnly}
-              enlarged={step.zoom !== undefined}
-              xray={xray}
-              onTool={onAnnotateTool}
-            />
+          <ToolRailLayout
+            rail={
+              <DiagramAnnotateRail
+                tool={annotateTool}
+                readOnly={readOnly}
+                enlarged={step.zoom !== undefined}
+                xray={xray}
+                onTool={onAnnotateTool}
+              />
+            }
+          >
             <DiagramAnnotateCanvas step={step} assets={assets} style={style} readOnly={readOnly} />
-          </div>
+          </ToolRailLayout>
         )
       ) : (
         <div
@@ -526,7 +532,8 @@ export function DiagramStepDetail({
                   </p>
                 </div>
               )}
-              {poseToolbar(null)}
+              {/* A picture of the step's own pattern is looked at here: no pose is offered for it. */}
+              {!ownsPattern(step.source) && poseToolbar(null)}
             </>
           ) : (
             <div className={styles.message}>

@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
+import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import type { OristudioCpGridMetadata } from '../../engine/oristudioCpTypes';
 import {
   clampOrieditaGridAngle,
@@ -29,19 +31,25 @@ import {
 import { cpCheckClassLabel } from '../../cp-workspace/diagnostics/checkSuppression';
 import { cpFoldAngleDisplayLabel, cpLineStyleLabel } from '../../i18n/enumLabels';
 import { useSettingsStore } from '../../store/settingsStore';
-import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { NumberField } from '../ui/NumberField';
 import { NumberRow, SelectRow, ToggleRow } from '../ui/fieldRows';
 import styles from './CpViewControlsPanel.module.css';
 
-export function CpViewControlsPanel() {
+/** The view options of the editor it is in. Edit's own pane is `EditCpViewControlsPanel`. */
+export function CpViewControlsPanel({
+  firstRow,
+  foldabilityRows = true,
+}: {
+  /** A row of the screen's own, above Grid. */
+  firstRow?: ReactNode;
+  /** False on a screen that always shows its foldability issues: no rows to hide them with. */
+  foldabilityRows?: boolean;
+}) {
   const { t } = useTranslation();
-  const editableCp = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
-  const viewport = useWorkspaceStore((state) => state.oristudioCpViewport);
-  const setViewportOption = useWorkspaceStore((state) => state.setOristudioCpViewportOption);
-  const setGridSize = useWorkspaceStore((state) => state.setOristudioCpGridSize);
-  const updateGrid = useWorkspaceStore((state) => state.updateOristudioCpGrid);
+  const editableCp = useCpEditor((state) => state.document?.document ?? null);
+  const viewport = useCpEditor((state) => state.viewOptions);
+  const { setViewOption, setGridSize, changeGrid } = useCpEditorController();
   const storedAuxLineWidth = useSettingsStore((state) => state.cpAuxLineWidth);
   const auxLinesVisible = useSettingsStore((state) => state.cpAuxLinesVisible);
   const setAuxLineWidth = useSettingsStore((state) => state.setCpAuxLineWidth);
@@ -73,10 +81,11 @@ export function CpViewControlsPanel() {
     <section className="panel-shell">
       <div className={`panel-body ${styles.body}`}>
         <div className={styles.viewOptions}>
+          {firstRow}
           <ToggleRow
             label={t('panels:cpViewControls.grid', 'Grid')}
             checked={viewport.gridVisible}
-            onChange={(checked) => setViewportOption('gridVisible', checked)}
+            onChange={(checked) => setViewOption('gridVisible', checked)}
           />
           <NumberRow
             label={t('panels:cpViewControls.gridSize', 'Grid size')}
@@ -86,45 +95,49 @@ export function CpViewControlsPanel() {
             normalize={normalizeOrieditaGridSize}
             onCommit={(value) => void setGridSize(value)}
           />
-          <GridSettingsSection grid={grid} onUpdate={updateGrid} />
-          <ToggleRow
-            label={t('panels:cpViewControls.camvIssues', 'Foldability issues')}
-            checked={camvVisible}
-            onChange={(checked) => setViewportOption('camvIssuesVisible', checked)}
-          />
-          {/* The document-wide check-suppression rule. The master toggle above
-              keeps meaning exactly what it always meant — with it off nothing is
-              drawn, and every class row below reads off with it. */}
-          <CheckClassSection
-            overlayVisible={camvVisible}
-            suppressed={viewport.suppressedCheckClasses}
-            onSuppressedChange={(next) => setViewportOption('suppressedCheckClasses', next)}
-          />
+          <GridSettingsSection grid={grid} onUpdate={changeGrid} />
+          {foldabilityRows && (
+            <>
+              <ToggleRow
+                label={t('panels:cpViewControls.camvIssues', 'Foldability issues')}
+                checked={camvVisible}
+                onChange={(checked) => setViewOption('camvIssuesVisible', checked)}
+              />
+              {/* The document-wide check-suppression rule. The master toggle above
+                  keeps meaning exactly what it always meant — with it off nothing is
+                  drawn, and every class row below reads off with it. */}
+              <CheckClassSection
+                overlayVisible={camvVisible}
+                suppressed={viewport.suppressedCheckClasses}
+                onSuppressedChange={(next) => setViewOption('suppressedCheckClasses', next)}
+              />
+            </>
+          )}
           {/* Which channel carries the angle — never whether one does, so there
               is no "off" here. */}
           <FoldAngleDisplayRow
             value={viewport.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY}
-            onChange={(display) => setViewportOption('foldAngleDisplay', display)}
+            onChange={(display) => setViewOption('foldAngleDisplay', display)}
           />
           {/* Labels only. Crease ink always distinguishes a non-180 crease,
               which is why this is not called "fold angles". */}
           <ToggleRow
             label={t('panels:cpViewControls.foldAngleLabels', 'Fold angle labels')}
             checked={foldAngleLabelsVisible}
-            onChange={(checked) => setViewportOption('foldAngleLabelsVisible', checked)}
+            onChange={(checked) => setViewOption('foldAngleLabelsVisible', checked)}
           />
           <ToggleRow
             label={t('panels:cpViewControls.snapping', 'Snapping')}
             checked={snapEnabled}
             onChange={(checked) => {
-              setViewportOption('snapToGrid', checked);
-              setViewportOption('snapToVertices', checked);
-              setViewportOption('snapToLines', checked);
+              setViewOption('snapToGrid', checked);
+              setViewOption('snapToVertices', checked);
+              setViewOption('snapToLines', checked);
             }}
           />
           <LineStyleRow
             value={viewport.lineStyle ?? 'color'}
-            onChange={(lineStyle) => setViewportOption('lineStyle', lineStyle)}
+            onChange={(lineStyle) => setViewOption('lineStyle', lineStyle)}
           />
           <NumberRow
             label={t('panels:cpViewControls.lineWidth', 'Line width')}
@@ -134,7 +147,7 @@ export function CpViewControlsPanel() {
             step={1}
             minChars={4}
             normalize={clampOristudioCpLineWidth}
-            onCommit={(value) => setViewportOption('lineWidth', value)}
+            onCommit={(value) => setViewOption('lineWidth', value)}
           />
           {/* App-wide, unlike the rows around them, which the project saves:
               how aux lines look is how this person likes to see a pattern. */}
@@ -165,7 +178,7 @@ export function CpViewControlsPanel() {
             step={1}
             minChars={4}
             normalize={clampOristudioCpPointSize}
-            onCommit={(value) => setViewportOption('pointSize', value)}
+            onCommit={(value) => setViewOption('pointSize', value)}
           />
         </div>
       </div>

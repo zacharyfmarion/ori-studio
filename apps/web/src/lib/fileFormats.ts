@@ -19,6 +19,37 @@ export function importedCreasePatternFormat(filename: string): ImportedCreasePat
   return 'fold';
 }
 
+/** The crease-pattern files the kernel loads, in the order a picker lists them. */
+export const CREASE_PATTERN_EXTENSIONS: readonly ImportedCreasePatternFormat[] = [
+  'cp',
+  'fold',
+  'ori',
+  'orh',
+];
+
+/** The most of one crease-pattern file a dialog reads: a real one is a few megabytes in any format. */
+export const CREASE_PATTERN_FILE_MAX_BYTES = 64 * 1024 * 1024;
+
+/** A crease-pattern file's format, by its extension; null for a file no loader takes. */
+export function creasePatternFileFormat(filename: string): ImportedCreasePatternFormat | null {
+  const extension = /\.([^.\\/]+)$/.exec(filename)?.[1]?.toLowerCase();
+  return CREASE_PATTERN_EXTENSIONS.find((format) => format === extension) ?? null;
+}
+
+/**
+ * The picker for those files. None of the formats is registered with Apple, and
+ * iOS greys out a file it cannot match, so the picker offers any file and the
+ * name decides.
+ */
+export function creasePatternFilePicker(title: string) {
+  return {
+    title,
+    extensions: [...CREASE_PATTERN_EXTENSIONS],
+    mimeTypes: ['application/octet-stream'],
+    filterName: 'Ori Studio',
+  };
+}
+
 /**
  * Extensions File ▸ Open accepts, in the order its dialog filter lists them.
  * `openProject` consumes this list, so the set a drop understands and the set

@@ -7,6 +7,7 @@ import {
 } from '../../diagram/annotate/annotateTools';
 import { pathNodesOf } from '../../diagram/annotate/annotationPath';
 import {
+  isEditLink,
   isKnownAnnotation,
   stepById,
   stepsOf,
@@ -113,9 +114,7 @@ export function isDiagramTurningModel(
   if (!state.diagramPoseTurnModel || state.diagramReadOnly || diagramDetail === null) return false;
   if (!diagram || diagramSelectedStepId === null || isDiagramAnnotating(state)) return false;
   const source = stepById(diagram, diagramSelectedStepId)?.source;
-  return (
-    (source?.kind === 'cp' || source?.kind === 'fold-step') && source.render.mode === 'folded-3d'
-  );
+  return (isEditLink(source) || source?.kind === 'fold-step') && source.render.mode === 'folded-3d';
 }
 
 /**

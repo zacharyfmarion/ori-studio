@@ -1,0 +1,63 @@
+/* Primary text, as it reads on the foot in every theme (`--text-on-elevated`, set by `applyTheme`). */
+.note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-on-elevated, var(--text-primary));
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.icon {
+  flex: none;
+  color: var(--status-danger);
+}
+
+.note[data-tone='info'] {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.icon[data-tone='info'] {
+  color: var(--text-tertiary);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * On a phone, or under a finger, there is no title to hover for the rest: the
+ * note takes the foot's whole width, over the buttons, and wraps to three
+ * lines.
+ */
+.note[data-layout='narrow'] {
+  flex: 1 1 100%;
+  align-items: flex-start;
+}
+
+.note[data-layout='narrow'] .text {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@media (pointer: coarse) {
+  .note {
+    flex: 1 1 100%;
+    align-items: flex-start;
+  }
+
+  .text {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+}

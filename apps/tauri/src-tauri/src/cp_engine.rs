@@ -37,6 +37,10 @@ use oristudio_cp::{CommandPreview, CommandResult, CreasePatternCommandPayload, O
 use tauri::State;
 use tauri::ipc::{InvokeBody, Request};
 
+/// How many task sessions one page may hold at once: the crease pattern editor's,
+/// a Pose's, and the short ones captures and imports open beside them.
+const MAX_TASK_SESSIONS: usize = 8;
+
 /// Managed engine state — one [`CpSession`] behind a `Mutex`, shared via `Arc` so
 /// each command can move a handle onto its `spawn_blocking` worker thread.
 pub struct CpEngine {
@@ -70,11 +74,45 @@ impl CpEngine {
             None => Ok(Arc::clone(&self.main)),
         }
     }
+    fn open_task(&self) -> Result<u32, EngineError> {
+        let mut tasks = self
+            .tasks
+            .lock()
+            .map_err(|_| EngineError::new("engine_poisoned", "Session registry unavailable"))?;
+        if tasks.len() >= MAX_TASK_SESSIONS {
+            return Err(EngineError::new(
+                "session_limit",
+                "Too many background CP tasks",
+            ));
+        }
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        if id == 0 {
+            return Err(EngineError::new(
+                "session_limit",
+                "CP session identifiers exhausted",
+            ));
+        }
+        tasks.insert(
+            id,
+            TaskSession {
+                engine: Arc::new(Mutex::new(CpSession::new())),
+                cancel: Arc::default(),
+            },
+        );
+        Ok(id)
+    }
+    fn close_task(&self, id: u32) -> Result<(), EngineError> {
+        self.tasks
+            .lock()
+            .map_err(|_| EngineError::new("engine_poisoned", "Session registry unavailable"))?
+            .remove(&id);
+        Ok(())
+    }
     /// End every task session: they belong to the page that opened them.
     ///
     /// A page that goes away mid-task — a reload, which the error boundaries
     /// offer — never closes its own, and the registry outlives it. Left there,
-    /// four of them fill it, and every import after that fails with
+    /// they fill it, and every import after that fails with
     /// `session_limit` until the app restarts. A fold still running in one keeps
     /// its engine until it finishes; its result goes nowhere.
     pub fn end_page_sessions(&self) {
@@ -93,40 +131,11 @@ pub fn new_state() -> CpEngine {
 /// Lifecycle commands do not enter the engine command manifest: they own sessions, not documents.
 #[tauri::command]
 pub fn cp_create_session(state: State<'_, CpEngine>) -> Result<u32, EngineError> {
-    let mut tasks = state
-        .tasks
-        .lock()
-        .map_err(|_| EngineError::new("engine_poisoned", "Session registry unavailable"))?;
-    if tasks.len() >= 4 {
-        return Err(EngineError::new(
-            "session_limit",
-            "Too many background CP tasks",
-        ));
-    }
-    let id = state.next_id.fetch_add(1, Ordering::Relaxed);
-    if id == 0 {
-        return Err(EngineError::new(
-            "session_limit",
-            "CP session identifiers exhausted",
-        ));
-    }
-    tasks.insert(
-        id,
-        TaskSession {
-            engine: Arc::new(Mutex::new(CpSession::new())),
-            cancel: Arc::default(),
-        },
-    );
-    Ok(id)
+    state.open_task()
 }
 #[tauri::command]
 pub fn cp_close_session(state: State<'_, CpEngine>, session_id: u32) -> Result<(), EngineError> {
-    state
-        .tasks
-        .lock()
-        .map_err(|_| EngineError::new("engine_poisoned", "Session registry unavailable"))?
-        .remove(&session_id);
-    Ok(())
+    state.close_task(session_id)
 }
 
 /// Which fold the user has asked to stop, or 0 for none.
@@ -1150,7 +1159,8 @@ const CANCELLABLE_FOLD_COMMANDS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::{
-        CANCELLABLE_FOLD_COMMANDS, FoldCancel, NATIVE_CP_COMMAND_NAMES, new_cancel_state, new_state,
+        CANCELLABLE_FOLD_COMMANDS, FoldCancel, MAX_TASK_SESSIONS, NATIVE_CP_COMMAND_NAMES,
+        new_cancel_state, new_state,
     };
     use oristudio_cp::cancel::{CancelSource, RunId};
     use oristudio_cp::session::CP_ENGINE_COMMANDS;
@@ -1307,20 +1317,12 @@ mod tests {
     }
 
     /// A reload mid-import leaves its sessions open; the next page must not
-    /// inherit them, or four reloads leave no room for another import.
+    /// inherit them, or a few reloads leave no room for another import.
     #[test]
     fn a_new_page_ends_the_task_sessions_the_last_one_left_open() {
         let state = new_state();
-        for id in 1..=4 {
-            state.tasks.lock().unwrap().insert(
-                id,
-                super::TaskSession {
-                    engine: std::sync::Arc::new(std::sync::Mutex::new(
-                        oristudio_cp::session::CpSession::new(),
-                    )),
-                    cancel: std::sync::Arc::default(),
-                },
-            );
+        for _ in 0..MAX_TASK_SESSIONS {
+            state.open_task().unwrap();
         }
         let edit = state.lock().unwrap().load_cp(SQUARE_CP, "edit").unwrap();
 
@@ -1330,6 +1332,27 @@ mod tests {
         assert!(state.engine(Some(1)).is_err());
         // Edit's own session is not a task, and keeps its document.
         assert!(state.lock().unwrap().document_summary(edit).is_ok());
+        assert!(state.open_task().is_ok(), "the next page has room again");
+    }
+
+    /// The editor holds one session for as long as it is open, with captures and
+    /// imports beside it: eight fit, and closing one makes room for another.
+    #[test]
+    fn eight_task_sessions_fit_and_a_closed_one_makes_room() {
+        let state = new_state();
+        let ids: Vec<u32> = (0..8).map(|_| state.open_task().unwrap()).collect();
+        let distinct: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(distinct.len(), 8);
+
+        assert_eq!(state.open_task().unwrap_err().code, "session_limit");
+
+        state.close_task(ids[0]).unwrap();
+        assert!(state.engine(Some(ids[0])).is_err());
+        let next = state.open_task().expect("the closed session's place");
+        assert!(
+            !ids.contains(&next),
+            "a closed session's id is never reused"
+        );
     }
 
     /// A command actually round-trips through the managed session state.

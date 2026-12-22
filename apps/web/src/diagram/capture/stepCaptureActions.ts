@@ -30,6 +30,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
 import {
+  isEditLink,
   isLockedStep,
   nearestEarlierShowAs,
   renderToShowAs,
@@ -105,7 +106,8 @@ export function pickerShowAs(
  * alone on this sheet (`firstLinkHold`); shown another way, it starts whole
  * (`landSeededFrame`). A relink to the step's own sheet keeps its layer
  * order and restores it; to another, leaves it behind and says so, Undo
- * bringing it back. Whether it was linked.
+ * bringing it back. A step that owns its pattern is linked for the first
+ * time, never relinked: it lets go of its own. Whether it was linked.
  */
 export async function linkDiagramStep(
   stepId: string,
@@ -115,7 +117,7 @@ export async function linkDiagramStep(
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
   if (!step || !store.diagram) return false;
-  const linked = step.source?.kind === 'cp' ? step.source : null;
+  const linked = isEditLink(step.source) ? step.source : null;
   const showAs = way ?? (linked ? showAsOf(linked.render) : 'crease-pattern');
   const spread = startingSpread(stepId);
   const first = linked ? null : firstLinkPose(store.diagram, stepId, showAs, spread);
@@ -132,8 +134,9 @@ export async function linkDiagramStep(
   const render: DiagramCpRender =
     asked.mode === 'simulated' && asked.foldPercent > 0 ? { ...asked, foldPercent: 0 } : asked;
   // A layer order names its sheet's faces (H7): kept, and restored, through a relink to the same sheet;
-  // a link to another leaves it behind. A first link starts without one.
-  const record = linked?.layerOrder;
+  // a link to another leaves it behind. A first link starts without one, whatever the step's own pattern had.
+  const was = step.source?.kind === 'cp' ? step.source : null;
+  const record = was?.layerOrder;
   const ownSheet = linked !== null && sameSheetAs(linked, sheet);
   const sameSheet = ownSheet && record !== undefined;
   const outcome = await store.captureDiagramStep(stepId, {
@@ -150,12 +153,12 @@ export async function linkDiagramStep(
       : firstLinkHold(first, sheet),
     ...(sameSheet ? layerOrderOf(linked) : {}),
     ...(carry?.status === 'source' ? { carry: carry.source } : {}),
+    linksEdit: true,
   });
   report(outcome, render, linked ? 'relink' : 'link');
   if (outcome.status !== 'captured') return false;
   if (carry) trackPoseCarry('link', carry, outcome.carried);
-  if (linked && record !== undefined && !sameSheet && outcome.changed)
-    sayLayerOrderLeftBehind(linked);
+  if (was && record !== undefined && !sameSheet && outcome.changed) sayLayerOrderLeftBehind(was);
   lastLinkedAs = showAs;
   if (way !== undefined && (!linked || showAsOf(linked.render) !== showAs)) {
     trackDiagramStepShownAs(trackedShowAs(showAs), 'picker');
@@ -201,8 +204,8 @@ function sayCopyNotFolded(attention: LayerOrderAttention): void {
   );
 }
 
-/** A relink to another sheet left the step's layer order behind: said, with the way back. */
-function sayLayerOrderLeftBehind(was: DiagramCpSource): void {
+/** A relink to another sheet, or a step's own pattern changed, left its layer order behind: said, with the way back. */
+export function sayLayerOrderLeftBehind(was: DiagramCpSource): void {
   const t = i18n.t;
   const constraints = layerOrderSummaryOf(was)?.constraints ?? 0;
   toast.message(
@@ -234,7 +237,8 @@ export async function showLinkedStepAs(
 ): Promise<boolean> {
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
-  if (step?.source?.kind !== 'cp' || isLockedStep(step) || store.diagramReadOnly) return false;
+  if (!step || !isEditLink(step.source) || isLockedStep(step) || store.diagramReadOnly)
+    return false;
   // A saved Defox view is none of the ways: choosing one replaces it, as Pose does.
   if (
     step.source.render.mode !== 'defox' &&
@@ -285,7 +289,7 @@ export async function duplicateLinkedStepAs(
 ): Promise<string | null> {
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
-  if (step?.source?.kind !== 'cp' || isLockedStep(step) || store.diagramReadOnly) return null;
+  if (!step || !isEditLink(step.source) || isLockedStep(step) || store.diagramReadOnly) return null;
   const source = step.source;
   const copyId = store.duplicateDiagramStep(stepId);
   if (copyId === null) return null;
@@ -348,7 +352,7 @@ function trackedShowAs(way: DiagramShowAs): DiagramShowAsName {
 export async function refreshDiagramStep(stepId: string): Promise<boolean> {
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
-  if (step?.source?.kind !== 'cp') return false;
+  if (!step || !isEditLink(step.source)) return false;
   const { scope, render } = step.source;
   const outcome = await store.captureDiagramStep(stepId, {
     scope,
@@ -382,7 +386,7 @@ export function layerOrderOf(source: DiagramCpSource): { layerOrder?: string } {
 export function openDiagramStepInEdit(stepId: string): void {
   const { diagram } = useWorkspaceStore.getState();
   const step = diagram ? stepById(diagram, stepId) : null;
-  if (step?.source?.kind !== 'cp') return;
+  if (!step || !isEditLink(step.source)) return;
   requestCpRegionFocus(stepSheetNow(step.source)?.bounds ?? step.source.scope.region.bounds);
   useLayoutStore.getState().activateWorkspace('edit');
   trackDiagramSourceOpened('edit');
@@ -576,6 +580,9 @@ export function sayCaptureOutcome(outcome: DiagramCaptureOutcome): void {
     case 'stopped':
     case 'discarded':
     case 'busy':
+      return;
+    // No verb that would draw Edit's pattern on such a step is offered.
+    case 'own-pattern':
       return;
     // Copy view from's row says why, beside its Apply.
     case 'view-refused':

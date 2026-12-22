@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_STORED_STROKES } from '../../cp-workspace/sheets/sheetThumbnail';
 import { cpDocument, type FixtureLine } from '../capture/capture.fixtures';
 import { thumbnailJson } from '../document/diagramFile';
-import { creasePatternAsset, patternFileFormat, readPatternFile } from './titleBlockPatternFile';
+import { creasePatternAsset, readPatternFile } from './titleBlockPatternFile';
 
 /**
  * A crease pattern read from a file for the title block
@@ -112,18 +112,6 @@ describe('creasePatternAsset', () => {
     const made = creasePatternAsset(dense, 'dense.fold', 'asset-1');
     expect(made).toMatchObject({ ok: true, trimmed: true });
     if (made.ok) expect(made.asset.pattern.strokes.length).toBeLessThanOrEqual(MAX_STORED_STROKES);
-  });
-});
-
-describe('patternFileFormat', () => {
-  it('reads the four formats Edit opens from the extension, and refuses any other rather than guess', () => {
-    expect(['a.cp', 'b.FOLD', 'c.ori', 'd.orh'].map(patternFileFormat)).toEqual([
-      'cp',
-      'fold',
-      'ori',
-      'orh',
-    ]);
-    expect(['crane.osf', 'crane.svg', 'crane'].map(patternFileFormat)).toEqual([null, null, null]);
   });
 });
 

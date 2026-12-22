@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { trackDiagramPageSetupChanged, type DiagramTitleBlockCreditChange } from '../../analytics';
 import i18n from '../../i18n';
+import { creasePatternFilePicker } from '../../lib/fileFormats';
 import { getFileService } from '../../platform/fileService';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
@@ -24,7 +25,7 @@ import {
   type TitleBlockChoices,
 } from './titleBlockChoices';
 import { artSizeLimits, fittedArtSizes } from './titleBlockGeometry';
-import { PATTERN_FILE_EXTENSIONS, readPatternFile } from './titleBlockPatternFile';
+import { readPatternFile } from './titleBlockPatternFile';
 
 const NO_CHOICES: TitleBlockChoices = {
   model: { value: 'auto', autoNumber: null, steps: [] },
@@ -202,14 +203,9 @@ function choose(part: 'model' | 'pattern', choice: string) {
  */
 async function uploadPatternFile(loadId: number): Promise<void> {
   const t = i18n.t;
-  const file = await getFileService().openBinaryFile({
-    title: t('dialogs:diagram.titleBlockPatternTitle', 'Upload crease pattern'),
-    extensions: [...PATTERN_FILE_EXTENSIONS],
-    // As Import CP offers them: none of these formats is registered with Apple, and iOS greys out a file it cannot
-    // match. The format is read from the name, and one no loader takes is refused.
-    mimeTypes: ['application/octet-stream'],
-    filterName: 'Ori Studio',
-  });
+  const file = await getFileService().openBinaryFile(
+    creasePatternFilePicker(t('dialogs:diagram.titleBlockPatternTitle', 'Upload crease pattern'))
+  );
   if (!file) return;
   const read = await readPatternFile(file.bytes, file.name, randomDiagramId('asset'));
   if (!read.ok) {

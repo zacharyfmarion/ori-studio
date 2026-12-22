@@ -9,7 +9,7 @@ import {
   type DiagramHeldFace,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { cpStep } from '../document/diagramSteps.fixtures';
+import { cpDocumentAsset, cpStep, ownedStep } from '../document/diagramSteps.fixtures';
 import { referencesStep } from '../document/diagramSteps.fixtures';
 import {
   cpDocument,
@@ -24,7 +24,13 @@ import {
   drawnLinesFingerprint,
   knownCreasesOf,
 } from './captureCreases';
-import { drawnLinesUntracked, linkStatus, refreshKind, stepLinkStatus } from './linkStatus';
+import {
+  drawnLinesUntracked,
+  linkStatus,
+  ownedPatternStatus,
+  refreshKind,
+  stepLinkStatus,
+} from './linkStatus';
 import { heldSpotFor, NO_HELD_SPOTS, type HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 
 const sheets = twoSquaresIndex();
@@ -542,6 +548,56 @@ describe('refreshKind', () => {
     expect(refreshKind(flat, 'unknown', style)).toBeNull();
     expect(refreshKind(flat, 'missing', style)).toBeNull();
     expect(refreshKind({ ...flat, source: null }, 'stale', style)).toBeNull();
+  });
+});
+
+describe('ownedPatternStatus', () => {
+  /** The asset's fingerprints are `fp-1`, of its folds, and `fp-drawn-1`, of every line drawn. */
+  const asset = cpDocumentAsset('asset-own');
+  const assets = { [asset.id]: asset };
+  const owned = (render: DiagramCpRender, fingerprint: string, drawnFingerprint?: string) => ({
+    pattern: asset.id,
+    render,
+    fingerprint,
+    ...(drawnFingerprint ? { drawnFingerprint } : {}),
+  });
+
+  it('reads a crease pattern by every line drawn, and a fold by its folds and its aux lines', () => {
+    expect(ownedPatternStatus(owned(CREASE_PATTERN, 'fp-drawn-1'), assets)).toBe('current');
+    expect(ownedPatternStatus(owned(CREASE_PATTERN, 'fp-1'), assets)).toBe('stale');
+    for (const render of FOLDED_RENDERS) {
+      expect(ownedPatternStatus(owned(render, 'fp-1'), assets)).toBe('current');
+      expect(ownedPatternStatus(owned(render, 'fp-drawn-1'), assets)).toBe('stale');
+      expect(ownedPatternStatus(owned(render, 'fp-1', 'fp-drawn-1'), assets)).toBe('current');
+      expect(ownedPatternStatus(owned(render, 'fp-1', 'fp-drawn-2'), assets)).toBe('stale');
+    }
+  });
+
+  it('is missing when the file holds no such pattern, or none that reads', () => {
+    const source = owned(CREASE_PATTERN, 'fp-drawn-1');
+    expect(ownedPatternStatus(source, {})).toBe('missing');
+    expect(
+      ownedPatternStatus(source, { [asset.id]: { ...asset, document: '{"not":"a pattern"}' } })
+    ).toBe('missing');
+    expect(
+      ownedPatternStatus(source, { [asset.id]: { id: asset.id, kind: 'newer', raw: {} } as never })
+    ).toBe('missing');
+  });
+
+  it('cannot call fingerprints taken by different rules a change', () => {
+    const later = { ...asset, drawnFingerprint: 'rc2:abc' };
+    const source = owned(CREASE_PATTERN, 'rc1:xyz');
+    expect(ownedPatternStatus(source, { [asset.id]: later })).toBe('current');
+    expect(ownedPatternStatus({ ...source, fingerprint: 'rc2:xyz' }, { [asset.id]: later })).toBe(
+      'stale'
+    );
+  });
+
+  it('is never what Refresh is for, out of date or lit by another style', () => {
+    const step = ownedStep('step-own', asset.id);
+    expect(refreshKind(step, 'stale', DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    expect(refreshKind(cpStep('step'), 'stale', DEFAULT_DIAGRAM_STYLE)).toBe('refresh');
+    expect(drawnLinesUntracked(ownedStep('step-own', asset.id, FOLDED), cpDocument())).toBe(false);
   });
 });
 

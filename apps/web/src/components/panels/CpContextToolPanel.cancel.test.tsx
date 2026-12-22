@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
 import { cpCommandByOperation } from '../../lib/oristudioCpCommands';
 import { cpActionById } from '../../lib/oristudioCpActions';
 import { emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
@@ -57,25 +58,27 @@ function render(onCancelInput?: () => void) {
   if (!command) throw new Error('no DrawCreaseRestricted command');
   act(() => {
     root?.render(
-      <CpContextToolPanel
-        container={container}
-        action={action}
-        command={command}
-        options={DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS}
-        setOptions={() => {}}
-        activeLineColor="Red1"
-        measurements={[]}
-        onHoverMeasurement={() => {}}
-        measureUnit="paper"
-        measureAngleUnit="deg"
-        measureScale={{ paperEdge: 400, gridWidth: 25, paperEdgeMm: 150 }}
-        onMeasureUnitChange={() => {}}
-        onMeasureAngleUnitChange={() => {}}
-        onMeasurePaperEdgeMmChange={() => {}}
-        pendingPointCount={1}
-        selection={emptyOristudioCpSelection()}
-        onCancelInput={onCancelInput}
-      />
+      <EditCpEditorProvider>
+        <CpContextToolPanel
+          container={container}
+          action={action}
+          command={command}
+          options={DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS}
+          setOptions={() => {}}
+          activeLineColor="Red1"
+          measurements={[]}
+          onHoverMeasurement={() => {}}
+          measureUnit="paper"
+          measureAngleUnit="deg"
+          measureScale={{ paperEdge: 400, gridWidth: 25, paperEdgeMm: 150 }}
+          onMeasureUnitChange={() => {}}
+          onMeasureAngleUnitChange={() => {}}
+          onMeasurePaperEdgeMmChange={() => {}}
+          pendingPointCount={1}
+          selection={emptyOristudioCpSelection()}
+          onCancelInput={onCancelInput}
+        />
+      </EditCpEditorProvider>
     );
   });
 }

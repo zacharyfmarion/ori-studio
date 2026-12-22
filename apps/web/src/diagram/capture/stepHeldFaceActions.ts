@@ -6,7 +6,7 @@
  */
 import { trackHeldFaceChanged } from '../../analytics';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { isLockedStep, stepById } from '../document/diagramDocument';
+import { isEditLink, isLockedStep, stepById } from '../document/diagramDocument';
 import { knownCreasesOf } from './captureCreases';
 import { layerOrderOf, sayCaptureOutcome } from './stepCaptureActions';
 import { isOwnHeld, rejoinSheetHold } from './stepHold';
@@ -29,7 +29,7 @@ export const RESET_HELD_FACE_LABEL = 'Hold the same face as Edit';
 export async function resetStepHeldFace(stepId: string): Promise<boolean> {
   const state = store.get();
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
-  if (!step || isLockedStep(step) || step.source?.kind !== 'cp') return false;
+  if (!step || isLockedStep(step) || !isEditLink(step.source)) return false;
   const source = step.source;
   if (!isOwnHeld(source.held) || source.render.mode !== 'folded-flat') return false;
   const outcome = await state.captureDiagramStep(stepId, {

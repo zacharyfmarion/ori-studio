@@ -313,6 +313,27 @@ function drag(
   });
 }
 
+describe('the radius the canvas snaps with', () => {
+  it('is reported in the pattern’s own units, so it shrinks as the view is zoomed in', () => {
+    const reported: number[] = [];
+    const mountAt = (zoom: number) =>
+      act(() =>
+        root?.render(
+          <CreasePatternWebglCanvas
+            {...props()}
+            key={zoom}
+            initialCamera={{ ...CAMERA, zoom }}
+            onSnapDistanceChange={(distance) => reported.push(distance)}
+          />
+        )
+      );
+    mountAt(1);
+    mountAt(2);
+    expect(reported).toHaveLength(2);
+    expect(reported[1]).toBeCloseTo(reported[0] / 2);
+  });
+});
+
 describe('the canvas press pipeline the overlay hands presses back to', () => {
   it('is published while the canvas is mounted and withdrawn when it goes', () => {
     expect(cpSurfacePress()).toBeNull();
