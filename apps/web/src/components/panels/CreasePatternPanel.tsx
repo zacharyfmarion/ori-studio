@@ -94,6 +94,7 @@ import {
   selectedCpLineSegments,
   translateCpLineSegments,
 } from '../../lib/creasePatternClipboard';
+import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useShortcutStore } from '../../store/shortcutStore';
 import { CreasePatternWebglCanvas } from '../../cp-workspace/CreasePatternWebglCanvas';
@@ -176,7 +177,6 @@ import {
   resolveCpDiagnosticToneColors,
 } from '../../cp-workspace/diagnostics/geometry';
 import { visibleCpDiagnosticEntries } from '../../cp-workspace/diagnostics/visibleEntries';
-import { cpCheckSuppressionRules } from '../../cp-workspace/diagnostics/checkSuppression';
 import { cpInputModel } from '../../cp-workspace/tools/inputModelRegistry';
 import { usePickToolSelectionReset } from '../../cp-workspace/tools/usePickToolSelectionReset';
 import { distanceToSegment } from '../../cp-workspace/picking/lineHitIndex';
@@ -495,6 +495,7 @@ export function CreasePatternPanel() {
 
 function CreasePatternPanelBody() {
   const { t } = useTranslation();
+  const cpEditor = useCpEditorController();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cpViewportRef = useRef<HTMLDivElement | null>(null);
   const zoomPercentRef = useRef(100);
@@ -1115,15 +1116,9 @@ function CreasePatternPanelBody() {
       : squareBisectorToolPrompt;
   const activeCpToolPrompt = measureToolPrompt;
   const lastCommandResult = oristudioCpDocument?.lastCommandResult ?? null;
-  // The scoped check filter: the document-wide per-class rule and every
-  // suppression region's, composed document-default-then-regional-override.
-  // Identical to what `useCpDiagnosticList` builds for the HUD, and it has to be
-  // — the markers below and the HUD list must not disagree about what is hidden.
-  const cpCheckRules = useMemo(
-    () =>
-      cpCheckSuppressionRules(oristudioCpViewport.suppressedCheckClasses, oristudioCpAnnotations),
-    [oristudioCpViewport.suppressedCheckClasses, oristudioCpAnnotations]
-  );
+  // The same rules the foldability list takes: the markers below and the list
+  // must not disagree about what is hidden.
+  const cpCheckRules = useCpEditor((state) => state.suppressionRules);
   // What the canvas is showing — the same rule the store applies when it decides
   // whether a newly activated diagnostic is one the user can actually see.
   const latestDiagnosticEntries = useMemo(
@@ -1401,7 +1396,7 @@ function CreasePatternPanelBody() {
                   : {
                       type: 'commandError',
                       message:
-                        useWorkspaceStore.getState().oristudioCpError ??
+                        cpEditor.getState().error ??
                         t('panels:creasePattern.commandFailed', 'Command failed'),
                     }
               )
@@ -1412,6 +1407,7 @@ function CreasePatternPanelBody() {
     [
       armCpTool,
       buildCpCommandPayload,
+      cpEditor,
       editableCp,
       executeOristudioCpCommand,
       oristudioCpSelection.lines,
@@ -1562,7 +1558,7 @@ function CreasePatternPanelBody() {
                 : {
                     type: 'commandError',
                     message:
-                      useWorkspaceStore.getState().oristudioCpError ??
+                      cpEditor.getState().error ??
                       t('panels:creasePattern.commandFailed', 'Command failed'),
                   }
             )
@@ -1572,6 +1568,7 @@ function CreasePatternPanelBody() {
   }, [
     activeCpCommand,
     buildCpCommandPayload,
+    cpEditor,
     cpToolPoints,
     editableCp,
     executeOristudioCpCommand,
@@ -1887,7 +1884,7 @@ function CreasePatternPanelBody() {
                   : {
                       type: 'commandError',
                       message:
-                        useWorkspaceStore.getState().oristudioCpError ??
+                        cpEditor.getState().error ??
                         t('panels:creasePattern.commandFailed', 'Command failed'),
                     }
               )
@@ -1899,6 +1896,7 @@ function CreasePatternPanelBody() {
       propagation,
       activeCpCommand,
       buildCpCommandPayload,
+      cpEditor,
       editableCp?.crease_pattern.line_segments,
       executeOristudioCpCommand,
       previewOristudioCpCommand,
@@ -2338,7 +2336,7 @@ function CreasePatternPanelBody() {
                     : {
                         type: 'commandError',
                         message:
-                          useWorkspaceStore.getState().oristudioCpError ??
+                          cpEditor.getState().error ??
                           t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
@@ -2383,7 +2381,7 @@ function CreasePatternPanelBody() {
                     : {
                         type: 'commandError',
                         message:
-                          useWorkspaceStore.getState().oristudioCpError ??
+                          cpEditor.getState().error ??
                           t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
@@ -2414,7 +2412,7 @@ function CreasePatternPanelBody() {
                     : {
                         type: 'commandError',
                         message:
-                          useWorkspaceStore.getState().oristudioCpError ??
+                          cpEditor.getState().error ??
                           t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
@@ -2445,7 +2443,7 @@ function CreasePatternPanelBody() {
                     : {
                         type: 'commandError',
                         message:
-                          useWorkspaceStore.getState().oristudioCpError ??
+                          cpEditor.getState().error ??
                           t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
@@ -2512,7 +2510,7 @@ function CreasePatternPanelBody() {
                     : {
                         type: 'commandError',
                         message:
-                          useWorkspaceStore.getState().oristudioCpError ??
+                          cpEditor.getState().error ??
                           t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
@@ -2558,7 +2556,7 @@ function CreasePatternPanelBody() {
                     : {
                         type: 'commandError',
                         message:
-                          useWorkspaceStore.getState().oristudioCpError ??
+                          cpEditor.getState().error ??
                           t('panels:creasePattern.commandFailed', 'Command failed'),
                       }
                 )
@@ -2574,6 +2572,7 @@ function CreasePatternPanelBody() {
     [
       activeCpCommand,
       buildCpCommandPayload,
+      cpEditor,
       cpToolPoints.length,
       cpToolPath.length,
       cpToolState.phase,
