@@ -8,16 +8,10 @@ import {
   type DiagramTurnModelInput,
 } from '../../analytics';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
-import { peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { SpreadSlider } from '../../cp-workspace/folded/layerSpreadControls';
 import { withSpreadField } from '../../cp-workspace/folded/layerSpreadSettings';
-import {
-  foldedFigureHandleEpoch,
-  releaseFoldedFigureHandle,
-  retainFoldedFigureHandle,
-} from '../../cp-workspace/folded/foldedFigureHandles';
 import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFolded3dAuxLines,
@@ -34,6 +28,11 @@ import {
   type DiagramCaptureOutcome,
   type StepCaptureStart,
 } from '../../store/workspaceStore/diagramCapture';
+import {
+  EDIT_FIGURE_HANDLES,
+  editLinkContextNow,
+  editPattern,
+} from '../../store/workspaceStore/diagramPatternSources';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import { layerOrderRegionOf } from '../../cp-workspace/regions/layerOrderRegion';
 import { openLayerOrderDialog } from '../../layer-order/dialog/layerOrderDialogGateway';
@@ -47,7 +46,6 @@ import { foldCancellationAvailable } from '../../lib/foldCancellation';
 import type { LayerOrderRequestSurface } from '../../lib/layerOrder/layerOrderRequest';
 import { layerOrderRecordToSource } from '../../lib/layerOrder/paperFrame';
 import { captureCreasePattern, captureModel, withSheetPaper } from './captureFolded';
-import { figuresGivenOrder } from './captureGivenOrder';
 import {
   LayerOrderNotShownError,
   layerOrderDigestOf,
@@ -90,7 +88,6 @@ import {
   type HeldLayerOrder,
 } from './captureSession';
 import { creasesThumbnail } from './captureThumbnail';
-import { abandonOnEngineLoss } from './engineLoss';
 import { linkStatus } from './linkStatus';
 import { lightingChanged } from '../pictures/lighting';
 import { poseLinkedStep, type FlatSolutions, type LinkedPoseRequest } from './linkedPose';
@@ -695,11 +692,9 @@ export function createPoseController(
       if (!start) throw new Error('A pose read ran outside a capture');
       return start.pattern.runtime();
     },
-    retain: retainFoldedFigureHandle,
-    release: releaseFoldedFigureHandle,
-    epoch: foldedFigureHandleEpoch,
+    ...EDIT_FIGURE_HANDLES,
     // Creases a 3D Send to Edit landed fold in the order Fold sent, as the one-shot capture's do.
-    givenOrder: (document) => figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
+    givenOrder: () => start?.pattern.givenOrder(),
   });
 
   /**
@@ -1129,7 +1124,7 @@ export function createPoseController(
         if (route.kind === 'none') return { status: 'missing' };
         if (route.kind === 'spatial') return 'spatial';
         const face = await faceFor(begun, linked, choice.creases);
-        const folded = await abandonOnEngineLoss(
+        const folded = await begun.pattern.whileAlive(
           sourceToEdit(begun, document, lineIds, face, render, linked)
         );
         return {
@@ -1137,7 +1132,7 @@ export function createPoseController(
             stepId,
             surface,
             begun.style,
-            store.get().oristudioCpViewport,
+            begun.pattern.layerOrderViewport(),
             render,
             folded,
             stepLayerOrderOf(linked.layerOrder),
@@ -1244,7 +1239,7 @@ export function createPoseController(
     turn?: number
   ): DiagramScenePicture | null | undefined => {
     const linked = currentLinkedSource(stepId);
-    const document = useWorkspaceStore.getState().oristudioCpDocument?.document;
+    const document = editPattern(store)?.document;
     if (linked?.render.mode !== 'folded-flat' || !document) return null;
     if (heldFor?.key !== linkedFoldKey(stepId, linked) || heldFor.document !== document)
       return undefined;
@@ -1271,7 +1266,7 @@ export function createPoseController(
     turn: number
   ): DiagramScenePicture | null | undefined => {
     if (linked.render.mode !== 'crease-pattern') return null;
-    const document = useWorkspaceStore.getState().oristudioCpDocument?.document;
+    const document = editPattern(store)?.document;
     if (!document || turnCreases?.key !== key || turnCreases.document !== document)
       return undefined;
     const drawn = captureCreasePattern(document, turnCreases.creases, {
@@ -1380,7 +1375,7 @@ export function createPoseController(
       const layerOrder = heldLayerOrderOf(linked);
       const face = await faceFor(begun, linked, choice.creases);
       try {
-        await abandonOnEngineLoss(
+        await begun.pattern.whileAlive(
           session.flat(
             document,
             choice.creases.foldLineIds,
@@ -1396,7 +1391,7 @@ export function createPoseController(
         if (error instanceof LayerOrderNotShownError) return null;
         throw error;
       }
-      await abandonOnEngineLoss(session.flatPicture(rotationDeg));
+      await begun.pattern.whileAlive(session.flatPicture(rotationDeg));
       heldFor = { key: linkedFoldKey(stepId, linked), document, face };
       return null;
     }).then(() => {
@@ -1632,7 +1627,7 @@ export function createPoseController(
         if (choice.status !== 'found') return null;
         const face = await faceFor(begun, linked, choice.creases);
         try {
-          await abandonOnEngineLoss(
+          await begun.pattern.whileAlive(
             session.flat(
               document,
               choice.creases.foldLineIds,
@@ -1648,7 +1643,7 @@ export function createPoseController(
           if (error instanceof LayerOrderNotShownError) return null;
           throw error;
         }
-        const scene = await abandonOnEngineLoss(session.flatPaperScene());
+        const scene = await begun.pattern.whileAlive(session.flatPaperScene());
         heldFor = { key: linkedFoldKey(stepId, linked), document, face };
         reportTurnMeasure();
         return scene ? foldOfScene(scene) : null;
@@ -1667,7 +1662,7 @@ export function createPoseController(
         if (choice.status !== 'found') return null;
         const face = await faceFor(begun, linked, choice.creases);
         try {
-          await abandonOnEngineLoss(
+          await begun.pattern.whileAlive(
             session.flat(
               document,
               choice.creases.foldLineIds,
@@ -1683,7 +1678,7 @@ export function createPoseController(
           if (error instanceof LayerOrderNotShownError) return null;
           throw error;
         }
-        const view = await abandonOnEngineLoss(session.connectedView());
+        const view = await begun.pattern.whileAlive(session.connectedView());
         listener.connected?.(
           view,
           linkedFoldKey(stepId, linked) + ':' + linked.render.side + ':' + linked.render.foldCase
@@ -1701,7 +1696,7 @@ export function createPoseController(
         const { document, choice } = await creasesFor(begun, linked);
         if (choice.status !== 'found') return null;
         const face = await faceFor(begun, linked, choice.creases);
-        const held = await abandonOnEngineLoss(
+        const held = await begun.pattern.whileAlive(
           session.spatial(document, choice.creases.foldLineIds, face)
         );
         // A refusal leaves the captured picture to look at; a verb will say why.
@@ -1826,11 +1821,11 @@ function isConstrainedFlat(stepId: string): boolean {
  * not ready — is not out of date: a capture would find out no more.
  */
 function needsRecapture(stepId: string, linked: DiagramCpSource): boolean {
-  const { diagram, oristudioCpDocument, oristudioCpHeldSpots } = useWorkspaceStore.getState();
+  const { diagram } = useWorkspaceStore.getState();
   const step = diagram ? stepById(diagram, stepId) : null;
   if (!diagram || !step) return false;
-  const document = oristudioCpDocument?.document ?? null;
-  const status = linkStatus(linked, document, peekCpSheetIndex(document), oristudioCpHeldSpots);
+  const { document, sheets, heldSpots } = editLinkContextNow(store);
+  const status = linkStatus(linked, document, sheets, heldSpots);
   return status === 'stale' || (status === 'current' && lightingChanged(step, diagram.style));
 }
 

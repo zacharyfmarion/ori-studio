@@ -4,9 +4,9 @@
  * (`sourceSheet`), from the sheet index already built — a card that shows its
  * status has one — so a press never waits on it.
  */
-import { peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { editLinkContextNow } from '../../store/workspaceStore/diagramPatternSources';
 import {
   ownsPattern,
   type DiagramCpSource,
@@ -22,6 +22,6 @@ export function stepSheetNow(
   source: DiagramCpSource | DiagramReferencesSource
 ): CpSheetRegion | null {
   if (ownsPattern(source)) return null;
-  const document = useWorkspaceStore.getState().oristudioCpDocument?.document ?? null;
-  return sourceSheet(source, document, peekCpSheetIndex(document));
+  const { document, sheets } = editLinkContextNow({ get: useWorkspaceStore.getState });
+  return sourceSheet(source, document, sheets);
 }

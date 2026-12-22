@@ -2,8 +2,9 @@
  * The crease patterns the Diagram captures and poses its steps from
  * (`diagram/capture/patternSource.ts`), against the store. The one Diagram
  * module that reads Edit: what the rest of it needs of the open pattern, it
- * asks for here.
+ * asks for here, or in a view, through `diagram/capture/useEditPattern.ts`.
  */
+import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
 import {
   foldedFigureHandleEpoch,
   releaseFoldedFigureHandle,
@@ -19,8 +20,10 @@ import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { SheetPaper, SimulateFlat } from '../../diagram/capture/captureFolded';
 import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
 import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
+import type { DiagramLinkContext } from '../../diagram/capture/linkStatus';
 import type { DiagramPattern } from '../../diagram/capture/patternSource';
 import type { FoldDocument } from '../../engine/types';
+import { onEngineLost } from '../../engines/engineHost';
 import { buildSegmentSimulationFold, resolveCpSegments } from '../../lib/creasePatternSegmentation';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import { createCpCaptureRuntime } from './cpFoldRuntimeBindings';
@@ -65,14 +68,53 @@ export function editPattern(store: DiagramCaptureStore): DiagramPattern | null {
         )
       ),
     whileAlive: abandonOnEngineLoss,
-    handles: {
-      retain: retainFoldedFigureHandle,
-      release: releaseFoldedFigureHandle,
-      epoch: foldedFigureHandleEpoch,
-    },
+    handles: EDIT_FIGURE_HANDLES,
     layerOrderViewport: () => store.get().oristudioCpViewport,
     // Edit's to close.
     close: () => Promise.resolve(),
+  };
+}
+
+/** What a link to Edit's pattern is told against right now, waiting for nothing; its document null with none open. */
+export function editLinkContextNow(
+  store: Pick<DiagramCaptureStore, 'get'>
+): DiagramLinkContext['cp'] {
+  const document = store.get().oristudioCpDocument?.document ?? null;
+  return {
+    document,
+    sheets: peekCpSheetIndex(document),
+    heldSpots: store.get().oristudioCpHeldSpots,
+  };
+}
+
+/** Who counts the figures folded from Edit's pattern: the registry Edit's own are in, whichever pattern is open. */
+export const EDIT_FIGURE_HANDLES: DiagramPattern['handles'] = {
+  retain: retainFoldedFigureHandle,
+  release: releaseFoldedFigureHandle,
+  epoch: foldedFigureHandleEpoch,
+};
+
+/** What work on Edit's pattern hears from Edit. */
+export interface EditPatternWatcher {
+  /** An undo or redo is about to run. */
+  historyMoved?: () => void;
+  /** Another pattern, or none, took its place. */
+  documentReplaced?: () => void;
+  /** Its engine went, and every handle with it. */
+  engineLost?: () => void;
+}
+
+/** Tell `watcher` what happens to Edit's pattern under it, until the call this returns. */
+export function watchEditPattern(watcher: EditPatternWatcher): () => void {
+  const unregister = registerCanvasSessionEnder((reason) =>
+    reason === 'history' ? watcher.historyMoved?.() : watcher.documentReplaced?.()
+  );
+  const unlisten = onEngineLost(({ engine }) => {
+    if (engine === 'oristudio-cp') watcher.engineLost?.();
+  });
+  return () => {
+    unregister();
+    unlisten();
   };
 }
 

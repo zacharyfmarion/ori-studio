@@ -27,6 +27,7 @@ import { refreshAllDiagramSteps, stopRefreshAll } from '../../diagram/capture/ca
 import { openDiagramPatternPicker } from '../../diagram/capture/stepCaptureActions';
 import { useDiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import { useDiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
+import { useEditPatternOpen } from '../../diagram/capture/useEditPattern';
 import { pickStepPictures } from '../../diagram/upload/addStepPictures';
 import { useStepPictureDrop } from '../../diagram/upload/useStepPictureDrop';
 import { importInto, importIntoStep } from '../../diagram/import/stepImportActions';
@@ -138,7 +139,7 @@ export function DiagramPanel() {
   const keys = useDiagramShortcuts({ openStepMenu: menu.openStepMenu });
   const { dropTarget, ...dropHandlers } = useStepPictureDrop();
   const links = useDiagramCardLinks(steps, style);
-  const patternOpen = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
+  const patternOpen = useEditPatternOpen();
   const foldSteps = useWorkspaceStore(hasFoldSteps);
   const refreshing = useWorkspaceStore((state) => state.diagramRefreshAll);
   const diagram = useWorkspaceStore((state) => state.diagram);
