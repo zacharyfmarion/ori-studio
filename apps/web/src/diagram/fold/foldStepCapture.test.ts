@@ -840,3 +840,48 @@ describe('a Fold step whose paper stands out of flat, captured for the Diagram',
     );
   });
 });
+
+describe('a collapse captured for the Diagram', () => {
+  it.each<[string, FoldOp]>([
+    ['an imported pattern', { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp' }],
+    [
+      'the Collapse tool',
+      { kind: 'collapse', creases: [{ a: [0.5, 0.5], b: [1, 0], to: 'valley' }], orderJson: '{}' },
+    ],
+  ])('dates the creases of a collapse by what it folds: %s', async (_label, op) => {
+    // The square folded on its diagonal, then a second fold, both dated as the second step's.
+    const collapsed = diagonalHalfScene();
+    const diagonal = collapsed.creases.find((crease) => crease.kind === 'fold')!;
+    collapsed.creases = [
+      ...collapsed.creases.filter((crease) => crease !== diagonal),
+      { ...diagonal, made_at: 2 },
+      { ...diagonal, id: 5, from: { x: 0.5, y: 0.5 }, to: { x: 1, y: 0 }, made_at: 2 },
+    ];
+    const states = [squareScene(), diagonalHalfScene(), collapsed];
+    const session = await standingSessionOf(
+      [step('fstep-1', null), step('fstep-2', 'fstep-1', op)],
+      {
+        scene: (state) => states[fakes.at(-1)!.trail(state)!.length - 1]!,
+      }
+    );
+    const creasesOf = async (stepId: string, moment: 'before' | 'after') => {
+      const result = await readFoldStepCapture(
+        session,
+        { sequence: 'fold-a', step: stepId, moment },
+        t
+      );
+      if (result.status !== 'ready') throw new Error(`not ready: ${JSON.stringify(result)}`);
+      const { own } = result.input.picture;
+      return own.creases
+        ?.filter(({ kind }) => kind === 'fold')
+        .map(({ id, made_at }) => [id, made_at]);
+    };
+    expect(await creasesOf('fstep-2', 'before')).toEqual([
+      [4, 1],
+      [5, 2],
+    ]);
+    // Once folded it has no instruction to tell apart, and the engine's dates say what a fold of one line made.
+    expect(await creasesOf('fstep-2', 'after')).toBeUndefined();
+    expect(await creasesOf('fstep-1', 'before')).toBeUndefined();
+  });
+});

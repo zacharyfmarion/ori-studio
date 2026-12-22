@@ -431,8 +431,6 @@
   },
   "creasePattern": {
     "addImage": "Adicionar imagem",
-    "angleBisectorSelect2Lines": "Bissetriz: selecione 2 linhas",
-    "angleBisectorSelectSegmentToEnd": "Bissetriz: selecione o segmento até o fim",
     "anotherSolutionAction": "Mostrar outra solução",
     "bringImageToFront": "Trazer imagem para a frente",
     "bringTextToFront": "Trazer texto para a frente",

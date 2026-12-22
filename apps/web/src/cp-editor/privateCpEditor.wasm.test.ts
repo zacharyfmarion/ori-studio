@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
+import type { CpClient } from '../engines/cpTaskSession';
 import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
@@ -479,6 +480,43 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     expect(lines(editor)).toBe(shown);
   });
 
+  it('before a cleared selection reached it does not bring the selection back', async () => {
+    const editor = await open();
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    engines[0]!.instead.set('setSelectedLines', () => new Promise(() => undefined));
+    editor.clearSelection();
+    await vi.waitFor(() => expect(engines[0]!.calls).toContain('setSelectedLines'));
+    engines[0]!.crash();
+    await settled(editor, ({ engine }) => engine === 'lost');
+    const shown = lines(editor);
+    expect(await editor.reopen()).toBe(true);
+    const { line_segments } = inKernel(editor, engines[1]).crease_pattern;
+    expect(line_segments.filter((line) => line.selected)).toEqual([]);
+    expect(lines(editor)).toBe(shown);
+  });
+
+  it('under a change a commit was waiting for hands over nothing', async () => {
+    const editor = await open();
+    await settled(editor, examinedNow);
+    const [dying, holding] = [makeValley(editor), editor.hold()];
+    engines[0]!.crash();
+    expect(await dying).toBe(false);
+    expect(await holding).toBeNull();
+    expect(await editor.reopen()).toBe(true);
+    expect(await makeValley(editor)).toBe(true);
+  });
+
+  it('under a commit is gone for it, though the editor has another', async () => {
+    const editor = await open();
+    const { draft, release } = (await editor.hold())!;
+    engines[0]!.crash();
+    await settled(editor, ({ engine }) => engine === 'lost');
+    expect(await editor.reopen()).toBe(true);
+    const work = vi.fn((client: CpClient) => client.loadDocument(STRAY));
+    await expect(draft.withKernel(work)).rejects.toMatchObject({ code: 'cp_engine_lost' });
+    release();
+  });
+
   it('stays lost when it does not start, and can be asked again', async () => {
     const editor = await open();
     engines[0]!.crash();
@@ -502,7 +540,14 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     give(DIAGONAL);
     await settled(editor, (state) => !state.opening);
     expect(editor.getState()).toMatchObject({ engine: 'lost', document: null });
+    starting.fails = new Error('no worker');
+    expect(await editor.reopen()).toBe(false);
+    expect(editor.getState()).toMatchObject({ engine: 'lost', opening: false });
+    starting.fails = null;
+
     const back = editor.reopen();
+    // Not an empty editor while its engine starts: the pattern is on its way again.
+    expect(editor.getState().opening).toBe(true);
     await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
     give(DIAGONAL);
     expect(await back).toBe(true);

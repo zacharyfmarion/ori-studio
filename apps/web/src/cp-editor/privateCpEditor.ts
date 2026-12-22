@@ -376,7 +376,8 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
 
   const reopen = (): Promise<boolean> => {
     if (closing.signal.aborted || getState().engine !== 'lost') return Promise.resolve(false);
-    set({ engine: 'starting', error: null });
+    const opening = getState().document === null && pending !== null;
+    set({ engine: 'starting', opening, error: null });
     startEngine('lost');
     return inTurn(async () => {
       const { document } = getState();
@@ -391,13 +392,18 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
         lastCommandResult
       );
       set({ document: withSameCreases(loaded, document), error: null });
-      const { examined, revision } = getState();
+      const { examined, revision, selection } = getState();
+      if (cpSelectionSize(selection) === 0) {
+        // The engine may have died before a cleared selection was cleared in it.
+        const cleared = await deselectCpLines(binding, live);
+        if (cleared) set({ document: { ...cleared, lastCommandResult } });
+      }
       if (examined?.check.revision !== revision || !examined.sheets) examine();
       return true;
     }).catch((error: unknown) => {
       // An engine without the pattern is of no use to anyone.
       void session.then((opened) => opened.close()).catch(() => undefined);
-      set({ engine: 'lost' });
+      set({ engine: 'lost', opening: false });
       return fail(error);
     });
   };
@@ -416,14 +422,17 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
       mine = false;
     };
     try {
-      const sheets = await inTurn(sheetsNow);
+      const [sheets, engine] = await inTurn(
+        async () => [await sheetsNow(), await session] as const
+      );
       const { document } = getState();
-      if (sheets && document && !closing.signal.aborted) {
+      // An engine that went meanwhile took a change asked for before this with it.
+      if (sheets && document && engine.isOpen() && !closing.signal.aborted) {
         const draft: CpEditorDraft = {
           document: document.document,
           sheets,
           changed: isChanged(),
-          withKernel: async (work) => work(await client()),
+          withKernel: async (work) => work(engine.client),
         };
         return { draft, release };
       }

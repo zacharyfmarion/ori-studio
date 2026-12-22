@@ -1213,7 +1213,8 @@ Defox views go the same way.
 - **Each file** is loaded and its sheets indexed. Each sheet is cut out as a
   pattern of its own:
   - the file's snapshot, with `line_segments` replaced by that sheet's lines
-    (`cpLinesByIds`) and their selection flags cleared;
+    (`cpLinesByIds`) and their selection flags cleared, and without its circles,
+    points and helper lines when the file holds several sheets;
   - plus every border line along the sheet's outline, clipped to it.
 
   The sheet index gives each whole line to the sheet that holds its midpoint
@@ -1296,8 +1297,9 @@ lines can be had exactly:
   - The sheet is cut out as the import cuts one (section 7, "Owned instead"),
     with its border lines clipped to it. A plain copy of its lines can open
     with no sheet at all.
-  - Edit's circles, texts and helper lines stay behind: nothing says which
-    sheet they belong to.
+  - Edit's circles, points and helper lines come along when its document holds
+    one sheet. With several they stay behind: nothing says which sheet they
+    belong to. Texts always stay behind (D27).
 - **An out-of-date `cp` step:** Edit has only today's lines, not the ones its
   picture shows. See decision D6.
 - **Skipped:**
@@ -1678,6 +1680,9 @@ yet; its tests drive it.
 - **If its engine dies,** it says so and offers to reopen the pattern as it
   last stood. It has the last snapshot and the undo stack, which holds patterns
   and not handles, so Undo still works afterwards.
+- **A press on the commit button right after an edit** waits for that edit
+  (`hold()`), and hands over nothing if the engine died under it. The review
+  found that it handed over the pattern without the edit.
 - **Tests:**
   - opening, importing, undoing and closing leave every field of Edit's store
     the same object;
@@ -2031,7 +2036,11 @@ knows only Edit.
     simulationFold(sheet: CpSheetRegion): Promise<FoldDocument | null>;
     /** Kernel calls outside a fold, and a fold the user can see and stop. */
     runtime(): CpCaptureRuntime;
-    runFold<T>(kind: OristudioCpFoldRunKind, work: PatternFold<T>): Promise<T>;
+    runFold<T>(
+      kind: OristudioCpFoldRunKind,
+      work: PatternFold<T>,
+      options?: FoldRunOptions
+    ): Promise<T>;
     /** Gives up when this pattern's engine is lost. */
     whileAlive<T>(work: Promise<T>): Promise<T>;
     readonly handles: Pick<CaptureSessionDeps, 'retain' | 'release' | 'epoch'>;
@@ -2272,7 +2281,9 @@ pattern, in `diagram/pattern/previousPattern.ts` (new), and the cut that takes
 one sheet out of a document, in `cp-workspace/sheets/cutSheet.ts` (new), which
 the import uses too. A step's own pattern is there at once; a linked step's
 sheet may have to be fetched from Edit's kernel first (`cpSheetIndex.ts:41`), so
-the request carries a function that does it (section 5).
+the request carries a function that does it (section 5). Two halves: the walk and
+the cut touch no other step's files and can go early; Draw pattern… takes them
+once 2.8 is in.
 
 - **Traps:**
   - Border lines are clipped from the ones the author drew, never rebuilt from
@@ -2790,7 +2801,7 @@ measurements for the build.
 - [x] 1.4 The pattern in the file
 - [x] 1.5 An engine an editor can hold
 - [x] 2.1 The controller
-- [ ] 2.2 The modal's own editor
+- [x] 2.2 The modal's own editor
 - [ ] 2.3 The door, the frame and a view
 - [ ] 2.4 Checks and the gate
 - [ ] 2.5 Start, import and close
@@ -2798,16 +2809,16 @@ measurements for the build.
 - [x] 2.7 Landing a drawn pattern
 - [ ] 2.8 Draw pattern… (the first try)
 - [x] 3.1 Edit on the shared edits
-- [ ] 3.2 Dead code, then pure code
-- [ ] 3.3 The armed tool
+- [x] 3.2 Dead code, then pure code
+- [x] 3.3 The armed tool
 - [ ] 3.4 Input on the canvas
 - [ ] 3.5 Escape, keys and the camera
 - [ ] 3.6 The shared surface and its bar
 - [x] 3.7 Keys and menus in a dialog
 - [x] 3.8 The rail's column, the pills and the View sheet
 - [ ] 3.9 The menus and the tool list
-- [ ] 4.1 The pattern source, for captures
-- [ ] 4.2 The rest of the pattern source, and its guard
+- [x] 4.1 The pattern source, for captures
+- [x] 4.2 The rest of the pattern source, and its guard
 - [ ] 4.3 An engine of the step's own
 - [ ] 4.4 Folded, Simulated and Refresh on owned steps
 - [ ] 4.5 Pose on owned steps

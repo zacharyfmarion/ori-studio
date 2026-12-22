@@ -32,7 +32,6 @@
  */
 import { toast } from 'sonner';
 import { trackHeldFaceChanged } from '../../analytics';
-import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import { layerOrderRegionOf } from '../../cp-workspace/regions/layerOrderRegion';
 import i18n from '../../i18n';
@@ -47,7 +46,6 @@ import {
   DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
   DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
-  type OristudioCpViewportOptions,
 } from '../../lib/creasePatternViewport';
 import type {
   LayerOrderApplied,
@@ -68,6 +66,7 @@ import {
   type DiagramCaptureOutcome,
   type StepCaptureStart,
 } from '../../store/workspaceStore/diagramCapture';
+import { editPattern } from '../../store/workspaceStore/diagramPatternSources';
 import {
   isEditLink,
   isLockedStep,
@@ -88,7 +87,7 @@ import {
   type StepFoldSource,
   type StepLayerOrder,
 } from './captureLayerOrder';
-import { abandonOnEngineLoss } from './engineLoss';
+import type { StepLayerOrderView } from './patternSource';
 import { layerOrderOf, sayCaptureOutcome } from './stepCaptureActions';
 import { heldSpotOf, keepStepHold, sheetOrigin, stepOwnHold } from './stepHold';
 
@@ -123,12 +122,6 @@ export function diagramStepLayerOrderLook(
     foldAngleDisplay: view.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   };
 }
-
-/** What a step's look takes from Edit's view: the crease pattern pane's pen. */
-type StepLayerOrderView = Pick<
-  OristudioCpViewportOptions,
-  'lineStyle' | 'lineWidth' | 'foldAngleDisplay'
->;
 
 /** A flat fold's pose, as a step keeps it. */
 export type FlatRender = Extract<DiagramCpRender, { mode: 'folded-flat' }>;
@@ -184,7 +177,7 @@ export function stepLayerOrderGuard(start: StepCaptureStart): StepLayerOrderGuar
   return {
     loadId: start.guard.loadId,
     revision: start.guard.revision,
-    content: lineContentFingerprint(start.cp.document),
+    content: lineContentFingerprint(start.pattern.document),
   };
 }
 
@@ -192,7 +185,7 @@ export function stepLayerOrderGuard(start: StepCaptureStart): StepLayerOrderGuar
 export function stillOpenedOn(stepId: string, guard: StepLayerOrderGuard): boolean {
   const now = store.get();
   const step = now.diagram ? stepById(now.diagram, stepId) : null;
-  const document = now.oristudioCpDocument?.document;
+  const document = editPattern(store)?.document;
   if (!step || !isEditLink(step.source) || !document) return false;
   return (
     now.diagramLoadId === guard.loadId &&
@@ -290,8 +283,9 @@ async function openingFor(
   const start = beginStepCapture(store, stepId);
   if ('status' in start) return start;
   try {
-    const document = start.cp.document;
-    const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(document));
+    const { pattern } = start;
+    const { document } = pattern;
+    const sheets = await pattern.whileAlive(pattern.sheets());
     const choice = chooseStepCreases(document, linked.scope, sheets, knownCreasesOf(linked));
     if (choice.status !== 'found') return choice;
     const route = resolveFoldRoute(document, choice.creases.foldLineIds);
@@ -316,7 +310,7 @@ async function openingFor(
         stepId,
         'diagram_step',
         start.style,
-        store.get().oristudioCpViewport,
+        pattern.layerOrderViewport(),
         render,
         folded,
         saved,

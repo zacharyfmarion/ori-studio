@@ -92,11 +92,11 @@ import type { DiagramStepPlacePatch } from '../../diagram/document/stepPlace';
 import type { AnnotateTool } from '../../diagram/annotate/annotateTools';
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
 import type {
+  CaptureRunStart,
   DiagramCaptureOutcome,
   DiagramCaptureRequest,
   DiagramCaptureRun,
   SpreadFailure,
-  StepCaptureStart,
 } from './diagramCapture';
 import type { DiagramFoldCaptureOutcome, DiagramFoldCaptureRequest } from './diagramFoldCapture';
 import type {
@@ -3001,7 +3001,7 @@ export interface DiagramSliceActions {
    * capture began (`beginStepCapture`).
    */
   commitDiagramCapture: (
-    start: StepCaptureStart,
+    start: CaptureRunStart,
     captured: { source: DiagramCpSource; picture: CapturedPicture },
     label: string
   ) => Promise<{ changed: boolean; tooDetailed: boolean; spreadFailed?: SpreadFailure } | null>;
@@ -3011,7 +3011,7 @@ export interface DiagramSliceActions {
    * that could not draw the record's order leaves. Null when it was dropped.
    */
   commitDiagramLayerOrder: (
-    start: StepCaptureStart,
+    start: CaptureRunStart,
     layerOrder: string,
     label: string
   ) => { changed: boolean } | null;

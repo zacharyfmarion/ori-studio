@@ -86,9 +86,9 @@ export interface CaptureSessionDeps {
    * The layer order Fold sent with a document's creases, where an Edit
    * figure of a 3D Send to Edit holds one (`figuresGivenOrder`): a 3D fold
    * of them is drawn in it, as a one-shot capture's is (`capture3dFold`).
-   * Absent, every 3D fold searches.
+   * Absent, or answering nothing, every 3D fold searches.
    */
-  givenOrder?: (document: OristudioCpDocumentSnapshot) => CaptureGivenOrder;
+  givenOrder?: (document: OristudioCpDocumentSnapshot) => CaptureGivenOrder | undefined;
 }
 
 /** Which fold a session holds: what it was folded from, so a change of any of it folds again. */
@@ -694,7 +694,7 @@ export function createCaptureSession(deps: CaptureSessionDeps): CaptureSession {
       if (live(key) && held?.kind === 'spatial') return held;
       release();
       const ticket = ++generation;
-      const order = deps.givenOrder?.(document)(lineIds) ?? null;
+      const order = deps.givenOrder?.(document)?.(lineIds) ?? null;
       const result = await deps.search((runtime) =>
         capture3dFold(runtime, [...lineIds], captureModel(document, 'front'), startingFace, order)
       );
