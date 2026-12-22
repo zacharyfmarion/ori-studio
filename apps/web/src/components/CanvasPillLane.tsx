@@ -7,7 +7,7 @@ import { useIsCoarsePointerSurface } from '../platform/pointerSurface';
  * It is where a control goes when the touch layout has taken away the place it
  * used to dock: the View pane (`WorkspaceViewDrawer`), the tool rail
  * (`CpToolsTrigger`), the design pane split (`DesignPaneSwitcher`), and the
- * undo/redo the menu bar makes a three-tap journey (`CanvasHistoryPills`).
+ * undo/redo the menu bar makes a three-tap journey (`WorkspaceHistoryPills`).
  *
  * A shared lane rather than each control positioning itself. "Left of View"
  * needs View's rendered width, which changes with the locale (View / Ansicht /

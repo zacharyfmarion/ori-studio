@@ -1,0 +1,61 @@
+/*
+ * A tool rail's column with the canvas beside it (ToolRailLayout.tsx). Fills
+ * the place it is given, in a grid cell or a flex column.
+ */
+.layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  place-self: stretch;
+  min-width: 0;
+  min-height: 0;
+}
+
+.layout[data-rail] {
+  grid-template-columns: 184px minmax(0, 1fr);
+}
+
+/*
+ * A narrow *mouse* window. Width alone used to gate these, which made the one
+ * responsive rule in the app an anti-touch rule: a phone or a split-screen iPad
+ * matched it and got 32px tools. Trading target size for canvas is only the
+ * right trade when the pointer is a cursor — see the coarse-pointer twin below,
+ * which spends the same space on fewer, bigger columns instead.
+ */
+@media (max-width: 720px) and (pointer: fine) {
+  .layout[data-rail] {
+    grid-template-columns: 156px minmax(0, 1fr);
+  }
+}
+
+/* Three 44px columns rather than four narrow ones: the rail comes out narrower
+   than the fine-pointer layout above, so the canvas is no worse off, and every
+   tool is still a full-size target. */
+@media (max-width: 720px) and (pointer: coarse) {
+  .layout[data-rail] {
+    grid-template-columns: 152px minmax(0, 1fr);
+  }
+}
+
+/*
+ * The rail's own width, on a touch device with room for it: four columns of a
+ * full-size target plus the rail's gaps and padding. Bounded above 720px because
+ * the narrow-viewport pair above spends that width differently — three columns
+ * in a *narrower* rail.
+ */
+@media (pointer: coarse) and (min-width: 721px) {
+  .layout[data-rail] {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+}
+
+/*
+ * No column on a phone, where the rail hides itself (ToolRail.module.css) and
+ * the tools are in a sheet behind a pill (ToolsTriggerButton). The phone query,
+ * as `platform/phoneLayoutQuery.ts` states it.
+ */
+@media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px) {
+  .layout[data-rail] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
