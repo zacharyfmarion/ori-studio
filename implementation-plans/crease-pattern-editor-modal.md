@@ -1378,25 +1378,22 @@ step of each track re-reads what it touches.
   waiting for CI. What CI finds later is fixed in a later commit, at the
   latest on the final pull request.
 - **`main` is merged in,** never rebased on, at the start of each wave.
-- **On `main` first.** #825, #835 and the fix for Shift+F (#838) landed on
-  2026-12-22, so Edit's side can. #694 and #695 are still open.
-  - #825 before 2.1. It changes `CreasePatternPanel.tsx`,
-    `CreasePatternWebglCanvas.tsx` and `CpFoldAngleLayer.tsx`, which 2.1 and
-    wave 3 take apart.
-  - #835 before 2.4. It stops the foldability check from reporting errors on
-    straight creases far from the origin. An imported pattern keeps its file's
-    coordinates, so without it such a pattern could never be added, with
-    nothing on the paper to fix.
-  - The fix for Shift+F in Edit (section 4) before 1.1, whose table would
-    otherwise pin the bug.
-  - #694 and #695, landed or closed before 3.4. Both edit
-    `CreasePatternWebglCanvas.tsx`, and #694 edits `projectSlice.ts` too.
-- **#492 is an older take on the list 3.7 adds to** (`menuActions.ts:495-510`),
-  with conflicts since October. `main` has most of it another way by now: close
-  it, or take over what is left.
-- **Three more overlap in smaller places** and can be merged over: #837
-  (`diagramDocument.ts`, `diagramFile.ts`), #616 (`poseController.ts`,
-  `DiagramStepPose.tsx`, `diagramDocument.ts`) and #820 (`diagramCapture.ts`).
+- **What had to be on `main` first is there,** since 2026-12-22: #825, which
+  changes the canvas code that 2.1 and wave 3 take apart; #835, without which the
+  foldability check reports errors on straight creases far from the origin, so
+  that such an imported pattern could never be added; and the fix for Shift+F
+  (#838), which 1.1's table would otherwise pin.
+- **Other open pull requests wait for this one,** not the other way round. Zach,
+  2026-12-22: "lets hold off on anything else, they can deal with merging in your
+  code once it lands on main".
+  - #694 and #695 edit `CreasePatternWebglCanvas.tsx`, and #694 edits
+    `projectSlice.ts` too. #492 is an older take on the list 3.7 adds to
+    (`menuActions.ts:495-510`), with conflicts since October.
+  - #837 (`diagramDocument.ts`, `diagramFile.ts`), #616 (`poseController.ts`,
+    `DiagramStepPose.tsx`, `diagramDocument.ts`) and #820 (`diagramCapture.ts`)
+    overlap in smaller places.
+  - The pull request for Edit's side says where each piece of moved code went,
+    so that they can follow it.
 - **`main` never holds half of it.** What goes there early (D26) changes
   nothing on screen but for two small fixes: the Mac's Edit menu stops acting
   behind an open dialog (3.7), and Edit's foldability list fits a short canvas
@@ -2758,7 +2755,6 @@ measurements for the build.
 - [x] The keys are Edit's: read in the code and tried in Edit (Zach, 2026-12-22)
 - [x] The build plan, step by step (section 10)
 - [x] #825, #835 and the Shift+F fix (#838) on `main` (2026-12-22)
-- [ ] #694, #695 and #492 landed or closed
 - [x] The Shift+F fix in Edit (#838)
 - [ ] 1.1 Edit's tools pinned: the tests and the drawing script
 - [ ] 1.2 Editing, apart from Edit's store
