@@ -282,19 +282,24 @@ pub fn check3_with(
 /// the foldability check and a test pinning its exact behaviour, and none of
 /// them are what this is for.
 fn refined_bearing(a: Point, b: Point) -> f64 {
-    let x = b.x - a.x;
-    let y = b.y - a.y;
-    if x == 0.0 && y == 0.0 {
+    if has_no_direction(a, b) {
         // The sentinel upstream returns for a zero-length segment; callers
         // downstream sort on it and never arithmetic on it.
         return -10000.0;
     }
-    let degrees = y.atan2(x).to_degrees();
+    let degrees = (b.y - a.y).atan2(b.x - a.x).to_degrees();
     if degrees < 0.0 {
         degrees + 360.0
     } else {
         degrees
     }
+}
+
+/// The segment's ends coincide, so [`refined_bearing`] has no direction to
+/// give it. Arithmetic rather than `Point`'s `==`, which tells `0.0` from
+/// `-0.0`.
+fn has_no_direction(a: Point, b: Point) -> bool {
+    b.x - a.x == 0.0 && b.y - a.y == 0.0
 }
 
 /// The bearing feeding the fan, under the caller's chosen arithmetic.
@@ -303,6 +308,64 @@ fn fan_bearing(a: Point, b: Point, arithmetic: CamvAngleArithmetic) -> f64 {
         CamvAngleArithmetic::Refined => refined_bearing(a, b),
         CamvAngleArithmetic::OrieditaExact => angle((a, b)),
     }
+}
+
+/// Whether a vertex with exactly two creases is straight: they leave it in
+/// opposite directions, so the pair is one crease drawn in two pieces. Check4
+/// and Check3 both ask this (`Check4.java:151`, `Check3.java:221`).
+///
+/// Upstream's test, [`upstream_two_crease_fan_is_straight`], depends on the
+/// creases' lengths and position as well as their bend. Its parallel test is
+/// `|a1*b2 - a2*b1| < Epsilon::FLAT` on unnormalised line coefficients
+/// (`OritaCalc.java:815`), which is `len1 * len2 * sin(bend)` against a fixed
+/// number. Its same-line test measures the gap between the two lines at the
+/// projection of the origin (`:819`). Measured on a reported pattern drawn about
+/// 83,000 units from the origin: two pieces 1,750 and 350 units long fail at a
+/// bend of 1.3e-10°. Rounding that size is in every point computed out there, so
+/// each edit that re-split those creases decided the verdict afresh, on
+/// vertices the edit never touched. The worst real bend was 2e-9°.
+///
+/// Under [`CamvAngleArithmetic::Refined`] a pair upstream calls bent still
+/// counts as straight when [`two_crease_directions_are_opposite`]. That is an
+/// *or*, not a replacement. Upstream accepts a bend over the bar only when
+/// `len1 * len2` is under about 115, and those pairs stay accepted, so this can
+/// clear a marker but never raise one.
+fn two_crease_fan_is_straight(nbox: &SortingBox, arithmetic: CamvAngleArithmetic) -> bool {
+    upstream_two_crease_fan_is_straight(nbox)
+        || (arithmetic == CamvAngleArithmetic::Refined && two_crease_directions_are_opposite(nbox))
+}
+
+/// Upstream's two-crease test, verbatim (`Check4.java:154-160`): a collinear
+/// pair that touches end to end.
+fn upstream_two_crease_fan_is_straight(nbox: &SortingBox) -> bool {
+    matches!(
+        determine_line_segment_intersection_with_precision(
+            nbox.value(1),
+            nbox.value(2),
+            Epsilon::FLAT
+        ),
+        Intersection::ParallelStartOfS1IntersectsStartOfS2_323
+            | Intersection::ParallelStartOfS1IntersectsEndOfS2_333
+            | Intersection::ParallelEndOfS1IntersectsEndOfS2_353
+            | Intersection::ParallelEndOfS1IntersectsStartOfS2_343
+    )
+}
+
+/// The fan's two bearings are opposite within the bar every other vertex is
+/// held to. For two sectors Kawasaki's alternating sum is `|360 - 2·sector|`,
+/// the reduction's own final test with nothing left to collapse, and the same
+/// `Epsilon::FLAT` degrees. The bearings are the fan's own ([`fan_bearing`]),
+/// so this reads the angle and nothing else.
+///
+/// A crease of no length has no direction ([`refined_bearing`] gives it a
+/// sentinel), so it is never opposite anything, and upstream's verdict stands.
+fn two_crease_directions_are_opposite(nbox: &SortingBox) -> bool {
+    let (first, second) = (nbox.value(1), nbox.value(2));
+    if has_no_direction(first.a, first.b) || has_no_direction(second.a, second.b) {
+        return false;
+    }
+    let sector = angle_between_0_kmax(nbox.weight(2) - nbox.weight(1), 360.0);
+    (360.0 - 2.0 * sector).abs() < Epsilon::FLAT
 }
 
 /// Oriedita `Check4.apply`: collect CAMV and big-little-big violations.
@@ -984,35 +1047,18 @@ fn find_flat_foldability_violation_inside(
     }
 
     if nbox.total() == 2 {
-        return match determine_line_segment_intersection_with_precision(
-            nbox.value(1),
-            nbox.value(2),
-            Epsilon::FLAT,
-        ) {
-            Intersection::ParallelStartOfS1IntersectsStartOfS2_323
-            | Intersection::ParallelStartOfS1IntersectsEndOfS2_333
-            | Intersection::ParallelEndOfS1IntersectsEndOfS2_353
-            | Intersection::ParallelEndOfS1IntersectsStartOfS2_343 => {
-                if nbox.value(1).color != nbox.value(2).color {
-                    Some(FlatFoldabilityViolation::new(
-                        point,
-                        FlatFoldabilityRule::Maekawa,
-                        FlatFoldabilityColor::Unknown,
-                    ))
-                } else {
-                    Some(FlatFoldabilityViolation::new(
-                        point,
-                        FlatFoldabilityRule::None,
-                        FlatFoldabilityColor::Unknown,
-                    ))
-                }
-            }
-            _ => Some(FlatFoldabilityViolation::new(
-                point,
-                FlatFoldabilityRule::Angles,
-                FlatFoldabilityColor::Unknown,
-            )),
+        let rule = if !two_crease_fan_is_straight(&nbox, arithmetic) {
+            FlatFoldabilityRule::Angles
+        } else if nbox.value(1).color != nbox.value(2).color {
+            FlatFoldabilityRule::Maekawa
+        } else {
+            FlatFoldabilityRule::None
         };
+        return Some(FlatFoldabilityViolation::new(
+            point,
+            rule,
+            FlatFoldabilityColor::Unknown,
+        ));
     }
 
     if nbox.total() < 2 {
@@ -1469,17 +1515,7 @@ fn extended_fushimi_decide_inside(mut nbox: SortingBox, arithmetic: CamvAngleAri
             return false;
         }
 
-        return matches!(
-            determine_line_segment_intersection_with_precision(
-                nbox.value(1),
-                nbox.value(2),
-                Epsilon::FLAT
-            ),
-            Intersection::ParallelStartOfS1IntersectsStartOfS2_323
-                | Intersection::ParallelStartOfS1IntersectsEndOfS2_333
-                | Intersection::ParallelEndOfS1IntersectsEndOfS2_353
-                | Intersection::ParallelEndOfS1IntersectsStartOfS2_343
-        );
+        return two_crease_fan_is_straight(&nbox, arithmetic);
     }
 
     let mut max_angle = 360.0;
