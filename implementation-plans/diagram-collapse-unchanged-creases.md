@@ -50,8 +50,9 @@ the union of all of them. Both views use it:
 little away from where the steps before folded it. Over 58,807 unchanged folds
 in 271 local Fold files, all but 28 match to 1e-8 of the sheet; those 28, in
 one import, are up to 6e-4 off. The nearest crease that is really another one
-is 4.6e-3 away. So a fold within 1e-3 of the sheet, thinner than any pen, is
-the same one.
+is 4.6e-3 away. So a fold within 1e-3 of the sheet, less than a line is wide, is
+the same one. A line shorter than that is a speck and is not drawn: three in
+the same files, the next shortest being 1.8e-3.
 
 **Not in the engine.** Dating an import's creases in the engine, as the
 Collapse tool does, would also fix the crease-pattern view, but it dates a
@@ -73,9 +74,9 @@ pages therefore still show an import's whole pattern as its step's.
 - [x] Reproduce, and find the cause on the reported file
 - [x] Baseline: audit every collapse in the local Fold files
 - [x] Folded view: the comparison by stretches
-- [ ] Folded view: placement and letters, piece by piece
+- [x] Folded view: placement and letters, piece by piece
 - [ ] Crease-pattern view, flat and 3D
 - [ ] Unit tests, and tests over the real engine
-- [ ] Audit again, and compare the other steps drawn by this reader
+- [x] Audit again, and compare the other steps drawn by this reader
 - [ ] Browser check, before and after
 - [ ] Lint, typecheck, tests, diagram corpus; draft PR

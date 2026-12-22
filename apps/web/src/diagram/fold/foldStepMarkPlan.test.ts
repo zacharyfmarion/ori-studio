@@ -553,4 +553,42 @@ describe('the creases a step folds, as the state before it shows them', () => {
     close(spans[0]!.from, 0.7, 0.2);
     close(spans[0]!.to, 1, 0.5);
   });
+
+  it('draws a crease that crosses a fold of the state before on each layer where it lies there', () => {
+    // The square unfolded and folded across, along the diagonal the half was not folded on.
+    const child = diagonalHalfScene();
+    child.creases[4] = { ...child.creases[4]!, from: { x: 0, y: 1 }, to: { x: 1, y: 0 } };
+    // Its far half is under the layer on top, whose half runs from the folded edge to the corner.
+    const [over, ...others] = stepFoldedCreases(diagonalHalfScene(), child);
+    expect(others).toEqual([]);
+    expect(over!.direction).toBe('mountain');
+    close(over!.from, 1, 0);
+    close(over!.to, 0.5, 0.5);
+    // The same with the other layer on top, front up: the other half.
+    const turned = diagonalHalfScene();
+    turned.subfaces[0]!.faces_top_to_bottom = [0, 1];
+    const [under, ...rest] = stepFoldedCreases(turned, child);
+    expect(rest).toEqual([]);
+    expect(under!.direction).toBe('valley');
+    close(under!.from, 0.5, 0.5);
+    close(under!.to, 1, 0);
+  });
+
+  it('letters a crease along the paper’s folded edge as the layer on top shows it', () => {
+    const child = diagonalHalfScene();
+    child.creases[4] = { ...child.creases[4]!, letter: 'mountain' };
+    // The layer on top shows its back; put behind, the other shows its front.
+    const parent = diagonalHalfScene();
+    expect(stepFoldedCreases(parent, child).map(({ direction }) => direction)).toEqual(['valley']);
+    parent.subfaces[0]!.faces_top_to_bottom = [0, 1];
+    expect(stepFoldedCreases(parent, child).map(({ direction }) => direction)).toEqual([
+      'mountain',
+    ]);
+  });
+
+  it('draws no speck: a line shorter than a line is wide', () => {
+    const child = diagonalHalfScene();
+    child.creases[4] = { ...child.creases[4]!, to: { x: 5e-4, y: 5e-4 } };
+    expect(stepFoldedCreases(squareScene(), child)).toEqual([]);
+  });
 });
