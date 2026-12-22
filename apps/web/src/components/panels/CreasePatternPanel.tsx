@@ -59,7 +59,6 @@ import {
   ORIEDITA_PAPER_BOUNDS,
   visibleOrieditaGridMetadata,
   type CpModelBounds,
-  type CpSnapTarget,
 } from '../../lib/creasePatternViewport';
 import {
   selectedFoldableCpLineIds,
@@ -130,6 +129,7 @@ import { cpOverlayViewStore } from '../../cp-workspace/cpOverlayViewStore';
 import type { CpOverlayViews } from '../../cp-workspace/cpOverlayViewStore';
 import { useCpDocumentCamera } from '../../cp-workspace/camera/useCpDocumentCamera';
 import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
+import { useCpMeasureSession } from '../../cp-workspace/editing/useCpMeasureSession';
 import { useCpToolLifecycle } from '../../cp-workspace/editing/useCpToolLifecycle';
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
 import { useCpAnnotations } from '../../cp-workspace/annotations/useCpAnnotations';
@@ -180,20 +180,7 @@ import {
   isVariablePointSequenceOperation,
   toolClickAction,
 } from '../../cp-workspace/tools/predicates';
-import {
-  cpMeasureKindForOperation,
-  cpMeasurePointCount,
-  isCpMeasurementOperation,
-  type CpAngleUnit,
-  type CpMeasureScale,
-  type CpMeasureUnit,
-  type CpMeasurement,
-} from '../../cp-workspace/measure';
-import { measureSnapLabel, measureStepPrompt } from '../../cp-workspace/measurePrompts';
-import {
-  readCpMeasurePreferences,
-  writeCpMeasurePreferences,
-} from '../../cp-workspace/measurePreferences';
+import { isCpMeasurementOperation } from '../../cp-workspace/measure';
 import { SurfaceLoading } from '../ui/SurfaceLoading';
 import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { ViewportStatusReadout } from '../ui/ViewportStatusReadout';
@@ -272,45 +259,6 @@ function CreasePatternPanelBody() {
   // The field the popover hangs off. A rect rather than the node, because that
   // is what `FloatingToolbar` anchors against.
   const creaseAngleAnchorRef = useRef<HTMLDivElement | null>(null);
-  // Readings taken in this measure session, oldest first, so several can be compared
-  // side by side. They live for the tool session only — Escape (which deactivates the
-  // tool) clears them; nothing is persisted.
-  const [cpMeasurements, setCpMeasurements] = useState<readonly CpMeasurement[]>([]);
-  const [cpHoveredMeasureIndex, setCpHoveredMeasureIndex] = useState<number | null>(null);
-  // Points placed so far in the current measure pick, for the step prompt. A
-  // sequence tool's points live on the canvas, so this mirrors its pick progress.
-  const [cpMeasurePicked, setCpMeasurePicked] = useState(0);
-  // The pick in progress — placed points plus the cursor — so the on-canvas figure
-  // and its value track the mouse before anything is committed.
-  const [cpMeasureLivePoints, setCpMeasureLivePoints] = useState<readonly Point[]>([]);
-  const [cpMeasureLiveValue, setCpMeasureLiveValue] = useState<number | null>(null);
-  // What the live point snapped onto, so a measurement never silently reads between
-  // two points that only look like vertices.
-  const [cpMeasureSnapKind, setCpMeasureSnapKind] = useState<CpSnapTarget['kind'] | null>(null);
-  // Display units are a persisted user preference, not a document property: a
-  // designer reads in the units they think in, whatever the file was authored in.
-  const [cpMeasurePreferences, setCpMeasurePreferences] = useState(readCpMeasurePreferences);
-  const setCpMeasureUnit = useCallback((unit: CpMeasureUnit) => {
-    setCpMeasurePreferences((current) => {
-      const next = { ...current, unit };
-      writeCpMeasurePreferences(next);
-      return next;
-    });
-  }, []);
-  const setCpMeasureAngleUnit = useCallback((angleUnit: CpAngleUnit) => {
-    setCpMeasurePreferences((current) => {
-      const next = { ...current, angleUnit };
-      writeCpMeasurePreferences(next);
-      return next;
-    });
-  }, []);
-  const setCpMeasurePaperEdgeMm = useCallback((paperEdgeMm: number) => {
-    setCpMeasurePreferences((current) => {
-      const next = { ...current, paperEdgeMm };
-      writeCpMeasurePreferences(next);
-      return next;
-    });
-  }, []);
   const restoredNativeCanvasModelRef = useRef<string | null>(null);
 
   const project = useWorkspaceStore((state) => selectProject(state));
@@ -484,6 +432,12 @@ function CreasePatternPanelBody() {
   );
   // The document's view: what to open at, and where a moved camera is recorded.
   const documentCamera = useCpDocumentCamera(editableCp?.metadata);
+  const tool = useCpToolLifecycle({
+    memory: cpToolMemory,
+    patternTool: nativeTool,
+    pinnedVertices,
+    swapsLineColor: activeEditingContext === 'crease-pattern',
+  });
   const {
     toolState: cpToolState,
     activeAction: activeCpAction,
@@ -496,7 +450,6 @@ function CreasePatternPanelBody() {
     setLineColor: setActiveCpLineColor,
     creaseAngle: activeCpCreaseAngle,
     enterCreaseAngle,
-    gridWidth: editableCpGridWidth,
     points: cpToolPoints,
     setPoints: setCpToolPoints,
     inputPending: cpInputPending,
@@ -505,12 +458,15 @@ function CreasePatternPanelBody() {
     settle,
     buildPayload: buildCpCommandPayload,
     setSnapDistance,
-  } = useCpToolLifecycle({
-    memory: cpToolMemory,
-    patternTool: nativeTool,
-    pinnedVertices,
-    swapsLineColor: activeEditingContext === 'crease-pattern',
-  });
+  } = tool;
+  const measure = useCpMeasureSession(tool);
+  const {
+    showPicked: showMeasurePicked,
+    showPoints: showMeasurePoints,
+    showValue: showMeasureValue,
+    take: takeMeasurement,
+    dropLast: dropLastMeasurement,
+  } = measure;
   const editableCpBounds = ORIEDITA_PAPER_BOUNDS;
   // `cpModelToSvg` / `cpSvgToModel`, not a document-derived affine: a file's
   // saved Oriedita camera is a view, and baking it in here gave the canvas two
@@ -748,32 +704,6 @@ function CreasePatternPanelBody() {
     folded,
     inlineSimulations,
   ]);
-  // Which measure tool is active decides what is being measured — there is no
-  // kind parameter: Measure Length and Measure Angle are separate tools.
-  const cpMeasureKind = cpMeasureKindForOperation(activeCpCommand?.operationId);
-
-  // What one model unit is worth for this document: the Oriedita paper frame's
-  // width is the "paper edge = 1" reference, and the grid width comes from the
-  // document's own grid so "grid squares" tracks a grid change.
-  const cpMeasureScale = useMemo<CpMeasureScale>(
-    () => ({
-      paperEdge: editableCpBounds.spanX,
-      gridWidth: editableCpGridWidth ?? editableCpBounds.spanX,
-      paperEdgeMm: cpMeasurePreferences.paperEdgeMm,
-    }),
-    [editableCpBounds.spanX, editableCpGridWidth, cpMeasurePreferences.paperEdgeMm]
-  );
-
-  // Measure's prompt follows its kind, not the command's static 2-step list: an
-  // angle collects three points, and the middle one is the vertex.
-  const activeCpToolPrompt =
-    isCpMeasurementOperation(activeCpCommand?.operationId) && cpToolState.phase === 'active'
-      ? `${t('panels:creasePattern.measure', 'Measure')}: ${measureStepPrompt(
-          t,
-          cpMeasureKind ?? 'distance',
-          cpMeasurePicked
-        )}`
-      : cpToolState.prompt;
   const lastCommandResult = oristudioCpDocument?.lastCommandResult ?? null;
   // The same rules the foldability list takes: the markers below and the list
   // must not disagree about what is hidden.
@@ -1165,35 +1095,8 @@ function CreasePatternPanelBody() {
         return;
       }
 
-      // Measure tools are non-mutating: never execute (the kernel has no execute arm
-      // by design). Ask the kernel for the exact length/angle at the committed points
-      // and show it; then just finalize the tool state. The active *command* is always
-      // the one Measure tool; which kernel operation computes the value follows the
-      // chosen kind.
-      const commitMeasureKind = cpMeasureKindForOperation(command.operationId);
-      if (commitMeasureKind) {
-        const kind = commitMeasureKind;
-        // A one-click crease pick commits the crease id; its endpoints are the two
-        // points the kernel measures between.
-        const pickedCrease =
-          points.length === 0 && pickedLineIds.length > 0
-            ? editableCp?.crease_pattern.line_segments[pickedLineIds[0] - 1]
-            : undefined;
-        const measurePoints = pickedCrease ? [pickedCrease.a, pickedCrease.b] : [...points];
-        if (measurePoints.length === 0) return;
-        void previewOristudioCpCommand(
-          command.operationId,
-          buildCpCommandPayload(command, { points: measurePoints })
-        ).then((preview) => {
-          const value = preview?.measurement;
-          if (value != null) {
-            setCpMeasurements((current) => [...current, { kind, value, points: measurePoints }]);
-          }
-        });
-        setCpMeasurePicked(0);
-        setCpMeasureLivePoints([]);
-        setCpMeasureLiveValue(null);
-        showProgress(command.operationId, 0);
+      if (isCpMeasurementOperation(command.operationId)) {
+        takeMeasurement(command, points, pickedLineIds);
         return;
       }
       void (async () => {
@@ -1240,9 +1143,7 @@ function CreasePatternPanelBody() {
       propagation,
       activeCpCommand,
       buildCpCommandPayload,
-      editableCp?.crease_pattern.line_segments,
       executeOristudioCpCommand,
-      previewOristudioCpCommand,
       oristudioCpSelection.circles,
       oristudioCpSelection.lines,
       regionActions,
@@ -1250,7 +1151,7 @@ function CreasePatternPanelBody() {
       webglOverlayView,
       vertexPins,
       settle,
-      showProgress,
+      takeMeasurement,
     ]
   );
 
@@ -1265,10 +1166,10 @@ function CreasePatternPanelBody() {
     (picked: number) => {
       const command = activeCpCommand;
       if (!command || command.uiStatus !== 'ready') return;
-      if (isCpMeasurementOperation(command.operationId)) setCpMeasurePicked(picked);
+      if (isCpMeasurementOperation(command.operationId)) showMeasurePicked(picked);
       showProgress(command.operationId, picked);
     },
-    [activeCpCommand, showProgress]
+    [activeCpCommand, showMeasurePicked, showProgress]
   );
 
   // Only crease-drawing tools preview in the active line colour; select / toggle /
@@ -1406,10 +1307,7 @@ function CreasePatternPanelBody() {
         .map((id) => editableCp?.crease_pattern.line_segments[id - 1])
         .filter((s): s is OristudioCpLineSegment => Boolean(s))
         .map((s) => ({ a: s.a, b: s.b }));
-      if (isCpMeasurementOperation(command?.operationId)) {
-        setCpMeasureLivePoints([...points]);
-        if (points.length === 0) setCpMeasureLiveValue(null);
-      }
+      if (isCpMeasurementOperation(command?.operationId)) showMeasurePoints(points);
       if (!command || (points.length === 0 && pickedLineIds.length === 0)) {
         webglPreviewRequestRef.current += 1;
         setWebglToolPreviewSegments([]);
@@ -1489,7 +1387,7 @@ function CreasePatternPanelBody() {
         // (Oriedita-parity math, never recomputed in JS). Only once the kernel returns
         // a value — it needs the full point count for the kind.
         if (isCpMeasurementOperation(command.operationId)) {
-          setCpMeasureLiveValue(preview?.measurement ?? null);
+          showMeasureValue(preview?.measurement ?? null);
         }
       });
     },
@@ -1501,6 +1399,8 @@ function CreasePatternPanelBody() {
       oristudioCpSelection.circles,
       oristudioCpSelection.lines,
       previewOristudioCpCommand,
+      showMeasurePoints,
+      showMeasureValue,
     ]
   );
 
@@ -1707,20 +1607,6 @@ function CreasePatternPanelBody() {
     putDown,
   ]);
 
-  /**
-   * Drop the most recent measurement, while the measure tool is active and
-   * nothing is selected. With a selection, Delete belongs to the crease delete —
-   * quietly stealing it would risk the geometry instead of a readout.
-   */
-  const dropLastMeasurement = useCallback((): boolean => {
-    if (!editableCp || editableSelectionSize > 0) return false;
-    if (cpMeasurements.length === 0) return false;
-    if (!isCpMeasurementOperation(cpToolState.activeOperationId)) return false;
-    setCpMeasurements((current) => current.slice(0, -1));
-    setCpHoveredMeasureIndex(null);
-    return true;
-  }, [editableCp, editableSelectionSize, cpMeasurements.length, cpToolState.activeOperationId]);
-
   // No `default`: the switch is exhaustive over `ViewportShortcutId`, so a new
   // viewport verb fails to compile here until this surface says whether it
   // claims the chord or hands it on.
@@ -1811,27 +1697,6 @@ function CreasePatternPanelBody() {
     () => registerViewportShortcutExecutor('crease-pattern', handleViewportShortcut),
     [handleViewportShortcut]
   );
-
-  useEffect(() => {
-    setCpMeasurements([]);
-    setCpMeasurePicked(0);
-  }, [editableCpHandle]);
-
-  // V1 measurement lifetime: a reading lives only while the measure tool is active.
-  // Escape deactivates the tool (cancelOristudioCpToolState → idle) and switching
-  // tools changes the operation, so both paths land here and clear it.
-  useEffect(() => {
-    if (
-      cpToolState.phase !== 'active' ||
-      !isCpMeasurementOperation(cpToolState.activeOperationId)
-    ) {
-      setCpMeasurements([]);
-      setCpHoveredMeasureIndex(null);
-      setCpMeasurePicked(0);
-      setCpMeasureLivePoints([]);
-      setCpMeasureLiveValue(null);
-    }
-  }, [cpToolState.activeOperationId, cpToolState.phase]);
 
   // What this surface adds to the shared view controls. The crease angle is a
   // readout you set and then draw against, so it earns a place on the bar; Fold
@@ -2065,7 +1930,7 @@ function CreasePatternPanelBody() {
                     onSnapDistanceChange={setSnapDistance}
                     activeToolLineCount={webglActiveTool.lineCount}
                     activeToolDualMirror={webglActiveTool.dualMirror}
-                    activeToolMeasureCreasePick={cpMeasureKind === 'distance'}
+                    activeToolMeasureCreasePick={measure.kind === 'distance'}
                     activeToolConverging={webglActiveTool.converging}
                     activeToolSquareBisector={webglActiveTool.squareBisector}
                     activeToolVoronoi={webglActiveTool.voronoi}
@@ -2092,7 +1957,7 @@ function CreasePatternPanelBody() {
                     onToolPickProgress={handleWebglToolPickProgress}
                     onToolSnapKind={
                       isCpMeasurementOperation(activeCpCommand?.operationId)
-                        ? setCpMeasureSnapKind
+                        ? measure.showSnap
                         : undefined
                     }
                     toolCommandPreviewSegments={cpPreviewSegments}
@@ -2153,26 +2018,7 @@ function CreasePatternPanelBody() {
                     onOpenChange={cpContextMenu.controller.onOpenChange}
                     onCloseAutoFocus={cpContextMenu.controller.onCloseAutoFocus}
                   />
-                  {webglOverlayView &&
-                    isCpMeasurementOperation(activeCpCommand?.operationId) &&
-                    cpToolState.phase === 'active' && (
-                      <CpMeasureLayer
-                        measurements={cpMeasurements}
-                        hoveredIndex={cpHoveredMeasureIndex}
-                        liveKind={cpMeasureKind ?? 'distance'}
-                        livePoints={cpMeasureLivePoints}
-                        liveValue={cpMeasureLiveValue}
-                        liveSnapLabel={
-                          cpMeasurePicked > 0 &&
-                          cpMeasurePicked < cpMeasurePointCount(cpMeasureKind ?? 'distance')
-                            ? measureSnapLabel(t, cpMeasureSnapKind)
-                            : null
-                        }
-                        unit={cpMeasurePreferences.unit}
-                        angleUnit={cpMeasurePreferences.angleUnit}
-                        scale={cpMeasureScale}
-                      />
-                    )}
+                  {webglOverlayView && measure.layer && <CpMeasureLayer {...measure.layer} />}
                   {webglOverlayView && (
                     <CpFoldAngleLayer
                       lineSegments={editableCp?.crease_pattern.line_segments}
@@ -2391,14 +2237,7 @@ function CreasePatternPanelBody() {
                   options={cpToolOptions}
                   setOptions={setCpToolOptions}
                   activeLineColor={effectiveCpLineColor}
-                  measurements={cpMeasurements}
-                  onHoverMeasurement={setCpHoveredMeasureIndex}
-                  measureUnit={cpMeasurePreferences.unit}
-                  measureAngleUnit={cpMeasurePreferences.angleUnit}
-                  measureScale={cpMeasureScale}
-                  onMeasureUnitChange={setCpMeasureUnit}
-                  onMeasureAngleUnitChange={setCpMeasureAngleUnit}
-                  onMeasurePaperEdgeMmChange={setCpMeasurePaperEdgeMm}
+                  {...measure.window}
                   pendingPointCount={cpToolPoints.length}
                   selection={oristudioCpSelection}
                   unavailable={cpToolUnavailable}
@@ -2418,7 +2257,7 @@ function CreasePatternPanelBody() {
               )}
               <ViewportStatusReadout hideOnPhone>
                 <span>{formatZoom(zoomPercent / 100)}</span>
-                {editableCp && <span>{activeCpToolPrompt}</span>}
+                {editableCp && <span>{measure.prompt ?? cpToolState.prompt}</span>}
                 {editableCp && <span>{cpLineTypeStatusLabel(effectiveCpLineColor, t)}</span>}
                 {editableCp && editableCpSummary && (
                   <span>
