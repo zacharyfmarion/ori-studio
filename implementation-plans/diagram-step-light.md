@@ -228,6 +228,9 @@ line ("Pinned: 3 faces").
 
 The disc is reused as it is (see Styling below).
 
+As built, the row's label sits over its three choices, as Show as's does: side
+by side with a label in a pane this narrow, the choices were cut to "Diagr…".
+
 #### D7. One undo step: the light and its picture together
 
 A change is one undo step, "Change light". The capture runs with the new
@@ -236,6 +239,17 @@ light, and the light and the new picture are committed together when it lands
 picture drawn in it, so the card never shows Lighting changed in between. A
 drag is one undo step. If a capture is still running when another change
 comes in, the newest one wins, as with the Rotation slider.
+
+Two things the build found:
+
+- **A light already drawn is committed alone.** Custom copies the diagram's
+  light, so the picture is drawn in it already; the light is set with no
+  capture (`setDiagramStepLight`), still one undo step.
+- **Some lights draw the same picture.** Off and a light at no strength shade
+  every face alike, so the two captures are the same scene with the same key.
+  The commit compares the picture's style key as well as its key
+  (`setLinkedPicture`, `setFoldStepPicture`), or the step would go on saying
+  Lighting changed after it was relit.
 
 #### D8. What keeps it
 
@@ -458,12 +472,17 @@ No global CSS moves and no rule is added to it:
 - [x] `DiagramStep.light`, `setStepLight`, the drop rule (D4)
 - [x] File: written only when set; read by the three rules; `STEP_KEYS`;
       frozen launch file unchanged (D3)
-- [ ] `stepDiagramStyle` wired through every capture and staleness check
+- [x] `stepDiagramStyle` wired through every capture and staleness check
       (D5)
-- [ ] Pose: preview and commit for linked 3D, Fold 3D and Simulated; one undo
+- [x] Pose: preview and commit for linked 3D, Fold 3D and Simulated; one undo
       step with its picture (D6, D7)
-- [ ] The Light row, i18n in eight locales, read-only and locked states (D6)
-- [ ] Copy view from gives the light (D9)
-- [ ] Analytics and `docs/analytics.md` (D11)
-- [ ] Step contract and audit row in the two plans (D3)
-- [ ] Verified in the browser, including a file opened in an older build
+- [x] The Light row, i18n in eight locales, read-only and locked states (D6)
+- [x] Copy view from gives the light (D9)
+- [x] Analytics and `docs/analytics.md` (D11)
+- [x] Step contract and audit row in the two plans (D3)
+- [x] Verified in the browser on linked 3D and Simulated steps: Custom, a
+      drag, Strength, Off, Diagram, undo, a diagram light change, Copy view
+      from, save and reopen. Fold 3D is covered by its test over the real
+      bridge. A file written here, read and written by `main`'s code: the lit
+      step locked and written back byte for byte, the other editable
+- [ ] Not yet: a PDF export with a lit step

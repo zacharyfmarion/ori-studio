@@ -435,6 +435,7 @@ leave.
 | Zoom `scale` | `writeStepZoom` | (c) Fill |
 | Zoom `edge`, `frame`, `imprint`, `areaWas` and their `anchor`/`scale`/`edge`; outline `radius`/`size`/`angle` | `writeStepZoom` | (c) the shape's own edge, no frame set, no capture record; `edge` absent is also a look rule (b) |
 | Step `place` and each offset, `scale` pin, `textWidth` | `writeStepPlace` | (c) where the layout puts it |
+| Step `light` (added 2026-12-21, `diagram-step-light.md`), and a light's `strength` | `writeStep` (`writeStepLight`) | (c) an unsaid light is the diagram's, and an unsaid strength full, for good |
 | Arrangement step `bend`, `zoomScale`, `numberRoom` (added 2026-12-08, `step-number-placement.md`); arrangement `packer` | `writePageArrangements` | (c) not in a bend; packed at Fill; the 5 mm over its picture every box kept for its number before; packed before packers were recorded |
 | Annotation `width`, `tail`, `color`, `bold`, `halo`, `sizePt`, `offsetPt`, `radiusMm`, `edge`, a star's or eye's `scale` | `writeAnnotation` | (b) look: a pen, a size, a colour. A held page never moves for them; a mark that reaches further prints past its box until Re-pack |
 | Annotation `anchor` | `writeAnnotation` | (b) "the default rule" picks where an enlarged step's frame lands: picture content, never a page's layout |
