@@ -107,6 +107,26 @@ const noPaperComponentFoldImports = [
 ];
 
 /*
+ * The shared crease-pattern editor (`src/cp-editor/`, `src/cp-workspace/editing/`)
+ * serves any screen that edits a pattern, so it reads the controller it is under
+ * and never Edit's store: one read of the store and another screen's tools would
+ * act on Edit's pattern. The stylesheet rule is repeated as above.
+ */
+const noEditStoreImports = [
+  'error',
+  {
+    patterns: [
+      ...noGlobalStylesheets[1].patterns,
+      {
+        regex: '(^|/)workspaceStore(/|$)',
+        message:
+          'The shared crease-pattern editor does not import the workspace store, which holds the pattern open in Edit. Read the controller (cp-editor/CpEditorContext), or have the store hand over what is needed.',
+      },
+    ],
+  },
+];
+
+/*
  * Panels are composition sites, not where behavior accumulates.
  *
  * `max-lines` has no custom-message option, so if it is what sent you here: this
@@ -526,6 +546,16 @@ export default tseslint.config(
   {
     files: ['src/components/paper/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': noPaperComponentFoldImports },
+  },
+  {
+    files: ['src/cp-editor/**/*.{ts,tsx}', 'src/cp-workspace/editing/**/*.{ts,tsx}'],
+    ignores: [
+      // Puts Edit's own controller over the parts Edit mounts.
+      'src/cp-workspace/editing/EditCpEditorProvider.tsx',
+      // A test may look at Edit's store, to see that it was left alone.
+      '**/*.{test,testSupport}.{ts,tsx}',
+    ],
+    rules: { 'no-restricted-imports': noEditStoreImports },
   },
   {
     // The storage layer itself is the single sanctioned localStorage caller.
