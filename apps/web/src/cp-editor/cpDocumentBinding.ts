@@ -34,6 +34,20 @@ export interface CpEngineAccess {
 
 export type CpDocumentBinding = ReturnType<typeof createCpDocumentBinding>;
 
+/** The part of a binding that edits, undo and redo call. */
+export type CpDocumentEditing = Pick<
+  CpDocumentBinding,
+  | 'deselectAll'
+  | 'execute'
+  | 'executeSelection'
+  | 'insertLineSegments'
+  | 'replaceLineSegments'
+  | 'restoreDocument'
+  | 'restoreGeometry'
+  | 'setSelectedLines'
+  | 'stateAfterSelection'
+>;
+
 export function oristudioCpError(error: unknown): WasmErrorEnvelope {
   if (
     error &&
@@ -66,6 +80,38 @@ export async function fetchDocumentAndGeometry(
 ): Promise<{ document: OristudioCpDocumentSnapshot; geometry: CpGeometryTransport }> {
   const geometry = await api.documentGeometry(targetHandle);
   return { document: decodeCpGeometryToSnapshot(geometry), geometry };
+}
+
+function stillOpen(state: OristudioCpDocumentState | null): OristudioCpDocumentState {
+  if (!state) throw new Error('Editable crease-pattern document was released');
+  return state;
+}
+
+/**
+ * The document state to install once the kernel's selected lines went from
+ * `replaced` to `current`, in a change made while `started` was the editor's.
+ *
+ * Normally the same snapshot and geometry, mirrored ({@link
+ * mirrorSelectedLines}), in a new state object carrying `lastCommandResult`.
+ * The document is fetched again instead when the editor replaced its snapshot
+ * while the change was in flight, or when any other change to the document has
+ * been asked for since the snapshot was read, even one that has not landed: the
+ * ids may no longer name the same lines in it, and an edit or undo in flight
+ * may be holding it for an undo entry.
+ */
+export async function cpStateAfterSelection(
+  { isCurrent, refresh }: Pick<CpDocumentBinding, 'isCurrent' | 'refresh'>,
+  started: OristudioCpDocumentState,
+  live: OristudioCpDocumentState | null,
+  replaced: OristudioCpSelectedLines,
+  current: OristudioCpSelectedLines,
+  lastCommandResult: OristudioCpCommandResult | null
+): Promise<OristudioCpDocumentState> {
+  if (live && live.document === started.document && isCurrent(live)) {
+    mirrorSelectedLines(live, replaced, current);
+    return { ...live, lastCommandResult };
+  }
+  return stillOpen(await refresh(lastCommandResult));
 }
 
 /**
@@ -265,9 +311,7 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
   async function refreshAfterChange(
     lastCommandResult: OristudioCpCommandResult | null
   ): Promise<OristudioCpDocumentState> {
-    const refreshed = await refresh(lastCommandResult);
-    if (!refreshed) throw new Error('Editable crease-pattern document was released');
-    return refreshed;
+    return stillOpen(await refresh(lastCommandResult));
   }
 
   function restoreInPlace(
@@ -320,7 +364,7 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
   /**
    * {@link restoreDocument} from the compact geometry a state
    * carries, which is how undo and redo put a crease pattern back
-   * (`OristudioCpHistoryDocument`). The kernel decodes it itself
+   * (`CpUndoDocument`). The kernel decodes it itself
    * (`restore_from_compact`), so nothing the size of the document is built on
    * this thread to send it, and only typed arrays cross to the worker.
    *
@@ -412,30 +456,22 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
     return setSelectedLines({ ids: new Uint32Array(0), values: new Int32Array(0) });
   }
 
-  /**
-   * The document state to install once the kernel's selected lines went from
-   * `replaced` to `current`, in a change made while `started` was the editor's.
-   *
-   * Normally the same snapshot and geometry, mirrored ({@link
-   * mirrorSelectedLines}), in a new state object carrying `lastCommandResult`.
-   * The document is fetched again instead when the editor replaced its snapshot
-   * while the change was in flight, or when any other change to the document has
-   * been asked for since the snapshot was read, even one that has not landed: the
-   * ids may no longer name the same lines in it, and an edit or undo in flight
-   * may be holding it for an undo entry.
-   */
-  async function stateAfterSelection(
+  /** {@link cpStateAfterSelection}, of the open document. */
+  function stateAfterSelection(
     started: OristudioCpDocumentState,
     live: OristudioCpDocumentState | null,
     replaced: OristudioCpSelectedLines,
     current: OristudioCpSelectedLines,
     lastCommandResult: OristudioCpCommandResult | null
   ): Promise<OristudioCpDocumentState> {
-    if (live && live.document === started.document && isCurrent(live)) {
-      mirrorSelectedLines(live, replaced, current);
-      return { ...live, lastCommandResult };
-    }
-    return refreshAfterChange(lastCommandResult);
+    return cpStateAfterSelection(
+      { isCurrent, refresh },
+      started,
+      live,
+      replaced,
+      current,
+      lastCommandResult
+    );
   }
 
   async function insertLineSegments(

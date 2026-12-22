@@ -6,7 +6,7 @@ import type {
 } from '../engine/oristudioCpTypes';
 import type { OristudioCpSelection } from '../lib/creasePatternViewport';
 import { MAX_CP_HISTORY } from './cpCommandRules';
-import { NO_CP_DOCUMENT, type CpDocumentBinding } from './cpDocumentBinding';
+import { NO_CP_DOCUMENT, type CpDocumentEditing } from './cpDocumentBinding';
 
 /** What an editor has open: the pattern as the kernel gave it, and what is selected on it. */
 export interface CpPattern {
@@ -122,7 +122,7 @@ export interface CpUndoStep extends CpPattern {
  * (`mirrorSelectedLines`). Any other entry restores its whole document.
  */
 export async function putBackCpUndoEntry(
-  binding: CpDocumentBinding,
+  binding: CpDocumentEditing,
   live: LiveCpPattern,
   entry: CpUndoEntry
 ): Promise<CpUndoStep> {
