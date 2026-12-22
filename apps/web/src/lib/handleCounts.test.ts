@@ -31,7 +31,7 @@ describe('references to an engine’s handles', () => {
   it('are all let go of by a reset, which waits for the engine', async () => {
     const freed: number[] = [];
     const counts = createHandleCounts(async (handle) => {
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       freed.push(handle);
       if (handle === 0) throw new Error('gone');
     });
