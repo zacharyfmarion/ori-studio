@@ -3,7 +3,7 @@
  * what a tool measures, what a press on the canvas does with it, and Escape. The
  * pattern is that of the editor it is under.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import { cpSelectionSize } from '../../lib/creasePatternViewport';
 import {
@@ -120,6 +120,10 @@ export function useCpEditingSession(
 
   const cancelInputRef = useRef<() => boolean>(null);
   const cancelOnCanvas = useCallback(() => cancelInputRef.current?.() ?? false, []);
+
+  // What is half placed on one pattern is never finished on the next.
+  const loadSerial = useCpEditor((state) => state.document?.loadSerial ?? null);
+  useEffect(() => void cancelOnCanvas(), [loadSerial, cancelOnCanvas]);
 
   return {
     tool,

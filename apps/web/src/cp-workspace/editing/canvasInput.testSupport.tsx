@@ -1,5 +1,5 @@
 /** A tool in hand over a pattern, with no screen round it, for tests of what the canvas is given. */
-import { act, useEffect } from 'react';
+import { act, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CpEditorProvider } from '../../cp-editor/CpEditorContext';
 import { fakeCpEditor, type FakeCpEditor } from '../../cp-editor/cpEditorController.testSupport';
@@ -59,6 +59,8 @@ export const preview = (
 
 export interface Hand extends Pick<CpEditingSession, 'tool' | 'measure' | 'input'> {
   readonly editor: FakeCpEditor;
+  /** What `screen` drew. */
+  readonly container: HTMLElement;
   readonly session: CpEditingSession;
   readonly pick: (operation: OristudioCpOperationId) => Promise<void>;
   readonly letGo: () => void;
@@ -66,10 +68,12 @@ export interface Hand extends Pick<CpEditingSession, 'tool' | 'measure' | 'input
 
 export function toolInHand(
   state: Partial<CpEditorState> = {},
-  surroundings: Partial<CpCanvasSurroundings> = {}
+  surroundings: Partial<CpCanvasSurroundings> = {},
+  screen: (session: CpEditingSession) => ReactNode = () => null
 ): Hand {
   const editor = fakeCpEditor({ document: patternOpen(), ...state });
-  const root = createRoot(document.createElement('div'));
+  const container = document.createElement('div');
+  const root = createRoot(container);
   const given: CpCanvasSurroundings = {
     releaseCanvasObjects: () => undefined,
     commitWebSide: () => undefined,
@@ -93,7 +97,7 @@ export function toolInHand(
     useEffect(() => {
       held = session;
     });
-    return null;
+    return screen(session);
   }
   act(() =>
     root.render(
@@ -104,6 +108,7 @@ export function toolInHand(
   );
   return {
     editor,
+    container,
     get session() {
       return held;
     },

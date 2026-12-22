@@ -5,6 +5,8 @@ import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
 import { cpTransformPreviewStore } from './cpTransformPreviewStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { CP_ACTIVE_TOOL_MODES, type ActiveToolMode } from './tools/pointerRelease';
+import type { Hand } from './editing/canvasInput.testSupport';
+import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
 import type { ToolCommit } from './tools/types';
 import type { PointGeometry, StrokeGeometry } from './renderer/types';
 import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
@@ -88,6 +90,7 @@ vi.mock('./held/heldFacePick', () => ({
 }));
 
 const { CreasePatternWebglCanvas } = await import('./CreasePatternWebglCanvas');
+const { patternOpen, preview, toolInHand } = await import('./editing/canvasInput.testSupport');
 
 /** Viewport the canvas measures itself as; jsdom reports every rect as zero. */
 const VIEWPORT = { left: 0, top: 0, width: 400, height: 400 };
@@ -1528,6 +1531,74 @@ describe('Escape on the canvas', () => {
     );
     escape();
     expect(changes).toEqual([[]]);
+  });
+
+  describe('and another file opened over the pattern', () => {
+    /** On the grid, and clear of the pattern's two creases. */
+    const FROM: Point = [50, 50];
+    const TO: Point = [150, 50];
+    const TOOLS = {
+      DrawCreaseFree: [FROM, TO],
+      DrawCreaseAngleRestricted5: [FROM, TO],
+      FishBoneDraw: [FROM, TO],
+      SymmetricDraw: [FROM, [150, 150], TO],
+      PerpendicularDraw: [FROM, [150, 0]],
+      LengthenCrease: [[50, 0], FROM],
+      DisplayLengthBetweenPoints1: [FROM, TO],
+    } satisfies Partial<Record<OristudioCpOperationId, readonly Point[]>>;
+
+    let edit: Hand | null = null;
+    afterEach(() => {
+      edit?.letGo();
+      edit = null;
+    });
+
+    const done = ({ editor, measure }: Hand) =>
+      vi.mocked(editor.runCommand).mock.calls.length + measure.window.measurements.length;
+    async function begin(operation: OristudioCpOperationId, first: Point) {
+      edit = toolInHand({}, {}, (session) => (
+        <CreasePatternWebglCanvas
+          {...props()}
+          lineSegments={patternOpen().document.crease_pattern.line_segments}
+          {...session.input.canvas}
+        />
+      ));
+      vi.mocked(edit.editor.previewCommand).mockResolvedValue(preview({ measurement: 1 }));
+      await edit.pick(operation);
+      const hand = new CanvasHand(edit.container.querySelector('canvas')!);
+      await act(async () => hand.click(first));
+      return { edit, hand };
+    }
+
+    it.each(Object.entries(TOOLS))('nothing half placed stays of %s', async (name, points) => {
+      const operation = name as OristudioCpOperationId;
+      const [first, ...rest] = points as readonly Point[];
+      const { edit, hand } = await begin(operation, first);
+      const step = () => edit.tool.toolState.stepIndex;
+      expect([step(), edit.tool.inputPending]).toEqual([1, true]);
+
+      act(() => edit.editor.setState({ document: patternOpen(2) }));
+      expect(edit.tool.toolState.activeOperationId).toBe(operation);
+      expect([step(), edit.tool.inputPending]).toEqual([0, false]);
+      expect(edit.session.cancelOnCanvas()).toBe(false);
+
+      for (const point of rest) await act(async () => hand.click(point));
+      expect(done(edit)).toBe(0);
+    });
+
+    it.each(Object.entries(TOOLS))('(%s takes no more than this)', async (name, points) => {
+      const [first, ...rest] = points as readonly Point[];
+      const { edit, hand } = await begin(name as OristudioCpOperationId, first);
+      for (const point of rest) await act(async () => hand.click(point));
+      expect(done(edit)).toBe(1);
+    });
+
+    it('it stays while the pattern is only edited', async () => {
+      const { edit, hand } = await begin('DrawCreaseFree', FROM);
+      act(() => edit.editor.setState({ document: { ...patternOpen() } }));
+      await act(async () => hand.click(TO));
+      expect(done(edit)).toBe(1);
+    });
   });
 
   describe('asked for by a screen of its own', () => {
