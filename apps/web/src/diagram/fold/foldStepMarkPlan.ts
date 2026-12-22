@@ -94,6 +94,7 @@ import {
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
 import {
+  between,
   entirelyPrecreased,
   HAIRLINE,
   stretchesBetween,
@@ -151,9 +152,6 @@ const unit = (v: Point): Point | null => {
   return length > EPSILON ? { x: v.x / length, y: v.y / length } : null;
 };
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
-/** The point `t` of the way from `a` to `b`: each end exactly, at 0 and 1. */
-const between = (a: Point, b: Point, t: number): Point =>
-  t === 1 ? b : { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 /** A stretch of a segment, as a segment. */
 const cutOf = ({ from, to }: Ends, [start, end]: Stretch): Ends => ({
   from: between(from, to, start),
@@ -176,6 +174,10 @@ const DRAWN_BY_FOLDED_CREASES: ReadonlyMap<FoldOp['kind'], TurnedCreases> = new 
   ['crimp', 'left-out'],
 ]);
 
+/** Whether a step is a collapse: a crease pattern folded all at once, imported or by the Collapse tool. */
+export const isCollapse = (op: FoldOp | null | undefined): boolean =>
+  op?.kind === 'cp-jump' || op?.kind === 'collapse';
+
 /**
  * What a step's marks are drawn from: the engine's picture of it placed by
  * its references ({@link foldStepAction}), or for a collapse, which the engine
@@ -187,9 +189,7 @@ export function foldStepMarkAction(
   context: FoldStepMarkContext
 ): FoldStepAction | null {
   if (action) return foldStepAction(action, context);
-  if ((context.op?.kind === 'cp-jump' || context.op?.kind === 'collapse') && context.child) {
-    return collapseAction(context.parent, context.child);
-  }
+  if (isCollapse(context.op) && context.child) return collapseAction(context.parent, context.child);
   return null;
 }
 

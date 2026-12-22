@@ -23,6 +23,7 @@ import type { Point } from '../../lib/geometry';
 import { arrowApex } from '../annotate/annotationModel';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
+import { collapseCreases } from './foldCreaseCoverage';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
 import { foldStepAction, foldStepMarkAction, stepFoldedCreases } from './foldStepMarkPlan';
 import { foldStepPicture } from './foldStepPicture';
@@ -993,5 +994,15 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(spans).toHaveLength(1);
     expect(lies(spans[0]!, middle, { x: 1, y: 0 })).toBe(true);
     expect(spans.some((span) => lies(span, corner, middle) || lies(span, middle, far))).toBe(false);
+    // Its crease pattern says the same on the sheet, where the triangle's fold is one through each layer.
+    const { step, sheet: outline } = collapse.summary;
+    const dates = { step, since: step - 1 };
+    const { items } = creasePatternPaperScene(
+      { creases: collapseCreases(collapse.parent, collapse.child, dates) },
+      { display: FOLD_PANE_DISPLAY_DEFAULT, sheet: outline, ...dates }
+    );
+    const roles = items.flatMap((item) => (item.kind === 'line' ? [item.role] : []));
+    expect(roles.filter((role) => role.startsWith('diagram-'))).toHaveLength(2);
+    expect(roles.filter((role) => role === 'mountain' || role === 'valley')).toHaveLength(2);
   });
 });

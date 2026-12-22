@@ -41,10 +41,17 @@ the union of all of them. Both views use it:
   the face the viewer sees. The other steps drawn by this reader (rabbit ear,
   petal, squash, swivel, crimp) get the same reading.
 - **Crease pattern.** `collapseCreases` dates a collapse's creases by the same
-  comparison: what it folds is the step's, the rest is as the state before had
-  it. A crease that is new for part of its length is split there. Where either
-  state is 3D, a fold is the same one only at the same angle, which the 3D
-  picture of the state already carries for every edge.
+  comparison: only what it folds is the step's, and a fold the state before had
+  is of that state. One that is new for part of its length is cut there. Where
+  either state is 3D, a fold is the same one only at the same angle, which the
+  state's 3D picture already carries for every edge. Angles come back rounded:
+  in the local files the same fold's differ by under 1e-9°, and different ones
+  by 5° or more, so within 0.1° is the same.
+
+  A crease lying flat is never the instruction. In an import it is a line of the
+  pattern, not a fold to make; after the Collapse tool it is one the step opens,
+  which the folded view has never drawn a line on either. The flat lines that
+  tool adds are crease marks, which the engine dates, so they stay the step's.
 
 **How close is the same crease.** An imported pattern can draw a crease a
 little away from where the steps before folded it. Over 58,807 unchanged folds
@@ -67,7 +74,8 @@ pages therefore still show an import's whole pattern as its step's.
 - `apps/web/src/diagram/fold/foldStepMarkPlan.ts`: the folded view's reader.
 - `apps/web/src/diagram/fold/foldStepCapture.ts`, `foldStepPicture.ts`: the
   crease-pattern view.
-- Tests beside each, and over the real engine in `foldStepMarks.wasm.test.ts`.
+- Tests beside each, and over the real engine in `foldStepMarks.wasm.test.ts`
+  and `foldStep3d.wasm.test.ts`.
 
 ## Checklist
 
@@ -75,8 +83,8 @@ pages therefore still show an import's whole pattern as its step's.
 - [x] Baseline: audit every collapse in the local Fold files
 - [x] Folded view: the comparison by stretches
 - [x] Folded view: placement and letters, piece by piece
-- [ ] Crease-pattern view, flat and 3D
-- [ ] Unit tests, and tests over the real engine
+- [x] Crease-pattern view, flat and 3D
+- [x] Unit tests, and tests over the real engine
 - [x] Audit again, and compare the other steps drawn by this reader
 - [ ] Browser check, before and after
 - [ ] Lint, typecheck, tests, diagram corpus; draft PR
