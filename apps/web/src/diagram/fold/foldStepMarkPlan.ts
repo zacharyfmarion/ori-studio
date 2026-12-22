@@ -43,7 +43,8 @@
  *   and pressed only at the mark.
  * - **A collapse** — a crease pattern imported folded — has no picture of
  *   the engine's: it draws every crease it folds the same way, each mountain
- *   and valley in its own line, and no arrow ({@link collapseAction}).
+ *   and valley in its own line, and no arrow ({@link collapseAction}). The
+ *   pattern holds the folds the paper had already, too: those take no line.
  * - **An open or a closed sink** draws its push and tones the paper it
  *   pushes in, as Kato's and Kamiya's diagrams do (`sunkArea`), and nothing
  *   else (owner, 2026-12-16): the tone's edge is where it sinks, so no line,
@@ -80,8 +81,10 @@ import type { FoldOp, FoldRef, SheetPoint } from '../../fold/document/foldSequen
 import type {
   FoldActionGeometry,
   FoldGrip,
+  FoldLetter,
   FoldLineSpan,
   FoldScene,
+  FoldSceneCrease,
 } from '../../fold/engine/foldEngineWire';
 import {
   foldStateFrame,
@@ -90,7 +93,15 @@ import {
   type FoldStateFrame,
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
-import { entirelyPrecreased } from './foldCreaseCoverage';
+import {
+  between,
+  entirelyPrecreased,
+  HAIRLINE,
+  stretchesBetween,
+  uncoveredStretches,
+  type Ends,
+  type Stretch,
+} from './foldCreaseCoverage';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
 
 /** A point a step's picture circles, and how many layers lie over it as the viewer sees them. */
@@ -141,6 +152,11 @@ const unit = (v: Point): Point | null => {
   return length > EPSILON ? { x: v.x / length, y: v.y / length } : null;
 };
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+/** A stretch of a segment, as a segment. */
+const cutOf = ({ from, to }: Ends, [start, end]: Stretch): Ends => ({
+  from: between(from, to, start),
+  to: between(from, to, end),
+});
 const along = (from: Point, direction: Point, by: number): Point => ({
   x: from.x + direction.x * by,
   y: from.y + direction.y * by,
@@ -158,6 +174,10 @@ const DRAWN_BY_FOLDED_CREASES: ReadonlyMap<FoldOp['kind'], TurnedCreases> = new 
   ['crimp', 'left-out'],
 ]);
 
+/** Whether a step is a collapse: a crease pattern folded all at once, imported or by the Collapse tool. */
+export const isCollapse = (op: FoldOp | null | undefined): boolean =>
+  op?.kind === 'cp-jump' || op?.kind === 'collapse';
+
 /**
  * What a step's marks are drawn from: the engine's picture of it placed by
  * its references ({@link foldStepAction}), or for a collapse, which the engine
@@ -169,16 +189,15 @@ export function foldStepMarkAction(
   context: FoldStepMarkContext
 ): FoldStepAction | null {
   if (action) return foldStepAction(action, context);
-  if ((context.op?.kind === 'cp-jump' || context.op?.kind === 'collapse') && context.child) {
-    return collapseAction(context.parent, context.child);
-  }
+  if (isCollapse(context.op) && context.child) return collapseAction(context.parent, context.child);
   return null;
 }
 
 /**
- * A collapse's picture: every crease the imported pattern folds, as the state
- * it folds from shows it ({@link stepFoldedCreases}) — the mountain and valley
- * folds the reader collapses the paper along, existing precreases among them.
+ * A collapse's picture: every crease it folds, as the state it folds from
+ * shows it ({@link stepFoldedCreases}) — the mountain and valley folds the
+ * reader collapses the paper along, existing precreases among them, and not
+ * those of its pattern the paper is folded along already.
  * No line of its own and no arrow; null when it folds nothing new.
  */
 export function collapseAction(parent: FoldScene, child: FoldScene): FoldStepAction | null {
@@ -675,6 +694,13 @@ function landedCover(child: FoldScene, sheet: SheetPoint, image: Point): number 
  */
 export type TurnedCreases = 'drawn' | 'left-out';
 
+/** A crease's letter on the paper's other side. */
+const OTHER_LETTER: Record<FoldLetter, FoldLetter> = { valley: 'mountain', mountain: 'valley' };
+
+/** A crease folded in its state, by its letter. */
+const isFolded = (crease: FoldSceneCrease): crease is FoldSceneCrease & { letter: FoldLetter } =>
+  crease.kind === 'fold' && crease.letter !== null;
+
 /**
  * Every crease a step folds, as the state it folds from shows it: each crease
  * folded in the state it lands that was not folded — flat, or not there — in
@@ -683,7 +709,11 @@ export type TurnedCreases = 'drawn' | 'left-out';
  * the viewer sees it: a stretch a layer covers is not drawn. Read off the
  * two states' scenes, so a fold along creases precreased before — a rabbit
  * ear's bisectors, often — is drawn whole, not only along the crease it
- * made. A crease folded before the other way is `turned`'s.
+ * made. Read by the stretch, not the crease: the two states can cut one
+ * fold into different pieces, as where a precrease that met it is dropped; a
+ * crease can be new for part of its length; and one that crosses folds of
+ * the state before lies there in as many places. One folded before the other
+ * way is `turned`'s.
  */
 export function stepFoldedCreases(
   parent: FoldScene,
@@ -691,33 +721,24 @@ export function stepFoldedCreases(
   turned: TurnedCreases = 'drawn'
 ): FoldLineSpan[] {
   const state = boxedState(parent);
-  const folded = parent.creases.filter(
-    (crease) => crease.kind === 'fold' && crease.letter !== null
-  );
+  const folded = parent.creases.filter(isFolded);
   const spans: FoldLineSpan[] = [];
   for (const crease of child.creases) {
-    if (crease.kind !== 'fold' || crease.letter === null) continue;
-    const [from, to] = [crease.from, crease.to];
-    const before = folded.filter((each) => covers(each.from, each.to, from, to));
+    if (!isFolded(crease)) continue;
     // Folded before, the same way: not this step's.
-    if (before.some((each) => each.letter === crease.letter)) continue;
-    if (turned === 'left-out' && before.length > 0) continue;
-    const middle: SheetPoint = [(from.x + to.x) / 2, (from.y + to.y) / 2];
-    const face = boxedFaceOf(state, middle);
-    const transform = face < 0 ? undefined : parent.face_transforms[face];
-    if (!transform) continue;
-    const seen = parent.faces[face]!.front_up
-      ? crease.letter
-      : crease.letter === 'valley'
-        ? 'mountain'
-        : 'valley';
-    const [a, b] = [applyIsometry(transform, from), applyIsometry(transform, to)];
-    const at = (t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-    for (const [t0, t1, shown] of seenStretches(state, from, to, a, b)) {
-      if (shown) spans.push({ from: at(t0), to: at(t1), direction: seen, hidden: false });
+    const before = folded.filter(({ letter }) => letter === crease.letter || turned === 'left-out');
+    for (const stretch of uncoveredStretches(crease, before, HAIRLINE)) {
+      const fresh = cutOf(crease, stretch);
+      for (const piece of stretchesBetween(fresh, folded, HAIRLINE)) {
+        for (const { frontUp, ...seen } of seenStretches(state, cutOf(fresh, piece))) {
+          const direction = frontUp ? crease.letter : OTHER_LETTER[crease.letter];
+          spans.push({ ...seen, direction, hidden: false });
+        }
+      }
     }
   }
-  return joinedSpans(spans);
+  // A speck is no line: what is left of a crease that ends just past a fold of the state before.
+  return joinedSpans(spans).filter(({ from, to }) => distance(from, to) > HAIRLINE);
 }
 
 /** A box: its least x and y, its greatest. */
@@ -754,7 +775,7 @@ interface BoxedState {
   scene: FoldScene;
   frame: FoldStateFrame;
   faces: Box[];
-  stacks: Box[];
+  stacks: { box: Box; edges: Ends[] }[];
 }
 
 function boxedState(scene: FoldScene): BoxedState {
@@ -763,7 +784,10 @@ function boxedState(scene: FoldScene): BoxedState {
     scene,
     frame,
     faces: frame.faces.map((face) => boxOf(face.sheet)),
-    stacks: scene.subfaces.map(({ polygon }) => boxOf(polygon.map(({ x, y }) => [x, y] as const))),
+    stacks: scene.subfaces.map(({ polygon }) => ({
+      box: boxOf(polygon.map(({ x, y }) => [x, y] as const)),
+      edges: polygon.map((from, index) => ({ from, to: polygon[(index + 1) % polygon.length]! })),
+    })),
   };
 }
 
@@ -787,79 +811,76 @@ function covers(a: Point, b: Point, c: Point, d: Point): boolean {
   return on(c) && on(d);
 }
 
+/** A stretch of a crease the viewer sees, where the state puts it, and which side of its paper they see it on. */
+interface SeenStretch extends Ends {
+  frontUp: boolean;
+}
+
 /**
- * The stretches of the sheet segment from–to, drawn a–b in a state, the
- * viewer sees and does not, in order along it, as `[t0, t1, shown]`: split
- * where it crosses the edge of a stack of layers, each shown where its paper
- * is on top beside the stretch's middle, on either side of it — a crease
- * lies where two faces meet, or across a flat crease's two. So a crease a
- * layer covers only part of — a swivel's on the layer behind, past where
- * the layer in front ends — is behind only there.
+ * What the viewer sees of `segment`, a segment of the sheet no fold of the
+ * state crosses, in order along it: split where it crosses the edge of a
+ * stack of layers, each stretch seen where its paper is on top beside the
+ * stretch's middle, on either side of it — a crease lies where two faces
+ * meet, or across a flat crease's two. So a crease a layer covers only part
+ * of — a swivel's on the layer behind, past where the layer in front ends —
+ * is behind only there, and one along the paper's folded edge is seen on the
+ * layer in front.
  */
-function seenStretches(
-  state: BoxedState,
-  from: Point,
-  to: Point,
-  a: Point,
-  b: Point
-): [number, number, boolean][] {
+function seenStretches(state: BoxedState, segment: Ends): SeenStretch[] {
   const { scene } = state;
-  const length = distance(from, to);
+  const length = distance(segment.from, segment.to);
   if (!(length > EPSILON)) return [];
-  const ab = { x: b.x - a.x, y: b.y - a.y };
+  const middle = between(segment.from, segment.to, 0.5);
+  const holding = boxedFaceOf(state, [middle.x, middle.y]);
+  const transform = holding < 0 ? undefined : scene.face_transforms[holding];
+  if (!transform) return [];
+  const placed: Ends = {
+    from: applyIsometry(transform, segment.from),
+    to: applyIsometry(transform, segment.to),
+  };
   const span = boxOf([
-    [a.x, a.y],
-    [b.x, b.y],
+    [placed.from.x, placed.from.y],
+    [placed.to.x, placed.to.y],
   ]);
-  const meets = (box: Box) =>
-    box[0] <= span[2] && span[0] <= box[2] && box[1] <= span[3] && span[1] <= box[3];
-  // Where a–b crosses an edge of a stack, along it.
-  const cuts = [0, 1];
-  for (const [stack, { polygon }] of scene.subfaces.entries()) {
-    if (!meets(state.stacks[stack]!)) continue;
-    for (const [index, p] of polygon.entries()) {
-      const q = polygon[(index + 1) % polygon.length]!;
-      const pq = { x: q.x - p.x, y: q.y - p.y };
-      const denominator = ab.x * pq.y - ab.y * pq.x;
-      if (Math.abs(denominator) < 1e-12) continue;
-      const ap = { x: p.x - a.x, y: p.y - a.y };
-      const t = (ap.x * pq.y - ap.y * pq.x) / denominator;
-      const u = (ap.x * ab.y - ap.y * ab.x) / denominator;
-      if (t > 0 && t < 1 && u > -1e-9 && u < 1 + 1e-9) cuts.push(t);
-    }
-  }
-  cuts.sort((x, y) => x - y);
-  const normal = { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
+  const edges = state.stacks
+    .filter(
+      ({ box }) => box[0] <= span[2] && span[0] <= box[2] && box[1] <= span[3] && span[1] <= box[3]
+    )
+    .flatMap((stack) => stack.edges);
+  const normal = {
+    x: -(segment.to.y - segment.from.y) / length,
+    y: (segment.to.x - segment.from.x) / length,
+  };
   const step = Math.min(1e-4, length / 8);
-  const shownBeside = (t: number) => {
-    const middle = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
-    return [1, -1].some((side) => {
-      const sheet: SheetPoint = [
-        middle.x + normal.x * side * step,
-        middle.y + normal.y * side * step,
-      ];
+  /** Whether the paper on top beside the point `t` along it has its front up; null where that is another layer. */
+  const seenAt = (t: number): boolean | null => {
+    const on = between(segment.from, segment.to, t);
+    for (const side of [step, -step]) {
+      const sheet: SheetPoint = [on.x + normal.x * side, on.y + normal.y * side];
       const face = boxedFaceOf(state, sheet);
-      const transform = face < 0 ? undefined : scene.face_transforms[face];
-      if (!transform) return false;
-      const at = applyIsometry(transform, { x: sheet[0], y: sheet[1] });
+      const own = face < 0 ? undefined : scene.face_transforms[face];
+      if (!own) continue;
+      const at = applyIsometry(own, { x: sheet[0], y: sheet[1] });
       const cell = scene.subfaces.find(
         (each, index) =>
-          inBox(state.stacks[index]!, at.x, at.y) && insideConvex(each.polygon, at, 1e-12)
+          inBox(state.stacks[index]!.box, at.x, at.y) && insideConvex(each.polygon, at, 1e-12)
       );
-      return cell?.faces_top_to_bottom[0] === face;
-    });
+      if (cell?.faces_top_to_bottom[0] === face) return scene.faces[face]!.front_up;
+    }
+    return null;
   };
-  const stretches: [number, number, boolean][] = [];
-  for (const [index, t0] of cuts.entries()) {
-    const t1 = cuts[index + 1];
+  const stretches: { start: number; end: number; frontUp: boolean | null }[] = [];
+  for (const [start, end] of stretchesBetween(placed, edges)) {
     // A stretch shorter than a feature is where two cuts are one.
-    if (t1 === undefined || (t1 - t0) * length < 1e-6) continue;
-    const shown = shownBeside((t0 + t1) / 2);
+    if ((end - start) * length < 1e-6) continue;
+    const frontUp = seenAt((start + end) / 2);
     const last = stretches.at(-1);
-    if (last && last[2] === shown) last[1] = t1;
-    else stretches.push([last ? last[1] : t0, t1, shown]);
+    if (last && last.frontUp === frontUp) last.end = end;
+    else stretches.push({ start: last ? last.end : start, end, frontUp });
   }
-  return stretches;
+  return stretches.flatMap(({ start, end, frontUp }) =>
+    frontUp === null ? [] : [{ ...cutOf(placed, [start, end]), frontUp }]
+  );
 }
 
 /**
