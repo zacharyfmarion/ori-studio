@@ -2772,10 +2772,10 @@ measurements for the build.
 - [ ] 2.3 The door, the frame and a view
 - [ ] 2.4 Checks and the gate
 - [ ] 2.5 Start, import and close
-- [ ] 2.6 Owned steps told apart
-- [ ] 2.7 Landing a drawn pattern
+- [x] 2.6 Owned steps told apart
+- [x] 2.7 Landing a drawn pattern
 - [ ] 2.8 Draw pattern… (the first try)
-- [ ] 3.1 Edit on the shared edits
+- [x] 3.1 Edit on the shared edits
 - [ ] 3.2 Dead code, then pure code
 - [ ] 3.3 The armed tool
 - [ ] 3.4 Input on the canvas
