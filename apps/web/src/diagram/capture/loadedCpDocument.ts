@@ -81,5 +81,12 @@ export async function loadCpDocument(
   kernel: CpClient,
   document: OristudioCpDocumentSnapshot
 ): Promise<LoadedCpDocument> {
-  return bindCpDocument(kernel, await kernel.loadDocument(document));
+  const handle = await kernel.loadDocument(document);
+  try {
+    return await bindCpDocument(kernel, handle);
+  } catch (error) {
+    // The caller never had the handle; what went wrong is what to say, even if the engine is gone.
+    await Promise.resolve(kernel.freeDocument(handle)).catch(() => undefined);
+    throw error;
+  }
 }

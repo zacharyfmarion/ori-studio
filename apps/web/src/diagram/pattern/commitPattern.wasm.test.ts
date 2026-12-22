@@ -517,6 +517,18 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
     expect(diagram()).toBe(before);
   });
 
+  it('frees the pattern it loaded when its sheets can’t be read', async () => {
+    given(cpStep('step-a'));
+    const draft = await draw(VALLEY());
+    const loaded = vi.spyOn(kernel, 'loadDocument');
+    const freed = vi.spyOn(kernel, 'freeDocument');
+    vi.spyOn(kernel, 'sheetIndex').mockRejectedValueOnce(new Error('No index'));
+    expect(await commitPattern(draft, live, diagramPatternTarget(state()))).toMatchObject({
+      status: 'failed',
+    });
+    expect(freed.mock.calls).toEqual([[await loaded.mock.results[0]!.value]]);
+  });
+
   it('leaves the layer order of the pattern it replaces behind, and says so', async () => {
     given(empty('step-e'));
     await land(VALLEY(), { kind: 'fill', stepId: 'step-e' });
