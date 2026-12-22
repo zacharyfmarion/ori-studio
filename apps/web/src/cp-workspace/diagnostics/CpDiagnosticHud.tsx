@@ -2,7 +2,8 @@
  * The diagnostic HUD: a collapsed headline over the canvas, expanding to the
  * list of issues behind it.
  *
- * Takes no props. Its store bindings are in {@link useCpDiagnosticList}, its
+ * Needs no props: a screen that opens the list itself passes some
+ * ({@link CpDiagnosticHudProps}). Its store bindings are in {@link useCpDiagnosticList}, its
  * headline rule is in `hudStatus.ts`, and where it sits relative to the tool
  * hint's status readout is in `hudPlacement.ts`; what is here is the surface
  * itself — the expand toggle and the windowed list.
@@ -28,12 +29,14 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
+  type Ref,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { TFunction } from 'i18next';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { OristudioCpDiagnosticEntry } from '../../engine/oristudioCpTypes';
+import { useEventCallback } from '../../hooks/useEventCallback';
 import { cpDiagnosticEntryMessage } from './foldabilityMessages';
 import { CpDiagnosticGlyph } from './CpDiagnosticGlyph';
 import { useCpDiagnosticList } from './useCpDiagnosticList';
@@ -103,10 +106,31 @@ const CpDiagnosticHudRow = memo(function CpDiagnosticHudRow({
   );
 });
 
-export function CpDiagnosticHud() {
+export interface CpDiagnosticHudProps {
+  /** Whether the list is open, for a screen that opens it itself. The HUD keeps its own by default. */
+  expanded?: boolean;
+  /** With {@link expanded}: a press on the headline, and false as the last issue goes. */
+  onExpandedChange?: (expanded: boolean) => void;
+  /** The headline's id, for a dialog the errors describe (`aria-describedby`). */
+  headlineId?: string;
+  /** The headline, for a screen that puts focus there. */
+  headlineRef?: Ref<HTMLButtonElement>;
+}
+
+export function CpDiagnosticHud({
+  expanded: expandedProp,
+  onExpandedChange,
+  headlineId,
+  headlineRef,
+}: CpDiagnosticHudProps = {}) {
   const { t } = useTranslation();
   const { entries, status, hiddenCount, activeId, selectDiagnostic } = useCpDiagnosticList();
-  const [expanded, setExpanded] = useState(false);
+  const [ownExpanded, setOwnExpanded] = useState(false);
+  const expanded = expandedProp ?? ownExpanded;
+  const setExpanded = useEventCallback((next: boolean) => {
+    if (expandedProp === undefined) setOwnExpanded(next);
+    if (next !== expanded) onExpandedChange?.(next);
+  });
   const listRef = useRef<HTMLDivElement | null>(null);
   // State rather than a ref: the lane is measured from this element, so the hook
   // has to be told when it arrives. The HUD unmounts whenever there is nothing to
@@ -118,7 +142,7 @@ export function CpDiagnosticHud() {
   // back already open the next time an issue appears.
   useEffect(() => {
     if (!status) setExpanded(false);
-  }, [status]);
+  }, [status, setExpanded]);
 
   // One handler for the whole list rather than a closure per row, which would
   // give every mounted row a new prop each render and defeat its memo.
@@ -194,11 +218,13 @@ export function CpDiagnosticHud() {
       aria-live="polite"
     >
       <button
+        ref={headlineRef}
+        id={headlineId}
         type="button"
         className={styles.summary}
         data-hud-part="summary"
         aria-expanded={expanded}
-        onClick={() => setExpanded((open) => !open)}
+        onClick={() => setExpanded(!expanded)}
       >
         <span className={styles.copy} data-hud-part="copy">
           <span>{shown.label}</span>
