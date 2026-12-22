@@ -11,6 +11,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { IconButton } from './IconButton';
+import styles from './ViewSheet.module.css';
 
 export function ViewSheet({
   sheetId,
@@ -42,7 +43,7 @@ export function ViewSheet({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="view-drawer"
+      className={styles.backdrop}
       /*
         `click`, not `pointerdown`.
 
@@ -67,17 +68,17 @@ export function ViewSheet({
         ref={sheetRef}
         role="document"
         tabIndex={-1}
-        className="view-drawer__sheet"
+        className={styles.sheet}
         /* Clicks inside the sheet are not a dismissal. */
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="view-drawer__header">
-          {tabs ?? <span className="view-drawer__title">{title}</span>}
+        <header className={styles.header}>
+          {tabs ?? <span className={styles.title}>{title}</span>}
           <IconButton size="sm" aria-label={closeLabel} onClick={close}>
             <X size={15} />
           </IconButton>
         </header>
-        <div className="view-drawer__body">{children}</div>
+        <div className={styles.body}>{children}</div>
       </div>
     </div>
   );

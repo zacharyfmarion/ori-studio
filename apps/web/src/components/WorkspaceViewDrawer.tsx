@@ -95,6 +95,7 @@ export function WorkspaceViewDrawer() {
       sheetId={drawerId}
       onOpen={() => openDrawer()}
       triggerRef={triggerRef}
+      inToolbar={!!seat}
     />
   );
 

@@ -43,6 +43,7 @@ import { requestSidePane } from '../store/sidePaneRequests';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { WorkspaceViewDrawer } from './WorkspaceViewDrawer';
 import { topmostModalDialog } from '../keyboard/shortcutDispatcher';
+import { queryByRole } from '../test/roleQueries';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -84,7 +85,10 @@ function render() {
   act(() => root?.render(<WorkspaceViewDrawer />));
 }
 
-const trigger = () => container?.querySelector<HTMLButtonElement>('.view-drawer__trigger');
+/** The pill that opens the sheet, where it is under `at`. */
+const pillIn = (at: ParentNode | null | undefined) =>
+  at ? queryByRole(at, 'button', /^(View|Settings)$/) : null;
+const trigger = () => pillIn(container);
 /**
  * A pane that seats the pill itself (Simulate, References) offers a slot for
  * it; the pill lives there, not in the lane this component renders. Appended
@@ -97,7 +101,7 @@ function seatSlot(): HTMLDivElement {
   act(() => useLayoutStore.setState({ viewDrawerSlot: slot }));
   return slot;
 }
-const seated = () => document.querySelector<HTMLButtonElement>('.test-slot .view-drawer__trigger');
+const seated = () => pillIn(document.querySelector('.test-slot'));
 /**
  * `document`, not `container`. The sheet is portaled out of the pill lane it
  * renders inside, which is `pointer-events: none` and a stacking context — see
@@ -105,10 +109,12 @@ const seated = () => document.querySelector<HTMLButtonElement>('.test-slot .view
  * registered, as here, `document.body`.
  */
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
-const sheet = () => document.querySelector<HTMLElement>('.view-drawer__sheet');
+const sheet = () => document.querySelector<HTMLElement>('[role="dialog"] > [role="document"]');
 const tab = (label: string) =>
   [
-    ...document.querySelectorAll<HTMLButtonElement>('.view-drawer__header [role="group"] button'),
+    ...document.querySelectorAll<HTMLButtonElement>(
+      '[role="document"] > header [role="group"] button'
+    ),
   ].find((option) => option.textContent === label);
 
 function press(element: Element | null | undefined) {
@@ -195,20 +201,20 @@ describe('the workspace View drawer', () => {
     // since there is nothing yet for the settings to be about.
     useLayoutStore.setState({ activeWorkspace: 'references' });
     render();
-    expect(container?.querySelector('.view-drawer__trigger')).toBeNull();
+    expect(trigger()).toBeNull();
 
     const slot = document.createElement('div');
     document.body.append(slot);
     act(() => useLayoutStore.setState({ viewDrawerSlot: slot }));
 
-    expect(container?.querySelector('.view-drawer__trigger')).toBeNull();
-    expect(slot.querySelector('.view-drawer__trigger')?.textContent).toBe('Settings');
+    expect(trigger()).toBeNull();
+    expect(pillIn(slot)?.textContent).toBe('Settings');
     // It is the same trigger: it opens the same sheet.
-    press(slot.querySelector('.view-drawer__trigger'));
+    press(pillIn(slot));
     expect(dialog()?.textContent).toContain('references view controls');
 
     act(() => useLayoutStore.setState({ viewDrawerSlot: null }));
-    expect(document.querySelector('.view-drawer__trigger')).toBeNull();
+    expect(pillIn(document)).toBeNull();
     slot.remove();
   });
 
@@ -220,7 +226,8 @@ describe('the workspace View drawer', () => {
     render();
 
     expect(trigger()?.textContent).toBe('View');
-    expect(stray.querySelector('.view-drawer__trigger')).toBeNull();
+    expect(trigger()?.hasAttribute('data-in-toolbar')).toBe(false);
+    expect(pillIn(stray)).toBeNull();
   });
 
   it('seats the Simulate pill in the toolbar slot its panel offers, as References does', () => {
@@ -229,14 +236,16 @@ describe('the workspace View drawer', () => {
     // simulation yet for the settings to be about.
     useLayoutStore.setState({ activeWorkspace: 'simulate' });
     render();
-    expect(document.querySelector('.view-drawer__trigger')).toBeNull();
+    expect(pillIn(document)).toBeNull();
 
     const slot = seatSlot();
     expect(trigger()).toBeNull();
-    expect(slot.querySelector('.view-drawer__trigger')?.textContent).toBe('Settings');
+    expect(pillIn(slot)?.textContent).toBe('Settings');
+    // Drawn as a button of the toolbar's row, which a pill in the lane is not.
+    expect(pillIn(slot)?.hasAttribute('data-in-toolbar')).toBe(true);
 
     act(() => useLayoutStore.setState({ viewDrawerSlot: null }));
-    expect(document.querySelector('.view-drawer__trigger')).toBeNull();
+    expect(pillIn(document)).toBeNull();
   });
 
   it('reports that the drawer was opened', () => {
@@ -483,7 +492,7 @@ describe('the workspace View drawer', () => {
     // opens on the column's lead with the paper a tab beside it.
     useLayoutStore.setState({ activeWorkspace: 'fold' });
     render();
-    expect(container?.querySelector('.view-drawer__trigger')).toBeNull();
+    expect(trigger()).toBeNull();
 
     seatSlot();
     expect(seated()?.textContent).toBe('Settings');

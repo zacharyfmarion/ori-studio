@@ -205,6 +205,12 @@ than a modifier class. Which corner it sits in is its `placement` prop
 (`bottom-left`, where `SimulatorViewport` has always put it), so Fold's pane
 can place its own cube without a rule against the cube's classes.
 
+Moved by `implementation-plans/crease-pattern-editor-modal.md`: `view-drawer`,
+into `ViewSheet.module.css` with the sheet lifted out of `WorkspaceViewDrawer`.
+Its pill (`ViewTriggerButton`) wears the lane's shared `canvas-pill`, in place
+of a class of its own beside it in that rule, and the look it has in a panel's
+toolbar is its `inToolbar` prop.
+
 Still shared:
 
 - **Panel frame**: `panel-shell`, `panel-toolbar`, `panel-body`,
