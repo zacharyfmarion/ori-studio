@@ -127,6 +127,24 @@ const noEditStoreImports = [
 ];
 
 /*
+ * The editor itself also knows no screen that shows it and no workspace that
+ * opens it.
+ */
+const noEditorHostImports = [
+  'error',
+  {
+    patterns: [
+      ...noEditStoreImports[1].patterns,
+      {
+        regex: '(^|/)(components|diagram)(/|$)',
+        message:
+          'cp-editor/ does not import components/ or diagram/: they show the editor and open it, through cp-editor/cpEditorGateway.',
+      },
+    ],
+  },
+];
+
+/*
  * Panels are composition sites, not where behavior accumulates.
  *
  * `max-lines` has no custom-message option, so if it is what sent you here: this
@@ -556,6 +574,12 @@ export default tseslint.config(
       '**/*.{test,testSupport}.{ts,tsx}',
     ],
     rules: { 'no-restricted-imports': noEditStoreImports },
+  },
+  {
+    files: ['src/cp-editor/**/*.{ts,tsx}'],
+    // A test may look at the store, to see that it was left alone.
+    ignores: ['**/*.{test,testSupport}.{ts,tsx}'],
+    rules: { 'no-restricted-imports': noEditorHostImports },
   },
   {
     // The storage layer itself is the single sanctioned localStorage caller.
