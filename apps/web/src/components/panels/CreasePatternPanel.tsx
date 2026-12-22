@@ -192,6 +192,7 @@ import {
 import {
   allowsDirectEntitySelection,
   cpCommandRequiresContextApply,
+  cpCommandRunsWhenPicked,
   creaseClickSelection,
   creaseTransformTool,
   isCreaseToggleMvClickTool,
@@ -1369,7 +1370,7 @@ export function CreasePatternPanel() {
         return;
       }
 
-      if (cpCommandRequiresContextApply(command)) {
+      if (!cpCommandRunsWhenPicked(command)) {
         return;
       }
 
