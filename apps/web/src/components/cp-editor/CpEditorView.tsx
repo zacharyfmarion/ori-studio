@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCpEditor } from '../../cp-editor/CpEditorContext';
+import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import type { PrivateCpEditor } from '../../cp-editor/privateCpEditor';
 import { cpPatternStrokes } from '../../cp-workspace/adapters/cpPatternStrokes';
 import { useCpAuxLineView } from '../../cp-workspace/auxLines/useCpAuxLineView';
@@ -40,6 +40,7 @@ export const CpEditorView = memo(function CpEditorView({
   showIn,
 }: Pick<PrivateCpEditor, 'showIn'>) {
   const { t } = useTranslation();
+  const editor = useCpEditorController();
   const pane = useRef<CpSurfaceControls>(null);
   const [zoomPercent, setZoomPercent] = useState(100);
   useEffect(
@@ -118,6 +119,8 @@ export const CpEditorView = memo(function CpEditorView({
         onPick={nothing}
         contentBounds={contentBounds}
         framingKey={String(loadId)}
+        initialCamera={editor.getState().camera}
+        onCameraChange={editor.setCamera}
         wheelGesture={wheelGesture}
         snapRadius={snapRadius}
         themeKey={themeKey}

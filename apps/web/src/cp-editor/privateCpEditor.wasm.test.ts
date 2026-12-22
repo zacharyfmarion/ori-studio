@@ -5,6 +5,7 @@ import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
 } from '../lib/creasePatternViewport';
+import { MAX_CP_HISTORY } from './cpCommandRules';
 import { wasmAvailable } from './inProcessCpKernel.testSupport';
 import {
   createPrivateCpEditor,
@@ -238,6 +239,44 @@ describe.skipIf(!wasmAvailable)("another pattern in this one's place", () => {
     expect(lines(editor)[4]!.b).toEqual({ x: 0, y: 0 });
     await editor.undo();
     expect(lines(editor)[4]).toMatchObject({ color: 'Blue2', b: { x: 200, y: 200 } });
+  });
+
+  it('gives back its origin and its view when it is undone, and again when it is redone', async () => {
+    const editor = await open();
+    const old = {
+      loadId: 1,
+      from: 'start',
+      camera: { centerX: 1, centerY: 2, zoom: 3, rotation: 0 },
+    };
+    const file = { loadId: 2, from: 'file', camera: { ...old.camera, zoom: 5 } };
+    editor.setCamera(old.camera);
+    await editor.putPattern(STRAY, 'Import');
+    expect(editor.getState()).toMatchObject({ ...file, camera: null });
+    editor.setCamera(file.camera);
+    await editor.setGridSize(16);
+
+    await editor.undo();
+    expect(editor.getState()).toMatchObject(file);
+    await editor.undo();
+    expect(editor.getState()).toMatchObject({ ...old, checkResult: null, examined: null });
+    await editor.redo();
+    expect(editor.getState()).toMatchObject(file);
+    await editor.undo();
+    expect(editor.getState()).toMatchObject(old);
+
+    // Not the undone one's number: that one is not this one.
+    await editor.putPattern(STRAY, 'Start', 'blank');
+    expect(editor.getState()).toMatchObject({ loadId: 3, from: 'blank', camera: null });
+  });
+
+  it('keeps its own origin once the step that put it there is too old to undo', async () => {
+    const editor = await open();
+    await editor.putPattern(STRAY, 'Import');
+    for (let count = 0; count < MAX_CP_HISTORY; count += 1) {
+      await editor.setGridSize(count % 2 === 0 ? 16 : 8);
+    }
+    while (await editor.undo());
+    expect(editor.getState()).toMatchObject({ past: [], loadId: 2, from: 'file' });
   });
 
   it('is no undo step in an empty editor, and is what changes are counted from', async () => {
