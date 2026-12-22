@@ -1805,6 +1805,18 @@ export function annotationMarks(
 }
 
 /**
+ * SVG shapes as markup, rendered inside an `<svg>` that is then left off.
+ * React takes a camel-cased tag (a tucked head's `clipPath`) for SVG's only
+ * inside one, and outside it warns that the tag is mis-cased; what it writes
+ * for the shapes is the same either way.
+ */
+function svgMarkup(shapes: ReactNode): string {
+  const open = '<svg>';
+  const close = '</svg>';
+  return renderToStaticMarkup(<svg>{shapes}</svg>).slice(open.length, -close.length);
+}
+
+/**
  * The drawing as a paper scene: its shades as one markup item under
  * everything, then its ovals and rectangles as one (Revision 3, R3-11d B),
  * its lines as lines, its marks and
@@ -1823,14 +1835,14 @@ export function annotationScene(drawing: AnnotationDrawing): PaperScene | null {
     face: 0,
     hidden: false,
   }));
-  const svg = renderToStaticMarkup(annotationMarks(drawing)).replaceAll(
+  const svg = svgMarkup(annotationMarks(drawing)).replaceAll(
     `font-family="${INLINE_LABEL_FONT}"`,
     `font-family="${uploadTextFamily('latin')}"`
   );
   const bounds = { minX: 0, minY: 0, maxX: drawing.width, maxY: drawing.height };
   // Most steps have no shades or areas, and a render of none is no markup.
-  const shades = drawing.shades.length > 0 ? renderToStaticMarkup(annotationShades(drawing)) : '';
-  const areas = drawing.areas.length > 0 ? renderToStaticMarkup(annotationAreas(drawing)) : '';
+  const shades = drawing.shades.length > 0 ? svgMarkup(annotationShades(drawing)) : '';
+  const areas = drawing.areas.length > 0 ? svgMarkup(annotationAreas(drawing)) : '';
   const items: PaperItem[] = [];
   if (shades !== '') items.push({ kind: 'markup', svg: shades, bounds, hidden: false });
   if (areas !== '') items.push({ kind: 'markup', svg: areas, bounds, hidden: false });
