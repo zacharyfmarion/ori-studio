@@ -160,9 +160,6 @@ function CreasePatternPanelBody() {
   const cpViewportRef = useRef<HTMLDivElement | null>(null);
   const zoomPercentRef = useRef(100);
   const [zoomPercent, setZoomPercent] = useState(100);
-  // Hand tool: a plain drag pans the canvas instead of running the active
-  // tool. Accel-drag pan stays available whether or not this is on.
-  const [panToolActive, setPanToolActive] = useState(false);
   const cpWheelGesture = useSettingsStore((state) => state.cpWheelGesture);
   const cpSnapRadius = useSettingsStore((state) => state.cpSnapRadius);
   // Mirrors the canvas camera's rotation so the toolbar can show the angle and
@@ -302,7 +299,6 @@ function CreasePatternPanelBody() {
   const setOristudioCpActiveFoldedFigure = useWorkspaceStore(
     (state) => state.setOristudioCpActiveFoldedFigure
   );
-  const clearOristudioCpSelection = useWorkspaceStore((state) => state.clearOristudioCpSelection);
   const stopOristudioCpFolds = useWorkspaceStore((state) => state.stopOristudioCpFolds);
   const shortcutOverrides = useShortcutStore((state) => state.overrides);
   const shortcutDefaultsSource = useShortcutStore((state) => state.defaultsSource);
@@ -453,7 +449,15 @@ function CreasePatternPanelBody() {
   );
 
   const commitWebSide = useWebSideToolCommit(vertexPins, webglOverlayView);
-  const { tool, measure, input } = useCpEditingSession({
+  const {
+    tool,
+    measure,
+    input,
+    panToolActive,
+    togglePanTool,
+    pickTool,
+    cancel: cancelEditing,
+  } = useCpEditingSession({
     memory: cpToolMemory,
     patternTool: nativeTool,
     pinnedVertices,
@@ -465,8 +469,6 @@ function CreasePatternPanelBody() {
     toolState: cpToolState,
     activeAction: activeCpAction,
     activeCommand: activeCpCommand,
-    pickTool,
-    putDown,
     options: cpToolOptions,
     setOptions: setCpToolOptions,
     lineColor: effectiveCpLineColor,
@@ -476,7 +478,7 @@ function CreasePatternPanelBody() {
     inputPending: cpInputPending,
   } = tool;
   const { dropLast: dropLastMeasurement } = measure;
-  const { step: stepProposal, accept: acceptProposal, turnDown: turnDownProposal } = input.proposal;
+  const { step: stepProposal, accept: acceptProposal } = input.proposal;
 
   useEffect(() => {
     if (!editableCp) {
@@ -665,9 +667,6 @@ function CreasePatternPanelBody() {
 
   const handleCpToolAction = useCallback(
     (action: OristudioCpActionDefinition, byName = false) => {
-      // The hand tool and a crease tool are mutually exclusive, so the rail
-      // and the toolbar never both read as active.
-      setPanToolActive(false);
       // Picking a crease/geometry tool deselects the active reference image, so
       // its handles don't linger over the canvas while another tool is active.
       // (Image-layer interactivity itself is left untouched.)
@@ -789,10 +788,8 @@ function CreasePatternPanelBody() {
   const setZoomLevel = useCallback((scale: number) => cpCamera()?.setZoomPercent(scale * 100), []);
 
   /**
-   * Escape, as a layered cancel: stop a running fold, else leave the hand tool,
-   * else drop the selection, else deactivate the tool. Matches Oriedita, and
-   * fixes "select-all, Escape, select-one ⇒ everything selected again" for
-   * Polygon/Lasso and friends.
+   * Escape: stop a running fold, else leave the text being edited, else what it
+   * takes back on any screen with these tools (`useCpEditingSession`).
    *
    * Reached through the shortcut runtime rather than a listener on this panel,
    * so it fires wherever focus happens to be — including the floating toolbars,
@@ -823,34 +820,8 @@ function CreasePatternPanelBody() {
       annotations.exitEditText('escape');
       return;
     }
-    if (panToolActive) {
-      setPanToolActive(false);
-      return;
-    }
-    // A fold-angle solve waiting for a choice is an in-progress gesture, and
-    // Escape discards it — leaving the three creases exactly as they were,
-    // because nothing has been applied yet.
-    if (turnDownProposal()) return;
-    // A selection takes priority as long as no gesture is in progress; a second
-    // Escape then cancels the tool.
-    if (editableSelectionSize > 0 && !cpInputPending) {
-      clearOristudioCpSelection();
-      return;
-    }
-    if (putDown()) return;
-    if (editableSelectionSize > 0) clearOristudioCpSelection();
-  }, [
-    turnDownProposal,
-    clearOristudioCpSelection,
-    stopOristudioCpFolds,
-    cpInputPending,
-    editableCp,
-    editableSelectionSize,
-    editingTextId,
-    annotations,
-    panToolActive,
-    putDown,
-  ]);
+    cancelEditing();
+  }, [stopOristudioCpFolds, editableCp, editingTextId, annotations, cancelEditing]);
 
   // No `default`: the switch is exhaustive over `ViewportShortcutId`, so a new
   // viewport verb fails to compile here until this surface says whether it
@@ -899,7 +870,7 @@ function CreasePatternPanelBody() {
           cpCamera()?.fit();
           return true;
         case 'viewport.pan':
-          setPanToolActive((active) => !active);
+          togglePanTool();
           return true;
         case 'viewport.rotateCcw':
           cpCamera()?.rotateBy(-VIEW_ROTATION_STEP_RADIANS);
@@ -925,6 +896,7 @@ function CreasePatternPanelBody() {
       deleteSelectedCanvasObject,
       dropLastMeasurement,
       cpContextMenu,
+      togglePanTool,
     ]
   );
 
@@ -1307,7 +1279,7 @@ function CreasePatternPanelBody() {
                 fitToView={() => cpCamera()?.fit()}
                 setZoomLevel={setZoomLevel}
                 panToolActive={panToolActive}
-                togglePanTool={() => setPanToolActive((active) => !active)}
+                togglePanTool={togglePanTool}
                 panShortcutLabel={shortcutLabelForAction('viewport.pan', shortcutResolution)}
                 viewRotation={viewRotation}
                 rotateView={(direction) =>
