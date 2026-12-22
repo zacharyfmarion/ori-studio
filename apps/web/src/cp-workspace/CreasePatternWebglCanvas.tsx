@@ -2820,7 +2820,8 @@ export function CreasePatternWebglCanvas({
         SELECTION_FALLBACK
       );
       if (kind === 'cancel') {
-        persistentToolRuntimeRef.current?.feed({ kind: 'cancel', point: { x: 0, y: 0 } });
+        // Let go of, not only emptied: Mirror Line's holds how many picks the first one led to.
+        persistentToolRuntimeRef.current = null;
         sequenceStepRef.current = 0;
         dynamicStepKindsRef.current = null;
         liveRef.current.onToolPreviewInput([], []);

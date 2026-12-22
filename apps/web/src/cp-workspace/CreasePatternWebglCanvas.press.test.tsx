@@ -1537,6 +1537,8 @@ describe('Escape on the canvas', () => {
     /** On the grid, and clear of the pattern's two creases. */
     const FROM: Point = [50, 50];
     const TO: Point = [150, 50];
+    const ON_ONE: Point = [75, 0];
+    const ON_OTHER: Point = [0, 75];
     const TOOLS = {
       DrawCreaseFree: [FROM, TO],
       DrawCreaseAngleRestricted5: [FROM, TO],
@@ -1590,6 +1592,19 @@ describe('Escape on the canvas', () => {
       const [first, ...rest] = points as readonly Point[];
       const { edit, hand } = await begin(name as OristudioCpOperationId, first);
       for (const point of rest) await act(async () => hand.click(point));
+      expect(done(edit)).toBe(1);
+    });
+
+    /** Its first pick says whether it takes two creases or three points. */
+    it.each([
+      ['a crease, then points', ON_ONE, [FROM, [150, 150], TO]],
+      ['a point, then creases', FROM, [ON_ONE, ON_OTHER]],
+    ] as const)('Mirror Line asks anew what it takes: %s', async (_name, first, next) => {
+      const { edit, hand } = await begin('SymmetricDraw', first);
+      act(() => edit.editor.setState({ document: patternOpen(2) }));
+      for (const point of next.slice(0, -1)) await act(async () => hand.click(point));
+      expect(done(edit)).toBe(0);
+      await act(async () => hand.click(next[next.length - 1]));
       expect(done(edit)).toBe(1);
     });
 
