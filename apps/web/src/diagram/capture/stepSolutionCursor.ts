@@ -51,7 +51,12 @@ import {
 import { creaseLinesFingerprint } from '../../lib/creaseFingerprint';
 import type { PaperFrame } from '../../lib/layerOrder/paperFrame';
 import { onWorkspaceSwitch } from '../../store/layoutStore';
-import { stepById, type DiagramCpSource, type DiagramDocument } from '../document/diagramDocument';
+import {
+  isEditLink,
+  stepById,
+  type DiagramCpSource,
+  type DiagramDocument,
+} from '../document/diagramDocument';
 
 /** A linked step, as its pager steps it. */
 export interface StepSolutionTarget {
@@ -142,7 +147,7 @@ const table = createSolutionCursorTable<
 function lookup(diagram: DiagramDocument | null) {
   return (stepId: string): StepSolutionTarget | undefined => {
     const step = diagram ? stepById(diagram, stepId) : null;
-    return step && !step.unknown && step.source?.kind === 'cp'
+    return step && !step.unknown && isEditLink(step.source)
       ? { stepId, source: step.source }
       : undefined;
   };

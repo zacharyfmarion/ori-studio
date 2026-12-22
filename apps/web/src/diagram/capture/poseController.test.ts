@@ -230,30 +230,29 @@ describe('the Pose controller', () => {
     controller.dispose();
   });
 
-  it('leaves a step its own pattern when it is turned, and gives a linked step none', async () => {
-    for (const pattern of ['asset-cp', undefined]) {
-      const stepId = await linkedStep();
-      const diagram = state().diagram!;
-      if (pattern) {
-        useWorkspaceStore.setState({
-          diagram: {
-            ...diagram,
-            steps: stepsIn(diagram).map((step) =>
-              step.id === stepId
-                ? { ...step, source: { ...(step.source as DiagramCpSource), pattern } }
-                : step
-            ),
-          },
-        });
-      }
-      const controller = createPoseController(stepId, listener());
-      await controller.run({ verb: 'rotate-right' });
-      const after = render(stepId) as DiagramCpSource;
-      expect(after.render).toMatchObject({ rotationDeg: 15 });
-      expect(after.pattern).toBe(pattern);
-      expect('pattern' in after).toBe(pattern !== undefined);
-      controller.dispose();
-    }
+  it('turns a linked step, giving it no pattern, and never one that owns its pattern', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    await controller.run({ verb: 'rotate-right' });
+    const linked = render(stepId) as DiagramCpSource;
+    expect(linked.render).toMatchObject({ rotationDeg: 15 });
+    expect('pattern' in linked).toBe(false);
+
+    // Its own from here, with the pattern open in Edit just as before.
+    const diagram = state().diagram!;
+    useWorkspaceStore.setState({
+      diagram: {
+        ...diagram,
+        steps: stepsIn(diagram).map((step) =>
+          step.id === stepId ? { ...step, source: { ...linked, pattern: 'asset-cp' } } : step
+        ),
+      },
+    });
+    const owned = state().diagram;
+    await controller.run({ verb: 'rotate-right' });
+    await controller.run({ verb: 'show-folded' });
+    expect(state().diagram).toBe(owned);
+    controller.dispose();
   });
 
   // Bug 2: a folded pose draws the sheet's aux lines, so its link keeps them,

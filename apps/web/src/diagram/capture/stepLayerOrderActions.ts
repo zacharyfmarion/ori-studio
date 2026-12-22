@@ -69,6 +69,7 @@ import {
   type StepCaptureStart,
 } from '../../store/workspaceStore/diagramCapture';
 import {
+  isEditLink,
   isLockedStep,
   renderToShowAs,
   spreadStartsFor,
@@ -192,7 +193,7 @@ export function stillOpenedOn(stepId: string, guard: StepLayerOrderGuard): boole
   const now = store.get();
   const step = now.diagram ? stepById(now.diagram, stepId) : null;
   const document = now.oristudioCpDocument?.document;
-  if (step?.source?.kind !== 'cp' || !document) return false;
+  if (!step || !isEditLink(step.source) || !document) return false;
   return (
     now.diagramLoadId === guard.loadId &&
     step.revision === guard.revision &&
@@ -482,7 +483,7 @@ export async function openDiagramStepLayerOrder(
 ): Promise<boolean> {
   const state = store.get();
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
-  if (!step || isLockedStep(step) || state.diagramReadOnly || step.source?.kind !== 'cp')
+  if (!step || isLockedStep(step) || state.diagramReadOnly || !isEditLink(step.source))
     return false;
   const linked = step.source;
   // Edit… is the Layer order row's, which only a flat fold has.

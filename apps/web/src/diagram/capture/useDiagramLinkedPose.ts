@@ -33,6 +33,7 @@ import {
   clampSpreadAmount,
   clampSpreadAxis,
   clampSpreadSkew,
+  isEditLink,
   showAsOf,
   spreadFailedOf,
   stepById,
@@ -220,7 +221,7 @@ const setDiagramPoseTurnModel = (on: boolean) =>
  * with the preview a drag of one of its sliders shows (Phase 13). One controller per
  * open step, let go when the step changes or the detail closes; it hears an
  * undo or redo, the crease pattern being replaced and the engine being lost.
- * Null for a step that is not linked. What it returns is also published for
+ * Null for a step that is not linked to Edit's pattern. What it returns is also published for
  * the Step pane (`openLinkedPose.ts`), so the pane's verbs are this
  * controller's.
  */
@@ -229,7 +230,7 @@ export function useDiagramLinkedPose(
   { live = true }: { live?: boolean } = {}
 ): DiagramLinkedPose | null {
   const { t } = useTranslation();
-  const source = step && !step.unknown && step.source?.kind === 'cp' ? step.source : null;
+  const source = step && !step.unknown && isEditLink(step.source) ? step.source : null;
   const stepId = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const turnModelOn = useWorkspaceStore((state) => state.diagramPoseTurnModel);

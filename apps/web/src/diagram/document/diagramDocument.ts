@@ -788,6 +788,29 @@ export function isPosedSource(
   return source?.kind === 'cp' || source?.kind === 'fold-step';
 }
 
+/** A crease pattern the step owns: nothing about it is asked of Edit. */
+export type DiagramOwnedCpSource = DiagramCpSource & { readonly pattern: string };
+
+/** A crease pattern linked to the one open in Edit. */
+export type DiagramEditCpSource = DiagramCpSource & { readonly pattern?: undefined };
+
+/** Whether a step's pattern is its own, kept in the file ({@link DiagramCpSource.pattern}). */
+export function ownsPattern(
+  source: DiagramStepSource | null | undefined
+): source is DiagramOwnedCpSource {
+  return source?.kind === 'cp' && source.pattern !== undefined;
+}
+
+/**
+ * Whether a step is linked to a region of Edit's pattern: the only steps whose
+ * status, verbs and captures may read what is open there.
+ */
+export function isEditLink(
+  source: DiagramStepSource | null | undefined
+): source is DiagramEditCpSource {
+  return source?.kind === 'cp' && source.pattern === undefined;
+}
+
 /**
  * The pose a step's source is captured in: the one seam every pose reader
  * goes through, so a source that is not a region of Edit's pattern shares
@@ -860,8 +883,13 @@ export function withRememberedPoses<S extends DiagramPosedSource>(
   after: S
 ): S {
   const { remembered: _ignored, ...rest } = after;
-  // Only a pose of the same kind of source is the same picture's other way.
-  const same = isPosedSource(before) && before.kind === after.kind ? before : null;
+  // Only a pose of the same kind of source is the same picture's other way, and Edit's pattern is not the step's own.
+  const same =
+    isPosedSource(before) &&
+    before.kind === after.kind &&
+    ownsPattern(before) === ownsPattern(after)
+      ? before
+      : null;
   const kept: Partial<Record<DiagramShowAs, DiagramCpRender>> = same ? { ...same.remembered } : {};
   if (same && showAsOf(same.render) !== showAsOf(after.render)) {
     kept[showAsOf(same.render)] = rememberedRender(same.render);
