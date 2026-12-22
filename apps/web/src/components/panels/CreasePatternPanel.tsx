@@ -31,7 +31,6 @@ import {
   cpActionById,
   type OristudioCpActionDefinition,
   type OristudioCpActionId,
-  type OristudioCpCommandActionDefinition,
 } from '../../lib/oristudioCpActions';
 import {
   cpCommandCommitsWebSide,
@@ -202,10 +201,8 @@ import {
   isLineClickSelectionOperation,
   isLineEraseClickTool,
   isModelAlignedBoxOperation,
-  isReflectSelectionOperation,
   isRestrictedDrawOperation,
   isSelectionCircleApplyOperation,
-  isSquareBisectorOperation,
   isVariablePointSequenceOperation,
   isWholeDocumentCpCommand,
   snapsToCreaseCrossings,
@@ -574,9 +571,6 @@ function CreasePatternPanelBody() {
   // are opted into persistence by name; see `lib/cpToolOptionPersistence.ts`.
   const [cpToolOptions, setCpToolOptions] = usePersistedCpToolOptions();
   const [cpToolPoints, setCpToolPoints] = useState<Point[]>([]);
-  const [cpToolPath, setCpToolPath] = useState<Point[]>([]);
-  const [pendingLengthenLineId, setPendingLengthenLineId] = useState<number | null>(null);
-  const [pendingSquareBisectorLineIds, setPendingSquareBisectorLineIds] = useState<number[]>([]);
   // Readings taken in this measure session, oldest first, so several can be compared
   // side by side. They live for the tool session only — Escape (which deactivates the
   // tool) clears them; nothing is persisted.
@@ -591,12 +585,11 @@ function CreasePatternPanelBody() {
    * Every other signal the panel has for "this tool is holding input" is
    * derived: `cpToolState.stepIndex` is clamped to `steps.length - 1` by
    * `advanceStep`, so a parked start on a single-step tool still reads 0, and
-   * the four `cpInputPending` terms below only ever go non-empty for three
-   * tools. The canvas's own raw count is the one unclamped answer, and it
-   * already arrives here — the 45 point-sequence tools, the line-entity one and
-   * the parked draw start of the snap-draw tools all report through
-   * `onToolPickProgress`. Reading it directly is what lets the on-screen Cancel
-   * appear for all of them rather than for three.
+   * `cpToolPoints` only ever fills for Voronoi. The canvas's own raw count is
+   * the one unclamped answer, and it already arrives here — the 45
+   * point-sequence tools, the line-entity one and the parked draw start of the
+   * snap-draw tools all report through `onToolPickProgress`. Reading it directly
+   * is what lets the on-screen Cancel appear for all of them.
    */
   const [cpToolPicked, setCpToolPicked] = useState(0);
   // The pick in progress — placed points plus the cursor — so the on-canvas figure
@@ -632,15 +625,6 @@ function CreasePatternPanelBody() {
   }, []);
   const defaultCpToolDocumentRef = useRef<string | null>(null);
   const restoredNativeCanvasModelRef = useRef<string | null>(null);
-  const cpToolDragRef = useRef<{
-    operationId: OristudioCpCommandDefinition['operationId'];
-    actionId: OristudioCpCommandActionDefinition['id'] | null;
-    mode: 'drag-line' | 'drag-path' | 'drag-box' | 'text-drag';
-    pointerId: number;
-    points: Point[];
-    replaceSelection?: boolean;
-    textId?: number;
-  } | null>(null);
 
   const project = useWorkspaceStore((state) => selectProject(state));
   const status = useWorkspaceStore((state) => state.status);
@@ -1076,19 +1060,6 @@ function CreasePatternPanelBody() {
     folded,
     inlineSimulations,
   ]);
-  const squareBisectorToolPrompt =
-    isSquareBisectorOperation(activeCpCommand?.operationId) &&
-    cpToolState.phase === 'active' &&
-    cpToolPoints.length === 0
-      ? pendingSquareBisectorLineIds.length === 1
-        ? t('panels:creasePattern.angleBisectorSelect2Lines', 'Angle Bisector: Select 2 lines')
-        : pendingSquareBisectorLineIds.length === 2
-          ? t(
-              'panels:creasePattern.angleBisectorSelectSegmentToEnd',
-              'Angle Bisector: Select segment to end'
-            )
-          : cpToolState.prompt
-      : cpToolState.prompt;
   // Which measure tool is active decides what is being measured — there is no
   // kind parameter: Measure Length and Measure Angle are separate tools.
   const cpMeasureKind = cpMeasureKindForOperation(activeCpCommand?.operationId);
@@ -1107,15 +1078,14 @@ function CreasePatternPanelBody() {
 
   // Measure's prompt follows its kind, not the command's static 2-step list: an
   // angle collects three points, and the middle one is the vertex.
-  const measureToolPrompt =
+  const activeCpToolPrompt =
     isCpMeasurementOperation(activeCpCommand?.operationId) && cpToolState.phase === 'active'
       ? `${t('panels:creasePattern.measure', 'Measure')}: ${measureStepPrompt(
           t,
           cpMeasureKind ?? 'distance',
           cpMeasurePicked
         )}`
-      : squareBisectorToolPrompt;
-  const activeCpToolPrompt = measureToolPrompt;
+      : cpToolState.prompt;
   const lastCommandResult = oristudioCpDocument?.lastCommandResult ?? null;
   // The same rules the foldability list takes: the markers below and the list
   // must not disagree about what is hidden.
@@ -1333,7 +1303,6 @@ function CreasePatternPanelBody() {
      * its button is the tool, and which mode it runs in is the user's to keep.
      */
     (selected: OristudioCpActionDefinition, byName = false) => {
-      setPendingLengthenLineId(null);
       // The hand tool and a crease tool are mutually exclusive, so the rail
       // and the toolbar never both read as active.
       setPanToolActive(false);
@@ -1356,9 +1325,6 @@ function CreasePatternPanelBody() {
 
       const command = action.command;
       setCpToolPoints([]);
-      setCpToolPath([]);
-      setPendingSquareBisectorLineIds([]);
-      cpToolDragRef.current = null;
 
       // A whole-document verb (a repair sweep, a check) runs on the spot and
       // arms nothing, so it must not take the active-tool slot: the rail would
@@ -2313,123 +2279,9 @@ function CreasePatternPanelBody() {
       if (
         activeCpCommand?.uiStatus === 'ready' &&
         cpToolState.phase === 'active' &&
-        isReflectSelectionOperation(activeCpCommand.operationId) &&
-        cpToolPoints.length === 0
-      ) {
-        const axis = editableCp?.crease_pattern.line_segments[id - 1];
-        if (!axis) return;
-        setCpToolPoints([]);
-        setCpToolPath([]);
-        void (async () => {
-          const succeeded = await executeOristudioCpCommand(
-            activeCpCommand.operationId,
-            buildCpCommandPayload(activeCpCommand, {
-              line_ids: oristudioCpSelection.lines,
-              points: [axis.a, axis.b],
-            })
-          );
-          setCpToolState((state) =>
-            state.activeOperationId === activeCpCommand.operationId
-              ? transitionOristudioCpToolState(
-                  state,
-                  succeeded
-                    ? { type: 'commit', keepActive: true }
-                    : {
-                        type: 'commandError',
-                        message:
-                          cpEditor.getState().error ??
-                          t('panels:creasePattern.commandFailed', 'Command failed'),
-                      }
-                )
-              : state
-          );
-        })();
-        return;
-      }
-
-      if (
-        activeCpCommand?.uiStatus === 'ready' &&
-        cpToolState.phase === 'active' &&
-        isLengthenCreaseOperation(activeCpCommand.operationId)
-      ) {
-        setCpToolPoints([]);
-        setCpToolPath([]);
-        if (pendingLengthenLineId === null) {
-          setPendingLengthenLineId(id);
-          setCpToolState((state) =>
-            state.activeOperationId === activeCpCommand.operationId
-              ? transitionOristudioCpToolState(state, { type: 'advanceStep' })
-              : state
-          );
-          return;
-        }
-
-        const lineIds = [pendingLengthenLineId, id];
-        setPendingLengthenLineId(null);
-        void (async () => {
-          const succeeded = await executeOristudioCpCommand(
-            activeCpCommand.operationId,
-            buildCpCommandPayload(activeCpCommand, {
-              line_ids: lineIds,
-            })
-          );
-          setCpToolState((state) =>
-            state.activeOperationId === activeCpCommand.operationId
-              ? transitionOristudioCpToolState(
-                  state,
-                  succeeded
-                    ? { type: 'commit', keepActive: true }
-                    : {
-                        type: 'commandError',
-                        message:
-                          cpEditor.getState().error ??
-                          t('panels:creasePattern.commandFailed', 'Command failed'),
-                      }
-                )
-              : state
-          );
-        })();
-        return;
-      }
-
-      if (
-        activeCpCommand?.uiStatus === 'ready' &&
-        cpToolState.phase === 'active' &&
-        isLineEraseClickTool(activeCpCommand.operationId)
-      ) {
-        setCpToolPoints([]);
-        setCpToolPath([]);
-        void (async () => {
-          const succeeded = await executeOristudioCpCommand(
-            activeCpCommand.operationId,
-            buildCpCommandPayload(activeCpCommand, { line_ids: [id] })
-          );
-          setCpToolState((state) =>
-            state.activeOperationId === activeCpCommand.operationId
-              ? transitionOristudioCpToolState(
-                  state,
-                  succeeded
-                    ? { type: 'commit', keepActive: true }
-                    : {
-                        type: 'commandError',
-                        message:
-                          cpEditor.getState().error ??
-                          t('panels:creasePattern.commandFailed', 'Command failed'),
-                      }
-                )
-              : state
-          );
-        })();
-        return;
-      }
-
-      if (
-        activeCpCommand?.uiStatus === 'ready' &&
-        cpToolState.phase === 'active' &&
         isCreaseToggleMvClickTool(activeCpCommand.operationId)
       ) {
         setCpToolPoints([]);
-        setCpToolPath([]);
         void (async () => {
           const succeeded = await executeOristudioCpCommand(
             activeCpCommand.operationId,
@@ -2466,104 +2318,16 @@ function CreasePatternPanelBody() {
       // Running Box Deselect's click through the kernel is why a click there used to
       // drop every crease that had been *clicked* into the selection — and mark the
       // document dirty for a change that is only a selection.
-      const clickSelection = creaseClickSelection(
-        {
-          activeOperationId: activeCpCommand?.operationId ?? null,
-          phase: cpToolState.phase,
-        },
-        cpToolPoints.length,
-        cpToolPath.length
-      );
+      const clickSelection = creaseClickSelection({
+        activeOperationId: activeCpCommand?.operationId ?? null,
+        phase: cpToolState.phase,
+      });
       if (clickSelection === 'select') {
         toggleOristudioCpLineSelection(id, additive);
         return;
       }
       if (clickSelection === 'unselect') {
         unselectOristudioCpLine(id);
-        return;
-      }
-
-      if (
-        activeCpCommand?.uiStatus === 'ready' &&
-        cpToolState.phase === 'active' &&
-        isLineClickSelectionOperation(activeCpCommand.operationId)
-      ) {
-        setCpToolPoints([]);
-        setCpToolPath([]);
-        void (async () => {
-          const succeeded = await executeOristudioCpCommand(
-            activeCpCommand.operationId,
-            buildCpCommandPayload(activeCpCommand, {
-              line_ids: [id],
-              replace_selection:
-                activeCpCommand.operationId === 'CreaseSelect' ? !additive : undefined,
-            })
-          );
-          setCpToolState((state) =>
-            state.activeOperationId === activeCpCommand.operationId
-              ? transitionOristudioCpToolState(
-                  state,
-                  succeeded
-                    ? {
-                        type: 'commit',
-                        keepActive: isLineClickSelectionOperation(activeCpCommand.operationId),
-                      }
-                    : {
-                        type: 'commandError',
-                        message:
-                          cpEditor.getState().error ??
-                          t('panels:creasePattern.commandFailed', 'Command failed'),
-                      }
-                )
-              : state
-          );
-        })();
-        return;
-      }
-
-      if (
-        activeCpCommand?.uiStatus === 'ready' &&
-        cpToolState.phase === 'active' &&
-        isSquareBisectorOperation(activeCpCommand.operationId) &&
-        cpToolPoints.length === 0
-      ) {
-        setCpToolPath([]);
-        if (pendingSquareBisectorLineIds.length < 2) {
-          if (pendingSquareBisectorLineIds.includes(id)) return;
-          setPendingSquareBisectorLineIds((current) => [...current, id]);
-          setCpToolState((state) =>
-            state.activeOperationId === activeCpCommand.operationId
-              ? transitionOristudioCpToolState(state, { type: 'advanceStep' })
-              : state
-          );
-          return;
-        }
-
-        const lineIds = [...pendingSquareBisectorLineIds, id];
-        setPendingSquareBisectorLineIds([]);
-        void (async () => {
-          const succeeded = await executeOristudioCpCommand(
-            activeCpCommand.operationId,
-            buildCpCommandPayload(activeCpCommand, {
-              line_ids: lineIds,
-            })
-          );
-          setCpToolState((state) =>
-            state.activeOperationId === activeCpCommand.operationId
-              ? transitionOristudioCpToolState(
-                  state,
-                  succeeded
-                    ? { type: 'commit', keepActive: true }
-                    : {
-                        type: 'commandError',
-                        message:
-                          cpEditor.getState().error ??
-                          t('panels:creasePattern.commandFailed', 'Command failed'),
-                      }
-                )
-              : state
-          );
-        })();
         return;
       }
 
@@ -2574,14 +2338,8 @@ function CreasePatternPanelBody() {
       activeCpCommand,
       buildCpCommandPayload,
       cpEditor,
-      cpToolPoints.length,
-      cpToolPath.length,
       cpToolState.phase,
-      editableCp,
       executeOristudioCpCommand,
-      oristudioCpSelection.lines,
-      pendingLengthenLineId,
-      pendingSquareBisectorLineIds,
       toggleOristudioCpLineSelection,
       unselectOristudioCpLine,
       t,
@@ -2642,12 +2400,7 @@ function CreasePatternPanelBody() {
    * pointer path at all, and a touch user who picked the wrong first point had
    * to finish the gesture and undo it.
    */
-  const cpInputPending =
-    cpToolPicked > 0 ||
-    cpToolPoints.length > 0 ||
-    cpToolPath.length > 0 ||
-    pendingLengthenLineId !== null ||
-    pendingSquareBisectorLineIds.length > 0;
+  const cpInputPending = cpToolPicked > 0 || cpToolPoints.length > 0;
 
   /**
    * Escape, as a layered cancel: stop a running fold, else leave the hand tool,
@@ -2699,25 +2452,19 @@ function CreasePatternPanelBody() {
     vertexSolve.cancel();
     if (vertexSolve.review) return;
     // A selection takes priority as long as no gesture is in progress; a second
-    // Escape then cancels the tool. The drag ref is only readable at event time,
-    // so it joins the rendered half here rather than in it.
-    const gestureInProgress = cpInputPending || cpToolDragRef.current !== null;
-    if (editableSelectionSize > 0 && !gestureInProgress) {
+    // Escape then cancels the tool.
+    if (editableSelectionSize > 0 && !cpInputPending) {
       clearOristudioCpSelection();
       return;
     }
     const cancellation = cancelOristudioCpToolState(cpToolState);
     if (cancellation.handled) {
       setCpToolPoints([]);
-      setCpToolPath([]);
       // Cleared here rather than left to the canvas's own reset, which does
       // report `onToolPickProgress(0)` on its way through — but this rung is
       // what makes the Cancel button disappear, and a control that outlives the
       // thing it cancels is the bug it was added to fix.
       setCpToolPicked(0);
-      setPendingLengthenLineId(null);
-      setPendingSquareBisectorLineIds([]);
-      cpToolDragRef.current = null;
       setCpToolState(cancellation.state);
       return;
     }
@@ -2844,10 +2591,6 @@ function CreasePatternPanelBody() {
   useEffect(() => {
     if (!editableCp) {
       setCpToolPoints([]);
-      setCpToolPath([]);
-      setPendingLengthenLineId(null);
-      setPendingSquareBisectorLineIds([]);
-      cpToolDragRef.current = null;
       setCpToolState(IDLE_ORISTUDIO_CP_TOOL_STATE);
     }
   }, [editableCp]);

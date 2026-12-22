@@ -393,8 +393,6 @@
   },
   "creasePattern": {
     "addImage": "画像を追加",
-    "angleBisectorSelect2Lines": "角の二等分線：2本の線を選択",
-    "angleBisectorSelectSegmentToEnd": "角の二等分線：終点までのセグメントを選択",
     "anotherSolutionAction": "別の解を表示",
     "bringImageToFront": "画像を最前面へ",
     "bringTextToFront": "テキストを最前面へ",

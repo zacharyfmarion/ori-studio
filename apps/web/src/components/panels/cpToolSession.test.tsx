@@ -232,6 +232,24 @@ describe('a click on a crease', () => {
     expect(asked()).toEqual([]);
   });
 
+  it('selects it in the next file too, after points were left waiting in the last one', async () => {
+    await surface.mount({ fileMouseMode: 'VORONOI_CREATE_62' });
+    await act(async () => canvas().onVoronoiSeedsChange([A, B]));
+    const open = useWorkspaceStore.getState().oristudioCpDocument!;
+    act(() =>
+      useWorkspaceStore.setState({
+        oristudioCpDocument: {
+          ...open,
+          handle: open.handle + 1,
+          document: { ...open.document, metadata: {} },
+        },
+      })
+    );
+    expect(inHand()).toBe('CreaseSelect');
+    await click(MOUNTAIN_LINE);
+    expect(surface.selectedLines()).toEqual([MOUNTAIN_LINE]);
+  });
+
   it('is how a point and a circle are selected too, but not with a tool that draws', async () => {
     await surface.mount();
     const selected = () => {
