@@ -44,6 +44,18 @@
   height: min(880px, 100%);
 }
 
+/* The window, inside the backdrop's gutter. */
+.surface[data-size='viewport'] {
+  width: 100%;
+  height: 100%;
+}
+
+/* Its detail says which one is open (a step): the title gives way first. */
+.surface[data-size='viewport'] .title {
+  flex: 0 1000 auto;
+  min-width: 4em;
+}
+
 /* The title at the start and the close button at the end; a detail follows the title, tools sit before the close button. */
 .bar {
   display: flex;

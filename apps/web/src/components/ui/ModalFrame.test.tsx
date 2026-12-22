@@ -119,6 +119,8 @@ describe('a modal frame', () => {
     render({ size: 'workspace', layout: 'fill' });
     expect(surface().dataset.size).toBe('workspace');
     expect(byRole(dialog(), 'button', 'Inside').parentElement?.dataset.layout).toBe('fill');
+    render({ size: 'viewport' });
+    expect(surface().dataset.size).toBe('viewport');
   });
 
   it('shows the detail and the tools in the bar, before the close button', () => {

@@ -10,9 +10,11 @@ import styles from './ModalFrame.module.css';
  * How big the dialog is on a screen wider than a phone:
  * - `form`: up to 560px wide, as tall as its content, up to 760px (Import CP);
  * - `workspace`: up to 1320 × 880, a fixed height its content lays out in
- *   (two canvases and an inspector).
+ *   (two canvases and an inspector);
+ * - `viewport`: the whole window, less a 16px gutter, for an editor. When its
+ *   bar runs out of room the title gives way before the detail.
  */
-export type ModalFrameSize = 'form' | 'workspace';
+export type ModalFrameSize = 'form' | 'workspace' | 'viewport';
 
 /**
  * When the frame is the whole screen: below 720px wide, the References
