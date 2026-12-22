@@ -123,6 +123,17 @@ describe('the readings', () => {
     act(() => hand.editor.setState({ document: patternOpen(2) }));
     expect(readings()).toEqual([]);
   });
+
+  it('of the next pattern are not marked for a row the pointer was on in the last', async () => {
+    await hand.pick(LENGTH);
+    await read();
+    act(() => hand.measure.window.onHoverMeasurement(0));
+    expect(hand.measure.layer?.hoveredIndex).toBe(0);
+    // The row goes with its reading, so nothing says that the pointer left it.
+    act(() => hand.editor.setState({ document: patternOpen(2) }));
+    await read();
+    expect(hand.measure.layer).toMatchObject({ measurements: [{ value: 2 }], hoveredIndex: null });
+  });
 });
 
 it('the units are kept for the next time', () => {
