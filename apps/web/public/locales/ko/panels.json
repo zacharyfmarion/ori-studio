@@ -1229,6 +1229,7 @@
       "addStep": "단계 추가",
       "addTurnHint": "단계 사이에, 번호 없이: 모델을 뒤집거나 돌림",
       "addTurnOver": "뒤집기",
+      "drawPattern": "패턴 그리기…",
       "export": "내보내기…",
       "fromReferences": "참조에서…",
       "linkPattern": "패턴 연결…",

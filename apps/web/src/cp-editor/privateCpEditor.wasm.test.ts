@@ -5,6 +5,7 @@ import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
 } from '../lib/creasePatternViewport';
+import { MAX_CP_HISTORY } from './cpCommandRules';
 import { wasmAvailable } from './inProcessCpKernel.testSupport';
 import {
   createPrivateCpEditor,
@@ -240,6 +241,44 @@ describe.skipIf(!wasmAvailable)("another pattern in this one's place", () => {
     expect(lines(editor)[4]).toMatchObject({ color: 'Blue2', b: { x: 200, y: 200 } });
   });
 
+  it('gives back its origin and its view when it is undone, and again when it is redone', async () => {
+    const editor = await open();
+    const old = {
+      loadId: 1,
+      from: 'start',
+      camera: { centerX: 1, centerY: 2, zoom: 3, rotation: 0 },
+    };
+    const file = { loadId: 2, from: 'file', camera: { ...old.camera, zoom: 5 } };
+    editor.setCamera(old.camera);
+    await editor.putPattern(STRAY, 'Import');
+    expect(editor.getState()).toMatchObject({ ...file, camera: null });
+    editor.setCamera(file.camera);
+    await editor.setGridSize(16);
+
+    await editor.undo();
+    expect(editor.getState()).toMatchObject(file);
+    await editor.undo();
+    expect(editor.getState()).toMatchObject({ ...old, checkResult: null, examined: null });
+    await editor.redo();
+    expect(editor.getState()).toMatchObject(file);
+    await editor.undo();
+    expect(editor.getState()).toMatchObject(old);
+
+    // Not the undone one's number: that one is not this one.
+    await editor.putPattern(STRAY, 'Start', 'blank');
+    expect(editor.getState()).toMatchObject({ loadId: 3, from: 'blank', camera: null });
+  });
+
+  it('keeps its own origin once the step that put it there is too old to undo', async () => {
+    const editor = await open();
+    await editor.putPattern(STRAY, 'Import');
+    for (let count = 0; count < MAX_CP_HISTORY; count += 1) {
+      await editor.setGridSize(count % 2 === 0 ? 16 : 8);
+    }
+    while (await editor.undo());
+    expect(editor.getState()).toMatchObject({ past: [], loadId: 2, from: 'file' });
+  });
+
   it('is no undo step in an empty editor, and is what changes are counted from', async () => {
     const editor = start(null);
     const [first, second] = [
@@ -355,10 +394,10 @@ describe.skipIf(!wasmAvailable)('the check', () => {
   });
 
   it('that could not run says so for the pattern it was asked about', async () => {
-    const editor = await open(STRAY);
-    engines[0]!.instead.set('executeCommand', () =>
+    starting.instead.set('executeCommand', () =>
       Promise.reject({ code: 'refused', message: 'refused' })
     );
+    const editor = await open(STRAY);
     await settled(editor, examinedNow);
     expect(editor.getState().examined!.check.result).toBeNull();
     expect(editor.getState().examined!.sheets!.sheetCount).toBe(1);
@@ -463,9 +502,10 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
   });
 
   it('during a check is asked again after, over the very creases there were', async () => {
+    starting.instead.set('executeCommand', () => new Promise(() => undefined));
     const editor = await open(STRAY);
+    starting.instead.clear();
     const shown = lines(editor);
-    engines[0]!.instead.set('executeCommand', () => new Promise(() => undefined));
     await vi.waitFor(() => expect(engines[0]!.calls).toContain('executeCommand'));
     const dying = editor.setGridSize(16);
     engines[0]!.crash();

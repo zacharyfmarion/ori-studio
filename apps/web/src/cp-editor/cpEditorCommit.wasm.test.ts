@@ -12,7 +12,13 @@ import {
   type PrivateCpEditor,
   type PrivateCpEditorState,
 } from './privateCpEditor';
-import { engines, resetTestEngines, settled, square } from './privateCpEditor.testSupport';
+import {
+  engines,
+  resetTestEngines,
+  settled,
+  square,
+  starting,
+} from './privateCpEditor.testSupport';
 
 vi.mock('../engines/cpTaskSession', async () => {
   const { testTaskSession } = await import('./privateCpEditor.testSupport');
@@ -209,10 +215,8 @@ describe.skipIf(!wasmAvailable)('a press', () => {
   });
 
   it('reads sheets again that could not be read, and says so when they still cannot', async () => {
-    const { committing, commit, editor, land } = await open(CLEAN);
-    const unread = () => Promise.reject(new Error('no sheets'));
-    engines[0]!.instead.set('sheetIndex', unread);
-    await settled(editor, examinedNow);
+    starting.instead.set('sheetIndex', () => Promise.reject(new Error('no sheets')));
+    const { committing, commit, editor, land } = await openChecked(CLEAN);
     expect(editor.getState().examined!.sheets).toBeNull();
     await committing.press();
     expect(commit).not.toHaveBeenCalled();

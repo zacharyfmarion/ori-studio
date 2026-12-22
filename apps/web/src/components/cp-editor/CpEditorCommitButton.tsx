@@ -10,14 +10,15 @@ import { usePrivateCpEditor } from './usePrivateCpEditor';
 import styles from './CpEditorCommitButton.module.css';
 
 /** Why there is nothing to land, whatever the pattern is like. */
-function useUnready({ editor }: CpEditorOpening, t: TFunction): string | null {
+function useUnready({ editor, importing }: CpEditorOpening, t: TFunction): string | null {
+  const reading = useSyncExternalStore(importing.subscribe, importing.isBusy);
   const state = usePrivateCpEditor(editor, ({ engine, opening, document }) => {
     if (engine === 'lost') return 'lost';
     if (opening || (document && engine === 'starting')) return 'opening';
     return document ? null : 'empty';
   });
   if (state === 'lost') return t('dialogs:cpEditor.stopped', 'The editor has stopped working');
-  if (state === 'opening') {
+  if (state === 'opening' || reading) {
     return t('dialogs:cpEditor.opening', 'Opening the crease pattern…');
   }
   if (state === 'empty') {
@@ -41,7 +42,7 @@ export function CpEditorCommitButton({
   onFindings: () => void;
 }) {
   const { t } = useTranslation();
-  const { request, editor, committing } = opening;
+  const { request, editor, committing, importing } = opening;
   const { busy } = useSyncExternalStore(committing.subscribe, committing.getState);
   // Of an older pattern while a check is on its way: the button keeps its last verdict.
   const examined = usePrivateCpEditor(editor, (state) => state.examined);
@@ -63,7 +64,11 @@ export function CpEditorCommitButton({
             aria-disabled={busy || reason ? true : undefined}
             aria-busy={busy || undefined}
             aria-describedby={reason ? (byFindings ? findingsId : reasonId) : undefined}
-            onClick={() => void committing.press().then((findings) => findings && onFindings())}
+            onClick={() => {
+              // It would land the pattern the file is about to replace.
+              if (importing.isBusy()) return;
+              void committing.press().then((findings) => findings && onFindings());
+            }}
           >
             {busy && <Spinner size={13} />}
             <span className={styles.label} data-busy={busy || undefined}>

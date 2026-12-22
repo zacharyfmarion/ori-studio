@@ -2540,6 +2540,9 @@ export const ANALYTICS_EVENTS = {
    * `trackHeldFaceChanged`; never a face, a point or a sheet.
    */
   heldFaceChanged: 'held face changed',
+  /** The crease pattern editor's window, sent by its gateway (`trackPatternEditor.ts`). */
+  patternEditorOpened: 'pattern editor opened',
+  patternEditorClosed: 'pattern editor closed',
 } as const;
 
 /**
