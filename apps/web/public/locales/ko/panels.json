@@ -393,8 +393,6 @@
   },
   "creasePattern": {
     "addImage": "이미지 추가",
-    "angleBisectorSelect2Lines": "각 이등분선: 선 2개 선택",
-    "angleBisectorSelectSegmentToEnd": "각 이등분선: 끝낼 선분 선택",
     "anotherSolutionAction": "다른 해 표시",
     "bringImageToFront": "이미지를 맨 앞으로 가져오기",
     "bringTextToFront": "텍스트를 맨 앞으로 가져오기",

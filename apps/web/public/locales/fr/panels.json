@@ -431,8 +431,6 @@
   },
   "creasePattern": {
     "addImage": "Ajouter une image",
-    "angleBisectorSelect2Lines": "Bissectrice : sélectionnez 2 lignes",
-    "angleBisectorSelectSegmentToEnd": "Bissectrice : sélectionnez un segment pour terminer",
     "anotherSolutionAction": "Afficher une autre solution",
     "bringImageToFront": "Mettre l'image au premier plan",
     "bringTextToFront": "Mettre le texte au premier plan",

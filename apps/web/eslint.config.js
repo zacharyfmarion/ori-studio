@@ -299,7 +299,13 @@ const OVERSIZED_PANELS = {
   // hook calls (the resolved selection, the pane's reveal) and one overflow
   // row. Measured, and set to the measurement: this is the direction the
   // number is for.
-  'CreasePatternPanel.tsx': 2756,
+  //
+  // 2756 -> 2164: a click on a crease lost the five answers the canvas never asks
+  // for, and what depends only on its arguments left for tested modules: what a
+  // command is sent, how the canvas takes a tool's input, the preview's geometry
+  // (`cp-workspace/tools/`), where a press lands (`cp-workspace/picking/`) and the
+  // measure tools' words. Measured.
+  'CreasePatternPanel.tsx': 2164,
   // 2085 -> 2095: the "no crease pattern" marking. The warning used to name an
   // internal class and point at nothing, so this adds the canvas layer that
   // shows which flaps it means, its Layers toggle, and the alert copy that

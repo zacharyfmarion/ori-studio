@@ -393,8 +393,6 @@
   },
   "creasePattern": {
     "addImage": "添加图像",
-    "angleBisectorSelect2Lines": "角平分线：选择 2 条线",
-    "angleBisectorSelectSegmentToEnd": "角平分线：选择终止线段",
     "anotherSolutionAction": "显示另一个解",
     "bringImageToFront": "将图像置于顶层",
     "bringTextToFront": "将文本置于顶层",
