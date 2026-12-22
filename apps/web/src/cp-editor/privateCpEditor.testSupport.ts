@@ -26,10 +26,13 @@ export interface TestEngine {
 export const engines: TestEngine[] = [];
 /** When set, no engine starts, and this is why. */
 export const starting: { fails: Error | null } = { fails: null };
+/** When set, called while an engine is closing. */
+export const closing: { meanwhile: (() => void) | null } = { meanwhile: null };
 
 export function resetTestEngines(): void {
   engines.length = 0;
   starting.fails = null;
+  closing.meanwhile = null;
 }
 
 /** Stands in for `createCpTaskSession`, so that the long session round it is the real one. */
@@ -70,6 +73,7 @@ export async function testTaskSession(
     run: (work) => work(),
     close: async () => {
       engine.closed = true;
+      closing.meanwhile?.();
     },
   };
 }
