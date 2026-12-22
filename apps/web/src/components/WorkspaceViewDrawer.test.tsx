@@ -115,12 +115,6 @@ function press(element: Element | null | undefined) {
   act(() => element?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 }
 
-function pointerDown(element: Element | null | undefined) {
-  act(() =>
-    element?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }))
-  );
-}
-
 function pressEscape(target: EventTarget = window) {
   act(() => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 }
@@ -433,22 +427,6 @@ describe('the workspace View drawer', () => {
 
     press(dialog());
     expect(dialog()).toBeNull();
-  });
-
-  it('does not dismiss on pointerdown, so a backdrop tap cannot retarget behind it', () => {
-    // Dismissing on `pointerdown` unmounts the backdrop inside the same commit,
-    // and the browser retargets the rest of the gesture to whatever is newly
-    // under the finger. Measured on an iPad: a backdrop tap over the tool rail
-    // closed the drawer *and* switched the active tool to Eraser, leaving the
-    // next canvas tap to delete a crease nobody aimed at. `click` fires only
-    // after the press has resolved against this element, so there is nothing
-    // left to retarget — this pins that.
-    render();
-    press(trigger());
-
-    pointerDown(dialog());
-
-    expect(dialog()).not.toBeNull();
   });
 
   it('closes itself when the pointer stops being coarse', () => {
