@@ -1473,9 +1473,18 @@ canvas at all.
     simulator pass in 8.1.
   - `--surface edit | modal`: from wave 5 the same cases run in the modal and
     must leave the same creases.
-- **Done when** both pass on today's code, dropping `buildCpCommandPayload`
-  from the dependency list at `CreasePatternPanel.tsx:1896` fails a test, and
-  an empty preview fails the script.
+  - Measure Length of a crease is in the touch group: with a mouse, Edit measures
+    from a point instead once the pointer has crossed bare canvas. That is so
+    today and stays as it is here.
+- **A third table** (`cpToolCanvas.test.tsx`): what the panel hands the canvas to
+  snap to and to draw a preview in. The review found that a stale snap or colour
+  passed the other two.
+- **Done when** both pass on today's code, a value left stale in a tool's
+  callbacks fails a test, and an empty preview fails the script. One kind of slip
+  no test can see: `handleWebglToolCommit` lists `buildCpCommandPayload` and
+  `vertexSolve`, which is rebuilt with it, so dropping one alone changes nothing.
+  Only ESLint's `exhaustive-deps` warning says so, and in wave 3 a new one counts
+  as a failure.
 
 **1.2 Editing, apart from Edit's store** (2.5–3.25 h). What an edit does to a
 pattern, written once and given a handle (section 2). The modal is the first to
@@ -1636,8 +1645,9 @@ The exported panel wraps itself in Edit's, so nothing that mounts it changes.
     `line_segments` becomes a new array (`useVertexSolve.ts:62-65`). In Edit a
     check run by hand and a grid change already do that. The modal must not add
     a third.
-  - After a command fails, the panel reads Edit's error at nine places. Those
-    read the controller's.
+  - After a command fails, the panel reads Edit's error at nine places and passes
+    it on to a tool state that never reads it. Those read the controller's, and go
+    in 3.2.
 - **Tests:** each hook throws when there is no controller; every field of Edit's
   is the store's; moving an annotation leaves the document, the selection and
   the rules the same objects. The seven tests that mount one of these parts
@@ -1838,6 +1848,8 @@ holds nothing else, because from then on every edit in Edit goes through them.
 - What depends only on its arguments becomes tested modules: the payload
   defaults, the table from a tool to its input mode, the preview geometry, the
   four snaps and the measure prompts.
+- **The error text after a failed command** goes too, with the nine reads of it:
+  nothing reads it (`lib/oristudioCpToolState.ts:80-83`).
 - **Trap:** the canvas drops a half-placed sequence whenever the tool's list of
   steps is a new array (`CreasePatternWebglCanvas.tsx:1165-1199`). That memo
   keeps its three dependencies exactly; a wider list would drop the user's
@@ -2762,7 +2774,7 @@ measurements for the build.
 - [x] The build plan, step by step (section 10)
 - [x] #825, #835 and the Shift+F fix (#838) on `main` (2026-12-22)
 - [x] The Shift+F fix in Edit (#838)
-- [ ] 1.1 Edit's tools pinned: the tests and the drawing script
+- [x] 1.1 Edit's tools pinned: the tests and the drawing script
 - [x] 1.2 Editing, apart from Edit's store
 - [x] 1.3 The frame, the drop zone and the panel
 - [x] 1.4 The pattern in the file
@@ -2782,7 +2794,7 @@ measurements for the build.
 - [ ] 3.5 Escape, keys and the camera
 - [ ] 3.6 The shared surface and its bar
 - [x] 3.7 Keys and menus in a dialog
-- [ ] 3.8 The rail's column, the pills and the View sheet
+- [x] 3.8 The rail's column, the pills and the View sheet
 - [ ] 3.9 The menus and the tool list
 - [ ] 4.1 The pattern source, for captures
 - [ ] 4.2 The rest of the pattern source, and its guard
