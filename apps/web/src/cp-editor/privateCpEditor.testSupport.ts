@@ -17,6 +17,8 @@ export interface TestEngine {
   /** Replace a method's answer until told otherwise. */
   readonly instead: Map<string, () => Promise<unknown>>;
   crash(): void;
+  /** Its worker turns out never to have loaded. */
+  unload(): void;
   closed: boolean;
 }
 
@@ -39,13 +41,14 @@ export async function testTaskSession(
   const wasm = await startCpKernel();
   if (starting.fails) throw starting.fails;
   if (signal?.aborted) throw new DOMException('Import cancelled', 'AbortError');
+  const die = (loadFailed: boolean) =>
+    onWorkerFailure?.({ message: 'unreachable', loadFailed } as WorkerFailure);
   const engine: TestEngine = {
     wasm,
     calls: [],
     instead: new Map(),
-    crash: () => {
-      onWorkerFailure?.({ message: 'unreachable', loadFailed: false } as WorkerFailure);
-    },
+    crash: () => void die(false),
+    unload: () => void die(true),
     closed: false,
   };
   engines.push(engine);
