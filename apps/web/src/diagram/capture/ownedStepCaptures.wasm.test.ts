@@ -268,24 +268,26 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
   it.each<[string, (stepId: string) => void]>([
     ['the step is deleted', (stepId) => state().deleteDiagramSteps([stepId])],
     ['the project is closed', () => useWorkspaceStore.setState(discardDiagramState())],
-  ])('closes its engine and lands nothing when %s while it folds', async (_when, gone) => {
-    const stepId = await owns(HALVED);
-    let fold!: () => void;
-    const held = new Promise<void>((resolve) => (fold = resolve));
-    instead.set('foldFigure', async () => {
-      await held;
-      throw new Error('too late');
-    });
-    const showing = showLinkedStepAs(stepId, 'folded', 'card');
-    await vi.waitFor(() => expect(engines[0]?.calls).toContain('foldFigure'));
-    gone(stepId);
-    const after = state().diagram;
-    fold();
-    expect(await showing).toBe(false);
-    expect(state().diagram).toBe(after);
-    expect(state().diagramCaptures).toEqual({});
-    expect(count()).toEqual([1, 0]);
-  });
+  ])(
+    'ends its fold and its engine, and says nothing, when %s while it folds',
+    async (_when, gone) => {
+      const stepId = await owns(HALVED);
+      let after: DiagramDocument | null = null;
+      const shown = await whileFolding(
+        () => showLinkedStepAs(stepId, 'folded', 'card'),
+        () => {
+          gone(stepId);
+          after = state().diagram;
+        }
+      );
+      expect(shown).toBe(false);
+      expect(state().diagram).toBe(after);
+      expect(state().diagramCaptures).toEqual({});
+      expect(state().oristudioCpFoldRuns).toEqual({});
+      expect(toasts.error).not.toHaveBeenCalled();
+      expect(count()).toEqual([1, 0]);
+    }
+  );
 
   describe('Refresh all', () => {
     it('brings owned and linked steps up to date in one undo entry, the owned ones on one engine', async () => {
@@ -408,6 +410,19 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
       });
       expect(await refreshAllDiagramSteps()).toBe(2);
       expect([own[0]!, own[2]!].map(status)).toEqual(['current', 'current']);
+    });
+
+    it('goes on to the next step when the one it folds is deleted', async () => {
+      const own = [await owns(HALVED), await owns(HALVED)];
+      for (const stepId of own) await showLinkedStepAs(stepId, 'folded', 'card');
+      outOfDate(...own);
+      const refreshed = await whileFolding(refreshAllDiagramSteps, () => {
+        instead.clear();
+        state().deleteDiagramSteps([own[0]!]);
+      });
+      expect(refreshed).toBe(1);
+      expect(status(own[1]!)).toBe('current');
+      await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
     });
 
     it('stops at the fold it is on, its engine closed and the rest left as they were', async () => {

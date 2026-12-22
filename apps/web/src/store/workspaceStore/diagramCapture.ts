@@ -43,6 +43,7 @@ import {
   type DiagramDocument,
   type DiagramPicture,
   type DiagramPosedSource,
+  type DiagramStep,
   type DiagramStyle,
   type KnownDiagramAnnotation,
   type DiagramPictureAsset,
@@ -237,6 +238,8 @@ export interface DiagramCaptureRun {
 export interface DiagramCaptureStore {
   get: () => WorkspaceState;
   set: (partial: Partial<WorkspaceState>) => void;
+  /** For a fold of a step's own pattern to end with its step ({@link runStepFold}); without it, it runs to its end. */
+  subscribe?: (listener: () => void) => () => void;
 }
 
 /**
@@ -343,6 +346,29 @@ export function endStepCapture(store: DiagramCaptureStore, stepId: string): void
   clearRun(store, stepId);
 }
 
+/** The step a capture was begun for; null once it is gone, its source changed, or the diagram was replaced. */
+function capturedStep(store: DiagramCaptureStore, guard: StepCaptureGuard): DiagramStep | null {
+  const now = store.get();
+  const step = now.diagram ? stepById(now.diagram, guard.stepId) : null;
+  return now.diagramLoadId === guard.loadId && step?.revision === guard.revision ? step : null;
+}
+
+/** Stop a fold once the step it is for is gone ({@link capturedStep}), until the call this returns. */
+function stopWithStep(
+  store: DiagramCaptureStore,
+  guard: StepCaptureGuard,
+  runId: number
+): () => void {
+  const check = () => {
+    if (capturedStep(store, guard)) return;
+    unsubscribe();
+    stopFoldRun(store, runId);
+  };
+  const unsubscribe = store.subscribe?.(check) ?? (() => undefined);
+  check();
+  return unsubscribe;
+}
+
 /**
  * Run kernel work for a step's capture as a fold run: visible in the global
  * "Folding…" toast, stoppable there and from the step's card, and abandoned if
@@ -350,7 +376,9 @@ export function endStepCapture(store: DiagramCaptureStore, stepId: string): void
  * run's stop signal reaches `work` too, for what it runs outside the kernel
  * (a Layer order resolve or step), and its `controls` say when a Stop can
  * reach it (`foldRuns.ts`; `options.stoppable` for work that starts outside
- * the kernel, which a Stop always reaches by terminating its worker).
+ * the kernel, which a Stop always reaches by terminating its worker). A fold
+ * of a step's own pattern, which has an engine and no time limit, stops when
+ * the step it is for is gone.
  */
 export function runStepFold<T>(
   store: DiagramCaptureStore,
@@ -365,7 +393,9 @@ export function runStepFold<T>(
     (runtime, stop, controls, runId) => {
       const capture = store.get().diagramCaptures[stepId];
       if (capture) setRun(store, stepId, { ...capture, runId });
-      return work(runtime, stop, controls);
+      const folding = work(runtime, stop, controls);
+      if (start.pattern.id === null) return folding;
+      return folding.finally(stopWithStep(store, start.guard, runId));
     },
     options
   );
@@ -394,15 +424,9 @@ export async function commitStepCapture(
   if (start.guard.current?.() === false) return null;
   const kept = await keptPicture(captured.picture, captured.source.render, start.style);
   const now = store.get();
-  const { stepId, loadId, revision } = start.guard;
-  const current = now.diagram ? stepById(now.diagram, stepId) : null;
-  if (
-    start.guard.current?.() === false ||
-    now.diagramLoadId !== loadId ||
-    !current ||
-    current.revision !== revision
-  )
-    return null;
+  const { stepId } = start.guard;
+  const current = capturedStep(store, start.guard);
+  if (start.guard.current?.() === false || !current) return null;
   const join = joinEntry !== undefined && now.diagramHistory.past.at(-1) === joinEntry;
   // A step enlarged before it had a picture lands its frame on its first, or starts whole if that shows another
   // picture type than its run, in the same undo step (Revision 2; review fix 3).
@@ -461,9 +485,8 @@ export function commitStepLayerOrder(
   joinEntry?: object
 ): { changed: boolean } | null {
   const now = store.get();
-  const { stepId, loadId, revision } = start.guard;
-  const current = now.diagram ? stepById(now.diagram, stepId) : null;
-  if (now.diagramLoadId !== loadId || !current || current.revision !== revision) return null;
+  const { stepId } = start.guard;
+  if (!capturedStep(store, start.guard)) return null;
   const join = joinEntry !== undefined && now.diagramHistory.past.at(-1) === joinEntry;
   const next = commit(label, (diagram) => setLinkedLayerOrder(diagram, stepId, layerOrder), join);
   return { changed: next !== null };
@@ -615,7 +638,13 @@ export async function runDiagramCapture(
         result.attention && !sameAttention(before, result.attention) ? result.attention : null,
     };
   } catch (error) {
-    return captureFailure(error);
+    const failure = captureFailure(error);
+    // An owned pattern's fold that ended with its step: nobody pressed Stop.
+    return failure.status === 'stopped' &&
+      start.pattern.id !== null &&
+      !capturedStep(store, start.guard)
+      ? { status: 'discarded' }
+      : failure;
   } finally {
     endStepCapture(store, stepId);
     await start.pattern.close();

@@ -1042,7 +1042,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     keepDiagramPagesCamera: (camera) => set({ diagramPagesCamera: camera }),
 
     captureDiagramStep: (stepId, request) =>
-      runDiagramCapture({ get, set }, commit, stepId, request),
+      runDiagramCapture({ get, set, subscribe: api.subscribe }, commit, stepId, request),
 
     captureDiagramFoldStep: (stepId, request) =>
       runDiagramFoldCapture({ get, set }, commit, stepId, request),
