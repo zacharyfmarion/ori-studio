@@ -5,10 +5,8 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramTurnModelInput } from '../../analytics';
-import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { spreadValuesHold } from '../../cp-workspace/folded/layerSpreadControls';
-import { onEngineLost } from '../../engines/engineHost';
 import { announceUprightSet } from '../../lib/uprightFeedback';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -54,6 +52,7 @@ import { useDiagramLinkStatuses } from './useLinkStatus';
 import type { DiagramStepLayerOrderVia, StepLayerOrderOptions } from './stepLayerOrderActions';
 import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
+import { watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
 import {
   CHANGE_LIGHT_LABEL,
   createPoseController,
@@ -282,15 +281,9 @@ export function useDiagramLinkedPose(
   );
   useEffect(() => {
     if (!controller) return undefined;
-    const unregister = registerCanvasSessionEnder((reason) =>
-      reason === 'history' ? controller.historyMoved() : controller.documentReplaced()
-    );
-    const unlisten = onEngineLost(({ engine }) => {
-      if (engine === 'oristudio-cp') controller.engineLost();
-    });
+    const unwatch = watchEditPattern(controller);
     return () => {
-      unregister();
-      unlisten();
+      unwatch();
       controller.dispose({ flushOrbit: true });
       // Its preview goes with it, even one it could not take back itself.
       setPreviewed(null);

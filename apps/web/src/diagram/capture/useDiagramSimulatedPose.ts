@@ -34,8 +34,8 @@ import {
 } from '../../simulator/useSimulatorRuntime';
 import { useWorkerGpuSupport } from '../../simulator/workerGpuSupport';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { selectCpAuxLinesAreFacets } from '../../store/workspaceStore/cpSimulationAuxLines';
-import { SIMULATED_FRAME_PX, storeSimulationFold } from '../../store/workspaceStore/diagramCapture';
+import { storeSimulationFold } from '../../store/workspaceStore/diagramCapture';
+import { SIMULATED_FRAME_PX } from '../../store/workspaceStore/diagramPatternSources';
 import {
   releaseSimulatorClient,
   retainSimulatorClient,
@@ -55,7 +55,11 @@ import { registerSimulatedSaveNow } from './openLinkedPose';
 import { sameCamera, type SimulatedCapture, type SimulatedSave } from './poseController';
 import { savedShapeOf, simulatorShapeOf, storedSimulatedShape } from './simulatedShape';
 import { useDiagramSimulatedHand, type DiagramSimulatedHand } from './useDiagramSimulatedHand';
-import { useCpSheetIndexState } from '../../cp-workspace/sheets/useCpSheetIndexState';
+import {
+  useEditAuxLinesAreFacets,
+  useEditPatternDocument,
+  useEditSheetIndexState,
+} from './useEditPattern';
 
 /** Fold % per arrow press and per Step: Simulate's and an inline window's. */
 const FOLD_STEP_PERCENT = 5;
@@ -120,13 +124,13 @@ function shapeKey(shape: DiagramSimulatedShape | undefined): string {
 }
 
 /**
- * With the pattern's aux lines built into the simulated paper as facets, the
- * fingerprint of every line the step's sheet held when it was captured: an
+ * The fingerprint of every line the step's sheet held when it was captured.
+ * With the pattern's aux lines built into the simulated paper as facets, an
  * aux line moved since then moved the mesh the step was posed on
- * (`stepLinkStatus`). Undefined when they are drawn on the paper instead.
+ * (`stepLinkStatus`).
  */
 function meshedLinesOf(state: WorkspaceState, stepId: string): string | undefined {
-  if (!state.diagram || !selectCpAuxLinesAreFacets(state)) return undefined;
+  if (!state.diagram) return undefined;
   const source = stepById(state.diagram, stepId)?.source;
   return source?.kind === 'cp' ? source.drawnFingerprint : undefined;
 }
@@ -279,9 +283,9 @@ export function useDiagramSimulatedPose({
 }): DiagramSimulatedPose {
   // The sheet's model, built as the 0% picture builds it, again whenever the
   // pattern's sheet index is.
-  const sheets = useCpSheetIndexState(true);
+  const sheets = useEditSheetIndexState(true);
   const index = sheets.status === 'ready' ? sheets.index : null;
-  const document = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
+  const document = useEditPatternDocument();
   const { fingerprint, drawn } = known;
   const sheet = useMemo(
     // Undefined while the index is not ready; null when the sheet is gone.
@@ -291,7 +295,10 @@ export function useDiagramSimulatedPose({
   // Its mesh changed since it was posed — its creases, or with aux lines as
   // facets any line of its sheet: a refused shape is then the pattern's
   // doing, and folding afresh is what brings the step up to date.
-  const meshedLines = useWorkspaceStore((state) => meshedLinesOf(state, stepId));
+  const facets = useEditAuxLinesAreFacets();
+  const meshedLines = useWorkspaceStore((state) =>
+    facets ? meshedLinesOf(state, stepId) : undefined
+  );
   const stale = useMemo(
     () =>
       index !== null &&

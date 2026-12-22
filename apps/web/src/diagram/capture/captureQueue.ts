@@ -1,6 +1,4 @@
 import { toast } from 'sonner';
-import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
-import { onEngineLost } from '../../engines/engineHost';
 import i18n from '../../i18n';
 import {
   layerOrderOffline,
@@ -13,6 +11,7 @@ import {
 import { requestConfirmation } from '../../store/commandDialogStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { editPattern, watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
 import {
   isEditLink,
   stepById,
@@ -25,7 +24,6 @@ import type { DiagramCaptureVia } from '../../analytics';
 import { refreshDiagramFoldStep } from '../fold/foldStepActions';
 import { knownCreasesOf } from './captureCreases';
 import { diagramLinkStatus } from './diagramLinks';
-import { abandonOnEngineLoss } from './engineLoss';
 import { linkedSourceOf, refreshKind, type DiagramLinkContext } from './linkStatus';
 import { layerOrderOf, sayCaptureOutcome, trackCapture } from './stepCaptureActions';
 import { followSheetHold } from './stepHold';
@@ -35,6 +33,8 @@ import { linkContextNow } from './useLinkStatus';
 const REFRESH_ALL_LABEL = 'Refresh out-of-date steps';
 /** The label the one undo entry of a refresh of the selected steps carries. */
 const REFRESH_SELECTED_LABEL = 'Refresh pictures';
+
+const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
 
 let cancelRun: (() => void) | null = null;
 /** The step a refresh run is capturing now: the one capture its Stop is for. */
@@ -94,13 +94,11 @@ export function refreshDiagramSteps(stepIds: Iterable<string>): Promise<number> 
 async function refreshSteps(run: RefreshRun): Promise<number> {
   if (cancelRun) return 0;
   const state = useWorkspaceStore.getState();
-  const cp = state.oristudioCpDocument;
+  const pattern = editPattern(store);
   if (!state.diagram || state.diagramReadOnly) return 0;
   const loadId = state.diagramLoadId;
   // A diagram linked only to Fold steps needs no pattern: its sheets are none.
-  const sheets = cp
-    ? await abandonOnEngineLoss(ensureCpSheetIndex(cp.document)).catch(() => null)
-    : null;
+  const sheets = pattern ? await pattern.whileAlive(pattern.sheets()).catch(() => null) : null;
   // Asked again while the sheets were indexed: the run that came first goes on alone.
   if (cancelRun) return 0;
   const current = useWorkspaceStore.getState().diagram;
@@ -126,8 +124,10 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
   cancelRun = () => {
     cancelled = true;
   };
-  const unlisten = onEngineLost(({ engine }) => {
-    if (engine === 'oristudio-cp') cancelled = true;
+  const unwatch = watchEditPattern({
+    engineLost: () => {
+      cancelled = true;
+    },
   });
   useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: 0 } });
   let refreshed = 0;
@@ -223,7 +223,7 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
     }
   } finally {
     runLayerOrders.close();
-    unlisten();
+    unwatch();
     cancelRun = null;
     if (useWorkspaceStore.getState().diagramLoadId === loadId) {
       useWorkspaceStore.setState({ diagramRefreshAll: null });

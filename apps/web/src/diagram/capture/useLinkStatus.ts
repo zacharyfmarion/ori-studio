@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
-import { useCpSheetIndex } from '../../cp-workspace/sheets/useCpSheetIndexState';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { editLinkContextNow } from '../../store/workspaceStore/diagramPatternSources';
 import { ownsPattern, type DiagramStep } from '../document/diagramDocument';
 import { foldLinkNeedsReplay, type FoldLinkContext } from '../fold/foldStepLink';
 import { foldLinkContextNow, useFoldLinkContext } from '../fold/useFoldLinkContext';
 import { diagramLinkStatus } from './diagramLinks';
 import { linkedSourceOf, type DiagramLinkContext, type DiagramLinkStatus } from './linkStatus';
+import { useEditHeldSpots, useEditPatternDocument, useEditSheetIndex } from './useEditPattern';
 
 const NO_STATUSES: ReadonlyMap<string, DiagramLinkStatus> = new Map();
 
@@ -49,10 +49,10 @@ export function useDiagramLinkStatuses(
   steps: readonly DiagramStep[],
   background = false
 ): ReadonlyMap<string, DiagramLinkStatus> {
-  const document = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
-  const sheets = useCpSheetIndex(wantsSheetIndex(steps));
+  const document = useEditPatternDocument();
+  const sheets = useEditSheetIndex(wantsSheetIndex(steps));
   // A spot picked or reset in Edit puts the folded steps of its sheet out of date (`stepHold.ts`).
-  const heldSpots = useWorkspaceStore((state) => state.oristudioCpHeldSpots);
+  const heldSpots = useEditHeldSpots();
   const sequences = useWorkspaceStore((state) => state.foldSequences);
   const wantsFold = useMemo(() => wantsFoldReplay(steps, sequences), [steps, sequences]);
   const fold = useFoldLinkContext(wantsFold);
@@ -138,11 +138,9 @@ export function linkStatusNow(step: DiagramStep): DiagramLinkStatus | null {
 
 /** Everything a link is told against, as it stands now. */
 export function linkContextNow(): DiagramLinkContext {
-  const { diagram, oristudioCpDocument, oristudioCpHeldSpots } = useWorkspaceStore.getState();
-  const document = oristudioCpDocument?.document ?? null;
   return {
-    cp: { document, sheets: peekCpSheetIndex(document), heldSpots: oristudioCpHeldSpots },
-    assets: diagram?.assets ?? NO_ASSETS,
+    cp: editLinkContextNow({ get: useWorkspaceStore.getState }),
+    assets: useWorkspaceStore.getState().diagram?.assets ?? NO_ASSETS,
     fold: foldLinkContextNow(),
   };
 }

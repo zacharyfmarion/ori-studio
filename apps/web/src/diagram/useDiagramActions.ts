@@ -62,6 +62,12 @@ import {
 } from './capture/stepCaptureActions';
 import { linkDescriptorOf } from './capture/diagramLinks';
 import { linkedSourceOf } from './capture/linkStatus';
+import {
+  editPatternDocument,
+  editPatternOpen,
+  useEditPatternDocument,
+  useEditPatternOpen,
+} from './capture/useEditPattern';
 import { fillStepFromFold, hasFoldSteps } from './fold/foldBrowserActions';
 import { importStepsInto } from './import/stepImportActions';
 import {
@@ -215,7 +221,7 @@ const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
  */
 export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAction[] {
   const state = useWorkspaceStore.getState();
-  const { diagram, diagramReadOnly, diagramCaptures, oristudioCpDocument } = state;
+  const { diagram, diagramReadOnly, diagramCaptures } = state;
   if (!diagram) return [];
   const turn = turnById(diagram, stepId);
   if (turn)
@@ -246,9 +252,9 @@ export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAct
       lightingChanged: lightingChanged(step, diagram.style),
       facesMissing: lacksPaperFaces(step),
       creasesMissing: lacksXRayCreases(step),
-      drawnLinesUntracked: drawnLinesUntracked(step, oristudioCpDocument?.document ?? null),
+      drawnLinesUntracked: drawnLinesUntracked(step, editPatternDocument(state)),
       capturing: Object.hasOwn(diagramCaptures, stepId),
-      patternOpen: oristudioCpDocument !== null,
+      patternOpen: editPatternOpen(state),
       showAs: showAsOfStep(step),
       poseAgain: needsPose(step),
       cardMarks: cardMarksGate(step, diagram.style),
@@ -486,7 +492,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
   const capturing = useWorkspaceStore((state) =>
     stepId === null ? false : Object.hasOwn(state.diagramCaptures, stepId)
   );
-  const patternOpen = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
+  const patternOpen = useEditPatternOpen();
   const foldSteps = useWorkspaceStore(hasFoldSteps);
   const breakBefore = step?.breakBefore ?? false;
   const relight = useWorkspaceStore((state) =>
@@ -494,7 +500,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
   );
   const facesMissing = step ? lacksPaperFaces(step) : false;
   const creasesMissing = step ? lacksXRayCreases(step) : false;
-  const pattern = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
+  const pattern = useEditPatternDocument();
   const untracked = step ? drawnLinesUntracked(step, pattern) : false;
   const style = useWorkspaceStore((state) => state.diagram?.style);
   const cardMarks = useMemo(

@@ -24,15 +24,13 @@
  *
  * Store-bound, React-free.
  */
-import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import i18n from '../../i18n';
 import { heldStartingFace } from '../../lib/cpFoldRuntime';
-import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import { reportError } from '../../monitoring';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { createCpCaptureRuntime } from '../../store/workspaceStore/cpFoldRuntimeBindings';
+import { editPattern } from '../../store/workspaceStore/diagramPatternSources';
 import { loadFold } from '../../workspaces/foldGateway';
 import {
   isEditLink,
@@ -43,8 +41,7 @@ import {
 } from '../document/diagramDocument';
 import { chooseStepCreases, knownCreasesOf } from './captureCreases';
 import { capture3dFold, captureModel } from './captureFolded';
-import { figuresGivenOrder } from './captureGivenOrder';
-import { abandonOnEngineLoss, CaptureEngineLostError } from './engineLoss';
+import { CaptureEngineLostError } from './engineLoss';
 import type { DiagramLinkStatus } from './linkStatus';
 import { openLinkedPoseOf } from './openLinkedPose';
 import type { DiagramPoseSpatialView } from './poseController';
@@ -53,6 +50,8 @@ import { spatialPaperMapOf, type SpatialPaperMap } from './spatialPoseCarry';
 import { sheetOrigin, stepOwnHold } from './stepHold';
 import type { StepViewEnd } from './stepViewCarry';
 import { linkStatusNow } from './useLinkStatus';
+
+const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
 
 /** Which end of a carry a step is: the step a view is copied from, or the step open in Pose it is copied onto. */
 export type StepViewRole = 'source' | 'target';
@@ -200,27 +199,28 @@ async function linkedSpatial(
   step: DiagramStep,
   source: DiagramCpSource
 ): Promise<SpatialPaperMap | null> {
-  const state = useWorkspaceStore.getState();
-  const document = state.oristudioCpDocument?.document;
-  if (!document) return null;
+  const pattern = editPattern(store);
+  if (!pattern) return null;
+  const { document } = pattern;
   const kept = folded.get(step);
   if (kept?.document === document) return kept.spatial;
-  const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(document));
+  const givenOrder = pattern.givenOrder();
+  const sheets = await pattern.whileAlive(pattern.sheets());
   const choice = chooseStepCreases(document, source.scope, sheets, knownCreasesOf(source));
   if (choice.status !== 'found') return null;
   const { foldLineIds } = choice.creases;
   // Creases that fold flat now show another model than the one its camera was set on.
   if (resolveFoldRoute(document, foldLineIds).kind !== 'spatial') return null;
-  const runtime = createCpCaptureRuntime(FOLD_RUN_NONE, null);
-  const face = await abandonOnEngineLoss(
+  const runtime = pattern.runtime();
+  const face = await pattern.whileAlive(
     heldStartingFace(
       runtime,
       foldLineIds,
       stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) })
     )
   );
-  const order = figuresGivenOrder(document, state.oristudioCpFoldedFigures)(foldLineIds);
-  const result = await abandonOnEngineLoss(
+  const order = givenOrder?.(foldLineIds) ?? null;
+  const result = await pattern.whileAlive(
     capture3dFold(runtime, [...foldLineIds], captureModel(document, 'front'), face, order)
   );
   if (result.status === 'refused') return null;
