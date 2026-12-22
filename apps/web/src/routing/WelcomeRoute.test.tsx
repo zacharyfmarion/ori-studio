@@ -96,6 +96,19 @@ describe('WelcomeRoute', () => {
     expect(container?.querySelector<HTMLElement>('.welcome-page')?.scrollTop).toBe(420);
   });
 
+  it.each([
+    ['up in December', new Date(2026, 11, 22), true],
+    ['down again once January is under way', new Date(2027, 0, 7), false],
+  ])('has the holiday decorations %s', (_when, now, up) => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    try {
+      render();
+      expect(container?.querySelector('[data-festive-trim]:not([hidden])') != null).toBe(up);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('warms the workspace when focus reaches an action', () => {
     render();
     act(() => button('Create a design').focus());
