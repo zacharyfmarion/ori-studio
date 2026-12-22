@@ -15,7 +15,6 @@ import {
 } from '../../keyboard/shortcuts';
 import type {
   OristudioCpCommandPayload,
-  OristudioCpDocumentSnapshot,
   OristudioCpFoldedFigureEntry,
   OristudioCpLineColor,
   OristudioCpLineSegment,
@@ -76,20 +75,14 @@ import {
   emptyOristudioCpSelection,
   getCpVertexPoints,
   getOrieditaGridBasis,
-  nearestCpJunctionTarget,
-  nearestCpSnapTarget,
-  nearestCpSnapTargetOfAnchors,
-  nearestOrieditaDrawPointTarget,
   ORIEDITA_PAPER_BOUNDS,
   visibleOrieditaGridMetadata,
   type CpModelBounds,
   type CpSnapTarget,
 } from '../../lib/creasePatternViewport';
 import {
-  cpLineSelectionMoveAnchorPoints,
   selectedFoldableCpLineIds,
   selectedCpLineSegments,
-  translateCpLineSegments,
 } from '../../lib/creasePatternClipboard';
 import { useCpEditor } from '../../cp-editor/CpEditorContext';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -173,6 +166,13 @@ import {
   resolveCpDiagnosticToneColors,
 } from '../../cp-workspace/diagnostics/geometry';
 import { visibleCpDiagnosticEntries } from '../../cp-workspace/diagnostics/visibleEntries';
+import {
+  firstPickKind,
+  selectionMoveSnapSurroundings,
+  snapDrawPoint,
+  snapDrawPointToCrease,
+  snapSelectionMove,
+} from '../../cp-workspace/picking/pointerSnaps';
 import { cpInputModel } from '../../cp-workspace/tools/inputModelRegistry';
 import { usePickToolSelectionReset } from '../../cp-workspace/tools/usePickToolSelectionReset';
 import { resolveCpLineColor } from '../../cp-workspace/adapters/cpLineColor';
@@ -201,7 +201,6 @@ import {
   isSelectionCircleApplyOperation,
   isVariablePointSequenceOperation,
   isWholeDocumentCpCommand,
-  snapsToCreaseCrossings,
   toolClickAction,
 } from '../../cp-workspace/tools/predicates';
 import {
@@ -1298,144 +1297,59 @@ function CreasePatternPanelBody() {
     );
   }, [activeCpCommand]);
 
-  const selectionMoveSnapDocument = useMemo<OristudioCpDocumentSnapshot | null>(() => {
-    if (!editableCp || oristudioCpSelection.lines.length === 0) return null;
-    const selectedLineIds = new Set(oristudioCpSelection.lines);
-    return {
-      ...editableCp,
-      crease_pattern: {
-        ...editableCp.crease_pattern,
-        line_segments: editableCp.crease_pattern.line_segments.filter(
-          (_line, index) => !selectedLineIds.has(index + 1)
-        ),
-      },
-    };
-  }, [editableCp, oristudioCpSelection.lines]);
+  const selectionMoveSnapDocument = useMemo(
+    () => selectionMoveSnapSurroundings(editableCp, oristudioCpSelection.lines),
+    [editableCp, oristudioCpSelection.lines]
+  );
 
-  // Snap a move-drag delta to grid/vertices/lines for the WebGL surface. The
-  // caller supplies the tolerance in model units (from its own camera) so the
-  // snap radius stays a fixed screen distance. Mirrors the SVG snap in
-  // updateSelectionMovePreview, but returns the adjusted delta instead of
-  // driving SVG preview state.
   const resolveEditableMoveSnap = useCallback(
-    (rawDelta: Point, toleranceModel: number): { delta: Point; snapLabel: string | null } => {
-      const snappingEnabled =
-        oristudioCpViewport.snapToGrid ||
-        oristudioCpViewport.snapToVertices ||
-        oristudioCpViewport.snapToLines;
-      if (!snappingEnabled || !selectionMoveSnapDocument) {
-        return { delta: rawDelta, snapLabel: null };
-      }
-      const translated = translateCpLineSegments(selectedEditableCpLines, rawDelta);
-      const best = nearestCpSnapTargetOfAnchors(
+    (rawDelta: Point, toleranceModel: number) =>
+      snapSelectionMove(
         selectionMoveSnapDocument,
-        cpLineSelectionMoveAnchorPoints(translated, 0),
+        selectedEditableCpLines,
+        rawDelta,
         editableCpBounds,
         oristudioCpViewport,
         toleranceModel
-      );
-      if (!best) return { delta: rawDelta, snapLabel: null };
-      return {
-        delta: {
-          x: rawDelta.x + best.target.point.x - best.anchor.x,
-          y: rawDelta.y + best.target.point.y - best.anchor.y,
-        },
-        snapLabel: best.target.label,
-      };
-    },
+      ),
     [editableCpBounds, oristudioCpViewport, selectedEditableCpLines, selectionMoveSnapDocument]
   );
 
-  // WebGL draw tools: snap a raw model draw point to nearby geometry (the surface
-  // supplies its camera-derived tolerance), mirroring resolveEditableDrawPoint.
   const resolveEditableDrawModelPoint = useCallback(
-    (
-      rawPoint: Point,
-      toleranceModel: number
-    ): { point: Point; snapped: boolean; kind?: CpSnapTarget['kind'] } => {
-      if (!editableCp) return { point: rawPoint, snapped: false };
-      // Insert vertex also snaps to crease crossings; every other tool keeps
-      // Oriedita's point snap exactly. See `snapsToCreaseCrossings`.
-      const nearestTarget = snapsToCreaseCrossings(activeCpCommand?.operationId)
-        ? nearestCpJunctionTarget
-        : nearestOrieditaDrawPointTarget;
-      const target = nearestTarget(
+    (rawPoint: Point, toleranceModel: number) =>
+      snapDrawPoint(
+        editableCp,
+        rawPoint,
+        editableCpBounds,
+        oristudioCpViewport,
+        toleranceModel,
+        activeCpCommand?.operationId
+      ),
+    [activeCpCommand?.operationId, editableCp, editableCpBounds, oristudioCpViewport]
+  );
+
+  const resolveEditableDrawPointOnCrease = useCallback(
+    (rawPoint: Point, toleranceModel: number) =>
+      snapDrawPointToCrease(
         editableCp,
         rawPoint,
         editableCpBounds,
         oristudioCpViewport,
         toleranceModel
-      );
-      // Report whether the point locked onto a grid point / vertex, so a restricted
-      // draw can reject a start/end that doesn't snap — and *what* it locked onto, so
-      // the measure tool can say whether an endpoint is a real vertex or a free point.
-      return { point: target?.point ?? rawPoint, snapped: target !== null, kind: target?.kind };
-    },
-    [activeCpCommand?.operationId, editableCp, editableCpBounds, oristudioCpViewport]
-  );
-
-  // Crease steps: snap the point onto the nearest crease (forcing line/vertex
-  // snapping) so the kernel resolves that crease from the point.
-  const resolveEditableDrawPointOnCrease = useCallback(
-    (rawPoint: Point, toleranceModel: number): { point: Point; snappedToVertex: boolean } => {
-      if (!editableCp) return { point: rawPoint, snappedToVertex: false };
-      const target = nearestCpSnapTarget(
-        editableCp,
-        rawPoint,
-        editableCpBounds,
-        { ...oristudioCpViewport, snapToLines: true, snapToVertices: true },
-        toleranceModel
-      );
-      // Report whether we snapped to a crease *junction* (a vertex where multiple
-      // creases meet). The surface highlights the single line under any other snap
-      // (line interior, or a grid point that lies on a line) but suppresses the
-      // highlight at a junction, where which crease is meant is ambiguous.
-      return { point: target?.point ?? rawPoint, snappedToVertex: target?.kind === 'vertex' };
-    },
+      ),
     [editableCp, editableCpBounds, oristudioCpViewport]
   );
 
-  // "First click decides" classifier for the dual-mode tools (Mirror Line, Square
-  // Bisector). A crease's nearest point is its *perpendicular foot*, which sits
-  // essentially on top of its own endpoint — so comparing that foot-distance against
-  // the vertex distance lets a crease shadow its own vertex almost everywhere around
-  // it, making vertices near-impossible to grab. So a *vertex* within a tight grab
-  // radius wins outright (the same point-first rule `hitTest` uses for selection),
-  // and only when no vertex is that close do we fall back to the grid-vs-line contest:
-  // there the nearest snappable point (vertices + grid points, per the snapping
-  // setting) wins ties and a line only wins when *strictly* closer, which keeps a
-  // bare mid-crease click a line and lets a grid point on a crease read as a point.
   const resolveEditableFirstPickKind = useCallback(
-    (rawPoint: Point, toleranceModel: number, pointPriorityModel: number): 'point' | 'line' => {
-      if (!editableCp) return 'point';
-      // A crease endpoint / paper corner / bare point within the tight radius wins
-      // outright — grid points are excluded here so a click near a grid point on a
-      // crease still falls through to the line contest below.
-      const vertex = nearestOrieditaDrawPointTarget(
+    (rawPoint: Point, toleranceModel: number, pointPriorityModel: number) =>
+      firstPickKind(
         editableCp,
         rawPoint,
         editableCpBounds,
-        { ...oristudioCpViewport, snapToVertices: true, snapToGrid: false },
+        oristudioCpViewport,
+        toleranceModel,
         pointPriorityModel
-      );
-      if (vertex && vertex.distance <= pointPriorityModel) return 'point';
-      const point = nearestOrieditaDrawPointTarget(
-        editableCp,
-        rawPoint,
-        editableCpBounds,
-        { ...oristudioCpViewport, snapToVertices: true },
-        toleranceModel
-      );
-      const line = nearestCpSnapTarget(
-        editableCp,
-        rawPoint,
-        editableCpBounds,
-        { ...oristudioCpViewport, snapToLines: true, snapToVertices: false, snapToGrid: false },
-        toleranceModel
-      );
-      if (line?.kind === 'line' && (!point || line.distance < point.distance)) return 'line';
-      return 'point';
-    },
+      ),
     [editableCp, editableCpBounds, oristudioCpViewport]
   );
 
