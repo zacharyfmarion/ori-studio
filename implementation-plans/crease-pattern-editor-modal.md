@@ -2811,7 +2811,7 @@ measurements for the build.
 - [x] 3.1 Edit on the shared edits
 - [x] 3.2 Dead code, then pure code
 - [x] 3.3 The armed tool
-- [ ] 3.4 Input on the canvas
+- [x] 3.4 Input on the canvas
 - [ ] 3.5 Escape, keys and the camera
 - [ ] 3.6 The shared surface and its bar
 - [x] 3.7 Keys and menus in a dialog
@@ -2819,8 +2819,8 @@ measurements for the build.
 - [ ] 3.9 The menus and the tool list
 - [x] 4.1 The pattern source, for captures
 - [x] 4.2 The rest of the pattern source, and its guard
-- [ ] 4.3 An engine of the step's own
-- [ ] 4.4 Folded, Simulated and Refresh on owned steps
+- [x] 4.3 An engine of the step's own
+- [x] 4.4 Folded, Simulated and Refresh on owned steps
 - [ ] 4.5 Pose on owned steps
 - [ ] 4.6 Shown like the step before
 - [ ] 5.1 The canvas, the rail and the bar in the modal
