@@ -12,7 +12,6 @@ import { shortcutLabelForAction, type ViewportShortcutId } from '../../keyboard/
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { CpDiagnosticHud } from '../../cp-workspace/diagnostics/CpDiagnosticHud';
-import { CP_VIEWPORT_CANVAS_CLASS } from '../../cp-workspace/cpViewportCanvas';
 import {
   cpActionByOperation,
   type OristudioCpActionDefinition,
@@ -29,8 +28,6 @@ import {
   cpModelToSvg,
   cpSelectionSize,
   cpSvgToModel,
-  DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
-  DEFAULT_ORISTUDIO_CP_LINE_STYLE,
   getCpVertexPoints,
   ORIEDITA_PAPER_BOUNDS,
   visibleOrieditaGridMetadata,
@@ -41,7 +38,6 @@ import { useCpEditor } from '../../cp-editor/CpEditorContext';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { cpToolMemory } from '../../store/workspaceStore/cpToolMemory';
 import { useShortcutStore } from '../../store/shortcutStore';
-import { CreasePatternWebglCanvas } from '../../cp-workspace/CreasePatternWebglCanvas';
 import { cpCamera } from '../../cp-workspace/renderer/cpCameraRegistry';
 import { publishCpToolSurface } from '../../cp-workspace/toolCatalog/cpToolSurface';
 import { requestSidePane } from '../../store/sidePaneRequests';
@@ -55,27 +51,23 @@ import '../../cp-workspace/folded/foldedFigureStalenessDebug';
 import '../../cp-workspace/inlineSimulation/inlineSimulationStalenessDebug';
 import { DECODABLE_IMAGE_ACCEPT } from '../../lib/imageFormats';
 import { useWorkspaceErrorText } from '../../hooks/useWorkspaceErrorText';
-import { ContextMenu } from '../ui/ContextMenu';
 import { vertexPointsFromTransport } from '../../engine/oristudioCpGeometry';
 import { foldedGeometryFromShapes } from '../../cp-workspace/adapters/cpFoldedToScene';
 import { CanvasObjectOverlay } from '../../cp-workspace/CanvasObjectOverlay';
 import type { CanvasObjectBoxUpdate } from '../../cp-workspace/CanvasObjectOverlay';
 import { CpTextAnnotationLayer } from '../../cp-workspace/CpTextAnnotationLayer';
-import { CpMeasureLayer } from '../../cp-workspace/CpMeasureLayer';
-import { CpFoldAngleLayer } from '../../cp-workspace/foldAngle/CpFoldAngleLayer';
 import {
   formatCreaseAngle,
   isClassicCreaseAngle,
 } from '../../cp-workspace/foldAngle/activeCreaseAngle';
 import { CreaseAngleField } from '../../cp-workspace/foldAngle/CreaseAngleField';
 import { CreaseAnglePopover } from '../../cp-workspace/foldAngle/CreaseAnglePopover';
-import { CpToolOptionLayer } from '../../cp-workspace/toolOptions/CpToolOptionLayer';
 import { CpFloatingInspectors } from '../../cp-workspace/canvasObjects/CpFloatingInspectors';
 import { useSelectedCanvasObject } from '../../cp-workspace/canvasObjects/useSelectedCanvasObject';
 import { usePropertiesPaneActivation } from '../../cp-workspace/properties/usePropertiesPaneActivation';
 import { CpSelectionToolbar } from '../../cp-workspace/CpSelectionToolbar';
 import { useFoldedFigures } from '../../cp-workspace/folded/useFoldedFigures';
-import { heldFacePick, holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
+import { holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
 import {
   mergeCanvasLayerBindings,
   type CanvasObjectGestureKind,
@@ -93,6 +85,7 @@ import {
   handleCpViewportShortcut,
   VIEW_ROTATION_STEP_RADIANS,
 } from '../../cp-workspace/editing/cpEditingShortcuts';
+import { CpEditingSurface } from '../../cp-workspace/editing/CpEditingSurface';
 import { useCpCanvasView } from '../../cp-workspace/editing/useCpCanvasView';
 import { useCpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
@@ -959,72 +952,40 @@ function CreasePatternPanelBody() {
               <CpDiagnosticHud />
               {editableCp ? (
                 <>
-                  <CreasePatternWebglCanvas
-                    className={CP_VIEWPORT_CANVAS_CLASS}
-                    lineSegments={editableCp.crease_pattern.line_segments}
-                    geometry={oristudioCpDocument?.geometry ?? null}
-                    cpDocumentHandle={editableCpHandle}
-                    images={imageAnnotations}
-                    regions={regionAnnotations}
-                    overlayBoxes={bindings.overlayBoxes}
-                    framingKey={`${projectLoadId}:${editableCpHandle ?? 'none'}`}
-                    modelToSvg={editableModelToSvg}
-                    svgToModel={editableSvgToModel}
-                    foldedOrbit={folded.orbit}
-                    facePick={heldFacePick}
-                    selectedLineIds={oristudioCpSelection.lines}
-                    selectedPointIds={oristudioCpSelection.points}
-                    selectedCircleIds={oristudioCpSelection.circles}
-                    {...input.canvas}
-                    snapRadius={cpSnapRadius}
-                    onTextCreate={textToolInHand ? annotations.createTextAt : undefined}
-                    onTextCreateBox={textToolInHand ? annotations.createTextBoxFromDrag : undefined}
-                    diagnosticMarkers={cpDiagnosticGeometry.markers}
-                    diagnosticWedges={cpDiagnosticGeometry.wedges}
-                    operationFrame={cpOperationFrameStrokes}
-                    wheelGesture={cpWheelGesture}
-                    {...view.canvas}
-                    {...documentCamera}
-                    onRequestContextMenu={cpContextMenu.onCanvasContextMenu}
+                  <CpEditingSurface
+                    editableCp={editableCp}
+                    oristudioCpDocument={oristudioCpDocument}
+                    editableCpHandle={editableCpHandle}
+                    imageAnnotations={imageAnnotations}
+                    regionAnnotations={regionAnnotations}
+                    bindings={bindings}
+                    projectLoadId={projectLoadId}
+                    editableModelToSvg={editableModelToSvg}
+                    editableSvgToModel={editableSvgToModel}
+                    folded={folded}
+                    oristudioCpSelection={oristudioCpSelection}
+                    input={input}
+                    measure={measure}
+                    cpSnapRadius={cpSnapRadius}
+                    textToolInHand={textToolInHand}
+                    annotations={annotations}
+                    cpDiagnosticGeometry={cpDiagnosticGeometry}
+                    cpOperationFrameStrokes={cpOperationFrameStrokes}
+                    cpWheelGesture={cpWheelGesture}
+                    view={view}
+                    documentCamera={documentCamera}
+                    cpContextMenu={cpContextMenu}
                     mode={mode}
-                    lineStyle={oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE}
-                    foldAngleDisplay={
-                      oristudioCpViewport.foldAngleDisplay ??
-                      DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY
-                    }
-                    lineWidth={oristudioCpViewport.lineWidth ?? 1}
-                    points={editableCp.crease_pattern.points}
-                    vertices={editableCpVertexPoints}
+                    oristudioCpViewport={oristudioCpViewport}
+                    editableCpVertexPoints={editableCpVertexPoints}
                     pinnedVertices={pinnedVertices}
-                    pointSize={oristudioCpViewport.pointSize ?? 1}
-                    circles={editableCp.crease_pattern.circles}
-                    circleRadiusToSvg={editableCircleRadiusToSvg}
-                    foldedFigures={generatedFoldedFigures}
+                    editableCircleRadiusToSvg={editableCircleRadiusToSvg}
+                    generatedFoldedFigures={generatedFoldedFigures}
                     staleFoldedFigureIds={staleFoldedFigureIds}
-                    windowedFoldedFigureIds={folded.windowIds}
-                    importedForms={cpImportedFoldedFormsGeometry}
-                    grid={editableCpVisibleGrid}
-                    gridVisible={oristudioCpViewport.gridVisible}
+                    cpImportedFoldedFormsGeometry={cpImportedFoldedFormsGeometry}
+                    editableCpVisibleGrid={editableCpVisibleGrid}
+                    webglOverlayView={webglOverlayView}
                   />
-                  <ContextMenu
-                    open={cpContextMenu.controller.open}
-                    x={cpContextMenu.controller.x}
-                    y={cpContextMenu.controller.y}
-                    items={cpContextMenu.controller.items}
-                    onOpenChange={cpContextMenu.controller.onOpenChange}
-                    onCloseAutoFocus={cpContextMenu.controller.onCloseAutoFocus}
-                  />
-                  {webglOverlayView && measure.layer && <CpMeasureLayer {...measure.layer} />}
-                  {webglOverlayView && (
-                    <CpFoldAngleLayer
-                      lineSegments={editableCp?.crease_pattern.line_segments}
-                      toolCandidates={input.canvas.toolCommandPreviewSegments}
-                      toolReplacedLineIds={input.canvas.toolReplacedLineIds}
-                    />
-                  )}
-                  {/* Subscribes to the camera itself and renders nothing without
-                    an option, so it needs no gate of its own. */}
-                  <CpToolOptionLayer option={input.proposal.option} />
                   {webglOverlayView && (oristudioCpAnnotations.length > 0 || editingTextId) && (
                     <CpTextAnnotationLayer
                       annotations={oristudioCpAnnotations}
