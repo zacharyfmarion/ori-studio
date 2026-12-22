@@ -4,7 +4,7 @@
  * that folds them. The Diagram asks one of these for all of it, so nothing
  * that captures or poses a step has to know whose pattern it is.
  *
- * Types only: Edit's pattern is made by `store/workspaceStore/diagramPatternSources.ts`.
+ * Types only: `store/workspaceStore/diagramPatternSources.ts` makes Edit's pattern and a step's own.
  */
 import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';

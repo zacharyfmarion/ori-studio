@@ -11,25 +11,38 @@ import {
   retainFoldedFigureHandle,
 } from '../../cp-workspace/folded/foldedFigureHandles';
 import { cpAuxLinesKey, NO_AUX_LINES_KEY } from '../../cp-workspace/folded/foldedAuxSource';
+import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
 import {
   ensureCpSheetArtifacts,
   ensureCpSheetSimulationArtifacts,
+  meshedSheetArtifacts,
+  sheetArtifactsFromFold,
 } from '../../cp-workspace/sheets/cpSheetArtifacts';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { SheetPaper, SimulateFlat } from '../../diagram/capture/captureFolded';
 import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
-import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
+import { abandonOnEngineLoss, CaptureEngineLostError } from '../../diagram/capture/engineLoss';
 import type { DiagramLinkContext } from '../../diagram/capture/linkStatus';
+import {
+  createPatternEngine,
+  openOwnedPattern,
+  rethrowLoss,
+  type PatternEngine,
+} from '../../diagram/capture/ownedPatternSession';
 import type { DiagramPattern } from '../../diagram/capture/patternSource';
+import { cpDocumentOf } from '../../diagram/document/cpDocumentAsset';
+import { isCpDocumentAsset } from '../../diagram/document/diagramDocument';
+import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { FoldArtifacts, FoldDocument } from '../../engine/types';
 import { onEngineLost } from '../../engines/engineHost';
 import { buildSegmentSimulationFold, resolveCpSegments } from '../../lib/creasePatternSegmentation';
+import { DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS } from '../../lib/creasePatternViewport';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import { createCpCaptureRuntime } from './cpFoldRuntimeBindings';
 import { selectCpAuxLinesAreFacets } from './cpSimulationAuxLines';
 import type { DiagramCaptureStore } from './diagramCapture';
-import { withFoldInFlight } from './foldRuns';
+import { withFoldInFlight, type FoldRunControls } from './foldRuns';
 import { releaseSimulatorClient, retainSimulatorClient } from './simulatorRuntime';
 
 /**
@@ -74,6 +87,76 @@ export function editPattern(store: DiagramCaptureStore): DiagramPattern | null {
     // Edit's to close.
     close: () => Promise.resolve(),
   };
+}
+
+/**
+ * A step's own pattern, the diagram's asset `id`; null when the file has none
+ * by that name, or one that does not read. It is folded on an engine of its
+ * own, which `close` ends, or on `engine`, which outlives it (Refresh all's).
+ * Edit's document, engine and settings have no part in it.
+ */
+export function stepPattern(
+  store: DiagramCaptureStore,
+  id: string,
+  engine?: PatternEngine
+): DiagramPattern | null {
+  const asset = store.get().diagram?.assets[id];
+  const document = isCpDocumentAsset(asset) ? cpDocumentOf(asset) : null;
+  if (!document) return null;
+  const on = engine ?? createPatternEngine();
+  const session = openOwnedPattern(document, on);
+  let index: CpSheetIndex | null = null;
+  const simulationFold = async (sheet: CpSheetRegion) => {
+    const pattern = await session.loaded();
+    const lines = pattern.sheets.lines(sheet.id);
+    const artifacts = sheetArtifactsFromFold(
+      JSON.parse(await pattern.exportLines(lines)) as FoldDocument,
+      sheet.id
+    );
+    return sheetSimulationFold(
+      await meshedSheetArtifacts(document, lines, artifacts, false, pattern.exportLines)
+    );
+  };
+  return {
+    id,
+    document,
+    sheets: async () => (index = (await session.loaded()).sheets),
+    sheetsNow: () => index,
+    heldSpots: () => NO_HELD_SPOTS,
+    givenOrder: () => undefined,
+    sheetPaper: (sheet) =>
+      facesOrNone(session.loaded().then((pattern) => pattern.sheetPaper(sheet))),
+    simulateFlat: simulateFlatFrom((sheet) => facesOrNone(simulationFold(sheet))),
+    simulationFold: (sheet) => facesOrNone(simulationFold(sheet)),
+    runtime: () => session.runtime(),
+    runFold: (kind, work, options) =>
+      withFoldInFlight(
+        store,
+        kind,
+        (runId, stop) =>
+          session.fold((runtime) => work(runtime, stop, ALWAYS_STOPPABLE, runId), stop),
+        { ...options, stoppable: true }
+      ),
+    // Every call on the engine settles when it goes, so work on it does too.
+    whileAlive: (work) => work.catch(rethrowLoss),
+    handles: on.handles,
+    layerOrderViewport: () => DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+    close: () => (engine ? session.close() : on.close()),
+  };
+}
+
+/** A Stop closes the engine, which ends the run whatever it is doing. */
+const ALWAYS_STOPPABLE: FoldRunControls = { stoppable: () => undefined };
+
+/** A sheet whose faces cannot be built has none, as Edit's has (`ensureCpSheetArtifacts`); a lost engine is not that. */
+async function facesOrNone<T>(faces: Promise<T>): Promise<T | null> {
+  try {
+    return await faces.catch(rethrowLoss);
+  } catch (error) {
+    if (error instanceof CaptureEngineLostError) throw error;
+    console.warn('A step’s sheet faces failed.', error);
+    return null;
+  }
 }
 
 /** What a link to Edit's pattern is told against right now, waiting for nothing; its document null with none open. */
