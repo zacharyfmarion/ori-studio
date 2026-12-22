@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditingContext } from '../workspaces/editingContext';
-import { registerModalHistory } from '../keyboard/dialogShortcuts';
+import { registerModalHistory, registerModalShortcuts } from '../keyboard/dialogShortcuts';
 import {
   registerCpActionShortcutExecutor,
   registerViewportShortcutExecutor,
@@ -619,6 +619,27 @@ describe('app keyboard — a dialog with a history of its own', () => {
 
     expect(press(surfaceOf(over), { key: 'z', metaKey: true }).defaultPrevented).toBe(false);
     expect(actions.handleMenuAction).not.toHaveBeenCalled();
+  });
+
+  it('gives one that edits a crease pattern Edit’s keys, and the crease pattern behind it none', () => {
+    const behind = vi.fn(() => true);
+    cleanups.push(registerCpActionShortcutExecutor(behind));
+    cleanups.push(registerViewportShortcutExecutor('crease-pattern', behind));
+    const dialog = openDialog();
+    const shortcuts = { cpAction: vi.fn(), viewport: vi.fn(() => true) };
+    cleanups.push(registerModalShortcuts(dialog, shortcuts));
+    const field = dialog.appendChild(document.createElement('input'));
+    const actions = listen();
+
+    press(surfaceOf(dialog), { key: 'z' });
+    press(document.body, { key: '6' });
+    press(field, { key: 's', metaKey: true });
+    expect(press(field, { key: 'z' }).defaultPrevented).toBe(false);
+
+    expect(shortcuts.cpAction.mock.calls).toEqual([['cp.action.draw-crease']]);
+    expect(shortcuts.viewport.mock.calls).toEqual([['viewport.zoomIn']]);
+    expect(actions.handleMenuAction.mock.calls).toEqual([['file.save']]);
+    expect(behind).not.toHaveBeenCalled();
   });
 
   it('leaves the workspace its keys once the dialog is gone', () => {
