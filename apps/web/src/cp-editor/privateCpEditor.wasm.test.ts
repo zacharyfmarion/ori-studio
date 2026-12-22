@@ -473,6 +473,21 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     expect(lines(editor)).toBe(shown);
   });
 
+  it('before a cleared selection reached it does not bring the selection back', async () => {
+    const editor = await open();
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    engines[0]!.instead.set('setSelectedLines', () => new Promise(() => undefined));
+    editor.clearSelection();
+    await vi.waitFor(() => expect(engines[0]!.calls).toContain('setSelectedLines'));
+    engines[0]!.crash();
+    await settled(editor, ({ engine }) => engine === 'lost');
+    const shown = lines(editor);
+    expect(await editor.reopen()).toBe(true);
+    const { line_segments } = inKernel(editor, engines[1]).crease_pattern;
+    expect(line_segments.filter((line) => line.selected)).toEqual([]);
+    expect(lines(editor)).toBe(shown);
+  });
+
   it('under a change a commit was waiting for hands over nothing', async () => {
     const editor = await open();
     await settled(editor, examinedNow);

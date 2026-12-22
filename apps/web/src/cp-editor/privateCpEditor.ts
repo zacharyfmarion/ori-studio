@@ -388,7 +388,12 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
         lastCommandResult
       );
       set({ document: withSameCreases(loaded, document), error: null });
-      const { examined, revision } = getState();
+      const { examined, revision, selection } = getState();
+      if (cpSelectionSize(selection) === 0) {
+        // The engine may have died before a cleared selection was cleared in it.
+        const cleared = await deselectCpLines(binding, live);
+        if (cleared) set({ document: { ...cleared, lastCommandResult } });
+      }
       if (examined?.check.revision !== revision || !examined.sheets) examine();
       return true;
     }).catch((error: unknown) => {
