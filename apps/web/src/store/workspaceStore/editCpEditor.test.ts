@@ -132,6 +132,7 @@ describe("Edit's verbs", () => {
       action: 'transformOristudioCpSelection',
       args: [{ kind: 'translate', delta: { x: 1, y: 2 } }],
     },
+    insertLines: { action: 'insertOristudioCpLineSegments', args: [[], 'Paste CP lines'] },
     setViewOption: { action: 'setOristudioCpViewportOption', args: ['gridVisible', false] },
     setActiveFinding: { action: 'setOristudioCpActiveDiagnostic', args: ['finding'] },
     setCamera: { action: 'setOristudioCpCamera', args: [null] },
@@ -146,9 +147,14 @@ describe("Edit's verbs", () => {
     expect(act.mock.calls).toEqual([args]);
     // A verb that can fail has to pass on whether it did.
     if (
-      ['runCommand', 'setGridSize', 'changeGrid', 'previewCommand', 'transformSelection'].includes(
-        verb
-      )
+      [
+        'runCommand',
+        'setGridSize',
+        'changeGrid',
+        'previewCommand',
+        'transformSelection',
+        'insertLines',
+      ].includes(verb)
     )
       expect(answered).toBe(answer);
   });

@@ -70,6 +70,7 @@ export const editCpEditor: CpEditorController = {
   setSelection: (...args) => store().setOristudioCpSelection(...args),
   clearSelection: () => store().clearOristudioCpSelection(),
   transformSelection: (...args) => store().transformOristudioCpSelection(...args),
+  insertLines: (...args) => store().insertOristudioCpLineSegments(...args),
   setViewOption: (...args) => store().setOristudioCpViewportOption(...args),
   setActiveFinding: (...args) => store().setOristudioCpActiveDiagnostic(...args),
   setCamera: (...args) => store().setOristudioCpCamera(...args),

@@ -45,6 +45,7 @@ export function fakeCpEditor(initial: Partial<CpEditorState> = {}): FakeCpEditor
     setSelection: vi.fn(),
     clearSelection: vi.fn(),
     transformSelection: vi.fn<CpEditorVerbs['transformSelection']>(async () => true),
+    insertLines: vi.fn<CpEditorVerbs['insertLines']>(async () => true),
     setViewOption: vi.fn() as CpEditorVerbs['setViewOption'],
     setActiveFinding: vi.fn(),
     setCamera: vi.fn(),

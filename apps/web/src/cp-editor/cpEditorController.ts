@@ -5,6 +5,7 @@ import type {
   OristudioCpCommandPreview,
   OristudioCpCommandResult,
   OristudioCpGridMetadata,
+  OristudioCpLineSegment,
 } from '../engine/oristudioCpTypes';
 import type { CpSelectionTransform } from '../lib/creasePatternClipboard';
 import type {
@@ -64,6 +65,8 @@ export interface CpEditorVerbs {
   readonly clearSelection: () => void;
   /** Move or scale what is selected. */
   readonly transformSelection: (transform: CpSelectionTransform) => Promise<boolean>;
+  /** Add creases, which are then what is selected. `label` names the undo step. */
+  readonly insertLines: (segments: OristudioCpLineSegment[], label?: string) => Promise<boolean>;
   readonly setViewOption: <K extends OristudioCpViewportOptionKey>(
     key: K,
     value: OristudioCpViewportOptions[K]
