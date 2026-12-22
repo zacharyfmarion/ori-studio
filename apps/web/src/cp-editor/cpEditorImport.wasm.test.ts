@@ -9,6 +9,7 @@ import { createCpEditorImport, type CpEditorImporting } from './cpEditorImport';
 import { startCpKernel, wasmAvailable } from './inProcessCpKernel.testSupport';
 import { createPrivateCpEditor, type CpEditorStart, type PrivateCpEditor } from './privateCpEditor';
 import {
+  closing,
   engines,
   resetTestEngines,
   settled,
@@ -249,6 +250,14 @@ describe.skipIf(!wasmAvailable)('a file on its way', () => {
     await opening;
     expect(lines()).toHaveLength(4);
     expect(importing.getNote()).toBeNull();
+  });
+
+  it('is given up even once it has been read', async () => {
+    await open(square());
+    closing.meanwhile = () => importing.stop();
+    await importing.openFiles([file('Star.cp', written.cp)]);
+    expect(engines.map(({ closed }) => closed)).toEqual([false, true]);
+    expect(lines()).toHaveLength(4);
   });
 });
 

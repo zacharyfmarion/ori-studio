@@ -252,7 +252,14 @@ describe.skipIf(!wasmAvailable)('leaving the window', () => {
     await until(() => expect(lines()).toBe(5));
     await press('Cancel');
     expect(question()).not.toBeNull();
-    show(<CommandDialogModal />);
+    // Only the window goes: the dialogs' host stays where it was.
+    show(
+      <>
+        {null}
+        <EditorOnScreen />
+        <CommandDialogModal />
+      </>
+    );
     await until(() => expect(question()).toBeNull());
   });
 });
