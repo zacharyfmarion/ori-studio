@@ -164,6 +164,24 @@ describe('what a tool has collected', () => {
     expect(tool.toolState.stepIndex).toBe(0);
   });
 
+  it('does not follow the tool to another pattern', async () => {
+    hold();
+    await pick('VoronoiCreate');
+    act(() => tool.setPoints([A, B]));
+    act(() => editor.setState({ document: patternOpen(2) }));
+    expect(tool.activeCommand?.operationId).toBe('VoronoiCreate');
+    expect(tool.points).toEqual([]);
+    expect(tool.inputPending).toBe(false);
+  });
+
+  it('waits through a change to the pattern', async () => {
+    hold();
+    await pick('VoronoiCreate');
+    act(() => tool.setPoints([A, B]));
+    act(() => editor.setState({ document: patternOpen() }));
+    expect(tool.points).toEqual([A, B]);
+  });
+
   it('can be dropped with the tool kept', async () => {
     hold();
     await pick('VoronoiCreate');

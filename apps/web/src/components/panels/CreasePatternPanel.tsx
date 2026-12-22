@@ -1519,15 +1519,18 @@ function CreasePatternPanelBody() {
   // when a transform tool takes over the preview channel with its own ghost — the
   // transform tools are `sequence` tools too, so without the second condition a
   // previous tool's candidate segments would linger under the ghost.
+  const clearToolPreview = useCallback(() => {
+    webglPreviewRequestRef.current += 1;
+    setWebglToolPreviewSegments([]);
+    setWebglToolHighlightSegments([]);
+    setWebglToolPreviewPoints([]);
+    setCpToolUnavailable(null);
+  }, []);
   useEffect(() => {
-    if (webglActiveTool.mode !== 'sequence' || webglActiveToolTransform) {
-      webglPreviewRequestRef.current += 1;
-      setWebglToolPreviewSegments([]);
-      setWebglToolHighlightSegments([]);
-      setWebglToolPreviewPoints([]);
-      setCpToolUnavailable(null);
-    }
-  }, [webglActiveTool.mode, webglActiveToolTransform]);
+    if (webglActiveTool.mode !== 'sequence' || webglActiveToolTransform) clearToolPreview();
+  }, [webglActiveTool.mode, webglActiveToolTransform, clearToolPreview]);
+  // Nor does the preview of a point placed on one pattern belong on the next.
+  useEffect(clearToolPreview, [editableCpHandle, clearToolPreview]);
 
   const handleEditableLineClick = useCallback(
     (id: number, additive = false) => {

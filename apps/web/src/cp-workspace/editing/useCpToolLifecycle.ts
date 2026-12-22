@@ -255,15 +255,35 @@ export function useCpToolLifecycle({
     [snapPolicy, lineColor, options, gridWidth, creaseAngle, pinnedVertices]
   );
 
+  /** Put a tool in hand, in the mode `modes` names, with nothing left over from the last one. */
+  const takeUp = useCallback(
+    (
+      action: OristudioCpActionDefinition,
+      editable: boolean,
+      modes?: Partial<OristudioCpToolOptions>
+    ) => {
+      setPoints([]);
+      if (modes) setOptions((current) => ({ ...current, ...modes }));
+      setToolState((state) => armTool(state, action, editable, modes));
+    },
+    [armTool, setOptions]
+  );
+
   useEffect(() => {
     const documentKey = pattern ? String(handle ?? `editable-cp-${loadId}`) : null;
     if (!documentKey) {
       armedForRef.current = null;
       return;
     }
-    const isNewDocument = armedForRef.current !== documentKey;
-    armedForRef.current = documentKey;
     const defaultAction = cpActionById(DEFAULT_ORISTUDIO_CP_ACTION_ID);
+    if (armedForRef.current === documentKey) {
+      if (!defaultAction) return;
+      setToolState((state) =>
+        state.phase === 'idle' ? armTool(state, defaultAction, true) : state
+      );
+      return;
+    }
+    armedForRef.current = documentKey;
     // Prefer the tool the user last selected (persisted across panel remounts),
     // then the document's native mouse mode, then the default tool.
     const persistedToolId = memory.last();
@@ -271,17 +291,9 @@ export function useCpToolLifecycle({
     // Only consulted when the user has no tool of their own to restore, so the
     // document never overrides a mode they picked.
     const nativeSelection = persistedAction ? null : patternTool;
-    const restoredAction = persistedAction ?? nativeSelection?.action;
-    const nextAction = isNewDocument ? (restoredAction ?? defaultAction) : defaultAction;
-    if (!nextAction) return;
-    const modeOverrides = isNewDocument ? nativeSelection?.options : undefined;
-    if (modeOverrides) setOptions((current) => ({ ...current, ...modeOverrides }));
-    setToolState((state) =>
-      isNewDocument || state.phase === 'idle'
-        ? armTool(state, nextAction, true, modeOverrides)
-        : state
-    );
-  }, [armTool, toolState.phase, pattern, handle, memory, patternTool, loadId, setOptions]);
+    const nextAction = persistedAction ?? nativeSelection?.action ?? defaultAction;
+    if (nextAction) takeUp(nextAction, true, nativeSelection?.options);
+  }, [armTool, toolState.phase, pattern, handle, memory, patternTool, loadId, takeUp]);
 
   const pickTool = useCallback(
     /**
@@ -304,16 +316,16 @@ export function useCpToolLifecycle({
       const action = cpVariantHostAction(selected);
 
       const command = action.command;
-      setPoints([]);
 
       // A whole-document verb (a repair sweep, a check) runs on the spot and
       // arms nothing, so it must not take the active-tool slot: the rail would
       // leave its button lit while the canvas had no tool, and clicks would go
       // nowhere. Decide before the state writes, not after them.
       const runsImmediately = !!pattern && isWholeDocumentCpCommand(command);
-      if (!runsImmediately) {
-        if (modeOverrides) setOptions((current) => ({ ...current, ...modeOverrides }));
-        setToolState((state) => armTool(state, action, !!pattern, modeOverrides));
+      if (runsImmediately) {
+        setPoints([]);
+      } else {
+        takeUp(action, !!pattern, modeOverrides);
         // Persist the selection so the tool survives panel remounts (workspace switches).
         memory.keep(action.id);
       }
@@ -344,7 +356,7 @@ export function useCpToolLifecycle({
         );
       })();
     },
-    [armTool, buildPayload, pattern, memory, runCommand, selectedLineIds, setOptions]
+    [buildPayload, pattern, memory, runCommand, selectedLineIds, takeUp]
   );
 
   useEffect(() => {
