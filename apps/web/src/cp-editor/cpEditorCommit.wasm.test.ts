@@ -273,6 +273,32 @@ describe.skipIf(!wasmAvailable)('a stop', () => {
     expect(await editor.setGridSize(16)).toBe(true);
   });
 
+  it('as the pattern comes to stand still asks the opener nothing', async () => {
+    const { committing, commit, editor } = await openChecked(CLEAN);
+    const { hold } = editor;
+    vi.spyOn(editor, 'hold').mockImplementation(async () => {
+      const held = await hold();
+      committing.stop();
+      return held;
+    });
+    expect(await committing.press()).toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+    expect(await editor.setGridSize(16)).toBe(true);
+  });
+
+  it('while the check is on its way lets the pattern go before it is in', async () => {
+    const { committing, commit, editor } = await open(CLEAN);
+    const holding = vi.spyOn(editor, 'hold');
+    const pressing = committing.press();
+    await vi.waitFor(() => expect(holding).toHaveBeenCalledOnce());
+    expect(await holding.mock.results[0]!.value).not.toBeNull();
+    committing.stop();
+    expect(await pressing).toBe(false);
+    expect(examinedNow(editor.getState())).toBe(false);
+    expect(await editor.setGridSize(16)).toBe(true);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it('before the pattern stood still leaves the next press to land it', async () => {
     const { committing, commit, land } = await open(CLEAN);
     const stopped = committing.press();
@@ -309,7 +335,9 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     const all = await open(CLEAN);
     const holding = vi.spyOn(all.editor, 'hold');
     const pressing = all.committing.press();
-    await holding.mock.results[0]?.value;
+    await vi.waitFor(() => expect(holding).toHaveBeenCalledOnce());
+    expect(await holding.mock.results[0]!.value).not.toBeNull();
+    expect(examinedNow(all.editor.getState())).toBe(false);
     engines[0]!.crash();
     await pressing;
     quiet(all);
