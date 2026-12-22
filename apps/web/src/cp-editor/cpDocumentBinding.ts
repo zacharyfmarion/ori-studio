@@ -75,7 +75,12 @@ export async function fetchDocumentAndGeometry(
  */
 export function createCpDocumentBinding(engine: CpEngineAccess) {
   let handle: number | null = null;
-  let descriptorsPromise: Promise<OristudioCpOperationDescriptor[]> | null = null;
+  /** The engine `handle` is in. In the one that replaces it, the same number is another document. */
+  let handleEngine: CpClient | null = null;
+  let descriptors: {
+    engine: CpClient;
+    answer: Promise<OristudioCpOperationDescriptor[]>;
+  } | null = null;
   let currentSource: CpDocumentSource | null = null;
   // Monotonic identifier for a genuine document load (open/new/import/native/
   // generate-from-tree). It advances only when a fresh kernel handle is
@@ -143,8 +148,10 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
 
   async function operationDescriptors(): Promise<OristudioCpOperationDescriptor[]> {
     const api = await engine.client();
-    descriptorsPromise ??= api.operationDescriptors();
-    return descriptorsPromise;
+    if (descriptors?.engine !== api) {
+      descriptors = { engine: api, answer: api.operationDescriptors() };
+    }
+    return descriptors.answer;
   }
 
   /**
@@ -163,7 +170,7 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
     // Read in the tick the geometry is asked for, so a change posted after it
     // makes this state stale and one posted before it does not.
     const changeSerial = documentChangeSerial;
-    const [{ document, geometry }, summary, descriptors] = await Promise.all([
+    const [{ document, geometry }, summary, operations] = await Promise.all([
       fetchDocumentAndGeometry(api, documentHandle),
       api.summary(documentHandle),
       operationDescriptors(),
@@ -192,16 +199,17 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
             filename: title ? `${title}.cp` : 'Untitled.cp',
             path: null,
           } satisfies CpDocumentSource),
-      operationDescriptors: descriptors,
+      operationDescriptors: operations,
       lastCommandResult,
     };
   }
 
   async function replaceHandle(api: CpClient, nextHandle: number) {
-    if (handle !== null) {
+    if (handle !== null && handleEngine === api) {
       await api.freeDocument(handle).catch(() => undefined);
     }
     handle = nextHandle;
+    handleEngine = api;
   }
 
   /** Open the document `post` loads, in place of the one held now. */
@@ -233,9 +241,11 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
       return;
     }
     const staleHandle = handle;
+    const staleEngine = handleEngine;
     handle = null;
     currentSource = null;
     const api = await engine.client();
+    if (api !== staleEngine) return;
     await api.freeDocument(staleHandle).catch(() => undefined);
   }
 

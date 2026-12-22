@@ -154,6 +154,42 @@ describe.skipIf(!wasmAvailable)('createCpDocumentBinding', () => {
     expect(unreadable.binding.handle).toBe(kept);
   });
 
+  it('opens the pattern again in an engine that replaced the one it was in', async () => {
+    // Kernels of their own, so that the new one gives the pattern the old one's handle.
+    vi.resetModules();
+    editor = editorOver(await startCpKernel());
+    vi.resetModules();
+    const replacement = editorOver(await startCpKernel());
+    const state = await open(editor);
+    editor.connect.mockImplementation(async () => replacement.client);
+
+    const reopened = await editor.binding.load(
+      (api) => api.loadDocument(state.document),
+      state.source
+    );
+    expect(reopened.handle).toBe(state.handle);
+    expect((await editor.binding.refresh())?.document).toEqual(state.document);
+  });
+
+  it('frees nothing in an engine that replaced the one its document was in', async () => {
+    await open(editor);
+    const replacement = editorOver(wasm);
+    editor.connect.mockResolvedValue(replacement.client);
+    await editor.binding.release();
+    expect(replacement.calls).toEqual([]);
+  });
+
+  it('opens in a new engine after one that was lost as it opened', async () => {
+    editor.connect.mockResolvedValue({
+      ...inProcessClient(wasm),
+      operationDescriptors: () => Promise.reject(new Error('The engine was lost')),
+    } as unknown as CpClient);
+    await expect(open(editor)).rejects.toThrow('The engine was lost');
+
+    editor.connect.mockResolvedValue(editor.client);
+    expect((await open(editor)).operationDescriptors.length).toBeGreaterThan(0);
+  });
+
   it('refuses every call but a refresh with no document open', async () => {
     const state = await open(editor);
     const closed = editorOver(wasm).binding;
