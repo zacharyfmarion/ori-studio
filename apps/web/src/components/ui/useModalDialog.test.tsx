@@ -127,6 +127,19 @@ describe('a modal dialog’s focus and Escape', () => {
     close();
   });
 
+  it('keeps it from a field behind that takes focus again as it is focused, as Safari’s select() does', () => {
+    const { behind, surface, close } = open();
+    let taken = 0;
+    behind.addEventListener('focusin', () => {
+      taken += 1;
+      if (taken < 5) behind.focus();
+    });
+    act(() => behind.focus());
+    expect(taken).toBe(0);
+    expect(document.activeElement).toBe(surface);
+    close();
+  });
+
   it('keeps Alt+← and Alt+→ from going Back or Forward, but leaves them to a field', () => {
     const { named, press, close } = open();
     const alt = (key: string) => {
@@ -193,6 +206,14 @@ describe('a modal dialog’s focus and Escape', () => {
 
     it('takes it to the first control of one with no surface to rest on', () => {
       const { behind, named, close } = open(popover);
+      act(() => behind.focus());
+      expect(document.activeElement).toBe(named('Sheet first'));
+      close();
+    });
+
+    it('goes into a popover whose controls left the tab order as focus left it', () => {
+      const { behind, named, close } = open(popover);
+      for (const name of ['Sheet first', 'Sheet last']) named(name).tabIndex = -1;
       act(() => behind.focus());
       expect(document.activeElement).toBe(named('Sheet first'));
       close();

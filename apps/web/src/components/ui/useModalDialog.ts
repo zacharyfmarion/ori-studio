@@ -112,6 +112,9 @@ export function useModalDialog(onEscape: () => void, returnFocus: ReturnFocus): 
       if (!root || !dialogOnTopIn(root)) return;
       if (event.target instanceof Node && root.contains(event.target)) return;
       if (isOpenLayerTarget(event.target)) return;
+      // Kept from what it landed on: a field that selects its text as it is
+      // focused takes focus back in Safari, and the two would go on for ever.
+      event.stopPropagation();
       surfaceOnTop(root, documentRef.current)?.focus({ preventScroll: true });
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -177,11 +180,17 @@ function isHistoryChord(event: KeyboardEvent): boolean {
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
 
-/** The controls Tab stops at inside `scope`, in document order. */
+/**
+ * The controls Tab stops at inside `scope`, in document order. With none it is
+ * all of them: `FloatingPortal` takes its own out of the tab order while focus
+ * is outside it, and puts them back once focus is on one.
+ */
 function tabbableIn(scope: Element): HTMLElement[] {
-  return [...scope.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (element) => element.tabIndex >= 0 && !element.closest('[hidden], [inert]')
+  const shown = [...scope.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    (element) => !element.closest('[hidden], [inert]')
   );
+  const stops = shown.filter((element) => element.tabIndex >= 0);
+  return stops.length > 0 ? stops : shown;
 }
 
 /**
