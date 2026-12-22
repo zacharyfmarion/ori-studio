@@ -435,13 +435,19 @@ function joined(stretches: readonly HiddenStretch[], gap: number): HiddenStretch
  * flap is tucked under, dotted from there to its head, as diagrams draw a
  * tuck; stretches nearer than {@link TUCK_JOINED_MM} are one. The paper the
  * flap moves with makes no pocket, so nothing of its way is dotted for it.
+ *
+ * Without its head's run (`headRun` false) — an arrow whose stretches behind
+ * are left out rather than dotted, its head tucked where it goes under — it
+ * is behind only where it runs over its pocket, so it stops at the pocket's
+ * rim and its head's point goes under there.
  */
 export function tuckHiddenStretches(
   line: readonly PicturePoint[],
   behind: BehindEnds,
   pocket: readonly (readonly PicturePoint[])[],
   layers: PictureLayers,
-  ink: number
+  ink: number,
+  { headRun = true }: { headRun?: boolean } = {}
 ): HiddenStretch[] {
   if (line.length < 2) return [];
   const stretches = behind.from ? hiddenStretches(line, { from: behind.from }, layers) : [];
@@ -452,7 +458,7 @@ export function tuckHiddenStretches(
   const over = pieces.flatMap(({ start, end, under }): HiddenStretch[] =>
     under && end - start > 1e-12 ? [[start / length, end / length]] : []
   );
-  const goesIn = nearPocket(covers, line[line.length - 1]!, printed(TUCK_HEAD_NEAR_MM));
+  const goesIn = headRun && nearPocket(covers, line[line.length - 1]!, printed(TUCK_HEAD_NEAR_MM));
   const run = goesIn ? Math.min(printed(TUCK_HEAD_RUN_MM) / length, TUCK_HEAD_RUN_SHARE) : 0;
   return joined(
     merged([...stretches, ...over, ...(run > 0 ? [[1 - run, 1] as const] : [])]),

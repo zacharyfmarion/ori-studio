@@ -325,6 +325,19 @@ describe('a tuck’s arrow over its pocket', () => {
     expect(crossed.map(([a, b]) => [a.toFixed(4), b.toFixed(4)])).toEqual([['0.2500', '0.3750']]);
   });
 
+  it('goes under only at its pocket’s rim without its head’s run, as an arrow whose stretches behind are left out', () => {
+    const noRun = { headRun: false };
+    // Its head 0.05 in: behind from the rim, not from where a run back from its head would start.
+    expect(
+      tuckHiddenStretches(LINE, { to: 1 }, [ring(0.85, 0.3, 1, 0.7)], NONE, runOf(0.16), noRun)
+    ).toEqual([[expect.closeTo(0.9375, 9), 1]]);
+    // Its head on the rim or a hair off it: nothing of it behind, though its run would be.
+    for (const pocket of [ring(0.9, 0.3, 1.2, 0.7), ring(0.91, 0.3, 1.2, 0.7)]) {
+      expect(tuckHiddenStretches(LINE, { to: 1 }, [pocket], NONE, runOf(0.08))).toHaveLength(1);
+      expect(tuckHiddenStretches(LINE, { to: 1 }, [pocket], NONE, runOf(0.08), noRun)).toEqual([]);
+    }
+  });
+
   it('is one dotted stretch where two of its stretches are nearer than a millimetre and a half as printed', () => {
     // A millimetre is 0.08 / 6 units: 0.005 apart, one stretch; 0.03 apart, two.
     const near = tuckHiddenStretches(

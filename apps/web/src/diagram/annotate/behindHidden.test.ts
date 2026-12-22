@@ -6,11 +6,18 @@ import { DEFAULT_DIAGRAM_STYLE, type KnownDiagramAnnotation } from '../document/
 import { pictureInk } from '../pages/pictureInk';
 import { arrowPolyline, drawnArrowPolyline } from './annotationHit';
 import { annotationDrawing, annotationMarks } from './annotationPrimitives';
-import { facesOverMarkEnd, hiddenStretches } from './behindFlaps';
+import {
+  facesOverMarkEnd,
+  hiddenStretches,
+  tipLoopHiddenStretches,
+  tuckHiddenStretches,
+  underStretches,
+} from './behindFlaps';
 import { BEHIND_LAYERS } from './behindMarks.cases';
 import { INK_UNITS, mmInPictureUnits } from './canvasInk';
 import { CARD_FRAME_PX, paintAnnotations } from './paintAnnotations';
 import type { PicturePoint } from './annotationModel';
+import { distanceToEdge, shareShown, tuckedArcHead, underAny } from './tuckedHead.testSupport';
 
 const FRAME = { width: 1, height: 0.75 };
 const CARD = { x: 0, y: 0, width: 400, height: 300 };
@@ -185,5 +192,113 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
     expect(ink(dotted(TIP_UNDER)).maxX).toBeGreaterThan(left.maxX + 10);
     expect(left.maxX).toBeGreaterThan(edge);
     expect(left.maxX).toBeLessThan(edge + 1);
+  });
+});
+
+/**
+ * A tuck's pocket inside the flap: where, once the fold lands, paper that
+ * stays still lies over the flap it tucks in. Its rim is 0.12 in from the
+ * flap's left edge.
+ */
+const POCKET: [number, number][][] = [
+  [
+    [0.42, 0.2],
+    [0.65, 0.2],
+    [0.65, 0.5],
+    [0.42, 0.5],
+  ],
+];
+
+/**
+ * A tuck's valley arrow from the base across the flap, its tip 3 mm into
+ * {@link POCKET}. Its last 6 mm — the head's run a dotted tuck goes in by —
+ * start under the flap, which, with the face over it, is every face over its
+ * tip.
+ */
+const TUCK: KnownDiagramAnnotation = {
+  id: 'tuck',
+  kind: 'valley-arrow',
+  from: [0.12, 0.3],
+  to: [0.48, 0.35],
+  bend: 0.2,
+  behind: { to: 1 },
+  behindLook: 'hidden',
+  pocket: POCKET,
+};
+
+describe('a tuck’s arrow drawn going under the paper (Behind: Hidden)', () => {
+  it('stops where it goes under its pocket’s rim, the pocket hiding only its head’s point', () => {
+    const drawing = annotationDrawing(
+      [TUCK],
+      FRAME,
+      CARD_FRAME_PX,
+      DEFAULT_DIAGRAM_STYLE,
+      BEHIND_LAYERS
+    );
+    expect(drawing.primitives[0]).toMatchObject({
+      kind: 'one-way-arrow',
+      behindLook: 'hidden',
+      headCover: POCKET.map(up),
+    });
+    const tucked = tuckedArcHead(drawing);
+    expect(tucked).not.toBeNull();
+    const { head, cover, goesUnder, mm } = tucked!;
+    expect(underAny(head.tip, cover)).toBe(true);
+    expect(shareShown(head, cover)).toBeGreaterThan(0.75);
+    expect(distanceToEdge(goesUnder, cover) / mm).toBeLessThan(1);
+  });
+
+  it('is dotted over its head’s run and over its pocket as before, drawn dotted', () => {
+    const [left] = compiled(TUCK);
+    const [dots] = compiled(dotted(TUCK));
+    expect(dots).not.toHaveProperty('behindLook');
+    expect(dots).not.toHaveProperty('headCover');
+    const line = drawnArrowPolyline(TUCK, INK_UNITS);
+    const run = tuckHiddenStretches(line, TUCK.behind!, POCKET, BEHIND_LAYERS, INK_UNITS);
+    expect(dots).toMatchObject({ hidden: run });
+    // Its head's run starts under the flap, short of the pocket's rim, where the hidden arrow goes under.
+    const startOf = (primitive: typeof left) =>
+      (primitive as { hidden?: readonly (readonly [number, number])[] }).hidden?.[0]?.[0];
+    expect(startOf(dots)).toBeLessThan(startOf(left)!);
+  });
+
+  it('leaves a tip loop’s and a U’s reading of what they go under as it was, pocket or none', () => {
+    const loop: KnownDiagramAnnotation = {
+      id: 'loop',
+      kind: 'valley-arrow',
+      from: [0.45, 0.1],
+      to: [0.45, 0.6],
+      bend: 0.134,
+      hook: 'tip',
+      behind: { to: 1 },
+      behindLook: 'hidden',
+      pocket: POCKET,
+    };
+    const [tipLoop] = compiled(loop);
+    expect(tipLoop).not.toHaveProperty('headCover');
+    expect(tipLoop).toMatchObject({
+      hidden: tipLoopHiddenStretches(
+        drawnArrowPolyline(loop, INK_UNITS),
+        loop.behind!,
+        BEHIND_LAYERS
+      ),
+    });
+    const u: KnownDiagramAnnotation = {
+      id: 'u',
+      kind: 'mountain-arrow',
+      from: [0.3, 0.3],
+      to: [0.45, 0.3],
+      bend: 0.1,
+      hook: true,
+      behind: { to: 1 },
+      behindLook: 'hidden',
+      pocket: POCKET,
+    };
+    const under = underStretches(arrowPolyline(u), POCKET);
+    expect(under).not.toBeNull();
+    expect(compiled(u)[0]).toMatchObject({
+      hidden: under!.stretches,
+      headCover: under!.covers.map((face) => up(face.ring)),
+    });
   });
 });

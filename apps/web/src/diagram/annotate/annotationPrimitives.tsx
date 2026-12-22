@@ -874,13 +874,16 @@ function behindStretches(
   const u = uUnder(annotation, hookInk);
   if (u) return u.stretches;
   // A tuck's arrow, its tip behind: dotted over the pocket its flap goes into, and into it at its head.
-  if (annotation.pocket && behind.to && hookLookOf(annotation.kind) && !pocketedU(annotation))
+  const pocket = tuckPocket(annotation);
+  if (pocket)
     return tuckHiddenStretches(
       drawnArrowPolyline(annotation, hookInk),
       behind,
-      annotation.pocket,
+      pocket,
       layers,
-      hookInk
+      hookInk,
+      // Left out, it stops at the pocket's rim, where its head's point goes under.
+      { headRun: annotation.behindLook !== 'hidden' }
     );
   const line = isArrowKind(annotation.kind)
     ? arrowLine(annotation, hookInk)
@@ -909,6 +912,20 @@ function pocketedU(annotation: KnownDiagramAnnotation): boolean {
     annotation.pocket !== undefined &&
     annotation.behind?.to !== undefined
   );
+}
+
+/**
+ * The pocket a tuck's arrow, its tip behind, goes into: the paper that lies
+ * over the flap it tucks in, which its stroke and its head go under
+ * (`tuckHiddenStretches`). Null for any other mark, a U's pocket included.
+ */
+function tuckPocket(
+  annotation: KnownDiagramAnnotation
+): readonly (readonly PicturePoint[])[] | null {
+  const { pocket, behind } = annotation;
+  return pocket && behind?.to && hookLookOf(annotation.kind) && !pocketedU(annotation)
+    ? pocket
+    : null;
 }
 
 /**
@@ -960,8 +977,9 @@ function withLeftOut(primitive: AnnotationPrimitive, cover: DiagramHeadCover): A
  * The faces over the end of a fold arrow its head is on, when that end is
  * behind (15e) — a valley or a mountain arrow's tip, or a fold-and-unfold
  * arrow's tail, beside which its return and its head end — read along the
- * line its stretches behind are (`behindStretches`, at `hookInk`). As rings
- * in the primitives' space; none when that end is in front.
+ * line its stretches behind are (`behindStretches`, at `hookInk`); for a
+ * tuck's arrow, the pocket its flap goes into, whose rim its stroke stops at.
+ * As rings in the primitives' space; none when that end is in front.
  */
 function headCover(
   annotation: KnownDiagramAnnotation,
@@ -975,6 +993,9 @@ function headCover(
   const u = uUnder(annotation, hookInk);
   if (u) return u.covers.map((cover) => cover.ring.map(up));
   const end = annotation.kind === 'fold-unfold-arrow' ? 'from' : 'to';
+  // A tuck's head goes under the paper over its pocket, where its stroke does, not every face at its tip.
+  const pocket = end === 'to' ? tuckPocket(annotation) : null;
+  if (pocket) return pocket.map((ring) => ring.map(up));
   const line = arrowLine(annotation, hookInk);
   return facesOverMarkEnd(line, end, annotation.behind, layers).map((face) => face.ring.map(up));
 }
