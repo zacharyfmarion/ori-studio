@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
 import { cpTransformPreviewStore } from './cpTransformPreviewStore';
 import { useSettingsStore } from '../store/settingsStore';
+import { CP_ACTIVE_TOOL_MODES, type ActiveToolMode } from './tools/pointerRelease';
 import type { ToolCommit } from './tools/types';
 import type { PointGeometry, StrokeGeometry } from './renderer/types';
 import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
@@ -1267,5 +1268,261 @@ describe('the vertex tools while aux lines are hidden', () => {
     drag(pinned.canvas, clientOf(100, 100), clientOf(100, 100));
     expect(pinned.commits).toHaveLength(1);
     expect(pinned.commits[0].points?.[0]).toEqual({ x: 100, y: 100 });
+  });
+});
+
+/**
+ * Escape, in each way a tool takes its input. What is half placed is dropped, so
+ * the next click starts the tool over. A box, a lasso and a text box go on under
+ * the button that draws them, and a pin is set by the press itself.
+ */
+describe('Escape on the canvas', () => {
+  type Point = readonly [number, number];
+  interface Gesture {
+    readonly mode: ActiveToolMode;
+    readonly canvas?: Partial<CreasePatternWebglCanvasProps>;
+    readonly start: (hand: CanvasHand) => void;
+    readonly finish: (hand: CanvasHand) => void;
+    readonly escapeDropsIt: boolean;
+  }
+
+  class CanvasHand {
+    constructor(private readonly canvas: HTMLCanvasElement) {
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      canvas.hasPointerCapture = () => true;
+    }
+
+    private send(type: string, [x, y]: Point, held: boolean): void {
+      const at = { pointerId: 1, pointerType: 'mouse', isPrimary: true, ...clientOf(x, y) };
+      const event = new PointerEvent(type, { ...at, button: 0, buttons: held ? 1 : 0 });
+      act(() => void this.canvas.dispatchEvent(event));
+    }
+
+    move = (to: Point) => this.send('pointermove', to, false);
+    press = (at: Point) => this.send('pointerdown', at, true);
+    drag = (to: Point) => this.send('pointermove', to, true);
+    release = (at: Point) => this.send('pointerup', at, false);
+    click = (at: Point) => {
+      this.press(at);
+      this.release(at);
+    };
+  }
+
+  const A: Point = [20, 40];
+  const B: Point = [80, 40];
+  const C: Point = [80, 70];
+  const D: Point = [20, 70];
+  /** Creases 1 and 2, crossing at (100, 100). */
+  const CROSS = [CREASE, { a: { x: 100, y: 0 }, b: { x: 100, y: 200 }, color: 'Red1' }];
+  const ON_FIRST: Point = [40, 100];
+  const ON_SECOND: Point = [100, 40];
+
+  const GESTURES: Record<string, Gesture> = {
+    'a line whose start is set': {
+      mode: 'drag-line',
+      start: (hand) => hand.click(A),
+      finish: (hand) => hand.click(B),
+      escapeDropsIt: true,
+    },
+    'a line being dragged': {
+      mode: 'drag-line',
+      start: (hand) => {
+        hand.press(A);
+        hand.drag(B);
+      },
+      finish: (hand) => hand.release(B),
+      escapeDropsIt: true,
+    },
+    'an angle restricted line whose start is set': {
+      mode: 'angle-drag',
+      start: (hand) => hand.click(A),
+      finish: (hand) => hand.click(B),
+      escapeDropsIt: true,
+    },
+    'one point of two': {
+      mode: 'sequence',
+      canvas: { activeToolStepKinds: ['point', 'point'] },
+      start: (hand) => hand.click(A),
+      finish: (hand) => hand.click(B),
+      escapeDropsIt: true,
+    },
+    'one point of a mirror line’s three': {
+      mode: 'sequence',
+      canvas: { activeToolDualMirror: true },
+      start: (hand) => hand.click(A),
+      finish: (hand) => {
+        hand.click(B);
+        hand.click(C);
+      },
+      escapeDropsIt: true,
+    },
+    'the base of converging lines': {
+      mode: 'sequence',
+      canvas: {
+        activeToolConverging: true,
+        toolCommandPreviewPoints: [{ x: C[0], y: C[1] }],
+      },
+      start: (hand) => {
+        hand.click(A);
+        hand.click(B);
+      },
+      finish: (hand) => hand.click(C),
+      escapeDropsIt: true,
+    },
+    'an angle to bisect': {
+      mode: 'sequence',
+      canvas: { activeToolSquareBisector: true },
+      start: (hand) => {
+        for (const point of [A, B, C]) hand.click(point);
+      },
+      finish: (hand) => hand.click(D),
+      escapeDropsIt: true,
+    },
+    'one crease of two': {
+      mode: 'line-entity',
+      canvas: { activeToolLineCount: 2, lineSegments: CROSS },
+      start: (hand) => hand.click(ON_FIRST),
+      finish: (hand) => hand.click(ON_SECOND),
+      escapeDropsIt: true,
+    },
+    'a crease to extend': {
+      mode: 'lengthen',
+      start: (hand) => hand.click(ON_FIRST),
+      finish: (hand) => hand.click(A),
+      escapeDropsIt: true,
+    },
+    'a line drawn over creases to extend': {
+      mode: 'lengthen',
+      start: (hand) => {
+        hand.press([40, 80]);
+        hand.drag([40, 120]);
+      },
+      finish: (hand) => {
+        hand.release([40, 120]);
+        hand.click(A);
+      },
+      escapeDropsIt: true,
+    },
+    'a vertex being moved': {
+      mode: 'drag-vertex',
+      canvas: { vertices: [CREASE.a, CREASE.b] },
+      start: (hand) => {
+        hand.press([CREASE.a.x, CREASE.a.y]);
+        hand.drag(A);
+      },
+      finish: (hand) => hand.release(A),
+      escapeDropsIt: true,
+    },
+    'a box being drawn': {
+      mode: 'drag-box',
+      start: (hand) => {
+        hand.press(A);
+        hand.drag(C);
+      },
+      finish: (hand) => hand.release(C),
+      escapeDropsIt: false,
+    },
+    'a lasso being drawn': {
+      mode: 'drag-path',
+      start: (hand) => {
+        hand.press(A);
+        for (const point of [B, C, D]) hand.drag(point);
+      },
+      finish: (hand) => hand.release(D),
+      escapeDropsIt: false,
+    },
+    'a text box being drawn': {
+      mode: 'text',
+      start: (hand) => {
+        hand.press(A);
+        hand.drag(C);
+      },
+      finish: (hand) => hand.release(C),
+      escapeDropsIt: false,
+    },
+    'a vertex just pinned': {
+      mode: 'pick-vertex',
+      canvas: { vertices: [CREASE.a, CREASE.b] },
+      start: (hand) => hand.press([CREASE.a.x, CREASE.a.y]),
+      finish: (hand) => hand.release([CREASE.a.x, CREASE.a.y]),
+      escapeDropsIt: false,
+    },
+  };
+
+  let made = 0;
+  function mountGesture({ mode, canvas }: Gesture): CanvasHand {
+    made = 0;
+    const make = () => void (made += 1);
+    act(() => root?.render(null));
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          activeToolClickAction={null}
+          {...canvas}
+          activeToolInputMode={mode}
+          onToolCommit={make}
+          onTextCreateBox={make}
+        />
+      )
+    );
+    return new CanvasHand(container!.querySelector('canvas')!);
+  }
+  const escape = () =>
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+
+  afterEach(() => cpTransformPreviewStore.set(null));
+
+  it('is held here for every way a tool takes its input', () => {
+    const held = new Set(Object.values(GESTURES).map(({ mode }) => mode));
+    expect([...held].sort()).toEqual([...CP_ACTIVE_TOOL_MODES].sort());
+  });
+
+  it.each(Object.entries(GESTURES))('with %s', (_name, gesture) => {
+    const { start, finish, escapeDropsIt } = gesture;
+    const undisturbed = mountGesture(gesture);
+    start(undisturbed);
+    finish(undisturbed);
+    expect(made).toBe(1);
+
+    const hand = mountGesture(gesture);
+    start(hand);
+    escape();
+    expect(cpTransformPreviewStore.get()).toBeNull();
+    finish(hand);
+    expect(made).toBe(escapeDropsIt ? 0 : 1);
+  });
+
+  it.each([
+    'a line whose start is set',
+    'one point of two',
+    'one crease of two',
+    'a crease to extend',
+  ])('says that nothing is picked any more, with %s', (name) => {
+    const reported: number[] = [];
+    const { canvas, ...gesture } = GESTURES[name];
+    const onToolPickProgress = (picked: number) => void reported.push(picked);
+    const hand = mountGesture({ ...gesture, canvas: { ...canvas, onToolPickProgress } });
+    gesture.start(hand);
+    escape();
+    expect(reported).toEqual([1, 0]);
+  });
+
+  it('takes Voronoi’s points away', () => {
+    const changes: unknown[] = [];
+    mountGesture({
+      mode: 'sequence',
+      canvas: {
+        activeToolVoronoi: true,
+        voronoiSeeds: [{ x: 20, y: 40 }],
+        onVoronoiSeedsChange: (seeds) => changes.push(seeds),
+      },
+      start: noop,
+      finish: noop,
+      escapeDropsIt: true,
+    });
+    escape();
+    expect(changes).toEqual([[]]);
   });
 });
