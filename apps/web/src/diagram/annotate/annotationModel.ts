@@ -3236,9 +3236,9 @@ export function withStandingEnds(annotation: KnownDiagramAnnotation): KnownDiagr
 }
 
 /**
- * A valley or mountain fold arrow's shape as its Layers row offers it: a hook
- * when it is hooked — shaped by hand since or not, as Reset Shape brings the
- * hook back — and an arc otherwise.
+ * A valley, mountain or fold-and-unfold arrow's shape as its Layers row offers
+ * it: a hook when it is hooked — shaped by hand since or not, as Reset Shape
+ * brings the hook back — and an arc otherwise.
  */
 export function foldArrowShapeOf(
   annotation: Pick<KnownDiagramAnnotation, 'kind' | 'hook'>
@@ -3257,18 +3257,18 @@ export function foldArrowShapeOf(
 const TIP_LOOP_FROM_MM = EDGE_HOOK_REACH_MM;
 
 /**
- * A valley or mountain fold arrow drawn hooked, or, for false, an arc again
- * (its Layers row's Shape): `hook` written only on a kind that has one. Either
- * leaves any path it was shaped along. Hooked, it keeps the side it was on —
- * its bend's sign, or for one shaped by hand the side its path lies on of its
- * chord, the left where it lies on neither — so it loops the way it bulged;
- * a mountain arrow whose ends lie farther apart than {@link TIP_LOOP_FROM_MM}
- * as a tip loop, as the Fold import lays one from a tip to where it lands, and
- * a shorter one as a U. An arc again, it bulges as its bend says, and a U that
- * stood on a tip stands on it no more, an arc between the ends the canvas
- * showed. One that is not hooked is left as it is by false, shaped or not; one
- * whose ends lie closer than the shortest arrow has no hook to draw, and is
- * left as it is by true.
+ * A valley, mountain or fold-and-unfold arrow drawn hooked, or, for false, an
+ * arc again (its Layers row's Shape): `hook` written only on a kind that has
+ * one. Either leaves any path it was shaped along. Hooked, it keeps the side
+ * it was on — its bend's sign, or for one shaped by hand the side its path
+ * lies on of its chord, the left where it lies on neither — so it loops the
+ * way it bulged; a mountain arrow whose ends lie farther apart than
+ * {@link TIP_LOOP_FROM_MM} as a tip loop, as the Fold import lays one from a
+ * tip to where it lands, and a shorter one as a U. An arc again, it bulges as
+ * its bend says, and a U that stood on a tip stands on it no more, an arc
+ * between the ends the canvas showed. One that is not hooked is left as it is
+ * by false, shaped or not; one whose ends lie closer than the shortest arrow
+ * has no hook to draw, and is left as it is by true.
  */
 export function withHook(
   annotation: KnownDiagramAnnotation,
@@ -3284,9 +3284,9 @@ export function withHook(
 }
 
 /**
- * Whether {@link withHook} can hook `annotation`: a valley or mountain arrow
- * whose ends lie as far apart as the shortest arrow's, which a hook is drawn
- * between.
+ * Whether {@link withHook} can hook `annotation`: a valley, mountain or
+ * fold-and-unfold arrow whose ends lie as far apart as the shortest arrow's,
+ * which a hook is drawn between.
  */
 export function canHook(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'to'>): boolean {
   const { from, to } = annotation;

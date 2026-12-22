@@ -182,7 +182,7 @@ export function pushShapeHelp(t: TFunction, shape: DiagramPushShape): string {
       );
 }
 
-/** A valley or mountain fold arrow's shape's name, for its Layers row. */
+/** A valley, mountain or fold-and-unfold arrow's shape's name, for its Layers row. */
 export function foldArrowShapeLabel(t: TFunction, shape: DiagramFoldArrowShape): string {
   return shape === 'hook'
     ? t('panels:diagram.annotations.foldArrowHook', 'Hook')
