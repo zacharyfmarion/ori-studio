@@ -10,7 +10,6 @@ import {
   type DiagramShowAsName,
   type DiagramShowAsVia,
 } from '../../analytics';
-import { fold3dRefusalMessage } from '../../cp-workspace/folded/foldedFigureNotice';
 import { requestCpRegionFocus } from '../../cp-workspace/regions/regionFocusRequest';
 import {
   boundariesMatch,
@@ -25,7 +24,6 @@ import {
 import { needsAttentionFact } from '../../layer-order/model/layerOrderAnalytics';
 import type { LayerOrderSolutionPress } from '../../layer-order/host/solutionCursorTable';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
-import { humanizeError } from '../../lib/toastMessages';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type {
@@ -51,6 +49,7 @@ import {
 } from '../document/diagramDocument';
 import { knownCreasesOf } from './captureCreases';
 import { layerOrderSummaryOf } from './captureLayerOrder';
+import { captureWords, spreadFailedWords } from './captureWords';
 import { firstPicture } from './firstPicture';
 import { followSheetHold, NEW_LINK_HOLD } from './stepHold';
 import { stepSheetNow } from './stepSheetNow';
@@ -459,143 +458,20 @@ export function trackStepLayerOrderAttention(attention: LayerOrderAttention): vo
  * either: the Step pane's flag does (D10, D14).
  */
 export function sayCaptureOutcome(outcome: DiagramCaptureOutcome): void {
-  const t = i18n.t;
-  switch (outcome.status) {
-    case 'needs-attention':
-      // The Step pane's Picture section says why, with Review… (D14).
-      toast.message(
-        outcome.attention.count === 0
-          ? t(
-              'toasts:diagram.capture.chosenOrderKept',
-              'This step’s chosen layer order needs attention, so it keeps its picture.'
-            )
-          : t(
-              'toasts:diagram.capture.layerOrderKept',
-              'This step’s layer constraints need attention, so it keeps its picture.'
-            )
-      );
-      return;
-    case 'order-refused':
-      // D3: the dialog's order is drawn as it was chosen, or not at all; so is the face its pin picked (P5).
-      toast.error(
-        outcome.unheld
-          ? t(
-              'toasts:diagram.layerOrder.holdRefused',
-              'The step couldn’t be folded holding that face still, so nothing changed.'
-            )
-          : t(
-              'toasts:diagram.layerOrder.refused',
-              'This layer order couldn’t be drawn, so nothing was changed.'
-            )
-      );
-      return;
-    case 'order-not-kept':
-      // Drawn from its sheet's new face, the order it shows would have no record, and Pose would fold another.
-      toast.error(
-        t(
-          'toasts:diagram.capture.orderNotKept',
-          'This step’s layer order couldn’t be kept on the face its sheet now holds still, so the step wasn’t changed.'
-        )
-      );
-      return;
-    case 'layer-order-lost':
-      sayLayerOrderLost(outcome.offline);
-      return;
-    case 'captured':
-      if (outcome.noLayerOrder) {
-        toast.message(
-          t(
-            'toasts:diagram.capture.noLayerOrder',
-            'Its layers couldn’t be put in order, so the step shows the folded paper see-through.'
-          )
-        );
-      } else if (outcome.spreadFailed === 'new') {
-        saySpreadFailed();
-      } else if (outcome.tooDetailed) {
-        toast.message(
-          t(
-            'toasts:diagram.capture.tooDetailed',
-            'Too detailed to keep as a drawing, so the step keeps it as an image.'
-          )
-        );
-      }
-      return;
-    case 'refused':
-      toast.error(t('toasts:diagram.capture.refused', 'This pattern doesn’t fold'), {
-        description: fold3dRefusalMessage(t, outcome.refusal),
-      });
-      return;
-    // In Edit's words for the same fold (a pattern that does not fold flat,
-    // a cut through the sheet…), not the kernel's Rust value.
-    case 'failed':
-      toast.error(t('toasts:diagram.capture.failed', 'The picture couldn’t be captured'), {
-        description: humanizeError(outcome, t),
-      });
-      return;
-    case 'missing':
-      toast.error(
-        t('toasts:diagram.capture.missing', 'That pattern isn’t in the crease pattern any more.')
-      );
-      return;
-    case 'unavailable':
-      toast.error(t('toasts:diagram.capture.unavailable', 'This pattern can’t be simulated.'));
-      return;
-    case 'needs-pose':
-      toast.message(
-        t(
-          'toasts:diagram.capture.needsPose',
-          'A step folded part way in the simulator is captured in Pose: open it with Adjust Pose.'
-        )
-      );
-      return;
-    case 'unknown':
-      toast.error(
-        t(
-          'toasts:diagram.capture.unknown',
-          'The crease pattern isn’t ready yet. Try again in a moment.'
-        )
-      );
-      return;
-    case 'no-pattern':
-      toast.error(t('toasts:diagram.capture.noPattern', 'Open a crease pattern in Edit first.'));
-      return;
-    // The Diagram disables its own verbs on a read-only diagram; this is
-    // reached from Edit, where nothing else would say why nothing happened.
-    case 'read-only':
-      toast.error(
-        t(
-          'toasts:diagram.capture.readOnly',
-          'This diagram was made with a newer Ori Studio and opens read-only.'
-        )
-      );
-      return;
-    // Nothing to say: the user stopped it, asked twice, or moved on.
-    case 'stopped':
-    case 'discarded':
-    case 'busy':
-      return;
-    // No verb that would draw Edit's pattern on such a step is offered.
-    case 'own-pattern':
-      return;
-    // Copy view from's row says why, beside its Apply.
-    case 'view-refused':
-      return;
+  if (outcome.status === 'layer-order-lost') {
+    sayLayerOrderLost(outcome.offline);
+    return;
   }
+  const words = captureWords(outcome, i18n.t);
+  if (!words) return;
+  const say = words.tone === 'error' ? toast.error : toast.message;
+  if (words.detail === undefined) say(words.title);
+  else say(words.title, { description: words.detail });
 }
 
-/**
- * A step asked spread by Default whose layers newly could not be spread —
- * over a resource limit, out of time — drawn unspread, its spread kept: said,
- * with the kinds that need no solve. Shared by every way a step is captured,
- * a linked pattern's and a Fold step's.
- */
+/** {@link spreadFailedWords}, said: for a Fold step, which has no other outcome to say. */
 export function saySpreadFailed(): void {
-  toast.message(
-    i18n.t(
-      'toasts:diagram.capture.spreadFailed',
-      'Its layers couldn’t be spread by Default, so the step shows them unspread. Try Affine or Depth instead.'
-    )
-  );
+  toast.message(spreadFailedWords(i18n.t));
 }
 
 /**
