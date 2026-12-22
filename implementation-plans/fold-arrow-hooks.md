@@ -559,8 +559,11 @@ to the left of travel as the page shows it.
 it: the compile to the `path-arrow` primitive (the curve worked out where the
 page's ink is known), hit testing, a mark's reach, Edit Path's nodes, flips
 (which negate `bend`, so the side follows), the carry. Reset Shape removes a
-hooked arrow's `path`. A Shape row in the Layers inspector for valley and
-mountain arrows, Arc | Hook, as the push arrow has.
+hooked arrow's `path`. A Shape row in the Layers inspector for valley,
+mountain and fold-and-unfold arrows, Arc | Hook, as the push arrow has. A
+hooked fold-and-unfold arrow's return is worked out in one place
+(`hookedArrowReturn`, the curve the painter draws), which the hit test, Edit
+Path and a short line's run-on read.
 
 ### Annotate (Behind: Hidden)
 
@@ -568,8 +571,10 @@ The one painter every surface uses (`diagramPrimitiveShape`) skips hidden
 stretches instead of dotting them. When the head's end is hidden, the head
 moves to where the arrow goes under the paper, pointing along the curve there,
 its point 0.7 mm under; the paper over that end (the faces `behindFlaps.ts`
-reads) clips it. A Layers row in "In the folds", under Under, shown once an
-end is Behind.
+reads) clips it. A tuck's arrow stops where it goes under the rim of the
+pocket its flap tucks into, and that pocket clips its head, so only the point
+goes under. A Layers row in "In the folds", under Under, shown once an end is
+Behind.
 
 ### Import rules (`diagram/fold/`)
 
@@ -1848,8 +1853,9 @@ Round 8, my fixes (standing recommendations):
 - Manta-ray 27: a reverse fold's bow keeps off an edge it would run along
   (at 0.134 it runs 0.2 mm beside one for about 8 mm).
 - Fox 6 and skull-advanced 35 at their own print sizes; the hook `'tip'`
-  migration; the Annotate hit test for the new loop; room before removal
-  keeping to the segment rule; outside reverse folds' tails.
+  migration; room before removal keeping to the segment rule; outside
+  reverse folds' tails. (The Annotate hit test for the new loop was fixed
+  before the merge to main.)
 
 ## Affected Areas
 
@@ -1876,8 +1882,8 @@ Round 8, my fixes (standing recommendations):
 - [x] Import: hook or not, sides, mirrored pairs
 - [x] Import: rabbit ears' two arrows per ear
 - [x] Import: mountain edge hooks, Hidden
-- [ ] Lint, typecheck, unit tests, i18n check
-- [ ] Browser check on the dev server
+- [x] Lint, typecheck, unit tests, i18n check
+- [x] Browser check on the dev server
 - [x] Before/after diagrams over the external corpus (round 1)
 
 Round 2:
@@ -1907,7 +1913,7 @@ Round 3:
 - [x] A tuck's arrow moves into its pocket only where it keeps most of its length
 - [x] A mountain fold of a corner past where the walk leaves: the U stands on the corner that travels farthest
 - [x] A mountain loop turns the way that goes behind no paper, where one way does; a corner no U stands on takes such a loop
-- [ ] Before/after diagrams over the external corpus (round 3)
+- [x] Before/after diagrams over the external corpus (round 3)
 
 Rounds 4–5 (prototypes, each on its own branch, reviewed on corpus pictures):
 
@@ -1930,7 +1936,7 @@ Round 6:
 - [x] Short lines run on equally past both ends, or only past the end on blank page
 - [x] Merge the four round-6 branches, each rule checked over the corpus against its own branch
 - [x] Before/after pictures of every example in "The rules, every round"
-- [ ] Lint, typecheck, unit tests, i18n check; browser check; `npm run diagram-corpus`
+- [x] Lint, typecheck, unit tests, i18n check; browser check; `npm run diagram-corpus` (all at the merge to main, below)
 
 Round 6b:
 
@@ -1942,7 +1948,7 @@ Round 6b:
 - [x] Merge the five branches: rule 11 after the tail; rule 12 keeps rule 1's tails off their lines and a segment's arrow across it
 - [x] Each step checked over the corpus against the branch that changed it; named examples beside BASE
 - [x] Lint, typecheck, unit tests (no strings changed, so no i18n check)
-- [ ] Browser check; `npm run diagram-corpus`
+- [x] Browser check; `npm run diagram-corpus` (at the merge to main, below)
 
 Round 7:
 
@@ -1953,5 +1959,30 @@ Round 7:
 - [x] Layer edges in the crossing test; heads stay on their paper; wallet 5; fox 6 and skull-advanced 35 (`claude/arrow-r7-heads`; fox 6 and skull-advanced 35 not built, both draw as round 6b)
 - [x] Segment precreases high on the flap; the nearest corner that crosses; angel 3's circles (`claude/arrow-r7-place`)
 - [x] Merge the six; each named step checked; the cut at 1.5 × on top; the round-7 page (sent 12-21)
-- [ ] His answer: may an inside reverse fold's head sit on blank page beside where its tip goes in?
-- [ ] Round 8: leviathan 20's top line, traditional-frog 33's ends, short lines at small prints, tight returns, heart-card 5, manta-ray 27
+
+Merge to main (round 7 accepted as it stands, 12-21):
+
+- [x] Main merged in twice (`26fc03bb7`, `eb1b26bf2`)
+- [x] The mergeability check's fixes: the Shape row's help and the analytics doc cover fold-and-unfold arrows; Annotate presses, Edit Path and a run-on's heads read a hooked fold-and-unfold arrow's return where it is drawn; Hidden tucks keep their heads, clipped by their pocket, painted without React's clipPath warning; a Hidden fold-and-unfold arrow's stroke starts at its tail; merged and repeated steps keep the U across a wide corner; Pose slider previews draw the picture alone
+- [x] A run's two-sided facts carried through the field maps too, so the compiler checks every field
+- [x] Lint, typecheck, unit tests, i18n check, build and the site checks; `npm run diagram-corpus`: 0 of 420 steps changed, 9 problems already broken before
+- [x] Browser check: Behind on a tuck, Dotted and Hidden; a hooked fold-and-unfold arrow pressed on its return and opened in Edit Path; the Rotation slider on a Fold step
+- [x] The fold landing page's figures retaken with the new arrows
+- [x] Side-by-side PDFs, main beside the branch, over the repo's fold examples
+- [ ] Draft PR
+
+## Follow-ups
+
+Left for later, none of them in the PR:
+
+- His answer: may an inside reverse fold's head sit on blank page beside where its tip goes in? As built, a head never leaves the paper it lands on, so giraffe 25's, elephant 11's and frog 29's heads stay on their paper and their arrows come out short (giraffe 25's is 4.5 mm, nearly all head).
+- Round 8 (above): leviathan 20's top line, traditional-frog 33's ends, short lines at small prints, tight returns, heart-card 5, manta-ray 27, fox 6 and skull-advanced 35, outside reverse folds' tails.
+- The hook `'tip'` migration.
+- Split `foldArrowLooks.ts`.
+- Annotate polish: a Hook head on an edge, U to Arc keeping 4 mm, the too-short limit, the Behind row's name, a press on a tip loop's barb.
+- A Hidden tuck whose head lands on its pocket's rim, or within 1 mm of it, draws no tuck (`behindFlaps.ts`, `goesIn`).
+- `carriedFacts`, `turnedFacts` and `mirroredFacts` (`foldStepPicture.ts`) do not carry a fold arrow's `creased`, and the first two not its `under`: check whether that is the same slip as the wide corner.
+- `diagramToPaperScene.ts` renders marks with no `<svg>` around them, so React warns about the clipPath's casing; main's paper clip does it already, and a tucked head's clip adds one.
+- The Shape row's help does not mention the tip loop or the fold-and-unfold return.
+- An analytics property for steps pulled with the new arrows.
+- On main: a pull error drops every step; the Rotation slider stays on the drag after a turn that ends on a stop at a fractional angle (the range input rounds the stop, and React reports the rounding as a new move after the commit).
