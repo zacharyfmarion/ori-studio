@@ -14,7 +14,7 @@ import styles from './CpEditorStage.module.css';
  * that there is none, or that the engine has stopped. `children` float over it.
  */
 export function CpEditorStage({
-  opening: { request, editor, importing },
+  opening: { editor, importing, openedOn },
   files,
   children,
 }: {
@@ -27,7 +27,7 @@ export function CpEditorStage({
   const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
   const engine = usePrivateCpEditor(editor, (state) => state.engine);
   const opening = usePrivateCpEditor(editor, (state) => state.opening);
-  const expected = request.start.kind !== 'empty';
+  const expected = openedOn() !== null;
   const lost = engine === 'lost';
   const waiting = !drawn && !lost && (opening || (expected && engine === 'starting'));
 

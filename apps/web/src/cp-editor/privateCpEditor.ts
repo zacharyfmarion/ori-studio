@@ -58,9 +58,9 @@ export interface CpEditorPorts {
   keepViewOptions(options: OristudioCpViewportOptions): void;
 }
 
-/** What an editor opens on: a pattern, a function that fetches one, or nothing. */
+/** What an editor opens on: a pattern, a function that looks for one, or nothing. */
 export type CpEditorStart =
-  OristudioCpDocumentSnapshot | (() => Promise<OristudioCpDocumentSnapshot>) | null;
+  OristudioCpDocumentSnapshot | (() => Promise<OristudioCpDocumentSnapshot | null>) | null;
 
 /** What a commit button is decided on. Both answers are about the pattern at `check.revision`. */
 export interface CpExamination {
@@ -403,7 +403,8 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     set({ opening: true });
     try {
       const first = typeof pending === 'function' ? await pending() : pending;
-      land(await openFirst(first, 'start'), clears);
+      if (first) land(await openFirst(first, 'start'), clears);
+      else set({ opening: false });
       pending = null;
       return true;
     } catch (error) {

@@ -20,9 +20,9 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const { t } = useTranslation();
   const narrow = useModalFullScreen();
   const { request, editor, committing } = opening;
-  const { title, subject, start } = request;
+  const { title, subject } = request;
   const started = usePrivateCpEditor(editor, ({ from, opening }) => opening || from === 'start');
-  const byline = started && start.kind !== 'empty' ? start.byline : undefined;
+  const byline = started ? opening.openedOn()?.byline : undefined;
   const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
 
   const files = useCpEditorFiles(opening);

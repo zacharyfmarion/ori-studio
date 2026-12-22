@@ -266,6 +266,8 @@
     "discard": "Tus cambios en este patrón todavía no están en el diagrama. ¿Cerrar y descartarlos?",
     "fixToAdd": "Corrige los errores de plegabilidad para añadir este paso",
     "fixToApply": "Corrige los errores de plegabilidad para aplicar este patrón",
+    "fromStep": "del paso {{number}}",
+    "fromStepChanged": "del paso {{number}}, modificado en Editar desde entonces",
     "title": "Dibujar patrón"
   },
   "export": {

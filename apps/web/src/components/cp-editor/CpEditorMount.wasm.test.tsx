@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CpEditorPattern } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import {
@@ -55,9 +56,12 @@ vi.mock('./CpEditorView', async (original) => {
 });
 
 const DIAGONAL = square(['Red1', -200, -200, 200, 200]);
-const from = (
-  document: OristudioCpDocumentSnapshot | (() => Promise<OristudioCpDocumentSnapshot>)
-) => ({ start: { kind: 'previous', document, byline: 'from step 4' } as const });
+const from = (document: OristudioCpDocumentSnapshot) => ({
+  start: { kind: 'previous', document, byline: 'from step 4' } as const,
+});
+const finding = (find: () => Promise<CpEditorPattern | null>) => ({
+  start: { kind: 'previous', find } as const,
+});
 
 let said: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -122,9 +126,9 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     expect(button('Cancel')).toBeTruthy();
   });
 
-  it('is there while its pattern is fetched, and can be left', async () => {
+  it('is there while its pattern is looked for, and can be left', async () => {
     show(<CpEditorMount />);
-    const opened = open(from(() => new Promise(() => undefined)));
+    const opened = open(finding(() => new Promise(() => undefined)));
     await until(() => expect(engines).toHaveLength(1));
     expect(editorWindow()!.textContent).toContain('Opening the crease pattern…');
     await press('Cancel');
@@ -132,10 +136,34 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     expect(engines[0]!.closed).toBe(true);
   });
 
+  it('says where the pattern it found is from, once it is there', async () => {
+    show(<CpEditorMount />);
+    let found = (_pattern: CpEditorPattern) => {};
+    open(finding(() => new Promise((resolve) => (found = resolve))));
+    await until(() => expect(engines).toHaveLength(1));
+    expect(editorWindow()!.textContent).not.toContain('from step');
+    found({ document: DIAGONAL, byline: 'from step 2' });
+    await until(() => expect(canvas()).not.toBeNull());
+    expect(editorWindow()!.textContent).toContain('from step 2');
+  });
+
+  it('is the start screen, with nothing wrong, when there turns out to be no pattern', async () => {
+    show(<CpEditorMount />);
+    open(finding(() => Promise.resolve(null)));
+    await until(() => expect(button('Start with a blank square')).toBeTruthy());
+    expect(allByRole(document, 'alert')).toEqual([]);
+    expect(editorWindow()!.textContent).not.toContain('Opening the crease pattern…');
+    await press('Start with a blank square');
+    await until(() => expect(canvas()).not.toBeNull());
+    expect(reportError).not.toHaveBeenCalled();
+    await press('Cancel');
+    expect(events.closed.mock.lastCall![0].start).toBe('blank');
+  });
+
   it('is the start screen, and says why, when its pattern could not be had', async () => {
     show(<CpEditorMount />);
     const gone = new Error('no such step');
-    open(from(() => Promise.reject(gone)));
+    open(finding(() => Promise.reject(gone)));
     await until(() =>
       expect(byRole(document, 'alert', 'This crease pattern couldn’t be opened.')).toBeTruthy()
     );
@@ -245,22 +273,15 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
 
   it('can be left, or asked again, when its engine dies before the pattern was in', async () => {
     show(<CpEditorMount />);
-    let give: (document: OristudioCpDocumentSnapshot) => void = () => undefined;
-    const opened = open(
-      from(
-        () =>
-          new Promise((resolve) => {
-            give = resolve;
-          })
-      )
-    );
+    let found = (_pattern: CpEditorPattern) => {};
+    const opened = open(finding(() => new Promise((resolve) => (found = resolve))));
     await until(() => expect(engines).toHaveLength(1));
     act(() => engines[0]!.crash());
-    await act(async () => give(DIAGONAL));
+    await act(async () => found({ document: DIAGONAL }));
     await until(() => expect(button('Try again')).toBeTruthy());
     await press('Try again');
     await until(() => expect(engines).toHaveLength(2));
-    await act(async () => give(DIAGONAL));
+    await act(async () => found({ document: DIAGONAL }));
     await until(() => expect(canvas()).not.toBeNull());
     expect(opened.outcome).toBeNull();
   });

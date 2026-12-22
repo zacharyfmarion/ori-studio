@@ -266,6 +266,8 @@
     "discard": "Suas alterações neste padrão ainda não estão no diagrama. Fechar e descartá-las?",
     "fixToAdd": "Corrija os erros de dobrabilidade para adicionar este passo",
     "fixToApply": "Corrija os erros de dobrabilidade para aplicar este padrão",
+    "fromStep": "do passo {{number}}",
+    "fromStepChanged": "do passo {{number}}, alterado em Editar desde então",
     "title": "Desenhar padrão"
   },
   "export": {

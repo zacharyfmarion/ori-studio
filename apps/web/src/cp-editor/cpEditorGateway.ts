@@ -45,6 +45,13 @@ export interface CpEditorGate {
   condition?(sheets: CpSheetIndex): string | null;
 }
 
+/** A pattern to open on. */
+export interface CpEditorPattern {
+  readonly document: OristudioCpDocumentSnapshot;
+  /** Where it came from ("from step 6"). */
+  readonly byline?: string;
+}
+
 /** What to open the editor on. Its words are the opener's, translated. */
 export interface CpEditorRequest {
   /** Who opened it, for analytics. */
@@ -54,12 +61,9 @@ export interface CpEditorRequest {
   readonly subject?: string;
   readonly start:
     | { readonly kind: 'empty' }
-    | {
-        readonly kind: 'previous' | 'step';
-        readonly document: Exclude<CpEditorStart, null>;
-        /** Where the pattern came from ("from step 6"). */
-        readonly byline?: string;
-      };
+    | ({ readonly kind: 'previous' | 'step' } & CpEditorPattern)
+    /** The window waits for the answer, and starts empty on null. */
+    | { readonly kind: 'previous'; find(): Promise<CpEditorPattern | null> };
   readonly commitLabel: string;
   readonly discardMessage: string;
   readonly gate: CpEditorGate;
@@ -86,6 +90,8 @@ export interface CpEditorOpening {
   readonly editor: PrivateCpEditor;
   readonly committing: CpEditorCommitting;
   readonly importing: CpEditorImporting;
+  /** The pattern it opened on: null for none, undefined when that is not known. */
+  openedOn(): CpEditorPattern | null | undefined;
 }
 
 type MakeEditor = (start: CpEditorStart) => PrivateCpEditor;
@@ -120,13 +126,22 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
 
   const { start } = request;
   const id = (lastId += 1);
-  const editor = makeEditor(start.kind === 'empty' ? null : start.document);
+  let openedOn: CpEditorPattern | null | undefined;
+  const openOn = (pattern: CpEditorPattern | null) => {
+    openedOn = pattern;
+    return pattern?.document ?? null;
+  };
+  const editor = makeEditor(
+    'find' in start ? () => start.find().then(openOn) : openOn('document' in start ? start : null)
+  );
   const outcome = new Promise<CpEditorOutcome>((resolve) => {
     settle = resolve;
   });
   const committing = createCpEditorCommit(editor, request, (how) => closeCpEditor(id, how));
   const importing = createCpEditorImport(editor, committing);
-  useOpening.setState({ opening: { id, request, editor, committing, importing } });
+  useOpening.setState({
+    opening: { id, request, editor, committing, importing, openedOn: () => openedOn },
+  });
   trackPatternEditorOpened({ surface: request.surface, start: start.kind });
   editor.subscribe(() => {
     if (editor.getState().engine !== 'unavailable') return;
