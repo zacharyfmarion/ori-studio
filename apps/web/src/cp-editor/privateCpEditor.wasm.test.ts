@@ -5,6 +5,7 @@ import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
 } from '../lib/creasePatternViewport';
+import { copyCpLines, pasteCpLines } from './cpClipboard';
 import { MAX_CP_HISTORY } from './cpCommandRules';
 import { wasmAvailable } from './inProcessCpKernel.testSupport';
 import {
@@ -121,6 +122,7 @@ describe.skipIf(!wasmAvailable)('opening', () => {
     expect(await editor.reopen()).toBe(false);
     expect(await editor.previewCommand('CreaseMakeValley', { line_ids: [1] })).toBeNull();
     expect(await editor.transformSelection(TEN_RIGHT)).toBe(false);
+    expect(await editor.insertLines([])).toBe(false);
     editor.toggleLine(1);
     expect(editor.getState().selection).toEqual(emptyOristudioCpSelection());
     editor.clearSelection();
@@ -334,6 +336,26 @@ describe.skipIf(!wasmAvailable)('what is selected by hand', () => {
     editor.clearSelection();
     expect(await editor.transformSelection(TEN_RIGHT)).toBe(false);
     expect(editor.getState().error).toMatch(/^Select one or more/);
+  });
+
+  it('is copied and pasted, in this editor or in another, as one undo step', async () => {
+    const editor = await open();
+    editor.toggleLine(5);
+    const { clipboard } = copyCpLines(editor.getState())!;
+    const another = await open(STRAY);
+    expect(await pasteCpLines(clipboard, () => 0, another.insertLines)).toMatchObject({
+      clipboardPasteCount: 1,
+    });
+    const { selection, past } = another.getState();
+    expect(lines(another)).toHaveLength(6);
+    expect(selection.lines.map((id) => lines(another)[id - 1])).toMatchObject([
+      { color: 'Red1', a: { x: -192, y: -208 }, b: { x: 208, y: 192 } },
+    ]);
+    expect(past.map(({ label }) => label)).toEqual(['Paste CP lines']);
+
+    await another.undo();
+    expect(lines(another)).toHaveLength(5);
+    expect(lines(editor)).toHaveLength(5);
   });
 });
 

@@ -40,6 +40,7 @@ import {
   clickedCpSelection,
   deselectCpLines,
   editCpLines,
+  insertCpLines,
   replaceCpLines,
   runCpCommand,
   type CpEdit,
@@ -567,6 +568,11 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
           transformCpLineSegments(selected, transform),
           cpSelectionTransformLabel(transform)
         );
+        return edit && undoable(edit);
+      }),
+    insertLines: (segments, label = 'Insert creases') =>
+      change(editRefusal(), async () => {
+        const edit = await insertCpLines(binding, live, segments, label);
         return edit && undoable(edit);
       }),
     clearSelection: () => {
