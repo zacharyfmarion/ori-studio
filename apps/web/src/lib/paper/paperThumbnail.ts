@@ -14,13 +14,7 @@
  */
 import { shadeColor, shadeFor, type Vec3Like } from '@treemaker/origami-simulator';
 import { hexToUnitRgb, lightVector, unitRgbToHex } from './paperStyleResolve';
-import {
-  lightStrength,
-  PT_TO_CSS_PX,
-  type Hex,
-  type PaperStyle,
-  type Pen,
-} from './paperStyle';
+import { lightStrength, PT_TO_CSS_PX, type Hex, type PaperStyle, type Pen } from './paperStyle';
 
 /** The drawing's own coordinate space; a card scales it through a viewBox. */
 export const PAPER_THUMBNAIL_WIDTH = 136;
