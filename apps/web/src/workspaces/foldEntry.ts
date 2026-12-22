@@ -20,7 +20,7 @@ export { DiagramFoldBrowser } from '../components/diagram/DiagramFoldBrowser';
 // The session that replays the shown sequence on the fold engine, and what Diagram reads from it.
 export { foldSession } from '../store/workspaceStore/foldSession';
 export { captureFoldStep, readFoldStepCapture } from '../diagram/fold/foldStepCapture';
-export { foldStepPicture } from '../diagram/fold/foldStepPicture';
+export { foldStepCapturedPicture } from '../diagram/fold/foldStepPicture';
 export { readFoldStep3dView } from '../diagram/fold/foldStep3dView';
 export { pullFoldTargets } from '../diagram/fold/foldPull';
 export { foldPathMerges } from '../diagram/fold/foldStepMergeSession';
