@@ -20,7 +20,15 @@
  * than English, so a fixed height would mean truncating exactly the languages
  * that need the words most.
  */
-import { memo, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { TFunction } from 'i18next';
@@ -179,9 +187,10 @@ export function CpDiagnosticHud() {
       data-tone={shown.tone}
       data-expanded={expanded || undefined}
       // Nothing at all while the HUD clears the status readout, which is every
-      // desktop width — the stylesheet's own `top` stays in charge there. See
-      // `hudPlacement.ts`.
-      style={laneTop === null ? undefined : { top: `${laneTop}px` }}
+      // desktop width — the stylesheet's own inset stays in charge there. See
+      // `hudPlacement.ts`. A property and not `top`, as the height is worked out
+      // from it too.
+      style={laneTop === null ? undefined : ({ '--hud-top': `${laneTop}px` } as CSSProperties)}
       aria-live="polite"
     >
       <button
