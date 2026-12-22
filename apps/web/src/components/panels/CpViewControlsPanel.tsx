@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
 import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
@@ -36,7 +37,15 @@ import { NumberRow, SelectRow, ToggleRow } from '../ui/fieldRows';
 import styles from './CpViewControlsPanel.module.css';
 
 /** The view options of the editor it is in. Edit's own pane is `EditCpViewControlsPanel`. */
-export function CpViewControlsPanel() {
+export function CpViewControlsPanel({
+  firstRow,
+  foldabilityRows = true,
+}: {
+  /** A row of the screen's own, above Grid. */
+  firstRow?: ReactNode;
+  /** False on a screen that always shows its foldability issues: no rows to hide them with. */
+  foldabilityRows?: boolean;
+}) {
   const { t } = useTranslation();
   const editableCp = useCpEditor((state) => state.document?.document ?? null);
   const viewport = useCpEditor((state) => state.viewOptions);
@@ -72,6 +81,7 @@ export function CpViewControlsPanel() {
     <section className="panel-shell">
       <div className={`panel-body ${styles.body}`}>
         <div className={styles.viewOptions}>
+          {firstRow}
           <ToggleRow
             label={t('panels:cpViewControls.grid', 'Grid')}
             checked={viewport.gridVisible}
@@ -86,19 +96,23 @@ export function CpViewControlsPanel() {
             onCommit={(value) => void setGridSize(value)}
           />
           <GridSettingsSection grid={grid} onUpdate={changeGrid} />
-          <ToggleRow
-            label={t('panels:cpViewControls.camvIssues', 'Foldability issues')}
-            checked={camvVisible}
-            onChange={(checked) => setViewOption('camvIssuesVisible', checked)}
-          />
-          {/* The document-wide check-suppression rule. The master toggle above
-              keeps meaning exactly what it always meant — with it off nothing is
-              drawn, and every class row below reads off with it. */}
-          <CheckClassSection
-            overlayVisible={camvVisible}
-            suppressed={viewport.suppressedCheckClasses}
-            onSuppressedChange={(next) => setViewOption('suppressedCheckClasses', next)}
-          />
+          {foldabilityRows && (
+            <>
+              <ToggleRow
+                label={t('panels:cpViewControls.camvIssues', 'Foldability issues')}
+                checked={camvVisible}
+                onChange={(checked) => setViewOption('camvIssuesVisible', checked)}
+              />
+              {/* The document-wide check-suppression rule. The master toggle above
+                  keeps meaning exactly what it always meant — with it off nothing is
+                  drawn, and every class row below reads off with it. */}
+              <CheckClassSection
+                overlayVisible={camvVisible}
+                suppressed={viewport.suppressedCheckClasses}
+                onSuppressedChange={(next) => setViewOption('suppressedCheckClasses', next)}
+              />
+            </>
+          )}
           {/* Which channel carries the angle — never whether one does, so there
               is no "off" here. */}
           <FoldAngleDisplayRow

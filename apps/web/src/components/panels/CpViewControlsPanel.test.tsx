@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
@@ -47,17 +47,16 @@ function editableCpState(): OristudioCpDocumentState {
   };
 }
 
-function renderPanel(state: Partial<ReturnType<typeof useWorkspaceStore.getState>>) {
+function renderPanel(
+  state: Partial<ReturnType<typeof useWorkspaceStore.getState>>,
+  panel: ReactElement = <CpViewControlsPanel />
+) {
   useWorkspaceStore.setState({ ...useWorkspaceStore.getInitialState(), ...state }, true);
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
   act(() => {
-    root?.render(
-      <EditCpEditorProvider>
-        <CpViewControlsPanel />
-      </EditCpEditorProvider>
-    );
+    root?.render(<EditCpEditorProvider>{panel}</EditCpEditorProvider>);
   });
   return container;
 }
@@ -79,6 +78,31 @@ function commitNumberInput(input: HTMLInputElement, value: string) {
 }
 
 describe('CpViewControlsPanel', () => {
+  it('leaves out the foldability rows, and those alone, where issues always show', () => {
+    const controls = (view: HTMLElement) =>
+      [...view.querySelectorAll('button, input')].map(
+        (control) => control.getAttribute('aria-label') ?? control.textContent
+      );
+    const state = { oristudioCpDocument: editableCpState() };
+    const all = controls(renderPanel(state));
+    act(() => root?.unmount());
+    container?.remove();
+    const without = controls(renderPanel(state, <CpViewControlsPanel foldabilityRows={false} />));
+    const left = all.filter((name) => !without.includes(name));
+    expect(left).toEqual(['Foldability issues', 'More foldability settings']);
+    expect(without).toEqual(all.filter((name) => !left.includes(name)));
+  });
+
+  it("puts a screen's own row above Grid", () => {
+    const view = renderPanel(
+      { oristudioCpDocument: editableCpState() },
+      <CpViewControlsPanel firstRow={<button type="button">Its own</button>} />
+    );
+    const [first, second] = view.querySelectorAll('button');
+    expect(first.textContent).toBe('Its own');
+    expect(second.getAttribute('aria-label')).toBe('Grid');
+  });
+
   it('prompts to open a crease pattern when none is editable', () => {
     const view = renderPanel({ oristudioCpDocument: null });
     expect(view.textContent).toContain('Open an editable crease pattern');
