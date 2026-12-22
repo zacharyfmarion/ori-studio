@@ -25,16 +25,10 @@ import {
 } from '../../lib/orieditaNativeMetadata';
 import {
   CP_PAPER_RECT,
-  cpModelToSvg,
   cpSelectionSize,
-  cpSvgToModel,
-  getCpVertexPoints,
-  ORIEDITA_PAPER_BOUNDS,
-  visibleOrieditaGridMetadata,
   type CpModelBounds,
 } from '../../lib/creasePatternViewport';
 import { selectedFoldableCpLineIds } from '../../lib/creasePatternClipboard';
-import { useCpEditor } from '../../cp-editor/CpEditorContext';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { cpToolMemory } from '../../store/workspaceStore/cpToolMemory';
 import { useShortcutStore } from '../../store/shortcutStore';
@@ -51,7 +45,6 @@ import '../../cp-workspace/folded/foldedFigureStalenessDebug';
 import '../../cp-workspace/inlineSimulation/inlineSimulationStalenessDebug';
 import { DECODABLE_IMAGE_ACCEPT } from '../../lib/imageFormats';
 import { useWorkspaceErrorText } from '../../hooks/useWorkspaceErrorText';
-import { vertexPointsFromTransport } from '../../engine/oristudioCpGeometry';
 import { foldedGeometryFromShapes } from '../../cp-workspace/adapters/cpFoldedToScene';
 import { CanvasObjectOverlay } from '../../cp-workspace/CanvasObjectOverlay';
 import type { CanvasObjectBoxUpdate } from '../../cp-workspace/CanvasObjectOverlay';
@@ -67,7 +60,7 @@ import { useSelectedCanvasObject } from '../../cp-workspace/canvasObjects/useSel
 import { usePropertiesPaneActivation } from '../../cp-workspace/properties/usePropertiesPaneActivation';
 import { CpSelectionToolbar } from '../../cp-workspace/CpSelectionToolbar';
 import { useFoldedFigures } from '../../cp-workspace/folded/useFoldedFigures';
-import { holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
+import { heldFacePick, holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
 import {
   mergeCanvasLayerBindings,
   type CanvasObjectGestureKind,
@@ -78,7 +71,6 @@ import { Folded3dWindowLayer } from '../../cp-workspace/Folded3dWindowLayer';
 import { useInlineSimulations } from '../../cp-workspace/inlineSimulation/useInlineSimulations';
 import { useSimulateSelection } from '../../cp-workspace/inlineSimulation/useSimulateSelection';
 import { useBlurOnPressOutside } from '../../cp-workspace/inlineSimulation/useBlurOnPressOutside';
-import { useCpDocumentCamera } from '../../cp-workspace/camera/useCpDocumentCamera';
 import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
 import {
   handleCpShortcutAction,
@@ -96,21 +88,9 @@ import { useCpRegionSolve } from '../../cp-workspace/regions/useCpRegionSolve';
 import { useWebSideToolCommit } from '../../cp-workspace/regions/useWebSideToolCommit';
 import { useCpVertexPins } from '../../cp-workspace/pins/useCpVertexPins';
 import { CpContextToolPanel, cpLineTypeStatusLabel } from './CpContextToolPanel';
-import {
-  buildCpDiagnosticMarkers,
-  buildCpDiagnosticWedges,
-  resolveCpDiagnosticToneColors,
-} from '../../cp-workspace/diagnostics/geometry';
-import { visibleCpDiagnosticEntries } from '../../cp-workspace/diagnostics/visibleEntries';
 import { readCssVarColor } from '../../cp-workspace/renderer/cssColor';
 import { useThemeStore } from '../../store/themeStore';
-import { useSettingsStore } from '../../store/settingsStore';
-import {
-  OVERLAY_DASH_PATTERN,
-  type FoldedGeometry,
-  type Rgba,
-  type StrokeGeometry,
-} from '../../cp-workspace/renderer/types';
+import type { FoldedGeometry, Rgba } from '../../cp-workspace/renderer/types';
 import { allowsDirectEntitySelection } from '../../cp-workspace/tools/predicates';
 import { SurfaceLoading } from '../ui/SurfaceLoading';
 import { ToolRailLayout } from '../ui/ToolRailLayout';
@@ -141,8 +121,6 @@ function CreasePatternPanelBody() {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cpViewportRef = useRef<HTMLDivElement | null>(null);
-  const cpWheelGesture = useSettingsStore((state) => state.cpWheelGesture);
-  const cpSnapRadius = useSettingsStore((state) => state.cpSnapRadius);
   const view = useCpCanvasView();
   const { zoomPercent, rotation: viewRotation, settled: webglOverlayView } = view;
   const [creaseAnglePopoverOpen, setCreaseAnglePopoverOpen] = useState(false);
@@ -177,7 +155,6 @@ function CreasePatternPanelBody() {
       cancelled = true;
     };
   }, [oristudioCpDocument, ensureEditCreasePattern]);
-  const oristudioCpCamvResult = useWorkspaceStore((state) => state.oristudioCpCamvResult);
   const oristudioCpSelection = useWorkspaceStore((state) => state.oristudioCpSelection);
   // Reference images and text boxes: their transformable projection, the
   // gesture/undo protocol, image import and stacking, and the inline text-edit
@@ -234,15 +211,11 @@ function CreasePatternPanelBody() {
 
   const oristudioCpActionRequest = useWorkspaceStore((state) => state.oristudioCpActionRequest);
   const oristudioCpFoldedFigures = useWorkspaceStore((state) => state.oristudioCpFoldedFigures);
-  const oristudioCpViewport = useWorkspaceStore((state) => state.oristudioCpViewport);
   // Pinned vertices: held by the solver and by every transform. The verbs live
   // in `pins/useCpVertexPins`; what is here is the composition.
   const vertexPins = useCpVertexPins();
   const pinnedVertices = vertexPins.pins;
   const projectLoadId = useWorkspaceStore((state) => state.projectLoadId);
-  // Crease lines always use Oriedita's default M/V/flat/border coloring; the
-  // color-by toggle has been removed from the CP panel header.
-  const mode = 'mvf' as const;
   const currentTheme = useThemeStore((state) => state.currentTheme);
   const clearOristudioCpActionRequest = useWorkspaceStore(
     (state) => state.clearOristudioCpActionRequest
@@ -297,30 +270,6 @@ function CreasePatternPanelBody() {
   const nativeCanvasToolOptions = useMemo(
     () => canvasToolOptionsFromOrieditaMetadata(editableCp?.metadata),
     [editableCp?.metadata]
-  );
-  // The document's view: what to open at, and where a moved camera is recorded.
-  const documentCamera = useCpDocumentCamera(editableCp?.metadata);
-  const editableCpBounds = ORIEDITA_PAPER_BOUNDS;
-  // `cpModelToSvg` / `cpSvgToModel`, not a document-derived affine: a file's
-  // saved Oriedita camera is a view, and baking it in here gave the canvas two
-  // disagreeing user spaces. See the note on `cpModelToSvg`.
-  const editableModelToSvg = cpModelToSvg;
-  const editableSvgToModel = cpSvgToModel;
-  const editableCircleRadiusToSvg = useCallback(
-    (radius: number) =>
-      Math.max(
-        1,
-        (radius / Math.max(editableCpBounds.spanX, editableCpBounds.spanY)) *
-          Math.min(CP_PAPER_RECT.width, CP_PAPER_RECT.height)
-      ),
-    [editableCpBounds]
-  );
-  const editableCpVisibleGrid = useMemo(
-    () =>
-      editableCp && oristudioCpViewport.gridVisible
-        ? visibleOrieditaGridMetadata(editableCp.crease_pattern.grid)
-        : null,
-    [editableCp, oristudioCpViewport.gridVisible]
   );
   const selectedEditableFoldLineIds = useMemo(
     () => selectedFoldableCpLineIds(editableCp, oristudioCpSelection),
@@ -404,6 +353,14 @@ function CreasePatternPanelBody() {
   );
 
   const commitWebSide = useWebSideToolCommit(vertexPins, webglOverlayView);
+  const session = useCpEditingSession({
+    memory: cpToolMemory,
+    patternTool: nativeTool,
+    pinnedVertices,
+    swapsLineColor: activeEditingContext === 'crease-pattern',
+    releaseCanvasObjects: () => selectCanvasObject(null),
+    commitWebSide,
+  });
   const {
     tool,
     measure,
@@ -412,14 +369,7 @@ function CreasePatternPanelBody() {
     togglePanTool,
     pickTool,
     cancel: cancelEditing,
-  } = useCpEditingSession({
-    memory: cpToolMemory,
-    patternTool: nativeTool,
-    pinnedVertices,
-    swapsLineColor: activeEditingContext === 'crease-pattern',
-    releaseCanvasObjects: () => selectCanvasObject(null),
-    commitWebSide,
-  });
+  } = session;
   const {
     toolState: cpToolState,
     activeAction: activeCpAction,
@@ -470,18 +420,6 @@ function CreasePatternPanelBody() {
     setActiveFoldedFigure: setOristudioCpActiveFoldedFigure,
     annotations,
   });
-  // Vertex dots: dedup crease-segment endpoints — the top main-thread cost after an
-  // edit on dense patterns. Dedup straight from the transport's typed arrays
-  // (parity-proven identical to getCpVertexPoints); the structured fallback only runs
-  // for a state that carries no geometry.
-  const editableCpGeometry = oristudioCpDocument?.geometry ?? null;
-  const editableCpVertexPoints = useMemo(
-    () =>
-      editableCpGeometry
-        ? vertexPointsFromTransport(editableCpGeometry)
-        : getCpVertexPoints(editableCp),
-    [editableCp, editableCpGeometry]
-  );
   const importedFoldedForms = useMemo(
     () =>
       (importedCreasePattern?.sourceFold?.file_frames ?? []).filter(isRenderableFoldedFormFrame),
@@ -514,7 +452,6 @@ function CreasePatternPanelBody() {
     });
     return foldedGeometryFromShapes(faces, edges);
   }, [importedFoldedForms, generatedFoldedFigures, currentTheme]);
-  const camvIssuesVisible = oristudioCpViewport.camvIssuesVisible !== false;
   // The layout with no tool rail, which is the one that hands its viewport bar
   // over to the favorites.
   const phoneLayout = useIsPhoneLayout();
@@ -565,60 +502,6 @@ function CreasePatternPanelBody() {
     folded,
     inlineSimulations,
   ]);
-  const lastCommandResult = oristudioCpDocument?.lastCommandResult ?? null;
-  // The same rules the foldability list takes: the markers below and the list
-  // must not disagree about what is hidden.
-  const cpCheckRules = useCpEditor((state) => state.suppressionRules);
-  // What the canvas is showing — the same rule the store applies when it decides
-  // whether a newly activated diagnostic is one the user can actually see.
-  const latestDiagnosticEntries = useMemo(
-    () =>
-      visibleCpDiagnosticEntries(
-        oristudioCpCamvResult,
-        lastCommandResult,
-        camvIssuesVisible,
-        cpCheckRules
-      ),
-    [camvIssuesVisible, cpCheckRules, lastCommandResult, oristudioCpCamvResult]
-  );
-  // WebGL diagnostic overlay geometry (vertex markers + BLB wedges). Rebuilt when
-  // the entries or theme change; the tone colours read the current theme's CSS vars.
-  const cpDiagnosticGeometry = useMemo(() => {
-    void currentTheme;
-    const toneColors = resolveCpDiagnosticToneColors(document.documentElement);
-    return {
-      markers: buildCpDiagnosticMarkers(latestDiagnosticEntries, toneColors),
-      wedges: buildCpDiagnosticWedges(latestDiagnosticEntries, toneColors),
-    };
-  }, [latestDiagnosticEntries, currentTheme]);
-  // Oriedita operation-frame outline for the WebGL surface: a dashed accent-coloured
-  // closed loop (SVG `.cp-operation-frame`), or null when no frame is active.
-  const cpOperationFrameStrokes = useMemo<StrokeGeometry | null>(() => {
-    void currentTheme;
-    const frame = editableCp?.operation_frame;
-    if (!frame?.active) return null;
-    const color = readCssVarColor(document.documentElement, '--accent-primary', [0.4, 0.6, 1, 1]);
-    const p = frame.points;
-    const edges: [Point, Point][] = [
-      [p[0], p[1]],
-      [p[1], p[2]],
-      [p[2], p[3]],
-      [p[3], p[0]],
-    ];
-    const count = edges.length;
-    const a = new Float32Array(count * 2);
-    const b = new Float32Array(count * 2);
-    const colors = new Float32Array(count * 4);
-    const widthMul = new Float32Array(count).fill(1);
-    edges.forEach(([start, end], i) => {
-      a[i * 2] = start.x;
-      a[i * 2 + 1] = start.y;
-      b[i * 2] = end.x;
-      b[i * 2 + 1] = end.y;
-      colors.set(color, i * 4);
-    });
-    return { a, b, color: colors, widthMul, count, dashPatterns: [OVERLAY_DASH_PATTERN] };
-  }, [editableCp?.operation_frame, currentTheme]);
 
   const handleCpToolAction = useCallback(
     (action: OristudioCpActionDefinition, byName = false) => {
@@ -696,8 +579,6 @@ function CreasePatternPanelBody() {
     }
     clearOristudioCpSurfaceRequest(oristudioCpSurfaceRequest.id);
   }, [clearOristudioCpSurfaceRequest, imageFileInputRef, oristudioCpSurfaceRequest]);
-
-  const textToolInHand = input.canvas.activeToolInputMode === 'text';
 
   const emptyStatusLabel =
     status === 'building_crease_pattern'
@@ -953,38 +834,24 @@ function CreasePatternPanelBody() {
               {editableCp ? (
                 <>
                   <CpEditingSurface
-                    editableCp={editableCp}
-                    oristudioCpDocument={oristudioCpDocument}
-                    editableCpHandle={editableCpHandle}
-                    imageAnnotations={imageAnnotations}
-                    regionAnnotations={regionAnnotations}
-                    bindings={bindings}
-                    projectLoadId={projectLoadId}
-                    editableModelToSvg={editableModelToSvg}
-                    editableSvgToModel={editableSvgToModel}
-                    folded={folded}
-                    oristudioCpSelection={oristudioCpSelection}
-                    input={input}
-                    measure={measure}
-                    cpSnapRadius={cpSnapRadius}
-                    textToolInHand={textToolInHand}
-                    annotations={annotations}
-                    cpDiagnosticGeometry={cpDiagnosticGeometry}
-                    cpOperationFrameStrokes={cpOperationFrameStrokes}
-                    cpWheelGesture={cpWheelGesture}
+                    session={session}
                     view={view}
-                    documentCamera={documentCamera}
-                    cpContextMenu={cpContextMenu}
-                    mode={mode}
-                    oristudioCpViewport={oristudioCpViewport}
-                    editableCpVertexPoints={editableCpVertexPoints}
-                    pinnedVertices={pinnedVertices}
-                    editableCircleRadiusToSvg={editableCircleRadiusToSvg}
-                    generatedFoldedFigures={generatedFoldedFigures}
-                    staleFoldedFigureIds={staleFoldedFigureIds}
-                    cpImportedFoldedFormsGeometry={cpImportedFoldedFormsGeometry}
-                    editableCpVisibleGrid={editableCpVisibleGrid}
-                    webglOverlayView={webglOverlayView}
+                    menu={cpContextMenu}
+                    extras={{
+                      cpDocumentHandle: editableCpHandle,
+                      images: imageAnnotations,
+                      regions: regionAnnotations,
+                      overlayBoxes: bindings.overlayBoxes,
+                      foldedOrbit: folded.orbit,
+                      foldedFigures: generatedFoldedFigures,
+                      staleFoldedFigureIds,
+                      windowedFoldedFigureIds: folded.windowIds,
+                      importedForms: cpImportedFoldedFormsGeometry,
+                      pinnedVertices,
+                      facePick: heldFacePick,
+                      onTextCreate: annotations.createTextAt,
+                      onTextCreateBox: annotations.createTextBoxFromDrag,
+                    }}
                   />
                   {webglOverlayView && (oristudioCpAnnotations.length > 0 || editingTextId) && (
                     <CpTextAnnotationLayer
