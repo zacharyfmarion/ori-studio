@@ -3,16 +3,8 @@ import {
   foldedFiguresAtRest,
   foldedSelectionAtRest,
 } from '../../cp-workspace/folded/foldedFiguresAtRest';
-import type {
-  OristudioCpCommandResult,
-  OristudioCpDocumentState,
-} from '../../engine/oristudioCpTypes';
-import {
-  restoreOristudioCpDocumentInPlace,
-  restoreOristudioCpGeometryInPlace,
-} from './oristudioCpRuntime';
 import { MAX_CP_HISTORY } from '../../cp-editor/cpCommandRules';
-import { withCpUndoEntry, type CpUndoDocument, type CpUndoEntry } from '../../cp-editor/cpUndo';
+import { withCpUndoEntry, type CpUndoEntry } from '../../cp-editor/cpUndo';
 import type { OristudioCpHistoryEntry, WorkspaceState } from './types';
 
 export { MAX_CP_HISTORY };
@@ -62,23 +54,4 @@ export function withCpHistoryEntry(
   return withCpUndoEntry(past, entry, (dropped) =>
     releaseFoldedFigureHandles(dropped.foldedFigures ?? [])
   );
-}
-
-/**
- * What an undo entry keeps of `state` to put it back: its compact geometry,
- * the same arrays the store holds, not a copy (see {@link CpUndoDocument}).
- */
-export function cpHistoryDocumentOf(state: OristudioCpDocumentState): CpUndoDocument {
-  return state.geometry ? { geometry: state.geometry } : { snapshot: state.document };
-}
-
-/** Put the crease pattern an undo entry holds back into the kernel, in place. */
-export function restoreCpHistoryDocument(
-  document: CpUndoDocument,
-  source: OristudioCpDocumentState['source'],
-  lastCommandResult: OristudioCpCommandResult | null = null
-): Promise<OristudioCpDocumentState> {
-  return 'geometry' in document
-    ? restoreOristudioCpGeometryInPlace(document.geometry, source, lastCommandResult)
-    : restoreOristudioCpDocumentInPlace(document.snapshot, source, lastCommandResult);
 }
