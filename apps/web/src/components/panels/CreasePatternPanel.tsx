@@ -42,7 +42,6 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { cpToolMemory } from '../../store/workspaceStore/cpToolMemory';
 import { useShortcutStore } from '../../store/shortcutStore';
 import { CreasePatternWebglCanvas } from '../../cp-workspace/CreasePatternWebglCanvas';
-import type { CpOverlayView } from '../../cp-workspace/CreasePatternWebglCanvas';
 import { cpCamera } from '../../cp-workspace/renderer/cpCameraRegistry';
 import { publishCpToolSurface } from '../../cp-workspace/toolCatalog/cpToolSurface';
 import { requestSidePane } from '../../store/sidePaneRequests';
@@ -87,8 +86,6 @@ import { Folded3dWindowLayer } from '../../cp-workspace/Folded3dWindowLayer';
 import { useInlineSimulations } from '../../cp-workspace/inlineSimulation/useInlineSimulations';
 import { useSimulateSelection } from '../../cp-workspace/inlineSimulation/useSimulateSelection';
 import { useBlurOnPressOutside } from '../../cp-workspace/inlineSimulation/useBlurOnPressOutside';
-import { cpOverlayViewStore } from '../../cp-workspace/cpOverlayViewStore';
-import type { CpOverlayViews } from '../../cp-workspace/cpOverlayViewStore';
 import { useCpDocumentCamera } from '../../cp-workspace/camera/useCpDocumentCamera';
 import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
 import {
@@ -96,6 +93,7 @@ import {
   handleCpViewportShortcut,
   VIEW_ROTATION_STEP_RADIANS,
 } from '../../cp-workspace/editing/cpEditingShortcuts';
+import { useCpCanvasView } from '../../cp-workspace/editing/useCpCanvasView';
 import { useCpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
 import { useCpAnnotations } from '../../cp-workspace/annotations/useCpAnnotations';
@@ -150,38 +148,10 @@ function CreasePatternPanelBody() {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cpViewportRef = useRef<HTMLDivElement | null>(null);
-  const zoomPercentRef = useRef(100);
-  const [zoomPercent, setZoomPercent] = useState(100);
   const cpWheelGesture = useSettingsStore((state) => state.cpWheelGesture);
   const cpSnapRadius = useSettingsStore((state) => state.cpSnapRadius);
-  // Mirrors the canvas camera's rotation so the toolbar can show the angle and
-  // offer a reset; the camera itself remains the source of truth.
-  const [viewRotation, setViewRotation] = useState(0);
-  const handleWebglZoomPercent = useCallback((percent: number) => {
-    zoomPercentRef.current = percent;
-    setZoomPercent(percent);
-  }, []);
-  // The WebGL camera's affines. Every camera frame is published to the external
-  // cpOverlayViewStore, which the overlay components subscribe to directly — so
-  // pan/zoom re-renders only the small overlays (crisp, real font size) and never
-  // the giant panel. `webglOverlayView` is a *debounced* copy of the model-space
-  // affine, kept only for the toolbar anchors + on-demand handlers, which don't
-  // need to track every frame and only ever place model-space content.
-  const [webglOverlayView, setWebglOverlayView] = useState<CpOverlayView | null>(null);
-  const overlaySettleTimerRef = useRef<number | undefined>(undefined);
-  const viewSeededRef = useRef(false);
-  const handleWebglViewChange = useCallback((views: CpOverlayViews) => {
-    cpOverlayViewStore.set(views);
-    if (!viewSeededRef.current) {
-      // Seed the debounced copy on the first frame so toolbars/mounts don't wait
-      // for the settle; afterwards it only updates on settle.
-      viewSeededRef.current = true;
-      setWebglOverlayView(views.model);
-      return;
-    }
-    window.clearTimeout(overlaySettleTimerRef.current);
-    overlaySettleTimerRef.current = window.setTimeout(() => setWebglOverlayView(views.model), 100);
-  }, []);
+  const view = useCpCanvasView();
+  const { zoomPercent, rotation: viewRotation, settled: webglOverlayView } = view;
   const [creaseAnglePopoverOpen, setCreaseAnglePopoverOpen] = useState(false);
   // The field the popover hangs off. A rect rather than the node, because that
   // is what `FloatingToolbar` anchors against.
@@ -1012,9 +982,7 @@ function CreasePatternPanelBody() {
                     diagnosticWedges={cpDiagnosticGeometry.wedges}
                     operationFrame={cpOperationFrameStrokes}
                     wheelGesture={cpWheelGesture}
-                    onRotationChange={setViewRotation}
-                    onZoomPercentChange={handleWebglZoomPercent}
-                    onViewChange={handleWebglViewChange}
+                    {...view.canvas}
                     {...documentCamera}
                     onRequestContextMenu={cpContextMenu.onCanvasContextMenu}
                     mode={mode}
