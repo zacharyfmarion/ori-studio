@@ -8,18 +8,13 @@ import {
   registerViewportShortcutExecutor,
   setActiveShortcutViewportSurface,
 } from '../../keyboard/shortcutRuntime';
-import {
-  FOLD_WITH_LAYER_ORDER_SHORTCUT_ID,
-  shortcutLabelForAction,
-  type ViewportShortcutId,
-} from '../../keyboard/shortcuts';
+import { shortcutLabelForAction, type ViewportShortcutId } from '../../keyboard/shortcuts';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { CpDiagnosticHud } from '../../cp-workspace/diagnostics/CpDiagnosticHud';
 import { CP_VIEWPORT_CANVAS_CLASS } from '../../cp-workspace/cpViewportCanvas';
 import {
   cpActionByOperation,
-  cpActionById,
   type OristudioCpActionDefinition,
   type OristudioCpActionId,
 } from '../../lib/oristudioCpActions';
@@ -96,6 +91,11 @@ import { cpOverlayViewStore } from '../../cp-workspace/cpOverlayViewStore';
 import type { CpOverlayViews } from '../../cp-workspace/cpOverlayViewStore';
 import { useCpDocumentCamera } from '../../cp-workspace/camera/useCpDocumentCamera';
 import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
+import {
+  handleCpShortcutAction,
+  handleCpViewportShortcut,
+  VIEW_ROTATION_STEP_RADIANS,
+} from '../../cp-workspace/editing/cpEditingShortcuts';
 import { useCpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
 import { useCpAnnotations } from '../../cp-workspace/annotations/useCpAnnotations';
@@ -137,14 +137,6 @@ import type { FoldDocument } from '../../engine/types';
 function formatZoom(scale: number): string {
   return `${Math.round(scale * 100)}%`;
 }
-
-/**
- * View-rotation step per button press or key: 11.25 degrees, matching
- * Oriedita's default angle-system divider (180/16). Sixteen presses make a
- * half turn, and the sequence passes through 22.5 and 45 — the angles
- * origami work is laid out along.
- */
-const VIEW_ROTATION_STEP_RADIANS = Math.PI / 16;
 
 export function CreasePatternPanel() {
   return (
@@ -676,43 +668,20 @@ function CreasePatternPanelBody() {
     [pickTool, setSelectedAnnotation]
   );
 
-  const handleCpShortcutAction = useCallback(
-    (actionId: OristudioCpActionId) => {
-      // Edit's own verb, in the tools' space but no tool: on the creases selected, as G folds them.
-      if (actionId === FOLD_WITH_LAYER_ORDER_SHORTCUT_ID) {
-        folded.foldModelWithLayerOrder();
-        return;
-      }
-      const action = cpActionById(actionId);
-      if (!action) return;
-      // The `foldAction` chord — `G` here (`keyboard/shortcuts.ts`); `F` is
-      // `colCyanAction`, the auxiliary line type — resolves to the Fold /
-      // FoldingEstimate CP commands, which are still unimplemented stubs, so
-      // selecting them as a tool does nothing. Route it to the real fold path
-      // (the toolbar Fold button), matching Oriedita where the fold chord folds
-      // the model in place.
-      if (action.kind !== 'line-type') {
-        const operationId = action.command.operationId;
-        if (operationId === 'Fold' || operationId === 'FoldingEstimate') {
-          folded.foldModel();
-          return;
-        }
-        // Hold still (upstream's Change standard face) is no tool: it arms the
-        // selected flat figure's pick, or says why it cannot.
-        if (operationId === 'ChangeStandardFace') {
-          void holdStillSelectedFigure(t);
-          return;
-        }
-      }
-      handleCpToolAction(action, true);
-    },
+  const handleShortcutAction = useCallback(
+    (actionId: OristudioCpActionId) =>
+      handleCpShortcutAction(actionId, {
+        pickTool: handleCpToolAction,
+        folding: {
+          foldModel: folded.foldModel,
+          foldModelWithLayerOrder: folded.foldModelWithLayerOrder,
+          holdStill: () => void holdStillSelectedFigure(t),
+        },
+      }),
     [handleCpToolAction, folded, t]
   );
 
-  useEffect(
-    () => registerCpActionShortcutExecutor(handleCpShortcutAction),
-    [handleCpShortcutAction]
-  );
+  useEffect(() => registerCpActionShortcutExecutor(handleShortcutAction), [handleShortcutAction]);
 
   // The phone layout's Tools button is mounted in the app shell, outside the
   // dock, so it has no props to read the active tool from and nothing to arm it
@@ -823,71 +792,19 @@ function CreasePatternPanelBody() {
     cancelEditing();
   }, [stopOristudioCpFolds, editableCp, editingTextId, annotations, cancelEditing]);
 
-  // No `default`: the switch is exhaustive over `ViewportShortcutId`, so a new
-  // viewport verb fails to compile here until this surface says whether it
-  // claims the chord or hands it on.
-  //
-  // Which arms below can answer `false` is mirrored by
-  // `DECLINING_VIEWPORT_SHORTCUTS` in `keyboard/shortcuts.ts`, which is what the
-  // conflict rules read: a verb listed there is treated as transparent when
-  // something else wants its chord, and one not listed is an ordinary blocker a
-  // user may evict. Adding or removing a condition here without updating that
-  // set makes the Settings capture UI and the Oriedita import lie about who owns
-  // a key. This surface is the one the set is read from, because it is the one
-  // live in the same context as the crease-pattern bindings these collide with.
   const handleViewportShortcut = useCallback(
-    (id: ViewportShortcutId): boolean => {
-      switch (id) {
-        case 'viewport.cancel':
-          cancelActiveCpInput();
-          return true;
-        // Two viewport verbs share Delete, and both decline when they do not
-        // apply so the chord falls through to `edit.delete` and deletes creases.
+    (id: ViewportShortcutId): boolean =>
+      handleCpViewportShortcut(id, {
+        camera: cpCamera(),
+        togglePanTool,
+        cancel: cancelActiveCpInput,
         // A selected canvas object outranks a measurement: it is the thing
         // currently showing handles.
-        case 'viewport.delete':
-          return deleteSelectedCanvasObject() || dropLastMeasurement();
-        case 'viewport.simulateSelectionInline':
-          void simulateSelectionInline();
-          return true;
-        // Declined unless the three-angle solve is holding answers, so the
-        // arrows and Enter stay available to everything else the moment it is
-        // not. Returning `true` unconditionally would swallow them app-wide for
-        // a tool that is almost never in review.
-        case 'viewport.solveAnglesPrevious':
-          return stepProposal(-1);
-        case 'viewport.solveAnglesNext':
-          return stepProposal(1);
-        case 'viewport.solveAnglesApply':
-          return acceptProposal();
-        case 'viewport.zoomIn':
-          cpCamera()?.zoomIn();
-          return true;
-        case 'viewport.zoomOut':
-          cpCamera()?.zoomOut();
-          return true;
-        case 'viewport.fit':
-          cpCamera()?.fit();
-          return true;
-        case 'viewport.pan':
-          togglePanTool();
-          return true;
-        case 'viewport.rotateCcw':
-          cpCamera()?.rotateBy(-VIEW_ROTATION_STEP_RADIANS);
-          return true;
-        case 'viewport.rotateCw':
-          cpCamera()?.rotateBy(VIEW_ROTATION_STEP_RADIANS);
-          return true;
-        case 'viewport.resetRotation':
-          cpCamera()?.rotateReset();
-          return true;
-        case 'viewport.actualSize':
-          cpCamera()?.setZoomPercent(100);
-          return true;
-        case 'viewport.contextMenu':
-          return cpContextMenu.openFromKeyboard(containerRef.current);
-      }
-    },
+        deleteFirst: () => deleteSelectedCanvasObject() || dropLastMeasurement(),
+        proposal: { step: stepProposal, accept: acceptProposal },
+        simulateSelection: simulateSelectionInline,
+        openContextMenu: () => cpContextMenu.openFromKeyboard(containerRef.current),
+      }),
     [
       cancelActiveCpInput,
       simulateSelectionInline,
