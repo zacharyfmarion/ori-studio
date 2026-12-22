@@ -151,10 +151,11 @@ export interface DiagramStepActionState {
    * What the step is linked to: a pattern of the crease pattern (`cp`), which
    * Refresh captures again, the sheet it was sent from in References, which
    * it never follows (D6), or a step of a Fold sequence (`fold`), which
-   * Refresh captures again from the sequence (fold-workspace plan D17). Null
-   * for a step that is not linked.
+   * Refresh captures again from the sequence (fold-workspace plan D17). `own`
+   * for a step that owns its pattern: the verbs that read Edit's are left out,
+   * and Link Pattern… links it anew. Null for a step that is not linked.
    */
-  linkKind: 'cp' | 'references' | 'fold' | null;
+  linkKind: 'cp' | 'own' | 'references' | 'fold' | null;
   /**
    * The project's Fold sequence has steps to pull into the diagram: From
    * Fold… is offered on an empty step only then — a project that never
@@ -759,16 +760,19 @@ export function buildDiagramStepActions(
         t('panels:diagram.actions.noPatternOpenHint', 'Its crease pattern isn’t open')
       );
   // Pose needs something to pose: a picture, or a link whose picture it
-  // chooses how to show.
-  const adjustPose = command(
-    'adjust-pose',
-    t('panels:diagram.actions.adjustPose', 'Adjust Pose'),
-    deps.adjustPose,
-    state.locked || !state.hasSource,
-    state.locked
-      ? lockedEditHint
-      : t('panels:diagram.actions.poseNeedsPicture', 'Give the step a picture to pose')
-  );
+  // chooses how to show. It poses Edit's pattern, never one of the step's own.
+  const adjustPose =
+    state.linkKind === 'own'
+      ? null
+      : command(
+          'adjust-pose',
+          t('panels:diagram.actions.adjustPose', 'Adjust Pose'),
+          deps.adjustPose,
+          state.locked || !state.hasSource,
+          state.locked
+            ? lockedEditHint
+            : t('panels:diagram.actions.poseNeedsPicture', 'Give the step a picture to pose')
+        );
   const annotate = command(
     'annotate',
     t('panels:diagram.actions.annotate', 'Annotate'),
@@ -804,10 +808,10 @@ export function buildDiagramStepActions(
   // A step with a picture leads with what is done to it; an empty one with the
   // ways to give it one, or to make it a turn — what its Step pane offers.
   const first = state.hasSource
-    ? [adjustPose, annotate]
+    ? present(adjustPose, annotate)
     : [upload, link, ...present(fromReferences, fromFold, importSteps), ...makeTurn];
   const picture: DiagramStepGroup['items'] = [
-    ...(state.hasSource ? [upload, link] : [adjustPose, annotate]),
+    ...(state.hasSource ? [upload, link] : present(adjustPose, annotate)),
     ...present(
       replaceFromReferences,
       makeMarksEditable,

@@ -19,8 +19,10 @@ import type { TurnBetween } from '../../lib/steps/turn';
 import { turnCardWords } from '../../lib/steps/turnWords';
 import { turnGlyphSvg } from '../../diagram/annotate/turnGlyph';
 import {
+  isEditLink,
   isLockedStep,
   isLockedTurn,
+  ownsPattern,
   type DiagramAsset,
   type DiagramStep,
   type DiagramStyle,
@@ -178,7 +180,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   // Its layer order's constraints need a Review… (layer order D10, D14), which a Refresh would not
   // settle: from saved data. One waiting for its creases to fold flat (D13) has nothing to review.
   const attention =
-    !locked && linked?.kind === 'cp' && link !== 'missing'
+    !locked && isEditLink(linked) && link !== 'missing'
       ? layerOrderSummaryOf(linked)?.attention
       : null;
   const flagged = attention != null && attention.reason !== 'route-3d';
@@ -256,7 +258,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       verbs={
         !readOnly && (
           <>
-            {!locked && (picture !== null || linked !== null) && (
+            {!locked && (picture !== null || linked !== null) && !ownsPattern(linked) && (
               <StepCardVerb
                 label={t('panels:diagram.actions.adjustPose', 'Adjust Pose')}
                 onPress={() => onOpenIn(step.id, 'pose')}

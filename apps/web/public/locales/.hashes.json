@@ -7574,7 +7574,10 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15151,7 +15154,10 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22730,7 +22736,10 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29855,7 +29864,10 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36980,7 +36992,10 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44557,7 +44572,10 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52134,7 +52152,10 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59259,6 +59280,9 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3"
   }
 }

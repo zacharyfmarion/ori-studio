@@ -18,6 +18,8 @@ export interface DiagramStepHeldFaceState {
   render: DiagramCpRender;
   /** The step holds a face picked for it alone (`isOwnHeld`). */
   picked: boolean;
+  /** The step owns its pattern: Edit holds no face for it, so its automatic one is the middle of the paper. */
+  ownPattern?: boolean;
   readOnly: boolean;
   /** A capture of the step is running: both verbs wait for it. */
   busy: boolean;
@@ -96,7 +98,12 @@ export function buildDiagramStepHeldFaceRow(
         )
       : waiting
         ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
-        : t('panels:diagram.pose.heldFaceResetHint', 'Hold the same face as Edit again'),
+        : state.ownPattern
+          ? t(
+              'panels:diagram.pose.heldFaceResetOwnHint',
+              'Hold the face at the middle of the paper again'
+            )
+          : t('panels:diagram.pose.heldFaceResetHint', 'Hold the same face as Edit again'),
     disabled: state.readOnly,
     waiting,
     run: () => {
