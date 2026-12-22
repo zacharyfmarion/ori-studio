@@ -43,8 +43,7 @@ import type {
   OristudioCpFoldWithChosenOrder,
   OristudioCpSelectionLayerOrderOpening,
 } from '../../store/workspaceStore/types';
-import { uprightRotationForView } from '../annotations/annotationTransform';
-import { cpOverlayViewStore } from '../cpOverlayViewStore';
+import { uprightFrameAngle } from '../camera/uprightFrameAngle';
 import { effectiveObjectPaperStyle } from '../paper/objectPaperStyle';
 import { foldedFigureGesture } from './foldedFigureGesture';
 import { foldPressMoved } from './foldPress';
@@ -197,5 +196,5 @@ function foldWithChosenOrderAsEntry(
 
 /** How far a new figure is turned on the canvas: upright on screen, as a fold places it. */
 function newFigureRotation(): number {
-  return uprightRotationForView(cpOverlayViewStore.get()?.user ?? null);
+  return uprightFrameAngle('user', useWorkspaceStore.getState().oristudioCpCamera);
 }

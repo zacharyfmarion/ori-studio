@@ -1,0 +1,37 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cpModelToSvg } from '../../lib/creasePatternViewport';
+import { cpOverlayViewStore, type CpOverlayViews } from '../cpOverlayViewStore';
+import { modelViewFromCamera, userCameraToView } from '../renderer/camera';
+import { uprightFrameAngle } from './uprightFrameAngle';
+
+const viewport = { width: 800, height: 600, dpr: 2 };
+const turned = (rotation: number) => ({ centerX: 40, centerY: -10, zoom: 1.7, rotation });
+const viewsOf = (camera: ReturnType<typeof turned>): CpOverlayViews => ({
+  model: modelViewFromCamera(camera, viewport, cpModelToSvg),
+  user: userCameraToView(camera, viewport),
+});
+
+let up: CpOverlayViews | null = null;
+const showCanvas = (rotation: number) => cpOverlayViewStore.set((up = viewsOf(turned(rotation))));
+const takeCanvasAway = () => up && cpOverlayViewStore.clear(up);
+afterEach(takeCanvasAway);
+
+describe('the turn a new object on the canvas is given', () => {
+  it.each(['model', 'user'] as const)(
+    'is the same, in %s space, once the canvas it was looked at on is gone',
+    (space) => {
+      showCanvas(0.6);
+      const live = uprightFrameAngle(space, null);
+      expect(live).toBeCloseTo(-0.6);
+      takeCanvasAway();
+      expect(uprightFrameAngle(space, turned(0.6))).toBeCloseTo(live);
+    }
+  );
+
+  it('is the canvas’s while there is one, and none with nothing ever looked at', () => {
+    showCanvas(0.6);
+    expect(uprightFrameAngle('user', turned(1.2))).toBeCloseTo(-0.6);
+    takeCanvasAway();
+    expect(uprightFrameAngle('user', null)).toBe(0);
+  });
+});
