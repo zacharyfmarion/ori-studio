@@ -10,12 +10,13 @@ import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
+import { isDiagramTurningModel } from '../../store/workspaceStore/diagramState';
 import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 import { stepById, type DiagramCpSource } from '../document/diagramDocument';
 import { flipCreasePatternCreases, showCreasePatternSide } from './creasePatternSide';
 import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
 import { openInEdit, ownStep } from './ownedStep.testSupport';
-import { createPoseController, type PoseController } from './poseController';
+import { CHANGE_LIGHT_LABEL, createPoseController, type PoseController } from './poseController';
 import { queueStepPoseEdit } from './stepPoseQueue';
 import { showLinkedStepAs } from './stepCaptureActions';
 
@@ -132,19 +133,56 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     instead.clear();
   }
 
-  it('draws every flat verb as a linked step’s is drawn, on one engine folded once', async () => {
-    const own = await folded();
+  /**
+   * `gestures` made on a step that owns `drawing`, then on one linked to it in
+   * Edit: every picture, what each step was told and each undo entry are the
+   * same, the first with nothing asked of Edit, each folded once by `folds`.
+   */
+  async function drawnAlike(
+    drawing: typeof HALVED,
+    folds: 'foldFigure' | 'fold3d',
+    gestures: (
+      posing: ReturnType<typeof pose>,
+      take: (gesture: Promise<unknown>) => Promise<void>,
+      pictures: unknown[]
+    ) => Promise<void>
+  ): Promise<void> {
+    const own = await folded(drawing);
     connectEdit();
-    const [linked] = await openInEdit(HALVED, 1);
+    const [linked] = await openInEdit(drawing, 1);
     const drawn = async (stepId: string) => {
       useWorkspaceStore.setState({ diagramHistory: { past: [], future: [] } });
       const posing = pose(stepId);
-      const pictures = [];
-      const take = async (gesture: Promise<unknown>) => {
-        await gesture;
-        const { render, thumbnail } = source(stepId);
-        pictures.push([render, thumbnail, picture(stepId)]);
+      const pictures: unknown[] = [];
+      await gestures(
+        posing,
+        async (gesture) => {
+          await gesture;
+          const { render, thumbnail } = source(stepId);
+          pictures.push([render, thumbnail, step(stepId).light, picture(stepId)]);
+        },
+        pictures
+      );
+      return {
+        pictures,
+        undo: labels(),
+        orders: posing.solutions.mock.calls.map(([told]) => told),
+        spatial: posing.spatial.mock.calls.map(([told]) => told),
       };
+    };
+    asked.length = 0;
+    const owned = await drawn(own);
+    expect(asked).toEqual([]);
+    expect(count()).toEqual([1, 1]);
+    expect(calls(engines[0], folds)).toBe(1);
+    expect(owned).toEqual(await drawn(linked!));
+    expect(count()).toEqual([1, 1]);
+    expect(asked.filter((method) => method === folds)).toHaveLength(1);
+    expect(toasts.error).not.toHaveBeenCalled();
+  }
+
+  it('draws every flat verb as a linked step’s is drawn, on one engine folded once', () =>
+    drawnAlike(HALVED, 'foldFigure', async (posing, take, pictures) => {
       await take(posing.run({ verb: 'rotate-right' }));
       await take(posing.run({ verb: 'turn-over' }));
       await take(posing.run({ verb: 'upright' }));
@@ -168,21 +206,33 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
       await take(posing.run({ verb: 'flip-creases', on: true }));
       await take(posing.run({ verb: 'rotate-left' }));
       expect(new Set(pictures.map((entry) => JSON.stringify(entry))).size).toBeGreaterThan(10);
-      return {
-        pictures,
-        undo: labels(),
-        orders: posing.solutions.mock.calls.map(([told]) => told),
-      };
-    };
-    asked.length = 0;
-    const owned = await drawn(own);
-    expect(asked).toEqual([]);
-    expect(count()).toEqual([1, 1]);
-    expect(calls(engines[0], 'foldFigure')).toBe(1);
-    expect(owned).toEqual(await drawn(linked!));
-    expect(count()).toEqual([1, 1]);
-    expect(asked.filter((method) => method === 'foldFigure')).toHaveLength(1);
-    expect(toasts.error).not.toHaveBeenCalled();
+    }));
+
+  it('folds its live 3D view, and draws an orbit, a light and the other side, as a linked step’s', () =>
+    drawnAlike(RAISED, 'fold3d', async (posing, take, pictures) => {
+      await posing.prepareSpatial();
+      expect(posing.spatial.mock.lastCall![0]).toMatchObject({ model: {}, aux: {} });
+      const past = labels().length;
+      posing.pressOrbit(true);
+      posing.orbit({ yaw: 0.8, pitch: -0.4, zoom: 1.2 }, { yaw: 0, pitch: 0, zoom: 1 });
+      posing.pressOrbit(false);
+      await vi.waitFor(() => expect(labels()).toHaveLength(past + 1), 3000);
+      await take(Promise.resolve());
+      const light = { enabled: true, azimuth: 80, elevation: 20 };
+      await take(posing.run({ verb: 'relight' }, { light, label: CHANGE_LIGHT_LABEL }));
+      await take(posing.run({ verb: 'turn-over' }));
+      await take(posing.run({ verb: 'reset' }));
+      expect(new Set(pictures.map((entry) => JSON.stringify(entry))).size).toBe(4);
+    }));
+
+  it('is turned by Turn Model while its 3D view is open', async () => {
+    const stepId = await folded(RAISED);
+    const turning = () =>
+      isDiagramTurningModel({ ...state(), diagramDetail: 'pose', diagramPoseTurnModel: true });
+    useWorkspaceStore.setState({ diagramSelectedStepId: stepId });
+    expect(turning()).toBe(true);
+    await pose(stepId).run({ verb: 'show-crease-pattern' });
+    expect(turning()).toBe(false);
   });
 
   it('starts no engine until a control is used, with nothing open in Edit, and closes it when the step is left', async () => {

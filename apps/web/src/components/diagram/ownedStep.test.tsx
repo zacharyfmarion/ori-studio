@@ -19,6 +19,7 @@ import {
 import { cpDocumentAsset, cpStep, ownedStep } from '../../diagram/document/diagramSteps.fixtures';
 import { diagramStepActions } from '../../diagram/useDiagramActions';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DiagramStepPanel } from '../panels/DiagramStepPanel';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -79,6 +80,11 @@ const FLAT = {
   foldCase: 1,
 };
 const FOLDED = ownedStep('step-own', PATTERN.id, FLAT);
+const IN_3D = {
+  mode: 'folded-3d' as const,
+  side: 'front' as const,
+  camera: DEFAULT_FOLDED_3D_CAMERA,
+};
 
 function open(
   step: DiagramStep,
@@ -218,7 +224,8 @@ describe('a step that owns its pattern', () => {
       grid(step, 'current', inEdit),
       <InPose key="pose" step={step} />,
     ];
-    for (const [step, surface] of [OWNED, FOLDED].flatMap((of) =>
+    const inSpace = ownedStep(OWNED.id, PATTERN.id, IN_3D);
+    for (const [step, surface] of [OWNED, FOLDED, inSpace].flatMap((of) =>
       surfaces(of).map((surface) => [of, surface] as const)
     )) {
       act(() => open(step, inEdit, { inPose: surface.key === 'pose' }));
@@ -314,6 +321,19 @@ describe('a step that owns its pattern', () => {
     expect(pick()).toBe(false);
     for (const name of ['Rotation', 'Side', 'Held face', 'Spread layers'])
       expect(host.textContent, name).toContain(name);
+  });
+
+  it('has a linked step’s verbs and its light when it is shown in 3D', () => {
+    const verbs = [cpStep('step-linked', IN_3D), ownedStep(OWNED.id, PATTERN.id, IN_3D)].map(
+      (step) => {
+        act(() => open(step, true, { inPose: true }));
+        show(<InPose step={step} />);
+        expect(host.querySelector('[data-step-light]')).not.toBeNull();
+        return toolbar();
+      }
+    );
+    expect(verbs[0]).toEqual(expect.arrayContaining(['Set Upright', 'Turn Model']));
+    expect(verbs[1]).toEqual(verbs[0]!.filter((name) => name !== 'Edit order…'));
   });
 
   it('holds the face at the middle of its paper, where a linked step holds Edit’s', () => {

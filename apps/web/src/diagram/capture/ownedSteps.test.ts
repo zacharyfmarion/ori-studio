@@ -237,7 +237,11 @@ describe('a step that owns its pattern, beside a pattern of the same outline in 
       side: 'front',
       camera: DEFAULT_FOLDED_3D_CAMERA,
     });
-    expect([stepLightHost(spatial), stepLightHost(owns(spatial))]).toEqual(['linked-3d', null]);
+    // Its light is given by its own fold.
+    expect([stepLightHost(spatial), stepLightHost(owns(spatial))]).toEqual([
+      'linked-3d',
+      'linked-3d',
+    ]);
     // Copy view from, either way round: folded beside its picture for a linked step alone.
     for (const role of ['source', 'target'] as const) {
       expect(stepViewNow(spatial, role)).toEqual({ status: 'on-press' });

@@ -211,11 +211,9 @@ export interface DiagramLinkedPose {
 
 const NO_STEPS: readonly DiagramStep[] = [];
 
-/** Whether Pose has verbs for a source: Edit's pattern shown any way, or the step's own shown flat. */
+/** Whether Pose has verbs for a source: a crease pattern's, but one of the step's own shown Simulated. */
 function isPosable(source: DiagramStep['source']): source is DiagramCpSource {
-  if (source?.kind !== 'cp') return false;
-  const { mode } = source.render;
-  return !ownsPattern(source) || (mode !== 'folded-3d' && mode !== 'simulated');
+  return source?.kind === 'cp' && !(ownsPattern(source) && source.render.mode === 'simulated');
 }
 
 /** Turn Model on or off (`diagramPoseTurnModel`): view state, never history. */
