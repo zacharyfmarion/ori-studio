@@ -343,6 +343,73 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
       expect(InProcessWorker.running()).toBe(0);
     });
 
+    it('folds an owned step after one that was linked, or given its own pattern back, meanwhile', async () => {
+      await openInEdit(HALVED);
+      const [first, relinked, last] = [await owns(HALVED), await owns(HALVED), await owns(HALVED)];
+      const steps = [first, relinked, last];
+      outOfDate(...steps);
+      const was = diagram().steps;
+      const [sheet] = sheetRegions(
+        (await ensureCpSheetIndex(state().oristudioCpDocument!.document))!
+      );
+      const capture = state().captureDiagramStep;
+      const linkThen = (then: () => void) =>
+        useWorkspaceStore.setState({
+          captureDiagramStep: async (...asked) => {
+            useWorkspaceStore.setState({ captureDiagramStep: capture });
+            const outcome = await capture(...asked);
+            await linkDiagramStep(relinked, sheet!, 'folded');
+            then();
+            return outcome;
+          },
+        });
+
+      linkThen(() => undefined);
+      expect(await refreshAllDiagramSteps()).toBe(2);
+      expect(source(relinked).pattern).toBeUndefined();
+      expect(steps.map(status)).toEqual(['current', 'current', 'current']);
+
+      // Linked, the run waits for Edit; both are owned again when it goes on.
+      useWorkspaceStore.setState({
+        diagram: { ...diagram(), steps: was },
+        diagramHistory: { past: [], future: [] },
+      });
+      linkThen(() => useLayoutStore.setState({ activeWorkspace: 'edit' }));
+      const running = refreshAllDiagramSteps();
+      await vi.waitFor(() => expect(state().diagramRefreshAll?.done).toBe(1));
+      await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+      useWorkspaceStore.setState({
+        diagram: {
+          ...diagram(),
+          steps: diagram().steps.map((entry) =>
+            entry.id === relinked ? was.find(({ id }) => id === relinked)! : entry
+          ),
+        },
+      });
+      useLayoutStore.setState({ activeWorkspace: 'diagram' });
+      expect(await running).toBe(3);
+      expect(source(relinked).pattern).toBeDefined();
+      expect(steps.map(status)).toEqual(['current', 'current', 'current']);
+      expect(toasts.error).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+    });
+
+    it('does not wait for Edit over a step that was deleted meanwhile', async () => {
+      const own = [await owns(HALVED), await owns(HALVED), await owns(HALVED)];
+      outOfDate(...own);
+      const capture = state().captureDiagramStep;
+      useWorkspaceStore.setState({
+        captureDiagramStep: async (...asked) => {
+          const outcome = await capture(...asked);
+          state().deleteDiagramSteps([own[1]!]);
+          useLayoutStore.setState({ activeWorkspace: 'edit' });
+          return outcome;
+        },
+      });
+      expect(await refreshAllDiagramSteps()).toBe(2);
+      expect([own[0]!, own[2]!].map(status)).toEqual(['current', 'current']);
+    });
+
     it('stops at the fold it is on, its engine closed and the rest left as they were', async () => {
       const own = [await owns(HALVED), await owns(HALVED)];
       for (const stepId of own) await showLinkedStepAs(stepId, 'folded', 'card');

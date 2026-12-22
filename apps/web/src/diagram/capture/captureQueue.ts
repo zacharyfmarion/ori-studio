@@ -27,7 +27,7 @@ import { refreshDiagramFoldStep } from '../fold/foldStepActions';
 import { knownCreasesOf } from './captureCreases';
 import { diagramLinkStatus } from './diagramLinks';
 import { linkedSourceOf, refreshKind, type DiagramLinkContext } from './linkStatus';
-import { createPatternEngine } from './ownedPatternSession';
+import { createPatternEngine, type PatternEngine } from './ownedPatternSession';
 import { layerOrderOf, patternOf, sayCaptureOutcome, trackCapture } from './stepCaptureActions';
 import { followSheetHold } from './stepHold';
 import { linkContextNow } from './useLinkStatus';
@@ -141,8 +141,13 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
       editLost = true;
     },
   });
-  // Started by the first step that owns its pattern, and ended with the last of them.
-  const ownPatterns = createPatternEngine();
+  // One for the steps that own their patterns, ended before a wait for Edit: one after that starts another.
+  let ownPatterns: PatternEngine | null = null;
+  const endOwnPatterns = async () => {
+    const ended = ownPatterns;
+    ownPatterns = null;
+    await ended?.close();
+  };
   useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: 0 } });
   let refreshed = 0;
   let joinEntry: object | undefined;
@@ -193,9 +198,8 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
         useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: index + 1 } });
         continue;
       }
-      const own = ownsPattern(linked?.source);
-      if (!own) {
-        await ownPatterns.close();
+      if (isEditLink(linked?.source)) {
+        await endOwnPatterns();
         await whileEditIsActive(() => cancelled || editLost);
       }
       const store = useWorkspaceStore.getState();
@@ -211,7 +215,7 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
       const outcome = await store
         .captureDiagramStep(stepId, {
           ...patternOf(step.source),
-          ...(own ? { engine: ownPatterns } : {}),
+          ...(ownsPattern(step.source) ? { engine: (ownPatterns ??= createPatternEngine()) } : {}),
           scope,
           known: knownCreasesOf(step.source),
           render,
@@ -247,7 +251,7 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
     }
   } finally {
     runLayerOrders.close();
-    void ownPatterns.close();
+    void endOwnPatterns();
     unwatch();
     cancelRun = null;
     if (useWorkspaceStore.getState().diagramLoadId === loadId) {
