@@ -44,10 +44,8 @@ import {
   type FoldArrowTails,
   type FoldFarthestCorner,
   type FoldFreeEdge,
-  type FoldFreeEdges,
-  type FoldMovingPaper,
   type FoldStepAction,
-  type FoldStepTails,
+  type FoldTipAcross,
   type FoldTuckFlap,
 } from './foldStepMarkPlan';
 import { isMergeableStep, runMergeRelation, type FoldMergeStep } from './foldStepMerge';
@@ -67,7 +65,36 @@ interface SeenAction {
   view: FoldIsometry;
 }
 
-/** `action`, drawn in the frame of a state with view `from`, as the frame of one with view `to` draws it. */
+/**
+ * How each field of a `T` is carried into another frame: a map for every key
+ * `T` names, optional ones included. A field `T` gains that is given no map
+ * does not compile, rather than being left behind or carried unmoved.
+ */
+type FieldMaps<T> = {
+  readonly [K in keyof T]-?: (value: Exclude<T[K], undefined>) => Exclude<T[K], undefined>;
+};
+
+/** `value` with every field it has carried by its own map; a field it does not have stays out. */
+function carried<T extends object>(value: T, maps: FieldMaps<T>): T {
+  const out: Partial<T> = {};
+  for (const key of Object.keys(maps) as (keyof T)[]) {
+    const field = value[key];
+    if (field === undefined) continue;
+    const map = maps[key] as (each: T[keyof T]) => T[keyof T];
+    out[key] = map(field);
+  }
+  return out as T;
+}
+
+/** A fact no frame changes, carried as it is. */
+const kept = <V>(value: V): V => value;
+
+/**
+ * `action`, drawn in the frame of a state with view `from`, as the frame of
+ * one with view `to` draws it: every field the step's picture has, each with
+ * how it is carried ({@link FieldMaps}) — a point moved, a way only turned, a
+ * side's facts seen from the other side where the map turns the paper over.
+ */
 export function actionSeenIn(
   action: FoldStepAction,
   from: FoldIsometry,
@@ -75,151 +102,92 @@ export function actionSeenIn(
 ): FoldStepAction {
   const map = compose(to, invertIsometry(from));
   const at = (point: Point): Point => applyIsometry(map, point);
-  // A map that turns the paper over sees from one side what the other saw from the other.
-  const over = map[0] * map[4] - map[1] * map[3] < 0;
-  const rings = (each: readonly (readonly Point[])[]) => each.map((ring) => ring.map(at));
-  const grip = (each: FoldGrip): FoldGrip => ({ ...each, at: at(each.at), image: at(each.image) });
-  const edge = (each: FoldFreeEdge): FoldFreeEdge => ({
-    from: at(each.from),
-    at: at(each.at),
-    ends: [at(each.ends[0]), at(each.ends[1])],
-    ...(each.tip ? { tip: grip(each.tip) } : {}),
-    ...(each.farthest ? { farthest: each.farthest } : {}),
-    ...(each.across
-      ? {
-          across: {
-            from: at(each.across.from),
-            sides: [at(each.across.sides[0]), at(each.across.sides[1])] as const,
-          },
-        }
-      : {}),
-    ...(each.landsOff ? { landsOff: at(each.landsOff) } : {}),
-    ...(each.under ? { under: rings(each.under) } : {}),
-  });
-  const edges = ({ front, back }: FoldFreeEdges): FoldFreeEdges => {
-    const [seenFront, seenBack] = over ? [back, front] : [front, back];
-    return {
-      ...(seenFront ? { front: edge(seenFront) } : {}),
-      ...(seenBack ? { back: edge(seenBack) } : {}),
-    };
-  };
   // A way, a unit vector, turns with the picture and is not moved.
   const way = ({ x, y }: Point): Point => ({
     x: map[0] * x + map[1] * y,
     y: map[3] * x + map[4] * y,
   });
-  const farthest = (each: FoldFarthestCorner): FoldFarthestCorner => ({
-    grip: grip(each.grip),
-    flap: rings(each.flap),
-    ...(each.along ? { along: each.along } : {}),
-    ...(each.fromEdge
-      ? { fromEdge: { grip: grip(each.fromEdge.grip), inward: way(each.fromEdge.inward) } }
-      : {}),
+  // A map that turns the paper over sees from one side what the other saw from the other.
+  const over = map[0] * map[4] - map[1] * map[3] < 0;
+  const ends = ([a, b]: readonly [Point, Point]) => [at(a), at(b)] as const;
+  const rings = (each: readonly (readonly Point[])[]) => each.map((ring) => ring.map(at));
+  const sided = <S>(
+    { front, back }: { front?: S; back?: S },
+    side: (seen: S) => S
+  ): { front?: S; back?: S } => {
+    const [seenFront, seenBack] = over ? [back, front] : [front, back];
+    return {
+      ...(seenFront ? { front: side(seenFront) } : {}),
+      ...(seenBack ? { back: side(seenBack) } : {}),
+    };
+  };
+  // A sunk or a pocketed area, which says both sides.
+  const bothSided = ({ front, back }: { front: Point[][]; back: Point[][] }) => ({
+    front: rings(over ? back : front),
+    back: rings(over ? front : back),
   });
+  const grip = (each: FoldGrip): FoldGrip =>
+    carried(each, { at, image: at, hidden_at: kept, hidden_image: kept });
+  const grips = ([a, b]: readonly [FoldGrip, FoldGrip]) => [grip(a), grip(b)] as const;
+  // A tip a U stands across, and a corner wider than a tip an edge U stands across: placed alike.
+  const acrossTheTip: FieldMaps<FoldTipAcross> = { from: at, sides: ends };
+  const edge = (each: FoldFreeEdge): FoldFreeEdge =>
+    carried(each, {
+      from: at,
+      at,
+      ends,
+      tip: grip,
+      farthest: kept,
+      across: (tip) => carried(tip, acrossTheTip),
+      landsOff: at,
+      under: rings,
+      wide: (corner) => carried(corner, { ...acrossTheTip, at }),
+    });
+  const farthest = (each: FoldFarthestCorner): FoldFarthestCorner =>
+    carried(each, {
+      grip,
+      flap: rings,
+      along: kept,
+      fromEdge: (fromEdge) => carried(fromEdge, { grip, inward: way }),
+    });
   // Every fact an arrow's tail is drawn by: on an edge, the way in from it its tail is set in along; the corner it
   // runs from; the corner set aside for one that crosses a creased segment; and where the paper gives it more room.
-  const tail = ({
-    onEdge,
-    inward,
-    corner,
-    farthest: setAside,
-    roomier,
-  }: FoldArrowTail): FoldArrowTail => ({
-    ...(onEdge ? { onEdge } : {}),
-    ...(inward ? { inward: way(inward) } : {}),
-    ...(corner ? { corner: farthest(corner) } : {}),
-    ...(setAside ? { farthest: farthest(setAside) } : {}),
-    ...(roomier ? { roomier: farthest(roomier) } : {}),
-  });
-  const tails = ({ front, back }: FoldArrowTails): FoldArrowTails => {
-    const [seenFront, seenBack] = over ? [back, front] : [front, back];
-    return {
-      ...(seenFront ? { front: tail(seenFront) } : {}),
-      ...(seenBack ? { back: tail(seenBack) } : {}),
-    };
-  };
-  const papers = ({ front, back }: FoldMovingPaper): FoldMovingPaper => {
-    const [seenFront, seenBack] = over ? [back, front] : [front, back];
-    return {
-      ...(seenFront ? { front: rings(seenFront) } : {}),
-      ...(seenBack ? { back: rings(seenBack) } : {}),
-    };
-  };
-  const flap = ({ corners, edges }: FoldTuckFlap): FoldTuckFlap => ({
-    corners: corners.map(at),
-    edges: edges.map(([a, b]) => [at(a), at(b)] as const),
-  });
-  const flaps = ({ front, back }: NonNullable<FoldStepAction['tuckFlap']>) => {
-    const [seenFront, seenBack] = over ? [back, front] : [front, back];
-    return {
-      ...(seenFront ? { front: flap(seenFront) } : {}),
-      ...(seenBack ? { back: flap(seenBack) } : {}),
-    };
-  };
+  const tail = (each: FoldArrowTail): FoldArrowTail =>
+    carried(each, { onEdge: kept, inward: way, corner: farthest, farthest, roomier: farthest });
+  const tails = (each: FoldArrowTails) => sided(each, tail);
   const pair = ([a, b]: readonly [FoldArrowTails, FoldArrowTails]) => [tails(a), tails(b)] as const;
-  const stepTails = (each: FoldStepTails): FoldStepTails => ({
-    ...(each.grip ? { grip: tails(each.grip) } : {}),
-    ...(each.secondGrip ? { secondGrip: tails(each.secondGrip) } : {}),
-    ...(each.tangent ? { tangent: pair(each.tangent) } : {}),
-    ...(each.middle ? { middle: pair(each.middle) } : {}),
+  const flap = (each: FoldTuckFlap): FoldTuckFlap =>
+    carried(each, { corners: (corners) => corners.map(at), edges: (edges) => edges.map(ends) });
+  return carried(action, {
+    kind: kept,
+    direction: kept,
+    line: (line) => line && [at(line[0]), at(line[1])],
+    spans: (spans) =>
+      spans.map((span) => carried(span, { from: at, to: at, direction: kept, hidden: kept })),
+    moving: kept,
+    grip: (each) => each && grip(each),
+    push: (push) => carried(push, { at, toward: at }),
+    pleat: (pleat) => carried(pleat, { from: at, to: at, kinks: kept }),
+    secondGrip: grip,
+    rings: (each) => each.map((ring) => carried(ring, { at, behind: kept })),
+    uncreased: (each) => each.map((stretch) => carried(stretch, { from: at, to: at })),
+    creasesSegment: kept,
+    sunk: bothSided,
+    solidPush: kept,
+    earGrips: (ears) => carried(ears, { tangent: grips, middle: grips }),
+    bareSheetFold: kept,
+    freeEdges: (each) =>
+      carried(each, {
+        grip: (edges) => sided(edges, edge),
+        secondGrip: (edges) => sided(edges, edge),
+      }),
+    squash: kept,
+    reverse: kept,
+    tails: (each) => carried(each, { grip: tails, secondGrip: tails, tangent: pair, middle: pair }),
+    movingPaper: (paper) => sided(paper, rings),
+    pocket: bothSided,
+    tuckFlap: (flaps) => sided(flaps, flap),
   });
-  return {
-    ...action,
-    line: action.line ? [at(action.line[0]), at(action.line[1])] : null,
-    spans: action.spans.map((span) => ({ ...span, from: at(span.from), to: at(span.to) })),
-    grip: action.grip ? grip(action.grip) : null,
-    ...(action.secondGrip ? { secondGrip: grip(action.secondGrip) } : {}),
-    ...(action.push ? { push: { at: at(action.push.at), toward: at(action.push.toward) } } : {}),
-    ...(action.pleat
-      ? { pleat: { ...action.pleat, from: at(action.pleat.from), to: at(action.pleat.to) } }
-      : {}),
-    ...(action.rings ? { rings: action.rings.map((ring) => ({ ...ring, at: at(ring.at) })) } : {}),
-    ...(action.uncreased
-      ? {
-          uncreased: action.uncreased.map((stretch) => ({
-            from: at(stretch.from),
-            to: at(stretch.to),
-          })),
-        }
-      : {}),
-    ...(action.sunk
-      ? {
-          sunk: {
-            front: rings(over ? action.sunk.back : action.sunk.front),
-            back: rings(over ? action.sunk.front : action.sunk.back),
-          },
-        }
-      : {}),
-    ...(action.earGrips
-      ? {
-          earGrips: {
-            tangent: [grip(action.earGrips.tangent[0]), grip(action.earGrips.tangent[1])],
-            middle: [grip(action.earGrips.middle[0]), grip(action.earGrips.middle[1])],
-          },
-        }
-      : {}),
-    ...(action.freeEdges
-      ? {
-          freeEdges: {
-            ...(action.freeEdges.grip ? { grip: edges(action.freeEdges.grip) } : {}),
-            ...(action.freeEdges.secondGrip
-              ? { secondGrip: edges(action.freeEdges.secondGrip) }
-              : {}),
-          },
-        }
-      : {}),
-    ...(action.tails ? { tails: stepTails(action.tails) } : {}),
-    ...(action.movingPaper ? { movingPaper: papers(action.movingPaper) } : {}),
-    ...(action.pocket
-      ? {
-          pocket: {
-            front: rings(over ? action.pocket.back : action.pocket.front),
-            back: rings(over ? action.pocket.front : action.pocket.back),
-          },
-        }
-      : {}),
-    ...(action.tuckFlap ? { tuckFlap: flaps(action.tuckFlap) } : {}),
-  };
 }
 
 /**
