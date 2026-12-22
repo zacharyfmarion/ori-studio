@@ -25,7 +25,8 @@ import { runOnStretches } from './foldLineSides';
  * Rules 11 and 12 of the fold arrows' looks, measured on the heads a page
  * draws: every head kept off the picture's lines on the 50 mm frame and on a
  * 30 mm page; a fold-and-unfold arrow's return head moved with its whole
- * arrow, its shape kept; a mirrored pair, and a turn, moved as one.
+ * arrow, its shape kept, and no end of it off the circle it is on; a mirrored
+ * pair, and a turn, moved as one.
  */
 
 const mm = mmInPictureUnits;
@@ -309,6 +310,99 @@ describe('a fold-and-unfold arrow’s return head kept off the lines (rule 12)',
     expect(kept).toEqual(laid);
   });
 
+  /** The circles a step draws on the points it names. */
+  const circlesOn = (...points: readonly PicturePoint[]) =>
+    points.map((at) => mark('circle', at, at));
+
+  it('never moves an end off a circled point, which the arrow joins', () => {
+    // The square's bottom-left corner folded to its middle and back, bowed up over the left edge, its mirror image
+    // beside it: each return comes back outside its edge, its head beside its corner, under 1.5 mm from that edge.
+    const left = arrow('fold-unfold-arrow', [0, 1], [0.5, 0.5], ARROW_BEND);
+    const right = arrow('fold-unfold-arrow', [1, 1], [0.5, 0.5], -ARROW_BEND);
+    const unfolds = [
+      unfoldOf(left, [
+        [0, 0.5],
+        [0.5, 1],
+      ]),
+      unfoldOf(right, [
+        [1, 0.5],
+        [0.5, 1],
+      ]),
+    ];
+    const laid = (...circles: readonly PicturePoint[]) =>
+      clearedReturns([left, right, ...circlesOn(...circles)], unfolds, pictureOf(SQUARE_EDGES), [
+        [left.id, right.id],
+      ]).slice(0, 2);
+    expect(nearest(left, SQUARE_EDGES)).toBeLessThan(FRAME_CLEAR);
+    // Uncircled, the two are shortened from their corners till those heads are clear.
+    for (const [k, moved] of laid().entries()) {
+      expectClear(moved, SQUARE_EDGES);
+      expect(distance(moved.from, [left, right][k]!.from)).toBeGreaterThan(mm(1));
+    }
+    // Circled, each starts on its corner's circle and turns on the middle's.
+    for (const [k, kept] of laid(left.from, right.from, left.to).entries()) {
+      expect(kept.from).toEqual([left, right][k]!.from);
+      expect(kept.to).toEqual([left, right][k]!.to);
+    }
+  });
+
+  it('never slides an arrow whose turn alone is circled', () => {
+    const laid = across();
+    const unfolds = [unfoldOf(laid, foldLine, lands)];
+    const [slid] = clearedReturns([laid], unfolds, pictureOf(lines));
+    expect(slid!.to).not.toEqual(laid.to);
+    const [kept] = clearedReturns([laid, ...circlesOn(laid.to)], unfolds, pictureOf(lines));
+    expect(kept!.to).toEqual(laid.to);
+  });
+
+  it('sets an arrow in from a point circled on an edge, inside its ring, only till its head is seen clear of the edge', () => {
+    // The middle of the square's bottom edge folded to the square's middle and back: level with that tail, its
+    // return's head is on the edge.
+    const laid = arrow('fold-unfold-arrow', [0.5, 1], [0.5, 0.5], ARROW_BEND);
+    expect(nearest(laid, SQUARE_EDGES)).toBeLessThan(DRAWN);
+    const setIn = (...circles: readonly PicturePoint[]) => {
+      const [each] = clearedReturns(
+        [laid, ...circlesOn(...circles)],
+        [
+          unfoldOf(laid, [
+            [0, 0.75],
+            [1, 0.75],
+          ]),
+        ],
+        pictureOf(SQUARE_EDGES)
+      );
+      expect(each).toEqual({ ...laid, from: [expect.closeTo(0.5, 12), each!.from[1]] });
+      return each!;
+    };
+    // Uncircled, as far as any head keeps from a line.
+    expectClear(setIn(), SQUARE_EDGES);
+    // Circled, by 0.5 mm as each page prints it, and no farther in than that takes: well inside the ring, 1 mm in
+    // radius, which the stroke starts on.
+    const held = setIn(laid.from, laid.to);
+    for (const print of [1, SMALL]) {
+      const { off } = drawnHead(held, print);
+      expect(nearest(held, SQUARE_EDGES, print)).toBeGreaterThan(mm(0.5) / print - off);
+    }
+    expect(distance(held.from, laid.from)).toBeLessThan(mm(0.9));
+  });
+
+  it('leaves an arrow on its circled point where no move inside the ring clears its head', () => {
+    const laid = across();
+    const [tip] = drawnHead(laid).corners;
+    for (const under of [
+      // A crease along the arrow through its head, which only a slide takes it off.
+      line([0, tip![1]], [1, tip![1]]),
+      // One across it 0.8 mm in from its point, which its head clears farther in than the ring.
+      line([laid.from[0] + mm(0.8), 0], [laid.from[0] + mm(0.8), 1]),
+    ]) {
+      const unfolds = [unfoldOf(laid, foldLine, lands)];
+      const picture = pictureOf([...SQUARE_EDGES, under]);
+      const [moved] = clearedReturns([laid], unfolds, picture);
+      expect(distance(moved!.from, laid.from)).toBeGreaterThan(mm(1));
+      expect(clearedReturns([laid, ...circlesOn(laid.from)], unfolds, picture)[0]).toEqual(laid);
+    }
+  });
+
   it('moves a mirrored pair as mirror images, though only one of them is near a line', () => {
     // Mirrored across the square's middle; the crease is under the left one alone.
     const left = arrow('fold-unfold-arrow', [0.1, 0.6], [0.4, 0.6], -ARROW_BEND);
@@ -500,6 +594,88 @@ describe('a fold-and-unfold arrow’s return head kept off the lines (rule 12)',
     expect(other!.tightReturn).toBe(true);
     expect(usualOf(one!)).toEqual(a.down);
     expect(usualOf(other!)).toEqual(b.down);
+  });
+
+  describe('an arrow that starts on a circle, its return along an edge', () => {
+    // The square's bottom corners folded to the ones across and back: each return leaves its turn along the top edge.
+    const corners: readonly PicturePoint[] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ];
+    const pair = [
+      arrow('fold-unfold-arrow', [0, 1], [1, 0], ARROW_BEND),
+      arrow('fold-unfold-arrow', [1, 1], [0, 0], -ARROW_BEND),
+    ];
+    const unfolds = [
+      unfoldOf(pair[0]!, [corners[0]!, corners[2]!]),
+      unfoldOf(pair[1]!, [corners[1]!, corners[3]!]),
+    ];
+    const laid = (
+      circles: readonly PicturePoint[],
+      shown: readonly PictureLine[],
+      drawable?: () => boolean
+    ) =>
+      clearedReturns(
+        [...pair, ...circlesOn(...circles)],
+        unfolds,
+        pictureOf(shown),
+        [[pair[0]!.id, pair[1]!.id]],
+        drawable
+      ).slice(0, 2);
+
+    it('draws its return beside it rather than along an edge, its head a gap a reader sees from it', () => {
+      for (const [k, each] of laid(corners, SQUARE_EDGES).entries()) {
+        expect(runAlong(pair[k]!, SQUARE_EDGES)).toBeGreaterThan(mm(3));
+        expect(each.tightReturn).toBe(true);
+        expect(usualOf(each)).toEqual(pair[k]);
+        expect(runAlong(each, SQUARE_EDGES)).toBe(0);
+        // Nearer the edge than a head that could be moved, by 0.5 mm or more as each page prints it.
+        expect(nearest(each, SQUARE_EDGES)).toBeLessThan(FRAME_CLEAR);
+        for (const print of [1, SMALL])
+          expect(nearest(each, SQUARE_EDGES, print)).toBeGreaterThanOrEqual(mm(0.5) / print);
+      }
+    });
+
+    it('leaves its return as drawn where beside it its head would come nearer a line than that', () => {
+      // A lower layer's edge 0.5 mm outside the paper's on each side, which the heads as drawn keep 0.9 mm from.
+      const layer = [-mm(0.5), 1 + mm(0.5)].map((x): PictureLine => ({
+        a: [x, 0.8],
+        b: [x, 1],
+        edge: true,
+      }));
+      for (const [k, each] of laid(corners, [...SQUARE_EDGES, ...layer]).entries()) {
+        expect(nearest(each, layer)).toBeGreaterThan(mm(0.5));
+        expect(nearest({ ...each, tightReturn: true }, layer)).toBeLessThan(mm(0.5));
+        expect(each).toEqual(pair[k]);
+      }
+    });
+
+    it('leaves its return as drawn where beside it it would run along an edge still, if less far', () => {
+      // A regular pentagon's corner folded to one across from it and back, bowed round the corner between them.
+      const ring = [0, 1, 2, 3, 4].map((k): PicturePoint => {
+        const [turn, radius] = [(k * 2 * Math.PI) / 5, 0.5 / Math.sin((2 * Math.PI) / 5)];
+        return [0.5 + radius * Math.sin(turn), radius * (1 - Math.cos(turn))];
+      });
+      const edges = ring.map((a, k) => line(a, ring[(k + 1) % 5]!, true));
+      const across = arrow('fold-unfold-arrow', ring[3]!, ring[1]!, -ARROW_BEND);
+      const beside: KnownDiagramAnnotation = { ...across, tightReturn: true };
+      expect(runAlong(beside, edges)).toBeGreaterThan(mm(3));
+      expect(runAlong(beside, edges)).toBeLessThan(runAlong(across, edges));
+      expect(nearest(beside, edges)).toBeLessThan(FRAME_CLEAR);
+      const [each] = clearedReturns(
+        [across, ...circlesOn(ring[3]!, ring[1]!)],
+        [unfoldOf(across, [ring[2]!, [ring[0]![0] / 2, ring[4]![1] / 2]])],
+        pictureOf(edges)
+      );
+      expect(each).toEqual(across);
+    });
+
+    it('leaves the return of one no circle holds as drawn where beside it its head would come nearer', () => {
+      // Every move too short to draw: it stays where it is too, but on no point it must.
+      expect(laid([], SQUARE_EDGES, () => false)).toEqual(pair);
+    });
   });
 
   it('leaves a return as drawn where beside its arrow it would run along an edge on another page', () => {

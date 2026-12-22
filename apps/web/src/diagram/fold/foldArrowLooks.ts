@@ -304,22 +304,27 @@
  *    and still beside it, or shortened from its tail by up to a quarter of the
  *    arrow, the tail taken toward the head — along a crease or fold line it
  *    lies within 1.5 mm of that runs within 10° of the arrow, so a tail rule 1
- *    moved off that line goes on in no nearer it (round 6b). Never its tail
- *    off the paper or nearer an edge, nor nearer a crease or a fold line where
- *    it is within 1.5 mm of one (rule 1 kept it off), its turn onto the paper
- *    or off it, its return along an edge, nor the arrow too short to draw;
- *    nor a segment precrease's arrow off the segment it crosses (rule 2,
- *    round 6b); nor, as rule 9 moves no arc, a stretch of its arc or its
- *    return along a line no stretch of them lay along before; nor more return
- *    heads within 1 mm of another arrow, on the frame or a small page, than
- *    there were. Kept clear on the frame alone, never its head on the small
- *    page nearer the lines unless clear there. A return that runs along an
- *    edge — within 2 mm of it and 10° of its way, for more than 3 mm — goes on
- *    the arrow's other side where none of its set runs along one there, nor
- *    lays a stroke along a line, and their heads are clear there, and a
- *    segment precrease's arrow still crosses its segment. A mirrored pair
- *    and a turn of three or more move as one, each its own way about its bow,
- *    so they stay mirror images or turned copies. One nothing clears stays.
+ *    moved off that line goes on in no nearer it (round 6b). Never an end off
+ *    a circled point, which the arrow joins (round 9): one with an end there
+ *    is not slid, and one that starts there goes in only inside the ring, its
+ *    stroke still starting on it, by the least, in steps of 0.05 mm, that
+ *    clears its head by 0.5 mm as each page prints it; its head lies beside
+ *    the point, at a corner just off the paper. Never its tail off the paper
+ *    or nearer an edge, nor nearer a crease or a fold line where it is within
+ *    1.5 mm of one (rule 1 kept it off), its turn onto the paper or off it,
+ *    its return along an edge, nor the arrow too short to draw; nor a segment
+ *    precrease's arrow off the segment it crosses (rule 2, round 6b); nor, as
+ *    rule 9 moves no arc, a stretch of its arc or its return along a line no
+ *    stretch of them lay along before; nor more return heads within 1 mm of
+ *    another arrow, on the frame or a small page, than there were. Kept clear
+ *    on the frame alone, never its head on the small page nearer the lines
+ *    unless clear there. A return that runs along an edge — within 2 mm of it
+ *    and 10° of its way, for more than 3 mm — goes on the arrow's other side
+ *    where none of its set runs along one there, nor lays a stroke along a
+ *    line, and their heads are clear there, and a segment precrease's arrow
+ *    still crosses its segment. A mirrored pair and a turn of three or more
+ *    move as one, each its own way about its bow, so they stay mirror images
+ *    or turned copies. One nothing clears stays.
  *    A return that, so placed, still runs within 1 mm and 10° of an edge for
  *    more than 3 mm, as a page printing its picture at 60% to 1.2 of the
  *    frame prints it, is drawn beside its arrow (`tightReturn`, round 7):
@@ -329,12 +334,14 @@
  *    edge. Its print size is fixed while the paper's grows, so a return
  *    nearer its arrow can run along an edge on another page instead: it is
  *    taken only where it runs along the edges less on one of those pages and
- *    farther on none, every head stays as clear, it lays no stroke along a
- *    crease or a fold line and brings no more heads onto other marks; a set
- *    as one. A looped arrow is not moved: it keeps its loop on its tip, and
- *    only its return is drawn beside its loop the same way, bowed 0.073 of
- *    its chord, as the tightest tenth of published looped returns are,
- *    rather than 0.11, its head where it was.
+ *    farther on none, every head stays as clear — on an arrow that starts on
+ *    a circle, clear by those 0.5 mm, where its return then runs along no
+ *    edge at all (round 9) — it lays no stroke along a crease or a fold line
+ *    and brings no more heads onto other marks; a set as one. A looped arrow
+ *    is not moved: it keeps its loop on its tip, and only its return is
+ *    drawn beside its loop the same way, bowed 0.073 of its chord, as the
+ *    tightest tenth of published looped returns are, rather than 0.11, its
+ *    head where it was.
  *
  * Pushes and pleat arrows are left as they are, and a lone mountain arrow with
  * no edge keeps its arc: they are only what a side keeps clear of. Every point
@@ -549,8 +556,23 @@ const LAID_KINDS: ReadonlySet<KnownDiagramAnnotation['kind']> = new Set([
 
 /** Shorter than this, a valley arrow is a plain arc: a hook's loop would be most of it (rule 1). */
 const SHORTEST_HOOK = mm(5);
-/** A circle this near an arrow's end sits on it (rule 1). */
-const ON_THE_TAIL = mm(1);
+/**
+ * A circle this near an arrow's end sits on it (rule 1): the end is inside
+ * the ring drawn round the point, 1 mm in radius, and the arrow's stroke
+ * starts or stops on that ring wherever inside it the end is.
+ */
+const ON_A_CIRCLE = mm(1);
+
+/** The points a step's marks circle: the ones its folds name, which an arrow that ends on one joins. */
+export function circledPoints(marks: readonly KnownDiagramAnnotation[]): PicturePoint[] {
+  return marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+}
+
+/** Whether one of `circles` sits on `point`: an arrow's end there stays there. */
+export function isCircled(circles: readonly PicturePoint[], point: PicturePoint): boolean {
+  return circles.some((circle) => distance(circle, point) <= ON_A_CIRCLE + 1e-9);
+}
+
 /** The widest a corner of the paper that moves is, to be a tip a valley arrow loops from (rule 1): a right angle, and a little. */
 const WIDEST_TIP = (100 * Math.PI) / 180;
 /** The farthest a looped arrow runs from the middle of its tip's angle (rule 1): 10°, straight across the tip. */
@@ -710,7 +732,7 @@ export function mayHook(
   if (arrow.plain || tail?.on !== 'corner') return false;
   if ((mark.behind?.from ?? 0) > 0) return false;
   if (distance(mark.from, mark.to) < SHORTEST_HOOK) return false;
-  if (circles.some((circle) => distance(circle, mark.from) <= ON_THE_TAIL)) return false;
+  if (isCircled(circles, mark.from)) return false;
   return fromATip(mark, tail.flap, picture);
 }
 
@@ -937,10 +959,7 @@ function endsSetIn(
   onPaper: (point: PicturePoint) => boolean
 ): KnownDiagramAnnotation {
   const by = setInDepth(mark);
-  const stops =
-    !circles.some((circle) => distance(circle, mark.to) <= ON_THE_TAIL) &&
-    !mark.pocket &&
-    landsOnTheOutline(mark.to, onPaper);
+  const stops = !isCircled(circles, mark.to) && !mark.pocket && landsOnTheOutline(mark.to, onPaper);
   if (!(by > 0) || (!along && !stops)) return mark;
   // The tail set in along its way in, and the head stopped as far short of where it lands, along the arrow from the
   // tail — where the arrow is longer than that.
@@ -1007,8 +1026,7 @@ function tailWay(
 ): TailWay | null {
   const chord = distance(mark.from, mark.to);
   const by = setInDepth(mark);
-  if (!(by > 0) || circles.some((circle) => distance(circle, mark.from) <= ON_THE_TAIL))
-    return null;
+  if (!(by > 0) || isCircled(circles, mark.from)) return null;
   const most = Math.max(by, chord * MOST_TAIL_SET_IN);
   if (tail?.on === 'corner') {
     const { flap } = tail;
@@ -2500,9 +2518,8 @@ export function laidFoldArrows(
   mirrored: readonly (readonly [string, string])[] = [],
   drawable: (mark: KnownDiagramAnnotation) => boolean = () => true
 ): KnownDiagramAnnotation[] {
-  const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
-  const circled = (point: PicturePoint) =>
-    circles.some((circle) => distance(circle, point) <= ON_THE_TAIL);
+  const circles = circledPoints(marks);
+  const circled = (point: PicturePoint) => isCircled(circles, point);
   const lines = picture.lines ?? [];
   const laid: Laid[] = arrows.flatMap((arrow): Laid[] => {
     const mark = marks[arrow.index];
@@ -3187,16 +3204,18 @@ const HEAD_CLEARANCE = mm(1.5);
  * tail.
  */
 const SMALL_PRINT = 0.6;
+/** The least gap between a head and a line that a reader sees, as a page prints it: 0.5 mm. */
+const SEEN_GAP = mm(0.5);
 /**
  * The pages a head is kept clear on (rules 11 and 12), as shares of the
  * frame, and how clear, in picture units: the frame itself by
- * {@link HEAD_CLEARANCE}; a small page's ({@link SMALL_PRINT}) by 0.5 mm as it
- * prints there, a gap a reader sees. Clear on both, a head is clear, near
+ * {@link HEAD_CLEARANCE}; a small page's ({@link SMALL_PRINT}) by
+ * {@link SEEN_GAP} as it prints there. Clear on both, a head is clear, near
  * enough, on the pages between and on every larger one.
  */
 const HEAD_PRINTS = [
   { print: 1, clear: HEAD_CLEARANCE },
-  { print: SMALL_PRINT, clear: mm(0.5 / SMALL_PRINT) },
+  { print: SMALL_PRINT, clear: SEEN_GAP / SMALL_PRINT },
 ] as const;
 
 /**
@@ -4329,6 +4348,28 @@ function crossingsAmong(arcs: readonly KnownDiagramAnnotation[]): number {
 const RETURN_ALONG_AN_EDGE = mm(2);
 /** The farthest a fold-and-unfold arrow slides along its fold line to clear its head (rule 12). */
 const MOST_RETURN_SLIDE = mm(4);
+/** How clear of the lines rule 12 keeps a return's head, by page of {@link HEAD_PRINTS}, and the steps its moves go in. */
+interface ReturnClearing {
+  clear: readonly number[];
+  step: number;
+}
+/** As clear as rule 11 keeps a head, and in its steps. */
+const AS_ANY_HEAD: ReturnClearing = {
+  clear: HEAD_PRINTS.map(({ clear }) => clear),
+  step: HEAD_MOVE_STEP,
+};
+/**
+ * On an arrow that starts on a circled point, which goes in from it only
+ * inside the circle's ring: by a gap a reader sees ({@link SEEN_GAP}) as each
+ * page prints it, in steps fine enough to go in no farther than that takes.
+ * The ring prints at one size however large its picture does, so a tail
+ * farther in than it need be leaves the ring, and its stroke starts off it,
+ * on pages where a nearer one would not.
+ */
+const ON_ITS_CIRCLE: ReturnClearing = {
+  clear: HEAD_PRINTS.map(({ print }) => SEEN_GAP / print),
+  step: mm(0.05),
+};
 /** How far a slide may take an arrow's turn nearer the line it lands on, or farther: none, but rounding. */
 const TURN_KEPT = mm(0.05);
 
@@ -4402,19 +4443,20 @@ function drawnReturn(
 /**
  * How a fold-and-unfold arrow's return is drawn on the pages its head is kept
  * clear on ({@link HEAD_PRINTS}): how much clearer of `lines` than it must be
- * its head is on each ({@link slackOn}), and whether the return runs along
- * one of `edges` on any. Null for one with no plain return.
+ * (`clear`) its head is on each ({@link slackOn}), and whether the return runs
+ * along one of `edges` on any. Null for one with no plain return.
  */
 function returnFit(
   mark: KnownDiagramAnnotation,
   lines: readonly PictureLine[],
-  edges: readonly PictureLine[]
+  edges: readonly PictureLine[],
+  clear: readonly number[] = AS_ANY_HEAD.clear
 ): { slacks: number[]; along: boolean } | null {
   const drawn = HEAD_PRINTS.map(({ print }) => drawnReturn(mark, print));
   const shown = drawn.filter((each) => each !== null);
   if (shown.length < drawn.length) return null;
   return {
-    slacks: shown.map(({ head }, k) => slackOn(head, lines, HEAD_PRINTS[k]!.clear, k)),
+    slacks: shown.map(({ head }, k) => slackOn(head, lines, clear[k]!, k)),
     along: shown.some(({ curve }) => runsAlongAnEdge(curve, edges, RETURN_ALONG_AN_EDGE)),
   };
 }
@@ -4428,9 +4470,10 @@ function slackOver(slacks: readonly number[], pages: number): number {
 function returnClear(
   mark: KnownDiagramAnnotation,
   lines: readonly PictureLine[],
-  pages: number
+  pages: number,
+  clear: readonly number[] = AS_ANY_HEAD.clear
 ): boolean {
-  const fit = returnFit(mark, lines, []);
+  const fit = returnFit(mark, lines, [], clear);
   return !fit || slackOver(fit.slacks, pages) >= 0;
 }
 
@@ -4552,14 +4595,14 @@ interface ReturnMove {
 }
 
 /**
- * Rule 12's moves, least first, in steps of {@link HEAD_MOVE_STEP}: slid
- * either way along the fold line by up to {@link MOST_RETURN_SLIDE}, then
- * shortened, at each step; shortened by up to `shortest`.
+ * Rule 12's moves, least first, in steps of `step`: slid either way along
+ * the fold line by up to {@link MOST_RETURN_SLIDE}, then shortened, at each
+ * step; shortened by up to `shortest`.
  */
-function returnMoves(shortest: number): ReturnMove[] {
+function returnMoves(shortest: number, step: number): ReturnMove[] {
   const moves: ReturnMove[] = [];
   const most = Math.max(shortest, MOST_RETURN_SLIDE);
-  for (let by = HEAD_MOVE_STEP; by <= most + 1e-12; by += HEAD_MOVE_STEP) {
+  for (let by = step; by <= most + 1e-12; by += step) {
     if (by <= MOST_RETURN_SLIDE + 1e-12) moves.push({ way: 'bow', by }, { way: 'away', by });
     if (by <= shortest + 1e-12) moves.push({ way: 'in', by });
   }
@@ -4576,18 +4619,20 @@ function returnMoves(shortest: number): ReturnMove[] {
  * where that is under {@link TAIL_CLEARANCE} — back onto a line rule 1 kept
  * it off — its turn onto the paper or off it, slid nearer the line it lands
  * on or farther, or off its ends, or, for a segment precrease's arrow that
- * crosses its segment, no longer crossing it (rule 2).
+ * crosses its segment, no longer crossing it (rule 2). An arrow with an end on
+ * a circled point is never slid off it, and one that starts there is shortened
+ * only inside the circle's ring ({@link isCircled}).
  */
 function movedReturn(
   mark: KnownDiagramAnnotation,
   unfold: StepUnfold,
   move: ReturnMove,
-  onPaper: (point: PicturePoint) => boolean,
-  edges: readonly PictureLine[],
-  creases: readonly PictureLine[]
+  { onPaper, edges, creases, circles }: MoveKeeps
 ): KnownDiagramAnnotation | null {
   const chord = distance(mark.from, mark.to);
   if (!(chord > 0)) return null;
+  const starts = isCircled(circles, mark.from);
+  if (move.way !== 'in' && (starts || isCircled(circles, mark.to))) return null;
   const way = move.way === 'in' ? null : slideWay(mark, unfold.line, move.way);
   if (move.way === 'in' ? move.by > chord * MOST_TAIL_SET_IN + 1e-12 : !way) return null;
   const shift: PicturePoint = way ? [way[0] * move.by, way[1] * move.by] : [0, 0];
@@ -4600,6 +4645,7 @@ function movedReturn(
   const offTheCreases = (point: PicturePoint) =>
     Math.min(nearestLine(point, creases), TAIL_CLEARANCE);
   const fair =
+    (!starts || isCircled(circles, from)) &&
     onPaper(from) &&
     clearance(from, onPaper, edges) >= clearance(mark.from, onPaper, edges) &&
     offTheCreases(from) >= offTheCreases(mark.from) - 1e-12 &&
@@ -4770,7 +4816,8 @@ function returnSets(
  * ({@link clearedSet}). One the frame finds clear stays, as rule 11 leaves a
  * head; one nearer is moved, its shape kept, by the least of
  * {@link returnMoves} that clears it ({@link clearingMove}) and leaves it
- * long enough to draw (`drawable`); one none clears stays. A mirrored pair
+ * long enough to draw (`drawable`); one none clears stays. One that starts on
+ * a circled point stays on it, clear by less ({@link clearingOf}). A mirrored pair
  * (`mirrored`, by id) and a turn of three or more move as one
  * ({@link returnSets}): each its own way about its bow, so they stay mirror
  * images or turned copies, and only by a move that clears them all. A set
@@ -4792,6 +4839,7 @@ export function clearedReturns(
   const edges = shown.filter((line) => line.edge);
   const lines = returnLines(shown, marks);
   const creases = lines.filter((line) => !line.edge);
+  const circles = circledPoints(marks);
   const plain = unfolds.flatMap((unfold) => {
     const k = at.get(unfold.id);
     return k !== undefined && drawnReturn(out[k]!, 1) ? [{ k, unfold }] : [];
@@ -4806,7 +4854,8 @@ export function clearedReturns(
     const members = set.map((n) => plain[n]!);
     const laid = members.map(({ k, unfold }): ReturnArrow => ({ mark: out[k]!, unfold }));
     const others = out.filter((_, k) => !members.some((member) => member.k === k));
-    const keeps: MoveKeeps = { onPaper: picture.onPaper, edges, creases, drawable, others };
+    const { onPaper } = picture;
+    const keeps: MoveKeeps = { onPaper, edges, creases, circles, drawable, others };
     const turned = laid.map(({ mark, unfold }) => ({
       mark: { ...mark, bend: -(mark.bend ?? ARROW_BEND) },
       unfold,
@@ -4825,9 +4874,8 @@ export function clearedReturns(
     }
     const tight = tightenedSet(
       members.map(({ k }) => out[k]!),
-      lines,
-      edges,
-      others
+      keeps,
+      lines
     );
     if (tight) members.forEach(({ k }, n) => (out[k] = tight[n]!));
   }
@@ -4841,9 +4889,8 @@ export function clearedReturns(
     const others = out.filter((_, k) => !members.includes(k));
     const tight = tightenedSet(
       members.map((k) => out[k]!),
-      lines,
-      edges,
-      others
+      { edges, circles, others },
+      lines
     );
     if (tight) members.forEach((k, n) => (out[k] = tight[n]!));
   }
@@ -4861,15 +4908,16 @@ export function clearedReturns(
  * (`returnStroke`), a looped one bowed less (`unfoldReturnCubic`). Taken
  * where that runs along the edges less: on no page farther, on one less;
  * every head rule 12 keeps clear stays as clear of `lines` on every page it
- * is kept clear on ({@link HEAD_PRINTS}), or clear; no stroke is laid along
- * a crease or a fold line ({@link laysAlong}); and no more heads meet the
- * step's `others` ({@link meetsMore}). Null where not.
+ * is kept clear on ({@link HEAD_PRINTS}), or clear — clear as rule 12 has it
+ * for a set that starts on one of the step's `circles` ({@link clearingOf})
+ * only where its returns then run along no edge at all; no stroke is laid
+ * along a crease or a fold line ({@link laysAlong}); and no more heads meet
+ * the step's `others` ({@link meetsMore}). Null where not.
  */
 function tightenedSet(
   set: readonly KnownDiagramAnnotation[],
-  lines: readonly PictureLine[],
-  edges: readonly PictureLine[],
-  others: readonly KnownDiagramAnnotation[]
+  { edges, circles, others }: Pick<MoveKeeps, 'edges' | 'circles' | 'others'>,
+  lines: readonly PictureLine[]
 ): KnownDiagramAnnotation[] | null {
   const was = set.map((mark) => alongEdges(mark, edges)).flat();
   if (!was.some((run) => run > 0)) return null;
@@ -4877,9 +4925,11 @@ function tightenedSet(
   const now = tight.map((mark) => alongEdges(mark, edges)).flat();
   if (now.some((run, k) => run > was[k]!) || !now.some((run, k) => run < was[k]!)) return null;
   const creases = lines.filter((line) => !line.edge);
+  // An arrow that starts on a circle gives up clearance only for a return that then runs along no edge at all.
+  const { clear } = now.some((run) => run > 0) ? AS_ANY_HEAD : clearingOf(set, circles);
   const kept = tight.every((mark, n) => {
     // A plain arrow's head, which rule 12 keeps clear; a looped one's is its loop's.
-    const [fit, before] = [returnFit(mark, lines, edges), returnFit(set[n]!, lines, edges)];
+    const [fit, before] = [mark, set[n]!].map((each) => returnFit(each, lines, edges, clear));
     const asClear =
       !before || (!!fit && fit.slacks.every((slack, k) => slack >= Math.min(0, before.slacks[k]!)));
     return asClear && !laysAlong(set[n]!, mark, creases);
@@ -4949,24 +4999,33 @@ function clearedSet(
   lines: readonly PictureLine[],
   keeps: MoveKeeps
 ): KnownDiagramAnnotation[] | null {
-  if (arrows.every(({ mark }) => returnClear(mark, lines, 1))) {
-    return arrows.map(({ mark }) => mark);
-  }
+  const marks = arrows.map(({ mark }) => mark);
+  const clearing = clearingOf(marks, keeps.circles);
+  if (marks.every((mark) => returnClear(mark, lines, 1, clearing.clear))) return marks;
   for (const pages of [HEAD_PRINTS.length, 1]) {
-    const moved = clearingMove(arrows, lines, pages, keeps);
+    const moved = clearingMove(arrows, lines, pages, keeps, clearing);
     if (moved) return moved;
   }
   return null;
+}
+
+/** How rule 12 clears a set's return heads: as {@link ON_ITS_CIRCLE} where one of its arrows starts on one of `circles`. */
+function clearingOf(
+  set: readonly KnownDiagramAnnotation[],
+  circles: readonly PicturePoint[]
+): ReturnClearing {
+  return set.some((mark) => isCircled(circles, mark.from)) ? ON_ITS_CIRCLE : AS_ANY_HEAD;
 }
 
 /**
  * What every move of rule 12 keeps: its tail on the paper, `onPaper`, no
  * nearer the paper's `edges` than it was, and no nearer the `creases` and
  * fold lines than it was, up to {@link TAIL_CLEARANCE} — rule 1 kept it off
- * them, and no move puts it back ({@link movedReturn}); no return run along an
- * edge it did not run along; each arrow long enough to draw; no stroke laid
- * along a line, as rule 9 moves none ({@link laysAlong}); no more return
- * heads on the step's `others` marks or on one another than there were
+ * them, and no move puts it back ({@link movedReturn}); its ends on the
+ * step's `circles`, where they are on one; no return run along an edge it did
+ * not run along; each arrow long enough to draw; no stroke laid along a line,
+ * as rule 9 moves none ({@link laysAlong}); no more return heads on the
+ * step's `others` marks or on one another than there were
  * ({@link meetsMore}); and on a page its head is not kept clear on, the head
  * no nearer the lines than it was, unless clear there.
  */
@@ -4974,6 +5033,7 @@ interface MoveKeeps {
   onPaper: (point: PicturePoint) => boolean;
   edges: readonly PictureLine[];
   creases: readonly PictureLine[];
+  circles: readonly PicturePoint[];
   drawable: (mark: KnownDiagramAnnotation) => boolean;
   others: readonly KnownDiagramAnnotation[];
 }
@@ -5007,18 +5067,20 @@ function clearingMove(
   set: readonly ReturnArrow[],
   lines: readonly PictureLine[],
   pages: number,
-  { onPaper, edges, creases, drawable, others }: MoveKeeps
+  keeps: MoveKeeps,
+  { clear, step }: ReturnClearing
 ): KnownDiagramAnnotation[] | null {
-  const was = set.map(({ mark }) => returnFit(mark, lines, edges));
+  const { edges, drawable, others } = keeps;
+  const was = set.map(({ mark }) => returnFit(mark, lines, edges, clear));
   const quarters = set.map(({ mark }) => distance(mark.from, mark.to) * MOST_TAIL_SET_IN);
   // On the pages it is not kept clear on, a head the move leaves nearer the lines than it was, and not clear, is worse.
   const harmless = (slacks: readonly number[], before: readonly number[] | undefined) =>
     slacks.every((slack, k) => k < pages || slack >= Math.min(0, before?.[k] ?? -Infinity));
-  for (const move of returnMoves(Math.max(...quarters))) {
+  for (const move of returnMoves(Math.max(...quarters), step)) {
     const moved: KnownDiagramAnnotation[] = [];
     for (const [n, { mark, unfold }] of set.entries()) {
-      const each = movedReturn(mark, unfold, move, onPaper, edges, creases);
-      const fit = each && drawable(each) && returnFit(each, lines, edges);
+      const each = movedReturn(mark, unfold, move, keeps);
+      const fit = each && drawable(each) && returnFit(each, lines, edges, clear);
       if (!each || !fit || slackOver(fit.slacks, pages) < 0) break;
       if ((fit.along && !was[n]?.along) || !harmless(fit.slacks, was[n]?.slacks)) break;
       if (laysAlong(mark, each, lines)) break;

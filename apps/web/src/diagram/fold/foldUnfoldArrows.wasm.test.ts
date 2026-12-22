@@ -26,10 +26,11 @@ import { foldStepPicture } from './foldStepPicture';
  * Fold-and-unfold arrows drawn from the real engine's pictures of precreases
  * of the square: a corner precreased along the middle of its angle loops over
  * its tip with its own loop, its return coming back up beside it; a corner
- * precreased onto a crease already made turns 1.5 mm short of that crease; and
- * two precreases mirrored across the diagonal, which would share the corner
- * they move, run each in its own half. Skipped when the bridge has not been
- * built.
+ * precreased onto a crease already made turns 1.5 mm short of that crease; two
+ * precreases mirrored across the diagonal, which would share the corner they
+ * move, run each in its own half; and a point precreased onto another, both
+ * circled, starts on its circle and stays there. Skipped when the bridge has
+ * not been built.
  */
 const WASM = resolve(
   process.cwd(),
@@ -84,10 +85,40 @@ const precrease = (through: readonly [Pair, Pair], moving: Pair): FoldOp => ({
   seed: { scope: 'all' },
 });
 
-/** `op` folded from `state`, placed as the Diagram places it. */
+/** A valley precrease of one sheet point onto another, both of which its picture circles. */
+const precreaseOnto = (from: Pair, to: Pair): FoldOp => ({
+  kind: 'precrease',
+  direction: 'valley',
+  line: {
+    via: 'axiom',
+    axiom: 2,
+    inputs: [
+      { kind: 'point', at: [...from] },
+      { kind: 'point', at: [...to] },
+    ],
+  },
+  seed: { scope: 'all' },
+});
+
+/** A valley precrease that brings one edge of the sheet to another, which its picture circles no points for. */
+const precreaseEdges = (from: readonly [Pair, Pair], to: readonly [Pair, Pair]): FoldOp => {
+  const edge = ([a, b]: readonly [Pair, Pair]) => ({ kind: 'edge', a: [...a], b: [...b] }) as const;
+  return {
+    kind: 'precrease',
+    direction: 'valley',
+    line: { via: 'axiom', axiom: 3, inputs: [edge(from), edge(to)] },
+    seed: { scope: 'all' },
+  };
+};
+
+/** `op` folded from `state`, along the first line its axiom gives where it has one, placed as the Diagram places it. */
 function folded(calls: FlatFoldEngineCalls, state: number, op: FoldOp) {
   const parent = calls.scene(state);
-  const child = landed(calls.step(state, op));
+  const [root] =
+    op.kind === 'precrease' && op.line.via === 'axiom'
+      ? landed(calls.axiomCandidates(state, op.line)).candidates
+      : [];
+  const child = landed(calls.step(state, op, root && { root: root.line }));
   const action = landed(calls.stepAction(child.state)).action as FoldActionGeometry;
   const scene = calls.scene(child.state);
   return {
@@ -98,11 +129,11 @@ function folded(calls: FlatFoldEngineCalls, state: number, op: FoldOp) {
   };
 }
 
-/** The fold-and-unfold arrows of a run of folds drawn as one step, on the picture of the state before the first. */
-function unfoldArrowsOf(shown: FoldScene, steps: readonly ReturnType<typeof folded>[]) {
+/** The marks of a run of folds drawn as one step, on the picture of the state before the first. */
+function marksOf(shown: FoldScene, steps: readonly ReturnType<typeof folded>[]) {
   const last = steps[steps.length - 1]!;
   const [first, ...rest] = steps.map((step) => step.placed);
-  const { marks } = foldStepPicture(
+  return foldStepPicture(
     {
       shown,
       own: { scene: last.child, step: last.summary.step, sheet: last.summary.sheet },
@@ -111,9 +142,12 @@ function unfoldArrowsOf(shown: FoldScene, steps: readonly ReturnType<typeof fold
       merged: rest,
     },
     FOLD_PULL_RENDER
-  );
-  return marks.filter((mark) => mark.kind === 'fold-unfold-arrow');
+  ).marks;
 }
+
+/** The fold-and-unfold arrows among {@link marksOf}. */
+const unfoldArrowsOf = (shown: FoldScene, steps: readonly ReturnType<typeof folded>[]) =>
+  marksOf(shown, steps).filter((mark) => mark.kind === 'fold-unfold-arrow');
 
 /** A cubic's points, `count` steps along it. */
 function cubicPoints([a, b, c, d]: DiagramCubic, count = 32): Pair[] {
@@ -251,6 +285,163 @@ describe.skipIf(!available)('fold-and-unfold arrows, from the real engine', () =
     const setIn = SET_IN * Math.SQRT1_2;
     expectWentOnIn(arrow!, onSquare(1 - setIn, setIn));
     expect(apart(arrow!.to, onSquare(0.7, 0.5 - mm(1.5)))).toBeLessThan(1e-6);
+  });
+
+  /** Precreases of the bare sheet drawn as one step: its circles and its arrows, in the order made. */
+  const drawnAsOneStep = async (ops: readonly FoldOp[]) => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    let state = sheet;
+    const marks = marksOf(
+      calls.scene(sheet),
+      ops.map((op) => {
+        const step = folded(calls, state, op);
+        state = step.state;
+        return step;
+      })
+    );
+    const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+    const arrows = marks.filter((mark) => mark.kind === 'fold-unfold-arrow');
+    expect(arrows).toHaveLength(ops.length);
+    return { circles, arrows };
+  };
+
+  /** How far each arrow of points precreased onto points starts and turns from its own two circles. */
+  const offItsCircles = async (pairs: readonly (readonly [Pair, Pair])[]) => {
+    const { circles, arrows } = await drawnAsOneStep(
+      pairs.map(([from, to]) => precreaseOnto(from, to))
+    );
+    expect(circles).toHaveLength(2 * pairs.length);
+    return arrows.map((arrow, k) => ({
+      tail: apart(arrow.from, circles[2 * k]!),
+      turn: apart(arrow.to, circles[2 * k + 1]!),
+    }));
+  };
+
+  it('starts a point’s arrow on its circle where it is precreased onto another point, wherever its return’s head then lies', async () => {
+    // Both bottom corners onto the middle, then each onto the corner across from it. Bowed over the paper from a
+    // corner, a return comes back outside its edge, its head beside the corner.
+    const toTheMiddle = await offItsCircles([
+      [
+        [0, 0],
+        [0.5, 0.5],
+      ],
+      [
+        [1, 0],
+        [0.5, 0.5],
+      ],
+    ]);
+    const acrossTheSquare = await offItsCircles([
+      [
+        [0, 0],
+        [1, 1],
+      ],
+      [
+        [1, 0],
+        [0, 1],
+      ],
+    ]);
+    // The middles of the top and bottom edges onto the middle. Level with a point on an edge, a return's head would be
+    // on the edge: the tail is a little way in, inside the circle, which the stroke starts on still.
+    const fromTheEdges = await offItsCircles([
+      [
+        [0.5, 0],
+        [0.5, 0.5],
+      ],
+      [
+        [0.5, 1],
+        [0.5, 0.5],
+      ],
+    ]);
+    for (const { tail } of [...toTheMiddle, ...acrossTheSquare]) expect(tail).toBeLessThan(1e-9);
+    for (const { tail } of fromTheEdges) {
+      expect(tail).toBeGreaterThan(mm(0.5));
+      expect(tail).toBeLessThan(mm(1));
+    }
+    for (const { turn } of acrossTheSquare) expect(turn).toBeLessThan(1e-9);
+    // Two that turn on one point stop short of it, within its circle, so they do not meet.
+    for (const { turn } of [...toTheMiddle, ...fromTheEdges]) expect(turn).toBeLessThan(mm(1));
+  });
+
+  it('keeps two arrows on the points they were precreased by where those are no mirror images', async () => {
+    // The square's diagonals, one creased by its corners and one by points short of them; then its middle lines, one
+    // point the corner the other lands on.
+    const diagonals = await offItsCircles([
+      [
+        [0, 0],
+        [1, 1],
+      ],
+      [
+        [0.75, 0],
+        [0, 0.75],
+      ],
+    ]);
+    const middles = await offItsCircles([
+      [
+        [0, 0],
+        [1, 0],
+      ],
+      [
+        [1, 0],
+        [1, 1],
+      ],
+    ]);
+    for (const { tail, turn } of [...diagonals, ...middles]) {
+      expect(tail).toBeLessThan(1e-9);
+      expect(turn).toBeLessThan(1e-9);
+    }
+  });
+
+  it('draws an arrow with no circles as the mirror image of one that starts on its circle, not the other way about', async () => {
+    // In either of the square's middle lines: the diagonals mirror each other in both.
+    const mirrors = [([x, y]: Pair): Pair => [1 - x, y], ([x, y]: Pair): Pair => [x, 1 - y]];
+    const cases: readonly { byPoints: readonly [Pair, Pair]; other: FoldOp }[] = [
+      // The diagonals, one by its corners and one by bringing the bottom edge to the left edge: from the edges'
+      // middles, a shorter arrow.
+      {
+        byPoints: [
+          [0, 0],
+          [1, 1],
+        ],
+        other: precreaseEdges(
+          [
+            [0, 0],
+            [1, 0],
+          ],
+          [
+            [0, 0],
+            [0, 1],
+          ]
+        ),
+      },
+      // The bottom corners to the middle, one by a line through two edges: a loop from its corner.
+      {
+        byPoints: [
+          [0, 0],
+          [0.5, 0.5],
+        ],
+        other: precrease(
+          [
+            [0.5, 0],
+            [1, 0.5],
+          ],
+          [0.95, 0.05]
+        ),
+      },
+    ];
+    for (const { byPoints, other } of cases) {
+      const { circles, arrows } = await drawnAsOneStep([precreaseOnto(...byPoints), other]);
+      const [own, copy] = arrows;
+      expect(apart(own!.from, circles[0]!)).toBeLessThan(1e-9);
+      expect(apart(own!.to, circles[1]!)).toBeLessThan(mm(1));
+      expect(own!.hook).toBeUndefined();
+      const mirrored = mirrors.map((image) =>
+        Math.max(apart(image(copy!.from), own!.from), apart(image(copy!.to), own!.to))
+      );
+      expect(Math.min(...mirrored)).toBeLessThan(1e-9);
+      expect(copy!.bend).toBeCloseTo(-own!.bend!, 12);
+      expect(copy!.hook).toBeUndefined();
+    }
   });
 
   it('runs two precreases mirrored across the diagonal, which would share the corner they move, each in its own half', async () => {

@@ -112,6 +112,13 @@ The round sections after this one keep how each rule was built.
     of the moving paper, not only a corner, within 1e-6 of a crossing or a
     crease end on the still paper; an edge some line already places is left
     bare.
+- **An arrow starts on its circled point** (round 9; built). Step 3 of one of
+  his own models: "if there is a specific point to point with circles, the
+  start of the shaft should be on the circle not offset". Nothing slides such
+  an end or mirrors it off its circle, and it goes in from its point only
+  inside the circle's ring, which the stroke still starts on: as far as takes
+  a there-and-back arrow's head off an edge the point is on. Beside a corner
+  that head lies just off the paper.
 
 **Keeping arrows readable**
 
@@ -1929,6 +1936,59 @@ As built, for review:
   without one (chicken 17, leviathan 33 and penguin 7) are the closing
   pictures of finished models, which carry no marks.
 
+### Round 9: arrows that start on a circle
+
+Sent on 2026-12-22 with one of his own models, whose step 3 folds the
+square's two bottom corners to its middle and back, as written:
+
+> step 3 of this file - if there is a specific point to point with circles,
+> the start of the shaft should be on the circle not offset
+
+As built, for review:
+
+- **No pass takes an arrow off the point its tail is circled at.** Root cause:
+  rule 1 leaves a circled tail on its point, but rule 12 then shortened the
+  whole arrow from that end, up to a quarter of it, until the head of its
+  return cleared the paper's edge: 7.25 mm in step 3, 8.25 mm in step 2.
+  Rule 12 now slides no arrow with an end on a circle, and takes a tail in
+  only inside its ring (`movedReturn`). The return's head then lies beside the
+  corner, just off the paper, as published diagrams draw it.
+- **A point on an edge leaves its head a gap.** A return's head ends level
+  with its tail, so beside a point in the middle of an edge it would lie on
+  that edge, as the first build of this round drew it. The tail goes in from
+  such a point by the least that keeps the head 0.5 mm clear as each page
+  prints it, 0.85 mm for an arrow square to the edge (`ON_ITS_CIRCLE`). The
+  ring is 1 mm in radius, so the stroke still starts on it. The ring prints at
+  one size, so where a page draws the paper much over 70 mm across a gap of a
+  few tenths of a millimetre shows between the two; his pages draw it at 46 mm.
+- **Three more passes could, and no longer do.** Sliding two arrows to cross
+  at the middle (`crossedAtTheMiddle`) leaves a circled one where it is, and
+  an arrow is never drawn as the mirror image of another where that would take
+  it off its circle (`mirroredFolds`, `keptMirrorImages`): the other is drawn
+  as its image, and two that each start on a circle stay as placed. Found with
+  the engine, not in a file: a diagonal precreased by its corners beside one
+  precreased by two points short of them drew its arrow 60 mm away, from the
+  other's circle.
+- **A return held there is drawn closer where that takes it off an edge.** With
+  its tail on the corner, step 2's return ran along the top edge for 8 to
+  14 mm, and rule 12's closer return was refused, as its head comes nearer
+  the side edge than 1.5 mm. It may now come within the same 0.5 mm, but only
+  for a return that then runs along no edge at all. A pentagon's corner folded
+  to one across from it still runs along the edge drawn closer, so it keeps
+  its wider return.
+- One check, `isCircled`, now answers whether an end sits on a circle; five
+  places had their own.
+- **Checked over 58 of his own files and the external corpus.** 52 of 1,332
+  steps change in his, 2 of 2,196 in the corpus, all of them fold-and-unfold
+  arrows on steps with circles. Of the 233 such arrows in his files 162 started
+  on a ring before and 229 do now. The other four are in two steps whose
+  circles mark a crease through two points, which draws no arrow, so they are
+  not those arrows' circles. No step moves to another page. A step file draws
+  every step at one scale, so six of his files draw 1 to 2.4% smaller there,
+  to fit the heads beside a corner.
+- Left as it is: two circles 3 mm apart leave only a stub of the shaft to see
+  between them (one step).
+
 ## Affected Areas
 
 - `apps/web/src/lib/stepDiagram/` — the curves; the painter
@@ -2053,6 +2113,16 @@ Round 8:
 - [x] The fold landing page's outside reverse figure retaken; the other fold figures came out unchanged
 - [x] `npm run diagram-corpus`: 0 of 420 steps changed; 9 problems already broken before
 - [x] In the app, Annotate: a press along the new loops and the outside reverse arrow selects them, and Edit Path's nodes sit on them
+- [ ] His review of the changed steps
+
+Round 9:
+
+- [x] An arrow that starts on a circled point stays on its circle through every pass
+- [x] From a point on an edge, its tail goes in inside the ring, its head clear of the edge
+- [x] Its return drawn closer where that takes it off an edge
+- [x] Every changed step of his files and the external corpus checked beside round 8
+- [x] Lint, typecheck, unit tests
+- [x] `npm run diagram-corpus`
 - [ ] His review of the changed steps
 
 ## Follow-ups

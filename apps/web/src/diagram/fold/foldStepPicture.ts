@@ -87,10 +87,12 @@ import { storedAnnotations } from '../document/diagramFile';
 import { storedScene } from '../pictures/storedScene';
 import {
   arcOverPaper,
+  circledPoints,
   clearedReturns,
   drawnPathLength,
   FEWEST_TURNED,
   footWithin,
+  isCircled,
   laidFoldArrows,
   SHORTEST_ARROW_PATH,
   standsOnTip,
@@ -714,8 +716,6 @@ const TURN_SHORT = mmInPictureUnits(1.5);
 const ON_A_LINE = mmInPictureUnits(0.3);
 /** How far off the line it landed on a turn may have been moved since, and still be turned short of it. */
 const STILL_ON_THE_LINE = mmInPictureUnits(1);
-/** How far a circle at a turn may be from it and still mark that exact point. */
-const CIRCLE_AT_THE_TURN = mmInPictureUnits(1);
 /** How far a plain arc's tail on an edge is set in square from it (`foldArrowLooks.ts`, rule 1). */
 const TAIL_SET_IN = mmInPictureUnits(3);
 /** The shortest arrow, before its ends are set in, that a fold drawn in its own half takes over a shared tip. */
@@ -803,11 +803,11 @@ function turnsShort(
   marks: readonly KnownDiagramAnnotation[],
   lands: ReadonlyMap<string, readonly [PicturePoint, PicturePoint]>
 ): KnownDiagramAnnotation[] {
-  const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+  const circles = circledPoints(marks);
   return marks.map((mark) => {
     const line = lands.get(mark.id);
     if (mark.kind !== 'fold-unfold-arrow' || !line) return mark;
-    if (circles.some((circle) => distance(circle, mark.to) <= CIRCLE_AT_THE_TURN)) return mark;
+    if (isCircled(circles, mark.to)) return mark;
     const [a, b] = line;
     const length = distance(a, b);
     const chord = distance(mark.from, mark.to);
@@ -973,7 +973,8 @@ function linesCross(
  * line until its chord crosses the line where the two lines cross — so the two
  * arrows cross at the middle, as a sheet's two middle lines are drawn. An
  * arrow from a corner keeps its corner, the longest way its paper travels; a
- * diagonal's corner already lies square across from the middle.
+ * diagonal's corner already lies square across from the middle. One that
+ * starts on a circled point stays on it.
  */
 function crossedAtTheMiddle(
   marks: readonly KnownDiagramAnnotation[],
@@ -981,12 +982,13 @@ function crossedAtTheMiddle(
   onPaper: (point: PicturePoint) => boolean
 ): KnownDiagramAnnotation[] {
   const out = [...marks];
+  const circles = circledPoints(marks);
   const middle = ([a, b]: readonly [PicturePoint, PicturePoint]): PicturePoint => [
     (a[0] + b[0]) / 2,
     (a[1] + b[1]) / 2,
   ];
   for (const [i, own] of unfolds.entries()) {
-    if (own.corner) continue;
+    if (own.corner || isCircled(circles, out[own.index]!.from)) continue;
     for (const [j, other] of unfolds.entries()) {
       if (i === j) continue;
       const at = linesCross(own.line, other.line);
@@ -1207,7 +1209,10 @@ function turnedArrows(
  *   otherwise;
  * - a fold-and-unfold's, as round 4 laid its symmetric sets: the shorter, the
  *   fold that moves its paper less far, as which half it moves does not
- *   change its result.
+ *   change its result — but the longer, where it starts on a circled point.
+ *
+ * An arrow that starts on a circled point is never the copy, which would take
+ * it off the point: two that each start on their own stay as placed.
  *
  * Two arrows of a turn ({@link turnedArrows}) keep it, a pinwheel's. Every
  * pair whose arrows then mirror, made so or already, is said (`pairs`): the
@@ -1222,7 +1227,9 @@ function mirroredFolds(
   place: StepPlace
 ): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[]; pairs: MirroredPair[] } {
   const out = { marks: [...marks], arrows: [...arrows] };
+  const circles = circledPoints(marks);
   const markOf = (k: number) => out.marks[out.arrows[k]!.index]!;
+  const startsOnACircle = (k: number) => isCircled(circles, markOf(k).from);
   const inTurn = turnedArrows(marks, arrows);
   // Each fold arrow, by its place among the arrows, with its fold's line: a precrease's, or a plain fold's.
   const folds = arrows.flatMap((arrow, k) => {
@@ -1253,6 +1260,7 @@ function mirroredFolds(
     // is; a plain fold's tail on the paper that fold moves, and the source in its own half of the picture, as one
     // across the mirror would cross its image.
     const copied = (source: number, copy: number) => {
+      if (startsOnACircle(copy)) return null;
       const from = markOf(source);
       const [tail, head] = [inMirror(from.from, mirror), inMirror(from.to, mirror)];
       if (nearPaper(from.to, place) && !nearPaper(head, place)) return null;
@@ -1264,7 +1272,7 @@ function mirroredFolds(
     const length = (k: number) => distance(markOf(k).from, markOf(k).to);
     const [shorter, longer] = length(i) <= length(j) ? [i, j] : [j, i];
     const made =
-      kind === 'fold-unfold-arrow'
+      kind === 'fold-unfold-arrow' && !startsOnACircle(longer)
         ? copied(shorter, longer)
         : (copied(longer, shorter) ?? copied(shorter, longer));
     if (!made) continue;
@@ -1321,8 +1329,10 @@ function laidMirrored(
  * the two on mirrored sides but moved one's ends or gave it another look —
  * set in, moved off a line, a head cleared, a turn stopped short — the one
  * they moved farther from where it was placed (`placed`, by id) is drawn
- * mirrored as the other. A pair the looks laid on one side, as a mirror
- * breaks to keep two arrows from crossing (rule 3), stays as laid.
+ * mirrored as the other. One that starts on a circled point is never redrawn,
+ * which would take it off the point: the other is drawn mirrored as it. A
+ * pair the looks laid on one side, as a mirror breaks to keep two arrows from
+ * crossing (rule 3), stays as laid.
  */
 function keptMirrorImages(
   laid: readonly KnownDiagramAnnotation[],
@@ -1331,6 +1341,7 @@ function keptMirrorImages(
 ): KnownDiagramAnnotation[] {
   if (pairs.length === 0) return [...laid];
   const out = [...laid];
+  const circles = circledPoints(laid);
   const at = new Map(out.map((mark, k) => [mark.id, k]));
   const placedById = new Map(placed.map((mark) => [mark.id, mark]));
   // How far the looks moved an arrow's ends from where it was placed.
@@ -1338,7 +1349,8 @@ function keptMirrorImages(
     const was = placedById.get(mark.id);
     return was ? distance(was.from, mark.from) + distance(was.to, mark.to) : 0;
   };
-  const copied = new Set<string>();
+  // The arrows not redrawn: ones that start on a circled point, and each drawn as another's mirror image, or its source.
+  const settled = new Set(out.flatMap((mark) => (isCircled(circles, mark.from) ? [mark.id] : [])));
   for (const { ids, mirror } of pairs) {
     const [i, j] = ids.map((id) => at.get(id));
     if (i === undefined || j === undefined) continue;
@@ -1347,10 +1359,10 @@ function keptMirrorImages(
     // On one side: the looks broke the mirror to keep the two from crossing.
     if (!((a.bend ?? 0) * (b.bend ?? 0) < 0)) continue;
     const [source, copy] = moved(a) >= moved(b) ? [i, j] : [j, i];
-    if (copied.has(out[source]!.id) && copied.has(out[copy]!.id)) continue;
-    const [from, to] = copied.has(out[copy]!.id) ? [copy, source] : [source, copy];
+    if (settled.has(out[source]!.id) && settled.has(out[copy]!.id)) continue;
+    const [from, to] = settled.has(out[copy]!.id) ? [copy, source] : [source, copy];
     out[to] = mirroredMark(out[from]!, mirror, out[to]!.id);
-    copied.add(out[from]!.id).add(out[to]!.id);
+    settled.add(out[from]!.id).add(out[to]!.id);
   }
   return out;
 }
