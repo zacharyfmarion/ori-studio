@@ -108,7 +108,7 @@ describe('a tip loop behind the paper', () => {
     const [[start, end], ...rest] = primitive.hidden ?? [[NaN, NaN]];
     expect(rest).toEqual([]);
     expect(end).toBe(1);
-    // Its curl a print size, a share of the loop that changes with the size it is drawn at.
+    // Its loop near a print size, a share of the arrow that changes with the size it is drawn at.
     const { project } = drawing.context;
     const measure = measurePath(projectPath(pathArrowPath(primitive, project), project));
     const [, y] = pathPointAt(measure, start * measure.length);

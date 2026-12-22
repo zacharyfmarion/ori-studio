@@ -8,8 +8,7 @@ import {
   hookCubics,
   hookSideOf,
   standingHookEnds,
-  TIP_LOOP,
-  tipLoopCubics,
+  tipLoopCubic,
   unfoldLoopCubic,
   unfoldReturnCubic,
   valleyHookCubic,
@@ -419,77 +418,66 @@ describe('standingHookEnds', () => {
       edgeHookCubics(slid.from, slid.to, 1, 2 * INK)
     );
     expect(hookCubics(from, to, 1, 'edge', 2 * INK)).toEqual(edgeHookCubics(from, to, 1, 2 * INK));
-    expect(hookCubics(from, to, 1, 'tip', 2 * INK, stand)).toEqual(
-      tipLoopCubics(from, to, 1, 2 * INK)
-    );
+    expect(hookCubics(from, to, 1, 'tip', 2 * INK, stand)).toEqual([
+      tipLoopCubic(from, to, 1, 2 * INK),
+    ]);
   });
 });
 
-describe('tipLoopCubics', () => {
+describe('tipLoopCubic', () => {
   const loop = (lengthMm: number, side: 1 | -1, ink = INK) => {
-    const cubics = tipLoopCubics({ x: 0, y: 0 }, { x: lengthMm * MM, y: 0 }, side, ink);
-    if (!cubics) throw new Error('no loop');
-    return cubics;
+    const cubic = tipLoopCubic({ x: 0, y: 0 }, { x: lengthMm * MM, y: 0 }, side, ink);
+    if (!cubic) throw new Error('no loop');
+    return cubic;
   };
+  /** Its points along the arrow from the tip and out to its side, mm. Looping to the left of travel along +x is toward −y on the page. */
+  const inMm = (cubic: HookCubic, side: 1 | -1) =>
+    sampled([cubic]).map(({ x, y }) => ({ along: x / MM, out: (-y * side) / MM }));
 
-  it('curls over the tip it starts on, out past it and back beside it, then runs on to the head', () => {
-    for (const length of [8, 20, 40]) {
-      const [curl, body] = loop(length, 1);
-      expect(curl[0]).toEqual({ x: 0, y: 0 });
-      expect(body[3]).toEqual({ x: length * MM, y: 0 });
-      expect(curl[3]).toEqual(body[0]);
-      // Looping to the left of travel along +x is toward −y on the page.
-      const points = sampled([curl]).map(({ x, y }) => ({ along: x / MM, out: -y / MM }));
-      // Out past the tip by about half its curl, and back beside it a curl across.
-      expect(-Math.min(...points.map((p) => p.along))).toBeCloseTo(TIP_LOOP.curlMm / 2, 0);
-      expect(points.at(-1)!.along).toBeCloseTo(0, 9);
-      expect(points.at(-1)!.out).toBeCloseTo(TIP_LOOP.curlMm, 9);
-      // Turned a little away from its side as it leaves the tip, as the valley hook's tail is.
-      expect(-curl[1].y).toBeLessThan(0);
+  it('loops round just past the tip it starts on and crosses back beside it, like a valley hook', () => {
+    for (const length of [15, 24, 50, 77]) {
+      const points = inMm(loop(length, 1), 1);
+      const crossesBack = points.findIndex((p, k) => k > 0 && p.along >= 0);
+      const looped = points.slice(1, crossesBack);
+      // Past the tip by a small loop, whatever the arrow's length: never a tall cane over it.
+      const past = -Math.min(...looped.map((p) => p.along));
+      expect(past).toBeGreaterThan(1);
+      expect(past).toBeLessThan(4);
+      // Back beside the tip on its own side, not over it.
+      expect(points[crossesBack]!.out).toBeGreaterThan(1);
     }
   });
 
-  it('runs its body nearly straight to the head, never back past the tip, and comes into the head along the arrow', () => {
-    for (const length of [8, 20, 40]) {
-      const [curl, body] = loop(length, 1);
-      const points = sampled([body]).map(({ x, y }) => ({ along: x / MM, out: -y / MM }));
-      expect(Math.min(...points.map((p) => p.along))).toBeGreaterThanOrEqual(-1e-9);
-      // Never farther to its side than where the curl came back beside the tip.
-      expect(Math.max(...points.map((p) => p.out))).toBeLessThanOrEqual(TIP_LOOP.curlMm + 1e-9);
-      const [, , handle, head] = body;
-      const way = Math.atan2(Math.abs(head.y - handle.y), head.x - handle.x);
-      expect(way).toBeLessThan((20 * Math.PI) / 180);
-      // Smooth where the curl hands over to the body: one line through the joint.
-      const [before, joint, after] = [curl[2], curl[3], body[1]];
-      const cross =
-        (joint.x - before.x) * (after.y - joint.y) - (joint.y - before.y) * (after.x - joint.x);
-      expect(Math.abs(cross)).toBeLessThan(1e-9);
+  it('runs on to where the fold lands the tip as one bowed stroke, not a straight body', () => {
+    for (const length of [24, 50, 77]) {
+      const cubic = loop(length, 1);
+      expect(cubic[0]).toEqual({ x: 0, y: 0 });
+      expect(cubic[3].x).toBeCloseTo(length * MM, 9);
+      expect(cubic[3].y).toBeCloseTo(0, 9);
+      const points = inMm(cubic, 1);
+      const bow = Math.max(...points.map((p) => p.out)) / length;
+      expect(bow).toBeGreaterThan(0.08);
+      expect(bow).toBeLessThan(0.3);
     }
   });
 
-  it('mirrors across the chord on the other side, and keeps its curl in print millimetres at any scale', () => {
-    const left = loop(20, 1);
-    const right = loop(20, -1);
-    left.forEach((cubic, c) =>
-      cubic.forEach((point, k) => {
-        expect(right[c]![k]!.x).toBeCloseTo(point.x, 12);
-        expect(right[c]![k]!.y).toBeCloseTo(-point.y, 12);
-      })
-    );
-    const large = tipLoopCubics({ x: 0, y: 0 }, { x: 40 * MM, y: 0 }, 1, 2 * INK)!;
-    left.forEach((cubic, c) =>
-      cubic.forEach((point, k) => {
-        expect(large[c]![k]!.x).toBeCloseTo(2 * point.x, 9);
-        expect(large[c]![k]!.y).toBeCloseTo(2 * point.y, 9);
-      })
-    );
+  it('mirrors across the chord on the other side, and keeps its loop in print millimetres at any scale', () => {
+    const left = loop(24, 1);
+    const right = loop(24, -1);
+    const large = tipLoopCubic({ x: 0, y: 0 }, { x: 48 * MM, y: 0 }, 1, 2 * INK)!;
+    left.forEach((point, k) => {
+      expect(right[k]!.x).toBeCloseTo(point.x, 12);
+      expect(right[k]!.y).toBeCloseTo(-point.y, 12);
+      expect(large[k]!.x).toBeCloseTo(2 * point.x, 9);
+      expect(large[k]!.y).toBeCloseTo(2 * point.y, 9);
+    });
   });
 
   it('is what a tip look draws, and none when its ends meet', () => {
     const from = { x: 0, y: 0 };
     const to = { x: 20 * MM, y: 0 };
-    expect(hookCubics(from, to, 1, 'tip', INK)).toEqual(tipLoopCubics(from, to, 1, INK));
-    expect(tipLoopCubics({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
+    expect(hookCubics(from, to, 1, 'tip', INK)).toEqual([tipLoopCubic(from, to, 1, INK)]);
+    expect(tipLoopCubic({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
   });
 });
 

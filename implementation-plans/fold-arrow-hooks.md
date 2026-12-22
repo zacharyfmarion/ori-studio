@@ -271,6 +271,13 @@ The round sections after this one keep how each rule was built.
     tip however near the tip lands; only a fold that tucks nothing becomes a
     plain arc. The build draws heart-envelope 20 and snail 33–34 as loops
     again, their heads in their pockets.
+  - It bows round the outside, to the side with less of it over the paper
+    (round 8), where it took the side its undrawn loop would have.
+- **A tip loop is drawn as a valley fold's loop is** (round 8; built, for
+  review): one bowed stroke from a small loop over the tip, where it was a
+  round cap and a nearly straight body. Angel 4: "the loop looks bad still on
+  this one - i thought we fixed the curve, it looks nice in other places".
+  Its head, its dotted stretch and its tail on the tip stay.
 - **A head tucks only under the paper it goes behind** (round 4; built,
   agreed). Cat 37: "we should take into account what we are
   mountain folding behind and in front of". There the flap tucks in front of
@@ -309,7 +316,7 @@ The round sections after this one keep how each rule was built.
     valley hook's own medians are close (3.7 mm, 136°, 0.25 at 0.16).
   - To build: the outgoing stroke as the valley hook's one cubic, fitted to
     those medians, and the return refit to them. The mountain tip loop keeps
-    its shape. Built so (`unfoldLoopCubic`, `unfoldReturnCubic`): sitting
+    its shape (until round 8). Built so (`unfoldLoopCubic`, `unfoldReturnCubic`): sitting
     crane 8 and crocodile 14 draw the narrow loop and a return bowed 0.11,
     its head 5.6 mm beside the tail and 1.8 mm past it; 5-petal-lily 44's
     valley hook is unchanged.
@@ -350,6 +357,15 @@ The round sections after this one keep how each rule was built.
     crow 18.
   - Outside reverse folds were not named: the build lists the ones whose
     tails sit inside the paper, for review, and leaves them.
+  - Outside reverse folds too (round 8; built, for review). Sparrow 5:
+    "outside reverse fold should have same arrow treatment as inside reverse
+    fold - so in this case the arrow should start at the tbottom right corner
+    and be outside the model as it travels up the right hand side". Its arrow
+    starts on the tip that swings and is the valley arrow from either side.
+  - A reverse fold's arrow follows its tip however far off the paper it lands
+    (round 8; built, for review). The limit on that, a quarter of the paper's
+    size, was why sparrow 5's arrow sat in the middle of its flap; it still
+    holds for every other fold.
   - Built so: all 90 inside reverse folds' arrows over the corpus start on
     their tips, and no later rule moves a tail. 5-petal-lily 3 starts on
     the right corner, duck 10 on the neck's tip, traditional-frog 33 on each
@@ -538,6 +554,7 @@ to the left of travel as the page shows it.
 - Valley hook: one cubic. Frame: x from tail to tip, y to the side, L the
   length in mm. P0 = tail; P1 = tail + Lb·(−cos 12°, −sin 12°) with
   Lb = 0.85 + 0.138·min(L, 40); P2 = (−2.18, 2.0 + 0.44·L); P3 = tip.
+- Mountain tip loop: the valley hook's cubic (round 8).
 - Mountain edge hook: two cubics, a U whose width is the chord and whose reach
   is 7.35 mm to its side (6.5 mm past the edge from ends laid about 0.85 mm
   inside it).
@@ -1837,7 +1854,7 @@ The round-7 page (sent 12-21; private, local):
 - Not yet as asked: leviathan 20's top line and traditional-frog 33's ends
   (see "Strict sides and arrows that give way").
 
-Round 8, my fixes (standing recommendations):
+Later, my fixes (standing recommendations):
 
 - Leviathan 20: the top U's head moves back about 0.2 mm along its own
   stroke, so the top line runs on.
@@ -1853,9 +1870,64 @@ Round 8, my fixes (standing recommendations):
 - Manta-ray 27: a reverse fold's bow keeps off an edge it would run along
   (at 0.134 it runs 0.2 mm beside one for about 8 mm).
 - Fox 6 and skull-advanced 35 at their own print sizes; the hook `'tip'`
-  migration; room before removal keeping to the segment rule; outside
-  reverse folds' tails. (The Annotate hit test for the new loop was fixed
-  before the merge to main.)
+  migration; room before removal keeping to the segment rule. (The Annotate
+  hit test for the new loop was fixed before the merge to main; outside
+  reverse folds' tails are round 8's.)
+
+### Round 8: what the twenty before-and-after designs showed
+
+The pull request's before-and-after PDF of twenty designs of the external
+corpus went to review on 2026-12-22. His notes, as written:
+
+> sparrow step 5 - outside reverse fold should have same arrow treatment as
+> inside reverse fold - so in this case the arrow should start at the
+> tbottom right corner and be outside the model as it travels up the right
+> hand side
+>
+> angel step 4 - the loop looks bad still on this one - i thought we fixed
+> the curve, it looks nice in other places
+
+As built, for review:
+
+- **An outside reverse fold's arrow is an inside one's** (rule 8). Root
+  cause: round 7 kept only an inside one's tail on the tip; an outside one's
+  was set in 3 mm and went on in, and drew its kind's own head. Built: both
+  start on the tip that swings, only the head set in, bowed round the outside
+  by the least bend that clears the model, and both are the valley arrow from
+  either side (`foldStepPicture.ts`, `arrowKind`).
+- **A reverse fold's arrow follows its tip however far it lands.** Root cause
+  of sparrow 5: its tip lands 0.41 of the paper's size past the paper, and a
+  corner landing more than 0.25 past it does not start the arrow
+  (`FARTHEST_REACH`), so the arrow kept the engine's grip in the middle of
+  the flap. Built: no limit for a reverse fold, inside or outside; every other
+  fold keeps it, so a page still sizes its pictures as it did for them.
+- **A mountain tip loop is the valley hook** (rule 5,
+  `hookedArrowGeometry.ts`, `tipLoopCubic`). Root cause of angel 4: round 7
+  refit the fold-and-unfold loop alone, so a tip loop was still a round cap
+  and a nearly straight body. Built: the valley hook's one cubic. The
+  fold-and-unfold loop's flatter one was drawn beside it on the same steps and
+  not taken: it runs almost along the paper's edges where the valley hook
+  crosses them cleanly.
+- **A short tip's arc bows round the outside.** Found in the check: the new
+  loop turned whale 9's arc over onto the paper, since a short tip's arc took
+  the side of a loop it does not draw. Built: it is weighed as a reverse
+  fold's arc is, as it is drawn, and whale 9 draws as it did; the pass that
+  laid such arrows twice is gone.
+- Measured over the external corpus (112 designs, 2,196 steps), against the
+  pull request before this round: 29 steps' arrows changed — 15 outside
+  reverse folds, 3 inside ones (hummingbird 22, pig 30 and seal 8, whose tips
+  also land far off the paper) and 11 mountain tip loops (star 3 now runs
+  round the outside, where its curl crossed the flap). No design draws its
+  paper smaller to fit a longer arrow; star's is 0.9% larger, its loop
+  narrower.
+- **Open: chicken 16.** It had no arrow and now has one from the tip of its
+  beak, 4.6 mm at the frame — past the 4.22 mm cut — that prints 2.3 mm on
+  its own page, shorter than its head. Fourteen other plain arrows over the
+  corpus print shorter than their heads already. A cut at the printed size
+  would leave them all out.
+- Every outside reverse fold that shows its fold draws an arrow: the three
+  without one (chicken 17, leviathan 33 and penguin 7) are the closing
+  pictures of finished models, which carry no marks.
 
 ## Affected Areas
 
@@ -1969,14 +2041,27 @@ Merge to main (round 7 accepted as it stands, 12-21):
 - [x] Browser check: Behind on a tuck, Dotted and Hidden; a hooked fold-and-unfold arrow pressed on its return and opened in Edit Path; the Rotation slider on a Fold step
 - [x] The fold landing page's figures retaken with the new arrows
 - [x] Side-by-side PDFs, main beside the branch, over the repo's fold examples
-- [ ] Draft PR
+- [x] Draft PR
+
+Round 8:
+
+- [x] Outside reverse folds start on the tip, the valley arrow from either side; reverse folds' arrows follow their tip however far it lands
+- [x] The mountain tip loop drawn as the valley hook
+- [x] A short tip's arc bows round the outside
+- [x] Every changed step of the external corpus checked beside the pull request as it stood
+- [x] Lint, typecheck, unit tests
+- [x] The fold landing page's outside reverse figure retaken; the other fold figures came out unchanged
+- [x] `npm run diagram-corpus`: 0 of 420 steps changed; 9 problems already broken before
+- [x] In the app, Annotate: a press along the new loops and the outside reverse arrow selects them, and Edit Path's nodes sit on them
+- [ ] His review of the changed steps
 
 ## Follow-ups
 
 Left for later, none of them in the PR:
 
 - His answer: may an inside reverse fold's head sit on blank page beside where its tip goes in? As built, a head never leaves the paper it lands on, so giraffe 25's, elephant 11's and frog 29's heads stay on their paper and their arrows come out short (giraffe 25's is 4.5 mm, nearly all head).
-- Round 8 (above): leviathan 20's top line, traditional-frog 33's ends, short lines at small prints, tight returns, heart-card 5, manta-ray 27, fox 6 and skull-advanced 35, outside reverse folds' tails.
+- The fixes listed at the end of round 7: leviathan 20's top line, traditional-frog 33's ends, short lines at small prints, tight returns, heart-card 5, manta-ray 27, fox 6 and skull-advanced 35.
+- Whether an arrow that would print shorter than its own head is left out (chicken 16, round 8).
 - The hook `'tip'` migration.
 - Split `foldArrowLooks.ts`.
 - Annotate polish: a Hook head on an edge, U to Arc keeping 4 mm, the too-short limit, the Behind row's name, a press on a tip loop's barb.

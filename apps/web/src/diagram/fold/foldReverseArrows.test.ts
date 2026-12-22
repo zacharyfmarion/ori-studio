@@ -17,12 +17,11 @@ import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
 import { foldStepPicture } from './foldStepPicture';
 
 /**
- * A reverse fold's arrow (`foldArrowLooks.ts`, rule 8; owner, rounds 6 and
- * 7): the valley arrow for an inside one, from the tip that swings itself —
- * an outside one's ends set in off the corners and its tail on in clear of
- * the edges — bent a little more, never past a cap, where that clears the
- * model, and left out where it lies wholly over the model. One that keeps the
- * engine's grip keeps that bend too.
+ * A reverse fold's arrow, inside or outside (`foldArrowLooks.ts`, rule 8;
+ * owner, rounds 6 to 8): the valley arrow, from the tip that swings itself,
+ * bent a little more, never past a cap, where that clears the model, and left
+ * out where it lies wholly over the model. One that keeps the engine's grip
+ * keeps that bend too.
  */
 
 const mm = mmInPictureUnits;
@@ -30,7 +29,10 @@ const mm = mmInPictureUnits;
 /** The most a reverse fold's arc is bent to clear the model. */
 const CAP = 0.25;
 
-// Kind: an inside reverse fold draws the valley arrow.
+const REVERSES = ['inside', 'outside'] as const;
+type Reverse = (typeof REVERSES)[number];
+
+// Kind: a reverse fold draws the valley arrow.
 
 const SQUARE_SHEET = [
   [0, 0],
@@ -50,10 +52,7 @@ function sequentialIds(): DiagramIdFactory {
  * the way the engine says an inside one's turns a mountain and an outside
  * one's a valley.
  */
-const reverseFold = (
-  reverse: 'inside' | 'outside',
-  direction: 'valley' | 'mountain'
-): FoldStepAction => ({
+const reverseFold = (reverse: Reverse, direction: 'valley' | 'mountain'): FoldStepAction => ({
   kind: 'fold',
   direction,
   line: [
@@ -106,10 +105,10 @@ describe('a reverse fold’s arrow kind', () => {
     expect(kindsSeen(inside, 'back')).toEqual(['valley-line', 'valley-arrow']);
   });
 
-  it('draws an outside reverse fold’s arrow as any fold’s, as its fold turns', () => {
+  it('draws an outside reverse fold’s arrow as the valley arrow from either side too', () => {
     const outside = reverseFold('outside', 'valley');
     expect(kindsSeen(outside, 'front')).toEqual(['valley-line', 'valley-arrow']);
-    expect(kindsSeen(outside, 'back')).toEqual(['mountain-line', 'mountain-arrow']);
+    expect(kindsSeen(outside, 'back')).toEqual(['mountain-line', 'valley-arrow']);
   });
 });
 
@@ -176,15 +175,15 @@ const fromBox = ([u, v]: PicturePoint, [left, top, right, bottom]: ReturnType<ty
   Math.hypot(Math.max(left - u, 0, u - right), Math.max(top - v, 0, v - bottom));
 
 /**
- * The tip's reverse fold — an outside one unless `reverse` says — as the step
- * hands it over: its mark first among `others`, its tail at the tip.
+ * The tip's reverse fold as the step hands it over: its mark first among
+ * `others`, its tail at the tip.
  */
 function laidSweep(
+  reverse: Reverse,
   picture: StepArrowPicture,
   others: readonly KnownDiagramAnnotation[] = [],
   flap: readonly PicturePoint[] = FLAP,
-  ends: readonly [PicturePoint, PicturePoint] = [TIP, LANDS],
-  reverse: 'inside' | 'outside' = 'outside'
+  ends: readonly [PicturePoint, PicturePoint] = [TIP, LANDS]
 ): KnownDiagramAnnotation[] {
   const mark: KnownDiagramAnnotation = {
     id: 'annotation-1',
@@ -199,58 +198,51 @@ function laidSweep(
   return laidFoldArrows([mark, ...others], arrows, picture);
 }
 
-/** The tip's inside reverse fold: its arrow from the tip that swings. */
-const laidInside = (
-  picture: StepArrowPicture,
-  flap: readonly PicturePoint[] = FLAP,
-  ends: readonly [PicturePoint, PicturePoint] = [TIP, LANDS]
-) => laidSweep(picture, [], flap, ends, 'inside');
-
 /**
- * How deep a tail goes into a 45° tip along its middle: set in 3 mm, then on
- * in by 0.1 mm steps until it is 1.5 mm clear of the tip's edges (rule 1,
- * round 6) — past 1.5 mm / sin 22.5° = 3.92 mm, so 4 mm.
+ * How deep a plain arc's tail goes into a 45° tip along its middle: set in
+ * 3 mm, then on in by 0.1 mm steps until it is 1.5 mm clear of the tip's edges
+ * (rule 1, round 6) — past 1.5 mm / sin 22.5° = 3.92 mm, so 4 mm.
  */
 const INTO_A_45_TIP = mm(4);
 
-/** The tail as first set in, 3 mm into the tip along its middle, 22.5° below its top edge: what the bend is chosen from. */
-const SET_IN_TAIL: PicturePoint = [
-  TIP[0] - mm(3) * Math.cos(Math.PI / 8),
-  TIP[1] + mm(3) * Math.sin(Math.PI / 8),
-];
-
-describe('a reverse fold’s arrow look', () => {
-  it('sets an outside one’s ends in off the corners and the edges: its tail into the tip until clear of its edges, its head 3 mm short of the corner it lands on', () => {
-    const [arrow] = laidSweep(paperOf([FLAP, BODY]));
-    expect(distance(arrow!.from, TIP)).toBeCloseTo(INTO_A_45_TIP, 9);
-    expect(inRing(FLAP, arrow!.from)).toBe(true);
-    // Into the tip along its middle, 22.5° below its top edge (y down).
-    const way = Math.atan2(arrow!.from[1] - TIP[1], TIP[0] - arrow!.from[0]);
-    expect(way).toBeCloseTo(Math.PI / 8, 9);
-    // Its head stopped short along the way from its tail as first set in, 3 mm into the tip.
+describe.each(REVERSES)('an %s reverse fold’s arrow look', (reverse) => {
+  it('starts on the tip that swings, on its edge — not set in — its head 3 mm short of the corner it lands on', () => {
+    const [arrow] = laidSweep(reverse, paperOf([FLAP, BODY]));
+    expect(arrow!.from).toEqual(TIP);
+    // Stopped short along its way from the tip.
     expect(distance(arrow!.to, LANDS)).toBeCloseTo(mm(3), 9);
+    expect(arrow!.to[1]).toBeCloseTo(LANDS[1], 12);
+  });
+
+  it('keeps its tail on the tip where a layer’s edge or a crease runs by it', () => {
+    const rings = [FLAP, BODY, ringOf(bumpBox(0.08))];
+    // A layer's edge 1 mm under the tip's top edge, and a crease 0.5 mm in from the tip: a plain arc's tail would go
+    // on in past both.
+    const layer = { a: [0.5, 0.52] as PicturePoint, b: [0.9, 0.52] as PicturePoint, edge: true };
+    const crease = { a: [0.89, 0.5] as PicturePoint, b: [0.89, 0.51] as PicturePoint, edge: false };
+    const [arrow] = laidSweep(reverse, { ...paperOf(rings), lines: [layer, crease] });
+    expect(arrow!.from).toEqual(TIP);
   });
 
   it('keeps an arc’s own bend where that clears the model, bowed round the outside', () => {
-    const [arrow] = laidSweep(paperOf([FLAP, BODY]));
+    const [arrow] = laidSweep(reverse, paperOf([FLAP, BODY]));
     expect(Math.abs(arrow!.bend!)).toBeCloseTo(ARROW_BEND, 12);
     // Over the open page above the way, not over the paper below it.
     expect(arrowApex(arrow!.from, arrow!.to, arrow!.bend!)[1]).toBeLessThan(0.5);
   });
 
-  it('bends a little more, by the least that clears the model by 1 mm', () => {
+  it('bends a little more, by the least that clears the model by 1 mm, judged on its arc from the tip', () => {
     const bump = bumpBox(0.08);
-    const [arrow] = laidSweep(paperOf([FLAP, BODY, ringOf(bump)]));
+    const [arrow] = laidSweep(reverse, paperOf([FLAP, BODY, ringOf(bump)]));
     const bend = Math.abs(arrow!.bend!);
     expect(bend).toBeGreaterThan(ARROW_BEND + 0.005);
     expect(bend).toBeLessThanOrEqual(CAP + 1e-12);
     // Raised in steps of 0.01 from an arc's own.
     const steps = (bend - ARROW_BEND) / 0.01;
     expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6);
-    // Judged on the arc from its tail as set in, before the tail goes on in clear of the edges, last (rule 1).
     const nearest = (at: number) =>
       Math.min(
-        ...arcSamples(SET_IN_TAIL, arrow!.to, Math.sign(arrow!.bend!) * at).map((point) =>
+        ...arcSamples(TIP, arrow!.to, Math.sign(arrow!.bend!) * at).map((point) =>
           fromBox(point, bump)
         )
       );
@@ -259,25 +251,9 @@ describe('a reverse fold’s arrow look', () => {
     expect(nearest(bend - 0.01)).toBeLessThan(mm(1));
   });
 
-  it('takes an outside one’s tail on in clear of the edges last: its bend and its head stay those its tail as set in gives', () => {
-    const rings = [FLAP, BODY, ringOf(bumpBox(0.08))];
-    const [clear] = laidSweep(paperOf(rings));
-    // A layer's edge across the tip, 1 mm under its top edge: the tail goes on in past it, deeper than the tip alone takes it.
-    const layer = { a: [0.5, 0.52] as PicturePoint, b: [0.9, 0.52] as PicturePoint, edge: true };
-    const [deeper] = laidSweep({ ...paperOf(rings), lines: [layer] });
-    expect(distance(clear!.from, TIP)).toBeCloseTo(INTO_A_45_TIP, 9);
-    expect(distance(deeper!.from, TIP)).toBeGreaterThan(INTO_A_45_TIP + mm(1));
-    expect(Math.abs(deeper!.from[1] - 0.52)).toBeGreaterThanOrEqual(mm(1.5) - 1e-9);
-    // Along the same way in, the tip's middle.
-    const way = Math.atan2(deeper!.from[1] - TIP[1], TIP[0] - deeper!.from[0]);
-    expect(way).toBeCloseTo(Math.PI / 8, 9);
-    expect(deeper!.to).toEqual(clear!.to);
-    expect(deeper!.bend).toBe(clear!.bend);
-  });
-
   it('keeps an arc’s own bend where nothing up to the cap clears the model, and crosses it', () => {
     const bump = bumpBox(0.2);
-    const [arrow] = laidSweep(paperOf([FLAP, BODY, ringOf(bump)]));
+    const [arrow] = laidSweep(reverse, paperOf([FLAP, BODY, ringOf(bump)]));
     expect(Math.abs(arrow!.bend!)).toBeCloseTo(ARROW_BEND, 12);
     const over = arcSamples(arrow!.from, arrow!.to, arrow!.bend!).filter(
       (point) => fromBox(point, bump) === 0
@@ -298,90 +274,14 @@ describe('a reverse fold’s arrow look', () => {
       [1, 1],
       [0, 1],
     ];
-    expect(laidSweep(paperOf([everywhere]), [line])).toEqual([line]);
+    expect(laidSweep(reverse, paperOf([everywhere]), [line])).toEqual([line]);
   });
 
-  it('is not slid off an edge its ends lie near, onto the model its bend keeps it off', () => {
-    // A corner of a triangle reversed down inside it, onto its bottom point: the arrow's way runs along its side.
-    const triangle: PicturePoint[] = [
-      [0, 0],
-      [1, 0],
-      [0.5, 0.5],
-    ];
-    const corner: PicturePoint[] = [
-      [0.5, 0],
-      [1, 0],
-      [0.75, 0.25],
-    ];
-    const edges = triangle.map((point, k) => [point, triangle[(k + 1) % 3]!] as const);
-    const [arrow] = laidSweep(paperOf([triangle], edges), [], corner, [
-      [1, 0],
-      [0.5, 0.5],
-    ]);
-    // Its tail set in along the corner's middle, 22.5° below the top edge, on until clear of the corner's edges, and
-    // its head stopped short along its way from the tail as first set in: neither moved off the side, which both lie
-    // within 1.5 mm of.
-    const intoTheCorner = (depth: number): PicturePoint => [
-      1 - depth * Math.cos(Math.PI / 8),
-      depth * Math.sin(Math.PI / 8),
-    ];
-    expect(arrow!.from[0]).toBeCloseTo(intoTheCorner(INTO_A_45_TIP)[0], 9);
-    expect(arrow!.from[1]).toBeCloseTo(intoTheCorner(INTO_A_45_TIP)[1], 9);
-    const setIn = intoTheCorner(mm(3));
-    const way = distance(setIn, [0.5, 0.5]);
-    expect(arrow!.to[0]).toBeCloseTo(0.5 + ((setIn[0] - 0.5) / way) * mm(3), 9);
-    expect(arrow!.to[1]).toBeCloseTo(0.5 + ((setIn[1] - 0.5) / way) * mm(3), 9);
-    // Bowed round the outside of the side, off the triangle.
-    const apex = arrowApex(arrow!.from, arrow!.to, arrow!.bend!);
-    expect(apex[0] + apex[1]).toBeGreaterThan(1);
-  });
-});
-
-describe('an inside reverse fold’s arrow look', () => {
-  it('starts on the tip that swings, on its edge — not set in — its head 3 mm short of the corner it lands on', () => {
-    const [arrow] = laidInside(paperOf([FLAP, BODY]));
-    expect(arrow!.from).toEqual(TIP);
-    // Stopped short along its way from the tip.
-    expect(distance(arrow!.to, LANDS)).toBeCloseTo(mm(3), 9);
-    expect(arrow!.to[1]).toBeCloseTo(LANDS[1], 12);
-  });
-
-  it('keeps its tail on the tip where a layer’s edge or a crease runs by it', () => {
-    const rings = [FLAP, BODY, ringOf(bumpBox(0.08))];
-    // A layer's edge 1 mm under the tip's top edge, and a crease 0.5 mm in from the tip: an outside one's tail goes
-    // on in past both.
-    const layer = { a: [0.5, 0.52] as PicturePoint, b: [0.9, 0.52] as PicturePoint, edge: true };
-    const crease = { a: [0.89, 0.5] as PicturePoint, b: [0.89, 0.51] as PicturePoint, edge: false };
-    const lines = [layer, crease];
-    const [inside] = laidInside({ ...paperOf(rings), lines });
-    expect(inside!.from).toEqual(TIP);
-    const [outside] = laidSweep({ ...paperOf(rings), lines });
-    expect(distance(outside!.from, TIP)).toBeGreaterThan(INTO_A_45_TIP + mm(1));
-  });
-
-  it('bends by the least that clears the model by 1 mm, judged on its arc from the tip', () => {
-    const bump = bumpBox(0.08);
-    const [arrow] = laidInside(paperOf([FLAP, BODY, ringOf(bump)]));
-    const bend = Math.abs(arrow!.bend!);
-    expect(bend).toBeGreaterThan(ARROW_BEND + 0.005);
-    expect(bend).toBeLessThanOrEqual(CAP + 1e-12);
-    const steps = (bend - ARROW_BEND) / 0.01;
-    expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6);
-    const nearest = (at: number) =>
-      Math.min(
-        ...arcSamples(TIP, arrow!.to, Math.sign(arrow!.bend!) * at).map((point) =>
-          fromBox(point, bump)
-        )
-      );
-    expect(nearest(bend)).toBeGreaterThan(mm(0.98));
-    expect(nearest(bend - 0.01)).toBeLessThan(mm(1));
-  });
-
-  it('is measured for the small-arrow cut from the tip it starts on (round 7, where the two rules meet)', () => {
+  it('is measured for the small-arrow cut from the tip it starts on', () => {
     // The tip lands 9 mm off: from the tip, its arc runs the 6 mm to its head, 3 mm short. With its tail set in off the
-    // tip, as an outside fold's is, it would be under 3 mm, too short to draw.
+    // tip, as a plain arc's is, it would be under 3 mm, too short to draw.
     const near: PicturePoint = [TIP[0] - mm(9), TIP[1]];
-    const [arrow] = laidInside(paperOf([FLAP, BODY]), FLAP, [TIP, near]);
+    const [arrow] = laidSweep(reverse, paperOf([FLAP, BODY]), [], FLAP, [TIP, near]);
     expect(arrow!.from).toEqual(TIP);
     expect(drawnPathLength(arrow!)).toBeGreaterThanOrEqual(SHORTEST_ARROW_PATH);
     const setIn: PicturePoint = [
@@ -391,7 +291,8 @@ describe('an inside reverse fold’s arrow look', () => {
     expect(distance(setIn, arrow!.to)).toBeLessThan(SHORTEST_ARROW_PATH);
   });
 
-  it('is not slid off an edge its ends lie near: its tail stays on the corner it swings from', () => {
+  it('is not slid off an edge its ends lie near, onto the model its bend keeps it off', () => {
+    // A corner of a triangle reversed down onto its bottom point: the arrow's way runs along its side.
     const triangle: PicturePoint[] = [
       [0, 0],
       [1, 0],
@@ -403,11 +304,15 @@ describe('an inside reverse fold’s arrow look', () => {
       [0.75, 0.25],
     ];
     const edges = triangle.map((point, k) => [point, triangle[(k + 1) % 3]!] as const);
-    const [arrow] = laidInside(paperOf([triangle], edges), corner, [
+    const [arrow] = laidSweep(reverse, paperOf([triangle], edges), [], corner, [
       [1, 0],
       [0.5, 0.5],
     ]);
+    // Its tail stays on the corner and its head stops 3 mm short along the side: neither moved off it.
     expect(arrow!.from).toEqual([1, 0]);
+    expect(arrow!.to[0]).toBeCloseTo(0.5 + mm(3) * Math.SQRT1_2, 9);
+    expect(arrow!.to[1]).toBeCloseTo(0.5 - mm(3) * Math.SQRT1_2, 9);
+    // Bowed round the outside of the side, off the triangle.
     const apex = arrowApex(arrow!.from, arrow!.to, arrow!.bend!);
     expect(apex[0] + apex[1]).toBeGreaterThan(1);
   });
@@ -425,7 +330,7 @@ describe('a reverse fold’s arrow from the engine’s grip', () => {
   const GRIP: PicturePoint = [0.5, 0.75];
   const UP_THE_LEG: PicturePoint = [0.5, 0.35];
 
-  const laidGrip = (picture: StepArrowPicture, reverse?: 'inside' | 'outside') =>
+  const laidGrip = (picture: StepArrowPicture, reverse?: Reverse) =>
     laidFoldArrows(
       [{ id: 'annotation-1', kind: 'valley-arrow', from: GRIP, to: UP_THE_LEG, bend: ARROW_BEND }],
       [{ index: 0, ...(reverse ? { reverse } : {}) }],
@@ -457,7 +362,7 @@ describe('a reverse fold’s arrow from the engine’s grip', () => {
  * at the origin, its tip reverse-folded across the line x = 0.4: the tip
  * swings along the bottom edge to (0.8, 0), its arrow from the tip.
  */
-const tipReversed = (reverse: 'inside' | 'outside'): FoldStepAction => ({
+const tipReversed = (reverse: Reverse): FoldStepAction => ({
   kind: 'fold',
   direction: reverse === 'inside' ? 'mountain' : 'valley',
   line: [
@@ -512,15 +417,10 @@ const tipOf = ([foot, top]: readonly [PicturePoint, PicturePoint]): PicturePoint
 ];
 
 describe('a reverse fold’s arrow, as the step draws it', () => {
-  it('starts an inside reverse fold’s arrow on the tip that swings, on the paper’s edge', () => {
-    const { tail, line } = drawnFor(tipReversed('inside'));
+  it.each(REVERSES)('starts an %s one’s on the tip that swings, on the paper’s edge', (reverse) => {
+    const { tail, line } = drawnFor(tipReversed(reverse));
     const tip = tipOf(line);
     expect(tail[0]).toBeCloseTo(tip[0], 9);
     expect(tail[1]).toBeCloseTo(tip[1], 9);
-  });
-
-  it('sets an outside reverse fold’s tail into the paper off that tip, as a plain arc’s', () => {
-    const { tail, line } = drawnFor(tipReversed('outside'));
-    expect(distance(tail, tipOf(line))).toBeCloseTo(INTO_A_45_TIP, 9);
   });
 });

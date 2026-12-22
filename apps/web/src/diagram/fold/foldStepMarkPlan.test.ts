@@ -702,6 +702,37 @@ describe('what a step’s fold arrows are laid by', () => {
     close(less.tails!.grip!.front!.corner!.grip.at, 1, 0);
   });
 
+  it('follows a reverse fold’s tip however far off the paper it lands, but not a precrease’s corner', () => {
+    // The same line and corner as the fold that keeps the engine's grip above, landing at y ≈ 1.73.
+    const engine = foldAction('valley', [0, 0.7], [1, 0.9], [0.5, 0.4]);
+    const line = {
+      via: 'free',
+      through: [
+        [0, 0.7],
+        [1, 0.9],
+      ],
+    } as const;
+    for (const kind of ['inside-reverse', 'outside-reverse'] as const) {
+      const placed = foldStepAction(engine, {
+        op: { kind, line, moving: [0.5, 0.4], seed: { scope: 'all' } },
+        parent: squareScene(),
+      });
+      for (const side of ['front', 'back'] as const) {
+        const { corner } = placed.tails!.grip![side]!;
+        close(corner!.grip.at, 1, 0);
+        expect(corner!.grip.image.y).toBeGreaterThan(1.7);
+      }
+    }
+    const precrease = foldStepAction(
+      { ...engine, kind: 'precrease' },
+      {
+        op: { kind: 'precrease', direction: 'valley', line, seed: { scope: 'all' } },
+        parent: squareScene(),
+      }
+    );
+    expect(precrease.tails?.grip?.front?.corner).toBeUndefined();
+  });
+
   it('runs from the corner nearest the middle of the line where two corners apart travel as far', () => {
     // Two triangular flaps side by side, each standing on the line y = 0.5 with its tip 0.4 above it, on a strip
     // of paper below the line that stays.

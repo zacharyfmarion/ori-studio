@@ -106,15 +106,16 @@
  * do not start an edge folded to an edge on the edge — but a squash's whole
  * edge turns, and its arrow runs from the end that travels farthest. It stays
  * too where the corner would land far off the paper, a page shrinking every
- * picture on it to hold that arrow ({@link FARTHEST_REACH}). Where the paper
- * gives an arrow more room on its line than where it is placed — the edge
- * itself, along a whole edge; for an arrow left at the engine's grip, where
- * its paper travels farthest among the paper whose landing is within reach —
- * the step says that too (`fromEdge`, `roomier`): an arrow too short to draw
- * is drawn from there before it is left out (room before removal, round 6).
- * Every other arrow starts where it did, and the step says whether that is on
- * an edge of the moving paper as drawn ({@link tailOnEdge}): a loop starts on
- * an edge.
+ * picture on it to hold that arrow ({@link FARTHEST_REACH}) — but not a
+ * reverse fold's, inside or outside, whose arrow follows its tip to wherever
+ * it lands (owner, 2026-12-22). Where the paper gives an arrow more room on
+ * its line than where it is placed — the edge itself, along a whole edge; for
+ * an arrow left at the engine's grip, where its paper travels farthest among
+ * the paper whose landing is within reach — the step says that too
+ * (`fromEdge`, `roomier`): an arrow too short to draw is drawn from there
+ * before it is left out (room before removal, round 6). Every other arrow
+ * starts where it did, and the step says whether that is on an edge of the
+ * moving paper as drawn ({@link tailOnEdge}): a loop starts on an edge.
  *
  * A plain fold says too the paper it moves, as each side sees it
  * (`movingPaper`): where the folds of a step are one fold turned and the
@@ -531,7 +532,8 @@ const FARTHEST_SHARE = 0.03;
  * still start the arrow ({@link farthestCorner}). A page sizes every picture
  * on it to hold the farthest-reaching mark, so a flap larger than the paper
  * it folds over, its far corner landing half the paper's size away, would
- * shrink them all: such a fold keeps the engine's grip.
+ * shrink them all: such a fold keeps the engine's grip. Not a reverse fold's,
+ * whose arrow follows its tip however far it lands.
  */
 const FARTHEST_REACH = 0.25;
 
@@ -766,6 +768,10 @@ function withArrowFacts(
  */
 type FarthestBy = 'reflection' | 'corner' | 'landing';
 
+/** Which reverse fold a step makes, if it makes one. */
+const reverseOf = ({ kind }: FoldOp): FoldStepAction['reverse'] =>
+  kind === 'inside-reverse' ? 'inside' : kind === 'outside-reverse' ? 'outside' : undefined;
+
 /** Whether a fold carries the paper that moves by reflection in its line ({@link FarthestBy}). */
 const byReflection = (by: FarthestBy | null) => by === 'reflection' || by === 'corner';
 
@@ -784,7 +790,7 @@ function farthestBy(op: FoldOp, placed: FoldStepAction): FarthestBy | null {
   if (op.kind === 'squash') return 'landing';
   // An unfold turns its flap back over the crease it lies folded along: a plain fold's reflection.
   if (op.kind === 'unfold') return 'reflection';
-  if (op.kind === 'inside-reverse' || op.kind === 'outside-reverse') return 'corner';
+  if (reverseOf(op)) return 'corner';
   if (op.kind !== 'valley' && op.kind !== 'mountain' && op.kind !== 'precrease') return null;
   if (op.line.via === 'axiom' && [2, 3, 6].includes(op.line.axiom)) return null;
   // A hand-set line's arrow between the points it brings together joins them, as an axiom's does.
@@ -823,12 +829,17 @@ function withArrowTails(
   const states =
     child && placed.kind !== 'precrease' ? earStates(foldStateFrame(parent), parent, child) : null;
   const moves = paperThatMoves(parent, placed.moving, states);
+  // A reverse fold's arrow follows the tip that swings however far off the paper it lands, as published diagrams draw
+  // one (owner, 2026-12-22).
+  const reverse = reverseOf(op);
+  const reach = reverse ? Infinity : FARTHEST_REACH;
   const tailsOf = (grip: FoldGrip | null | undefined, far: boolean): FoldArrowTails => {
     const tails: FoldArrowTails = {};
     if (!grip) return tails;
     for (const side of SEEN_FROM) {
       const paper = { scene: parent, moves };
-      const farthest = far && by ? farthestCorner(placed, grip, by, side, paper, states) : null;
+      const farthest =
+        far && by ? farthestCorner(placed, grip, by, side, paper, states, null, reach) : null;
       // A segment's arrow crosses it: where the corner that travels farthest crosses outside, from the nearest whose
       // way crosses it, small near the crease, or the farthest that does should that be too short to draw; failing
       // either, the engine's ends across the segment ({@link segmentGrips}).
@@ -898,8 +909,7 @@ function withArrowTails(
   return {
     ...placed,
     ...(op.kind === 'squash' ? { squash: true as const } : {}),
-    ...(op.kind === 'inside-reverse' ? { reverse: 'inside' as const } : {}),
-    ...(op.kind === 'outside-reverse' ? { reverse: 'outside' as const } : {}),
+    ...(reverse ? { reverse } : {}),
     ...(Object.keys(tails).length > 0 ? { tails } : {}),
     ...(paper ? { movingPaper: paper } : {}),
     ...(flap ? { tuckFlap: flap } : {}),
@@ -1145,11 +1155,11 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
  * runs from the end of that edge that travels farthest, its far edge's travel
  * the longest the paper makes (owner, 2026-12-19: "the longest path the paper
  * travels in the move"). Null too where the corner lands out of reach of the
- * paper ({@link FARTHEST_REACH}). Given a segment of the line (`within`),
- * the corner is the farthest whose way to where it lands crosses it, ends
- * included: a precrease of a segment crosses its line within it (owner,
- * round 6), from the nearest such corner ({@link nearestCornerAcross}), this
- * one where that is too short to draw.
+ * paper (`reach`, {@link FARTHEST_REACH}). Given a segment of the line
+ * (`within`), the corner is the farthest whose way to where it lands crosses
+ * it, ends included: a precrease of a segment crosses its line within it
+ * (owner, round 6), from the nearest such corner
+ * ({@link nearestCornerAcross}), this one where that is too short to draw.
  */
 function farthestCorner(
   action: FoldStepAction,
@@ -1158,7 +1168,8 @@ function farthestCorner(
   side: 'front' | 'back',
   paper: { scene: FoldScene; moves: MovesAt },
   states: EarStates | null,
-  within: readonly [Point, Point] | null = null
+  within: readonly [Point, Point] | null = null,
+  reach = FARTHEST_REACH
 ): FoldFarthestCorner | null {
   const seen = by === 'landing' && !states ? null : seenFold(action, grip, side, paper);
   if (!seen) return null;
@@ -1176,7 +1187,7 @@ function farthestCorner(
   if (!corner) return null;
   // A whole edge folded over: diagrams do not start an edge folded to an edge on the edge. A squash's turns.
   if (by === 'corner') {
-    return corner.wholeEdge ? null : reflectedCorner(seen, corner, paper.scene, states);
+    return corner.wholeEdge ? null : reflectedCorner(seen, corner, paper.scene, states, reach);
   }
   const sheet = sheetOf(corner.at, corner.face);
   const landing = sheet && states ? landingGrip(states, sheet) : null;
@@ -1192,17 +1203,18 @@ function farthestCorner(
  * face `face`) to its mirror image in the fold's line, with how many layers
  * that stay still lie over where it lands ({@link landingGrip}), and that
  * paper as the side sees it. Null where the corner is on no face, or lands
- * out of reach of the paper ({@link FARTHEST_REACH}).
+ * out of reach of the paper (`reach`, {@link FARTHEST_REACH}).
  */
 function reflectedCorner(
   { fold, flap, sheetOf }: SeenFold,
   corner: { at: Point; face: number },
   scene: FoldScene,
-  states: EarStates | null
+  states: EarStates | null,
+  reach = FARTHEST_REACH
 ): FoldFarthestCorner | null {
   const sheet = sheetOf(corner.at, corner.face);
   const image = reflect(fold, corner.at);
-  if (!sheet || !withinReach(scene, image)) return null;
+  if (!sheet || !withinReach(scene, image, reach)) return null;
   const landing = states ? landingGrip(states, sheet) : null;
   return {
     grip: { at: corner.at, image, hidden_at: 0, hidden_image: landing?.hidden_image ?? null },
@@ -1664,11 +1676,11 @@ function farthestPaper(
 
 /**
  * Whether a point lies within reach of the paper of `scene`: inside the box
- * of the paper, grown each way by {@link FARTHEST_REACH} of its longer side
- * ({@link reachBox}).
+ * of the paper, grown each way by `reach` ({@link FARTHEST_REACH}) of its
+ * longer side ({@link reachBox}).
  */
-function withinReach(scene: FoldScene, at: Point): boolean {
-  const box = reachBox(scene);
+function withinReach(scene: FoldScene, at: Point, reach = FARTHEST_REACH): boolean {
+  const box = reachBox(scene, 0, reach);
   return (
     box !== null && at.x >= box.minX && at.x <= box.maxX && at.y >= box.minY && at.y <= box.maxY
   );
@@ -1676,12 +1688,13 @@ function withinReach(scene: FoldScene, at: Point): boolean {
 
 /**
  * The box an arrow may reach on the picture of `scene`: the box of its paper,
- * grown each way by {@link FARTHEST_REACH} of its longer side, and `by` more.
- * Null for a scene with no paper.
+ * grown each way by `reach` ({@link FARTHEST_REACH}) of its longer side, and
+ * `by` more. Null for a scene with no paper.
  */
 function reachBox(
   scene: FoldScene,
-  by = 0
+  by = 0,
+  reach = FARTHEST_REACH
 ): { minX: number; minY: number; maxX: number; maxY: number } | null {
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { polygon } of scene.subfaces) {
@@ -1695,7 +1708,7 @@ function reachBox(
     }
   }
   if (!(maxX >= minX && maxY >= minY)) return null;
-  const grown = FARTHEST_REACH * Math.max(maxX - minX, maxY - minY) + by;
+  const grown = reach * Math.max(maxX - minX, maxY - minY) + by;
   return { minX: minX - grown, minY: minY - grown, maxX: maxX + grown, maxY: maxY + grown };
 }
 

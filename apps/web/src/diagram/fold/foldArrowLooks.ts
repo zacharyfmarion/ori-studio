@@ -133,25 +133,26 @@
  *    in half lands one, keeps the U round the edge (`foldStepPicture.ts`). A
  *    long straight edge folded behind, as far all along it, keeps its edge
  *    hook.
- * 5. **Mountain tip loops** ({@link tipLoopCubics}): a mountain arrow from a
- *    tip the walk out from the middle of the fold finds to where the fold
- *    lands it (`tip`), where it lands more than 1 mm clear of the paper that
- *    stays still, where a reader sees it land (rule 4), or on a tip no U
- *    fits, loops over the tip, off the paper,
- *    and runs back across it to the head: dotted where it runs behind the
- *    paper that stays still, solid past it (`tipLoopHiddenStretches`). So
- *    does one from the corner that travels farthest where no U stands on it
- *    and one way round keeps it off the paper (rule 4). Its side scored as a
- *    valley hook's is: its curl off the paper; then the way round that goes
+ * 5. **Mountain tip loops** ({@link tipLoopCubic}): a mountain arrow from a tip
+ *    the walk out from the middle of the fold finds to where the fold lands it
+ *    (`tip`), where it lands more than 1 mm clear of the paper that stays
+ *    still, where a reader sees it land (rule 4), or on a tip no U fits, loops
+ *    over the tip, off the paper, and runs back across it to the head: dotted
+ *    where it runs behind the paper that stays still, solid past it
+ *    (`tipLoopHiddenStretches`). So does one from the corner that travels
+ *    farthest where no U stands on it and one way round keeps it off the paper
+ *    (rule 4). Its shape is a valley hook's (owner, 2026-12-22), and its side
+ *    is scored as one's: its loop off the paper; then the way round that goes
  *    behind no paper at all, so that none of it is dotted, where one way does
  *    and the other does not (owner, 2026-12-20) — turned off the paper that
- *    stays still rather than across it; then its body over the paper.
- *    A tip that lands less than 15 mm from where it was is drawn as a plain
- *    mountain arc instead (owner, round 6), from the tip to where it lands:
- *    its tail set in along the middle of the tip (rule 1), bowed 0.134 on the
- *    side its loop is laid on among the step's other arrows, and kept there;
- *    dotted where it runs behind paper as any mountain arc. Not a tuck's: it
- *    keeps its loop however near its tip lands (rule 7).
+ *    stays still rather than across it; then its body over the paper. A tip
+ *    that lands less than 15 mm from where it was is drawn as a plain mountain
+ *    arc instead (owner, round 6), from the tip to where it lands: its tail set
+ *    in along the middle of the tip (rule 1), bowed 0.134 round the outside —
+ *    to the side where less of it lies over the paper, as a reverse fold's is
+ *    (rule 8) — which no rule after turns; dotted where it runs behind paper as
+ *    any mountain arc. Not a tuck's: it keeps its loop however near its tip
+ *    lands (rule 7).
  * 6. **Heads that meet**: two arrows whose heads land on one point — a rabbit
  *    ear's pair, a mirrored pair — each stop 0.6 mm short of it.
  * 7. **Tucks** ({@link laidMark}): a tuck's arrow (`pocket`, a valley or
@@ -182,37 +183,31 @@
  *    an edge hook or a tip loop keeps that look, which already goes behind the
  *    paper (rules 4 and 5).
  * 8. **Reverse folds** ({@link sweepOn}): a reverse fold's arrow, inside or
- *    outside, runs from the tip that moves to where the fold lands it, bowed
- *    to the side where fewest of its points lie over the paper — round the
- *    outside. An inside reverse fold's tail is the tip itself, on the edge of
- *    the flap that swings (owner, round 7): set into the paper, it reads as a
- *    valley fold's. It is not set in, does not go on in, and no rule after
- *    moves it — neither off a crease (rule 1) nor off a line it lies along
- *    (rule 9); only its head is set in, 3 mm short of the corner it lands on
- *    (rule 1), and kept off the lines (rule 11). An outside reverse fold's
- *    ends are set in as a plain arc's are, its tail going on in clear of the
- *    edges last (rule 1).
- *    Its bend is the least from an arc's own 0.134 up to 0.25, in steps of
- *    0.01, that clears the model: none of its points over the paper or within
- *    1 mm of its outline, but within 1.5 mm of an end and as much farther as
- *    rule 1 sets a plain arc's end in there — 3 mm, at most a fifth of the
- *    arrow, at its tail whether or not it is set in: the way an arc from a
- *    tip takes to leave it, between the tip's edges. An outside one's is
- *    judged from its tail as set in, before it goes on in, so going on in
- *    never lowers the bend that clears the model nor moves its head; an
- *    inside one's from the tip. Where none does it keeps an arc's own bend
- *    and crosses the model; and where every point of that arc lies over the
- *    paper, either way, the fold draws no arrow: its line says the fold
- *    alone. Never hooked, nor slid off a line its ends lie near (rule 9) nor
- *    raised off an edge (rule 10), which would take it onto the model or
- *    round it: a reverse fold keeps its own bend. So does one whose arrow
- *    keeps the engine's grip on the flap's face, from no tip
- *    (`foldStepPicture.ts`) — two flaps folded from one corner whose arrows
- *    would land together, say a model's two legs: bent the least up to 0.25
- *    that clears the model, judged from where it first gets 1 mm clear of
- *    the paper it starts or lands inside; where it never does, it keeps an
- *    arc's own bend (owner, round 7: a leg's arrow bows round the outside of
- *    the leg). An inside reverse fold's arrow is the valley arrow
+ *    outside, runs from the tip that moves to where the fold lands it, bowed to
+ *    the side where fewest of its points lie over the paper — round the
+ *    outside. Its tail is the tip itself, on the edge of the flap that swings
+ *    (owner, round 7; outside reverse folds too, 2026-12-22): set into the
+ *    paper, it reads as a valley fold's. It is not set in, does not go on in,
+ *    and no rule after moves it — neither off a crease (rule 1) nor off a line
+ *    it lies along (rule 9); only its head is set in, 3 mm short of the corner
+ *    it lands on (rule 1), and kept off the lines (rule 11). Its bend is the
+ *    least from an arc's own 0.134 up to 0.25, in steps of 0.01, that clears
+ *    the model: none of its points over the paper or within 1 mm of its
+ *    outline, but within 1.5 mm of an end and as much farther as rule 1 sets a
+ *    plain arc's end in there — 3 mm, at most a fifth of the arrow, at its tail
+ *    too, though it is not set in: the way an arc from a tip takes to leave it,
+ *    between the tip's edges. Where none does it keeps an arc's own bend and
+ *    crosses the model; and where every point of that arc lies over the paper,
+ *    either way, the fold draws no arrow: its line says the fold alone. Never
+ *    hooked, nor slid off a line its ends lie near (rule 9) nor raised off an
+ *    edge (rule 10), which would take it onto the model or round it: a reverse
+ *    fold keeps its own bend. So does one whose arrow keeps the engine's grip
+ *    on the flap's face, from no tip (`foldStepPicture.ts`) — two flaps folded
+ *    from one corner whose arrows would land together, say a model's two legs:
+ *    bent the least up to 0.25 that clears the model, judged from where it
+ *    first gets 1 mm clear of the paper it starts or lands inside; where it
+ *    never does, it keeps an arc's own bend (owner, round 7: a leg's arrow bows
+ *    round the outside of the leg). A reverse fold's arrow is the valley arrow
  *    (`foldStepPicture.ts`).
  * 9. **Arcs off the lines** ({@link offTheLines}): a plain arc, not a reverse
  *    fold's (rule 8) nor a fold-and-unfold arrow's, whose tail and head both
@@ -244,8 +239,8 @@
  *    never far round it nor out over a flap's corner (owner, rounds 6b and
  *    7). Failing that it bows the other way, as much, where that runs along
  *    no edge and the rules that set its side allow it — it is in no turn
- *    (rule 3), not kept on its loop's side (rule 5) nor moved off a line
- *    (rule 9), it crosses no arc of its pair it did not, and it stays as
+ *    (rule 3), not a short tip's round the outside (rule 5) nor moved off a
+ *    line (rule 9), it crosses no arc of its pair it did not, and it stays as
  *    clear of the step's other marks and as much over the paper (rule 2).
  *    Failing both it keeps its bow, over the edge: overlap is fine. A
  *    mirrored pair is bowed together, by the larger raise of the two, or
@@ -377,7 +372,7 @@ import {
   edgeHookCubics,
   HOOK_PAST_THE_PAPER_MM,
   hookSideOf,
-  tipLoopCubics,
+  tipLoopCubic,
   unfoldLoopCubic,
   unfoldReturnCubic,
   valleyHookCubic,
@@ -413,10 +408,9 @@ export interface StepFoldArrow {
   /**
    * A reverse fold's arrow from the tip that moves to where the fold lands it
    * (rule 8): bowed to the side where fewest of its points lie over the paper
-   * ({@link sweepOn}), its head set in; an inside reverse fold's tail on the
-   * tip itself, an outside one's set in as a plain arc's is. Where all of its
-   * points lie over the paper and no bend clears the model, the fold draws no
-   * arrow. Never hooked.
+   * ({@link sweepOn}), its tail on the tip itself and only its head set in.
+   * Where all of its points lie over the paper and no bend clears the model,
+   * the fold draws no arrow. Never hooked.
    */
   sweep?: true;
   /** A mountain arrow's free edge, as the picture shows it: the edge it hooks round. Without one it stays an arc. */
@@ -610,9 +604,9 @@ const LEAST_TAIL_CLEARANCE = mm(0.75);
  */
 export const SHORTEST_ARROW_PATH = mm(1.5 * DIAGRAM_ARROWHEAD_INK.length * ANNOTATION_INK_MM);
 /**
- * A tip loop whose tip lands nearer than this is drawn as a plain arc instead (rule 5): a loop of its fixed curl
- * over so short a way reads as a knot, not as the tip going behind. Not a tuck's, whose loop is what takes the tip
- * into its pocket (rule 7).
+ * A tip loop whose tip lands nearer than this is drawn as a plain arc instead (rule 5): a loop over so short a way
+ * reads as a knot, not as the tip going behind. Not a tuck's, whose loop is what takes the tip into its pocket
+ * (rule 7).
  */
 const SHORTEST_TIP_LOOP = mm(15);
 /** How near the paper a head lands to land on it: a tenth of a millimetre, so a corner it lands on exactly counts. */
@@ -965,7 +959,7 @@ function endsSetIn(
 /**
  * How long a fold arrow's path is as drawn at the 50 mm frame, in picture
  * units: its whole curve, tail to head ({@link arrowPolyline}) — an arc's
- * length, a valley loop's, a tip loop's or a U's with its curl — and a
+ * length, a loop's whole, a U's round its far turn — and a
  * fold-and-unfold arrow's one way, its return not added.
  */
 export function drawnPathLength(mark: KnownDiagramAnnotation): number {
@@ -1286,9 +1280,10 @@ interface ArcEnds {
 }
 
 /**
- * A reverse fold's sweep on one side (rule 8): how many of the fold's own
- * arc's points, and of an arc's four test points ({@link arcOverPaper}), lie
- * over the paper, which its side is chosen by; and whether the fold draws no
+ * An arc that goes round the outside, on one side — a reverse fold's sweep
+ * (rule 8), or a short tip's (rule 5): how many of the fold's own arc's
+ * points, and of an arc's four test points ({@link arcOverPaper}), lie over
+ * the paper, which its side is chosen by; and whether the fold draws no
  * arrow, its arc wholly over the model.
  */
 interface Sweep {
@@ -1304,11 +1299,10 @@ const SWEEP_BENDS: readonly number[] = Array.from(
 ).concat(MOST_SWEEP_BEND);
 
 /**
- * Where a reverse fold's arc starts (rule 8): on the tip that moves itself,
- * as an inside one's does; set in from it, as an outside one's is; or at the
+ * Where a reverse fold's arc starts (rule 8): on the tip that moves, or at the
  * engine's grip on the flap's face, where it sweeps from no tip.
  */
-type ArcStart = 'tip' | 'set-in' | 'grip';
+type ArcStart = 'tip' | 'grip';
 
 /**
  * A reverse fold's arc's bend on `side` (rule 8): the least of
@@ -1348,39 +1342,24 @@ function bendsOf(clearing: readonly [number | null, number | null]): readonly [n
 }
 
 /**
- * Rule 8: a reverse fold's sweep's ends, and the way its tail goes on in. An
- * inside reverse fold's tail stays on the tip of the flap that swings, on its
- * edge — set into the paper, it reads as a valley fold's (owner, round 7) —
- * with no way on in: only its head is set in (rule 1). An outside reverse
- * fold's ends are set in as a plain arc's are.
- */
-function sweptEnds(
-  mark: KnownDiagramAnnotation,
-  arrow: StepFoldArrow,
-  circles: readonly PicturePoint[],
-  onPaper: (point: PicturePoint) => boolean
-): { set: KnownDiagramAnnotation; way: TailWay | null } {
-  if (arrow.reverse === 'inside')
-    return { set: endsSetIn(mark, null, circles, onPaper), way: null };
-  return setInOnItsWay(mark, arrow.tail, circles, onPaper);
-}
-
-/**
  * A reverse fold's sweep on `side` (rule 8). Its side and whether it is
  * drawn are judged on the fold's own arc, from the tip to where it lands
  * (`fold`), at an arc's own bend, as always: its points counted at
- * {@link SWEEP_STEPS} steps along it, those within {@link SWEEP_ENDS} of an
- * end left out. The fold draws no arrow only where every point counted lies
- * over the paper and no bend `clears` the model ({@link reverseBend}).
+ * {@link SWEEP_STEPS} steps along it, those within `ends` of an end left out.
+ * The fold draws no arrow only where every point counted lies over the paper
+ * and no bend `clears` the model ({@link reverseBend}). A short tip's arc
+ * (rule 5) is counted as it is drawn, from its tail inside the tip, and to its
+ * ends: the way round the outside leaves the paper sooner.
  */
 function sweepOn(
   fold: ArcEnds,
   side: Side,
   clears: boolean,
-  onPaper: (point: PicturePoint) => boolean
+  onPaper: (point: PicturePoint) => boolean,
+  ends = SWEEP_ENDS
 ): Sweep {
   const counted = arcPoints(fold.from, fold.to, side * ARROW_BEND, SWEEP_STEPS).filter(
-    (point) => distance(point, fold.from) > SWEEP_ENDS && distance(point, fold.to) > SWEEP_ENDS
+    (point) => distance(point, fold.from) > ends && distance(point, fold.to) > ends
   );
   const over = counted.filter((point) => onPaper(point)).length;
   return {
@@ -1474,8 +1453,8 @@ const svg = ([x, y]: PicturePoint) => ({ x, y });
 
 /**
  * A hooked arrow's one cubic from `from` to `to`, looping to `side`, as the
- * canvas draws it: `loop`'s — a fold-and-unfold arrow's own loop, or a valley
- * hook.
+ * canvas draws it: `loop`'s — a fold-and-unfold arrow's own loop, a mountain
+ * fold's over the tip it folds behind, or a valley hook.
  */
 function hookCubic(
   from: PicturePoint,
@@ -1483,54 +1462,62 @@ function hookCubic(
   side: Side,
   loop: HookLoop
 ): HookCubic | null {
-  return (loop === 'unfold' ? unfoldLoopCubic : valleyHookCubic)(
-    svg(from),
-    svg(to),
-    side,
-    INK_UNITS
-  );
+  const cubic =
+    loop === 'unfold' ? unfoldLoopCubic : loop === 'tip' ? tipLoopCubic : valleyHookCubic;
+  return cubic(svg(from), svg(to), side, INK_UNITS);
 }
 
 /**
  * The loop a hooked arrow is drawn with, as its side is scored: `unfold`, a
- * fold-and-unfold arrow's own (`unfoldLoopCubic`); `true`, a valley hook.
+ * fold-and-unfold arrow's own (`unfoldLoopCubic`); `tip`, a mountain fold's
+ * over the tip it folds behind (`tipLoopCubic`); `true`, a valley hook.
  */
-type HookLoop = true | 'unfold';
+type HookLoop = true | 'unfold' | 'tip';
 
 /** The loop an arrow of `kind` is drawn with hooked, as its side is scored ({@link HookLoop}). */
 function hookLoopOf(kind: KnownDiagramAnnotation['kind']): HookLoop {
   return hookLookOf(kind) === 'unfold' ? 'unfold' : true;
 }
 
-/** A mountain fold's tip loop from `from` to `to`, curling to `side`, as the canvas draws it. */
-function tipLoop(
+/** A tip loop's points, tail first; its chord where its ends meet. */
+function tipLoopPoints(from: PicturePoint, to: PicturePoint, side: Side): Polyline {
+  const cubic = hookCubic(from, to, side, 'tip');
+  return cubic ? cubicPoints(cubic, 40) : [from, to];
+}
+
+/** Whether most of a tip loop's loop, behind its tail, lies off the paper, as a valley hook's is scored ({@link loopTerm}). */
+function loopsOffThePaper(
   from: PicturePoint,
   to: PicturePoint,
-  side: Side
-): readonly [HookCubic, HookCubic] | null {
-  return tipLoopCubics(svg(from), svg(to), side, INK_UNITS);
-}
-
-/** A tip loop's points, tail first: its curl over the tip, then its body; its chord where its ends meet. */
-function tipLoopPoints(from: PicturePoint, to: PicturePoint, side: Side): Polyline {
-  const cubics = tipLoop(from, to, side);
-  return cubics
-    ? [...cubicPoints(cubics[0], 16), ...cubicPoints(cubics[1], 24).slice(1)]
-    : [from, to];
-}
-
-/** Whether most of a tip loop's curl, past its tail, lies off the paper, as a valley hook's loop is scored. */
-function curlsOffThePaper(
-  cubics: readonly [HookCubic, HookCubic],
+  side: Side,
   onPaper: (point: PicturePoint) => boolean
 ): boolean {
-  const curl = cubicPoints(cubics[0], 16).slice(1);
-  return curl.filter((point) => !onPaper(point)).length * 2 >= curl.length;
+  return loopTerm(hookLoop(from, to, side, 'tip'), onPaper, undefined) === 1;
+}
+
+/**
+ * Four points along a tip loop's stroke back across the paper, past its loop:
+ * as many as an arc's `paper` term counts.
+ */
+function strokePoints(from: PicturePoint, to: PicturePoint, side: Side): PicturePoint[] {
+  const cubic = hookCubic(from, to, side, 'tip');
+  if (!cubic) return [];
+  const way: PicturePoint = [to[0] - from[0], to[1] - from[1]];
+  const points = cubicPoints(cubic, 64);
+  // The last point at or behind the tail is where the loop crosses back beside it.
+  let past = 0;
+  points.forEach((point, k) => {
+    if (dot([point[0] - from[0], point[1] - from[1]], way) <= 0) past = k;
+  });
+  const stroke = points.slice(past + 1, -1);
+  return [1, 3, 5, 7]
+    .map((eighth) => stroke[Math.floor((stroke.length * eighth) / 8)])
+    .filter((point) => point !== undefined);
 }
 
 /**
  * Rule 5: whether a tip loop on `side` goes behind no paper, so none of it is
- * dotted: its curl lies mostly off the paper, and past the fold — the
+ * dotted: its loop lies mostly off the paper, and past the fold — the
  * perpendicular bisector of its ends, past which the paper stays still and the
  * tip goes behind it (`tipLoopHiddenStretches`) — none of its way runs over
  * the paper but its head, where the fold lands the tip.
@@ -1541,13 +1528,13 @@ function tipLoopInSightOn(
   side: Side,
   onPaper: (point: PicturePoint) => boolean
 ): boolean {
-  const cubics = tipLoop(from, to, side);
-  if (!cubics || !curlsOffThePaper(cubics, onPaper)) return false;
+  const cubic = hookCubic(from, to, side, 'tip');
+  if (!cubic || !loopsOffThePaper(from, to, side, onPaper)) return false;
   const way: PicturePoint = [to[0] - from[0], to[1] - from[1]];
   const middle: PicturePoint = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
   const pastTheFold = (point: PicturePoint) =>
     dot([point[0] - middle[0], point[1] - middle[1]], way) > 0;
-  return [...cubicPoints(cubics[0], 16), ...cubicPoints(cubics[1], 96)].every(
+  return cubicPoints(cubic, 112).every(
     (point) => !pastTheFold(point) || distance(point, to) <= ON_THE_PAPER || !onPaper(point)
   );
 }
@@ -1568,11 +1555,11 @@ export function tipLoopInSight(
 }
 
 /**
- * A tip loop's side's terms but `clear` (rule 5): `loop` 1 where its curl
- * lies mostly off the paper, as a valley hook's loop is scored; `inSight` 1
+ * A tip loop's side's terms but `clear` (rule 5): `loop` 1 where its loop
+ * lies mostly off the paper, as a valley hook's is scored; `inSight` 1
  * where it goes behind no paper at all ({@link tipLoopInSightOn}) and its
  * tail, under no flap (`tailBehind`), is not dotted either; `paper` how many
- * of four points along its body, which runs back across the paper, lie over
+ * of four points along its stroke, which runs back across the paper, lie over
  * it, 0 to 4 as an arc's are; `kept` 1 on the side it was laid with.
  */
 function tipTerms(
@@ -1584,14 +1571,11 @@ function tipTerms(
   tailBehind: boolean
 ): ShapeTerms {
   const kept = side === today ? 1 : 0;
-  const cubics = tipLoop(from, to, side);
-  if (!cubics) return { loop: 0, inSight: 0, creased: 0, paper: 0, down: 0, kept };
-  const body = cubicPoints(cubics[1], 5).slice(1, -1);
   return {
-    loop: curlsOffThePaper(cubics, onPaper) ? 1 : 0,
+    loop: loopsOffThePaper(from, to, side, onPaper) ? 1 : 0,
     inSight: !tailBehind && tipLoopInSightOn(from, to, side, onPaper) ? 1 : 0,
     creased: 0,
-    paper: body.filter(onPaper).length,
+    paper: strokePoints(from, to, side).filter(onPaper).length,
     down: 0,
     kept,
   };
@@ -2333,14 +2317,13 @@ interface Laid {
   under: readonly (readonly PicturePoint[])[] | null;
   /** For a reverse fold's arc, its bend on side +1 and on side −1 (rule 8, {@link reverseBend}). */
   bends: readonly [number, number] | null;
-  /** For a reverse fold's sweep, its points over the paper on side +1 and on side −1 ({@link sweepOn}). */
+  /**
+   * For an arc that goes round the outside — a reverse fold's sweep (rule 8), a short tip's (rule 5) — its points
+   * over the paper on side +1 and on side −1 ({@link sweepOn}).
+   */
   sweeps: readonly [Sweep, Sweep] | null;
-  /** For a tip loop drawn as a plain arc (rule 5), that arc, its ends set in. */
-  plainTip: KnownDiagramAnnotation | null;
-  /** For a plain arc whose tail is set in — such a tip's, and an outside reverse fold's sweep's too — the way it is set in (rule 1). */
+  /** For a plain arc whose tail is set in, a short tip's among them, the way it is set in (rule 1). */
   way: TailWay | null;
-  /** Whether it keeps the side it was laid with, chosen by no other rule: such a plain arc, on its loop's side. */
-  kept: boolean;
   /** For a precrease that creases a segment of its line, that segment, which it crosses within (rule 2). */
   creased: readonly [PicturePoint, PicturePoint] | null;
 }
@@ -2521,15 +2504,15 @@ export function laidFoldArrows(
   const circled = (point: PicturePoint) =>
     circles.some((circle) => distance(circle, point) <= ON_THE_TAIL);
   const lines = picture.lines ?? [];
-  const asLoops: Laid[] = arrows.flatMap((arrow): Laid[] => {
+  const laid: Laid[] = arrows.flatMap((arrow): Laid[] => {
     const mark = marks[arrow.index];
     if (!mark || !LAID_KINDS.has(mark.kind)) return [];
-    // A reverse fold's sweep: an arc from the tip, never hooked, bent a little more where that clears the model; an
-    // outside reverse fold's tail goes on in last, as a plain arc's does, an inside one's stays on its tip.
+    // A reverse fold's sweep, inside or outside: an arc from the tip that swings, never hooked, bent a little more
+    // where that clears the model. Its tail stays on the tip, on the edge — set into the paper, it reads as a valley
+    // fold's (owner, round 7) — and only its head is set in (rule 1).
     if (arrow.sweep) {
-      const { set: drawn, way } = sweptEnds(mark, arrow, circles, picture.onPaper);
-      const start = arrow.reverse === 'inside' ? 'tip' : 'set-in';
-      const clearing = clearingBends(mark, drawn, picture.onPaper, start);
+      const drawn = endsSetIn(mark, null, circles, picture.onPaper);
+      const clearing = clearingBends(mark, drawn, picture.onPaper, 'tip');
       return [
         {
           index: arrow.index,
@@ -2545,9 +2528,7 @@ export function laidFoldArrows(
             sweepOn(mark, 1, clearing[0] !== null, picture.onPaper),
             sweepOn(mark, -1, clearing[1] !== null, picture.onPaper),
           ],
-          plainTip: null,
-          way,
-          kept: false,
+          way: null,
           creased: null,
         },
       ];
@@ -2563,30 +2544,30 @@ export function laidFoldArrows(
     const onTip =
       across && SIDES.every((side) => tipHookEnds(across, side) !== null) ? across : null;
     const edge = mountain && !onTip ? (arrow.edge ?? null) : null;
+    const overTip = mountain && !onTip && arrow.tip === true;
+    // A tip that lands near: a plain arc round the outside, not a loop (rule 5). Not a tuck's (`pocket`), which keeps
+    // its loop (rule 7).
+    const nearTip = overTip && !mark.pocket && distance(mark.from, mark.to) < SHORTEST_TIP_LOOP;
     const look: Laid['look'] = onTip
       ? 'edge'
-      : mountain && arrow.tip
-        ? 'tip'
+      : overTip
+        ? nearTip
+          ? 'arc'
+          : 'tip'
         : edge
           ? 'edge'
           : valley && mayHook(mark, arrow, circles, picture)
             ? 'hook'
             : 'arc';
-    // A valley arrow that does not loop has its ends set in, before its side is chosen; so does a mountain arc from
-    // the corner that travels farthest, unless diagrams draw it plain — a squash's, say.
+    // A valley arrow that does not loop has its ends set in, before its side is chosen; so does a short tip's arc,
+    // along the middle of the tip, and a mountain arc from the corner that travels farthest, unless diagrams draw it
+    // plain — a squash's, say.
     const fromCorner =
       mark.kind === 'mountain-arrow' && arrow.tail?.on === 'corner' && !arrow.plain;
     const { set: drawn, way } =
-      look === 'arc' && (valley || fromCorner)
+      look === 'arc' && (valley || nearTip || fromCorner)
         ? setInOnItsWay(mark, arrow.tail, circles, picture.onPaper)
         : { set: mark, way: null };
-    // A tip that lands near: the plain arc its loop gives way to (rule 5), its tail set in along the middle of the tip.
-    // Not a tuck's (`pocket`), which keeps its loop (rule 7).
-    const { hook: _loop, ...unlooped } = mark;
-    const plain =
-      look === 'tip' && !mark.pocket && distance(mark.from, mark.to) < SHORTEST_TIP_LOOP
-        ? setInOnItsWay({ ...unlooped, bend: ARROW_BEND }, arrow.tail, circles, picture.onPaper)
-        : null;
     // A reverse fold's arc from the engine's grip keeps its own bend too (rule 8): the least that clears the model.
     const reverse = arrow.reverse !== undefined && look === 'arc';
     return [
@@ -2600,16 +2581,20 @@ export function laidFoldArrows(
         flap: arrow.tail?.on === 'corner' ? arrow.tail.flap : null,
         under: arrow.under ?? null,
         bends: reverse ? bendsOf(clearingBends(mark, drawn, picture.onPaper, 'grip')) : null,
-        sweeps: null,
-        plainTip: plain?.set ?? null,
-        way: way ?? plain?.way ?? null,
-        kept: false,
+        // Always drawn: never dropped for lying over the model, as a reverse fold's is.
+        sweeps: nearTip
+          ? [
+              sweepOn(drawn, 1, true, picture.onPaper, 0),
+              sweepOn(drawn, -1, true, picture.onPaper, 0),
+            ]
+          : null,
+        way,
         creased: arrow.creased ?? null,
       },
     ];
   });
-  if (asLoops.length === 0) return [...marks];
-  const { laid, sides } = laidSides(marks, asLoops, picture, mirrored);
+  if (laid.length === 0) return [...marks];
+  const sides = chosenSides(marks, laid, picture, mirrored);
   const out = [...marks];
   // The lines the picture draws — its creases and edges, and the step's own lines — a plain arc keeps off (rule 9).
   const stepLines = marks
@@ -2850,43 +2835,13 @@ function startingSide(arrow: Laid): Side {
 }
 
 /**
- * The laid arrows and their sides (rule 5 and {@link chosenSides}): a tip
- * loop too short to read (`plainTip`) drawn as its plain arc, on the side the
- * loop is laid on with the step's other arrows — laid first as loops — and
- * kept there; then every other arrow's side chosen again round it. `mirrored`
- * as {@link chosenSides} takes it.
- */
-function laidSides(
-  marks: readonly KnownDiagramAnnotation[],
-  asLoops: readonly Laid[],
-  picture: StepArrowPicture,
-  mirrored: readonly (readonly [string, string])[]
-): { laid: readonly Laid[]; sides: Side[] } {
-  const loopSides = chosenSides(marks, asLoops, picture, mirrored);
-  if (asLoops.every((arrow) => !arrow.plainTip)) return { laid: asLoops, sides: loopSides };
-  const laid = asLoops.map((arrow, k): Laid => {
-    if (!arrow.plainTip) return arrow;
-    const side = loopSides[k]!;
-    return {
-      ...arrow,
-      mark: { ...arrow.plainTip, bend: side * ARROW_BEND },
-      look: 'arc',
-      today: side,
-      plainTip: null,
-      kept: true,
-    };
-  });
-  return { laid, sides: chosenSides(marks, laid, picture, mirrored) };
-}
-
-/**
  * Every laid arrow's side: rule 2 for each, rule 3 for turns and mirrored
  * pairs — two arrows whose ends mirror, or of folds that mirror (`mirrored`,
  * by their marks' ids) — and a lone mountain arc on the side it was laid
- * with. A turn starts on the side most of its arrows were laid with. Each
- * group that turns and mirrored pairs join is chosen against the others'
- * latest sides, round after round, until none changes. An arrow `kept` on its
- * side joins no turn nor pair, and stays on it.
+ * with, but a short tip's, which goes round the outside (rule 5). A turn
+ * starts on the side most of its arrows were laid with. Each group that turns
+ * and mirrored pairs join is chosen against the others' latest sides, round
+ * after round, until none changes.
  */
 function chosenSides(
   marks: readonly KnownDiagramAnnotation[],
@@ -2902,17 +2857,17 @@ function chosenSides(
     const side: Side = lead === 0 ? sides[turn[0]!]! : lead > 0 ? 1 : -1;
     for (const k of turn) sides[k] = side;
   }
-  // A lone mountain arc keeps its side; every other arrow, and a mountain arc in a pair or a turn, is chosen.
+  // A lone mountain arc keeps its side, but one round the outside (rule 5); every other arrow, and a mountain arc in a
+  // pair or a turn, is chosen.
   const chosen = laid.map(
     (arrow, k) =>
-      !arrow.kept &&
-      (arrow.mark.kind === 'valley-arrow' ||
-        arrow.sweeps !== null ||
-        arrow.mark.kind === 'fold-unfold-arrow' ||
-        arrow.look === 'edge' ||
-        arrow.look === 'tip' ||
-        turnOf[k]! >= 0 ||
-        mirrors.some(([i, j]) => i === k || j === k))
+      arrow.mark.kind === 'valley-arrow' ||
+      arrow.sweeps !== null ||
+      arrow.mark.kind === 'fold-unfold-arrow' ||
+      arrow.look === 'edge' ||
+      arrow.look === 'tip' ||
+      turnOf[k]! >= 0 ||
+      mirrors.some(([i, j]) => i === k || j === k)
   );
   // A turn's arrows are chosen together, each tied to its first.
   const tied = turns.flatMap((turn) => turn.slice(1).map((k): [number, number] => [turn[0]!, k]));
@@ -2963,7 +2918,7 @@ function chosenSides(
 
 /** Rule 3's turns and mirrored pairs among the laid arrows ({@link sideLinks}), by their places among them. */
 interface SideLinks {
-  /** The turns, none of whose arrows is kept on its side, each in the order the turn takes them ({@link turnGroups}). */
+  /** The turns, each in the order the turn takes them ({@link turnGroups}). */
   turns: number[][];
   /** Each arrow's turn among `turns`; −1 for none. */
   turnOf: number[];
@@ -2974,14 +2929,13 @@ interface SideLinks {
 /**
  * Rule 3's turns ({@link turnGroups}) and mirrored pairs: two arrows laid
  * alike whose ends mirror each other, or of folds that mirror (`mirrored`, by
- * their marks' ids) — never two of one turn, which keeps its turn. An arrow
- * `kept` on its side is in neither.
+ * their marks' ids) — never two of one turn, which keeps its turn.
  */
 function sideLinks(
   laid: readonly Laid[],
   mirrored: readonly (readonly [string, string])[]
 ): SideLinks {
-  const turns = turnGroups(laid).filter((turn) => turn.every((k) => !laid[k]!.kept));
+  const turns = turnGroups(laid);
   const turnOf = laid.map((_, k) => turns.findIndex((turn) => turn.includes(k)));
   const folds = new Set(mirrored.map(([a, b]) => `${a} ${b}`));
   const foldsMirror = (a: Laid, b: Laid) =>
@@ -2990,8 +2944,7 @@ function sideLinks(
   for (let i = 0; i < laid.length; i += 1) {
     for (let j = i + 1; j < laid.length; j += 1) {
       const [a, b] = [laid[i]!, laid[j]!];
-      if (!alike(a, b) || a.kept || b.kept || (turnOf[i]! >= 0 && turnOf[i] === turnOf[j]))
-        continue;
+      if (!alike(a, b) || (turnOf[i]! >= 0 && turnOf[i] === turnOf[j])) continue;
       if (foldsMirror(a, b) || mirroredEnds(a.mark, b.mark)) mirrors.push([i, j]);
     }
   }
@@ -3164,10 +3117,7 @@ function endDirection(
 ): PicturePoint | null {
   const { from, to } = mark;
   if (look === 'hook' || look === 'tip') {
-    const cubic =
-      look === 'tip'
-        ? tipLoop(from, to, side)?.[1]
-        : hookCubic(from, to, side, hookLoopOf(mark.kind));
+    const cubic = hookCubic(from, to, side, look === 'tip' ? 'tip' : hookLoopOf(mark.kind));
     if (!cubic) return null;
     const [, , handle, tip] = cubic;
     const length = Math.hypot(tip.x - handle.x, tip.y - handle.y);
@@ -4106,8 +4056,8 @@ interface EdgeArc {
   side: Side;
   /**
    * Whether the rules that set its side let it bow to the other: it is in no
-   * turn (rule 3), not kept on its loop's side (rule 5), and not moved off a
-   * line, which it bows away from (rule 9).
+   * turn (rule 3), not a short tip's, which goes round the outside (rule 5),
+   * and not moved off a line, which it bows away from (rule 9).
    */
   free: boolean;
 }
@@ -4135,7 +4085,7 @@ function edgeArcs(
     index: laid[k]!.index,
     way: laid[k]!.way,
     side: sides[k]!,
-    free: links.turnOf[k]! < 0 && !laid[k]!.kept && !slid.has(k),
+    free: links.turnOf[k]! < 0 && laid[k]!.sweeps === null && !slid.has(k),
   }));
   return { arcs, joined };
 }

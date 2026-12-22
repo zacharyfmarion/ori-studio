@@ -129,11 +129,9 @@ describe('a mountain tip loop too short to read, drawn as a plain arc', () => {
     expect(laid!.from).toEqual(TIP);
   });
 
-  it('bows to the side its loop turns to among the step’s arrows, and keeps it there', () => {
+  it('bows round the outside of the paper, whichever way it was laid', () => {
     // The paper's top right corner, a strip along its top folded behind, the corner landing 10 mm down the paper's
-    // right edge. Its loop turns off the paper, to the right of the page, where it goes behind none of it (rule 5),
-    // though it was laid the other way; the plain arc keeps that side, where a lone mountain arc would keep the one
-    // it was laid with.
+    // right edge: bowed to the right of the page, the arc goes behind none of it.
     const CORNER: PicturePoint = [0.5, 0.1];
     const left: StepArrowPicture = {
       ...SQUARE,
@@ -145,14 +143,36 @@ describe('a mountain tip loop too short to read, drawn as a plain arc', () => {
       [0.5, 0.1 + mm(5)],
       [0, 0.1 + mm(5)],
     ];
-    const laidWith = arrow('mountain-arrow', CORNER, [0.5, 0.1 + mm(10)], { bend: -ARROW_BEND });
-    const [laid] = laidFoldArrows(
-      [laidWith],
-      [{ index: 0, tip: true, tail: { on: 'corner', flap: [strip] } }],
-      left
-    );
-    expect(laid!.hook).toBeUndefined();
-    expect(laid!.bend).toBeCloseTo(ARROW_BEND, 12);
+    for (const bend of [ARROW_BEND, -ARROW_BEND]) {
+      const [laid] = laidFoldArrows(
+        [arrow('mountain-arrow', CORNER, [0.5, 0.1 + mm(10)], { bend })],
+        [{ index: 0, tip: true, tail: { on: 'corner', flap: [strip] } }],
+        left
+      );
+      expect(laid!.hook).toBeUndefined();
+      expect(laid!.bend).toBeCloseTo(ARROW_BEND, 12);
+    }
+  });
+
+  it('bows away from the paper where the tip lands clear of it, off the page side of the tip', () => {
+    // A 30° tip pointing right, its top edge level, folded behind up over that edge: it lands 9 mm up and to the
+    // left, on open page, where neither way round goes behind the paper.
+    const POINT: PicturePoint = [0.6, 0.5];
+    const tip = corner(POINT, 165, 30, 0.5);
+    const open: StepArrowPicture = { ...SQUARE, onPaper: (point) => inRing(tip, point) };
+    const lands = moved(POINT, towards(225), mm(9));
+    for (const bend of [ARROW_BEND, -ARROW_BEND]) {
+      const [laid] = laidFoldArrows(
+        [arrow('mountain-arrow', POINT, lands, { bend })],
+        [{ index: 0, tip: true, tail: { on: 'corner', flap: [corner(POINT, 165, 30, mm(8))] } }],
+        open
+      );
+      expect(laid!.hook).toBeUndefined();
+      const apex = arrowApex(laid!.from, laid!.to, laid!.bend!);
+      // Up and to the right of its chord: away from the paper, which is below the tip and to its left.
+      expect(apex[0]).toBeGreaterThan((laid!.from[0] + laid!.to[0]) / 2);
+      expect(apex[1]).toBeLessThan((laid!.from[1] + laid!.to[1]) / 2);
+    }
   });
 });
 

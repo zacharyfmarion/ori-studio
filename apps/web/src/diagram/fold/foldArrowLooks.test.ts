@@ -962,8 +962,8 @@ describe('a mountain fold’s tip loop', () => {
     const [laid] = laidFoldArrows(marks, [{ index: 0, tip: true }], SQUARE);
     const obstacle = markObstacle(laid!);
     expect(obstacle).not.toBeNull();
-    // Its curl, out past the tip, is part of what the others keep clear of.
-    expect(Math.min(...obstacle!.points.map(([, v]) => v))).toBeLessThan(0.1 - mm(1.5));
+    // Its loop, out past the tip, is part of what the others keep clear of.
+    expect(Math.min(...obstacle!.points.map(([, v]) => v))).toBeLessThan(0.1 - mm(1));
   });
 });
 

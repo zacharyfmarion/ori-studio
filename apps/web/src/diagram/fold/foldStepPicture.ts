@@ -1588,12 +1588,12 @@ function tuckedTail(
 
 /**
  * The arrow a fold's grip draws, as the side the picture shows sees the fold:
- * an inside reverse fold's is the valley arrow from either side, whatever its
- * line says (owner, round 6).
+ * a reverse fold's, inside (owner, round 6) or outside (2026-12-22), is the
+ * valley arrow from either side, whatever its line says.
  */
 function arrowKind(action: FoldStepAction, back: boolean): DiagramAnnotationKind {
   if (action.kind === 'precrease') return 'fold-unfold-arrow';
-  if (action.reverse === 'inside') return 'valley-arrow';
+  if (action.reverse) return 'valley-arrow';
   return (action.direction === 'valley') !== back ? 'valley-arrow' : 'mountain-arrow';
 }
 

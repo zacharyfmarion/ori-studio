@@ -1299,12 +1299,11 @@ describe('a fold arrow looped over a tip', () => {
     expect(cleanAnnotation(tip)).toBe(tip);
   });
 
-  it('is drawn from the tip, its curl out past it, to where the tip lands', () => {
+  it('is drawn from the tip, its loop out past it, to where the tip lands', () => {
     const cubics = hookedArrowCubics(tip)!;
-    expect(cubics).toHaveLength(2);
+    expect(cubics).toHaveLength(1);
     expect(cubics[0]![0]).toEqual([0.5, 0.2]);
-    expect(cubics[1]![3]).toEqual([0.5, 0.6]);
-    expect(cubics[1]![0]).toEqual(cubics[0]![3]);
+    expect(cubics[0]![3]).toEqual([0.5, 0.6]);
     // Out past the tip, up the page, before it runs down to the head.
     const above = Math.min(
       ...cubics.flatMap((cubic) =>
@@ -1318,10 +1317,11 @@ describe('a fold arrow looped over a tip', () => {
     const shaped = arcToPath(tip);
     expect(shaped.hook).toBe('tip');
     expect(shaped.bend).toBe(-0.1);
-    // Three nodes: the tip, where the curl comes back beside it, the head.
-    expect(shaped.path).toHaveLength(3);
-    const drawn = hookedArrowCubics(tip)!;
-    expect(shaped.path![1]!.at).toEqual(near(drawn[0]![3]));
+    // Two nodes, the tip and the head, their handles the loop's.
+    expect(shaped.path).toHaveLength(2);
+    const [drawn] = hookedArrowCubics(tip)!;
+    expect(shaped.path![0]!.at).toEqual(near(drawn![0]));
+    expect(shaped.path![1]!.at).toEqual(near(drawn![3]));
     expect(arrowShape(shaped)).toEqual({ kind: 'path', path: shaped.path });
     expect(foldArrowShapeOf(shaped)).toBe('hook');
     expect(resetPath(shaped, SQUARE)).toEqual(tip);
