@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
+import type { CpClient } from '../engines/cpTaskSession';
 import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
@@ -470,6 +471,28 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     // The edit that was lost does not leave the pattern looking out of date.
     await editor.runCommand('CreaseSelect', EVERYTHING);
     expect(lines(editor)).toBe(shown);
+  });
+
+  it('under a change a commit was waiting for hands over nothing', async () => {
+    const editor = await open();
+    await settled(editor, examinedNow);
+    const [dying, holding] = [makeValley(editor), editor.hold()];
+    engines[0]!.crash();
+    expect(await dying).toBe(false);
+    expect(await holding).toBeNull();
+    expect(await editor.reopen()).toBe(true);
+    expect(await makeValley(editor)).toBe(true);
+  });
+
+  it('under a commit is gone for it, though the editor has another', async () => {
+    const editor = await open();
+    const { draft, release } = (await editor.hold())!;
+    engines[0]!.crash();
+    await settled(editor, ({ engine }) => engine === 'lost');
+    expect(await editor.reopen()).toBe(true);
+    const work = vi.fn((client: CpClient) => client.loadDocument(STRAY));
+    await expect(draft.withKernel(work)).rejects.toMatchObject({ code: 'cp_engine_lost' });
+    release();
   });
 
   it('stays lost when it does not start, and can be asked again', async () => {

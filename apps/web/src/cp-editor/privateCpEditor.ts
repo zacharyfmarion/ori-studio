@@ -413,14 +413,17 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
       mine = false;
     };
     try {
-      const sheets = await inTurn(sheetsNow);
+      const [sheets, engine] = await inTurn(
+        async () => [await sheetsNow(), await session] as const
+      );
       const { document } = getState();
-      if (sheets && document && !closing.signal.aborted) {
+      // An engine that went meanwhile took a change asked for before this with it.
+      if (sheets && document && engine.isOpen() && !closing.signal.aborted) {
         const draft: CpEditorDraft = {
           document: document.document,
           sheets,
           changed: isChanged(),
-          withKernel: async (work) => work(await client()),
+          withKernel: async (work) => work(engine.client),
         };
         return { draft, release };
       }
