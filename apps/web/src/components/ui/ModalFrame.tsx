@@ -7,7 +7,12 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
-import { registerModalHistory, type ModalHistory } from '../../keyboard/dialogShortcuts';
+import {
+  registerModalHistory,
+  registerModalShortcuts,
+  type ModalHistory,
+  type ModalShortcuts,
+} from '../../keyboard/dialogShortcuts';
 import { IconButton } from './IconButton';
 import { ModalLayerContext } from './modalLayer';
 import { useModalDialog, type ReturnFocus } from './useModalDialog';
@@ -111,6 +116,12 @@ export interface ModalFrameProps {
    * Without one they are refused while it is open.
    */
   history?: ModalHistory;
+  /**
+   * Edit's keys and the menus' commands, for a dialog that edits a crease
+   * pattern (`registerModalShortcuts`). Make it once, reading the latest state
+   * when it is called: another object is another registration.
+   */
+  shortcuts?: ModalShortcuts;
   /** A drag over any of the dialog, backdrop included: a dialog that takes a dropped file. */
   onDragOver?: DragEventHandler<HTMLDivElement>;
   onDragLeave?: DragEventHandler<HTMLDivElement>;
@@ -149,6 +160,7 @@ export function ModalFrame({
   closeOnBackdrop = true,
   returnFocus,
   history,
+  shortcuts,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -162,6 +174,12 @@ export function ModalFrame({
     if (!history || !root) return;
     return registerModalHistory(root, history);
   }, [history, rootRef]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!shortcuts || !root) return;
+    return registerModalShortcuts(root, shortcuts);
+  }, [shortcuts, rootRef]);
 
   const [layer, setLayer] = useState<HTMLElement | null>(null);
 
@@ -199,7 +217,7 @@ export function ModalFrame({
         onBlur={keepFocus}
       >
         <ModalLayerContext.Provider value={layer}>
-          <div className={styles.bar} data-rows={rows || undefined}>
+          <div className={styles.bar} data-rows={rows || undefined} data-dialog-verbs="">
             {rows ? <div className={styles.head}>{heading}</div> : heading}
             {tools !== undefined && <div className={styles.tools}>{tools}</div>}
             <IconButton
@@ -214,7 +232,7 @@ export function ModalFrame({
             {children}
           </div>
           {(footer !== undefined || actions !== undefined) && (
-            <div className={styles.footer}>
+            <div className={styles.footer} data-dialog-verbs="">
               {footer}
               {actions !== undefined && <div className={styles.actions}>{actions}</div>}
             </div>
