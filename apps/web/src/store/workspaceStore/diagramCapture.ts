@@ -33,6 +33,7 @@ import {
   DEFAULT_DIAGRAM_STYLE,
   DEFAULT_LAYER_SPREAD,
   isLockedStep,
+  ownsPattern,
   setFoldStepPicture,
   setLinkedLayerOrder,
   setLinkedPicture,
@@ -148,6 +149,12 @@ export interface DiagramCaptureRequest {
    * the store holds them when it runs.
    */
   hold: StepHoldRequest;
+  /**
+   * Link Pattern…: the step is given Edit's pattern, whatever it had. Every
+   * other capture is of the pattern the step has, so one of a step that owns
+   * its pattern is refused (`own-pattern`): this draws Edit's.
+   */
+  linksEdit?: true;
 }
 
 /**
@@ -222,6 +229,8 @@ export type DiagramCaptureOutcome =
   | { status: 'view-refused' }
   | { status: 'busy' }
   | { status: 'read-only' }
+  /** The step owns its pattern, and the capture would have drawn Edit's: nothing was written. */
+  | { status: 'own-pattern' }
   /**
    * The engine's envelope, kept whole: its `code` is what `humanizeError`
    * words for the reader, and its `message` is often a Rust value.
@@ -275,22 +284,29 @@ export interface StepCaptureStart {
 }
 
 /**
- * Begin a capture of a step: mark it capturing (the card's progress row), or
- * say why it cannot be — a read-only diagram, no pattern open, a step that is
- * not there or not this build's, or one already capturing. End it with
- * {@link endStepCapture}, whatever happens.
+ * Begin a capture of a step from Edit's pattern: mark it capturing (the card's
+ * progress row), or say why it cannot be — a read-only diagram, a step that
+ * owns its pattern unless it is being linked to Edit's (`linksEdit`), no
+ * pattern open, a step that is not there or not this build's, or one already
+ * capturing. End it with {@link endStepCapture}, whatever happens.
  */
 export function beginStepCapture(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false,
-  light?: PaperLight | null
+  light?: PaperLight | null,
+  linksEdit = false
 ):
   | StepCaptureStart
-  | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'no-pattern' | 'discarded' | 'busy' }> {
+  | Extract<
+      DiagramCaptureOutcome,
+      { status: 'read-only' | 'own-pattern' | 'no-pattern' | 'discarded' | 'busy' }
+    > {
   const state = store.get();
   if (state.diagramReadOnly) return { status: 'read-only' };
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
+  const step = state.diagram ? stepById(state.diagram, stepId) : null;
+  if (!linksEdit && ownsPattern(step?.source)) return { status: 'own-pattern' };
   const cp = state.oristudioCpDocument;
   if (!cp) return { status: 'no-pattern' };
   const run = beginCaptureRun(store, stepId, blocksPose, light);
@@ -544,7 +560,7 @@ export async function runDiagramCapture(
   stepId: string,
   request: DiagramCaptureRequest
 ): Promise<DiagramCaptureOutcome> {
-  const start = beginStepCapture(store, stepId);
+  const start = beginStepCapture(store, stepId, false, undefined, request.linksEdit);
   if ('status' in start) return start;
   // A capture from outside Pose — Refresh, Refresh All, Show as, a Relink, an
   // Apply — restores the step's record afresh: a solutions cursor stepping it

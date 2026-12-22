@@ -14,6 +14,7 @@ import { requestConfirmation } from '../../store/commandDialogStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
+  isEditLink,
   stepById,
   stepsOf,
   type DiagramStep,
@@ -182,7 +183,7 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
       const store = useWorkspaceStore.getState();
       if (cancelled || store.diagramLoadId !== loadId) break;
       const step = store.diagram ? stepById(store.diagram, stepId) : null;
-      if (step?.source?.kind !== 'cp') continue;
+      if (!step || !isEditLink(step.source)) continue;
       const { scope, render } = step.source;
       refreshing = stepId;
       const outcome = await store

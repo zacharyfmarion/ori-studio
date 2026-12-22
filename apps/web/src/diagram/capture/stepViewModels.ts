@@ -35,6 +35,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { createCpCaptureRuntime } from '../../store/workspaceStore/cpFoldRuntimeBindings';
 import { loadFold } from '../../workspaces/foldGateway';
 import {
+  isEditLink,
   isLockedStep,
   type DiagramCpSource,
   type DiagramFoldStepSource,
@@ -100,6 +101,8 @@ export function stepViewNow(
   if (isLockedStep(step) || (source?.kind !== 'cp' && source?.kind !== 'fold-step'))
     return { status: 'unread' };
   const { render } = source;
+  // Only Edit's pattern is folded for a view: one of its own is read from what the step keeps, or not at all.
+  const folds = isEditLink(source);
   if (role === 'target' && live.link === 'missing') return { status: 'unread' };
   const folded = render.mode === 'folded-flat' || render.mode === 'folded-3d';
   if (role === 'target' && folded && live.link === 'stale') return { status: 'needs-refresh' };
@@ -109,18 +112,18 @@ export function stepViewNow(
     case 'folded-flat': {
       // A picture alone keeps no faces, nor would a Refresh: a linked pattern open in Pose holds its fold.
       if (step.picture?.kind !== 'scene') {
-        return role === 'target' && source.kind === 'cp'
-          ? { status: 'on-press' }
-          : { status: 'unread' };
+        return role === 'target' && folds ? { status: 'on-press' } : { status: 'unread' };
       }
       const page = flatPageOf(step);
       if (typeof page !== 'string') return read(render, { mode: 'folded-flat', page });
       if (page !== 'no-faces' || role === 'source') return { status: 'unread' };
       // No faces kept: a Fold step's come with a Refresh; a linked pattern's held fold is read on a press.
-      return source.kind === 'fold-step' ? { status: 'needs-refresh' } : { status: 'on-press' };
+      if (source.kind === 'fold-step') return { status: 'needs-refresh' };
+      return folds ? { status: 'on-press' } : { status: 'unread' };
     }
     case 'folded-3d': {
       if (source.kind === 'fold-step') return { status: 'replay' };
+      if (!folds) return { status: 'unread' };
       // No live view to read, as a source or before Pose draws one: folded beside it on a press.
       if (role === 'source' || !live.open) return { status: 'on-press' };
       const spatial = spatialPaperMapOf(live.open.model);

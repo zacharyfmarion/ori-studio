@@ -8,7 +8,7 @@ import {
   type DiagramStepLayerOrderRow,
   type DiagramStepLayerOrderState,
 } from '../actions/diagramStepLayerOrderActions';
-import { isLockedStep, type DiagramStep } from '../document/diagramDocument';
+import { isEditLink, isLockedStep, type DiagramStep } from '../document/diagramDocument';
 import { layerOrderSummaryOf } from './captureLayerOrder';
 import { openLinkedPoseOf } from './openLinkedPose';
 import { openDiagramStepLayerOrder, type DiagramStepLayerOrderVia } from './stepLayerOrderActions';
@@ -32,7 +32,7 @@ const NONE: DiagramStepLayerOrder = { row: null, flag: null };
  */
 export function useDiagramStepLayerOrder(step: DiagramStep | null): DiagramStepLayerOrder {
   const { t } = useTranslation();
-  const source = step && !isLockedStep(step) && step.source?.kind === 'cp' ? step.source : null;
+  const source = step && !isLockedStep(step) && isEditLink(step.source) ? step.source : null;
   const stepId = source ? step!.id : null;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const busy = useWorkspaceStore(

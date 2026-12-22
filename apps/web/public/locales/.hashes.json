@@ -7574,7 +7574,18 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3",
+    "panels:diagram.pattern.busy": "6a4e14d7584a",
+    "panels:diagram.pattern.gone": "7b4917094657",
+    "panels:diagram.pattern.noSheet": "5d5993cbf6d5",
+    "panels:diagram.pattern.notAdded": "cdf11d19285f",
+    "panels:diagram.pattern.notApplied": "15f34a86101b",
+    "panels:diagram.pattern.replaced": "e4e64e2ebff1",
+    "panels:diagram.pattern.severalSheets": "116ece94167a",
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15151,7 +15162,18 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3",
+    "panels:diagram.pattern.busy": "6a4e14d7584a",
+    "panels:diagram.pattern.gone": "7b4917094657",
+    "panels:diagram.pattern.noSheet": "5d5993cbf6d5",
+    "panels:diagram.pattern.notAdded": "cdf11d19285f",
+    "panels:diagram.pattern.notApplied": "15f34a86101b",
+    "panels:diagram.pattern.replaced": "e4e64e2ebff1",
+    "panels:diagram.pattern.severalSheets": "116ece94167a",
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22730,7 +22752,18 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3",
+    "panels:diagram.pattern.busy": "6a4e14d7584a",
+    "panels:diagram.pattern.gone": "7b4917094657",
+    "panels:diagram.pattern.noSheet": "5d5993cbf6d5",
+    "panels:diagram.pattern.notAdded": "cdf11d19285f",
+    "panels:diagram.pattern.notApplied": "15f34a86101b",
+    "panels:diagram.pattern.replaced": "e4e64e2ebff1",
+    "panels:diagram.pattern.severalSheets": "116ece94167a",
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29855,7 +29888,18 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3",
+    "panels:diagram.pattern.busy": "6a4e14d7584a",
+    "panels:diagram.pattern.gone": "7b4917094657",
+    "panels:diagram.pattern.noSheet": "5d5993cbf6d5",
+    "panels:diagram.pattern.notAdded": "cdf11d19285f",
+    "panels:diagram.pattern.notApplied": "15f34a86101b",
+    "panels:diagram.pattern.replaced": "e4e64e2ebff1",
+    "panels:diagram.pattern.severalSheets": "116ece94167a",
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -36980,7 +37024,18 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3",
+    "panels:diagram.pattern.busy": "6a4e14d7584a",
+    "panels:diagram.pattern.gone": "7b4917094657",
+    "panels:diagram.pattern.noSheet": "5d5993cbf6d5",
+    "panels:diagram.pattern.notAdded": "cdf11d19285f",
+    "panels:diagram.pattern.notApplied": "15f34a86101b",
+    "panels:diagram.pattern.replaced": "e4e64e2ebff1",
+    "panels:diagram.pattern.severalSheets": "116ece94167a",
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44557,7 +44612,18 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3",
+    "panels:diagram.pattern.busy": "6a4e14d7584a",
+    "panels:diagram.pattern.gone": "7b4917094657",
+    "panels:diagram.pattern.noSheet": "5d5993cbf6d5",
+    "panels:diagram.pattern.notAdded": "cdf11d19285f",
+    "panels:diagram.pattern.notApplied": "15f34a86101b",
+    "panels:diagram.pattern.replaced": "e4e64e2ebff1",
+    "panels:diagram.pattern.severalSheets": "116ece94167a",
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52134,7 +52200,18 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3",
+    "panels:diagram.pattern.busy": "6a4e14d7584a",
+    "panels:diagram.pattern.gone": "7b4917094657",
+    "panels:diagram.pattern.noSheet": "5d5993cbf6d5",
+    "panels:diagram.pattern.notAdded": "cdf11d19285f",
+    "panels:diagram.pattern.notApplied": "15f34a86101b",
+    "panels:diagram.pattern.replaced": "e4e64e2ebff1",
+    "panels:diagram.pattern.severalSheets": "116ece94167a",
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59259,6 +59336,17 @@
     "panels:diagram.pose.lightStrength": "63ee3a1b965a",
     "panels:diagram.pose.lightStrengthAmount": "6eae0dff5b4b",
     "panels:diagram.pose.lightStrengthHint": "dce65605fb33",
-    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb"
+    "panels:diagram.pose.copyViewApply3dHint": "350425a93acb",
+    "panels:diagram.picture.ownPattern": "97e034a8542b",
+    "panels:diagram.pose.heldFaceAutoOwnHint": "01dfefdfb296",
+    "panels:diagram.pose.heldFaceResetOwnHint": "a0de2a4fa3b3",
+    "panels:diagram.pattern.busy": "6a4e14d7584a",
+    "panels:diagram.pattern.gone": "7b4917094657",
+    "panels:diagram.pattern.noSheet": "5d5993cbf6d5",
+    "panels:diagram.pattern.notAdded": "cdf11d19285f",
+    "panels:diagram.pattern.notApplied": "15f34a86101b",
+    "panels:diagram.pattern.replaced": "e4e64e2ebff1",
+    "panels:diagram.pattern.severalSheets": "116ece94167a",
+    "panels:diagram.pattern.tooLarge": "c7abf75c0d40"
   }
 }

@@ -63,6 +63,7 @@ import {
 import {
   creasePatternSide,
   creasesFlipped,
+  isEditLink,
   spreadStartsFor,
   stepById,
   type DiagramCpRender,
@@ -1807,17 +1808,17 @@ function poseCarryOf(stepId: string): PoseCarryLookup {
   return diagram ? poseCarryFor(diagram, stepId) : { status: 'none', why: 'first' };
 }
 
-/** The step's source, if it is still in the diagram and linked. */
 /** The step's revision: what a capture begun now is guarded by. */
 function stepRevision(stepId: string): number | undefined {
   const { diagram } = useWorkspaceStore.getState();
   return diagram ? stepById(diagram, stepId)?.revision : undefined;
 }
 
+/** The step's source, if it is still in the diagram and linked to Edit's pattern, which this folds. */
 function currentLinkedSource(stepId: string): DiagramCpSource | null {
   const { diagram } = useWorkspaceStore.getState();
   const step = diagram ? stepById(diagram, stepId) : null;
-  return step && !step.unknown && step.source?.kind === 'cp' ? step.source : null;
+  return step && !step.unknown && isEditLink(step.source) ? step.source : null;
 }
 
 /** Whether the step is shown folded flat in a layer order its record keeps, as this build reads it (H9). */

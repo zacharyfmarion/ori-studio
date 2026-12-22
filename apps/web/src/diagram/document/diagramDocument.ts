@@ -788,6 +788,29 @@ export function isPosedSource(
   return source?.kind === 'cp' || source?.kind === 'fold-step';
 }
 
+/** A crease pattern the step owns: nothing about it is asked of Edit. */
+export type DiagramOwnedCpSource = DiagramCpSource & { readonly pattern: string };
+
+/** A crease pattern linked to the one open in Edit. */
+export type DiagramEditCpSource = DiagramCpSource & { readonly pattern?: undefined };
+
+/** Whether a step's pattern is its own, kept in the file ({@link DiagramCpSource.pattern}). */
+export function ownsPattern(
+  source: DiagramStepSource | null | undefined
+): source is DiagramOwnedCpSource {
+  return source?.kind === 'cp' && source.pattern !== undefined;
+}
+
+/**
+ * Whether a step is linked to a region of Edit's pattern: the only steps whose
+ * status, verbs and captures may read what is open there.
+ */
+export function isEditLink(
+  source: DiagramStepSource | null | undefined
+): source is DiagramEditCpSource {
+  return source?.kind === 'cp' && source.pattern === undefined;
+}
+
 /**
  * The pose a step's source is captured in: the one seam every pose reader
  * goes through, so a source that is not a region of Edit's pattern shares
@@ -860,8 +883,13 @@ export function withRememberedPoses<S extends DiagramPosedSource>(
   after: S
 ): S {
   const { remembered: _ignored, ...rest } = after;
-  // Only a pose of the same kind of source is the same picture's other way.
-  const same = isPosedSource(before) && before.kind === after.kind ? before : null;
+  // Only a pose of the same kind of source is the same picture's other way, and Edit's pattern is not the step's own.
+  const same =
+    isPosedSource(before) &&
+    before.kind === after.kind &&
+    ownsPattern(before) === ownsPattern(after)
+      ? before
+      : null;
   const kept: Partial<Record<DiagramShowAs, DiagramCpRender>> = same ? { ...same.remembered } : {};
   if (same && showAsOf(same.render) !== showAsOf(after.render)) {
     kept[showAsOf(same.render)] = rememberedRender(same.render);
@@ -2559,6 +2587,8 @@ export interface CapturedLink {
   picture: DiagramPicture | null;
   /** The bitmap a picture too detailed to keep as vector is kept as; `picture` names it. */
   asset?: KnownDiagramAsset;
+  /** The pattern a step comes to own with this capture; `source` names it. */
+  pattern?: DiagramCpDocumentAsset;
 }
 
 /**
@@ -2583,7 +2613,10 @@ export function setLinkedPicture(
   ) {
     return document;
   }
-  const withAsset = withAssets(document, link.asset ? [link.asset] : []);
+  const withAsset = withAssets(
+    document,
+    [link.asset, link.pattern].filter((asset) => asset !== undefined)
+  );
   return updatePicture(withAsset, stepId, (current) =>
     // A card's marks are the author's once its picture is a capture (17d).
     releaseCardMarks(

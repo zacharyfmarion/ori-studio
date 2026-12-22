@@ -1483,6 +1483,16 @@
         "stepNoPicture": "ステップ {{number}} にはまだ図がありません"
       }
     },
+    "pattern": {
+      "busy": "折り図にステップをインポートしています。少し待ってからもう一度お試しください",
+      "gone": "このパターンの元のステップはもうないか、別のものを表示しています",
+      "noSheet": "紙が見つかりませんでした。パターンには閉じた輪郭が必要です",
+      "notAdded": "このステップを追加できませんでした",
+      "notApplied": "このパターンを適用できませんでした",
+      "replaced": "別のプロジェクトが開かれました。このパターンは前のプロジェクトのものです",
+      "severalSheets": "1つのステップに表示できる紙は1枚です。ほかの紙を削除してください",
+      "tooLarge": "パターンが大きすぎてプロジェクトに保存できません。サイズは {{size}} MB ですが、1つのステップの上限は {{limit}} MB です"
+    },
     "picker": {
       "cancel": "キャンセル",
       "failed": "展開図のパターンが見つかりませんでした。",
@@ -1516,6 +1526,7 @@
       "missing": "パターンなし",
       "noLayerOrder": "層の重なり順を決められなかったため、折った紙を透かして表示しています。",
       "none": "図はまだありません",
+      "ownPattern": "ステップ独自のパターン · {{shown}}",
       "pattern": "パターン",
       "raster": "アップロードした画像、{{width}} × {{height}} px",
       "sentBack": "{{card}}（裏面から）",
@@ -1625,11 +1636,13 @@
       "handPulled": "手で引っ張った形",
       "heldFace": "固定面",
       "heldFaceAutoHint": "編集と同じ面を固定します",
+      "heldFaceAutoOwnHint": "紙の中心の面を固定します",
       "heldFacePick": "選択",
       "heldFacePickedHint": "このステップ用に選んだ面を固定します",
       "heldFacePickHint": "重なり順ダイアログで、動かさない面を選びます",
       "heldFaceReset": "リセット",
       "heldFaceResetHint": "編集と同じ面を再び固定します",
+      "heldFaceResetOwnHint": "紙の中心の面を再び固定します",
       "lastSolution": "これが最後の重なり順です",
       "layerOrder": "重なり順",
       "layerOrderNone": "なし",

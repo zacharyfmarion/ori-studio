@@ -1611,6 +1611,16 @@
         "stepNoPicture": "O passo {{number}} ainda não tem imagem"
       }
     },
+    "pattern": {
+      "busy": "Passos estão sendo importados para o diagrama: tente de novo em instantes",
+      "gone": "O passo de onde veio este padrão não existe mais ou agora mostra outra coisa",
+      "noSheet": "Nenhuma folha de papel foi encontrada: o padrão precisa de uma borda fechada",
+      "notAdded": "Não foi possível adicionar este passo",
+      "notApplied": "Não foi possível aplicar este padrão",
+      "replaced": "Outro projeto foi aberto, e este padrão pertence ao anterior",
+      "severalSheets": "Um passo mostra uma única folha de papel: exclua as outras",
+      "tooLarge": "O padrão é grande demais para ficar no projeto: ele ocupa {{size}} MB, e um passo comporta {{limit}} MB"
+    },
     "picker": {
       "cancel": "Cancelar",
       "failed": "Não foi possível encontrar os padrões do padrão de vincos.",
@@ -1644,6 +1654,7 @@
       "missing": "Padrão ausente",
       "noLayerOrder": "Não foi possível ordenar as camadas, então mostra o papel dobrado em transparência.",
       "none": "Ainda sem imagem",
+      "ownPattern": "Seu próprio padrão · {{shown}}",
       "pattern": "Padrão",
       "raster": "Imagem enviada, {{width}} × {{height}} px",
       "sentBack": "{{card}}, visto do verso",
@@ -1761,11 +1772,13 @@
       "handPulled": "Pose feita à mão",
       "heldFace": "Face fixa",
       "heldFaceAutoHint": "Fixa a mesma face que em Editar",
+      "heldFaceAutoOwnHint": "Fixa a face no centro do papel",
       "heldFacePick": "Escolher",
       "heldFacePickedHint": "Fixa uma face escolhida para este passo",
       "heldFacePickHint": "Escolha a face que fica parada, no diálogo Ordem das camadas",
       "heldFaceReset": "Redefinir",
       "heldFaceResetHint": "Fixar de novo a mesma face que em Editar",
+      "heldFaceResetOwnHint": "Fixar de novo a face no centro do papel",
       "lastSolution": "Esta é a última ordem de camadas",
       "layerOrder": "Ordem de camadas",
       "layerOrderNone": "Nenhuma",

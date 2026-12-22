@@ -153,6 +153,33 @@ describe('the diagram step verbs', () => {
     ]);
   });
 
+  it('leaves out of a step that owns its pattern what would read Edit’s, and links it anew', () => {
+    const own = { hasSource: true, hasPicture: true, linkKind: 'own' as const };
+    for (const link of ['current', 'stale', 'missing'] as const) {
+      const actions = build({ ...own, link, lightingChanged: true });
+      expect(outline(actions), link).toEqual([
+        'annotate',
+        'duplicate',
+        'after-first',
+        INSERT,
+        MOVE,
+        [
+          'picture',
+          ['upload-picture', 'link-pattern', 'picture-file', 'export-picture', 'remove-picture'],
+        ],
+        'after-groups',
+        'delete',
+      ]);
+      expect(diagramStepCommand(actions, 'link-pattern')).toMatchObject({
+        label: 'Link Pattern…',
+        disabled: false,
+      });
+    }
+    expect(
+      diagramStepCommand(build({ ...own, link: 'current', patternOpen: false }), 'link-pattern')
+    ).toMatchObject({ disabled: true, hint: 'Open a crease pattern in Edit to link it' });
+  });
+
   it('leads an empty step with the ways to give it a picture, or make it a turn, as its Step pane does', () => {
     expect(outline(build({}))).toEqual([
       'upload-picture',

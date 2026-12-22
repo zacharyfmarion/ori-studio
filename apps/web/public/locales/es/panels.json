@@ -1611,6 +1611,16 @@
         "stepNoPicture": "El paso {{number}} aún no tiene imagen"
       }
     },
+    "pattern": {
+      "busy": "Se están importando pasos al diagrama: vuelve a intentarlo en un momento",
+      "gone": "El paso del que procede este patrón ya no está o ahora muestra otra cosa",
+      "noSheet": "No se encontró ninguna hoja de papel: el patrón necesita un borde cerrado",
+      "notAdded": "No se pudo añadir este paso",
+      "notApplied": "No se pudo aplicar este patrón",
+      "replaced": "Se abrió otro proyecto, y este patrón pertenece al anterior",
+      "severalSheets": "Un paso muestra una sola hoja de papel: elimina las demás",
+      "tooLarge": "El patrón es demasiado grande para guardarlo en el proyecto: ocupa {{size}} MB, y un paso admite {{limit}} MB"
+    },
     "picker": {
       "cancel": "Cancelar",
       "failed": "No se encontraron los patrones del patrón de pliegues.",
@@ -1644,6 +1654,7 @@
       "missing": "Falta el patrón",
       "noLayerOrder": "No se pudieron ordenar sus capas, así que muestra el papel plegado en transparencia.",
       "none": "Aún sin imagen",
+      "ownPattern": "Su propio patrón · {{shown}}",
       "pattern": "Patrón",
       "raster": "Imagen subida, {{width}} × {{height}} px",
       "sentBack": "{{card}}, desde el reverso",
@@ -1761,11 +1772,13 @@
       "handPulled": "Pose hecha a mano",
       "heldFace": "Cara fija",
       "heldFaceAutoHint": "Fija la misma cara que en Editar",
+      "heldFaceAutoOwnHint": "Fija la cara del centro del papel",
       "heldFacePick": "Elegir",
       "heldFacePickedHint": "Fija una cara elegida para este paso",
       "heldFacePickHint": "Elige la cara que no se mueve, en el diálogo Orden de capas",
       "heldFaceReset": "Restablecer",
       "heldFaceResetHint": "Fijar de nuevo la misma cara que en Editar",
+      "heldFaceResetOwnHint": "Fijar de nuevo la cara del centro del papel",
       "lastSolution": "Es su último orden de capas",
       "layerOrder": "Orden de capas",
       "layerOrderNone": "Ninguno",
