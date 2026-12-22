@@ -79,6 +79,10 @@ export function inProcessClient(wasm: CpWasm) {
   return {
     operationDescriptors: () => answerLater(() => wasm.cp_operation_descriptors()),
     loadCp: (text: string, title = '') => answerLater(() => wasm.load_cp(text, title)),
+    loadFoldFile: (text: string) => answerLater(() => wasm.load_fold_file(text)),
+    loadOri: (text: string, acceptUnknownVersion = false) =>
+      answerLater(() => wasm.load_ori(text, acceptUnknownVersion)),
+    loadOrh: (text: string) => answerLater(() => wasm.load_orh(text)),
     loadDocument: (document: OristudioCpDocumentSnapshot) =>
       answerLater(() => wasm.load_document(document)),
     documentGeometry: (handle: number) => answerLater(() => wasm.document_geometry(handle)),

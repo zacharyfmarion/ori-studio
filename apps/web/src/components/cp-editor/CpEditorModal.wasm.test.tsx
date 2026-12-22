@@ -39,6 +39,13 @@ vi.mock('../../cp-workspace/renderer/webglSupport', async (original) => ({
 const DIAGONAL = square(['Red1', -200, -200, 200, 200]);
 /** A crease that ends inside the paper, which no flat fold has. */
 const STRAY = square(['Red1', -200, -200, 0, 0]);
+/** Three mountains and a valley that meet in the middle. */
+const CROSS = square(
+  ['Red1', -200, -200, 0, 0],
+  ['Red1', 200, -200, 0, 0],
+  ['Red1', 200, 200, 0, 0],
+  ['Blue2', -200, 200, 0, 0]
+);
 const TWO_SHEETS = 'A step shows one sheet of paper: delete the others';
 
 async function openOn(document: OristudioCpDocumentSnapshot, given: Partial<CpEditorRequest> = {}) {
@@ -126,8 +133,9 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
   });
 
   it('keeps its last verdict until the next one is in', async () => {
-    await openOn(DIAGONAL);
-    await put(STRAY);
+    await openOn(CROSS);
+    // Two mountains and two valleys do not fold flat.
+    await act(async () => void (await editor!.runCommand('CreaseMakeValley', { line_ids: [5] })));
     await checked();
     await act(async () => void (await editor!.undo()));
     const { examined, revision } = editor!.getState();
@@ -170,7 +178,7 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
     act(() => engines[1]!.crash());
     await until(() => expect(description()).toBe('The editor has stopped working'));
     expect(held()).toBe(true);
-    await press('Carry on');
+    await press('Keep editing');
     await until(() => expect(held()).toBe(false));
   });
 });

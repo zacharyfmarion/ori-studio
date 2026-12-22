@@ -9,6 +9,7 @@ import {
   type CpCameraHandle,
 } from '../../cp-workspace/renderer/cpCameraRegistry';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import { reportError } from '../../monitoring';
 import { allByRole, byRole } from '../../test/roleQueries';
 import { CpEditorMount } from './CpEditorMount';
 import {
@@ -28,6 +29,12 @@ vi.mock('../../engines/cpTaskSession', async () => {
   return { createCpTaskSession: testTaskSession };
 });
 vi.mock('../../monitoring', () => ({ reportError: vi.fn() }));
+const events = vi.hoisted(() => ({ opened: vi.fn(), closed: vi.fn() }));
+vi.mock('../../analytics', async (original) => ({
+  ...(await original<typeof import('../../analytics')>()),
+  trackPatternEditorOpened: events.opened,
+  trackPatternEditorClosed: events.closed,
+}));
 vi.mock('../../cp-workspace/renderer/reglRenderer', async () => ({
   createReglRenderer: (await import('./cpEditorWindow.testSupport')).testRenderer,
 }));
@@ -54,6 +61,7 @@ const from = (
 
 let said: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
+  vi.clearAllMocks();
   setUpWindow();
   view.crashes = false;
   said = vi.spyOn(toast, 'error').mockReturnValue('');
@@ -104,11 +112,12 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     expect(engines).toHaveLength(1);
   });
 
-  it('has nothing to press but its own ways out when it opens on nothing', async () => {
+  it('is the start screen when it opens on nothing', async () => {
     show(<CpEditorMount />);
     open();
     await until(() => expect(engines).toHaveLength(1));
-    expect(document.querySelector('[data-cp-editor-empty]')!.textContent).toBe('');
+    expect(document.querySelector('[data-cp-editor-empty]')).not.toBeNull();
+    expect(allByRole(document, 'alert')).toEqual([]);
     expect(canvas()).toBeNull();
     expect(button('Cancel')).toBeTruthy();
   });
@@ -123,14 +132,41 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     expect(engines[0]!.closed).toBe(true);
   });
 
-  it('is empty, and says so, when its pattern could not be had', async () => {
+  it('is the start screen, and says why, when its pattern could not be had', async () => {
     show(<CpEditorMount />);
-    open(from(() => Promise.reject(new Error('no such step'))));
+    const gone = new Error('no such step');
+    open(from(() => Promise.reject(gone)));
     await until(() =>
-      expect(document.querySelector('[data-cp-editor-empty]')?.textContent).toBe(
-        'This crease pattern couldn’t be opened.'
-      )
+      expect(byRole(document, 'alert', 'This crease pattern couldn’t be opened.')).toBeTruthy()
     );
+    expect(button('Start with a blank square')).toBeTruthy();
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(gone, { surface: 'cp-editor:start' });
+  });
+
+  it('counts each opening, and how it ended', async () => {
+    show(<CpEditorMount />);
+    open(from(DIAGONAL));
+    await until(() => expect(canvas()).not.toBeNull());
+    await press('Cancel');
+    open();
+    await until(() => expect(engines).toHaveLength(2));
+    await press('Start with a blank square');
+    await until(() => expect(button('Add step').getAttribute('aria-disabled')).toBeNull());
+    await press('Add step');
+    await until(() => expect(editorWindow()).toBeNull());
+    starting.fails = new Error('no worker');
+    open();
+    await until(() => expect(events.closed).toHaveBeenCalledTimes(3));
+    expect(events.opened.mock.calls).toEqual([
+      [{ surface: 'diagram', start: 'previous' }],
+      [{ surface: 'diagram', start: 'empty' }],
+      [{ surface: 'diagram', start: 'empty' }],
+    ]);
+    expect(events.closed.mock.calls).toEqual([
+      [{ outcome: 'cancelled', gate: expect.toBeOneOf([null, 'ok']), start: 'previous' }],
+      [{ outcome: 'committed', gate: 'ok', start: 'blank' }],
+      [{ outcome: 'failed', gate: null, start: 'none' }],
+    ]);
   });
 
   it('answers unavailable, once and out loud, when its engine does not start', async () => {
@@ -164,6 +200,7 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     show(<CpEditorMount />);
     const crashed = open(from(DIAGONAL));
     await until(() => expect(crashed.outcome).toBe('cancelled'));
+    expect(events.closed.mock.lastCall![0].outcome).toBe('failed');
     expect(engines[0]!.closed).toBe(true);
     expect(document.body.textContent).toContain('This dialog stopped working');
     view.crashes = false;
@@ -195,11 +232,11 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     const opened = open(from(DIAGONAL));
     await until(() => expect(canvas()).not.toBeNull());
     act(() => engines[0]!.crash());
-    await until(() => expect(button('Carry on')).toBeTruthy());
-    expect(byRole(document, 'status', /nothing is lost/)).toBeTruthy();
+    await until(() => expect(button('Keep editing')).toBeTruthy());
+    expect(byRole(document, 'status', /Your crease pattern is still here/)).toBeTruthy();
     expect(canvas()).not.toBeNull();
-    act(() => button('Carry on').focus());
-    await press('Carry on');
+    act(() => button('Keep editing').focus());
+    await press('Keep editing');
     expect(editorWindow()!.contains(document.activeElement)).toBe(true);
     await until(() => expect(engines[1]!.calls).toContain('loadDocument'));
     expect(allByRole(document, 'status')).toEqual([]);

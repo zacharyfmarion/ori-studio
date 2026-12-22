@@ -223,6 +223,7 @@ export {
   trackLayerConstraintsNeedAttention,
 } from './trackLayerOrder';
 export { trackHeldFaceChanged } from './trackHeldFace';
+export { trackPatternEditorClosed, trackPatternEditorOpened } from './trackPatternEditor';
 export {
   creasePatternLineWidthBucket,
   creasePatternPngScaleName,

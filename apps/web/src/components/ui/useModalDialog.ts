@@ -152,6 +152,21 @@ export function useModalDialog(onEscape: () => void, returnFocus: ReturnFocus): 
   return { rootRef, documentRef, keepFocus };
 }
 
+/**
+ * Tab goes round inside the dialog `rootRef` holds while it is on top, and
+ * comes back into it from the page behind. For a dialog that places its own
+ * focus and answers its own Escape; `useModalDialog` does this and those.
+ */
+export function useTabStaysInside(rootRef: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') wrapTab(event, rootRef.current, null);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [rootRef]);
+}
+
 /** The dialog on top, when it is `root` or one open inside it (a sheet in its layer); null for any other. */
 function dialogOnTopIn(root: HTMLElement | null): Element | null {
   const top = topmostModalDialog();
@@ -197,6 +212,7 @@ function tabbableIn(scope: Element): HTMLElement[] {
  * Tab inside the dialog on top, at either end of its controls: round to the
  * other end, so focus never leaves for the page behind it. With a sheet open
  * inside the dialog, that is the sheet, and Tab from behind it goes into it.
+ * An open layer outside the dialog (a Select's list) keeps its own Tab.
  */
 function wrapTab(
   event: KeyboardEvent,
@@ -204,7 +220,8 @@ function wrapTab(
   surface: HTMLElement | null
 ): void {
   const top = dialogOnTopIn(root);
-  if (!root || !top || !(event.target instanceof Node) || !root.contains(event.target)) return;
+  if (!root || !top || !(event.target instanceof Node)) return;
+  if (!root.contains(event.target) && isOpenLayerTarget(event.target)) return;
   const tabbable = tabbableIn(top);
   const first = tabbable[0];
   const last = tabbable.at(-1);
