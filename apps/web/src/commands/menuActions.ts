@@ -480,6 +480,8 @@ const OPEN_EXAMPLE_PREFIX = 'file.openExample:';
  * document under it, or load another into it: the File menu's New, Open,
  * Import (Add), Import Diagram Steps and Detect CP from Image, and Fold's
  * Import CP, Start from Edit's Folded Figure, Send to Edit and Send to Diagram.
+ * So are the Edit menu's clipboard, Delete and selection verbs, which act on
+ * what is selected behind the dialog.
  * The examples and Fold's samples are held by their prefix
  * ({@link HELD_BEHIND_MODAL_PREFIXES}). A key stops at the dialog
  * (`handleAppKeyDown`), but a menu reaches {@link handleMenuAction} with no key
@@ -507,6 +509,13 @@ const HELD_BEHIND_MODAL_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionI
   'fold.send-to-edit',
   'fold.send-to-diagram',
   'fold.send-path-to-diagram',
+  'edit.cut',
+  'edit.copy',
+  'edit.paste',
+  'edit.delete',
+  'edit.selectAll',
+  'edit.deselectAll',
+  'edit.selectByIndex',
 ]);
 
 /**

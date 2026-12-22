@@ -5,8 +5,12 @@ import {
   insertPictureSteps,
   type DiagramDocument,
 } from '../diagram/document/diagramDocument';
-import { singleBoxPleatDesignTab } from '../store/workspaceStore/designTabs';
+import {
+  singleBoxPleatDesignTab,
+  singleTreemakerDesignTab,
+} from '../store/workspaceStore/designTabs';
 import { useDiagramExportUiStore } from '../store/diagramExportUiStore';
+import { useSelectionUiStore } from '../store/selectionUiStore';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioBpDocumentState } from '../engine/oristudioBpTypes';
 import type { WorkspaceState } from '../store/workspaceStore/types';
@@ -1380,6 +1384,72 @@ describe('the menus behind a modal dialog', () => {
 
       expect(ran()).toBe(true);
       expect(counted(id)).toBe(true);
+    });
+  });
+
+  /** The Edit menu's clipboard, Delete and selection verbs, over a design with a node selected and one copied. */
+  describe('Edit ▸ Cut, Copy, Paste, Delete and the selection verbs', () => {
+    const verbs = () => ({
+      cutSelection: vi.fn().mockResolvedValue(undefined),
+      copySelection: vi.fn(),
+      pasteClipboard: vi.fn().mockResolvedValue(undefined),
+      deleteSelection: vi.fn().mockResolvedValue(undefined),
+      selectAll: vi.fn(),
+      selectNone: vi.fn(),
+    });
+    let ran: ReturnType<typeof verbs>;
+    const cases = [
+      { id: 'edit.cut', ran: () => ran.cutSelection.mock.calls.length > 0 },
+      { id: 'edit.copy', ran: () => ran.copySelection.mock.calls.length > 0 },
+      { id: 'edit.paste', ran: () => ran.pasteClipboard.mock.calls.length > 0 },
+      { id: 'edit.delete', ran: () => ran.deleteSelection.mock.calls.length > 0 },
+      { id: 'edit.selectAll', ran: () => ran.selectAll.mock.calls.length > 0 },
+      { id: 'edit.deselectAll', ran: () => ran.selectNone.mock.calls.length > 0 },
+      { id: 'edit.selectByIndex', ran: () => useSelectionUiStore.getState().isSelectByIndexOpen },
+    ];
+
+    beforeEach(() => {
+      ran = verbs();
+      useSelectionUiStore.setState(useSelectionUiStore.getInitialState(), true);
+      useLayoutStore.getState().activateWorkspace('design');
+      useWorkspaceStore.setState({
+        ...ran,
+        ...singleTreemakerDesignTab({ selection: { kind: 'node', id: 1 } }),
+        activeEditingContext: 'treemaker-tree',
+        status: 'ready',
+        clipboard: { kind: 'tree', nodes: [], edges: [] },
+      });
+    });
+
+    afterEach(() => {
+      useSelectionUiStore.setState(useSelectionUiStore.getInitialState(), true);
+    });
+
+    it.each(cases)(
+      'holds $id back, leaves the design alone, and counts nothing',
+      async ({ id, ran }) => {
+        openModal();
+
+        await expect(handleMenuAction(id)).resolves.toBe(false);
+
+        expect(ran()).toBe(false);
+        expect(counted(id)).toBe(false);
+      }
+    );
+
+    it.each(cases)('runs $id as before with no dialog open', async ({ id, ran }) => {
+      await expect(handleMenuAction(id)).resolves.toBe(true);
+
+      expect(ran()).toBe(true);
+      expect(counted(id)).toBe(true);
+    });
+
+    it.each(cases)('runs $id behind a sheet, which is no barrier', async ({ id, ran }) => {
+      openModal();
+      dialog?.removeAttribute('data-shortcut-barrier');
+
+      await expect(handleMenuAction(id)).resolves.toBe(true);
+      expect(ran()).toBe(true);
     });
   });
 
