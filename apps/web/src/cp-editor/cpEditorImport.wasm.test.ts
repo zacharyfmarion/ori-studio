@@ -272,4 +272,10 @@ describe.skipIf(!wasmAvailable)('a blank square', () => {
     expect(editor.getState()).toMatchObject({ from: 'blank', past: [] });
     expect(editor.isChanged()).toBe(false);
   });
+
+  it('is put in once by a double click', async () => {
+    await open(null);
+    await Promise.all([importing.startBlank(), importing.startBlank()]);
+    expect(editor.getState()).toMatchObject({ from: 'blank', past: [] });
+  });
 });

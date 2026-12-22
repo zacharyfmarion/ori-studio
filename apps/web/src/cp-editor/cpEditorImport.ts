@@ -117,6 +117,7 @@ export function createCpEditorImport(
     note: null,
   }));
   let running: AbortController | null = null;
+  let startingBlank = false;
 
   const say = (tone: CpImportNote['tone'], words: Words): void =>
     store.setState({ note: { revision: editor.getState().revision, tone, ...words } });
@@ -181,9 +182,16 @@ export function createCpEditorImport(
       }
     },
     startBlank: async () => {
+      // The second press of a double click would be a change to undo.
+      if (startingBlank) return;
+      startingBlank = true;
       stop();
       store.setState({ note: null });
-      await editor.putPattern(createStarterOristudioCpDocument(), 'Blank square', 'blank');
+      try {
+        await editor.putPattern(createStarterOristudioCpDocument(), 'Blank square', 'blank');
+      } finally {
+        startingBlank = false;
+      }
     },
     stop,
   };
