@@ -198,7 +198,9 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     await until(() => expect(button('Carry on')).toBeTruthy());
     expect(byRole(document, 'status', /nothing is lost/)).toBeTruthy();
     expect(canvas()).not.toBeNull();
+    act(() => button('Carry on').focus());
     await press('Carry on');
+    expect(editorWindow()!.contains(document.activeElement)).toBe(true);
     await until(() => expect(engines[1]!.calls).toContain('loadDocument'));
     expect(allByRole(document, 'status')).toEqual([]);
     expect(opened.outcome).toBeNull();

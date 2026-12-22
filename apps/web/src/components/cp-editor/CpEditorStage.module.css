@@ -6,6 +6,8 @@
   min-width: 0;
   min-height: 0;
   background: var(--bg-primary);
+  /* Focused from code only, and never by Tab. */
+  outline: none;
 }
 
 .waiting {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
 import { Notice } from '../ui/Notice';
@@ -19,6 +19,7 @@ export function CpEditorStage({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const stage = useRef<HTMLDivElement>(null);
   const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
   const engine = usePrivateCpEditor(editor, (state) => state.engine);
   const opening = usePrivateCpEditor(editor, (state) => state.opening);
@@ -27,7 +28,7 @@ export function CpEditorStage({
   const waiting = !drawn && !lost && (opening || (expected && engine === 'starting'));
 
   return (
-    <div className={styles.stage} data-cp-editor-stage="">
+    <div ref={stage} tabIndex={-1} className={styles.stage} data-cp-editor-stage="">
       {drawn && <CpEditorView showIn={editor.showIn} />}
       {children}
       {waiting && (
@@ -55,7 +56,11 @@ export function CpEditorStage({
                 label: drawn
                   ? t('dialogs:cpEditor.carryOn', 'Carry on')
                   : t('dialogs:cpEditor.tryAgain', 'Try again'),
-                run: () => void editor.reopen(),
+                run: () => {
+                  // Its button goes with the press, and the focus would go with that.
+                  stage.current?.focus();
+                  void editor.reopen();
+                },
               },
             ]}
           >
