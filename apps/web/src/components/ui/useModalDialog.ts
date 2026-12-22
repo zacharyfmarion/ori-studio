@@ -3,6 +3,7 @@ import {
   isOpenLayerTarget,
   isShortcutEditingTarget,
   isTopmostDialog,
+  topmostModalDialog,
   usesEscape,
 } from '../../keyboard/shortcutDispatcher';
 
@@ -49,7 +50,8 @@ export interface ModalDialog {
  *   first and Shift+Tab from its first to its last, and focus that lands
  *   outside anyway (a click on the page behind, a programmatic move) is taken
  *   back — but not from an open layer of its own (a Select's list), nor while
- *   another dialog is on top.
+ *   another dialog is on top. A sheet open inside it counts as its own: focus
+ *   stays in the sheet, and Escape is the sheet's.
  * - Alt+← and Alt+→, the browser's Back and Forward on Windows and Linux, go
  *   nowhere from it.
  * - Escape is the house pattern (`useCpToolsTrigger`, the View drawer): capture
@@ -94,7 +96,7 @@ export function useModalDialog(onEscape: () => void, returnFocus: ReturnFocus): 
         // Alt+← / → is the browser's Back / Forward on Windows and Linux: a
         // key pressed in a dialog must not leave the page under it. Not a
         // field's: there it moves by word on a Mac.
-        if (isTopmostDialog(rootRef.current) && !isShortcutEditingTarget(event.target))
+        if (dialogOnTopIn(rootRef.current) && !isShortcutEditingTarget(event.target))
           event.preventDefault();
         return;
       }
@@ -107,10 +109,10 @@ export function useModalDialog(onEscape: () => void, returnFocus: ReturnFocus): 
     };
     const onFocusIn = (event: Event) => {
       const root = rootRef.current;
-      if (!root || !isTopmostDialog(root)) return;
+      if (!root || !dialogOnTopIn(root)) return;
       if (event.target instanceof Node && root.contains(event.target)) return;
       if (isOpenLayerTarget(event.target)) return;
-      documentRef.current?.focus({ preventScroll: true });
+      surfaceOnTop(root, documentRef.current)?.focus({ preventScroll: true });
     };
     window.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('focusin', onFocusIn, true);
@@ -139,12 +141,27 @@ export function useModalDialog(onEscape: () => void, returnFocus: ReturnFocus): 
     queueMicrotask(() => {
       const active = document.activeElement;
       if (active === null || active === document.body) {
-        documentRef.current?.focus({ preventScroll: true });
+        surfaceOnTop(rootRef.current, documentRef.current)?.focus({ preventScroll: true });
       }
     });
   }, []);
 
   return { rootRef, documentRef, keepFocus };
+}
+
+/** The dialog on top, when it is `root` or one open inside it (a sheet in its layer); null for any other. */
+function dialogOnTopIn(root: HTMLElement | null): Element | null {
+  const top = topmostModalDialog();
+  return root && top && root.contains(top) ? top : null;
+}
+
+/** Where focus rests: `surface`, or the surface of the sheet open inside the dialog. */
+function surfaceOnTop(root: HTMLElement | null, surface: HTMLElement | null): HTMLElement | null {
+  const top = dialogOnTopIn(root);
+  if (!top || top === root) return surface;
+  return (
+    top.querySelector<HTMLElement>('[role="document"][tabindex]') ?? tabbableIn(top)[0] ?? surface
+  );
 }
 
 /** Alt+← or Alt+→ and no other modifier: the browser's Back or Forward on Windows and Linux. */
@@ -160,30 +177,35 @@ function isHistoryChord(event: KeyboardEvent): boolean {
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
 
+/** The controls Tab stops at inside `scope`, in document order. */
+function tabbableIn(scope: Element): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    (element) => element.tabIndex >= 0 && !element.closest('[hidden], [inert]')
+  );
+}
+
 /**
  * Tab inside the dialog on top, at either end of its controls: round to the
- * other end, so focus never leaves for the page behind it.
+ * other end, so focus never leaves for the page behind it. With a sheet open
+ * inside the dialog, that is the sheet, and Tab from behind it goes into it.
  */
 function wrapTab(
   event: KeyboardEvent,
   root: HTMLElement | null,
   surface: HTMLElement | null
 ): void {
-  if (
-    !root ||
-    !isTopmostDialog(root) ||
-    !(event.target instanceof Node) ||
-    !root.contains(event.target)
-  )
-    return;
-  const tabbable = [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (element) => element.tabIndex >= 0 && !element.closest('[hidden], [inert]')
-  );
+  const top = dialogOnTopIn(root);
+  if (!root || !top || !(event.target instanceof Node) || !root.contains(event.target)) return;
+  const tabbable = tabbableIn(top);
   const first = tabbable[0];
   const last = tabbable.at(-1);
   if (!first || !last) return;
   const at = event.target;
-  const leaving = event.shiftKey ? at === first || at === surface || at === root : at === last;
+  const leaving =
+    !top.contains(at) ||
+    (event.shiftKey
+      ? at === first || at === surfaceOnTop(root, surface) || at === top
+      : at === last);
   if (!leaving) return;
   event.preventDefault();
   (event.shiftKey ? last : first).focus();

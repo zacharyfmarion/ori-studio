@@ -1,8 +1,15 @@
-import { useEffect, useSyncExternalStore, type DragEventHandler, type ReactNode } from 'react';
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type DragEventHandler,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { registerModalHistory, type ModalHistory } from '../../keyboard/dialogShortcuts';
 import { IconButton } from './IconButton';
+import { ModalLayerContext } from './modalLayer';
 import { useModalDialog, type ReturnFocus } from './useModalDialog';
 import styles from './ModalFrame.module.css';
 
@@ -122,6 +129,10 @@ export interface ModalFrameProps {
  * to `returnFocus` on close, and Escape (unless `onEscape` gives it another
  * job), the close button and a press on the backdrop (unless
  * `closeOnBackdrop` is false) call `onClose`.
+ *
+ * Over the surface it keeps a layer for what floats: a tool window, a popover
+ * or a sheet of the dialog's own renders there (`useFloatingLayer`), over the
+ * content and inside the dialog's focus.
  */
 export function ModalFrame({
   title,
@@ -151,6 +162,8 @@ export function ModalFrame({
     if (!history || !root) return;
     return registerModalHistory(root, history);
   }, [history, rootRef]);
+
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
 
   const heading = (
     <>
@@ -185,27 +198,30 @@ export function ModalFrame({
         onMouseDown={(event) => event.stopPropagation()}
         onBlur={keepFocus}
       >
-        <div className={styles.bar} data-rows={rows || undefined}>
-          {rows ? <div className={styles.head}>{heading}</div> : heading}
-          {tools !== undefined && <div className={styles.tools}>{tools}</div>}
-          <IconButton
-            size="sm"
-            aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: title })}
-            onClick={onClose}
-          >
-            <X size={15} />
-          </IconButton>
-        </div>
-        <div className={styles.body} data-layout={layout}>
-          {children}
-        </div>
-        {(footer !== undefined || actions !== undefined) && (
-          <div className={styles.footer}>
-            {footer}
-            {actions !== undefined && <div className={styles.actions}>{actions}</div>}
+        <ModalLayerContext.Provider value={layer}>
+          <div className={styles.bar} data-rows={rows || undefined}>
+            {rows ? <div className={styles.head}>{heading}</div> : heading}
+            {tools !== undefined && <div className={styles.tools}>{tools}</div>}
+            <IconButton
+              size="sm"
+              aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: title })}
+              onClick={onClose}
+            >
+              <X size={15} />
+            </IconButton>
           </div>
-        )}
+          <div className={styles.body} data-layout={layout}>
+            {children}
+          </div>
+          {(footer !== undefined || actions !== undefined) && (
+            <div className={styles.footer}>
+              {footer}
+              {actions !== undefined && <div className={styles.actions}>{actions}</div>}
+            </div>
+          )}
+        </ModalLayerContext.Provider>
       </div>
+      <div ref={setLayer} className={styles.layer} data-modal-layer="" />
     </div>
   );
 }

@@ -144,6 +144,17 @@
   margin-left: auto;
 }
 
+/*
+ * Where what floats over the surface renders (`useFloatingLayer`). No size, so
+ * it takes no press, and no z-index: with one its contents would stack as one,
+ * and a sheet would be under the pills beside it.
+ */
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
 /* MODAL_FULL_SCREEN_QUERY (ModalFrame.tsx): the same string, held to it by a test. */
 @media (max-width: 720px) {
   .backdrop {
