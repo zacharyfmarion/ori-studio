@@ -15,6 +15,7 @@ import {
   captureStep,
   type CaptureLayerOrder,
   type CapturedPicture,
+  type CaptureStepRequest,
   type CpCaptureRuntime,
 } from '../../diagram/capture/captureFolded';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
@@ -41,6 +42,7 @@ import {
   type DiagramCpRender,
   type DiagramCpScope,
   type DiagramDocument,
+  type DiagramLayerSpread,
   type DiagramPicture,
   type DiagramPosedSource,
   type DiagramStep,
@@ -55,6 +57,7 @@ import { digest } from '../../diagram/pictures/pictureKey';
 import { stepDiagramStyle } from '../../diagram/pictures/stepDiagramStyle';
 import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
+import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpFold3dRefusal } from '../../engine/oristudioCpTypes';
 import type { FoldDocument } from '../../engine/types';
 import {
@@ -502,9 +505,55 @@ function storedAttentionOf(store: DiagramCaptureStore, stepId: string): LayerOrd
 /** Whether two summaries say the same: the same reason, for as many constraints (shared with Edit's figures). */
 export const sameAttention = sameLayerOrderAttention;
 
+/** The style a step's picture is drawn in, and the spread a flat fold that starts with it takes. */
+export interface PictureLook {
+  readonly style: DiagramStyle;
+  readonly spreadStart: DiagramLayerSpread;
+}
+
+/** What a capture reads of the pattern it is taken from. */
+export type CapturedPattern = Pick<
+  DiagramPattern,
+  'id' | 'document' | 'sheetPaper' | 'simulateFlat' | 'heldSpots' | 'givenOrder'
+>;
+
+/**
+ * What a capture is asked of a step's pattern: the one place it is put
+ * together, so that a step linked, refreshed and drawn cannot differ in it.
+ */
+export function captureStepRequest(
+  pattern: CapturedPattern,
+  sheets: CpSheetIndex | null,
+  { style, spreadStart }: PictureLook,
+  request: Omit<DiagramCaptureRequest, 'kind' | 'label'>,
+  stop?: AbortSignal
+): CaptureStepRequest {
+  return {
+    document: pattern.document,
+    ...(pattern.id === null ? {} : { pattern: pattern.id }),
+    sheets,
+    scope: request.scope,
+    known: request.known ?? null,
+    render: request.render,
+    style,
+    simulateFlat: pattern.simulateFlat,
+    sheetPaper: pattern.sheetPaper,
+    spreadStart,
+    hold: request.hold,
+    // Asked for here, once the sheets are in: a spot picked meanwhile is the one held.
+    heldSpots: pattern.heldSpots(),
+    // A flat fold moved to another face keeps its order with a record the engine makes of it.
+    reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
+    ...captureLayerOrderOf(request, stop),
+    ...(request.carry ? { carry: request.carry } : {}),
+    // Creases a 3D Send to Edit landed fold in the order Fold sent, as Edit's figure of them does.
+    givenOrder: pattern.givenOrder(),
+  };
+}
+
 /** The layer order a capture asks `captureStep` to draw: one the dialog applied, the step's record, or none. */
 function captureLayerOrderOf(
-  request: DiagramCaptureRequest,
+  request: Pick<DiagramCaptureRequest, 'layerOrder' | 'layerOrders' | 'layerOrderApplied'>,
   stop: AbortSignal | undefined
 ): { layerOrder?: CaptureLayerOrder } {
   if (request.layerOrderApplied)
@@ -568,31 +617,14 @@ export async function runDiagramCapture(
   dropStepSolutionCursor(stepId);
   try {
     const { pattern } = start;
-    const { document } = pattern;
     const sheets = await pattern.whileAlive(pattern.sheets());
     const { diagram } = store.get();
+    const look: PictureLook = {
+      style: start.style,
+      spreadStart: diagram ? spreadStartsFor(diagram, stepId).any : DEFAULT_LAYER_SPREAD,
+    };
     const capture = (runtime: CpCaptureRuntime, stop?: AbortSignal) =>
-      captureStep(runtime, {
-        document,
-        ...(pattern.id === null ? {} : { pattern: pattern.id }),
-        sheets,
-        scope: request.scope,
-        known: request.known ?? null,
-        render: request.render,
-        style: start.style,
-        simulateFlat: pattern.simulateFlat,
-        sheetPaper: pattern.sheetPaper,
-        spreadStart: diagram ? spreadStartsFor(diagram, stepId).any : DEFAULT_LAYER_SPREAD,
-        hold: request.hold,
-        // Asked for here, once the sheets are in: a spot picked meanwhile is the one held.
-        heldSpots: pattern.heldSpots(),
-        // A flat fold moved to another face keeps its order with a record the engine makes of it.
-        reheld: { resolve: layerOrderResolver(request.layerOrders), ...(stop ? { stop } : {}) },
-        ...captureLayerOrderOf(request, stop),
-        ...(request.carry ? { carry: request.carry } : {}),
-        // Creases a 3D Send to Edit landed fold in the order Fold sent, as Edit's figure of them does.
-        givenOrder: pattern.givenOrder(),
-      });
+      captureStep(runtime, captureStepRequest(pattern, sheets, look, request, stop));
     const result =
       request.render.mode === 'crease-pattern' || request.render.mode === 'simulated'
         ? // The kernel folds nothing: there is no run to show or stop.
