@@ -96,9 +96,7 @@ import { cpOverlayViewStore } from '../../cp-workspace/cpOverlayViewStore';
 import type { CpOverlayViews } from '../../cp-workspace/cpOverlayViewStore';
 import { useCpDocumentCamera } from '../../cp-workspace/camera/useCpDocumentCamera';
 import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
-import { useCpCanvasInput } from '../../cp-workspace/editing/useCpCanvasInput';
-import { useCpMeasureSession } from '../../cp-workspace/editing/useCpMeasureSession';
-import { useCpToolLifecycle } from '../../cp-workspace/editing/useCpToolLifecycle';
+import { useCpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
 import { useCpAnnotations } from '../../cp-workspace/annotations/useCpAnnotations';
 import { CpRegionLayer } from '../../cp-workspace/regions/CpRegionLayer';
@@ -351,28 +349,6 @@ function CreasePatternPanelBody() {
   );
   // The document's view: what to open at, and where a moved camera is recorded.
   const documentCamera = useCpDocumentCamera(editableCp?.metadata);
-  const tool = useCpToolLifecycle({
-    memory: cpToolMemory,
-    patternTool: nativeTool,
-    pinnedVertices,
-    swapsLineColor: activeEditingContext === 'crease-pattern',
-  });
-  const {
-    toolState: cpToolState,
-    activeAction: activeCpAction,
-    activeCommand: activeCpCommand,
-    pickTool,
-    putDown,
-    options: cpToolOptions,
-    setOptions: setCpToolOptions,
-    lineColor: effectiveCpLineColor,
-    setLineColor: setActiveCpLineColor,
-    creaseAngle: activeCpCreaseAngle,
-    enterCreaseAngle,
-    inputPending: cpInputPending,
-  } = tool;
-  const measure = useCpMeasureSession(tool);
-  const { dropLast: dropLastMeasurement } = measure;
   const editableCpBounds = ORIEDITA_PAPER_BOUNDS;
   // `cpModelToSvg` / `cpSvgToModel`, not a document-derived affine: a file's
   // saved Oriedita camera is a view, and baking it in here gave the canvas two
@@ -395,29 +371,6 @@ function CreasePatternPanelBody() {
         : null,
     [editableCp, oristudioCpViewport.gridVisible]
   );
-  useEffect(() => {
-    if (!editableCp) {
-      restoredNativeCanvasModelRef.current = null;
-      return;
-    }
-
-    const restoreKey = `${projectLoadId}:${editableCpHandle ?? 'none'}`;
-    if (restoredNativeCanvasModelRef.current === restoreKey) return;
-    restoredNativeCanvasModelRef.current = restoreKey;
-    if (nativeActiveLineColor) setActiveCpLineColor(nativeActiveLineColor);
-    if (nativeCanvasToolOptions) {
-      setCpToolOptions((current) => ({ ...current, ...nativeCanvasToolOptions }));
-    }
-  }, [
-    editableCp,
-    editableCpHandle,
-    nativeActiveLineColor,
-    nativeCanvasToolOptions,
-    projectLoadId,
-    setActiveCpLineColor,
-    setCpToolOptions,
-  ]);
-
   const selectedEditableFoldLineIds = useMemo(
     () => selectedFoldableCpLineIds(editableCp, oristudioCpSelection),
     [editableCp, oristudioCpSelection]
@@ -498,6 +451,55 @@ function CreasePatternPanelBody() {
     (id: string, kind: CanvasObjectGestureKind) => bindings.byId(id)?.commitGesture(id, kind),
     [bindings]
   );
+
+  const commitWebSide = useWebSideToolCommit(vertexPins, webglOverlayView);
+  const { tool, measure, input } = useCpEditingSession({
+    memory: cpToolMemory,
+    patternTool: nativeTool,
+    pinnedVertices,
+    swapsLineColor: activeEditingContext === 'crease-pattern',
+    releaseCanvasObjects: () => selectCanvasObject(null),
+    commitWebSide,
+  });
+  const {
+    toolState: cpToolState,
+    activeAction: activeCpAction,
+    activeCommand: activeCpCommand,
+    pickTool,
+    putDown,
+    options: cpToolOptions,
+    setOptions: setCpToolOptions,
+    lineColor: effectiveCpLineColor,
+    setLineColor: setActiveCpLineColor,
+    creaseAngle: activeCpCreaseAngle,
+    enterCreaseAngle,
+    inputPending: cpInputPending,
+  } = tool;
+  const { dropLast: dropLastMeasurement } = measure;
+  const { step: stepProposal, accept: acceptProposal, turnDown: turnDownProposal } = input.proposal;
+
+  useEffect(() => {
+    if (!editableCp) {
+      restoredNativeCanvasModelRef.current = null;
+      return;
+    }
+
+    const restoreKey = `${projectLoadId}:${editableCpHandle ?? 'none'}`;
+    if (restoredNativeCanvasModelRef.current === restoreKey) return;
+    restoredNativeCanvasModelRef.current = restoreKey;
+    if (nativeActiveLineColor) setActiveCpLineColor(nativeActiveLineColor);
+    if (nativeCanvasToolOptions) {
+      setCpToolOptions((current) => ({ ...current, ...nativeCanvasToolOptions }));
+    }
+  }, [
+    editableCp,
+    editableCpHandle,
+    nativeActiveLineColor,
+    nativeCanvasToolOptions,
+    projectLoadId,
+    setActiveCpLineColor,
+    setCpToolOptions,
+  ]);
 
   // Everything the crease-pattern canvas raises on a right-click, in one place:
   // the folded-figure menu, the crease-selection menu, and the annotation menus.
@@ -764,12 +766,6 @@ function CreasePatternPanelBody() {
     clearOristudioCpSurfaceRequest(oristudioCpSurfaceRequest.id);
   }, [clearOristudioCpSurfaceRequest, imageFileInputRef, oristudioCpSurfaceRequest]);
 
-  const commitWebSide = useWebSideToolCommit(vertexPins, webglOverlayView);
-  const input = useCpCanvasInput(tool, measure, {
-    releaseCanvasObjects: () => selectCanvasObject(null),
-    commitWebSide,
-  });
-  const { step: stepProposal, accept: acceptProposal, turnDown: turnDownProposal } = input.proposal;
   const textToolInHand = input.canvas.activeToolInputMode === 'text';
 
   const emptyStatusLabel =

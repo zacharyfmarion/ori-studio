@@ -13,13 +13,9 @@ import type { Point } from '../../lib/geometry';
 import { cpActionByOperation, type OristudioCpActionId } from '../../lib/oristudioCpActions';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
-import {
-  useCpCanvasInput,
-  type CpCanvasInput,
-  type CpCanvasSurroundings,
-} from './useCpCanvasInput';
-import { useCpMeasureSession, type CpMeasureSession } from './useCpMeasureSession';
-import { useCpToolLifecycle, type CpToolLifecycle, type CpToolMemory } from './useCpToolLifecycle';
+import type { CpCanvasSurroundings } from './useCpCanvasInput';
+import { useCpEditingSession, type CpEditingSession } from './useCpEditingSession';
+import type { CpToolMemory } from './useCpToolLifecycle';
 
 /** The square's border is creases 1 to 4. */
 export const MOUNTAIN = 5;
@@ -61,11 +57,8 @@ export const preview = (
   ...answer,
 });
 
-export interface Hand {
+export interface Hand extends Pick<CpEditingSession, 'tool' | 'measure' | 'input'> {
   readonly editor: FakeCpEditor;
-  readonly tool: CpToolLifecycle;
-  readonly measure: CpMeasureSession;
-  readonly input: CpCanvasInput;
   readonly pick: (operation: OristudioCpOperationId) => Promise<void>;
   readonly letGo: () => void;
 }
@@ -87,18 +80,17 @@ export function toolInHand(
     keep: (picked) => (lastPicked = picked),
   };
   const pinnedVertices: Point[] = [];
-  let held!: Pick<Hand, 'tool' | 'measure' | 'input'>;
+  let held!: CpEditingSession;
   function Holder() {
-    const tool = useCpToolLifecycle({
+    const session = useCpEditingSession({
       memory,
       patternTool: null,
       pinnedVertices,
       swapsLineColor: true,
+      ...given,
     });
-    const measure = useCpMeasureSession(tool);
-    const input = useCpCanvasInput(tool, measure, given);
     useEffect(() => {
-      held = { tool, measure, input };
+      held = session;
     });
     return null;
   }
