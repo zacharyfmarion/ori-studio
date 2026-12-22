@@ -18,14 +18,17 @@ export function DialogFootNote({
   layout,
   ...note
 }: { layout: 'wide' | 'narrow' } & (
-  | { tone: 'danger'; children: ReactNode }
+  | { tone: 'danger'; children: ReactNode; /** A second sentence, quieter. */ detail?: string }
   | { tone: 'info'; text: string; onHover?: (over: boolean) => void }
 )) {
   if (note.tone === 'danger') {
     return (
       <p className={styles.note} data-layout={layout} role="alert">
         <CircleAlert size={14} className={styles.icon} aria-hidden="true" />
-        {note.children}
+        <span>
+          {note.children}
+          {note.detail && <span className={styles.detail}> {note.detail}</span>}
+        </span>
       </p>
     );
   }
