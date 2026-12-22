@@ -876,13 +876,16 @@ function behindStretches(
   const u = uUnder(annotation, hookInk);
   if (u) return u.stretches;
   // A tuck's arrow, its tip behind: dotted over the pocket its flap goes into, and into it at its head.
-  if (annotation.pocket && behind.to && hookLookOf(annotation.kind) && !pocketedU(annotation))
+  const pocket = tuckPocket(annotation);
+  if (pocket)
     return tuckHiddenStretches(
       drawnArrowPolyline(annotation, hookInk),
       behind,
-      annotation.pocket,
+      pocket,
       layers,
-      hookInk
+      hookInk,
+      // Left out, it stops at the pocket's rim, where its head's point goes under.
+      { headRun: annotation.behindLook !== 'hidden' }
     );
   const line = isArrowKind(annotation.kind)
     ? arrowLine(annotation, hookInk)
@@ -911,6 +914,20 @@ function pocketedU(annotation: KnownDiagramAnnotation): boolean {
     annotation.pocket !== undefined &&
     annotation.behind?.to !== undefined
   );
+}
+
+/**
+ * The pocket a tuck's arrow, its tip behind, goes into: the paper that lies
+ * over the flap it tucks in, which its stroke and its head go under
+ * (`tuckHiddenStretches`). Null for any other mark, a U's pocket included.
+ */
+function tuckPocket(
+  annotation: KnownDiagramAnnotation
+): readonly (readonly PicturePoint[])[] | null {
+  const { pocket, behind } = annotation;
+  return pocket && behind?.to && hookLookOf(annotation.kind) && !pocketedU(annotation)
+    ? pocket
+    : null;
 }
 
 /**
@@ -962,8 +979,9 @@ function withLeftOut(primitive: AnnotationPrimitive, cover: DiagramHeadCover): A
  * The faces over the end of a fold arrow its head is on, when that end is
  * behind (15e) — a valley or a mountain arrow's tip, or a fold-and-unfold
  * arrow's tail, beside which its return and its head end — read along the
- * line its stretches behind are (`behindStretches`, at `hookInk`). As rings
- * in the primitives' space; none when that end is in front.
+ * line its stretches behind are (`behindStretches`, at `hookInk`); for a
+ * tuck's arrow, the pocket its flap goes into, whose rim its stroke stops at.
+ * As rings in the primitives' space; none when that end is in front.
  */
 function headCover(
   annotation: KnownDiagramAnnotation,
@@ -977,6 +995,9 @@ function headCover(
   const u = uUnder(annotation, hookInk);
   if (u) return u.covers.map((cover) => cover.ring.map(up));
   const end = annotation.kind === 'fold-unfold-arrow' ? 'from' : 'to';
+  // A tuck's head goes under the paper over its pocket, where its stroke does, not every face at its tip.
+  const pocket = end === 'to' ? tuckPocket(annotation) : null;
+  if (pocket) return pocket.map((ring) => ring.map(up));
   const line = arrowLine(annotation, hookInk);
   return facesOverMarkEnd(line, end, annotation.behind, layers).map((face) => face.ring.map(up));
 }
@@ -1786,6 +1807,18 @@ export function annotationMarks(
 }
 
 /**
+ * SVG shapes as markup, rendered inside an `<svg>` that is then left off.
+ * React takes a camel-cased tag (a tucked head's `clipPath`) for SVG's only
+ * inside one, and outside it warns that the tag is mis-cased; what it writes
+ * for the shapes is the same either way.
+ */
+function svgMarkup(shapes: ReactNode): string {
+  const open = '<svg>';
+  const close = '</svg>';
+  return renderToStaticMarkup(<svg>{shapes}</svg>).slice(open.length, -close.length);
+}
+
+/**
  * The drawing as a paper scene: its shades as one markup item under
  * everything, then its ovals and rectangles as one (Revision 3, R3-11d B),
  * its lines as lines, its marks and
@@ -1804,14 +1837,14 @@ export function annotationScene(drawing: AnnotationDrawing): PaperScene | null {
     face: 0,
     hidden: false,
   }));
-  const svg = renderToStaticMarkup(annotationMarks(drawing)).replaceAll(
+  const svg = svgMarkup(annotationMarks(drawing)).replaceAll(
     `font-family="${INLINE_LABEL_FONT}"`,
     `font-family="${uploadTextFamily('latin')}"`
   );
   const bounds = { minX: 0, minY: 0, maxX: drawing.width, maxY: drawing.height };
   // Most steps have no shades or areas, and a render of none is no markup.
-  const shades = drawing.shades.length > 0 ? renderToStaticMarkup(annotationShades(drawing)) : '';
-  const areas = drawing.areas.length > 0 ? renderToStaticMarkup(annotationAreas(drawing)) : '';
+  const shades = drawing.shades.length > 0 ? svgMarkup(annotationShades(drawing)) : '';
+  const areas = drawing.areas.length > 0 ? svgMarkup(annotationAreas(drawing)) : '';
   const items: PaperItem[] = [];
   if (shades !== '') items.push({ kind: 'markup', svg: shades, bounds, hidden: false });
   if (areas !== '') items.push({ kind: 'markup', svg: areas, bounds, hidden: false });

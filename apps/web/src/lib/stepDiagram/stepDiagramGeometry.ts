@@ -1428,6 +1428,12 @@ export function pathArrowSizes(
 export interface PathArrowGeometry {
   /** The outgoing stroke, or null for an arrow too short to have one: its head alone is drawn. */
   shaft: PathCubic[] | null;
+  /**
+   * Where the outgoing stroke starts, as a distance along the path from its
+   * tail: at the tail on a valley or a mountain arrow; on a fold-and-unfold
+   * arrow, where an arc arrow's starts ({@link pathArrowGeometry}).
+   */
+  start: number;
   /** A fold-and-unfold arrow's return, from the tip back to beside the tail, stopped at its head's notch. */
   back: Vec2[] | null;
   /**
@@ -1516,6 +1522,7 @@ export function pathArrowGeometry(
         const head = headOnChord(toSvg(start), toSvg(landed), chord, sizes.head);
         return {
           shaft: null,
+          start: 0,
           back: null,
           wholeBack: null,
           head,
@@ -1527,6 +1534,7 @@ export function pathArrowGeometry(
       const head = headAt(pathPointAt(measure, 0), pathTangentAt(measure, 0));
       return {
         shaft: null,
+        start: 0,
         back: null,
         wholeBack: null,
         head,
@@ -1537,6 +1545,7 @@ export function pathArrowGeometry(
     const head = headAt(pathPointAt(measure, stop), pathTangentAt(measure, stop));
     return {
       shaft: trimPath(measure, 0, stop),
+      start: 0,
       back: null,
       wholeBack: null,
       head,
@@ -1556,11 +1565,11 @@ export function pathArrowGeometry(
   const shaft = start < end ? trimPath(measure, start, end) : null;
   if (!returning) {
     const head = headAt(pathPointAt(measure, end), pathTangentAt(measure, end));
-    return { shaft, back: null, wholeBack: null, head, inside: head.notch };
+    return { shaft, start, back: null, wholeBack: null, head, inside: head.notch };
   }
   const stopped = polylineStoppedShort(returning, reach);
   const head = headAt(stopped.end, stopped.direction);
-  return { shaft, back: stopped.points, wholeBack: returning, head, inside: head.notch };
+  return { shaft, start, back: stopped.points, wholeBack: returning, head, inside: head.notch };
 }
 
 /**

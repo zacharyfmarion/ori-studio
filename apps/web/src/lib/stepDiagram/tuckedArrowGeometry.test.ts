@@ -15,6 +15,7 @@ import {
   projectPath,
   type DiagramArc,
   type DiagramCubic,
+  type HiddenStretches,
   type SvgPoint,
 } from './stepDiagramGeometry';
 import type { DiagramHeadCover } from './stepDiagramModel';
@@ -236,5 +237,33 @@ describe('a path arrow left out behind a flap', () => {
     expect(point(left.shaft[0]![0]![0]).x).toBeCloseTo(60, 6);
     expect(left.back).toHaveLength(1);
     expect(distance(point(left.back[0]!.at(-1)!), left.head.notch)).toBeLessThan(1e-3);
+  });
+
+  it('starts a fold-and-unfold arrow’s stroke out where the arrow drawn whole starts it, at its tail when it starts there', () => {
+    // Behind a flap across its middle, its tail and its tip in front.
+    const hidden: HiddenStretches = [[0.4, 0.6]];
+    const drawnFrom = (fromTail: boolean) =>
+      pathArrowDrawn(STRAIGHT, 'fold-unfold', PROJECT, [], undefined, false, fromTail)!;
+    for (const fromTail of [false, true]) {
+      const drawn = drawnFrom(fromTail);
+      const whole = drawn.shaft!;
+      const left = tuckedPathArrow(path, 'fold-unfold', drawn, PROJECT, hidden, undefined)!;
+      expect(left.shaft).toHaveLength(2);
+      expect(distance(point(left.shaft[0]![0]![0]), point(whole[0]![0]))).toBeLessThan(TOLERANCE);
+      expect(distance(point(left.shaft[1]!.at(-1)![3]), point(whole.at(-1)![3]))).toBeLessThan(
+        TOLERANCE
+      );
+    }
+    // At its tail, on the left at 40 px, rather than a ring's radius in.
+    const fromTail = tuckedPathArrow(
+      path,
+      'fold-unfold',
+      drawnFrom(true),
+      PROJECT,
+      hidden,
+      undefined
+    )!;
+    expect(point(fromTail.shaft[0]![0]![0]).x).toBeCloseTo(40, 9);
+    expect(sizes.rim).toBeGreaterThan(1);
   });
 });
