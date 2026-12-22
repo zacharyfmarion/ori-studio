@@ -2722,21 +2722,15 @@
   outline: none;
 }
 
-.cp-panel__body--with-tools {
-  grid-template-columns: 184px minmax(0, 1fr);
-  place-items: stretch;
-}
-
 .cp-panel__viewport {
   position: relative;
   display: grid;
-  /* Fill the body's grid area rather than being sized by content. `.cp-panel__body`
-     centres its items and only stretches them under `--with-tools`, which is
-     absent whenever there is no editable document — and in that state nothing
-     here is in flow (the canvas is unmounted; the overlay, toolbar and status
-     readout are all absolutely positioned), so the track collapsed to 0x0 and
-     took the read-only "could not be opened for editing" message down with it,
-     rendering it as a 40x40 box of pure padding. */
+  /* Fill the canvas's column (`ToolRailLayout`) rather than being sized by
+     content. With no editable document nothing here is in flow (the canvas is
+     unmounted; the overlay, toolbar and status readout are all absolutely
+     positioned), so sized by content it is 0x0 and takes the read-only "could
+     not be opened for editing" message down with it, as a 40x40 box of pure
+     padding. */
   align-self: stretch;
   justify-self: stretch;
   min-width: 0;
@@ -4557,28 +4551,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 }
 
-/*
- * A narrow *mouse* window. Width alone used to gate these, which made the one
- * responsive rule in the app an anti-touch rule: a phone or a split-screen iPad
- * matched it and got 32px tools. Trading target size for canvas is only the
- * right trade when the pointer is a cursor — see the coarse-pointer twin below,
- * which spends the same space on fewer, bigger columns instead.
- */
-@media (max-width: 720px) and (pointer: fine) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 156px minmax(0, 1fr);
-  }
-}
-
-/* Three 44px columns rather than four narrow ones: the rail comes out narrower
-   than the fine-pointer layout above, so the canvas is no worse off, and every
-   tool is still a full-size target. */
-@media (max-width: 720px) and (pointer: coarse) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 152px minmax(0, 1fr);
-  }
-}
-
 .facet {
   stroke: none;
   cursor: pointer;
@@ -5745,19 +5717,6 @@ button.cp-folded-figure-toolbar__notice:hover {
 }
 
 /*
- * The rail's own width, on a touch device with room for it: four columns of a
- * full-size target plus the rail's gaps and padding. Bounded above 720px because
- * the narrow-viewport pair earlier in the file spends that width differently —
- * three columns in a *narrower* rail — and this block would otherwise outrank it
- * on source order.
- */
-@media (pointer: coarse) and (min-width: 721px) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-}
-
-/*
  * ---------------------------------------------------------------------------
  * The canvas's pill lane.
  *
@@ -5993,18 +5952,6 @@ button.cp-folded-figure-toolbar__notice:hover {
    */
   .settings-modal__sidebar {
     padding-right: calc(var(--touch-target) + var(--space-2));
-  }
-
-  /*
-   * The tools reach the user through `CpToolsTrigger` instead — a pill beside
-   * View drawing the active tool's glyph, opening the sheet below. Hidden rather
-   * than unmounted because the rail is a stylesheet's worth of grid tracks and
-   * one `display: none` is the whole change; the Shift latch it used to carry is
-   * moved in the markup, not hidden, so there is only ever one of it.
-   */
-
-  .cp-panel__body--with-tools {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   /*

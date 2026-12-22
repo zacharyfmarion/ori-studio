@@ -209,7 +209,10 @@ Moved by `implementation-plans/crease-pattern-editor-modal.md`: `view-drawer`,
 into `ViewSheet.module.css` with the sheet lifted out of `WorkspaceViewDrawer`.
 Its pill (`ViewTriggerButton`) wears the lane's shared `canvas-pill`, in place
 of a class of its own beside it in that rule, and the look it has in a panel's
-toolbar is its `inToolbar` prop.
+toolbar is its `inToolbar` prop. And the rail's column out of `cp-panel`
+(`cp-panel__body--with-tools`), with Annotate's copy of it, into
+`ToolRailLayout.module.css`: both screens wrap their rail and canvas in
+`ToolRailLayout`. The rest of `cp-panel` stays shared.
 
 Still shared:
 
