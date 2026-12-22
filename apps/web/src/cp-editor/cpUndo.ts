@@ -31,7 +31,8 @@ export function openCpPattern(live: LiveCpPattern): CpPattern {
 /**
  * A pattern to put back: the editor's own compact arrays, shared and not copied,
  * or the snapshot of a state read without them. Nothing writes into either once
- * an entry holds it (`CpDocumentBinding.isCurrent`).
+ * an entry holds it (`CpDocumentBinding.isCurrent`). The arrays are 26 MiB for
+ * 489k creases, and the snapshot several times that.
  */
 export type CpUndoDocument =
   { geometry: CpGeometryTransport } | { snapshot: OristudioCpDocumentSnapshot };

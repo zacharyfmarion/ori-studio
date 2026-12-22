@@ -109,7 +109,7 @@ const CLEAR_CP_SELECTION_AFTER_OPERATIONS = new Set<OristudioCpOperationId>([
 
 // The store's line selection is rebuilt from the kernel's flags after these.
 // The selection commands get theirs the same way, but from the selected lines the
-// kernel answers with (`applyOristudioCpSelectionCommand`), not from a document.
+// kernel answers with (`runCpCommand`), not from a document.
 export const SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS = new Set<OristudioCpOperationId>([
   // Not a selection tool, and here for the reason the sync exists: a split keeps
   // both halves' `selected` flag, but only the first half keeps the *id* the
