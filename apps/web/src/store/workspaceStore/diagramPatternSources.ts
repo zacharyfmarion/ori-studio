@@ -22,7 +22,7 @@ import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
 import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
 import type { DiagramLinkContext } from '../../diagram/capture/linkStatus';
 import type { DiagramPattern } from '../../diagram/capture/patternSource';
-import type { FoldDocument } from '../../engine/types';
+import type { FoldArtifacts, FoldDocument } from '../../engine/types';
 import { onEngineLost } from '../../engines/engineHost';
 import { buildSegmentSimulationFold, resolveCpSegments } from '../../lib/creasePatternSegmentation';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
@@ -47,6 +47,7 @@ export function editPattern(store: DiagramCaptureStore): DiagramPattern | null {
       runId,
       cpAuxLinesKey(cp.geometry) === NO_AUX_LINES_KEY ? null : cp.handle
     );
+  const simulationFold = (sheet: CpSheetRegion) => editSimulationFold(store, sheet);
   return {
     id: null,
     document,
@@ -55,8 +56,8 @@ export function editPattern(store: DiagramCaptureStore): DiagramPattern | null {
     heldSpots: () => store.get().oristudioCpHeldSpots,
     givenOrder: () => figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
     sheetPaper: editSheetPaper(store),
-    simulateFlat: editSimulateFlat(store),
-    simulationFold: (sheet) => editSimulationFold(store, sheet),
+    simulateFlat: simulateFlatFrom(simulationFold),
+    simulationFold,
     runtime: () => runtimeFor(FOLD_RUN_NONE),
     runFold: (kind, work, options) =>
       abandonOnEngineLoss(
@@ -126,14 +127,14 @@ export function watchEditPattern(watcher: EditPatternWatcher): () => void {
 export const SIMULATED_FRAME_PX = 512;
 
 /**
- * The simulator's flat sheet for a sheet (D19), bound to the store: the
+ * The simulator's flat sheet for a sheet (D19), bound to its pattern: the
  * sheet's own triangulated mesh, as an inline simulation's is, and the
  * simulator's worker, held only for the call. Null when the sheet has no
  * faces in that mesh.
  */
-function editSimulateFlat(store: DiagramCaptureStore): SimulateFlat {
+function simulateFlatFrom(simulationFold: DiagramPattern['simulationFold']): SimulateFlat {
   return async (sheet, view, style) => {
-    const fold = await editSimulationFold(store, sheet);
+    const fold = await simulationFold(sheet);
     if (!fold) return null;
     const client = retainSimulatorClient();
     try {
@@ -180,6 +181,11 @@ async function editSimulationFold(
     sheet.id,
     selectCpAuxLinesAreFacets(store.get())
   );
+  return sheetSimulationFold(artifacts);
+}
+
+/** A sheet's simulation mesh as the simulator loads it; null for none, or one with no faces. */
+function sheetSimulationFold(artifacts: FoldArtifacts | null): FoldDocument | null {
   const [segment] = resolveCpSegments(artifacts);
   if (!artifacts || !segment) return null;
   const fold = buildSegmentSimulationFold(artifacts, segment);
