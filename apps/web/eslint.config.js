@@ -305,7 +305,11 @@ const OVERSIZED_PANELS = {
   // command is sent, how the canvas takes a tool's input, the preview's geometry
   // (`cp-workspace/tools/`), where a press lands (`cp-workspace/picking/`) and the
   // measure tools' words. Measured.
-  'CreasePatternPanel.tsx': 2164,
+  //
+  // 2164 -> 1960: the tool in hand left, with its options, line type and crease
+  // angle, what it has collected and what its command is sent
+  // (`cp-workspace/editing/useCpToolLifecycle.ts`). Measured.
+  'CreasePatternPanel.tsx': 1960,
   // 2085 -> 2095: the "no crease pattern" marking. The warning used to name an
   // internal class and point at nothing, so this adds the canvas layer that
   // shows which flaps it means, its Layers toggle, and the alert copy that
