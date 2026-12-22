@@ -16,6 +16,7 @@ import {
   type OristudioCpWorkerApi,
 } from '../../workers/oristudioCpWorkerApi';
 import { bindCpDocument, loadCpDocument, type LoadedCpDocument } from '../capture/loadedCpDocument';
+import { isCpDocumentAsset, type DiagramDocument } from '../document/diagramDocument';
 
 let ready = false;
 
@@ -39,6 +40,23 @@ export type LoadedPattern = LoadedCpDocument;
 /** Loads a project's crease-pattern document, as the app's CP runtime does when a file opens. */
 export async function loadPattern(document: unknown): Promise<LoadedPattern> {
   return loadCpDocument(cpKernel(), document as OristudioCpDocumentSnapshot);
+}
+
+/** Read by its path, since a checkout from before a step could own its pattern lacks the module. */
+const cpDocumentAsset = import.meta.glob<typeof import('../document/cpDocumentAsset')>(
+  '../document/cpDocumentAsset.ts'
+);
+
+/** A step's own pattern loaded from the diagram's assets; null when it is not there or does not read. */
+export async function loadOwnPattern(
+  diagram: DiagramDocument,
+  pattern: string
+): Promise<LoadedPattern | null> {
+  const asset = diagram.assets[pattern];
+  const read = Object.values(cpDocumentAsset)[0];
+  if (!read || !isCpDocumentAsset(asset)) return null;
+  const document = (await read()).cpDocumentOf(asset);
+  return document && loadPattern(document);
 }
 
 /** The same document after an edit: its snapshot and sheet index made again. */

@@ -304,13 +304,11 @@ function cardMarksGate(
 }
 
 /**
- * How a posed step — a linked pattern, a Fold step — shows it, for Show as;
- * null for any other step and for one that owns its pattern, which a way to
- * show it cannot be captured from here; `'none'` for a saved Defox view.
+ * How a posed step — a pattern, linked or its own, a Fold step — shows it, for
+ * Show as; null for any other step; `'none'` for a saved Defox view.
  */
 function showAsOfStep(step: DiagramStep | undefined): DiagramShowAs | 'none' | null {
-  const render =
-    step && !isLockedStep(step) && !ownsPattern(step.source) ? posedRenderOf(step.source) : null;
+  const render = step && !isLockedStep(step) ? posedRenderOf(step.source) : null;
   if (!render) return null;
   return render.mode === 'defox' ? 'none' : showAsOf(render);
 }

@@ -28,11 +28,15 @@ import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord'
 import { humanizeError } from '../../lib/toastMessages';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
+import type {
+  DiagramCaptureOutcome,
+  DiagramCapturePattern,
+} from '../../store/workspaceStore/diagramCapture';
 import {
   isEditLink,
   isLockedStep,
   nearestEarlierShowAs,
+  ownsPattern,
   renderToShowAs,
   showAsOf,
   DEFAULT_LAYER_SPREAD,
@@ -225,10 +229,10 @@ export function sayLayerOrderLeftBehind(was: DiagramCpSource): void {
 }
 
 /**
- * Show a linked step's pattern another way (D19), in the pose that way last
- * had, as one undo step. While the step is open in Pose, through its pose
- * controller, which holds the fold; otherwise captured here. Whether the step
- * now shows it that way.
+ * Show a step's pattern, linked or its own, another way (D19), in the pose
+ * that way last had, as one undo step. While the step is open in Pose, through
+ * its pose controller, which holds the fold; otherwise captured here. Whether
+ * the step now shows it that way.
  */
 export async function showLinkedStepAs(
   stepId: string,
@@ -237,7 +241,7 @@ export async function showLinkedStepAs(
 ): Promise<boolean> {
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
-  if (!step || !isEditLink(step.source) || isLockedStep(step) || store.diagramReadOnly)
+  if (!step || step.source?.kind !== 'cp' || isLockedStep(step) || store.diagramReadOnly)
     return false;
   // A saved Defox view is none of the ways: choosing one replaces it, as Pose does.
   if (
@@ -260,6 +264,7 @@ export async function showLinkedStepAs(
       ? poseCarryFor(store.diagram, stepId)
       : null;
   const outcome = await store.captureDiagramStep(stepId, {
+    ...patternOf(step.source),
     scope: step.source.scope,
     known: knownCreasesOf(step.source),
     render,
@@ -277,11 +282,11 @@ export async function showLinkedStepAs(
 }
 
 /**
- * A copy of a linked step after it, linked to the same region and shown the
- * other way (D19): the pattern, then what it folds into, in two presses. One
- * undo step: the capture folds into the duplicate's. A capture that does not
- * land takes the copy with it — a copy shown the old way is not what was
- * asked for. The copy's id, or null.
+ * A copy of a step after it, linked to the same region or with the same
+ * pattern of its own, and shown the other way (D19): the pattern, then what it
+ * folds into, in two presses. One undo step: the capture folds into the
+ * duplicate's. A capture that does not land takes the copy with it — a copy
+ * shown the old way is not what was asked for. The copy's id, or null.
  */
 export async function duplicateLinkedStepAs(
   stepId: string,
@@ -289,7 +294,8 @@ export async function duplicateLinkedStepAs(
 ): Promise<string | null> {
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
-  if (!step || !isEditLink(step.source) || isLockedStep(step) || store.diagramReadOnly) return null;
+  if (!step || step.source?.kind !== 'cp' || isLockedStep(step) || store.diagramReadOnly)
+    return null;
   const source = step.source;
   const copyId = store.duplicateDiagramStep(stepId);
   if (copyId === null) return null;
@@ -298,6 +304,7 @@ export async function duplicateLinkedStepAs(
   const render = renderToShowAs(source, way, startingSpread(copyId));
   const duplicated = useWorkspaceStore.getState().diagramHistory.past.at(-1);
   const outcome = await useWorkspaceStore.getState().captureDiagramStep(copyId, {
+    ...patternOf(source),
     scope: source.scope,
     known: knownCreasesOf(source),
     render,
@@ -348,13 +355,14 @@ function trackedShowAs(way: DiagramShowAs): DiagramShowAsName {
   return way === 'crease-pattern' ? 'crease_pattern' : way;
 }
 
-/** Capture a linked step's picture again, from its pattern as it is now. Whether it was. */
+/** Capture a step's picture again, from its pattern, linked or its own, as it is now. Whether it was. */
 export async function refreshDiagramStep(stepId: string): Promise<boolean> {
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
-  if (!step || !isEditLink(step.source)) return false;
+  if (step?.source?.kind !== 'cp') return false;
   const { scope, render } = step.source;
   const outcome = await store.captureDiagramStep(stepId, {
+    ...patternOf(step.source),
     scope,
     known: knownCreasesOf(step.source),
     render,
@@ -366,6 +374,11 @@ export async function refreshDiagramStep(stepId: string): Promise<boolean> {
   });
   report(outcome, render, 'refresh');
   return outcome.status === 'captured';
+}
+
+/** The pattern a step is captured from again, as its source names it: its own, or Edit's. */
+export function patternOf(source: DiagramCpSource): DiagramCapturePattern {
+  return ownsPattern(source) ? { pattern: source.pattern } : {};
 }
 
 /**

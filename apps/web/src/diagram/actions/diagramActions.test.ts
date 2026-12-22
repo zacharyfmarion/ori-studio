@@ -153,31 +153,61 @@ describe('the diagram step verbs', () => {
     ]);
   });
 
-  it('leaves out of a step that owns its pattern what would read Edit’s, and links it anew', () => {
-    const own = { hasSource: true, hasPicture: true, linkKind: 'own' as const };
-    for (const link of ['current', 'stale', 'missing'] as const) {
-      const actions = build({ ...own, link, lightingChanged: true });
-      expect(outline(actions), link).toEqual([
-        'annotate',
-        'duplicate',
-        'after-first',
-        INSERT,
-        MOVE,
-        [
-          'picture',
-          ['upload-picture', 'link-pattern', 'picture-file', 'export-picture', 'remove-picture'],
-        ],
-        'after-groups',
-        'delete',
-      ]);
-      expect(diagramStepCommand(actions, 'link-pattern')).toMatchObject({
-        label: 'Link Pattern…',
-        disabled: false,
+  it('shows and refreshes a step’s own pattern with nothing open in Edit, and links it anew', () => {
+    const own = (state: Partial<DiagramStepActionState>) =>
+      build({
+        hasSource: true,
+        hasPicture: true,
+        linkKind: 'own',
+        showAs: 'crease-pattern',
+        patternOpen: false,
+        ...state,
       });
-    }
-    expect(
-      diagramStepCommand(build({ ...own, link: 'current', patternOpen: false }), 'link-pattern')
-    ).toMatchObject({ disabled: true, hint: 'Open a crease pattern in Edit to link it' });
+    // As a linked step's, without its pose and its way into Edit.
+    expect(outline(own({ link: 'current' }))).toEqual([
+      'annotate',
+      'duplicate',
+      'show-as',
+      'after-first',
+      INSERT,
+      'duplicate-as',
+      MOVE,
+      [
+        'picture',
+        [
+          'upload-picture',
+          'link-pattern',
+          'refresh-picture',
+          'picture-file',
+          'export-picture',
+          'remove-picture',
+        ],
+      ],
+      'after-groups',
+      'delete',
+    ]);
+    const held = (state: Partial<DiagramStepActionState>) => {
+      const actions = own(state);
+      return [
+        diagramStepChoice(actions, 'show-as'),
+        diagramStepChoice(actions, 'duplicate-as'),
+        diagramStepCommand(actions, 'refresh-picture'),
+      ].map((action) => (action?.disabled ? action.hint : 'offered'));
+    };
+    const current = 'Already shows its pattern as it is';
+    expect(held({ link: 'current' })).toEqual(['offered', 'offered', current]);
+    expect(held({ link: 'stale' })).toEqual(['offered', 'offered', 'offered']);
+    expect(held({ link: 'current', lightingChanged: true })[2]).toBe('offered');
+    const gone = 'Its pattern is gone: relink it to another';
+    expect(held({ link: 'missing' })).toEqual([gone, gone, gone]);
+
+    expect(diagramStepCommand(own({ link: 'current', patternOpen: true }), 'link-pattern')).toEqual(
+      expect.objectContaining({ label: 'Link Pattern…', disabled: false })
+    );
+    expect(diagramStepCommand(own({ link: 'current' }), 'link-pattern')).toMatchObject({
+      disabled: true,
+      hint: 'Open a crease pattern in Edit to link it',
+    });
   });
 
   it('leads an empty step with the ways to give it a picture, or make it a turn, as its Step pane does', () => {

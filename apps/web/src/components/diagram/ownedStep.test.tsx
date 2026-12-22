@@ -105,6 +105,15 @@ const said = () => [
 ];
 const row = (action: string) =>
   host.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`);
+/** Show as: each way's name, whether it is the one shown, and whether it is held. */
+const ways = () =>
+  [...host.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Show as"] button')].map(
+    (way) => [
+      way.textContent,
+      way.getAttribute('aria-pressed') === 'true',
+      way.disabled || way.getAttribute('aria-disabled') === 'true',
+    ]
+  );
 
 function grid(step: DiagramStep, link: 'current' | 'stale' | 'missing', patternOpen: boolean) {
   const nothing = vi.fn();
@@ -199,8 +208,8 @@ describe('a step that owns its pattern', () => {
     }
   });
 
-  it('says in the Step pane that the pattern is its own, how it is shown, and nothing more of it', () => {
-    open(OWNED, true);
+  it('says in the Step pane that the pattern is its own, and offers every way of showing it, with nothing open in Edit', () => {
+    open(OWNED, false);
     show(<DiagramStepPanel />);
     expect(host.textContent).toContain('Its own pattern · Crease pattern');
     expect(host.querySelector('[data-link]')!.textContent).toBe('');
@@ -209,17 +218,24 @@ describe('a step that owns its pattern', () => {
     expect(row('link-pattern')!.textContent).toContain('Link Pattern…');
     for (const gone of ['refresh-picture', 'open-in-edit', 'adjust-pose'])
       expect(row(gone), gone).toBeNull();
-    expect(host.textContent).not.toContain('Show as');
+    expect(ways()).toEqual([
+      ['Crease Pattern', true, false],
+      ['Folded', false, false],
+      ['Simulated', false, false],
+    ]);
     expect(host.textContent).not.toContain('Side');
   });
 
-  it('says when its picture is behind its pattern, or the pattern is not in the file', () => {
+  it('says when its picture is behind its pattern, with Refresh, or the pattern is not in the file', () => {
     const behind = { ...PATTERN, drawnFingerprint: 'fp-2' };
     open(OWNED, false, { [PATTERN.id]: behind });
     show(<DiagramStepPanel />);
     expect(host.querySelector('[data-link]')!.textContent).toBe('Out of date');
+    expect(row('refresh-picture')!.disabled).toBe(false);
     act(() => open(OWNED, false, {}));
     expect(host.querySelector('[data-link]')!.textContent).toBe('Pattern missing');
+    expect(row('refresh-picture')).toBeNull();
+    expect(ways().every(([, , held]) => held)).toBe(true);
   });
 
   it('offers no pose on its card, which its kind and its picture’s status are on as a linked step’s', () => {
@@ -236,7 +252,7 @@ describe('a step that owns its pattern', () => {
     expect(chip()).toBe('Pattern missing');
   });
 
-  it('has no Show as and no pose on the Pages view’s inspector, and Annotate beside Reset Layout', () => {
+  it('has Show as and no pose on the Pages view’s inspector, and Annotate beside Reset Layout', () => {
     const icons = () =>
       [...host.querySelectorAll('button[aria-label]')].map((button) =>
         button.getAttribute('aria-label')
@@ -244,12 +260,13 @@ describe('a step that owns its pattern', () => {
     open(cpStep('step-linked'), true);
     show(<DiagramPageStepInspector step={cpStep('step-linked')} />);
     expect(icons()).toContain('Adjust Pose');
-    expect(host.textContent).toContain('Show as');
+    expect(host.textContent).toContain('Side');
     open(OWNED, true);
     show(<DiagramPageStepInspector step={OWNED} />);
     expect(icons()).toEqual(expect.arrayContaining(['Annotate', 'Reset Layout']));
     expect(icons()).not.toContain('Adjust Pose');
-    expect(host.textContent).not.toContain('Show as');
+    expect(ways().map(([way]) => way)).toEqual(['Crease Pattern', 'Folded', 'Simulated']);
+    expect(host.textContent).not.toContain('Side');
   });
 
   it('opens in its detail as its picture, with no toolbar of poses', () => {

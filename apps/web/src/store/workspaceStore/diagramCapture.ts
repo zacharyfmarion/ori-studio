@@ -23,6 +23,7 @@ import {
   layerOrderSummaryOf,
   type CaptureLayerOrderResolve,
 } from '../../diagram/capture/captureLayerOrder';
+import type { PatternEngine } from '../../diagram/capture/ownedPatternSession';
 import type { DiagramPattern } from '../../diagram/capture/patternSource';
 import type { StepHoldRequest } from '../../diagram/capture/stepHold';
 import { dropStepSolutionCursor } from '../../diagram/capture/stepSolutionCursor';
@@ -42,6 +43,7 @@ import {
   type DiagramDocument,
   type DiagramPicture,
   type DiagramPosedSource,
+  type DiagramStep,
   type DiagramStyle,
   type KnownDiagramAnnotation,
   type DiagramPictureAsset,
@@ -69,14 +71,28 @@ import type { PaperPage } from '../../lib/paper/paperPage';
 import { pageMarginPt, pagePtPerPx, paperSceneToSvg } from '../../lib/paper/paperSvg';
 import type { ProjectDocumentCommit } from './projectDocumentHistory';
 import { landSeededFrame, type LandedFirstFrame } from '../../diagram/zoom/zoomFrames';
-import { editPattern } from './diagramPatternSources';
+import { editPattern, stepPattern } from './diagramPatternSources';
 import { trackSeeded } from './diagramZoom';
 import { stopFoldRun, type FoldRunControls, type FoldRunOptions } from './foldRuns';
 import { isFoldCancellation, oristudioCpError } from './oristudioCpRuntime';
 import type { WorkspaceState } from './types';
 import { bytesToBase64 } from '../../lib/base64';
 
-export interface DiagramCaptureRequest {
+/** Which pattern a capture is taken from. */
+export interface DiagramCapturePattern {
+  /**
+   * The step's own, the diagram's asset by this name; absent, the one open in
+   * Edit. So that nothing draws Edit's pattern over a step's own by leaving
+   * this out, a step that owns its pattern is then refused (`own-pattern`).
+   */
+  pattern?: string;
+  /** Link Pattern…: the step is given Edit's pattern, whatever it had. */
+  linksEdit?: true;
+  /** The engine a step's own pattern is folded on, Refresh all's for its whole run; absent, one of the capture's own. */
+  engine?: PatternEngine;
+}
+
+export interface DiagramCaptureRequest extends DiagramCapturePattern {
   scope: DiagramCpScope;
   /**
    * What the step remembers of its creases (`knownCreasesOf` its source), so a
@@ -128,12 +144,6 @@ export interface DiagramCaptureRequest {
    * the store holds them when it runs.
    */
   hold: StepHoldRequest;
-  /**
-   * Link Pattern…: the step is given Edit's pattern, whatever it had. Every
-   * other capture is of the pattern the step has, so one of a step that owns
-   * its pattern is refused (`own-pattern`): this draws Edit's.
-   */
-  linksEdit?: true;
 }
 
 /**
@@ -208,7 +218,7 @@ export type DiagramCaptureOutcome =
   | { status: 'view-refused' }
   | { status: 'busy' }
   | { status: 'read-only' }
-  /** The step owns its pattern, and the capture would have drawn Edit's: nothing was written. */
+  /** The step owns its pattern, and the capture asked for Edit's: nothing was written. */
   | { status: 'own-pattern' }
   /**
    * The engine's envelope, kept whole: its `code` is what `humanizeError`
@@ -228,6 +238,8 @@ export interface DiagramCaptureRun {
 export interface DiagramCaptureStore {
   get: () => WorkspaceState;
   set: (partial: Partial<WorkspaceState>) => void;
+  /** For a fold of a step's own pattern to end with its step ({@link runStepFold}); without it, it runs to its end. */
+  subscribe?: (listener: () => void) => () => void;
 }
 
 /**
@@ -262,31 +274,34 @@ export interface StepCaptureStart {
 }
 
 /**
- * Begin a capture of a step from Edit's pattern: mark it capturing (the card's
- * progress row), or say why it cannot be — a read-only diagram, a step that
- * owns its pattern unless it is being linked to Edit's (`linksEdit`), no
- * pattern open, a step that is not there or not this build's, or one already
- * capturing. End it with {@link endStepCapture}, whatever happens.
+ * Begin a capture of a step from the pattern `from` names, Edit's unless it
+ * says otherwise: mark it capturing (the card's progress row), or say why it
+ * cannot be — a read-only diagram, Edit's pattern asked for a step that owns
+ * its own, no pattern open or none by that name, a step that is not there or
+ * not this build's, or one already capturing. End it with
+ * {@link endStepCapture}, whatever happens, and close its pattern.
  */
 export function beginStepCapture(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false,
   light?: PaperLight | null,
-  linksEdit = false
+  from: DiagramCapturePattern = {}
 ):
   | StepCaptureStart
   | Extract<
       DiagramCaptureOutcome,
-      { status: 'read-only' | 'own-pattern' | 'no-pattern' | 'discarded' | 'busy' }
+      { status: 'read-only' | 'own-pattern' | 'no-pattern' | 'missing' | 'discarded' | 'busy' }
     > {
   const state = store.get();
   if (state.diagramReadOnly) return { status: 'read-only' };
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
-  if (!linksEdit && ownsPattern(step?.source)) return { status: 'own-pattern' };
-  const pattern = editPattern(store);
-  if (!pattern) return { status: 'no-pattern' };
+  if (from.pattern === undefined && !from.linksEdit && ownsPattern(step?.source))
+    return { status: 'own-pattern' };
+  const pattern =
+    from.pattern === undefined ? editPattern(store) : stepPattern(store, from.pattern, from.engine);
+  if (!pattern) return { status: from.pattern === undefined ? 'no-pattern' : 'missing' };
   const run = beginCaptureRun(store, stepId, blocksPose, light);
   if ('status' in run) return run;
   return { ...run, pattern };
@@ -296,7 +311,7 @@ export function beginStepCapture(
 export type CaptureRunStart = Pick<StepCaptureStart, 'guard' | 'style' | 'light'>;
 
 /**
- * Begin a capture of a step from whatever it shows — Edit's pattern
+ * Begin a capture of a step from whatever it shows — a crease pattern
  * ({@link beginStepCapture}) or a Fold step — marking it capturing, or say
  * why it cannot be: a read-only diagram, a step not there or not this
  * build's, or one already capturing. End it with {@link endStepCapture}.
@@ -331,6 +346,29 @@ export function endStepCapture(store: DiagramCaptureStore, stepId: string): void
   clearRun(store, stepId);
 }
 
+/** The step a capture was begun for; null once it is gone, its source changed, or the diagram was replaced. */
+function capturedStep(store: DiagramCaptureStore, guard: StepCaptureGuard): DiagramStep | null {
+  const now = store.get();
+  const step = now.diagram ? stepById(now.diagram, guard.stepId) : null;
+  return now.diagramLoadId === guard.loadId && step?.revision === guard.revision ? step : null;
+}
+
+/** Stop a fold once the step it is for is gone ({@link capturedStep}), until the call this returns. */
+function stopWithStep(
+  store: DiagramCaptureStore,
+  guard: StepCaptureGuard,
+  runId: number
+): () => void {
+  const check = () => {
+    if (capturedStep(store, guard)) return;
+    unsubscribe();
+    stopFoldRun(store, runId);
+  };
+  const unsubscribe = store.subscribe?.(check) ?? (() => undefined);
+  check();
+  return unsubscribe;
+}
+
 /**
  * Run kernel work for a step's capture as a fold run: visible in the global
  * "Folding…" toast, stoppable there and from the step's card, and abandoned if
@@ -338,7 +376,9 @@ export function endStepCapture(store: DiagramCaptureStore, stepId: string): void
  * run's stop signal reaches `work` too, for what it runs outside the kernel
  * (a Layer order resolve or step), and its `controls` say when a Stop can
  * reach it (`foldRuns.ts`; `options.stoppable` for work that starts outside
- * the kernel, which a Stop always reaches by terminating its worker).
+ * the kernel, which a Stop always reaches by terminating its worker). A fold
+ * of a step's own pattern, which has an engine and no time limit, stops when
+ * the step it is for is gone.
  */
 export function runStepFold<T>(
   store: DiagramCaptureStore,
@@ -353,7 +393,9 @@ export function runStepFold<T>(
     (runtime, stop, controls, runId) => {
       const capture = store.get().diagramCaptures[stepId];
       if (capture) setRun(store, stepId, { ...capture, runId });
-      return work(runtime, stop, controls);
+      const folding = work(runtime, stop, controls);
+      if (start.pattern.id === null) return folding;
+      return folding.finally(stopWithStep(store, start.guard, runId));
     },
     options
   );
@@ -382,15 +424,9 @@ export async function commitStepCapture(
   if (start.guard.current?.() === false) return null;
   const kept = await keptPicture(captured.picture, captured.source.render, start.style);
   const now = store.get();
-  const { stepId, loadId, revision } = start.guard;
-  const current = now.diagram ? stepById(now.diagram, stepId) : null;
-  if (
-    start.guard.current?.() === false ||
-    now.diagramLoadId !== loadId ||
-    !current ||
-    current.revision !== revision
-  )
-    return null;
+  const { stepId } = start.guard;
+  const current = capturedStep(store, start.guard);
+  if (start.guard.current?.() === false || !current) return null;
   const join = joinEntry !== undefined && now.diagramHistory.past.at(-1) === joinEntry;
   // A step enlarged before it had a picture lands its frame on its first, or starts whole if that shows another
   // picture type than its run, in the same undo step (Revision 2; review fix 3).
@@ -449,9 +485,8 @@ export function commitStepLayerOrder(
   joinEntry?: object
 ): { changed: boolean } | null {
   const now = store.get();
-  const { stepId, loadId, revision } = start.guard;
-  const current = now.diagram ? stepById(now.diagram, stepId) : null;
-  if (now.diagramLoadId !== loadId || !current || current.revision !== revision) return null;
+  const { stepId } = start.guard;
+  if (!capturedStep(store, start.guard)) return null;
   const join = joinEntry !== undefined && now.diagramHistory.past.at(-1) === joinEntry;
   const next = commit(label, (diagram) => setLinkedLayerOrder(diagram, stepId, layerOrder), join);
   return { changed: next !== null };
@@ -525,7 +560,7 @@ export async function runDiagramCapture(
   stepId: string,
   request: DiagramCaptureRequest
 ): Promise<DiagramCaptureOutcome> {
-  const start = beginStepCapture(store, stepId, false, undefined, request.linksEdit);
+  const start = beginStepCapture(store, stepId, false, undefined, request);
   if ('status' in start) return start;
   // A capture from outside Pose — Refresh, Refresh All, Show as, a Relink, an
   // Apply — restores the step's record afresh: a solutions cursor stepping it
@@ -539,6 +574,7 @@ export async function runDiagramCapture(
     const capture = (runtime: CpCaptureRuntime, stop?: AbortSignal) =>
       captureStep(runtime, {
         document,
+        ...(pattern.id === null ? {} : { pattern: pattern.id }),
         sheets,
         scope: request.scope,
         known: request.known ?? null,
@@ -602,9 +638,16 @@ export async function runDiagramCapture(
         result.attention && !sameAttention(before, result.attention) ? result.attention : null,
     };
   } catch (error) {
-    return captureFailure(error);
+    const failure = captureFailure(error);
+    // An owned pattern's fold that ended with its step: nobody pressed Stop.
+    return failure.status === 'stopped' &&
+      start.pattern.id !== null &&
+      !capturedStep(store, start.guard)
+      ? { status: 'discarded' }
+      : failure;
   } finally {
     endStepCapture(store, stepId);
+    await start.pattern.close();
   }
 }
 

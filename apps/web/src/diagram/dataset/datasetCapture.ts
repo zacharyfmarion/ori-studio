@@ -94,6 +94,7 @@ export async function captureForRefresh(
       document: pattern.document,
       sheets: pattern.sheets,
       scope: source.scope,
+      ...(source.pattern === undefined ? {} : { pattern: source.pattern }),
       known: knownCreasesOf(source),
       render: source.render,
       // In the step's own light when it has one, as Refresh captures it (D5).

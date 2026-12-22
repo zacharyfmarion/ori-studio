@@ -22,15 +22,8 @@ import {
 import { cpDocumentAsset, cpStep, scenePicture, stepsIn } from '../document/diagramSteps.fixtures';
 import { cpDocument, fakeCaptureRuntime, TWO_SQUARES, twoSquaresIndex } from './capture.fixtures';
 import type { CpCaptureRuntime } from './captureFolded';
-import { refreshAllDiagramSteps } from './captureQueue';
 import { flipCreasePatternCreases, showCreasePatternSide } from './creasePatternSide';
-import {
-  duplicateLinkedStepAs,
-  linkDiagramStep,
-  openDiagramStepInEdit,
-  refreshDiagramStep,
-  showLinkedStepAs,
-} from './stepCaptureActions';
+import { linkDiagramStep, openDiagramStepInEdit } from './stepCaptureActions';
 import { resetStepHeldFace } from './stepHeldFaceActions';
 import { NEW_LINK_HOLD } from './stepHold';
 import { openDiagramStepLayerOrder } from './stepLayerOrderActions';
@@ -147,25 +140,18 @@ describe('a step that owns its pattern, beside a pattern of the same outline in 
     }
   });
 
-  const presses: [string, () => unknown][] = [
-    ['Refresh Picture', () => refreshDiagramStep(STEP)],
-    ['Refresh all', () => refreshAllDiagramSteps()],
-    ['Show As', () => showLinkedStepAs(STEP, 'folded', 'card')],
-    ['Duplicate As', () => duplicateLinkedStepAs(STEP, 'folded')],
-    ['Side', () => showCreasePatternSide(STEP, 'back')],
-  ];
-  it.each(presses)('is not changed by %s, which a linked step is', async (_name, press) => {
+  it('is not changed by Side, which a linked step is', async () => {
     await given('linked');
     editHolds('edited');
     const linked = state().diagram;
-    await press();
+    await showCreasePatternSide(STEP, 'back');
     expect(state().diagram).not.toBe(linked);
 
     editHolds('as drawn');
     await given('owned');
     editHolds('edited');
     const owned = state().diagram;
-    await press();
+    await showCreasePatternSide(STEP, 'back');
     expect(state().diagram).toBe(owned);
     expect(toasts.error).not.toHaveBeenCalled();
   });
@@ -205,7 +191,7 @@ describe('a step that owns its pattern, beside a pattern of the same outline in 
     expect(linkedSheet(step(), patterns, document, sheets)).toBeNull();
   });
 
-  it('refuses a capture that does not say it links Edit’s pattern', async () => {
+  it('refuses a capture that names neither its own pattern nor the link to Edit’s', async () => {
     await given('owned');
     const before = state().diagram;
     const source = step().source as DiagramCpSource;

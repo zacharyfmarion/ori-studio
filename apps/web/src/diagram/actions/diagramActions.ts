@@ -152,8 +152,9 @@ export interface DiagramStepActionState {
    * Refresh captures again, the sheet it was sent from in References, which
    * it never follows (D6), or a step of a Fold sequence (`fold`), which
    * Refresh captures again from the sequence (fold-workspace plan D17). `own`
-   * for a step that owns its pattern: the verbs that read Edit's are left out,
-   * and Link Pattern… links it anew. Null for a step that is not linked.
+   * for a step that owns its pattern, which every way of showing it and Refresh
+   * capture from the file: Edit's is asked for nothing, and Link Pattern… links
+   * it anew. Null for a step that is not linked.
    */
   linkKind: 'cp' | 'own' | 'references' | 'fold' | null;
   /**
@@ -191,7 +192,7 @@ export interface DiagramStepActionState {
   /** A crease pattern is open to link to. */
   patternOpen: boolean;
   /**
-   * How a step linked to the pattern shows it (D19); null for any other step.
+   * How a step shows its pattern, linked or its own (D19); null for any other step.
    * `'none'` for a saved Defox view, which is none of the three ways: each is
    * offered, and choosing one replaces the view with Ori Studio's own picture.
    */
@@ -354,9 +355,10 @@ export function buildDiagramStepActions(
     };
   };
 
-  // A Fold step is captured from its sequence: Edit's pattern has nothing to do with it.
+  // A Fold step is captured from its sequence, and a step's own pattern from the file: neither from Edit's.
   const fold = state.linkKind === 'fold';
-  const patternReady = fold || state.patternOpen;
+  const own = state.linkKind === 'own';
+  const patternReady = fold || own || state.patternOpen;
   const missingHint = fold
     ? t('panels:diagram.fold.missingHint', 'Its step is gone from Fold, or no longer folds')
     : t('panels:diagram.actions.missingHint', 'Its pattern is gone: relink it to another');
@@ -658,8 +660,8 @@ export function buildDiagramStepActions(
             false
           ),
         ];
-  // Only a linked pattern or a Fold step can be refreshed: on any other step the verb is noise.
-  const patternLink = state.linkKind === 'cp' || fold ? state.link : null;
+  // Only a pattern, linked or its own, or a Fold step can be refreshed: on any other step the verb is noise.
+  const patternLink = state.linkKind === 'cp' || own || fold ? state.link : null;
   const refresh =
     patternLink === null
       ? null
@@ -679,7 +681,7 @@ export function buildDiagramStepActions(
                 : refreshHint(patternLink, stillBehind(state), patternReady, t)
         );
   const openInEdit =
-    patternLink === null || fold
+    patternLink === null || fold || own
       ? null
       : command(
           'open-in-edit',

@@ -33,6 +33,7 @@ import type {
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from '../../engine/oristudioCpTypes';
+import type { WasmErrorEnvelope } from '../../engine/types';
 import type { Point } from '../../lib/geometry';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
@@ -100,6 +101,11 @@ export function isFoldCancellation(error: unknown): boolean {
     'code' in error &&
     (error as { code: unknown }).code === FOLD_CANCELLED
   );
+}
+
+/** What a fold rejects with when its Stop ended its engine, so it reads as the kernel's own cancel does. */
+export function foldCancelledError(): WasmErrorEnvelope {
+  return { code: FOLD_CANCELLED, message: 'fold cancelled' };
 }
 
 export async function getOristudioCpClient(): Promise<OristudioCpClient> {

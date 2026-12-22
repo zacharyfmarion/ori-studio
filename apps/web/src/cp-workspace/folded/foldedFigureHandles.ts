@@ -44,6 +44,7 @@
  * refused by the admission gate before a session is ever allocated.
  */
 
+import { createHandleCounts } from '../../lib/handleCounts';
 import { dropFolded3dAuxLines, resetFolded3dAuxLines } from './folded3dAuxLines';
 import { dropFolded3dRenderModel, resetFolded3dRenderModels } from './folded3dRenderModels';
 import { clearAllFolded3dOrbits } from './folded3dRuntime';
@@ -55,22 +56,23 @@ import {
   startSolutionFrontier,
 } from './foldedSolutionFrontiers';
 
-/** Live reference count per handle. Entries reaching 0 are freed and dropped. */
-const counts = new Map<number, number>();
-
 /**
- * How many times the handle space has been torn down wholesale.
- *
- * Bumped by {@link resetFoldedFigureHandles}, which is what closing or replacing
- * a document calls. An async caller holding a handle it obtained earlier — a
- * background rehydrate, say — compares this before adopting: the number changing
- * means every handle from before, including the one it is holding, belongs to a
- * kernel document that no longer exists.
- *
- * A counter rather than a flag because the question is "is this still the same
- * space", which two loads in a row would answer wrongly with a boolean.
+ * The references to Edit's engine's handles, whose generation moves on when
+ * {@link resetFoldedFigureHandles} closes or replaces a document.
  */
-let handleEpoch = 0;
+const handles = createHandleCounts((handle) => {
+  // A 3D figure's geometry is reachable only through its handle, so it goes at
+  // the same moment. Keeping it alive past the session it describes would leak
+  // a quarter of a megabyte per figure that scrolled off the undo stack. The
+  // flat figure's paper scene is the same kind of thing for the same reason.
+  dropFolded3dRenderModel(handle);
+  dropFolded3dAuxLines(handle);
+  dropFoldedFlatScene(handle);
+  // How far its layer-order search reached belongs to this session alone; the
+  // next fold the kernel gives the slot to has found nothing yet.
+  dropSolutionFrontier(handle);
+  return freeHandle(handle);
+});
 
 /**
  * The actual free. Injected so the store can supply its runtime binding without
@@ -111,20 +113,18 @@ export function adoptFoldedFigureHandle(
  */
 export function adoptTransientFoldedFigureHandle(handle: number): () => void {
   adoptFoldedFigureHandle(handle);
-  const epoch = handleEpoch;
+  const epoch = handles.epoch();
   let held = true;
   return () => {
     if (!held) return;
     held = false;
-    if (handleEpoch === epoch) releaseFoldedFigureHandle(handle);
+    if (handles.epoch() === epoch) releaseFoldedFigureHandle(handle);
   };
 }
 
 /** Take a reference to `handle`. No-op for a figure that has none yet. */
 export function retainFoldedFigureHandle(handle: number | null | undefined): void {
-  // Handle 0 is a valid wasm slot index; only null/undefined means "not ready".
-  if (handle == null) return;
-  counts.set(handle, (counts.get(handle) ?? 0) + 1);
+  handles.retain(handle);
 }
 
 /** Retain every handle in a figure list (a history entry taking ownership). */
@@ -132,31 +132,9 @@ export function retainFoldedFigureHandles(figures: readonly { handle: number | n
   for (const figure of figures) retainFoldedFigureHandle(figure.handle);
 }
 
-/**
- * Drop a reference. Frees the handle when the last one goes. Releasing a handle
- * that is not held is ignored — the same figure object can legitimately appear
- * in several history entries, and a double release would free it early.
- */
+/** Drop a reference, freeing the handle when the last one goes ({@link createHandleCounts}). */
 export function releaseFoldedFigureHandle(handle: number | null | undefined): void {
-  if (handle == null) return;
-  const count = counts.get(handle);
-  if (count === undefined) return;
-  if (count > 1) {
-    counts.set(handle, count - 1);
-    return;
-  }
-  counts.delete(handle);
-  // A 3D figure's geometry is reachable only through its handle, so it goes at
-  // the same moment. Keeping it alive past the session it describes would leak
-  // a quarter of a megabyte per figure that scrolled off the undo stack. The
-  // flat figure's paper scene is the same kind of thing for the same reason.
-  dropFolded3dRenderModel(handle);
-  dropFolded3dAuxLines(handle);
-  dropFoldedFlatScene(handle);
-  // How far its layer-order search reached belongs to this session alone; the
-  // next fold the kernel gives the slot to has found nothing yet.
-  dropSolutionFrontier(handle);
-  void freeHandle(handle);
+  handles.release(handle);
 }
 
 /** Release every handle in a figure list (a history entry being evicted). */
@@ -166,12 +144,12 @@ export function releaseFoldedFigureHandles(figures: readonly { handle: number | 
 
 /** Current reference count, for tests and diagnostics. */
 export function foldedFigureHandleRefCount(handle: number): number {
-  return counts.get(handle) ?? 0;
+  return handles.count(handle);
 }
 
-/** Which teardown generation the live handles belong to. See {@link handleEpoch}. */
+/** Which teardown generation the live handles belong to (`HandleCounts.epoch`). */
 export function foldedFigureHandleEpoch(): number {
-  return handleEpoch;
+  return handles.epoch();
 }
 
 /**
@@ -186,20 +164,12 @@ export function foldedFigureHandleEpoch(): number {
  * held by undo entries rather than by a live figure — stayed allocated in the
  * wasm heap for the tab's lifetime, at up to 10.7 MiB a session.
  *
- * Freeing here cannot double-free: `counts` is the only record of what is
+ * Freeing here cannot double-free: `handles` is the only record of what is
  * outstanding, and it is cleared in the same breath, so nothing can release one
  * of these afterwards.
  */
 export function resetFoldedFigureHandles(): Promise<void> {
-  handleEpoch += 1;
-  const freed: (Promise<void> | void)[] = [];
-  for (const handle of counts.keys()) {
-    dropFolded3dRenderModel(handle);
-    dropFolded3dAuxLines(handle);
-    dropFoldedFlatScene(handle);
-    freed.push(freeHandle(handle));
-  }
-  counts.clear();
+  const freed = handles.reset();
   resetFolded3dRenderModels();
   resetFolded3dAuxLines();
   resetFoldedFlatScenes();
@@ -210,5 +180,5 @@ export function resetFoldedFigureHandles(): Promise<void> {
   clearAllFolded3dOrbits();
   // Awaitable so a caller replacing a document can let the kernel settle before
   // folding into it again; safe to ignore, which every other caller does.
-  return Promise.allSettled(freed).then(() => undefined);
+  return freed;
 }

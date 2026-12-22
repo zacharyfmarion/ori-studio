@@ -129,6 +129,7 @@ import {
   duplicateOristudioCpFoldedFigure as duplicateRuntimeOristudioCpFoldedFigure,
   duplicateOristudioCp3dFoldedFigure as duplicateRuntimeOristudioCp3dFoldedFigure,
   exportOristudioCpDocumentAsFold,
+  exportOristudioCpLinesAsFold,
   fold3dOristudioCpDocument as fold3dRuntimeOristudioCpDocument,
   fold3dWithOrderOristudioCpDocument,
   fold3dOristudioCpFigureAnother as fold3dRuntimeOristudioCpFigureAnother,
@@ -2574,7 +2575,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         document,
         lineIds,
         fold,
-        selectCpAuxLinesAreFacets(get())
+        selectCpAuxLinesAreFacets(get()),
+        exportOristudioCpLinesAsFold
       );
       const artifacts = foldArtifactsSimulating(fold, source);
       warnIfFacesWereInferred(fold, artifacts.fold, 'simulate');
