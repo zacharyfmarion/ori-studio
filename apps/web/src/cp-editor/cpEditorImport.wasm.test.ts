@@ -50,12 +50,16 @@ let editor: PrivateCpEditor;
 let importing: CpEditorImporting;
 /** Plays a press on the commit button. */
 let commits: () => void;
+/** The commit works on the pattern. */
+let committing: boolean;
 async function open(on: CpEditorStart): Promise<void> {
   editor = createPrivateCpEditor(on, {
     viewOptions: () => DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
     keepViewOptions: vi.fn(),
   });
+  committing = false;
   importing = createCpEditorImport(editor, {
+    getState: () => ({ busy: committing, note: null }),
     subscribe: (listener) => {
       commits = listener;
       return () => undefined;
@@ -258,6 +262,19 @@ describe.skipIf(!wasmAvailable)('a file on its way', () => {
     await importing.openFiles([file('Star.cp', written.cp)]);
     expect(engines.map(({ closed }) => closed)).toEqual([false, true]);
     expect(lines()).toHaveLength(4);
+  });
+
+  it.each([
+    ['the window has closed', () => importing.stop()],
+    ['a commit has begun', () => (committing = true)],
+  ])('is not read when it is picked after %s', async (_name, meanwhile) => {
+    await open(square());
+    const star = file('Star.cp', written.cp);
+    meanwhile();
+    await importing.openFiles([star]);
+    expect(star.read).not.toHaveBeenCalled();
+    expect(lines()).toHaveLength(4);
+    expect(importing.getNote()).toBeNull();
   });
 });
 

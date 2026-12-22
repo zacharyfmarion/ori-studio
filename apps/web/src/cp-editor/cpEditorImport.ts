@@ -27,10 +27,13 @@ export interface CpEditorImporting {
   readonly subscribe: (listener: () => void) => () => void;
   /** A file is being read, or its pattern put in. */
   readonly isBusy: () => boolean;
-  /** Open the first crease pattern among `files`. One still being read is given up for it. */
+  /**
+   * Open the first crease pattern among `files`, and give up one still being
+   * read. Nothing while a commit works on the pattern, or once stopped.
+   */
   readonly openFiles: (files: readonly PickedFile[]) => Promise<void>;
   readonly startBlank: () => Promise<void>;
-  /** Give up on a file being read. */
+  /** Give up on a file being read, and take no more: the window has closed. */
   readonly stop: () => void;
 }
 
@@ -110,7 +113,7 @@ async function readPattern(
 
 export function createCpEditorImport(
   editor: PrivateCpEditor,
-  committing: Pick<CpEditorCommitting, 'subscribe'>
+  committing: Pick<CpEditorCommitting, 'getState' | 'subscribe'>
 ): CpEditorImporting {
   const store = createStore<{ busy: boolean; note: CpImportNote | null }>(() => ({
     busy: false,
@@ -118,6 +121,7 @@ export function createCpEditorImport(
   }));
   let running: AbortController | null = null;
   let startingBlank = false;
+  let ended = false;
 
   const say = (tone: CpImportNote['tone'], words: Words): void =>
     store.setState({ note: { revision: editor.getState().revision, tone, ...words } });
@@ -126,7 +130,7 @@ export function createCpEditorImport(
     if (store.getState().note) store.setState({ note: null });
   });
 
-  const stop = (): void => {
+  const giveUp = (): void => {
     running?.abort();
     running = null;
     store.setState({ busy: false });
@@ -160,8 +164,9 @@ export function createCpEditorImport(
     isBusy: () => store.getState().busy,
     openFiles: async (files) => {
       const file = files.find(({ name }) => creasePatternFileFormat(name) !== null) ?? files[0];
-      if (!file) return;
-      stop();
+      // The system's file dialog can answer after the window has moved on.
+      if (!file || ended || committing.getState().busy) return;
+      giveUp();
       const mine = (running = new AbortController());
       store.setState({ busy: true, note: null });
       const slow = setTimeout(() => {
@@ -178,14 +183,14 @@ export function createCpEditorImport(
         say('danger', error instanceof Refused ? error.words : unopened(file.name));
       } finally {
         clearTimeout(slow);
-        if (running === mine) stop();
+        if (running === mine) giveUp();
       }
     },
     startBlank: async () => {
       // The second press of a double click would be a change to undo.
       if (startingBlank) return;
       startingBlank = true;
-      stop();
+      giveUp();
       store.setState({ note: null });
       try {
         await editor.putPattern(createStarterOristudioCpDocument(), 'Blank square', 'blank');
@@ -193,6 +198,9 @@ export function createCpEditorImport(
         startingBlank = false;
       }
     },
-    stop,
+    stop: () => {
+      ended = true;
+      giveUp();
+    },
   };
 }
