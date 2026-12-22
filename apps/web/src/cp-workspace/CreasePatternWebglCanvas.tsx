@@ -135,14 +135,6 @@ import { cpAuxLinesKey } from './folded/foldedAuxSource';
 import { useFoldedFlatAux } from './folded/useFoldedFlatAux';
 import { useFoldedFlatSpread, type FoldedSpreadCanvasView } from './folded/useFoldedFlatSpread';
 import { useFoldedFigureSpreadReachVersion } from './folded/foldedFigureSpreadReach';
-import {
-  clearHeldFacePickHover,
-  heldFacePickArmed,
-  heldFacePickClaimsAt,
-  hoverHeldFacePickAt,
-  pickHeldFaceAt,
-} from './held/heldFacePick';
-import { heldFacePickHover, subscribeHeldFacePickHover } from './held/heldFacePickHover';
 import { useObjectEdgePenWidth, useObjectPaperStyleOf } from './paper/objectPaperStyle';
 import { ptToDevicePx } from '../lib/paper/paperStyle';
 import type { CpContextMenuRequest } from './contextMenuTarget';
@@ -413,6 +405,25 @@ export interface CpBoxSelection {
   circles: number[];
 }
 
+/**
+ * A pick of a face that, while it is armed, takes the primary presses ahead of
+ * every tool: Edit's Hold still (`held/heldFacePick.ts`). The canvas asks it on
+ * every press and pointer move, so it answers from what it holds.
+ */
+export interface CpCanvasFacePick {
+  readonly armed: () => boolean;
+  /** Whether a primary press at `point` is the pick's: armed, and over its paper. */
+  readonly claimsAt: (point: ModelPoint | null) => boolean;
+  readonly pickAt: (point: ModelPoint | null) => void;
+  readonly hoverAt: (point: ModelPoint | null) => void;
+  readonly clearHover: () => void;
+  /** Whether a click where the pointer is would pick a face. */
+  readonly hovering: () => boolean;
+  readonly subscribeHovering: (listener: () => void) => () => void;
+}
+
+const neverHovering = () => () => {};
+
 export interface CreasePatternWebglCanvasProps {
   className?: string;
   /** Crease-pattern line segments in model coordinates. */
@@ -471,6 +482,8 @@ export interface CreasePatternWebglCanvasProps {
     /** Zoom the focused figure by one wheel event's worth. */
     zoom: (deltaY: number) => void;
   } | null;
+  /** The same object for as long as the canvas is up. Absent where no face can be picked. */
+  facePick?: CpCanvasFacePick;
   /**
    * Reference images (superset layer), drawn above the grid and below the
    * creases. Placement is in model coordinates.
@@ -909,6 +922,7 @@ export function CreasePatternWebglCanvas({
   modelToSvg,
   svgToModel,
   foldedOrbit,
+  facePick,
   selectedLineIds,
   selectedPointIds,
   selectedCircleIds,
@@ -1602,6 +1616,7 @@ export function CreasePatternWebglCanvas({
     modelToSvg,
     svgToModel,
     foldedOrbit,
+    facePick,
     lineWidth,
     grid,
     gridVisible,
@@ -3717,7 +3732,7 @@ export function CreasePatternWebglCanvas({
         e.preventDefault();
         panning = true;
         setPanDragging(true);
-      } else if (e.button === 0 && heldFacePickArmed()) {
+      } else if (e.button === 0 && liveRef.current.facePick?.armed()) {
         // The Hold still pick takes the primary press ahead of every tool, so
         // no tool draws, selects or deselects through it; the release decides
         // (`onPointerUp`). Below erase and pan, which are unclaimable by design.
@@ -3869,9 +3884,10 @@ export function CreasePatternWebglCanvas({
         );
         // While the Hold still pick is armed, what a click takes is the face
         // under the pointer, not a crease or a vertex: it is what lights up.
-        const facePickArmed = heldFacePickArmed();
-        if (facePickArmed) hoverHeldFacePickAt(clientToModel(e.clientX, e.clientY));
-        else clearHeldFacePickHover();
+        const { facePick } = liveRef.current;
+        const facePickArmed = facePick?.armed() ?? false;
+        if (facePickArmed) facePick?.hoverAt(clientToModel(e.clientX, e.clientY));
+        else facePick?.clearHover();
         // Only where a click would select what is under the cursor.
         //
         // That is *not* the same as "no tool armed": the canvas rests with Box
@@ -3935,7 +3951,7 @@ export function CreasePatternWebglCanvas({
       } else if (liveRef.current.panToolActive && !panning) {
         // Hand tool on but not dragging: suppress every tool hover preview, so
         // no ghost snap indicator trails the grab cursor.
-      } else if (facePicking || (!panning && heldFacePickArmed())) {
+      } else if (facePicking || (!panning && liveRef.current.facePick?.armed())) {
         // The Hold still pick owns the pointer: no tool previews where a click
         // would pick a face, and a drag after its press does nothing.
       } else if (liveRef.current.activeToolInputMode === 'lengthen' && !panning) {
@@ -4043,7 +4059,9 @@ export function CreasePatternWebglCanvas({
         // click picks the face under it; a drag or a cancel picks nothing, and
         // the pick stays armed for the next click.
         facePicking = false;
-        if (!cancelled && !moved) pickHeldFaceAt(clientToModel(e.clientX, e.clientY));
+        if (!cancelled && !moved) {
+          liveRef.current.facePick?.pickAt(clientToModel(e.clientX, e.clientY));
+        }
         if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         return;
       }
@@ -4295,7 +4313,7 @@ export function CreasePatternWebglCanvas({
       // bit-identical to before touch existed.
       if (isCoarsePointer(e.pointerType)) return;
       if (!orbiting) setOrbitPointer('none');
-      clearHeldFacePickHover();
+      liveRef.current.facePick?.clearHover();
       clearCreaseHover();
       if (!erasing && !drawing) clearEraseTargets();
       parkDrawPreview();
@@ -4350,7 +4368,7 @@ export function CreasePatternWebglCanvas({
      * declines and the canvas picks nothing either.
      */
     const facePickAt = (clientX: number, clientY: number) => () =>
-      heldFacePickClaimsAt(clientToModel(clientX, clientY));
+      liveRef.current.facePick?.claimsAt(clientToModel(clientX, clientY)) ?? false;
     const detachSurfacePress = registerCpSurfacePress({
       pressClaim: (event) =>
         surfacePressClaim({
@@ -4706,8 +4724,8 @@ export function CreasePatternWebglCanvas({
   // A face under the pointer while the Hold still pick is armed: the pick
   // publishes it only when it changes, so this renders the canvas only then.
   const facePickable = useSyncExternalStore(
-    subscribeHeldFacePickHover,
-    () => heldFacePickHover() !== null
+    facePick?.subscribeHovering ?? neverHovering,
+    () => facePick?.hovering() ?? false
   );
   const cursor = cpCanvasCursor({
     panToolActive,

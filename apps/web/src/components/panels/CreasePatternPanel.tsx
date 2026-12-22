@@ -75,7 +75,7 @@ import { useSelectedCanvasObject } from '../../cp-workspace/canvasObjects/useSel
 import { usePropertiesPaneActivation } from '../../cp-workspace/properties/usePropertiesPaneActivation';
 import { CpSelectionToolbar } from '../../cp-workspace/CpSelectionToolbar';
 import { useFoldedFigures } from '../../cp-workspace/folded/useFoldedFigures';
-import { holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
+import { heldFacePick, holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
 import {
   mergeCanvasLayerBindings,
   type CanvasObjectGestureKind,
@@ -971,6 +971,7 @@ function CreasePatternPanelBody() {
                     modelToSvg={editableModelToSvg}
                     svgToModel={editableSvgToModel}
                     foldedOrbit={folded.orbit}
+                    facePick={heldFacePick}
                     selectedLineIds={oristudioCpSelection.lines}
                     selectedPointIds={oristudioCpSelection.points}
                     selectedCircleIds={oristudioCpSelection.circles}
