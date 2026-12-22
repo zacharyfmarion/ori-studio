@@ -100,6 +100,21 @@ describe('the tool Edit opens with', () => {
   });
 });
 
+describe('points half placed', () => {
+  // The canvas starts a tool over when it is handed a new list of steps.
+  it('wait through a change of selection, line type or snapping', async () => {
+    await surface.mount();
+    await pickOnRail('PerpendicularDraw');
+    const steps = canvas().activeToolStepKinds;
+    expect(steps).toHaveLength(2);
+    surface.select({ lines: [MOUNTAIN_LINE] });
+    expect(canvas().selectedLineIds).toEqual([MOUNTAIN_LINE]);
+    await pressKey({ key: 's' });
+    surface.setSnapToGrid(false);
+    expect(canvas().activeToolStepKinds).toBe(steps);
+  });
+});
+
 describe('a command that acts at once', () => {
   it('leaves the tool in hand where it was', async () => {
     await surface.mount();
