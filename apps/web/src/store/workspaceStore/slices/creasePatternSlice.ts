@@ -5,7 +5,8 @@ import {
   selectProject,
 } from '../designTabs';
 import { withCpHistoryEntry } from '../cpHistory';
-import { documentStateAfterSelection } from '../cpSelectedLines';
+import { clickedCpSelection, deselectCpLines } from '../../../cp-editor/cpDocumentEdits';
+import { editCpDocument, editCpPattern } from '../editCpDocument';
 import {
   NO_CP_VERTEX_PINS,
   removeCpVertexPinsInBox,
@@ -28,7 +29,6 @@ import type { FoldArtifacts, FoldDocument, OptimizationReport } from '../../../e
 import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
-  toggleCpSelectionList,
   type OristudioCpSelection,
 } from '../../../lib/creasePatternViewport';
 import {
@@ -128,7 +128,6 @@ import {
   openSharedCpPayload,
   duplicateOristudioCpFoldedFigure as duplicateRuntimeOristudioCpFoldedFigure,
   duplicateOristudioCp3dFoldedFigure as duplicateRuntimeOristudioCp3dFoldedFigure,
-  deselectAllOristudioCp,
   exportOristudioCpDocumentAsFold,
   fold3dOristudioCpDocument as fold3dRuntimeOristudioCpDocument,
   fold3dWithOrderOristudioCpDocument,
@@ -959,27 +958,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * missed one.
    */
   function deselectCreasesInKernel(): void {
-    const started = get().oristudioCpDocument;
-    if (!started) return;
     void (async () => {
       try {
-        const cleared = await deselectAllOristudioCp();
-        if (!cleared) return;
-        // The cleared flags go onto the store's snapshot, or onto a fresh copy
-        // of the document if an edit or undo was asked for meanwhile.
-        const documentState = await documentStateAfterSelection(
-          started,
-          get().oristudioCpDocument,
-          cleared,
-          { ids: new Uint32Array(0), values: new Int32Array(0) },
-          null
-        );
-        // Guard against a selection made while the round-trip was in flight:
-        // the deselected state is only safe to adopt if nothing has since
-        // taken the canvas selection back for the creases.
-        if (cpSelectionSize(get().oristudioCpSelection) === 0) {
-          set({ oristudioCpDocument: documentState });
-        }
+        const documentState = await deselectCpLines(editCpDocument, editCpPattern(get));
+        if (documentState) set({ oristudioCpDocument: documentState });
       } catch {
         // A deselect is best-effort UI state; ignore kernel errors.
       }
@@ -6048,14 +6030,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     // takes the canvas from whatever object held it — a focused simulation
     // window included.
     toggleOristudioCpLineSelection: (id, additive = false) =>
-      applyCreaseSelection(
-        additive
-          ? {
-              ...get().oristudioCpSelection,
-              lines: toggleCpSelectionList(get().oristudioCpSelection.lines, id),
-            }
-          : { ...emptyOristudioCpSelection(), lines: [id] }
-      ),
+      applyCreaseSelection(clickedCpSelection(get().oristudioCpSelection, 'lines', id, additive)),
 
     // Box / Lasso Deselect's click. Not a toggle: a click on a crease that is not
     // selected leaves the selection alone, where a toggle would add it.
@@ -6066,34 +6041,13 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       }),
 
     toggleOristudioCpPointSelection: (id, additive = false) =>
-      applyCreaseSelection(
-        additive
-          ? {
-              ...get().oristudioCpSelection,
-              points: toggleCpSelectionList(get().oristudioCpSelection.points, id),
-            }
-          : { ...emptyOristudioCpSelection(), points: [id] }
-      ),
+      applyCreaseSelection(clickedCpSelection(get().oristudioCpSelection, 'points', id, additive)),
 
     toggleOristudioCpCircleSelection: (id, additive = false) =>
-      applyCreaseSelection(
-        additive
-          ? {
-              ...get().oristudioCpSelection,
-              circles: toggleCpSelectionList(get().oristudioCpSelection.circles, id),
-            }
-          : { ...emptyOristudioCpSelection(), circles: [id] }
-      ),
+      applyCreaseSelection(clickedCpSelection(get().oristudioCpSelection, 'circles', id, additive)),
 
     toggleOristudioCpTextSelection: (id, additive = false) =>
-      applyCreaseSelection(
-        additive
-          ? {
-              ...get().oristudioCpSelection,
-              texts: toggleCpSelectionList(get().oristudioCpSelection.texts, id),
-            }
-          : { ...emptyOristudioCpSelection(), texts: [id] }
-      ),
+      applyCreaseSelection(clickedCpSelection(get().oristudioCpSelection, 'texts', id, additive)),
 
     // --- Annotations: images + text boxes (superset feature; see
     // docs/superset-features.md). Web-side layer only; a fresh document resets
