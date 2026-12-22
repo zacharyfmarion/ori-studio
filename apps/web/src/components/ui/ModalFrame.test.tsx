@@ -67,6 +67,22 @@ describe('a modal frame', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('asks a function where focus goes once, as it closes, however often it renders', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    const asked = vi.fn(() => opener);
+    // Written inline, so every render hands over a new function.
+    render({ returnFocus: () => asked() });
+    byRole(dialog(), 'button', 'Inside').focus();
+    render({ returnFocus: () => asked() });
+    render({ returnFocus: () => asked() });
+    expect(document.activeElement).toBe(byRole(dialog(), 'button', 'Inside'));
+    expect(asked).not.toHaveBeenCalled();
+    act(() => root.render(null));
+    expect(asked).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('closes on Escape, the close button and a press on the backdrop, not a press inside', () => {
     const { onClose } = render();
     act(() => {

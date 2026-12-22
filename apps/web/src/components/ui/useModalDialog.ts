@@ -21,6 +21,12 @@ export function dialogOpener(): HTMLElement | null {
   return trigger instanceof HTMLElement && trigger.tabIndex >= 0 ? trigger : null;
 }
 
+/**
+ * Where focus goes when a dialog closes: an element, or a function for one
+ * that is only known by then (the card the dialog made).
+ */
+export type ReturnFocus = HTMLElement | null | (() => HTMLElement | null);
+
 export interface ModalDialog {
   /** The dialog: `role="dialog" aria-modal="true" data-shortcut-barrier`, its backdrop. */
   rootRef: RefObject<HTMLDivElement | null>;
@@ -53,14 +59,16 @@ export interface ModalDialog {
  *   another dialog is open over this one, whose Escape it is. `onEscape`
  *   decides what it does.
  * - Focus goes back to `returnFocus` when the dialog closes, if it is still in
- *   the document.
+ *   the document. A function is asked once, as it closes.
  */
-export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | null): ModalDialog {
+export function useModalDialog(onEscape: () => void, returnFocus: ReturnFocus): ModalDialog {
   const rootRef = useRef<HTMLDivElement>(null);
   const documentRef = useRef<HTMLDivElement>(null);
   const escape = useRef(onEscape);
+  const returnTo = useRef(returnFocus);
   useEffect(() => {
     escape.current = onEscape;
+    returnTo.current = returnFocus;
   });
 
   useEffect(() => {
@@ -112,11 +120,15 @@ export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | 
     };
   }, []);
 
+  // Only as it closes: were it to follow `returnFocus`, a function written
+  // inline would throw focus out of the dialog on every render.
   useEffect(
     () => () => {
-      if (returnFocus?.isConnected) returnFocus.focus();
+      const target = returnTo.current;
+      const element = typeof target === 'function' ? target() : target;
+      if (element?.isConnected) element.focus();
     },
-    [returnFocus]
+    []
   );
 
   const keepFocus = useCallback((event: FocusEvent<HTMLElement>) => {

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { registerModalHistory, type ModalHistory } from '../../keyboard/dialogShortcuts';
 import { IconButton } from './IconButton';
-import { useModalDialog } from './useModalDialog';
+import { useModalDialog, type ReturnFocus } from './useModalDialog';
 import styles from './ModalFrame.module.css';
 
 /**
@@ -94,8 +94,8 @@ export interface ModalFrameProps {
    * dialog's constraints) closes only by its own verbs and the close button.
    */
   closeOnBackdrop?: boolean;
-  /** Focus goes back here when the dialog closes, if it is still in the document. */
-  returnFocus: HTMLElement | null;
+  /** Focus goes back here when the dialog closes, if it is still in the document; a function is asked once, as it closes. */
+  returnFocus: ReturnFocus;
   /**
    * The dialog's own undo history: Undo and Redo, from the keys and the menu
    * bar, act on it while the dialog is on top (`registerModalHistory`).
