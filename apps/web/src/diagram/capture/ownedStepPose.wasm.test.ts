@@ -472,6 +472,17 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     expect(toasts.error).not.toHaveBeenCalled();
   });
 
+  it('closes its engine once a pose that folds nothing, and so cannot be stopped, has settled', async () => {
+    const stepId = await ownStep(kernel, HALVED);
+    InProcessWorker.reset();
+    const { run, leave } = pose(stepId);
+    const turning = run({ verb: 'rotate-right' });
+    leave();
+    await turning;
+    await vi.waitFor(() => expect(count()).toEqual([1, 0]));
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
   it('is put on its other side, and its creases turned over, from the Step pane with no Pose open', async () => {
     const stepId = await ownStep(kernel, HALVED);
     expect(await showCreasePatternSide(stepId, 'back')).toBe(true);

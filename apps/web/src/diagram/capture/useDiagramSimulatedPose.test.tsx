@@ -679,12 +679,15 @@ describe('useDiagramSimulatedPose', () => {
     });
     sim.auxMoved = true;
     sim.auxFacets = true;
-    sim.model = { restored: 'mismatch' };
+    sim.model = null;
     const pattern = { sheets: vi.fn(async () => INDEX), simulationFold: vi.fn(async () => FOLD) };
     const on = ((work: (of: unknown) => Promise<unknown>) => work(pattern)) as never;
     const render = { foldPercent: 45, view: VIEW, shape: stored(false) };
-    mount({ render, own: { id: asset.id, on } });
+    const props = mount({ render, own: { id: asset.id, on } });
     await act(async () => {});
+    // Loaded once it is built.
+    sim.model = { restored: 'mismatch' };
+    mount(props);
     expect(seen.pose!.status).toBe('outdated');
     expect(pattern.simulationFold).toHaveBeenCalledWith(SHEET);
     unmount();
