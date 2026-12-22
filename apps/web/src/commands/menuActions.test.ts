@@ -1719,6 +1719,30 @@ describe('the menus behind a modal dialog', () => {
       over.remove();
       expect(command).not.toHaveBeenCalled();
     });
+
+    it('runs and counts none of its rows with a dialog over it, only the app’s own', async () => {
+      const { command } = openEditor();
+      const settings = document.createElement('div');
+      settings.setAttribute('role', 'dialog');
+      settings.setAttribute('aria-modal', 'true');
+      settings.setAttribute('data-shortcut-barrier', '');
+      document.body.append(settings);
+      unregisters.push(() => settings.remove());
+
+      // The Mac's menu bar still shows its Make Mountain, enabled.
+      for (const id of ['cp.makeMountain', 'edit.delete', 'view.edit']) {
+        await expect(handleMenuAction(id), id).resolves.toBe(false);
+        expect(counted(id), id).toBe(false);
+      }
+      expect(routingMocks.navigateTo).not.toHaveBeenCalled();
+      expect(command).not.toHaveBeenCalled();
+      // The app's own still run, and Undo is the dialog's over it.
+      await expect(handleMenuAction('help.about')).resolves.toBe(true);
+      const history = { undo: vi.fn(), redo: vi.fn(), canUndo: () => true, canRedo: () => false };
+      unregisters.push(registerModalHistory(settings, history));
+      await expect(handleMenuAction('edit.undo')).resolves.toBe(true);
+      expect(history.undo).toHaveBeenCalledOnce();
+    });
   });
 });
 

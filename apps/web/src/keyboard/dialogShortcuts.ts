@@ -111,6 +111,11 @@ export function topModalShortcuts(): ModalShortcuts | null {
   return (top && shortcutsByRoot.get(top)) ?? null;
 }
 
+/** Is a dialog with shortcuts open, on top or under another? The menus show its rows either way ({@link modalMenuRows}). */
+export function hasModalShortcuts(): boolean {
+  return shortcutsByRoot.size > 0;
+}
+
 /**
  * The menu rows of the latest dialog registered, or null with none. Not of the
  * one on top: Settings opened over it changes no row, as over the workspace,

@@ -53,6 +53,7 @@ import { loadFold } from '../workspaces/foldGateway';
 import { runToolHistory } from '../workspaces/toolHistory';
 import { isShortcutBarrierOpen } from '../keyboard/shortcutDispatcher';
 import {
+  hasModalShortcuts,
   runModalHistory,
   topModalShortcuts,
   type ModalHistoryVerb,
@@ -580,15 +581,17 @@ const APP_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
 const APP_ACTION_PREFIXES: readonly string[] = ['file.export', 'fold.export-'];
 
 /**
- * A command with a dialog on top that answers the menus itself
- * (`registerModalShortcuts`): whether it ran there. False for one it refuses,
- * and for one that is neither its own nor the app's, which goes nowhere: the
- * workspace behind would act on it. Null leaves the app's own to run.
+ * A command with a dialog open that answers the menus itself
+ * (`registerModalShortcuts`): whether it ran there. `dialog` is that one while
+ * it is on top, and null with another over it, which runs nothing of it. False
+ * for one it refuses, and for one that is neither its own nor the app's, which
+ * goes nowhere: the workspace behind would act on it. Null leaves the app's own
+ * to run.
  */
-function runOnDialog(id: string, dialog: ModalShortcuts): Promise<boolean> | null {
+function runOnDialog(id: string, dialog: ModalShortcuts | null): Promise<boolean> | null {
   if (!isMenuActionId(id)) return Promise.resolve(false);
   if (MODAL_HISTORY_VERBS[id]) return Promise.resolve(runInsteadBehindModal(id));
-  const ran = dialog.command(id);
+  const ran = dialog?.command(id);
   if (ran) return ran;
   const appsOwn =
     APP_ACTIONS.has(id) || APP_ACTION_PREFIXES.some((prefix) => id.startsWith(prefix));
@@ -1119,8 +1122,7 @@ function trackCommandInvoked(id: string): void {
 }
 
 export function handleMenuAction(id: string): Promise<boolean> {
-  const dialog = topModalShortcuts();
-  const onDialog = dialog && runOnDialog(id, dialog);
+  const onDialog = hasModalShortcuts() ? runOnDialog(id, topModalShortcuts()) : null;
   if (onDialog) {
     // After it ran: a command the dialog refuses is not counted, as a held one is not.
     return onDialog.then((ran) => {
