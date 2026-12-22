@@ -390,7 +390,8 @@
     "increase": "增大{{label}}"
   },
   "startFigure": {
-    "credit": "设计者：<2>Brandon Wong</2>"
+    "credit": "设计者：<0>{{designer}}</0>",
+    "diagram": "在 {{site}} 获取图解"
   },
   "toolbar": {
     "discord": "加入 Discord",

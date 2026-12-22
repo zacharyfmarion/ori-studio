@@ -28,7 +28,7 @@ const SRC = resolve(process.cwd(), 'src');
 
 /** The code lines each global stylesheet may hold, by its path under `src/`. */
 const CEILINGS: Record<string, number> = {
-  'App.css': 790,
+  'App.css': 763,
   'components/CpDetectImportModal.css': 399,
   'components/landing/WelcomeLanding.css': 614,
   'index.css': 67,

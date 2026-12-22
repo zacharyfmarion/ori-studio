@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { LandingSwipeCarousel } from '../../components/landing/LandingSwipeCarousel';
-import { PenguinCredit } from '../../components/start/PenguinCredit';
+import { DesignedBy } from '../../components/start/DesignedBy';
+import { START_FIGURES } from '../../components/start/startFigures';
 import { useIsPhoneSurface } from '../../platform/mobileSurface';
 import { DiagramFeature } from './DiagramFeature';
 import { useDiagramFoldScrubber } from './DiagramFoldScrubber';
@@ -70,7 +71,7 @@ export function DiagramFeatures() {
                     'site:diagrams.pose.penguin.alt',
                     'The penguin’s flippers lift away from its body as the view turns toward its side.'
                   )}
-                  credit={<PenguinCredit />}
+                  credit={<DesignedBy designer={START_FIGURES.penguin.designer} />}
                 />
               ),
             },
