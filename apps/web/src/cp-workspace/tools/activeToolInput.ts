@@ -25,7 +25,7 @@ export interface ActiveToolInput {
  * when it is handed a new one: call it only when one of the arguments changes.
  */
 export function activeToolInput(
-  activeCpCommand: OristudioCpCommandDefinition | undefined,
+  command: OristudioCpCommandDefinition | undefined,
   phase: OristudioCpToolState['phase'],
   selectedCircleCount: number
 ): ActiveToolInput {
@@ -38,10 +38,10 @@ export function activeToolInput(
     squareBisector: false,
     voronoi: false,
   };
-  if (!activeCpCommand || activeCpCommand.uiStatus !== 'ready' || phase !== 'active') {
+  if (!command || command.uiStatus !== 'ready' || phase !== 'active') {
     return idle;
   }
-  const im = activeCpCommand.inputMode;
+  const im = command.inputMode;
   if (
     im === 'drag-line' ||
     im === 'drag-box' ||
@@ -54,39 +54,39 @@ export function activeToolInput(
   // Mirror Line branches per first pick between a 3-point sequence and a 2-line
   // sequence, so its step kinds are decided on the canvas at press time — not
   // statically from the registry. Flag it and leave stepKinds empty.
-  if (activeCpCommand.operationId === 'SymmetricDraw') {
+  if (command.operationId === 'SymmetricDraw') {
     return { ...idle, mode: 'sequence', dualMirror: true };
   }
   // Converging Lines (angle-restricted): first pick is a crease OR two points →
   // its two endpoints are the base; then pick one of the ray *intersections* those
   // endpoints generate. A bespoke canvas handler drives it (dual first click +
   // candidate-point converge), so leave stepKinds empty and flag it.
-  if (activeCpCommand.operationId === 'DrawCreaseAngleRestricted') {
+  if (command.operationId === 'DrawCreaseAngleRestricted') {
     return { ...idle, mode: 'sequence', converging: true };
   }
   // Angle Restricted Line: a press-drag-release draw (like the Line tool) whose
   // endpoint is angle-system-snapped. A bespoke canvas handler anchors on press,
   // kernel-previews the snapped segment during the drag, and commits on release —
   // so it is neither the generic drag-line nor a two-click point sequence.
-  if (activeCpCommand.operationId === 'DrawCreaseAngleRestricted5') {
+  if (command.operationId === 'DrawCreaseAngleRestricted5') {
     return { ...idle, mode: 'angle-drag' };
   }
   // Square Bisector: dual first pick — a point starts 3-point mode (3 points + a
   // destination crease), a crease starts 2-line mode (2 source creases + a
   // destination crease). A bespoke canvas handler drives both (modes A + B).
-  if (activeCpCommand.operationId === 'SquareBisector') {
+  if (command.operationId === 'SquareBisector') {
     return { ...idle, mode: 'sequence', squareBisector: true };
   }
   // Voronoi: click to add/toggle seed points (kernel snaps + toggles + rebuilds the
   // whole diagram from the accumulated click list); the diagram + seeds render as a
   // live preview, then the contextual Apply button commits. A bespoke canvas handler
-  // just accumulates clicks into `cpToolPoints`.
-  if (activeCpCommand.operationId === 'VoronoiCreate') {
+  // just accumulates clicks.
+  if (command.operationId === 'VoronoiCreate') {
     return { ...idle, mode: 'sequence', voronoi: true };
   }
   // Text: existing texts are selected/dragged via the DOM overlay; the canvas only
   // reports an empty-space click so the panel can start an inline-edit draft there.
-  if (activeCpCommand.operationId === 'Text') {
+  if (command.operationId === 'Text') {
     return { ...idle, mode: 'text' };
   }
   // Everything below is driven by the explicit per-operation registry — never
@@ -97,10 +97,10 @@ export function activeToolInput(
   // CircleDrawTangentLine with exactly one circle selected: click a point to draw
   // the tangent from that circle through it (a synthetic 1-point sequence). With
   // 2+ circles it is an Apply-button op instead, handled off-canvas.
-  if (activeCpCommand.operationId === 'CircleDrawTangentLine' && selectedCircleCount === 1) {
+  if (command.operationId === 'CircleDrawTangentLine' && selectedCircleCount === 1) {
     return { ...idle, mode: 'sequence', stepKinds: ['point'] };
   }
-  const inputModel = cpInputModel(activeCpCommand.operationId);
+  const inputModel = cpInputModel(command.operationId);
   if (inputModel?.model === 'line-entity') {
     return { ...idle, mode: 'line-entity', lineCount: inputModel.lineCount ?? 2 };
   }
