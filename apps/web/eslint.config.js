@@ -473,7 +473,9 @@ const OVERSIZED_PANELS = {
   // answer: the seam this file wants is still `CpContextToolGroup`, and it is
   // still not this change's to take.
   // The repository-wide Prettier pass rewrapped the existing controls.
-  'CpContextToolPanel.tsx': 1227,
+  //
+  // 1227 -> 1233: `inside` and `height`, two props handed on to the window.
+  'CpContextToolPanel.tsx': 1233,
 };
 
 const PANEL_MAX_LINES = 800;
