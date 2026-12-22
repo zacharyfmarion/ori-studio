@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { mmToCssPx } from '../../lib/paper/paperSvg';
+import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import type { DrawnArrowhead } from './annotationHit';
-import { clearOfHeads, RUN_ON_HEAD_ROOM_MM, RUN_ON_PASSES_HEAD_MM } from './runOnHeads';
+import { CARD_FRAME_PX } from './canvasInk';
+import { paintedOnCanvas } from './paintedPathArrow.fixtures';
+import { clearOfHeads, drawnHeads, RUN_ON_HEAD_ROOM_MM, RUN_ON_PASSES_HEAD_MM } from './runOnHeads';
 
 const px = mmToCssPx;
 
@@ -52,5 +55,36 @@ describe('how far a run-on keeps clear of the arrowheads a drawing draws', () =>
     const stop = 4 - Math.sqrt(RUN_ON_HEAD_ROOM_MM ** 2 - off ** 2);
     expect(reached).toBeLessThanOrEqual(px(stop));
     expect(reached).toBeGreaterThan(px(stop - 0.1));
+  });
+});
+
+describe('the heads a drawing draws', () => {
+  it('has a hooked fold-and-unfold arrow’s where the canvas paints it, at the end of its return', () => {
+    for (const bend of [0.2, -0.2])
+      for (const tightReturn of [false, true]) {
+        const unfold: KnownDiagramAnnotation = {
+          id: 'unfold',
+          kind: 'fold-unfold-arrow',
+          from: [0.3, 0.6],
+          to: [0.62, 0.42],
+          bend,
+          hook: true,
+          constantHead: true,
+          ...(tightReturn ? { tightReturn } : {}),
+        };
+        const { geometry, ink } = paintedOnCanvas(unfold);
+        const { tip, barbs, notch } = geometry.head;
+        const painted = [tip, barbs[0], notch, barbs[1]];
+        const [drawn] = drawnHeads([unfold], CARD_FRAME_PX, ink);
+        expect(drawn).toHaveLength(4);
+        // Within a tenth of a mm, as finely as a run is read against it: a press's
+        // curves are flattened finer than the painter's.
+        drawn!.forEach(([x, y], corner) =>
+          expect(
+            Math.hypot(x - painted[corner]!.x, y - painted[corner]!.y),
+            `${bend} ${tightReturn} ${corner}`
+          ).toBeLessThan(px(0.1))
+        );
+      }
   });
 });

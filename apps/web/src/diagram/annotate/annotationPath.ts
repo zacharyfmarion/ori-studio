@@ -31,6 +31,7 @@ import {
   defaultBend,
   handleWithinReach,
   hookedArrowCubics,
+  hookedArrowReturn,
   isAlwaysPath,
   isStraightPath,
   movePathNodeTo,
@@ -58,25 +59,18 @@ const ON_NODE = 1e-9;
  * The nodes Edit Path shows for an arrow: its path, or its arc's as the
  * first edit would make it one — and a fold-and-unfold arrow's on through
  * its tip along its return: its own once shaped (`back`), or until then the
- * one it is drawn with, as the first edit writes it — an arc's own
- * ({@link arcReturn}), or for an older file's path without one, fitted to the
- * return drawn along it ({@link derivedReturn}). The tip carries the
- * return's first handle, and is a corner: the return leaves it back the way
- * the path came, and a handle dragged on one side does not swing the other's.
- * Null for a kind that is not shaped. Worked out once per annotation object:
- * the canvas, its hit test and the store's check of the selected node all ask
- * for the same arrow's.
+ * one it is drawn with, as the first edit writes it ({@link drawnReturn}).
+ * The tip carries the return's first handle, and is a corner: the return
+ * leaves it back the way the path came, and a handle dragged on one side does
+ * not swing the other's. Null for a kind that is not shaped. Worked out once
+ * per annotation object: the canvas, its hit test and the store's check of
+ * the selected node all ask for the same arrow's.
  */
 export const pathNodesOf = perAnnotation((annotation): readonly DiagramPathNode[] | null => {
   if (!canBeShaped(annotation.kind)) return null;
   const out = arcToPath(annotation).path ?? null;
   if (!out || annotation.kind !== 'fold-unfold-arrow') return out;
-  const shape = arrowShape(annotation);
-  const back =
-    annotation.back ??
-    (shape.kind === 'arc'
-      ? arcReturn(annotation.from, annotation.to, shape.bend, annotation.tightReturn === true)
-      : derivedReturn(out));
+  const back = annotation.back ?? drawnReturn(annotation, out);
   if (!back || back.length < 2) return out;
   const tip: DiagramPathNode = {
     ...out[out.length - 1]!,
@@ -85,6 +79,31 @@ export const pathNodesOf = perAnnotation((annotation): readonly DiagramPathNode[
   };
   return [...out.slice(0, -1), tip, ...back.slice(1)];
 });
+
+/**
+ * The return a fold-and-unfold arrow is drawn with until its return is
+ * shaped by hand (`back`), as nodes from its tip, `out` its outgoing nodes:
+ * an arc's own ({@link arcReturn}); a hooked one's own at the canvas's ink
+ * (`hookedArrowReturn`), its one curve's two ends; or for an older file's
+ * path without one, fitted to the return drawn along it
+ * ({@link derivedReturn}). Null where none is drawn.
+ */
+function drawnReturn(
+  annotation: KnownDiagramAnnotation,
+  out: readonly DiagramPathNode[]
+): DiagramPathNode[] | null {
+  const shape = arrowShape(annotation);
+  if (shape.kind === 'arc')
+    return arcReturn(annotation.from, annotation.to, shape.bend, annotation.tightReturn === true);
+  if (shape.kind === 'path') return derivedReturn(out);
+  const back = hookedArrowReturn(annotation);
+  if (!back) return null;
+  const point = ([x, y]: readonly [number, number]): PicturePoint => [x, y];
+  return [
+    { at: point(back[0]), out: point(back[1]) },
+    { at: point(back[3]), in: point(back[2]) },
+  ];
+}
 
 /**
  * Where a fold-and-unfold arrow's nodes turn back: its tip, the last of its
