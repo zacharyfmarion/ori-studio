@@ -20,6 +20,7 @@ import {
   type OristudioCpToolOptions,
 } from '../../lib/oristudioCpToolSettings';
 import { installHeldModifierTracker } from '../../keyboard/heldModifiers';
+import { useShortcutStore } from '../../store/shortcutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { selectSelection } from '../../store/workspaceStore/designTabs';
 import { byRole, queryByRole } from '../../test/roleQueries';
@@ -166,6 +167,8 @@ export interface CpToolContractSurface {
   selectedLines(): number[];
   setGridSize(size: number): void;
   setSnapToGrid(on: boolean): void;
+  /** One more mountain crease, last in the pattern, as an edit made elsewhere leaves it. */
+  addCrease(a: Point, b: Point): void;
   /** Pick a tool by what it runs: how a menu does it, for a tool with no button. */
   armByName(operation: OristudioCpOperationId): Promise<void>;
 }
@@ -248,6 +251,7 @@ export function createEditSurface(Panel: ComponentType): CpToolContractSurface {
           getSelection: () => selectSelection(state()),
           handleMenuAction: () => undefined,
           selectNone: () => undefined,
+          getShortcutOverrides: () => useShortcutStore.getState().overrides,
         }),
       ];
       await act(async () => {});
@@ -281,6 +285,19 @@ export function createEditSurface(Panel: ComponentType): CpToolContractSurface {
     },
     setSnapToGrid(on) {
       act(() => state().setOristudioCpViewportOption('snapToGrid', on));
+    },
+    addCrease(a, b) {
+      const { document } = state().oristudioCpDocument!;
+      const { line_segments } = document.crease_pattern;
+      act(() =>
+        setDocument({
+          ...document,
+          crease_pattern: {
+            ...document.crease_pattern,
+            line_segments: [...line_segments, crease(a, b, 'Red1')],
+          },
+        })
+      );
     },
     async armByName(operation) {
       await act(async () => state().requestOristudioCpAction(operation));
@@ -361,7 +378,7 @@ async function tickOption(label: string): Promise<void> {
   await press(inToolWindow(`input[type="checkbox"][aria-label="${label}"]`));
 }
 
-async function pressOption(group: string, label: string): Promise<void> {
+export async function pressOption(group: string, label: string): Promise<void> {
   await press(byRole(inToolWindow(`[role="group"][aria-label="${group}"]`), 'button', label));
 }
 

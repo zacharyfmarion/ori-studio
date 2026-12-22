@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   registerCpCamera,
@@ -7,6 +8,7 @@ import {
 import { resetShiftLatch, setShiftLatched } from '../../cp-workspace/touchModifiers/shiftLatch';
 import type { OristudioCpCommandPreview } from '../../engine/oristudioCpTypes';
 import { SHORTCUT_DEFINITIONS } from '../../keyboard/shortcuts';
+import { useShortcutStore } from '../../store/shortcutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   EMPTY_PREVIEW,
@@ -197,6 +199,24 @@ describe('a click on a crease', () => {
     expect(asked()).toEqual([]);
   });
 
+  it('is how a point and a circle are selected too, but not with a tool that draws', async () => {
+    await surface.mount();
+    const selected = () => {
+      const { points, circles } = useWorkspaceStore.getState().oristudioCpSelection;
+      return { points, circles };
+    };
+    const clickBoth = () =>
+      act(async () => {
+        canvas().onSelect({ kind: 'point', id: 1 }, true);
+        canvas().onSelect({ kind: 'circle', id: 2 }, true);
+      });
+    await clickBoth();
+    expect(selected()).toEqual({ points: [1], circles: [2] });
+    await pickOnRail('DrawCreaseFree');
+    await clickBoth();
+    expect(selected()).toEqual({ points: [1], circles: [2] });
+  });
+
   it('flips that crease and no other with Flip Mountain/Valley', async () => {
     await surface.mount();
     await pickOnRail('CreaseToggleMv');
@@ -228,7 +248,33 @@ describe('a click on a crease', () => {
   });
 });
 
+describe('a box drawn with no tool on the canvas', () => {
+  it('selects what is in it, and Shift adds to that', async () => {
+    await surface.mount();
+    await surface.armByName('CreaseSetFoldAngle');
+    const box = (lines: number[], shift: boolean) =>
+      act(async () => canvas().onBoxSelect({ lines, points: [], circles: [] }, shift));
+    await box([MOUNTAIN_LINE], false);
+    expect(surface.selectedLines()).toEqual([MOUNTAIN_LINE]);
+    await box([VALLEY_LINE], true);
+    expect(surface.selectedLines()).toEqual([MOUNTAIN_LINE, VALLEY_LINE]);
+    await box([SECOND_MOUNTAIN_LINE], false);
+    expect(surface.selectedLines()).toEqual([SECOND_MOUNTAIN_LINE]);
+    expect(asked()).toEqual([]);
+  });
+});
+
 describe('the keys that change what a tool sends', () => {
+  it('a line type’s key picks it and keeps the tool', async () => {
+    await surface.mount();
+    await pickOnRail('DrawCreaseFree');
+    await pressKey({ key: 's' });
+    await commit({ points: [A, B] });
+    expect(kernel.take()).toMatchObject([
+      { operation: 'DrawCreaseFree', payload: { line_color: 'Blue2' } },
+    ]);
+  });
+
   it('Shift adds to the selection', async () => {
     await surface.mount();
     await commit({ points: [A, B], additive: true });
@@ -334,6 +380,14 @@ describe('a measurement', () => {
     await pressKey({ key: 'Backspace' });
     expect(reading()).toBe(first);
     expect(asked()).toEqual([]);
+  });
+
+  it('is not what Backspace takes while creases are selected', async () => {
+    await commit({ points: [A, B] });
+    const shown = reading();
+    surface.select({ lines: [MOUNTAIN_LINE] });
+    await pressKey({ key: 'Backspace' });
+    expect(reading()).toBe(shown);
   });
 
   it('goes with the tool', async () => {
@@ -518,8 +572,9 @@ describe('the view keys', () => {
     ['viewport.actualSize', { key: '1', metaKey: true, ctrlKey: true }, 'setZoomPercent(100)'],
     ['viewport.rotateCcw', { key: '3' }, `rotateBy(${-Math.PI / 16})`],
     ['viewport.rotateCw', { key: '4' }, `rotateBy(${Math.PI / 16})`],
+    ['viewport.resetRotation', { key: 'F9' }, 'rotateReset()'],
   ];
-  /** Tested where what they do is: above, or beside the menu and the simulator they open. */
+  /** The ones that do something else: each has its own test in this file. */
   const OTHER_KEYS: readonly string[] = [
     'viewport.pan',
     'viewport.cancel',
@@ -529,7 +584,6 @@ describe('the view keys', () => {
     'viewport.solveAnglesApply',
     'viewport.contextMenu',
     'viewport.simulateSelectionInline',
-    'viewport.resetRotation',
   ];
 
   it('are all accounted for', () => {
@@ -558,8 +612,13 @@ describe('the view keys', () => {
       frameModelBounds: () => undefined,
     } satisfies CpCameraHandle);
     await surface.mount();
+    // It has no key until the user gives it one.
+    useShortcutStore.setState({ overrides: { 'viewport.resetRotation': [{ key: 'f9' }] } });
   });
-  afterEach(() => unregister());
+  afterEach(() => {
+    unregister();
+    useShortcutStore.setState({ overrides: {} });
+  });
 
   it.each(CAMERA_KEYS)('%s', async (_id, key, move) => {
     await pickOnRail('DrawCreaseFree');
@@ -575,6 +634,13 @@ describe('the view keys', () => {
       expect(canvas().panToolActive).toBe(up);
       expect(inHand()).toBe('DrawCreaseFree');
     }
+  });
+
+  it('Shift+S simulates the selection, and says so when it is no region', async () => {
+    const said = vi.spyOn(toast, 'error').mockReturnValue('');
+    await pressKey({ key: 'S', shiftKey: true });
+    expect(said).toHaveBeenCalledWith('Select a closed region to simulate.');
+    said.mockRestore();
   });
 
   it('Shift+F10 opens the selection’s menu', async () => {
@@ -594,5 +660,16 @@ describe('picking another tool', () => {
     await pickOnRail('DrawCreaseFree');
     expect(canvas().voronoiSeeds).toEqual([]);
     expect(inHand()).toBe('DrawCreaseFree');
+  });
+});
+
+describe('Voronoi’s points', () => {
+  it('go with their button, and the tool stays', async () => {
+    await surface.mount();
+    await pickOnRail('VoronoiCreate');
+    await act(async () => canvas().onVoronoiSeedsChange([A, B]));
+    await pressInToolWindow('Clear seeds');
+    expect(canvas().voronoiSeeds).toEqual([]);
+    expect(inHand()).toBe('VoronoiCreate');
   });
 });
