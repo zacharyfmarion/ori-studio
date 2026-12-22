@@ -961,7 +961,7 @@
       "foldArrowHook": "フック",
       "foldArrowHookTooShort": "両端が近すぎて、その間にフックを描けません。",
       "foldArrowShape": "形",
-      "foldArrowShapeHelp": "「フック」では、谷折りの矢印は末端の後ろで輪を描き、山折りの矢印は紙の辺を回り込みます。「弧を反転」でフックを反対側へ移します。",
+      "foldArrowShapeHelp": "「フック」では、谷折りの矢印と折り筋をつける矢印は末端の後ろで輪を描き、山折りの矢印は紙の辺を回り込みます。「弧を反転」でフックを反対側へ移します。",
       "frameFromArea": "ステップ {{number}} の範囲から",
       "frameFromGone": "図にもうない範囲から",
       "frameNoteGone": "「拡大」をオフにしてからオンにすると、この枠を置き直します。",

@@ -999,7 +999,7 @@
       "foldArrowHook": "Hook",
       "foldArrowHookTooShort": "Its ends are too close together to draw a hook between them.",
       "foldArrowShape": "Shape",
-      "foldArrowShapeHelp": "Hook loops a valley arrow behind its tail, and takes a mountain arrow round the edge of the paper. Flip Arc moves the hook to the other side.",
+      "foldArrowShapeHelp": "Hook loops a valley or fold-and-unfold arrow behind its tail, and takes a mountain arrow round the edge of the paper. Flip Arc moves the hook to the other side.",
       "frameFromArea": "From step {{number}}’s area",
       "frameFromGone": "From an area no longer in the diagram",
       "frameNoteGone": "Turning Enlarged off and on places this frame again.",

@@ -1300,8 +1300,8 @@ export interface DiagramBehind {
 export type DiagramBehindLook = 'hidden';
 
 /**
- * How a valley or mountain fold arrow is hooked: `true`, its kind's own hook;
- * `tip`, a loop over the tip of the paper it starts on.
+ * How a valley, mountain or fold-and-unfold arrow is hooked: `true`, its
+ * kind's own hook; `tip`, a loop over the tip of the paper it starts on.
  */
 export type DiagramFoldArrowHook = true | 'tip';
 
@@ -1452,12 +1452,12 @@ export interface KnownDiagramAnnotation {
    */
   bend?: number;
   /**
-   * A valley or mountain fold arrow drawn hooked (`hookedArrowGeometry.ts`):
-   * a valley fold's with a loop at its tail, out past the tail and back
-   * beside it, then on to its tip; a fold-and-unfold arrow's with a smaller
-   * loop of its own, over the tip it starts on, its return coming back up
-   * beside it; a mountain fold's as a U round the edge of
-   * the paper that goes behind, its tip tucked under that edge. Worked out
+   * A valley, mountain or fold-and-unfold arrow drawn hooked
+   * (`hookedArrowGeometry.ts`): a valley fold's with a loop at its tail, out
+   * past the tail and back beside it, then on to its tip; a fold-and-unfold
+   * arrow's with a smaller loop of its own, over the tip it starts on, its
+   * return coming back up beside it; a mountain fold's as a U round the edge
+   * of the paper that goes behind, its tip tucked under that edge. Worked out
    * from its two ends and its side — the sign of `bend` — every time it is
    * drawn, so nothing else is stored. Shaped by hand it has a `path` too, and
    * keeps its `bend`, so Reset Shape brings the hook back. Unsaid, an arc, as

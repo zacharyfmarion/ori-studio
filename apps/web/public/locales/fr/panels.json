@@ -1037,7 +1037,7 @@
       "foldArrowHook": "Crochet",
       "foldArrowHookTooShort": "Ses extrémités sont trop rapprochées pour tracer un crochet entre elles.",
       "foldArrowShape": "Forme",
-      "foldArrowShapeHelp": "«\u00a0Crochet\u00a0» fait boucler une flèche de vallée derrière sa queue et fait passer une flèche de montagne autour du bord du papier. «\u00a0Inverser l’arc\u00a0» déplace le crochet de l’autre côté.",
+      "foldArrowShapeHelp": "«\u00a0Crochet\u00a0» fait boucler une flèche de vallée ou une flèche plier-déplier derrière sa queue et fait passer une flèche de montagne autour du bord du papier. «\u00a0Inverser l’arc\u00a0» déplace le crochet de l’autre côté.",
       "frameFromArea": "De la zone de l’étape {{number}}",
       "frameFromGone": "D’une zone qui n’est plus dans le diagramme",
       "frameNoteGone": "Désactiver puis réactiver Agrandie replace ce cadre.",

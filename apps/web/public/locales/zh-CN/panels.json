@@ -961,7 +961,7 @@
       "foldArrowHook": "钩形",
       "foldArrowHookTooShort": "两端靠得太近，无法在它们之间画出钩形。",
       "foldArrowShape": "形状",
-      "foldArrowShapeHelp": "“钩形”让谷折箭头在尾部后方绕一个圈，并让山折箭头绕过纸的边缘。“翻转弧线”会把钩形移到另一侧。",
+      "foldArrowShapeHelp": "“钩形”让谷折箭头和折后展开箭头在尾部后方绕一个圈，并让山折箭头绕过纸的边缘。“翻转弧线”会把钩形移到另一侧。",
       "frameFromArea": "来自步骤 {{number}} 的区域",
       "frameFromGone": "来自图中已不存在的区域",
       "frameNoteGone": "关闭再打开“已放大”会重新放置此框。",

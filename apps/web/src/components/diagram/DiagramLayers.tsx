@@ -537,12 +537,12 @@ function SelectedAnnotation({
         />
       )}
       {hookLookOf(annotation.kind) !== null && (
-        // A valley or mountain arrow's: the arc every arrow is laid as, or hooked to the side it bulged.
+        // A valley, mountain or fold-and-unfold arrow's: the arc every arrow is laid as, or hooked to the side it bulged.
         <SegmentedRow
           label={t('panels:diagram.annotations.foldArrowShape', 'Shape')}
           help={t(
             'panels:diagram.annotations.foldArrowShapeHelp',
-            'Hook loops a valley arrow behind its tail, and takes a mountain arrow round the edge of the paper. Flip Arc moves the hook to the other side.'
+            'Hook loops a valley or fold-and-unfold arrow behind its tail, and takes a mountain arrow round the edge of the paper. Flip Arc moves the hook to the other side.'
           )}
           value={foldArrowShapeOf(annotation)}
           disabled={!editable}

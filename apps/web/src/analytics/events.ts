@@ -420,9 +420,9 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
  * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
- * pleat arrow's Constant Arrowhead Size; a push arrow's Shape, and a valley
- * or mountain fold arrow's; a repeat arrow's Repeats; and a fold arrow's
- * Behind, how its stretches behind a flap are drawn.
+ * pleat arrow's Constant Arrowhead Size; a push arrow's Shape, and a valley,
+ * mountain or fold-and-unfold arrow's; a repeat arrow's Repeats; and a fold
+ * arrow's Behind, how its stretches behind a flap are drawn.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -441,7 +441,7 @@ export type DiagramMarkStyleOption =
 /** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
 export type DiagramPushShapeName = 'straight' | 'fishtail';
 
-/** A valley or mountain fold arrow's Shape: an arc, or hooked. */
+/** A valley, mountain or fold-and-unfold arrow's Shape: an arc, or hooked. */
 export type DiagramFoldArrowShapeName = 'arc' | 'hook';
 
 /** How a fold arrow's stretches behind a flap are drawn, as its Behind row sets it: dotted, or left out. */

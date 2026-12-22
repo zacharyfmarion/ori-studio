@@ -1037,7 +1037,7 @@
       "foldArrowHook": "Gancho",
       "foldArrowHookTooShort": "Sus extremos están demasiado juntos para dibujar un gancho entre ellos.",
       "foldArrowShape": "Forma",
-      "foldArrowShapeHelp": "«Gancho» hace que una flecha de valle dé una vuelta detrás de su cola y que una flecha de monte rodee el borde del papel. «Invertir arco» pasa el gancho al otro lado.",
+      "foldArrowShapeHelp": "«Gancho» hace que una flecha de valle o de doblar y desdoblar dé una vuelta detrás de su cola y que una flecha de monte rodee el borde del papel. «Invertir arco» pasa el gancho al otro lado.",
       "frameFromArea": "Del área del paso {{number}}",
       "frameFromGone": "De un área que ya no está en el diagrama",
       "frameNoteGone": "Desactivar y activar Ampliado vuelve a colocar este marco.",

@@ -321,9 +321,9 @@ export function useStepAnnotations(step: DiagramStep | null) {
         trackDiagramMarkStyled(annotationEventKind(after), 'shape', after.look ?? 'straight');
       },
       /**
-       * Whether a valley or mountain fold arrow is drawn hooked, or as an arc —
-       * either leaving any path it was shaped along, a hook keeping the side
-       * it bulged to — as one undo step, counted when it changes it.
+       * Whether a valley, mountain or fold-and-unfold arrow is drawn hooked, or
+       * as an arc — either leaving any path it was shaped along, a hook keeping
+       * the side it bulged to — as one undo step, counted when it changes it.
        */
       setFoldArrowShape: (id: string, shape: DiagramFoldArrowShape) => {
         const before = current(id);

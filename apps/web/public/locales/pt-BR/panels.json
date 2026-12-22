@@ -1037,7 +1037,7 @@
       "foldArrowHook": "Gancho",
       "foldArrowHookTooShort": "As pontas estão perto demais para desenhar um gancho entre elas.",
       "foldArrowShape": "Forma",
-      "foldArrowShapeHelp": "“Gancho” faz uma seta de vale dar uma volta atrás da cauda e leva uma seta de monte em volta da borda do papel. “Inverter arco” passa o gancho para o outro lado.",
+      "foldArrowShapeHelp": "“Gancho” faz uma seta de vale ou de dobrar e desdobrar dar uma volta atrás da cauda e leva uma seta de monte em volta da borda do papel. “Inverter arco” passa o gancho para o outro lado.",
       "frameFromArea": "Da área do passo {{number}}",
       "frameFromGone": "De uma área que não está mais no diagrama",
       "frameNoteGone": "Desligar e ligar Ampliado recoloca esta moldura.",
