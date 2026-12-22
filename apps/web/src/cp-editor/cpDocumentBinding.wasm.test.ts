@@ -99,6 +99,7 @@ describe.skipIf(!wasmAvailable)('createCpDocumentBinding', () => {
     // Closing one frees its own document and nobody else's.
     await editor.binding.release();
     expect(editor.binding.handle).toBeNull();
+    expect(() => inKernel(editor, 0)).toThrow();
     expect(other.calls).not.toContain('freeDocument');
     expect((await other.binding.refresh())?.document).toEqual(theirs.document);
   });
@@ -152,6 +153,7 @@ describe.skipIf(!wasmAvailable)('createCpDocumentBinding', () => {
       code: 'invalid_handle',
     });
     expect(unreadable.binding.handle).toBe(kept);
+    expect(unreadable.calls.at(-1)).toBe('freeDocument');
   });
 
   it('opens the pattern again in an engine that replaced the one it was in', async () => {
