@@ -593,10 +593,14 @@ describe('ownedPatternStatus', () => {
     );
   });
 
-  it('is never what Refresh is for, out of date or lit by another style', () => {
+  it('is what Refresh is for as a link’s is, and is not told by the aux lines open in Edit', () => {
     const step = ownedStep('step-own', asset.id);
-    expect(refreshKind(step, 'stale', DEFAULT_DIAGRAM_STYLE)).toBeNull();
-    expect(refreshKind(cpStep('step'), 'stale', DEFAULT_DIAGRAM_STYLE)).toBe('refresh');
+    expect(refreshKind(step, 'stale', DEFAULT_DIAGRAM_STYLE)).toBe('refresh');
+    expect(refreshKind(step, 'current', DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    expect(refreshKind(step, 'missing', DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    const view = { yaw: 0.8, pitch: -0.9, zoom: 1.4 };
+    const partly = ownedStep('step-own', asset.id, { mode: 'simulated', foldPercent: 40, view });
+    expect(refreshKind(partly, 'stale', DEFAULT_DIAGRAM_STYLE)).toBe('pose');
     expect(drawnLinesUntracked(ownedStep('step-own', asset.id, FOLDED), cpDocument())).toBe(false);
   });
 });

@@ -14,8 +14,10 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { editPattern, watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
 import {
   isEditLink,
+  ownsPattern,
   stepById,
   stepsOf,
+  type DiagramDocument,
   type DiagramStep,
   type DiagramStyle,
 } from '../document/diagramDocument';
@@ -25,7 +27,8 @@ import { refreshDiagramFoldStep } from '../fold/foldStepActions';
 import { knownCreasesOf } from './captureCreases';
 import { diagramLinkStatus } from './diagramLinks';
 import { linkedSourceOf, refreshKind, type DiagramLinkContext } from './linkStatus';
-import { layerOrderOf, sayCaptureOutcome, trackCapture } from './stepCaptureActions';
+import { createPatternEngine } from './ownedPatternSession';
+import { layerOrderOf, patternOf, sayCaptureOutcome, trackCapture } from './stepCaptureActions';
 import { followSheetHold } from './stepHold';
 import { linkContextNow } from './useLinkStatus';
 
@@ -49,17 +52,21 @@ interface RefreshRun {
 }
 
 /**
- * Refresh all out-of-date steps (D4): every linked step whose pattern changed
- * — and every step linked to a Fold step whose sequence changed (plan D17) —
- * captured again one at a time, as one undo entry for the whole run.
+ * Refresh all out-of-date steps (D4): every step whose pattern changed, linked
+ * or its own — and every step linked to a Fold step whose sequence changed
+ * (plan D17) — captured again one at a time, as one undo entry for the whole
+ * run.
  *
  * - One at a time, yielding between steps, so the Diagram stays responsive and
  *   each card updates as its picture lands.
+ * - Steps that own their patterns go first, one after another on one engine:
+ *   nothing of theirs waits for Edit, or ends with its engine.
  * - It waits while Edit is the active workspace before a step of Edit's
  *   pattern: the pattern being edited is the one being captured, and both
- *   fold on one kernel. A Fold step folds nothing, and does not wait.
+ *   fold on one kernel. Edit's engine lost, the steps of its pattern are left
+ *   as they are. A Fold step folds nothing, and does neither.
  * - It asks first when a redo branch would be lost.
- * - A Stop on any of its folds, a replaced diagram or a lost engine ends it.
+ * - A Stop on any of its folds, or a replaced diagram, ends it.
  * - A step's layer order is restored on one host engine worker for the run
  *   (H7). One the browser did not load (offline) is asked once: the
  *   constrained steps after it are counted, not folded, and said in one toast;
@@ -94,15 +101,19 @@ export function refreshDiagramSteps(stepIds: Iterable<string>): Promise<number> 
 async function refreshSteps(run: RefreshRun): Promise<number> {
   if (cancelRun) return 0;
   const state = useWorkspaceStore.getState();
-  const pattern = editPattern(store);
   if (!state.diagram || state.diagramReadOnly) return 0;
   const loadId = state.diagramLoadId;
-  // A diagram linked only to Fold steps needs no pattern: its sheets are none.
+  // Edit's sheets tell only a step linked to them: steps with their own patterns never wait for its engine.
+  const pattern = run.among(stepsOf(state.diagram)).some((step) => isEditLink(step.source))
+    ? editPattern(store)
+    : null;
   const sheets = pattern ? await pattern.whileAlive(pattern.sheets()).catch(() => null) : null;
   // Asked again while the sheets were indexed: the run that came first goes on alone.
   if (cancelRun) return 0;
   const current = useWorkspaceStore.getState().diagram;
-  const stale = current ? outOfDate(run.among(stepsOf(current)), current.style, sheets) : [];
+  const stale = current
+    ? ownPatternsFirst(current, outOfDate(run.among(stepsOf(current)), current.style, sheets))
+    : [];
   if (stale.length === 0) return 0;
   if (useWorkspaceStore.getState().diagramHistory.future.length > 0) {
     const t = i18n.t;
@@ -124,11 +135,14 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
   cancelRun = () => {
     cancelled = true;
   };
+  let editLost = false;
   const unwatch = watchEditPattern({
     engineLost: () => {
-      cancelled = true;
+      editLost = true;
     },
   });
+  // Started by the first step that owns its pattern, and ended with the last of them.
+  const ownPatterns = createPatternEngine();
   useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: 0 } });
   let refreshed = 0;
   let joinEntry: object | undefined;
@@ -179,15 +193,25 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
         useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: index + 1 } });
         continue;
       }
-      await whileEditIsActive(() => cancelled);
+      const own = ownsPattern(linked?.source);
+      if (!own) {
+        await ownPatterns.close();
+        await whileEditIsActive(() => cancelled || editLost);
+      }
       const store = useWorkspaceStore.getState();
       if (cancelled || store.diagramLoadId !== loadId) break;
       const step = store.diagram ? stepById(store.diagram, stepId) : null;
-      if (!step || !isEditLink(step.source)) continue;
+      if (step?.source?.kind !== 'cp') continue;
+      if (editLost && isEditLink(step.source)) {
+        useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: index + 1 } });
+        continue;
+      }
       const { scope, render } = step.source;
       refreshing = stepId;
       const outcome = await store
         .captureDiagramStep(stepId, {
+          ...patternOf(step.source),
+          ...(own ? { engine: ownPatterns } : {}),
           scope,
           known: knownCreasesOf(step.source),
           render,
@@ -223,6 +247,7 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
     }
   } finally {
     runLayerOrders.close();
+    void ownPatterns.close();
     unwatch();
     cancelRun = null;
     if (useWorkspaceStore.getState().diagramLoadId === loadId) {
@@ -323,8 +348,8 @@ export function stopRefreshAll(): void {
 }
 
 /**
- * The linked steps whose pattern — or Fold step — changed, or whose 3D
- * picture was lit by another style than the diagram's, in order.
+ * The steps whose pattern — or Fold step — changed, or whose 3D picture was
+ * lit by another style than the diagram's, in order.
  */
 export function outOfDate(
   steps: readonly DiagramStep[],
@@ -344,6 +369,12 @@ export function outOfDate(
       );
     })
     .map((step) => step.id);
+}
+
+/** `stepIds` with the steps that own their patterns ahead of the ones that may wait for Edit, each in order. */
+function ownPatternsFirst(diagram: DiagramDocument, stepIds: readonly string[]): string[] {
+  const own = (stepId: string) => ownsPattern(stepById(diagram, stepId)?.source);
+  return [...stepIds.filter(own), ...stepIds.filter((stepId) => !own(stepId))];
 }
 
 /** Let the page breathe between steps. */

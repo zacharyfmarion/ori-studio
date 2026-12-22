@@ -1,7 +1,7 @@
 /**
  * A step that owns its pattern, captured as its card's verbs capture it, with
- * the real kernels: shown every way with nothing open in Edit, refreshed, and
- * its engine closed whatever happens.
+ * the real kernels: shown every way with nothing open in Edit, refreshed alone
+ * and in one run with linked steps, and its engine closed whatever happens.
  */
 import '../../layer-spread/captureWorker.testSupport';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +25,7 @@ import {
 } from '../document/diagramDocument';
 import { readPaperFaces } from '../document/paperFacesFile';
 import { commitPattern } from '../pattern/commitPattern';
+import { refreshAllDiagramSteps, stopRefreshAll } from './captureQueue';
 import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
 import { loadCpDocument } from './loadedCpDocument';
 import {
@@ -284,5 +285,79 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
     expect(state().diagram).toBe(after);
     expect(state().diagramCaptures).toEqual({});
     expect(count()).toEqual([1, 0]);
+  });
+
+  describe('Refresh all', () => {
+    it('brings owned and linked steps up to date in one undo entry, the owned ones on one engine', async () => {
+      const own = [await owns(HALVED), await owns(RAISED)];
+      for (const stepId of own) await showLinkedStepAs(stepId, 'folded', 'card');
+      const linked = await openInEdit(HALVED, 2);
+      const steps = [...own, ...linked];
+      const pictures = steps.map((stepId) => step(stepId).picture);
+      outOfDate(...steps);
+      const before = diagram();
+      const started = engines.length;
+      expect(await refreshAllDiagramSteps()).toBe(4);
+      expect(steps.map(status)).toEqual(steps.map(() => 'current'));
+      expect(steps.map((stepId) => step(stepId).picture)).toEqual(pictures);
+      expect(count()).toEqual([started + 1, 0]);
+      expect(state().diagramHistory.past.map((entry) => entry.label)).toEqual([
+        'Refresh out-of-date steps',
+      ]);
+      state().undoDiagram();
+      expect(diagram()).toBe(before);
+    });
+
+    it('waits for Edit, and ends with its engine, only for the linked steps', async () => {
+      const [linked] = await openInEdit(HALVED, 1);
+      const own = [await owns(HALVED), await owns(HALVED)];
+      outOfDate(linked!, ...own);
+      useLayoutStore.setState({ activeWorkspace: 'edit' });
+      const running = refreshAllDiagramSteps();
+      await vi.waitFor(() => expect(own.map(status)).toEqual(['current', 'current']));
+      await vi.waitFor(() => expect(state().diagramRefreshAll).toEqual({ total: 3, done: 2 }));
+      expect(status(linked!)).toBe('stale');
+      // Nothing is held open while it waits.
+      await vi.waitFor(() => expect(count()).toEqual([1, 0]));
+
+      for (const listener of [...edit.lost]) listener({ engine: 'oristudio-cp' });
+      expect(await running).toBe(2);
+      expect(status(linked!)).toBe('stale');
+      expect(state().diagramRefreshAll).toBeNull();
+    });
+
+    it('goes on with the owned steps when Edit’s engine goes while one of them folds', async () => {
+      const [linked] = await openInEdit(HALVED, 1);
+      const own = [await owns(HALVED), await owns(HALVED)];
+      for (const stepId of own) await showLinkedStepAs(stepId, 'folded', 'card');
+      outOfDate(linked!, ...own);
+      const capture = state().captureDiagramStep;
+      useWorkspaceStore.setState({
+        captureDiagramStep: (...asked) => {
+          for (const listener of [...edit.lost]) listener({ engine: 'oristudio-cp' });
+          return capture(...asked);
+        },
+      });
+      expect(await refreshAllDiagramSteps()).toBe(2);
+      expect([linked!, ...own].map(status)).toEqual(['stale', 'current', 'current']);
+      expect(InProcessWorker.running()).toBe(0);
+    });
+
+    it('stops at the fold it is on, its engine closed and the rest left as they were', async () => {
+      const own = [await owns(HALVED), await owns(HALVED)];
+      for (const stepId of own) await showLinkedStepAs(stepId, 'folded', 'card');
+      outOfDate(...own);
+      const before = diagram();
+      const started = engines.length;
+      expect(await whileFolding(refreshAllDiagramSteps, stopRefreshAll)).toBe(0);
+      expect(diagram()).toBe(before);
+      expect(state().diagramRefreshAll).toBeNull();
+      expect(count()).toEqual([started + 1, 0]);
+      expect(toasts.error).not.toHaveBeenCalled();
+
+      instead.clear();
+      expect(await refreshAllDiagramSteps()).toBe(2);
+      await vi.waitFor(() => expect(count()).toEqual([started + 2, 0]));
+    });
   });
 });

@@ -33,7 +33,6 @@ import {
   isEditLink,
   isLockedStep,
   isPosedSource,
-  ownsPattern,
   type DiagramAsset,
   type DiagramCpScope,
   type DiagramCpSource,
@@ -140,25 +139,22 @@ export function drawnLinesUntracked(
   return mode !== 'crease-pattern' && mode !== 'defox' && documentHasAuxLines(document);
 }
 
-/**
- * Saved external views and partially simulated steps can only be replaced in
- * Pose. Never a step that owns its pattern, which has no Pose yet.
- */
+/** Saved external views and partially simulated steps can only be replaced in Pose. */
 export function needsPose(step: DiagramStep): boolean {
   return (
-    isEditLink(step.source) &&
+    step.source?.kind === 'cp' &&
     (step.source.render.mode === 'defox' ||
       (step.source.render.mode === 'simulated' && step.source.render.foldPercent > 0))
   );
 }
 
 /**
- * What bringing a linked step up to date takes, when its pattern changed or
- * its picture was lit by another style: a capture, which Refresh all makes
- * (`refresh`), or Pose, for a step folded part way in the simulator (`pose`).
- * Null for a step that is up to date, not linked to the pattern, or whose
- * link cannot be checked. The one rule for Refresh all and the count it is
- * offered by. Null too for a step that owns its pattern: Refresh reads Edit's.
+ * What bringing a step up to date takes, when its pattern, linked or its own,
+ * changed or its picture was lit by another style: a capture, which Refresh
+ * all makes (`refresh`), or Pose, for a step folded part way in the simulator
+ * (`pose`). Null for a step that is up to date, has no pattern, or whose link
+ * cannot be checked. The one rule for Refresh all and the count it is offered
+ * by.
  */
 export function refreshKind(
   step: DiagramStep,
@@ -166,7 +162,7 @@ export function refreshKind(
   style: DiagramStyle
 ): 'refresh' | 'pose' | null {
   // A posed capture follows what it was captured from; a References card never does (D6).
-  if (step.unknown || !isPosedSource(step.source) || ownsPattern(step.source)) return null;
+  if (step.unknown || !isPosedSource(step.source)) return null;
   const behind = status === 'stale' || (status === 'current' && lightingChanged(step, style));
   if (!behind) return null;
   return needsPose(step) ? 'pose' : 'refresh';
