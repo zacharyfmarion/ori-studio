@@ -93,7 +93,7 @@ import {
   selectedCpLineSegments,
   translateCpLineSegments,
 } from '../../lib/creasePatternClipboard';
-import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
+import { useCpEditor } from '../../cp-editor/CpEditorContext';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useShortcutStore } from '../../store/shortcutStore';
 import { CreasePatternWebglCanvas } from '../../cp-workspace/CreasePatternWebglCanvas';
@@ -493,7 +493,6 @@ export function CreasePatternPanel() {
 
 function CreasePatternPanelBody() {
   const { t } = useTranslation();
-  const cpEditor = useCpEditorController();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cpViewportRef = useRef<HTMLDivElement | null>(null);
   const zoomPercentRef = useRef(100);
@@ -1358,14 +1357,7 @@ function CreasePatternPanelBody() {
           state.activeActionId === action.id
             ? transitionOristudioCpToolState(
                 state,
-                succeeded
-                  ? { type: 'commit', keepActive: true }
-                  : {
-                      type: 'commandError',
-                      message:
-                        cpEditor.getState().error ??
-                        t('panels:creasePattern.commandFailed', 'Command failed'),
-                    }
+                succeeded ? { type: 'commit', keepActive: true } : { type: 'commandError' }
               )
             : state
         );
@@ -1374,13 +1366,11 @@ function CreasePatternPanelBody() {
     [
       armCpTool,
       buildCpCommandPayload,
-      cpEditor,
       editableCp,
       executeOristudioCpCommand,
       oristudioCpSelection.lines,
       setCpToolOptions,
       setSelectedAnnotation,
-      t,
     ]
   );
 
@@ -1520,14 +1510,7 @@ function CreasePatternPanelBody() {
         state.activeOperationId === activeCpCommand.operationId
           ? transitionOristudioCpToolState(
               state,
-              succeeded
-                ? { type: 'commit', keepActive: true }
-                : {
-                    type: 'commandError',
-                    message:
-                      cpEditor.getState().error ??
-                      t('panels:creasePattern.commandFailed', 'Command failed'),
-                  }
+              succeeded ? { type: 'commit', keepActive: true } : { type: 'commandError' }
             )
           : state
       );
@@ -1535,14 +1518,12 @@ function CreasePatternPanelBody() {
   }, [
     activeCpCommand,
     buildCpCommandPayload,
-    cpEditor,
     cpToolPoints,
     editableCp,
     executeOristudioCpCommand,
     oristudioCpSelection.circles,
     oristudioCpSelection.lines,
     propagation,
-    t,
   ]);
 
   const handleClearActiveContextInput = useCallback(() => {
@@ -1846,14 +1827,7 @@ function CreasePatternPanelBody() {
           state.activeOperationId === command.operationId
             ? transitionOristudioCpToolState(
                 state,
-                succeeded
-                  ? { type: 'commit', keepActive: true }
-                  : {
-                      type: 'commandError',
-                      message:
-                        cpEditor.getState().error ??
-                        t('panels:creasePattern.commandFailed', 'Command failed'),
-                    }
+                succeeded ? { type: 'commit', keepActive: true } : { type: 'commandError' }
               )
             : state
         );
@@ -1863,14 +1837,12 @@ function CreasePatternPanelBody() {
       propagation,
       activeCpCommand,
       buildCpCommandPayload,
-      cpEditor,
       editableCp?.crease_pattern.line_segments,
       executeOristudioCpCommand,
       previewOristudioCpCommand,
       oristudioCpSelection.circles,
       oristudioCpSelection.lines,
       regionActions,
-      t,
       vertexSolve,
       webglOverlayView,
       vertexPins,
@@ -2291,14 +2263,7 @@ function CreasePatternPanelBody() {
             state.activeOperationId === activeCpCommand.operationId
               ? transitionOristudioCpToolState(
                   state,
-                  succeeded
-                    ? { type: 'commit', keepActive: true }
-                    : {
-                        type: 'commandError',
-                        message:
-                          cpEditor.getState().error ??
-                          t('panels:creasePattern.commandFailed', 'Command failed'),
-                      }
+                  succeeded ? { type: 'commit', keepActive: true } : { type: 'commandError' }
                 )
               : state
           );
@@ -2337,12 +2302,10 @@ function CreasePatternPanelBody() {
     [
       activeCpCommand,
       buildCpCommandPayload,
-      cpEditor,
       cpToolState.phase,
       executeOristudioCpCommand,
       toggleOristudioCpLineSelection,
       unselectOristudioCpLine,
-      t,
     ]
   );
 
