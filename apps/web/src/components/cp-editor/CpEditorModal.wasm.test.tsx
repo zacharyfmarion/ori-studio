@@ -178,7 +178,7 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
     act(() => engines[1]!.crash());
     await until(() => expect(description()).toBe('The editor has stopped working'));
     expect(held()).toBe(true);
-    await press('Carry on');
+    await press('Keep editing');
     await until(() => expect(held()).toBe(false));
   });
 });

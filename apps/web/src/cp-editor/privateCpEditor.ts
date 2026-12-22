@@ -26,6 +26,7 @@ import {
   type OristudioCpViewportOptions,
 } from '../lib/creasePatternViewport';
 import { normalizeOristudioCpCommandPayload } from '../lib/oristudioCpCommandPayloads';
+import { reportError } from '../monitoring';
 import { createCpCheckRunner } from './cpCheckRunner';
 import { selectedLineSelectionFromDocument } from './cpCommandRules';
 import { createCpDocumentBinding, NO_CP_DOCUMENT, oristudioCpError } from './cpDocumentBinding';
@@ -407,7 +408,10 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
       return true;
     } catch (error) {
       // Not the pattern's fault when the engine went: `reopen` tries it again.
-      if (getState().engine === 'running' && !isCpEngineLost(error)) pending = null;
+      const { engine } = getState();
+      const lost = isCpEngineLost(error) || engine === 'lost' || engine === 'unavailable';
+      if (engine === 'running' && !lost) pending = null;
+      if (!lost && !closing.signal.aborted) reportError(error, { surface: 'cp-editor:start' });
       set({ opening: false });
       return fail(error);
     }

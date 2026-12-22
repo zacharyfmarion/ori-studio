@@ -119,12 +119,23 @@
     }
   },
   "cpEditor": {
+    "blankSquare": "Start with a blank square",
     "canvas": "Crease pattern. Drag to pan, scroll or pinch to zoom.",
-    "carryOn": "Carry on",
     "empty": "Import a pattern or start with a blank square first",
     "failed": "This crease pattern couldn’t be saved.",
     "failedDetail": "Nothing has changed. Try again.",
-    "lost": "The editor stopped working. Your crease pattern is still here, and nothing is lost.",
+    "file": {
+      "damaged": "It may be damaged, or hold no crease pattern.",
+      "first": "Opened {{name}}, the first crease pattern among the files.",
+      "labels": "The text labels in {{name}} were left out.",
+      "opening": "Opening {{name}}…",
+      "other": "{{name}} isn’t a crease pattern.",
+      "otherDetail": "Choose a .cp, .fold, .ori or .orh file.",
+      "slow": "It took too long.",
+      "unopened": "{{name}} couldn’t be opened."
+    },
+    "keepEditing": "Keep editing",
+    "lost": "The editor stopped working. Your crease pattern is still here.",
     "lostEmpty": "The editor stopped before it could open a crease pattern.",
     "opening": "Opening the crease pattern…",
     "startFailed": "This crease pattern couldn’t be opened.",

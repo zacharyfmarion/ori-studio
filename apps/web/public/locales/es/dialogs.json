@@ -121,12 +121,23 @@
     }
   },
   "cpEditor": {
+    "blankSquare": "Empezar con un cuadrado en blanco",
     "canvas": "Patrón de pliegues. Arrastra para mover; desplázate o pellizca para hacer zoom.",
-    "carryOn": "Continuar",
     "empty": "Primero importa un patrón o empieza con un cuadrado en blanco",
     "failed": "No se pudo guardar este patrón de pliegues.",
     "failedDetail": "No ha cambiado nada. Inténtalo de nuevo.",
-    "lost": "El editor dejó de funcionar. Tu patrón de pliegues sigue aquí y no se ha perdido nada.",
+    "file": {
+      "damaged": "Puede que esté dañado o que no contenga un patrón de pliegues.",
+      "first": "Se abrió {{name}}, el primer patrón de pliegues entre los archivos.",
+      "labels": "Se omitieron las etiquetas de texto de {{name}}.",
+      "opening": "Abriendo {{name}}…",
+      "other": "{{name}} no es un patrón de pliegues.",
+      "otherDetail": "Elige un archivo .cp, .fold, .ori u .orh.",
+      "slow": "Tardó demasiado.",
+      "unopened": "No se pudo abrir {{name}}."
+    },
+    "keepEditing": "Seguir editando",
+    "lost": "El editor dejó de funcionar. Tu patrón de pliegues sigue aquí.",
     "lostEmpty": "El editor se detuvo antes de poder abrir un patrón de pliegues.",
     "opening": "Abriendo el patrón de pliegues…",
     "startFailed": "No se pudo abrir este patrón de pliegues.",

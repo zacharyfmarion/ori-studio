@@ -117,12 +117,23 @@
     }
   },
   "cpEditor": {
+    "blankSquare": "从空白正方形开始",
     "canvas": "折痕图。拖动以平移，滚动或双指捏合以缩放。",
-    "carryOn": "继续",
     "empty": "请先导入折痕图，或从空白正方形开始",
     "failed": "无法保存此折痕图。",
     "failedDetail": "没有任何更改。请重试。",
-    "lost": "编辑器停止工作了。你的折痕图仍在这里，没有丢失任何内容。",
+    "file": {
+      "damaged": "文件可能已损坏，或不包含折痕图。",
+      "first": "已打开 {{name}}，即这些文件中的第一个折痕图。",
+      "labels": "{{name}} 中的文字标签未导入。",
+      "opening": "正在打开 {{name}}…",
+      "other": "{{name}} 不是折痕图。",
+      "otherDetail": "请选择 .cp、.fold、.ori 或 .orh 文件。",
+      "slow": "耗时过长。",
+      "unopened": "无法打开 {{name}}。"
+    },
+    "keepEditing": "继续编辑",
+    "lost": "编辑器停止工作了。你的折痕图仍在这里。",
     "lostEmpty": "编辑器在打开折痕图之前就停止了。",
     "opening": "正在打开折痕图…",
     "startFailed": "无法打开此折痕图。",

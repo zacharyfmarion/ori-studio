@@ -121,12 +121,23 @@
     }
   },
   "cpEditor": {
+    "blankSquare": "Partir d’un carré vierge",
     "canvas": "Patron de plis. Faites glisser pour déplacer, faites défiler ou pincez pour zoomer.",
-    "carryOn": "Continuer",
     "empty": "Importez d’abord un patron ou partez d’un carré vierge",
     "failed": "Impossible d’enregistrer ce patron de plis.",
     "failedDetail": "Rien n’a changé. Réessayez.",
-    "lost": "L’éditeur a cessé de fonctionner. Votre patron de plis est toujours là et rien n’est perdu.",
+    "file": {
+      "damaged": "Le fichier est peut-être endommagé ou ne contient aucun patron de plis.",
+      "first": "{{name}} a été ouvert, le premier patron de plis parmi les fichiers.",
+      "labels": "Les étiquettes de texte de {{name}} ont été laissées de côté.",
+      "opening": "Ouverture de {{name}}…",
+      "other": "{{name}} n’est pas un patron de plis.",
+      "otherDetail": "Choisissez un fichier .cp, .fold, .ori ou .orh.",
+      "slow": "L’opération a pris trop de temps.",
+      "unopened": "Impossible d’ouvrir {{name}}."
+    },
+    "keepEditing": "Continuer l’édition",
+    "lost": "L’éditeur a cessé de fonctionner. Votre patron de plis est toujours là.",
     "lostEmpty": "L’éditeur s’est arrêté avant de pouvoir ouvrir un patron de plis.",
     "opening": "Ouverture du patron de plis…",
     "startFailed": "Impossible d’ouvrir ce patron de plis.",
