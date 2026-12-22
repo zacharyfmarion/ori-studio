@@ -1,0 +1,552 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
+import {
+  DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+  emptyOristudioCpSelection,
+} from '../lib/creasePatternViewport';
+import { wasmAvailable } from './inProcessCpKernel.testSupport';
+import {
+  createPrivateCpEditor,
+  type CpEditorStart,
+  type PrivateCpEditor,
+  type PrivateCpEditorState,
+} from './privateCpEditor';
+import {
+  engines,
+  resetTestEngines,
+  settled,
+  square,
+  starting,
+} from './privateCpEditor.testSupport';
+
+vi.mock('../engines/cpTaskSession', async () => {
+  const { testTaskSession } = await import('./privateCpEditor.testSupport');
+  return { createCpTaskSession: testTaskSession };
+});
+vi.mock('../monitoring', () => ({ reportError: vi.fn() }));
+
+/** One mountain from corner to corner, line 5. */
+const DIAGONAL = square(['Red1', -200, -200, 200, 200]);
+/** A crease that ends inside the paper, which no flat fold has. */
+const STRAY = square(['Red1', -200, -200, 0, 0]);
+const EVERYTHING = {
+  points: [
+    { x: -201, y: -201 },
+    { x: 201, y: 201 },
+  ],
+  replace_selection: true,
+};
+
+const opened: PrivateCpEditor[] = [];
+const ports = {
+  viewOptions: () => DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+  keepViewOptions: vi.fn(),
+};
+function start(on: CpEditorStart): PrivateCpEditor {
+  const editor = createPrivateCpEditor(on, ports);
+  opened.push(editor);
+  return editor;
+}
+async function open(on: OristudioCpDocumentSnapshot = DIAGONAL): Promise<PrivateCpEditor> {
+  const editor = start(on);
+  await settled(editor, (state) => !state.opening);
+  return editor;
+}
+const examinedNow = ({ examined, revision }: PrivateCpEditorState) =>
+  examined?.check.revision === revision;
+const lines = (editor: PrivateCpEditor) =>
+  editor.getState().document!.document.crease_pattern.line_segments;
+const color = (editor: PrivateCpEditor) => lines(editor)[4]?.color;
+const gridSize = (editor: PrivateCpEditor) =>
+  editor.getState().document!.document.crease_pattern.grid.grid_size;
+/** The pattern in an editor's own kernel, not the one it shows. */
+const inKernel = (editor: PrivateCpEditor, engine = engines[0]!) =>
+  engine.wasm.document_snapshot(editor.getState().document!.handle) as OristudioCpDocumentSnapshot;
+const makeValley = (editor: PrivateCpEditor) =>
+  editor.runCommand('CreaseMakeValley', { line_ids: [5] });
+
+beforeEach(resetTestEngines);
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((editor) => editor.close()));
+  vi.clearAllMocks();
+});
+
+describe.skipIf(!wasmAvailable)('opening', () => {
+  it('shows the pattern as one just opened, with nothing to undo', async () => {
+    const editor = start(DIAGONAL);
+    expect(editor.getState()).toMatchObject({ document: null, opening: true, engine: 'starting' });
+    await settled(editor, (state) => !state.opening);
+    expect(lines(editor)).toHaveLength(5);
+    expect(editor.getState()).toMatchObject({
+      engine: 'running',
+      loadId: 1,
+      camera: null,
+      past: [],
+      error: null,
+    });
+    expect(editor.isChanged()).toBe(false);
+  });
+
+  it('waits for a pattern that has to be fetched', async () => {
+    let give: (document: OristudioCpDocumentSnapshot) => void = () => undefined;
+    const editor = start(() => new Promise((resolve) => (give = resolve)));
+    await settled(editor, ({ engine }) => engine === 'running');
+    expect(editor.getState()).toMatchObject({ opening: true, document: null });
+    give(DIAGONAL);
+    await settled(editor, (state) => !state.opening);
+    expect(lines(editor)).toHaveLength(5);
+  });
+
+  it('is empty, and says why, when the pattern could not be had', async () => {
+    const editor = start(() => Promise.reject(new Error('no such sheet')));
+    await settled(editor, (state) => !state.opening);
+    expect(editor.getState()).toMatchObject({ document: null, error: 'no such sheet' });
+    expect(await editor.putPattern(DIAGONAL, 'Import')).toBe(true);
+    expect(editor.getState().error).toBeNull();
+  });
+
+  it('refuses every change until there is a pattern, and throws at none', async () => {
+    const editor = start(null);
+    expect(editor.getState().opening).toBe(false);
+    expect(await editor.runCommand('CreaseMakeValley', { line_ids: [1] })).toBe(false);
+    expect(editor.getState().error).not.toBeNull();
+    expect(await editor.setGridSize(3)).toBe(false);
+    expect(await editor.changeGrid({ grid_size: 3 })).toBe(false);
+    expect(await editor.undo()).toBe(false);
+    expect(await editor.redo()).toBe(false);
+    expect(await editor.hold()).toBeNull();
+    expect(await editor.reopen()).toBe(false);
+    editor.clearSelection();
+    editor.setActiveFinding('nothing');
+    expect(editor.isChanged()).toBe(false);
+    expect(editor.getState().document).toBeNull();
+  });
+
+  it('says that its engine never started', async () => {
+    starting.fails = new Error('no worker');
+    const editor = start(DIAGONAL);
+    await settled(editor, (state) => !state.opening);
+    expect(editor.getState()).toMatchObject({ engine: 'unavailable', error: 'no worker' });
+    expect(await editor.putPattern(DIAGONAL, 'Import')).toBe(false);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a change', () => {
+  it('waits for the ones asked for before it', async () => {
+    const editor = await open();
+    const asked = [
+      makeValley(editor),
+      editor.setGridSize(16),
+      editor.undo(),
+      editor.runCommand('CreaseMakeAux', { line_ids: [5] }),
+    ];
+    expect(await Promise.all(asked)).toEqual([true, true, true, true]);
+    expect(gridSize(editor)).toBe(8);
+    expect(color(editor)).not.toBe('Blue2');
+    expect(editor.getState().past).toHaveLength(2);
+
+    expect(await editor.undo()).toBe(true);
+    expect(color(editor)).toBe('Blue2');
+    expect(await editor.undo()).toBe(true);
+    expect(color(editor)).toBe('Red1');
+    expect(await editor.undo()).toBe(false);
+    expect(inKernel(editor).crease_pattern.line_segments[4]!.color).toBe('Red1');
+  });
+
+  it('that the kernel refuses says so, and holds up none after it', async () => {
+    const editor = await open();
+    const [refused, made] = [
+      editor.runCommand('LengthenCrease', { points: [] }),
+      makeValley(editor),
+    ];
+    expect(await refused).toBe(false);
+    expect(editor.getState().error).not.toBeNull();
+    expect(await made).toBe(true);
+    expect(editor.getState().error).toBeNull();
+    expect(editor.getState().past).toHaveLength(1);
+  });
+
+  it('does not bring back a selection cleared after it was asked for', async () => {
+    const editor = await open();
+    const selecting = editor.runCommand('CreaseSelect', EVERYTHING);
+    editor.clearSelection();
+    expect(await selecting).toBe(true);
+    expect(editor.getState().selection).toEqual(emptyOristudioCpSelection());
+    await editor.setGridSize(16);
+    const selected = inKernel(editor).crease_pattern.line_segments.filter((line) => line.selected);
+    expect(selected).toEqual([]);
+
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    expect(editor.getState().selection.lines).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('gives the creases a new array only when they are new', async () => {
+    const editor = await open();
+    const before = lines(editor);
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    await editor.setGridSize(16);
+    await editor.runCommand('CheckCamv');
+    editor.setViewOption('gridVisible', false);
+    editor.clearSelection();
+    await settled(editor, examinedNow);
+    expect(gridSize(editor)).toBe(16);
+    expect(lines(editor)).toBe(before);
+    await makeValley(editor);
+    expect(lines(editor)).not.toBe(before);
+  });
+
+  it('leaves the state the same object until there is one', async () => {
+    const editor = await open();
+    await settled(editor, examinedNow);
+    const seen = editor.getState();
+    expect(editor.getState()).toBe(seen);
+    const heard = vi.fn();
+    const stop = editor.subscribe(heard);
+    editor.setCamera({ centerX: 1, centerY: 2, zoom: 3, rotation: 0 });
+    expect(heard).toHaveBeenCalledTimes(1);
+    const { camera, ...rest } = editor.getState();
+    expect(camera).not.toBeNull();
+    for (const key of Object.keys(rest) as (keyof typeof rest)[]) {
+      expect(rest[key], key).toBe(seen[key]);
+    }
+    stop();
+    editor.setCamera(null);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.skipIf(!wasmAvailable)("another pattern in this one's place", () => {
+  it('is one undo step, seen from the start again', async () => {
+    const editor = await open();
+    await makeValley(editor);
+    editor.setCamera({ centerX: 1, centerY: 2, zoom: 3, rotation: 0 });
+    const { loadId } = editor.getState();
+    expect(await editor.putPattern(STRAY, 'Import')).toBe(true);
+    expect(editor.getState()).toMatchObject({ loadId: loadId + 1, camera: null });
+    expect(editor.getState().past.map(({ label }) => label)).toEqual([
+      'CreaseMakeValley',
+      'Import',
+    ]);
+    expect(lines(editor)[4]!.b).toEqual({ x: 0, y: 0 });
+    await editor.undo();
+    expect(lines(editor)[4]).toMatchObject({ color: 'Blue2', b: { x: 200, y: 200 } });
+  });
+
+  it('is no undo step in an empty editor, and is what changes are counted from', async () => {
+    const editor = start(null);
+    const [first, second] = [
+      editor.putPattern(DIAGONAL, 'Import'),
+      editor.putPattern(STRAY, 'Import'),
+    ];
+    expect(await first).toBe(true);
+    expect(await second).toBe(true);
+    expect(editor.getState()).toMatchObject({ loadId: 2 });
+    expect(editor.getState().past).toHaveLength(1);
+    expect(editor.isChanged()).toBe(true);
+    await editor.undo();
+    expect(editor.isChanged()).toBe(false);
+  });
+
+  it('that the kernel refuses leaves the one there is', async () => {
+    const editor = await open();
+    const seen = editor.getState().document;
+    const damaged = {
+      ...DIAGONAL,
+      crease_pattern: { ...DIAGONAL.crease_pattern, line_segments: 'none' },
+    } as unknown as OristudioCpDocumentSnapshot;
+    expect(await editor.putPattern(damaged, 'Import')).toBe(false);
+    expect(editor.getState()).toMatchObject({ loadId: 1, past: [] });
+    expect(editor.getState().document).toBe(seen);
+    expect(editor.getState().error).not.toBeNull();
+  });
+});
+
+describe.skipIf(!wasmAvailable)('whether it has changed', () => {
+  it('asks the pattern, and nothing else', async () => {
+    const editor = await open();
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    await editor.runCommand('CheckCamv');
+    editor.setViewOption('gridVisible', false);
+    editor.setCamera({ centerX: 1, centerY: 2, zoom: 3, rotation: 0 });
+    expect(editor.isChanged()).toBe(false);
+
+    await editor.setGridSize(16);
+    engines[0]!.calls.length = 0;
+    expect(editor.isChanged()).toBe(true);
+    expect(engines[0]!.calls).toEqual([]);
+    await editor.setGridSize(8);
+    expect(editor.isChanged()).toBe(false);
+
+    await makeValley(editor);
+    expect(editor.isChanged()).toBe(true);
+    await editor.undo();
+    expect(editor.isChanged()).toBe(false);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('the check', () => {
+  const found = (editor: PrivateCpEditor) =>
+    editor.getState().examined?.check.result?.diagnostic_entries ?? [];
+
+  it('answers for each pattern in turn, with its sheets', async () => {
+    const editor = await open();
+    await settled(editor, examinedNow);
+    expect(found(editor)).toEqual([]);
+    expect(editor.getState().examined!.sheets!.sheetCount).toBe(1);
+
+    const changes = [
+      () => editor.putPattern(STRAY, 'Import'),
+      () => editor.setGridSize(16),
+      () => editor.undo(),
+      () => editor.undo(),
+      () => editor.redo(),
+    ];
+    for (const change of changes) {
+      const { revision } = editor.getState();
+      editor.setActiveFinding('one of the last');
+      await change();
+      expect(editor.getState().revision).toBe(revision + 1);
+      expect(editor.getState().activeFinding).toBeNull();
+      expect(examinedNow(editor.getState())).toBe(false);
+      await settled(editor, examinedNow);
+    }
+    expect(found(editor).length).toBeGreaterThan(0);
+    expect(editor.getState().checkResult).toBe(editor.getState().examined!.check.result);
+  });
+
+  it('is not asked for by a selection, nor by taking one back', async () => {
+    const editor = await open(STRAY);
+    await settled(editor, examinedNow);
+    editor.setActiveFinding('one');
+    const { revision, examined } = editor.getState();
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    await editor.undo();
+    editor.clearSelection();
+    expect(editor.getState()).toMatchObject({ revision, activeFinding: 'one' });
+    expect(editor.getState().examined).toBe(examined);
+  });
+
+  it('run by hand is the answer too, and shows its first finding', async () => {
+    const editor = await open(STRAY);
+    const frameModelBounds = vi.fn();
+    const stop = editor.showIn({ frameModelBounds });
+    await editor.runCommand('CheckCamv');
+    expect(examinedNow(editor.getState())).toBe(true);
+    expect(editor.getState().examined!.sheets!.sheetCount).toBe(1);
+    const [first] = found(editor);
+    expect(editor.getState().activeFinding).toBe(first!.id);
+    expect(frameModelBounds).toHaveBeenCalledTimes(1);
+
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    expect(frameModelBounds).toHaveBeenCalledTimes(1);
+    editor.setActiveFinding(first!.id);
+    expect(frameModelBounds).toHaveBeenCalledTimes(2);
+    stop();
+    editor.setActiveFinding(first!.id);
+    expect(frameModelBounds).toHaveBeenCalledTimes(2);
+  });
+
+  it('that could not run says so for the pattern it was asked about', async () => {
+    const editor = await open(STRAY);
+    engines[0]!.instead.set('executeCommand', () =>
+      Promise.reject({ code: 'refused', message: 'refused' })
+    );
+    await settled(editor, examinedNow);
+    expect(editor.getState().examined!.check.result).toBeNull();
+    expect(editor.getState().examined!.sheets!.sheetCount).toBe(1);
+    expect(editor.getState().checkResult).toBeNull();
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a view option', () => {
+  it('is kept for the next opening, but for the ones that hide a finding', async () => {
+    const editor = await open();
+    editor.setViewOption('lineWidth', 3);
+    expect(editor.getState().viewOptions.lineWidth).toBe(3);
+    expect(ports.keepViewOptions).toHaveBeenLastCalledWith(editor.getState().viewOptions);
+    editor.setViewOption('camvIssuesVisible', false);
+    editor.setViewOption('suppressedCheckClasses', ['kawasaki']);
+    expect(ports.keepViewOptions).toHaveBeenCalledTimes(1);
+    expect(editor.getState().viewOptions.camvIssuesVisible).toBe(true);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a hold', () => {
+  it('has the changes asked for before it, and refuses the rest until it is let go', async () => {
+    const editor = await open();
+    const making = makeValley(editor);
+    const holding = editor.hold();
+    const late = editor.setGridSize(16);
+    expect(await late).toBe(false);
+    expect(await making).toBe(true);
+    const { draft, release } = (await holding)!;
+    expect(draft.document).toBe(editor.getState().document!.document);
+    expect(draft.document.crease_pattern.line_segments[4]!.color).toBe('Blue2');
+    expect(draft.changed).toBe(true);
+    expect(draft.sheets.sheetCount).toBe(1);
+
+    const seen = editor.getState().document;
+    expect(await editor.runCommand('CreaseSelect', EVERYTHING)).toBe(false);
+    expect(await editor.undo()).toBe(false);
+    expect(await editor.putPattern(STRAY, 'Import')).toBe(false);
+    expect(await editor.hold()).toBeNull();
+    editor.clearSelection();
+    await settled(editor, examinedNow);
+    expect(editor.getState().document).toBe(seen);
+
+    release();
+    expect(await editor.setGridSize(16)).toBe(true);
+    const next = (await editor.hold())!;
+    // Letting go of the last one twice lets go of no other.
+    release();
+    expect(await editor.setGridSize(4)).toBe(false);
+    next.release();
+  });
+
+  it("runs work on the editor's engine, which rejects once it is lost", async () => {
+    const editor = await open();
+    const { draft } = (await editor.hold())!;
+    const load = () => draft.withKernel((client) => client.loadDocument(STRAY));
+    const handle = await load();
+    const loaded = engines[0]!.wasm.document_snapshot(handle) as OristudioCpDocumentSnapshot;
+    expect(loaded.crease_pattern.line_segments).toHaveLength(5);
+    expect(lines(editor)[4]!.b).toEqual({ x: 200, y: 200 });
+    const working = load();
+    engines[0]!.crash();
+    await expect(working).rejects.toMatchObject({ code: 'cp_engine_lost' });
+    await expect(load()).rejects.toMatchObject({ code: 'cp_engine_lost' });
+  });
+});
+
+describe.skipIf(!wasmAvailable)('an engine that dies', () => {
+  it('is said to be lost, and starts again with the pattern and its undo steps', async () => {
+    const editor = await open();
+    await makeValley(editor);
+    const { revision, loadId } = editor.getState();
+    const shown = lines(editor);
+    const dying = editor.setGridSize(16);
+    engines[0]!.crash();
+    expect(await dying).toBe(false);
+    await settled(editor, ({ engine }) => engine === 'lost');
+    expect(editor.getState().error).not.toBeNull();
+    expect(lines(editor)).toBe(shown);
+    expect(editor.isChanged()).toBe(true);
+    expect(await editor.setGridSize(16)).toBe(false);
+    expect(await editor.hold()).toBeNull();
+    expect(engines).toHaveLength(1);
+
+    // An undo asked for at once waits for the pattern to be back.
+    const [back, undone] = [editor.reopen(), editor.undo()];
+    expect(await editor.reopen()).toBe(false);
+    expect(await back).toBe(true);
+    expect(engines).toHaveLength(2);
+    expect(await undone).toBe(true);
+    expect(color(editor)).toBe('Red1');
+    expect(inKernel(editor, engines[1]).crease_pattern.line_segments[4]!.color).toBe('Red1');
+    expect(editor.isChanged()).toBe(false);
+    expect(editor.getState()).toMatchObject({
+      engine: 'running',
+      loadId,
+      revision: revision + 1,
+      error: null,
+    });
+    await editor.redo();
+    expect(color(editor)).toBe('Blue2');
+  });
+
+  it('during a check is asked again after, over the very creases there were', async () => {
+    const editor = await open(STRAY);
+    const shown = lines(editor);
+    engines[0]!.instead.set('executeCommand', () => new Promise(() => undefined));
+    await vi.waitFor(() => expect(engines[0]!.calls).toContain('executeCommand'));
+    const dying = editor.setGridSize(16);
+    engines[0]!.crash();
+    expect(await dying).toBe(false);
+    await settled(editor, ({ engine }) => engine === 'lost');
+    expect(editor.getState().examined).toBeNull();
+    expect(await editor.reopen()).toBe(true);
+    await settled(editor, examinedNow);
+    expect(editor.getState().examined!.check.result!.diagnostic_entries).not.toHaveLength(0);
+    // The edit that was lost does not leave the pattern looking out of date.
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    expect(lines(editor)).toBe(shown);
+  });
+
+  it('stays lost when it does not start, and can be asked again', async () => {
+    const editor = await open();
+    engines[0]!.crash();
+    await settled(editor, ({ engine }) => engine === 'lost');
+    starting.fails = new Error('no worker');
+    expect(await editor.reopen()).toBe(false);
+    expect(editor.getState()).toMatchObject({ engine: 'lost', error: 'no worker' });
+    starting.fails = null;
+    expect(await editor.reopen()).toBe(true);
+    expect(await makeValley(editor)).toBe(true);
+  });
+
+  it('before the pattern was in opens it after', async () => {
+    let give: (document: OristudioCpDocumentSnapshot) => void = () => undefined;
+    const fetched = vi.fn(
+      () => new Promise<OristudioCpDocumentSnapshot>((resolve) => (give = resolve))
+    );
+    const editor = start(fetched);
+    await settled(editor, ({ engine }) => engine === 'running');
+    engines[0]!.crash();
+    give(DIAGONAL);
+    await settled(editor, (state) => !state.opening);
+    expect(editor.getState()).toMatchObject({ engine: 'lost', document: null });
+    const back = editor.reopen();
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+    give(DIAGONAL);
+    expect(await back).toBe(true);
+    expect(lines(editor)).toHaveLength(5);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('two at once', () => {
+  it('stay apart, though their patterns have the same handle', async () => {
+    const [mine, theirs] = [await open(), await open(STRAY)];
+    expect([mine, theirs].map((editor) => editor.getState().document!.handle)).toEqual([0, 0]);
+    await settled(theirs, examinedNow);
+    const [state, kernel] = [theirs.getState(), inKernel(theirs, engines[1])];
+    engines[1]!.calls.length = 0;
+
+    await makeValley(mine);
+    await mine.runCommand('CreaseSelect', EVERYTHING);
+    await mine.putPattern(DIAGONAL, 'Import');
+    await mine.undo();
+    await settled(mine, examinedNow);
+    await mine.close();
+
+    expect(engines[1]!.calls).toEqual([]);
+    expect(theirs.getState()).toBe(state);
+    expect(inKernel(theirs, engines[1])).toEqual(kernel);
+    expect(engines.map(({ closed }) => closed)).toEqual([true, false]);
+    expect(await makeValley(theirs)).toBe(true);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('closing', () => {
+  it('ends the engine once, whatever is still running, and nothing changes after', async () => {
+    const editor = await open();
+    const running = [makeValley(editor), editor.undo(), editor.hold()];
+    const closing = editor.close();
+    const seen = editor.getState();
+    expect(editor.close()).toBe(closing);
+    await closing;
+    expect(await Promise.all(running)).toEqual([false, false, null]);
+    expect(engines[0]!.closed).toBe(true);
+    expect(await makeValley(editor)).toBe(false);
+    expect(await editor.reopen()).toBe(false);
+    editor.setViewOption('lineWidth', 3);
+    expect(editor.getState()).toBe(seen);
+  });
+
+  it('leaves no engine behind when it had not started', async () => {
+    const editor = start(DIAGONAL);
+    await editor.close();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(engines.filter(({ closed }) => !closed)).toEqual([]);
+    expect(editor.getState().document).toBeNull();
+  });
+});
