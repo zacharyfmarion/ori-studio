@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { trackCountedUse } from '../analytics';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
 import {
@@ -27,6 +28,7 @@ vi.mock('../engines/cpTaskSession', async () => {
   return { createCpTaskSession: testTaskSession };
 });
 vi.mock('../monitoring', () => ({ reportError: vi.fn() }));
+vi.mock('../analytics', () => ({ trackCountedUse: vi.fn() }));
 
 /** One mountain from corner to corner, line 5. */
 const DIAGONAL = square(['Red1', -200, -200, 200, 200]);
@@ -148,6 +150,18 @@ describe.skipIf(!wasmAvailable)('opening', () => {
 });
 
 describe.skipIf(!wasmAvailable)('a change', () => {
+  it('counts as a use of its tool, apart from Edit’s, once there is a pattern', async () => {
+    await start(null).runCommand('CreaseMakeValley', { line_ids: [1] });
+    expect(trackCountedUse).not.toHaveBeenCalled();
+    await makeValley(await open());
+    expect(vi.mocked(trackCountedUse).mock.calls).toEqual([
+      [
+        'cp tool used',
+        { operation: 'CreaseMakeValley', group: expect.any(String), surface: 'pattern-editor' },
+      ],
+    ]);
+  });
+
   it('waits for the ones asked for before it', async () => {
     const editor = await open();
     const asked = [

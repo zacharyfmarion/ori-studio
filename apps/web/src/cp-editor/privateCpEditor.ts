@@ -4,6 +4,7 @@
  * when it is closed.
  */
 import { createStore } from 'zustand/vanilla';
+import { trackCountedUse } from '../analytics';
 import type { CpCheckAnswer } from '../cp-workspace/diagnostics/checkGate';
 import { NO_CP_CHECK_SUPPRESSION } from '../cp-workspace/diagnostics/checkSuppression';
 import { diagnosticEntryBounds } from '../cp-workspace/diagnostics/geometry';
@@ -32,6 +33,7 @@ import {
   type OristudioCpViewportOptions,
 } from '../lib/creasePatternViewport';
 import { normalizeOristudioCpCommandPayload } from '../lib/oristudioCpCommandPayloads';
+import { cpCommandByOperation } from '../lib/oristudioCpCommands';
 import { reportError } from '../monitoring';
 import { createCpCheckRunner } from './cpCheckRunner';
 import { selectedLineSelectionFromDocument } from './cpCommandRules';
@@ -546,6 +548,12 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
       if (!validation.ok) return Promise.resolve(refuse(validation.error));
       let found = false;
       return change(editRefusal(), async () => {
+        // As Edit counts its own, which name no surface.
+        trackCountedUse('cp tool used', {
+          operation: operationId,
+          group: cpCommandByOperation(operationId)?.group ?? 'other',
+          surface: 'pattern-editor',
+        });
         const edit = await runCpCommand(binding, live, operationId, validation.payload);
         if (edit.changed !== 'nothing') return undoable(edit);
         const { checked, finding: activeFinding } = edit;
