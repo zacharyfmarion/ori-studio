@@ -219,3 +219,10 @@ export function registerCpEditorMount(make: MakeEditor): () => void {
 export function useCpEditorOpening(): CpEditorOpening | null {
   return useOpening((state) => state.opening);
 }
+
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  // For the scripts that drive a dev server, as `__treemakerWorkspaceStore` is.
+  Object.assign(window, {
+    __treemakerCpEditor: () => useOpening.getState().opening?.editor ?? null,
+  });
+}
