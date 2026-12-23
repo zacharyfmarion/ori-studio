@@ -7616,7 +7616,10 @@
     "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
     "panels:diagram.import.linesOutside_one": "eccd241f045a",
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
-    "panels:diagram.import.sheetChanged": "9265b6027397"
+    "panels:diagram.import.sheetChanged": "9265b6027397",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15235,7 +15238,10 @@
     "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
     "panels:diagram.import.linesOutside_one": "eccd241f045a",
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
-    "panels:diagram.import.sheetChanged": "9265b6027397"
+    "panels:diagram.import.sheetChanged": "9265b6027397",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22856,7 +22862,10 @@
     "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
     "panels:diagram.import.linesOutside_one": "eccd241f045a",
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
-    "panels:diagram.import.sheetChanged": "9265b6027397"
+    "panels:diagram.import.sheetChanged": "9265b6027397",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30022,7 +30031,10 @@
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
     "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
-    "panels:diagram.import.sheetChanged": "9265b6027397"
+    "panels:diagram.import.sheetChanged": "9265b6027397",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37188,7 +37200,10 @@
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
     "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
-    "panels:diagram.import.sheetChanged": "9265b6027397"
+    "panels:diagram.import.sheetChanged": "9265b6027397",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44807,7 +44822,10 @@
     "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
     "panels:diagram.import.linesOutside_one": "eccd241f045a",
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
-    "panels:diagram.import.sheetChanged": "9265b6027397"
+    "panels:diagram.import.sheetChanged": "9265b6027397",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52426,7 +52444,10 @@
     "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
     "panels:diagram.import.linesOutside_one": "eccd241f045a",
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
-    "panels:diagram.import.sheetChanged": "9265b6027397"
+    "panels:diagram.import.sheetChanged": "9265b6027397",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59592,6 +59613,9 @@
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
     "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
-    "panels:diagram.import.sheetChanged": "9265b6027397"
+    "panels:diagram.import.sheetChanged": "9265b6027397",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   }
 }

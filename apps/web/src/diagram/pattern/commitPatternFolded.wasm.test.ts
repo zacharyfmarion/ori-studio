@@ -7,6 +7,7 @@
  * pattern's own, ended with it.
  */
 import '../../layer-spread/captureWorker.testSupport';
+import * as spreading from '../../layer-spread/prepareConnected';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorDraft } from '../../cp-editor/cpEditorGateway';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
@@ -30,6 +31,7 @@ import {
 } from '../capture/inProcessWorkers.testSupport';
 import { loadCpDocument } from '../capture/loadedCpDocument';
 import { linkDiagramStep, pickerShowAs, refreshDiagramStep } from '../capture/stepCaptureActions';
+import { refreshKind } from '../capture/linkStatus';
 import { linkStatusNow } from '../capture/useLinkStatus';
 import {
   createTurn,
@@ -46,6 +48,7 @@ import {
   type DiagramDocument,
   type DiagramOwnedCpSource,
   type DiagramStep,
+  type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import type { TurnKind } from '../../lib/steps/turn';
 import { enlargeStep } from '../zoom/zoomFrames';
@@ -110,6 +113,13 @@ const ENDS = (...at: number[]): Line[] =>
           [x, 200, all[index - 1]!, 200, 'Black0'],
         ]
   );
+const SMALL = [TOP!, RIGHT!, BOTTOM!, LEFT!].map(([ax, ay, bx, by, color]): Line => [
+  ax / 2,
+  ay / 2,
+  bx / 2,
+  by / 2,
+  color,
+]);
 /** Two creases that cross with no vertex there: nothing for the check to find, and nothing to fold. */
 const CROSSED = sheetOf([
   ...ENDS(0),
@@ -165,13 +175,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect(InProcessWorker.running()).toBe(0);
     return last();
   }
-  /** The step `pattern` is linked as at the end, open in Edit; the diagram and Edit as they were after. */
-  async function linked(pattern: OristudioCpDocumentSnapshot): Promise<DiagramStep> {
-    const before = {
-      diagram: state().diagram,
-      diagramHistory: state().diagramHistory,
-      oristudioCpDocument: state().oristudioCpDocument,
-    };
+  /** The step `pattern` is linked as at the end, open in Edit. */
+  async function link(pattern: OristudioCpDocumentSnapshot): Promise<DiagramStep> {
     edit.kernel = kernel;
     const open = await restoreOristudioCpDocument(pattern, null as never);
     useWorkspaceStore.setState({
@@ -183,7 +188,16 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     const stepId = state().addDiagramStep()!;
     const way = pickerShowAs(diagram(), stepById(diagram(), stepId));
     expect(await linkDiagramStep(stepId, sheet!, way)).toBe(true);
-    const made = last();
+    return last();
+  }
+  /** The same, the diagram and Edit as they were after. */
+  async function linked(pattern: OristudioCpDocumentSnapshot): Promise<DiagramStep> {
+    const before = {
+      diagram: state().diagram,
+      diagramHistory: state().diagramHistory,
+      oristudioCpDocument: state().oristudioCpDocument,
+    };
+    const made = await link(pattern);
     useWorkspaceStore.setState(before);
     edit.kernel = null;
     return made;
@@ -326,9 +340,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     }
   );
 
-  it('goes on with an enlarged run in its turn, its frame where a linked step’s is', async () => {
-    const { id: whole } = await landed(HALVED);
-    await posed({ ...BACK, side: 'front' });
+  /** Show the last step enlarged, from an area on the step `whole`. */
+  function enlargeLast(whole: string): void {
     const area = {
       id: 'area',
       kind: 'zoom' as const,
@@ -336,10 +349,17 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
       to: [0.4, 0.4] as [number, number],
       radius: 0.2,
     };
-    const { id: enlarged } = await landed(HALVED);
     const drawn = editStepAnnotations(diagram(), whole, () => [area]);
-    useWorkspaceStore.setState({ diagram: enlargeStep(drawn, enlarged, drawn.assets).document });
-    expect(stepById(diagram(), enlarged)!.zoom?.frame).toBeDefined();
+    const { document } = enlargeStep(drawn, last().id, drawn.assets);
+    useWorkspaceStore.setState({ diagram: document });
+    expect(last().zoom?.frame).toBeDefined();
+  }
+
+  it('goes on with an enlarged run in its turn, its frame where a linked step’s is', async () => {
+    const { id: whole } = await landed(HALVED);
+    await posed({ ...BACK, side: 'front' });
+    await landed(HALVED);
+    enlargeLast(whole);
 
     const link = await linked(ACROSS);
     const own = await landed(ACROSS);
@@ -348,6 +368,32 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect(own.zoom?.frame).toBeDefined();
     expect(own.zoom).toEqual(link.zoom);
     expect(own.picture).toEqual(link.picture);
+  });
+
+  it('holds the face an enlarged run holds, picked on its sheet in Edit or for one step alone', async () => {
+    const { source } = await link(HALVED);
+    const { scope, fingerprint } = source as DiagramCpSource;
+    // The half the middle of the paper is not held by.
+    const at = { x: 100, y: 200 };
+    const spot = { region: scope.region, fingerprint, at };
+    useWorkspaceStore.setState({ oristudioCpHeldSpots: [{ kind: 'spot', spot }] });
+    const { id: whole } = last();
+    expect(await refreshDiagramStep(whole)).toBe(true);
+    expect(cpSourceOf(last()).held).toEqual({ at: [at.x, at.y] });
+    await link(HALVED);
+    enlargeLast(whole);
+
+    const like = await linked(HALVED);
+    const own = await landed(HALVED);
+    expect(cpSourceOf(own).render).toEqual(cpSourceOf(like).render);
+    expect(own.picture).toEqual(like.picture);
+    expect(own.zoom).toEqual(like.zoom);
+    // Its own to hold: its pattern has no spot of Edit's to follow.
+    expect(cpSourceOf(own).held).toEqual({ at: [at.x, at.y], own: true });
+    // And the next of the run goes on from that.
+    const next = await landed(HALVED);
+    expect(cpSourceOf(next).held).toEqual(cpSourceOf(own).held);
+    expect(next.picture).toEqual(own.picture);
   });
 
   it('counts how its pose was carried, by the way it came', async () => {
@@ -388,6 +434,83 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     });
   });
 
+  it.each<[string, DiagramCpRender]>([
+    ['simulated part way', { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }],
+    ['kept as a saved Defox view', { mode: 'defox', snapshot: '{}' }],
+  ])(
+    'gives a step %s its next pattern with its picture as it was, to be posed again',
+    async (_how, render) => {
+      const { id } = await landed(HALVED);
+      await posed(render, false);
+      const mark = { id: 'mark', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'A' };
+      useWorkspaceStore.setState({
+        diagram: editStepAnnotations(diagram(), id, () => [mark as KnownDiagramAnnotation]),
+        diagramHistory: { past: [], future: [] },
+      });
+      const { source, ...before } = stepById(diagram(), id)!;
+      const place = { kind: 'step', stepId: id } as const;
+      vi.clearAllMocks();
+      InProcessWorker.reset();
+      expect(await commit(HALVED, place)).toEqual({ status: 'unchanged' });
+      expect(toasts.message).not.toHaveBeenCalled();
+
+      expect(await commit(ACROSS, place)).toEqual({ status: 'committed' });
+      const { source: now, ...after } = stepById(diagram(), id)!;
+      expect(after).toEqual({ ...before, revision: before.revision + 1 });
+      expect(after.picture).toBe(before.picture);
+      expect(sourceOf(id)).toMatchObject({ render, held: 'middle' });
+      expect(sourceOf(id).pattern).not.toBe((source as DiagramOwnedCpSource).pattern);
+      expect(Object.keys(diagram().assets)).toEqual([sourceOf(id).pattern]);
+      const status = linkStatusNow({ ...after, source: now })!;
+      expect([status, refreshKind(last(), status, diagram().style)]).toEqual(['stale', 'pose']);
+      expect(state().diagramHistory.past.map((entry) => entry.label)).toEqual(['Edit pattern']);
+      // Nothing was folded or drawn.
+      expect(engines).toHaveLength(0);
+      expect(analytics.trackDiagramPictureCaptured).not.toHaveBeenCalled();
+
+      const [[words, { action }]] = toasts.message.mock.calls;
+      expect(words).toMatch(/still shows its old pattern/);
+      expect(action.label).toBe('Pose Again');
+      useWorkspaceStore.setState({ diagramSelectedStepId: null, diagramSelectedStepIds: [] });
+      action.onClick();
+      expect(state()).toMatchObject({ diagramDetail: 'pose', diagramSelectedStepId: id });
+    }
+  );
+
+  it('leaves behind the layer order of a step simulated part way too', async () => {
+    const { id } = await landed(HALVED);
+    await posed({ mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }, false);
+    const steps = [{ ...last(), source: { ...sourceOf(id), layerOrder: '{}' } }];
+    useWorkspaceStore.setState({ diagram: { ...diagram(), steps } });
+    vi.clearAllMocks();
+    await commit(ACROSS, { kind: 'step', stepId: id });
+    expect(sourceOf(id)).not.toHaveProperty('layerOrder');
+    expect(toasts.message.mock.calls.map(([words]) => words)).toEqual([
+      expect.stringMatching(/still shows its old pattern/),
+      expect.stringMatching(/for its old pattern/),
+    ]);
+  });
+
+  it.each<[string, DiagramCpRender]>([
+    ['folded', { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 }],
+    ['simulated part way', { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }],
+    ['as its crease pattern', { mode: 'crease-pattern', rotationDeg: 0 }],
+  ])('holds the face picked for a step %s while its paper has it', async (_how, render) => {
+    const { id } = await landed(HALVED);
+    await posed(render, false);
+    const held = { at: [350, 350], own: true } as const;
+    const holding = { ...diagram(), steps: [{ ...last(), source: { ...sourceOf(id), held } }] };
+    const holds = async (pattern: OristudioCpDocumentSnapshot) => {
+      useWorkspaceStore.setState({ diagram: holding });
+      expect(await commit(pattern, { kind: 'step', stepId: id })).toEqual({ status: 'committed' });
+      return sourceOf(id).held;
+    };
+    expect(await holds(ACROSS)).toEqual(held);
+    // On smaller paper, and past the slanted side of a triangle: the middle, as the kernel does.
+    expect(await holds(sheetOf(SMALL))).toBe('middle');
+    expect(await holds(sheetOf([TOP!, LEFT!, [200, -200, -200, 200, 'Black0']]))).toBe('middle');
+  });
+
   it('lands see-through, and says so, when its layers have no order', async () => {
     await landed(ROLLED);
     expect(last().picture?.kind).toBe('fixed');
@@ -396,6 +519,18 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     ]);
     expect(analytics.trackDiagramPictureCaptured.mock.calls).toEqual([
       ['flat', 'no_layer_order', 'pattern_editor'],
+    ]);
+  });
+
+  it('lands unspread, and says so, when its layers could not be spread', async () => {
+    vi.spyOn(spreading, 'prepareConnected').mockImplementation(() => {
+      const promise = Promise.reject(new Error('Out of time'));
+      promise.catch(() => undefined);
+      return { promise, release: () => undefined };
+    });
+    await landed(HALVED);
+    expect(toasts.message.mock.calls).toEqual([
+      [expect.stringMatching(/Its layers couldn’t be spread by Default/)],
     ]);
   });
 
@@ -516,19 +651,6 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     it('fails when no engine starts', async () => {
       InProcessWorker.offline = true;
       expect(await commit(ACROSS)).toMatchObject({ status: 'failed' });
-      expect(left()).toMatchObject({ same: true, undo: 0, folding: 0 });
-      expect(InProcessWorker.running()).toBe(0);
-    });
-
-    it('keeps the pose a step simulated part way has, and says where to take its picture', async () => {
-      const { id } = last();
-      await posed({ mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }, false);
-      before = diagram();
-      InProcessWorker.reset();
-      expect(await commit(ACROSS, { kind: 'step', stepId: id })).toMatchObject({
-        status: 'refused',
-        title: expect.stringMatching(/captured in Pose/),
-      });
       expect(left()).toMatchObject({ same: true, undo: 0, folding: 0 });
       expect(InProcessWorker.running()).toBe(0);
     });

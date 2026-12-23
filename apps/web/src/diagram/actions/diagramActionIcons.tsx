@@ -72,6 +72,7 @@ export const DIAGRAM_ACTION_ICONS: Readonly<Record<DiagramActionIconId, LucideIc
   picture: Image,
   'upload-picture': Upload,
   'draw-pattern': DrawPatternIcon,
+  'edit-pattern': DrawPatternIcon,
   'link-pattern': Link2,
   'from-references': Compass,
   // A Fold step's way in and its way back: Fold's own glyph, as its workspace rail draws it.

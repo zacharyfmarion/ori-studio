@@ -25,6 +25,7 @@ function deps(): DiagramStepActionDeps {
     toggleBreak: vi.fn(),
     uploadPicture: vi.fn(),
     drawPattern: vi.fn(),
+    editPattern: vi.fn(),
     linkPattern: vi.fn(),
     refreshPicture: vi.fn(),
     updateEnlarged: vi.fn(),
@@ -164,8 +165,10 @@ describe('the diagram step verbs', () => {
         patternOpen: false,
         ...state,
       });
-    // As a linked step's, without its pose and its way into Edit.
+    // As a linked step's, but edited in a window of its own rather than in Edit.
     expect(outline(own({ link: 'current' }))).toEqual([
+      'edit-pattern',
+      'adjust-pose',
       'annotate',
       'duplicate',
       'show-as',
@@ -250,6 +253,33 @@ describe('the diagram step verbs', () => {
     expect(drawn({ readOnly: true })?.disabled).toBe(true);
     expect(drawn({ hasSource: true, hasPicture: true })).toBeNull();
     expect(drawn({ hasSource: true, linkKind: 'own', link: 'current' })).toBeNull();
+  });
+
+  it('edits the pattern a step owns, whatever is open in Edit or being captured, and a linked step’s never', () => {
+    const edited = (state: Partial<DiagramStepActionState>, bound = deps()) =>
+      diagramStepCommand(
+        build(
+          { hasSource: true, hasPicture: true, linkKind: 'own', link: 'current', ...state },
+          bound
+        ),
+        'edit-pattern'
+      );
+    const bound = deps();
+    const offered = edited({ patternOpen: false, capturing: true }, bound);
+    expect(offered).toMatchObject({ label: 'Edit Pattern…', disabled: false });
+    offered!.run();
+    expect(bound.editPattern).toHaveBeenCalledOnce();
+    expect(edited({ link: 'stale', poseAgain: true })?.disabled).toBe(false);
+    // Nothing is opened over the only copy of a pattern that does not read.
+    expect(edited({ link: 'missing' })).toMatchObject({
+      disabled: true,
+      hint: 'Its pattern is gone: relink it to another',
+    });
+    for (const held of [{ locked: true }, { readOnly: true }])
+      expect(edited(held)?.disabled, JSON.stringify(held)).toBe(true);
+    for (const linkKind of ['cp', 'references', 'fold'] as const)
+      expect(edited({ linkKind }), linkKind).toBeNull();
+    expect(diagramStepCommand(build({}), 'edit-pattern')).toBeNull();
   });
 
   it('leads with Refresh while the card says the picture is out of date, and keeps it in Picture otherwise', () => {

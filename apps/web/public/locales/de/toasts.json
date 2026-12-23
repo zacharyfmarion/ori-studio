@@ -35,6 +35,7 @@
       "noLayerOrder": "Seine Lagen ließen sich nicht ordnen, daher zeigt der Schritt das gefaltete Papier durchsichtig.",
       "noPattern": "Öffne zuerst ein Faltmuster in Bearbeiten.",
       "orderNotKept": "Die Lagenreihenfolge dieses Schritts ließ sich auf der Fläche, die sein Blatt jetzt festhält, nicht beibehalten, daher wurde der Schritt nicht geändert.",
+      "poseAgain": "Das Bild dieses Schritts zeigt noch sein altes Muster. Posiere ihn erneut, um es zu aktualisieren.",
       "readOnly": "Dieses Diagramm wurde mit einem neueren Ori Studio erstellt und wird schreibgeschützt geöffnet.",
       "refused": "Dieses Muster lässt sich nicht falten",
       "spreadFailed": "Seine Lagen ließen sich mit „Standard“ nicht auffächern, daher zeigt der Schritt sie unaufgefächert. Versuche stattdessen „Affin“ oder „Tiefe“.",

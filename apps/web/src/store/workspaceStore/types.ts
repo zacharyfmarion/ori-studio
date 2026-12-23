@@ -849,6 +849,8 @@ export interface OristudioCpFoldRun {
   cancellable: boolean;
   /** A Stop has been written for this run; the kernel unwinds at its next checkpoint. */
   stopping: boolean;
+  /** It runs on an engine of its own, so it goes on when Edit's is lost. */
+  ownEngine?: true;
 }
 
 /**

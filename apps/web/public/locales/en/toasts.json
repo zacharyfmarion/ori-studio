@@ -35,6 +35,7 @@
       "noLayerOrder": "Its layers couldn’t be put in order, so the step shows the folded paper see-through.",
       "noPattern": "Open a crease pattern in Edit first.",
       "orderNotKept": "This step’s layer order couldn’t be kept on the face its sheet now holds still, so the step wasn’t changed.",
+      "poseAgain": "This step’s picture still shows its old pattern. Pose it again to update it.",
       "readOnly": "This diagram was made with a newer Ori Studio and opens read-only.",
       "refused": "This pattern doesn’t fold",
       "spreadFailed": "Its layers couldn’t be spread by Default, so the step shows them unspread. Try Affine or Depth instead.",

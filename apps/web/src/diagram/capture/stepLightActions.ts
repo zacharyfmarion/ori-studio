@@ -14,7 +14,6 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
 import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
 import {
-  isEditLink,
   isLockedStep,
   stepById,
   withStepLight,
@@ -33,7 +32,7 @@ export type StepLightHost = 'linked-3d' | 'fold-3d' | 'simulated';
 export function stepLightHost(step: DiagramStep | null | undefined): StepLightHost | null {
   if (!step || isLockedStep(step)) return null;
   const source = step.source;
-  if (isEditLink(source)) {
+  if (source?.kind === 'cp') {
     if (source.render.mode === 'folded-3d') return 'linked-3d';
     return source.render.mode === 'simulated' ? 'simulated' : null;
   }

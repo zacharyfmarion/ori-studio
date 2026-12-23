@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import {
   creasePatternSide,
   isLockedStep,
-  ownsPattern,
   posedRenderOf,
   type DiagramCreasePatternRender,
   type DiagramStep,
@@ -29,15 +28,13 @@ export interface CreasePatternSideField {
  * The side of the paper whose colour a step shown as its crease pattern is
  * drawn in, and on the back whether it is turned over, for the Step
  * pane's Front | Back and Flip creases: fields, beside Show as, never Pose's
- * verbs. Null for any other step — one shown folded or simulated, one not
- * linked, a newer build's — and for one that owns its pattern, which the pose
- * controller these go through does not take.
+ * verbs. Null for any other step: one shown folded or simulated, one with no
+ * pattern, a newer build's.
  */
 export function useCreasePatternSide(step: DiagramStep | null): CreasePatternSideField | null {
-  const posed =
-    step && !isLockedStep(step) && !ownsPattern(step.source) ? posedRenderOf(step.source) : null;
+  const posed = step && !isLockedStep(step) ? posedRenderOf(step.source) : null;
   const render: DiagramCreasePatternRender | null = posed?.mode === 'crease-pattern' ? posed : null;
-  // A Fold step's crease pattern is captured again from its state; a linked pattern's through its pose controller.
+  // A Fold step's crease pattern is captured again from its state; a pattern's through its pose controller.
   const fold = step?.source?.kind === 'fold-step';
   const stepId = step?.id ?? null;
   return useMemo(
