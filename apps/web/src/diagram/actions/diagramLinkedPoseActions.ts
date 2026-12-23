@@ -134,6 +134,8 @@ export interface DiagramLinkedPoseState {
   liveView?: boolean;
   /** Turn Model is on: the live 3D view shows Fold's rings on the model (`diagramPoseTurnModel`). */
   turnModel?: boolean;
+  /** The step owns its pattern: its layer orders are not chosen here, so there is no ‹ ›. */
+  ownPattern?: boolean;
   /**
    * The step keeps a layer order chosen in the Layer order dialog (H7), from
    * its saved source: its ‹ › step through the solutions that fit its
@@ -449,18 +451,22 @@ export function buildDiagramLinkedPoseActions(
         // this one — the last wrapping round to the first, as Edit's does,
         // unless the pager has no readout to show it (`stopsAtLast`). A
         // constrained step's, through the solutions that fit, never wrap.
-        action(
-          'previous-solution',
-          t('panels:diagram.pose.previousSolution', 'Previous Layer Order'),
-          {
-            disabled: previousHeld,
-            hint: previousHint,
-          }
-        ),
-        action('next-solution', t('panels:diagram.pose.nextLayerOrder', 'Next Layer Order'), {
-          disabled: solutionNextHeld,
-          hint: solutionNextHint,
-        }),
+        ...(state.ownPattern
+          ? []
+          : [
+              action(
+                'previous-solution',
+                t('panels:diagram.pose.previousSolution', 'Previous Layer Order'),
+                {
+                  disabled: previousHeld,
+                  hint: previousHint,
+                }
+              ),
+              action('next-solution', t('panels:diagram.pose.nextLayerOrder', 'Next Layer Order'), {
+                disabled: solutionNextHeld,
+                hint: solutionNextHint,
+              }),
+            ]),
         spreadLayers,
         reset,
       ];

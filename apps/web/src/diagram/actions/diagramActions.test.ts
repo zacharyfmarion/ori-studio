@@ -164,8 +164,9 @@ describe('the diagram step verbs', () => {
         patternOpen: false,
         ...state,
       });
-    // As a linked step's, without its pose and its way into Edit.
+    // As a linked step's, without its way into Edit.
     expect(outline(own({ link: 'current' }))).toEqual([
+      'adjust-pose',
       'annotate',
       'duplicate',
       'show-as',

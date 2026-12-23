@@ -774,19 +774,16 @@ export function buildDiagramStepActions(
         t('panels:diagram.actions.noPatternOpenHint', 'Its crease pattern isn’t open')
       );
   // Pose needs something to pose: a picture, or a link whose picture it
-  // chooses how to show. It poses Edit's pattern, never one of the step's own.
-  const adjustPose =
-    state.linkKind === 'own'
-      ? null
-      : command(
-          'adjust-pose',
-          t('panels:diagram.actions.adjustPose', 'Adjust Pose'),
-          deps.adjustPose,
-          state.locked || !state.hasSource,
-          state.locked
-            ? lockedEditHint
-            : t('panels:diagram.actions.poseNeedsPicture', 'Give the step a picture to pose')
-        );
+  // chooses how to show.
+  const adjustPose = command(
+    'adjust-pose',
+    t('panels:diagram.actions.adjustPose', 'Adjust Pose'),
+    deps.adjustPose,
+    state.locked || !state.hasSource,
+    state.locked
+      ? lockedEditHint
+      : t('panels:diagram.actions.poseNeedsPicture', 'Give the step a picture to pose')
+  );
   const annotate = command(
     'annotate',
     t('panels:diagram.actions.annotate', 'Annotate'),
