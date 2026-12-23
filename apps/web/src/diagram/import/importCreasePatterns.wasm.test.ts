@@ -76,6 +76,22 @@ vi.mock('../../cp-workspace/sheets/cutSheet', async (importOriginal) => {
   };
 });
 
+const bitmap = vi.hoisted(() => ({ kept: false }));
+vi.mock('../../store/workspaceStore/diagramCapture', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../store/workspaceStore/diagramCapture')>();
+  /** A picture past the budget, as `keptPicture` keeps it: a browser's canvas draws the real one. */
+  const asset = { kind: 'raster', src: 'data:,', widthPx: 1, heightPx: 1, bytes: 6 } as const;
+  const drawn = {
+    picture: { kind: 'asset', assetId: 'raster', paperScale: 1, styleKey: '', key: 'raster' },
+    asset: { ...asset, id: 'raster' },
+  } as Awaited<ReturnType<typeof actual.keptPicture>>;
+  return {
+    ...actual,
+    keptPicture: (...args: Parameters<typeof actual.keptPicture>) =>
+      bitmap.kept ? Promise.resolve(drawn) : actual.keptPicture(...args),
+  };
+});
+
 const { engines, instead } = InProcessWorker;
 const state = () => useWorkspaceStore.getState();
 const steps = () => stepsOf(state().diagram!);
@@ -112,6 +128,8 @@ const FRAME: CpLine[] = [
   [1, 50, 50, -50, 50],
   [1, -50, 50, -50, -50],
 ];
+/** An aux line across one half, which changes no fold. */
+const SCORE: CpLine[] = [[4, 30, -40, 160, 90]];
 const cp = (...sheets: CpLine[][]) =>
   sheets
     .flat()
@@ -154,6 +172,7 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
     InProcessWorker.reset();
     cap.bytes = null;
     cut.change = null;
+    bitmap.kept = false;
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   });
   afterEach(() => {
@@ -192,8 +211,12 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
     expect(modes()).toEqual(['folded-flat', 'folded-flat', 'folded-flat']);
     expect(steps().every((step) => step.picture && !step.importStatus)).toBe(true);
     expect(new Set(steps().map((step) => sourceOf(step).pattern)).size).toBe(3);
-    // One engine for the lot, and Edit's none.
+    // One engine for the lot, and Edit's none; and it let every pattern go.
     expect(engines).toHaveLength(1);
+    const { calls } = engines[0]!;
+    const loads = calls.filter((name) => name === 'loadCp' || name === 'loadDocument');
+    expect(loads).toHaveLength(5);
+    expect(calls.filter((name) => name === 'freeDocument')).toHaveLength(5);
     expect(state().diagramHistory.past.map((entry) => entry.label)).toEqual(['Import steps']);
     expect(state().diagramSelectedStepIds).toEqual([steps()[0]!.id]);
     for (const [name, value] of Object.entries(edit))
@@ -428,6 +451,18 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
     await settled();
   });
 
+  it('keeps a picture too large to draw as lines beside the pattern it is of', async () => {
+    bitmap.kept = true;
+    await run([file('1.cp', cp(HALVED)), file('2.cp', cp(PLEATED))]);
+    expect(steps().map((step) => step.picture)).toEqual([
+      expect.objectContaining({ assetId: 'raster' }),
+      expect.objectContaining({ assetId: 'raster' }),
+    ]);
+    expect(patterns().sort()).toEqual(
+      ['raster', ...steps().map((step) => sourceOf(step).pattern)].sort()
+    );
+  });
+
   it('starts each fold where the step before it left the paper, and the first where it lands', async () => {
     await run([file('1.cp', cp(HALVED))]);
     const { id } = steps()[0]!;
@@ -451,6 +486,22 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
       carried: '<=5',
     });
     await settled();
+  });
+
+  it.each([
+    ['sheet', [file('1.cp', cp(HALVED, at(500, PLEATED), at(1000, HALVED)))]],
+    [
+      'file',
+      [file('1.cp', cp(HALVED)), file('2.cp', cp(PLEATED)), file('3.cp', cp(HALVED, SCORE))],
+    ],
+  ])('starts a fold from the %s before it with nothing to land after', async (_from, files) => {
+    await run(files);
+    expect(modes()).toEqual(['folded-flat', 'folded-flat', 'folded-flat']);
+    // Two of the three: the first has no step before it.
+    expect(analytics.track).toHaveBeenLastCalledWith(
+      'diagram import completed',
+      expect.objectContaining({ carried: '<=5' })
+    );
   });
 
   it('fills an empty step with the first sheet, keeping its words', async () => {
@@ -536,7 +587,7 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
     }
 
     it('keeps a saved view’s picture, and the pattern it is of', async () => {
-      const { entry, prepared } = await prepare(() => cp([...HALVED, [4, 30, -40, 160, 90]]));
+      const { entry, prepared } = await prepare(() => cp(HALVED, SCORE));
       expect(prepared).toMatchObject({ notices: [], refused: [] });
       expect(commitDiagramImport([prepared], importTarget())).toBe(1);
       const [step] = steps();
@@ -546,6 +597,8 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
       expect(linkStatusNow(step!)).toBe('current');
       expect(patterns()).toEqual([sourceOf(step!).pattern]);
       expect(InProcessWorker.running()).toBe(0);
+      // Its picture came with it: the pattern's faces, slow on a real project, are not asked for.
+      expect(engines[0]!.calls).not.toContain('exportFoldLines');
     });
 
     it('is refused when it has more than one sheet', async () => {

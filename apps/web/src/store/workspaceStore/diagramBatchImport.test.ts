@@ -114,6 +114,17 @@ describe('an import landing in the diagram', () => {
     expect(runtime.getOristudioCpClient).not.toHaveBeenCalled();
   });
 
+  it('lands a picture among other steps in its place, all of them one undo step', () => {
+    const [before, picture, after] = [createStep(), uploaded(SVG.id), createStep()];
+    commitDiagramImport(
+      [{ steps: [before] }, { steps: [picture], assets: [SVG] }, { steps: [after] }],
+      importTarget()
+    );
+    expect(stepIds()).toEqual([before.id, picture.id, after.id]);
+    expect(Object.keys(get().diagram!.assets)).toEqual([SVG.id]);
+    expect(get().diagramHistory.past.map((entry) => entry.label)).toEqual(['Import steps']);
+  });
+
   it('fills a selected empty step when importing one SVG, as the existing picture importer does', () => {
     const step = createStep();
     useWorkspaceStore.setState({
