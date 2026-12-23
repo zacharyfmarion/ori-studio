@@ -2831,7 +2831,7 @@ of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
 - [x] 4.2 The rest of the pattern source, and its guard
 - [x] 4.3 An engine of the step's own
 - [x] 4.4 Folded, Simulated and Refresh on owned steps
-- [ ] 4.5 Pose on owned steps
+- [x] 4.5 Pose on owned steps
 - [x] 4.6 Shown like the step before
 - [ ] 5.1 The canvas, the rail and the bar in the modal
 - [ ] 5.2 Every key answered
