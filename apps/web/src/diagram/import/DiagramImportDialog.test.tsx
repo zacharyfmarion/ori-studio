@@ -60,7 +60,7 @@ afterEach(() => {
   host.remove();
   vi.unstubAllGlobals();
 });
-it('uses the shared toggle for recursive folder picking and exposes layout number controls after selection', async () => {
+it('uses the shared toggle for recursive folder picking and offers the fold limit after selection', async () => {
   const toggle = document.querySelector<HTMLButtonElement>('[role=switch]')!;
   expect(toggle.getAttribute('aria-checked')).toBe('false');
   await act(async () => toggle.click());
@@ -70,9 +70,10 @@ it('uses the shared toggle for recursive folder picking and exposes layout numbe
   // A picked folder is listed again as the toggle changes, as a dropped one is.
   await act(async () => toggle.click());
   expect(list).toHaveBeenLastCalledWith(false);
-  expect(document.querySelector('input[aria-label=Columns]')).not.toBeNull();
-  expect(document.querySelector('input[aria-label=Gap]')).not.toBeNull();
-  expect(document.querySelector('input[aria-label="Max seconds per fold"]')).not.toBeNull();
+  // How long a fold may take is all there is to set: nothing is laid out in Edit.
+  const fields = document.querySelectorAll('input:not([aria-hidden=true])');
+  expect([...fields].map((field) => field.ariaLabel)).toEqual(['Max seconds per fold']);
+  expect(document.body.textContent).not.toContain('Edit');
   expect(document.body.textContent).not.toContain('Auto');
   expect(document.querySelector('button[title=Reset]')).toBeNull();
   expect(document.querySelector('input[type=checkbox]:not([aria-hidden=true])')).toBeNull();

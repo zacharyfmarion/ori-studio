@@ -5,9 +5,8 @@ import type { TFunction } from 'i18next';
 import { Button } from '../../components/ui/Button';
 import { Check, FilePlus2, Files, FolderOpen, Import, LoaderCircle } from 'lucide-react';
 import { PreviewDialog } from '../../components/ui/PreviewDialog';
-import { NumberField } from '../../components/ui/NumberField';
 import { CollapsibleSection } from '../../components/ui/CollapsibleSection';
-import { FieldRow, NumberRow, ToggleRow } from '../../components/ui/fieldRows';
+import { NumberRow, ToggleRow } from '../../components/ui/fieldRows';
 import { Notice } from '../../components/ui/Notice';
 import {
   FolderTooLargeError,
@@ -45,8 +44,6 @@ function DiagramImportDialog() {
   const { t } = useTranslation();
   const { target, files: initial, opener, close, folder } = useImportDialogStore();
   const [files, setFiles] = useState(initial),
-    [columns, setColumns] = useState(0),
-    [gap, setGap] = useState(100),
     [timeout, setTimeoutSeconds] = useState(5),
     [recursive, setRecursive] = useState(false);
   const [progress, setProgress] = useState<ImportProgress | null>(null),
@@ -73,7 +70,6 @@ function DiagramImportDialog() {
     if (!next) return;
     const selected = naturalFileOrder(next.filter((f) => supportsStepImport(f.name)));
     setFiles(selected);
-    setColumns(0);
     setError(
       selected.length
         ? null
@@ -89,10 +85,7 @@ function DiagramImportDialog() {
     setFiles([]);
     void folder(recursive)
       .then((next) => {
-        if (live) {
-          setFiles(naturalFileOrder(next.filter((f) => supportsStepImport(f.name))));
-          setColumns(0);
-        }
+        if (live) setFiles(naturalFileOrder(next.filter((f) => supportsStepImport(f.name))));
       })
       .catch((e) => {
         if (live) setError(problem(e, t));
@@ -162,13 +155,11 @@ function DiagramImportDialog() {
     }
   };
   const done = progress?.phase === 'done';
-  const cells = files.filter((file) => /\.cp$/i.test(file.name)).length;
-  const hasCp = files.some((file) => /\.(cp|defox)$/i.test(file.name));
-  const previewColumns = columns || Math.max(1, Math.ceil(Math.sqrt(cells)));
+  const hasCp = files.some((file) => /\.cp$/i.test(file.name));
   const title = t('panels:diagram.import.title', 'Import steps');
   const phase =
     progress?.phase === 'placing'
-      ? t('panels:diagram.import.placing', 'Adding to workspaces…')
+      ? t('panels:diagram.import.placing', 'Adding steps…')
       : progress?.phase === 'reading'
         ? t('panels:diagram.import.reading', 'Reading files…')
         : t('panels:diagram.import.preparing', 'Preparing steps…');
@@ -222,7 +213,7 @@ function DiagramImportDialog() {
           <p className="simple-modal__message">
             {t(
               'panels:diagram.import.description',
-              'CPs become folded steps and are appended together to Edit. Pictures become steps of their own. Defox keeps its saved views.'
+              'Each sheet becomes a folded step with its own crease pattern. Pictures become steps too. Defox keeps its saved views.'
             )}
           </p>
           {!running && !done && (
@@ -234,51 +225,6 @@ function DiagramImportDialog() {
                 divider={false}
               />
               {hasCp && (
-                <CollapsibleSection title={t('panels:diagram.import.layoutHeading', 'Edit layout')}>
-                  <FieldRow
-                    label={t('panels:diagram.import.columns', 'Columns')}
-                    htmlFor="diagram-import-columns"
-                    kind="input"
-                  >
-                    <NumberField
-                      id="diagram-import-columns"
-                      label={t('panels:diagram.import.columns', 'Columns')}
-                      value={columns || (cells ? previewColumns : null)}
-                      min={1}
-                      max={1000}
-                      normalize={Math.round}
-                      onCommit={setColumns}
-                    />
-                  </FieldRow>
-                  <NumberRow
-                    label={t('panels:diagram.import.gap', 'Gap')}
-                    value={gap}
-                    min={1}
-                    max={10000}
-                    onCommit={setGap}
-                    divider={false}
-                  />
-                  {cells > 0 && (
-                    <svg
-                      className={styles.preview}
-                      viewBox={`0 0 ${Math.min(previewColumns, cells) * 5} ${Math.ceil(cells / previewColumns) * 5}`}
-                      role="img"
-                      aria-label={t('panels:diagram.import.layout', 'Edit layout preview')}
-                    >
-                      {Array.from({ length: cells }, (_, index) => (
-                        <rect
-                          key={index}
-                          x={(index % previewColumns) * 5}
-                          y={Math.floor(index / previewColumns) * 5}
-                          width={4}
-                          height={4}
-                        />
-                      ))}
-                    </svg>
-                  )}
-                </CollapsibleSection>
-              )}
-              {cells > 0 && (
                 <CollapsibleSection title={t('panels:diagram.import.foldingHeading', 'Folding')}>
                   <NumberRow
                     label={t('panels:diagram.import.budget', 'Max seconds per fold')}
@@ -363,7 +309,7 @@ function DiagramImportDialog() {
           >
             {running ? t('common:cancel', 'Cancel') : t('common:close', 'Close')}
           </Button>
-          {running && cells > 0 && (
+          {running && hasCp && (
             <Button
               size="sm"
               disabled={finishing || progress?.phase === 'placing'}
