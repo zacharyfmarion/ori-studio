@@ -8,7 +8,6 @@ import { useImportDialogStore } from './importDialogStore';
 const mocks = vi.hoisted(() => ({
   folder: vi.fn(),
   files: vi.fn(),
-  ensure: vi.fn(),
   run: vi.fn(),
 }));
 vi.mock('../../platform/fileService', async (original) => ({
@@ -18,7 +17,6 @@ vi.mock('../../platform/fileService', async (original) => ({
 }));
 vi.mock('../../store/workspaceStore/diagramBatchImport', () => ({
   importTarget: () => ({}),
-  ensureDiagramImportTarget: mocks.ensure,
 }));
 vi.mock('./importJob', async (original) => ({
   ...(await original<typeof import('./importJob')>()),
@@ -42,7 +40,6 @@ beforeEach(async () => {
   );
   mocks.folder.mockResolvedValue(vi.fn(async () => [file]));
   mocks.files.mockResolvedValue([file]);
-  mocks.ensure.mockResolvedValue({});
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -80,24 +77,20 @@ it('uses the shared toggle for recursive folder picking and exposes layout numbe
   expect(document.querySelector('button[title=Reset]')).toBeNull();
   expect(document.querySelector('input[type=checkbox]:not([aria-hidden=true])')).toBeNull();
 });
-it('ignores Escape while importing; Cancel during Edit provisioning starts nothing once it finishes', async () => {
-  let finish!: (value: object) => void;
-  mocks.ensure.mockReturnValue(
-    new Promise((resolve) => {
-      finish = resolve;
-    })
+it('ignores Escape while importing; Cancel ends the import and says nothing was added', async () => {
+  mocks.run.mockImplementation(
+    (_files, _target, _options, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error())))
   );
   await act(async () => button('Choose files…').click());
   await act(async () => button('Import').click());
-  expect(mocks.ensure).toHaveBeenCalledOnce();
+  expect(mocks.run).toHaveBeenCalledOnce();
   await act(async () =>
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   );
   // A stray Escape or backdrop click must not throw a long run away.
   expect(document.querySelector('[role=dialog]')).not.toBeNull();
   await act(async () => button('Cancel').click());
-  await act(async () => finish({}));
-  expect(mocks.run).not.toHaveBeenCalled();
   expect(document.querySelector('[role=alert]')?.textContent).toContain('Import cancelled');
   await act(async () => button('Close').click());
   expect(useImportDialogStore.getState().target).toBeNull();

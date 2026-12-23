@@ -16,10 +16,7 @@ import {
   type PickedFile,
 } from '../../platform/fileService';
 import { naturalFileOrder } from '../../lib/naturalFileOrder';
-import {
-  ensureDiagramImportTarget,
-  importTarget,
-} from '../../store/workspaceStore/diagramBatchImport';
+import { importTarget } from '../../store/workspaceStore/diagramBatchImport';
 import { useImportDialogStore } from './importDialogStore';
 import {
   runImportJob,
@@ -144,19 +141,12 @@ function DiagramImportDialog() {
             'The diagram changed while importing. Start the import again.'
           )
         );
-      const current = { ...now, anchor: target.anchor };
-      const destination = files.some((file) => /\.(cp|defox)$/i.test(file.name))
-        ? await ensureDiagramImportTarget(current)
-        : current;
-      if (job.current.signal.aborted) {
-        setError(t('panels:diagram.import.cancelled', 'Import cancelled. No files were added.'));
-        return;
-      }
+      const destination = { ...now, anchor: target.anchor };
       useImportDialogStore.setState({ target: destination });
       await runImportJob(
         files,
         destination,
-        { columns, gap, foldTimeoutMs: timeout * 1000 },
+        { foldTimeoutMs: timeout * 1000 },
         job.current.signal,
         folds.current.signal,
         setProgress

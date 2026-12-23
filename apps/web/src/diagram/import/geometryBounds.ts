@@ -1,13 +1,14 @@
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import type { IndexedBounds } from '../../lib/boundsIndex';
-export const coordinate = (v: number | { 0: number }) => (typeof v === 'number' ? v : v[0]);
+const coordinate = (v: number | { 0: number }) => (typeof v === 'number' ? v : v[0]);
+/** A pattern's bounds. Throws for an empty one, or one with a coordinate that is not a number. */
 export function geometryBounds(g: CpGeometryTransport): IndexedBounds {
   const b = contentBounds(g);
   if (!b) throw new Error('Empty crease pattern');
   return b;
 }
-/** The pattern's bounds, or null for one with nothing in it (an emptied Edit canvas). */
-export function contentBounds(g: CpGeometryTransport): IndexedBounds | null {
+/** The pattern's bounds, or null for one with nothing in it. */
+function contentBounds(g: CpGeometryTransport): IndexedBounds | null {
   const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   const point = (x: number, y: number) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('Non-finite geometry');
