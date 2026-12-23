@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { FoldCollapseConstraints } from '../../../fold/creaseCollapse/useFoldCreaseCollapseConstraints';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import styles from './FoldOrderChooser.module.css';
@@ -8,7 +9,11 @@ import styles from './FoldOrderChooser.module.css';
  * Shared explicit acceptance controls. Display settings belong in the sidebar.
  * While a search for more orders runs (`searching`), the orders found so far
  * stay named and Stop ends it; once one has run (`searched`), an exact count
- * says so: there are no other orders.
+ * says so: there are no other orders. A Collapse's review also offers Add
+ * constraints… (`constrain`): the Layer order dialog, choosing among the
+ * Collapse's orders by constraints rather than paging through them. It stays
+ * in its place while the order on screen lands, disabled, so nothing under it
+ * moves as the orders are paged.
  */
 export function FoldOrderChooser({
   index,
@@ -26,6 +31,7 @@ export function FoldOrderChooser({
   movingVaries = false,
   searching = false,
   searched = false,
+  constrain = null,
 }: {
   index: number;
   count: number;
@@ -42,6 +48,7 @@ export function FoldOrderChooser({
   movingVaries?: boolean;
   searching?: boolean;
   searched?: boolean;
+  constrain?: FoldCollapseConstraints | null;
 }) {
   const { t } = useTranslation();
   return (
@@ -126,6 +133,32 @@ export function FoldOrderChooser({
             {t('tools:fold.order.search', 'Find more orders')}
           </Button>
         )
+      )}
+      {constrain && (
+        <Button
+          size="sm"
+          disabled={waiting || constrain.busy || !constrain.ready}
+          onClick={() => constrain.open()}
+          onPointerEnter={constrain.prefetch}
+          onFocus={constrain.prefetch}
+          data-fold-order-constrain=""
+        >
+          {/* Adjust order's own words: both open the Layer order dialog. */}
+          {t('tools:fold.adjustOrder.open', 'Edit layer order…')}
+        </Button>
+      )}
+      {constrain?.failed && (
+        <p role="alert" className={styles.note}>
+          {constrain.failed === 'open'
+            ? t(
+                'tools:fold.order.constrainUnavailable',
+                'The Layer order dialog can’t open on this order. Use the arrows to choose it.'
+              )
+            : t(
+                'tools:fold.order.constrainFailed',
+                'That order could not be added as a step. Try again, or use the arrows.'
+              )}
+        </p>
       )}
       <div className={styles.actions}>
         <Button size="sm" variant="secondary" onClick={onBack}>

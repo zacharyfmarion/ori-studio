@@ -7617,7 +7617,9 @@
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "tools:fold.order.constrainFailed": "babafd678e16",
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15237,7 +15239,9 @@
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "tools:fold.order.constrainFailed": "babafd678e16",
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22859,7 +22863,9 @@
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "tools:fold.order.constrainFailed": "babafd678e16",
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30026,7 +30032,9 @@
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "tools:fold.order.constrainFailed": "babafd678e16",
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37193,7 +37201,9 @@
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "tools:fold.order.constrainFailed": "babafd678e16",
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44813,7 +44823,9 @@
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "tools:fold.order.constrainFailed": "babafd678e16",
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52433,7 +52445,9 @@
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "tools:fold.order.constrainFailed": "babafd678e16",
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59600,6 +59614,8 @@
     "panels:diagram.import.linesOutside_other": "4f2d1efcfd26",
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "tools:fold.order.constrainFailed": "babafd678e16",
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
   }
 }
