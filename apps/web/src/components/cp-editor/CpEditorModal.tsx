@@ -4,7 +4,7 @@ import { FileUp } from 'lucide-react';
 import { CpEditorProvider } from '../../cp-editor/CpEditorContext';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
 import type { ModalHistory } from '../../keyboard/dialogShortcuts';
-import { useIsPhoneLayout } from '../../platform/phoneLayout';
+import { useIsCoarsePointerSurface } from '../../platform/pointerSurface';
 import { Button } from '../ui/Button';
 import { DialogFootNote } from '../ui/DialogFootNote';
 import { DialogSubject } from '../ui/DialogSubject';
@@ -29,8 +29,8 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const byline = started ? opening.openedOn()?.byline : undefined;
   const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
   const editable = usePatternEditable(editor);
-  // A phone's bar is one line, with no room for the view tools.
-  const phone = useIsPhoneLayout();
+  // The bar is one line on touch: these are behind the View pill there (`CpEditorPills`).
+  const touch = useIsCoarsePointerSurface();
   // The start screen has the same way in.
   const importShown = drawn || !narrow;
 
@@ -83,7 +83,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
         size="viewport"
         layout="fill"
         tools={
-          importShown || !phone ? (
+          touch ? undefined : (
             <>
               {importShown && (
                 <Button
@@ -96,9 +96,9 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
                   {t('panels:fold.actions.importCp', 'Import CP…')}
                 </Button>
               )}
-              {!phone && <CpEditorViewTools disabled={!editable} />}
+              <CpEditorViewTools disabled={!editable} />
             </>
-          ) : undefined
+          )
         }
         {...files.dropHandlers}
         history={history}

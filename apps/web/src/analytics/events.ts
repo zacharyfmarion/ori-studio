@@ -2396,7 +2396,8 @@ export const ANALYTICS_EVENTS = {
    * `pane` names which side pane the sheet opened on (`cp-view-controls`,
    * `cp-properties`, `simulator-view-controls`, the Diagram's `diagram-step`,
    * `diagram-page` and `diagram-layers`, Fold's `fold-step` and `fold-paper`)
-   * — an enum, never content.
+   * — an enum, never content. `surface: 'pattern-editor'` is the View sheet of
+   * the crease pattern editor's window; the shell's own carries none.
    */
   viewDrawerOpened: 'view drawer opened',
   /**

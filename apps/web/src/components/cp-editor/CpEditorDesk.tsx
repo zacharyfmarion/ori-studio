@@ -27,7 +27,7 @@ import { patternEditorToolMemory } from '../../store/workspaceStore/cpToolMemory
 import { CpToolRail } from '../panels/CpToolRail';
 import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { copyFromPattern, pasteIntoPattern } from './cpEditorClipboard';
-import { CpEditorPills } from './CpEditorPills';
+import { CpEditorPills, type CpEditorPillsHandle } from './CpEditorPills';
 import { CpEditorStage } from './CpEditorStage';
 import { CpEditorView } from './CpEditorView';
 import type { CpEditorFiles } from './useCpEditorFiles';
@@ -39,6 +39,8 @@ export interface CpEditorDeskHandle
   extends CpCommandScreen, Pick<ModalShortcuts, 'cpAction' | 'viewport'> {
   /** Escape: take back one thing. False when there is nothing to take back, and no press under way on the canvas. */
   takeBack(): boolean;
+  /** Close the sheet that is open over it, on touch. False when there is none. */
+  closeSheet(): boolean;
 }
 
 /** Nothing here is pinned, and nothing but the pattern lies on the canvas. */
@@ -63,6 +65,8 @@ export function CpEditorDesk({
 }) {
   const { editor } = opening;
   const stage = useRef<HTMLDivElement>(null);
+  const pills = useRef<CpEditorPillsHandle>(null);
+  const focusStage = useCallback(() => stage.current?.focus({ preventScroll: true }), []);
   const session = useCpEditingSession({
     memory: patternEditorToolMemory,
     patternTool: null,
@@ -92,6 +96,7 @@ export function CpEditorDesk({
     };
     return {
       takeBack,
+      closeSheet: () => pills.current?.closeSheet() ?? false,
       cpAction: (id) => handleCpShortcutAction(id, { pickTool, folding: null }),
       viewport: (id) =>
         handleCpViewportShortcut(id, {
@@ -128,7 +133,13 @@ export function CpEditorDesk({
       }
     >
       <div className={styles.desk}>
-        <CpEditorPills editor={editor} editable={editable} />
+        <CpEditorPills
+          ref={pills}
+          opening={opening}
+          files={files}
+          editable={editable}
+          onFocusLost={focusStage}
+        />
         <CpEditorStage
           ref={stage}
           opening={opening}
