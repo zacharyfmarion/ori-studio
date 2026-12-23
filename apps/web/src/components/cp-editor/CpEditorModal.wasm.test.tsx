@@ -5,7 +5,8 @@ import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGa
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
-import { allByRole, byRole, queryByRole } from '../../test/roleQueries';
+import { accessibleName, allByRole, byRole, queryByRole } from '../../test/roleQueries';
+import { MODAL_FULL_SCREEN_QUERY } from '../ui/ModalFrame';
 import { CpEditorMount } from './CpEditorMount';
 import {
   button,
@@ -322,6 +323,22 @@ describe.skipIf(!wasmAvailable)('a command that cannot be run', () => {
     await give({ status: 'committed' });
     await until(() => expect(opened.outcome).toBe('committed'));
     expect(dismiss).toHaveBeenCalledExactlyOnceWith('refused');
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a small window with a mouse', () => {
+  it('has the import in its bar from the start, beside the view tools', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === MODAL_FULL_SCREEN_QUERY,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    show(<CpEditorMount />);
+    open();
+    await until(() => expect(button('Start with a blank square')).toBeTruthy());
+    const names = allByRole(document, 'button').map(accessibleName);
+    expect(names).toContain('Import CP…');
+    expect(names).toContain('Snapping');
   });
 });
 
