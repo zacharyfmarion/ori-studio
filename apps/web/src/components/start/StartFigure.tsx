@@ -6,7 +6,12 @@ import { resolveRenderSettings } from '../../simulator/simulatorPalette';
 import { ANALYTICS_EVENTS, track } from '../../analytics';
 import { StartFigureCredit } from './StartFigureCredit';
 import { loadStartFigureAsset, startFigureUrl, type StartFigureAsset } from './startFigureAsset';
-import { START_FIGURES, type StartFigureId, type StartFigureModel } from './startFigures';
+import {
+  START_FIGURES,
+  startFigureFraming,
+  type StartFigureId,
+  type StartFigureModel,
+} from './startFigures';
 import { startFigurePaperStyle } from './startFigurePaper';
 import {
   advanceStartFigureOrbit,
@@ -76,8 +81,9 @@ function prefersReducedMotion(): boolean {
 }
 
 export function StartFigure({ figure }: { figure: StartFigureId }) {
-  const { file, still, paper, swayDegrees, perspective }: StartFigureModel = START_FIGURES[figure];
-  const sway = swayDegrees === undefined ? undefined : (swayDegrees * Math.PI) / 180;
+  const model: StartFigureModel = START_FIGURES[figure];
+  const { file, still, paper } = model;
+  const { perspective, sway } = startFigureFraming(model);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const meshRef = useRef<StartFigureMesh | null>(null);
   const orbitRef = useRef<StartFigureOrbitState | null>(null);
@@ -155,7 +161,7 @@ export function StartFigure({ figure }: { figure: StartFigureId }) {
     const begin = async () => {
       let asset: StartFigureAsset | null;
       try {
-        asset = await loadStartFigureAsset(startFigureUrl(file), controller.signal);
+        asset = await loadStartFigureAsset(startFigureUrl(file), figure, controller.signal);
       } catch {
         asset = null;
       }
@@ -202,6 +208,7 @@ export function StartFigure({ figure }: { figure: StartFigureId }) {
       configRef.current = {
         yaw: asset.view.yaw,
         sway,
+        turn: asset.view.turn,
         reducedMotion: prefersReducedMotion(),
       };
       orbitRef.current = initialStartFigureOrbit(configRef.current);
@@ -232,7 +239,7 @@ export function StartFigure({ figure }: { figure: StartFigureId }) {
       }
       teardown();
     };
-  }, [draw, file, perspective, refreshPaint, startLoop, sway, teardown]);
+  }, [draw, figure, file, perspective, refreshPaint, startLoop, sway, teardown]);
 
   // The palette lives in CSS custom properties, so it has to be re-read whenever
   // the theme moves. Driven off the **store**, not a DOM observer: `applyTheme`
@@ -315,8 +322,9 @@ export function StartFigure({ figure }: { figure: StartFigureId }) {
     (event: React.PointerEvent<HTMLCanvasElement>) => {
       const drag = dragRef.current;
       const orbit = orbitRef.current;
-      if (!drag || drag.pointerId !== event.pointerId || !orbit) return;
-      orbitRef.current = dragStartFigureOrbit(orbit, event.clientX - drag.x);
+      const config = configRef.current;
+      if (!drag || drag.pointerId !== event.pointerId || !orbit || !config) return;
+      orbitRef.current = dragStartFigureOrbit(orbit, event.clientX - drag.x, config);
       drag.x = event.clientX;
       // Drawn here rather than left to the loop: under reduced motion the loop is
       // running but `advance` is a no-op, so a drag would not otherwise repaint.

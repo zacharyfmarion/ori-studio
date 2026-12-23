@@ -202,7 +202,8 @@ async function shoot(page) {
   return page.screenshot({
     animations: 'disabled',
     caret: 'hide',
-    mask: [page.locator('.start-figure')],
+    // The figure moves, and the first paint leaves its frame empty.
+    mask: [page.locator('.start-screen__preview-frame')],
   });
 }
 

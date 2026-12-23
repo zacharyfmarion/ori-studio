@@ -56,7 +56,7 @@ describe('one axis', () => {
 
   it('takes no vertical delta at all', () => {
     // Not "ignores it" — there is no parameter to pass one to.
-    expect(dragStartFigureOrbit.length).toBe(2);
+    expect(dragStartFigureOrbit.length).toBe(3);
   });
 });
 
@@ -161,7 +161,8 @@ describe('the sway', () => {
   it('lets a drag go all the way round', () => {
     const dragged = dragStartFigureOrbit(
       beginStartFigureDrag(initialStartFigureOrbit(SWAYING)),
-      -300
+      -300,
+      SWAYING
     );
     expect(Math.abs(normalizeAngle(dragged.yaw - SWAYING.yaw))).toBeGreaterThan(Math.PI / 2);
   });
@@ -175,7 +176,7 @@ describe('the sway', () => {
 describe('dragging', () => {
   it('turns the figure about its vertical axis', () => {
     const start = beginStartFigureDrag(initialStartFigureOrbit(CONFIG));
-    const dragged = dragStartFigureOrbit(start, -100);
+    const dragged = dragStartFigureOrbit(start, -100, CONFIG);
     expect(normalizeAngle(dragged.yaw - start.yaw)).toBeCloseTo(1, 6);
   });
 
@@ -185,7 +186,7 @@ describe('dragging', () => {
     let state = beginStartFigureDrag(initialStartFigureOrbit(CONFIG));
     let travelled = 0;
     for (let i = 0; i < 20; i += 1) {
-      const next = dragStartFigureOrbit(state, -40);
+      const next = dragStartFigureOrbit(state, -40, CONFIG);
       travelled += normalizeAngle(next.yaw - state.yaw);
       state = next;
     }
@@ -195,16 +196,39 @@ describe('dragging', () => {
   it('is not overridden by the turn while the pointer is down', () => {
     const dragged = dragStartFigureOrbit(
       beginStartFigureDrag(initialStartFigureOrbit(CONFIG)),
-      -220
+      -220,
+      CONFIG
     );
     expect(run(dragged, 3_000)).toEqual(dragged);
+  });
+
+  // A figure at rest near the seam where an angle wraps, whose file holds a quarter turn.
+  const LIMITED: StartFigureOrbitConfig = { ...CONFIG, yaw: 3, turn: Math.PI / 4 };
+  const offset = (state: StartFigureOrbitState) => normalizeAngle(state.yaw - LIMITED.yaw);
+
+  it.each([
+    ['one way', -1, Math.PI / 4],
+    ['the other', 1, -Math.PI / 4],
+  ])('stops %s where the figure’s paper runs out, and comes straight back', (_way, sign, end) => {
+    let state = beginStartFigureDrag(initialStartFigureOrbit(LIMITED));
+    for (let i = 0; i < 20; i += 1) state = dragStartFigureOrbit(state, sign * 40, LIMITED);
+    expect(offset(state)).toBeCloseTo(end, 9);
+    const back = dragStartFigureOrbit(state, sign * -10, LIMITED);
+    expect(Math.abs(offset(back))).toBeLessThan(Math.abs(end) - 0.05);
+  });
+
+  it('stops there after one flick far past it, and does not come round behind', () => {
+    // 500 px is most of a turn: wrapped first, it would be a small one the other way.
+    const start = beginStartFigureDrag(initialStartFigureOrbit(LIMITED));
+    expect(offset(dragStartFigureOrbit(start, -500, LIMITED))).toBeCloseTo(Math.PI / 4, 9);
+    expect(offset(dragStartFigureOrbit(start, 500, LIMITED))).toBeCloseTo(-Math.PI / 4, 9);
   });
 });
 
 describe('resuming after a release', () => {
   function released(): StartFigureOrbitState {
     return endStartFigureDrag(
-      dragStartFigureOrbit(beginStartFigureDrag(initialStartFigureOrbit(CONFIG)), -180)
+      dragStartFigureOrbit(beginStartFigureDrag(initialStartFigureOrbit(CONFIG)), -180, CONFIG)
     );
   }
 
@@ -250,7 +274,8 @@ describe('reduced motion', () => {
   it('still lets the figure be dragged', () => {
     const dragged = dragStartFigureOrbit(
       beginStartFigureDrag(initialStartFigureOrbit({ ...CONFIG, reducedMotion: true })),
-      -100
+      -100,
+      CONFIG
     );
     expect(dragged.yaw).not.toBe(CONFIG.yaw);
   });
