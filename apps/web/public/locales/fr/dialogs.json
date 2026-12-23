@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Abandonner",
     "message": "Votre projet actuel comporte des modifications non enregistrées. Fermer Ori Studio et les abandonner ?",
+    "startScreen": "Votre projet actuel comporte des modifications non enregistrées. Revenir à l'écran d'accueil et les abandonner ?",
     "title": "Abandonner les modifications non enregistrées ?"
   },
   "common": {

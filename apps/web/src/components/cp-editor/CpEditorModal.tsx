@@ -4,7 +4,7 @@ import { FileUp } from 'lucide-react';
 import { CpEditorProvider } from '../../cp-editor/CpEditorContext';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
 import type { ModalHistory } from '../../keyboard/dialogShortcuts';
-import { useIsPhoneLayout } from '../../platform/phoneLayout';
+import { useIsCoarsePointerSurface } from '../../platform/pointerSurface';
 import { Button } from '../ui/Button';
 import { DialogFootNote } from '../ui/DialogFootNote';
 import { DialogSubject } from '../ui/DialogSubject';
@@ -27,12 +27,9 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const { title, subject } = request;
   const started = usePrivateCpEditor(editor, ({ from, opening }) => opening || from === 'start');
   const byline = started ? opening.openedOn()?.byline : undefined;
-  const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
   const editable = usePatternEditable(editor);
-  // A phone's bar is one line, with no room for the view tools.
-  const phone = useIsPhoneLayout();
-  // The start screen has the same way in. Beside the view tools it is there from the start: arriving later it would push them along.
-  const importShown = drawn || !narrow || !phone;
+  // The bar is one line on touch: these are behind the View pill there (`CpEditorPills`).
+  const touch = useIsCoarsePointerSurface();
 
   useCpEditorRefusals(editor);
   const files = useCpEditorFiles(opening);
@@ -62,7 +59,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
     commitButton.current?.focus();
     commit(true);
   };
-  const close = useCpEditorClosing(opening);
+  const close = useCpEditorClosing(opening, desk);
   const cancel = () => void close();
   const escape = () => {
     if (committing.getState().busy) return cancel();
@@ -83,22 +80,21 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
         size="viewport"
         layout="fill"
         tools={
-          importShown || !phone ? (
+          touch ? undefined : (
             <>
-              {importShown && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-disabled={files.ready ? undefined : true}
-                  onClick={files.browse}
-                >
-                  <FileUp size={14} aria-hidden="true" />
-                  {t('panels:fold.actions.importCp', 'Import CP…')}
-                </Button>
-              )}
-              {!phone && <CpEditorViewTools disabled={!editable} />}
+              {/* The start screen has this too, but coming later it would push the view tools along. */}
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-disabled={files.ready ? undefined : true}
+                onClick={files.browse}
+              >
+                <FileUp size={14} aria-hidden="true" />
+                {t('panels:fold.actions.importCp', 'Import CP…')}
+              </Button>
+              <CpEditorViewTools disabled={!editable} />
             </>
-          ) : undefined
+          )
         }
         {...files.dropHandlers}
         history={history}

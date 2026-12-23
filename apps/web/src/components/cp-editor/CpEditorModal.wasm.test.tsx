@@ -5,6 +5,7 @@ import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGa
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { accessibleName, allByRole, byRole, queryByRole } from '../../test/roleQueries';
 import { MODAL_FULL_SCREEN_QUERY } from '../ui/ModalFrame';
 import { CpEditorMount } from './CpEditorMount';
@@ -92,7 +93,11 @@ function waiting() {
 }
 
 beforeEach(setUpWindow);
-afterEach(tearDownWindow);
+afterEach(() => {
+  tearDownWindow();
+  // The next window opens with the tool in hand.
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+});
 
 describe.skipIf(!wasmAvailable)('the commit button', () => {
   it('lands a pattern with nothing wrong with it, and closes the window', async () => {
@@ -339,6 +344,26 @@ describe.skipIf(!wasmAvailable)('a small window with a mouse', () => {
     const names = allByRole(document, 'button').map(accessibleName);
     expect(names).toContain('Import CP…');
     expect(names).toContain('Snapping');
+  });
+});
+
+describe.skipIf(!wasmAvailable)('an engine that has stopped', () => {
+  it('puts the pattern and its findings out of reach until it is started again', async () => {
+    await openOn(STRAY);
+    await press('Rabbit Ear');
+    const options = () => queryByRole(document, 'region', 'Crease pattern tool options');
+    expect(options()).not.toBeNull();
+    act(() => headline().focus());
+    act(() => engines[0]!.crash());
+    await until(() => button('Keep editing'));
+    const beyond = headline().closest<HTMLElement>('[inert]')!;
+    expect(beyond.querySelector('canvas')).not.toBeNull();
+    expect(beyond.contains(button('Keep editing'))).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector('[data-cp-editor-stage]'));
+    expect(options()).toBeNull();
+    await press('Keep editing');
+    await until(() => expect(options()).not.toBeNull());
+    expect(headline().closest('[inert]')).toBeNull();
   });
 });
 

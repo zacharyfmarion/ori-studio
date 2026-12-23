@@ -27,14 +27,16 @@ import { patternEditorToolMemory } from '../../store/workspaceStore/cpToolMemory
 import { CpToolRail } from '../panels/CpToolRail';
 import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { copyFromPattern, pasteIntoPattern } from './cpEditorClipboard';
+import { CpEditorPills, type CpEditorPillsHandle } from './CpEditorPills';
 import { CpEditorStage } from './CpEditorStage';
 import { CpEditorView } from './CpEditorView';
 import type { CpEditorFiles } from './useCpEditorFiles';
 import { usePatternEditable } from './usePrivateCpEditor';
+import styles from './CpEditorDesk.module.css';
 
 /** What the window's keys and menus ask of what it draws with. */
 export interface CpEditorDeskHandle
-  extends CpCommandScreen, Pick<ModalShortcuts, 'cpAction' | 'viewport'> {
+  extends CpCommandScreen, CpEditorPillsHandle, Pick<ModalShortcuts, 'cpAction' | 'viewport'> {
   /** Escape: take back one thing. False when there is nothing to take back, and no press under way on the canvas. */
   takeBack(): boolean;
 }
@@ -61,6 +63,8 @@ export function CpEditorDesk({
 }) {
   const { editor } = opening;
   const stage = useRef<HTMLDivElement>(null);
+  const pills = useRef<CpEditorPillsHandle>(null);
+  const focusStage = useCallback(() => stage.current?.focus({ preventScroll: true }), []);
   const session = useCpEditingSession({
     memory: patternEditorToolMemory,
     patternTool: null,
@@ -90,6 +94,7 @@ export function CpEditorDesk({
     };
     return {
       takeBack,
+      sheetClose: () => pills.current?.sheetClose() ?? null,
       cpAction: (id) => handleCpShortcutAction(id, { pickTool, folding: null }),
       viewport: (id) =>
         handleCpViewportShortcut(id, {
@@ -125,22 +130,33 @@ export function CpEditorDesk({
         />
       }
     >
-      <CpEditorStage
-        ref={stage}
-        opening={opening}
-        files={files}
-        pattern={
-          <CpEditorView
-            session={session}
-            menu={menu}
-            showIn={editor.showIn}
-            creaseAngleOpen={creaseAngleOpen}
-            onCreaseAngleOpenChange={setCreaseAngleOpen}
-          />
-        }
-      >
-        {children}
-      </CpEditorStage>
+      <div className={styles.desk}>
+        <CpEditorPills
+          ref={pills}
+          opening={opening}
+          files={files}
+          session={session}
+          editable={editable}
+          onFocusLost={focusStage}
+        />
+        <CpEditorStage
+          ref={stage}
+          opening={opening}
+          files={files}
+          pattern={
+            <CpEditorView
+              session={session}
+              menu={menu}
+              showIn={editor.showIn}
+              editable={editable}
+              creaseAngleOpen={creaseAngleOpen}
+              onCreaseAngleOpenChange={setCreaseAngleOpen}
+            />
+          }
+        >
+          {children}
+        </CpEditorStage>
+      </div>
     </ToolRailLayout>
   );
 }

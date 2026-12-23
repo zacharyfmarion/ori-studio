@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Verwerfen",
     "message": "Ihr aktuelles Projekt enthält nicht gespeicherte Änderungen. Ori Studio schließen und verwerfen?",
+    "startScreen": "Ihr aktuelles Projekt enthält nicht gespeicherte Änderungen. Zum Startbildschirm zurückkehren und sie verwerfen?",
     "title": "Nicht gespeicherte Änderungen verwerfen?"
   },
   "common": {

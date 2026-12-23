@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { isPhoneSurface } from './mobileSurface';
@@ -128,7 +128,12 @@ describe('the stylesheet copies of the query', () => {
   const files = [
     'src/App.css',
     'src/styles/theme.css',
+    'src/components/panels/ViewportToolbar.module.css',
+    'src/components/steps/StepFilmstrip.module.css',
+    'src/components/ui/ModalFrame.module.css',
+    'src/components/ui/ToolRail.module.css',
     'src/components/ui/ToolRailLayout.module.css',
+    'src/components/ui/tools/ToolPickerSheet.module.css',
   ];
 
   it.each(files)('%s uses the query verbatim', (file) => {
@@ -145,6 +150,12 @@ describe('the stylesheet copies of the query', () => {
       const copies = css.split(`@media ${PHONE_MEDIA_QUERY} {`).length - 1;
       expect(copies).toBe(1);
     }
+    const root = resolve(process.cwd(), 'src');
+    const restated = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.css'))
+      .filter((file) => readFileSync(resolve(root, file), 'utf8').includes(PHONE_MEDIA_QUERY))
+      .map((file) => `src/${file}`);
+    expect(restated.sort()).toEqual([...files].sort());
   });
 });
 

@@ -124,7 +124,10 @@ function createWindowSurface(): CpToolContractSurface {
       document.body.append(host);
       root = createRoot(host);
       leave = [
-        registerCpEditorMount(() => window),
+        registerCpEditorMount(
+          () => window,
+          () => () => {}
+        ),
         installHeldModifierTracker(),
         installAppKeyboardListener({
           getActiveEditingContext: () => 'diagram',

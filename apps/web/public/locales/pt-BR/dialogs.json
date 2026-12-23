@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Descartar",
     "message": "Seu projeto atual tem alterações não salvas. Fechar o Ori Studio e descartá-las?",
+    "startScreen": "Seu projeto atual tem alterações não salvas. Voltar à tela inicial e descartá-las?",
     "title": "Descartar alterações não salvas?"
   },
   "common": {

@@ -101,10 +101,13 @@ export interface CpEditorOpening {
 }
 
 type MakeEditor = (start: CpEditorStart) => PrivateCpEditor;
+/** Have the browser's Back leave the window (`onBack`), until the answer is called. */
+type EnterHistory = (onBack: () => void) => () => void;
 
 const useOpening = create<{ opening: CpEditorOpening | null }>()(() => ({ opening: null }));
 let settle: ((outcome: CpEditorOutcome) => void) | null = null;
-let makeEditor: MakeEditor | null = null;
+let mounted: { readonly makeEditor: MakeEditor; readonly enterHistory: EnterHistory } | null = null;
+let leaveHistory: (() => void) | null = null;
 let lastId = 0;
 
 function sayUnavailable(): 'unavailable' {
@@ -134,7 +137,7 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
     );
     return Promise.resolve('unavailable');
   }
-  if (!makeEditor) return Promise.resolve(sayUnavailable());
+  if (!mounted) return Promise.resolve(sayUnavailable());
 
   // What was meant for another canvas is not this one's to answer.
   takeCpRegionFocus();
@@ -147,7 +150,7 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
     openedOn = pattern;
     return pattern?.document ?? null;
   };
-  const editor = makeEditor(
+  const editor = mounted.makeEditor(
     'find' in start ? () => start.find().then(openOn) : openOn('document' in start ? start : null)
   );
   const outcome = new Promise<CpEditorOutcome>((resolve) => {
@@ -158,6 +161,7 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
   useOpening.setState({
     opening: { id, request, editor, committing, importing, openedOn: () => openedOn },
   });
+  leaveHistory = mounted.enterHistory(() => void closeCpEditor(id, 'cancelled'));
   trackPatternEditorOpened({ surface: request.surface, start: start.kind });
   editor.subscribe(() => {
     if (editor.getState().engine !== 'unavailable') return;
@@ -202,15 +206,22 @@ export function closeCpEditor(id: number, how: CpEditorEnding): boolean {
   void opening.editor.close();
   settle?.(how === 'crashed' ? 'cancelled' : how);
   settle = null;
+  // Last: there is no pattern left for the way back to ask about.
+  leaveHistory?.();
+  leaveHistory = null;
   return true;
 }
 
 /** The window is there to show an opening. Answers with its leaving, which cancels one. */
-export function registerCpEditorMount(make: MakeEditor): () => void {
-  makeEditor = make;
+export function registerCpEditorMount(
+  makeEditor: MakeEditor,
+  enterHistory: EnterHistory
+): () => void {
+  const mount = { makeEditor, enterHistory };
+  mounted = mount;
   return () => {
-    if (makeEditor !== make) return;
-    makeEditor = null;
+    if (mounted !== mount) return;
+    mounted = null;
     const { opening } = useOpening.getState();
     if (opening) closeCpEditor(opening.id, 'cancelled');
   };

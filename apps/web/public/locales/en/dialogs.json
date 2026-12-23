@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Discard",
     "message": "Your current project has unsaved changes. Close Ori Studio and discard them?",
+    "startScreen": "Your current project has unsaved changes. Return to the start screen and discard them?",
     "title": "Discard unsaved changes?"
   },
   "common": {

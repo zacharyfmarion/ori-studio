@@ -115,6 +115,8 @@ export interface CpDiagnosticHudProps {
   headlineId?: string;
   /** The headline, for a screen that puts focus there. */
   headlineRef?: Ref<HTMLButtonElement>;
+  /** On touch, under the row of pills the screen has over its canvas (`CanvasPillLane`). */
+  belowPills?: boolean;
 }
 
 export function CpDiagnosticHud({
@@ -122,6 +124,7 @@ export function CpDiagnosticHud({
   onExpandedChange,
   headlineId,
   headlineRef,
+  belowPills = false,
 }: CpDiagnosticHudProps = {}) {
   const { t } = useTranslation();
   const { entries, status, hiddenCount, activeId, selectDiagnostic } = useCpDiagnosticList();
@@ -210,6 +213,7 @@ export function CpDiagnosticHud({
       data-diagnostic-hud=""
       data-tone={shown.tone}
       data-expanded={expanded || undefined}
+      data-below-pills={belowPills || undefined}
       // Nothing at all while the HUD clears the status readout, which is every
       // desktop width — the stylesheet's own inset stays in charge there. See
       // `hudPlacement.ts`. A property and not `top`, as the height is worked out

@@ -210,3 +210,15 @@
     margin-left: 0;
   }
 }
+
+/* An editor needs a phone's whole screen on its side too. PHONE_MEDIA_QUERY (platform/phoneLayoutQuery.ts). */
+@media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px) {
+  .backdrop[data-size='viewport'] {
+    --gutter: 0px;
+  }
+
+  .surface[data-size='viewport'] {
+    border: 0;
+    border-radius: 0;
+  }
+}
