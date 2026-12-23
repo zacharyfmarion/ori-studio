@@ -24,6 +24,7 @@ import type { PickProgress, ToolNotice } from './pickProgress';
 import type { CircleDrawingMode } from './circleDrawing';
 import type { DiagramLineMode } from './lineMode';
 import type { DiagramStarFill } from './starFill';
+import type { DiagramFoldArrowShape } from './foldArrowShape';
 import type { DiagramPushShape } from './pushShape';
 
 /**
@@ -179,6 +180,13 @@ export function pushShapeHelp(t: TFunction, shape: DiagramPushShape): string {
         'panels:diagram.annotate.pushFishtailHelp',
         'Drawn at a fixed size, pointing at where the drag ends.'
       );
+}
+
+/** A valley, mountain or fold-and-unfold arrow's shape's name, for its Layers row. */
+export function foldArrowShapeLabel(t: TFunction, shape: DiagramFoldArrowShape): string {
+  return shape === 'hook'
+    ? t('panels:diagram.annotations.foldArrowHook', 'Hook')
+    : t('panels:diagram.annotations.foldArrowArc', 'Arc');
 }
 
 /** A star fill's name, for the tool hint’s control and the Layers row. */

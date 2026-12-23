@@ -88,8 +88,8 @@ export function textToggleName(on: boolean | undefined): DiagramTextToggle {
   return on ? 'on' : 'off';
 }
 
-/** An x-ray's depth as the analytics events bucket it (Revision 3): one, two, or three and more — never the count past that. */
-export function xrayDepthBucket(depth: number): DiagramXRayDepthBucket {
+/** An x-ray's depth, or how many flaps a mark goes under, as the analytics events bucket it: one, two, or three and more — never the count past that. */
+export function depthBucket(depth: number): DiagramXRayDepthBucket {
   return depth <= 1 ? '1' : depth === 2 ? '2' : '3+';
 }
 

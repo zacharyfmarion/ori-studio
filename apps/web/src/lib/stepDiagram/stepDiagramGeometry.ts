@@ -46,6 +46,7 @@ import {
   type DiagramPens,
   type DiagramWhiteArrowWidth,
 } from './diagramInk';
+import { hookCubic, unfoldReturnCubic, type HookLook, type HookSide } from './hookedArrowGeometry';
 import { markRingWidth } from './labelLayout';
 
 export interface DiagramSheet {
@@ -653,8 +654,12 @@ export interface FoldUnfoldArrow {
  * chosen. Whichever side upstream bulged to, the return goes with it, and the
  * offset goes further that way still: the loop then opens where the head is and
  * closes at the far end, which is the shape a diagram draws.
+ *
+ * `tight`, a return drawn beside its arrow (`tightReturn`): from the same turn
+ * to the same end, turning only as far as the arrow does
+ * ({@link tightReturnHalfAngle}).
  */
-export function returnStroke(out: DiagramArc, offset: number): DiagramArc | null {
+export function returnStroke(out: DiagramArc, offset: number, tight = false): DiagramArc | null {
   const a = pointOnArc(out, out.from);
   const b = pointOnArc(out, out.to);
   const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -669,13 +674,25 @@ export function returnStroke(out: DiagramArc, offset: number): DiagramArc | null
     a[1] + normal[1] * bulge * offset,
   ];
 
-  const centres = curvatureCentres(b, end, RETURN_HALF_ANGLE);
+  const centres = curvatureCentres(b, end, tight ? tightReturnHalfAngle(out) : RETURN_HALF_ANGLE);
   if (!centres) return null;
   const endMid: [number, number] = [(b[0] + end[0]) / 2, (b[1] + end[1]) / 2];
   const side = (c: readonly [number, number]) =>
     (c[0] - endMid[0]) * (out.center[0] - endMid[0]) +
     (c[1] - endMid[1]) * (out.center[1] - endMid[1]);
   return arcThrough(b, end, side(centres[0]) > side(centres[1]) ? centres[0] : centres[1]);
+}
+
+/**
+ * How far a return drawn beside its arrow turns each side of its chord: as far
+ * as the arrow's own arc does, never more than {@link RETURN_HALF_ANGLE}. So it
+ * bows as its arrow bows, as published diagrams draw a plain return (their
+ * returns' bow within 0.01 of their arrows' at the median), and runs beside it
+ * the whole way, nearer than the usual return. Any less and, ending to the
+ * side of the tail, it would cross its arrow.
+ */
+function tightReturnHalfAngle(out: DiagramArc): number {
+  return Math.min(RETURN_HALF_ANGLE, arcExtent(out) / 2);
 }
 
 /**
@@ -687,10 +704,15 @@ export function returnStroke(out: DiagramArc, offset: number): DiagramArc | null
  * one read off the wire cannot end up with different symbols. `offset` is how
  * far to the side the return ends, in the arc's own units —
  * {@link foldReturnOffset}, which the *drawing* decides, because a card sizes
- * it by the paper and a camera view sizes it by the pen.
+ * it by the paper and a camera view sizes it by the pen. `tight`, its return
+ * drawn beside it ({@link returnStroke}).
  */
-export function foldAndUnfoldFromArc(out: DiagramArc, offset: number): FoldUnfoldArrow | null {
-  const back = returnStroke(out, offset);
+export function foldAndUnfoldFromArc(
+  out: DiagramArc,
+  offset: number,
+  tight = false
+): FoldUnfoldArrow | null {
+  const back = returnStroke(out, offset, tight);
   return back ? { out, back } : null;
 }
 
@@ -1011,6 +1033,18 @@ export function arrowheadReach(length: number): number {
 }
 
 /**
+ * Whether a head under the paper can be drawn in dots: one at the pen's full
+ * size, as a head that keeps its size (`constantHead`) always is. A short
+ * arrow's is capped smaller ({@link arrowheadSize}), where a few dots a side no
+ * longer read as a head, so it stays solid.
+ */
+export function headReadsInDots(head: Arrowhead, project: DiagramProjector): boolean {
+  const reach = Math.hypot(head.tip.x - head.notch.x, head.tip.y - head.notch.y);
+  // Within rounding: the head was laid along a direction.
+  return reach >= arrowheadReach(project.marks.arrowheadLength * project.ink) * (1 - 1e-9);
+}
+
+/**
  * An arrowhead `length` long, tip to barbs, with its notch at `notch` and its
  * axis along `direction`.
  */
@@ -1102,15 +1136,19 @@ export function oneWayArrow(
  * the head alone set on where it would start, as a one-way arrow's is
  * ({@link oneWayArrow}). With `fromTail`, its shaft starts at its tail, or
  * where it leaves the ring its tail is in, rather than a rim in
- * ({@link foldArrowStart}).
+ * ({@link foldArrowStart}). With `tight`, its return is drawn beside it
+ * ({@link returnStroke}, `tightReturn`). `wholeBack` is the return as derived,
+ * before it is trimmed for its head: what its stretches behind a flap are
+ * measured along when they are left out (`tuckedArrowGeometry`).
  */
 export function foldArrowDrawn(
   arc: DiagramArc,
   project: DiagramProjector,
   marks: readonly DiagramRing[],
   constant = false,
-  fromTail = false
-): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead } | null {
+  fromTail = false,
+  tight = false
+): { out: DiagramArc; back: DiagramArc | null; head: Arrowhead; wholeBack: DiagramArc } | null {
   // Sized by the pen, not by the paper — see `arrowheadSize`. The trim is
   // done on radii in the same projected units, and the angles it returns
   // then apply to the sheet-unit arcs unchanged.
@@ -1121,7 +1159,11 @@ export function foldArrowDrawn(
   const out = foldArrowLanding(arc, marks, rim, project);
   // The return, derived here rather than carried: how far to the side it
   // ends is the drawing's business — see the primitive's own note.
-  const arrow = foldAndUnfoldFromArc(out, foldReturnOffset(arc, project, constant) / project.scale);
+  const arrow = foldAndUnfoldFromArc(
+    out,
+    foldReturnOffset(arc, project, constant) / project.scale,
+    tight
+  );
   if (!arrow) return null;
   const trimmed = foldArrowTrim(
     {
@@ -1143,10 +1185,11 @@ export function foldArrowDrawn(
       out: outDrawn,
       back: null,
       head: arcArrowhead({ ...arrow.back, to: arrow.back.from }, project, head),
+      wholeBack: arrow.back,
     };
   }
   const back = { ...arrow.back, to: trimmed.back.to };
-  return { out: outDrawn, back, head: arcArrowhead(back, project, head) };
+  return { out: outDrawn, back, head: arcArrowhead(back, project, head), wholeBack: arrow.back };
 }
 
 /**
@@ -1211,6 +1254,13 @@ export function halfArrowheadCorners(
   return [head.tip, barb, head.notch];
 }
 
+/** A fold arrow's head's corners in order round it: a mountain fold's half head, its barb away from `mountain`, or a filled one. */
+export function arrowheadCorners(head: Arrowhead, mountain: SvgPoint | null): SvgPoint[] {
+  return mountain
+    ? halfArrowheadCorners(head, mountain)
+    : [head.tip, head.barbs[0], head.notch, head.barbs[1]];
+}
+
 /** How much wider a mountain fold's one barb stands than a filled head's. */
 const HALF_ARROWHEAD_SPREAD = 1.8;
 
@@ -1238,6 +1288,105 @@ export type DiagramCubic = readonly [SheetPoint, SheetPoint, SheetPoint, SheetPo
 
 /** Which fold a path arrow says: a valley's or a mountain's head, or out and back with the return's. */
 export type PathArrowFold = 'valley' | 'mountain' | 'fold-unfold';
+
+/**
+ * A hooked fold arrow's hook (`hookedArrowGeometry.ts`), which a path arrow
+ * is drawn along in place of its own path: its tail and tip in the
+ * primitives' space, the side it loops to — +1 to the left of its travel
+ * there, counterclockwise with y up, which is the left as the page shows it
+ * under a projector that is not mirrored — and its look, a valley fold's loop
+ * at its tail, a fold-and-unfold arrow's over the tip it starts on, or a
+ * mountain fold's U round the paper's edge or loop over a tip; for a U
+ * standing on a tip, the tip and the ink of the smallest print (`HookStand`).
+ */
+export interface PathArrowHook {
+  from: SheetPoint;
+  to: SheetPoint;
+  side: HookSide;
+  look: HookLook;
+  stand?: { at: SheetPoint; deepestInk: number };
+}
+
+/**
+ * The path a path arrow is drawn along by `project`: its own, or a hooked
+ * one's worked out from its ends at the projector's ink, so its loop is the
+ * same print size wherever the arrow is drawn, as its head is. Worked out in
+ * the primitives' space at that ink: a projector is a similarity, so the hook
+ * it projects is the hook drawn at its ink, mirrored with the picture as an
+ * arc is. Its own path when the hook's ends meet.
+ */
+export function pathArrowPath(
+  primitive: { path: readonly DiagramCubic[]; hook?: PathArrowHook },
+  project: DiagramProjector
+): readonly DiagramCubic[] {
+  const { hook } = primitive;
+  if (!hook) return primitive.path;
+  const at = ([x, y]: SheetPoint): SvgPoint => ({ x, y });
+  // The curves read a side with y down, where the left of travel is the right with y up.
+  const cubic = hookCubic(
+    at(hook.from),
+    at(hook.to),
+    hook.side === 1 ? -1 : 1,
+    hook.look,
+    project.ink / project.scale,
+    hook.stand && { at: at(hook.stand.at), deepestInk: hook.stand.deepestInk }
+  );
+  if (!cubic) return primitive.path;
+  const point = ({ x, y }: SvgPoint): SheetPoint => [x, y];
+  const [a, b, c, d] = cubic;
+  return [[point(a), point(b), point(c), point(d)]];
+}
+
+/**
+ * A path arrow's return as `project` draws it: its own where it was shaped by
+ * hand; for a hooked fold-and-unfold arrow, its own curve from the turn back
+ * up beside the hook, at the projector's ink, as its hook is
+ * (`unfoldReturnCubic`) — beside its loop where it is drawn so
+ * (`tightReturn`); none otherwise, where it is derived from the path.
+ */
+export function pathArrowBack(
+  primitive: {
+    path: readonly DiagramCubic[];
+    hook?: PathArrowHook;
+    fold: PathArrowFold;
+    back?: readonly DiagramCubic[];
+    tightReturn?: true;
+  },
+  project: DiagramProjector
+): readonly DiagramCubic[] | undefined {
+  const { hook } = primitive;
+  if (primitive.back || !hook || primitive.fold !== 'fold-unfold') return primitive.back;
+  const at = ([x, y]: SheetPoint): SvgPoint => ({ x, y });
+  // The curves read a side with y down, where the left of travel is the right with y up.
+  const side: HookSide = hook.side === 1 ? -1 : 1;
+  const back = unfoldReturnCubic(
+    at(hook.from),
+    at(hook.to),
+    side,
+    project.ink / project.scale,
+    primitive.tightReturn === true
+  );
+  if (!back) return undefined;
+  const point = ({ x, y }: SvgPoint): SheetPoint => [x, y];
+  return [[point(back[0]), point(back[1]), point(back[2]), point(back[3])]];
+}
+
+/**
+ * Whether a path arrow's line starts at its tail, or where it leaves the ring
+ * its tail is in, rather than a rim in (`fromTail`, {@link pathArrowGeometry}):
+ * a fold-and-unfold arrow laid with the choice, and a hooked one, saved with
+ * it or not, whose loop starts on its corner.
+ */
+export function pathArrowFromTail(primitive: {
+  hook?: PathArrowHook;
+  fold: PathArrowFold;
+  fromTail?: true;
+}): boolean {
+  return (
+    primitive.fromTail === true ||
+    (primitive.hook !== undefined && primitive.fold === 'fold-unfold')
+  );
+}
 
 /**
  * A path through a projector. A Bézier's image under an affine map is the
@@ -1299,8 +1448,20 @@ export function pathArrowSizes(
 export interface PathArrowGeometry {
   /** The outgoing stroke, or null for an arrow too short to have one: its head alone is drawn. */
   shaft: PathCubic[] | null;
+  /**
+   * Where the outgoing stroke starts, as a distance along the path from its
+   * tail: at the tail on a valley or a mountain arrow; on a fold-and-unfold
+   * arrow, where an arc arrow's starts ({@link pathArrowGeometry}).
+   */
+  start: number;
   /** A fold-and-unfold arrow's return, from the tip back to beside the tail, stopped at its head's notch. */
   back: Vec2[] | null;
+  /**
+   * The same return as derived, before it is stopped for its head: what its
+   * stretches behind a flap are measured along when they are left out
+   * (`tuckedArrowGeometry`). Null on an arrow with no return.
+   */
+  wholeBack: Vec2[] | null;
   head: Arrowhead;
   /**
    * A point far inside the curve where the head is: the centre a mountain
@@ -1379,18 +1540,34 @@ export function pathArrowGeometry(
       const chord = dist(start, landed);
       if (chord > 1e-9) {
         const head = headOnChord(toSvg(start), toSvg(landed), chord, sizes.head);
-        return { shaft: null, back: null, head, inside: insideOf(measure, 0, sizes.head, head) };
+        return {
+          shaft: null,
+          start: 0,
+          back: null,
+          wholeBack: null,
+          head,
+          inside: insideOf(measure, 0, sizes.head, head),
+        };
       }
     }
     if (end <= reach) {
       const head = headAt(pathPointAt(measure, 0), pathTangentAt(measure, 0));
-      return { shaft: null, back: null, head, inside: insideOf(measure, 0, sizes.head, head) };
+      return {
+        shaft: null,
+        start: 0,
+        back: null,
+        wholeBack: null,
+        head,
+        inside: insideOf(measure, 0, sizes.head, head),
+      };
     }
     const stop = end - reach;
     const head = headAt(pathPointAt(measure, stop), pathTangentAt(measure, stop));
     return {
       shaft: trimPath(measure, 0, stop),
+      start: 0,
       back: null,
+      wholeBack: null,
       head,
       inside: insideOf(measure, stop, sizes.head, head),
     };
@@ -1400,18 +1577,19 @@ export function pathArrowGeometry(
   const returning = back
     ? shapedReturn(back, length - end, tolerance)
     : pathReturn(landed, sizes.offset, tolerance);
-  // Where an arc arrow's starts (`foldArrowStart`).
+  // Where an arc arrow's starts (`foldArrowStart`). A hooked fold-and-unfold arrow always starts so
+  // (`pathArrowFromTail`): its loop from its corner, its return ending clear.
   const start = fromTail
     ? (ringExit((along) => pathPointAt(measure, along), marks, sizes.rim, 1, end) ?? 0)
     : sizes.rim;
   const shaft = start < end ? trimPath(measure, start, end) : null;
   if (!returning) {
     const head = headAt(pathPointAt(measure, end), pathTangentAt(measure, end));
-    return { shaft, back: null, head, inside: head.notch };
+    return { shaft, start, back: null, wholeBack: null, head, inside: head.notch };
   }
   const stopped = polylineStoppedShort(returning, reach);
   const head = headAt(stopped.end, stopped.direction);
-  return { shaft, back: stopped.points, head, inside: head.notch };
+  return { shaft, start, back: stopped.points, wholeBack: returning, head, inside: head.notch };
 }
 
 /**
@@ -1433,7 +1611,7 @@ function shapedReturn(back: readonly PathCubic[], cut: number, tolerance: number
  * runs straight there, the side away from the one the whole path bulges to.
  * Near an inflection the two can disagree, and the turn near the head wins.
  */
-function insideOf(
+export function insideOf(
   measure: PathMeasure,
   distance: number,
   head: number,

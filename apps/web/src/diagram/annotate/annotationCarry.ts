@@ -274,7 +274,7 @@ function quarterTurnsOf(
 }
 
 /** How the step's picture moved between `before` and `after`, when the app moved it; else null. */
-function pictureMove(
+export function pictureMove(
   before: DiagramStep,
   after: DiagramStep,
   assets: Readonly<Record<string, DiagramAsset>>

@@ -79,7 +79,7 @@ Not in this change:
 - `apps/web/src/components/diagram/DiagramInspectorHeader.tsx` (new), `DiagramPlacedMark.tsx` (new).
 - `apps/web/src/components/diagram/DiagramPageLayers.tsx`, `DiagramStepPlacement.tsx`,
   `apps/web/src/diagram/pages/usePageLayers.ts`.
-- `apps/web/src/components/diagram/DiagramLayers.tsx`, `DiagramBehindControls.tsx`,
+- `apps/web/src/components/diagram/DiagramLayers.tsx`, `DiagramDepthControls.tsx`,
   `apps/web/src/diagram/annotate/layerNames.ts` (new).
 - `apps/web/src/components/ui/fieldRows/FieldRow.tsx` (`resetSide`, `resetLabel`),
   `apps/web/src/components/ui/NumberField.tsx` (`prefix`, scrubbing).

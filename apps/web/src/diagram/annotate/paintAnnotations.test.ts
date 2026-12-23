@@ -17,6 +17,7 @@ import {
   halfArrowheadCorners,
   oneWayArrowDrawn,
   pathArrowDrawn,
+  pathArrowPath,
   polylineMitres,
   pushArrowDrawn,
   rotateGlyphDrawn,
@@ -26,8 +27,10 @@ import {
   TURN_OVER_PATH,
   type Arrowhead,
   type DiagramArc,
+  type DiagramCubic,
   type SvgPoint,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
+import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from '../../lib/stepDiagram/hookedArrowGeometry';
 import { cubicPoint } from '../../lib/cubicBezier';
 import { ARROW_BEND, CALLOUT_TEXT_SIZE, calloutShape } from './annotationModel';
 import { arcToPath } from './annotationPath';
@@ -277,6 +280,155 @@ describe('a shaped arrow', () => {
     expect(
       annotationDrawing([point], FRAME, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE).primitives
     ).toEqual([]);
+  });
+});
+
+describe('a hooked fold arrow', () => {
+  const SQUARE_FRAME = { width: 1, height: 1 };
+  const hooked = (
+    kind: 'valley-arrow' | 'mountain-arrow',
+    from: [number, number],
+    to: [number, number]
+  ) => a(kind, kind, { from, to, bend: 0.1, hook: true });
+  const valley = hooked('valley-arrow', [0.2, 0.5], [0.6, 0.5]);
+  const mountain = hooked('mountain-arrow', [0.2, 0.5], [0.6, 0.5]);
+  /** The arrow compiled for a frame `framePx` across: its path arrow, and the curves drawn along, in px. */
+  const drawnAt = (arrow: KnownDiagramAnnotation, framePx: number) => {
+    const drawing = annotationDrawing([arrow], SQUARE_FRAME, framePx, DEFAULT_DIAGRAM_STYLE);
+    const primitive = drawing.primitives[0]!;
+    if (primitive.kind !== 'path-arrow') throw new Error(`a path arrow, not ${primitive.kind}`);
+    const { project } = drawing.context;
+    const inPx = (path: readonly DiagramCubic[]) =>
+      path.map((cubic) => cubic.map((point) => project(point)));
+    return {
+      primitive,
+      project,
+      // The curve it is drawn along at this frame's ink, and the canvas's that stands in for it.
+      curve: inPx(pathArrowPath(primitive, project)),
+      standIn: inPx(primitive.path),
+    };
+  };
+  /** Points along cubics of points in px. */
+  const sample = (cubics: readonly (readonly SvgPoint[])[]) =>
+    cubics.flatMap((cubic) =>
+      Array.from({ length: 801 }, (_, step) => {
+        const [p0, p1, p2, p3] = cubic.map(({ x, y }) => [x, y] as const);
+        const [x, y] = cubicPoint([p0!, p1!, p2!, p3!], step / 800);
+        return { x, y };
+      })
+    );
+  /** The first shaft drawn in `markup`: its cubics, in px. */
+  const shaftOf = (markup: string) => {
+    const numbers = /<path d="M ([^"]+)"/
+      .exec(markup)![1]!
+      .replace(/C/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .map(Number);
+    const points: SvgPoint[] = [];
+    for (let i = 0; i + 1 < numbers.length; i += 2)
+      points.push({ x: numbers[i]!, y: numbers[i + 1]! });
+    const cubics: SvgPoint[][] = [];
+    for (let i = 0; i + 3 < points.length; i += 3) cubics.push(points.slice(i, i + 4));
+    return cubics;
+  };
+  const leftmost = (points: readonly SvgPoint[]) => Math.min(...points.map(({ x }) => x));
+  const topmost = (points: readonly SvgPoint[]) => Math.min(...points.map(({ y }) => y));
+  const box = (framePx: number) => ({ x: 0, y: 0, width: framePx, height: framePx });
+
+  it('is a path arrow along its hook: a valley fold’s loop with its filled head, a mountain fold’s U with its half head', () => {
+    for (const arrow of [valley, mountain]) {
+      const { primitive, curve, standIn } = drawnAt(arrow, CARD_FRAME_PX);
+      const isValley = arrow.kind === 'valley-arrow';
+      expect(primitive).toMatchObject({
+        fold: isValley ? 'valley' : 'mountain',
+        // y up, as References' unit frame is.
+        hook: { from: [0.2, -0.5], to: [0.6, -0.5], side: 1, look: isValley ? 'loop' : 'edge' },
+      });
+      expect(curve).toHaveLength(1);
+      // On the canvas, at its own ink, the path standing in for a reader that does not work it out is the hook.
+      curve.forEach((cubic, index) =>
+        cubic.forEach((point, corner) => {
+          expect(point.x).toBeCloseTo(standIn[index]![corner]!.x, 9);
+          expect(point.y).toBeCloseTo(standIn[index]![corner]!.y, 9);
+        })
+      );
+      const { markup } = paintAnnotations(
+        [arrow],
+        box(CARD_FRAME_PX),
+        CARD_FRAME_PX,
+        DEFAULT_DIAGRAM_STYLE
+      )!;
+      expect(markup).toMatch(isValley ? /fill="#231f20"/ : /stroke-linejoin="miter"/);
+    }
+    // Behind its tail, and to the left of its travel as the page shows it: up, for an arrow going right.
+    const loop = sample(drawnAt(valley, CARD_FRAME_PX).curve);
+    expect(leftmost(loop)).toBeLessThan(0.2 * CARD_FRAME_PX - 5);
+    expect(topmost(loop)).toBeLessThan(0.5 * CARD_FRAME_PX - 10);
+  });
+
+  it('is painted along its hook at the drawing’s ink, not the canvas’s hook scaled with the picture', () => {
+    const framePx = 3 * CARD_FRAME_PX;
+    const { curve, standIn } = drawnAt(valley, framePx);
+    const { markup } = paintAnnotations([valley], box(framePx), framePx, DEFAULT_DIAGRAM_STYLE)!;
+    // The painted loop reaches as far behind its tail as the hook worked out at the drawing's ink…
+    expect(leftmost(sample(shaftOf(markup)))).toBeCloseTo(leftmost(sample(curve)), 1);
+    // …which the canvas's, scaled up three times with the picture, would overshoot.
+    expect(leftmost(sample(standIn))).toBeLessThan(leftmost(sample(curve)) - 5);
+  });
+
+  it('keeps its hook the same size in the drawing’s inks at any frame size', () => {
+    // The same mountain arrow on two frames: its U as many inks out to its side on either.
+    for (const framePx of [CARD_FRAME_PX, 2 * CARD_FRAME_PX]) {
+      const { project, curve } = drawnAt(mountain, framePx);
+      const tail = project([0.2, -0.5]);
+      expect((tail.y - topmost(sample(curve))) / project.ink).toBeCloseTo(
+        EDGE_HOOK_REACH_MM / HOOK_INK_MM,
+        3
+      );
+    }
+    // A valley arrow as many inks long on two frames draws the same loop.
+    const small = drawnAt(valley, CARD_FRAME_PX);
+    const large = drawnAt(hooked('valley-arrow', [0.1, 0.25], [0.3, 0.25]), 2 * CARD_FRAME_PX);
+    const [smallTail, largeTail] = [small.curve[0]![0]!, large.curve[0]![0]!];
+    small.curve.forEach((cubic, index) =>
+      cubic.forEach((point, corner) => {
+        const other = large.curve[index]![corner]!;
+        expect((other.x - largeTail.x) / large.project.ink).toBeCloseTo(
+          (point.x - smallTail.x) / small.project.ink,
+          9
+        );
+        expect((other.y - largeTail.y) / large.project.ink).toBeCloseTo(
+          (point.y - smallTail.y) / small.project.ink,
+          9
+        );
+      })
+    );
+  });
+
+  it('reaches round its loop behind its tail, and its U out past its side', () => {
+    // Its tail on the frame's left edge: the loop behind it reaches past the frame.
+    const atEdge = hooked('valley-arrow', [0, 0.5], [0.4, 0.5]);
+    const { curve, project } = drawnAt(atEdge, CARD_FRAME_PX);
+    const pen = project.pens.arrow.width * project.ink;
+    const loop = paintAnnotations(
+      [atEdge],
+      box(CARD_FRAME_PX),
+      CARD_FRAME_PX,
+      DEFAULT_DIAGRAM_STYLE
+    )!;
+    expect(loop.bounds.x).toBeLessThan(-5);
+    expect(loop.bounds.x).toBeCloseTo(leftmost(sample(curve)) - pen / 2, 1);
+    // Along the frame's top edge: the U reaches up past the frame, its print size out.
+    const overTop = hooked('mountain-arrow', [0.2, 0.02], [0.6, 0.02]);
+    const reach = (EDGE_HOOK_REACH_MM / HOOK_INK_MM) * project.ink;
+    const edge = paintAnnotations(
+      [overTop],
+      box(CARD_FRAME_PX),
+      CARD_FRAME_PX,
+      DEFAULT_DIAGRAM_STYLE
+    )!;
+    expect(edge.bounds.y).toBeCloseTo(0.02 * CARD_FRAME_PX - reach - pen / 2, 6);
   });
 });
 
