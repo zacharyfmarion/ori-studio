@@ -1,6 +1,11 @@
 /** Landing the pattern: whether it may be, and one press of the commit button from start to end. */
 import { createStore } from 'zustand/vanilla';
-import { evaluateCpCheckGate } from '../cp-workspace/diagnostics/checkGate';
+import {
+  evaluateCpCheckGate,
+  withoutKnownFindings,
+  type CpCheckAnswer,
+  type CpGateState,
+} from '../cp-workspace/diagnostics/checkGate';
 import { isCpEngineLost } from '../engines/cpLongSession';
 import i18n from '../i18n';
 import { reportError } from '../monitoring';
@@ -11,15 +16,20 @@ import type { CpExamination, PrivateCpEditor } from './privateCpEditor';
 export type CpCommitBlock =
   { readonly by: 'condition'; readonly reason: string } | { readonly by: 'checks' };
 
+/** What the check's findings do to the button. */
+export function cpCheckVerdict(check: CpCheckAnswer, gate: CpEditorGate): CpGateState {
+  const counted = withoutKnownFindings(check, gate.known?.() ?? []);
+  return evaluateCpCheckGate(counted, check.revision, gate.checks);
+}
+
 /** The condition comes first: with no sheet there is nothing the findings are about. */
 export function cpCommitBlock(
-  { check, sheets }: CpExamination,
+  { check, drawing }: CpExamination,
   gate: CpEditorGate
 ): CpCommitBlock | null {
-  const reason = sheets && gate.condition?.(sheets);
+  const reason = drawing && gate.condition?.(drawing);
   if (reason) return { by: 'condition', reason };
-  const verdict = evaluateCpCheckGate(check, check.revision, gate.checks);
-  return verdict === 'blocked' ? { by: 'checks' } : null;
+  return cpCheckVerdict(check, gate) === 'blocked' ? { by: 'checks' } : null;
 }
 
 /** Why the last press landed nothing. True of the pattern at `revision` only. */
@@ -106,7 +116,7 @@ export function createCpEditorCommit(
       // An engine that died meanwhile took a change asked for before the press with it.
       if (signal.aborted || !isRunning() || !examined) return STOPPED;
       const { draft } = hold;
-      const block = cpCommitBlock({ check: examined.check, sheets: draft.sheets }, request.gate);
+      const block = cpCommitBlock({ check: examined.check, drawing: draft }, request.gate);
       if (block) return { status: 'blocked', block };
       const ending = await Promise.race([request.commit(draft, signal, instead), given]);
       // The opener takes a dead engine for a failure of its own: that has its notice.

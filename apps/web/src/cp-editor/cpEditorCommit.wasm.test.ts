@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CpGatePolicy } from '../cp-workspace/diagnostics/checkGate';
+import { FOLDS_FLAT_POLICY } from '../cp-workspace/diagnostics/checkGate';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import { DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS } from '../lib/creasePatternViewport';
 import { reportError } from '../monitoring';
@@ -49,21 +49,10 @@ const without = (document: OristudioCpDocumentSnapshot, color: string) => ({
 });
 const NO_SHEET = without(STRAY, 'Black0');
 
-const BLOCK: CpGatePolicy = {
-  numberOfFolds: 'block',
-  maekawa: 'block',
-  kawasaki: 'block',
-  bigLittleBig: 'block',
-  vertexClosure: 'block',
-  interiorBorder: 'warn',
-  checkFailed: 'warn',
-  undecided: 'ignore',
-  unexamined: 'ignore',
-};
 const GATE: CpEditorGate = {
-  checks: BLOCK,
+  checks: FOLDS_FLAT_POLICY,
   blockedReason: 'Fix the errors',
-  condition: ({ sheetCount }) => (sheetCount === 1 ? null : `${sheetCount} sheets`),
+  condition: ({ sheets: { sheetCount } }) => (sheetCount === 1 ? null : `${sheetCount} sheets`),
 };
 
 const examinedNow = ({ examined, revision }: PrivateCpEditorState) =>
@@ -73,7 +62,8 @@ const opened: { editor: PrivateCpEditor; committing: CpEditorCommitting }[] = []
 /** An editor on a pattern, not checked yet, and a commit that answers with `answer`. */
 async function open(
   document: OristudioCpDocumentSnapshot,
-  answer: CpEditorRequest['commit'] = async () => ({ status: 'committed' })
+  answer: CpEditorRequest['commit'] = async () => ({ status: 'committed' }),
+  gate = GATE
 ) {
   const editor = createPrivateCpEditor(document, {
     viewOptions: () => DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
@@ -81,7 +71,7 @@ async function open(
   });
   const commit = vi.fn(answer);
   const land = vi.fn();
-  const committing = createCpEditorCommit(editor, { gate: GATE, commit }, land);
+  const committing = createCpEditorCommit(editor, { gate, commit }, land);
   opened.push({ editor, committing });
   await settled(editor, (state) => !state.opening);
   return { editor, committing, commit, land };
@@ -142,6 +132,14 @@ describe.skipIf(!wasmAvailable)('what keeps a pattern from being landed', () => 
     expect(cpCommitBlock(await examined(STRAY), GATE)).toEqual({ by: 'checks' });
   });
 
+  it('is nothing the pattern it goes on from had already', async () => {
+    const stray = await examined(STRAY);
+    const found = stray.check.result!.diagnostic_entries!;
+    expect(cpCommitBlock(stray, { ...GATE, known: () => found })).toBeNull();
+    const another = await examined(square(['Red1', -200, -200, 0, 0], ['Red1', 200, 200, 50, 50]));
+    expect(cpCommitBlock(another, { ...GATE, known: () => found })).toEqual({ by: 'checks' });
+  });
+
   it("is the opener's condition before that", async () => {
     const block = cpCommitBlock(await examined(NO_SHEET), GATE);
     expect(block).toEqual({ by: 'condition', reason: '0 sheets' });
@@ -149,8 +147,8 @@ describe.skipIf(!wasmAvailable)('what keeps a pattern from being landed', () => 
 
   it('is not the condition when the sheets could not be read, nor a check that could not run', async () => {
     const { check } = await examined(NO_SHEET);
-    expect(cpCommitBlock({ check, sheets: null }, GATE)).toEqual({ by: 'checks' });
-    expect(cpCommitBlock({ check: { ...check, result: null }, sheets: null }, GATE)).toBeNull();
+    expect(cpCommitBlock({ check, drawing: null }, GATE)).toEqual({ by: 'checks' });
+    expect(cpCommitBlock({ check: { ...check, result: null }, drawing: null }, GATE)).toBeNull();
   });
 });
 
@@ -220,7 +218,7 @@ describe.skipIf(!wasmAvailable)('a press', () => {
   it('reads sheets again that could not be read, and says so when they still cannot', async () => {
     starting.instead.set('sheetIndex', () => Promise.reject(new Error('no sheets')));
     const { committing, commit, editor, land } = await openChecked(CLEAN);
-    expect(editor.getState().examined!.sheets).toBeNull();
+    expect(editor.getState().examined!.drawing).toBeNull();
     await committing.press();
     expect(commit).not.toHaveBeenCalled();
     expect(committing.getState().note!.title).toMatch(/couldn’t be read/);

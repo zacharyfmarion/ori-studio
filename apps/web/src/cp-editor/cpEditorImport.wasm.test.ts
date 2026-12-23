@@ -95,8 +95,8 @@ describe.skipIf(!wasmAvailable)('a file', () => {
     for (const format of ['cp', 'fold', 'ori', 'orh'] as const) {
       await importing.openFiles([file(`Star.${format}`, written[format])]);
       await settled(editor, ({ examined, revision }) => examined?.check.revision === revision);
-      const { check, sheets } = editor.getState().examined!;
-      verdicts.push({ result: check.result, sheetCount: sheets?.sheetCount });
+      const { check, drawing } = editor.getState().examined!;
+      verdicts.push({ result: check.result, sheetCount: drawing?.sheets.sheetCount });
     }
     for (const verdict of verdicts) expect(verdict).toEqual(verdicts[0]);
   });

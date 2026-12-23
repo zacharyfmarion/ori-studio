@@ -1,9 +1,12 @@
 import { ANALYTICS_EVENTS } from './events';
 import { track } from './runtime';
 
+/** The workspace that opened the crease pattern editor's window. */
+type PatternEditorSurface = 'diagram' | 'fold';
+
 /** The crease pattern editor's window opened: where from, and on what. */
 export function trackPatternEditorOpened(properties: {
-  surface: 'diagram';
+  surface: PatternEditorSurface;
   start: 'previous' | 'step' | 'empty';
 }): void {
   track(ANALYTICS_EVENTS.patternEditorOpened, properties);
@@ -17,6 +20,7 @@ export function trackPatternEditorClosed({
   gate,
   ...properties
 }: {
+  surface: PatternEditorSurface;
   outcome: 'committed' | 'unchanged' | 'cancelled' | 'failed';
   gate: 'ok' | 'warn' | 'blocked' | null;
   start: 'previous' | 'step' | 'file' | 'blank' | 'none';

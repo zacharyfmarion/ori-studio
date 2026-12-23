@@ -8,7 +8,8 @@ import {
   type CpEditorPattern,
   type CpEditorRequest,
 } from '../../cp-editor/cpEditorGateway';
-import type { CpGatePolicy } from '../../cp-workspace/diagnostics/checkGate';
+import { FOLDS_FLAT_POLICY } from '../../cp-workspace/diagnostics/checkGate';
+import { patternSheetsRefusal } from '../../cp-workspace/sheets/patternSheetsRefusal';
 import i18n from '../../i18n';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { editPattern } from '../../store/workspaceStore/diagramPatternSources';
@@ -29,26 +30,13 @@ import {
 } from '../document/diagramDocument';
 import { newDiagram } from '../document/newDiagram';
 import { stepCard, stepDetail } from '../stepCard';
-import { commitPattern, patternSheetsRefusal } from './commitPattern';
+import { commitPattern } from './commitPattern';
 import {
   ownPattern,
   previousPattern,
   settledPreviousPattern,
   type PreviousPattern,
 } from './previousPattern';
-
-/** A step holds a pattern that folds flat. What the check cannot decide is let through. */
-const STEP_CHECKS: CpGatePolicy = {
-  numberOfFolds: 'block',
-  maekawa: 'block',
-  kawasaki: 'block',
-  bigLittleBig: 'block',
-  vertexClosure: 'block',
-  interiorBorder: 'warn',
-  checkFailed: 'warn',
-  undecided: 'ignore',
-  unexamined: 'ignore',
-};
 
 /**
  * Draw pattern…: an empty step's pattern (`stepId`), or by Add step's rule a
@@ -128,11 +116,11 @@ async function openOn(
       'Your changes to this pattern aren’t in the diagram yet. Close and discard them?'
     ),
     gate: {
-      checks: STEP_CHECKS,
+      checks: FOLDS_FLAT_POLICY,
       blockedReason: applies
         ? t('dialogs:drawPattern.fixToApply', 'Fix the foldability errors to apply this pattern')
         : t('dialogs:drawPattern.fixToAdd', 'Fix the foldability errors to add this step'),
-      condition: ({ sheetCount }) => patternSheetsRefusal(sheetCount, t),
+      condition: ({ sheets }) => patternSheetsRefusal(sheets.sheetCount, t),
     },
     commit: async (draft, signal, instead) => {
       const as = instead ? 'crease-pattern' : undefined;

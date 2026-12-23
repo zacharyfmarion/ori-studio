@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
+import { FOLDS_FLAT_POLICY } from '../../cp-workspace/diagnostics/checkGate';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { accessibleName, allByRole, byRole, queryByRole } from '../../test/roleQueries';
@@ -19,7 +20,6 @@ import {
   press,
   setUpWindow,
   show,
-  STEP_CHECKS,
   tearDownWindow,
   until,
 } from './cpEditorWindow.testSupport';
@@ -128,7 +128,7 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
 
   it("is held by the opener's condition, and says it", async () => {
     await openOn(STRAY, {
-      gate: { checks: STEP_CHECKS, blockedReason: 'Fix', condition: () => TWO_SHEETS },
+      gate: { checks: FOLDS_FLAT_POLICY, blockedReason: 'Fix', condition: () => TWO_SHEETS },
     });
     expect(held()).toBe(true);
     expect(description()).toBe(TWO_SHEETS);
