@@ -6,7 +6,7 @@ import {
 import { createCpSuppressionRegion } from '../../cp-workspace/annotations/suppressionRegion';
 import type { OristudioCpDiagnosticEntry } from '../../engine/oristudioCpTypes';
 import type { WorkspaceState } from './types';
-import { frameActiveCpDiagnostic } from './cpDiagnosticFocus';
+import { frameActiveCpDiagnostic, frameCpModelPoint } from './cpDiagnosticFocus';
 
 /**
  * A suppressed diagnostic must not move the camera.
@@ -98,4 +98,14 @@ describe('frameActiveCpDiagnostic', () => {
     frameActiveCpDiagnostic(stateWith([KAWASAKI, MAEKAWA], MAEKAWA.id, {}, [region]));
     expect(framed).toBe(1);
   });
+});
+
+it('leaves a canvas over the Diagram, which is another editor’s, where it is', () => {
+  const edit = stateWith([KAWASAKI], KAWASAKI.id, {});
+  frameCpModelPoint(edit, KAWASAKI.point!);
+  expect(framed).toBe(1);
+  const away: WorkspaceState = { ...edit, activeEditingContext: 'diagram' };
+  frameCpModelPoint(away, KAWASAKI.point!);
+  frameActiveCpDiagnostic(away);
+  expect(framed).toBe(1);
 });

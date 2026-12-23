@@ -3672,7 +3672,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                 // there is nothing at this place for it to draw, and switching on
                 // a layer that adds nothing visible is a state change the user
                 // did not ask for and cannot see the point of.
-                frameCpModelPoint(target.point);
+                frameCpModelPoint(get(), target.point);
               }
               completed('located', 0, {
                 refusal: result.refusal.code,

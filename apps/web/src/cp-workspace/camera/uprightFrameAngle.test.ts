@@ -13,6 +13,7 @@ const viewsOf = (camera: ReturnType<typeof turned>): CpOverlayViews => ({
 
 type Shown = Parameters<typeof uprightFrameAngle>[1];
 const recorded = (oristudioCpCamera: Shown['oristudioCpCamera'] = null): Shown => ({
+  activeEditingContext: 'crease-pattern',
   oristudioCpCamera,
   oristudioCpDocument: null,
 });
@@ -39,6 +40,12 @@ describe('the turn a new object on the canvas is given', () => {
     expect(uprightFrameAngle('user', recorded(turned(1.2)))).toBeCloseTo(-0.6);
     takeCanvasAway();
     expect(uprightFrameAngle('user', recorded())).toBeCloseTo(0);
+  });
+
+  it('is not that of a canvas over the Diagram, which is another editor’s', () => {
+    showCanvas(0.6);
+    const away = { ...recorded(turned(1.2)), activeEditingContext: 'diagram' as const };
+    expect(uprightFrameAngle('user', away)).toBeCloseTo(-1.2);
   });
 
   it('is the file’s own when the canvas recorded no camera for it', () => {
