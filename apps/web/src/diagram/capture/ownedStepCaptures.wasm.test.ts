@@ -96,7 +96,8 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
     const landed = await commitPattern(
       { document, sheets, changed: true, withKernel: (work) => work(kernel) },
       new AbortController().signal,
-      diagramPatternTarget(state())
+      diagramPatternTarget(state()),
+      'crease-pattern'
     );
     expect(landed).toEqual({ status: 'committed' });
     await kernel.freeDocument(handle);

@@ -10,7 +10,6 @@ import {
   type DiagramShowAsName,
   type DiagramShowAsVia,
 } from '../../analytics';
-import { fold3dRefusalMessage } from '../../cp-workspace/folded/foldedFigureNotice';
 import { requestCpRegionFocus } from '../../cp-workspace/regions/regionFocusRequest';
 import {
   boundariesMatch,
@@ -25,7 +24,6 @@ import {
 import { needsAttentionFact } from '../../layer-order/model/layerOrderAnalytics';
 import type { LayerOrderSolutionPress } from '../../layer-order/host/solutionCursorTable';
 import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
-import { humanizeError } from '../../lib/toastMessages';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type {
@@ -49,16 +47,11 @@ import {
   type DiagramStep,
   stepById,
 } from '../document/diagramDocument';
-import { firstLinkPose, type FirstLinkPose } from '../zoom/zoomCapture';
 import { knownCreasesOf } from './captureCreases';
 import { layerOrderSummaryOf } from './captureLayerOrder';
-import {
-  followSheetHold,
-  isOwnHeld,
-  keepStepHold,
-  NEW_LINK_HOLD,
-  type StepHoldRequest,
-} from './stepHold';
+import { captureWords, spreadFailedWords } from './captureWords';
+import { firstPicture } from './firstPicture';
+import { followSheetHold, NEW_LINK_HOLD } from './stepHold';
 import { stepSheetNow } from './stepSheetNow';
 import { openLinkedPoseOf } from './openLinkedPose';
 import { poseCarryFor, startsFoldedAfresh } from './poseCarry';
@@ -104,13 +97,10 @@ export function pickerShowAs(
  * Link a step to a pattern — or relink a linked one to another — shown as
  * `way`, and capture its picture (D19): the picker links and chooses the way
  * in one pick. A relink in the way the step is shown keeps its pose, except a
- * Simulated fold %, which starts again at 0%. A first link starts at no turn,
- * but an enlarged step's shown as its run is in its run source's turn
- * (`firstLinkPose`), holding that step's face when it is one picked for it
- * alone on this sheet (`firstLinkHold`); shown another way, it starts whole
- * (`landSeededFrame`). A relink to the step's own sheet keeps its layer
- * order and restores it; to another, leaves it behind and says so, Undo
- * bringing it back. A step that owns its pattern is linked for the first
+ * Simulated fold %, which starts again at 0%. A first link starts as every
+ * first picture does (`firstPicture`). A relink to the step's own sheet keeps
+ * its layer order and restores it; to another, leaves it behind and says so,
+ * Undo bringing it back. A step that owns its pattern is linked for the first
  * time, never relinked: it lets go of its own. Whether it was linked.
  */
 export async function linkDiagramStep(
@@ -123,38 +113,26 @@ export async function linkDiagramStep(
   if (!step || !store.diagram) return false;
   const linked = isEditLink(step.source) ? step.source : null;
   const showAs = way ?? (linked ? showAsOf(linked.render) : 'crease-pattern');
-  const spread = startingSpread(stepId);
-  const first = linked ? null : firstLinkPose(store.diagram, stepId, showAs, spread);
-  const asked = renderToShowAs(
-    linked ?? { render: first?.render ?? { mode: 'crease-pattern', rotationDeg: 0 } },
-    showAs,
-    spread
-  );
-  // A first link shown folded starts where the step before left the paper; an enlarged step's keeps its run's pose.
-  const carry =
-    !linked && first === null && showAs === 'folded' ? poseCarryFor(store.diagram, stepId) : null;
-  // A link chooses a region, and a fold % above 0 is only Pose's live solver's
-  // to settle (D19): shown Simulated, it links at 0%, from the camera it had.
-  const render: DiagramCpRender =
-    asked.mode === 'simulated' && asked.foldPercent > 0 ? { ...asked, foldPercent: 0 } : asked;
+  const ownSheet = linked !== null && sameSheetAs(linked, sheet);
+  const { render, hold, carry } = linked
+    ? {
+        render: relinkRender(linked, showAs, startingSpread(stepId)),
+        // Its own sheet's face as a Refresh holds it; another sheet's, as a link made now.
+        hold: ownSheet ? followSheetHold(linked) : NEW_LINK_HOLD,
+        carry: null,
+      }
+    : firstPicture(store.diagram, stepId, showAs, (from) => sameSheetAs(from, sheet));
   // A layer order names its sheet's faces (H7): kept, and restored, through a relink to the same sheet;
   // a link to another leaves it behind. A first link starts without one, whatever the step's own pattern had.
   const was = step.source?.kind === 'cp' ? step.source : null;
   const record = was?.layerOrder;
-  const ownSheet = linked !== null && sameSheetAs(linked, sheet);
   const sameSheet = ownSheet && record !== undefined;
   const outcome = await store.captureDiagramStep(stepId, {
     scope: { kind: 'segment', region: regionReferenceFor(sheet) },
     render,
     kind: 'diagram-capture',
     label: linked ? 'Relink pattern' : 'Link pattern',
-    // Its own sheet's face as a Refresh holds it; another sheet's, as a link made now; a first link's,
-    // with the turn it copies (`firstLinkHold`).
-    hold: linked
-      ? ownSheet
-        ? followSheetHold(linked)
-        : NEW_LINK_HOLD
-      : firstLinkHold(first, sheet),
+    hold,
     ...(sameSheet ? layerOrderOf(linked) : {}),
     ...(carry?.status === 'source' ? { carry: carry.source } : {}),
     linksEdit: true,
@@ -178,18 +156,19 @@ function sameSheetAs(linked: DiagramCpSource, sheet: RegionLike): boolean {
 }
 
 /**
- * How a first link to `sheet` holds its fold: its sheet's face, as a link
- * made now does. But an enlarged step whose turn comes from a step on this
- * same sheet holding a face picked for it alone (`first`, from
- * `firstLinkPose`) holds that face too: the turn it copies is that face's,
- * and from its sheet's face the picture would come out turned, or mirrored,
- * against the frame it continues.
+ * A linked step's pose shown as `way`, for a relink. A link chooses a region,
+ * and a fold % above 0 is only Pose's live solver's to settle (D19): shown
+ * Simulated, it links at 0%, from the camera it had.
  */
-function firstLinkHold(first: FirstLinkPose | null, sheet: RegionLike): StepHoldRequest {
-  const from = first?.from;
-  if (from?.kind !== 'cp' || !isOwnHeld(from.held) || !sameSheetAs(from, sheet))
-    return NEW_LINK_HOLD;
-  return keepStepHold({ held: from.held });
+function relinkRender(
+  linked: DiagramCpSource,
+  way: DiagramShowAs,
+  spread: DiagramLayerSpread
+): DiagramCpRender {
+  const render = renderToShowAs(linked, way, spread);
+  return render.mode === 'simulated' && render.foldPercent > 0
+    ? { ...render, foldPercent: 0 }
+    : render;
 }
 
 /** Duplicate as Folded found the step's layer order needing a look (D10): no copy was made. */
@@ -479,143 +458,20 @@ export function trackStepLayerOrderAttention(attention: LayerOrderAttention): vo
  * either: the Step pane's flag does (D10, D14).
  */
 export function sayCaptureOutcome(outcome: DiagramCaptureOutcome): void {
-  const t = i18n.t;
-  switch (outcome.status) {
-    case 'needs-attention':
-      // The Step pane's Picture section says why, with Review… (D14).
-      toast.message(
-        outcome.attention.count === 0
-          ? t(
-              'toasts:diagram.capture.chosenOrderKept',
-              'This step’s chosen layer order needs attention, so it keeps its picture.'
-            )
-          : t(
-              'toasts:diagram.capture.layerOrderKept',
-              'This step’s layer constraints need attention, so it keeps its picture.'
-            )
-      );
-      return;
-    case 'order-refused':
-      // D3: the dialog's order is drawn as it was chosen, or not at all; so is the face its pin picked (P5).
-      toast.error(
-        outcome.unheld
-          ? t(
-              'toasts:diagram.layerOrder.holdRefused',
-              'The step couldn’t be folded holding that face still, so nothing changed.'
-            )
-          : t(
-              'toasts:diagram.layerOrder.refused',
-              'This layer order couldn’t be drawn, so nothing was changed.'
-            )
-      );
-      return;
-    case 'order-not-kept':
-      // Drawn from its sheet's new face, the order it shows would have no record, and Pose would fold another.
-      toast.error(
-        t(
-          'toasts:diagram.capture.orderNotKept',
-          'This step’s layer order couldn’t be kept on the face its sheet now holds still, so the step wasn’t changed.'
-        )
-      );
-      return;
-    case 'layer-order-lost':
-      sayLayerOrderLost(outcome.offline);
-      return;
-    case 'captured':
-      if (outcome.noLayerOrder) {
-        toast.message(
-          t(
-            'toasts:diagram.capture.noLayerOrder',
-            'Its layers couldn’t be put in order, so the step shows the folded paper see-through.'
-          )
-        );
-      } else if (outcome.spreadFailed === 'new') {
-        saySpreadFailed();
-      } else if (outcome.tooDetailed) {
-        toast.message(
-          t(
-            'toasts:diagram.capture.tooDetailed',
-            'Too detailed to keep as a drawing, so the step keeps it as an image.'
-          )
-        );
-      }
-      return;
-    case 'refused':
-      toast.error(t('toasts:diagram.capture.refused', 'This pattern doesn’t fold'), {
-        description: fold3dRefusalMessage(t, outcome.refusal),
-      });
-      return;
-    // In Edit's words for the same fold (a pattern that does not fold flat,
-    // a cut through the sheet…), not the kernel's Rust value.
-    case 'failed':
-      toast.error(t('toasts:diagram.capture.failed', 'The picture couldn’t be captured'), {
-        description: humanizeError(outcome, t),
-      });
-      return;
-    case 'missing':
-      toast.error(
-        t('toasts:diagram.capture.missing', 'That pattern isn’t in the crease pattern any more.')
-      );
-      return;
-    case 'unavailable':
-      toast.error(t('toasts:diagram.capture.unavailable', 'This pattern can’t be simulated.'));
-      return;
-    case 'needs-pose':
-      toast.message(
-        t(
-          'toasts:diagram.capture.needsPose',
-          'A step folded part way in the simulator is captured in Pose: open it with Adjust Pose.'
-        )
-      );
-      return;
-    case 'unknown':
-      toast.error(
-        t(
-          'toasts:diagram.capture.unknown',
-          'The crease pattern isn’t ready yet. Try again in a moment.'
-        )
-      );
-      return;
-    case 'no-pattern':
-      toast.error(t('toasts:diagram.capture.noPattern', 'Open a crease pattern in Edit first.'));
-      return;
-    // The Diagram disables its own verbs on a read-only diagram; this is
-    // reached from Edit, where nothing else would say why nothing happened.
-    case 'read-only':
-      toast.error(
-        t(
-          'toasts:diagram.capture.readOnly',
-          'This diagram was made with a newer Ori Studio and opens read-only.'
-        )
-      );
-      return;
-    // Nothing to say: the user stopped it, asked twice, or moved on.
-    case 'stopped':
-    case 'discarded':
-    case 'busy':
-      return;
-    // No verb that would draw Edit's pattern on such a step is offered.
-    case 'own-pattern':
-      return;
-    // Copy view from's row says why, beside its Apply.
-    case 'view-refused':
-      return;
+  if (outcome.status === 'layer-order-lost') {
+    sayLayerOrderLost(outcome.offline);
+    return;
   }
+  const words = captureWords(outcome, i18n.t);
+  if (!words) return;
+  const say = words.tone === 'error' ? toast.error : toast.message;
+  if (words.detail === undefined) say(words.title);
+  else say(words.title, { description: words.detail });
 }
 
-/**
- * A step asked spread by Default whose layers newly could not be spread —
- * over a resource limit, out of time — drawn unspread, its spread kept: said,
- * with the kinds that need no solve. Shared by every way a step is captured,
- * a linked pattern's and a Fold step's.
- */
+/** {@link spreadFailedWords}, said: for a Fold step, which has no other outcome to say. */
 export function saySpreadFailed(): void {
-  toast.message(
-    i18n.t(
-      'toasts:diagram.capture.spreadFailed',
-      'Its layers couldn’t be spread by Default, so the step shows them unspread. Try Affine or Depth instead.'
-    )
-  );
+  toast.message(spreadFailedWords(i18n.t));
 }
 
 /**

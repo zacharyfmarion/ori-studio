@@ -774,6 +774,7 @@
       "capturingHint": "Se está capturando su imagen",
       "currentHint": "Ya muestra su patrón tal como está",
       "delete": "Eliminar paso",
+      "drawPattern": "Dibujar patrón…",
       "duplicate": "Duplicar paso",
       "duplicateAs": "Duplicar como",
       "exportPicture": "Exportar imagen…",
@@ -1171,6 +1172,7 @@
       "badgeSimulated": "Simulado · {{percent}}%",
       "badgeSvg": "SVG",
       "capturing": "Capturando…",
+      "draw": "Dibujar…",
       "enlarged": "Ampliado",
       "enlargedFrom": "Ampliado · {{number}}",
       "goToEdit": "Ir a Editar",
@@ -1211,6 +1213,7 @@
     },
     "empty": {
       "addStep": "Añadir paso",
+      "draw": "Dibujar un patrón…",
       "goToEdit": "Ir a Editar",
       "learn": "¿Primera vez con los diagramas?",
       "link": "Vincular un patrón…",
@@ -1611,6 +1614,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "Añadir como patrón de pliegues",
+      "applyAsCreasePattern": "Aplicar como patrón de pliegues",
       "busy": "Se están importando pasos al diagrama: vuelve a intentarlo en un momento",
       "gone": "El paso del que procede este patrón ya no está o ahora muestra otra cosa",
       "noSheet": "No se encontró ninguna hoja de papel: el patrón necesita un borde cerrado",

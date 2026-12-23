@@ -707,10 +707,11 @@ export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate';
 
 /**
  * Where a step started its flat pose afresh, offered the step before it to
- * carry from: linked shown Folded (`link`), Show as Folded outside Pose
- * (`show_as`), or Pose's own Folded (`pose`).
+ * carry from: linked shown Folded (`link`), drawn in the crease pattern editor
+ * (`pattern_editor`), Show as Folded outside Pose (`show_as`), or Pose's own
+ * Folded (`pose`).
  */
-export type DiagramPoseCarryVia = 'link' | 'show_as' | 'pose';
+export type DiagramPoseCarryVia = 'link' | 'pattern_editor' | 'show_as' | 'pose';
 
 /**
  * How a carry went: `carried`, or why the step kept the pose it was asked

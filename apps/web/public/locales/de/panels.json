@@ -739,6 +739,7 @@
       "capturingHint": "Sein Bild wird gerade erfasst",
       "currentHint": "Zeigt sein Muster bereits so, wie es ist",
       "delete": "Schritt löschen",
+      "drawPattern": "Muster zeichnen…",
       "duplicate": "Schritt duplizieren",
       "duplicateAs": "Duplizieren als",
       "exportPicture": "Bild exportieren…",
@@ -1123,6 +1124,7 @@
       "badgeSimulated": "Simuliert · {{percent}} %",
       "badgeSvg": "SVG",
       "capturing": "Wird erfasst…",
+      "draw": "Zeichnen…",
       "enlarged": "Vergrößert",
       "enlargedFrom": "Vergrößert · {{number}}",
       "goToEdit": "Zu Bearbeiten wechseln",
@@ -1163,6 +1165,7 @@
     },
     "empty": {
       "addStep": "Schritt hinzufügen",
+      "draw": "Muster zeichnen…",
       "goToEdit": "Zu Bearbeiten wechseln",
       "learn": "Neu bei Diagrammen?",
       "link": "Muster verknüpfen…",
@@ -1547,6 +1550,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "Als Faltmuster hinzufügen",
+      "applyAsCreasePattern": "Als Faltmuster anwenden",
       "busy": "Es werden gerade Schritte in das Diagramm importiert: Versuchen Sie es gleich noch einmal",
       "gone": "Der Schritt, aus dem dieses Muster stammt, ist nicht mehr da oder zeigt jetzt etwas anderes",
       "noSheet": "Es wurde kein Blatt Papier gefunden: Das Muster braucht einen geschlossenen Rand",

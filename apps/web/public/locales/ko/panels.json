@@ -704,6 +704,7 @@
       "capturingHint": "그림을 캡처하는 중입니다",
       "currentHint": "이미 패턴의 현재 모습을 보여 줍니다",
       "delete": "단계 삭제",
+      "drawPattern": "패턴 그리기…",
       "duplicate": "단계 복제",
       "duplicateAs": "다른 보기로 복제",
       "exportPicture": "그림 내보내기…",
@@ -1075,6 +1076,7 @@
       "badgeSimulated": "시뮬레이션 · {{percent}}%",
       "badgeSvg": "SVG",
       "capturing": "캡처 중…",
+      "draw": "그리기…",
       "enlarged": "확대됨",
       "enlargedFrom": "확대됨 · {{number}}",
       "goToEdit": "편집으로 이동",
@@ -1115,6 +1117,7 @@
     },
     "empty": {
       "addStep": "단계 추가",
+      "draw": "패턴 그리기…",
       "goToEdit": "편집으로 이동",
       "learn": "도해가 처음이신가요?",
       "link": "패턴 연결…",
@@ -1483,6 +1486,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "전개도로 추가",
+      "applyAsCreasePattern": "전개도로 적용",
       "busy": "도해로 단계를 가져오는 중입니다. 잠시 후 다시 시도하세요",
       "gone": "이 패턴이 있던 단계가 없어졌거나 이제 다른 것을 보여 줍니다",
       "noSheet": "종이를 찾지 못했습니다. 패턴에는 닫힌 테두리가 필요합니다",

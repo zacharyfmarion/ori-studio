@@ -774,6 +774,7 @@
       "capturingHint": "Sua imagem está sendo capturada",
       "currentHint": "Já mostra o padrão como ele está",
       "delete": "Excluir passo",
+      "drawPattern": "Desenhar padrão…",
       "duplicate": "Duplicar passo",
       "duplicateAs": "Duplicar como",
       "exportPicture": "Exportar imagem…",
@@ -1171,6 +1172,7 @@
       "badgeSimulated": "Simulado · {{percent}}%",
       "badgeSvg": "SVG",
       "capturing": "Capturando…",
+      "draw": "Desenhar…",
       "enlarged": "Ampliado",
       "enlargedFrom": "Ampliado · {{number}}",
       "goToEdit": "Ir para Editar",
@@ -1211,6 +1213,7 @@
     },
     "empty": {
       "addStep": "Adicionar passo",
+      "draw": "Desenhar um padrão…",
       "goToEdit": "Ir para Editar",
       "learn": "Primeira vez com diagramas?",
       "link": "Vincular um padrão…",
@@ -1611,6 +1614,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "Adicionar como padrão de vincos",
+      "applyAsCreasePattern": "Aplicar como padrão de vincos",
       "busy": "Passos estão sendo importados para o diagrama: tente de novo em instantes",
       "gone": "O passo de onde veio este padrão não existe mais ou agora mostra outra coisa",
       "noSheet": "Nenhuma folha de papel foi encontrada: o padrão precisa de uma borda fechada",

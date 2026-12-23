@@ -5,6 +5,7 @@ import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays
 import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramTutorial';
 import { useOpenDiagramExample } from '../../diagram/example/useOpenDiagramExample';
 import { Button, ButtonLink } from '../ui/Button';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import { externalAnchorProps } from '../ui/ExternalAnchor';
 import { DiagramImportMenu } from './DiagramImportMenu';
 import styles from './DiagramEmptyState.module.css';
@@ -12,11 +13,11 @@ import styles from './DiagramEmptyState.module.css';
 /**
  * A diagram with no steps yet. Useful with no crease pattern at all: a step can
  * be written before it has a picture, or start from a drawing, so the ways in
- * are to add one, or to import — files (or drop them here), cards from
- * References or steps from Fold, under one Import menu — and, with a crease
- * pattern open, to link a step to one of its patterns; with none open, Go to
- * Edit stands in for that (D12). The diagram itself comes into being with
- * that first step, never on open.
+ * are to add one, to draw its pattern, or to import — files (or drop them
+ * here), cards from References or steps from Fold, under one Import menu — and,
+ * with a crease pattern open, to link a step to one of its patterns; with none
+ * open, Go to Edit stands in for that (D12). The diagram itself comes into
+ * being with that first step, never on open.
  *
  * Under them, for someone new to diagrams, a finished one to open — the
  * example crane, opened as any file is — and the video walkthrough.
@@ -25,6 +26,7 @@ export function DiagramEmptyState({
   readOnly,
   dropTarget,
   onAddStep,
+  onDraw,
   onImport,
   patternOpen,
   foldSteps,
@@ -35,6 +37,8 @@ export function DiagramEmptyState({
   /** Pictures are being dragged over it. */
   dropTarget: boolean;
   onAddStep: () => void;
+  /** Draw the first step's pattern, in the crease pattern editor. */
+  onDraw: () => void;
   /**
    * A row of the Import menu: the step import dialog, or the References or
    * Fold browser, whose cards or steps become the first steps.
@@ -67,6 +71,10 @@ export function DiagramEmptyState({
         <Button variant="primary" disabled={readOnly} onClick={onAddStep}>
           <Plus size={15} aria-hidden="true" />
           {t('panels:diagram.empty.addStep', 'Add step')}
+        </Button>
+        <Button variant="secondary" disabled={readOnly} onClick={onDraw}>
+          <DrawPatternIcon size={15} />
+          {t('panels:diagram.empty.draw', 'Draw a pattern…')}
         </Button>
         <DiagramImportMenu
           from="empty_state"

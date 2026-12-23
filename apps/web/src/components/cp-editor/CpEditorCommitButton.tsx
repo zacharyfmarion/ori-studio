@@ -1,4 +1,4 @@
-import { useId, useSyncExternalStore } from 'react';
+import { useId, useSyncExternalStore, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { cpCommitBlock } from '../../cp-editor/cpEditorCommit';
@@ -30,19 +30,21 @@ function useUnready({ editor, importing }: CpEditorOpening, t: TFunction): strin
 /**
  * The window's commit button. While it cannot be pressed to any effect it says
  * why, and still takes the press: under a finger there is no tooltip.
- * `findingsId` is what names the check's findings, `onFindings` shows them.
+ * `findingsId` is what names the check's findings.
  */
 export function CpEditorCommitButton({
   opening,
   findingsId,
-  onFindings,
+  buttonRef,
+  onPress,
 }: {
   opening: CpEditorOpening;
   findingsId: string;
-  onFindings: () => void;
+  buttonRef: Ref<HTMLButtonElement>;
+  onPress: () => void;
 }) {
   const { t } = useTranslation();
-  const { request, editor, committing, importing } = opening;
+  const { request, editor, committing } = opening;
   const { busy } = useSyncExternalStore(committing.subscribe, committing.getState);
   // Of an older pattern while a check is on its way: the button keeps its last verdict.
   const examined = usePrivateCpEditor(editor, (state) => state.examined);
@@ -59,16 +61,13 @@ export function CpEditorCommitButton({
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
+            ref={buttonRef}
             size="sm"
             variant="primary"
             aria-disabled={busy || reason ? true : undefined}
             aria-busy={busy || undefined}
             aria-describedby={reason ? (byFindings ? findingsId : reasonId) : undefined}
-            onClick={() => {
-              // It would land the pattern the file is about to replace.
-              if (importing.isBusy()) return;
-              void committing.press().then((findings) => findings && onFindings());
-            }}
+            onClick={onPress}
           >
             {busy && <Spinner size={13} />}
             <span className={styles.label} data-busy={busy || undefined}>

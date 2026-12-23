@@ -704,6 +704,7 @@
       "capturingHint": "正在捕获其图片",
       "currentHint": "已显示其图样的当前状态",
       "delete": "删除步骤",
+      "drawPattern": "绘制图样…",
       "duplicate": "复制步骤",
       "duplicateAs": "复制为",
       "exportPicture": "导出图片…",
@@ -1075,6 +1076,7 @@
       "badgeSimulated": "模拟 · {{percent}}%",
       "badgeSvg": "SVG",
       "capturing": "正在捕获…",
+      "draw": "绘制…",
       "enlarged": "已放大",
       "enlargedFrom": "已放大 · {{number}}",
       "goToEdit": "前往编辑",
@@ -1115,6 +1117,7 @@
     },
     "empty": {
       "addStep": "添加步骤",
+      "draw": "绘制图样…",
       "goToEdit": "前往编辑",
       "learn": "第一次制作图解？",
       "link": "链接图样…",
@@ -1483,6 +1486,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "添加为折痕图",
+      "applyAsCreasePattern": "应用为折痕图",
       "busy": "正在向图解导入步骤，请稍后重试",
       "gone": "此图样所属的步骤已不存在，或现在显示的是其他内容",
       "noSheet": "未找到纸张：图样需要闭合的边界",

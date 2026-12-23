@@ -19,7 +19,7 @@ import {
 } from '../../store/workspaceStore/diagramPatternStep';
 import { createStep, stepNumber, type DiagramDocument } from '../document/diagramDocument';
 import { newDiagram } from '../document/newDiagram';
-import { stepCard } from '../stepCard';
+import { stepCard, stepDetail } from '../stepCard';
 import { commitPattern, patternSheetsRefusal } from './commitPattern';
 import { previousPattern, settledPreviousPattern, type PreviousPattern } from './previousPattern';
 
@@ -37,20 +37,31 @@ const STEP_CHECKS: CpGatePolicy = {
 };
 
 /**
- * Draw pattern…: a new step's pattern, or the selected empty step's, by Add
- * step's rule. It goes on from the pattern of the step before, if one has any.
+ * Draw pattern…: an empty step's pattern (`stepId`), or by Add step's rule a
+ * new step's or the selected empty step's. It goes on from the pattern of the
+ * step before, if one has any. Focus goes back to `opener`.
  */
-export async function drawPattern(): Promise<void> {
+export async function drawPattern(
+  stepId?: string,
+  opener: HTMLElement | null = dialogOpener()
+): Promise<void> {
   const t = i18n.t;
   const store = useWorkspaceStore.getState();
   if (store.diagramReadOnly) return;
   // The view a point is being picked in stays behind the window.
   store.setDiagramAnchorPick(null);
-  const target = diagramPatternTarget(store);
+  const target = diagramPatternTarget(
+    store,
+    stepId === undefined ? undefined : { kind: 'fill', stepId }
+  );
   const { place } = target;
   const number = numberIn(store.diagram ?? newDiagram(), place);
   const fills = place.kind === 'fill';
-  const opener = dialogOpener();
+  // The Step pane's list of picture verbs, opened from one of its rows: that
+  // row goes once the step has a pattern, and the list stays.
+  const verbs = opener?.matches('[data-action]')
+    ? opener.closest<HTMLElement>('[role="group"]')
+    : null;
   let landed = false;
   await openCpEditor({
     surface: 'diagram',
@@ -72,15 +83,19 @@ export async function drawPattern(): Promise<void> {
         : t('dialogs:drawPattern.fixToAdd', 'Fix the foldability errors to add this step'),
       condition: ({ sheetCount }) => patternSheetsRefusal(sheetCount, t),
     },
-    commit: async (draft, signal) => {
-      const ending = await commitPattern(draft, signal, target);
+    commit: async (draft, signal, instead) => {
+      const as = instead ? 'crease-pattern' : undefined;
+      const ending = await commitPattern(draft, signal, target, as);
       landed = ending.status === 'committed';
       return ending;
     },
     returnFocus: () => {
-      const { diagramSelectedStepId: selected } = useWorkspaceStore.getState();
-      const card = landed && selected !== null ? stepCard(selected) : null;
-      if (card) return card;
+      if (landed) {
+        const { diagramSelectedStepId: selected } = useWorkspaceStore.getState();
+        const verb = verbs?.querySelector<HTMLElement>('[data-action]:not(:disabled)');
+        const shown = verb ?? (selected !== null ? stepCard(selected) : null) ?? stepDetail();
+        if (shown) return shown;
+      }
       if (opener?.isConnected) return opener;
       return 'stepId' in place ? stepCard(place.stepId) : null;
     },
