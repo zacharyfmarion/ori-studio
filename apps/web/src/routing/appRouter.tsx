@@ -60,9 +60,20 @@ export function setAppRouter(router: AppRouter): void {
   appRouter = router;
 }
 
-/** Navigate from outside a React component (menu actions, keyboard shortcuts). */
-export function navigateTo(path: string, options?: { replace?: boolean }): void {
-  void appRouter?.navigate(path, options);
+/** The live router, or null before it is registered. */
+export function liveRouter(): AppRouter | null {
+  return appRouter;
+}
+
+/**
+ * Navigate from outside a React component (menu actions, keyboard shortcuts).
+ * `state` stays with the history entry, across a reload too. Resolves once there.
+ */
+export async function navigateTo(
+  path: string,
+  options?: { replace?: boolean; state?: Readonly<Record<string, unknown>> }
+): Promise<void> {
+  await appRouter?.navigate(path, options);
 }
 
 /** Current router pathname, or null before the router is registered. */
