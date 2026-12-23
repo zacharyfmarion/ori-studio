@@ -103,6 +103,11 @@ export function withoutOwn(held: DiagramHeldFace | undefined): DiagramHeldFace |
   return isOwnHeld(held) ? { at: held.at } : held;
 }
 
+/** `held` as the step's own: a spot its sheet picked as one picked for the step alone, anything else as it is. */
+export function asOwn(held: DiagramHeldFace | undefined): DiagramHeldFace | undefined {
+  return held === undefined || held === 'middle' ? held : { at: held.at, own: true };
+}
+
 /**
  * The spot a step's fold is held by, in the crease pattern's coordinates:
  * its `at` from where its sheet's least corner is now, its own or its

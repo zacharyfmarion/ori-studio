@@ -165,13 +165,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect(InProcessWorker.running()).toBe(0);
     return last();
   }
-  /** The step `pattern` is linked as at the end, open in Edit; the diagram and Edit as they were after. */
-  async function linked(pattern: OristudioCpDocumentSnapshot): Promise<DiagramStep> {
-    const before = {
-      diagram: state().diagram,
-      diagramHistory: state().diagramHistory,
-      oristudioCpDocument: state().oristudioCpDocument,
-    };
+  /** The step `pattern` is linked as at the end, open in Edit. */
+  async function link(pattern: OristudioCpDocumentSnapshot): Promise<DiagramStep> {
     edit.kernel = kernel;
     const open = await restoreOristudioCpDocument(pattern, null as never);
     useWorkspaceStore.setState({
@@ -183,7 +178,16 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     const stepId = state().addDiagramStep()!;
     const way = pickerShowAs(diagram(), stepById(diagram(), stepId));
     expect(await linkDiagramStep(stepId, sheet!, way)).toBe(true);
-    const made = last();
+    return last();
+  }
+  /** The same, the diagram and Edit as they were after. */
+  async function linked(pattern: OristudioCpDocumentSnapshot): Promise<DiagramStep> {
+    const before = {
+      diagram: state().diagram,
+      diagramHistory: state().diagramHistory,
+      oristudioCpDocument: state().oristudioCpDocument,
+    };
+    const made = await link(pattern);
     useWorkspaceStore.setState(before);
     edit.kernel = null;
     return made;
@@ -326,9 +330,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     }
   );
 
-  it('goes on with an enlarged run in its turn, its frame where a linked step’s is', async () => {
-    const { id: whole } = await landed(HALVED);
-    await posed({ ...BACK, side: 'front' });
+  /** Show the last step enlarged, from an area on the step `whole`. */
+  function enlargeLast(whole: string): void {
     const area = {
       id: 'area',
       kind: 'zoom' as const,
@@ -336,10 +339,17 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
       to: [0.4, 0.4] as [number, number],
       radius: 0.2,
     };
-    const { id: enlarged } = await landed(HALVED);
     const drawn = editStepAnnotations(diagram(), whole, () => [area]);
-    useWorkspaceStore.setState({ diagram: enlargeStep(drawn, enlarged, drawn.assets).document });
-    expect(stepById(diagram(), enlarged)!.zoom?.frame).toBeDefined();
+    const { document } = enlargeStep(drawn, last().id, drawn.assets);
+    useWorkspaceStore.setState({ diagram: document });
+    expect(last().zoom?.frame).toBeDefined();
+  }
+
+  it('goes on with an enlarged run in its turn, its frame where a linked step’s is', async () => {
+    const { id: whole } = await landed(HALVED);
+    await posed({ ...BACK, side: 'front' });
+    await landed(HALVED);
+    enlargeLast(whole);
 
     const link = await linked(ACROSS);
     const own = await landed(ACROSS);
@@ -348,6 +358,32 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect(own.zoom?.frame).toBeDefined();
     expect(own.zoom).toEqual(link.zoom);
     expect(own.picture).toEqual(link.picture);
+  });
+
+  it('holds the face an enlarged run holds, picked on its sheet in Edit or for one step alone', async () => {
+    const { source } = await link(HALVED);
+    const { scope, fingerprint } = source as DiagramCpSource;
+    // The half the middle of the paper is not held by.
+    const at = { x: 100, y: 200 };
+    const spot = { region: scope.region, fingerprint, at };
+    useWorkspaceStore.setState({ oristudioCpHeldSpots: [{ kind: 'spot', spot }] });
+    const { id: whole } = last();
+    expect(await refreshDiagramStep(whole)).toBe(true);
+    expect(cpSourceOf(last()).held).toEqual({ at: [at.x, at.y] });
+    await link(HALVED);
+    enlargeLast(whole);
+
+    const like = await linked(HALVED);
+    const own = await landed(HALVED);
+    expect(cpSourceOf(own).render).toEqual(cpSourceOf(like).render);
+    expect(own.picture).toEqual(like.picture);
+    expect(own.zoom).toEqual(like.zoom);
+    // Its own to hold: its pattern has no spot of Edit's to follow.
+    expect(cpSourceOf(own).held).toEqual({ at: [at.x, at.y], own: true });
+    // And the next of the run goes on from that.
+    const next = await landed(HALVED);
+    expect(cpSourceOf(next).held).toEqual(cpSourceOf(own).held);
+    expect(next.picture).toEqual(own.picture);
   });
 
   it('counts how its pose was carried, by the way it came', async () => {

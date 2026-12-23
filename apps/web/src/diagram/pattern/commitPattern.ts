@@ -54,6 +54,7 @@ import {
   stepById,
   type DiagramCpRender,
   type DiagramCpScope,
+  type DiagramCpSource,
   type DiagramDocument,
   type DiagramStep,
 } from '../document/diagramDocument';
@@ -194,9 +195,9 @@ function pictureOf(
     const render = as ? renderToShowAs(source, as) : source.render;
     return { render, hold: followSheetHold(source), carry: null };
   }
-  return firstPicture(diagram, step.id, as ?? pickerShowAs(diagram, step), (from) =>
-    boundariesMatch(from.scope.region.boundary, scope.region.boundary)
-  );
+  const onSheet = (from: DiagramCpSource) =>
+    boundariesMatch(from.scope.region.boundary, scope.region.boundary);
+  return firstPicture(diagram, step.id, as ?? pickerShowAs(diagram, step), onSheet, 'step');
 }
 
 /**
