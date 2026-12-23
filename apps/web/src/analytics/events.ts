@@ -317,6 +317,12 @@ export type DiagramPictureUploadOutcome =
  */
 export type DiagramStepOpenedVia = 'keyboard' | 'double_click' | 'card' | 'command' | 'pose_again';
 
+/**
+ * Where a step's instruction was written: on its card in the Steps view, or in
+ * the Step pane's or the Layers pane's field.
+ */
+export type DiagramInstructionEditedVia = 'card' | 'step_pane' | 'layers_pane';
+
 /** Which half of the detail a step opened in. */
 export type DiagramStepOpenedMode = 'pose' | 'annotate';
 
@@ -952,7 +958,7 @@ export type CommunityLinkSurface = 'toolbar';
  * A model the site or the start screen shows with its designer's leave, as a stable id of
  * ours: never the model's title or its designer's name.
  */
-export type DesignerLinkModel = 'christmas-tree-card' | 'penguin';
+export type DesignerLinkModel = 'christmas-tree-card' | 'penguin' | 'woven-heart';
 
 /** Where a designer's link was followed from. */
 export type DesignerLinkSurface = 'fold-page' | 'start-screen';
@@ -2149,6 +2155,8 @@ export const ANALYTICS_EVENTS = {
   diagramPictureUploaded: 'diagram picture uploaded',
   /** A step opened in detail, by Enter or a double-click: whether the detail is used. */
   diagramStepOpened: 'diagram step opened',
+  /** A step's instruction written, once a sitting at a field: whether writing on the cards is found and used. */
+  diagramInstructionEdited: 'diagram instruction edited',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */

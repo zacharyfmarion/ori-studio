@@ -135,6 +135,22 @@ export function folded3dWindowRenderSettings(options: {
   };
 }
 
+/** The part of a mesh that drawing it takes. */
+export type Folded3dMeshDrawing = Pick<
+  Folded3dMesh,
+  | 'positions'
+  | 'topology'
+  | 'center'
+  | 'radius'
+  | 'sheet'
+  | 'skins'
+  | 'spatial'
+  | 'displacement'
+  | 'translucent'
+  | 'undetermined'
+  | 'faceRuns'
+>;
+
 /**
  * The mesh in the form the worker takes it, with the buffers to transfer.
  *
@@ -142,7 +158,7 @@ export function folded3dWindowRenderSettings(options: {
  * them, and the mesh has to survive: an evicted figure reloads from it, and
  * Phase 6's vector export reads the same positions.
  */
-export function folded3dMeshPayload(mesh: Folded3dMesh): {
+export function folded3dMeshPayload(mesh: Folded3dMeshDrawing): {
   payload: Folded3dMeshPayload;
   transferables: ArrayBuffer[];
 } {

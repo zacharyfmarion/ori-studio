@@ -1127,6 +1127,7 @@
       "badgeSvg": "SVG",
       "capturing": "Wird erfasst…",
       "draw": "Zeichnen…",
+      "editInstruction": "Zum Bearbeiten doppelklicken",
       "enlarged": "Vergrößert",
       "enlargedFrom": "Vergrößert · {{number}}",
       "goToEdit": "Zu Bearbeiten wechseln",

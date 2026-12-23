@@ -7654,7 +7654,8 @@
     "panels:diagram.pose.copyViewWaitForPicture": "5d851d76ab9e",
     "panels:diagram.pose.copyViewWaitForRefresh": "39a64767f627",
     "toasts:diagram.viewGiven_one": "3ba61c619392",
-    "toasts:diagram.viewGiven_other": "a3657e484acf"
+    "toasts:diagram.viewGiven_other": "a3657e484acf",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15311,7 +15312,8 @@
     "panels:diagram.pose.copyViewWaitForPicture": "5d851d76ab9e",
     "panels:diagram.pose.copyViewWaitForRefresh": "39a64767f627",
     "toasts:diagram.viewGiven_one": "3ba61c619392",
-    "toasts:diagram.viewGiven_other": "a3657e484acf"
+    "toasts:diagram.viewGiven_other": "a3657e484acf",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22970,7 +22972,8 @@
     "panels:diagram.pose.copyViewWaitForPicture": "5d851d76ab9e",
     "panels:diagram.pose.copyViewWaitForRefresh": "39a64767f627",
     "toasts:diagram.viewGiven_one": "3ba61c619392",
-    "toasts:diagram.viewGiven_other": "a3657e484acf"
+    "toasts:diagram.viewGiven_other": "a3657e484acf",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30161,7 +30164,8 @@
     "panels:diagram.pose.copyViewStopHint": "b67c92194e32",
     "panels:diagram.pose.copyViewWaitForPicture": "5d851d76ab9e",
     "panels:diagram.pose.copyViewWaitForRefresh": "39a64767f627",
-    "toasts:diagram.viewGiven_other": "a3657e484acf"
+    "toasts:diagram.viewGiven_other": "a3657e484acf",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37352,7 +37356,8 @@
     "panels:diagram.pose.copyViewStopHint": "b67c92194e32",
     "panels:diagram.pose.copyViewWaitForPicture": "5d851d76ab9e",
     "panels:diagram.pose.copyViewWaitForRefresh": "39a64767f627",
-    "toasts:diagram.viewGiven_other": "a3657e484acf"
+    "toasts:diagram.viewGiven_other": "a3657e484acf",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45009,7 +45014,8 @@
     "panels:diagram.pose.copyViewWaitForPicture": "5d851d76ab9e",
     "panels:diagram.pose.copyViewWaitForRefresh": "39a64767f627",
     "toasts:diagram.viewGiven_one": "3ba61c619392",
-    "toasts:diagram.viewGiven_other": "a3657e484acf"
+    "toasts:diagram.viewGiven_other": "a3657e484acf",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52666,7 +52672,8 @@
     "panels:diagram.pose.copyViewWaitForPicture": "5d851d76ab9e",
     "panels:diagram.pose.copyViewWaitForRefresh": "39a64767f627",
     "toasts:diagram.viewGiven_one": "3ba61c619392",
-    "toasts:diagram.viewGiven_other": "a3657e484acf"
+    "toasts:diagram.viewGiven_other": "a3657e484acf",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59857,6 +59864,7 @@
     "panels:diagram.pose.copyViewStopHint": "b67c92194e32",
     "panels:diagram.pose.copyViewWaitForPicture": "5d851d76ab9e",
     "panels:diagram.pose.copyViewWaitForRefresh": "39a64767f627",
-    "toasts:diagram.viewGiven_other": "a3657e484acf"
+    "toasts:diagram.viewGiven_other": "a3657e484acf",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   }
 }

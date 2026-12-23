@@ -90,9 +90,11 @@ describe('landing prerender', () => {
     expect(markup).toMatch(/<div[^>]*data-festive-trim=""[^>]*hidden=""/);
   });
 
-  it('credits the designer of the start figure, and links to their diagram', () => {
-    expect(markup).toContain('Designed by <span>FoxInTheClouds</span>');
-    expect(markup).toContain('href="https://ko-fi.com/s/d2bcfb8ed8"');
+  it('leaves the start figure’s frame empty, and credits nobody for it', () => {
+    // Which model a visit gets is settled by the visit. The copy named the first of them
+    // once, so most visits would have opened on one designer and then changed to another.
+    expect(markup).toContain('<div class="start-screen__preview-frame"></div>');
+    expect(markup).not.toContain('Designed by');
   });
 
   it('hides that h1 by clipping, never by display:none', () => {

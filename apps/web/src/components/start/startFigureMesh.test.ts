@@ -12,7 +12,9 @@
 import { describe, expect, it } from 'vitest';
 import { projectVertices, viewDepthAxis } from '@treemaker/origami-simulator';
 import {
+  layersOrder,
   orient,
+  orientOrder,
   orientSkins,
   skinsSeenFrom,
   swayCentre,
@@ -20,6 +22,7 @@ import {
   turntableFrame,
   type TurntableFrame,
 } from './startFigureMesh';
+import type { StartFigureLayers } from './startFigureAsset';
 import type { Folded3dSkin } from '../../paper3d/folded3dMesh';
 
 /** The angles the shipped penguin is generated with. */
@@ -88,6 +91,48 @@ describe('orienting the start figure', () => {
     const positions = new Float32Array([1, 2, 3]);
     expect(orient(positions, undefined)).toBe(positions);
     expect(orient(positions, [0, 0, 0])).toBe(positions);
+  });
+});
+
+describe('the order a spread figure’s layers lie in', () => {
+  /** Two layers, the first of two triangles, and the second underneath it. */
+  const layers: StartFigureLayers = {
+    positions: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0],
+    faceIndices: [0, 1, 2, 0, 2, 3, 0, 1, 2],
+    edgeIndices: [0, 1, 1, 2, 2, 0],
+    edgeAssignments: [1, 2, 1],
+    sheet: 1,
+    plane: { normal: [0, 0.6, 0.8], origin: [1, 2, 3] },
+    ranges: [
+      { faceIndexStart: 0, faceIndexCount: 6, edgeStart: 0, edgeCount: 1 },
+      { faceIndexStart: 6, faceIndexCount: 3, edgeStart: 1, edgeCount: 2 },
+    ],
+    orders: [[1, 0]],
+  };
+
+  it('names the layer of every triangle and crease', () => {
+    const { planes, triangleFaces, edgeFaces } = layersOrder(layers);
+    expect(triangleFaces).toEqual([0, 0, 1]);
+    expect(edgeFaces).toEqual([0, 1, 1]);
+    expect(planes).toMatchObject([{ faces: [0, 1], groups: [0, 1], orders: [[1, 0]] }]);
+  });
+
+  it('turns with the paper', () => {
+    // Which layer is in front is a question about the plane they lie in. Left where the
+    // file has it, a figure is drawn from behind.
+    const { normal, origin } = layers.plane;
+    const [plane] = orientOrder(layersOrder(layers), SHIPPED).planes;
+    const paper = orient(Float32Array.from([...normal, ...origin]), SHIPPED);
+    [...plane!.normal, ...plane!.origin].forEach((value, i) =>
+      expect(value).toBeCloseTo(paper[i]!, 6)
+    );
+    expect(plane!.normal).not.toEqual(normal);
+  });
+
+  it('stays as it is where the file names no rotation', () => {
+    const order = layersOrder(layers);
+    expect(orientOrder(order, undefined)).toBe(order);
+    expect(orientOrder(order, [0, 0, 0])).toBe(order);
   });
 });
 

@@ -65,6 +65,8 @@ export interface StartFigureOrbitConfig {
   yaw: number;
   /** How far it sways either side of that, in radians. Without one it goes all the way round. */
   sway?: number;
+  /** Where a drag stops, either side of `yaw`, in radians. Without one it does not. */
+  turn?: number;
   /** Freeze the figure. Drag still works — see {@link advanceStartFigureOrbit}. */
   reducedMotion: boolean;
 }
@@ -186,15 +188,21 @@ export function beginStartFigureDrag(state: StartFigureOrbitState): StartFigureO
  * rather than re-declared, so a drag here has the weight of a drag on an inline
  * simulation. A second constant held equal by intent is how "it behaves like the
  * simulator" quietly stops being true.
+ *
+ * It stops where the figure's file runs out of paper. The limit is on where the drag
+ * would have got to, before the angle wraps: a flick far past it stops there too, and
+ * does not come round on the other side.
  */
 export function dragStartFigureOrbit(
   state: StartFigureOrbitState,
-  deltaX: number
+  deltaX: number,
+  { yaw, turn = Infinity }: StartFigureOrbitConfig
 ): StartFigureOrbitState {
+  const offset = normalizeAngle(state.yaw - yaw) - deltaX * SIMULATOR_ORBIT_SENSITIVITY;
   return {
     ...state,
     mode: 'dragging',
-    yaw: normalizeAngle(state.yaw - deltaX * SIMULATOR_ORBIT_SENSITIVITY),
+    yaw: normalizeAngle(yaw + Math.max(-turn, Math.min(turn, offset))),
   };
 }
 

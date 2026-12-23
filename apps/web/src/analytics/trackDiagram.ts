@@ -75,6 +75,7 @@ import type {
   DiagramTurnAddedVia,
   DiagramRotationTarget,
   DiagramStepOpenedMode,
+  DiagramInstructionEditedVia,
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
@@ -160,6 +161,15 @@ export function trackDiagramSimulationResumed(): void {
  */
 export function trackDiagramSimulationFoldedAgain(): void {
   track(ANALYTICS_EVENTS.diagramSimulationFoldedAgain);
+}
+
+/**
+ * A step's instruction was written, and where: once a sitting at a field, not
+ * once a pause in typing. Placed by hand: a field is no menu action. Never the
+ * words, nor how many.
+ */
+export function trackDiagramInstructionEdited(via: DiagramInstructionEditedVia): void {
+  track(ANALYTICS_EVENTS.diagramInstructionEdited, { via });
 }
 
 /** A step opened in detail, and in which half. */

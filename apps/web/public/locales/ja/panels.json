@@ -1079,6 +1079,7 @@
       "badgeSvg": "SVG",
       "capturing": "キャプチャ中…",
       "draw": "描く…",
+      "editInstruction": "ダブルクリックで編集",
       "enlarged": "拡大",
       "enlargedFrom": "拡大 · {{number}}",
       "goToEdit": "編集へ移動",
