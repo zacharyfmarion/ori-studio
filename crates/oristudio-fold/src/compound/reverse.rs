@@ -61,6 +61,7 @@ use crate::numerics::TOL;
 use crate::pattern::{CreaseKind, EdgeId, FaceId};
 use crate::refusal::{Fix, Flap, FoldRefusal, Refused, Side};
 use crate::state::State;
+use crate::union_find::UnionFind;
 use crate::view::Direction;
 use crate::witness::{Broken, BrokenWitness, WitnessOrder};
 
@@ -1504,33 +1505,5 @@ fn walk(
         chosen.insert(groups[k]);
         walk(order, at + 1, groups, needs, chosen, out, cap);
         chosen.remove(&groups[k]);
-    }
-}
-
-/// Union–find over `0..n`.
-struct UnionFind {
-    parent: Vec<usize>,
-}
-
-impl UnionFind {
-    fn new(n: usize) -> UnionFind {
-        UnionFind {
-            parent: (0..n).collect(),
-        }
-    }
-
-    fn root(&mut self, mut i: usize) -> usize {
-        while self.parent[i] != i {
-            self.parent[i] = self.parent[self.parent[i]];
-            i = self.parent[i];
-        }
-        i
-    }
-
-    fn join(&mut self, a: usize, b: usize) {
-        let (ra, rb) = (self.root(a), self.root(b));
-        if ra != rb {
-            self.parent[ra.max(rb)] = ra.min(rb);
-        }
     }
 }
