@@ -728,8 +728,8 @@ interface CpEditorRequest {
     /** A condition of the opener's own, once there is a pattern: why it is disabled, or null. */
     condition?(sheets: CpSheetIndex): string | null;
   };
-  /** Runs with the modal still open, so a refusal loses nothing. */
-  commit(draft: CpEditorDraft, signal: AbortSignal): Promise<CpEditorCommit>;
+  /** Runs with the modal still open, so a refusal loses nothing. `instead`: the way it then named. */
+  commit(draft: CpEditorDraft, signal: AbortSignal, instead: boolean): Promise<CpEditorCommit>;
   returnFocus(): HTMLElement | null;
 }
 
@@ -746,9 +746,9 @@ type CpEditorCommit =
   | {
       readonly status: 'refused' | 'failed';
       readonly title: string;
-      readonly detail: string;
-      /** Another way to land it: "Add as crease pattern". */
-      readonly instead?: { readonly label: string; run(): Promise<CpEditorCommit> };
+      readonly detail?: string;
+      /** The name of another way to land it: "Add as crease pattern". */
+      readonly instead?: string;
     };
 ```
 
@@ -984,13 +984,15 @@ document for a change (`stepSolutionCursor.ts:156-160`,
 - **When the picture cannot be made:**
   - **The pattern does not fold the way the step shows it.** The modal stays
     open with the reason beside its button, in the existing words ("This
-    pattern doesn't fold" and the reason). It offers "Add as crease pattern".
+    pattern doesn't fold" and the reason). It offers "Add as crease pattern",
+    or "Apply as crease pattern" where the button says Apply. That is one more
+    press of the same commit, so it has its spinner, its Stop and its focus.
   - **Simulated beyond 0% needs Pose,** and so does a saved Defox view. Only
     Edit Pattern… meets this, because a new step is captured at 0%. The step
     keeps its old picture, reads "Out of date" and asks for Pose Again, as
     linked steps do today.
   - **A timeout or a lost engine.** The modal stays open with the error, and
-    the draft is intact.
+    the draft is intact. A fold that failed so offers the crease pattern too.
 - **The commit's states** (D3), all in the footer, so neither Cancel nor the
   commit button moves:
   - **Capturing:** the button shows progress and keeps focus
@@ -999,10 +1001,13 @@ document for a change (`stepSolutionCursor.ts:156-160`,
     does not move. The canvas is read-only meanwhile, and Cancel or Escape
     stops the capture instead of closing.
   - **Refused:** the reason goes in a foot note left of the buttons, as
-    `role="alert"`, as the Layer order dialog's refusal does, with "Add as
-    crease pattern" under its sentence, where `Notice` puts its actions. On
-    touch the note takes a line of its own above the buttons, as the Layer
-    order dialog's does. Focus stays on the commit button.
+    `role="alert"`, as the Layer order dialog's refusal does: what happened,
+    and under it why, together as high as a button, then "Add as crease
+    pattern". Under the words, where `Notice` puts its actions, it would make
+    the foot higher and move the buttons. On touch the note takes a line of its
+    own above the buttons, as the Layer order dialog's does, with the action
+    under its words. Focus stays on the commit button, and goes there from the
+    action.
   - **Failed:** the error goes in the same place.
 - **Unsaved work.** While the modal holds changes, `hasUnsavedWork`
   (`lib/unsavedWork.ts`) must say so. Otherwise closing the tab or the app
@@ -2812,7 +2817,7 @@ measurements for the build.
 - [x] 3.2 Dead code, then pure code
 - [x] 3.3 The armed tool
 - [x] 3.4 Input on the canvas
-- [ ] 3.5 Escape, keys and the camera
+- [x] 3.5 Escape, keys and the camera
 - [ ] 3.6 The shared surface and its bar
 - [x] 3.7 Keys and menus in a dialog
 - [x] 3.8 The rail's column, the pills and the View sheet
