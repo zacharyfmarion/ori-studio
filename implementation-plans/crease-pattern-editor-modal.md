@@ -947,10 +947,10 @@ document for a change (`stepSolutionCursor.ts:156-160`,
     so a private handle in it would be freed, by number, in Edit.
   - `CaptureSessionDeps` is already injected, so this is a change to its
     dependencies, not a rewrite.
-- **Desktop allows 4 task sessions** (`cp_engine.rs:100`), shared with import
-  and the title block. Pose closes when the modal opens. Even so, the modal,
-  its commit's fold, a Refresh all still running and a title-block upload make
-  four, and the next is refused, so the limit goes to 8.
+- **Desktop allowed 4 task sessions,** shared with import and the title block.
+  The limit is 8 now (`cp_engine.rs:42`), so a step stays open in Pose or
+  Annotate behind the modal: Pose's session, the modal, its commit's fold, a
+  Refresh all still running and a title-block upload make five.
 - **Edit's events stop reaching owned work.** Today, Edit replacing its
   document, Edit's undo, and Edit's engine loss all end Diagram work
   (`useDiagramLinkedPose.ts:266-275`, `captureQueue.ts:128-130`). Owned work
@@ -2263,12 +2263,13 @@ step's pattern.
   `DiagramStepPicture.tsx`, `DiagramPageStepInspector.tsx` and
   `components/panels/DiagramPanel.tsx`.
 - **Traps:**
-  - A step open in Pose is left first, and its last turn can land after the
-    modal has opened. So the way the step is shown is read at the commit, not
-    at the opening.
+  - A step stays open in Pose behind the modal, and its last turn can land
+    after the modal has opened. So the way the step is shown is read at the
+    commit, not at the opening.
   - A face the user picked to hold still stays held only while its spot is on
-    the new paper. The commit has to check: with a spot off the paper the
-    kernel holds face 1 (`cpFoldRuntime.ts:139-146`), not the middle.
+    the new paper. The commit has to check. With a spot off the paper the
+    kernel folds about the middle, but the step would go on saying that it
+    holds a face of its own.
   - Focus afterwards goes to the row in the pane, or to the card, by which one
     opened the modal. `document.activeElement` can be another card.
 - **Tests:** `diagramActions.test.ts` and `diagramContextMenu.test.ts` for the
@@ -2818,7 +2819,7 @@ measurements for the build.
 - [x] 3.3 The armed tool
 - [x] 3.4 Input on the canvas
 - [x] 3.5 Escape, keys and the camera
-- [ ] 3.6 The shared surface and its bar
+- [x] 3.6 The shared surface and its bar
 - [x] 3.7 Keys and menus in a dialog
 - [x] 3.8 The rail's column, the pills and the View sheet
 - [x] 3.9 The menus and the tool list
@@ -2827,13 +2828,13 @@ measurements for the build.
 - [x] 4.3 An engine of the step's own
 - [x] 4.4 Folded, Simulated and Refresh on owned steps
 - [ ] 4.5 Pose on owned steps
-- [ ] 4.6 Shown like the step before
+- [x] 4.6 Shown like the step before
 - [ ] 5.1 The canvas, the rail and the bar in the modal
 - [ ] 5.2 Every key answered
 - [ ] 5.3 Edit left alone
 - [ ] 6.1 The phone layout
 - [ ] 6.2 Edit Pattern…
-- [ ] 6.3 Empty steps and the empty diagram
+- [x] 6.3 Empty steps and the empty diagram
 - [x] 6.4 The previous pattern
 - [ ] 6.5 Layer order and Copy view on owned steps
 - [ ] 7.1 Importing several patterns
