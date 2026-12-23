@@ -15,6 +15,9 @@
  * - `unknown`: there is no pattern to ask (none is open), or a sheet cannot
  *   be looked for until the sheet index is ready.
  *
+ * A step that owns its pattern is told against that alone
+ * ({@link ownedPatternStatus}), whatever is open in Edit.
+ *
  * Pure.
  */
 import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
@@ -23,12 +26,18 @@ import { documentHasAuxLines } from '../../cp-workspace/sheets/simulationLines';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { lineContentFingerprint } from '../../lib/creaseFingerprint';
+import { fingerprintRule } from '../../cp-workspace/regions/regionIdentity';
+import { cpDocumentOf } from '../document/cpDocumentAsset';
 import {
+  isCpDocumentAsset,
+  isEditLink,
   isLockedStep,
   isPosedSource,
+  type DiagramAsset,
   type DiagramCpScope,
   type DiagramCpSource,
   type DiagramFoldStepSource,
+  type DiagramOwnedCpSource,
   type DiagramReferencesSource,
   type DiagramStep,
   type DiagramStyle,
@@ -67,7 +76,10 @@ export function linkedSourceOf(step: DiagramStep): DiagramLinkedSource | null {
 /** The links of Edit's crease pattern, which `linkStatus` tells: a linked pattern, or a References step. */
 export type DiagramPatternLinkedSource = Exclude<DiagramLinkedSource, DiagramFoldStepSource>;
 
-/** Everything a link is told against: Edit's pattern and its sheet index, and the Fold sequences and their replay. */
+/**
+ * Everything a link is told against: Edit's pattern and its sheet index, the
+ * diagram's own patterns, and the Fold sequences and their replay.
+ */
 export interface DiagramLinkContext {
   readonly cp: {
     readonly document: OristudioCpDocumentSnapshot | null;
@@ -75,7 +87,33 @@ export interface DiagramLinkContext {
     /** Every sheet's picked spot (`oristudioCpHeldSpots`): what a folded step's held face is told against. */
     readonly heldSpots: readonly HeldSpotEntry[];
   };
+  /** The diagram's assets: what a step that owns its pattern is told against. */
+  readonly assets: Readonly<Record<string, DiagramAsset>>;
   readonly fold: FoldLinkContext;
+}
+
+/**
+ * How a picture of a step's own pattern stands against the pattern the file
+ * keeps: by the fingerprints kept with it, so nothing is folded and Edit is
+ * never asked. `missing` when the file has no such pattern, or one that does
+ * not read.
+ */
+export function ownedPatternStatus(
+  source: Pick<DiagramOwnedCpSource, 'pattern' | 'fingerprint' | 'drawnFingerprint' | 'render'>,
+  assets: Readonly<Record<string, DiagramAsset>>
+): DiagramLinkStatus {
+  const asset = assets[source.pattern];
+  if (!isCpDocumentAsset(asset) || cpDocumentOf(asset) === null) return 'missing';
+  const { drawn } = knownCreasesOf({ fingerprint: source.fingerprint, render: source.render });
+  return samePrint(source.fingerprint, drawn ? asset.drawnFingerprint : asset.fingerprint) &&
+    samePrint(source.drawnFingerprint, asset.drawnFingerprint)
+    ? 'current'
+    : 'stale';
+}
+
+/** Whether two fingerprints say the same; one kept by another rule, or none kept, cannot say they differ. */
+function samePrint(kept: string | undefined, now: string): boolean {
+  return kept === undefined || fingerprintRule(kept) !== fingerprintRule(now) || kept === now;
 }
 
 /**
@@ -95,7 +133,7 @@ export function drawnLinesUntracked(
   document: OristudioCpDocumentSnapshot | null
 ): boolean {
   const source = step.source;
-  if (!document || step.unknown || source?.kind !== 'cp' || source.drawnFingerprint !== undefined)
+  if (!document || step.unknown || !isEditLink(source) || source.drawnFingerprint !== undefined)
     return false;
   const { mode } = source.render;
   return mode !== 'crease-pattern' && mode !== 'defox' && documentHasAuxLines(document);
@@ -111,12 +149,12 @@ export function needsPose(step: DiagramStep): boolean {
 }
 
 /**
- * What bringing a linked step up to date takes, when its pattern changed or
- * its picture was lit by another style: a capture, which Refresh all makes
- * (`refresh`), or Pose, for a step folded part way in the simulator (`pose`).
- * Null for a step that is up to date, not linked to the pattern, or whose
- * link cannot be checked. The one rule for Refresh all and the count it is
- * offered by.
+ * What bringing a step up to date takes, when its pattern, linked or its own,
+ * changed or its picture was lit by another style: a capture, which Refresh
+ * all makes (`refresh`), or Pose, for a step folded part way in the simulator
+ * (`pose`). Null for a step that is up to date, has no pattern, or whose link
+ * cannot be checked. The one rule for Refresh all and the count it is offered
+ * by.
  */
 export function refreshKind(
   step: DiagramStep,

@@ -29,6 +29,7 @@ import {
   isKnownAsset,
   isLockedStep,
   isLockedTurn,
+  isPictureAsset,
   isTurn,
   type DiagramDocument,
   type KnownDiagramAsset,
@@ -174,10 +175,8 @@ export function checkFile(
     else {
       const same =
         got.kind === raw.kind &&
-        assetContent(got) ===
-          (got.kind === 'svg' ? raw.svg : got.kind === 'raster' ? raw.src : raw.pattern) &&
-        (got.kind === 'crease-pattern' ||
-          (got.widthPx === raw.widthPx && got.heightPx === raw.heightPx)) &&
+        assetContent(got) === raw[ASSET_CONTENT_FIELD[got.kind]] &&
+        (!isPictureAsset(got) || (got.widthPx === raw.widthPx && got.heightPx === raw.heightPx)) &&
         got.bytes === raw.bytes;
       fate = same ? 'kept' : 'changed';
     }
@@ -283,7 +282,15 @@ export function checkFile(
   };
 }
 
-/** What an asset this build reads holds, as the file writes it: an SVG's markup, a bitmap's data URL, a crease pattern's lines. */
+/** The field of the file each kind of asset keeps its content in. */
+const ASSET_CONTENT_FIELD: Readonly<Record<KnownDiagramAsset['kind'], string>> = {
+  svg: 'svg',
+  raster: 'src',
+  'crease-pattern': 'pattern',
+  'cp-document': 'document',
+};
+
+/** What an asset this build reads holds, as the file writes it: an SVG's markup, a bitmap's data URL, a crease pattern's lines, a step's own pattern. */
 function assetContent(asset: KnownDiagramAsset): string {
   switch (asset.kind) {
     case 'svg':
@@ -292,5 +299,7 @@ function assetContent(asset: KnownDiagramAsset): string {
       return asset.src;
     case 'crease-pattern':
       return thumbnailJson(asset.pattern);
+    case 'cp-document':
+      return asset.document;
   }
 }

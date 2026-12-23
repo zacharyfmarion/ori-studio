@@ -85,6 +85,8 @@ import type {
   DiagramStyle,
   DiagramCreasePatternAsset,
   DiagramPictureAsset,
+  DiagramStep,
+  KnownDiagramAsset,
   UploadPose,
   DiagramPlaceReset,
 } from '../../diagram/document/diagramDocument';
@@ -93,13 +95,18 @@ import type { DiagramStepPlacePatch } from '../../diagram/document/stepPlace';
 import type { AnnotateTool } from '../../diagram/annotate/annotateTools';
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
 import type {
+  CaptureRunStart,
   DiagramCaptureOutcome,
   DiagramCaptureRequest,
   DiagramCaptureRun,
   SpreadFailure,
-  StepCaptureStart,
 } from './diagramCapture';
 import type { DiagramFoldCaptureOutcome, DiagramFoldCaptureRequest } from './diagramFoldCapture';
+import type {
+  DiagramPatternTarget,
+  PatternLanding,
+  PatternLandingOutcome,
+} from './diagramPatternStep';
 import type { CapturedPicture } from '../../diagram/capture/captureFolded';
 import type { FoldReaderState } from '../../fold/document/foldReaderState';
 import type {
@@ -174,7 +181,6 @@ import type {
  * keep it alive after an edit replaced it.
  */
 export interface OristudioCpHistoryEntry extends CpUndoEntry {
-  compoundId?: string;
   /** Annotation layer (images + text boxes) at the captured moment. */
   annotations: CanvasAnnotation[];
   /**
@@ -841,6 +847,8 @@ export interface OristudioCpFoldRun {
   cancellable: boolean;
   /** A Stop has been written for this run; the kernel unwinds at its next checkpoint. */
   stopping: boolean;
+  /** It runs on an engine of its own, so it goes on when Edit's is lost. */
+  ownEngine?: true;
 }
 
 /**
@@ -2478,7 +2486,6 @@ export interface DiagramPathNodeSelection {
 }
 
 export interface DiagramSliceState {
-  diagramImportBusy: boolean;
   /**
    * The project's diagram (implementation-plans/diagram-workspace.md, D1).
    * `null` until the first edit creates one; a project-level document beside
@@ -2911,12 +2918,6 @@ export interface DiagramSliceActions {
   selectAllDiagramSteps: () => void;
   /** Nothing selected, as Escape leaves it. */
   clearDiagramSelection: () => void;
-  /**
-   * The selection kept to the steps and turns the diagram still holds, after
-   * an edit made outside the slice's commit (an import's undo): a primary
-   * that went gives its place to the last one still selected.
-   */
-  reconcileDiagramSelection: () => void;
   selectDiagramPagesPart: (part: 'frame' | 'number' | 'picture' | 'text' | null) => void;
   /**
    * Select a step and open it in detail, with Select in hand when the detail
@@ -2995,7 +2996,7 @@ export interface DiagramSliceActions {
    * capture began (`beginStepCapture`).
    */
   commitDiagramCapture: (
-    start: StepCaptureStart,
+    start: CaptureRunStart,
     captured: { source: DiagramCpSource; picture: CapturedPicture },
     label: string
   ) => Promise<{ changed: boolean; tooDetailed: boolean; spreadFailed?: SpreadFailure } | null>;
@@ -3005,10 +3006,28 @@ export interface DiagramSliceActions {
    * that could not draw the record's order leaves. Null when it was dropped.
    */
   commitDiagramLayerOrder: (
-    start: StepCaptureStart,
+    start: CaptureRunStart,
     layerOrder: string,
     label: string
   ) => { changed: boolean } | null;
+  /**
+   * Land a drawn pattern, its picture taken, in a step that owns it, as one
+   * undo step; a step it lands in anew is selected. Or why it did not land.
+   */
+  landDiagramPattern: (
+    target: DiagramPatternTarget,
+    landing: PatternLanding
+  ) => PatternLandingOutcome;
+  /**
+   * Land an import's steps at `anchor` as one undo step, the first of them
+   * filling an empty step there and selected; `assets` is what they name that
+   * the diagram may not have. The steps' ids, or null when nothing landed.
+   */
+  landDiagramImport: (
+    steps: readonly DiagramStep[],
+    assets: readonly KnownDiagramAsset[],
+    anchor: DiagramAddAnchor
+  ) => string[] | null;
   /**
    * Choose a step's pattern: select it and show the pattern picker for it.
    * False for a step that is not there, or cannot be changed.

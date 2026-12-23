@@ -63,7 +63,8 @@ says what is done.
   kernel's own `selected` flags are not the selection on screen.
 - `executeOristudioCpCommand` (`projectSlice.ts:2753-2887`) does far more than
   change the pattern:
-  - it refuses while a Diagram import runs, and counts the tool's use;
+  - it counts the tool's use (it also refused while a Diagram import ran, until
+    7.2: an import no longer touches Edit);
   - it writes the document, lineage, carried-over CAMV, selection, revision,
     active finding, list of operations, both error fields and `dirty`;
   - it adds a history entry that also carries annotations, folded figures,
@@ -265,6 +266,10 @@ says what is done.
   (`CpContextToolPanel.tsx:266-275`), so it gains props that pass `inside` and
   `height` through. Without `inside` the window ends 8px from the screen's
   edge, over the gutter on desktop.
+- **The app's messages come up above the foot.** Their corner is where Cancel
+  and the commit button are, so a `viewport` frame says how tall its foot is
+  and the toaster starts above it (`useToastsAbove`): over the canvas, as in
+  Edit. What the window itself has to say comes up there too.
 - **The opening tool** is the one last picked this session, else Box Select.
   Edit asks the pattern's own mouse mode in between
   (`CreasePatternPanel.tsx:1288-1302`). That comes from an `.ori` file's
@@ -1385,8 +1390,9 @@ step of each track re-reads what it touches.
   `main`, with this plan as its first commit. `main` gets one pull request for
   it at the end, after Zach's pass on its preview.
 - **Edit's side goes to `main` first** (D26): 1.1 to 1.3, 2.1 and wave 3, on
-  `claude/cp-editor-edit-side`, in a pull request of its own. The feature
-  branch merges it in after every step the modal needs.
+  `claude/cp-editor-edit-side`, in a pull request of its own (#844, on `main`
+  since 2026-12-23). The feature branch merged it in after every step the modal
+  needed.
 - **Each step below is one branch** unless it says otherwise, built in a
   worktree of its own. Agents push branches, not pull requests. Each gets one
   review and one fix.
@@ -2220,7 +2226,9 @@ and Snapping in the title bar. The Escape ladder gains the tools' rungs.
   line and a cleared error (`clipboardSlice.ts:121-126, 232-240`).
 - **The drawing script** runs on both surfaces and must leave the same creases.
   For it, a dev build puts the controller's state on `window` while the modal is
-  open, as the workspace store does.
+  open, as the workspace store does. `node scripts/cp-tools-check.mjs --server
+  <dev server>` does its 83 gestures in Edit and in the modal, and compares the
+  patterns they leave (2026-12-22: no difference, in Chromium and in WebKit).
 
 #### Wave 6: phones and the ways in
 
@@ -2244,6 +2252,9 @@ the tool window's `inside` and `height`, landscape (D22) and Back (D23).
   - Closing any other way settles the opening first and goes back after, or the
     blocker would ask about a pattern that is gone.
   - With a sheet open, Back closes the sheet, as Escape does.
+  - Two quick Backs on a busy page: the router turns the first round and takes
+    the second for that turn, so it never hears it. The modal hears each move
+    before the router does (`routing/movesFirst.ts`) and turns that one round.
   - Left as they are: one Forward that does nothing after Back, and one Back
     that does nothing after a reload with the modal open.
 - **Done when** a step can be drawn and added on an iPhone (Simulator, Safari
@@ -2345,7 +2356,8 @@ commit, the dialog and the words.
 **7.2 What it leaves behind** (0.5–1.25 h). Commits of their own, so that the
 switch and the clean-up can be read apart: the paired undo between Edit and the
 Diagram, `diagramImportBusy`, and making an Edit document when there is none.
-The kernel's `append_disjoint` is optional and last.
+The kernel's `append_disjoint` is optional and last. (Done: it is gone, with its
+bridge calls and its Tauri command.)
 
 #### Wave 8: proof
 
@@ -2831,16 +2843,35 @@ of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
 - [x] 4.2 The rest of the pattern source, and its guard
 - [x] 4.3 An engine of the step's own
 - [x] 4.4 Folded, Simulated and Refresh on owned steps
-- [ ] 4.5 Pose on owned steps
+- [x] 4.5 Pose on owned steps
 - [x] 4.6 Shown like the step before
-- [ ] 5.1 The canvas, the rail and the bar in the modal
-- [ ] 5.2 Every key answered
-- [ ] 5.3 Edit left alone
-- [ ] 6.1 The phone layout
-- [ ] 6.2 Edit Pattern…
+- [x] 5.1 The canvas, the rail and the bar in the modal
+- [x] 5.2 Every key answered
+- [x] 5.3 Edit left alone
+- [x] 6.1 The phone layout
+- [x] 6.2 Edit Pattern…
 - [x] 6.3 Empty steps and the empty diagram
 - [x] 6.4 The previous pattern
-- [ ] 6.5 Layer order and Copy view on owned steps
-- [ ] 7.1 Importing several patterns
-- [ ] 7.2 What the old import leaves behind
+- [x] 6.5 Layer order and Copy view on owned steps
+- [x] 7.1 Importing several patterns
+- [x] 7.2 What the old import leaves behind
 - [ ] 8.1 Checked on the web, the Mac app, an iPhone and an Android phone
+  - [x] The web, in Chromium, WebKit and Firefox, on a development and a
+    production build: every way in, every Show as, save and reopen, undo across
+    the commit, a pattern with errors, an engine that dies mid-draw, the
+    browser's Back (2026-12-23)
+  - [x] Keys and both wheel settings beside Edit, with keys moved in Settings and
+    with a sheet open; an iPad simulator with a keyboard; Control instead of
+    Command, in a Chromium that says it is Windows (2026-12-23)
+  - [x] The Mac app, a debug build, with its menu bar (2026-12-23)
+  - [x] A phone's layout in an Android 14 emulator, a tablet's in an iPad
+    simulator, both turned on their sides; all nine languages down to 320 px
+    (2026-12-23)
+  - [x] The numbers: 0 of 420 diagram steps changed, no difference in 83
+    gestures, about 10,000 creases as fast as in Edit (2026-12-23)
+  - [x] 38 real diagrams: drawing on from a step, adding it, undoing it; and
+    random walks through the window, 15,000 actions in the three browsers
+    (2026-12-23)
+  - [x] The final pull request's preview (2026-12-23)
+  - [ ] An iPhone, and five minutes with a real phone
+  - Windows and Linux: no machine for them; the pull request says so

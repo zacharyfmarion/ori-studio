@@ -6,7 +6,8 @@
  * change and one on the working copy, and compares a picture taken in the
  * middle of each gesture, one taken after it, and the pattern it left. What the
  * tools send the kernel is pinned by `cpToolContract.test.tsx`; the canvas that
- * test stubs is what runs here.
+ * test stubs is what runs here. With `--server` it does them in Edit and in the
+ * pattern editor's window instead, and compares the pattern each left.
  *
  * Both servers run on this Mac and no picture is kept in the repository: the
  * same commit draws differently on another machine. So this runs locally, never
@@ -21,7 +22,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
+import * as playwright from 'playwright';
 import { darkBox, pixelDiff, settle, steadyShot } from './lib/canvasShots.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,7 +35,11 @@ const HELP = `Compare what the crease-pattern tools draw on two dev servers.
   --before <url>     the dev server of the commit before the change
   --after <url>      the dev server of the working copy
   --group <name>     only this group (repeat for more); see --list
-  --surface <name>   where the tools are: edit (the default, and the only one so far)
+  --surface <name>   where the tools are: edit (the default) or modal, the crease
+                     pattern editor's window over the Diagram
+  --server <url>     instead of the two: Edit against that window, on this one
+                     server. The same gestures must leave the same creases.
+  --browser <name>   chromium (the default) or webkit
   --pages <n>        browser pages at a time (default 8)
   --list             list the groups and their gestures
 
@@ -43,6 +48,17 @@ A server each, from two checkouts, both with their wasm built:
   DEV_SERVER_PORT=5302 <checkout before>/scripts/dev-server.sh start
   DEV_SERVER_PORT=5301 scripts/dev-server.sh start
   node scripts/cp-tools-check.mjs --before http://localhost:5302 --after http://localhost:5301
+
+The window alone, before and after, and the window against Edit:
+
+  node scripts/cp-tools-check.mjs --surface modal --before http://localhost:5302 --after http://localhost:5301
+  node scripts/cp-tools-check.mjs --server http://localhost:5301
+
+The window's canvas has another size than Edit's, so with --server no pictures
+are compared: only the creases, circles, points and selection each gesture
+leaves, and what the tool's window says. "edit" and "modal" stand for "before"
+and "after" there. Gestures the window has nothing for (its Text tool, a
+reference image) are left out, and listed first with the reason.
 
 Restart a server after changing what it serves, or it can go on serving part of
 the old code. It exits 0 when nothing differs.
@@ -67,7 +83,12 @@ error, which is named. To see whether a difference is the change's, run the same
 commit on both servers with --group: it must show none.
 
 Every picture of the last run is in artifacts/cp-tools-check/.
-Needs Node 22 and Playwright's Chromium.`;
+Needs Node 22 and Playwright's Chromium.
+
+WebKit refuses the workers of a dev server. Give it sites built for development
+(apps/web: NODE_ENV=development vite build --mode development) and served with
+the headers of production (servePagesLike in scripts/lib/serve-dist.mjs). It
+cannot be touched with two fingers from here, so the touch group is left out.`;
 
 // ---------------------------------------------------------------------------
 // The pattern
@@ -581,14 +602,28 @@ const TOUCH_PAGE = {
   hasTouch: true,
   isMobile: true,
 };
-const MOUSE_PAGE = { viewport: { width: 1180, height: 820 } };
 
 // ---------------------------------------------------------------------------
 // Where the tools are
 
+const EDITS_OWN = 'it is made on Edit’s canvas';
+const WORKSPACE_LEFT = 'the window closes with the workspace it is over';
+
+/** The tools with neither a button nor a key of their own, on keys the app has free. */
+const KEYS_GIVEN = {
+  'cp.action.select-polygon': { key: 'F8' },
+  'cp.action.crease-make-unassigned': { key: 'F9' },
+};
+const TOOL_KEYS = {
+  CreaseSetFoldAngle: 'Shift+F',
+  SelectPolygon: KEYS_GIVEN['cp.action.select-polygon'].key,
+  CreaseMakeUnassigned: KEYS_GIVEN['cp.action.crease-make-unassigned'].key,
+};
+
 /**
  * A place with the crease-pattern canvas in it: how it is opened on a pattern,
- * and what the pattern and the selection are there.
+ * and what the pattern and the selection are there. `lacks` names the gestures
+ * it has nothing for, by group and gesture, and why.
  */
 const SURFACES = {
   edit: {
@@ -632,8 +667,88 @@ const SURFACES = {
         image
       ),
     canvas: (page) => page.locator('canvas.cp-webgl-layer'),
+    viewport: { width: 1180, height: 820 },
+    lacks: {},
+  },
+
+  modal: {
+    async load(page, url) {
+      await page.addInitScript((bindings) => {
+        localStorage.setItem('oristudio:shortcuts', JSON.stringify({ version: 2, bindings }));
+      }, KEYS_GIVEN);
+      await page.goto(new URL('/diagram', url).href, { waitUntil: 'load', timeout: 120000 });
+      await page.waitForFunction(
+        () =>
+          window.__treemakerWorkspaceStore?.getState().engineReady === true &&
+          '__treemakerCpEditor' in window,
+        null,
+        { timeout: 120000 }
+      );
+    },
+    /** A window opened for this pattern, as a new step is drawn, with no tool from the last one. */
+    async start(page) {
+      const dialog = patternDialog(page);
+      if (await dialog.count()) {
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        const discard = page.getByRole('button', { name: 'Discard', exact: true });
+        await discard.or(page.locator('body:not(:has([role="dialog"]))')).first().waitFor();
+        if (await discard.count()) await discard.click();
+        await dialog.waitFor({ state: 'detached' });
+      }
+      await page.evaluate(() =>
+        window.__treemakerWorkspaceStore.setState({ oristudioCpActiveToolId: null })
+      );
+      await page.getByRole('button', { name: 'More ways to add steps' }).click();
+      await page.getByRole('menuitem', { name: 'Draw pattern…' }).click();
+      await dialog.getByRole('button', { name: /^Drop a .cp/ }).waitFor();
+      await dialog.evaluate((element, text) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([text], 'tools.cp'));
+        const init = { bubbles: true, cancelable: true, dataTransfer };
+        element.dispatchEvent(new DragEvent('drop', init));
+      }, PATTERN);
+      await dialog.locator('canvas').waitFor();
+      await page.waitForFunction(
+        () => window.__treemakerCpEditor()?.getState().document !== null,
+        null,
+        { timeout: 30000 }
+      );
+    },
+    read: (page) =>
+      page.evaluate(() => {
+        const state = window.__treemakerCpEditor().getState();
+        return {
+          pattern: state.document.document.crease_pattern,
+          annotations: [],
+          pins: [],
+          selection: state.selection,
+          error: state.error,
+        };
+      }),
+    pickByName: (page, operation) => page.keyboard.press(TOOL_KEYS[operation]),
+    canvas: (page) => patternDialog(page).locator('canvas.cp-webgl-layer'),
+    // Tall enough for the paper to be as large as on Edit's page, and so wide that no tool's window lies on it.
+    viewport: { width: 1440, height: 802 },
+    lacks: {
+      'boxes / Suppression Region': EDITS_OWN,
+      'moving / Pin Vertex, then Move': 'a pin is Edit’s, not the pattern’s',
+      'images and text / Text by a click': EDITS_OWN,
+      'images and text / Text in a box': EDITS_OWN,
+      'images and text / Move an image': 'a reference image lies on Edit’s canvas',
+      'leaving and coming back / with a tool in hand': WORKSPACE_LEFT,
+      'leaving and coming back / halfway through a gesture': WORKSPACE_LEFT,
+      'leaving and coming back / with creases selected': WORKSPACE_LEFT,
+    },
   },
 };
+
+const patternDialog = (page) => page.getByRole('dialog', { name: 'Draw pattern' });
+
+/** The gestures of a group that `surfaces` all have something for. */
+const casesOn = (surfaces, group) =>
+  Object.entries(GROUPS[group]).filter(([name]) =>
+    surfaces.every(({ lacks }) => !(`${group} / ${name}` in lacks))
+  );
 
 // ---------------------------------------------------------------------------
 // Waiting
@@ -708,6 +823,8 @@ async function engineAnswered(page) {
 
 /** Room at the canvas's top and bottom for what floats there, which `darkBox` must not see. */
 const PAPER_CLIP = { top: 64, bottom: 64 };
+/** Darker than this is the paper's outline, by the browser: WebKit draws some sides of it lighter. */
+const PAPER_INK = { chromium: 90, webkit: 150 };
 
 class Hand {
   constructor(page, surface, touchscreen) {
@@ -739,7 +856,8 @@ class Hand {
       width: box.width,
       height: box.height - PAPER_CLIP.top - PAPER_CLIP.bottom,
     };
-    const paper = await darkBox(this.page, await this.page.screenshot({ clip }), 90);
+    const ink = PAPER_INK[this.page.context().browser().browserType().name()];
+    const paper = await darkBox(this.page, await this.page.screenshot({ clip }), ink);
     if (!paper) throw new Error('No paper on the canvas');
     this.paper = {
       x: clip.x + paper.minX,
@@ -997,7 +1115,7 @@ const PICTURE_STYLE = `
 async function openPage(browser, url, surface, group) {
   const touchscreen = group === 'touch';
   const context = await browser.newContext({
-    ...(touchscreen ? TOUCH_PAGE : MOUSE_PAGE),
+    ...(touchscreen ? TOUCH_PAGE : { viewport: surface.viewport }),
     deviceScaleFactor: 1,
     reducedMotion: 'reduce',
     locale: 'en-US',
@@ -1014,9 +1132,8 @@ async function openPage(browser, url, surface, group) {
 /** So a long group does not keep everybody waiting: how many cases one page does. */
 const CASES_PER_PAGE = 6;
 
-/** A group's cases in the lots a page does, the same lots on both servers. */
-function lots(group) {
-  const cases = Object.entries(GROUPS[group]);
+/** A group's cases in the lots a page does, the same lots on both sides. */
+function lots(cases) {
   return Array.from({ length: Math.ceil(cases.length / CASES_PER_PAGE) }, (_, i) =>
     cases.slice(i * CASES_PER_PAGE, (i + 1) * CASES_PER_PAGE)
   );
@@ -1061,38 +1178,57 @@ async function inParallel(jobs, limit) {
 
 const fileName = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
+/** Do two lines say the same, but for numbers no further apart than `apart`? */
+function sameLine(a, b, apart) {
+  if (a === b || apart === 0) return a === b;
+  const NUMBER = /-?\d+(?:\.\d+)?/g;
+  const [left, right] = [a.match(NUMBER) ?? [], b.match(NUMBER) ?? []];
+  return (
+    a.replace(NUMBER, '#') === b.replace(NUMBER, '#') &&
+    left.every((each, at) => Math.abs(each - right[at]) <= apart)
+  );
+}
+
 /** Lines only one side has, as a diff; a repeated line counts as often as it is there. */
-function lineDiff(before, after) {
+function lineDiff(before, after, apart) {
   const left = [...before];
   const added = after.filter((line) => {
-    const at = left.indexOf(line);
+    const at = left.findIndex((each) => sameLine(each, line, apart));
     if (at >= 0) left.splice(at, 1);
     return at < 0;
   });
-  if (left.length + added.length === 0 && before.join('\n') !== after.join('\n'))
+  if (
+    left.length + added.length === 0 &&
+    before.some((line, at) => !sameLine(line, after[at], apart))
+  )
     return ['  the same lines, in another order'];
   return [...left.map((line) => `- ${line}`), ...added.map((line) => `+ ${line}`)];
 }
 
-/** What differs between the two servers in one case, as lines to print; empty when nothing does. */
-async function compareCase(page, before, after, picturePath) {
+/** What a click off the grid places, which is only as near as a pixel of the canvas. */
+const PLACED = new Set(['creases', 'circles', 'points']);
+const ONE_PIXEL = 1;
+
+/** What differs between the two sides in one case, as lines to print; empty when nothing does. */
+async function compareCase(page, sides, results, picturePath, pictures) {
+  const [one, other] = sides;
+  const [left, right] = sides.map((side) => results[side]);
   const report = [];
-  for (const [side, result] of [
-    ['before', before],
-    ['after', after],
-  ]) {
+  for (const side of sides) {
+    const result = results[side];
     if (result.failed) {
       report.push(`could not be done on "${side}": ${result.failed}`);
       if (result.shots.after) report.push(`  the page then  ${picturePath(side, 'after')}`);
     } else if (result.drawsNothing) report.push(`draws nothing during it on "${side}"`);
   }
-  if (before.failed || after.failed) return report;
+  if (left.failed || right.failed) return report;
 
-  for (const when of ['during', 'after']) {
-    const [a, b] = [before.shots[when], after.shots[when]];
+  const from = (side, when) => `  ${side.padEnd(7)} ${picturePath(side, when)}`;
+  for (const when of pictures ? ['during', 'after'] : []) {
+    const [a, b] = [left.shots[when], right.shots[when]];
     if ((!a && !b) || (a && b && a.equals(b))) continue;
     if (!a || !b) {
-      report.push(`the picture ${when} it is missing on "${a ? 'after' : 'before'}"`);
+      report.push(`the picture ${when} it is missing on "${a ? other : one}"`);
       continue;
     }
     const diff = await pixelDiff(page, a, b);
@@ -1102,39 +1238,46 @@ async function compareCase(page, before, after, picturePath) {
       await writeFile(picturePath('diff', when), Buffer.from(diff.diff, 'base64'));
       report.push(
         `${label}: ${diff.differing} pixels differ, by up to ${diff.maxDelta} of 255`,
-        `  before  ${picturePath('before', when)}`,
-        `  after   ${picturePath('after', when)}`,
-        `  diff    ${picturePath('diff', when)}`
+        ...[...sides, 'diff'].map((side) => from(side, when))
       );
     } else {
       report.push(
         `${label}: ${diff.sizes.map((size) => size.join(' x ')).join(' became ')}`,
-        `  before  ${picturePath('before', when)}`,
-        `  after   ${picturePath('after', when)}`
+        ...sides.map((side) => from(side, when))
       );
     }
   }
-  const compareWords = (when, left, right) => {
-    for (const what of Object.keys(left)) {
-      const lines = lineDiff(left[what], right[what]);
+  const compareWords = (when, leftWords, rightWords) => {
+    for (const what of Object.keys(leftWords)) {
+      // Of the two places, each has a view of its own.
+      if (!pictures && what === 'words in the status strip') continue;
+      const apart = !pictures && PLACED.has(what) ? ONE_PIXEL : 0;
+      const lines = lineDiff(leftWords[what], rightWords[what], apart);
       if (lines.length > 0)
         report.push(`the ${what} ${when} it:`, ...lines.map((line) => `  ${line}`));
     }
   };
-  compareWords('during', before.saidDuring, after.saidDuring);
-  compareWords('after', { ...before.left, ...before.said }, { ...after.left, ...after.said });
+  compareWords('during', left.saidDuring, right.saidDuring);
+  compareWords('after', { ...left.left, ...left.said }, { ...right.left, ...right.said });
   return report;
 }
 
-async function compareServers({ before, after, groups, surface, pages }) {
+/**
+ * Do the gestures on two sides, `{ name: { url, surface } }`, and say what
+ * differs: with `pictures` each picture as well, for the same place on two
+ * servers.
+ */
+async function compareSides({ sides, groups, browserType, pages, pictures }) {
   await rm(outputRoot, { recursive: true, force: true });
-  const browser = await chromium.launch();
+  const names = Object.keys(sides);
+  const surfaces = Object.values(sides).map(({ surface }) => surface);
+  const browser = await browserType.launch();
   try {
-    const results = { before: {}, after: {} };
-    // The two servers' pages of a lot are next to each other in the queue, so a slow Mac is slow for both.
+    const results = Object.fromEntries(names.map((side) => [side, {}]));
+    // The two sides' pages of a lot are next to each other in the queue, so a slow Mac is slow for both.
     const jobs = groups.flatMap((group) =>
-      lots(group).flatMap((cases) =>
-        Object.entries({ before, after }).map(([side, url]) => async () => {
+      lots(casesOn(surfaces, group)).flatMap((cases) =>
+        Object.entries(sides).map(([side, { url, surface }]) => async () => {
           const drawn = await runCases(browser, url, surface, group, cases);
           results[side][group] = { ...results[side][group], ...drawn };
         })
@@ -1147,22 +1290,16 @@ async function compareServers({ before, after, groups, surface, pages }) {
     const differences = [];
     for (const group of groups) {
       const folder = (side) => path.join(outputRoot, side, fileName(group));
-      await Promise.all(
-        ['before', 'after', 'diff'].map((side) => mkdir(folder(side), { recursive: true }))
-      );
-      for (const name of Object.keys(GROUPS[group])) {
+      await Promise.all([...names, 'diff'].map((side) => mkdir(folder(side), { recursive: true })));
+      for (const [name] of casesOn(surfaces, group)) {
         cases += 1;
         const picturePath = (side, when) =>
           path.join(folder(side), `${fileName(name)}-${when}.png`);
-        for (const side of ['before', 'after'])
-          for (const [when, shot] of Object.entries(results[side][group][name].shots))
+        const both = Object.fromEntries(names.map((side) => [side, results[side][group][name]]));
+        for (const side of names)
+          for (const [when, shot] of Object.entries(both[side].shots))
             if (shot) await writeFile(picturePath(side, when), shot);
-        const report = await compareCase(
-          page,
-          results.before[group][name],
-          results.after[group][name],
-          picturePath
-        );
+        const report = await compareCase(page, names, both, picturePath, pictures);
         if (report.length > 0)
           differences.push([`${group} / ${name}`, ...report.map((l) => `  ${l}`)]);
       }
@@ -1182,6 +1319,8 @@ async function main() {
       after: { type: 'string' },
       group: { type: 'string', multiple: true },
       surface: { type: 'string', default: 'edit' },
+      server: { type: 'string' },
+      browser: { type: 'string', default: 'chromium' },
       pages: { type: 'string', default: '8' },
       list: { type: 'boolean' },
       help: { type: 'boolean' },
@@ -1197,23 +1336,45 @@ async function main() {
       );
     return undefined;
   }
-  if (!values.before || !values.after)
-    throw new Error('Give both servers: --before <url> --after <url>. See --help.');
   const surface = SURFACES[values.surface];
   if (!surface)
     throw new Error(`No surface "${values.surface}"; there is ${Object.keys(SURFACES).join(', ')}`);
-  const groups = values.group ?? Object.keys(GROUPS);
+  if (!(values.browser in PAPER_INK))
+    throw new Error(
+      `No browser "${values.browser}"; there is ${Object.keys(PAPER_INK).join(', ')}`
+    );
+  let sides;
+  if (values.server) {
+    if (values.before || values.after) throw new Error('Give --server, or --before and --after');
+    sides = Object.fromEntries(
+      Object.entries(SURFACES).map(([name, each]) => [name, { url: values.server, surface: each }])
+    );
+  } else if (values.before && values.after) {
+    sides = { before: { url: values.before, surface }, after: { url: values.after, surface } };
+  } else {
+    throw new Error('Give both servers: --before <url> --after <url>. See --help.');
+  }
+  const touched = values.browser === 'chromium';
+  const groups =
+    values.group ?? Object.keys(GROUPS).filter((group) => touched || group !== 'touch');
   const unknown = groups.filter((group) => !GROUPS[group]);
   if (unknown.length > 0)
     throw new Error(`No group "${unknown[0]}"; there are ${Object.keys(GROUPS).join(', ')}`);
 
+  const lacks = Object.entries(
+    Object.assign({}, ...Object.values(sides).map((side) => side.surface.lacks))
+  ).filter(([name]) => groups.some((group) => name.startsWith(`${group} / `)));
+  if (lacks.length > 0)
+    console.log(`Left out:\n${lacks.map(([name, why]) => `  ${name}: ${why}\n`).join('')}`);
+
   const started = Date.now();
-  const { cases, differences } = await compareServers({
-    before: values.before,
-    after: values.after,
+  const { cases, differences } = await compareSides({
+    sides,
     groups,
-    surface,
+    browserType: playwright[values.browser],
     pages: Number(values.pages),
+    // The two places are not the same size.
+    pictures: !values.server,
   });
   for (const lines of differences) console.log(`\n${lines.join('\n')}`);
   const took = `${Math.round((Date.now() - started) / 1000)} s`;

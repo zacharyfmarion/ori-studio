@@ -1,10 +1,10 @@
 /**
- * The foot's refusal note (`LayerOrderDialogFrame.module.css`, `.footNote`)
- * is the theme's primary text on the foot (`--bg-elevated`), its danger said
- * by the icon beside it, not its colour: the danger hue reads under 4.5:1 on
- * the foot in some presets, and so does primary text in the two Solarized
- * ones. So it is `--text-on-elevated`, primary text unless that falls short
- * there (`themes/textOnFill.ts`), held at 4.5:1 or better over every preset.
+ * A dialog's refusal note (`DialogFootNote.module.css`, `.note`) is the
+ * theme's primary text on the foot (`--bg-elevated`), its danger said by the
+ * icon beside it, not its colour: the danger hue reads under 4.5:1 on the foot
+ * in some presets, and so does primary text in the two Solarized ones. So it
+ * is `--text-on-elevated`, primary text unless that falls short there
+ * (`themes/textOnFill.ts`), held at 4.5:1 or better over every preset.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,14 +17,14 @@ const variable = (theme: (typeof PRESET_THEMES)[number], name: string) =>
     .filter(([key]) => key === name)
     .at(-1)?.[1] ?? '';
 
-describe('the foot’s refusal note', () => {
+describe('a dialog’s refusal note', () => {
   it('is set in the text that reads on the foot', () => {
     const css = readFileSync(
-      resolve(process.cwd(), 'src/components/layer-order/LayerOrderDialogFrame.module.css'),
+      resolve(process.cwd(), 'src/components/ui/DialogFootNote.module.css'),
       'utf8'
     );
-    const footNote = /\.footNote\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(footNote).toMatch(/color:\s*var\(--text-on-elevated,\s*var\(--text-primary\)\);/);
+    const note = /\.note\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(note).toMatch(/color:\s*var\(--text-on-elevated,\s*var\(--text-primary\)\);/);
   });
 
   it.each(PRESET_THEMES.map((theme) => [theme.name, theme] as const))(

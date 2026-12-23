@@ -128,6 +128,7 @@ import {
   duplicateOristudioCpFoldedFigure as duplicateRuntimeOristudioCpFoldedFigure,
   duplicateOristudioCp3dFoldedFigure as duplicateRuntimeOristudioCp3dFoldedFigure,
   exportOristudioCpDocumentAsFold,
+  exportOristudioCpLinesAsFold,
   fold3dOristudioCpDocument as fold3dRuntimeOristudioCpDocument,
   fold3dWithOrderOristudioCpDocument,
   fold3dOristudioCpFigureAnother as fold3dRuntimeOristudioCpFigureAnother,
@@ -482,12 +483,14 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   // while any cancellable run is listed, so Escape would be swallowed by a fold
   // that no longer exists for the rest of the session — no deselect, no
   // tool-input cancel, no leaving the text editor — under a non-dismissible
-  // "Folding…" toast whose Stop writes into a dead worker's buffer.
+  // "Folding…" toast whose Stop writes into a dead worker's buffer. A run on an
+  // engine of its own is not on the one that went, and stays to be stopped.
   stopListeningForCpEngineLoss?.();
   stopListeningForCpEngineLoss = onEngineLost(({ engine }) => {
     if (engine !== 'oristudio-cp') return;
-    if (Object.keys(get().oristudioCpFoldRuns).length === 0) return;
-    set({ oristudioCpFoldRuns: {} });
+    const runs = Object.entries(get().oristudioCpFoldRuns);
+    const going = runs.filter(([, run]) => run.ownEngine);
+    if (going.length < runs.length) set({ oristudioCpFoldRuns: Object.fromEntries(going) });
   });
 
   // Handles are owned by reachability (live list + history), not by the delete
@@ -2563,7 +2566,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         document,
         lineIds,
         fold,
-        selectCpAuxLinesAreFacets(get())
+        selectCpAuxLinesAreFacets(get()),
+        exportOristudioCpLinesAsFold
       );
       const artifacts = foldArtifactsSimulating(fold, source);
       warnIfFacesWereInferred(fold, artifacts.fold, 'simulate');

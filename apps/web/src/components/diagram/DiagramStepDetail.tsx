@@ -44,6 +44,7 @@ import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPo
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
 import { useStepDrawnStyle } from '../../diagram/capture/stepLightPreview';
 import { Button } from '../ui/Button';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import { IconButton } from '../ui/IconButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Toolbar } from '../ui/Toolbar';
@@ -107,6 +108,7 @@ export function DiagramStepDetail({
   onBack,
   onStep,
   onUpload,
+  onDraw,
   patternOpen,
   onLink,
   onFromReferences,
@@ -136,6 +138,8 @@ export function DiagramStepDetail({
   onStep: (direction: -1 | 1) => void;
   /** Pick a picture for this step. Called from the click itself. */
   onUpload: () => void;
+  /** Draw this step's pattern, in the crease pattern editor. */
+  onDraw: () => void;
   /** A crease pattern is open, to link this step to or plan in References. */
   patternOpen: boolean;
   /** Choose this step's pattern: the picker, in the Step pane. */
@@ -313,7 +317,14 @@ export function DiagramStepDetail({
   );
 
   return (
-    <div ref={root} className={styles.detail} role="region" aria-label={title} tabIndex={-1}>
+    <div
+      ref={root}
+      className={styles.detail}
+      role="region"
+      aria-label={title}
+      tabIndex={-1}
+      data-step-detail=""
+    >
       <div className={`panel-toolbar ${styles.bar}`}>
         <div className="panel-toolbar__group">
           <Button size="sm" variant="ghost" onClick={onBack}>
@@ -438,6 +449,7 @@ export function DiagramStepDetail({
               stepId={step.id}
               scope={linked.scope}
               known={knownCreasesOf(linked)}
+              own={linkedPose.simulatorPattern}
               render={linked.render}
               style={drawnStyle}
               annotations={ghost}
@@ -540,6 +552,10 @@ export function DiagramStepDetail({
                 <Button size="sm" variant="secondary" disabled={readOnly} onClick={onUpload}>
                   <Upload size={14} aria-hidden="true" />
                   {t('panels:diagram.actions.uploadPicture', 'Upload Picture…')}
+                </Button>
+                <Button size="sm" variant="secondary" disabled={readOnly} onClick={onDraw}>
+                  <DrawPatternIcon size={14} />
+                  {t('panels:diagram.actions.drawPattern', 'Draw Pattern…')}
                 </Button>
                 {patternOpen ? (
                   <>

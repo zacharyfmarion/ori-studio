@@ -8,17 +8,48 @@
  * last, on fresh copies of the pattern. A check that throws is recorded on
  * the case, never fatal to the run.
  */
-import { isStep, type DiagramStep } from '../document/diagramDocument';
+import { isStep, type DiagramDocument, type DiagramStep } from '../document/diagramDocument';
 import { captureRecord, captureSkipReason, windowCheck } from './datasetCapture';
 import { caseText, sha256, type CorpusCase } from './datasetCorpus';
 import { checkFile, openCorpusProject } from './datasetFile';
-import { freePattern, loadPattern, type LoadedPattern } from './datasetKernel';
+import { freePattern, loadOwnPattern, loadPattern, type LoadedPattern } from './datasetKernel';
 import { repaintStep } from './datasetPaint';
 import { auxProbe } from './datasetProbe';
-import type { CaptureRecord, CaseResult, ResultsWriter, StepResult } from './datasetResults';
+import type { CaseResult, ResultsWriter, StepResult } from './datasetResults';
 import { statusRecords } from './datasetStatus';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The step captured again and its window checked, on its own pattern when it has one, else on the project's. */
+async function captureOn(
+  project: LoadedPattern | null,
+  diagram: DiagramDocument,
+  step: DiagramStep,
+  write: (sceneJson: string) => string
+): Promise<Pick<StepResult, 'capture' | 'window'>> {
+  const skipped = (reason: string) => ({
+    capture: { outcome: 'skipped' as const, reason },
+    window: null,
+  });
+  const own = step.source?.kind === 'cp' ? step.source.pattern : undefined;
+  const pattern = own === undefined ? project : await loadOwnPattern(diagram, own);
+  if (!pattern) {
+    if (own !== undefined) return skipped('its own pattern does not read');
+    if (step.source?.kind === 'cp') return skipped('the project has no crease pattern');
+    return skipped(captureSkipReason(step) ?? 'nothing to capture');
+  }
+  try {
+    const { record: capture } = await captureRecord(pattern, diagram, step, write);
+    if (capture.outcome !== 'captured') return { capture, window: null };
+    try {
+      return { capture, window: await windowCheck(pattern, diagram, step) };
+    } catch (error) {
+      return { capture, window: { error: message(error) } };
+    }
+  } finally {
+    if (own !== undefined) await freePattern(pattern);
+  }
+}
 
 export async function runCase(
   dir: string,
@@ -77,25 +108,9 @@ export async function runCase(
       } catch (error) {
         repaint = { error: message(error) };
       }
-      let capture: CaptureRecord;
-      let window: StepResult['window'] = null;
-      if (step.source?.kind === 'cp' && !pattern) {
-        capture = { outcome: 'skipped', reason: 'the project has no crease pattern' };
-      } else if (!pattern) {
-        capture = { outcome: 'skipped', reason: captureSkipReason(step) ?? 'nothing to capture' };
-      } else {
-        const captured = await captureRecord(pattern, diagram, step, (json) =>
-          writer.writeGz(`${folder(step)}/capture.json`, json)
-        );
-        capture = captured.record;
-        if (captured.record.outcome === 'captured') {
-          try {
-            window = await windowCheck(pattern, diagram, step);
-          } catch (error) {
-            window = { error: message(error) };
-          }
-        }
-      }
+      const { capture, window } = await captureOn(pattern, diagram, step, (json) =>
+        writer.writeGz(`${folder(step)}/capture.json`, json)
+      );
       const source = step.unknown ? 'locked' : (step.source?.kind ?? 'empty');
       const render =
         step.source && 'render' in step.source ? (step.source.render?.mode ?? null) : null;

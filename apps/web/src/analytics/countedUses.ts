@@ -11,7 +11,8 @@
  *
  * A window opens at the first counted use and closes after
  * {@link USE_COUNT_WINDOW_MS}, or earlier when the provider flushes it (the page
- * is hidden or unloads). Within it, each tool or command sends:
+ * is hidden or unloads). Within it, each tool or command sends, for each
+ * `surface` it names, if it names one:
  *
  * - **Its first use, at once**, as the event it always was (`cp tool used`,
  *   `command invoked`), with `counting: 'first_in_window'`. It never waits for
@@ -95,7 +96,8 @@ export function createUseCounter(
         openedAt = Date.now();
         timer = setTimeout(() => counter.flush(), windowMs);
       }
-      const key = `${eventName}\u0000${String(properties[COUNTED_USE_EVENTS[eventName].key])}`;
+      const name = String(properties[COUNTED_USE_EVENTS[eventName].key]);
+      const key = [eventName, name, String(properties.surface)].join('\u0000');
       const seen = pending.get(key);
       if (seen) {
         seen.uses += 1;

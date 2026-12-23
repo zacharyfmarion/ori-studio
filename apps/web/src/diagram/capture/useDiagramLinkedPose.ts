@@ -5,10 +5,8 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramTurnModelInput } from '../../analytics';
-import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { spreadValuesHold } from '../../cp-workspace/folded/layerSpreadControls';
-import { onEngineLost } from '../../engines/engineHost';
 import { announceUprightSet } from '../../lib/uprightFeedback';
 import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -33,6 +31,7 @@ import {
   clampSpreadAmount,
   clampSpreadAxis,
   clampSpreadSkew,
+  ownsPattern,
   showAsOf,
   spreadFailedOf,
   stepById,
@@ -41,6 +40,7 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import { APPLY_VIEW_LABEL, appliedViewOf, type AppliedStepView } from './applyView';
+import type { OwnSimulatorPattern } from './useSimulatedModel';
 import type { PaperMap } from './poseCarry';
 import { creasePatternPaperShows, type CreasePatternPaperRequest } from './creasePatternSide';
 import { publishOpenLinkedPose } from './openLinkedPose';
@@ -53,6 +53,7 @@ import { useDiagramLinkStatuses } from './useLinkStatus';
 import type { DiagramStepLayerOrderVia, StepLayerOrderOptions } from './stepLayerOrderActions';
 import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
+import { watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
 import {
   CHANGE_LIGHT_LABEL,
   createPoseController,
@@ -187,6 +188,8 @@ export interface DiagramLinkedPose {
    * as {@link DiagramLinkedPose.applyView} is.
    */
   flatFold?: () => Promise<PaperMap | null>;
+  /** The step's own pattern, for its simulator's model; null or absent for a step on Edit's. */
+  simulatorPattern?: OwnSimulatorPattern | null;
   /** Pose's simulator saved: Done, Pose left another way, or Refresh while it is open (D19). */
   simulate: (save: SimulatedSave) => Promise<void>;
   /**
@@ -215,14 +218,14 @@ const setDiagramPoseTurnModel = (on: boolean) =>
   useWorkspaceStore.getState().setDiagramPoseTurnModel(on);
 
 /**
- * Pose for a step linked to the crease pattern, while its detail is open
- * (`poseController.ts`): its verbs, its live 3D fold, and a flat fold's spread
- * with the preview a drag of one of its sliders shows (Phase 13). One controller per
- * open step, let go when the step changes or the detail closes; it hears an
- * undo or redo, the crease pattern being replaced and the engine being lost.
- * Null for a step that is not linked. What it returns is also published for
- * the Step pane (`openLinkedPose.ts`), so the pane's verbs are this
- * controller's.
+ * Pose for a step that shows a crease pattern, Edit's or its own, while its
+ * detail is open (`poseController.ts`): its verbs, its live 3D fold, and a flat
+ * fold's spread with the preview a drag of one of its sliders shows (Phase 13).
+ * One controller per open step, let go when the step changes or the detail
+ * closes; it hears an undo or redo, Edit's crease pattern being replaced and
+ * its engine being lost. Null for a step that shows none.
+ * What it returns is also published for the Step pane (`openLinkedPose.ts`),
+ * so the pane's verbs are this controller's.
  */
 export function useDiagramLinkedPose(
   step: DiagramStep | null,
@@ -281,15 +284,9 @@ export function useDiagramLinkedPose(
   );
   useEffect(() => {
     if (!controller) return undefined;
-    const unregister = registerCanvasSessionEnder((reason) =>
-      reason === 'history' ? controller.historyMoved() : controller.documentReplaced()
-    );
-    const unlisten = onEngineLost(({ engine }) => {
-      if (engine === 'oristudio-cp') controller.engineLost();
-    });
+    const unwatch = watchEditPattern(controller);
     return () => {
-      unregister();
-      unlisten();
+      unwatch();
       controller.dispose({ flushOrbit: true });
       // Its preview goes with it, even one it could not take back itself.
       setPreviewed(null);
@@ -626,6 +623,12 @@ export function useDiagramLinkedPose(
     [controller]
   );
 
+  const patternId = ownsPattern(source) ? source.pattern : null;
+  const simulatorPattern = useMemo(
+    () =>
+      controller && patternId !== null ? { id: patternId, on: controller.onOwnPattern } : null,
+    [controller, patternId]
+  );
   const simulate = useCallback(
     async (save: SimulatedSave) => {
       if (controller && !readOnly) await controller.simulate(save);
@@ -678,6 +681,7 @@ export function useDiagramLinkedPose(
             setFlipCreases,
             applyView,
             flatFold,
+            simulatorPattern,
             simulate,
             relight,
             wantsSave,
@@ -711,6 +715,7 @@ export function useDiagramLinkedPose(
       setFlipCreases,
       applyView,
       flatFold,
+      simulatorPattern,
       simulate,
       relight,
       wantsSave,

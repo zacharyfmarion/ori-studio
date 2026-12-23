@@ -424,7 +424,6 @@ pub fn run() {
             cp_engine::cp_insert_line_segments,
             cp_engine::cp_deselect_all,
             cp_engine::cp_import_add,
-            cp_engine::cp_append_disjoint,
             cp_engine::cp_replace_line_segments,
             cp_engine::cp_export_cp,
             cp_engine::cp_export_fold,

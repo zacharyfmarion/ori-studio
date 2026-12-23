@@ -30,6 +30,7 @@ import {
   modelViewFromCamera,
   normalizeCameraRotation,
   panUserCamera,
+  scaleInset,
   unprojectDevicePoint,
   userCameraToView,
   userCamerasEqual,
@@ -37,6 +38,7 @@ import {
   zoomUserCameraAt,
   type UserBounds,
   type UserCamera,
+  type ViewportInset,
 } from './renderer/camera';
 import { registerCpCamera, type CpCameraHandle } from './renderer/cpCameraRegistry';
 import { subscribeCpRegionFocus, takeCpRegionFocus } from './regions/regionFocusRequest';
@@ -4685,9 +4687,16 @@ export function CreasePatternWebglCanvas({
         withCamera((camera) => {
           camera.rotation = 0;
         }),
-      frameModelBounds: (bounds) =>
-        withCamera((camera, viewport) => {
-          cameraRef.current = frameModelBoundsIn(camera, viewport, bounds, liveRef.current);
+      frameModelBounds: (bounds, inset) =>
+        withCamera((camera, viewport, canvas) => {
+          const deviceRatio = viewport.width / Math.max(1, canvas.clientWidth);
+          cameraRef.current = frameModelBoundsIn(
+            camera,
+            viewport,
+            bounds,
+            liveRef.current,
+            inset && scaleInset(inset, deviceRatio)
+          );
         }),
     };
     return registerCpCamera(handle);
@@ -4773,7 +4782,8 @@ function frameModelBoundsIn(
   live: {
     modelToSvg: (point: { x: number; y: number }) => { x: number; y: number };
     contentBounds: Parameters<typeof frameUserCameraOnBounds>[3];
-  }
+  },
+  inset?: ViewportInset
 ): UserCamera {
   const toUser = live.modelToSvg;
   const corners = [
@@ -4788,6 +4798,7 @@ function frameModelBoundsIn(
     { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
     viewport,
     camera,
-    live.contentBounds
+    live.contentBounds,
+    inset
   );
 }

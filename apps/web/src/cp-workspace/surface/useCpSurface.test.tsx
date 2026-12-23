@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import { COARSE_POINTER_QUERY } from '../../platform/pointerSurface';
 import type { CpOverlayView } from '../CreasePatternWebglCanvas';
-import type { UserBounds } from '../renderer/camera';
+import type { UserBounds, UserCamera } from '../renderer/camera';
 import type { ReglRendererOptions } from '../renderer/reglRenderer';
 import {
   CP_LINE_HIT_MIN_CSS,
@@ -161,6 +161,35 @@ describe('useCpSurface camera', () => {
 
     mount({ onZoomPercentChange, framingKey: 'doc-2' });
     expect(onZoomPercentChange).toHaveBeenLastCalledWith(fit);
+  });
+
+  it('opens at the view it is given, and at the fit where it is given none', () => {
+    const onCameraChange = vi.fn<(camera: UserCamera) => void>();
+    const seen = () => onCameraChange.mock.calls.at(-1)?.[0];
+    const saved: UserCamera = { centerX: 20, centerY: 30, zoom: 4, rotation: 0.5 };
+    mount({ onCameraChange, initialCamera: saved });
+    expect(onCameraChange.mock.calls.every(([{ zoom }]) => zoom === 4)).toBe(true);
+    expect(seen()).toEqual(saved);
+    act(() => surface().controls.zoomIn());
+    expect(seen()!.zoom).toBeGreaterThan(4);
+    expect(saved.zoom).toBe(4);
+
+    mount({ onCameraChange, framingKey: 'doc-2' });
+    const fit = seen()!;
+    expect(fit.zoom).toBeCloseTo((400 / 200) * 0.7);
+    // The same view as before is still the first of another document.
+    onCameraChange.mockClear();
+    mount({ onCameraChange, framingKey: 'doc-3' });
+    expect(onCameraChange.mock.calls).toEqual([[fit]]);
+
+    mount({ onCameraChange, framingKey: 'doc-1', initialCamera: saved });
+    expect(seen()).toEqual(saved);
+    // Only another document moves it.
+    mount({ onCameraChange, framingKey: 'doc-1', initialCamera: fit });
+    act(() => surface().render());
+    expect(seen()).toEqual(saved);
+    act(() => surface().controls.fit());
+    expect(seen()).toEqual(fit);
   });
 
   it('reports the view once per camera move, not once per redraw', () => {

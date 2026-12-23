@@ -1,5 +1,6 @@
 import { act, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { expect } from 'vitest';
 import type { CreasePatternWebglCanvasProps } from '../../cp-workspace/CreasePatternWebglCanvas';
 import type {
   OristudioCpCommandPayload,
@@ -41,7 +42,7 @@ import { TooltipProvider } from '../ui/Tooltip';
 // ---------------------------------------------------------------------------
 // The pattern the tools are tried on
 
-function crease(a: Point, b: Point, color: OristudioCpLineSegment['color']) {
+export function crease(a: Point, b: Point, color: OristudioCpLineSegment['color']) {
   const [border] = createStarterOristudioCpDocument().crease_pattern.line_segments;
   return { ...border, a, b, color } as OristudioCpLineSegment;
 }
@@ -51,7 +52,7 @@ export const MOUNTAIN_LINE = 5;
 export const VALLEY_LINE = 6;
 export const SECOND_MOUNTAIN_LINE = 7;
 
-function contractDocument(gridSize: number): OristudioCpDocumentSnapshot {
+export function contractDocument(gridSize: number): OristudioCpDocumentSnapshot {
   const starter = createStarterOristudioCpDocument();
   const circle = { r: 20, color: 'Cyan3', customized: 0 };
   return {
@@ -521,6 +522,8 @@ export interface CpToolContractRow {
     operation?: OristudioCpOperationId;
     sends?: readonly Sent[];
   };
+  /** Set for a tool that only Edit has: on any other surface nothing takes it in hand. */
+  onlyInEdit?: true;
 }
 
 const POINTS: readonly Point[] = [
@@ -979,6 +982,7 @@ export const CP_TOOL_CONTRACT: readonly CpToolContractRow[] = [
     commit: 'in the app',
     previews: false,
     sends: [],
+    onlyInEdit: true,
   },
   {
     name: 'Move by four points',
@@ -1101,6 +1105,7 @@ export const CP_TOOL_CONTRACT: readonly CpToolContractRow[] = [
     commit: 'in the app',
     previews: false,
     sends: [],
+    onlyInEdit: true,
   },
   {
     name: 'Suppression Region',
@@ -1118,6 +1123,7 @@ export const CP_TOOL_CONTRACT: readonly CpToolContractRow[] = [
     commit: 'in the app',
     previews: false,
     sends: [],
+    onlyInEdit: true,
   },
 
   // Generate
@@ -1387,3 +1393,42 @@ export const WORLD_CHANGES: readonly WorldChange[] = [
     world: { creaseAngle: 90 },
   },
 ];
+
+/**
+ * Hold `surface` to `row`. A callback that keeps an old value sends it without
+ * anything looking wrong, so the tool commits again after every change around
+ * it, with the tool still in hand.
+ */
+export async function holdToRow(
+  surface: CpToolContractSurface,
+  row: CpToolContractRow
+): Promise<void> {
+  await surface.mount({ toolOptions: row.toolOptions });
+  await pickTool(surface, row);
+  if (row.commit !== 'at once') {
+    expect(surface.kernel.take(), 'picking the tool asks the kernel for nothing').toEqual([]);
+  }
+  expect(canvasToolInput(), 'what the canvas is told').toEqual(row.input);
+
+  let world: World = WORLD_BEFORE;
+  surface.select({ lines: world.lines, circles: world.circles });
+  act(() => canvas().onSnapDistanceChange(world.snapDistance));
+
+  const check = async (when: string) => {
+    const previewed = await previewOnce(surface, row);
+    // A mode may run another command with its own preview; the row says what it sends, below.
+    if (!(world.optionChanged && row.option?.operation)) {
+      expect.soft(previewed, `previewed ${when}`).toEqual(previewedCalls(row, world));
+    }
+    expect.soft(await commitOnce(surface, row), `sent ${when}`).toEqual(committedCalls(row, world));
+    expect.soft(canvasToolInput(), `still in hand ${when}`).toEqual(row.input);
+  };
+
+  await check('at first');
+  for (const change of WORLD_CHANGES) {
+    if (change.applies?.(row) === false) continue;
+    await change.make(surface, row);
+    world = { ...world, ...change.world };
+    await check(`after ${change.name} changed`);
+  }
+}

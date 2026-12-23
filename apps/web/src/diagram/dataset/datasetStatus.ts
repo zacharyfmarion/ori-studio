@@ -5,6 +5,7 @@
  *
  * - A crease-pattern or References link: `linkStatus` against the snapshot
  *   and the sheet index built from the same handle.
+ * - A step's own pattern: `ownedPatternStatus` against the file's assets.
  * - A Fold link: `foldStepLinkStatus` with no replay, which is what the app
  *   shows before its Fold session has replayed (Phase 2 replays).
  * - What the reader made of the step that a code change could alter without
@@ -14,7 +15,13 @@
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import type { HeldFoldSequence } from '../../fold/document/foldSequenceFile';
-import { linkedSourceOf, linkStatus, needsPose, refreshKind } from '../capture/linkStatus';
+import {
+  linkedSourceOf,
+  linkStatus,
+  needsPose,
+  ownedPatternStatus,
+  refreshKind,
+} from '../capture/linkStatus';
 import { lacksPaperFaces } from '../capture/stepPaperFaces';
 import { annotationsOutOfStep, isTurn, type DiagramDocument } from '../document/diagramDocument';
 import { writeDiagram } from '../document/diagramFile';
@@ -51,8 +58,10 @@ export function statusRecords({
       ? 'none'
       : source.kind === 'fold-step'
         ? foldStepLinkStatus(source, { sequences: [...sequences], replay: null })
-        : // A corpus project's sheets hold no picked spot: it was saved before held faces.
-          linkStatus(source, document, sheets, CORPUS_HELD_SPOTS);
+        : source.kind === 'cp' && source.pattern !== undefined
+          ? ownedPatternStatus({ ...source, pattern: source.pattern }, diagram.assets)
+          : // A corpus project's sheets hold no picked spot: it was saved before held faces.
+            linkStatus(source, document, sheets, CORPUS_HELD_SPOTS);
     const kept = written[index] as {
       picture?: { kind?: string; paperFaces?: unknown };
       annotations?: unknown;
