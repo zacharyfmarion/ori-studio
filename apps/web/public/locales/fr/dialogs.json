@@ -122,7 +122,6 @@
   },
   "cpEditor": {
     "blankSquare": "Partir d’un carré vierge",
-    "canvas": "Patron de plis. Faites glisser pour déplacer, faites défiler ou pincez pour zoomer.",
     "empty": "Importez d’abord un patron ou partez d’un carré vierge",
     "failed": "Impossible d’enregistrer ce patron de plis.",
     "failedDetail": "Rien n’a changé. Réessayez.",

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { trackCountedUse } from '../analytics';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
 import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
 } from '../lib/creasePatternViewport';
+import { copyCpLines, pasteCpLines } from './cpClipboard';
 import { MAX_CP_HISTORY } from './cpCommandRules';
 import { wasmAvailable } from './inProcessCpKernel.testSupport';
 import {
@@ -26,11 +28,13 @@ vi.mock('../engines/cpTaskSession', async () => {
   return { createCpTaskSession: testTaskSession };
 });
 vi.mock('../monitoring', () => ({ reportError: vi.fn() }));
+vi.mock('../analytics', () => ({ trackCountedUse: vi.fn() }));
 
 /** One mountain from corner to corner, line 5. */
 const DIAGONAL = square(['Red1', -200, -200, 200, 200]);
 /** A crease that ends inside the paper, which no flat fold has. */
 const STRAY = square(['Red1', -200, -200, 0, 0]);
+const TEN_RIGHT = { kind: 'translate', delta: { x: 10, y: 0 } } as const;
 const EVERYTHING = {
   points: [
     { x: -201, y: -201 },
@@ -118,6 +122,11 @@ describe.skipIf(!wasmAvailable)('opening', () => {
     expect(await editor.redo()).toBe(false);
     expect(await editor.hold()).toBeNull();
     expect(await editor.reopen()).toBe(false);
+    expect(await editor.previewCommand('CreaseMakeValley', { line_ids: [1] })).toBeNull();
+    expect(await editor.transformSelection(TEN_RIGHT)).toBe(false);
+    expect(await editor.insertLines([])).toBe(false);
+    editor.toggleLine(1);
+    expect(editor.getState().selection).toEqual(emptyOristudioCpSelection());
     editor.clearSelection();
     editor.setActiveFinding('nothing');
     expect(editor.isChanged()).toBe(false);
@@ -141,6 +150,18 @@ describe.skipIf(!wasmAvailable)('opening', () => {
 });
 
 describe.skipIf(!wasmAvailable)('a change', () => {
+  it('counts as a use of its tool, apart from Edit’s, once there is a pattern', async () => {
+    await start(null).runCommand('CreaseMakeValley', { line_ids: [1] });
+    expect(trackCountedUse).not.toHaveBeenCalled();
+    await makeValley(await open());
+    expect(vi.mocked(trackCountedUse).mock.calls).toEqual([
+      [
+        'cp tool used',
+        { operation: 'CreaseMakeValley', group: expect.any(String), surface: 'pattern-editor' },
+      ],
+    ]);
+  });
+
   it('waits for the ones asked for before it', async () => {
     const editor = await open();
     const asked = [
@@ -224,6 +245,134 @@ describe.skipIf(!wasmAvailable)('a change', () => {
   });
 });
 
+describe.skipIf(!wasmAvailable)('a preview', () => {
+  const LINE = [
+    { x: -100, y: 0 },
+    { x: 100, y: 0 },
+  ];
+  const ofLine = (editor: PrivateCpEditor) =>
+    editor.previewCommand('DrawCreaseRestricted', { points: LINE });
+
+  it('changes nothing, and waits for no change', async () => {
+    const editor = await open();
+    await settled(editor, examinedNow);
+    const seen = editor.getState();
+    let answer: (result: unknown) => void = () => undefined;
+    engines[0]!.instead.set('executeCommand', () => new Promise((resolve) => (answer = resolve)));
+    const making = makeValley(editor);
+    expect((await ofLine(editor))?.segments).toMatchObject([{ a: LINE[0], b: LINE[1] }]);
+    expect(editor.getState()).toBe(seen);
+    answer(null);
+    await making;
+  });
+
+  it('that is refused is none, and leaves the error of the last change', async () => {
+    const editor = await open();
+    const { instead } = engines[0]!;
+    instead.set('previewCommand', () => Promise.reject({ code: 'refused', message: 'refused' }));
+    expect(await ofLine(editor)).toBeNull();
+    expect(await editor.previewCommand('DrawCreaseRestricted', [] as never)).toBeNull();
+    expect(editor.getState().error).toBeNull();
+
+    await editor.runCommand('LengthenCrease', { points: [] });
+    const { error } = editor.getState();
+    expect(error).not.toBeNull();
+    instead.delete('previewCommand');
+    expect(await ofLine(editor)).not.toBeNull();
+    expect(editor.getState().error).toBe(error);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('what is selected by hand', () => {
+  const nothing = emptyOristudioCpSelection();
+
+  it('is what was clicked: that alone, put in, or taken out', async () => {
+    const editor = await open();
+    const { revision } = editor.getState();
+    editor.toggleLine(5);
+    editor.togglePoint(1, true);
+    editor.toggleCircle(2, true);
+    const all = { ...nothing, lines: [5], points: [1], circles: [2] };
+    expect(editor.getState().selection).toEqual(all);
+    editor.unselectLine(4);
+    expect(editor.getState().selection).toEqual(all);
+    editor.toggleLine(3, true);
+    editor.unselectLine(5);
+    editor.togglePoint(1, true);
+    expect(editor.getState().selection).toEqual({ ...nothing, lines: [3], circles: [2] });
+    editor.toggleLine(5);
+    expect(editor.getState().selection).toEqual({ ...nothing, lines: [5] });
+    editor.setSelection(all);
+    expect(editor.getState().selection).toEqual(all);
+    expect(editor.getState()).toMatchObject({ revision, past: [] });
+  });
+
+  it('stays as it is while a commit has the pattern', async () => {
+    const editor = await open();
+    editor.toggleLine(5);
+    const { release } = (await editor.hold())!;
+    editor.toggleLine(4);
+    editor.setSelection(nothing);
+    expect(await editor.previewCommand('CreaseMakeValley', { line_ids: [5] })).toBeNull();
+    expect(editor.getState().selection.lines).toEqual([5]);
+    release();
+    editor.toggleLine(4);
+    expect(editor.getState().selection.lines).toEqual([4]);
+  });
+
+  it('goes when a change on its way makes other creases, and not when they are the same', async () => {
+    const editor = await open();
+    for (const [change, left] of [
+      [() => editor.setGridSize(16), [5]],
+      [() => makeValley(editor), []],
+    ] as const) {
+      const changing = change();
+      editor.clearSelection();
+      editor.toggleLine(5);
+      expect(await changing).toBe(true);
+      expect(editor.getState().selection.lines).toEqual(left);
+    }
+  });
+
+  it('is moved as one undo step, and stays selected', async () => {
+    const editor = await open(square(['Red1', -100, 0, 0, 0], ['Blue2', -100, 50, 0, 50]));
+    editor.toggleLine(5);
+    expect(await editor.transformSelection(TEN_RIGHT)).toBe(true);
+    const moved = lines(editor).findIndex((line) => line.color === 'Red1');
+    expect(lines(editor)[moved]).toMatchObject({ a: { x: -90, y: 0 }, b: { x: 10, y: 0 } });
+    expect(lines(editor)).toHaveLength(6);
+    expect(editor.getState().selection.lines).toEqual([moved + 1]);
+    expect(editor.getState().past.map(({ label }) => label)).toEqual(['Move CP selection']);
+
+    await editor.undo();
+    expect(lines(editor)[4]).toMatchObject({ a: { x: -100, y: 0 } });
+    expect(editor.getState().selection.lines).toEqual([5]);
+    editor.clearSelection();
+    expect(await editor.transformSelection(TEN_RIGHT)).toBe(false);
+    expect(editor.getState().error).toMatch(/^Select one or more/);
+  });
+
+  it('is copied and pasted, in this editor or in another, as one undo step', async () => {
+    const editor = await open();
+    editor.toggleLine(5);
+    const { clipboard } = copyCpLines(editor.getState())!;
+    const another = await open(STRAY);
+    expect(await pasteCpLines(clipboard, () => 0, another.insertLines)).toMatchObject({
+      clipboardPasteCount: 1,
+    });
+    const { selection, past } = another.getState();
+    expect(lines(another)).toHaveLength(6);
+    expect(selection.lines.map((id) => lines(another)[id - 1])).toMatchObject([
+      { color: 'Red1', a: { x: -192, y: -208 }, b: { x: 208, y: 192 } },
+    ]);
+    expect(past.map(({ label }) => label)).toEqual(['Paste CP lines']);
+
+    await another.undo();
+    expect(lines(another)).toHaveLength(5);
+    expect(lines(editor)).toHaveLength(5);
+  });
+});
+
 describe.skipIf(!wasmAvailable)("another pattern in this one's place", () => {
   it('is one undo step, seen from the start again', async () => {
     const editor = await open();
@@ -267,6 +416,35 @@ describe.skipIf(!wasmAvailable)("another pattern in this one's place", () => {
     // Not the undone one's number: that one is not this one.
     await editor.putPattern(STRAY, 'Start', 'blank');
     expect(editor.getState()).toMatchObject({ loadId: 3, from: 'blank', camera: null });
+  });
+
+  it('is another file to the tools, back and forth too, and a changed one is not', async () => {
+    const editor = await open();
+    const file = () => editor.getState().document!.loadSerial;
+    const old = file();
+    await makeValley(editor);
+    await editor.undo();
+    expect(file()).toBe(old);
+
+    await editor.putPattern(STRAY, 'Import');
+    const imported = file();
+    expect(imported).not.toBe(old);
+    await editor.runCommand('CreaseSelect', EVERYTHING);
+    // Cleared while a change is on its way, which reads the pattern from the engine again.
+    const changing = editor.setGridSize(16);
+    editor.clearSelection();
+    await changing;
+    await editor.setGridSize(8);
+    expect(file()).toBe(imported);
+
+    await editor.undo();
+    await editor.undo();
+    await editor.undo();
+    expect(file()).toBe(imported);
+    await editor.undo();
+    expect(file()).toBe(old);
+    await editor.redo();
+    expect(file()).toBe(imported);
   });
 
   it('keeps its own origin once the step that put it there is too old to undo', async () => {
@@ -506,6 +684,7 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     const editor = await open(STRAY);
     starting.instead.clear();
     const shown = lines(editor);
+    const { loadSerial } = editor.getState().document!;
     await vi.waitFor(() => expect(engines[0]!.calls).toContain('executeCommand'));
     const dying = editor.setGridSize(16);
     engines[0]!.crash();
@@ -518,6 +697,7 @@ describe.skipIf(!wasmAvailable)('an engine that dies', () => {
     // The edit that was lost does not leave the pattern looking out of date.
     await editor.runCommand('CreaseSelect', EVERYTHING);
     expect(lines(editor)).toBe(shown);
+    expect(editor.getState().document!.loadSerial).toBe(loadSerial);
   });
 
   it('before a cleared selection reached it does not bring the selection back', async () => {

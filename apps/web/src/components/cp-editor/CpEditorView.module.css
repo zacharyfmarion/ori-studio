@@ -2,7 +2,7 @@
 .view {
   position: relative;
   display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }

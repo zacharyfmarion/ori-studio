@@ -3,17 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useFoldRunIndicator } from '../cp-workspace/folded/useFoldRunIndicator';
 import { useCpExactSolveRunIndicator } from '../cp-workspace/regions/useCpExactSolveRunIndicator';
-import { formatUnknownError, humanizeError } from '../lib/toastMessages';
 import { createDelayedProgress } from '../lib/delayedProgress';
+import { errorKey, showErrorToast } from '../lib/errorToast';
 import { useWorkspaceStore } from '../store/workspaceStore';
-
-function errorKey(error: unknown): string {
-  if (error && typeof error === 'object' && 'code' in error && 'message' in error) {
-    const envelope = error as { code: unknown; message: unknown };
-    return `${String(envelope.code)}:${String(envelope.message)}`;
-  }
-  return formatUnknownError(error);
-}
 
 /**
  * A fold has to run this long before it is worth a toast. Longer than an inline
@@ -58,11 +50,7 @@ export function GlobalToasts() {
     if (lastErrorKey.current === key) return;
     lastErrorKey.current = key;
 
-    toast.error(t('toasts:global.error', 'Ori Studio error'), {
-      id: `treemaker-error-${key}`,
-      description: humanizeError(error, t),
-      duration: 8000,
-    });
+    showErrorToast(error, t);
   }, [error, t]);
 
   useEffect(() => {

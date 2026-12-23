@@ -61,6 +61,8 @@
 /* The title at the start and the close button at the end; a detail follows the title, tools sit before the close button. */
 .bar {
   display: flex;
+  /* Never shorter than its tools, however tall the body would be. */
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);

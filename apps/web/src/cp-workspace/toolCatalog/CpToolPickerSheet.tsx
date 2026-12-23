@@ -45,7 +45,7 @@ import { ToolPickerSheet } from '../../components/ui/tools/ToolPickerSheet';
 import { ToolPickerGroup, ToolPickerList } from '../../components/ui/tools/ToolPickerGroup';
 import { CpShiftLatchToggle } from '../touchModifiers/CpShiftLatchToggle';
 import { CpLineTypeMark } from './CpLineTypeMark';
-import { cpRailGroups } from './cpRailActions';
+import { cpRailGroups, type CpToolFilter } from './cpRailActions';
 import { useCpToolFavorites } from './cpToolFavorites';
 import { CpToolPickerFavorites } from './CpToolPickerFavorites';
 import { CpToolPickerRow } from './CpToolPickerRow';
@@ -59,6 +59,7 @@ export function CpToolPickerSheet({
   activeOperationId,
   activeLineColor,
   onSelectAction,
+  offers,
 }: {
   /** DOM id the trigger points `aria-controls` at, and this dialog wears. */
   pickerId: string;
@@ -67,6 +68,8 @@ export function CpToolPickerSheet({
   activeOperationId: OristudioCpOperationId | null;
   activeLineColor: OristudioCpLineColor;
   onSelectAction: (action: OristudioCpActionDefinition) => void;
+  /** The tools this screen has, in the groups and the favorites alike. All of them without it. */
+  offers?: CpToolFilter;
 }) {
   const { t } = useTranslation();
   // Read here rather than passed in: favorites are a user preference the shell
@@ -83,7 +86,7 @@ export function CpToolPickerSheet({
       close={close}
       modes={<CpShiftLatchToggle />}
     >
-      {cpRailGroups().map(({ group, actions }) => (
+      {cpRailGroups(offers).map(({ group, actions }) => (
         <Fragment key={group.id}>
           <ToolPickerGroup title={cpGroupLabel(t, group)}>
             {/* The line types are five one-letter choices, so as full rows
@@ -137,6 +140,7 @@ export function CpToolPickerSheet({
                 onSelectAction(action);
                 close();
               }}
+              offers={offers}
             />
           )}
         </Fragment>

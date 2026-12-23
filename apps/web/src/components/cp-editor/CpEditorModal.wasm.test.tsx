@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
@@ -263,6 +264,50 @@ describe.skipIf(!wasmAvailable)('a commit under way', () => {
     await until(() => expect(signals).toHaveLength(1));
     show(null);
     expect(signals[0]!.aborted).toBe(true);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a command that cannot be run', () => {
+  const lengthen = () =>
+    act(async () => void (await editor!.runCommand('LengthenCrease', { points: [] })));
+
+  it('is said each time, by its code, and no other failure is', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue(1);
+    await openOn(DIAGONAL);
+    engines[0]!.instead.set('executeCommand', () =>
+      Promise.reject({ code: 'pinned_vertex', message: 'refused: pinned_vertex' })
+    );
+    await lengthen();
+    await lengthen();
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(error.mock.calls[0]).toEqual([
+      'Ori Studio error',
+      expect.objectContaining({ description: expect.stringMatching(/^That crease starts at a/) }),
+    ]);
+
+    // A file that cannot be opened is said in the note, and an engine that stops over the pattern.
+    const damaged = { crease_pattern: { ...DIAGONAL.crease_pattern, line_segments: 'none' } };
+    await put({ ...DIAGONAL, ...damaged } as never);
+    expect(editor!.getState().error).not.toBeNull();
+    engines[0]!.instead.set('executeCommand', () => new Promise(() => undefined));
+    const dying = lengthen();
+    act(() => engines[0]!.crash());
+    await dying;
+    await lengthen();
+    expect(editor!.getState().engine).toBe('lost');
+    expect(error).toHaveBeenCalledTimes(2);
+  });
+
+  it('is said while the pattern is being added', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue(1);
+    await openOn(DIAGONAL, { commit: waiting().commit });
+    await press('Add step');
+    await until(() => expect(add().getAttribute('aria-busy')).toBe('true'));
+    await lengthen();
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      'Ori Studio error',
+      expect.objectContaining({ description: expect.stringMatching(/while it is being saved/) })
+    );
   });
 });
 

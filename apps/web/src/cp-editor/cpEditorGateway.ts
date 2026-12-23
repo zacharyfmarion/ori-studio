@@ -7,11 +7,14 @@ import { toast } from 'sonner';
 import { create } from 'zustand';
 import { trackPatternEditorClosed, trackPatternEditorOpened } from '../analytics';
 import { evaluateCpCheckGate, type CpGatePolicy } from '../cp-workspace/diagnostics/checkGate';
+import { takeCpRegionFocus } from '../cp-workspace/regions/regionFocusRequest';
 import { cpCamera } from '../cp-workspace/renderer/cpCameraRegistry';
+import { resetShiftLatch } from '../cp-workspace/touchModifiers/shiftLatch';
 import type { CpSheetIndex } from '../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
 import i18n from '../i18n';
+import { endWheelBurst } from '../lib/wheelBurst';
 import { cpCommitBlock, createCpEditorCommit, type CpEditorCommitting } from './cpEditorCommit';
 import { createCpEditorImport, type CpEditorImporting } from './cpEditorImport';
 import type { CpEditorStart, PrivateCpEditor } from './privateCpEditor';
@@ -126,6 +129,11 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
     return Promise.resolve('unavailable');
   }
   if (!makeEditor) return Promise.resolve(sayUnavailable());
+
+  // What was meant for another canvas is not this one's to answer.
+  takeCpRegionFocus();
+  endWheelBurst();
+  resetShiftLatch();
 
   const { start } = request;
   const id = (lastId += 1);

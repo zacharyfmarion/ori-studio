@@ -122,7 +122,6 @@
   },
   "cpEditor": {
     "blankSquare": "Empezar con un cuadrado en blanco",
-    "canvas": "Patrón de pliegues. Arrastra para mover; desplázate o pellizca para hacer zoom.",
     "empty": "Primero importa un patrón o empieza con un cuadrado en blanco",
     "failed": "No se pudo guardar este patrón de pliegues.",
     "failedDetail": "No ha cambiado nada. Inténtalo de nuevo.",

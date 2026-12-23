@@ -4,16 +4,20 @@ import { FileUp } from 'lucide-react';
 import { CpEditorProvider } from '../../cp-editor/CpEditorContext';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
 import type { ModalHistory } from '../../keyboard/dialogShortcuts';
+import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { Button } from '../ui/Button';
 import { DialogFootNote } from '../ui/DialogFootNote';
 import { DialogSubject } from '../ui/DialogSubject';
 import { ModalFrame, useModalFullScreen } from '../ui/ModalFrame';
 import { CpEditorCommitButton } from './CpEditorCommitButton';
+import { CpEditorDesk, type CpEditorDeskHandle } from './CpEditorDesk';
 import { CpEditorFindings } from './CpEditorFindings';
-import { CpEditorStage } from './CpEditorStage';
+import { CpEditorViewTools } from './CpEditorViewTools';
 import { useCpEditorClosing } from './useCpEditorClosing';
 import { useCpEditorFiles } from './useCpEditorFiles';
-import { usePrivateCpEditor } from './usePrivateCpEditor';
+import { useCpEditorRefusals } from './useCpEditorRefusals';
+import { useCpEditorShortcuts } from './useCpEditorShortcuts';
+import { usePatternEditable, usePrivateCpEditor } from './usePrivateCpEditor';
 
 /** The crease pattern editor's window: one opening, over the whole app. */
 export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
@@ -24,7 +28,13 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const started = usePrivateCpEditor(editor, ({ from, opening }) => opening || from === 'start');
   const byline = started ? opening.openedOn()?.byline : undefined;
   const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
+  const editable = usePatternEditable(editor);
+  // A phone's bar is one line, with no room for the view tools.
+  const phone = useIsPhoneLayout();
+  // The start screen has the same way in.
+  const importShown = drawn || !narrow;
 
+  useCpEditorRefusals(editor);
   const files = useCpEditorFiles(opening);
   const [findingsOpen, setFindingsOpen] = useState(false);
   const headlineId = useId();
@@ -39,6 +49,8 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
     }),
     [editor]
   );
+  const desk = useRef<CpEditorDeskHandle>(null);
+  const shortcuts = useCpEditorShortcuts(editor, desk);
 
   const commit = (instead = false) => {
     // It would land the pattern the file is about to replace.
@@ -53,9 +65,13 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const close = useCpEditorClosing(opening);
   const cancel = () => void close();
   const escape = () => {
-    if (!findingsOpen || committing.getState().busy) return cancel();
-    setFindingsOpen(false);
-    headline.current?.focus();
+    if (committing.getState().busy) return cancel();
+    if (findingsOpen) {
+      setFindingsOpen(false);
+      headline.current?.focus();
+      return;
+    }
+    if (!desk.current?.takeBack()) cancel();
   };
 
   return (
@@ -67,21 +83,26 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
         size="viewport"
         layout="fill"
         tools={
-          // The start screen has the same way in, and a phone's bar is one line.
-          drawn || !narrow ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-disabled={files.ready ? undefined : true}
-              onClick={files.browse}
-            >
-              <FileUp size={14} aria-hidden="true" />
-              {t('panels:fold.actions.importCp', 'Import CP…')}
-            </Button>
+          importShown || !phone ? (
+            <>
+              {importShown && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-disabled={files.ready ? undefined : true}
+                  onClick={files.browse}
+                >
+                  <FileUp size={14} aria-hidden="true" />
+                  {t('panels:fold.actions.importCp', 'Import CP…')}
+                </Button>
+              )}
+              {!phone && <CpEditorViewTools disabled={!editable} />}
+            </>
           ) : undefined
         }
         {...files.dropHandlers}
         history={history}
+        shortcuts={shortcuts}
         onClose={cancel}
         onEscape={escape}
         closeOnBackdrop={false}
@@ -107,7 +128,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
           </>
         }
       >
-        <CpEditorStage opening={opening} files={files}>
+        <CpEditorDesk ref={desk} opening={opening} files={files}>
           <CpEditorFindings
             editor={editor}
             expanded={findingsOpen}
@@ -115,7 +136,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
             headlineId={headlineId}
             headlineRef={headline}
           />
-        </CpEditorStage>
+        </CpEditorDesk>
       </ModalFrame>
     </CpEditorProvider>
   );

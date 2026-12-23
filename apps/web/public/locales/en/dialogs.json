@@ -120,7 +120,6 @@
   },
   "cpEditor": {
     "blankSquare": "Start with a blank square",
-    "canvas": "Crease pattern. Drag to pan, scroll or pinch to zoom.",
     "empty": "Import a pattern or start with a blank square first",
     "failed": "This crease pattern couldn’t be saved.",
     "failedDetail": "Nothing has changed. Try again.",

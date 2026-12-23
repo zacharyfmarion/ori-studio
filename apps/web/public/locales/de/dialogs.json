@@ -120,7 +120,6 @@
   },
   "cpEditor": {
     "blankSquare": "Mit einem leeren Quadrat beginnen",
-    "canvas": "Faltmuster. Ziehen zum Verschieben, scrollen oder mit zwei Fingern zoomen.",
     "empty": "Importiere zuerst ein Muster oder beginne mit einem leeren Quadrat",
     "failed": "Dieses Faltmuster konnte nicht gespeichert werden.",
     "failedDetail": "Es hat sich nichts geändert. Versuche es erneut.",

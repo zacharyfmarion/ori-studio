@@ -8,6 +8,7 @@ import type {
   WasmErrorEnvelope,
 } from '../../engine/types';
 import type { Point } from '../../lib/geometry';
+import type { CpScreenSurface } from '../../cp-editor/cpEditorVerbs';
 import type { CpUndoEntry } from '../../cp-editor/cpUndo';
 import type { RegionReference } from '../../cp-workspace/regions/regionReference';
 import type { PaperLight, PaperStyleField, PaperStyleValue } from '../../lib/paper/paperStyle';
@@ -241,8 +242,6 @@ export interface OristudioCpActionRequest {
  * errand, because a second near-identical request/clear/id-bump trio is the
  * shape that drifts.
  */
-export type OristudioCpSurfaceRequestKind = 'insert-image' | 'crease-angle';
-
 export interface OristudioCpSurfaceRequest {
   /**
    * Bumped per request, and the reason this is not a boolean: asking twice in a
@@ -250,7 +249,7 @@ export interface OristudioCpSurfaceRequest {
    * an ordinary thing to do, and an idempotent flag would ignore the second ask.
    */
   id: number;
-  kind: OristudioCpSurfaceRequestKind;
+  kind: CpScreenSurface;
 }
 
 /**
@@ -1357,7 +1356,7 @@ export interface CreasePatternSliceActions {
    */
   claimCanvasForCreaseSelection: () => void;
   requestOristudioCpAction: (operationId: OristudioCpOperationId) => void;
-  requestOristudioCpSurface: (kind: OristudioCpSurfaceRequestKind) => void;
+  requestOristudioCpSurface: (kind: CpScreenSurface) => void;
   setOristudioCpActiveToolId: (id: OristudioCpActionId | null) => void;
   /** Pin the vertex at `point`, or unpin the one already there. */
   toggleOristudioCpVertexPin: (point: { x: number; y: number }) => void;

@@ -7575,7 +7575,6 @@
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
     "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
-    "dialogs:cpEditor.canvas": "00d6249a4160",
     "dialogs:cpEditor.lost": "399c41385540",
     "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
     "dialogs:cpEditor.opening": "4dafda5cfe1c",
@@ -7619,7 +7618,8 @@
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "panels:diagram.actions.editPattern": "fde94b6ac4c8",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "errors:cp.beingSaved": "7793e426bf04"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15197,7 +15197,6 @@
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
     "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
-    "dialogs:cpEditor.canvas": "00d6249a4160",
     "dialogs:cpEditor.lost": "399c41385540",
     "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
     "dialogs:cpEditor.opening": "4dafda5cfe1c",
@@ -15241,7 +15240,8 @@
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "panels:diagram.actions.editPattern": "fde94b6ac4c8",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "errors:cp.beingSaved": "7793e426bf04"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22821,7 +22821,6 @@
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
     "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
-    "dialogs:cpEditor.canvas": "00d6249a4160",
     "dialogs:cpEditor.lost": "399c41385540",
     "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
     "dialogs:cpEditor.opening": "4dafda5cfe1c",
@@ -22865,7 +22864,8 @@
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "panels:diagram.actions.editPattern": "fde94b6ac4c8",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "errors:cp.beingSaved": "7793e426bf04"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -29991,7 +29991,6 @@
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
     "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
-    "dialogs:cpEditor.canvas": "00d6249a4160",
     "dialogs:cpEditor.lost": "399c41385540",
     "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
     "dialogs:cpEditor.opening": "4dafda5cfe1c",
@@ -30034,7 +30033,8 @@
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "panels:diagram.actions.editPattern": "fde94b6ac4c8",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "errors:cp.beingSaved": "7793e426bf04"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37160,7 +37160,6 @@
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
     "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
-    "dialogs:cpEditor.canvas": "00d6249a4160",
     "dialogs:cpEditor.lost": "399c41385540",
     "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
     "dialogs:cpEditor.opening": "4dafda5cfe1c",
@@ -37203,7 +37202,8 @@
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "panels:diagram.actions.editPattern": "fde94b6ac4c8",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "errors:cp.beingSaved": "7793e426bf04"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44781,7 +44781,6 @@
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
     "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
-    "dialogs:cpEditor.canvas": "00d6249a4160",
     "dialogs:cpEditor.lost": "399c41385540",
     "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
     "dialogs:cpEditor.opening": "4dafda5cfe1c",
@@ -44825,7 +44824,8 @@
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "panels:diagram.actions.editPattern": "fde94b6ac4c8",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "errors:cp.beingSaved": "7793e426bf04"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52403,7 +52403,6 @@
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
     "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
-    "dialogs:cpEditor.canvas": "00d6249a4160",
     "dialogs:cpEditor.lost": "399c41385540",
     "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
     "dialogs:cpEditor.opening": "4dafda5cfe1c",
@@ -52447,7 +52446,8 @@
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "panels:diagram.actions.editPattern": "fde94b6ac4c8",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "errors:cp.beingSaved": "7793e426bf04"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59573,7 +59573,6 @@
     "panels:diagram.pattern.replaced": "e4e64e2ebff1",
     "panels:diagram.pattern.severalSheets": "116ece94167a",
     "panels:diagram.pattern.tooLarge": "c7abf75c0d40",
-    "dialogs:cpEditor.canvas": "00d6249a4160",
     "dialogs:cpEditor.lost": "399c41385540",
     "dialogs:cpEditor.lostEmpty": "d6e339fb74bc",
     "dialogs:cpEditor.opening": "4dafda5cfe1c",
@@ -59616,6 +59615,7 @@
     "panels:diagram.import.sheetChanged": "9265b6027397",
     "panels:diagram.actions.editPattern": "fde94b6ac4c8",
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
-    "toasts:diagram.capture.poseAgain": "31e23477469c"
+    "toasts:diagram.capture.poseAgain": "31e23477469c",
+    "errors:cp.beingSaved": "7793e426bf04"
   }
 }
