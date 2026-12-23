@@ -82,7 +82,7 @@ async function engineCrashed(client: CpTaskSession['client'], error: unknown): P
   );
 }
 
-/** Rejects, telling nobody else, when the engine does not start. Its owner closes it. */
+/** Rejects when the engine does not start, for its owner to tell the user. Its owner closes it. */
 export async function openCpLongSession(signal?: AbortSignal): Promise<CpLongSession> {
   const waiting = new Set<(reason: CpEngineLost) => void>();
   let gone: CpEngineLost | null = null;
@@ -100,24 +100,30 @@ export async function openCpLongSession(signal?: AbortSignal): Promise<CpLongSes
     return gone;
   };
 
+  const report = (cause: string, message: string) =>
+    reportError(new CpEngineCrash(cause, message), {
+      surface: 'cp-editor:engine',
+      tags: { reason: cause },
+    });
+
   /** The engine went on its own: tell the owner, and give back its worker or its place. */
   const lose = (reason: 'crashed' | 'unloaded', cause: string, message: string) => {
     if (gone || !opened) return;
     tell(end(reason));
     void opened.close().catch(() => undefined);
-    // A worker the browser could not fetch is the connection's fault, not a defect.
-    if (reason === 'crashed') {
-      reportError(new CpEngineCrash(cause, message), {
-        surface: 'cp-editor:engine',
-        tags: { reason: cause },
-      });
-    }
+    if (reason === 'crashed') report(cause, message);
   };
 
   let opened: CpTaskSession | null = null;
+  /** The browser could not fetch the worker: the connection's fault, not a defect. */
+  let unloaded = false;
   const task = await createCpTaskSession(signal, ({ message, loadFailed }) => {
-    lose(loadFailed ? 'unloaded' : 'crashed', 'worker_error', message);
+    unloaded = loadFailed === true;
+    lose(unloaded ? 'unloaded' : 'crashed', 'worker_error', message);
     return 'handled';
+  }).catch((error: unknown) => {
+    if (!unloaded && !signal?.aborted) report('start', messageOf(error));
+    throw error;
   });
   opened = task;
 

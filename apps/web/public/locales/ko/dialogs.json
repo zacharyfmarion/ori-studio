@@ -116,6 +116,32 @@
       "timeoutPartial_other": "시간이 끝나기 전까지 꼭짓점 {{count}}개를 제자리로 옮겼으며, 원본 후보 대신 그 부분 결과를 추가할 수 있습니다."
     }
   },
+  "cpEditor": {
+    "blankSquare": "빈 정사각형으로 시작",
+    "canvas": "전개도. 드래그하면 이동하고 스크롤하거나 두 손가락을 벌리면 확대·축소합니다.",
+    "empty": "먼저 전개도를 가져오거나 빈 정사각형으로 시작하세요",
+    "failed": "이 전개도를 저장할 수 없습니다.",
+    "failedDetail": "바뀐 것은 없습니다. 다시 시도하세요.",
+    "file": {
+      "damaged": "파일이 손상되었거나 전개도가 들어 있지 않을 수 있습니다.",
+      "first": "파일 중 첫 번째 전개도인 {{name}}을(를) 열었습니다.",
+      "labels": "{{name}}의 텍스트 레이블은 제외되었습니다.",
+      "opening": "{{name}} 여는 중…",
+      "other": "{{name}}은(는) 전개도가 아닙니다.",
+      "otherDetail": ".cp, .fold, .ori 또는 .orh 파일을 선택하세요.",
+      "slow": "시간이 너무 오래 걸렸습니다.",
+      "unopened": "{{name}}을(를) 열 수 없습니다."
+    },
+    "keepEditing": "계속 편집",
+    "lost": "편집기가 멈췄습니다. 전개도는 그대로 있습니다.",
+    "lostEmpty": "전개도를 열기 전에 편집기가 멈췄습니다.",
+    "opening": "전개도를 여는 중…",
+    "startFailed": "이 전개도를 열 수 없습니다.",
+    "stopped": "편집기가 멈췄습니다",
+    "tryAgain": "다시 시도",
+    "unchecked": "접힘 가능성 검사를 실행할 수 없습니다",
+    "unread": "이 전개도를 읽을 수 없습니다."
+  },
   "diagram": {
     "deleteStepConfirm": "삭제",
     "deleteStepMessage": "그림과 설명도 함께 삭제됩니다. 실행 취소할 수 있습니다.",
@@ -218,6 +244,16 @@
     "unfitPages": "{{pages}}페이지는 가장 작은 크기에서도 단계를 다 담을 수 없어 여백 밖으로 인쇄됩니다.",
     "width": "너비",
     "writingPdf": "PDF 만드는 중…"
+  },
+  "drawPattern": {
+    "apply": "적용",
+    "discard": "이 패턴의 변경 사항이 아직 도해에 반영되지 않았습니다. 닫고 버릴까요?",
+    "editTitle": "패턴 편집",
+    "fixToAdd": "이 단계를 추가하려면 접힘 가능성 오류를 수정하세요",
+    "fixToApply": "이 패턴을 적용하려면 접힘 가능성 오류를 수정하세요",
+    "fromStep": "{{number}}단계에서",
+    "fromStepChanged": "{{number}}단계에서, 이후 편집에서 변경됨",
+    "title": "패턴 그리기"
   },
   "export": {
     "allPatterns": "모든 패턴",

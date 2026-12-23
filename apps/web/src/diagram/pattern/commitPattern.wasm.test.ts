@@ -1,7 +1,8 @@
 /**
  * A drawn pattern landed through the store with the real kernel, as the editor
- * lands one: the four places, what stops it, and one undo. Edit's engine does
- * not exist here, so a commit that asked it anything would fail.
+ * lands one: the four places, what stops it, and one undo. Shown as its crease
+ * pattern throughout; folded, in `commitPatternFolded.wasm.test.ts`. Edit's
+ * engine does not exist here, so a commit that asked it anything would fail.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorDraft } from '../../cp-editor/cpEditorGateway';
@@ -130,7 +131,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
     pattern: OristudioCpDocumentSnapshot,
     place?: DiagramPatternPlace,
     target: DiagramPatternTarget = diagramPatternTarget(state(), place)
-  ) => commitPattern(await draw(pattern), live, target);
+  ) => commitPattern(await draw(pattern), live, target, 'crease-pattern');
 
   it('lands at the end of a diagram with nothing selected, making the diagram if there is none', async () => {
     given();
@@ -589,7 +590,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
         },
       },
       live,
-      diagramPatternTarget(state(), { kind: 'fill', stepId: 'step-e' })
+      diagramPatternTarget(state(), { kind: 'fill', stepId: 'step-e' }),
+      'crease-pattern'
     );
     expect(stepById(diagram(), 'step-e')!.text).toBe('Typed');
     expect(statusOf('step-e')).toBe('current');

@@ -78,11 +78,21 @@ describe('landing prerender', () => {
       'loading="lazy"',
       'class="welcome-page"',
       'welcome-scroll-cue',
+      'data-festive-trim=""',
     ]) {
       expect(markup).toContain(needle);
     }
     expect(markup).not.toContain('data-surface="phone"');
     expect(renderPageMarkup(LANDING_PAGE, 'en', { phone: true })).toContain('data-surface="phone"');
+  });
+
+  it('is built with the holiday decorations out of sight, whatever day it is built on', () => {
+    expect(markup).toMatch(/<div[^>]*data-festive-trim=""[^>]*hidden=""/);
+  });
+
+  it('credits the designer of the start figure, and links to their diagram', () => {
+    expect(markup).toContain('Designed by <span>FoxInTheClouds</span>');
+    expect(markup).toContain('href="https://ko-fi.com/s/d2bcfb8ed8"');
   });
 
   it('hides that h1 by clipping, never by display:none', () => {

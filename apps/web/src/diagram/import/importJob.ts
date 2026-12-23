@@ -5,9 +5,9 @@ import i18n from '../../i18n';
 import { type PickedFile } from '../../platform/fileService';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
+  commitDiagramImport,
   type ImportGroup,
   type ImportTarget,
-  commitDiagramImport,
 } from '../../store/workspaceStore/diagramBatchImport';
 import {
   anchorTakesCard,
@@ -26,7 +26,7 @@ import {
 } from '../upload/addStepPictures';
 import { importStepPicture } from '../upload/importStepPicture';
 import type { SanitizeNotice } from '../upload/svgSanitize';
-import { CpImportPreparer, type PreparedCp } from './prepareCp';
+import { CpImportPreparer, errorText, type PreparedCp } from './prepareCp';
 import type { DefoxImportWorkerApi } from '../../workers/defoxImportWorker';
 
 export interface ImportProgress {
@@ -60,18 +60,13 @@ function importLanding({ diagram, anchor }: ImportTarget): PoseCarryLookup | nul
     : insertionIndex(diagram, stepId);
   return poseCarryAt(diagram, at);
 }
-const errorText = (e: unknown) =>
-  e instanceof Error
-    ? e.message
-    : typeof e === 'object' && e !== null && 'message' in e
-      ? String(e.message)
-      : String(e);
 const MiB = 1024 * 1024;
+const assetBytes = ({ assets }: PreparedCp) => assets.reduce((sum, { bytes }) => sum + bytes, 0);
 /** Staging is job-local. Cancellation never reaches the live document. */
 export async function runImportJob(
   files: readonly PickedFile[],
   target: ImportTarget,
-  options: { columns: number; gap: number; foldTimeoutMs: number },
+  options: { foldTimeoutMs: number },
   signal: AbortSignal,
   foldSignal: AbortSignal,
   onProgress: (p: ImportProgress) => void
@@ -101,20 +96,12 @@ export async function runImportJob(
       failures: [...progress.failures],
       notices: [...progress.notices],
     });
-  if (
-    target.cpLoadSerial === null &&
-    files.some((file) => CP_FILE.test(file.name) || DEFOX_FILE.test(file.name))
-  ) {
-    throw new Error(
-      t(
-        'panels:diagram.import.openEditFirst',
-        'Open the Edit workspace once before importing crease patterns.'
-      )
-    );
-  }
-  const preparer = new CpImportPreparer(),
+  const preparer = new CpImportPreparer(target.diagram ?? createDiagram(), {
+      cancel: signal,
+      finish: foldSignal,
+      foldTimeoutMs: options.foldTimeoutMs,
+    }),
     groups: ImportGroup[] = [];
-  const style = (target.diagram ?? createDiagram()).style;
   const cache = new Map<string, PreparedCp>();
   // Each crease pattern's step starts where the step before it left the paper: the first, where the import lands.
   const landing = importLanding(target);
@@ -123,6 +110,14 @@ export async function runImportJob(
     return last ? poseCarryAfter(last) : landing;
   };
   let carried = 0;
+  /** A crease pattern's steps join the import, and what there is to say of its sheets the list. */
+  const stage = (name: string, prepared: PreparedCp) => {
+    if (prepared.steps.length) groups.push(prepared);
+    carried += prepared.carried;
+    for (const { sheet, message } of prepared.refused)
+      progress.failures.push({ name: sheet === null ? name : `${name} · ${sheet}`, message });
+    for (const message of prepared.notices) progress.notices.push({ name, message });
+  };
   /** What sanitizing changed in each staged picture, recorded once it is in the diagram. */
   const pictureNotices = new Map<string, SanitizeNotice[]>();
   let cacheBytes = 0,
@@ -251,21 +246,9 @@ export async function runImportJob(
               });
             else {
               try {
-                const result = await preparer.prepare(
-                  entry.cp,
-                  name,
-                  style,
-                  signal,
-                  foldSignal,
-                  options.foldTimeoutMs,
-                  entry
-                );
-                groups.push(result);
-                stagedBytes +=
-                  entry.svg.length +
-                  entry.snapshot.length +
-                  result.geometry.segEndpoints.byteLength;
-                for (const message of result.notices) progress.notices.push({ name, message });
+                const prepared = await preparer.prepare(entry.cp, name, null, entry);
+                stage(name, prepared);
+                stagedBytes += entry.svg.length + entry.snapshot.length + assetBytes(prepared);
               } catch (e) {
                 check();
                 progress.failures.push({ name, message: errorText(e) });
@@ -281,41 +264,30 @@ export async function runImportJob(
           publish();
           const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
           const cached = cache.get(text);
-          const result = cached
+          const prepared: PreparedCp = cached
             ? {
                 ...cached,
                 steps: cached.steps.map((step) => ({
                   ...step,
                   id: randomDiagramId('step'),
                 })),
+                // They came with the first of them.
+                assets: [],
               }
-            : await preparer.prepare(
-                text,
-                file.name,
-                style,
-                signal,
-                foldSignal,
-                options.foldTimeoutMs,
-                undefined,
-                carryFrom()
-              );
-          groups.push(result);
-          carried += result.carried;
+            : await preparer.prepare(text, file.name, carryFrom());
+          stage(file.name, prepared);
           const cost =
-            bytes.byteLength +
-            result.geometry.segEndpoints.byteLength +
-            JSON.stringify(result.steps).length * 2 +
-            JSON.stringify(result.assets).length * 2;
+            bytes.byteLength + JSON.stringify(prepared.steps).length * 2 + assetBytes(prepared) * 2;
           stagedBytes += cost;
           if (
             !cached &&
-            result.steps.every((s) => s.importStatus !== 'failed') &&
+            prepared.refused.length === 0 &&
+            prepared.steps.every((s) => s.importStatus !== 'failed') &&
             cost + cacheBytes <= 64 * MiB
           ) {
-            cache.set(text, result);
+            cache.set(text, prepared);
             cacheBytes += cost;
           }
-          for (const message of result.notices) progress.notices.push({ name: file.name, message });
         } else
           throw new Error(
             t(
@@ -344,7 +316,7 @@ export async function runImportJob(
     publish();
     await yieldUi();
     check();
-    progress.added = await commitDiagramImport(groups, target, options.columns, options.gap);
+    progress.added = commitDiagramImport(groups, target);
     // As an upload records them, for the Step pane: what sanitizing changed in each picture.
     if (progress.added > 0) {
       const store = useWorkspaceStore.getState();

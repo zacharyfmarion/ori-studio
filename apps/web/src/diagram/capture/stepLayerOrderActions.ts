@@ -15,9 +15,9 @@
  *   pattern's coordinates (through the step's paper frame), and the
  *   Diagram's look — the diagram's style as its steps are painted, the step's
  *   turn and side, no spread, and Edit's view's line style and width for the
- *   crease pattern (D18). With no record, the scene it shows, at
- *   the kernel's layer order the step shows, so the dialog opens on the order
- *   the step draws.
+ *   crease pattern (D18), or the app's own for a pattern the step owns. With
+ *   no record, the scene it shows, at the kernel's layer order the step
+ *   shows, so the dialog opens on the order the step draws.
  * - **Only `applied` writes an order** (D16): the order is folded as the
  *   dialog analysed it (`fold_with_order`) and committed with its record, as
  *   a capture is, one undo step, in the turn the dialog's Rotate left it at.
@@ -32,7 +32,6 @@
  */
 import { toast } from 'sonner';
 import { trackHeldFaceChanged } from '../../analytics';
-import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import { layerOrderRegionOf } from '../../cp-workspace/regions/layerOrderRegion';
 import i18n from '../../i18n';
@@ -47,7 +46,6 @@ import {
   DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
   DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
-  type OristudioCpViewportOptions,
 } from '../../lib/creasePatternViewport';
 import type {
   LayerOrderApplied,
@@ -68,9 +66,10 @@ import {
   type DiagramCaptureOutcome,
   type StepCaptureStart,
 } from '../../store/workspaceStore/diagramCapture';
+import { editPattern } from '../../store/workspaceStore/diagramPatternSources';
 import {
-  isEditLink,
   isLockedStep,
+  ownsPattern,
   renderToShowAs,
   spreadStartsFor,
   stepById,
@@ -88,8 +87,8 @@ import {
   type StepFoldSource,
   type StepLayerOrder,
 } from './captureLayerOrder';
-import { abandonOnEngineLoss } from './engineLoss';
-import { layerOrderOf, sayCaptureOutcome } from './stepCaptureActions';
+import type { StepLayerOrderView } from './patternSource';
+import { layerOrderOf, patternOf, sayCaptureOutcome } from './stepCaptureActions';
 import { heldSpotOf, keepStepHold, sheetOrigin, stepOwnHold } from './stepHold';
 
 const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
@@ -104,8 +103,8 @@ const TURN_STEP_LABEL = 'Adjust pose';
  * The Diagram's look for a step (approach 3, D18): its paper as a folded
  * step is painted, read through the Diagram's policy, the step's turn and
  * side (the request's model's too), no X-ray; and the crease pattern's lines
- * as Edit's view draws them, whatever the host. Its spread is the dialog's to
- * leave out.
+ * in `view`'s pens, whatever the host. Its spread is the dialog's to leave
+ * out.
  */
 export function diagramStepLayerOrderLook(
   style: DiagramStyle,
@@ -123,12 +122,6 @@ export function diagramStepLayerOrderLook(
     foldAngleDisplay: view.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   };
 }
-
-/** What a step's look takes from Edit's view: the crease pattern pane's pen. */
-type StepLayerOrderView = Pick<
-  OristudioCpViewportOptions,
-  'lineStyle' | 'lineWidth' | 'foldAngleDisplay'
->;
 
 /** A flat fold's pose, as a step keeps it. */
 export type FlatRender = Extract<DiagramCpRender, { mode: 'folded-flat' }>;
@@ -166,8 +159,8 @@ export function flatPoseOf(stepId: string, linked: DiagramCpSource): FlatRender 
 export interface StepLayerOrderGuard {
   loadId: number;
   revision: number;
-  /** The pattern's lines, fingerprinted. */
-  content: string;
+  /** Edit's pattern by its lines, fingerprinted; a step's own by its asset, since a changed one is a new asset. */
+  pattern: string;
 }
 
 /** A request made for a step: what the dialog opens on, and what its Apply is checked against. */
@@ -184,21 +177,23 @@ export function stepLayerOrderGuard(start: StepCaptureStart): StepLayerOrderGuar
   return {
     loadId: start.guard.loadId,
     revision: start.guard.revision,
-    content: lineContentFingerprint(start.cp.document),
+    pattern: start.pattern.id ?? lineContentFingerprint(start.pattern.document),
   };
 }
 
-/** Whether the step is still linked, and it and the pattern are as they were when `guard` was taken. */
+/** Whether the step and its pattern are as they were when `guard` was taken. */
 export function stillOpenedOn(stepId: string, guard: StepLayerOrderGuard): boolean {
   const now = store.get();
   const step = now.diagram ? stepById(now.diagram, stepId) : null;
-  const document = now.oristudioCpDocument?.document;
-  if (!step || !isEditLink(step.source) || !document) return false;
-  return (
-    now.diagramLoadId === guard.loadId &&
-    step.revision === guard.revision &&
-    lineContentFingerprint(document) === guard.content
-  );
+  if (
+    step?.source?.kind !== 'cp' ||
+    now.diagramLoadId !== guard.loadId ||
+    step.revision !== guard.revision
+  )
+    return false;
+  if (ownsPattern(step.source)) return step.source.pattern === guard.pattern;
+  const document = editPattern(store)?.document;
+  return document !== undefined && lineContentFingerprint(document) === guard.pattern;
 }
 
 /**
@@ -236,7 +231,7 @@ function stepHeldPin(hold: StepLayerOrderHold): LayerOrderHeld {
  * it: which host asked (`surface`: the Step pane's `diagram_step`, or
  * `pose`), its source, its record in the crease pattern's coordinates
  * (through the step's paper frame), the Diagram's look with `view`'s crease
- * lines (the crease pattern's viewport), and its name. With no record, the
+ * lines (the pattern's pens), and its name. With no record, the
  * scene it shows, so the dialog opens on the order the step draws; with one,
  * the dialog restores it. `region` is the step's sheet, out of every pattern
  * the document holds (`layerOrderRegionOf`): the crease-pattern pane shows it
@@ -287,11 +282,12 @@ async function openingFor(
   render: FlatRender,
   armHold: boolean
 ): Promise<StepLayerOrderOpening | DiagramCaptureOutcome | 'spatial'> {
-  const start = beginStepCapture(store, stepId);
+  const start = beginStepCapture(store, stepId, false, undefined, patternOf(linked));
   if ('status' in start) return start;
   try {
-    const document = start.cp.document;
-    const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(document));
+    const { pattern } = start;
+    const { document } = pattern;
+    const sheets = await pattern.whileAlive(pattern.sheets());
     const choice = chooseStepCreases(document, linked.scope, sheets, knownCreasesOf(linked));
     if (choice.status !== 'found') return choice;
     const route = resolveFoldRoute(document, choice.creases.foldLineIds);
@@ -316,7 +312,7 @@ async function openingFor(
         stepId,
         'diagram_step',
         start.style,
-        store.get().oristudioCpViewport,
+        pattern.layerOrderViewport(),
         render,
         folded,
         saved,
@@ -331,6 +327,8 @@ async function openingFor(
     return captureFailure(error);
   } finally {
     endStepCapture(store, stepId);
+    // An engine of its own is not kept while the dialog is up: an Apply folds on another.
+    await start.pattern.close();
   }
 }
 
@@ -354,6 +352,7 @@ async function applyToStep(
   const outcome = await now.captureDiagramStep(stepId, {
     scope: step.source.scope,
     known: knownCreasesOf(step.source),
+    ...patternOf(step.source),
     // Turned as the dialog's Rotate left it, in the same undo step.
     render: turnedFlatRender(opening.render, turnDeg),
     kind: 'diagram-capture',
@@ -396,6 +395,7 @@ export async function applyHeldToStep(
   const outcome = await now.captureDiagramStep(stepId, {
     scope: step.source.scope,
     known: knownCreasesOf(step.source),
+    ...patternOf(step.source),
     // Started over from the front (D5), turned as the dialog left it.
     render: turnedFlatRender({ ...opening.render, side: 'front' }, turnDeg),
     kind: 'diagram-capture',
@@ -452,6 +452,7 @@ async function turnStep(
   const outcome = await now.captureDiagramStep(stepId, {
     scope: step.source.scope,
     known: knownCreasesOf(step.source),
+    ...patternOf(step.source),
     render,
     kind: 'diagram-capture',
     label: TURN_STEP_LABEL,
@@ -469,7 +470,8 @@ export interface StepLayerOrderOptions {
 }
 
 /**
- * Open the Layer order dialog on a linked step and commit an Apply: from the
+ * Open the Layer order dialog on a step that shows a crease pattern, Edit's
+ * or its own, and commit an Apply: from the
  * Step pane's Edit…, on the flat fold the step shows; or from its flag's
  * Review… (D14), whatever it is shown as while its creases fold flat, on the
  * flat fold it would show. An Apply after the Hold still pin moved holds the
@@ -483,7 +485,7 @@ export async function openDiagramStepLayerOrder(
 ): Promise<boolean> {
   const state = store.get();
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
-  if (!step || isLockedStep(step) || state.diagramReadOnly || !isEditLink(step.source))
+  if (!step || isLockedStep(step) || state.diagramReadOnly || step.source?.kind !== 'cp')
     return false;
   const linked = step.source;
   // Edit… is the Layer order row's, which only a flat fold has.

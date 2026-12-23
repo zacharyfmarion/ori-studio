@@ -76,6 +76,14 @@
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
+/* Inside: the panel cuts off what is drawn outside either one. */
+.summary:focus-visible,
+.row:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+  border-radius: calc(var(--radius) - 1px);
+}
+
 .copy {
   display: grid;
   min-width: 0;

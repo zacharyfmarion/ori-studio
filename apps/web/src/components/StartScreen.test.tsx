@@ -15,6 +15,8 @@ function renderStartScreen(overrides: Partial<ComponentProps<typeof StartScreen>
   document.body.append(container);
   root = createRoot(container);
   const props: ComponentProps<typeof StartScreen> = {
+    figure: 'christmas-tree-card',
+    trim: 'none',
     preparing: false,
     errorMessage: null,
     onCreateCreasePattern: vi.fn(),
@@ -119,6 +121,14 @@ describe('StartScreen', () => {
     expect(
       rendered.querySelector('.start-screen__preview')?.getAttribute('aria-hidden')
     ).toBeNull();
+  });
+
+  it('hangs the holiday decorations when they are up, and only then', () => {
+    expect(
+      renderStartScreen({ trim: 'up' }).container.querySelector('[data-festive-trim]')
+    ).not.toBeNull();
+    act(() => root?.unmount());
+    expect(renderStartScreen().container.querySelector('[data-festive-trim]')).toBeNull();
   });
 
   it('dispatches the selected start action', () => {

@@ -6,6 +6,7 @@ import {
   editStepAnnotations,
   keepStepAnnotations,
   insertPictureSteps,
+  placeImportedSteps,
   pullReferencesSteps,
   insertSteps,
   insertionIndex,
@@ -1042,7 +1043,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     keepDiagramPagesCamera: (camera) => set({ diagramPagesCamera: camera }),
 
     captureDiagramStep: (stepId, request) =>
-      runDiagramCapture({ get, set }, commit, stepId, request),
+      runDiagramCapture({ get, set, subscribe: api.subscribe }, commit, stepId, request),
 
     captureDiagramFoldStep: (stepId, request) =>
       runDiagramFoldCapture({ get, set }, commit, stepId, request),
@@ -1060,6 +1061,20 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       if (outcome.status === 'landed' && target.place.kind !== 'step')
         set(selection(outcome.stepId));
       return outcome;
+    },
+
+    landDiagramImport: (steps, assets, { stepId, fills }) => {
+      let stepIds: string[] = [];
+      const added = Object.fromEntries(assets.map((asset) => [asset.id, asset]));
+      const next = commit('Import steps', (document) => {
+        const holding = { ...document, assets: { ...document.assets, ...added } };
+        const placed = placeImportedSteps(holding, steps, stepId, fills);
+        stepIds = placed.stepIds;
+        return placed.document;
+      });
+      if (!next || stepIds.length === 0) return null;
+      set(selection(stepIds[0]!));
+      return stepIds;
     },
 
     undoDiagram: () => travel('undo'),

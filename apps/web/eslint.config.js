@@ -127,6 +127,24 @@ const noEditStoreImports = [
 ];
 
 /*
+ * The editor itself also knows no screen that shows it and no workspace that
+ * opens it.
+ */
+const noEditorHostImports = [
+  'error',
+  {
+    patterns: [
+      ...noEditStoreImports[1].patterns,
+      {
+        regex: '(^|/)(components|diagram)(/|$)',
+        message:
+          'cp-editor/ does not import components/ or diagram/: they show the editor and open it, through cp-editor/cpEditorGateway.',
+      },
+    ],
+  },
+];
+
+/*
  * Panels are composition sites, not where behavior accumulates.
  *
  * `max-lines` has no custom-message option, so if it is what sent you here: this
@@ -281,7 +299,17 @@ const OVERSIZED_PANELS = {
   // hook calls (the resolved selection, the pane's reveal) and one overflow
   // row. Measured, and set to the measurement: this is the direction the
   // number is for.
-  'CreasePatternPanel.tsx': 2756,
+  //
+  // 2756 -> 2164: a click on a crease lost the five answers the canvas never asks
+  // for, and what depends only on its arguments left for tested modules: what a
+  // command is sent, how the canvas takes a tool's input, the preview's geometry
+  // (`cp-workspace/tools/`), where a press lands (`cp-workspace/picking/`) and the
+  // measure tools' words. Measured.
+  //
+  // 2164 -> 1960: the tool in hand left, with its options, line type and crease
+  // angle, what it has collected and what its command is sent
+  // (`cp-workspace/editing/useCpToolLifecycle.ts`). Measured.
+  'CreasePatternPanel.tsx': 1960,
   // 2085 -> 2095: the "no crease pattern" marking. The warning used to name an
   // internal class and point at nothing, so this adds the canvas layer that
   // shows which flaps it means, its Layers toggle, and the alert copy that
@@ -556,6 +584,12 @@ export default tseslint.config(
       '**/*.{test,testSupport}.{ts,tsx}',
     ],
     rules: { 'no-restricted-imports': noEditStoreImports },
+  },
+  {
+    files: ['src/cp-editor/**/*.{ts,tsx}'],
+    // A test may look at the store, to see that it was left alone.
+    ignores: ['**/*.{test,testSupport}.{ts,tsx}'],
+    rules: { 'no-restricted-imports': noEditorHostImports },
   },
   {
     // The storage layer itself is the single sanctioned localStorage caller.

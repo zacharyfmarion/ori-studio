@@ -84,6 +84,8 @@ import type {
   DiagramStyle,
   DiagramCreasePatternAsset,
   DiagramPictureAsset,
+  DiagramStep,
+  KnownDiagramAsset,
   UploadPose,
   DiagramPlaceReset,
 } from '../../diagram/document/diagramDocument';
@@ -92,11 +94,11 @@ import type { DiagramStepPlacePatch } from '../../diagram/document/stepPlace';
 import type { AnnotateTool } from '../../diagram/annotate/annotateTools';
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
 import type {
+  CaptureRunStart,
   DiagramCaptureOutcome,
   DiagramCaptureRequest,
   DiagramCaptureRun,
   SpreadFailure,
-  StepCaptureStart,
 } from './diagramCapture';
 import type { DiagramFoldCaptureOutcome, DiagramFoldCaptureRequest } from './diagramFoldCapture';
 import type {
@@ -847,6 +849,8 @@ export interface OristudioCpFoldRun {
   cancellable: boolean;
   /** A Stop has been written for this run; the kernel unwinds at its next checkpoint. */
   stopping: boolean;
+  /** It runs on an engine of its own, so it goes on when Edit's is lost. */
+  ownEngine?: true;
 }
 
 /**
@@ -3001,7 +3005,7 @@ export interface DiagramSliceActions {
    * capture began (`beginStepCapture`).
    */
   commitDiagramCapture: (
-    start: StepCaptureStart,
+    start: CaptureRunStart,
     captured: { source: DiagramCpSource; picture: CapturedPicture },
     label: string
   ) => Promise<{ changed: boolean; tooDetailed: boolean; spreadFailed?: SpreadFailure } | null>;
@@ -3011,7 +3015,7 @@ export interface DiagramSliceActions {
    * that could not draw the record's order leaves. Null when it was dropped.
    */
   commitDiagramLayerOrder: (
-    start: StepCaptureStart,
+    start: CaptureRunStart,
     layerOrder: string,
     label: string
   ) => { changed: boolean } | null;
@@ -3023,6 +3027,16 @@ export interface DiagramSliceActions {
     target: DiagramPatternTarget,
     landing: PatternLanding
   ) => PatternLandingOutcome;
+  /**
+   * Land an import's steps at `anchor` as one undo step, the first of them
+   * filling an empty step there and selected; `assets` is what they name that
+   * the diagram may not have. The steps' ids, or null when nothing landed.
+   */
+  landDiagramImport: (
+    steps: readonly DiagramStep[],
+    assets: readonly KnownDiagramAsset[],
+    anchor: DiagramAddAnchor
+  ) => string[] | null;
   /**
    * Choose a step's pattern: select it and show the pattern picker for it.
    * False for a step that is not there, or cannot be changed.

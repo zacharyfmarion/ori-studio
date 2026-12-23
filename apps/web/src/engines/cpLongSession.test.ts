@@ -193,6 +193,36 @@ describe('a crash', () => {
   });
 });
 
+describe('an engine that does not start', () => {
+  /** Answers with what the start rejects with, once `end` has been done to its worker. */
+  const startThenEnd = async (end: (worker: MadeUpWorker) => void, signal?: AbortSignal) => {
+    // Only then does a start wait for its worker.
+    vi.stubGlobal('crossOriginIsolated', true);
+    const starting = openCpLongSession(signal).catch((error: unknown) => error);
+    end(MadeUpWorker.made[0]);
+    return starting;
+  };
+
+  it('is reported once when it crashed', async () => {
+    const error = await startThenEnd((worker) =>
+      worker.dispatchEvent(new ErrorEvent('error', { message: 'out of memory' }))
+    );
+
+    expect(error).toMatchObject({ message: 'out of memory' });
+    expect(monitoring.reportError).toHaveBeenCalledOnce();
+  });
+
+  it('is not when its worker never loaded, or its owner closed it', async () => {
+    await startThenEnd((worker) => worker.dispatchEvent(new Event('error')));
+    MadeUpWorker.made = [];
+    const stop = new AbortController();
+    const error = await startThenEnd(() => stop.abort(), stop.signal);
+
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(monitoring.reportError).not.toHaveBeenCalled();
+  });
+});
+
 describe('closing', () => {
   it('leaves no call waiting, and is no loss', async () => {
     const session = await openCpLongSession();

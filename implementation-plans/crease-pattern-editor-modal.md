@@ -728,8 +728,8 @@ interface CpEditorRequest {
     /** A condition of the opener's own, once there is a pattern: why it is disabled, or null. */
     condition?(sheets: CpSheetIndex): string | null;
   };
-  /** Runs with the modal still open, so a refusal loses nothing. */
-  commit(draft: CpEditorDraft, signal: AbortSignal): Promise<CpEditorCommit>;
+  /** Runs with the modal still open, so a refusal loses nothing. `instead`: the way it then named. */
+  commit(draft: CpEditorDraft, signal: AbortSignal, instead: boolean): Promise<CpEditorCommit>;
   returnFocus(): HTMLElement | null;
 }
 
@@ -746,9 +746,9 @@ type CpEditorCommit =
   | {
       readonly status: 'refused' | 'failed';
       readonly title: string;
-      readonly detail: string;
-      /** Another way to land it: "Add as crease pattern". */
-      readonly instead?: { readonly label: string; run(): Promise<CpEditorCommit> };
+      readonly detail?: string;
+      /** The name of another way to land it: "Add as crease pattern". */
+      readonly instead?: string;
     };
 ```
 
@@ -947,10 +947,10 @@ document for a change (`stepSolutionCursor.ts:156-160`,
     so a private handle in it would be freed, by number, in Edit.
   - `CaptureSessionDeps` is already injected, so this is a change to its
     dependencies, not a rewrite.
-- **Desktop allows 4 task sessions** (`cp_engine.rs:100`), shared with import
-  and the title block. Pose closes when the modal opens. Even so, the modal,
-  its commit's fold, a Refresh all still running and a title-block upload make
-  four, and the next is refused, so the limit goes to 8.
+- **Desktop allowed 4 task sessions,** shared with import and the title block.
+  The limit is 8 now (`cp_engine.rs:42`), so a step stays open in Pose or
+  Annotate behind the modal: Pose's session, the modal, its commit's fold, a
+  Refresh all still running and a title-block upload make five.
 - **Edit's events stop reaching owned work.** Today, Edit replacing its
   document, Edit's undo, and Edit's engine loss all end Diagram work
   (`useDiagramLinkedPose.ts:266-275`, `captureQueue.ts:128-130`). Owned work
@@ -984,13 +984,15 @@ document for a change (`stepSolutionCursor.ts:156-160`,
 - **When the picture cannot be made:**
   - **The pattern does not fold the way the step shows it.** The modal stays
     open with the reason beside its button, in the existing words ("This
-    pattern doesn't fold" and the reason). It offers "Add as crease pattern".
+    pattern doesn't fold" and the reason). It offers "Add as crease pattern",
+    or "Apply as crease pattern" where the button says Apply. That is one more
+    press of the same commit, so it has its spinner, its Stop and its focus.
   - **Simulated beyond 0% needs Pose,** and so does a saved Defox view. Only
     Edit Pattern… meets this, because a new step is captured at 0%. The step
     keeps its old picture, reads "Out of date" and asks for Pose Again, as
     linked steps do today.
   - **A timeout or a lost engine.** The modal stays open with the error, and
-    the draft is intact.
+    the draft is intact. A fold that failed so offers the crease pattern too.
 - **The commit's states** (D3), all in the footer, so neither Cancel nor the
   commit button moves:
   - **Capturing:** the button shows progress and keeps focus
@@ -999,10 +1001,13 @@ document for a change (`stepSolutionCursor.ts:156-160`,
     does not move. The canvas is read-only meanwhile, and Cancel or Escape
     stops the capture instead of closing.
   - **Refused:** the reason goes in a foot note left of the buttons, as
-    `role="alert"`, as the Layer order dialog's refusal does, with "Add as
-    crease pattern" under its sentence, where `Notice` puts its actions. On
-    touch the note takes a line of its own above the buttons, as the Layer
-    order dialog's does. Focus stays on the commit button.
+    `role="alert"`, as the Layer order dialog's refusal does: what happened,
+    and under it why, together as high as a button, then "Add as crease
+    pattern". Under the words, where `Notice` puts its actions, it would make
+    the foot higher and move the buttons. On touch the note takes a line of its
+    own above the buttons, as the Layer order dialog's does, with the action
+    under its words. Focus stays on the commit button, and goes there from the
+    action.
   - **Failed:** the error goes in the same place.
 - **Unsaved work.** While the modal holds changes, `hasUnsavedWork`
   (`lib/unsavedWork.ts`) must say so. Otherwise closing the tab or the app
@@ -1213,7 +1218,8 @@ Defox views go the same way.
 - **Each file** is loaded and its sheets indexed. Each sheet is cut out as a
   pattern of its own:
   - the file's snapshot, with `line_segments` replaced by that sheet's lines
-    (`cpLinesByIds`) and their selection flags cleared;
+    (`cpLinesByIds`) and their selection flags cleared, and without its circles,
+    points and helper lines when the file holds several sheets;
   - plus every border line along the sheet's outline, clipped to it.
 
   The sheet index gives each whole line to the sheet that holds its midpoint
@@ -1296,8 +1302,9 @@ lines can be had exactly:
   - The sheet is cut out as the import cuts one (section 7, "Owned instead"),
     with its border lines clipped to it. A plain copy of its lines can open
     with no sheet at all.
-  - Edit's circles, texts and helper lines stay behind: nothing says which
-    sheet they belong to.
+  - Edit's circles, points and helper lines come along when its document holds
+    one sheet. With several they stay behind: nothing says which sheet they
+    belong to. Texts always stay behind (D27).
 - **An out-of-date `cp` step:** Edit has only today's lines, not the ones its
   picture shows. See decision D6.
 - **Skipped:**
@@ -1378,8 +1385,9 @@ step of each track re-reads what it touches.
   `main`, with this plan as its first commit. `main` gets one pull request for
   it at the end, after Zach's pass on its preview.
 - **Edit's side goes to `main` first** (D26): 1.1 to 1.3, 2.1 and wave 3, on
-  `claude/cp-editor-edit-side`, in a pull request of its own. The feature
-  branch merges it in after every step the modal needs.
+  `claude/cp-editor-edit-side`, in a pull request of its own (#844, a draft
+  since 2026-12-22). The feature branch merges it in after every step the modal
+  needs.
 - **Each step below is one branch** unless it says otherwise, built in a
   worktree of its own. Agents push branches, not pull requests. Each gets one
   review and one fix.
@@ -1678,6 +1686,9 @@ yet; its tests drive it.
 - **If its engine dies,** it says so and offers to reopen the pattern as it
   last stood. It has the last snapshot and the undo stack, which holds patterns
   and not handles, so Undo still works afterwards.
+- **A press on the commit button right after an edit** waits for that edit
+  (`hold()`), and hands over nothing if the engine died under it. The review
+  found that it handed over the pattern without the edit.
 - **Tests:**
   - opening, importing, undoing and closing leave every field of Edit's store
     the same object;
@@ -2031,7 +2042,11 @@ knows only Edit.
     simulationFold(sheet: CpSheetRegion): Promise<FoldDocument | null>;
     /** Kernel calls outside a fold, and a fold the user can see and stop. */
     runtime(): CpCaptureRuntime;
-    runFold<T>(kind: OristudioCpFoldRunKind, work: PatternFold<T>): Promise<T>;
+    runFold<T>(
+      kind: OristudioCpFoldRunKind,
+      work: PatternFold<T>,
+      options?: FoldRunOptions
+    ): Promise<T>;
     /** Gives up when this pattern's engine is lost. */
     whileAlive<T>(work: Promise<T>): Promise<T>;
     readonly handles: Pick<CaptureSessionDeps, 'retain' | 'release' | 'epoch'>;
@@ -2249,12 +2264,13 @@ step's pattern.
   `DiagramStepPicture.tsx`, `DiagramPageStepInspector.tsx` and
   `components/panels/DiagramPanel.tsx`.
 - **Traps:**
-  - A step open in Pose is left first, and its last turn can land after the
-    modal has opened. So the way the step is shown is read at the commit, not
-    at the opening.
+  - A step stays open in Pose behind the modal, and its last turn can land
+    after the modal has opened. So the way the step is shown is read at the
+    commit, not at the opening.
   - A face the user picked to hold still stays held only while its spot is on
-    the new paper. The commit has to check: with a spot off the paper the
-    kernel holds face 1 (`cpFoldRuntime.ts:139-146`), not the middle.
+    the new paper. The commit has to check. With a spot off the paper the
+    kernel folds about the middle, but the step would go on saying that it
+    holds a face of its own.
   - Focus afterwards goes to the row in the pane, or to the card, by which one
     opened the modal. `document.activeElement` can be another card.
 - **Tests:** `diagramActions.test.ts` and `diagramContextMenu.test.ts` for the
@@ -2272,7 +2288,9 @@ pattern, in `diagram/pattern/previousPattern.ts` (new), and the cut that takes
 one sheet out of a document, in `cp-workspace/sheets/cutSheet.ts` (new), which
 the import uses too. A step's own pattern is there at once; a linked step's
 sheet may have to be fetched from Edit's kernel first (`cpSheetIndex.ts:41`), so
-the request carries a function that does it (section 5).
+the request carries a function that does it (section 5). Two halves: the walk and
+the cut touch no other step's files and can go early; Draw pattern… takes them
+once 2.8 is in.
 
 - **Traps:**
   - Border lines are clipped from the ones the author drew, never rebuilt from
@@ -2764,6 +2782,10 @@ measurements for the build.
 
 ## Checklist
 
+A tick says a step is built and reviewed, not that it is on `main`. Steps 1.1 to
+1.3, 2.1 and 3.1 to 3.9 are Edit's side and go to `main` first, in a pull request
+of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
+
 - [x] Feasibility research: runtime, tools, CAMV, Diagram, Fold, modals, visual kit
 - [x] Storage decision: the step owns its pattern (Zach, 2026-12-21)
 - [x] Storage research for a step-owned pattern, cross-checked (section 6)
@@ -2790,36 +2812,36 @@ measurements for the build.
 - [x] 1.4 The pattern in the file
 - [x] 1.5 An engine an editor can hold
 - [x] 2.1 The controller
-- [ ] 2.2 The modal's own editor
-- [ ] 2.3 The door, the frame and a view
-- [ ] 2.4 Checks and the gate
-- [ ] 2.5 Start, import and close
+- [x] 2.2 The modal's own editor
+- [x] 2.3 The door, the frame and a view
+- [x] 2.4 Checks and the gate
+- [x] 2.5 Start, import and close
 - [x] 2.6 Owned steps told apart
 - [x] 2.7 Landing a drawn pattern
-- [ ] 2.8 Draw pattern… (the first try)
+- [x] 2.8 Draw pattern… (the first try)
 - [x] 3.1 Edit on the shared edits
-- [ ] 3.2 Dead code, then pure code
-- [ ] 3.3 The armed tool
-- [ ] 3.4 Input on the canvas
-- [ ] 3.5 Escape, keys and the camera
-- [ ] 3.6 The shared surface and its bar
+- [x] 3.2 Dead code, then pure code
+- [x] 3.3 The armed tool
+- [x] 3.4 Input on the canvas
+- [x] 3.5 Escape, keys and the camera
+- [x] 3.6 The shared surface and its bar
 - [x] 3.7 Keys and menus in a dialog
 - [x] 3.8 The rail's column, the pills and the View sheet
-- [ ] 3.9 The menus and the tool list
-- [ ] 4.1 The pattern source, for captures
-- [ ] 4.2 The rest of the pattern source, and its guard
-- [ ] 4.3 An engine of the step's own
-- [ ] 4.4 Folded, Simulated and Refresh on owned steps
-- [ ] 4.5 Pose on owned steps
-- [ ] 4.6 Shown like the step before
+- [x] 3.9 The menus and the tool list
+- [x] 4.1 The pattern source, for captures
+- [x] 4.2 The rest of the pattern source, and its guard
+- [x] 4.3 An engine of the step's own
+- [x] 4.4 Folded, Simulated and Refresh on owned steps
+- [x] 4.5 Pose on owned steps
+- [x] 4.6 Shown like the step before
 - [ ] 5.1 The canvas, the rail and the bar in the modal
 - [ ] 5.2 Every key answered
 - [ ] 5.3 Edit left alone
 - [ ] 6.1 The phone layout
-- [ ] 6.2 Edit Pattern…
-- [ ] 6.3 Empty steps and the empty diagram
-- [ ] 6.4 The previous pattern
-- [ ] 6.5 Layer order and Copy view on owned steps
-- [ ] 7.1 Importing several patterns
+- [x] 6.2 Edit Pattern…
+- [x] 6.3 Empty steps and the empty diagram
+- [x] 6.4 The previous pattern
+- [x] 6.5 Layer order and Copy view on owned steps
+- [x] 7.1 Importing several patterns
 - [ ] 7.2 What the old import leaves behind
 - [ ] 8.1 Checked on the web, the Mac app, an iPhone and an Android phone

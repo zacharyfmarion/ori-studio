@@ -26,7 +26,11 @@ export interface LoadedCpDocument {
   document: OristudioCpDocumentSnapshot;
   sheets: CpSheetIndex;
   runtime: CpCaptureRuntime;
-  /** A sheet's paper as `storeSheetPaper` builds it: the rims of the faces built for that sheet alone. */
+  /** The same calls bound to a fold run, by the id its kernel's Stop names. */
+  runtimeFor: (runId: number) => CpCaptureRuntime;
+  /** Lines of the document, by id, as a FOLD file's text. */
+  exportLines: (lineIds: readonly number[]) => Promise<string>;
+  /** A sheet's paper as `editPattern` builds it: the rims of the faces built for that sheet alone. */
   sheetPaper: SheetPaper;
   /** A sheet's own fold, by its place in the index, as `ensureCpSheetArtifacts` builds it. */
   sheetFold: (sheet: number) => Promise<FoldDocument>;
@@ -41,9 +45,10 @@ export interface LoadedCpDocument {
 function captureRuntime(
   kernel: CpClient,
   handle: number,
-  geometry: CpGeometryTransport
+  geometry: CpGeometryTransport,
+  runId: number
 ): CpCaptureRuntime {
-  const bound = createBoundCpCaptureRuntime(kernel, handle, FOLD_RUN_NONE);
+  const bound = createBoundCpCaptureRuntime(kernel, handle, runId);
   const auxHandle = cpAuxLinesKey(geometry) === NO_AUX_LINES_KEY ? null : handle;
   return {
     ...bound,
@@ -60,16 +65,21 @@ export async function bindCpDocument(kernel: CpClient, handle: number): Promise<
   const geometry = await kernel.documentGeometry(handle);
   const document = decodeCpGeometryToSnapshot(geometry);
   const sheets = new CpSheetIndex(await kernel.sheetIndex(handle));
+  const runtimeFor = (runId: number) => captureRuntime(kernel, handle, geometry, runId);
+  const exportLines = (lineIds: readonly number[]) =>
+    Promise.resolve(kernel.exportFoldLines(handle, [...lineIds]));
   const artifacts = async (sheet: number) =>
     sheetArtifactsFromFold(
-      JSON.parse(await kernel.exportFoldLines(handle, [...sheets.lines(sheet)])) as FoldDocument,
+      JSON.parse(await exportLines(sheets.lines(sheet))) as FoldDocument,
       sheet
     );
   return {
     handle,
     document,
     sheets,
-    runtime: captureRuntime(kernel, handle, geometry),
+    runtime: runtimeFor(FOLD_RUN_NONE),
+    runtimeFor,
+    exportLines,
     sheetPaper: async (sheet: CpSheetRegion) =>
       resolveCpSegments(await artifacts(sheet.id))[0]?.boundary ?? null,
     sheetFold: async (sheet) => (await artifacts(sheet)).fold,

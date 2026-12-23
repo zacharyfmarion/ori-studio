@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { storageKey, STORAGE_KEYS } from '../../lib/storage';
 import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayoutQuery';
 import { LIGHT_SCHEME_QUERY } from '../../themes/initialTheme';
@@ -161,11 +161,11 @@ describe('decideStaticPaint', () => {
   });
 });
 
-/** Enough of the welcome page for the body script: the button, a screenshot, the scroller. */
+/** Enough of the welcome page for the body script: the button, the decorations, a screenshot, the scroller. */
 function welcomeCopy(surface?: 'phone') {
   return (
     `<div id="${SEO_CONTENT_ID}"><div class="app-layout"${surface ? ` data-surface="${surface}"` : ''}>` +
-    '<main class="welcome-page">' +
+    '<main class="welcome-page"><div data-festive-trim="" hidden=""></div>' +
     '<div class="ui-split-button"><a class="ui-split-button__primary" href="#"><svg></svg>Download the desktop app</a></div>' +
     '<figure class="landing-figure"><img class="landing-figure__image" src="/landing/overview-dark.webp" ' +
     'srcset="/landing/overview-dark-640w.webp 640w, /landing/overview-dark.webp 3456w" alt="The workspace" loading="lazy"></figure>' +
@@ -216,6 +216,7 @@ const entryScript = () =>
   document.head.querySelector<HTMLScriptElement>(`script[src="${BODY.entry}"]`);
 const copies = () => document.querySelectorAll(`#${SEO_CONTENT_ID}`);
 const screenshot = () => document.querySelector<HTMLImageElement>('img.landing-figure__image')!;
+const trim = () => document.querySelector<HTMLElement>('[data-festive-trim]')!;
 
 describe('finishStaticPaint', () => {
   beforeEach(() => {
@@ -250,6 +251,31 @@ describe('finishStaticPaint', () => {
     expect(document.querySelector('.ui-split-button__primary')?.textContent).toBe(
       'Download for macOS'
     );
+  });
+
+  it.each(['desktop', 'phone'])(
+    'shows the holiday decorations in season on the %s copy',
+    (copy) => {
+      vi.useFakeTimers({ now: new Date(2026, 11, 24), toFake: ['Date'] });
+      try {
+        root.setAttribute(STATIC_PAINT_ATTRIBUTE, copy);
+        finishStaticPaint(BODY, bodyWindow().win);
+        expect(trim().hidden).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('leaves them out of sight for the rest of the year', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 7), toFake: ['Date'] });
+    try {
+      root.setAttribute(STATIC_PAINT_ATTRIBUTE, 'desktop');
+      finishStaticPaint(BODY, bodyWindow().win);
+      expect(trim().hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('holds the screenshots back until the copy’s paint is recorded, then starts the app', () => {

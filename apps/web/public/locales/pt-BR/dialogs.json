@@ -120,6 +120,32 @@
       "timeoutPartial_other": "Ele havia colocado {{count}} vértices no lugar antes de o tempo acabar, e você pode adicionar esse resultado parcial em vez do candidato bruto."
     }
   },
+  "cpEditor": {
+    "blankSquare": "Começar com um quadrado em branco",
+    "canvas": "Padrão de vincos. Arraste para mover; role ou use o gesto de pinça para aplicar zoom.",
+    "empty": "Primeiro importe um padrão ou comece com um quadrado em branco",
+    "failed": "Não foi possível salvar este padrão de vincos.",
+    "failedDetail": "Nada mudou. Tente de novo.",
+    "file": {
+      "damaged": "O arquivo pode estar danificado ou não conter um padrão de vincos.",
+      "first": "{{name}} foi aberto, o primeiro padrão de vincos entre os arquivos.",
+      "labels": "Os rótulos de texto de {{name}} foram deixados de fora.",
+      "opening": "Abrindo {{name}}…",
+      "other": "{{name}} não é um padrão de vincos.",
+      "otherDetail": "Escolha um arquivo .cp, .fold, .ori ou .orh.",
+      "slow": "Demorou demais.",
+      "unopened": "Não foi possível abrir {{name}}."
+    },
+    "keepEditing": "Continuar editando",
+    "lost": "O editor parou de funcionar. Seu padrão de vincos continua aqui.",
+    "lostEmpty": "O editor parou antes de conseguir abrir um padrão de vincos.",
+    "opening": "Abrindo o padrão de vincos…",
+    "startFailed": "Não foi possível abrir este padrão de vincos.",
+    "stopped": "O editor parou de funcionar",
+    "tryAgain": "Tentar de novo",
+    "unchecked": "Não foi possível executar a verificação de dobrabilidade",
+    "unread": "Não foi possível ler este padrão de vincos."
+  },
   "diagram": {
     "deleteStepConfirm": "Excluir",
     "deleteStepMessage": "A imagem e a instrução dele são excluídas junto. Você pode desfazer isso.",
@@ -234,6 +260,16 @@
     "unfitPages": "As páginas {{pages}} não comportam seus passos, nem no menor tamanho, e são impressas além das margens.",
     "width": "Largura",
     "writingPdf": "Criando o PDF…"
+  },
+  "drawPattern": {
+    "apply": "Aplicar",
+    "discard": "Suas alterações neste padrão ainda não estão no diagrama. Fechar e descartá-las?",
+    "editTitle": "Editar padrão",
+    "fixToAdd": "Corrija os erros de dobrabilidade para adicionar este passo",
+    "fixToApply": "Corrija os erros de dobrabilidade para aplicar este padrão",
+    "fromStep": "do passo {{number}}",
+    "fromStepChanged": "do passo {{number}}, alterado em Editar desde então",
+    "title": "Desenhar padrão"
   },
   "export": {
     "allPatterns": "Todos os padrões",

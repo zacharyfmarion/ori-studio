@@ -100,6 +100,21 @@ describe('the tool Edit opens with', () => {
   });
 });
 
+describe('points half placed', () => {
+  // The canvas starts a tool over when it is handed a new list of steps.
+  it('wait through a change of selection, line type or snapping', async () => {
+    await surface.mount();
+    await pickOnRail('PerpendicularDraw');
+    const steps = canvas().activeToolStepKinds;
+    expect(steps).toHaveLength(2);
+    surface.select({ lines: [MOUNTAIN_LINE] });
+    expect(canvas().selectedLineIds).toEqual([MOUNTAIN_LINE]);
+    await pressKey({ key: 's' });
+    surface.setSnapToGrid(false);
+    expect(canvas().activeToolStepKinds).toBe(steps);
+  });
+});
+
 describe('a command that acts at once', () => {
   it('leaves the tool in hand where it was', async () => {
     await surface.mount();
@@ -230,6 +245,24 @@ describe('a click on a crease', () => {
     await click(SECOND_MOUNTAIN_LINE);
     expect(surface.selectedLines()).toEqual([VALLEY_LINE]);
     expect(asked()).toEqual([]);
+  });
+
+  it('selects it in the next file too, after points were left waiting in the last one', async () => {
+    await surface.mount({ fileMouseMode: 'VORONOI_CREATE_62' });
+    await act(async () => canvas().onVoronoiSeedsChange([A, B]));
+    const open = useWorkspaceStore.getState().oristudioCpDocument!;
+    act(() =>
+      useWorkspaceStore.setState({
+        oristudioCpDocument: {
+          ...open,
+          handle: open.handle + 1,
+          document: { ...open.document, metadata: {} },
+        },
+      })
+    );
+    expect(inHand()).toBe('CreaseSelect');
+    await click(MOUNTAIN_LINE);
+    expect(surface.selectedLines()).toEqual([MOUNTAIN_LINE]);
   });
 
   it('is how a point and a circle are selected too, but not with a tool that draws', async () => {
@@ -697,6 +730,24 @@ describe('picking another tool', () => {
 });
 
 describe('Voronoi’s points', () => {
+  it('stay behind when another file is opened, with what was drawn for them', async () => {
+    await surface.mount();
+    kernel.answerPreview = async () => ({ ...previewTo(20), points: [A, B] });
+    await pickOnRail('VoronoiCreate');
+    await act(async () => canvas().onVoronoiSeedsChange([A, B]));
+    expect(shownPreview()).toEqual([20]);
+    act(() =>
+      useWorkspaceStore.setState(({ oristudioCpDocument: open }) => ({
+        oristudioCpDocument: { ...open!, loadSerial: open!.loadSerial + 1 },
+      }))
+    );
+    expect(inHand()).toBe('VoronoiCreate');
+    expect(canvas().voronoiSeeds).toEqual([]);
+    expect(shownPreview()).toEqual([]);
+    expect(canvas().toolCommandPreviewPoints).toEqual([]);
+    expect(toolWindow()?.textContent).not.toContain('Clear seeds');
+  });
+
   it('go with their button, and the tool stays', async () => {
     await surface.mount();
     await pickOnRail('VoronoiCreate');

@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Você pode desativar essas sugestões em Configurações ▸ Geral ▸ Modelos."
   },
+  "cpEditor": {
+    "editOpen": "O editor de padrões de vincos não pode ser aberto enquanto houver um padrão de vincos aberto em Editar.",
+    "unavailable": "O editor de padrões de vincos não iniciou. Tente de novo."
+  },
   "cpRegionSolve": {
     "failed": "Não foi possível resolver este padrão",
     "incompleteAction": "Use Tentar novamente para reparar a topologia e resolver de novo, ou Aceitar mesmo assim para manter estas coordenadas.",
@@ -32,6 +36,7 @@
       "noLayerOrder": "Não foi possível ordenar as camadas, então o passo mostra o papel dobrado em transparência.",
       "noPattern": "Primeiro abra um padrão de vincos em Editar.",
       "orderNotKept": "Não foi possível manter a ordem das camadas deste passo na face que a folha fixa agora, então o passo não foi alterado.",
+      "poseAgain": "A imagem deste passo ainda mostra o padrão antigo. Pose-o de novo para atualizá-la.",
       "readOnly": "Este diagrama foi criado com uma versão mais recente do Ori Studio e abre somente para leitura.",
       "refused": "Este padrão não dobra",
       "spreadFailed": "Não foi possível separar as camadas com Padrão, então o passo as mostra sem separar. Tente Afim ou Profundidade.",

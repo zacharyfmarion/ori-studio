@@ -9,6 +9,7 @@ import {
   type DiagramPatternSheet,
   type DiagramPatternSheets,
 } from './useDiagramPatternSheets';
+import { useEditPatternDocument, useEditPatternOpen } from './useEditPattern';
 import { useDiagramLinkStatuses } from './useLinkStatus';
 
 const NO_STEPS: readonly DiagramStep[] = [];
@@ -46,7 +47,7 @@ export function useDiagramStepLink(step: DiagramStep | null): DiagramStepLink {
   const stepId = step?.id ?? null;
   const statuses = useDiagramLinkStatuses(step ? [step] : NO_STEPS);
   const link = (stepId !== null ? statuses.get(stepId) : undefined) ?? null;
-  const patternOpen = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
+  const patternOpen = useEditPatternOpen();
   const runId = useWorkspaceStore((state) =>
     stepId !== null && Object.hasOwn(state.diagramCaptures, stepId)
       ? (state.diagramCaptures[stepId]?.runId ?? null)
@@ -104,13 +105,13 @@ export function useDiagramStepLink(step: DiagramStep | null): DiagramStepLink {
     useWorkspaceStore.getState().closeDiagramPatternPicker();
   }, []);
 
-  const cpDocument = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
+  const document = useEditPatternDocument();
   const selectedId = useMemo(
     () =>
       step && sheets.status === 'ready'
-        ? (linkedSheet(step, sheets.sheets, cpDocument, sheets.index)?.sheet.id ?? null)
+        ? (linkedSheet(step, sheets.sheets, document, sheets.index)?.sheet.id ?? null)
         : null,
-    [step, sheets, cpDocument]
+    [step, sheets, document]
   );
   return {
     link,

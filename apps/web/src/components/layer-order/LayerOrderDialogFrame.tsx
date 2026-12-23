@@ -16,6 +16,7 @@ import type {
 import type { LayerOrderRequest } from '../../lib/layerOrder/layerOrderRequest';
 import { Button } from '../ui/Button';
 import { DialogFootNote } from '../ui/DialogFootNote';
+import { DialogSubject } from '../ui/DialogSubject';
 import { ModalFrame } from '../ui/ModalFrame';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -197,13 +198,7 @@ export function LayerOrderDialogFrame({
         ) : undefined
       }
       detail={
-        name && phonePane === null ? (
-          <span className={styles.figure}>
-            <span className={styles.separator} aria-hidden="true" />
-            <span className={styles.name}>{name}</span>
-            {byline && <span className={styles.byline}>{byline}</span>}
-          </span>
-        ) : undefined
+        name && phonePane === null ? <DialogSubject name={name} byline={byline} /> : undefined
       }
       tools={tools}
       onClose={onCancel}
