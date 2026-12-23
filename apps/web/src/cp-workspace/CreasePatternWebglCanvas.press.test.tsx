@@ -1569,6 +1569,8 @@ describe('Escape on the canvas', () => {
     /** On the grid, and clear of the pattern's two creases. */
     const FROM: Point = [50, 50];
     const TO: Point = [150, 50];
+    const ON_ONE: Point = [75, 0];
+    const ON_OTHER: Point = [0, 75];
     const TOOLS = {
       DrawCreaseFree: [FROM, TO],
       DrawCreaseAngleRestricted5: [FROM, TO],
@@ -1587,19 +1589,27 @@ describe('Escape on the canvas', () => {
 
     const done = ({ editor, measure }: Hand) =>
       vi.mocked(editor.runCommand).mock.calls.length + measure.window.measurements.length;
-    async function begin(operation: OristudioCpOperationId, first: Point) {
+    async function takeUp(
+      operation: OristudioCpOperationId,
+      canvas: Partial<CreasePatternWebglCanvasProps> = {}
+    ) {
+      edit?.letGo();
       edit = toolInHand({}, {}, (session) => (
         <CreasePatternWebglCanvas
           {...props()}
+          {...canvas}
           lineSegments={patternOpen().document.crease_pattern.line_segments}
           {...session.input.canvas}
         />
       ));
       vi.mocked(edit.editor.previewCommand).mockResolvedValue(preview({ measurement: 1 }));
       await edit.pick(operation);
-      const hand = new CanvasHand(edit.container.querySelector('canvas')!);
-      await act(async () => hand.click(first));
-      return { edit, hand };
+      return { edit, hand: new CanvasHand(edit.container.querySelector('canvas')!) };
+    }
+    async function begin(operation: OristudioCpOperationId, first: Point) {
+      const held = await takeUp(operation);
+      await act(async () => held.hand.click(first));
+      return held;
     }
 
     it.each(Object.entries(TOOLS))('nothing half placed stays of %s', async (name, points) => {
@@ -1623,6 +1633,41 @@ describe('Escape on the canvas', () => {
       const { edit, hand } = await begin(name as OristudioCpOperationId, first);
       for (const point of rest) await act(async () => hand.click(point));
       expect(done(edit)).toBe(1);
+    });
+
+    /** Its first pick says whether it takes two creases or three points. */
+    it.each([
+      ['a crease, then points', ON_ONE, [FROM, [150, 150], TO]],
+      ['a point, then creases', FROM, [ON_ONE, ON_OTHER]],
+    ] as const)('Mirror Line asks anew what it takes: %s', async (_name, first, next) => {
+      const { edit, hand } = await begin('SymmetricDraw', first);
+      act(() => edit.editor.setState({ document: patternOpen(2) }));
+      for (const point of next.slice(0, -1)) await act(async () => hand.click(point));
+      expect(done(edit)).toBe(0);
+      await act(async () => hand.click(next[next.length - 1]));
+      expect(done(edit)).toBe(1);
+    });
+
+    it.each([
+      'CreaseSelect',
+      'LineSegmentDelete',
+      'CreaseToggleMv',
+      'SelectLasso',
+      'Text',
+    ] as const)('lets go of what %s was drawing under the button', async (operation) => {
+      const drawn = async (opensAnother: boolean) => {
+        const onTextCreateBox = vi.fn();
+        const { edit, hand } = await takeUp(operation, { onTextCreateBox });
+        hand.press(FROM);
+        hand.drag([150, 150]);
+        hand.drag([50, 150]);
+        if (opensAnother) act(() => edit.editor.setState({ document: patternOpen(2) }));
+        hand.drag([60, 150]);
+        await act(async () => hand.release([60, 150]));
+        return done(edit) + onTextCreateBox.mock.calls.length;
+      };
+      expect(await drawn(false)).toBe(1);
+      expect(await drawn(true)).toBe(0);
     });
 
     it('it stays while the pattern is only edited', async () => {

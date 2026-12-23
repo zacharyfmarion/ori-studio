@@ -1,8 +1,16 @@
-import { act } from 'react';
+import { act, StrictMode, useImperativeHandle } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
 import { cpActionByOperation } from '../../lib/oristudioCpActions';
-import { MOUNTAIN, preview, toolInHand, VALLEY, type Hand } from './canvasInput.testSupport';
+import {
+  MOUNTAIN,
+  patternOpen,
+  preview,
+  toolInHand,
+  VALLEY,
+  type Hand,
+} from './canvasInput.testSupport';
+import type { CpEditingSession, CpSessionCanvasProps } from './useCpEditingSession';
 
 /**
  * Escape on a screen that has to know whether it did anything, as a dialog that
@@ -95,6 +103,23 @@ describe('Escape on the canvas', () => {
     drop.mockReturnValue(false);
     expect(session().cancelOnCanvas()).toBe(false);
     expect(drop).toHaveBeenCalledTimes(2);
+  });
+
+  it('is asked for by another file and by nothing else, not even a screen drawn twice', () => {
+    const drop = vi.fn(() => true);
+    hand.letGo();
+    const Canvas = ({ cancelInputRef }: Pick<CpSessionCanvasProps, 'cancelInputRef'>) => {
+      useImperativeHandle(cancelInputRef, () => drop, []);
+      return null;
+    };
+    const screen = ({ input }: CpEditingSession) => (
+      <Canvas cancelInputRef={input.canvas.cancelInputRef} />
+    );
+    hand = toolInHand({}, {}, screen, StrictMode);
+    act(() => hand.editor.setState({ document: { ...patternOpen() } }));
+    expect(drop).not.toHaveBeenCalled();
+    act(() => hand.editor.setState({ document: patternOpen(2) }));
+    expect(drop).toHaveBeenCalledTimes(1);
   });
 });
 

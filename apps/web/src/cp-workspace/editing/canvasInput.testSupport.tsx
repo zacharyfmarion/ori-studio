@@ -1,5 +1,5 @@
 /** A tool in hand over a pattern, with no screen round it, for tests of what the canvas is given. */
-import { act, useEffect, type ReactNode } from 'react';
+import { act, Fragment, useEffect, type ExoticComponent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CpEditorProvider } from '../../cp-editor/CpEditorContext';
 import { fakeCpEditor, type FakeCpEditor } from '../../cp-editor/cpEditorController.testSupport';
@@ -69,7 +69,8 @@ export interface Hand extends Pick<CpEditingSession, 'tool' | 'measure' | 'input
 export function toolInHand(
   state: Partial<CpEditorState> = {},
   surroundings: Partial<CpCanvasSurroundings> = {},
-  screen: (session: CpEditingSession) => ReactNode = () => null
+  screen: (session: CpEditingSession) => ReactNode = () => null,
+  Around: ExoticComponent<{ children?: ReactNode }> = Fragment
 ): Hand {
   const editor = fakeCpEditor({ document: patternOpen(), ...state });
   const container = document.createElement('div');
@@ -101,9 +102,11 @@ export function toolInHand(
   }
   act(() =>
     root.render(
-      <CpEditorProvider controller={editor}>
-        <Holder />
-      </CpEditorProvider>
+      <Around>
+        <CpEditorProvider controller={editor}>
+          <Holder />
+        </CpEditorProvider>
+      </Around>
     )
   );
   return {
