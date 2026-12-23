@@ -416,6 +416,29 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     expect(toasts.error).not.toHaveBeenCalled();
   });
 
+  it.each<[string, typeof HALVED, (posing: ReturnType<typeof pose>) => Promise<void>]>([
+    ['3D view', RAISED, (posing) => posing.prepareSpatial()],
+    ['spread view', HALVED, (posing) => posing.prepareConnected()],
+    ['Rotation stops', HALVED, (posing) => posing.prepareTurnStops()],
+  ])(
+    'folds nothing for the %s of a step left before its fold begins',
+    async (_view, drawing, look) => {
+      const stepId = await folded(drawing);
+      const posing = pose(stepId);
+      let answer = () => {};
+      instead.set('startingFaceAt', () => new Promise((resolve) => (answer = () => resolve(1))));
+      const looked = look(posing);
+      await vi.waitFor(() => expect(calls(engines[0], 'startingFaceAt')).toBe(1));
+      posing.leave();
+      expect(count()).toEqual([1, 1]);
+      answer();
+      await looked;
+      await vi.waitFor(() => expect(count()).toEqual([1, 0]));
+      expect(calls(engines[0], 'foldFigure') + calls(engines[0], 'fold3d')).toBe(0);
+      expect(toasts.error).not.toHaveBeenCalled();
+    }
+  );
+
   /** The model Pose's simulator loads for a step, as `useSimulatedModel` asks for it. */
   const modelOf = async (stepId: string, pattern: DiagramPattern) => {
     const of = source(stepId);
