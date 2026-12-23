@@ -1390,9 +1390,9 @@ step of each track re-reads what it touches.
   `main`, with this plan as its first commit. `main` gets one pull request for
   it at the end, after Zach's pass on its preview.
 - **Edit's side goes to `main` first** (D26): 1.1 to 1.3, 2.1 and wave 3, on
-  `claude/cp-editor-edit-side`, in a pull request of its own (#844, a draft
-  since 2026-12-22). The feature branch merges it in after every step the modal
-  needs.
+  `claude/cp-editor-edit-side`, in a pull request of its own (#844, on `main`
+  since 2026-12-23). The feature branch merged it in after every step the modal
+  needed.
 - **Each step below is one branch** unless it says otherwise, built in a
   worktree of its own. Agents push branches, not pull requests. Each gets one
   review and one fix.
