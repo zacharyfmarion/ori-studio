@@ -135,7 +135,7 @@ export function createCpDocumentBinding(engine: CpEngineAccess) {
   // document was opened" and reset the viewport.
   let documentLoadSerial = 0;
   // How many changes to the open document have been asked for: every edit,
-  // in-place restore, insert, replace, merge and batch append, but not a change in which lines
+  // in-place restore, insert, replace and merge, but not a change in which lines
   // are selected. Each state is stamped with it as it is read (`changeSerial`),
   // which is how a selection knows whether it may write into the store's
   // snapshot. A load is not counted: it installs a snapshot of its own, and a

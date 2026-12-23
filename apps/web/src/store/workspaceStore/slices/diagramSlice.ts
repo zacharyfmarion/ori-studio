@@ -371,8 +371,6 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   };
 
   const travel = (direction: 'undo' | 'redo'): boolean => {
-    // An undo takes back a nudge in its pause as it would one committed.
-    flushPlacementNudge();
     if (!documentHistory.travel(direction)) return false;
     // The selected annotation, while it is still on the selected step.
     const {
@@ -893,8 +891,6 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       changeSelection(selectAllSteps(selectedNow(), entryIds(get().diagram))),
 
     clearDiagramSelection: () => changeSelection(NO_STEP_SELECTION),
-
-    reconcileDiagramSelection: () => changeSelection(reconciledSelection(get().diagram)),
 
     openDiagramPatternPicker: (stepId) => {
       const { diagram, diagramReadOnly } = get();
