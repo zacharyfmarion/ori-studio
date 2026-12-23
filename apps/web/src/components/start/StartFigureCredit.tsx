@@ -22,7 +22,7 @@ export function StartFigureCredit({ figure, shown }: StartFigureCreditProps) {
       <span>
         <DesignedBy designer={designer} linkClassName={styles.link} onOpen={onOpen} />
       </span>
-      {diagram && (
+      {diagram !== 'none' && (
         <ExternalAnchor className={styles.link} href={diagram.href} onClick={onOpen}>
           {t('common:startFigure.diagram', 'Get the diagram on {{site}}', { site: diagram.site })}
         </ExternalAnchor>

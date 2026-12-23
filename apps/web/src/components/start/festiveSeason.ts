@@ -1,6 +1,7 @@
 /**
- * Whether the start screen's holiday decorations are up on `date`: from 1 December to
- * 6 January, by the reader's own calendar.
+ * Whether the start screen is dressed for the holidays on `date`: from 1 December to
+ * New Year's Day, by the reader's own calendar. The decorations are up then, and the
+ * holiday models are on show (`startFigures.ts`).
  *
  * A rule rather than a switch somebody flips, because the desktop app ships the same
  * screen and an old build has to take its own decorations down.
@@ -10,5 +11,5 @@
  */
 export function isFestiveSeason(date: Date): boolean {
   const month = date.getMonth();
-  return month === 11 || (month === 0 && date.getDate() <= 6);
+  return month === 11 || (month === 0 && date.getDate() === 1);
 }

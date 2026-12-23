@@ -949,7 +949,7 @@ export type CommunityLinkSurface = 'toolbar';
  * A model the site or the start screen shows with its designer's leave, as a stable id of
  * ours: never the model's title or its designer's name.
  */
-export type DesignerLinkModel = 'christmas-tree-card' | 'penguin';
+export type DesignerLinkModel = 'christmas-tree-card' | 'penguin' | 'woven-heart';
 
 /** Where a designer's link was followed from. */
 export type DesignerLinkSurface = 'fold-page' | 'start-screen';
