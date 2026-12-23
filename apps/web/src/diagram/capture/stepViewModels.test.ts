@@ -88,11 +88,12 @@ describe('a step’s end of a carry, as far as it can be had with no fold', () =
     });
   });
 
-  it('reads a flat fold keeping no faces on a press when it is a linked step open in Pose, and asks a Fold step for a Refresh', () => {
-    expect(stepViewNow(linked(FLAT, false), 'source')).toEqual({ status: 'unread' });
+  it('reads a flat fold keeping no faces on a press when it is a linked step open in Pose, and asks any other for a Refresh', () => {
     expect(stepViewNow(linked(FLAT, false), 'target')).toEqual({ status: 'on-press' });
+    expect(stepViewNow(linked(FLAT, false), 'source')).toEqual({ status: 'needs-refresh' });
     const fold = foldStepStep('f', { render: FLAT });
-    expect(stepViewNow(fold, 'target')).toEqual({ status: 'needs-refresh' });
+    for (const role of ['source', 'target'] as const)
+      expect(stepViewNow(fold, role)).toEqual({ status: 'needs-refresh' });
   });
 
   it('replays a Fold step’s 3D state, and folds a linked one on a press unless Pose draws the step it has open', () => {

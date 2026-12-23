@@ -65,6 +65,11 @@ export type StepViewAbsence =
   /** A flat fold drawn in Perspective (`drawnInPerspective`): its page is not kept (a follow-up). */
   | 'perspective';
 
+/** Whether a step shown so has a view to give and to take. */
+export function isStepViewMode(mode: StepViewMode | StepViewAbsence): mode is StepViewMode {
+  return mode === 'folded-3d' || mode === 'folded-flat' || mode === 'crease-pattern';
+}
+
 /** How a render shows its paper, for a view carry, or why it has no view to carry. */
 function viewModeOfRender(render: DiagramCpRender): StepViewMode | StepViewAbsence {
   switch (render.mode) {

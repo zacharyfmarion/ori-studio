@@ -25,6 +25,11 @@ export interface VotedPaper<Face extends { ring: readonly PaperPoint[] }> {
   /** The paper's extent: its box is centred on the origin. */
   width: number;
   height: number;
+  /**
+   * The paper this one copies, every face's outline and whether it is read
+   * left as they are: what its samples are kept by ({@link sampledFaces}).
+   */
+  copyOf?: object;
 }
 
 /** What a carry's pose is, for the vote: how a sample implies one, and when two are one. */
@@ -167,13 +172,34 @@ export function facesUnder<Face extends { ring: readonly PaperPoint[] }>(
 }
 
 /**
+ * Each paper's samples, looked up once: a paper is a value, read by one rule
+ * alone, and which face a sample lies on takes far longer than the vote. Kept
+ * by the paper a copy was made of, so a page turned for a vote is not looked
+ * up again.
+ */
+const sampled = new WeakMap<object, Int32Array>();
+
+/** The face each of a paper's own samples lies on, or -1 off it ({@link facesUnder}). */
+function sampledFaces<Face extends { ring: readonly PaperPoint[] }>(
+  paper: VotedPaper<Face>,
+  reads: (face: Face) => boolean
+): Int32Array {
+  const outlines = paper.copyOf ?? paper;
+  const known = sampled.get(outlines);
+  if (known) return known;
+  const found = facesUnder(paper, paperSamples(paper), reads);
+  sampled.set(outlines, found);
+  return found;
+}
+
+/**
  * The pose that keeps the most of the paper where `before` had it, now: each
- * sample of `before`'s paper on a face in both, the pose its two faces imply
- * (`rule.poseOf`), and the group of poses most samples fall in. A sample
- * joins the first group whose first pose is one with its own (`rule.same`);
- * among groups of one size, the first found wins, so the same folds give the
- * same answer. Nothing below {@link LEAST_KEPT} of the samples counted, and
- * nothing between papers of two sizes.
+ * sample — the same spot on both papers, which are one size — on a face in
+ * both, the pose its two faces imply (`rule.poseOf`), and the group of poses
+ * most samples fall in. A sample joins the first group whose first pose is one
+ * with its own (`rule.same`); among groups of one size, the first found wins,
+ * so the same folds give the same answer. Nothing below {@link LEAST_KEPT} of
+ * the samples counted, and nothing between papers of two sizes.
  */
 export function paperVote<Face extends { ring: readonly PaperPoint[] }, Pose>(
   before: VotedPaper<Face>,
@@ -181,12 +207,11 @@ export function paperVote<Face extends { ring: readonly PaperPoint[] }, Pose>(
   rule: PaperVoteRule<Face, Pose>
 ): PaperVote<Pose> {
   if (!samePaperSize(before, now)) return { status: 'not-voted', why: 'paper-size', kept: 0 };
-  const samples = paperSamples(before);
-  const was = facesUnder(before, samples, (face) => rule.reads(face));
-  const is = facesUnder(now, samples, (face) => rule.reads(face));
+  const was = sampledFaces(before, (face) => rule.reads(face));
+  const is = sampledFaces(now, (face) => rule.reads(face));
   const groups: Pose[][] = [];
   let counted = 0;
-  for (let index = 0; index < samples.length; index += 1) {
+  for (let index = 0; index < was.length; index += 1) {
     if (was[index] < 0 || is[index] < 0) continue;
     const pose = rule.poseOf(before.faces[was[index]], now.faces[is[index]]);
     if (pose === null) continue;

@@ -63,9 +63,10 @@ export type StepViewRead =
   /** Read on a press: it is a fold of a crease pattern, which nothing runs for a row merely shown. */
   | { status: 'on-press' }
   /**
-   * A Refresh first: a Fold step's flat picture keeping no faces on the
-   * paper, which a Refresh keeps; or the step a view is copied onto, its link
-   * out of date, so its picture is not of what Apply would pose.
+   * A Refresh first: a flat picture keeping no faces on the paper, which a
+   * Refresh keeps, that no pose controller holds the fold of; or the step a
+   * view is copied onto, its link out of date, so its picture is not of what
+   * Apply would pose.
    */
   | { status: 'needs-refresh' }
   /** Its paper could not be read, or the step it is cannot be posed. */
@@ -116,9 +117,9 @@ export function stepViewNow(
       }
       const page = flatPageOf(step);
       if (typeof page !== 'string') return read(render, { mode: 'folded-flat', page });
-      if (page !== 'no-faces' || role === 'source') return { status: 'unread' };
-      // No faces kept: a Fold step's come with a Refresh; a crease pattern's held fold is read on a press.
-      return { status: source.kind === 'fold-step' ? 'needs-refresh' : 'on-press' };
+      if (page !== 'no-faces') return { status: 'unread' };
+      // No faces kept: they come with a Refresh; the held fold of a crease pattern open in Pose is read on a press.
+      return { status: role === 'target' && source.kind === 'cp' ? 'on-press' : 'needs-refresh' };
     }
     case 'folded-3d': {
       if (source.kind === 'fold-step') return { status: 'replay' };

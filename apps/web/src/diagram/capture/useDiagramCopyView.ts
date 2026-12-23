@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { trackDiagramViewCopied, type DiagramViewCopiedRender } from '../../analytics';
+import { trackDiagramViewCopied } from '../../analytics';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import type { TurnKind } from '../../lib/steps/turn';
 import {
   buildDiagramCopyViewRow,
   chosenCopyViewSource,
@@ -14,21 +13,29 @@ import {
 import type { PaperLight } from '../../lib/paper/paperStyle';
 import { stepById, type DiagramCpRender, type DiagramStep } from '../document/diagramDocument';
 import { applyDiagramFoldStepView } from '../fold/foldStepActions';
-import { appliedLightOf, lightAlike, spreadAlike } from './applyView';
+import { lightAlike, spreadAlike } from './applyView';
 import { copyViewSourcesOf, type CopyViewSources } from './copyViewSources';
 import { openLinkedPoseOf, useOpenLinkedPose } from './openLinkedPose';
+import {
+  passedStepViews,
+  walkedAtOnce,
+  walkedByReading,
+  type PassedStepViews,
+  type StepLeftWhy,
+} from './passedStepViews';
 import { cardsBetween } from './stepCards';
 import { queueStepPoseEdit } from './stepPoseQueue';
-import { carriedStepView, type StepViewEnd } from './stepViewCarry';
 import { readStepView, stepViewNow, type StepViewNow } from './stepViewModels';
 import { useDiagramLinkStatuses } from './useLinkStatus';
+import { usePassing, useStepViewWalk, type Passing, type StepViewReads } from './useStepViewWalk';
+import { viewCopiedRender } from './viewCopied';
 import { dropWaitingOrbit } from './waitingOrbit';
 
 /**
  * The Step pane's Copy view from row, bound (`implementation-plans/diagram-copy-step-view.md`):
  * the entry chosen — Previous step until another is, never saved, and
  * Previous step again for each step opened, the row being keyed by its step —
- * what Apply would come to, worked out before the press wherever both steps'
+ * what Apply would come to, worked out before the press wherever the steps'
  * models are cheap to read (never a linked pattern's 3D source, which folds),
  * and Apply itself: queued behind any capture of the step as a pose's edits
  * are (`queueStepPoseEdit`), through the step's own pose path, the chosen
@@ -37,11 +44,15 @@ import { dropWaitingOrbit } from './waitingOrbit';
  * (`implementation-plans/diagram-step-light.md`, D9). What a press finds
  * holds Apply, said beside it, until the choice or either step changes.
  *
+ * The view reaches the step passed along the steps between the two, as it
+ * does with several steps selected (`passedStepViews.ts`), so a step gets the
+ * same view alone or among them; from the step before it, straight.
+ *
  * What Apply would come to is worked out again only when something it is
- * read from changes: either step's source, picture or light, the cards between them,
- * the live 3D view of the step, or how its link stands. An edit elsewhere —
- * a step's text, its marks, another step — replays no Fold state, and leaves
- * Apply as it was.
+ * read from changes: a step's source, picture or light, or a card, on the way
+ * (`passedViewsKey`), the live 3D view of the step, or how its link stands. An
+ * edit elsewhere — a step's text, its marks, a step further off — replays no
+ * Fold state, and leaves Apply as it was.
  */
 export function useDiagramCopyView(
   step: DiagramStep,
@@ -57,79 +68,48 @@ export function useDiagramCopyView(
   const [applying, setApplying] = useState(false);
   const [found, setFound] = useState<Found | null>(null);
 
+  const asked = useMemo((): ReadonlySet<string> => new Set([step.id]), [step.id]);
   const sources = useMemo(
-    () =>
-      document && target !== 'perspective'
-        ? copyViewSourcesOf(document, step.id, target)
-        : NO_SOURCES,
-    [document, step.id, target]
+    () => (document && target !== 'perspective' ? copyViewSourcesOf(document, asked) : NO_SOURCES),
+    [document, asked, target]
   );
   const chosen = useMemo(
     () => (target === 'perspective' ? null : chosenCopyViewSource(choice, sources)),
     [target, choice, sources]
   );
-  const sourceId = chosen?.source.id ?? null;
 
-  // The two steps as far as their views go, and the cards between them by value.
-  const onto = useViewOf(step);
-  const from = useViewOf(document && sourceId ? stepById(document, sourceId) : null);
-  const cardsKey =
-    document && sourceId ? JSON.stringify(cardsBetween(document, sourceId, step.id)) : null;
-  const cards = useMemo(
-    (): Cards | null => (cardsKey === null ? null : (JSON.parse(cardsKey) as Cards)),
-    [cardsKey]
-  );
-  // How its link stands, as the Step pane tells it: a stale or missing one holds Apply first.
+  // The step as the diagram the view is passed along holds it, as far as its view goes, and how its
+  // link stands, as the Step pane tells it: a stale or missing one holds Apply first.
+  const onto = useViewOf((document && stepById(document, step.id)) ?? step);
   const linked = useMemo(() => [onto], [onto]);
   const link = useDiagramLinkStatuses(linked).get(onto.id) ?? null;
-
-  // Each end as far as it can be had without a fold; a Fold step's 3D state is replayed below.
-  const now = useMemo(
-    (): Ends | null =>
-      from
-        ? {
-            from,
-            onto,
-            source: stepViewNow(from, 'source'),
-            target: stepViewNow(onto, 'target', { open: openSpatial, link }),
-          }
-        : null,
-    [from, onto, openSpatial, link]
+  const own = useMemo(
+    () => stepViewNow(onto, 'target', { open: openSpatial, link }),
+    [onto, openSpatial, link]
   );
-  const replay = now !== null && (now.source.status === 'replay' || now.target.status === 'replay');
-  const [replayed, setReplayed] = useState<Replayed | null>(null);
-  useEffect(() => {
-    if (!now || !replay) return;
-    let current = true;
-    // Only the Fold states: a linked pattern's ends stay as they are, read on a press.
-    void Promise.all([
-      now.source.status === 'replay' ? readStepView(now.from, 'source') : now.source,
-      now.target.status === 'replay' ? readStepView(now.onto, 'target') : now.target,
-    ]).then(([source, read]) => {
-      if (current) setReplayed({ now, source, target: read });
-    });
-    return () => {
-      current = false;
-    };
-  }, [now, replay]);
 
-  const ahead = useMemo((): DiagramCopyViewApply => {
-    if (!now || !cards) return { kind: 'ready' };
-    const lights = lightsOf(now.from, now.onto);
-    if (!replay) return applyOf(cards, now.source, now.target, lights).apply;
-    // The last replay stands while what it read does.
-    return replayed?.now === now
-      ? applyOf(cards, replayed.source, replayed.target, lights).apply
-      : { kind: 'reading' };
-  }, [now, cards, replay, replayed]);
+  const passing = usePassing(document, chosen?.source.id ?? null, asked);
+  const reads = useMemo(
+    (): StepViewReads => ({
+      now: (each) => (each.id === onto.id ? own : stepViewNow(each, 'source')),
+      replay: (each) => readStepView(each, each.id === onto.id ? 'target' : 'source'),
+    }),
+    [onto, own]
+  );
+  const passed = useStepViewWalk(passing?.walk ?? null, reads);
+
+  const ahead = useMemo(
+    (): DiagramCopyViewApply => (passing ? applyOf(passed, own, onto.id).apply : { kind: 'ready' }),
+    [passing, passed, own, onto]
+  );
   const shownFound =
-    found && sameChoice(found.choice, choice) && found.now === now && found.cards === cards
+    found && sameChoice(found.choice, choice) && found.passing === passing && found.own === own
       ? found.apply
       : null;
 
   const apply = useCallback(async () => {
     if (!chosen) return;
-    const pressed = { choice, now, cards };
+    const pressed = { choice, passing, own };
     const press: { found: DiagramCopyViewApply | null; copied: Copied | null } = {
       found: null,
       copied: null,
@@ -140,32 +120,46 @@ export function useDiagramCopyView(
       // An orbit of a Fold step's live view waiting to rest would land over the view applied:
       // dropped, as Pose's own verbs drop it. A linked pattern's controller drops its own.
       dropWaitingOrbit(step.id);
-      // The source first, outside the queue: a linked pattern's 3D source folds, which can take seconds.
-      const sourceNow = currentStep(chosen.source.id);
-      const source = sourceNow ? await readStepView(sourceNow, 'source') : null;
-      if (source?.status !== 'read') {
+      // The diagram as it is pressed on, the chosen step's view and light as they are read. Those and
+      // the steps the view passes along first, outside the queue: a linked pattern's 3D source folds,
+      // which can take seconds. The step itself, which the walk asks for last, as it then stands.
+      const diagram = useWorkspaceStore.getState().diagram;
+      if (!diagram) return;
+      const sourceId = chosen.source.id;
+      const ends = new Map<string, StepViewNow>();
+      const before = await walkedByReading(
+        passedStepViews(diagram, sourceId, asked),
+        async (each) => {
+          if (each.id === step.id) return { status: 'unread' };
+          const now = stepViewNow(each, 'source');
+          const read =
+            each.id === sourceId || now.status === 'replay'
+              ? await readStepView(each, 'source')
+              : now;
+          ends.set(each.id, read);
+          return read;
+        }
+      );
+      if (before.status !== 'passed') {
         press.found = { kind: 'unread', whose: 'source' };
         return;
       }
-      // Its light as its view was read: a view in 3D gives it with it (D9).
-      const fromLight = sourceNow?.light ?? null;
       await queueStepPoseEdit(step.id, 'apply-view', async (current) => {
         const targetNow = currentStep(step.id);
-        const diagram = useWorkspaceStore.getState().diagram;
-        if (!targetNow || !diagram || !current()) return;
+        if (!targetNow || !current()) return;
         const read = await readStepView(targetNow, 'target');
-        if (read.status !== 'read') {
-          press.found =
-            read.status === 'needs-refresh'
-              ? { kind: 'refresh-target' }
-              : { kind: 'unread', whose: 'target' };
-          return;
-        }
-        const carry = applyOf(cardsBetween(diagram, chosen.source.id, step.id), source, read, {
-          from: fromLight,
-          onto: targetNow.light ?? null,
-        });
-        if (!carry.render) {
+        const now = {
+          ...diagram,
+          steps: diagram.steps.map((entry) => (entry.id === step.id ? targetNow : entry)),
+        };
+        const carry = applyOf(
+          walkedAtOnce(passedStepViews(now, sourceId, asked), (each) =>
+            each.id === step.id ? read : (ends.get(each.id) ?? { status: 'unread' })
+          ),
+          read,
+          step.id
+        );
+        if (!carry.render || read.status !== 'read') {
           press.found = carry.apply;
           return;
         }
@@ -180,7 +174,7 @@ export function useDiagramCopyView(
         if (applied === 'applied')
           press.copied = {
             render: carry.render,
-            acrossTurn: carry.cards.length > 0,
+            acrossTurn: cardsBetween(now, sourceId, step.id).length > 0,
             spreadChanged: !spreadAlike(carry.render, read.end.render),
             lightChanged: !lightAlike(targetNow.light ?? null, carry.light),
           };
@@ -190,7 +184,7 @@ export function useDiagramCopyView(
       const { found: apply } = press;
       if (apply) setFound({ ...pressed, apply });
     }
-    const render = press.copied && renderNameOf(press.copied.render);
+    const render = press.copied && viewCopiedRender(press.copied.render);
     if (press.copied && render)
       trackDiagramViewCopied({
         from: chosen.from,
@@ -199,7 +193,7 @@ export function useDiagramCopyView(
         spreadChanged: press.copied.spreadChanged,
         lightChanged: press.copied.lightChanged,
       });
-  }, [chosen, choice, now, cards, step.id]);
+  }, [chosen, choice, passing, own, asked, step.id]);
 
   return useMemo(
     () =>
@@ -226,30 +220,12 @@ export function useDiagramCopyView(
   );
 }
 
-/** The cards between two steps (`cardsBetween`), or why there are none to turn by. */
-type Cards = ReturnType<typeof cardsBetween>;
-
-/** The two steps as their views are read, and each end as far as it is had without a fold. */
-interface Ends {
-  from: DiagramStep;
-  onto: DiagramStep;
-  source: StepViewNow;
-  target: StepViewNow;
-}
-
-/** What a press found, for the choice, the two ends and the cards it was pressed on. */
+/** What a press found, for the choice, the steps the view passes along and the step it was pressed on. */
 interface Found {
   choice: DiagramCopyViewChoice;
-  now: Ends | null;
-  cards: Cards | null;
+  passing: Passing | null;
+  own: StepViewNow;
   apply: DiagramCopyViewApply;
-}
-
-/** The two ends a Fold state's replay read, for the ends it read them of. */
-interface Replayed {
-  now: Ends;
-  source: StepViewNow;
-  target: StepViewNow;
 }
 
 /** An Apply that changed the step, for its event. */
@@ -269,33 +245,9 @@ const NO_SOURCES: CopyViewSources = { previous: null, listed: [] };
  * and picture are, which are all a view is read from (`stepViewNow`), and its
  * light, which a view in 3D gives with it (D9).
  */
-function useViewOf<T extends DiagramStep | null>(step: T): T {
+function useViewOf(step: DiagramStep): DiagramStep {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- held by what a view is read from
-  return useMemo(() => step, [step?.id, step?.source, step?.picture, step?.light]);
-}
-
-/** The lights a carry compares, each step's own; null where it follows the diagram's. */
-interface CarryLights {
-  from: PaperLight | null;
-  onto: PaperLight | null;
-}
-
-function lightsOf(from: DiagramStep, onto: DiagramStep): CarryLights {
-  return { from: from.light ?? null, onto: onto.light ?? null };
-}
-
-/** How the step shows its paper, as `diagram view copied` names it. */
-function renderNameOf(render: DiagramCpRender): DiagramViewCopiedRender | null {
-  switch (render.mode) {
-    case 'folded-3d':
-      return 'folded_3d';
-    case 'folded-flat':
-      return 'folded_flat';
-    case 'crease-pattern':
-      return 'crease_pattern';
-    default:
-      return null;
-  }
+  return useMemo(() => step, [step.id, step.source, step.picture, step.light]);
 }
 
 function sameChoice(a: DiagramCopyViewChoice, b: DiagramCopyViewChoice): boolean {
@@ -307,56 +259,47 @@ function currentStep(stepId: string): DiagramStep | null {
   return diagram ? stepById(diagram, stepId) : null;
 }
 
-/** What Apply comes to: the render and light it gives, with the cards it crossed, or why it gives none. */
+/** What Apply comes to: the render and light it gives, or why it gives none. */
 interface CarryOutcome {
   apply: DiagramCopyViewApply;
   render?: DiagramCpRender;
   /** The light it gives (`appliedLightOf`): undefined leaves the step's own. */
   light?: PaperLight | null;
-  cards: readonly TurnKind[];
 }
 
 /**
- * What Apply comes to over the cards between two steps, each end as far as
- * it is read: the carried render, and in 3D the source's light, when both
- * are read and the view carries and changes the step, with the cards;
- * otherwise why not, or that the press is still to work it out.
+ * What Apply comes to for the step `stepId`, its own end as far as it is
+ * read, once the view is passed along to it (`passed`, null while it is still
+ * being): the carried render, and in 3D the source's light, when it changes
+ * the step; otherwise why not, or that the press is still to work it out.
  */
-function applyOf(
-  cards: Cards,
-  source: StepViewNow,
-  target: StepViewNow,
-  lights: CarryLights
-): CarryOutcome {
-  const held = (apply: DiagramCopyViewApply) => ({ apply, cards: [] });
-  if (target.status === 'needs-refresh') return held({ kind: 'refresh-target' });
-  if (source.status === 'unread' || source.status === 'needs-refresh')
-    return held({ kind: 'unread', whose: 'source' });
-  if (target.status === 'unread') return held({ kind: 'unread', whose: 'target' });
-  if (source.status === 'read' && target.status === 'read')
-    return carriedOnto(cards, source.end, target.end, lights);
-  // A Fold state still being replayed waits; an end left to the press leaves Apply to find out.
-  const replaying = source.status === 'replay' || target.status === 'replay';
-  return held(replaying ? { kind: 'reading' } : { kind: 'ready' });
+function applyOf(passed: PassedStepViews | null, own: StepViewNow, stepId: string): CarryOutcome {
+  if (own.status === 'needs-refresh') return { apply: { kind: 'refresh-target' } };
+  if (!passed) return { apply: { kind: 'reading' } };
+  if (passed.status === 'unread') return { apply: { kind: 'unread', whose: 'source' } };
+  if (own.status === 'unread') return { apply: { kind: 'unread', whose: 'target' } };
+  const view = passed.status === 'passed' ? passed.views.get(stepId) : undefined;
+  // A step or the source read only by a fold: the press finds out.
+  if (!view || view.kind === 'on-press') return { apply: { kind: 'ready' } };
+  if (view.kind === 'left') return { apply: leftAs(view.why) };
+  if (view.same) return { apply: { kind: 'same' } };
+  return { apply: { kind: 'ready' }, render: view.render, light: view.light };
 }
 
-function carriedOnto(
-  cards: Cards,
-  source: StepViewEnd,
-  target: StepViewEnd,
-  lights: CarryLights
-): CarryOutcome {
-  // Past a newer build's card, or gone: the list holds neither, so only an edit since the choice.
-  if (typeof cards === 'string') return { apply: { kind: 'unread', whose: 'source' }, cards: [] };
-  const carry = carriedStepView(source, target, cards);
-  if (carry.status === 'not-carried')
-    return { apply: { kind: 'not-carried', why: carry.why }, cards };
-  const light = appliedLightOf(carry.render, lights.from);
-  if (carry.same && lightAlike(lights.onto, light)) return { apply: { kind: 'same' }, cards };
-  return {
-    apply: { kind: 'ready' },
-    render: carry.render,
-    ...(light !== undefined ? { light } : {}),
-    cards,
-  };
+/** Why the step is left as it is, as the row says it. */
+function leftAs(why: StepLeftWhy): DiagramCopyViewApply {
+  switch (why) {
+    case 'shown-another-way':
+      return { kind: 'not-carried', why: 'different-mode' };
+    case 'paper-size':
+    case 'too-little-kept':
+      return { kind: 'not-carried', why };
+    case 'needs-refresh':
+      return { kind: 'refresh-target' };
+    case 'unread':
+      return { kind: 'unread', whose: 'target' };
+    // The list holds no step past a newer build's card, so only an edit since the choice.
+    case 'past-newer-card':
+      return { kind: 'unread', whose: 'source' };
+  }
 }
