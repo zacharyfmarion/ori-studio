@@ -234,26 +234,17 @@ export function arcToPath(annotation: KnownDiagramAnnotation): KnownDiagramAnnot
 
 /**
  * A hooked arrow's hook as nodes that draw it exactly, at the Annotate
- * canvas's ink: a node at each end of each of its cubics, carrying their
- * handles — a valley fold's loop, and a mountain fold's over its tip, two
- * nodes, the tail's handle and the tip's; a mountain fold's U three, its top
- * carrying both its handles, which lie on one line through it, so it is
- * smooth. Its two ends alone when they meet.
+ * canvas's ink: its two ends, each carrying its handle of the one cubic it is
+ * drawn with. The ends alone when they meet.
  */
 function hookNodes(annotation: KnownDiagramAnnotation): DiagramPathNode[] {
   const { from, to } = annotation;
-  const cubics = hookedArrowCubics(annotation);
-  if (!cubics?.length) return [{ at: [...from] }, { at: [...to] }];
-  const point = ([x, y]: readonly [number, number]): PicturePoint => [x, y];
+  const [hook] = hookedArrowCubics(annotation) ?? [];
+  if (!hook) return [{ at: [...from] }, { at: [...to] }];
   return [
     // The ends exactly the arrow's.
-    { at: [...from], out: point(cubics[0]![1]) },
-    ...cubics.slice(1).map((cubic, index) => ({
-      at: point(cubic[0]),
-      in: point(cubics[index]![2]),
-      out: point(cubic[1]),
-    })),
-    { at: [...to], in: point(cubics[cubics.length - 1]![2]) },
+    { at: [...from], out: [...hook[1]] },
+    { at: [...to], in: [...hook[2]] },
   ];
 }
 

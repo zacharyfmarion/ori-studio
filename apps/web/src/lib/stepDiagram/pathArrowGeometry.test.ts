@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cubicPoint,
   cubicTangent,
   measurePath,
   nearestOnPath,
@@ -30,7 +31,7 @@ import {
 import {
   EDGE_HOOK_REACH_MM,
   HOOK_INK_MM,
-  hookCubics,
+  hookCubic,
   type HookLook,
   type HookSide,
 } from './hookedArrowGeometry';
@@ -498,29 +499,24 @@ describe('a hooked path arrow', () => {
   /** A path's points as `project` draws them, in its px. */
   const drawn = (path: readonly DiagramCubic[], project: DiagramProjector) =>
     path.map((cubic) => cubic.map((point) => project(point)));
-  /** Whether a path as drawn is the hook drawn straight onto the page in px. */
-  const isHook = (
-    path: readonly (readonly SvgPoint[])[],
-    hook: readonly (readonly SvgPoint[])[]
-  ) => {
-    expect(path).toHaveLength(hook.length);
-    path.forEach((cubic, index) =>
-      cubic.forEach((point, corner) => {
-        expect(point.x).toBeCloseTo(hook[index]![corner]!.x, 9);
-        expect(point.y).toBeCloseTo(hook[index]![corner]!.y, 9);
-      })
-    );
+  /** Whether a path as drawn is the hook, one cubic, drawn straight onto the page in px. */
+  const isHook = (path: readonly (readonly SvgPoint[])[], hook: readonly SvgPoint[]) => {
+    expect(path).toHaveLength(1);
+    path[0]!.forEach((point, corner) => {
+      expect(point.x).toBeCloseTo(hook[corner]!.x, 9);
+      expect(point.y).toBeCloseTo(hook[corner]!.y, 9);
+    });
   };
 
   it('is drawn along its hook at the projector’s ink, on the page’s left of its travel — not along the path standing in', () => {
     for (const look of ['loop', 'edge'] as const) {
       isHook(
         drawn(pathArrowPath(hooked(look), PROJECT), PROJECT),
-        hookCubics(PROJECT(tail), PROJECT(tip), 1, look, PROJECT.ink)!
+        hookCubic(PROJECT(tail), PROJECT(tip), 1, look, PROJECT.ink)!
       );
       isHook(
         drawn(pathArrowPath(hooked(look, -1), PROJECT), PROJECT),
-        hookCubics(PROJECT(tail), PROJECT(tip), -1, look, PROJECT.ink)!
+        hookCubic(PROJECT(tail), PROJECT(tip), -1, look, PROJECT.ink)!
       );
     }
     // Ends that meet have no hook to draw: the path standing in. Nor has a path arrow with none.
@@ -537,7 +533,7 @@ describe('a hooked path arrow', () => {
     expect(mirrored.mirrored).toBe(true);
     isHook(
       drawn(pathArrowPath(hooked('loop'), mirrored), mirrored),
-      hookCubics(mirrored(tail), mirrored(tip), -1, 'loop', mirrored.ink)!
+      hookCubic(mirrored(tail), mirrored(tip), -1, 'loop', mirrored.ink)!
     );
   });
 
@@ -559,9 +555,12 @@ describe('a hooked path arrow', () => {
       PROJECT,
       createOverlayProjector({ origin: [0, 0], ex: [400, 0], ey: [0, -400] }, 1.25),
     ]) {
-      const [out] = drawn(pathArrowPath(hooked('edge'), project), project);
+      const [u] = pathArrowPath(hooked('edge'), project);
       const reach = (EDGE_HOOK_REACH_MM / HOOK_INK_MM) * project.ink;
-      expect(project(tail).y - out![3]!.y).toBeCloseTo(reach, 9);
+      const top = Math.min(
+        ...Array.from({ length: 801 }, (_, step) => project(cubicPoint(u!, step / 800)).y)
+      );
+      expect(project(tail).y - top).toBeCloseTo(reach, 3);
     }
   });
 });

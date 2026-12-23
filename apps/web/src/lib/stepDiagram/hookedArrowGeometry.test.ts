@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ANNOTATION_INK_MM } from '../../diagram/annotate/canvasInk';
 import {
   EDGE_HOOK_REACH_MM,
-  edgeHookCubics,
+  edgeHookCubic,
   HOOK_INK_MM,
   HOOK_PAST_THE_PAPER_MM,
-  hookCubics,
+  hookCubic,
   hookSideOf,
   standingHookEnds,
   tipLoopCubic,
@@ -33,6 +33,12 @@ function sampled(cubics: readonly HookCubic[], per = 2000): SvgPoint[] {
     Array.from({ length: per + 1 }, (_, k) => pointOn(cubic, k / per))
   );
 }
+
+/** The far turn of a U whose chord is level: its point farthest from it. */
+const farTurn = (hook: HookCubic) =>
+  sampled([hook]).reduce((far, at) =>
+    Math.abs(at.y - hook[0].y) > Math.abs(far.y - hook[0].y) ? at : far
+  );
 
 /** A hook along +x from the origin, `lengthMm` long; the page's y is down, so its left is −y. */
 function valleyAlongX(lengthMm: number, side: 1 | -1) {
@@ -200,7 +206,7 @@ describe('unfoldLoopCubic', () => {
   it('is what an unfold look draws, and none when its ends meet', () => {
     const from = { x: 0, y: 0 };
     const to = { x: 20 * MM, y: 0 };
-    expect(hookCubics(from, to, 1, 'unfold', INK)).toEqual([unfoldLoopCubic(from, to, 1, INK)]);
+    expect(hookCubic(from, to, 1, 'unfold', INK)).toEqual(unfoldLoopCubic(from, to, 1, INK));
     expect(unfoldLoopCubic({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
   });
 });
@@ -292,48 +298,71 @@ describe('unfoldReturnCubic', () => {
   });
 });
 
-describe('edgeHookCubics', () => {
+describe('edgeHookCubic', () => {
   const hook = (widthMm: number, side: 1 | -1) => {
-    const cubics = edgeHookCubics({ x: 0, y: 0 }, { x: widthMm * MM, y: 0 }, side, INK);
-    if (!cubics) throw new Error('no hook');
-    return cubics;
+    const cubic = edgeHookCubic({ x: 0, y: 0 }, { x: widthMm * MM, y: 0 }, side, INK);
+    if (!cubic) throw new Error('no hook');
+    return cubic;
   };
 
-  it('runs from the tail out to its reach and back down to the tip', () => {
-    const [up, down] = hook(4, 1);
-    expect(up[0]).toEqual({ x: 0, y: 0 });
-    expect(down[3]).toEqual({ x: 4 * MM, y: 0 });
-    expect(up[3]).toEqual(down[0]);
-    // Its top, out to the left of travel along +x: −y on the page.
-    expect(up[3].x / MM).toBeCloseTo(2, 9);
-    expect(-up[3].y / MM).toBeCloseTo(EDGE_HOOK_REACH_MM, 9);
-    const points = sampled([up, down]);
-    expect(-Math.min(...points.map((p) => p.y)) / MM).toBeCloseTo(EDGE_HOOK_REACH_MM, 6);
-    // Never back across the chord: the whole hook is on its side of the line between its ends.
-    expect(Math.max(...points.map((p) => p.y))).toBeLessThanOrEqual(1e-9);
-  });
+  it.each([
+    // width, back past its tail, out past its tip, all mm
+    [0.75, 0.711, 0.156],
+    [2, 0.613, 0.147],
+    [4, 0.529, 0.146],
+    [7.35, 0.467, 0.155],
+    [20, 0.443, 0.218],
+  ])(
+    'a %f mm wide U runs from its tail out to its reach and back to its tip, bowing %f mm back past the tail and %f mm out past the tip',
+    (width, back, past) => {
+      const cubic = hook(width, 1);
+      expect(cubic[0]).toEqual({ x: 0, y: 0 });
+      expect(cubic[3]).toEqual({ x: width * MM, y: 0 });
+      // Out to the left of travel along +x: −y on the page. Its far turn is there, over the middle of its chord.
+      const top = farTurn(cubic);
+      expect(-top.y / MM).toBeCloseTo(EDGE_HOOK_REACH_MM, 5);
+      expect(Math.abs(top.x / MM - width / 2)).toBeLessThan(0.1);
+      const points = sampled([cubic]).map(({ x, y }) => ({ along: x / MM, out: -y / MM }));
+      expect(-Math.min(...points.map((p) => p.along))).toBeCloseTo(back, 3);
+      expect(Math.max(...points.map((p) => p.along)) - width).toBeCloseTo(past, 3);
+      // Never back across the chord: the whole hook is on its side of the line between its ends.
+      expect(Math.min(...points.map((p) => p.out))).toBeGreaterThanOrEqual(-1e-9);
+    }
+  );
 
   it('comes down onto its tip from its side, so the head points back into the paper', () => {
-    const [, down] = hook(4, 1);
-    const [, , handle, tip] = down;
+    const [, , handle, tip] = hook(4, 1);
     // From its last handle to the tip: toward +y (back across from the side it reached out to).
     expect(tip.y - handle.y).toBeGreaterThan(0);
     expect(Math.abs(tip.x - handle.x)).toBeLessThan(Math.abs(tip.y - handle.y));
   });
 
+  it.each([2.8, 4, 5.8])(
+    'brings a %f mm wide U in to its tip nearly square to its chord, as its head points',
+    (width) => {
+      const cubic = hook(width, 1);
+      const tip = cubic[3];
+      // A head lies along about the last 2.35 mm of its line. Turned 2° more, one that stops just off the paper goes
+      // under it, and a fold line beside one stops at it.
+      const notch = sampled([cubic])
+        .filter((p) => Math.hypot(p.x - tip.x, p.y - tip.y) >= 2.35 * MM)
+        .at(-1)!;
+      const turned = (Math.atan2(notch.x - tip.x, tip.y - notch.y) * 180) / Math.PI;
+      expect(Math.abs(turned - 3.5)).toBeLessThan(0.5);
+    }
+  );
+
   it('mirrors across the chord on the other side', () => {
     const left = hook(4, 1);
     const right = hook(4, -1);
-    left.forEach((cubic, c) =>
-      cubic.forEach((point, k) => {
-        expect(right[c]![k]!.x).toBeCloseTo(point.x, 12);
-        expect(right[c]![k]!.y).toBeCloseTo(-point.y, 12);
-      })
-    );
+    left.forEach((point, k) => {
+      expect(right[k]!.x).toBeCloseTo(point.x, 12);
+      expect(right[k]!.y).toBeCloseTo(-point.y, 12);
+    });
   });
 
   it('is none when its ends meet', () => {
-    expect(edgeHookCubics({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
+    expect(edgeHookCubic({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
   });
 });
 
@@ -370,9 +399,8 @@ describe('standingHookEnds', () => {
     const ends = standingHookEnds(from, to, 1, stand, 2 * INK);
     expectAt(ends, under(printDepth, 2 * MM));
     // Its arch rises above the tip as far as its ends lie apart, in print millimetres.
-    const [up] = edgeHookCubics(ends.from, ends.to, 1, 2 * INK)!;
-    const rise = -up[3].y / (2 * MM);
-    expect(rise).toBeCloseTo((ends.to.x - ends.from.x) / (2 * MM), 9);
+    const rise = -farTurn(edgeHookCubic(ends.from, ends.to, 1, 2 * INK)!).y / (2 * MM);
+    expect(rise).toBeCloseTo((ends.to.x - ends.from.x) / (2 * MM), 5);
     expect(rise).toBeCloseTo(4.57, 2);
     // Its ends written twice as far from the tip are drawn where they were laid: the depth is the U's own.
     const twice = (point: SvgPoint) => ({ x: 2 * point.x, y: 2 * point.y });
@@ -393,8 +421,8 @@ describe('standingHookEnds', () => {
     expectAt(standingHookEnds(tail, head, 1, stand, INK), sharp(deepest));
     const ends = standingHookEnds(tail, head, 1, stand, 2 * INK);
     expectAt(ends, sharp(deepest, 2 * MM));
-    const [up] = edgeHookCubics(ends.from, ends.to, 1, 2 * INK)!;
-    expect(-up[3].y / (2 * MM)).toBeCloseTo(HOOK_PAST_THE_PAPER_MM, 9);
+    const top = farTurn(edgeHookCubic(ends.from, ends.to, 1, 2 * INK)!);
+    expect(-top.y / (2 * MM)).toBeCloseTo(HOOK_PAST_THE_PAPER_MM, 5);
     // Printed at a fifth of its size, its ends slide out only as far as at a third: the stand's deepest ink.
     const { from, to } = under(printDepth);
     expectAt(standingHookEnds(from, to, 1, stand, 5 * INK), under(printDepth, 3 * MM));
@@ -414,13 +442,13 @@ describe('standingHookEnds', () => {
   it('is where a U standing on a tip is drawn, and only a U', () => {
     const { from, to } = under(printDepth);
     const slid = standingHookEnds(from, to, 1, stand, 2 * INK);
-    expect(hookCubics(from, to, 1, 'edge', 2 * INK, stand)).toEqual(
-      edgeHookCubics(slid.from, slid.to, 1, 2 * INK)
+    expect(hookCubic(from, to, 1, 'edge', 2 * INK, stand)).toEqual(
+      edgeHookCubic(slid.from, slid.to, 1, 2 * INK)
     );
-    expect(hookCubics(from, to, 1, 'edge', 2 * INK)).toEqual(edgeHookCubics(from, to, 1, 2 * INK));
-    expect(hookCubics(from, to, 1, 'tip', 2 * INK, stand)).toEqual([
-      tipLoopCubic(from, to, 1, 2 * INK),
-    ]);
+    expect(hookCubic(from, to, 1, 'edge', 2 * INK)).toEqual(edgeHookCubic(from, to, 1, 2 * INK));
+    expect(hookCubic(from, to, 1, 'tip', 2 * INK, stand)).toEqual(
+      tipLoopCubic(from, to, 1, 2 * INK)
+    );
   });
 });
 
@@ -476,7 +504,7 @@ describe('tipLoopCubic', () => {
   it('is what a tip look draws, and none when its ends meet', () => {
     const from = { x: 0, y: 0 };
     const to = { x: 20 * MM, y: 0 };
-    expect(hookCubics(from, to, 1, 'tip', INK)).toEqual([tipLoopCubic(from, to, 1, INK)]);
+    expect(hookCubic(from, to, 1, 'tip', INK)).toEqual(tipLoopCubic(from, to, 1, INK));
     expect(tipLoopCubic({ x: 1, y: 1 }, { x: 1, y: 1 }, 1, INK)).toBeNull();
   });
 });

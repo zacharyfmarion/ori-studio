@@ -222,23 +222,16 @@ describe('a hooked arrow in Edit Path', () => {
   };
   const edge: KnownDiagramAnnotation = { ...hooked, kind: 'mountain-arrow' };
 
-  it('shows its hook’s nodes: a valley fold’s loop two, a mountain fold’s U three, its top smooth', () => {
-    const [loop] = hookedArrowCubics(hooked)!;
-    expect(pathNodesOf(hooked)).toEqual([
-      { at: [0.2, 0.5], out: [...loop![1]] },
-      { at: [0.5, 0.5], in: [...loop![2]] },
-    ]);
-    const [out, back] = hookedArrowCubics(edge)!;
-    const nodes = pathNodesOf(edge)!;
-    expect(nodes).toEqual([
-      { at: [0.2, 0.5], out: [...out![1]] },
-      { at: [...out![3]], in: [...out![2]], out: [...back![1]] },
-      { at: [0.5, 0.5], in: [...back![2]] },
-    ]);
-    expect(inLine(nodes[1]!)).toBe(true);
-    // Not shaped yet: the nodes it shows, as an arc's are.
-    expect(pathRepresentation(hooked)).toEqual({ shaped: false, nodes: 2 });
-    expect(pathRepresentation(edge)).toEqual({ shaped: false, nodes: 3 });
+  it('shows its two ends, each with its handle: a valley fold’s loop, and a mountain fold’s U', () => {
+    for (const arrow of [hooked, edge]) {
+      const [hook] = hookedArrowCubics(arrow)!;
+      expect(pathNodesOf(arrow)).toEqual([
+        { at: [0.2, 0.5], out: [...hook![1]] },
+        { at: [0.5, 0.5], in: [...hook![2]] },
+      ]);
+      // Not shaped yet: the nodes it shows, as an arc's are.
+      expect(pathRepresentation(arrow)).toEqual({ shaped: false, nodes: 2 });
+    }
   });
 
   it('bakes its hook into its path on the first edit, drawing the same curve, its hook and its side kept', () => {
@@ -263,9 +256,24 @@ describe('a hooked arrow in Edit Path', () => {
       side: -1,
       look: 'loop',
     });
-    const edgeMoved = movePathNode(edge, 1, [0.35, 0.3]);
-    expect(edgeMoved.path).toHaveLength(3);
-    expect(resetPath(edgeMoved, SQUARE)).toEqual(edge);
+    // A U bent by a handle is the U again.
+    const bent = movePathHandle(edge, 0, 'out', [0.1, 0.3]);
+    expect(pathRepresentation(bent)).toEqual({ shaped: true, nodes: 2 });
+    expect(resetPath(bent, SQUARE)).toEqual(edge);
+  });
+
+  it('keeps the three points a U was shaped with when it had one at its top, until Reset Shape', () => {
+    const saved: KnownDiagramAnnotation = {
+      ...edge,
+      path: [
+        { at: [0.2, 0.5], out: [0.18, 0.42] },
+        { at: [0.35, 0.3], in: [0.2, 0.33], out: [0.5, 0.27] },
+        { at: [0.5, 0.5], in: [0.51, 0.43] },
+      ],
+    };
+    expect(pathRepresentation(saved)).toEqual({ shaped: true, nodes: 3 });
+    expect(pathNodesOf(saved)).toEqual(saved.path);
+    expect(resetPath(saved, SQUARE)).toEqual(edge);
   });
 
   it('shows a fold-and-unfold arrow’s return as the canvas draws it, and writes it so: the arrow drawn as before', () => {

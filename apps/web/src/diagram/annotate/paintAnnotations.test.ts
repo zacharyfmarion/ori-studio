@@ -333,6 +333,7 @@ describe('a hooked fold arrow', () => {
     return cubics;
   };
   const leftmost = (points: readonly SvgPoint[]) => Math.min(...points.map(({ x }) => x));
+  const topmost = (points: readonly SvgPoint[]) => Math.min(...points.map(({ y }) => y));
   const box = (framePx: number) => ({ x: 0, y: 0, width: framePx, height: framePx });
 
   it('is a path arrow along its hook: a valley fold’s loop with its filled head, a mountain fold’s U with its half head', () => {
@@ -344,7 +345,7 @@ describe('a hooked fold arrow', () => {
         // y up, as References' unit frame is.
         hook: { from: [0.2, -0.5], to: [0.6, -0.5], side: 1, look: isValley ? 'loop' : 'edge' },
       });
-      expect(curve).toHaveLength(isValley ? 1 : 2);
+      expect(curve).toHaveLength(1);
       // On the canvas, at its own ink, the path standing in for a reader that does not work it out is the hook.
       curve.forEach((cubic, index) =>
         cubic.forEach((point, corner) => {
@@ -363,7 +364,7 @@ describe('a hooked fold arrow', () => {
     // Behind its tail, and to the left of its travel as the page shows it: up, for an arrow going right.
     const loop = sample(drawnAt(valley, CARD_FRAME_PX).curve);
     expect(leftmost(loop)).toBeLessThan(0.2 * CARD_FRAME_PX - 5);
-    expect(Math.min(...loop.map(({ y }) => y))).toBeLessThan(0.5 * CARD_FRAME_PX - 10);
+    expect(topmost(loop)).toBeLessThan(0.5 * CARD_FRAME_PX - 10);
   });
 
   it('is painted along its hook at the drawing’s ink, not the canvas’s hook scaled with the picture', () => {
@@ -381,9 +382,9 @@ describe('a hooked fold arrow', () => {
     for (const framePx of [CARD_FRAME_PX, 2 * CARD_FRAME_PX]) {
       const { project, curve } = drawnAt(mountain, framePx);
       const tail = project([0.2, -0.5]);
-      expect((tail.y - curve[0]![3]!.y) / project.ink).toBeCloseTo(
+      expect((tail.y - topmost(sample(curve))) / project.ink).toBeCloseTo(
         EDGE_HOOK_REACH_MM / HOOK_INK_MM,
-        9
+        3
       );
     }
     // A valley arrow as many inks long on two frames draws the same loop.

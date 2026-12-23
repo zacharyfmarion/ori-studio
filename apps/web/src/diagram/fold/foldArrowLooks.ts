@@ -371,7 +371,7 @@ import {
 import { ARROWHEAD_ASPECT, ARROWHEAD_NOTCH } from '../../lib/stepDiagram/stepDiagramGeometry';
 import {
   EDGE_HOOK_REACH_MM,
-  edgeHookCubics,
+  edgeHookCubic,
   HOOK_PAST_THE_PAPER_MM,
   hookSideOf,
   tipLoopCubic,
@@ -1657,20 +1657,19 @@ interface HookEnds {
 /**
  * How far an edge hook laid along its edge on `side` ({@link edgeHookEnds})
  * leans from the way the fold moves the paper: the angle between its middle,
- * from its tail to its far turn, and the walk. Null where the walk is not
- * known.
+ * from its tail to its far turn — its reach out over the middle of its chord —
+ * and the walk. Null where the walk is not known.
  */
 function edgeHookLean(edge: PictureEdge, side: Side): number | null {
   const { walk } = edge;
   if (!walk) return null;
   const { tail, tip } = edgeHookEnds(edge, side);
-  const cubics = edgeHookCubics(svg(tail), svg(tip), side, INK_UNITS);
-  if (!cubics) return null;
-  const top = cubics[0][3];
-  const middle: PicturePoint = [top.x - tail[0], top.y - tail[1]];
-  const length = Math.hypot(middle[0], middle[1]);
-  if (!(length > 0)) return null;
-  return Math.acos(Math.min(1, Math.max(-1, dot(middle, walk) / length)));
+  const chord: PicturePoint = [tip[0] - tail[0], tip[1] - tail[1]];
+  const left = leftOf(chord);
+  if (!left) return null;
+  const reach = side * mm(EDGE_HOOK_REACH_MM);
+  const middle: PicturePoint = [chord[0] / 2 + left[0] * reach, chord[1] / 2 + left[1] * reach];
+  return Math.acos(clamped(dot(middle, walk) / Math.hypot(middle[0], middle[1])));
 }
 
 /** Whether an edge hook leans more than {@link MOST_LEAN} from the fold's way whichever way it runs along its edge. */
@@ -2427,10 +2426,8 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
   const u = uEnds(arrow, side);
   if (u) {
     const { tail, tip } = u;
-    const cubics = edgeHookCubics(svg(tail), svg(tip), side, INK_UNITS);
-    const points = cubics
-      ? [...cubicPoints(cubics[0], 16), ...cubicPoints(cubics[1], 16).slice(1)]
-      : [tail, tip];
+    const cubic = edgeHookCubic(svg(tail), svg(tip), side, INK_UNITS);
+    const points = cubic ? cubicPoints(cubic) : [tail, tip];
     return { points, reach: STROKE_CLEARANCE, ends: [tail, tip] };
   }
   const { from, to, bend } = arrow.mark;

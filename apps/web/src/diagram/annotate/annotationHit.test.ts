@@ -812,8 +812,8 @@ describe('hitAnnotation', () => {
 
     it('is taken round a mountain fold’s U, and not inside it', () => {
       const edge: KnownDiagramAnnotation = { ...hooked, id: 'edge', kind: 'mountain-arrow' };
-      const [out] = hookedArrowCubics(edge)!;
-      const top = out![3];
+      const [u] = hookedArrowCubics(edge)!;
+      const top = cubicPoint(u!, 0.5);
       expect(hitAnnotation([edge], [top[0], top[1]], tight, null)?.annotationId).toBe('edge');
       expect(hitAnnotation([edge], [0.4, 0.43], tight, null)).toBeNull();
     });

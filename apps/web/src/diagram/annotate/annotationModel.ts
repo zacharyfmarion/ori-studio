@@ -43,7 +43,7 @@ import {
 } from '../../lib/stepDiagram/diagramInk';
 import {
   EDGE_HOOK_REACH_MM,
-  hookCubics,
+  hookCubic,
   hookSideOf,
   standingHookEnds,
   unfoldReturnCubic,
@@ -3110,12 +3110,12 @@ export function hookLookOf(kind: DiagramAnnotationKind): HookLook | null {
 }
 
 /**
- * A hooked arrow's curve, tail first, in picture units: worked out from its
- * ends and its side at `ink` picture units to one ink — the Annotate
- * canvas's unless asked at another — as every surface works it out at its
- * own; a U standing on a tip between its ends slid to their print depth
- * there. Null for an arrow whose shape is not a hook, and for one whose ends
- * meet.
+ * A hooked arrow's curve, tail first, in picture units: one cubic, listed as
+ * a path's are (`pathCubics`), worked out from its ends and its side at `ink`
+ * picture units to one ink — the Annotate canvas's unless asked at another —
+ * as every surface works it out at its own; a U standing on a tip between its
+ * ends slid to their print depth there. Null for an arrow whose shape is not a
+ * hook, and for one whose ends meet.
  */
 export function hookedArrowCubics(
   annotation: Pick<
@@ -3127,7 +3127,7 @@ export function hookedArrowCubics(
   const shape = arrowShape(annotation);
   if (shape.kind !== 'hook') return null;
   const at = ([x, y]: readonly [number, number]) => ({ x, y });
-  const cubics = hookCubics(
+  const cubic = hookCubic(
     at(annotation.from),
     at(annotation.to),
     shape.side,
@@ -3135,8 +3135,10 @@ export function hookedArrowCubics(
     ink,
     shape.standsOn ? hookStand(shape.standsOn, at) : undefined
   );
+  if (!cubic) return null;
   const point = ({ x, y }: { x: number; y: number }): readonly [number, number] => [x, y];
-  return cubics && cubics.map(([a, b, c, d]): Cubic => [point(a), point(b), point(c), point(d)]);
+  const [a, b, c, d] = cubic;
+  return [[point(a), point(b), point(c), point(d)]];
 }
 
 /**

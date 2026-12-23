@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { edgeHookCubics } from '../../lib/stepDiagram/hookedArrowGeometry';
+import { cubicPoint, type Cubic } from '../../lib/cubicBezier';
+import { EDGE_HOOK_REACH_MM } from '../../lib/stepDiagram/hookedArrowGeometry';
 import {
   ARROW_BEND,
   arrowApex,
@@ -774,16 +775,11 @@ describe('a mountain fold’s edge hook, square to the fold', () => {
   };
   const drawn = arrow('mountain-arrow', [0.5, 0.6], [0.5, 0.4], { behind: { from: 1 } });
   const laid = (edge: PictureEdge) => laidFoldArrows([drawn], [{ index: 0, edge }], SQUARE)[0]!;
-  /** A laid U's middle, from its tail to its far turn. */
+  /** A laid U's middle, from its tail to its far turn: its reach out over the middle of its chord. */
   const middleOf = (mark: KnownDiagramAnnotation): PicturePoint => {
-    const side = mark.bend! > 0 ? 1 : -1;
-    const [first] = edgeHookCubics(
-      { x: mark.from[0], y: mark.from[1] },
-      { x: mark.to[0], y: mark.to[1] },
-      side,
-      INK_UNITS
-    )!;
-    return [first[3].x - mark.from[0], first[3].y - mark.from[1]];
+    const chord: PicturePoint = [mark.to[0] - mark.from[0], mark.to[1] - mark.from[1]];
+    const out = (Math.sign(mark.bend!) * mm(EDGE_HOOK_REACH_MM)) / Math.hypot(...chord);
+    return [chord[0] / 2 + chord[1] * out, chord[1] / 2 - chord[0] * out];
   };
   /** How far a U's middle leans from the way the fold moves the paper, in degrees. */
   const leanOf = (mark: KnownDiagramAnnotation) => {
@@ -992,16 +988,22 @@ describe('a mountain fold’s U standing on a tip it lands behind the paper that
       (end[0] - tip.at[0]) * (point[1] - tip.at[1]) - (end[1] - tip.at[1]) * (point[0] - tip.at[0]);
     return Math.abs(cross) / length;
   };
+  /** The far turn of a U whose chord is level, above it: its top. */
+  const topOf = (u: Cubic) =>
+    Array.from({ length: 2001 }, (_, step) => cubicPoint(u, step / 2000)).reduce((top, at) =>
+      at[1] < top[1] ? at : top
+    );
   /** A U's far turn, as its curve draws it from its two ends on `side`. */
-  const farTurn = (ends: { tail: PicturePoint; tip: PicturePoint }, side: 1 | -1) => {
-    const [first] = edgeHookCubics(
-      { x: ends.tail[0], y: ends.tail[1] },
-      { x: ends.tip[0], y: ends.tip[1] },
-      side,
-      INK_UNITS
-    )!;
-    return [first[3].x, first[3].y] as PicturePoint;
-  };
+  const farTurn = ({ tail, tip }: { tail: PicturePoint; tip: PicturePoint }, side: 1 | -1) =>
+    topOf(
+      hookedArrowCubics({
+        kind: 'mountain-arrow',
+        from: tail,
+        to: tip,
+        bend: side,
+        hook: true,
+      })![0]!
+    );
 
   it('stands on a right-angled tip at its print depth: its tail on one edge, its tip under the other, its arch as far above the tip as its ends lie apart', () => {
     const tip = tipOf(90);
@@ -1026,7 +1028,7 @@ describe('a mountain fold’s U standing on a tip it lands behind the paper that
       // It reaches out along the walk, its far turn over the tip: 7.35 mm from its chord, as far past the tip as
       // its ends lie apart.
       const top = farTurn(ends, side);
-      expect(tip.at[1] - top[1]).toBeCloseTo(Math.abs(apart), 9);
+      expect(tip.at[1] - top[1]).toBeCloseTo(Math.abs(apart), 6);
       expect(Math.abs(top[0] - tip.at[0])).toBeLessThan(mm(1));
     }
   });
@@ -1054,19 +1056,19 @@ describe('a mountain fold’s U standing on a tip it lands behind the paper that
       SQUARE
     );
     const near = (point: readonly number[]) => point.map((value) => expect.closeTo(value, 12));
-    const canvas = hookedArrowCubics(laid!)!;
-    expect(canvas[0]![0]).toEqual(near(laid!.from));
-    expect(canvas[1]![3]).toEqual(near(laid!.to));
+    const [canvas] = hookedArrowCubics(laid!)!;
+    expect(canvas![0]).toEqual(near(laid!.from));
+    expect(canvas![3]).toEqual(near(laid!.to));
     // A page prints the frame at a share of its 50 mm: the ends slide out from the tip, the U keeps its print size,
     // its head 0.7 mm inside its edge.
     const depth = (7.35 + 0.7 * Math.SQRT2) / 3;
     for (const share of [0.43, 0.65, 1]) {
-      const drawn = hookedArrowCubics(laid!, INK_UNITS / share)!;
+      const [drawn] = hookedArrowCubics(laid!, INK_UNITS / share)!;
       const perMm = mm(1) / share;
-      const [tail, head, top] = [drawn[0]![0], drawn[1]![3], drawn[0]![3]];
+      const [tail, head, top] = [drawn![0], drawn![3], topOf(drawn!)];
       const apart = Math.hypot(head[0] - tail[0], head[1] - tail[1]) / perMm;
       expect(apart).toBeCloseTo(4.57, 2);
-      expect((tip.at[1] - top[1]) / perMm).toBeCloseTo(apart, 9);
+      expect((tip.at[1] - top[1]) / perMm).toBeCloseTo(apart, 5);
       expect((tail[1] - tip.at[1]) / perMm).toBeCloseTo(depth, 9);
       expect(offEdge(tip, laid!.bend! > 0 ? 1 : 0, [head[0], head[1]]) / perMm).toBeCloseTo(0.7, 9);
     }
@@ -1079,7 +1081,7 @@ describe('a mountain fold’s U standing on a tip it lands behind the paper that
     // 4.35 mm under the tip, as deep as keeps its far turn 3 mm past it: its ends there are the edges' 2 · 4.35 ·
     // tan 22.5° apart less the tip's set-in, under 4 mm.
     expect(ends.tail[1] - tip.at[1]).toBeCloseTo(mm(4.35), 9);
-    expect(tip.at[1] - farTurn(ends, 1)[1]).toBeCloseTo(mm(3), 9);
+    expect(tip.at[1] - farTurn(ends, 1)[1]).toBeCloseTo(mm(3), 6);
     const width = ends.tip[0] - ends.tail[0];
     expect(width).toBeCloseTo(
       mm(2 * 4.35 * Math.tan(Math.PI / 8) - 0.7 / Math.cos(Math.PI / 8)),

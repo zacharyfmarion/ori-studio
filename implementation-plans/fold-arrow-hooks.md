@@ -563,9 +563,12 @@ to the left of travel as the page shows it.
   length in mm. P0 = tail; P1 = tail + Lb·(−cos 12°, −sin 12°) with
   Lb = 0.85 + 0.138·min(L, 40); P2 = (−2.18, 2.0 + 0.44·L); P3 = tip.
 - Mountain tip loop: the valley hook's cubic (round 8).
-- Mountain edge hook: two cubics, a U whose width is the chord and whose reach
-  is 7.35 mm to its side (6.5 mm past the edge from ends laid about 0.85 mm
-  inside it).
+- Mountain edge hook: one cubic (round 10), a U whose width w is the chord and
+  whose reach, over the chord's middle, is 7.35 mm to its side (6.5 mm past the
+  edge from ends laid about 0.85 mm inside it). P0 = tail;
+  P1 = (−2.2 − 0.1·w, h1); P2 = (w + 0.9 + 0.1·w, h2); P3 = tip, with h1 and h2
+  such that it reaches 7.35 mm, and turns back, at its parameter
+  0.5 + 0.3 / (w + 2): 7.7 and 11.7 mm for a U 4 mm wide.
 
 ### The file (done)
 
@@ -864,7 +867,7 @@ above, this one holds.
   - Not built: the smaller U on a short-sided tip. A U standing on a tip is
     drawn at one print size wherever it is drawn: every drawing slides its
     ends to the print depth and draws its arch 7.35 mm tall
-    (`standingHookEnds`, `edgeHookCubics`), and the file keeps only the tip
+    (`standingHookEnds`, `edgeHookCubic`), and the file keeps only the tip
     (`standsOn`). A smaller U needs its size kept: in the file, or read by
     every drawing off where its ends were laid, which a move that scales the
     picture undoes. This round changes neither the file nor how a standing U
@@ -1989,6 +1992,42 @@ As built, for review:
 - Left as it is: two circles 3 mm apart leave only a stub of the shaft to see
   between them (one step).
 
+### Round 10: the mountain U as one curve
+
+Sent on 2026-12-23, about the points Edit Path shows on a mountain fold's U,
+as written:
+
+> why is the top control point necessary? You should only need 2 to make that
+> shape right?
+
+> lets actually just make it 2 points instead of 3 and keep the existing
+> behavior of it only working like bezier if you double click
+
+- **The U is one cubic, its two ends each with a handle.** It was two, joined at
+  the top, because each side's bow was set apart; nothing needed the third
+  point. On a picture 50 mm across nine in ten of the external corpus's U's are
+  2.8 to 4.6 mm wide, and there one cubic of the same width and reach is at most
+  0.1 mm off the two; on the widest, 5.8 mm, 0.15 mm, and at 7.35 mm, the widest
+  Hook draws, 0.21 mm. The line is 0.26 mm thick in the Diagram style.
+- **Its head points where it did.** On a U 1.5 to 5 mm wide the line comes in to
+  its tip within 1.5° of as it did, and the head, as the import reads it, points
+  within 0.5°. That is why the tip's handle is the longer. With the two level,
+  the closest fit turned the head 2 to 3°, which changed what is read off it:
+  one of a pair of heads that stop just off the paper went under it, and two
+  steps' fold lines stopped at a head they had run on past. Level handles that
+  keep the head draw a U visibly narrower at its top, 0.2 to 0.3 mm off the two.
+- **Its handles reach past it,** as a valley hook's do: the tip's stands
+  4 to 5 mm past the U's far turn. On a third to a half of the external corpus's
+  U's, by the window's size, one of the two is off the canvas as Annotate opens
+  the step, and is reached by zooming out. The three points' handles were not.
+- **A wide U stays even.** Its two ends flare by the same share of its width and
+  its handles grow alike, so one dragged 20 or 30 mm wide keeps its far turn
+  over its chord's middle.
+- **Where a U is laid is unchanged.** Rule 4 still measures its lean to its
+  reach over the middle of its chord.
+- A click still selects an arrow and a double click still opens its points. A U
+  shaped by hand before this keeps the three points it was saved with.
+
 ## Affected Areas
 
 - `apps/web/src/lib/stepDiagram/` — the curves; the painter
@@ -2124,6 +2163,14 @@ Round 9:
 - [x] Lint, typecheck, unit tests
 - [x] `npm run diagram-corpus`
 - [ ] His review of the changed steps
+
+Round 10:
+
+- [x] The mountain U drawn as one cubic, two points in Edit Path
+- [x] The external corpus before and after: no mark moved
+- [x] In the app: one click, dragged ends, a double click, its points and
+      handles, Reset Shape, and a U shaped with three points
+- [x] `npm run diagram-corpus`
 
 ## Follow-ups
 

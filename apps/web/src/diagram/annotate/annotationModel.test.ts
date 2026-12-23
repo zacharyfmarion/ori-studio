@@ -1157,14 +1157,17 @@ describe('a hooked fold arrow', () => {
     // To the other side, it is the same hook mirrored across its chord.
     const other = hookedArrowCubics({ ...hooked, bend: -0.1 })!;
     loop[0]!.forEach(([x, y], index) => expect(other[0]![index]).toEqual(near([x, 1 - y])));
-    // A mountain fold's U: out to its top halfway along, as far as its print size at the ink asked.
-    const u = hookedArrowCubics(edge)!;
-    expect(u).toHaveLength(2);
-    const reach = (EDGE_HOOK_REACH_MM / HOOK_INK_MM) * INK_UNITS;
-    expect(u[0]![3]).toEqual(near([0.4, 0.5 - reach]));
-    expect(u[1]![0]).toEqual(u[0]![3]);
-    expect(u[1]![3]).toEqual([0.6, 0.5]);
-    expect(hookedArrowCubics(edge, 2 * INK_UNITS)![0]![3]).toEqual(near([0.4, 0.5 - 2 * reach]));
+    // A mountain fold's U: out as far as its print size at the ink asked.
+    for (const ink of [INK_UNITS, 2 * INK_UNITS]) {
+      const u = hookedArrowCubics(edge, ink)!;
+      expect(u).toHaveLength(1);
+      expect(u[0]![0]).toEqual([0.2, 0.5]);
+      expect(u[0]![3]).toEqual([0.6, 0.5]);
+      const top = Math.min(
+        ...Array.from({ length: 801 }, (_, step) => cubicPoint(u[0]!, step / 800)[1])
+      );
+      expect(0.5 - top).toBeCloseTo((EDGE_HOOK_REACH_MM / HOOK_INK_MM) * ink, 6);
+    }
     // An arc has no hook, and nor has a hook whose ends meet.
     const { hook: _hook, ...arc } = hooked;
     expect(hookedArrowCubics(arc)).toBeNull();

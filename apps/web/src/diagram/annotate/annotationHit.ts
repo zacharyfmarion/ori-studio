@@ -189,7 +189,7 @@ export const arrowPolyline = perAnnotation((annotation): PicturePoint[] => {
   return flattenPath(cubics, PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]);
 });
 
-/** How many runs each curve of a hook is read as where drawings of it are compared ({@link drawnArrowPolyline}). */
+/** How many runs a hook is read as where drawings of it are compared ({@link drawnArrowPolyline}). */
 const HOOK_RUNS = 64;
 
 /**
@@ -204,14 +204,11 @@ export function drawnArrowPolyline(
   ink: number
 ): PicturePoint[] {
   if (arrowShape(annotation).kind !== 'hook') return arrowPolyline(annotation);
-  const cubics = hookedArrowCubics(annotation, ink);
-  if (!cubics) return [annotation.from, annotation.to];
-  const points = cubics.flatMap((cubic, i) =>
-    Array.from({ length: HOOK_RUNS + (i === 0 ? 1 : 0) }, (_, k) =>
-      cubicPoint(cubic, (k + (i === 0 ? 0 : 1)) / HOOK_RUNS)
-    )
-  );
-  return points.map(([x, y]): PicturePoint => [x, y]);
+  const [hook] = hookedArrowCubics(annotation, ink) ?? [];
+  if (!hook) return [annotation.from, annotation.to];
+  return Array.from({ length: HOOK_RUNS + 1 }, (_, k): PicturePoint => [
+    ...cubicPoint(hook, k / HOOK_RUNS),
+  ]);
 }
 
 /**

@@ -46,7 +46,7 @@ import {
   type DiagramPens,
   type DiagramWhiteArrowWidth,
 } from './diagramInk';
-import { hookCubics, unfoldReturnCubic, type HookLook, type HookSide } from './hookedArrowGeometry';
+import { hookCubic, unfoldReturnCubic, type HookLook, type HookSide } from './hookedArrowGeometry';
 import { markRingWidth } from './labelLayout';
 
 export interface DiagramSheet {
@@ -1323,7 +1323,7 @@ export function pathArrowPath(
   if (!hook) return primitive.path;
   const at = ([x, y]: SheetPoint): SvgPoint => ({ x, y });
   // The curves read a side with y down, where the left of travel is the right with y up.
-  const cubics = hookCubics(
+  const cubic = hookCubic(
     at(hook.from),
     at(hook.to),
     hook.side === 1 ? -1 : 1,
@@ -1331,9 +1331,10 @@ export function pathArrowPath(
     project.ink / project.scale,
     hook.stand && { at: at(hook.stand.at), deepestInk: hook.stand.deepestInk }
   );
-  if (!cubics) return primitive.path;
+  if (!cubic) return primitive.path;
   const point = ({ x, y }: SvgPoint): SheetPoint => [x, y];
-  return cubics.map(([a, b, c, d]): DiagramCubic => [point(a), point(b), point(c), point(d)]);
+  const [a, b, c, d] = cubic;
+  return [[point(a), point(b), point(c), point(d)]];
 }
 
 /**
