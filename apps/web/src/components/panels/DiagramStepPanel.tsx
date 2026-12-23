@@ -224,7 +224,7 @@ function DiagramEntryPane() {
             <DiagramStepAnnotations step={step} />
           </CollapsibleSection>
         )}
-        <DiagramStepInstruction step={step} />
+        <DiagramStepInstruction step={step} via="step_pane" />
       </div>
     </section>
   );

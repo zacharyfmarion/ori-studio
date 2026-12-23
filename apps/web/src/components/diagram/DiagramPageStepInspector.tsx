@@ -93,7 +93,7 @@ export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
           <DiagramStepPose step={step} actions={poseActions} main />
         </CollapsibleSection>
       )}
-      <DiagramStepInstruction step={step} />
+      <DiagramStepInstruction step={step} via="layers_pane" />
       <DiagramStepPlacement step={step} />
     </>
   );
