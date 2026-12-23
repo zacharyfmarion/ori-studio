@@ -1,5 +1,5 @@
 /** A tool in hand over a pattern, with no screen round it, for tests of what the canvas is given. */
-import { act, useEffect } from 'react';
+import { act, Fragment, useEffect, type ExoticComponent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CpEditorProvider } from '../../cp-editor/CpEditorContext';
 import { fakeCpEditor, type FakeCpEditor } from '../../cp-editor/cpEditorController.testSupport';
@@ -13,13 +13,9 @@ import type { Point } from '../../lib/geometry';
 import { cpActionByOperation, type OristudioCpActionId } from '../../lib/oristudioCpActions';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
-import {
-  useCpCanvasInput,
-  type CpCanvasInput,
-  type CpCanvasSurroundings,
-} from './useCpCanvasInput';
-import { useCpMeasureSession, type CpMeasureSession } from './useCpMeasureSession';
-import { useCpToolLifecycle, type CpToolLifecycle, type CpToolMemory } from './useCpToolLifecycle';
+import type { CpCanvasSurroundings } from './useCpCanvasInput';
+import { useCpEditingSession, type CpEditingSession } from './useCpEditingSession';
+import type { CpToolMemory } from './useCpToolLifecycle';
 
 /** The square's border is creases 1 to 4. */
 export const MOUNTAIN = 5;
@@ -61,21 +57,24 @@ export const preview = (
   ...answer,
 });
 
-export interface Hand {
+export interface Hand extends Pick<CpEditingSession, 'tool' | 'measure' | 'input'> {
   readonly editor: FakeCpEditor;
-  readonly tool: CpToolLifecycle;
-  readonly measure: CpMeasureSession;
-  readonly input: CpCanvasInput;
+  /** What `screen` drew. */
+  readonly container: HTMLElement;
+  readonly session: CpEditingSession;
   readonly pick: (operation: OristudioCpOperationId) => Promise<void>;
   readonly letGo: () => void;
 }
 
 export function toolInHand(
   state: Partial<CpEditorState> = {},
-  surroundings: Partial<CpCanvasSurroundings> = {}
+  surroundings: Partial<CpCanvasSurroundings> = {},
+  screen: (session: CpEditingSession) => ReactNode = () => null,
+  Around: ExoticComponent<{ children?: ReactNode }> = Fragment
 ): Hand {
   const editor = fakeCpEditor({ document: patternOpen(), ...state });
-  const root = createRoot(document.createElement('div'));
+  const container = document.createElement('div');
+  const root = createRoot(container);
   const given: CpCanvasSurroundings = {
     releaseCanvasObjects: () => undefined,
     commitWebSide: () => undefined,
@@ -87,30 +86,35 @@ export function toolInHand(
     keep: (picked) => (lastPicked = picked),
   };
   const pinnedVertices: Point[] = [];
-  let held!: Pick<Hand, 'tool' | 'measure' | 'input'>;
+  let held!: CpEditingSession;
   function Holder() {
-    const tool = useCpToolLifecycle({
+    const session = useCpEditingSession({
       memory,
       patternTool: null,
       pinnedVertices,
       swapsLineColor: true,
+      ...given,
     });
-    const measure = useCpMeasureSession(tool);
-    const input = useCpCanvasInput(tool, measure, given);
     useEffect(() => {
-      held = { tool, measure, input };
+      held = session;
     });
-    return null;
+    return screen(session);
   }
   act(() =>
     root.render(
-      <CpEditorProvider controller={editor}>
-        <Holder />
-      </CpEditorProvider>
+      <Around>
+        <CpEditorProvider controller={editor}>
+          <Holder />
+        </CpEditorProvider>
+      </Around>
     )
   );
   return {
     editor,
+    container,
+    get session() {
+      return held;
+    },
     get tool() {
       return held.tool;
     },
