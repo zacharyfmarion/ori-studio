@@ -136,7 +136,7 @@ mountain's there stays open.
 
 - `under?: { from?, to?, hidden?: true }`, whole numbers from 1, zeros not
   written. A line or a circle uses `from`.
-- `behind` (released since v0.10.0) is read, drawn and written as before, but for
+- `behind` (released since v0.6.0) is read, drawn and written as before, but for
   the white in a mountain's head whose end is in front.
   **Nothing is converted on open or on save.** The pane shows such a mark the
   Depths that draw it most nearly; changing one, or Behind, writes `under`
