@@ -778,6 +778,22 @@ describe('the Fold session: the step a tool folds', () => {
     expect(engine().live()).toBe(5);
   });
 
+  it('commits nothing once it is called off while it folds, and lets its state go', async () => {
+    const { session, source, engine, runtime } = setup({ cursor: 'b' });
+    session.retain();
+    await settle();
+    runtime.hold();
+    const called = new AbortController();
+    const committing = session.commitStep(valleyAt(0.6), undefined, called.signal);
+    await settle();
+    called.abort();
+    await runtime.open();
+    await expect(committing).resolves.toEqual({ status: 'stale' });
+    expect(source.commits).toEqual([]);
+    await settle();
+    expect(engine().live()).toBe(4);
+  });
+
   it('commits nothing of a preview it took where a step came after it while its fingerprint was asked (D7)', async () => {
     const { session, source, snapshot, engine, runtime } = setup({ cursor: 'b' });
     session.retain();

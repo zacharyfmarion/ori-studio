@@ -43,11 +43,13 @@ afterEach(() => {
 
 describe('Fold’s io verbs beside the menu', () => {
   it('dispatch the action catalog’s io commands as their menu ids', () => {
+    FOLD_IO_ACTION_DEPS.drawPattern();
     FOLD_IO_ACTION_DEPS.importCp();
     FOLD_IO_ACTION_DEPS.sendToEdit();
     FOLD_IO_ACTION_DEPS.exportFold();
     FOLD_IO_ACTION_DEPS.exportSteps();
     expect(menu.handleMenuAction.mock.calls).toEqual([
+      ['fold.draw-pattern'],
       ['fold.import-cp'],
       ['fold.send-to-edit'],
       ['fold.export-fold'],

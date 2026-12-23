@@ -256,12 +256,21 @@
   "drawPattern": {
     "apply": "Apply",
     "discard": "Your changes to this pattern aren’t in the diagram yet. Close and discard them?",
+    "discardStep": "Your changes to this pattern aren’t in the folding sequence yet. Close and discard them?",
+    "edgeMoved": "The paper’s edge has changed: undo that to add the step",
     "editTitle": "Edit pattern",
     "fixToAdd": "Fix the foldability errors to add this step",
     "fixToApply": "Fix the foldability errors to apply this pattern",
+    "fromSheet": "from the flat sheet",
+    "fromSheetInsert": "from the flat sheet; later steps fold again",
     "fromStep": "from step {{number}}",
     "fromStepChanged": "from step {{number}}, changed in Edit since",
-    "title": "Draw pattern"
+    "fromStepInsert": "from step {{number}}; later steps fold again",
+    "noOrderDialog": "It folds in several layer orders, and the Layer order dialog can’t open on them.",
+    "sequenceChanged": "The folding sequence has changed since this window opened.",
+    "title": "Draw pattern",
+    "unassigned": "It folds in several ways. Make the unassigned lines mountain or valley to say which.",
+    "unchanged": "Nothing has changed yet"
   },
   "export": {
     "allPatterns": "All patterns",

@@ -264,12 +264,21 @@
   "drawPattern": {
     "apply": "Aplicar",
     "discard": "Suas alterações neste padrão ainda não estão no diagrama. Fechar e descartá-las?",
+    "discardStep": "Suas alterações neste padrão ainda não estão na sequência de dobras. Fechar e descartá-las?",
+    "edgeMoved": "A borda do papel mudou: desfaça isso para adicionar o passo",
     "editTitle": "Editar padrão",
     "fixToAdd": "Corrija os erros de dobrabilidade para adicionar este passo",
     "fixToApply": "Corrija os erros de dobrabilidade para aplicar este padrão",
+    "fromSheet": "da folha plana",
+    "fromSheetInsert": "da folha plana; os passos seguintes são dobrados de novo",
     "fromStep": "do passo {{number}}",
     "fromStepChanged": "do passo {{number}}, alterado em Editar desde então",
-    "title": "Desenhar padrão"
+    "fromStepInsert": "do passo {{number}}; os passos seguintes são dobrados de novo",
+    "noOrderDialog": "Ele dobra com várias ordens das camadas, e a caixa de diálogo Ordem das camadas não consegue abri-las.",
+    "sequenceChanged": "A sequência de dobras mudou desde que esta janela foi aberta.",
+    "title": "Desenhar padrão",
+    "unassigned": "Ele dobra de várias maneiras. Transforme as linhas não atribuídas em monte ou vale para indicar qual.",
+    "unchanged": "Nada mudou ainda"
   },
   "export": {
     "allPatterns": "Todos os padrões",

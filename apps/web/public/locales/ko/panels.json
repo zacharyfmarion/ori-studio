@@ -1962,6 +1962,7 @@
       "brokenHint": "이 단계는 더 이상 접히지 않습니다.",
       "deleteStep": "이 단계 삭제",
       "deleteStepAndFollowing": "이 단계와 이후 단계 삭제",
+      "drawPatternTitle": "다음 단계의 전개도 전체를 그립니다",
       "exportFold": "FOLD 내보내기…",
       "exportSteps": "단계 내보내기…",
       "foldKind": "접기",
@@ -2188,6 +2189,8 @@
       "collapse": "저장된 전개도를 따라 접어 모양을 만듭니다.",
       "collapseAdding": "새 접는 선을 더해 접어 모양을 만듭니다.",
       "collapseCreases": "기존 접는 선을 따라 접어 모양을 만듭니다.",
+      "collapseMarks": "새 접는 선을 따라 접었다가 펼칩니다.",
+      "collapseUnfolds": "기존 접는 선을 따라 펼칩니다.",
       "cpJump": "가져온 전개도대로 접습니다.",
       "crimp": {
         "inside": {

@@ -309,7 +309,7 @@ export type FoldCommitOutcome =
   /** The engine refused the step; the refusal is also the pending step, for the notice. */
   | { readonly status: 'refused'; readonly refused: FoldEngineRefused }
   | { readonly status: 'failed'; readonly error: WasmErrorEnvelope }
-  /** The document or the engine moved on while the step was folding: nothing was committed. */
+  /** The document or the engine moved on, or the commit was called off, while the step was folding: nothing was committed. */
   | { readonly status: 'stale' }
   | FoldNotAtTip
   | FoldUnavailable;
@@ -412,9 +412,10 @@ export interface FoldSession {
    * the cursor moved onto it. `not-at-tip`, folding nothing, where the step
    * on screen is not the active path's tip: no commit starts a branch (D7).
    * `not-at-tip` too, its state let go, where a step came after it while it
-   * folded — a redo.
+   * folded — a redo. `stale`, its state let go, where `signal` aborted while
+   * it folded.
    */
-  commitStep(op: FoldOp, choices?: FoldChoices): Promise<FoldCommitOutcome>;
+  commitStep(op: FoldOp, choices?: FoldChoices, signal?: AbortSignal): Promise<FoldCommitOutcome>;
   /**
    * Fold a step from the step on screen and put it in before the next step
    * on the path, folding every step after it again (Insert, D1, D8): the
@@ -1542,10 +1543,15 @@ export function createFoldSession({
   const commit = async (
     from: FoldingFrom,
     op: FoldOp,
-    choices: FoldChoices | undefined
+    choices: FoldChoices | undefined,
+    signal: AbortSignal | undefined
   ): Promise<FoldCommitOutcome> => {
     const landed = await landStep(from, op, choices);
     if (landed.status !== 'landed') return landed;
+    if (signal?.aborted) {
+      letGo(landed.state);
+      return { status: 'stale' };
+    }
     // Asked again now it has landed: a redo while it folded can put a step back after `from`, and
     // this commit would start a branch beside it (D7). From here to the write nothing waits.
     if (!atTipFrom(from)) {
@@ -2058,7 +2064,7 @@ export function createFoldSession({
     resolveOrders,
     axiomRoots,
 
-    async commitStep(op, choices) {
+    async commitStep(op, choices, signal) {
       if (committing) return unavailable('busy');
       committing = true;
       try {
@@ -2066,7 +2072,7 @@ export function createFoldSession({
         if ('status' in from) return from;
         // From a load gone by, the commit finds it stale, as it always has.
         if (from.loadId === input.loadId && !atTipFrom(from)) return NOT_AT_TIP;
-        return await commit(from, op, choices);
+        return await commit(from, op, choices, signal);
       } finally {
         committing = false;
       }

@@ -30,17 +30,3 @@
   justify-content: flex-end;
   margin-inline-start: auto;
 }
-
-/*
- * Repeat, a verb the rail and the phone's tool sheet offer too: on the header
- * only while the window leaves the row room for it beside the others. With
- * the rail and the side pane at their default widths the verbs, Repeat
- * included, need about 615 px: 647 px are there at a 1100 px window, 567 px
- * at 1000 px. Narrower, Repeat would only make the row collapse sooner.
- */
-@media (max-width: 1099px) {
-  /* Scoped to the row, so it outranks the button's own display rather than tying with it. */
-  .actions > .wideOnly {
-    display: none;
-  }
-}

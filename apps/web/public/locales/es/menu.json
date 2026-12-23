@@ -107,6 +107,7 @@
   },
   "fold": {
     "delete-step": "Eliminar paso",
+    "drawPattern": "Dibujar patrón...",
     "exportFold": "Exportar FOLD...",
     "exportStep": "Exportar paso...",
     "exportSteps": "Exportar pasos...",

@@ -139,6 +139,7 @@
     "flipVertical": "Flip Vertical",
     "fold": "Fold",
     "foldDeleteStep": "Delete Step",
+    "foldDrawPattern": "Draw Pattern...",
     "foldExportFold": "Export FOLD...",
     "foldExportFoldHint": "Export the steps shown as one FOLD file, a frame per step",
     "foldExportStep": "Export Step...",

@@ -55,6 +55,7 @@ describe('Fold’s imports and hand-offs in the menu', () => {
       'fold.unfold-to',
       'fold.repeat',
       'fold.delete-step',
+      'fold.draw-pattern',
       'fold.import-cp',
       'fold.import-sample-preliminary-base',
       'fold.import-sample-waterbomb-base',
@@ -79,6 +80,7 @@ describe('Fold’s imports and hand-offs in the menu', () => {
       expect(io.runFoldIoCommand.mock.calls[0]?.[1]).toBe(fileService);
       return io.runFoldIoCommand.mock.calls[0]?.[0];
     };
+    expect(await ran('fold.draw-pattern')).toEqual({ kind: 'draw-pattern' });
     expect(await ran('fold.import-cp')).toEqual({ kind: 'import-cp' });
     expect(await ran('fold.import-sample-waterbomb-base')).toEqual({
       kind: 'import-sample',
@@ -129,6 +131,7 @@ describe('Fold’s imports and hand-offs in the menu', () => {
  */
 describe('Fold’s imports and hand-offs behind a modal dialog', () => {
   const HELD = [
+    'fold.draw-pattern',
     'fold.import-cp',
     'fold.import-sample-preliminary-base',
     'fold.import-sample-waterbomb-base',

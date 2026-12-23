@@ -1962,6 +1962,7 @@
       "brokenHint": "このステップはもう折れません。",
       "deleteStep": "このステップを削除",
       "deleteStepAndFollowing": "このステップと以降を削除",
+      "drawPatternTitle": "次のステップの展開図全体を描きます",
       "exportFold": "FOLD をエクスポート…",
       "exportSteps": "ステップをエクスポート…",
       "foldKind": "折り方",
@@ -2188,6 +2189,8 @@
       "collapse": "保存済みの展開図に沿って折りたたみます。",
       "collapseAdding": "新しい折り線を加えて折りたたみます。",
       "collapseCreases": "既存の折り線に沿って折りたたみます。",
+      "collapseMarks": "新しい折り線で折って戻します。",
+      "collapseUnfolds": "既存の折り線に沿って開きます。",
       "cpJump": "インポートした展開図のとおりに折りたたみます。",
       "crimp": {
         "inside": {

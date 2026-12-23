@@ -91,9 +91,11 @@ export type FoldStepPleatEnd = 'valley' | 'mountain';
 /**
  * Where a Fold Collapse's new lines were drawn (`drawn_on`, since
  * 2026-12-10): on neither pane — no line drawn —, the folded pane, the crease
- * pattern, or both.
+ * pattern, or both; or, whatever it changed, all of it in the crease pattern
+ * editor's window (Draw pattern…).
  */
-export type FoldStepCollapseDrawnOn = 'none' | 'folded' | 'crease_pattern' | 'both';
+export type FoldStepCollapseDrawnOn =
+  'none' | 'folded' | 'crease_pattern' | 'both' | 'pattern_editor';
 
 /**
  * What a Fold Collapse held still (`hold`, since 2026-12-11): paper picked
@@ -1421,7 +1423,7 @@ export type CommandGroup = 'file' | 'edit' | 'view' | 'cp' | 'bp' | 'optimize' |
  */
 export type ContextMenuSurface =
   | 'crease-pattern'
-  // The crease pattern editor's window, over the Diagram.
+  // The crease pattern editor's window, over the Diagram or Fold.
   | 'pattern-editor'
   | 'bp-packing'
   | 'tree'

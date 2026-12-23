@@ -139,6 +139,7 @@
     "flipVertical": "Espelhar verticalmente",
     "fold": "Dobrar",
     "foldDeleteStep": "Excluir passo",
+    "foldDrawPattern": "Desenhar padrão...",
     "foldExportFold": "Exportar FOLD...",
     "foldExportFoldHint": "Exportar os passos mostrados como um arquivo FOLD, um quadro por passo",
     "foldExportStep": "Exportar passo...",

@@ -139,6 +139,7 @@
     "flipVertical": "상하 뒤집기",
     "fold": "접기",
     "foldDeleteStep": "단계 삭제",
+    "foldDrawPattern": "패턴 그리기...",
     "foldExportFold": "FOLD 내보내기...",
     "foldExportFoldHint": "표시된 단계를 단계마다 프레임 하나씩 FOLD 파일 하나로 내보내기",
     "foldExportStep": "이 단계 내보내기...",
