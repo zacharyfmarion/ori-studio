@@ -33,12 +33,8 @@ import {
 import { retainPageCounts } from '../../diagram/pages/pageCounts';
 import { followPageArrangements } from '../../diagram/pages/pageArrangements';
 import { settlePlaces } from '../../diagram/pages/stepPlaces';
-import {
-  batchPlacement,
-  contentBounds,
-  geometryBounds,
-  placedGeometry,
-} from '../../diagram/import/batchPlacement';
+import { batchPlacement, placedGeometry } from '../../diagram/import/batchPlacement';
+import { contentBounds, geometryBounds } from '../../diagram/import/geometryBounds';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 
 export interface ImportTarget {

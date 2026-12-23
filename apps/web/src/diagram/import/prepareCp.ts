@@ -25,7 +25,7 @@ import {
   type DiagramPictureAsset,
 } from '../document/diagramDocument';
 import type { DefoxEntry } from './defoxRenderer.js';
-import { geometryBounds } from './batchPlacement';
+import { geometryBounds } from './geometryBounds';
 
 export interface PreparedCp {
   geometry: CpGeometryTransport;
