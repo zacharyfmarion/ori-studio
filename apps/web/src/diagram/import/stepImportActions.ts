@@ -1,7 +1,11 @@
+import { handleMenuAction } from '../../commands/menuActions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramImportWayId } from '../actions/diagramImportWays';
-import { fillStepFromFold } from '../fold/foldBrowserActions';
-import { fillStepFromReferences } from '../references/referencesBrowserActions';
+import { fillStepFromFold, openFoldBrowser } from '../fold/foldBrowserActions';
+import {
+  fillStepFromReferences,
+  openReferencesBrowser,
+} from '../references/referencesBrowserActions';
 
 /**
  * From File… on an empty step: the step import dialog, opened for that step,
@@ -16,7 +20,18 @@ export async function importStepsInto(stepId: string): Promise<void> {
   useImportDialogStore.getState().open([], undefined, stepId);
 }
 
-/** A row of the Import menu (`diagramImportWays`) on an empty step's card: each fills that step. */
+/**
+ * A row of the Import menu (`diagramImportWays`) on the empty diagram: the
+ * dialog or browser it names, adding steps by D2's insertion rule — File ›
+ * Import Diagram Steps itself, for files.
+ */
+export function importInto(way: DiagramImportWayId): void {
+  if (way === 'import-steps') void handleMenuAction('file.importDiagramSteps');
+  else if (way === 'from-references') openReferencesBrowser();
+  else openFoldBrowser();
+}
+
+/** A row of the Import menu on an empty step's card: each fills that step. */
 export function importIntoStep(stepId: string, way: DiagramImportWayId): void {
   if (way === 'import-steps') void importStepsInto(stepId);
   else if (way === 'from-references') fillStepFromReferences(stepId);

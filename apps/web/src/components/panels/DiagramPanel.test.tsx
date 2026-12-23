@@ -50,7 +50,6 @@ beforeEach(() => {
       disconnect() {}
     }
   );
-  vi.mocked(drawPattern).mockClear();
   useWorkspaceStore.setState(initialState, true);
   host = document.createElement('div');
   document.body.append(host);
@@ -107,10 +106,9 @@ function addSteps(count: number) {
 describe('DiagramPanel', () => {
   it('opens on an empty state without making a diagram', () => {
     expect(host?.textContent).toContain('Start a diagram');
-    // Its first step is there already, to be filled.
-    expect(options()).toEqual([extraCard()]);
-    expect(extraCard()?.textContent).toContain('Step 1');
-    expect(buttonNamed('Go to Edit')?.closest('[role="option"]')).toBe(extraCard());
+    expect(buttonNamed('Go to Edit')).toBeDefined();
+    // No step's card, the extra one's included: that comes after a step.
+    expect(options()).toHaveLength(0);
     expect(state().diagram).toBeNull();
     expect(state().dirty).toBe(false);
   });
@@ -128,6 +126,11 @@ describe('DiagramPanel', () => {
     act(() => extraCard()!.click());
     expect(extraCard()!.getAttribute('aria-selected')).toBe('true');
     expect(state().diagram!.steps).toHaveLength(2);
+    // With no step left it goes too, and the empty state is back.
+    act(() => void state().deleteDiagramSteps([first!, second!]));
+    expect(host?.textContent).toContain('Start a diagram');
+    expect(options()).toHaveLength(0);
+    expect(state().diagramSelectedStepId).toBeNull();
   });
 
   it('writes the title a new diagram starts with, “Add a title”, with its first edit (Zach, 2026-10-15)', () => {
@@ -160,11 +163,9 @@ describe('DiagramPanel', () => {
     expect(drawPattern).toHaveBeenCalledOnce();
   });
 
-  it('draws the first step’s pattern from the empty state, and an empty step’s from its card and its detail', () => {
-    const { id: extra } = state().diagramExtraStep;
-    act(() => buttonNamed('Draw…')?.click());
-    expect(drawPattern).toHaveBeenCalledExactlyOnceWith(extra, stepCard(extra));
-    expect(stepCard(extra)).toBe(extraCard());
+  it('draws a pattern from the empty state, and an empty step’s from its card and its detail', () => {
+    act(() => buttonNamed('Draw a pattern…')?.click());
+    expect(drawPattern).toHaveBeenLastCalledWith();
 
     const [, second] = addSteps(2);
     act(() => state().selectDiagramStep(null));
@@ -201,13 +202,22 @@ describe('DiagramPanel', () => {
     expect(editStepPattern).toHaveBeenCalledExactlyOnceWith('two', stepCard('two'));
   });
 
-  it('adds a step from the header, on the empty diagram and then after the selected step, each selected', () => {
-    act(() => buttonNamed('Add step')?.click());
+  it('adds a step from the empty state, then from the header, each selected', () => {
+    // The empty state's own button, not the header's that precedes it.
+    const heading = [...(host?.querySelectorAll('h2') ?? [])].find(
+      (element) => element.textContent === 'Start a diagram'
+    );
+    const emptyStateAdd = [...(heading?.parentElement?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Add step'
+    );
+    expect(emptyStateAdd).toBeDefined();
+    expect(emptyStateAdd).not.toBe(buttonNamed('Add step'));
+    act(() => emptyStateAdd?.click());
     expect(state().diagram?.steps).toHaveLength(1);
-    expect(host?.textContent).not.toContain('Start a diagram');
     expect(options()).toHaveLength(1);
     expect(options()[0].getAttribute('aria-selected')).toBe('true');
 
+    // The header's Add step: after the selected step.
     act(() => buttonNamed('Add step')?.click());
     expect(options()).toHaveLength(2);
     expect(options()[1].getAttribute('aria-selected')).toBe('true');
@@ -284,7 +294,7 @@ describe('DiagramPanel', () => {
         state().insertDiagramTurn({ kind: 'turn-over', axis: 'vertical' });
         state().insertDiagramTurn({ kind: 'turn-over', axis: 'horizontal' });
       });
-      // In the Steps view the turns are cards, and the first step is there after them.
+      // In the Steps view the turns are cards, and the extra step comes after them.
       expect(options()).toHaveLength(3);
       expect(extraCard()?.textContent).toContain('Step 1');
       const pages = [...(host?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])].find(
@@ -571,6 +581,8 @@ describe('DiagramPanel', () => {
     });
 
     it('offers the extra step what fills it, with nothing to duplicate or delete', () => {
+      const [first] = addSteps(1);
+      act(() => void state().setDiagramStepText(first!, 'Fold in half.'));
       act(() => {
         extraCard()!.dispatchEvent(
           new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
@@ -588,21 +600,10 @@ describe('DiagramPanel', () => {
         ['Duplicate Step', true],
         [expect.stringMatching(/^Delete Step/), true],
       ]);
+      // A turn after the step, and the extra step after that.
       act(() => rows[5]!.click());
-      expect(state().diagram!.steps).toHaveLength(1);
-      expect(extraCard()?.textContent).toContain('Step 1');
-    });
-
-    it('leaves the browser its own menu around the first step, where there are links', () => {
-      const rightClick = (target: Element) => {
-        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-        act(() => {
-          target.dispatchEvent(event);
-        });
-        return event.defaultPrevented;
-      };
-      expect(rightClick(host!.querySelector('a')!)).toBe(false);
-      expect(menuItems()).toEqual([]);
+      expect(state().diagram!.steps).toHaveLength(2);
+      expect(extraCard()?.textContent).toContain('Step 2');
     });
 
     it('offers Add Step on the space between cards', () => {
@@ -666,19 +667,16 @@ describe('DiagramPanel', () => {
       expect(order[3]).toBe(second);
     });
 
-    it('starts a diagram from pictures dropped on the empty state, or on its first step', async () => {
+    it('starts a diagram from pictures dropped on the empty state', async () => {
       drag('drop', host!.querySelector('h2')!, [svgFile('a.svg')]);
-      await vi.waitFor(() => expect(state().diagram?.steps).toHaveLength(1));
-      act(() => state().installDiagram(null));
-      drag('dragover', extraCard()!, [svgFile('a.svg')]);
-      expect(extraCard()!.hasAttribute('data-drop-target')).toBe(true);
-      drag('drop', extraCard()!, [svgFile('a.svg')]);
       await vi.waitFor(() => expect(state().diagram?.steps).toHaveLength(1));
     });
 
     it('adds the pictures dropped on the extra step at the end, one or several', async () => {
       const [first] = addSteps(1);
       act(() => void state().setDiagramStepText(first!, 'Fold in half.'));
+      drag('dragover', extraCard()!, [svgFile('step-1.svg')]);
+      expect(extraCard()!.hasAttribute('data-drop-target')).toBe(true);
       drag('drop', extraCard()!, [svgFile('step-2.svg'), svgFile('step-1.svg')]);
       await vi.waitFor(() => expect(state().diagram!.steps).toHaveLength(3));
       drag('drop', extraCard()!, [svgFile('step-3.svg')]);

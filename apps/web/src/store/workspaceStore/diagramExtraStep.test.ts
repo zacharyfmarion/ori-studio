@@ -14,10 +14,10 @@ import { useWorkspaceStore } from '../workspaceStore';
 import { diagramAddAnchor, listedSteps, shownExtraStep } from './diagramState';
 
 /**
- * The extra step: the empty one the Steps view always ends in, there to be
- * filled (`implementation-plans/diagram-always-empty-step.md`). When it shows,
- * what makes it a step of the diagram, what an undo leaves, and what never
- * takes it in.
+ * The extra step: the empty one the Steps view ends in, after a diagram's own
+ * steps, there to be filled (`implementation-plans/diagram-always-empty-step.md`).
+ * When it shows, what makes it a step of the diagram, what an undo leaves, and
+ * what never takes it in.
  */
 
 const state = () => useWorkspaceStore.getState();
@@ -48,15 +48,32 @@ beforeEach(() => {
 });
 
 describe('when the extra step shows', () => {
-  it('is there after the last step, or turn, and before any diagram is', () => {
-    const extra = state().diagramExtraStep;
-    expect(stepHasContent(extra)).toBe(false);
-    expect(shown()).toBe(extra.id);
+  it('is there after the last step, or turn', () => {
     install();
+    expect(stepHasContent(state().diagramExtraStep)).toBe(false);
     expect(shown()).toBe(state().diagramExtraStep.id);
     expect(listedSteps(state()).map((step) => step.id)).toEqual(['s1', 's2', shown()]);
     install([cpStep('s1'), createTurn(TURN, () => 't1')]);
     expect(shown()).toBe(state().diagramExtraStep.id);
+  });
+
+  it('is not there before a step is, nor to be selected: that is the empty state', () => {
+    for (const start of [() => undefined, () => void install([])]) {
+      start();
+      expect(shown()).toBeNull();
+      expect(listedSteps(state())).toEqual([]);
+      state().selectDiagramStep(state().diagramExtraStep.id);
+      expect(selected()).toEqual({ ids: [], primary: null });
+      expect(state().openDiagramPatternPicker(state().diagramExtraStep.id)).toBe(false);
+    }
+  });
+
+  it('goes with the last step deleted, and lets go of the selection', () => {
+    install([cpStep('s1')]);
+    state().selectDiagramStep(shown());
+    state().deleteDiagramSteps(['s1']);
+    expect(shown()).toBeNull();
+    expect(selected()).toEqual({ ids: [], primary: null });
   });
 
   it('is not after a step that is empty already, and is once that has something', () => {
@@ -77,21 +94,15 @@ describe('when the extra step shows', () => {
     expect(shown()).not.toBeNull();
     state().setDiagramView('pages');
     expect(shown()).toBeNull();
-    // Nothing to print: either view shows it.
-    install([]);
-    state().setDiagramView('pages');
-    expect(shown()).toBe(state().diagramExtraStep.id);
   });
 
-  it('is no part of the diagram: selecting it makes none, and no unsaved work', () => {
-    state().selectDiagramStep(shown());
-    expect(selected()).toEqual({ ids: [shown()], primary: shown() });
-    expect(state().diagram).toBeNull();
-    expect(state().dirty).toBe(false);
+  it('is no part of the diagram: selecting it makes no step, and no unsaved work', () => {
     install();
     state().selectDiagramStep(shown());
+    expect(selected()).toEqual({ ids: [shown()], primary: shown() });
     expect(order()).toEqual(['s1', 's2']);
     expect(past()).toHaveLength(0);
+    expect(state().dirty).toBe(false);
   });
 });
 
@@ -110,13 +121,6 @@ describe('what makes it a step', () => {
     // And there is another after it.
     expect(shown()).not.toBeNull();
     expect(shown()).not.toBe(id);
-  });
-
-  it('starts the diagram, when it is the first', () => {
-    const id = shown()!;
-    state().setDiagramStepText(id, 'Fold in half.');
-    expect(order()).toEqual([id]);
-    expect(state().diagram!.title).toBe('Add a title');
   });
 
   it('whitespace does not, nor words meant for a diagram since replaced, nor on one that cannot change', () => {
@@ -228,6 +232,16 @@ describe('an undo and a redo', () => {
     expect(shown()).toBe(added);
   });
 
+  it('leave nothing selected where they leave no step: the first one taken back', () => {
+    const first = state().addDiagramStep()!;
+    state().undoDiagram();
+    expect(order()).toEqual([]);
+    expect(shown()).toBeNull();
+    expect(selected()).toEqual({ ids: [], primary: null });
+    state().redoDiagram();
+    expect(order()).toEqual([first]);
+  });
+
   it('let go of it where the restored diagram ends in an empty step', () => {
     install([cpStep('s1')]);
     const empty = state().addDiagramStep()!;
@@ -258,9 +272,6 @@ describe('what it is never part of', () => {
   });
 
   it('Select All, or a selection grown with the keys', () => {
-    state().selectDiagramStep(shown());
-    state().selectAllDiagramSteps();
-    expect(selected().primary).toBe(shown());
     install();
     const id = shown()!;
     state().selectAllDiagramSteps();
@@ -293,12 +304,6 @@ describe('what it is never part of', () => {
     state().selectDiagramStep(shown());
     state().setDiagramView('pages');
     expect(selected()).toEqual({ ids: [], primary: null });
-    // With no steps it is there in either view, and stays selected.
-    install([]);
-    state().setDiagramView('steps');
-    state().selectDiagramStep(shown());
-    state().setDiagramView('pages');
-    expect(selected().primary).toBe(state().diagramExtraStep.id);
   });
 
   it('another diagram, which has one of its own', () => {

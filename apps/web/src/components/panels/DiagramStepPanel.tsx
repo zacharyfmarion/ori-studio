@@ -87,6 +87,7 @@ function DiagramEntryPane() {
     (state) => listedSteps(state).findIndex((listed) => listed.id === stepId) + 1
   );
   const count = useWorkspaceStore((state) => (state.diagram ? stepsOf(state.diagram).length : 0));
+  const entryCount = useWorkspaceStore((state) => state.diagram?.steps.length ?? 0);
   const hasNext = useWorkspaceStore((state) => number < listedSteps(state).length);
   const turn = useDiagramTurn(stepId);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
@@ -135,7 +136,9 @@ function DiagramEntryPane() {
       <section className="panel-shell">
         <div className={`panel-body ${styles.empty}`}>
           <p className={styles.emptyNote}>
-            {t('panels:diagram.stepPane.noSelection', 'Select a step to edit it.')}
+            {entryCount === 0
+              ? t('panels:diagram.stepPane.noSteps', 'Add a step to write its instruction here.')
+              : t('panels:diagram.stepPane.noSelection', 'Select a step to edit it.')}
           </p>
         </div>
       </section>

@@ -153,8 +153,6 @@ describe('Draw pattern…', () => {
     });
     await request.commit(DRAFT, signal, false);
     expect(vi.mocked(commitPattern).mock.lastCall![2].place).toEqual({ kind: 'end' });
-    // Asked for with no diagram, it is the first step's.
-    expect((await asked([], null, state().diagramExtraStep.id)).subject).toBe('Step 1');
   });
 
   it('lands where it was asked for, whatever is selected by then', async () => {

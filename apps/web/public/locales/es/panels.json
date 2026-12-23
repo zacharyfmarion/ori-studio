@@ -1214,9 +1214,12 @@
       "title": "Paso {{number}} de {{total}}"
     },
     "empty": {
+      "addStep": "Añadir paso",
+      "draw": "Dibujar un patrón…",
       "goToEdit": "Ir a Editar",
       "learn": "¿Primera vez con los diagramas?",
-      "message": "Un diagrama es tu secuencia de plegado, paso a paso. Añade una imagen y una instrucción al primer paso, o importa patrones de pliegues, imágenes o un proyecto Defox.",
+      "link": "Vincular un patrón…",
+      "message": "Un diagrama es tu secuencia de plegado, paso a paso. Añade un paso, una imagen y una instrucción, o importa patrones de pliegues, imágenes o un proyecto Defox.",
       "openExample": "Abrir la grulla de ejemplo",
       "openingExample": "Abriendo el ejemplo…",
       "title": "Empezar un diagrama",
@@ -1984,6 +1987,7 @@
       "instructionPlaceholder": "Describe este paso…",
       "lockedNotice": "Este paso se creó con una versión más reciente de Ori Studio. Aquí puedes moverlo o eliminarlo, y se guarda exactamente como estaba.",
       "noSelection": "Selecciona un paso para editarlo.",
+      "noSteps": "Añade un paso para escribir aquí su instrucción.",
       "ofTotal": "de {{total}}",
       "picture": "Imagen",
       "pose": "Pose",

@@ -388,8 +388,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
               </Button>
             )}
             <DiagramImportMenu
-              // On its own, the extra step is the empty diagram's way in.
-              from={extra && total === 1 ? 'empty_state' : 'card'}
+              from="card"
               pointerOnly
               size="sm"
               patternOpen={patternOpen}

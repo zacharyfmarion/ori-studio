@@ -2512,10 +2512,11 @@ export interface DiagramSliceState {
   /** View state: not history, never dirty, but scoped to this diagram. */
   diagramView: DiagramViewMode;
   /**
-   * The extra step: the blank one the Steps view always ends in, there to be
-   * filled (`shownExtraStep` says when it shows). It is not in the diagram, so
-   * it is never saved, printed or counted, until it is given something — and
-   * then keeps its id, and the store makes a new one.
+   * The extra step: the blank one the Steps view ends in, after a diagram's
+   * own steps, there to be filled (`shownExtraStep` says when it shows). It
+   * is not in the diagram, so it is never saved, printed or counted, until
+   * it is given something — and then keeps its id, and the store makes a new
+   * one.
    */
   diagramExtraStep: DiagramStep;
   /**

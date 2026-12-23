@@ -95,10 +95,9 @@ import look the same wherever they appear:
   choice shows its reason as the hint, worded as the header's split menu words
   it: "Open a crease pattern in Edit to plan its folds" and "Fold a step in
   Fold to take it from there".
-- **Empty diagram** (`DiagramEmptyState`; since 2026-12-23 an empty step's
-  card takes these buttons' place, `diagram-always-empty-step.md`): the button
-  order becomes **Add step** · **Import ▾** · **Link a pattern…** (when a
-  pattern is open) · **Go to Edit** (when none is open). The three choices:
+- **Empty diagram** (`DiagramEmptyState`): the button order becomes **Add
+  step** · **Import ▾** · **Link a pattern…** (when a pattern is open) · **Go
+  to Edit** (when none is open). The three choices:
   - From File → `handleMenuAction('file.importDiagramSteps')`, which is already
     counted at the menu-action chokepoint.
   - From References → `openReferencesBrowser`.

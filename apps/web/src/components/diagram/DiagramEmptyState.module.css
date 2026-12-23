@@ -5,11 +5,9 @@
  */
 .state {
   display: grid;
-  /* The pane's width, not the words': what the first step's card is sized against. */
-  grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
   min-height: 100%;
-  align-content: center;
+  place-content: center;
   justify-items: center;
   gap: var(--space-2);
   padding: var(--space-5);
@@ -51,17 +49,8 @@
 }
 
 /*
- * The first step's card, on the Steps grid: as wide as one there, which the
- * grid's own side room is taken out of, and its words set as a card's are.
- */
-.first {
-  width: min(300px, 100%);
-  text-align: start;
-}
-
-/*
  * The example and the walkthrough, for someone new to diagrams: set apart
- * from the step to begin with, and quieter than it, since they open another
+ * from the ways to start one, and quieter than them, since they open another
  * file or another site rather than begin this diagram.
  */
 .learn {

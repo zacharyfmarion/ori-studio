@@ -154,11 +154,11 @@ function threeSteps() {
 }
 
 describe('DiagramStepPanel', () => {
-  it('asks for a step to be selected while none is, before there is a diagram too', () => {
-    expect(host?.textContent).toBe('Select a step to edit it.');
+  it('asks for a step when there is none, and for a selection when nothing is chosen', () => {
+    expect(host?.textContent).toContain('Add a step to write its instruction here.');
     threeSteps();
     act(() => state().selectDiagramStep(null));
-    expect(host?.textContent).toBe('Select a step to edit it.');
+    expect(host?.textContent).toContain('Select a step to edit it.');
   });
 
   describe('the extra step, which the Steps view ends in', () => {
@@ -226,25 +226,26 @@ describe('DiagramStepPanel', () => {
     });
 
     it('becomes a step as it is typed in, the field kept, and is the extra step again once that is undone', () => {
+      const steps = afterThree();
+      const past = state().diagramHistory.past.length;
       const id = extraId();
       act(() => state().selectDiagramStep(id));
-      expect(position().value).toBe('1');
       const field = instruction();
       act(() => field.focus());
       setField(field, 'Fold');
       act(() => vi.advanceTimersByTime(600));
-      expect(ids()).toEqual([id]);
-      setField(field, 'Fold in half.');
+      expect(ids()).toEqual([...steps, id]);
+      setField(field, 'Unfold.');
       act(() => vi.advanceTimersByTime(600));
       expect(instruction()).toBe(field);
       expect(document.activeElement).toBe(field);
-      expect(stepsIn(state().diagram!)[0]!.text).toBe('Fold in half.');
-      expect(state().diagramHistory.past).toHaveLength(1);
+      expect(stepsIn(state().diagram!)[3]!.text).toBe('Unfold.');
+      expect(state().diagramHistory.past).toHaveLength(past + 1);
       expect(button('Delete Step')!.disabled).toBe(false);
 
       act(() => field.blur());
       act(() => void state().undoDiagram());
-      expect(state().diagram).toBeNull();
+      expect(ids()).toEqual(steps);
       expect(instruction()).toBe(field);
       expect(field.value).toBe('');
       expect(button('Delete Step')!.disabled).toBe(true);

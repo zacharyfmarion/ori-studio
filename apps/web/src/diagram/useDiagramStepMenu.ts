@@ -15,9 +15,7 @@ import { diagramBatchActions } from './useDiagramBatchActions';
 /**
  * The Diagram's context menu: a card's or a page's step verbs, or Add Step on
  * the space between them — and on a flow page in the Pages view, past its
- * steps, the page's verbs (`diagramPageActions.ts`). With no steps, the space
- * around the first one's card is the empty state's, which has links in it, and
- * keeps the browser's own menu. A right-click selects
+ * steps, the page's verbs (`diagramPageActions.ts`). A right-click selects
  * the step it lands on first, so the Step pane and the menu are about the
  * same step — except on a card among several selected, where it keeps them
  * and opens their batch menu (`diagram-batch-step-actions.md`, D8), the verbs
@@ -78,10 +76,9 @@ export function useDiagramStepMenu(root: RefObject<HTMLElement | null>): {
       // Refused on its way here: a finger's long press the Steps grid took for
       // a drag of the selected cards (Android raises it as the hold ends).
       if (event.defaultPrevented) return;
+      event.preventDefault();
       const card = (event.target as Element).closest<HTMLElement>('[data-step-id]');
       const stepId = card?.dataset.stepId;
-      if (!stepId && !useWorkspaceStore.getState().diagram?.steps.length) return;
-      event.preventDefault();
       const at = { clientX: event.clientX, clientY: event.clientY };
       if (stepId) {
         openStepMenuAt(stepId, at);

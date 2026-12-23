@@ -27,12 +27,6 @@ vi.mock('./DiagramPicturePreview', () => ({
   DiagramPicturePreview: ({ src }: { src: string }) => <img src={src} alt="" />,
 }));
 
-const analytics = vi.hoisted(() => ({ trackDiagramImportWayChosen: vi.fn() }));
-vi.mock('../../analytics', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../analytics')>()),
-  ...analytics,
-}));
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
@@ -311,22 +305,6 @@ describe('DiagramStepsGrid', () => {
       ['turn', 'step-extra', 'rotate'],
       ['import', 'step-extra', 'import-steps'],
     ]);
-  });
-
-  it('counts an import from the extra step as the empty diagram’s where it is the only card, as a card’s elsewhere', () => {
-    const importFile = () => {
-      const trigger = [...options().at(-1)!.querySelectorAll('button')].find(
-        (candidate) => candidate.textContent === 'Import'
-      )!;
-      act(() => trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })));
-      act(() => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
-    };
-    render(null, vi.fn(), { steps: [], extra: EXTRA });
-    importFile();
-    expect(analytics.trackDiagramImportWayChosen).toHaveBeenLastCalledWith('file', 'empty_state');
-    render(null, vi.fn(), { extra: EXTRA });
-    importFile();
-    expect(analytics.trackDiagramImportWayChosen).toHaveBeenLastCalledWith('file', 'card');
   });
 
   it('adds a step in the gap before each card, the first one’s too, for a pointer; the extra step is the place after the last', () => {

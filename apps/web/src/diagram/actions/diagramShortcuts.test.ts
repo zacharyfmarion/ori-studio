@@ -158,9 +158,6 @@ describe('the Diagram’s step keys', () => {
     expect(
       run('diagram.moveStepLater', { selectedStepId: 'c', ...extra }).move
     ).not.toHaveBeenCalled();
-    // On its own it is the one card there is.
-    const alone = run('diagram.nextStep', { stepIds: [], ...extra });
-    expect(alone.select).toHaveBeenCalledWith('extra');
   });
 
   it('declines everything when there are no steps', () => {

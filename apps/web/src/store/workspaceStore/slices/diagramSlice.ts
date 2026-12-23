@@ -955,11 +955,8 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       changeSelection(extendStepSelection(selectedNow(), entryIds(get().diagram), direction, from));
     },
 
-    selectAllDiagramSteps: () => {
-      const order = entryIds(get().diagram);
-      // With no steps the extra one stays as it was.
-      if (order.length > 0) changeSelection(selectAllSteps(selectedNow(), order));
-    },
+    selectAllDiagramSteps: () =>
+      changeSelection(selectAllSteps(selectedNow(), entryIds(get().diagram))),
 
     clearDiagramSelection: () => changeSelection(NO_STEP_SELECTION),
 
@@ -1092,11 +1089,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       if (view === get().diagramView) return;
       // The Pages view shows one step selected: several collapse to the primary, and the
       // extra step, on none of its pages, is let go.
-      const letGo =
-        isExtraStep(get(), get().diagramSelectedStepId) &&
-        shownExtraStep({ ...get(), diagramView: view }) === null;
-      const kept = view === 'pages' ? collapsed() : {};
-      set({ diagramView: view, ...(letGo ? selection(null) : kept) });
+      const onPages = () =>
+        isExtraStep(get(), get().diagramSelectedStepId) ? selection(null) : collapsed();
+      set({ diagramView: view, ...(view === 'pages' ? onPages() : {}) });
     },
 
     keepDiagramPagesCamera: (camera) => set({ diagramPagesCamera: camera }),

@@ -1166,9 +1166,12 @@
       "title": "Schritt {{number}} von {{total}}"
     },
     "empty": {
+      "addStep": "Schritt hinzufügen",
+      "draw": "Muster zeichnen…",
       "goToEdit": "Zu Bearbeiten wechseln",
       "learn": "Neu bei Diagrammen?",
-      "message": "Ein Diagramm ist Ihre Faltfolge, Schritt für Schritt. Geben Sie dem ersten Schritt ein Bild und eine Anleitung – oder importieren Sie Faltmuster, Bilder oder ein Defox-Projekt.",
+      "link": "Muster verknüpfen…",
+      "message": "Ein Diagramm ist Ihre Faltfolge, Schritt für Schritt. Fügen Sie einen Schritt hinzu und geben Sie ihm ein Bild und eine Anleitung – oder importieren Sie Faltmuster, Bilder oder ein Defox-Projekt.",
       "openExample": "Den Beispielkranich öffnen",
       "openingExample": "Beispiel wird geöffnet…",
       "title": "Ein Diagramm beginnen",
@@ -1904,6 +1907,7 @@
       "instructionPlaceholder": "Beschreiben Sie diesen Schritt…",
       "lockedNotice": "Dieser Schritt wurde mit einem neueren Ori Studio erstellt. Sie können ihn hier verschieben oder löschen, und er wird genau so gespeichert, wie er war.",
       "noSelection": "Wählen Sie einen Schritt aus, um ihn zu bearbeiten.",
+      "noSteps": "Fügen Sie einen Schritt hinzu, um hier seine Anleitung zu schreiben.",
       "ofTotal": "von {{total}}",
       "picture": "Bild",
       "pose": "Pose",

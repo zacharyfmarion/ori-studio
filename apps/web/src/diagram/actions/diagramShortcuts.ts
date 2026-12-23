@@ -111,8 +111,8 @@ export interface DiagramKeyActions {
 /**
  * Run one of the `diagram` scope's verbs. Returns whether it claimed the chord.
  *
- * With any cards at all the arrows always claim, at the ends too: an arrow that
- * fell through at the last one would scroll the page under a grid that had
+ * With any steps at all the arrows always claim, at the ends too: an arrow that
+ * fell through at the last step would scroll the page under a grid that had
  * just been navigating it. With none they decline — there is nothing to
  * navigate, and the key belongs to whatever else wants it.
  *
@@ -142,9 +142,9 @@ export function runDiagramShortcut(
   const { stepIds, selectedStepId } = state;
   if (isAnnotateShortcut(id)) return runDiagramAnnotateShortcut(id, state, actions);
   if (isPathShortcut(id)) return runDiagramPathShortcut(id, state, actions);
+  if (stepIds.length === 0) return false;
   const extraStepId = state.extraStepId ?? null;
   const cardIds = extraStepId === null ? stepIds : [...stepIds, extraStepId];
-  if (cardIds.length === 0) return false;
   const anchor = selectedStepId ?? state.focusedStepId ?? null;
   const index = anchor === null ? -1 : cardIds.indexOf(anchor);
   const last = cardIds.length - 1;

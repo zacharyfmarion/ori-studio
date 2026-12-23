@@ -30,7 +30,6 @@ import {
   type DiagramPoseAction,
   type DiagramPoseActionId,
 } from './actions/diagramPoseActions';
-import { newDiagram } from './document/newDiagram';
 import {
   indexForStepNumber,
   isLockedStep,
@@ -215,9 +214,8 @@ const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
  */
 export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAction[] {
   const state = useWorkspaceStore.getState();
-  const { diagramReadOnly, diagramCaptures } = state;
-  // The extra step is there before any diagram is.
-  const diagram = state.diagram ?? newDiagram();
+  const { diagram, diagramReadOnly, diagramCaptures } = state;
+  if (!diagram) return [];
   const turn = turnById(diagram, stepId);
   if (turn)
     return bindTurnActions(

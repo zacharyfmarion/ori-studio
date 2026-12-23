@@ -83,8 +83,16 @@ beforeEach(() => {
   links.current = false;
 });
 
+/** A first step with something in it, so that the extra step shows after it. */
+function writtenStep(): string {
+  const id = state().addDiagramStep()!;
+  state().setDiagramStepText(id, 'Fold in half.');
+  return id;
+}
+
 describe('writeDiagramStepText', () => {
   it('counts the step the extra step’s first words add, and none for the words after them', () => {
+    const first = writtenStep();
     const { id } = state().diagramExtraStep;
     const write = (text: string) =>
       writeDiagramStepText(id, text, { loadId: state().diagramLoadId, session: 1 });
@@ -92,14 +100,17 @@ describe('writeDiagramStepText', () => {
     expect(analytics.trackDiagramStepAdded).not.toHaveBeenCalled();
     expect(write('Fold')).toBe(true);
     expect(write('Fold in half.')).toBe(true);
-    expect(state().diagram!.steps.map((step) => step.id)).toEqual([id]);
+    expect(state().diagram!.steps.map((step) => step.id)).toEqual([first, id]);
     expect(analytics.trackDiagramStepAdded).toHaveBeenCalledExactlyOnceWith('empty', 'grid');
   });
 });
 
 describe('the extra step’s verbs', () => {
-  it('are there before any diagram is, on its menu and in the Step pane, and gone with the step', () => {
+  it('are on its menu and in the Step pane while it shows, and are a step’s once it is one', () => {
     const { id } = state().diagramExtraStep;
+    // There is no extra step before there is a step.
+    expect(diagramStepActions(id, t)).toEqual([]);
+    writtenStep();
     const extraIds = (actions: readonly DiagramStepAction[]) => actions.map((action) => action.id);
     const onMenu = extraIds(diagramStepActions(id, t));
     expect(onMenu.at(-1)).toBe('delete');
@@ -115,7 +126,7 @@ describe('the extra step’s verbs', () => {
     act(() => root.render(<Pane />));
     expect(extraIds(seen.actions)).toEqual(onMenu);
     // Written in, it is a step like any other.
-    act(() => void state().setDiagramStepText(id, 'Fold in half.'));
+    act(() => void state().setDiagramStepText(id, 'Unfold.'));
     expect(diagramStepCommand(seen.actions, 'delete')?.disabled).toBe(false);
     act(() => root.unmount());
     // A step that is not there has none.

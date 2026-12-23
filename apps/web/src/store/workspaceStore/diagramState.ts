@@ -102,10 +102,10 @@ export function withExtraStep(document: DiagramDocument, extra: DiagramStep): Di
 
 /**
  * The extra step (`diagramExtraStep`) while it is on screen, or null: the one
- * rule for when the Steps view ends in it. A diagram that cannot change has
- * nothing to fill, and one that ends in an untouched step ends in an empty
- * card already. The Pages view shows a diagram as it prints, without it; with
- * nothing to print, either view shows this step alone.
+ * rule for when the Steps view ends in it. A diagram with no steps has its
+ * empty state (`DiagramEmptyState`), one that cannot change has nothing to
+ * fill, and one that ends in an untouched step ends in an empty card already.
+ * The Pages view shows a diagram as it prints, without it.
  */
 export function shownExtraStep(
   state: Pick<
@@ -113,11 +113,11 @@ export function shownExtraStep(
     'diagram' | 'diagramReadOnly' | 'diagramView' | 'diagramDetail' | 'diagramExtraStep'
   >
 ): DiagramStep | null {
-  if (state.diagramReadOnly || state.diagramDetail !== null) return null;
+  if (state.diagramReadOnly || state.diagramDetail !== null || state.diagramView === 'pages')
+    return null;
   const { diagram, diagramExtraStep: extra } = state;
   const last = diagram?.steps.at(-1);
-  if (!diagram || !last) return extra;
-  if (state.diagramView === 'pages' || (isStep(last) && !stepHasContent(last))) return null;
+  if (!diagram || !last || (isStep(last) && !stepHasContent(last))) return null;
   return stepById(withExtraStep(diagram, extra), extra.id) ?? null;
 }
 
