@@ -60,6 +60,10 @@ export async function auxProbe(
         continue;
       }
       const source = step.source;
+      if (source.pattern !== undefined) {
+        skip(step, 'it owns its pattern; the line is drawn in the project’s');
+        continue;
+      }
       if (source.render.mode === 'simulated' || source.render.mode === 'defox') {
         skip(step, 'it needs Pose to be captured again');
         continue;

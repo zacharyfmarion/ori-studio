@@ -19,6 +19,7 @@
     "stripTitle": "Diese Symbolleiste funktioniert nicht mehr"
   },
   "cp": {
+    "beingSaved": "Das Faltmuster kann nicht geändert werden, während es gespeichert wird.",
     "foldProducedNothing": "Diese Faltlinien haben keine flache Faltform, die sich zeichnen ließe",
     "layerOrderNotApplied": "Die Lagenreihenfolge konnte diese Reihenfolge nicht auf {{name}} anwenden. Sein Bild bleibt unverändert.",
     "layerOrderNotFolded": "Die Lagenreihenfolge konnte diese Faltlinien nicht in dieser Reihenfolge falten.",

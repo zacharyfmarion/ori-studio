@@ -4,6 +4,7 @@ import { getRuntimeSurface } from '../platform/runtime';
 import { SiteLocaleRoute } from '../site/SiteLocaleRoute';
 import { SitePageRoute } from '../site/SitePageRoute';
 import { CONTENT_PAGES, routeSegment, SITE_LOCALES } from '../site/sitePages';
+import { listenBeforeRouter } from './movesFirst';
 import { DESIGN_PATH, EDIT_PATH, LEGACY_DESIGN_PATHS } from './paths';
 import { RootLayout } from './RootLayout';
 import { startupHomePath } from './startupHome';
@@ -60,9 +61,20 @@ export function setAppRouter(router: AppRouter): void {
   appRouter = router;
 }
 
-/** Navigate from outside a React component (menu actions, keyboard shortcuts). */
-export function navigateTo(path: string, options?: { replace?: boolean }): void {
-  void appRouter?.navigate(path, options);
+/** The live router, or null before it is registered. */
+export function liveRouter(): AppRouter | null {
+  return appRouter;
+}
+
+/**
+ * Navigate from outside a React component (menu actions, keyboard shortcuts).
+ * `state` stays with the history entry, across a reload too. Resolves once there.
+ */
+export async function navigateTo(
+  path: string,
+  options?: { replace?: boolean; state?: Readonly<Record<string, unknown>> }
+): Promise<void> {
+  await appRouter?.navigate(path, options);
 }
 
 /** Current router pathname, or null before the router is registered. */
@@ -157,6 +169,7 @@ export function createAppRouter(): AppRouter {
     return createMemoryRouter(routes, { initialEntries: ['/'] });
   }
 
+  listenBeforeRouter();
   const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
   return createBrowserRouter(routes, { basename });
 }

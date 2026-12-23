@@ -281,7 +281,7 @@ export function selectWorkspaceCapabilities(state: WorkspaceState): WorkspaceCap
 }
 
 /** A row of the Edit menu or of the Crease Pattern menu. `cp.build` is the Design menu's. */
-function isPatternRow(id: string): boolean {
+export function isPatternRow(id: string): boolean {
   return id.startsWith('edit.') || (id.startsWith('cp.') && id !== 'cp.build');
 }
 

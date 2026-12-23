@@ -111,7 +111,7 @@ export type FoldImportRequest =
       readonly source: FoldImportSource | null;
       /** The platform could not read the file. */
       readonly unreadable?: boolean;
-      /** The file is past what Import CP reads (`FOLD_IMPORT_MAX_BYTES`), so it was never read. */
+      /** The file is past what Import CP reads (`CREASE_PATTERN_FILE_MAX_BYTES`), so it was never read. */
       readonly tooLarge?: boolean;
     }
   | { readonly kind: 'sample'; readonly sample: FoldSampleId }

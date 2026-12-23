@@ -245,24 +245,6 @@ pub fn deselect_all(handle: u32) -> Result<u32, JsValue> {
     with_session_mut(|session| session.deselect_all(handle))
 }
 
-/// Ori Studio's batch import: append pre-placed sheets, which must not overlap
-/// one another or the document, in one atomic mutation (optionally replacing an
-/// untouched starter sheet). Returns each sheet's 1-based line range.
-#[wasm_bindgen]
-pub fn append_disjoint(
-    handle: u32,
-    values: js_sys::Array,
-    replace_starter: bool,
-) -> Result<JsValue, JsValue> {
-    let parts = values
-        .iter()
-        .map(|value| compact_from_js(&value))
-        .collect::<Result<Vec<_>, _>>()?;
-    let ranges =
-        with_session_mut(|session| session.append_disjoint(handle, &parts, replace_starter))?;
-    to_js_value(&ranges)
-}
-
 /// Oriedita import (add): merge the document behind `imported_handle` into the
 /// document behind `handle`. Returns the resulting line-segment count.
 #[wasm_bindgen]

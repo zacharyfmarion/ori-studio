@@ -3,6 +3,7 @@ import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
 import {
   createStep,
   isTurn,
+  type DiagramCpDocumentAsset,
   type DiagramCpRender,
   type DiagramCpSource,
   type DiagramEntry,
@@ -13,7 +14,9 @@ import {
   type DiagramStep,
   type DiagramStepDiagramPicture,
 } from './diagramDocument';
-import { storedFoldStepSource, storedSceneJson } from './diagramFile';
+import { cpPatternText } from '../../lib/cpPatternText';
+import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
+import { storedCpSource, storedFoldStepSource, storedSceneJson } from './diagramFile';
 
 /**
  * Hand-built linked steps for the Diagram's tests: a crease-pattern source
@@ -89,6 +92,34 @@ export function cpStep(
   picture: DiagramStep['picture'] = scenePicture()
 ): DiagramStep {
   return { ...createStep(() => id), source: cpSource(render), picture };
+}
+
+/** A blank square as a step keeps its own pattern, `extra` one more point on it to tell two apart. */
+export function cpDocumentAsset(id: string, extra?: number): DiagramCpDocumentAsset {
+  const pattern = createStarterOristudioCpDocument();
+  if (extra !== undefined) pattern.crease_pattern.points = [{ x: extra, y: extra / 3 }];
+  const { text } = cpPatternText(pattern);
+  return {
+    id,
+    kind: 'cp-document',
+    document: text,
+    fingerprint: 'fp-1',
+    drawnFingerprint: 'fp-drawn-1',
+    bytes: text.length,
+  };
+}
+
+/** A step that owns its pattern, as a capture of it stores the source. */
+export function ownedStep(
+  id: string,
+  pattern: string,
+  render?: DiagramCpRender,
+  picture?: DiagramStep['picture']
+): DiagramStep {
+  const step = cpStep(id, render, picture);
+  const source = storedCpSource({ ...(step.source as DiagramCpSource), pattern });
+  if (!source) throw new Error('a source the file reads');
+  return { ...step, source };
 }
 
 /** A card's picture: a valley across a unit sheet, its arrow and a letter. */

@@ -15,10 +15,10 @@ import { emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
 import type { Point } from '../../lib/geometry';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { overlayModelToCss } from '../annotations/annotationTransform';
 import { cpOverlayViewStore } from '../cpOverlayViewStore';
 import { heldFacePick } from '../held/heldFacePick';
 import type { ActiveToolMode } from '../tools/pointerRelease';
+import { gesture, stubCanvas } from './canvasGestures.testSupport';
 import { MOUNTAIN, patternOpen, toolInHand, VALLEY, type Hand } from './canvasInput.testSupport';
 import { CpCanvasBar } from './CpCanvasBar';
 import { CpEditingSurface, type CpCanvasExtras } from './CpEditingSurface';
@@ -87,19 +87,7 @@ function open(extras: CpCanvasExtras | null = null): Hand {
 }
 
 beforeEach(() => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  );
-  // As in CreasePatternWebglCanvas.press.test.tsx: jsdom has neither WebGL nor a layout.
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    getExtension: () => ({ loseContext: () => {} }),
-  } as unknown as RenderingContext);
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 800));
+  stubCanvas(800);
   commitWebSide.mockClear();
   // With nothing open Edit's verbs do nothing, and a call that went astray would not show.
   useWorkspaceStore.setState({
@@ -116,40 +104,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-
-/** `point` of the pattern, where the canvas now has it. */
-function clientOf(point: Point) {
-  const { x, y } = overlayModelToCss(cpOverlayViewStore.get()!.model, point);
-  return { clientX: x, clientY: y };
-}
-
-function send(type: string, point: Point, init: PointerEventInit = {}) {
-  const canvas = hand!.container.querySelector('canvas')!;
-  // The canvas captures the pointer; jsdom has no active pointer to capture.
-  canvas.setPointerCapture = () => {};
-  canvas.releasePointerCapture = () => {};
-  canvas.hasPointerCapture = () => true;
-  return act(async () => {
-    canvas.dispatchEvent(
-      new PointerEvent(type, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        isPrimary: true,
-        bubbles: true,
-        ...clientOf(point),
-        ...init,
-      })
-    );
-  });
-}
-
-/** Press at the first point, go through the rest and let go at the last: with one, a click. */
-async function gesture(path: readonly Point[], button = 0) {
-  await send('pointermove', path[0]);
-  await send('pointerdown', path[0], { button, buttons: button === 2 ? 2 : 1 });
-  for (const point of path.slice(1)) await send('pointermove', point, { buttons: 1 });
-  await send('pointerup', path.at(-1)!, { button });
-}
 
 const press = (name: RegExp) =>
   act(async () => {

@@ -17,6 +17,7 @@ import {
   type ReferencesBrowser,
 } from '../../diagram/references/useReferencesBrowser';
 import { useReferencesBrowserPhoneFlow } from '../../diagram/references/useReferencesBrowserPhoneFlow';
+import { stepCard } from '../../diagram/stepCard';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramReferencesBrowserState } from '../../store/workspaceStore/types';
@@ -41,13 +42,6 @@ export function DiagramReferencesModal() {
   const shown = useLayoutStore((store) => store.activeWorkspace === 'diagram');
   if (!state || !shown) return null;
   return <DiagramReferencesBrowser key={state.opening} state={state} style={style} />;
-}
-
-/** A step's card in the steps grid, for the anchors that name a step. */
-function stepCard(anchor: DiagramPullAnchor): HTMLElement | null {
-  if (!('stepId' in anchor)) return null;
-  const cards = document.querySelectorAll<HTMLElement>('[role="option"][data-step-id]');
-  return [...cards].find((card) => card.dataset.stepId === anchor.stepId) ?? null;
 }
 
 /** How the list's own keys move through its cards. */
@@ -101,7 +95,9 @@ export function usePullBrowserDialog(
   list: Pick<PullBrowserList, 'close' | 'ready'>,
   anchor: DiagramPullAnchor
 ): PullBrowserDialog {
-  const [returnFocus] = useState(() => dialogOpener() ?? stepCard(anchor));
+  const [returnFocus] = useState(
+    () => dialogOpener() ?? ('stepId' in anchor ? stepCard(anchor.stepId) : null)
+  );
   const { rootRef, documentRef, keepFocus } = useModalDialog(list.close, returnFocus);
   // Onto the cards the first time there are some, unless the reader has
   // already moved focus off the dialog's own surface: a tick on, once the

@@ -1732,8 +1732,6 @@ that view through Adjust Pose is explicit. Symbols remain vector pictures,
 not editable native annotations. See `tools/step-folder-oracle/README.md` for
 comparison tests and the external-corpus harness.
 
-Batch placement is an additive Ori Studio composition API (`append_disjoint`),
-not a replacement for Oriedita's `import_add`: all sheets are decoded and
-checked for disjoint bounds before a single mutation. Imported lines retain
-kernel order and auxiliary geometry. The fold engine is unchanged; import
-jobs own independent instances and cancellation state of the existing engine.
+The import gives each step a crease pattern of its own and leaves Edit's alone.
+The fold engine is unchanged; import jobs own independent instances and
+cancellation state of the existing engine.

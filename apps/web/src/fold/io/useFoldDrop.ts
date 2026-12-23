@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import { dragCarriesFiles, isImageOnlyDrag, type DropTargetPolicy } from '../../lib/fileDrop';
+import { creasePatternFileFormat } from '../../lib/fileFormats';
 import { pickedFileFromFile } from '../../platform/fileService';
-import { foldImportFormatOf } from './foldImportFiles';
 import { useFoldImportUiStore } from './foldImportUiStore';
 
 /** The Fold workspace's drop policy: a crease pattern becomes a step; anything else is the app's. */
@@ -84,7 +84,7 @@ export function useFoldDrop(): FoldDrop {
     setDragActive(false);
     const files = Array.from(event.dataTransfer.files);
     // No crease pattern among them: the workspace's target, further up, opens it.
-    if (!files.some((each) => foldImportFormatOf(each.name) !== null)) return;
+    if (!files.some((each) => creasePatternFileFormat(each.name) !== null)) return;
     event.preventDefault();
     event.stopPropagation();
     // Each read when its turn comes; the queue keeps the crease patterns, by name.

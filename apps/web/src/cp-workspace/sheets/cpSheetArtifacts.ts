@@ -120,16 +120,13 @@ export function ensureCpSheetSimulationArtifacts(
     const artifacts = await ensureCpSheetArtifacts(document, sheet);
     const index = await ensureCpSheetIndex(document);
     if (!artifacts || !index) return artifacts;
-    const source = await simulationSourceFold(
+    const meshed = await meshedSheetArtifacts(
       document,
       index.lines(sheet),
-      artifacts.fold,
-      auxLinesAreFacets
+      artifacts,
+      auxLinesAreFacets,
+      exportOristudioCpLinesAsFold
     );
-    const meshed: FoldArtifacts = {
-      ...foldArtifactsSimulating(artifacts.fold, source),
-      segments: artifacts.segments,
-    };
     if (cachedSimulations?.fingerprint !== fingerprint) {
       cachedSimulations = { fingerprint, sheets: new Map() };
     }
@@ -152,6 +149,27 @@ export function ensureCpSheetSimulationArtifacts(
   return promise;
 }
 
+/** Lines of a pattern, by id, as a FOLD file's text: asked of the kernel that holds the pattern. */
+export type ExportCpLines = (lineIds: readonly number[]) => Promise<string>;
+
+/** A sheet's faces with the mesh its paper is simulated from ({@link simulationSourceFold}). */
+export async function meshedSheetArtifacts(
+  document: OristudioCpDocumentSnapshot,
+  lineIds: readonly number[],
+  artifacts: FoldArtifacts,
+  auxLinesAreFacets: boolean,
+  exportLines: ExportCpLines
+): Promise<FoldArtifacts> {
+  const source = await simulationSourceFold(
+    document,
+    lineIds,
+    artifacts.fold,
+    auxLinesAreFacets,
+    exportLines
+  );
+  return { ...foldArtifactsSimulating(artifacts.fold, source), segments: artifacts.segments };
+}
+
 /**
  * The fold a sheet's paper is simulated from: its fold lines alone, exported
  * by the kernel so the faces it traces — and its Euler check — are those of
@@ -162,10 +180,11 @@ export async function simulationSourceFold(
   document: OristudioCpDocumentSnapshot,
   lineIds: readonly number[],
   base: FoldDocument,
-  auxLinesAreFacets: boolean
+  auxLinesAreFacets: boolean,
+  exportLines: ExportCpLines
 ): Promise<FoldDocument> {
   const { paper, aux } = splitSimulationLines(document, lineIds, auxLinesAreFacets);
   if (aux.length === 0) return base;
-  const fold = JSON.parse(await exportOristudioCpLinesAsFold(paper)) as FoldDocument;
+  const fold = JSON.parse(await exportLines(paper)) as FoldDocument;
   return { ...fold, [AUX_LINES_KEY]: aux };
 }

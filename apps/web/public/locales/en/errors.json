@@ -19,6 +19,7 @@
     "stripTitle": "This toolbar stopped working"
   },
   "cp": {
+    "beingSaved": "The crease pattern can’t be changed while it is being saved.",
     "foldProducedNothing": "These creases have no flat folded form to draw",
     "layerOrderNotApplied": "Layer order couldn’t apply this order to {{name}}. Its picture is unchanged.",
     "layerOrderNotFolded": "Layer order couldn’t fold these creases in this order.",
