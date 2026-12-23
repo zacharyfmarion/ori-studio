@@ -271,7 +271,7 @@ No file-format change: an applied view is an ordinary pose.
       unselected steps between, cards, each kind passed over, too little paper
       part way, a mixed selection, Perspective
 - [x] What the list starts on. Node tests: the eight cases
-- [ ] A flat picture turned in place. Tests against a real capture: quarter
+- [x] A flat picture turned in place. Tests against a real capture: quarter
       turns identical, other angles within one rounding step, marks the same, an
       enlarged step the same, and no turn for a spread, an image, or a picture
       with no faces
