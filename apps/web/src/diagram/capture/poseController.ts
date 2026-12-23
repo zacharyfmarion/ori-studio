@@ -831,6 +831,13 @@ export function createPoseController(
   };
 
   /**
+   * Whether the step was left while its own pattern was still loading, for a view of it or for the
+   * Layer order dialog: nothing is folded then, since nobody is there to see it. Edit's is loaded
+   * before a step can be opened.
+   */
+  const leftUnseen = (begun: StepCaptureStart) => disposed && begun.pattern.id !== null;
+
+  /**
    * Pose the step from these creases of this pattern, inside a capture, and
    * commit what it draws as one undo step: what every pose comes to once its
    * creases are chosen. `label` is its undo step's ("Adjust pose" unless
@@ -1179,6 +1186,7 @@ export function createPoseController(
         if (route.kind === 'none') return { status: 'missing' };
         if (route.kind === 'spatial') return 'spatial';
         const face = await faceFor(begun, linked, choice.creases);
+        if (leftUnseen(begun)) return { status: 'discarded' };
         const folded = await begun.pattern.whileAlive(
           sourceToEdit(begun, document, lineIds, face, render, linked)
         );
@@ -1430,6 +1438,7 @@ export function createPoseController(
       const { side, foldCase, rotationDeg } = linked.render;
       const layerOrder = heldLayerOrderOf(linked);
       const face = await faceFor(begun, linked, choice.creases);
+      if (leftUnseen(begun)) return null;
       try {
         await begun.pattern.whileAlive(
           patterns.session.flat(
@@ -1721,6 +1730,7 @@ export function createPoseController(
         const { document, choice } = await creasesFor(begun, linked);
         if (choice.status !== 'found') return null;
         const face = await faceFor(begun, linked, choice.creases);
+        if (leftUnseen(begun)) return null;
         try {
           await begun.pattern.whileAlive(
             patterns.session.flat(
@@ -1756,6 +1766,7 @@ export function createPoseController(
         const { document, choice } = await creasesFor(begun, linked);
         if (choice.status !== 'found') return null;
         const face = await faceFor(begun, linked, choice.creases);
+        if (leftUnseen(begun)) return null;
         const held = await begun.pattern.whileAlive(
           patterns.session.spatial(document, choice.creases.foldLineIds, face)
         );

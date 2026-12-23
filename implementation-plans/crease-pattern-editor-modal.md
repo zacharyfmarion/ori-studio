@@ -728,8 +728,8 @@ interface CpEditorRequest {
     /** A condition of the opener's own, once there is a pattern: why it is disabled, or null. */
     condition?(sheets: CpSheetIndex): string | null;
   };
-  /** Runs with the modal still open, so a refusal loses nothing. */
-  commit(draft: CpEditorDraft, signal: AbortSignal): Promise<CpEditorCommit>;
+  /** Runs with the modal still open, so a refusal loses nothing. `instead`: the way it then named. */
+  commit(draft: CpEditorDraft, signal: AbortSignal, instead: boolean): Promise<CpEditorCommit>;
   returnFocus(): HTMLElement | null;
 }
 
@@ -746,9 +746,9 @@ type CpEditorCommit =
   | {
       readonly status: 'refused' | 'failed';
       readonly title: string;
-      readonly detail: string;
-      /** Another way to land it: "Add as crease pattern". */
-      readonly instead?: { readonly label: string; run(): Promise<CpEditorCommit> };
+      readonly detail?: string;
+      /** The name of another way to land it: "Add as crease pattern". */
+      readonly instead?: string;
     };
 ```
 
@@ -947,10 +947,10 @@ document for a change (`stepSolutionCursor.ts:156-160`,
     so a private handle in it would be freed, by number, in Edit.
   - `CaptureSessionDeps` is already injected, so this is a change to its
     dependencies, not a rewrite.
-- **Desktop allows 4 task sessions** (`cp_engine.rs:100`), shared with import
-  and the title block. Pose closes when the modal opens. Even so, the modal,
-  its commit's fold, a Refresh all still running and a title-block upload make
-  four, and the next is refused, so the limit goes to 8.
+- **Desktop allowed 4 task sessions,** shared with import and the title block.
+  The limit is 8 now (`cp_engine.rs:42`), so a step stays open in Pose or
+  Annotate behind the modal: Pose's session, the modal, its commit's fold, a
+  Refresh all still running and a title-block upload make five.
 - **Edit's events stop reaching owned work.** Today, Edit replacing its
   document, Edit's undo, and Edit's engine loss all end Diagram work
   (`useDiagramLinkedPose.ts:266-275`, `captureQueue.ts:128-130`). Owned work
@@ -984,13 +984,15 @@ document for a change (`stepSolutionCursor.ts:156-160`,
 - **When the picture cannot be made:**
   - **The pattern does not fold the way the step shows it.** The modal stays
     open with the reason beside its button, in the existing words ("This
-    pattern doesn't fold" and the reason). It offers "Add as crease pattern".
+    pattern doesn't fold" and the reason). It offers "Add as crease pattern",
+    or "Apply as crease pattern" where the button says Apply. That is one more
+    press of the same commit, so it has its spinner, its Stop and its focus.
   - **Simulated beyond 0% needs Pose,** and so does a saved Defox view. Only
     Edit Pattern… meets this, because a new step is captured at 0%. The step
     keeps its old picture, reads "Out of date" and asks for Pose Again, as
     linked steps do today.
   - **A timeout or a lost engine.** The modal stays open with the error, and
-    the draft is intact.
+    the draft is intact. A fold that failed so offers the crease pattern too.
 - **The commit's states** (D3), all in the footer, so neither Cancel nor the
   commit button moves:
   - **Capturing:** the button shows progress and keeps focus
@@ -999,10 +1001,13 @@ document for a change (`stepSolutionCursor.ts:156-160`,
     does not move. The canvas is read-only meanwhile, and Cancel or Escape
     stops the capture instead of closing.
   - **Refused:** the reason goes in a foot note left of the buttons, as
-    `role="alert"`, as the Layer order dialog's refusal does, with "Add as
-    crease pattern" under its sentence, where `Notice` puts its actions. On
-    touch the note takes a line of its own above the buttons, as the Layer
-    order dialog's does. Focus stays on the commit button.
+    `role="alert"`, as the Layer order dialog's refusal does: what happened,
+    and under it why, together as high as a button, then "Add as crease
+    pattern". Under the words, where `Notice` puts its actions, it would make
+    the foot higher and move the buttons. On touch the note takes a line of its
+    own above the buttons, as the Layer order dialog's does, with the action
+    under its words. Focus stays on the commit button, and goes there from the
+    action.
   - **Failed:** the error goes in the same place.
 - **Unsaved work.** While the modal holds changes, `hasUnsavedWork`
   (`lib/unsavedWork.ts`) must say so. Otherwise closing the tab or the app
@@ -2258,12 +2263,13 @@ step's pattern.
   `DiagramStepPicture.tsx`, `DiagramPageStepInspector.tsx` and
   `components/panels/DiagramPanel.tsx`.
 - **Traps:**
-  - A step open in Pose is left first, and its last turn can land after the
-    modal has opened. So the way the step is shown is read at the commit, not
-    at the opening.
+  - A step stays open in Pose behind the modal, and its last turn can land
+    after the modal has opened. So the way the step is shown is read at the
+    commit, not at the opening.
   - A face the user picked to hold still stays held only while its spot is on
-    the new paper. The commit has to check: with a spot off the paper the
-    kernel holds face 1 (`cpFoldRuntime.ts:139-146`), not the middle.
+    the new paper. The commit has to check. With a spot off the paper the
+    kernel folds about the middle, but the step would go on saying that it
+    holds a face of its own.
   - Focus afterwards goes to the row in the pane, or to the card, by which one
     opened the modal. `document.activeElement` can be another card.
 - **Tests:** `diagramActions.test.ts` and `diagramContextMenu.test.ts` for the
@@ -2775,6 +2781,10 @@ measurements for the build.
 
 ## Checklist
 
+A tick says a step is built and reviewed, not that it is on `main`. Steps 1.1 to
+1.3, 2.1 and 3.1 to 3.9 are Edit's side and go to `main` first, in a pull request
+of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
+
 - [x] Feasibility research: runtime, tools, CAMV, Diagram, Fold, modals, visual kit
 - [x] Storage decision: the step owns its pattern (Zach, 2026-12-21)
 - [x] Storage research for a step-owned pattern, cross-checked (section 6)
@@ -2812,8 +2822,8 @@ measurements for the build.
 - [x] 3.2 Dead code, then pure code
 - [x] 3.3 The armed tool
 - [x] 3.4 Input on the canvas
-- [ ] 3.5 Escape, keys and the camera
-- [ ] 3.6 The shared surface and its bar
+- [x] 3.5 Escape, keys and the camera
+- [x] 3.6 The shared surface and its bar
 - [x] 3.7 Keys and menus in a dialog
 - [x] 3.8 The rail's column, the pills and the View sheet
 - [x] 3.9 The menus and the tool list
@@ -2821,14 +2831,14 @@ measurements for the build.
 - [x] 4.2 The rest of the pattern source, and its guard
 - [x] 4.3 An engine of the step's own
 - [x] 4.4 Folded, Simulated and Refresh on owned steps
-- [ ] 4.5 Pose on owned steps
-- [ ] 4.6 Shown like the step before
+- [x] 4.5 Pose on owned steps
+- [x] 4.6 Shown like the step before
 - [ ] 5.1 The canvas, the rail and the bar in the modal
 - [ ] 5.2 Every key answered
 - [ ] 5.3 Edit left alone
 - [ ] 6.1 The phone layout
 - [ ] 6.2 Edit Pattern…
-- [ ] 6.3 Empty steps and the empty diagram
+- [x] 6.3 Empty steps and the empty diagram
 - [x] 6.4 The previous pattern
 - [ ] 6.5 Layer order and Copy view on owned steps
 - [ ] 7.1 Importing several patterns
