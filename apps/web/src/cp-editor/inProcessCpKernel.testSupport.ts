@@ -88,6 +88,9 @@ export function inProcessClient(wasm: CpWasm) {
     documentGeometry: (handle: number) => answerLater(() => wasm.document_geometry(handle)),
     summary: (handle: number) => answerLater(() => wasm.document_summary(handle)),
     sheetIndex: (handle: number) => answerLater(() => wasm.sheet_index(handle)),
+    exportCp: (handle: number) => answerLater(() => wasm.export_cp(handle)),
+    exportFoldLines: (handle: number, lineIds: readonly number[]) =>
+      answerLater(() => wasm.export_fold_lines(handle, [...lineIds])),
     executeCommand: (
       handle: number,
       operationId: OristudioCpOperationId,

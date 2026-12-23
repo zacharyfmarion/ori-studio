@@ -237,6 +237,20 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     vi.unstubAllGlobals();
   });
 
+  it('leaves nothing held for the canvas after it', async () => {
+    show(<CpEditorMount />);
+    const opened = open(from(DIAGONAL));
+    await until(() => expect(engines).toHaveLength(1));
+    act(() => setShiftLatched(true));
+    claimWheelBurst(document.head);
+    await press('Cancel');
+    expect(opened.outcome).toBe('cancelled');
+    expect(claimWheelBurst(document.body).owner).toBe(document.body);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    expect(isShiftLatched()).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it('answers unavailable where nothing shows it', async () => {
     const opened = open(from(DIAGONAL));
     await until(() => expect(opened.outcome).toBe('unavailable'));
