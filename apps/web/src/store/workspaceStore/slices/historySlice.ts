@@ -1,4 +1,3 @@
-import { compoundImportTravel } from '../diagramBatchImport';
 import {
   patchBoxPleatDesign,
   patchTreemakerDesign,
@@ -20,9 +19,16 @@ import {
   statusFromSnapshot,
 } from '../engineRuntime';
 import { staleFoldArtifactResourceState } from '../foldArtifactResource';
-import { oristudioCpError, setOristudioCpSelectedLines } from '../oristudioCpRuntime';
-import { cpHistoryDocumentOf, restoreCpHistoryDocument } from '../cpHistory';
-import { documentStateAfterSelection } from '../cpSelectedLines';
+import {
+  putBackCpUndoEntry,
+  redoneCpStacks,
+  undoneCpStacks,
+  type CpPattern,
+  type CpUndoEntry,
+} from '../../../cp-editor/cpUndo';
+import { oristudioCpError } from '../oristudioCpRuntime';
+import { cpHistoryEntry } from '../cpHistory';
+import { editCpDocument, editCpPattern } from '../editCpDocument';
 import {
   exportOristudioBpProjectAsSessionBps,
   oristudioBpError,
@@ -38,74 +44,23 @@ import {
 import type {
   HistoryEntry,
   HistorySlice,
-  OristudioCpHistoryDocument,
   OristudioCpHistoryEntry,
   WorkspaceSliceCreator,
+  WorkspaceState,
 } from '../types';
-import type {
-  OristudioCpCommandResult,
-  OristudioCpDocumentState,
-  OristudioCpSelectedLines,
-} from '../../../engine/oristudioCpTypes';
-import type { OristudioCpSelection } from '../../../lib/creasePatternViewport';
 import { bpDocumentSymmetry } from '../../../lib/bpTreeSymmetry';
 import type { BpHistorySnapshot } from '../types';
-import type { OristudioCpFoldedFigureEntry } from '../../../engine/oristudioCpTypes';
-import type { CanvasAnnotation } from '../../../cp-workspace/annotations/annotation';
-import type { InlineSimulation } from '../../../cp-workspace/inlineSimulation/inlineSimulation';
-import type { HeldSpotEntry } from '../../../cp-workspace/held/heldSpots';
 import { markGeneratedCpLineageStale } from '../../../lib/oristudioCpLineage';
 import {
   releaseFoldedFigureHandles,
   retainFoldedFigureHandles,
 } from '../../../cp-workspace/folded/foldedFigureHandles';
-import {
-  foldedFiguresAtRest,
-  foldedSelectionAtRest,
-} from '../../../cp-workspace/folded/foldedFiguresAtRest';
 
 const MAX_HISTORY = 100;
 
 function historyEntry(text: string, label = 'Edit'): HistoryEntry {
   return {
     text,
-    label,
-    timestamp: new Date().toISOString(),
-  };
-}
-
-/**
- * What an entry records of the crease pattern: nothing for an overlay step,
- * the selected lines for a selection step, which leave the document alone, and
- * the document to put back (its compact geometry) for any other.
- */
-type CpHistoryContent =
-  | { kind: 'overlay' }
-  | { kind: 'selection'; replacedLines: OristudioCpSelectedLines }
-  | { kind: 'document'; document: OristudioCpHistoryDocument };
-
-function cpHistoryEntry(
-  content: CpHistoryContent,
-  selection: OristudioCpSelection,
-  annotations: CanvasAnnotation[],
-  foldedFigures: OristudioCpFoldedFigureEntry[],
-  activeFoldedFigureId: string | null,
-  inlineSimulations: InlineSimulation[],
-  heldSpots: readonly HeldSpotEntry[],
-  label = 'Edit'
-): OristudioCpHistoryEntry {
-  return {
-    ...(content.kind === 'document' ? { document: content.document } : {}),
-    ...(content.kind === 'selection' ? { selectedLines: content.replacedLines } : {}),
-    selection,
-    annotations,
-    // As they were before any press still running: never a figure that waits on
-    // a fold an undo or a redo will have taken from it (`foldedFiguresAtRest.ts`).
-    foldedFigures: foldedFiguresAtRest(foldedFigures),
-    activeFoldedFigureId: foldedSelectionAtRest(activeFoldedFigureId, foldedFigures),
-    inlineSimulations,
-    heldSpots,
-    overlayOnly: content.kind === 'overlay',
     label,
     timestamp: new Date().toISOString(),
   };
@@ -175,8 +130,8 @@ function restoredAnnotationSelection(
 }
 
 /**
- * The entry an undo or redo pushes onto the other stack, holding what was live,
- * when `restoring` is the entry it takes off.
+ * The entry an undo or redo pushes onto the other stack: `opposite`, with what
+ * was on the canvas `before` the step, when `restoring` is the entry it takes off.
  *
  * A figure's handle is held once by the live list and once by each entry that
  * refers to it (`foldedFigureHandles.ts`). A step swaps the two: the restored
@@ -190,75 +145,34 @@ function restoredAnnotationSelection(
  */
 function swappedCpHistoryEntry(
   restoring: OristudioCpHistoryEntry,
-  ...args: Parameters<typeof cpHistoryEntry>
+  opposite: CpUndoEntry,
+  before: WorkspaceState
 ): OristudioCpHistoryEntry {
-  const entry = cpHistoryEntry(...args);
+  const entry = cpHistoryEntry(opposite, before);
   if (!restoring.foldedFigures) retainFoldedFigureHandles(entry.foldedFigures);
   return entry;
 }
 
-/**
- * Put back the crease pattern a history entry recorded. Answers the document
- * state to install and, for a selection entry, the selected lines it replaced,
- * which the entry for the opposite direction records in turn.
- *
- * A selection entry (`selectedLines`) changed nothing but which lines are
- * selected, so only those go back into the kernel, and the store keeps its
- * snapshot and geometry (`mirrorSelectedLines`). Any other entry restores its
- * whole document, from the compact geometry it holds.
- */
-async function restoreEntryDocument(
-  entry: OristudioCpHistoryEntry,
-  current: OristudioCpDocumentState,
-  live: () => OristudioCpDocumentState | null
-): Promise<{
-  restored: OristudioCpDocumentState;
-  replacedLines: OristudioCpSelectedLines | undefined;
-}> {
-  if (!entry.selectedLines) {
-    if (!entry.document) throw new Error(`The undo step "${entry.label}" holds no crease pattern`);
-    return {
-      restored: await restoreCpHistoryDocument(entry.document, current.source, null),
-      replacedLines: undefined,
-    };
-  }
-  const replacedLines = await setOristudioCpSelectedLines(entry.selectedLines);
-  return {
-    restored: await documentStateAfterSelection(
-      current,
-      live(),
-      replacedLines,
-      entry.selectedLines,
-      null
-    ),
-    replacedLines,
+/** {@link swappedCpHistoryEntry} for an overlay step, which leaves the crease pattern alone. */
+function swappedOverlayEntry(
+  restoring: OristudioCpHistoryEntry,
+  before: WorkspaceState
+): OristudioCpHistoryEntry {
+  const opposite = {
+    selection: before.oristudioCpSelection,
+    label: restoring.label,
+    timestamp: new Date().toISOString(),
   };
+  return { ...swappedCpHistoryEntry(restoring, opposite, before), overlayOnly: true };
 }
 
-/**
- * What the entry for the opposite direction records of `current`, once a
- * document step has put back `replacedLines` (a selection) or a whole document.
- */
-function oppositeContent(
-  current: OristudioCpDocumentState,
-  replacedLines: OristudioCpSelectedLines | undefined
-): CpHistoryContent {
-  return replacedLines
-    ? { kind: 'selection', replacedLines }
-    : { kind: 'document', document: cpHistoryDocumentOf(current) };
-}
-
-function setRestoredCreasePatternState(
-  restored: OristudioCpDocumentState,
-  selection: OristudioCpSelection,
-  camvResult: OristudioCpCommandResult | null
-) {
+/** The crease pattern an undo or redo put back. The last check's result stays until the next lands. */
+function restoredCreasePatternState({ document, selection }: CpPattern) {
   return {
-    oristudioCpDocument: restored,
-    oristudioCpOperationDescriptors: restored.operationDescriptors,
+    oristudioCpDocument: document,
+    oristudioCpOperationDescriptors: document.operationDescriptors,
     oristudioCpSelection: selection,
     oristudioCpActiveDiagnosticId: null,
-    oristudioCpCamvResult: camvResult,
     oristudioCpError: null,
     error: null,
     dirty: true,
@@ -413,20 +327,19 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
     },
 
     undo: async () => {
-      if (get().diagramImportBusy) return;
       const undoCreasePattern = async () => {
-        if (get().oristudioCpHistoryPast.at(-1)?.compoundId)
-          return (await compoundImportTravel('undo')) ?? false;
-        const past = get().oristudioCpHistoryPast;
+        const before = get();
+        const past = before.oristudioCpHistoryPast;
         const previous = past.at(-1);
-        const current = get().oristudioCpDocument;
-        if (!previous || !current || get().oristudioCpHistoryBusy) return false;
-        const currentSelection = get().oristudioCpSelection;
-        const currentAnnotations = get().oristudioCpAnnotations;
-        const currentFoldedFigures = get().oristudioCpFoldedFigures;
-        const currentActiveFoldedId = get().oristudioCpActiveFoldedFigureId;
-        const currentInlineSimulations = get().oristudioCpInlineSimulations;
-        const currentHeldSpots = get().oristudioCpHeldSpots;
+        if (!previous || !before.oristudioCpDocument || before.oristudioCpHistoryBusy) return false;
+        /** The stacks once `previous` is undone. An edit that lands meanwhile was undone with it. */
+        const undone = (opposite: OristudioCpHistoryEntry) => {
+          const stacks = undoneCpStacks({ past, future: get().oristudioCpHistoryFuture }, opposite);
+          return {
+            oristudioCpHistoryPast: stacks.past,
+            oristudioCpHistoryFuture: stacks.future,
+          };
+        };
         set({
           oristudioCpHistoryBusy: true,
           error: null,
@@ -446,21 +359,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
               ...restoredFoldedFigureState(previous),
               ...restoredInlineSimulationState(previous),
               ...restoredHeldSpotState(previous),
-              oristudioCpHistoryPast: past.slice(0, -1),
-              oristudioCpHistoryFuture: [
-                swappedCpHistoryEntry(
-                  previous,
-                  { kind: 'overlay' },
-                  currentSelection,
-                  currentAnnotations,
-                  currentFoldedFigures,
-                  currentActiveFoldedId,
-                  currentInlineSimulations,
-                  currentHeldSpots,
-                  previous.label
-                ),
-                ...get().oristudioCpHistoryFuture,
-              ].slice(0, MAX_HISTORY),
+              ...undone(swappedOverlayEntry(previous, before)),
               dirty: true,
               projectMessage: `Undid ${previous.label}`,
             });
@@ -477,20 +376,13 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
             void get().restoreOristudioCpInlineSimulationSources();
             return true;
           }
-          const { restored, replacedLines } = await restoreEntryDocument(
-            previous,
-            current,
-            () => get().oristudioCpDocument
-          );
+          const step = await putBackCpUndoEntry(editCpDocument, editCpPattern(get), previous);
+          const changesCreases = step.changed === 'creases';
           // Apply immediately; the always-on CAMV overlay recomputes off the critical
           // path (keeps the previous result until the deferred refresh lands).
           set({
             oristudioCpHistoryBusy: false,
-            ...setRestoredCreasePatternState(
-              restored,
-              previous.selection,
-              get().oristudioCpCamvResult
-            ),
+            ...restoredCreasePatternState(step),
             oristudioCpAnnotations: previous.annotations,
             oristudioCpSelectedAnnotationId: restoredAnnotationSelection(
               previous,
@@ -499,25 +391,11 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
             ...restoredFoldedFigureState(previous),
             ...restoredInlineSimulationState(previous),
             ...restoredHeldSpotState(previous),
-            oristudioCpHistoryPast: past.slice(0, -1),
-            oristudioCpHistoryFuture: [
-              swappedCpHistoryEntry(
-                previous,
-                oppositeContent(current, replacedLines),
-                currentSelection,
-                currentAnnotations,
-                currentFoldedFigures,
-                currentActiveFoldedId,
-                currentInlineSimulations,
-                currentHeldSpots,
-                previous.label
-              ),
-              ...get().oristudioCpHistoryFuture,
-            ].slice(0, MAX_HISTORY),
-            ...(replacedLines ? {} : staleFoldArtifactResourceState(get().foldArtifactRevision)),
+            ...undone(swappedCpHistoryEntry(previous, step.opposite, before)),
+            ...(changesCreases ? staleFoldArtifactResourceState(get().foldArtifactRevision) : {}),
             projectMessage: `Undid ${previous.label}`,
           });
-          if (!replacedLines) get().scheduleOristudioCamvRefresh();
+          if (changesCreases) get().scheduleOristudioCamvRefresh();
           // Windows restored by a document-level undo need their folds too; see
           // the overlay branch above for why this is not awaited.
           void get().restoreOristudioCpInlineSimulationSources();
@@ -623,20 +501,19 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
     },
 
     redo: async () => {
-      if (get().diagramImportBusy) return;
       const redoCreasePattern = async () => {
-        if (get().oristudioCpHistoryFuture[0]?.compoundId)
-          return (await compoundImportTravel('redo')) ?? false;
-        const future = get().oristudioCpHistoryFuture;
+        const before = get();
+        const future = before.oristudioCpHistoryFuture;
         const next = future[0];
-        const current = get().oristudioCpDocument;
-        if (!next || !current || get().oristudioCpHistoryBusy) return false;
-        const currentSelection = get().oristudioCpSelection;
-        const currentAnnotations = get().oristudioCpAnnotations;
-        const currentFoldedFigures = get().oristudioCpFoldedFigures;
-        const currentActiveFoldedId = get().oristudioCpActiveFoldedFigureId;
-        const currentInlineSimulations = get().oristudioCpInlineSimulations;
-        const currentHeldSpots = get().oristudioCpHeldSpots;
+        if (!next || !before.oristudioCpDocument || before.oristudioCpHistoryBusy) return false;
+        /** The stacks once `next` is redone. */
+        const redone = (opposite: OristudioCpHistoryEntry) => {
+          const stacks = redoneCpStacks({ past: get().oristudioCpHistoryPast, future }, opposite);
+          return {
+            oristudioCpHistoryPast: stacks.past,
+            oristudioCpHistoryFuture: stacks.future,
+          };
+        };
         set({
           oristudioCpHistoryBusy: true,
           error: null,
@@ -654,21 +531,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
               ...restoredFoldedFigureState(next),
               ...restoredInlineSimulationState(next),
               ...restoredHeldSpotState(next),
-              oristudioCpHistoryPast: [
-                ...get().oristudioCpHistoryPast,
-                swappedCpHistoryEntry(
-                  next,
-                  { kind: 'overlay' },
-                  currentSelection,
-                  currentAnnotations,
-                  currentFoldedFigures,
-                  currentActiveFoldedId,
-                  currentInlineSimulations,
-                  currentHeldSpots,
-                  next.label
-                ),
-              ].slice(-MAX_HISTORY),
-              oristudioCpHistoryFuture: future.slice(1),
+              ...redone(swappedOverlayEntry(next, before)),
               dirty: true,
               projectMessage: `Redid ${next.label}`,
             });
@@ -681,14 +544,11 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
             void get().restoreOristudioCpInlineSimulationSources();
             return true;
           }
-          const { restored, replacedLines } = await restoreEntryDocument(
-            next,
-            current,
-            () => get().oristudioCpDocument
-          );
+          const step = await putBackCpUndoEntry(editCpDocument, editCpPattern(get), next);
+          const changesCreases = step.changed === 'creases';
           set({
             oristudioCpHistoryBusy: false,
-            ...setRestoredCreasePatternState(restored, next.selection, get().oristudioCpCamvResult),
+            ...restoredCreasePatternState(step),
             oristudioCpAnnotations: next.annotations,
             oristudioCpSelectedAnnotationId: restoredAnnotationSelection(
               next,
@@ -697,25 +557,11 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
             ...restoredFoldedFigureState(next),
             ...restoredInlineSimulationState(next),
             ...restoredHeldSpotState(next),
-            oristudioCpHistoryPast: [
-              ...get().oristudioCpHistoryPast,
-              swappedCpHistoryEntry(
-                next,
-                oppositeContent(current, replacedLines),
-                currentSelection,
-                currentAnnotations,
-                currentFoldedFigures,
-                currentActiveFoldedId,
-                currentInlineSimulations,
-                currentHeldSpots,
-                next.label
-              ),
-            ].slice(-MAX_HISTORY),
-            oristudioCpHistoryFuture: future.slice(1),
-            ...(replacedLines ? {} : staleFoldArtifactResourceState(get().foldArtifactRevision)),
+            ...redone(swappedCpHistoryEntry(next, step.opposite, before)),
+            ...(changesCreases ? staleFoldArtifactResourceState(get().foldArtifactRevision) : {}),
             projectMessage: `Redid ${next.label}`,
           });
-          if (!replacedLines) get().scheduleOristudioCamvRefresh();
+          if (changesCreases) get().scheduleOristudioCamvRefresh();
           // Windows restored by a document-level undo need their folds too; see
           // the overlay branch above for why this is not awaited.
           void get().restoreOristudioCpInlineSimulationSources();

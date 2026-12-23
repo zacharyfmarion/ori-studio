@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runModalHistory } from '../../keyboard/dialogShortcuts';
+import { handleDialogShortcutKeyDown, runModalHistory } from '../../keyboard/dialogShortcuts';
+import { modalShortcuts } from '../../test/modalShortcuts';
 import { byRole, queryByRole } from '../../test/roleQueries';
 import { MODAL_FULL_SCREEN_QUERY, ModalFrame, type ModalFrameProps } from './ModalFrame';
+import { useFloatingLayer } from './modalLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 function render(props: Partial<ModalFrameProps> = {}) {
@@ -67,6 +71,22 @@ describe('a modal frame', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('asks a function where focus goes once, as it closes, however often it renders', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    const asked = vi.fn(() => opener);
+    // Written inline, so every render hands over a new function.
+    render({ returnFocus: () => asked() });
+    byRole(dialog(), 'button', 'Inside').focus();
+    render({ returnFocus: () => asked() });
+    render({ returnFocus: () => asked() });
+    expect(document.activeElement).toBe(byRole(dialog(), 'button', 'Inside'));
+    expect(asked).not.toHaveBeenCalled();
+    act(() => root.render(null));
+    expect(asked).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('closes on Escape, the close button and a press on the backdrop, not a press inside', () => {
     const { onClose } = render();
     act(() => {
@@ -103,6 +123,21 @@ describe('a modal frame', () => {
     render({ size: 'workspace', layout: 'fill' });
     expect(surface().dataset.size).toBe('workspace');
     expect(byRole(dialog(), 'button', 'Inside').parentElement?.dataset.layout).toBe('fill');
+    render({ size: 'viewport' });
+    expect(surface().dataset.size).toBe('viewport');
+  });
+
+  it('keeps a layer after its surface for what floats over it, which the page is outside one', () => {
+    function Floating() {
+      const layer = useFloatingLayer();
+      return layer && createPortal(<button type="button">Floating</button>, layer);
+    }
+    render({ children: <Floating /> });
+    const layer = surface().nextElementSibling;
+    expect(byRole(document, 'button', 'Floating').parentElement).toBe(layer);
+    expect(dialog().contains(layer)).toBe(true);
+    act(() => root.render(<Floating />));
+    expect(byRole(document, 'button', 'Floating').parentElement).toBe(document.body);
   });
 
   it('shows the detail and the tools in the bar, before the close button', () => {
@@ -163,12 +198,40 @@ describe('a modal frame', () => {
     expect(history.undo).toHaveBeenCalledOnce();
   });
 
+  it('gives Edit’s keys to its shortcuts while it is open, however often it renders', () => {
+    const shortcuts = modalShortcuts({ cpAction: vi.fn(), subscribe: vi.fn(() => () => {}) });
+    const send = (target: Element, key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'target', { value: target });
+      return handleDialogShortcutKeyDown(event, { menu: vi.fn() });
+    };
+    const actions = <button type="button">Add step</button>;
+    render({ shortcuts, actions });
+    render({ shortcuts, actions });
+    expect(shortcuts.subscribe).toHaveBeenCalledOnce();
+    expect(send(byRole(dialog(), 'button', 'Inside'), ' ')).toBe(true);
+    expect(shortcuts.cpAction).toHaveBeenCalledOnce();
+    // Its bar's and its foot's own buttons keep Space.
+    expect(send(byRole(dialog(), 'button', 'Close Layer order'), ' ')).toBe(false);
+    expect(send(byRole(dialog(), 'button', 'Add step'), ' ')).toBe(false);
+    expect(shortcuts.cpAction).toHaveBeenCalledOnce();
+
+    render({ actions });
+    expect(send(byRole(dialog(), 'button', 'Inside'), ' ')).toBe(false);
+  });
+
   it('is the whole screen at the width its stylesheet says', () => {
     const css = readFileSync(
       resolve(process.cwd(), 'src/components/ui/ModalFrame.module.css'),
       'utf8'
     );
     expect(css).toContain(`@media ${MODAL_FULL_SCREEN_QUERY} {`);
+  });
+
+  it('tells its gutter how big it is: an editor has none on a phone', () => {
+    render({ size: 'viewport' });
+    expect(dialog().dataset.size).toBe('viewport');
+    expect(surface().dataset.size).toBe('viewport');
   });
 
   it('has a foot only with a note or verbs, the verbs after the note', () => {
@@ -185,6 +248,24 @@ describe('a modal frame', () => {
     });
     expect(surface().textContent?.endsWith('Keeps the order on screen.CancelApply')).toBe(true);
     expect(queryByRole(dialog(), 'button', 'Apply')).not.toBeNull();
+  });
+
+  it('keeps the app’s messages above the foot of an editor, which has their corner', () => {
+    const lift = () => document.documentElement.style.getPropertyValue('--toast-lift');
+    let foot = 45;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: window.innerHeight - foot }) as DOMRect
+    );
+    const actions = <button type="button">Apply</button>;
+    render({ size: 'workspace', actions });
+    expect(lift()).toBe('');
+    render({ size: 'viewport', actions });
+    expect(lift()).toBe('45px');
+    foot = 88;
+    act(() => window.dispatchEvent(new Event('resize')));
+    expect(lift()).toBe('88px');
+    act(() => root.render(null));
+    expect(lift()).toBe('');
   });
 
   it('hands a drag anywhere on it, backdrop included, to the dialog', () => {

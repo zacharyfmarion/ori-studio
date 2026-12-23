@@ -390,7 +390,7 @@
     "increase": "Увеличить {{label}}"
   },
   "startFigure": {
-    "credit": "Дизайн: <0>{{designer}}</0>",
+    "designedBy": "Дизайн: <0>{{designer}}</0>",
     "diagram": "Получить схему на {{site}}"
   },
   "toolbar": {

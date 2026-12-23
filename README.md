@@ -95,13 +95,14 @@ diagrams.
 ### Make diagrams
 
 The **Diagram** workspace turns a model into printed folding instructions. Each
-step's picture comes from the project — a sheet of the crease pattern, shown as
-its crease pattern, folded (flat with its layers spread apart, or in 3D) or
-simulated; a Fold step; a References card — or from a picture of your own, and
-steps can be imported in batches from crease patterns, pictures or DEFOX
-projects. Annotate each step with fold arrows, fold lines, callouts and
-close-ups, lay the steps out on A4, A5, B5 or Letter pages with a title block,
-and export a PDF or a ZIP of the step pictures. An empty diagram offers an example crane to start from.
+step's picture comes from the project — a sheet of the crease pattern, or a
+pattern you draw for that step alone, shown as its crease pattern, folded (flat
+with its layers spread apart, or in 3D) or simulated; a Fold step; a References
+card — or from a picture of your own, and steps can be imported in batches from
+crease patterns, pictures or DEFOX projects. Annotate each step with fold
+arrows, fold lines, callouts and close-ups, lay the steps out on A4, A5, B5 or
+Letter pages with a title block, and export a PDF or a ZIP of the step pictures.
+An empty diagram offers an example crane to start from.
 
 <p>
 <picture>

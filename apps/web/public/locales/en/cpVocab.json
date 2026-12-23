@@ -554,7 +554,7 @@
     },
     "cp_action_circle_draw_concentric_two_circle_select": {
       "label": "Concentric from two circles",
-      "tooltip": "Create the two Oriedita concentric offset circles from selected circles",
+      "tooltip": "Create the two concentric offset circles from selected circles",
       "disabledReason": "Ready"
     },
     "cp_action_parallel_draw_width": {

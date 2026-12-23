@@ -3,7 +3,7 @@ import i18n from '../../i18n';
 import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
 import { reportError } from '../../monitoring';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { stepById } from '../document/diagramDocument';
+import { ownsPattern, stepById } from '../document/diagramDocument';
 
 interface Edit {
   key: string | symbol;
@@ -45,7 +45,10 @@ export function queueStepPoseEdit(
         !step.unknown
       );
     };
-    const unregister = registerCanvasSessionEnder(() => {
+    const unregister = registerCanvasSessionEnder((reason) => {
+      // Another crease pattern in Edit is nothing to a step that owns its pattern.
+      const { diagram } = useWorkspaceStore.getState();
+      if (reason !== 'history' && ownsPattern(diagram && stepById(diagram, stepId)?.source)) return;
       cancelled = true;
       for (const edit of latest.values()) edit.finish();
       pending.clear();

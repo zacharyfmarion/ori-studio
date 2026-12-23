@@ -1,4 +1,4 @@
-import { attachWorkerDiagnostics } from '../lib/workerDiagnostics';
+import { attachWorkerDiagnostics, type WorkerFailure } from '../lib/workerDiagnostics';
 import * as Comlink from 'comlink';
 import { invoke } from '@tauri-apps/api/core';
 import { createOristudioCpNativeClient } from '../engine/oristudioCpNativeClient';
@@ -20,11 +20,25 @@ export interface CpTaskSession {
   client: CpClient;
   /** Every fold in this session uses this id; a cancelled session is disposed, never reused. */
   runId: number;
-  run<T>(work: () => Promise<T>, signal: AbortSignal, timeoutMs?: number): Promise<T>;
+  /**
+   * Work that closes the session when `signal` aborts or `timeoutMs` passes: 30 s
+   * when left out, and null for no limit, for a fold the user can stop.
+   */
+  run<T>(work: () => Promise<T>, signal: AbortSignal, timeoutMs?: number | null): Promise<T>;
+  /** False once it was closed, stopped or timed out, or its worker died: the next work needs a new one. */
+  isOpen(): boolean;
   close(): Promise<void>;
 }
 
-export async function createCpTaskSession(signal?: AbortSignal): Promise<CpTaskSession> {
+/**
+ * `onWorkerFailure` hears the session's own worker die, and answers `'handled'`
+ * when it tells the user itself (`attachWorkerDiagnostics`). The desktop app has
+ * no worker.
+ */
+export async function createCpTaskSession(
+  signal?: AbortSignal,
+  onWorkerFailure?: (failure: WorkerFailure) => void | 'handled'
+): Promise<CpTaskSession> {
   if (signal?.aborted) throw new DOMException('Import cancelled', 'AbortError');
   let fail: (error: Error) => void = () => undefined;
   const failure = new Promise<never>((_, reject) => {
@@ -34,6 +48,7 @@ export async function createCpTaskSession(signal?: AbortSignal): Promise<CpTaskS
   let client: CpClient;
   let stop: () => void | Promise<void>;
   let dispose: () => Promise<void>;
+  let workerDied = false;
   const runId = 1;
   if (isDesktopRuntime()) {
     const sessionId = await invoke<number>('cp_create_session');
@@ -44,9 +59,11 @@ export async function createCpTaskSession(signal?: AbortSignal): Promise<CpTaskS
     const worker = new Worker(new URL('../workers/oristudioCpWorker.ts', import.meta.url), {
       type: 'module',
     });
-    const detach = attachWorkerDiagnostics(worker, 'cp-task', (info) =>
-      fail(new Error(info.message))
-    );
+    const detach = attachWorkerDiagnostics(worker, 'cp-task', (info) => {
+      workerDied = true;
+      fail(new Error(info.message));
+      return onWorkerFailure?.(info);
+    });
     client = Comlink.wrap<OristudioCpWorkerApi>(worker);
     const shared =
       typeof SharedArrayBuffer === 'function' && globalThis.crossOriginIsolated
@@ -97,8 +114,13 @@ export async function createCpTaskSession(signal?: AbortSignal): Promise<CpTaskS
   return {
     client,
     runId,
+    isOpen: () => !closed && !workerDied,
     close,
-    async run<T>(work: () => Promise<T>, signal: AbortSignal, timeoutMs = 30_000): Promise<T> {
+    async run<T>(
+      work: () => Promise<T>,
+      signal: AbortSignal,
+      timeoutMs: number | null = 30_000
+    ): Promise<T> {
       if (closed || signal.aborted) throw new DOMException('Import cancelled', 'AbortError');
       let timer: ReturnType<typeof setTimeout> | undefined;
       let abort: () => void = () => undefined;
@@ -108,6 +130,8 @@ export async function createCpTaskSession(signal?: AbortSignal): Promise<CpTaskS
           reject(new DOMException('Import cancelled', 'AbortError'));
         };
         signal.addEventListener('abort', abort, { once: true });
+        // Not `Infinity`: `setTimeout` takes it as 0.
+        if (timeoutMs === null) return;
         timer = setTimeout(() => {
           void close().catch(() => undefined);
           reject(new CpTaskTimeoutError());

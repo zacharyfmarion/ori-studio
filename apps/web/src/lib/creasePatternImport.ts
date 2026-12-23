@@ -9,7 +9,7 @@ import { remapEdgeExtensionArrays } from './foldEdgeArrays';
 import { foldAuxLinesAreFacets } from './simulationAuxLines';
 import type { CreaseLine, FacetShape, TreeProject } from './sampleProject';
 
-import type { ImportedCreasePatternFormat } from './fileFormats';
+import { creasePatternFileFormat, type ImportedCreasePatternFormat } from './fileFormats';
 
 export { importedCreasePatternFormat, type ImportedCreasePatternFormat } from './fileFormats';
 
@@ -103,7 +103,7 @@ const EPSILON = 1e-8;
 const VERTEX_BUCKET = EPSILON * 4;
 
 export function isCreasePatternFilename(filename: string): boolean {
-  return /\.(fold|cp|ori|orh)$/i.test(filename);
+  return creasePatternFileFormat(filename) !== null;
 }
 
 export function parseImportedCreasePattern(

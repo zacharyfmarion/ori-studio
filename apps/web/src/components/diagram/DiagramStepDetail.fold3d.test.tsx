@@ -156,6 +156,7 @@ async function show(step: DiagramStep) {
           onBack={() => {}}
           onStep={() => {}}
           onUpload={() => {}}
+          onDraw={() => {}}
           patternOpen
           onLink={() => {}}
           onFromReferences={() => {}}

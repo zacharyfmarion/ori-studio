@@ -100,7 +100,7 @@ function measureUnitLabel(t: TFunction, unit: CpMeasureUnit): string {
     case 'in':
       return t('tools:cpContext.measureUnitIn', 'Inches');
     case 'model':
-      return t('tools:cpContext.measureUnitModel', 'Model units (Oriedita)');
+      return t('tools:cpContext.measureUnitModel', 'Model units');
   }
 }
 
@@ -170,12 +170,18 @@ export function CpContextToolPanel({
   onApply,
   onClearInput,
   onCancelInput,
+  inside,
+  height,
 }: {
   /**
    * The crease-pattern viewport element the window anchors to. Its right edge is
    * the seam with the View pane, which is the whole placement rule.
    */
   container: HTMLElement | null;
+  /** Keep the window off what is beyond that seam ({@link ToolHintWindow}). */
+  inside?: boolean;
+  /** `capped` leaves the canvas in view above it on a small screen ({@link ToolHintWindow}). */
+  height?: 'default' | 'capped';
   action: OristudioCpActionDefinition | undefined;
   command: OristudioCpCommandDefinition;
   options: OristudioCpToolOptions;
@@ -269,6 +275,8 @@ export function CpContextToolPanel({
       title={title}
       meta={meta}
       ariaLabel={t('tools:cpContext.ariaLabel', 'Crease pattern tool options')}
+      inside={inside}
+      height={height}
       headerAction={
         <CpContextToolReset options={options} setOptions={setOptions} groups={groups} />
       }

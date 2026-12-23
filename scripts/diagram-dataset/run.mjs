@@ -36,6 +36,8 @@ import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } fro
 /** The harness: copied from the working copy into the "before" checkout, so both sides check alike. */
 const HARNESS = [
   'apps/web/src/diagram/dataset',
+  // The app's own too, but a commit older than it lacks it.
+  'apps/web/src/diagram/capture/loadedCpDocument.ts',
   'apps/web/src/paper3d/folded3dWindowParity.testSupport.ts',
   'apps/web/src/layer-spread/captureWorker.testSupport.ts',
 ];

@@ -7,16 +7,13 @@ import {
   trackDiagramPicturePosed,
   trackDiagramPictureRemoved,
   trackDiagramStepAdded,
-  trackDiagramStepOpened,
   trackDiagramStepsReordered,
   trackDiagramTurnAdded,
   type DiagramPictureKind,
   type DiagramTurnAddedVia,
   type DiagramPoseAction as TrackedPoseAction,
-  type DiagramStepOpenedVia,
 } from '../analytics';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import type { DiagramDetailMode } from '../store/workspaceStore/types';
 import { DEFAULT_ROTATION } from './annotate/annotationModel';
 import { buildDiagramTurnActions } from './actions/diagramTurnActions';
 import {
@@ -35,6 +32,7 @@ import {
 import {
   indexForStepNumber,
   isLockedStep,
+  ownsPattern,
   poseBlocker,
   posedRenderOf,
   showAsOf,
@@ -61,6 +59,12 @@ import {
 } from './capture/stepCaptureActions';
 import { linkDescriptorOf } from './capture/diagramLinks';
 import { linkedSourceOf } from './capture/linkStatus';
+import {
+  editPatternDocument,
+  editPatternOpen,
+  useEditPatternDocument,
+  useEditPatternOpen,
+} from './capture/useEditPattern';
 import { fillStepFromFold, hasFoldSteps } from './fold/foldBrowserActions';
 import { importStepsInto } from './import/stepImportActions';
 import {
@@ -78,9 +82,10 @@ import { editableCardMarks } from './references/referencesCardMarks';
 import { linkStatusNow, useDiagramLinkStatuses } from './capture/useLinkStatus';
 import { stepPictureSource } from './pictures/paintDiagramStep';
 import { exportStepPicture } from './pictures/exportStepPicture';
+import { drawPattern, editStepPattern } from './pattern/patternEditorActions';
 import { pickStepPictures } from './upload/addStepPictures';
 import { drawnLinesUntracked, needsPose } from './capture/linkStatus';
-import { simulatedSaveNow } from './capture/openLinkedPose';
+import { openDiagramStep, poseStepAgain } from './openDiagramStep';
 import { lightingChanged } from './pictures/lighting';
 import { lacksPaperFaces, lacksXRayCreases } from './capture/stepPaperFaces';
 import { outOfDate } from './zoom/areaStatus';
@@ -184,17 +189,6 @@ export function useAddDiagramStep(): () => string | null {
   return useCallback(() => addDiagramStep(), []);
 }
 
-/** Open a step in detail, in Pose or Annotate, counting how it was opened. Whether it opened. */
-export function openDiagramStep(
-  stepId: string,
-  via: DiagramStepOpenedVia,
-  mode: DiagramDetailMode = 'pose'
-): boolean {
-  const opened = useWorkspaceStore.getState().openDiagramStep(stepId, mode);
-  if (opened) trackDiagramStepOpened(via, mode);
-  return opened;
-}
-
 const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
   'rotate-left': 'rotate_left',
   'rotate-right': 'rotate_right',
@@ -214,7 +208,7 @@ const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
  */
 export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAction[] {
   const state = useWorkspaceStore.getState();
-  const { diagram, diagramReadOnly, diagramCaptures, oristudioCpDocument } = state;
+  const { diagram, diagramReadOnly, diagramCaptures } = state;
   if (!diagram) return [];
   const turn = turnById(diagram, stepId);
   if (turn)
@@ -245,9 +239,9 @@ export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAct
       lightingChanged: lightingChanged(step, diagram.style),
       facesMissing: lacksPaperFaces(step),
       creasesMissing: lacksXRayCreases(step),
-      drawnLinesUntracked: drawnLinesUntracked(step, oristudioCpDocument?.document ?? null),
+      drawnLinesUntracked: drawnLinesUntracked(step, editPatternDocument(state)),
       capturing: Object.hasOwn(diagramCaptures, stepId),
-      patternOpen: oristudioCpDocument !== null,
+      patternOpen: editPatternOpen(state),
       showAs: showAsOfStep(step),
       poseAgain: needsPose(step),
       cardMarks: cardMarksGate(step, diagram.style),
@@ -297,8 +291,8 @@ function cardMarksGate(
 }
 
 /**
- * How a posed step — a linked pattern, a Fold step — shows it, for Show as;
- * null for any other step, `'none'` for a saved Defox view.
+ * How a posed step — a pattern, linked or its own, a Fold step — shows it, for
+ * Show as; null for any other step; `'none'` for a saved Defox view.
  */
 function showAsOfStep(step: DiagramStep | undefined): DiagramShowAs | 'none' | null {
   const render = step && !isLockedStep(step) ? posedRenderOf(step.source) : null;
@@ -311,7 +305,7 @@ function linkKindOf(step: DiagramStep | undefined): DiagramStepActionState['link
   if (!step || isLockedStep(step)) return null;
   switch (step.source?.kind) {
     case 'cp':
-      return 'cp';
+      return ownsPattern(step.source) ? 'own' : 'cp';
     case 'references-step':
       return 'references';
     case 'fold-step':
@@ -385,15 +379,15 @@ function bindStepActions(
     uploadPicture: () => {
       void pickStepPictures({ replaceStepId: stepId });
     },
+    drawPattern: () => void drawPattern(stepId),
+    editPattern: () => void editStepPattern(stepId),
     linkPattern: () => openDiagramPatternPicker(stepId),
     refreshPicture: () => {
       const current = store().diagram;
       const step = current ? stepById(current, stepId) : null;
-      // Folded part way in the simulator: only Pose captures it again (D19) —
-      // saved now when Pose is open on it, else Pose opened on it, and Done
-      // saves it in the diagram's light.
+      // Folded part way in the simulator: only Pose captures it again (D19), in the diagram's light.
       if (step && needsPose(step)) {
-        if (!simulatedSaveNow(stepId)) openDiagramStep(stepId, 'pose_again');
+        poseStepAgain(stepId);
       } else if (step?.source?.kind === 'fold-step') {
         void refreshDiagramFoldStep(stepId);
       } else {
@@ -483,7 +477,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
   const capturing = useWorkspaceStore((state) =>
     stepId === null ? false : Object.hasOwn(state.diagramCaptures, stepId)
   );
-  const patternOpen = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
+  const patternOpen = useEditPatternOpen();
   const foldSteps = useWorkspaceStore(hasFoldSteps);
   const breakBefore = step?.breakBefore ?? false;
   const relight = useWorkspaceStore((state) =>
@@ -491,7 +485,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
   );
   const facesMissing = step ? lacksPaperFaces(step) : false;
   const creasesMissing = step ? lacksXRayCreases(step) : false;
-  const pattern = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
+  const pattern = useEditPatternDocument();
   const untracked = step ? drawnLinesUntracked(step, pattern) : false;
   const style = useWorkspaceStore((state) => state.diagram?.style);
   const cardMarks = useMemo(

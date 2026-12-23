@@ -28,7 +28,7 @@ import { sayCaptureOutcome } from './stepCaptureActions';
 /** What shows a step lit in Pose, and captures it again in a new light. */
 export type StepLightHost = 'linked-3d' | 'fold-3d' | 'simulated';
 
-/** What can give `step` a light in Pose now; null for a step not shown lit, or a newer build's. */
+/** What can give `step` a light in Pose now; null for a step not shown lit, a newer build's, or one with no Pose. */
 export function stepLightHost(step: DiagramStep | null | undefined): StepLightHost | null {
   if (!step || isLockedStep(step)) return null;
   const source = step.source;

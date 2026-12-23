@@ -5,6 +5,7 @@ import {
   visibleCpDiagnosticEntry,
 } from '../../cp-workspace/diagnostics/visibleEntries';
 import { cpCheckSuppressionRules } from '../../cp-workspace/diagnostics/checkSuppression';
+import { canvasShowsEdit } from '../../cp-workspace/camera/canvasShowsEdit';
 import { cpCamera } from '../../cp-workspace/renderer/cpCameraRegistry';
 import type { WorkspaceState } from './types';
 
@@ -33,6 +34,7 @@ import type { WorkspaceState } from './types';
  * row is not listed, and the canvas jumps to a place with nothing on it.
  */
 export function frameActiveCpDiagnostic(state: WorkspaceState): void {
+  if (!canvasShowsEdit(state)) return;
   const entry = visibleCpDiagnosticEntry(
     visibleCpDiagnosticEntries(
       state.oristudioCpCamvResult,
@@ -64,7 +66,8 @@ export function frameActiveCpDiagnostic(state: WorkspaceState): void {
  * {@link boundsFromPoints}, and `frameUserCameraOnBounds` clamps the zoom of one
  * against the document fit.
  */
-export function frameCpModelPoint(point: Point): void {
+export function frameCpModelPoint(state: WorkspaceState, point: Point): void {
+  if (!canvasShowsEdit(state)) return;
   const bounds = boundsFromPoints([point]);
   if (bounds) cpCamera()?.frameModelBounds(bounds);
 }

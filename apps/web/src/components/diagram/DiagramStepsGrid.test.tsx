@@ -73,6 +73,7 @@ function render(
     dropTarget?: string | null;
     onOpen?: (stepId: string) => void;
     onUpload?: (stepId: string) => void;
+    onDraw?: (stepId: string) => void;
     links?: Partial<DiagramCardLinks>;
     patternOpen?: boolean;
     foldSteps?: boolean;
@@ -113,6 +114,8 @@ function render(
         onClear={() => onSelect(null)}
         onOpen={options.onOpen ?? vi.fn()}
         onUpload={options.onUpload ?? vi.fn()}
+        onDraw={options.onDraw ?? vi.fn()}
+        onEditPattern={vi.fn()}
         links={{
           statuses: new Map(),
           captures: {},
@@ -443,8 +446,8 @@ describe('DiagramStepsGrid', () => {
     render(null);
     expect(listbox().getAttribute('aria-label')).toBe('Steps');
     expect(options().map((option) => option.textContent)).toEqual([
-      'Step 1EmptyNo picture yetUpload…Go to EditImportor a turnTurn overRotateNo instruction',
-      'Step 2EmptyNo picture yetUpload…Go to EditImportor a turnTurn overRotateFold the corner\nto the centre.',
+      'Step 1EmptyNo picture yetUpload…Draw…Go to EditImportor a turnTurn overRotateNo instruction',
+      'Step 2EmptyNo picture yetUpload…Draw…Go to EditImportor a turnTurn overRotateFold the corner\nto the centre.',
       'Step 3NewerMade with a newer Ori StudioNo instruction',
     ]);
   });
@@ -817,6 +820,22 @@ describe('DiagramStepsGrid', () => {
     expect([...options()[2].querySelectorAll('button')].map((button) => button.title)).toEqual([
       'Delete Step',
     ]);
+  });
+
+  it('offers an empty card’s Draw… for that step, which its press selects too', () => {
+    const onDraw = vi.fn();
+    const onSelect = render(null, vi.fn(), { onDraw, patternOpen: true });
+    const draw = [...options()[1].querySelectorAll('button')].find(
+      (button) => button.textContent === 'Draw…'
+    )!;
+    // Beside Upload…, before Link….
+    expect(draw.previousElementSibling?.textContent).toBe('Upload…');
+    expect(draw.nextElementSibling?.textContent).toBe('Link…');
+    act(() => draw.click());
+    expect(onDraw).toHaveBeenCalledExactlyOnceWith('step-b');
+    expect(onSelect).toHaveBeenCalledWith('step-b');
+    render(null, vi.fn(), { readOnly: true });
+    expect(host?.textContent).not.toContain('Draw…');
   });
 
   it('chips an enlarged step with the step its area is on, named in the card’s own name, and alone once the area is gone (Revision 2)', () => {

@@ -135,21 +135,6 @@ describe('createProjectDocumentHistory', () => {
     expect(state()).toMatchObject({ doc: { value: 10 }, docSelected: 1 });
   });
 
-  it('changes nothing and travels nowhere while the document is busy', () => {
-    let busy = false;
-    const { kit, set, add } = harness({ busy: () => busy });
-    add(1);
-    busy = true;
-    set.mockClear();
-
-    expect(add(1)).toBeNull();
-    expect(kit.travel('undo')).toBe(false);
-    expect(set).not.toHaveBeenCalled();
-
-    busy = false;
-    expect(kit.travel('undo')).toBe(true);
-  });
-
   it('flushes held work before a commit, a session and a travel read the history', () => {
     const flush = vi.fn();
     const { kit, add } = harness({ flush });
