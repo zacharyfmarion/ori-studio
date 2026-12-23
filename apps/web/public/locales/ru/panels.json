@@ -450,8 +450,6 @@
   },
   "creasePattern": {
     "addImage": "Добавить изображение",
-    "angleBisectorSelect2Lines": "Биссектриса угла: выберите 2 линии",
-    "angleBisectorSelectSegmentToEnd": "Биссектриса угла: выберите отрезок для завершения",
     "anotherSolutionAction": "Показать другое решение",
     "bringImageToFront": "Переместить изображение на передний план",
     "bringTextToFront": "Переместить текст на передний план",

@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isTopmostDialog, topmostModalDialog } from '../../keyboard/shortcutDispatcher';
@@ -64,7 +64,7 @@ describe('the dialog on top', () => {
 });
 
 describe('a modal dialog’s focus and Escape', () => {
-  function Dialog({ onEscape }: { onEscape: () => void }) {
+  function Dialog({ onEscape, sheet }: { onEscape: () => void; sheet?: ReactNode }) {
     const { rootRef, documentRef, keepFocus } = useModalDialog(onEscape, null);
     return (
       <div ref={rootRef} role="dialog" aria-modal="true" data-shortcut-barrier="">
@@ -74,17 +74,18 @@ describe('a modal dialog’s focus and Escape', () => {
           <input type="text" aria-label="Name" />
           <button type="button">Last</button>
         </div>
+        {sheet}
       </div>
     );
   }
 
-  function open() {
+  function open(sheet?: ReactNode) {
     const behind = element('button');
     behind.textContent = 'Behind';
     const host = element('div');
     const root = createRoot(host);
     const onEscape = vi.fn();
-    act(() => root.render(<Dialog onEscape={onEscape} />));
+    act(() => root.render(<Dialog onEscape={onEscape} sheet={sheet} />));
     const named = (name: string) =>
       [...host.querySelectorAll<HTMLElement>('button, input')].find(
         (control) => control.textContent === name || control.getAttribute('aria-label') === name
@@ -126,6 +127,19 @@ describe('a modal dialog’s focus and Escape', () => {
     close();
   });
 
+  it('keeps it from a field behind that takes focus again as it is focused, as Safari’s select() does', () => {
+    const { behind, surface, close } = open();
+    let taken = 0;
+    behind.addEventListener('focusin', () => {
+      taken += 1;
+      if (taken < 5) behind.focus();
+    });
+    act(() => behind.focus());
+    expect(taken).toBe(0);
+    expect(document.activeElement).toBe(surface);
+    close();
+  });
+
   it('keeps Alt+← and Alt+→ from going Back or Forward, but leaves them to a field', () => {
     const { named, press, close } = open();
     const alt = (key: string) => {
@@ -143,6 +157,82 @@ describe('a modal dialog’s focus and Escape', () => {
     named('Name').focus();
     expect(alt('ArrowLeft')).toBe(false);
     expect(press('ArrowLeft').defaultPrevented).toBe(false);
+    close();
+  });
+
+  describe('with a sheet open inside it', () => {
+    const controls = (
+      <>
+        <button type="button">Sheet first</button>
+        <button type="button">Sheet last</button>
+      </>
+    );
+    const sheet = (
+      <div role="dialog" aria-modal="true" aria-label="Tools">
+        <div role="document" tabIndex={-1} data-sheet="">
+          {controls}
+        </div>
+      </div>
+    );
+    const popover = (
+      <div role="dialog" aria-modal="true" aria-label="Angle">
+        {controls}
+      </div>
+    );
+    const sheetSurface = () => document.querySelector('[data-sheet]');
+
+    it('keeps Tab in the sheet, and takes it there from the dialog behind', () => {
+      const { named, press, close } = open(sheet);
+      named('Sheet last').focus();
+      expect(press('Tab').defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(named('Sheet first'));
+      press('Tab', true);
+      expect(document.activeElement).toBe(named('Sheet last'));
+      (sheetSurface() as HTMLElement).focus();
+      press('Tab', true);
+      expect(document.activeElement).toBe(named('Sheet last'));
+      named('Also').focus();
+      press('Tab');
+      expect(document.activeElement).toBe(named('Sheet first'));
+      close();
+    });
+
+    it('takes focus back into the sheet from the page behind', () => {
+      const { behind, close } = open(sheet);
+      act(() => behind.focus());
+      expect(document.activeElement).toBe(sheetSurface());
+      close();
+    });
+
+    it('takes it to the first control of one with no surface to rest on', () => {
+      const { behind, named, close } = open(popover);
+      act(() => behind.focus());
+      expect(document.activeElement).toBe(named('Sheet first'));
+      close();
+    });
+
+    it('goes into a popover whose controls left the tab order as focus left it', () => {
+      const { behind, named, close } = open(popover);
+      for (const name of ['Sheet first', 'Sheet last']) named(name).tabIndex = -1;
+      act(() => behind.focus());
+      expect(document.activeElement).toBe(named('Sheet first'));
+      close();
+    });
+
+    it('leaves Escape to the sheet', () => {
+      const { named, press, onEscape, close } = open(sheet);
+      named('Sheet first').focus();
+      expect(press('Escape').defaultPrevented).toBe(false);
+      expect(onEscape).not.toHaveBeenCalled();
+      close();
+    });
+  });
+
+  it('leaves focus to another dialog open over it', () => {
+    const { behind, close } = open();
+    element('div', { role: 'dialog', 'aria-modal': 'true' });
+    act(() => behind.focus());
+    expect(document.activeElement).toBe(behind);
     close();
   });
 

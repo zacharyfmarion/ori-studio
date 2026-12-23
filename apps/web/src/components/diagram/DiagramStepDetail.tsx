@@ -47,6 +47,7 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Toolbar } from '../ui/Toolbar';
+import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
 import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
 import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
@@ -392,16 +393,19 @@ export function DiagramStepDetail({
             </div>
           </div>
         ) : (
-          <div className={styles.annotate}>
-            <DiagramAnnotateRail
-              tool={annotateTool}
-              readOnly={readOnly}
-              enlarged={step.zoom !== undefined}
-              xray={xray}
-              onTool={onAnnotateTool}
-            />
+          <ToolRailLayout
+            rail={
+              <DiagramAnnotateRail
+                tool={annotateTool}
+                readOnly={readOnly}
+                enlarged={step.zoom !== undefined}
+                xray={xray}
+                onTool={onAnnotateTool}
+              />
+            }
+          >
             <DiagramAnnotateCanvas step={step} assets={assets} style={style} readOnly={readOnly} />
-          </div>
+          </ToolRailLayout>
         )
       ) : (
         <div

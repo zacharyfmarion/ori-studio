@@ -73,9 +73,10 @@ export type ConditionalShortcutScope = (typeof CONDITIONAL_SHORTCUT_SCOPES)[numb
 /**
  * Behind every conditional scope, front to back, the ones a stack has by its
  * editing context: `viewport` and `global` always, `crease-pattern` while the
- * crease pattern is what is being edited.
+ * crease pattern is what is being edited. All three are what a dialog that
+ * edits a crease pattern answers (`registerModalShortcuts`).
  */
-const CONTEXT_SHORTCUT_SCOPES = ['viewport', 'crease-pattern', 'global'] as const;
+export const CONTEXT_SHORTCUT_SCOPES = ['viewport', 'crease-pattern', 'global'] as const;
 
 export type ViewportShortcutId =
   | 'viewport.zoomIn'
@@ -305,7 +306,8 @@ export interface ShortcutDefinition {
   /**
    * Whether the chord still reaches the app from inside the barrier dialog on
    * top (`data-shortcut-barrier`), when that dialog answers it. Every other key
-   * aimed into one is the dialog's alone.
+   * aimed into one is the dialog's alone, unless it answers all of Edit's keys
+   * (`registerModalShortcuts`).
    *
    * Undo and Redo only. A dialog that keeps a history of its own
    * (`registerModalHistory`) takes them for that history, through these same
@@ -1068,7 +1070,7 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
  * only the four camera verbs and decline the rest outright, so "declines
  * somewhere" would sweep in nearly everything.
  *
- * Declared here while the truth lives in `CreasePatternPanel`'s switch, so the
+ * Declared here while the truth lives in `handleCpViewportShortcut`, so the
  * two can drift. The set is typed to `ViewportShortcutId`, which stops a
  * non-viewport id being added at all. Menu and CP-action executors cannot
  * decline, so the claim would be a lie for them.

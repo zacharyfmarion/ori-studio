@@ -5,7 +5,8 @@ import {
   selectProject,
 } from '../designTabs';
 import { withCpHistoryEntry } from '../cpHistory';
-import { documentStateAfterSelection } from '../cpSelectedLines';
+import { clickedCpSelection, deselectCpLines } from '../../../cp-editor/cpDocumentEdits';
+import { editCpDocument, editCpPattern } from '../editCpDocument';
 import {
   NO_CP_VERTEX_PINS,
   removeCpVertexPinsInBox,
@@ -28,7 +29,6 @@ import type { FoldArtifacts, FoldDocument, OptimizationReport } from '../../../e
 import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
-  toggleCpSelectionList,
   type OristudioCpSelection,
 } from '../../../lib/creasePatternViewport';
 import {
@@ -72,8 +72,7 @@ import type { CpSheetRegion } from '../../../cp-workspace/sheets/cpSheetRegions'
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
 import { DEFAULT_SIMULATOR_VIEW } from '../../../simulator/SimulatorViewport';
 import { occupiedModelSpace } from '../occupiedModelSpace';
-import { uprightRotationForView } from '../../../cp-workspace/annotations/annotationTransform';
-import { cpOverlayViewStore } from '../../../cp-workspace/cpOverlayViewStore';
+import { uprightFrameAngle } from '../../../cp-workspace/camera/uprightFrameAngle';
 import {
   cpCheckSuppressionRules,
   partitionCpDiagnosticsBySuppression,
@@ -128,7 +127,6 @@ import {
   openSharedCpPayload,
   duplicateOristudioCpFoldedFigure as duplicateRuntimeOristudioCpFoldedFigure,
   duplicateOristudioCp3dFoldedFigure as duplicateRuntimeOristudioCp3dFoldedFigure,
-  deselectAllOristudioCp,
   exportOristudioCpDocumentAsFold,
   fold3dOristudioCpDocument as fold3dRuntimeOristudioCpDocument,
   fold3dWithOrderOristudioCpDocument,
@@ -449,16 +447,6 @@ let ensureEditInFlight: Promise<void> | null = null;
  * model key and the worker's prepared-model cache cannot serve the old mesh.
  */
 const inlineSimulationRevisions = new Map<string, number>();
-
-/**
- * The rotation at which a newly created canvas object is upright on screen, in
- * the given space. Read from the imperative overlay-view store because placement
- * runs in the store, outside React — the same reason the canvas publishes it
- * there in the first place.
- */
-function uprightFrameAngle(space: 'model' | 'user'): number {
-  return uprightRotationForView(cpOverlayViewStore.get()?.[space] ?? null);
-}
 
 function inlineSimulationRevision(id: string): number {
   const next = (inlineSimulationRevisions.get(id) ?? 0) + 1;
@@ -959,27 +947,10 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * missed one.
    */
   function deselectCreasesInKernel(): void {
-    const started = get().oristudioCpDocument;
-    if (!started) return;
     void (async () => {
       try {
-        const cleared = await deselectAllOristudioCp();
-        if (!cleared) return;
-        // The cleared flags go onto the store's snapshot, or onto a fresh copy
-        // of the document if an edit or undo was asked for meanwhile.
-        const documentState = await documentStateAfterSelection(
-          started,
-          get().oristudioCpDocument,
-          cleared,
-          { ids: new Uint32Array(0), values: new Int32Array(0) },
-          null
-        );
-        // Guard against a selection made while the round-trip was in flight:
-        // the deselected state is only safe to adopt if nothing has since
-        // taken the canvas selection back for the creases.
-        if (cpSelectionSize(get().oristudioCpSelection) === 0) {
-          set({ oristudioCpDocument: documentState });
-        }
+        const documentState = await deselectCpLines(editCpDocument, editCpPattern(get));
+        if (documentState) set({ oristudioCpDocument: documentState });
       } catch {
         // A deselect is best-effort UI state; ignore kernel errors.
       }
@@ -3127,7 +3098,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // session made — the id keys this window's fold, so a clash makes two
       // windows draw one mesh. See `inlineSimulationIds`.
       const id = nextInlineSimulationId(simulations);
-      const modelFrameAngle = uprightFrameAngle('model');
+      const modelFrameAngle = uprightFrameAngle('model', get());
       const simulation = createInlineSimulation({
         id,
         segment,
@@ -3701,7 +3672,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                 // there is nothing at this place for it to draw, and switching on
                 // a layer that adds nothing visible is a state change the user
                 // did not ask for and cannot see the point of.
-                frameCpModelPoint(target.point);
+                frameCpModelPoint(get(), target.point);
               }
               completed('located', 0, {
                 refusal: result.refusal.code,
@@ -3737,7 +3708,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           // what every *re*-projection needs, and it is released with the handle.
           setFolded3dRenderModel(result.handle, result.render);
 
-          const userFrameAngle = uprightFrameAngle('user');
+          const userFrameAngle = uprightFrameAngle('user', get());
           const foldedSourceAnchor = cpUserAnchorForLineIds(
             oristudioCpDocument.document,
             selectedLineIds,
@@ -3959,7 +3930,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // sheet, and anchoring to the paper leaves the figure adrift from it.
         // Folded figures live in SVG user space, so the frame angle is read for
         // that space rather than the model's.
-        const userFrameAngle = uprightFrameAngle('user');
+        const userFrameAngle = uprightFrameAngle('user', get());
         const foldedSourceAnchor = cpUserAnchorForLineIds(
           oristudioCpDocument.document,
           selectedLineIds,
@@ -6048,14 +6019,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
     // takes the canvas from whatever object held it — a focused simulation
     // window included.
     toggleOristudioCpLineSelection: (id, additive = false) =>
-      applyCreaseSelection(
-        additive
-          ? {
-              ...get().oristudioCpSelection,
-              lines: toggleCpSelectionList(get().oristudioCpSelection.lines, id),
-            }
-          : { ...emptyOristudioCpSelection(), lines: [id] }
-      ),
+      applyCreaseSelection(clickedCpSelection(get().oristudioCpSelection, 'lines', id, additive)),
 
     // Box / Lasso Deselect's click. Not a toggle: a click on a crease that is not
     // selected leaves the selection alone, where a toggle would add it.
@@ -6066,34 +6030,13 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       }),
 
     toggleOristudioCpPointSelection: (id, additive = false) =>
-      applyCreaseSelection(
-        additive
-          ? {
-              ...get().oristudioCpSelection,
-              points: toggleCpSelectionList(get().oristudioCpSelection.points, id),
-            }
-          : { ...emptyOristudioCpSelection(), points: [id] }
-      ),
+      applyCreaseSelection(clickedCpSelection(get().oristudioCpSelection, 'points', id, additive)),
 
     toggleOristudioCpCircleSelection: (id, additive = false) =>
-      applyCreaseSelection(
-        additive
-          ? {
-              ...get().oristudioCpSelection,
-              circles: toggleCpSelectionList(get().oristudioCpSelection.circles, id),
-            }
-          : { ...emptyOristudioCpSelection(), circles: [id] }
-      ),
+      applyCreaseSelection(clickedCpSelection(get().oristudioCpSelection, 'circles', id, additive)),
 
     toggleOristudioCpTextSelection: (id, additive = false) =>
-      applyCreaseSelection(
-        additive
-          ? {
-              ...get().oristudioCpSelection,
-              texts: toggleCpSelectionList(get().oristudioCpSelection.texts, id),
-            }
-          : { ...emptyOristudioCpSelection(), texts: [id] }
-      ),
+      applyCreaseSelection(clickedCpSelection(get().oristudioCpSelection, 'texts', id, additive)),
 
     // --- Annotations: images + text boxes (superset feature; see
     // docs/superset-features.md). Web-side layer only; a fresh document resets

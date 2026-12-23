@@ -126,17 +126,13 @@ import {
 } from '../../../lib/creasePatternImport';
 import { openProjectDialog } from '../../../lib/fileFormats';
 import {
-  clampOrieditaGridAngle,
   DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
   DEFAULT_ORISTUDIO_CP_LINE_STYLE,
   DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   cpSelectionSize,
   emptyOristudioCpSelection,
-  isValidOrieditaGridScale,
   normalizeOrieditaGridSize,
-  normalizeOrieditaIntervalGridSize,
-  ORIEDITA_GRID_SCALE_DEFAULTS,
   textCoordinate,
 } from '../../../lib/creasePatternViewport';
 import { importedCpLineage, markCpLineageEdited } from '../../../lib/oristudioCpLineage';
@@ -159,8 +155,6 @@ import {
   createTextAnnotation,
   textDocFromPlainText,
 } from '../../../cp-workspace/annotations/textAnnotation';
-import type { CanvasAnnotation } from '../../../cp-workspace/annotations/annotation';
-import type { InlineSimulation } from '../../../cp-workspace/inlineSimulation/inlineSimulation';
 import { noteInlineSimulationIds } from '../../../cp-workspace/inlineSimulation/inlineSimulationIds';
 import {
   figureIdsInFoldedFigureLayerOrders,
@@ -177,13 +171,19 @@ import { noteFoldedFigureIds } from '../../../cp-workspace/folded/foldedFigureId
 import { linkHeldSpots } from '../../../cp-workspace/held/heldFacesFile';
 import { reanchoredHeldSpots, type HeldSpotEntry } from '../../../cp-workspace/held/heldSpots';
 import { ensureCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
-import { discardCpDocumentState } from '../cpDocumentState';
-import { cpHistoryDocumentOf, withCpHistoryEntry } from '../cpHistory';
+import { createCpCheckRunner } from '../../../cp-editor/cpCheckRunner';
+import { SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS } from '../../../cp-editor/cpCommandRules';
 import {
-  documentStateAfterSelection,
-  lineSelectionOf,
-  SELECTION_ONLY_CP_OPERATIONS,
-} from '../cpSelectedLines';
+  changeCpGrid,
+  editCpLines,
+  insertCpLines,
+  replaceCpLines,
+  runCpCommand,
+  type CpEdit,
+} from '../../../cp-editor/cpDocumentEdits';
+import { discardCpDocumentState } from '../cpDocumentState';
+import { cpHistoryEntry, withCpHistoryEntry } from '../cpHistory';
+import { editCpDocument, editCpPattern } from '../editCpDocument';
 import {
   discardProjectDocuments,
   hasProjectDocument,
@@ -212,16 +212,12 @@ import {
   isBpProjectFilename,
   refreshOristudioBpProject,
 } from '../oristudioBpRuntime';
-import type {
-  OristudioCpSelection,
-  OristudioCpViewportOptions,
-} from '../../../lib/creasePatternViewport';
+import type { OristudioCpViewportOptions } from '../../../lib/creasePatternViewport';
 import {
   resolveCpSegments,
   segmentFoldDocument,
   type CpSegment,
 } from '../../../lib/creasePatternSegmentation';
-import type { OristudioCpOperationId } from '../../../lib/oristudioCpCommands';
 import { DEFAULT_CREASE_COLOR_MODE } from '../../../lib/sampleProject';
 import { type WorkspaceCapabilityId } from '../../../lib/workspaceCapabilities';
 import { selectWorkspaceCapabilities } from '../capabilities';
@@ -269,7 +265,6 @@ import {
 import { FOLD_RUN_NONE } from '../../../lib/foldCancellation';
 import {
   executeOristudioCpCommand as executeRuntimeOristudioCpCommand,
-  executeOristudioCpSelectionCommand as executeRuntimeOristudioCpSelectionCommand,
   runOristudioCpCheckCommand,
   exportOristudioCpDocumentAsCp,
   exportOristudioCpDocumentAsFold,
@@ -284,28 +279,19 @@ import {
   getOristudioCpOperationDescriptors,
   loadOristudioCpDocumentFromText,
   importAddOristudioCpDocumentFromText,
-  insertOristudioCpLineSegments as insertRuntimeOristudioCpLineSegments,
   oristudioCpError,
   previewOristudioCpCommand as previewRuntimeOristudioCpCommand,
   releaseOristudioCpDocument,
-  replaceOristudioCpLineSegments as replaceRuntimeOristudioCpLineSegments,
   restoreOristudioCpDocument,
-  restoreOristudioCpDocumentInPlace,
   setOristudioCpDocumentSource,
 } from '../oristudioCpRuntime';
 import type {
-  OristudioCpHistoryDocument,
-  OristudioCpHistoryEntry,
   PendingSharedCp,
   ProjectSlice,
   WorkspaceSliceCreator,
   WorkspaceState,
 } from '../types';
 import { retainFoldedFigureHandles } from '../../../cp-workspace/folded/foldedFigureHandles';
-import {
-  foldedFiguresAtRest,
-  foldedSelectionAtRest,
-} from '../../../cp-workspace/folded/foldedFiguresAtRest';
 import { folded3dExportHandles } from '../../../cp-workspace/folded/foldedFigureInterchange';
 import type { FoldDocument } from '../../../engine/types';
 import type {
@@ -313,7 +299,6 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpDocumentState,
   OristudioCpFoldedFigureEntry,
-  OristudioCpGridMetadata,
 } from '../../../engine/oristudioCpTypes';
 
 /** The folded figure beside a crease pattern, as the analytics name it: its style, or none. */
@@ -366,52 +351,6 @@ function foldedFigureLayerOrderName(
   return drawn && order === 'chosen' ? 'chosen' : 'default';
 }
 
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
-/**
- * An undo entry for a step taken from the state the store held. `document` is
- * what undo puts back (`cpHistoryDocumentOf`), and is left out for a step that
- * did not change the document.
- */
-function cpHistoryEntry(
-  document: OristudioCpHistoryDocument | undefined,
-  label: string,
-  selection: OristudioCpSelection,
-  annotations: CanvasAnnotation[],
-  foldedFigures: OristudioCpFoldedFigureEntry[],
-  activeFoldedFigureId: string | null,
-  inlineSimulations: InlineSimulation[],
-  heldSpots: readonly HeldSpotEntry[]
-): OristudioCpHistoryEntry {
-  // As they were before any press still running: never a figure that waits on a
-  // fold an undo will have taken from it (`foldedFiguresAtRest.ts`).
-  const rested = foldedFiguresAtRest(foldedFigures);
-  // The entry keeps these figures' wasm handles alive for as long as undo can
-  // reach it — see cp-workspace/foldedFigureHandles.
-  retainFoldedFigureHandles(rested);
-  return {
-    ...(document ? { document } : {}),
-    selection,
-    annotations,
-    // Captured so undo restores the figures a crease edit was made alongside —
-    // including their recorded source region, which is what decides whether they
-    // read as out of date (see lib/foldedFigureStaleness.ts).
-    foldedFigures: rested,
-    activeFoldedFigureId: foldedSelectionAtRest(activeFoldedFigureId, foldedFigures),
-    // Same reason as the figures above: undo restores the simulation windows the
-    // crease edit was made alongside, with the provenance that decides whether
-    // they read as out of date.
-    inlineSimulations,
-    // And the sheets' held spots, so each entry says what they were, as an
-    // overlay entry does (`pushOverlayHistoryEntry`).
-    heldSpots,
-    label,
-    timestamp: nowIso(),
-  };
-}
-
 function importedSourceFromNativeSource(
   source: { format: string; filename: string; path: string | null } | null | undefined
 ): ImportedCreasePatternSource | null {
@@ -434,18 +373,16 @@ function importedSourceFromNativeSource(
 // Deferred always-on CAMV recompute: a passive diagnostic overlay does not need to
 // block the edit's critical path, so edits/undo/redo apply + render immediately and
 // schedule this instead. The short debounce coalesces bursts (e.g. held cmd+z).
-const CAMV_REFRESH_DEBOUNCE_MS = 120;
-let camvRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+const camvRefresh = createCpCheckRunner();
 
 /**
- * Drop a refresh still waiting out its debounce. The timer is module-level, so
+ * Drop a refresh still waiting out its debounce. The runner is module-level, so
  * it outlives the document it was scheduled for: closing that document drops
  * it here, and a test's store reset must too, or a refresh one test scheduled
  * runs a check against the next test's document when its 120ms come round.
  */
 export function cancelOristudioCamvRefresh(): void {
-  if (camvRefreshTimer !== null) clearTimeout(camvRefreshTimer);
-  camvRefreshTimer = null;
+  camvRefresh.cancel();
 }
 
 /**
@@ -472,140 +409,6 @@ async function refreshAlwaysOnCamvDiagnostics(documentState: OristudioCpDocument
   } catch {
     return { documentState, camvResult: null };
   }
-}
-
-const CLEAR_CP_SELECTION_AFTER_OPERATIONS = new Set<OristudioCpOperationId>([
-  'LineSegmentDelete',
-  'CreaseMakeAux',
-  'CreaseMove',
-  'CreaseCopy',
-  'CreaseMove4p',
-  'CreaseCopy4p',
-  'CreaseDeleteOverlapping',
-  'CreaseDeleteIntersecting',
-  'DeletePoint',
-  'FixInaccurate',
-  'ReplaceLineTypeSelect',
-  'DeleteLineTypeSelect',
-  'VertexDeleteOnCrease',
-  // A vertex drag re-inserts the creases it touched through the splitter, so
-  // every line id above the removed ones shifts. A preserved selection would
-  // name creases the user never picked.
-  'VertexMove',
-]);
-
-// The store's line selection is rebuilt from the kernel's flags after these.
-// The selection commands get theirs the same way, but from the selected lines the
-// kernel answers with (`applyOristudioCpSelectionCommand`), not from a document.
-const SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS = new Set<OristudioCpOperationId>([
-  // Not a selection tool, and here for the reason the sync exists: a split keeps
-  // both halves' `selected` flag, but only the first half keeps the *id* the
-  // store is holding — the second is appended at a new index the store has never
-  // seen. Left to the id filter below, selecting a crease and inserting a vertex
-  // on it would silently leave half of it selected, so a following Make Mountain
-  // would recolour half a crease.
-  'VertexInsertOnCreases',
-]);
-
-const NON_MUTATING_CP_OPERATIONS = new Set<OristudioCpOperationId>([
-  'Check1',
-  'Check2',
-  'Check3',
-  'Check4',
-  'CheckCamv',
-  'FlatFoldableCheck',
-]);
-
-function oristudioCpSelectionAfterCommand(
-  operationId: OristudioCpOperationId,
-  selection: OristudioCpSelection,
-  document: OristudioCpDocumentSnapshot
-): OristudioCpSelection {
-  if (CLEAR_CP_SELECTION_AFTER_OPERATIONS.has(operationId)) {
-    return emptyOristudioCpSelection();
-  }
-
-  if (SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS.has(operationId)) {
-    return {
-      ...emptyOristudioCpSelection(),
-      lines: document.crease_pattern.line_segments
-        .map((line, index) => (line.selected === 0 ? null : index + 1))
-        .filter((id): id is number => id !== null),
-    };
-  }
-
-  return {
-    lines: selection.lines.filter(
-      (id) => id >= 1 && id <= document.crease_pattern.line_segments.length
-    ),
-    points: selection.points.filter((id) => id >= 1 && id <= document.crease_pattern.points.length),
-    circles: selection.circles.filter(
-      (id) => id >= 1 && id <= document.crease_pattern.circles.length
-    ),
-    texts: selection.texts.filter((id) => id >= 1 && id <= document.crease_pattern.texts.length),
-    faces: selection.faces,
-  };
-}
-
-// Applies a partial grid-metadata patch with the same validation Oriedita's
-// GridMetadata setters enforce: size/interval floors, angle clamp, and the
-// axis-scale validity check that resets an axis to `1 + 0*sqrt(1)` when the
-// resolved length is degenerate. Grid X and grid Y are each validated as a
-// group so an invalid trio resets that axis rather than partially applying.
-function normalizeOristudioCpGridPatch(
-  grid: OristudioCpGridMetadata,
-  patch: Partial<OristudioCpGridMetadata>
-): OristudioCpGridMetadata {
-  const merged: OristudioCpGridMetadata = { ...grid, ...patch };
-
-  const next: OristudioCpGridMetadata = {
-    ...merged,
-    grid_size: normalizeOrieditaGridSize(merged.grid_size),
-    interval_grid_size: normalizeOrieditaIntervalGridSize(merged.interval_grid_size),
-    grid_angle: clampOrieditaGridAngle(merged.grid_angle),
-  };
-
-  if (!isValidOrieditaGridScale(next.grid_xa, next.grid_xb, next.grid_xc)) {
-    next.grid_xa = ORIEDITA_GRID_SCALE_DEFAULTS.a;
-    next.grid_xb = ORIEDITA_GRID_SCALE_DEFAULTS.b;
-    next.grid_xc = ORIEDITA_GRID_SCALE_DEFAULTS.c;
-  }
-  if (!isValidOrieditaGridScale(next.grid_ya, next.grid_yb, next.grid_yc)) {
-    next.grid_ya = ORIEDITA_GRID_SCALE_DEFAULTS.a;
-    next.grid_yb = ORIEDITA_GRID_SCALE_DEFAULTS.b;
-    next.grid_yc = ORIEDITA_GRID_SCALE_DEFAULTS.c;
-  }
-
-  return next;
-}
-
-function oristudioCpGridEquals(a: OristudioCpGridMetadata, b: OristudioCpGridMetadata): boolean {
-  return (
-    a.grid_size === b.grid_size &&
-    a.interval_grid_size === b.interval_grid_size &&
-    a.grid_xa === b.grid_xa &&
-    a.grid_xb === b.grid_xb &&
-    a.grid_xc === b.grid_xc &&
-    a.grid_ya === b.grid_ya &&
-    a.grid_yb === b.grid_yb &&
-    a.grid_yc === b.grid_yc &&
-    a.grid_angle === b.grid_angle &&
-    a.base_state === b.base_state &&
-    a.vertical_scale_position === b.vertical_scale_position &&
-    a.horizontal_scale_position === b.horizontal_scale_position &&
-    a.draw_diagonal_gridlines === b.draw_diagonal_gridlines
-  );
-}
-
-function selectedLineSelectionFromDocument(
-  document: OristudioCpDocumentSnapshot
-): OristudioCpSelection {
-  return {
-    ...emptyOristudioCpSelection(),
-    lines: document.crease_pattern.line_segments
-      .map((line, index) => (line.selected === 0 ? null : index + 1))
-      .filter((id): id is number => id !== null),
-  };
 }
 
 // A project source this large risks exhausting the desktop WebView's memory as
@@ -946,9 +749,35 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       tone: 'danger',
     });
 
-  const applyOristudioCpLineMutation = async (
+  const livePattern = editCpPattern(get);
+
+  /**
+   * What every edit of the crease pattern writes: the pattern, and its undo step
+   * on the stack as that is once the kernel has answered. Any step marks the
+   * project dirty, a selection's too: `.osf` and `.ori` files keep the selection.
+   */
+  const landCpEdit = (edit: CpEdit): Partial<WorkspaceState> => {
+    const landed = {
+      oristudioCpDocument: edit.document,
+      oristudioCpOperationDescriptors: edit.document.operationDescriptors,
+      oristudioCpError: null,
+      error: null,
+    };
+    if (!edit.undo) return landed;
+    const entry = cpHistoryEntry(edit.undo, get());
+    // The live figures stay live, so the entry holds their handles beside them.
+    retainFoldedFigureHandles(entry.foldedFigures);
+    return {
+      ...landed,
+      oristudioCpHistoryPast: withCpHistoryEntry(get().oristudioCpHistoryPast, entry),
+      oristudioCpHistoryFuture: [],
+      dirty: true,
+    };
+  };
+
+  const applyOristudioCpLineEdit = async (
     label: string,
-    mutate: () => Promise<OristudioCpDocumentState>
+    makeEdit: () => Promise<CpEdit | null>
   ): Promise<boolean> => {
     if (get().diagramImportBusy) return false;
     if (!get().oristudioCpDocument) {
@@ -963,40 +792,17 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     }
 
     try {
-      const previousState = get().oristudioCpDocument;
-      const previousDocument = previousState ? cpHistoryDocumentOf(previousState) : null;
-      const previousSelection = get().oristudioCpSelection;
-      const commandDocument = await mutate();
-      const nextRevision = get().oristudioCpRevision + 1;
+      const edit = await makeEdit();
+      if (!edit) return false;
       // Apply + render the edit immediately. The always-on CAMV overlay is a passive
       // read-only view of the new document, so it recomputes off the critical path
       // (below) rather than blocking here; the previous overlay stays until it lands.
       set({
-        oristudioCpDocument: commandDocument,
-        oristudioCpOperationDescriptors: commandDocument.operationDescriptors,
-        oristudioCpError: null,
+        ...landCpEdit(edit),
         oristudioCpActiveDiagnosticId: null,
-        oristudioCpSelection: selectedLineSelectionFromDocument(commandDocument.document),
-        oristudioCpRevision: nextRevision,
-        oristudioCpHistoryPast: previousDocument
-          ? withCpHistoryEntry(
-              get().oristudioCpHistoryPast,
-              cpHistoryEntry(
-                previousDocument,
-                label,
-                previousSelection,
-                get().oristudioCpAnnotations,
-                get().oristudioCpFoldedFigures,
-                get().oristudioCpActiveFoldedFigureId,
-                get().oristudioCpInlineSimulations,
-                get().oristudioCpHeldSpots
-              )
-            )
-          : get().oristudioCpHistoryPast,
-        oristudioCpHistoryFuture: [],
+        oristudioCpSelection: edit.selection,
+        oristudioCpRevision: get().oristudioCpRevision + 1,
         ...staleFoldArtifactResourceState(get().foldArtifactRevision),
-        error: null,
-        dirty: true,
         projectMessage: label,
       });
       // The selection above came from the document, not from the setter, so the
@@ -1012,62 +818,6 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       });
       return false;
     }
-  };
-
-  /**
-   * Run a selection command (`SELECTION_ONLY_CP_OPERATIONS`).
-   *
-   * The kernel answers with the selected lines before and after it, not with a
-   * new document, so the store keeps its snapshot and geometry (mirrored, see
-   * `mirrorSelectedLines`) and everything keyed on them: the canvas's memos,
-   * the fingerprint and sheet caches, the fold artifacts. Nothing a CAMV check
-   * reads has changed either, so it is not run again.
-   *
-   * It still records an undo step, as Oriedita does (`MouseHandlerCreaseSelect`
-   * calls `d.record()`), but the step holds the selected lines it replaced
-   * rather than the document. And it still marks the project dirty: an `.osf`
-   * save writes the selection, and so does an `.ori` export.
-   */
-  const applyOristudioCpSelectionCommand = async (
-    operationId: OristudioCpOperationId,
-    payload: Parameters<typeof executeRuntimeOristudioCpSelectionCommand>[1]
-  ): Promise<void> => {
-    const started = get().oristudioCpDocument;
-    if (!started) throw new Error('No editable crease-pattern document is loaded');
-    const previousSelection = get().oristudioCpSelection;
-    const change = await executeRuntimeOristudioCpSelectionCommand(operationId, payload);
-    const documentState = await documentStateAfterSelection(
-      started,
-      get().oristudioCpDocument,
-      change.before,
-      change.after,
-      change.result
-    );
-    set({
-      oristudioCpDocument: documentState,
-      oristudioCpError: null,
-      oristudioCpActiveDiagnosticId: null,
-      oristudioCpSelection: lineSelectionOf(change.after),
-      oristudioCpHistoryPast: withCpHistoryEntry(get().oristudioCpHistoryPast, {
-        ...cpHistoryEntry(
-          undefined,
-          String(operationId),
-          previousSelection,
-          get().oristudioCpAnnotations,
-          get().oristudioCpFoldedFigures,
-          get().oristudioCpActiveFoldedFigureId,
-          get().oristudioCpInlineSimulations,
-          get().oristudioCpHeldSpots
-        ),
-        selectedLines: change.before,
-      }),
-      oristudioCpHistoryFuture: [],
-      error: null,
-      dirty: true,
-    });
-    // As in `executeOristudioCpCommand`: the selection came from the kernel, not
-    // from the setter, so the canvas's one-selection rule applies after the fact.
-    get().claimCanvasForCreaseSelection();
   };
 
   const loadText = async (
@@ -2763,12 +2513,6 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         return false;
       }
       try {
-        const previousState = get().oristudioCpDocument;
-        const previousDocument = previousState ? cpHistoryDocumentOf(previousState) : null;
-        const previousSelection = get().oristudioCpSelection;
-        const mutatesDocument = !NON_MUTATING_CP_OPERATIONS.has(operationId);
-        const editsCreasePattern =
-          mutatesDocument && !SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS.has(operationId);
         const validation = normalizeOristudioCpCommandPayload(payload);
         if (!validation.ok) {
           set({
@@ -2789,78 +2533,31 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
           operation: operationId,
           group: cpCommandByOperation(operationId)?.group ?? 'other',
         });
-        if (SELECTION_ONLY_CP_OPERATIONS.has(operationId)) {
-          await applyOristudioCpSelectionCommand(operationId, validation.payload);
-          return true;
-        }
-        const commandDocument = await executeRuntimeOristudioCpCommand(
+        const edit = await runCpCommand(
+          editCpDocument,
+          livePattern,
           operationId,
           validation.payload
         );
-        if (!commandDocument) throw new Error('Crease-pattern command did not return a document');
         // The always-on CAMV overlay is a passive read-only view of the new document,
         // so a mutating edit applies + renders immediately and recomputes CAMV deferred,
-        // off the critical path (below) — mirroring `applyOristudioCpLineMutation`. Awaiting
+        // off the critical path (below) — mirroring `applyOristudioCpLineEdit`. Awaiting
         // the full-document CheckCamv here is what made edits feel laggy on dense patterns
         // (~200ms before the edit rendered). The previous overlay stays until the new one lands.
-        const nextDocument = commandDocument;
-        const nextCamvResult = mutatesDocument
-          ? get().oristudioCpCamvResult
-          : operationId === 'CheckCamv' &&
-              commandDocument.lastCommandResult?.operation === 'CheckCamv'
-            ? commandDocument.lastCommandResult
-            : get().oristudioCpCamvResult;
-        const diagnosticEntries = nextDocument.lastCommandResult?.diagnostic_entries ?? [];
-        const nextRevision = editsCreasePattern
-          ? get().oristudioCpRevision + 1
-          : get().oristudioCpRevision;
+        const changesCreases = edit.changed === 'creases';
         set({
-          oristudioCpDocument: nextDocument,
-          oristudioCpLineage: editsCreasePattern
-            ? markCpLineageEdited(get().oristudioCpLineage)
-            : get().oristudioCpLineage,
-          oristudioCpCamvResult: nextCamvResult,
-          oristudioCpOperationDescriptors: nextDocument.operationDescriptors,
-          oristudioCpError: null,
-          // A check adopts its first issue; an edit has no issue to be looking at.
-          oristudioCpActiveDiagnosticId: mutatesDocument
-            ? null
-            : (diagnosticEntries[0]?.id ?? null),
-          oristudioCpSelection: oristudioCpSelectionAfterCommand(
-            operationId,
-            previousSelection,
-            nextDocument.document
-          ),
-          oristudioCpRevision: nextRevision,
-          oristudioCpHistoryPast: previousDocument
-            ? mutatesDocument
-              ? withCpHistoryEntry(
-                  get().oristudioCpHistoryPast,
-                  cpHistoryEntry(
-                    previousDocument,
-                    String(operationId),
-                    previousSelection,
-                    get().oristudioCpAnnotations,
-                    get().oristudioCpFoldedFigures,
-                    get().oristudioCpActiveFoldedFigureId,
-                    get().oristudioCpInlineSimulations,
-                    get().oristudioCpHeldSpots
-                  )
-                )
-              : get().oristudioCpHistoryPast
-            : get().oristudioCpHistoryPast,
-          oristudioCpHistoryFuture: mutatesDocument ? [] : get().oristudioCpHistoryFuture,
-          ...(mutatesDocument
-            ? staleFoldArtifactResourceState(get().foldArtifactRevision)
-            : {
-                foldArtifacts: get().foldArtifacts,
-                foldArtifactError: get().foldArtifactError,
-                foldArtifactStatus: get().foldArtifactStatus,
-                foldArtifactRevision: get().foldArtifactRevision,
-                foldArtifactResolvedRevision: get().foldArtifactResolvedRevision,
-              }),
-          error: null,
-          dirty: mutatesDocument ? true : get().dirty,
+          ...landCpEdit(edit),
+          ...(changesCreases && !SYNC_CP_LINE_SELECTION_AFTER_OPERATIONS.has(operationId)
+            ? {
+                oristudioCpLineage: markCpLineageEdited(get().oristudioCpLineage),
+                oristudioCpRevision: get().oristudioCpRevision + 1,
+              }
+            : {}),
+          ...(edit.checked ? { oristudioCpCamvResult: edit.checked } : {}),
+          oristudioCpActiveDiagnosticId: edit.finding,
+          oristudioCpSelection: edit.selection,
+          // Nothing the fold or the overlay reads changes with a check or a selection.
+          ...(changesCreases ? staleFoldArtifactResourceState(get().foldArtifactRevision) : {}),
         });
         // A check that adopted an issue above jumps the canvas to it. After the
         // `set`, so it reads the result that just landed rather than the previous
@@ -2874,7 +2571,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         get().claimCanvasForCreaseSelection();
         // Recompute the passive CAMV overlay off the critical path (debounced),
         // now that the edit has already rendered.
-        if (mutatesDocument) get().scheduleOristudioCamvRefresh();
+        if (changesCreases) get().scheduleOristudioCamvRefresh();
         return true;
       } catch (error) {
         const normalized = oristudioCpError(error);
@@ -2886,12 +2583,10 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       }
     },
 
-    insertOristudioCpLineSegments: async (segments, label = 'Paste CP lines') => {
-      if (segments.length === 0) return false;
-      return applyOristudioCpLineMutation(label, () =>
-        insertRuntimeOristudioCpLineSegments(segments)
-      );
-    },
+    insertOristudioCpLineSegments: async (segments, label = 'Paste CP lines') =>
+      applyOristudioCpLineEdit(label, () =>
+        insertCpLines(editCpDocument, livePattern, segments, label)
+      ),
 
     importAddCreasePattern: async (fileService = getFileService()) => {
       if (rejectDisabled('file.importAdd')) return false;
@@ -2911,31 +2606,34 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         return false;
       }
       const format = importedCreasePatternFormat(file.name);
-      return applyOristudioCpLineMutation('Import (add)', () =>
-        importAddOristudioCpDocumentFromText(file.text, { format, filename: file.name })
+      const label = 'Import (add)';
+      return applyOristudioCpLineEdit(label, () =>
+        editCpLines(livePattern, label, () =>
+          importAddOristudioCpDocumentFromText(file.text, { format, filename: file.name })
+        )
       );
     },
 
     importAddOristudioCpText: async (payload) =>
       // In-memory Import(Add): merge a design's crease pattern into the
       // always-live Edit canvas. Used by "Send to Edit".
-      applyOristudioCpLineMutation(payload.label, () =>
-        importAddOristudioCpDocumentFromText(payload.text, {
-          format: payload.format,
-          filename: payload.filename,
-          circles: payload.circles,
-          circleSourceBounds: payload.circleSourceBounds,
-          mergeExtraVertices: payload.mergeExtraVertices,
-          unassignedAsAuxiliary: payload.unassignedAsAuxiliary,
-        })
+      applyOristudioCpLineEdit(payload.label, () =>
+        editCpLines(livePattern, payload.label, () =>
+          importAddOristudioCpDocumentFromText(payload.text, {
+            format: payload.format,
+            filename: payload.filename,
+            circles: payload.circles,
+            circleSourceBounds: payload.circleSourceBounds,
+            mergeExtraVertices: payload.mergeExtraVertices,
+            unassignedAsAuxiliary: payload.unassignedAsAuxiliary,
+          })
+        )
       ),
 
-    replaceOristudioCpLineSegments: async (lineIds, segments, label = 'Transform CP selection') => {
-      if (lineIds.length === 0 || segments.length === 0) return false;
-      return applyOristudioCpLineMutation(label, () =>
-        replaceRuntimeOristudioCpLineSegments(lineIds, segments)
-      );
-    },
+    replaceOristudioCpLineSegments: async (lineIds, segments, label = 'Transform CP selection') =>
+      applyOristudioCpLineEdit(label, () =>
+        replaceCpLines(editCpDocument, livePattern, lineIds, segments, label)
+      ),
 
     setOristudioCpGridSize: async (gridSize) => {
       const normalizedGridSize = normalizeOrieditaGridSize(gridSize);
@@ -2946,8 +2644,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     },
 
     updateOristudioCpGrid: async (patch, label = 'Update grid') => {
-      const currentDocumentState = get().oristudioCpDocument;
-      if (!currentDocumentState) {
+      if (!get().oristudioCpDocument) {
         set({
           oristudioCpError: 'No editable crease-pattern document is loaded',
           error: {
@@ -2958,48 +2655,16 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         return false;
       }
 
-      const previousDocument = currentDocumentState.document;
-      const nextGrid = normalizeOristudioCpGridPatch(previousDocument.crease_pattern.grid, patch);
-      if (oristudioCpGridEquals(previousDocument.crease_pattern.grid, nextGrid)) return true;
-
-      const previousSelection = get().oristudioCpSelection;
-      const nextSnapshot: OristudioCpDocumentSnapshot = {
-        ...previousDocument,
-        crease_pattern: {
-          ...previousDocument.crease_pattern,
-          grid: nextGrid,
-        },
-      };
-
       try {
-        const nextDocument = await restoreOristudioCpDocumentInPlace(
-          nextSnapshot,
-          currentDocumentState.source,
-          currentDocumentState.lastCommandResult
-        );
-        set({
-          oristudioCpDocument: nextDocument,
-          oristudioCpLineage: markCpLineageEdited(get().oristudioCpLineage),
-          oristudioCpOperationDescriptors: nextDocument.operationDescriptors,
-          oristudioCpError: null,
-          oristudioCpHistoryPast: withCpHistoryEntry(
-            get().oristudioCpHistoryPast,
-            cpHistoryEntry(
-              cpHistoryDocumentOf(currentDocumentState),
-              label,
-              previousSelection,
-              get().oristudioCpAnnotations,
-              get().oristudioCpFoldedFigures,
-              get().oristudioCpActiveFoldedFigureId,
-              get().oristudioCpInlineSimulations,
-              get().oristudioCpHeldSpots
-            )
-          ),
-          oristudioCpHistoryFuture: [],
-          error: null,
-          dirty: true,
-          projectMessage: label,
-        });
+        const edit = await changeCpGrid(editCpDocument, livePattern, patch, label);
+        // The creases stay as they were, so the check, the finding and the selection do too.
+        if (edit) {
+          set({
+            ...landCpEdit(edit),
+            oristudioCpLineage: markCpLineageEdited(get().oristudioCpLineage),
+            projectMessage: label,
+          });
+        }
         return true;
       } catch (error) {
         const normalized = oristudioCpError(error);
@@ -3042,25 +2707,16 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     },
 
     scheduleOristudioCamvRefresh: () => {
-      if (camvRefreshTimer !== null) clearTimeout(camvRefreshTimer);
-      camvRefreshTimer = setTimeout(() => {
-        camvRefreshTimer = null;
-        // Snapshot the document we're checking; the result is discarded if any edit,
+      camvRefresh.schedule({
+        // The snapshot being checked: the result is discarded if any edit,
         // undo/redo, or load replaces it (reference change) before the check lands.
         // A selection keeps the snapshot, so it does not discard the check.
-        const pending = get().oristudioCpDocument?.document;
-        if (!pending) return;
-        void runOristudioCpCheckCommand('CheckCamv')
-          .then((result) => {
-            if (get().oristudioCpDocument?.document !== pending) return;
-            set({
-              oristudioCpCamvResult: result.operation === 'CheckCamv' ? result : null,
-            });
-          })
-          .catch(() => {
-            // Leave the existing overlay in place on failure.
-          });
-      }, CAMV_REFRESH_DEBOUNCE_MS);
+        subject: () => get().oristudioCpDocument?.document,
+        run: () => runOristudioCpCheckCommand('CheckCamv'),
+        landed: (result) => set({ oristudioCpCamvResult: result }),
+        // Leave the existing overlay in place on failure.
+        failed: () => undefined,
+      });
     },
 
     openProject: async (fileService = getFileService(), options = {}) => {

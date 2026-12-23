@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
 import { cpCommandByOperation } from '../../lib/oristudioCpCommands';
 import { cpActionByOperation } from '../../lib/oristudioCpActions';
 import { emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
@@ -56,24 +57,26 @@ function renderEraser(
   if (!action || !command) throw new Error('no eraser');
   act(() => {
     root?.render(
-      <CpContextToolPanel
-        container={container}
-        action={action}
-        command={command}
-        options={{ ...DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS, customLineType: 'Mountain' }}
-        setOptions={setOptions as never}
-        activeLineColor="Red1"
-        measurements={[]}
-        onHoverMeasurement={() => {}}
-        measureUnit="paper"
-        measureAngleUnit="deg"
-        measureScale={{ paperEdge: 400, gridWidth: 25, paperEdgeMm: 150 }}
-        onMeasureUnitChange={() => {}}
-        onMeasureAngleUnitChange={() => {}}
-        onMeasurePaperEdgeMmChange={() => {}}
-        pendingPointCount={0}
-        selection={emptyOristudioCpSelection()}
-      />
+      <EditCpEditorProvider>
+        <CpContextToolPanel
+          container={container}
+          action={action}
+          command={command}
+          options={{ ...DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS, customLineType: 'Mountain' }}
+          setOptions={setOptions as never}
+          activeLineColor="Red1"
+          measurements={[]}
+          onHoverMeasurement={() => {}}
+          measureUnit="paper"
+          measureAngleUnit="deg"
+          measureScale={{ paperEdge: 400, gridWidth: 25, paperEdgeMm: 150 }}
+          onMeasureUnitChange={() => {}}
+          onMeasureAngleUnitChange={() => {}}
+          onMeasurePaperEdgeMmChange={() => {}}
+          pendingPointCount={0}
+          selection={emptyOristudioCpSelection()}
+        />
+      </EditCpEditorProvider>
     );
   });
 }
