@@ -113,8 +113,6 @@ export function inProcessClient(wasm: CpWasm) {
       answerLater(() => wasm.restore_document(handle, document)),
     restoreFromCompact: (handle: number, geometry: CpGeometryTransport) =>
       answerLater(() => wasm.restore_from_compact(handle, posted(geometry))),
-    appendDisjoint: (handle: number, parts: CpGeometryTransport[], replaceStarter: boolean) =>
-      answerLater(() => wasm.append_disjoint(handle, parts, replaceStarter) as [number, number][]),
     freeDocument: (handle: number) => answerLater(() => wasm.free_document(handle)),
   };
 }
