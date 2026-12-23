@@ -4,7 +4,8 @@
  * on"). The main use is to turn one step, select the run and press Apply, so
  * it starts on the step just turned, however the run was selected:
  *
- * 1. the step whose view the last edit changed, and no other step's;
+ * 1. the step whose view was changed last, and no other step's with it
+ *    ({@link stepTurnedLast});
  * 2. else the first selected step with a view to give;
  * 3. or Previous step, when the others show that step's view already: the
  *    step turned was the one before the run.
@@ -29,18 +30,18 @@ const PREVIOUS: DiagramCopyViewChoice = { kind: 'previous' };
 /**
  * The entry the list starts on, for the steps `selected` of `now`, in its
  * order, and the steps a view can be taken from (`copyViewSourcesOf`).
- * `before` is the diagram as the last edit found it, null for none.
+ * `turnedLast` is the step just turned, by its id ({@link stepTurnedLast}).
  */
 export function* batchCopyViewStart(
-  before: DiagramDocument | null,
+  turnedLast: string | null,
   now: DiagramDocument,
   selected: readonly DiagramStep[],
   { previous, listed }: CopyViewSources
 ): StepViewWalk<DiagramCopyViewChoice> {
   const offered = new Set(listed.map(({ id }) => id));
   const giving = selected.filter((step) => offered.has(step.id));
-  const turned = before && theStepTurned(before, now);
-  if (turned && giving.includes(turned)) return { kind: 'step', stepId: turned.id };
+  const turned = giving.find((step) => step.id === turnedLast);
+  if (turned) return { kind: 'step', stepId: turned.id };
   const first = giving[0];
   if (!first) return PREVIOUS;
   const others = selected.filter((step) => step !== first);
@@ -49,20 +50,46 @@ export function* batchCopyViewStart(
     : { kind: 'step', stepId: first.id };
 }
 
-/** The one step shown another way, or from another side or angle, than `before` the last edit; null for none or several. */
-function theStepTurned(before: DiagramDocument, now: DiagramDocument): DiagramStep | null {
+/**
+ * The step whose view was changed last, by its id: what was done since that
+ * changed no view — its instruction written, a mark moved — does not hide it.
+ * `edits` is the diagram as each edit found it, oldest first, null for none.
+ * Null when that change was of several steps, or there was none.
+ */
+export function stepTurnedLast(
+  edits: readonly (DiagramDocument | null)[],
+  now: DiagramDocument
+): string | null {
+  let after = now;
+  for (const before of [...edits].reverse()) {
+    if (!before) return null;
+    const turned = stepsTurned(before, after);
+    if (turned.length > 0) return turned.length === 1 ? turned[0]!.id : null;
+    after = before;
+  }
+  return null;
+}
+
+/** The steps given another view between `before` and `after`: shown another way, turned, or spread or lit otherwise. */
+function stepsTurned(before: DiagramDocument, after: DiagramDocument): DiagramStep[] {
+  if (before.steps === after.steps) return [];
   const were = new Map(before.steps.map((entry) => [entry.id, entry]));
-  const turned = now.steps.filter((entry): entry is DiagramStep => {
+  return after.steps.filter((entry): entry is DiagramStep => {
     const was = were.get(entry.id);
     return (
-      isStep(entry) &&
       was !== undefined &&
+      was !== entry &&
       isStep(was) &&
-      was.source !== entry.source &&
-      !sameJson(posedRenderOf(was.source), posedRenderOf(entry.source))
+      isStep(entry) &&
+      !sameJson(viewOf(was), viewOf(entry))
     );
   });
-  return turned.length === 1 ? turned[0]! : null;
+}
+
+/** What an Apply gives of `step`: its render, and in 3D its light. */
+function viewOf(step: DiagramStep) {
+  const render = posedRenderOf(step.source);
+  return { render, light: render?.mode === 'folded-3d' ? step.light : undefined };
 }
 
 /** Whether each of `others` shown the way `first` is shows its view already, asked no further than the first that does not. */

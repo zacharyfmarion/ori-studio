@@ -65,8 +65,10 @@ Copy view from
 The main use is: turn one step, select the run, press Apply. So the list has to
 start on the step just turned, however the run was selected. In order:
 
-1. The step you just turned: the last edit changed the view of one selected
-   step and of no other.
+1. The step you just turned: the last edit that changed any view changed this
+   selected step's, and no other's. What was done after it, such as writing its
+   instruction or moving a mark, does not hide it, and in 3D its light counts,
+   since Apply gives it.
 2. Otherwise the first selected step that has a view to give.
 3. Or Previous step, when the rest match that first step already. This is the
    case of turning 187, then selecting 188–205.
@@ -133,9 +135,11 @@ capture is.
   what pictures are rounded to, on a picture 588 px wide.
 - Turned a full circle in 15° steps, a picture ends 0.05 px from where it
   began. Any Refresh folds it afresh.
-- 17 steps took 0.1 s. Folding again takes 1.1–1.4 s a step: 24 s for the same
-  17 when their side changed. From step 1 onto the whole file: 0.5 s to work
-  out, and 0.75 s to turn the 203 steps that only needed turning.
+- As built, on the development server: 17 steps turned take 0.5 s from the
+  press to the last card redrawn. Folding again takes 1.1–1.4 s a step: 24 s
+  for the same 17 when their side changed. From step 1 onto the whole file (204
+  steps, all turned): the row knows what it will do after 0.9 s, and the press
+  takes about 2 s.
 
 **Everything else is captured again**, one step at a time, in the view it was
 given: a change of side, a layer spread, a 3D step, a Fold step, a crease
@@ -305,8 +309,8 @@ No file-format change: an applied view is an ordinary pose.
       what it gave before
 - [x] Analytics and `docs/analytics.md`; i18n extract, eight translations,
       stamp, check
-- [ ] tsc, ESLint, Prettier and the nearby tests; `npm run diagram-corpus`
-- [ ] In the browser: Zach's run of 188–205 turned and turned over; the milk's
+- [x] tsc, ESLint, Prettier and the nearby tests; `npm run diagram-corpus`
+- [x] In the browser: Zach's run of 188–205 turned and turned over; the milk's
       flat and 3D steps; Stop from all four places; the one-step row and Refresh
       again
 - [x] The follow-up line in `diagram-copy-step-view.md` points here

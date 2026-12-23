@@ -29,8 +29,11 @@ export interface StepsRun {
   readonly signal: AbortSignal;
   /** Whether what it did is there to be told of: not undone, and in the diagram that is open. */
   stands: () => boolean;
-  /** Show how far it is. */
-  show: (progress: Pick<DiagramStepsRun, 'total' | 'done'>) => void;
+  /**
+   * Say how many steps it has left to do: of the total it began with, or, with
+   * none said then, of the first number said here.
+   */
+  left: (steps: number) => void;
   /** The step it is capturing, whose fold its Stop ends too; null once that is over. */
   capturing: (stepId: string | null) => void;
   /** What the next thing it captures lands under. */
@@ -58,8 +61,9 @@ export function stopStepsRun(): void {
 }
 
 /**
- * Begin a run, its undo entry named `label`; null while another is going, or
- * with no diagram. Whoever began it ends it, whatever happens.
+ * Begin a run over `total` steps, 0 where that is not known yet, its undo
+ * entry named `label`; null while another is going, or with no diagram.
+ * Whoever began it ends it, whatever happens.
  */
 export function beginStepsRun(
   kind: DiagramStepsRun['kind'],
@@ -73,6 +77,7 @@ export function beginStepsRun(
   let folding: string | null = null;
   let entry: object | undefined;
   let undone = false;
+  let of = total;
   const inItsDiagram = () => getState().diagramLoadId === loadId;
 
   /** Stop the fold it is on, at once or as it begins: a step's creases are chosen first, on an engine that may be starting. */
@@ -99,8 +104,10 @@ export function beginStepsRun(
   return {
     signal: stopping.signal,
     stands: () => !undone && inItsDiagram(),
-    show: (progress) => {
-      if (!stopping.signal.aborted) setState({ diagramStepsRun: { kind, ...progress } });
+    left: (steps) => {
+      of = Math.max(of, steps);
+      if (!stopping.signal.aborted)
+        setState({ diagramStepsRun: { kind, total: of, done: of - steps } });
     },
     capturing: (stepId) => {
       folding = stepId;

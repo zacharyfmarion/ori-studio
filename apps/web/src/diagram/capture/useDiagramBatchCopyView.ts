@@ -9,7 +9,7 @@ import {
 } from '../actions/diagramCopyViewActions';
 import { stepById, stepNumbers, stepsOf, type DiagramStep } from '../document/diagramDocument';
 import { applyViewToSteps } from './applyViewToSteps';
-import { batchCopyViewStart } from './batchCopyViewStart';
+import { batchCopyViewStart, stepTurnedLast } from './batchCopyViewStart';
 import { copyViewSourcesOf, type CopyViewSources } from './copyViewSources';
 import { passedViewsKey } from './passedStepViews';
 import { stepsGivenViewAhead, type StepsGivenView } from './stepsGivenView';
@@ -139,10 +139,10 @@ function isAnyCaptured(
 
 /**
  * The entry the list starts on for the steps selected (`batchCopyViewStart`);
- * null while that is worked out. Told from the diagram and its last edit as
- * they are once no picture of these steps is still landing, so the step just
- * turned is found however soon the run is selected after; and told once, so
- * no edit after, an Apply among them, moves it.
+ * null while that is worked out. Told from the diagram and its edits as they
+ * are once no picture of these steps is still landing, so the step just turned
+ * is found however soon the run is selected after; and told once, so no edit
+ * after, an Apply among them, moves it.
  */
 function useStart(
   steps: readonly DiagramStep[],
@@ -156,8 +156,12 @@ function useStart(
     null
   );
   if (!begin && document && !landing) {
-    const before = useWorkspaceStore.getState().diagramHistory.past.at(-1)?.snapshot ?? null;
-    setBegin({ walk: () => batchCopyViewStart(before, document, steps, sources) });
+    const { past } = useWorkspaceStore.getState().diagramHistory;
+    const turned = stepTurnedLast(
+      past.map(({ snapshot }) => snapshot),
+      document
+    );
+    setBegin({ walk: () => batchCopyViewStart(turned, document, steps, sources) });
   }
   return useStepViewWalk(begin?.walk ?? null, READS);
 }

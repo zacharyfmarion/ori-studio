@@ -313,13 +313,12 @@ export async function captureSteps(
     }
   };
 
-  const total = stepIds.length;
-  run.show({ total, done: 0 });
+  run.left(stepIds.length);
   try {
     for (const [index, stepId] of stepIds.entries()) {
       await nextTask();
       if (run.signal.aborted || !(await captureOne(stepId))) break;
-      run.show({ total, done: index + 1 });
+      run.left(stepIds.length - index - 1);
     }
   } finally {
     runLayerOrders.close();

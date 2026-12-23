@@ -33,7 +33,13 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import { applyDiagramFoldStepView } from '../fold/foldStepActions';
-import { APPLY_VIEW_LABEL, lightAlike, spreadAlike, withAppliedView } from './applyView';
+import {
+  APPLY_VIEW_LABEL,
+  heldByLink,
+  lightAlike,
+  spreadAlike,
+  withAppliedView,
+} from './applyView';
 import {
   captureSteps,
   editSheetsFor,
@@ -105,7 +111,12 @@ export async function applyViewToSteps(
   return given.came;
 }
 
-/** How many steps are read by a fold or a replay before any is given its view: those asked for in 3D, when the source is. */
+/**
+ * How many steps it says it has to do from the start: with a source in 3D,
+ * those asked for in 3D that their links let take a view, each read by a fold
+ * or a replay before any is given it. None else: what only turns is done at
+ * once, and what has to be captured is counted once that is told.
+ */
 function stepsToRead(
   document: DiagramDocument,
   sourceId: string,
@@ -113,7 +124,10 @@ function stepsToRead(
 ): number {
   const in3d = (step: DiagramStep | null) => step && stepViewModeOf(step) === 'folded-3d';
   if (!in3d(stepById(document, sourceId))) return 0;
-  return stepsOf(document).filter((step) => asked.has(step.id) && in3d(step)).length;
+  return stepsOf(document).filter((step) => {
+    const render = asked.has(step.id) && in3d(step) ? posedRenderOf(step.source) : null;
+    return render && !heldByLink(render, linkStatusNow(step));
+  }).length;
 }
 
 async function giveView(

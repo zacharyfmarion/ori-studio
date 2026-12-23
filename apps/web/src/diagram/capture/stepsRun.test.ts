@@ -56,12 +56,26 @@ describe('a run over several steps', () => {
     const first = begin(3);
     expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 3, done: 0 });
     expect(beginStepsRun('refresh', 'Refresh pictures', 1)).toBeNull();
-    first.show({ total: 2, done: 1 });
-    expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 2, done: 1 });
+    first.left(1);
+    expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 3, done: 2 });
     first.end();
     expect(state().diagramStepsRun).toBeNull();
     expect(stepsRunIsGoing()).toBe(false);
     expect(begin()).not.toBeNull();
+  });
+
+  it('counts to the total it began with, or the first number it is told', () => {
+    // One of the three needed nothing: it is done with, and the total stays.
+    const known = begin(3);
+    known.left(2);
+    expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 3, done: 1 });
+    known.end();
+    const unknown = begin();
+    expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 0, done: 0 });
+    unknown.left(2);
+    expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 2, done: 0 });
+    unknown.left(1);
+    expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 2, done: 1 });
   });
 
   it('begins on nothing with no diagram', () => {
@@ -114,7 +128,7 @@ describe('a run over several steps', () => {
     expect(run!.landing().current()).toBe(false);
     expect(pictureOf('a')).not.toBe('a turned');
     // And shows nothing more.
-    run!.show({ total: 3, done: 3 });
+    run!.left(0);
     expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 0, done: 0 });
   });
 
@@ -134,7 +148,7 @@ describe('a run over several steps', () => {
     install('x');
     expect(mine.signal.aborted).toBe(true);
     expect(mine.stands()).toBe(false);
-    mine.show({ total: 3, done: 1 });
+    mine.left(1);
     expect(state().diagramStepsRun).toBeNull();
     // Another run may be shown there before this one has ended.
     const shown = { kind: 'refresh', total: 1, done: 0 } as const;
