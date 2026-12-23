@@ -15,7 +15,7 @@ import {
 } from '../document/diagramDocument';
 import { firstLinkPose, type FirstLinkPose } from '../zoom/zoomCapture';
 import { poseCarryFor, type PoseCarryLookup } from './poseCarry';
-import { isOwnHeld, keepStepHold, NEW_LINK_HOLD, type StepHoldRequest } from './stepHold';
+import { asOwn, isOwnHeld, keepStepHold, NEW_LINK_HOLD, type StepHoldRequest } from './stepHold';
 
 const UNTURNED: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
 
@@ -31,19 +31,22 @@ export interface FirstPicture {
  * before left the paper. An enlarged step's shown as its run is in its run
  * source's turn (`firstLinkPose`); shown another way, it starts whole
  * (`landSeededFrame`). `onSheet` answers whether a step's sheet is the one
- * pictured. `stepId` is in `document`, whose steps before it are what is asked.
+ * pictured, and `picks` whose spots its fold follows: its sheet's, picked in
+ * Edit, or, for a pattern of the step's own, only the step's. `stepId` is in
+ * `document`, whose steps before it are what is asked.
  */
 export function firstPicture(
   document: DiagramDocument,
   stepId: string,
   way: DiagramShowAs,
-  onSheet: (source: DiagramCpSource) => boolean
+  onSheet: (source: DiagramCpSource) => boolean,
+  picks: 'sheet' | 'step' = 'sheet'
 ): FirstPicture {
   const spread = spreadStartsFor(document, stepId).any;
   const run = firstLinkPose(document, stepId, way, spread);
   return {
     render: renderToShowAs({ render: run?.render ?? UNTURNED }, way, spread),
-    hold: firstHold(run, onSheet),
+    hold: firstHold(run, onSheet, picks),
     carry: run === null && way === 'folded' ? poseCarryFor(document, stepId) : null,
   };
 }
@@ -53,13 +56,17 @@ export function firstPicture(
  * now does. But an enlarged step whose turn comes from a step on this same
  * sheet holding a face picked for it alone holds that face too: the turn it
  * copies is that face's, and from its sheet's face the picture would come out
- * turned, or mirrored, against the frame it continues.
+ * turned, or mirrored, against the frame it continues. A pattern of the step's
+ * own does not hear of a spot picked in Edit for the sheet, and so holds that
+ * as its own too.
  */
 function firstHold(
   run: FirstLinkPose | null,
-  onSheet: (source: DiagramCpSource) => boolean
+  onSheet: (source: DiagramCpSource) => boolean,
+  picks: 'sheet' | 'step'
 ): StepHoldRequest {
   const from = run?.from;
-  if (from?.kind !== 'cp' || !isOwnHeld(from.held) || !onSheet(from)) return NEW_LINK_HOLD;
-  return keepStepHold({ held: from.held });
+  if (from?.kind !== 'cp') return NEW_LINK_HOLD;
+  const held = picks === 'step' ? asOwn(from.held) : from.held;
+  return isOwnHeld(held) && onSheet(from) ? keepStepHold({ held }) : NEW_LINK_HOLD;
 }
