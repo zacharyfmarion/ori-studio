@@ -8,6 +8,7 @@ import {
 } from '../../diagram/document/diagramDocument';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { commitDiagramImport, importTarget } from './diagramBatchImport';
+import type { OristudioCpHistoryEntry } from './types';
 const runtime = vi.hoisted(() => ({ getOristudioCpClient: vi.fn() }));
 vi.mock('./oristudioCpRuntime', async (original) => ({
   ...(await original<typeof import('./oristudioCpRuntime')>()),
@@ -88,6 +89,53 @@ describe('an import landing in the diagram', () => {
     for (const [name, value] of Object.entries(edit))
       expect(get()[name as keyof typeof edit]).toBe(value);
     expect(runtime.getOristudioCpClient).not.toHaveBeenCalled();
+  });
+
+  it('is undone and redone apart from Edit, whichever came last', async () => {
+    const { oristudioCpSelection: selection, oristudioCpAnnotations: annotations } = get();
+    // An edit of the canvas alone, so that undoing it asks the kernel nothing.
+    const drawn = {
+      label: 'Earlier edit',
+      timestamp: 'now',
+      overlayOnly: true,
+      selection,
+      annotations,
+      foldedFigures: [],
+      activeFoldedFigureId: null,
+    } satisfies OristudioCpHistoryEntry;
+    const [editFirst, editLast] = [{ ...drawn }, { ...drawn, label: 'Later edit' }];
+    useWorkspaceStore.setState({
+      oristudioCpDocument: { handle: 1, loadSerial: 2 } as OristudioCpDocumentState,
+      oristudioCpHistoryPast: [editFirst],
+    });
+    commitDiagramImport([{ steps: [createStep()] }], importTarget());
+    useWorkspaceStore.setState({ oristudioCpHistoryPast: [editFirst, editLast] });
+    const imported = get().diagram;
+    const past = () => get().oristudioCpHistoryPast.map((entry) => entry.label);
+
+    // The import, though Edit was edited after it, and even while Edit undoes.
+    useWorkspaceStore.setState({ activePanelId: 'diagram', oristudioCpHistoryBusy: true });
+    await get().undo();
+    expect(get().diagram).toBeNull();
+    expect(past()).toEqual(['Earlier edit', 'Later edit']);
+    await get().redo();
+    expect(get().diagram).toBe(imported);
+
+    // Edit's own, both edits, though the import came between them.
+    useWorkspaceStore.setState({ activePanelId: 'crease-pattern', oristudioCpHistoryBusy: false });
+    expect(get().activeEditingContext).toBe('crease-pattern');
+    await get().undo();
+    await get().undo();
+    expect(past()).toEqual([]);
+    expect(get().oristudioCpHistoryFuture).toHaveLength(2);
+    expect(get().diagram).toBe(imported);
+    expect(get().diagramHistory.past).toHaveLength(1);
+    get().undoDiagram();
+    get().setDiagramTitle('Another way on');
+    await get().redo();
+    await get().redo();
+    expect(past()).toEqual(['Earlier edit', 'Later edit']);
+    expect(get().diagram!.title).toBe('Another way on');
   });
 
   it('lands a picture among other steps in its place, all of them one undo step', () => {

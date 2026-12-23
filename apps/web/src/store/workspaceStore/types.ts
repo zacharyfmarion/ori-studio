@@ -2918,12 +2918,6 @@ export interface DiagramSliceActions {
   selectAllDiagramSteps: () => void;
   /** Nothing selected, as Escape leaves it. */
   clearDiagramSelection: () => void;
-  /**
-   * The selection kept to the steps and turns the diagram still holds, after
-   * an edit made outside the slice's commit (an import's undo): a primary
-   * that went gives its place to the last one still selected.
-   */
-  reconcileDiagramSelection: () => void;
   selectDiagramPagesPart: (part: 'frame' | 'number' | 'picture' | 'text' | null) => void;
   /**
    * Select a step and open it in detail, with Select in hand when the detail
