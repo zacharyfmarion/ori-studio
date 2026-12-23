@@ -34,6 +34,7 @@ import { linkStatusNow } from '../capture/useLinkStatus';
 import {
   createTurn,
   DEFAULT_DEPTH_SPREAD,
+  DEFAULT_LAYER_SPREAD,
   DEFAULT_SIMULATED_VIEW,
   editStepAnnotations,
   insertSteps,
@@ -375,6 +376,16 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect([engines.length - started, InProcessWorker.running()]).toEqual([1, 0]);
     // Its own pose, never one carried from the step before.
     expect(analytics.trackDiagramPoseCarried).not.toHaveBeenCalled();
+  });
+
+  it('spreads the layers of a step in 3D whose next pattern folds flat, as steps start', async () => {
+    const { id } = await landed(RAISED);
+    expect(sourceOf(id).render.mode).toBe('folded-3d');
+    expect(await commit(HALVED, { kind: 'step', stepId: id })).toEqual({ status: 'committed' });
+    expect(sourceOf(id).render).toMatchObject({
+      mode: 'folded-flat',
+      spread: DEFAULT_LAYER_SPREAD,
+    });
   });
 
   it('lands see-through, and says so, when its layers have no order', async () => {
