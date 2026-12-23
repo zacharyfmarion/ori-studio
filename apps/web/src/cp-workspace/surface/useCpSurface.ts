@@ -21,6 +21,7 @@ import {
   fitUserCameraWithin,
   frameUserCameraOnBounds,
   modelViewFromCamera,
+  scaleInset,
   unprojectDevicePoint,
   userBoundsInView,
   userBoundsVisibleShare,
@@ -273,16 +274,6 @@ interface LiveOptions<Hit> extends UseCpSurfaceOptions<Hit> {
   lineFloorCss: number;
 }
 
-/** An inset in CSS px, as the viewport's device px measure it. */
-function deviceInset(inset: CpSurfaceInset, viewport: Viewport): ViewportInset {
-  return {
-    top: inset.top * viewport.dpr,
-    right: inset.right * viewport.dpr,
-    bottom: inset.bottom * viewport.dpr,
-    left: inset.left * viewport.dpr,
-  };
-}
-
 function sameView(a: CpSurfaceView, b: CpSurfaceView): boolean {
   return (
     a.widthBoost === b.widthBoost &&
@@ -409,7 +400,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
       if (!bounds || !boxed) return cameraRef.current;
       fitRequestedRef.current = false;
       const fitted = inset
-        ? fitUserCameraWithin(bounds, viewport, deviceInset(inset, viewport), fitShare)
+        ? fitUserCameraWithin(bounds, viewport, scaleInset(inset, viewport.dpr), fitShare)
         : fitUserCamera(bounds, viewport, fitShare);
       cameraRef.current = fitted;
       lastFitRef.current = { ...fitted };
@@ -609,7 +600,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
     if (!canvas || !camera || !bounds) return;
     const viewport = cpCanvasViewport(canvas, dpr());
     if (viewport.width === 0 || viewport.height === 0) return;
-    const inset = covered ? deviceInset(covered, viewport) : null;
+    const inset = covered ? scaleInset(covered, viewport.dpr) : null;
     const fit = lastFitRef.current;
     const shows =
       fit !== null && userCamerasEqual(camera, fit)

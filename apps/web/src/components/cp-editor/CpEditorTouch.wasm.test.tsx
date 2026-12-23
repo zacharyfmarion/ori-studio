@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { gesture } from '../../cp-workspace/editing/canvasGestures.testSupport';
+import { cpCamera } from '../../cp-workspace/renderer/cpCameraRegistry';
 import { CP_DEFAULT_FAVORITE_ACTION_IDS } from '../../cp-workspace/toolCatalog/cpToolFavorites';
 import { isShiftLatched } from '../../cp-workspace/touchModifiers/shiftLatch';
 import i18n from '../../i18n';
@@ -155,6 +156,25 @@ describe.skipIf(!wasmAvailable)('the tools of a phone', () => {
     expect(sheet('Tools')).toBeNull();
     expect(find('Tools')).toBeNull();
     expect(document.activeElement).toBe(stage());
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a finding that is picked from the list', () => {
+  it.each([
+    ['clear of what is over the pattern by touch', PHONE, { top: 0, right: 0, bottom: 0, left: 0 }],
+    ['in the middle for a mouse', { ...TABLET, pointer: 'fine' as const }, undefined],
+  ])('is shown %s', async (_where, device, inset) => {
+    stubDevice(device);
+    await openOnSquare();
+    await act(
+      async () =>
+        void (await editor!.runCommand('DrawCreaseFree', { points: [p(-200, -200), p(0, 0)] }))
+    );
+    await until(() => button(/Foldability Error/));
+    const framed = vi.spyOn(cpCamera()!, 'frameModelBounds');
+    act(() => editor!.setActiveFinding(editor!.getState().checkResult!.diagnostic_entries![0].id));
+    expect(framed.mock.lastCall?.[1]).toEqual(inset);
+    expect(framed).toHaveBeenCalledOnce();
   });
 });
 

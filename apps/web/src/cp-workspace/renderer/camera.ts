@@ -180,18 +180,41 @@ export function fitUserCameraWithin(
   padding = 0.7,
   rotation = 0
 ): UserCamera {
+  const held = holdInset(viewport, inset);
+  const fitted = fitUserCamera(bounds, insetViewport(viewport, held), padding, rotation);
+  // The content's middle belongs at the shown part's middle.
+  panToShown(fitted, held);
+  return fitted;
+}
+
+const NO_INSET: ViewportInset = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** An inset in CSS pixels, in a viewport's own at `deviceRatio` of them to one. */
+export function scaleInset(inset: ViewportInset, deviceRatio: number): ViewportInset {
+  return {
+    top: inset.top * deviceRatio,
+    right: inset.right * deviceRatio,
+    bottom: inset.bottom * deviceRatio,
+    left: inset.left * deviceRatio,
+  };
+}
+
+/** The inset, less what of it would leave nothing to fit to. */
+function holdInset(viewport: Viewport, inset: ViewportInset): ViewportInset {
   const [left, right] = insetPair(inset.left, inset.right, viewport.width);
   const [top, bottom] = insetPair(inset.top, inset.bottom, viewport.height);
-  const shown: Viewport = {
-    ...viewport,
-    width: viewport.width - left - right,
-    height: viewport.height - top - bottom,
-  };
-  const fitted = fitUserCamera(bounds, shown, padding, rotation);
-  // The content's middle belongs at the shown part's middle, which is this far off the viewport's.
-  const shift = deviceDeltaToUser(fitted, (left - right) / 2, (top - bottom) / 2);
-  return { ...fitted, centerX: fitted.centerX - shift.x, centerY: fitted.centerY - shift.y };
+  return { top, right, bottom, left };
 }
+
+const insetViewport = (viewport: Viewport, inset: ViewportInset): Viewport => ({
+  ...viewport,
+  width: viewport.width - inset.left - inset.right,
+  height: viewport.height - inset.top - inset.bottom,
+});
+
+/** Move what is in the middle of the viewport to the middle of what an inset leaves of it. */
+const panToShown = (camera: UserCamera, { top, right, bottom, left }: ViewportInset): void =>
+  panUserCamera(camera, (left - right) / 2, (top - bottom) / 2);
 
 /**
  * Whether `bounds` lies wholly in the part of the viewport an inset leaves —
@@ -293,26 +316,32 @@ const FRAME_MAX_ZOOM_OVER_DOCUMENT_FIT = 4;
  *
  * Rotation is carried through untouched: jumping to a diagnostic must not also
  * straighten a view the user deliberately turned.
+ *
+ * With an `inset` the target goes to the middle of the part it leaves, and is
+ * fitted to that part.
  */
 export function frameUserCameraOnBounds(
   bounds: UserBounds,
   viewport: Viewport,
   camera: UserCamera,
-  documentBounds: UserBounds | null
+  documentBounds: UserBounds | null,
+  inset: ViewportInset = NO_INSET
 ): UserCamera {
-  const target = fitUserCamera(bounds, viewport, FRAME_PADDING, camera.rotation);
+  const shown = insetViewport(viewport, holdInset(viewport, inset));
+  const target = fitUserCamera(bounds, shown, FRAME_PADDING, camera.rotation);
   const documentFitZoom = documentBounds
-    ? fitUserCamera(documentBounds, viewport, undefined, camera.rotation).zoom
+    ? fitUserCamera(documentBounds, shown, undefined, camera.rotation).zoom
     : target.zoom;
-  return {
-    centerX: target.centerX,
-    centerY: target.centerY,
+  const framed = {
+    ...target,
     zoom: Math.max(
       camera.zoom,
       Math.min(target.zoom, documentFitZoom * FRAME_MAX_ZOOM_OVER_DOCUMENT_FIT)
     ),
-    rotation: camera.rotation,
   };
+  // However little it leaves: anywhere else, the target is under what covers it.
+  panToShown(framed, inset);
+  return framed;
 }
 
 /**
