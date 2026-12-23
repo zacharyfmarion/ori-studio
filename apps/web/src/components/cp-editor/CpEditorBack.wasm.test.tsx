@@ -6,6 +6,7 @@ import type { CpEditorRequest } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { engines, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import { navigateTo, setAppRouter } from '../../routing/appRouter';
+import { listenBeforeRouter } from '../../routing/movesFirst';
 import { useWelcomeDiscardGuard } from '../../routing/useWelcomeDiscardGuard';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -64,6 +65,13 @@ function App() {
 }
 
 let router: ReturnType<typeof createBrowserRouter> | null = null;
+/** What happens on the next move of the browser's history, before the app hears of it. */
+let beforeTheApp: (() => void) | null = null;
+window.addEventListener('popstate', () => {
+  const happens = beforeTheApp;
+  beforeTheApp = null;
+  happens?.();
+});
 const here = () => router!.state.location.pathname;
 /** A window's entry is on top. */
 const inWindow = () => router!.state.location.state !== null;
@@ -101,6 +109,7 @@ beforeEach(async () => {
   setUpWindow();
   view.crashes = false;
   window.history.pushState(null, '', '/fold');
+  listenBeforeRouter();
   router = createBrowserRouter([
     { path: '/', element: <App />, children: [{ path: '*', element: null }] },
   ]);
@@ -161,6 +170,27 @@ describe.skipIf(!wasmAvailable)('the browser’s Back in the editor’s window',
     await back();
     expect(question()).toBeNull();
     expect([opened.outcome, inWindow()]).toEqual([null, true]);
+  });
+
+  it('is one Back, pressed twice while the page was busy', async () => {
+    const opened = await openWindow();
+    await drawDiagonal();
+    // The second is on its way before the app has made anything of the first.
+    beforeTheApp = () => window.history.back();
+    await back();
+    expect(question()).not.toBeNull();
+    await press('Keep editing');
+    await settle();
+    expect([opened.outcome, inWindow(), window.location.pathname]).toEqual([
+      null,
+      true,
+      '/diagram',
+    ]);
+    await back();
+    await press('Discard');
+    await settle();
+    expect(opened.outcome).toBe('cancelled');
+    await expectNothingLeft();
   });
 
   it('goes on, once, when the window goes while it waits for the answer', async () => {

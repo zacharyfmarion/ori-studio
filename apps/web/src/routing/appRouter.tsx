@@ -4,6 +4,7 @@ import { getRuntimeSurface } from '../platform/runtime';
 import { SiteLocaleRoute } from '../site/SiteLocaleRoute';
 import { SitePageRoute } from '../site/SitePageRoute';
 import { CONTENT_PAGES, routeSegment, SITE_LOCALES } from '../site/sitePages';
+import { listenBeforeRouter } from './movesFirst';
 import { DESIGN_PATH, EDIT_PATH, LEGACY_DESIGN_PATHS } from './paths';
 import { RootLayout } from './RootLayout';
 import { startupHomePath } from './startupHome';
@@ -168,6 +169,7 @@ export function createAppRouter(): AppRouter {
     return createMemoryRouter(routes, { initialEntries: ['/'] });
   }
 
+  listenBeforeRouter();
   const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
   return createBrowserRouter(routes, { basename });
 }
