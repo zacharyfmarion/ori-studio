@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Diese Vorschläge lassen sich unter Einstellungen ▸ Allgemein ▸ Modelle abschalten."
   },
+  "cpEditor": {
+    "editOpen": "Der Faltmuster-Editor kann nicht geöffnet werden, solange in Bearbeiten ein Faltmuster offen ist.",
+    "unavailable": "Der Faltmuster-Editor ist nicht gestartet. Versuche es erneut."
+  },
   "cpRegionSolve": {
     "failed": "Dieses Muster konnte nicht gelöst werden",
     "incompleteAction": "„Erneut versuchen“, um die Topologie zu reparieren und erneut zu lösen, oder „Trotzdem übernehmen“, um diese Koordinaten zu behalten.",
@@ -31,6 +35,7 @@
       "noLayerOrder": "Seine Lagen ließen sich nicht ordnen, daher zeigt der Schritt das gefaltete Papier durchsichtig.",
       "noPattern": "Öffne zuerst ein Faltmuster in Bearbeiten.",
       "orderNotKept": "Die Lagenreihenfolge dieses Schritts ließ sich auf der Fläche, die sein Blatt jetzt festhält, nicht beibehalten, daher wurde der Schritt nicht geändert.",
+      "poseAgain": "Das Bild dieses Schritts zeigt noch sein altes Muster. Posiere ihn erneut, um es zu aktualisieren.",
       "readOnly": "Dieses Diagramm wurde mit einem neueren Ori Studio erstellt und wird schreibgeschützt geöffnet.",
       "refused": "Dieses Muster lässt sich nicht falten",
       "spreadFailed": "Seine Lagen ließen sich mit „Standard“ nicht auffächern, daher zeigt der Schritt sie unaufgefächert. Versuche stattdessen „Affin“ oder „Tiefe“.",
@@ -55,10 +60,6 @@
       "someSpreadFailed_one": "Die Lagen eines Schritts ließen sich mit „Standard“ nicht auffächern, daher zeigt er sie unaufgefächert. Versuche stattdessen „Affin“ oder „Tiefe“.",
       "someSpreadFailed_other": "Die Lagen von {{count}} Schritten ließen sich mit „Standard“ nicht auffächern, daher zeigen diese sie unaufgefächert. Versuche stattdessen „Affin“ oder „Tiefe“.",
       "stepGone": "Dieser Schritt ist nicht mehr in der Falten-Folge."
-    },
-    "import": {
-      "otherWorkspaceFirst": "Machen Sie zuerst die späteren Änderungen im anderen Arbeitsbereich rückgängig oder wiederholen Sie sie: Der Import hat Bearbeiten und Diagramm geändert.",
-      "restoreFailed": "Die importierten Schritte konnten nicht wiederhergestellt werden."
     },
     "layerOrder": {
       "chosenOrderRemoved": "Die gewählte Lagenreihenfolge des Schritts gehörte zu seinem alten Muster und wurde entfernt. Mit Rückgängig kommt sie zurück.",

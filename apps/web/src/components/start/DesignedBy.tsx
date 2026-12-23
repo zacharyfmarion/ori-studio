@@ -8,11 +8,16 @@ export interface DesignedByProps {
   onOpen?: () => void;
 }
 
-/** "Designed by …", the name linked where the designer has a page of their own. */
+/**
+ * "Designed by …", the name linked where the designer has a page of their own.
+ *
+ * Not the key `startFigure.credit`: that one used to have Brandon Wong's name in
+ * its text, and the service worker can still serve a catalog that says so.
+ */
 export function DesignedBy({ designer, linkClassName, onOpen }: DesignedByProps) {
   return (
     <Trans
-      i18nKey="common:startFigure.credit"
+      i18nKey="common:startFigure.designedBy"
       defaults="Designed by <0>{{designer}}</0>"
       values={{ designer: designer.name }}
       components={[

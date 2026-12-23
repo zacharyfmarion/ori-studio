@@ -19,6 +19,7 @@
     "stripTitle": "このツールバーが停止しました"
   },
   "cp": {
+    "beingSaved": "展開図の保存中は変更できません。",
     "foldProducedNothing": "これらの折り線には描画できる平坦な折り上がり形状がありません",
     "layerOrderNotApplied": "{{name}} にこの重なり順を適用できませんでした。図は変わっていません。",
     "layerOrderNotFolded": "これらの折り線をこの重なり順で折れませんでした。",

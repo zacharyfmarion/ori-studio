@@ -7,6 +7,8 @@
  * effect fire again for a repeated action. Nothing here can be triggered by a
  * re-render, which is the whole point.
  */
+import type { ViewportInset } from './camera';
+
 export interface CpCameraHandle {
   zoomIn(): void;
   zoomOut(): void;
@@ -17,8 +19,14 @@ export interface CpCameraHandle {
   rotateBy(radians: number): void;
   rotateTo(radians: number): void;
   rotateReset(): void;
-  /** Jump to a region of the model — see `frameUserCameraOnBounds` for the rules. */
-  frameModelBounds(bounds: { minX: number; minY: number; maxX: number; maxY: number }): void;
+  /**
+   * Jump to a region of the model — see `frameUserCameraOnBounds` for the rules.
+   * `inset`, in CSS pixels, is what the screen has over the canvas.
+   */
+  frameModelBounds(
+    bounds: { minX: number; minY: number; maxX: number; maxY: number },
+    inset?: ViewportInset
+  ): void;
 }
 
 let current: CpCameraHandle | null = null;

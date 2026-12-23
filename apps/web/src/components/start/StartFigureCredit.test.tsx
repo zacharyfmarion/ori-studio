@@ -1,5 +1,7 @@
+import i18n from 'i18next';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allByRole, byRole } from '../../test/roleQueries';
 import { StartFigureCredit } from './StartFigureCredit';
@@ -50,6 +52,25 @@ describe('StartFigureCredit', () => {
       model: 'christmas-tree-card',
       surface: 'start-screen',
     });
+  });
+
+  it('names the right designer over a cached catalog from before there were several', async () => {
+    // The service worker serves the last visit's catalog to the new build once.
+    const stale = i18n.createInstance();
+    await stale.use(initReactI18next).init({
+      lng: 'en',
+      resources: {
+        en: { common: { startFigure: { credit: 'Designed by <2>Brandon Wong</2>' } } },
+      },
+    });
+    act(() =>
+      root.render(
+        <I18nextProvider i18n={stale}>
+          <StartFigureCredit figure="christmas-tree-card" shown />
+        </I18nextProvider>
+      )
+    );
+    expect(container.textContent).toContain('Designed by FoxInTheClouds');
   });
 
   it('links a designer’s name to their page, and offers no diagram where there is none', () => {

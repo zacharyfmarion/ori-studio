@@ -390,7 +390,7 @@
     "increase": "Increase {{label}}"
   },
   "startFigure": {
-    "credit": "Designed by <0>{{designer}}</0>",
+    "designedBy": "Designed by <0>{{designer}}</0>",
     "diagram": "Get the diagram on {{site}}"
   },
   "toolbar": {

@@ -119,6 +119,17 @@ describe('captureStep, a crease pattern', () => {
     });
   });
 
+  it('names the pattern it was asked of on the source, and nothing for the open one', async () => {
+    const CP: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
+    const sourceOf = async (patch: Partial<CaptureStepRequest>) => {
+      const result = await captureStep(fakeCaptureRuntime(), request(CP, patch));
+      if (result.status !== 'captured') throw new Error('captured');
+      return result.source;
+    };
+    expect((await sourceOf({ pattern: 'asset-cp' })).pattern).toBe('asset-cp');
+    expect('pattern' in (await sourceOf({}))).toBe(false);
+  });
+
   // The stored scene lost every line's `joined` flags on its way through the
   // file's reader, so the border's corners painted with butt-cap notches.
   it('paints its stored picture with the joins its lines were captured with', async () => {

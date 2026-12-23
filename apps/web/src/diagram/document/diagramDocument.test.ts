@@ -81,7 +81,10 @@ import {
   sameSpread,
   SPREAD_AMOUNT_RANGE,
   spreadStartsFor,
+  isCpDocumentAsset,
+  isPictureAsset,
   type DiagramCpRender,
+  type DiagramCpSource,
   type DiagramLayerSpread,
   type SentReferencesEntry,
   type SentReferencesStep,
@@ -90,9 +93,12 @@ import {
   type DiagramStep,
   type KnownDiagramAsset,
 } from './diagramDocument';
+import { storedCpSource } from './diagramFile';
 import {
+  cpDocumentAsset,
   cpSource,
   cpStep,
+  ownedStep,
   referencesSource,
   referencesStep,
   scenePicture,
@@ -1025,6 +1031,71 @@ describe('withReferencedAssets', () => {
     const { diagram, ids } = diagramWith(0);
     const { document } = insertPictureSteps(diagram, [svgAsset('a')], 0, ids);
     expect(withReferencedAssets(document)).toBe(document);
+  });
+});
+
+describe('a step’s own pattern', () => {
+  function ownedDiagram() {
+    const { diagram, ids } = diagramWith(0);
+    const document: DiagramDocument = {
+      ...insertSteps(diagram, [ownedStep('step-own', 'asset-cp')], 0),
+      assets: { 'asset-cp': cpDocumentAsset('asset-cp') },
+    };
+    return { document, ids };
+  }
+  const patternOf = (document: DiagramDocument, stepId: string) =>
+    (stepById(document, stepId)!.source as DiagramCpSource).pattern;
+
+  it('is kept by the step that names it, and goes with the last one', () => {
+    const { document } = ownedDiagram();
+    expect(withReferencedAssets(document)).toBe(document);
+    const emptied = withReferencedAssets(removeStepPicture(document, 'step-own'));
+    expect(emptied.assets).toEqual({});
+  });
+
+  it('is shared by a copy of the step until one of the two is edited', () => {
+    const { document, ids } = ownedDiagram();
+    const copied = duplicateStep(document, 'step-own', ids)!;
+    expect(patternOf(copied.document, copied.stepId)).toBe('asset-cp');
+    expect(Object.keys(withReferencedAssets(copied.document).assets)).toEqual(['asset-cp']);
+
+    const source = stepById(document, 'step-own')!.source as DiagramCpSource;
+    const edited = withReferencedAssets(
+      setLinkedPicture(
+        {
+          ...copied.document,
+          assets: { ...copied.document.assets, 'asset-new': cpDocumentAsset('asset-new', 9) },
+        },
+        copied.stepId,
+        { source: { ...source, pattern: 'asset-new' }, picture: scenePicture('scene-2') }
+      )
+    );
+    expect(patternOf(edited, copied.stepId)).toBe('asset-new');
+    expect(patternOf(edited, 'step-own')).toBe('asset-cp');
+    expect(edited.assets).toEqual({
+      'asset-cp': cpDocumentAsset('asset-cp'),
+      'asset-new': cpDocumentAsset('asset-new', 9),
+    });
+    expect(Object.keys(withReferencedAssets(removeSteps(edited, ['step-own'])).assets)).toEqual([
+      'asset-new',
+    ]);
+  });
+
+  it('captured again as it is, is no edit: undo gets no entry', () => {
+    const { document } = ownedDiagram();
+    const step = stepById(document, 'step-own')!;
+    const again = storedCpSource(step.source as DiagramCpSource)!;
+    expect(setLinkedPicture(document, step.id, { source: again, picture: step.picture })).toBe(
+      document
+    );
+  });
+
+  it('is no picture: a picture is an SVG or a bitmap', () => {
+    expect(isPictureAsset(cpDocumentAsset('asset-cp'))).toBe(false);
+    expect(isPictureAsset(svgAsset('art'))).toBe(true);
+    expect(isCpDocumentAsset(cpDocumentAsset('asset-cp'))).toBe(true);
+    expect(isCpDocumentAsset(svgAsset('art'))).toBe(false);
+    expect(isCpDocumentAsset({ id: 'x', unknown: { kind: 'cp-document' } })).toBe(false);
   });
 });
 

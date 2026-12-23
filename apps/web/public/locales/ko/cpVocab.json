@@ -554,7 +554,7 @@
     },
     "cp_action_circle_draw_concentric_two_circle_select": {
       "label": "두 원에서 동심원",
-      "tooltip": "선택한 원에서 두 Oriedita 동심 오프셋 원 생성",
+      "tooltip": "선택한 원에서 두 개의 동심 오프셋 원 생성",
       "disabledReason": "준비됨"
     },
     "cp_action_parallel_draw_width": {

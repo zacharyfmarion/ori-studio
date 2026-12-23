@@ -12,6 +12,7 @@ import { listenForCommandDialogEscape } from './commandDialogEscape';
 import { CreaseExportDialog } from './CreaseExportDialog';
 import { Button } from './ui/Button';
 import { IconButton } from './ui/IconButton';
+import { useTabStaysInside } from './ui/useModalDialog';
 import styles from './CommandDialogModal.module.css';
 
 export function CommandDialogModal() {
@@ -22,6 +23,8 @@ export function CommandDialogModal() {
   const [optionChecked, setOptionChecked] = useState(false);
 
   useEffect(() => registerCommandDialogHost(), []);
+  const root = useRef<HTMLDivElement | null>(null);
+  useTabStaysInside(root);
 
   /**
    * The button a keyboard user lands on: the safe one. Cancel when confirming
@@ -84,6 +87,7 @@ export function CommandDialogModal() {
     const danger = dialog.tone === 'danger';
     return (
       <div
+        ref={root}
         role="dialog"
         aria-modal="true"
         aria-label={dialog.title}
@@ -140,6 +144,7 @@ export function CommandDialogModal() {
     const danger = dialog.tone === 'danger';
     return (
       <div
+        ref={root}
         role="dialog"
         aria-modal="true"
         aria-label={dialog.title}
@@ -202,6 +207,7 @@ export function CommandDialogModal() {
   if (dialog.type === 'choice') {
     return (
       <div
+        ref={root}
         role="dialog"
         aria-modal="true"
         aria-label={dialog.title}
@@ -269,6 +275,7 @@ export function CommandDialogModal() {
 
   return (
     <div
+      ref={root}
       role="dialog"
       aria-modal="true"
       aria-label={dialog.title}

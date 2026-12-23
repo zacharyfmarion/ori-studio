@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Vous pouvez désactiver ces suggestions dans Réglages ▸ Général ▸ Modèles."
   },
+  "cpEditor": {
+    "editOpen": "L’éditeur de patrons de plis ne peut pas s’ouvrir tant qu’un patron de plis est ouvert dans Édition.",
+    "unavailable": "L’éditeur de patrons de plis n’a pas démarré. Réessayez."
+  },
   "cpRegionSolve": {
     "failed": "Impossible de résoudre ce patron",
     "incompleteAction": "« Réessayer » pour réparer la topologie et relancer la résolution, ou « Accepter quand même » pour conserver ces coordonnées.",
@@ -32,6 +36,7 @@
       "noLayerOrder": "Ses couches n’ont pas pu être ordonnées\u00a0: l’étape montre le papier plié en transparence.",
       "noPattern": "Ouvrez d’abord un patron de plis dans Édition.",
       "orderNotKept": "L’ordre des couches de cette étape n’a pas pu être conservé sur la face que sa feuille immobilise désormais, l’étape n’a donc pas été modifiée.",
+      "poseAgain": "L’image de cette étape montre encore son ancien patron. Refaites la pose pour la mettre à jour.",
       "readOnly": "Ce diagramme a été créé avec une version plus récente d’Ori Studio et s’ouvre en lecture seule.",
       "refused": "Ce patron ne se plie pas",
       "spreadFailed": "Ses couches n’ont pas pu être écartées avec Par défaut, l’étape les montre donc sans écart. Essayez plutôt Affine ou Profondeur.",
@@ -60,10 +65,6 @@
       "someSpreadFailed_many": "Les couches de {{count}} étapes n’ont pas pu être écartées avec Par défaut, elles les montrent donc sans écart. Essayez plutôt Affine ou Profondeur.",
       "someSpreadFailed_other": "Les couches de {{count}} étapes n’ont pas pu être écartées avec Par défaut, elles les montrent donc sans écart. Essayez plutôt Affine ou Profondeur.",
       "stepGone": "Cette étape n’est plus dans la séquence de Plier."
-    },
-    "import": {
-      "otherWorkspaceFirst": "Annulez ou rétablissez d’abord les modifications suivantes dans l’autre espace de travail\u00a0: l’importation a modifié Édition et Diagramme.",
-      "restoreFailed": "Impossible de restaurer les étapes importées."
     },
     "layerOrder": {
       "chosenOrderRemoved": "L’ordre des couches choisi pour l’étape concernait son ancien patron, il a donc été retiré. Annuler le rétablit.",

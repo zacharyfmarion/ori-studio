@@ -31,7 +31,7 @@ function Parts({ id, disabled = false }: { id: string; disabled?: boolean }) {
   return <input ref={field} aria-label="Parts" defaultValue="4" disabled={disabled} />;
 }
 
-/** A sheet that focuses itself as it opens, as `WorkspaceViewDrawer` does: after its content's effects. */
+/** A sheet that focuses itself as it opens, as `ViewSheet` does: after its content's effects. */
 function Sheet({ children }: { children: ReactNode }) {
   const sheet = useRef<HTMLDivElement | null>(null);
   useEffect(() => sheet.current?.focus(), []);

@@ -560,6 +560,8 @@ export type CaptureLayerOrder =
 export interface CaptureStepRequest {
   /** The document snapshot the capture starts from, and is fingerprinted against. */
   document: OristudioCpDocumentSnapshot;
+  /** The asset `document` is kept in, for a step's own pattern; absent for the open one. */
+  pattern?: string;
   /** The sheet index, for a segment scope; null while it is not ready. */
   sheets: CpSheetIndex | null;
   scope: DiagramCpScope;
@@ -729,6 +731,7 @@ export async function captureStep(
     const held = foldsHeld(render) ? plan.held : plan.kept;
     const stored = storedCpSource({
       kind: 'cp',
+      ...(request.pattern !== undefined ? { pattern: request.pattern } : {}),
       scope,
       fingerprint: creasesFingerprint(creases, render),
       ...(drawnFingerprint ? { drawnFingerprint } : {}),

@@ -4,8 +4,8 @@ import { getMenuBarDef, type MenuTranslate } from './menuDefinition';
 import { buildNativeMenu, nativeMenuSignature } from './nativeMenu';
 import { focusOwnsTextEditing, subscribeTextEditingFocus } from './textEditingFocus';
 import { useShortcutStore } from '../store/shortcutStore';
-import { selectWorkspaceCapabilities } from '../store/workspaceStore/capabilities';
-import { useWorkspaceCapabilities } from '../store/workspaceStore/useWorkspaceCapabilities';
+import { selectMenuCapabilities } from '../store/workspaceStore/capabilities';
+import { useMenuCapabilities } from '../store/workspaceStore/useWorkspaceCapabilities';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { usesNativeAppMenu } from '../platform/runtime';
 import { reportError } from '../monitoring';
@@ -30,6 +30,9 @@ function noTextEditing(): boolean {
  * Design and Crease Pattern menus appear and disappear on the native bar exactly
  * as they do in-canvas. A no-op on the web surface.
  *
+ * Over a dialog that edits a crease pattern, the Edit and Crease Pattern menus
+ * are for that pattern ({@link useMenuCapabilities}).
+ *
  * **macOS only, and that is load-bearing on both sides.** `buildNativeMenu`
  * prepends the standard app submenu, whose `Services` / `HideOthers` / `ShowAll`
  * items are macOS-only predefined items, and `setAsAppMenu` does not attach the
@@ -48,7 +51,7 @@ export function useTauriNativeMenu(): void {
   // happened to invalidate the signature.
   const defaultsSource = useShortcutStore((state) => state.defaultsSource);
   const resolution = useMemo(() => ({ overrides, defaultsSource }), [overrides, defaultsSource]);
-  const capabilities = useWorkspaceCapabilities();
+  const capabilities = useMenuCapabilities();
   // Translated menu labels so the native macOS bar localizes with the app; the signature
   // below then includes the localized text, so switching language rebuilds the OS menu.
   const menuDef = useMemo(() => getMenuBarDef(resolution, translate), [resolution, translate]);
@@ -75,7 +78,7 @@ export function useTauriNativeMenu(): void {
   useEffect(() => {
     if (!usesNativeAppMenu()) return;
     const token = (buildToken.current += 1);
-    const freshCapabilities = selectWorkspaceCapabilities(useWorkspaceStore.getState());
+    const freshCapabilities = selectMenuCapabilities(useWorkspaceStore.getState());
     const { overrides: freshOverrides, defaultsSource: freshSource } = useShortcutStore.getState();
     void buildNativeMenu(
       freshCapabilities,

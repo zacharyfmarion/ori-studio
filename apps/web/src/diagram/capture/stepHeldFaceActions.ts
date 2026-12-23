@@ -2,19 +2,24 @@
  * The Held face row's Reset (`implementation-plans/hold-still-face.md`, P6,
  * P7): a step holding a face picked for it alone, in its Layer order dialog,
  * put back on its sheet's face — the face Edit holds — so it follows its
- * sheet again. Pick is the dialog's (`stepLayerOrderActions.ts`).
+ * sheet again. Edit holds none for a step that owns its pattern: that one goes
+ * back to the middle of its paper. Pick is the dialog's
+ * (`stepLayerOrderActions.ts`).
  */
 import { trackHeldFaceChanged } from '../../analytics';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { isLockedStep, stepById } from '../document/diagramDocument';
+import { isLockedStep, ownsPattern, stepById } from '../document/diagramDocument';
 import { knownCreasesOf } from './captureCreases';
-import { layerOrderOf, sayCaptureOutcome } from './stepCaptureActions';
+import { layerOrderOf, patternOf, sayCaptureOutcome } from './stepCaptureActions';
 import { isOwnHeld, rejoinSheetHold } from './stepHold';
 
 const store = { get: useWorkspaceStore.getState };
 
 /** The undo step a reset makes. */
 export const RESET_HELD_FACE_LABEL = 'Hold the same face as Edit';
+
+/** The same, of a step that owns its pattern. */
+export const RESET_OWN_HELD_FACE_LABEL = 'Hold the middle of the paper';
 
 /**
  * Put a step holding a face of its own back on its sheet's, as one capture
@@ -35,9 +40,10 @@ export async function resetStepHeldFace(stepId: string): Promise<boolean> {
   const outcome = await state.captureDiagramStep(stepId, {
     scope: source.scope,
     known: knownCreasesOf(source),
+    ...patternOf(source),
     render: { ...source.render, side: 'front', rotationDeg: 0 },
     kind: 'diagram-capture',
-    label: RESET_HELD_FACE_LABEL,
+    label: ownsPattern(source) ? RESET_OWN_HELD_FACE_LABEL : RESET_HELD_FACE_LABEL,
     hold: rejoinSheetHold(source),
     ...layerOrderOf(source),
   });

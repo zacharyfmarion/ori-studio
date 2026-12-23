@@ -1,0 +1,4 @@
+/* At rest the label keeps the room its spinner takes (13px, and the button's 6px gap), so the button is one width. */
+.label:not([data-busy]) {
+  margin-inline: calc((13px + 6px) / 2);
+}
