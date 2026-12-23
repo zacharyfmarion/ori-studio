@@ -13,16 +13,24 @@ import styles from './CpEditorView.module.css';
 export interface CpEditorViewProps extends Pick<PrivateCpEditor, 'showIn'> {
   session: CpEditingSession;
   menu: CpPatternContextMenu;
+  /** Held outside, where a key or a menu opens its window too. */
+  creaseAngleOpen: boolean;
+  onCreaseAngleOpenChange: (open: boolean) => void;
 }
 
 /** The pattern of the editor it is in, drawn on with `session`'s tool, and what floats over it: the bar and the tool's window. */
-export function CpEditorView({ session, menu, showIn }: CpEditorViewProps) {
+export function CpEditorView({
+  session,
+  menu,
+  showIn,
+  creaseAngleOpen,
+  onCreaseAngleOpenChange,
+}: CpEditorViewProps) {
   const { tool, measure, input, cancel, cancelOnCanvas } = session;
   const [pane, setPane] = useState<HTMLElement | null>(null);
   const boundaryRef = useMemo(() => ({ current: pane }), [pane]);
   const view = useCpCanvasView();
   const selection = useCpEditor((state) => state.selection);
-  const [creaseAngleOpen, setCreaseAngleOpen] = useState(false);
   useEffect(
     () => showIn({ frameModelBounds: (bounds) => cpCamera()?.frameModelBounds(bounds) }),
     [showIn]
@@ -39,7 +47,7 @@ export function CpEditorView({ session, menu, showIn }: CpEditorViewProps) {
         session={session}
         view={view}
         creaseAngleOpen={creaseAngleOpen}
-        onCreaseAngleOpenChange={setCreaseAngleOpen}
+        onCreaseAngleOpenChange={onCreaseAngleOpenChange}
         boundaryRef={boundaryRef}
       />
       {tool.activeCommand && (

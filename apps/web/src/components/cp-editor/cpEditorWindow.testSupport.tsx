@@ -101,6 +101,11 @@ export function open(given: Partial<CpEditorRequest> = {}): { outcome: CpEditorO
   return opened;
 }
 
+export const lines = () => editor!.getState().document?.document.crease_pattern.line_segments ?? [];
+/** The rail's tool in hand: its line type is on besides. */
+export const inHand = () =>
+  document.querySelector('aside [aria-disabled][data-active]')?.getAttribute('aria-label');
+
 /** Wait until `look` no longer throws. */
 export async function until(look: () => void): Promise<void> {
   await act(() => vi.waitFor(look, { timeout: 5000 }));

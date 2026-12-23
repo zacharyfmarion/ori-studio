@@ -6,20 +6,19 @@ import { gesture } from '../../cp-workspace/editing/canvasGestures.testSupport';
 import type { Point } from '../../lib/geometry';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { queryByRole } from '../../test/roleQueries';
-import { CpEditorMount } from './CpEditorMount';
 import {
   button,
   canvas,
   editor,
-  EditorOnScreen,
   editorWindow,
-  open,
+  inHand,
+  lines,
   press,
   setUpWindow,
-  show,
   tearDownWindow,
   until,
 } from './cpEditorWindow.testSupport';
+import { openOnNothing, openOnSquare } from './openCpEditor.testSupport';
 
 vi.mock('../../engines/cpTaskSession', async () => {
   const { testTaskSession } = await import('../../cp-editor/privateCpEditor.testSupport');
@@ -35,29 +34,8 @@ vi.mock('../../cp-workspace/renderer/webglSupport', async (original) => ({
 }));
 
 const p = (x: number, y: number): Point => ({ x, y });
-const lines = () => editor!.getState().document?.document.crease_pattern.line_segments ?? [];
-/** The rail's tool in hand: its line type is on besides. */
-const inHand = () =>
-  document.querySelector('aside [aria-disabled][data-active]')?.getAttribute('aria-label');
 const toolWindow = () => queryByRole(document, 'region', 'Crease pattern tool options');
 const near = ({ x, y }: Point) => ({ x: expect.closeTo(x), y: expect.closeTo(y) });
-
-function openOnNothing(given: Partial<CpEditorRequest> = {}) {
-  show(
-    <>
-      <CpEditorMount />
-      <EditorOnScreen />
-    </>
-  );
-  return open(given);
-}
-async function openOnSquare(given: Partial<CpEditorRequest> = {}) {
-  const opened = openOnNothing(given);
-  await until(() => expect(button('Start with a blank square')).toBeTruthy());
-  await press('Start with a blank square');
-  await until(() => expect(canvas()).not.toBeNull());
-  return opened;
-}
 
 beforeEach(setUpWindow);
 afterEach(() => {

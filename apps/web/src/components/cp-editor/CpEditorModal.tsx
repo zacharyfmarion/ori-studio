@@ -10,12 +10,13 @@ import { DialogFootNote } from '../ui/DialogFootNote';
 import { DialogSubject } from '../ui/DialogSubject';
 import { ModalFrame, useModalFullScreen } from '../ui/ModalFrame';
 import { CpEditorCommitButton } from './CpEditorCommitButton';
-import { CpEditorDesk } from './CpEditorDesk';
+import { CpEditorDesk, type CpEditorDeskHandle } from './CpEditorDesk';
 import { CpEditorFindings } from './CpEditorFindings';
 import { CpEditorViewTools } from './CpEditorViewTools';
 import { useCpEditorClosing } from './useCpEditorClosing';
 import { useCpEditorFiles } from './useCpEditorFiles';
 import { useCpEditorRefusals } from './useCpEditorRefusals';
+import { useCpEditorShortcuts } from './useCpEditorShortcuts';
 import { usePatternEditable, usePrivateCpEditor } from './usePrivateCpEditor';
 
 /** The crease pattern editor's window: one opening, over the whole app. */
@@ -48,6 +49,8 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
     }),
     [editor]
   );
+  const desk = useRef<CpEditorDeskHandle>(null);
+  const shortcuts = useCpEditorShortcuts(editor, desk);
 
   const commit = (instead = false) => {
     // It would land the pattern the file is about to replace.
@@ -62,9 +65,13 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const close = useCpEditorClosing(opening);
   const cancel = () => void close();
   const escape = () => {
-    if (!findingsOpen || committing.getState().busy) return cancel();
-    setFindingsOpen(false);
-    headline.current?.focus();
+    if (committing.getState().busy) return cancel();
+    if (findingsOpen) {
+      setFindingsOpen(false);
+      headline.current?.focus();
+      return;
+    }
+    if (!desk.current?.takeBack()) cancel();
   };
 
   return (
@@ -95,6 +102,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
         }
         {...files.dropHandlers}
         history={history}
+        shortcuts={shortcuts}
         onClose={cancel}
         onEscape={escape}
         closeOnBackdrop={false}
@@ -120,7 +128,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
           </>
         }
       >
-        <CpEditorDesk opening={opening} files={files}>
+        <CpEditorDesk ref={desk} opening={opening} files={files}>
           <CpEditorFindings
             editor={editor}
             expanded={findingsOpen}
