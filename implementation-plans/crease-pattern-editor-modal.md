@@ -2852,3 +2852,19 @@ of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
 - [x] 7.1 Importing several patterns
 - [x] 7.2 What the old import leaves behind
 - [ ] 8.1 Checked on the web, the Mac app, an iPhone and an Android phone
+  - [x] The web, in Chromium, WebKit and Firefox, on a development and a
+    production build: every way in, every Show as, save and reopen, undo across
+    the commit, a pattern with errors, an engine that dies mid-draw, the
+    browser's Back (2026-12-23)
+  - [x] Keys and both wheel settings beside Edit, with keys moved in Settings and
+    with a sheet open; an iPad simulator with a keyboard; Control instead of
+    Command, in a Chromium that says it is Windows (2026-12-23)
+  - [x] The Mac app, a debug build, with its menu bar (2026-12-23)
+  - [x] A phone's layout in an Android 14 emulator, a tablet's in an iPad
+    simulator, both turned on their sides; all nine languages down to 320 px
+    (2026-12-23)
+  - [x] The numbers: 0 of 420 diagram steps changed, no difference in 83
+    gestures, about 10,000 creases as fast as in Edit (2026-12-23)
+  - [ ] The final pull request's preview
+  - [ ] An iPhone, and five minutes with a real phone
+  - Windows and Linux: no machine for them; the pull request says so
