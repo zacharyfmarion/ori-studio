@@ -226,6 +226,98 @@ describe('useDiagramPaneReveal', () => {
       expect(shown).toBe('diagram-page');
     });
 
+    describe('stays in front of the rest once what was selected went from there (multi-select D5)', () => {
+      const plain = { toggle: false, range: false };
+      const selectBoth = () => {
+        annotating();
+        act(() => state().selectDiagramAnnotations(['a-1', 'a-2']));
+        expect(shown).toBe('diagram-layers');
+      };
+      const remove = (...ids: string[]) =>
+        act(() => {
+          state().editDiagramAnnotations(state().diagramSelectedStepId!, 'Delete', (marks) =>
+            marks.filter(({ id }) => !ids.includes(id))
+          );
+        });
+
+      it('deleted: one mark, or several at once, whatever is left', () => {
+        annotating();
+        act(() => state().selectDiagramAnnotation('a-1'));
+        remove('a-1');
+        expect(state().diagramSelectedAnnotationId).toBeNull();
+        expect(shown).toBe('diagram-layers');
+        // The next one selected and deleted there: still in front.
+        act(() => state().selectDiagramAnnotation('a-2'));
+        remove('a-2');
+        expect(shown).toBe('diagram-layers');
+      });
+
+      it('let go by a press on its own row in the list', () => {
+        annotating();
+        act(() => state().pressDiagramLayer('a-1', plain));
+        expect(shown).toBe('diagram-layers');
+        act(() => state().pressDiagramLayer('a-1', plain));
+        expect(state().diagramSelectedAnnotationId).toBeNull();
+        expect(shown).toBe('diagram-layers');
+      });
+
+      it('and gives the tab back once the canvas is pressed, Escape lets go, or the step is left', () => {
+        selectBoth();
+        remove('a-1', 'a-2');
+        expect(shown).toBe('diagram-layers');
+        // A press on empty canvas, and Escape: nothing selected, said again.
+        act(() => state().selectDiagramAnnotation(null));
+        expect(shown).toBe('diagram-step');
+
+        selectBothAgain();
+        remove('a-1', 'a-2');
+        act(() => state().closeDiagramStep());
+        expect(shown).toBe('diagram-step');
+      });
+
+      it('but not for a tab the user changed to since', () => {
+        selectBoth();
+        remove('a-1', 'a-2');
+        show('diagram-page');
+        act(() => state().selectDiagramAnnotation(null));
+        expect(shown).toBe('diagram-page');
+      });
+
+      it('nor when the canvas lets several go, which gives the tab back as one does', () => {
+        selectBoth();
+        act(() => state().selectDiagramAnnotation(null));
+        expect(shown).toBe('diagram-step');
+      });
+
+      it('nor when an undo takes the mark back that was selected', () => {
+        useWorkspaceStore.setState({ activePanelId: 'diagram' });
+        const stepId = annotating();
+        act(() => {
+          state().editDiagramAnnotations(
+            stepId,
+            'Add annotation',
+            (marks) => [...marks, { id: 'a-3', kind: 'star', from: [0.3, 0.3], to: [0.3, 0.3] }],
+            { select: 'a-3' }
+          );
+        });
+        expect(shown).toBe('diagram-layers');
+        act(() => void state().undo());
+        expect(state().diagramSelectedAnnotationId).toBeNull();
+        expect(shown).toBe('diagram-step');
+      });
+
+      function selectBothAgain() {
+        act(() => {
+          state().editDiagramAnnotations(state().diagramSelectedStepId!, 'Add', () => [
+            { id: 'a-1', kind: 'star', from: [0.1, 0.2], to: [0.1, 0.2] },
+            { id: 'a-2', kind: 'circle', from: [0.5, 0.5], to: [0.5, 0.5] },
+          ]);
+          state().selectDiagramAnnotations(['a-1', 'a-2']);
+        });
+        expect(shown).toBe('diagram-layers');
+      }
+    });
+
     it('comes forward for an enlarged step’s frame, a layer of its step though no mark (Revision 2)', () => {
       enlarged(annotating());
       show('diagram-step');

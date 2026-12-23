@@ -635,7 +635,7 @@ export function stepCaptureFailure(
 }
 
 /** The slice's commit: one undo step, the project dirty, nothing for an edit that changes nothing. */
-export type DiagramCommit = ProjectDocumentCommit<DiagramDocument>;
+export type DiagramCommit = ProjectDocumentCommit<WorkspaceState, DiagramDocument>;
 
 /** Capture a step's picture from its pattern as it stands, and commit it. */
 export async function runDiagramCapture(

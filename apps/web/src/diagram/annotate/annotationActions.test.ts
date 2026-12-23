@@ -7,6 +7,7 @@ import {
   buildAnnotationActions,
   deleteKeyEdit,
   flipKeyEdit,
+  nodeActionEdit,
   nudgePathNodeEdit,
   offersAnnotationAction,
   steppedNode,
@@ -36,7 +37,7 @@ const of = (
 describe('the annotation verbs', () => {
   it('offer Flip Arc on the three fold arrows, the pleat arrow, the white arrow and equal divisions alone, and Delete on every kind', () => {
     const flips = ANNOTATION_KINDS.filter((kind) =>
-      offersAnnotationAction('flip-arc', of('a', kind))
+      offersAnnotationAction('flip-arc', [of('a', kind)])
     );
     expect(flips).toEqual([
       'valley-arrow',
@@ -46,9 +47,9 @@ describe('the annotation verbs', () => {
       'white-arrow',
       'divisions',
     ]);
-    expect(ANNOTATION_KINDS.every((kind) => offersAnnotationAction('delete', of('a', kind)))).toBe(
-      true
-    );
+    expect(
+      ANNOTATION_KINDS.every((kind) => offersAnnotationAction('delete', [of('a', kind)]))
+    ).toBe(true);
   });
 
   it('give an eye its Flip row, F naming its Horizontal: mirrored across, it looks the other way and stays as upright (Revision 3, R3-9b A, F amended 2026-10-08)', () => {
@@ -56,7 +57,7 @@ describe('the annotation verbs', () => {
     // Looking down and to the right.
     const eye = of('e', 'eye', { from: [0.3, 0.4], to: [0.3, 0.4], angle: 30 });
     const actions = buildAnnotationActions(
-      eye,
+      [eye],
       { editable: true },
       { t, apply: (edit) => edits.push(edit) }
     );
@@ -67,7 +68,7 @@ describe('the annotation verbs', () => {
       ['delete', 'Delete', 'edit.delete'],
     ]);
     // F: down and to the left, not up and to the left as a half turn would have it.
-    const key = flipKeyEdit(eye)!;
+    const key = flipKeyEdit([eye])!;
     expect(key.label).toBe('Flip horizontal');
     expect(key.edit([eye])).toEqual([{ ...eye, angle: 150 }]);
     expect(key.flips).toEqual({ annotationId: 'e', axis: 'horizontal' });
@@ -75,22 +76,22 @@ describe('the annotation verbs', () => {
     expect(edits[0]!.edit([eye])).toEqual(key.edit([eye]));
     // Looking left, F has it look right, its angle unsaid; looking straight down, F changes nothing and falls through.
     const { angle: _left, ...right } = { ...eye, angle: 180 };
-    expect(flipKeyEdit({ ...eye, angle: 180 })!.edit([{ ...eye, angle: 180 }])).toEqual([right]);
-    expect(flipKeyEdit({ ...eye, angle: 90 })).toBeNull();
+    expect(flipKeyEdit([{ ...eye, angle: 180 }])!.edit([{ ...eye, angle: 180 }])).toEqual([right]);
+    expect(flipKeyEdit([{ ...eye, angle: 90 }])).toBeNull();
   });
 
   it('run Flip Arc with F where an arc flips and would change, and nothing on a mark with neither (Revision 3)', () => {
-    expect(flipKeyEdit(of('v', 'valley-arrow', { bend: ARROW_BEND }))!.label).toBe('Flip arc');
-    expect(flipKeyEdit(of('v', 'valley-arrow', { bend: 0 }))).toBeNull();
-    expect(flipKeyEdit(of('l', 'valley-line'))).toBeNull();
-    expect(flipKeyEdit(of('s', 'star', { to: [0.2, 0.3] }))).toBeNull();
+    expect(flipKeyEdit([of('v', 'valley-arrow', { bend: ARROW_BEND })])!.label).toBe('Flip arc');
+    expect(flipKeyEdit([of('v', 'valley-arrow', { bend: 0 })])).toBeNull();
+    expect(flipKeyEdit([of('l', 'valley-line')])).toBeNull();
+    expect(flipKeyEdit([of('s', 'star', { to: [0.2, 0.3] })])).toBeNull();
   });
 
   it('name Flip on a pleat arrow, which has no arc, and step its Zs to the other side and back (15c)', () => {
     const edits: AnnotationEdit[] = [];
     const pleat = of('p', 'pleat-arrow');
     const [flip] = verbsOf(
-      buildAnnotationActions(pleat, { editable: true }, { t, apply: (edit) => edits.push(edit) })
+      buildAnnotationActions([pleat], { editable: true }, { t, apply: (edit) => edits.push(edit) })
     );
     expect(flip).toMatchObject({
       id: 'flip-arc',
@@ -110,7 +111,7 @@ describe('the annotation verbs', () => {
     const divisions = of('d', 'divisions', { parts: 4, offset: 2.5 });
     const [flip] = verbsOf(
       buildAnnotationActions(
-        divisions,
+        [divisions],
         { editable: true },
         { t, apply: (edit) => edits.push(edit) }
       )
@@ -128,14 +129,14 @@ describe('the annotation verbs', () => {
     // On their line with no count, the template's symbol: alike either side, so held.
     const symbol = of('d', 'divisions', { parts: 4, offset: 0 });
     expect(
-      verbsOf(buildAnnotationActions(symbol, { editable: true }, { t, apply: vi.fn() }))[0]
+      verbsOf(buildAnnotationActions([symbol], { editable: true }, { t, apply: vi.fn() }))[0]
     ).toMatchObject({
       id: 'flip-arc',
       disabled: true,
     });
     const numbered = of('d', 'divisions', { parts: 4, offset: 0, numbered: true });
     expect(
-      verbsOf(buildAnnotationActions(numbered, { editable: true }, { t, apply: vi.fn() }))[0]
+      verbsOf(buildAnnotationActions([numbered], { editable: true }, { t, apply: vi.fn() }))[0]
     ).toMatchObject({
       disabled: false,
     });
@@ -144,7 +145,7 @@ describe('the annotation verbs', () => {
   it('come in the pane’s order with their keys, enabled only on a step that can change', () => {
     const apply = vi.fn();
     const arrow = verbsOf(
-      buildAnnotationActions(of('a', 'valley-arrow'), { editable: true }, { t, apply })
+      buildAnnotationActions([of('a', 'valley-arrow')], { editable: true }, { t, apply })
     );
     expect(
       arrow.map(({ id, label, shortcutId, disabled }) => ({ id, label, shortcutId, disabled }))
@@ -153,7 +154,7 @@ describe('the annotation verbs', () => {
       { id: 'delete', label: 'Delete', shortcutId: 'edit.delete', disabled: false },
     ]);
     const line = verbsOf(
-      buildAnnotationActions(of('l', 'valley-line'), { editable: false }, { t, apply })
+      buildAnnotationActions([of('l', 'valley-line')], { editable: false }, { t, apply })
     );
     expect(line.map(({ id, disabled }) => ({ id, disabled }))).toEqual([
       { id: 'delete', disabled: true },
@@ -164,7 +165,7 @@ describe('the annotation verbs', () => {
     const edits: AnnotationEdit[] = [];
     const [flip, remove] = verbsOf(
       buildAnnotationActions(
-        of('a', 'mountain-arrow', { bend: 0.2 }),
+        [of('a', 'mountain-arrow', { bend: 0.2 })],
         { editable: true },
         {
           t,
@@ -185,7 +186,7 @@ describe('the annotation verbs', () => {
   });
 
   it('flip an arrow written without a bend from References’ 60° arc', () => {
-    const { edit } = annotationActionEdit('flip-arc', 'a');
+    const { edit } = annotationActionEdit('flip-arc', ['a']);
     expect(edit([of('a', 'valley-arrow')])[0]!.bend).toBeCloseTo(-ARROW_BEND, 12);
     // Flip arc on a kind that does not offer it leaves it as it is.
     const push = of('a', 'push-arrow');
@@ -214,7 +215,7 @@ describe('Edit Path’s node verbs', () => {
     const apply = vi.fn<(edit: AnnotationEdit) => void>();
     const selectNode = vi.fn<(node: number | null) => void>();
     const actions = buildAnnotationActions(
-      annotation,
+      [annotation],
       { editable: true, editingPath: true, ...state },
       { t, apply, selectNode }
     );
@@ -225,7 +226,7 @@ describe('Edit Path’s node verbs', () => {
   it('are offered on a fold arrow with Edit Path in hand, and only there', () => {
     const ids = (annotation: KnownDiagramAnnotation, editingPath: boolean) =>
       verbsOf(
-        buildAnnotationActions(annotation, { editable: true, editingPath }, { t, apply: vi.fn() })
+        buildAnnotationActions([annotation], { editable: true, editingPath }, { t, apply: vi.fn() })
       ).map(({ id, group }) => `${group}:${id}`);
     expect(ids(S, true)).toEqual([
       'node:previous-node',
@@ -256,7 +257,7 @@ describe('Edit Path’s node verbs', () => {
     const ids = (annotation: KnownDiagramAnnotation, editingPath: boolean) =>
       verbsOf(
         buildAnnotationActions(
-          annotation,
+          [annotation],
           { editable: true, editingPath, node: 0 },
           { t, apply: vi.fn(), selectNode: vi.fn() }
         )
@@ -288,7 +289,7 @@ describe('Edit Path’s node verbs', () => {
       ],
     };
     expect(ids(bent, false)).toEqual(['flip-arc', 'reset-path', 'delete']);
-    expect(annotationActionEdit('reset-path', 'w').edit([bent])).toEqual([straight]);
+    expect(annotationActionEdit('reset-path', ['w']).edit([bent])).toEqual([straight]);
     // Nodes added along a straight one leave it straight: still nothing to flip (review).
     const along = {
       ...straight,
@@ -357,12 +358,12 @@ describe('Edit Path’s node verbs', () => {
     expect(corner.shapes).toEqual({ annotationId: 's', gesture: 'node_type' });
     const cornered = corner.edit([S])[0]!;
     expect(cornered.path![2]!.type).toBe('corner');
-    const smooth = annotationActionEdit('smooth-node', 's', { node: 2 }).edit([cornered])[0]!;
+    const smooth = nodeActionEdit('smooth-node', 's', { node: 2 }).edit([cornered])[0]!;
     expect(smooth.path![2]!.type).toBeUndefined();
   });
 
   it('add a node halfway along the segment after the selected one — before the tip — and select it', () => {
-    const after = annotationActionEdit('add-node', 's', { node: 1 });
+    const after = nodeActionEdit('add-node', 's', { node: 1 });
     expect(after.selectPathNode).toBe(2);
     expect(after.shapes).toEqual({ annotationId: 's', gesture: 'add_node' });
     const added = after.edit([S])[0]!;
@@ -370,28 +371,28 @@ describe('Edit Path’s node verbs', () => {
     // The nodes either side keep their places.
     expect([added.path![1]!.at, added.path![3]!.at]).toEqual([S.path![1]!.at, S.path![2]!.at]);
     // From the tip, the segment before it.
-    const tip = annotationActionEdit('add-node', 's', { node: 3 }).edit([S])[0]!;
+    const tip = nodeActionEdit('add-node', 's', { node: 3 }).edit([S])[0]!;
     expect(tip.path!.map((node) => node.at).filter((at, index) => index !== 3)).toEqual(
       S.path!.map((node) => node.at)
     );
     // An arc is shaped by it: its two nodes become three.
     const arc = of('a', 'valley-arrow', { bend: ARROW_BEND });
-    expect(annotationActionEdit('add-node', 'a', { node: 0 }).edit([arc])[0]!.path).toHaveLength(3);
+    expect(nodeActionEdit('add-node', 'a', { node: 0 }).edit([arc])[0]!.path).toHaveLength(3);
     // No node, no edit.
-    expect(annotationActionEdit('add-node', 's').edit([S])[0]).toBe(S);
+    expect(nodeActionEdit('add-node', 's').edit([S])[0]).toBe(S);
   });
 
   it('delete the node, selecting the one before, and a two-node arrow’s whole', () => {
-    const deleted = annotationActionEdit('delete-node', 's', { node: 2 });
+    const deleted = nodeActionEdit('delete-node', 's', { node: 2 });
     expect(deleted.selectPathNode).toBe(1);
     expect(deleted.edit([S])[0]!.path!.map((node) => node.at)).toEqual([
       [0.1, 0.5],
       [0.3, 0.4],
       [0.7, 0.5],
     ]);
-    expect(annotationActionEdit('delete-node', 's', { node: 0 }).selectPathNode).toBe(0);
+    expect(nodeActionEdit('delete-node', 's', { node: 0 }).selectPathNode).toBe(0);
     const arc = of('a', 'valley-arrow', { bend: ARROW_BEND });
-    const list = annotationActionEdit('delete-node', 'a', { node: 1 }).edit([
+    const list = nodeActionEdit('delete-node', 'a', { node: 1 }).edit([
       arc,
       of('b', 'valley-line'),
     ]);
@@ -399,8 +400,8 @@ describe('Edit Path’s node verbs', () => {
   });
 
   it('give Delete the node while one is selected, and the annotation otherwise', () => {
-    expect(deleteKeyEdit('s', 1)).toMatchObject({ label: 'Delete node', selectPathNode: 0 });
-    expect(deleteKeyEdit('s', null)).toMatchObject({ label: 'Delete annotation', select: null });
+    expect(deleteKeyEdit(['s'], 1)).toMatchObject({ label: 'Delete node', selectPathNode: 0 });
+    expect(deleteKeyEdit(['s'], null)).toMatchObject({ label: 'Delete annotation', select: null });
   });
 
   it('name the Delete key on the verb it runs: the node’s while one is selected, else the annotation’s', () => {
@@ -468,7 +469,7 @@ describe('Edit Path’s node verbs', () => {
   });
 
   it('reset a shaped arrow to its arc, the node selection let go', () => {
-    const reset = annotationActionEdit('reset-path', 's', { frame: { width: 1, height: 1 } });
+    const reset = annotationActionEdit('reset-path', ['s'], { frame: { width: 1, height: 1 } });
     expect(reset.selectPathNode).toBeNull();
     const arc = reset.edit([S])[0]!;
     expect(arc.path).toBeUndefined();
@@ -492,7 +493,7 @@ describe('Edit Path’s node verbs', () => {
 describe('Flip Horizontal and Flip Vertical (Zach, 2026-10-05)', () => {
   it('are offered on every mark with a side to it, a row of their own ahead of the rest, with no keys (but an eye’s Horizontal, F’s)', () => {
     const flips = ANNOTATION_KINDS.filter((kind) =>
-      offersAnnotationAction('flip-horizontal', of('a', kind))
+      offersAnnotationAction('flip-horizontal', [of('a', kind)])
     );
     // A star has no Flip, as a circle has none: its turn is its box's; nor has an oval or a rectangle, whose flip
     // is only a turn its handles make, as an enlarge area has none; nor an x-ray's window, a circle (Revision 3);
@@ -514,7 +515,7 @@ describe('Flip Horizontal and Flip Vertical (Zach, 2026-10-05)', () => {
       )
     );
     const actions = buildAnnotationActions(
-      of('a', 'valley-arrow'),
+      [of('a', 'valley-arrow')],
       { editable: true },
       { t, apply: vi.fn() }
     );
@@ -560,7 +561,7 @@ describe('Flip Horizontal and Flip Vertical (Zach, 2026-10-05)', () => {
 
   it('are held where the mark would turn over onto itself, and on a step that cannot change', () => {
     const [horizontal, vertical] = buildAnnotationActions(
-      of('l', 'valley-line'),
+      [of('l', 'valley-line')],
       { editable: true },
       { t, apply: vi.fn() }
     );
@@ -568,7 +569,7 @@ describe('Flip Horizontal and Flip Vertical (Zach, 2026-10-05)', () => {
     expect(vertical).toMatchObject({ id: 'flip-vertical', disabled: true });
     expect(horizontal).toMatchObject({ id: 'flip-horizontal', disabled: false });
     const [held] = buildAnnotationActions(
-      of('a', 'valley-arrow'),
+      [of('a', 'valley-arrow')],
       { editable: false },
       { t, apply: vi.fn() }
     );
@@ -579,26 +580,26 @@ describe('Flip Horizontal and Flip Vertical (Zach, 2026-10-05)', () => {
     // Left to right, the ends change places and the side turns over: the same mark.
     const divisions = of('d', 'divisions', { parts: 4, offset: 2.5 });
     const [horizontal, vertical] = buildAnnotationActions(
-      divisions,
+      [divisions],
       { editable: true },
       { t, apply: vi.fn() }
     );
     expect(horizontal).toMatchObject({ id: 'flip-horizontal', disabled: true });
     // Top to bottom, the line goes to the other side of the edge.
     expect(vertical).toMatchObject({ id: 'flip-vertical', disabled: false });
-    expect(annotationActionEdit('flip-vertical', 'd').edit([divisions])).toEqual([
+    expect(annotationActionEdit('flip-vertical', ['d']).edit([divisions])).toEqual([
       { ...divisions, mirrored: true },
     ]);
     // On a slant, either way moves it.
     const slant = of('d', 'divisions', { from: [0.2, 0.2], to: [0.6, 0.5], parts: 4, offset: 2.5 });
-    const [h, v] = buildAnnotationActions(slant, { editable: true }, { t, apply: vi.fn() });
+    const [h, v] = buildAnnotationActions([slant], { editable: true }, { t, apply: vi.fn() });
     expect([h!.disabled, v!.disabled]).toEqual([false, false]);
   });
 
   it('turn the mark over as one edit, on the mark as it is when it lands, saying which way for the count', () => {
     const edits: AnnotationEdit[] = [];
     const [horizontal] = buildAnnotationActions(
-      of('a', 'valley-arrow', { bend: 0.2 }),
+      [of('a', 'valley-arrow', { bend: 0.2 })],
       { editable: true },
       {
         t,
@@ -633,11 +634,11 @@ describe('Turn 90°', () => {
 
   it('is offered on a right angle alone, after the arrows’ verbs and before Delete', () => {
     const turns = ANNOTATION_KINDS.filter((kind) =>
-      offersAnnotationAction('turn-right-angle', of('a', kind))
+      offersAnnotationAction('turn-right-angle', [of('a', kind)])
     );
     expect(turns).toEqual(['right-angle']);
     const actions = verbsOf(
-      buildAnnotationActions(square([1, 0]), { editable: true }, { t, apply: vi.fn() })
+      buildAnnotationActions([square([1, 0])], { editable: true }, { t, apply: vi.fn() })
     );
     expect(actions.map(({ id, label, disabled }) => ({ id, label, disabled }))).toEqual([
       { id: 'turn-right-angle', label: 'Turn 90°', disabled: false },
@@ -645,7 +646,7 @@ describe('Turn 90°', () => {
     ]);
     expect(
       verbsOf(
-        buildAnnotationActions(square([1, 0]), { editable: false }, { t, apply: vi.fn() })
+        buildAnnotationActions([square([1, 0])], { editable: false }, { t, apply: vi.fn() })
       )[0]!.disabled
     ).toBe(true);
   });
@@ -654,7 +655,7 @@ describe('Turn 90°', () => {
     const edits: AnnotationEdit[] = [];
     verbsOf(
       buildAnnotationActions(
-        square([1, 0]),
+        [square([1, 0])],
         { editable: true },
         { t, apply: (edit) => edits.push(edit) }
       )
@@ -668,5 +669,123 @@ describe('Turn 90°', () => {
     expect(turned!.to[0]).toBeCloseTo(0.52, 12);
     expect(turned!.to[1]).toBeCloseTo(0.5, 12);
     expect(other).toEqual(of('b', 'valley-line'));
+  });
+});
+
+describe('the verbs on several marks', () => {
+  /** The words for several, with the count in them, as i18next puts it. */
+  const counting = ((
+    _key: string,
+    words: string | { count: number; defaultValue_other: string }
+  ) =>
+    typeof words === 'string'
+      ? words
+      : words.defaultValue_other.replace('{{count}}', String(words.count))) as unknown as TFunction;
+  const offered = (marks: readonly KnownDiagramAnnotation[], state = {}) =>
+    buildAnnotationActions(
+      marks,
+      { editable: true, ...state },
+      { t: counting, apply: () => undefined }
+    );
+  const ids = (marks: readonly KnownDiagramAnnotation[], state = {}) =>
+    offered(marks, state).map(({ id }) => id);
+  const arrow = of('arrow', 'valley-arrow', { bend: 0.3 });
+  const mountain = of('mountain', 'mountain-arrow', {
+    from: [0.2, 0.6],
+    to: [0.7, 0.6],
+    bend: 0.2,
+  });
+  const line = of('line', 'valley-line', { from: [0.1, 0.8], to: [0.5, 0.7] });
+  const circle = of('circle', 'circle', { from: [0.8, 0.2], to: [0.8, 0.2] });
+  const list = [arrow, mountain, line, circle];
+  /** `mark` with a node added along it: no longer the arc it was laid as. */
+  const shapedByHand = (mark: KnownDiagramAnnotation) =>
+    nodeActionEdit('add-node', mark.id, { node: 0 }).edit([mark])[0]!;
+
+  it('offer the two flips and Delete, named with how many, whatever the marks are', () => {
+    expect(ids([line, circle])).toEqual(['flip-horizontal', 'flip-vertical', 'delete']);
+    expect(offered([line, circle]).at(-1)).toMatchObject({
+      label: 'Delete 2 Marks',
+      shortcutId: 'edit.delete',
+      disabled: false,
+    });
+    // Two circles have no Flip of their own, but a side to each other.
+    const second = { ...circle, id: 'second', from: [0.4, 0.6], to: [0.4, 0.6] };
+    expect(ids([circle, second as KnownDiagramAnnotation])).toContain('flip-horizontal');
+    expect(offered([line, circle], { editable: false }).every(({ disabled }) => disabled)).toBe(
+      true
+    );
+  });
+
+  it('offer Flip Arc where every one has an arc to flip, and Reset Shape where every one can be shaped and one is', () => {
+    expect(ids([arrow, mountain])).toEqual([
+      'flip-horizontal',
+      'flip-vertical',
+      'flip-arc',
+      'delete',
+    ]);
+    expect(ids([arrow, line])).not.toContain('flip-arc');
+    const shaped = shapedByHand(arrow);
+    expect(ids([shaped, mountain])).toContain('reset-path');
+    expect(ids([shaped, line])).not.toContain('reset-path');
+    // Turn 90° and the node verbs are one mark's.
+    const corner = of('corner', 'right-angle');
+    expect(ids([corner, { ...corner, id: 'other' }])).not.toContain('turn-right-angle');
+    expect(ids([arrow, mountain], { editingPath: true, node: 1 })).not.toContain('add-node');
+  });
+
+  it('turn them over as one picture, about the middle of them all, as one edit counted once', () => {
+    const { label, edit, flips, several } = annotationActionEdit('flip-horizontal', [
+      'line',
+      'circle',
+    ]);
+    expect([label, flips, several]).toEqual([
+      'Flip horizontal',
+      undefined,
+      { action: 'flip', count: 2 },
+    ]);
+    const after = edit(list);
+    expect(after.map(({ id }) => id)).toEqual(['arrow', 'mountain', 'line', 'circle']);
+    expect(after.slice(0, 2)).toEqual([arrow, mountain]);
+    // From 0.1 to 0.8 across: each on the other side of 0.45.
+    expect(after[2]!.from[0]).toBeCloseTo(0.8, 12);
+    expect(after[3]!.from[0]).toBeCloseTo(0.1, 12);
+  });
+
+  it('hold a flip that would draw them as they are', () => {
+    const left = of('left', 'circle', { from: [0.2, 0.4], to: [0.2, 0.4] });
+    const right = of('right', 'circle', { from: [0.6, 0.4], to: [0.6, 0.4] });
+    const flip = (marks: KnownDiagramAnnotation[]) =>
+      offered(marks)
+        .filter(({ group }) => group === 'flip')
+        .map(({ disabled }) => disabled);
+    expect(flip([left, right])).toEqual([true, true]);
+    expect(flip([left, { ...right, from: [0.6, 0.5], to: [0.6, 0.5] }])).toEqual([false, false]);
+  });
+
+  it('flip every arc, reset every shape and delete them all, each one edit of the list as it is when it lands', () => {
+    const flipped = annotationActionEdit('flip-arc', ['arrow', 'mountain']);
+    expect(flipped.several).toEqual({ action: 'flip_arc', count: 2 });
+    expect(flipped.edit(list).map(({ bend }) => bend)).toEqual([-0.3, -0.2, undefined, undefined]);
+    const shaped = shapedByHand(arrow);
+    const reset = annotationActionEdit('reset-path', ['arrow', 'mountain']);
+    expect(reset.several).toEqual({ action: 'reset_shape', count: 2 });
+    expect(reset.edit([shaped, mountain]).map(({ path }) => path)).toEqual([undefined, undefined]);
+    const gone = annotationActionEdit('delete', ['arrow', 'line', 'not-there']);
+    expect([gone.label, gone.select, gone.several]).toEqual([
+      'Delete annotations',
+      null,
+      { action: 'delete', count: 3 },
+    ]);
+    expect(gone.edit(list)).toEqual([mountain, circle]);
+  });
+
+  it('take F for the arcs of them all, and the Delete key for every one', () => {
+    expect(flipKeyEdit([arrow, mountain])).toMatchObject({
+      label: 'Flip arc',
+      several: { action: 'flip_arc', count: 2 },
+    });
+    expect(flipKeyEdit([arrow, line])).toBeNull();
+    expect(deleteKeyEdit(['arrow', 'line'], null).edit(list)).toEqual([mountain, circle]);
   });
 });

@@ -444,7 +444,7 @@ describe('rightAngleCorner by kind of picture', () => {
       annotation({ id: 'annotation-up', kind: 'mountain-line', from: [0.2, 0.8], to: [0.2, 0.2] }),
     ];
     const { step, assets } = uploadStep();
-    const options = { annotations: lines, ignore: 'annotation-up', footprint: 0 };
+    const options = { annotations: lines, ignore: ['annotation-up'], footprint: 0 };
     expect(rightAngleCorner(step, assets, [0.25, 0.75], 0.1, options)).toBeNull();
   });
 

@@ -241,7 +241,7 @@ describe('pictureSnapTarget on annotations', () => {
     expect(
       pictureSnapTarget(step, NO_ASSETS, [0.46, 0.34], 0.05, {
         annotations: [circle],
-        ignore: circle.id,
+        ignore: [circle.id],
       })
     ).toBeNull();
   });
@@ -261,7 +261,7 @@ describe('pictureSnapTarget on annotations', () => {
     expect(
       pictureSnapTarget(step, NO_ASSETS, [0.46, 0.34], 0.05, {
         annotations: [star],
-        ignore: star.id,
+        ignore: [star.id],
       })
     ).toBeNull();
   });
@@ -291,7 +291,7 @@ describe('pictureSnapTarget on annotations', () => {
     expect(
       pictureSnapTarget(step, NO_ASSETS, [0.7, 0.61], 0.05, {
         annotations: [line],
-        ignore: line.id,
+        ignore: [line.id],
       })
     ).toBeNull();
   });

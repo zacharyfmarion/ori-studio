@@ -1022,6 +1022,7 @@
       "none": "Keine Annotationen",
       "noneMarksInPicture": "Seine Markierungen sind Teil seines Bildes",
       "nothingOver": "Hier liegt nichts darüber",
+      "nothingOverMarks": "Hier liegt nichts darüber",
       "number": "Zahl",
       "numberHelp": "Druckt die Anzahl neben die Linie.",
       "offset": "Abstand",
@@ -1386,6 +1387,8 @@
     },
     "layers": {
       "deleteMark": "{{name}} löschen",
+      "deleteMarks_one": "{{count}} Markierung löschen",
+      "deleteMarks_other": "{{count}} Markierungen löschen",
       "deleteStep": "Schritt {{number}} löschen",
       "empty": "Öffnen Sie einen Schritt in Annotieren, um seine Ebenen zu sehen.",
       "list": "Ebenen",

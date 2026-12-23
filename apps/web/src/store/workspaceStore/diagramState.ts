@@ -12,10 +12,12 @@ import {
   stepById,
   stepsOf,
   type DiagramAddAnchor,
+  type DiagramAnnotation,
   type DiagramDocument,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
+import { listSelectionOf } from '../../lib/listSelection';
 import { RESTING_SIMULATOR_TOOL } from '../../simulator/tools/catalog';
 import { showsFrame } from '../../diagram/zoom/zoomActions';
 import { ZOOM_FRAME_ID } from '../../diagram/zoom/zoomModel';
@@ -53,6 +55,9 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramPoseTurnModel',
   'diagramPoseSimulatorTool',
   'diagramSelectedAnnotationId',
+  'diagramSelectedAnnotationIds',
+  'diagramAnnotationAnchorId',
+  'diagramKeepsLayers',
   'diagramSelectedPathNode',
   'diagramPictureNotices',
   'diagramCaptures',
@@ -197,17 +202,19 @@ export function anchorPickEndedInPlace(
 
 /**
  * What Delete removes in the Diagram: the node Edit Path has selected, else
- * the selected annotation while annotating, else the selected step, or the
- * several selected — the one answer the menu's reason and every surface that
- * names the key read.
+ * the selected annotation while annotating, or the several selected, else the
+ * selected step, or the several selected — the one answer the menu's reason
+ * and every surface that names the key read.
  */
 export function diagramDeleteTarget(
   state: Parameters<typeof selectedDiagramPathNode>[0] &
+    Parameters<typeof selectedDiagramAnnotations>[0] &
     Pick<WorkspaceState, 'diagramSelectedStepIds'>
-): 'step' | 'steps' | 'annotation' | 'node' {
+): 'step' | 'steps' | 'annotation' | 'annotations' | 'node' {
   if (!isDiagramAnnotating(state))
     return state.diagramSelectedStepIds.length > 1 ? 'steps' : 'step';
-  return selectedDiagramPathNode(state) !== null ? 'node' : 'annotation';
+  if (selectedDiagramPathNode(state) !== null) return 'node';
+  return selectedDiagramAnnotations(state).length > 1 ? 'annotations' : 'annotation';
 }
 
 /**
@@ -226,8 +233,8 @@ export function diagramAddAnchor(
 }
 
 /**
- * Whether Copy has an annotation to take in the Diagram: the one selected
- * while annotating — on any diagram, as copying changes nothing.
+ * Whether Copy has an annotation to take in the Diagram: one selected, or
+ * several, while annotating — on any diagram, as copying changes nothing.
  */
 export function canCopyDiagramAnnotation(
   state: Pick<
@@ -259,8 +266,9 @@ export function canPasteDiagramAnnotations(
 }
 
 /**
- * The selected annotation on the step open in Annotate, by id, or null: what
- * the Layers pane shows selected, and what brings it forward.
+ * The selected annotation on the step open in Annotate, by id — the primary of
+ * several — or null: what the Layers pane shows selected, and what brings it
+ * forward.
  */
 export function annotatingSelectionId(
   state: Pick<
@@ -312,7 +320,7 @@ export function pagesLayersStepId(
   return stepById(diagram, stepId) ? stepId : null;
 }
 
-/** The selected annotation, when it is one this build reads, on the selected step. */
+/** The selected annotation, or the primary of several, when it is one this build reads, on the selected step. */
 export function selectedDiagramAnnotation(
   state: Pick<WorkspaceState, 'diagram' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'>
 ): KnownDiagramAnnotation | null {
@@ -322,6 +330,47 @@ export function selectedDiagramAnnotation(
     (candidate) => candidate.id === id
   );
   return annotation && isKnownAnnotation(annotation) ? annotation : null;
+}
+
+const NONE_SELECTED: readonly KnownDiagramAnnotation[] = [];
+
+/**
+ * Every selected annotation this build reads on the selected step, in the
+ * step's order: what Delete, Cut, Copy and the flips take together. A new
+ * list each time several are: for a component, `useSelectedMarks`.
+ */
+export function selectedDiagramAnnotations(
+  state: Pick<
+    WorkspaceState,
+    | 'diagram'
+    | 'diagramSelectedStepId'
+    | 'diagramSelectedAnnotationId'
+    | 'diagramSelectedAnnotationIds'
+  >
+): readonly KnownDiagramAnnotation[] {
+  const { diagram, diagramSelectedStepId: stepId } = state;
+  const step = diagram && stepId !== null ? stepById(diagram, stepId) : null;
+  return step
+    ? marksSelected(
+        step.annotations,
+        state.diagramSelectedAnnotationId,
+        state.diagramSelectedAnnotationIds
+      )
+    : NONE_SELECTED;
+}
+
+/** Of `annotations`, those selected that this build reads, in their order: the set around its `primary`, whole (`listSelectionOf`). */
+export function marksSelected(
+  annotations: readonly DiagramAnnotation[],
+  primary: string | null,
+  ids: readonly string[]
+): readonly KnownDiagramAnnotation[] {
+  if (primary === null) return NONE_SELECTED;
+  const selected = new Set(listSelectionOf(primary, ids, null).ids);
+  return annotations.filter(
+    (annotation): annotation is KnownDiagramAnnotation =>
+      selected.has(annotation.id) && isKnownAnnotation(annotation)
+  );
 }
 
 /**
@@ -417,6 +466,9 @@ export function discardDiagramState(): DiagramScopedState {
     diagramPoseTurnModel: false,
     diagramPoseSimulatorTool: RESTING_SIMULATOR_TOOL,
     diagramSelectedAnnotationId: null,
+    diagramSelectedAnnotationIds: [],
+    diagramAnnotationAnchorId: null,
+    diagramKeepsLayers: false,
     diagramSelectedPathNode: null,
     diagramPictureNotices: {},
     diagramCaptures: {},

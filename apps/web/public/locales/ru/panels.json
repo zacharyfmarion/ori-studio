@@ -1100,6 +1100,7 @@
       "none": "Нет аннотаций",
       "noneMarksInPicture": "Его пометки — часть изображения",
       "nothingOver": "Здесь сверху ничего нет",
+      "nothingOverMarks": "Здесь сверху ничего нет",
       "number": "Число",
       "numberHelp": "Печатать число частей рядом с линией.",
       "offset": "Отступ",
@@ -1512,6 +1513,10 @@
     },
     "layers": {
       "deleteMark": "Удалить «{{name}}»",
+      "deleteMarks_one": "Удалить {{count}} отметку",
+      "deleteMarks_few": "Удалить {{count}} отметки",
+      "deleteMarks_many": "Удалить {{count}} отметок",
+      "deleteMarks_other": "Удалить {{count}} отметки",
       "deleteStep": "Удалить шаг {{number}}",
       "empty": "Откройте шаг в режиме «Аннотировать», чтобы увидеть его слои.",
       "list": "Слои",

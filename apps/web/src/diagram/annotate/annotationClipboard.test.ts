@@ -243,6 +243,26 @@ describe('annotations on the clipboard', () => {
     expect(pasted!.from[0]).toBe(ANNOTATION_REACH - 0.01);
     expect(pasted!.from[1]).toBeCloseTo(0.5 + PASTE_OFFSET, 12);
   });
+
+  it('puts several copies beside their originals by the one step, as far apart at reach’s edge as they were', () => {
+    const line = (id: string, right: number): KnownDiagramAnnotation => ({
+      id,
+      kind: 'valley-line',
+      from: [right - 0.2, 0.5],
+      to: [right, 0.5],
+    });
+    const originals = [line('a', 0.4), line('b', ANNOTATION_REACH - 0.01)];
+    let ids = 0;
+    const pasted = pastedAnnotations(
+      annotationClipboard(originals, 'step-1'),
+      'step-1',
+      () => `annotation-${(ids += 1)}`
+    );
+    expect(pasted.map(({ id }) => id)).toEqual(['annotation-1', 'annotation-2']);
+    expect(pasted[1]!.to[0]).toBe(ANNOTATION_REACH);
+    expect(pasted[0]!.to[0]).toBeCloseTo(0.41, 12);
+    expect(pasted[0]!.from[1]).toBeCloseTo(0.5 + PASTE_OFFSET, 12);
+  });
 });
 
 describe('marks pasted on the picture they were copied from (Revision 2)', () => {

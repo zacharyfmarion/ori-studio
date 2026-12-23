@@ -871,20 +871,30 @@ export function rightAngleGrips(
 }
 
 /**
- * How far a press is from a right-angle mark: 0 in its square, else the
- * distance to its strokes — and none at all nearer the vertex than its ∟'s
- * corner. That gap is the lines' that meet there: at a finger's reach a mark
- * would otherwise take a press meant for their ends, as marks are hit first.
+ * How far a press is from a right-angle mark: as it is drawn, and none at all
+ * nearer the vertex than its ∟'s corner. That gap is the lines' that meet
+ * there: at a finger's reach a mark would otherwise take a press meant for
+ * their ends, as marks are hit first.
  */
 function rightAngleDistance(
   annotation: KnownDiagramAnnotation,
   point: PicturePoint,
   ink: number
 ): number {
-  const { legs, square } = rightAngleInPicture(annotation, ink);
-  const inner = legs[1];
+  const inner = rightAngleInPicture(annotation, ink).legs[1];
   const fromVertex = Math.hypot(point[0] - annotation.from[0], point[1] - annotation.from[1]);
   if (fromVertex < Math.hypot(point[0] - inner.x, point[1] - inner.y)) return Infinity;
+  return rightAngleInkDistance(annotation, point, ink);
+}
+
+/** How far a point is from a right-angle mark as it is drawn: 0 in its square, else the distance to its strokes. */
+function rightAngleInkDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
+  const { legs, square } = rightAngleInPicture(annotation, ink);
+  const inner = legs[1];
   const tuple = ({ x, y }: SvgPoint): PicturePoint => [x, y];
   if (insidePolygon(point, [inner, ...square].map(tuple))) return 0;
   return Math.min(
@@ -944,6 +954,25 @@ function angleMarkDistance(
   const arc = angleMarkArcPoints(shape).map(({ x, y }): PicturePoint => [x, y]);
   const ticks = shape.ticks.map(([a, b]) => distanceToSegment(point, [a.x, a.y], [b.x, b.y]));
   return Math.min(distanceToPolyline(point, arc), ...ticks);
+}
+
+/** How far a point is from an angle mark's place: its wedge, closed along its two straight sides, and its ticks. */
+function angleMarkWedgeDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  ink: number
+): number {
+  const shape = angleMarkInPicture(annotation, ink);
+  if (!shape) return Infinity;
+  const { centre, radius, start, sweep } = shape;
+  const side = (angle: number): PicturePoint => [
+    centre.x + Math.cos(angle) * radius,
+    centre.y + Math.sin(angle) * radius,
+  ];
+  return Math.min(
+    angleMarkDistance(annotation, point, ink),
+    distanceToPolyline(point, [side(start), [centre.x, centre.y], side(start + sweep)])
+  );
 }
 
 /** What of equal divisions says where they are drawn: their line, and how they look. */
@@ -1195,6 +1224,36 @@ function bodyDistance(
 }
 
 /**
+ * How far `point` is from an annotation as it is drawn: the press's own
+ * measure ({@link bodyDistance}), but for the two marks a press leaves room
+ * at — a right angle up to its vertex, an angle mark along its straight
+ * sides. So it is a true distance everywhere, as what a box touches is told
+ * by (`annotationsInBox`).
+ */
+export function drawnDistance(
+  annotation: KnownDiagramAnnotation,
+  point: PicturePoint,
+  sizes: HitSizes,
+  marks: readonly DiagramRing[]
+): number {
+  switch (annotation.kind) {
+    case 'right-angle':
+      return rightAngleInkDistance(annotation, point, sizes.ink);
+    case 'angle-mark':
+      return angleMarkWedgeDistance(annotation, point, sizes.ink);
+    default:
+      return bodyDistance(annotation, point, sizes, marks);
+  }
+}
+
+/** The circles among `annotations`, as an arrow that lands in one is drawn stopped on its ring: its head is pressed there. */
+export function ringsAmong(annotations: readonly KnownDiagramAnnotation[]): DiagramRing[] {
+  return annotations
+    .filter((annotation) => annotation.kind === 'circle')
+    .map(({ from: [x, y], radius }) => ({ x, y, radius }));
+}
+
+/**
  * What a press at `point` takes hold of: an end of the selected annotation
  * first — the dots it shows (`annotationEnds`) — then the topmost annotation
  * whose body is within reach: a callout by its box, which moves alone, or
@@ -1297,10 +1356,7 @@ export function hitAnnotation(
       .sort((a, b) => a.distance - b.distance);
     if (near[0]) return { annotationId: selected.id, part: near[0].part };
   }
-  // An arrow that lands in a circle is drawn stopped on its ring: its head is pressed there.
-  const marks = known
-    .filter((annotation) => annotation.kind === 'circle')
-    .map(({ from: [x, y], radius }) => ({ x, y, radius }));
+  const marks = ringsAmong(known);
   // Topmost first, as they are drawn: labels over callouts over marks — a
   // solid line among them — over the pens' lines over close-ups, whose
   // insides are painted under everything, over

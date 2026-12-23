@@ -1061,6 +1061,7 @@
       "none": "Aucune annotation",
       "noneMarksInPicture": "Ses marques font partie de son image",
       "nothingOver": "Rien ne le recouvre ici",
+      "nothingOverMarks": "Rien ne les recouvre ici",
       "number": "Nombre",
       "numberHelp": "Imprime le nombre de parties à côté de la ligne.",
       "offset": "Décalage",
@@ -1449,6 +1450,9 @@
     },
     "layers": {
       "deleteMark": "Supprimer {{name}}",
+      "deleteMarks_one": "Supprimer {{count}} repère",
+      "deleteMarks_many": "Supprimer {{count}} repères",
+      "deleteMarks_other": "Supprimer {{count}} repères",
       "deleteStep": "Supprimer l’étape {{number}}",
       "empty": "Ouvrez une étape dans Annoter pour voir ses calques.",
       "list": "Calques",

@@ -53,6 +53,16 @@
   transform: translateX(21px);
 }
 
+/* Some of what it stands for on, some off: halfway, in half the accent. */
+.toggle[data-state='mixed'] {
+  border-color: color-mix(in srgb, var(--accent-primary) 45%, var(--border-default));
+  background: color-mix(in srgb, var(--accent-primary) 45%, var(--bg-secondary));
+}
+
+.toggle[data-state='mixed'] > .thumb {
+  transform: translateX(11px);
+}
+
 @media (pointer: coarse) {
   /*
    * The switch keeps its 44x24 pill — growing it would put the 20px thumb in a

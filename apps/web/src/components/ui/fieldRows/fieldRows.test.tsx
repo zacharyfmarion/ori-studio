@@ -90,6 +90,22 @@ describe('ToggleRow', () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
+  // A switch is on or off to assistive technology: a checkbox can be partly checked.
+  it('stands halfway for several that differ, said as partly checked, and a press turns them all on', () => {
+    const onChange = vi.fn();
+    const view = render(<ToggleRow label="Bold" checked="mixed" onChange={onChange} />);
+    const button = view.querySelector<HTMLButtonElement>('button[aria-label="Bold"]')!;
+    expect(button.getAttribute('role')).toBe('checkbox');
+    expect(button.getAttribute('aria-checked')).toBe('mixed');
+    expect(button.dataset.state).toBe('mixed');
+    act(() => button.click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+    rerender(<ToggleRow label="Bold" checked onChange={onChange} />);
+    expect(button.getAttribute('role')).toBe('switch');
+    expect(button.getAttribute('aria-checked')).toBe('true');
+    expect(button.dataset.state).toBe('checked');
+  });
+
   it('marks the row disabled, not only the control', () => {
     const view = render(
       <ToggleRow label="Shadows" checked disabled title="Not on a 3D figure" onChange={() => {}} />
