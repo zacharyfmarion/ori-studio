@@ -314,4 +314,4 @@ No file-format change: an applied view is an ordinary pose.
       flat and 3D steps; Stop from all four places; the one-step row and Refresh
       again
 - [x] The follow-up line in `diagram-copy-step-view.md` points here
-- [ ] Draft PR
+- [x] Draft PR (#852)
