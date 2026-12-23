@@ -137,6 +137,7 @@ export function CpEditorDesk({
           ref={pills}
           opening={opening}
           files={files}
+          session={session}
           editable={editable}
           onFocusLost={focusStage}
         />

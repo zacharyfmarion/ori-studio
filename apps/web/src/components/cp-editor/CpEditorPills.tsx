@@ -4,6 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { FileUp } from 'lucide-react';
 import { ANALYTICS_EVENTS, track } from '../../analytics';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
+import type { CpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
+import { activeCpToolGlyph } from '../../cp-workspace/toolCatalog/activeCpTool';
+import { CpToolGlyph } from '../../cp-workspace/toolCatalog/cpToolGlyph';
+import { CpToolPickerSheet } from '../../cp-workspace/toolCatalog/CpToolPickerSheet';
+import { offersInPatternEditor } from '../../cp-workspace/toolCatalog/patternEditorTools';
+import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { useIsCoarsePointerSurface } from '../../platform/pointerSurface';
 import { CanvasHistoryPills } from '../CanvasHistoryPills';
 import { CanvasPillLane } from '../CanvasPillLane';
@@ -11,6 +17,7 @@ import { ErrorBoundary } from '../errors/ErrorBoundary';
 import { CpViewControlsPanel } from '../panels/CpViewControlsPanel';
 import { Button } from '../ui/Button';
 import { useFloatingLayer } from '../ui/modalLayer';
+import { ToolsTriggerButton } from '../ui/tools/ToolsTriggerButton';
 import { useToolPickerSheet } from '../ui/tools/useToolPickerSheet';
 import { ViewSheet } from '../ui/ViewSheet';
 import { ViewTriggerButton } from '../ui/ViewTriggerButton';
@@ -31,12 +38,14 @@ export function CpEditorPills({
   ref,
   opening,
   files,
+  session,
   editable,
   onFocusLost,
 }: {
   ref: Ref<CpEditorPillsHandle>;
   opening: CpEditorOpening;
   files: CpEditorFiles;
+  session: CpEditingSession;
   /** There is a pattern to work on. Until then only Undo and Redo are there, and do nothing. */
   editable: boolean;
   /** A pill or a sheet went with the focus on it. */
@@ -47,6 +56,7 @@ export function CpEditorPills({
   const undoable = usePrivateCpEditor(editor, ({ past }) => past.length > 0);
   const redoable = usePrivateCpEditor(editor, ({ future }) => future.length > 0);
   const touch = useIsCoarsePointerSurface();
+  const phone = useIsPhoneLayout();
   const layer = useFloatingLayer();
   const view = useToolPickerSheet({
     available: touch && editable,
@@ -58,11 +68,18 @@ export function CpEditorPills({
       }),
   });
 
+  const tools = useToolPickerSheet({
+    available: phone && editable,
+    onOpened: () => track(ANALYTICS_EVENTS.cpToolPickerOpened, { surface: 'pattern-editor' }),
+  });
+  const { toolState, lineColor } = session.tool;
+  const inHand = activeCpToolGlyph(toolState.activeActionId, toolState.activeOperationId);
+
   useImperativeHandle(ref, () => ({
     closeSheet: () => {
-      if (!view.open) return false;
-      view.close();
-      return true;
+      const open = [tools, view].find((sheet) => sheet.open);
+      open?.close();
+      return open !== undefined;
     },
   }));
 
@@ -71,7 +88,7 @@ export function CpEditorPills({
     () => () => {
       if (document.activeElement === document.body) onFocusLost();
     },
-    [touch, editable, view.open, onFocusLost]
+    [touch, phone, editable, tools.open, view.open, onFocusLost]
   );
 
   return (
@@ -89,6 +106,25 @@ export function CpEditorPills({
             run: () => void editor.redo(),
           }}
         />
+        {editable && phone && (
+          <ToolsTriggerButton
+            label={t('tools:cpToolPicker.trigger', 'Tools')}
+            glyph={
+              inHand && (
+                <CpToolGlyph
+                  action={inHand.action}
+                  glyphOperationId={inHand.glyphOperationId}
+                  size={16}
+                  compact
+                />
+              )
+            }
+            open={tools.open}
+            pickerId={tools.pickerId}
+            onOpen={tools.openPicker}
+            triggerRef={tools.triggerRef}
+          />
+        )}
         {editable && (
           <ViewTriggerButton
             label={t('common:viewDrawer.open', 'View')}
@@ -99,6 +135,20 @@ export function CpEditorPills({
           />
         )}
       </CanvasPillLane>
+      {tools.open &&
+        layer &&
+        createPortal(
+          <CpToolPickerSheet
+            pickerId={tools.pickerId}
+            close={tools.close}
+            offers={offersInPatternEditor}
+            activeActionId={toolState.activeActionId}
+            activeOperationId={toolState.activeOperationId}
+            activeLineColor={lineColor}
+            onSelectAction={session.pickTool}
+          />,
+          layer
+        )}
       {view.open &&
         layer &&
         createPortal(

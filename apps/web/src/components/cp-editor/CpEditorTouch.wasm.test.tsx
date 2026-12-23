@@ -2,6 +2,12 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
+import { gesture } from '../../cp-workspace/editing/canvasGestures.testSupport';
+import { CP_DEFAULT_FAVORITE_ACTION_IDS } from '../../cp-workspace/toolCatalog/cpToolFavorites';
+import i18n from '../../i18n';
+import { cpActionLabel } from '../../i18n/cpVocab';
+import type { Point } from '../../lib/geometry';
+import { cpActionById } from '../../lib/oristudioCpActions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { PHONE, stubDevice, TABLET } from '../../test/device';
 import { engines } from '../../cp-editor/privateCpEditor.testSupport';
@@ -42,6 +48,7 @@ vi.mock('../../platform/fileService', async (original) => ({
   getFileService: () => ({ openBinaryFiles: picker.open }),
 }));
 
+const p = (x: number, y: number): Point => ({ x, y });
 const find = (name: string) => queryByRole(editorWindow()!, 'button', name);
 const works = (name: string) => !(button(name) as HTMLButtonElement).disabled;
 const sheet = (name: string) => queryByRole(document, 'dialog', name);
@@ -81,6 +88,44 @@ describe.skipIf(!wasmAvailable)('undo and redo by touch', () => {
   it('are not there for a mouse, which has the keys', async () => {
     await openOnSquare();
     expect(find('Undo')).toBeNull();
+  });
+});
+
+describe.skipIf(!wasmAvailable)('the tools of a phone', () => {
+  it('are in a sheet, without those that only Edit has', async () => {
+    stubDevice(PHONE);
+    await openOnSquare();
+    await press('Tools');
+    const tools = sheet('Tools')!;
+    expect(tools.closest('[data-modal-layer]')).not.toBeNull();
+    // Each row says what the tool does, too.
+    expect(allByRole(tools, 'button').map(accessibleName).join()).not.toMatch(/Text|Pin/);
+    act(() => byRole(tools, 'button', /^Line Drag a crease/).click());
+    expect(sheet('Tools')).toBeNull();
+    expect(document.activeElement).toBe(button('Tools'));
+    expect(track).toHaveBeenCalledWith('cp tool picker opened', { surface: 'pattern-editor' });
+    const drawn = lines().length;
+    await gesture([p(-200, -200), p(200, 200)]);
+    await until(() => expect(lines()).toHaveLength(drawn + 1));
+  });
+
+  it('are on the bar too, as they are starred', async () => {
+    stubDevice(PHONE);
+    await openOnSquare();
+    for (const id of CP_DEFAULT_FAVORITE_ACTION_IDS) {
+      const name = cpActionLabel(i18n.t.bind(i18n), cpActionById(id)!);
+      expect(find(name)).not.toBeNull();
+    }
+  });
+
+  it('are the rail’s on a tablet, and a sheet left open goes as a phone is turned into one', async () => {
+    const turn = stubDevice(PHONE);
+    await openOnSquare();
+    await press('Tools');
+    act(() => turn(TABLET));
+    expect(sheet('Tools')).toBeNull();
+    expect(find('Tools')).toBeNull();
+    expect(document.activeElement).toBe(stage());
   });
 });
 

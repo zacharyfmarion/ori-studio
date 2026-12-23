@@ -7,6 +7,9 @@ import { useCpCanvasView } from '../../cp-workspace/editing/useCpCanvasView';
 import type { CpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
 import type { CpPatternContextMenu } from '../../cp-workspace/editing/useCpPatternContextMenu';
 import { cpCamera } from '../../cp-workspace/renderer/cpCameraRegistry';
+import { offersInPatternEditor } from '../../cp-workspace/toolCatalog/patternEditorTools';
+import { useCpFavoriteToolbarGroup } from '../../cp-workspace/toolCatalog/useCpFavoriteToolbarGroup';
+import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { CpContextToolPanel } from '../panels/CpContextToolPanel';
 import styles from './CpEditorView.module.css';
 
@@ -35,6 +38,14 @@ export function CpEditorView({
     () => showIn({ frameModelBounds: (bounds) => cpCamera()?.frameModelBounds(bounds) }),
     [showIn]
   );
+  // There is no rail on a phone: its bar has the starred tools, as Edit's does.
+  const favorites = useCpFavoriteToolbarGroup({
+    enabled: useIsPhoneLayout(),
+    offers: offersInPatternEditor,
+    activeActionId: tool.toolState.activeActionId,
+    activeOperationId: tool.toolState.activeOperationId,
+    onSelectAction: session.pickTool,
+  });
   const cancelInput = useCallback(() => {
     cancel();
     cancelOnCanvas();
@@ -46,6 +57,8 @@ export function CpEditorView({
       <CpCanvasBar
         session={session}
         view={view}
+        groups={favorites ? [favorites] : undefined}
+        phoneViewControls="collapsed"
         creaseAngleOpen={creaseAngleOpen}
         onCreaseAngleOpenChange={onCreaseAngleOpenChange}
         boundaryRef={boundaryRef}

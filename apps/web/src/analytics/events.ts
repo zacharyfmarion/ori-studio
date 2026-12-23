@@ -2430,6 +2430,8 @@ export const ANALYTICS_EVENTS = {
    * question replacing a visible rail with a button raises. No menu action
    * reaches it, so the `command invoked` chokepoint cannot see it, and `cp tool
    * used` counts what was picked rather than whether the surface was found.
+   * `surface: 'pattern-editor'` is the crease pattern editor's window; Edit's
+   * own carries none.
    */
   cpToolPickerOpened: 'cp tool picker opened',
   /**
