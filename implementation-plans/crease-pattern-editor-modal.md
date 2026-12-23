@@ -2222,7 +2222,9 @@ and Snapping in the title bar. The Escape ladder gains the tools' rungs.
   line and a cleared error (`clipboardSlice.ts:121-126, 232-240`).
 - **The drawing script** runs on both surfaces and must leave the same creases.
   For it, a dev build puts the controller's state on `window` while the modal is
-  open, as the workspace store does.
+  open, as the workspace store does. `node scripts/cp-tools-check.mjs --server
+  <dev server>` does its 83 gestures in Edit and in the modal, and compares the
+  patterns they leave (2026-12-22: no difference, in Chromium and in WebKit).
 
 #### Wave 6: phones and the ways in
 
@@ -2838,7 +2840,7 @@ of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
 - [x] 4.6 Shown like the step before
 - [x] 5.1 The canvas, the rail and the bar in the modal
 - [x] 5.2 Every key answered
-- [ ] 5.3 Edit left alone
+- [x] 5.3 Edit left alone
 - [ ] 6.1 The phone layout
 - [x] 6.2 Edit Pattern…
 - [x] 6.3 Empty steps and the empty diagram
