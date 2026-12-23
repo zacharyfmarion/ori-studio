@@ -266,6 +266,10 @@ says what is done.
   (`CpContextToolPanel.tsx:266-275`), so it gains props that pass `inside` and
   `height` through. Without `inside` the window ends 8px from the screen's
   edge, over the gutter on desktop.
+- **The app's messages come up above the foot.** Their corner is where Cancel
+  and the commit button are, so a `viewport` frame says how tall its foot is
+  and the toaster starts above it (`useToastsAbove`): over the canvas, as in
+  Edit. What the window itself has to say comes up there too.
 - **The opening tool** is the one last picked this session, else Box Select.
   Edit asks the pattern's own mouse mode in between
   (`CreasePatternPanel.tsx:1288-1302`). That comes from an `.ori` file's
@@ -2865,6 +2869,9 @@ of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
     (2026-12-23)
   - [x] The numbers: 0 of 420 diagram steps changed, no difference in 83
     gestures, about 10,000 creases as fast as in Edit (2026-12-23)
-  - [ ] The final pull request's preview
+  - [x] 38 real diagrams: drawing on from a step, adding it, undoing it; and
+    random walks through the window, 15,000 actions in the three browsers
+    (2026-12-23)
+  - [x] The final pull request's preview (2026-12-23)
   - [ ] An iPhone, and five minutes with a real phone
   - Windows and Linux: no machine for them; the pull request says so

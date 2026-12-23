@@ -24,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 function render(props: Partial<ModalFrameProps> = {}) {
@@ -247,6 +248,24 @@ describe('a modal frame', () => {
     });
     expect(surface().textContent?.endsWith('Keeps the order on screen.CancelApply')).toBe(true);
     expect(queryByRole(dialog(), 'button', 'Apply')).not.toBeNull();
+  });
+
+  it('keeps the app’s messages above the foot of an editor, which has their corner', () => {
+    const lift = () => document.documentElement.style.getPropertyValue('--toast-lift');
+    let foot = 45;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: window.innerHeight - foot }) as DOMRect
+    );
+    const actions = <button type="button">Apply</button>;
+    render({ size: 'workspace', actions });
+    expect(lift()).toBe('');
+    render({ size: 'viewport', actions });
+    expect(lift()).toBe('45px');
+    foot = 88;
+    act(() => window.dispatchEvent(new Event('resize')));
+    expect(lift()).toBe('88px');
+    act(() => root.render(null));
+    expect(lift()).toBe('');
   });
 
   it('hands a drag anywhere on it, backdrop included, to the dialog', () => {

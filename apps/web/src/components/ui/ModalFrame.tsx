@@ -15,6 +15,7 @@ import {
 } from '../../keyboard/dialogShortcuts';
 import { IconButton } from './IconButton';
 import { ModalLayerContext } from './modalLayer';
+import { useToastsAbove } from './toastLift';
 import { useModalDialog, type ReturnFocus } from './useModalDialog';
 import styles from './ModalFrame.module.css';
 
@@ -26,6 +27,7 @@ import styles from './ModalFrame.module.css';
  * - `viewport`: the whole window, less a 16px gutter, for an editor. When its
  *   bar runs out of room the title gives way before the detail. A phone on its
  *   side is wider than 720px and short: there it is the whole screen as well.
+ *   The app's messages come up above its foot.
  */
 export type ModalFrameSize = 'form' | 'workspace' | 'viewport';
 
@@ -183,6 +185,8 @@ export function ModalFrame({
   }, [shortcuts, rootRef]);
 
   const [layer, setLayer] = useState<HTMLElement | null>(null);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
+  useToastsAbove(size === 'viewport' ? foot : null);
 
   const heading = (
     <>
@@ -234,7 +238,7 @@ export function ModalFrame({
             {children}
           </div>
           {(footer !== undefined || actions !== undefined) && (
-            <div className={styles.footer} data-dialog-verbs="">
+            <div ref={setFoot} className={styles.footer} data-dialog-verbs="">
               {footer}
               {actions !== undefined && <div className={styles.actions}>{actions}</div>}
             </div>

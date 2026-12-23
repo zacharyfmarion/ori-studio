@@ -14,8 +14,7 @@ export function useCpEditorRefusals(editor: PrivateCpEditor): void {
       const { refusal } = editor.getState();
       if (refusal === said) return;
       said = refusal;
-      // In the corner it would cover the window's Cancel and Add step.
-      shown.add(showErrorToast(refusal, t, 'top-center'));
+      shown.add(showErrorToast(refusal, t));
     });
     return () => {
       leave();

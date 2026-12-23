@@ -21,6 +21,7 @@ import { CpEditorMount } from './components/cp-editor/CpEditorMount';
 import { LayerOrderDialogMount } from './components/layer-order/LayerOrderDialogMount';
 import { isLayerOrderDialogOpen } from './layer-order/dialog/layerOrderDialogGateway';
 import { SheetLayer } from './components/SheetLayer';
+import { TOAST_OFFSET, TOAST_OFFSET_ON_PHONE } from './components/ui/toastLift';
 import { TooltipProvider } from './components/ui/Tooltip';
 import { handleMenuAction } from './commands/menuActions';
 import { useTauriOpenedFiles } from './hooks/useTauriOpenedFiles';
@@ -255,6 +256,8 @@ export default function App() {
       <Toaster
         theme={toasterTheme}
         position="bottom-right"
+        offset={TOAST_OFFSET}
+        mobileOffset={TOAST_OFFSET_ON_PHONE}
         closeButton
         richColors
         visibleToasts={5}
