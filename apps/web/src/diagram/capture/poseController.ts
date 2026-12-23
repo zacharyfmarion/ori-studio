@@ -1695,6 +1695,7 @@ export function createPoseController(
         const { document, choice } = await creasesFor(begun, linked);
         if (choice.status !== 'found') return null;
         const face = await faceFor(begun, linked, choice.creases);
+        if (leftUnseen(begun)) return null;
         try {
           await begun.pattern.whileAlive(
             patterns.session.flat(
