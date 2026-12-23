@@ -114,6 +114,12 @@ function sayUnavailable(): 'unavailable' {
   return 'unavailable';
 }
 
+/** The Shift latch and the wheel in hand are one for every canvas: neither goes from one to the next. */
+function dropHeldInput(): void {
+  endWheelBurst();
+  resetShiftLatch();
+}
+
 /** Open the editor, and answer once with how it ended. Never rejects. */
 export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome> {
   const { opening } = useOpening.getState();
@@ -132,8 +138,7 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
 
   // What was meant for another canvas is not this one's to answer.
   takeCpRegionFocus();
-  endWheelBurst();
-  resetShiftLatch();
+  dropHeldInput();
 
   const { start } = request;
   const id = (lastId += 1);
@@ -190,6 +195,7 @@ export function closeCpEditor(id: number, how: CpEditorEnding): boolean {
   const { opening } = useOpening.getState();
   if (opening?.id !== id) return false;
   useOpening.setState({ opening: null });
+  dropHeldInput();
   opening.committing.stop();
   opening.importing.stop();
   trackClosed(opening, how);
