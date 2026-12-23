@@ -30,6 +30,7 @@ import {
 } from '../capture/inProcessWorkers.testSupport';
 import { loadCpDocument } from '../capture/loadedCpDocument';
 import { linkDiagramStep, pickerShowAs, refreshDiagramStep } from '../capture/stepCaptureActions';
+import { refreshKind } from '../capture/linkStatus';
 import { linkStatusNow } from '../capture/useLinkStatus';
 import {
   createTurn,
@@ -46,6 +47,7 @@ import {
   type DiagramDocument,
   type DiagramOwnedCpSource,
   type DiagramStep,
+  type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import type { TurnKind } from '../../lib/steps/turn';
 import { enlargeStep } from '../zoom/zoomFrames';
@@ -110,6 +112,13 @@ const ENDS = (...at: number[]): Line[] =>
           [x, 200, all[index - 1]!, 200, 'Black0'],
         ]
   );
+const SMALL = [TOP!, RIGHT!, BOTTOM!, LEFT!].map(([ax, ay, bx, by, color]): Line => [
+  ax / 2,
+  ay / 2,
+  bx / 2,
+  by / 2,
+  color,
+]);
 /** Two creases that cross with no vertex there: nothing for the check to find, and nothing to fold. */
 const CROSSED = sheetOf([
   ...ENDS(0),
@@ -388,6 +397,83 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     });
   });
 
+  it.each<[string, DiagramCpRender]>([
+    ['simulated part way', { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }],
+    ['kept as a saved Defox view', { mode: 'defox', snapshot: '{}' }],
+  ])(
+    'gives a step %s its next pattern with its picture as it was, to be posed again',
+    async (_how, render) => {
+      const { id } = await landed(HALVED);
+      await posed(render, false);
+      const mark = { id: 'mark', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'A' };
+      useWorkspaceStore.setState({
+        diagram: editStepAnnotations(diagram(), id, () => [mark as KnownDiagramAnnotation]),
+        diagramHistory: { past: [], future: [] },
+      });
+      const { source, ...before } = stepById(diagram(), id)!;
+      const place = { kind: 'step', stepId: id } as const;
+      vi.clearAllMocks();
+      InProcessWorker.reset();
+      expect(await commit(HALVED, place)).toEqual({ status: 'unchanged' });
+      expect(toasts.message).not.toHaveBeenCalled();
+
+      expect(await commit(ACROSS, place)).toEqual({ status: 'committed' });
+      const { source: now, ...after } = stepById(diagram(), id)!;
+      expect(after).toEqual({ ...before, revision: before.revision + 1 });
+      expect(after.picture).toBe(before.picture);
+      expect(sourceOf(id)).toMatchObject({ render, held: 'middle' });
+      expect(sourceOf(id).pattern).not.toBe((source as DiagramOwnedCpSource).pattern);
+      expect(Object.keys(diagram().assets)).toEqual([sourceOf(id).pattern]);
+      const status = linkStatusNow({ ...after, source: now })!;
+      expect([status, refreshKind(last(), status, diagram().style)]).toEqual(['stale', 'pose']);
+      expect(state().diagramHistory.past.map((entry) => entry.label)).toEqual(['Edit pattern']);
+      // Nothing was folded or drawn.
+      expect(engines).toHaveLength(0);
+      expect(analytics.trackDiagramPictureCaptured).not.toHaveBeenCalled();
+
+      const [[words, { action }]] = toasts.message.mock.calls;
+      expect(words).toMatch(/still shows its old pattern/);
+      expect(action.label).toBe('Pose Again');
+      useWorkspaceStore.setState({ diagramSelectedStepId: null, diagramSelectedStepIds: [] });
+      action.onClick();
+      expect(state()).toMatchObject({ diagramDetail: 'pose', diagramSelectedStepId: id });
+    }
+  );
+
+  it('leaves behind the layer order of a step simulated part way too', async () => {
+    const { id } = await landed(HALVED);
+    await posed({ mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }, false);
+    const steps = [{ ...last(), source: { ...sourceOf(id), layerOrder: '{}' } }];
+    useWorkspaceStore.setState({ diagram: { ...diagram(), steps } });
+    vi.clearAllMocks();
+    await commit(ACROSS, { kind: 'step', stepId: id });
+    expect(sourceOf(id)).not.toHaveProperty('layerOrder');
+    expect(toasts.message.mock.calls.map(([words]) => words)).toEqual([
+      expect.stringMatching(/still shows its old pattern/),
+      expect.stringMatching(/for its old pattern/),
+    ]);
+  });
+
+  it.each<[string, DiagramCpRender]>([
+    ['folded', { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 }],
+    ['simulated part way', { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }],
+    ['as its crease pattern', { mode: 'crease-pattern', rotationDeg: 0 }],
+  ])('holds the face picked for a step %s while its paper has it', async (_how, render) => {
+    const { id } = await landed(HALVED);
+    await posed(render, false);
+    const held = { at: [350, 350], own: true } as const;
+    const holding = { ...diagram(), steps: [{ ...last(), source: { ...sourceOf(id), held } }] };
+    const holds = async (pattern: OristudioCpDocumentSnapshot) => {
+      useWorkspaceStore.setState({ diagram: holding });
+      expect(await commit(pattern, { kind: 'step', stepId: id })).toEqual({ status: 'committed' });
+      return sourceOf(id).held;
+    };
+    expect(await holds(ACROSS)).toEqual(held);
+    // On smaller paper, and past the slanted side of a triangle: the middle, as the kernel does.
+    expect(await holds(sheetOf(SMALL))).toBe('middle');
+    expect(await holds(sheetOf([TOP!, LEFT!, [200, -200, -200, 200, 'Black0']]))).toBe('middle');
+  });
+
   it('lands see-through, and says so, when its layers have no order', async () => {
     await landed(ROLLED);
     expect(last().picture?.kind).toBe('fixed');
@@ -516,19 +602,6 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     it('fails when no engine starts', async () => {
       InProcessWorker.offline = true;
       expect(await commit(ACROSS)).toMatchObject({ status: 'failed' });
-      expect(left()).toMatchObject({ same: true, undo: 0, folding: 0 });
-      expect(InProcessWorker.running()).toBe(0);
-    });
-
-    it('keeps the pose a step simulated part way has, and says where to take its picture', async () => {
-      const { id } = last();
-      await posed({ mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }, false);
-      before = diagram();
-      InProcessWorker.reset();
-      expect(await commit(ACROSS, { kind: 'step', stepId: id })).toMatchObject({
-        status: 'refused',
-        title: expect.stringMatching(/captured in Pose/),
-      });
       expect(left()).toMatchObject({ same: true, undo: 0, folding: 0 });
       expect(InProcessWorker.running()).toBe(0);
     });
