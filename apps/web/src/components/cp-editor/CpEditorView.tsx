@@ -38,9 +38,10 @@ export function CpEditorView({
     () => showIn({ frameModelBounds: (bounds) => cpCamera()?.frameModelBounds(bounds) }),
     [showIn]
   );
+  const phone = useIsPhoneLayout();
   // There is no rail on a phone: its bar has the starred tools, as Edit's does.
   const favorites = useCpFavoriteToolbarGroup({
-    enabled: useIsPhoneLayout(),
+    enabled: phone,
     offers: offersInPatternEditor,
     activeActionId: tool.toolState.activeActionId,
     activeOperationId: tool.toolState.activeOperationId,
@@ -67,6 +68,8 @@ export function CpEditorView({
         <CpContextToolPanel
           container={pane}
           inside
+          // At its full height it covers the pills of a phone on its side.
+          height={phone ? 'capped' : 'default'}
           action={tool.activeAction}
           command={tool.activeCommand}
           options={tool.options}

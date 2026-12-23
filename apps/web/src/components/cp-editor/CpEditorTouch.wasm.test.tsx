@@ -118,6 +118,22 @@ describe.skipIf(!wasmAvailable)('the tools of a phone', () => {
     }
   });
 
+  it('keep their window low, and have a button in it for what Escape takes back', async () => {
+    const turn = stubDevice(PHONE);
+    await openOnSquare();
+    await press('Tools');
+    act(() => byRole(sheet('Tools')!, 'button', /^Rabbit Ear/).click());
+    const options = () => byRole(document, 'region', 'Crease pattern tool options');
+    expect(options().dataset.height).toBe('capped');
+    act(() => turn(TABLET));
+    expect(options().dataset.height).toBeUndefined();
+    expect(find('Cancel this step')).toBeNull();
+    await gesture([p(-200, -200)]);
+    await press('Cancel this step');
+    expect(queryByRole(document, 'button', 'Cancel this step')).toBeNull();
+    expect(editorWindow()).not.toBeNull();
+  });
+
   it('are the rail’s on a tablet, and a sheet left open goes as a phone is turned into one', async () => {
     const turn = stubDevice(PHONE);
     await openOnSquare();
