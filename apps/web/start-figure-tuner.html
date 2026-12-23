@@ -121,6 +121,10 @@
         yaw&nbsp;0 with its up on the axis the turn goes around — which is what makes it circle
         rather than swing. Then run the printed command.
       </p>
+      <p>
+        A model with its layers spread holds only the paper that shows from where its file was made
+        for. From anywhere else it has gaps until the command is run.
+      </p>
 
       <div class="row"><label for="pitch">pitch</label><span class="val" id="pitchVal"></span></div>
       <input type="range" id="pitch" min="-3.14" max="0" step="0.01" />
@@ -146,7 +150,7 @@
       import { StartFigureMesh } from '/src/components/start/startFigureMesh.ts';
       import { startFigureUrl } from '/src/components/start/startFigureAsset.ts';
       import { START_FIGURE_PITCH } from '/src/components/start/startFigureOrbit.ts';
-      import { START_FIGURE_ROTATION, START_FIGURES } from '/src/components/start/startFigures.ts';
+      import { START_FIGURES, startFigureFraming } from '/src/components/start/startFigures.ts';
       import { resolveRenderSettings } from '/src/simulator/simulatorPalette.ts';
       import { DEFAULT_SIMULATOR_SETTINGS } from '/src/lib/simulatorSettings.ts';
       import { startFigurePaperStyle } from '/src/components/start/startFigurePaper.ts';
@@ -157,7 +161,8 @@
       // fallback palette and looks nothing like it does on the start screen.
       applyTheme(DEFAULT_DARK_THEME);
 
-      const id = new URLSearchParams(location.search).get('figure') ?? START_FIGURE_ROTATION[0];
+      const id =
+        new URLSearchParams(location.search).get('figure') ?? Object.keys(START_FIGURES)[0];
       document.getElementById('figures').append(
         ...Object.keys(START_FIGURES).flatMap((other) => {
           const link = document.createElement('a');
@@ -189,6 +194,8 @@
       let roll = 0;
       let mesh = null;
 
+      const degrees = (radians) => Number(((radians * 180) / Math.PI).toFixed(2));
+
       const effectiveOrient = () =>
         roll === 0 ? orient : eulerFromMatrix(mul(rotZ(roll), eulerZYX(orient)));
 
@@ -197,11 +204,8 @@
       const build = (on) =>
         StartFigureMesh.create(
           on,
-          { surface: base.surface, view: { yaw: view.yaw, orient: effectiveOrient() } },
-          {
-            perspective: model.perspective,
-            sway: model.swayDegrees && (model.swayDegrees * Math.PI) / 180,
-          }
+          { ...base, view: { ...base.view, yaw: view.yaw, orient: effectiveOrient() } },
+          startFigureFraming(model)
         );
       const paint = () => {
         const styles = getComputedStyle(document.documentElement);
@@ -235,13 +239,14 @@
         document.getElementById('orient').textContent = level ? angles : 'Bake this view first.';
         document.getElementById('cmd').textContent = !level
           ? 'Bake this view first.'
-          : `node scripts/generate-start-figure.mjs \\\n` +
+          : `node scripts/generate-start-figure.mjs --figure ${id} \\\n` +
             `  --source "<path to ${base.source}>" \\\n` +
             `  --document ${base.document}` +
             (base.component === null ? '' : ` --component ${base.component}`) +
-            ` --solution ${base.solution} \\\n` +
-            `  ${angles} \\\n` +
-            `  --out apps/web/public/start/${model.file}`;
+            ` --solution ${base.solution}` +
+            (base.spread === undefined ? '' : ` --spread ${base.spread}`) +
+            (base.view.turn === undefined ? '' : ` --turn ${degrees(base.view.turn)}`) +
+            ` \\\n  ${angles}`;
       };
 
       // What the start screen shows at rest, at the size of its frame on a sharp screen.

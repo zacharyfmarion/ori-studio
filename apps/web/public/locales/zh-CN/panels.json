@@ -1078,6 +1078,7 @@
       "badgeSvg": "SVG",
       "capturing": "正在捕获…",
       "draw": "绘制…",
+      "editInstruction": "双击以编辑",
       "enlarged": "已放大",
       "enlargedFrom": "已放大 · {{number}}",
       "goToEdit": "前往编辑",

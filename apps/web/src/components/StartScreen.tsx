@@ -8,8 +8,8 @@ import { StartFigure } from './start/StartFigure';
 import type { StartFigureId } from './start/startFigures';
 
 export interface StartScreenProps {
-  /** The folded model beside the headline. */
-  figure: StartFigureId;
+  /** The folded model beside the headline, or null where the visit has yet to pick one. */
+  figure: StartFigureId | null;
   /** Whether the holiday decorations are up. */
   trim: FestiveTrimState;
   /** A start action is waiting on the editor to load; every action is held until it lands. */
@@ -97,7 +97,7 @@ export function StartScreen({
               decorative half marks itself hidden from inside. */}
           <div className="start-screen__preview">
             <div className="start-screen__preview-frame">
-              <StartFigure figure={figure} />
+              {figure && <StartFigure figure={figure} />}
             </div>
           </div>
         </div>

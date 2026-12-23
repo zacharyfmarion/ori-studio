@@ -1174,6 +1174,7 @@
       "badgeSvg": "SVG",
       "capturing": "Capturando…",
       "draw": "Desenhar…",
+      "editInstruction": "Clique duas vezes para editar",
       "enlarged": "Ampliado",
       "enlargedFrom": "Ampliado · {{number}}",
       "goToEdit": "Ir para Editar",

@@ -137,7 +137,7 @@ function bendsAway(
 }
 
 /** Rounds to about a millionth of `size`: far finer than a pixel, and half the file. */
-function rounder(size: number): (value: number) => number {
+export function rounder(size: number): (value: number) => number {
   const digits = Math.max(0, 5 - Math.floor(Math.log10(size)));
   return (value) => Number(value.toFixed(digits));
 }

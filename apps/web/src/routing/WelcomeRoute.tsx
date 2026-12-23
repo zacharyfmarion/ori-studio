@@ -48,7 +48,7 @@ export function WelcomeRoute() {
   const setShowWelcomeOnStartup = useSettingsStore((state) => state.setShowWelcomeOnStartup);
   // Settled once per visit: neither the figure nor the decorations change while the
   // page is being looked at.
-  const [figure] = useState(() => pickStartFigure(Math.random()));
+  const [figure] = useState(() => pickStartFigure(new Date(), Math.random()));
   const [trim] = useState<FestiveTrimState>(() => (isFestiveSeason(new Date()) ? 'up' : 'none'));
   const [preparing, setPreparing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
