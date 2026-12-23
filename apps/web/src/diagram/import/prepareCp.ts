@@ -188,7 +188,10 @@ export class CpImportPreparer {
         importStatus = folded.status;
         prepared.notices.push(folded.why);
       }
-      const drawn = await this.timed(() => captureStep(loaded.runtime(), request(CREASE_PATTERN)));
+      const flat = request(CREASE_PATTERN);
+      // A saved view brings its picture, so the paper of this one is not worth building.
+      if (defox) delete flat.sheetPaper;
+      const drawn = await this.timed(() => captureStep(loaded.runtime(), flat));
       if (drawn.status !== 'captured')
         throw new Error(`The pattern gave no picture (${drawn.status})`);
       if (!defox) return { ...(await made(drawn)), importStatus };
