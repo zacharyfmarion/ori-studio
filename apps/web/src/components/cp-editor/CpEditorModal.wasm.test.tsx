@@ -309,6 +309,20 @@ describe.skipIf(!wasmAvailable)('a command that cannot be run', () => {
       expect.objectContaining({ description: expect.stringMatching(/while it is being saved/) })
     );
   });
+
+  it('is said no longer than the window is open', async () => {
+    vi.spyOn(toast, 'error').mockReturnValue('refused');
+    const dismiss = vi.spyOn(toast, 'dismiss');
+    const { commit, give } = waiting();
+    const opened = await openOn(DIAGONAL, { commit });
+    await press('Add step');
+    await until(() => expect(commit).toHaveBeenCalled());
+    await lengthen();
+    expect(dismiss).not.toHaveBeenCalled();
+    await give({ status: 'committed' });
+    await until(() => expect(opened.outcome).toBe('committed'));
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith('refused');
+  });
 });
 
 describe.skipIf(!wasmAvailable)('Escape', () => {

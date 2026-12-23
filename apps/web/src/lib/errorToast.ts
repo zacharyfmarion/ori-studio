@@ -13,14 +13,15 @@ export function errorKey(error: unknown): string {
 
 /**
  * Say that something went wrong. The same error said again replaces the first.
- * `position` is for a screen whose buttons are where toasts go.
+ * `position` is for a screen whose buttons are where toasts go. Answers the
+ * toast's id, to dismiss it by.
  */
 export function showErrorToast(
   error: unknown,
   t: TFunction,
   position?: ExternalToast['position']
-): void {
-  toast.error(t('toasts:global.error', 'Ori Studio error'), {
+): string | number {
+  return toast.error(t('toasts:global.error', 'Ori Studio error'), {
     id: `treemaker-error-${errorKey(error)}`,
     description: humanizeError(error, t),
     duration: 8000,
