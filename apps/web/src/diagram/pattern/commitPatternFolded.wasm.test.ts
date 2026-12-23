@@ -7,6 +7,7 @@
  * pattern's own, ended with it.
  */
 import '../../layer-spread/captureWorker.testSupport';
+import * as spreading from '../../layer-spread/prepareConnected';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorDraft } from '../../cp-editor/cpEditorGateway';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
@@ -432,6 +433,18 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     ]);
     expect(analytics.trackDiagramPictureCaptured.mock.calls).toEqual([
       ['flat', 'no_layer_order', 'pattern_editor'],
+    ]);
+  });
+
+  it('lands unspread, and says so, when its layers could not be spread', async () => {
+    vi.spyOn(spreading, 'prepareConnected').mockImplementation(() => {
+      const promise = Promise.reject(new Error('Out of time'));
+      promise.catch(() => undefined);
+      return { promise, release: () => undefined };
+    });
+    await landed(HALVED);
+    expect(toasts.message.mock.calls).toEqual([
+      [expect.stringMatching(/Its layers couldn’t be spread by Default/)],
     ]);
   });
 
