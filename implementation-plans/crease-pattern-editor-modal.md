@@ -2781,6 +2781,10 @@ measurements for the build.
 
 ## Checklist
 
+A tick says a step is built and reviewed, not that it is on `main`. Steps 1.1 to
+1.3, 2.1 and 3.1 to 3.9 are Edit's side and go to `main` first, in a pull request
+of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
+
 - [x] Feasibility research: runtime, tools, CAMV, Diagram, Fold, modals, visual kit
 - [x] Storage decision: the step owns its pattern (Zach, 2026-12-21)
 - [x] Storage research for a step-owned pattern, cross-checked (section 6)
