@@ -459,11 +459,7 @@ export async function commitStepCapture(
     join
   );
   if (next && landed) trackSeeded(next, stepId, landed);
-  const spreadFailed: SpreadFailure | null = spreadFailedOf(kept.picture)
-    ? spreadFailedOf(current.picture)
-      ? 'again'
-      : 'new'
-    : null;
+  const spreadFailed = spreadFailure(kept.picture, current.picture);
   // How many edited marks a Fold step's own replaced, said only when any were; layers not spread, likewise.
   return {
     changed: next !== null,
@@ -471,6 +467,15 @@ export async function commitStepCapture(
     ...(spreadFailed ? { spreadFailed } : {}),
     ...(next && replaced > 0 ? { replaced } : {}),
   };
+}
+
+/** Whether `now` is unspread because its layers could not be spread, and `was`, the picture it replaces, was not. */
+export function spreadFailure(
+  now: DiagramPicture,
+  was: DiagramPicture | null
+): SpreadFailure | null {
+  if (!spreadFailedOf(now)) return null;
+  return spreadFailedOf(was) ? 'again' : 'new';
 }
 
 /**

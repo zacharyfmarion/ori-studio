@@ -31,7 +31,7 @@ export type CpEditorCommit =
   | {
       readonly status: 'refused' | 'failed';
       readonly title: string;
-      readonly detail: string;
+      readonly detail?: string;
       /** Another way to land it. */
       readonly instead?: { readonly label: string; run(): Promise<CpEditorCommit> };
     };

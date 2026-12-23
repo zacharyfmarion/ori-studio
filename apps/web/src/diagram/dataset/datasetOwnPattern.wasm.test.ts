@@ -62,7 +62,8 @@ describe.skipIf(!wasmAvailable)('the diagram corpus, on a step that owns its pat
     const landed = await commitPattern(
       draft as Parameters<typeof commitPattern>[0],
       new AbortController().signal,
-      diagramPatternTarget(useWorkspaceStore.getState())
+      diagramPatternTarget(useWorkspaceStore.getState()),
+      'crease-pattern'
     );
     expect(landed).toEqual({ status: 'committed' });
     await freePattern(pattern);
