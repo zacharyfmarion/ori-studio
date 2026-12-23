@@ -42,7 +42,7 @@ import { TooltipProvider } from '../ui/Tooltip';
 // ---------------------------------------------------------------------------
 // The pattern the tools are tried on
 
-function crease(a: Point, b: Point, color: OristudioCpLineSegment['color']) {
+export function crease(a: Point, b: Point, color: OristudioCpLineSegment['color']) {
   const [border] = createStarterOristudioCpDocument().crease_pattern.line_segments;
   return { ...border, a, b, color } as OristudioCpLineSegment;
 }
@@ -52,7 +52,7 @@ export const MOUNTAIN_LINE = 5;
 export const VALLEY_LINE = 6;
 export const SECOND_MOUNTAIN_LINE = 7;
 
-function contractDocument(gridSize: number): OristudioCpDocumentSnapshot {
+export function contractDocument(gridSize: number): OristudioCpDocumentSnapshot {
   const starter = createStarterOristudioCpDocument();
   const circle = { r: 20, color: 'Cyan3', customized: 0 };
   return {
@@ -522,6 +522,8 @@ export interface CpToolContractRow {
     operation?: OristudioCpOperationId;
     sends?: readonly Sent[];
   };
+  /** Set for a tool that only Edit has: on any other surface nothing takes it in hand. */
+  onlyInEdit?: true;
 }
 
 const POINTS: readonly Point[] = [
@@ -980,6 +982,7 @@ export const CP_TOOL_CONTRACT: readonly CpToolContractRow[] = [
     commit: 'in the app',
     previews: false,
     sends: [],
+    onlyInEdit: true,
   },
   {
     name: 'Move by four points',
@@ -1102,6 +1105,7 @@ export const CP_TOOL_CONTRACT: readonly CpToolContractRow[] = [
     commit: 'in the app',
     previews: false,
     sends: [],
+    onlyInEdit: true,
   },
   {
     name: 'Suppression Region',
@@ -1119,6 +1123,7 @@ export const CP_TOOL_CONTRACT: readonly CpToolContractRow[] = [
     commit: 'in the app',
     previews: false,
     sends: [],
+    onlyInEdit: true,
   },
 
   // Generate

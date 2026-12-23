@@ -6,7 +6,9 @@ import { CreasePatternPanel } from './CreasePatternPanel';
 /**
  * Every tool in Edit, from the button to what the kernel is asked for.
  *
- * The canvas is stubbed: what it draws is `scripts/cp-tools-check.mjs`'s.
+ * The canvas is stubbed: what it draws is `scripts/cp-tools-check.mjs`'s. The
+ * crease pattern editor's window is held to the same table, in
+ * `cp-editor/CpEditorToolContract.test.tsx`.
  */
 vi.mock('../../cp-workspace/CreasePatternWebglCanvas', async () => ({
   CreasePatternWebglCanvas: (await import('./cpToolContract.testSupport')).CanvasStub,
