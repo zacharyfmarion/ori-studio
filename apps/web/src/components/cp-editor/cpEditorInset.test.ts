@@ -25,7 +25,7 @@ describe('what the window has over its pattern', () => {
     expect(cpEditorInset(paneWith(''))).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   });
 
-  it('is the foldability panel with the pills above it, the bar and a tool’s window', () => {
+  it('is the foldability panel, the bar and a tool’s window', () => {
     const panel = `<aside data-diagnostic-hud ${at(20, 117, 374, 300)}></aside>`;
     const bar = `<div data-viewport-toolbar ${at(40, 720, 350, 772)}></div>`;
     const tool = `<section data-tool-hint-window ${at(90, 500, 378, 710)}></section>`;
