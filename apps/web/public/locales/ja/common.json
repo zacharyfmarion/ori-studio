@@ -390,7 +390,8 @@
     "increase": "{{label}} を増やす"
   },
   "startFigure": {
-    "credit": "デザイン: <2>Brandon Wong</2>"
+    "designedBy": "デザイン: <0>{{designer}}</0>",
+    "diagram": "{{site}} で折り図を入手する"
   },
   "toolbar": {
     "discord": "Discord に参加",

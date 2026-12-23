@@ -58,7 +58,8 @@ import {
 import { storedFoldStepSource } from '../document/diagramFile';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
-import { foldStepMarkAction } from './foldStepMarkPlan';
+import { collapseCreases } from './foldCreaseCoverage';
+import { foldStepMarkAction, isCollapse } from './foldStepMarkPlan';
 import { foldStepPicture, type FoldStepPictureInput } from './foldStepPicture';
 import { foldStateHomeView, foldStateSeenFromAbove, type FoldStateView } from './foldStep3dCamera';
 import { foldStep3dPicture, foldStepRenderFor } from './foldStep3dPicture';
@@ -313,13 +314,17 @@ export async function readFoldStepCapture(
       if (changed) repeat = foldRepeatCalloutOnCreases(parentFlat, changed, op, t);
     }
   }
+  // Every crease made since the state it folds from is the step's: a Repeat's every operation's. A collapse's
+  // are only those it folds, which the two states say.
+  const made = { step: summary.step, since: parent.value.step };
+  const creases =
+    parentScene && isCollapse(op) ? collapseCreases(parentScene, scene, made) : undefined;
   return {
     status: 'ready',
     input: {
       picture: {
         shown,
-        // Every crease made since the state it folds from is the step's: a Repeat's every operation's.
-        own: { scene, step: summary.step, sheet: summary.sheet, since: parent.value.step },
+        own: { scene, sheet: summary.sheet, ...made, ...(creases ? { creases } : {}) },
         moment: request.moment,
         // A collapse's marks are the creases it folds: the engine draws none of an import. On flat paper
         // only: a 3D fold of flat paper is drawn on it with its line and arrow, one of a 3D parent with none.
