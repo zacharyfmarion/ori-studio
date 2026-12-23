@@ -27,10 +27,12 @@ import { patternEditorToolMemory } from '../../store/workspaceStore/cpToolMemory
 import { CpToolRail } from '../panels/CpToolRail';
 import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { copyFromPattern, pasteIntoPattern } from './cpEditorClipboard';
+import { CpEditorPills } from './CpEditorPills';
 import { CpEditorStage } from './CpEditorStage';
 import { CpEditorView } from './CpEditorView';
 import type { CpEditorFiles } from './useCpEditorFiles';
 import { usePatternEditable } from './usePrivateCpEditor';
+import styles from './CpEditorDesk.module.css';
 
 /** What the window's keys and menus ask of what it draws with. */
 export interface CpEditorDeskHandle
@@ -125,22 +127,25 @@ export function CpEditorDesk({
         />
       }
     >
-      <CpEditorStage
-        ref={stage}
-        opening={opening}
-        files={files}
-        pattern={
-          <CpEditorView
-            session={session}
-            menu={menu}
-            showIn={editor.showIn}
-            creaseAngleOpen={creaseAngleOpen}
-            onCreaseAngleOpenChange={setCreaseAngleOpen}
-          />
-        }
-      >
-        {children}
-      </CpEditorStage>
+      <div className={styles.desk}>
+        <CpEditorPills editor={editor} editable={editable} />
+        <CpEditorStage
+          ref={stage}
+          opening={opening}
+          files={files}
+          pattern={
+            <CpEditorView
+              session={session}
+              menu={menu}
+              showIn={editor.showIn}
+              creaseAngleOpen={creaseAngleOpen}
+              onCreaseAngleOpenChange={setCreaseAngleOpen}
+            />
+          }
+        >
+          {children}
+        </CpEditorStage>
+      </div>
     </ToolRailLayout>
   );
 }

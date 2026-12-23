@@ -6,3 +6,10 @@
   z-index: 12;
   max-width: calc(100% - var(--space-4) * 2);
 }
+
+/* Under the pills (CpEditorPills.tsx), as the panel is. */
+@media (pointer: coarse) {
+  .unchecked {
+    top: var(--view-drawer-lane);
+  }
+}
