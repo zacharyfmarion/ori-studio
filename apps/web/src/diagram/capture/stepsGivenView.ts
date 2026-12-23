@@ -10,7 +10,7 @@
 import { posedRenderOf, type DiagramStep } from '../document/diagramDocument';
 import { heldByLink } from './applyView';
 import type { DiagramLinkStatus } from './linkStatus';
-import type { PassedStepView, StepLeftWhy } from './passedStepViews';
+import type { PassedStepView, PassedStepViews, StepLeftWhy } from './passedStepViews';
 
 /** What one step comes to: it takes the view, or may, told only by a press; it shows it already; or why it is left as it is. */
 export type StepGivenView = 'given' | 'same' | StepLeftWhy;
@@ -31,6 +31,35 @@ export function stepGivenView(
   const held = render && heldByLink(render, link);
   if (held) return held;
   return left ?? (view.kind === 'view' && view.same ? 'same' : 'given');
+}
+
+/**
+ * What each of `steps` comes to ahead of a press: the view passed along to it
+ * as far as it can be told, its link standing as `links` has it. One only a
+ * press can tell came to what the last press `found`, if that is still so.
+ * Null while the view is passed along; `unread` where it cannot be read.
+ */
+export function stepsGivenViewAhead(
+  steps: readonly DiagramStep[],
+  passed: PassedStepViews | null,
+  links: ReadonlyMap<string, DiagramLinkStatus>,
+  found: StepsGivenView | 'unread' | null
+): StepsGivenView | 'unread' | null {
+  if (!passed) return null;
+  if (passed.status === 'unread' || found === 'unread') return 'unread';
+  const came = new Map<string, StepGivenView>();
+  for (const step of steps) {
+    const view = passed.views.get(step.id);
+    if (!view) continue;
+    const ahead = stepGivenView(step, view, links.get(step.id) ?? null);
+    const pressed = view.kind === 'on-press' ? found?.get(step.id) : undefined;
+    // One the press gave the view shows it.
+    came.set(
+      step.id,
+      ahead === 'given' && pressed ? (pressed === 'given' ? 'same' : pressed) : ahead
+    );
+  }
+  return came;
 }
 
 /** The steps left as they are, by why, each by its number in `numbers`. */

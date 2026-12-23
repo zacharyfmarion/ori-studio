@@ -1,7 +1,9 @@
 import type { TFunction } from 'i18next';
-import { formatStepRanges } from '../../lib/steps/stepRanges';
+import { formatStepCount, formatStepRanges } from '../../lib/steps/stepRanges';
+import type { DiagramStepsRun } from '../../store/workspaceStore/diagramCapture';
 import type { CopyViewSource, CopyViewSources } from '../capture/copyViewSources';
 import type { StepLeftWhy } from '../capture/passedStepViews';
+import { countOf, stepsLeft, type StepsGivenView } from '../capture/stepsGivenView';
 import type { StepViewMode } from '../capture/stepViewCarry';
 
 /**
@@ -10,6 +12,8 @@ import type { StepViewMode } from '../capture/stepViewCarry';
  * Previous step first, then each step that can give one, in diagram order —
  * and Apply, which gives the step the chosen step's view once, and a folded
  * step its layer spread with it (`implementation-plans/diagram-copy-view-spread.md`).
+ * With several steps selected, the same row for all of them
+ * (`implementation-plans/diagram-batch-copy-view.md`).
  *
  * The row is always there for a step shown in 3D, flat or as a crease
  * pattern, held with its reason when nothing can be copied, so the rows under
@@ -17,7 +21,8 @@ import type { StepViewMode } from '../capture/stepViewCarry';
  * Text says only what blocks: a view the press is still working out, or one
  * being read, says nothing.
  *
- * React-free and store-free; `useDiagramCopyView` binds it.
+ * React-free and store-free; `useDiagramCopyView` and
+ * `useDiagramBatchCopyView` bind it.
  */
 
 /** How the step open in Pose shows its paper: a way a view is carried, or a flat fold in Perspective. */
@@ -80,6 +85,10 @@ export interface DiagramCopyViewEntry {
 /** Apply, as its button draws it (`DiagramZoomVerb`'s shape). */
 export interface DiagramCopyViewAction {
   label: string;
+  /** What it says at another time, whose room it keeps, so nothing beside it moves. */
+  otherLabel?: string;
+  /** It is the Stop Apply turned into, which the rest of a double-click on Apply is not meant for. */
+  stops?: boolean;
   /** What its tooltip says: what it does, or why it cannot. */
   hint: string;
   disabled: boolean;
@@ -102,6 +111,8 @@ export interface DiagramCopyViewRow {
   choiceHeld: boolean;
   /** Why nothing can be copied, or why Apply is held: one line under the controls; null for none. */
   reason: string | null;
+  /** All of it, for its tooltip, where the line only counts the steps: each reason on its own line. */
+  reasonInFull?: string;
   apply: DiagramCopyViewAction;
   /** The step the chosen entry copies from, and which entry it is; null when none is chosen. */
   chosen: { stepId: string; from: 'previous' | 'step' } | null;
@@ -133,9 +144,16 @@ function shownAs(t: TFunction, mode: StepViewMode, number: number): string {
   }
 }
 
-/** Why the step before the open one cannot give its view; null when it can. */
-function previousHeldReason(t: TFunction, previous: CopyViewSource | null): string | null {
-  if (!previous) return t('panels:diagram.pose.copyViewFirstStep', 'This is the first step');
+/** Why the step before the open one, or before the `several` selected, cannot give its view; null when it can. */
+function previousHeldReason(
+  t: TFunction,
+  previous: CopyViewSource | null,
+  several = false
+): string | null {
+  if (!previous)
+    return several
+      ? t('panels:diagram.pose.copyViewNoneBefore', 'No step comes before these')
+      : t('panels:diagram.pose.copyViewFirstStep', 'This is the first step');
   const { gives, number } = previous;
   switch (gives.kind) {
     case 'view':
@@ -203,6 +221,18 @@ function notCarriedReason(
   }
 }
 
+/** That the view of step `number` is shown already. */
+function sameReason(t: TFunction, number: number): string {
+  return t('panels:diagram.pose.copyViewSame', 'Same view as step {{number}}', { number });
+}
+
+/** That the view of step `number` could not be read. */
+function sourceUnreadReason(t: TFunction, number: number): string {
+  return t('panels:diagram.pose.copyViewSourceUnread', 'Step {{number}}’s view couldn’t be read', {
+    number,
+  });
+}
+
 /** Why Apply is held for the chosen step, numbered `number`; null when it is not. */
 function applyHeldReason(t: TFunction, apply: DiagramCopyViewApply, number: number): string | null {
   switch (apply.kind) {
@@ -210,14 +240,12 @@ function applyHeldReason(t: TFunction, apply: DiagramCopyViewApply, number: numb
     case 'reading':
       return null;
     case 'same':
-      return t('panels:diagram.pose.copyViewSame', 'Same view as step {{number}}', { number });
+      return sameReason(t, number);
     case 'not-carried':
       return notCarriedReason(t, apply.why, number);
     case 'unread':
       return apply.whose === 'source'
-        ? t('panels:diagram.pose.copyViewSourceUnread', 'Step {{number}}’s view couldn’t be read', {
-            number,
-          })
+        ? sourceUnreadReason(t, number)
         : t('panels:diagram.pose.copyViewTargetUnread', 'This step’s view couldn’t be read');
     case 'refresh-target':
       return t(
@@ -243,12 +271,7 @@ function leftReason(
     case 'shown-another-way':
       return notShownReason(t, mode, steps, count);
     case 'needs-refresh':
-      return t('panels:diagram.pose.copyViewLeftRefresh', {
-        count,
-        steps,
-        defaultValue_one: '{{steps}} needs a Refresh first',
-        defaultValue_other: '{{steps}} need a Refresh first',
-      });
+      return needRefreshReason(t, steps, count);
     case 'unread':
       return t('panels:diagram.pose.copyViewLeftUnread', {
         count,
@@ -278,6 +301,16 @@ function leftReason(
         defaultValue_other: '{{steps}} are past a turn from a newer Ori Studio',
       });
   }
+}
+
+/** Why steps whose picture a view cannot be given to are left: {@link leftReason}. */
+function needRefreshReason(t: TFunction, steps: string, count: number): string {
+  return t('panels:diagram.pose.copyViewLeftRefresh', {
+    count,
+    steps,
+    defaultValue_one: '{{steps}} needs a Refresh first',
+    defaultValue_other: '{{steps}} need a Refresh first',
+  });
 }
 
 /** Why steps not shown the way the view is are left: {@link leftReason}. */
@@ -319,6 +352,30 @@ export function stepsLeftLines(
 }
 
 /**
+ * The steps a view shown `mode` left as they are, counted in one line: by why,
+ * or, for more than one reason, only that they are. Null for none.
+ */
+function stepsLeftLine(
+  t: TFunction,
+  mode: StepViewMode,
+  left: ReadonlyMap<StepLeftWhy, readonly number[]>
+): string | null {
+  const [first, ...others] = left;
+  if (!first) return null;
+  const [why, numbers] = first;
+  const count = others.reduce((total, [, more]) => total + more.length, numbers.length);
+  const steps = formatStepCount(count, t);
+  return others.length === 0
+    ? leftReason(t, mode, why, steps, count)
+    : t('panels:diagram.pose.copyViewLeftSeveral', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} can’t take it',
+        defaultValue_other: '{{steps}} can’t take it',
+      });
+}
+
+/**
  * What Apply does, as its tooltip says it: a folded step takes the layer
  * spread with the view (`implementation-plans/diagram-copy-view-spread.md`),
  * and in 3D the light, which is fixed to the view
@@ -348,20 +405,49 @@ function applyHint(t: TFunction, target: DiagramCopyViewTarget, number: number):
   }
 }
 
-/**
- * The Copy view from row for a step shown in 3D, flat or as a crease
- * pattern. Previous step is chosen until another entry is, and is held — the
- * dropdown empty — when the step before cannot give its view; an entry
- * chosen that is no longer listed is no choice.
- */
-export function buildDiagramCopyViewRow(
-  state: DiagramCopyViewState,
-  deps: DiagramCopyViewDeps
-): DiagramCopyViewRow {
-  const { t } = deps;
-  const { previous, listed } = state.sources;
-  const previousReason = previousHeldReason(t, previous);
-  const entries: DiagramCopyViewEntry[] = [
+/** What Apply gives `count` steps, as {@link applyHint} says it for one. */
+function applyStepsHint(t: TFunction, mode: StepViewMode, count: number, number: number): string {
+  switch (mode) {
+    case 'crease-pattern':
+      return t('panels:diagram.pose.copyViewApplyStepsHint', {
+        count,
+        number,
+        defaultValue_one: 'Give {{count}} step the view of step {{number}}',
+        defaultValue_other: 'Give {{count}} steps the view of step {{number}}',
+      });
+    case 'folded-3d':
+      return t('panels:diagram.pose.copyViewApplySteps3dHint', {
+        count,
+        number,
+        defaultValue_one: 'Give {{count}} step the view, layer spread and light of step {{number}}',
+        defaultValue_other:
+          'Give {{count}} steps the view, layer spread and light of step {{number}}',
+      });
+    case 'folded-flat':
+      return t('panels:diagram.pose.copyViewApplyStepsSpreadHint', {
+        count,
+        number,
+        defaultValue_one: 'Give {{count}} step the view and layer spread of step {{number}}',
+        defaultValue_other: 'Give {{count}} steps the view and layer spread of step {{number}}',
+      });
+  }
+}
+
+const applyLabel = (t: TFunction) => t('panels:diagram.pose.copyViewApply', 'Apply');
+const chooseLabel = (t: TFunction) => t('panels:diagram.pose.copyViewChoose', 'Choose a step');
+const readOnlyHint = (t: TFunction) =>
+  t(
+    'panels:diagram.actions.readOnlyHint',
+    'This diagram was made with a newer Ori Studio and opens read-only'
+  );
+
+/** The dropdown's entries: Previous step, held with why where it cannot give its view, then each step that can. */
+function entriesOf(
+  t: TFunction,
+  { previous, listed }: CopyViewSources,
+  previousReason: string | null
+): readonly DiagramCopyViewEntry[] {
+  return [
     {
       value: PREVIOUS,
       label: previous
@@ -380,24 +466,60 @@ export function buildDiagramCopyViewRow(
       disabled: false,
     })),
   ];
+}
+
+/** The row around what differs between one step and several: the list, what is chosen in it, and choosing. */
+function rowAround(
+  { sources, readOnly }: Pick<DiagramCopyViewState, 'sources' | 'readOnly'>,
+  { t, choose }: DiagramCopyViewDeps,
+  own: Pick<DiagramCopyViewRow, 'reason' | 'reasonInFull' | 'apply' | 'placeholder'> & {
+    /** No step can be chosen at all. */
+    nothing: boolean;
+    /** Why Previous step cannot be chosen; null when it can. */
+    previousReason: string | null;
+    chosen: ReturnType<typeof chosenCopyViewSource>;
+    /** Apply is running, for the choice made. */
+    applying: boolean;
+  }
+): DiagramCopyViewRow {
+  const { nothing, previousReason, chosen, applying, ...drawn } = own;
+  const locked = readOnly || nothing;
+  return {
+    ...drawn,
+    entries: nothing ? [] : entriesOf(t, sources, previousReason),
+    value: chosen ? (chosen.from === 'previous' ? PREVIOUS : STEP + chosen.source.id) : null,
+    locked,
+    choiceHeld: locked || applying,
+    chosen: chosen ? { stepId: chosen.source.id, from: chosen.from } : null,
+    choose: (value) => {
+      if (value === PREVIOUS) choose({ kind: 'previous' });
+      else if (value.startsWith(STEP)) choose({ kind: 'step', stepId: value.slice(STEP.length) });
+    },
+  };
+}
+
+/**
+ * The Copy view from row for a step shown in 3D, flat or as a crease
+ * pattern. Previous step is chosen until another entry is, and is held — the
+ * dropdown empty — when the step before cannot give its view; an entry
+ * chosen that is no longer listed is no choice.
+ */
+export function buildDiagramCopyViewRow(
+  state: DiagramCopyViewState,
+  deps: DiagramCopyViewDeps
+): DiagramCopyViewRow {
+  const { t } = deps;
+  const { previous, listed } = state.sources;
+  const previousReason = previousHeldReason(t, previous);
 
   // Nothing to choose: Perspective, or no step shown this way.
   const nothing = state.target === 'perspective' || listed.length === 0;
   const chosen = nothing ? null : chosenCopyViewSource(state.chosen, state.sources);
-  const choose = (value: string) => {
-    if (value === PREVIOUS) deps.choose({ kind: 'previous' });
-    else if (value.startsWith(STEP))
-      deps.choose({ kind: 'step', stepId: value.slice(STEP.length) });
-  };
-
   const applyReason = chosen ? applyHeldReason(t, state.apply, chosen.source.number) : null;
   // One reason, the first that holds: the row's — the step before's own where it is shown this
   // way but cannot give its view — then the step before's while it stays chosen, then Apply's.
   const reason = nothing
-    ? state.target !== 'perspective' &&
-      (previous?.gives.kind === 'no-faces' ||
-        previous?.gives.kind === 'picture-only' ||
-        previous?.gives.kind === 'past-newer-card')
+    ? state.target !== 'perspective' && isOnlyHeld(previous)
       ? previousReason
       : rowHeldReason(t, state.target)
     : chosen
@@ -408,37 +530,200 @@ export function buildDiagramCopyViewRow(
 
   const held = state.readOnly || chosen === null || applyReason !== null;
   const waiting = !held && (state.busy || state.applying || state.apply.kind === 'reading');
-  const apply: DiagramCopyViewAction = {
-    label: t('panels:diagram.pose.copyViewApply', 'Apply'),
-    hint: state.readOnly
-      ? t(
-          'panels:diagram.actions.readOnlyHint',
-          'This diagram was made with a newer Ori Studio and opens read-only'
-        )
-      : chosen === null
-        ? (reason ?? t('panels:diagram.pose.copyViewChoose', 'Choose a step'))
-        : (applyReason ??
-          (state.busy
-            ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
-            : applyHint(t, state.target, chosen.source.number))),
-    disabled: held,
-    waiting,
-    run: () => {
-      if (!held && !waiting) deps.apply();
-    },
-  };
-
-  return {
-    entries: nothing ? [] : entries,
-    value: chosen ? (chosen.from === 'previous' ? PREVIOUS : STEP + chosen.source.id) : null,
-    placeholder: t('panels:diagram.pose.copyViewChoose', 'Choose a step'),
-    locked: state.readOnly || nothing,
-    choiceHeld: state.readOnly || nothing || state.applying,
+  return rowAround(state, deps, {
+    nothing,
+    previousReason,
+    chosen,
+    applying: state.applying,
+    placeholder: chooseLabel(t),
     reason,
-    apply,
-    chosen: chosen ? { stepId: chosen.source.id, from: chosen.from } : null,
-    choose,
+    apply: {
+      label: applyLabel(t),
+      hint: state.readOnly
+        ? readOnlyHint(t)
+        : chosen === null
+          ? (reason ?? chooseLabel(t))
+          : (applyReason ??
+            (state.busy
+              ? t('panels:diagram.actions.capturingHint', 'Its picture is being captured')
+              : applyHint(t, state.target, chosen.source.number))),
+      disabled: held,
+      waiting,
+      run: () => {
+        if (!held && !waiting) deps.apply();
+      },
+    },
+  });
+}
+
+/** Whether the step before is shown as a view is wanted from, and only held from giving its own. */
+function isOnlyHeld(previous: CopyViewSource | null): boolean {
+  switch (previous?.gives.kind) {
+    case 'no-faces':
+    case 'picture-only':
+    case 'past-newer-card':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** What the row for several steps selected is built from. */
+export interface DiagramBatchCopyViewState {
+  sources: CopyViewSources;
+  /** The entry chosen; null while the one the list starts on is still worked out (`batchCopyViewStart`). */
+  chosen: DiagramCopyViewChoice | null;
+  /** How the chosen step shows its paper; null with none chosen. */
+  mode: StepViewMode | null;
+  /** What each step but the chosen one comes to; null while that is worked out, `unread` where the chosen step's own view cannot be read. */
+  came: StepsGivenView | 'unread' | null;
+  /** Every step's number, by its id. */
+  numbers: ReadonlyMap<string, number>;
+  /** How many of them could give a view, and take one, after a Refresh: asked only when no step can now. */
+  needRefresh: number;
+  /** The run going over several steps' pictures: Apply's, pressed here or on another selection, or a Refresh's. */
+  run: DiagramStepsRun | null;
+  readOnly: boolean;
+  /** A capture of one of them, or of the chosen step, is running: Apply waits for it. */
+  busy: boolean;
+}
+
+export interface DiagramBatchCopyViewDeps extends DiagramCopyViewDeps {
+  /** End the run going. */
+  stop: () => void;
+}
+
+/** What Apply comes to over several steps, as the row says it. */
+interface CameTo {
+  /** How many take the view, or may: told only by the press. */
+  given: number;
+  /** What holds the rest, or Apply itself, counted in one line and in full; null for nothing. */
+  reason: string | null;
+  inFull: string | null;
+}
+
+function cameTo(
+  t: TFunction,
+  came: StepsGivenView | 'unread',
+  numbers: ReadonlyMap<string, number>,
+  mode: StepViewMode,
+  number: number
+): CameTo {
+  if (came === 'unread') {
+    const reason = sourceUnreadReason(t, number);
+    return { given: 0, reason, inFull: reason };
+  }
+  const given = countOf(came, 'given');
+  const left = stepsLeft(came, numbers);
+  // Shown already by all that could take it: why Apply has nothing to give, beside those that cannot.
+  const same = given === 0 && countOf(came, 'same') > 0 ? [sameReason(t, number)] : [];
+  return {
+    given,
+    reason: stepsLeftLine(t, mode, left) ?? same[0] ?? null,
+    inFull: [...same, ...stepsLeftLines(t, mode, left)].join('\n') || null,
   };
+}
+
+/**
+ * The Copy view from row for several steps selected
+ * (`implementation-plans/diagram-batch-copy-view.md`): the one-step row's
+ * list, and an Apply that gives the chosen step's view to each step that can
+ * take it. One that cannot never holds it for the others: the line counts
+ * those, its tooltip naming each and why. While their pictures are captured
+ * again, Apply is Stop, and the line how far that is.
+ */
+export function buildDiagramBatchCopyViewRow(
+  state: DiagramBatchCopyViewState,
+  deps: DiagramBatchCopyViewDeps
+): DiagramCopyViewRow {
+  const { t } = deps;
+  const { sources, mode, run } = state;
+  const previousReason = previousHeldReason(t, sources.previous, true);
+  const nothing = sources.listed.length === 0;
+  const chosen =
+    nothing || state.chosen === null ? null : chosenCopyViewSource(state.chosen, sources);
+  const came =
+    chosen && mode && state.came !== null
+      ? cameTo(t, state.came, state.numbers, mode, chosen.source.number)
+      : null;
+  // While the view is worked out and pictures only turned, a moment, there is nothing to stop yet.
+  const giving = run?.kind === 'view' ? run : null;
+  const stops = giving !== null && giving.total > 0;
+  const refreshing = run?.kind === 'refresh';
+
+  const reason = stops
+    ? t('panels:diagram.pose.copyViewProgress', '{{done}} of {{total}}', {
+        done: giving.done,
+        total: giving.total,
+      })
+    : nothing
+      ? nothingToChooseReason(t, state, previousReason)
+      : chosen
+        ? (came?.reason ?? null)
+        : state.chosen?.kind === 'previous'
+          ? previousReason
+          : null;
+  const unchosen = nothing || (state.chosen !== null && chosen === null);
+  const held = state.readOnly || refreshing || unchosen || came?.given === 0;
+  const waiting = !held && (state.busy || giving !== null || came === null);
+  /** Why Apply cannot be pressed, or what it does; nothing while that is worked out. */
+  const applySays = (): string => {
+    if (state.readOnly) return readOnlyHint(t);
+    if (refreshing)
+      return t(
+        'panels:diagram.pose.copyViewWaitForRefresh',
+        'Steps are being refreshed. Wait for that to finish, or stop it.'
+      );
+    if (unchosen) return reason ?? chooseLabel(t);
+    if (came?.given === 0) return came.inFull ?? '';
+    if (state.busy)
+      return t('panels:diagram.pose.copyViewWaitForPicture', 'A picture is being captured');
+    return came && mode && chosen ? applyStepsHint(t, mode, came.given, chosen.source.number) : '';
+  };
+  const stopLabel = t('panels:diagram.pose.copyViewStop', 'Stop');
+
+  return rowAround(state, deps, {
+    nothing,
+    previousReason,
+    chosen,
+    applying: giving !== null,
+    // Nothing yet, rather than a step it might not start on.
+    placeholder: state.chosen === null && !nothing ? '' : chooseLabel(t),
+    reason,
+    ...(!stops && came?.inFull ? { reasonInFull: came.inFull } : {}),
+    apply: stops
+      ? {
+          label: stopLabel,
+          otherLabel: applyLabel(t),
+          stops: true,
+          hint: t('panels:diagram.pose.copyViewStopHint', 'Stop applying the view'),
+          disabled: false,
+          waiting: false,
+          run: deps.stop,
+        }
+      : {
+          label: applyLabel(t),
+          otherLabel: stopLabel,
+          hint: applySays(),
+          disabled: held,
+          waiting,
+          run: () => {
+            if (!held && !waiting) deps.apply();
+          },
+        },
+  });
+}
+
+/** Why no step can be chosen for several: they need a Refresh, the step before's own reason, or no other is shown as they are. */
+function nothingToChooseReason(
+  t: TFunction,
+  { sources, needRefresh }: Pick<DiagramBatchCopyViewState, 'sources' | 'needRefresh'>,
+  previousReason: string | null
+): string | null {
+  if (needRefresh > 0) return needRefreshReason(t, formatStepCount(needRefresh, t), needRefresh);
+  return isOnlyHeld(sources.previous)
+    ? previousReason
+    : t('panels:diagram.pose.copyViewNoneSameWay', 'No other step is shown the same way');
 }
 
 /**

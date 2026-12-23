@@ -31,9 +31,12 @@ export function useStepViewWalk<T>(
   return later?.of === started ? later.value : null;
 }
 
-/** A view being passed along the diagram, for a row: the walk that works it out, begun anew each time it is asked for. */
+/** A view being passed along the diagram, for a row. */
 export interface Passing {
+  /** The walk that works it out, begun anew each time it is asked for. */
   walk: () => StepViewWalk<PassedStepViews>;
+  /** What it is worked out from (`passedViewsKey`). */
+  key: string;
 }
 
 /**
@@ -49,8 +52,8 @@ export function usePassing(
   const key = document && sourceId !== null ? passedViewsKey(document, sourceId, asked) : null;
   return useMemo(
     () =>
-      document && sourceId !== null
-        ? { walk: () => passedStepViews(document, sourceId, asked) }
+      document && sourceId !== null && key !== null
+        ? { walk: () => passedStepViews(document, sourceId, asked), key }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- held by what it is worked out from
     [key]

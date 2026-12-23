@@ -36,7 +36,13 @@ import {
 import { appliedLightOf, lightAlike } from './applyView';
 import { pageShownAt } from './poseCarry';
 import { cardsBetween } from './stepCards';
-import { carriedStepView, isStepViewMode, stepViewModeOf, type StepViewEnd } from './stepViewCarry';
+import {
+  carriedStepView,
+  isStepViewMode,
+  stepViewModeOf,
+  type StepViewEnd,
+  type StepViewMode,
+} from './stepViewCarry';
 import type { StepViewWalk } from './stepViewWalk';
 
 /** Why a step is left as it is. */
@@ -66,14 +72,12 @@ export type PassedStepView =
       same: boolean;
     }
   | { kind: 'left'; why: StepLeftWhy }
-  /** Not told by this walk: its paper is read by a fold, which a press runs. */
+  /** Not told by this walk: its paper, or the source's, is read by a fold, which a press runs. */
   | { kind: 'on-press' };
 
 /** What passing a view along came to. */
 export type PassedStepViews =
   | { status: 'passed'; views: ReadonlyMap<string, PassedStepView> }
-  /** The source's own paper is read by a fold: a press tells all of it. */
-  | { status: 'on-press' }
   /** The source has no view to give, or its paper could not be read. */
   | { status: 'unread' };
 
@@ -92,20 +96,20 @@ export function* passedStepViews(
   const mode = source && stepViewModeOf(source);
   if (!source || !mode || !isStepViewMode(mode)) return { status: 'unread' };
   const first = yield source;
-  if (first.status === 'on-press' || first.status === 'replay') return { status: 'on-press' };
-  if (first.status !== 'read') return { status: 'unread' };
+  const onPress = first.status === 'on-press' || first.status === 'replay';
+  if (first.status !== 'read' && !onPress) return { status: 'unread' };
 
   const views = new Map<string, PassedStepView>();
   const at = stepIndex(document, sourceId);
   const ways = [document.steps.slice(at + 1), document.steps.slice(0, at).reverse()];
   for (const way of ways) {
-    // The last step that had the view, as it shows it.
-    let had = { stepId: sourceId, end: first.end };
+    // The last step that had the view, as it shows it; no end while only a press reads the source's.
+    let had: HadView = { stepId: sourceId, mode, end: first.status === 'read' ? first.end : null };
     for (const step of stepsToLastAsked(way, asked)) {
       const wanted = asked.has(step.id);
       if (!wanted && (mode === 'crease-pattern' || stepViewModeOf(step) !== mode)) continue;
       const { view, end } = yield* passedOnto(document, had, step, source.light ?? null);
-      if (end && mode !== 'crease-pattern') had = { stepId: step.id, end };
+      if (end && mode !== 'crease-pattern') had = { stepId: step.id, mode, end };
       if (!wanted) continue;
       views.set(step.id, view);
       if (enough(view)) return { status: 'passed', views };
@@ -125,17 +129,25 @@ function stepsToLastAsked(
   return steps.slice(0, last);
 }
 
+/** The step a view is passed on from: how it is shown, and its end; null where only a press reads it. */
+interface HadView {
+  stepId: string;
+  mode: StepViewMode;
+  end: StepViewEnd | null;
+}
+
 /** The view `had` shows, given to `step`: what it gets, and its end once it shows it; no end where it gets none. */
 function* passedOnto(
   document: DiagramDocument,
-  had: { stepId: string; end: StepViewEnd },
+  had: HadView,
   step: DiagramStep,
   light: PaperLight | null
 ): StepViewWalk<{ view: PassedStepView; end?: StepViewEnd }> {
   const left = (why: StepLeftWhy) => ({ view: { kind: 'left', why } as const });
-  if (stepViewModeOf(step) !== had.end.model.mode) return left('shown-another-way');
+  if (stepViewModeOf(step) !== had.mode) return left('shown-another-way');
   const cards = cardsBetween(document, had.stepId, step.id);
   if (typeof cards === 'string') return left('past-newer-card');
+  if (!had.end) return { view: { kind: 'on-press' } };
   const now = yield step;
   if (now.status === 'on-press' || now.status === 'replay') return { view: { kind: 'on-press' } };
   if (now.status !== 'read') return left(now.status);

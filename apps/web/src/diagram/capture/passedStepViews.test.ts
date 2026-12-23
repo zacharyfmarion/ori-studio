@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { TurnKind } from '../../lib/steps/turn';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
@@ -425,8 +425,30 @@ describe('3D steps', () => {
     if (result.status !== 'passed') throw new Error(result.status);
     expect(result.views.get('linked')).toEqual({ kind: 'on-press' });
     expect(result.views.get('b')).toMatchObject({ kind: 'view' });
-    // The source itself: all of it is the press's.
-    expect(passed(document, 'linked', ['a', 'b'], readAll)).toEqual({ status: 'on-press' });
+  });
+
+  it('are the press’s to tell when the source itself is read only by a fold, and no others are read', () => {
+    const newer = createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'newer');
+    const document = diagram(
+      spatial('a', 1),
+      spatial('linked', 0, 'cp'),
+      flatStep('flat', bookFold('left'), 'front', 0),
+      spatial('b', 0),
+      { ...newer, unknown: { kind: 'spin' } },
+      spatial('c', 0)
+    );
+    const read = vi.fn(readAll);
+    const result = passed(document, 'linked', ['a', 'flat', 'b', 'c'], read);
+    expect(result).toEqual({
+      status: 'passed',
+      views: new Map([
+        ['flat', { kind: 'left', why: 'shown-another-way' }],
+        ['b', { kind: 'on-press' }],
+        ['c', { kind: 'left', why: 'past-newer-card' }],
+        ['a', { kind: 'on-press' }],
+      ]),
+    });
+    expect(read.mock.calls.map(([step]) => step.id)).toEqual(['linked']);
   });
 });
 

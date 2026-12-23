@@ -1,6 +1,11 @@
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DiagramCopyViewTarget } from '../../diagram/actions/diagramCopyViewActions';
+import type {
+  DiagramCopyViewAction,
+  DiagramCopyViewRow,
+  DiagramCopyViewTarget,
+} from '../../diagram/actions/diagramCopyViewActions';
+import { useDiagramBatchCopyView } from '../../diagram/capture/useDiagramBatchCopyView';
 import { useDiagramCopyView } from '../../diagram/capture/useDiagramCopyView';
 import {
   DEFAULT_DIAGRAM_STYLE,
@@ -18,11 +23,8 @@ import styles from './DiagramCopyViewFromRow.module.css';
 
 /**
  * The Step pane's Copy view from row (`implementation-plans/diagram-copy-step-view.md`),
- * for the step open in Pose: under its label, a dropdown of the steps it can
- * take a view from — Previous step first, each entry with its step's picture
- * while the list is open — and Apply, which gives the step the chosen step's
- * view once. Under them, one line kept for why either is held, so nothing
- * below moves when a reason comes or goes (`useDiagramCopyView`).
+ * for the step open in Pose (`useDiagramCopyView`): Apply gives it the chosen
+ * step's view, once.
  *
  * Keyed by its step where it is placed: another step opened starts on
  * Previous step again.
@@ -34,13 +36,34 @@ export function DiagramCopyViewFromRow({
   step: DiagramStep;
   target: DiagramCopyViewTarget;
 }) {
+  return <CopyViewRow row={useDiagramCopyView(step, target)} />;
+}
+
+/**
+ * The same row for the steps selected, `stepIds`
+ * (`implementation-plans/diagram-batch-copy-view.md`,
+ * `useDiagramBatchCopyView`): Apply gives each that can take it the chosen
+ * step's view, and is Stop while their pictures are captured again.
+ *
+ * Keyed by its selection where it is placed: another one starts its own list.
+ */
+export function DiagramBatchCopyViewFromRow({ stepIds }: { stepIds: readonly string[] }) {
+  return <CopyViewRow row={useDiagramBatchCopyView(stepIds)} />;
+}
+
+/**
+ * Copy view from as either pane draws it: under its label, a dropdown of the
+ * steps a view can be taken from — Previous step first, each entry with its
+ * step's picture while the list is open — and Apply. Under them, one line
+ * kept for why either is held, or how far Apply is, so nothing below moves
+ * when it comes or goes.
+ */
+function CopyViewRow({ row }: { row: DiagramCopyViewRow }) {
   const { t } = useTranslation();
-  const row = useDiagramCopyView(step, target);
   const labelId = useId();
   const reasonId = useId();
   // The pictures are painted only while the list is open: Radix lays every option out while it is shut.
   const [open, setOpen] = useState(false);
-  const held = row.apply.disabled || row.apply.waiting;
   return (
     <StackedRow
       label={t('panels:diagram.pose.copyViewFrom', 'Copy view from')}
@@ -73,29 +96,49 @@ export function DiagramCopyViewFromRow({
             ))}
           </SelectContent>
         </Select>
-        <Button
-          size="sm"
-          variant="secondary"
-          title={row.apply.hint}
-          aria-disabled={held || undefined}
-          aria-busy={row.apply.waiting || undefined}
-          aria-describedby={row.reason ? reasonId : undefined}
-          onClick={() => {
-            if (!held) row.apply.run();
-          }}
-        >
-          {row.apply.label}
-        </Button>
+        <ApplyButton apply={row.apply} describedBy={row.reason ? reasonId : undefined} />
       </span>
       <span
         id={reasonId}
         className={styles.reason}
-        title={row.reason ?? undefined}
+        title={row.reasonInFull ?? row.reason ?? undefined}
         aria-live="polite"
       >
         {row.reason}
       </span>
     </StackedRow>
+  );
+}
+
+/** Apply, or the Stop it turned into: one button, as wide as the wider of the two. */
+function ApplyButton({
+  apply,
+  describedBy,
+}: {
+  apply: DiagramCopyViewAction;
+  describedBy?: string;
+}) {
+  const held = apply.disabled || apply.waiting;
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      title={apply.hint}
+      aria-disabled={held || undefined}
+      aria-busy={apply.waiting || undefined}
+      aria-describedby={describedBy}
+      onClick={(event) => {
+        // The rest of a double-click on Apply lands on its Stop, and is not meant for it.
+        if (!held && !(apply.stops && event.detail > 1)) apply.run();
+      }}
+    >
+      <span className={styles.labels}>
+        {apply.label}
+        {apply.otherLabel !== undefined && (
+          <span className={styles.otherLabel} data-label={apply.otherLabel} aria-hidden="true" />
+        )}
+      </span>
+    </Button>
   );
 }
 

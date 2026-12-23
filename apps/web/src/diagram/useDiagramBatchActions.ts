@@ -15,8 +15,10 @@ import {
   type DiagramBatchActionState,
 } from './actions/diagramBatchActions';
 import { refreshDiagramSteps } from './capture/captureQueue';
-import { refreshKind, type DiagramLinkStatus } from './capture/linkStatus';
+import type { DiagramLinkStatus } from './capture/linkStatus';
+import { selectedRefreshKind } from './capture/stepPaperFaces';
 import { stopStepsRun } from './capture/stepsRun';
+import { isStepViewMode, stepViewModeOf } from './capture/stepViewCarry';
 import { linkStatusNow, useDiagramLinkStatuses } from './capture/useLinkStatus';
 import {
   isLockedStep,
@@ -55,6 +57,7 @@ function batchGate(
   let refreshable = 0;
   let poseAgain = 0;
   let placed = false;
+  let takesView = false;
   let number = 0;
   for (const entry of diagram.steps) {
     if (isTurn(entry)) {
@@ -73,7 +76,8 @@ function batchGate(
       continue;
     }
     if (isPlacedStep(entry)) placed = true;
-    const kind = refreshKind(entry, statusOf(entry) ?? undefined, diagram.style);
+    if (isStepViewMode(stepViewModeOf(entry))) takesView = true;
+    const kind = selectedRefreshKind(entry, statusOf(entry) ?? undefined, diagram.style);
     if (kind === 'refresh') refreshable += 1;
     else if (kind === 'pose') poseAgain += 1;
   }
@@ -91,6 +95,7 @@ function batchGate(
     poseAgain,
     run,
     placed,
+    takesView,
   };
 }
 

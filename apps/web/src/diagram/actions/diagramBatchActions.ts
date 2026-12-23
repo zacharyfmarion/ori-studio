@@ -55,7 +55,7 @@ export interface DiagramBatchActionState {
   canMoveLater: boolean;
   /**
    * How many selected steps Refresh captures again: those linked to a
-   * pattern or a Fold step that are behind it (`refreshKind`). Never a step
+   * pattern or a Fold step that are behind it (`selectedRefreshKind`). Never a step
    * from References, whose picture is a snapshot (D6).
    */
   refreshable: number;
@@ -70,6 +70,8 @@ export interface DiagramBatchActionState {
   run: DiagramStepsRun | null;
   /** A selected step this build may change is placed by hand on the pages: Reset Layout has something to take back. */
   placed: boolean;
+  /** A selected step is shown flat, in 3D or as a crease pattern: it can take another's view. */
+  takesView: boolean;
 }
 
 export interface DiagramBatchActionDeps {
@@ -109,6 +111,8 @@ export interface DiagramBatchActions {
   actions: DiagramStepAction[];
   /** Position, for the Order section; null for turns alone, which have no number. */
   position: DiagramBatchPosition | null;
+  /** Whether any of them can take another step's view: the Pose section has Copy view from. */
+  takesView: boolean;
   /**
    * The selected steps and turns a newer build made, named — the steps by
    * number, the turns counted — and what that leaves them; null for none.
@@ -297,6 +301,7 @@ export function buildDiagramBatchActions(
       remove,
     ],
     position,
+    takesView: state.takesView,
     lockedNote: lockedNoteOf(state.lockedNumbers, state.lockedTurns, t),
   };
 }

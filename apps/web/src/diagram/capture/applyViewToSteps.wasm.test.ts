@@ -16,10 +16,11 @@ import {
   type DiagramCpRender,
   type DiagramCpSource,
   type DiagramDocument,
+  type DiagramPicture,
 } from '../document/diagramDocument';
 import { applyViewToSteps } from './applyViewToSteps';
 import { knownCreasesOf } from './captureCreases';
-import { refreshDiagramSteps } from './captureQueue';
+import { refreshAllDiagramSteps, refreshDiagramSteps } from './captureQueue';
 import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
 import { openInEdit, ownStep } from './ownedStep.testSupport';
 import { patternOf, showLinkedStepAs } from './stepCaptureActions';
@@ -45,6 +46,8 @@ vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
 }));
+
+type ScenePicture = Extract<DiagramPicture, { kind: 'scene' }>;
 
 const { engines, instead } = InProcessWorker;
 const state = () => useWorkspaceStore.getState();
@@ -235,6 +238,37 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     state().undoDiagram();
     expect(diagram()).toBe(before);
     await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+  });
+
+  it('is taken by steps captured before their faces were kept once those selected are refreshed', async () => {
+    edit.kernel = kernel;
+    const steps = await openInEdit(HALVED, 3);
+    const [first, ...old] = steps as [string, string, string];
+    await pose(first, { rotationDeg: 90 });
+    for (const stepId of old) await pose(stepId, {});
+    // As a picture from before October 2026 was saved.
+    const pictures = old.map((stepId) => step(stepId).picture);
+    useWorkspaceStore.setState({
+      diagram: {
+        ...diagram(),
+        steps: diagram().steps.map((entry) => {
+          if (!old.includes(entry.id)) return entry;
+          const { paperFaces: _none, ...picture } = step(entry.id).picture as ScenePicture;
+          return { ...step(entry.id), picture };
+        }),
+      },
+    });
+    expect([
+      ...((await applyViewToSteps(first, steps, 'selected')) as Map<string, string>),
+    ]).toEqual(old.map((stepId) => [stepId, 'needs-refresh']));
+    // They show their pattern as it is: Refresh all leaves them.
+    expect(old.map((stepId) => linkStatusNow(step(stepId)))).toEqual(['current', 'current']);
+    expect(await refreshAllDiagramSteps()).toBe(0);
+    expect(await refreshDiagramSteps(steps)).toBe(2);
+    expect(old.map((stepId) => step(stepId).picture)).toEqual(pictures);
+    expect([
+      ...((await applyViewToSteps(first, steps, 'selected')) as Map<string, string>).values(),
+    ]).toEqual(['given', 'given']);
   });
 
   it('leaves the steps that cannot take it as they are, and says which and why', async () => {

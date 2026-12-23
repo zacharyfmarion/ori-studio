@@ -51,7 +51,7 @@ Copy view from
   |---|---|
   | All show it already | Same view as step 188 (Apply is greyed) |
   | Some are shown another way | 8 steps aren't shown flat (or: in 3D, as a crease pattern) |
-  | Some are out of date, or keep no faces | 3 steps need a Refresh first |
+  | Some are out of date, or keep no faces | 3 steps need a Refresh first (the pane's Refresh takes both) |
   | Some share too little paper | 2 steps share too little of the paper |
   | Some have lost their pattern or Fold step | 1 step couldn't be read |
   | More than one of these | 5 steps can't take it (each reason in its tooltip) |
@@ -258,6 +258,9 @@ Paths are under `apps/web/src/`.
   fold with no layer order.
 - `diagram/capture/useDiagramBatchCopyView.ts` (new): the row's store binding.
 - `diagram/capture/useDiagramCopyView.ts`: the one-step row on the same walk.
+- `diagram/capture/stepPaperFaces.ts`: what the selected steps' Refresh does for
+  each, which now takes flat pictures that keep no faces, as one step's does.
+  Without it the row would ask for a Refresh the pane does not offer.
 - `diagram/actions/diagramCopyViewActions.ts`: the counted lines, Stop, and the
   tooltip for several steps.
 - `diagram/fold/foldStepActions.ts`: `joinEntry` for an applied view.
@@ -267,7 +270,8 @@ Paths are under `apps/web/src/`.
   edit.
 - `components/diagram/DiagramCopyViewFromRow.tsx`: the drawing split from the
   one-step binding, so both panes draw one row.
-- `components/diagram/DiagramBatchStepPane.tsx`: the Pose section.
+- `components/diagram/DiagramBatchStepPane.tsx`, `diagramBatchActions.ts`: the
+  Pose section, and when it is there.
 - `components/diagram/DiagramHeader.tsx`, `components/panels/DiagramPanel.tsx`,
   `diagram/useDiagramBatchActions.ts`: the run's `kind`, and its Stop.
 - `analytics/events.ts`, `trackDiagram.ts`, `docs/analytics.md`: `diagram view
@@ -295,14 +299,15 @@ No file-format change: an applied view is an ordinary pose.
       state. New: one undo entry for turns and captures together; every Stop
       ends it and keeps what is done; Refresh and Apply wait for each other; a
       diagram replaced part way; an undo part way; a step edited part way
-- [ ] The row in the batch pane, for flat steps and crease patterns; the toast
-- [ ] Fold steps and 3D steps: the light, a fold with no layer order, one undo
+- [x] The row in the batch pane, for flat steps and crease patterns; the toast
+- [x] Fold steps and 3D steps: the light, a fold with no layer order, one undo
 - [x] The one-step row on the same walk. Its tests pass, and Previous step gives
       what it gave before
-- [ ] Analytics and `docs/analytics.md`; i18n extract, eight translations,
+- [x] Analytics and `docs/analytics.md`; i18n extract, eight translations,
       stamp, check
 - [ ] tsc, ESLint, Prettier and the nearby tests; `npm run diagram-corpus`
 - [ ] In the browser: Zach's run of 188–205 turned and turned over; the milk's
       flat and 3D steps; Stop from all four places; the one-step row and Refresh
       again
-- [ ] The follow-up line in `diagram-copy-step-view.md` points here; draft PR
+- [x] The follow-up line in `diagram-copy-step-view.md` points here
+- [ ] Draft PR

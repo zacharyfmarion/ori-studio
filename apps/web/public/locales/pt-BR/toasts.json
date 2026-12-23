@@ -149,6 +149,9 @@
     "uploadTooLarge": "é grande demais",
     "uploadUnreadable": "não foi possível ler a imagem",
     "uploadUnsupported": "não é uma imagem",
+    "viewGiven_one": "1 passo agora mostra a vista do passo {{number}}",
+    "viewGiven_many": "{{count}} passos agora mostram a vista do passo {{number}}",
+    "viewGiven_other": "{{count}} passos agora mostram a vista do passo {{number}}",
     "zoom": {
       "updatedList": "Passos ampliados {{numbers}} atualizados",
       "updatedOne": "Passo ampliado {{number}} atualizado",

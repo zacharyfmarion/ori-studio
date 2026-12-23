@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { englishT } from '../../i18n/english.testSupport';
 import type { CopyViewGives, CopyViewSource } from '../capture/copyViewSources';
 import type { StepLeftWhy } from '../capture/passedStepViews';
+import type { StepGivenView } from '../capture/stepsGivenView';
 import {
+  buildDiagramBatchCopyViewRow,
   buildDiagramCopyViewRow,
   stepsLeftLines,
+  type DiagramBatchCopyViewState,
   type DiagramCopyViewState,
 } from './diagramCopyViewActions';
 
@@ -233,6 +236,267 @@ describe('the Copy view from row', () => {
       chosen: null,
       reason: null,
       apply: { disabled: true, hint: 'Choose a step' },
+    });
+  });
+});
+
+describe('the Copy view from row for several steps', () => {
+  const english = englishT();
+  const NUMBERS = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((id, at) => [id, at + 1]));
+  /** What the steps after `b`, whose view is given, come to. */
+  const comesTo = (...given: StepGivenView[]) =>
+    new Map(given.map((each, at) => [['c', 'd', 'e', 'f'][at]!, each]));
+
+  /** `b` to `f` selected, `b` chosen. */
+  function batch(patch: Partial<DiagramBatchCopyViewState> = {}) {
+    const deps = { t: english, choose: vi.fn(), apply: vi.fn(), stop: vi.fn() };
+    const built = buildDiagramBatchCopyViewRow(
+      {
+        sources: {
+          previous: source('a', 1),
+          listed: [source('a', 1), source('b', 2), source('c', 3)],
+        },
+        chosen: { kind: 'step', stepId: 'b' },
+        mode: 'folded-flat',
+        came: comesTo('given', 'given', 'given', 'given'),
+        numbers: NUMBERS,
+        needRefresh: 0,
+        run: null,
+        readOnly: false,
+        busy: false,
+        ...patch,
+      },
+      deps
+    );
+    return { deps, row: built };
+  }
+
+  it('has the one-step row’s list, and an Apply that says how many steps it gives the view', () => {
+    const { row: built, deps } = batch();
+    expect(built.entries).toEqual([
+      { value: 'previous', label: 'Previous step (1)', stepId: 'a', disabled: false },
+      { value: 'step:a', label: 'Step 1', stepId: 'a', disabled: false },
+      { value: 'step:b', label: 'Step 2', stepId: 'b', disabled: false },
+      { value: 'step:c', label: 'Step 3', stepId: 'c', disabled: false },
+    ]);
+    expect(built).toMatchObject({
+      value: 'step:b',
+      locked: false,
+      choiceHeld: false,
+      reason: null,
+      chosen: { stepId: 'b', from: 'step' },
+      apply: {
+        label: 'Apply',
+        otherLabel: 'Stop',
+        hint: 'Give 4 steps the view and layer spread of step 2',
+        disabled: false,
+        waiting: false,
+      },
+    });
+    built.choose('previous');
+    expect(deps.choose).toHaveBeenCalledWith({ kind: 'previous' });
+    built.apply.run();
+    expect(deps.apply).toHaveBeenCalledOnce();
+
+    const hint = (mode: DiagramBatchCopyViewState['mode'], ...given: StepGivenView[]) =>
+      batch({ mode, came: comesTo(...given) }).row.apply.hint;
+    expect(hint('folded-3d', 'given', 'given')).toBe(
+      'Give 2 steps the view, layer spread and light of step 2'
+    );
+    expect(hint('crease-pattern', 'given', 'same')).toBe('Give 1 step the view of step 2');
+  });
+
+  it('counts the steps that cannot take it, never holding Apply for the others', () => {
+    const { row: built } = batch({
+      came: comesTo('given', 'shown-another-way', 'given', 'shown-another-way'),
+    });
+    expect(built).toMatchObject({
+      reason: '2 steps aren’t shown flat',
+      reasonInFull: 'Steps 4, 6 aren’t shown flat',
+      apply: { hint: 'Give 2 steps the view and layer spread of step 2', disabled: false },
+    });
+    // For more than one reason, only how many: which and why is the tooltip's.
+    expect(
+      batch({ came: comesTo('given', 'needs-refresh', 'too-little-kept', 'too-little-kept') }).row
+    ).toMatchObject({
+      reason: '3 steps can’t take it',
+      reasonInFull: 'Step 4 needs a Refresh first\nSteps 5–6 share too little of the paper',
+      apply: { disabled: false },
+    });
+  });
+
+  it('holds Apply when it would change nothing, and says why', () => {
+    const held = (patch: Partial<DiagramBatchCopyViewState>) => {
+      const { row: built, deps } = batch(patch);
+      expect(built.apply).toMatchObject({ label: 'Apply', disabled: true, waiting: false });
+      built.apply.run();
+      expect(deps.apply).not.toHaveBeenCalled();
+      return [built.reason, built.apply.hint];
+    };
+    expect(held({ came: comesTo('same', 'same', 'same', 'same') })).toEqual([
+      'Same view as step 2',
+      'Same view as step 2',
+    ]);
+    expect(held({ came: comesTo('same', 'needs-refresh', 'same', 'needs-refresh') })).toEqual([
+      '2 steps need a Refresh first',
+      'Same view as step 2\nSteps 4, 6 need a Refresh first',
+    ]);
+    expect(held({ came: comesTo('unread', 'unread', 'unread', 'unread') })).toEqual([
+      '4 steps couldn’t be read',
+      'Steps 3–6 couldn’t be read',
+    ]);
+    expect(held({ came: 'unread' })).toEqual([
+      'Step 2’s view couldn’t be read',
+      'Step 2’s view couldn’t be read',
+    ]);
+  });
+
+  it('is Stop while it captures, says how far that is, and takes no other choice', () => {
+    const { row: built, deps } = batch({
+      run: { kind: 'view', total: 17, done: 7 },
+      came: null,
+      busy: true,
+    });
+    expect(built).toMatchObject({
+      reason: '7 of 17',
+      value: 'step:b',
+      locked: false,
+      choiceHeld: true,
+      apply: {
+        label: 'Stop',
+        otherLabel: 'Apply',
+        stops: true,
+        hint: 'Stop applying the view',
+        disabled: false,
+        waiting: false,
+      },
+    });
+    expect(built.reasonInFull).toBeUndefined();
+    built.apply.run();
+    expect(deps.stop).toHaveBeenCalledOnce();
+    expect(deps.apply).not.toHaveBeenCalled();
+
+    // Pressed on another selection, whatever this one could be given.
+    expect(
+      batch({ run: { kind: 'view', total: 3, done: 0 }, sources: { previous: null, listed: [] } })
+        .row
+    ).toMatchObject({ reason: '0 of 3', locked: true, apply: { label: 'Stop', disabled: false } });
+  });
+
+  it('waits, its line as it was, until there is something to stop', () => {
+    const { row: built, deps } = batch({
+      run: { kind: 'view', total: 0, done: 0 },
+      came: comesTo('given', 'needs-refresh', 'given', 'given'),
+    });
+    expect(built).toMatchObject({
+      reason: '1 step needs a Refresh first',
+      choiceHeld: true,
+      apply: { label: 'Apply', disabled: false, waiting: true },
+    });
+    built.apply.run();
+    expect(deps.apply).not.toHaveBeenCalled();
+  });
+
+  it('is held while a Refresh goes, its list still open to a choice', () => {
+    expect(batch({ run: { kind: 'refresh', total: 9, done: 2 } }).row).toMatchObject({
+      reason: null,
+      choiceHeld: false,
+      apply: {
+        label: 'Apply',
+        disabled: true,
+        hint: 'Steps are being refreshed. Wait for that to finish, or stop it.',
+      },
+    });
+  });
+
+  it('says nothing it does not know yet: which step it starts on, or what the steps come to', () => {
+    expect(batch({ chosen: null, mode: null, came: null }).row).toMatchObject({
+      value: null,
+      placeholder: '',
+      reason: null,
+      locked: false,
+      apply: { hint: '', disabled: false, waiting: true },
+    });
+    expect(batch({ came: null }).row).toMatchObject({
+      value: 'step:b',
+      reason: null,
+      apply: { hint: '', disabled: false, waiting: true },
+    });
+    expect(batch({ busy: true }).row.apply).toMatchObject({
+      hint: 'A picture is being captured',
+      disabled: false,
+      waiting: true,
+    });
+  });
+
+  it('says why Previous step cannot be chosen', () => {
+    const chosen = { kind: 'previous' } as const;
+    const listed = [source('b', 2)];
+    const previous = (gives: CopyViewGives) =>
+      batch({
+        chosen,
+        mode: null,
+        came: null,
+        sources: { previous: source('a', 1, gives), listed },
+      }).row;
+    expect(previous({ kind: 'no-faces' })).toMatchObject({
+      value: null,
+      placeholder: 'Choose a step',
+      reason: 'Refresh step 1 to copy its view',
+      apply: { disabled: true, hint: 'Refresh step 1 to copy its view' },
+    });
+    const first = batch({
+      chosen,
+      mode: null,
+      came: null,
+      sources: { previous: null, listed },
+    }).row;
+    expect(first.entries[0]).toMatchObject({ description: 'No step comes before these' });
+    expect(first.reason).toBe('No step comes before these');
+    // A step chosen that is there no more is no choice.
+    expect(
+      batch({ chosen: { kind: 'step', stepId: 'gone' }, mode: null, came: null }).row
+    ).toMatchObject({
+      value: null,
+      reason: null,
+      apply: { disabled: true, hint: 'Choose a step' },
+    });
+  });
+
+  it('says what is in the way when no step can be chosen', () => {
+    const none = (previous: CopyViewSource | null, needRefresh = 0) =>
+      batch({
+        chosen: { kind: 'previous' },
+        mode: null,
+        came: null,
+        sources: { previous, listed: [] },
+        needRefresh,
+      }).row;
+    const otherwise = none(source('a', 1, { kind: 'shown-as', mode: 'folded-3d' }));
+    expect(otherwise).toMatchObject({
+      entries: [],
+      locked: true,
+      reason: 'No other step is shown the same way',
+      apply: { disabled: true, hint: 'No other step is shown the same way' },
+    });
+    expect(none(null).reason).toBe('No other step is shown the same way');
+    expect(none(source('a', 1, { kind: 'no-faces' })).reason).toBe(
+      'Refresh step 1 to copy its view'
+    );
+    // The selected steps' own pictures are what is in the way: what the pane's Refresh is for.
+    expect(none(source('a', 1, { kind: 'no-faces' }), 3).reason).toBe(
+      '3 steps need a Refresh first'
+    );
+  });
+
+  it('takes no choice on a read-only diagram, and says why on Apply', () => {
+    expect(batch({ readOnly: true }).row).toMatchObject({
+      locked: true,
+      apply: {
+        disabled: true,
+        waiting: false,
+        hint: 'This diagram was made with a newer Ori Studio and opens read-only',
+      },
     });
   });
 });

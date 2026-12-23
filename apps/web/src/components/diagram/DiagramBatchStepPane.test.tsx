@@ -217,12 +217,12 @@ describe('DiagramBatchStepPane', () => {
   it('offers its sections with Picture last, and leaves out what cannot act', () => {
     install();
     select('s1', 's3');
-    expect(sectionTitles()).toEqual(['Selection', 'Order', 'On the Page', 'Picture']);
+    expect(sectionTitles()).toEqual(['Selection', 'Order', 'Pose', 'On the Page', 'Picture']);
     expect(row('refresh-picture')?.textContent).toBe('Refresh 2 Pictures');
     expect(row('reset-layout')?.textContent).toBe('Reset Layout');
     // Nothing behind, nothing placed: no Picture, no On the Page.
     select('t1', 's4');
-    expect(sectionTitles()).toEqual(['Selection', 'Order']);
+    expect(sectionTitles()).toEqual(['Selection', 'Order', 'Pose']);
   });
 
   it('moves nothing above Picture when a run ends and takes its Stop away', () => {

@@ -36,6 +36,7 @@ import { linkedSourceOf, refreshKind, type DiagramLinkContext } from './linkStat
 import { createPatternEngine, type PatternEngine } from './ownedPatternSession';
 import { layerOrderOf, patternOf, sayCaptureOutcome, trackCapture } from './stepCaptureActions';
 import { followSheetHold } from './stepHold';
+import { selectedRefreshKind } from './stepPaperFaces';
 import { beginStepsRun, stepsRunIsGoing, type StepsRun, type StepsRunLanding } from './stepsRun';
 import { nextTask } from './stepViewWalk';
 import { linkContextNow } from './useLinkStatus';
@@ -51,6 +52,8 @@ const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState
 interface Refresh {
   /** The steps it looks at, of the diagram as it is once its sheets are known: every step for Refresh all. */
   readonly among: (steps: readonly DiagramStep[]) => readonly DiagramStep[];
+  /** What it does for each of them. */
+  readonly kindOf: typeof refreshKind;
   readonly label: string;
   readonly via: Extract<DiagramCaptureVia, 'refresh_all' | 'refresh_selected'>;
 }
@@ -66,12 +69,18 @@ interface Refresh {
  * steps were refreshed.
  */
 export function refreshAllDiagramSteps(): Promise<number> {
-  return refreshSteps({ among: (steps) => steps, label: REFRESH_ALL_LABEL, via: 'refresh_all' });
+  return refreshSteps({
+    among: (steps) => steps,
+    kindOf: refreshKind,
+    label: REFRESH_ALL_LABEL,
+    via: 'refresh_all',
+  });
 }
 
 /**
  * Refresh the out-of-date steps among `stepIds` — the selected steps'
- * Refresh (`implementation-plans/diagram-batch-step-actions.md`): Refresh
+ * Refresh (`implementation-plans/diagram-batch-step-actions.md`), which takes
+ * those that keep no faces on the paper too (`selectedRefreshKind`): Refresh
  * all's run over those steps alone, with its progress, its Stop, its one undo
  * entry and its one toast. A step folded part way in the simulator, which
  * only Pose captures again (D19), is left as Refresh all leaves it; count
@@ -82,13 +91,14 @@ export function refreshDiagramSteps(stepIds: Iterable<string>): Promise<number> 
   const wanted = new Set(stepIds);
   return refreshSteps({
     among: (steps) => steps.filter((step) => wanted.has(step.id)),
+    kindOf: selectedRefreshKind,
     label: REFRESH_SELECTED_LABEL,
     via: 'refresh_selected',
   });
 }
 
 /** A Refresh ({@link refreshAllDiagramSteps}) of the steps `refresh` names. */
-async function refreshSteps({ among, label, via }: Refresh): Promise<number> {
+async function refreshSteps({ among, kindOf, label, via }: Refresh): Promise<number> {
   if (stepsRunIsGoing()) return 0;
   const state = useWorkspaceStore.getState();
   if (!state.diagram || state.diagramReadOnly) return 0;
@@ -98,7 +108,7 @@ async function refreshSteps({ among, label, via }: Refresh): Promise<number> {
   if (stepsRunIsGoing()) return 0;
   const current = useWorkspaceStore.getState().diagram;
   const stale = current
-    ? ownPatternsFirst(current, outOfDate(among(stepsOf(current)), current.style, sheets))
+    ? ownPatternsFirst(current, outOfDate(among(stepsOf(current)), current.style, sheets, kindOf))
     : [];
   if (stale.length === 0) return 0;
   if (useWorkspaceStore.getState().diagramHistory.future.length > 0) {
@@ -410,14 +420,12 @@ function sayRefreshedAll({ changed, kept }: StepsCaptured): void {
   }
 }
 
-/**
- * The steps whose pattern — or Fold step — changed, or whose 3D picture was
- * lit by another style than the diagram's, in order.
- */
-export function outOfDate(
+/** The steps a Refresh captures again, in order: those `kindOf` says it does. */
+function outOfDate(
   steps: readonly DiagramStep[],
   style: DiagramStyle,
-  sheets: CpSheetIndex | null
+  sheets: CpSheetIndex | null,
+  kindOf: typeof refreshKind
 ): string[] {
   const now = linkContextNow();
   const context: DiagramLinkContext = { ...now, cp: { ...now.cp, sheets } };
@@ -428,7 +436,7 @@ export function outOfDate(
       // simulator (`pose`), only Pose can capture it again (D19).
       return (
         (source?.kind === 'cp' || source?.kind === 'fold-step') &&
-        refreshKind(step, diagramLinkStatus(source, context), style) === 'refresh'
+        kindOf(step, diagramLinkStatus(source, context), style) === 'refresh'
       );
     })
     .map((step) => step.id);

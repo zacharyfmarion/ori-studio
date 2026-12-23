@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * Copy view from's Apply says which entry it copied from, how the step is
- * shown, that a card lay between only when one did, and that the step's
- * spread changed only when it did — never the view, nor the spread.
+ * shown, that a card lay between only when one did, that the step's spread
+ * changed only when it did, and, on several steps, about how many took the
+ * view — never the view, nor the spread, nor which steps.
  */
 
 const runtime = vi.hoisted(() => ({ track: vi.fn() }));
@@ -58,6 +59,22 @@ describe('trackDiagramViewCopied', () => {
       from: 'previous',
       render: 'folded_flat',
       spread_changed: true,
+    });
+  });
+
+  it('counts the steps an Apply on several gave the view, bucketed', () => {
+    trackDiagramViewCopied({
+      from: 'selected',
+      render: 'folded_flat',
+      acrossTurn: false,
+      spreadChanged: false,
+      lightChanged: false,
+      count: 17,
+    });
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram view copied', {
+      from: 'selected',
+      render: 'folded_flat',
+      count_bucket: '<=20',
     });
   });
 });

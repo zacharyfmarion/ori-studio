@@ -273,7 +273,7 @@ function applyOf(passed: PassedStepViews | null, own: StepViewNow, stepId: strin
   if (!passed) return { apply: { kind: 'reading' } };
   if (passed.status === 'unread') return { apply: { kind: 'unread', whose: 'source' } };
   if (own.status === 'unread') return { apply: { kind: 'unread', whose: 'target' } };
-  const view = passed.status === 'passed' ? passed.views.get(stepId) : undefined;
+  const view = passed.views.get(stepId);
   // A step or the source read only by a fold: the press finds out.
   if (!view || view.kind === 'on-press') return { apply: { kind: 'ready' } };
   if (view.kind === 'left') return { apply: leftAs(view.why) };

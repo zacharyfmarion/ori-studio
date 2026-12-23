@@ -25,6 +25,7 @@ const BASE: DiagramBatchActionState = {
   poseAgain: 0,
   run: null,
   placed: true,
+  takesView: true,
 };
 
 function build(state: Partial<DiagramBatchActionState> = {}) {
