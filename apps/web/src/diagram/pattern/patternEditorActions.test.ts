@@ -25,7 +25,7 @@ import {
 } from '../document/diagramDocument';
 import { cpDocumentAsset, cpStep, ownedStep } from '../document/diagramSteps.fixtures';
 import { commitPattern } from './commitPattern';
-import { drawPattern } from './patternEditorActions';
+import { drawPattern, editStepPattern } from './patternEditorActions';
 import { linkedStep } from './previousPattern.testSupport';
 
 vi.mock('../../cp-editor/cpEditorGateway', () => ({ openCpEditor: vi.fn() }));
@@ -227,6 +227,107 @@ describe('what it starts on', () => {
       byline: 'from step 1',
     });
     expect(await find([linkedStep('linked')])).toBeNull();
+  });
+});
+
+describe('Edit Pattern…', () => {
+  /** What it asks the editor for, with `steps` in the diagram and `selected` selected. */
+  async function editing(
+    steps: DiagramEntry[],
+    selected: string | null,
+    ...call: Parameters<typeof editStepPattern>
+  ) {
+    const assets = { ...ASSETS, unread: { ...DRAWN, id: 'unread', document: '{' } };
+    useWorkspaceStore.setState({
+      diagram: insertSteps({ ...createDiagram({ title: 'D' }), assets }, steps, 0),
+      diagramSelectedStepId: selected,
+      diagramSelectedStepIds: selected === null ? [] : [selected],
+    });
+    vi.mocked(openCpEditor).mockClear();
+    await editStepPattern(...call);
+    return vi.mocked(openCpEditor).mock.lastCall?.[0] as CpEditorRequest | undefined;
+  }
+  const own = (id: string) => ownedStep(id, 'drawn');
+
+  it('opens on the step’s own pattern, to be applied to it', async () => {
+    const request = await editing([own('one'), empty('two'), own('three')], null, 'three');
+    expect(request).toMatchObject({
+      surface: 'diagram',
+      title: 'Edit pattern',
+      subject: 'Step 3',
+      start: { kind: 'step', document: cpDocumentOf(DRAWN) },
+      commitLabel: 'Apply',
+    });
+    expect(request!.gate.blockedReason).toBe('Fix the foldability errors to apply this pattern');
+    // As a new step's is asked for: the same checks, and one sheet.
+    const { gate } = await asked();
+    expect(request!.gate.checks).toEqual(gate.checks);
+    expect(request!.gate.condition!(sheets(2))).toMatch(/one sheet of paper/);
+
+    const ending = { status: 'unchanged' } as const;
+    vi.mocked(commitPattern).mockResolvedValue(ending);
+    expect(await request!.commit(DRAFT, signal, false)).toBe(ending);
+    const place = { kind: 'step', stepId: 'three' };
+    expect(vi.mocked(commitPattern).mock.lastCall![2]).toEqual({
+      loadId: state().diagramLoadId,
+      place,
+    });
+  });
+
+  it('selects the step, and leaves it open in Pose with no point being picked', async () => {
+    await editing([own('one'), own('two')], 'one', 'two');
+    expect(state()).toMatchObject({
+      diagramSelectedStepId: 'two',
+      diagramSelectedStepIds: ['two'],
+      diagramDetail: null,
+    });
+    useWorkspaceStore.setState({
+      diagramDetail: 'pose',
+      diagramAnchorPick: { stepId: 'two', target: 'frame' },
+    });
+    await editStepPattern('two');
+    expect(state()).toMatchObject({ diagramDetail: 'pose', diagramAnchorPick: null });
+    expect(openCpEditor).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens nothing for a step with no pattern of its own, one that does not read, or one that can’t change', async () => {
+    const newer = { ...own('newer'), unknown: { id: 'newer' } };
+    const steps = [linkedStep('linked'), empty('empty'), ownedStep('bad', 'unread'), newer];
+    for (const id of ['linked', 'empty', 'bad', 'newer', 'gone'])
+      expect(await editing(steps, 'linked', id), id).toBeUndefined();
+    expect(state().diagramSelectedStepId).toBe('linked');
+    await editing([own('one')], 'one', 'one');
+    expect(openCpEditor).toHaveBeenCalledOnce();
+    useWorkspaceStore.setState({ diagramReadOnly: true });
+    await editStepPattern('one');
+    expect(openCpEditor).toHaveBeenCalledOnce();
+  });
+
+  it('gives the focus back to what opened it, applied or not, or to the step', async () => {
+    const list = document.createElement('div');
+    list.setAttribute('role', 'group');
+    const [first, from] = ['first', 'edit-pattern'].map((action) => {
+      const row = document.createElement('button');
+      row.dataset.action = action;
+      list.append(row);
+      return row;
+    });
+    document.body.append(list);
+    from!.focus();
+    const request = (await editing([own('one')], 'one', 'one'))!;
+    const shown = card('one');
+    expect(request.returnFocus()).toBe(from);
+    vi.mocked(commitPattern).mockResolvedValue({ status: 'committed' });
+    await request.commit(DRAFT, signal, false);
+    expect(first!.isConnected).toBe(true);
+    expect(request.returnFocus()).toBe(from);
+    list.remove();
+    expect(request.returnFocus()).toBe(shown);
+    shown.remove();
+    const detail = document.createElement('div');
+    detail.dataset.stepDetail = '';
+    document.body.append(detail);
+    expect(request.returnFocus()).toBe(detail);
   });
 });
 

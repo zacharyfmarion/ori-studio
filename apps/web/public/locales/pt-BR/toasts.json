@@ -36,6 +36,7 @@
       "noLayerOrder": "Não foi possível ordenar as camadas, então o passo mostra o papel dobrado em transparência.",
       "noPattern": "Primeiro abra um padrão de vincos em Editar.",
       "orderNotKept": "Não foi possível manter a ordem das camadas deste passo na face que a folha fixa agora, então o passo não foi alterado.",
+      "poseAgain": "A imagem deste passo ainda mostra o padrão antigo. Pose-o de novo para atualizá-la.",
       "readOnly": "Este diagrama foi criado com uma versão mais recente do Ori Studio e abre somente para leitura.",
       "refused": "Este padrão não dobra",
       "spreadFailed": "Não foi possível separar as camadas com Padrão, então o passo as mostra sem separar. Tente Afim ou Profundidade.",

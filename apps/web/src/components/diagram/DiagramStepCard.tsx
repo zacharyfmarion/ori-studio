@@ -22,6 +22,7 @@ import {
   isEditLink,
   isLockedStep,
   isLockedTurn,
+  ownsPattern,
   type DiagramAsset,
   type DiagramStep,
   type DiagramStyle,
@@ -60,7 +61,7 @@ import { capturedStyleChange } from '../../diagram/pictures/lighting';
  * instruction, on the shared step card (`ui/steps/StepCard`).
  *
  * An empty card's Upload…, Draw…, Link… and Import menu, a capture's Stop, and the
- * Adjust pose and Annotate buttons over a picture are a pointer's shortcuts, hidden from
+ * Edit Pattern, Adjust Pose and Annotate buttons over a picture are a pointer's shortcuts, hidden from
  * assistive technology and out of the tab order: the same verbs are in the
  * card's menu and the Step pane, where a keyboard and a screen reader reach
  * them. The card names itself from its number, kind, how
@@ -95,6 +96,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   onOpen,
   onUpload,
   onDraw,
+  onEditPattern,
   link,
   pageFit,
   enlargedFrom,
@@ -137,6 +139,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   onUpload: (stepId: string) => void;
   /** Draw this step's pattern, in the crease pattern editor. */
   onDraw: (stepId: string) => void;
+  /** Edit the pattern this step owns, there too. */
+  onEditPattern: (stepId: string) => void;
   /** How the step's link stands; null for a step that is not linked. */
   link: DiagramLinkStatus | null;
   /** What the pages say of the step's place: its instruction cut with "…"; null where it fits. */
@@ -261,6 +265,14 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       verbs={
         !readOnly && (
           <>
+            {!locked && ownsPattern(step.source) && link !== 'missing' && (
+              <StepCardVerb
+                label={t('panels:diagram.actions.editPattern', 'Edit Pattern…')}
+                onPress={() => onEditPattern(step.id)}
+              >
+                <DrawPatternIcon size={14} />
+              </StepCardVerb>
+            )}
             {!locked && (picture !== null || linked !== null) && (
               <StepCardVerb
                 label={t('panels:diagram.actions.adjustPose', 'Adjust Pose')}

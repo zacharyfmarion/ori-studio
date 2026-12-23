@@ -82,7 +82,7 @@ import { editableCardMarks } from './references/referencesCardMarks';
 import { linkStatusNow, useDiagramLinkStatuses } from './capture/useLinkStatus';
 import { stepPictureSource } from './pictures/paintDiagramStep';
 import { exportStepPicture } from './pictures/exportStepPicture';
-import { drawPattern } from './pattern/patternEditorActions';
+import { drawPattern, editStepPattern } from './pattern/patternEditorActions';
 import { pickStepPictures } from './upload/addStepPictures';
 import { drawnLinesUntracked, needsPose } from './capture/linkStatus';
 import { openDiagramStep, poseStepAgain } from './openDiagramStep';
@@ -380,6 +380,7 @@ function bindStepActions(
       void pickStepPictures({ replaceStepId: stepId });
     },
     drawPattern: () => void drawPattern(stepId),
+    editPattern: () => void editStepPattern(stepId),
     linkPattern: () => openDiagramPatternPicker(stepId),
     refreshPicture: () => {
       const current = store().diagram;

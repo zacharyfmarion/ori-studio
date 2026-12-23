@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { readDiagram } from '../../diagram/document/diagramFile';
-import { drawPattern } from '../../diagram/pattern/patternEditorActions';
+import { drawPattern, editStepPattern } from '../../diagram/pattern/patternEditorActions';
 import { stepCard, stepDetail } from '../../diagram/stepCard';
 import { handleMenuAction } from '../../commands/menuActions';
 import { handleShortcutRuntimeKeyDown } from '../../keyboard/shortcutRuntime';
@@ -11,7 +11,8 @@ import { CommandDialogModal } from '../CommandDialogModal';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPagePanel } from './DiagramPagePanel';
 import { DiagramPanel } from './DiagramPanel';
-import { stepsIn } from '../../diagram/document/diagramSteps.fixtures';
+import { createDiagram, insertSteps } from '../../diagram/document/diagramDocument';
+import { cpDocumentAsset, ownedStep, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
 
 /**
  * The Diagram workspace through the store: what it shows for no diagram, what
@@ -25,7 +26,10 @@ vi.mock('../../analytics', async (importOriginal) => ({
   ...analytics,
 }));
 
-vi.mock('../../diagram/pattern/patternEditorActions', () => ({ drawPattern: vi.fn() }));
+vi.mock('../../diagram/pattern/patternEditorActions', () => ({
+  drawPattern: vi.fn(),
+  editStepPattern: vi.fn(),
+}));
 
 const initialState = useWorkspaceStore.getInitialState();
 let root: Root | null = null;
@@ -158,6 +162,20 @@ describe('DiagramPanel', () => {
     act(() => draw.click());
     expect(drawPattern).toHaveBeenLastCalledWith(second);
     expect(stepDetail()?.getAttribute('aria-label')).toBe('Step 2 of 2');
+  });
+
+  it('edits the pattern of a step from its card, which the focus goes back to', () => {
+    const pattern = cpDocumentAsset('drawn');
+    const diagram = insertSteps(
+      { ...createDiagram(), assets: { drawn: pattern } },
+      [ownedStep('one', 'drawn'), ownedStep('two', 'drawn')],
+      0
+    );
+    act(() => useWorkspaceStore.setState({ diagram }));
+    const icons = host!.querySelectorAll<HTMLButtonElement>('button[title="Edit Pattern…"]');
+    expect(icons).toHaveLength(2);
+    act(() => icons[1]!.click());
+    expect(editStepPattern).toHaveBeenCalledExactlyOnceWith('two', stepCard('two'));
   });
 
   it('adds a step from the empty state, then from the header, each selected', () => {

@@ -18,7 +18,7 @@ import {
   openReferencesBrowser,
 } from '../../diagram/references/referencesBrowserActions';
 import { openDiagramStep } from '../../diagram/openDiagramStep';
-import { drawPattern } from '../../diagram/pattern/patternEditorActions';
+import { drawPattern, editStepPattern } from '../../diagram/pattern/patternEditorActions';
 import { stepCard } from '../../diagram/stepCard';
 import { hasFoldSteps, openFoldBrowser } from '../../diagram/fold/foldBrowserActions';
 import {
@@ -79,6 +79,7 @@ const refreshAll = () => void refreshAllDiagramSteps();
 const drawNewPattern = () => void drawPattern();
 /** A card's buttons take no focus, so it goes back to the card. */
 const drawOnCard = (stepId: string) => void drawPattern(stepId, stepCard(stepId));
+const editOnCard = (stepId: string) => void editStepPattern(stepId, stepCard(stepId));
 const appendStep = () => void appendDiagramStep();
 const insertBefore = (stepId: string) => void insertDiagramStepBeside(stepId, 'before');
 const addTurn = (kind: 'turn-over' | 'rotate') => void insertDiagramTurn(kind, 'add_menu');
@@ -309,6 +310,7 @@ export function DiagramPanel() {
             onOpen={openOnDoubleClick}
             onUpload={uploadPictureFor}
             onDraw={drawOnCard}
+            onEditPattern={editOnCard}
             links={links}
             pageFits={pageFits}
             patternOpen={patternOpen}
