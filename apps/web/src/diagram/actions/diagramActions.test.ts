@@ -155,6 +155,34 @@ describe('the diagram step verbs', () => {
     ]);
   });
 
+  it('offers the extra step what fills it, its Duplicate and Delete held with why', () => {
+    const extra = build({ extra: true, index: -1, count: 3 });
+    expect(outline(extra)).toEqual([
+      'upload-picture',
+      'draw-pattern',
+      'link-pattern',
+      'from-references',
+      'import-steps',
+      'make-turn-over',
+      'make-rotate',
+      'duplicate',
+      'after-first',
+      'delete',
+    ]);
+    for (const id of ['duplicate', 'delete'] as const) {
+      expect(diagramStepCommand(extra, id), id).toMatchObject({
+        disabled: true,
+        hint: 'This empty step is here to fill in. It isn’t saved or printed until you do.',
+      });
+    }
+    // What fills it is offered as on any empty step.
+    const empty = build({});
+    for (const id of ['upload-picture', 'draw-pattern', 'link-pattern', 'make-rotate'] as const)
+      expect(diagramStepCommand(extra, id), id).toMatchObject({
+        disabled: diagramStepCommand(empty, id)!.disabled,
+      });
+  });
+
   it('shows and refreshes a step’s own pattern with nothing open in Edit, and links it anew', () => {
     const own = (state: Partial<DiagramStepActionState>) =>
       build({

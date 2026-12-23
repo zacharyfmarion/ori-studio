@@ -133,6 +133,36 @@ describe('the Diagram’s step keys', () => {
     expect(extendSelection).toHaveBeenCalledExactlyOnceWith('later', 'b');
   });
 
+  it('goes on to the extra step after the last, which can be selected but not opened or moved', () => {
+    const extra = { extraStepId: 'extra' };
+    expect(run('diagram.nextStep', { selectedStepId: 'c', ...extra }).select).toHaveBeenCalledWith(
+      'extra'
+    );
+    expect(
+      run('diagram.nextStep', { selectedStepId: 'extra', ...extra }).select
+    ).toHaveBeenCalledWith('extra');
+    expect(
+      run('diagram.previousStep', { selectedStepId: 'extra', ...extra }).select
+    ).toHaveBeenCalledWith('c');
+    expect(run('diagram.lastStep', extra).select).toHaveBeenCalledWith('extra');
+    const enter = run('diagram.openStep', { focusedStepId: 'extra', ...extra });
+    expect(enter.claimed).toBe(true);
+    expect(enter.open).not.toHaveBeenCalled();
+    expect(enter.select).toHaveBeenCalledWith('extra');
+    for (const id of ['diagram.moveStepEarlier', 'diagram.moveStepLater'] as const) {
+      const moved = run(id, { selectedStepId: 'extra', ...extra });
+      expect(moved.claimed, id).toBe(true);
+      expect(moved.move, id).not.toHaveBeenCalled();
+    }
+    // Nor is the last step moved past it.
+    expect(
+      run('diagram.moveStepLater', { selectedStepId: 'c', ...extra }).move
+    ).not.toHaveBeenCalled();
+    // On its own it is the one card there is.
+    const alone = run('diagram.nextStep', { stepIds: [], ...extra });
+    expect(alone.select).toHaveBeenCalledWith('extra');
+  });
+
   it('declines everything when there are no steps', () => {
     const actions = { select: vi.fn(), move: vi.fn(), open: vi.fn(), close: vi.fn() };
     const empty = { stepIds: [], selectedStepId: null, readOnly: false };

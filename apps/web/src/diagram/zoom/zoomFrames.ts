@@ -49,6 +49,7 @@ import {
 } from '../annotate/annotationModel';
 import { isCardMark } from '../document/cardMarks';
 import {
+  insertSteps,
   isKnownAnnotation,
   isLockedStep,
   isTurn,
@@ -58,6 +59,7 @@ import {
   type DiagramAnnotation,
   type DiagramAsset,
   type DiagramDocument,
+  type DiagramEntry,
   type DiagramStep,
   type DiagramStepZoom,
   type DiagramZoomEdge,
@@ -877,6 +879,16 @@ export function seedNewSteps(
     seeded.push({ stepId: entry.id, captured: result.captured });
   }
   return { document: next, seeded };
+}
+
+/** A step or turn just made, put in at `index`: a step enlarged where {@link seedNewSteps} starts it so. */
+export function insertNewStep(
+  document: DiagramDocument,
+  entry: DiagramEntry,
+  index: number
+): { document: DiagramDocument; seeded: SeededStep[] } {
+  const inserted = insertSteps(document, [entry], index);
+  return seedNewSteps(inserted, [entry.id], inserted.assets);
 }
 
 /**

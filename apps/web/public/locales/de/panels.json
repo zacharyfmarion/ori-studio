@@ -744,6 +744,7 @@
       "duplicateAs": "Duplizieren als",
       "editPattern": "Muster bearbeiten…",
       "exportPicture": "Bild exportieren…",
+      "extraStepHint": "Dieser leere Schritt ist zum Ausfüllen da. Bis dahin wird er weder gespeichert noch gedruckt.",
       "firstHint": "Bereits der erste Schritt",
       "firstPageHint": "Der erste Schritt beginnt immer eine Seite",
       "fromReferences": "Aus Referenzen…",
@@ -1165,12 +1166,9 @@
       "title": "Schritt {{number}} von {{total}}"
     },
     "empty": {
-      "addStep": "Schritt hinzufügen",
-      "draw": "Muster zeichnen…",
       "goToEdit": "Zu Bearbeiten wechseln",
       "learn": "Neu bei Diagrammen?",
-      "link": "Muster verknüpfen…",
-      "message": "Ein Diagramm ist Ihre Faltfolge, Schritt für Schritt. Fügen Sie einen Schritt hinzu und geben Sie ihm ein Bild und eine Anleitung – oder importieren Sie Faltmuster, Bilder oder ein Defox-Projekt.",
+      "message": "Ein Diagramm ist Ihre Faltfolge, Schritt für Schritt. Geben Sie dem ersten Schritt ein Bild und eine Anleitung – oder importieren Sie Faltmuster, Bilder oder ein Defox-Projekt.",
       "openExample": "Den Beispielkranich öffnen",
       "openingExample": "Beispiel wird geöffnet…",
       "title": "Ein Diagramm beginnen",
@@ -1281,7 +1279,6 @@
       "withTurn": "Mit der Drehung davor"
     },
     "grid": {
-      "addStep": "Schritt hinzufügen",
       "insertHere": "Hier einen Schritt hinzufügen",
       "label": "Schritte"
     },
@@ -1907,7 +1904,6 @@
       "instructionPlaceholder": "Beschreiben Sie diesen Schritt…",
       "lockedNotice": "Dieser Schritt wurde mit einem neueren Ori Studio erstellt. Sie können ihn hier verschieben oder löschen, und er wird genau so gespeichert, wie er war.",
       "noSelection": "Wählen Sie einen Schritt aus, um ihn zu bearbeiten.",
-      "noSteps": "Fügen Sie einen Schritt hinzu, um hier seine Anleitung zu schreiben.",
       "ofTotal": "von {{total}}",
       "picture": "Bild",
       "pose": "Pose",

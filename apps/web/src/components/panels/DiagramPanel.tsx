@@ -32,11 +32,10 @@ import { useDiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import { useDiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import { useEditPatternOpen } from '../../diagram/capture/useEditPattern';
 import { pickStepPictures } from '../../diagram/upload/addStepPictures';
-import { useStepPictureDrop } from '../../diagram/upload/useStepPictureDrop';
-import { importInto, importIntoStep } from '../../diagram/import/stepImportActions';
+import { GRID_DROP_TARGET, useStepPictureDrop } from '../../diagram/upload/useStepPictureDrop';
+import { importIntoStep } from '../../diagram/import/stepImportActions';
 import {
   addDiagramStep,
-  appendDiagramStep,
   insertDiagramStepBeside,
   insertDiagramTurn,
   makeDiagramStepTurn,
@@ -48,6 +47,7 @@ import { useDiagramStepMenu } from '../../diagram/useDiagramStepMenu';
 import { useDiagramPrintUiStore } from '../../store/diagramPrintUiStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { shownExtraStep } from '../../store/workspaceStore/diagramState';
 import type { DiagramViewMode } from '../../store/workspaceStore/types';
 import { DiagramEmptyState } from '../diagram/DiagramEmptyState';
 import { DiagramHeader } from '../diagram/DiagramHeader';
@@ -74,13 +74,11 @@ const goToEdit = () => void handleMenuAction('view.edit');
 // Straight from the click, so the browser opens its picker (a user gesture).
 const uploadPictures = () => void pickStepPictures();
 const uploadPictureFor = (stepId: string) => void pickStepPictures({ replaceStepId: stepId });
-/** Link pattern… from the header or the empty diagram: a new step, and its pattern picker. */
 const refreshAll = () => void refreshAllDiagramSteps();
 const drawNewPattern = () => void drawPattern();
 /** A card's buttons take no focus, so it goes back to the card. */
 const drawOnCard = (stepId: string) => void drawPattern(stepId, stepCard(stepId));
 const editOnCard = (stepId: string) => void editStepPattern(stepId, stepCard(stepId));
-const appendStep = () => void appendDiagramStep();
 const insertBefore = (stepId: string) => void insertDiagramStepBeside(stepId, 'before');
 const addTurn = (kind: 'turn-over' | 'rotate') => void insertDiagramTurn(kind, 'add_menu');
 const makeTurn = (stepId: string, kind: 'turn-over' | 'rotate') =>
@@ -88,6 +86,7 @@ const makeTurn = (stepId: string, kind: 'turn-over' | 'rotate') =>
 /** A card's own Delete (D24): as the menu's, asking first for a step with work in it. */
 const deleteFromCard = (id: string) =>
   void useWorkspaceStore.getState().confirmDeleteDiagramSteps([id]);
+/** Link pattern… from the header: a new step, and its pattern picker. */
 const linkNewStep = () => {
   const stepId = addDiagramStep();
   if (stepId) openDiagramPatternPicker(stepId);
@@ -125,6 +124,8 @@ export function DiagramPanel() {
   // which are numbered, opened, laid out and exported.
   const entries = useWorkspaceStore((state) => state.diagram?.steps ?? NO_ENTRIES);
   const steps = useWorkspaceStore((state) => (state.diagram ? stepsOf(state.diagram) : NO_STEPS));
+  // The one after them, there to be filled: in the grid, and nowhere else.
+  const extraStep = useWorkspaceStore(shownExtraStep);
   const assets = useWorkspaceStore((state) => state.diagram?.assets ?? NO_ASSETS);
   const style = useWorkspaceStore((state) => state.diagram?.style ?? DEFAULT_DIAGRAM_STYLE);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
@@ -221,6 +222,38 @@ export function DiagramPanel() {
     );
   }
 
+  const starting = entries.length === 0;
+  const grid = (
+    <DiagramStepsGrid
+      entries={entries}
+      extra={extraStep}
+      assets={assets}
+      style={style}
+      selectedStepId={selectedStepId}
+      selectedStepIds={selectedStepIds}
+      // Round the first step's card alone, the empty state shows it.
+      dropTarget={starting && dropTarget === GRID_DROP_TARGET ? null : dropTarget}
+      readOnly={readOnly}
+      onPress={pressStep}
+      onClear={clearSelection}
+      onMenu={menu.openStepMenuAt}
+      onOpen={openOnDoubleClick}
+      onUpload={uploadPictureFor}
+      onDraw={drawOnCard}
+      onEditPattern={editOnCard}
+      links={links}
+      pageFits={pageFits}
+      patternOpen={patternOpen}
+      foldSteps={foldSteps}
+      onLink={openDiagramPatternPicker}
+      onImport={importIntoStep}
+      onOpenIn={openFromCard}
+      onGoToEdit={goToEdit}
+      onInsertBefore={readOnly ? undefined : insertBefore}
+      onMakeTurn={makeTurn}
+      onDelete={deleteFromCard}
+    />
+  );
   return (
     <section
       ref={rootRef}
@@ -267,11 +300,8 @@ export function DiagramPanel() {
       {view === 'pages' && steps.length > 0 && (
         <DiagramPageOverflowNotice pages={pages.pages} className={styles.notice} />
       )}
-      <div
-        className="panel-body"
-        onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}
-      >
-        {entries.length > 0 && view === 'pages' ? (
+      <div className="panel-body" onContextMenu={menu.onContextMenu}>
+        {!starting && view === 'pages' ? (
           <DiagramPagesView
             pages={pages.pages}
             failed={pages.failed}
@@ -283,47 +313,12 @@ export function DiagramPanel() {
             onSelect={selectStep}
             onPageClick={revealPagePane}
           />
-        ) : entries.length === 0 ? (
-          <DiagramEmptyState
-            readOnly={readOnly}
-            dropTarget={dropTarget !== null}
-            onAddStep={addStep}
-            onDraw={drawNewPattern}
-            onImport={importInto}
-            patternOpen={patternOpen}
-            foldSteps={foldSteps}
-            onLink={linkNewStep}
-            onGoToEdit={goToEdit}
-          />
+        ) : starting ? (
+          <DiagramEmptyState dropTarget={dropTarget === GRID_DROP_TARGET}>
+            {extraStep && grid}
+          </DiagramEmptyState>
         ) : (
-          <DiagramStepsGrid
-            entries={entries}
-            assets={assets}
-            style={style}
-            selectedStepId={selectedStepId}
-            selectedStepIds={selectedStepIds}
-            dropTarget={dropTarget}
-            readOnly={readOnly}
-            onPress={pressStep}
-            onClear={clearSelection}
-            onMenu={menu.openStepMenuAt}
-            onOpen={openOnDoubleClick}
-            onUpload={uploadPictureFor}
-            onDraw={drawOnCard}
-            onEditPattern={editOnCard}
-            links={links}
-            pageFits={pageFits}
-            patternOpen={patternOpen}
-            foldSteps={foldSteps}
-            onLink={openDiagramPatternPicker}
-            onImport={importIntoStep}
-            onOpenIn={openFromCard}
-            onGoToEdit={goToEdit}
-            onAppend={readOnly ? undefined : appendStep}
-            onInsertBefore={readOnly ? undefined : insertBefore}
-            onMakeTurn={makeTurn}
-            onDelete={deleteFromCard}
-          />
+          grid
         )}
       </div>
       <ContextMenu

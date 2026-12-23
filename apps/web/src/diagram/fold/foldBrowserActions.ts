@@ -27,7 +27,7 @@ import i18n from '../../i18n';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { diagramAddAnchor } from '../../store/workspaceStore/diagramState';
+import { diagramAddAnchor, diagramFillAnchor } from '../../store/workspaceStore/diagramState';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import { loadFold } from '../../workspaces/foldGateway';
 import {
@@ -61,9 +61,11 @@ export function openFoldBrowser(): void {
   );
 }
 
-/** From Fold… on an empty step: the first step fills it, the rest follow it. */
+/** From Fold… on an empty step, as From References… fills it (`fillStepFromReferences`). */
 export function fillStepFromFold(stepId: string): void {
-  useWorkspaceStore.getState().openDiagramFoldBrowser({ kind: 'fill', stepId });
+  const store = useWorkspaceStore.getState();
+  store.selectDiagramStep(stepId);
+  store.openDiagramFoldBrowser(diagramFillAnchor(store, stepId));
 }
 
 /** Whether the project has a Fold sequence with a step to pull: what From Fold… is offered on. */

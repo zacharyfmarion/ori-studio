@@ -2512,6 +2512,13 @@ export interface DiagramSliceState {
   /** View state: not history, never dirty, but scoped to this diagram. */
   diagramView: DiagramViewMode;
   /**
+   * The extra step: the blank one the Steps view always ends in, there to be
+   * filled (`shownExtraStep` says when it shows). It is not in the diagram, so
+   * it is never saved, printed or counted, until it is given something — and
+   * then keeps its id, and the store makes a new one.
+   */
+  diagramExtraStep: DiagramStep;
+  /**
    * The primary of the selected steps and turns: the one a verb about one
    * step acts on, the detail opens on, and Shift extends from with the keys.
    */
@@ -2715,6 +2722,12 @@ export interface DiagramSliceActions {
    * new step's id, or null when the diagram is read-only.
    */
   addDiagramStep: () => string | null;
+  /**
+   * Put the extra step (`diagramExtraStep`) in the diagram as it is, at the
+   * end: for a way in that fills a step already there. What is selected stays
+   * selected. Its id, or null when the diagram is read-only.
+   */
+  placeDiagramExtraStep: () => string | null;
   /** Add an empty step before or after a given one, and select it. */
   insertDiagramStep: (stepId: string, where: 'before' | 'after') => string | null;
   /**
@@ -2730,7 +2743,8 @@ export interface DiagramSliceActions {
   setDiagramTurn: (turnId: string, kind: DiagramTurnKind) => boolean;
   /**
    * Make an empty step a turn in its place (D24), as one undo step, and select
-   * the turn. Its id, or null for a step that is not empty or a read-only diagram.
+   * the turn: for the extra step, a turn at the end. Its id, or null for a step
+   * that is not empty or a read-only diagram.
    */
   makeDiagramStepTurn: (stepId: string, kind: DiagramTurnKind) => string | null;
   /**
@@ -2780,7 +2794,8 @@ export interface DiagramSliceActions {
    */
   duplicateDiagramSteps: (stepIds: readonly string[]) => string[] | null;
   /**
-   * Set a step's instruction.
+   * Set a step's instruction. The extra step's first words put it in the
+   * diagram, in the same undo step.
    *
    * `loadId` is the diagram the edit was started against: an edit that
    * outlives its diagram is dropped, not written into the one that replaced it.
@@ -2899,13 +2914,13 @@ export interface DiagramSliceActions {
   setDiagramStyle: (style: DiagramStyle) => boolean;
   /** How Han characters are drawn when nothing else in a text says (Decision 2). */
   setDiagramHanStyle: (hanStyle: DiagramHanStyle) => boolean;
-  /** Select one step or turn alone — several selected collapse to it — or, for null, nothing. */
+  /** Select one step or turn alone, or the extra step — several selected collapse to it — or, for null, nothing. */
   selectDiagramStep: (stepId: string | null) => void;
   /**
    * A press on a step or turn in the Steps grid, with its modifiers
    * (`pressStep`, Finder's rules): alone, Cmd to add or take away, Shift for
    * the range from the anchor, both to add the range. Several selected close
-   * the detail.
+   * the detail. The extra step is only ever selected alone, by a plain press.
    */
   pressDiagramStep: (stepId: string, press: StepPress) => void;
   /**

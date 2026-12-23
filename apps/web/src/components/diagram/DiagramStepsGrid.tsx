@@ -31,11 +31,13 @@ import { DiagramStepCard, DiagramTurnCard, diagramDragFace } from './DiagramStep
  * What the Diagram adds to the grid: each step's card (`DiagramStepCard`) and
  * turn's glyph, the steps grid's mark that the Diagram's Enter acts on, where
  * a picture dragged in would land, and — on a diagram that can change — the
- * gap before every card and the tile after the last that add an empty step,
- * and cards dragged to move them (`useDiagramStepsDrag`).
+ * extra step after the last, there to be filled (`diagramExtraStep`), the gap
+ * before every card that adds an empty step, and cards dragged to move them
+ * (`useDiagramStepsDrag`).
  */
 export function DiagramStepsGrid({
   entries,
+  extra,
   assets,
   style,
   selectedStepId,
@@ -57,13 +59,14 @@ export function DiagramStepsGrid({
   onImport,
   onOpenIn,
   onGoToEdit,
-  onAppend,
   onInsertBefore,
   onMakeTurn,
   onDelete,
 }: {
   /** The diagram's order: its steps and the turns between them. */
   entries: readonly DiagramEntry[];
+  /** The extra step after them, while the view ends in it (`shownExtraStep`). */
+  extra: DiagramStep | null;
   assets: Readonly<Record<string, DiagramAsset>>;
   /** The pens a captured picture is painted in. */
   style: DiagramStyle;
@@ -104,8 +107,6 @@ export function DiagramStepsGrid({
   onOpenIn: (stepId: string, mode: 'pose' | 'annotate') => void;
   /** Go to Edit, from an empty card when no crease pattern is open. */
   onGoToEdit: () => void;
-  /** Add an empty step at the end, from the trailing tile; absent on a diagram that cannot change. */
-  onAppend?: () => void;
   /** Add an empty step before one, from the gap before its card; absent on a diagram that cannot change. */
   onInsertBefore?: (stepId: string) => void;
   /** Make an empty step a turn in its place (D24), from its card. */
@@ -115,7 +116,10 @@ export function DiagramStepsGrid({
 }) {
   const { t } = useTranslation();
   // An enlarged step's chip names the step its area is on (Revision 2), and its well's whether it changed (review fix 4).
-  const enlarged = useMemo(() => enlargedChips(entries), [entries]);
+  const enlarged = useMemo(
+    () => enlargedChips(extra ? [...entries, extra] : entries),
+    [entries, extra]
+  );
   const drag = useDiagramStepsDrag(readOnly, onMenu);
   const drop: StepsGridDropTarget | null =
     dropTarget === null
@@ -127,6 +131,7 @@ export function DiagramStepsGrid({
   return (
     <StepsGrid<DiagramStep, DiagramTurn>
       entries={entries}
+      extra={extra}
       isTurn={isTurn}
       label={t('panels:diagram.grid.label', 'Steps')}
       selectedId={selectedStepId}
@@ -140,7 +145,6 @@ export function DiagramStepsGrid({
           onInsertBefore,
         }
       }
-      append={onAppend && { label: t('panels:diagram.grid.addStep', 'Add step'), onAppend }}
       drag={drag && { ...drag, picture: (slot) => diagramDragFace(slot, assets, style, t) }}
       renderCard={(slot, card) =>
         slot.kind === 'turn' ? (

@@ -12,6 +12,7 @@ import type { CpGatePolicy } from '../../cp-workspace/diagnostics/checkGate';
 import i18n from '../../i18n';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { editPattern } from '../../store/workspaceStore/diagramPatternSources';
+import { diagramFillAnchor } from '../../store/workspaceStore/diagramState';
 import {
   diagramPatternTarget,
   placePatternStep,
@@ -51,9 +52,10 @@ const STEP_CHECKS: CpGatePolicy = {
 };
 
 /**
- * Draw pattern…: an empty step's pattern (`stepId`), or by Add step's rule a
- * new step's or the selected empty step's. It goes on from the pattern of the
- * step before, if one has any. Focus goes back to `opener`.
+ * Draw pattern…: an empty step's pattern (`stepId`) — the extra step's is a new
+ * step's at the end — or by Add step's rule a new step's or the selected empty
+ * step's. It goes on from the pattern of the step before, if one has any. Focus
+ * goes back to `opener`.
  */
 export async function drawPattern(
   stepId?: string,
@@ -63,7 +65,7 @@ export async function drawPattern(
   if (store.diagramReadOnly) return;
   const target = diagramPatternTarget(
     store,
-    stepId === undefined ? undefined : { kind: 'fill', stepId }
+    stepId === undefined ? undefined : diagramFillAnchor(store, stepId)
   );
   await openOn(target, startBefore(store.diagram, target.place), opener);
 }

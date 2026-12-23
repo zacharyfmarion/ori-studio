@@ -7,17 +7,24 @@ import {
 } from '../../diagram/annotate/annotateTools';
 import { pathNodesOf } from '../../diagram/annotate/annotationPath';
 import {
+  createStep,
   isKnownAnnotation,
+  isStep,
   posedRenderOf,
   stepById,
+  stepHasContent,
+  stepIndex,
   stepsOf,
   type DiagramAddAnchor,
   type DiagramDocument,
+  type DiagramPullAnchor,
+  type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
 import { RESTING_SIMULATOR_TOOL } from '../../simulator/tools/catalog';
 import { showsFrame } from '../../diagram/zoom/zoomActions';
+import { insertNewStep } from '../../diagram/zoom/zoomFrames';
 import { ZOOM_FRAME_ID } from '../../diagram/zoom/zoomModel';
 import { loadIdSequence, pickScopedState } from './projectDocumentHistory';
 import { emptySnapshotHistory, type SnapshotHistory } from './snapshotHistory';
@@ -44,6 +51,7 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramRaw',
   'diagramOthers',
   'diagramView',
+  'diagramExtraStep',
   'diagramSelectedStepId',
   'diagramSelectedStepIds',
   'diagramSelectionAnchorId',
@@ -75,6 +83,66 @@ export const DIAGRAM_SCOPED_KEYS = [
 export type DiagramScopedState = {
   [K in (typeof DIAGRAM_SCOPED_KEYS)[number]]: WorkspaceState[K];
 };
+
+/** Each diagram as {@link withExtraStep} made it, once. */
+const extraStepAdded = new WeakMap<DiagramDocument, DiagramDocument>();
+
+/**
+ * A diagram as it would be with the extra step added, which is how that
+ * step's card and pane read it: one that would start enlarged, after an
+ * enlarged step, says so before it is filled, as Add step's does.
+ */
+export function withExtraStep(document: DiagramDocument, extra: DiagramStep): DiagramDocument {
+  const known = extraStepAdded.get(document);
+  if (known?.steps.at(-1)?.id === extra.id) return known;
+  const added = insertNewStep(document, extra, document.steps.length).document;
+  extraStepAdded.set(document, added);
+  return added;
+}
+
+/**
+ * The extra step (`diagramExtraStep`) while it is on screen, or null: the one
+ * rule for when the Steps view ends in it. A diagram that cannot change has
+ * nothing to fill, and one that ends in an untouched step ends in an empty
+ * card already. The Pages view shows a diagram as it prints, without it; with
+ * nothing to print, either view shows this step alone.
+ */
+export function shownExtraStep(
+  state: Pick<
+    WorkspaceState,
+    'diagram' | 'diagramReadOnly' | 'diagramView' | 'diagramDetail' | 'diagramExtraStep'
+  >
+): DiagramStep | null {
+  if (state.diagramReadOnly || state.diagramDetail !== null) return null;
+  const { diagram, diagramExtraStep: extra } = state;
+  const last = diagram?.steps.at(-1);
+  if (!diagram || !last) return extra;
+  if (state.diagramView === 'pages' || (isStep(last) && !stepHasContent(last))) return null;
+  return stepById(withExtraStep(diagram, extra), extra.id) ?? null;
+}
+
+/** Whether an id is the extra step's: one no entry of the diagram has. */
+export function isExtraStep(
+  state: Pick<WorkspaceState, 'diagramExtraStep'>,
+  stepId: string | null
+): boolean {
+  return stepId === state.diagramExtraStep.id;
+}
+
+/** The steps there are to go to, in order: the diagram's, then the extra one while it shows. */
+export function listedSteps(state: Parameters<typeof shownExtraStep>[0]): DiagramStep[] {
+  const steps = state.diagram ? stepsOf(state.diagram) : [];
+  const extra = shownExtraStep(state);
+  return extra ? [...steps, extra] : steps;
+}
+
+/** The step an id names among {@link listedSteps}, or null. */
+export function listedStep(
+  state: Parameters<typeof shownExtraStep>[0],
+  stepId: string
+): DiagramStep | null {
+  return listedSteps(state).find((step) => step.id === stepId) ?? null;
+}
 
 /**
  * Whether the step detail is annotating: open in Annotate on a step that can
@@ -214,15 +282,32 @@ export function diagramDeleteTarget(
  * Where Add step, an upload, an import, or a References or Fold pull lands:
  * after the last of several selected entries, filling none (D7); after the
  * one selected step, or in its place when it is empty (D2); at the end with
- * nothing selected.
+ * nothing selected, or the extra step, which stands there.
  */
 export function diagramAddAnchor(
-  state: Pick<WorkspaceState, 'diagramSelectedStepId' | 'diagramSelectedStepIds'>
+  state: Pick<
+    WorkspaceState,
+    'diagramSelectedStepId' | 'diagramSelectedStepIds' | 'diagramExtraStep'
+  >
 ): DiagramAddAnchor {
   const ids = state.diagramSelectedStepIds;
   const last = ids[ids.length - 1];
   if (ids.length > 1 && last !== undefined) return { stepId: last, fills: false };
-  return { stepId: state.diagramSelectedStepId, fills: true };
+  const selected = state.diagramSelectedStepId;
+  return { stepId: isExtraStep(state, selected) ? null : selected, fills: true };
+}
+
+/**
+ * Where what is brought in for the empty step `stepId` goes: into it, or for
+ * the extra step, which is not in the diagram, at the end.
+ */
+export function diagramFillAnchor(
+  state: Pick<WorkspaceState, 'diagram'>,
+  stepId: string
+): Extract<DiagramPullAnchor, { kind: 'fill' | 'end' }> {
+  return state.diagram && stepIndex(state.diagram, stepId) >= 0
+    ? { kind: 'fill', stepId }
+    : { kind: 'end' };
 }
 
 /**
@@ -408,6 +493,7 @@ export function discardDiagramState(): DiagramScopedState {
     diagramRaw: null,
     diagramOthers: [],
     diagramView: 'steps',
+    diagramExtraStep: createStep(),
     diagramSelectedStepId: null,
     diagramSelectedStepIds: [],
     diagramSelectionAnchorId: null,

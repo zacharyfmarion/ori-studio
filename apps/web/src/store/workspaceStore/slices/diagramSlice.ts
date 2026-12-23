@@ -7,7 +7,6 @@ import {
   insertPictureSteps,
   placeImportedSteps,
   pullReferencesSteps,
-  insertSteps,
   insertionIndex,
   isLockedStep,
   moveStep,
@@ -38,9 +37,9 @@ import {
   stepToTurn,
   isStep,
   stepNumber,
-  turnById,
   type DiagramEntry,
   type DiagramPullAnchor,
+  type DiagramStep,
   type PulledMarks,
   type SentDiagramEntry,
   setReferencesWay,
@@ -63,13 +62,16 @@ import { landPatternStep } from '../diagramPatternStep';
 import {
   diagramAddAnchor,
   discardDiagramState,
+  isExtraStep,
+  listedStep,
   noteAdoptedPacking,
   selectedDiagramAnnotation,
+  shownExtraStep,
   trimDiagramHistory,
 } from '../diagramState';
 import { pathNodesOf } from '../../../diagram/annotate/annotationPath';
 import { showsFrame } from '../../../diagram/zoom/zoomActions';
-import { seedNewSteps, type SeededStep } from '../../../diagram/zoom/zoomFrames';
+import { insertNewStep, type SeededStep } from '../../../diagram/zoom/zoomFrames';
 import { ZOOM_FRAME_ID } from '../../../diagram/zoom/zoomModel';
 import {
   enlargeInStore,
@@ -113,7 +115,10 @@ import {
   moveStepsToNumber,
   nudgeSteps,
 } from '../../../diagram/document/stepOrder';
-import { createProjectDocumentHistory } from '../projectDocumentHistory';
+import {
+  createProjectDocumentHistory,
+  type ProjectDocumentTravel,
+} from '../projectDocumentHistory';
 import type { DiagramSlice, WorkspaceSliceCreator, WorkspaceState } from '../types';
 import { settleStepSolutionCursor } from '../../../diagram/capture/stepSolutionCursor';
 
@@ -229,10 +234,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
    * The selection to set, and the detail with it: one step or turn alone, its
    * own anchor — or nothing for null — or a whole selection of several
    * (`lib/steps/stepSelection.ts`), made whole around its primary. A detail
-   * is open on the selected step alone, so nothing selected, a turn or
-   * several close it.
+   * is open on one step of `diagram`, selected alone, so nothing selected, a
+   * turn, the extra step or several close it.
    */
-  const selection = (chosen: string | null | StepSelection) => {
+  const selection = (chosen: string | null | StepSelection, diagram = get().diagram) => {
     const {
       ids,
       primary: stepId,
@@ -251,9 +256,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         ? { diagramSelectedAnnotationId: null, diagramPagesPart: null, ...pickPutDown() }
         : {}),
       // A detail is open on the selected step, and a picker chooses for one:
-      // nothing selected — or a turn, which has no detail (D22), or several —
-      // closes the detail, and another step the picker.
-      ...(stepId === null || isTurnId(stepId) || ids.length > 1 ? { diagramDetail: null } : {}),
+      // nothing selected — or a turn or the extra step, which have no detail
+      // (D22), or several — closes the detail, and another step the picker.
+      ...(ids.length === 1 && diagram && stepById(diagram, ids[0]!) ? {} : { diagramDetail: null }),
       ...(get().diagramPatternPicker !== stepId ? { diagramPatternPicker: null } : {}),
     };
   };
@@ -294,18 +299,50 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     return ids.length > 1 ? selection(primary) : {};
   };
 
-  /** Whether an id names a turn in the diagram as it is now. */
-  const isTurnId = (id: string): boolean => {
-    const diagram = get().diagram;
-    return diagram !== null && turnById(diagram, id) !== null;
-  };
-
   /**
    * The selection kept to the steps and turns `document` holds: a primary
    * that went gives its place to the last still selected (`pruneStepSelection`).
    */
   const reconciledSelection = (document: DiagramDocument | null): StepSelection =>
     document ? pruneStepSelection(selectedNow(), entryIds(document)) : NO_STEP_SELECTION;
+
+  /** The extra step beside `document`: a new one once the document holds the one there was, which became a step. */
+  const extraStepBeside = (document: DiagramDocument | null): DiagramStep => {
+    const extra = get().diagramExtraStep;
+    return document && stepIndex(document, extra.id) >= 0 ? createStep() : extra;
+  };
+
+  /**
+   * The extra step and the selection, as an undo or a redo leaves them. The
+   * selected steps it restores stay selected, the primary passing to the last
+   * of them when it went. A step an undo takes back from the end while it is
+   * selected is the extra step again, under its own id, so what is open on it
+   * — the Step pane, its pattern picker, the field being typed in — stays open.
+   */
+  const afterTravel = (
+    restored: DiagramDocument | null,
+    { before, direction }: ProjectDocumentTravel<DiagramDocument | null>
+  ): Partial<WorkspaceState> => {
+    const { ids, primary } = selectedNow();
+    const last = before?.steps.at(-1);
+    const takenBack =
+      direction === 'undo' &&
+      last !== undefined &&
+      isStep(last) &&
+      ids.length === 1 &&
+      primary === last.id &&
+      !(restored && stepIndex(restored, last.id) >= 0);
+    const diagramExtraStep = takenBack ? createStep(() => last.id) : extraStepBeside(restored);
+    const shown = shownExtraStep({
+      ...get(),
+      diagram: restored,
+      diagramDetail: null,
+      diagramExtraStep,
+    });
+    const chosen =
+      shown?.id === primary ? singleStepSelection(primary) : reconciledSelection(restored);
+    return { ...selection(chosen, restored), diagramExtraStep };
+  };
 
   /** The diagram's commit, sessions, undo and install: the project-document kit, with the Diagram's own steps. */
   const documentHistory = createProjectDocumentHistory<
@@ -352,14 +389,14 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       noteTitleBlockEdit(before, next);
       return {
         document: next,
-        alongside: (history) =>
-          count > 0 ? { diagramPlacesSettled: placesSettledNotice(count, history) } : {},
+        alongside: (history) => ({
+          diagramExtraStep: extraStepBeside(next),
+          ...(count > 0 ? { diagramPlacesSettled: placesSettledNotice(count, history) } : {}),
+        }),
       };
     },
     trim: trimDiagramHistory,
-    // An undo or a redo keeps the selected steps that are in what it restores, the primary
-    // passing to the last of them when it is not.
-    reconcile: (restored) => selection(reconciledSelection(restored)),
+    reconcile: afterTravel,
   });
   const { commit, session: sessionFor } = documentHistory;
 
@@ -386,26 +423,38 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     return true;
   };
 
+  /** `entry` put in the diagram, and what `edit` makes of the document with it, as one undo step. Whether it was. */
+  const insertEntry = (
+    index: (document: DiagramDocument) => number,
+    entry: DiagramEntry,
+    label: string,
+    edit: (document: DiagramDocument) => DiagramDocument = (document) => document
+  ): boolean => {
+    // An empty step added after an enlarged step starts enlarged (Revision 2, Z2), captured as it is made;
+    // its first picture keeps the frame only if it shows the run's picture type (`landSeededFrame`).
+    let seeded: SeededStep[] = [];
+    const next = commit(label, (document) => {
+      const inserted = insertNewStep(document, entry, index(document));
+      seeded = inserted.seeded;
+      return edit(inserted.document);
+    });
+    if (!next) return false;
+    // Empty, it places its frame on a first picture that keeps it, which counts it.
+    trackSeededSteps(next, seeded);
+    return true;
+  };
+
   const addAt = (
     index: (document: DiagramDocument) => number,
     entry: DiagramEntry = createStep(),
     label = 'Add step'
   ): string | null => {
-    // An empty step added after an enlarged step starts enlarged (Revision 2, Z2), captured as it is made;
-    // its first picture keeps the frame only if it shows the run's picture type (`landSeededFrame`).
-    let seeded: SeededStep[] = [];
-    const next = commit(label, (document) => {
-      const inserted = insertSteps(document, [entry], index(document));
-      const seeding = seedNewSteps(inserted, [entry.id], inserted.assets);
-      seeded = seeding.seeded;
-      return seeding.document;
-    });
-    if (!next) return null;
-    // Empty, it places its frame on a first picture that keeps it, which counts it.
-    trackSeededSteps(next, seeded);
+    if (!insertEntry(index, entry, label)) return null;
     set(selection(entry.id));
     return entry.id;
   };
+
+  const atEnd = (document: DiagramDocument): number => document.steps.length;
 
   /**
    * Steps pulled where `anchor` says — References cards or Fold steps, and
@@ -495,6 +544,11 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     addDiagramStep: () => addAt(besideOrSelection()),
 
+    placeDiagramExtraStep: () => {
+      const extra = get().diagramExtraStep;
+      return insertEntry(atEnd, extra, 'Add step') ? extra.id : null;
+    },
+
     insertDiagramStep: (stepId, where) => addAt(besideOrSelection({ stepId, where })),
 
     insertDiagramTurn: (kind, at) => addAt(besideOrSelection(at), createTurn(kind), 'Add turn'),
@@ -503,6 +557,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       commit('Change turn', (document) => setTurn(document, turnId, kind)) !== null,
 
     makeDiagramStepTurn: (stepId, kind) => {
+      if (isExtraStep(get(), stepId)) return addAt(atEnd, createTurn(kind), 'Add turn');
       let turnId: string | null = null;
       const next = commit('Make turn', (document) => {
         const made = stepToTurn(document, stepId, kind);
@@ -516,6 +571,8 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     confirmMakeDiagramStepTurn: async (stepId, kind) => {
       const { diagram, diagramReadOnly, diagramLoadId } = get();
+      // The extra step has nothing to lose.
+      if (isExtraStep(get(), stepId)) return get().makeDiagramStepTurn(stepId, kind);
       const step = diagram && !diagramReadOnly ? stepById(diagram, stepId) : null;
       if (!diagram || !step || !canBecomeTurn(step)) return null;
       if (stepHasContent(step)) {
@@ -660,14 +717,15 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     setDiagramStepText: (stepId, text, { loadId, session } = {}) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
       const { extend, remember } = sessionFor(`text:${stepId}`, session);
-      const next = commit(
-        'Edit instruction',
-        (document) => setStepText(document, stepId, text),
-        extend
-      );
-      if (!next) return false;
-      remember();
-      return true;
+      const write = (document: DiagramDocument) => setStepText(document, stepId, text);
+      const { diagramExtraStep: extra } = get();
+      const written =
+        extra.id !== stepId
+          ? commit('Edit instruction', write, extend) !== null
+          : // Its first words add it. Whitespace is none.
+            text.trim() !== '' && insertEntry(atEnd, extra, 'Add step', write);
+      if (written) remember();
+      return written;
     },
 
     editDiagramAnnotations: (
@@ -876,26 +934,38 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       });
     },
     selectDiagramStep: (stepId) => {
-      const diagram = get().diagram;
-      const next = stepId !== null && diagram && stepIndex(diagram, stepId) >= 0 ? stepId : null;
-      changeSelection(singleStepSelection(next));
+      const { diagram } = get();
+      const listed =
+        stepId !== null &&
+        ((diagram !== null && stepIndex(diagram, stepId) >= 0) ||
+          shownExtraStep(get())?.id === stepId);
+      changeSelection(singleStepSelection(listed ? stepId : null));
     },
 
-    pressDiagramStep: (stepId, press) =>
-      changeSelection(pressStep(selectedNow(), entryIds(get().diagram), stepId, press)),
+    pressDiagramStep: (stepId, press) => {
+      if (shownExtraStep(get())?.id !== stepId)
+        changeSelection(pressStep(selectedNow(), entryIds(get().diagram), stepId, press));
+      // The extra step is not in the diagram, so it is never one of several.
+      else if (!press.toggle && !press.range) changeSelection(singleStepSelection(stepId));
+    },
 
-    extendDiagramSelection: (direction, from = null) =>
-      changeSelection(extendStepSelection(selectedNow(), entryIds(get().diagram), direction, from)),
+    extendDiagramSelection: (direction, from = null) => {
+      // The extra step comes last: nothing later to reach from it.
+      if (direction === 'later' && isExtraStep(get(), selectedNow().primary ?? from)) return;
+      changeSelection(extendStepSelection(selectedNow(), entryIds(get().diagram), direction, from));
+    },
 
-    selectAllDiagramSteps: () =>
-      changeSelection(selectAllSteps(selectedNow(), entryIds(get().diagram))),
+    selectAllDiagramSteps: () => {
+      const order = entryIds(get().diagram);
+      // With no steps the extra one stays as it was.
+      if (order.length > 0) changeSelection(selectAllSteps(selectedNow(), order));
+    },
 
     clearDiagramSelection: () => changeSelection(NO_STEP_SELECTION),
 
     openDiagramPatternPicker: (stepId) => {
-      const { diagram, diagramReadOnly } = get();
-      const step = diagram ? stepById(diagram, stepId) : null;
-      if (!step || diagramReadOnly || isLockedStep(step)) return false;
+      const step = listedStep(get(), stepId);
+      if (!step || get().diagramReadOnly || isLockedStep(step)) return false;
       set({ ...selection(stepId), diagramPatternPicker: stepId });
       return true;
     },
@@ -1019,9 +1089,14 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       commit('Change pose', (document) => setUploadPose(document, stepId, pose)) !== null,
 
     setDiagramView: (view) => {
-      // The Pages view shows one step selected: several collapse to the primary.
-      if (view !== get().diagramView)
-        set({ diagramView: view, ...(view === 'pages' ? collapsed() : {}) });
+      if (view === get().diagramView) return;
+      // The Pages view shows one step selected: several collapse to the primary, and the
+      // extra step, on none of its pages, is let go.
+      const letGo =
+        isExtraStep(get(), get().diagramSelectedStepId) &&
+        shownExtraStep({ ...get(), diagramView: view }) === null;
+      const kept = view === 'pages' ? collapsed() : {};
+      set({ diagramView: view, ...(letGo ? selection(null) : kept) });
     },
 
     keepDiagramPagesCamera: (camera) => set({ diagramPagesCamera: camera }),

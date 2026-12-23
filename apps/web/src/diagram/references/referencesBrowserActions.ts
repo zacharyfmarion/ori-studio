@@ -10,7 +10,7 @@ import type { PaperExportMark } from '../../lib/paperExportSettings';
 import { useSettingsStore } from '../../store/settingsStore';
 import { stepSheetNow } from '../capture/stepSheetNow';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { diagramAddAnchor } from '../../store/workspaceStore/diagramState';
+import { diagramAddAnchor, diagramFillAnchor } from '../../store/workspaceStore/diagramState';
 import type { DiagramReferencesBrowserState } from '../../store/workspaceStore/types';
 import {
   anchorTakesCard,
@@ -36,9 +36,14 @@ export function openReferencesBrowser(): void {
   open(fills && anchorTakesCard(store.diagram, fill) ? fill : { kind: 'after', stepId: selected });
 }
 
-/** From References… on an empty step: the first card fills it, the rest follow it. */
+/**
+ * From References… on an empty step, which the Step pane shows meanwhile: the
+ * first card fills it, the rest follow it. On the extra step, they go at the end.
+ */
 export function fillStepFromReferences(stepId: string): void {
-  open({ kind: 'fill', stepId });
+  const store = useWorkspaceStore.getState();
+  store.selectDiagramStep(stepId);
+  open(diagramFillAnchor(store, stepId));
 }
 
 /**

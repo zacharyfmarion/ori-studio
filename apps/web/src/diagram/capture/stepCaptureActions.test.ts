@@ -11,6 +11,7 @@ import {
   duplicateLinkedStepAs,
   linkDiagramStep,
   openDiagramStepInEdit,
+  pickerShowAs,
   refreshDiagramStep,
   showLinkedStepAs,
 } from './stepCaptureActions';
@@ -21,6 +22,7 @@ import type { DiagramLinkedPose } from './useDiagramLinkedPose';
 const analytics = vi.hoisted(() => ({
   trackDiagramPictureCaptured: vi.fn(),
   trackDiagramSourceOpened: vi.fn(),
+  trackDiagramStepAdded: vi.fn(),
   trackDiagramStepShownAs: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
@@ -316,6 +318,71 @@ describe('linkDiagramStep', () => {
       sourceHolds(own);
       await linkDiagramStep('step-seeded', right!, 'folded');
       expect(heldBy(capture)).toEqual(NEW_LINK_HOLD);
+    });
+  });
+
+  describe('on the extra step', () => {
+    const ids = () => stepsIn(state().diagram!).map((step) => step.id);
+    const past = () => state().diagramHistory.past;
+    /** The extra step after a crease pattern, its picker open. */
+    function onExtra() {
+      const steps = [cpStep('step-cp', { mode: 'crease-pattern', rotationDeg: 0 })];
+      const document = insertSteps(createDiagram({ title: 'Linked' }), steps, 0);
+      state().installDiagram({ document, readOnly: false, raw: {} });
+      const { id } = state().diagramExtraStep;
+      state().openDiagramPatternPicker(id);
+      return id;
+    }
+
+    it('adds it, the capture joining the undo step that did, and counts it', async () => {
+      const id = onExtra();
+      const capture = answer(CAPTURED);
+      expect(pickerShowAs(state().diagram, state().diagramExtraStep)).toBe('crease-pattern');
+      expect(await linkDiagramStep(id, left!, 'crease-pattern')).toBe(true);
+      expect(ids()).toEqual(['step-cp', id]);
+      expect(past()).toHaveLength(1);
+      expect(capture).toHaveBeenCalledWith(
+        id,
+        expect.objectContaining({ label: 'Link pattern', joinEntry: past()[0] })
+      );
+      expect(state().diagramPatternPicker).toBeNull();
+      expect(state().diagramSelectedStepId).toBe(id);
+      expect(analytics.trackDiagramStepAdded).toHaveBeenCalledExactlyOnceWith('empty', 'grid');
+    });
+
+    it.each(['unavailable', 'stopped'] as const)(
+      'leaves nothing behind when the picture is %s: it is the extra step still, its picker open',
+      async (status) => {
+        const id = onExtra();
+        answer({ status });
+        expect(await linkDiagramStep(id, left!, 'folded')).toBe(false);
+        expect(ids()).toEqual(['step-cp']);
+        expect(past()).toHaveLength(0);
+        expect(state().diagramExtraStep.id).toBe(id);
+        expect(state().diagramSelectedStepId).toBe(id);
+        expect(state().diagramPatternPicker).toBe(id);
+        expect(analytics.trackDiagramStepAdded).not.toHaveBeenCalled();
+      }
+    );
+
+    it('keeps the step when something was done with it while its picture was taken', async () => {
+      const id = onExtra();
+      const capture = vi.fn(async () => {
+        state().setDiagramStepText(id, 'Fold in half.');
+        return { status: 'stopped' } as const;
+      });
+      useWorkspaceStore.setState({ captureDiagramStep: capture });
+      expect(await linkDiagramStep(id, left!, 'folded')).toBe(false);
+      expect(ids()).toEqual(['step-cp', id]);
+    });
+
+    it('links nothing on a diagram that cannot change', async () => {
+      const id = onExtra();
+      useWorkspaceStore.setState({ diagramReadOnly: true });
+      const capture = answer(CAPTURED);
+      expect(await linkDiagramStep(id, left!)).toBe(false);
+      expect(capture).not.toHaveBeenCalled();
+      expect(ids()).toEqual(['step-cp']);
     });
   });
 

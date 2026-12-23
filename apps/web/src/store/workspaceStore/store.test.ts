@@ -10696,11 +10696,11 @@ describe('the project diagram', () => {
     return { first, second };
   }
 
-  /** Every diagram-scoped key is what a replacement leaves, bar the fresh load id. */
+  /** Every diagram-scoped key is what a replacement leaves, bar the load id and the extra step, new each time. */
   function expectNoDiagram(before: number) {
     const discarded = discardDiagramState();
     for (const key of DIAGRAM_SCOPED_KEYS) {
-      if (key === 'diagramLoadId') continue;
+      if (key === 'diagramLoadId' || key === 'diagramExtraStep') continue;
       expect(state()[key], key).toEqual(discarded[key]);
     }
     expect(state().diagramLoadId).not.toBe(before);
@@ -10770,7 +10770,7 @@ describe('the project diagram', () => {
     expect(state().diagramSelectedStepId).toBeNull();
   });
 
-  it('moves the selection to the neighbour of a deleted step, and drops it on an undo that removes its step', () => {
+  it('moves the selection to the neighbour of a deleted step, and keeps it on the last one an undo makes the extra step', () => {
     const { first, second } = authorTwoSteps();
     state().selectDiagramStep(first);
 
@@ -10783,7 +10783,8 @@ describe('the project diagram', () => {
     state().undoDiagram(); // its text
     state().undoDiagram(); // its creation
     expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([first]);
-    expect(state().diagramSelectedStepId).toBeNull();
+    expect(state().diagramExtraStep.id).toBe(second);
+    expect(state().diagramSelectedStepId).toBe(second);
   });
 
   it('drops an instruction edit made against a diagram that has since been replaced', () => {

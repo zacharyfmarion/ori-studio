@@ -19,10 +19,10 @@ const TRACKED_WAY = {
 /**
  * Import, as a menu of the ways steps come in from elsewhere
  * (`diagramImportWays`): files through the step import dialog, the
- * References browser, the Fold browser. On the empty Diagram, where they add
- * steps, and on an empty step's card, where each fills that step and the
- * button is one of the card's pointer shortcuts (`pointerOnly`). Counts which
- * way is chosen, and where.
+ * References browser, the Fold browser. On an empty step's card, where each
+ * fills that step and the button is one of the card's pointer shortcuts
+ * (`pointerOnly`). Counts which way is chosen, and where: on the empty
+ * diagram's first step, or any other.
  */
 export function DiagramImportMenu({
   from,

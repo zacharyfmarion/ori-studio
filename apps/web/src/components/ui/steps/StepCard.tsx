@@ -27,6 +27,8 @@ export interface StepCardProps {
   dropTarget?: boolean;
   /** It is among the cards being dragged to move them: dimmed in place (`StepsGrid`'s `drag`). */
   dragged?: boolean;
+  /** Its step is not in the sequence yet, only offered after it (`StepsGrid`'s `extra`): a dashed outline. */
+  extra?: boolean;
   /** The card's accessible name, when it is not named by its parts (`labelledBy`). */
   label?: string;
   /** The ids of the parts the card is named by, in the order they are read. */
@@ -88,6 +90,7 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
     total,
     dropTarget = false,
     dragged = false,
+    extra = false,
     label,
     labelledBy,
     attributes,
@@ -122,6 +125,7 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
       data-selected={selected || undefined}
       data-drop-target={dropTarget || undefined}
       data-dragged={dragged || undefined}
+      data-extra={extra || undefined}
       data-step-id={id}
       {...attributes}
       // Shift extends the selection, not the page's text selection; the card

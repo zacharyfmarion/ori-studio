@@ -4,7 +4,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpDocument } from '../../diagram/capture/capture.fixtures';
-import { createDiagram, type DiagramCpRender } from '../../diagram/document/diagramDocument';
+import {
+  createDiagram,
+  insertSteps,
+  type DiagramCpRender,
+} from '../../diagram/document/diagramDocument';
 import {
   cpDocumentAsset,
   cpStep,
@@ -150,11 +154,101 @@ function threeSteps() {
 }
 
 describe('DiagramStepPanel', () => {
-  it('asks for a step when there is none, and for a selection when nothing is chosen', () => {
-    expect(host?.textContent).toContain('Add a step to write its instruction here.');
+  it('asks for a step to be selected while none is, before there is a diagram too', () => {
+    expect(host?.textContent).toBe('Select a step to edit it.');
     threeSteps();
     act(() => state().selectDiagramStep(null));
-    expect(host?.textContent).toContain('Select a step to edit it.');
+    expect(host?.textContent).toBe('Select a step to edit it.');
+  });
+
+  describe('the extra step, which the Steps view ends in', () => {
+    const extraId = () => state().diagramExtraStep.id;
+    /** Three steps, the last written in, so that the extra step shows after them. */
+    function afterThree() {
+      const steps = threeSteps();
+      act(() => void state().setDiagramStepText(steps[2]!, 'Fold in half.'));
+      return steps;
+    }
+
+    it('is numbered after the last, its place fixed, with nothing to duplicate or delete', () => {
+      afterThree();
+      act(() => state().selectDiagramStep(extraId()));
+      expect(position().value).toBe('4');
+      expect(host!.textContent).toContain('of 4');
+      expect(position().disabled).toBe(true);
+      expect(button('Duplicate Step')!.disabled).toBe(true);
+      expect(button('Delete Step')!.disabled).toBe(true);
+      // Its picture's ways in are any empty step's, the pattern picker open among them.
+      expect(host!.textContent).toContain('Upload Picture…');
+      expect(host!.textContent).toContain('Choose a pattern');
+      expect(instruction().disabled).toBe(false);
+    });
+
+    it('comes after the last step for ›, while there is one', () => {
+      const [, , third] = threeSteps();
+      // The third is empty: there is no other after it.
+      expect(button('Next Step')!.disabled).toBe(true);
+      act(() => void state().setDiagramStepText(third!, 'Fold in half.'));
+      act(() => button('Next Step')!.click());
+      expect(state().diagramSelectedStepId).toBe(extraId());
+      expect(button('Next Step')!.disabled).toBe(true);
+      act(() => button('Previous Step')!.click());
+      expect(state().diagramSelectedStepId).toBe(third);
+      expect(ids()).toHaveLength(3);
+    });
+
+    it('says after an enlarged step that it starts enlarged, so nothing moves as it is typed in', () => {
+      const area = {
+        id: 'area',
+        kind: 'zoom' as const,
+        from: [0.5, 0.5] as [number, number],
+        to: [0.5, 0.5] as [number, number],
+        radius: 0.2,
+      };
+      const steps = [
+        { ...cpStep('step-area'), annotations: [area] },
+        { ...cpStep('step-big'), zoom: { from: 'area', shape: 'circle' as const } },
+      ];
+      const document = insertSteps(createDiagram({ title: 'Enlarged' }), steps, 0);
+      act(() => state().installDiagram({ document, readOnly: false, raw: {} }));
+      const id = extraId();
+      act(() => state().selectDiagramStep(id));
+      const enlarged = () => host!.querySelector('[data-step-zoom-status]')?.textContent;
+      expect(enlarged()).toContain('Step 1’s area');
+      const before = enlarged();
+      const field = instruction();
+      act(() => field.focus());
+      setField(field, 'Fold');
+      act(() => vi.advanceTimersByTime(600));
+      expect(ids()).toEqual(['step-area', 'step-big', id]);
+      expect(enlarged()).toBe(before);
+      expect(instruction()).toBe(field);
+    });
+
+    it('becomes a step as it is typed in, the field kept, and is the extra step again once that is undone', () => {
+      const id = extraId();
+      act(() => state().selectDiagramStep(id));
+      expect(position().value).toBe('1');
+      const field = instruction();
+      act(() => field.focus());
+      setField(field, 'Fold');
+      act(() => vi.advanceTimersByTime(600));
+      expect(ids()).toEqual([id]);
+      setField(field, 'Fold in half.');
+      act(() => vi.advanceTimersByTime(600));
+      expect(instruction()).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(stepsIn(state().diagram!)[0]!.text).toBe('Fold in half.');
+      expect(state().diagramHistory.past).toHaveLength(1);
+      expect(button('Delete Step')!.disabled).toBe(false);
+
+      act(() => field.blur());
+      act(() => void state().undoDiagram());
+      expect(state().diagram).toBeNull();
+      expect(instruction()).toBe(field);
+      expect(field.value).toBe('');
+      expect(button('Delete Step')!.disabled).toBe(true);
+    });
   });
 
   it('leaves where a step sits on the page to the Pages view’s Layers pane, in either view', () => {

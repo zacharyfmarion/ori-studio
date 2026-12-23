@@ -48,15 +48,16 @@ const workspace = (patch: Record<string, unknown> = {}) =>
   ({ diagrams: [], foldSequences: null, viewState: {}, ...patch }) as never;
 
 describe('the project-document registry', () => {
-  it('discards every key scoped to each document, with a fresh load id', () => {
+  it('discards every key scoped to each document, with a fresh load id and extra step', () => {
     const before = store();
     const discarded = discardProjectDocuments();
     for (const key of [...DIAGRAM_SCOPED_KEYS, ...FOLD_SCOPED_KEYS]) {
-      if (key === 'diagramLoadId' || key === 'foldLoadId') continue;
+      if (key === 'diagramLoadId' || key === 'foldLoadId' || key === 'diagramExtraStep') continue;
       expect(discarded[key], key).toEqual(before[key]);
     }
     expect(discarded.diagramLoadId).not.toBe(before.diagramLoadId);
     expect(discarded.foldLoadId).not.toBe(before.foldLoadId);
+    expect(discarded.diagramExtraStep?.id).not.toBe(before.diagramExtraStep.id);
   });
 
   it('finds nothing in a project without a document, and writes none', () => {

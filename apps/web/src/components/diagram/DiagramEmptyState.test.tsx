@@ -11,14 +11,14 @@ import { DiagramEmptyState } from './DiagramEmptyState';
 /**
  * The empty Diagram's ways to learn: the example crane, opened through the
  * store's own `openProject` — its unsaved-changes prompt included — and the
- * video walkthrough. And its Import menu.
+ * video walkthrough. Its first step's card is the Steps grid's
+ * (`DiagramStepsGrid.test.tsx`).
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const analytics = vi.hoisted(() => ({
   trackDiagramExampleOpened: vi.fn(),
   trackDiagramTutorialOpened: vi.fn(),
-  trackDiagramImportWayChosen: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
@@ -59,8 +59,6 @@ const EXAMPLE = JSON.stringify({
 const workspaceInitial = useWorkspaceStore.getInitialState();
 const layoutInitial = useLayoutStore.getInitialState();
 const fetchMock = vi.fn<typeof fetch>();
-const onDraw = vi.fn();
-const onImport = vi.fn();
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
@@ -75,21 +73,12 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  const noop = () => {};
   act(() =>
     root?.render(
       <TooltipProvider>
-        <DiagramEmptyState
-          readOnly={false}
-          dropTarget={false}
-          onAddStep={noop}
-          onDraw={onDraw}
-          onImport={onImport}
-          patternOpen={false}
-          foldSteps={false}
-          onLink={noop}
-          onGoToEdit={noop}
-        />
+        <DiagramEmptyState dropTarget={false}>
+          <div data-first-step="" />
+        </DiagramEmptyState>
         <CommandDialogModal />
       </TooltipProvider>
     )
@@ -198,44 +187,13 @@ describe('DiagramEmptyState: the example and the walkthrough', () => {
   });
 });
 
-describe('DiagramEmptyState: the ways in', () => {
-  const menuRows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  const openImport = () =>
-    act(() =>
-      buttonNamed('Import')?.dispatchEvent(
-        new MouseEvent('pointerdown', { bubbles: true, button: 0 })
-      )
-    );
-
-  it('offers Import as a menu of files, References and Fold, in place of an Import… and a From References… of their own', () => {
-    expect(buttonNamed('Import…')).toBeUndefined();
-    expect(buttonNamed('From References…')).toBeUndefined();
-    openImport();
-    expect(menuRows().map((row) => row.textContent)).toEqual([
-      'From File (CP, Defox)…',
-      'From References…',
-      'From Fold…',
-    ]);
-    act(() => menuRows()[0]!.click());
-    expect(onImport).toHaveBeenCalledWith('import-steps');
-    expect(analytics.trackDiagramImportWayChosen).toHaveBeenCalledWith('file', 'empty_state');
-  });
-
-  it('offers to draw a pattern, right after Add step', () => {
-    const draw = buttonNamed('Draw a pattern…');
-    expect(draw?.previousElementSibling?.textContent).toBe('Add step');
-    expect(draw?.disabled).toBe(false);
-    act(() => draw?.click());
-    expect(onDraw).toHaveBeenCalledOnce();
-  });
-
-  it('says why References and Fold wait: no crease pattern open, no step in Fold', () => {
-    openImport();
-    const [file, references, fold] = menuRows();
-    expect(file!.hasAttribute('data-disabled')).toBe(false);
-    expect(references!.hasAttribute('data-disabled')).toBe(true);
-    expect(references!.title).toBe('Open a crease pattern in Edit to plan its folds');
-    expect(fold!.hasAttribute('data-disabled')).toBe(true);
-    expect(fold!.title).toBe('Fold a step in Fold to take it from there');
+describe('DiagramEmptyState: the first step', () => {
+  it('stands between what a diagram is and the ways to learn, with no button of the empty state’s own to add it', () => {
+    const first = host!.querySelector('[data-first-step]')!;
+    const heading = host!.querySelector('h2')!;
+    const example = buttonNamed('Open the example crane')!;
+    expect(heading.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(first.compareDocumentPosition(example)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([...host!.querySelectorAll('button')]).toEqual([example]);
   });
 });

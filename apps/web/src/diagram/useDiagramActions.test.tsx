@@ -16,12 +16,12 @@ import { createDiagram, insertSteps, type DiagramStep } from './document/diagram
 import { cpStep, scenePicture } from './document/diagramSteps.fixtures';
 import { openDiagramStep } from './openDiagramStep';
 import {
-  appendDiagramStep,
   diagramStepActions,
   insertDiagramStepBeside,
   moveDiagramStepToNumber,
   useDiagramPoseActions,
   useDiagramStepActions,
+  writeDiagramStepText,
 } from './useDiagramActions';
 
 /** What the Diagram's bindings report, and when. */
@@ -83,16 +83,43 @@ beforeEach(() => {
   links.current = false;
 });
 
-describe('appendDiagramStep', () => {
-  it('adds an empty step after the last one, whichever is selected, selects it and counts it', () => {
-    const first = state().addDiagramStep()!;
-    const second = state().addDiagramStep()!;
-    state().selectDiagramStep(first);
-    vi.clearAllMocks();
-    const added = appendDiagramStep()!;
-    expect(state().diagram!.steps.map((step) => step.id)).toEqual([first, second, added]);
-    expect(state().diagramSelectedStepId).toBe(added);
+describe('writeDiagramStepText', () => {
+  it('counts the step the extra step’s first words add, and none for the words after them', () => {
+    const { id } = state().diagramExtraStep;
+    const write = (text: string) =>
+      writeDiagramStepText(id, text, { loadId: state().diagramLoadId, session: 1 });
+    expect(write(' ')).toBe(false);
+    expect(analytics.trackDiagramStepAdded).not.toHaveBeenCalled();
+    expect(write('Fold')).toBe(true);
+    expect(write('Fold in half.')).toBe(true);
+    expect(state().diagram!.steps.map((step) => step.id)).toEqual([id]);
     expect(analytics.trackDiagramStepAdded).toHaveBeenCalledExactlyOnceWith('empty', 'grid');
+  });
+});
+
+describe('the extra step’s verbs', () => {
+  it('are there before any diagram is, on its menu and in the Step pane, and gone with the step', () => {
+    const { id } = state().diagramExtraStep;
+    const extraIds = (actions: readonly DiagramStepAction[]) => actions.map((action) => action.id);
+    const onMenu = extraIds(diagramStepActions(id, t));
+    expect(onMenu.at(-1)).toBe('delete');
+    expect(diagramStepCommand(diagramStepActions(id, t), 'upload-picture')?.disabled).toBe(false);
+    expect(diagramStepCommand(diagramStepActions(id, t), 'delete')?.disabled).toBe(true);
+    const seen: { actions: DiagramStepAction[] } = { actions: [] };
+    function Pane() {
+      const actions = useDiagramStepActions(id);
+      seen.actions = actions;
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Pane />));
+    expect(extraIds(seen.actions)).toEqual(onMenu);
+    // Written in, it is a step like any other.
+    act(() => void state().setDiagramStepText(id, 'Fold in half.'));
+    expect(diagramStepCommand(seen.actions, 'delete')?.disabled).toBe(false);
+    act(() => root.unmount());
+    // A step that is not there has none.
+    expect(diagramStepActions('missing', t)).toEqual([]);
   });
 });
 

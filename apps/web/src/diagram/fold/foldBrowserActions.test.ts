@@ -55,7 +55,7 @@ vi.mock('sonner', () => ({ toast: toasts }));
 
 const { useWorkspaceStore } = await import('../../store/workspaceStore');
 const { useSettingsStore } = await import('../../store/settingsStore');
-const { openFoldBrowser, pullFromFold } = await import('./foldBrowserActions');
+const { fillStepFromFold, openFoldBrowser, pullFromFold } = await import('./foldBrowserActions');
 
 const state = () => useWorkspaceStore.getState();
 
@@ -286,5 +286,19 @@ describe('From Fold… for the diagram', () => {
     state().pressDiagramStep('step-b', { toggle: true, range: false });
     openFoldBrowser();
     expect(state().diagramFoldBrowser?.anchor).toEqual({ kind: 'after', stepId: 'step-b' });
+  });
+
+  it('fills the empty step it was asked from, and adds at the end from the extra step, selecting either', () => {
+    const empty = createStep(() => 'step-empty');
+    useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'D' }), [empty], 0) });
+    fillStepFromFold('step-empty');
+    expect(state().diagramFoldBrowser?.anchor).toEqual({ kind: 'fill', stepId: 'step-empty' });
+    expect(state().diagramSelectedStepId).toBe('step-empty');
+    state().closeDiagramFoldBrowser();
+    state().setDiagramStepText('step-empty', 'Fold in half.');
+    const { id } = state().diagramExtraStep;
+    fillStepFromFold(id);
+    expect(state().diagramFoldBrowser?.anchor).toEqual({ kind: 'end' });
+    expect(state().diagramSelectedStepId).toBe(id);
   });
 });

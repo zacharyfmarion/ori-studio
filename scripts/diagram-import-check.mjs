@@ -181,7 +181,8 @@ try {
           previous = now;
           if (readyAtMs === null) {
             const viewport = scroller.getBoundingClientRect();
-            const visible = [...grid.querySelectorAll('[data-step-id]')].filter((card) => {
+            const steps = grid.querySelectorAll('[data-step-id]:not([data-extra])');
+            const visible = [...steps].filter((card) => {
               const box = card.getBoundingClientRect();
               return box.bottom > viewport.top && box.top < viewport.bottom;
             });

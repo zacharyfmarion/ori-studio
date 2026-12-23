@@ -1,57 +1,29 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowUpRight, Bird, BookOpen, CirclePlay, Link2, PenTool, Plus } from 'lucide-react';
+import { ArrowUpRight, Bird, BookOpen, CirclePlay } from 'lucide-react';
 import { trackDiagramTutorialOpened } from '../../analytics';
-import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import { DIAGRAM_TUTORIAL_URL } from '../../diagram/example/diagramTutorial';
 import { useOpenDiagramExample } from '../../diagram/example/useOpenDiagramExample';
 import { Button, ButtonLink } from '../ui/Button';
-import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import { externalAnchorProps } from '../ui/ExternalAnchor';
-import { DiagramImportMenu } from './DiagramImportMenu';
 import styles from './DiagramEmptyState.module.css';
 
 /**
- * A diagram with no steps yet. Useful with no crease pattern at all: a step can
- * be written before it has a picture, or start from a drawing, so the ways in
- * are to add one, to draw its pattern, or to import — files (or drop them
- * here), cards from References or steps from Fold, under one Import menu — and,
- * with a crease pattern open, to link a step to one of its patterns; with none
- * open, Go to Edit stands in for that (D12). The diagram itself comes into
- * being with that first step, never on open.
+ * A diagram with no steps yet: what one is, and its first step to begin, which
+ * is the extra step's card (`children`), with every way in on it. The diagram
+ * itself comes into being as that step is given something, never on open.
  *
- * Under them, for someone new to diagrams, a finished one to open — the
- * example crane, opened as any file is — and the video walkthrough.
+ * Under it, for someone new to diagrams, a finished one to open — the example
+ * crane, opened as any file is — and the video walkthrough.
  */
 export function DiagramEmptyState({
-  readOnly,
   dropTarget,
-  onAddStep,
-  onDraw,
-  onImport,
-  patternOpen,
-  foldSteps,
-  onLink,
-  onGoToEdit,
+  children,
 }: {
-  readOnly: boolean;
-  /** Pictures are being dragged over it. */
+  /** Pictures are being dragged over it, off the first step's card. */
   dropTarget: boolean;
-  onAddStep: () => void;
-  /** Draw the first step's pattern, in the crease pattern editor. */
-  onDraw: () => void;
-  /**
-   * A row of the Import menu: the step import dialog, or the References or
-   * Fold browser, whose cards or steps become the first steps.
-   */
-  onImport: (way: DiagramImportWayId) => void;
-  /** A crease pattern is open to link a step to. */
-  patternOpen: boolean;
-  /** The project's Fold sequence has a step to take. */
-  foldSteps: boolean;
-  /** Add a step and choose its pattern. */
-  onLink: () => void;
-  /** Go to Edit, to open or draw the crease pattern a step links to. */
-  onGoToEdit: () => void;
+  /** The Steps grid, holding the first step alone; none on a diagram that cannot change. */
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
   const example = useOpenDiagramExample();
@@ -64,38 +36,10 @@ export function DiagramEmptyState({
       <p className={styles.message}>
         {t(
           'panels:diagram.empty.message',
-          'A diagram is your folding sequence, one step at a time. Add a step, then give it a picture and an instruction — or import crease patterns, pictures or a Defox project.'
+          'A diagram is your folding sequence, one step at a time. Give the first step a picture and an instruction, or import crease patterns, pictures or a Defox project.'
         )}
       </p>
-      <div className={styles.actions}>
-        <Button variant="primary" disabled={readOnly} onClick={onAddStep}>
-          <Plus size={15} aria-hidden="true" />
-          {t('panels:diagram.empty.addStep', 'Add step')}
-        </Button>
-        <Button variant="secondary" disabled={readOnly} onClick={onDraw}>
-          <DrawPatternIcon size={15} />
-          {t('panels:diagram.empty.draw', 'Draw a pattern…')}
-        </Button>
-        <DiagramImportMenu
-          from="empty_state"
-          disabled={readOnly}
-          patternOpen={patternOpen}
-          foldSteps={foldSteps}
-          onChoose={onImport}
-        />
-        {patternOpen && (
-          <Button variant="secondary" disabled={readOnly} onClick={onLink}>
-            <Link2 size={15} aria-hidden="true" />
-            {t('panels:diagram.empty.link', 'Link a pattern…')}
-          </Button>
-        )}
-        {!patternOpen && (
-          <Button variant="ghost" onClick={onGoToEdit}>
-            <PenTool size={15} aria-hidden="true" />
-            {t('panels:diagram.empty.goToEdit', 'Go to Edit')}
-          </Button>
-        )}
-      </div>
+      {children && <div className={styles.first}>{children}</div>}
       <div className={styles.learn}>
         <p className={styles.learnLabel}>{t('panels:diagram.empty.learn', 'New to diagrams?')}</p>
         <div className={styles.actions}>

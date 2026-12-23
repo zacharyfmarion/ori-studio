@@ -353,12 +353,13 @@ export function useStepsGridDrag(
       // Cmd and Shift choose cards, and Ctrl on a Mac opens the menu: not drags.
       if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as Element;
-      // The card is its slot's option; the gap before it and the Add step tile are not cards.
+      // The card is its slot's option; the gap before it is no card.
       const card = target.closest('[role="option"]');
       if (!card || !event.currentTarget.contains(card)) return;
       const control = target.closest(CARD_CONTROLS);
       if (control && card.contains(control)) return;
       const id = card.closest('[data-entry]')?.getAttribute('data-entry');
+      // The extra step's slot names no entry: there is nothing to move.
       if (!id) return;
       // A finger or a pen holds to drag, and only a selected card: a stroke from any other is a scroll.
       if (armsByHolding(event.pointerType) && !(options.touch && grid.selected.has(id))) return;

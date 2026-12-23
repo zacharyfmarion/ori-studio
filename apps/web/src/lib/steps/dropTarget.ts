@@ -9,8 +9,8 @@
  * measurements), its column from the width of a column and the gap between
  * them; the half of the card it is over picks the gap before or after that
  * card — the left or right half, or the top or bottom half where the grid is
- * one column. Past a row's last card, below the last row, or over the Add step
- * tile is the end. A gap where the cards would land exactly where they are
+ * one column. Past a row's last card, below the last row, or over the extra
+ * step's card is the end. A gap where the cards would land exactly where they are
  * (inside the dragged block, or right beside it) is no target at all.
  *
  * Pure: no DOM, no store.
@@ -75,7 +75,7 @@ export function dropTargetAt(
   let index = row.index * columns + column;
   let side: DropSide;
   if (point.y >= row.end || index > last) {
-    // Below the last row, or past a row's last card — the Add step tile, the empty columns: the end.
+    // Below the last row, or past a row's last card — the extra step's card, the empty columns: the end.
     index = last;
     side = 'after';
   } else if (columns === 1) {

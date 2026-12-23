@@ -142,6 +142,21 @@ describe('Draw pattern…', () => {
     });
   });
 
+  it('is for a new step at the end when it is asked for the extra step, going on from the last', async () => {
+    const steps = [step('one'), ownedStep('two', 'drawn')];
+    const { id } = state().diagramExtraStep;
+    const request = await asked(steps, 'one', id);
+    expect(request).toMatchObject({
+      subject: 'Step 3',
+      commitLabel: 'Add step',
+      start: { kind: 'previous', byline: 'from step 2' },
+    });
+    await request.commit(DRAFT, signal, false);
+    expect(vi.mocked(commitPattern).mock.lastCall![2].place).toEqual({ kind: 'end' });
+    // Asked for with no diagram, it is the first step's.
+    expect((await asked([], null, state().diagramExtraStep.id)).subject).toBe('Step 1');
+  });
+
   it('lands where it was asked for, whatever is selected by then', async () => {
     const request = await asked([step('one'), step('two')], 'one');
     useWorkspaceStore.setState({ diagramSelectedStepId: 'two', diagramSelectedStepIds: ['two'] });

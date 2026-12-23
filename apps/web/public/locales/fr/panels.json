@@ -779,6 +779,7 @@
       "duplicateAs": "Dupliquer en",
       "editPattern": "Modifier le patron…",
       "exportPicture": "Exporter l’image…",
+      "extraStepHint": "Cette étape vide est là pour être remplie. D’ici là, elle n’est ni enregistrée ni imprimée.",
       "firstHint": "C’est déjà la première étape",
       "firstPageHint": "La première étape commence toujours une page",
       "fromReferences": "Depuis Références…",
@@ -1213,12 +1214,9 @@
       "title": "Étape {{number}} sur {{total}}"
     },
     "empty": {
-      "addStep": "Ajouter une étape",
-      "draw": "Dessiner un patron…",
       "goToEdit": "Aller dans Édition",
       "learn": "Première fois avec les diagrammes ?",
-      "link": "Lier un patron…",
-      "message": "Un diagramme présente votre séquence de pliage, étape par étape. Ajoutez une étape, une image et une instruction, ou importez des patrons de plis, des images ou un projet Defox.",
+      "message": "Un diagramme présente votre séquence de pliage, étape par étape. Donnez une image et une instruction à la première étape, ou importez des patrons de plis, des images ou un projet Defox.",
       "openExample": "Ouvrir la grue d’exemple",
       "openingExample": "Ouverture de l’exemple…",
       "title": "Commencer un diagramme",
@@ -1338,7 +1336,6 @@
       "withTurn": "Avec le tour qui précède"
     },
     "grid": {
-      "addStep": "Ajouter une étape",
       "insertHere": "Ajouter une étape ici",
       "label": "Étapes"
     },
@@ -1987,7 +1984,6 @@
       "instructionPlaceholder": "Décrivez cette étape…",
       "lockedNotice": "Cette étape a été créée avec une version plus récente d’Ori Studio. Vous pouvez la déplacer ou la supprimer ici, et elle est enregistrée exactement telle quelle.",
       "noSelection": "Sélectionnez une étape pour la modifier.",
-      "noSteps": "Ajoutez une étape pour écrire ici son instruction.",
       "ofTotal": "sur {{total}}",
       "picture": "Image",
       "pose": "Pose",

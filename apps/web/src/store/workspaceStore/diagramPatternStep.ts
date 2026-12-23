@@ -5,7 +5,6 @@
 import {
   anchorTakesCard,
   insertionIndex,
-  insertSteps,
   isLockedStep,
   ownsPattern,
   setLinkedPicture,
@@ -18,8 +17,8 @@ import {
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
 import {
+  insertNewStep,
   landSeededFrame,
-  seedNewSteps,
   type LandedFirstFrame,
   type SeededStep,
 } from '../../diagram/zoom/zoomFrames';
@@ -41,10 +40,7 @@ export interface DiagramPatternTarget {
 
 /** Where a pattern drawn now lands: in `place`, or by Add step's rule (`diagramAddAnchor`). */
 export function diagramPatternTarget(
-  state: Pick<
-    WorkspaceState,
-    'diagram' | 'diagramLoadId' | 'diagramSelectedStepId' | 'diagramSelectedStepIds'
-  >,
+  state: Pick<WorkspaceState, 'diagram' | 'diagramLoadId'> & Parameters<typeof diagramAddAnchor>[0],
   place?: DiagramPatternPlace
 ): DiagramPatternTarget {
   const { stepId, fills } = diagramAddAnchor(state);
@@ -84,15 +80,8 @@ export function placePatternStep(
   if (place.kind === 'fill' && anchorTakesCard(document, place))
     return { document, stepId: place.stepId, added: false, seeded: [] };
   const at = insertionIndex(document, place.kind === 'end' ? null : place.stepId);
-  const inserted = insertSteps(document, [step], at);
   // Enlarged after an enlarged step, as Add step makes one.
-  const seeding = seedNewSteps(inserted, [step.id], inserted.assets);
-  return {
-    document: seeding.document,
-    stepId: step.id,
-    added: true,
-    seeded: seeding.seeded,
-  };
+  return { ...insertNewStep(document, step, at), stepId: step.id, added: true };
 }
 
 /** Whether a pattern taken from the step can go back into it. */

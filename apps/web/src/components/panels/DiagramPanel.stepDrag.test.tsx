@@ -115,7 +115,7 @@ function render() {
   );
 }
 
-/** Eight steps with a turn after the first: s1 t s2 s3 | s4 s5 s6 s7 | s8 and the Add step tile. */
+/** Eight empty steps with a turn after the first: s1 t s2 s3 | s4 s5 s6 s7 | s8. */
 function build(): string[] {
   render();
   const buttonNamed = (name: string) =>

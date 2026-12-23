@@ -476,17 +476,18 @@ export function nearestEarlierSpread(
 }
 
 /**
- * The way the nearest posed step before `stepId` shows its pattern (D19) — a
- * linked pattern or a Fold step — turns, uploads, References steps and a
- * newer build's steps passed over: what the pattern picker offers a step with
- * no link (review fix 3), so a step after a folded run links folded. Null when
- * no step before it is posed.
+ * The way the nearest posed step before `stepId` — null for the end — shows
+ * its pattern (D19) — a linked pattern or a Fold step — turns, uploads,
+ * References steps and a newer build's steps passed over: what the pattern
+ * picker offers a step with no link (review fix 3), so a step after a folded
+ * run links folded. Null when no step before it is posed.
  */
 export function nearestEarlierShowAs(
   document: DiagramDocument,
-  stepId: string
+  stepId: string | null
 ): DiagramShowAs | null {
-  for (let index = stepIndex(document, stepId) - 1; index >= 0; index -= 1) {
+  const from = stepId === null ? document.steps.length : stepIndex(document, stepId);
+  for (let index = from - 1; index >= 0; index -= 1) {
     const entry = document.steps[index]!;
     if (isTurn(entry) || isLockedStep(entry)) continue;
     const render = posedRenderOf(entry.source);

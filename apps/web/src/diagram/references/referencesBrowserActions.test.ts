@@ -75,6 +75,16 @@ describe('the ways into the References browser', () => {
     expect(state().diagramSelectedStepId).toBe('step-empty');
   });
 
+  it('adds at the end from the extra step, which stays selected beside it', () => {
+    // The last step has something, so the extra one shows after it.
+    state().setDiagramStepText('step-empty', 'Fold in half.');
+    const { id } = state().diagramExtraStep;
+    fillStepFromReferences(id);
+    expect(state().diagramReferencesBrowser?.anchor).toEqual({ kind: 'end' });
+    expect(state().diagramSelectedStepId).toBe(id);
+    expect(state().diagram!.steps).toHaveLength(2);
+  });
+
   it('replaces a References step’s card, opened on the plan and mode it came from with its card marked', () => {
     replaceStepFromReferences('step-r');
     expect(state().diagramReferencesBrowser).toMatchObject({

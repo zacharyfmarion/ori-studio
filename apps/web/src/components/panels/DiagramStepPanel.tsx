@@ -10,16 +10,15 @@ import {
   useDiagramStepActions,
   useDiagramTurn,
 } from '../../diagram/useDiagramActions';
-import {
-  isLockedStep,
-  stepAsset,
-  stepById,
-  stepNumber,
-  stepsOf,
-} from '../../diagram/document/diagramDocument';
+import { isLockedStep, stepAsset, stepsOf } from '../../diagram/document/diagramDocument';
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { isDiagramAnnotating } from '../../store/workspaceStore/diagramState';
+import {
+  isDiagramAnnotating,
+  isExtraStep,
+  listedStep,
+  listedSteps,
+} from '../../store/workspaceStore/diagramState';
 import { DiagramBatchStepPane } from '../diagram/DiagramBatchStepPane';
 import { DiagramPatternPicker } from '../diagram/DiagramPatternPicker';
 import { DiagramStepAnnotations } from '../diagram/DiagramStepAnnotations';
@@ -58,7 +57,8 @@ export function DiagramStepPanel() {
 
 /**
  * The Step pane for one entry: the selected step's position, verbs and
- * instruction, or the selected turn's pane.
+ * instruction, or the selected turn's pane. The extra step is a step here like
+ * any other with nothing in it yet: what it is given puts it in the diagram.
  *
  * The verbs come from the action catalog through `useDiagramStepActions`, and
  * the rows are the shared field rows. A linked step's Show as leads, the
@@ -80,15 +80,14 @@ export function DiagramStepPanel() {
 function DiagramEntryPane() {
   const { t } = useTranslation();
   const stepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
-  const step = useWorkspaceStore((state) =>
-    state.diagram && stepId !== null ? (stepById(state.diagram, stepId) ?? null) : null
-  );
+  const step = useWorkspaceStore((state) => (stepId !== null ? listedStep(state, stepId) : null));
+  const extra = useWorkspaceStore((state) => isExtraStep(state, stepId));
   // Its number and how many steps there are: turns between them have none (D22).
-  const number = useWorkspaceStore((state) =>
-    state.diagram && stepId !== null ? (stepNumber(state.diagram, stepId) ?? 0) : 0
+  const number = useWorkspaceStore(
+    (state) => listedSteps(state).findIndex((listed) => listed.id === stepId) + 1
   );
   const count = useWorkspaceStore((state) => (state.diagram ? stepsOf(state.diagram).length : 0));
-  const entryCount = useWorkspaceStore((state) => state.diagram?.steps.length ?? 0);
+  const hasNext = useWorkspaceStore((state) => number < listedSteps(state).length);
   const turn = useDiagramTurn(stepId);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
@@ -136,9 +135,7 @@ function DiagramEntryPane() {
       <section className="panel-shell">
         <div className={`panel-body ${styles.empty}`}>
           <p className={styles.emptyNote}>
-            {entryCount === 0
-              ? t('panels:diagram.stepPane.noSteps', 'Add a step to write its instruction here.')
-              : t('panels:diagram.stepPane.noSelection', 'Select a step to edit it.')}
+            {t('panels:diagram.stepPane.noSelection', 'Select a step to edit it.')}
           </p>
         </div>
       </section>
@@ -150,14 +147,14 @@ function DiagramEntryPane() {
     <section className="panel-shell">
       <DiagramStepHeader
         number={number}
-        count={count}
-        readOnly={readOnly}
+        count={extra ? number : count}
+        movable={!readOnly && !extra}
+        hasNext={hasNext}
         actions={actions}
         onMoveTo={(position) => moveDiagramStepToNumber(step.id, position)}
         onStep={(direction) => {
           // The step before or after, turns passed over.
-          const diagram = useWorkspaceStore.getState().diagram;
-          const next = diagram ? stepsOf(diagram)[number - 1 + direction] : undefined;
+          const next = listedSteps(useWorkspaceStore.getState())[number - 1 + direction];
           if (next) selectStep(next.id);
         }}
       />

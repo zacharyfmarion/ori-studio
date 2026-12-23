@@ -744,6 +744,7 @@
       "duplicateAs": "Duplicate As",
       "editPattern": "Edit Pattern…",
       "exportPicture": "Export Picture…",
+      "extraStepHint": "This empty step is here to fill in. It isn’t saved or printed until you do.",
       "firstHint": "Already the first step",
       "firstPageHint": "The first step always starts a page",
       "fromReferences": "From References…",
@@ -1165,12 +1166,9 @@
       "title": "Step {{number}} of {{total}}"
     },
     "empty": {
-      "addStep": "Add step",
-      "draw": "Draw a pattern…",
       "goToEdit": "Go to Edit",
       "learn": "New to diagrams?",
-      "link": "Link a pattern…",
-      "message": "A diagram is your folding sequence, one step at a time. Add a step, then give it a picture and an instruction — or import crease patterns, pictures or a Defox project.",
+      "message": "A diagram is your folding sequence, one step at a time. Give the first step a picture and an instruction, or import crease patterns, pictures or a Defox project.",
       "openExample": "Open the example crane",
       "openingExample": "Opening the example…",
       "title": "Start a diagram",
@@ -1281,7 +1279,6 @@
       "withTurn": "With the turn before it"
     },
     "grid": {
-      "addStep": "Add step",
       "insertHere": "Add a step here",
       "label": "Steps"
     },
@@ -1907,7 +1904,6 @@
       "instructionPlaceholder": "Describe this step…",
       "lockedNotice": "This step was made with a newer Ori Studio. It can be moved or deleted here, and is saved exactly as it came.",
       "noSelection": "Select a step to edit it.",
-      "noSteps": "Add a step to write its instruction here.",
       "ofTotal": "of {{total}}",
       "picture": "Picture",
       "pose": "Pose",

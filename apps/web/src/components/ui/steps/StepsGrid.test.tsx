@@ -58,6 +58,8 @@ afterEach(() => {
 
 function render(
   options: {
+    /** The sequence, when it is not the one above. */
+    entries?: readonly Entry[];
     selectedId?: string | null;
     /** Every selected card, where the surface selects several. */
     selectedIds?: readonly string[];
@@ -68,7 +70,7 @@ function render(
     onDelete?: (id: string) => void;
     dropTarget?: StepsGridDropTarget | null;
     insert?: { label: string; onInsertBefore: (id: string) => void };
-    append?: { label: string; onAppend: () => void };
+    extra?: Step;
   } = {}
 ) {
   if (!host) {
@@ -81,7 +83,7 @@ function render(
   act(() =>
     root?.render(
       <StepsGrid<Step, Turn>
-        entries={entries}
+        entries={options.entries ?? entries}
         isTurn={isTurn}
         label="Sequence"
         selectedId={options.selectedId ?? null}
@@ -90,7 +92,7 @@ function render(
         attributes={{ 'data-surface': 'test' }}
         dropTarget={options.dropTarget}
         insert={options.insert}
-        append={options.append}
+        extra={options.extra}
         renderCard={(slot, card) =>
           slot.kind === 'turn' ? (
             <TurnCard
@@ -216,33 +218,88 @@ describe('StepsGrid', () => {
   it('adds nothing for a pointer to a sequence that cannot change', () => {
     render();
     expect(host!.querySelector('[data-insert-before]')).toBeNull();
-    expect(host!.querySelector('[data-add-step-tile]')).toBeNull();
+    expect(host!.querySelector('[data-extra]')).toBeNull();
     expect(host!.querySelector('button[data-danger]')).toBeNull();
     // A slot for each entry, in the rows the grid mounts, and nothing after them.
     expect(listbox().querySelectorAll('[data-index] > *')).toHaveLength(entries.length);
   });
 
-  it('offers the gap before every card and a tile after the last, with the surface’s words', () => {
+  it('offers the gap before every card, with the surface’s words', () => {
     const onInsertBefore = vi.fn();
-    const onAppend = vi.fn();
-    const onSelect = render({
-      insert: { label: 'Add a fold here', onInsertBefore },
-      append: { label: 'Add fold', onAppend },
-    });
+    const onSelect = render({ insert: { label: 'Add a fold here', onInsertBefore } });
     const gaps = [...host!.querySelectorAll<HTMLElement>('[data-insert-before]')];
     expect(gaps.map((gap) => [gap.dataset.insertBefore, gap.title])).toEqual(
       entries.map((entry) => [entry.id, 'Add a fold here'])
     );
-    const tile = host!.querySelector<HTMLElement>('[data-add-step-tile]')!;
-    expect(tile.textContent).toBe('Add fold');
-    expect(tile.getAttribute('aria-hidden')).toBe('true');
     act(() => gaps[1]!.click());
-    act(() => tile.click());
     expect(onInsertBefore).toHaveBeenCalledWith('turn-1');
-    expect(onAppend).toHaveBeenCalledOnce();
     expect(onSelect).not.toHaveBeenCalled();
     // Still only the entries are options.
     expect(options()).toHaveLength(entries.length);
+  });
+
+  it('ends in the extra step’s card: the next number, selected and counted as the rest are', () => {
+    const extra = { id: 'fold-3', text: '' };
+    const onSelect = render({ extra, selectedId: 'fold-3' });
+    // Two steps and two turns before it.
+    expect(options().map((option) => option.getAttribute('aria-label'))).toEqual([
+      'Fold 1',
+      'Turn over, side to side, between steps 1 and 2',
+      'Fold 2',
+      'Turn from a newer Ori Studio, after step 2',
+      'Fold 3',
+    ]);
+    expect(options().map((option) => option.getAttribute('aria-posinset'))).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+    ]);
+    expect(options().every((option) => option.getAttribute('aria-setsize') === '5')).toBe(true);
+    expect(options().map((option) => option.hasAttribute('data-extra'))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    const last = options()[4]!;
+    expect([last.getAttribute('aria-selected'), last.tabIndex]).toEqual(['true', 0]);
+    act(() => last.click());
+    expect(onSelect).toHaveBeenLastCalledWith('fold-3');
+  });
+
+  it('adds no gap before the extra step: what goes there is added at the end', () => {
+    render({
+      extra: { id: 'fold-3', text: '' },
+      insert: { label: 'Add a fold here', onInsertBefore: vi.fn() },
+    });
+    const gaps = [...host!.querySelectorAll<HTMLElement>('[data-insert-before]')];
+    expect(gaps.map((gap) => gap.dataset.insertBefore)).toEqual(entries.map((entry) => entry.id));
+  });
+
+  it('shows the extra step alone where there is nothing else, the one tab stop', () => {
+    render({ entries: [], extra: { id: 'fold-1', text: '' } });
+    expect(options().map((option) => [option.getAttribute('aria-label'), option.tabIndex])).toEqual(
+      [['Fold 1', 0]]
+    );
+  });
+
+  it('keeps the card of an extra step that becomes an entry, with what is focused in it', () => {
+    const extra = { id: 'fold-3', text: '' };
+    render({ extra, selectedId: 'fold-3' });
+    const card = options()[4]!;
+    act(() => card.focus());
+    render({
+      entries: [...entries, { ...extra, text: 'Fold in half.' }],
+      extra: { id: 'fold-4', text: '' },
+      selectedId: 'fold-3',
+    });
+    expect(options()[4]).toBe(card);
+    expect(document.activeElement).toBe(card);
+    expect(card.hasAttribute('data-extra')).toBe(false);
+    expect(options()[5]!.getAttribute('aria-label')).toBe('Fold 4');
   });
 
   it('marks where something dragged over it would land: a card, or the grid', () => {

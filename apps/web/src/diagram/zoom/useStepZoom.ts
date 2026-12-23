@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { isExtraStep, withExtraStep } from '../../store/workspaceStore/diagramState';
 import type { DiagramStep } from '../document/diagramDocument';
 import { usePrintedZoom } from '../pages/printedFrames';
 import { runEnlargedUpdate } from './updateEnlargedToast';
@@ -52,9 +53,13 @@ export function useStepZoom(step: DiagramStep | null): {
   areas: HeldAreasView | null;
 } {
   const { t, i18n } = useTranslation();
-  const diagram = useWorkspaceStore((state) => state.diagram);
-  const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const stepId = step?.id ?? null;
+  const diagram = useWorkspaceStore((state) =>
+    state.diagram && isExtraStep(state, stepId)
+      ? withExtraStep(state.diagram, state.diagramExtraStep)
+      : state.diagram
+  );
+  const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const capturing = useWorkspaceStore(
     (state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId)
   );

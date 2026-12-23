@@ -27,6 +27,12 @@ vi.mock('./DiagramPicturePreview', () => ({
   DiagramPicturePreview: ({ src }: { src: string }) => <img src={src} alt="" />,
 }));
 
+const analytics = vi.hoisted(() => ({ trackDiagramImportWayChosen: vi.fn() }));
+vi.mock('../../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics')>()),
+  ...analytics,
+}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
@@ -58,6 +64,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The step after them, not in the diagram yet. */
+const EXTRA = createStep(() => 'step-extra');
 const steps: DiagramStep[] = [
   createStep(() => 'step-a'),
   { ...createStep(() => 'step-b'), text: 'Fold the corner\nto the centre.' },
@@ -80,7 +88,8 @@ function render(
     onLink?: (stepId: string) => void;
     onImport?: (stepId: string, way: DiagramImportWayId) => void;
     pageFits?: ReadonlyMap<string, StepPageFit>;
-    onAppend?: () => void;
+    /** The extra step after them; none by default. */
+    extra?: DiagramStep;
     onInsertBefore?: (stepId: string) => void;
     onOpenIn?: (stepId: string, mode: 'pose' | 'annotate') => void;
     onGoToEdit?: () => void;
@@ -102,6 +111,7 @@ function render(
     root?.render(
       <DiagramStepsGrid
         entries={options.steps ?? steps}
+        extra={options.extra ?? null}
         assets={options.assets ?? {}}
         style={DEFAULT_DIAGRAM_STYLE}
         selectedStepId={selectedStepId}
@@ -129,7 +139,6 @@ function render(
         foldSteps={options.foldSteps ?? false}
         onLink={options.onLink ?? vi.fn()}
         onImport={options.onImport ?? vi.fn()}
-        onAppend={options.onAppend}
         onInsertBefore={options.onInsertBefore}
         onOpenIn={options.onOpenIn ?? vi.fn()}
         onGoToEdit={options.onGoToEdit ?? vi.fn()}
@@ -248,34 +257,90 @@ describe('DiagramStepsGrid', () => {
     }
   });
 
-  it('ends with an Add step tile for a pointer, kept out of the listbox’s options and the tab order', () => {
-    const onAppend = vi.fn();
-    const onSelect = render('step-a', vi.fn(), { onAppend });
-    const tile = host!.querySelector('[data-add-step-tile]') as HTMLElement;
-    expect(tile.textContent).toBe('Add step');
-    // Last, in the place after the last card: where the turns after it would stand too.
-    expect(listbox().lastElementChild?.contains(tile)).toBe(true);
-    expect(tile.getAttribute('aria-hidden')).toBe('true');
-    expect(tile.tabIndex).toBe(-1);
-    expect(options()).toHaveLength(steps.length);
-    act(() => tile.click());
-    expect(onAppend).toHaveBeenCalledOnce();
-    // A press on the tile is not a press on empty space.
-    expect(onSelect).not.toHaveBeenCalled();
+  it('ends in the extra step, an empty card numbered next, with nothing to delete or open', () => {
+    const onOpen = vi.fn();
+    const onDelete = vi.fn();
+    const onSelect = render('step-a', vi.fn(), { extra: EXTRA, onOpen, onDelete });
+    const cards = options();
+    expect(cards.map((card) => card.hasAttribute('data-extra'))).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    const last = cards.at(-1)!;
+    expect(last.textContent).toBe(
+      'Step 4EmptyNo picture yetUpload…Draw…Go to EditImportor a turnTurn overRotateNo instruction'
+    );
+    expect(last.querySelector('button[data-danger]')).toBeNull();
+    act(() => last.click());
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('step-extra');
+    act(() => {
+      last.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it('adds a step in the gap before each card, the first one’s too, for a pointer; the tile adds one after the last', () => {
+  it('gives the extra step every way in an empty card has, each for that step', () => {
+    const chosen: [string, string, string?][] = [];
+    render(null, vi.fn(), {
+      extra: EXTRA,
+      patternOpen: true,
+      foldSteps: true,
+      onUpload: (id) => void chosen.push(['upload', id]),
+      onDraw: (id) => void chosen.push(['draw', id]),
+      onLink: (id) => void chosen.push(['link', id]),
+      onImport: (id, way) => void chosen.push(['import', id, way]),
+      onMakeTurn: (id, kind) => void chosen.push(['turn', id, kind]),
+    });
+    const button = (name: string) =>
+      [...options().at(-1)!.querySelectorAll('button')].find(
+        (candidate) => candidate.textContent === name
+      )!;
+    for (const name of ['Upload…', 'Draw…', 'Link…', 'Turn over', 'Rotate'])
+      act(() => button(name).click());
+    act(() =>
+      button('Import').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+    );
+    act(() => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+    expect(chosen).toEqual([
+      ['upload', 'step-extra'],
+      ['draw', 'step-extra'],
+      ['link', 'step-extra'],
+      ['turn', 'step-extra', 'turn-over'],
+      ['turn', 'step-extra', 'rotate'],
+      ['import', 'step-extra', 'import-steps'],
+    ]);
+  });
+
+  it('counts an import from the extra step as the empty diagram’s where it is the only card, as a card’s elsewhere', () => {
+    const importFile = () => {
+      const trigger = [...options().at(-1)!.querySelectorAll('button')].find(
+        (candidate) => candidate.textContent === 'Import'
+      )!;
+      act(() => trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })));
+      act(() => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+    };
+    render(null, vi.fn(), { steps: [], extra: EXTRA });
+    importFile();
+    expect(analytics.trackDiagramImportWayChosen).toHaveBeenLastCalledWith('file', 'empty_state');
+    render(null, vi.fn(), { extra: EXTRA });
+    importFile();
+    expect(analytics.trackDiagramImportWayChosen).toHaveBeenLastCalledWith('file', 'card');
+  });
+
+  it('adds a step in the gap before each card, the first one’s too, for a pointer; the extra step is the place after the last', () => {
     const onInsertBefore = vi.fn();
-    const onSelect = render('step-a', vi.fn(), { onInsertBefore });
+    const onSelect = render('step-a', vi.fn(), { onInsertBefore, extra: EXTRA });
     const gaps = [...host!.querySelectorAll<HTMLElement>('[data-insert-before]')];
-    // Before a, b and c: the Add step tile is the place after c.
+    // Before a, b and c, and not before the extra step: that is the place after c.
     expect(gaps.map((gap) => gap.dataset.insertBefore)).toEqual(['step-a', 'step-b', 'step-c']);
     for (const gap of gaps) {
       expect(gap.getAttribute('aria-hidden')).toBe('true');
       expect(gap.tabIndex).toBe(-1);
       expect(gap.title).toBe('Add a step here');
     }
-    expect(options()).toHaveLength(steps.length);
+    expect(options()).toHaveLength(steps.length + 1);
     act(() => gaps[0]!.click());
     expect(onInsertBefore).toHaveBeenCalledWith('step-a');
     // A press on a gap is not a press on empty space.
@@ -292,7 +357,6 @@ describe('DiagramStepsGrid', () => {
     const onInsertBefore = vi.fn();
     const onSelect = render('turn-1', vi.fn(), {
       steps: [over, steps[0]!, steps[1]!, round],
-      onAppend: vi.fn(),
       onInsertBefore,
     });
     // In order, in one listbox: a turn's card is an option as a step's is, named by what it is and where.
@@ -358,9 +422,8 @@ describe('DiagramStepsGrid', () => {
 
   it('deletes one card for a double-click on its Delete, not the card that takes its place too', () => {
     const onDelete = vi.fn();
-    const onAppend = vi.fn();
     const over: DiagramEntry = { id: 'turn-1', kind: 'turn-over', axis: 'vertical' };
-    render(null, vi.fn(), { steps: [over, createStep(() => 'step-empty')], onDelete, onAppend });
+    render(null, vi.fn(), { steps: [over, createStep(() => 'step-empty')], onDelete });
     const click = (target: Element, detail: number) =>
       act(
         () =>
@@ -371,9 +434,7 @@ describe('DiagramStepsGrid', () => {
     click(host!.querySelector('[data-step-id="turn-1"] button[data-danger]')!, 1);
     // The second click of the double-click, wherever it lands.
     click(host!.querySelector('[data-step-id="step-empty"] button[data-danger]')!, 2);
-    click(host!.querySelector('[data-add-step-tile]')!, 2);
     expect(onDelete).toHaveBeenCalledExactlyOnceWith('turn-1');
-    expect(onAppend).not.toHaveBeenCalled();
   });
 
   it('marks a turn card where a dragged picture would land: a new step after it', () => {
@@ -435,11 +496,6 @@ describe('DiagramStepsGrid', () => {
     // A link not captured yet is posed to choose how it shows; there is nothing to annotate.
     expect(verbs('step-unposed').map((button) => button.title)).toEqual(['Adjust Pose']);
     expect(verbs('step-empty')).toEqual([]);
-  });
-
-  it('has no Add step tile on a diagram that cannot change', () => {
-    render(null);
-    expect(host!.querySelector('[data-add-step-tile]')).toBeNull();
   });
 
   it('is one listbox of the steps, numbered in order', () => {
@@ -861,6 +917,12 @@ describe('DiagramStepsGrid', () => {
     ).toBe(true);
     render(null, vi.fn(), { steps: [{ ...areaStep, annotations: [] }, enlarged] });
     expect(chip()?.textContent).toBe('Enlarged');
+    // The extra step after them, which would start enlarged too.
+    render(null, vi.fn(), {
+      steps: [areaStep, { ...enlarged, text: 'Fold in half.' }],
+      extra: { ...EXTRA, zoom: enlarged.zoom },
+    });
+    expect(options()[2]!.querySelector('[data-enlarged-chip]')?.textContent).toBe('Enlarged · 1');
   });
 
   it('says an enlarged step’s area changed, after its picture’s own out of date, and not for one with no record (review fix 4)', () => {

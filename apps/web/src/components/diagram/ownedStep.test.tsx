@@ -154,6 +154,7 @@ function grid(
   return (
     <DiagramStepsGrid
       entries={[step]}
+      extra={null}
       assets={{ [PATTERN.id]: PATTERN }}
       style={DEFAULT_DIAGRAM_STYLE}
       selectedStepId={step.id}

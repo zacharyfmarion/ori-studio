@@ -8,8 +8,8 @@ const PITCH = TRACK + GAP;
 const ROW = 300;
 
 /**
- * A grid of `count` entries in `columns` columns, with the Add step tile after
- * the last card, as the Diagram lays it out: rows of 300, top to bottom.
+ * A grid of `count` entries in `columns` columns, with the extra step's card
+ * after the last, as the Diagram lays it out: rows of 300, top to bottom.
  */
 function grid(columns: number, count: number): StepsGridGeometry {
   const rows: StepsGridRow[] = Array.from({ length: Math.ceil((count + 1) / columns) }, (_, i) => ({
@@ -40,7 +40,7 @@ function over(row: number, column: number, half: 'left' | 'right') {
   };
 }
 
-// Four columns: s1 t1 s2 s3 | s4 s5 s6 s7 | s8 s9 and the Add step tile.
+// Four columns: s1 t1 s2 s3 | s4 s5 s6 s7 | s8 s9 and the extra step's card.
 const order = ['s1', 't1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9'];
 const four = grid(4, order.length);
 const set = (...ids: string[]) => new Set(ids);
@@ -98,7 +98,7 @@ describe('dropTargetAt, several columns', () => {
 });
 
 describe('dropTargetAt, the end of the list', () => {
-  it('lands at the end past the last card: over the Add step tile, the empty columns, or below', () => {
+  it('lands at the end past the last card: over the extra step’s card, the empty columns, or below', () => {
     const end = { beforeId: null, gap: { id: 's9', side: 'after' } };
     expect(dropTargetAt(over(2, 1, 'right'), four, order, set('s1'))).toEqual(end);
     expect(dropTargetAt(over(2, 2, 'left'), four, order, set('s1'))).toEqual(end);
@@ -106,7 +106,7 @@ describe('dropTargetAt, the end of the list', () => {
     expect(dropTargetAt({ x: 20, y: 3 * ROW + 50 }, four, order, set('s1'))).toEqual(end);
   });
 
-  it('lands at the end below a full last row, the tile alone in the row after it', () => {
+  it('lands at the end below a full last row, the extra step’s card alone in the row after it', () => {
     const eight = order.slice(0, 8);
     const full = grid(4, eight.length);
     expect(dropTargetAt(over(2, 0, 'left'), full, eight, set('s1'))).toEqual({

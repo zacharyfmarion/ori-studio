@@ -779,6 +779,7 @@
       "duplicateAs": "Duplicar como",
       "editPattern": "Editar padrão…",
       "exportPicture": "Exportar imagem…",
+      "extraStepHint": "Este passo vazio está aqui para ser preenchido. Até lá, ele não é salvo nem impresso.",
       "firstHint": "Já é o primeiro passo",
       "firstPageHint": "O primeiro passo sempre começa uma página",
       "fromReferences": "De Referências…",
@@ -1213,12 +1214,9 @@
       "title": "Passo {{number}} de {{total}}"
     },
     "empty": {
-      "addStep": "Adicionar passo",
-      "draw": "Desenhar um padrão…",
       "goToEdit": "Ir para Editar",
       "learn": "Primeira vez com diagramas?",
-      "link": "Vincular um padrão…",
-      "message": "Um diagrama mostra sua sequência de dobras, passo a passo. Adicione um passo com imagem e instrução ou importe padrões de vincos, imagens ou um projeto Defox.",
+      "message": "Um diagrama mostra sua sequência de dobras, passo a passo. Dê ao primeiro passo uma imagem e uma instrução ou importe padrões de vincos, imagens ou um projeto Defox.",
       "openExample": "Abrir o tsuru de exemplo",
       "openingExample": "Abrindo o exemplo…",
       "title": "Começar um diagrama",
@@ -1338,7 +1336,6 @@
       "withTurn": "Com o giro anterior"
     },
     "grid": {
-      "addStep": "Adicionar passo",
       "insertHere": "Adicionar um passo aqui",
       "label": "Passos"
     },
@@ -1987,7 +1984,6 @@
       "instructionPlaceholder": "Descreva este passo…",
       "lockedNotice": "Este passo foi criado com uma versão mais recente do Ori Studio. Aqui você pode movê-lo ou excluí-lo, e ele é salvo exatamente como veio.",
       "noSelection": "Selecione um passo para editá-lo.",
-      "noSteps": "Adicione um passo para escrever aqui a instrução dele.",
       "ofTotal": "de {{total}}",
       "picture": "Imagem",
       "pose": "Pose",

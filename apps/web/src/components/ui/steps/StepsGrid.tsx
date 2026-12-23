@@ -17,7 +17,9 @@ export interface StepsGridCardProps {
   dropTarget: boolean;
   /** It is among the cards being dragged: dimmed in place, while a line shows where they would land. */
   dragged: boolean;
-  /** Its place among the entries, 1-based, and how many there are: the grid mounts only the rows in view. */
+  /** It is the extra step's, which is not in the sequence yet. */
+  extra: boolean;
+  /** Its place among the cards, 1-based, and how many there are: the grid mounts only the rows in view. */
   position: number;
   total: number;
 }
@@ -62,19 +64,24 @@ export interface StepsGridDrag<Step, Turn> extends StepsGridDragOptions {
  * numbered none: the cards either side read 3 and 4 (`stepSlots`). What each
  * card is, the surface draws (`renderCard`, on `StepCard` or `TurnCard`).
  *
- * A surface whose sequence can change may add, for a pointer: an empty card's
- * outline after the last card that adds an entry at the end (`append`), and
- * the gap before every card — the first card's too — that adds one there, a
- * line and a "+" between the two cards on a hover (`insert`). A listbox holds only
- * its options, so both are hidden from assistive tech and never focused: the
+ * A surface whose sequence can change may end the grid in one more step, there
+ * to be filled (`extra`): a card like the rest, dashed, numbered as the next
+ * step, which is selected, walked to and counted as they are. It is not an
+ * entry until the surface makes it one, so it is never dragged, and no entry
+ * is added before it but at the end.
+ *
+ * Such a surface may also add, for a pointer, the gap before every entry's
+ * card — the first card's too — that adds an entry there, a line and a "+"
+ * between the two cards on a hover (`insert`). A listbox holds only its
+ * options, so it is hidden from assistive tech and never focused: the
  * surface's own Add and its card menu's Insert are the way there from the
- * keyboard. A press on either lands focus on the listbox, so the new entry's
- * card takes it.
+ * keyboard. A press on it lands focus on the listbox, so the new entry's card
+ * takes it.
  *
  * And it may let a pointer drag its cards to move them (`drag`): a press on a
  * selected card drags the selection, on any other that card alone. The cards
  * dragged dim in place, a line in a gap — before a card, or after a row's last
- * or the very last — shows where they would land, and the pointer carries a
+ * or the last entry's — shows where they would land, and the pointer carries a
  * picture of the card pressed (`useStepsGridDrag`). After the drop, focus is
  * on the selection's primary card, wherever it landed.
  */
@@ -88,12 +95,14 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
   renderCard,
   attributes,
   dropTarget = null,
+  extra = null,
   insert,
-  append,
   drag,
 }: {
   /** The sequence's order: its steps and the turns between them. */
   entries: readonly (Step | Turn)[];
+  /** One more step after them, there to be filled and not an entry yet; null or absent for none. */
+  extra?: Step | null;
   isTurn: (entry: Step | Turn) => entry is Turn;
   /** The listbox's accessible name. */
   label: string;
@@ -117,23 +126,23 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
   dropTarget?: StepsGridDropTarget | null;
   /** An entry added in the gap before a card, for a pointer; absent where the sequence cannot change. */
   insert?: { label: string; onInsertBefore: (id: string) => void };
-  /** An entry added at the end, from the tile after the last card; absent where the sequence cannot change. */
-  append?: { label: string; onAppend: () => void };
   /** Cards dragged to move them; absent where the sequence cannot change, or a pointer may not move it. */
   drag?: StepsGridDrag<Step, Turn>;
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const slotElements = useRef(new Map<string, HTMLDivElement>());
-  const appends = append !== undefined;
 
-  const rowIds = useMemo(
-    () => [...entries.map((entry) => `entry:${entry.id}`), ...(appends ? ['append'] : [])],
-    [entries, appends]
-  );
+  const slots = useMemo(() => {
+    const placed = stepSlots<Step, Turn>(entries, isTurn);
+    if (!extra) return placed;
+    const number = placed.filter((slot) => slot.kind === 'step').length + 1;
+    return [...placed, { kind: 'step' as const, entry: extra, number }];
+  }, [entries, extra, isTurn]);
+  const rowIds = useMemo(() => slots.map((slot) => `entry:${slot.entry.id}`), [slots]);
   /** The selected card, to focus once its row mounts. */
   const pendingFocus = useRef<string | null>(null);
-  const selectedIndex = entries.findIndex((entry) => entry.id === selectedId);
+  const selectedIndex = slots.findIndex((slot) => slot.entry.id === selectedId);
   // The tab stop's card stays mounted wherever the grid is scrolled.
   const { columns, margin, measured, virtualizer } = useVirtualStepRows(
     listRef,
@@ -171,8 +180,7 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
     else if (active !== card) card.focus({ preventScroll: true });
   }, [measured, selectedId, selectedIndex, columns, virtualizer]);
 
-  const tabStop = selectedId ?? entries[0]?.id ?? null;
-  const slots = useMemo(() => stepSlots<Step, Turn>(entries, isTurn), [entries, isTurn]);
+  const tabStop = selectedId ?? slots[0]?.entry.id ?? null;
   const selectedSet = useMemo(
     () => new Set(selectedIds ?? (selectedId === null ? [] : [selectedId])),
     [selectedIds, selectedId]
@@ -266,9 +274,10 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
                   key={slot.entry.id}
                   ref={(element) => keep(slot.entry.id, element)}
                   className={styles.slot}
-                  data-entry={slot.entry.id}
+                  // What a drag picks up and moves: an entry, which the extra step is not.
+                  data-entry={slot.entry === extra ? undefined : slot.entry.id}
                 >
-                  {insert && (
+                  {insert && slot.entry !== extra && (
                     <div
                       aria-hidden
                       className={styles.insert}
@@ -291,28 +300,12 @@ export function StepsGrid<Step extends { id: string }, Turn extends { id: string
                     tabStop: slot.entry.id === tabStop,
                     dropTarget: dropTarget?.kind === 'card' && dropTarget.id === slot.entry.id,
                     dragged: dragging?.ids.has(slot.entry.id) ?? false,
+                    extra: slot.entry === extra,
                     position: row.index * columns + column + 1,
-                    total: entries.length,
+                    total: slots.length,
                   })}
                 </div>
               ))}
-              {append && row.index === Math.floor(slots.length / columns) && (
-                // The place after the last card: the tile that adds an entry there.
-                <div className={styles.slot} data-trailing="">
-                  <div
-                    aria-hidden
-                    className={styles.addTile}
-                    data-add-step-tile=""
-                    // A double-click's second click, after a Delete moved this tile under the pointer, adds nothing.
-                    onClick={(event) => {
-                      if (event.detail <= 1) append.onAppend();
-                    }}
-                  >
-                    <Plus size={18} aria-hidden />
-                    {append.label}
-                  </div>
-                </div>
-              )}
             </div>
           ))}
         </div>

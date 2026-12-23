@@ -8,7 +8,7 @@ import {
 import i18n from '../../i18n';
 import { getFileService, type PickedFile } from '../../platform/fileService';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { diagramAddAnchor } from '../../store/workspaceStore/diagramState';
+import { diagramAddAnchor, isExtraStep } from '../../store/workspaceStore/diagramState';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import {
   randomDiagramId,
@@ -140,6 +140,11 @@ export async function pickStepPictures(
 ): Promise<StepPictureUploadResult | null> {
   const t = i18n.t;
   const state = useWorkspaceStore.getState();
+  if (options.replaceStepId !== undefined && isExtraStep(state, options.replaceStepId)) {
+    // The extra step has no picture to replace: what is picked is steps where it stands, any number.
+    const { replaceStepId: stepId, ...rest } = options;
+    return pickStepPictures({ ...rest, anchor: { stepId, fills: true } });
+  }
   const { diagram } = state;
   const anchor = options.anchor ?? diagramAddAnchor(state);
   const target =

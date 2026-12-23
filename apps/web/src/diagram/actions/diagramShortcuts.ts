@@ -18,6 +18,8 @@ import { NUDGE_STEP } from '../annotate/annotationActions';
 /** What the Diagram's keys act on: the steps in order, and which is selected. */
 export interface DiagramKeyState {
   stepIds: readonly string[];
+  /** The extra step after them, while the grid ends in it (`shownExtraStep`): the arrows go on to it. */
+  extraStepId?: string | null;
   /** The selected entry, or the primary of several. */
   selectedStepId: string | null;
   /** Every selected entry, the primary among them; absent, the primary alone. */
@@ -109,17 +111,19 @@ export interface DiagramKeyActions {
 /**
  * Run one of the `diagram` scope's verbs. Returns whether it claimed the chord.
  *
- * With any steps at all the arrows always claim, at the ends too: an arrow that
- * fell through at the last step would scroll the page under a grid that had
+ * With any cards at all the arrows always claim, at the ends too: an arrow that
+ * fell through at the last one would scroll the page under a grid that had
  * just been navigating it. With none they decline — there is nothing to
  * navigate, and the key belongs to whatever else wants it.
  *
- * They move from the selected step, or the focused one; with neither, ←
- * starts from the last step and → from the first, so either is a way in. In
- * the detail they move it: it is open on the selected step.
+ * They move from the selected step, or the focused one, on to the extra step
+ * after the last; with neither, ← starts from the last card and → from the
+ * first, so either is a way in. In the detail they move it: it is open on the
+ * selected step.
  *
  * Enter opens the selected (or focused) step in detail, and declines inside
- * one, where it belongs to whatever control has focus.
+ * one, where it belongs to whatever control has focus. The extra step has no
+ * picture to open: Enter on its card selects it.
  *
  * Shift with an arrow grows or shrinks the selection by one entry, in the
  * Steps view's grid alone: the detail and the Pages view show one step, and
@@ -138,26 +142,29 @@ export function runDiagramShortcut(
   const { stepIds, selectedStepId } = state;
   if (isAnnotateShortcut(id)) return runDiagramAnnotateShortcut(id, state, actions);
   if (isPathShortcut(id)) return runDiagramPathShortcut(id, state, actions);
-  if (stepIds.length === 0) return false;
+  const extraStepId = state.extraStepId ?? null;
+  const cardIds = extraStepId === null ? stepIds : [...stepIds, extraStepId];
+  if (cardIds.length === 0) return false;
   const anchor = selectedStepId ?? state.focusedStepId ?? null;
-  const index = anchor === null ? -1 : stepIds.indexOf(anchor);
-  const last = stepIds.length - 1;
+  const index = anchor === null ? -1 : cardIds.indexOf(anchor);
+  const last = cardIds.length - 1;
   switch (id) {
     case 'diagram.previousStep':
-      actions.select(stepIds[index < 0 ? last : Math.max(0, index - 1)]);
+      actions.select(cardIds[index < 0 ? last : Math.max(0, index - 1)]);
       return true;
     case 'diagram.nextStep':
-      actions.select(stepIds[index < 0 ? 0 : Math.min(last, index + 1)]);
+      actions.select(cardIds[index < 0 ? 0 : Math.min(last, index + 1)]);
       return true;
     case 'diagram.firstStep':
-      actions.select(stepIds[0]);
+      actions.select(cardIds[0]);
       return true;
     case 'diagram.lastStep':
-      actions.select(stepIds[last]);
+      actions.select(cardIds[last]);
       return true;
     case 'diagram.openStep':
       if (state.detailOpen || index < 0) return false;
-      actions.open(stepIds[index]);
+      if (cardIds[index] === extraStepId) actions.select(extraStepId);
+      else actions.open(cardIds[index]);
       return true;
     case 'diagram.moveStepEarlier':
     case 'diagram.moveStepLater': {
@@ -174,7 +181,7 @@ export function runDiagramShortcut(
         return true;
       }
       const to = direction === 'earlier' ? selected - 1 : selected + 1;
-      if (to >= 0 && to <= last) actions.move(stepIds[selected], to);
+      if (to >= 0 && to < stepIds.length) actions.move(stepIds[selected], to);
       return true;
     }
     case 'diagram.extendSelectionEarlier':

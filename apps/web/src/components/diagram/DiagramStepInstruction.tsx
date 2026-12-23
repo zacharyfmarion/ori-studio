@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { isLockedStep, type DiagramStep } from '../../diagram/document/diagramDocument';
+import { writeDiagramStepText } from '../../diagram/useDiagramActions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { TextAreaRow } from '../ui/fieldRows';
@@ -21,7 +22,6 @@ export function DiagramStepInstruction({ step }: { step: DiagramStep }) {
   const { t } = useTranslation();
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const loadId = useWorkspaceStore((state) => state.diagramLoadId);
-  const setStepText = useWorkspaceStore((state) => state.setDiagramStepText);
   return (
     <CollapsibleSection title={t('panels:diagram.stepPane.instruction', 'Instruction')}>
       <TextAreaRow
@@ -34,7 +34,7 @@ export function DiagramStepInstruction({ step }: { step: DiagramStep }) {
         rows={4}
         maxLength={INSTRUCTION_MAX_LENGTH}
         disabled={readOnly || isLockedStep(step)}
-        onCommit={(text, session) => setStepText(step.id, text, { loadId, session })}
+        onCommit={(text, session) => writeDiagramStepText(step.id, text, { loadId, session })}
       />
     </CollapsibleSection>
   );

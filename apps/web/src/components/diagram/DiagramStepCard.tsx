@@ -73,7 +73,8 @@ import { capturedStyleChange } from '../../diagram/pictures/lighting';
  *
  * Every card a diagram can change has a Delete over its well's corner, beside
  * Adjust pose and Annotate (D24), and an empty one offers to be a turn instead
- * of a step: Turn over and Rotate, beside the ways to give it a picture.
+ * of a step: Turn over and Rotate, beside the ways to give it a picture. The
+ * extra step's (`extra`) is an empty one's, with nothing to delete or open.
  *
  * Memoized: the virtualized grid hands every card stable props, so an edit to
  * one step repaints only its own card, not every dense picture beside it.
@@ -90,6 +91,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   total,
   dropTarget,
   dragged,
+  extra = false,
   readOnly,
   onPress,
   onOpen,
@@ -129,6 +131,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   dropTarget: boolean;
   /** It is among the cards being dragged to move them. */
   dragged?: boolean;
+  /** It is the extra step (`diagramExtraStep`), which is not in the diagram yet. */
+  extra?: boolean;
   readOnly: boolean;
   /** A press on the card, with its modifiers. */
   onPress: (stepId: string, press: StepPress) => void;
@@ -229,6 +233,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       total={total}
       dropTarget={dropTarget}
       dragged={dragged}
+      extra={extra}
       labelledBy={`${labelId}-number ${labelId}-kind${chip ? ` ${labelId}-chip` : ''}${enlargedFrom !== undefined ? ` ${labelId}-enlarged` : ''} ${labelId}-text`}
       title={t('panels:diagram.card.number', 'Step {{number}}', { number })}
       titleId={`${labelId}-number`}
@@ -262,7 +267,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       }
       paper={picture !== null}
       verbs={
-        !readOnly && (
+        !readOnly &&
+        !extra && (
           <>
             {!locked && ownsPattern(step.source) && link !== 'missing' && (
               <StepCardVerb
@@ -321,7 +327,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       instructionId={`${labelId}-text`}
       instructionEmpty={text === ''}
       onPress={onPress}
-      onOpen={onOpen}
+      onOpen={extra ? undefined : onOpen}
     >
       <DiagramStepWell step={step} assets={assets} style={style}>
         {!readOnly && (
@@ -382,7 +388,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
               </Button>
             )}
             <DiagramImportMenu
-              from="card"
+              // On its own, the extra step is the empty diagram's way in.
+              from={extra && total === 1 ? 'empty_state' : 'card'}
               pointerOnly
               size="sm"
               patternOpen={patternOpen}

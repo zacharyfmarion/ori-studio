@@ -14,6 +14,7 @@ import {
   type DiagramPoseAction as TrackedPoseAction,
 } from '../analytics';
 import { useWorkspaceStore } from '../store/workspaceStore';
+import { isExtraStep, listedStep } from '../store/workspaceStore/diagramState';
 import { DEFAULT_ROTATION } from './annotate/annotationModel';
 import { buildDiagramTurnActions } from './actions/diagramTurnActions';
 import {
@@ -29,6 +30,7 @@ import {
   type DiagramPoseAction,
   type DiagramPoseActionId,
 } from './actions/diagramPoseActions';
+import { newDiagram } from './document/newDiagram';
 import {
   indexForStepNumber,
   isLockedStep,
@@ -104,15 +106,19 @@ export function addDiagramStep(): string | null {
 }
 
 /**
- * Add an empty step at the end and select it: the Steps grid's trailing tile,
- * which sits after the last card. Null when the diagram is read-only.
+ * Set a step's instruction, as one sitting at the field (`setDiagramStepText`).
+ * The extra step's first words add it, which counts as Add step does.
  */
-export function appendDiagramStep(): string | null {
+export function writeDiagramStepText(
+  stepId: string,
+  text: string,
+  options: { loadId: number; session: number }
+): boolean {
   const store = useWorkspaceStore.getState();
-  const last = store.diagram?.steps.at(-1);
-  const stepId = last ? store.insertDiagramStep(last.id, 'after') : store.addDiagramStep();
-  if (stepId) trackDiagramStepAdded('empty', 'grid');
-  return stepId;
+  const adds = isExtraStep(store, stepId);
+  const written = store.setDiagramStepText(stepId, text, options);
+  if (written && adds) trackDiagramStepAdded('empty', 'grid');
+  return written;
 }
 
 /**
@@ -198,9 +204,10 @@ const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
 };
 
 /**
- * The step verbs for one step as it is in the store right now, bound to it — or
- * none when the step is not in the diagram. For a surface that builds its list
- * at the moment it needs it (a context menu opening).
+ * The step verbs for one step as it is in the store right now, bound to it: the
+ * extra step's too, and none for any other step not in the diagram. For a
+ * surface that builds its list at the moment it needs it (a context menu
+ * opening).
  *
  * Every callback reads the store when it runs rather than closing over this
  * call's diagram, so a verb on a list built a moment ago still acts on the step
@@ -208,8 +215,9 @@ const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
  */
 export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAction[] {
   const state = useWorkspaceStore.getState();
-  const { diagram, diagramReadOnly, diagramCaptures } = state;
-  if (!diagram) return [];
+  const { diagramReadOnly, diagramCaptures } = state;
+  // The extra step is there before any diagram is.
+  const diagram = state.diagram ?? newDiagram();
   const turn = turnById(diagram, stepId);
   if (turn)
     return bindTurnActions(
@@ -219,11 +227,12 @@ export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAct
       diagramReadOnly,
       t
     );
-  const step = stepById(diagram, stepId);
+  const step = listedStep(state, stepId);
   if (!step) return [];
   return bindStepActions(
     stepId,
     {
+      extra: isExtraStep(state, stepId),
       index: stepIndex(diagram, stepId),
       count: diagram.steps.length,
       number: stepNumber(diagram, stepId) ?? 0,
@@ -463,8 +472,9 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
     state.diagram && stepId !== null ? (stepNumber(state.diagram, stepId) ?? 0) : 0
   );
   const step = useWorkspaceStore((state) =>
-    state.diagram && stepId !== null ? (stepById(state.diagram, stepId) ?? undefined) : undefined
+    stepId !== null ? (listedStep(state, stepId) ?? undefined) : undefined
   );
+  const extra = useWorkspaceStore((state) => isExtraStep(state, stepId));
   const locked = step ? isLockedStep(step) : false;
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const hasPicture = useWorkspaceStore((state) =>
@@ -520,6 +530,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
         : bindStepActions(
             stepId,
             {
+              extra,
               index,
               count,
               number,
@@ -551,6 +562,7 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
     [
       step,
       stepId,
+      extra,
       index,
       count,
       number,

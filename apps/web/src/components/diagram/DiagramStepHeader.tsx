@@ -156,7 +156,8 @@ export function DiagramStepPosition({
 export function DiagramStepHeader({
   number,
   count,
-  readOnly,
+  movable,
+  hasNext,
   actions,
   onMoveTo,
   onStep,
@@ -164,7 +165,10 @@ export function DiagramStepHeader({
   /** 1-based. */
   number: number;
   count: number;
-  readOnly: boolean;
+  /** Another number moves it: not on a diagram that cannot change, nor the extra step, which is not in it. */
+  movable: boolean;
+  /** There is a step after it to go to: after the last, the extra step, while there is one. */
+  hasNext: boolean;
   actions: readonly DiagramStepAction[];
   /** Move the step to a 1-based position. */
   onMoveTo: (position: number) => void;
@@ -180,7 +184,7 @@ export function DiagramStepHeader({
           <DiagramStepPosition
             number={number}
             count={count}
-            disabled={readOnly || count < 2}
+            disabled={!movable || count < 2}
             label={t('panels:diagram.stepPane.positionLabel', 'Step position')}
             onMoveTo={onMoveTo}
           />
@@ -198,7 +202,7 @@ export function DiagramStepHeader({
       <IconButton
         size="sm"
         title={t('panels:diagram.detail.next', 'Next Step')}
-        disabled={number >= count}
+        disabled={!hasNext}
         onClick={() => onStep(1)}
       >
         <ChevronRight size={15} />

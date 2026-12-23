@@ -21,6 +21,7 @@ import {
   isDiagramTurningModel,
   selectedDiagramAnnotation,
   selectedDiagramPathNode,
+  shownExtraStep,
 } from '../store/workspaceStore/diagramState';
 import { flipKeyEdit, nudgePathNodeEdit } from './annotate/annotationActions';
 import { xrayStandingNow } from './xray/useXRayStanding';
@@ -50,6 +51,7 @@ function keyState(state: WorkspaceState): DiagramKeyState {
       : (state.diagramDetail !== null ? stepsOf(state.diagram) : state.diagram.steps).map(
           (entry) => entry.id
         ),
+    extraStepId: shownExtraStep(state)?.id ?? null,
     selectedStepId: state.diagramSelectedStepId,
     selectedStepIds: state.diagramSelectedStepIds,
     focusedStepId: focusedStepId(),

@@ -709,6 +709,7 @@
       "duplicateAs": "复制为",
       "editPattern": "编辑图样…",
       "exportPicture": "导出图片…",
+      "extraStepHint": "这个空步骤供填写内容。填写之前不会保存或打印。",
       "firstHint": "已经是第一步",
       "firstPageHint": "第一步总是新的一页的开始",
       "fromReferences": "来自参考…",
@@ -1117,12 +1118,9 @@
       "title": "第 {{number}} 步，共 {{total}} 步"
     },
     "empty": {
-      "addStep": "添加步骤",
-      "draw": "绘制图样…",
       "goToEdit": "前往编辑",
       "learn": "第一次制作图解？",
-      "link": "链接图样…",
-      "message": "折图逐步展示折叠过程。添加步骤并配上图片和说明，或导入折痕图、图片或 Defox 项目。",
+      "message": "图解逐步展示折叠过程。为第一步配上图片和说明，或导入折痕图、图片或 Defox 项目。",
       "openExample": "打开千纸鹤示例",
       "openingExample": "正在打开示例…",
       "title": "开始制作图解",
@@ -1224,7 +1222,6 @@
       "withTurn": "连同前面的转向"
     },
     "grid": {
-      "addStep": "添加步骤",
       "insertHere": "在此添加步骤",
       "label": "步骤"
     },
@@ -1827,7 +1824,6 @@
       "instructionPlaceholder": "描述这一步…",
       "lockedNotice": "此步骤由更新版本的 Ori Studio 创建。可以在这里移动或删除它，保存时会原样保留。",
       "noSelection": "选择一个步骤进行编辑。",
-      "noSteps": "添加步骤后，即可在这里填写说明。",
       "ofTotal": "/ {{total}}",
       "picture": "图片",
       "pose": "姿态",

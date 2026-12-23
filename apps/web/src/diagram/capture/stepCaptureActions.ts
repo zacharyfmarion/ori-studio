@@ -2,6 +2,7 @@ import { toast } from 'sonner';
 import {
   trackDiagramPictureCaptured,
   trackDiagramSourceOpened,
+  trackDiagramStepAdded,
   trackDiagramStepShownAs,
   trackLayerConstraintsNeedAttention,
   type DiagramCaptureKind,
@@ -30,6 +31,7 @@ import type {
   DiagramCaptureOutcome,
   DiagramCapturePattern,
 } from '../../store/workspaceStore/diagramCapture';
+import { isExtraStep, type DiagramHistory } from '../../store/workspaceStore/diagramState';
 import {
   isEditLink,
   isLockedStep,
@@ -46,6 +48,7 @@ import {
   type DiagramShowAs,
   type DiagramStep,
   stepById,
+  stepIndex,
 } from '../document/diagramDocument';
 import { poseStepAgain } from '../openDiagramStep';
 import { knownCreasesOf } from './captureCreases';
@@ -91,7 +94,10 @@ export function pickerShowAs(
   step: DiagramStep | null
 ): DiagramShowAs {
   if (step?.source?.kind === 'cp') return showAsOf(step.source.render);
-  return (document && step && nearestEarlierShowAs(document, step.id)) ?? lastLinkedAs;
+  if (!document || !step) return lastLinkedAs;
+  // The extra step, which is not in the diagram, stands at its end.
+  const at = stepIndex(document, step.id) >= 0 ? step.id : null;
+  return nearestEarlierShowAs(document, at) ?? lastLinkedAs;
 }
 
 /**
@@ -102,13 +108,15 @@ export function pickerShowAs(
  * first picture does (`firstPicture`). A relink to the step's own sheet keeps
  * its layer order and restores it; to another, leaves it behind and says so,
  * Undo bringing it back. A step that owns its pattern is linked for the first
- * time, never relinked: it lets go of its own. Whether it was linked.
+ * time, never relinked: it lets go of its own. The extra step is added linked,
+ * as one undo step, or not at all. Whether it was linked.
  */
 export async function linkDiagramStep(
   stepId: string,
   sheet: RegionLike,
   way?: DiagramShowAs
 ): Promise<boolean> {
+  const added = isExtraStep(useWorkspaceStore.getState(), stepId) ? addedExtraStep() : null;
   const store = useWorkspaceStore.getState();
   const step = store.diagram ? stepById(store.diagram, stepId) : null;
   if (!step || !store.diagram) return false;
@@ -133,13 +141,18 @@ export async function linkDiagramStep(
     render,
     kind: 'diagram-capture',
     label: linked ? 'Relink pattern' : 'Link pattern',
+    ...(added ? { joinEntry: added } : {}),
     hold,
     ...(sameSheet ? layerOrderOf(linked) : {}),
     ...(carry?.status === 'source' ? { carry: carry.source } : {}),
     linksEdit: true,
   });
   report(outcome, render, linked ? 'relink' : 'link');
-  if (outcome.status !== 'captured') return false;
+  if (outcome.status !== 'captured') {
+    if (added) takeBack(added);
+    return false;
+  }
+  if (added) trackDiagramStepAdded('empty', 'grid');
   if (carry) trackPoseCarry('link', carry, outcome.carried);
   if (was && record !== undefined && !sameSheet && outcome.changed) sayLayerOrderLeftBehind(was);
   lastLinkedAs = showAs;
@@ -148,6 +161,20 @@ export async function linkDiagramStep(
   }
   useWorkspaceStore.getState().closeDiagramPatternPicker();
   return true;
+}
+
+type DiagramHistoryEntry = DiagramHistory['past'][number];
+
+/** The undo entry that put the extra step in the diagram, for a capture to join; null when it could not be. */
+function addedExtraStep(): DiagramHistoryEntry | null {
+  if (useWorkspaceStore.getState().placeDiagramExtraStep() === null) return null;
+  return useWorkspaceStore.getState().diagramHistory.past.at(-1) ?? null;
+}
+
+/** Undo the step `entry` added for a capture that did not land, while nothing has been done since. */
+function takeBack(entry: DiagramHistoryEntry): void {
+  const now = useWorkspaceStore.getState();
+  if (now.diagramHistory.past.at(-1) === entry) now.undoDiagram();
 }
 
 /** Whether `sheet` is the one a linked step's link names now: a relink to its own sheet. */
@@ -317,9 +344,7 @@ export async function duplicateLinkedStepAs(
   if (outcome.status === 'needs-attention') sayCopyNotFolded(outcome.attention);
   else report(outcome, render, 'duplicate_as');
   if (outcome.status !== 'captured') {
-    const now = useWorkspaceStore.getState();
-    if (duplicated !== undefined && now.diagramHistory.past.at(-1) === duplicated)
-      now.undoDiagram();
+    if (duplicated !== undefined) takeBack(duplicated);
     return null;
   }
   trackDiagramStepShownAs(trackedShowAs(way), 'duplicate');

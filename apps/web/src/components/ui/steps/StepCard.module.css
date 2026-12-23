@@ -45,6 +45,11 @@
   box-shadow: 0 0 0 2px var(--accent-primary);
 }
 
+/* A step that is not in the sequence yet, there to be filled. Selected, it is ringed as any card is. */
+.card[data-extra]:not([data-selected]) {
+  border-style: dashed;
+}
+
 .card[data-selected] {
   border-color: var(--accent-primary);
   box-shadow: inset 0 0 0 1px var(--accent-primary);

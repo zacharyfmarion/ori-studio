@@ -33,7 +33,8 @@ const HEIGHT = 1000;
 const PICTURE = { width: 132, height: 160 };
 
 const step = (id: string): Step => ({ id, text: `Fold ${id}.` });
-// s1 t1 s2 s3 | s4 s5 s6 s7 | s8 s9 and the Add step tile.
+// s1 t1 s2 s3 | s4 s5 s6 s7 | s8 s9 and the extra step.
+const EXTRA = step('extra');
 const ENTRIES: Entry[] = [
   step('s1'),
   { id: 't1', kind: 'turn-over', axis: 'vertical' },
@@ -154,7 +155,7 @@ function render({
         selectedId={primary}
         selectedIds={selected}
         onClear={() => void (clears += 1)}
-        append={{ label: 'Add step', onAppend: () => {} }}
+        extra={EXTRA}
         drag={
           drag
             ? {
@@ -338,6 +339,17 @@ describe('StepsGrid drag: when a press becomes a drag', () => {
     expect(drops).toEqual([]);
   });
 
+  it('drags nothing from the extra step’s card, which is not in the sequence', () => {
+    render({ selected: ['extra'] });
+    startDrag('extra', over(2, 2));
+    pointer(window, 'pointermove', over(0, 0));
+    expect(listbox().hasAttribute('data-dragging')).toBe(false);
+    expect(line()).toBeNull();
+    pointer(window, 'pointerup', over(0, 0));
+    expect(drops).toEqual([]);
+    expect(picks).toEqual([]);
+  });
+
   it('offers nothing to drag where the surface gives no drag', () => {
     render({ drag: false });
     startDrag('s4', over(1, 0));
@@ -454,7 +466,7 @@ describe('StepsGrid drag: what is dragged, and where it lands', () => {
     startDrag('s1', over(0, 0));
     pointer(window, 'pointermove', over(1, 3, 'right'));
     expect(line()).toEqual({ id: 's7', side: 'after' });
-    // Past the last card, over the Add step tile.
+    // Past the last card, over the extra step's.
     pointer(window, 'pointermove', over(2, 2, 'left'));
     expect(line()).toEqual({ id: 's9', side: 'after' });
     pointer(window, 'pointerup', over(2, 2, 'left'));

@@ -143,6 +143,11 @@ export interface DiagramStepActionState {
   locked: boolean;
   /** The whole diagram came from a newer build and nothing may change it. */
   readOnly: boolean;
+  /**
+   * The extra step (`diagramExtraStep`), which is not in the diagram: offered
+   * what fills it, and no verb that acts on a step.
+   */
+  extra?: boolean;
   /** The step has a picture this build can draw. */
   hasPicture: boolean;
   /** The step has a picture or a link to a pattern, which Remove picture takes away. */
@@ -337,6 +342,11 @@ export function buildDiagramStepActions(
     'Made with a newer Ori Studio: it can be moved or deleted, not changed'
   );
   const capturingHint = t('panels:diagram.actions.capturingHint', 'Its picture is being captured');
+  const extra = state.extra === true;
+  const extraHint = t(
+    'panels:diagram.actions.extraStepHint',
+    'This empty step is here to fill in. It isn’t saved or printed until you do.'
+  );
   const command = (
     id: DiagramStepActionId,
     label: string,
@@ -492,11 +502,21 @@ export function buildDiagramStepActions(
     'duplicate',
     t('panels:diagram.actions.duplicate', 'Duplicate Step'),
     deps.duplicate,
-    state.locked,
-    t(
-      'panels:diagram.actions.lockedHint',
-      'Made with a newer Ori Studio: it can be moved or deleted, not copied'
-    )
+    state.locked || extra,
+    extra
+      ? extraHint
+      : t(
+          'panels:diagram.actions.lockedHint',
+          'Made with a newer Ori Studio: it can be moved or deleted, not copied'
+        )
+  );
+  const remove = command(
+    'delete',
+    t('panels:diagram.actions.delete', 'Delete Step'),
+    deps.remove,
+    extra,
+    extraHint,
+    true
   );
   const duplicateAs =
     state.showAs === null
@@ -833,6 +853,7 @@ export function buildDiagramStepActions(
   const first = state.hasSource
     ? present(editPattern, adjustPose, annotate)
     : [...present(upload, drawPattern, link, fromReferences, fromFold, importSteps), ...makeTurn];
+  if (extra) return [...first, duplicate, { kind: 'separator', id: 'after-first' }, remove];
   const picture: DiagramStepGroup['items'] = [
     ...(state.hasSource ? [upload, link] : present(adjustPose, annotate)),
     ...present(
@@ -867,14 +888,7 @@ export function buildDiagramStepActions(
     ),
     ...group('page', t('panels:diagram.actions.groups.page', 'On the Page'), page),
     { kind: 'separator', id: 'after-groups' },
-    command(
-      'delete',
-      t('panels:diagram.actions.delete', 'Delete Step'),
-      deps.remove,
-      false,
-      undefined,
-      true
-    ),
+    remove,
   ];
 }
 

@@ -190,17 +190,41 @@ describe('addStepPictures', () => {
     );
   });
 
-  it('titles the picker for what it does to the step', async () => {
+  /** The file picker answering with `files`; the titles it was opened under. */
+  function picker(files: PickedFile[] | null) {
     const titles: string[] = [];
     vi.spyOn(fileServiceModule, 'getFileService').mockReturnValue({
       openBinaryFiles: async (options: { title: string }) => {
         titles.push(options.title);
-        return null;
+        return files;
       },
     } as unknown as ReturnType<typeof fileServiceModule.getFileService>);
+    return titles;
+  }
+
+  it('titles the picker for what it does to the step', async () => {
+    const titles = picker(null);
     const empty = state().addDiagramStep()!;
     await pickStepPictures({ replaceStepId: empty });
     await pickStepPictures();
     expect(titles).toEqual(['Upload picture', 'Upload pictures']);
+  });
+
+  it('adds every picture picked for the extra step at the end, whatever is selected, and nothing for none', async () => {
+    const first = state().addDiagramStep()!;
+    state().setDiagramStepText(first, 'Fold in half.');
+    const past = state().diagramHistory.past.length;
+    const { id } = state().diagramExtraStep;
+    const titles = picker(null);
+    await pickStepPictures({ replaceStepId: id });
+    expect(titles).toEqual(['Upload pictures']);
+    expect(stepSides()).toEqual([null]);
+    expect(state().diagramHistory.past).toHaveLength(past);
+
+    picker([svgFile('step-2.svg', 2), svgFile('step-1.svg', 1)]);
+    await pickStepPictures({ replaceStepId: id, dependencies: dependencies() });
+    expect(stepSides()).toEqual([null, 1, 2]);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(analytics.trackDiagramStepAdded).toHaveBeenCalledTimes(2);
   });
 });
