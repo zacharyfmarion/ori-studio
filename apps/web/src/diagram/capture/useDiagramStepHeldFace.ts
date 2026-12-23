@@ -12,13 +12,14 @@ import { isOwnHeld } from './stepHold';
 import { openDiagramStepLayerOrder } from './stepLayerOrderActions';
 
 /**
- * A linked step's Held face row (`implementation-plans/hold-still-face.md`,
+ * A crease pattern step's Held face row (`implementation-plans/hold-still-face.md`,
  * P6), bound to the store: Auto or Picked from its saved source
  * (`diagramStepHeldFaceActions.ts`), held as the Layer order row is. Pick
  * opens the step's Layer order dialog with the Hold still pin pressed — on
  * the step open in Pose, through Pose's controller, as the row's Edit… does;
- * Reset holds the same face as Edit again (`resetStepHeldFace`). Null for a
- * step with no such row.
+ * Reset holds the same face as Edit again, or the middle of the paper for a
+ * step that owns its pattern (`resetStepHeldFace`). Null for a step with no
+ * such row.
  */
 export function useDiagramStepHeldFace(step: DiagramStep | null): DiagramStepHeldFaceRow | null {
   const { t } = useTranslation();
@@ -42,11 +43,9 @@ export function useDiagramStepHeldFace(step: DiagramStep | null): DiagramStepHel
         : openDiagramStepLayerOrder(stepId, 'edit', { armHold: true }));
     };
     const reset = () => void resetStepHeldFace(stepId);
-    const row = buildDiagramStepHeldFaceRow(
+    return buildDiagramStepHeldFaceRow(
       { render, picked, ownPattern, readOnly, busy, seeThrough },
       { t, pick, reset }
     );
-    // Picked in the Layer order dialog, which does not open on a step's own pattern.
-    return row && ownPattern ? { ...row, actions: [] } : row;
   }, [render, picked, ownPattern, readOnly, busy, seeThrough, stepId, t]);
 }

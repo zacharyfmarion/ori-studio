@@ -123,8 +123,8 @@ function open(
 const show = (node: ReactNode) =>
   act(() => root!.render(<TooltipProvider>{node}</TooltipProvider>));
 
-/** The workspace by name, which Edit Pattern… is not. */
-const EDIT = /\bEdit\b(?! Pattern…)/;
+/** The workspace by name, which Edit Pattern… and Edit layer order… are not. */
+const EDIT = /\bEdit\b(?! (Pattern|Layer Order|layer order|order)…)/;
 /** Everything a surface says: its words, and every label and tooltip on it. */
 const said = () => [
   host.textContent ?? '',
@@ -344,27 +344,22 @@ describe('a step that owns its pattern', () => {
     expect(host.textContent).toContain('Side');
   });
 
-  it('opens in Pose with a linked step’s verbs, but for its layer orders and copying a view', () => {
-    const later = ['Previous Layer Order', 'Next Layer Order', 'Edit order…'];
-    const rows = ['Layer order', 'Copy view from'];
-    const pick = () =>
-      [...host.querySelectorAll('button')].some((button) => button.textContent === 'Pick');
-    const linked = cpStep('step-linked', FLAT);
-    open(linked, true, { inPose: true });
-    show(<InPose step={linked} />);
-    const all = toolbar();
-    expect(all).toEqual(expect.arrayContaining(later));
-    for (const name of rows) expect(host.textContent, name).toContain(name);
-    expect(pick()).toBe(true);
-
-    act(() => open(FOLDED, false, { inPose: true }));
-    show(<InPose step={FOLDED} />);
-    expect(host.querySelector('img')).not.toBeNull();
-    expect(toolbar()).toEqual(all.filter((name) => !later.includes(name!)));
-    for (const name of rows) expect(host.textContent, name).not.toContain(name);
-    expect(pick()).toBe(false);
-    for (const name of ['Rotation', 'Side', 'Held face', 'Spread layers'])
-      expect(host.textContent, name).toContain(name);
+  it('opens in Pose with a linked step’s verbs and rows, with nothing open in Edit', () => {
+    const rows = ['Rotation', 'Side', 'Held face', 'Layer order', 'Spread layers', 'Copy view'];
+    const verbs = [cpStep('step-linked', FLAT), FOLDED].map((step) => {
+      act(() => open(step, step !== FOLDED, { inPose: true }));
+      show(<InPose step={step} />);
+      expect(host.querySelector('img')).not.toBeNull();
+      for (const name of rows) expect(host.textContent, name).toContain(name);
+      expect([...host.querySelectorAll('button')].map((button) => button.textContent)).toContain(
+        'Pick'
+      );
+      return toolbar();
+    });
+    expect(verbs[0]).toEqual(
+      expect.arrayContaining(['Previous Layer Order', 'Next Layer Order', 'Edit order…'])
+    );
+    expect(verbs[1]).toEqual(verbs[0]);
   });
 
   it.each([
@@ -380,7 +375,7 @@ describe('a step that owns its pattern', () => {
       }
     );
     expect(verbs[0]).toEqual(expect.arrayContaining(['Set Upright', verb]));
-    expect(verbs[1]).toEqual(verbs[0]!.filter((name) => name !== 'Edit order…'));
+    expect(verbs[1]).toEqual(verbs[0]);
   });
 
   it('holds the face at the middle of its paper, where a linked step holds Edit’s', () => {

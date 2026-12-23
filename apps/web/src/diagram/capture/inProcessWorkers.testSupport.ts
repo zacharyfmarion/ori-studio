@@ -1,7 +1,8 @@
 /**
  * The app's workers in Node, for `vi.stubGlobal('Worker', InProcessWorker)`: a
- * step's own crease pattern engine over the real kernel, and the simulator.
- * All but the thread is the app's, comlink and the sessions round it included.
+ * step's own crease pattern engine over the real kernel, the simulator, and the
+ * Layer order engine. All but the thread is the app's, comlink and the sessions
+ * round it included.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -14,9 +15,13 @@ import type {
 import { degreesToFoldMagnitude } from '../../lib/foldAngle';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
 import { createSimulatorSession } from '../../simulator/simulatorSession';
+import { createLayerOrderBridgeBackend } from '../../workers/layerOrderBridgeBackend';
+import { createLayerOrderWorkerApi } from '../../workers/layerOrderWorkerApi';
 import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm');
+const GENERATED = resolve(process.cwd(), 'src/generated');
+const WASM = resolve(GENERATED, 'oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm');
+const FOLD_WASM = resolve(GENERATED, 'oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
 
 /** Another kernel than any before it, whose handles count from 0. */
 async function startKernel(): Promise<OristudioCpWorkerApi> {
@@ -24,6 +29,13 @@ async function startKernel(): Promise<OristudioCpWorkerApi> {
   const wasm = await import('../../generated/oristudio-cp-wasm/oristudio_cp_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   return (await import('../../workers/oristudioCpWorkerApi')).oristudioCpWorkerApi;
+}
+
+/** The Fold engine a Layer order worker loads on its first call. */
+async function startLayerOrder() {
+  const fold = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+  fold.initSync({ module: readFileSync(FOLD_WASM) });
+  return createLayerOrderBridgeBackend(new fold.FoldEngine());
 }
 
 /** One end of a channel that delivers a task later, as a worker's does. */
@@ -65,6 +77,10 @@ export class InProcessWorker extends Port {
     inside.other = this;
     if (url.href.includes('simulatorWorker')) {
       expose(createSimulatorSession(), inside as unknown as Endpoint);
+      return;
+    }
+    if (url.href.includes('layerOrderWorker')) {
+      expose(createLayerOrderWorkerApi(startLayerOrder), inside as unknown as Endpoint);
       return;
     }
     InProcessWorker.engines.push(this);
@@ -150,3 +166,20 @@ export const AUX: Line = [30, -40, 160, 90, 'Cyan3'];
 /** Folded in half down its middle, and to a right angle down its middle. */
 export const HALVED = sheetOf([...RIM, [0, -200, 0, 200, 'Blue2']]);
 export const RAISED = sheetOf([...RIM, [0, -200, 0, 200, 'Blue2', 90], AUX]);
+
+const LETTER_LINES: readonly Line[] = [
+  [-200, -200, -70, -200, 'Black0'],
+  [-70, -200, 70, -200, 'Black0'],
+  [70, -200, 200, -200, 'Black0'],
+  [200, -200, 200, 200, 'Black0'],
+  [200, 200, 70, 200, 'Black0'],
+  [70, 200, -70, 200, 'Black0'],
+  [-70, 200, -200, 200, 'Black0'],
+  [-200, 200, -200, -200, 'Black0'],
+  [-70, -200, -70, 200, 'Blue2'],
+  [70, -200, 70, 200, 'Blue2'],
+];
+/** Both sides folded over the middle and over each other: either may lie on top. */
+export const LETTER = sheetOf(LETTER_LINES);
+/** The same with an aux line on the middle, which changes no fold. */
+export const SCORED_LETTER = sheetOf([...LETTER_LINES, [-30, -40, 40, 60, 'Cyan3']]);

@@ -19,7 +19,6 @@ import type { TurnBetween } from '../../lib/steps/turn';
 import { turnCardWords } from '../../lib/steps/turnWords';
 import { turnGlyphSvg } from '../../diagram/annotate/turnGlyph';
 import {
-  isEditLink,
   isLockedStep,
   isLockedTurn,
   ownsPattern,
@@ -187,7 +186,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   // Its layer order's constraints need a Review… (layer order D10, D14), which a Refresh would not
   // settle: from saved data. One waiting for its creases to fold flat (D13) has nothing to review.
   const attention =
-    !locked && isEditLink(linked) && link !== 'missing'
+    !locked && linked?.kind === 'cp' && link !== 'missing'
       ? layerOrderSummaryOf(linked)?.attention
       : null;
   const flagged = attention != null && attention.reason !== 'route-3d';

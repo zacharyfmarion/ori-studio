@@ -107,7 +107,7 @@ export interface DiagramLinkedPose {
    * and null before; null for any other render.
    */
   layerOrder: { count: string } | null;
-  /** The toolbar's Edit order… (H8): the Layer order dialog on the fold Pose holds; null for a step not folded, or that owns its pattern. */
+  /** The toolbar's Edit order… (H8): the Layer order dialog on the fold Pose holds; null for a step not folded. */
   layerOrderEdit: DiagramStepLayerOrderEntry | null;
   /**
    * Open the Layer order dialog on the fold Pose holds, and commit an Apply
@@ -234,7 +234,6 @@ export function useDiagramLinkedPose(
   const { t } = useTranslation();
   const source = step && !step.unknown && step.source?.kind === 'cp' ? step.source : null;
   const stepId = source ? step!.id : null;
-  const ownPattern = ownsPattern(source);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const turnModelOn = useWorkspaceStore((state) => state.diagramPoseTurnModel);
   const busy = useWorkspaceStore(
@@ -412,7 +411,6 @@ export function useDiagramLinkedPose(
             mirrorAxes,
             liveView: liveView !== null,
             turnModel: turnModelOn,
-            ownPattern,
             constrained,
             place,
             record,
@@ -429,7 +427,6 @@ export function useDiagramLinkedPose(
       mirrorAxes,
       liveView,
       turnModelOn,
-      ownPattern,
       constrained,
       place,
       record,
@@ -469,13 +466,13 @@ export function useDiagramLinkedPose(
   );
   const layerOrderEdit = useMemo(
     () =>
-      render && !ownPattern
+      render
         ? buildDiagramPoseLayerOrderEntry(
             { render, record, readOnly, busy, seeThrough },
             { t, open: () => void editLayerOrder() }
           )
         : null,
-    [render, ownPattern, record, readOnly, busy, seeThrough, t, editLayerOrder]
+    [render, record, readOnly, busy, seeThrough, t, editLayerOrder]
   );
 
   // A drag of a spread's slider, previewed: shown only while the step links to the creases it was drawn from.

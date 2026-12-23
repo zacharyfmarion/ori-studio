@@ -139,7 +139,7 @@ describe('a step that owns its pattern, beside a pattern of the same outline in 
     }
   });
 
-  it('is not put on Edit’s held face, nor opened in the Layer order dialog', async () => {
+  it('has no face held and no layer order opened by Edit’s engine where its own does not start', async () => {
     await given('owned');
     own({ render: FLAT, held: { at: [0.25, 0.75], own: true } });
     const before = state().diagram;
@@ -148,6 +148,7 @@ describe('a step that owns its pattern, beside a pattern of the same outline in 
     expect(dialog.openLayerOrderDialog).not.toHaveBeenCalled();
     expect(state().diagram).toBe(before);
     expect(bindings.runtime!.fold).not.toHaveBeenCalled();
+    expect(toasts.error).toHaveBeenCalledTimes(2);
   });
 
   it('leads nowhere in Edit', async () => {
@@ -205,7 +206,7 @@ describe('a step that owns its pattern, beside a pattern of the same outline in 
     expect(state().diagram!.assets).toEqual(before.assets);
   });
 
-  it('is asked nothing that takes a fold of Edit’s pattern to answer', async () => {
+  it('is offered no Refresh for what every picture of it has, and gives its light and its view by its own fold', async () => {
     await given('owned');
     // A flat scene with no faces kept, x-rayed: what a linked step is offered a Refresh for.
     const faceless = { ...cpStep(STEP, FLAT, scenePicture()) };
@@ -237,17 +238,10 @@ describe('a step that owns its pattern, beside a pattern of the same outline in 
       side: 'front',
       camera: DEFAULT_FOLDED_3D_CAMERA,
     });
-    // Its light is given by its own fold.
-    expect([stepLightHost(spatial), stepLightHost(owns(spatial))]).toEqual([
-      'linked-3d',
-      'linked-3d',
-    ]);
-    // Copy view from, either way round: folded beside its picture for a linked step alone.
-    for (const role of ['source', 'target'] as const) {
-      expect(stepViewNow(spatial, role)).toEqual({ status: 'on-press' });
-      expect(stepViewNow(owns(spatial), role)).toEqual({ status: 'unread' });
+    for (const of of [spatial, owns(spatial)]) {
+      expect(stepLightHost(of)).toBe('linked-3d');
+      for (const role of ['source', 'target'] as const)
+        expect(stepViewNow(of, role)).toEqual({ status: 'on-press' });
     }
-    expect(stepViewNow(faceless, 'target')).toEqual({ status: 'on-press' });
-    expect(stepViewNow(owns(faceless), 'target')).toEqual({ status: 'unread' });
   });
 });

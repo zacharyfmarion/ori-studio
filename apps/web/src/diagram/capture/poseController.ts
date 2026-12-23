@@ -1164,8 +1164,6 @@ export function createPoseController(
     surface: PoseLayerOrderSurface = 'pose',
     { armHold = false }: StepLayerOrderOptions = {}
   ): Promise<boolean> => {
-    // The dialog reads Edit's pattern: a step's own is not offered it.
-    if (ownsPattern(currentLinkedSource(stepId))) return false;
     endPreview();
     endTurn();
     const opening = await capturing(
