@@ -30,7 +30,12 @@ import {
   type Line,
 } from '../capture/inProcessWorkers.testSupport';
 import { loadCpDocument } from '../capture/loadedCpDocument';
-import { linkDiagramStep, pickerShowAs, refreshDiagramStep } from '../capture/stepCaptureActions';
+import {
+  linkDiagramStep,
+  pickerShowAs,
+  refreshDiagramStep,
+  showLinkedStepAs,
+} from '../capture/stepCaptureActions';
 import { refreshKind } from '../capture/linkStatus';
 import { linkStatusNow } from '../capture/useLinkStatus';
 import {
@@ -422,6 +427,38 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect([engines.length - started, InProcessWorker.running()]).toEqual([1, 0]);
     // Its own pose, never one carried from the step before.
     expect(analytics.trackDiagramPoseCarried).not.toHaveBeenCalled();
+  });
+
+  it('waits for a picture the step is being given, and shows its next pattern that way', async () => {
+    const { id } = await landed(HALVED);
+    await posed({ mode: 'crease-pattern', rotationDeg: 0 });
+    const place = { kind: 'step', stepId: id } as const;
+    let go = (): void => undefined;
+    instead.set('foldFigure', () => new Promise<never>((_, refuse) => (go = refuse)));
+    const shown = showLinkedStepAs(id, 'folded', 'card');
+    await vi.waitFor(() => expect(engines.at(-1)?.calls).toContain('foldFigure'));
+
+    // A Stop ends the wait, and only that.
+    const stop = new AbortController();
+    const given = commit(ACROSS, place, stop.signal);
+    stop.abort();
+    expect(await given).toEqual({ status: 'stopped' });
+    expect(Object.keys(state().diagramCaptures)).toEqual([id]);
+    go();
+    expect(await shown).toBe(false);
+
+    instead.clear();
+    const again = showLinkedStepAs(id, 'folded', 'card');
+    expect(Object.keys(state().diagramCaptures)).toEqual([id]);
+    expect(await commit(ACROSS, place)).toEqual({ status: 'committed' });
+    expect(await again).toBe(true);
+    expect(sourceOf(id).render).toMatchObject({ mode: 'folded-flat' });
+    expect(linkStatusNow(last())).toBe('current');
+    expect(
+      state()
+        .diagramHistory.past.slice(-2)
+        .map((entry) => entry.label)
+    ).toEqual(['Show as Folded', 'Edit pattern']);
   });
 
   it('spreads the layers of a step in 3D whose next pattern folds flat, as steps start', async () => {

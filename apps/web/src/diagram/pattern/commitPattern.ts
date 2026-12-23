@@ -42,6 +42,7 @@ import { needsPose } from '../capture/linkStatus';
 import { loadCpDocument } from '../capture/loadedCpDocument';
 import { ownedPattern, type OwnedPattern } from '../capture/ownedPattern';
 import { trackPoseCarry } from '../capture/poseCarryTracking';
+import { stepCaptureOver } from '../capture/poseController';
 import {
   pickerShowAs,
   sayCaptureOutcome,
@@ -101,6 +102,9 @@ export async function commitPattern(
     return { status: 'stopped' };
   };
 
+  // A picture the step was being given as the window opened: Apply goes on from how that leaves it.
+  if (target.place.kind === 'step') await captureOver(target.place.stepId, signal);
+  if (signal.aborted) return { status: 'stopped' };
   const state = store.get();
   const refusal = patternLandingRefusal(state, target);
   if (refusal) return refused(landingRefusal(refusal, t));
@@ -183,6 +187,15 @@ export async function commitPattern(
     const title = DOES_NOT_FOLD.has(failure.code) ? doesNotFold(t) : notLanded(applies, t);
     return { status: 'failed', title, detail: humanizeError(failure, t), ...unfolded() };
   }
+}
+
+/** Once no capture of the step runs, or `signal` says to stop waiting for it. */
+function captureOver(stepId: string, signal: AbortSignal): Promise<void> {
+  const stop = new Promise<void>((resolve) => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener('abort', () => resolve(), { once: true });
+  });
+  return Promise.race([stepCaptureOver(stepId), stop]);
 }
 
 const UNFOLDED: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
