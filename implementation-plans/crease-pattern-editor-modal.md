@@ -2838,10 +2838,10 @@ of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
 - [ ] 5.2 Every key answered
 - [ ] 5.3 Edit left alone
 - [ ] 6.1 The phone layout
-- [ ] 6.2 Edit Pattern…
+- [x] 6.2 Edit Pattern…
 - [x] 6.3 Empty steps and the empty diagram
 - [x] 6.4 The previous pattern
-- [ ] 6.5 Layer order and Copy view on owned steps
+- [x] 6.5 Layer order and Copy view on owned steps
 - [ ] 7.1 Importing several patterns
 - [ ] 7.2 What the old import leaves behind
 - [ ] 8.1 Checked on the web, the Mac app, an iPhone and an Android phone
