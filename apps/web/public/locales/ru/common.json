@@ -390,7 +390,8 @@
     "increase": "Увеличить {{label}}"
   },
   "startFigure": {
-    "credit": "Дизайн: <2>Brandon Wong</2>"
+    "designedBy": "Дизайн: <0>{{designer}}</0>",
+    "diagram": "Получить схему на {{site}}"
   },
   "toolbar": {
     "discord": "Присоединиться к Discord",

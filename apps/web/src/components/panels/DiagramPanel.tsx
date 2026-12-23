@@ -18,6 +18,7 @@ import {
   openReferencesBrowser,
 } from '../../diagram/references/referencesBrowserActions';
 import { drawPattern } from '../../diagram/pattern/patternEditorActions';
+import { stepCard } from '../../diagram/stepCard';
 import { hasFoldSteps, openFoldBrowser } from '../../diagram/fold/foldBrowserActions';
 import {
   DIAGRAM_PAGE_PANE_ID,
@@ -76,6 +77,8 @@ const uploadPictureFor = (stepId: string) => void pickStepPictures({ replaceStep
 /** Link pattern… from the header or the empty diagram: a new step, and its pattern picker. */
 const refreshAll = () => void refreshAllDiagramSteps();
 const drawNewPattern = () => void drawPattern();
+/** A card's buttons take no focus, so it goes back to the card. */
+const drawOnCard = (stepId: string) => void drawPattern(stepId, stepCard(stepId));
 const appendStep = () => void appendDiagramStep();
 const insertBefore = (stepId: string) => void insertDiagramStepBeside(stepId, 'before');
 const addTurn = (kind: 'turn-over' | 'rotate') => void insertDiagramTurn(kind, 'add_menu');
@@ -205,6 +208,7 @@ export function DiagramPanel() {
             if (next) selectStep(next.id);
           }}
           onUpload={() => uploadPictureFor(step.id)}
+          onDraw={() => void drawPattern(step.id)}
           patternOpen={patternOpen}
           onLink={() => openDiagramPatternPicker(step.id)}
           onFromReferences={() => fillStepFromReferences(step.id)}
@@ -283,6 +287,7 @@ export function DiagramPanel() {
             readOnly={readOnly}
             dropTarget={dropTarget !== null}
             onAddStep={addStep}
+            onDraw={drawNewPattern}
             onImport={importInto}
             patternOpen={patternOpen}
             foldSteps={foldSteps}
@@ -303,6 +308,7 @@ export function DiagramPanel() {
             onMenu={menu.openStepMenuAt}
             onOpen={openOnDoubleClick}
             onUpload={uploadPictureFor}
+            onDraw={drawOnCard}
             links={links}
             pageFits={pageFits}
             patternOpen={patternOpen}

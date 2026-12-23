@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WelcomePage } from '../components/landing/WelcomePage';
+import { START_FIGURE_ROTATION } from '../components/start/startFigures';
 import { sitePageTitle } from '../site/sitePageLabels';
 
 /**
@@ -39,6 +40,11 @@ const ignore = () => undefined;
  * screen's own `<h1>` ("Start a new origami workspace") heads a control panel rather than
  * describing the page, and a crawler reading bytes should not have to guess what the page is
  * about. It is visually hidden, so it takes no part in the first paint.
+ *
+ * Two things about the live page are settled by the visit, which a build cannot see: which
+ * figure it shows, and whether the holiday decorations are up. The figure's frame is empty
+ * until the app draws it, so the copy can carry any of them. The decorations are written out
+ * of sight, for the body script to show when they are up.
  */
 export function StaticLanding() {
   const { t } = useTranslation();
@@ -46,6 +52,8 @@ export function StaticLanding() {
     <>
       <h1 style={visuallyHidden}>{sitePageTitle(t, 'landing')}</h1>
       <WelcomePage
+        figure={START_FIGURE_ROTATION[0]}
+        trim="held"
         preparing={false}
         errorMessage={null}
         showWelcomeOnStartup

@@ -24,6 +24,7 @@ function deps(): DiagramStepActionDeps {
     move: vi.fn(),
     toggleBreak: vi.fn(),
     uploadPicture: vi.fn(),
+    drawPattern: vi.fn(),
     linkPattern: vi.fn(),
     refreshPicture: vi.fn(),
     updateEnlarged: vi.fn(),
@@ -213,6 +214,7 @@ describe('the diagram step verbs', () => {
   it('leads an empty step with the ways to give it a picture, or make it a turn, as its Step pane does', () => {
     expect(outline(build({}))).toEqual([
       'upload-picture',
+      'draw-pattern',
       'link-pattern',
       'from-references',
       'import-steps',
@@ -231,6 +233,23 @@ describe('the diagram step verbs', () => {
       disabled: true,
       hint: 'This step has no picture yet',
     });
+  });
+
+  it('offers to draw the pattern of an empty step alone, with none open in Edit too', () => {
+    const drawn = (state: Partial<DiagramStepActionState>) =>
+      diagramStepCommand(build(state), 'draw-pattern');
+    expect(drawn({ patternOpen: false })).toMatchObject({
+      label: 'Draw Pattern…',
+      disabled: false,
+    });
+    expect(drawn({ capturing: true })).toMatchObject({
+      disabled: true,
+      hint: diagramStepCommand(build({ capturing: true }), 'upload-picture')!.hint,
+    });
+    expect(drawn({ locked: true })?.disabled).toBe(true);
+    expect(drawn({ readOnly: true })?.disabled).toBe(true);
+    expect(drawn({ hasSource: true, hasPicture: true })).toBeNull();
+    expect(drawn({ hasSource: true, linkKind: 'own', link: 'current' })).toBeNull();
   });
 
   it('leads with Refresh while the card says the picture is out of date, and keeps it in Picture otherwise', () => {
@@ -366,6 +385,7 @@ describe('the diagram step verbs', () => {
       'remove-picture'
     )?.run();
     diagramStepCommand(build({}, bound), 'link-pattern')?.run();
+    diagramStepCommand(build({}, bound), 'draw-pattern')?.run();
     diagramStepCommand(build({ link: 'stale' }, bound), 'refresh-picture')?.run();
     diagramStepCommand(build({}, bound), 'from-references')?.run();
     diagramStepCommand(
@@ -375,6 +395,7 @@ describe('the diagram step verbs', () => {
     expect(bound.fromReferences).toHaveBeenCalledOnce();
     expect(bound.openInReferences).toHaveBeenCalledOnce();
     expect(bound.linkPattern).toHaveBeenCalledOnce();
+    expect(bound.drawPattern).toHaveBeenCalledOnce();
     expect(bound.refreshPicture).toHaveBeenCalledOnce();
     expect(bound.uploadPicture).toHaveBeenCalledOnce();
     expect(bound.exportPicture).toHaveBeenCalledOnce();

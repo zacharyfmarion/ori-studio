@@ -47,6 +47,7 @@ export function DiagramStepsGrid({
   onMenu,
   onOpen,
   onUpload,
+  onDraw,
   links,
   pageFits,
   patternOpen,
@@ -82,6 +83,8 @@ export function DiagramStepsGrid({
   onOpen: (stepId: string) => void;
   /** Pick a picture for a step, from a click on its card. */
   onUpload: (stepId: string) => void;
+  /** Draw a step's pattern, from a click on its card. */
+  onDraw: (stepId: string) => void;
   /** Each card's link: how it stands, its capture, and a Stop. */
   links: DiagramCardLinks;
   /** What the pages say of each step's place, by its id: its instruction cut with "…". */
@@ -158,6 +161,7 @@ export function DiagramStepsGrid({
             onPress={onPress}
             onOpen={onOpen}
             onUpload={onUpload}
+            onDraw={onDraw}
             link={links.statuses.get(slot.entry.id) ?? null}
             pageFit={pageFits.get(slot.entry.id) ?? null}
             enlargedFrom={enlarged.get(slot.entry.id)?.from}

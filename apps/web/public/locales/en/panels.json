@@ -739,6 +739,7 @@
       "capturingHint": "Its picture is being captured",
       "currentHint": "Already shows its pattern as it is",
       "delete": "Delete Step",
+      "drawPattern": "Draw Pattern…",
       "duplicate": "Duplicate Step",
       "duplicateAs": "Duplicate As",
       "exportPicture": "Export Picture…",
@@ -1123,6 +1124,7 @@
       "badgeSimulated": "Simulated · {{percent}}%",
       "badgeSvg": "SVG",
       "capturing": "Capturing…",
+      "draw": "Draw…",
       "enlarged": "Enlarged",
       "enlargedFrom": "Enlarged · {{number}}",
       "goToEdit": "Go to Edit",
@@ -1163,6 +1165,7 @@
     },
     "empty": {
       "addStep": "Add step",
+      "draw": "Draw a pattern…",
       "goToEdit": "Go to Edit",
       "learn": "New to diagrams?",
       "link": "Link a pattern…",
@@ -1547,6 +1550,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "Add as crease pattern",
+      "applyAsCreasePattern": "Apply as crease pattern",
       "busy": "Steps are being imported into the diagram: try again in a moment",
       "gone": "The step this pattern came from is gone, or shows something else now",
       "noSheet": "No sheet of paper was found: the pattern needs a closed border",

@@ -288,7 +288,6 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -7615,7 +7614,14 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362",
+    "common:startFigure.designedBy": "30f55b9a0deb",
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -7906,7 +7912,6 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -15233,7 +15238,14 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362",
+    "common:startFigure.designedBy": "30f55b9a0deb",
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -15524,7 +15536,6 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -22853,7 +22864,14 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362",
+    "common:startFigure.designedBy": "30f55b9a0deb",
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -23144,7 +23162,6 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -30019,7 +30036,14 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362",
+    "common:startFigure.designedBy": "30f55b9a0deb",
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -30310,7 +30334,6 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -37185,7 +37208,14 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362",
+    "common:startFigure.designedBy": "30f55b9a0deb",
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -37476,7 +37506,6 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -44803,7 +44832,14 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362",
+    "common:startFigure.designedBy": "30f55b9a0deb",
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -45094,7 +45130,6 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -52421,7 +52456,14 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362",
+    "common:startFigure.designedBy": "30f55b9a0deb",
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -52712,7 +52754,6 @@
     "common:fileDrop.openOrImport": "0dbd045ca82b",
     "common:numberField.decrease": "46cf4efa2af9",
     "common:numberField.increase": "c7158356e9b7",
-    "common:startFigure.credit": "4dee822eeee6",
     "common:toolbar.discord": "895e7564fa79",
     "common:toolbar.downloadDesktop": "e0633aad817c",
     "common:toolbar.downloadDesktopVersion": "03fa8a0d2319",
@@ -59587,6 +59628,13 @@
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
-    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741"
+    "dialogs:drawPattern.fromStepChanged": "c7781bf0a741",
+    "panels:diagram.actions.drawPattern": "7f821b253ea5",
+    "panels:diagram.card.draw": "129c14953ccb",
+    "panels:diagram.empty.draw": "d592968cd362",
+    "common:startFigure.designedBy": "30f55b9a0deb",
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   }
 }

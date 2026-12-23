@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { readDiagram } from '../../diagram/document/diagramFile';
 import { drawPattern } from '../../diagram/pattern/patternEditorActions';
+import { stepCard, stepDetail } from '../../diagram/stepCard';
 import { handleMenuAction } from '../../commands/menuActions';
 import { handleShortcutRuntimeKeyDown } from '../../keyboard/shortcutRuntime';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -132,6 +133,31 @@ describe('DiagramPanel', () => {
     expect(rows[draw]!.hasAttribute('data-disabled')).toBe(false);
     act(() => rows[draw]!.click());
     expect(drawPattern).toHaveBeenCalledOnce();
+  });
+
+  it('draws a pattern from the empty state, and an empty step’s from its card and its detail', () => {
+    act(() => buttonNamed('Draw a pattern…')?.click());
+    expect(drawPattern).toHaveBeenLastCalledWith();
+
+    const [, second] = addSteps(2);
+    act(() => state().selectDiagramStep(null));
+    const draws = [...(host?.querySelectorAll('button') ?? [])].filter(
+      (button) => button.textContent === 'Draw…'
+    );
+    act(() => draws[1]!.click());
+    // Its buttons take no focus, so the card is what it goes back to.
+    expect(drawPattern).toHaveBeenLastCalledWith(second, stepCard(second!));
+    expect(stepCard(second!)).toBe(options()[1]);
+    expect(state().diagramSelectedStepId).toBe(second);
+
+    act(() => {
+      state().openDiagramStep(second!);
+    });
+    const draw = buttonNamed('Draw Pattern…')!;
+    expect(draw.previousElementSibling?.textContent).toBe('Upload Picture…');
+    act(() => draw.click());
+    expect(drawPattern).toHaveBeenLastCalledWith(second);
+    expect(stepDetail()?.getAttribute('aria-label')).toBe('Step 2 of 2');
   });
 
   it('adds a step from the empty state, then from the header, each selected', () => {
@@ -350,9 +376,10 @@ describe('DiagramPanel', () => {
       // Each row is its label, then the key that runs it where there is one.
       // An empty step leads with the ways to give it a picture; the rest are submenus.
       const rows = menuItems();
-      expect(rows).toHaveLength(11);
+      expect(rows).toHaveLength(12);
       [
         'Upload Picture…',
+        'Draw Pattern…',
         'Link Pattern…',
         'From References…',
         'From File \\(CP, Defox\\)…',

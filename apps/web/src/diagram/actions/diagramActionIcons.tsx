@@ -34,6 +34,7 @@ import {
   Upload,
   type LucideIcon,
 } from 'lucide-react';
+import { DrawPatternIcon } from '../../components/ui/DrawPatternIcon';
 import type { DiagramStepActionId, DiagramStepChoice, DiagramStepGroup } from './diagramActions';
 
 /** Everything in the step catalog that is drawn with an icon: a verb, a choice, a group. */
@@ -70,6 +71,7 @@ export const DIAGRAM_ACTION_ICONS: Readonly<Record<DiagramActionIconId, LucideIc
   // The Pages view's Layers list names a step's picture with this.
   picture: Image,
   'upload-picture': Upload,
+  'draw-pattern': DrawPatternIcon,
   'link-pattern': Link2,
   'from-references': Compass,
   // A Fold step's way in and its way back: Fold's own glyph, as its workspace rail draws it.

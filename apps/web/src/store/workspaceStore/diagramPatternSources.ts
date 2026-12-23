@@ -28,12 +28,14 @@ import {
   createPatternEngine,
   openOwnedPattern,
   rethrowLoss,
+  type OwnedPatternSession,
   type PatternEngine,
 } from '../../diagram/capture/ownedPatternSession';
 import type { DiagramPattern } from '../../diagram/capture/patternSource';
 import { cpDocumentOf } from '../../diagram/document/cpDocumentAsset';
 import { isCpDocumentAsset } from '../../diagram/document/diagramDocument';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
+import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import type { FoldArtifacts, FoldDocument } from '../../engine/types';
 import { onEngineLost } from '../../engines/engineHost';
 import { buildSegmentSimulationFold, resolveCpSegments } from '../../lib/creasePatternSegmentation';
@@ -91,18 +93,34 @@ export function editPattern(store: DiagramCaptureStore): DiagramPattern | null {
 
 /**
  * A step's own pattern, the diagram's asset `id`; null when the file has none
- * by that name, or one that does not read. It is folded on an engine of its
- * own, which `close` ends, or on `engine`, which outlives it (Refresh all's).
- * Edit's document, engine and settings have no part in it.
+ * by that name, or one that does not read.
  */
 export function stepPattern(
   store: DiagramCaptureStore,
   id: string,
   engine?: PatternEngine
-): DiagramPattern | null {
+): OwnedDiagramPattern | null {
   const asset = store.get().diagram?.assets[id];
   const document = isCpDocumentAsset(asset) ? cpDocumentOf(asset) : null;
-  if (!document) return null;
+  return document && ownedDiagramPattern(store, { id, document }, engine);
+}
+
+export interface OwnedDiagramPattern extends DiagramPattern {
+  /** A fold the app's "Folding…" does not show, for a caller that shows it and stops it itself. */
+  readonly fold: OwnedPatternSession['fold'];
+}
+
+/**
+ * The pattern a step owns, or is about to, as the asset `id` keeps it. It is
+ * folded on an engine of its own, which `close` ends, or on `engine`, which
+ * outlives it (Refresh all's). Edit's document, engine and settings have no
+ * part in it.
+ */
+export function ownedDiagramPattern(
+  store: DiagramCaptureStore,
+  { id, document }: { id: string; document: OristudioCpDocumentSnapshot },
+  engine?: PatternEngine
+): OwnedDiagramPattern {
   const on = engine ?? createPatternEngine();
   const session = openOwnedPattern(document, on);
   let index: CpSheetIndex | null = null;
@@ -129,6 +147,7 @@ export function stepPattern(
     simulateFlat: simulateFlatFrom((sheet) => facesOrNone(simulationFold(sheet))),
     simulationFold: (sheet) => facesOrNone(simulationFold(sheet)),
     runtime: () => session.runtime(),
+    fold: session.fold,
     runFold: (kind, work, options) =>
       withFoldInFlight(
         store,

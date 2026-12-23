@@ -2,13 +2,12 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
-import { engines, square } from '../../cp-editor/privateCpEditor.testSupport';
+import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { allByRole, byRole, queryByRole } from '../../test/roleQueries';
 import { CpEditorMount } from './CpEditorMount';
 import {
   button,
-  canvas,
   editor,
   EditorOnScreen,
   editorWindow,
@@ -81,7 +80,7 @@ const said = () => allByRole(document, 'alert').map((note) => note.textContent);
 /** A commit that answers when told to. */
 function waiting() {
   let answer: (ending: CpEditorCommit) => void = () => undefined;
-  const commit = vi.fn(
+  const commit = vi.fn<CpEditorRequest['commit']>(
     () =>
       new Promise<CpEditorCommit>((resolve) => {
         answer = resolve;
@@ -147,18 +146,10 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
   });
 
   it('is not held by a check that could not run, which is said', async () => {
-    show(
-      <>
-        <CpEditorMount />
-        <EditorOnScreen />
-      </>
-    );
-    const opened = open({ start: { kind: 'previous', document: STRAY } });
-    await until(() => expect(canvas()).not.toBeNull());
-    engines[0]!.instead.set('executeCommand', () =>
+    starting.instead.set('executeCommand', () =>
       Promise.reject({ code: 'refused', message: 'refused' })
     );
-    await checked();
+    const opened = await openOn(STRAY);
     expect(byRole(document, 'status', 'The foldability check couldn’t run')).toBeTruthy();
     expect(held()).toBe(false);
     await press('Add step');
@@ -236,6 +227,30 @@ describe.skipIf(!wasmAvailable)('a commit under way', () => {
     expect(said()).toEqual([]);
   });
 
+  it('that lands nothing offers the opener’s other way, on the button that keeps the focus', async () => {
+    const late = waiting();
+    const opened = await openOn(DIAGONAL, { commit: late.commit });
+    await press('Add step');
+    await until(() => expect(late.commit).toHaveBeenCalledOnce());
+    const title = 'This pattern doesn’t fold';
+    await late.give({ status: 'refused', title, instead: 'Add as crease pattern' });
+    act(() => button('Add as crease pattern').focus());
+    await press('Add as crease pattern');
+    await until(() => expect(late.commit).toHaveBeenCalledTimes(2));
+    expect(late.commit.mock.lastCall![2]).toBe(true);
+    expect(said()).toEqual([]);
+    expect(add().getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(add());
+    await late.give({ status: 'refused', title: 'Couldn’t add this step' });
+    expect(said()).toEqual(['Couldn’t add this step']);
+    expect(queryByRole(document, 'button', 'Add as crease pattern')).toBeNull();
+    await press('Add step');
+    await until(() => expect(late.commit).toHaveBeenCalledTimes(3));
+    expect(late.commit.mock.lastCall![2]).toBe(false);
+    await late.give({ status: 'committed' });
+    expect(opened.outcome).toBe('committed');
+  });
+
   it('ends with the window', async () => {
     const signals: AbortSignal[] = [];
     await openOn(DIAGONAL, {
@@ -261,5 +276,15 @@ describe.skipIf(!wasmAvailable)('Escape', () => {
     expect(opened.outcome).toBeNull();
     await key('Escape');
     expect(opened.outcome).toBe('cancelled');
+  });
+
+  it('leaves the focus in the window when the findings go', async () => {
+    await openOn(STRAY);
+    await press('Add step');
+    await key('Escape');
+    await put(DIAGONAL);
+    await checked();
+    expect(queryByRole(document, 'button', /Foldability/)).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-cp-editor-stage]'));
   });
 });

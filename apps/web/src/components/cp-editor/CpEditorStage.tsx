@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
 import { Notice } from '../ui/Notice';
@@ -30,6 +30,14 @@ export function CpEditorStage({
   const expected = openedOn() !== null;
   const lost = engine === 'lost';
   const waiting = !drawn && !lost && (opening || (expected && engine === 'starting'));
+
+  // The findings' headline goes with the pattern it is about, and the focus with that.
+  const examined = usePrivateCpEditor(editor, (state) => state.examined);
+  useEffect(() => {
+    if (examined && document.activeElement === document.body) {
+      stage.current?.focus({ preventScroll: true });
+    }
+  }, [examined]);
 
   return (
     <div ref={stage} tabIndex={-1} className={styles.stage} data-cp-editor-stage="">

@@ -39,6 +39,7 @@ import type { StepPageFit } from '../../diagram/pages/pageOverflow';
 import { stepPictureSource, type StepPictureSource } from '../../diagram/pictures/paintDiagramStep';
 import { useStepPictureUrl } from '../../diagram/pictures/useStepPictureUrl';
 import { Button } from '../ui/Button';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import { DiagramImportMenu } from './DiagramImportMenu';
 import { DiagramPicturePreview } from './DiagramPicturePreview';
@@ -59,7 +60,7 @@ import { capturedStyleChange } from '../../diagram/pictures/lighting';
  * One step in the Steps grid: its number and kind, its picture, and its
  * instruction, on the shared step card (`ui/steps/StepCard`).
  *
- * An empty card's Upload…, Link… and Import menu, a capture's Stop, and the
+ * An empty card's Upload…, Draw…, Link… and Import menu, a capture's Stop, and the
  * Adjust pose and Annotate buttons over a picture are a pointer's shortcuts, hidden from
  * assistive technology and out of the tab order: the same verbs are in the
  * card's menu and the Step pane, where a keyboard and a screen reader reach
@@ -94,6 +95,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   onPress,
   onOpen,
   onUpload,
+  onDraw,
   link,
   pageFit,
   enlargedFrom,
@@ -134,6 +136,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   onOpen: (stepId: string) => void;
   /** Pick a picture for this step. Called from the click itself. */
   onUpload: (stepId: string) => void;
+  /** Draw this step's pattern, in the crease pattern editor. */
+  onDraw: (stepId: string) => void;
   /** How the step's link stands; null for a step that is not linked. */
   link: DiagramLinkStatus | null;
   /** What the pages say of the step's place: its instruction cut with "…"; null where it fits. */
@@ -322,6 +326,17 @@ export const DiagramStepCard = memo(function DiagramStepCard({
             >
               <Upload size={13} aria-hidden="true" />
               {t('panels:diagram.card.upload', 'Upload…')}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              tabIndex={-1}
+              aria-hidden="true"
+              onMouseDown={keepFocus}
+              onClick={() => onDraw(step.id)}
+            >
+              <DrawPatternIcon size={13} />
+              {t('panels:diagram.card.draw', 'Draw…')}
             </Button>
             {patternOpen && (
               <Button

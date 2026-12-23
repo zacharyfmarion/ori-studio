@@ -704,6 +704,7 @@
       "capturingHint": "図をキャプチャ中です",
       "currentHint": "パターンの現在の状態をすでに表示しています",
       "delete": "ステップを削除",
+      "drawPattern": "パターンを描く…",
       "duplicate": "ステップを複製",
       "duplicateAs": "別の表示で複製",
       "exportPicture": "図を書き出し…",
@@ -1075,6 +1076,7 @@
       "badgeSimulated": "シミュレーション · {{percent}}%",
       "badgeSvg": "SVG",
       "capturing": "キャプチャ中…",
+      "draw": "描く…",
       "enlarged": "拡大",
       "enlargedFrom": "拡大 · {{number}}",
       "goToEdit": "編集へ移動",
@@ -1115,6 +1117,7 @@
     },
     "empty": {
       "addStep": "ステップを追加",
+      "draw": "パターンを描く…",
       "goToEdit": "編集へ移動",
       "learn": "折り図は初めてですか？",
       "link": "パターンをリンク…",
@@ -1483,6 +1486,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "展開図として追加",
+      "applyAsCreasePattern": "展開図として適用",
       "busy": "折り図にステップをインポートしています。少し待ってからもう一度お試しください",
       "gone": "このパターンの元のステップはもうないか、別のものを表示しています",
       "noSheet": "紙が見つかりませんでした。パターンには閉じた輪郭が必要です",

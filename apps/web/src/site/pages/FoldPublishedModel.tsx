@@ -2,15 +2,13 @@ import { ArrowRight } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { type DesignerLinkModel, track } from '../../analytics';
+import { trackDesignerLink } from '../../analytics';
 import { LANDING_FIGURE_SIZES, LandingFigure } from '../../components/landing/LandingFigure';
 import { ExternalLink } from '../ExternalLink';
 import { DIAGRAMS_PAGE, pagePath } from '../sitePages';
 import { useSitePage } from '../useSitePage';
 import { TREE_CARD } from './foldPageFigures';
 import styles from './FoldPublishedModel.module.css';
-
-const MODEL_ID: DesignerLinkModel = 'christmas-tree-card';
 
 /**
  * A sequence that became a diagram people fold from, read left to right: the Christmas
@@ -25,7 +23,7 @@ export function FoldPublishedModel() {
   const { t } = useTranslation();
   const { locale } = useSitePage();
   const titleId = useId();
-  const { model, designer, url, window, page } = TREE_CARD;
+  const { id, model, designer, url, window, page } = TREE_CARD;
 
   return (
     <article className={styles.published} aria-labelledby={titleId}>
@@ -42,7 +40,7 @@ export function FoldPublishedModel() {
         <ExternalLink
           className={styles.link}
           href={url}
-          onClick={() => track('designer link opened', { model: MODEL_ID })}
+          onClick={() => trackDesignerLink({ model: id, surface: 'fold-page' })}
         >
           {t('site:fold.card.link', 'Get the diagram on Ko-fi')}
         </ExternalLink>
