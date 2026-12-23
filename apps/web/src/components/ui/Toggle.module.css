@@ -1,0 +1,73 @@
+/*
+ * The app's switch (Toggle.tsx): a pill, and the thumb that slides along it.
+ */
+.toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.toggle[data-state='checked'] {
+  border-color: color-mix(in srgb, var(--accent-primary) 68%, var(--border-default));
+  background: var(--accent-primary);
+}
+
+.toggle:focus {
+  outline: none;
+}
+
+.toggle:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 48%, transparent);
+}
+
+.toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.thumb {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px var(--shadow-overlay);
+  transform: translateX(1px);
+  transition: transform 0.12s ease;
+  will-change: transform;
+}
+
+.thumb[data-state='checked'] {
+  transform: translateX(21px);
+}
+
+@media (pointer: coarse) {
+  /*
+   * The switch keeps its 44x24 pill — growing it would put the 20px thumb in a
+   * lozenge and break the translate that moves it — and gets the missing 20px of
+   * target from a transparent box instead. It grows vertically only: the settings
+   * rows it lives in have room above and below, whereas a wider box would reach
+   * into the label beside it and swallow taps meant for the row's own control.
+   */
+  .toggle::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: var(--touch-target);
+    transform: translateY(-50%);
+  }
+}

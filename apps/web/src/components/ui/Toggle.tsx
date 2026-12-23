@@ -1,5 +1,6 @@
 import * as Switch from '@radix-ui/react-switch';
 import type { ComponentPropsWithoutRef } from 'react';
+import styles from './Toggle.module.css';
 
 export interface ToggleProps extends Omit<
   ComponentPropsWithoutRef<typeof Switch.Root>,
@@ -14,10 +15,10 @@ export function Toggle({ checked, onChange, className = '', ...props }: TogglePr
     <Switch.Root
       checked={checked}
       onCheckedChange={onChange}
-      className={`toggle-switch ${className}`.trim()}
+      className={`${styles.toggle} ${className}`.trim()}
       {...props}
     >
-      <Switch.Thumb className="toggle-switch__thumb" />
+      <Switch.Thumb className={styles.thumb} />
     </Switch.Root>
   );
 }
