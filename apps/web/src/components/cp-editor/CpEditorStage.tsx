@@ -1,10 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
+import { isViewportInteractiveTarget } from '../panels/ViewportToolbar';
 import { Notice } from '../ui/Notice';
 import { Spinner } from '../ui/Spinner';
 import { CpEditorStart } from './CpEditorStart';
-import { CpEditorView } from './CpEditorView';
 import type { CpEditorFiles } from './useCpEditorFiles';
 import { usePrivateCpEditor } from './usePrivateCpEditor';
 import styles from './CpEditorStage.module.css';
@@ -12,18 +12,23 @@ import styles from './CpEditorStage.module.css';
 /**
  * What the window shows of its pattern: the pattern, that it is on its way,
  * that there is none, or that the engine has stopped. `children` float over it.
+ * It has the focus while the pattern is worked on.
  */
 export function CpEditorStage({
   opening: { editor, importing, openedOn },
   files,
+  pattern,
   children,
+  ref: stage,
 }: {
   opening: CpEditorOpening;
   files: CpEditorFiles;
+  /** The pattern itself, on screen while there is one. */
+  pattern: ReactNode;
   children?: ReactNode;
+  ref: RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useTranslation();
-  const stage = useRef<HTMLDivElement>(null);
   const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
   const engine = usePrivateCpEditor(editor, (state) => state.engine);
   const opening = usePrivateCpEditor(editor, (state) => state.opening);
@@ -37,11 +42,20 @@ export function CpEditorStage({
     if (examined && document.activeElement === document.body) {
       stage.current?.focus({ preventScroll: true });
     }
-  }, [examined]);
+  }, [examined, stage]);
 
   return (
-    <div ref={stage} tabIndex={-1} className={styles.stage} data-cp-editor-stage="">
-      {drawn && <CpEditorView showIn={editor.showIn} />}
+    <div
+      ref={stage}
+      tabIndex={-1}
+      className={styles.stage}
+      data-cp-editor-stage=""
+      // A press on the pattern lets go of a field, and of a button whose key Space is.
+      onPointerDownCapture={({ target, currentTarget }) => {
+        if (!isViewportInteractiveTarget(target)) currentTarget.focus({ preventScroll: true });
+      }}
+    >
+      {drawn && pattern}
       {children}
       {waiting && (
         <p className={styles.waiting} role="status">

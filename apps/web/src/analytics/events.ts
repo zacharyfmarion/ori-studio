@@ -1421,6 +1421,8 @@ export type CommandGroup = 'file' | 'edit' | 'view' | 'cp' | 'bp' | 'optimize' |
  */
 export type ContextMenuSurface =
   | 'crease-pattern'
+  // The crease pattern editor's window, over the Diagram.
+  | 'pattern-editor'
   | 'bp-packing'
   | 'tree'
   | 'design-tree'

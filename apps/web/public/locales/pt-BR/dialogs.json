@@ -122,7 +122,6 @@
   },
   "cpEditor": {
     "blankSquare": "Começar com um quadrado em branco",
-    "canvas": "Padrão de vincos. Arraste para mover; role ou use o gesto de pinça para aplicar zoom.",
     "empty": "Primeiro importe um padrão ou comece com um quadrado em branco",
     "failed": "Não foi possível salvar este padrão de vincos.",
     "failedDetail": "Nada mudou. Tente de novo.",

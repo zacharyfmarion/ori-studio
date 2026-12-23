@@ -9,8 +9,8 @@ import { DialogFootNote } from '../ui/DialogFootNote';
 import { DialogSubject } from '../ui/DialogSubject';
 import { ModalFrame, useModalFullScreen } from '../ui/ModalFrame';
 import { CpEditorCommitButton } from './CpEditorCommitButton';
+import { CpEditorDesk } from './CpEditorDesk';
 import { CpEditorFindings } from './CpEditorFindings';
-import { CpEditorStage } from './CpEditorStage';
 import { useCpEditorClosing } from './useCpEditorClosing';
 import { useCpEditorFiles } from './useCpEditorFiles';
 import { useCpEditorRefusals } from './useCpEditorRefusals';
@@ -109,7 +109,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
           </>
         }
       >
-        <CpEditorStage opening={opening} files={files}>
+        <CpEditorDesk opening={opening} files={files}>
           <CpEditorFindings
             editor={editor}
             expanded={findingsOpen}
@@ -117,7 +117,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
             headlineId={headlineId}
             headlineRef={headline}
           />
-        </CpEditorStage>
+        </CpEditorDesk>
       </ModalFrame>
     </CpEditorProvider>
   );
