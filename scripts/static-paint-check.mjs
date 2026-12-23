@@ -31,7 +31,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, webkit } from 'playwright';
+import { chromium, errors, webkit } from 'playwright';
 import { servePagesLike } from './lib/serve-dist.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,6 +90,44 @@ function lane() {
   const results = [];
   const check = (name, ok, detail = '') => results.push({ name, ok, detail });
   return { results, check };
+}
+
+/** A new page of `context`, loaded. One that never gets there says which files it waits for. */
+async function loadPage(context, url) {
+  const page = await context.newPage();
+  const open = new Set();
+  page.on('request', (request) => open.add(request));
+  page.on('requestfinished', (request) => open.delete(request));
+  page.on('requestfailed', (request) => open.delete(request));
+  try {
+    await page.goto(url, { waitUntil: 'load' });
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    const files = [...open].map((request) => new URL(request.url()).pathname);
+    throw new errors.TimeoutError(
+      `${url} never finished loading. Still waiting for: ${files.join(', ') || 'no file'}`
+    );
+  }
+  return page;
+}
+
+/**
+ * Runs `look`, and once more if a page in it stalled.
+ *
+ * A load on CI's machine can stall for good (one of this lane's first forty-odd runs did,
+ * on code that had passed). That says nothing about how the page looks, which is what is
+ * checked here, so it gets a second try and the run says so. A page that is really stuck
+ * stalls both times, and fails the lane.
+ */
+async function withSecondTry(name, look) {
+  try {
+    return await look();
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    const annotate = process.env.GITHUB_ACTIONS === 'true' ? '::warning::' : '';
+    console.log(`${annotate}Looking again at ${name}: ${error.message}`);
+    return look();
+  }
 }
 
 const TOOK_OVER = () =>
@@ -189,8 +227,7 @@ async function pair(browser, profile, colorScheme, url) {
   await first.route(ENTRY, (route) => route.abort());
   await first.addInitScript(setCalendar, day);
   await first.addInitScript(frameProbe);
-  const firstPage = await first.newPage();
-  await firstPage.goto(url, { waitUntil: 'load' });
+  const firstPage = await loadPage(first, url);
   await settle(firstPage);
   const kept = await firstPage.evaluate(() => {
     const copy = document.getElementById('seo-content');
@@ -207,8 +244,7 @@ async function pair(browser, profile, colorScheme, url) {
   const live = await browser.newContext({ ...profile, colorScheme });
   await live.addInitScript(setCalendar, day);
   await live.addInitScript(frameProbe);
-  const livePage = await live.newPage();
-  await livePage.goto(url, { waitUntil: 'load' });
+  const livePage = await loadPage(live, url);
   await livePage.waitForFunction(TOOK_OVER, null, { timeout: 30_000 });
   await settle(livePage);
   const liveTrimmed = await livePage.evaluate(TRIMMED);
@@ -298,8 +334,7 @@ async function copySurvives(browser, url, setup = {}) {
   });
   await context.route(ENTRY, (route) => route.abort());
   if (setup.init) await context.addInitScript(setup.init);
-  const page = await context.newPage();
-  await page.goto(url, { waitUntil: 'load' });
+  const page = await loadPage(context, url);
   const survives = await page.evaluate(() => !!document.getElementById('seo-content'));
   await context.close();
   return survives;
@@ -311,7 +346,7 @@ async function engineLane(engine, browser, url, comparer, failures) {
   for (const [device, profile] of Object.entries(PROFILES)) {
     for (const [scheme, { trimmed }] of Object.entries(SCHEMES)) {
       const name = `${engine} ${device} ${scheme}`;
-      const shots = await pair(browser, profile, scheme, url);
+      const shots = await withSecondTry(name, () => pair(browser, profile, scheme, url));
       check(`${name}: the copy is the first paint`, shots.kept);
       check(
         `${name}: the holiday decorations are ${trimmed ? 'up' : 'down'} in both`,
@@ -342,7 +377,9 @@ async function engineLane(engine, browser, url, comparer, failures) {
 /** Who gets the copy at all: `/welcome` does, and nobody the copy could not match. */
 async function visitorsLane(browser, url) {
   const { results, check } = lane();
-  check('/welcome paints its copy too', await copySurvives(browser, `${url}welcome`));
+  const survives = (page, setup) =>
+    withSecondTry(`/${page}`, () => copySurvives(browser, `${url}${page}`, setup));
+  check('/welcome paints its copy too', await survives('welcome'));
   const removed = {
     'a reader whose language is not English': { context: { locale: 'ja-JP' } },
     'the desktop app': {
@@ -358,9 +395,9 @@ async function visitorsLane(browser, url) {
     },
   };
   for (const [who, setup] of Object.entries(removed)) {
-    check(`never shows the copy to ${who}`, !(await copySurvives(browser, url, setup)));
+    check(`never shows the copy to ${who}`, !(await survives('', setup)));
   }
-  check('never shows the copy on the editor’s URL', !(await copySurvives(browser, `${url}edit`)));
+  check('never shows the copy on the editor’s URL', !(await survives('edit')));
   return results;
 }
 
