@@ -3098,7 +3098,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // session made — the id keys this window's fold, so a clash makes two
       // windows draw one mesh. See `inlineSimulationIds`.
       const id = nextInlineSimulationId(simulations);
-      const modelFrameAngle = uprightFrameAngle('model', get().oristudioCpCamera);
+      const modelFrameAngle = uprightFrameAngle('model', get());
       const simulation = createInlineSimulation({
         id,
         segment,
@@ -3708,7 +3708,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           // what every *re*-projection needs, and it is released with the handle.
           setFolded3dRenderModel(result.handle, result.render);
 
-          const userFrameAngle = uprightFrameAngle('user', get().oristudioCpCamera);
+          const userFrameAngle = uprightFrameAngle('user', get());
           const foldedSourceAnchor = cpUserAnchorForLineIds(
             oristudioCpDocument.document,
             selectedLineIds,
@@ -3930,7 +3930,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // sheet, and anchoring to the paper leaves the figure adrift from it.
         // Folded figures live in SVG user space, so the frame angle is read for
         // that space rather than the model's.
-        const userFrameAngle = uprightFrameAngle('user', get().oristudioCpCamera);
+        const userFrameAngle = uprightFrameAngle('user', get());
         const foldedSourceAnchor = cpUserAnchorForLineIds(
           oristudioCpDocument.document,
           selectedLineIds,

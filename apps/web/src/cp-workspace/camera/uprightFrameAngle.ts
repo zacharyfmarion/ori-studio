@@ -1,7 +1,9 @@
 import { cpModelToSvg } from '../../lib/creasePatternViewport';
+import { creasePatternRotationFromOrieditaMetadata } from '../../lib/orieditaNativeMetadata';
+import type { WorkspaceState } from '../../store/workspaceStore/types';
 import { uprightRotationForView } from '../annotations/annotationTransform';
 import { cpOverlayViewStore, type CpOverlayViews } from '../cpOverlayViewStore';
-import { modelViewFromCamera, userCameraToView, type UserCamera } from '../renderer/camera';
+import { modelViewFromCamera, userCameraToView } from '../renderer/camera';
 
 /** The turn does not depend on it. */
 const ANY_VIEWPORT = { width: 1, height: 1, dpr: 1 };
@@ -11,12 +13,22 @@ const ANY_VIEWPORT = { width: 1, height: 1, dpr: 1 };
  * the given space. Read from the imperative overlay-view store because placement
  * runs outside React — the same reason the canvas publishes it there in the
  * first place. With no canvas up, as when a fold lands after its workspace was
- * left, it is upright in `camera`, where the document was last looked at.
+ * left, it is upright as the document will next be shown.
  */
-export function uprightFrameAngle(space: keyof CpOverlayViews, camera: UserCamera | null): number {
+export function uprightFrameAngle(
+  space: keyof CpOverlayViews,
+  {
+    oristudioCpCamera,
+    oristudioCpDocument,
+  }: Pick<WorkspaceState, 'oristudioCpCamera' | 'oristudioCpDocument'>
+): number {
   const live = cpOverlayViewStore.get()?.[space];
   if (live) return uprightRotationForView(live);
-  if (!camera) return 0;
+  // None is recorded for a file that is fitted just as the one before it was.
+  const rotation = oristudioCpCamera
+    ? oristudioCpCamera.rotation
+    : (creasePatternRotationFromOrieditaMetadata(oristudioCpDocument?.document.metadata) ?? 0);
+  const camera = { centerX: 0, centerY: 0, zoom: 1, rotation };
   return uprightRotationForView(
     space === 'user'
       ? userCameraToView(camera, ANY_VIEWPORT)

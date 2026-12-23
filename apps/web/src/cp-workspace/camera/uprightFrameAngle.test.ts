@@ -11,6 +11,12 @@ const viewsOf = (camera: ReturnType<typeof turned>): CpOverlayViews => ({
   user: userCameraToView(camera, viewport),
 });
 
+type Shown = Parameters<typeof uprightFrameAngle>[1];
+const recorded = (oristudioCpCamera: Shown['oristudioCpCamera'] = null): Shown => ({
+  oristudioCpCamera,
+  oristudioCpDocument: null,
+});
+
 let up: CpOverlayViews | null = null;
 const showCanvas = (rotation: number) => cpOverlayViewStore.set((up = viewsOf(turned(rotation))));
 const takeCanvasAway = () => up && cpOverlayViewStore.clear(up);
@@ -21,17 +27,25 @@ describe('the turn a new object on the canvas is given', () => {
     'is the same, in %s space, once the canvas it was looked at on is gone',
     (space) => {
       showCanvas(0.6);
-      const live = uprightFrameAngle(space, null);
+      const live = uprightFrameAngle(space, recorded());
       expect(live).toBeCloseTo(-0.6);
       takeCanvasAway();
-      expect(uprightFrameAngle(space, turned(0.6))).toBeCloseTo(live);
+      expect(uprightFrameAngle(space, recorded(turned(0.6)))).toBeCloseTo(live);
     }
   );
 
   it('is the canvas’s while there is one, and none with nothing ever looked at', () => {
     showCanvas(0.6);
-    expect(uprightFrameAngle('user', turned(1.2))).toBeCloseTo(-0.6);
+    expect(uprightFrameAngle('user', recorded(turned(1.2)))).toBeCloseTo(-0.6);
     takeCanvasAway();
-    expect(uprightFrameAngle('user', null)).toBe(0);
+    expect(uprightFrameAngle('user', recorded())).toBeCloseTo(0);
+  });
+
+  it('is the file’s own when the canvas recorded no camera for it', () => {
+    const metadata = { 'oriedita:ori:creasePatternCamera': { cameraAngle: 30 } };
+    const opened = { document: { metadata } } as unknown as Shown['oristudioCpDocument'];
+    const file = { ...recorded(), oristudioCpDocument: opened };
+    expect(uprightFrameAngle('user', file)).toBeCloseTo(Math.PI / 6);
+    expect(uprightFrameAngle('user', { ...file, oristudioCpCamera: turned(0) })).toBeCloseTo(0);
   });
 });

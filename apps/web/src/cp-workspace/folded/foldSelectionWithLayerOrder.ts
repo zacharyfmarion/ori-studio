@@ -196,5 +196,5 @@ function foldWithChosenOrderAsEntry(
 
 /** How far a new figure is turned on the canvas: upright on screen, as a fold places it. */
 function newFigureRotation(): number {
-  return uprightFrameAngle('user', useWorkspaceStore.getState().oristudioCpCamera);
+  return uprightFrameAngle('user', useWorkspaceStore.getState());
 }
