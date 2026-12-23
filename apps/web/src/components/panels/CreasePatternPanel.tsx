@@ -762,7 +762,7 @@ function CreasePatternPanelBody() {
               onDragOver={annotations.handleViewportDragOver}
               onDrop={annotations.handleViewportDrop}
             >
-              <CpDiagnosticHud />
+              <CpDiagnosticHud belowPills />
               {editableCp ? (
                 <>
                   <CpEditingSurface

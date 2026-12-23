@@ -123,6 +123,11 @@ describe('the diagnostic HUD in the viewport top lane', () => {
       'utf8'
     );
     expect(css).toContain('top: calc(var(--hud-top) + var(--hud-drop));');
+    // Only a screen with pills over its canvas gives up their row.
+    expect(css).toMatch(
+      /\.hud\[data-below-pills\] \{\s*--hud-drop: calc\(var\(--view-drawer-lane\)/
+    );
+    expect(css.split('--view-drawer-lane)')).toHaveLength(2);
     // With a floor: on a canvas shorter than what it keeps clear, the headline is still whole.
     expect(css).toMatch(
       /max-height: max\(\d+px, calc\(100% - var\(--hud-top\) - var\(--hud-drop\)/
