@@ -66,10 +66,6 @@
       "someSpreadFailed_other": "Não foi possível separar as camadas de {{count}} passos com Padrão, então eles as mostram sem separar. Tente Afim ou Profundidade.",
       "stepGone": "Esse passo não está mais na sequência de Dobrar."
     },
-    "import": {
-      "otherWorkspaceFirst": "Primeiro desfaça ou refaça as edições posteriores no outro workspace: a importação mudou a Edição e o Diagrama.",
-      "restoreFailed": "Não foi possível restaurar os passos importados."
-    },
     "layerOrder": {
       "chosenOrderRemoved": "A ordem das camadas escolhida para o passo era do padrão antigo, então foi removida. Desfazer a traz de volta.",
       "copyNotFolded": "Não foi possível mostrar a cópia dobrada, porque as restrições de camadas deste passo precisam de atenção.",

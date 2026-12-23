@@ -181,7 +181,6 @@ import type {
  * keep it alive after an edit replaced it.
  */
 export interface OristudioCpHistoryEntry extends CpUndoEntry {
-  compoundId?: string;
   /** Annotation layer (images + text boxes) at the captured moment. */
   annotations: CanvasAnnotation[];
   /**
@@ -2487,7 +2486,6 @@ export interface DiagramPathNodeSelection {
 }
 
 export interface DiagramSliceState {
-  diagramImportBusy: boolean;
   /**
    * The project's diagram (implementation-plans/diagram-workspace.md, D1).
    * `null` until the first edit creates one; a project-level document beside

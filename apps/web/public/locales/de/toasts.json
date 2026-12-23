@@ -61,10 +61,6 @@
       "someSpreadFailed_other": "Die Lagen von {{count}} Schritten ließen sich mit „Standard“ nicht auffächern, daher zeigen diese sie unaufgefächert. Versuche stattdessen „Affin“ oder „Tiefe“.",
       "stepGone": "Dieser Schritt ist nicht mehr in der Falten-Folge."
     },
-    "import": {
-      "otherWorkspaceFirst": "Machen Sie zuerst die späteren Änderungen im anderen Arbeitsbereich rückgängig oder wiederholen Sie sie: Der Import hat Bearbeiten und Diagramm geändert.",
-      "restoreFailed": "Die importierten Schritte konnten nicht wiederhergestellt werden."
-    },
     "layerOrder": {
       "chosenOrderRemoved": "Die gewählte Lagenreihenfolge des Schritts gehörte zu seinem alten Muster und wurde entfernt. Mit Rückgängig kommt sie zurück.",
       "copyNotFolded": "Die Kopie konnte nicht gefaltet gezeigt werden, weil die Lagenvorgaben dieses Schritts Aufmerksamkeit brauchen.",

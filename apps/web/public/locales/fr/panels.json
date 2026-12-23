@@ -1613,7 +1613,6 @@
     "pattern": {
       "addAsCreasePattern": "Ajouter comme patron de plis",
       "applyAsCreasePattern": "Appliquer comme patron de plis",
-      "busy": "Des étapes sont en cours d’importation dans le diagramme : réessayez dans un instant",
       "gone": "L’étape d’où vient ce patron n’est plus là, ou montre maintenant autre chose",
       "noSheet": "Aucune feuille de papier trouvée : le patron a besoin d’un bord fermé",
       "notAdded": "Impossible d’ajouter cette étape",

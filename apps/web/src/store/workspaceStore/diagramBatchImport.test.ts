@@ -6,32 +6,9 @@ import {
   type DiagramPictureAsset,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
-import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
-import type {
-  OristudioCpDocumentState,
-  OristudioCpFoldedFigureEntry,
-} from '../../engine/oristudioCpTypes';
-import { commitDiagramImport, importTarget, compoundImportTravel } from './diagramBatchImport';
-import {
-  foldedFigureHandleRefCount,
-  resetFoldedFigureHandles,
-  retainFoldedFigureHandle,
-} from '../../cp-workspace/folded/foldedFigureHandles';
-import { toast } from 'sonner';
-vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), {
-    message: vi.fn(),
-    error: vi.fn(),
-    success: vi.fn(),
-    warning: vi.fn(),
-    info: vi.fn(),
-  }),
-}));
-const runtime = vi.hoisted(() => ({
-  getOristudioCpClient: vi.fn(),
-  restoreOristudioCpDocumentInPlace: vi.fn(),
-  freeOristudioCpFoldedFigure: vi.fn(),
-}));
+import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
+import { commitDiagramImport, importTarget } from './diagramBatchImport';
+const runtime = vi.hoisted(() => ({ getOristudioCpClient: vi.fn() }));
 vi.mock('./oristudioCpRuntime', async (original) => ({
   ...(await original<typeof import('./oristudioCpRuntime')>()),
   ...runtime,
@@ -110,7 +87,6 @@ describe('an import landing in the diagram', () => {
     expect(commitDiagramImport([{ steps: [createStep()] }], target)).toBe(1);
     for (const [name, value] of Object.entries(edit))
       expect(get()[name as keyof typeof edit]).toBe(value);
-    expect(get().diagramHistory.past.at(-1)?.compoundId).toBeUndefined();
     expect(runtime.getOristudioCpClient).not.toHaveBeenCalled();
   });
 
@@ -199,165 +175,5 @@ describe('an import landing in the diagram', () => {
     get().setDiagramTitle('');
     commitDiagramImport([{ steps: [createStep()] }], importTarget());
     expect(get().diagram!.title).toBe('');
-  });
-});
-
-describe('an undo step of both workspaces', () => {
-  /** Edit and the Diagram as an import of both left them, and one undo step for the two. */
-  function importedIntoBoth() {
-    const before = createStarterOristudioCpDocument();
-    const after = { ...before, title: 'after' };
-    const document = {
-      handle: 1,
-      loadSerial: 1,
-      document: after,
-      source: { format: 'cp', filename: 'test.cp', path: null },
-      geometry: null,
-    } as OristudioCpDocumentState;
-    const imported = createStep();
-    const diagramBefore = createDiagram();
-    const pair = { label: 'Import steps', timestamp: 'now', compoundId: 'paired' };
-    useWorkspaceStore.setState({
-      oristudioCpDocument: document,
-      oristudioCpHistoryPast: [
-        {
-          ...pair,
-          document: { snapshot: before },
-          selection: get().oristudioCpSelection,
-          annotations: [],
-          foldedFigures: get().oristudioCpFoldedFigures,
-          activeFoldedFigureId: null,
-        },
-      ],
-      diagram: { ...diagramBefore, title: 'after', steps: [imported] },
-      diagramHistory: { past: [{ ...pair, snapshot: diagramBefore }], future: [] },
-    });
-    runtime.restoreOristudioCpDocumentInPlace.mockImplementation(async (restored) => ({
-      ...document,
-      document: restored,
-    }));
-    return { before, after, diagramBefore, imported };
-  }
-
-  it('undoes and redoes both histories together, but never rewinds intervening edits', async () => {
-    const { before, after, diagramBefore } = importedIntoBoth();
-    get().setDiagramTitle('later');
-    expect(await compoundImportTravel('undo')).toBe(false);
-    expect(runtime.restoreOristudioCpDocumentInPlace).not.toHaveBeenCalled();
-    get().undoDiagram();
-    expect(await compoundImportTravel('undo')).toBe(true);
-    expect(get().diagram).toBe(diagramBefore);
-    expect(get().oristudioCpDocument?.document).toBe(before);
-    expect(await compoundImportTravel('redo')).toBe(true);
-    expect(get().diagram?.title).toBe('after');
-    expect(get().oristudioCpDocument?.document).toBe(after);
-  });
-
-  it('expires the paired redo branch when a new diagram edit replaces it', async () => {
-    importedIntoBoth();
-    expect(await compoundImportTravel('undo')).toBe(true);
-    expect(get().oristudioCpHistoryFuture).toHaveLength(1);
-    get().setDiagramTitle('new branch');
-    expect(get().oristudioCpHistoryFuture).toHaveLength(0);
-  });
-
-  it('holds a folded figure once for the canvas and once for its undo entry', async () => {
-    const figure = { id: 'figure', handle: 7, status: 'ready' } as OristudioCpFoldedFigureEntry;
-    runtime.freeOristudioCpFoldedFigure.mockResolvedValue(undefined);
-    await resetFoldedFigureHandles();
-    retainFoldedFigureHandle(7);
-    retainFoldedFigureHandle(7);
-    useWorkspaceStore.setState({ oristudioCpFoldedFigures: [figure] });
-    importedIntoBoth();
-    // Undo and redo swap the two holders, so neither count moves.
-    expect(await compoundImportTravel('undo')).toBe(true);
-    expect(foldedFigureHandleRefCount(7)).toBe(2);
-    expect(await compoundImportTravel('redo')).toBe(true);
-    expect(foldedFigureHandleRefCount(7)).toBe(2);
-  });
-
-  it('expires the CP history prefix when diagram history reaches its retention limit', () => {
-    importedIntoBoth();
-    for (let i = 0; i < 100; i++) get().setDiagramTitle(`edit ${i}`);
-    expect(get().oristudioCpHistoryPast).toHaveLength(0);
-    expect(get().diagramHistory.past).toHaveLength(100);
-  });
-
-  it('says why a paired undo waits, and after one closes a detail left on a removed step', async () => {
-    const scheduleOristudioCamvRefresh = vi.fn();
-    useWorkspaceStore.setState({ scheduleOristudioCamvRefresh });
-    const { imported } = importedIntoBoth();
-    get().setDiagramTitle('later');
-    expect(await compoundImportTravel('undo')).toBe(false);
-    expect(toast.message).toHaveBeenCalledWith(expect.stringContaining('other workspace first'));
-    get().undoDiagram();
-    get().selectDiagramStep(imported.id);
-    useWorkspaceStore.setState({ diagramDetail: 'pose' });
-    expect(await compoundImportTravel('undo')).toBe(true);
-    expect(get().diagramSelectedStepId).toBeNull();
-    expect(get().diagramDetail).toBeNull();
-    expect(scheduleOristudioCamvRefresh).toHaveBeenCalledOnce();
-  });
-});
-
-describe('while both workspaces are being put back', () => {
-  it.each(['undo', 'redo'] as const)('blocks ordinary Edit %s', async (direction) => {
-    const document = createStarterOristudioCpDocument();
-    const entry = {
-      document: { snapshot: document },
-      selection: get().oristudioCpSelection,
-      annotations: [],
-      foldedFigures: [],
-      activeFoldedFigureId: null,
-      label: 'Earlier edit',
-      timestamp: 'now',
-    };
-    useWorkspaceStore.setState({
-      activeEditingContext: 'crease-pattern',
-      oristudioCpDocument: { handle: 1, loadSerial: 1, document } as OristudioCpDocumentState,
-      oristudioCpHistoryPast: [entry],
-      oristudioCpHistoryFuture: [entry],
-      diagramImportBusy: true,
-    });
-    await get()[direction]();
-    expect(runtime.restoreOristudioCpDocumentInPlace).not.toHaveBeenCalled();
-    expect(get().oristudioCpHistoryPast).toEqual([entry]);
-    expect(get().oristudioCpHistoryFuture).toEqual([entry]);
-  });
-
-  // The Diagram's side of the same gate, through the project-document kit's `busy`.
-  it('holds every Diagram edit, undo and redo, and an import', () => {
-    get().installDiagram({ document: createDiagram(), readOnly: false, raw: {} });
-    expect(get().setDiagramTitle('Crane')).toBe(true);
-    const unchanged = () => {
-      const { diagram, diagramHistory } = get();
-      return () => {
-        expect(get().diagram).toBe(diagram);
-        expect(get().diagramHistory).toBe(diagramHistory);
-      };
-    };
-
-    useWorkspaceStore.setState({ diagramImportBusy: true });
-    let same = unchanged();
-    expect(get().setDiagramTitle('Swan')).toBe(false);
-    expect(get().addDiagramStep()).toBeNull();
-    expect(() => commitDiagramImport([{ steps: [createStep()] }], importTarget())).toThrow(
-      'changed while importing'
-    );
-    expect(get().undoDiagram()).toBe(false);
-    same();
-
-    useWorkspaceStore.setState({ diagramImportBusy: false });
-    expect(get().undoDiagram()).toBe(true);
-    expect(get().diagram?.title).not.toBe('Crane');
-
-    useWorkspaceStore.setState({ diagramImportBusy: true });
-    same = unchanged();
-    expect(get().redoDiagram()).toBe(false);
-    same();
-
-    useWorkspaceStore.setState({ diagramImportBusy: false });
-    expect(get().redoDiagram()).toBe(true);
-    expect(get().diagram?.title).toBe('Crane');
   });
 });

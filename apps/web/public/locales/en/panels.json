@@ -1548,7 +1548,6 @@
     "pattern": {
       "addAsCreasePattern": "Add as crease pattern",
       "applyAsCreasePattern": "Apply as crease pattern",
-      "busy": "Steps are being imported into the diagram: try again in a moment",
       "gone": "The step this pattern came from is gone, or shows something else now",
       "noSheet": "No sheet of paper was found: the pattern needs a closed border",
       "notAdded": "Couldn’t add this step",

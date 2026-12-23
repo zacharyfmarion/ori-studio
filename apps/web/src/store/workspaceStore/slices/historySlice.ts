@@ -1,4 +1,3 @@
-import { compoundImportTravel } from '../diagramBatchImport';
 import {
   patchBoxPleatDesign,
   patchTreemakerDesign,
@@ -328,10 +327,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
     },
 
     undo: async () => {
-      if (get().diagramImportBusy) return;
       const undoCreasePattern = async () => {
-        if (get().oristudioCpHistoryPast.at(-1)?.compoundId)
-          return (await compoundImportTravel('undo')) ?? false;
         const before = get();
         const past = before.oristudioCpHistoryPast;
         const previous = past.at(-1);
@@ -505,10 +501,7 @@ export const createHistorySlice: WorkspaceSliceCreator<HistorySlice> = (set, get
     },
 
     redo: async () => {
-      if (get().diagramImportBusy) return;
       const redoCreasePattern = async () => {
-        if (get().oristudioCpHistoryFuture[0]?.compoundId)
-          return (await compoundImportTravel('redo')) ?? false;
         const before = get();
         const future = before.oristudioCpHistoryFuture;
         const next = future[0];

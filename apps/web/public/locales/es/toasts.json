@@ -66,10 +66,6 @@
       "someSpreadFailed_other": "No se pudieron separar las capas de {{count}} pasos con Predeterminado, así que las muestran sin separar. Prueba con Afín o Profundidad.",
       "stepGone": "Ese paso ya no está en la secuencia de Plegar."
     },
-    "import": {
-      "otherWorkspaceFirst": "Primero deshaz o rehaz las ediciones posteriores en el otro espacio de trabajo: la importación cambió Edición y Diagrama.",
-      "restoreFailed": "No se pudieron restaurar los pasos importados."
-    },
     "layerOrder": {
       "chosenOrderRemoved": "El orden de capas elegido para el paso era de su patrón anterior, así que se quitó. Deshacer lo recupera.",
       "copyNotFolded": "La copia no se pudo mostrar plegada, porque las restricciones de capas de este paso necesitan atención.",
