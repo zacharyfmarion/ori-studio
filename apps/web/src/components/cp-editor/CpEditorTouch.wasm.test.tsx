@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { gesture } from '../../cp-workspace/editing/canvasGestures.testSupport';
 import { CP_DEFAULT_FAVORITE_ACTION_IDS } from '../../cp-workspace/toolCatalog/cpToolFavorites';
+import { isShiftLatched } from '../../cp-workspace/touchModifiers/shiftLatch';
 import i18n from '../../i18n';
 import { cpActionLabel } from '../../i18n/cpVocab';
 import type { Point } from '../../lib/geometry';
@@ -132,6 +133,18 @@ describe.skipIf(!wasmAvailable)('the tools of a phone', () => {
     await press('Cancel this step');
     expect(queryByRole(document, 'button', 'Cancel this step')).toBeNull();
     expect(editorWindow()).not.toBeNull();
+  });
+
+  it('leave no Shift behind for Edit', async () => {
+    stubDevice(PHONE);
+    await openOnSquare();
+    await press('Tools');
+    await press('Add to selection');
+    expect(isShiftLatched()).toBe(true);
+    await key('Escape');
+    await press('Cancel');
+    expect(editorWindow()).toBeNull();
+    expect(isShiftLatched()).toBe(false);
   });
 
   it('are the rail’s on a tablet, and a sheet left open goes as a phone is turned into one', async () => {

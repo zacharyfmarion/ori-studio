@@ -192,6 +192,7 @@ export function closeCpEditor(id: number, how: CpEditorEnding): boolean {
   useOpening.setState({ opening: null });
   opening.committing.stop();
   opening.importing.stop();
+  resetShiftLatch();
   trackClosed(opening, how);
   void opening.editor.close();
   settle?.(how === 'crashed' ? 'cancelled' : how);
