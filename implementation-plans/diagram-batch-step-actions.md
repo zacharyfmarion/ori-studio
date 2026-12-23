@@ -40,8 +40,9 @@ pointer is a stack of cards, as the Fold pull flow draws a merged run.
   and commit once. All five callers pass `[id]`.
 - **Batch refresh nearly exists.** `refreshAllDiagramSteps()`
   (`capture/captureQueue.ts:59`) gives a queue with progress
-  (`diagramRefreshAll`), Stop, one undo entry and a summary toast. It needs an
-  explicit id set.
+  (`diagramRefreshAll`, since `diagramStepsRun`, which Copy view from shares:
+  `diagram-batch-copy-view.md`), Stop, one undo entry and a summary toast. It
+  needs an explicit id set.
 - **Reset Layout takes ids.** `resetStepPlaces(document, ids)`
   (`document/stepPlace.ts:123`) already takes ids and skips turns and locked
   steps.

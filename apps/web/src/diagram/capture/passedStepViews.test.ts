@@ -27,16 +27,12 @@ import {
   type Point,
 } from './flatPaper.testSupport';
 import { flatPageOf } from './poseCarry';
-import {
-  passedStepViews,
-  walkedAtOnce,
-  type PassedStepView,
-  type PassedStepViews,
-} from './passedStepViews';
+import { passedStepViews, type PassedStepView, type PassedStepViews } from './passedStepViews';
 import { cardsBetween } from './stepCards';
 import { carriedStepView } from './stepViewCarry';
 import type { SpatialPaperMap } from './spatialPoseCarry';
 import type { StepViewNow } from './stepViewModels';
+import { walkedAtOnce } from './stepViewWalk';
 
 type Side = 'front' | 'back';
 type Flat = Extract<DiagramCpRender, { mode: 'folded-flat' }>;

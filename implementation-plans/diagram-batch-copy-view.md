@@ -52,8 +52,8 @@ Copy view from
   | All show it already | Same view as step 188 (Apply is greyed) |
   | Some are shown another way | 8 steps aren't shown flat (or: in 3D, as a crease pattern) |
   | Some are out of date, or keep no faces | 3 steps need a Refresh first |
-  | Some share too little paper | Too little of the paper lines up with 2 steps |
-  | Some have lost their pattern or Fold step | 1 step's view couldn't be read |
+  | Some share too little paper | 2 steps share too little of the paper |
+  | Some have lost their pattern or Fold step | 1 step couldn't be read |
   | More than one of these | 5 steps can't take it (each reason in its tooltip) |
   | Steps are being folded again | 7 of 17 (Apply is Stop) |
 
@@ -157,6 +157,11 @@ job rather than copied.
   selection can change while it goes.
 - Any Stop ends the run: the row's, the menu's, a card's, or Cancel on the
   "Folding…" toast. What is done stays, and one undo takes all of it back.
+- An undo of what it has done so far ends it too, and so does another diagram
+  opened in its place. Neither leaves a toast: there is nothing left to say it
+  about. An edit made part way is kept as its own undo step: what the run does
+  after it is a second one.
+- A step edited while the run goes is left as it was edited.
 - Like one step's Apply, it asks nothing first.
 - At the end, one toast: "17 steps now show step 188's view", and under it any
   that were left and why: "Steps 35–42 aren't shown flat".
@@ -241,14 +246,22 @@ Paths are under `apps/web/src/`.
 - `diagram/capture/copyViewSources.ts`: the sources for several steps.
 - `diagram/capture/useStepViewWalk.ts` (new): a walk taken a few milliseconds at
   a time while a row is shown.
-- `diagram/capture/captureQueue.ts`: the shared run, and its Stop.
+- `diagram/capture/stepsRun.ts` (new): the run itself: one at a time, its
+  progress, its Stop, its undo entry, and whether its diagram is still open.
+- `diagram/capture/captureQueue.ts`: the loop both jobs capture through.
+- `diagram/capture/applyViewToSteps.ts` (new): the press: the view worked out,
+  the turns landed, the rest captured, and its toast.
+- `diagram/capture/stepsGivenView.ts` (new, pure): what each step comes to.
+- `diagram/capture/stepViewWalk.ts` (new): a walk's slices, and its wait for a
+  replay.
+- `diagram/capture/captureFolded.ts`: a view given without its spread to a 3D
+  fold with no layer order.
 - `diagram/capture/useDiagramBatchCopyView.ts` (new): the row's store binding.
 - `diagram/capture/useDiagramCopyView.ts`: the one-step row on the same walk.
 - `diagram/actions/diagramCopyViewActions.ts`: the counted lines, Stop, and the
   tooltip for several steps.
 - `diagram/fold/foldStepActions.ts`: `joinEntry` for an applied view.
-- `store/workspaceStore/diagramCapture.ts`, `diagram/capture/linkedPose.ts`:
-  the light, and the view without a spread.
+- `store/workspaceStore/diagramCapture.ts`: the light, and the applied view.
 - `store/workspaceStore/types.ts`, `diagramState.ts`,
   `slices/diagramSlice.ts`: the run with its `kind`; several pictures set in one
   edit.
@@ -259,6 +272,9 @@ Paths are under `apps/web/src/`.
   `diagram/useDiagramBatchActions.ts`: the run's `kind`, and its Stop.
 - `analytics/events.ts`, `trackDiagram.ts`, `docs/analytics.md`: `diagram view
   copied` gets `count_bucket` and `from: selected`, sent once for each Apply.
+- `lib/steps/stepRanges.ts`: a count of steps, on its own.
+- `styles/sonner.css`: a toast's description keeps its line breaks, so each
+  reason has a line. The element is sonner's, so the rule is global.
 - `public/locales/*/`: the new strings, in all nine catalogs.
 
 No file-format change: an applied view is an ordinary pose.
@@ -275,10 +291,10 @@ No file-format change: an applied view is an ordinary pose.
       turns identical, other angles within one rounding step, marks the same, an
       enlarged step the same, and no turn for a spread, an image, or a picture
       with no faces
-- [ ] The shared run. Refresh's own tests pass unchanged but for the renamed
+- [x] The shared run. Refresh's own tests pass unchanged but for the renamed
       state. New: one undo entry for turns and captures together; every Stop
       ends it and keeps what is done; Refresh and Apply wait for each other; a
-      diagram replaced part way
+      diagram replaced part way; an undo part way; a step edited part way
 - [ ] The row in the batch pane, for flat steps and crease patterns; the toast
 - [ ] Fold steps and 3D steps: the light, a fold with no layer order, one undo
 - [x] The one-step row on the same walk. Its tests pass, and Previous step gives

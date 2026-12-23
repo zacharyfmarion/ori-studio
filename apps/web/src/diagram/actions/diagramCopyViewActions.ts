@@ -1,5 +1,7 @@
 import type { TFunction } from 'i18next';
+import { formatStepRanges } from '../../lib/steps/stepRanges';
 import type { CopyViewSource, CopyViewSources } from '../capture/copyViewSources';
+import type { StepLeftWhy } from '../capture/passedStepViews';
 import type { StepViewMode } from '../capture/stepViewCarry';
 
 /**
@@ -223,6 +225,97 @@ function applyHeldReason(t: TFunction, apply: DiagramCopyViewApply, number: numb
         'Refresh this step to copy a view onto it'
       );
   }
+}
+
+/**
+ * Why `count` of the steps a view shown `mode` was given to are left as they
+ * are, `steps` naming them, as the subject the sentence begins with, so any
+ * way of naming them fits every language's.
+ */
+function leftReason(
+  t: TFunction,
+  mode: StepViewMode,
+  why: StepLeftWhy,
+  steps: string,
+  count: number
+): string {
+  switch (why) {
+    case 'shown-another-way':
+      return notShownReason(t, mode, steps, count);
+    case 'needs-refresh':
+      return t('panels:diagram.pose.copyViewLeftRefresh', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} needs a Refresh first',
+        defaultValue_other: '{{steps}} need a Refresh first',
+      });
+    case 'unread':
+      return t('panels:diagram.pose.copyViewLeftUnread', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} couldn’t be read',
+        defaultValue_other: '{{steps}} couldn’t be read',
+      });
+    case 'paper-size':
+      return t('panels:diagram.pose.copyViewLeftPaperSize', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} has paper of another size',
+        defaultValue_other: '{{steps}} have paper of another size',
+      });
+    case 'too-little-kept':
+      return t('panels:diagram.pose.copyViewLeftTooLittle', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} shares too little of the paper',
+        defaultValue_other: '{{steps}} share too little of the paper',
+      });
+    case 'past-newer-card':
+      return t('panels:diagram.pose.copyViewLeftNewerTurn', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} is past a turn from a newer Ori Studio',
+        defaultValue_other: '{{steps}} are past a turn from a newer Ori Studio',
+      });
+  }
+}
+
+/** Why steps not shown the way the view is are left: {@link leftReason}. */
+function notShownReason(t: TFunction, mode: StepViewMode, steps: string, count: number): string {
+  switch (mode) {
+    case 'folded-flat':
+      return t('panels:diagram.pose.copyViewLeftNotFlat', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} isn’t shown flat',
+        defaultValue_other: '{{steps}} aren’t shown flat',
+      });
+    case 'folded-3d':
+      return t('panels:diagram.pose.copyViewLeftNot3d', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} isn’t shown in 3D',
+        defaultValue_other: '{{steps}} aren’t shown in 3D',
+      });
+    case 'crease-pattern':
+      return t('panels:diagram.pose.copyViewLeftNotCreasePattern', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} isn’t shown as a crease pattern',
+        defaultValue_other: '{{steps}} aren’t shown as a crease pattern',
+      });
+  }
+}
+
+/** The steps a view shown `mode` left as they are, by their numbers, in a line for each reason: "Steps 35–42 aren’t shown flat". */
+export function stepsLeftLines(
+  t: TFunction,
+  mode: StepViewMode,
+  left: ReadonlyMap<StepLeftWhy, readonly number[]>
+): string[] {
+  return [...left].map(([why, numbers]) =>
+    leftReason(t, mode, why, formatStepRanges(numbers, 0, t), numbers.length)
+  );
 }
 
 /**

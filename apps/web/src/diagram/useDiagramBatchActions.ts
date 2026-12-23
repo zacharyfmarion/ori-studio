@@ -14,8 +14,9 @@ import {
   type DiagramBatchActions,
   type DiagramBatchActionState,
 } from './actions/diagramBatchActions';
-import { refreshDiagramSteps, stopRefreshAll } from './capture/captureQueue';
+import { refreshDiagramSteps } from './capture/captureQueue';
 import { refreshKind, type DiagramLinkStatus } from './capture/linkStatus';
+import { stopStepsRun } from './capture/stepsRun';
 import { linkStatusNow, useDiagramLinkStatuses } from './capture/useLinkStatus';
 import {
   isLockedStep,
@@ -43,7 +44,7 @@ function batchGate(
   diagram: DiagramDocument,
   ids: readonly string[],
   readOnly: boolean,
-  refreshing: DiagramBatchActionState['refreshing'],
+  run: DiagramBatchActionState['run'],
   statusOf: (step: DiagramStep) => DiagramLinkStatus | null | undefined
 ): DiagramBatchActionState {
   const selected = new Set(ids);
@@ -88,7 +89,7 @@ function batchGate(
     canMoveLater: canNudgeSteps(diagram, selected, 1),
     refreshable,
     poseAgain,
-    refreshing,
+    run,
     placed,
   };
 }
@@ -122,7 +123,7 @@ function bindBatchActions(
         if (refreshed > 0) trackDiagramStepsActedOn('refresh', refreshed, via);
       });
     },
-    stopRefreshing: stopRefreshAll,
+    stopRefreshing: stopStepsRun,
     duplicate: () => {
       if (store().duplicateDiagramSteps(ids)) trackDiagramStepsActedOn('duplicate', count, via);
     },
@@ -161,13 +162,7 @@ export function diagramBatchActions(
   const state = useWorkspaceStore.getState();
   const { diagram, diagramSelectedStepIds: ids } = state;
   if (!diagram || ids.length < 2) return null;
-  const gate = batchGate(
-    diagram,
-    ids,
-    state.diagramReadOnly,
-    state.diagramRefreshAll,
-    linkStatusNow
-  );
+  const gate = batchGate(diagram, ids, state.diagramReadOnly, state.diagramStepsRun, linkStatusNow);
   return bindBatchActions(ids, gate, t, via);
 }
 
@@ -188,7 +183,7 @@ const NO_STEPS: readonly DiagramStep[] = [];
 /**
  * {@link diagramBatchActions} for the Step pane, which shows them all the
  * time: rebuilt whenever the selection, the diagram, a selected step's link
- * or a refresh run changes.
+ * or the run going changes.
  *
  * The selected steps' links are checked in the background, as the grid checks
  * every card's (`useDiagramLinkStatuses`): ⌘A can select hundreds, and
@@ -200,7 +195,7 @@ export function useDiagramBatchActions(): DiagramBatchActions | null {
   const diagram = useWorkspaceStore((state) => state.diagram);
   const ids = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const refreshing = useWorkspaceStore((state) => state.diagramRefreshAll);
+  const run = useWorkspaceStore((state) => state.diagramStepsRun);
   const several = ids.length > 1;
   const steps = useMemo(() => {
     if (!diagram || !several) return NO_STEPS;
@@ -216,10 +211,10 @@ export function useDiagramBatchActions(): DiagramBatchActions | null {
         ? null
         : bindBatchActions(
             ids,
-            batchGate(diagram, ids, readOnly, refreshing, (step) => statuses.get(step.id)),
+            batchGate(diagram, ids, readOnly, run, (step) => statuses.get(step.id)),
             t,
             'pane'
           ),
-    [diagram, ids, several, readOnly, refreshing, statuses, t]
+    [diagram, ids, several, readOnly, run, statuses, t]
   );
 }

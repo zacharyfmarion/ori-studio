@@ -37,10 +37,7 @@ import { appliedLightOf, lightAlike } from './applyView';
 import { pageShownAt } from './poseCarry';
 import { cardsBetween } from './stepCards';
 import { carriedStepView, isStepViewMode, stepViewModeOf, type StepViewEnd } from './stepViewCarry';
-import type { StepViewNow } from './stepViewModels';
-
-/** Work that asks for one step's end after another, is given each as far as it can be had, and comes to a `T`. */
-export type StepViewWalk<T> = Generator<DiagramStep, T, StepViewNow>;
+import type { StepViewWalk } from './stepViewWalk';
 
 /** Why a step is left as it is. */
 export type StepLeftWhy =
@@ -169,26 +166,6 @@ function endShowing(end: StepViewEnd, render: DiagramCpRender): StepViewEnd {
     render,
     model: { mode: 'folded-flat', page: pageShownAt(end.model.page, end.render, render) },
   };
-}
-
-/** What a walk comes to, walked at once: each end as `read` has it now. */
-export function walkedAtOnce<T>(
-  walk: StepViewWalk<T>,
-  read: (step: DiagramStep) => StepViewNow
-): T {
-  let at = walk.next();
-  while (!at.done) at = walk.next(read(at.value));
-  return at.value;
-}
-
-/** What a walk comes to for a press: each end read whatever it takes, one after another. */
-export async function walkedByReading<T>(
-  walk: StepViewWalk<T>,
-  read: (step: DiagramStep) => Promise<StepViewNow>
-): Promise<T> {
-  let at = walk.next();
-  while (!at.done) at = walk.next(await read(at.value));
-  return at.value;
 }
 
 /**

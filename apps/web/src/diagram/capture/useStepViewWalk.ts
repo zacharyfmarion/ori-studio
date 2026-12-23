@@ -1,65 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { DiagramDocument, DiagramStep } from '../document/diagramDocument';
-import {
-  passedStepViews,
-  passedViewsKey,
-  type PassedStepViews,
-  type StepViewWalk,
-} from './passedStepViews';
-import type { StepViewNow } from './stepViewModels';
-
-/** How long a walk goes on before it gives the thread back: half a frame, so the pane scrolls and answers under it. */
-const SLICE_MS = 8;
-
-/** How a walk's steps are read while a row is only shown. */
-export interface StepViewReads {
-  /** A step's end as far as it can be had at once (`stepViewNow`). */
-  now: (step: DiagramStep) => StepViewNow;
-  /** A Fold step's in 3D, its state replayed (`readStepView`): it never rejects. */
-  replay: (step: DiagramStep) => Promise<StepViewNow>;
-}
-
-/** A walk taken as far as its first slice goes, to be gone on with. */
-export interface StartedWalk<T> {
-  /** What it came to; null while it is not over. */
-  end: () => { value: T } | null;
-  /** Go on a slice at a time, replaying what it meets, to its end; null once `signal` stops it, where it can be taken up again. */
-  goOn: (signal: AbortSignal) => Promise<{ value: T } | null>;
-}
-
-/** A walk started: its first slice walked at once, up to a Fold state to replay. */
-export function startedWalk<T>(walk: StepViewWalk<T>, reads: StepViewReads): StartedWalk<T> {
-  let at = walk.next();
-  /** A slice of it; whether it met a Fold state to replay. */
-  const slice = (): boolean => {
-    const until = performance.now() + SLICE_MS;
-    while (!at.done && performance.now() < until) {
-      const now = reads.now(at.value);
-      if (now.status === 'replay') return true;
-      at = walk.next(now);
-    }
-    return false;
-  };
-  let toReplay = slice();
-  const end = () => (at.done ? { value: at.value } : null);
-  return {
-    end,
-    goOn: async (signal) => {
-      while (!at.done) {
-        const replayed = toReplay ? await reads.replay(at.value) : await nextTask();
-        if (signal.aborted) return null;
-        if (replayed) at = walk.next(replayed);
-        toReplay = slice();
-      }
-      return end();
-    },
-  };
-}
-
-/** Let the page breathe between slices. */
-function nextTask(): Promise<null> {
-  return new Promise((resolve) => setTimeout(() => resolve(null), 0));
-}
+import type { DiagramDocument } from '../document/diagramDocument';
+import { passedStepViews, passedViewsKey, type PassedStepViews } from './passedStepViews';
+import { startedWalk, type StepViewReads, type StepViewWalk } from './stepViewWalk';
 
 /**
  * What a walk comes to while a row is shown (`passedStepViews.ts`): at once

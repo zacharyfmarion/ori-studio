@@ -13,8 +13,8 @@ import { batchCopyViewStart } from './batchCopyViewStart';
 import { copyViewSourcesOf } from './copyViewSources';
 import { bookFold, posed, storedFaces } from './flatPaper.testSupport';
 import { flatPageOf } from './poseCarry';
-import { walkedAtOnce } from './passedStepViews';
 import type { StepViewNow } from './stepViewModels';
+import { walkedAtOnce } from './stepViewWalk';
 
 /** A flat linked step showing a book fold turned `degrees`, its picture keeping its faces. */
 const flat = (id: string, degrees: number): DiagramStep =>

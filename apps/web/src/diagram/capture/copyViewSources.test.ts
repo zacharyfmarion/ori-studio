@@ -158,7 +158,7 @@ describe('the steps Copy view from offers for several steps', () => {
     // Two ways among them: either can be given. The one crease pattern is no source for itself.
     expect(offered(document, 'a', 'c', 'e', 'f')).toEqual({
       previous: null,
-      listed: ['b', 'c', 'd', 'e'].filter((id) => id !== 'c' && id !== 'e'),
+      listed: ['b', 'd'],
     });
     expect(offered(document, 'b', 'c', 'd', 'e')).toEqual({
       previous: ['a', { kind: 'shown-as', mode: 'crease-pattern' }],

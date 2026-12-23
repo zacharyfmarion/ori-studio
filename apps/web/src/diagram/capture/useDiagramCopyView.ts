@@ -16,18 +16,13 @@ import { applyDiagramFoldStepView } from '../fold/foldStepActions';
 import { lightAlike, spreadAlike } from './applyView';
 import { copyViewSourcesOf, type CopyViewSources } from './copyViewSources';
 import { openLinkedPoseOf, useOpenLinkedPose } from './openLinkedPose';
-import {
-  passedStepViews,
-  walkedAtOnce,
-  walkedByReading,
-  type PassedStepViews,
-  type StepLeftWhy,
-} from './passedStepViews';
+import { passedStepViews, type PassedStepViews, type StepLeftWhy } from './passedStepViews';
 import { cardsBetween } from './stepCards';
 import { queueStepPoseEdit } from './stepPoseQueue';
 import { readStepView, stepViewNow, type StepViewNow } from './stepViewModels';
+import { walkedAtOnce, walkedByReading, type StepViewReads } from './stepViewWalk';
 import { useDiagramLinkStatuses } from './useLinkStatus';
-import { usePassing, useStepViewWalk, type Passing, type StepViewReads } from './useStepViewWalk';
+import { usePassing, useStepViewWalk, type Passing } from './useStepViewWalk';
 import { viewCopiedRender } from './viewCopied';
 import { dropWaitingOrbit } from './waitingOrbit';
 

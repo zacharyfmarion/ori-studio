@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { ShortcutActionId } from '../../keyboard/shortcuts';
 import { formatStepRanges } from '../../lib/steps/stepRanges';
+import type { DiagramStepsRun } from '../../store/workspaceStore/diagramCapture';
 import type {
   DiagramStepAction,
   DiagramStepActionId,
@@ -61,10 +62,12 @@ export interface DiagramBatchActionState {
   /** How many selected steps are behind but folded part way in the simulator: only Pose captures them again (D19). */
   poseAgain: number;
   /**
-   * A refresh run that is going — this selection's, or the header's Refresh
-   * out-of-date steps, one at a time — and how far it is; null for none.
+   * The run over steps' pictures that is going, one at a time, and how far it
+   * is: a refresh — this selection's, or the header's Refresh out-of-date
+   * steps — or a view given to the selected steps (Copy view from); null for
+   * none.
    */
-  refreshing: { done: number; total: number } | null;
+  run: DiagramStepsRun | null;
   /** A selected step this build may change is placed by hand on the pages: Reset Layout has something to take back. */
   placed: boolean;
 }
@@ -163,14 +166,14 @@ export function buildDiagramBatchActions(
     id: DiagramStepActionId,
     label: string,
     run: () => void,
-    extra: Partial<Pick<DiagramStepCommand, 'hint' | 'danger'>> = {}
+    extra: Partial<Pick<DiagramStepCommand, 'hint' | 'danger' | 'disabled'>> = {}
   ): DiagramStepCommand => {
     const shortcutId = BATCH_SHORTCUTS[id];
     return {
       kind: 'command',
       id,
       label,
-      disabled: state.readOnly,
+      disabled: state.readOnly || !!extra.disabled,
       ...(state.readOnly ? { hint: readOnlyHint } : extra.hint ? { hint: extra.hint } : {}),
       ...(extra.danger ? { danger: true } : {}),
       ...(shortcutId ? { shortcutId } : {}),
@@ -179,14 +182,16 @@ export function buildDiagramBatchActions(
   };
   const entries = countedEntries(state.numbers.length, state.turns, t);
 
-  // While any run goes — this one or the header's — its Stop takes the row's place.
-  const refresh: DiagramStepCommand | null = state.refreshing
+  // While any refresh goes — this one or the header's — its Stop takes the row's place.
+  // A view being given to steps, whose Stop is Copy view from's, is waited for.
+  const refreshing = state.run?.kind === 'refresh' ? state.run : null;
+  const refresh: DiagramStepCommand | null = refreshing
     ? {
         kind: 'command',
         id: 'stop-refreshing',
         label: t('panels:diagram.batch.stopRefreshing', 'Stop Refreshing ({{done}} of {{total}})', {
-          done: state.refreshing.done,
-          total: state.refreshing.total,
+          done: refreshing.done,
+          total: refreshing.total,
         }),
         disabled: false,
         run: deps.stopRefreshing,
@@ -200,17 +205,25 @@ export function buildDiagramBatchActions(
             defaultValue_other: 'Refresh {{count}} Pictures',
           }),
           deps.refresh,
-          // The steps it leaves for Pose, named as the header's Refresh names them.
-          state.poseAgain > 0
+          state.run !== null
             ? {
-                hint: t('panels:diagram.header.onlyPoseAgain', {
-                  count: state.poseAgain,
-                  defaultValue_one: '1 step folded part way in the simulator needs Pose Again.',
-                  defaultValue_other:
-                    '{{count}} steps folded part way in the simulator need Pose Again.',
-                }),
+                disabled: true,
+                hint: t(
+                  'panels:diagram.batch.waitForView',
+                  'Steps are being given a view. Wait for that to finish, or stop it.'
+                ),
               }
-            : {}
+            : // The steps it leaves for Pose, named as the header's Refresh names them.
+              state.poseAgain > 0
+              ? {
+                  hint: t('panels:diagram.header.onlyPoseAgain', {
+                    count: state.poseAgain,
+                    defaultValue_one: '1 step folded part way in the simulator needs Pose Again.',
+                    defaultValue_other:
+                      '{{count}} steps folded part way in the simulator need Pose Again.',
+                  }),
+                }
+              : {}
         )
       : null;
 

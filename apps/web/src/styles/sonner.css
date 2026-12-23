@@ -58,9 +58,13 @@
 }
 
 /* Beats `[data-sonner-toaster][data-sonner-theme='dark'] [data-description]`
- * (0,3,0). */
+ * (0,3,0).
+ *
+ * `pre-line`: a description that gives several reasons gives each its own line,
+ * by a line break in its text. */
 :root [data-sonner-toaster][data-sonner-theme] [data-description] {
   color: var(--text-secondary);
+  white-space: pre-line;
 }
 
 /* The action button.

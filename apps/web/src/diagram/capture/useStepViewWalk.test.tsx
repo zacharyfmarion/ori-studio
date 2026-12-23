@@ -3,9 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramStep } from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
-import type { StepViewWalk } from './passedStepViews';
 import type { StepViewNow } from './stepViewModels';
-import { startedWalk, useStepViewWalk, type StepViewReads } from './useStepViewWalk';
+import { inSlices, startedWalk, type StepViewReads, type StepViewWalk } from './stepViewWalk';
+import { useStepViewWalk } from './useStepViewWalk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -81,6 +81,46 @@ describe('a walk taken in slices', () => {
     expect(await stopped).toBeNull();
     expect(await again).toMatchObject({ value: { length: 5 } });
     expect(slow.read).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('stops at once while it waits for a replay, and waits for one again when it is taken up', async () => {
+    const fold = reads(0, ['b']);
+    fold.replay.mockImplementationOnce(() => new Promise(() => undefined));
+    const walk = startedWalk(reading('a', 'b', 'c'), fold);
+    const stop = new AbortController();
+    const stopped = walk.goOn(stop.signal);
+    stop.abort();
+    expect(await stopped).toBeNull();
+    expect(await walk.goOn(new AbortController().signal)).toEqual({
+      value: ['a unread', 'b needs-refresh', 'c unread'],
+    });
+  });
+});
+
+describe('work done in slices', () => {
+  /** `items` done one after another, each taking `ms` of the clock; those done so far. */
+  function doing(ms: number, signal: AbortSignal) {
+    const done: number[] = [];
+    const finished = inSlices([1, 2, 3, 4, 5], signal, (item) => {
+      clock += ms;
+      done.push(item);
+    });
+    return { done, finished };
+  }
+
+  it('does each in turn, and gives the thread back at the end of a slice', async () => {
+    const { done, finished } = doing(5, new AbortController().signal);
+    expect(done).toEqual([1, 2]);
+    expect(await finished).toBe(true);
+    expect(done).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('goes no further once it is stopped, and says it was', async () => {
+    const stop = new AbortController();
+    const { done, finished } = doing(5, stop.signal);
+    stop.abort();
+    expect(await finished).toBe(false);
+    expect(done).toEqual([1, 2]);
   });
 });
 

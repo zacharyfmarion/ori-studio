@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { englishT } from '../../i18n/english.testSupport';
 import type { CopyViewGives, CopyViewSource } from '../capture/copyViewSources';
-import { buildDiagramCopyViewRow, type DiagramCopyViewState } from './diagramCopyViewActions';
+import type { StepLeftWhy } from '../capture/passedStepViews';
+import {
+  buildDiagramCopyViewRow,
+  stepsLeftLines,
+  type DiagramCopyViewState,
+} from './diagramCopyViewActions';
 
 /** The English defaults, their `{{names}}` filled in as i18next fills them. */
 const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
@@ -228,5 +234,61 @@ describe('the Copy view from row', () => {
       reason: null,
       apply: { disabled: true, hint: 'Choose a step' },
     });
+  });
+});
+
+describe('the steps a view left as they were', () => {
+  const english = englishT();
+
+  it('says why in a line for each reason, the steps named as a selection of them is', () => {
+    expect(
+      stepsLeftLines(
+        english,
+        'folded-flat',
+        new Map([
+          ['shown-another-way', [35, 36, 37, 42]],
+          ['needs-refresh', [40]],
+        ])
+      )
+    ).toEqual(['Steps 35–37, 42 aren’t shown flat', 'Step 40 needs a Refresh first']);
+    expect(stepsLeftLines(english, 'folded-flat', new Map())).toEqual([]);
+  });
+
+  it('has its words for every reason, for one step and for several', () => {
+    const said = (why: Parameters<typeof stepsLeftLines>[2]) =>
+      (['folded-flat', 'folded-3d', 'crease-pattern'] as const).map(
+        (mode) => stepsLeftLines(english, mode, why)[0]
+      );
+    expect(said(new Map([['shown-another-way', [7]]]))).toEqual([
+      'Step 7 isn’t shown flat',
+      'Step 7 isn’t shown in 3D',
+      'Step 7 isn’t shown as a crease pattern',
+    ]);
+    expect(said(new Map([['shown-another-way', [7, 8]]]))).toEqual([
+      'Steps 7–8 aren’t shown flat',
+      'Steps 7–8 aren’t shown in 3D',
+      'Steps 7–8 aren’t shown as a crease pattern',
+    ]);
+    const flat = (why: StepLeftWhy) =>
+      [[7], [7, 8]].map(
+        (numbers) => stepsLeftLines(english, 'folded-flat', new Map([[why, numbers]]))[0]
+      );
+    expect(flat('needs-refresh')).toEqual([
+      'Step 7 needs a Refresh first',
+      'Steps 7–8 need a Refresh first',
+    ]);
+    expect(flat('unread')).toEqual(['Step 7 couldn’t be read', 'Steps 7–8 couldn’t be read']);
+    expect(flat('paper-size')).toEqual([
+      'Step 7 has paper of another size',
+      'Steps 7–8 have paper of another size',
+    ]);
+    expect(flat('too-little-kept')).toEqual([
+      'Step 7 shares too little of the paper',
+      'Steps 7–8 share too little of the paper',
+    ]);
+    expect(flat('past-newer-card')).toEqual([
+      'Step 7 is past a turn from a newer Ori Studio',
+      'Steps 7–8 are past a turn from a newer Ori Studio',
+    ]);
   });
 });

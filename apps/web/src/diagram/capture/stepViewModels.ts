@@ -17,10 +17,7 @@
  *   picture does, freed at once and kept per step.
  *
  * The step a view is copied onto is held first when its link says Apply
- * cannot pose what its picture shows: a fold whose pattern or Fold step
- * changed since (`stale`) waits for a Refresh, and one whose pattern or step
- * is gone (`missing`) cannot be posed at all. A link that cannot be told
- * yet (`unknown`) holds nothing: the press finds out.
+ * cannot pose what its picture shows (`heldByLink`).
  *
  * Store-bound, React-free.
  */
@@ -39,6 +36,7 @@ import {
   type DiagramFoldStepSource,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { heldByLink } from './applyView';
 import { chooseStepCreases, knownCreasesOf } from './captureCreases';
 import { capture3dFold, captureModel } from './captureFolded';
 import { CaptureEngineLostError } from './engineLoss';
@@ -102,9 +100,8 @@ export function stepViewNow(
   if (isLockedStep(step) || (source?.kind !== 'cp' && source?.kind !== 'fold-step'))
     return { status: 'unread' };
   const { render } = source;
-  if (role === 'target' && live.link === 'missing') return { status: 'unread' };
-  const folded = render.mode === 'folded-flat' || render.mode === 'folded-3d';
-  if (role === 'target' && folded && live.link === 'stale') return { status: 'needs-refresh' };
+  const held = role === 'target' ? heldByLink(render, live.link) : null;
+  if (held) return { status: held };
   switch (render.mode) {
     case 'crease-pattern':
       return read(render, { mode: 'crease-pattern' });

@@ -1,0 +1,430 @@
+/**
+ * One step's view given to several, with the real kernels: pictures turned as
+ * they are, the rest captured again, in one undo step, and what ends it part
+ * way.
+ */
+import '../../layer-spread/captureWorker.testSupport';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
+import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import { useLayoutStore } from '../../store/layoutStore';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
+import {
+  createDiagram,
+  stepById,
+  type DiagramCpRender,
+  type DiagramCpSource,
+  type DiagramDocument,
+} from '../document/diagramDocument';
+import { applyViewToSteps } from './applyViewToSteps';
+import { knownCreasesOf } from './captureCreases';
+import { refreshDiagramSteps } from './captureQueue';
+import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
+import { openInEdit, ownStep } from './ownedStep.testSupport';
+import { patternOf, showLinkedStepAs } from './stepCaptureActions';
+import { keepStepHold } from './stepHold';
+import { stopStepsRun } from './stepsRun';
+import { linkStatusNow } from './useLinkStatus';
+
+const edit = vi.hoisted(() => ({ kernel: null as unknown }));
+// Edit's kernel in-process, where the app reaches it through its worker.
+vi.mock('../../engines/engineHost', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../engines/engineHost')>()),
+  connectEngine: async () => edit.kernel,
+  isEngineConnected: () => edit.kernel !== null,
+}));
+vi.mock('../../monitoring', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  reportError: vi.fn(),
+}));
+const toasts = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toasts }));
+const analytics = vi.hoisted(() => ({ trackDiagramViewCopied: vi.fn() }));
+vi.mock('../../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics')>()),
+  ...analytics,
+}));
+
+const { engines, instead } = InProcessWorker;
+const state = () => useWorkspaceStore.getState();
+const diagram = () => state().diagram!;
+const step = (stepId: string) => stepById(diagram(), stepId)!;
+const source = (stepId: string) => step(stepId).source as DiagramCpSource;
+const never = () => new Promise<never>(() => undefined);
+/** The labels of what can be undone, oldest first. */
+const undoable = () => state().diagramHistory.past.map(({ label }) => label);
+/** How many times the engines started since the `from`th were asked to fold. */
+const foldsSince = (from: number) =>
+  engines.slice(from).flatMap(({ calls }) => calls.filter((call) => /^fold(Figure|3d)$/.test(call)))
+    .length;
+
+describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
+  let kernel: OristudioCpWorkerApi;
+
+  beforeAll(async () => {
+    const { cpKernel } = await import('../dataset/datasetKernel');
+    kernel = cpKernel();
+  });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal('Worker', InProcessWorker);
+    vi.stubGlobal('ErrorEvent', WorkerErrorEvent);
+    InProcessWorker.reset();
+    edit.kernel = null;
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    useLayoutStore.setState({ activeWorkspace: 'diagram' });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** Steps that own these patterns, shown folded, their layers not spread as a new flat fold's are. */
+  async function folded(...drawings: OristudioCpDocumentSnapshot[]): Promise<string[]> {
+    const steps: string[] = [];
+    for (const drawing of drawings) {
+      const stepId = await ownStep(kernel, drawing);
+      expect(await showLinkedStepAs(stepId, 'folded', 'card')).toBe(true);
+      const { render } = source(stepId);
+      if (render.mode === 'folded-flat' && render.spread) await pose(stepId, {});
+      steps.push(stepId);
+    }
+    return steps;
+  }
+
+  /** A step shown `change`, its layers not spread unless that says so, captured as its own pose verbs capture it. */
+  async function pose(stepId: string, change: object, light?: { azimuth: number }): Promise<void> {
+    const own = source(stepId);
+    const { spread: _own, ...unspread } = own.render as Extract<
+      DiagramCpRender,
+      { mode: 'folded-flat' }
+    >;
+    const outcome = await state().captureDiagramStep(stepId, {
+      ...patternOf(own),
+      scope: own.scope,
+      known: knownCreasesOf(own),
+      render: { ...unspread, ...change } as DiagramCpRender,
+      kind: 'diagram-capture',
+      label: 'Adjust pose',
+      hold: keepStepHold(own),
+      ...(light ? { light: { enabled: true, elevation: 45, ...light } } : {}),
+    });
+    expect(outcome).toMatchObject({ status: 'captured', changed: true });
+  }
+
+  /** Its picture behind its pattern. */
+  function outOfDate(stepId: string): void {
+    const steps = diagram().steps.map((entry) =>
+      entry.id === stepId
+        ? { ...entry, source: { ...source(stepId), fingerprint: `${source(stepId).fingerprint}-` } }
+        : entry
+    ) as DiagramDocument['steps'];
+    useWorkspaceStore.setState({ diagram: { ...diagram(), steps } });
+    expect(linkStatusNow(step(stepId))).toBe('stale');
+  }
+
+  const nothingToUndo = () =>
+    useWorkspaceStore.setState({ diagramHistory: { past: [], future: [] } });
+
+  /** The view of the first of `steps` given to all of them; `then` once it has given it to one and folds the next. */
+  async function givenPartWay<T>(
+    steps: readonly string[],
+    then: (folding: string) => T
+  ): Promise<{ came: Awaited<ReturnType<typeof applyViewToSteps>>; then: T }> {
+    const capture = state().captureDiagramStep;
+    const asked: string[] = [];
+    useWorkspaceStore.setState({
+      captureDiagramStep: (...request) => {
+        asked.push(request[0]);
+        if (asked.length === 2) instead.set('foldFigure', never);
+        return capture(...request);
+      },
+    });
+    const next = engines.length;
+    const pressed = applyViewToSteps(steps[0]!, steps, 'selected');
+    await vi.waitFor(() => expect(foldsSince(next)).toBe(2));
+    const said = then(asked[1]!);
+    const came = await pressed;
+    expect(asked).toHaveLength(2);
+    expect(state()).toMatchObject({ diagramStepsRun: null, diagramCaptures: {} });
+    return { came, then: said };
+  }
+
+  it('turns the pictures of the steps that only need turning, folding none, as one undo step', async () => {
+    const steps = await folded(HALVED, HALVED, HALVED);
+    const [first, second, third] = steps as [string, string, string];
+    await pose(first, { rotationDeg: 90 });
+    nothingToUndo();
+    const before = diagram();
+    const next = engines.length;
+    const came = await applyViewToSteps(first, steps, 'selected');
+    expect(came).toEqual(
+      new Map([
+        [second, 'given'],
+        [third, 'given'],
+      ])
+    );
+    expect(engines).toHaveLength(next);
+    for (const stepId of [second, third]) {
+      expect(source(stepId).render).toEqual(source(first).render);
+      expect(step(stepId).picture).toEqual(step(first).picture);
+    }
+    expect(step(first)).toBe(stepById(before, first));
+    expect(undoable()).toEqual(['Apply view']);
+    expect(toasts.success.mock.calls).toEqual([['2 steps now show step 1’s view', undefined]]);
+    expect(analytics.trackDiagramViewCopied.mock.calls).toEqual([
+      [
+        {
+          from: 'selected',
+          render: 'folded_flat',
+          acrossTurn: false,
+          spreadChanged: false,
+          lightChanged: false,
+          count: 2,
+        },
+      ],
+    ]);
+
+    state().undoDiagram();
+    expect(diagram()).toBe(before);
+    state().redoDiagram();
+    expect(source(third).render).toEqual(source(first).render);
+
+    // Again, there is nothing to give, nothing to undo and nothing to say.
+    nothingToUndo();
+    expect([
+      ...((await applyViewToSteps(first, steps, 'selected')) as Map<string, string>),
+    ]).toEqual([
+      [second, 'same'],
+      [third, 'same'],
+    ]);
+    expect(undoable()).toEqual([]);
+    expect(toasts.success).toHaveBeenCalledOnce();
+    expect(analytics.trackDiagramViewCopied).toHaveBeenCalledOnce();
+  });
+
+  it('folds again the steps whose side or spread changes, on one engine, in the same undo step', async () => {
+    const steps = await folded(HALVED, HALVED, HALVED, HALVED);
+    const [first, other, turned, spread] = steps as [string, string, string, string];
+    await pose(first, { side: 'back', rotationDeg: 30 });
+    await pose(turned, { side: 'back' });
+    await pose(spread, { side: 'back', spread: { kind: 'depth', amount: 0.1, toward: 'up' } });
+    nothingToUndo();
+    const before = diagram();
+    const next = engines.length;
+    const running = applyViewToSteps(first, steps, 'selected');
+    // One at a time: nothing else is begun while it goes.
+    expect(await applyViewToSteps(turned, steps, 'selected')).toBeNull();
+    expect(await refreshDiagramSteps(steps)).toBe(0);
+    expect([...((await running) as Map<string, string>).values()]).toEqual([
+      'given',
+      'given',
+      'given',
+    ]);
+    expect(foldsSince(next)).toBe(2);
+    expect(engines).toHaveLength(next + 1);
+    for (const stepId of [other, turned, spread]) {
+      expect(source(stepId).render).toEqual(source(first).render);
+      expect(step(stepId).picture).toEqual(step(first).picture);
+    }
+    expect(undoable()).toEqual(['Apply view']);
+    expect(analytics.trackDiagramViewCopied).toHaveBeenCalledWith(
+      expect.objectContaining({ spreadChanged: true, count: 3 })
+    );
+    state().undoDiagram();
+    expect(diagram()).toBe(before);
+    await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+  });
+
+  it('leaves the steps that cannot take it as they are, and says which and why', async () => {
+    const steps = await folded(HALVED, HALVED, HALVED);
+    const [first, stale, last] = steps as [string, string, string];
+    const pattern = await ownStep(kernel, HALVED);
+    await pose(first, { rotationDeg: 45 });
+    outOfDate(stale);
+    const before = [step(stale), step(pattern)];
+    const came = await applyViewToSteps(first, [...steps, pattern], 'selected');
+    // The one out of date passes the view on, and is only not changed itself.
+    expect([...(came as Map<string, string>)].sort()).toEqual(
+      [
+        [stale, 'needs-refresh'],
+        [last, 'given'],
+        [pattern, 'shown-another-way'],
+      ].sort()
+    );
+    expect([step(stale), step(pattern)]).toEqual(before);
+    expect(source(last).render).toEqual(source(first).render);
+    expect(toasts.success.mock.calls).toEqual([
+      [
+        '1 step now shows step 1’s view',
+        { description: 'Step 2 needs a Refresh first\nStep 4 isn’t shown flat' },
+      ],
+    ]);
+
+    // With none that could, that is all there is to say.
+    toasts.success.mockClear();
+    analytics.trackDiagramViewCopied.mockClear();
+    await applyViewToSteps(first, [stale, pattern], 'step');
+    expect(toasts.success).not.toHaveBeenCalled();
+    expect(toasts.message.mock.calls).toEqual([
+      ['Step 2 needs a Refresh first', { description: 'Step 4 isn’t shown flat' }],
+    ]);
+    expect(analytics.trackDiagramViewCopied).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, (folding: string) => boolean | void]>([
+    ['its own Stop', () => stopStepsRun()],
+    ['the Stop on the card of the step it folds', (folding) => state().stopDiagramCapture(folding)],
+    ['Cancel on the Folding toast', () => state().stopOristudioCpFolds()],
+  ])('ends at %s, and keeps what it has done', async (_stop, press) => {
+    const steps = await folded(HALVED, HALVED, HALVED, HALVED);
+    const [first, done, folding, last] = steps as [string, string, string, string];
+    await pose(first, { side: 'back' });
+    nothingToUndo();
+    const before = diagram();
+    const { came } = await givenPartWay(steps, (at) => {
+      expect(at).toBe(folding);
+      expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 3, done: 1 });
+      expect(press(at)).not.toBe(false);
+    });
+    expect(came).toEqual(new Map([[done, 'given']]));
+    expect(source(done).render).toEqual(source(first).render);
+    expect([step(folding), step(last)]).toEqual([
+      stepById(before, folding),
+      stepById(before, last),
+    ]);
+    expect(undoable()).toEqual(['Apply view']);
+    expect(toasts.success.mock.calls).toEqual([['1 step now shows step 1’s view', undefined]]);
+    expect(toasts.error).not.toHaveBeenCalled();
+    state().undoDiagram();
+    expect(diagram()).toBe(before);
+  });
+
+  it('ends when what it did is undone, or its diagram replaced, and says nothing', async () => {
+    const steps = await folded(HALVED, HALVED, HALVED, HALVED);
+    await pose(steps[0]!, { side: 'back' });
+    nothingToUndo();
+    const before = diagram();
+    const undone = await givenPartWay(steps, () => state().undoDiagram());
+    expect(undone.came).toBeNull();
+    expect(diagram()).toBe(before);
+    expect(undoable()).toEqual([]);
+
+    instead.clear();
+    const replaced = await givenPartWay(steps, () => {
+      state().installDiagram({
+        document: createDiagram({ newId: () => 'another' }),
+        readOnly: false,
+        raw: {},
+      });
+      return diagram();
+    });
+    expect(replaced.came).toBeNull();
+    expect(diagram()).toBe(replaced.then);
+    expect(toasts.success).not.toHaveBeenCalled();
+    expect(toasts.error).not.toHaveBeenCalled();
+    expect(analytics.trackDiagramViewCopied).not.toHaveBeenCalled();
+  });
+
+  it('leaves a step the user changes meanwhile as they made it', async () => {
+    const steps = await folded(HALVED, HALVED, HALVED, HALVED);
+    const [first, , theirs, last] = steps as [string, string, string, string];
+    await pose(first, { side: 'back' });
+    nothingToUndo();
+    const capture = state().captureDiagramStep;
+    useWorkspaceStore.setState({
+      captureDiagramStep: async (...request) => {
+        useWorkspaceStore.setState({ captureDiagramStep: capture });
+        const outcome = await capture(...request);
+        await pose(theirs, { rotationDeg: 45 });
+        return outcome;
+      },
+    });
+    const came = await applyViewToSteps(first, steps, 'selected');
+    expect(came).toMatchObject({ size: 2 });
+    expect(source(theirs).render).toMatchObject({ side: 'front', rotationDeg: 45 });
+    expect(source(last).render).toEqual(source(first).render);
+    expect(undoable()).toEqual(['Apply view', 'Adjust pose', 'Apply view']);
+  });
+
+  it('gives a view in 3D with its light, each step read before any is changed', async () => {
+    const steps = await folded(RAISED, RAISED, RAISED);
+    const [first, second, third] = steps as [string, string, string];
+    const camera = { yaw: 1.1, pitch: 0.35, zoom: 1.5 };
+    await pose(first, { camera }, { azimuth: 210 });
+    nothingToUndo();
+    const before = diagram();
+    const running = applyViewToSteps(first, steps, 'selected');
+    // It folds from the first: its Stop is there at once.
+    expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 2, done: 0 });
+    expect([...((await running) as Map<string, string>).values()]).toEqual(['given', 'given']);
+    for (const stepId of [second, third]) {
+      const { render } = source(stepId);
+      if (render.mode !== 'folded-3d') throw new Error('not in 3D');
+      expect(render.camera.yaw).toBeCloseTo(camera.yaw, 6);
+      expect(render.camera.pitch).toBeCloseTo(camera.pitch, 6);
+      // Its own zoom.
+      expect(render.camera.zoom).toBe(1);
+      expect(step(stepId).light).toEqual({ enabled: true, elevation: 45, azimuth: 210 });
+    }
+    expect(undoable()).toEqual(['Apply view']);
+    expect(analytics.trackDiagramViewCopied).toHaveBeenCalledWith({
+      from: 'selected',
+      render: 'folded_3d',
+      acrossTurn: false,
+      spreadChanged: false,
+      lightChanged: true,
+      count: 2,
+    });
+    state().undoDiagram();
+    expect(diagram()).toBe(before);
+    await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+  });
+
+  it('stopped while it reads the first in 3D, has done nothing, and says nothing', async () => {
+    const steps = await folded(RAISED, RAISED);
+    await pose(steps[0]!, { camera: { yaw: 1, pitch: 0.2, zoom: 1 } });
+    nothingToUndo();
+    const before = diagram();
+    instead.set('fold3d', never);
+    const next = engines.length;
+    const running = applyViewToSteps(steps[0]!, steps, 'selected');
+    await vi.waitFor(() => expect(foldsSince(next)).toBe(1));
+    stopStepsRun();
+    expect(await running).toBeNull();
+    expect(diagram()).toBe(before);
+    expect(state().diagramStepsRun).toBeNull();
+    expect(toasts.message).not.toHaveBeenCalled();
+  });
+
+  it('gives a crease pattern’s view to the steps of Edit’s pattern and their own, folding none', async () => {
+    edit.kernel = kernel;
+    const linked = await openInEdit(HALVED, 1);
+    const steps = [await ownStep(kernel, HALVED), ...linked, await ownStep(kernel, RAISED)];
+    expect(await showLinkedStepAs(linked[0]!, 'crease-pattern', 'card')).toBe(true);
+    await pose(steps[0]!, { rotationDeg: 90, side: 'back', flipCreases: true });
+    nothingToUndo();
+    const next = engines.length;
+    const asked = vi.spyOn(kernel, 'foldFigure');
+    const came = await applyViewToSteps(steps[0]!, steps, 'selected');
+    expect(came).toMatchObject({ size: 2 });
+    for (const stepId of steps.slice(1))
+      expect(source(stepId).render).toEqual(source(steps[0]!).render);
+    expect(foldsSince(next)).toBe(0);
+    expect(asked).not.toHaveBeenCalled();
+    expect(undoable()).toEqual(['Apply view']);
+  });
+
+  it('says the view could not be read when the step it is taken from has none', async () => {
+    const [first, second] = (await folded(HALVED, HALVED)) as [string, string];
+    const steps = diagram().steps.map((entry) =>
+      entry.id === first ? { ...entry, picture: null } : entry
+    ) as DiagramDocument['steps'];
+    useWorkspaceStore.setState({ diagram: { ...diagram(), steps } });
+    nothingToUndo();
+    expect(await applyViewToSteps(first, [first, second], 'selected')).toBe('unread');
+    expect(undoable()).toEqual([]);
+    expect(state().diagramStepsRun).toBeNull();
+  });
+});

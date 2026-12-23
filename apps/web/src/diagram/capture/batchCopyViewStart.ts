@@ -20,8 +20,9 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import type { CopyViewSources } from './copyViewSources';
-import { passedStepViews, type PassedStepView, type StepViewWalk } from './passedStepViews';
+import { passedStepViews, type PassedStepView } from './passedStepViews';
 import { sameSpatialView } from './spatialPoseCarry';
+import type { StepViewWalk } from './stepViewWalk';
 
 const PREVIOUS: DiagramCopyViewChoice = { kind: 'previous' };
 
