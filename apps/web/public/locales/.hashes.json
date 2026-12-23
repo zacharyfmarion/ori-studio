@@ -7619,7 +7619,8 @@
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
     "toasts:diagram.capture.poseAgain": "31e23477469c",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15241,7 +15242,8 @@
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
     "toasts:diagram.capture.poseAgain": "31e23477469c",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22865,7 +22867,8 @@
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
     "toasts:diagram.capture.poseAgain": "31e23477469c",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30034,7 +30037,8 @@
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
     "toasts:diagram.capture.poseAgain": "31e23477469c",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37203,7 +37207,8 @@
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
     "toasts:diagram.capture.poseAgain": "31e23477469c",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44825,7 +44830,8 @@
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
     "toasts:diagram.capture.poseAgain": "31e23477469c",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52447,7 +52453,8 @@
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
     "toasts:diagram.capture.poseAgain": "31e23477469c",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59616,6 +59623,7 @@
     "dialogs:drawPattern.editTitle": "5fdce5338d4e",
     "toasts:diagram.capture.poseAgain": "31e23477469c",
     "tools:fold.order.constrainFailed": "babafd678e16",
-    "tools:fold.order.constrainUnavailable": "cfb5248b69d8"
+    "tools:fold.order.constrainUnavailable": "cfb5248b69d8",
+    "panels:diagram.card.editInstruction": "8dd040840de3"
   }
 }

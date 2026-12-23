@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * The events for several selected steps at once
  * (`implementation-plans/diagram-batch-step-actions.md`) say what was done,
  * where, and how many steps it took, bucketed: never which steps, nor the
- * count itself.
+ * count itself. And a step's instruction written says where, never the words.
  */
 
 const runtime = vi.hoisted(() => ({ track: vi.fn() }));
@@ -14,7 +14,8 @@ vi.mock('../runtime', async (importOriginal) => {
   return { ...actual, track: runtime.track };
 });
 
-const { trackDiagramStepsActedOn, trackDiagramStepsReordered } = await import('../trackDiagram');
+const { trackDiagramInstructionEdited, trackDiagramStepsActedOn, trackDiagramStepsReordered } =
+  await import('../trackDiagram');
 
 beforeEach(() => {
   runtime.track.mockClear();
@@ -56,6 +57,15 @@ describe('trackDiagramStepsReordered', () => {
       method: 'position',
       count_bucket: '<=5',
       gathered: true,
+    });
+  });
+});
+
+describe('trackDiagramInstructionEdited', () => {
+  it('sends where the instruction was written, and nothing of it', () => {
+    trackDiagramInstructionEdited('card');
+    expect(runtime.track).toHaveBeenCalledExactlyOnceWith('diagram instruction edited', {
+      via: 'card',
     });
   });
 });

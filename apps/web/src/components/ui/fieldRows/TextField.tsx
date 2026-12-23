@@ -18,6 +18,10 @@ import { usePendingText } from './usePendingText';
  *   space;
  * - `many`, `rows` tall: Enter is a newline; Escape and Cmd/Ctrl+Enter leave.
  *
+ * `bare`, it brings no look of its own: the text in its place's own size and
+ * colour, for a field that stands where the text it edits was read. A `many`
+ * one is then as tall as its lines, and its place shows the focus.
+ *
  * There is nothing to revert to: the idle commits have already written most
  * of it, and undo is how a session is taken back. An input method's Enter and
  * Escape accept or cancel a conversion, and leave nothing. A read-only field
@@ -29,6 +33,7 @@ export function TextField({
   value,
   lines,
   rows = 3,
+  bare = false,
   placeholder,
   disabled = false,
   readOnly = false,
@@ -47,6 +52,8 @@ export function TextField({
   lines: 'one' | 'wrap' | 'many';
   /** How tall a `many` field stands. */
   rows?: number;
+  /** No box, and its place's own type: a field standing where its text was read. */
+  bare?: boolean;
   placeholder?: string;
   disabled?: boolean;
   readOnly?: boolean;
@@ -67,6 +74,7 @@ export function TextField({
     id,
     className: styles.field,
     'data-lines': lines,
+    'data-bare': bare || undefined,
     'aria-label': label,
     'aria-describedby': describedBy,
     value: readOnly ? value : text.shown,
