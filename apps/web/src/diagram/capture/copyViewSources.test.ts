@@ -97,6 +97,20 @@ describe('the steps Copy view from offers', () => {
     expect(copyViewSourcesOf(pattern, 'b', 'crease-pattern').listed).toHaveLength(1);
   });
 
+  it('has no view from a 3D step that owns its pattern, which nothing folds for one, and has its flat view', () => {
+    const own = (id: string, shown: Shown): DiagramStep => {
+      const shownStep = step(id, shown);
+      return { ...shownStep, source: { ...shownStep.source, pattern: 'pattern-1' } as never };
+    };
+    const spatial = diagram(step('a', 'folded-3d'), own('b', 'folded-3d'), step('c', 'folded-3d'));
+    expect(copyViewSourcesOf(spatial, 'c', 'folded-3d')).toEqual({
+      previous: { id: 'b', number: 2, gives: { kind: 'no-view' } },
+      listed: [{ id: 'a', number: 1, gives: { kind: 'view' } }],
+    });
+    const flat = diagram(own('b', 'folded-flat'), step('c', 'folded-flat'));
+    expect(copyViewSourcesOf(flat, 'c', 'folded-flat').listed).toHaveLength(1);
+  });
+
   it('has no view from a flat fold kept as a picture alone, which no Refresh gives faces', () => {
     const image = { kind: 'asset', assetId: 'a', paperScale: 100, key: 'k' } as const;
     for (const picture of [fixedPicture(), image]) {

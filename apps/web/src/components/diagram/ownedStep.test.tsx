@@ -7,12 +7,9 @@ import type { TFunction } from 'i18next';
 import { act, createRef, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildDiagramLinkedPoseActions } from '../../diagram/actions/diagramLinkedPoseActions';
 import type { DiagramStepAction } from '../../diagram/actions/diagramActions';
 import { cpDocument } from '../../diagram/capture/capture.fixtures';
-import { publishOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
-import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
-import { useDiagramStepHeldFace } from '../../diagram/capture/useDiagramStepHeldFace';
+import { useDiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import {
   createDiagram,
   DEFAULT_DIAGRAM_STYLE,
@@ -22,12 +19,12 @@ import {
 import { cpDocumentAsset, cpStep, ownedStep } from '../../diagram/document/diagramSteps.fixtures';
 import { diagramStepActions } from '../../diagram/useDiagramActions';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DiagramStepPanel } from '../panels/DiagramStepPanel';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPageStepInspector } from './DiagramPageStepInspector';
 import { DiagramStepDetail } from './DiagramStepDetail';
-import { DiagramStepPose } from './DiagramStepPose';
 import { DiagramStepsGrid } from './DiagramStepsGrid';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,6 +54,14 @@ beforeEach(() => {
       disconnect() {}
     }
   );
+  // An engine or a simulator starts, and never answers.
+  vi.stubGlobal(
+    'Worker',
+    class extends EventTarget {
+      postMessage() {}
+      terminate() {}
+    }
+  );
   useWorkspaceStore.setState(initialState, true);
   host = document.createElement('div');
   document.body.append(host);
@@ -64,7 +69,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  act(() => publishOpenLinkedPose(null, null));
   act(() => root?.unmount());
   host.remove();
   vi.restoreAllMocks();
@@ -77,12 +81,34 @@ const PATTERN: DiagramCpDocumentAsset = {
   drawnFingerprint: 'fp-1',
 };
 const OWNED = ownedStep('step-own', PATTERN.id);
+const FLAT = {
+  mode: 'folded-flat' as const,
+  side: 'front' as const,
+  rotationDeg: 0,
+  foldCase: 1,
+};
+const FOLDED = ownedStep('step-own', PATTERN.id, FLAT);
+const IN_3D = {
+  mode: 'folded-3d' as const,
+  side: 'front' as const,
+  camera: DEFAULT_FOLDED_3D_CAMERA,
+};
+const SIMULATED = {
+  mode: 'simulated' as const,
+  foldPercent: 40,
+  view: { yaw: 0.8, pitch: -0.9, zoom: 1.4 },
+};
 
-function open(step: DiagramStep, inEdit: boolean, assets = { [PATTERN.id]: PATTERN }) {
+function open(
+  step: DiagramStep,
+  inEdit: boolean,
+  { assets = { [PATTERN.id]: PATTERN }, inPose = false } = {}
+) {
   useWorkspaceStore.setState({
     diagram: { ...createDiagram({ newId: () => 'diagram-1' }), assets, steps: [step] },
     diagramSelectedStepId: step.id,
     diagramSelectedStepIds: [step.id],
+    diagramDetail: inPose ? 'pose' : null,
     oristudioCpDocument: inEdit
       ? ({
           handle: 1,
@@ -151,8 +177,10 @@ function grid(step: DiagramStep, link: 'current' | 'stale' | 'missing', patternO
   );
 }
 
-function detail(step: DiagramStep) {
+/** The step's detail, open in Pose as the panel opens it. */
+function Detail({ step }: { step: DiagramStep }) {
   const nothing = vi.fn();
+  const linkedPose = useDiagramLinkedPose(step, { live: false });
   return (
     <DiagramStepDetail
       step={step}
@@ -165,7 +193,7 @@ function detail(step: DiagramStep) {
       onMode={nothing}
       onAnnotateTool={nothing}
       poseActions={[]}
-      linkedPose={null}
+      linkedPose={linkedPose}
       onBack={nothing}
       onStep={nothing}
       onUpload={nothing}
@@ -180,6 +208,18 @@ function detail(step: DiagramStep) {
   );
 }
 
+/** The step open in Pose, with the Step pane beside it: its rows are the open step's. */
+const InPose = ({ step }: { step: DiagramStep }) => (
+  <>
+    <Detail step={step} />
+    <DiagramStepPanel />
+  </>
+);
+const toolbar = () =>
+  [...host.querySelectorAll('[role="toolbar"][aria-label="Pose"] button')].map(
+    (button) => button.getAttribute('aria-label') ?? button.textContent
+  );
+
 describe('a step that owns its pattern', () => {
   it.each([
     ['another pattern open in Edit', true],
@@ -193,12 +233,17 @@ describe('a step that owns its pattern', () => {
       if (verb.kind === 'separator' || verb.id === 'link-pattern') continue;
       expect(`${verb.label} ${verb.hint ?? ''}`).not.toMatch(/\bEdit\b/);
     }
-    for (const surface of [
+    const surfaces = (step: DiagramStep) => [
       <DiagramStepPanel key="pane" />,
-      <DiagramPageStepInspector key="inspector" step={OWNED} />,
-      grid(OWNED, 'current', inEdit),
-      detail(OWNED),
-    ]) {
+      <DiagramPageStepInspector key="inspector" step={step} />,
+      grid(step, 'current', inEdit),
+      <InPose key="pose" step={step} />,
+    ];
+    const others = [IN_3D, SIMULATED].map((render) => ownedStep(OWNED.id, PATTERN.id, render));
+    for (const [step, surface] of [OWNED, FOLDED, ...others].flatMap((of) =>
+      surfaces(of).map((surface) => [of, surface] as const)
+    )) {
+      act(() => open(step, inEdit, { inPose: surface.key === 'pose' }));
       show(surface);
       const about = said().filter(
         (words) => !words.includes('Open a crease pattern in Edit to link')
@@ -216,45 +261,45 @@ describe('a step that owns its pattern', () => {
     expect(host.textContent).toContain('Its own pattern · Crease pattern');
     expect(host.querySelector('[data-link]')!.textContent).toBe('');
     expect(host.querySelector('[data-link]')!.getAttribute('data-link')).toBe('current');
-    // Linking it anew, and no verb that waits for a later build.
+    // Linking it anew, and no way into Edit.
     expect(row('link-pattern')!.textContent).toContain('Link Pattern…');
-    for (const gone of ['refresh-picture', 'open-in-edit', 'adjust-pose'])
-      expect(row(gone), gone).toBeNull();
+    expect(row('adjust-pose')!.disabled).toBe(false);
+    for (const gone of ['refresh-picture', 'open-in-edit']) expect(row(gone), gone).toBeNull();
     expect(ways()).toEqual([
       ['Crease Pattern', true, false],
       ['Folded', false, false],
       ['Simulated', false, false],
     ]);
-    expect(host.textContent).not.toContain('Side');
+    expect(host.textContent).toContain('Side');
   });
 
   it('says when its picture is behind its pattern, with Refresh, or the pattern is not in the file', () => {
     const behind = { ...PATTERN, drawnFingerprint: 'fp-2' };
-    open(OWNED, false, { [PATTERN.id]: behind });
+    open(OWNED, false, { assets: { [PATTERN.id]: behind } });
     show(<DiagramStepPanel />);
     expect(host.querySelector('[data-link]')!.textContent).toBe('Out of date');
     expect(row('refresh-picture')!.disabled).toBe(false);
-    act(() => open(OWNED, false, {}));
+    act(() => open(OWNED, false, { assets: {} as { [id: string]: DiagramCpDocumentAsset } }));
     expect(host.querySelector('[data-link]')!.textContent).toBe('Pattern missing');
     expect(row('refresh-picture')).toBeNull();
     expect(ways().every(([, , held]) => held)).toBe(true);
   });
 
-  it('offers no pose on its card, which its kind and its picture’s status are on as a linked step’s', () => {
+  it('has the verbs, the kind and the picture’s status of a linked step on its card', () => {
     const titles = () =>
       [...host.querySelectorAll<HTMLButtonElement>('button[title]')].map((button) => button.title);
     const chip = () => host.querySelector('[data-tone]')?.textContent ?? null;
     show(grid(cpStep('step-linked'), 'current', true));
     expect(titles()).toEqual(['Adjust Pose', 'Annotate', 'Delete Step']);
     show(grid(OWNED, 'current', true));
-    expect(titles()).toEqual(['Annotate', 'Delete Step']);
+    expect(titles()).toEqual(['Adjust Pose', 'Annotate', 'Delete Step']);
     expect(host.textContent).toContain('Crease pattern');
     expect(chip()).toBeNull();
     show(grid(OWNED, 'missing', true));
     expect(chip()).toBe('Pattern missing');
   });
 
-  it('has Show as and no pose on the Pages view’s inspector, and Annotate beside Reset Layout', () => {
+  it('has the Pages view’s inspector of a linked step', () => {
     const icons = () =>
       [...host.querySelectorAll('button[aria-label]')].map((button) =>
         button.getAttribute('aria-label')
@@ -265,50 +310,57 @@ describe('a step that owns its pattern', () => {
     expect(host.textContent).toContain('Side');
     open(OWNED, true);
     show(<DiagramPageStepInspector step={OWNED} />);
-    expect(icons()).toEqual(expect.arrayContaining(['Annotate', 'Reset Layout']));
-    expect(icons()).not.toContain('Adjust Pose');
+    expect(icons()).toEqual(expect.arrayContaining(['Adjust Pose', 'Annotate', 'Reset Layout']));
     expect(ways().map(([way]) => way)).toEqual(['Crease Pattern', 'Folded', 'Simulated']);
-    expect(host.textContent).not.toContain('Side');
+    expect(host.textContent).toContain('Side');
   });
 
-  it('opens in its detail as its picture, with no toolbar of poses', () => {
-    show(detail(OWNED));
+  it('opens in Pose with a linked step’s verbs, but for its layer orders and copying a view', () => {
+    const later = ['Previous Layer Order', 'Next Layer Order', 'Edit order…'];
+    const rows = ['Layer order', 'Copy view from'];
+    const pick = () =>
+      [...host.querySelectorAll('button')].some((button) => button.textContent === 'Pick');
+    const linked = cpStep('step-linked', FLAT);
+    open(linked, true, { inPose: true });
+    show(<InPose step={linked} />);
+    const all = toolbar();
+    expect(all).toEqual(expect.arrayContaining(later));
+    for (const name of rows) expect(host.textContent, name).toContain(name);
+    expect(pick()).toBe(true);
+
+    act(() => open(FOLDED, false, { inPose: true }));
+    show(<InPose step={FOLDED} />);
     expect(host.querySelector('img')).not.toBeNull();
-    expect(host.querySelector('[role="toolbar"][aria-label="Pose"]')).toBeNull();
-    expect(host.textContent).not.toContain('Not captured yet');
+    expect(toolbar()).toEqual(all.filter((name) => !later.includes(name!)));
+    for (const name of rows) expect(host.textContent, name).not.toContain(name);
+    expect(pick()).toBe(false);
+    for (const name of ['Rotation', 'Side', 'Held face', 'Spread layers'])
+      expect(host.textContent, name).toContain(name);
+  });
+
+  it.each([
+    ['in 3D', IN_3D, 'Turn Model'],
+    ['Simulated', SIMULATED, 'Fold a Step'],
+  ])('has a linked step’s verbs and its light when it is shown %s', (_how, render, verb) => {
+    const verbs = [cpStep('step-linked', render), ownedStep(OWNED.id, PATTERN.id, render)].map(
+      (step) => {
+        act(() => open(step, true, { inPose: true }));
+        show(<InPose step={step} />);
+        expect(host.querySelector('[data-step-light]')).not.toBeNull();
+        return toolbar();
+      }
+    );
+    expect(verbs[0]).toEqual(expect.arrayContaining(['Set Upright', verb]));
+    expect(verbs[1]).toEqual(verbs[0]!.filter((name) => name !== 'Edit order…'));
   });
 
   it('holds the face at the middle of its paper, where a linked step holds Edit’s', () => {
-    const FLAT = {
-      mode: 'folded-flat' as const,
-      side: 'front' as const,
-      rotationDeg: 0,
-      foldCase: 1,
-    };
-    function Pose({ step }: { step: DiagramStep }) {
-      return <DiagramStepPose step={step} actions={[]} heldFace={useDiagramStepHeldFace(step)} />;
-    }
-    const pose = {
-      actions: buildDiagramLinkedPoseActions(
-        {
-          render: FLAT,
-          readOnly: false,
-          busy: false,
-          solutions: { discovered: 1, hasNext: false },
-        },
-        { t: t as never, pose: vi.fn() }
-      ),
-      turn: null,
-      layerOrder: null,
-      spread: null,
-    } as unknown as DiagramLinkedPose;
     for (const [step, hint] of [
       [cpStep('step-linked', FLAT), 'Holds the same face as Edit'],
-      [ownedStep('step-own', PATTERN.id, FLAT), 'Holds the face at the middle of the paper'],
+      [FOLDED, 'Holds the face at the middle of the paper'],
     ] as const) {
-      open(step, true);
-      act(() => publishOpenLinkedPose(step.id, pose));
-      show(<Pose step={step} />);
+      act(() => open(step, true, { inPose: true }));
+      show(<InPose step={step} />);
       expect(
         said().some((words) => words.includes(hint)),
         hint

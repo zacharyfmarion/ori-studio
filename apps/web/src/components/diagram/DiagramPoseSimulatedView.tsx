@@ -5,6 +5,7 @@ import { Pause, Play, RotateCcw, StepForward } from 'lucide-react';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import type { SimulatedSave } from '../../diagram/capture/poseController';
 import { useDiagramSimulatedMenu } from '../../diagram/capture/useDiagramSimulatedMenu';
+import type { OwnSimulatorPattern } from '../../diagram/capture/useSimulatedModel';
 import {
   useDiagramSimulatedPose,
   type DiagramSimulatedPose,
@@ -69,6 +70,7 @@ export function DiagramPoseSimulatedView({
   stepId,
   scope,
   known,
+  own = null,
   render,
   style,
   annotations,
@@ -84,6 +86,8 @@ export function DiagramPoseSimulatedView({
   scope: DiagramCpScope;
   /** What the step remembers of its creases: its sheet is folded wherever it is now. */
   known: KnownCreases;
+  /** The step's own pattern, for one that has its own; null or absent for Edit's. */
+  own?: OwnSimulatorPattern | null;
   render: DiagramSimulatedPoseRender;
   style: DiagramStyle;
   /** The annotations to ghost, when they are in step with the stored picture; null otherwise. */
@@ -105,7 +109,7 @@ export function DiagramPoseSimulatedView({
   windowContainer: HTMLElement | null;
 }) {
   const { t } = useTranslation();
-  const pose = useDiagramSimulatedPose({ stepId, scope, known, render, onSave, wantsSave });
+  const pose = useDiagramSimulatedPose({ stepId, scope, known, own, render, onSave, wantsSave });
   // Its folds in the edge pen, as the step's picture paints them.
   const paperStyle = useMemo(() => foldedModelPens(diagramPaperStyle(style)), [style]);
   // The view opens where the step is; later poses come through `setView`.

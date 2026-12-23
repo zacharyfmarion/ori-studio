@@ -59,6 +59,16 @@ describe('a lost CP engine', () => {
     expect(useWorkspaceStore.getState().stopOristudioCpFolds()).toBe(false);
   });
 
+  it('leaves a fold on an engine of its own alone, to be stopped', () => {
+    const own = { ...liveRun(6), ownEngine: true as const };
+    useWorkspaceStore.setState({ oristudioCpFoldRuns: { 5: liveRun(5), 6: own } });
+
+    announceLoss('oristudio-cp');
+
+    expect(useWorkspaceStore.getState().oristudioCpFoldRuns).toEqual({ 6: own });
+    expect(useWorkspaceStore.getState().stopOristudioCpFolds()).toBe(true);
+  });
+
   it('leaves a fold alone when a different engine is the one that died', () => {
     useWorkspaceStore.setState({ oristudioCpFoldRuns: { 4: liveRun(4) } });
 

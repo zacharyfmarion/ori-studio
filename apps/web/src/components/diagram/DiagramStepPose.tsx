@@ -262,6 +262,8 @@ export function DiagramStepPose({
     );
   }
   const perspective = drawnInPerspective(render);
+  // Copy view and the layer order read Edit's pattern: a step's own is not offered them.
+  const own = ownsPattern(source);
   const linked = linkedPose.actions;
   const turn =
     render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : null;
@@ -275,7 +277,7 @@ export function DiagramStepPose({
         <StepRotation step={step} turn={turn} control={linkedPose.turn} preview={!main} />
       )}
       {side !== null && !perspective && sideRow({ side, turnOver })}
-      {copyViewRow(render, perspective)}
+      {!own && copyViewRow(render, perspective)}
       {render.mode === 'folded-flat' && heldFace && !main && !perspective && (
         // The face its fold holds still: the same as Edit's, or one picked for this step alone (P6).
         // Hidden in Perspective, as Rotation and Side are: there the pose is the camera, which a pick would not start over.
@@ -285,7 +287,7 @@ export function DiagramStepPose({
           actions={heldFace.actions}
           editable={heldFace.editable}
           autoHint={
-            ownsPattern(source)
+            own
               ? t(
                   'panels:diagram.pose.heldFaceAutoOwnHint',
                   'Holds the face at the middle of the paper'
@@ -298,35 +300,36 @@ export function DiagramStepPose({
           )}
         />
       )}
-      {(render.mode === 'folded-flat' || (render.mode === 'folded-3d' && layerOrder)) && !main && (
-        // Any layer order found, back or on (D23), as Pose's own pager has them; then the
-        // Layer order dialog, always there so the pager never moves (H7, D13): the row the
-        // Export and Share dialogs draw too.
-        <LayerOrderRow
-          disabled={layerOrder?.edit.disabled}
-          note={layerOrder?.note?.text}
-          noteKind={layerOrder?.note?.kind}
-          edit={layerOrder?.edit ?? null}
-          pager={
-            render.mode === 'folded-flat'
-              ? {
-                  previous: layerVerb(linked.find((action) => action.id === 'previous-solution')),
-                  next: layerVerb(linked.find((action) => action.id === 'next-solution')),
-                  readout:
-                    source.layerOrder === undefined ? (
-                      (linkedPose.layerOrder?.count ?? render.foldCase)
-                    ) : linkedPose.layerOrder ? (
-                      // Where it stands among the solutions that fit its record, once a press asked (H9).
-                      linkedPose.layerOrder.count
-                    ) : (
-                      // At rest the host never counts (D11).
-                      <LayerOrderReadoutReserved />
-                    ),
-                }
-              : null
-          }
-        />
-      )}
+      {((render.mode === 'folded-flat' && !own) || (render.mode === 'folded-3d' && layerOrder)) &&
+        !main && (
+          // Any layer order found, back or on (D23), as Pose's own pager has them; then the
+          // Layer order dialog, always there so the pager never moves (H7, D13): the row the
+          // Export and Share dialogs draw too.
+          <LayerOrderRow
+            disabled={layerOrder?.edit.disabled}
+            note={layerOrder?.note?.text}
+            noteKind={layerOrder?.note?.kind}
+            edit={layerOrder?.edit ?? null}
+            pager={
+              render.mode === 'folded-flat'
+                ? {
+                    previous: layerVerb(linked.find((action) => action.id === 'previous-solution')),
+                    next: layerVerb(linked.find((action) => action.id === 'next-solution')),
+                    readout:
+                      source.layerOrder === undefined ? (
+                        (linkedPose.layerOrder?.count ?? render.foldCase)
+                      ) : linkedPose.layerOrder ? (
+                        // Where it stands among the solutions that fit its record, once a press asked (H9).
+                        linkedPose.layerOrder.count
+                      ) : (
+                        // At rest the host never counts (D11).
+                        <LayerOrderReadoutReserved />
+                      ),
+                  }
+                : null
+            }
+          />
+        )}
       {(render.mode === 'folded-flat' || render.mode === 'folded-3d') && !main && (
         // Its layers spread apart (Phase 13): on or off, by depth or affine (13g), and how.
         <>

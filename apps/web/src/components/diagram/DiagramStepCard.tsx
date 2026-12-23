@@ -22,7 +22,6 @@ import {
   isEditLink,
   isLockedStep,
   isLockedTurn,
-  ownsPattern,
   type DiagramAsset,
   type DiagramStep,
   type DiagramStyle,
@@ -262,7 +261,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       verbs={
         !readOnly && (
           <>
-            {!locked && (picture !== null || linked !== null) && !ownsPattern(linked) && (
+            {!locked && (picture !== null || linked !== null) && (
               <StepCardVerb
                 label={t('panels:diagram.actions.adjustPose', 'Adjust Pose')}
                 onPress={() => onOpenIn(step.id, 'pose')}

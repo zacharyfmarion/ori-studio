@@ -135,6 +135,16 @@ export function ownedDiagramPattern(
       await meshedSheetArtifacts(document, lines, artifacts, false, pattern.exportLines)
     );
   };
+  // Built once a sheet, as Edit's faces are: every pose of a step asks for its paper.
+  const papers = new Map<number, ReturnType<SheetPaper>>();
+  const sheetPaper: SheetPaper = (sheet) => {
+    const built = papers.get(sheet.id);
+    if (built) return built;
+    const paper = facesOrNone(session.loaded().then((pattern) => pattern.sheetPaper(sheet)));
+    papers.set(sheet.id, paper);
+    paper.catch(() => papers.delete(sheet.id));
+    return paper;
+  };
   return {
     id,
     document,
@@ -142,8 +152,7 @@ export function ownedDiagramPattern(
     sheetsNow: () => index,
     heldSpots: () => NO_HELD_SPOTS,
     givenOrder: () => undefined,
-    sheetPaper: (sheet) =>
-      facesOrNone(session.loaded().then((pattern) => pattern.sheetPaper(sheet))),
+    sheetPaper,
     simulateFlat: simulateFlatFrom((sheet) => facesOrNone(simulationFold(sheet))),
     simulationFold: (sheet) => facesOrNone(simulationFold(sheet)),
     runtime: () => session.runtime(),
@@ -154,7 +163,7 @@ export function ownedDiagramPattern(
         kind,
         (runId, stop) =>
           session.fold((runtime) => work(runtime, stop, ALWAYS_STOPPABLE, runId), stop),
-        { ...options, stoppable: true }
+        { ...options, stoppable: true, ownEngine: true }
       ),
     // Every call on the engine settles when it goes, so work on it does too.
     whileAlive: (work) => work.catch(rethrowLoss),

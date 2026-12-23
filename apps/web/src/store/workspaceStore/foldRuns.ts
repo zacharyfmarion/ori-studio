@@ -97,6 +97,8 @@ export interface FoldRunOptions {
    * engine's worker stops it on any page.
    */
   readonly stoppable?: boolean;
+  /** The run is on an engine of its own, not Edit's: a step's own pattern's. */
+  readonly ownEngine?: boolean;
 }
 
 /** What a run can say about itself while it runs. */
@@ -146,6 +148,7 @@ export async function withFoldInFlight<T>(
         // un-stoppable for its whole life, however the page changes later.
         cancellable: options.stoppable ?? foldCancellationAvailable(),
         stopping: false,
+        ...(options.ownEngine ? { ownEngine: true as const } : {}),
       },
     },
   });
