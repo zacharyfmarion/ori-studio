@@ -63,6 +63,16 @@ describe('the colour a preview is drawn in', () => {
   });
 });
 
+it('asks for a text with the Text tool in hand, and with no other', async () => {
+  const taken = () => [canvas().onTextCreate, canvas().onTextCreateBox];
+  const none = [undefined, undefined];
+  expect(taken()).toEqual(none);
+  await pickOnRail('Text');
+  expect(taken()).toEqual([expect.any(Function), expect.any(Function)]);
+  await pickOnRail('DrawCreaseFree');
+  expect(taken()).toEqual(none);
+});
+
 /** Off the grid at both sizes the tests use, and clear of the pattern's creases. */
 const FROM = { x: 28, y: 110 };
 const TO = { x: 88, y: 170 };
