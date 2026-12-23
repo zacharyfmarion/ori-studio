@@ -420,6 +420,8 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     ['3D view', RAISED, (posing) => posing.prepareSpatial()],
     ['spread view', HALVED, (posing) => posing.prepareConnected()],
     ['Rotation stops', HALVED, (posing) => posing.prepareTurnStops()],
+    ['Layer order dialog', HALVED, async (posing) => void (await posing.editLayerOrder('edit'))],
+    ['Copy view', HALVED, async (posing) => void (await posing.heldFlatFold())],
   ])(
     'folds nothing for the %s of a step left before its fold begins',
     async (_view, drawing, look) => {

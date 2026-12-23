@@ -67,8 +67,10 @@ export function previousPattern(
     if (isTurn(entry) || isLockedStep(entry)) continue;
     const { source } = entry;
     let found: FoundPattern | null = null;
-    if (ownsPattern(source)) found = ownPattern(source, diagram);
-    else if (isEditLink(source) && edit) {
+    if (ownsPattern(source)) {
+      const document = ownPattern(source, diagram);
+      found = document && { document, changed: false };
+    } else if (isEditLink(source) && edit) {
       const sheets = edit.sheetsNow();
       if (!sheets) return 'unsettled';
       found = linkedPattern(source, edit.document, sheets);
@@ -89,10 +91,16 @@ export async function settledPreviousPattern(
   return found === 'unsettled' ? null : found;
 }
 
-function ownPattern(source: DiagramOwnedCpSource, diagram: DiagramDocument): FoundPattern | null {
+/**
+ * The pattern a step owns, as the file keeps it; null for one that is not in
+ * it, or does not read. Shared with others who read it, so not to be changed.
+ */
+export function ownPattern(
+  source: DiagramOwnedCpSource,
+  diagram: DiagramDocument
+): OristudioCpDocumentSnapshot | null {
   const asset = diagram.assets[source.pattern];
-  const document = isCpDocumentAsset(asset) ? cpDocumentOf(asset) : null;
-  return document && { document, changed: false };
+  return isCpDocumentAsset(asset) ? cpDocumentOf(asset) : null;
 }
 
 function linkedPattern(

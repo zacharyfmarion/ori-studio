@@ -256,6 +256,7 @@
   "drawPattern": {
     "apply": "Apply",
     "discard": "Your changes to this pattern aren’t in the diagram yet. Close and discard them?",
+    "editTitle": "Edit pattern",
     "fixToAdd": "Fix the foldability errors to add this step",
     "fixToApply": "Fix the foldability errors to apply this pattern",
     "fromStep": "from step {{number}}",

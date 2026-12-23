@@ -47,6 +47,7 @@ import {
   type DiagramStep,
   stepById,
 } from '../document/diagramDocument';
+import { poseStepAgain } from '../openDiagramStep';
 import { knownCreasesOf } from './captureCreases';
 import { layerOrderSummaryOf } from './captureLayerOrder';
 import { captureWords, spreadFailedWords } from './captureWords';
@@ -204,6 +205,23 @@ export function sayLayerOrderLeftBehind(was: DiagramCpSource): void {
           defaultValue_other:
             'The step’s {{count}} layer constraints were for its old pattern, so they were removed. Undo brings them back.',
         })
+  );
+}
+
+/** A step whose picture only Pose can take has a new pattern: said, with the way to pose it. */
+export function sayPoseAgain(stepId: string): void {
+  const t = i18n.t;
+  toast.message(
+    t(
+      'toasts:diagram.capture.poseAgain',
+      'This step’s picture still shows its old pattern. Pose it again to update it.'
+    ),
+    {
+      action: {
+        label: t('panels:diagram.actions.poseAgain', 'Pose Again'),
+        onClick: () => poseStepAgain(stepId),
+      },
+    }
   );
 }
 

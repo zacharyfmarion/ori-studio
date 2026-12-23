@@ -43,6 +43,7 @@ function actions(state: Partial<DiagramStepActionState> = {}) {
       toggleBreak: vi.fn(),
       uploadPicture: vi.fn(),
       drawPattern: vi.fn(),
+      editPattern: vi.fn(),
       linkPattern: vi.fn(),
       refreshPicture: vi.fn(),
       updateEnlarged: vi.fn(),
@@ -143,6 +144,19 @@ describe('the step card menu', () => {
     expect(row(diagramStepMenuItems(actions(LINKED)), 'page')).toMatchObject({
       label: 'On the Page',
     });
+  });
+
+  it('leads a step that owns its pattern with Edit Pattern…, with no second one under Picture', () => {
+    const own = outline(diagramStepMenuItems(actions({ ...LINKED, linkKind: 'own' })));
+    const linked = outline(diagramStepMenuItems(actions(LINKED)));
+    expect(own).toEqual([
+      'edit-pattern',
+      ...linked.map((item) =>
+        Array.isArray(item) && item[0] === 'picture'
+          ? ['picture', (item[1] as string[]).filter((id) => id !== 'open-in-edit')]
+          : item
+      ),
+    ]);
   });
 
   it('puts Refresh Picture at the top while the picture is out of date', () => {
@@ -270,6 +284,7 @@ describe('the step card menu', () => {
         linkKind: 'references',
         cardMarks: { lifted: 3, total: 3, fits: true },
       },
+      { ...LINKED, linkKind: 'own' },
       { ...LINKED, locked: true },
       { ...LINKED, readOnly: true },
     ];

@@ -264,6 +264,7 @@
   "drawPattern": {
     "apply": "Aplicar",
     "discard": "Tus cambios en este patrón todavía no están en el diagrama. ¿Cerrar y descartarlos?",
+    "editTitle": "Editar patrón",
     "fixToAdd": "Corrige los errores de plegabilidad para añadir este paso",
     "fixToApply": "Corrige los errores de plegabilidad para aplicar este patrón",
     "fromStep": "del paso {{number}}",

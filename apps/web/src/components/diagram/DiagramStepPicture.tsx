@@ -30,6 +30,7 @@ import styles from './DiagramStepPicture.module.css';
 
 /** The picture's verbs, by what they are about: its pattern, then the picture itself. */
 const PATTERN_VERBS: readonly DiagramStepActionId[] = [
+  'edit-pattern',
   'adjust-pose',
   'refresh-picture',
   'link-pattern',

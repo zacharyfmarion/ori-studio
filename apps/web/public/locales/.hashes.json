@@ -7621,7 +7621,10 @@
     "common:startFigure.designedBy": "30f55b9a0deb",
     "common:startFigure.diagram": "c0ada4fd007d",
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
-    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15245,7 +15248,10 @@
     "common:startFigure.designedBy": "30f55b9a0deb",
     "common:startFigure.diagram": "c0ada4fd007d",
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
-    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22871,7 +22877,10 @@
     "common:startFigure.designedBy": "30f55b9a0deb",
     "common:startFigure.diagram": "c0ada4fd007d",
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
-    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30043,7 +30052,10 @@
     "common:startFigure.designedBy": "30f55b9a0deb",
     "common:startFigure.diagram": "c0ada4fd007d",
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
-    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37215,7 +37227,10 @@
     "common:startFigure.designedBy": "30f55b9a0deb",
     "common:startFigure.diagram": "c0ada4fd007d",
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
-    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44839,7 +44854,10 @@
     "common:startFigure.designedBy": "30f55b9a0deb",
     "common:startFigure.diagram": "c0ada4fd007d",
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
-    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52463,7 +52481,10 @@
     "common:startFigure.designedBy": "30f55b9a0deb",
     "common:startFigure.diagram": "c0ada4fd007d",
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
-    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59635,6 +59656,9 @@
     "common:startFigure.designedBy": "30f55b9a0deb",
     "common:startFigure.diagram": "c0ada4fd007d",
     "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
-    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90",
+    "panels:diagram.actions.editPattern": "fde94b6ac4c8",
+    "dialogs:drawPattern.editTitle": "5fdce5338d4e",
+    "toasts:diagram.capture.poseAgain": "31e23477469c"
   }
 }

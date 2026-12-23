@@ -7,6 +7,7 @@
 import type { TFunction } from 'i18next';
 import { trackDiagramStepAdded } from '../../analytics';
 import type { CpEditorCommit, CpEditorDraft } from '../../cp-editor/cpEditorGateway';
+import { insideEvenOdd } from '../../cp-workspace/picking/polygonContains';
 import { boundariesMatch } from '../../cp-workspace/regions/regionReference';
 import i18n from '../../i18n';
 import { humanizeError } from '../../lib/toastMessages';
@@ -27,6 +28,7 @@ import {
   patternLandingRefusal,
   placePatternStep,
   type DiagramPatternTarget,
+  type PatternLanding,
   type PatternLandingRefusal,
 } from '../../store/workspaceStore/diagramPatternStep';
 import {
@@ -36,16 +38,19 @@ import {
 } from '../capture/captureFolded';
 import { captureWords } from '../capture/captureWords';
 import { firstPicture, type FirstPicture } from '../capture/firstPicture';
+import { needsPose, ownedPatternStatus } from '../capture/linkStatus';
 import { loadCpDocument } from '../capture/loadedCpDocument';
 import { ownedPattern, type OwnedPattern } from '../capture/ownedPattern';
 import { trackPoseCarry } from '../capture/poseCarryTracking';
+import { stepCaptureOver } from '../capture/poseController';
 import {
   pickerShowAs,
   sayCaptureOutcome,
   sayLayerOrderLeftBehind,
+  sayPoseAgain,
   trackCapture,
 } from '../capture/stepCaptureActions';
-import { followSheetHold } from '../capture/stepHold';
+import { followSheetHold, heldSpotOf } from '../capture/stepHold';
 import {
   createStep,
   ownsPattern,
@@ -56,6 +61,8 @@ import {
   type DiagramCpScope,
   type DiagramCpSource,
   type DiagramDocument,
+  type DiagramHeldFace,
+  type DiagramOwnedCpSource,
   type DiagramStep,
 } from '../document/diagramDocument';
 import { newDiagram } from '../document/newDiagram';
@@ -66,7 +73,8 @@ const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState
 /**
  * Land `draft` where `target` says: shown as the step before it is, in the pose
  * it goes on from, as a step linked there would be; a step that has a pattern
- * already, as it is shown now. `as` shows it as its crease pattern instead.
+ * already, as it is shown now, but for a picture only Pose can take, which
+ * stays, out of date. `as` shows it as its crease pattern instead.
  */
 export async function commitPattern(
   draft: CpEditorDraft,
@@ -94,6 +102,9 @@ export async function commitPattern(
     return { status: 'stopped' };
   };
 
+  // A picture the step was being given as the window opened: Apply goes on from how that leaves it.
+  if (target.place.kind === 'step') await captureOver(target.place.stepId, signal);
+  if (signal.aborted) return { status: 'stopped' };
   const state = store.get();
   const refusal = patternLandingRefusal(state, target);
   if (refusal) return refused(landingRefusal(refusal, t));
@@ -109,6 +120,20 @@ export async function commitPattern(
     if (owned.status !== 'ready') return refused(patternRefusal(owned, t));
     // The very pattern the step has: its picture and its layer order are still its own.
     if (was?.pattern === owned.asset.id) return { status: 'unchanged' };
+    const land = (link: Pick<PatternLanding, 'source' | 'picture' | 'asset'>) =>
+      store.get().landDiagramPattern(target, { step: made, pattern: owned.asset, ...link });
+    const unlanded = (status: 'unchanged' | PatternLandingRefusal): CpEditorCommit =>
+      status === 'unchanged' ? { status } : refused(landingRefusal(status, t));
+    if (was && !as && needsPose(step)) {
+      const source = unposed(was, owned);
+      const landed = land({ source, picture: step.picture });
+      if (landed.status !== 'landed') return unlanded(landed.status);
+      const { asset } = owned;
+      if (ownedPatternStatus(source, { [asset.id]: asset }) === 'stale')
+        sayPoseAgain(landed.stepId);
+      if (was.layerOrder !== undefined) sayLayerOrderLeftBehind(was);
+      return { status: 'committed' };
+    }
     const { render, hold, carry } = pictureOf(diagram, step, owned.scope, as);
     asked = render;
     const style = stepDiagramStyle(diagram.style, step);
@@ -129,8 +154,7 @@ export async function commitPattern(
       case 'stopped':
         return stopped();
       case 'refused':
-      case 'unavailable':
-      case 'needs-pose': {
+      case 'unavailable': {
         ended(result);
         const { title, detail } = captureWords(result, t)!;
         return { status: 'refused', title, detail, ...unfolded() };
@@ -142,11 +166,8 @@ export async function commitPattern(
     if (!ownsPattern(source)) throw new Error('The picture is not of the step’s own pattern');
     const kept = await keptPicture(result.captured, source.render, style);
     if (signal.aborted) return stopped();
-    const landed = store
-      .get()
-      .landDiagramPattern(target, { step: made, source, pattern: owned.asset, ...kept });
-    if (landed.status === 'unchanged') return { status: 'unchanged' };
-    if (landed.status !== 'landed') return refused(landingRefusal(landed.status, t));
+    const landed = land({ source, ...kept });
+    if (landed.status !== 'landed') return unlanded(landed.status);
     if (landed.added) trackDiagramStepAdded('pattern', 'pattern_editor');
     const spreadFailed = spreadFailure(kept.picture, step.picture);
     const outcome: DiagramCaptureOutcome = {
@@ -171,6 +192,15 @@ export async function commitPattern(
   }
 }
 
+/** Once no capture of the step runs, or `signal` says to stop waiting for it. */
+function captureOver(stepId: string, signal: AbortSignal): Promise<void> {
+  const stop = new Promise<void>((resolve) => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener('abort', () => resolve(), { once: true });
+  });
+  return Promise.race([stepCaptureOver(stepId), stop]);
+}
+
 const UNFOLDED: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
 
 /** What the kernel answers of creases that have no flat fold: a word on the pattern, not a failure. */
@@ -193,11 +223,28 @@ function pictureOf(
   const { source } = step;
   if (ownsPattern(source)) {
     const render = as ? renderToShowAs(source, as) : source.render;
-    return { render, hold: followSheetHold(source), carry: null };
+    return { render, hold: followSheetHold({ held: heldOn(scope, source.held) }), carry: null };
   }
   const onSheet = (from: DiagramCpSource) =>
     boundariesMatch(from.scope.region.boundary, scope.region.boundary);
   return firstPicture(diagram, step.id, as ?? pickerShowAs(diagram, step), onSheet, 'step');
+}
+
+/** A step on its new pattern with the picture of its old one, which its fingerprints tell: out of date until it is posed again. */
+function unposed(
+  { layerOrder: _left, ...was }: DiagramOwnedCpSource,
+  { asset, scope }: Extract<OwnedPattern, { status: 'ready' }>
+): DiagramOwnedCpSource {
+  return { ...was, pattern: asset.id, scope, held: heldOn(scope, was.held) };
+}
+
+/** What a step holds on its new paper: a face picked for it alone is under a spot, which may be off that paper. */
+function heldOn(
+  { region }: DiagramCpScope,
+  held: DiagramHeldFace | undefined
+): DiagramHeldFace | undefined {
+  const spot = heldSpotOf(held, { x: region.bounds.minX, y: region.bounds.minY });
+  return spot && !insideEvenOdd(region.boundary[0] ?? [], spot) ? 'middle' : held;
 }
 
 /**

@@ -1,7 +1,8 @@
 /**
  * A step that owns its pattern on every surface that shows one: its card, its
  * card's menu, the Step pane, the Pages view's inspector and its detail say
- * what it is and offer what works, and none names Edit but Link Pattern….
+ * what it is and offer what works, and none names the Edit workspace but Link
+ * Pattern….
  */
 import type { TFunction } from 'i18next';
 import { act, createRef, type ReactNode } from 'react';
@@ -122,6 +123,8 @@ function open(
 const show = (node: ReactNode) =>
   act(() => root!.render(<TooltipProvider>{node}</TooltipProvider>));
 
+/** The workspace by name, which Edit Pattern… and Edit layer order… are not. */
+const EDIT = /\bEdit\b(?! (Pattern|Layer Order|layer order|order)…)/;
 /** Everything a surface says: its words, and every label and tooltip on it. */
 const said = () => [
   host.textContent ?? '',
@@ -141,7 +144,12 @@ const ways = () =>
     ]
   );
 
-function grid(step: DiagramStep, link: 'current' | 'stale' | 'missing', patternOpen: boolean) {
+function grid(
+  step: DiagramStep,
+  link: 'current' | 'stale' | 'missing',
+  patternOpen: boolean,
+  onEditPattern = vi.fn()
+) {
   const nothing = vi.fn();
   return (
     <DiagramStepsGrid
@@ -157,6 +165,7 @@ function grid(step: DiagramStep, link: 'current' | 'stale' | 'missing', patternO
       onOpen={nothing}
       onUpload={nothing}
       onDraw={nothing}
+      onEditPattern={onEditPattern}
       links={{
         statuses: new Map([[step.id, link]]),
         captures: {},
@@ -231,7 +240,7 @@ describe('a step that owns its pattern', () => {
     );
     for (const verb of verbs) {
       if (verb.kind === 'separator' || verb.id === 'link-pattern') continue;
-      expect(`${verb.label} ${verb.hint ?? ''}`).not.toMatch(/\bEdit\b/);
+      expect(`${verb.label} ${verb.hint ?? ''}`).not.toMatch(EDIT);
     }
     const surfaces = (step: DiagramStep) => [
       <DiagramStepPanel key="pane" />,
@@ -251,7 +260,7 @@ describe('a step that owns its pattern', () => {
       expect(about.some((words) => words.includes('Step 1') || words.includes('Annotate'))).toBe(
         true
       );
-      for (const words of about) expect(words).not.toMatch(/\bEdit\b/);
+      for (const words of about) expect(words).not.toMatch(EDIT);
     }
   });
 
@@ -264,6 +273,8 @@ describe('a step that owns its pattern', () => {
     // Linking it anew, and no way into Edit.
     expect(row('link-pattern')!.textContent).toContain('Link Pattern…');
     expect(row('adjust-pose')!.disabled).toBe(false);
+    expect(row('edit-pattern')!.nextElementSibling).toBe(row('adjust-pose'));
+    expect(row('edit-pattern')!.previousElementSibling).toBeNull();
     for (const gone of ['refresh-picture', 'open-in-edit']) expect(row(gone), gone).toBeNull();
     expect(ways()).toEqual([
       ['Crease Pattern', true, false],
@@ -292,11 +303,27 @@ describe('a step that owns its pattern', () => {
     show(grid(cpStep('step-linked'), 'current', true));
     expect(titles()).toEqual(['Adjust Pose', 'Annotate', 'Delete Step']);
     show(grid(OWNED, 'current', true));
-    expect(titles()).toEqual(['Adjust Pose', 'Annotate', 'Delete Step']);
+    expect(titles()).toEqual(['Edit Pattern…', 'Adjust Pose', 'Annotate', 'Delete Step']);
     expect(host.textContent).toContain('Crease pattern');
     expect(chip()).toBeNull();
     show(grid(OWNED, 'missing', true));
+    expect(titles()).toEqual(['Adjust Pose', 'Annotate', 'Delete Step']);
     expect(chip()).toBe('Pattern missing');
+  });
+
+  it('edits its pattern from its card, however it is shown', () => {
+    const edit = vi.fn();
+    const verb = () => host.querySelector<HTMLButtonElement>('button[title="Edit Pattern…"]');
+    for (const render of [undefined, FLAT, IN_3D, SIMULATED]) {
+      const step = ownedStep(OWNED.id, PATTERN.id, render);
+      show(grid(step, 'stale', false, edit));
+      expect(verb(), render?.mode).not.toBeNull();
+    }
+    act(() => verb()!.click());
+    expect(edit).toHaveBeenCalledExactlyOnceWith(OWNED.id);
+    const newer = { ...OWNED, unknown: { id: OWNED.id } };
+    show(grid(newer, 'current', false, edit));
+    expect(verb()).toBeNull();
   });
 
   it('has the Pages view’s inspector of a linked step', () => {
@@ -306,36 +333,33 @@ describe('a step that owns its pattern', () => {
       );
     open(cpStep('step-linked'), true);
     show(<DiagramPageStepInspector step={cpStep('step-linked')} />);
-    expect(icons()).toContain('Adjust Pose');
+    const linked = icons();
+    expect(linked).toEqual(expect.arrayContaining(['Adjust Pose', 'Annotate', 'Reset Layout']));
     expect(host.textContent).toContain('Side');
     open(OWNED, true);
     show(<DiagramPageStepInspector step={OWNED} />);
-    expect(icons()).toEqual(expect.arrayContaining(['Adjust Pose', 'Annotate', 'Reset Layout']));
+    // Its own pattern first, before the ways into its picture.
+    expect(icons().slice(0, 3)).toEqual(['Edit Pattern…', ...linked.slice(0, 2)]);
     expect(ways().map(([way]) => way)).toEqual(['Crease Pattern', 'Folded', 'Simulated']);
     expect(host.textContent).toContain('Side');
   });
 
-  it('opens in Pose with a linked step’s verbs, but for its layer orders and copying a view', () => {
-    const later = ['Previous Layer Order', 'Next Layer Order', 'Edit order…'];
-    const rows = ['Layer order', 'Copy view from'];
-    const pick = () =>
-      [...host.querySelectorAll('button')].some((button) => button.textContent === 'Pick');
-    const linked = cpStep('step-linked', FLAT);
-    open(linked, true, { inPose: true });
-    show(<InPose step={linked} />);
-    const all = toolbar();
-    expect(all).toEqual(expect.arrayContaining(later));
-    for (const name of rows) expect(host.textContent, name).toContain(name);
-    expect(pick()).toBe(true);
-
-    act(() => open(FOLDED, false, { inPose: true }));
-    show(<InPose step={FOLDED} />);
-    expect(host.querySelector('img')).not.toBeNull();
-    expect(toolbar()).toEqual(all.filter((name) => !later.includes(name!)));
-    for (const name of rows) expect(host.textContent, name).not.toContain(name);
-    expect(pick()).toBe(false);
-    for (const name of ['Rotation', 'Side', 'Held face', 'Spread layers'])
-      expect(host.textContent, name).toContain(name);
+  it('opens in Pose with a linked step’s verbs and rows, with nothing open in Edit', () => {
+    const rows = ['Rotation', 'Side', 'Held face', 'Layer order', 'Spread layers', 'Copy view'];
+    const verbs = [cpStep('step-linked', FLAT), FOLDED].map((step) => {
+      act(() => open(step, step !== FOLDED, { inPose: true }));
+      show(<InPose step={step} />);
+      expect(host.querySelector('img')).not.toBeNull();
+      for (const name of rows) expect(host.textContent, name).toContain(name);
+      expect([...host.querySelectorAll('button')].map((button) => button.textContent)).toContain(
+        'Pick'
+      );
+      return toolbar();
+    });
+    expect(verbs[0]).toEqual(
+      expect.arrayContaining(['Previous Layer Order', 'Next Layer Order', 'Edit order…'])
+    );
+    expect(verbs[1]).toEqual(verbs[0]);
   });
 
   it.each([
@@ -351,7 +375,7 @@ describe('a step that owns its pattern', () => {
       }
     );
     expect(verbs[0]).toEqual(expect.arrayContaining(['Set Upright', verb]));
-    expect(verbs[1]).toEqual(verbs[0]!.filter((name) => name !== 'Edit order…'));
+    expect(verbs[1]).toEqual(verbs[0]);
   });
 
   it('holds the face at the middle of its paper, where a linked step holds Edit’s', () => {
