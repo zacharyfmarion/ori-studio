@@ -511,6 +511,12 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
       useWorkspaceStore.setState({ diagramSelectedStepId: null, diagramSelectedStepIds: [] });
       action.onClick();
       expect(state()).toMatchObject({ diagramDetail: 'pose', diagramSelectedStepId: id });
+
+      // The lines its picture shows again: there is nothing to pose.
+      vi.clearAllMocks();
+      expect(await commit(HALVED, place)).toEqual({ status: 'committed' });
+      expect(linkStatusNow(last())).toBe('current');
+      expect(toasts.message).not.toHaveBeenCalled();
     }
   );
 

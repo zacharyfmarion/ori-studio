@@ -38,7 +38,7 @@ import {
 } from '../capture/captureFolded';
 import { captureWords } from '../capture/captureWords';
 import { firstPicture, type FirstPicture } from '../capture/firstPicture';
-import { needsPose } from '../capture/linkStatus';
+import { needsPose, ownedPatternStatus } from '../capture/linkStatus';
 import { loadCpDocument } from '../capture/loadedCpDocument';
 import { ownedPattern, type OwnedPattern } from '../capture/ownedPattern';
 import { trackPoseCarry } from '../capture/poseCarryTracking';
@@ -125,9 +125,12 @@ export async function commitPattern(
     const unlanded = (status: 'unchanged' | PatternLandingRefusal): CpEditorCommit =>
       status === 'unchanged' ? { status } : refused(landingRefusal(status, t));
     if (was && !as && needsPose(step)) {
-      const landed = land({ source: unposed(was, owned), picture: step.picture });
+      const source = unposed(was, owned);
+      const landed = land({ source, picture: step.picture });
       if (landed.status !== 'landed') return unlanded(landed.status);
-      sayPoseAgain(landed.stepId);
+      const { asset } = owned;
+      if (ownedPatternStatus(source, { [asset.id]: asset }) === 'stale')
+        sayPoseAgain(landed.stepId);
       if (was.layerOrder !== undefined) sayLayerOrderLeftBehind(was);
       return { status: 'committed' };
     }
