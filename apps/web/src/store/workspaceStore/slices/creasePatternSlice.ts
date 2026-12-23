@@ -72,8 +72,7 @@ import type { CpSheetRegion } from '../../../cp-workspace/sheets/cpSheetRegions'
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../../../cp-workspace/sheets/cpSheetIndex';
 import { DEFAULT_SIMULATOR_VIEW } from '../../../simulator/SimulatorViewport';
 import { occupiedModelSpace } from '../occupiedModelSpace';
-import { uprightRotationForView } from '../../../cp-workspace/annotations/annotationTransform';
-import { cpOverlayViewStore } from '../../../cp-workspace/cpOverlayViewStore';
+import { uprightFrameAngle } from '../../../cp-workspace/camera/uprightFrameAngle';
 import {
   cpCheckSuppressionRules,
   partitionCpDiagnosticsBySuppression,
@@ -448,16 +447,6 @@ let ensureEditInFlight: Promise<void> | null = null;
  * model key and the worker's prepared-model cache cannot serve the old mesh.
  */
 const inlineSimulationRevisions = new Map<string, number>();
-
-/**
- * The rotation at which a newly created canvas object is upright on screen, in
- * the given space. Read from the imperative overlay-view store because placement
- * runs in the store, outside React — the same reason the canvas publishes it
- * there in the first place.
- */
-function uprightFrameAngle(space: 'model' | 'user'): number {
-  return uprightRotationForView(cpOverlayViewStore.get()?.[space] ?? null);
-}
 
 function inlineSimulationRevision(id: string): number {
   const next = (inlineSimulationRevisions.get(id) ?? 0) + 1;
@@ -3109,7 +3098,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // session made — the id keys this window's fold, so a clash makes two
       // windows draw one mesh. See `inlineSimulationIds`.
       const id = nextInlineSimulationId(simulations);
-      const modelFrameAngle = uprightFrameAngle('model');
+      const modelFrameAngle = uprightFrameAngle('model', get());
       const simulation = createInlineSimulation({
         id,
         segment,
@@ -3683,7 +3672,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                 // there is nothing at this place for it to draw, and switching on
                 // a layer that adds nothing visible is a state change the user
                 // did not ask for and cannot see the point of.
-                frameCpModelPoint(target.point);
+                frameCpModelPoint(get(), target.point);
               }
               completed('located', 0, {
                 refusal: result.refusal.code,
@@ -3719,7 +3708,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           // what every *re*-projection needs, and it is released with the handle.
           setFolded3dRenderModel(result.handle, result.render);
 
-          const userFrameAngle = uprightFrameAngle('user');
+          const userFrameAngle = uprightFrameAngle('user', get());
           const foldedSourceAnchor = cpUserAnchorForLineIds(
             oristudioCpDocument.document,
             selectedLineIds,
@@ -3941,7 +3930,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // sheet, and anchoring to the paper leaves the figure adrift from it.
         // Folded figures live in SVG user space, so the frame angle is read for
         // that space rather than the model's.
-        const userFrameAngle = uprightFrameAngle('user');
+        const userFrameAngle = uprightFrameAngle('user', get());
         const foldedSourceAnchor = cpUserAnchorForLineIds(
           oristudioCpDocument.document,
           selectedLineIds,

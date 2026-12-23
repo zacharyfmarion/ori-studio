@@ -43,7 +43,12 @@ import {
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../sheets/cpSheetIndex';
 import { heldFaceAt, heldFaceScene, requestHeldFaceScene } from './heldFaceScenes';
 import { heldFaceNoSheetReason, heldFaceRowOf } from './heldFaceRow';
-import { setHeldFacePickHover } from './heldFacePickHover';
+import type { CpCanvasFacePick } from '../CreasePatternWebglCanvas';
+import {
+  heldFacePickHover,
+  setHeldFacePickHover,
+  subscribeHeldFacePickHover,
+} from './heldFacePickHover';
 
 /** The figure the pick is armed for, while it is. */
 function armedFigure(): OristudioCpFoldedFigureEntry | null {
@@ -151,6 +156,17 @@ export async function pickHeldFaceAt(point: Point | null): Promise<void> {
   if (error && error !== errorBefore) return;
   sayHoldRefused(outcome, i18n.t);
 }
+
+/** The pick, as Edit's canvas asks it. No other screen hands its canvas one, or a click there would hold a face of Edit's figure. */
+export const heldFacePick: CpCanvasFacePick = {
+  armed: heldFacePickArmed,
+  claimsAt: heldFacePickClaimsAt,
+  pickAt: (point) => void pickHeldFaceAt(point),
+  hoverAt: hoverHeldFacePickAt,
+  clearHover: clearHeldFacePickHover,
+  hovering: () => heldFacePickHover() !== null,
+  subscribeHovering: subscribeHeldFacePickHover,
+};
 
 /**
  * The Held face row's reset: figure `figureId`'s sheet holds the middle of

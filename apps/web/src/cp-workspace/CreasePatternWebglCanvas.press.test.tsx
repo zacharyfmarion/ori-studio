@@ -1,4 +1,4 @@
-import { act, createRef } from 'react';
+import { act, createRef, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
@@ -9,7 +9,7 @@ import type { Hand } from './editing/canvasInput.testSupport';
 import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
 import type { ToolCommit } from './tools/types';
 import type { PointGeometry, StrokeGeometry } from './renderer/types';
-import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
+import type { CpCanvasFacePick, CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
 
 // Effects only flush inside `act` when React knows it is in a test environment,
 // and the registration under test happens in one.
@@ -73,21 +73,28 @@ vi.mock('./renderer/reglRenderer', () => ({
  * and a hover is `held/heldFacePick.test.ts`'s; here, only where the canvas
  * routes them.
  */
-const facePick = vi.hoisted(() => ({
+const facePick = {
   armed: false,
   /** Whether the armed pick claims a press, as over its figure's paper. */
   claims: true,
   hover: vi.fn(),
   pick: vi.fn(),
   clear: vi.fn(),
-}));
-vi.mock('./held/heldFacePick', () => ({
-  heldFacePickArmed: () => facePick.armed,
-  heldFacePickClaimsAt: () => facePick.armed && facePick.claims,
-  hoverHeldFacePickAt: facePick.hover,
-  pickHeldFaceAt: facePick.pick,
-  clearHeldFacePickHover: facePick.clear,
-}));
+  hovering: false,
+  onHovering: () => {},
+};
+const canvasFacePick: CpCanvasFacePick = {
+  armed: () => facePick.armed,
+  claimsAt: () => facePick.armed && facePick.claims,
+  hoverAt: facePick.hover,
+  pickAt: facePick.pick,
+  clearHover: facePick.clear,
+  hovering: () => facePick.hovering,
+  subscribeHovering: (listener) => {
+    facePick.onHovering = listener;
+    return () => (facePick.onHovering = () => {});
+  },
+};
 
 const { CreasePatternWebglCanvas } = await import('./CreasePatternWebglCanvas');
 const { patternOpen, preview, toolInHand } = await import('./editing/canvasInput.testSupport');
@@ -128,6 +135,7 @@ function props(): CreasePatternWebglCanvasProps {
     lineSegments: [CREASE],
     modelToSvg: identity,
     svgToModel: identity,
+    facePick: canvasFacePick,
     // The camera seeds from this rather than from fitting the geometry, so the
     // model→client arithmetic in `clientOf` is exact rather than approximate.
     initialCamera: CAMERA,
@@ -335,6 +343,17 @@ describe('the radius the canvas snaps with', () => {
     mountAt(2);
     expect(reported).toHaveLength(2);
     expect(reported[1]).toBeCloseTo(reported[0] / 2);
+  });
+});
+
+describe('the view the canvas says it has', () => {
+  it('is taken back when it goes, and said again when React runs its effects twice', () => {
+    const said: unknown[] = [];
+    const canvas = <CreasePatternWebglCanvas {...props()} onViewChange={(v) => said.push(v)} />;
+    act(() => root?.render(<StrictMode>{canvas}</StrictMode>));
+    expect(said.at(-1)).toMatchObject({ model: { origin: [100, 100] } });
+    act(() => root?.render(null));
+    expect(said.at(-1)).toBeNull();
   });
 });
 
@@ -843,6 +862,19 @@ describe('the Hold still pick', () => {
       );
     });
     expect(facePick.hover).toHaveBeenLastCalledWith({ x: 30, y: 20 });
+  });
+
+  it('shows the pointer over a face, by what the pick says and not by the move', () => {
+    const { canvas } = mountRecording();
+    const say = (hovering: boolean) =>
+      act(() => {
+        facePick.hovering = hovering;
+        facePick.onHovering();
+      });
+    say(true);
+    expect(canvas.style.cursor).toBe('pointer');
+    say(false);
+    expect(canvas.style.cursor).toBe('');
   });
 
   it('leaves the right button its erase, and the tool its press once the pick is off', () => {
