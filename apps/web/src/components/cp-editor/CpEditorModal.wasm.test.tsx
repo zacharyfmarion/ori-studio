@@ -2,13 +2,12 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
-import { engines, square } from '../../cp-editor/privateCpEditor.testSupport';
+import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { allByRole, byRole, queryByRole } from '../../test/roleQueries';
 import { CpEditorMount } from './CpEditorMount';
 import {
   button,
-  canvas,
   editor,
   EditorOnScreen,
   editorWindow,
@@ -39,6 +38,13 @@ vi.mock('../../cp-workspace/renderer/webglSupport', async (original) => ({
 const DIAGONAL = square(['Red1', -200, -200, 200, 200]);
 /** A crease that ends inside the paper, which no flat fold has. */
 const STRAY = square(['Red1', -200, -200, 0, 0]);
+/** Three mountains and a valley that meet in the middle. */
+const CROSS = square(
+  ['Red1', -200, -200, 0, 0],
+  ['Red1', 200, -200, 0, 0],
+  ['Red1', 200, 200, 0, 0],
+  ['Blue2', -200, 200, 0, 0]
+);
 const TWO_SHEETS = 'A step shows one sheet of paper: delete the others';
 
 async function openOn(document: OristudioCpDocumentSnapshot, given: Partial<CpEditorRequest> = {}) {
@@ -126,8 +132,9 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
   });
 
   it('keeps its last verdict until the next one is in', async () => {
-    await openOn(DIAGONAL);
-    await put(STRAY);
+    await openOn(CROSS);
+    // Two mountains and two valleys do not fold flat.
+    await act(async () => void (await editor!.runCommand('CreaseMakeValley', { line_ids: [5] })));
     await checked();
     await act(async () => void (await editor!.undo()));
     const { examined, revision } = editor!.getState();
@@ -139,18 +146,10 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
   });
 
   it('is not held by a check that could not run, which is said', async () => {
-    show(
-      <>
-        <CpEditorMount />
-        <EditorOnScreen />
-      </>
-    );
-    const opened = open({ start: { kind: 'previous', document: STRAY } });
-    await until(() => expect(canvas()).not.toBeNull());
-    engines[0]!.instead.set('executeCommand', () =>
+    starting.instead.set('executeCommand', () =>
       Promise.reject({ code: 'refused', message: 'refused' })
     );
-    await checked();
+    const opened = await openOn(STRAY);
     expect(byRole(document, 'status', 'The foldability check couldn’t run')).toBeTruthy();
     expect(held()).toBe(false);
     await press('Add step');
@@ -170,7 +169,7 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
     act(() => engines[1]!.crash());
     await until(() => expect(description()).toBe('The editor has stopped working'));
     expect(held()).toBe(true);
-    await press('Carry on');
+    await press('Keep editing');
     await until(() => expect(held()).toBe(false));
   });
 });
@@ -253,5 +252,15 @@ describe.skipIf(!wasmAvailable)('Escape', () => {
     expect(opened.outcome).toBeNull();
     await key('Escape');
     expect(opened.outcome).toBe('cancelled');
+  });
+
+  it('leaves the focus in the window when the findings go', async () => {
+    await openOn(STRAY);
+    await press('Add step');
+    await key('Escape');
+    await put(DIAGONAL);
+    await checked();
+    expect(queryByRole(document, 'button', /Foldability/)).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-cp-editor-stage]'));
   });
 });

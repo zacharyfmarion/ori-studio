@@ -1229,6 +1229,7 @@
       "addStep": "添加步骤",
       "addTurnHint": "在步骤之间，不编号：把模型翻面或旋转",
       "addTurnOver": "翻面",
+      "drawPattern": "绘制图样…",
       "export": "导出…",
       "fromReferences": "来自参考…",
       "linkPattern": "链接图样…",

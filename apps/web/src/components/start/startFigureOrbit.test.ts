@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeAngle } from '../../paper3d/orbit/simulatorOrbit';
 import {
   START_FIGURE_HOLD_MS,
+  START_FIGURE_SWAY_MS,
   START_FIGURE_TURN_PERIOD_MS,
   advanceStartFigureOrbit,
   beginStartFigureDrag,
@@ -41,11 +42,16 @@ function travel(from: StartFigureOrbitState, ms: number, config = CONFIG): numbe
 }
 
 describe('one axis', () => {
-  it('has no state but the yaw and the mode', () => {
+  it('has no state but the yaw and what is moving it', () => {
     // The point of the module, asserted structurally: pitch is not
     // representable here, so nothing can drift it. A change that reintroduces
     // it has to change this test, which is the intent.
-    expect(Object.keys(initialStartFigureOrbit(CONFIG)).sort()).toEqual(['holdMs', 'mode', 'yaw']);
+    expect(Object.keys(initialStartFigureOrbit(CONFIG)).sort()).toEqual([
+      'holdMs',
+      'leg',
+      'mode',
+      'yaw',
+    ]);
   });
 
   it('takes no vertical delta at all', () => {
@@ -89,6 +95,80 @@ describe('the turn', () => {
     const state = run(initialStartFigureOrbit(CONFIG), START_FIGURE_TURN_PERIOD_MS * 20);
     expect(state.yaw).toBeGreaterThan(-Math.PI - 1e-9);
     expect(state.yaw).toBeLessThanOrEqual(Math.PI + 1e-9);
+  });
+});
+
+describe('the sway', () => {
+  const SWAY = 0.2;
+  /** At rest a little way round, so that a sway about zero would be caught. */
+  const SWAYING: StartFigureOrbitConfig = { yaw: 0.86, sway: SWAY, reducedMotion: false };
+
+  /** How far from its resting view the figure is at every frame. */
+  function offsets(from: StartFigureOrbitState, ms: number): number[] {
+    const seen: number[] = [];
+    let state = from;
+    for (let elapsed = 0; elapsed < ms; elapsed += 16) {
+      state = advanceStartFigureOrbit(state, 16, SWAYING);
+      seen.push(normalizeAngle(state.yaw - SWAYING.yaw));
+    }
+    return seen;
+  }
+
+  /** The figure as it moves off again after being dragged to `offset` from its resting view. */
+  function leftAt(offset: number): StartFigureOrbitState {
+    const dragged = beginStartFigureDrag(initialStartFigureOrbit(SWAYING));
+    return run(
+      endStartFigureDrag({ ...dragged, yaw: normalizeAngle(SWAYING.yaw + offset) }),
+      START_FIGURE_HOLD_MS,
+      SWAYING
+    );
+  }
+
+  it('goes as far as it was told either side of the resting view, and no further', () => {
+    const seen = offsets(initialStartFigureOrbit(SWAYING), START_FIGURE_SWAY_MS * 6);
+    expect(Math.max(...seen)).toBeCloseTo(SWAY, 6);
+    expect(Math.min(...seen)).toBeCloseTo(-SWAY, 6);
+  });
+
+  it('turns its front to the reader first', () => {
+    expect(offsets(initialStartFigureOrbit(SWAYING), 500).at(-1)).toBeLessThan(0);
+  });
+
+  it('comes back to the sway from wherever a drag left it, by the nearer side', () => {
+    for (const [offset, end] of [
+      [2.8, SWAY],
+      [-2.8, -SWAY],
+      [0.1, SWAY],
+    ] as const) {
+      const seen = offsets(leftAt(offset), START_FIGURE_SWAY_MS + 100);
+      // The first end it stops at, and from then on it is only swaying.
+      expect(seen.some((at) => Math.abs(at - end) < 1e-6)).toBe(true);
+      expect(Math.abs(seen.at(-1)!)).toBeLessThanOrEqual(SWAY + 1e-9);
+    }
+  });
+
+  it('never jolts: every stretch starts and ends at a standstill', () => {
+    for (const from of [initialStartFigureOrbit(SWAYING), leftAt(2.8), leftAt(0.1)]) {
+      const seen = offsets(from, START_FIGURE_SWAY_MS * 4);
+      const speeds = seen.slice(1).map((at, frame) => at - seen[frame]!);
+      const jolts = speeds.slice(1).map((speed, frame) => Math.abs(speed - speeds[frame]!));
+      // A frame of a full turn moves it by 0.004; the change from one frame to the next is
+      // a small part of that, even on the long way back from behind.
+      expect(Math.max(...jolts)).toBeLessThan(2e-4);
+    }
+  });
+
+  it('lets a drag go all the way round', () => {
+    const dragged = dragStartFigureOrbit(
+      beginStartFigureDrag(initialStartFigureOrbit(SWAYING)),
+      -300
+    );
+    expect(Math.abs(normalizeAngle(dragged.yaw - SWAYING.yaw))).toBeGreaterThan(Math.PI / 2);
+  });
+
+  it('keeps still for a reader who asked for less motion', () => {
+    const config = { ...SWAYING, reducedMotion: true };
+    expect(run(initialStartFigureOrbit(config), 60_000, config).yaw).toBe(SWAYING.yaw);
   });
 });
 

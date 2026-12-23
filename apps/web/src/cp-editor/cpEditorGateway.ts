@@ -5,13 +5,15 @@
  */
 import { toast } from 'sonner';
 import { create } from 'zustand';
-import type { CpGatePolicy } from '../cp-workspace/diagnostics/checkGate';
+import { trackPatternEditorClosed, trackPatternEditorOpened } from '../analytics';
+import { evaluateCpCheckGate, type CpGatePolicy } from '../cp-workspace/diagnostics/checkGate';
 import { cpCamera } from '../cp-workspace/renderer/cpCameraRegistry';
 import type { CpSheetIndex } from '../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
 import i18n from '../i18n';
-import { createCpEditorCommit, type CpEditorCommitting } from './cpEditorCommit';
+import { cpCommitBlock, createCpEditorCommit, type CpEditorCommitting } from './cpEditorCommit';
+import { createCpEditorImport, type CpEditorImporting } from './cpEditorImport';
 import type { CpEditorStart, PrivateCpEditor } from './privateCpEditor';
 
 /** The pattern as it is drawn, handed to the opener to land. */
@@ -43,6 +45,13 @@ export interface CpEditorGate {
   condition?(sheets: CpSheetIndex): string | null;
 }
 
+/** A pattern to open on. */
+export interface CpEditorPattern {
+  readonly document: OristudioCpDocumentSnapshot;
+  /** Where it came from ("from step 6"). */
+  readonly byline?: string;
+}
+
 /** What to open the editor on. Its words are the opener's, translated. */
 export interface CpEditorRequest {
   /** Who opened it, for analytics. */
@@ -52,12 +61,9 @@ export interface CpEditorRequest {
   readonly subject?: string;
   readonly start:
     | { readonly kind: 'empty' }
-    | {
-        readonly kind: 'previous' | 'step';
-        readonly document: Exclude<CpEditorStart, null>;
-        /** Where the pattern came from ("from step 6"). */
-        readonly byline?: string;
-      };
+    | ({ readonly kind: 'previous' | 'step' } & CpEditorPattern)
+    /** The window waits for the answer, and starts empty on null. */
+    | { readonly kind: 'previous'; find(): Promise<CpEditorPattern | null> };
   readonly commitLabel: string;
   readonly discardMessage: string;
   readonly gate: CpEditorGate;
@@ -83,6 +89,9 @@ export interface CpEditorOpening {
   readonly request: CpEditorRequest;
   readonly editor: PrivateCpEditor;
   readonly committing: CpEditorCommitting;
+  readonly importing: CpEditorImporting;
+  /** The pattern it opened on: null for none, undefined when that is not known. */
+  openedOn(): CpEditorPattern | null | undefined;
 }
 
 type MakeEditor = (start: CpEditorStart) => PrivateCpEditor;
@@ -117,12 +126,23 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
 
   const { start } = request;
   const id = (lastId += 1);
-  const editor = makeEditor(start.kind === 'empty' ? null : start.document);
+  let openedOn: CpEditorPattern | null | undefined;
+  const openOn = (pattern: CpEditorPattern | null) => {
+    openedOn = pattern;
+    return pattern?.document ?? null;
+  };
+  const editor = makeEditor(
+    'find' in start ? () => start.find().then(openOn) : openOn('document' in start ? start : null)
+  );
   const outcome = new Promise<CpEditorOutcome>((resolve) => {
     settle = resolve;
   });
   const committing = createCpEditorCommit(editor, request, (how) => closeCpEditor(id, how));
-  useOpening.setState({ opening: { id, request, editor, committing } });
+  const importing = createCpEditorImport(editor, committing);
+  useOpening.setState({
+    opening: { id, request, editor, committing, importing, openedOn: () => openedOn },
+  });
+  trackPatternEditorOpened({ surface: request.surface, start: start.kind });
   editor.subscribe(() => {
     if (editor.getState().engine !== 'unavailable') return;
     if (closeCpEditor(id, 'unavailable')) sayUnavailable();
@@ -130,14 +150,40 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
   return outcome;
 }
 
-/** End opening `id`, and its engine with it. Whether it was still open. */
-export function closeCpEditor(id: number, outcome: CpEditorOutcome): boolean {
+type CpEditorEnding = Exclude<CpEditorOutcome, 'busy'> | 'crashed';
+
+function trackClosed({ request, editor }: CpEditorOpening, how: CpEditorEnding): void {
+  const { from, examined } = editor.getState();
+  const gate = (): 'ok' | 'warn' | 'blocked' | null => {
+    if (!examined) return null;
+    if (cpCommitBlock(examined, request.gate)) return 'blocked';
+    const { check } = examined;
+    const warns = evaluateCpCheckGate(check, check.revision, request.gate.checks) === 'warn';
+    return warns ? 'warn' : 'ok';
+  };
+  const { kind } = request.start;
+  const opened = kind === 'empty' ? 'none' : kind;
+  const startedFrom = from === 'start' ? opened : (from ?? 'none');
+  trackPatternEditorClosed({
+    outcome: how === 'crashed' || how === 'unavailable' ? 'failed' : how,
+    gate: gate(),
+    start: startedFrom,
+  });
+}
+
+/**
+ * End opening `id`, and its engine with it. Whether it was still open. One that
+ * `crashed` answers its opener `cancelled`.
+ */
+export function closeCpEditor(id: number, how: CpEditorEnding): boolean {
   const { opening } = useOpening.getState();
   if (opening?.id !== id) return false;
   useOpening.setState({ opening: null });
   opening.committing.stop();
+  opening.importing.stop();
+  trackClosed(opening, how);
   void opening.editor.close();
-  settle?.(outcome);
+  settle?.(how === 'crashed' ? 'cancelled' : how);
   settle = null;
   return true;
 }

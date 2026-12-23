@@ -34,7 +34,7 @@ export function CpEditorMount() {
           // Its opener has its answer: only another opening shows it again.
           retryable={false}
           onError={() => {
-            cancel(shown);
+            closeCpEditor(shown, 'crashed');
             setCrashed(shown);
           }}
         >

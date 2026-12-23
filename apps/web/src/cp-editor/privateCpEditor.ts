@@ -26,6 +26,7 @@ import {
   type OristudioCpViewportOptions,
 } from '../lib/creasePatternViewport';
 import { normalizeOristudioCpCommandPayload } from '../lib/oristudioCpCommandPayloads';
+import { reportError } from '../monitoring';
 import { createCpCheckRunner } from './cpCheckRunner';
 import { selectedLineSelectionFromDocument } from './cpCommandRules';
 import { createCpDocumentBinding, NO_CP_DOCUMENT, oristudioCpError } from './cpDocumentBinding';
@@ -44,6 +45,7 @@ import {
   undoneCpStacks,
   withCpUndoEntry,
   type CpPattern,
+  type CpUndoEntry,
   type CpUndoStacks,
   type LiveCpPattern,
 } from './cpUndo';
@@ -56,9 +58,9 @@ export interface CpEditorPorts {
   keepViewOptions(options: OristudioCpViewportOptions): void;
 }
 
-/** What an editor opens on: a pattern, a function that fetches one, or nothing. */
+/** What an editor opens on: a pattern, a function that looks for one, or nothing. */
 export type CpEditorStart =
-  OristudioCpDocumentSnapshot | (() => Promise<OristudioCpDocumentSnapshot>) | null;
+  OristudioCpDocumentSnapshot | (() => Promise<OristudioCpDocumentSnapshot | null>) | null;
 
 /** What a commit button is decided on. Both answers are about the pattern at `check.revision`. */
 export interface CpExamination {
@@ -67,8 +69,24 @@ export interface CpExamination {
   readonly sheets: CpSheetIndex | null;
 }
 
+/** Where a pattern came from: the one the editor opened on, a file, or a blank square. */
+export type CpPatternOrigin = 'start' | 'file' | 'blank';
+
+/** How a pattern was opened, and where it was last looked at. */
+interface CpPatternOpened extends Pick<CpEditorState, 'loadId' | 'camera'> {
+  /** Null with nothing open. */
+  readonly from: CpPatternOrigin | null;
+}
+
+/** `opened` is there where the step put another pattern in this one's place. */
+interface PrivateCpUndoEntry extends CpUndoEntry {
+  readonly opened?: CpPatternOpened;
+}
+
+type PrivateCpUndoStacks = CpUndoStacks<PrivateCpUndoEntry>;
+
 /** `past` and `future` say whether there is anything to undo and redo. */
-export interface PrivateCpEditorState extends CpEditorState, CpUndoStacks {
+export interface PrivateCpEditorState extends CpEditorState, CpPatternOpened, PrivateCpUndoStacks {
   /** `unavailable` never started. `lost` was running, and starts again when asked to (`reopen`). */
   readonly engine: 'starting' | 'running' | 'lost' | 'unavailable';
   /** The pattern it opens on is on its way. If it could not be had, `error` says why. */
@@ -89,8 +107,15 @@ export interface PrivateCpEditor extends CpEditorController {
   readonly getState: () => PrivateCpEditorState;
   readonly undo: () => Promise<boolean>;
   readonly redo: () => Promise<boolean>;
-  /** Put a pattern in this one's place, as one undo step. The first one into an empty editor makes none. */
-  readonly putPattern: (document: OristudioCpDocumentSnapshot, label: string) => Promise<boolean>;
+  /**
+   * Put a pattern in this one's place, as one undo step, which undone brings back
+   * this one's origin and view too. The first one into an empty editor makes none.
+   */
+  readonly putPattern: (
+    document: OristudioCpDocumentSnapshot,
+    label: string,
+    from?: Exclude<CpPatternOrigin, 'start'>
+  ) => Promise<boolean>;
   /** Whether the pattern differs from the first one it had. Asks the engine nothing. */
   readonly isChanged: () => boolean;
   /**
@@ -153,6 +178,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     activeFinding: null,
     camera: null,
     loadId: 0,
+    from: null,
     error: null,
     engine: 'starting',
     opening: start !== null,
@@ -168,6 +194,8 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
   let pending = start;
   /** The text of the first pattern, as the kernel answered it. */
   let baseline: string | null = null;
+  /** How many patterns were opened, undone ones too: no two may share a `loadId`. */
+  let loads = 0;
   let held = false;
   /** How often the selection was cleared: a change asked for before that must not bring it back. */
   let clears = 0;
@@ -312,19 +340,35 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     }).catch(fail);
   };
 
-  const undoable = (edit: CpEdit | null): Landing | null =>
-    edit && {
-      ...edit,
-      also: edit.undo ? { past: withCpUndoEntry(getState().past, edit.undo), future: [] } : {},
-    };
+  const undoable = (edit: CpEdit & { undo: PrivateCpUndoEntry | null }): Landing => ({
+    ...edit,
+    also: edit.undo ? { past: withCpUndoEntry(getState().past, edit.undo), future: [] } : {},
+  });
 
   const changeGrid: PrivateCpEditor['changeGrid'] = (patch, label = 'Update grid') =>
-    change(editRefusal(), async () => undoable(await changeCpGrid(binding, live, patch, label)));
+    change(editRefusal(), async () => {
+      const edit = await changeCpGrid(binding, live, patch, label);
+      return edit && undoable(edit);
+    });
+
+  const openedNow = (): CpPatternOpened => {
+    const { loadId, camera, from } = getState();
+    return { loadId, camera, from };
+  };
+  /** What goes with a pattern that is not the last one changed: what was found in that is not in this. */
+  const another = (opened: CpPatternOpened): Partial<PrivateCpEditorState> => ({
+    opening: false,
+    ...opened,
+    checkResult: null,
+    examined: null,
+  });
+  const anew = (from: CpPatternOrigin): Partial<PrivateCpEditorState> =>
+    another({ loadId: (loads += 1), camera: null, from });
 
   /** Undo or redo. False with nothing to go to once its turn comes. */
   const step = async (
-    entryOf: (stacks: CpUndoStacks) => CpUndoStacks['past'][number] | undefined,
-    moved: typeof undoneCpStacks
+    entryOf: (stacks: PrivateCpUndoStacks) => PrivateCpUndoEntry | undefined,
+    moved: typeof undoneCpStacks<PrivateCpUndoEntry>
   ): Promise<boolean> => {
     let went = false;
     const settled = await change(editRefusal(), async () => {
@@ -332,29 +376,25 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
       if (!entry) return null;
       const { opposite, ...pattern } = await putBackCpUndoEntry(binding, live, entry);
       went = true;
-      return { ...pattern, also: moved(getState(), opposite) };
+      if (!entry.opened) return { ...pattern, also: moved(getState(), opposite) };
+      const back = { ...opposite, opened: openedNow() };
+      return { ...pattern, also: { ...moved(getState(), back), ...another(entry.opened) } };
     });
     return settled && went;
   };
 
-  /** What goes with a pattern that is not the last one changed: what was found in that is not in this. */
-  const another = (): Partial<PrivateCpEditorState> => ({
-    opening: false,
-    loadId: getState().loadId + 1,
-    camera: null,
-    checkResult: null,
-    examined: null,
-  });
-
   /** Load the first pattern, which is what the others are compared with. */
-  const openFirst = async (first: OristudioCpDocumentSnapshot): Promise<Landing> => {
+  const openFirst = async (
+    first: OristudioCpDocumentSnapshot,
+    from: CpPatternOrigin
+  ): Promise<Landing> => {
     const document = await binding.load((api) => api.loadDocument(first), SOURCE);
     baseline = textOf(document.document);
     return {
       document,
       selection: selectedLineSelectionFromDocument(document.document),
       changed: 'creases',
-      also: another(),
+      also: anew(from),
     };
   };
 
@@ -363,12 +403,16 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     set({ opening: true });
     try {
       const first = typeof pending === 'function' ? await pending() : pending;
-      land(await openFirst(first), clears);
+      if (first) land(await openFirst(first, 'start'), clears);
+      else set({ opening: false });
       pending = null;
       return true;
     } catch (error) {
       // Not the pattern's fault when the engine went: `reopen` tries it again.
-      if (getState().engine === 'running' && !isCpEngineLost(error)) pending = null;
+      const { engine } = getState();
+      const lost = isCpEngineLost(error) || engine === 'lost' || engine === 'unavailable';
+      if (engine === 'running' && !lost) pending = null;
+      if (!lost && !closing.signal.aborted) reportError(error, { surface: 'cp-editor:start' });
       set({ opening: false });
       return fail(error);
     }
@@ -498,14 +542,14 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     setCamera: (camera) => set({ camera }),
     undo: () => step(({ past }) => past.at(-1), undoneCpStacks),
     redo: () => step(({ future }) => future[0], redoneCpStacks),
-    putPattern: (document, label) =>
+    putPattern: (document, label, from = 'file') =>
       change(refusal(), async () => {
-        if (!getState().document) return openFirst(document);
-        const edit = await editCpLines(live, label, () =>
+        if (!getState().document) return openFirst(document, from);
+        const { undo, ...pattern } = await editCpLines(live, label, () =>
           binding.restoreDocument(document, SOURCE)
         );
-        const landing = undoable(edit);
-        return landing && { ...landing, also: { ...landing.also, ...another() } };
+        const landing = undoable({ ...pattern, undo: undo && { ...undo, opened: openedNow() } });
+        return { ...landing, also: { ...landing.also, ...anew(from) } };
       }),
     isChanged,
     hold,

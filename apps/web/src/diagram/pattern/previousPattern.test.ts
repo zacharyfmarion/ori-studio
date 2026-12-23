@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { heldSpotFor } from '../../cp-workspace/held/heldSpots';
-import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
-import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import type { DiagramPatternPlace } from '../../store/workspaceStore/diagramPatternStep';
@@ -13,11 +11,6 @@ import {
   twoSquaresIndex,
   type FixtureLine,
 } from '../capture/capture.fixtures';
-import {
-  chooseStepCreases,
-  creasesFingerprint,
-  drawnLinesFingerprint,
-} from '../capture/captureCreases';
 import { linkStatus } from '../capture/linkStatus';
 import { cpDocumentOf } from '../document/cpDocumentAsset';
 import {
@@ -32,14 +25,18 @@ import {
 } from '../document/diagramDocument';
 import {
   cpDocumentAsset,
-  cpStep,
   foldStepStep,
   ownedStep,
   referencesStep,
 } from '../document/diagramSteps.fixtures';
-import { previousPattern, PreviousPatternLost, type EditSheets } from './previousPattern';
+import {
+  previousPattern,
+  settledPreviousPattern,
+  type EditSheets,
+  type PreviousPattern,
+} from './previousPattern';
+import { CREASES, linkedStep } from './previousPattern.testSupport';
 
-const CREASES: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
 const FOLDED: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
 const END: DiagramPatternPlace = { kind: 'end' };
 
@@ -68,25 +65,6 @@ function editOf(lines: FixtureLine[] = TWO_SQUARES, sheets = twoSquaresIndex({ l
   };
 }
 
-/** A step captured from one of the two squares: 0 is the left one. */
-function linkedStep(id: string, square: 0 | 1 = 0, render: DiagramCpRender = CREASES) {
-  const [document, sheets] = [cpDocument(), twoSquaresIndex()];
-  const scope = {
-    kind: 'segment' as const,
-    region: regionReferenceFor(sheetRegions(sheets)[square]!),
-  };
-  const choice = chooseStepCreases(document, scope, sheets);
-  if (choice.status !== 'found') throw new Error('the square should be found');
-  const step = cpStep(id, render);
-  const source: DiagramCpSource = {
-    ...(step.source as DiagramCpSource),
-    scope,
-    fingerprint: creasesFingerprint(choice.creases, render),
-    drawnFingerprint: drawnLinesFingerprint(choice.creases, render),
-  };
-  return { ...step, source, creases: choice.creases };
-}
-
 const step = (id: string) => createStep(() => id);
 const upload = (id: string): DiagramEntry => ({
   ...step(id),
@@ -95,10 +73,13 @@ const upload = (id: string): DiagramEntry => ({
 const turn = (id: string) => createTurn({ kind: 'turn-over', axis: 'vertical' }, () => id);
 const locked = (id: string): DiagramEntry => ({ ...linkedStep(id), unknown: { id, newer: true } });
 
-const linesOf = (document: OristudioCpDocumentSnapshot | (() => unknown) | undefined) => {
-  if (!document || typeof document === 'function') throw new Error('a pattern at hand');
-  return document.crease_pattern.line_segments;
-};
+/** What is found without waiting for Edit. */
+function foundNow(...asked: Parameters<typeof previousPattern>): PreviousPattern | null {
+  const found = previousPattern(...asked);
+  if (found === 'unsettled') throw new Error('an answer that does not wait');
+  return found;
+}
+const linesOf = (found: PreviousPattern | null) => found?.document.crease_pattern.line_segments;
 const linesById = (document: OristudioCpDocumentSnapshot, ids: number[]) =>
   ids.map((id) => document.crease_pattern.line_segments[id - 1]);
 
@@ -123,7 +104,7 @@ describe('previousPattern', () => {
       ASSETS
     );
     const edit = editOf();
-    expect(previousPattern(diagram, END, edit)).toEqual({
+    expect(foundNow(diagram, END, edit)).toEqual({
       stepId: 'near',
       number: 2,
       document: cpDocumentOf(DRAWN),
@@ -138,13 +119,13 @@ describe('previousPattern', () => {
       referencesStep('sent'),
       foldStepStep('fold'),
     ]);
-    expect(previousPattern(none, END, editOf())).toBeNull();
-    expect(previousPattern(null, END, editOf())).toBeNull();
+    expect(foundNow(none, END, editOf())).toBeNull();
+    expect(foundNow(null, END, editOf())).toBeNull();
   });
 
   it('passes over a step whose own pattern the file has lost', () => {
     const diagram = diagramOf([ownedStep('first', 'drawn'), ownedStep('lost', 'gone')], ASSETS);
-    expect(previousPattern(diagram, END, null)?.stepId).toBe('first');
+    expect(foundNow(diagram, END, null)?.stepId).toBe('first');
   });
 
   it.each<[string, DiagramPatternPlace, string | null]>([
@@ -168,7 +149,7 @@ describe('previousPattern', () => {
       ],
       ASSETS
     );
-    expect(previousPattern(diagram, place, null)?.stepId ?? null).toBe(from);
+    expect(foundNow(diagram, place, null)?.stepId ?? null).toBe(from);
   });
 
   describe('a step linked to Edit’s pattern', () => {
@@ -184,20 +165,20 @@ describe('previousPattern', () => {
       ['right', 1, RIGHT_LINE_IDS],
     ])('gives the lines of its own sheet: the %s one', (_, square, ids) => {
       const edit = editOf();
-      const found = previousPattern(diagramWith(linkedStep('linked', square)), END, edit);
+      const found = foundNow(diagramWith(linkedStep('linked', square)), END, edit);
       expect(found).toMatchObject({ stepId: 'linked', number: 2, changed: false });
-      expect(linesOf(found?.document)).toEqual(linesById(edit.document, ids));
+      expect(linesOf(found)).toEqual(linesById(edit.document, ids));
     });
 
     it('gives Edit’s lines as they are now, and says they changed', () => {
       const edit = editOf(recoloured);
       for (const render of [CREASES, FOLDED]) {
-        const found = previousPattern(diagramWith(linkedStep('linked', 0, render)), END, edit);
+        const found = foundNow(diagramWith(linkedStep('linked', 0, render)), END, edit);
         expect(found).toMatchObject({ stepId: 'linked', changed: true });
-        expect(linesOf(found?.document)).toEqual(linesById(edit.document, LEFT_LINE_IDS));
+        expect(linesOf(found)).toEqual(linesById(edit.document, LEFT_LINE_IDS));
       }
       // The other sheet's lines are the ones its picture shows.
-      expect(previousPattern(diagramWith(linkedStep('linked', 1)), END, edit)?.changed).toBe(false);
+      expect(foundNow(diagramWith(linkedStep('linked', 1)), END, edit)?.changed).toBe(false);
     });
 
     it('says a fold’s lines changed when only an aux line did', () => {
@@ -205,7 +186,7 @@ describe('previousPattern', () => {
         at === 9 ? [0, 60, 50, 60, 'Cyan3'] : line
       );
       const diagram = diagramWith(linkedStep('linked', 0, FOLDED));
-      expect(previousPattern(diagram, END, editOf(moved))?.changed).toBe(true);
+      expect(foundNow(diagram, END, editOf(moved))?.changed).toBe(true);
     });
 
     it('does not say the lines changed when only the held face did', () => {
@@ -215,14 +196,14 @@ describe('previousPattern', () => {
       const picked = [{ kind: 'spot' as const, spot }];
       const held: DiagramCpSource = { ...linked.source, held: 'middle' };
       expect(linkStatus(held, edit.document, edit.sheetsNow(), picked)).toBe('stale');
-      const found = previousPattern(diagramWith({ ...linked, source: held }), END, edit);
+      const found = foundNow(diagramWith({ ...linked, source: held }), END, edit);
       expect(found).toMatchObject({ stepId: 'linked', changed: false });
     });
 
     it('is passed over when its sheet is gone, or nothing is open in Edit', () => {
       const gone = editOf(TWO_SQUARES, twoSquaresIndex({ left: false }));
-      expect(previousPattern(diagramWith(linkedStep('linked')), END, gone)?.stepId).toBe('before');
-      expect(previousPattern(diagramWith(linkedStep('linked')), END, null)?.stepId).toBe('before');
+      expect(foundNow(diagramWith(linkedStep('linked')), END, gone)?.stepId).toBe('before');
+      expect(foundNow(diagramWith(linkedStep('linked')), END, null)?.stepId).toBe('before');
     });
 
     describe('while Edit’s sheets are not known', () => {
@@ -235,37 +216,31 @@ describe('previousPattern', () => {
           sheetsNow: () => now,
         } satisfies EditSheets;
       }
-      const fetch = async (edit: EditSheets) => {
-        const found = previousPattern(diagramWith(linkedStep('linked')), END, edit);
-        expect(found).toMatchObject({ stepId: 'linked', number: 2, changed: null });
-        if (typeof found?.document !== 'function') throw new Error('a pattern to fetch');
-        return found.document();
-      };
+      const diagram = diagramWith(linkedStep('linked'));
 
-      it('names the step, and fetches its lines only when asked', async () => {
+      it('says so, and gives the step’s lines once they are', async () => {
         const edit = finding(twoSquaresIndex());
-        const found = previousPattern(diagramWith(linkedStep('linked')), END, edit);
-        expect(found?.document).toBeTypeOf('function');
+        expect(previousPattern(diagram, END, edit)).toBe('unsettled');
         expect(edit.sheets).not.toHaveBeenCalled();
-        expect(linesOf(await fetch(edit))).toEqual(linesById(edit.document, LEFT_LINE_IDS));
-        expect(previousPattern(diagramWith(linkedStep('linked')), END, edit)?.changed).toBe(false);
+        const found = await settledPreviousPattern(diagram, END, edit);
+        expect(found).toMatchObject({ stepId: 'linked', number: 2, changed: false });
+        expect(linesOf(found)).toEqual(linesById(edit.document, LEFT_LINE_IDS));
+        expect(foundNow(diagram, END, edit)).toEqual(found);
       });
 
-      it('never waits for a step that owns its pattern', () => {
-        const diagram = diagramOf([linkedStep('linked'), before], ASSETS);
-        const edit = finding(null);
-        expect(previousPattern(diagram, END, edit)?.document).toBe(cpDocumentOf(DRAWN));
+      it('is settled already where a step nearer by owns its pattern', () => {
+        const nearer = diagramOf([linkedStep('linked'), before], ASSETS);
+        expect(foundNow(nearer, END, finding(null))?.document).toBe(cpDocumentOf(DRAWN));
       });
 
-      it('says why it did not come, and asked again goes on to the step before', async () => {
-        const edit = finding(twoSquaresIndex({ left: false }));
-        const lost = await fetch(edit).catch((error: unknown) => error);
-        expect(lost).toBeInstanceOf(PreviousPatternLost);
-        expect(lost).toMatchObject({ reason: 'sheet-gone' });
-        expect(previousPattern(diagramWith(linkedStep('linked')), END, edit)?.stepId).toBe(
-          'before'
-        );
-        await expect(fetch(finding(null))).rejects.toMatchObject({ reason: 'no-sheets' });
+      it.each<[string, CpSheetIndex | null]>([
+        ['the step’s sheet turns out to be gone', twoSquaresIndex({ left: false })],
+        ['they cannot be found', null],
+      ])('goes on to the step before when %s', async (_, answer) => {
+        const found = await settledPreviousPattern(diagram, END, finding(answer));
+        expect(found?.stepId).toBe('before');
+        const alone = diagramOf([linkedStep('linked')]);
+        expect(await settledPreviousPattern(alone, END, finding(answer))).toBeNull();
       });
     });
   });

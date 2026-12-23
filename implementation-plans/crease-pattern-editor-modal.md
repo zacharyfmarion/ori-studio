@@ -2804,23 +2804,23 @@ measurements for the build.
 - [x] 2.2 The modal's own editor
 - [x] 2.3 The door, the frame and a view
 - [x] 2.4 Checks and the gate
-- [ ] 2.5 Start, import and close
+- [x] 2.5 Start, import and close
 - [x] 2.6 Owned steps told apart
 - [x] 2.7 Landing a drawn pattern
-- [ ] 2.8 Draw pattern… (the first try)
+- [x] 2.8 Draw pattern… (the first try)
 - [x] 3.1 Edit on the shared edits
 - [x] 3.2 Dead code, then pure code
 - [x] 3.3 The armed tool
-- [ ] 3.4 Input on the canvas
+- [x] 3.4 Input on the canvas
 - [ ] 3.5 Escape, keys and the camera
 - [ ] 3.6 The shared surface and its bar
 - [x] 3.7 Keys and menus in a dialog
 - [x] 3.8 The rail's column, the pills and the View sheet
-- [ ] 3.9 The menus and the tool list
+- [x] 3.9 The menus and the tool list
 - [x] 4.1 The pattern source, for captures
 - [x] 4.2 The rest of the pattern source, and its guard
-- [ ] 4.3 An engine of the step's own
-- [ ] 4.4 Folded, Simulated and Refresh on owned steps
+- [x] 4.3 An engine of the step's own
+- [x] 4.4 Folded, Simulated and Refresh on owned steps
 - [ ] 4.5 Pose on owned steps
 - [ ] 4.6 Shown like the step before
 - [ ] 5.1 The canvas, the rail and the bar in the modal
@@ -2829,7 +2829,7 @@ measurements for the build.
 - [ ] 6.1 The phone layout
 - [ ] 6.2 Edit Pattern…
 - [ ] 6.3 Empty steps and the empty diagram
-- [ ] 6.4 The previous pattern
+- [x] 6.4 The previous pattern
 - [ ] 6.5 Layer order and Copy view on owned steps
 - [ ] 7.1 Importing several patterns
 - [ ] 7.2 What the old import leaves behind

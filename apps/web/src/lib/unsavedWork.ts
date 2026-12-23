@@ -2,8 +2,21 @@ import { requestConfirmation } from '../store/commandDialogStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { flushPendingEdits } from './pendingEdits';
 
+const drafts = new Set<() => boolean>();
+
 /**
- * Whether the active project has changes that would be lost.
+ * Tell the question of a draft that is not in the project until it is landed,
+ * such as an open editor's. `isChanged` is asked while the page closes, so it
+ * has to answer at once. Returns the unregister.
+ */
+export function registerUnsavedDraft(isChanged: () => boolean): () => void {
+  drafts.add(isChanged);
+  return () => void drafts.delete(isChanged);
+}
+
+/**
+ * Whether the active project, or a draft that is open over it, has changes that
+ * would be lost.
  *
  * One predicate for one question. Three places need to know this — the window
  * close guard, the browser `beforeunload`, and the update chip — and if they
@@ -14,7 +27,7 @@ import { flushPendingEdits } from './pendingEdits';
  */
 export function hasUnsavedWork(): boolean {
   flushPendingEdits();
-  return useWorkspaceStore.getState().dirty;
+  return useWorkspaceStore.getState().dirty || [...drafts].some((isChanged) => isChanged());
 }
 
 export type DiscardConfirmationCopy = {
