@@ -5,6 +5,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   buildDiagramCopyViewRow,
   chosenCopyViewSource,
+  leftApply,
   type DiagramCopyViewApply,
   type DiagramCopyViewChoice,
   type DiagramCopyViewRow,
@@ -16,7 +17,7 @@ import { applyDiagramFoldStepView } from '../fold/foldStepActions';
 import { lightAlike, spreadAlike } from './applyView';
 import { copyViewSourcesOf, type CopyViewSources } from './copyViewSources';
 import { openLinkedPoseOf, useOpenLinkedPose } from './openLinkedPose';
-import { passedStepViews, type PassedStepViews, type StepLeftWhy } from './passedStepViews';
+import { passedStepViews, type PassedStepViews } from './passedStepViews';
 import { cardsBetween } from './stepCards';
 import { queueStepPoseEdit } from './stepPoseQueue';
 import { readStepView, stepViewNow, type StepViewNow } from './stepViewModels';
@@ -276,25 +277,7 @@ function applyOf(passed: PassedStepViews | null, own: StepViewNow, stepId: strin
   const view = passed.views.get(stepId);
   // A step or the source read only by a fold: the press finds out.
   if (!view || view.kind === 'on-press') return { apply: { kind: 'ready' } };
-  if (view.kind === 'left') return { apply: leftAs(view.why) };
+  if (view.kind === 'left') return { apply: leftApply(view.why) };
   if (view.same) return { apply: { kind: 'same' } };
   return { apply: { kind: 'ready' }, render: view.render, light: view.light };
-}
-
-/** Why the step is left as it is, as the row says it. */
-function leftAs(why: StepLeftWhy): DiagramCopyViewApply {
-  switch (why) {
-    case 'shown-another-way':
-      return { kind: 'not-carried', why: 'different-mode' };
-    case 'paper-size':
-    case 'too-little-kept':
-      return { kind: 'not-carried', why };
-    case 'needs-refresh':
-      return { kind: 'refresh-target' };
-    case 'unread':
-      return { kind: 'unread', whose: 'target' };
-    // The list holds no step past a newer build's card, so only an edit since the choice.
-    case 'past-newer-card':
-      return { kind: 'unread', whose: 'source' };
-  }
 }

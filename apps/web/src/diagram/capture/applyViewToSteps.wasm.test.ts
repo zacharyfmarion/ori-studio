@@ -307,6 +307,35 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     expect(analytics.trackDiagramViewCopied).not.toHaveBeenCalled();
   });
 
+  it('gives the one step selected its view with nothing to say, but why it could not', async () => {
+    const [first, second, stale] = (await folded(HALVED, HALVED, HALVED)) as [
+      string,
+      string,
+      string,
+    ];
+    await pose(first, { side: 'back' });
+    outOfDate(stale);
+    nothingToUndo();
+    const before = diagram();
+    expect(await applyViewToSteps(first, [second], 'previous')).toEqual(
+      new Map([[second, 'given']])
+    );
+    expect(source(second).render).toEqual(source(first).render);
+    expect(undoable()).toEqual(['Apply view']);
+    expect(analytics.trackDiagramViewCopied.mock.calls).toEqual([
+      [expect.objectContaining({ from: 'previous', count: 1 })],
+    ]);
+    expect(
+      [toasts.success, toasts.message, toasts.error].flatMap(({ mock }) => mock.calls)
+    ).toEqual([]);
+    state().undoDiagram();
+    expect(diagram()).toBe(before);
+
+    // What the row could not say ahead of the press is said for one as for several.
+    await applyViewToSteps(first, [stale], 'step');
+    expect(toasts.message.mock.calls).toEqual([['Step 3 needs a Refresh first', undefined]]);
+  });
+
   it.each<[string, (folding: string) => boolean | void]>([
     ['its own Stop', () => stopStepsRun()],
     ['the Stop on the card of the step it folds', (folding) => state().stopDiagramCapture(folding)],

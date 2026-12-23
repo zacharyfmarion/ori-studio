@@ -8,6 +8,7 @@ import {
   buildDiagramCopyViewRow,
   stepsLeftLines,
   type DiagramBatchCopyViewState,
+  type DiagramCopyViewRow,
   type DiagramCopyViewState,
 } from './diagramCopyViewActions';
 
@@ -252,6 +253,7 @@ describe('the Copy view from row for several steps', () => {
     const deps = { t: english, choose: vi.fn(), apply: vi.fn(), stop: vi.fn() };
     const built = buildDiagramBatchCopyViewRow(
       {
+        alone: null,
         sources: {
           previous: source('a', 1),
           listed: [source('a', 1), source('b', 2), source('c', 3)],
@@ -498,6 +500,106 @@ describe('the Copy view from row for several steps', () => {
         hint: 'This diagram was made with a newer Ori Studio and opens read-only',
       },
     });
+  });
+});
+
+describe('the Copy view from row for one step selected, out of Pose', () => {
+  /** What `patch` makes of the step's row, step 2 before it chosen. */
+  function alone(patch: Partial<DiagramBatchCopyViewState> = {}) {
+    const deps = { t, choose: vi.fn(), apply: vi.fn(), stop: vi.fn() };
+    const built = buildDiagramBatchCopyViewRow(
+      {
+        alone: 'folded-flat',
+        sources: state().sources,
+        chosen: { kind: 'previous' },
+        mode: 'folded-flat',
+        came: new Map([['c', 'given']]),
+        numbers: new Map(),
+        needRefresh: 0,
+        run: null,
+        readOnly: false,
+        busy: false,
+        ...patch,
+      },
+      deps
+    );
+    return { deps, row: built };
+  }
+  /** What a row shows, its presses aside. */
+  const shown = ({ choose: _choose, apply, ...rest }: DiagramCopyViewRow) => {
+    const { run: _run, otherLabel: _other, ...says } = apply;
+    return { ...rest, apply: says };
+  };
+
+  it('is Pose’s row, word for word, whatever Apply comes to', () => {
+    const left = (why: StepLeftWhy): Partial<DiagramBatchCopyViewState> => ({
+      came: new Map([['c', why]]),
+    });
+    const same: [Partial<DiagramBatchCopyViewState>, Partial<DiagramCopyViewState>][] = [
+      [{}, {}],
+      [{ alone: 'folded-3d' }, { target: 'folded-3d' }],
+      [{ alone: 'crease-pattern' }, { target: 'crease-pattern' }],
+      [{ chosen: { kind: 'step', stepId: 'd' } }, { chosen: { kind: 'step', stepId: 'd' } }],
+      [{ came: null }, { apply: { kind: 'reading' } }],
+      [{ came: 'unread' }, { apply: { kind: 'unread', whose: 'source' } }],
+      [{ came: new Map([['c', 'same']]) }, { apply: { kind: 'same' } }],
+      [left('needs-refresh'), { apply: { kind: 'refresh-target' } }],
+      [left('too-little-kept'), { apply: { kind: 'not-carried', why: 'too-little-kept' } }],
+      [left('paper-size'), { apply: { kind: 'not-carried', why: 'paper-size' } }],
+      [left('shown-another-way'), { apply: { kind: 'not-carried', why: 'different-mode' } }],
+      [left('unread'), { apply: { kind: 'unread', whose: 'target' } }],
+      [{ busy: true }, { busy: true }],
+      [{ readOnly: true }, { readOnly: true }],
+      ...[
+        { previous: null, listed: [source('d', 4)] },
+        { previous: null, listed: [] },
+        { previous: source('b', 2, { kind: 'no-faces' }), listed: [] },
+      ].map((sources): [object, object] => [{ sources, mode: null, came: null }, { sources }]),
+    ];
+    for (const [patch, inPose] of same)
+      expect(shown(alone(patch).row), JSON.stringify(patch)).toEqual(shown(row(inPose).row));
+    // Named so none of the above can pass by both saying nothing.
+    expect(alone().row.apply.hint).toBe('Give this step the view and layer spread of step 2');
+    expect(alone(left('needs-refresh')).row.reason).toBe(
+      'Refresh this step to copy a view onto it'
+    );
+  });
+
+  it('applies on a press, and takes a choice', () => {
+    const { row: built, deps } = alone();
+    built.apply.run();
+    expect(deps.apply).toHaveBeenCalledOnce();
+    built.choose('step:a');
+    expect(deps.choose).toHaveBeenCalledWith({ kind: 'step', stepId: 'a' });
+  });
+
+  it('is Stop while its picture is captured again, with nothing to count', () => {
+    const { row: built, deps } = alone({ run: { kind: 'view', total: 1, done: 0 }, busy: true });
+    expect(built).toMatchObject({
+      reason: null,
+      choiceHeld: true,
+      apply: { label: 'Stop', otherLabel: 'Apply', disabled: false, waiting: false },
+    });
+    built.apply.run();
+    expect(deps.stop).toHaveBeenCalledOnce();
+    expect(deps.apply).not.toHaveBeenCalled();
+    // Selected while several others are given a view: how far that is.
+    expect(alone({ run: { kind: 'view', total: 17, done: 7 } }).row).toMatchObject({
+      reason: '7 of 17',
+      apply: { label: 'Stop' },
+    });
+  });
+
+  it('is held while steps are refreshed', () => {
+    const { row: built, deps } = alone({ run: { kind: 'refresh', total: 9, done: 2 } });
+    expect(built.apply).toMatchObject({
+      label: 'Apply',
+      disabled: true,
+      waiting: false,
+      hint: 'Steps are being refreshed. Wait for that to finish, or stop it.',
+    });
+    built.apply.run();
+    expect(deps.apply).not.toHaveBeenCalled();
   });
 });
 

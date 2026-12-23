@@ -17,6 +17,7 @@ import {
 import { useNearView, useStepPictureUrl } from '../../diagram/pictures/useStepPictureUrl';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { Button } from '../ui/Button';
+import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { StackedRow } from '../ui/fieldRows';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/Select';
 import styles from './DiagramCopyViewFromRow.module.css';
@@ -40,14 +41,26 @@ export function DiagramCopyViewFromRow({
 }
 
 /**
- * The same row for the steps selected, `stepIds`
- * (`implementation-plans/diagram-batch-copy-view.md`,
- * `useDiagramBatchCopyView`): Apply gives each that can take it the chosen
- * step's view, and is Stop while their pictures are captured again.
- *
- * Keyed by its selection where it is placed: another one starts its own list.
+ * The Step pane's Pose section for the steps selected, one or several,
+ * `stepIds`, none of them open in Pose
+ * (`implementation-plans/diagram-batch-copy-view.md`): the same row, alone.
+ * Another selection starts its own list.
  */
-export function DiagramBatchCopyViewFromRow({ stepIds }: { stepIds: readonly string[] }) {
+export function DiagramCopyViewSection({ stepIds }: { stepIds: readonly string[] }) {
+  const { t } = useTranslation();
+  return (
+    <CollapsibleSection title={t('panels:diagram.stepPane.pose', 'Pose')}>
+      <BatchCopyViewFromRow key={[...stepIds].sort().join(' ')} stepIds={stepIds} />
+    </CollapsibleSection>
+  );
+}
+
+/**
+ * The row for the steps selected (`useDiagramBatchCopyView`): Apply gives each
+ * that can take it the chosen step's view, and is Stop while their pictures
+ * are captured again.
+ */
+function BatchCopyViewFromRow({ stepIds }: { stepIds: readonly string[] }) {
   return <CopyViewRow row={useDiagramBatchCopyView(stepIds)} />;
 }
 
@@ -62,8 +75,11 @@ function CopyViewRow({ row }: { row: DiagramCopyViewRow }) {
   const { t } = useTranslation();
   const labelId = useId();
   const reasonId = useId();
-  // The pictures are painted only while the list is open: Radix lays every option out while it is shut.
+  // Radix lays a shut list's options out too, for typing at it. This row is shown again for each
+  // step selected, and on a long diagram that took longer than the rest of the pane: they are laid
+  // out from the list's first focus on, and their pictures painted only while it is open.
   const [open, setOpen] = useState(false);
+  const [used, setUsed] = useState(false);
   return (
     <StackedRow
       label={t('panels:diagram.pose.copyViewFrom', 'Copy view from')}
@@ -74,26 +90,30 @@ function CopyViewRow({ row }: { row: DiagramCopyViewRow }) {
         <Select
           value={row.value ?? ''}
           disabled={row.choiceHeld}
+          open={open}
           onOpenChange={setOpen}
           onValueChange={row.choose}
         >
-          <SelectTrigger aria-labelledby={labelId}>
-            <SelectValue placeholder={row.placeholder} />
+          <SelectTrigger aria-labelledby={labelId} onFocus={() => setUsed(true)}>
+            <SelectValue placeholder={row.placeholder}>
+              {row.entries.find((entry) => entry.value === row.value)?.label}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {row.entries.map((entry) => (
-              <SelectItem
-                key={entry.value}
-                value={entry.value}
-                disabled={entry.disabled}
-                description={entry.description}
-                thumbnail={
-                  open ? entry.stepId && <StepThumbnail stepId={entry.stepId} /> : undefined
-                }
-              >
-                {entry.label}
-              </SelectItem>
-            ))}
+            {(open || used) &&
+              row.entries.map((entry) => (
+                <SelectItem
+                  key={entry.value}
+                  value={entry.value}
+                  disabled={entry.disabled}
+                  description={entry.description}
+                  thumbnail={
+                    open ? entry.stepId && <StepThumbnail stepId={entry.stepId} /> : undefined
+                  }
+                >
+                  {entry.label}
+                </SelectItem>
+              ))}
           </SelectContent>
         </Select>
         <ApplyButton apply={row.apply} describedBy={row.reason ? reasonId : undefined} />

@@ -1,7 +1,7 @@
 /**
- * Copy view from's Apply on several selected steps
- * (`implementation-plans/diagram-batch-copy-view.md`): one step's view passed
- * along to each of them (`passedStepViews.ts`), as one undo step.
+ * Copy view from's Apply on the steps selected, one or several, with none open
+ * in Pose (`implementation-plans/diagram-batch-copy-view.md`): one step's view
+ * passed along to each of them (`passedStepViews.ts`), as one undo step.
  *
  * - What each gets is worked out first, every step on the way read whatever
  *   it takes: one given the view in 3D is replayed, or folded, to be read.
@@ -82,7 +82,8 @@ interface ViewGiven {
 
 /**
  * Give the view of the step `sourceId`, chosen as `from`, to the steps of
- * `stepIds` but itself, and say in one toast what came of it. What each step
+ * `stepIds`, the selection, but itself, and say in one toast what came of it:
+ * of one step selected, only what kept it from the view. What each step
  * came to, for the row it was pressed on: `unread` when the source's own view
  * could not be read, and null when there is nothing to say — another run is
  * going, the diagram opens read-only, or it was stopped or taken back before
@@ -95,7 +96,8 @@ export async function applyViewToSteps(
 ): Promise<StepsGivenView | 'unread' | null> {
   const { diagram, diagramReadOnly } = useWorkspaceStore.getState();
   if (!diagram || diagramReadOnly) return null;
-  const asked = new Set([...stepIds].filter((stepId) => stepId !== sourceId));
+  const selected = [...stepIds];
+  const asked = new Set(selected.filter((stepId) => stepId !== sourceId));
   const run = beginStepsRun('view', APPLY_VIEW_LABEL, stepsToRead(diagram, sourceId, asked));
   if (!run) return null;
   let given: ViewGiven | 'unread' | null;
@@ -106,7 +108,7 @@ export async function applyViewToSteps(
   }
   if (!given || given === 'unread') return given;
   if (!run.stands()) return null;
-  sayViewGiven(sourceId, given, run.signal.aborted);
+  sayViewGiven(sourceId, given, { stopped: run.signal.aborted, alone: selected.length === 1 });
   trackViewGiven(sourceId, from, given);
   return given.came;
 }
@@ -285,12 +287,13 @@ function capturesOf(
 /**
  * One toast for the whole Apply: how many steps show the view now, and under
  * it those left as they were and why, a line for each reason; a `stopped` one
- * says only what it did.
+ * says only what it did. One step selected `alone` shows the view on its
+ * card, as it shows what its other verbs do, and is said nothing of for that.
  */
 function sayViewGiven(
   sourceId: string,
   { document, came, captured }: ViewGiven,
-  stopped: boolean
+  { stopped, alone }: { stopped: boolean; alone: boolean }
 ): void {
   const t = i18n.t;
   const source = stepById(document, sourceId);
@@ -305,15 +308,16 @@ function sayViewGiven(
     ? []
     : [...stepsLeftLines(t, mode, stepsLeft(came, numbers)), ...(kept ? [kept] : [])];
   if (given > 0) {
-    toast.success(
-      t('toasts:diagram.viewGiven', {
-        count: given,
-        number: numbers.get(sourceId),
-        defaultValue_one: '1 step now shows step {{number}}’s view',
-        defaultValue_other: '{{count}} steps now show step {{number}}’s view',
-      }),
-      lines.length > 0 ? { description: lines.join('\n') } : undefined
-    );
+    if (!alone)
+      toast.success(
+        t('toasts:diagram.viewGiven', {
+          count: given,
+          number: numbers.get(sourceId),
+          defaultValue_one: '1 step now shows step {{number}}’s view',
+          defaultValue_other: '{{count}} steps now show step {{number}}’s view',
+        }),
+        lines.length > 0 ? { description: lines.join('\n') } : undefined
+      );
   } else if (lines.length > 0) {
     const [first, ...others] = lines;
     toast.message(first, others.length > 0 ? { description: others.join('\n') } : undefined);

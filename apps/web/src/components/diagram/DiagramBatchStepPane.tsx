@@ -10,7 +10,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { ActionList, type ActionListItem } from '../ui/ActionList';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { FieldRow } from '../ui/fieldRows';
-import { DiagramBatchCopyViewFromRow } from './DiagramCopyViewFromRow';
+import { DiagramCopyViewSection } from './DiagramCopyViewFromRow';
 import { DiagramPaneHeader, DiagramStepPosition } from './DiagramStepHeader';
 import styles from './DiagramBatchStepPane.module.css';
 
@@ -99,11 +99,7 @@ export function DiagramBatchStepPane() {
             </FieldRow>
           </CollapsibleSection>
         )}
-        {batch.takesView && (
-          <CollapsibleSection title={t('panels:diagram.stepPane.pose', 'Pose')}>
-            <DiagramBatchCopyViewFromRow key={[...stepIds].sort().join(' ')} stepIds={stepIds} />
-          </CollapsibleSection>
-        )}
+        {batch.takesView && <DiagramCopyViewSection stepIds={stepIds} />}
         {resetLayout && (
           <CollapsibleSection title={t('panels:diagram.actions.groups.page', 'On the Page')}>
             <ActionList

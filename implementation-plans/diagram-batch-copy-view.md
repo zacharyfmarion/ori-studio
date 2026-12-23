@@ -15,10 +15,12 @@ With several steps selected, the Step pane gets the same **Copy view from**
 row. Turn one step, select the run, press Apply: every step in it shows the
 model the way that one does, as one undo step.
 
-Status: planned and given the go 2026-12-23, being built (see the checklist).
-A rough version was tried first in a throwaway copy of the app, on Zach's
-205-step `bodo_beta.osf` and on `milk_bodo_haag.osf`; the numbers below come
-from it.
+With one step selected the row is there too, without opening Pose (see "One
+step selected").
+
+Status: built 2026-12-23 (#852). A rough version was tried first in a throwaway
+copy of the app, on Zach's 205-step `bodo_beta.osf` and on `milk_bodo_haag.osf`;
+the numbers below come from it.
 
 ## Approach
 
@@ -59,6 +61,34 @@ Copy view from
 
 - With no step selected that could take any view, the section is left out, as
   the pane's others are.
+
+### One step selected
+
+Zach, 2026-12-23, with the row for several steps in hand: "copy view should also
+show up in step view when a single step is selected."
+
+One step had the row only while it was open in Pose. Now it is in the Step pane
+as soon as the step is selected, in a **Pose** section right under Show as, which
+is where Pose's own section is once the step is opened. It is the row for several
+steps with a selection of one, so the step gets the same view from it as from
+Pose.
+
+- It says what Pose's row says: "Give this step the view of step 193", "This is
+  the first step", "Refresh this step to copy a view onto it". One step is never
+  counted.
+- The list starts on Previous step, as in Pose, whatever was turned last.
+- While the picture is captured again Apply is Stop, and the line under it stays
+  empty: the card says it is being captured.
+- There is no toast when it worked: the card shows the view, and the row says
+  "Same view as step 193". What only the press could find is still said in one.
+- It is left out for a step that has no view to take: an upload, a References
+  step, Simulated, Defox, a flat fold in Perspective, a newer build's step. Pose
+  and Annotate are as they were.
+- The row is shown again for each step selected, so it has to be cheap. Going
+  through the 205 steps with the arrow keys takes about 50 ms a press without
+  it, and took 100 ms with it as first built: the closed list laid out an entry
+  for every step. They are laid out from the list's first use on, and a press
+  takes 58 ms.
 
 ### What the list starts on
 
@@ -230,6 +260,7 @@ planned from the code, and from reading and capturing the milk's.
 | D6 | What does Stop leave? | What is done stays; one undo takes it all back | Putting everything back by itself |
 | D7 | Does one step's Copy view from change? | It takes the same walk | Two rules for one question |
 | D8 | Is there a Rotate for several steps too? | Not in this plan: turning one and copying its view does it | A row that turns each step by an amount, offered to Zach first |
+| D9 | Does one step selected have the row outside Pose? | Yes, asked for by Zach: the same row, in Pose's words, starting on Previous step | Only in Pose |
 
 ### Follow-ups (not in this plan)
 
@@ -260,7 +291,8 @@ Paths are under `apps/web/src/`.
   replay.
 - `diagram/capture/captureFolded.ts`: a view given without its spread to a 3D
   fold with no layer order.
-- `diagram/capture/useDiagramBatchCopyView.ts` (new): the row's store binding.
+- `diagram/capture/useDiagramBatchCopyView.ts` (new): the row's store binding,
+  for one step selected or several.
 - `diagram/capture/useDiagramCopyView.ts`: the one-step row on the same walk.
 - `diagram/capture/stepPaperFaces.ts`: what the selected steps' Refresh does for
   each, which now takes flat pictures that keep no faces, as one step's does.
@@ -273,7 +305,10 @@ Paths are under `apps/web/src/`.
   `slices/diagramSlice.ts`: the run with its `kind`; several pictures set in one
   edit.
 - `components/diagram/DiagramCopyViewFromRow.tsx`: the drawing split from the
-  one-step binding, so both panes draw one row.
+  one-step binding, so both panes draw one row, and the Pose section with that
+  row alone; its list's entries laid out from its first use on.
+- `components/panels/DiagramStepPanel.tsx`: that section for one step selected
+  outside Pose.
 - `components/diagram/DiagramBatchStepPane.tsx`, `diagramBatchActions.ts`: the
   Pose section, and when it is there.
 - `components/diagram/DiagramHeader.tsx`, `components/panels/DiagramPanel.tsx`,
@@ -315,3 +350,12 @@ No file-format change: an applied view is an ordinary pose.
       again
 - [x] The follow-up line in `diagram-copy-step-view.md` points here
 - [x] Draft PR (#852)
+- [x] One step selected outside Pose: the row, in Pose's words. Tests: the same
+      row as Pose's for everything Apply can come to; the section there and not
+      there; the list on Previous step for each step selected; Stop; no toast
+      when it worked
+- [x] In the browser: one step of Zach's run, a 3D Fold step, a step folded in 3D
+      to be read, with Stop part way, and a step selected in the Pages view; the
+      list by mouse, by keys and typed at while shut. The 3D step in WebKit too,
+      by mouse and by touch at tablet size
+- [x] What selecting a step costs, measured with the row and without it

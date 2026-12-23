@@ -4,20 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StepsGivenView } from '../../diagram/capture/stepsGivenView';
 import {
   createDiagram,
+  createStep,
   createTurn,
   DEFAULT_SIMULATED_VIEW,
   type DiagramCpRender,
   type DiagramEntry,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
-import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
+import { cpStep, foldStepStep } from '../../diagram/document/diagramSteps.fixtures';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { DiagramStepPanel } from '../panels/DiagramStepPanel';
 import { TooltipProvider } from '../ui/Tooltip';
-import { DiagramBatchStepPane } from './DiagramBatchStepPane';
 
 /**
- * Copy view from for several steps, in the pane it is in
+ * Copy view from for the steps selected, several or one, in the Step pane
  * (`implementation-plans/diagram-batch-copy-view.md`): what its list starts
  * on, what Apply says ahead of the press and after one, and its Stop. What a
  * press does is told with the real kernels (`applyViewToSteps.wasm.test.ts`).
@@ -42,6 +43,11 @@ vi.mock('../../diagram/capture/useLinkStatus', async (importOriginal) => ({
   useDiagramLinkStatuses: (steps: readonly DiagramStep[]) =>
     new Map(steps.map(({ id }) => [id, links.stale.has(id) ? 'stale' : 'current'])),
 }));
+// The Fold session is not this test's.
+vi.mock('../../diagram/fold/useFoldLinkContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../diagram/fold/useFoldLinkContext')>()),
+  useFoldLinkContext: () => ({ sequences: [], replay: null }),
+}));
 // A pattern shown in 3D is folded to be read, which only a press does.
 const views = vi.hoisted(() => ({ readStepView: vi.fn() }));
 vi.mock('../../diagram/capture/stepViewModels', async (importOriginal) => ({
@@ -50,6 +56,11 @@ vi.mock('../../diagram/capture/stepViewModels', async (importOriginal) => ({
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Radix Select scrolls the selected option into view as it opens.
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}
 
 const pattern = (rotationDeg: number): DiagramCpRender => ({
   mode: 'crease-pattern',
@@ -66,6 +77,15 @@ let host: HTMLDivElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The one-step pane's thumbnail of its pattern sizes itself.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   links.stale.clear();
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   host = document.createElement('div');
@@ -74,7 +94,7 @@ beforeEach(() => {
   act(() =>
     root.render(
       <TooltipProvider>
-        <DiagramBatchStepPane />
+        <DiagramStepPanel />
       </TooltipProvider>
     )
   );
@@ -83,6 +103,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
 const state = () => useWorkspaceStore.getState();
@@ -102,11 +123,11 @@ function patterns(turned: Readonly<Record<string, number>> = {}) {
   install(...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => cpStep(id, pattern(turned[id] ?? 0))));
 }
 
-/** The steps from `first` to `last` selected, as a click and a Shift-click would. */
-function select(first: string, last: string) {
+/** The steps from `first` to `last` selected, as a click and a Shift-click would; `first` alone, as a click. */
+function select(first: string, last = first) {
   act(() => {
     state().pressDiagramStep(first, { toggle: false, range: false });
-    state().pressDiagramStep(last, { toggle: false, range: true });
+    if (last !== first) state().pressDiagramStep(last, { toggle: false, range: true });
   });
 }
 
@@ -144,6 +165,21 @@ const click = (target: HTMLElement, nth = 1) =>
   act(async () => {
     target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: nth }));
   });
+/** The entry labelled `label` chosen from the list. */
+async function choose(label: string) {
+  await act(async () => {
+    list().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    );
+  });
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (each) => each.textContent === label
+  )!;
+  await act(async () => {
+    option.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+    option.click();
+  });
+}
 /** Once the row says `says` on Apply: a walk its first slice does not end goes on between frames. */
 const applySays = (says: string) =>
   act(() => vi.waitFor(() => expect(button('Apply')!.title).toBe(says)));
@@ -308,5 +344,98 @@ describe('Copy view from, for several steps', () => {
     expect(button('Apply')!.title).toBe(
       'This diagram was made with a newer Ori Studio and opens read-only'
     );
+  });
+});
+
+describe('Copy view from, for the one step selected', () => {
+  it('is under Show as, for a step that can take a view', () => {
+    install(
+      cpStep('a', pattern(0)),
+      cpStep('b', { mode: 'simulated', foldPercent: 50, view: DEFAULT_SIMULATED_VIEW }),
+      createStep(() => 'empty'),
+      createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn')
+    );
+    select('a');
+    expect(sections()).toEqual(['Pose', 'Picture', 'Annotations', 'Instruction']);
+    expect(host.textContent).toMatch(/Show as.*Copy view from.*Source/);
+    for (const none of ['b', 'empty', 'turn']) {
+      select(none);
+      expect(sections()).not.toContain('Pose');
+    }
+  });
+
+  it('gives its place to Pose’s own section while the step is open there, and to none in Annotate', () => {
+    // A Fold step, whose Pose rows need no 3D view up.
+    install(cpStep('a', pattern(0)), foldStepStep('b', { render: pattern(0) }));
+    const rows = () => host.textContent!.split('Copy view from').length - 1;
+    select('b');
+    expect([rows(), sections().filter((title) => title === 'Pose').length]).toEqual([1, 1]);
+    expect(host.textContent).not.toContain('Rotation');
+    act(() => state().openDiagramStep('b', 'pose'));
+    expect([rows(), sections().filter((title) => title === 'Pose').length]).toEqual([1, 1]);
+    expect(host.textContent).toContain('Rotation');
+    act(() => state().openDiagramStep('b', 'annotate'));
+    expect(rows()).toBe(0);
+    act(() => state().closeDiagramStep());
+    expect(rows()).toBe(1);
+  });
+
+  it('starts on Previous step, whatever was turned last, and gives this step its view', async () => {
+    patterns({ a: 90 });
+    edit({ d: pattern(45) });
+    select('b');
+    // At once: with nothing to work out, nothing waits.
+    expect(list().textContent).toBe('Previous step (1)');
+    expect(button('Apply')!.title).toBe('Give this step the view of step 1');
+    expect(line().textContent).toBe('');
+    await click(button('Apply')!);
+    expect(press.applyViewToSteps.mock.calls).toEqual([['a', ['b'], 'previous']]);
+
+    await choose('Step 4');
+    expect(button('Apply')!.title).toBe('Give this step the view of step 4');
+    await click(button('Apply')!);
+    expect(press.applyViewToSteps.mock.calls[1]).toEqual(['d', ['b'], 'step']);
+    // Another step selected starts on its own Previous step.
+    select('f');
+    expect(list().textContent).toBe('Previous step (5)');
+    expect(button('Apply')!.title).toBe('Same view as step 5');
+    expect(line().textContent).toBe('Same view as step 5');
+  });
+
+  it('says why it cannot take the view as Pose does, of this step', async () => {
+    install(cpStep('a', spatial(1)), cpStep('b', spatial(0)), cpStep('c', pattern(0)));
+    links.stale.add('b');
+    select('b');
+    expect(line().textContent).toBe('Refresh this step to copy a view onto it');
+    expect(button('Apply')!.getAttribute('aria-disabled')).toBe('true');
+    select('c');
+    expect(line().textContent).toBe('No other step is shown as a crease pattern');
+    expect(list().disabled).toBe(true);
+
+    // What only a press can tell, by a fold.
+    links.stale.clear();
+    select('b');
+    expect(button('Apply')!.title).toBe(
+      'Give this step the view, layer spread and light of step 1'
+    );
+    press.applyViewToSteps.mockResolvedValueOnce(new Map([['b', 'too-little-kept']]));
+    await click(button('Apply')!);
+    expect(line().textContent).toBe('Too little of the paper lines up with step 1');
+    expect(views.readStepView).not.toHaveBeenCalled();
+  });
+
+  it('is Stop while its picture is captured, with nothing beside it to count', async () => {
+    patterns({ a: 90 });
+    select('b');
+    act(() => useWorkspaceStore.setState({ diagramStepsRun: { kind: 'view', total: 1, done: 0 } }));
+    expect(line().textContent).toBe('');
+    expect(list().disabled).toBe(true);
+    await click(button('Stop')!);
+    expect(stepsRun.stopStepsRun).toHaveBeenCalledOnce();
+    // Selected while others are given a view: how far that is.
+    act(() =>
+      useWorkspaceStore.setState({ diagramStepsRun: { kind: 'view', total: 17, done: 7 } })
+    );
+    expect(line().textContent).toBe('7 of 17');
   });
 });

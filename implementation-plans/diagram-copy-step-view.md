@@ -282,7 +282,8 @@ Enums only: no camera numbers, no turns.
 - **Simulated steps:** a new camera means re-drawing from the simulator.
 - **One view onto several steps at once**, if walking a run with Previous
   step proves slow. Planned and built in `diagram-batch-copy-view.md`, which
-  also passes one step's view along the steps between.
+  also passes one step's view along the steps between, and puts the row in the
+  Step pane for one step selected without opening Pose.
 - **Sources with no stored faces** (linked flat steps captured before faces
   were kept): fold them beside the session as a 3D source is.
 

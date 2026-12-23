@@ -469,10 +469,10 @@ export function trackDiagramPoseCarried(
  * (`implementation-plans/diagram-copy-view-spread.md`), and `light_changed`
  * only when it gave a 3D step another light than its own
  * (`implementation-plans/diagram-step-light.md`, D9). For an Apply on the
- * steps selected (`implementation-plans/diagram-batch-copy-view.md`),
- * `count`, bucketed, is how many took the view, and each of the three is said
- * when it holds for any of them. Never the view, the spread or the light
- * itself, nor which steps.
+ * steps selected outside Pose, one or several
+ * (`implementation-plans/diagram-batch-copy-view.md`), `count`, bucketed, is
+ * how many took the view, and each of the three is said when it holds for any
+ * of them. Never the view, the spread or the light itself, nor which steps.
  */
 export function trackDiagramViewCopied({
   from,
