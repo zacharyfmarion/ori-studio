@@ -7,6 +7,7 @@ import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { engines, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import { navigateTo, setAppRouter } from '../../routing/appRouter';
 import { useWelcomeDiscardGuard } from '../../routing/useWelcomeDiscardGuard';
+import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { PHONE, stubDevice } from '../../test/device';
 import { queryByRole } from '../../test/roleQueries';
@@ -70,8 +71,12 @@ const question = () =>
   queryByRole(document, 'dialog', 'Discard unsaved changes?') ??
   queryByRole(document, 'alertdialog', 'Discard unsaved changes?');
 
-/** One turn of the browser's history, and what the app makes of it. */
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+/** Every turn of the browser's history that is due, one after the other, and what the app makes of each. */
+const settle = async () => {
+  for (let turn = 0; turn < 6; turn += 1) {
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
+  }
+};
 const back = async () => {
   act(() => window.history.back());
   await settle();
@@ -109,6 +114,7 @@ afterEach(async () => {
   await settle();
   router?.dispose();
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+  useLayoutStore.setState(useLayoutStore.getInitialState(), true);
 });
 
 /** The next Back leaves the Diagram: the window has left nothing in between. */
@@ -155,6 +161,18 @@ describe.skipIf(!wasmAvailable)('the browser’s Back in the editor’s window',
     await back();
     expect(question()).toBeNull();
     expect([opened.outcome, inWindow()]).toEqual([null, true]);
+  });
+
+  it('goes on, once, when the window goes while it waits for the answer', async () => {
+    const opened = await openWindow();
+    await drawDiagonal();
+    await back();
+    expect(question()).not.toBeNull();
+    act(() => useLayoutStore.setState({ activeWorkspace: 'fold' }));
+    await settle();
+    expect(question()).toBeNull();
+    expect(opened.outcome).toBe('cancelled');
+    await expectNothingLeft();
   });
 
   it('closes a sheet first', async () => {

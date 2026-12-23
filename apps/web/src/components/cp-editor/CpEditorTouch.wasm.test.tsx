@@ -114,9 +114,11 @@ describe.skipIf(!wasmAvailable)('the tools of a phone', () => {
   it('are on the bar too, as they are starred', async () => {
     stubDevice(PHONE);
     await openOnSquare();
+    // The rail is in the page as well, where no style sheet hides it.
+    const bar = document.querySelector('[data-viewport-toolbar]')!;
     for (const id of CP_DEFAULT_FAVORITE_ACTION_IDS) {
       const name = cpActionLabel(i18n.t.bind(i18n), cpActionById(id)!);
-      expect(find(name)).not.toBeNull();
+      expect(queryByRole(bar, 'button', name)).not.toBeNull();
     }
   });
 
