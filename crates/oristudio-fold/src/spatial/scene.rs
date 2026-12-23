@@ -154,7 +154,8 @@ impl SpatialState {
     /// The state's scene (see the module docs): the sheet, the view, the
     /// crease pattern, the lineage and the crease marks as a flat state's
     /// scene has them, every flat field empty, and `spatial`. A flat state
-    /// read in 3D gets the same: its picture in 3D.
+    /// read in 3D gets the same: its picture in 3D. The view carries the
+    /// state's tilt when it has one (`SpatialParts::home_view`).
     pub fn scene(&self) -> Result<FoldScene, SceneError> {
         let parts = &self.parts;
         let mut scene = FoldScene::of_pattern(
@@ -165,6 +166,7 @@ impl SpatialState {
             &parts.faces,
             &parts.marks,
         );
+        scene.view = parts.home_view();
         scene.spatial = Some(spatial_scene(parts, &self.derived)?);
         Ok(scene)
     }

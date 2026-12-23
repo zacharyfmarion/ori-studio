@@ -6,12 +6,9 @@ import {
   getEditableCpModelBounds,
 } from '../../lib/creasePatternViewport';
 import { occupiedModelSpace } from './occupiedModelSpace';
-import {
-  MAX_CP_HISTORY,
-  cpHistoryDocumentOf,
-  restoreCpHistoryDocument,
-  withCpHistoryEntry,
-} from './cpHistory';
+import { cpUndoEntry, putBackCpUndoEntry } from '../../cp-editor/cpUndo';
+import { MAX_CP_HISTORY, cpHistoryEntry, withCpHistoryEntry } from './cpHistory';
+import { editCpDocument, editCpPattern } from './editCpDocument';
 import { useWorkspaceStore } from '../workspaceStore';
 import type { OristudioCpHistoryEntry, WorkspaceState } from './types';
 import {
@@ -24,15 +21,12 @@ import {
   retainFoldedFigureHandles,
   releaseFoldedFigureHandles,
 } from '../../cp-workspace/folded/foldedFigureHandles';
-import {
-  foldedFiguresAtRest,
-  foldedSelectionAtRest,
-} from '../../cp-workspace/folded/foldedFiguresAtRest';
 import { staleFoldArtifactResourceState } from './foldArtifactResource';
 import { snapshotEntry, recordSnapshot, undoSnapshot, redoSnapshot } from './snapshotHistory';
-import { trimDiagramHistory } from './diagramState';
+import { diagramAddAnchor, trimDiagramHistory } from './diagramState';
 import {
   placeImportedSteps,
+  type DiagramAddAnchor,
   type DiagramStep,
   type DiagramPictureAsset,
 } from '../../diagram/document/diagramDocument';
@@ -52,7 +46,8 @@ export interface ImportTarget {
   cpLoadSerial: number | null;
   cpRevision: number;
   diagram: WorkspaceState['diagram'];
-  anchor: string | null;
+  /** Where the steps land (`diagramAddAnchor`): read when the import was asked for. */
+  anchor: DiagramAddAnchor;
   annotations: WorkspaceState['oristudioCpAnnotations'];
   figures: WorkspaceState['oristudioCpFoldedFigures'];
   simulations: WorkspaceState['oristudioCpInlineSimulations'];
@@ -75,7 +70,7 @@ export function importTarget(): ImportTarget {
     cpLoadSerial: s.oristudioCpDocument?.loadSerial ?? null,
     cpRevision: s.oristudioCpRevision,
     diagram: s.diagram,
-    anchor: s.diagramSelectedStepId,
+    anchor: diagramAddAnchor(s),
     annotations: s.oristudioCpAnnotations,
     figures: s.oristudioCpFoldedFigures,
     simulations: s.oristudioCpInlineSimulations,
@@ -83,33 +78,10 @@ export function importTarget(): ImportTarget {
 }
 /** A new compound entry of what is live: it takes a reference to each figure's handle, the live list keeps its own. */
 function captureCp(s: WorkspaceState, label: string, compoundId: string): OristudioCpHistoryEntry {
-  const entry = cpEntryOf(s, label, compoundId);
-  retainFoldedFigureHandles(entry.foldedFigures ?? []);
+  const pattern = { document: s.oristudioCpDocument!, selection: s.oristudioCpSelection };
+  const entry = { ...cpHistoryEntry(cpUndoEntry(pattern, label), s), compoundId };
+  retainFoldedFigureHandles(entry.foldedFigures);
   return entry;
-}
-/**
- * What is live, as the entry an undo or redo pushes while it puts another
- * entry's figures back: the live figures' handles move to it as the restored
- * entry's move to the live list, so each keeps the reference it had
- * (`historySlice.ts`, `swappedCpHistoryEntry`).
- */
-function cpEntryOf(s: WorkspaceState, label: string, compoundId: string): OristudioCpHistoryEntry {
-  return {
-    document: cpHistoryDocumentOf(s.oristudioCpDocument!),
-    selection: s.oristudioCpSelection,
-    annotations: s.oristudioCpAnnotations,
-    // Never a figure mid-press (`foldedFiguresAtRest.ts`).
-    foldedFigures: foldedFiguresAtRest(s.oristudioCpFoldedFigures),
-    activeFoldedFigureId: foldedSelectionAtRest(
-      s.oristudioCpActiveFoldedFigureId,
-      s.oristudioCpFoldedFigures
-    ),
-    inlineSimulations: s.oristudioCpInlineSimulations,
-    heldSpots: s.oristudioCpHeldSpots,
-    label,
-    timestamp: new Date().toISOString(),
-    compoundId,
-  };
 }
 function matches(target: ImportTarget, s: WorkspaceState): boolean {
   return (
@@ -178,7 +150,7 @@ export async function commitDiagramImport(
     return (
       before.addDiagramPictures(
         groups.flatMap((g) => g.assets!),
-        { loadId: target.loadId, anchorStepId: target.anchor }
+        { loadId: target.loadId, anchor: target.anchor }
       )?.stepIds.length ?? 0
     );
   }
@@ -262,7 +234,12 @@ export async function commitDiagramImport(
   if (!steps.length) return 0;
   const base = before.diagram ?? newDiagram();
   // An empty anchor step takes the first, as a pull fills it (D2); the rest go after it.
-  const placed = placeImportedSteps({ ...base, assets }, steps, target.anchor);
+  const placed = placeImportedSteps(
+    { ...base, assets },
+    steps,
+    target.anchor.stepId,
+    target.anchor.fills
+  );
   const next = settlePlaces(
     base,
     followPageArrangements(base, retainPageCounts(base, placed.document))
@@ -366,15 +343,12 @@ export function compoundImportTravel(direction: 'undo' | 'redo'): Promise<boolea
   set({ diagramImportBusy: true, oristudioCpHistoryBusy: true });
   return (async () => {
     try {
-      if (!cp.document) throw new Error(`The undo step "${cp.label}" holds no crease pattern`);
-      const restored = await restoreCpHistoryDocument(
-        cp.document,
-        s.oristudioCpDocument!.source,
-        null
-      );
+      const step = await putBackCpUndoEntry(editCpDocument, editCpPattern(get), cp);
+      const restored = step.document;
       // A swap: the entry's figures go live and the live ones into the pushed
-      // entry, each handle keeping the one reference it had.
-      const current = cpEntryOf(s, cp.label, id);
+      // entry, each handle keeping the one reference it had (`historySlice.ts`,
+      // `swappedCpHistoryEntry`).
+      const current = { ...cpHistoryEntry(step.opposite, s), compoundId: id };
       // As ordinary Edit undo restores it (historySlice), the overlay result included.
       set({
         oristudioCpDocument: restored,
@@ -409,9 +383,10 @@ export function compoundImportTravel(direction: 'undo' | 'redo'): Promise<boolea
         dirty: true,
         ...staleFoldArtifactResourceState(s.foldArtifactRevision),
       });
-      // The selection survives if its step does; otherwise the slice's rule
-      // also closes a detail or picker left open on an imported step.
-      get().selectDiagramStep(get().diagramSelectedStepId);
+      // The selection keeps the steps that survive; a primary that went passes to
+      // the last of them, and the slice's rule closes a detail or picker left open
+      // on an imported step.
+      get().reconcileDiagramSelection();
       get().scheduleOristudioCamvRefresh();
       void get().restoreOristudioCpInlineSimulationSources();
       return true;

@@ -855,6 +855,7 @@ fn fan(center: Point, start: f64, sectors: &[f64], rho: &[f64]) -> SpatialParts 
         faces,
         marks: Vec::new(),
         view: oristudio_fold::View::starting(StartSide::Front),
+        tilt: None,
         step: 1,
         open,
         order: SideOrder::new(),

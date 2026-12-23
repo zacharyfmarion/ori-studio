@@ -11,8 +11,9 @@ mod support;
 
 use oristudio_fold::{
     Broken, CompletionLimits, CompletionRefusal, CreaseKind, CreasePatternInput, Direction, FaceId,
-    ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportTarget, ImportedPattern, Letter,
-    Sheet, SheetShape, StartSide, State, WitnessOrder, complete::BudgetLimit, random::Rng,
+    FoldRefusal, ImportKind, ImportRefusal, ImportSegment, ImportSpace, ImportTarget,
+    ImportedPattern, Letter, NearMissCause, Sheet, SheetShape, StartSide, State, WitnessOrder,
+    complete::BudgetLimit, random::Rng,
 };
 use support::*;
 
@@ -184,6 +185,47 @@ fn imported_flat_marks_follow_the_paper_without_changing_its_layer_order() {
         next.crease_marks()
             .iter()
             .all(|m| (m.a[1] - 0.65).abs() < 1e-9)
+    );
+}
+
+/// A crease pattern file's points line up only to its own float noise: a
+/// reported one's, folded through 21 of them, to 2.4e-9. A fold through
+/// points that far off its line lands; one through points farther off than
+/// `EXACT` (1e-8) is refused as the snap it would be, ambiguous.
+#[test]
+fn a_fold_through_points_that_line_up_to_a_files_float_noise_lands() {
+    // Flat creases across the middle through five points, the inner three
+    // `noise` above and below y = 0.5, and a crease up and down from each.
+    let pattern = |noise: f64| {
+        let xs = [0.0, 0.25, 0.5, 0.75, 1.0];
+        let ys = [0.5, 0.5 + noise, 0.5 - noise, 0.5 + noise, 0.5];
+        let crease = flat(Letter::Valley);
+        let mut segments = border(1.0, 1.0);
+        for i in 0..4 {
+            segments.push(segment([xs[i], ys[i]], [xs[i + 1], ys[i + 1]], crease));
+        }
+        for i in 1..4 {
+            segments.push(segment([xs[i], 0.0], [xs[i], ys[i]], crease));
+            segments.push(segment([xs[i], ys[i]], [xs[i], 1.0], crease));
+        }
+        only_state(&imported(&sheet_input(segments), empty()))
+    };
+    let across = all(y_eq(0.5), [0.5, 0.9], Direction::Valley);
+    let noisy = pattern(3e-9);
+    assert_eq!(noisy.vertices().len(), 15, "the points are the file's");
+    assert_valid(&fold(&noisy, &across).state);
+    let Err(refused) = pattern(3e-8).fold(&across) else {
+        panic!("folded through points 3e-8 off its line");
+    };
+    assert!(
+        matches!(
+            refused.refusal,
+            FoldRefusal::NearMiss {
+                cause: NearMissCause::SnapAmbiguous,
+                ..
+            }
+        ),
+        "{refused}"
     );
 }
 

@@ -8,14 +8,17 @@ import {
   setActiveShortcutViewportSurface,
 } from '../keyboard/shortcutRuntime';
 import type { DiagramShortcutId, ViewportShortcutId } from '../keyboard/shortcuts';
+import { trackDiagramStepsReordered } from '../analytics';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { openDiagramStep } from './useDiagramActions';
+import { runDiagramBatchCommand } from './useDiagramBatchActions';
 import type { WorkspaceState } from '../store/workspaceStore/types';
 import {
   activeAnchorPick,
   escapePutsPickDown,
   isDiagramAnnotating,
+  isDiagramTurningModel,
   selectedDiagramAnnotation,
   selectedDiagramPathNode,
 } from '../store/workspaceStore/diagramState';
@@ -48,11 +51,14 @@ function keyState(state: WorkspaceState): DiagramKeyState {
           (entry) => entry.id
         ),
     selectedStepId: state.diagramSelectedStepId,
+    selectedStepIds: state.diagramSelectedStepIds,
     focusedStepId: focusedStepId(),
     readOnly: state.diagramReadOnly,
     detailOpen: state.diagramDetail !== null,
+    view: state.diagramView,
     browserOpen: state.diagramReferencesBrowser !== null || state.diagramFoldBrowser !== null,
     anchorPick: activeAnchorPick(state) !== null,
+    turnModel: isDiagramTurningModel(state),
     annotate: isDiagramAnnotating(state)
       ? {
           tool: state.diagramAnnotateTool,
@@ -96,10 +102,18 @@ function keyActions(state: WorkspaceState): DiagramKeyActions {
     select: state.selectDiagramStep,
     // The detail walks steps only, so its moves name a step's place among the
     // steps; the document places it among the turns as the number field does.
-    move: (stepId, toIndex) =>
-      state.diagramDetail !== null && state.diagram
-        ? state.moveDiagramStep(stepId, indexForStepNumber(state.diagram, stepId, toIndex + 1))
-        : state.moveDiagramStep(stepId, toIndex),
+    move: (stepId, toIndex) => {
+      const moved =
+        state.diagramDetail !== null && state.diagram
+          ? state.moveDiagramStep(stepId, indexForStepNumber(state.diagram, stepId, toIndex + 1))
+          : state.moveDiagramStep(stepId, toIndex);
+      if (moved) trackDiagramStepsReordered('keys', 1, false);
+    },
+    // The batch menu's Move, as the keys press it: counted there.
+    moveSelection: (direction) => {
+      runDiagramBatchCommand(direction === 'earlier' ? 'move-earlier' : 'move-later');
+    },
+    extendSelection: state.extendDiagramSelection,
     open: (stepId) => {
       openDiagramStep(stepId, 'keyboard');
     },
@@ -127,13 +141,19 @@ function keyActions(state: WorkspaceState): DiagramKeyActions {
     },
     cancelGesture: () => gestureCancel?.() ?? false,
     endAnchorPick: () => state.setDiagramAnchorPick(null),
+    endTurnModel: () => state.setDiagramPoseTurnModel(false),
   };
 }
 
-/** The Annotate canvas's drag, which Escape's first rung drops. */
+/**
+ * The drag a view of the detail has in hand — Annotate's canvas, Pose's
+ * Spread view, or a ring of Turn Model's on Pose's 3D view — which Escape
+ * drops after the browser and the anchor's pick (`runDiagramCancel`). One at
+ * a time: those views never mount together.
+ */
 let gestureCancel: (() => boolean) | null = null;
 
-/** Hand Escape the canvas's drag: `cancel` drops it and says whether there was one. Returns its release. */
+/** Hand Escape a view's drag: `cancel` drops it and says whether there was one. Returns its release. */
 export function registerDiagramGestureCancel(cancel: () => boolean): () => void {
   gestureCancel = cancel;
   return () => {
@@ -161,10 +181,11 @@ export function registerDiagramViewCamera(camera: (id: ViewportShortcutId) => bo
  * Two registrations, one per kind of verb, both focus-independent (never a
  * `keydown` listener, AGENTS.md › Panel components):
  * - the `diagram` scope's executor — the arrows, Home and End between steps,
- *   Alt+arrows to move one, Enter to open one — which declines while a control
- *   that uses the key has focus;
+ *   Shift+arrows to grow the selection, Alt+arrows to move it, Enter to open
+ *   one — which declines while a control that uses the key has focus;
  * - the `'diagram'` viewport surface's executor — Escape's cancel ladder, and
- *   Shift+F10 for the selected step's menu. It stays the surface's one owner:
+ *   Shift+F10 for the selected step's menu, or several selected steps' batch
+ *   menu. It stays the surface's one owner:
  *   a view that brings a camera (Pages) registers it here
  *   ({@link registerDiagramViewCamera}), and the camera answers the zoom and
  *   fit keys the ladder leaves.
@@ -213,6 +234,7 @@ export function useDiagramShortcuts(handlers: {
           }
           return runDiagramCancel(keyState(state), keyActions(state));
         case 'viewport.contextMenu': {
+          // At the primary's card: with several selected, their batch menu (D8).
           const stepId = state.diagramSelectedStepId;
           return stepId !== null && handlersRef.current.openStepMenu(stepId);
         }

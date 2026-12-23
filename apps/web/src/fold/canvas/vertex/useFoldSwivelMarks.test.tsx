@@ -22,8 +22,19 @@ const INK = [0.2, 0.5, 0.9, 1] as const;
 const inks: FoldCanvasInks = {
   accent: [...INK],
   danger: [...INK],
+  facePick: [...INK],
   overlay: { accent: [...INK], mark: [...INK], outline: [...INK], selection: [...INK] },
   ground: 'black',
+  creases: { mountain: [...INK], valley: [...INK], open: [...INK] },
+  diagnostics: {
+    danger: [...INK],
+    warning: [...INK],
+    mountain: [...INK],
+    valley: [...INK],
+    neutral: [...INK],
+    unknown: [...INK],
+    info: [...INK],
+  },
 };
 
 /** A swivel the engine described: its vertex, where its edge lands, a piece that turns. */

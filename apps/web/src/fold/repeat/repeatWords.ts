@@ -1,7 +1,9 @@
 import type { TFunction } from 'i18next';
+import { applyMat3, foldHomeRotation, type Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldModelLine, FoldOpKind } from '../document/foldSequenceDocument';
 import { FOLD_VERTEX_OP_KINDS } from '../document/foldSequenceDocument';
 import type { FoldRefusalBody, FoldRefusalCode, FoldView } from '../engine/foldEngineWire';
+import { foldFacingSide } from '../sequence/foldSeenSides';
 import type { FoldSinkToolId } from '../tools/foldToolCatalog';
 import { foldRefusalWords, type FoldRefusalContext } from '../tools/refusalNotice';
 
@@ -41,12 +43,12 @@ const AXIS_TOLERANCE_DEG = 0.01;
  * A symmetry axis by where it runs as the folded pane shows it, through the
  * view of the step on screen (`view`): turned over, the sheet's diagonal from
  * its bottom left corner to its top right runs from top left to bottom right,
- * and rotated a quarter turn, its center lines trade names. A diagonal from
- * corner to corner, a center line from edge to edge, or else the line through
- * the center at its angle from the horizontal, counter-clockwise. A sheet's
- * axes all cross its middle, so no two run the same way and each name is the
- * one axis. With no view, as the crease pattern pane shows the sheet: front
- * up, y up.
+ * and rotated a quarter turn — in 2D, or about the line of sight in 3D — its
+ * center lines trade names. A diagonal from corner to corner, a center line
+ * from edge to edge, or else the line through the center at its angle from
+ * the horizontal, counter-clockwise. A sheet's axes all cross its middle, so
+ * no two run the same way and each name is the one axis. With no view, as
+ * the crease pattern pane shows the sheet: front up, y up.
  */
 export function repeatAxisName(t: TFunction, line: FoldModelLine, view: FoldView | null): string {
   const [x, y] = seenAlong(line, view);
@@ -67,15 +69,28 @@ export function repeatAxisName(t: TFunction, line: FoldModelLine, view: FoldView
   });
 }
 
+/** The sheet's up: the model frame's z. */
+const SHEET_UP: Vec3 = [0, 0, 1];
+/** Where a home camera looks from: the display frame's z points at the eye. */
+const HOME_EYE: Vec3 = [0, 0, 1];
+
 /**
- * The way a sheet line runs, (−n.y, n.x), as `view` shows the model: mirrored
+ * The way a sheet line runs, (−n.y, n.x), as `view`'s home camera shows the
+ * model (`foldHomeRotation`): after any 3D turn (`FoldView.tilt`), mirrored
  * x ↦ −x when turned over, then rotated (the engine's `View::transform`).
+ *
+ * A camera that sees the sheet's plane edge on runs every line in it one way
+ * on screen, and one of them along the line of sight, where it has no way at
+ * all: each is then named as the crease pattern shows it, so no two axes
+ * share a name.
  */
 function seenAlong(line: FoldModelLine, view: FoldView | null): [number, number] {
-  const x = view?.flipped ? line.n[1] : -line.n[1];
-  const y = line.n[0];
-  const [cos, sin] = [Math.cos(view?.rotation ?? 0), Math.sin(view?.rotation ?? 0)];
-  return [cos * x - sin * y, sin * x + cos * y];
+  const along: Vec3 = [-line.n[1], line.n[0], 0];
+  if (!view) return [along[0], along[1]];
+  const home = foldHomeRotation(view);
+  if (foldFacingSide(applyMat3(home, SHEET_UP), HOME_EYE) === null) return [along[0], along[1]];
+  const [x, y] = applyMat3(home, along);
+  return [x, y];
 }
 
 /** What a refused step's words are read against: the fold family of the step whose mirror was refused. */
@@ -306,6 +321,11 @@ export function repeatFailure(
       return t(
         'panels:fold.repeat.unsupported',
         'This range includes a Collapse or another Repeat that cannot yet be mirrored. Choose a range of fold operations.'
+      );
+    case 'repeat_turn_3d':
+      return t(
+        'panels:fold.repeat.turn3d',
+        'This range includes a turn of the 3D model, which cannot yet be mirrored. Choose a range without it.'
       );
     case 'repeat_limit':
     case 'repeat_order_limit':

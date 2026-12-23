@@ -6,6 +6,7 @@ import {
 import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
 import type { FoldStateView } from './foldStep3dCamera';
 import { queueStepPoseEdit } from '../capture/stepPoseQueue';
+import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { SpreadPresentation } from '../../layer-spread/presentation';
 /**
  * The verbs of a Diagram step linked to a Fold step (plan D17), bound to the
@@ -20,7 +21,11 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * Store-bound, React-free.
  */
 import { toast } from 'sonner';
-import { trackDiagramSourceOpened, type DiagramTurnedBy } from '../../analytics';
+import {
+  trackDiagramSourceOpened,
+  type DiagramTurnedBy,
+  type DiagramTurnModelInput,
+} from '../../analytics';
 import type { LayerSpreadOptions, SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   DEFAULT_SPREAD_STARTS,
@@ -35,9 +40,18 @@ import { humanizeError } from '../../lib/toastMessages';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramFoldCaptureOutcome } from '../../store/workspaceStore/diagramFoldCapture';
+import { sameJson } from '../../lib/documentFile/values';
+import {
+  APPLY_VIEW_LABEL,
+  appliedViewOf,
+  lightAlike,
+  withAppliedView,
+  type AppliedStepView,
+} from '../capture/applyView';
 import { turnedOverFrom } from '../capture/linkedPose';
 import { storedTurnOf } from '../capture/stepTurn';
 import {
+  CHANGE_LIGHT_LABEL,
   poseCaptureBlocksViewport,
   trackPose,
   type TrackedPoseVerb,
@@ -82,7 +96,8 @@ async function captureAs(
   current?: () => boolean,
   blocksPose = true,
   view?: FoldStateView,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  light?: PaperLight | null
 ): Promise<DiagramFoldCaptureOutcome> {
   const { sequence, step, through, moment } = source;
   const outcome = await useWorkspaceStore.getState().captureDiagramFoldStep(stepId, {
@@ -99,6 +114,7 @@ async function captureAs(
     blocksPose,
     ...(joinEntry ? { joinEntry } : {}),
     ...(signal ? { signal } : {}),
+    ...(light !== undefined ? { light } : {}),
   });
   sayFoldCaptureOutcome(outcome);
   return outcome;
@@ -263,20 +279,33 @@ export function spreadFoldRender(
 }
 
 /**
- * Capture a Fold step again in `render`, as one undo step labelled as a pose,
- * and count it as `verb` when it changed the picture — a turn set on the
- * Rotation slider saying how (`turnedBy`). `signal` stops it, with nothing to
- * say (`captureAs`). Whether it now shows that pose.
+ * Capture a Fold step again in `render`, as one undo step labelled as a pose
+ * ("Adjust pose" unless `label` says), and count it as `verb` when it changed
+ * the picture — a turn set on the Rotation slider saying how (`turnedBy`), an
+ * orbit's camera that Turn Model turned the model into saying what turned it
+ * (`turned`, `trackPose`); a null `verb` for a pose its own surface counts,
+ * which is not counted again. `signal` stops it, with nothing to say
+ * (`captureAs`). Whether it now shows that pose.
  */
 async function poseAs(
   stepId: string,
   source: DiagramFoldStepSource,
   render: DiagramCpRender,
-  verb: TrackedPoseVerb,
+  verb: TrackedPoseVerb | null,
   current?: () => boolean,
-  blocksPose = poseCaptureBlocksViewport(verb),
+  blocksPose = verb === null || poseCaptureBlocksViewport(verb),
   view?: FoldStateView,
-  { turnedBy, signal }: { turnedBy?: DiagramTurnedBy; signal?: AbortSignal } = {}
+  {
+    turnedBy,
+    turned,
+    signal,
+    label = 'Adjust pose',
+  }: {
+    turnedBy?: DiagramTurnedBy;
+    turned?: DiagramTurnModelInput;
+    signal?: AbortSignal;
+    label?: string;
+  } = {}
 ): Promise<boolean> {
   // A view the state names is its camera's to say: the capture alone knows whether it moves.
   if (!view && JSON.stringify(render) === JSON.stringify(source.render)) return true;
@@ -284,28 +313,77 @@ async function poseAs(
     stepId,
     source,
     render,
-    'Adjust pose',
+    label,
     undefined,
     current,
     blocksPose,
     view,
     signal
   );
-  if (outcome.status === 'captured' && outcome.changed)
-    trackPose(verb, outcome.render, turnedBy ? { turnedBy } : {});
+  if (verb !== null && outcome.status === 'captured' && outcome.changed)
+    trackPose(verb, outcome.render, {
+      ...(turnedBy ? { turnedBy } : {}),
+      ...(turned ? { turned } : {}),
+    });
   return outcome.status === 'captured';
 }
 
+/**
+ * Give a Fold step another step's view and layer spread (Copy view from's
+ * Apply): `view` is the step's render with that view and spread
+ * (`carriedStepView`), of which only those are taken, onto the step as it is
+ * now (`withAppliedView`), and in 3D that step's `light` (`appliedLightOf`;
+ * undefined leaves the step's own) — one undo step "Apply view", never counted as a
+ * pose; the view not yet on screen, so Pose waits for its picture. A spread
+ * its 3D state cannot solve is drawn at rest and not kept, and a Default one
+ * its layers cannot take is kept and said, as one set by hand is
+ * (`captureFoldStep`). What its capture came to (`appliedViewOf`):
+ * `same`, with nothing recorded, when the step shows it already, or its
+ * capture changed nothing; `not-applied` when it is shown another way now,
+ * or its capture did not land, each said as a pose's is.
+ */
+export async function applyDiagramFoldStepView(
+  stepId: string,
+  view: DiagramCpRender,
+  current?: () => boolean,
+  light?: PaperLight | null
+): Promise<AppliedStepView> {
+  const source = foldSourceOf(stepId);
+  const render = source ? withAppliedView(source.render, view) : null;
+  if (!source || !render) return 'not-applied';
+  if (sameJson(render, source.render) && lightAlike(stepLightOf(stepId), light)) return 'same';
+  // Captured as a pose is (`poseAs`), never counted as one: `diagram view copied` is Copy view from's.
+  return appliedViewOf(
+    await captureAs(
+      stepId,
+      source,
+      render,
+      APPLY_VIEW_LABEL,
+      undefined,
+      current,
+      true,
+      undefined,
+      undefined,
+      light
+    )
+  );
+}
+
+/** The light `stepId` keeps of its own; null when it follows the diagram's, or is gone. */
+function stepLightOf(stepId: string): PaperLight | null {
+  const { diagram } = useWorkspaceStore.getState();
+  return (diagram ? stepById(diagram, stepId)?.light : undefined) ?? null;
+}
+
 /** The verbs that pose a Fold step shown in 3D, as a linked pattern's 3D picture has them (D5). */
-export type FoldStep3dPoseVerb = 'turn-over' | 'view-top' | 'reset' | 'spread-layers';
+export type FoldStep3dPoseVerb = 'turn-over' | 'reset' | 'spread-layers';
 
 /**
  * A Fold step's 3D render posed by `verb`, and the view its state names to
  * turn it to, when the verb is one: seen from the other side — the eye
- * opposite, the side named the other — from straight above on the side it
- * shows, or back to the state's default view from the front (Reset Pose,
- * which keeps its spread, as a linked pattern's does); its layers spread at
- * the spatial default, or not.
+ * opposite, the side named the other — or back to the state's default view
+ * from the front (Reset Pose, which keeps its spread, as a linked pattern's
+ * does); its layers spread at the spatial default, or not.
  */
 export function posedFold3dRender(
   render: Extract<DiagramCpRender, { mode: 'folded-3d' }>,
@@ -320,8 +398,6 @@ export function posedFold3dRender(
           side: render.side === 'back' ? 'front' : 'back',
         },
       };
-    case 'view-top':
-      return { render, view: 'top' };
     case 'reset':
       return { render: { ...render, side: 'front' }, view: 'default' };
     case 'spread-layers': {
@@ -359,23 +435,53 @@ export async function poseDiagramFoldStep3d(
 }
 
 /**
- * A Fold step's 3D picture at the camera Pose's view rested at (an orbit, or
- * Set Upright), as one undo step, unless a newer one came (`current`) or a
- * press stopped it (`signal`). The view already shows it, so nothing waits on
- * the capture.
+ * A Fold step's 3D picture at the camera Pose's view rested at (an orbit, a
+ * turn of Turn Model's, or Set Upright), as one undo step, unless a newer one
+ * came (`current`) or a press stopped it (`signal`). The view already shows
+ * it, so nothing waits on the capture. `turned` says what turned the model
+ * into it, for its count.
  */
 export async function orbitDiagramFoldStep(
   stepId: string,
   camera: FoldedFigureCamera,
   current?: () => boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  turned?: DiagramTurnModelInput
 ): Promise<boolean> {
   const source = fold3dSourceOf(stepId);
   return source
     ? poseAs(stepId, source, { ...source.render, camera }, 'orbit', current, false, undefined, {
         signal,
+        ...(turned ? { turned } : {}),
       })
     : false;
+}
+
+/**
+ * A Fold step's 3D picture captured again as it is, in `light` — null for
+ * the diagram's — given to the step with it as one undo step "Change light"
+ * (`implementation-plans/diagram-step-light.md`, D7). Its live view already
+ * shows the light, so nothing waits on the capture. What it came to; null for
+ * a step not shown in 3D.
+ */
+export async function relightDiagramFoldStep(
+  stepId: string,
+  light: PaperLight | null
+): Promise<DiagramFoldCaptureOutcome | null> {
+  const source = fold3dSourceOf(stepId);
+  if (!source) return null;
+  return captureAs(
+    stepId,
+    source,
+    source.render,
+    CHANGE_LIGHT_LABEL,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    light
+  );
 }
 
 /** A Fold step's 3D layers spread by `amount` (Pose's Amount slider, let go), as one undo step. */

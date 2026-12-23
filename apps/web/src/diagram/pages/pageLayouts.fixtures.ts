@@ -51,10 +51,15 @@ function diagram(
     entries,
     0
   );
-  // No title block: the goldens hold these pages as they printed before it.
+  // No title block, numbers at their boxes' corners: the goldens hold these pages as they printed before either.
   return setPageSetup(
     { ...document, assets },
-    { flowContinuation: 'spread', titleBlock: PAGE_SETTINGS.titleBlock.legacy, ...page }
+    {
+      flowContinuation: 'spread',
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+      stepNumbers: PAGE_SETTINGS.stepNumbers.legacy,
+      ...page,
+    }
   );
 }
 

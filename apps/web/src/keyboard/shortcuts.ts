@@ -73,9 +73,10 @@ export type ConditionalShortcutScope = (typeof CONDITIONAL_SHORTCUT_SCOPES)[numb
 /**
  * Behind every conditional scope, front to back, the ones a stack has by its
  * editing context: `viewport` and `global` always, `crease-pattern` while the
- * crease pattern is what is being edited.
+ * crease pattern is what is being edited. All three are what a dialog that
+ * edits a crease pattern answers (`registerModalShortcuts`).
  */
-const CONTEXT_SHORTCUT_SCOPES = ['viewport', 'crease-pattern', 'global'] as const;
+export const CONTEXT_SHORTCUT_SCOPES = ['viewport', 'crease-pattern', 'global'] as const;
 
 export type ViewportShortcutId =
   | 'viewport.zoomIn'
@@ -141,6 +142,8 @@ export type DiagramShortcutId =
   | 'diagram.openStep'
   | 'diagram.moveStepEarlier'
   | 'diagram.moveStepLater'
+  | 'diagram.extendSelectionEarlier'
+  | 'diagram.extendSelectionLater'
   | DiagramAnnotateShortcutId
   | DiagramPathShortcutId
   | DiagramPlacementShortcutId;
@@ -159,6 +162,7 @@ export type DiagramAnnotateShortcutId =
   | 'diagram.toolPushArrow'
   | 'diagram.toolWhiteArrow'
   | 'diagram.toolSolidArrow'
+  | 'diagram.toolRepeatArrow'
   | 'diagram.toolLine'
   | 'diagram.toolValleyLine'
   | 'diagram.toolMountainLine'
@@ -177,6 +181,7 @@ export type DiagramAnnotateShortcutId =
   | 'diagram.toolEnlargeFrame'
   | 'diagram.toolOval'
   | 'diagram.toolRectangle'
+  | 'diagram.toolShade'
   | 'diagram.toolXRay'
   | 'diagram.flipArc';
 
@@ -247,7 +252,9 @@ export type FoldShortcutId =
   // The folded pane's 3D views, on a 3D state: Top view, Reset view, Face this paper.
   | 'fold.topView'
   | 'fold.resetView'
-  | 'fold.facePaper';
+  | 'fold.facePaper'
+  // The 3D Rotate window's Set upright, while that window is open.
+  | 'fold.setUpright';
 export type ShortcutActionId =
   | MenuActionId
   | OristudioCpActionId
@@ -299,7 +306,8 @@ export interface ShortcutDefinition {
   /**
    * Whether the chord still reaches the app from inside the barrier dialog on
    * top (`data-shortcut-barrier`), when that dialog answers it. Every other key
-   * aimed into one is the dialog's alone.
+   * aimed into one is the dialog's alone, unless it answers all of Edit's keys
+   * (`registerModalShortcuts`).
    *
    * Undo and Redo only. A dialog that keeps a history of its own
    * (`registerModalHistory`) takes them for that history, through these same
@@ -602,10 +610,12 @@ const SIMULATOR_SHORTCUTS: ShortcutDefinition[] = [
   // a chord the user binds is the same verb as the button.
   simulatorShortcut('simulator.exportView', 'Export view…', null),
   simulatorShortcut('simulator.setUpright', 'Set upright', null),
-  // The tools. Only the Simulate workspace has any, and an inline window on the
-  // Edit canvas declines every tool verb, so O, P, U and Escape reach the canvas
-  // beneath it as though no simulation were in hand. O, P and U are free in
-  // every scope (G is Oriedita's Fold estimate in Edit; U is for unfold).
+  // The tools. Only the Simulate workspace and a Simulated step in Diagram Pose
+  // have any, and an inline window on the Edit canvas declines every tool verb,
+  // so O, P, U and Escape reach the canvas beneath it as though no simulation
+  // were in hand. O, P and U are free in every scope (G is Oriedita's Fold
+  // estimate in Edit; U is for unfold); the Diagram's own O, P and U are
+  // Annotate's, which never shows beside Pose's stage, and decline elsewhere.
   simulatorShortcut('simulator.tool.orbit', 'Orbit Tool', { key: 'o' }),
   simulatorShortcut('simulator.tool.pin', 'Pin Tool', { key: 'p' }),
   simulatorShortcut('simulator.tool.pull', 'Pull Tool', { key: 'u' }),
@@ -752,6 +762,17 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
     { alt: true, key: 'arrowright' },
     { alt: true, key: 'arrowdown' },
   ]),
+  // Shift+arrows grow or shrink the selection by one entry, as Finder's do
+  // (`diagram-batch-step-actions.md`, D1). `diagram-place` and `diagram-path`,
+  // ahead of this scope, take them only while they nudge a part or a node.
+  diagramShortcut('diagram.extendSelectionEarlier', 'Extend Selection Earlier', [
+    { shift: true, key: 'arrowleft' },
+    { shift: true, key: 'arrowup' },
+  ]),
+  diagramShortcut('diagram.extendSelectionLater', 'Extend Selection Later', [
+    { shift: true, key: 'arrowright' },
+    { shift: true, key: 'arrowdown' },
+  ]),
   // Annotate's tools (D8). Letters a crease-pattern tool also has: the
   // diagram scope is pushed only in the Diagram, never with `crease-pattern`,
   // and its executor declines outside Annotate. A for Edit Path, as Affinity's
@@ -767,6 +788,9 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   diagramShortcut('diagram.toolWhiteArrow', 'White Arrow', { key: 'w' }),
   // S for the solid arrow (15d): plain S is free; Shift+S is the canvas's own.
   diagramShortcut('diagram.toolSolidArrow', 'Solid Arrow', { key: 's' }),
+  // Shift+R for repeat, the Fold workspace's Repeat key: the two scopes are
+  // never live together, and plain R is the Rectangle's.
+  diagramShortcut('diagram.toolRepeatArrow', 'Repeat Arrow', { shift: true, key: 'r' }),
   diagramShortcut('diagram.toolValleyLine', 'Valley Line', { shift: true, key: 'v' }),
   diagramShortcut('diagram.toolMountainLine', 'Mountain Line', { shift: true, key: 'm' }),
   diagramShortcut('diagram.toolHiddenLine', 'Hidden Line', { key: 'h' }),
@@ -805,6 +829,9 @@ const DIAGRAM_SHORTCUTS: ShortcutDefinition[] = [
   // pass before merge.
   diagramShortcut('diagram.toolOval', 'Oval', { shift: true, key: 'o' }),
   diagramShortcut('diagram.toolRectangle', 'Rectangle', { key: 'r' }),
+  // G for the grey a shade lays: free in this scope, where G is otherwise
+  // only the Fold workspace's Squash, never live with it.
+  diagramShortcut('diagram.toolShade', 'Shade', { key: 'g' }),
   // X for the x-ray (Revision 3, R3-25 A): free in this scope, where X is
   // otherwise only ⌘X. Zach plans a shortcut pass before merge.
   diagramShortcut('diagram.toolXRay', 'X-Ray', { key: 'x' }),
@@ -1019,6 +1046,9 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
   foldShortcut('fold.topView', 'Top View', { key: 'home' }),
   foldShortcut('fold.resetView', 'Reset 3D View', { shift: true, key: 'home' }),
   foldShortcut('fold.facePaper', 'Face This Paper', { key: 'p' }),
+  // The 3D Rotate window's Set upright (fold-3d-hold-still.md §6): bindable, with no
+  // default key, as the simulator's is; it acts only while that window is open.
+  foldShortcut('fold.setUpright', 'Set upright', null),
 ];
 
 /**
@@ -1040,7 +1070,7 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
  * only the four camera verbs and decline the rest outright, so "declines
  * somewhere" would sweep in nearly everything.
  *
- * Declared here while the truth lives in `CreasePatternPanel`'s switch, so the
+ * Declared here while the truth lives in `handleCpViewportShortcut`, so the
  * two can drift. The set is typed to `ViewportShortcutId`, which stops a
  * non-viewport id being added at all. Menu and CP-action executors cannot
  * decline, so the claim would be a lie for them.

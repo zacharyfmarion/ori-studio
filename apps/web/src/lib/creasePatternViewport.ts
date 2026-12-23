@@ -8,6 +8,7 @@ import type {
   OristudioCpLineSegment,
   OristudioCpSnapCandidates,
 } from '../engine/oristudioCpTypes';
+import { cpSnapIndexFor } from './cpSnapIndex';
 import type { Point, PlotRect } from './geometry';
 import { cpPaletteEntryForColor } from './oristudioCpPalette';
 
@@ -64,7 +65,7 @@ const GRID_EPSILON = 1e-9;
  * is 1.75x the snap radius, not the radius — worth remembering when reading the
  * user's setting as if it were the maximum. See `cp-workspace/snapRadius.ts`.
  */
-const POINT_SNAP_DISTANCE_MULTIPLIER = 1.75;
+export const POINT_SNAP_DISTANCE_MULTIPLIER = 1.75;
 
 export interface OristudioCpSelection {
   lines: number[];
@@ -201,6 +202,44 @@ export function clampOristudioCpLineWidth(value: number): number {
     ORISTUDIO_CP_MAX_LINE_WIDTH,
     Math.max(ORISTUDIO_CP_MIN_LINE_WIDTH, Math.round(value))
   );
+}
+
+/**
+ * What a line width steps by where it goes finer than the canvas's whole
+ * numbers: the export dialog's Line width, and the View pane's Aux line width.
+ */
+export const ORISTUDIO_CP_FINE_LINE_WIDTH_STEP = 0.25;
+
+/**
+ * The thinnest a fine line width goes: a quarter of the canvas's thinnest
+ * crease. See `CREASE_EXPORT_MIN_LINE_WIDTH` for why a quarter.
+ */
+export const ORISTUDIO_CP_MIN_FINE_LINE_WIDTH = 0.25;
+
+/** A fine line width: the nearest quarter, from {@link ORISTUDIO_CP_MIN_FINE_LINE_WIDTH} to the canvas's widest. */
+export function clampOristudioCpFineLineWidth(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_ORISTUDIO_CP_LINE_WIDTH;
+  return Math.min(
+    ORISTUDIO_CP_MAX_LINE_WIDTH,
+    Math.max(ORISTUDIO_CP_MIN_FINE_LINE_WIDTH, Math.round(value * 4) / 4)
+  );
+}
+
+/**
+ * How wide an aux line draws, as a share of Line width, until someone sets Aux
+ * line width: a little thinner than the creases, so a dense aux grid recedes
+ * behind the mountains and valleys it guides without fading out.
+ */
+export const ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO = 0.75;
+
+/**
+ * The aux line width Edit draws at: the one someone set (the app-wide
+ * preference, `settingsStore.cpAuxLineWidth`), or — while nobody has — Line
+ * width's {@link ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO}, to the nearest quarter, so
+ * it stays a little thinner at any Line width.
+ */
+export function resolveOristudioCpAuxLineWidth(stored: number | null, lineWidth: number): number {
+  return clampOristudioCpFineLineWidth(stored ?? lineWidth * ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO);
 }
 
 export function clampOristudioCpPointSize(value: number): number {
@@ -841,13 +880,12 @@ export function nearestCpSnapTarget(
   };
 
   if (options.snapToVertices) {
-    document.crease_pattern.line_segments.forEach((segment, index) => {
-      consider(
-        pointTarget(segment.a, point, 'vertex', `line ${index + 1} start`),
-        pointSnapDistance
-      );
-      consider(pointTarget(segment.b, point, 'vertex', `line ${index + 1} end`), pointSnapDistance);
-    });
+    const end = nearestLineEndTarget(
+      document.crease_pattern.line_segments,
+      point,
+      pointSnapDistance
+    );
+    if (end) consider(end, pointSnapDistance);
     document.crease_pattern.points.forEach((candidate, index) => {
       consider(pointTarget(candidate, point, 'point', `point ${index + 1}`), pointSnapDistance);
     });
@@ -857,10 +895,8 @@ export function nearestCpSnapTarget(
   }
 
   if (options.snapToLines) {
-    document.crease_pattern.line_segments.forEach((segment, index) => {
-      const projected = closestPointOnSegment(point, segment);
-      consider(pointTarget(projected, point, 'line', `line ${index + 1}`));
-    });
+    const line = nearestLineTarget(document.crease_pattern.line_segments, point, maxDistance);
+    if (line) consider(line);
   }
 
   const snapGrid = snappableOrieditaGrid(document.crease_pattern.grid, options);
@@ -872,6 +908,124 @@ export function nearestCpSnapTarget(
   }
 
   return best;
+}
+
+/**
+ * The snap of whichever anchor lands nearest a target, and that anchor: what
+ * asking {@link nearestCpSnapTarget} of each anchor in turn, and keeping the
+ * first of the nearest, gives. Dragging a selection snaps this way, by its line
+ * ends and the corners of its frame.
+ *
+ * A selection's lines share their ends, so most anchors repeat. An anchor equal
+ * to one already asked about gets the same answer, which cannot replace it,
+ * since a later answer wins only when strictly nearer, so it is not asked again.
+ */
+export function nearestCpSnapTargetOfAnchors(
+  document: OristudioCpDocumentSnapshot,
+  anchors: readonly Point[],
+  bounds: CpModelBounds,
+  options: OristudioCpViewportOptions,
+  maxDistance?: number
+): { target: CpSnapTarget; anchor: Point } | null {
+  // Keyed by the coordinates as text, which tells every two numbers apart
+  // except 0 and -0, and those snap alike.
+  const asked = new Set<string>();
+  let best: { target: CpSnapTarget; anchor: Point } | null = null;
+  for (const anchor of anchors) {
+    const key = `${anchor.x},${anchor.y}`;
+    if (asked.has(key)) continue;
+    asked.add(key);
+    const target = nearestCpSnapTarget(document, anchor, bounds, options, maxDistance);
+    if (target && (!best || target.distance < best.target.distance)) best = { target, anchor };
+  }
+  return best;
+}
+
+/**
+ * The line end nearest `point` within `reach`, as the vertex target walking
+ * every line's `a` then `b` would settle on: the nearest, and of equally near
+ * ones the first met. Asked of {@link cpSnapIndexFor}, so only the ends near
+ * `point` are measured, each the way the walk measures it.
+ *
+ * Splicing this answer into a walk is exact because the walk keeps a candidate
+ * only when it is strictly nearer than the best so far: the first-met nearest
+ * end is what the line ends would have left as best, whatever came before or
+ * comes after them.
+ */
+function nearestLineEndTarget(
+  segments: readonly OristudioCpLineSegment[],
+  point: Point,
+  reach: number
+): CpSnapTarget | null {
+  let best = -1;
+  let bestDistance = 0;
+  cpSnapIndexFor(segments).forEachEndNear(point.x, point.y, reach, (end) => {
+    const segment = segments[end >> 1];
+    const candidate = distance(end & 1 ? segment.b : segment.a, point);
+    if (!(candidate <= reach)) return;
+    if (best < 0 || candidate < bestDistance || (candidate === bestDistance && end < best)) {
+      best = end;
+      bestDistance = candidate;
+    }
+  });
+  if (best < 0) return null;
+  const segment = segments[best >> 1];
+  const which = best & 1 ? 'end' : 'start';
+  return pointTarget(
+    best & 1 ? segment.b : segment.a,
+    point,
+    'vertex',
+    `line ${(best >> 1) + 1} ${which}`
+  );
+}
+
+/**
+ * The point on a line nearest `point` within `reach`, as walking every line
+ * would settle on it: the nearest, and of equally near ones the lowest line.
+ * See {@link nearestLineEndTarget}.
+ */
+function nearestLineTarget(
+  segments: readonly OristudioCpLineSegment[],
+  point: Point,
+  reach: number
+): CpSnapTarget | null {
+  const best: { line: number; distance: number; point: Point | null } = {
+    line: -1,
+    distance: 0,
+    point: null,
+  };
+  cpSnapIndexFor(segments).forEachLineNear(point.x, point.y, reach, (line) => {
+    const projected = closestPointOnSegment(point, segments[line]);
+    const candidate = distance(projected, point);
+    if (!(candidate <= reach)) return;
+    if (
+      best.line < 0 ||
+      candidate < best.distance ||
+      (candidate === best.distance && line < best.line)
+    ) {
+      best.line = line;
+      best.distance = candidate;
+      best.point = projected;
+    }
+  });
+  if (best.line < 0 || !best.point) return null;
+  return pointTarget(best.point, point, 'line', `line ${best.line + 1}`);
+}
+
+/**
+ * The lines whose nearest point to `point` is within `reach`, in document
+ * order: what filtering every line by that test would keep.
+ */
+function linesWithin(
+  segments: readonly OristudioCpLineSegment[],
+  point: Point,
+  reach: number
+): number[] {
+  const found: number[] = [];
+  cpSnapIndexFor(segments).forEachLineNear(point.x, point.y, reach, (line) => {
+    if (distance(closestPointOnSegment(point, segments[line]), point) <= reach) found.push(line);
+  });
+  return found.sort((first, second) => first - second);
 }
 
 export function nearestOrieditaDrawPointTarget(
@@ -889,13 +1043,12 @@ export function nearestOrieditaDrawPointTarget(
   };
 
   if (options.snapToVertices) {
-    document.crease_pattern.line_segments.forEach((segment, index) => {
-      consider(
-        pointTarget(segment.a, point, 'vertex', `line ${index + 1} start`),
-        pointSnapDistance
-      );
-      consider(pointTarget(segment.b, point, 'vertex', `line ${index + 1} end`), pointSnapDistance);
-    });
+    const end = nearestLineEndTarget(
+      document.crease_pattern.line_segments,
+      point,
+      pointSnapDistance
+    );
+    if (end) consider(end, pointSnapDistance);
     document.crease_pattern.points.forEach((candidate, index) => {
       consider(pointTarget(candidate, point, 'point', `point ${index + 1}`), pointSnapDistance);
     });
@@ -960,12 +1113,11 @@ export function nearestCpJunctionTarget(
   if (!options.snapToVertices) return best;
 
   const reach = maxDistance * POINT_SNAP_DISTANCE_MULTIPLIER;
-  const near: { index: number; segment: OristudioCpLineSegment }[] = [];
-  document.crease_pattern.line_segments.forEach((segment, index) => {
-    if (distance(closestPointOnSegment(point, segment), point) <= reach) {
-      near.push({ index, segment });
-    }
-  });
+  const segments = document.crease_pattern.line_segments;
+  const near = linesWithin(segments, point, reach).map((index) => ({
+    index,
+    segment: segments[index],
+  }));
 
   let crossing: CpSnapTarget | null = best;
   for (let i = 0; i < near.length; i += 1) {

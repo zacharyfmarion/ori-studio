@@ -8,6 +8,7 @@ import { DEFAULT_PAPER_STYLE, PT_TO_CSS_PX } from '../../../lib/paper/paperStyle
 import {
   canvasDiagramInk,
   CP_CREASE_WIDTH_FACTOR,
+  DIAGRAM_FISHTAIL_PUSH_INK,
   DIAGRAM_MARKS,
   REFERENCES_VIEW_MARKS,
 } from '../../../lib/stepDiagram/diagramInk';
@@ -105,6 +106,65 @@ describe('FoldActionLayer', () => {
       )
     );
     expect(withPush - host.querySelectorAll('path').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('draws the push as Lang’s fishtail: its tip stood off the engine’s, its own length beside the arrowheads, whatever the pen', () => {
+    const action: FoldActionGeometry = {
+      kind: 'fold',
+      direction: 'mountain',
+      line: [
+        { x: 0, y: 0.5 },
+        { x: 1, y: 0.5 },
+      ],
+      spans: [],
+      moving: [1],
+      grip: null,
+      push: { at: { x: 0.45, y: 0.05 }, toward: { x: 0.7, y: 0.3 } },
+    };
+    const outlineOf = (style: typeof DEFAULT_PAPER_STYLE) => {
+      act(() =>
+        root.render(
+          <FoldActionLayer
+            action={action}
+            view={VIEW as never}
+            style={style}
+            outline={SQUARE}
+            ground="#ffffff"
+          />
+        )
+      );
+      const stroked = [...host.querySelectorAll('path[stroke-miterlimit="10"]')].at(-1);
+      const numbers = (stroked?.getAttribute('d')?.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+      return numbers.flatMap((_, k) =>
+        k % 2 === 0 ? [{ x: numbers[k]!, y: numbers[k + 1]! }] : []
+      );
+    };
+    // On screen: 400 px to the unit, y up.
+    const pushed = { x: 100 + 400 * 0.7, y: 500 - 400 * 0.3 };
+    const way = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
+    // As large as the References view's arrowheads make it, at the size print gives an arrowhead.
+    const scale =
+      (REFERENCES_VIEW_MARKS.arrowheadLength * canvasDiagramInk(DEFAULT_ORISTUDIO_CP_LINE_WIDTH)) /
+      DIAGRAM_MARKS.arrowheadLength;
+    const length = DIAGRAM_FISHTAIL_PUSH_INK.length * scale;
+    // Its tip short of the engine's by its gap, at the same scale.
+    const standoff = DIAGRAM_FISHTAIL_PUSH_INK.standoff * scale;
+    const tip = { x: pushed.x - way.x * standoff, y: pushed.y - way.y * standoff };
+    const heavier = {
+      ...DEFAULT_PAPER_STYLE,
+      edges: { ...DEFAULT_PAPER_STYLE.edges, width: DEFAULT_PAPER_STYLE.edges.width * 3 },
+    };
+    for (const style of [DEFAULT_PAPER_STYLE, heavier]) {
+      const outline = outlineOf(style);
+      expect(outline[0]!.x).toBeCloseTo(tip.x, 2);
+      expect(outline[0]!.y).toBeCloseTo(tip.y, 2);
+      const behind = Math.max(
+        ...outline.map((point) => -((point.x - tip.x) * way.x + (point.y - tip.y) * way.y))
+      );
+      expect(behind).toBeCloseTo(length, 2);
+    }
+    // Not stretched back to where the engine's push starts.
+    expect(length).toBeLessThan(400 * 0.25 * Math.SQRT2 * 0.5);
   });
 
   it('draws each visible crease in its diagram pen, including while the action arrows are pending', () => {

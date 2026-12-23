@@ -3,7 +3,7 @@ import { useTitleBlockBandColor } from '../../diagram/pages/useTitleBlockBandCol
 import { ColorRow } from '../ui/fieldRows';
 
 /**
- * The title block's Band color row, under its toggle. Its own component, as
+ * The title block's Band color row. Its own component, as
  * the path's colour row is (`DiagramPathColorRow`), so that a pick's moves
  * re-render this row and not the block's other rows; the bindings are
  * `useTitleBlockBandColor`'s.
@@ -18,7 +18,6 @@ export function DiagramTitleBlockBandColorRow() {
         'panels:diagram.pagePane.titleBlock.bandColorHelp',
         'The band behind the title. It follows the paper’s color until you pick one.'
       )}
-      nested
       value={color.value}
       disabled={color.readOnly}
       onChange={color.onPick}

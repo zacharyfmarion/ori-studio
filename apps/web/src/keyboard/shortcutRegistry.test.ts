@@ -328,7 +328,7 @@ describe('adopted single-key layout', () => {
     // with a test to update. The conflict rules read this: a verb in here is
     // transparent when something else wants its chord, and one outside it is an
     // ordinary blocker the user may evict. Membership mirrors the arms of
-    // `CreasePatternPanel`'s viewport switch that can answer `false`.
+    // `handleCpViewportShortcut` that can answer `false` in Edit.
     const declining = SHORTCUT_DEFINITIONS.filter((definition) =>
       shortcutMayDecline(definition.id)
     ).map((definition) => definition.id);

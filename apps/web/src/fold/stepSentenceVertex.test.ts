@@ -82,6 +82,31 @@ describe('a vertex fold’s words', () => {
       'Valley and mountain',
       'Inside',
     ]);
+    // Its valley on the layer behind, its own or its other end's: a row says so; the sentence
+    // is the same fold's.
+    for (const op of [
+      { kind: 'swivel', via: 'valley-mountain', ...lines, valleyOn: 'behind' },
+      {
+        kind: 'swivel',
+        via: 'valley-mountain',
+        ...lines,
+        otherEnd: { ...lines, valleyOn: 'behind' },
+      },
+    ] as const) {
+      const behind = foldSentenceStepOf(op, context);
+      if (behind.op !== 'vertex') throw new Error('no vertex fold');
+      expect(behind.form).toMatchObject({ swivel: 'valley-mountain', valleyBehind: true });
+      if (!('otherEnd' in op)) expect(foldStepSentence(t, behind)).toBe(foldStepSentence(t, open));
+      const rows = vertexRows(t, behind.form);
+      expect(rows.at(-1)).toEqual({
+        label: 'Valley on',
+        value: 'Layer behind',
+        help: 'The valley is the crease on the layer behind the flap, as a diagram draws it past the front layer’s edge. The crease on the layer you see follows from it and the mountain.',
+      });
+    }
+    // In front, as every swivel before it: no row.
+    expect(open.form).not.toHaveProperty('valleyBehind');
+    expect(vertexRows(t, open.form).map((row) => row.label)).not.toContain('Valley on');
   });
 
   it('come from the stored op, its direction kept', () => {

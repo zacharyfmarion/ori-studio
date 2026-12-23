@@ -28,6 +28,7 @@ import {
   curveStart,
   flowLane,
   flowPagePlan,
+  handsLaneOn,
   laneStretch,
   pageSide,
   spotAlong,
@@ -484,6 +485,20 @@ describe('flowPagePlan', () => {
   });
 });
 
+describe('handsLaneOn', () => {
+  it('holds every page in a spread but the last to odd bands, a right page leaving at a page turn too, and none stacked', () => {
+    const handsOn = (first: DiagramPageSide, flowContinuation: 'spread' | 'stacked') =>
+      [0, 1, 2, 3].map((index) =>
+        handsLaneOn(flowPagePlan(index, 4, { firstPageSide: first, flowContinuation }, 1))
+      );
+    // Over the spine from a left page, round the leaf's edge from a right one: the lane leaves at the right edge.
+    expect(handsOn('left', 'spread')).toEqual([true, true, true, false]);
+    expect(handsOn('right', 'spread')).toEqual([true, true, true, false]);
+    // Stacked pages leave by the foot, either side, and take any number of bands.
+    expect(handsOn('left', 'stacked')).toEqual([false, false, false, false]);
+  });
+});
+
 describe('the flow lane (Zach, 2026-10-14: "(b4)", one curve)', () => {
   it.each(SETUPS)(
     'is one curve on the paper: its tangent and its curvature continuous at every join, held level where it runs off: %j',
@@ -918,9 +933,9 @@ describe('a printed spread', () => {
           expect(two!.band!.from, label).toEqual({ x: -10, y: into.y });
           continue;
         }
-        // Alone on the right, reading down from under the block: where it runs off its outer edge, level with its
-        // last picture, the next page starts at its head, level with its first (952fc658e).
-        if (one!.band!.curves.at(-1)!.to.x !== W + 10 || two!.band!.from.x !== -10) continue;
+        // Alone on the right, reading down from under the block: it runs off its outer edge, level with its last
+        // picture, and the next page starts at its head, level with its first (952fc658e).
+        expect([one!.band!.curves.at(-1)!.to.x, two!.band!.from.x], label).toEqual([W + 10, -10]);
         turn += 1;
         expect([out.y, into.y], label).toEqual([
           one!.flow!.stops.at(-1)!.y,
@@ -929,7 +944,7 @@ describe('a printed spread', () => {
       }
     }
     expect(spine).toBe(SETUPS.length);
-    expect(turn).toBeGreaterThan(0);
+    expect(turn).toBe(SETUPS.length);
   });
 
   it('keeps the first page’s lane under its title block, its band’s edge rising into the block’s foot by less than its half width', () => {
@@ -990,8 +1005,10 @@ describe('a printed spread', () => {
           if (page.side !== 'right' || !next) return;
           const label = `${JSON.stringify(setup)} ${firstPageSide} pages ${page.number}–${next.number}`;
           const [lane, nextLane] = [page.band!, next.band!];
-          // Where the lane runs off the right page's outer edge and into the next page's: else nothing meets.
-          if (lane.curves.at(-1)!.to.x !== W + 10 || nextLane.from.x !== -10) return;
+          // It runs off the right page's outer edge and into the next page's, its last band odd (`handsLaneOn`):
+          // never stopping short at the spine (Zach, 2026-12-09, 13 a page).
+          expect(page.cells.at(-1)!.rightToLeft, label).toBe(false);
+          expect([lane.curves.at(-1)!.to.x, nextLane.from.x], label).toEqual([W + 10, -10]);
           const [out, into] = [lane.curves.at(-2)!.to, nextLane.curves[0]!.to];
           const [last, first] = [page.flow!.stops.at(-1)!, next.flow!.stops[0]!];
           expect([out.x, into.x], label).toEqual([W, 0]);
@@ -1113,8 +1130,8 @@ describe('a printed spread', () => {
           if (page.side !== 'right' || !next) return;
           const label = `${JSON.stringify(setup)} ${firstPageSide} pages ${page.number}–${next.number}`;
           const end = page.band!.curves.at(-1)!.to;
-          // Off the outer (right) edge, or ending at its last picture — never into the spine.
-          expect(end.x === W + 10 || end.x === centreOf(page.cells.at(-1)!).x, label).toBe(true);
+          // Off the outer (right) edge — never into the spine, nor stopping at a last picture beside it.
+          expect(end.x, label).toBe(W + 10);
           const last = page.band!.curves.at(-1)!;
           expect(Math.min(last.c1.x, last.c2.x, last.to.x), label).toBeGreaterThan(0);
           // The next page starts in its top band, at its left, the lane coming in from that outer edge.
@@ -1138,12 +1155,11 @@ describe('a printed spread', () => {
     expect(one.cells[0]!.cellMm.x).toBe(
       Math.min(...bandCells(one, 0).map((cell) => cell.cellMm.x))
     );
-    // A last band read left to right ends at the outer edge, and the lane runs off it there; one read right to
-    // left ends at its last picture.
-    const last = one.cells.at(-1)!;
-    expect(one.band!.curves.at(-1)!.to.x).toBe(
-      last.rightToLeft ? centreOf(last).x : result.paper.widthMm + 10
-    );
+    // It has a page after it: an odd number of bands, its last read left to right to the outer edge, where the
+    // lane runs off for the page turn (`handsLaneOn`).
+    expect(bandsOf(one).length % 2).toBe(1);
+    expect(one.cells.at(-1)!.rightToLeft).toBe(false);
+    expect(one.band!.curves.at(-1)!.to.x).toBe(result.paper.widthMm + 10);
   });
 });
 

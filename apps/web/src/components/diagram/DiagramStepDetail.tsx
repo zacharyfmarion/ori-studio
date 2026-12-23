@@ -42,10 +42,12 @@ import { knownCreasesOf } from '../../diagram/capture/captureCreases';
 import { storedTurnOf } from '../../diagram/capture/stepTurn';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
+import { useStepDrawnStyle } from '../../diagram/capture/stepLightPreview';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Toolbar } from '../ui/Toolbar';
+import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
 import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
 import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
@@ -160,6 +162,10 @@ export function DiagramStepDetail({
     [step.id]
   );
   const [poseRef, keepPoseFocus] = useKeepFocusWithin<HTMLDivElement>();
+  // The frame a live view's stage and the Pose bar share: its tool window's corner.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  // Where a Simulated step's view seats a phone's Tools pill: left of the Settings pill, as Simulate's toolbar does.
+  const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
   }, []);
@@ -177,6 +183,8 @@ export function DiagramStepDetail({
   const previewedTurn =
     mode === 'pose' ? (linkedPose?.turn?.previewed ?? foldPose?.turn?.previewed ?? null) : null;
   const turnPreviewed = previewedTurn === null ? null : storedTurnOf(previewedTurn);
+  // Pose's live views draw in the step's light, or in the one its Light row is giving it (diagram-step-light D6).
+  const drawnStyle = useStepDrawnStyle(step, style);
   // In Pose, a spread or a turn being dragged shows in the step's place before it is committed (Phase 13).
   const posed = (mode === 'pose' && (linkedPose?.preview ?? foldPose?.preview)) || step;
   const source = useMemo(() => stepPictureSource(posed, assets), [posed, assets]);
@@ -246,6 +254,8 @@ export function DiagramStepDetail({
       ref={poseRef}
       className={styles.pose}
       aria-label={t('panels:diagram.detail.pose', 'Pose')}
+      // What a tool window in the stage's corner steps over where the two would meet (`useToolHintAnchor`).
+      data-viewport-toolbar=""
     >
       {linkedPose ? (
         <DiagramLinkedPoseControls
@@ -362,6 +372,7 @@ export function DiagramStepDetail({
           <Button size="sm" variant="primary" onClick={onBack}>
             {t('panels:diagram.detail.done', 'Done')}
           </Button>
+          <div className={styles.toolsSlot} ref={setToolsSlot} />
           <div className="panel-toolbar__pills" ref={drawerSlot} />
         </div>
       </div>
@@ -382,20 +393,26 @@ export function DiagramStepDetail({
             </div>
           </div>
         ) : (
-          <div className={styles.annotate}>
-            <DiagramAnnotateRail
-              tool={annotateTool}
-              readOnly={readOnly}
-              enlarged={step.zoom !== undefined}
-              xray={xray}
-              onTool={onAnnotateTool}
-            />
+          <ToolRailLayout
+            rail={
+              <DiagramAnnotateRail
+                tool={annotateTool}
+                readOnly={readOnly}
+                enlarged={step.zoom !== undefined}
+                xray={xray}
+                onTool={onAnnotateTool}
+              />
+            }
+          >
             <DiagramAnnotateCanvas step={step} assets={assets} style={style} readOnly={readOnly} />
-          </div>
+          </ToolRailLayout>
         )
       ) : (
         <div
+          ref={setFrame}
           className={styles.stage}
+          // What Pose's view cube clears the bar in (`DiagramPoseStage`).
+          data-step-stage=""
           aria-busy={linkedPose?.connectedPreparing || foldPose?.connectedPreparing || undefined}
           data-picture={url !== null || undefined}
           data-drop-target={dropping || undefined}
@@ -422,13 +439,15 @@ export function DiagramStepDetail({
               scope={linked.scope}
               known={knownCreasesOf(linked)}
               render={linked.render}
-              style={style}
+              style={drawnStyle}
               annotations={ghost}
               onSave={linkedPose.simulate}
               wantsSave={linkedPose.wantsSave}
               registerLiveView={linkedPose.registerLiveView}
               fallback={picture}
               toolbar={poseToolbar}
+              toolsSlot={toolsSlot}
+              windowContainer={frame}
             />
           ) : url || linkedPose ? (
             <>
@@ -463,6 +482,7 @@ export function DiagramStepDetail({
                 />
               ) : linked?.render.mode === 'folded-3d' && linkedPose?.spatial ? (
                 <DiagramPose3dView
+                  stepId={step.id}
                   view={linkedPose.spatial}
                   camera={linked.render.camera}
                   spread={
@@ -470,16 +490,18 @@ export function DiagramStepDetail({
                       ? { ...linked.render.spread, amount: linkedPose.spatialAmount.amount }
                       : linked.render.spread
                   }
-                  style={style}
+                  style={drawnStyle}
                   onCamera={linkedPose.onCamera}
                   onOrbitGesture={linkedPose.onOrbitGesture}
                   registerLiveView={linkedPose.registerLiveView}
+                  turnModel={linkedPose.turnModel}
                   ghost={ghost}
                   fallback={url && picture}
                 />
               ) : fold3d && foldPose?.spatial ? (
                 <DiagramPose3dView
                   key={step.id}
+                  stepId={step.id}
                   view={foldPose.spatial}
                   camera={fold3d.camera}
                   spread={
@@ -487,10 +509,12 @@ export function DiagramStepDetail({
                       ? { ...fold3d.spread, amount: foldPose.spatialAmount.amount }
                       : fold3d.spread
                   }
-                  style={style}
+                  style={drawnStyle}
                   onCamera={foldPose.onCamera}
                   onOrbitGesture={foldPose.onOrbitGesture}
                   registerLiveView={foldPose.registerLiveView}
+                  turnModel={foldPose.turnModel}
+                  rest={foldPose.rest}
                   ghost={ghost}
                   fallback={url && picture}
                 />

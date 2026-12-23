@@ -8,9 +8,10 @@ import type {
   WasmErrorEnvelope,
 } from '../../engine/types';
 import type { Point } from '../../lib/geometry';
-import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import type { CpScreenSurface } from '../../cp-editor/cpEditorVerbs';
+import type { CpUndoEntry } from '../../cp-editor/cpUndo';
 import type { RegionReference } from '../../cp-workspace/regions/regionReference';
-import type { PaperStyleField, PaperStyleValue } from '../../lib/paper/paperStyle';
+import type { PaperLight, PaperStyleField, PaperStyleValue } from '../../lib/paper/paperStyle';
 import type { DocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
 import type { CpVertexPin } from '../../cp-workspace/pins/vertexPins';
 import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
@@ -40,6 +41,7 @@ import type {
   OristudioCpViewportOptions,
 } from '../../lib/creasePatternViewport';
 import type { SelectablePartKind } from '../../lib/selection';
+import type { StepPress, StepSelectionDirection } from '../../lib/steps/stepSelection';
 import type { ExploriSendSource, HeldFaceVia } from '../../analytics/events';
 import type { ExploriDbConfig, ExploriResult } from '../../explori/types';
 import type { TreeSelectionTarget, TreeVertexUpdate } from '../../tree-editor/model';
@@ -64,6 +66,7 @@ import type { KeptCamera } from '../../hooks/useViewportSurface';
 import type { FoldArtifactStatus } from './foldArtifactResource';
 import type { SnapshotEntry, SnapshotHistory } from './snapshotHistory';
 import type {
+  DiagramAddAnchor,
   DiagramCpSource,
   DiagramPullAnchor,
   DiagramTurnKind,
@@ -76,6 +79,7 @@ import type {
   DiagramHanStyle,
   DiagramPageArrangement,
   DiagramPageSetup,
+  DiagramStepNumbersSetup,
   DiagramTitleBlockContentPatch,
   KnownDiagramAnnotation,
   DiagramStyle,
@@ -104,13 +108,16 @@ import type {
   FoldSpreadSetting,
   FoldStartSide,
 } from '../../fold/document/foldSequenceDocument';
-import type { FoldStepDraft } from '../../fold/document/foldSequenceEdits';
+import type {
+  FoldInsertDraft,
+  FoldInsertLater,
+  FoldStepDraft,
+} from '../../fold/document/foldSequenceEdits';
 import type { FoldHistory, FoldSequences } from './foldState';
 import type {
   OristudioCpCommandPayload,
   OristudioCpCommandPreview,
   OristudioCpCommandResult,
-  OristudioCpDocumentSnapshot,
   OristudioCpDocumentState,
   OristudioCpEstimationOrder,
   OristudioCpFold3dGivenOrder,
@@ -123,7 +130,6 @@ import type {
   OristudioCpGridMetadata,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
-  OristudioCpSelectedLines,
 } from '../../engine/oristudioCpTypes';
 import type { LayerOrderApplied, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import type { LayerOrderRecord } from '../../lib/layerOrder/layerOrderRecord';
@@ -162,37 +168,13 @@ import type {
 } from '../../engine/oristudioBpTypes';
 
 /**
- * The crease pattern an undo entry puts back into the kernel.
- *
- * `geometry` is the compact typed arrays the store already holds beside its
- * decoded snapshot (`OristudioCpDocumentState.geometry`), which the kernel
- * restores from directly (`restore_from_compact`). On a canvas of 489k creases
- * that is 26 MiB, where the decoded snapshot is an object graph several times
- * that size (Phase 3 of `implementation-plans/large-document-open-and-select.md`).
- * `snapshot` is for a state read without its geometry, which no load or
- * refresh produces; only a test builds one.
- *
- * The arrays are the store's own, shared rather than copied, and nothing writes
- * into them once an entry holds them: the one in-place writer, a selection
- * (`mirrorSelectedLines`), writes only into the store's current state, and a
- * state stops being current the moment an edit or undo that will keep it is
- * asked for. Restoring copies them across to the kernel and never transfers
- * them, so an entry can be restored again (undo, redo, undo).
+ * One step of Edit's undo stack: the pattern's part ({@link CpUndoEntry}), and
+ * what else is on the canvas. An overlay entry (`overlayOnly`) holds no pattern,
+ * as a selection's holds none, since keeping the store's geometry there would
+ * keep it alive after an edit replaced it.
  */
-export type OristudioCpHistoryDocument =
-  { geometry: CpGeometryTransport } | { snapshot: OristudioCpDocumentSnapshot };
-
-export interface OristudioCpHistoryEntry {
+export interface OristudioCpHistoryEntry extends CpUndoEntry {
   compoundId?: string;
-  /**
-   * The crease pattern before the change, which undo or redo puts back. Only on
-   * an entry for a change to the document: an overlay entry (`overlayOnly`) or
-   * a selection entry (`selectedLines`) leaves the document alone and holds
-   * none, since keeping the store's snapshot there would keep it alive after
-   * an edit replaced it.
-   */
-  document?: OristudioCpHistoryDocument;
-  selection: OristudioCpSelection;
   /** Annotation layer (images + text boxes) at the captured moment. */
   annotations: CanvasAnnotation[];
   /**
@@ -235,16 +217,6 @@ export interface OristudioCpHistoryEntry {
    * without reloading the (unchanged) wasm document, keeping edits cheap.
    */
   overlayOnly?: boolean;
-  /**
-   * Set when the entry records a crease selection and nothing else: the
-   * kernel's selected lines at the captured moment, which undo and redo put
-   * back together with `selection`. The document is left alone, so the entry
-   * has no `document` and costs the selection, not the document (Phase 3 of
-   * `implementation-plans/large-document-open-and-select.md`).
-   */
-  selectedLines?: OristudioCpSelectedLines;
-  label: string;
-  timestamp: string;
 }
 
 export interface OristudioCpActionRequest {
@@ -263,8 +235,6 @@ export interface OristudioCpActionRequest {
  * errand, because a second near-identical request/clear/id-bump trio is the
  * shape that drifts.
  */
-export type OristudioCpSurfaceRequestKind = 'insert-image' | 'crease-angle';
-
 export interface OristudioCpSurfaceRequest {
   /**
    * Bumped per request, and the reason this is not a boolean: asking twice in a
@@ -272,7 +242,7 @@ export interface OristudioCpSurfaceRequest {
    * an ordinary thing to do, and an idempotent flag would ignore the second ask.
    */
   id: number;
-  kind: OristudioCpSurfaceRequestKind;
+  kind: CpScreenSurface;
 }
 
 /**
@@ -1377,7 +1347,7 @@ export interface CreasePatternSliceActions {
    */
   claimCanvasForCreaseSelection: () => void;
   requestOristudioCpAction: (operationId: OristudioCpOperationId) => void;
-  requestOristudioCpSurface: (kind: OristudioCpSurfaceRequestKind) => void;
+  requestOristudioCpSurface: (kind: CpScreenSurface) => void;
   setOristudioCpActiveToolId: (id: OristudioCpActionId | null) => void;
   /** Pin the vertex at `point`, or unpin the one already there. */
   toggleOristudioCpVertexPin: (point: { x: number; y: number }) => void;
@@ -2534,7 +2504,21 @@ export interface DiagramSliceState {
   diagramOthers: readonly Record<string, unknown>[];
   /** View state: not history, never dirty, but scoped to this diagram. */
   diagramView: DiagramViewMode;
+  /**
+   * The primary of the selected steps and turns: the one a verb about one
+   * step acts on, the detail opens on, and Shift extends from with the keys.
+   */
   diagramSelectedStepId: string | null;
+  /**
+   * Every selected step and turn, in the diagram's order
+   * (`implementation-plans/diagram-batch-step-actions.md`): none without a
+   * primary, and otherwise one holding it, `[primary]` for one. Several only
+   * in the Steps grid; the detail, Annotate, Pose and the Pages view each
+   * collapse it to the primary.
+   */
+  diagramSelectedStepIds: readonly string[];
+  /** Where a Shift-click's or Shift-arrow's range starts: the last step pressed alone or with Cmd. */
+  diagramSelectionAnchorId: string | null;
   diagramPagesPart: 'frame' | 'number' | 'picture' | 'text' | null;
   /**
    * The step detail, open on the selected step, or null for the list. Never
@@ -2547,6 +2531,18 @@ export interface DiagramSliceState {
    * steps, and across a visit to another workspace (D14).
    */
   diagramAnnotateTool: AnnotateTool;
+  /**
+   * Turn Model, in Pose's 3D view: the rings on the model and the Step pane's
+   * three angles. Off when a step opens from the list, and kept while walking
+   * the steps, as Annotate's tool is.
+   */
+  diagramPoseTurnModel: boolean;
+  /**
+   * The simulator's tool in hand on a Simulated step in Pose: Orbit, Pin or
+   * Pull. Orbit when a step opens from the list, and kept while walking the
+   * steps, as Turn Model is; Simulate keeps its own (`simulatorActiveToolId`).
+   */
+  diagramPoseSimulatorTool: SimulatorToolId;
   /**
    * The annotation selected on the selected step, if any: what Delete, Flip
    * arc and the Step pane's fields act on. Cleared with the step's selection.
@@ -2707,17 +2703,17 @@ export interface DiagramSliceActions {
    */
   installDiagram: (read: ReadDiagram | null, others?: readonly Record<string, unknown>[]) => void;
   /**
-   * Add an empty step after the selected one (or at the end) and select it.
-   * Creates the diagram on first use. The new step's id, or null when the
-   * diagram is read-only.
+   * Add an empty step after the selected one — the last of several (D7) — or
+   * at the end, and select it alone. Creates the diagram on first use. The
+   * new step's id, or null when the diagram is read-only.
    */
   addDiagramStep: () => string | null;
   /** Add an empty step before or after a given one, and select it. */
   insertDiagramStep: (stepId: string, where: 'before' | 'after') => string | null;
   /**
    * Add a turn (D22) — before or after a given entry, or where an add lands
-   * (after the selection, or at the end) — and select it. Its id, or null on a
-   * read-only diagram.
+   * (after the selection, the last of several, or at the end) — and select it
+   * alone. Its id, or null on a read-only diagram.
    */
   insertDiagramTurn: (
     kind: DiagramTurnKind,
@@ -2745,8 +2741,37 @@ export interface DiagramSliceActions {
   confirmDeleteDiagramSteps: (stepIds: readonly string[]) => Promise<boolean>;
   /** Move a step so it lands at `toIndex` (0-based, clamped). */
   moveDiagramStep: (stepId: string, toIndex: number) => boolean;
+  /**
+   * Move the steps and turns `stepIds` names just before entry `beforeId` (null:
+   * at the end), gathered into one block in the diagram's order (`moveSteps`):
+   * a drag of a selection, or its Position. One undo step; the moved entries
+   * are selected after it, the primary kept where it is one of them. Whether
+   * anything moved.
+   */
+  moveDiagramSteps: (stepIds: readonly string[], beforeId: string | null) => boolean;
+  /**
+   * Move each run of the steps and turns `stepIds` names one place earlier
+   * (-1) or later (1) (`nudgeSteps`): Move Earlier and Later on a selection.
+   * Nothing where the first or last selected entry is at that end. One undo
+   * step; whether anything moved.
+   */
+  nudgeDiagramSteps: (stepIds: readonly string[], direction: -1 | 1) => boolean;
+  /**
+   * Move the steps and turns `stepIds` names, gathered, so the first step is
+   * number `number` (`moveStepsToNumber`): a selection's Position. One undo
+   * step; whether anything moved.
+   */
+  moveDiagramStepsToNumber: (stepIds: readonly string[], number: number) => boolean;
   /** Duplicate a step right after itself and select the copy. */
   duplicateDiagramStep: (stepId: string) => string | null;
+  /**
+   * Duplicate the steps and turns `stepIds` names, each run's copies right
+   * after it (`duplicateSteps`; no turn copied right after a turn), and select
+   * the copies. One undo step. The copies' ids in order, or null when none was
+   * made: a newer build's step or turn among them is refused, and turns alone
+   * copy nothing (`canDuplicateSteps`).
+   */
+  duplicateDiagramSteps: (stepIds: readonly string[]) => string[] | null;
   /**
    * Set a step's instruction.
    *
@@ -2763,19 +2788,19 @@ export interface DiagramSliceActions {
   ) => boolean;
   /**
    * Add uploaded pictures, already imported, as one undo step (D2's insertion
-   * rule). One picture onto a selected step with none fills that step;
-   * otherwise each becomes a new step after the selected one (or at the end),
-   * in order, and the last of them is selected. `loadId` is the diagram the
-   * import began against: pictures that outlive it are dropped. `anchorStepId`
-   * is the step the rule reads as "selected" — the selection when the files
-   * were picked or dropped, since an import takes time and the selection may
-   * move meanwhile (null: nothing was selected; absent: the selection now).
-   * The steps that got pictures, and whether one was filled; null when nothing
-   * was added.
+   * rule, and D7's with several selected). One picture onto a selected step
+   * with none fills that step; otherwise each becomes a new step after the
+   * selected one — the last of several — or at the end, in order, and the
+   * last of them is selected alone. `loadId` is the diagram the import began
+   * against: pictures that outlive it are dropped. `anchor` is where the rule
+   * reads the selection to be (`diagramAddAnchor`) — the selection when the
+   * files were picked or dropped, since an import takes time and the
+   * selection may move meanwhile (absent: the selection now). The steps that
+   * got pictures, and whether one was filled; null when nothing was added.
    */
   addDiagramPictures: (
     assets: readonly DiagramPictureAsset[],
-    options?: { loadId?: number; anchorStepId?: string | null }
+    options?: { loadId?: number; anchor?: DiagramAddAnchor }
   ) => { stepIds: string[]; filled: boolean } | null;
   /** Give a step a picture in place of its own (Replace picture…, a drop on its card). */
   setDiagramStepPicture: (
@@ -2800,6 +2825,18 @@ export interface DiagramSliceActions {
    * its picker — are one undo step.
    */
   setDiagramPage: (patch: Partial<DiagramPageSetup>, options?: { session?: number }) => boolean;
+  /**
+   * Show the diagram's step numbers as `numbers` says
+   * (`DiagramPageSetup.stepNumberDisplay`, and the flow's rule `stepNumbers`
+   * where it gives one), each number a hand moved given its offset in
+   * `offsets`, which keeps it where it was (`pages/stepNumberSwitch.ts`): one
+   * undo step. A selected number that no longer stands apart leaves its step
+   * selected whole.
+   */
+  setDiagramStepNumbers: (
+    numbers: DiagramStepNumbersSetup,
+    offsets: ReadonlyMap<string, [number, number] | null>
+  ) => boolean;
   /**
    * Turn the first page's title block on or off, as its toggle does
    * (`setTitleBlockShown`): on at today's share, with a new diagram's title
@@ -2836,6 +2873,13 @@ export interface DiagramSliceActions {
   /** Start a new page at the step, or stop doing so ("Start a new page here", D10). */
   setDiagramStepBreakBefore: (stepId: string, breakBefore: boolean) => boolean;
   /**
+   * Give a step its own light, or — null — let it follow the diagram's again,
+   * as one undo step "Change light", its picture as it is: for a light its
+   * picture is already drawn in (`implementation-plans/diagram-step-light.md`,
+   * D3). A light that needs a new picture is committed with it (D7).
+   */
+  setDiagramStepLight: (stepId: string, light: PaperLight | null) => boolean;
+  /**
    * Give flow page `pageIndex` (from 0) its own count of steps, or — null —
    * take it away so it fills with the default (`setPageSteps` in
    * `diagram/pages/pageCounts.ts`): earlier pages without a count keep their
@@ -2848,7 +2892,31 @@ export interface DiagramSliceActions {
   setDiagramStyle: (style: DiagramStyle) => boolean;
   /** How Han characters are drawn when nothing else in a text says (Decision 2). */
   setDiagramHanStyle: (hanStyle: DiagramHanStyle) => boolean;
+  /** Select one step or turn alone — several selected collapse to it — or, for null, nothing. */
   selectDiagramStep: (stepId: string | null) => void;
+  /**
+   * A press on a step or turn in the Steps grid, with its modifiers
+   * (`pressStep`, Finder's rules): alone, Cmd to add or take away, Shift for
+   * the range from the anchor, both to add the range. Several selected close
+   * the detail.
+   */
+  pressDiagramStep: (stepId: string, press: StepPress) => void;
+  /**
+   * Shift+an arrow: the selection extended one entry earlier or later
+   * (`extendStepSelection`) — with nothing selected, on from `from`, the
+   * entry whose card has focus.
+   */
+  extendDiagramSelection: (direction: StepSelectionDirection, from?: string | null) => void;
+  /** Select All: every step and turn, the primary kept. */
+  selectAllDiagramSteps: () => void;
+  /** Nothing selected, as Escape leaves it. */
+  clearDiagramSelection: () => void;
+  /**
+   * The selection kept to the steps and turns the diagram still holds, after
+   * an edit made outside the slice's commit (an import's undo): a primary
+   * that went gives its place to the last one still selected.
+   */
+  reconcileDiagramSelection: () => void;
   selectDiagramPagesPart: (part: 'frame' | 'number' | 'picture' | 'text' | null) => void;
   /**
    * Select a step and open it in detail, with Select in hand when the detail
@@ -2861,6 +2929,10 @@ export interface DiagramSliceActions {
   keepDiagramAnnotations: (stepId: string) => boolean;
   /** Choose what Annotate draws next: a kind, Edit Path, or null for Select. */
   setDiagramAnnotateTool: (tool: AnnotateTool) => void;
+  /** Turn Model on or off in Pose's 3D view: view state, never history. */
+  setDiagramPoseTurnModel: (on: boolean) => void;
+  /** Take a simulator tool in Pose's Simulated view: view state, never history. */
+  setDiagramPoseSimulatorTool: (id: SimulatorToolId) => void;
   /**
    * Select a node of the selected arrow by its number along the path, or
    * none: view state, not history. Ignored unless a fold arrow is selected
@@ -3095,6 +3167,12 @@ export interface DiagramSliceActions {
    */
   resetDiagramPlaces: (pageIndex: number | null) => boolean;
   /**
+   * Reset the placement of every step `stepIds` names: Reset Layout on a
+   * selection, its frames, pins and offsets back to where the layout puts
+   * them (`resetStepPlaces`). One undo step. Whether it changed.
+   */
+  resetDiagramStepPlaces: (stepIds: readonly string[]) => boolean;
+  /**
    * Take in the arrangements a layout of `ofDocument` packed, by the step each
    * flow page starts with (`implementation-plans/diagram-flow-packing.md`,
    * Decision 5; `adoptPageArrangements`): only while the diagram is still that
@@ -3151,6 +3229,14 @@ export interface FoldSliceState {
    * reconciled after every undo, redo and delete. Null with no sequence.
    */
   foldReader: FoldReaderState | null;
+  /**
+   * An insert is under way (Insert, D5): from the moment the session's
+   * `insertStep` starts until it returns — its wait for the replay, the
+   * refold and the review. The reader stays where it is meanwhile
+   * (`moveFoldCursor`), as any move would throw the refold away. False at
+   * start; never saved, never undone.
+   */
+  foldInsertBusy: boolean;
 }
 
 export interface FoldSliceActions {
@@ -3181,10 +3267,32 @@ export interface FoldSliceActions {
     expect: string,
     loadId: number
   ) => boolean;
+  /**
+   * A Repeat's operations as a step each, after `parent`, as one undo step,
+   * the cursor moved onto the last. The last step's id, or null — nothing
+   * written — when the sequences were replaced since `loadId`, the cursor is
+   * not `parent`, or `parent` is not the active path's tip: no step starts a
+   * branch (`implementation-plans/fold-insert-step.md`, D7).
+   */
   commitFoldSteps: (
     parent: string | null,
     entries: readonly (Omit<FoldStepDraft, 'parent' | 'adopt'> & { returnTo?: number })[],
     loadId: number
+  ) => string | null;
+  /**
+   * Insert (plan D2, D9): X, `options.id`, between `draft.after` and
+   * `draft.before` of the shown sequence, every later step re-pinned as
+   * `later.repins` says and each step `later.deletes` names deleted with
+   * every step under it, as Delete step deletes it, as one undo step
+   * ("Insert step"), the cursor moved onto X. X's id, or null — nothing
+   * written — when the sequences were replaced since `loadId`, the cursor is
+   * not on `draft.after`, or `draft.before` is no longer the step an insert
+   * there goes before.
+   */
+  insertFoldStep: (
+    draft: FoldInsertDraft,
+    later: FoldInsertLater,
+    options: { loadId?: number; id: string }
   ) => string | null;
   updateFoldRepeat: (
     stepId: string,
@@ -3194,9 +3302,13 @@ export interface FoldSliceActions {
     loadId: number
   ) => boolean;
   /**
-   * `batch` names steps committed one after another as one action (a drop of
-   * several crease patterns): each extends the undo step the first opened,
-   * unless another edit, an undo or a redo came between.
+   * A step after `draft.parent`, the cursor moved onto it: its id, or null —
+   * nothing written — when the sequences were replaced since `loadId`, or
+   * `parent` already has a step after it: no step starts a branch
+   * (`implementation-plans/fold-insert-step.md`, D7). `batch` names steps
+   * committed one after another as one action (a drop of several crease
+   * patterns): each extends the undo step the first opened, unless another
+   * edit, an undo or a redo came between.
    */
   commitFoldStep: (
     draft: FoldStepDraft,
@@ -3241,9 +3353,13 @@ export interface FoldSliceActions {
   setFoldStartSide: (startSide: FoldStartSide) => boolean;
   /**
    * Put the reader on a step of the shown sequence — the flat sheet for null —
-   * and the active path through it. View state. Whether it moved.
+   * and the active path through it. View state. Whether it moved: never while
+   * an insert is under way ({@link FoldSliceState.foldInsertBusy}), as every
+   * strip click, arrow key, card verb and "go to step" link comes through here.
    */
   moveFoldCursor: (stepId: string | null) => boolean;
+  /** The session says an insert started or ended ({@link FoldSliceState.foldInsertBusy}). */
+  setFoldInsertBusy: (busy: boolean) => void;
   undoFold: () => boolean;
   redoFold: () => boolean;
 }

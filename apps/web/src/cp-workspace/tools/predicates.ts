@@ -24,10 +24,6 @@ export function isCreaseToggleMvClickTool(operationId: OpId): boolean {
   return operationId === 'CreaseToggleMv';
 }
 
-export function isSquareBisectorOperation(operationId: OpId): boolean {
-  return operationId === 'SquareBisector';
-}
-
 // Oriedita `LINE_SEGMENT_DELETE_3` (the eraser tool): clicking a crease deletes it
 // (honoring the tool-options line-type filter), keeping the tool active for the next click.
 export function isLineEraseClickTool(operationId: OpId): boolean {
@@ -107,10 +103,6 @@ export function isRestrictedDrawOperation(operationId: OpId): boolean {
  */
 export function isModelAlignedBoxOperation(operationId: OpId): boolean {
   return operationId === 'OperationFrameCreate';
-}
-
-export function isReflectSelectionOperation(operationId: OpId): boolean {
-  return operationId === 'DrawCreaseSymmetric';
 }
 
 /**
@@ -201,6 +193,24 @@ export function cpCommandRequiresContextApply(command: OristudioCpCommandDefinit
 }
 
 /**
+ * Commands whose value is picked in the tool window itself, by `FoldAngleControl`
+ * and `DirectionHintControl`. Picking the tool only opens the window: run without
+ * a value, the first flattens the selected creases to 180° and the second fails.
+ */
+function takesValueInToolWindow(operationId: OpId): boolean {
+  return operationId === 'CreaseSetFoldAngle' || operationId === 'CreaseSetDirectionHint';
+}
+
+/** Does picking this command run it, with no canvas step, Apply or value to wait for? */
+export function cpCommandRunsWhenPicked(command: OristudioCpCommandDefinition): boolean {
+  return (
+    (command.toolSteps?.length ?? 0) === 0 &&
+    !cpCommandRequiresContextApply(command) &&
+    !takesValueInToolWindow(command.operationId)
+  );
+}
+
+/**
  * A verb over the whole document: nothing to pick on the canvas, nothing to
  * select first, nothing to configure. Check1-4, CheckCamv, Fix1/Fix2, the
  * delete-extra-vertices sweeps, OrganizeCircles.
@@ -273,17 +283,11 @@ export function shouldPreferPointSnapForStep(
 /**
  * What a click on a crease does right now: the armed region-select tool's
  * direction, or null when no such tool is armed.
- *
- * Null too while one is mid-sequence — a tool holding placed points or a path is
- * collecting input, and the click belongs to that rather than to the selection.
- * The box tools have a kernel-side click path to fall back to there; the lasso
- * tools have none, so their click is simply ignored, as it is today.
  */
-export function creaseClickSelection(
-  state: { activeOperationId: string | null; phase: string },
-  pendingPointCount: number,
-  pendingPathCount: number
-): RegionSelectionClick | null {
-  if (state.phase !== 'active' || pendingPointCount !== 0 || pendingPathCount !== 0) return null;
+export function creaseClickSelection(state: {
+  activeOperationId: string | null;
+  phase: string;
+}): RegionSelectionClick | null {
+  if (state.phase !== 'active') return null;
   return regionSelectionClick(state.activeOperationId);
 }

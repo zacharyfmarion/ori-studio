@@ -436,8 +436,8 @@ pub enum FoldRefusal {
 
     // --- A precrease through chosen layers (`crate::fold::chosen`) ------
     /// A chosen layer, the one a seed's sheet point lies on, is not one the
-    /// line crosses within the extent: the line misses it there, or only
-    /// runs along it.
+    /// line crosses within the extent, nor one creased along it there: the
+    /// line misses it, or only runs along its folded or raw edge.
     #[error("the layer at sheet point {point:?} does not cross the line within the extent")]
     LayerNotCrossed { point: Point },
     /// The chosen layers cannot be creased alone: the line crosses a fold or
@@ -447,6 +447,11 @@ pub enum FoldRefusal {
         "the chosen layers can't be creased alone: the line crosses a fold joining them to faces {faces:?}"
     )]
     LayersJoined { faces: Vec<FaceId> },
+    /// Every chosen layer is creased along the line already within the
+    /// extent, with the letter this precrease would leave: it would change
+    /// nothing.
+    #[error("every chosen layer is creased along the line already, with this letter")]
+    AlreadyCreased,
 
     /// A defect, never the input's fault.
     #[error("internal error: {message}")]
@@ -552,6 +557,7 @@ impl FoldRefusal {
             FoldRefusal::ExtentMissesLayers => "extent_misses_layers",
             FoldRefusal::LayerNotCrossed { .. } => "layer_not_crossed",
             FoldRefusal::LayersJoined { .. } => "layers_joined",
+            FoldRefusal::AlreadyCreased => "already_creased",
             FoldRefusal::Internal { .. } => "internal",
         }
     }

@@ -40,12 +40,14 @@ import {
 } from '../../diagram/annotate/useAnnotateCanvas';
 import type { PickPreview } from '../../diagram/annotate/usePickTool';
 import {
+  annotationEndPoint,
   annotationEnds,
   calloutDrawnBox,
   calloutShape,
   canBeShaped,
   closeUpShape,
   LABEL_SIZE,
+  shadeCorners,
 } from '../../diagram/annotate/annotationModel';
 import {
   isKnownAnnotation,
@@ -142,19 +144,6 @@ export function DiagramAnnotateCanvas({
         : null,
     [layout, shown, style, layers, paper]
   );
-  // Each close-up's inside, under the marks: the picture painted again, larger (15f).
-  const insides = useCloseUpInsides({
-    drawing,
-    shown,
-    committed: step.annotations,
-    source: canvas.source,
-    zoomed: canvas.zoomed,
-    style,
-    layers,
-    paper,
-    pictureFrame: layout?.pictureFrame ?? null,
-    framePx: CARD_FRAME_PX,
-  });
   // Each x-ray's window, under the close-ups' insides and the marks: the step's own picture without its top layers (Revision 3).
   const xrayIds = `x-ray-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const zoomView = useMemo(() => viewOfStep(step).zoom, [step]);
@@ -166,6 +155,25 @@ export function DiagramAnnotateCanvas({
     style,
     framePx: CARD_FRAME_PX,
     idPrefix: xrayIds,
+  });
+  // Each close-up's inside, under the marks: the picture painted again, larger (15f), the windows its area takes in
+  // drawn with it (R3-20 A).
+  const closeUpXRays = useMemo(
+    () => ({ step, zoom: zoomView, idPrefix: xrayIds }),
+    [step, zoomView, xrayIds]
+  );
+  const insides = useCloseUpInsides({
+    drawing,
+    shown,
+    committed: step.annotations,
+    source: canvas.source,
+    zoomed: canvas.zoomed,
+    style,
+    layers,
+    paper,
+    pictureFrame: layout?.pictureFrame ?? null,
+    framePx: CARD_FRAME_PX,
+    xRays: closeUpXRays,
   });
   const selected = shown.find(
     (annotation): annotation is KnownDiagramAnnotation =>
@@ -447,6 +455,10 @@ function Selection({
       path = arrowPolyline(annotation);
       break;
     case 'push-arrow':
+      // From its tail as drawn: a push with a look has it its own length behind its tip.
+      path = [annotationEndPoint(annotation, 'from'), annotation.to];
+      break;
+    case 'repeat-arrow':
     case 'valley-line':
     case 'mountain-line':
     case 'hidden-line':
@@ -497,6 +509,29 @@ function Selection({
           movable={movable}
         />
       );
+    case 'shade': {
+      // Along its edge, all the way round, and a dot at each corner, which moves that corner.
+      const corners = shadeCorners(annotation).map(at);
+      return (
+        <g data-selection="">
+          <polygon
+            className={styles.selection}
+            points={corners.map((corner) => corner.join(',')).join(' ')}
+          />
+          {movable &&
+            corners.map(([x, y], index) => (
+              <circle
+                key={index}
+                className={styles.handle}
+                cx={x}
+                cy={y}
+                r={handle}
+                data-handle={`point-${index}`}
+              />
+            ))}
+        </g>
+      );
+    }
     case 'star':
     case 'eye':
     case 'oval':
@@ -534,7 +569,7 @@ function Selection({
       )}
       {movable &&
         annotationEnds(annotation).map((end) => {
-          const [x, y] = at(annotation[end]);
+          const [x, y] = at(annotationEndPoint(annotation, end));
           return (
             <circle
               key={end}
@@ -1126,9 +1161,11 @@ function PathSelection({
 /**
  * A pick tool's picks (15b), over the marks: the lines picked, the one a
  * press would pick — firmly where the press takes it outright, as Equal
- * Divisions' click does — the midline two parallel lines make, and the points
- * picked — sized for the screen. Lines run on past their ends, as the
- * bisector takes them, a little way each side.
+ * Divisions' click does — the line the ends are aimed along (the midline two
+ * parallel lines make, or the line an axiom's picks locate on the folded
+ * paper, as the picture draws it: stepping with Spread layers), a shade's
+ * edges, and the points picked — sized for the screen. Lines run on past their
+ * ends, as the bisector takes them, a little way each side.
  */
 function PickMarks({
   preview,
@@ -1139,8 +1176,9 @@ function PickMarks({
   layout: AnnotateLayout;
   zoom: number;
 }) {
-  const { points, lines, hovered, midline, hoverTakes } = preview;
-  if (points.length === 0 && lines.length === 0 && !hovered && !midline) return null;
+  const { points, lines, hovered, guide, hoverTakes, outline } = preview;
+  if (points.length === 0 && lines.length === 0 && !hovered && !guide?.length && !outline)
+    return null;
   const at = ([u, v]: readonly [number, number]) =>
     [layout.frame.x + u * layout.unit, layout.frame.y + v * layout.unit] as const;
   const segment = (
@@ -1164,25 +1202,37 @@ function PickMarks({
       />
     );
   };
-  // The midline across the frame and past it: a line, not a segment.
-  const across = midline
-    ? (() => {
-        const length = Math.hypot(midline.along[0], midline.along[1]) || 1;
-        const reach = 2;
-        const [ux, uy] = [(midline.along[0] / length) * reach, (midline.along[1] / length) * reach];
-        return segment(
-          'midline',
-          styles.pickMidline,
-          [midline.at[0] - ux, midline.at[1] - uy],
-          [midline.at[0] + ux, midline.at[1] + uy]
-        );
-      })()
-    : null;
+  // The guide out to the step's reach, a polyline per unbroken run of it, so its dashes run on along each.
+  const across = guide?.length ? (
+    <g data-pick-guide="">
+      {guide.map((run, index) => (
+        <polyline
+          key={index}
+          className={styles.pickGuide}
+          points={run.map((point) => at(point).join(',')).join(' ')}
+        />
+      ))}
+    </g>
+  ) : null;
   return (
     <g data-pick-marks="">
       {hovered && segment('hovered', styles.pickHover, hovered.a, hovered.b, hoverTakes)}
       {lines.map((line, index) => segment(`line-${index}`, styles.pickLine, line.a, line.b))}
       {across}
+      {outline &&
+        (outline.closed ? (
+          <polygon
+            className={styles.pickOutline}
+            points={outline.points.map((point) => at(point).join(',')).join(' ')}
+            data-pick-outline="closed"
+          />
+        ) : (
+          <polyline
+            className={styles.pickOutline}
+            points={outline.points.map((point) => at(point).join(',')).join(' ')}
+            data-pick-outline="open"
+          />
+        ))}
       {points.map((point, index) => {
         const [x, y] = at(point);
         return (

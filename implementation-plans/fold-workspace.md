@@ -275,9 +275,14 @@ As §6:
   - a vertex crossing sides, or landing in (tol, μ) of either line, turns the
     snap into a near miss (offer the landmark line, otherwise refuse and name
     the vertex);
+  - the snapped line must pass through every point it is snapped through to
+    `EXACT` = 1e-8, or the snap is refused as ambiguous (it was 1e-9, below
+    an imported crease pattern's own noise; `fold-near-miss-limits.md`);
   - the snap actually applied (cluster count, angle, largest displacement) is
     returned for display.
-- **Minimum feature μ = 1e-3** of the sheet, about a paper thickness:
+- **Minimum feature μ = 1e-4** of the sheet (it was 1e-3, about a paper
+  thickness, until models of a hundred faces were refused on most folds;
+  `fold-near-miss-limits.md`):
   - refuse near misses (tol < d < μ), edges shorter than μ, and pieces thinner
     than μ/2;
   - **image–image check:** after every operation, for each pair of faces whose

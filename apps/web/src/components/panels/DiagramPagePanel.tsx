@@ -6,6 +6,8 @@ import {
   PAGE_COLUMNS_RANGE,
   PAGE_MARGIN_MM_RANGE,
   PAGE_ROWS_RANGE,
+  PAPER_SIDE_MM_RANGE,
+  PAPER_SIZES,
   PATH_WIDTH_MM_RANGE,
   STEPS_PER_PAGE_RANGE,
   type DiagramFlowContinuation,
@@ -17,28 +19,36 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { hasTitleBlock } from '../../diagram/pages/pagePlan';
 import { layoutLabel, orientationLabel, paperSizeLabel } from '../../diagram/pages/pageSetupLabels';
+import { printPaper } from '../../diagram/pages/printPaper';
 import { useDiagramPageSetup } from '../../diagram/pages/useDiagramPageSetup';
 import { DiagramPagePacking } from '../diagram/DiagramPagePacking';
 import { DiagramPagePlacements } from '../diagram/DiagramPagePlacements';
 import { CurrentDiagramPageStepsRow } from '../diagram/DiagramPageStepsRow';
 import { DiagramPathColorRow } from '../diagram/DiagramPathColorRow';
+import { DiagramStepNumbersRow } from '../diagram/DiagramStepNumbersRow';
 import { DiagramStyleControl } from '../diagram/DiagramStyleControl';
-import { DiagramTitleBlockRows } from '../diagram/DiagramTitleBlockRows';
+import { DiagramTitleBlockSection } from '../diagram/DiagramTitleBlockSection';
 import { DiagramTitleRow } from '../diagram/DiagramTitleRow';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { NumberRow, SegmentedRow, SelectRow, ToggleRow } from '../ui/fieldRows';
 import { OptionCards } from '../ui/OptionCard';
 import styles from './DiagramPagePanel.module.css';
 
-const PAPER_SIZES: readonly DiagramPaperSize[] = ['a4', 'a5', 'b5-jis', 'letter'];
+/** A custom side as typed: to a tenth of a millimetre, so US Letter's 215.9 survives Custom. */
+const tenthMm = (mm: number) => Math.round(mm * 10) / 10;
 
 /**
- * The Page pane: the paper, how steps are laid out on it — in the flow, how
- * its pages are packed (`DiagramPagePacking`), right under the counts, and the
- * path's look — what the header and footer carry, opening with the diagram's
- * title (`DiagramTitleRow`) and the first page's title block
- * (`DiagramTitleBlockRows`), and the style every step is
- * drawn in (D10, D13; `diagram-title-block.md`, Phase 1c, H-15 A and H-16 A).
+ * The Page pane, its settings grouped by what they cover
+ * (`implementation-plans/page-pane-cleanup.md`): the diagram as a whole — its
+ * title (`DiagramTitleRow`) and the style every step is drawn in, with how Han
+ * characters are drawn while a text it sets is in the diagram — then the
+ * paper, how steps are laid out on it and how their numbers print
+ * (`DiagramStepNumbersRow`; in the flow, how its pages are packed,
+ * `DiagramPagePacking`, right under the counts), the steps placed by hand, the
+ * flow's path, what the header and footer carry, and last the first page's
+ * title block (`DiagramTitleBlockSection`), so turning it on or off moves
+ * nothing under it. The path and the title block each have their switch in
+ * their section's header (D10, D13; `diagram-title-block.md`, Phase 1c).
  *
  * A composition site (AGENTS.md › Panel components): the bindings, each one
  * undo step and one count, are `useDiagramPageSetup`, and the page a count of
@@ -51,17 +61,71 @@ export function DiagramPagePanel() {
   const setup = useDiagramPageSetup();
   const { page, readOnly, setPage } = setup;
   const flow = page.layout === 'flow';
+  // A custom size's sides, as the page prints: across and down.
+  const paper = page.size === 'custom' ? printPaper(page) : null;
   return (
     <section className="panel-shell" aria-label={t('panels:diagram.pagePane.label', 'Page setup')}>
       <div className="panel-body">
+        <CollapsibleSection title={t('panels:diagram.pagePane.diagramSection', 'Diagram')}>
+          <DiagramTitleRow />
+          <DiagramStyleControl value={setup.style} disabled={readOnly} onChange={setup.setStyle} />
+          {/* Only while a text it sets is in the diagram: anywhere else it changes nothing. */}
+          {setup.usesHanStyle && (
+            <SelectRow
+              label={t('panels:diagram.pagePane.hanStyle', 'Han characters')}
+              help={t(
+                'panels:diagram.pagePane.hanStyleHint',
+                'How Chinese characters are drawn where a text has no kana or Hangul to say which language it is.'
+              )}
+              value={setup.hanStyle}
+              disabled={readOnly}
+              options={[
+                { id: 'sc', label: t('panels:diagram.pagePane.han.sc', 'Simplified Chinese') },
+                { id: 'tc', label: t('panels:diagram.pagePane.han.tc', 'Traditional Chinese') },
+                { id: 'jp', label: t('panels:diagram.pagePane.han.jp', 'Japanese') },
+                { id: 'kr', label: t('panels:diagram.pagePane.han.kr', 'Korean') },
+              ]}
+              onChange={(hanStyle) => setup.setHanStyle(hanStyle as DiagramHanStyle)}
+            />
+          )}
+        </CollapsibleSection>
         <CollapsibleSection title={t('panels:diagram.pagePane.paper', 'Paper')}>
           <SelectRow
             label={t('panels:diagram.pagePane.size', 'Size')}
             value={page.size}
             disabled={readOnly}
             options={PAPER_SIZES.map((size) => ({ id: size, label: paperSizeLabel(size, t) }))}
-            onChange={(size) => setPage({ size: size as DiagramPaperSize }, 'size')}
+            onChange={(size) => setup.setPaperSize(size as DiagramPaperSize)}
           />
+          {/* Under Size, so choosing Custom moves no row above them; a width past the height turns the page. */}
+          {paper && (
+            <>
+              <NumberRow
+                label={t('panels:diagram.pagePane.paperWidthMm', 'Width (mm)')}
+                value={paper.widthMm}
+                min={PAPER_SIDE_MM_RANGE.min}
+                max={PAPER_SIDE_MM_RANGE.max}
+                step={1}
+                bigStep={10}
+                minChars={5}
+                normalize={tenthMm}
+                disabled={readOnly}
+                onCommit={(mm) => setup.setPaperSide('width', mm)}
+              />
+              <NumberRow
+                label={t('panels:diagram.pagePane.paperHeightMm', 'Height (mm)')}
+                value={paper.heightMm}
+                min={PAPER_SIDE_MM_RANGE.min}
+                max={PAPER_SIDE_MM_RANGE.max}
+                step={1}
+                bigStep={10}
+                minChars={5}
+                normalize={tenthMm}
+                disabled={readOnly}
+                onCommit={(mm) => setup.setPaperSide('height', mm)}
+              />
+            </>
+          )}
           <SegmentedRow
             label={t('panels:diagram.pagePane.orientation', 'Orientation')}
             value={page.orientation}
@@ -72,9 +136,7 @@ export function DiagramPagePanel() {
               { id: 'portrait', label: orientationLabel('portrait', t) },
               { id: 'landscape', label: orientationLabel('landscape', t) },
             ]}
-            onChange={(orientation) =>
-              setPage({ orientation: orientation as DiagramPageOrientation }, 'orientation')
-            }
+            onChange={(orientation) => setup.setOrientation(orientation as DiagramPageOrientation)}
           />
           <NumberRow
             // The unit in the label, not after the field: the stepper with a
@@ -112,29 +174,6 @@ export function DiagramPagePanel() {
               onChange={(layout) => setPage({ layout }, 'layout')}
             />
           </div>
-          <SegmentedRow
-            label={t('panels:diagram.pagePane.firstPageSide', 'First page')}
-            value={page.firstPageSide}
-            disabled={readOnly}
-            help={
-              flow && page.flowContinuation === 'spread'
-                ? t(
-                    'panels:diagram.pagePane.firstPageSideFlowHint',
-                    'Which side of a printed spread page 1 falls on. Across each spread the path runs on over the spine, so a right-hand page starts at the bottom, where the left one ends. Page numbers print at the outer corners.'
-                  )
-                : t(
-                    'panels:diagram.pagePane.firstPageSideHint',
-                    'Which side of a printed spread page 1 falls on. Page numbers print at the outer corners.'
-                  )
-            }
-            options={[
-              { id: 'left', label: t('panels:diagram.pagePane.sideLeft', 'Left') },
-              { id: 'right', label: t('panels:diagram.pagePane.sideRight', 'Right') },
-            ]}
-            onChange={(side) =>
-              setPage({ firstPageSide: side as DiagramPageSide }, 'first_page_side')
-            }
-          />
           {flow ? (
             <>
               <SelectRow
@@ -177,7 +216,7 @@ export function DiagramPagePanel() {
                 label={t('panels:diagram.pagePane.columns', 'Columns')}
                 value={page.columns}
                 min={PAGE_COLUMNS_RANGE.min}
-                max={PAGE_COLUMNS_RANGE.max}
+                max={setup.gridLimits.columns}
                 step={1}
                 disabled={readOnly}
                 onCommit={(columns) => setPage({ columns }, 'columns')}
@@ -186,48 +225,71 @@ export function DiagramPagePanel() {
                 label={t('panels:diagram.pagePane.rows', 'Rows')}
                 value={page.rows}
                 min={PAGE_ROWS_RANGE.min}
-                max={PAGE_ROWS_RANGE.max}
+                max={setup.gridLimits.rows}
                 step={1}
                 disabled={readOnly}
                 onCommit={(rows) => setPage({ rows }, 'rows')}
               />
             </>
           )}
+          <DiagramStepNumbersRow
+            page={page}
+            readOnly={readOnly}
+            setStepNumbers={setup.setStepNumbers}
+          />
+          <SegmentedRow
+            label={t('panels:diagram.pagePane.firstPageSide', 'First page')}
+            value={page.firstPageSide}
+            disabled={readOnly}
+            help={
+              flow && page.flowContinuation === 'spread'
+                ? t(
+                    'panels:diagram.pagePane.firstPageSideFlowHint',
+                    'Which side of a printed spread page 1 falls on. Across each spread the path runs on over the spine, so a right-hand page starts at the bottom, where the left one ends. Page numbers print at the outer corners.'
+                  )
+                : t(
+                    'panels:diagram.pagePane.firstPageSideHint',
+                    'Which side of a printed spread page 1 falls on. Page numbers print at the outer corners.'
+                  )
+            }
+            options={[
+              { id: 'left', label: t('panels:diagram.pagePane.sideLeft', 'Left') },
+              { id: 'right', label: t('panels:diagram.pagePane.sideRight', 'Right') },
+            ]}
+            onChange={(side) =>
+              setPage({ firstPageSide: side as DiagramPageSide }, 'first_page_side')
+            }
+          />
         </CollapsibleSection>
         {flow && <DiagramPagePacking page={page} readOnly={readOnly} setPage={setPage} />}
         <DiagramPagePlacements />
         {flow && (
-          <CollapsibleSection title={t('panels:diagram.pagePane.path', 'Path')}>
-            <ToggleRow
-              label={t('panels:diagram.pagePane.showPath', 'Show path')}
-              checked={page.showPath}
+          <CollapsibleSection
+            title={t('panels:diagram.pagePane.path', 'Path')}
+            toggle={{
+              checked: page.showPath,
+              disabled: readOnly,
+              onChange: (showPath) => setPage({ showPath }, 'path'),
+            }}
+          >
+            <NumberRow
+              label={t('panels:diagram.pagePane.pathWidthMm', 'Width (mm)')}
+              value={page.pathWidthMm}
+              min={PATH_WIDTH_MM_RANGE.min}
+              max={PATH_WIDTH_MM_RANGE.max}
+              step={1}
               disabled={readOnly}
-              onChange={(showPath) => setPage({ showPath }, 'path')}
+              onCommit={(pathWidthMm) => setPage({ pathWidthMm }, 'path_width')}
+              onReset={
+                page.pathWidthMm !== DEFAULT_PATH_WIDTH_MM
+                  ? () => setPage({ pathWidthMm: DEFAULT_PATH_WIDTH_MM }, 'path_width')
+                  : undefined
+              }
             />
-            {page.showPath && (
-              <>
-                <NumberRow
-                  label={t('panels:diagram.pagePane.pathWidthMm', 'Path width (mm)')}
-                  value={page.pathWidthMm}
-                  min={PATH_WIDTH_MM_RANGE.min}
-                  max={PATH_WIDTH_MM_RANGE.max}
-                  step={1}
-                  disabled={readOnly}
-                  onCommit={(pathWidthMm) => setPage({ pathWidthMm }, 'path_width')}
-                  onReset={
-                    page.pathWidthMm !== DEFAULT_PATH_WIDTH_MM
-                      ? () => setPage({ pathWidthMm: DEFAULT_PATH_WIDTH_MM }, 'path_width')
-                      : undefined
-                  }
-                />
-                <DiagramPathColorRow />
-              </>
-            )}
+            <DiagramPathColorRow />
           </CollapsibleSection>
         )}
         <CollapsibleSection title={t('panels:diagram.pagePane.headerFooter', 'Header & footer')}>
-          <DiagramTitleRow />
-          <DiagramTitleBlockRows />
           <ToggleRow
             label={t('panels:diagram.pagePane.title', 'Title tab')}
             help={
@@ -268,25 +330,7 @@ export function DiagramPagePanel() {
             />
           )}
         </CollapsibleSection>
-        <CollapsibleSection title={t('panels:diagram.pagePane.styleSection', 'Style')}>
-          <DiagramStyleControl value={setup.style} disabled={readOnly} onChange={setup.setStyle} />
-          <SelectRow
-            label={t('panels:diagram.pagePane.hanStyle', 'Han characters')}
-            help={t(
-              'panels:diagram.pagePane.hanStyleHint',
-              'How Chinese characters are drawn where a text has no kana or Hangul to say which language it is.'
-            )}
-            value={setup.hanStyle}
-            disabled={readOnly}
-            options={[
-              { id: 'sc', label: t('panels:diagram.pagePane.han.sc', 'Simplified Chinese') },
-              { id: 'tc', label: t('panels:diagram.pagePane.han.tc', 'Traditional Chinese') },
-              { id: 'jp', label: t('panels:diagram.pagePane.han.jp', 'Japanese') },
-              { id: 'kr', label: t('panels:diagram.pagePane.han.kr', 'Korean') },
-            ]}
-            onChange={(hanStyle) => setup.setHanStyle(hanStyle as DiagramHanStyle)}
-          />
-        </CollapsibleSection>
+        <DiagramTitleBlockSection />
       </div>
     </section>
   );

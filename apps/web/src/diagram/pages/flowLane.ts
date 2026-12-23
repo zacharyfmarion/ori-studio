@@ -25,7 +25,9 @@
  *   the next page starts at its own top: the lane comes round the leaf's edge
  *   at the height it left at (Zach's crane, 2026-10-14: "the end of the ribbon
  *   on the 2nd page and the start of the ribbon on the 3rd don't line up"),
- *   which {@link handoverHeight} chooses as it does over the spine;
+ *   which {@link handoverHeight} chooses as it does over the spine. So a right
+ *   page with a page after it ends its last row at its outer edge, and takes an
+ *   odd number of bands too ({@link handsLaneOn});
  * - on the diagram's last page it ends just past its last step.
  *
  * **The curve** (Zach, 2026-10-14, choosing "(b4)" of the turns prototyped on
@@ -145,6 +147,19 @@ export function flowPagePlan(
   // A left page handing over ends at its spine: its bottom row reads left to right.
   const firstRightToLeft = exit === 'spine' && rows % 2 === 0;
   return { side, up: entry === 'spine', firstRightToLeft, entry, exit };
+}
+
+/**
+ * Whether the lane leaves a page in a spread for the page after it: over the
+ * spine from a left page, round the leaf's edge from a right page. Either way
+ * it leaves at the page's right edge, and its first band reads left to right
+ * (from step 1 at the top left, in from the outer edge, or in over the
+ * spine), so the page takes an odd number of bands, its last reading on to
+ * that edge (`flowPacking.ts`). With an even number a right page's last band
+ * would end at the spine, the lane stopping short of the page turn.
+ */
+export function handsLaneOn(plan: Pick<FlowPagePlan, 'exit'>): boolean {
+  return plan.exit === 'spine' || plan.exit === 'turn';
 }
 
 /** Whether a page's `row`th row in reading order reads right to left. */
@@ -1065,7 +1080,43 @@ export function laneStretch(
   leave: LaneBox,
   reach: LaneBox
 ): LaneSpot[] | null {
-  const [first, last] = [(into[from] ?? Number.NaN) + 1, into[to] ?? Number.NaN];
+  return clippedStretch(lane, into[from]! + 1, into[to]!, leave, reach);
+}
+
+/** The edge-to-stop curves on the paper, optionally clipped to the visible ribbon outside the picture. */
+export function pageEdgeStretch(
+  page: NonNullable<ReturnType<typeof flowLane>>,
+  side: 'entry' | 'exit',
+  picture: LaneBox | null
+): LaneSpot[] | null {
+  // Omit the bleed stub. If the row faces away from the outer edge, there are no curves on that side.
+  return side === 'exit'
+    ? clippedStretch(page.lane, page.into.at(-1)! + 1, page.lane.curves.length - 2, picture, null)
+    : clippedStretch(page.lane, 1, page.into[0]!, null, picture);
+}
+
+/** The longer visible ribbon between two pictures across a flow page break. A tie stays with the next step. */
+export function pageBreakStretch(
+  outgoing: NonNullable<ReturnType<typeof flowLane>>,
+  leave: LaneBox,
+  incoming: NonNullable<ReturnType<typeof flowLane>>,
+  reach: LaneBox
+): { side: 'exit' | 'entry'; stretch: LaneSpot[] } | null {
+  const exit = pageEdgeStretch(outgoing, 'exit', leave);
+  const entry = pageEdgeStretch(incoming, 'entry', reach);
+  if (exit && (!entry || exit.at(-1)!.s > entry.at(-1)!.s + 1e-6))
+    return { side: 'exit', stretch: exit };
+  return entry ? { side: 'entry', stretch: entry } : null;
+}
+
+/** Sample these curves up to the picture edges. An end without a picture is already at the paper edge. */
+function clippedStretch(
+  lane: Lane,
+  first: number,
+  last: number,
+  leave: LaneBox | null,
+  reach: LaneBox | null
+): LaneSpot[] | null {
   if (!(first <= last) || first < 0 || last >= lane.curves.length) return null;
   const at = (curve: number, t: number) =>
     curvePoint(curveStart(lane, curve), lane.curves[curve]!, t);
@@ -1077,10 +1128,10 @@ export function laneStretch(
       run.push({ ...at(curve, n / STRETCH_SAMPLES), curve, t: n / STRETCH_SAMPLES });
   }
   // Where it first reaches the one picture, and before that last leaves the other.
-  let reached = run.findIndex((p) => holds(reach, p));
+  let reached = reach ? run.findIndex((p) => holds(reach, p)) : -1;
   if (reached < 0) reached = run.length - 1;
-  let left = reached;
-  while (left > 0 && !holds(leave, run[left]!)) left -= 1;
+  let left = leave ? reached : 0;
+  while (leave && left > 0 && !holds(leave, run[left]!)) left -= 1;
   /** Where the lane crosses `box`'s edge between sample `i`, inside it or not as `inside` says, and the next. */
   const edge = (i: number, box: LaneBox, inside: boolean): LanePoint => {
     const [a, b] = [run[i]!, run[i + 1]!];
@@ -1093,9 +1144,12 @@ export function laneStretch(
     }
     return at(b.curve, (lo + hi) / 2);
   };
-  const start = left < reached && holds(leave, run[left]!) ? edge(left, leave, true) : run[left]!;
+  const start =
+    leave && left < reached && holds(leave, run[left]!) ? edge(left, leave, true) : run[left]!;
   const end =
-    reached > left && holds(reach, run[reached]!) ? edge(reached - 1, reach, false) : run[reached]!;
+    reach && reached > left && holds(reach, run[reached]!)
+      ? edge(reached - 1, reach, false)
+      : run[reached]!;
   const points = [start, ...run.slice(left + 1, reached), end].map(({ x, y }) => ({ x, y }));
   const spots: LaneSpot[] = [];
   for (const point of points) {

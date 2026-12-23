@@ -18,8 +18,9 @@
 //! an op takes ([`check_choices`], one rule for every op).
 
 use oristudio_fold::{
-    ActionKind, AnchoredFold, Axiom, CreaseKind, Direction, FoldLine, Letter, LineRefusal,
-    PlainFold, ReverseKind, Seed, SheetSegment, Side, State,
+    ActionKind, AnchoredFold, Axiom, CollapseLanded, CreaseKind, Direction, FoldLine, Letter,
+    LineRefusal, PlainFold, ReverseKind, Seed, SheetSegment, Side, SpatialRefusal, SpatialState,
+    State,
 };
 use oristudio_geometry::Line;
 
@@ -68,6 +69,10 @@ pub enum Resolved {
     Plain { fold: PlainFold, kind: ActionKind },
     /// A turn or a rotation: the same model, seen another way.
     View(State),
+    /// A Collapse with a crease folded short of flat
+    /// (`implementation-plans/fold-collapse-fold-angles.md`): held beside
+    /// its parent as every Collapse is, in 3D.
+    SpatialView(SpatialState),
     /// Import CP's jump to a new model (plan D16): the state replaces the
     /// parent's rather than folding it.
     Jump(State),
@@ -84,7 +89,7 @@ impl Resolved {
             Resolved::Anchored { fold, .. } => Some(parent.resolve_anchored(fold).map(|r| r.fold)),
             Resolved::Plain { fold, .. } => Some(Ok(fold.clone())),
             Resolved::Compound(op) => op.plain().map(Ok),
-            Resolved::View(_) | Resolved::Jump(_) => None,
+            Resolved::View(_) | Resolved::SpatialView(_) | Resolved::Jump(_) => None,
         }
     }
 }
@@ -128,6 +133,13 @@ pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<Resolved, R
         Op::Refold(c) => along_crease(parent, c, false),
         Op::Turn { axis } => Ok(Resolved::View(parent.turn_over_about(*axis))),
         Op::Rotate { rotate } => Ok(Resolved::View(parent.rotate(rotate.angle()?))),
+        // Flat paper is turned over or rotated, never turned in 3D: a flat
+        // state has no tilt (`implementation-plans/fold-3d-hold-still.md`).
+        // Angles no document writes are still the caller's mistake first.
+        Op::Rotate3d { turn } => {
+            turn.turn()?;
+            Err(Rejection::Refused(SpatialRefusal::FlatParent.into()))
+        }
         // Import CP: the stored pattern and order, landed whole after the
         // parent (plan D16).
         Op::CpJump(jump) => crate::io::land(parent, jump)
@@ -142,9 +154,12 @@ pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<Resolved, R
         // Collapse: the parent's own creases, some letters changed, landed
         // with the stored order. Held beside its parent as Adjust order is,
         // so its summary is the diff from the parent: what it folded,
-        // unfolded and reversed.
+        // unfolded and reversed. With a crease short of flat, in 3D.
         Op::Collapse(collapse) => crate::io::collapse::land(parent, collapse)
-            .map(Resolved::View)
+            .map(|landed| match landed {
+                CollapseLanded::Flat(state) => Resolved::View(state),
+                CollapseLanded::Spatial(state) => Resolved::SpatialView(state),
+            })
             .map_err(Rejection::from),
         // Compound folds (`crate::compound`), one arm per family.
         Op::InsideReverse(r) => compound(crate::ops_reverse::resolve_reverse(

@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { FileUp, Layers } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { regionReferenceFor } from '../../../cp-workspace/regions/regionReference';
 import { useCpPatternSheets } from '../../../cp-workspace/sheets/useCpPatternSheets';
 import { type FoldSampleId } from '../../../fold/engine/foldEngineIoSamples';
@@ -9,8 +9,8 @@ import { foldStartingFigure } from '../../../fold/io/foldEditFigure';
 import { FOLD_IMPORT_EXTENSIONS } from '../../../fold/io/foldImportFiles';
 import type { FoldImportRequest } from '../../../fold/io/foldImportFlow';
 import { getFileService, type PickedFile } from '../../../platform/fileService';
-import { useIsCoarsePointerSurface } from '../../../platform/pointerSurface';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
+import { PatternDropZone } from '../../ui/PatternDropZone';
 import { PatternThumbnail } from '../../ui/PatternThumbnail';
 import styles from './FoldImportPicker.module.css';
 
@@ -55,8 +55,6 @@ export function FoldImportPicker({
   onFiles: (files: readonly PickedFile[]) => void;
 }) {
   const { t } = useTranslation();
-  // A finger taps, as the tool window's touch instructions say.
-  const coarse = useIsCoarsePointerSurface();
   const sheets = useCpPatternSheets(true);
   const hasFigure = useWorkspaceStore((state) => foldStartingFigure(state) !== null);
   // Its faces are the import's: said here, before the press, when there are too many.
@@ -82,25 +80,12 @@ export function FoldImportPicker({
 
   return (
     <div className={styles.picker}>
-      <button
-        type="button"
-        className={styles.drop}
-        data-dragging={dragging || undefined}
+      <PatternDropZone
+        dragging={dragging}
         disabled={busy}
-        onClick={() => void pick()}
-      >
-        <FileUp size={20} aria-hidden="true" />
-        <span className={styles.dropTitle}>
-          {multiple
-            ? t('dialogs:foldImport.dropFiles', 'Drop .cp, .fold, .ori or .orh files')
-            : t('dialogs:foldImport.drop', 'Drop a .cp, .fold, .ori or .orh file')}
-        </span>
-        <span className={styles.dropHint}>
-          {coarse
-            ? t('dialogs:foldImport.browseTouch', 'or tap to browse')
-            : t('dialogs:foldImport.browse', 'or click to browse')}
-        </span>
-      </button>
+        multiple={multiple}
+        onBrowse={() => void pick()}
+      />
 
       <section className={styles.section} aria-labelledby="fold-import-patterns">
         <h3 id="fold-import-patterns" className={styles.heading}>

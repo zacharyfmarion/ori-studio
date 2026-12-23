@@ -367,4 +367,16 @@ describe('poseCarryFor', () => {
       )
     ).toEqual({ status: 'none', why: 'not-flat' });
   });
+
+  it('carries from a step a Perspective presentation was left on, unspread: it draws as the flat fold it is', () => {
+    const stale = { ...FLAT, presentation: { kind: 'perspective' } } as never;
+    const found = poseCarryFor(
+      diagramOf([
+        { ...withFaces('a'), source: { ...withFaces('a').source!, render: stale } } as never,
+        cpStep('b'),
+      ]),
+      'b'
+    );
+    expect(found.status).toBe('source');
+  });
 });

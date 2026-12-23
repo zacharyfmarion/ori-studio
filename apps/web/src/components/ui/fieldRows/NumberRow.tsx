@@ -14,6 +14,7 @@ export function NumberRow({
   min,
   max,
   step,
+  bigStep,
   suffix,
   disabled,
   title,
@@ -32,6 +33,8 @@ export function NumberRow({
   min?: number;
   max?: number;
   step?: number;
+  /** What a step moves by with Shift held (`NumberField.bigStep`). */
+  bigStep?: number;
   suffix?: string;
   disabled?: boolean;
   title?: string;
@@ -64,6 +67,7 @@ export function NumberRow({
         min={min}
         max={max}
         step={step}
+        bigStep={bigStep}
         suffix={suffix}
         disabled={disabled}
         normalize={normalize}

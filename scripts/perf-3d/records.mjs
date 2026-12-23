@@ -17,9 +17,11 @@
 // origin: no server. For each record the page loads the mesh as the simulator
 // worker does (`FoldedMeshSource.create`) on a WebGL2 OffscreenCanvas, then:
 //
-//   pixels    each of the 12 fixed cameras (lib.mjs) drawn and saved as a PNG,
-//             with the frame's draws and clears; under --control <group> or
-//             --control-draw <k> (gl-shim.js) the picture changes on purpose
+//   pixels    each of the 12 fixed cameras (cameras.mjs, in the checkout's own
+//             orbit angles: lib.mjs, `orbitConvention`) drawn through the
+//             page's `capture` and saved as a PNG, with the frame's draws and
+//             clears; under --control <group> or --control-draw <k>
+//             (gl-shim.js) the picture changes on purpose
 //   calls     one frame a camera with every WebGL call counted
 //   gpu       Chromium only: `--frames` frames at cameras 0 and 8 under the GPU timer
 //   frames    `--frames` frames a camera after 2 untimed, each waiting for the
@@ -36,13 +38,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cameraAngles } from './cameras.mjs';
 import {
-  CAMERA_ORBITS,
   checkoutInfo,
   launchBrowser,
   load,
   machine,
   options,
+  orbitConvention,
   perfDir,
   stats,
 } from './lib.mjs';
@@ -58,6 +61,9 @@ if (!opt.get('repo') || !opt.get('records')) {
 const repo = resolve(opt.get('repo'));
 const engine = opt.get('engine', 'chromium');
 const info = checkoutInfo(repo);
+const convention = orbitConvention(repo);
+/** The 12 cameras in the angles of the checkout whose modules the page draws with. */
+const CAMERAS = cameraAngles(convention);
 const label = opt.get('label') ?? info.short;
 const name = opt.get('name', 'facecap');
 const count = Number(opt.get('frames', 10));
@@ -171,6 +177,7 @@ const results = {
   engine,
   label,
   checkout: info,
+  orbitConvention: convention,
   machine: machine(),
   browserVersion: browser.version(),
   headless: !headed,
@@ -220,7 +227,7 @@ for (const [index, record] of records.entries()) {
     // Pixels, under the control when one is asked for.
     await shim(controlled ? { controlGroup: control, skipDraw: controlDraw } : {});
     row.pixels = [];
-    for (const [camera, angles] of CAMERA_ORBITS.entries()) {
+    for (const [camera, angles] of CAMERAS.entries()) {
       const shot = await page.evaluate((a) => window.__records.capture(a), angles);
       const file = `${String(index).padStart(2, '0')}-${slug(record.label)}-camera-${String(camera).padStart(2, '0')}.png`;
       const png = Buffer.from(shot.png, 'base64');
@@ -237,14 +244,14 @@ for (const [index, record] of records.entries()) {
       await shim({ all: true });
       const calls = await page.evaluate(
         (orbits) => window.__records.time(orbits, { count: 1, warm: 0 }),
-        CAMERA_ORBITS
+        CAMERAS
       );
       row.callsPerFrame = calls.map((c) => c.calls[0]);
       if (engine === 'chromium') {
         await shim({ timer: true });
         const gpu = await page.evaluate(
           ([orbits, n]) => window.__records.time(orbits, { count: n, warm: 1 }),
-          [[CAMERA_ORBITS[0], CAMERA_ORBITS[8]], count]
+          [[CAMERAS[0], CAMERAS[8]], count]
         );
         row.gpuMs = summary(gpu.flatMap((c) => c.gpuMs));
       }
@@ -256,7 +263,7 @@ for (const [index, record] of records.entries()) {
       row.loadAtFrames = load();
       const timed = await page.evaluate(
         ([orbits, n]) => window.__records.time(orbits, { count: n, warm: 2 }),
-        [CAMERA_ORBITS, count]
+        [CAMERAS, count]
       );
       await shim({});
       row.frameMs = summary(timed.flatMap((c) => c.frameMs));

@@ -103,6 +103,12 @@ export interface FoldRepeatWindowView {
   individual: boolean;
   /** A saved repeat is being rebuilt in place: it is added as it was. */
   rebuilding: boolean;
+  /**
+   * The step on screen is not the path's tip: the repeat goes in before the
+   * next step, as one step, as one step goes in at a time
+   * (`implementation-plans/fold-insert-step.md`, D5, D8).
+   */
+  partWay?: boolean;
   phase: FoldRepeatPhase;
   /** The canvas takes a drawn axis now: there are axes to draw, and nothing is being chosen or added. */
   drawing: boolean;
@@ -147,6 +153,8 @@ export interface FoldRepeatControls {
     label: string;
     checked: boolean;
     disabled: boolean;
+    /** Why it cannot be switched, where that is not plain: part way along the path. */
+    note?: string;
     set: (individual: boolean) => void;
   } | null;
   /** How many operations it repeats, and how they are added. */
@@ -478,12 +486,21 @@ export function repeatToolWindow(
             own?.setAxis(index);
         },
       },
+      // Part way, the repeat goes in as one step: one step goes in at a time (D5), and it says so.
       individual: repeat.rebuilding
         ? null
         : {
             label: t('panels:fold.repeat.individual', 'Show as individual steps'),
             checked: repeat.individual,
-            disabled: readOnly || adding,
+            disabled: readOnly || adding || repeat.partWay === true,
+            ...(repeat.partWay
+              ? {
+                  note: t(
+                    'panels:fold.repeat.individualPartWay',
+                    'Part way through the sequence, a repeat goes in as one step.'
+                  ),
+                }
+              : {}),
             set: (individual) => own?.setIndividual(individual),
           },
       summary:

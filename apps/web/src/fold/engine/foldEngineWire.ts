@@ -5,9 +5,10 @@
  * - **Inputs are the document's own types** (`fold/document`): its paper, ops
  *   and choices cross unchanged, so a replay hands a stored step over as it is
  *   and every sheet anchor is resolved in Rust, never here. The tools add
- *   three things the document never writes ({@link FoldEngineOp}): a line
+ *   four things the document never writes ({@link FoldEngineOp}): a line
  *   already in the parent's model frame (`via: 'model'`) with a `side` of it,
- *   a tuck's `placement`, and the `closure` policy.
+ *   a tuck's `placement`, the `closure` policy, and the points a swivel's
+ *   valley was clicked through (`valleyPicks`).
  * - **Outputs** are the engine's own serde types, snake_case like every
  *   bridge's, in an envelope tagged by `status`: `ok`, or `refused` with a
  *   stable `code`, the fixes the engine offers and the faces and vertices the
@@ -39,7 +40,7 @@ import type {
   SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldCompoundReport } from './foldEngineCompoundWire';
-import { FOLD_IMPORT_REFUSAL_CODES } from './foldEngineIoWire';
+import { FOLD_IMPORT_REFUSAL_CODES, type FoldCollapseRefusalBody } from './foldEngineIoWire';
 import type { FoldNoOpening, FoldReverseKind } from './foldEngineReverseWire';
 import {
   FOLD_SWIVEL_REFUSAL_CODES,
@@ -99,12 +100,29 @@ export interface FoldToolMotion {
   closure?: 'include' | 'refuse';
 }
 
-/** A document op with the tools' additions: a fold along a line may take a model line, and any fold the motion fields. */
+/** What the tools may add to a swivel by its valley and mountain, when they ask about it before it folds. */
+export interface FoldToolValleyPicks {
+  /**
+   * The sheet points its valley — the one a tool asks about — was clicked
+   * through, which a free line does not keep (it is stored by its ends on
+   * the paper): the layer they lie on is the reading the answer names
+   * (`valley_picked`).
+   */
+  valleyPicks?: readonly SheetPoint[];
+}
+
+/**
+ * A document op with the tools' additions: a fold along a line may take a
+ * model line, any fold the motion fields, and a swivel by its valley and
+ * mountain the points its valley was clicked through.
+ */
 type WithTools<O> = O extends { line: FoldLineInput }
   ? Omit<O, 'line'> & { line: FoldEngineLine } & FoldToolMotion
   : O extends { seed: FoldSeed }
     ? O & FoldToolMotion
-    : O;
+    : O extends { via: 'valley-mountain' }
+      ? O & FoldToolValleyPicks
+      : O;
 
 /**
  * What the bridge folds: any document op as it is stored ({@link FoldOp}
@@ -138,11 +156,17 @@ export const FOLD_PARTIAL_PRECREASE_REFUSAL_CODES = [
 
 /**
  * A precrease through chosen layers (`layers: 'chosen'`, the engine's
- * `fold/chosen.rs`): a chosen layer the line does not cross within the
- * extent, and — under the refuse policy only — chosen layers the line joins
- * to others, which cannot be creased alone.
+ * `fold/chosen.rs`): a chosen layer the line neither crosses within the
+ * extent nor runs along a crease of; — under the refuse policy only — chosen
+ * layers the line joins to others, which cannot be creased alone; and a
+ * choice of layers creased along the line already, with the letter this
+ * precrease leaves, which would change nothing.
  */
-export const FOLD_CHOSEN_PRECREASE_REFUSAL_CODES = ['layer_not_crossed', 'layers_joined'] as const;
+export const FOLD_CHOSEN_PRECREASE_REFUSAL_CODES = [
+  'layer_not_crossed',
+  'layers_joined',
+  'already_creased',
+] as const;
 
 /** The engine's refusals, in `FoldRefusal::code`'s order (`oristudio-fold/src/refusal.rs`). */
 export const FOLD_ENGINE_REFUSAL_CODES = [
@@ -313,10 +337,15 @@ export type FoldRefusalBody =
       readonly penetration: number;
     }
   | FoldCompoundRefusalBody
+  | FoldCollapseRefusalBody
   | {
       readonly code: Exclude<
         FoldRefusalCode,
-        'closure_adds_flaps' | 'near_miss' | 'sliver' | FoldCompoundRefusalBody['code']
+        | 'closure_adds_flaps'
+        | 'near_miss'
+        | 'sliver'
+        | FoldCompoundRefusalBody['code']
+        | FoldCollapseRefusalBody['code']
       >;
       readonly [field: string]: unknown;
     };
@@ -516,11 +545,30 @@ export interface FoldReport extends FoldAnalysis {
   split: number;
 }
 
-/** How the viewer sees the model frame: turned over (seen from −z), and rotated, radians counter-clockwise. */
+/**
+ * How the viewer sees the model frame: turned over (seen from −z), and
+ * rotated, radians counter-clockwise. A 3D state turned in 3D (a `rotate-3d`
+ * step) also has its home camera's `tilt`; a state never turned has none, so
+ * it reads as every state did before tilts.
+ */
 export interface FoldView {
   flipped: boolean;
   rotation: number;
+  /**
+   * The tilt: a rotation of Fold's model frame (sheet units, y up, z up from
+   * the table: `foldPlacedCamera`'s "model"), row-major. The home camera is
+   * the view's turn after it (`foldHomeRotation`); `flipped`, `rotation` and
+   * the scene's `view_transform` are the view's alone.
+   */
+  tilt?: FoldTilt;
 }
+
+/** A tilt's rows ({@link FoldView.tilt}). */
+export type FoldTilt = readonly [
+  readonly [number, number, number],
+  readonly [number, number, number],
+  readonly [number, number, number],
+];
 
 /** A state at a glance. */
 export interface FoldStateSummary {
@@ -866,6 +914,12 @@ export interface FoldCrossSectionRow {
    * only running along it: a layer a precrease through chosen layers creases.
    */
   crossed: boolean;
+  /**
+   * The line crosses none of it but runs along a flat crease of it: a layer
+   * creased along the line already, which a precrease through chosen layers
+   * creases again, turning it about that crease.
+   */
+  creased: boolean;
 }
 
 /**

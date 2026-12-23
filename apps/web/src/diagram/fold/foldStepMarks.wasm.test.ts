@@ -23,8 +23,9 @@ import type { Point } from '../../lib/geometry';
 import { arrowApex } from '../annotate/annotationModel';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
+import { collapseCreases } from './foldCreaseCoverage';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
-import { foldStepAction, foldStepMarkAction } from './foldStepMarkPlan';
+import { foldStepAction, foldStepMarkAction, stepFoldedCreases } from './foldStepMarkPlan';
 import { foldStepPicture } from './foldStepPicture';
 
 /**
@@ -213,7 +214,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     ]);
   });
 
-  it('draws every crease of a squash — the top layer’s, the one under it hidden there, and a hinge it folds — and keeps the engine’s arrows', async () => {
+  it('draws every crease of a squash — the top layer’s, the one under it hidden there, and a hinge it folds — and keeps the engine’s arrow and push', async () => {
     const calls = await engine();
     const squashes = [
       ...exampleSteps(calls, 'petal-fold.osf'),
@@ -230,7 +231,10 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         child: squash.child,
       });
       expect(placed.grip).toEqual(squash.action.grip);
+      // The engine pushes it, and the push stays, drawn as the Fold pane draws one: only a sink's is the Solid Arrow.
+      expect(squash.action.push).toBeDefined();
       expect(placed.push).toEqual(squash.action.push);
+      expect(Object.hasOwn(placed, 'solidPush')).toBe(false);
       expect(placed.spans.every((span) => !span.hidden)).toBe(true);
       // That line is the top layer's crease, its front outside the fold: a mountain as the viewer sees it. The
       // lower layer's, a valley, lies under it there, so it is not drawn.
@@ -318,6 +322,59 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(inside).toHaveLength(2);
     expect(inside.find((span) => along(span, V, TIP))?.direction).toBe('valley');
     expect(inside.find((span) => along(span, V, CORNER))?.direction).toBe('mountain');
+  });
+
+  it('draws both lines of a crimp, its mountain and its valley, and not the folded edge it turns over between them', async () => {
+    const calls = await engine();
+    const crimps = exampleSteps(calls, 'crimp.osf').filter((step) => step.op.kind === 'crimp');
+    expect(crimps.map((step) => step.op.kind === 'crimp' && step.op.crimp)).toEqual([
+      'inside',
+      'outside',
+    ]);
+    const same = (a: { from: Point; to: Point }, b: { from: Point; to: Point }) =>
+      (near(a.from, b.from) && near(a.to, b.to)) || (near(a.from, b.to) && near(a.to, b.from));
+    for (const crimp of crimps) {
+      // The engine's picture names the first of its two lines alone.
+      expect(crimp.action.spans).toHaveLength(1);
+      const first = crimp.action.spans[0]!;
+      const placed = foldStepAction(crimp.action, {
+        op: crimp.op,
+        parent: crimp.parent,
+        child: crimp.child,
+      });
+      // Both lines, one each way, the engine's among them as the engine folds it; its arrow kept.
+      expect(placed.spans).toHaveLength(2);
+      expect(placed.spans.map((span) => span.direction).sort()).toEqual(['mountain', 'valley']);
+      const kept = placed.spans.find((span) => same(span, first))!;
+      expect(kept.direction).toBe(crimp.action.direction);
+      expect(placed.pleat).toEqual(crimp.action.pleat);
+      expect(placed.pleat).toBeTruthy();
+      // The crimp folds a third crease the viewer sees: the spine between the two, turned the other way. It
+      // joins their ends along the paper's folded edge, and is the one left out.
+      const folded = stepFoldedCreases(crimp.parent, crimp.child);
+      expect(folded).toHaveLength(3);
+      const spine = folded.filter((span) => !placed.spans.some((line) => same(line, span)));
+      expect(spine).toHaveLength(1);
+      const ends = placed.spans.flatMap((line) => [line.from, line.to]);
+      for (const end of [spine[0]!.from, spine[0]!.to])
+        expect(ends.some((point) => near(point, end))).toBe(true);
+      expect(stepFoldedCreases(crimp.parent, crimp.child, 'left-out')).toEqual(placed.spans);
+      // As marks: a mountain line, a valley line and the pleat arrow, and nothing else.
+      const marks = foldStepPicture(
+        {
+          shown: crimp.parent,
+          own: { scene: crimp.child, step: crimp.summary.step, sheet: crimp.summary.sheet },
+          moment: 'before',
+          action: placed,
+        },
+        FOLD_PULL_RENDER
+      ).marks;
+      expect(marks.map((mark) => mark.kind).sort()).toEqual([
+        'mountain-line',
+        'pleat-arrow',
+        'valley-line',
+      ]);
+    }
   });
 
   it('draws a pinch as its crease and the rest of its line across the paper dotted, the two apart', async () => {
@@ -860,5 +917,92 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(
       foldStepMarkAction(null, { op: collapse.op, parent: collapse.child, child: collapse.child })
     ).toBeNull();
+  });
+
+  /** One free-line step of `state`: the paper at `moving` folded, or creased and unfolded, along `through`. */
+  function lineStep(
+    calls: Engine,
+    state: number,
+    kind: 'valley' | 'precrease',
+    through: [[number, number], [number, number]],
+    moving: [number, number]
+  ) {
+    const line = { via: 'free' as const, through };
+    const op: FoldOp =
+      kind === 'precrease'
+        ? { kind, direction: 'valley', line, moving, seed: all }
+        : { kind, line, moving, seed: all };
+    return landed(calls.step(state, op)).state;
+  }
+
+  /**
+   * The square folded in half along its diagonal, bottom left to top right, then in half again: the
+   * diagonal one valley fold, whole. A pattern's y runs down, so the sheet's is this upside down.
+   */
+  const QUARTERED = JSON.stringify({
+    vertices_coords: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [0.5, 0.5],
+    ],
+    edges_vertices: [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 0],
+      [0, 4],
+      [4, 2],
+      [1, 4],
+      [4, 3],
+    ],
+    edges_assignment: ['B', 'B', 'B', 'B', 'M', 'V', 'V', 'V'],
+  });
+
+  it('draws only what a collapse folds: not a fold the paper has already, which a precrease the collapse drops had cut', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const DIAGONAL: [[number, number], [number, number]] = [
+      [0, 0],
+      [1, 1],
+    ];
+    const half = lineStep(calls, sheet, 'valley', DIAGONAL, [0.1, 0.9]);
+    // Across both layers of the triangle's corner, so the folded diagonal is in two pieces.
+    const creased = lineStep(
+      calls,
+      half,
+      'precrease',
+      [
+        [0.5, 0],
+        [0.25, 0.25],
+      ],
+      [0.1, 0.05]
+    );
+    const collapse = collapseAfter(calls, creased, QUARTERED);
+    const folds = (scene: FoldScene) => scene.creases.filter((crease) => crease.kind === 'fold');
+    const [corner, middle, far] = [
+      { x: 0, y: 0 },
+      { x: 0.5, y: 0.5 },
+      { x: 1, y: 1 },
+    ];
+    expect(folds(collapse.parent)).toHaveLength(2);
+    expect(folds(collapse.parent).some((crease) => lies(crease, corner, middle))).toBe(false);
+    expect(folds(collapse.child).filter((crease) => lies(crease, corner, middle))).toHaveLength(1);
+    const { spans } = foldStepMarkAction(null, collapse)!;
+    // The triangle folded in half, on the layer the viewer sees, and nothing along its folded edge.
+    expect(spans).toHaveLength(1);
+    expect(lies(spans[0]!, middle, { x: 1, y: 0 })).toBe(true);
+    expect(spans.some((span) => lies(span, corner, middle) || lies(span, middle, far))).toBe(false);
+    // Its crease pattern says the same on the sheet, where the triangle's fold is one through each layer.
+    const { step, sheet: outline } = collapse.summary;
+    const dates = { step, since: step - 1 };
+    const { items } = creasePatternPaperScene(
+      { creases: collapseCreases(collapse.parent, collapse.child, dates) },
+      { display: FOLD_PANE_DISPLAY_DEFAULT, sheet: outline, ...dates }
+    );
+    const roles = items.flatMap((item) => (item.kind === 'line' ? [item.role] : []));
+    expect(roles.filter((role) => role.startsWith('diagram-'))).toHaveLength(2);
+    expect(roles.filter((role) => role === 'mountain' || role === 'valley')).toHaveLength(2);
   });
 });

@@ -136,6 +136,14 @@
 
   --shadow-overlay: rgba(0, 0, 0, 0.35);
   --shadow-context-menu: 0 4px 12px rgba(0, 0, 0, 0.35);
+  /* A card that stands for several: the edges of the cards behind it, a card's
+     ground inside each edge, offset down and right into the gap — one for two
+     cards, two for more. A merged run in the Fold pull flow
+     (DiagramReferencesCard) and the picture a drag of several steps carries
+     (StepDragPicture) are the same stack, so they read as the same thing. */
+  --card-stack-one: 4px 4px 0 -1px var(--bg-primary), 4px 4px 0 0 var(--border-strong);
+  --card-stack-two:
+    var(--card-stack-one), 8px 8px 0 -1px var(--bg-primary), 8px 8px 0 0 var(--border-default);
   --overlay-dim: rgba(0, 0, 0, 0.52);
   /* The app's stacking tiers, in order. Anything that paints over another
      surface belongs in one of them rather than at a number of its own.
@@ -522,9 +530,8 @@
 /*
  * Where a panel seats the touch layer's Settings pill: the right end of its
  * toolbar, beside its own controls (`WorkspaceViewDrawer`, `viewDrawerSlot`).
- * A button in the row, not a floating pill: no shadow, the toolbar's own
- * ground. Empty under a fine pointer (the drawer renders nothing) and gone
- * with it, so it costs the desktop layout not even the group's gap.
+ * Empty under a fine pointer (the drawer renders nothing) and gone with it, so
+ * it costs the desktop layout not even the group's gap.
  */
 .panel-toolbar__pills {
   display: flex;
@@ -535,11 +542,6 @@
 
 .panel-toolbar__pills:empty {
   display: none;
-}
-
-.panel-toolbar__pills .view-drawer__trigger {
-  border-color: var(--border-subtle);
-  box-shadow: none;
 }
 
 .panel-body {
@@ -1180,42 +1182,6 @@
   border-bottom: none;
 }
 
-.export-modal__section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.export-modal__section-toggle .export-modal__section-chevron {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-.export-modal__section-toggle:hover {
-  color: var(--text-secondary);
-}
-
-.export-modal__section-chevron {
-  transition: transform 120ms ease;
-}
-
-.export-modal__section-chevron--open {
-  transform: rotate(90deg);
-}
-
-.export-modal__section-body {
-  display: grid;
-  gap: var(--space-4);
-}
-
 .export-modal__hint {
   color: var(--text-tertiary);
   font-size: 0.68rem;
@@ -1227,27 +1193,6 @@
 
 .export-modal__hint--error {
   color: var(--status-danger);
-}
-
-.export-modal__input {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 0.78rem;
-}
-
-.export-modal__input:focus-visible {
-  border-color: var(--accent-primary);
-  outline: none;
-}
-
-.export-modal__textarea {
-  resize: vertical;
-  line-height: 1.45;
 }
 
 .export-modal__control-group {
@@ -1270,20 +1215,6 @@
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 0.78rem;
-}
-
-.export-modal__slider-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.export-modal__slider-row output {
-  min-width: 1.4ch;
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .ui-slider {
@@ -2791,21 +2722,15 @@
   outline: none;
 }
 
-.cp-panel__body--with-tools {
-  grid-template-columns: 184px minmax(0, 1fr);
-  place-items: stretch;
-}
-
 .cp-panel__viewport {
   position: relative;
   display: grid;
-  /* Fill the body's grid area rather than being sized by content. `.cp-panel__body`
-     centres its items and only stretches them under `--with-tools`, which is
-     absent whenever there is no editable document — and in that state nothing
-     here is in flow (the canvas is unmounted; the overlay, toolbar and status
-     readout are all absolutely positioned), so the track collapsed to 0x0 and
-     took the read-only "could not be opened for editing" message down with it,
-     rendering it as a 40x40 box of pure padding. */
+  /* Fill the canvas's column (`ToolRailLayout`) rather than being sized by
+     content. With no editable document nothing here is in flow (the canvas is
+     unmounted; the overlay, toolbar and status readout are all absolutely
+     positioned), so sized by content it is 0x0 and takes the read-only "could
+     not be opened for editing" message down with it, as a 40x40 box of pure
+     padding. */
   align-self: stretch;
   justify-self: stretch;
   min-width: 0;
@@ -4308,91 +4233,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   padding: var(--space-3);
 }
 
-/* A titled group of rows, optionally folded behind its title. Shared by every
-   options pane; see components/ui/CollapsibleSection.tsx. */
-.collapsible-section {
-  flex: 0 0 auto;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.collapsible-section:last-child {
-  border-bottom: 0;
-}
-
-.collapsible-section__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px var(--space-3) 4px;
-}
-
-.collapsible-section__title {
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 600;
-}
-
-.collapsible-section__toggle {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.collapsible-section__toggle:hover .collapsible-section__title {
-  color: var(--text-primary);
-}
-
-.collapsible-section__chevron {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  transition: transform 0.12s ease;
-}
-
-.collapsible-section[data-open] .collapsible-section__chevron {
-  transform: rotate(90deg);
-}
-
-/* A closed section is just its header, so the extra bottom padding that spaces a
-   header from its controls would read as a gap. */
-.collapsible-section:not([data-open]) .collapsible-section__header {
-  padding-bottom: 8px;
-}
-
-.collapsible-section__hint {
-  margin: 0;
-  padding: 0 var(--space-3) 6px;
-  color: var(--text-tertiary);
-  font-size: 0.7rem;
-  line-height: 1.35;
-}
-
-/* The header slot for a small control (a reset), shown only while open. */
-.collapsible-section__action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.collapsible-section__action:hover {
-  background: var(--surface-hover, rgb(255 255 255 / 8%));
-  color: var(--text-primary);
-}
-
 /* Simulate and References options panes, alongside the Edit workspace's view pane. */
 .simulator-view-controls-panel__body,
 .references-view-controls-panel__body {
@@ -4708,28 +4548,6 @@ button.cp-folded-figure-toolbar__notice:hover {
 @media (max-width: 720px) {
   .design-legend {
     display: none;
-  }
-}
-
-/*
- * A narrow *mouse* window. Width alone used to gate these, which made the one
- * responsive rule in the app an anti-touch rule: a phone or a split-screen iPad
- * matched it and got 32px tools. Trading target size for canvas is only the
- * right trade when the pointer is a cursor — see the coarse-pointer twin below,
- * which spends the same space on fewer, bigger columns instead.
- */
-@media (max-width: 720px) and (pointer: fine) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 156px minmax(0, 1fr);
-  }
-}
-
-/* Three 44px columns rather than four narrow ones: the rail comes out narrower
-   than the fine-pointer layout above, so the canvas is no worse off, and every
-   tool is still a full-size target. */
-@media (max-width: 720px) and (pointer: coarse) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 152px minmax(0, 1fr);
   }
 }
 
@@ -5887,7 +5705,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 
   .control-row__input,
-  .export-modal__input,
   .export-modal__select,
   .field-row input,
   .settings-shortcuts__toolbar input[type='search'],
@@ -5900,27 +5717,14 @@ button.cp-folded-figure-toolbar__notice:hover {
 }
 
 /*
- * The rail's own width, on a touch device with room for it: four columns of a
- * full-size target plus the rail's gaps and padding. Bounded above 720px because
- * the narrow-viewport pair earlier in the file spends that width differently —
- * three columns in a *narrower* rail — and this block would otherwise outrank it
- * on source order.
- */
-@media (pointer: coarse) and (min-width: 721px) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-}
-
-/*
  * ---------------------------------------------------------------------------
- * The View drawer.
+ * The canvas's pill lane.
  *
  * Under a coarse pointer the workspace's View pane is not docked (see
  * `reconcileViewPanel`): its 260px column plus the tool rail leaves an iPad in
  * portrait almost no canvas, and on a base iPad the pane's own controls ran off
  * the right edge. What replaces it is a pill floating over the top-right of the
- * canvas and a sheet that comes in from the right.
+ * canvas and a sheet that comes in from the right (`components/ui/ViewSheet`).
  *
  * Every rule below is inside the coarse query, and there is no fine-pointer
  * counterpart anywhere: the desktop stylesheet is unchanged, byte for byte.
@@ -5992,8 +5796,7 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 
   /* The pill look, shared by everything the lane holds. */
-  .canvas-pill,
-  .view-drawer__trigger {
+  .canvas-pill {
     gap: var(--space-2);
     border-color: var(--border-default);
     box-shadow: var(--shadow-context-menu);
@@ -6025,82 +5828,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   .canvas-pill-lane__row .ui-button,
   .canvas-pill-lane__row .ui-button-tooltip-trigger {
     pointer-events: auto;
-  }
-
-  /*
-   * The sheet. `position: fixed`, so unlike the trigger it is *not* inside
-   * `.app-layout` for layout purposes and does not inherit the safe-area padding
-   * that element applies once for the whole app — it has to inset itself.
-   */
-  .view-drawer {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-modal);
-    display: flex;
-    justify-content: flex-end;
-    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) 0;
-    background: var(--overlay-dim);
-    backdrop-filter: blur(4px);
-  }
-
-  .view-drawer__sheet {
-    display: flex;
-    flex-direction: column;
-    /* Wider than the 260px column it replaces: the pane's controls are what ran
-       out of room in the dock, and a sheet has the width to spare. */
-    width: min(340px, 88vw);
-    min-height: 0;
-    border-left: 1px solid var(--border-default);
-    background: var(--bg-secondary);
-    box-shadow: var(--shadow-context-menu);
-    animation: view-drawer-in 0.18s ease-out;
-  }
-
-  .view-drawer__sheet:focus {
-    outline: none;
-  }
-
-  .view-drawer__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-    border-bottom: 1px solid var(--border-default);
-    background: var(--bg-primary);
-  }
-
-  .view-drawer__title {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-primary);
-    font-size: 0.85rem;
-    font-weight: 750;
-    letter-spacing: 0;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* The pane inside is a `.panel-shell`, which is `height: 100%` — so the body
-     has to be a definite box for its `.panel-body` to scroll rather than grow. */
-  .view-drawer__body {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    /* Reaching the end of the pane must not start scrolling the app behind it. */
-    overscroll-behavior: contain;
-  }
-
-  @keyframes view-drawer-in {
-    from {
-      transform: translateX(100%);
-    }
-  }
-}
-
-@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
-  .view-drawer__sheet {
-    animation: none;
   }
 }
 
@@ -6225,18 +5952,6 @@ button.cp-folded-figure-toolbar__notice:hover {
    */
   .settings-modal__sidebar {
     padding-right: calc(var(--touch-target) + var(--space-2));
-  }
-
-  /*
-   * The tools reach the user through `CpToolsTrigger` instead — a pill beside
-   * View drawing the active tool's glyph, opening the sheet below. Hidden rather
-   * than unmounted because the rail is a stylesheet's worth of grid tracks and
-   * one `display: none` is the whole change; the Shift latch it used to carry is
-   * moved in the markup, not hidden, so there is only ever one of it.
-   */
-
-  .cp-panel__body--with-tools {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   /*

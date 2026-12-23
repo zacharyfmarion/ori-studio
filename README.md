@@ -212,23 +212,7 @@ live in the workspace alongside the TreeMaker engine.
 
 ## Getting Started
 
-Install dependencies:
-
-```sh
-npm ci
-```
-
-Run the web app:
-
-```sh
-npm run dev:web
-```
-
-Run the desktop app:
-
-```sh
-npm run dev:desktop
-```
+### Use the engines from your own code
 
 Use the Rust API:
 
@@ -248,22 +232,18 @@ Use the WebAssembly bindings:
 treemaker-wasm = "0.1"
 ```
 
+### Build from source
+
+To run the web or desktop app from a checkout, see
+[Development setup in `CONTRIBUTING.md`](CONTRIBUTING.md#development-setup). It
+covers the prerequisites, the commands that run the app, and an optional Docker
+setup for the web app.
+
 ## Development
 
-Useful local checks:
-
-```sh
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-npm run lint:web
-npm run typecheck:web
-npm run test:web
-wasm-pack build crates/treemaker-wasm --target bundler
-wasm-pack test --node crates/treemaker-wasm
-```
-
-Roadmaps live in [`WEB_ROADMAP.md`](WEB_ROADMAP.md) and
+The checks to run before a pull request, and the coding standards, are in
+[`CONTRIBUTING.md`](CONTRIBUTING.md#running-checks). Roadmaps live in
+[`WEB_ROADMAP.md`](WEB_ROADMAP.md) and
 [`PRODUCT_ROADMAP.md`](PRODUCT_ROADMAP.md). Release steps live in
 [`RELEASE.md`](RELEASE.md). Porting notes live in [`PORTING.md`](PORTING.md).
 

@@ -192,17 +192,54 @@ export interface FoldHit {
    * it as they are on its plane, which taking it puts in their place.
    */
   retaken?: readonly FoldPick[];
+  /** With Collapse in hand: what a click sets (`FoldCollapseHit`). */
+  collapse?: FoldCollapseHit;
+  /** With Collapse's Hold still pin pressed: the paper a click holds still (`FoldCollapseHoldHit`). */
+  collapseHold?: FoldCollapseHoldHit;
+}
+
+/**
+ * The paper a click holds still with Collapse's Hold still pin pressed
+ * (`implementation-plans/fold-collapse-hold-still.md`): no pick, since
+ * nothing is located, so no dot follows the pointer; the piece under it is lit.
+ */
+export interface FoldCollapseHoldHit {
+  /** The sheet point under the pointer: where it is on the crease pattern, the top face's on the folded pane. */
+  sheet: SheetPoint;
+  /** The paper moving as one it is on, by its index among the Collapse's (`FoldCollapseHeld.pieces`); null when none is known. */
+  piece: number | null;
+}
+
+/**
+ * What a click with Collapse in hand sets: the piece under the pointer, read
+ * on the paper there (`implementation-plans/fold-collapse-lines-and-letters.md`).
+ */
+export interface FoldCollapseHit {
+  /** The piece under the pointer, by its index among the step's pieces. */
+  piece: number;
+  /** The paper under the pointer shows its front, as the letter in hand reads it there. */
+  frontUp: boolean;
+  /** Where the pane draws what the click sets, in the pane's frame: the hover lights these. */
+  lit: readonly (readonly [Point, Point])[];
+  /**
+   * With Crease through all layers on: the pieces lying on it in the other
+   * layers, which the click sets too, each by its index and whether it faces
+   * the other way (`collapsePiecesLyingOn`). None when absent.
+   */
+  lying?: readonly { piece: number; flip: boolean }[];
 }
 
 /**
  * The same thing under the pointer as a frame ago: by identity, or for a free
  * pick by position. Bare paper is the same hit wherever on it the pointer is,
- * over the same interval of a woven section: nothing drawn follows it there
- * (a click reads the point afresh), so a move across it re-renders nothing, as
- * a move along one crease does not.
+ * over the same interval of a woven section — or with Collapse's Hold still
+ * pin pressed, over the same piece: nothing drawn follows it there (a click
+ * reads the point afresh), so a move across it re-renders nothing, as a move
+ * along one crease does not.
  */
 export function sameFoldHit(a: FoldHit, b: FoldHit): boolean {
   if (a.pane !== b.pane || a.repeatAxis !== b.repeatAxis) return false;
+  if (a.collapseHold?.piece !== b.collapseHold?.piece) return false;
   if (a.pick === null || b.pick === null) return a.pick === b.pick && a.interval === b.interval;
   return samePick(a.pick, b.pick);
 }

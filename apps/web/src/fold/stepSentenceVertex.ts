@@ -366,6 +366,19 @@ export function vertexRows(
             ),
       },
       swivelKindRow(t, form.inside === true),
+      // Only a valley on the layer behind is said: every swivel before it was in front.
+      ...(form.valleyBehind
+        ? [
+            {
+              label: t('panels:fold.step.swivelValley', 'Valley on'),
+              value: t('panels:fold.words.swivelValleyBehind', 'Layer behind'),
+              help: t(
+                'panels:fold.step.swivelValleyBehindHelp',
+                'The valley is the crease on the layer behind the flap, as a diagram draws it past the front layer’s edge. The crease on the layer you see follows from it and the mountain.'
+              ),
+            },
+          ]
+        : []),
     ];
   }
   const landsOn: FoldVertexRow = {

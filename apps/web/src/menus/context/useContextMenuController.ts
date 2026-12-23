@@ -12,7 +12,7 @@ import type { ContextMenuItem } from '../../components/ui/contextMenuTypes';
 import { useShortcutStore } from '../../store/shortcutStore';
 import { topmostModalDialog } from '../../keyboard/shortcutDispatcher';
 import { focusCommandDialog } from '../../store/commandDialogStore';
-import { selectWorkspaceCapabilities } from '../../store/workspaceStore/capabilities';
+import { selectMenuCapabilities } from '../../store/workspaceStore/capabilities';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { runContextMenuAction } from './contextMenuRun';
 import type { ContextMenuActionContext } from './contextMenuActions';
@@ -149,7 +149,7 @@ export function useContextMenuController(
     (): ContextMenuActionContext => ({
       // Imperative, so raising a menu does not subscribe the canvas to every
       // capability change. See `ContextMenuOpenRequest.build`.
-      capabilities: selectWorkspaceCapabilities(useWorkspaceStore.getState()),
+      capabilities: selectMenuCapabilities(useWorkspaceStore.getState()),
       shortcuts: shortcutOverrides,
       t: (key, defaultValue) => t(key, defaultValue),
       run: (id: MenuActionId) => runContextMenuAction(surface, id, () => handleMenuAction(id)),

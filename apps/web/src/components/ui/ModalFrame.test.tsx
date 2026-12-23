@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runModalHistory } from '../../keyboard/dialogShortcuts';
+import { handleDialogShortcutKeyDown, runModalHistory } from '../../keyboard/dialogShortcuts';
+import { modalShortcuts } from '../../test/modalShortcuts';
 import { byRole, queryByRole } from '../../test/roleQueries';
 import { MODAL_FULL_SCREEN_QUERY, ModalFrame, type ModalFrameProps } from './ModalFrame';
+import { useFloatingLayer } from './modalLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -49,6 +52,14 @@ describe('a modal frame', () => {
     expect(byRole(dialog(), 'button', 'Close Layer order')).toBeDefined();
   });
 
+  it('has no description unless given one, and then the element it names', () => {
+    render();
+    expect(dialog().hasAttribute('aria-describedby')).toBe(false);
+    render({ describedBy: 'what-it-asks', children: <p id="what-it-asks">Step 3 changes.</p> });
+    expect(dialog().getAttribute('aria-describedby')).toBe('what-it-asks');
+    expect(document.getElementById('what-it-asks')?.textContent).toBe('Step 3 changes.');
+  });
+
   it('takes focus as it opens, and gives it back to the opener as it closes', () => {
     const opener = document.createElement('button');
     document.body.append(opener);
@@ -56,6 +67,22 @@ describe('a modal frame', () => {
     render({ returnFocus: opener });
     expect(document.activeElement).toBe(surface());
     act(() => root.render(null));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('asks a function where focus goes once, as it closes, however often it renders', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    const asked = vi.fn(() => opener);
+    // Written inline, so every render hands over a new function.
+    render({ returnFocus: () => asked() });
+    byRole(dialog(), 'button', 'Inside').focus();
+    render({ returnFocus: () => asked() });
+    render({ returnFocus: () => asked() });
+    expect(document.activeElement).toBe(byRole(dialog(), 'button', 'Inside'));
+    expect(asked).not.toHaveBeenCalled();
+    act(() => root.render(null));
+    expect(asked).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(opener);
   });
 
@@ -95,6 +122,21 @@ describe('a modal frame', () => {
     render({ size: 'workspace', layout: 'fill' });
     expect(surface().dataset.size).toBe('workspace');
     expect(byRole(dialog(), 'button', 'Inside').parentElement?.dataset.layout).toBe('fill');
+    render({ size: 'viewport' });
+    expect(surface().dataset.size).toBe('viewport');
+  });
+
+  it('keeps a layer after its surface for what floats over it, which the page is outside one', () => {
+    function Floating() {
+      const layer = useFloatingLayer();
+      return layer && createPortal(<button type="button">Floating</button>, layer);
+    }
+    render({ children: <Floating /> });
+    const layer = surface().nextElementSibling;
+    expect(byRole(document, 'button', 'Floating').parentElement).toBe(layer);
+    expect(dialog().contains(layer)).toBe(true);
+    act(() => root.render(<Floating />));
+    expect(byRole(document, 'button', 'Floating').parentElement).toBe(document.body);
   });
 
   it('shows the detail and the tools in the bar, before the close button', () => {
@@ -153,6 +195,28 @@ describe('a modal frame', () => {
     act(() => root.render(null));
     expect(runModalHistory('undo')).toBe(false);
     expect(history.undo).toHaveBeenCalledOnce();
+  });
+
+  it('gives Edit’s keys to its shortcuts while it is open, however often it renders', () => {
+    const shortcuts = modalShortcuts({ cpAction: vi.fn(), subscribe: vi.fn(() => () => {}) });
+    const send = (target: Element, key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'target', { value: target });
+      return handleDialogShortcutKeyDown(event, { menu: vi.fn() });
+    };
+    const actions = <button type="button">Add step</button>;
+    render({ shortcuts, actions });
+    render({ shortcuts, actions });
+    expect(shortcuts.subscribe).toHaveBeenCalledOnce();
+    expect(send(byRole(dialog(), 'button', 'Inside'), ' ')).toBe(true);
+    expect(shortcuts.cpAction).toHaveBeenCalledOnce();
+    // Its bar's and its foot's own buttons keep Space.
+    expect(send(byRole(dialog(), 'button', 'Close Layer order'), ' ')).toBe(false);
+    expect(send(byRole(dialog(), 'button', 'Add step'), ' ')).toBe(false);
+    expect(shortcuts.cpAction).toHaveBeenCalledOnce();
+
+    render({ actions });
+    expect(send(byRole(dialog(), 'button', 'Inside'), ' ')).toBe(false);
   });
 
   it('is the whole screen at the width its stylesheet says', () => {

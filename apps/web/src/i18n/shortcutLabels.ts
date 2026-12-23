@@ -125,6 +125,10 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:diagram.moveStepEarlier', 'Move Step Earlier');
     case 'diagram.moveStepLater':
       return t('tools:diagram.moveStepLater', 'Move Step Later');
+    case 'diagram.extendSelectionEarlier':
+      return t('tools:diagram.extendSelectionEarlier', 'Extend Selection Earlier');
+    case 'diagram.extendSelectionLater':
+      return t('tools:diagram.extendSelectionLater', 'Extend Selection Later');
     case 'diagram.toolEditPath':
       return t('tools:diagram.toolEditPath', 'Edit Path');
     case 'diagram.toolValleyArrow':
@@ -139,6 +143,8 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:diagram.toolPushArrow', 'Push Arrow');
     case 'diagram.toolSolidArrow':
       return t('tools:diagram.toolSolidArrow', 'Solid Arrow');
+    case 'diagram.toolRepeatArrow':
+      return t('tools:diagram.toolRepeatArrow', 'Repeat Arrow');
     case 'diagram.toolWhiteArrow':
       return t('tools:diagram.toolWhiteArrow', 'White Arrow');
     case 'diagram.toolValleyLine':
@@ -161,6 +167,8 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:diagram.toolOval', 'Oval');
     case 'diagram.toolRectangle':
       return t('tools:diagram.toolRectangle', 'Rectangle');
+    case 'diagram.toolShade':
+      return t('tools:diagram.toolShade', 'Shade');
     case 'diagram.toolRightAngle':
       return t('tools:diagram.toolRightAngle', 'Right Angle');
     case 'diagram.toolCallout':
@@ -274,6 +282,16 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:fold.key.nextRoot', 'Next root');
     case 'fold.commit':
       return t('tools:fold.key.commit', 'Commit fold');
+    // The folded pane's 3D views.
+    case 'fold.topView':
+      return t('tools:fold.keys.topView', 'Top View');
+    case 'fold.resetView':
+      return t('tools:fold.keys.resetView', 'Reset 3D View');
+    case 'fold.facePaper':
+      return t('tools:fold.keys.facePaper', 'Face This Paper');
+    // The 3D Rotate window's button, in Edit's words.
+    case 'fold.setUpright':
+      return t('panels:simulator.setUpright', 'Set upright');
     // The Pages view's placement keys.
     case 'diagram.nudgePlacementLeft':
       return t('tools:diagram.nudgePlacementLeft', 'Nudge Placement Left');

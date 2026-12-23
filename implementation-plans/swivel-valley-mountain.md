@@ -20,7 +20,10 @@ way when that one lands.
 - **Engine** (`compound::swivel_valley_mountain`): the two model lines and the
   kind, no direction. They meet at V on the folded edge the viewer sees; the
   pair is on that edge's face in front (no layer guess), the crease behind on
-  the other. The kind says which named line is the front layer's hinge (open:
+  the other. (Since 2026-12-07 the valley may instead be the crease behind,
+  as a diagram draws it past the front layer's edge:
+  `swivel-valley-behind.md`.) The kind says which named line is the front
+  layer's hinge (open:
   the valley; inside: the mountain); the other is `c`, the half of the folded
   edge that opens is the one `c` lies nearer, and the crease behind is
   `s = b − c` (material continuity, `R_s R_h R_c = R_b`). The shared

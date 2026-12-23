@@ -1,7 +1,11 @@
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DiagramTurnModelInput } from '../../analytics';
 import type { DiagramPoseSpatialView } from '../../diagram/capture/poseController';
+import { poseTurnOrient } from '../../diagram/capture/poseTurn';
+import { TURN_NONE, type Turn3d } from '../../paper3d/turn/turnGimbal';
+import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
 import {
   createDiagram,
   DEFAULT_DIAGRAM_STYLE,
@@ -65,8 +69,20 @@ vi.mock('./DiagramPose3dView', () => ({
     spread,
     onCamera,
     onOrbitGesture,
+    registerLiveView,
+    rest,
+    turnModel,
   }: Record<string, unknown>) => {
-    live.props = { view, camera, spread, onCamera, onOrbitGesture };
+    live.props = {
+      view,
+      camera,
+      spread,
+      onCamera,
+      onOrbitGesture,
+      registerLiveView,
+      rest,
+      turnModel,
+    };
     return <div data-pose-3d="" />;
   },
 }));
@@ -315,6 +331,113 @@ describe('DiagramStepDetail, Pose of a Fold step’s 3D state', () => {
     );
     expect(button('Spread Layers')).not.toBeNull();
     expect(fold.read).not.toHaveBeenCalled();
+  });
+
+  describe('Turn Model (`implementation-plans/pose-floor-rotation.md`, section 6)', () => {
+    type OnCamera = (camera: FoldedFigureCamera, turned?: DiagramTurnModelInput) => void;
+    /** The camera a turn of the model shows from the state's home view: the view's `usePoseTurn`. */
+    const turnedTo = (turn: Turn3d): FoldedFigureCamera => {
+      const orient = poseTurnOrient(turn, HOME.orient);
+      return { yaw: HOME.yaw, pitch: HOME.pitch, zoom: HOME.zoom, ...(orient ? { orient } : {}) };
+    };
+    const rest = () => new Promise((resolve) => setTimeout(resolve, 600));
+
+    it('hands the view the state’s home orient to turn the model from, and Turn Model while it is on', async () => {
+      await show(standingStep(HOME));
+      expect(live.props!.rest).toBe(HOME.orient);
+      expect(live.props!.turnModel).toBe(false);
+      // Held while no live view shows: there is no model to turn.
+      expect(button('Turn Model')?.getAttribute('aria-disabled')).toBe('true');
+      act(() => button('Turn Model')!.click());
+      expect(useWorkspaceStore.getState().diagramPoseTurnModel).toBe(false);
+      // Its live view up, as the view registers it.
+      const register = live.props!.registerLiveView as (view: SimulatorViewHandle) => () => void;
+      act(() => {
+        register({ setUpright: vi.fn() } as unknown as SimulatorViewHandle);
+      });
+      expect(button('Turn Model')?.getAttribute('aria-pressed')).toBe('false');
+      act(() => button('Turn Model')!.click());
+      expect(useWorkspaceStore.getState().diagramPoseTurnModel).toBe(true);
+      expect(live.props!.turnModel).toBe(true);
+      expect(button('Turn Model')?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('captures one ring drag as one capture, counted as the rings’, and a drag dropped with Escape as none', async () => {
+      const step = standingStep(HOME);
+      await show(step);
+      const onCamera = live.props!.onCamera as OnCamera;
+      const onOrbitGesture = live.props!.onOrbitGesture as (active: boolean) => void;
+      const last = turnedTo({ frontBack: 0, leftRight: 0, spin: 55 });
+      await act(async () => {
+        onOrbitGesture(true);
+        for (const spin of [10, 25, 40])
+          onCamera(turnedTo({ frontBack: 0, leftRight: 0, spin }), 'rings');
+        await rest();
+        onCamera(last, 'rings');
+      });
+      expect(captures.orbit).not.toHaveBeenCalled();
+      await act(async () => {
+        onOrbitGesture(false);
+        await rest();
+      });
+      expect(captures.orbit).toHaveBeenCalledOnce();
+      expect(captures.orbit.mock.calls[0]).toEqual([
+        step.id,
+        last,
+        expect.any(Function),
+        expect.any(AbortSignal),
+        'rings',
+      ]);
+      // Escape mid-drag: the camera the ring was taken at, nothing said to have turned it; then the pointer lets go.
+      await act(async () => {
+        onOrbitGesture(true);
+        onCamera(turnedTo({ frontBack: 0, leftRight: 30, spin: 0 }), 'rings');
+        onCamera(HOME);
+        onOrbitGesture(false);
+        await rest();
+      });
+      expect(captures.orbit).toHaveBeenCalledOnce();
+    });
+
+    it('captures field edits within the view’s rest of each other as one capture, counted as the fields’', async () => {
+      const step = standingStep(HOME);
+      await show(step);
+      const onCamera = live.props!.onCamera as OnCamera;
+      const last = turnedTo({ frontBack: 10, leftRight: 0, spin: 30 });
+      await act(async () => {
+        onCamera(turnedTo({ frontBack: 0, leftRight: 0, spin: 15 }), 'fields');
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        onCamera(turnedTo({ frontBack: 0, leftRight: 0, spin: 30 }), 'fields');
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        onCamera(last, 'fields');
+        await rest();
+      });
+      expect(captures.orbit).toHaveBeenCalledOnce();
+      expect(captures.orbit.mock.calls[0]).toEqual([
+        step.id,
+        last,
+        expect.any(Function),
+        expect.any(AbortSignal),
+        'fields',
+      ]);
+    });
+
+    it('holds Reset Pose again once a turn is back at 0: the home orient’s own numbers', async () => {
+      await show(standingStep(turnedTo({ frontBack: 20, leftRight: 0, spin: 0 })));
+      expect(button('Reset Pose')?.getAttribute('aria-disabled')).toBeNull();
+      act(() => root?.unmount());
+      root = null;
+      const back = turnedTo(TURN_NONE);
+      expect(back.orient).toBe(HOME.orient);
+      await show(standingStep(back));
+      expect(button('Reset Pose')?.getAttribute('aria-disabled')).toBe('true');
+      // A view back at the stored camera, from a turn, is nothing to capture.
+      await act(async () => {
+        (live.props!.onCamera as OnCamera)(back);
+        await rest();
+      });
+      expect(captures.orbit).not.toHaveBeenCalled();
+    });
   });
 });
 

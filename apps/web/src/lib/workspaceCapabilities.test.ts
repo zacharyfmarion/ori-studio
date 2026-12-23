@@ -36,10 +36,12 @@ function capabilities({
   diagramStepCount = 0,
   hasDeletableDiagramSelection = false,
   diagramDeleteTarget = 'step',
+  canSelectAllDiagramSteps,
   canCopyDiagramAnnotation = false,
   canPasteDiagramAnnotations = false,
   historyPastCount = 0,
   historyFutureCount = 0,
+  toolHistory,
   clipboard = null,
   selection = treeSelection,
   cpDetectAvailable,
@@ -70,10 +72,12 @@ function capabilities({
   diagramStepCount?: number;
   hasDeletableDiagramSelection?: boolean;
   diagramDeleteTarget?: 'step' | 'annotation' | 'node';
+  canSelectAllDiagramSteps?: boolean;
   canCopyDiagramAnnotation?: boolean;
   canPasteDiagramAnnotations?: boolean;
   historyPastCount?: number;
   historyFutureCount?: number;
+  toolHistory?: WorkspaceCapabilityInput['toolHistory'];
   clipboard?: unknown | null;
   selection?: Selection;
   cpDetectAvailable?: boolean;
@@ -105,10 +109,12 @@ function capabilities({
     diagramStepCount,
     hasDeletableDiagramSelection,
     diagramDeleteTarget,
+    canSelectAllDiagramSteps,
     canCopyDiagramAnnotation,
     canPasteDiagramAnnotations,
     historyPastCount,
     historyFutureCount,
+    toolHistory,
     clipboard,
     selection,
     cpDetectAvailable,
@@ -259,13 +265,35 @@ describe('workspace capabilities', () => {
       reason: 'Delete the selected step',
     });
     for (const id of [
-      'edit.selectAll',
+      'edit.deselectAll',
+      'edit.selectByIndex',
       'insert.image',
       'cp.checkCamv',
       'optimize.scale',
     ] as const) {
       expect(live[id].visible, id).toBe(false);
     }
+    // Select All selects the Steps view's steps and turns, and says why not
+    // where there are none to select there.
+    expect(
+      capabilities({
+        activeEditingContext: 'diagram',
+        diagramStepCount: 3,
+        canSelectAllDiagramSteps: true,
+      })['edit.selectAll']
+    ).toMatchObject({ visible: true, enabled: true, reason: 'Select every step and turn' });
+    expect(
+      capabilities({ activeEditingContext: 'diagram', diagramStepCount: 3 })['edit.selectAll']
+    ).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Select All works in the Steps view',
+    });
+    expect(idle['edit.selectAll']).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Add a step to the diagram first',
+    });
     expect(live['view.diagram']).toMatchObject({ visible: true, enabled: true });
 
     // In Annotate, Delete removes the selected annotation, and says so.
@@ -407,6 +435,57 @@ describe('workspace capabilities', () => {
     expect(live['view.fold']).toMatchObject({ visible: true, enabled: true, label: 'Fold' });
     expect(live['view.edit'].visible).toBe(true);
     expect(live['file.open'].visible).toBe(true);
+  });
+
+  it('offers Undo and Redo as the tool in hand answers them, ahead of the fold sequence', () => {
+    // Collapse with a crease set and nothing to redo: its Undo, though the sequence has no step to undo.
+    const holding = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 0,
+      historyFutureCount: 3,
+      toolHistory: { undo: 'run', redo: 'hold' },
+    });
+    expect(holding['edit.undo']).toMatchObject({
+      enabled: true,
+      reason: 'Undo the last change made with the tool in hand',
+    });
+    // Held: the sequence's Redo would drop the creases set, so none is offered, and the hint says what frees it.
+    expect(holding['edit.redo']).toMatchObject({
+      enabled: false,
+      reason: 'Finish or cancel the tool in hand first',
+    });
+    const heldUndo = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 2,
+      historyFutureCount: 0,
+      toolHistory: { undo: 'hold', redo: 'run' },
+    });
+    expect(heldUndo['edit.undo']).toMatchObject({
+      enabled: false,
+      reason: 'Finish or cancel the tool in hand first',
+    });
+    expect(heldUndo['edit.redo']).toMatchObject({
+      enabled: true,
+      reason: 'Redo the next change made with the tool in hand',
+    });
+    // Holding nothing: the sequence's own, as without a tool.
+    const passing = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 1,
+      historyFutureCount: 0,
+      toolHistory: { undo: 'pass', redo: 'pass' },
+    });
+    expect(passing['edit.undo']).toMatchObject({
+      enabled: true,
+      reason: 'Undo the last change to the fold sequence',
+    });
+    expect(passing['edit.redo']).toMatchObject({
+      enabled: false,
+      reason: 'Redo the next change to the fold sequence',
+    });
   });
 
   it('offers the Fold sequence’s verbs only while folding, on a sequence this build may change', () => {

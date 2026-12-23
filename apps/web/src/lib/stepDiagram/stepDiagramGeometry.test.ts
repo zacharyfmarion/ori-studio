@@ -10,6 +10,8 @@ import {
   DIAGRAM_RIGHT_ANGLE_INK,
   DIAGRAM_STAR_INK,
   DIAGRAM_EYE_INK,
+  DIAGRAM_FISHTAIL_PUSH_INK,
+  DIAGRAM_REPEAT_INK,
   REFERENCES_VIEW_MARKS,
 } from './diagramInk';
 import {
@@ -40,6 +42,10 @@ import {
   auxMarkPen,
   createDiagramProjector,
   createOverlayProjector,
+  fishtailPushOutline,
+  fishtailPushSize,
+  pushArrowDrawn,
+  pushArrowShape,
   dashRulerAlong,
   dashZeroOf,
   divisionsDrawn,
@@ -55,16 +61,22 @@ import {
   arcSamplePoints,
   arcThroughPoints,
   foldArrowArc,
+  foldArrowDrawn,
   foldArrowLanding,
   foldArrowTrim,
   foldReturnOffset,
   halfArrowheadPath,
   oneWayArrow,
+  oneWayArrowDrawn,
   pleatArrowDrawn,
   pleatArrowShape,
   pleatBolt,
   polylineMitres,
   polylinePieces,
+  repeatArrowDrawn,
+  repeatArrowPathData,
+  repeatArrowShape,
+  repeatArrowSize,
   reversedStretches,
   ringPieces,
   strokePieces,
@@ -87,7 +99,9 @@ import {
   paperSpan,
   sheetCorners,
   withPens,
+  type Arrowhead,
   type DiagramArc,
+  type DiagramRing,
   type SvgPoint,
 } from './stepDiagramGeometry';
 import { markRingWidth } from './labelLayout';
@@ -458,6 +472,135 @@ describe('foldReturnOffset', () => {
   });
 });
 
+// `constantHead`: every arrow the Diagram draws from now on. Unsaid — an arrow
+// saved before the choice, and References' — the caps above still hold.
+describe('an arrow whose head keeps its size however short it is', () => {
+  const FULL = 8.5 * CARD.ink;
+  /** A head's length, tip to the middle of its barbs. */
+  const lengthOf = (head: Arrowhead) =>
+    Math.hypot(
+      head.tip.x - (head.barbs[0].x + head.barbs[1].x) / 2,
+      head.tip.y - (head.barbs[0].y + head.barbs[1].y) / 2
+    );
+  function short(): DiagramArc {
+    const arc = foldArrowArc([0.35, 0.5], [0.65, 0.5], CENTRE);
+    if (!arc) throw new Error('no arc');
+    return arc;
+  }
+
+  it('has the pen’s whole head where a short arrow’s is otherwise a share of its chord', () => {
+    expect(arrowheadSize(short(), CARD)).toBeLessThan(FULL);
+    expect(arrowheadSize(short(), CARD, true)).toBeCloseTo(FULL, 9);
+    expect(lengthOf(oneWayArrowDrawn(short(), CARD, [], true).head)).toBeCloseTo(FULL, 9);
+    // A long arrow's head is the same either way.
+    const long = foldArrowArc([0, 0], [1, 1], CENTRE);
+    if (!long) throw new Error('no arc');
+    expect(arrowheadSize(long, CARD, true)).toBe(arrowheadSize(long, CARD));
+  });
+
+  it('is still never shorter than four of the arrow’s own strokes', () => {
+    const heavy = withPens(CARD, {
+      ...DIAGRAM_LINE_INK,
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 4 },
+    });
+    expect(arrowheadSize(short(), heavy, true)).toBeCloseTo(
+      ARROWHEAD_MIN_STROKES * 4 * CARD.ink,
+      9
+    );
+  });
+
+  // A whole head beside the mark needs a long arrow's room there, or its barb
+  // runs over the stroke leaving the mark.
+  it('opens a fold-and-unfold arrow’s return as wide as a long arrow’s', () => {
+    expect(foldReturnOffset(short(), CARD)).toBeLessThan(10.56 * CARD.ink);
+    expect(foldReturnOffset(short(), CARD, true)).toBeCloseTo(10.56 * CARD.ink, 9);
+    const drawn = foldArrowDrawn(short(), CARD, [], true);
+    expect(drawn?.back).not.toBeNull();
+    expect(lengthOf(drawn!.head)).toBeCloseTo(FULL, 9);
+  });
+
+  // Its return is never shorter than its opening, so only a head longer than
+  // that — a heavy pen's — leaves it no room.
+  it('draws a fold-and-unfold arrow whose return has no room for its head as the head alone, never a return turned inside out', () => {
+    const tiny = foldArrowArc([0.5, 0.5], [0.51, 0.5], CENTRE);
+    if (!tiny) throw new Error('no arc');
+    expect(foldArrowDrawn(tiny, CARD, [], true)?.back).not.toBeNull();
+    const heavy = withPens(CARD, {
+      ...DIAGRAM_LINE_INK,
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 6 },
+    });
+    const drawn = foldArrowDrawn(tiny, heavy, [], true);
+    expect(drawn).not.toBeNull();
+    expect(drawn!.back).toBeNull();
+    expect(lengthOf(drawn!.head)).toBeCloseTo(ARROWHEAD_MIN_STROKES * 6 * CARD.ink, 9);
+    // Its stroke still runs from the mark to the fold's far end.
+    expect(arcExtent(drawn!.out)).toBeGreaterThan(0);
+    // Unsaid, the same arrow draws as it always has: with its return.
+    expect(foldArrowDrawn(tiny, heavy, [])?.back).not.toBeNull();
+  });
+
+  it('draws a pleat arrow’s head whole however short its chord', () => {
+    const unsaid = pleatArrowDrawn([0.45, 0.5], [0.55, 0.5], 1, false, CARD)!;
+    const kept = pleatArrowDrawn([0.45, 0.5], [0.55, 0.5], 1, false, CARD, true)!;
+    expect(lengthOf(unsaid.head)).toBeLessThan(FULL);
+    expect(lengthOf(kept.head)).toBeCloseTo(FULL, 9);
+  });
+
+  /** The way from one point to another, as a unit vector. */
+  const way = (from: SvgPoint, to: SvgPoint) => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    return { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  };
+
+  // Laid on the tangent where a sliver of shaft stops, a whole head on a
+  // short bent arrow points off it by the bend.
+  it('draws a one-way arrow no longer than its head as that head alone, along it, its tip on its end', () => {
+    const tiny = foldArrowArc([0.4, 0.4], [0.46, 0.4], CENTRE);
+    if (!tiny) throw new Error('no arc');
+    expect(tiny.radius * CARD.scale * arcExtent(tiny)).toBeLessThan(FULL);
+    const { shaft, head } = oneWayArrowDrawn(tiny, CARD, [], true);
+    expect(shaft).toBeNull();
+    expect(lengthOf(head)).toBeCloseTo(FULL, 9);
+    const end = CARD(arcEndPoint(tiny));
+    expect(head.tip.x).toBeCloseTo(end.x, 9);
+    expect(head.tip.y).toBeCloseTo(end.y, 9);
+    const along = way(CARD([0.4, 0.4]), end);
+    const axis = way(head.notch, head.tip);
+    expect(axis.x).toBeCloseTo(along.x, 9);
+    expect(axis.y).toBeCloseTo(along.y, 9);
+    // Unsaid, its head is short enough for a shaft.
+    expect(oneWayArrowDrawn(tiny, CARD, []).shaft).not.toBeNull();
+  });
+
+  it('keeps a pleat arrow’s whole head on its last run, the Zs moving back to make the room', () => {
+    for (const length of [0.08, 0.1, 0.15]) {
+      const drawn = pleatArrowDrawn([0.3, 0.5], [0.3 + length, 0.5], 1, false, CARD, true)!;
+      const run = way(drawn.bolt.at(-2)!, drawn.bolt.at(-1)!);
+      const axis = way(drawn.head.notch, drawn.head.tip);
+      expect(axis.x, `${length}`).toBeCloseTo(run.x, 9);
+      expect(axis.y, `${length}`).toBeCloseTo(run.y, 9);
+      expect(lengthOf(drawn.head)).toBeCloseTo(FULL, 9);
+      // The shaft stops at its notch, on that run.
+      expect(drawn.shaft!.at(-1)!.x).toBeCloseTo(drawn.head.notch.x, 9);
+      expect(drawn.shaft!.at(-1)!.y).toBeCloseTo(drawn.head.notch.y, 9);
+    }
+    // A long one's Zs sit where they always have, the runs alike.
+    const long = pleatArrowDrawn([0.1, 0.5], [0.9, 0.5], 1, false, CARD, true)!;
+    expect(long.bolt).toEqual(pleatArrowDrawn([0.1, 0.5], [0.9, 0.5], 1, false, CARD)!.bolt);
+  });
+
+  it('draws a pleat arrow shorter than its head’s reach as that head alone, along it, its tip on its tip', () => {
+    const drawn = pleatArrowDrawn([0.3, 0.5], [0.35, 0.5], 1, false, CARD, true)!;
+    expect(drawn.shaft).toBeNull();
+    const tip = CARD([0.35, 0.5]);
+    expect(drawn.head.tip.x).toBeCloseTo(tip.x, 9);
+    expect(drawn.head.tip.y).toBeCloseTo(tip.y, 9);
+    const axis = way(drawn.head.notch, drawn.head.tip);
+    expect(axis.x).toBeCloseTo(1, 9);
+    expect(lengthOf(drawn.head)).toBeCloseTo(FULL, 9);
+  });
+});
+
 describe('a mirrored projector', () => {
   const sheet = { width: 1, height: 1 };
 
@@ -586,6 +729,70 @@ describe('foldArrowTrim', () => {
       const ratio = length(arrow.back) / length(arrow.out);
       expect(ratio).toBeGreaterThan(0.85);
       expect(ratio).toBeLessThan(1.2);
+    }
+  });
+});
+
+// Drawn from its tail, as every one laid now is, the landing's rule at the
+// other end: a References mark is circled, and a shaft from its middle would
+// run over it; an arrow put down anywhere else starts where it was put, not a
+// rim further on. An arrow saved before keeps the rim, as References' do.
+describe('where a fold-and-unfold arrow’s shaft starts', () => {
+  const rim = DIAGRAM_MARK_INK.radius * CARD.ink;
+  const p: [number, number] = [0.2, 0.2];
+  const q: [number, number] = [0.8, 0.6];
+  const out = foldArrowArc(p, q, CENTRE)!;
+  const tail = CARD(p);
+  const drawnWith = (marks: readonly DiagramRing[], fromTail = true) =>
+    foldArrowDrawn(out, CARD, marks, false, fromTail)!;
+  /** Where the drawn shaft starts, on the card. */
+  const startWith = (marks: readonly DiagramRing[]) => {
+    const drawn = drawnWith(marks).out;
+    return CARD(arcEndPoint({ ...drawn, to: drawn.from }));
+  };
+  const away = (point: SvgPoint, from: SvgPoint) => Math.hypot(point.x - from.x, point.y - from.y);
+
+  it('starts a rim along from its tail, ring or no ring, on an arrow saved before, as References’ arrows always have', () => {
+    for (const marks of [[], [CARD(q)], [tail], [{ x: tail.x + rim * 1.1, y: tail.y }]]) {
+      const drawn = drawnWith(marks, false).out;
+      expect(Math.abs(drawn.from - out.from) * out.radius).toBeCloseTo(rim / CARD.scale, 12);
+    }
+  });
+
+  it('starts at its tail where no ring is: none, one only at the far end, or one beyond the rim', () => {
+    for (const marks of [[], [CARD(q)], [{ x: tail.x + rim * 1.1, y: tail.y }]]) {
+      expect(drawnWith(marks).out.from).toBeCloseTo(out.from, 12);
+      expect(away(startWith(marks), tail)).toBeLessThan(1e-9);
+    }
+  });
+
+  it('starts a rim along from a ring at its tail, as a References mark’s arrow always has', () => {
+    const drawn = drawnWith([tail]).out;
+    expect(Math.abs(drawn.from - out.from) * out.radius).toBeCloseTo(rim / CARD.scale, 12);
+    expect(away(startWith([tail]), tail)).toBeCloseTo(rim, 2);
+  });
+
+  it('starts on the rim of a larger circle round its tail, or of a ring it is in off the middle', () => {
+    const radius = 0.12 * CARD.scale;
+    expect(away(startWith([{ ...tail, radius }]), tail)).toBeCloseTo(radius, 1);
+    const along = frame(tail, { x: CARD(q).x - tail.x, y: CARD(q).y - tail.y });
+    for (const mark of [
+      { x: tail.x + 0.5 * rim, y: tail.y },
+      { x: tail.x - 0.4 * rim, y: tail.y + 0.3 * rim },
+    ]) {
+      const start = startWith([mark]);
+      expect(away(start, mark)).toBeCloseTo(rim, 4);
+      // Out of the ring the way the arrow goes.
+      expect(along(start).along).toBeGreaterThan(0);
+    }
+  });
+
+  it('moves nothing else: the far end, the return and the head are where an arrow saved before has them', () => {
+    const saved = drawnWith([], false);
+    for (const drawn of [drawnWith([]), drawnWith([tail])]) {
+      expect(drawn.out.to).toBe(saved.out.to);
+      expect(drawn.back).toEqual(saved.back);
+      expect(drawn.head).toEqual(saved.head);
     }
   });
 });
@@ -1203,6 +1410,70 @@ describe('the Diagram’s glyphs', () => {
     const short = pushArrowOutline({ x: 0, y: 0 }, { x: 10.5, y: 0 }, size)!;
     expect(Math.max(...short.map((p) => p.y))).toBeCloseTo(7.5 / 2, 6);
     expect(pushArrowOutline({ x: 1, y: 1 }, { x: 1, y: 1 }, size)).toBeNull();
+  });
+
+  /** The page's own frame: a point where it is. */
+  const IDENTITY_VIEW = { origin: [0, 0], ex: [1, 0], ey: [0, 1] } as const;
+
+  it('outlines Lang’s fishtail at its own length, its tip at the arrow’s, pointing the way it runs', () => {
+    const size = fishtailPushSize(1);
+    const outline = fishtailPushOutline({ x: -500, y: 0 }, { x: 100, y: 0 }, size)!;
+    close(outline[0]!, { x: 100, y: 0 });
+    // Its own length, however far the tail end was given.
+    expect(Math.min(...outline.map((p) => p.x))).toBeCloseTo(
+      100 - DIAGRAM_FISHTAIL_PUSH_INK.length,
+      9
+    );
+    // The head and the tail points as wide as each other; the notch's apex on the spine.
+    expect(Math.max(...outline.map((p) => p.y))).toBeCloseTo(DIAGRAM_FISHTAIL_PUSH_INK.headHalf, 9);
+    const notch = outline.find((p) => Math.abs(p.y) < 1e-9 && p.x < 100)!;
+    expect(notch.x).toBeCloseTo(
+      100 - DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.notch,
+      9
+    );
+    // Mirror-symmetric about its spine.
+    const ys = outline.map((p) => p.y);
+    expect(ys.slice(1).map((y, k) => y + ys[ys.length - 1 - k]!)).toEqual(ys.slice(1).map(() => 0));
+    // The shaft narrows to its waist before it flares to the tail.
+    const shaft = outline.filter((p) => p.y > 0 && p.x < 100 - DIAGRAM_FISHTAIL_PUSH_INK.head);
+    expect(Math.min(...shaft.map((p) => p.y))).toBeLessThan(DIAGRAM_FISHTAIL_PUSH_INK.neckHalf);
+    // Turned with its direction.
+    const down = fishtailPushOutline({ x: 0, y: 0 }, { x: 0, y: 50 }, size)!;
+    close(down[0]!, { x: 0, y: 50 });
+    expect(Math.min(...down.map((p) => p.y))).toBeCloseTo(50 - DIAGRAM_FISHTAIL_PUSH_INK.length, 9);
+    expect(fishtailPushOutline({ x: 1, y: 1 }, { x: 1, y: 1 }, size)).toBeNull();
+  });
+
+  it('draws a straight push as it always was and a fishtail at its own size, beside an arrowhead the view enlarges', () => {
+    const { length, standoff } = DIAGRAM_FISHTAIL_PUSH_INK;
+    const print = createOverlayProjector(IDENTITY_VIEW, 2);
+    const straight = pushArrowDrawn([0, 0], [300, 0], print)!;
+    expect(straight).toEqual(pushArrowShape({ x: 0, y: 0 }, { x: 300, y: 0 }, 2, undefined));
+    expect(Math.min(...straight.map((p) => p.x))).toBeCloseTo(0, 9);
+    close(straight[0]!, { x: 300, y: 0 });
+    const fishtail = pushArrowDrawn([0, 0], [300, 0], print, 'fishtail')!;
+    close(fishtail[0]!, { x: 300 - 2 * standoff, y: 0 });
+    expect(Math.min(...fishtail.map((p) => p.x))).toBeCloseTo(300 - 2 * (length + standoff), 9);
+    // A view whose arrowheads are half as large again draws its fishtail so too, and its gap.
+    const larger = createOverlayProjector(IDENTITY_VIEW, 2, DIAGRAM_LINE_INK, {
+      ...DIAGRAM_MARKS,
+      arrowheadLength: DIAGRAM_MARKS.arrowheadLength * 1.5,
+    });
+    const enlarged = pushArrowDrawn([0, 0], [300, 0], larger, 'fishtail')!;
+    close(enlarged[0]!, { x: 300 - 3 * standoff, y: 0 });
+    expect(Math.min(...enlarged.map((p) => p.x))).toBeCloseTo(300 - 3 * (length + standoff), 9);
+    expect(pushArrowDrawn([0, 0], [300, 0], larger)).toEqual(straight);
+  });
+
+  it('stops a fishtail’s tip short of the point it pushes, pointing the way its ends run however near its tail is', () => {
+    const { standoff } = DIAGRAM_FISHTAIL_PUSH_INK;
+    const tip = (from: SvgPoint, to: SvgPoint) => pushArrowShape(from, to, 1, 'fishtail')![0]!;
+    close(tip({ x: 0, y: 0 }, { x: 0, y: 50 }), { x: 0, y: 50 - standoff });
+    // A tail nearer the point than the gap still points it the same way, not back at itself.
+    close(tip({ x: 0, y: 50 - standoff / 2 }, { x: 0, y: 50 }), { x: 0, y: 50 - standoff });
+    const outline = pushArrowShape({ x: 0, y: 49 }, { x: 0, y: 50 }, 1, 'fishtail')!;
+    expect(Math.max(...outline.map((p) => p.y))).toBeCloseTo(50 - standoff, 9);
+    expect(pushArrowShape({ x: 3, y: 3 }, { x: 3, y: 3 }, 1, 'fishtail')).toBeNull();
   });
 
   it('draws the rotate glyph as two arrows going the way the model turns', () => {
@@ -1848,6 +2119,102 @@ describe('a pleat arrow (15c)', () => {
     ];
     expect(polylineMitres(spike, 2)).toEqual([]);
     expect(polylineMitres(spike, 2, 40)).toHaveLength(1);
+  });
+});
+
+describe('a repeat arrow', () => {
+  const size = repeatArrowSize(1);
+  const tail = { x: 0, y: 0 };
+  const tip = { x: 100, y: 0 };
+
+  it('runs its stem from tail to tip, its open head’s sides 45° off it, and a stroke square across it near the tail for each repeat', () => {
+    for (const repeats of [1, 2, 3, 10]) {
+      const shape = repeatArrowShape(tail, tip, repeats, size)!;
+      expect(shape.stem).toEqual([tail, tip]);
+      // The head: a side's end, the tip, the other side's end — as deep as it is half wide.
+      const [sideA, point, sideB] = shape.head;
+      expect(point).toEqual(tip);
+      expect(sideA.x).toBeCloseTo(100 - DIAGRAM_REPEAT_INK.head, 12);
+      expect(sideA.y).toBeCloseTo(DIAGRAM_REPEAT_INK.head, 12);
+      expect(sideB.x).toBeCloseTo(100 - DIAGRAM_REPEAT_INK.head, 12);
+      expect(sideB.y).toBeCloseTo(-DIAGRAM_REPEAT_INK.head, 12);
+      // A stroke for each repeat, the first near the tail, the rest a gap apart, each as wide as the head.
+      expect(shape.strokes).toHaveLength(repeats);
+      shape.strokes.forEach(([a, b], index) => {
+        const along = DIAGRAM_REPEAT_INK.first + index * DIAGRAM_REPEAT_INK.gap;
+        expect(a.x).toBeCloseTo(along, 12);
+        expect(b.x).toBeCloseTo(along, 12);
+        expect(a.y).toBeCloseTo(DIAGRAM_REPEAT_INK.tick, 12);
+        expect(b.y).toBeCloseTo(-DIAGRAM_REPEAT_INK.tick, 12);
+      });
+    }
+  });
+
+  it('turns with the way it points: its strokes stay square across its stem', () => {
+    const shape = repeatArrowShape(tail, { x: 30, y: 40 }, 2, size)!;
+    const way = { x: 30 / 50, y: 40 / 50 };
+    for (const [a, b] of shape.strokes) {
+      expect((b.x - a.x) * way.x + (b.y - a.y) * way.y).toBeCloseTo(0, 12);
+      // Centred on the stem.
+      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      expect(middle.x * way.y - middle.y * way.x).toBeCloseTo(0, 12);
+    }
+  });
+
+  it('draws the whole glyph smaller on an arrow too short for it, as a short push arrow is, and nothing for one of no length', () => {
+    // At its full size: the strokes, the room after them, and the head.
+    const full =
+      DIAGRAM_REPEAT_INK.first +
+      2 * DIAGRAM_REPEAT_INK.gap +
+      DIAGRAM_REPEAT_INK.clear +
+      DIAGRAM_REPEAT_INK.head;
+    const fits = repeatArrowShape(tail, { x: full, y: 0 }, 3, size)!;
+    const short = repeatArrowShape(tail, { x: full / 2, y: 0 }, 3, size)!;
+    expect(fits.strokes[0]![0].y).toBeCloseTo(DIAGRAM_REPEAT_INK.tick, 12);
+    expect(short.strokes[0]![0].y).toBeCloseTo(DIAGRAM_REPEAT_INK.tick / 2, 12);
+    expect(short.strokes[2]![0].x).toBeCloseTo(
+      (DIAGRAM_REPEAT_INK.first + 2 * DIAGRAM_REPEAT_INK.gap) / 2,
+      12
+    );
+    expect(short.head[0].x).toBeCloseTo(full / 2 - DIAGRAM_REPEAT_INK.head / 2, 12);
+    // A longer arrow keeps the full glyph, its strokes where they were from the tail.
+    expect(repeatArrowShape(tail, tip, 3, size)!.strokes).toEqual(fits.strokes);
+    expect(repeatArrowShape(tail, tail, 1, size)).toBeNull();
+  });
+
+  it('draws a whole number of strokes, one at least', () => {
+    expect(repeatArrowShape(tail, tip, 0, size)!.strokes).toHaveLength(1);
+    expect(repeatArrowShape(tail, tip, 2.4, size)!.strokes).toHaveLength(2);
+  });
+
+  it('is drawn at its ink’s size, as an arrowhead is: larger in a view that draws its arrowheads larger', () => {
+    // At an annotation's ink (0.331 mm) its head is 3.3 mm wide.
+    expect(2 * DIAGRAM_REPEAT_INK.head * 0.331).toBeCloseTo(3.31, 2);
+    const view = { origin: [0, 0], ex: [400, 0], ey: [0, -400] } as const;
+    const page = repeatArrowDrawn([0.1, 0.5], [0.9, 0.5], 1, createOverlayProjector(view, 2))!;
+    expect(page.stem[0]).toEqual({ x: 40, y: -200 });
+    expect(page.head[1]).toEqual({ x: 360, y: -200 });
+    expect(page.strokes[0]![0].x).toBeCloseTo(40 + DIAGRAM_REPEAT_INK.first * 2, 9);
+    expect(Math.abs(page.strokes[0]![0].y + 200)).toBeCloseTo(DIAGRAM_REPEAT_INK.tick * 2, 9);
+    const screen = repeatArrowDrawn(
+      [0.1, 0.5],
+      [0.9, 0.5],
+      1,
+      createOverlayProjector(view, 2, DIAGRAM_LINE_INK, REFERENCES_VIEW_MARKS)
+    )!;
+    const scale = REFERENCES_VIEW_MARKS.arrowheadLength / DIAGRAM_MARKS.arrowheadLength;
+    expect(Math.abs(screen.strokes[0]![0].y + 200)).toBeCloseTo(
+      DIAGRAM_REPEAT_INK.tick * 2 * scale,
+      9
+    );
+  });
+
+  it('paints a run each for its stem, every stroke and its head', () => {
+    const shape = repeatArrowShape(tail, tip, 3, size)!;
+    const d = repeatArrowPathData(shape);
+    expect(d.match(/M/g)).toHaveLength(1 + 3 + 1);
+    // The head last, its tip its middle point.
+    expect(numbers(d).slice(-6)).toEqual([95, 5, 100, 0, 95, -5]);
   });
 });
 

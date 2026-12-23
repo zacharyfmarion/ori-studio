@@ -27,8 +27,8 @@ const hashes = readHashes();
 let stamped = 0;
 for (const locale of TARGET_LOCALES) {
   const bucket = (hashes[locale] ??= {});
-  for (const ns of NAMESPACES) {
-    const flat = flatten(readCatalog(locale, ns));
+  const catalogs = new Map(NAMESPACES.map((ns) => [ns, flatten(readCatalog(locale, ns))]));
+  for (const [ns, flat] of catalogs) {
     for (const [key, value] of Object.entries(flat)) {
       const id = `${ns}:${key}`;
       if (value !== '' && english[id] !== undefined) {
@@ -43,8 +43,8 @@ for (const locale of TARGET_LOCALES) {
   // Drop hashes for keys that no longer have a translation.
   for (const id of Object.keys(bucket)) {
     const [ns, ...rest] = id.split(':');
-    const flat = flatten(readCatalog(locale, ns));
-    if (flat[rest.join(':')] === undefined || flat[rest.join(':')] === '') delete bucket[id];
+    const translation = catalogs.get(ns)?.[rest.join(':')];
+    if (translation === undefined || translation === '') delete bucket[id];
   }
 }
 

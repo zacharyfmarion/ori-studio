@@ -25,6 +25,7 @@ const RAW: DiagramPageArrangement = {
       band: 0,
       bend: true,
       zoomScale: 2.123456789,
+      numberRoom: 7.30499,
     },
   },
 };
@@ -43,6 +44,7 @@ describe('roundPageArrangement', () => {
           band: 0,
           bend: true,
           zoomScale: 2.12346,
+          numberRoom: 7.3,
         },
       },
     });
@@ -86,6 +88,7 @@ describe('samePageArrangement', () => {
     expect(step({ band: 2 })).toBe(false);
     expect(step({ bend: true })).toBe(false);
     expect(step({ zoomScale: 2 })).toBe(false);
+    expect(step({ numberRoom: 0 })).toBe(false);
     expect(step({ scale: { frameMm: 0.123457 } })).toBe(false);
     expect(step({ scale: { mmPerUnit: 0.123457 } })).toBe(true);
   });

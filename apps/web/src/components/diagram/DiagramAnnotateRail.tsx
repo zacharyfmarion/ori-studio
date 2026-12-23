@@ -36,7 +36,9 @@ export function DiagramAnnotateRail({
   const resolution = useShortcutResolution();
   const lineType = useSettingsStore((state) => state.diagramAnnotateLineType);
   const circleMode = useSettingsStore((state) => state.diagramAnnotateCircleMode);
+  const lineMode = useSettingsStore((state) => state.diagramAnnotateLineMode);
   const starFill = useSettingsStore((state) => state.diagramAnnotateStarFill);
+  const pushShape = useSettingsStore((state) => state.diagramAnnotatePushShape);
   const tools: ToolRailGroup[] = ANNOTATE_TOOL_GROUPS.map((group) => ({
     id: group.id,
     label: annotateGroupLabel(t, group.id),
@@ -51,8 +53,15 @@ export function DiagramAnnotateRail({
         return {
           id: each ?? 'select',
           label,
-          tooltip: `${key ? `${label} (${key})` : label} - ${blocked ?? annotateToolHelp(t, each, circleMode)}`,
-          glyph: <DiagramAnnotateToolGlyph tool={each} lineType={lineType} starFill={starFill} />,
+          tooltip: `${key ? `${label} (${key})` : label} - ${blocked ?? annotateToolHelp(t, each, circleMode, lineMode)}`,
+          glyph: (
+            <DiagramAnnotateToolGlyph
+              tool={each}
+              lineType={lineType}
+              starFill={starFill}
+              pushShape={pushShape}
+            />
+          ),
           active: tool === each,
           available: !readOnly && blocked === null,
           onSelect: () => onTool(each),

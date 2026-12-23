@@ -13,6 +13,9 @@
  *   at the top and scrolled into the landing, in Chromium and WebKit, on a desktop and a
  *   phone, in both default themes. The start figure is masked: its canvas and credit stay
  *   empty until its GL module loads at idle, which only the live page ever does.
+ * - With the holiday decorations up, and without: the page is built with them out of sight,
+ *   and both renders then go by the reader's date. So each combination has a date of its
+ *   own, and the lane checks the same thing whatever day it runs.
  * - Every frame on the way there, which a screenshot of the settled page cannot see. The
  *   parser paints what it has so far, and it once painted the desktop copy on a phone
  *   before the script after it could swap in the phone one. So: no frame shows the copy
@@ -53,6 +56,30 @@ const PROFILES = {
     hasTouch: true,
   },
 };
+
+/** The themes, and the day each is looked at on: one with the decorations up, one without. */
+const SCHEMES = {
+  dark: { day: '2026-12-24T12:00:00', trimmed: true },
+  light: { day: '2027-06-15T12:00:00', trimmed: false },
+};
+
+/**
+ * Moves the page's calendar to `day`, and nothing else. Playwright's own clock would take
+ * over the animation frames that the probe below counts.
+ */
+function setCalendar(day) {
+  const RealDate = Date;
+  const shift = new RealDate(day).getTime() - RealDate.now();
+  window.Date = class extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(RealDate.now() + shift);
+      else super(...args);
+    }
+    static now() {
+      return RealDate.now() + shift;
+    }
+  };
+}
 
 /**
  * The lanes run side by side — the engines are independent, and this is CI's longest job
@@ -149,10 +176,18 @@ async function scrollLanding(page, viewports) {
   }, viewports);
 }
 
+/** Whether the holiday decorations are on screen. */
+const TRIMMED = () => {
+  const trim = document.querySelector('[data-festive-trim]');
+  return !!trim && getComputedStyle(trim).display !== 'none';
+};
+
 /** The first paint and the live page, at the top and scrolled, for one combination. */
 async function pair(browser, profile, colorScheme, url) {
+  const { day } = SCHEMES[colorScheme];
   const first = await browser.newContext({ ...profile, colorScheme });
   await first.route(ENTRY, (route) => route.abort());
+  await first.addInitScript(setCalendar, day);
   await first.addInitScript(frameProbe);
   const firstPage = await first.newPage();
   await firstPage.goto(url, { waitUntil: 'load' });
@@ -161,6 +196,7 @@ async function pair(browser, profile, colorScheme, url) {
     const copy = document.getElementById('seo-content');
     return !!copy && getComputedStyle(copy).display !== 'none';
   });
+  const firstTrimmed = await firstPage.evaluate(TRIMMED);
   const firstFrames = await readFrames(firstPage);
   const firstTop = await shoot(firstPage);
   await scrollLanding(firstPage, 1.6);
@@ -169,11 +205,13 @@ async function pair(browser, profile, colorScheme, url) {
   await first.close();
 
   const live = await browser.newContext({ ...profile, colorScheme });
+  await live.addInitScript(setCalendar, day);
   await live.addInitScript(frameProbe);
   const livePage = await live.newPage();
   await livePage.goto(url, { waitUntil: 'load' });
   await livePage.waitForFunction(TOOK_OVER, null, { timeout: 30_000 });
   await settle(livePage);
+  const liveTrimmed = await livePage.evaluate(TRIMMED);
   const liveFrames = await readFrames(livePage);
   const liveTop = await shoot(livePage);
   await scrollLanding(livePage, 1.6);
@@ -183,6 +221,7 @@ async function pair(browser, profile, colorScheme, url) {
 
   return {
     kept,
+    trimmed: [firstTrimmed, liveTrimmed],
     frames: { first: firstFrames, live: liveFrames },
     top: [firstTop, liveTop],
     scrolled: [firstScrolled, liveScrolled],
@@ -270,10 +309,14 @@ async function copySurvives(browser, url, setup = {}) {
 async function engineLane(engine, browser, url, comparer, failures) {
   const { results, check } = lane();
   for (const [device, profile] of Object.entries(PROFILES)) {
-    for (const scheme of ['dark', 'light']) {
+    for (const [scheme, { trimmed }] of Object.entries(SCHEMES)) {
       const name = `${engine} ${device} ${scheme}`;
       const shots = await pair(browser, profile, scheme, url);
       check(`${name}: the copy is the first paint`, shots.kept);
+      check(
+        `${name}: the holiday decorations are ${trimmed ? 'up' : 'down'} in both`,
+        shots.trimmed.every((up) => up === trimmed)
+      );
       frameChecks(check, name, device, shots.frames);
       for (const [where, [first, live]] of Object.entries({
         top: shots.top,

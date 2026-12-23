@@ -799,7 +799,7 @@ export const ORISTUDIO_CP_COMMANDS: OristudioCpCommandDefinition[] = [
     'MouseHandlerCircleDrawConcentricTwoCircleSelect',
     {
       selectionRequirement: 'two selected circles',
-      tooltip: 'Create the two Oriedita concentric offset circles from selected circles',
+      tooltip: 'Create the two concentric offset circles from selected circles',
     }
   ),
   ready(

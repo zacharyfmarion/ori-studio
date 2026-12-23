@@ -119,6 +119,33 @@ describe('a path arrow’s size', () => {
     );
     expect(pathArrowSizes(10, PROJECT).offset).toBeCloseTo(2.6, 12);
   });
+
+  it('is the pen’s whole head, and a long arrow’s return, however short, when its head keeps its size', () => {
+    expect(pathArrowSizes(10, PROJECT, true).head).toBeCloseTo(8.5 * PROJECT.ink, 12);
+    expect(pathArrowSizes(10, PROJECT, true).offset).toBeCloseTo(10.56 * PROJECT.ink, 12);
+  });
+
+  it('draws that whole head alone on a one-way arrow no longer than itself, along it, its tip on its end', () => {
+    const arc = foldArrowArc([0.4, 0.4], [0.43, 0.4], [0.5, 0.5])!;
+    const path = projectPath([arcCubic(arc)], PROJECT);
+    const kept = (length: number) => pathArrowSizes(length, PROJECT, true);
+    const { shaft, head } = pathArrowGeometry(
+      path,
+      'valley',
+      kept,
+      [],
+      TOLERANCE,
+      undefined,
+      true
+    )!;
+    expect(shaft).toBeNull();
+    const [start, , , end] = path[0]!;
+    expect(distance(head.tip, end)).toBeCloseTo(0, 9);
+    const chord = distance(start, end);
+    const reach = arrowheadReach(8.5 * PROJECT.ink);
+    expect(head.notch.x).toBeCloseTo(end[0] - ((end[0] - start[0]) / chord) * reach, 9);
+    expect(head.notch.y).toBeCloseTo(end[1] - ((end[1] - start[1]) / chord) * reach, 9);
+  });
 });
 
 describe('a one-way path arrow', () => {
@@ -274,12 +301,59 @@ describe('a fold-and-unfold path arrow', () => {
   const length = measurePath(path).length;
   const sizes = sizesFor(length);
 
+  // Every arrow saved before its stroke could start at its tail, and every
+  // References arrow, which leaves a ringed mark: a rim in, wherever its tail is.
   it('starts its shaft a rim in from the tail, a ring there or not, as the arc’s does', () => {
-    const arrow = pathArrowGeometry(path, 'fold-unfold', sizesFor, [], TOLERANCE)!;
-    expect(Math.abs(measurePath(arrow.shaft!).length - (length - sizes.rim))).toBeLessThan(0.02);
-    expect(distance(arrow.shaft![0]![0], pathPointAt(measurePath(path), sizes.rim))).toBeLessThan(
-      1e-9
-    );
+    const tail = path[0]![0];
+    for (const marks of [[], [{ x: tail[0], y: tail[1] }]]) {
+      const arrow = pathArrowGeometry(path, 'fold-unfold', sizesFor, marks, TOLERANCE)!;
+      expect(Math.abs(measurePath(arrow.shaft!).length - (length - sizes.rim))).toBeLessThan(0.02);
+      expect(distance(arrow.shaft![0]![0], pathPointAt(measurePath(path), sizes.rim))).toBeLessThan(
+        1e-9
+      );
+    }
+  });
+
+  describe('drawn from its tail, as every one laid now is', () => {
+    const tail = path[0]![0];
+    const fromTail = (marks: readonly { x: number; y: number; radius?: number }[]) =>
+      pathArrowGeometry(path, 'fold-unfold', sizesFor, marks, TOLERANCE, undefined, false, true)!;
+
+    // Its tail put down on bare paper: the stroke starts there, with no gap
+    // between the arrow and the point it was drawn from.
+    it('starts its shaft at its tail when no ring is there, as the arc’s does', () => {
+      for (const marks of [[], [{ x: tail[0] + sizes.rim * 1.1, y: tail[1] }]]) {
+        const arrow = fromTail(marks);
+        expect(distance(arrow.shaft![0]![0], tail)).toBeLessThan(1e-9);
+        expect(Math.abs(measurePath(arrow.shaft!).length - length)).toBeLessThan(0.02);
+      }
+    });
+
+    // A shaft from a ring's middle would run over the mark it names.
+    it('starts its shaft where it leaves the ring its tail is in: a rim along from a ring at the tail, on the rim of one off it', () => {
+      const centred = fromTail([{ x: tail[0], y: tail[1] }]);
+      expect(Math.abs(measurePath(centred.shaft!).length - (length - sizes.rim))).toBeLessThan(
+        0.02
+      );
+      expect(
+        distance(centred.shaft![0]![0], pathPointAt(measurePath(path), sizes.rim))
+      ).toBeLessThan(1e-9);
+      // Off the ring's middle, on either side of it: out on its rim, wherever that is.
+      for (const mark of [
+        { x: tail[0] + 0.5 * sizes.rim, y: tail[1] },
+        { x: tail[0] - 0.3 * sizes.rim, y: tail[1] + 0.4 * sizes.rim },
+      ]) {
+        expect(distance(fromTail([mark]).shaft![0]![0], mark)).toBeCloseTo(sizes.rim, 6);
+      }
+    });
+
+    it('moves nothing but its shaft’s start: the same return and head as one saved before', () => {
+      const saved = pathArrowGeometry(path, 'fold-unfold', sizesFor, [], TOLERANCE)!;
+      const drawn = fromTail([]);
+      expect(drawn.back).toEqual(saved.back);
+      expect(drawn.head).toEqual(saved.head);
+      expect(drawn.inside).toEqual(saved.inside);
+    });
   });
 
   it('comes back from the tip to the opening beside the tail, on the side the path bulges to, and carries the head there', () => {

@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "선택한 주석 삭제",
     "deleteSelectedDiagramNode": "선택한 노드 삭제",
     "deleteSelectedDiagramStep": "선택한 단계 삭제",
+    "deleteSelectedDiagramSteps": "선택한 단계 모두 삭제",
     "deleteSelectedLineType": "선택한 선 종류 삭제...",
     "deleteSelectedTreeParts": "선택한 트리 부분 삭제",
     "deselectAll": "모두 선택 해제",
@@ -240,6 +241,7 @@
     "redoNextDiagramEdit": "다음 도해 편집 다시 실행",
     "redoNextFoldEdit": "접기 순서의 다음 변경 다시 실행",
     "redoNextTreeEdit": "다음 트리 편집 다시 실행",
+    "redoToolEdit": "사용 중인 도구로 한 다음 변경 다시 실행",
     "references": "참조",
     "relieveAllStrain": "모든 장력 완화",
     "relieveStrain": "장력 완화",
@@ -270,6 +272,9 @@
     "scaleEdgeLengths": "모서리 길이 배율 조정...",
     "scaleSelectedEdgeLengths": "선택한 모서리 길이 배율 조정",
     "selectAll": "모두 선택",
+    "selectAllDiagramSteps": "모든 단계와 뒤집기·회전 선택",
+    "selectAllInStepsView": "모두 선택은 단계 보기에서 사용할 수 있습니다",
+    "selectAllNoDiagramSteps": "먼저 도해에 단계를 추가하세요",
     "selectByIndex": "인덱스로 선택...",
     "selectCirclesOrAuxLinesFirst": "먼저 하나 이상의 원 또는 보조선을 선택하세요",
     "selectCorridorFacets": "통로 면 선택",
@@ -308,6 +313,7 @@
     "takeRotate": "회전 도구를 듭니다. 모델을 회전의 일부나 정확한 각도만큼 돌리며, 별도의 단계로 추가됩니다",
     "toggleMountainValley": "산/골 전환",
     "toggleSelectedMountainValleyLines": "선택한 산/골 선 전환",
+    "toolHeld": "먼저 사용 중인 도구를 완료하거나 취소하세요",
     "treeEditsRequireTree": "트리 편집에는 트리 문서가 필요합니다",
     "treeMaker4ExportRequiresTree": "TreeMaker 4 내보내기에는 트리 문서가 필요합니다",
     "treeMaker5ExportRequiresTree": "TreeMaker 5 내보내기에는 트리 문서가 필요합니다",
@@ -316,7 +322,8 @@
     "undoLastCpEdit": "마지막 전개도 편집 실행 취소",
     "undoLastDiagramEdit": "마지막 도해 편집 실행 취소",
     "undoLastFoldEdit": "접기 순서의 마지막 변경 실행 취소",
-    "undoLastTreeEdit": "마지막 트리 편집 실행 취소"
+    "undoLastTreeEdit": "마지막 트리 편집 실행 취소",
+    "undoToolEdit": "사용 중인 도구로 한 마지막 변경 실행 취소"
   },
   "close": "닫기",
   "colorField": {
@@ -383,7 +390,8 @@
     "increase": "{{label}} 늘리기"
   },
   "startFigure": {
-    "credit": "디자인: <2>Brandon Wong</2>"
+    "designedBy": "디자인: <0>{{designer}}</0>",
+    "diagram": "{{site}}에서 도해 받기"
   },
   "toolbar": {
     "discord": "Discord 참여하기",

@@ -3,7 +3,7 @@ import type { FoldOrderInspection } from '../../fold/orders/useFoldOrderInspecti
 import { FoldOrderChooser } from './orders/FoldOrderChooser';
 import type { FoldOrderResolution } from '../../fold/orders/useFoldOrderResolution';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeftRight, RotateCcw, RotateCw } from 'lucide-react';
+import { ArrowLeftRight, Axis3d, Pin, RotateCcw, RotateCw } from 'lucide-react';
 import type { TurnDirection, TurnRotationPreset } from '../../lib/steps/turn';
 import {
   FOLD_TOOL_SHORTCUTS,
@@ -12,13 +12,19 @@ import {
   type FoldShortcutId,
   type FoldToolId,
 } from '../../fold/tools/foldToolCatalog';
-import type { FoldToolWindowModel } from '../../fold/tools/foldToolWindow';
+import type {
+  FoldWindowButton,
+  FoldWindowLead,
+  FoldWindowProgress,
+  FoldToolWindowModel,
+} from '../../fold/tools/foldToolWindow';
 import type { FoldExtentMode } from '../../fold/tools/precrease/precreaseExtent';
 import type { FoldKindChoice } from '../../fold/tools/reverse/reverseToolWindow';
 import { STORAGE_KEYS } from '../../lib/storage';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { Button } from '../ui/Button';
 import { FloatingPanelDock } from '../ui/FloatingPanel';
+import { IconButton } from '../ui/IconButton';
 import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberRow } from '../ui/fieldRows/NumberRow';
 import { SegmentedRow } from '../ui/fieldRows/SegmentedRow';
@@ -27,6 +33,7 @@ import { SliderRow } from '../ui/fieldRows/SliderRow';
 import { TextRow } from '../ui/fieldRows/TextRow';
 import { ToggleRow } from '../ui/fieldRows/ToggleRow';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { Spinner } from '../ui/Spinner';
 import { ToolHintInstructions } from '../ui/tools/ToolHintInstructions';
 import { ToolHintWindow } from '../ui/tools/ToolHintWindow';
 import { FoldCrossSectionPicker } from './FoldCrossSectionPicker';
@@ -34,6 +41,7 @@ import { FoldCreaseCollapseControls } from './creaseCollapse/FoldCreaseCollapseC
 import { FoldFlapChips } from './FoldFlapChips';
 import { FoldKindMark } from './FoldKindMark';
 import { FoldRefusalNotice } from './FoldRefusalNotice';
+import { TurnFields } from '../paper/TurnFields';
 import {
   FoldChoiceStepperRow,
   FoldReverseChoices,
@@ -46,6 +54,26 @@ import styles from './FoldToolWindow.module.css';
 
 /** The Locate line list's menu: as tall as the window allows, not the shared cap (`SelectContent.fit`). */
 const LINE_MODE_CONTENT = { fit: 'available' } as const;
+
+/** A few named ways, across the window: each by its short name, its whole name in its tooltip. */
+function ChoiceControl<K extends string>({ choice }: { choice: FoldKindChoice<K> }) {
+  return (
+    <SegmentedControl<K>
+      size="sm"
+      fill
+      aria-label={choice.label}
+      value={choice.value}
+      disabled={choice.disabled}
+      options={choice.options.map((option) => ({
+        value: option.value,
+        label: option.short,
+        tooltip: option.label,
+        disabled: option.disabled,
+      }))}
+      onChange={choice.set}
+    />
+  );
+}
 
 /**
  * A choice of a few named ways, under a heading of its own so their names
@@ -68,22 +96,83 @@ function ChoiceSegments<K extends string>({
       data-fold-squash-hinge={section === 'squashHinge' ? '' : undefined}
     >
       <span className={styles.heading}>{choice.label}</span>
-      <SegmentedControl<K>
-        size="sm"
-        fill
-        aria-label={choice.label}
-        value={choice.value}
-        disabled={choice.disabled}
-        options={choice.options.map((option) => ({
-          value: option.value,
-          label: option.short,
-          tooltip: option.label,
-          disabled: option.disabled,
-        }))}
-        onChange={choice.set}
-      />
+      <ChoiceControl choice={choice} />
       {choice.note && <p className={styles.note}>{choice.note}</p>}
     </div>
+  );
+}
+
+/** A toggle of the tool's own at the start of the footer's row, by its icon and name alone (`FoldWindowLead`). */
+function LeadToggle({ lead }: { lead: FoldWindowLead }) {
+  return (
+    <IconButton
+      size="sm"
+      variant="toolbar"
+      aria-label={lead.label}
+      title={lead.label}
+      aria-pressed={lead.pressed}
+      isActive={lead.pressed}
+      disabled={lead.disabled}
+      onClick={() => lead.set(!lead.pressed)}
+      data-fold-window-lead={lead.icon}
+    >
+      <Pin size={14} aria-hidden="true" />
+    </IconButton>
+  );
+}
+
+/**
+ * Cancel or the commit, its key in its title. A busy one — the commit while
+ * an insert folds the later steps again — turns a spinner before its label
+ * and takes no click; its label is cut short rather than widening its column,
+ * and said whole in its title. Where it counts its work, its face fills as
+ * far as the work has come, and the count in words is its title and name.
+ */
+function FooterButton({
+  button,
+  variant,
+  title,
+}: {
+  button: FoldWindowButton;
+  variant: 'primary' | 'secondary';
+  title: string;
+}) {
+  const busy = button.busy === true;
+  const progress = busy ? button.progress : undefined;
+  return (
+    <Button
+      size="sm"
+      variant={variant}
+      className={busy ? styles.busy : undefined}
+      title={busy ? (progress?.said ?? button.label) : title}
+      aria-label={progress?.said}
+      disabled={button.disabled || busy}
+      aria-busy={busy || undefined}
+      onClick={button.run}
+    >
+      {busy ? (
+        <>
+          {progress ? <BusyFill progress={progress} /> : null}
+          <Spinner size={13} />
+          <span className={styles.busyLabel}>{button.label}</span>
+        </>
+      ) : (
+        button.label
+      )}
+    </Button>
+  );
+}
+
+/** How far a busy button's work has come: its face, filled from the start that far. */
+function BusyFill({ progress }: { progress: FoldWindowProgress }) {
+  const share = progress.total > 0 ? Math.min(1, Math.max(0, progress.done / progress.total)) : 0;
+  return (
+    <span
+      className={styles.busyFill}
+      data-busy-fill=""
+      style={{ width: `${share * 100}%` }}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -168,8 +257,9 @@ export function FoldToolWindow({
         {inspection && <FoldOrderStacks inspection={inspection} />}
       </ToolHintWindow>
     );
-  const titled = (label: string, shortcut: FoldShortcutId) => {
-    const key = keyLabel?.(shortcut);
+  // A button no key runs (Insert anyway takes a click) names none.
+  const titled = (label: string, shortcut: FoldShortcutId | undefined) => {
+    const key = shortcut ? keyLabel?.(shortcut) : undefined;
     return key ? `${label} (${key})` : label;
   };
   // The tool's own key beside its name, so a key that took another tool is seen at once. Not on a phone: no keys.
@@ -196,6 +286,7 @@ export function FoldToolWindow({
     vertex,
     sink,
     rotate,
+    rotate3d,
     steps,
     repeat,
     creaseCollapse,
@@ -367,6 +458,7 @@ export function FoldToolWindow({
               label={repeat.individual.label}
               checked={repeat.individual.checked}
               disabled={repeat.individual.disabled}
+              note={repeat.individual.note}
               divider={false}
               onChange={repeat.individual.set}
             />
@@ -390,7 +482,7 @@ export function FoldToolWindow({
           />
         </div>
       )}
-      {/* Collapse's letter in hand, and what is set: its status line keeps its room. */}
+      {/* Collapse's mode, letter in hand and toggle, and what is set: its status line keeps its room. */}
       {creaseCollapse && (
         <div className={styles.section}>
           <FoldCreaseCollapseControls controls={creaseCollapse} />
@@ -464,6 +556,7 @@ export function FoldToolWindow({
             label={rotate.degrees.label}
             value={rotate.degrees.value}
             step={rotate.degrees.step}
+            bigStep={rotate.degrees.bigStep}
             suffix={rotate.degrees.suffix}
             disabled={rotate.disabled}
             // A number that names no turn leaves the field as it was.
@@ -493,6 +586,12 @@ export function FoldToolWindow({
             }))}
             onChange={rotate.direction.set}
           />
+        </div>
+      )}
+      {/* Rotate on a 3D state: a field per ring, in the ring's colour. */}
+      {rotate3d && (
+        <div className={styles.section} data-fold-rotate-3d-section="">
+          <TurnFields controls={rotate3d} />
         </div>
       )}
       {/* A reverse fold's or a crimp's kind, only while both fit: the title names the one folded. */}
@@ -639,27 +738,40 @@ export function FoldToolWindow({
           )}
           {footer && (
             <div className={styles.section} data-footer="">
-              <div className={styles.footer} data-single={footer.cancel ? undefined : ''}>
-                {footer.cancel && (
+              <div
+                className={styles.footer}
+                data-single={footer.cancel ? undefined : ''}
+                data-lead={footer.lead ? '' : undefined}
+              >
+                {/* A verb of the tool's own that is no step, a row of its own above the pair. */}
+                {footer.aside && (
                   <Button
                     size="sm"
                     variant="secondary"
-                    title={titled(footer.cancel.label, footer.cancel.shortcut)}
-                    disabled={footer.cancel.disabled}
-                    onClick={footer.cancel.run}
+                    className={styles.aside}
+                    title={titled(footer.aside.title, footer.aside.shortcut)}
+                    disabled={footer.aside.disabled}
+                    onClick={footer.aside.run}
+                    data-fold-window-aside={footer.aside.icon}
                   >
-                    {footer.cancel.label}
+                    <Axis3d size={13} aria-hidden="true" />
+                    {footer.aside.label}
                   </Button>
                 )}
-                <Button
-                  size="sm"
+                {/* A toggle of the tool's own, by its icon, before the pair: always in the row, so the pair never moves. */}
+                {footer.lead && <LeadToggle lead={footer.lead} />}
+                {footer.cancel && (
+                  <FooterButton
+                    button={footer.cancel}
+                    variant="secondary"
+                    title={titled(footer.cancel.label, footer.cancel.shortcut)}
+                  />
+                )}
+                <FooterButton
+                  button={footer.commit}
                   variant="primary"
                   title={titled(footer.commit.label, footer.commit.shortcut)}
-                  disabled={footer.commit.disabled}
-                  onClick={footer.commit.run}
-                >
-                  {footer.commit.label}
-                </Button>
+                />
               </div>
             </div>
           )}

@@ -47,8 +47,8 @@ use super::CompoundRefused;
 use super::folded_swivel::{Layered, RayRun, compile_together, ray_run};
 use super::swivel::{SwivelCrease, SwivelKind, SwivelRegion, SwivelWedge, dot, internal, sub};
 use super::swivel_valley_mountain::{
-    Built, SwivelOtherEnd, SwivelShared, SwivelValleyMountain, SwivelValleyMountainAnalysis,
-    covered, creases_of, ends_bare, fold_of, folds_at, folds_through, nested,
+    Built, SwivelOtherEnd, SwivelValleyMountain, SwivelValleyMountainAnalysis, SwivelValleyOn,
+    covered, creases_of, ends_bare, fold_of, folds_at, folds_through, nested, shared_role,
 };
 use super::vertex::{Compiled, VertexChoices, VertexOutcome, cross};
 use crate::fold::Within;
@@ -249,23 +249,30 @@ impl Paired {
     }
 
     /// Which of the first swivel's creases the second's runs along, by its
-    /// letter as seen, and the second's vertex; none when they share none.
-    fn other_end(&self, kinds: [SwivelKind; 2]) -> Option<SwivelOtherEnd> {
+    /// place in the fan ([`lines`]), and the second's vertex; none when they
+    /// share none.
+    fn shared_crease(&self) -> Option<(usize, Point)> {
         let [a, b] = &self.built;
         let line = |x: &Built, u: Point| Line::from_point_direction(x.fan.vertex, u);
         let theirs: Vec<Line> = lines(b).iter().filter_map(|&u| line(b, u)).collect();
-        let shared = lines(a)
+        let place = lines(a)
             .iter()
             .position(|&u| line(a, u).is_some_and(|l| theirs.iter().any(|t| t.approx_eq(&l))))?;
-        let open = kinds[0] == SwivelKind::Open;
-        let shared = match (shared, open) {
-            (0, _) => SwivelShared::Behind,
-            (1, true) | (2, false) => SwivelShared::Mountain,
-            _ => SwivelShared::Valley,
-        };
+        Some((place, b.fan.vertex))
+    }
+
+    /// The crease the two share, as the first swivel's op names it
+    /// ([`shared_role`]), and the second's vertex; none when they share none
+    /// the op names.
+    fn other_end(
+        &self,
+        kinds: [SwivelKind; 2],
+        valley_on: SwivelValleyOn,
+    ) -> Option<SwivelOtherEnd> {
+        let (place, vertex) = self.shared_crease()?;
         Some(SwivelOtherEnd {
-            vertex: b.fan.vertex,
-            shared,
+            vertex,
+            shared: shared_role(place, kinds[0], valley_on)?,
         })
     }
 
@@ -319,8 +326,7 @@ impl Paired {
             cross(c.direction, d.direction).abs() <= TOL && on(d.from) && on(d.to)
         };
         let theirs = creases_of(state, b, self.ends[1], kinds[1]);
-        let behind_shared =
-            matches!(self.other_end(kinds), Some(end) if end.shared == SwivelShared::Behind);
+        let behind_shared = matches!(self.shared_crease(), Some((0, _)));
         if behind_shared {
             // The crease behind, from the first vertex to the second: hidden
             // at each end under that end's layer in front.
@@ -387,7 +393,7 @@ impl State {
             layers,
             regions: paired.regions(self),
             fold: fold_of(self, &paired.built[0])?,
-            other_end: paired.other_end(kinds),
+            other_end: paired.other_end(kinds, op.swivels[0].valley_on),
         })
     }
 

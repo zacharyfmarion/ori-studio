@@ -2,6 +2,8 @@ import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContextMenuItem } from '../../components/ui/contextMenuTypes';
+import { openPatternDialog } from '../../test/dialogPattern';
+import { contextMenuActionItems } from './contextMenuActions';
 import {
   useContextMenuController,
   type ContextMenuController,
@@ -151,6 +153,31 @@ describe('useContextMenuController', () => {
     act(() => controller?.onCloseAutoFocus(event));
 
     expect(prevented).not.toHaveBeenCalled();
+  });
+
+  it('has the rows of a dialog that edits a crease pattern while it is open', () => {
+    const rows = () =>
+      contextMenuActionItems(['cp.makeMountain', 'edit.delete'], controller!.actionContext()).map(
+        (item) => item.kind === 'action' && [item.id, item.disabled]
+      );
+    const workspace = rows();
+
+    const dialog = openPatternDialog();
+    dialog.select(2);
+    expect(rows()).toEqual([
+      ['cp.makeMountain', false],
+      ['edit.delete', false],
+    ]);
+    // Read as the menu opens, so it needs no word of the change.
+    dialog.select(0);
+    expect(rows()).toEqual([
+      ['cp.makeMountain', true],
+      ['edit.delete', true],
+    ]);
+
+    dialog.close();
+    expect(rows()).toEqual(workspace);
+    expect(workspace.map((row) => row && row[0])).not.toContain('cp.makeMountain');
   });
 
   it('leaves focus alone for one close after deferFocus, then resumes', () => {

@@ -1,0 +1,93 @@
+/*
+ * The floor under a folded model in 3D (PaperFloor.tsx): the room's floor, a
+ * square placed by a `matrix3d` each frame. What it shows is a disc as wide as
+ * the square, which fades to nothing over its outer 40%. Nothing on it is ever
+ * pressed. What it is laid on (`data-ground`) sets its look:
+ *
+ * - **A pane** (`pane`, Fold's 3D pane): it is the pane's ground, and on it a
+ *   faint fill and a grid, both the text's colour mixed thin, so either theme
+ *   carries them. The disc's edge is the ground's colour, painted over them.
+ * - **A stage** (`stage`, Pose's 3D view): it lies on the stage, which is
+ *   white under a step with a picture whatever the theme, and
+ *   `--bg-secondary` under one without. So it has no ground and no fill, a
+ *   grid in an ink of its own that reads on any of those, and its edge faded
+ *   out by a mask rather than painted in a colour. The stage runs on past
+ *   the floor's box, which is the view's: the floor runs on with it, to the
+ *   stage's own edges.
+ */
+.floor {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.floor[data-ground='pane'] {
+  background: var(--bg-primary);
+}
+
+/*
+ * Its box stays the view's, the frame its square is placed in, but nothing
+ * clips the square to it: Pose's stage runs on under the toolbar at its foot,
+ * and clips the floor at its own edges, as Fold's pane clips its floor at the
+ * pane's. Cut at the view's foot, the floor would end in a hard line across
+ * the stage. The toolbar, later on the stage, still paints over it.
+ */
+.floor[data-ground='stage'] {
+  overflow: visible;
+}
+
+.plane {
+  /* A line, in the square's own px; the lines are a quarter of the frame's radius apart (3.2 radii across). */
+  --floor-line-width: 2px;
+  --floor-cell: calc(100% / 12.8);
+
+  /* Shown, and sized, by the frame placing it. */
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  /* The disc's edge (`--floor-rim`), over the grid, over the fill: each ground sets all three. */
+  background:
+    var(--floor-rim),
+    linear-gradient(
+        to right,
+        transparent calc(50% - var(--floor-line-width) / 2),
+        var(--floor-line) 0 calc(50% + var(--floor-line-width) / 2),
+        transparent 0
+      )
+      center / var(--floor-cell) 100%,
+    linear-gradient(
+        to bottom,
+        transparent calc(50% - var(--floor-line-width) / 2),
+        var(--floor-line) 0 calc(50% + var(--floor-line-width) / 2),
+        transparent 0
+      )
+      center / 100% var(--floor-cell),
+    var(--floor-fill);
+}
+
+/* The disc's edge is the ground, drawn over the grid and the fill from 60% of its radius out. */
+.floor[data-ground='pane'] .plane {
+  --floor-fill: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  --floor-line: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  --floor-rim: radial-gradient(circle closest-side, transparent 60%, var(--bg-primary) 100%);
+}
+
+/*
+ * A fixed grey, not the text's colour, which is light in a dark theme and so
+ * all but vanishes on the white stage. A line against its ground, as a WCAG
+ * contrast ratio: 1.30 over white; over every theme's `--bg-secondary`, 1.25
+ * to 1.29 in a light one and 1.29 to 1.40 in a dark one. The pane's lines are
+ * 1.11 to 1.32 over theirs. The disc's edge fades by a mask, from 60% of its
+ * radius out.
+ */
+.floor[data-ground='stage'] .plane {
+  --floor-fill: transparent;
+  --floor-line: rgb(128 134 142 / 0.24);
+  --floor-rim: none;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 60%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 60%, transparent 100%);
+}

@@ -44,6 +44,11 @@ const CUT_OUTLINE_MM = 1;
  */
 const TURN_TARGET_PAD_MM = TURN_STACK_CLEAR_MM / 2;
 
+/** Turns after this page's last cell, including those leading into the next page. */
+function turnsAtPageEnd(page: LayoutPage) {
+  return page.turns.filter((turn) => !page.cells.some((cell) => cell.stepId === turn.beforeStepId));
+}
+
 /**
  * Page `index`'s image: composed without its band, and while a part of a step
  * is lifted off it — a drag, or a nudge in its pause — without that part,
@@ -106,7 +111,7 @@ export function DiagramPagesView({
   selectedStepId: string | null;
   /** The flow band's colour as the diagram has it now, which a layout under way may not yet. */
   pathColor: string;
-  /** What counts as a new set of pages to frame: a new diagram, or new paper. */
+  /** What counts as a new set of pages to frame: a new diagram. New paper is framed once laid out (`usePagesView`). */
   fitKey: string;
   /** Select a step, a turn or an arrow's step; null lets the selection go. */
   onSelect: (stepId: string | null) => void;
@@ -156,8 +161,7 @@ export function DiagramPagesView({
           if (turn.beforeStepId === cell.stepId) order.set(turn.id, order.size + 1);
         order.set(cell.stepId, order.size + 1);
       }
-      for (const turn of page.turns)
-        if (turn.beforeStepId === null) order.set(turn.id, order.size + 1);
+      for (const turn of turnsAtPageEnd(page)) order.set(turn.id, order.size + 1);
     }
     return order;
   }, [pages]);
@@ -417,15 +421,19 @@ export function DiagramPagesView({
                             </div>
                           );
                         })}
-                        {page.turns
-                          .filter((turn) => turn.beforeStepId === null)
-                          .map((turn) =>
-                            turnTarget(
-                              turn,
-                              { before: page.cells.at(-1)?.number ?? null, after: null },
-                              index
-                            )
-                          )}
+                        {turnsAtPageEnd(page).map((turn) =>
+                          turnTarget(
+                            turn,
+                            {
+                              before: page.cells.at(-1)?.number ?? null,
+                              after:
+                                turn.beforeStepId === null
+                                  ? null
+                                  : (pages.layout.pages[index + 1]?.cells[0]?.number ?? null),
+                            },
+                            index
+                          )
+                        )}
                         {/* The enlarge arrows where the page prints them, lifted to their areas. */}
                         {isNear(index) &&
                           pages.zoomArrows(index).map((arrow) => (

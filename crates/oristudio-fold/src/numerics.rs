@@ -15,18 +15,30 @@ pub use oristudio_geometry::tol::TOL;
 /// Minimum material feature μ. Near misses, new creases shorter than μ, and
 /// new pieces thinner than μ/2 are refused to keep material topology stable.
 ///
+/// The smallest the bands allow: 0.015 mm of a 15 cm sheet. At 1e-3 a model
+/// of a hundred faces had a point within μ of most fold lines, so most of its
+/// folds were refused (`implementation-plans/fold-near-miss-limits.md`).
+///
 /// Narrow overlaps of existing face images do not create small material
 /// pieces. They are allowed when the full overlay, pair and hinge constraints
 /// agree at [`TOL`]; ambiguous geometry and invalid orders remain refused.
 /// The original blanket overlap cutoff predated that structural validity gate.
-pub const MIN_FEATURE: f64 = 1e-3;
+pub const MIN_FEATURE: f64 = 1e-4;
 
-/// How exactly a snapped line must pass through every vertex image it is
-/// snapped through. A vertex left between this and [`TOL`] off it would
-/// become a chord endpoint whose chord leans by about its offset over the
-/// chord's length, so the snap is refused as ambiguous instead (the spike
-/// refused 12 of 27k attempts this way).
-pub const EXACT: f64 = 1e-9;
+/// How far a point may be from a line and still be exactly on it: a vertex
+/// image a snapped line is snapped through, a point an axiom's root lands on
+/// its stretch, a convex panel's corner on its outline.
+///
+/// A vertex left between this and [`TOL`] off a snapped line would become a
+/// chord endpoint whose chord leans by about its offset over the chord's
+/// length, so the snap is refused as ambiguous instead (the spike refused 12
+/// of 27k attempts this way).
+///
+/// The most the bands allow, so that a crease pattern's own float noise
+/// passes: an imported pattern's vertex images agree only to its residual,
+/// 3.4e-9 for one reported .cp file. At 1e-9 a fold through 21 of its points,
+/// which line up to 2.4e-9, was refused.
+pub const EXACT: f64 = 1e-8;
 
 // The bands only work while they are far apart.
 const _: () = assert!(MIN_FEATURE / TOL >= 100.0);

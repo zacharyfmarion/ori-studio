@@ -10,7 +10,7 @@
  * Literal `t()` calls, so the extractor sees each key.
  */
 import type { TFunction } from 'i18next';
-import { formatStepNumbers } from '../stepNumberList';
+import { formatStepNumbers } from '../../lib/stepNumberList';
 
 /** The tag on such a step: over its box in the Pages view, and on its row in the Layers pane. */
 export function outsideMarginTag(t: TFunction): string {

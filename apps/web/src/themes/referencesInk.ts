@@ -65,11 +65,26 @@ function alphaForStep(ink: string, surface: string, target: number): number {
 const CREASE_STEP = step(FOLD_UNASSIGNED, REFERENCE_GROUND, REFERENCE_CREASE_ALPHA);
 
 /**
+ * Each surface and ink's alpha, once found: every References picture drawn
+ * asks, a page's and a card's alike, and the bisection is forty steps.
+ */
+const creaseAlphas = new Map<string, number>();
+/** How many it keeps: more papers and aux inks than a session's styles use. */
+const CREASE_ALPHAS_KEPT = 64;
+
+/**
  * The alpha an earlier crease draws at on `surface`, in `ink` — the theme's
  * grey on `:root`, the paper style's aux pen inside the workspace.
  */
 export function referencesCreaseAlpha(surface: string, ink: string = FOLD_UNASSIGNED): number {
-  return alphaForStep(ink, surface, CREASE_STEP);
+  const key = `${surface}\n${ink}`;
+  let alpha = creaseAlphas.get(key);
+  if (alpha === undefined) {
+    alpha = alphaForStep(ink, surface, CREASE_STEP);
+    if (creaseAlphas.size >= CREASE_ALPHAS_KEPT) creaseAlphas.clear();
+    creaseAlphas.set(key, alpha);
+  }
+  return alpha;
 }
 
 /**

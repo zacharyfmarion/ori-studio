@@ -60,8 +60,10 @@ const noGlobalStylesheets = [
  * The 3D paper core (`src/paper3d/`) is shared by Edit, Diagram and Fold. It
  * reads the crease-pattern workspace only through the render model types in
  * `engine/`, never `cp-workspace/` (implementation-plans/fold-3d-folds.md,
- * "The 3D paper core"). The stylesheet rule is repeated because a later
- * `no-restricted-imports` replaces the earlier one's options.
+ * "The 3D paper core"), and it imports none of the workspaces built on it,
+ * nor their components (implementation-plans/pose-floor-rotation.md, L17).
+ * The stylesheet rule is repeated because a later `no-restricted-imports`
+ * replaces the earlier one's options.
  */
 const noPaper3dWorkspaceImports = [
   'error',
@@ -72,6 +74,53 @@ const noPaper3dWorkspaceImports = [
         regex: '(^|/)cp-workspace(/|$)',
         message:
           'The 3D paper core does not import cp-workspace/. Take what it needs through the render model types in engine/, or move the code into paper3d/.',
+      },
+      {
+        regex: '(^|/)(fold|diagram|components)(/|$)',
+        message:
+          'The 3D paper core does not import fold/, diagram/ or components/: Fold and the Diagram build on it, not it on them. Move what it needs into paper3d/.',
+      },
+    ],
+  },
+];
+
+/*
+ * The shared paper components (`src/components/paper/`) are mounted by Fold
+ * and the Diagram alike, so they import nothing of Fold's: neither `fold/`
+ * nor `components/fold/` (implementation-plans/pose-floor-rotation.md, L17).
+ * A path that climbs straight to a `fold` folder is one of those two; the
+ * Diagram's own `diagram/fold/` stays open to them. The stylesheet rule is
+ * repeated as above.
+ */
+const noPaperComponentFoldImports = [
+  'error',
+  {
+    patterns: [
+      ...noGlobalStylesheets[1].patterns,
+      {
+        regex: '^(\\.\\./)+(components/)?fold(/|$)',
+        message:
+          'The shared paper components do not import fold/ or components/fold/: Fold and the Diagram both mount them. Take what they need as props, or move it into paper3d/ or components/paper/.',
+      },
+    ],
+  },
+];
+
+/*
+ * The shared crease-pattern editor (`src/cp-editor/`, `src/cp-workspace/editing/`)
+ * serves any screen that edits a pattern, so it reads the controller it is under
+ * and never Edit's store: one read of the store and another screen's tools would
+ * act on Edit's pattern. The stylesheet rule is repeated as above.
+ */
+const noEditStoreImports = [
+  'error',
+  {
+    patterns: [
+      ...noGlobalStylesheets[1].patterns,
+      {
+        regex: '(^|/)workspaceStore(/|$)',
+        message:
+          'The shared crease-pattern editor does not import the workspace store, which holds the pattern open in Edit. Read the controller (cp-editor/CpEditorContext), or have the store hand over what is needed.',
       },
     ],
   },
@@ -232,7 +281,32 @@ const OVERSIZED_PANELS = {
   // hook calls (the resolved selection, the pane's reveal) and one overflow
   // row. Measured, and set to the measurement: this is the direction the
   // number is for.
-  'CreasePatternPanel.tsx': 2756,
+  //
+  // 2756 -> 2164: a click on a crease lost the five answers the canvas never asks
+  // for, and what depends only on its arguments left for tested modules: what a
+  // command is sent, how the canvas takes a tool's input, the preview's geometry
+  // (`cp-workspace/tools/`), where a press lands (`cp-workspace/picking/`) and the
+  // measure tools' words. Measured.
+  //
+  // 2164 -> 1960: the tool in hand left, with its options, line type and crease
+  // angle, what it has collected and what its command is sent
+  // (`cp-workspace/editing/useCpToolLifecycle.ts`). Measured.
+  //
+  // 1960 -> 1195: what a press on the canvas does left, with its snaps, previews
+  // and commits, the fold angles that wait for an answer, and the readings
+  // (`useCpCanvasInput`, `useCpToolPreview`, `useFoldAngleProposal` and
+  // `useCpMeasureSession`, beside the tool in hand). The canvas's props for it are
+  // one object, spread. Measured.
+  //
+  // 1195 -> 1123: the hand, what Escape takes back and what each key does left
+  // (`useCpEditingSession`, `cpEditingShortcuts`). What stays is Edit's own: its
+  // folds, texts, pictures, simulations and context menu. Measured.
+  //
+  // 1123 -> 868: the canvas with the layers any screen has over it, what is made
+  // for it from the pattern, and the bar with the crease angle left
+  // (`CpEditingSurface`, `CpCanvasBar` and `useCpCanvasView`). The panel hands the
+  // canvas what only Edit draws, and mounts Edit's own layers after it. Measured.
+  'CreasePatternPanel.tsx': 868,
   // 2085 -> 2095: the "no crease pattern" marking. The warning used to name an
   // internal class and point at nothing, so this adds the canvas layer that
   // shows which flaps it means, its Layers toggle, and the alert copy that
@@ -404,7 +478,9 @@ const OVERSIZED_PANELS = {
   // answer: the seam this file wants is still `CpContextToolGroup`, and it is
   // still not this change's to take.
   // The repository-wide Prettier pass rewrapped the existing controls.
-  'CpContextToolPanel.tsx': 1227,
+  //
+  // 1227 -> 1233: `inside` and `height`, two props handed on to the window.
+  'CpContextToolPanel.tsx': 1233,
 };
 
 const PANEL_MAX_LINES = 800;
@@ -495,6 +571,20 @@ export default tseslint.config(
     rules: { 'no-restricted-imports': noPaper3dWorkspaceImports },
   },
   {
+    files: ['src/components/paper/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': noPaperComponentFoldImports },
+  },
+  {
+    files: ['src/cp-editor/**/*.{ts,tsx}', 'src/cp-workspace/editing/**/*.{ts,tsx}'],
+    ignores: [
+      // Puts Edit's own controller over the parts Edit mounts.
+      'src/cp-workspace/editing/EditCpEditorProvider.tsx',
+      // A test may look at Edit's store, to see that it was left alone.
+      '**/*.{test,testSupport}.{ts,tsx}',
+    ],
+    rules: { 'no-restricted-imports': noEditStoreImports },
+  },
+  {
     // The storage layer itself is the single sanctioned localStorage caller.
     files: ['src/lib/storage.ts'],
     rules: {
@@ -504,7 +594,7 @@ export default tseslint.config(
   },
   {
     // Tests may seed/inspect/spy on raw storage to verify persistence behavior.
-    files: ['**/*.test.{ts,tsx}'],
+    files: ['**/*.test.{ts,tsx}', '**/*.testSupport.{ts,tsx}'],
     rules: {
       'no-restricted-globals': 'off',
       'no-restricted-properties': 'off',
@@ -512,7 +602,7 @@ export default tseslint.config(
   },
   {
     files: ['src/components/panels/**/*.tsx'],
-    ignores: ['src/components/panels/**/*.test.tsx'],
+    ignores: ['src/components/panels/**/*.{test,testSupport}.tsx'],
     rules: {
       'max-lines': maxLines(PANEL_MAX_LINES),
       'no-restricted-syntax': noPanelKeydown,

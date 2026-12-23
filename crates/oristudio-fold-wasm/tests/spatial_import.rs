@@ -271,9 +271,9 @@ fn import_back(
 }
 
 /// A 3D jump stored otherwise than it was made is refused, never landed as
-/// something else: not marked `spatial` (what a flat import stores), or
-/// turned (the Layer order dialog never turns a 3D import). After the 3D
-/// state it was made after, and after flat paper of the same square.
+/// something else: not marked `spatial` (what a flat import stores), turned
+/// or turned over (the Layer order dialog never turns a 3D import). After the
+/// 3D state it was made after, and after flat paper of the same square.
 fn refused_unless_as_made(bridge: &mut Bridge, state: u32, jump: &io::CpJump, case: &str) {
     let flat = sheet(bridge, json!({ "shape": { "kind": "square" } }));
     let unmarked = io::CpJump {
@@ -284,7 +284,15 @@ fn refused_unless_as_made(bridge: &mut Bridge, state: u32, jump: &io::CpJump, ca
         turn_deg: 90.0,
         ..jump.clone()
     };
-    for (what, op) in [("not marked spatial", unmarked), ("turned", turned)] {
+    let turned_over = io::CpJump {
+        turned_over: true,
+        ..jump.clone()
+    };
+    for (what, op) in [
+        ("not marked spatial", unmarked),
+        ("turned", turned),
+        ("turned over", turned_over),
+    ] {
         for parent in [state, flat] {
             let refused = bridge.apply(parent, &Op::CpJump(op.clone()), &Choices::default());
             assert_eq!(

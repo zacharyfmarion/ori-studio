@@ -124,6 +124,8 @@ describe('a diagram saved with its pages held', () => {
   it('writes back as it was read, every page setting it left unsaid now said at the value it was packed by', () => {
     const written = JSON.parse(JSON.stringify(writeDiagram(read())));
     const unsaid = {
+      // Saved before there was a custom size: A4's sides, which its A4 draws nothing with.
+      customSize: { widthMm: 210, heightMm: 297 },
       pathWidthMm: 20,
       pathColor: '#ecece8',
       firstPageSide: 'left',
@@ -132,6 +134,10 @@ describe('a diagram saved with its pages held', () => {
       flowBendSteps: true,
       flowNesting: 0.8,
       flowSteadiness: 0.85,
+      // Saved before numbers could go by the drawing: at their boxes' corners.
+      stepNumbers: 'box',
+      // Saved before a number could go before its caption or be hidden: standing apart.
+      stepNumberDisplay: 'apart',
       // Saved before there was a title block: its first page has none.
       titleBlock: { enabled: false, heightShare: 0.27 },
     };

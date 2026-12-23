@@ -67,6 +67,72 @@ describe('the Diagram’s step keys', () => {
     expect(run('diagram.moveStepLater', { focusedStepId: 'a' }).move).not.toHaveBeenCalled();
   });
 
+  it('moves several selected together, never the primary alone, and claims the key', () => {
+    const moveSelection = vi.fn();
+    const actions = {
+      select: vi.fn(),
+      move: vi.fn(),
+      open: vi.fn(),
+      close: vi.fn(),
+      moveSelection,
+    };
+    const several = { stepIds: steps, selectedStepId: 'a', selectedStepIds: ['a', 'b'] };
+    expect(
+      runDiagramShortcut('diagram.moveStepLater', { ...several, readOnly: false }, actions)
+    ).toBe(true);
+    expect(moveSelection).toHaveBeenCalledWith('later');
+    expect(actions.move).not.toHaveBeenCalled();
+    // At an edge, or on a diagram that cannot change, claimed all the same.
+    expect(
+      runDiagramShortcut('diagram.moveStepEarlier', { ...several, readOnly: true }, actions)
+    ).toBe(true);
+    expect(moveSelection).toHaveBeenCalledOnce();
+    // One selected, as the store names it: moved as ever.
+    expect(
+      run('diagram.moveStepLater', { selectedStepId: 'a', selectedStepIds: ['a'] }).move
+    ).toHaveBeenCalledWith('a', 1);
+  });
+
+  it('grows the selection with Shift and an arrow, in the Steps view’s grid alone', () => {
+    const extendSelection = vi.fn();
+    const actions = {
+      select: vi.fn(),
+      move: vi.fn(),
+      open: vi.fn(),
+      close: vi.fn(),
+      extendSelection,
+    };
+    const state = { stepIds: steps, selectedStepId: 'b', readOnly: false };
+    expect(runDiagramShortcut('diagram.extendSelectionLater', state, actions)).toBe(true);
+    expect(runDiagramShortcut('diagram.extendSelectionEarlier', state, actions)).toBe(true);
+    expect(extendSelection.mock.calls).toEqual([
+      ['later', null],
+      ['earlier', null],
+    ]);
+    // Read-only too: a selection is no edit.
+    expect(
+      runDiagramShortcut('diagram.extendSelectionLater', { ...state, readOnly: true }, actions)
+    ).toBe(true);
+    // The detail and the Pages view show one step: the keys are left to whatever else wants them.
+    for (const elsewhere of [{ detailOpen: true }, { view: 'pages' as const }]) {
+      expect(
+        runDiagramShortcut('diagram.extendSelectionLater', { ...state, ...elsewhere }, actions)
+      ).toBe(false);
+    }
+    expect(extendSelection).toHaveBeenCalledTimes(3);
+  });
+
+  it('hands the rule the focused card, which it goes on from with nothing selected', () => {
+    const extendSelection = vi.fn();
+    const actions = { select: vi.fn(), move: vi.fn(), open: vi.fn(), close: vi.fn() };
+    // Escape left nothing selected, and the focus on b's card.
+    const state = { stepIds: steps, selectedStepId: null, focusedStepId: 'b', readOnly: false };
+    expect(
+      runDiagramShortcut('diagram.extendSelectionLater', state, { ...actions, extendSelection })
+    ).toBe(true);
+    expect(extendSelection).toHaveBeenCalledExactlyOnceWith('later', 'b');
+  });
+
   it('declines everything when there are no steps', () => {
     const actions = { select: vi.fn(), move: vi.fn(), open: vi.fn(), close: vi.fn() };
     const empty = { stepIds: [], selectedStepId: null, readOnly: false };
@@ -78,6 +144,8 @@ describe('the Diagram’s step keys', () => {
       'diagram.openStep',
       'diagram.moveStepEarlier',
       'diagram.moveStepLater',
+      'diagram.extendSelectionEarlier',
+      'diagram.extendSelectionLater',
     ] as const) {
       expect(runDiagramShortcut(id, empty, actions), id).toBe(false);
     }
@@ -121,6 +189,73 @@ describe('the Diagram’s Escape ladder', () => {
     ).toBe(true);
     expect(closeBrowser).toHaveBeenCalledOnce();
     expect(select).not.toHaveBeenCalled();
+  });
+
+  it('drops a drag a Pose view has in hand, outside Annotate, before leaving the detail (pose-floor-rotation, L10)', () => {
+    const select = vi.fn();
+    const close = vi.fn();
+    const cancelGesture = vi.fn(() => true);
+    const pose = { selectedStepId: 'b', detailOpen: true, annotate: null };
+    expect(runDiagramCancel(pose, { select, close, cancelGesture })).toBe(true);
+    expect(cancelGesture).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    // Nothing in hand: the detail closes, then the step is deselected, as ever.
+    cancelGesture.mockReturnValue(false);
+    expect(runDiagramCancel(pose, { select, close, cancelGesture })).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+    expect(runDiagramCancel({ selectedStepId: 'b' }, { select, close, cancelGesture })).toBe(true);
+    expect(select).toHaveBeenCalledWith(null);
+  });
+
+  it('puts Turn Model down after a ring in hand, before leaving the detail (pose-floor-rotation, L10)', () => {
+    const actions = {
+      select: vi.fn(),
+      close: vi.fn(),
+      closeBrowser: vi.fn(),
+      endAnchorPick: vi.fn(),
+      cancelGesture: vi.fn(() => true),
+      endTurnModel: vi.fn(),
+    };
+    const pose = { selectedStepId: 'b', detailOpen: true, annotate: null, turnModel: true };
+    // The browser and the anchor's pick first, as ever.
+    runDiagramCancel({ ...pose, browserOpen: true }, actions);
+    runDiagramCancel({ ...pose, anchorPick: true }, actions);
+    expect(actions.closeBrowser).toHaveBeenCalledOnce();
+    expect(actions.endAnchorPick).toHaveBeenCalledOnce();
+    expect(actions.endTurnModel).not.toHaveBeenCalled();
+    // A ring in hand: back where it was taken, Turn Model still on.
+    expect(runDiagramCancel(pose, actions)).toBe(true);
+    expect(actions.cancelGesture).toHaveBeenCalledOnce();
+    expect(actions.endTurnModel).not.toHaveBeenCalled();
+    // Nothing in hand: Turn Model down, the detail still open.
+    actions.cancelGesture.mockReturnValue(false);
+    expect(runDiagramCancel(pose, actions)).toBe(true);
+    expect(actions.endTurnModel).toHaveBeenCalledOnce();
+    expect(actions.close).not.toHaveBeenCalled();
+    // Down: the detail closes, then the step is deselected.
+    expect(runDiagramCancel({ ...pose, turnModel: false }, actions)).toBe(true);
+    expect(actions.close).toHaveBeenCalledOnce();
+    expect(actions.endTurnModel).toHaveBeenCalledOnce();
+  });
+
+  it('asks for the drag after the References browser and the anchor’s pick, wherever it is held', () => {
+    const actions = {
+      select: vi.fn(),
+      close: vi.fn(),
+      closeBrowser: vi.fn(),
+      endAnchorPick: vi.fn(),
+      cancelGesture: vi.fn(() => true),
+    };
+    const pose = { selectedStepId: 'b', detailOpen: true };
+    runDiagramCancel({ ...pose, browserOpen: true, anchorPick: true }, actions);
+    expect(actions.closeBrowser).toHaveBeenCalledOnce();
+    runDiagramCancel({ ...pose, anchorPick: true }, actions);
+    expect(actions.endAnchorPick).toHaveBeenCalledOnce();
+    expect(actions.cancelGesture).not.toHaveBeenCalled();
+    runDiagramCancel(pose, actions);
+    expect(actions.cancelGesture).toHaveBeenCalledOnce();
+    expect(actions.close).not.toHaveBeenCalled();
   });
 });
 
@@ -354,6 +489,30 @@ describe('Annotate’s keys', () => {
       expect(press(id, {})).toMatchObject({ claimed: false });
     }
   );
+
+  it('binds the repeat arrow to Shift+R, the Fold workspace’s Repeat key, which no other Diagram key or the view’s has, and picks it', () => {
+    const id = 'diagram.toolRepeatArrow';
+    expect(SHORTCUT_DEFINITIONS.find((shortcut) => shortcut.id === id)).toMatchObject({
+      scope: 'diagram',
+      defaultChord: { shift: true, key: 'r' },
+    });
+    // One concept, one key: Fold's Repeat on the Other Side.
+    expect(
+      SHORTCUT_DEFINITIONS.find((shortcut) => shortcut.id === 'fold.toolRepeat')
+    ).toMatchObject({ defaultChord: { shift: true, key: 'r' } });
+    const others = SHORTCUT_DEFINITIONS.filter(
+      (shortcut) =>
+        shortcut.id !== id &&
+        ['diagram', 'diagram-path', 'viewport', 'global'].includes(shortcut.scope) &&
+        shortcut.defaultChords.some(
+          (chord) => chord.key === 'r' && chord.shift && !chord.primary && !chord.alt
+        )
+    );
+    expect(others).toEqual([]);
+    expect(press(id, annotate()).setTool).toHaveBeenCalledWith('repeat-arrow');
+    expect(press(id, annotate('repeat-arrow')).setTool).toHaveBeenCalledWith(null);
+    expect(press(id, {})).toMatchObject({ claimed: false });
+  });
 
   it('flips only a selected fold arrow', () => {
     expect(press('diagram.flipArc', annotate(null, true))).toMatchObject({ claimed: true });

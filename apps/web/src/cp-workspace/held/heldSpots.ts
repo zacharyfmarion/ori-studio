@@ -8,7 +8,8 @@
  *
  * **Keyed to its sheet as a Diagram link is** (`regions/regionCreases.ts`,
  * `implementation-plans/pattern-identity.md`): the sheet's rim where it was
- * keyed, and a relative fingerprint (`rc1:`) of its fold lines. A sheet
+ * keyed, and a relative fingerprint of its fold lines (`rc2:`, the drawing
+ * they make; `rc1:` from before it, read by its own rule). A sheet
  * edited in place keeps its spot; one moved unchanged takes it along; one
  * moved and changed is not guessed at, and folds from the middle until the
  * spot is picked again. The spot itself is measured from the sheet outline's
@@ -27,7 +28,7 @@ import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { sameJson } from '../../lib/documentFile';
 import type { Point } from '../../lib/geometry';
-import { chooseRegionCreases, type StepCreases } from '../regions/regionCreases';
+import { chooseRegionCreases, creasesMatch, type StepCreases } from '../regions/regionCreases';
 import type { RegionFound } from '../regions/regionIdentity';
 import {
   boundariesMatch,
@@ -39,7 +40,7 @@ import {
 export interface HeldSpot {
   /** The sheet, as a Diagram link remembers one: its rim where it was keyed. */
   region: RegionReference;
-  /** The relative fingerprint (`rc1:`) of the sheet's fold lines when keyed: what finds it after a move. */
+  /** The relative fingerprint of the sheet's fold lines when keyed (`rc2:`; `rc1:` from before): what finds it after a move. */
   fingerprint: string;
   /** The spot, from the sheet outline's least corner, in pattern units. */
   at: Point;
@@ -176,11 +177,17 @@ export function withHeldSpot(
   return [...withoutHeldSpot(document, index, entries, sheet), { kind: 'spot', spot }];
 }
 
-/** `spot` keyed again to the sheet `creases` found it on, as that sheet is now; the same spot when nothing moved. */
+/**
+ * `spot` keyed again to the sheet `creases` found it on, as that sheet is now;
+ * the same spot when nothing moved. A fingerprint by an older rule (`rc1:`)
+ * is kept while the sheet's fold lines still match it, as a pose keeps a
+ * link's, so opening a project and saving it rewrites no spot.
+ */
 function reanchored(spot: HeldSpot, creases: StepCreases): HeldSpot {
+  const kept = creasesMatch(creases, { fingerprint: spot.fingerprint, drawn: false });
   const now: HeldSpot = {
     region: regionReferenceFor(creases.sheet),
-    fingerprint: creases.fingerprint,
+    fingerprint: kept ? spot.fingerprint : creases.fingerprint,
     at: spot.at,
   };
   return sameJson(now, spot) ? spot : now;

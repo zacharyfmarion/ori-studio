@@ -6,6 +6,10 @@ export interface SegmentedRowOption {
   id: string;
   label: string;
   icon?: ReactNode;
+  /** The app's tooltip over the option, rather than the native title (`SegmentedOption.tooltip`). */
+  tooltip?: ReactNode;
+  /** This option alone refuses a choice, its tooltip saying why (`SegmentedOption.disabled`). */
+  disabled?: boolean;
 }
 
 /**
@@ -21,6 +25,7 @@ export function SegmentedRow({
   title,
   help,
   aside,
+  divider,
   onChange,
   onReset,
 }: {
@@ -33,6 +38,8 @@ export function SegmentedRow({
   help?: string;
   /** A mark of the caller's own beside the label (`FieldRow.aside`). */
   aside?: ReactNode;
+  /** The rule under the row (`FieldRow.divider`). */
+  divider?: boolean;
   onChange: (value: string) => void;
   onReset?: () => void;
 }) {
@@ -44,6 +51,7 @@ export function SegmentedRow({
       title={title}
       help={help}
       aside={aside}
+      divider={divider}
       onReset={onReset}
     >
       <SegmentedControl
@@ -53,6 +61,8 @@ export function SegmentedRow({
           value: option.id,
           label: option.label,
           icon: option.icon,
+          ...(option.tooltip !== undefined ? { tooltip: option.tooltip } : {}),
+          ...(option.disabled ? { disabled: true } : {}),
         }))}
         value={value}
         disabled={disabled}

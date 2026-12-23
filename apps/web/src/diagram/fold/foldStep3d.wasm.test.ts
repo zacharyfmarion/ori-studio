@@ -8,13 +8,15 @@ import { foldPlacedCardCamera } from '../../fold/canvas/placed/foldPlacedPicture
 import { foldPlacedMesh } from '../../fold/canvas/placed/foldPlacedMesh';
 import { initialFoldReaderState, withFoldCursor } from '../../fold/document/foldReaderState';
 import { sequenceOf, step } from '../../fold/document/foldSequence.fixtures';
-import type {
-  FoldPlainOp,
-  FoldSequenceDocument,
-  FoldStepNode,
+import {
+  SQUARE_PAPER,
+  type FoldPlainOp,
+  type FoldSequenceDocument,
+  type FoldStepNode,
 } from '../../fold/document/foldSequenceDocument';
 import { readFoldSequences } from '../../fold/document/foldSequenceFile';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
+import { createFoldEngineIoCalls } from '../../fold/engine/foldEngineIoCalls';
 import { isPlacedFoldScene, type FoldPlacedScene } from '../../fold/engine/foldEngineWire';
 import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
 import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
@@ -38,6 +40,9 @@ import {
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { capturedStyleChange } from '../pictures/lighting';
+import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
+import { storedScene } from '../pictures/storedScene';
 import { folded3dSceneMesh } from '../../cp-workspace/folded/folded3dStoredScene';
 import { foldDiagramSentence } from './foldDiagramSentence';
 import { pullFoldTargets, type FoldPullTarget } from './foldPull';
@@ -357,6 +362,82 @@ describe.skipIf(!available)(
         )
       ).toBe('Mountain fold to 90°.');
     }, 60_000);
+
+    it('draws an imported 3D pattern’s one fold taken further as its crease pattern’s instruction, not the one left as it stood', async () => {
+      const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+      wasm.initSync({ module: readFileSync(WASM) });
+      const raw = new wasm.FoldEngine();
+      const calls = { ...createFoldEngineCalls(raw), ...createFoldEngineIoCalls(raw) };
+      const ok = <T extends { status: string }>(outcome: T) => {
+        if (outcome.status !== 'ok') throw new Error(JSON.stringify(outcome));
+        return outcome as Extract<T, { status: 'ok' }>;
+      };
+      /** The sheet in three strips, their two valley folds at the angles given, imported after `state`. */
+      const strips = (state: number, angles: [number, number]) => {
+        const text = JSON.stringify({
+          vertices_coords: [
+            [0, 0],
+            [1 / 3, 0],
+            [2 / 3, 0],
+            [1, 0],
+            [1, 1],
+            [2 / 3, 1],
+            [1 / 3, 1],
+            [0, 1],
+          ],
+          edges_vertices: [
+            [0, 1],
+            [1, 2],
+            [2, 3],
+            [3, 4],
+            [4, 5],
+            [5, 6],
+            [6, 7],
+            [7, 0],
+            [1, 6],
+            [2, 5],
+          ],
+          edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'V', 'V'],
+          edges_foldAngle: [0, 0, 0, 0, 0, 0, 0, 0, ...angles],
+        });
+        const opened = ok(calls.importCp({ format: 'fold', text }, { kind: 'after', state }));
+        return ok(
+          calls.importPick(
+            opened.import,
+            opened.components.map(() => 0)
+          )
+        );
+      };
+      const both = strips(ok(calls.sheet(SQUARE_PAPER)).state, [90, 90]);
+      const further = strips(both.state, [90, 120]);
+      const document = sequenceOf([
+        step('both', null, both.op),
+        step('further', 'both', further.op),
+      ]);
+      const session = await sessionAt(document, 'further');
+      const foldsOf = async (stepId: string) => {
+        const result = await captureFoldStep(
+          session,
+          {
+            sequence: document.id,
+            step: stepId,
+            moment: 'before',
+            render: { mode: 'crease-pattern', rotationDeg: 0 },
+          },
+          { t }
+        );
+        if (result.status !== 'captured') throw new Error(JSON.stringify(result));
+        const { captured } = result;
+        if (captured.kind !== 'picture' || captured.picture.kind !== 'scene')
+          throw new Error('not a drawing');
+        return storedScene(captured.picture)!
+          .items.flatMap((item) => (item.kind === 'line' && item.role !== 'edge' ? [item] : []))
+          .sort((left, right) => left.a[0] - right.a[0])
+          .map((item) => item.role);
+      };
+      expect(await foldsOf('both')).toEqual(['diagram-valley', 'diagram-valley']);
+      expect(await foldsOf('further')).toEqual(['valley', 'diagram-valley']);
+    }, 60_000);
   }
 );
 
@@ -368,6 +449,7 @@ const {
   poseDiagramFoldStep,
   poseDiagramFoldStep3d,
   refreshDiagramFoldStep,
+  relightDiagramFoldStep,
   spreadDiagramFoldStep3d,
 } = await import('./foldStepActions');
 const { useFoldStep3dPose } = await import('./useFoldStep3dPose');
@@ -413,7 +495,7 @@ describe.skipIf(!available)(
       held.session = null;
     });
 
-    it('turns it to the other side, from above, back to its default view, orbits, spreads, and keeps each pose in the file', async () => {
+    it('turns it to the other side, back to its default view, orbits, spreads, and keeps each pose in the file', async () => {
       const raise = state().foldSequences[0]!.document.steps[0]!;
       expect(
         await pullFromFold(
@@ -434,12 +516,6 @@ describe.skipIf(!available)(
         side: 'back',
         camera: foldStateDiagramCamera(scene, 'default', 'back'),
       });
-      // From above, on the side it shows: the state's top view, seen from below.
-      expect(await poseDiagramFoldStep3d(id, 'view-top')).toBe(true);
-      expect(renderOf()).toMatchObject({
-        side: 'back',
-        camera: foldStateDiagramCamera(scene, 'top', 'back'),
-      });
       // An orbit the view rested at.
       const orbit = { yaw: 0.3, pitch: -0.4, zoom: 1.2 };
       expect(await orbitDiagramFoldStep(id, orbit)).toBe(true);
@@ -454,8 +530,9 @@ describe.skipIf(!available)(
       const before = state().diagramHistory.past.length;
       expect(await poseDiagramFoldStep(id, 'rotate-left')).toBe(false);
       expect(state().diagramHistory.past.length).toBe(before);
-      // Each pose its own undo step; the file reads the 3D step back as it is.
-      expect(before).toBeGreaterThan(pulled + 3);
+      // Each pose its own undo step — the other side, the orbit and Reset; Spread Layers, whose solve
+      // fails here, left the step as it was — and the file reads the 3D step back as it is.
+      expect(before).toBeGreaterThanOrEqual(pulled + 3);
       const loaded = readDiagram(JSON.parse(JSON.stringify(writeDiagram(state().diagram!))))!;
       expect(loaded.document.steps).toEqual(state().diagram!.steps);
       state().undoDiagram();
@@ -474,6 +551,58 @@ describe.skipIf(!available)(
       expect(relit).not.toBe(LIGHT);
       expect((await refreshDiagramFoldStep(id))?.status).toBe('captured');
       expect(onlyStep().picture).toMatchObject({ styleKey: relit });
+    }, 60_000);
+
+    it('gives it a light of its own, drawn in with its picture as one undo step, kept through a pose, Refresh and the file (diagram-step-light)', async () => {
+      const raise = state().foldSequences[0]!.document.steps[0]!;
+      expect(
+        await pullFromFold(
+          [{ kind: 'step', step: raise.id, moment: 'after' }],
+          { kind: 'end' },
+          { via: 'fold' }
+        )
+      ).toBe(1);
+      const id = onlyStep().id;
+      expect(onlyStep().picture).toMatchObject({ styleKey: LIGHT });
+      const pulled = state().diagramHistory.past.length;
+      const own = { enabled: true, azimuth: 0, elevation: 90, strength: 0.4 };
+      const ownKey = folded3dSceneStyleKey(
+        diagramPaperStyle(stepDiagramStyle(state().diagram!.style, { light: own }))
+      );
+      expect(ownKey).not.toBe(LIGHT);
+
+      expect((await relightDiagramFoldStep(id, own))?.status).toBe('captured');
+      expect(onlyStep()).toMatchObject({ light: own, picture: { styleKey: ownKey } });
+      expect(state().diagramHistory.past.length).toBe(pulled + 1);
+      expect(state().diagramHistory.past.at(-1)?.label).toBe('Change light');
+      // Undo takes the light and its picture back together; redo gives both.
+      state().undoDiagram();
+      expect(onlyStep().light).toBeUndefined();
+      expect(onlyStep().picture).toMatchObject({ styleKey: LIGHT });
+      state().redoDiagram();
+      expect(onlyStep()).toMatchObject({ light: own, picture: { styleKey: ownKey } });
+
+      // A pose is drawn in it too.
+      expect(await poseDiagramFoldStep3d(id, 'turn-over')).toBe(true);
+      expect(onlyStep().picture).toMatchObject({ styleKey: ownKey });
+      // The diagram's light moves: this step is not behind it, and Refresh keeps its own.
+      const base = diagramPaperStyle(DEFAULT_DIAGRAM_STYLE);
+      expect(
+        state().setDiagramStyle({ style: { ...base, light: { ...base.light, azimuth: 200 } } })
+      ).toBe(true);
+      expect(capturedStyleChange(onlyStep(), state().diagram!.style)).toBeNull();
+      expect((await refreshDiagramFoldStep(id))?.status).toBe('captured');
+      expect(onlyStep()).toMatchObject({ light: own, picture: { styleKey: ownKey } });
+      // The file reads it back as it is.
+      const loaded = readDiagram(JSON.parse(JSON.stringify(writeDiagram(state().diagram!))))!;
+      expect(loaded.document.steps).toEqual(state().diagram!.steps);
+
+      // Back to the diagram's light: drawn in the one the diagram has now.
+      expect((await relightDiagramFoldStep(id, null))?.status).toBe('captured');
+      expect(onlyStep().light).toBeUndefined();
+      expect(onlyStep().picture).toMatchObject({
+        styleKey: folded3dSceneStyleKey(diagramPaperStyle(state().diagram!.style)),
+      });
     }, 60_000);
 
     it('keeps one undo step for a drag of the live view that pauses, and none for a capture a press stopped', async () => {

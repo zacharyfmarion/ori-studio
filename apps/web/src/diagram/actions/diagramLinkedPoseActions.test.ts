@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import {
   buildDiagramLinkedPoseActions,
@@ -9,7 +10,13 @@ import {
   layerOrderLabel,
   solutionPlaceLabel,
 } from './diagramLinkedPoseActions';
-import type { DiagramLayerSpread } from '../document/diagramDocument';
+import {
+  DEFAULT_SIMULATED_VIEW,
+  type DiagramCpRender,
+  type DiagramLayerSpread,
+} from '../document/diagramDocument';
+import { storedSimulatedShape } from '../capture/simulatedShape';
+import type { SimulatorShape } from '../../simulator/simulatorShape';
 
 const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
@@ -64,8 +71,27 @@ describe('the linked pose verbs', () => {
     ]);
     expect(
       ids({ render: { mode: 'folded-3d', camera: DEFAULT_FOLDED_3D_CAMERA, side: 'front' } })
-    ).toEqual([...modes, 'turn-over', 'view-top', 'set-upright', 'spread-layers', 'reset']);
-    // A simulation is posed in its own viewport (Pose's transport); here, how it is shown and which way is up.
+    ).toEqual([...modes, 'turn-over', 'set-upright', 'turn-model', 'spread-layers', 'reset']);
+    // A flat fold spread in Perspective 3D: its live view's verbs, the flat ones' turns gone.
+    expect(
+      ids({
+        render: {
+          mode: 'folded-flat',
+          side: 'front',
+          rotationDeg: 0,
+          foldCase: 1,
+          spread: DEFAULT_CONNECTED_SPREAD,
+          presentation: {
+            kind: 'perspective',
+            camera: DEFAULT_FOLDED_3D_CAMERA,
+            orderSide: 'front',
+          },
+        },
+      })
+    ).toEqual([...modes, 'turn-over', 'set-upright', 'spread-layers', 'reset']);
+    // A simulation is posed in its own viewport (Pose's transport and its tools); here, how it is
+    // shown and which way is up. Clear pins and Spring back are its tool window's, as Simulate has
+    // them (Zach, 2026-12-12).
     expect(
       ids({ render: { mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } } })
     ).toEqual([...modes, 'set-upright', 'reset']);
@@ -102,6 +128,58 @@ describe('the linked pose verbs', () => {
       expect(setUpright).toHaveBeenCalledTimes(1);
       expect(pose).not.toHaveBeenCalled();
     }
+  });
+
+  it('turns Turn Model on and off as a toggle, never as a pose, and never waits for a capture', () => {
+    const render = {
+      mode: 'folded-3d' as const,
+      camera: DEFAULT_FOLDED_3D_CAMERA,
+      side: 'front' as const,
+    };
+    const pose = vi.fn();
+    const setTurnModel = vi.fn();
+    const turnModel = (state: Partial<DiagramLinkedPoseState>) =>
+      buildDiagramLinkedPoseActions(
+        { render, readOnly: false, busy: false, solutions: null, ...state },
+        { t, pose, setTurnModel }
+      ).find((action) => action.id === 'turn-model')!;
+
+    const off = turnModel({ liveView: true });
+    expect(off).toMatchObject({
+      label: 'Turn Model',
+      disabled: false,
+      waiting: false,
+      pressed: false,
+    });
+    off.run();
+    expect(setTurnModel).toHaveBeenLastCalledWith(true);
+    // Pressed again, it turns off.
+    turnModel({ liveView: true, turnModel: true }).run();
+    expect(setTurnModel).toHaveBeenLastCalledWith(false);
+    // A capture running holds every verb that changes the picture, but not this.
+    const busy = turnModel({ liveView: true, busy: true });
+    expect(busy).toMatchObject({ disabled: false, waiting: false });
+    expect(busy.hint).toBeUndefined();
+    busy.run();
+    expect(setTurnModel).toHaveBeenCalledTimes(3);
+    expect(pose).not.toHaveBeenCalled();
+
+    // No live view: held from turning on, saying why, but never from turning off.
+    const held = turnModel({});
+    expect(held).toMatchObject({
+      disabled: true,
+      hint: 'Its live view isn’t showing, so there is no model to turn',
+    });
+    held.run();
+    expect(setTurnModel).toHaveBeenCalledTimes(3);
+    expect(turnModel({ turnModel: true })).toMatchObject({ disabled: false, pressed: true });
+    // Read-only still disables it.
+    expect(turnModel({ liveView: true, readOnly: true })).toMatchObject({ disabled: true });
+
+    // Only a 3D picture offers it: not a Simulated step, nor a perspective spread (L5).
+    expect(
+      ids({ render: { mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } } })
+    ).not.toContain('turn-model');
   });
 
   it('stands a flat fold upright while its mirror axes are unknown or found, and holds it, saying why, for a fold with none', () => {
@@ -434,6 +512,34 @@ describe('the linked pose verbs', () => {
       disabled: true,
       hint: 'Already in its starting pose',
     });
+  });
+
+  it('resets a Simulated step flat at the starting view while a face is pinned or the paper posed', () => {
+    const flat = { mode: 'simulated' as const, foldPercent: 0, view: DEFAULT_SIMULATED_VIEW };
+    const read: SimulatorShape = {
+      sheet: 'sk1:sheet',
+      pins: [],
+      posed: false,
+      state: Float32Array.from([0]),
+    };
+    const shaped = (hand: Partial<SimulatorShape>) => ({
+      ...flat,
+      shape: storedSimulatedShape({ ...read, ...hand }, true),
+    });
+    const reset = (render: DiagramCpRender) =>
+      build({ render }).find((action) => action.id === 'reset')!;
+    expect(isDefaultRender(flat)).toBe(true);
+    // Positions alone, flat and still: nothing the hands did.
+    expect(isDefaultRender(shaped({}))).toBe(true);
+    expect(reset(shaped({})).disabled).toBe(true);
+    expect(isDefaultRender({ ...flat, foldPercent: 40 })).toBe(false);
+    expect(isDefaultRender(shaped({ pins: [[0.5, 0.5, 0]] }))).toBe(false);
+    expect(isDefaultRender(shaped({ posed: true }))).toBe(false);
+    expect(reset(shaped({ pins: [[0.5, 0.5, 0]] })).disabled).toBe(false);
+    // Another build's record, which Pose folds from flat: nothing here to let go of.
+    expect(isDefaultRender({ ...flat, shape: { pins: [[0.5, 0.5]], posed: true, id: 'a' } })).toBe(
+      true
+    );
   });
 });
 

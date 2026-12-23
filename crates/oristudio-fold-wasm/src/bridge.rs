@@ -879,6 +879,10 @@ fn land_flat(
             },
             parent: handle,
         }),
+        Ok(Resolved::SpatialView(landed)) => Ok(Held::View {
+            state: Normalised::Spatial(landed),
+            parent: handle,
+        }),
         Ok(Resolved::Jump(landed)) => Ok(Held::Jump {
             state: Normalised::Flat {
                 state: landed,
@@ -897,8 +901,9 @@ fn land_flat(
 
 /// One step from the 3D `parent`, held at `handle` (`crate::spatial`): a
 /// valley or mountain folds in 3D; a precrease creases the plane of its
-/// reference face; Turn over and Rotate turn the home camera; Import CP
-/// lands after it; every other op needs flat paper (D6).
+/// reference face; a compound fold lands through its placed seam; Turn over
+/// and Rotate turn the home camera, and a 3D turn tilts it; Import CP lands
+/// after it; Unfold to, Refold, Adjust order and Collapse need flat paper (D6).
 fn apply_placed(
     parent: &SpatialState,
     handle: u32,
@@ -956,6 +961,10 @@ fn apply_placed(
         }),
         Op::Turn { axis } => view(parent.turn_over_about(*axis)),
         Op::Rotate { rotate } => view(parent.rotate(rotate.angle()?)),
+        Op::Rotate3d { turn } => match parent.turned_3d(turn.turn()?) {
+            Ok(state) => view(state),
+            Err(refusal) => Err(refusal.into()),
+        },
         Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
         Op::Unfold(_) | Op::Refold(_) | Op::AdjustOrder(_) | Op::Collapse(_) => {
             Err(placed_parent(op))
@@ -993,7 +1002,9 @@ fn analysis_of(
             .analysis(parent)
             .ok_or_else(|| asks_its_own(op))?
             .map(|analysis| (analysis, ActionKind::Fold)),
-        Ok(Resolved::View(_) | Resolved::Jump(_)) => return Err(no_plain_fold(op)),
+        Ok(Resolved::View(_) | Resolved::SpatialView(_) | Resolved::Jump(_)) => {
+            return Err(no_plain_fold(op));
+        }
         Err(refusal) => Err(refusal),
     })
 }
@@ -1069,7 +1080,7 @@ pub(crate) fn flat_summary(state: &State) -> Summary {
         faces: state.faces().len(),
         pairs: state.order().len(),
         creases: crease_counts(state.creases()),
-        view: state.view(),
+        view: state.view().into(),
         residual: state.residual(),
         sheet: state.sheet().outline().to_vec(),
         crease_marks: state.crease_marks().len(),
@@ -1101,7 +1112,7 @@ fn spatial_summary(state: &SpatialState) -> Summary {
         faces: parts.faces.len(),
         pairs: parts.order.len(),
         creases: crease_counts(&parts.creases),
-        view: parts.view,
+        view: parts.home_view(),
         residual: state
             .planes()
             .iter()

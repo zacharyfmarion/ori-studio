@@ -108,7 +108,7 @@ function PaneList({
             /* `click`, not `pointerdown`: dismissing on pointerdown unmounts the
                backdrop inside the same commit and the browser delivers the rest
                of the tap to whatever is newly underneath. Measured on an iPad —
-               see the note in `WorkspaceViewDrawer`. */
+               see the note in `ViewSheet`. */
             onClick={close}
           >
             <div

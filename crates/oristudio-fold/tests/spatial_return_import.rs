@@ -13,6 +13,11 @@
 //!   where it is, and a missing `up` is refused. Each lands exactly what the
 //!   same import lands after a flat state whose root has the isometry the
 //!   3D state's root lands with.
+//! - A state turned in 3D (`implementation-plans/fold-3d-hold-still.md`): a
+//!   return to it takes its tilt as it takes its view; a fold or a
+//!   precrease from it that stays 3D keeps the tilt; and a fold that lands
+//!   flat, or an import, after it is seen face-on, the nearest face-on view
+//!   of its camera.
 //!
 //! Every 3D state is checked against the thick-layer oracle (`thick`), the
 //! one judge that is not Edit, and has its scene's payload built and checked
@@ -21,6 +26,7 @@
 #![cfg(feature = "kernel")]
 
 mod payload;
+mod spatial_support;
 mod support;
 mod thick;
 
@@ -28,11 +34,12 @@ use oristudio_fold::isometry::Isometry;
 use oristudio_fold::reversal::{ReturnRefusal, StateRef, restore, restore_pose};
 use oristudio_fold::spatial::{Pose, Vec3};
 use oristudio_fold::{
-    Admitted, CompletionLimits, CreaseKind, CreasePatternInput, Direction, FaceId, FoldAngle,
-    ImportRefusal, ImportTarget, ImportedPattern, Letter, Normalised, Sheet, SideOrder,
-    SpatialParts, SpatialRefusal, SpatialState, StartSide, State, UpSide,
+    Admitted, CompletionLimits, CreaseKind, CreasePatternInput, Direction, Extent, FaceId,
+    FoldAngle, FoldParent, ImportRefusal, ImportTarget, ImportedPattern, Letter, Normalised, Sheet,
+    Side, SideOrder, SpatialFolded, SpatialParts, SpatialRefusal, SpatialRefused, SpatialState,
+    StartSide, State, Turn3d, UpSide, View,
 };
-use oristudio_geometry::convex;
+use oristudio_geometry::{Line, convex};
 use support::*;
 use thick::dot;
 
@@ -537,13 +544,18 @@ fn only_state(pattern: &ImportedPattern) -> State {
 /// face at `root` with `isometry`, in `parent`'s view and at its step: what
 /// an import after `parent` lands when its root lands there.
 fn after_flat(parent: &SpatialState, root: Point, isometry: Isometry) -> State {
+    after_flat_seen(parent.parts().view, parent.parts().step, root, isometry)
+}
+
+/// [`after_flat`] after a parent seen in `view`, at `step`.
+fn after_flat_seen(view: View, step: u32, root: Point, isometry: Isometry) -> State {
     let precreased = creased(&[0.5], &[]);
     let root = face(&precreased, root);
     let mut parts = precreased.into_parts();
     parts.root = root;
     parts.root_isometry = isometry;
-    parts.view = parent.parts().view;
-    parts.step = parent.parts().step;
+    parts.view = view;
+    parts.step = step;
     let flat = State::make(parts).unwrap_or_else(|e| panic!("{e}"));
     only_state(
         &ImportedPattern::new(&pattern(), ImportTarget::After(&flat))
@@ -675,4 +687,287 @@ fn after_a_flat_state_nothing_is_rebased() {
     let pattern = ImportedPattern::new(&pattern(), ImportTarget::After(&creased(&[0.5], &[])))
         .unwrap_or_else(|e| panic!("{} {e}", e.code()));
     assert_eq!(pattern.rebase(), None);
+}
+
+// ---------------------------------------------------------------------------
+// A state turned in 3D
+// ---------------------------------------------------------------------------
+
+/// A 3D turn by `front_back`, `left_right` and `spin` degrees, about the
+/// table's axes. The turns below are stage 1–4's re-expressed in them
+/// (`implementation-plans/fold-3d-hold-still.md` §15), so each is the
+/// rotation it was: spin 150 is left/right 150, and a turn with two angles
+/// about axes that no longer nest the same way is read back from its matrix
+/// ([`TABLE_20_30_40`], [`TABLE_30_M20_40`]).
+fn turn_3d(front_back: f64, left_right: f64, spin: f64) -> Turn3d {
+    Turn3d::new(front_back, left_right, spin)
+        .unwrap_or_else(|| panic!("no turn {front_back} {left_right} {spin}"))
+}
+
+/// Stage 1–4's (20, 30, 40) in the table's angles.
+const TABLE_20_30_40: [f64; 3] = [-2.760_476, 33.825_845, -37.004_502];
+
+/// Stage 1–4's (30, −20, 40) in the table's angles.
+const TABLE_30_M20_40: [f64; 3] = [46.012_895, 37.158_554, 25.413_767];
+
+/// A turn from its three table angles.
+fn turn_of([front_back, left_right, spin]: [f64; 3]) -> Turn3d {
+    turn_3d(front_back, left_right, spin)
+}
+
+fn turned(state: &SpatialState, by: Turn3d) -> SpatialState {
+    state
+        .turned_3d(by)
+        .unwrap_or_else(|e| panic!("{by:?}: {} {e}", e.code()))
+}
+
+fn spatial_of(normalised: Normalised, case: &str) -> SpatialState {
+    match normalised {
+        Normalised::Spatial(state) => state,
+        other => panic!("{case}: not 3D: {other:?}"),
+    }
+}
+
+/// Unfold to takes the goal's tilt by the rule it takes the goal's view: a
+/// return to a step turned in 3D is seen as that step was, its paper what a
+/// return to the same step unturned lands, since a turn moves no face; a
+/// return from a turned state to a step never turned has no tilt.
+#[test]
+fn a_return_to_a_3d_step_takes_its_tilt() {
+    let (precreased, raised) = newer_crease();
+    let by = turn_of(TABLE_30_M20_40);
+    let unturned = mockup();
+    let target = turned(&unturned, by);
+    assert!(target.parts().tilt.is_some());
+
+    let to_turned = restore(
+        StateRef::Spatial(&raised),
+        StateRef::Spatial(&target),
+        &[
+            StateRef::Spatial(&target),
+            StateRef::Flat(&precreased),
+            StateRef::Spatial(&raised),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let state = spatial_of(to_turned.state, "to the turned step");
+    assert_eq!(state.parts().view, target.parts().view);
+    assert_eq!(state.parts().tilt, target.parts().tilt);
+    assert_eq!(state.parts().home(), target.parts().home());
+
+    let to_unturned = restore(
+        StateRef::Spatial(&raised),
+        StateRef::Spatial(&unturned),
+        &[
+            StateRef::Spatial(&unturned),
+            StateRef::Flat(&precreased),
+            StateRef::Spatial(&raised),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let mut seen = spatial_of(to_unturned.state, "to the step unturned")
+        .parts()
+        .clone();
+    assert_eq!(seen.tilt, None);
+    seen.tilt = target.parts().tilt;
+    assert_eq!(state.parts(), &seen, "a turn moves no face");
+
+    // From a turned state to a step never turned: no tilt.
+    let turned_raised = turned(&raised, by);
+    let back = restore(
+        StateRef::Spatial(&turned_raised),
+        StateRef::Spatial(&unturned),
+        &[
+            StateRef::Spatial(&unturned),
+            StateRef::Flat(&precreased),
+            StateRef::Spatial(&raised),
+            StateRef::Spatial(&turned_raised),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let back = spatial_of(back.state, "from the turned state");
+    assert_eq!(back.parts().tilt, None);
+    assert_eq!(back.parts().view, unturned.parts().view);
+}
+
+/// After a state turned in 3D the import is seen face-on: in the nearest
+/// face-on view of the turned camera, with no tilt, landing what it lands
+/// after the unturned state seen that way. A root on the table stays there,
+/// seen from above or, turned past edge-on, from below, with nothing
+/// re-based; a standing root's plane becomes the table with `up` read in
+/// the face-on view, so a turn that shows the model from behind lands it as
+/// Turn over does (`after_a_3d_state_whose_root_stands_its_plane_becomes_the_table`).
+#[test]
+fn after_a_state_turned_in_3d_the_import_is_seen_face_on() {
+    let raised = raised_half(false);
+    for (by, from_below) in [
+        (turn_3d(20.0, 0.0, -30.0), false),
+        (turn_3d(0.0, 150.0, 0.0), true),
+    ] {
+        let tilted = turned(&raised, by);
+        let face_on = tilted.parts().face_on_view();
+        assert_eq!(face_on.flipped, from_below, "{by:?}");
+        let pattern = ImportedPattern::new(
+            &pattern(),
+            ImportTarget::AfterSpatial {
+                state: &tilted,
+                up: None,
+            },
+        )
+        .unwrap_or_else(|e| panic!("{by:?}: {} {e}", e.code()));
+        assert_eq!(pattern.rebase(), None, "{by:?}");
+        let landed = only_state(&pattern);
+        assert_eq!(landed.view(), face_on, "{by:?}");
+        assert_eq!(landed.step(), tilted.parts().step + 1, "{by:?}");
+        let expected = after_flat_seen(
+            face_on,
+            tilted.parts().step,
+            [0.25, 0.5],
+            Isometry::IDENTITY,
+        );
+        assert_eq!(landed.parts(), expected.parts(), "{by:?}");
+    }
+
+    let standing = raised_half(true);
+    let tilted = turned(&standing, turn_3d(0.0, 150.0, 0.0));
+    let face_on = tilted.parts().face_on_view();
+    assert!(face_on.flipped, "seen from behind");
+    for (side, expected, front_up) in [
+        (UpSide::Front, MIRRORED, false),
+        (UpSide::Back, SHIFTED, true),
+    ] {
+        let pattern = ImportedPattern::new(
+            &pattern(),
+            ImportTarget::AfterSpatial {
+                state: &tilted,
+                up: Some(side),
+            },
+        )
+        .unwrap_or_else(|e| panic!("{side:?}: {} {e}", e.code()));
+        let landed = only_state(&pattern);
+        assert_eq!(landed.view(), face_on, "{side:?}");
+        let root = landed.root();
+        assert_eq!(landed.face_at([0.75, 0.5]), Some(root), "{side:?}");
+        let isometry = landed.isometry(root).unwrap_or_default();
+        assert!(
+            isometry.distance_on(&expected, ring_of(&landed, root)) < 1e-12,
+            "{side:?}: {isometry:?}"
+        );
+        assert_eq!(landed.front_up(root), Some(front_up), "{side:?}");
+        let expected = after_flat_seen(face_on, tilted.parts().step, [0.75, 0.5], isometry);
+        assert_eq!(landed.parts(), expected.parts(), "{side:?}");
+    }
+}
+
+/// The line `x = c` read in the plane of the face at `on`, and the side the
+/// sheet point `moving` is on.
+fn x_in_plane(state: &SpatialState, on: Point, c: f64, moving: Point) -> (Line, Side) {
+    spatial_support::plane_line(FoldParent::Spatial(state), on, [c, 0.0], [c, 1.0], moving)
+}
+
+/// The 3D state a fold or a precrease lands, realised by the oracle.
+fn stays_3d(landed: Result<SpatialFolded, SpatialRefused>, case: &str) -> SpatialState {
+    let folded = landed.unwrap_or_else(|e| panic!("{case}: {} {e}", e.code()));
+    spatial_support::spatial(folded, case)
+}
+
+/// What `make` lands from `model` turned in 3D by `by` keeps the turned
+/// camera, tilt and all, and its paper is what `make` lands from `model`
+/// unturned but numbered as the turn's step: a turn moves no face. Returns
+/// the state landed from the turned model.
+fn keeps_the_tilt(
+    model: &SpatialState,
+    by: Turn3d,
+    make: impl Fn(&SpatialState, &str) -> SpatialState,
+) -> SpatialState {
+    let tilted = turned(model, by);
+    let camera = tilted.parts();
+    assert!(camera.tilt.is_some());
+    let state = make(&tilted, "turned");
+    assert_eq!(state.parts().view, camera.view);
+    assert_eq!(state.parts().tilt, camera.tilt);
+    assert_eq!(state.parts().home(), camera.home());
+    let unturned = make(
+        &model.with_view(model.parts().view, camera.step),
+        "unturned",
+    );
+    let mut seen = unturned.parts().clone();
+    assert_eq!(seen.tilt, None);
+    seen.tilt = camera.tilt;
+    assert_eq!(state.parts(), &seen, "a turn moves no face");
+    state
+}
+
+/// A fold from a state turned in 3D that stays 3D keeps the camera it was
+/// made from, tilt and all: the model is seen as it was. On the raised half
+/// turned, the strip short of x = 0.25 on the table is raised 45°.
+#[test]
+fn a_fold_from_a_state_turned_in_3d_that_stays_3d_keeps_the_tilt() {
+    let raised = raised_half(false);
+    let on = [0.375, 0.5];
+    let op = spatial_support::op_in(on, x_in_plane(&raised, on, 0.25, [0.1, 0.5]), V, 45.0);
+    let state = keeps_the_tilt(&raised, turn_of(TABLE_20_30_40), |parent, case| {
+        stays_3d(FoldParent::Spatial(parent).fold(&op), case)
+    });
+    assert_eq!(state.parts().open.len(), 2, "the half still stands");
+}
+
+/// A precrease of a state turned in 3D keeps its camera, tilt and all, as a
+/// fold that stays 3D does, and creases what it creases on the state
+/// unturned: on the raised half turned, x = 0.25 across the half on the
+/// table, flat.
+#[test]
+fn a_precrease_of_a_state_turned_in_3d_keeps_the_tilt() {
+    let raised = raised_half(false);
+    let on = [0.375, 0.5];
+    let op = spatial_support::op_in(on, x_in_plane(&raised, on, 0.25, [0.1, 0.5]), V, 180.0);
+    let state = keeps_the_tilt(&raised, turn_of(TABLE_20_30_40), |parent, case| {
+        stays_3d(parent.precrease(&op, &Extent::Whole), case)
+    });
+    let parts = state.parts();
+    let made = &parts.creases[crease_through(parts, [0.25, 0.5])];
+    assert_eq!(made.kind, CreaseKind::Flat(V));
+    assert_eq!(parts.open.len(), 1, "only the half stands");
+}
+
+/// A fold from a state turned in 3D that lands flat is seen face-on, as an
+/// import after it is: in the nearest face-on view of the turned camera,
+/// with no tilt (a flat state keeps none), landing what the same fold lands
+/// from the unturned state seen in that view. The standing root, turned to
+/// be seen from behind, has the half on the table folded up flat against
+/// it (D5): each `up` is read in the face-on view, so the side of the
+/// reference face it names faces the viewer, who looks from below.
+#[test]
+fn a_fold_from_a_state_turned_in_3d_that_lands_flat_is_seen_face_on() {
+    let standing = raised_half(true);
+    let tilted = turned(&standing, turn_3d(0.0, 150.0, 0.0));
+    let face_on = tilted.parts().face_on_view();
+    assert!(face_on.flipped, "seen from behind");
+    assert!(!standing.parts().view.flipped);
+    let seen = standing.with_view(face_on, tilted.parts().step);
+    let on = [0.25, 0.5];
+    let line = x_in_plane(&tilted, on, 0.5, on);
+    for side in [UpSide::Front, UpSide::Back] {
+        let op = spatial_support::op_in(on, line, V, 90.0).with_up(side);
+        let fold = |parent: &SpatialState, case: &str| {
+            spatial_support::flat(
+                spatial_support::folded(FoldParent::Spatial(parent), &op, case),
+                case,
+            )
+        };
+        let (landed, rebase) = fold(&tilted, "turned");
+        assert_valid(&landed);
+        assert!(rebase.is_some(), "{side:?}: the root stood");
+        assert_eq!(landed.view(), face_on, "{side:?}");
+        assert_eq!(landed.step(), tilted.parts().step + 1, "{side:?}");
+        let reference = face(&landed, on);
+        assert_eq!(
+            landed.seen_front_up(reference),
+            Some(side == UpSide::Front),
+            "{side:?}"
+        );
+        let (expected, expected_rebase) = fold(&seen, "unturned, seen face-on");
+        assert_eq!(rebase, expected_rebase, "{side:?}");
+        assert_eq!(landed.parts(), expected.parts(), "{side:?}");
+    }
 }

@@ -1,18 +1,19 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DiagramShortcutId } from '../keyboard/shortcuts';
+import type { DiagramShortcutId, ViewportShortcutId } from '../keyboard/shortcuts';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { EDIT_PATH } from './annotate/annotateTools';
 import { ARROW_BEND } from './annotate/annotationModel';
-import type { KnownDiagramAnnotation } from './document/diagramDocument';
-import { stepsIn } from './document/diagramSteps.fixtures';
-import { useDiagramShortcuts } from './useDiagramShortcuts';
+import { createDiagram, type KnownDiagramAnnotation } from './document/diagramDocument';
+import { cpStep, stepsIn } from './document/diagramSteps.fixtures';
+import { registerDiagramGestureCancel, useDiagramShortcuts } from './useDiagramShortcuts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const runtime = vi.hoisted(() => ({
   diagram: null as ((id: DiagramShortcutId) => boolean) | null,
+  viewport: null as ((id: ViewportShortcutId) => boolean) | null,
   armed: null as (() => boolean) | null,
 }));
 vi.mock('../keyboard/shortcutRuntime', () => ({
@@ -25,7 +26,15 @@ vi.mock('../keyboard/shortcutRuntime', () => ({
       runtime.diagram = null;
     };
   },
-  registerViewportShortcutExecutor: () => () => {},
+  registerViewportShortcutExecutor: (
+    _surface: 'diagram',
+    executor: (id: ViewportShortcutId) => boolean
+  ) => {
+    runtime.viewport = executor;
+    return () => {
+      runtime.viewport = null;
+    };
+  },
   registerArmedMode: (armed: () => boolean) => {
     runtime.armed = armed;
     return () => {
@@ -36,6 +45,12 @@ vi.mock('../keyboard/shortcutRuntime', () => ({
   releaseShortcutViewportSurface: () => {},
 }));
 
+const analytics = vi.hoisted(() => ({ trackDiagramStepsReordered: vi.fn() }));
+vi.mock('../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../analytics')>()),
+  ...analytics,
+}));
+
 const state = () => useWorkspaceStore.getState();
 const order = () => state().diagram!.steps.map((entry) => entry.id);
 const OVER = { kind: 'turn-over', axis: 'vertical' } as const;
@@ -43,8 +58,11 @@ const OVER = { kind: 'turn-over', axis: 'vertical' } as const;
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
+/** The step menu the keys open: none, unless a test opens one. */
+const menu = { open: (_stepId: string): boolean => false };
+
 function Keys() {
-  useDiagramShortcuts({ openStepMenu: () => false });
+  useDiagramShortcuts({ openStepMenu: (stepId) => menu.open(stepId) });
   return null;
 }
 
@@ -61,6 +79,7 @@ afterEach(() => {
   host?.remove();
   root = null;
   host = null;
+  menu.open = () => false;
 });
 
 describe('moving a step with Alt+arrows past a turn (D22)', () => {
@@ -97,6 +116,80 @@ describe('moving a step with Alt+arrows past a turn (D22)', () => {
   });
 });
 
+describe('the keys with several entries selected (diagram-batch-step-actions)', () => {
+  /** `first turn second third`, the first two selected, the turn the primary. */
+  function twoSelected() {
+    const first = state().addDiagramStep()!;
+    const turn = state().insertDiagramTurn(OVER)!;
+    const second = state().addDiagramStep()!;
+    const third = state().addDiagramStep()!;
+    state().pressDiagramStep(first, { toggle: false, range: false });
+    state().pressDiagramStep(turn, { toggle: false, range: true });
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+    expect(state().diagramSelectedStepId).toBe(turn);
+    analytics.trackDiagramStepsReordered.mockClear();
+    return [first, turn, second, third];
+  }
+
+  it('moves them all with Alt+arrows, still selected, counted as the keys', () => {
+    const [first, turn, second, third] = twoSelected();
+    expect(runtime.diagram!('diagram.moveStepLater')).toBe(true);
+    expect(order()).toEqual([second, first, turn, third]);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledWith('keys', 2, false);
+    expect(runtime.diagram!('diagram.moveStepEarlier')).toBe(true);
+    // At the start: claimed, and nothing moves.
+    expect(runtime.diagram!('diagram.moveStepEarlier')).toBe(true);
+    expect(order()).toEqual([first, turn, second, third]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledTimes(2);
+  });
+
+  it('grows and shrinks them by one with Shift+arrows, in the Steps view alone', () => {
+    const [first, turn, second] = twoSelected();
+    expect(runtime.diagram!('diagram.extendSelectionLater')).toBe(true);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn, second]);
+    expect(runtime.diagram!('diagram.extendSelectionEarlier')).toBe(true);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+    state().setDiagramView('pages');
+    expect(runtime.diagram!('diagram.extendSelectionLater')).toBe(false);
+  });
+
+  it('clears them all with Escape', () => {
+    twoSelected();
+    expect(runtime.viewport!('viewport.cancel')).toBe(true);
+    expect(state().diagramSelectedStepIds).toEqual([]);
+    expect(state().diagramSelectedStepId).toBeNull();
+  });
+
+  it('opens their menu at the primary with the menu key, keeping them all', () => {
+    const [first, turn] = twoSelected();
+    expect(runtime.viewport!('viewport.contextMenu')).toBe(false);
+    const opened: string[] = [];
+    menu.open = (stepId) => {
+      opened.push(stepId);
+      return true;
+    };
+    expect(runtime.viewport!('viewport.contextMenu')).toBe(true);
+    expect(opened).toEqual([turn]);
+    expect(state().diagramSelectedStepIds).toEqual([first, turn]);
+  });
+});
+
+describe('a step moved by the keys alone', () => {
+  it('is counted as moved by the keys, once it moved', () => {
+    const first = state().addDiagramStep()!;
+    const second = state().addDiagramStep()!;
+    state().selectDiagramStep(first);
+    analytics.trackDiagramStepsReordered.mockClear();
+    runtime.diagram!('diagram.moveStepLater');
+    expect(order()).toEqual([second, first]);
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledWith('keys', 1, false);
+    // Already last: nothing moved, nothing counted.
+    runtime.diagram!('diagram.moveStepLater');
+    expect(analytics.trackDiagramStepsReordered).toHaveBeenCalledOnce();
+  });
+});
+
 describe('the anchor’s pick mode and the touch View sheet’s Escape (review of 16g)', () => {
   it('claims Escape while a pick is armed in the Diagram, and not once another workspace has the keys', () => {
     const svg =
@@ -118,6 +211,109 @@ describe('the anchor’s pick mode and the touch View sheet’s Escape (review o
     useWorkspaceStore.setState({ activePanelId: 'crease-pattern' });
     expect(state().activeEditingContext).toBe('crease-pattern');
     expect(runtime.armed!()).toBe(false);
+  });
+});
+
+describe('Escape over a drag a Pose view holds (pose-floor-rotation, L10)', () => {
+  it('drops the drag and keeps the detail open, and leaves the detail on the next press', () => {
+    const stepId = state().addDiagramStep()!;
+    state().openDiagramStep(stepId, 'pose');
+    // A drag in hand in Pose (the Spread view's reveal), registered as that view registers it.
+    let inHand = true;
+    const cancel = vi.fn(() => {
+      const had = inHand;
+      inHand = false;
+      return had;
+    });
+    const release = registerDiagramGestureCancel(cancel);
+    try {
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(state().diagramDetail).toBe('pose');
+      // Nothing in hand now: the next Escape leaves the detail, as ever.
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(state().diagramDetail).toBeNull();
+      expect(state().diagramSelectedStepId).toBe(stepId);
+    } finally {
+      release();
+    }
+  });
+
+  it('drops a ring in hand, then puts Turn Model down, then leaves the detail', () => {
+    const step = cpStep('step-3d', {
+      mode: 'folded-3d',
+      camera: { yaw: 0.5, pitch: -0.4, zoom: 1 },
+      side: 'front',
+    });
+    useWorkspaceStore.setState({
+      diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+    });
+    state().openDiagramStep(step.id, 'pose');
+    state().setDiagramPoseTurnModel(true);
+    // A ring in hand, its cancel registered as the 3D view registers it while Turn Model is on.
+    let inHand = true;
+    const release = registerDiagramGestureCancel(() => {
+      const had = inHand;
+      inHand = false;
+      return had;
+    });
+    try {
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(inHand).toBe(false);
+      expect(state().diagramPoseTurnModel).toBe(true);
+      // Nothing in hand: Turn Model goes down, and the detail stays.
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(state().diagramPoseTurnModel).toBe(false);
+      expect(state().diagramDetail).toBe('pose');
+      expect(runtime.viewport!('viewport.cancel')).toBe(true);
+      expect(state().diagramDetail).toBeNull();
+    } finally {
+      release();
+    }
+  });
+
+  it('leaves Turn Model alone in Annotate, whose rungs Escape walks instead', () => {
+    const step = cpStep('step-3d', {
+      mode: 'folded-3d',
+      camera: { yaw: 0.5, pitch: -0.4, zoom: 1 },
+      side: 'front',
+    });
+    useWorkspaceStore.setState({
+      diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [step] },
+    });
+    state().openDiagramStep(step.id, 'annotate');
+    state().setDiagramPoseTurnModel(true);
+    expect(runtime.viewport!('viewport.cancel')).toBe(true);
+    expect(state().diagramDetail).toBeNull();
+    expect(state().diagramPoseTurnModel).toBe(true);
+  });
+
+  it('leaves Turn Model alone where its rings are not up: a flat step, or a read-only diagram', () => {
+    const flat = cpStep('step-flat', {
+      mode: 'folded-flat',
+      side: 'front',
+      rotationDeg: 0,
+      foldCase: 1,
+    });
+    const spatial = cpStep('step-3d', {
+      mode: 'folded-3d',
+      camera: { yaw: 0.5, pitch: -0.4, zoom: 1 },
+      side: 'front',
+    });
+    useWorkspaceStore.setState({
+      diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [flat, spatial] },
+    });
+    state().openDiagramStep(flat.id, 'pose');
+    state().setDiagramPoseTurnModel(true);
+    expect(runtime.viewport!('viewport.cancel')).toBe(true);
+    expect(state().diagramDetail).toBeNull();
+    expect(state().diagramPoseTurnModel).toBe(true);
+    state().openDiagramStep(spatial.id, 'pose');
+    state().setDiagramPoseTurnModel(true);
+    useWorkspaceStore.setState({ diagramReadOnly: true });
+    expect(runtime.viewport!('viewport.cancel')).toBe(true);
+    expect(state().diagramDetail).toBeNull();
+    expect(state().diagramPoseTurnModel).toBe(true);
   });
 });
 

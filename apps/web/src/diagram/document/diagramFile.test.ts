@@ -57,6 +57,8 @@ import {
 import { markup, sceneOf, sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import { diagramLayoutSteps } from '../pages/diagramPages';
 import { cellSlots } from '../pages/stepPlaces';
+import { simulatorShapeOf, storedSimulatedShape } from '../capture/simulatedShape';
+import type { SheetPoint } from '../../simulator/simulatorShape';
 
 function sequentialIds(): DiagramIdFactory {
   let next = 0;
@@ -163,6 +165,34 @@ describe('writeDiagram / readDiagram', () => {
     expect(throughJson(writeDiagram(both.document)).page.firstPageSide).toBe('both');
   });
 
+  it('writes how the step numbers show, and reads a file without it, or with a way this build has no name for, as numbers standing apart', () => {
+    const plain = throughJson(writeDiagram(sampleDiagram()));
+    expect(plain.page.stepNumberDisplay).toBe('apart');
+    const { stepNumberDisplay: _display, ...unsaid } = plain.page;
+    // Every file saved before the choice drew its numbers apart.
+    expect(readDiagram({ ...plain, page: unsaid })!.document.page.stepNumberDisplay).toBe('apart');
+    for (const display of ['caption', 'hidden'] as const) {
+      const chosen = setPageSetup(sampleDiagram(), { stepNumberDisplay: display });
+      const written = throughJson(writeDiagram(chosen));
+      expect(written.page.stepNumberDisplay).toBe(display);
+      const read = readDiagram(written)!;
+      expect(read.readOnly).toBe(false);
+      expect(read.document).toEqual(chosen);
+    }
+    // Damage reads as apart; a way this build has no name for is a newer build's, shown apart and kept.
+    expect(
+      readDiagram({ ...plain, page: { ...plain.page, stepNumberDisplay: 2 } })!.document.page
+        .stepNumberDisplay
+    ).toBe('apart');
+    const newer = readDiagram({ ...plain, page: { ...plain.page, stepNumberDisplay: 'margin' } })!;
+    expect(newer.readOnly).toBe(false);
+    expect(newer.document.page.stepNumberDisplay).toBe('apart');
+    expect(throughJson(writeDiagram(newer.document)).page.stepNumberDisplay).toBe('margin');
+    // Set here, it is this build's again.
+    const set = setPageSetup(newer.document, { stepNumberDisplay: 'caption' });
+    expect(throughJson(writeDiagram(set)).page.stepNumberDisplay).toBe('caption');
+  });
+
   it('writes the flow band’s width and colour whatever they are, and reads a file without them as their legacy values', () => {
     const plain = throughJson(writeDiagram(sampleDiagram()));
     expect(plain.page).toMatchObject({ pathWidthMm: 20, pathColor: '#ecece8' });
@@ -265,14 +295,106 @@ describe('writeDiagram / readDiagram', () => {
           .stepsPerPage
       ).toBe(8);
     }
-    // A newer build's 6 columns of 3 rows, its steps per page unsaid: 18, as it meant them, saved as it came and said.
-    const wide = page({ columns: 6, rows: 3 });
-    expect(wide.document.page).toMatchObject({ columns: 5, rows: 3, stepsPerPage: 18 });
+    // A newer build's 24 columns of 1 row, its steps per page unsaid: 24, as it meant them, saved as it came and said.
+    const wide = page({ columns: 24, rows: 1 });
+    expect(wide.document.page).toMatchObject({ columns: 23, rows: 1, stepsPerPage: 24 });
     expect(throughJson(writeDiagram(wide.document)).page).toEqual({
       ...before,
-      columns: 6,
-      rows: 3,
-      stepsPerPage: 18,
+      columns: 24,
+      rows: 1,
+      stepsPerPage: 24,
+    });
+  });
+
+  describe('a custom paper size and one column (diagram-custom-paper-and-one-column.md)', () => {
+    const written = () => throughJson(writeDiagram(sampleDiagram()));
+    /** The sample diagram as a file saying `patch` on its page, its custom size unsaid unless the patch says it. */
+    const page = (patch: Record<string, unknown>) => {
+      const file = written();
+      const { customSize: _unsaid, ...before } = file.page;
+      return readDiagram({ ...file, page: { ...before, ...patch } })!;
+    };
+
+    it('writes a custom size whole, and reads it back as it was', () => {
+      const custom = setPageSetup(sampleDiagram(), {
+        size: 'custom',
+        customSize: { widthMm: 170, heightMm: 240.5 },
+        orientation: 'landscape',
+      });
+      const file = throughJson(writeDiagram(custom));
+      expect(file.page).toMatchObject({
+        size: 'custom',
+        customSize: { widthMm: 170, heightMm: 240.5 },
+        orientation: 'landscape',
+      });
+      // Right after the size, in the order of the table.
+      expect(Object.keys(file.page).slice(0, 3)).toEqual(['size', 'customSize', 'orientation']);
+      const read = readDiagram(file)!;
+      expect(read.readOnly).toBe(false);
+      expect(read.document.newer).toBeUndefined();
+      expect(read.document).toEqual(custom);
+      // Kept under a named size, for the file to say every setting.
+      const named = throughJson(writeDiagram(setPageSetup(custom, { size: 'a5' })));
+      expect(named.page.customSize).toEqual({ widthMm: 170, heightMm: 240.5 });
+    });
+
+    it('reads a custom size it is not told as A4’s sides, and damage as its legacy value', () => {
+      const legacy = { widthMm: 210, heightMm: 297 };
+      expect(page({}).document.page.customSize).toEqual(legacy);
+      // `custom` with no sides said, hand-edited: an A4 sheet.
+      expect(page({ size: 'custom' }).document.page).toMatchObject({
+        size: 'custom',
+        customSize: legacy,
+      });
+      expect(
+        page({ customSize: { widthMm: '170', heightMm: 240 } }).document.page.customSize
+      ).toEqual({ widthMm: 210, heightMm: 240 });
+      const notASheet = page({ customSize: 'big' });
+      expect(notASheet.document.page.customSize).toEqual(legacy);
+      expect(notASheet.document.newer).toBeUndefined();
+    });
+
+    it('carries a newer build’s custom size as it came, a side past the range or a field it has no name for, shown held to the range', () => {
+      for (const [customSize, shown] of [
+        [
+          { widthMm: 1200, heightMm: 240 },
+          { widthMm: 1000, heightMm: 240 },
+        ],
+        [
+          { widthMm: 170, heightMm: 40 },
+          { widthMm: 170, heightMm: 100 },
+        ],
+        [
+          { widthMm: 170, heightMm: 240, bleedMm: 3 },
+          { widthMm: 170, heightMm: 240 },
+        ],
+      ] as const) {
+        const label = JSON.stringify(customSize);
+        const newer = page({ size: 'custom', customSize });
+        expect(newer.readOnly, label).toBe(false);
+        expect(newer.document.page.customSize, label).toEqual(shown);
+        expect(newer.document.newer, label).toEqual({ page: { customSize } });
+        expect(throughJson(writeDiagram(newer.document)).page.customSize, label).toEqual(
+          customSize
+        );
+        // Typed here, it is this build's.
+        const typed = setPageSetup(newer.document, { customSize: { widthMm: 180, heightMm: 240 } });
+        expect(throughJson(writeDiagram(typed)).page.customSize, label).toEqual({
+          widthMm: 180,
+          heightMm: 240,
+        });
+      }
+    });
+
+    it('reads one column as this build’s, and none as a newer build’s', () => {
+      const one = page({ layout: 'grid', columns: 1 });
+      expect(one.document.page.columns).toBe(1);
+      expect(one.document.newer).toBeUndefined();
+      expect(throughJson(writeDiagram(one.document)).page.columns).toBe(1);
+      const none = page({ layout: 'grid', columns: 0 });
+      expect(none.document.page.columns).toBe(1);
+      expect(none.document.newer).toEqual({ page: { columns: 0 } });
+      expect(throughJson(writeDiagram(none.document)).page.columns).toBe(0);
     });
   });
 
@@ -839,6 +961,7 @@ describe('writeDiagram / readDiagram', () => {
           band: 0,
           bend: true,
           zoomScale: 2,
+          numberRoom: 9.43,
         },
         'step-2': { box: [12, 30.04, 70, 90], scale: { mmPerUnit: 0.512346 }, band: 0 },
       },
@@ -860,6 +983,7 @@ describe('writeDiagram / readDiagram', () => {
             band: 0,
             bend: true,
             zoomScale: 2,
+            numberRoom: 9.43,
           },
         },
       });
@@ -871,6 +995,7 @@ describe('writeDiagram / readDiagram', () => {
         'band',
         'bend',
         'zoomScale',
+        'numberRoom',
       ]);
       const read = readDiagram(written)!;
       expect(read.readOnly).toBe(false);
@@ -927,6 +1052,9 @@ describe('writeDiagram / readDiagram', () => {
         withStep({ bend: 'yes' }),
         withStep({ zoomScale: 0 }),
         withStep({ zoomScale: 'fill' }),
+        withStep({ numberRoom: -1 }),
+        withStep({ numberRoom: '5' }),
+        withStep({ numberRoom: Number.POSITIVE_INFINITY }),
       ]) {
         const read = readDiagram({
           ...written,
@@ -1067,6 +1195,8 @@ describe('writeDiagram / readDiagram', () => {
         JSON.stringify(
           {
             size: 'a4',
+            // A4's sides, which an A4 draws nothing with: a file says every setting.
+            customSize: { widthMm: 210, heightMm: 297 },
             orientation: 'portrait',
             marginMm: 12,
             layout: 'flow',
@@ -1084,6 +1214,10 @@ describe('writeDiagram / readDiagram', () => {
             flowBendSteps: true,
             flowNesting: 0.8,
             flowSteadiness: 0.85,
+            // Numbers at their boxes' corners: every page's before they went by the drawing.
+            stepNumbers: 'box',
+            // Each standing apart: every page's before one could go before its caption or be hidden.
+            stepNumberDisplay: 'apart',
             // No title block: a first page drawn before there was one.
             titleBlock: { enabled: false, heightShare: 0.27 },
           },
@@ -1457,7 +1591,8 @@ describe('a newer build’s work', () => {
     ['a page size it does not know', { page: { size: 'a3' } }, { page: { size: 'a4' } }],
     ['a page key it does not know', { page: { bleedMm: 3 } }, {}],
     ['a margin past what it reads', { page: { marginMm: 45 } }, { page: { marginMm: 30 } }],
-    ['more columns than it lays out', { page: { columns: 8 } }, { page: { columns: 5 } }],
+    ['more columns than it lays out', { page: { columns: 30 } }, { page: { columns: 23 } }],
+    ['more rows than it lays out', { page: { rows: 21 } }, { page: { rows: 20 } }],
     [
       'page numbers with a field it does not know',
       { page: { pageNumbers: { enabled: true, first: 3, at: 'top' } } },
@@ -2546,6 +2681,225 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a repeat arrow', () => {
+    const repeat = (more: Record<string, unknown> = {}) => ({
+      id: 'r-1',
+      kind: 'repeat-arrow',
+      from: [0.3, 0.6],
+      to: [0.45, 0.52],
+      ...more,
+    });
+
+    it('round-trips its ends and how many times it repeats — once when unsaid', () => {
+      const thrice = repeat({ id: 'r-2', repeats: 3 });
+      const ten = repeat({ id: 'r-3', repeats: 10 });
+      const read = withAnnotations([repeat(), thrice, ten]);
+      expect(read).toEqual([repeat(), thrice, ten]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual([
+        repeat(),
+        thrice,
+        ten,
+      ]);
+    });
+
+    it('carries what a newer build might write: more repeats than ten, a field it has no name for', () => {
+      const newer = [repeat({ id: 'r-4', repeats: 11 }), repeat({ id: 'r-5', behind: { to: 1 } })];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose repeats are no count', () => {
+      const damaged = [
+        repeat({ repeats: 0 }),
+        repeat({ id: 'r-6', repeats: 2.5 }),
+        repeat({ id: 'r-7', repeats: 'twice' }),
+      ];
+      expect(withAnnotations(damaged)).toEqual([]);
+    });
+  });
+
+  describe('an arrow whose head keeps its size however short it is', () => {
+    const short = { from: [0.2, 0.5], to: [0.26, 0.47] };
+    const kept = [
+      { id: 'k-1', kind: 'valley-arrow', ...short, bend: 0.1, constantHead: true },
+      { id: 'k-2', kind: 'mountain-arrow', ...short, bend: -0.1, constantHead: true },
+      { id: 'k-3', kind: 'fold-unfold-arrow', ...short, bend: 0.1, constantHead: true },
+      { id: 'k-4', kind: 'pleat-arrow', ...short, constantHead: true },
+    ];
+
+    it('round-trips on every fold and pleat arrow', () => {
+      const read = withAnnotations(kept);
+      expect(read).toEqual(kept);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(kept);
+    });
+
+    it('stays unsaid on an arrow saved before the choice, read and written again, so it draws as it did', () => {
+      const before = { id: 'k-5', kind: 'valley-arrow', ...short, bend: 0.1 };
+      const read = withAnnotations([before]);
+      expect(read).toEqual([before]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'constantHead')).toBe(false);
+      // Said no: the same as unsaid, and written as nothing.
+      expect(withAnnotations([{ ...before, constantHead: false }])).toEqual([before]);
+    });
+
+    it('carries one on a kind with no such head as a newer build writes it', () => {
+      const newer = [
+        { id: 'n-1', kind: 'push-arrow', from: [0.1, 0.5], to: [0.6, 0.5], constantHead: true },
+        { id: 'n-2', kind: 'valley-line', from: [0.1, 0.5], to: [0.6, 0.5], constantHead: true },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose choice is not a yes or a no', () => {
+      expect(withAnnotations([{ ...kept[0], constantHead: 'yes' }])).toEqual([]);
+    });
+  });
+
+  describe('a fold-and-unfold arrow whose stroke starts at its tail', () => {
+    const before = {
+      id: 't-1',
+      kind: 'fold-unfold-arrow',
+      from: [0.2, 0.5],
+      to: [0.6, 0.4],
+      bend: 0.1,
+    };
+    const rewritten = (annotations: unknown[]) => {
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations(annotations) },
+        stepsIn(document)[1]!,
+      ];
+      return stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+    };
+
+    it('round-trips', () => {
+      const drawn = [{ ...before, fromTail: true }];
+      expect(withAnnotations(drawn)).toEqual(drawn);
+      expect(rewritten(drawn)).toEqual(drawn);
+    });
+
+    it('stays unsaid on one saved before, read and written again, so it draws as it did', () => {
+      expect(withAnnotations([before])).toEqual([before]);
+      const written = rewritten([before]);
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'fromTail')).toBe(false);
+      // Said no: the same as unsaid, and written as nothing.
+      expect(withAnnotations([{ ...before, fromTail: false }])).toEqual([before]);
+    });
+
+    it('carries one on any other kind as a newer build writes it', () => {
+      const newer = [
+        { id: 'n-3', kind: 'valley-arrow', from: [0.1, 0.5], to: [0.6, 0.5], fromTail: true },
+        { id: 'n-4', kind: 'circle', from: [0.1, 0.5], to: [0.1, 0.5], fromTail: true },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose choice is not a yes or a no', () => {
+      expect(withAnnotations([{ ...before, fromTail: 'yes' }])).toEqual([]);
+    });
+  });
+
+  describe('a push arrow drawn as Lang’s fishtail', () => {
+    const tail = { from: [0.4, 0.5], to: [0.53, 0.5] };
+
+    it('round-trips its look', () => {
+      const pushes = [{ id: 'f-1', kind: 'push-arrow', ...tail, look: 'fishtail' }];
+      const read = withAnnotations(pushes);
+      expect(read).toEqual(pushes);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(pushes);
+    });
+
+    it('stays unsaid on a push arrow saved before it, read and written again, so it draws as it did', () => {
+      const before = { id: 'f-2', kind: 'push-arrow', from: [0.1, 0.5], to: [0.6, 0.5] };
+      const read = withAnnotations([before]);
+      expect(read).toEqual([before]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'look')).toBe(false);
+    });
+
+    it('reads a fishtail as this change’s first builds wrote it, and writes it as a look', () => {
+      const first = { id: 'f-6', kind: 'push-arrow', ...tail, fishtail: true };
+      const read = withAnnotations([first]);
+      expect(read).toEqual([{ id: 'f-6', kind: 'push-arrow', ...tail, look: 'fishtail' }]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(Object.hasOwn(written[0]!, 'fishtail')).toBe(false);
+      // Said no: the same as unsaid.
+      const { fishtail: _first, ...straight } = first;
+      expect(withAnnotations([{ ...first, fishtail: false }])).toEqual([straight]);
+    });
+
+    it('reads a sink’s solid push as this change’s earlier builds wrote it: the Solid Arrow it is now', () => {
+      const earlier = {
+        id: 'f-5',
+        kind: 'push-arrow',
+        ...tail,
+        look: 'solid',
+        imported: 'untouched',
+      };
+      const read = withAnnotations([earlier]);
+      expect(read).toHaveLength(1);
+      expect(read[0]).toMatchObject({
+        id: 'f-5',
+        kind: 'white-arrow',
+        width: 'narrow',
+        tail: 'square',
+        fill: 'black',
+        imported: 'untouched',
+      });
+      expect(Object.hasOwn(read[0]!, 'look')).toBe(false);
+      // Pointing the way the push did, its tip short of the point it pushed.
+      const arrow = read[0] as unknown as { from: number[]; to: number[] };
+      expect(arrow.to[1]).toBeCloseTo(0.5, 12);
+      expect(arrow.from[1]).toBeCloseTo(0.5, 12);
+      expect(arrow.to[0]).toBeLessThan(0.53);
+      expect(arrow.from[0]).toBeLessThan(arrow.to[0]);
+      // Written as the Solid Arrow it is.
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written[0]).toMatchObject({ id: 'f-5', kind: 'white-arrow', fill: 'black' });
+      expect(Object.hasOwn(written[0]!, 'look')).toBe(false);
+    });
+
+    it('carries a look this build does not draw, or one on another kind, as a newer build writes it', () => {
+      const newer = [
+        { id: 'f-3', kind: 'pleat-arrow', ...tail, look: 'fishtail' },
+        { id: 'f-7', kind: 'push-arrow', ...tail, look: 'hollow' },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose look is not a word, or whose first-build choice is not a yes or a no', () => {
+      expect(withAnnotations([{ id: 'f-4', kind: 'push-arrow', ...tail, look: 1 }])).toEqual([]);
+      expect(
+        withAnnotations([{ id: 'f-8', kind: 'push-arrow', ...tail, fishtail: 'yes' }])
+      ).toEqual([]);
+    });
+  });
+
   describe('equal divisions (Revision 2)', () => {
     const divisions = (more: Record<string, unknown> = {}) => ({
       id: 'e-1',
@@ -2910,6 +3264,101 @@ describe('annotations in the file', () => {
       expect(
         throughJson(writeDiagram(readDiagram(written)!.document)).steps[0].annotations
       ).toEqual([older]);
+    });
+  });
+
+  describe('a shade', () => {
+    const shade = (more: Record<string, unknown> = {}) => ({
+      id: 'shade-1',
+      kind: 'shade',
+      from: [0.2, 0.3],
+      to: [0.2, 0.3],
+      points: [
+        [0.2, 0.3],
+        [0.6, 0.25],
+        [0.5, 0.7],
+      ],
+      ...more,
+    });
+
+    it('round-trips its corners, in order, and its colour — Auto when unsaid', () => {
+      const shades = [
+        shade(),
+        shade({ id: 'shade-2', color: '#c0d8ff' }),
+        shade({
+          id: 'shade-3',
+          from: [-0.2, 1.1],
+          to: [-0.2, 1.1],
+          points: [
+            [-0.2, 1.1],
+            [0.123456789, 0.5],
+            [1.2, 0.9],
+            [0.7, 1.15],
+          ],
+        }),
+      ];
+      const read = withAnnotations(shades);
+      expect(read).toEqual(shades);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual(shades);
+      expect(Object.keys(written[0]).sort()).toEqual(['from', 'id', 'kind', 'points', 'to']);
+    });
+
+    it('reads its `to` as its first corner, whatever is written there', () => {
+      expect(withAnnotations([shade({ to: [0.9, 0.1] })])).toEqual([shade()]);
+    });
+
+    it('drops one with fewer than three corners, a corner or a colour that does not read, or a first corner off its `from`', () => {
+      const { points: _none, ...cornerless } = shade({ id: 'shade-8' });
+      const damaged = [
+        shade({
+          points: [
+            [0.2, 0.3],
+            [0.6, 0.25],
+          ],
+        }),
+        shade({ id: 'shade-4', points: [[0.2, 0.3], [0.6], [0.5, 0.7]] }),
+        shade({ id: 'shade-5', points: 'round' }),
+        shade({ id: 'shade-6', from: [0.4, 0.4], to: [0.4, 0.4] }),
+        shade({ id: 'shade-7', color: 7 }),
+        cornerless,
+      ];
+      expect(withAnnotations(damaged)).toEqual([]);
+    });
+
+    it('carries what a newer build might write: more corners than it lays, a corner past its reach, a field it has no name for', () => {
+      const many = Array.from({ length: 65 }, (_, index) => [
+        0.5 + 0.4 * Math.cos((index / 65) * 2 * Math.PI),
+        0.5 + 0.4 * Math.sin((index / 65) * 2 * Math.PI),
+      ]);
+      const newer = [
+        shade({ id: 'shade-9', from: many[0], to: many[0], points: many }),
+        shade({
+          id: 'shade-10',
+          points: [
+            [0.2, 0.3],
+            [9, 0.25],
+            [0.5, 0.7],
+          ],
+        }),
+        shade({ id: 'shade-11', pattern: 'hatched' }),
+        shade({ id: 'shade-12', color: 'grey' }),
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+      const written = throughJson(writeDiagram(sampleDiagram()));
+      written.steps[0].annotations = newer;
+      expect(
+        throughJson(writeDiagram(readDiagram(written)!.document)).steps[0].annotations
+      ).toEqual(newer);
+    });
+
+    it('is kept, verbatim and undrawn, by a build that knows none: as any kind it has no name for', () => {
+      const older = shade({ kind: 'spiral-arrow' });
+      expect(withAnnotations([older])).toEqual([{ id: 'shade-1', unknown: older }]);
     });
   });
 
@@ -3532,6 +3981,105 @@ describe('a page’s own count in the file (diagram-flow-pages)', () => {
     written.steps[1].hologram = 7;
     const older = readDiagram(written)!;
     expect(stepsIn(older.document)[1]!.unknown).toEqual(written.steps[1]);
+    expect(JSON.stringify(writeDiagram(older.document))).toBe(JSON.stringify(written));
+  });
+});
+
+describe('a step’s own light in the file (diagram-step-light, D3)', () => {
+  const LIGHT = { enabled: true, azimuth: 0, elevation: 90 };
+  /** `linkedDiagram()` written, its 3D step (the third) given `value` as its light, and read back. */
+  function withLight(value: unknown, step = 2) {
+    const written = throughJson(writeDiagram(linkedDiagram()));
+    written.steps[step].light = value;
+    const read = readDiagram(written)!;
+    return { written, read, step: stepsIn(read.document)[step]! };
+  }
+
+  it('writes none for a step that follows the diagram’s, so a file without lights saves as it did', () => {
+    const written = throughJson(writeDiagram(linkedDiagram()));
+    expect(written.steps.every((step: Record<string, unknown>) => !('light' in step))).toBe(true);
+  });
+
+  it('round-trips a light, on or off, at full strength or below, after the page break, byte for byte', () => {
+    for (const value of [
+      LIGHT,
+      { ...LIGHT, enabled: false },
+      { enabled: true, azimuth: 322.19347, elevation: -12.5, strength: 0.35 },
+      { ...LIGHT, strength: 0 },
+    ]) {
+      const { written, read, step } = withLight(value);
+      expect(read.readOnly).toBe(false);
+      expect(step.unknown).toBeUndefined();
+      expect(step.light).toEqual(value);
+      const again = throughJson(writeDiagram(read.document));
+      expect(JSON.stringify(again)).toBe(JSON.stringify(written));
+      const keys = Object.keys(again.steps[2]);
+      expect(keys[keys.indexOf('breakBefore') + 1]).toBe('light');
+    }
+  });
+
+  it('reads full strength as a light without one, the form every light is kept in', () => {
+    const { read, step } = withLight({ ...LIGHT, strength: 1 });
+    expect(step.unknown).toBeUndefined();
+    expect(step.light).toEqual(LIGHT);
+    expect(throughJson(writeDiagram(read.document)).steps[2].light).toEqual(LIGHT);
+  });
+
+  it.each([
+    ['a field it has no name for', { ...LIGHT, warmth: 0.2 }],
+    ['an azimuth of a whole turn', { ...LIGHT, azimuth: 360 }],
+    ['an azimuth below none', { ...LIGHT, azimuth: -1 }],
+    ['an elevation past straight on', { ...LIGHT, elevation: 91 }],
+    ['a strength past full', { ...LIGHT, strength: 1.5 }],
+    ['a strength below none', { ...LIGHT, strength: -0.1 }],
+  ])('carries a light with %s: the step a newer build’s, locked and verbatim', (_label, value) => {
+    const { written, read, step } = withLight(value);
+    expect(read.readOnly).toBe(false);
+    expect(step.unknown).toEqual(written.steps[2]);
+    // Its picture is shown, lit as that build lit it.
+    expect(step.picture).not.toBeNull();
+    expect(JSON.stringify(writeDiagram(read.document))).toBe(JSON.stringify(written));
+  });
+
+  it.each([
+    ['a word', 'bright'],
+    ['nothing', null],
+    ['a list', [LIGHT]],
+    ['a switch that is not one', { ...LIGHT, enabled: 'yes' }],
+    ['no elevation', { enabled: true, azimuth: 0 }],
+    ['an azimuth that is no number', { ...LIGHT, azimuth: null }],
+    ['a strength that is no number', { ...LIGHT, strength: 'soft' }],
+  ])('drops a light of %s alone: the step editable, following the diagram’s', (_label, value) => {
+    const { read, step } = withLight(value);
+    expect(read.readOnly).toBe(false);
+    expect(step.unknown).toBeUndefined();
+    expect('light' in step).toBe(false);
+    expect(step.picture).not.toBeNull();
+    expect(throughJson(writeDiagram(read.document)).steps[2].light).toBeUndefined();
+  });
+
+  it('keeps no light on a step whose picture cannot be drawn lit (D4)', () => {
+    const written = throughJson(writeDiagram(sampleDiagram()));
+    written.steps[0].light = LIGHT;
+    const step = stepsIn(readDiagram(written)!.document)[0]!;
+    expect(step.unknown).toBeUndefined();
+    expect('light' in step).toBe(false);
+  });
+
+  it('is copied by Duplicate, and written with the copy', () => {
+    const { read } = withLight(LIGHT);
+    const copied = duplicateStep(read.document, 'step-3d', sequentialIds())!;
+    const written = throughJson(writeDiagram(copied.document));
+    expect(written.steps[3].light).toEqual(LIGHT);
+  });
+
+  it('is kept, locked and verbatim, by a build that reads no light: as any step field it has no name for (D4)', () => {
+    // A build before step lights knows no `light` key (`STEP_KEYS`): `hologram` stands for it here.
+    const { written } = withLight(undefined);
+    delete written.steps[2].light;
+    written.steps[2].hologram = LIGHT;
+    const older = readDiagram(written)!;
+    expect(stepsIn(older.document)[2]!.unknown).toEqual(written.steps[2]);
     expect(JSON.stringify(writeDiagram(older.document))).toBe(JSON.stringify(written));
   });
 });
@@ -4495,6 +5043,56 @@ describe('linked steps in the file', () => {
       expect(step.source).toMatchObject({ render: { mode: 'simulated', foldPercent: 40.5 } });
       expect((step.source as DiagramCpSource).render).not.toHaveProperty('shape');
     });
+
+    /** A diagram of one step shown Simulated, with the shape Pose stores of a read. */
+    const shapedDiagram = (pins: SheetPoint[], posed: boolean) => {
+      const state = Float32Array.from([0.5, -1]);
+      const shape = storedSimulatedShape({ sheet: 'sk1:sheet', pins, posed, state }, false)!;
+      const render: DiagramCpRender = {
+        mode: 'simulated',
+        foldPercent: 40.5,
+        view: { yaw: 0.8, pitch: -0.9, zoom: 1.4 },
+        shape,
+      };
+      const diagram = createDiagram({ title: 'Crane', newId: sequentialIds() });
+      return { render, document: insertSteps(diagram, [cpStep('step-shaped', render)], 0) };
+    };
+
+    it('nobody pinned or pulled is written as before Pose had tools: the same text', () => {
+      const { document } = shapedDiagram([], false);
+      const written = throughJson(writeDiagram(document));
+      expect(JSON.stringify(written.steps[0].source.render.shape)).toBe(
+        '{"sheet":"sk1:sheet","state":"ss1:AAAAPwAAgL8=","settled":false}'
+      );
+    });
+
+    it('pinned and posed by Pose’s tools survives saving and opening, every pin bit for bit', () => {
+      const pins: SheetPoint[] = [
+        [0.1 + 0.2, -0, 1e-300],
+        [2.5, 1e300, Number.MIN_VALUE],
+      ];
+      const { render, document } = shapedDiagram(pins, true);
+      const written = throughJson(writeDiagram(document));
+      // A string and a flag beside the state: no line in the file per number.
+      expect(written.steps[0].source.render.shape).toEqual({
+        sheet: 'sk1:sheet',
+        state: 'ss1:AAAAPwAAgL8=',
+        settled: false,
+        pins: expect.stringMatching(/^sp1:[A-Za-z0-9+/]{64}$/),
+        posed: true,
+      });
+      const read = readDiagram(written)!;
+      const step = stepsIn(read.document)[0];
+      expect(step.unknown).toBeUndefined();
+      const reread = (step.source as DiagramCpSource).render;
+      expect(reread).toEqual(render);
+      const opened = simulatorShapeOf(reread.mode === 'simulated' ? reread.shape : undefined);
+      expect(opened).toMatchObject({ sheet: 'sk1:sheet', posed: true });
+      const bitsOf = (points: readonly SheetPoint[]) =>
+        Array.from(new Uint8Array(Float64Array.from(points.flat()).buffer));
+      expect(opened && bitsOf(opened.pins)).toEqual(bitsOf(pins));
+      expect(throughJson(writeDiagram(read.document))).toEqual(written);
+    });
   });
 
   it('drops a 3D camera that is not one, and the link with it', () => {
@@ -5235,15 +5833,26 @@ describe('a linked step’s layer order', () => {
   it('writes a diagram with no layer order exactly as before layer orders existed', async () => {
     const fresh = throughJson(writeDiagram(linkedDiagram()));
     expect(fresh.page.flowContinuation).toBe('stacked');
-    delete fresh.page.flowContinuation; // Recreate the page setup at the time of the frozen fixture.
+    expect(fresh.page.stepNumbers).toBe('ink');
+    expect(fresh.page.stepNumberDisplay).toBe('apart');
+    expect(fresh.page.customSize).toEqual({ widthMm: 210, heightMm: 297 });
+    // Recreate the page setup at the time of the frozen fixture.
+    delete fresh.page.flowContinuation;
+    delete fresh.page.stepNumbers;
+    delete fresh.page.stepNumberDisplay;
+    delete fresh.page.customSize;
     const written = JSON.stringify(fresh, null, 2);
     await expect(written).toMatchFileSnapshot(WRITTEN_BEFORE_LAYER_ORDERS);
-    const again = JSON.stringify(
-      throughJson(writeDiagram(readDiagram(JSON.parse(written))!.document)),
-      null,
-      2
-    );
-    expect(again).toBe(written);
+    const again = throughJson(writeDiagram(readDiagram(JSON.parse(written))!.document));
+    // Read back, it says where its numbers go, as every file saved before that could be chosen reads: at the corner.
+    expect(again.page.stepNumbers).toBe('box');
+    expect(again.page.stepNumberDisplay).toBe('apart');
+    delete again.page.stepNumbers;
+    delete again.page.stepNumberDisplay;
+    // And a custom size's sides, A4's, as every file saved before there was one reads.
+    expect(again.page.customSize).toEqual({ widthMm: 210, heightMm: 297 });
+    delete again.page.customSize;
+    expect(JSON.stringify(again, null, 2)).toBe(written);
   });
 
   const RECORD =

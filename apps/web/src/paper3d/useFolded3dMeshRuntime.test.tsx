@@ -70,9 +70,12 @@ async function mount() {
   }
   const render = (mesh: Folded3dMesh | null) =>
     act(async () => root.render(<Harness mesh={mesh} />));
-  await render({} as Folded3dMesh);
+  const mesh = {} as Folded3dMesh;
+  await render(mesh);
   return {
     present,
+    /** The mesh it was mounted with. */
+    mesh,
     get runtime() {
       return current!;
     },
@@ -90,7 +93,10 @@ it('presents slow completed frames during input and sends only the newest waitin
   const first = bitmap();
   const drawnWith = { width: 100, height: 100 } as CameraUniforms;
   await act(async () => mock.frames[0]!({ bitmap: first, camera: drawnWith }));
-  expect(h.present).toHaveBeenCalledExactlyOnceWith(first, drawnWith);
+  expect(h.present).toHaveBeenCalledExactlyOnceWith(first, drawnWith, {
+    mesh: h.mesh,
+    settings: null,
+  });
   expect(mock.client.setFolded3dMeshCamera).toHaveBeenLastCalledWith(
     1,
     { view: camera(99), width: 199, height: 100 },
@@ -227,10 +233,42 @@ describe('options for a pane that pans, tints and picks', () => {
     const first = bitmap();
     await act(async () => mock.frames[0]!({ bitmap: first, camera: drawn(100) }));
     // The frame on screen is the first one's, though a newer camera was asked for.
-    expect(h.present).toHaveBeenLastCalledWith(first, drawn(100));
+    const source = { mesh: h.mesh, settings: null };
+    expect(h.present).toHaveBeenLastCalledWith(first, drawn(100), source);
     const second = bitmap();
     await act(async () => mock.frames[1]!({ bitmap: second, camera: drawn(120) }));
-    expect(h.present).toHaveBeenLastCalledWith(second, drawn(120));
+    expect(h.present).toHaveBeenLastCalledWith(second, drawn(120), source);
+    await h.unmount();
+  });
+
+  it('says which mesh and settings each frame was drawn from: those its message carried', async () => {
+    const h = await mount();
+    const before = { displacementScale: 1 } as RenderSettings;
+    const after = { displacementScale: 2 } as RenderSettings;
+    act(() => {
+      h.runtime.setRenderSettings(before);
+      h.runtime.setCamera(camera(0), 100, 100);
+    });
+    // The spread changes while the frame of the last one is on its way: one camera, two pictures.
+    act(() => h.runtime.setRenderSettings(after));
+    await act(async () => mock.frames[0]!({ bitmap: bitmap(), camera: drawn(100) }));
+    expect(h.present).toHaveBeenLastCalledWith(expect.anything(), drawn(100), {
+      mesh: h.mesh,
+      settings: before,
+    });
+    await act(async () => mock.frames[1]!({ bitmap: bitmap(), camera: drawn(100) }));
+    expect(h.present).toHaveBeenLastCalledWith(expect.anything(), drawn(100), {
+      mesh: h.mesh,
+      settings: after,
+    });
+    // The next mesh's frames are its own.
+    const next = {} as Folded3dMesh;
+    await h.render(next);
+    await act(async () => mock.frames[2]!({ bitmap: bitmap(), camera: drawn(100) }));
+    expect(h.present).toHaveBeenLastCalledWith(expect.anything(), drawn(100), {
+      mesh: next,
+      settings: after,
+    });
     await h.unmount();
   });
 

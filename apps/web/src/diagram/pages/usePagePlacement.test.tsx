@@ -15,7 +15,7 @@ import { flushPendingEdits } from '../../lib/pendingEdits';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { preparedPages, type PreparedDiagramPages } from './diagramPages';
 import { usePagePlacement } from './usePagePlacement';
-import { partBox } from './pagePlacement';
+import { partBox, translateCell } from './pagePlacement';
 import { captionStartShift, setCaption } from './captionMeasure';
 import type { LayoutCell } from './diagramPageLayout';
 import { STEP_TEXT_LEADING_MM } from './stepType';
@@ -575,6 +575,34 @@ describe('page placement drags', () => {
     expect(placeOf('s0')?.frame).toEqual([8, 0]);
     expect(placeOf('s0')?.picture).toBeUndefined();
     expect(state().diagramHistory.past).toHaveLength(1);
+  });
+
+  it('selects the number on the second click where it lies in its picture’s box, as a double-click on it does', () => {
+    const laid = pages.layout.pages[0]!.cells[0]!;
+    const picture = partBox(laid, 'picture'),
+      placed = partBox(laid, 'number');
+    // Its number in the top left of its picture's box, where one placed by its drawing often sits.
+    const cell = translateCell(laid, 'number', picture.x + 1 - placed.x, picture.y + 1 - placed.y);
+    const number = partBox(cell, 'number');
+    const press = {
+      button: 0,
+      pointerType: 'mouse',
+      pointerId: 1,
+      clientX: number.x + number.w / 2,
+      clientY: number.y + number.h / 2,
+      currentTarget: target,
+      preventDefault() {},
+      stopPropagation() {},
+    } as unknown as Parameters<typeof binding.start>[0];
+    act(() => state().selectDiagramStep('s1'));
+    act(() => binding.start(press, 0, cell, 'frame'));
+    act(() => binding.end(press));
+    expect(binding.part).toBe('frame');
+    act(() => binding.start(press, 0, cell, 'frame'));
+    act(() => binding.end(press));
+    expect(binding.selected).toBe('s0');
+    expect(binding.part).toBe('number');
+    expect(state().diagramHistory.past).toHaveLength(0);
   });
 });
 

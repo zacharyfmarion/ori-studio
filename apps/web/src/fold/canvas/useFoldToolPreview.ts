@@ -453,6 +453,7 @@ export function useFoldToolPreview(
             line: located.line,
             ...(located.choices?.root ? { root: located.choices.root } : {}),
             sceneLine: located.sceneLine,
+            ...(located.picked ? { picked: located.picked } : {}),
           }
         : null,
     [located]
@@ -671,17 +672,27 @@ export function useFoldToolPreview(
   const repeat = useFoldRepeatTool(session, tools, index, repeatPlaced);
   // Adjust order previews nothing: its step is chosen in the Layer order dialog.
   const adjustOrder = useFoldAdjustOrderTool(session, tools);
-  // Collapse's step is the creases set and the order shown, previewed as any step's.
-  const creaseCollapse = useFoldCreaseCollapseTool(session, tools, view.scene);
+  // Collapse's step is the creases set and the order shown, previewed as any step's: in 3D when folded short of flat,
+  // where it reads the folded pane's planes through the settled frame's map, as Repeat does.
+  const collapsePlaced = useMemo(
+    () => (view.placed ? { map: view.placedMap ?? null, scene: view.placedScene ?? null } : null),
+    [view.placed, view.placedMap, view.placedScene]
+  );
+  const creaseCollapse = useFoldCreaseCollapseTool(session, tools, view.scene, collapsePlaced);
   const collapsing = tools.tool === 'collapse';
   const collapseStep = creaseCollapse?.step ?? null;
+  // A click changes the creases set, and Collapse has no step until the engine answers for them: the session keeps
+  // the Collapse it last landed meanwhile, so the panes do not drop to the step on screen and back between clicks
+  // (flat to 3D and back, its frame settling again). A refusal, or nothing set, lets it go.
+  const collapseComing = creaseCollapse?.coming === true;
   const unfolding = tools.tool === 'unfold-to';
   const repeating = tools.tool === 'repeat';
   const showPlacedLanding = repeating || compounding || vertexing;
   const unfoldStep = unfold?.step ?? null;
   const repeatStep = repeat?.step ?? null;
-  // Rotate's step is its rotation, from the moment it is in hand: it locates nothing.
-  const rotating = tools.tool === 'rotate';
+  // Rotate's step is its rotation, from the moment it is in hand: it locates nothing. On a 3D state it
+  // turns the model in 3D instead, which the folded pane previews itself (fold-3d-hold-still.md §5).
+  const rotating = tools.tool === 'rotate' && !view.placed;
   const rotation = tools.rotation;
   const baseStep = useMemo<FoldToolStep | null>(() => {
     if (repeating) return repeatStep;
@@ -835,9 +846,9 @@ export function useFoldToolPreview(
       return undefined;
     }
     if (!step) {
-      // The next step for this line is coming: the session keeps the last
-      // until that one supersedes it (`FoldSession.preview`).
-      if (stepComing) return undefined;
+      // The next step for this line is coming, or Collapse's next: the session
+      // keeps the last until that one supersedes it (`FoldSession.preview`).
+      if (stepComing || collapseComing) return undefined;
       if (asked.current !== null) cancel();
       asked.current = null;
       return undefined;
@@ -862,7 +873,18 @@ export function useFoldToolPreview(
     };
     // The step is read through its key: an equal step must not ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repeating, analyse, preview, cancel, query, actionQuery, step?.key, stateKey, stepComing]);
+  }, [
+    repeating,
+    analyse,
+    preview,
+    cancel,
+    query,
+    actionQuery,
+    step?.key,
+    stateKey,
+    stepComing,
+    collapseComing,
+  ]);
   const shownAction = heldAction
     ? heldAction.value.status === 'ok'
       ? foldShownAction(heldAction.value)

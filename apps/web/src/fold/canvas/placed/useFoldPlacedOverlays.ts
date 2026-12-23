@@ -20,6 +20,7 @@ import {
   foldPlacedMovingClip,
   foldPlacedRefusedFills,
   foldPlacedToolFills,
+  type FoldPlacedRegionTint,
   type FoldPlacedToolTint,
 } from './foldPlacedOverlays';
 import type { FoldPlacedPicks } from './useFoldPlacedPicking';
@@ -61,7 +62,8 @@ export interface FoldPlacedOverlays {
 /**
  * The tool's overlays on a 3D state (`foldPlacedOverlays.ts`): the tool's tint
  * as fills on the mesh — what moves cut at the fold line, carried paper whole,
- * the flap under the pointer, a tuck's targets — with the planes no pick may
+ * the flap under the pointer, a tuck's targets, the paper a click picks among
+ * by region (Collapse's held still) — with the planes no pick may
  * be made on dimmed once a pick is in (a refused line's last pick may be made
  * again: `FoldPlacedPicks.retakePlanes`), and a refused fold's faces inked; the located
  * line on the paper as drawn; a refused fold's held creases marked on both
@@ -85,9 +87,12 @@ export function useFoldPlacedOverlays(input: {
   /** The flap of the section under the pointer, lit over what moves; null for none. */
   hoveredFlap: number | null;
   squashWalls?: readonly number[] | null;
+  /** The paper a click picks among by region, the one picked and the one under the pointer; null for none. */
+  regions?: FoldPlacedRegionTint | null;
   inks: FoldCanvasInks | null;
 }): FoldPlacedOverlays {
   const { placed, scene, picks, preview, hoveredFlap, squashWalls, inks } = input;
+  const regions = input.regions ?? null;
   const { build, refused, analysis, section, tuck } = preview;
   // A refusal on show, its last pick may be made again: the planes it may be made on
   // are lit, and stay lit while a retake's answer is asked for (`foldRefusalOnShow`).
@@ -152,8 +157,9 @@ export function useFoldPlacedOverlays(input: {
             ],
           }
         : null,
+      regions,
     };
-  }, [placed, scene, pickedPlane, frame, moving, tuck, squashWalls, refused]);
+  }, [placed, scene, pickedPlane, frame, moving, tuck, squashWalls, refused, regions]);
 
   const faceFills = useMemo(() => {
     if (!placed) return null;

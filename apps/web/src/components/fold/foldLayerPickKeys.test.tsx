@@ -76,6 +76,7 @@ function verbs(): FoldCanvasVerbs {
     tuckTarget: vi.fn(),
     setVertexDirection: vi.fn(),
     setSwivelKind: vi.fn(),
+    setSwivelValleyOn: vi.fn(),
     swivelOtherEnd: vi.fn(),
     setSwivelInput: vi.fn(),
     setSquashHinge: vi.fn(),

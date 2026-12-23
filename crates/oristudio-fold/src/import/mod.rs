@@ -45,10 +45,12 @@
 //! - The state keeps the current view. Its root is the face containing the
 //!   previous root's witness, at the previous root's isometry, so the model
 //!   does not jump.
-//! - On the flat sheet a sequence starts from, a held spot may choose the
-//!   root instead ([`ImportTarget::Holding`]): the face under it stays where
-//!   the sheet has it, which is the face that holds still
-//!   (`implementation-plans/hold-still-face.md`, build decision 12).
+//! - A held spot may choose the root instead ([`ImportTarget::Holding`]):
+//!   the face under it stays where the previous state has its paper — on the
+//!   flat sheet a sequence starts from, where the sheet has it — which is the
+//!   face that holds still (`implementation-plans/hold-still-face.md`, build
+//!   decision 12; `implementation-plans/fold-collapse-hold-still.md`). Or
+//!   the paper that leaves the most of the sheet where it was ([`hold`]).
 //! - With the `kernel` feature, after a 3D state
 //!   (`implementation-plans/fold-3d-folds.md`, D6) the previous root keeps
 //!   its place too, and its plane becomes the table, as the return to flat
@@ -76,6 +78,7 @@
 //! the pattern as its file draws it.
 
 pub(crate) mod arrangement;
+pub(crate) mod hold;
 mod placement;
 #[cfg(feature = "kernel")]
 mod spatial;
@@ -212,6 +215,43 @@ fn snaps_to_full(_units: u32) -> bool {
     false
 }
 
+/// The magnitude of a fold `degrees` short of flat, in 1e-7° units, as a
+/// Collapse is given one (`crate::collapse`): rounded as Edit rounds it, and
+/// only when it reads as folded short of flat ([`Reading::Open`]). None for
+/// an angle that is not a number, lies outside 0–180°, or reads as no fold
+/// or a full one.
+pub(crate) fn open_units(degrees: f64) -> Option<u32> {
+    match Reading::of(rounded_units(degrees)?) {
+        Reading::Open(units) => Some(units),
+        Reading::Full | Reading::Flat => None,
+    }
+}
+
+/// Degrees from 1e-7° units: the angle [`open_units`] rounds `degrees` to.
+pub(crate) fn degrees_of_units(units: u32) -> f64 {
+    f64::from(units) / f64::from(UNITS_PER_DEGREE)
+}
+
+/// Edit's unit: 1e-7° (`FoldMagnitude::UNITS_PER_DEGREE`).
+const UNITS_PER_DEGREE: u32 = FULL_UNITS / 180;
+
+/// Degrees in 1e-7° units, rounded as Edit rounds them
+/// (`FoldMagnitude::from_degrees`); none outside 0–180° or not a number.
+#[cfg(feature = "kernel")]
+fn rounded_units(degrees: f64) -> Option<u32> {
+    use oristudio_cp::geometry::FoldMagnitude;
+    FoldMagnitude::from_degrees(degrees)
+        .map(|magnitude| FoldMagnitude::to_transport(Some(magnitude)))
+}
+
+/// Without the kernel there is no Edit to round with: its rounding, as
+/// `FoldMagnitude::from_degrees` writes it.
+#[cfg(not(feature = "kernel"))]
+fn rounded_units(degrees: f64) -> Option<u32> {
+    (degrees.is_finite() && (0.0..=180.0).contains(&degrees))
+        .then(|| (degrees * f64::from(UNITS_PER_DEGREE)).round() as u32)
+}
+
 impl CreasePatternInput {
     /// A state's crease pattern as an import reads it back, in sheet
     /// coordinates: B, M and V as they are, and F remembering X as
@@ -290,15 +330,16 @@ pub enum ImportTarget<'a> {
     /// A sequence whose current state is this one: the pattern must fit its
     /// sheet; the view is kept and the root continues (plan D16).
     After(&'a State),
-    /// As [`ImportTarget::After`], holding still the face under `held`
-    /// (`implementation-plans/hold-still-face.md`, build decision 12). When
-    /// `after` is the flat sheet a sequence starts from ([`State::flat`],
-    /// step 0), every point of the paper lies on its one face, so the root
-    /// is the pattern's face under `held` — found by the rule that finds the
-    /// face under the sheet's witness otherwise — kept where the sheet has
-    /// it. A point off the sheet holds the face under the witness, as `After`
-    /// does. After any other state `held` is not used: the model continues
-    /// from the state's root, as every import after a step does.
+    /// As [`ImportTarget::After`], holding still the paper `held` names
+    /// (`implementation-plans/hold-still-face.md`, build decision 12;
+    /// `implementation-plans/fold-collapse-hold-still.md`, D4): the root is
+    /// the pattern's face under its point — found by the rule that finds the
+    /// face under the previous root's witness otherwise — kept where `after`
+    /// has the paper there ([`hold`]). On the flat sheet a sequence starts
+    /// from ([`State::flat`], step 0), every point of the paper lies on its
+    /// one face, so that is where the sheet has it. A point off the sheet
+    /// holds nothing: the model continues from the state's root, as `After`
+    /// does.
     Holding { after: &'a State, held: HeldPoint },
     /// A sequence whose current state is this 3D one (plan D6): the pattern
     /// must fit its sheet, and the view is kept. The root keeps its place
@@ -323,6 +364,13 @@ pub enum HeldPoint {
     /// In the sheet frame: what a step keeps ([`ImportedPattern::held`]),
     /// which its replays hold.
     Sheet(Point),
+    /// No point given: the one whose paper holding still leaves the most of
+    /// the sheet where `after` has it ([`hold::most_paper`]), for a pattern
+    /// derived from `after` in place (Collapse's default,
+    /// `implementation-plans/fold-collapse-hold-still.md`, D2). The point
+    /// chosen is the import's [`ImportedPattern::held`], which a step keeps
+    /// as [`HeldPoint::Sheet`].
+    MostPaper,
 }
 
 impl ImportTarget<'_> {
@@ -337,12 +385,15 @@ impl ImportTarget<'_> {
         }
     }
 
+    /// The view the import keeps: after a 3D state, its face-on view, which
+    /// is its view unless a 3D turn tilted it (plan
+    /// `fold-3d-hold-still.md` §4, L13).
     fn view(&self) -> View {
         match self {
             ImportTarget::Empty { start } => View::starting(*start),
             ImportTarget::After(state) | ImportTarget::Holding { after: state, .. } => state.view(),
             #[cfg(feature = "kernel")]
-            ImportTarget::AfterSpatial { state, .. } => state.parts().view,
+            ImportTarget::AfterSpatial { state, .. } => state.parts().face_on_view(),
         }
     }
 
@@ -358,9 +409,10 @@ impl ImportTarget<'_> {
     }
 
     /// A sheet point on the root and the isometry it keeps; after a 3D
-    /// state, with the re-base that brought it to the table; and the held
-    /// point that chose it, when one did (see [`ImportTarget::Holding`]).
-    fn anchor(&self, sheet: &Sheet, placement: &Placement) -> Result<Anchor, ImportRefusal> {
+    /// state, with the re-base that brought it to the table. A held point
+    /// chooses the root once the faces are read ([`hold`]); until then the
+    /// previous root continues.
+    fn anchor(&self, sheet: &Sheet) -> Result<Anchor, ImportRefusal> {
         let [x0, y0, x1, y1] = convex::bounding_box(sheet.outline());
         let centre = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
         let continued = |state: &State| {
@@ -371,22 +423,8 @@ impl ImportTarget<'_> {
         };
         Ok(match self {
             ImportTarget::Empty { .. } => Anchor::kept(centre, Isometry::IDENTITY),
-            ImportTarget::After(state) => continued(state),
-            ImportTarget::Holding { after, held } => {
-                let p = match *held {
-                    HeldPoint::Input(p) => placement.to_sheet(p),
-                    HeldPoint::Sheet(p) => p,
-                };
-                let on_sheet = p.iter().all(|c| c.is_finite())
-                    && convex::contains_point(sheet.outline(), p, -TOL);
-                if after.step() == 0 && on_sheet {
-                    Anchor {
-                        held: Some(p),
-                        ..Anchor::kept(p, after.isometry(after.root()).unwrap_or_default())
-                    }
-                } else {
-                    continued(after)
-                }
+            ImportTarget::After(state) | ImportTarget::Holding { after: state, .. } => {
+                continued(state)
             }
             #[cfg(feature = "kernel")]
             ImportTarget::AfterSpatial { state, up } => {
@@ -408,15 +446,13 @@ impl ImportTarget<'_> {
 }
 
 /// Where an import's root lands: a sheet point on the previous root, the
-/// isometry the root there keeps, after a 3D state the re-base that brought
-/// the previous root's plane to the table, and the held point that chose
-/// the root instead, when one did ([`ImportTarget::Holding`]).
+/// isometry the root there keeps, and after a 3D state the re-base that
+/// brought the previous root's plane to the table.
 struct Anchor {
     point: Point,
     isometry: Isometry,
     #[cfg(feature = "kernel")]
     rebase: Option<Pose>,
-    held: Option<Point>,
 }
 
 impl Anchor {
@@ -427,7 +463,6 @@ impl Anchor {
             isometry,
             #[cfg(feature = "kernel")]
             rebase: None,
-            held: None,
         }
     }
 }
@@ -774,17 +809,55 @@ pub enum Imported {
 impl Imported {
     /// The pattern imported against `target`: flat exactly as
     /// [`ImportedPattern::new`] makes it when no crease folds short of
-    /// flat, otherwise in 3D.
+    /// flat, otherwise in 3D. In 3D the most paper ([`HeldPoint::MostPaper`])
+    /// is read from the poses Edit's gate places with the previous root
+    /// continued, and the pattern read again holding the point it chose
+    /// (`hold`'s module docs), which a step then keeps: so a 3D Collapse
+    /// with no pin is admitted twice as it opens, and once as it replays.
     pub fn new(
         input: &CreasePatternInput,
         target: ImportTarget<'_>,
     ) -> Result<Imported, ImportRefusal> {
+        Imported::trusting(input, target, &|_| false)
+    }
+
+    /// [`Imported::new`], where in 3D Edit's gate trusts every vertex of the
+    /// pattern `trust` takes by its point in the input's coordinates
+    /// (`crate::spatial::Admitted::trusting`): Collapse's landing, which
+    /// trusts the vertices it leaves as its parent had them
+    /// (`implementation-plans/fold-collapse-fold-angles.md`, D15). Import CP
+    /// trusts none. A flat pattern is read as [`Imported::new`] reads it:
+    /// Fold's own flat checks hold every vertex of it.
+    pub fn trusting(
+        input: &CreasePatternInput,
+        target: ImportTarget<'_>,
+        trust: &dyn Fn(Point) -> bool,
+    ) -> Result<Imported, ImportRefusal> {
         let read = read(input, target)?;
         #[cfg(feature = "kernel")]
         if !read.open.is_empty() {
-            return ImportedSpatial::of_read(read)
-                .map(|spatial| Imported::Spatial(Box::new(spatial)));
+            let spatial = ImportedSpatial::of_read(read, trust)?;
+            let held = match target {
+                ImportTarget::Holding {
+                    after,
+                    held: HeldPoint::MostPaper,
+                } => hold::most_paper_spatial(after, &spatial).map(|p| (after, p)),
+                _ => None,
+            };
+            let spatial = match held {
+                Some((after, p)) => {
+                    let target = ImportTarget::Holding {
+                        after,
+                        held: HeldPoint::Sheet(p),
+                    };
+                    ImportedSpatial::of_read(self::read(input, target)?, trust)?
+                }
+                None => spatial,
+            };
+            return Ok(Imported::Spatial(Box::new(spatial)));
         }
+        #[cfg(not(feature = "kernel"))]
+        let _ = trust;
         ImportedPattern::of_read(read).map(|pattern| Imported::Flat(Box::new(pattern)))
     }
 
@@ -793,6 +866,16 @@ impl Imported {
             Imported::Flat(pattern) => pattern.summary(),
             #[cfg(feature = "kernel")]
             Imported::Spatial(pattern) => pattern.summary(),
+        }
+    }
+
+    /// The sheet point whose paper the import holds still, flat or in 3D
+    /// ([`ImportedPattern::held`]).
+    pub fn held(&self) -> Option<Point> {
+        match self {
+            Imported::Flat(pattern) => pattern.held(),
+            #[cfg(feature = "kernel")]
+            Imported::Spatial(pattern) => pattern.held(),
         }
     }
 }
@@ -1001,9 +1084,9 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
             born: step,
         })
         .collect();
-    let anchor = target.anchor(&sheet, &placement)?;
+    let anchor = target.anchor(&sheet)?;
     let root = root_face(&arrangement, anchor.point);
-    let parts = StateParts {
+    let mut parts = StateParts {
         sheet,
         vertices: arrangement.vertices,
         creases,
@@ -1015,6 +1098,17 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         step,
         marks,
     };
+    // A held point chooses the root in place of the previous root's witness.
+    // The most paper of a pattern that folds in 3D is read from the poses
+    // Edit's gate places: the root continues until then ([`Imported::new`]).
+    let held = match target {
+        ImportTarget::Holding {
+            held: HeldPoint::MostPaper,
+            ..
+        } if !open.is_empty() => None,
+        ImportTarget::Holding { after, held } => hold::hold(after, held, &placement, &mut parts),
+        _ => None,
+    };
     Ok(Read {
         placement,
         summary,
@@ -1023,7 +1117,7 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         open,
         #[cfg(feature = "kernel")]
         rebase: anchor.rebase,
-        held: anchor.held,
+        held,
     })
 }
 
@@ -1080,12 +1174,13 @@ impl ImportedPattern {
         &self.summary
     }
 
-    /// The sheet point, in the sheet frame, whose face the import holds
-    /// still in place of the face under the sheet's witness: what a step
-    /// keeps (`cp-jump`'s `heldAt`), so that its replays hold that face too
-    /// ([`HeldPoint::Sheet`]). None when no held point chose the root: none
-    /// was given, it lay off the sheet, or the import is not on the flat
-    /// sheet ([`ImportTarget::Holding`]).
+    /// The sheet point, in the sheet frame, whose paper the import holds
+    /// still in place of the previous root's: what a step keeps (`cp-jump`'s
+    /// and `collapse`'s `heldAt`), so that its replays hold that paper too
+    /// ([`HeldPoint::Sheet`]). For [`HeldPoint::MostPaper`], the point it
+    /// chose. None when no held point chose the root: none was given, it lay
+    /// off the sheet, or the most paper was asked of a pattern that does not
+    /// derive ([`ImportTarget::Holding`]).
     pub fn held(&self) -> Option<Point> {
         self.held
     }
@@ -1119,11 +1214,34 @@ impl ImportedPattern {
         self.unordered.rotate_view(angle);
     }
 
+    /// Turn the view the import lands in over, side to side (about the
+    /// display's vertical axis), as a Turn over step turns it: the imported
+    /// step is then seen from the other side of the paper, with no step of
+    /// its own (the Layer order dialog's Side,
+    /// `implementation-plans/fold-import-dialog-side.md`). Only the view
+    /// turns; the order, the letters and every stored point stay in the
+    /// model frame. Twice is no turn.
+    pub fn turn_over_view(&mut self) {
+        self.unordered.turn_over_view();
+    }
+
     /// Set the step each crease of the pattern was made at, by its sheet
     /// ends and kind, in place of the import's own step: Collapse keeps its
     /// parent's dates for the creases it leaves alone ([`crate::collapse`]).
     pub(crate) fn retime(&mut self, made_at: impl Fn(Point, Point, CreaseKind) -> u32) {
         self.unordered.retime(made_at);
+    }
+
+    /// Add crease marks beside the pattern's own, each made at the step it
+    /// carries: Collapse's new marks ([`crate::collapse`]), which read as
+    /// input would be dated 0, as an imported mark is, and so hidden from
+    /// the step that made them. They are trimmed as the import's own are
+    /// ([`Unordered::add_marks`]).
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) {
+        let before = self.unordered.parts().marks.len();
+        self.unordered.add_marks(marks);
+        let after = self.unordered.parts().marks.len();
+        self.summary.precreases = (self.summary.precreases + after).saturating_sub(before);
     }
 
     /// An input point in sheet coordinates.
@@ -1291,17 +1409,26 @@ impl ImportedPattern {
     }
 }
 
-/// The root: the face containing `p`. When `p` lies on a crease (the centre
-/// of most square patterns is a vertex), of the faces around it the first
-/// counter-clockwise from +x by the direction of its centroid. The choice
-/// must not depend on numbering: the stored order is in model-frame terms,
-/// and a root of the other orientation would see the model from behind.
+/// The root: the face containing `p` ([`face_under`]). When `p` lies on a
+/// crease (the centre of most square patterns is a vertex), of the faces
+/// around it the first counter-clockwise from +x by the direction of its
+/// centroid. The choice must not depend on numbering: the stored order is
+/// in model-frame terms, and a root of the other orientation would see the
+/// model from behind.
 fn root_face(arrangement: &arrangement::Arrangement, p: Point) -> usize {
     let polygons: Vec<Vec<Point>> = arrangement
         .faces
         .iter()
         .map(|ring| ring.iter().map(|&v| arrangement.vertices[v]).collect())
         .collect();
+    face_under(&polygons, p)
+}
+
+/// The face, by position among `polygons`, under the sheet point `p`: the
+/// one face holding it by more than the tolerance; otherwise, of the faces
+/// it lies on — on a crease, or a vertex — the one whose middle is first
+/// counter-clockwise from east as seen from `p`.
+pub(crate) fn face_under(polygons: &[Vec<Point>], p: Point) -> usize {
     let mut inside = (0..polygons.len()).filter(|&f| convex::contains_point(&polygons[f], p, TOL));
     if let (Some(f), None) = (inside.next(), inside.next()) {
         return f;

@@ -31,9 +31,10 @@ use oristudio_layer_order::{
 use crate::complete::{
     self, CompletionLimits, CompletionRefusal, CompletionSession, Completions, FixedKind, FixedPair,
 };
+use crate::crease_marks::{self, CreaseMark};
 use crate::isometry::Isometry;
 use crate::numerics::TOL;
-use crate::pattern::{CreaseKind, EdgeId, FaceId};
+use crate::pattern::{self, CreaseKind, EdgeId, FaceId};
 use crate::refusal::FoldRefusal;
 use crate::state::{
     BeforeOrder, Geometry, State, StateParts, before_order, folded_image, touched_scope,
@@ -169,18 +170,35 @@ impl Unordered {
         self.parts.view = self.parts.view.rotated(angle);
     }
 
+    /// Turn the view every state of these parts is seen in over, side to
+    /// side, as a Turn over step turns it ([`crate::view::View::turned_over`]).
+    /// Only the view: no face, crease, letter or constraint moves.
+    pub(crate) fn turn_over_view(&mut self) {
+        self.parts.view = self.parts.view.turned_over();
+    }
+
     /// Set the step each crease was made at, by its sheet ends and kind.
     /// Nothing is derived from it: no face, letter or constraint moves
     /// (Collapse keeps the parent's dates for the creases it leaves alone).
     pub(crate) fn retime(&mut self, made_at: impl Fn(Point, Point, CreaseKind) -> u32) {
-        let vertices = &self.parts.vertices;
-        for crease in &mut self.parts.creases {
-            if crease.kind == CreaseKind::Border {
-                continue;
-            }
-            let [a, b] = crease.vertices.map(|v| vertices[v.index()]);
-            crease.made_at = made_at(a, b, crease.kind);
-        }
+        let parts = &mut self.parts;
+        pattern::retime(&parts.vertices, &mut parts.creases, |crease, a, b| {
+            made_at(a, b, crease.kind)
+        });
+    }
+
+    /// Add crease marks a step makes beside these parts' own, as Import CP
+    /// reads a mark ([`crease_marks::add_read`]). Nothing is derived from a
+    /// mark: no face, letter or constraint moves.
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) {
+        let parts = &mut self.parts;
+        parts.marks = crease_marks::add_read(
+            &parts.sheet,
+            &parts.vertices,
+            &parts.creases,
+            &parts.marks,
+            marks,
+        );
     }
 
     /// The folded creases whose letter the order decides.

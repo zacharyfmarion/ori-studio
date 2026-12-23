@@ -18,8 +18,13 @@ import {
   twoSquaresIndex,
   type FixtureLine,
 } from './capture.fixtures';
-import { chooseStepCreases, creasesFingerprint, drawnLinesFingerprint } from './captureCreases';
-import { drawnLinesUntracked, linkStatus, refreshKind } from './linkStatus';
+import {
+  chooseStepCreases,
+  creasesFingerprint,
+  drawnLinesFingerprint,
+  knownCreasesOf,
+} from './captureCreases';
+import { drawnLinesUntracked, linkStatus, refreshKind, stepLinkStatus } from './linkStatus';
 import { heldSpotFor, NO_HELD_SPOTS, type HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 
 const sheets = twoSquaresIndex();
@@ -171,6 +176,50 @@ describe('linkStatus', () => {
     expect(linkStatus(linked(regionScope), null, sheets, NO_HELD_SPOTS)).toBe('unknown');
     expect(linkStatus(linked(regionScope), cpDocument(), null, NO_HELD_SPOTS)).toBe('unknown');
   });
+
+  // Simulated Pose asks it of a step whose saved shape the simulator refused:
+  // whether the step's folds changed since it was posed. An aux line folds
+  // nothing, so moving one leaves the answer current, though the step's
+  // picture is out of date for it.
+  it('reads a step by the creases it remembers alone, as Simulated Pose asks', () => {
+    const simulated: DiagramCpRender = { mode: 'simulated', foldPercent: 60, view: VIEW };
+    const source = linked(regionScope, cpDocument(), simulated);
+    const known = knownCreasesOf(source);
+    const movedAux = cpDocument(
+      TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
+    );
+    expect(stepLinkStatus(regionScope, known, cpDocument(), sheets)).toBe('current');
+    expect(stepLinkStatus(regionScope, known, edited(), sheets)).toBe('stale');
+    expect(linkStatus(source, movedAux, sheets, NO_HELD_SPOTS)).toBe('stale');
+    expect(stepLinkStatus(regionScope, known, movedAux, sheets)).toBe('current');
+    expect(stepLinkStatus(regionScope, known, edited(), twoSquaresIndex({ left: false }))).toBe(
+      'missing'
+    );
+    expect(stepLinkStatus(regionScope, known, null, sheets)).toBe('unknown');
+  });
+
+  // With "aux lines are facets" on, the aux line is built into the paper the
+  // step was posed on: moving it changes the mesh, so a shape that no longer
+  // fits is the pattern's doing, not another build's.
+  it('reads an aux line moved stale when the sheet’s aux lines are facets of the step’s mesh', () => {
+    const simulated: DiagramCpRender = { mode: 'simulated', foldPercent: 60, view: VIEW };
+    const source = linked(regionScope, cpDocument(), simulated);
+    const known = knownCreasesOf(source);
+    const meshed = source.drawnFingerprint;
+    expect(meshed).toBeDefined();
+    const movedAux = cpDocument(
+      TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
+    );
+    expect(stepLinkStatus(regionScope, known, cpDocument(), sheets, meshed)).toBe('current');
+    expect(stepLinkStatus(regionScope, known, movedAux, sheets, meshed)).toBe('stale');
+    expect(stepLinkStatus(regionScope, known, edited(), sheets, meshed)).toBe('stale');
+    // A link saved before it kept its drawn lines can be read by its folds alone.
+    expect(stepLinkStatus(regionScope, known, movedAux, sheets, undefined)).toBe('current');
+    // Gone is gone, whatever its lines.
+    expect(
+      stepLinkStatus(regionScope, known, edited(), twoSquaresIndex({ left: false }), meshed)
+    ).toBe('missing');
+  });
 });
 
 // The whole pattern selected and dragged: no crease changed (Zach, 2026-10-03:
@@ -286,6 +335,91 @@ describe('linkStatus after the pattern moved', () => {
     };
     expect(linkStatus(old, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
     expect(linkStatus(old, edited(), sheets, NO_HELD_SPOTS)).toBe('stale');
+  });
+});
+
+/**
+ * {@link TWO_SQUARES} with the left diagonal cut in two where the aux line
+ * meets it, as drawing that aux line cuts it in Edit. Nothing drawn changed.
+ */
+const CUT_DIAGONAL: FixtureLine[] = TWO_SQUARES.flatMap((line, i): FixtureLine[] =>
+  i === 7
+    ? [
+        [0, 0, 50, 50, 'Red1'],
+        [50, 50, 100, 100, 'Red1'],
+      ]
+    : [line]
+);
+const cutSheets = twoSquaresIndex({ lines: CUT_DIAGONAL });
+
+// implementation-plans/drawing-fingerprint.md: a link is of the drawing, so
+// Edit cutting a line into pieces, or Delete Extra Vertices joining them, is
+// not a change.
+describe('linkStatus when its sheet’s lines are only cut or joined', () => {
+  it('reads a link current with its lines cut into pieces since, or joined again', () => {
+    for (const render of [CREASE_PATTERN, ...FOLDED_RENDERS]) {
+      const whole = linked(regionScope, cpDocument(), render);
+      expect(linkStatus(whole, cpDocument(CUT_DIAGONAL), cutSheets, NO_HELD_SPOTS)).toBe('current');
+      const cut = linked(regionScope, cpDocument(CUT_DIAGONAL), render, cutSheets);
+      expect(cut.fingerprint).toBe(whole.fingerprint);
+      expect(linkStatus(cut, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
+    }
+  });
+
+  it('still reads a cut piece recoloured as a change', () => {
+    const recut = cpDocument(
+      CUT_DIAGONAL.map((line, i): FixtureLine =>
+        i === 8 ? ([...line.slice(0, 4), 'Blue2'] as FixtureLine) : line
+      )
+    );
+    for (const render of [CREASE_PATTERN, ...FOLDED_RENDERS]) {
+      expect(
+        linkStatus(linked(regionScope, cpDocument(), render), recut, cutSheets, NO_HELD_SPOTS)
+      ).toBe('stale');
+    }
+  });
+
+  it('reads a link kept piece by piece (`rc1:`, from before) by that rule, a cut included', () => {
+    const choice = chooseStepCreases(cpDocument(), regionScope, sheets);
+    if (choice.status !== 'found') throw new Error('found');
+    for (const [render, fingerprint] of [
+      [FOLDED, choice.creases.pieces.fingerprint],
+      [CREASE_PATTERN, choice.creases.pieces.drawnFingerprint],
+    ] as const) {
+      const old = { scope: regionScope, render, fingerprint };
+      expect(fingerprint.startsWith('rc1:')).toBe(true);
+      expect(linkStatus(old, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
+      expect(linkStatus(old, edited(), sheets, NO_HELD_SPOTS)).toBe('stale');
+      // Its pieces are what it remembers: until a capture rewrites it, a cut is a change.
+      expect(linkStatus(old, cpDocument(CUT_DIAGONAL), cutSheets, NO_HELD_SPOTS)).toBe('stale');
+      // And it still finds its sheet after a move, by its own rule.
+      const [dx, dy] = [-503.7, 0.1 + 0.2];
+      expect(
+        linkStatus(
+          old,
+          cpDocument(movedLines(TWO_SQUARES, dx, dy)),
+          twoSquaresIndex({ dx, dy }),
+          NO_HELD_SPOTS
+        )
+      ).toBe('current');
+    }
+  });
+
+  it('reads a folded picture’s drawn lines kept piece by piece by that rule', () => {
+    const choice = chooseStepCreases(cpDocument(), regionScope, sheets);
+    if (choice.status !== 'found') throw new Error('found');
+    // As a build before the drawing's fingerprint saved a folded step.
+    const old = {
+      scope: regionScope,
+      render: FOLDED,
+      fingerprint: choice.creases.pieces.fingerprint,
+      drawnFingerprint: choice.creases.pieces.drawnFingerprint,
+    };
+    expect(linkStatus(old, cpDocument(), sheets, NO_HELD_SPOTS)).toBe('current');
+    const auxMoved = cpDocument(
+      TWO_SQUARES.map((line, i): FixtureLine => (i === 9 ? [0, 60, 50, 60, 'Cyan3'] : line))
+    );
+    expect(linkStatus(old, auxMoved, sheets, NO_HELD_SPOTS)).toBe('stale');
   });
 });
 

@@ -194,12 +194,14 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     expect(foldStepAction(action, { op, parent: squareScene() })).toEqual(action);
   });
 
+  const engineArrowAndPush = (): FoldActionGeometry => ({
+    ...engineAction([0, 0.5], [1, 0.5], [0.5, 0.15], [0.5, 0.85]),
+    push: { at: { x: 0.5, y: 0.4 }, toward: { x: 0.5, y: 0.5 } },
+  });
+
   /** Each op drawn by the creases it folds: the states either side say them; the engine's arrow and push stay. */
   function drawnByItsCreases(op: FoldOp) {
-    const action = {
-      ...engineAction([0, 0.5], [1, 0.5], [0.5, 0.15], [0.5, 0.85]),
-      push: { at: { x: 0.5, y: 0.4 }, toward: { x: 0.5, y: 0.5 } },
-    };
+    const action = engineArrowAndPush();
     const placed = foldStepAction(action, {
       op,
       parent: squareScene(),
@@ -210,9 +212,11 @@ describe('where a Fold step’s marks go in the Diagram', () => {
     expect(placed.spans.some((span) => span.hidden)).toBe(false);
     expect(placed.grip).toEqual(action.grip);
     expect(placed.push).toEqual(action.push);
+    // Its push drawn as the Fold pane draws one: only a sink's is the Solid Arrow.
+    expect(Object.hasOwn(placed, 'solidPush')).toBe(false);
   }
 
-  it('draws every crease a squash folds, each in its letter, in either form, and keeps the engine’s arrows', () => {
+  it('draws every crease a squash folds, each in its letter, in either form, and keeps the engine’s arrow and push', () => {
     drawnByItsCreases({ kind: 'squash', flap: [0.7, 0.3], direction: 'valley' });
     drawnByItsCreases({ kind: 'squash', flap: [0.7, 0.3], target: [0, 1], direction: 'valley' });
     // A drawn hinge.
@@ -230,6 +234,49 @@ describe('where a Fold step’s marks go in the Diagram', () => {
         },
       },
     });
+  });
+
+  const reverseFold = (kind: 'inside-reverse' | 'outside-reverse'): FoldOp => ({
+    kind,
+    line: {
+      via: 'free',
+      through: [
+        [0, 0.5],
+        [1, 0.5],
+      ],
+    },
+    moving: [0.5, 0.15],
+    seed: all,
+  });
+
+  it('draws a reverse fold, inside or outside, with the engine’s line and arrow and no push, as Kamiya does', () => {
+    const action = engineArrowAndPush();
+    for (const kind of ['inside-reverse', 'outside-reverse'] as const) {
+      const placed = foldStepAction(action, { op: reverseFold(kind), parent: squareScene() });
+      expect(placed.line).toEqual(action.line);
+      expect(placed.spans).toEqual(action.spans);
+      expect(placed.grip).toEqual(action.grip);
+      expect(Object.hasOwn(placed, 'push')).toBe(false);
+    }
+  });
+
+  it('keeps the push of a reverse fold the engine gives no fold arrow, so it is never left without one', () => {
+    const action = { ...engineArrowAndPush(), grip: null };
+    for (const kind of ['inside-reverse', 'outside-reverse'] as const) {
+      const placed = foldStepAction(action, { op: reverseFold(kind), parent: squareScene() });
+      expect(placed.push).toEqual(action.push);
+    }
+  });
+
+  it('keeps the push of any other step the engine gives one', () => {
+    const action = engineArrowAndPush();
+    const op: FoldOp = {
+      kind: 'petal',
+      crease: [0.5, 0.5],
+      petal: [0.5, 0.2],
+      direction: 'valley',
+    };
+    expect(foldStepAction(action, { op, parent: squareScene() }).push).toEqual(action.push);
   });
 
   it('draws every crease a swivel folds, each in its letter, in every form, and keeps the engine’s arrow', () => {
@@ -471,5 +518,77 @@ describe('the creases a step folds, as the state before it shows them', () => {
 
   it('leaves out a crease that was folded the same way already', () => {
     expect(stepFoldedCreases(diagonalHalfScene(), diagonalHalfScene())).toEqual([]);
+  });
+
+  it('leaves out a crease folded the same way already in pieces, as a precrease that met it cut it', () => {
+    const parent = diagonalHalfScene();
+    const diagonal = parent.creases[4]!;
+    const met = { x: 0.3, y: 0.3 };
+    parent.creases.splice(4, 1, { ...diagonal, to: met }, { ...diagonal, id: 5, from: met });
+    expect(stepFoldedCreases(parent, diagonalHalfScene())).toEqual([]);
+    // One of the pieces folded the other way: that much of it is this step's.
+    parent.creases[4] = { ...diagonal, to: met, letter: 'mountain' };
+    const [turned, ...others] = stepFoldedCreases(parent, diagonalHalfScene());
+    expect(others).toEqual([]);
+    close(turned!.from, 0, 0);
+    close(turned!.to, 0.3, 0.3);
+  });
+
+  it('draws a crease folded before along part of it only where the step folds it', () => {
+    // On the layer on top, which the diagonal carries from (0, 0.5)–(0.5, 1) to (0.5, 0)–(1, 0.5).
+    const child = diagonalHalfScene();
+    const whole = {
+      id: 5,
+      kind: 'fold' as const,
+      letter: 'valley' as const,
+      made_at: 2,
+      vertices: [0, 0] as [number, number],
+      from: { x: 0, y: 0.5 },
+      to: { x: 0.5, y: 1 },
+    };
+    const parent = diagonalHalfScene();
+    parent.creases.push({ ...whole, to: { x: 0.2, y: 0.7 } });
+    const spans = stepFoldedCreases(parent, { ...child, creases: [...child.creases, whole] });
+    expect(spans).toHaveLength(1);
+    close(spans[0]!.from, 0.7, 0.2);
+    close(spans[0]!.to, 1, 0.5);
+  });
+
+  it('draws a crease that crosses a fold of the state before on each layer where it lies there', () => {
+    // The square unfolded and folded across, along the diagonal the half was not folded on.
+    const child = diagonalHalfScene();
+    child.creases[4] = { ...child.creases[4]!, from: { x: 0, y: 1 }, to: { x: 1, y: 0 } };
+    // Its far half is under the layer on top, whose half runs from the folded edge to the corner.
+    const [over, ...others] = stepFoldedCreases(diagonalHalfScene(), child);
+    expect(others).toEqual([]);
+    expect(over!.direction).toBe('mountain');
+    close(over!.from, 1, 0);
+    close(over!.to, 0.5, 0.5);
+    // The same with the other layer on top, front up: the other half.
+    const turned = diagonalHalfScene();
+    turned.subfaces[0]!.faces_top_to_bottom = [0, 1];
+    const [under, ...rest] = stepFoldedCreases(turned, child);
+    expect(rest).toEqual([]);
+    expect(under!.direction).toBe('valley');
+    close(under!.from, 0.5, 0.5);
+    close(under!.to, 1, 0);
+  });
+
+  it('letters a crease along the paper’s folded edge as the layer on top shows it', () => {
+    const child = diagonalHalfScene();
+    child.creases[4] = { ...child.creases[4]!, letter: 'mountain' };
+    // The layer on top shows its back; put behind, the other shows its front.
+    const parent = diagonalHalfScene();
+    expect(stepFoldedCreases(parent, child).map(({ direction }) => direction)).toEqual(['valley']);
+    parent.subfaces[0]!.faces_top_to_bottom = [0, 1];
+    expect(stepFoldedCreases(parent, child).map(({ direction }) => direction)).toEqual([
+      'mountain',
+    ]);
+  });
+
+  it('draws no speck: a line shorter than a line is wide', () => {
+    const child = diagonalHalfScene();
+    child.creases[4] = { ...child.creases[4]!, to: { x: 5e-4, y: 5e-4 } };
+    expect(stepFoldedCreases(squareScene(), child)).toEqual([]);
   });
 });

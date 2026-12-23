@@ -6,6 +6,7 @@
 
 mod support;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::{
     CreaseKind, Direction, Fix, FoldRefusal, Isometry, Letter, Seed, Sheet, StartSide, State,
 };
@@ -269,21 +270,24 @@ fn resolved_overlaps_land_but_material_near_misses_are_refused() {
     let strip = Sheet::rectangle(1.0, 0.5).unwrap_or_else(|e| panic!("{e}"));
     let s = State::flat(strip, StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
     let s = fold(&s, &all(x_eq(0.3), [0.1, 0.25], Valley)).state;
-    let result = fold(&s, &all(x_eq(0.79995), [0.9, 0.25], Valley));
+    // The strip's end lands a tenth of μ inside the folded layer's edge at
+    // x = 0.6.
+    let inside = 0.1 * MIN_FEATURE;
+    let result = fold(&s, &all(x_eq(0.8 - inside / 2.0), [0.9, 0.25], Valley));
     assert_valid(&result.state);
     assert!(
         (result
             .state
             .vertex_image(oristudio_fold::VertexId(1))
             .unwrap()[0]
-            - 0.5999)
+            - (0.6 - inside))
             .abs()
             < 1e-9
     );
 
-    // A line 1e-4 from the folded layer's edge at x = 0.6 is a near miss;
-    // the landmark offered is the edge's own line, which folds.
-    let e = refused(&s, &all(x_eq(0.6 - 1e-4), [0.9, 0.25], Valley));
+    // A line as far from that edge is a near miss; the landmark offered is
+    // the edge's own line, which folds.
+    let e = refused(&s, &all(x_eq(0.6 - inside), [0.9, 0.25], Valley));
     assert_eq!(e.refusal.code(), "near_miss");
     let [Fix::UseLine { line, side }] = e.fixes.as_slice() else {
         panic!("{:?}", e.fixes);

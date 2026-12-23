@@ -1,4 +1,3 @@
-import { cameraUniforms } from '@treemaker/origami-simulator';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -19,17 +18,9 @@ import { foldToolWindow } from '../tools/foldToolWindow';
 import { createFoldTools, type FoldTools } from '../tools/foldToolState';
 import { foldWindowPreview } from './foldCanvasModel';
 import { sheetFaceAt } from './foldPicking';
-import {
-  foldHomeOrient,
-  foldHomeRotation,
-  foldOrbitView,
-  foldPlacedCamera,
-  type FoldOrbitAngles,
-  type Vec3,
-} from './placed/foldPlacedCamera';
-import { foldMeshPivot, foldPlacedMesh } from './placed/foldPlacedMesh';
+import type { Vec3 } from './placed/foldPlacedCamera';
 import { foldPlacedPlaneArrow } from './placed/foldPlacedArrow';
-import { FRAME, lookingFrom } from './placed/foldPlacedPicks.fixtures';
+import { foldSettledAt, lookingFrom } from './placed/foldPlacedPicks.fixtures';
 import {
   clickPane,
   commitPreviewed,
@@ -38,6 +29,7 @@ import {
   foldFlowBridge,
   FoldFlowPlacedCanvas,
   exampleStep,
+  exampleThrough,
   openedExample,
   untilFlow,
   type FoldFlowPlacedSeenRef,
@@ -102,35 +94,6 @@ async function shownScene() {
   return scene.value;
 }
 
-/** The frame the 3D pane would settle on for `scene` at an orbit. */
-function settledAt(scene: FoldPlacedScene, angles: FoldOrbitAngles) {
-  const built = foldPlacedMesh(scene.spatial);
-  if (!built || built.kind !== 'material') throw new Error('no material mesh');
-  const home = foldHomeRotation(scene.view);
-  const pivot = foldMeshPivot(built, home);
-  const request = foldPlacedCamera(
-    FRAME,
-    pivot,
-    foldOrbitView(angles, foldHomeOrient(home, built.kernel))
-  );
-  const camera = cameraUniforms(
-    request.view,
-    [0, 0, 0],
-    built.mesh.radius,
-    request.width,
-    request.height,
-    request.principal
-  );
-  return {
-    camera,
-    pivot,
-    turn: Math.atan2(FRAME.view.ex[1], FRAME.view.ex[0]),
-    mesh: built.mesh,
-    scene,
-    built,
-  };
-}
-
 /** The canvas over the 3D step on screen, its frame settled, and its picks' planes in. */
 async function mount(flow: Flow): Promise<FoldPlacedScene> {
   const scene = await shownScene();
@@ -151,7 +114,7 @@ async function mount(flow: Flow): Promise<FoldPlacedScene> {
     await settle();
   });
   await act(async () => {
-    flow.seen.current?.placed.onSettled(settledAt(scene, lookingFrom(flow.eye)));
+    flow.seen.current?.placed.onSettled(foldSettledAt(scene, lookingFrom(flow.eye)));
     await settle();
   });
   await untilFlow(() => flow.seen.current?.placed.picking, 'the picks');
@@ -166,11 +129,13 @@ async function openedAt(
 ): Promise<Flow & { document: FoldSequenceDocument }> {
   const document = openedExample(example);
   const id = document.steps[step - 1]?.id ?? null;
+  // Up to the step and no further, so a fold made there is appended (fold-insert-step D7).
+  const shown = exampleThrough(document, id);
   useWorkspaceStore
     .getState()
     .installFoldSequences(
-      [{ document, readOnlyRaw: null }],
-      withFoldCursor(initialFoldReaderState(document.id), document, id)
+      [{ document: shown, readOnlyRaw: null }],
+      withFoldCursor(initialFoldReaderState(shown.id), shown, id)
     );
   await untilFlow(() => {
     const node = cursor();

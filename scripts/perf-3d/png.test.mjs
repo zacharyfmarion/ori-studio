@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
-import { percentile, stats } from './lib.mjs';
+import { fmt, noise, percentile, stats } from './lib.mjs';
 import { decodePng, diffImages, encodePng } from './png.mjs';
 
 /** A small RGBA picture with every channel varying, so a filter that predicts wrong shows. */
@@ -94,4 +94,24 @@ test('stats are the median, the nearest-rank p95 and the extremes', () => {
   assert.equal(stats([null, undefined, Number.NaN]).median, null);
   assert.equal(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.95), 10);
   assert.equal(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.5), 5);
+});
+
+test('two sides are within noise while their ranges over the runs overlap', () => {
+  assert.equal(noise([10, 12, 11], [11.5, 13, 14]), 'within');
+  // Touching ends overlap.
+  assert.equal(noise([10, 12], [12, 15]), 'within');
+  assert.equal(noise([10, 12, 11], [12.5, 13, 14]), 'beyond');
+  assert.equal(noise([20, 21], [10, 12, 11]), 'beyond');
+  // One run a side: the same value or not.
+  assert.equal(noise([5], [5]), 'within');
+  assert.equal(noise([], [1, 2]), null);
+  assert.equal(noise([null], [1]), null);
+});
+
+test('a table value keeps its sign and its width', () => {
+  assert.equal(fmt(-3.456), '-3.46');
+  assert.equal(fmt(-42.25), '-42.3');
+  assert.equal(fmt(-150.4), '-150');
+  assert.equal(fmt(7), '7.00');
+  assert.equal(fmt(null), '-');
 });

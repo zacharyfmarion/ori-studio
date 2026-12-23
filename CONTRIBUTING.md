@@ -42,20 +42,110 @@ the [public roadmap](https://github.com/users/zacharyfmarion/projects/1).
 
 ## Development setup
 
-Prerequisites:
+### Prerequisites
 
-- **Rust** (2024 edition, stable toolchain) with `rustfmt` and `clippy`
-- **Node.js 22** (see the version in use; `npm ci` for a clean install)
-- **[`wasm-pack`](https://rustwasm.github.io/wasm-pack/)** for the WebAssembly bridge
-- For the desktop app: the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/)
+- **[Node.js 22](https://nodejs.org/)** (`npm ci` for a clean install)
+- **Rust**, installed with [rustup](https://rustup.rs/). `rust-toolchain.toml`
+  pins the compiler version, the WebAssembly target, and the
+  `rustfmt` and `clippy` components, and rustup installs them on first use:
 
-Install and run:
+  ```sh
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  ```
+
+- **[`wasm-pack`](https://rustwasm.github.io/wasm-pack/)**, which compiles the
+  Rust engines to WebAssembly, at the version pinned in
+  `scripts/wasm-pack.json` (run from the repo root):
+
+  ```sh
+  cargo install wasm-pack --locked --version "$(node -p "require('./scripts/wasm-pack.json').version")"
+  ```
+
+- For the desktop app only, your platform's
+  [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) (on
+  macOS, `xcode-select --install`).
+
+[Emscripten](https://emscripten.org/) is optional: without it, the
+ReferenceFinder engine is downloaded prebuilt instead of compiled.
+
+### Run the app
 
 ```sh
-npm ci             # install web/desktop dependencies
-npm run dev:web    # run the web app
+npm ci               # install web/desktop dependencies
+npm run dev:web      # run the web app at http://localhost:5173
 npm run dev:desktop  # run the Tauri desktop app
 ```
+
+`npm run dev:web` builds before it serves. Its `predev` hook builds the
+simulator package and compiles every Rust engine to WebAssembly, then starts
+Vite. The first run takes a few minutes. Later runs repeat the build, so every
+start waits on it even when no Rust has changed. Use this command for the first
+run, and whenever you are not sure the built engines match the source.
+
+### Start faster when no Rust has changed
+
+To skip the build and start Vite alone:
+
+```sh
+npm --workspace @treemaker/web run dev --ignore-scripts
+```
+
+This serves the WebAssembly that is already in `apps/web/src/generated/`; it
+rebuilds nothing. Those files are build outputs and are not tracked, so a fresh
+clone has none until `npm run dev:web` has run once.
+
+After you change a crate, rebuild its bridge before you trust what you see in
+the browser, for example:
+
+```sh
+npm --workspace @treemaker/web run build:oristudio-cp-wasm  # one bridge
+npm --workspace @treemaker/web run build:wasm               # all of them
+```
+
+The same goes for `packages/origami-simulator`, which the web app loads from its
+build output: run `npm --workspace @treemaker/web run build:simulator` after
+changing it. A stale engine passes lint, typecheck and the unit tests, so
+nothing tells you it is stale.
+
+AI agents start the server this way too, through `scripts/dev-server.sh start`.
+It runs Vite alone on port 5224, detached from the terminal, and is stopped with
+`scripts/dev-server.sh stop`. See
+[The dev server outlives the tooling](AGENTS.md#the-dev-server-outlives-the-tooling)
+in `AGENTS.md`.
+
+### Run the web app in Docker (optional)
+
+If you would rather not install the prerequisites, Docker with Compose can run
+the web app instead, at <http://localhost:5173>. Use the wrapper script rather
+than plain `docker compose`; it gives each checkout, worktrees included, its own
+project:
+
+```sh
+docker/compose.sh up web
+```
+
+The desktop app needs the prerequisites above and runs natively, since a
+container can only run its Linux build.
+
+Use one setup per checkout, either Docker or the host commands above, and never
+both at once. The container records which engines it has built in
+`apps/web/src/generated/.wasm-bridges.json`, and a host build does not update
+that record. If you have built on the host and want to go back to the container,
+delete that file first so the container rebuilds everything.
+
+Several checkouts:
+
+- **A second checkout at the same time** needs another port:
+  `ORI_WEB_PORT=5174 docker/compose.sh up web`.
+- **Different dependencies.** Checkouts share their npm dependencies. If their
+  `package-lock.json` files differ, give one its own with
+  `ORI_PRIVATE_NODE_MODULES=1`, on every `docker/compose.sh` command for that
+  checkout.
+- **Disk.** Each checkout keeps its own build volume. Before deleting a
+  worktree, run `docker/compose.sh down -v` in it to remove that volume.
+- **Folder names.** The project is named after the checkout's folder, so two
+  checkouts in folders with the same name share one project and replace each
+  other's container. Give them different folder names.
 
 See the [README](README.md#getting-started) for using the published crates and CLI.
 
@@ -140,9 +230,10 @@ should also run the C++ oracle parity tests — see [`AGENTS.md`](AGENTS.md#buil
 
 - Target `main`. Draft PRs are welcome while work is in progress.
 - Describe what changed and why, and note which checks you ran.
-- Make sure CI passes. Two jobs run: `web-client` (web lint, typecheck, tests)
-  and `native-oracle` (Rust format, clippy, workspace tests, and C++ oracle
-  parity). Match your local validation to the surface you changed.
+- Make sure CI passes. The main jobs are `web-client` (formatting, web lint,
+  typecheck, the production build and browser checks), `web-tests` (the web
+  unit tests) and `native-oracle` (Rust format, clippy, workspace tests, and
+  C++ oracle parity). Match your local validation to the surface you changed.
 - A maintainer will review. Expect some back-and-forth on parity-sensitive
   changes — matching the reference implementation is the priority.
 

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
+import type { Point } from './geometry';
 import {
   closestOrieditaGridPoint,
   CP_EDITABLE_CANVAS_RECT,
   CP_EDITABLE_FIT_RECT,
   CP_PAPER_RECT,
   advanceOristudioCpLineStyle,
+  clampOristudioCpFineLineWidth,
   clampOristudioCpLineWidth,
   clampOristudioCpPointSize,
   cpLineAssignmentLabel,
@@ -20,13 +22,18 @@ import {
   getOrieditaGridBasis,
   modelPointToCpSvg,
   nearestCpSnapTarget,
+  nearestCpSnapTargetOfAnchors,
   cpKernelSnapCandidates,
   nearestCpJunctionTarget,
   nearestOrieditaDrawPointTarget,
   normalizeOrieditaGridSize,
   ORIEDITA_PAPER_BOUNDS,
+  ORIEDITA_PAPER_MAX,
+  ORIEDITA_PAPER_MIN,
+  POINT_SNAP_DISTANCE_MULTIPLIER,
   orieditaGridBaseState,
   orieditaGridLinesForModelBounds,
+  resolveOristudioCpAuxLineWidth,
   snappableOrieditaGrid,
   toggleCpSelectionList,
   visibleOrieditaGridMetadata,
@@ -615,6 +622,25 @@ describe('Oriedita line-style helpers', () => {
     expect(clampOristudioCpPointSize(4)).toBe(4);
     expect(clampOristudioCpPointSize(50)).toBe(10);
   });
+
+  it('clamps a fine line width to the nearest quarter, from a quarter to 8', () => {
+    expect(clampOristudioCpFineLineWidth(0)).toBe(0.25);
+    expect(clampOristudioCpFineLineWidth(0.6)).toBe(0.5);
+    expect(clampOristudioCpFineLineWidth(1.3)).toBe(1.25);
+    expect(clampOristudioCpFineLineWidth(99)).toBe(8);
+    expect(clampOristudioCpFineLineWidth(Number.NaN)).toBe(1);
+  });
+
+  it('draws aux lines at three quarters of Line width until someone sets them', () => {
+    expect(resolveOristudioCpAuxLineWidth(null, 1)).toBe(0.75);
+    expect(resolveOristudioCpAuxLineWidth(null, 2)).toBe(1.5);
+    // To the nearest quarter: 3 × 0.75 = 2.25 exactly, 5 × 0.75 = 3.75.
+    expect(resolveOristudioCpAuxLineWidth(null, 5)).toBe(3.75);
+    // Set, it holds whatever Line width does.
+    expect(resolveOristudioCpAuxLineWidth(0.5, 1)).toBe(0.5);
+    expect(resolveOristudioCpAuxLineWidth(0.5, 4)).toBe(0.5);
+    expect(resolveOristudioCpAuxLineWidth(2, 1)).toBe(2);
+  });
 });
 
 describe('viewport-following (infinite) grid generation', () => {
@@ -816,5 +842,395 @@ describe('nearestCpJunctionTarget', () => {
         4
       )
     ).toBeNull();
+  });
+});
+
+describe('snapping near the cursor', () => {
+  type Segment = OristudioCpDocumentSnapshot['crease_pattern']['line_segments'][number];
+  type Target = NonNullable<ReturnType<typeof nearestCpSnapTarget>>;
+  type Options = Parameters<typeof nearestCpSnapTarget>[3];
+
+  const corners = [
+    { point: { x: ORIEDITA_PAPER_MIN, y: ORIEDITA_PAPER_MIN }, label: 'paper top left' },
+    { point: { x: ORIEDITA_PAPER_MAX, y: ORIEDITA_PAPER_MIN }, label: 'paper top right' },
+    { point: { x: ORIEDITA_PAPER_MIN, y: ORIEDITA_PAPER_MAX }, label: 'paper bottom left' },
+    { point: { x: ORIEDITA_PAPER_MAX, y: ORIEDITA_PAPER_MAX }, label: 'paper bottom right' },
+  ];
+
+  function nearestOn(segment: Segment, point: Point): Point {
+    const dx = segment.b.x - segment.a.x;
+    const dy = segment.b.y - segment.a.y;
+    const lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared === 0) return segment.a;
+    const t = Math.max(
+      0,
+      Math.min(1, ((point.x - segment.a.x) * dx + (point.y - segment.a.y) * dy) / lengthSquared)
+    );
+    return { x: segment.a.x + dx * t, y: segment.a.y + dy * t };
+  }
+
+  function crossingOf(first: Segment, second: Segment): Point | null {
+    const r = { x: first.b.x - first.a.x, y: first.b.y - first.a.y };
+    const s = { x: second.b.x - second.a.x, y: second.b.y - second.a.y };
+    const denominator = r.x * s.y - r.y * s.x;
+    if (denominator === 0) return null;
+    const offset = { x: second.a.x - first.a.x, y: second.a.y - first.a.y };
+    const t = (offset.x * s.y - offset.y * s.x) / denominator;
+    const u = (offset.x * r.y - offset.y * r.x) / denominator;
+    if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null;
+    return { x: first.a.x + r.x * t, y: first.a.y + r.y * t };
+  }
+
+  /**
+   * Snapping as it was written before the index, kept as the reference: every
+   * candidate in document order, the nearest within its reach kept, and a later
+   * one replacing it only when strictly nearer.
+   */
+  function walk(
+    doc: OristudioCpDocumentSnapshot,
+    point: Point,
+    options: Options,
+    maxDistance: number,
+    tool: 'snap' | 'draw point'
+  ): Target | null {
+    const pointReach = maxDistance * POINT_SNAP_DISTANCE_MULTIPLIER;
+    // `best` lives in an object so that TypeScript sees `consider` change it.
+    const found: { best: Target | null } = { best: null };
+    // The label is built only for a new best, which changes nothing it decides.
+    const consider = (
+      candidate: Point,
+      kind: Target['kind'],
+      label: () => string,
+      reach: number
+    ) => {
+      const distance = Math.hypot(candidate.x - point.x, candidate.y - point.y);
+      if (!(distance <= reach)) return;
+      if (found.best && !(distance < found.best.distance)) return;
+      found.best = { point: candidate, kind, label: label(), distance };
+    };
+    if (options.snapToVertices) {
+      doc.crease_pattern.line_segments.forEach((segment, i) => {
+        consider(segment.a, 'vertex', () => `line ${i + 1} start`, pointReach);
+        consider(segment.b, 'vertex', () => `line ${i + 1} end`, pointReach);
+      });
+      doc.crease_pattern.points.forEach((candidate, i) => {
+        consider(candidate, 'point', () => `point ${i + 1}`, pointReach);
+      });
+      if (tool === 'draw point') {
+        doc.crease_pattern.circles.forEach((circle, i) => {
+          const center = { x: circle.x, y: circle.y };
+          consider(center, 'point', () => `circle ${i + 1} center`, pointReach);
+        });
+      }
+      for (const corner of corners)
+        consider(corner.point, 'vertex', () => corner.label, pointReach);
+    }
+    if (tool === 'snap' && options.snapToLines) {
+      doc.crease_pattern.line_segments.forEach((segment, i) => {
+        consider(nearestOn(segment, point), 'line', () => `line ${i + 1}`, maxDistance);
+      });
+    }
+    const grid = snappableOrieditaGrid(doc.crease_pattern.grid, options);
+    const gridPoint = grid ? closestOrieditaGridPoint(point, grid) : null;
+    if (gridPoint) consider(gridPoint, 'grid', () => 'grid', maxDistance);
+    return found.best;
+  }
+
+  function walkJunction(
+    doc: OristudioCpDocumentSnapshot,
+    point: Point,
+    options: Options,
+    maxDistance: number
+  ): Target | null {
+    const best = walk(doc, point, options, maxDistance, 'draw point');
+    if (!options.snapToVertices) return best;
+    const reach = maxDistance * POINT_SNAP_DISTANCE_MULTIPLIER;
+    const near = doc.crease_pattern.line_segments
+      .map((segment, index) => ({ segment, index }))
+      .filter(({ segment }) => {
+        const q = nearestOn(segment, point);
+        return Math.hypot(q.x - point.x, q.y - point.y) <= reach;
+      });
+    let crossing = best;
+    for (let i = 0; i < near.length; i++) {
+      for (let j = i + 1; j < near.length; j++) {
+        const at = crossingOf(near[i].segment, near[j].segment);
+        if (!at) continue;
+        const distance = Math.hypot(at.x - point.x, at.y - point.y);
+        if (distance > reach) continue;
+        if (!crossing || distance < crossing.distance) {
+          const label = `line ${near[i].index + 1} x line ${near[j].index + 1}`;
+          crossing = { point: at, kind: 'crossing', label, distance };
+        }
+      }
+    }
+    return crossing;
+  }
+
+  function random(seed: number): () => number {
+    let state = seed >>> 0 || 1;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 2 ** 32;
+    };
+  }
+
+  const line = (a: Point, b: Point): Segment => ({
+    a,
+    b,
+    active: 'Inactive0',
+    color: 'Red1',
+    selected: 0,
+    customized: 0,
+    customized_color: { red: 0, green: 0, blue: 0 },
+  });
+
+  /**
+   * Lines whose ends mostly sit on a coarse lattice, so many share a vertex and
+   * distances tie exactly, with duplicates, lines of no length, lines that span
+   * the paper, ends that are not numbers, bare points and circles.
+   */
+  function pattern(seed: number, count: number): OristudioCpDocumentSnapshot {
+    const next = random(seed);
+    const onLattice = (value: number, step: number) => Math.round(value / step) * step;
+    const anywhere = (): Point => {
+      const roll = next();
+      if (roll < 0.6)
+        return { x: onLattice(next() * 400 - 200, 10), y: onLattice(next() * 400 - 200, 10) };
+      if (roll < 0.98) return { x: next() * 400 - 200, y: next() * 400 - 200 };
+      return { x: Number.NaN, y: next() };
+    };
+    const segments: Segment[] = [];
+    for (let i = 0; i < count; i++) {
+      const a = anywhere();
+      const roll = next();
+      const b =
+        roll < 0.05
+          ? { ...a }
+          : roll < 0.6
+            ? {
+                x: onLattice(a.x + (next() - 0.5) * 60, 10),
+                y: onLattice(a.y + (next() - 0.5) * 60, 10),
+              }
+            : roll < 0.93
+              ? { x: a.x + (next() - 0.5) * 30, y: a.y + (next() - 0.5) * 30 }
+              : anywhere();
+      segments.push(line(a, b));
+      if (next() < 0.03) segments.push(line({ ...a }, { ...b }));
+    }
+    const points = Array.from({ length: 12 }, anywhere);
+    const circles = Array.from({ length: 6 }, () => ({
+      ...anywhere(),
+      r: 5,
+      color: 'Red1',
+      customized: 0,
+      customized_color: { red: 0, green: 0, blue: 0 },
+    }));
+    return {
+      ...document,
+      crease_pattern: { ...document.crease_pattern, line_segments: segments, points, circles },
+    };
+  }
+
+  /** At line ends, at exactly a reach from them, on lines, and anywhere. */
+  function cursors(seed: number, doc: OristudioCpDocumentSnapshot, maxDistance: number): Point[] {
+    const next = random(seed);
+    const segments = doc.crease_pattern.line_segments;
+    const reach = maxDistance * POINT_SNAP_DISTANCE_MULTIPLIER;
+    const found: Point[] = [];
+    for (let i = 0; i < 96; i++) {
+      const { a, b } = segments[Math.floor(next() * segments.length)];
+      const t = next();
+      switch (i % 6) {
+        case 0:
+          found.push({ x: a.x, y: a.y });
+          break;
+        case 1:
+          found.push({ x: b.x + reach, y: b.y });
+          break;
+        case 2:
+          found.push({ x: a.x - maxDistance, y: a.y + maxDistance });
+          break;
+        case 3:
+          found.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t + maxDistance * next() });
+          break;
+        case 4:
+          found.push({ x: onGrid(a.x + next() * 3), y: onGrid(a.y - next() * 3) });
+          break;
+        default:
+          found.push({ x: next() * 440 - 220, y: next() * 440 - 220 });
+      }
+    }
+    return found;
+  }
+
+  const onGrid = (value: number) => Math.round(value * 4) / 4;
+
+  const OPTIONS: Options[] = [
+    { gridVisible: true, snapToGrid: true, snapToVertices: true, snapToLines: true },
+    { gridVisible: false, snapToGrid: false, snapToVertices: true, snapToLines: true },
+    { gridVisible: true, snapToGrid: true, snapToVertices: false, snapToLines: true },
+  ];
+
+  /** What each answer is, field by field; and the same object when it is the document's own. */
+  function differs(
+    actual: Target | null,
+    expected: Target | null,
+    own: ReadonlySet<Point>
+  ): boolean {
+    if (!actual || !expected) return actual !== expected;
+    if (own.has(expected.point) && actual.point !== expected.point) return true;
+    return !(
+      actual.kind === expected.kind &&
+      actual.label === expected.label &&
+      Object.is(actual.distance, expected.distance) &&
+      Object.is(actual.point.x, expected.point.x) &&
+      Object.is(actual.point.y, expected.point.y)
+    );
+  }
+
+  it('answers exactly what walking every line answers', () => {
+    const mismatches: unknown[] = [];
+    let compared = 0;
+    for (const [seed, count] of [
+      [1, 40],
+      [2, 300],
+      [3, 1200],
+      [4, 2400],
+    ]) {
+      const doc = pattern(seed, count);
+      const own = new Set<Point>([
+        ...doc.crease_pattern.line_segments.flatMap((segment) => [segment.a, segment.b]),
+        ...doc.crease_pattern.points,
+      ]);
+      for (const maxDistance of [0, 0.5, 2.5, 12]) {
+        for (const cursor of cursors(seed * 10 + maxDistance, doc, maxDistance)) {
+          for (const options of OPTIONS) {
+            const answers: [string, Target | null, Target | null][] = [
+              [
+                'snap',
+                nearestCpSnapTarget(doc, cursor, ORIEDITA_PAPER_BOUNDS, options, maxDistance),
+                walk(doc, cursor, options, maxDistance, 'snap'),
+              ],
+              [
+                'draw point',
+                nearestOrieditaDrawPointTarget(
+                  doc,
+                  cursor,
+                  ORIEDITA_PAPER_BOUNDS,
+                  options,
+                  maxDistance
+                ),
+                walk(doc, cursor, options, maxDistance, 'draw point'),
+              ],
+              [
+                'junction',
+                nearestCpJunctionTarget(doc, cursor, ORIEDITA_PAPER_BOUNDS, options, maxDistance),
+                walkJunction(doc, cursor, options, maxDistance),
+              ],
+            ];
+            for (const [tool, actual, expected] of answers) {
+              compared++;
+              if (differs(actual, expected, own)) {
+                mismatches.push({ seed, tool, cursor, maxDistance, options, actual, expected });
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(mismatches.slice(0, 3)).toEqual([]);
+    expect(compared).toBe(4 * 4 * 96 * OPTIONS.length * 3);
+  });
+
+  it('snaps a dragged selection by each distinct anchor once, as asking every anchor does', () => {
+    const doc = pattern(6, 800);
+    const segments = doc.crease_pattern.line_segments;
+    const next = random(17);
+    const options = {
+      gridVisible: true,
+      snapToGrid: true,
+      snapToVertices: true,
+      snapToLines: true,
+    };
+    for (let round = 0; round < 40; round++) {
+      // Anchors that repeat, as shared line ends do, including 0 beside -0 and
+      // coordinates that are not numbers.
+      const anchors: Point[] = [];
+      for (let i = 0; i < 30; i++) {
+        const roll = next();
+        if (roll < 0.4 && anchors.length > 0) {
+          anchors.push({ ...anchors[Math.floor(next() * anchors.length)] });
+        } else if (roll < 0.45) {
+          anchors.push(next() < 0.5 ? { x: -0, y: 0 } : { x: 0, y: -0 });
+        } else if (roll < 0.48) {
+          anchors.push({ x: Number.NaN, y: 3 });
+        } else {
+          const { a } = segments[Math.floor(next() * segments.length)];
+          anchors.push({ x: a.x + (next() - 0.5) * 4, y: a.y + (next() - 0.5) * 4 });
+        }
+      }
+      for (const maxDistance of [0.5, 3]) {
+        let expected: { target: Target; anchor: Point } | null = null;
+        for (const anchor of anchors) {
+          const target = nearestCpSnapTarget(
+            doc,
+            anchor,
+            ORIEDITA_PAPER_BOUNDS,
+            options,
+            maxDistance
+          );
+          if (target && (!expected || target.distance < expected.target.distance)) {
+            expected = { target, anchor };
+          }
+        }
+        const actual = nearestCpSnapTargetOfAnchors(
+          doc,
+          anchors,
+          ORIEDITA_PAPER_BOUNDS,
+          options,
+          maxDistance
+        );
+        expect(actual?.anchor).toBe(expected?.anchor);
+        expect(actual?.target).toEqual(expected?.target);
+      }
+    }
+  });
+
+  it('takes the first line listed when two lie equally near', () => {
+    // Three creases through one vertex, and the same crease twice: every tie is
+    // settled by the lower line number, as walking them in order does.
+    const shared = { x: 20, y: 20 };
+    const doc = pattern(5, 600);
+    const segments = [
+      ...doc.crease_pattern.line_segments,
+      line({ x: 20, y: 20 }, { x: 40, y: 20 }),
+      line(shared, { x: 20, y: 40 }),
+      line({ x: 0, y: 20 }, shared),
+      line({ x: 15, y: 25 }, { x: 25, y: 25 }),
+      line({ x: 15, y: 25 }, { x: 25, y: 25 }),
+    ];
+    const tied = { ...doc, crease_pattern: { ...doc.crease_pattern, line_segments: segments } };
+    const options = {
+      gridVisible: false,
+      snapToGrid: false,
+      snapToVertices: true,
+      snapToLines: true,
+    };
+    for (const cursor of [
+      { x: 20, y: 20 },
+      { x: 20.5, y: 20 },
+      { x: 20, y: 24 },
+      { x: 18, y: 25.5 },
+    ]) {
+      for (const maxDistance of [1, 2, 4]) {
+        expect(
+          nearestCpSnapTarget(tied, cursor, ORIEDITA_PAPER_BOUNDS, options, maxDistance)
+        ).toEqual(walk(tied, cursor, options, maxDistance, 'snap'));
+        expect(
+          nearestCpJunctionTarget(tied, cursor, ORIEDITA_PAPER_BOUNDS, options, maxDistance)
+        ).toEqual(walkJunction(tied, cursor, options, maxDistance));
+      }
+    }
   });
 });

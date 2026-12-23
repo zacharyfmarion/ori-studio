@@ -18,6 +18,7 @@ import {
   isLockedStep,
   moveStep,
   normalizePageSetup,
+  pageSetupEquals,
   removeSteps,
   setDiagramStyle,
   setDiagramTitle,
@@ -31,6 +32,7 @@ import {
   stepHasContent,
   insertPictureSteps,
   setStepPicture,
+  setStepLight,
   removeStepPicture,
   stepAsset,
   stepHasPicture,
@@ -79,6 +81,7 @@ import {
   sameSpread,
   SPREAD_AMOUNT_RANGE,
   spreadStartsFor,
+  type DiagramCpRender,
   type DiagramLayerSpread,
   type SentReferencesEntry,
   type SentReferencesStep,
@@ -96,6 +99,8 @@ import {
   stepDiagramPicture,
   stepsIn,
 } from './diagramSteps.fixtures';
+import { shapeHandOf, storedSimulatedShape } from '../capture/simulatedShape';
+import type { SheetPoint } from '../../simulator/simulatorShape';
 
 function sequentialIds(): DiagramIdFactory {
   let next = 0;
@@ -286,6 +291,33 @@ describe('duplicateStep', () => {
     expect('pageSteps' in stepsIn(document)[2]!).toBe(false);
   });
 
+  it('copies a Simulated step’s stored shape with it, pins and pose included', () => {
+    const { diagram, ids } = diagramWith(1);
+    const pins: SheetPoint[] = [
+      [0.25, 0.5, 0],
+      [0.1 + 0.2, -0, 1e-300],
+    ];
+    const state = Float32Array.from([0.5, -1]);
+    const shape = storedSimulatedShape({ sheet: 'sk1:sheet', pins, posed: true, state }, false)!;
+    const render = {
+      mode: 'simulated' as const,
+      foldPercent: 40,
+      view: DEFAULT_SIMULATED_VIEW,
+      shape,
+    };
+    const shaped = insertSteps(diagram, [cpStep('step-shaped', render)], 1);
+    const { document, stepId } = duplicateStep(shaped, 'step-shaped', ids)!;
+    const [original, copy] = stepsIn(document).slice(1);
+    expect(copy!.id).toBe(stepId);
+    expect(copy!.source).toEqual(original!.source);
+    const copied = copy!.source?.kind === 'cp' ? copy!.source.render : null;
+    expect(copied).toEqual(render);
+    expect(shapeHandOf(copied?.mode === 'simulated' ? copied.shape : undefined)).toEqual({
+      pins: 2,
+      posed: true,
+    });
+  });
+
   it('refuses a missing or locked step', () => {
     const { diagram } = diagramWith(1);
     expect(duplicateStep(diagram, 'missing')).toBeNull();
@@ -372,9 +404,10 @@ describe('step and document fields', () => {
 describe('page setup', () => {
   it('clamps every field to its range and keeps the rest', () => {
     const { diagram } = diagramWith(0);
-    const next = setPageSetup(diagram, { columns: 9, rows: 0, marginMm: -4, stepsPerPage: 40 });
+    const next = setPageSetup(diagram, { columns: 30, rows: 0, marginMm: -4, stepsPerPage: 40 });
     expect(next.page).toMatchObject({
-      columns: 5,
+      // As many as the widest custom sheet offers: the Page pane offers what the sheet does (`gridLimits`).
+      columns: 23,
       rows: 1,
       marginMm: 0,
       size: 'a4',
@@ -387,6 +420,29 @@ describe('page setup', () => {
     expect(setPageSetup(diagram, { stepsPerPage: 30 }).page.stepsPerPage).toBe(30);
     // Each is its own: the grid's columns leave the flow's steps per page as they were.
     expect(setPageSetup(diagram, { columns: 4 }).page.stepsPerPage).toBe(9);
+  });
+
+  it('takes one column, and a custom size held to its range (diagram-custom-paper-and-one-column.md)', () => {
+    const { diagram } = diagramWith(0);
+    expect(setPageSetup(diagram, { layout: 'grid', columns: 1 }).page.columns).toBe(1);
+    expect(setPageSetup(diagram, { columns: 0 }).page.columns).toBe(1);
+    const custom = setPageSetup(diagram, {
+      size: 'custom',
+      customSize: { widthMm: 40, heightMm: 1500 },
+    });
+    expect(custom.page).toMatchObject({
+      size: 'custom',
+      customSize: { widthMm: 100, heightMm: 1000 },
+    });
+    // A side typed is an edit; the same sides again are none.
+    const typed = setPageSetup(custom, { customSize: { widthMm: 180, heightMm: 250 } });
+    expect(typed).not.toBe(custom);
+    expect(setPageSetup(typed, { customSize: { widthMm: 180, heightMm: 250 } })).toBe(typed);
+    // A new diagram's: A4's sides, under A4.
+    expect(DEFAULT_PAGE_SETUP).toMatchObject({
+      size: 'a4',
+      customSize: { widthMm: 210, heightMm: 297 },
+    });
   });
 
   it('starts a new diagram in the flow layout', () => {
@@ -427,14 +483,26 @@ describe('page setup', () => {
 
   it('reads anything, falling back field by field', () => {
     // A layout not said is the grid, every diagram's before the flow was a new one's; a title block not said is none;
-    // a steadiness not said is 0.85, every flow page's before a new diagram's was 0.5.
+    // a steadiness not said is 0.85, every flow page's before a new diagram's was 0.5; numbers not said go at their
+    // boxes' corners, every diagram's before they went by the drawing, each standing apart, as a new diagram's do.
     expect(normalizePageSetup(null)).toEqual({
       ...DEFAULT_PAGE_SETUP,
       layout: 'grid',
       flowContinuation: 'spread',
       titleBlock: PAGE_SETTINGS.titleBlock.legacy,
       flowSteadiness: 0.85,
+      stepNumbers: 'box',
     });
+    expect(DEFAULT_PAGE_SETUP.stepNumberDisplay).toBe('apart');
+    expect(normalizePageSetup({ stepNumberDisplay: 'caption' }).stepNumberDisplay).toBe('caption');
+    expect(normalizePageSetup({ stepNumberDisplay: 'hidden' }).stepNumberDisplay).toBe('hidden');
+    expect(normalizePageSetup({ stepNumberDisplay: 'margin' }).stepNumberDisplay).toBe('apart');
+    expect(
+      pageSetupEquals(
+        normalizePageSetup({ stepNumberDisplay: 'caption' }),
+        normalizePageSetup({ stepNumberDisplay: 'hidden' })
+      )
+    ).toBe(false);
     expect(
       normalizePageSetup({
         size: 'letter',
@@ -839,6 +907,62 @@ describe('pictures', () => {
     const { diagram } = diagramWith(1);
     const stepId = stepsIn(diagram)[0].id;
     expect(stepHasContent(stepsIn(setStepPicture(diagram, stepId, svgAsset('a')))[0])).toBe(true);
+  });
+});
+
+describe('a step’s own light (diagram-step-light, D1, D4)', () => {
+  const LIGHT = { enabled: true, azimuth: 0, elevation: 90, strength: 0.5 };
+  const FOLDED_3D: DiagramCpRender = {
+    mode: 'folded-3d',
+    camera: { yaw: 0, pitch: 0, zoom: 1 },
+    side: 'front',
+  };
+  const lit = (step: DiagramStep) => {
+    const ids = sequentialIds();
+    const diagram = insertSteps(createDiagram({ title: 'Crane', newId: ids }), [step], 0);
+    return setStepLight(diagram, step.id, LIGHT);
+  };
+
+  it('is set and taken back on a linked step or a Fold step, a new one bumping its revision', () => {
+    const document = lit(cpStep('step-3d', FOLDED_3D));
+    const step = stepsIn(document)[0];
+    expect(step.light).toEqual(LIGHT);
+    expect(step.revision).toBe(1);
+    // The same light again is no edit.
+    expect(setStepLight(document, step.id, { ...LIGHT })).toBe(document);
+    const followed = setStepLight(document, step.id, null);
+    expect('light' in stepsIn(followed)[0]).toBe(false);
+    expect(stepsIn(followed)[0].revision).toBe(2);
+    expect(setStepLight(followed, step.id, null)).toBe(followed);
+  });
+
+  it('is never set on a step whose picture cannot be drawn lit', () => {
+    for (const step of [createStep(() => 'step-empty'), referencesStep('step-card')]) {
+      const ids = sequentialIds();
+      const diagram = insertSteps(createDiagram({ title: 'Crane', newId: ids }), [step], 0);
+      expect(setStepLight(diagram, step.id, LIGHT)).toBe(diagram);
+    }
+  });
+
+  it('goes with a source that cannot be drawn lit, and stays through every other edit', () => {
+    const document = lit(cpStep('step-3d', FOLDED_3D));
+    const id = 'step-3d';
+    // Words, and Show as, keep it for when it is shown lit again (D8).
+    expect(stepsIn(setStepText(document, id, 'Fold.'))[0].light).toEqual(LIGHT);
+    const shownAsPattern = setLinkedPicture(document, id, {
+      source: cpSource({ mode: 'crease-pattern', rotationDeg: 0 }),
+      picture: scenePicture('scene-cp'),
+    });
+    expect(stepsIn(shownAsPattern)[0].light).toEqual(LIGHT);
+    // An upload, or no picture, cannot be lit: the light goes with the source.
+    expect('light' in stepsIn(setStepPicture(document, id, svgAsset('a')))[0]).toBe(false);
+    expect('light' in stepsIn(removeStepPicture(document, id))[0]).toBe(false);
+  });
+
+  it('is copied by Duplicate', () => {
+    const document = lit(cpStep('step-3d', FOLDED_3D));
+    const copied = duplicateStep(document, 'step-3d', sequentialIds());
+    expect(stepById(copied!.document, copied!.stepId)?.light).toEqual(LIGHT);
   });
 });
 
@@ -1398,6 +1522,38 @@ describe('the ways a linked pattern is shown (D19)', () => {
         picture: { ...scenePicture('a'), paperFaces: faces },
       })
     ).toBe(refreshed);
+  });
+
+  it('takes a capture drawn the same in another light, its marks kept in step (diagram-step-light D7)', () => {
+    const mark = {
+      id: 'annotation-1',
+      kind: 'valley-line' as const,
+      from: [0, 0] as [number, number],
+      to: [1, 1] as [number, number],
+    };
+    const step = {
+      ...createStep(() => 'step-1'),
+      source: cpSource(flat),
+      picture: { ...scenePicture('a'), styleKey: 'false|322|43|0.67' },
+      annotations: [mark],
+      annotatedPictureKey: 'a',
+    };
+    const document = insertSteps(createDiagram({ newId: () => 'diagram-1' }), [step], 0);
+    // Unlit, and lit at no strength: every face shaded alike, so the same drawing and key.
+    const relit = { ...scenePicture('a'), styleKey: 'true|0|90|0.67|0' };
+    const refreshed = setLinkedPicture(document, 'step-1', {
+      source: cpSource(flat),
+      picture: relit,
+    });
+    expect(refreshed).not.toBe(document);
+    expect(stepsIn(refreshed)[0]).toMatchObject({
+      picture: { key: 'a', styleKey: 'true|0|90|0.67|0' },
+      annotations: [mark],
+      annotatedPictureKey: 'a',
+    });
+    expect(setLinkedPicture(refreshed, 'step-1', { source: cpSource(flat), picture: relit })).toBe(
+      refreshed
+    );
   });
 
   it('remembers a fold’s spread while the pattern is shown, and brings it back with the fold (Phase 13)', () => {

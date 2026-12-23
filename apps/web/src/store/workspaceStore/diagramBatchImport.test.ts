@@ -2,7 +2,10 @@ import { beforeEach, it, expect, vi } from 'vitest';
 import { useWorkspaceStore } from '../workspaceStore';
 import { createStep, createDiagram } from '../../diagram/document/diagramDocument';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
-import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentState,
+  OristudioCpFoldedFigureEntry,
+} from '../../engine/oristudioCpTypes';
 import {
   commitDiagramImport,
   importTarget,
@@ -11,6 +14,11 @@ import {
 } from './diagramBatchImport';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import { createTextAnnotation } from '../../cp-workspace/annotations/textAnnotation';
+import {
+  foldedFigureHandleRefCount,
+  resetFoldedFigureHandles,
+  retainFoldedFigureHandle,
+} from '../../cp-workspace/folded/foldedFigureHandles';
 import { toast } from 'sonner';
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {
@@ -25,6 +33,7 @@ const runtime = vi.hoisted(() => ({
   getOristudioCpClient: vi.fn(),
   refreshOristudioCpDocument: vi.fn(),
   restoreOristudioCpDocumentInPlace: vi.fn(),
+  freeOristudioCpFoldedFigure: vi.fn(),
 }));
 vi.mock('./oristudioCpRuntime', async (original) => ({
   ...(await original<typeof import('./oristudioCpRuntime')>()),
@@ -170,6 +179,37 @@ it('expires the paired redo branch when a new diagram edit replaces it', async (
   get().setDiagramTitle('new branch');
   expect(get().oristudioCpHistoryFuture).toHaveLength(0);
 });
+it('holds a folded figure beside the import once for the canvas and once for its undo entry', async () => {
+  const state = {
+    handle: 1,
+    loadSerial: 1,
+    document: createStarterOristudioCpDocument(),
+    source: { format: 'cp', filename: 'test.cp', path: null },
+    geometry: null,
+  } as OristudioCpDocumentState;
+  const figure = { id: 'figure', handle: 7, status: 'ready' } as OristudioCpFoldedFigureEntry;
+  runtime.freeOristudioCpFoldedFigure.mockResolvedValue(undefined);
+  await resetFoldedFigureHandles();
+  retainFoldedFigureHandle(7);
+  useWorkspaceStore.setState({ oristudioCpDocument: state, oristudioCpFoldedFigures: [figure] });
+  runtime.getOristudioCpClient.mockResolvedValue({
+    appendDisjoint: vi.fn().mockResolvedValue([]),
+  });
+  runtime.refreshOristudioCpDocument.mockResolvedValue(state);
+  runtime.restoreOristudioCpDocumentInPlace.mockResolvedValue(state);
+  await commitDiagramImport(
+    [{ geometry: geometry(), steps: [createStep()] }],
+    importTarget(),
+    0,
+    100
+  );
+  expect(foldedFigureHandleRefCount(7)).toBe(2);
+  // Undo and redo swap the two holders, so neither count moves.
+  expect(await compoundImportTravel('undo')).toBe(true);
+  expect(foldedFigureHandleRefCount(7)).toBe(2);
+  expect(await compoundImportTravel('redo')).toBe(true);
+  expect(foldedFigureHandleRefCount(7)).toBe(2);
+});
 it('expires the CP history prefix when diagram history reaches its retention limit', async () => {
   const document = createStarterOristudioCpDocument();
   const state = {
@@ -252,7 +292,7 @@ it('fills an empty anchor step with the first of a batch, keeping its words, the
   expect(
     await commitDiagramImport(
       [{ steps: [first, second] }],
-      { ...importTarget(), anchor: empty.id },
+      { ...importTarget(), anchor: { stepId: empty.id, fills: true } },
       1,
       100
     )
@@ -267,6 +307,29 @@ it('fills an empty anchor step with the first of a batch, keeping its words, the
     other.id,
   ]);
   expect(get().diagram!.steps[0]).toMatchObject({ source: null, text: 'My own words' });
+});
+
+it('puts a batch after the last of several selected entries, filling none of them, and selects its first alone (D7)', async () => {
+  const [before, empty, after] = [createStep(), createStep(), createStep()];
+  useWorkspaceStore.setState({ diagram: { ...createDiagram(), steps: [before, empty, after] } });
+  get().selectDiagramStep(before.id);
+  get().pressDiagramStep(empty.id, { toggle: false, range: true });
+  const upload = (assetId: string) => ({
+    ...createStep(),
+    source: { kind: 'upload' as const, assetId, rotationQuarterTurns: 0 as const, mirrored: false },
+  });
+  const [first, second] = [upload('asset-1'), upload('asset-2')];
+  const target = importTarget();
+  expect(target.anchor).toEqual({ stepId: empty.id, fills: false });
+  expect(await commitDiagramImport([{ steps: [first, second] }], target, 1, 100)).toBe(2);
+  expect(get().diagram!.steps.map((step) => step.id)).toEqual([
+    before.id,
+    empty.id,
+    first.id,
+    second.id,
+    after.id,
+  ]);
+  expect(get().diagramSelectedStepIds).toEqual([first.id]);
 });
 
 it('provisions an empty Edit canvas through the existing self-provisioning action', async () => {

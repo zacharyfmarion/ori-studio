@@ -26,6 +26,7 @@
  */
 
 import type {
+  OristudioCpDiagnosticEntry,
   OristudioCpFold3dGivenOrder,
   OristudioCpFoldedPaperScene,
   OristudioCpFoldSource,
@@ -109,15 +110,19 @@ export type FoldHeldOnPaper = readonly [number, number];
  * - `spot`: the point picked, in the coordinates of the opening's `source`
  *   (no fractions: the dialog's crease pattern is the source's own);
  * - `turnDeg`: how far Fold shows the import turned, clockwise on screen from
- *   the picture of the side it shows, in the new face's terms: the dialog's
- *   Apply turn;
+ *   the picture of its rest side (the opening's `held.rest_side`), in the new
+ *   face's terms: the dialog's Apply turn;
  * - `startingFaceId`: the face the dialog held, as `source` numbers its faces
- *   (from 1). It must be the face under `spot`, or the engine refuses.
+ *   (from 1). It must be the face under `spot`, or the engine refuses;
+ * - `side`: the side the dialog showed at Apply, in the new face's terms. Left
+ *   out, the rest side; the other lands the import turned over
+ *   (`implementation-plans/fold-import-dialog-side.md`).
  */
 export interface FoldImportHeldMove {
   readonly spot: readonly [number, number];
   readonly turnDeg: number;
   readonly startingFaceId: number;
+  readonly side?: FoldPaperSide;
 }
 
 /**
@@ -331,6 +336,27 @@ export interface FoldAdjustOrderLanded {
 }
 
 /**
+ * What a Collapse holds still (`implementation-plans/fold-collapse-hold-still.md`),
+ * in the sheet frame (y up): the paper under `at` stays where the parent has
+ * it. `pieces` is the paper that moves as one, against the parent: each piece
+ * as one sheet point inside each of its faces. `piece` is the piece held
+ * still, and `root` the one the parent's root is on — `piece` when the paper
+ * held is what a Collapse that held nothing kept still.
+ */
+export interface FoldCollapseHeld {
+  /** The point whose paper holds still: the one picked, or the most paper's; the parent root's when nothing is held. */
+  at: SheetPoint;
+  pieces: SheetPoint[][];
+  piece: number;
+  root: number;
+}
+
+/** A Collapse opened (`collapse_open`): an import, and what it holds still when the engine can say. */
+export interface FoldCollapseOpened extends FoldImportOpened {
+  held?: FoldCollapseHeld;
+}
+
+/**
  * A Collapse's order as the op its step stores (`collapse_op`,
  * `implementation-plans/fold-collapse-existing-creases.md`): nothing lands;
  * the tool previews and commits it as any step.
@@ -389,13 +415,82 @@ export const FOLD_IMPORT_REFUSAL_CODES = [
   // import keeps its own chooser, so no one is shown this.
   'import_layer_unavailable',
   // A Collapse's own (`CollapseRefusal::code` in `crates/oristudio-fold/src/collapse.rs`):
-  // nothing picked, a stretch that is not the state's creases, a crease named
-  // two ways, and folded creases that cannot fold flat at a vertex.
+  // nothing picked or drawn, a point that is not a number, an angle a Collapse
+  // does not take, a stretch that is not the state's creases, a line named two
+  // ways, folded creases that cannot fold flat at a vertex, and a new line
+  // along a crease, a crease mark or the paper's edge.
   'collapse_empty',
   'collapse_not_finite',
+  'collapse_angle_invalid',
   'collapse_crease_missing',
   'collapse_crease_twice',
   'collapse_not_flat_at_vertex',
+  'collapse_new_line_on_line',
 ] as const;
 
 export type FoldImportRefusalCode = (typeof FOLD_IMPORT_REFUSAL_CODES)[number];
+
+/** The rule a Collapse's folded creases break at an inside vertex (`VertexRule`). */
+export type FoldCollapseVertexRule = 'ends' | 'maekawa' | 'kawasaki';
+
+/** Which of a Collapse's lists a refused entry is in (`CollapseList`). */
+export type FoldCollapseList = 'creases' | 'newCreases' | 'newMarks';
+
+/**
+ * A Collapse's refusals, with the fields its tool reads (`CollapseRefusal`).
+ * An entry is named by its list and its place there: in the list as asked
+ * for `collapse_not_finite`, in the list as stored, merged and in its fixed
+ * order, for the rest. Points are sheet points.
+ *
+ * Opening a Collapse, a refusal after its pattern is derived — the engine's
+ * own at a vertex, or any of the import's — carries `findings` when Edit's
+ * foldability check marks a vertex the Collapse touches (`IoRefusal::Marked`;
+ * `implementation-plans/fold-collapse-foldability-markers.md`, D1, D2). What
+ * Edit marks never refuses one by itself.
+ */
+export type FoldCollapseRefusalBody =
+  | { readonly code: 'collapse_empty' }
+  | {
+      readonly code: 'collapse_not_finite';
+      readonly list: FoldCollapseList;
+      readonly index: number;
+    }
+  /**
+   * An entry whose fold angle is not one a Collapse takes: outside (0°, 180°),
+   * flat by Edit's snap, or on an Auxiliary mark. The web's reader and engine
+   * call refuse such an angle first, so only a Rust caller meets this.
+   */
+  | {
+      readonly code: 'collapse_angle_invalid';
+      readonly list: FoldCollapseList;
+      readonly index: number;
+    }
+  | { readonly code: 'collapse_crease_missing'; readonly index: number; readonly point: SheetPoint }
+  | {
+      readonly code: 'collapse_crease_twice';
+      readonly list: FoldCollapseList;
+      readonly index: number;
+      readonly point: SheetPoint;
+    }
+  | {
+      readonly code: 'collapse_new_line_on_line';
+      readonly list: FoldCollapseList;
+      readonly index: number;
+      readonly point: SheetPoint;
+    }
+  | {
+      readonly code: 'collapse_not_flat_at_vertex';
+      readonly rule: FoldCollapseVertexRule;
+      readonly point: SheetPoint;
+      /** What Edit's check marks where the Collapse touches, when it marks any; a replay's never. */
+      readonly findings?: readonly FoldCollapseFinding[];
+    };
+
+/**
+ * A vertex Edit's foldability check marks in a Collapse's pattern, among
+ * those the Collapse touches: Edit's `CheckCamv` entry as Edit's panel reads
+ * it, without its sentence (the bridge drops every `message`). Its point and
+ * segments are sheet points, `{ x, y }` as Edit spells them, where the
+ * Collapse's refusals send `[x, y]`.
+ */
+export type FoldCollapseFinding = Omit<OristudioCpDiagnosticEntry, 'message'>;

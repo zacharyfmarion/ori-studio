@@ -1,10 +1,15 @@
-import { act } from 'react';
+import { act, createRef, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSurfacePress } from './picking/cpSurfacePressRegistry';
 import { cpTransformPreviewStore } from './cpTransformPreviewStore';
+import { useSettingsStore } from '../store/settingsStore';
+import { CP_ACTIVE_TOOL_MODES, type ActiveToolMode } from './tools/pointerRelease';
+import type { Hand } from './editing/canvasInput.testSupport';
+import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
 import type { ToolCommit } from './tools/types';
-import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
+import type { PointGeometry, StrokeGeometry } from './renderer/types';
+import type { CpCanvasFacePick, CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
 
 // Effects only flush inside `act` when React knows it is in a test environment,
 // and the registration under test happens in one.
@@ -32,12 +37,34 @@ import type { CreasePatternWebglCanvasProps } from './CreasePatternWebglCanvas';
  * about where a press is routed, and nothing below `CpRenderer` can affect that.
  * Stubbing regl instead would mean standing up every draw program just to have
  * them draw nothing into a context jsdom does not have.
+ *
+ * It keeps the last creases and points uploaded, which is how the eraser tests
+ * see what the canvas lit up.
  */
+const uploads = vi.hoisted(() => ({
+  strokes: null as StrokeGeometry | null,
+  points: null as PointGeometry | null,
+}));
 vi.mock('./renderer/reglRenderer', () => ({
   createReglRenderer: () =>
-    new Proxy({}, { get: () => () => {} }) as unknown as ReturnType<
-      typeof import('./renderer/reglRenderer').createReglRenderer
-    >,
+    new Proxy(
+      {},
+      {
+        get: (_target, name) => {
+          if (name === 'setStrokes') {
+            return (geometry: StrokeGeometry) => {
+              uploads.strokes = geometry;
+            };
+          }
+          if (name === 'setPoints') {
+            return (geometry: PointGeometry) => {
+              uploads.points = geometry;
+            };
+          }
+          return () => {};
+        },
+      }
+    ) as unknown as ReturnType<typeof import('./renderer/reglRenderer').createReglRenderer>,
 }));
 
 /**
@@ -46,23 +73,31 @@ vi.mock('./renderer/reglRenderer', () => ({
  * and a hover is `held/heldFacePick.test.ts`'s; here, only where the canvas
  * routes them.
  */
-const facePick = vi.hoisted(() => ({
+const facePick = {
   armed: false,
   /** Whether the armed pick claims a press, as over its figure's paper. */
   claims: true,
   hover: vi.fn(),
   pick: vi.fn(),
   clear: vi.fn(),
-}));
-vi.mock('./held/heldFacePick', () => ({
-  heldFacePickArmed: () => facePick.armed,
-  heldFacePickClaimsAt: () => facePick.armed && facePick.claims,
-  hoverHeldFacePickAt: facePick.hover,
-  pickHeldFaceAt: facePick.pick,
-  clearHeldFacePickHover: facePick.clear,
-}));
+  hovering: false,
+  onHovering: () => {},
+};
+const canvasFacePick: CpCanvasFacePick = {
+  armed: () => facePick.armed,
+  claimsAt: () => facePick.armed && facePick.claims,
+  hoverAt: facePick.hover,
+  pickAt: facePick.pick,
+  clearHover: facePick.clear,
+  hovering: () => facePick.hovering,
+  subscribeHovering: (listener) => {
+    facePick.onHovering = listener;
+    return () => (facePick.onHovering = () => {});
+  },
+};
 
 const { CreasePatternWebglCanvas } = await import('./CreasePatternWebglCanvas');
+const { patternOpen, preview, toolInHand } = await import('./editing/canvasInput.testSupport');
 
 /** Viewport the canvas measures itself as; jsdom reports every rect as zero. */
 const VIEWPORT = { left: 0, top: 0, width: 400, height: 400 };
@@ -100,6 +135,7 @@ function props(): CreasePatternWebglCanvasProps {
     lineSegments: [CREASE],
     modelToSvg: identity,
     svgToModel: identity,
+    facePick: canvasFacePick,
     // The camera seeds from this rather than from fitting the geometry, so the
     // model→client arithmetic in `clientOf` is exact rather than approximate.
     initialCamera: CAMERA,
@@ -250,6 +286,76 @@ function pressAt(point: { clientX: number; clientY: number }): PointerEvent {
     ...point,
   });
 }
+
+/** Press, drag through one sample, release — the whole gesture. */
+function drag(
+  canvas: HTMLCanvasElement,
+  from: { clientX: number; clientY: number },
+  to: { clientX: number; clientY: number },
+  end: 'pointerup' | 'pointercancel' = 'pointerup'
+): void {
+  // The canvas captures the pointer; jsdom has no active pointer to capture.
+  canvas.setPointerCapture = () => {};
+  canvas.releasePointerCapture = () => {};
+  canvas.hasPointerCapture = () => true;
+  act(() => {
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        button: 0,
+        buttons: 1,
+        ...from,
+      })
+    );
+    canvas.dispatchEvent(
+      new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, ...to })
+    );
+    canvas.dispatchEvent(
+      new PointerEvent(end, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        button: 0,
+        buttons: 0,
+        ...to,
+      })
+    );
+  });
+}
+
+describe('the radius the canvas snaps with', () => {
+  it('is reported in the pattern’s own units, so it shrinks as the view is zoomed in', () => {
+    const reported: number[] = [];
+    const mountAt = (zoom: number) =>
+      act(() =>
+        root?.render(
+          <CreasePatternWebglCanvas
+            {...props()}
+            key={zoom}
+            initialCamera={{ ...CAMERA, zoom }}
+            onSnapDistanceChange={(distance) => reported.push(distance)}
+          />
+        )
+      );
+    mountAt(1);
+    mountAt(2);
+    expect(reported).toHaveLength(2);
+    expect(reported[1]).toBeCloseTo(reported[0] / 2);
+  });
+});
+
+describe('the view the canvas says it has', () => {
+  it('is taken back when it goes, and said again when React runs its effects twice', () => {
+    const said: unknown[] = [];
+    const canvas = <CreasePatternWebglCanvas {...props()} onViewChange={(v) => said.push(v)} />;
+    act(() => root?.render(<StrictMode>{canvas}</StrictMode>));
+    expect(said.at(-1)).toMatchObject({ model: { origin: [100, 100] } });
+    act(() => root?.render(null));
+    expect(said.at(-1)).toBeNull();
+  });
+});
 
 describe('the canvas press pipeline the overlay hands presses back to', () => {
   it('is published while the canvas is mounted and withdrawn when it goes', () => {
@@ -517,44 +623,6 @@ describe('the Move Vertex tool', () => {
     return container!.querySelector('canvas')!;
   }
 
-  /** Press, drag through one sample, release — the whole gesture. */
-  function drag(
-    canvas: HTMLCanvasElement,
-    from: { clientX: number; clientY: number },
-    to: { clientX: number; clientY: number },
-    end: 'pointerup' | 'pointercancel' = 'pointerup'
-  ): void {
-    // The canvas captures the pointer; jsdom has no active pointer to capture.
-    canvas.setPointerCapture = () => {};
-    canvas.releasePointerCapture = () => {};
-    canvas.hasPointerCapture = () => true;
-    act(() => {
-      canvas.dispatchEvent(
-        new PointerEvent('pointerdown', {
-          pointerId: 1,
-          pointerType: 'mouse',
-          isPrimary: true,
-          button: 0,
-          buttons: 1,
-          ...from,
-        })
-      );
-      canvas.dispatchEvent(
-        new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 1, ...to })
-      );
-      canvas.dispatchEvent(
-        new PointerEvent(end, {
-          pointerId: 1,
-          pointerType: 'mouse',
-          isPrimary: true,
-          button: 0,
-          buttons: 0,
-          ...to,
-        })
-      );
-    });
-  }
-
   afterEach(() => cpTransformPreviewStore.set(null));
 
   it('commits [vertex, destination] for a drag that starts on a vertex', () => {
@@ -796,6 +864,19 @@ describe('the Hold still pick', () => {
     expect(facePick.hover).toHaveBeenLastCalledWith({ x: 30, y: 20 });
   });
 
+  it('shows the pointer over a face, by what the pick says and not by the move', () => {
+    const { canvas } = mountRecording();
+    const say = (hovering: boolean) =>
+      act(() => {
+        facePick.hovering = hovering;
+        facePick.onHovering();
+      });
+    say(true);
+    expect(canvas.style.cursor).toBe('pointer');
+    say(false);
+    expect(canvas.style.cursor).toBe('');
+  });
+
   it('leaves the right button its erase, and the tool its press once the pick is off', () => {
     const { canvas, reached } = mountRecording();
     gesture(canvas, clientOf(100, 100), clientOf(100, 100), 2);
@@ -820,5 +901,822 @@ describe('the Hold still pick', () => {
     // Off its figure's paper the layer keeps its press.
     facePick.claims = false;
     expect(surface.pressClaim(pressAt(clientOf(100, 180)))).toBeNull();
+  });
+});
+
+/**
+ * What an eraser click takes, as Oriedita's eraser does: hidden aux lines like
+ * any other (the switch only changes what is drawn, never what an erase
+ * reaches), only the Filter's type for the Eraser's own click, and anything for
+ * a right-click.
+ */
+describe('what an eraser click takes', () => {
+  /** 4 below the crease, so a click at y = 103 is 1 from it and 3 from the crease. */
+  const AUX = { a: { x: 0, y: 104 }, b: { x: 200, y: 104 }, color: 'Cyan3' };
+  /** Far from everything else. */
+  const LONE_AUX = { a: { x: 0, y: 160 }, b: { x: 200, y: 160 }, color: 'Cyan3' };
+
+  afterEach(() => {
+    useSettingsStore.setState({ cpAuxLinesVisible: true });
+  });
+
+  function mountRecording(overrides: Partial<CreasePatternWebglCanvasProps> = {}) {
+    const reached: unknown[] = [];
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          lineSegments={[CREASE, AUX, LONE_AUX]}
+          activeToolInputMode="drag-line"
+          activeToolClickAction={null}
+          activeToolOperationId="DrawCreaseFree"
+          onEraseLine={(id) => reached.push(['erase-line', id])}
+          onEraseBox={() => reached.push(['erase-box'])}
+          onRequestContextMenu={(request) => reached.push(['menu', request.target.kind])}
+          {...overrides}
+        />
+      )
+    );
+    const canvas = container!.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    canvas.hasPointerCapture = () => true;
+    return { canvas, reached };
+  }
+
+  function click(canvas: HTMLCanvasElement, at: { clientX: number; clientY: number }, button = 0) {
+    const buttons = button === 2 ? 2 : 1;
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button,
+          buttons,
+          ...at,
+        })
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button,
+          buttons: 0,
+          ...at,
+        })
+      );
+    });
+  }
+
+  const ERASER_TOOL = {
+    activeToolInputMode: 'drag-box',
+    activeToolClickAction: 'erase',
+    activeToolOperationId: 'LineSegmentDelete',
+  } as const;
+
+  it('erases the nearer aux line on a right-click, shown or hidden', () => {
+    const { canvas, reached } = mountRecording();
+    click(canvas, clientOf(100, 103), 2);
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    click(canvas, clientOf(100, 103), 2);
+    expect(reached).toEqual([
+      ['erase-line', 2],
+      ['erase-line', 2],
+    ]);
+  });
+
+  it('erases the nearer hidden aux line with the Eraser tool, not the crease beside it', () => {
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const { canvas, reached } = mountRecording(ERASER_TOOL);
+    click(canvas, clientOf(100, 103));
+    expect(reached).toEqual([['erase-line', 2]]);
+  });
+
+  it('erases a lone hidden aux line, and a right-click there erases it instead of opening the menu', () => {
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const { canvas, reached } = mountRecording(ERASER_TOOL);
+    click(canvas, clientOf(100, 160));
+    click(canvas, clientOf(100, 160), 2);
+    expect(reached).toEqual([
+      ['erase-line', 3],
+      ['erase-line', 3],
+    ]);
+  });
+
+  it('takes only its Filter’s type with the Eraser tool, never reaching past the nearest line', () => {
+    const { canvas, reached } = mountRecording({ ...ERASER_TOOL, eraseLineType: 'Edge' });
+    // Nearest is the aux line, 1 away: no edge is taken in its place.
+    click(canvas, clientOf(100, 103));
+    // Nearest is the edge, 2 away.
+    click(canvas, clientOf(100, 98));
+    expect(reached).toEqual([['erase-line', 1]]);
+  });
+
+  it('takes what is under a right-click that wobbles under the click threshold, not a box', () => {
+    const { canvas, reached } = mountRecording();
+    const to = clientOf(102, 101);
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 2,
+          buttons: 2,
+          ...clientOf(100, 98),
+        })
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', buttons: 2, ...to })
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 2,
+          buttons: 0,
+          ...to,
+        })
+      );
+    });
+    expect(reached).toEqual([['erase-line', 1]]);
+  });
+
+  it('takes anything on a right-click, whatever the Eraser’s Filter', () => {
+    const { canvas, reached } = mountRecording({ ...ERASER_TOOL, eraseLineType: 'Aux' });
+    click(canvas, clientOf(100, 98), 2);
+    expect(reached).toEqual([['erase-line', 1]]);
+  });
+});
+
+/**
+ * What the eraser lights up before it erases, as Oriedita's does: whatever the
+ * release would take as things stand, drawn as a selected crease or circle is.
+ * Hidden aux lines light up with the rest, since the eraser takes them.
+ */
+describe('what the eraser lights up', () => {
+  /** 4 below the crease, as in the click tests above. */
+  const AUX = { a: { x: 0, y: 104 }, b: { x: 200, y: 104 }, color: 'Cyan3' };
+  const LONE_AUX = { a: { x: 0, y: 160 }, b: { x: 200, y: 160 }, color: 'Cyan3' };
+  const LINES = [CREASE, AUX, LONE_AUX];
+  /** Its ring's top is at y = 210. */
+  const CIRCLE = { x: 100, y: 230, r: 20 };
+  const ERASER_TOOL = {
+    activeToolInputMode: 'drag-box',
+    activeToolClickAction: 'erase',
+    activeToolOperationId: 'LineSegmentDelete',
+  } as const;
+
+  // One Dark rings a circle in the gold it selects with, so a lit circle would
+  // look like any other; a selection colour of its own tells them apart.
+  let themeSelection = '';
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const rootStyle = document.documentElement.style;
+    themeSelection = rootStyle.getPropertyValue('--cp-selection');
+    rootStyle.setProperty('--cp-selection', '#ff0000');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    useSettingsStore.setState({ cpAuxLinesVisible: true });
+    const rootStyle = document.documentElement.style;
+    if (themeSelection) rootStyle.setProperty('--cp-selection', themeSelection);
+    else rootStyle.removeProperty('--cp-selection');
+  });
+
+  /** The canvas over `LINES` and `CIRCLE`, a crease tool armed unless overridden. */
+  function render(overrides: Partial<CreasePatternWebglCanvasProps> = {}) {
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          lineSegments={LINES}
+          circles={[CIRCLE]}
+          activeToolInputMode="drag-line"
+          activeToolClickAction={null}
+          activeToolOperationId="DrawCreaseFree"
+          {...overrides}
+        />
+      )
+    );
+    const canvas = container!.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    canvas.releasePointerCapture = () => {};
+    canvas.hasPointerCapture = () => true;
+    return canvas;
+  }
+
+  /** Dispatch a pointer event, then let a frame run: the highlight waits for one. */
+  function pointer(
+    canvas: HTMLCanvasElement,
+    type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointerleave',
+    at: { clientX: number; clientY: number },
+    button: 0 | 2 | null = null
+  ) {
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: button ?? -1,
+          buttons: button === null || type === 'pointerup' ? 0 : button === 2 ? 2 : 1,
+          ...at,
+        })
+      );
+      vi.advanceTimersByTime(32);
+    });
+  }
+
+  /** How the last strokes uploaded draw each of `LINES`: its colour and width. */
+  function lineLooks(): string[] {
+    const strokes = uploads.strokes!;
+    return LINES.map(({ a, b }) => {
+      for (let slot = 0; slot < strokes.widthMul.length; slot++) {
+        const at = strokes.a.subarray(slot * 2, slot * 2 + 2);
+        const to = strokes.b.subarray(slot * 2, slot * 2 + 2);
+        if (at[0] === a.x && at[1] === a.y && to[0] === b.x && to[1] === b.y) {
+          return `${strokes.color.subarray(slot * 4, slot * 4 + 4).join()} × ${strokes.widthMul[slot]}`;
+        }
+      }
+      throw new Error('a line was not drawn');
+    });
+  }
+
+  /** How the last points uploaded draw `CIRCLE`'s ring. */
+  function circleLook(): string {
+    const points = uploads.points!;
+    for (let i = 0; i < points.count; i++) {
+      const at = points.center.subarray(i * 2, i * 2 + 2);
+      if (points.screenSpace[i] === 0 && at[0] === CIRCLE.x && at[1] === CIRCLE.y) {
+        return points.stroke.subarray(i * 4, i * 4 + 4).join();
+      }
+    }
+    throw new Error('the circle was not drawn');
+  }
+
+  /** How a selected line and a selected circle draw. */
+  function selectedLooks(): { line: string; circle: string } {
+    render({ selectedLineIds: [1], selectedCircleIds: [1] });
+    return { line: lineLooks()[0], circle: circleLook() };
+  }
+
+  /** The lines and the circle the canvas draws lit: exactly as selected ones draw. */
+  function lit(selected: { line: string; circle: string }) {
+    return {
+      lines: lineLooks().flatMap((look, index) => (look === selected.line ? [index + 1] : [])),
+      circle: circleLook() === selected.circle,
+    };
+  }
+
+  it('lights up what a click would take as the Eraser hovers, a hidden aux line included', () => {
+    const selected = selectedLooks();
+    act(() => useSettingsStore.setState({ cpAuxLinesVisible: false }));
+    const canvas = render(ERASER_TOOL);
+    pointer(canvas, 'pointermove', clientOf(100, 103));
+    expect(lit(selected)).toEqual({ lines: [2], circle: false });
+    pointer(canvas, 'pointermove', clientOf(100, 98));
+    expect(lit(selected)).toEqual({ lines: [1], circle: false });
+    pointer(canvas, 'pointermove', clientOf(100, 211));
+    expect(lit(selected)).toEqual({ lines: [], circle: true });
+    pointer(canvas, 'pointerleave', clientOf(100, 211));
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+  });
+
+  it('lights up nothing where the Eraser’s Filter takes nothing', () => {
+    const selected = selectedLooks();
+    const canvas = render({ ...ERASER_TOOL, eraseLineType: 'Edge' });
+    // Nearest is the aux line, which an Edge eraser leaves.
+    pointer(canvas, 'pointermove', clientOf(100, 103));
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+    // Only Any takes circles.
+    pointer(canvas, 'pointermove', clientOf(100, 211));
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+    // The crease is an edge, which it takes.
+    pointer(canvas, 'pointermove', clientOf(100, 98));
+    expect(lit(selected)).toEqual({ lines: [1], circle: false });
+  });
+
+  it('lights up what the Eraser’s box holds of its Filter’s type, until the release', () => {
+    const selected = selectedLooks();
+    act(() => useSettingsStore.setState({ cpAuxLinesVisible: false }));
+    const canvas = render({ ...ERASER_TOOL, eraseLineType: 'Aux' });
+    pointer(canvas, 'pointerdown', clientOf(50, 90), 0);
+    // Holds every line, and the circle's centre.
+    pointer(canvas, 'pointermove', clientOf(150, 240), 0);
+    expect(lit(selected)).toEqual({ lines: [2, 3], circle: false });
+    pointer(canvas, 'pointerup', clientOf(150, 240), 0);
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+  });
+
+  it('lights up everything a right-drag’s box holds, whatever the tool', () => {
+    const selected = selectedLooks();
+    const canvas = render();
+    pointer(canvas, 'pointerdown', clientOf(50, 90), 2);
+    pointer(canvas, 'pointermove', clientOf(150, 240), 2);
+    expect(lit(selected)).toEqual({ lines: [1, 2, 3], circle: true });
+    pointer(canvas, 'pointerup', clientOf(150, 240), 2);
+    expect(lit(selected)).toEqual({ lines: [], circle: false });
+  });
+
+  it('lights up what a right-press would take, unless its release opens a menu instead', () => {
+    const selected = selectedLooks();
+    let canvas = render();
+    pointer(canvas, 'pointerdown', clientOf(100, 211), 2);
+    expect(lit(selected)).toEqual({ lines: [], circle: true });
+    pointer(canvas, 'pointerup', clientOf(100, 211), 2);
+    // With something selected, a right-click opens the selection menu and
+    // erases nothing: only the selection stays lit.
+    canvas = render({ selectedLineIds: [3] });
+    pointer(canvas, 'pointerdown', clientOf(100, 98), 2);
+    expect(lit(selected)).toEqual({ lines: [3], circle: false });
+    pointer(canvas, 'pointerup', clientOf(100, 98), 2);
+  });
+});
+
+/**
+ * The vertex tools while aux lines are hidden: they grab the dots Edit draws,
+ * and no others. A dot only hidden aux lines end at is gone, so a press there
+ * starts nothing; a pinned one still shows, so Pin Vertex can take it back.
+ */
+describe('the vertex tools while aux lines are hidden', () => {
+  /** Two aux segments meeting at (100, 100), where no crease ends. */
+  const AUX_JUNCTION = [
+    { a: { x: 100, y: 100 }, b: { x: 0, y: 100 }, color: 'Cyan3' },
+    { a: { x: 100, y: 100 }, b: { x: 100, y: 0 }, color: 'Cyan3' },
+  ];
+  const VERTICES = [
+    { x: 100, y: 100 },
+    { x: 0, y: 100 },
+    { x: 100, y: 0 },
+  ];
+
+  afterEach(() => {
+    useSettingsStore.setState({ cpAuxLinesVisible: true });
+    cpTransformPreviewStore.set(null);
+  });
+
+  function mountVertexTool(
+    mode: 'drag-vertex' | 'pick-vertex',
+    pinnedVertices: { x: number; y: number }[] = []
+  ) {
+    const commits: ToolCommit[] = [];
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          lineSegments={AUX_JUNCTION}
+          vertices={VERTICES}
+          pinnedVertices={pinnedVertices}
+          activeToolInputMode={mode}
+          activeToolClickAction={null}
+          activeToolOperationId={mode === 'drag-vertex' ? 'VertexMove' : 'VertexPin'}
+          onToolCommit={(commit) => commits.push(commit)}
+        />
+      )
+    );
+    return { canvas: container!.querySelector('canvas')!, commits };
+  }
+
+  it('Move Vertex grabs a dot only aux lines end at while they show, not once hidden', () => {
+    const shown = mountVertexTool('drag-vertex');
+    drag(shown.canvas, clientOf(100, 100), clientOf(140, 130));
+    expect(shown.commits).toHaveLength(1);
+
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const hidden = mountVertexTool('drag-vertex');
+    drag(hidden.canvas, clientOf(100, 100), clientOf(140, 130));
+    expect(hidden.commits).toEqual([]);
+  });
+
+  it('Pin Vertex cannot pin a hidden dot, and can still unpin a pinned one', () => {
+    useSettingsStore.setState({ cpAuxLinesVisible: false });
+    const unpinned = mountVertexTool('pick-vertex');
+    drag(unpinned.canvas, clientOf(100, 100), clientOf(100, 100));
+    expect(unpinned.commits).toEqual([]);
+
+    const pinned = mountVertexTool('pick-vertex', [{ x: 100, y: 100 }]);
+    drag(pinned.canvas, clientOf(100, 100), clientOf(100, 100));
+    expect(pinned.commits).toHaveLength(1);
+    expect(pinned.commits[0].points?.[0]).toEqual({ x: 100, y: 100 });
+  });
+});
+
+/**
+ * Escape, in each way a tool takes its input. What is half placed is dropped, so
+ * the next click starts the tool over. A box, a lasso and a text box go on under
+ * the button that draws them, and a pin is set by the press itself.
+ */
+describe('Escape on the canvas', () => {
+  type Point = readonly [number, number];
+  interface Gesture {
+    readonly mode: ActiveToolMode;
+    readonly canvas?: Partial<CreasePatternWebglCanvasProps>;
+    readonly start: (hand: CanvasHand) => void;
+    readonly finish: (hand: CanvasHand) => void;
+    readonly escapeDropsIt: boolean;
+  }
+
+  class CanvasHand {
+    constructor(private readonly canvas: HTMLCanvasElement) {
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      canvas.hasPointerCapture = () => true;
+    }
+
+    private send(type: string, [x, y]: Point, held: boolean): void {
+      const at = { pointerId: 1, pointerType: 'mouse', isPrimary: true, ...clientOf(x, y) };
+      const event = new PointerEvent(type, { ...at, button: 0, buttons: held ? 1 : 0 });
+      act(() => void this.canvas.dispatchEvent(event));
+    }
+
+    move = (to: Point) => this.send('pointermove', to, false);
+    press = (at: Point) => this.send('pointerdown', at, true);
+    drag = (to: Point) => this.send('pointermove', to, true);
+    release = (at: Point) => this.send('pointerup', at, false);
+    click = (at: Point) => {
+      this.press(at);
+      this.release(at);
+    };
+  }
+
+  const A: Point = [20, 40];
+  const B: Point = [80, 40];
+  const C: Point = [80, 70];
+  const D: Point = [20, 70];
+  /** Creases 1 and 2, crossing at (100, 100). */
+  const CROSS = [CREASE, { a: { x: 100, y: 0 }, b: { x: 100, y: 200 }, color: 'Red1' }];
+  const ON_FIRST: Point = [40, 100];
+  const ON_SECOND: Point = [100, 40];
+
+  const GESTURES: Record<string, Gesture> = {
+    'a line whose start is set': {
+      mode: 'drag-line',
+      start: (hand) => hand.click(A),
+      finish: (hand) => hand.click(B),
+      escapeDropsIt: true,
+    },
+    'a line being dragged': {
+      mode: 'drag-line',
+      start: (hand) => {
+        hand.press(A);
+        hand.drag(B);
+      },
+      finish: (hand) => hand.release(B),
+      escapeDropsIt: true,
+    },
+    'an angle restricted line whose start is set': {
+      mode: 'angle-drag',
+      start: (hand) => hand.click(A),
+      finish: (hand) => hand.click(B),
+      escapeDropsIt: true,
+    },
+    'one point of two': {
+      mode: 'sequence',
+      canvas: { activeToolStepKinds: ['point', 'point'] },
+      start: (hand) => hand.click(A),
+      finish: (hand) => hand.click(B),
+      escapeDropsIt: true,
+    },
+    'one point of a mirror line’s three': {
+      mode: 'sequence',
+      canvas: { activeToolDualMirror: true },
+      start: (hand) => hand.click(A),
+      finish: (hand) => {
+        hand.click(B);
+        hand.click(C);
+      },
+      escapeDropsIt: true,
+    },
+    'the base of converging lines': {
+      mode: 'sequence',
+      canvas: {
+        activeToolConverging: true,
+        toolCommandPreviewPoints: [{ x: C[0], y: C[1] }],
+      },
+      start: (hand) => {
+        hand.click(A);
+        hand.click(B);
+      },
+      finish: (hand) => hand.click(C),
+      escapeDropsIt: true,
+    },
+    'an angle to bisect': {
+      mode: 'sequence',
+      canvas: { activeToolSquareBisector: true },
+      start: (hand) => {
+        for (const point of [A, B, C]) hand.click(point);
+      },
+      finish: (hand) => hand.click(D),
+      escapeDropsIt: true,
+    },
+    'one crease of two': {
+      mode: 'line-entity',
+      canvas: { activeToolLineCount: 2, lineSegments: CROSS },
+      start: (hand) => hand.click(ON_FIRST),
+      finish: (hand) => hand.click(ON_SECOND),
+      escapeDropsIt: true,
+    },
+    'a crease to extend': {
+      mode: 'lengthen',
+      start: (hand) => hand.click(ON_FIRST),
+      finish: (hand) => hand.click(A),
+      escapeDropsIt: true,
+    },
+    'a line drawn over creases to extend': {
+      mode: 'lengthen',
+      start: (hand) => {
+        hand.press([40, 80]);
+        hand.drag([40, 120]);
+      },
+      finish: (hand) => {
+        hand.release([40, 120]);
+        hand.click(A);
+      },
+      escapeDropsIt: true,
+    },
+    'a vertex being moved': {
+      mode: 'drag-vertex',
+      canvas: { vertices: [CREASE.a, CREASE.b] },
+      start: (hand) => {
+        hand.press([CREASE.a.x, CREASE.a.y]);
+        hand.drag(A);
+      },
+      finish: (hand) => hand.release(A),
+      escapeDropsIt: true,
+    },
+    'a box being drawn': {
+      mode: 'drag-box',
+      start: (hand) => {
+        hand.press(A);
+        hand.drag(C);
+      },
+      finish: (hand) => hand.release(C),
+      escapeDropsIt: false,
+    },
+    'a lasso being drawn': {
+      mode: 'drag-path',
+      start: (hand) => {
+        hand.press(A);
+        for (const point of [B, C, D]) hand.drag(point);
+      },
+      finish: (hand) => hand.release(D),
+      escapeDropsIt: false,
+    },
+    'a text box being drawn': {
+      mode: 'text',
+      start: (hand) => {
+        hand.press(A);
+        hand.drag(C);
+      },
+      finish: (hand) => hand.release(C),
+      escapeDropsIt: false,
+    },
+    'a vertex just pinned': {
+      mode: 'pick-vertex',
+      canvas: { vertices: [CREASE.a, CREASE.b] },
+      start: (hand) => hand.press([CREASE.a.x, CREASE.a.y]),
+      finish: (hand) => hand.release([CREASE.a.x, CREASE.a.y]),
+      escapeDropsIt: false,
+    },
+  };
+
+  let made = 0;
+  function mountGesture({ mode, canvas }: Gesture): CanvasHand {
+    made = 0;
+    const make = () => void (made += 1);
+    act(() => root?.render(null));
+    act(() =>
+      root?.render(
+        <CreasePatternWebglCanvas
+          {...props()}
+          activeToolClickAction={null}
+          {...canvas}
+          activeToolInputMode={mode}
+          onToolCommit={make}
+          onTextCreateBox={make}
+        />
+      )
+    );
+    return new CanvasHand(container!.querySelector('canvas')!);
+  }
+  const escape = () =>
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+
+  afterEach(() => cpTransformPreviewStore.set(null));
+
+  it('is held here for every way a tool takes its input', () => {
+    const held = new Set(Object.values(GESTURES).map(({ mode }) => mode));
+    expect([...held].sort()).toEqual([...CP_ACTIVE_TOOL_MODES].sort());
+  });
+
+  it.each(Object.entries(GESTURES))('with %s', (_name, gesture) => {
+    const { start, finish, escapeDropsIt } = gesture;
+    const undisturbed = mountGesture(gesture);
+    start(undisturbed);
+    finish(undisturbed);
+    expect(made).toBe(1);
+
+    const hand = mountGesture(gesture);
+    start(hand);
+    escape();
+    expect(cpTransformPreviewStore.get()).toBeNull();
+    finish(hand);
+    expect(made).toBe(escapeDropsIt ? 0 : 1);
+  });
+
+  it.each([
+    'a line whose start is set',
+    'one point of two',
+    'one crease of two',
+    'a crease to extend',
+  ])('says that nothing is picked any more, with %s', (name) => {
+    const reported: number[] = [];
+    const { canvas, ...gesture } = GESTURES[name];
+    const onToolPickProgress = (picked: number) => void reported.push(picked);
+    const hand = mountGesture({ ...gesture, canvas: { ...canvas, onToolPickProgress } });
+    gesture.start(hand);
+    escape();
+    expect(reported).toEqual([1, 0]);
+  });
+
+  /** Voronoi's points wait in the tool, not on the canvas. */
+  const voronoi = (canvas: Partial<CreasePatternWebglCanvasProps>): Gesture => ({
+    mode: 'sequence',
+    canvas: { activeToolVoronoi: true, ...canvas },
+    start: noop,
+    finish: noop,
+    escapeDropsIt: true,
+  });
+
+  it('takes Voronoi’s points away', () => {
+    const changes: unknown[] = [];
+    mountGesture(
+      voronoi({
+        voronoiSeeds: [{ x: 20, y: 40 }],
+        onVoronoiSeedsChange: (seeds) => changes.push(seeds),
+      })
+    );
+    escape();
+    expect(changes).toEqual([[]]);
+  });
+
+  describe('and another file opened over the pattern', () => {
+    /** On the grid, and clear of the pattern's two creases. */
+    const FROM: Point = [50, 50];
+    const TO: Point = [150, 50];
+    const ON_ONE: Point = [75, 0];
+    const ON_OTHER: Point = [0, 75];
+    const TOOLS = {
+      DrawCreaseFree: [FROM, TO],
+      DrawCreaseAngleRestricted5: [FROM, TO],
+      FishBoneDraw: [FROM, TO],
+      SymmetricDraw: [FROM, [150, 150], TO],
+      PerpendicularDraw: [FROM, [150, 0]],
+      LengthenCrease: [[50, 0], FROM],
+      DisplayLengthBetweenPoints1: [FROM, TO],
+    } satisfies Partial<Record<OristudioCpOperationId, readonly Point[]>>;
+
+    let edit: Hand | null = null;
+    afterEach(() => {
+      edit?.letGo();
+      edit = null;
+    });
+
+    const done = ({ editor, measure }: Hand) =>
+      vi.mocked(editor.runCommand).mock.calls.length + measure.window.measurements.length;
+    async function takeUp(
+      operation: OristudioCpOperationId,
+      canvas: Partial<CreasePatternWebglCanvasProps> = {}
+    ) {
+      edit?.letGo();
+      edit = toolInHand({}, {}, (session) => (
+        <CreasePatternWebglCanvas
+          {...props()}
+          {...canvas}
+          lineSegments={patternOpen().document.crease_pattern.line_segments}
+          {...session.input.canvas}
+        />
+      ));
+      vi.mocked(edit.editor.previewCommand).mockResolvedValue(preview({ measurement: 1 }));
+      await edit.pick(operation);
+      return { edit, hand: new CanvasHand(edit.container.querySelector('canvas')!) };
+    }
+    async function begin(operation: OristudioCpOperationId, first: Point) {
+      const held = await takeUp(operation);
+      await act(async () => held.hand.click(first));
+      return held;
+    }
+
+    it.each(Object.entries(TOOLS))('nothing half placed stays of %s', async (name, points) => {
+      const operation = name as OristudioCpOperationId;
+      const [first, ...rest] = points as readonly Point[];
+      const { edit, hand } = await begin(operation, first);
+      const step = () => edit.tool.toolState.stepIndex;
+      expect([step(), edit.tool.inputPending]).toEqual([1, true]);
+
+      act(() => edit.editor.setState({ document: patternOpen(2) }));
+      expect(edit.tool.toolState.activeOperationId).toBe(operation);
+      expect([step(), edit.tool.inputPending]).toEqual([0, false]);
+      expect(edit.session.cancelOnCanvas()).toBe(false);
+
+      for (const point of rest) await act(async () => hand.click(point));
+      expect(done(edit)).toBe(0);
+    });
+
+    it.each(Object.entries(TOOLS))('(%s takes no more than this)', async (name, points) => {
+      const [first, ...rest] = points as readonly Point[];
+      const { edit, hand } = await begin(name as OristudioCpOperationId, first);
+      for (const point of rest) await act(async () => hand.click(point));
+      expect(done(edit)).toBe(1);
+    });
+
+    /** Its first pick says whether it takes two creases or three points. */
+    it.each([
+      ['a crease, then points', ON_ONE, [FROM, [150, 150], TO]],
+      ['a point, then creases', FROM, [ON_ONE, ON_OTHER]],
+    ] as const)('Mirror Line asks anew what it takes: %s', async (_name, first, next) => {
+      const { edit, hand } = await begin('SymmetricDraw', first);
+      act(() => edit.editor.setState({ document: patternOpen(2) }));
+      for (const point of next.slice(0, -1)) await act(async () => hand.click(point));
+      expect(done(edit)).toBe(0);
+      await act(async () => hand.click(next[next.length - 1]));
+      expect(done(edit)).toBe(1);
+    });
+
+    it.each([
+      'CreaseSelect',
+      'LineSegmentDelete',
+      'CreaseToggleMv',
+      'SelectLasso',
+      'Text',
+    ] as const)('lets go of what %s was drawing under the button', async (operation) => {
+      const drawn = async (opensAnother: boolean) => {
+        const onTextCreateBox = vi.fn();
+        const { edit, hand } = await takeUp(operation, { onTextCreateBox });
+        hand.press(FROM);
+        hand.drag([150, 150]);
+        hand.drag([50, 150]);
+        if (opensAnother) act(() => edit.editor.setState({ document: patternOpen(2) }));
+        hand.drag([60, 150]);
+        await act(async () => hand.release([60, 150]));
+        return done(edit) + onTextCreateBox.mock.calls.length;
+      };
+      expect(await drawn(false)).toBe(1);
+      expect(await drawn(true)).toBe(0);
+    });
+
+    it('it stays while the pattern is only edited', async () => {
+      const { edit, hand } = await begin('DrawCreaseFree', FROM);
+      act(() => edit.editor.setState({ document: { ...patternOpen() } }));
+      await act(async () => hand.click(TO));
+      expect(done(edit)).toBe(1);
+    });
+  });
+
+  describe('asked for by a screen of its own', () => {
+    /** Presses Escape by the canvas's own handle, which answers whether it did anything. */
+    function mountWithCancel(gesture: Gesture) {
+      const cancelInputRef = createRef<() => boolean>();
+      const hand = mountGesture({ ...gesture, canvas: { ...gesture.canvas, cancelInputRef } });
+      const cancel = () => {
+        let did: boolean | undefined;
+        act(() => void (did = cancelInputRef.current?.()));
+        return did;
+      };
+      return { hand, cancel };
+    }
+
+    it.each(Object.entries(GESTURES))('it says whether it dropped %s', (_name, gesture) => {
+      const { hand, cancel } = mountWithCancel(gesture);
+      hand.move(B);
+      hand.move([CREASE.a.x, CREASE.a.y]);
+      expect(cancel()).toBe(false);
+
+      gesture.start(hand);
+      expect(cancel()).toBe(gesture.escapeDropsIt);
+      expect(cancel()).toBe(false);
+
+      gesture.finish(hand);
+      expect(made).toBe(gesture.escapeDropsIt ? 0 : 1);
+    });
+
+    it('it has nothing to drop once the gesture is finished', () => {
+      for (const gesture of Object.values(GESTURES)) {
+        const { hand, cancel } = mountWithCancel(gesture);
+        gesture.start(hand);
+        gesture.finish(hand);
+        expect(cancel()).toBe(false);
+      }
+    });
+
+    it('it goes by the points Voronoi has', () => {
+      expect(mountWithCancel(voronoi({ voronoiSeeds: [{ x: 20, y: 40 }] })).cancel()).toBe(true);
+      expect(mountWithCancel(voronoi({ voronoiSeeds: [] })).cancel()).toBe(false);
+    });
   });
 });

@@ -21,7 +21,7 @@ import {
 import { layerOrderReducer } from '../model/layerOrderReducer';
 import { rowKeyOf } from '../model/layerOrderRowGroups';
 import { applyState } from '../model/layerOrderSelectors';
-import { sideSeen } from '../panes/layerPaneMarks';
+import { engineSideOf, sideSeen } from '../panes/layerPaneMarks';
 import {
   beginLayerOrderDialog,
   registerLayerOrderDialogMount,
@@ -142,6 +142,18 @@ describe('useLayerOrderDialog', () => {
     );
   });
 
+  it('Side alone: Apply answers unchanged with the side the folded pane showed (`fold-import-dialog-side.md`)', async () => {
+    const h = await mount({ ...REQUEST, record: null }, () => createFakeLayerOrderBackend());
+    await vi.waitFor(() => expect(h.out.current?.state.phase.kind).toBe('open'));
+    // The title row's Side control.
+    await act(async () => h.out.current!.setView({ ...h.out.current!.view, side: 'back' }));
+    expect(sideSeen(h.out.current!.view)).toBe('back');
+    await act(async () => h.out.current!.apply());
+    const outcome = await h.outcome;
+    await h.done();
+    expect(outcome).toEqual({ kind: 'unchanged', side: 'back' });
+  });
+
   it('a host that never stores a turn asks for no Rotate: the panes get no listener, and no answer carries a turn', async () => {
     const still = {
       ...REQUEST,
@@ -257,10 +269,37 @@ describe('useLayerOrderDialog', () => {
         relations: outcome.applied.relations,
       });
       expect(outcome.turnDeg).toBe(0);
+      expect(outcome.side).toBeUndefined();
       expect(analytics.track).toHaveBeenCalledWith(
         'layer order dialog closed',
         expect.objectContaining({ outcome: 'applied' })
       );
+    });
+
+    it('a pick, then Side: Apply answers applied with the held face and the side, in the new fold’s terms', async () => {
+      const h = await mount(pinned, () => createFakeLayerOrderBackend());
+      await vi.waitFor(() => expect(h.out.current?.hold?.enabled).toBe(true));
+      await act(async () => h.out.current!.events.onHoldToggle?.());
+      await act(async () =>
+        h.out.current!.events.onFacePicked?.({
+          face: 2,
+          origin: 'pattern',
+          input: 'pointer',
+          shift: false,
+        })
+      );
+      expect(sideSeen(h.out.current!.view)).toBe('front');
+      // The Side control reads the held face's side, and sets the session's.
+      const view = h.out.current!.view;
+      await act(async () => h.out.current!.setView({ ...view, side: engineSideOf(view, 'back') }));
+      expect(sideSeen(h.out.current!.view)).toBe('back');
+      await act(async () => h.out.current!.apply());
+      const outcome = await h.outcome;
+      await h.done();
+      if (outcome.kind !== 'applied') throw new Error(outcome.kind);
+      expect(outcome.held).toMatchObject({ startingFaceId: 3, sideChanged: false });
+      expect(outcome.turnDeg).toBe(0);
+      expect(outcome.side).toBe('back');
     });
 
     it('pressed again, it lets go; an Apply with the hold where it was answers as without a pin', async () => {

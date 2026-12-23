@@ -322,12 +322,14 @@ describe('a 3D step’s fields in the file', () => {
       { ...PRECREASE, up: 'front' },
       { ...JUMP, on: [0.5, 0.5] },
       { ...JUMP, angle: 90 },
-      // A 3D import says so with `true` alone, and is never turned: the Layer order dialog never turns one.
+      // A 3D import says so with `true` alone, and is never turned nor turned over: the Layer order
+      // dialog never turns one.
       { ...JUMP, spatial: false },
       { ...JUMP, spatial: 'true' },
       { ...JUMP, spatial: 1 },
       { ...JUMP, spatial: null },
       { ...SPATIAL_JUMP, turnDeg: 90 },
+      { ...SPATIAL_JUMP, turnedOver: true },
       { ...RAISE, spatial: true },
       { ...PLEAT, plane: { seen: 'back' } },
       { ...PLEAT, plane: { ...PLANE, on: [0.1] } },

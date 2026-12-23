@@ -78,6 +78,8 @@ import {
   FOLD_START_SIDES,
   SQUARE_PAPER,
   canonicalFoldAngle,
+  isCollapseFoldAngle,
+  isFoldTurn3dAngle,
   isKnownMark,
   isKnownSpread,
   isLockedStep,
@@ -85,6 +87,8 @@ import {
   rectangleShape,
   type FoldChoices,
   type FoldCollapseCrease,
+  type FoldCollapseNewCrease,
+  type FoldCollapseNewMark,
   type FoldCompletionChoice,
   type FoldDirection,
   type FoldDivide,
@@ -116,6 +120,7 @@ import {
   type FoldSwivelEdgeOp,
   type FoldSwivelOtherEnd,
   type FoldSwivelValleyMountainOp,
+  type FoldTurn3d,
   type FoldVertexOp,
   type FoldVertexOpKind,
   type SheetPoint,
@@ -422,8 +427,12 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
   ['refold', new Set(['kind', 'crease', 'direction', 'moving', 'seed'])],
   ['turn', new Set(['kind', 'axis'])],
   ['rotate', new Set(['kind', 'rotate'])],
+  // A 3D turn (`implementation-plans/fold-3d-hold-still.md`): no build
+  // before it knew the kind, so it locks the step and its subtree.
+  ['rotate-3d', new Set(['kind', 'turn'])],
   // `heldAt`, which no build before it knew: the face a first import holds still;
-  // `up`, an import after a 3D state; `spatial`, one that lands a 3D state.
+  // `up`, an import after a 3D state; `spatial`, one that lands a 3D state;
+  // `turnedOver`, one the Layer order dialog showed from the other side.
   [
     'cp-jump',
     new Set([
@@ -433,13 +442,17 @@ const OP_KEYS = new Map<string, ReadonlySet<string>>([
       'origin',
       'source',
       'turnDeg',
+      'turnedOver',
       'heldAt',
       'up',
       'spatial',
     ]),
   ],
   ['adjust-order', new Set(['kind', 'orderJson'])],
-  ['collapse', new Set(['kind', 'creases', 'orderJson'])],
+  // The new lists are written only when a step adds lines, and the point held
+  // only when one is: a build without them locks such a step rather than
+  // collapse it without its new creases, or with other paper held still.
+  ['collapse', new Set(['kind', 'creases', 'newCreases', 'newMarks', 'heldAt', 'orderJson'])],
   // Compound folds (plan D4), one block per family.
   ['inside-reverse', COMPOUND_LINE_KEYS],
   ['outside-reverse', COMPOUND_LINE_KEYS],
@@ -485,7 +498,8 @@ const SWIVEL_EDGE_KEYS = new Set([
 
 /**
  * A swivel by its valley and mountain's keys (`FoldSwivelValleyMountainOp`):
- * no direction; `otherEnd`, which no build before it knew, its second swivel.
+ * no direction; `valleyOn` and `otherEnd`, which no build before each knew,
+ * its valley's layer and its second swivel.
  */
 const SWIVEL_VALLEY_MOUNTAIN_KEYS = new Set([
   'plane',
@@ -494,11 +508,12 @@ const SWIVEL_VALLEY_MOUNTAIN_KEYS = new Set([
   'valley',
   'mountain',
   'swivel',
+  'valleyOn',
   'otherEnd',
 ]);
 
-/** The keys of a swivel's other end (`FoldSwivelOtherEnd`): its own two lines; its kind is the first's. */
-const SWIVEL_OTHER_END_KEYS = new Set(['valley', 'mountain']);
+/** The keys of a swivel's other end (`FoldSwivelOtherEnd`): its own two lines and its valley's layer; its kind is the first's. */
+const SWIVEL_OTHER_END_KEYS = new Set(['valley', 'mountain', 'valleyOn']);
 
 /** The keys this build knows for an op: its kind's, or its form's when its kind has several. */
 function opKeys(value: Record<string, unknown>, kind: string): ReadonlySet<string> | undefined {
@@ -631,6 +646,10 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const rotate = readRotation(value.rotate);
       return rotate && { kind, rotate };
     }
+    case 'rotate-3d': {
+      const turn = readTurn3d(value.turn);
+      return turn && { kind, turn };
+    }
     case 'unfold-to': {
       const { target, source } = value;
       if (target !== null && (typeof target !== 'string' || target.length === 0)) return null;
@@ -677,6 +696,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       ) {
         return null;
       }
+      // The dialog's Side on the import: turned over says so with `true` alone.
+      const { turnedOver } = value;
+      if (turnedOver !== undefined && turnedOver !== true) return null;
       // The face it holds still: a sheet point, two finite numbers. One that does not read
       // would land the step from another face than its author's, so the step locks instead.
       const heldAt = value.heldAt === undefined ? undefined : readPoint(value.heldAt);
@@ -684,9 +706,9 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       // After a 3D state, the side of the root face that faces the viewer.
       const up = value.up === undefined ? undefined : readPaperSide(value.up);
       if (up === null) return null;
-      // A step that lands a 3D state says so with `true` alone, and is never turned.
+      // A step that lands a 3D state says so with `true` alone, and is never turned, nor turned over.
       const { spatial } = value;
-      if (spatial !== undefined && (spatial !== true || turnDeg)) return null;
+      if (spatial !== undefined && (spatial !== true || turnDeg || turnedOver)) return null;
       return origin && typeof cpJson === 'string' && typeof orderJson === 'string'
         ? {
             kind,
@@ -703,6 +725,7 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
                 }
               : {}),
             ...(turnDeg ? { turnDeg } : {}),
+            ...(turnedOver ? { turnedOver } : {}),
             ...(heldAt ? { heldAt } : {}),
             ...(up ? { up } : {}),
             ...(spatial ? { spatial } : {}),
@@ -713,13 +736,27 @@ function readOp(value: unknown, depth = 0, budget = { remaining: 256 }): FoldOp 
       const { orderJson } = value;
       return typeof orderJson === 'string' ? { kind, orderJson } : null;
     }
-    // A Collapse: at least one stretch, each by its two sheet ends and what it becomes, and its order.
+    // A Collapse: the parent's stretches it changes, each by its two sheet ends and what it
+    // becomes, the new folds and flat lines it adds, at least one entry in all, and its order.
+    // An empty new list reads as none, as it is written. The point it holds still, as a
+    // first import's: one that does not read would hold other paper still, so the step locks.
     case 'collapse': {
       const { orderJson } = value;
       const creases = readList(value.creases, readCollapseCrease);
-      return typeof orderJson === 'string' && creases && creases.length > 0
-        ? { kind, creases, orderJson }
-        : null;
+      const newCreases = readOptionalList(value.newCreases, readCollapseNewCrease);
+      const newMarks = readOptionalList(value.newMarks, readCollapseNewMark);
+      if (typeof orderJson !== 'string' || !creases || !newCreases || !newMarks) return null;
+      if (creases.length + newCreases.length + newMarks.length === 0) return null;
+      const heldAt = value.heldAt === undefined ? undefined : readPoint(value.heldAt);
+      if (heldAt === null) return null;
+      return {
+        kind,
+        creases,
+        ...(newCreases.length > 0 ? { newCreases } : {}),
+        ...(newMarks.length > 0 ? { newMarks } : {}),
+        ...(heldAt ? { heldAt } : {}),
+        orderJson,
+      };
     }
     // Compound folds (plan D4), one block per family.
     case 'inside-reverse':
@@ -912,28 +949,45 @@ function readVertexOp(kind: FoldVertexOpKind, value: Record<string, unknown>): F
   }
 }
 
+/** A swivel's valley's layer as written: `'behind'`, the only value it is written with, or none. */
+function readsValleyOn(value: Record<string, unknown>): boolean {
+  return value.valleyOn === undefined || value.valleyOn === 'behind';
+}
+
+/** `valleyOn` as read, spelled only behind. */
+function valleyOnRead(value: Record<string, unknown>): { valleyOn?: 'behind' } {
+  return value.valleyOn === 'behind' ? { valleyOn: 'behind' } : {};
+}
+
 /**
  * A swivel by its valley and mountain (`via: 'valley-mountain'`): each line
  * as a fold's line is located, an axiom's with its root; `swivel: 'inside'`
- * for the inside swivel, the only value it is written with. No direction.
- * Its other end, when it has one, its two lines read the same way: one that
- * does not read, or names anything else, does not read the op.
+ * for the inside swivel and `valleyOn: 'behind'` for a valley on the layer
+ * behind, the only values they are written with. No direction. Its other
+ * end, when it has one, its two lines and its valley's layer read the same
+ * way: one that does not read, or names anything else, does not read the op.
  */
 function readSwivelValleyMountainOp(
   value: Record<string, unknown>
 ): FoldSwivelValleyMountainOp | null {
   const valley = readLocatedLine(value.valley);
   const mountain = readLocatedLine(value.mountain);
-  if (!valley || !mountain || (value.swivel !== undefined && value.swivel !== 'inside'))
+  if (
+    !valley ||
+    !mountain ||
+    (value.swivel !== undefined && value.swivel !== 'inside') ||
+    !readsValleyOn(value)
+  )
     return null;
   let otherEnd: FoldSwivelOtherEnd | undefined;
   if (value.otherEnd !== undefined) {
     const other = value.otherEnd;
-    if (!isRecord(other) || hasNewerKey(other, SWIVEL_OTHER_END_KEYS)) return null;
+    if (!isRecord(other) || hasNewerKey(other, SWIVEL_OTHER_END_KEYS) || !readsValleyOn(other))
+      return null;
     const otherValley = readLocatedLine(other.valley);
     const otherMountain = readLocatedLine(other.mountain);
     if (!otherValley || !otherMountain) return null;
-    otherEnd = { valley: otherValley, mountain: otherMountain };
+    otherEnd = { valley: otherValley, mountain: otherMountain, ...valleyOnRead(other) };
   }
   return {
     kind: 'swivel',
@@ -941,6 +995,7 @@ function readSwivelValleyMountainOp(
     valley,
     mountain,
     ...(value.swivel === 'inside' ? { swivel: 'inside' as const } : {}),
+    ...valleyOnRead(value),
     ...(otherEnd ? { otherEnd } : {}),
   };
 }
@@ -1073,6 +1128,23 @@ function readPaperSide(value: unknown): FoldPaperSide | null {
 function readRotation(value: unknown): TurnRotation | null {
   if (!isRecord(value) || hasNewerKey(value, TURN_ROTATION_KEYS)) return null;
   return readTurnRotation(value);
+}
+
+/** A 3D turn's keys (`FoldTurn3d`): any other is a newer build's. */
+const TURN_3D_KEYS: ReadonlySet<string> = new Set(['frontBack', 'leftRight', 'spin']);
+
+/**
+ * A 3D turn's angles, each as a file keeps one (`isFoldTurn3dAngle`).
+ * Anything else locks the step, as an op that does not read does: a missing
+ * angle, one out of range, or one finer than a millionth would turn the model
+ * by something other than its author's turn.
+ */
+function readTurn3d(value: unknown): FoldTurn3d | null {
+  if (!isRecord(value) || hasNewerKey(value, TURN_3D_KEYS)) return null;
+  const { frontBack, leftRight, spin } = value;
+  return isFoldTurn3dAngle(frontBack) && isFoldTurn3dAngle(leftRight) && isFoldTurn3dAngle(spin)
+    ? { frontBack, leftRight, spin }
+    : null;
 }
 
 /** A fold along a line's line, side and seed. */
@@ -1402,17 +1474,52 @@ function readPoints(value: unknown): SheetPoint[] | null {
   return readList(value, readPoint);
 }
 
-/** A Collapse's stretch: `{ a, b, to }` and nothing more, its ends two finite sheet points. */
+const COLLAPSE_CREASE_KEYS = new Set(['a', 'b', 'to', 'angle']);
+const COLLAPSE_NEW_CREASE_KEYS = new Set(['a', 'b', 'to', 'angle']);
+const COLLAPSE_NEW_MARK_KEYS = new Set(['a', 'b', 'letter']);
+
+/**
+ * A Collapse entry's fold angle: absent for a flat fold, or one a Collapse
+ * stores (`isCollapseFoldAngle`); null for any other, which would fold
+ * otherwise than it was made, so the step locks.
+ */
+function readCollapseAngle(value: unknown): number | undefined | null {
+  if (value === undefined) return undefined;
+  return typeof value === 'number' && isCollapseFoldAngle(value) ? value : null;
+}
+
+/**
+ * A Collapse's stretch: `{ a, b, to }`, its ends two finite sheet points, and
+ * its `angle` when it folds short of flat — never on a crease left open.
+ */
 function readCollapseCrease(value: unknown): FoldCollapseCrease | null {
-  if (
-    !isRecord(value) ||
-    Object.keys(value).some((key) => key !== 'a' && key !== 'b' && key !== 'to')
-  )
-    return null;
+  if (!isRecord(value) || hasNewerKey(value, COLLAPSE_CREASE_KEYS)) return null;
   const a = readPoint(value.a);
   const b = readPoint(value.b);
   const to = FOLD_COLLAPSE_TO.find((known) => known === value.to);
-  return a && b && to ? { a, b, to } : null;
+  const angle = readCollapseAngle(value.angle);
+  if (!a || !b || !to || angle === null || (to === 'open' && angle !== undefined)) return null;
+  return { a, b, to, ...(angle !== undefined ? { angle } : {}) };
+}
+
+/** A Collapse's new fold: `{ a, b, to }`, its ends two finite sheet points, `to` a letter, and its `angle` when short of flat. */
+function readCollapseNewCrease(value: unknown): FoldCollapseNewCrease | null {
+  if (!isRecord(value) || hasNewerKey(value, COLLAPSE_NEW_CREASE_KEYS)) return null;
+  const a = readPoint(value.a);
+  const b = readPoint(value.b);
+  const to = readDirection(value.to);
+  const angle = readCollapseAngle(value.angle);
+  if (!a || !b || !to || angle === null) return null;
+  return { a, b, to, ...(angle !== undefined ? { angle } : {}) };
+}
+
+/** A Collapse's new flat line: `{ a, b, letter }` and nothing more, the letter it remembers. */
+function readCollapseNewMark(value: unknown): FoldCollapseNewMark | null {
+  if (!isRecord(value) || hasNewerKey(value, COLLAPSE_NEW_MARK_KEYS)) return null;
+  const a = readPoint(value.a);
+  const b = readPoint(value.b);
+  const letter = readDirection(value.letter);
+  return a && b && letter ? { a, b, letter } : null;
 }
 
 /** Every entry of a list read by `read`, or null when the value is not a list or any entry does not read. */
@@ -1425,6 +1532,11 @@ function readList<T>(value: unknown, read: (entry: unknown) => T | null): T[] | 
     list.push(item);
   }
   return list;
+}
+
+/** {@link readList} for a list an op may leave out: absent is empty. */
+function readOptionalList<T>(value: unknown, read: (entry: unknown) => T | null): T[] | null {
+  return value === undefined ? [] : readList(value, read);
 }
 
 // ---------------------------------------------------------------------------
@@ -1547,6 +1659,11 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
     case 'rotate':
       // A preset as it always was; an exact angle with its degrees between.
       return { kind: op.kind, rotate: writeTurnRotation(op.rotate) };
+    case 'rotate-3d':
+      return {
+        kind: op.kind,
+        turn: { frontBack: op.turn.frontBack, leftRight: op.turn.leftRight, spin: op.turn.spin },
+      };
     case 'unfold-to':
       return { kind: op.kind, target: op.target, source: { ...op.source } };
     case 'cp-jump':
@@ -1557,16 +1674,45 @@ export function writeFoldOp(op: FoldOp): Record<string, unknown> {
         origin: op.origin,
         ...(op.source ? { source: { ...op.source } } : {}),
         ...(op.turnDeg ? { turnDeg: op.turnDeg } : {}),
+        ...(op.turnedOver ? { turnedOver: true } : {}),
         ...(op.heldAt ? { heldAt: writePoint(op.heldAt) } : {}),
         ...(op.up ? { up: op.up } : {}),
         ...(op.spatial ? { spatial: true } : {}),
       };
     case 'adjust-order':
       return { kind: op.kind, orderJson: op.orderJson };
+    // A new list only when it has entries, the point held only when there is one, and an
+    // entry's angle only when it folds short of flat: a step that adds no line, holds
+    // nothing and folds flat keeps its bytes and its fh1.
     case 'collapse':
       return {
         kind: op.kind,
-        creases: op.creases.map(({ a, b, to }) => ({ a: writePoint(a), b: writePoint(b), to })),
+        creases: op.creases.map(({ a, b, to, angle }) => ({
+          a: writePoint(a),
+          b: writePoint(b),
+          to,
+          ...(angle !== undefined ? { angle } : {}),
+        })),
+        ...(op.newCreases?.length
+          ? {
+              newCreases: op.newCreases.map(({ a, b, to, angle }) => ({
+                a: writePoint(a),
+                b: writePoint(b),
+                to,
+                ...(angle !== undefined ? { angle } : {}),
+              })),
+            }
+          : {}),
+        ...(op.newMarks?.length
+          ? {
+              newMarks: op.newMarks.map(({ a, b, letter }) => ({
+                a: writePoint(a),
+                b: writePoint(b),
+                letter,
+              })),
+            }
+          : {}),
+        ...(op.heldAt ? { heldAt: writePoint(op.heldAt) } : {}),
         orderJson: op.orderJson,
       };
     // Compound folds (plan D4), one block per family.
@@ -1696,11 +1842,14 @@ function writeVertexOp(op: FoldVertexOp): Record<string, unknown> {
           valley: writeLocatedLine(op.valley),
           mountain: writeLocatedLine(op.mountain),
           ...(op.swivel === 'inside' ? { swivel: op.swivel } : {}),
+          // A valley on the layer behind only: one in front is written as it always was.
+          ...(op.valleyOn === 'behind' ? { valleyOn: op.valleyOn } : {}),
           ...(op.otherEnd
             ? {
                 otherEnd: {
                   valley: writeLocatedLine(op.otherEnd.valley),
                   mountain: writeLocatedLine(op.otherEnd.mountain),
+                  ...(op.otherEnd.valleyOn === 'behind' ? { valleyOn: op.otherEnd.valleyOn } : {}),
                 },
               }
             : {}),

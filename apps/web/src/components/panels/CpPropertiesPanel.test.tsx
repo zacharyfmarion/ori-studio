@@ -210,9 +210,7 @@ describe('CpPropertiesPanel', () => {
   it('shows the shared simulator settings for a window and writes them app-wide', () => {
     mount({ oristudioCpFocusedInlineSimulationId: WINDOW.id });
     expect(text(TITLE)).toBe('Simulation window');
-    expect(text('.collapsible-section__hint')).toBe(
-      'Shared with the Simulate workspace and every window'
-    );
+    expect(text('[data-section-hint]')).toBe('Shared with the Simulate workspace and every window');
     const edges = [...(host?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? [])].find(
       (candidate) => candidate.getAttribute('aria-label') === 'Crease lines'
     );

@@ -39,16 +39,20 @@ const COVER_SELECTOR = '[data-viewport-toolbar]';
  * The lift {@link foldCubeLift} gives the cube in `corner` (its only child),
  * the box the cube is placed in, which fills the pane it is in: measured as
  * the pane and the toolbar change size, so a bar that grows a menu, or a
- * window narrowed, moves the cube clear of it.
+ * window narrowed, moves the cube clear of it. The toolbar is the one in
+ * `frame`, the corner's closest ancestor matching it: the Fold canvas unless
+ * given, or the step's stage under Pose's views (`DiagramPoseStage`).
  */
-export function useFoldCubeLift(corner: RefObject<HTMLElement | null>): number {
+export function useFoldCubeLift(
+  corner: RefObject<HTMLElement | null>,
+  frame = CANVAS_SELECTOR
+): number {
   const [lift, setLift] = useState(0);
   useLayoutEffect(() => {
     const element = corner.current;
     const pane = element?.parentElement;
     if (!element || !pane) return undefined;
-    const cover =
-      element.closest(CANVAS_SELECTOR)?.querySelector<HTMLElement>(COVER_SELECTOR) ?? null;
+    const cover = element.closest(frame)?.querySelector<HTMLElement>(COVER_SELECTOR) ?? null;
     const measure = () => {
       const cube = element.firstElementChild?.getBoundingClientRect();
       setLift(
@@ -66,6 +70,6 @@ export function useFoldCubeLift(corner: RefObject<HTMLElement | null>): number {
       resizes?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [corner]);
+  }, [corner, frame]);
   return lift;
 }

@@ -76,8 +76,15 @@ import {
 import { foldDiagramSentence } from './foldDiagramSentence';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { capturedSpreadFailed } from '../capture/captureFolded';
-import { captureFoldStep, PLACED, readFoldStepCapture } from './foldStepCapture';
+import {
+  captureFoldStep,
+  foldStepCapturedSentence,
+  PLACED,
+  readFoldStepCapture,
+} from './foldStepCapture';
 import { readFoldStep3dView } from './foldStep3dView';
+import type { FoldStepPictureInput } from './foldStepPicture';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 
 // A Default spread's solve, failing as one over its resource limit does: no step here is captured spread otherwise.
 const spreadSolve = vi.hoisted(() => ({ released: 0 }));
@@ -404,14 +411,15 @@ function standingScene(): FoldPlacedScene {
   };
 }
 
-/** A fold short of flat, or a Repeat of one, which the bridge lands as a 3D state. */
+/** A fold short of flat, or a Repeat of one, which the bridge lands as a 3D state; or a 3D turn, which only a 3D state takes. */
 const standsOut = (op: FoldEngineOp): boolean =>
-  op.kind === 'repeat'
+  op.kind === 'rotate-3d' ||
+  (op.kind === 'repeat'
     ? op.steps.some((entry) => standsOut(entry.op))
     : (op.kind === 'valley' || op.kind === 'mountain') &&
       op.angle !== undefined &&
       op.angle > 0 &&
-      op.angle < 180;
+      op.angle < 180);
 
 /** Each state the standing sessions' engines were asked the scene of, in order, and each it was asked its step's action. */
 const asked = { scenes: [] as number[], actions: [] as number[] };
@@ -607,6 +615,78 @@ describe('a Fold step whose paper stands out of flat, captured for the Diagram',
     expect(kept).toMatchObject({ status: 'captured', source: { render: posed } });
   });
 
+  it('pictures a 3D turn’s state at the turn view, in the turn’s words, and the fold after it there too (L19, L28)', async () => {
+    // Stage 4's {20, 0, 30}, re-expressed in the table's axes (section 15): the same rotation.
+    const TURN_3D: FoldOp = {
+      kind: 'rotate-3d',
+      turn: { frontBack: 20, leftRight: 30, spin: 0 },
+    };
+    const session = await standingSessionOf([
+      step('fstep-1', null, RAISE),
+      step('fstep-2', 'fstep-1', TURN_3D),
+      step('fstep-3', 'fstep-2', LAY_FLAT),
+    ]);
+    const turned = await read(session, { step: 'fstep-2', moment: 'after' });
+    if (turned.status !== 'ready' || !turned.input.picture.shown.spatial) throw new Error('not 3D');
+    const shown = turned.input.picture.shown;
+    expect(turned.input.home).toBe('turn');
+    expect(turned.input.sentence).toBe('Rotate: tilt 20° toward the front, 30° toward the right.');
+    const turnView = foldStateDiagramCamera(shown, 'turn');
+    expect(await capture(session, { step: 'fstep-2', moment: 'after' })).toMatchObject({
+      status: 'captured',
+      source: {
+        render: { mode: 'folded-3d', side: 'front', camera: turnView },
+        sentence: 'Rotate: tilt 20° toward the front, 30° toward the right.',
+      },
+    });
+    // The fold after it starts on the state the turn left, at the turn view, its letters read there already;
+    // a card posed from above reads them there.
+    const next = await read(session, { step: 'fstep-3', moment: 'before' });
+    if (next.status !== 'ready') throw new Error('not ready');
+    expect(next.input.home).toBe('turn');
+    expect(next.input.fromAboveSentence).toBeDefined();
+    expect(await capture(session, { step: 'fstep-3', moment: 'before' })).toMatchObject({
+      status: 'captured',
+      source: { render: { mode: 'folded-3d', camera: turnView } },
+    });
+    // Its Pose's Reset returns there too.
+    expect(
+      await readFoldStep3dView(
+        session,
+        { sequence: 'fold-a', step: 'fstep-3', moment: 'before' },
+        t
+      )
+    ).toMatchObject({ home: turnView });
+  });
+
+  it('reads a 3D parent’s letters at its default view, and from above as well for a card posed so (L20)', async () => {
+    const session = await standingSessionOf([
+      step('fstep-1', null, RAISE),
+      step('fstep-2', 'fstep-1', LAY_FLAT),
+    ]);
+    const before = await read(session, { step: 'fstep-2', moment: 'before' });
+    if (before.status !== 'ready') throw new Error('not ready');
+    expect(before.input.home).toBe('default');
+    expect(before.input.fromAboveSentence).toBeDefined();
+
+    // Which a capture keeps: the words from above for a card posed from above, from either side.
+    const shown = standingScene();
+    const input = {
+      picture: { shown } as unknown as FoldStepPictureInput,
+      sentence: 'At its default view.',
+      fromAboveSentence: 'From above.',
+    };
+    const drawn = (camera: FoldedFigureCamera, side: 'front' | 'back' = 'front') =>
+      foldStepCapturedSentence(input, { mode: 'folded-3d', side, camera });
+    expect(drawn(foldStateDiagramCamera(shown, 'top'))).toBe('From above.');
+    expect(drawn({ ...foldStateDiagramCamera(shown, 'top'), zoom: 2 })).toBe('From above.');
+    expect(drawn(foldStateDiagramCamera(shown, 'top', 'back'), 'back')).toBe('From above.');
+    expect(drawn(foldStateDiagramCamera(shown))).toBe('At its default view.');
+    expect(drawn(foldStateDiagramCamera(shown, 'turn'))).toBe('At its default view.');
+    expect(drawn({ yaw: 0.3, pitch: -0.2, zoom: 1 })).toBe('At its default view.');
+    expect(foldStepCapturedSentence(input, FOLD_PULL_RENDER)).toBe('At its default view.');
+  });
+
   it('pictures a Repeat from flat paper that lands 3D without its callout when the creases it changed cannot be read', async () => {
     // The square folded on its diagonal, then a Repeat that raises paper to 90°, landing 3D. The engine loses
     // the states its poses are asked of, where the creases the Repeat changed are read (`changedCreases`).
@@ -758,5 +838,50 @@ describe('a Fold step whose paper stands out of flat, captured for the Diagram',
     expect(await read(session, { step: 'fstep-1', through: 'fstep-2', moment: 'before' })).toEqual(
       PLACED
     );
+  });
+});
+
+describe('a collapse captured for the Diagram', () => {
+  it.each<[string, FoldOp]>([
+    ['an imported pattern', { kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'cp' }],
+    [
+      'the Collapse tool',
+      { kind: 'collapse', creases: [{ a: [0.5, 0.5], b: [1, 0], to: 'valley' }], orderJson: '{}' },
+    ],
+  ])('dates the creases of a collapse by what it folds: %s', async (_label, op) => {
+    // The square folded on its diagonal, then a second fold, both dated as the second step's.
+    const collapsed = diagonalHalfScene();
+    const diagonal = collapsed.creases.find((crease) => crease.kind === 'fold')!;
+    collapsed.creases = [
+      ...collapsed.creases.filter((crease) => crease !== diagonal),
+      { ...diagonal, made_at: 2 },
+      { ...diagonal, id: 5, from: { x: 0.5, y: 0.5 }, to: { x: 1, y: 0 }, made_at: 2 },
+    ];
+    const states = [squareScene(), diagonalHalfScene(), collapsed];
+    const session = await standingSessionOf(
+      [step('fstep-1', null), step('fstep-2', 'fstep-1', op)],
+      {
+        scene: (state) => states[fakes.at(-1)!.trail(state)!.length - 1]!,
+      }
+    );
+    const creasesOf = async (stepId: string, moment: 'before' | 'after') => {
+      const result = await readFoldStepCapture(
+        session,
+        { sequence: 'fold-a', step: stepId, moment },
+        t
+      );
+      if (result.status !== 'ready') throw new Error(`not ready: ${JSON.stringify(result)}`);
+      const { own } = result.input.picture;
+      return own.creases
+        ?.filter(({ kind }) => kind === 'fold')
+        .map(({ id, made_at }) => [id, made_at]);
+    };
+    expect(await creasesOf('fstep-2', 'before')).toEqual([
+      [4, 1],
+      [5, 2],
+    ]);
+    // Once folded it has no instruction to tell apart, and the engine's dates say what a fold of one line made.
+    expect(await creasesOf('fstep-2', 'after')).toBeUndefined();
+    expect(await creasesOf('fstep-1', 'before')).toBeUndefined();
   });
 });

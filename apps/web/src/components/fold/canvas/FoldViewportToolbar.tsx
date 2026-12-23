@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDownToLine, Focus, Layers, PenLine, RotateCcw } from 'lucide-react';
+import { ArrowDownToDot, Focus, Layers, PenLine, RotateCcw } from 'lucide-react';
 import type { LayerSpreadToggle } from '../../../cp-workspace/folded/layerSpreadControls';
 import type { FoldPaneDisplay } from '../../../fold/canvas/foldPaneScenes';
 import type { FoldViewAction } from '../../../fold/canvas/placed/foldViewVerbs';
@@ -10,7 +10,9 @@ import type { ViewportToolbarAction } from '../../panels/viewportToolbarLayout';
 import { FoldFlatCreasesIcon } from './FoldFlatCreasesIcon';
 
 const VIEW_ICONS: Record<FoldViewAction['id'], ReactNode> = {
-  'top-view': <ArrowDownToLine size={14} />,
+  // Straight down at the paper (fold-3d-hold-still L15): the mark Pose's View From Above wore too,
+  // until Pose dropped that verb (pose-floor-rotation, QA round 3).
+  'top-view': <ArrowDownToDot size={14} />,
   'reset-view': <RotateCcw size={14} />,
   'face-paper': <Focus size={14} />,
 };

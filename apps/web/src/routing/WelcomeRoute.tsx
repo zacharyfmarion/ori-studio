@@ -4,6 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { useLandingSectionViewedEvents, useLandingViewedEvent } from '../analytics';
 import { LANDING_SECTIONS, trackCta } from '../components/landing/WelcomeLanding';
 import { WELCOME_DROP_POLICY, WelcomePage } from '../components/landing/WelcomePage';
+import type { FestiveTrimState } from '../components/start/FestiveTrim';
+import { isFestiveSeason } from '../components/start/festiveSeason';
+import { pickStartFigure } from '../components/start/startFigures';
 import { useFileDropTarget } from '../hooks/useFileDropTarget';
 import { openProjectDialog } from '../lib/fileFormats';
 import { humanizeError } from '../lib/toastMessages';
@@ -19,7 +22,8 @@ import {
 } from './workspaceGateway';
 
 /**
- * The `/welcome` route: a landing page led by the start screen.
+ * The start screen route: a landing page led by the start screen. It renders at `/` on
+ * a cold start, at `/welcome` when asked for, and at each localized landing (`/zh-CN/`).
  *
  * It renders without the editor. A start action loads the workspace through
  * `workspaceGateway` — already warming by then, from the pointer or focus reaching
@@ -31,8 +35,9 @@ import {
  * actions into one column below 680px.
  *
  * Whether a cold start lands here or straight in Edit is decided by the router's
- * index redirect (the "Show welcome on startup" preference), not this component —
- * so returning here intentionally (File › New) always shows the start screen.
+ * index loader (the "Show welcome on startup" preference), not this component —
+ * so returning here intentionally (File › New, which goes to `/welcome`) always
+ * shows the start screen.
  */
 export function WelcomeRoute() {
   const { t } = useTranslation();
@@ -41,6 +46,10 @@ export function WelcomeRoute() {
   const phone = useIsPhoneSurface();
   const showWelcomeOnStartup = useSettingsStore((state) => state.showWelcomeOnStartup);
   const setShowWelcomeOnStartup = useSettingsStore((state) => state.setShowWelcomeOnStartup);
+  // Settled once per visit: neither the figure nor the decorations change while the
+  // page is being looked at.
+  const [figure] = useState(() => pickStartFigure(Math.random()));
+  const [trim] = useState<FestiveTrimState>(() => (isFestiveSeason(new Date()) ? 'up' : 'none'));
   const [preparing, setPreparing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -102,6 +111,8 @@ export function WelcomeRoute() {
 
   return (
     <WelcomePage
+      figure={figure}
+      trim={trim}
       pageRef={pageRef}
       dropTargetProps={{ ...dropTargetProps, onDragEnter: warmThenDragEnter }}
       isDragActive={isDragActive}

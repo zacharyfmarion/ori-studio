@@ -10,7 +10,8 @@
  *   meet it; lines cross unsplit, so crossings are worked out near a point;
  * - a flat fold: every face's ring, corners covered by a layer over them
  *   included (the stored scene keeps whole faces and cannot say what shows),
- *   and each crease's whole ends where a cut left a piece of it;
+ *   and each crease's whole ends where a cut left a piece of it — and, apart,
+ *   what of its lines it inks, and where;
  * - a 3D or simulated picture: its lines' whole ends, the projections of the
  *   model's vertices — its faces' rings are cut by the painter's tree, so
  *   their corners are not the paper's, and an angle drawn through a camera is
@@ -41,7 +42,7 @@ import { diagramPaperStyle, diagramScenePaintStyle } from '../pictures/diagramPa
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { stepDiagramToPicture } from '../pictures/paintStepDiagram';
 import { storedScene } from '../pictures/storedScene';
-import type { PicturePoint } from './annotationModel';
+import type { AnnotationReach, PicturePoint } from './annotationModel';
 
 /** What a step's picture is, as far as its points and angles go. */
 export type PictureGeometryKind =
@@ -81,6 +82,27 @@ export interface PictureGeometry {
    * covers is known for one. Null for any other picture.
    */
   layers: PictureLayers | null;
+  /**
+   * What a flat fold strokes of its lines, piece by piece: a line in a pen the
+   * style draws, as far as the scene drew it, and each side of a face that
+   * strokes its own outline. A face's side it never strokes — a woven patch's,
+   * a spread's fragment's, one whose edges are lines of their own — is none,
+   * and nor is the stretch of a crease the scene cut away; so a line is known
+   * to show only where some of it is drawn. Null for any other picture.
+   */
+  ink: PictureInk | null;
+}
+
+/** A flat fold's ink, as {@link PictureGeometry.ink} keeps it. */
+export interface PictureInk {
+  /** The pieces drawn, each `id` its index. */
+  pieces: readonly IndexedSegment[];
+  /** `pieces`, indexed. */
+  index: LineHitIndex;
+  /** Per piece `id`, the paint order of the item that draws it. */
+  orders: readonly number[];
+  /** Per piece `id`, the `id` of the segment it is a piece of. */
+  segments: readonly number[];
 }
 
 /** A flat fold's paint order, as {@link PictureGeometry.layers} keeps it. */
@@ -125,6 +147,7 @@ const NO_GEOMETRY: PictureGeometry = {
   pointIndex: new LineHitIndex([]),
   segmentIndex: new LineHitIndex([]),
   layers: null,
+  ink: null,
 };
 
 const scenes = new WeakMap<DiagramScenePicture, { geometry: PictureGeometry; aux: boolean }>();
@@ -214,7 +237,8 @@ function sceneGeometry(
     (y - minY) / longer,
   ];
   const builder = new GeometryBuilder();
-  const lines = new Set<string>();
+  // Each line once, by its whole's ends: the segment its pieces are pieces of.
+  const lines = new Map<string, number | null>();
   // A flat fold's items go out back to front: a later face covers what it lies over.
   const layered = kind === 'flat-fold';
   for (const [order, item] of scene.items.entries()) {
@@ -223,9 +247,13 @@ function sceneGeometry(
     if (item.kind === 'face') {
       // A camera's faces are cut by the painter's tree: their corners are not the paper's.
       if (kind === 'projected') continue;
+      // Its sides are inked only by an outline of its own, in a pen the style
+      // draws, round a ring it fills (`faceOutlineLines`): a patch strokes
+      // none, nor a face whose edges go out as lines of their own.
+      const strokes = item.outline !== undefined && (item.outline !== 'aux' || aux);
       for (const ring of item.rings) {
         const corners = ring.map(toPicture);
-        builder.ring(corners, kind === 'crease-pattern');
+        builder.ring(corners, kind === 'crease-pattern', strokes && ring.length >= 3);
         if (layered) builder.cover(corners);
       }
     } else if (item.kind === 'line') {
@@ -236,9 +264,13 @@ function sceneGeometry(
       const { a, b } = item.whole ?? item;
       const [from, to] = [toPicture(a), toPicture(b)];
       const key = [pointKey(from), pointKey(to)].sort().join('|');
-      if (lines.has(key)) continue;
-      lines.add(key);
-      builder.line(from, to);
+      let segment = lines.get(key);
+      if (segment === undefined) {
+        segment = builder.line(from, to);
+        lines.set(key, segment);
+      }
+      // What is drawn of it is the piece, not the crease.
+      if (segment !== null) builder.ink(toPicture(item.a), toPicture(item.b), segment);
     }
   }
   return builder.build(kind, {
@@ -283,6 +315,9 @@ class GeometryBuilder {
   private readonly segments: IndexedSegment[] = [];
   private readonly orders: number[] = [];
   private readonly covers: PictureCover[] = [];
+  private readonly pieces: IndexedSegment[] = [];
+  private readonly pieceOrders: number[] = [];
+  private readonly pieceSegments: number[] = [];
   /** The paint order of what is added next. */
   order = 0;
 
@@ -298,8 +333,11 @@ class GeometryBuilder {
     });
   }
 
-  /** A closed ring: its sides, and its points — a rim's corners the paper's when `rim`. */
-  ring(ring: readonly PicturePoint[], rim: boolean): void {
+  /**
+   * A closed ring: its sides, and its points — a rim's corners the paper's
+   * when `rim` — its sides inked when `stroked`.
+   */
+  ring(ring: readonly PicturePoint[], rim: boolean, stroked = false): void {
     const corners = ring.filter((at, index) => !samePoint(at, ring[(index + 1) % ring.length]!));
     const count = corners.length;
     for (let index = 0; index < count; index += 1) {
@@ -307,15 +345,27 @@ class GeometryBuilder {
       const before = corners[(index + count - 1) % count]!;
       const after = corners[(index + 1) % count]!;
       this.point(at, rim && !runsStraight(before, at, after) ? 'corner' : 'vertex');
-      if (count > 1) this.segment(at, after);
+      if (count < 2) continue;
+      const segment = this.segment(at, after);
+      if (stroked) this.ink(at, after, segment);
     }
   }
 
-  line(a: PicturePoint, b: PicturePoint): void {
-    if (samePoint(a, b)) return;
-    this.segment(a, b);
+  /** A line, and its ends; its segment's `id`, or null for none. */
+  line(a: PicturePoint, b: PicturePoint): number | null {
+    if (samePoint(a, b)) return null;
+    const segment = this.segment(a, b);
     this.point(a, 'end', true);
     this.point(b, 'end', true);
+    return segment;
+  }
+
+  /** A piece of `segment` the picture draws, at {@link order}. */
+  ink([ax, ay]: PicturePoint, [bx, by]: PicturePoint, segment: number): void {
+    if (samePoint([ax, ay], [bx, by])) return;
+    this.pieces.push({ id: this.pieces.length, a: { x: ax, y: ay }, b: { x: bx, y: by } });
+    this.pieceOrders.push(this.order);
+    this.pieceSegments.push(segment);
   }
 
   point(at: PicturePoint, kind: PicturePointKind, end = false): void {
@@ -355,6 +405,14 @@ class GeometryBuilder {
       points.map(({ at: [x, y] }, id) => ({ id, a: { x, y }, b: { x, y } }))
     );
     const layers = layered ? { orders: this.orders, covers: this.covers } : null;
+    const ink: PictureInk | null = layered
+      ? {
+          pieces: this.pieces,
+          index: new LineHitIndex(this.pieces),
+          orders: this.pieceOrders,
+          segments: this.pieceSegments,
+        }
+      : null;
     return {
       kind,
       trueAngles,
@@ -364,12 +422,16 @@ class GeometryBuilder {
       pointIndex,
       segmentIndex,
       layers,
+      ink,
     };
   }
 
-  private segment([ax, ay]: PicturePoint, [bx, by]: PicturePoint): void {
-    this.segments.push({ id: this.segments.length, a: { x: ax, y: ay }, b: { x: bx, y: by } });
+  /** A segment, at {@link order}; its `id`. */
+  private segment([ax, ay]: PicturePoint, [bx, by]: PicturePoint): number {
+    const id = this.segments.length;
+    this.segments.push({ id, a: { x: ax, y: ay }, b: { x: bx, y: by } });
     this.orders.push(this.order);
+    return id;
   }
 
   private find(
@@ -458,6 +520,131 @@ export function alongLine(line: IndexedSegment, other: IndexedSegment): boolean 
 /** Shortest distance from a point to a segment, in picture units. */
 export function distanceTo([x, y]: PicturePoint, segment: IndexedSegment): number {
   return distanceToSegment(x, y, segment.a, segment.b);
+}
+
+/** The point of a segment nearest a point, in picture units. */
+export function footOnSegment(point: PicturePoint, segment: IndexedSegment): PicturePoint {
+  return nearestOnPiece(point, [segment.a.x, segment.a.y], [segment.b.x, segment.b.y]);
+}
+
+/**
+ * A line without ends, as an axiom gives one: through `at`, running both ways
+ * along `along`, which has a length but no say in it. The Line tool's axiom
+ * modes put a line's ends down along one (implementation-plans/
+ * annotate-axiom-line-mode.md).
+ */
+export interface GuideLine {
+  at: PicturePoint;
+  along: PicturePoint;
+}
+
+/**
+ * A guide as the picture draws it, in picture units: runs of straight
+ * pieces, each run unbroken, a point after a point. A line drawn as it lies
+ * is one run across the step's reach ({@link guideAcross}); under Spread
+ * layers, the line of the folded paper is drawn on each layer where the
+ * spread puts it, and on past the paper (`foldedPaper.ts`).
+ */
+export type DrawnGuide = readonly (readonly PicturePoint[])[];
+
+/** Each straight piece of a drawn guide, by its two ends. */
+function piecesOf(guide: DrawnGuide): [PicturePoint, PicturePoint][] {
+  const pieces: [PicturePoint, PicturePoint][] = [];
+  for (const run of guide) {
+    for (let k = 1; k < run.length; k += 1) pieces.push([run[k - 1]!, run[k]!]);
+  }
+  return pieces;
+}
+
+/** The point of the segment from `a` to `b` nearest `point`. */
+function nearestOnPiece([x, y]: PicturePoint, a: PicturePoint, b: PicturePoint): PicturePoint {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length = dx * dx + dy * dy;
+  const t = length > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length)) : 0;
+  return [a[0] + t * dx, a[1] + t * dy];
+}
+
+/**
+ * `line`'s run across `reach`, as a drawn guide: one piece, from where it
+ * enters the box to where it leaves it; none where it misses the box.
+ */
+export function guideAcross(line: GuideLine, { min, max }: AnnotationReach): DrawnGuide {
+  if (line.along[0] === 0 && line.along[1] === 0) return [];
+  let low = -Infinity;
+  let high = Infinity;
+  for (const axis of [0, 1] as const) {
+    const at = line.at[axis];
+    const along = line.along[axis];
+    if (along === 0) {
+      if (at < min[axis] || at > max[axis]) return [];
+      continue;
+    }
+    const first = (min[axis] - at) / along;
+    const second = (max[axis] - at) / along;
+    low = Math.max(low, Math.min(first, second));
+    high = Math.min(high, Math.max(first, second));
+  }
+  if (!(low < high)) return [];
+  const at = (t: number): PicturePoint => [
+    line.at[0] + t * line.along[0],
+    line.at[1] + t * line.along[1],
+  ];
+  return [[at(low), at(high)]];
+}
+
+/** The point of `guide` nearest `point`: the foot of the square dropped onto its nearest piece; null for a guide with none. */
+export function footOnDrawnGuide(guide: DrawnGuide, point: PicturePoint): PicturePoint | null {
+  let best: PicturePoint | null = null;
+  let bestDistance = Infinity;
+  for (const [a, b] of piecesOf(guide)) {
+    const foot = nearestOnPiece(point, a, b);
+    const distance = Math.hypot(foot[0] - point[0], foot[1] - point[1]);
+    if (distance < bestDistance) {
+      best = foot;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/** How far `point` is from `guide`, in picture units; Infinity for a guide with no piece. */
+export function distanceToDrawnGuide(guide: DrawnGuide, point: PicturePoint): number {
+  const foot = footOnDrawnGuide(guide, point);
+  return foot ? Math.hypot(foot[0] - point[0], foot[1] - point[1]) : Infinity;
+}
+
+/**
+ * Where `guide` crosses `segment`: once for each piece of it that does, ends
+ * and all. A segment whose two ends both lie within `along` of a piece's line
+ * runs along it, as {@link segmentCrossing} reads one: its ends are points on
+ * the guide, and its crossing would land anywhere along it.
+ */
+export function drawnGuideCrossings(
+  guide: DrawnGuide,
+  segment: IndexedSegment,
+  along: number = PICTURE_POINT_EPSILON
+): PicturePoint[] {
+  const crossings: PicturePoint[] = [];
+  const sx = segment.b.x - segment.a.x;
+  const sy = segment.b.y - segment.a.y;
+  for (const [a, b] of piecesOf(guide)) {
+    const rx = b[0] - a[0];
+    const ry = b[1] - a[1];
+    const length = Math.hypot(rx, ry);
+    const denominator = rx * sy - ry * sx;
+    if (Math.abs(denominator) <= 1e-12 * length * Math.hypot(sx, sy)) continue;
+    const off = (x: number, y: number) => Math.abs((x - a[0]) * ry - (y - a[1]) * rx) / length;
+    if (off(segment.a.x, segment.a.y) <= along && off(segment.b.x, segment.b.y) <= along) continue;
+    const qx = segment.a.x - a[0];
+    const qy = segment.a.y - a[1];
+    const t = (qx * sy - qy * sx) / denominator;
+    const u = (qx * ry - qy * rx) / denominator;
+    // A hair past either end of a piece is still on it: the next piece of its run starts there.
+    if (t < -1e-9 || t > 1 + 1e-9 || u < 0 || u > 1) continue;
+    crossings.push([segment.a.x + u * sx, segment.a.y + u * sy]);
+  }
+  return crossings;
 }
 
 /**

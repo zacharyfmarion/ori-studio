@@ -16,11 +16,12 @@
  * **Rows** (flow). Each page is laid out for its own number of steps, but an
  * automatic last page for its capacity, so that a few steps left over keep a
  * full page's size. Its rows are the ones that print the largest pictures
- * ({@link flowShape}), held to an odd count on a left page that hands over at
- * its spine, so its last row ends there with its first row still read from
- * the top left. The steps are shared out over the rows as evenly as they go,
- * the extra ones on the first rows in reading order, so no row is longer than
- * the row before it (7 → 3 · 2 · 2, 12 on 5 rows → 3 · 3 · 2 · 2 · 2).
+ * ({@link flowShape}), held to an odd count on a page that hands the lane on
+ * ({@link handsLaneOn}), so its last row ends at the edge the lane leaves by
+ * with its first row still read from the left. The steps are shared out over
+ * the rows as evenly as they go, the extra ones on the first rows in reading
+ * order, so no row is longer than the row before it (7 → 3 · 2 · 2, 12 on 5
+ * rows → 3 · 3 · 2 · 2 · 2).
  *
  * Read from the page setup and the steps' page starts alone, never a step's
  * content or the title: typing never re-cuts a page.
@@ -29,8 +30,8 @@
  */
 import type { DiagramPageLayout, DiagramPageSetup, DiagramStep } from '../document/diagramDocument';
 import { PAGE_STEPS_RANGE } from '../document/pageRanges';
-import { flowPagePlan } from './flowLane';
-import { printPaper } from './printPaper';
+import { flowPagePlan, handsLaneOn } from './flowLane';
+import { printPaper, type PaperChoice } from './printPaper';
 
 /** The most of a cell's height its picture box takes: the rest is its number and its text. */
 export const PICTURE_HEIGHT_SHARE = 0.64;
@@ -168,7 +169,9 @@ export function defaultPageCapacity(setup: DiagramPageSetup, pageIndex: number):
  * on. Never less the header or the footer, so a title typed or page numbers
  * turned on never re-cut a page.
  */
-export function printableArea(setup: Pick<DiagramPageSetup, 'size' | 'orientation' | 'marginMm'>): {
+export function printableArea(
+  setup: PaperChoice & Pick<DiagramPageSetup, 'orientation' | 'marginMm'>
+): {
   w: number;
   h: number;
 } {
@@ -214,9 +217,10 @@ export function flowShape(
  * How many rows a flow page of `steps` steps is cut into on `area`:
  * {@link flowShape}'s, or where `odd`, the odd number of rows that prints the
  * largest pictures — each row as long as the steps shared out over the rows
- * make the longest, a tie going to fewer columns. A left page that hands over
- * at its spine takes an odd number, so its last row reads left to right into
- * the spine with its first row still starting at the top left.
+ * make the longest, a tie going to fewer columns. A page that hands the lane
+ * on takes an odd number, so its last row reads left to right to the edge the
+ * lane leaves by — the spine, or the outer edge at a page turn — with its
+ * first row still read from the left.
  */
 export function flowRows(steps: number, area: { w: number; h: number }, odd: boolean): number {
   if (!odd) return flowShape(steps, area).rows;
@@ -321,9 +325,9 @@ export function paginate(steps: readonly PaginatedStep[], setup: DiagramPageSetu
     const capacity = page.own ?? defaultPageCapacity(setup, pageIndex);
     const last = pageIndex === pages.length - 1;
     const layoutCount = last ? capacity : page.steps.length;
-    // A left page handing over at its spine (`flowPagePlan`'s exit), which no row count changes.
-    const spine = flowPagePlan(pageIndex, pages.length, setup, 1).exit === 'spine';
-    const rows = flowRows(layoutCount, area, spine);
+    // A page handing the lane on (`flowPagePlan`'s exit), which no row count changes.
+    const handsOn = handsLaneOn(flowPagePlan(pageIndex, pages.length, setup, 1));
+    const rows = flowRows(layoutCount, area, handsOn);
     const rowCounts = balancedRows(layoutCount, rows);
     return {
       steps: page.steps,

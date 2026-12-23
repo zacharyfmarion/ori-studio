@@ -107,10 +107,16 @@ describe('a Fold step as a page', () => {
     expect(foldStepCreaseDiagram([], diamond, 0).sheet.outline).toEqual(diamond);
   });
 
-  it('numbers every step but a turn or a rotation', () => {
+  it('numbers every step but a turn over, a rotation or a 3D turn, which get no page', () => {
     expect(foldStepIsNumbered({ kind: 'turn', axis: 'vertical' })).toBe(false);
     expect(
       foldStepIsNumbered({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })
+    ).toBe(false);
+    expect(
+      foldStepIsNumbered({
+        kind: 'rotate-3d',
+        turn: { frontBack: 20, leftRight: -35.5, spin: 30 },
+      })
     ).toBe(false);
     expect(
       foldStepIsNumbered({ kind: 'cp-jump', cpJson: '{}', orderJson: '[]', origin: 'sample' })

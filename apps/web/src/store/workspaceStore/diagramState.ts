@@ -10,10 +10,12 @@ import {
   isKnownAnnotation,
   stepById,
   stepsOf,
+  type DiagramAddAnchor,
   type DiagramDocument,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
+import { RESTING_SIMULATOR_TOOL } from '../../simulator/tools/catalog';
 import { showsFrame } from '../../diagram/zoom/zoomActions';
 import { ZOOM_FRAME_ID } from '../../diagram/zoom/zoomModel';
 import { loadIdSequence, pickScopedState } from './projectDocumentHistory';
@@ -43,9 +45,13 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramOthers',
   'diagramView',
   'diagramSelectedStepId',
+  'diagramSelectedStepIds',
+  'diagramSelectionAnchorId',
   'diagramPagesPart',
   'diagramDetail',
   'diagramAnnotateTool',
+  'diagramPoseTurnModel',
+  'diagramPoseSimulatorTool',
   'diagramSelectedAnnotationId',
   'diagramSelectedPathNode',
   'diagramPictureNotices',
@@ -83,6 +89,33 @@ export function isDiagramAnnotating(
   if (diagramDetail !== 'annotate' || !diagram || diagramSelectedStepId === null) return false;
   const step = stepById(diagram, diagramSelectedStepId);
   return step !== null && stepCanBeAnnotated(step, diagram.assets);
+}
+
+/**
+ * Whether Turn Model is on for the step open in Pose's 3D view
+ * (`implementation-plans/pose-floor-rotation.md`, L7, L10): on, with the
+ * detail showing Pose — open, and not annotating ({@link isDiagramAnnotating})
+ * — on a diagram that can change, for a linked pattern's or a Fold step's
+ * picture shown in 3D. The toggle is kept across steps and modes, so this,
+ * not the stored flag, is what Escape asks before it puts it down.
+ */
+export function isDiagramTurningModel(
+  state: Pick<
+    WorkspaceState,
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramPoseTurnModel'
+    | 'diagramReadOnly'
+  >
+): boolean {
+  const { diagram, diagramDetail, diagramSelectedStepId } = state;
+  if (!state.diagramPoseTurnModel || state.diagramReadOnly || diagramDetail === null) return false;
+  if (!diagram || diagramSelectedStepId === null || isDiagramAnnotating(state)) return false;
+  const source = stepById(diagram, diagramSelectedStepId)?.source;
+  return (
+    (source?.kind === 'cp' || source?.kind === 'fold-step') && source.render.mode === 'folded-3d'
+  );
 }
 
 /**
@@ -166,14 +199,32 @@ export function anchorPickEndedInPlace(
 
 /**
  * What Delete removes in the Diagram: the node Edit Path has selected, else
- * the selected annotation while annotating, else the selected step — the one
- * answer the menu's reason and every surface that names the key read.
+ * the selected annotation while annotating, else the selected step, or the
+ * several selected — the one answer the menu's reason and every surface that
+ * names the key read.
  */
 export function diagramDeleteTarget(
-  state: Parameters<typeof selectedDiagramPathNode>[0]
-): 'step' | 'annotation' | 'node' {
-  if (!isDiagramAnnotating(state)) return 'step';
+  state: Parameters<typeof selectedDiagramPathNode>[0] &
+    Pick<WorkspaceState, 'diagramSelectedStepIds'>
+): 'step' | 'steps' | 'annotation' | 'node' {
+  if (!isDiagramAnnotating(state))
+    return state.diagramSelectedStepIds.length > 1 ? 'steps' : 'step';
   return selectedDiagramPathNode(state) !== null ? 'node' : 'annotation';
+}
+
+/**
+ * Where Add step, an upload, an import, or a References or Fold pull lands:
+ * after the last of several selected entries, filling none (D7); after the
+ * one selected step, or in its place when it is empty (D2); at the end with
+ * nothing selected.
+ */
+export function diagramAddAnchor(
+  state: Pick<WorkspaceState, 'diagramSelectedStepId' | 'diagramSelectedStepIds'>
+): DiagramAddAnchor {
+  const ids = state.diagramSelectedStepIds;
+  const last = ids[ids.length - 1];
+  if (ids.length > 1 && last !== undefined) return { stepId: last, fills: false };
+  return { stepId: state.diagramSelectedStepId, fills: true };
 }
 
 /**
@@ -361,9 +412,13 @@ export function discardDiagramState(): DiagramScopedState {
     diagramOthers: [],
     diagramView: 'steps',
     diagramSelectedStepId: null,
+    diagramSelectedStepIds: [],
+    diagramSelectionAnchorId: null,
     diagramPagesPart: null,
     diagramDetail: null,
     diagramAnnotateTool: null,
+    diagramPoseTurnModel: false,
+    diagramPoseSimulatorTool: RESTING_SIMULATOR_TOOL,
     diagramSelectedAnnotationId: null,
     diagramSelectedPathNode: null,
     diagramPictureNotices: {},

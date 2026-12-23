@@ -103,7 +103,7 @@
     "measureUnitGrid": "Rasterfelder",
     "measureUnitIn": "Zoll",
     "measureUnitMm": "Millimeter",
-    "measureUnitModel": "Modelleinheiten (Oriedita)",
+    "measureUnitModel": "Modelleinheiten",
     "measureUnitPaper": "Papierkante = 1",
     "parallelWidth": "Parallelbreite",
     "parallelWidthAria": "Parallelbreite",
@@ -232,6 +232,8 @@
   },
   "diagram": {
     "categoryLabel": "Diagramm",
+    "extendSelectionEarlier": "Auswahl nach vorne erweitern",
+    "extendSelectionLater": "Auswahl nach hinten erweitern",
     "firstStep": "Erster Schritt",
     "flipArc": "Bogen umkehren",
     "lastStep": "Letzter Schritt",
@@ -280,8 +282,10 @@
     "toolPleatArrow": "Stufenfaltpfeil",
     "toolPushArrow": "Eindrückpfeil",
     "toolRectangle": "Rechteck",
+    "toolRepeatArrow": "Wiederholungspfeil",
     "toolRightAngle": "Rechter Winkel",
     "toolRotate": "Drehen",
+    "toolShade": "Schattierung",
     "toolSolidArrow": "Gefüllter Pfeil",
     "toolSolidLine": "Durchgezogene Linie",
     "toolStar": "Stern",
@@ -317,6 +321,11 @@
       "standing": "Steht jetzt bei {{angle}}",
       "touch": "Bis zur Berührung: {{angle}}"
     },
+    "blocked": {
+      "locked": "Ein späterer Schritt stammt aus einer neueren Version von Ori Studio, daher lässt sich davor nichts einfügen.",
+      "lockedTitle": "Hier lässt sich nichts einfügen",
+      "readOnlyTitle": "Schreibgeschützt"
+    },
     "categoryLabel": "Falt-Arbeitsbereich",
     "chooser": {
       "noKeys": {
@@ -339,23 +348,52 @@
       }
     },
     "collapse": {
+      "anywhere": "Halte {{modifier}} gedrückt, um ein Ende an eine beliebige Stelle zu setzen.",
+      "auxiliary": "Hilfslinie",
       "cannot": "Diese Falzlinien lassen sich so nicht zusammenfalten.",
       "click": "Klicke auf eine Falzlinie, um ihr die unten gewählte Art zu geben.",
       "count_one": "{{count}} Falzlinie gesetzt",
       "count_other": "{{count}} Falzlinien gesetzt",
+      "creasesNothing": "Diese Linie kreuzt kein Papier, das sie falzen kann.",
+      "crossing": "Bei diesen Winkeln durchdringt das Papier sich selbst.",
+      "ends": "Die Falzlinie am markierten Punkt endet im Inneren des Papiers und lässt sich deshalb nicht flach falten.",
+      "endsHere": "Hier endet eine Falzlinie im Inneren des Papiers.",
+      "endsTitle": "Eine Falzlinie endet im Inneren des Papiers",
       "enter": "Eingabetaste faltet zusammen; Esc verwirft die gesetzten Falzlinien.",
+      "existing": "Vorhanden",
+      "existingNone": "Das Papier hat noch keine Faltlinien.",
       "failed": "Die Faltung konnte nicht berechnet werden. Ändere eine Falzlinie und versuche es erneut.",
       "folds": "Liegt flach.",
+      "folds3d": "Faltet sich in 3D.",
+      "foldsOntoItself": "Diese Linie faltet sich auf sich selbst. Zeichne sie auf nur einer Seite der Faltung oder schalte „Durch alle Lagen falzen“ aus.",
       "letter": "Setzen auf",
+      "marked": "{{sentence}}.",
       "missing": "Eine Falzlinie dieses Zusammenfaltens ist nicht mehr so auf dem Papier.",
       "missingTitle": "Eine Falzlinie fehlt",
+      "mode": "Falzlinie",
       "mountain": "Berg",
+      "new": "Neu",
+      "newEndsHere": "Hier endet eine neue Falzlinie im Inneren des Papiers.",
+      "newTip": "Neue Faltlinie",
       "noOrder": "Keine Lagenreihenfolge passt zu diesen Faltarten.",
+      "noOrder3d": "Es wurde keine Möglichkeit gefunden, die Lagen bei diesen Winkeln zu stapeln.",
+      "noOrder3dSlow": "Herauszufinden, wie die Lagen bei diesen Winkeln übereinanderliegen, hat zu lange gedauert.",
+      "notAtAngles_one": "Die Falzlinien am markierten Punkt lassen sich nicht auf diese Winkel falten.",
+      "notAtAngles_other": "Die Falzlinien an den {{count}} markierten Punkten lassen sich nicht auf diese Winkel falten.",
       "notFlat": "Die Falzlinien am markierten Punkt lassen sich mit diesen Faltarten nicht flach falten.",
+      "notFlatAt_one": "Die Falzlinien am markierten Punkt lassen sich mit diesen Faltarten nicht flach falten.",
+      "notFlatAt_other": "Die Falzlinien an den {{count}} markierten Punkten lassen sich mit diesen Faltarten nicht flach falten.",
       "notFlatTitle": "Diese Falzlinien falten nicht flach",
-      "open": "Offen",
+      "onLine": "Eine neue Falzlinie, die dieses Zusammenfalten hinzufügt, verläuft auf einer Falzlinie oder der Papierkante.",
+      "onLineTitle": "Eine neue Falzlinie verläuft auf einer vorhandenen Linie",
       "orders_one": "Liegt flach.",
       "orders_other": "Liegt flach, {{count}} Lagenreihenfolgen.",
+      "rigid": "Die Falzlinien am markierten Punkt lassen sich nicht nur teilweise falten.",
+      "shape3d": "Bei diesen Winkeln ergeben die Falzlinien keine Form, die Papier annehmen kann.",
+      "start": "Klicke dorthin, wo die neue Falzlinie beginnt.",
+      "startTouch": "Tippe dorthin, wo die neue Falzlinie beginnt.",
+      "throughAllLayers": "Durch alle Lagen falzen",
+      "twice": "Hier überlappen sich zwei neue Falzlinien.",
       "valley": "Tal",
       "working": "Faltung wird berechnet …"
     },
@@ -392,6 +430,7 @@
       "crimpFlap": "Nur Lasche {{number}} crimpen",
       "crimpThisFlap": "Nur diese Lasche crimpen",
       "foldOntoLine": "Stattdessen die Kante auf die Linie falten",
+      "foldThroughPoint": "Durch den Punkt falten",
       "foldTo": "Bis {{angle}} falten, wo es berührt",
       "includeFlap": "Lasche {{number}} einbeziehen",
       "includeFlaps_one": "Die {{count}} Lasche einbeziehen",
@@ -450,6 +489,72 @@
       "sequence": "Abfolge",
       "sink": "Versenken"
     },
+    "insert": {
+      "brokenBranch": "Mit dieser Faltlinie lässt sich ein Schritt auf einem anderen Zweig nicht mehr falten.",
+      "brokenBranches_one": "Mit dieser Faltlinie lassen sich Schritte auf {{count}} anderen Zweigen nicht mehr falten.",
+      "brokenBranches_other": "Mit dieser Faltlinie lassen sich Schritte auf {{count}} anderen Zweigen nicht mehr falten.",
+      "brokenBranchesFold_one": "Mit dieser Faltung lassen sich Schritte auf {{count}} anderen Zweigen nicht mehr falten.",
+      "brokenBranchesFold_other": "Mit dieser Faltung lassen sich Schritte auf {{count}} anderen Zweigen nicht mehr falten.",
+      "brokenBranchesOther_one": "Mit diesem eingefügten Schritt lassen sich Schritte auf {{count}} anderen Zweigen nicht mehr falten.",
+      "brokenBranchesOther_other": "Mit diesem eingefügten Schritt lassen sich Schritte auf {{count}} anderen Zweigen nicht mehr falten.",
+      "brokenBranchesRepeat_one": "Mit diesen Faltlinien lassen sich Schritte auf {{count}} anderen Zweigen nicht mehr falten.",
+      "brokenBranchesRepeat_other": "Mit diesen Faltlinien lassen sich Schritte auf {{count}} anderen Zweigen nicht mehr falten.",
+      "brokenBranchFold": "Mit dieser Faltung lässt sich ein Schritt auf einem anderen Zweig nicht mehr falten.",
+      "brokenBranchOther": "Mit diesem eingefügten Schritt lässt sich ein Schritt auf einem anderen Zweig nicht mehr falten.",
+      "brokenBranchRepeat": "Mit diesen Faltlinien lässt sich ein Schritt auf einem anderen Zweig nicht mehr falten.",
+      "brokenStep": "Mit dieser Faltlinie lässt sich Schritt {{step}} nicht mehr falten.",
+      "brokenStepFold": "Mit dieser Faltung lässt sich Schritt {{step}} nicht mehr falten.",
+      "brokenStepOther": "Mit diesem eingefügten Schritt lässt sich Schritt {{step}} nicht mehr falten.",
+      "brokenStepRepeat": "Mit diesen Faltlinien lässt sich Schritt {{step}} nicht mehr falten.",
+      "deletedBranches_one": "Schritte auf einem anderen Zweig werden ebenfalls gelöscht.",
+      "deletedBranches_other": "Schritte auf {{count}} anderen Zweigen werden ebenfalls gelöscht.",
+      "deletes": "„Trotzdem einfügen“ löscht die Schritte {{steps}}.",
+      "deletesBrokenBranch": "„Trotzdem einfügen“ löscht ihn.",
+      "deletesBrokenBranches": "„Trotzdem einfügen“ löscht sie.",
+      "deletesBrokenBranchesLater": "„Trotzdem einfügen“ löscht sie und die Schritte danach.",
+      "deletesBrokenBranchLater": "„Trotzdem einfügen“ löscht ihn und die Schritte danach.",
+      "deletesLater": "„Trotzdem einfügen“ löscht die späteren Schritte.",
+      "deletesStep": "„Trotzdem einfügen“ löscht Schritt {{step}}.",
+      "differs": "Mit dieser Faltlinie falten sich die Schritte {{steps}} anders.",
+      "differsFold": "Mit dieser Faltung falten sich die Schritte {{steps}} anders.",
+      "differsOther": "Mit diesem eingefügten Schritt falten sich die Schritte {{steps}} anders.",
+      "differsRepeat": "Mit diesen Faltlinien falten sich die Schritte {{steps}} anders.",
+      "differsStep": "Mit dieser Faltlinie faltet sich Schritt {{step}} anders.",
+      "differsStepFold": "Mit dieser Faltung faltet sich Schritt {{step}} anders.",
+      "differsStepOther": "Mit diesem eingefügten Schritt faltet sich Schritt {{step}} anders.",
+      "differsStepRepeat": "Mit diesen Faltlinien faltet sich Schritt {{step}} anders.",
+      "failedTitle": "Einfügen fehlgeschlagen",
+      "last": "„Trotzdem einfügen“ löscht die Schritte {{steps}} und macht diese Faltlinie zum letzten Schritt.",
+      "lastFold": "„Trotzdem einfügen“ löscht die Schritte {{steps}} und macht diese Faltung zum letzten Schritt.",
+      "lastLater": "„Trotzdem einfügen“ löscht die späteren Schritte und macht diese Faltlinie zum letzten Schritt.",
+      "lastLaterFold": "„Trotzdem einfügen“ löscht die späteren Schritte und macht diese Faltung zum letzten Schritt.",
+      "lastLaterOther": "„Trotzdem einfügen“ löscht die späteren Schritte und macht diesen Schritt zum letzten.",
+      "lastLaterRepeat": "„Trotzdem einfügen“ löscht die späteren Schritte und macht diese Faltlinien zum letzten Schritt.",
+      "lastOther": "„Trotzdem einfügen“ löscht die Schritte {{steps}} und macht diesen Schritt zum letzten.",
+      "lastRepeat": "„Trotzdem einfügen“ löscht die Schritte {{steps}} und macht diese Faltlinien zum letzten Schritt.",
+      "lastStep": "„Trotzdem einfügen“ löscht Schritt {{step}} und macht diese Faltlinie zum letzten Schritt.",
+      "lastStepFold": "„Trotzdem einfügen“ löscht Schritt {{step}} und macht diese Faltung zum letzten Schritt.",
+      "lastStepOther": "„Trotzdem einfügen“ löscht Schritt {{step}} und macht diesen Schritt zum letzten.",
+      "lastStepRepeat": "„Trotzdem einfügen“ löscht Schritt {{step}} und macht diese Faltlinien zum letzten Schritt.",
+      "offPath_one": "Schritte auf einem anderen Zweig ändern sich ebenfalls.",
+      "offPath_other": "Schritte auf {{count}} anderen Zweigen ändern sich ebenfalls.",
+      "offPathUnchecked_one": "Schritte auf einem anderen Zweig ließen sich nicht prüfen: Sie haben zu viele Faltlinien.",
+      "offPathUnchecked_other": "Schritte auf {{count}} anderen Zweigen ließen sich nicht prüfen: Sie haben zu viele Faltlinien.",
+      "refused": "Mit dieser Faltlinie lassen sich die späteren Schritte nicht behalten.",
+      "refusedFold": "Mit dieser Faltung lassen sich die späteren Schritte nicht behalten.",
+      "refusedOther": "Mit diesem eingefügten Schritt lassen sich die späteren Schritte nicht behalten.",
+      "refusedRepeat": "Mit diesen Faltlinien lassen sich die späteren Schritte nicht behalten.",
+      "reviewTitle": "Spätere Schritte ändern sich",
+      "stops": "Die Faltlinie endet bei Schritt {{step}}, der ein Faltmuster importiert.",
+      "stopsFold": "Die Faltung endet bei Schritt {{step}}, der ein Faltmuster importiert.",
+      "stopsOther": "Was dieser Schritt ändert, endet bei Schritt {{step}}, der ein Faltmuster importiert.",
+      "stopsRepeat": "Die Faltlinien enden bei Schritt {{step}}, der ein Faltmuster importiert.",
+      "then": "{{said}} {{next}}",
+      "unchecked": "Die Schritte {{steps}} ließen sich nicht prüfen: Sie haben zu viele Faltlinien.",
+      "uncheckedStep": "Schritt {{step}} ließ sich nicht prüfen: Er hat zu viele Faltlinien.",
+      "undo": "„Rückgängig“ holt sie zurück.",
+      "undoOne": "„Rückgängig“ holt ihn zurück."
+    },
     "key": {
       "commit": "Faltung ausführen",
       "cycleExtent": "Nächster Umfang der Vorfalte",
@@ -458,10 +563,13 @@
       "swapSide": "Bewegte Seite tauschen"
     },
     "keys": {
+      "facePaper": "Dieses Papier frontal ansehen",
       "nextBranch": "Nächster Zweig",
       "nextStep": "Nächster Schritt",
       "previousBranch": "Vorheriger Zweig",
-      "previousStep": "Vorheriger Schritt"
+      "previousStep": "Vorheriger Schritt",
+      "resetView": "3D-Ansicht zurücksetzen",
+      "topView": "Draufsicht"
     },
     "latch": {
       "freePoint": "Freier Punkt"
@@ -494,6 +602,8 @@
       "freeTouch": "Kein Einrasten: Die Linie verläuft genau durch die Punkte, die du antippst.",
       "openSinkSquare": "Die Linie quer über die Spitze legt fest, wie tief sie versenkt wird, und muss genau rechtwinklig zu ihrer Mittellinie liegen: Axiom 4 zieht eine solche.",
       "queued": "Wird gefaltet, sobald die Vorschau bereit ist…",
+      "rotate3dCancel": "Esc setzt das Modell zurück, ohne die Drehung hinzuzufügen.",
+      "rotate3dSteps": "Ringe, − / + und die Pfeiltasten drehen in ganzen Grad. Halte Umschalt gedrückt, um in Schritten von 15° zu drehen.",
       "rotateCancel": "Esc legt das Drehen-Werkzeug weg, ohne die Drehung hinzuzufügen.",
       "rotatePreview": "Die gefaltete Ansicht zeigt das Modell so gedreht, wie es sein wird.",
       "rotateRefused": "Diese Drehung kann hier nicht hinzugefügt werden.",
@@ -578,6 +688,10 @@
       "newer": "Diese Sequenz stammt aus einer neueren Version von Ori Studio und wird daher schreibgeschützt geöffnet."
     },
     "refusal": {
+      "alreadyCreased": {
+        "text": "Die gewählten Lagen haben diesen Knick entlang der Linie schon, also würde das Vorfalten nichts ändern. Wähle auch eine Lage, die die Linie kreuzt.",
+        "title": "Hier schon vorgefaltet"
+      },
       "budget": {
         "text": "Herauszufinden, wie sich die Lagen stapeln, hat hier zu lange gedauert, daher ist unbekannt, ob diese Faltung passt. Falte weniger Lagen oder falte an anderer Stelle.",
         "title": "Die Suche hat zu lange gedauert"
@@ -655,6 +769,10 @@
         "segment": "Die beiden Punkte liegen entlang der Linie zu dicht beieinander, um dazwischen vorzufalten. Klicke zwei weiter auseinanderliegende Punkte an, oder kneife stattdessen dort.",
         "title": "Zu kurz zum Vorfalten"
       },
+      "flatParent": {
+        "text": "Das Modell liegt hier flach und kann sich daher nicht in 3D drehen. Lösche diesen Schritt oder verwende stattdessen „Drehen“ oder „Umdrehen“.",
+        "title": "Braucht ein 3D-Modell"
+      },
       "insideInfeasible": {
         "title": "Nach innen geht es nicht"
       },
@@ -702,8 +820,16 @@
         "title": "Zu nah am flachen Zustand"
       },
       "nearMiss": {
+        "notInLine": {
+          "text": "Die Linie verläuft durch Punkte des Papiers, die nicht ganz auf einer Geraden liegen, daher kann sie nicht durch alle genau hindurchgehen.",
+          "title": "Punkte nicht ganz auf einer Linie"
+        },
         "text": "Die Linie verläuft knapp neben einem Punkt des Papiers: zu nah, um sauber zu falten, zu weit weg, um durch ihn zu gehen.",
-        "title": "Zu nah an einem Punkt"
+        "title": "Zu nah an einem Punkt",
+        "tooClose": {
+          "text": "Die Punkte, durch die diese Linie verläuft, liegen zu dicht beieinander, um ihre Richtung festzulegen: genau an ihnen ausgerichtet, würde sie über einen anderen Punkt des Papiers hinwegschwenken.",
+          "title": "Punkte zu dicht beieinander"
+        }
       },
       "needsUp": {
         "text": "Diese Faltung legt das Papier an neuer Stelle flach hin, und nichts gibt an, welche Seite nach oben zeigen soll.",
@@ -910,9 +1036,18 @@
     },
     "rotate": {
       "amount": "Drehung",
+      "apply": "Anwenden",
       "degrees": "Genauer Winkel",
       "direction": "Richtung",
-      "presetTooltip": "{{fraction}} Drehung, {{degrees}}°"
+      "frontBack": "Kippen vorn/hinten",
+      "frontBackTitle": "Kippt die Oberseite nach vorn (+) oder nach hinten (−)",
+      "leftRight": "Kippen links/rechts",
+      "leftRightTitle": "Kippt die Oberseite nach rechts (+) oder nach links (−)",
+      "presetTooltip": "{{fraction}} Drehung, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "Die Richtung, die auf dem Bildschirm nach oben zeigt, wird zur Oberseite des Modells",
+      "spin": "Drehen um Hochachse",
+      "spinTitle": "Dreht das Modell um die Senkrechte: von oben gesehen gegen den Uhrzeigersinn (+) oder im Uhrzeigersinn (−)"
     },
     "scopeLabel": "falten",
     "section": {
@@ -1011,6 +1146,8 @@
       "repeatRange": "Wähle den ersten und den letzten Schritt, die wiederholt werden. Die Wiederholung wird nach dem angezeigten Schritt eingefügt.",
       "reverseFinish": "Wähle die Laschen für den Gegenbruch, dann drücke die Eingabetaste.",
       "reverseFinishTouch": "Wähle die Laschen für den Gegenbruch, dann tippe auf {{action}}.",
+      "rotate3dLook": "Ziehe auf einer freien Fläche, um es von allen Seiten anzusehen.",
+      "rotate3dTurn": "Ziehe einen Ring oder gib einen Winkel ein, um das Modell zu drehen.",
       "rotateCommit": "Drücke die Eingabetaste, um die Drehung hinzuzufügen.",
       "rotateCommitTouch": "Tippe auf {{action}}, um die Drehung hinzuzufügen.",
       "rotateDirection": "Wähle, in welche Richtung es sich dreht.",
@@ -1031,7 +1168,7 @@
     "tool": {
       "adjustOrderHelp": "Ändern, welche Lagen vorne liegen, ohne neue Falte.",
       "closedSinkHelp": "Das Ende einer geschlossenen Spitze in eine Tasche drücken, ihre Lagen bleiben zusammen.",
-      "collapseHelp": "Falte das Modell entlang vorhandener Falzlinien: setze jede auf Tal, Berg oder offen.",
+      "collapseHelp": "Falte entlang vorhandener Falzlinien oder neuer, die du zeichnest: setze jede auf Tal, Berg oder Hilfslinie.",
       "crimpHelp": "Eine Lasche entlang einer Linie hinein- und entlang einer zweiten wieder herausfalten, sodass sich ihr Ende dreht.",
       "divideLine": "Linie teilen",
       "divideLineHelp": "Punkte markieren, die eine Kante oder Faltlinie in gleiche Teile teilen.",
@@ -1133,6 +1270,7 @@
         "snapOrFreeTouch": "Punkte rasten an Ecken, Kreuzungen, Markierungen und Mittelpunkten ein: Schalte Freier Punkt ein, um einen beliebig zu setzen.",
         "squashFlap": "Eine Lasche lässt sich quetschen, wenn ihre beiden Lagen nur an ihrem Scharnier verbunden sind und nichts auf ihr liegt.",
         "swivelPicture": "Die Faltlinien treffen sich am Punkt, die Kante landet auf der fetten Linie, und das hervorgehobene Papier bewegt sich.",
+        "swivelValleyBehindPicture": "Die Faltlinien treffen sich am Punkt. Das Tal ist die gepunktete Faltlinie auf der Lage dahinter; die Faltlinie auf der sichtbaren Lage ergibt sich aus ihr und dem Berg, und das hervorgehobene Papier bewegt sich.",
         "swivelValleyMountainPicture": "Die Faltlinien treffen sich am Punkt. Die gepunktete Faltlinie liegt auf der Lage dahinter und ergibt sich aus Tal und Berg; das hervorgehobene Papier bewegt sich."
       },
       "otherEnd": {
@@ -1357,6 +1495,12 @@
       "swivelKindCannot": "Diese Art lässt sich hier nicht flach falten.",
       "swivelOpen": "Offen",
       "swivelOpenHelp": "Offene Drehfalte: der Streifen faltet sich obenauf",
+      "swivelValley": "Tal auf",
+      "swivelValleyBehind": "Lage dahinter",
+      "swivelValleyBehindHelp": "Das Tal ist die Faltlinie auf der Lage hinter der Klappe; die Faltlinie auf der sichtbaren Lage ergibt sich daraus",
+      "swivelValleyCannot": "Auf dieser Lage gelesen, lässt es sich hier nicht flach falten.",
+      "swivelValleyFront": "Vordere Lage",
+      "swivelValleyFrontHelp": "Das Tal faltet die sichtbare Lage; die Faltlinie auf der Lage dahinter ergibt sich daraus",
       "target": "Rücken landet auf",
       "targetHinge": "Der Scharnierlinie",
       "targetPoint": "Dem geklickten Punkt",
@@ -1365,6 +1509,7 @@
         "mountainLine": "Berglinie",
         "mountainStep": "Berglinie: {{instruction}}",
         "pickMountain": "Wähle die Berglinie, vom selben Punkt auf der gefalteten Kante aus. Die Faltlinie auf der Lage dahinter ergibt sich daraus, gepunktet, wo sie verdeckt ist.",
+        "pickMountainValleyBehind": "Wähle die Berglinie, vom selben Punkt auf der gefalteten Kante aus. Das Tal ist die Faltlinie auf der Lage dahinter, gepunktet, wo sie verdeckt ist; die Faltlinie auf der sichtbaren Lage ergibt sich daraus.",
         "pickValley": "Wähle die Tallinie: das Scharnier der Lasche, auf der sichtbaren Lage, von einem Punkt auf einer gefalteten Kante ins Papier.",
         "pickValleyInside": "Wähle die Tallinie: auf der sichtbaren Lage, von einem Punkt auf einer gefalteten Kante ins Papier.",
         "takeValley": "Drücke Enter, um sie als Tal zu übernehmen.",
@@ -1379,6 +1524,7 @@
       "cancel": "Abbrechen",
       "creaseMade": "Die Faltlinie ist schon gefalzt",
       "finding": "Lagen an der Linie werden ermittelt …",
+      "insertAnyway": "Trotzdem einfügen",
       "instructions": "Anleitung",
       "kind": "Faltung",
       "label": "Optionen des Falt-Werkzeugs",
@@ -1397,6 +1543,8 @@
       "precreaseLayersHelpTouch": "Tippe auf Lagen, um nur sie vorzufalten. Lagen, die eine Klammer an der Linie verbindet, werden zusammen vorgefaltet.",
       "precreaseLayersHelpWoven": "Diese Lagen sind ineinander verflochten, daher wird der Stapel unter dem Zeiger gezeigt. Klicke auf Lagen, um nur sie vorzufalten.",
       "precreaseLayersHelpWovenTouch": "Diese Lagen sind ineinander verflochten, daher wird der Stapel dort gezeigt, wo du die Linie zuletzt berührt hast. Tippe auf Lagen, um nur sie vorzufalten.",
+      "refolding": "Wird neu gefaltet … {{done}} von {{total}}",
+      "refoldingShort": "Wird neu gefaltet …",
       "settings_one": "{{count}} Einstellung",
       "settings_other": "{{count}} Einstellungen",
       "snapFreeLine": "An Punkten einrasten",

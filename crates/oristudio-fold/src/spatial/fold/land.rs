@@ -320,7 +320,10 @@ impl Split {
             creases,
             faces: new_faces.iter().map(|n| n.face.clone()).collect(),
             marks,
+            // A fold keeps the camera it was made from, tilt and all; one
+            // that lands flat lays it back (`placed_flat`).
             view: parts.view,
+            tilt: parts.tilt,
             step,
             open,
             order: SideOrder::new(),
@@ -901,8 +904,11 @@ impl Landing<'_, '_, '_> {
     }
 
     /// Step 5 with no crease open, up to the order: the landed parts in the
-    /// landed frame, their geometry checked against the prediction.
-    fn placed_flat(&self, child: SpatialParts) -> Result<FlatPlaced, SpatialRefused> {
+    /// landed frame, their geometry checked against the prediction. A tilted
+    /// model is laid back to its face-on view first, whose side the re-base
+    /// reads (`flat::landed_root`).
+    fn placed_flat(&self, mut child: SpatialParts) -> Result<FlatPlaced, SpatialRefused> {
+        child.lay_back();
         let plan = self.plan;
         let up = plan.op.up.map(|side| Upward {
             on: plan.op.on,

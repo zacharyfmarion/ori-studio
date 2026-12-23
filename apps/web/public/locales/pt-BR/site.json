@@ -1,4 +1,156 @@
 {
+  "diagrams": {
+    "annotate": {
+      "arrows": {
+        "alt": "A visualização Anotar em um passo do tsuru: setas de empurrar dos dois lados, setas de dobra curvas e linhas de monte e de vale sobre o papel, com a barra de ferramentas à esquerda.",
+        "body": "O Ori Studio oferece uma grande variedade de símbolos de anotação para diagramas, e mais estão a caminho!",
+        "title": "Setas e linhas"
+      },
+      "callouts": {
+        "alt": "A visualização Anotar em um passo com uma chamada em caixa que diz “5-8”, ligada a uma aba por uma linha-guia.",
+        "body": "Uma chamada aponta para uma aba e indica os passos a repetir atrás dela.",
+        "title": "Chamadas"
+      },
+      "enlarge": {
+        "alt": "A visualização Anotar em um passo com um círculo grande desenhado em volta da cabeça do tsuru.",
+        "body": "Circule uma parte pequena do modelo. Os passos seguintes mostram essa área ampliada.",
+        "title": "Marque uma área"
+      },
+      "enlarged": {
+        "alt": "A visualização Anotar em um passo ampliado: a ponta da cabeça do tsuru com uma linha de dobra tracejada e uma seta curva de dobrar e desdobrar.",
+        "body": "A cabeça do tsuru, ampliada a partir da área marcada no passo anterior. A linha de dobra e sua seta têm espaço para serem lidas no tamanho de impressão.",
+        "title": "Passos ampliados"
+      },
+      "hidden": {
+        "alt": "A visualização Anotar em um passo em que uma aba é dobrada para cima: um contorno pontilhado acima do papel marca onde a aba vai ficar.",
+        "body": "Um contorno pontilhado mostra onde a aba vai ficar, para que o leitor veja o resultado antes de fazer a dobra.",
+        "title": "Linhas ocultas"
+      },
+      "label": "Exemplos de anotação",
+      "marks": {
+        "alt": "A visualização Anotar no primeiro passo: um quadrado com duas setas de dobrar e desdobrar, linhas de dobra tracejadas e círculos em três cantos.",
+        "body": "O primeiro passo do tsuru. As setas de dobrar e desdobrar fazem os dois vincos, e os círculos marcam os cantos que se encontram.",
+        "title": "Marcas de referência"
+      }
+    },
+    "annotateBody": "Dê ao leitor uma direção e um destino. Ajuste ao papel uma seta de vale ou de monte, marque onde fica o vinco e amplie um detalhe pequeno. Para uma aba escondida sob outra camada, adicione uma janela de raio X.",
+    "annotateTitle": "Anote uma etapa",
+    "boat": "Barco de papel",
+    "boatDetail": "Barco de origami tradicional",
+    "box": "Caixa de origami",
+    "boxDetail": "Caixa de origami que mostra a capacidade do Ori Studio de resolver a ordem de camadas de modelos 3D",
+    "crane": "Tsuru tradicional",
+    "craneAlt": "A última etapa mostra um tsuru de papel rosa com as asas abertas.",
+    "craneDetail": "O tradicional tsuru de origami",
+    "craneStep": "Passo 28 de 28",
+    "description": "Crie diagramas de origami no navegador. Separe camadas, anote dobras e capture etapas em 3D. Explore os diagramas do barco, da caixa e do tsuru para imprimir.",
+    "details": {
+      "formatsLabel": "Formatos de exportação",
+      "layout": {
+        "body": "Os passos seguem uma fita sinuosa página abaixo ou ficam em grade. Arraste qualquer um para ajustar.",
+        "title": "As páginas se montam sozinhas"
+      },
+      "lead": "Os passos se organizam sozinhos na página. Ajuste o que quiser e depois imprima ou exporte.",
+      "pagesAlt": "A visualização Páginas: a primeira página do diagrama do tsuru, com o bloco de título e os passos ao longo de uma fita, ao lado das configurações da página.",
+      "paper": {
+        "body": "A4, A5, B5 ou Carta, com o título, os créditos e o padrão de vincos na primeira página.",
+        "title": "Papel e bloco de título"
+      },
+      "pdf": "Para imprimir em casa, ou com 3 mm de sangria e marcas de corte para a gráfica.",
+      "png": "Cada passo como uma imagem separada, a 300 ou 600 dpi.",
+      "print": {
+        "body": "Direto do editor, nas mesmas páginas do PDF.",
+        "title": "Imprimir"
+      },
+      "script": {
+        "body": "Latino, cirílico e grego já vêm incluídos. As fontes de chinês, japonês e coreano são carregadas quando necessário.",
+        "title": "Legendas no seu sistema de escrita"
+      },
+      "svg": "Todas as páginas em uma só folha, com o texto ainda como texto.",
+      "title": "Da primeira seta ao diagrama final",
+      "turns": {
+        "body": "As viradas ficam entre os passos, e o símbolo delas é impresso no espaço entre eles.",
+        "title": "Virar e girar"
+      }
+    },
+    "examples": "Exemplos de diagramas para imprimir",
+    "eyebrow": "Software gratuito para diagramas de origami",
+    "features": "Recursos do editor de diagramas",
+    "featuresLead": "Todas as imagens abaixo são capturas do editor.",
+    "fileDetails": "{{steps}} passos · {{pages}} páginas · PDF",
+    "fold": {
+      "body": "Resolva a sequência no espaço de trabalho Dobrar, dobrando o modelo digitalmente como você faria com as mãos. Cada passo guarda sua forma dobrada e seu padrão de vincos, e qualquer um deles pode ser importado para o espaço de trabalho Diagrama com as anotações já desenhadas.",
+      "import": {
+        "alt": "A janela Adicionar de Dobrar do Diagrama: um cartão para cada dobra da base pássaro, com suas setas e sua instrução; os três primeiros estão selecionados.",
+        "body": "No Diagrama, escolha as dobras que quer trazer. Cada uma chega já desenhada, com suas linhas de dobra, setas e instrução. O Diagrama também importa arquivos de padrão de vincos e projetos Defox.",
+        "title": "Importe os passos"
+      },
+      "label": "Do Dobrar ao Diagrama",
+      "sequence": {
+        "alt": "O espaço de trabalho Dobrar: uma faixa de dez passos de dobradura acima de uma aba amarela com dobra pétala e do seu padrão de vincos, com as ferramentas de dobra à esquerda.",
+        "body": "O espaço de trabalho Dobrar permite executar ações de dobra no papel em sequência — pré-vincar, dobras montanha, vale, pivotantes etc. funcionam como numa folha de papel de verdade. Assim você constrói o modelo um passo de cada vez e economiza muito tempo que gastaria desenhando à mão o padrão de vincos de cada passo.",
+        "title": "Dobre o modelo"
+      },
+      "title": "Primeiro, dobre o modelo na tela"
+    },
+    "lead": "O Ori Studio permite desenhar diagramas profissionais sem nunca precisar tocar em um editor de gráficos vetoriais.",
+    "pageTitle": "Programa gratuito para diagramas de origami | Ori Studio",
+    "pose": {
+      "crane": {
+        "alt": "As camadas pontudas de um tsuru rosa plano se abrem em leque, primeiro para um lado e depois para o outro.",
+        "body": "A separação também funciona em modelos planos, mostrando a forma 3D das camadas ocultas para deixar claro o estado atual da figura.",
+        "title": "Tsuru · 2D"
+      },
+      "designedBy": "Criado por {{designer}}",
+      "fan": {
+        "alt": "Uma pilha plana de pregas se abre e depois gira até ficar de perfil, mostrando as dobras em zigue-zague do leque.",
+        "body": "Você pode capturar uma simulação como passo e mostrar colapsos complexos que levariam muito tempo para desenhar à mão.",
+        "title": "Leque sanfonado · 2D"
+      },
+      "label": "Exemplos de pose",
+      "penguin": {
+        "alt": "As nadadeiras do pinguim se afastam do corpo enquanto a vista gira para o lado dele.",
+        "body": "A separação pode ser aplicada a figuras dobradas em 3D, permitindo visualizar modelos complexos de forma realista.",
+        "title": "Pinguim · 3D"
+      },
+      "play": "Reproduzir animação",
+      "still": "Mostrar imagem estática"
+    },
+    "simulate": {
+      "alt": "Rosa de Kawasaki, passo 16, simulada com {{amount}}% de dobra.",
+      "amount": "Porcentagem de dobra",
+      "caption": "Este exemplo mostra parte do colapso da rosa de Kawasaki."
+    },
+    "simulateBody": "O Ori Studio permite simular o colapso de um modelo e registrar o papel em qualquer ponto da simulação. Isso é incrivelmente útil para visualizar colapsos complexos.",
+    "simulateTitle": "Capture uma dobra simulada",
+    "spatial": {
+      "box": {
+        "alt": "Uma vista em perspectiva da caixa enquanto uma aba se dobra sobre a parede, ao lado da caixa aberta já pronta.",
+        "body": "Uma vista em perspectiva mostra como a aba envolve a parede e se encaixa dentro da caixa.",
+        "title": "Caixa de origami"
+      },
+      "label": "Exemplos em 3D",
+      "rose": {
+        "body": "Dois passos do diagrama em andamento da rosa de Kawasaki mostram como o centro se torce enquanto o papel colapsa.",
+        "title": "Rosa de Kawasaki"
+      }
+    },
+    "spatialAlt": "Duas vistas da rosa de Kawasaki mostram como o centro gira e as laterais se erguem.",
+    "spatialBody": "Um passo em 3D é renderizado com nitidez em qualquer ângulo, com perspectiva, para que seu diagrama seja o mais fiel possível à realidade física.",
+    "spatialTitle": "Mostre uma dobra em 3D",
+    "spreadBody": "O Ori Studio permite posicionar a figura dobrada em qualquer ângulo e mostrar a forma 3D das camadas ocultas com a “Separação”.",
+    "spreadTitle": "Posicione a figura dobrada",
+    "start": {
+      "body": "O editor abre no seu navegador, sem instalar nada. Um diagrama vazio oferece um tsuru pronto para abrir, caso você prefira começar por um exemplo.",
+      "title": "Comece seu primeiro diagrama"
+    },
+    "title": "Crie diagramas de origami",
+    "tutorial": {
+      "lead": "O tutorial de primeiros passos, do começo ao fim. Ele mostra uma versão anterior do editor.",
+      "play": "Reproduzir o tutorial: {{title}}",
+      "title": "Veja um diagrama tomar forma"
+    }
+  },
   "download": {
     "builds": {
       "allReleases": "Todas as versões, com suas notas, no GitHub",
@@ -91,11 +243,13 @@
     "title": "Ori Studio — Espaço de trabalho para projeto de origami"
   },
   "nav": {
+    "diagrams": "Diagramas de origami",
     "download": "Baixar",
     "faq": "Perguntas frequentes",
     "home": "Início",
     "label": "Site",
-    "oriedita": "Oriedita"
+    "oriedita": "Oriedita",
+    "fold": "Dobradura de origami"
   },
   "oriedita": {
     "about": {
@@ -129,5 +283,170 @@
     "openEditor": "Abrir o editor",
     "pageTitle": "Oriedita no seu navegador — Ori Studio",
     "title": "Vindo do Oriedita"
+  },
+  "fold": {
+    "card": {
+      "by": "Criação e diagrama",
+      "diagram": "Diagrama",
+      "diagramIn": "Finalizado no espaço de trabalho Diagrama",
+      "diagramSteps": "59 passos em 11 páginas",
+      "link": "Obtenha o diagrama no Ko-fi",
+      "pageAlt": "A primeira página do diagrama de Christmas Tree Card: uma faixa de título vermelha, o nome de quem criou o modelo, o cartão pronto de pé sobre seu padrão de vincos e os primeiros passos, cada um com sua seta e sua instrução.",
+      "sequence": "Sequência de dobras",
+      "sequenceIn": "Feita no espaço de trabalho Dobrar",
+      "sequenceSteps": "56 passos",
+      "windowAlt": "O espaço de trabalho Dobrar no último passo de Christmas Tree Card: o fim da sua faixa de passos, o cartão dobrado com uma árvore verde na frente e o padrão de vincos que a sequência formou."
+    },
+    "description": "Dobre origami na tela, um passo de cada vez. Dobras invertidas, esmagadas e pétala, dobras em 3D e um padrão de vincos atualizado a cada dobra, de graça no navegador ou no computador.",
+    "eyebrow": "Software gratuito para dobrar origami",
+    "how": {
+      "alt": "O espaço de trabalho Dobrar no meio de uma dobra vale: a linha de dobra e sua seta sobre o papel dobrado, o vinco novo no padrão de vincos e, na ferramenta, o desenho das camadas que estão na linha de dobra.",
+      "layers": {
+        "body": "A ferramenta desenha as camadas que estão na linha de dobra, de cima para baixo. Clique em uma camada para incluir ou excluir sua aba, e dobre uma aba, várias ou todas.",
+        "title": "Escolha quais camadas se movem"
+      },
+      "lead": "Posicione a linha de dobra no papel, escolha as camadas que se movem e confira a prévia. Enter adiciona a dobra à sequência como um passo.",
+      "locate": {
+        "body": "Cada um dos sete axiomas do origami é uma maneira de posicionar a linha, assim como um vinco que já existe ou uma linha livre. Os pontos se ajustam a cantos, marcas, cruzamentos de vincos, pontos médios e bordas.",
+        "title": "Posicione a linha com exatidão"
+      },
+      "preview": {
+        "body": "O papel dobrado, o padrão de vincos e a instrução escrita do passo mostram a dobra antes de você pressionar Enter.",
+        "title": "Veja antes de dobrar"
+      },
+      "title": "Como uma dobra é feita"
+    },
+    "lead": "Comece com uma folha plana e dobre como você faria à mão. Cada passo guarda sua forma dobrada e seu padrão de vincos, então um modelo pronto é uma sequência que você pode percorrer de volta, alterar e transformar em diagrama.",
+    "named": {
+      "alt": "{{fold}}: o passo como um diagrama o desenha e, depois, o papel que ele deixa.",
+      "collapse": {
+        "detail": "Quando nenhuma ferramenta serve, desenhe os vincos um a um, defina cada um como monte ou vale, e o papel se dobra ao longo de todos eles em um único passo.",
+        "name": "Colapsar"
+      },
+      "crimp": {
+        "detail": "Dobrar uma aba para dentro ao longo de uma linha e de volta para fora ao longo de uma segunda, de modo que a ponta gire.",
+        "name": "Pinça"
+      },
+      "insideReverse": {
+        "detail": "Inverter uma aba para dentro, invertendo seu vinco central.",
+        "name": "Dobra invertida interna"
+      },
+      "label": "Ferramentas de dobra",
+      "lead": "Escolha uma entre as ferramentas e ela é feita em um único passo, não importa quantas camadas mova. Cada imagem mostra o passo como o espaço de trabalho Diagrama o desenha, ao lado do papel que ele deixa.",
+      "more": "As dobras sanfona, encaixar uma aba, os afundamentos abertos e fechados e desfazer um afundamento também têm ferramentas próprias.",
+      "outsideReverse": {
+        "detail": "Envolver uma aba por fora, invertendo seu vinco central.",
+        "name": "Dobra invertida externa"
+      },
+      "petal": {
+        "detail": "Levantar a ponta de baixo de uma aba ao longo de uma dobradiça enquanto os lados se dobram para dentro por dois vincos de pipa.",
+        "name": "Dobra pétala"
+      },
+      "rabbitEar": {
+        "detail": "Dobrar os cantos de um triângulo ao longo das bissetrizes, para que uma ponta se levante.",
+        "name": "Orelha de coelho"
+      },
+      "squash": {
+        "detail": "Abrir uma aba de duas camadas e achatá-la, com a lombada sobre a dobradiça.",
+        "name": "Dobra esmagada"
+      },
+      "swivel": {
+        "detail": "Girar uma borda sobre uma linha, pivotando em um ponto.",
+        "name": "Dobra pivotante"
+      },
+      "title": "Cada dobra é uma ferramenta"
+    },
+    "out": {
+      "diagram": {
+        "body": "Cada passo chega já desenhado, com suas linhas de dobra, setas e instrução, pronto para diagramar nas páginas e imprimir.",
+        "title": "Envie os passos para o Diagrama"
+      },
+      "edit": {
+        "body": "Enviar para Edição coloca o padrão de vincos do passo selecionado no canvas de Edição, com suas pré-dobras como linhas auxiliares.",
+        "title": "Envie um passo para Edição"
+      },
+      "files": {
+        "body": "Exportar FOLD salva a sequência inteira em um único arquivo FOLD, com um quadro para cada passo. Exportar passos salva o padrão de vincos passo a passo, e cada página marca os vincos que seu passo acrescenta.",
+        "title": "Exporte a sequência"
+      },
+      "lead": "Os passos que você dobrou são os passos do diagrama. Envie para o espaço de trabalho Diagrama ou salve como arquivos.",
+      "title": "De uma sequência a um diagrama"
+    },
+    "pageTitle": "Software gratuito para dobrar origami | Ori Studio",
+    "paper": {
+      "alt": "A mesma dobra vale parada em 105 graus: a aba se levanta do modelo em uma vista 3D, e a ferramenta mostra o ângulo de dobra.",
+      "angle": {
+        "body": "Defina o ângulo de dobra abaixo de 180° e a aba se levanta. A vista passa para 3D, e o papel levantado pode continuar sendo dobrado.",
+        "title": "Uma dobra pode parar no meio do caminho"
+      },
+      "lead": "Em cada passo, o espaço de trabalho sabe qual camada está sobre qual. Por isso uma dobra move o papel que uma dobra de verdade moveria e para onde o papel de verdade pararia.",
+      "order": {
+        "body": "Separar camadas desenha afastadas as camadas de uma pilha plana, como um diagrama faz. Ajustar ordem muda quais camadas ficam na frente, sem nenhum vinco novo.",
+        "title": "As camadas mantêm a ordem"
+      },
+      "refused": {
+        "body": "Uma dobra que faria o papel atravessar outro papel não é feita, e a mensagem diz o que fazer: dobrar menos, ou antes dobrar esse papel para tirá-lo do caminho.",
+        "title": "Papel não atravessa papel"
+      },
+      "title": "Dobra como papel"
+    },
+    "player": {
+      "card": "{{place}}: {{instruction}}",
+      "flat": "Folha plana",
+      "folded": "Papel dobrado",
+      "foldedAlt": "O papel do cisne como está dobrado neste passo.",
+      "model": "Cisne de origami tradicional",
+      "mountain": "Dobra monte.",
+      "outsideReverse": "Dobra invertida externa.",
+      "pattern": "Padrão de vincos",
+      "patternAlt": "O padrão de vincos do cisne neste passo: as dobras monte em vermelho, as dobras vale em azul e os vincos feitos no passo em linha tracejada.",
+      "pause": "Pausar",
+      "place": "Passo {{number}} de {{total}}",
+      "play": "Reproduzir os passos",
+      "precrease": "Dobre e desdobre.",
+      "sheet": "Comece com um quadrado, frente para cima.",
+      "steps": "Passos",
+      "valley": "Dobra vale."
+    },
+    "sequence": {
+      "changed": {
+        "body": "Quando os passos seguintes são dobrados de novo, a faixa marca como Alterado cada passo que fica diferente e como Quebrado cada passo que não pode mais ser dobrado.",
+        "title": "Ver o efeito de uma mudança"
+      },
+      "import": {
+        "alt": "Um padrão de vincos com dobras paralelas em um quadrado, as dobras monte em vermelho e as dobras vale em azul, e, depois, o papel dobrado ao longo delas em uma tira estreita de dobras sanfona.",
+        "credit": "Na imagem: Self-folding Fan, criado por {{designer}}.",
+        "detail": "O papel se dobra ao longo de um padrão de vincos importado inteiro, em um único passo, para um estado que não pode ser alcançado uma dobra de cada vez.",
+        "name": "Importar padrão de vincos"
+      },
+      "insert": {
+        "body": "Volte a qualquer passo e dobre ali. O passo novo entra logo depois dele, e todos os passos seguintes são dobrados de novo por cima.",
+        "title": "Inserir um passo"
+      },
+      "lead": "Cada passo fica na faixa acima do papel. Volte a qualquer um deles, repita-os ou insira um passo novo entre dois.",
+      "orders": {
+        "body": "Quando uma dobra pode terminar em mais de uma ordem das camadas, visualize as disposições e escolha a que quiser.",
+        "title": "Escolher ordem das camadas"
+      },
+      "repeat": {
+        "alt": "Um quadrado com um dos cantos de baixo dobrado para dentro e, depois, a mesma dobra repetida no outro canto de baixo.",
+        "detail": "Dobre de novo uma sequência de passos em relação a um eixo de simetria, do outro lado ou atrás.",
+        "name": "Repetir"
+      },
+      "title": "Trabalhe com a sequência inteira",
+      "unfold": {
+        "alt": "Uma base pássaro e, depois, o mesmo papel desdobrado até o quadrado inicial, com todos os vincos da base marcados.",
+        "detail": "Volte o papel à forma de um passo anterior, mantendo todos os vincos feitos desde então.",
+        "name": "Desdobrar até uma etapa"
+      }
+    },
+    "start": {
+      "body": "O espaço de trabalho abre no seu navegador, sem instalar nada, com um quadrado pronto para dobrar.",
+      "title": "Faça sua primeira dobra"
+    },
+    "title": "Dobre papel na tela, um passo de cada vez"
+  },
+  "product": {
+    "openWeb": "Abrir na web"
   }
 }

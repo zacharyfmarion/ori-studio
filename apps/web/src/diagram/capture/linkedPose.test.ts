@@ -969,7 +969,7 @@ describe('a flat fold’s spread (Phase 13)', () => {
       camera: DEFAULT_FOLDED_3D_CAMERA,
       side: 'front',
     };
-    const flatAgain = await poseWith(session, threeD, { verb: 'view-top' }, STARTS);
+    const flatAgain = await poseWith(session, threeD, { verb: 'turn-over' }, STARTS);
     expect(flatAgain).toMatchObject({ render: { mode: 'folded-flat', spread: STARTS.any } });
     // Remembered 3D, its creases folding flat now: a new flat pose too.
     const remembered = await poseWith(session, CP, { verb: 'show-folded' }, STARTS, {
@@ -1127,7 +1127,7 @@ describe('posing a 3D fold', () => {
   const partial = () =>
     cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, fold_magnitude: 90 } : cp));
 
-  it('looks from the other side, from above, and from where the view rests, on one fold', async () => {
+  it('looks from the other side, and from where the view rests, on one fold', async () => {
     folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
     const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
     const { session } = sessionWith(runtime);
@@ -1137,9 +1137,6 @@ describe('posing a 3D fold', () => {
       render: { side: 'back', camera: antipodalCamera(DEFAULT_FOLDED_3D_CAMERA) },
     });
     expect(over.status === 'posed' && over.spatial?.handle).toBe(11);
-    expect(await pose(session, THREE_D, { verb: 'view-top' }, document)).toMatchObject({
-      render: { camera: { yaw: 0, pitch: 0, zoom: 1 } },
-    });
     const camera = { yaw: 1, pitch: -0.5, zoom: 1.5 };
     expect(await pose(session, THREE_D, { verb: 'orbit', camera }, document)).toMatchObject({
       render: { camera },
@@ -1153,7 +1150,7 @@ describe('posing a 3D fold', () => {
       fold3d: vi.fn(async () => ({ status: 'refused' as const, refusal })),
     });
     const { session } = sessionWith(runtime);
-    expect(await pose(session, THREE_D, { verb: 'view-top' }, partial())).toEqual({
+    expect(await pose(session, THREE_D, { verb: 'turn-over' }, partial())).toEqual({
       status: 'refused',
       refusal,
     });
@@ -1178,7 +1175,7 @@ describe('posing a 3D fold', () => {
     });
     const { session } = sessionWith(runtime, { givenOrder });
     const document = partial();
-    expect(await pose(session, THREE_D, { verb: 'view-top' }, document)).toMatchObject({
+    expect(await pose(session, THREE_D, { verb: 'turn-over' }, document)).toMatchObject({
       status: 'posed',
     });
     expect(givenOrder).toHaveBeenCalledWith(document);
@@ -1196,7 +1193,7 @@ describe('posing a 3D fold', () => {
       fold3dWithOrder: vi.fn(async () => placed),
     });
     const none = sessionWith(searched, { givenOrder: () => () => null });
-    expect(await pose(none.session, THREE_D, { verb: 'view-top' }, partial())).toMatchObject({
+    expect(await pose(none.session, THREE_D, { verb: 'turn-over' }, partial())).toMatchObject({
       status: 'posed',
     });
     expect(searched.fold3d).toHaveBeenCalledOnce();
@@ -1543,5 +1540,181 @@ describe('the order the Layer order dialog applied, posed (H8)', () => {
     expect(session.releaseUnlessIn(stepLayerOrderJson())).toBe(true);
     expect(held.get(7)).toBe(0);
     expect(runtime.fold).toHaveBeenCalled();
+  });
+});
+
+describe('another step’s view, applied (Copy view from)', () => {
+  const THREE_D: DiagramCpRender = {
+    mode: 'folded-3d',
+    camera: { yaw: 0.5, pitch: -0.5, zoom: 2 },
+    side: 'front',
+  };
+  const partial = () =>
+    cpDocument(undefined, (cp, id) => (id === 8 ? { ...cp, fold_magnitude: 90 } : cp));
+
+  it('turns a crease pattern to the view’s turn and side, folding nothing', async () => {
+    const { session, runtime } = sessionWith();
+    const view: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 90, side: 'back' };
+    expect(await pose(session, CP, { verb: 'apply-view', view })).toMatchObject({
+      status: 'posed',
+      render: view,
+    });
+    expect(runtime.fold).not.toHaveBeenCalled();
+  });
+
+  it('folds a flat fold once, on the view’s side and at its turn, in its own layer order', async () => {
+    const { session, runtime } = sessionWith();
+    const view: DiagramCpRender = {
+      mode: 'folded-flat',
+      side: 'back',
+      rotationDeg: 120,
+      foldCase: 4,
+    };
+    expect(await pose(session, FLAT, { verb: 'apply-view', view })).toMatchObject({
+      status: 'posed',
+      render: { mode: 'folded-flat', side: 'back', rotationDeg: 120, foldCase: 1 },
+    });
+    // Folded on the view's side, as a fold opened there is.
+    expect(runtime.fold).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.fold).mock.calls[0]).toContainEqual(
+      expect.objectContaining({ state: 'Back1' })
+    );
+  });
+
+  it('turns over the flat fold it holds for a view on the other side, folding it once', async () => {
+    const { session, runtime } = sessionWith();
+    const document = cpDocument();
+    await pose(session, FLAT, { verb: 'show-folded' }, document);
+    const view: DiagramCpRender = { ...FLAT, side: 'back', rotationDeg: 300 };
+    expect(await pose(session, FLAT, { verb: 'apply-view', view }, document)).toMatchObject({
+      render: { side: 'back', rotationDeg: 300 },
+    });
+    expect(runtime.fold).toHaveBeenCalledOnce();
+    expect(vi.mocked(runtime.setModel).mock.calls.at(-1)![1]).toMatchObject({ state: 'Back1' });
+  });
+
+  it('looks at a 3D fold from the view’s direction, at its own zoom', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
+    const { session } = sessionWith(runtime);
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      camera: { yaw: 2, pitch: 0.25, zoom: 5 },
+      side: 'back',
+    };
+    expect(await pose(session, THREE_D, { verb: 'apply-view', view }, partial())).toMatchObject({
+      status: 'posed',
+      render: { mode: 'folded-3d', camera: { yaw: 2, pitch: 0.25, zoom: 2 }, side: 'front' },
+    });
+    expect(runtime.fold3d).toHaveBeenCalledOnce();
+  });
+
+  it('draws a flat fold with the view’s spread, on or off, in its own layer order', async () => {
+    const { session, runtime } = sessionWith();
+    const document = cpDocument();
+    const depth = { kind: 'depth' as const, amount: 0.08, toward: 'down-right' as const };
+    const affine = {
+      kind: 'affine' as const,
+      amount: 0.06,
+      keep: 'bottom' as const,
+      skew: 0.7,
+      axisDeg: 120,
+    };
+    const view: DiagramCpRender = { ...FLAT, rotationDeg: 120, foldCase: 4, spread: affine };
+    expect(
+      await pose(session, { ...FLAT, spread: depth }, { verb: 'apply-view', view }, document)
+    ).toMatchObject({
+      status: 'posed',
+      render: { mode: 'folded-flat', rotationDeg: 120, foldCase: 1, spread: affine },
+    });
+    const { spread: _spread, ...unspread } = view;
+    const off = await pose(
+      session,
+      { ...FLAT, spread: depth },
+      { verb: 'apply-view', view: unspread },
+      document
+    );
+    expect(off).toMatchObject({ status: 'posed', render: { rotationDeg: 120 } });
+    expect(off.status === 'posed' && off.render).not.toHaveProperty('spread');
+    // The fold held once: a spread is drawn again from it, with no call to the kernel.
+    expect(runtime.fold).toHaveBeenCalledOnce();
+  });
+
+  it('draws a 3D fold with the view’s spread, or none', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => placed) });
+    const { session } = sessionWith(runtime);
+    const document = partial();
+    const spread = { kind: 'spatial' as const, version: 1 as const, amount: 1.25 };
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      camera: { yaw: 2, pitch: 0.25, zoom: 5 },
+      side: 'back',
+      spread,
+    };
+    expect(await pose(session, THREE_D, { verb: 'apply-view', view }, document)).toMatchObject({
+      status: 'posed',
+      render: { camera: { yaw: 2, pitch: 0.25, zoom: 2 }, side: 'front', spread },
+    });
+    expect(folded3dStoredScene.folded3dFigureScene.mock.calls.at(-1)![0]).toMatchObject({
+      spread,
+    });
+    const { spread: _spread, ...unspread } = view;
+    const off = await pose(
+      session,
+      { ...THREE_D, spread },
+      { verb: 'apply-view', view: unspread },
+      document
+    );
+    expect(off.status === 'posed' && off.render).not.toHaveProperty('spread');
+    expect(folded3dStoredScene.folded3dFigureScene.mock.calls.at(-1)![0].spread).toBeUndefined();
+    expect(runtime.fold3d).toHaveBeenCalledOnce();
+  });
+
+  it('takes the view alone onto a 3D fold with no layer order, which has no layers to spread', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const unordered = { ...placed, snapshot: { verdict: { verdict: 'no_layer_order' } } as never };
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => unordered) });
+    const { session } = sessionWith(runtime);
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      camera: { yaw: 2, pitch: 0.25, zoom: 5 },
+      side: 'front',
+      spread: { kind: 'spatial', version: 1, amount: 1 },
+    };
+    const posed = await pose(session, THREE_D, { verb: 'apply-view', view }, partial());
+    expect(posed).toMatchObject({
+      status: 'posed',
+      render: { camera: { yaw: 2, pitch: 0.25, zoom: 2 } },
+      noLayerOrder: true,
+    });
+    expect(posed.status === 'posed' && posed.render).not.toHaveProperty('spread');
+    // Held once: the view alone is drawn from the same fold.
+    expect(runtime.fold3d).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a view the step cannot take as it is now, and folds nothing', async () => {
+    const { session, runtime } = sessionWith();
+    const refused = { status: 'view-refused' };
+    // Shown another way than the view.
+    expect(await pose(session, CP, { verb: 'apply-view', view: FLAT })).toEqual(refused);
+    expect(await pose(session, FLAT, { verb: 'apply-view', view: THREE_D })).toEqual(refused);
+    // Presented in Perspective, whose view is its camera's.
+    const perspective = {
+      ...FLAT,
+      spread: DEFAULT_LAYER_SPREAD,
+      presentation: {
+        kind: 'perspective',
+        camera: DEFAULT_FOLDED_3D_CAMERA,
+        orderSide: 'front',
+      },
+    } as DiagramCpRender;
+    expect(await pose(session, perspective, { verb: 'apply-view', view: FLAT })).toEqual(refused);
+    // Its creases fold in 3D now, since it was posed flat.
+    expect(await pose(session, FLAT, { verb: 'apply-view', view: FLAT }, partial())).toEqual(
+      refused
+    );
+    expect(runtime.fold).not.toHaveBeenCalled();
+    expect(runtime.fold3d).not.toHaveBeenCalled();
   });
 });

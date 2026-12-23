@@ -123,7 +123,10 @@ export function DiagramPanel() {
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const printing = useDiagramPrintUiStore((state) => state.preparing);
   const selectedStepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
+  const selectedStepIds = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
+  const pressStep = useWorkspaceStore((state) => state.pressDiagramStep);
+  const clearSelection = useWorkspaceStore((state) => state.clearDiagramSelection);
   const detail = useWorkspaceStore((state) => state.diagramDetail);
   const closeStep = useWorkspaceStore((state) => state.closeDiagramStep);
   const openStepIn = useWorkspaceStore((state) => state.openDiagramStep);
@@ -266,7 +269,8 @@ export function DiagramPanel() {
             steps={steps}
             selectedStepId={selectedStepId}
             pathColor={page.pathColor}
-            fitKey={`${diagram?.id ?? ''}:${page.size}:${page.orientation}`}
+            // The Pages view frames again on another sheet itself, once its pages are laid out on it.
+            fitKey={diagram?.id ?? ''}
             onSelect={selectStep}
             onPageClick={revealPagePane}
           />
@@ -287,9 +291,12 @@ export function DiagramPanel() {
             assets={assets}
             style={style}
             selectedStepId={selectedStepId}
+            selectedStepIds={selectedStepIds}
             dropTarget={dropTarget}
             readOnly={readOnly}
-            onSelect={selectStep}
+            onPress={pressStep}
+            onClear={clearSelection}
+            onMenu={menu.openStepMenuAt}
             onOpen={openOnDoubleClick}
             onUpload={uploadPictureFor}
             links={links}

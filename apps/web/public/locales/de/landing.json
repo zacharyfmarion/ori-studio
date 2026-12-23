@@ -38,6 +38,7 @@
     "carouselLabel": "Funktionen des Diagramms",
     "eyebrow": "Diagramm",
     "lead": "Importiere aus den Arbeitsbereichen Bearbeiten, Falten und Referenzen, um ein vollständiges Diagramm eines Modells zu erstellen. Das Bild jedes Schritts wird aus deinem Faltmuster oder einem Faltschritt gezeichnet und bleibt so dem Modell treu, und die fertigen Seiten lassen sich als druckfertiges PDF exportieren.",
+    "learnMore": "Mehr erfahren",
     "pages": {
       "body": "Ordne die Schritte auf A4-, A5-, B5- oder Letter-Seiten an, im Raster oder in einem geschwungenen Fluss, mit einem Titelblock auf Seite eins. Exportiere ein PDF oder ein ZIP mit den Schrittbildern.",
       "figureAlt": "Seite eins eines Kranich-Diagramms: ein Titelblock mit Faltmuster und fertigem Modell über nummerierten Schritten.",
@@ -81,6 +82,7 @@
     "eyebrow": "Falten",
     "figureAlt": "Der Arbeitsbereich Falten: eine Leiste mit Faltschritten über dem gefalteten Papier und seinem Faltmuster.",
     "lead": "Falte ein Modell wie von Hand, Schritt für Schritt aus einem flachen Blatt Papier. Schritte, die ein kompliziertes Zusammenlegen brauchen, importierst du aus dem Bearbeiten-Arbeitsbereich und exportierst sie dorthin. Wenn du fertig bist, importiere die ganze Folge in den Diagramm-Arbeitsbereich und erhalte vollständige, gesetzte Diagramme!",
+    "learnMore": "Mehr erfahren",
     "title": "Ein Blatt falten wie von Hand"
   },
   "formats": {

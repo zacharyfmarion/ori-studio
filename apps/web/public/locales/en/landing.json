@@ -38,6 +38,7 @@
     "carouselLabel": "Diagram features",
     "eyebrow": "Diagram",
     "lead": "Import from the Edit, Fold and References workspaces to create a complete diagram of a model. Each step’s picture is drawn from your crease pattern or a Fold step, so it stays true to the model, and the finished pages export as a PDF ready to print.",
+    "learnMore": "Learn more",
     "pages": {
       "body": "Lay the steps out on A4, A5, B5 or Letter pages, in a grid or a winding flow, with a title block on page one. Export a PDF, or a ZIP of the step pictures.",
       "figureAlt": "Page one of a crane diagram: a title block with the crease pattern and the finished model above numbered steps.",
@@ -81,6 +82,7 @@
     "eyebrow": "Fold",
     "figureAlt": "The Fold workspace: a strip of folding steps above the folded paper and its crease pattern.",
     "lead": "Fold a model as you would by hand, one step at a time from a flat sheet of paper. Import from and export to the Edit workspace for steps that need a complicated collapse. When you are done, import the entire sequence into the Diagram workspace for complete, formatted diagrams!",
+    "learnMore": "Learn more",
     "title": "Fold a sheet the way you would by hand"
   },
   "formats": {

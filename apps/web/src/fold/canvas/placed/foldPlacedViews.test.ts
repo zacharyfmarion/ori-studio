@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
+import { simulatorViewLookingFrom } from '../../../paper3d/orbit/simulatorOrbit';
+import {
+  VIEW_CUBE_FACES,
+  type ViewCubeFaceId,
+} from '../../../paper3d/orbit/viewCube/viewCubeGeometry';
+import {
+  foldStepLandsAtTurnView,
+  type FoldStateLanding,
+} from '../../document/foldSequenceDocument';
 import type { FoldRigidMotion } from '../../engine/foldEngineSpatialWire';
 import {
+  FOLD_FRONT_VIEW,
   FOLD_TOP_VIEW,
   applyMat3,
   dot,
@@ -16,16 +26,19 @@ import {
   FOLD_DEFAULT_LEAN,
   FOLD_NO_MOTION,
   FOLD_RAISED_ELEVATION,
+  FOLD_TURN_VIEW,
   composeFrameMotion,
   foldDefaultView,
   foldEyeDirection,
   foldFollowingOrbit,
   foldFrameMotionBetween,
   foldFrameMotionOf,
+  foldLandedDefaultView,
   foldOrbitTurnAt,
   foldPictureKeptOrbit,
   foldSnapAt,
   invertFrameMotion,
+  isFoldOrbitStill,
   isFrameMotionIdentity,
   type FoldFrameMotion,
   type FoldFrameSteps,
@@ -162,6 +175,108 @@ describe('foldDefaultView (D9, the mockup’s camera)', () => {
       pitch: (50 - 90) * DEG,
       roll: 0,
     });
+  });
+});
+
+describe('the turn view (L28)', () => {
+  it('looks from the front at the default view’s height, leaning nowhere, the table’s normal up the screen', () => {
+    expect(FOLD_TURN_VIEW).toEqual({
+      yaw: 0,
+      pitch: FOLD_DEFAULT_ELEVATION - Math.PI / 2,
+      roll: 0,
+    });
+    const eye = eyeOf(FOLD_TURN_VIEW);
+    expect(eye.elevation).toBeCloseTo(50 * DEG, 12);
+    expect(eye.bearing).toBeCloseTo(0, 12);
+    const { right: screenRight, normalUp } = screenOf(FOLD_TURN_VIEW);
+    close(screenRight, [1, 0, 0], 12);
+    expect(normalUp).toBeCloseTo(Math.cos(FOLD_DEFAULT_ELEVATION), 12);
+  });
+});
+
+describe('foldLandedDefaultView (L9, L28): the one default view a state has', () => {
+  /** What landed the state, asked as every view of it asks (`foldStepLandsAtTurnView`). */
+  const landedBy = (landing: FoldStateLanding | null) => foldStepLandsAtTurnView(landing);
+  const right = onTable([0, 1, 0], [-1, 0, 0]);
+
+  it('is the turn view after a 3D turn, the raised hinge never read', () => {
+    let read = 0;
+    const hinge = () => {
+      read += 1;
+      return right;
+    };
+    const view = foldLandedDefaultView(landedBy({ op: { kind: 'rotate-3d' } }), hinge);
+    expect(view).toEqual(FOLD_TURN_VIEW);
+    // A copy, so a caller that keeps it never holds the shared constant.
+    expect(view).not.toBe(FOLD_TURN_VIEW);
+    expect(read).toBe(0);
+  });
+
+  it('is D9’s view after anything else, and with nothing landed; the top view with no raised hinge', () => {
+    const landings: (FoldStateLanding | null)[] = [
+      { op: { kind: 'valley' } },
+      { op: { kind: 'rotate' } },
+      { op: { kind: 'turn' } },
+      { op: { kind: 'cp-jump' } },
+      // A 3D turn this build cannot read is locked: it lands nothing.
+      { op: undefined },
+      null,
+    ];
+    for (const landing of landings) {
+      const atTurnView = landedBy(landing);
+      expect(atTurnView).toBe(false);
+      sameView(
+        foldLandedDefaultView(atTurnView, () => right),
+        foldDefaultView(right)
+      );
+      expect(foldLandedDefaultView(atTurnView, () => null)).toEqual(FOLD_TOP_VIEW);
+    }
+  });
+});
+
+describe('isFoldOrbitStill: a turn left over too small to tween', () => {
+  it('reads one eye, and one a millionth of a degree off, as still; a hundredth of a degree as a turn', () => {
+    const d9 = { yaw: -30 * DEG, pitch: (50 - 90) * DEG, roll: 0 };
+    for (const kept of [{ yaw: 0.7, pitch: -0.6, roll: 0 }, FOLD_TOP_VIEW, FOLD_TURN_VIEW, d9]) {
+      expect(isFoldOrbitStill(kept, kept)).toBe(true);
+      expect(isFoldOrbitStill(kept, { ...kept, yaw: kept.yaw + 2 * Math.PI })).toBe(true);
+      for (const key of ['yaw', 'pitch', 'roll'] as const) {
+        expect(isFoldOrbitStill(kept, { ...kept, [key]: kept[key] + 1e-6 * DEG })).toBe(true);
+        expect(isFoldOrbitStill(kept, { ...kept, [key]: kept[key] - 0.01 * DEG })).toBe(false);
+      }
+    }
+    // A half turn is a turn, whichever way it is read.
+    expect(isFoldOrbitStill(FOLD_TURN_VIEW, { ...FOLD_TURN_VIEW, yaw: Math.PI })).toBe(false);
+  });
+});
+
+describe('the view cube on the table (L15)', () => {
+  /** The orbit a press on a face of the cube turns to: the face's direction, nothing rolled. */
+  const pressed = (id: ViewCubeFaceId): FoldOrbitAngles => {
+    const face = VIEW_CUBE_FACES.find((candidate) => candidate.id === id)!;
+    const view = simulatorViewLookingFrom(
+      { yaw: 0.3, pitch: -0.4, roll: 0.2, zoom: 1 },
+      face.direction
+    );
+    return { yaw: view.yaw, pitch: view.pitch, roll: 0 };
+  };
+
+  it('turns Top to the top view, straight down the table’s normal, and Front to the level front view', () => {
+    sameView(pressed('top'), FOLD_TOP_VIEW);
+    sameView(pressed('front'), FOLD_FRONT_VIEW);
+    expect(pressed('bottom').pitch).toBeCloseTo(-Math.PI, 12);
+  });
+
+  it('looks from each face’s side of the table, in the display frame', () => {
+    const eyes: [ViewCubeFaceId, Vec3][] = [
+      ['top', [0, 0, 1]],
+      ['bottom', [0, 0, -1]],
+      ['front', [0, -1, 0]],
+      ['back', [0, 1, 0]],
+      ['right', [1, 0, 0]],
+      ['left', [-1, 0, 0]],
+    ];
+    for (const [id, eye] of eyes) close(foldEyeDirection(pressed(id)), eye, 12);
   });
 });
 

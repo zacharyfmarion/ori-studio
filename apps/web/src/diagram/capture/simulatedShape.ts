@@ -1,14 +1,21 @@
 /**
  * A simulated step's positions between the step and the simulator
- * (`implementation-plans/diagram-simulated-pose-save-on-done.md`): what a step
- * stores of the shape Pose read as it saved, and the shape Pose opens on.
- * Both in the simulator's own encodings (`simulator/simulatorShape.ts`), so a
- * reopened step is the very mesh its picture was drawn from.
+ * (`implementation-plans/diagram-simulated-pose-save-on-done.md`), with what
+ * the hands did to them in Pose
+ * (`implementation-plans/diagram-pose-simulator-tools.md`, "What a step
+ * stores"): what a step stores of the shape Pose read as it saved, and the
+ * shape Pose opens on. All in the simulator's own encodings
+ * (`simulator/simulatorShape.ts`), so a reopened step is the very mesh its
+ * picture was drawn from, pinned and posed as it was.
  */
 import type { SimulatorShapeRead } from '../../simulator/simulatorSession';
 import {
+  decodeSheetPoints,
   decodeSimulatorShapeState,
+  encodeSheetPoints,
   encodeSimulatorShapeState,
+  sheetPointCount,
+  simulatorShapeFits,
   SIMULATOR_SHAPE_STATE_PREFIX,
   SIMULATOR_SHEET_KEY_PREFIX,
   type SimulatorShape,
@@ -16,42 +23,94 @@ import {
 import type { DiagramSavedShape, DiagramSimulatedShape } from '../document/diagramDocument';
 
 /** The fields Pose saves positions with: a shape with any other is another build's (decision 5). */
-const SAVED_SHAPE_KEYS: ReadonlySet<string> = new Set(['sheet', 'state', 'settled']);
+const SAVED_SHAPE_KEYS: ReadonlySet<string> = new Set([
+  'sheet',
+  'state',
+  'settled',
+  'pins',
+  'posed',
+]);
 
 /**
- * What a step stores of a shape Pose read: its sheet, its state encoded, and
- * whether the solver had settled. None for a model that keeps no shape — its
- * nodes' order cannot be decided, or it is past what a shape may carry — nor
- * for one pinned or posed, which Pose has no tools to make and this record
- * cannot put back: the step is saved without one, and Pose folds it from flat
- * at its fold % next time.
+ * What a step stores of a shape Pose read: its sheet, its state encoded,
+ * whether the solver had settled, and what the hands did: the faces pinned
+ * and whether the paper holds a pull's pose, each written only when there is
+ * one. So a step nobody pinned or pulled stores what it stored before Pose had
+ * tools, byte for byte. None while a pull is in the hand, or for a model that
+ * keeps no shape: its nodes' order cannot be decided, or it is past what a
+ * shape may carry, pins included. Pose folds such a step from flat at its
+ * fold % next time.
  */
 export function storedSimulatedShape(
   read: SimulatorShapeRead,
   settled: boolean
 ): DiagramSavedShape | undefined {
-  if (typeof read === 'string' || read.pins.length > 0 || read.posed) return undefined;
+  if (typeof read === 'string' || !simulatorShapeFits(read)) return undefined;
   const state = encodeSimulatorShapeState(read.state);
-  return state ? { sheet: read.sheet, state, settled } : undefined;
+  if (!state) return undefined;
+  return {
+    sheet: read.sheet,
+    state,
+    settled,
+    ...(read.pins.length > 0 ? { pins: encodeSheetPoints(read.pins) } : {}),
+    ...(read.posed ? { posed: true as const } : {}),
+  };
 }
 
 /**
  * A step's stored shape as Pose saved it, or null for none, or for another
- * build's (other fields, or encodings this build has no name for), which
- * Pose does not read. `settled` unsaid is settled.
+ * build's, which Pose does not read: other fields, encodings this build has
+ * no name for, pins that do not decode to whole and finite points, or a pose
+ * said otherwise than `true`. `settled` unsaid is settled.
  */
 export function savedShapeOf(shape: DiagramSimulatedShape | undefined): DiagramSavedShape | null {
   if (!shape || Object.keys(shape).some((key) => !SAVED_SHAPE_KEYS.has(key))) return null;
-  const { sheet, state, settled } = shape;
+  const { sheet, state, settled, pins, posed } = shape;
   if (typeof sheet !== 'string' || !sheet.startsWith(SIMULATOR_SHEET_KEY_PREFIX)) return null;
   if (typeof state !== 'string' || !state.startsWith(SIMULATOR_SHAPE_STATE_PREFIX)) return null;
   if (settled !== undefined && typeof settled !== 'boolean') return null;
-  return { sheet, state, settled: settled !== false };
+  if (pins !== undefined && (typeof pins !== 'string' || !decodeSheetPoints(pins))) return null;
+  if (posed !== undefined && posed !== true) return null;
+  return {
+    sheet,
+    state,
+    settled: settled !== false,
+    ...(typeof pins === 'string' ? { pins } : {}),
+    ...(posed === true ? { posed } : {}),
+  };
 }
 
-/** A step's stored shape for the simulator to open on; null for none, another build's, or one that does not decode. */
+/**
+ * A step's stored shape for the simulator to open on, its pins and pose
+ * with it; null for none, another build's, or one whose state does not
+ * decode or which is past what a shape may carry.
+ */
 export function simulatorShapeOf(shape: DiagramSimulatedShape | undefined): SimulatorShape | null {
   const saved = savedShapeOf(shape);
-  const state = saved ? decodeSimulatorShapeState(saved.state) : null;
-  return saved && state ? { sheet: saved.sheet, pins: [], posed: false, state } : null;
+  if (!saved) return null;
+  const state = decodeSimulatorShapeState(saved.state);
+  const pins = saved.pins === undefined ? [] : decodeSheetPoints(saved.pins);
+  if (!state || !pins) return null;
+  const opened: SimulatorShape = { sheet: saved.sheet, pins, posed: saved.posed === true, state };
+  return simulatorShapeFits(opened) ? opened : null;
+}
+
+/** What the hands did to a step's stored shape: how many faces it pins, and whether it holds a pull's pose. */
+export interface SimulatedShapeHand {
+  pins: number;
+  posed: boolean;
+}
+
+/**
+ * What the hands did to a step's stored shape, for the Step pane, Reset and
+ * analytics: the pins counted from their text's length, the record read as
+ * Pose reads it. Nothing for a step with no shape, or another build's, which
+ * Pose does not put back.
+ */
+export function shapeHandOf(shape: DiagramSimulatedShape | undefined): SimulatedShapeHand {
+  const saved = savedShapeOf(shape);
+  return {
+    pins: saved?.pins === undefined ? 0 : (sheetPointCount(saved.pins) ?? 0),
+    posed: saved?.posed === true,
+  };
 }

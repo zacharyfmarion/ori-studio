@@ -92,6 +92,7 @@
     "deleteSelectedDiagramAnnotation": "Supprimer l’annotation sélectionnée",
     "deleteSelectedDiagramNode": "Supprimer le nœud sélectionné",
     "deleteSelectedDiagramStep": "Supprimer l’étape sélectionnée",
+    "deleteSelectedDiagramSteps": "Supprimer les étapes sélectionnées",
     "deleteSelectedLineType": "Supprimer le type de ligne sélectionné...",
     "deleteSelectedTreeParts": "Supprimer les parties d'arbre sélectionnées",
     "deselectAll": "Tout désélectionner",
@@ -240,6 +241,7 @@
     "redoNextDiagramEdit": "Rétablir la modification suivante du diagramme",
     "redoNextFoldEdit": "Rétablir la modification suivante de la séquence de pliage",
     "redoNextTreeEdit": "Rétablir la prochaine modification de l'arbre",
+    "redoToolEdit": "Rétablir la modification suivante faite avec l’outil en main",
     "references": "Références",
     "relieveAllStrain": "Soulager toute la tension",
     "relieveStrain": "Soulager la tension",
@@ -270,6 +272,9 @@
     "scaleEdgeLengths": "Mettre à l'échelle les longueurs d'arête...",
     "scaleSelectedEdgeLengths": "Mettre à l'échelle les longueurs d'arête sélectionnées",
     "selectAll": "Tout sélectionner",
+    "selectAllDiagramSteps": "Sélectionner toutes les étapes et tous les mouvements",
+    "selectAllInStepsView": "Tout sélectionner fonctionne dans la vue Étapes",
+    "selectAllNoDiagramSteps": "Ajoutez d’abord une étape au diagramme",
     "selectByIndex": "Sélectionner par index...",
     "selectCirclesOrAuxLinesFirst": "Sélectionnez d'abord un ou plusieurs cercles ou lignes auxiliaires",
     "selectCorridorFacets": "Sélectionner les facettes de couloir",
@@ -308,6 +313,7 @@
     "takeRotate": "Prendre l’outil Tourner : tourner le modèle d’une fraction de tour ou d’un angle exact, en une étape à part",
     "toggleMountainValley": "Basculer montagne/vallée",
     "toggleSelectedMountainValleyLines": "Basculer les lignes montagne et vallée sélectionnées",
+    "toolHeld": "Terminez ou annulez d’abord l’outil en main",
     "treeEditsRequireTree": "Les modifications d'arbre requièrent un document d'arbre",
     "treeMaker4ExportRequiresTree": "L'exportation TreeMaker 4 requiert un document d'arbre",
     "treeMaker5ExportRequiresTree": "L'exportation TreeMaker 5 requiert un document d'arbre",
@@ -316,7 +322,8 @@
     "undoLastCpEdit": "Annuler la dernière modification du patron de plis",
     "undoLastDiagramEdit": "Annuler la dernière modification du diagramme",
     "undoLastFoldEdit": "Annuler la dernière modification de la séquence de pliage",
-    "undoLastTreeEdit": "Annuler la dernière modification de l'arbre"
+    "undoLastTreeEdit": "Annuler la dernière modification de l'arbre",
+    "undoToolEdit": "Annuler la dernière modification faite avec l’outil en main"
   },
   "close": "Fermer",
   "colorField": {
@@ -383,7 +390,8 @@
     "increase": "Augmenter {{label}}"
   },
   "startFigure": {
-    "credit": "Conçu par <2>Brandon Wong</2>"
+    "designedBy": "Conçu par <0>{{designer}}</0>",
+    "diagram": "Obtenir le diagramme sur {{site}}"
   },
   "toolbar": {
     "discord": "Rejoindre le Discord",

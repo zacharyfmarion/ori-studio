@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cpPointsToScene } from './cpPointsToScene';
-import type { Rgba } from '../renderer/types';
+import { cpPatchMovedVertexCenters, cpPointsToScene } from './cpPointsToScene';
+import { applyAffine, translationMatrix, type CpAffineMatrix } from './cpSnapshotToScene';
+import type { ModelPoint, PointGeometry, Rgba } from '../renderer/types';
 
 const PF: Rgba = [1, 0, 0, 1];
 const PS: Rgba = [0, 0, 0, 1];
@@ -141,5 +142,93 @@ describe('pinned vertices', () => {
       color: SEL,
     });
     rgbaAt(geometry.fill, 1, SEL);
+  });
+});
+
+describe('vertices hidden with the aux lines', () => {
+  const SEL: Rgba = [0, 1, 0, 1];
+  const rgbaAt = (buffer: Float32Array, index: number, expected: Rgba) =>
+    expected.forEach((value, offset) => expect(buffer[index * 4 + offset]).toBeCloseTo(value, 5));
+  const vertices = [
+    { x: 3, y: 4 },
+    { x: 5, y: 6 },
+    { x: 7, y: 8 },
+  ];
+
+  it('leaves a hidden vertex’s slot empty, and every other index where it was', () => {
+    const geometry = cpPointsToScene([{ x: 1, y: 2 }], vertices, [], style, {
+      pointIdx: new Set(),
+      circleIdx: new Set(),
+      hiddenVertexIdx: new Set([1]),
+      color: SEL,
+    });
+    expect(geometry.count).toBe(4);
+    // Slot 2 is vertex 1, after the point and vertex 0: no size and no ink.
+    expect(geometry.radius[2]).toBe(0);
+    rgbaAt(geometry.fill, 2, [0, 0, 0, 0]);
+    rgbaAt(geometry.stroke, 2, [0, 0, 0, 0]);
+    expect(Array.from(geometry.center)).toEqual([1, 2, 3, 4, 0, 0, 7, 8]);
+    rgbaAt(geometry.fill, 1, VF);
+    rgbaAt(geometry.fill, 3, VF);
+  });
+});
+
+describe('a move preview patched to another matrix', () => {
+  const points = [
+    { x: 1, y: 2 },
+    { x: -3, y: 0.5 },
+  ];
+  // Thirds and tenths, so the f32 narrowing has something to round.
+  const vertices = Array.from({ length: 12 }, (_, j) => ({ x: j / 3, y: 1 - j / 10 }));
+  const circles = [{ center: { x: 0.2, y: 0.4 }, radius: 0.75 }];
+  // Moving, as the canvas decides it: some vertices, hidden ones among them.
+  const moving = new Set([0, 3, 4, 7, 11]);
+  const hidden = new Set([4, 9]);
+  const selection = {
+    pointIdx: new Set([1]),
+    circleIdx: new Set([0]),
+    vertexIdx: new Set([3]),
+    pinnedIdx: new Set([7]),
+    hiddenVertexIdx: hidden,
+    color: [0.1, 0.8, 0.3, 1] as Rgba,
+  };
+  const build = (matrix: CpAffineMatrix) =>
+    cpPointsToScene(
+      points,
+      vertices.map((v, j) => (moving.has(j) ? applyAffine(matrix, v.x, v.y) : v)),
+      circles,
+      style,
+      selection
+    );
+  const bytesOf = (scene: PointGeometry) =>
+    (['center', 'radius', 'screenSpace', 'fill', 'stroke'] as const).map((key) =>
+      Array.from(new Uint8Array(scene[key].buffer))
+    );
+  const c = Math.cos(1.1) * 1.3;
+  const s = Math.sin(1.1) * 1.3;
+  const MATRICES: CpAffineMatrix[] = [
+    translationMatrix({ x: 0.1, y: -2 / 3 }),
+    [c, -s, s, c, 7.25, 1 / 7],
+  ];
+
+  it('comes out byte for byte as building with that matrix does', () => {
+    const moved = [...moving].filter((j) => !hidden.has(j));
+    for (const from of MATRICES) {
+      for (const to of MATRICES) {
+        if (from === to) continue;
+        const patched = build(from);
+        cpPatchMovedVertexCenters(patched, points.length, vertices, moved, to);
+        expect(bytesOf(patched)).toEqual(bytesOf(build(to)));
+      }
+    }
+  });
+
+  it('leaves a hidden vertex slot empty, as the build does', () => {
+    const scene = build(MATRICES[0]);
+    const at = (points.length + 4) * 2;
+    expect(Array.from(scene.center.slice(at, at + 2))).toEqual([0, 0]);
+    // A moving dot did move, so the comparison above is not vacuous.
+    const v: ModelPoint = vertices[3];
+    expect(scene.center[(points.length + 3) * 2]).not.toBe(Math.fround(v.x));
   });
 });

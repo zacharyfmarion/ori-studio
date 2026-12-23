@@ -2,10 +2,16 @@ import { ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { buttonClassName } from '../components/ui/Button';
-import { EDIT_PATH } from '../routing/paths';
+import { DIAGRAM_PATH, EDIT_PATH, FOLD_PATH } from '../routing/paths';
 import { SITE_NAME } from '../seo/siteMeta';
-import { LANDING_PAGE, pagePath } from './sitePages';
+import { LANDING_PAGE, pagePath, type SitePageId } from './sitePages';
 import { useSitePage } from './useSitePage';
+
+/** A page about one workspace opens that workspace; every other page opens Edit. */
+const WORKSPACE_OF_PAGE: Partial<Record<SitePageId, string>> = {
+  diagrams: DIAGRAM_PATH,
+  fold: FOLD_PATH,
+};
 
 /**
  * The masthead of a content page: the name, and the way into the app.
@@ -13,13 +19,12 @@ import { useSitePage } from './useSitePage';
  * No page nav. The footer carries the site's links on every page, landing included, and
  * that is the copy a crawler needs; a second list up here was the page you are on, next to
  * the name of the site, which read as a breadcrumb that went nowhere. The call to action
- * goes to Edit rather than back to the landing: someone reading the download page has
- * already been pitched, and the next useful thing is the editor — and the app routes take
- * no locale prefix, so that link is the same from every locale's page.
+ * opens the workspace a page is about, and Edit on the general pages. Workspace routes use
+ * the same URL in every locale.
  */
 export function SiteHeader() {
   const { t } = useTranslation();
-  const { locale } = useSitePage();
+  const { locale, page } = useSitePage();
 
   return (
     <header className="site-header">
@@ -33,7 +38,7 @@ export function SiteHeader() {
             size: 'sm',
             className: 'site-header__cta',
           })}
-          to={EDIT_PATH}
+          to={WORKSPACE_OF_PAGE[page.id] ?? EDIT_PATH}
         >
           {t('site:header.openApp', 'Open the app')}
           <ArrowRight size={14} aria-hidden="true" />

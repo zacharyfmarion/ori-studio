@@ -116,6 +116,7 @@ describe('saving a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'svg',
+        line_width: '1',
         folded_figure: 'diagram',
         folded_figure_layer_order: 'default',
         folded_figure_spread: 'none',
@@ -131,6 +132,8 @@ describe('saving a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'png',
+        png_scale: '1x',
+        line_width: '1',
         folded_figure: 'diagram',
         folded_figure_layer_order: 'default',
         folded_figure_spread: 'none',
@@ -152,6 +155,7 @@ describe('saving a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'svg',
+        line_width: '1',
         folded_figure: 'custom',
         folded_figure_layer_order: 'default',
         folded_figure_spread: 'none',
@@ -172,10 +176,33 @@ describe('saving a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'svg',
+        line_width: '1',
         folded_figure: 'none',
         folded_figure_layer_order: 'default',
         folded_figure_spread: 'none',
       },
+    ]);
+  });
+
+  it('reports the size a PNG was saved at', async () => {
+    await expect(
+      useWorkspaceStore
+        .getState()
+        .exportPng(fileService(true), { ...DEFAULT_CREASE_EXPORT_OPTIONS, pngScale: 3 })
+    ).resolves.toBe(true);
+    expect(tracked('crease pattern exported')).toEqual([
+      expect.objectContaining({ format: 'png', png_scale: '3x' }),
+    ]);
+  });
+
+  it('reports a line width under the canvas’s thinnest as under 1', async () => {
+    await expect(
+      useWorkspaceStore
+        .getState()
+        .exportPng(fileService(true), { ...DEFAULT_CREASE_EXPORT_OPTIONS, lineWidth: 0.25 })
+    ).resolves.toBe(true);
+    expect(tracked('crease pattern exported')).toEqual([
+      expect.objectContaining({ format: 'png', line_width: '<1' }),
     ]);
   });
 
@@ -216,6 +243,8 @@ describe('saving one pattern of a crease pattern as an image', () => {
       expect(tracked('crease pattern exported')).toEqual([
         {
           format,
+          ...(format === 'png' ? { png_scale: '1x' } : {}),
+          line_width: '1',
           folded_figure: 'diagram',
           folded_figure_layer_order: 'default',
           folded_figure_spread: 'none',
@@ -237,6 +266,7 @@ describe('saving one pattern of a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'svg',
+        line_width: '1',
         folded_figure: 'diagram',
         folded_figure_layer_order: 'chosen',
         folded_figure_spread: 'none',
@@ -276,6 +306,7 @@ describe('saving one pattern of a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'svg',
+        line_width: '1',
         folded_figure: 'diagram',
         folded_figure_layer_order: 'default',
         folded_figure_spread: 'connected',
@@ -317,6 +348,7 @@ describe('saving one pattern of a crease pattern as an image', () => {
     expect(tracked('crease pattern exported')).toEqual([
       {
         format: 'svg',
+        line_width: '1',
         folded_figure: 'diagram',
         folded_figure_layer_order: 'default',
         folded_figure_spread: 'none',

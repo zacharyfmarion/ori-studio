@@ -29,6 +29,10 @@ export function sitePageLabel(t: TFunction, id: SitePageId): string {
       return t('site:nav.home', 'Home');
     case 'download':
       return t('site:nav.download', 'Download');
+    case 'diagrams':
+      return t('site:nav.diagrams', 'Origami diagrams');
+    case 'fold':
+      return t('site:nav.fold', 'Origami folding');
     case 'oriedita':
       return t('site:nav.oriedita', 'Oriedita');
     case 'faq':
@@ -50,6 +54,10 @@ export function sitePageTitle(t: TFunction, id: SitePageId): string {
       return t('site:landing.title', 'Ori Studio — Origami Design Workspace');
     case 'download':
       return t('site:download.pageTitle', 'Download Ori Studio for macOS, Windows and Linux');
+    case 'diagrams':
+      return t('site:diagrams.pageTitle', 'Free Origami Diagram Software | Ori Studio');
+    case 'fold':
+      return t('site:fold.pageTitle', 'Free Origami Folding Software | Ori Studio');
     case 'oriedita':
       return t('site:oriedita.pageTitle', 'Oriedita in your browser — Ori Studio');
     case 'faq':
@@ -69,6 +77,16 @@ export function sitePageDescription(t: TFunction, id: SitePageId): string {
       return t(
         'site:download.description',
         'Get the Ori Studio desktop app for macOS, Windows and Linux — the same free, open-source origami workspace as the browser version, with native menus, file dialogs and updates. Or open it in your browser with nothing to install.'
+      );
+    case 'diagrams':
+      return t(
+        'site:diagrams.description',
+        'Create origami diagrams in your browser. Spread layers, annotate folds and capture 3D steps. Explore printable boat, box and crane examples.'
+      );
+    case 'fold':
+      return t(
+        'site:fold.description',
+        'Fold origami on screen, one step at a time. Reverse, squash and petal folds, 3D folds and a live crease pattern, free in your browser or on desktop.'
       );
     case 'oriedita':
       return t(

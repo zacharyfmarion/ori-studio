@@ -272,7 +272,9 @@ export function foldDiagramSentence(t: TFunction, step: FoldSentenceStep): strin
           ? t('panels:diagram.fold.instruction.closedSink', 'Closed sink.')
           : t('panels:diagram.fold.instruction.unsink', 'Unsink.');
     // A turn is a turn between steps in the Diagram, and a newer build's step is never described: Fold's own words.
+    // So is a 3D turn's card, the model it leaves pictured beside them.
     case 'turn':
+    case 'turn-3d':
     case 'unknown':
       return foldStepSentence(t, step);
   }

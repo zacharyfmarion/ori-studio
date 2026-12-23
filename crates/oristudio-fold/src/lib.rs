@@ -128,21 +128,23 @@ pub use fold_file::{
 };
 #[cfg(feature = "kernel")]
 pub use kernel::{
-    KernelFrame, fold_cp_to_edit_model, fold_cp_to_model, spatial_cp_to_edit_model,
-    spatial_cp_to_model, spatial_send_order,
+    KernelFrame, collapse_flat_findings, flat_findings, fold_cp_to_edit_model, fold_cp_to_model,
+    spatial_cp_to_edit_model, spatial_cp_to_model, spatial_send_order,
 };
 #[cfg(feature = "kernel")]
 pub use spatial::{
     Admitted, CreaseMotion, FoldAngle, FoldParent, Hinge, Normalised, Reach, SideOrder,
     SpatialFold, SpatialFoldReport, SpatialFolded, SpatialParts, SpatialRefusal, SpatialRefused,
-    SpatialState, Turn, UpSide, Upward, WayReach,
+    SpatialState, Turn, Turn3d, UpSide, Upward, WayReach,
 };
 
 pub use anchor::SheetSegment;
 pub use anchored::{AnchoredFold, AnchoredRefused, FoldLine, LineRefusal, Resolved};
 pub use axioms::{Axiom, AxiomCandidate, AxiomReplay};
 pub use collapse::{
-    CollapseCrease, CollapseError, CollapseRefusal, CollapseTo, Collapsing, VertexRule, collapse,
+    CollapseCrease, CollapseDerived, CollapseError, CollapseHold, CollapseLanded, CollapseList,
+    CollapseNamed, CollapseNewCrease, CollapseNewMark, CollapseRefusal, CollapseTo, Collapsing,
+    VertexRule, collapse,
 };
 pub use complete::{
     Check, CheckLimits, CheckStage, ChoiceCount, CompletionLimits, CompletionRefusal,
@@ -176,6 +178,7 @@ pub use compound::swivel::{
 pub use compound::swivel_pair::SwivelPair;
 pub use compound::swivel_valley_mountain::{
     SwivelOtherEnd, SwivelShared, SwivelValleyMountain, SwivelValleyMountainAnalysis,
+    SwivelValleyOn, SwivelValleyReadings,
 };
 pub use compound::tuck::{
     TuckAnalysis, TuckChoice, TuckChoices, TuckFold, TuckFolded, TuckOutcome, TuckReport, TuckSide,
@@ -192,6 +195,7 @@ pub use fold::{
     FoldLineSpan, FoldReport, Folded, Grip, LayerGroup, Placement, PlainFold, Pleat, Push, Refold,
     RowOrder, SectionInterval, SectionRow, Seed, Snap,
 };
+pub use import::hold::HeldPieces;
 pub use import::{
     CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
     ImportSummary, ImportTarget, Imported, ImportedPattern, NoOrder3dWhy, starting_sheet,
@@ -214,10 +218,10 @@ pub use state::{State, StateParts};
 pub use summary::{CreaseCounts, CreaseDiff, StepSummary};
 pub use turn::TurnAxis;
 pub use unordered::Unordered;
-pub use view::{Direction, StartSide, View};
+pub use view::{Direction, HomeView, StartSide, View};
 pub use witness::{Broken, BrokenWitness, WitnessOrder};
 
 /// The engine's behaviour version: bumped when the same inputs can land a
 /// different state. Stored beside replay caches and on Diagram links for
 /// diagnostics only; a bump alone never marks a link stale (plan D17).
-pub const FOLD_ENGINE_VERSION: u32 = 8;
+pub const FOLD_ENGINE_VERSION: u32 = 9;

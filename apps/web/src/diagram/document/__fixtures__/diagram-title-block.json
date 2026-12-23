@@ -76,6 +76,10 @@
     },
     "page": {
       "size": "a4",
+      "customSize": {
+        "widthMm": 210,
+        "heightMm": 297
+      },
       "orientation": "portrait",
       "marginMm": 12,
       "layout": "flow",
@@ -96,6 +100,8 @@
       "flowBendSteps": true,
       "flowNesting": 0.8,
       "flowSteadiness": 0.85,
+      "stepNumbers": "box",
+      "stepNumberDisplay": "apart",
       "titleBlock": {
         "enabled": true,
         "heightShare": 0.27
@@ -303,6 +309,10 @@
     },
     "page": {
       "size": "a4",
+      "customSize": {
+        "widthMm": 210,
+        "heightMm": 297
+      },
       "orientation": "portrait",
       "marginMm": 12,
       "layout": "grid",
@@ -323,6 +333,8 @@
       "flowBendSteps": true,
       "flowNesting": 0.8,
       "flowSteadiness": 0.85,
+      "stepNumbers": "box",
+      "stepNumberDisplay": "apart",
       "titleBlock": {
         "enabled": true,
         "heightShare": 0.33
@@ -580,6 +592,10 @@
     },
     "page": {
       "size": "a4",
+      "customSize": {
+        "widthMm": 210,
+        "heightMm": 297
+      },
       "orientation": "portrait",
       "marginMm": 12,
       "layout": "flow",
@@ -600,6 +616,8 @@
       "flowBendSteps": true,
       "flowNesting": 0.8,
       "flowSteadiness": 0.85,
+      "stepNumbers": "box",
+      "stepNumberDisplay": "apart",
       "titleBlock": {
         "enabled": true,
         "heightShare": 0.27

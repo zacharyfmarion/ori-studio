@@ -14,6 +14,7 @@ import {
   insertSteps,
   PAGE_SETTINGS,
   setTitleBlockContent,
+  stepsOf,
   type DiagramDocument,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
@@ -32,6 +33,7 @@ import { overflowingDiagram, pastItsBox } from '../../diagram/pages/pageOverflow
 import { adoptPageArrangements } from '../../diagram/pages/pageArrangements';
 import { usePageInView, type PagesInView } from '../../diagram/pages/pageInView';
 import { partBox } from '../../diagram/pages/pagePlacement';
+import { currentDiagramPage } from '../../diagram/pages/useCurrentDiagramPage';
 import { PAGES_PX_PER_MM as PX_PER_MM } from '../../diagram/pages/usePagesView';
 import { clearPathColorPick, publishPathColorPick } from '../../diagram/pages/pathColorPick';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -140,7 +142,7 @@ function render(
         <DiagramPagesView
           pages={pages}
           failed={false}
-          steps={stepsIn(document)}
+          steps={stepsOf(document)}
           selectedStepId={selectedStepId}
           pathColor={pathColor}
           fitKey="test"
@@ -252,6 +254,43 @@ describe('DiagramPagesView', () => {
     const target = host.querySelector<HTMLElement>('[data-step-id="turn-a"]')!;
     // Wider than tall, as the side-to-side turn-over prints.
     expect(parseFloat(target.style.width)).toBeGreaterThan(parseFloat(target.style.height));
+  });
+
+  it('keeps a turnover on the outgoing ribbon selectable between its two steps', () => {
+    const base = createDiagram();
+    const document = {
+      ...base,
+      page: { ...base.page, stepsPerPage: 3, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
+      steps: [
+        cpStep('s1'),
+        cpStep('s2'),
+        { ...cpStep('s3'), place: { frame: [0, -55] as [number, number] } },
+        createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'flip'),
+        cpStep('s4'),
+        cpStep('s5'),
+        cpStep('s6'),
+      ],
+    };
+    const pages = preparedPages(document, FONTS, subsetter);
+    const { onSelect } = render(pages, {}, pages.layout.bandInk, document, 'flip');
+    expect(cells().map((cell) => cell.dataset.stepId)).toEqual([
+      's1',
+      's2',
+      's3',
+      'flip',
+      's4',
+      's5',
+      's6',
+    ]);
+    const target = cells()[3]!;
+    expect(target.closest('[data-page]')?.getAttribute('data-page')).toBe('0');
+    expect(target.getAttribute('aria-label')).toBe(
+      'Turn over, side to side, between steps 3 and 4'
+    );
+    expect(target.getAttribute('aria-posinset')).toBe('4');
+    expect(currentDiagramPage(document, null, 'flip', pages.layout)?.index).toBe(0);
+    act(() => target.click());
+    expect(onSelect).toHaveBeenCalledWith('flip');
   });
 
   it('leaves Enter and the arrows on a focused step to the Diagram’s keys, as a card does', () => {
@@ -561,7 +600,7 @@ describe('DiagramPagesView', () => {
     expect(cut.style.top).toBe(`${(shortBlock.y + shortBlock.h) * PX_PER_MM}px`);
   });
 
-  it('sets the words for a missing pattern over a portrait model standing at its own size in its place, not on it', () => {
+  it('sets the words for a missing pattern beside a portrait model standing at its own size in its place, not on it', () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400"><rect width="300" height="400" fill="#c48"/></svg>';
     const photo = {
@@ -596,17 +635,18 @@ describe('DiagramPagesView', () => {
     };
     const pages = preparedPages(document, FONTS, subsetter);
     render(pages, {}, pages.layout.bandInk, document);
-    const { pattern, block, model: box } = pages.layout.pages[0]!.titleBlock!.geometry;
-    // Three quarters as wide as tall, the model is its box's height, on the band's foot at its right.
+    const { block, column, artRoom, model: box } = pages.layout.pages[0]!.titleBlock!.geometry;
+    // Three quarters as wide as tall, the model is its box's height, at the block's top right (Zach, 2026-12-15).
     const model = pages.titleBlockModel()!;
-    expect([model.h, model.y + model.h, model.x + model.w]).toEqual(
-      [box.h, block.y + block.h, block.x + block.w].map((mm) => expect.closeTo(mm, 6))
+    expect([model.h, model.y, model.x + model.w]).toEqual(
+      [box.h, block.y, block.x + block.w].map((mm) => expect.closeTo(mm, 6))
     );
-    // The square's words in the strip the model leaves over itself.
+    // The square's words in the strip the model leaves beside itself, from the words' column to it.
     const room = host.querySelector<HTMLElement>('[data-title-block-room="square"]')!;
     expect(room.textContent).toBe('No step is linked to a crease pattern');
+    const words = column.x + column.w;
     expect([room.style.left, room.style.top, room.style.width, room.style.height]).toEqual(
-      [pattern.x, pattern.y, pattern.w, model.y - pattern.y].map((mm) => `${mm * PX_PER_MM}px`)
+      [words, artRoom.y, model.x - words, artRoom.h].map((mm) => `${mm * PX_PER_MM}px`)
     );
   });
 
@@ -1087,6 +1127,22 @@ it('lets the selected frame own its picture hit area until a part is chosen', ()
   expect(host.querySelectorAll('[data-place-scale]')).toHaveLength(3);
 });
 
+it('stacks a selected step’s part targets as the page paints its parts, so its number and caption take a press where they lie in its picture’s box', () => {
+  const doc = diagram();
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+  useWorkspaceStore.getState().installDiagram({ document: doc, readOnly: false, raw: {} });
+  useWorkspaceStore.getState().setDiagramView('pages');
+  useWorkspaceStore.getState().selectDiagramStep('step-long');
+  useWorkspaceStore.getState().selectDiagramPagesPart('picture');
+  render(preparedPages(doc, FONTS, subsetter), {}, undefined, doc);
+  // The targets share one z-index, so each lies over those before it: the number on top, the picture under both.
+  expect(
+    [...host.querySelectorAll<HTMLElement>('[data-place-part]')].map(
+      (target) => target.dataset.placePart
+    )
+  ).toEqual(['picture', 'text', 'number']);
+});
+
 /**
  * A view with a size, and its animation frames run when the test says — as a
  * browser runs them, after the commit that asked, and never once cancelled.
@@ -1161,12 +1217,12 @@ it('comes back where the reader left it — from Pose or Annotate, which unmount
   const framed = transform();
   expect(framed).not.toBe('translate(0px, 0px) scale(1)');
   act(() => root.unmount());
-  expect(kept()).toMatchObject({ key: 'test:laid-out', shownStepId: null });
+  expect(kept()).toMatchObject({ key: 'test:210x297', shownStepId: null });
   const fit = kept()!;
 
   // Where the reader had turned to — page 3, nearer — is where it stands again as it comes back.
   const onPage3 = {
-    key: 'test:laid-out',
+    key: 'test:210x297',
     positionX: fit.positionX - 40,
     positionY: fit.positionY - 2 * 1100,
     scale: fit.scale * 1.5,
@@ -1191,11 +1247,54 @@ it('comes back where the reader left it — from Pose or Annotate, which unmount
 
   // Kept for other pages — another diagram, or other paper — it frames page 1 as ever.
   act(() =>
-    useWorkspaceStore.getState().keepDiagramPagesCamera({ ...onPage3, key: 'other:laid-out' })
+    useWorkspaceStore.getState().keepDiagramPagesCamera({ ...onPage3, key: 'other:210x297' })
   );
   root = createRoot(host);
   show(pages, doc);
   expect(transform()).toBe(framed);
+});
+
+it('frames new paper once its pages are laid out, not the sheet the pages before it showed (diagram-custom-paper-and-one-column.md)', () => {
+  const runFrames = framesByHand();
+  const transform = () =>
+    host.querySelector<HTMLElement>('.react-transform-component')!.style.transform;
+  const portrait = insertSteps(
+    createDiagram({ title: 'Crane' }),
+    Array.from({ length: 4 }, (_, index) => cpStep(`s${index}`)),
+    0
+  );
+  const landscape: DiagramDocument = {
+    ...portrait,
+    page: {
+      ...portrait.page,
+      size: 'custom',
+      customSize: { widthMm: 297, heightMm: 350 },
+      orientation: 'landscape',
+    },
+  };
+  useWorkspaceStore.getState().installDiagram({ document: portrait, readOnly: false, raw: {} });
+  const before = preparedPages(portrait, FONTS, subsetter);
+  const after = preparedPages(landscape, FONTS, subsetter);
+  expect(after.layout.paper).toMatchObject({ widthMm: 350, heightMm: 297 });
+
+  render(before, {}, before.layout.bandInk, portrait, null);
+  runFrames();
+  const onPortrait = transform();
+  // The paper is set; its pages are still being laid out, and the last stay on screen: nothing moves yet.
+  render(before, {}, before.layout.bandInk, landscape, null);
+  runFrames();
+  expect(transform()).toBe(onPortrait);
+  // They land: framed on them, as a view opened on them frames them.
+  render(after, {}, after.layout.bandInk, landscape, null);
+  runFrames();
+  const onLandscape = transform();
+  expect(onLandscape).not.toBe(onPortrait);
+  act(() => root.unmount());
+  act(() => useWorkspaceStore.setState({ diagramPagesCamera: null }));
+  root = createRoot(host);
+  render(after, {}, after.layout.bandInk, landscape, null);
+  runFrames();
+  expect(transform()).toBe(onLandscape);
 });
 
 /** Twenty steps over several pages, framed as the view opens: what the frames left to run would run. */

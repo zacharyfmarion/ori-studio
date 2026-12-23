@@ -1,0 +1,318 @@
+.page {
+  width: min(1120px, 100%);
+  margin-inline: auto;
+  padding: 0 clamp(20px, 5vw, 56px) clamp(48px, 7vw, 88px);
+}
+
+/* --- Hero --- */
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  align-items: center;
+  gap: clamp(32px, 5vw, 72px);
+  padding-block: clamp(38px, 6vw, 84px);
+}
+
+/* The site's own eyebrow (`.site-eyebrow`), which this page's hero does not otherwise wear. */
+.eyebrow {
+  margin: 0 0 14px;
+  color: color-mix(in srgb, var(--accent-primary) 80%, var(--text-secondary));
+  font-size: 0.72rem;
+  font-weight: 760;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/*
+ * Tracked in a little, not a lot. At -0.055em the letters of "origami" touched,
+ * and the heading read as a logo rather than as a sentence.
+ */
+.intro h1 {
+  margin: 0 0 20px;
+  font-size: clamp(2.7rem, 5vw, 4.25rem);
+  font-weight: 760;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+/*
+ * Japanese has no spaces to break at, so a balanced heading broke in the middle of a
+ * word. Where the browser can, it breaks between phrases instead; Korean, which has
+ * spaces, keeps its words whole.
+ */
+.intro h1:lang(ja),
+.sectionHead h2:lang(ja),
+.closing h2:lang(ja) {
+  word-break: auto-phrase;
+}
+
+.intro h1:lang(ko),
+.sectionHead h2:lang(ko),
+.closing h2:lang(ko) {
+  word-break: keep-all;
+}
+
+.lead {
+  max-width: 48ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: clamp(1rem, 1.4vw, 1.15rem);
+  font-weight: 500;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  margin: 28px 0 0;
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+/*
+ * The plate is paper, in every theme: the diagram on it is drawn in ink for a
+ * white page, and a dark plate would be a picture of something nobody exports.
+ */
+.plate {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid #d9cfc9;
+  border-radius: var(--radius);
+  color: #4a393b;
+  box-shadow: 0 28px 56px -32px var(--shadow-overlay);
+}
+
+/* Paper, in every theme, with a plate round it or filling someone else's frame. */
+.plate,
+.paper {
+  background-color: #f7f2ed;
+}
+
+/* One of several: it lies on the page. */
+.plate[data-quiet] {
+  box-shadow: none;
+}
+
+/* The sheet's own tooth: a grid of dots, as on a cutting mat. */
+.sheet,
+.paper {
+  background-image: radial-gradient(#bbafaa 0.65px, transparent 0.9px);
+  background-position: center;
+  background-size: 15px 15px;
+}
+
+/* As large as the frame it is put in, what it holds in its middle. */
+.paper {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.plate figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 12px 18px;
+  border-top: 1px solid #d9cfc9;
+  font-size: 0.82rem;
+}
+
+.plate figcaption span:first-child {
+  font-weight: 670;
+}
+
+.plate figcaption span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Sections --- */
+
+.section {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: clamp(32px, 4.5vw, 56px);
+  scroll-margin-top: 20px;
+}
+
+.section + .section {
+  margin-top: clamp(48px, 7vw, 88px);
+}
+
+/* A heading and the sentence under it: every section opens the same way. */
+.sectionHead {
+  display: grid;
+  gap: 10px;
+  margin-bottom: clamp(24px, 3.4vw, 40px);
+}
+
+.sectionHead h2 {
+  margin: 0;
+  font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+  font-weight: 760;
+  letter-spacing: -0.022em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.sectionHead p {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: clamp(0.95rem, 1.3vw, 1.05rem);
+  font-weight: 500;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* --- Points about a picture --- */
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 4vw, 56px);
+}
+
+/* A picture among others in one section, set off from the one before it. */
+.split + .split {
+  margin-top: clamp(32px, 5vw, 64px);
+}
+
+/* The picture the width of the page, its points in a row under it. */
+.showcase {
+  display: grid;
+  gap: clamp(22px, 3vw, 36px);
+}
+
+.points {
+  display: grid;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points[data-across] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: clamp(20px, 3vw, 40px);
+}
+
+.points li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+}
+
+/* The start screen's own mark for an action: an accent tint, ringed. */
+.mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 22%, var(--border-subtle));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+  color: color-mix(in srgb, var(--accent-primary) 78%, var(--text-primary));
+}
+
+.points h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 720;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+/* No last line of one word, here or under a section's heading. */
+.points p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+/* --- The way in, again --- */
+
+.closing {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin-top: clamp(48px, 7vw, 88px);
+  padding: clamp(36px, 6vw, 64px) clamp(20px, 4vw, 48px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: linear-gradient(
+    315deg,
+    color-mix(in srgb, var(--bg-secondary) 88%, var(--bg-primary)),
+    var(--bg-primary)
+  );
+  text-align: center;
+}
+
+.closing h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  font-weight: 760;
+  letter-spacing: -0.022em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.closing p {
+  max-width: 54ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: clamp(0.95rem, 1.3vw, 1.05rem);
+  font-weight: 500;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.closing .actions {
+  justify-content: center;
+  margin-top: 12px;
+}
+
+@media (max-width: 860px) {
+  .split,
+  .points[data-across] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .intro h1 {
+    font-size: clamp(2.5rem, 9vw, 3.6rem);
+  }
+}
+
+@media (max-width: 480px) {
+  /* One way in per row, each the width of the column: a thumb does not aim. */
+  .closing .actions {
+    align-self: stretch;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .closing .actions a {
+    justify-content: center;
+  }
+}

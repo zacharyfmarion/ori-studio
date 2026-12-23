@@ -80,6 +80,7 @@ fn swivel(state: &State, valley: f64, mountain: f64, kind: SwivelKind) -> Swivel
         valley: sheet_ray(state, valley),
         mountain: sheet_ray(state, mountain),
         kind,
+        valley_on: Default::default(),
     }
 }
 

@@ -40,9 +40,11 @@
 //! - `o:` is one per pair of faces lying in one plane and overlapping, by the
 //!   same FOLD sign: a 3D state stores exactly that side.
 //! - `v:` is the 3×3 linear part of the home camera after the pose of the face
-//!   with the smallest witness: the view as the camera sees that face.
+//!   with the smallest witness: the view as the camera sees that face. The
+//!   home camera is the view's motion, then the state's tilt when a step
+//!   turned it in 3D (`SpatialParts::home`); a state never turned in 3D has
+//!   no tilt, so its `v:` is the view's alone, as it always was.
 
-use oristudio_fold::spatial::Pose;
 use oristudio_fold::{Crease, CreaseKind, FaceId, Letter, SpatialState, State};
 use oristudio_geometry::convex;
 
@@ -156,9 +158,11 @@ pub fn spatial_canonical_keys(state: &SpatialState) -> Vec<String> {
         .min_by(|a, b| a.1.cmp(b.1))
         .map(|(face, _)| face.id);
     if let Some(pose) = reference.and_then(|f| state.pose(f)) {
-        // The home camera, as the rigid motion of its 2D view: turned over is
-        // a half turn about an axis in the table.
-        let camera = Pose::embed(&parts.view.transform());
+        // The home camera: the rigid motion of its 2D view (turned over is a
+        // half turn about an axis in the table), then the state's tilt when
+        // it was turned in 3D. Without a tilt it is the view's motion alone,
+        // the same bits as before tilts existed.
+        let camera = parts.home();
         let seen = camera.compose(&pose).r;
         let entries: Vec<String> = seen
             .iter()

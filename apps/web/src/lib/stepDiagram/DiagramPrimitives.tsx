@@ -34,6 +34,9 @@ import {
   polylinePieces,
   projectedPathLength,
   pushArrowDrawn,
+  pushArrowMiterLimit,
+  repeatArrowDrawn,
+  repeatArrowPathData,
   rightAngleDrawn,
   rightAnglePathData,
   reversedStretches,
@@ -313,6 +316,7 @@ export function canLeavePaper(primitive: StepDiagramPrimitive): boolean {
     case 'path-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'rotate':
     case 'turn-over':
@@ -691,14 +695,22 @@ function diagramPrimitiveShape(
       return canLeavePaper(primitive) ? onAndOffPaper(context, index, draw) : draw(context);
     }
     case 'fold-arrow': {
-      const arrow = foldArrowDrawn(primitive.out, project, context.marks);
+      const arrow = foldArrowDrawn(
+        primitive.out,
+        project,
+        context.marks,
+        primitive.constantHead === true,
+        primitive.fromTail === true
+      );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted: the return, running
       // back beside the stroke out, takes them from its other end.
       const strokes = [
         ...arcPieces(arrow.out, primitive.out, primitive.hidden),
-        ...arcPieces(arrow.back, arrow.back, reversedStretches(primitive.hidden)),
+        ...(arrow.back
+          ? arcPieces(arrow.back, arrow.back, reversedStretches(primitive.hidden))
+          : []),
       ].map(({ arc, hidden }) => ({
         d: arcPathData(arc, project),
         dots: hidden
@@ -727,7 +739,12 @@ function diagramPrimitiveShape(
     }
     case 'one-way-arrow': {
       // The fold arrow's head and its landing on a mark; no return.
-      const arrow = oneWayArrowDrawn(primitive.out, project, context.marks);
+      const arrow = oneWayArrowDrawn(
+        primitive.out,
+        project,
+        context.marks,
+        primitive.constantHead === true
+      );
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       const centre = project(primitive.out.center);
       // Behind a flap (15e), its stretches there dotted; the head stays solid.
@@ -774,7 +791,9 @@ function diagramPrimitiveShape(
         primitive.fold,
         project,
         context.marks,
-        primitive.back
+        primitive.back,
+        primitive.constantHead === true,
+        primitive.fromTail === true
       );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
@@ -833,7 +852,8 @@ function diagramPrimitiveShape(
         primitive.to,
         primitive.kinks,
         primitive.mirrored,
-        project
+        project,
+        primitive.constantHead === true
       );
       if (!arrow) return null;
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
@@ -871,13 +891,37 @@ function diagramPrimitiveShape(
         </g>
       ));
     }
+    case 'repeat-arrow': {
+      // Strokes in the arrow's pen, solid: its stem, a stroke across it for
+      // each repeat, and its open head, mitred sharp at the tip.
+      const arrow = repeatArrowDrawn(primitive.from, primitive.to, primitive.repeats, project);
+      if (!arrow) return null;
+      const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
+      return onAndOffPaper(context, index, (inks) => (
+        <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
+          <path
+            d={repeatArrowPathData(arrow)}
+            fill="none"
+            {...stroke}
+            strokeDasharray={undefined}
+            strokeLinejoin="miter"
+            {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (ink) =>
+              strokeInk(ink.lines.arrow, stroke.strokeOpacity)
+            )}
+          />
+        </g>
+      ));
+    }
     case 'push-arrow': {
-      const outline = pushArrowDrawn(primitive.from, primitive.to, project);
+      const { look } = primitive;
+      const outline = pushArrowDrawn(primitive.from, primitive.to, project, look);
       if (!outline) return null;
       const d = polygonPathData(outline);
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
+      const miterLimit = pushArrowMiterLimit(look);
       // Hollow: the paper's face inside, so a line under it does not run
-      // through the shape, and the outline in the arrow's pen, solid.
+      // through the shape, and the outline in the arrow's pen, solid — a
+      // fishtail's tail points mitred sharp.
       return onAndOffPaper(context, index, (inks) => (
         <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
           <path
@@ -896,6 +940,8 @@ function diagramPrimitiveShape(
             {...stroke}
             strokeDasharray={undefined}
             strokeLinejoin="miter"
+            // The straight arrow's markup as it always was: SVG's own limit.
+            {...(look ? { strokeMiterlimit: miterLimit } : {})}
             {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
               strokeInk(line.lines.arrow, stroke.strokeOpacity)
             )}

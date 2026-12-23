@@ -39,7 +39,10 @@
 //! only one, or the first Edit's own search finds within
 //! [`SEARCH_3D_BUDGET_MS`] that the 3D state's gate accepts — so it is held
 //! with that one order, ‹ 1 of 1 ›, and its pick lands a `spatial` jump. The
-//! search runs in the engine's worker, never on the page.
+//! search runs in the engine's worker, never on the page. A Collapse with a
+//! crease folded short of flat is held the same way, its orders carried from
+//! the same Collapse folded flat, and its pick lands a `collapse` step
+//! ([`Imports::open_collapse`]).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -51,13 +54,15 @@ use oristudio_cp::folding::{
 use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_cp::geometry::Point;
 use oristudio_cp::session::{CpSession, EngineError, FoldSource};
+use oristudio_fold::collapse::derive;
 use oristudio_fold::complete::{Completions, Deadline};
 use oristudio_fold::reversal::StateRef;
-use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource};
+use oristudio_fold::steer::{ImportedFaces, ImportedLook, LayerSource, ViewSide};
 use oristudio_fold::{
-    Check, ChoiceCount, CollapseCrease, Collapsing, CompletionRefusal, CompletionSession,
-    CreasePatternInput, FaceId, FixedKind, FixedPair, HeldPoint, ImportKind, ImportRefusal,
-    ImportTarget, Imported, ImportedPattern, Sheet, StartSide, State,
+    Check, ChoiceCount, CollapseHold, CollapseNamed, Collapsing, CompletionRefusal,
+    CompletionSession, CreasePatternInput, FaceId, FixedKind, FixedPair, HeldPoint, ImportKind,
+    ImportRefusal, ImportTarget, Imported, ImportedPattern, Sheet, StartSide, State,
+    collapse_flat_findings,
 };
 use oristudio_geometry::convex;
 use oristudio_layer_order::LayerOrder;
@@ -67,7 +72,7 @@ use super::kernel::{carried_orders, cp_json, input_of_cp_json, load, model_of_cp
 use super::wire::{
     AdoptedPaper, CheckWireLimits, Checked, Collapse, ComponentCount, CpFile, CpJump, CpOrigin,
     HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold, LayerOpening, Limits, Opened,
-    OpenedSpatial, SessionOpened, SheetFound, Target,
+    OpenedHeld, OpenedSpatial, SessionOpened, SheetFound, Target,
 };
 use crate::bridge::Bridge;
 use crate::wire::{Choices, Op, Outcome, Paper, PaperSide};
@@ -81,6 +86,15 @@ use crate::wire::{Choices, Op, Outcome, Paper, PaperSide};
 /// nothing.
 pub const SEARCH_3D_BUDGET_MS: f64 = 10_000.0;
 
+/// When a search for a 3D order begun now must stop
+/// ([`SEARCH_3D_BUDGET_MS`]).
+fn search_deadline() -> Deadline {
+    Deadline {
+        now_ms: crate::ops_crimp_tuck::clock::now_ms,
+        at_ms: crate::ops_crimp_tuck::clock::now_ms() + SEARCH_3D_BUDGET_MS,
+    }
+}
+
 /// Every opened import the caller still holds. Handles start at 1 and are
 /// never reused while this store lives.
 #[derive(Debug, Default)]
@@ -91,18 +105,15 @@ pub struct Imports {
     last: u32,
 }
 
-/// An opened import that lands in 3D: its one order, found as it opened, as
-/// the `cp-jump` it lands stores it.
+/// An opened import that lands in 3D: its one order, found as it opened, in
+/// the op its step stores — a file's `spatial` jump, which keeps the point
+/// it holds still when a held spot chose its root (`CpJump::held_at`,
+/// `ImportedSpatial::held`), or a Collapse, which keeps its own
+/// (`Collapse::held_at`). Nothing about it changes once it is held.
 #[derive(Debug)]
 struct HeldSpatial {
     placed: Placed,
-    cp_json: String,
-    origin: CpOrigin,
-    order_json: String,
-    /// The point it holds still, in the sheet frame, when a held spot chose
-    /// its root (`ImportedSpatial::held`), which its step keeps
-    /// (`CpJump::held_at`) so that every replay holds that face again.
-    held_at: Option<[f64; 2]>,
+    stored: JumpOp,
 }
 
 /// A file's pattern as it opened: flat, with its orders completed, or in 3D
@@ -124,31 +135,124 @@ struct Held {
     session: Option<Checking>,
     /// Opened by [`Imports::layer_opening`].
     layer: Option<LayerLink>,
-    /// How far [`Imports::turn`] has turned the import's view, degrees
-    /// clockwise on screen from the target's, in (−180, 180]: what every
-    /// step it lands stores (`CpJump::turn_deg`).
+    /// How [`Imports::turn`] has turned the import's view from the target's:
+    /// what every step it lands stores.
+    view: Viewed,
+}
+
+/// How an import's view is turned from the view of the step it lands after
+/// (which an import keeps, plan D16), as its step stores it: turned over side
+/// to side first, as a Turn over step turns it (`CpJump::turned_over`), then
+/// turned clockwise on screen as the step is then seen (`CpJump::turn_deg`).
+/// The Layer order dialog's Side and Rotate on the import
+/// ([`Imports::turn`]); the default, no turn, for every other import.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Viewed {
+    /// Degrees clockwise on screen, in (−180, 180].
     turn_deg: f64,
+    turned_over: bool,
+}
+
+impl Viewed {
+    /// This view turned over side to side as well, or back: seen from the
+    /// other side the same turn of the paper reads the other way round.
+    fn turned_over(self) -> Viewed {
+        Viewed {
+            turn_deg: stored_turn(-self.turn_deg),
+            turned_over: !self.turned_over,
+        }
+    }
+
+    /// This view turned `by` degrees more, clockwise on screen as it is seen.
+    fn turned(self, by: f64) -> Viewed {
+        Viewed {
+            turn_deg: stored_turn(self.turn_deg + by),
+            ..self
+        }
+    }
+
+    /// `look`, an import's look in this view, as it would be in the
+    /// target's: with neither the turn nor the turn-over.
+    fn undone(self, look: ImportedLook) -> ImportedLook {
+        if self.turned_over {
+            ImportedLook {
+                side: other_side(look.side),
+                turn_deg: wrap_turn(self.turn_deg - look.turn_deg),
+            }
+        } else {
+            ImportedLook {
+                side: look.side,
+                turn_deg: wrap_turn(look.turn_deg - self.turn_deg),
+            }
+        }
+    }
+}
+
+/// Show `pattern`, whose view is `view` from the target's, as the Layer
+/// order dialog's folded pane showed it at Apply (`faces` read its look):
+/// from the side the dialog opened on — turned over as it was then
+/// (`opened_over`), which the dialog's turns are read from — turned to
+/// `turn_deg` clockwise from that side's picture, as the dialog's Rotate
+/// turns it ([`ImportedFaces::turn_to`]); then, when `side` is the other
+/// side, turned over side to side, since the dialog draws the other side's
+/// picture as this one turned and then mirrored. Answers the view the step
+/// stores. `turn_deg` must be a number.
+fn shown_as(
+    faces: &ImportedFaces,
+    pattern: &mut ImportedPattern,
+    mut view: Viewed,
+    opened_over: bool,
+    turn_deg: f64,
+    side: Option<ViewSide>,
+) -> Viewed {
+    if view.turned_over != opened_over {
+        pattern.turn_over_view();
+        view = view.turned_over();
+    }
+    view = view.turned(faces.turn_to(pattern, turn_deg));
+    if side.is_some_and(|side| side != faces.look(pattern).side) {
+        pattern.turn_over_view();
+        view = view.turned_over();
+    }
+    view
+}
+
+fn other_side(side: ViewSide) -> ViewSide {
+    match side {
+        ViewSide::Front => ViewSide::Back,
+        ViewSide::Back => ViewSide::Front,
+    }
 }
 
 /// Where a held pattern came from, which is what its step stores: a crease
 /// pattern file's text (a `cp-jump`), or the stretches a Collapse changed in
-/// its parent's own pattern (a `collapse`, [`super::collapse`]).
+/// its parent's own pattern and the lines it added, as the engine stores
+/// them (a `collapse`, [`super::collapse`]).
 #[derive(Debug)]
 enum Source {
-    File { cp_json: String, origin: CpOrigin },
-    Collapse { creases: Vec<CollapseCrease> },
+    File {
+        cp_json: String,
+        origin: CpOrigin,
+    },
+    /// A Collapse: the lists as its step stores them, and the point whose
+    /// paper it holds still (`heldAt`), when one is.
+    Collapse {
+        named: CollapseNamed,
+        held_at: Option<[f64; 2]>,
+    },
 }
 
 impl Source {
     /// The op that lands `pattern` with `order_json`, as the step stores it,
     /// and as `Bridge::apply` takes it: a file's holds the point the pattern
-    /// held (`ImportedPattern::held`), so its replays hold the same face, and
-    /// after a 3D state the `up` its root lands by (plan D5).
+    /// held (`ImportedPattern::held`), so its replays hold the same face,
+    /// how its view is turned over and turned from the target's, and after a
+    /// 3D state the `up` its root lands by (plan D5).
     fn op(
         &self,
         pattern: &ImportedPattern,
         order_json: String,
-        turn_deg: f64,
+        view: Viewed,
         up: Option<PaperSide>,
     ) -> (Op, JumpOp) {
         match self {
@@ -157,18 +261,16 @@ impl Source {
                     cp_json: cp_json.clone(),
                     order_json,
                     origin: *origin,
-                    turn_deg,
+                    turn_deg: view.turn_deg,
+                    turned_over: view.turned_over,
                     held_at: pattern.held(),
                     up,
                     spatial: false,
                 };
                 (Op::CpJump(jump.clone()), JumpOp::CpJump(jump))
             }
-            Source::Collapse { creases } => {
-                let collapse = Collapse {
-                    creases: creases.clone(),
-                    order_json,
-                };
+            Source::Collapse { named, held_at } => {
+                let collapse = Collapse::of(named, *held_at, order_json);
                 (Op::Collapse(collapse.clone()), JumpOp::Collapse(collapse))
             }
         }
@@ -182,6 +284,9 @@ impl Source {
 struct LayerLink {
     digest: String,
     faces: ImportedFaces,
+    /// Whether the import's view was turned over when the dialog opened on
+    /// it: the side its look gave, which the dialog's turn is read from.
+    opened_over: bool,
 }
 
 /// A held import's checking session and the order it shows.
@@ -288,22 +393,23 @@ impl Imports {
                 }
                 Imported::Spatial(pattern) => {
                     let carried = carried_orders(file.format, bytes, given);
-                    let deadline = Deadline {
-                        now_ms: crate::ops_crimp_tuck::clock::now_ms,
-                        at_ms: crate::ops_crimp_tuck::clock::now_ms() + SEARCH_3D_BUDGET_MS,
+                    let ordered = pattern.ordered(&carried, Some(search_deadline()))?;
+                    let jump = CpJump {
+                        cp_json,
+                        order_json: jump::spatial_order_json(&ordered.state)?,
+                        origin: file.origin(),
+                        turn_deg: 0.0,
+                        turned_over: false,
+                        held_at: pattern.held(),
+                        up: placed.up(),
+                        spatial: true,
                     };
-                    let ordered = pattern.ordered(&carried, Some(deadline))?;
-                    let order_json = jump::spatial_order_json(&ordered.state)?;
-                    let summary = pattern.summary().clone();
                     Opening::Spatial(
                         HeldSpatial {
                             placed,
-                            cp_json,
-                            origin: file.origin(),
-                            order_json,
-                            held_at: pattern.held(),
+                            stored: JumpOp::CpJump(jump),
                         },
-                        summary,
+                        pattern.summary().clone(),
                         OpenedSpatial {
                             order: ordered.source,
                             others: ordered.others,
@@ -338,58 +444,149 @@ impl Imports {
                     components: Vec::new(),
                     nodes: 0,
                     spatial: Some(spatial),
+                    held: None,
                 }
             }
         }))
     }
 
-    /// Collapse (`implementation-plans/fold-collapse-existing-creases.md`):
-    /// the held state's own crease pattern with `creases` changed, imported
-    /// after it and its order completed within `limits`, held as an import
-    /// is. Its picks land `collapse` steps, which store the stretches and the
-    /// order and nothing else ([`super::collapse`]).
+    /// Collapse (`implementation-plans/fold-collapse-existing-creases.md`,
+    /// `implementation-plans/fold-collapse-new-creases.md`): the held state's
+    /// own crease pattern with `named`'s creases changed and its new lines
+    /// added, imported after it and its order completed within `limits`,
+    /// held as an import is. The paper under `held` holds still, or with
+    /// none the paper that keeps the most of the sheet where it was
+    /// (`implementation-plans/fold-collapse-hold-still.md`); the answer says
+    /// which, and the pieces of paper that move as one. Its picks land
+    /// `collapse` steps, which store the lists, the point held and the order
+    /// ([`super::collapse`]).
+    ///
+    /// The engine's own check at each vertex and the import decide whether
+    /// it opens. When either refuses, the pattern it derives goes through
+    /// Edit's foldability check, and the refusal carries every vertex Edit
+    /// marks among those the Collapse touches ([`IoRefusal::Marked`]), so the
+    /// tool marks them as Edit would
+    /// (`implementation-plans/fold-collapse-foldability-markers.md`, D1,
+    /// D2). What Edit marks never refuses a Collapse itself: Edit's
+    /// tolerance marks vertices of imported designs that fold flat. A replay
+    /// ([`super::collapse`]) runs the engine's own check alone.
+    ///
+    /// **A crease folded short of flat** (an entry's `angle`,
+    /// `implementation-plans/fold-collapse-fold-angles.md`) lands it in 3D,
+    /// through Edit's 3D gate, as Import CP lands a pattern with angles:
+    /// held with its one order, ‹ 1 of 1 ›, and the answer's `spatial` says
+    /// where that came from — the same Collapse folded flat (`carried`, D6),
+    /// no stacking at all, or Edit's search within [`SEARCH_3D_BUDGET_MS`]
+    /// (`searched`). Edit's marks then include its 3D findings at the
+    /// vertices a fold short of flat meets (D9).
     pub fn open_collapse(
         &mut self,
         bridge: &Bridge,
         state: u32,
-        creases: &[CollapseCrease],
+        named: &CollapseNamed,
         limits: &Limits,
+        held: Option<[f64; 2]>,
     ) -> Result<Outcome<Opened>, IoCallError> {
         // A Collapse changes a flat state's own creases (plan D6).
         let parent = match bridge.flat_parent(state, "collapse")? {
             Ok(parent) => parent,
             Err(refusal) => return Ok(Outcome::Refused(refusal)),
         };
+        let hold = held.map_or(CollapseHold::MostPaper, CollapseHold::At);
         let opened = (|| -> Result<_, IoRefusal> {
-            let collapsing = Collapsing::new(parent, creases)?;
-            let completions = collapsing.pattern().complete(&limits.completion())?;
-            Ok((collapsing, completions))
+            let derived = derive(parent, named)?;
+            let decided = (|| -> Result<_, IoRefusal> {
+                let collapsing = Collapsing::from_derived(parent, derived.clone(), hold)?;
+                let landing = match collapsing.flat() {
+                    Some(pattern) => {
+                        let completions = pattern.complete(&limits.completion())?;
+                        CollapseLanding::Flat(Box::new(pattern.clone()), completions)
+                    }
+                    None => {
+                        let ordered = collapsing
+                            .ordered(parent, &limits.completion(), Some(search_deadline()))
+                            .ok_or_else(|| internal("a 3D Collapse has no 3D order"))??;
+                        CollapseLanding::Spatial(
+                            jump::spatial_order_json(&ordered.state)?,
+                            OpenedSpatial {
+                                order: ordered.source,
+                                others: ordered.others,
+                            },
+                        )
+                    }
+                };
+                Ok((collapsing, landing))
+            })();
+            // What Edit marks goes with a refusal alone, so it is read only then.
+            decided.map_err(|refusal| refusal.marked(collapse_flat_findings(parent, &derived)))
         })();
-        let (collapsing, completions) = match opened {
+        let (collapsing, landing) = match opened {
             Ok(opened) => opened,
             Err(refusal) => return Ok(Outcome::Refused(refusal.into())),
         };
-        let source = Source::Collapse {
-            creases: collapsing.creases().to_vec(),
+        let held_at = collapsing.held();
+        let reported = collapsing.pieces(parent).and_then(|pieces| {
+            // With no point held, the parent's root continues: its paper.
+            let at = held_at.or_else(|| parent.face_witness(parent.root()))?;
+            Some(OpenedHeld {
+                at,
+                pieces: pieces.pieces,
+                piece: pieces.held,
+                root: pieces.root,
+            })
+        });
+        let named = collapsing.named();
+        let placed = Placed::After(state, None);
+        let opened = match landing {
+            CollapseLanding::Flat(pattern, completions) => {
+                let source = Source::Collapse {
+                    named: named.clone(),
+                    held_at,
+                };
+                self.hold_opened(placed, source, *pattern, completions, limits)
+            }
+            CollapseLanding::Spatial(order_json, spatial) => {
+                let stored = JumpOp::Collapse(Collapse::of(named, held_at, order_json));
+                Opened {
+                    import: self.hold_spatial(HeldSpatial { placed, stored }),
+                    summary: collapsing.imported().summary().clone(),
+                    paper: None,
+                    count: ChoiceCount {
+                        orders: 1,
+                        exact: true,
+                    },
+                    components: Vec::new(),
+                    nodes: 0,
+                    spatial: Some(spatial),
+                    held: None,
+                }
+            }
         };
-        Ok(Outcome::Ok(self.hold_opened(
-            Placed::After(state, None),
-            source,
-            collapsing.pattern().clone(),
-            completions,
-            limits,
-        )))
+        Ok(Outcome::Ok(Opened {
+            held: reported,
+            ..opened
+        }))
     }
 
     /// The op that lands the order `choice` picks of a held Collapse, as its
     /// step stores it, landing nothing: the tool previews and commits it as
-    /// it does any step. Not a Collapse, or a choice that names no order, is
-    /// the caller's mistake.
+    /// it does any step. One that lands in 3D has its one order, which no
+    /// choice names. Not a Collapse, or a choice that names no order, is the
+    /// caller's mistake.
     pub fn collapse_op(
         &self,
         import: u32,
         choice: &[usize],
     ) -> Result<Outcome<Collapse>, IoCallError> {
+        if let Some(held) = self.spatial.get(&import) {
+            no_choice(import, choice)?;
+            return match &held.stored {
+                JumpOp::Collapse(collapse) => Ok(Outcome::Ok(collapse.clone())),
+                JumpOp::CpJump(_) => Err(IoCallError::invalid(format!(
+                    "import {import} is no Collapse"
+                ))),
+            };
+        }
         let held = self.flat(import)?;
         if !matches!(held.source, Source::Collapse { .. }) {
             return Err(IoCallError::invalid(format!(
@@ -406,7 +603,11 @@ impl Imports {
             .map_err(IoRefusal::from)
             .and_then(|state| jump::order_json(&state));
         Ok(match stored {
-            Ok(order_json) => match held.source.op(&held.pattern, order_json, 0.0, None).1 {
+            Ok(order_json) => match held
+                .source
+                .op(&held.pattern, order_json, Viewed::default(), None)
+                .1
+            {
                 JumpOp::Collapse(collapse) => Outcome::Ok(collapse),
                 JumpOp::CpJump(_) => {
                     return Err(IoCallError::invalid(format!(
@@ -449,7 +650,7 @@ impl Imports {
             limits: *limits,
             session: None,
             layer: None,
-            turn_deg: 0.0,
+            view: Viewed::default(),
         });
         Opened {
             import,
@@ -459,6 +660,7 @@ impl Imports {
             components,
             nodes,
             spatial: None,
+            held: None,
         }
     }
 
@@ -498,6 +700,7 @@ impl Imports {
                 })
                 .collect(),
             spatial: None,
+            held: None,
         };
         held.completions = completions;
         held.limits = *limits;
@@ -515,21 +718,9 @@ impl Imports {
     ) -> Result<Outcome<Landed>, IoCallError> {
         // A 3D import has its one order: no component to choose in.
         if let Some(held) = self.spatial.get(&import) {
-            if !choice.is_empty() {
-                return Err(IoCallError::invalid(format!(
-                    "import {import} lands in 3D with one order: pick it with no choice, not {choice:?}"
-                )));
-            }
-            let jump = CpJump {
-                cp_json: held.cp_json.clone(),
-                order_json: held.order_json.clone(),
-                origin: held.origin,
-                turn_deg: 0.0,
-                held_at: held.held_at,
-                up: held.placed.up(),
-                spatial: true,
-            };
-            return land_op(bridge, held.placed.clone(), jump);
+            no_choice(import, choice)?;
+            let op = held.stored.applied();
+            return land_held_op(bridge, held.placed.clone(), op, held.stored.clone());
         }
         let held = self.flat(import)?;
         let order = held.completions.order(choice).ok_or_else(|| {
@@ -552,22 +743,32 @@ impl Imports {
             Ok(order_json) => {
                 let (op, stored) =
                     held.source
-                        .op(&held.pattern, order_json, held.turn_deg, held.placed.up());
+                        .op(&held.pattern, order_json, held.view, held.placed.up());
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
         }
     }
 
-    /// Turn a held import opened onto the Layer order dialog
-    /// ([`Imports::layer_opening`]) so that Fold shows it turned `turn_deg`,
-    /// clockwise on screen, from Oriedita's picture of the side it shows: the
-    /// dialog's Rotate, in its opening's `look` terms, which the import's
-    /// look reads back. Every step it lands after this stores the turn
-    /// (`CpJump::turn_deg`), so the imported step is drawn turned, with no
-    /// rotate step after it. Answers the look it has now. Not opened onto
-    /// the dialog, or a turn that is not a number, is the caller's mistake.
-    pub fn turn(&mut self, import: u32, turn_deg: f64) -> Result<ImportedLook, IoCallError> {
+    /// Show a held import opened onto the Layer order dialog
+    /// ([`Imports::layer_opening`]) as the dialog's folded pane showed it at
+    /// Apply: turned `turn_deg`, clockwise on screen, from Oriedita's picture
+    /// of the side it opened on (the dialog's Rotate, in its opening's `look`
+    /// terms); then, when `side` is the other side of the dialog's fold,
+    /// turned over side to side (the dialog's Side, whose other side the
+    /// dialog draws as that picture mirrored). `None` is the side it opened
+    /// on. The import's look reads it back. Every step it lands after this
+    /// stores the turn and the turn-over (`CpJump::turn_deg`,
+    /// `CpJump::turned_over`), so the imported step is drawn so, with no
+    /// rotate or Turn over step after it. The same call again changes
+    /// nothing. Answers the look it has now. Not opened onto the dialog, or a
+    /// turn that is not a number, is the caller's mistake.
+    pub fn turn(
+        &mut self,
+        import: u32,
+        turn_deg: f64,
+        side: Option<ViewSide>,
+    ) -> Result<ImportedLook, IoCallError> {
         let held = self.flat_mut(import)?;
         if !turn_deg.is_finite() {
             return Err(IoCallError::invalid("the turn must be a number of degrees"));
@@ -577,8 +778,14 @@ impl Imports {
                 "import {import} is not open in the Layer order dialog: open it first"
             ))
         })?;
-        let by = link.faces.turn_to(&mut held.pattern, turn_deg);
-        held.turn_deg = stored_turn(held.turn_deg + by);
+        held.view = shown_as(
+            &link.faces,
+            &mut held.pattern,
+            held.view,
+            link.opened_over,
+            turn_deg,
+            side,
+        );
         Ok(link.faces.look(&held.pattern))
     }
 
@@ -646,11 +853,13 @@ impl Imports {
             .ok_or("no_subfaces")?;
             let look = faces.look(&held.pattern);
             // Every face of the flat sheet lands where the sheet has it, so a
-            // face held anew is seen as this one is, but for the dialog's Rotate.
+            // face held anew is seen as this one is, but for the dialog's Side
+            // and Rotate.
+            let rest = held.view.undone(look);
             let hold = holds.then(|| LayerHold {
                 spot: held.pattern.held().map(|at| held.pattern.to_input(at)),
-                rest_turn_deg: wrap_turn(look.turn_deg - held.turn_deg),
-                rest_side: look.side,
+                rest_turn_deg: rest.turn_deg,
+                rest_side: rest.side,
             });
             Ok((source, faces, shown, look, hold))
         })();
@@ -659,6 +868,7 @@ impl Imports {
                 held.layer = Some(LayerLink {
                     digest: source.digest.clone(),
                     faces,
+                    opened_over: held.view.turned_over,
                 });
                 Outcome::Ok(LayerOpening {
                     source,
@@ -683,12 +893,13 @@ impl Imports {
     /// With `moved`, the dialog's Hold still pin moved the face held
     /// (`implementation-plans/hold-still-face.md`, P10): the import is made
     /// again after the flat sheet holding the face under the pin's spot,
-    /// which must be the face the dialog held, and turned to the dialog's
-    /// turn in that face's terms (`rehold`); the relations seed it as they
-    /// came, read from the opening's starting face, and the step keeps the
-    /// spot (`CpJump::held_at`) and the turn. Only an import whose opening
-    /// could offer the pin takes it. A refusal, or a mistake, leaves the
-    /// import as it was: its turn, its match and its chooser.
+    /// which must be the face the dialog held, and shown from the dialog's
+    /// side and turn in that face's terms (`rehold`); the relations seed it
+    /// as they came, read from the opening's starting face, and the step
+    /// keeps the spot (`CpJump::held_at`), the turn-over and the turn. Only
+    /// an import whose opening could offer the pin takes it. A refusal, or a
+    /// mistake, leaves the import as it was: its view, its match and its
+    /// chooser.
     pub fn pick_layer_order(
         &self,
         bridge: &mut Bridge,
@@ -721,10 +932,10 @@ impl Imports {
         let mapped = link.faces.to_imported(&pairs).ok_or_else(|| {
             IoCallError::invalid("a relation names a face the dialog's fold does not have")
         })?;
-        let (pattern, turn_deg) = match moved {
-            None => (Cow::Borrowed(&held.pattern), held.turn_deg),
+        let (pattern, view) = match moved {
+            None => (Cow::Borrowed(&held.pattern), held.view),
             Some(moved) => match rehold(held, link, moved)? {
-                Ok(Reheld { pattern, turn_deg }) => (Cow::Owned(pattern), turn_deg),
+                Ok(Reheld { pattern, view }) => (Cow::Owned(pattern), view),
                 Err(refusal) => return Ok(Outcome::Refused(refusal.into())),
             },
         };
@@ -738,9 +949,7 @@ impl Imports {
             .and_then(|state| jump::order_json(&state));
         match jump {
             Ok(order_json) => {
-                let (op, stored) = held
-                    .source
-                    .op(&pattern, order_json, turn_deg, held.placed.up());
+                let (op, stored) = held.source.op(&pattern, order_json, view, held.placed.up());
                 land_held_op(bridge, held.placed.clone(), op, stored)
             }
             Err(refusal) => Ok(Outcome::Refused(refusal.into())),
@@ -915,8 +1124,27 @@ impl Imports {
 
 fn lands_in_3d(import: u32) -> IoCallError {
     IoCallError::invalid(format!(
-        "import {import} lands in 3D with its one order: only a pick or a release takes it"
+        "import {import} lands in 3D with its one order: only a pick, a Collapse's op or a release takes it"
     ))
+}
+
+/// A choice of an import that lands in 3D, which has its one order: none.
+fn no_choice(import: u32, choice: &[usize]) -> Result<(), IoCallError> {
+    if choice.is_empty() {
+        Ok(())
+    } else {
+        Err(IoCallError::invalid(format!(
+            "import {import} lands in 3D with one order: pick it with no choice, not {choice:?}"
+        )))
+    }
+}
+
+/// A Collapse opened, before it is held: flat with its orders completed, or
+/// in 3D with its one order, as its step stores it, and where that came
+/// from.
+enum CollapseLanding {
+    Flat(Box<ImportedPattern>, Completions),
+    Spatial(String, OpenedSpatial),
 }
 
 /// "Import starting sheet": the sheet the border of the crease pattern in
@@ -988,13 +1216,23 @@ pub(crate) fn import_any(
 }
 
 /// The engine's target for an import after `state` holding the spot `held`
-/// names, if it names one on the paper ([`held_in_input`]).
+/// names, if it names one on the paper ([`held_in_input`]) and `state` is
+/// the flat sheet a sequence starts from (step 0). Edit's spot is for the
+/// first step ([`Target`]): after a fold the model continues from it, as
+/// every import after a step does
+/// (`implementation-plans/fold-collapse-hold-still.md`, D5). A step stores
+/// the point it held, and its replays hold it wherever the step lands
+/// ([`super::jump::land_after`]).
 fn holding<'a>(
     input: &CreasePatternInput,
     state: &'a State,
     held: Option<[f64; 2]>,
 ) -> ImportTarget<'a> {
-    match held.and_then(|held| held_in_input(input, held)) {
+    let first_step = state.step() == 0;
+    match held
+        .filter(|_| first_step)
+        .and_then(|held| held_in_input(input, held))
+    {
         Some(at) => ImportTarget::Holding {
             after: state,
             held: HeldPoint::Input(at),
@@ -1098,19 +1336,20 @@ fn opened_on_root(
 }
 
 /// An import made again for a held pick ([`rehold`]): the pattern its order
-/// is seeded on and its step lands, and the turn the step stores.
+/// is seeded on and its step lands, and how the step's view is turned.
 struct Reheld {
     pattern: ImportedPattern,
-    /// From the target's view, as `CpJump::turn_deg` stores it.
-    turn_deg: f64,
+    /// From the target's view, as the step stores it.
+    view: Viewed,
 }
 
 /// `held` imported again after the flat sheet, holding the face under the
 /// spot the Layer order dialog's pin moved to
-/// (`implementation-plans/hold-still-face.md`, P10), and turned to the
-/// dialog's turn in that face's terms ([`ImportedFaces::held_by`]): the
-/// pattern is the import's own, face for face (its faces are numbered by the
-/// same arrangement), with another root. Nothing of `held` changes.
+/// (`implementation-plans/hold-still-face.md`, P10), and shown as the dialog
+/// showed it, its turn and side in that face's terms
+/// ([`ImportedFaces::held_by`]): the pattern is the import's own, face for
+/// face (its faces are numbered by the same arrangement), with another root.
+/// Nothing of `held` changes.
 ///
 /// Thrown, as the caller's mistake: an import whose opening offers no pin (a
 /// Collapse, or one after a step), a spot or a turn that is no number, a
@@ -1146,8 +1385,8 @@ fn rehold(
             IoCallError::invalid("the face held must be a face of the dialog's fold, from 1")
         })?;
     // The view an import keeps from the sheet: turned over for a sequence
-    // started from the back. A turn never turns it over.
-    let start = if held.pattern.unordered().parts().view.flipped {
+    // started from the back, before the dialog's Side turned it over.
+    let start = if held.pattern.unordered().parts().view.flipped != held.view.turned_over {
         StartSide::Back
     } else {
         StartSide::Front
@@ -1178,11 +1417,16 @@ fn rehold(
             reason: "faces_differ",
         }));
     };
-    let by = faces.turn_to(&mut pattern, moved.turn_deg);
-    Ok(Ok(Reheld {
-        pattern,
-        turn_deg: stored_turn(by),
-    }))
+    // Made from the target's view, which shows the rest side the turn is read from.
+    let view = shown_as(
+        &faces,
+        &mut pattern,
+        Viewed::default(),
+        false,
+        moved.turn_deg,
+        moved.side.map(ViewSide::from),
+    );
+    Ok(Ok(Reheld { pattern, view }))
 }
 
 /// A turn as a step stores it (`CpJump::turn_deg`): the shorter way round,

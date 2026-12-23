@@ -24,6 +24,7 @@ import type {
   OristudioCpFoldedFigureState,
 } from '../engine/oristudioCpTypes';
 import { modelRadius } from './folded3dModelReader';
+import { withRollAbsorbed, type SimulatorOrbitView } from './orbit/simulatorOrbit';
 
 /**
  * Where the camera is, in the figure's own terms.
@@ -230,6 +231,23 @@ export const FOLDED_FIGURE_CAMERA_KEYS: ReadonlySet<string> = new Set([
   'zoom',
   'orient',
 ]);
+
+/**
+ * The camera an orbit view is stored as: its roll folded into the orientation
+ * (`withRollAbsorbed`, the picture unchanged), then its yaw, pitch and zoom,
+ * and the orientation when it has one. The fields
+ * {@link FOLDED_FIGURE_CAMERA_KEYS} names, and no other.
+ *
+ * Every surface that keeps what an orbit view shows goes through here. A view
+ * carries a `roll` the stored camera has no field for: a view cube face sets it
+ * to 0, a Shift-drag to the angle dragged. A camera kept with that key as it
+ * came is read back as a newer build's, so the step it was captured into could
+ * not be read (`implementation-plans/pose-floor-rotation.md`, QA round 3).
+ */
+export function foldedFigureCameraOf(view: SimulatorOrbitView): FoldedFigureCamera {
+  const { yaw, pitch, zoom, orient } = withRollAbsorbed(view);
+  return orient ? { yaw, pitch, zoom, orient } : { yaw, pitch, zoom };
+}
 
 /**
  * A stored 3D viewpoint, read leniently: `null` for anything that is not one.

@@ -1,5 +1,10 @@
 import * as RadixSelect from '@radix-ui/react-select';
-import { forwardRef, type ComponentPropsWithoutRef, type CSSProperties } from 'react';
+import {
+  forwardRef,
+  type ComponentPropsWithoutRef,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { CONTROL_RADIUS_CLASS } from './controlStyles';
 import styles from './Select.module.css';
@@ -73,14 +78,34 @@ export const SelectItem = forwardRef<
      * disabled option is offered as no choice, say.
      */
     description?: string;
+    /**
+     * A mark in the check column in place of the check, for an entry that does
+     * something rather than being chosen (a style list's New style…), and so
+     * never shows as picked.
+     */
+    icon?: ReactNode;
+    /**
+     * A picture before the option's label, in the list and never in the
+     * trigger: a step's, in Copy view from. Drawn while it is given, so a
+     * list whose pictures cost a paint gives them only while it is open —
+     * Radix lays every option out while the list is shut.
+     */
+    thumbnail?: ReactNode;
   }
->(({ children, description, ...props }, ref) => (
+>(({ children, description, icon, thumbnail, ...props }, ref) => (
   <RadixSelect.Item ref={ref} className={styles.item} {...props}>
     <span className={styles.indicator} aria-hidden>
-      <RadixSelect.ItemIndicator>
-        <Check size={12} />
-      </RadixSelect.ItemIndicator>
+      {icon ?? (
+        <RadixSelect.ItemIndicator>
+          <Check size={12} />
+        </RadixSelect.ItemIndicator>
+      )}
     </span>
+    {thumbnail !== undefined && (
+      <span className={styles.thumbnail} aria-hidden>
+        {thumbnail}
+      </span>
+    )}
     {description ? (
       <span className={styles.described}>
         <RadixSelect.ItemText>{children}</RadixSelect.ItemText>

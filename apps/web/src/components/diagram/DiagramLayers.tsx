@@ -7,9 +7,10 @@ import {
   lineTypeOf,
   type DiagramLineType,
 } from '../../diagram/annotate/lineTypes';
-import { annotationInkColor } from '../../diagram/annotate/annotationPrimitives';
+import { annotationInkColor, autoShadeTones } from '../../diagram/annotate/annotationPrimitives';
 import {
   carriesColor,
+  carriesConstantHead,
   carriesText,
   carriesTextStyle,
   CLOSE_UP_SCALE,
@@ -21,7 +22,12 @@ import {
   LABEL_MAX_LENGTH,
   PLEAT_KINKS,
   pleatKinks,
+  pushShapeOf,
+  REPEAT_COUNT,
+  repeatCount,
 } from '../../diagram/annotate/annotationModel';
+import { pushShapeLabel } from '../../diagram/annotate/annotateTools';
+import { isPushShape, PUSH_SHAPES, pushLookFor } from '../../diagram/annotate/pushShape';
 import { layerNames } from '../../diagram/annotate/layerNames';
 import { useFieldFocusRequest } from '../../diagram/annotate/useFieldFocusRequest';
 import { useStepAnnotations } from '../../diagram/annotate/useStepAnnotations';
@@ -39,14 +45,20 @@ import { ZOOM_FRAME_ID, zoomShapeOf } from '../../diagram/zoom/zoomModel';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shortcutLabelForAction } from '../../keyboard/shortcuts';
 import { useShortcutResolution } from '../../store/shortcutStore';
-import { FieldRow, NumberRow, SegmentedRow, TextAreaRow } from '../ui/fieldRows';
+import { FieldRow, NumberRow, SegmentedRow, TextAreaRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { DiagramAnnotationGlyph, EnlargeGlyph, SolidArrowGlyph } from './DiagramAnnotateToolGlyph';
+import {
+  DiagramAnnotationGlyph,
+  EnlargeGlyph,
+  PushShapeGlyph,
+  SolidArrowGlyph,
+} from './DiagramAnnotateToolGlyph';
 import { DiagramAnnotationIconVerb, DiagramAnnotationToolbar } from './DiagramAnnotationToolbar';
 import { DiagramBehindControls } from './DiagramBehindControls';
 import { DiagramCardMarksNotice } from './DiagramCardMarksNotice';
 import { DiagramColorSelect } from './DiagramColorSelect';
+import { DiagramColorWell } from './DiagramColorWell';
 import { DiagramDivisionsControls } from './DiagramDivisionsControls';
 import { DiagramInspectorHeader } from './DiagramInspectorHeader';
 import { DiagramLayerList, DiagramLayerRow, DiagramLayersHeader } from './DiagramLayerList';
@@ -288,6 +300,7 @@ function AnnotationRow({
             kind={annotation.kind}
             color={annotation.color}
             fill={annotation.fill}
+            pushShape={pushShapeOf(annotation)}
           />
         )
       }
@@ -357,6 +370,8 @@ function SelectedAnnotation({
   const typeName = t('panels:diagram.annotations.lineType', 'Type');
   const colorName = t('panels:diagram.annotations.color', 'Color');
   const style = useWorkspaceStore((state) => state.diagram?.style ?? DEFAULT_DIAGRAM_STYLE);
+  // A shade's Auto, by the tones it lays on the paper.
+  const shadeTones = annotation.kind === 'shade' ? autoShadeTones(style) : undefined;
 
   return (
     <>
@@ -425,18 +440,32 @@ function SelectedAnnotation({
         </FieldRow>
       )}
       {carriesColor(annotation.kind) && (
-        // A solid line's colour (17a), or a label's (17b): the rail's select, on the mark.
+        // A solid line's colour (17a), or a label's (17b): the rail's select, on the mark. A shade's is Auto or
+        // picked by hand in a well, as the tool hint offers it.
         <FieldRow label={colorName} kind="select" disabled={!editable}>
-          <DiagramColorSelect
-            // One per mark: a pick still under way when another is selected ends with the select, its picker closing with its input, rather than going on to recolour the next one in the same undo step.
-            key={id}
-            variant="row"
-            label={colorName}
-            value={annotation.color ?? null}
-            ink={annotationInkColor(style)}
-            disabled={!editable}
-            onChange={(color, pick) => annotations.setColor(id, color, pick)}
-          />
+          {shadeTones ? (
+            <DiagramColorWell
+              // One per mark, as the select is.
+              key={id}
+              variant="row"
+              label={colorName}
+              value={annotation.color ?? null}
+              auto={shadeTones}
+              disabled={!editable}
+              onChange={(color, pick) => annotations.setColor(id, color, pick)}
+            />
+          ) : (
+            <DiagramColorSelect
+              // One per mark: a pick still under way when another is selected ends with the select, its picker closing with its input, rather than going on to recolour the next one in the same undo step.
+              key={id}
+              variant="row"
+              label={colorName}
+              value={annotation.color ?? null}
+              ink={annotationInkColor(style)}
+              disabled={!editable}
+              onChange={(color, pick) => annotations.setColor(id, color, pick)}
+            />
+          )}
         </FieldRow>
       )}
       {carriesTextStyle(annotation.kind) && (
@@ -485,6 +514,55 @@ function SelectedAnnotation({
           disabled={!editable}
           normalize={pleatKinks}
           onCommit={(kinks) => annotations.setKinks(id, pleatKinks(kinks))}
+        />
+      )}
+      {annotation.kind === 'repeat-arrow' && (
+        <NumberRow
+          label={t('panels:diagram.annotations.repeats', 'Repeats')}
+          help={t(
+            'panels:diagram.annotations.repeatsHelp',
+            'How many times the step is repeated: one stroke across the arrow for each.'
+          )}
+          value={repeatCount(annotation.repeats)}
+          min={REPEAT_COUNT.min}
+          max={REPEAT_COUNT.max}
+          minChars={2}
+          disabled={!editable}
+          normalize={repeatCount}
+          onCommit={(repeats) => annotations.setRepeats(id, repeats)}
+        />
+      )}
+      {carriesConstantHead(annotation.kind) && (
+        // On for every arrow drawn now; off on one saved before, which draws as it did.
+        <ToggleRow
+          label={t('panels:diagram.annotations.constantHead', 'Constant Arrowhead Size')}
+          help={t(
+            'panels:diagram.annotations.constantHeadHelp',
+            'Keep the arrowhead full size, however short the arrow.'
+          )}
+          checked={annotation.constantHead === true}
+          disabled={!editable}
+          onChange={(constant) => annotations.setConstantHead(id, constant)}
+        />
+      )}
+      {annotation.kind === 'push-arrow' && (
+        // The shape the tool hint's Shape laid it in; straight on one saved before the fishtail. Each the push it draws.
+        <SegmentedRow
+          label={t('panels:diagram.annotations.pushShape', 'Shape')}
+          help={t(
+            'panels:diagram.annotations.pushShapeHelp',
+            'Fishtail is drawn at a fixed size, pointing at the spot pushed. Straight stretches between its ends.'
+          )}
+          value={pushShapeOf(annotation)}
+          disabled={!editable}
+          options={PUSH_SHAPES.map((shape) => ({
+            id: shape,
+            label: pushShapeLabel(t, shape),
+            icon: <PushShapeGlyph shape={shape} />,
+          }))}
+          onChange={(shape) =>
+            annotations.setPushLook(id, isPushShape(shape) ? pushLookFor(shape) : null)
+          }
         />
       )}
       {annotation.kind === 'close-up' && (

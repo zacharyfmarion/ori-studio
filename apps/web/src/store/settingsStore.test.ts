@@ -238,6 +238,36 @@ describe('settingsStore', () => {
     localStorage.removeItem(key);
   });
 
+  it('lays a fishtail push until Straight is chosen, remembers it, and reads anything else as a fishtail', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotatePushShape);
+    localStorage.removeItem(key);
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('fishtail');
+    useSettingsStore.getState().setDiagramAnnotatePushShape('straight');
+    expect(localStorage.getItem(key)).toBe('straight');
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('straight');
+    // Back to Fishtail forgets the key; a hand-edited one is a fishtail.
+    useSettingsStore.getState().setDiagramAnnotatePushShape('fishtail');
+    expect(localStorage.getItem(key)).toBeNull();
+    localStorage.setItem(key, 'solid');
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('fishtail');
+    localStorage.removeItem(key);
+  });
+
+  it('lays a shade in Auto until a colour is picked, remembers it, and reads anything else as Auto', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
+    localStorage.removeItem(key);
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBeNull();
+    useSettingsStore.getState().setDiagramAnnotateShadeColor('#c0d8ff');
+    expect(localStorage.getItem(key)).toBe('#c0d8ff');
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBe('#c0d8ff');
+    // Auto again forgets the key; a hand-edited one that is no colour is Auto.
+    useSettingsStore.getState().setDiagramAnnotateShadeColor(null);
+    expect(localStorage.getItem(key)).toBeNull();
+    localStorage.setItem(key, 'grey');
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBeNull();
+    localStorage.removeItem(key);
+  });
+
   it('remembers Solid as the line type (17a)', async () => {
     useSettingsStore.getState().setDiagramAnnotateLineType('solid');
     expect((await freshSettingsStore()).getState().diagramAnnotateLineType).toBe('solid');
@@ -310,6 +340,43 @@ describe('settingsStore', () => {
     });
   });
 
+  it('leaves the aux line width following Line width until it is set, and shows aux lines', () => {
+    expect(useSettingsStore.getState().cpAuxLineWidth).toBeNull();
+    expect(useSettingsStore.getState().cpAuxLinesVisible).toBe(true);
+  });
+
+  it('keeps a set aux line width app-wide, to the nearest quarter, and reports it bucketed', () => {
+    useSettingsStore.getState().setCpAuxLineWidth(0.6);
+
+    expect(useSettingsStore.getState().cpAuxLineWidth).toBe(0.5);
+    expect(localStorage.getItem('oristudio:cp-aux-line-width')).toBe('0.5');
+    expect(analytics.track).toHaveBeenCalledWith('cp aux line width changed', {
+      aux_line_width: '<1',
+    });
+  });
+
+  it('keeps the aux lines switch app-wide and reports it', () => {
+    useSettingsStore.getState().setCpAuxLinesVisible(false);
+
+    expect(useSettingsStore.getState().cpAuxLinesVisible).toBe(false);
+    expect(localStorage.getItem('oristudio:cp-aux-lines-visible')).toBe('false');
+    expect(analytics.track).toHaveBeenCalledWith('cp aux lines visibility changed', {
+      visible: 'off',
+    });
+  });
+
+  it('hydrates the aux settings, and reads a hand-edited width as unset', async () => {
+    localStorage.setItem('oristudio:cp-aux-line-width', '1.5');
+    localStorage.setItem('oristudio:cp-aux-lines-visible', 'false');
+    let state = (await freshSettingsStore()).getState();
+    expect(state.cpAuxLineWidth).toBe(1.5);
+    expect(state.cpAuxLinesVisible).toBe(false);
+
+    localStorage.setItem('oristudio:cp-aux-line-width', 'thin');
+    state = (await freshSettingsStore()).getState();
+    expect(state.cpAuxLineWidth).toBeNull();
+  });
+
   it('hydrates a stored radius, and degrades a hand-edited one', async () => {
     expect(await hydrateWith('30')).toBe(30);
     // Out of range clamps in; unreadable falls back to the default.
@@ -341,6 +408,36 @@ describe('settingsStore', () => {
     freshStore.getState().setCpSnapRadius(30);
     pointer.set('fine');
     expect(freshStore.getState().cpSnapRadius).toBe(30);
+  });
+
+  it('keeps how the Line tool locates its line, free until an axiom is chosen, and counts the change by name', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
+    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('free');
+    useSettingsStore.getState().setDiagramAnnotateLineMode('axiom-2');
+    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('axiom-2');
+    expect(localStorage.getItem(key)).toBe('axiom-2');
+    expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: 'axiom_2' });
+    expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe('axiom-2');
+    // The same choice again is no change; Free is the default again, stored as nothing.
+    analytics.track.mockClear();
+    useSettingsStore.getState().setDiagramAnnotateLineMode('axiom-2');
+    expect(analytics.track).not.toHaveBeenCalled();
+    useSettingsStore.getState().setDiagramAnnotateLineMode('free');
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: 'free' });
+    // Axioms 3 and 4 likewise, each by its own name.
+    for (const [mode, name] of [
+      ['axiom-3', 'axiom_3'],
+      ['axiom-4', 'axiom_4'],
+    ] as const) {
+      useSettingsStore.getState().setDiagramAnnotateLineMode(mode);
+      expect(localStorage.getItem(key)).toBe(mode);
+      expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: name });
+      expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe(mode);
+    }
+    // A stored value this build does not know reads as Free.
+    localStorage.setItem(key, 'axiom-9');
+    expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe('free');
   });
 });
 

@@ -253,17 +253,23 @@ describe('the Fold canvas’s state view', () => {
 
   it('asks a landed preview’s landmarks while it shows, so the step a commit makes of it can be picked on at once', async () => {
     const session = app.session!;
+    // At b, a tip of the path, where a commit adds a step (fold-insert-step D7).
+    await act(async () => {
+      moveTo('b');
+      await settle();
+    });
     await act(async () => {
       await session.preview(valleyAt(0.1));
       await settle();
     });
     const asked = landmarks.mock.calls.length;
+    const from = seen.length;
     // Committed: the step is on screen with its landmarks in hand, and none asked for it.
     runtime.hold();
     await act(async () => {
       await session.commitStep(valleyAt(0.1));
     });
-    const committed = seen.find((shown) => shown.cursorId !== 'a');
+    const committed = seen.slice(from).find((shown) => shown.cursorId !== 'b');
     expect(committed?.landmarks).not.toBeNull();
     expect(committed?.pickingStatus).toBe('preparing');
     expect(committed?.index).toBeNull();
@@ -405,6 +411,50 @@ describe('the Fold canvas’s state view', () => {
         await settle();
       });
       expect(view()).toMatchObject({ placed: false, flatShown: true });
+    });
+
+    it('says the target it keeps on show while the next is on its way is let go, and no state it shows otherwise', async () => {
+      await act(async () => {
+        moveTo('d');
+        await settle();
+      });
+      expect(view().shownLetGo).toBe(false);
+      await preview('a');
+      // Landed: the session holds it.
+      expect(view().shownLetGo).toBe(false);
+      const kept = view().shownState;
+      // On its way: the last target stays on show, which the session let go when it asked for the next.
+      runtime.hold();
+      let next: Promise<unknown> = Promise.resolve();
+      await act(async () => {
+        next = app.session!.preview(unfoldTo(null));
+        await settle();
+      });
+      expect(app.session!.store.getState().pending.status).toBe('working');
+      expect(view().shownState).toBe(kept);
+      expect(view().shownLetGo).toBe(true);
+      await act(async () => {
+        await runtime.open();
+        await next;
+        await settle();
+      });
+      expect(view().shownLetGo).toBe(false);
+      // From the step on screen nothing is kept: that step is shown while the preview is on its way, and held.
+      await act(async () => {
+        app.session!.cancel();
+        await settle();
+      });
+      runtime.hold();
+      await act(async () => {
+        next = app.session!.preview(unfoldTo('a'));
+        await settle();
+      });
+      expect(view()).toMatchObject({ shown: { preview: null }, shownLetGo: false });
+      await act(async () => {
+        await runtime.open();
+        await next;
+        await settle();
+      });
     });
 
     it('is 3D exactly while the preview it shows is: a 3D preview, then a flat one, then 3D again (no latch)', async () => {

@@ -135,6 +135,28 @@ function packStrokes(strokes: readonly Stroke[]): StrokeGeometry | null {
 
 const withAlpha = ([r, g, b, a]: Rgba, alpha: number): Rgba => [r, g, b, a * alpha];
 
+/** A point picked, as the overlay draws one: a tool's own, such as Collapse's new line's start. */
+export function foldPickedDot(at: Point, inks: FoldOverlayInks): FoldOverlayDot {
+  return { at, radius: PICKED_RADIUS, fill: inks.accent, stroke: inks.outline };
+}
+
+/**
+ * Lines a click would set, lit as the overlay lights a hovered line: what
+ * Collapse sets on the pane under the pointer (`FoldCollapseHit.lit`), or on
+ * the other pane while Crease through all layers sets several.
+ */
+export function foldHoverLitStrokes(
+  lit: readonly (readonly [Point, Point])[],
+  inks: FoldOverlayInks
+): FoldOverlayStroke[] {
+  return lit.map(([a, b]) => ({
+    a,
+    b,
+    color: withAlpha(inks.accent, HOVER_LINE_ALPHA),
+    widthMul: LINE_WIDTH_MUL,
+  }));
+}
+
 /**
  * Where a pick is drawn on a pane: the scene frame on the folded pane — where
  * the spread draws its sheet point, while the pane is spread — the sheet on
@@ -173,8 +195,9 @@ export interface FoldPaneOverlay {
 }
 
 /**
- * The regions a click picks among on one pane — a fan's paper that stays —
- * and the one picked: lit over the paper, the one under the pointer too.
+ * The regions a click picks among on one pane — a fan's paper that stays,
+ * the paper a Collapse holds still — and the one picked: lit over the paper,
+ * the one under the pointer too.
  */
 export interface FoldOverlayRegions {
   /** Per region, its convex polygons in the pane's frame. */
@@ -183,6 +206,8 @@ export interface FoldOverlayRegions {
   picked: number | null;
   /** The region a hit on this pane would pick; null off the paper. */
   at: (hit: FoldHit) => number | null;
+  /** What they are lit in when not the pick accent: a face pick's ink (`--face-pick`), for paper held still. */
+  ink?: Rgba;
 }
 
 /** The regions lit (see {@link FoldOverlayRegions}): the one picked, and the one under the pointer when it is another. */
@@ -442,7 +467,7 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
               fill: withAlpha(inks.accent, HOVER_FILL_ALPHA),
               stroke: inks.accent,
             }
-          : { at, radius: PICKED_RADIUS, fill: inks.accent, stroke: inks.outline }
+          : foldPickedDot(at, inks)
       );
     } else {
       // A line offered and under the pointer is lit as brightly as a pick: the one a click takes.
@@ -506,7 +531,9 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   for (const pick of along?.picks ?? []) draw(pick, false);
   if (input.echo) draw(input.echo, false);
 
-  if (hovered?.pick) draw(hovered.pick, true);
+  // Collapse lights what a click sets, where the pane draws it: every image seen of the piece.
+  if (hovered?.collapse) strokes.push(...foldHoverLitStrokes(hovered.collapse.lit, inks));
+  else if (hovered?.pick) draw(hovered.pick, true);
   // A segment being drawn along the line, on the folded pane: from its first
   // end to where a click would put the other.
   const [first] = along?.picks ?? [];
@@ -543,6 +570,6 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   return {
     points: packDots(dots),
     strokes: packStrokes(strokes),
-    fills: foldRegionTint(input.regions ?? null, hovered, inks.accent),
+    fills: foldRegionTint(input.regions ?? null, hovered, input.regions?.ink ?? inks.accent),
   };
 }

@@ -30,18 +30,23 @@
 //!       look: { side: 'front' | 'back'; turn_deg: number };
 //!       held?: { spot: [number, number] | null; rest_turn_deg: number;
 //!         rest_side: 'front' | 'back' } }>;
-//!   /** Turn an import opened onto the dialog so Fold shows it turned
-//!    *  `turn_deg` clockwise from its side's picture (the dialog's Rotate):
-//!    *  every step it lands after stores the turn (`turnDeg` on its op). */
-//!   import_turn(import: number, turn_deg: number):
+//!   /** Show an import opened onto the dialog as the dialog's folded pane
+//!    *  showed it at Apply: turned `turn_deg` clockwise from the picture of
+//!    *  the side its opening's look gave (the dialog's Rotate), then turned
+//!    *  over when `side` (may be undefined or null: that side) is the other
+//!    *  (the dialog's Side). Every step it lands after stores both
+//!    *  (`turnedOver`, `turnDeg` on its op). */
+//!   import_turn(import: number, turn_deg: number, side?: 'front' | 'back'):
 //!     { side: 'front' | 'back'; turn_deg: number };
 //!   /** Land the order the dialog's Apply chose: [upper, lower, …] over the
 //!    *  faces of the opening whose source digest is `digest`. With `held`
 //!    *  (may be undefined or null), the pin moved: the import lands holding
 //!    *  the face under `spot` (the face `startingFaceId` names), turned
-//!    *  `turnDeg` in that face's terms, in this one call. */
+//!    *  `turnDeg` from its rest side and shown from `side` (left out: the
+//!    *  rest side), in that face's terms, in this one call. */
 //!   import_pick_layer_order(import: number, digest: string, relations: Uint32Array,
-//!     held?: { spot: [number, number]; turnDeg: number; startingFaceId: number }):
+//!     held?: { spot: [number, number]; turnDeg: number; startingFaceId: number;
+//!       side?: 'front' | 'back' }):
 //!     Outcome<ImportLanded>;
 //!   /** Open a checking session on an import (the Layer order dialog; no
 //!    *  caller in apps/web yet): what its letters force, a first order. */
@@ -65,15 +70,33 @@
 //!     Outcome<{ state: number; summary: StateSummary;
 //!       op: { kind: 'adjust-order'; orderJson: string } }>;
 //!   /** Collapse: the held state's own crease pattern with these stretches
-//!    *  changed, imported after it and held as an import is. */
+//!    *  changed and these lines added, imported after it and held as an
+//!    *  import is. Every list is given, empty or not. The paper under
+//!    *  `held`, a sheet point, holds still; with none, the paper that keeps
+//!    *  the most of the sheet where it was. The answer's `held` says which,
+//!    *  and the pieces of paper that move as one, each as a sheet point in
+//!    *  each of its faces. A mountain or valley entry may carry an `angle`,
+//!    *  in degrees strictly between 0 and 180 (never with 'open'): it lands
+//!    *  the Collapse in 3D with one order, as Import CP lands a pattern with
+//!    *  angles, and the answer's `spatial` is set. */
 //!   collapse_open(state: number,
-//!     creases: { a: [number, number]; b: [number, number];
-//!       to: 'mountain' | 'valley' | 'open' }[],
-//!     limits?: ImportLimits): Outcome<ImportOpened>;
+//!     named: {
+//!       creases: { a: [number, number]; b: [number, number];
+//!         to: 'mountain' | 'valley' | 'open'; angle?: number }[];
+//!       newCreases: { a: [number, number]; b: [number, number];
+//!         to: 'mountain' | 'valley'; angle?: number }[];
+//!       newMarks: { a: [number, number]; b: [number, number];
+//!         letter: 'mountain' | 'valley' }[] },
+//!     limits?: ImportLimits,
+//!     held?: [number, number] | null): Outcome<ImportOpened & { held?: {
+//!       at: [number, number]; pieces: [number, number][][];
+//!       piece: number; root: number } }>;
 //!   /** Collapse: the `collapse` op one listed order per component lands,
-//!    *  as its step stores it; nothing lands. */
+//!    *  as its step stores it, a new list left out when empty; nothing
+//!    *  lands. One that lands in 3D takes no choice. */
 //!   collapse_op(import: number, choice: Uint32Array):
-//!     Outcome<{ op: { kind: 'collapse'; creases: …; orderJson: string } }>;
+//!     Outcome<{ op: { kind: 'collapse'; creases: …; newCreases?: …;
+//!       newMarks?: …; heldAt?: [number, number]; orderJson: string } }>;
 //!   /** Let imports go; how many were held. */
 //!   release_imports(imports: Uint32Array): number;
 //!   live_imports(): number;
@@ -104,7 +127,7 @@ use super::wire::{
     CarriedOrders, CheckWireLimits, CollapseStep, CpFile, HeldMove, IoCallError, JumpOp, Limits,
     Target,
 };
-use crate::wire::Outcome;
+use crate::wire::{Outcome, PaperSide};
 use crate::{FoldEngine, js_error, parse, to_js_value};
 
 #[wasm_bindgen]
@@ -167,18 +190,32 @@ impl FoldEngine {
         )
     }
 
-    /// Turn a held import opened onto the Layer order dialog so Fold shows
-    /// it turned `turn_deg`, clockwise on screen, from the side's picture
-    /// (the dialog's Rotate); every step it lands after stores the turn.
-    /// Answers its look now.
-    pub fn import_turn(&mut self, import: u32, turn_deg: f64) -> Result<JsValue, JsValue> {
-        to_js_value(&self.imports.turn(import, turn_deg).map_err(thrown)?)
+    /// Show a held import opened onto the Layer order dialog as its folded
+    /// pane showed it at Apply: turned `turn_deg`, clockwise on screen, from
+    /// the picture of its opening's side (the dialog's Rotate), and from
+    /// `side`, `'front'` or `'back'` (the dialog's Side; `undefined` or
+    /// `null` for the opening's). Every step it lands after stores the turn
+    /// and the turn-over. Answers its look now.
+    pub fn import_turn(
+        &mut self,
+        import: u32,
+        turn_deg: f64,
+        side: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let side: Option<PaperSide> = optional("side", side)?;
+        to_js_value(
+            &self
+                .imports
+                .turn(import, turn_deg, side.map(Into::into))
+                .map_err(thrown)?,
+        )
     }
 
     /// Land the order the Layer order dialog's Apply chose: `relations`,
     /// `[upper, lower, …]` over the faces of the opening whose source digest
     /// is `digest`. `held` is the Hold still pin, when it moved
-    /// (`{ spot, turnDeg, startingFaceId }`); `undefined` or `null` for none.
+    /// (`{ spot, turnDeg, startingFaceId, side? }`); `undefined` or `null`
+    /// for none.
     pub fn import_pick_layer_order(
         &mut self,
         import: u32,
@@ -275,21 +312,27 @@ impl FoldEngine {
         to_js_value(&landed)
     }
 
-    /// Collapse: the held state's own crease pattern with `creases` changed
-    /// (`[{ a, b, to: 'mountain' | 'valley' | 'open' }]`, sheet points),
-    /// imported after it and its order completed within `limits`, which may
-    /// be `undefined` or `null`; held under an import's handle.
+    /// Collapse: the held state's own crease pattern with `named`'s creases
+    /// changed and its new lines added (`{ creases, newCreases, newMarks }`,
+    /// sheet points, every list given), imported after it and its order
+    /// completed within `limits`, which may be `undefined` or `null`; held
+    /// under an import's handle. The paper under `held`, a sheet point or
+    /// `undefined` or `null`, holds still; with none, the paper that keeps
+    /// the most of the sheet where it was. Last, so a caller from before it
+    /// holds the most paper.
     pub fn collapse_open(
         &mut self,
         state: u32,
-        creases: JsValue,
+        named: JsValue,
         limits: JsValue,
+        held: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let creases: Vec<oristudio_fold::CollapseCrease> = parse("creases", creases)?;
+        let named: oristudio_fold::CollapseNamed = parse("named", named)?;
         let limits: Limits = optional("limits", limits)?;
+        let held: Option<[f64; 2]> = optional("held", held)?;
         let opened = self
             .imports
-            .open_collapse(&self.inner, state, &creases, &limits)
+            .open_collapse(&self.inner, state, &named, &limits, held)
             .map_err(thrown)?;
         to_js_value(&opened)
     }

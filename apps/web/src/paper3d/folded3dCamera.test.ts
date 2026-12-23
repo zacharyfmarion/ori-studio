@@ -12,20 +12,29 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { viewRotationFor, type Mat3 } from '@treemaker/origami-simulator';
 import type {
   OristudioCpFold3dTolerances,
   OristudioCpFolded3dRenderModel,
 } from '../engine/oristudioCpTypes';
 import {
   DEFAULT_FOLDED_3D_CAMERA,
+  FOLDED_FIGURE_CAMERA_KEYS,
   antipodalCamera,
   defaultFolded3dCamera,
   folded3dCoplanarEpsilon,
   folded3dEyeDirection,
   folded3dFrameRadius,
+  foldedFigureCameraOf,
   foldedFigureOtherSideCamera,
+  readFoldedFigureCamera,
 } from './folded3dCamera';
 import { modelCentroid } from './folded3dModelReader';
+import {
+  setUprightView,
+  simulatorViewLookingFrom,
+  type SimulatorOrbitView,
+} from './orbit/simulatorOrbit';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
 
@@ -83,6 +92,65 @@ describe('the camera a figure is shown at', () => {
     for (const [axis, component] of folded3dEyeDirection(antipodalCamera(camera)).entries()) {
       expect(component).toBeCloseTo(-eye[axis]!, 12);
     }
+  });
+});
+
+describe('the camera an orbit view is stored as', () => {
+  /** The rotation a camera draws with, roll and orientation and all. */
+  const drawn = (view: SimulatorOrbitView): Mat3 => viewRotationFor(view);
+  const expectSamePicture = (a: SimulatorOrbitView, b: SimulatorOrbitView) => {
+    const [x, y] = [drawn(a), drawn(b)];
+    x.forEach((value, index) => expect(value).toBeCloseTo(y[index]!, 12));
+  };
+  /** Stored as a file writes it and read back by the file's own reader: what a reload gives. */
+  const reread = (camera: unknown) => readFoldedFigureCamera(JSON.parse(JSON.stringify(camera)));
+
+  it('keeps only the fields a stored camera has, and reads back as itself', () => {
+    const views: SimulatorOrbitView[] = [
+      { yaw: 0.4, pitch: -0.9, zoom: 1.3 },
+      // The view cube's Top, which `lookFrom` stands up with a roll of 0.
+      { ...simulatorViewLookingFrom({ yaw: 0.4, pitch: -0.9, zoom: 1.3 }, [0, 1, 0]), roll: 0 },
+      // A Shift-drag's roll, and one over a set upright.
+      { yaw: 0.4, pitch: -0.9, zoom: 1.3, roll: 0.7 },
+      { ...setUprightView({ yaw: 0.4, pitch: -0.9, zoom: 1.3 }), roll: -0.3 },
+    ];
+    for (const view of views) {
+      const stored = foldedFigureCameraOf(view);
+      expect(Object.keys(stored).every((key) => FOLDED_FIGURE_CAMERA_KEYS.has(key))).toBe(true);
+      expect('roll' in stored).toBe(false);
+      expect(stored.zoom).toBe(view.zoom);
+      // Read back field for field (a Top's pitch of −0 comes back as 0, the same view).
+      const back = reread(stored);
+      expect(back && Object.keys(back)).toEqual(Object.keys(stored));
+      expectSamePicture(back!, stored);
+      expect(back!.zoom).toBe(stored.zoom);
+    }
+  });
+
+  it('folds a roll into the orientation, the picture unchanged', () => {
+    const rolled: SimulatorOrbitView = { yaw: 0.4, pitch: -0.9, zoom: 1.3, roll: 0.7 };
+    const stored = foldedFigureCameraOf(rolled);
+    expect(stored.yaw).toBe(rolled.yaw);
+    expect(stored.pitch).toBe(rolled.pitch);
+    expect(stored.orient).toBeDefined();
+    expectSamePicture(stored, rolled);
+    const upright = { ...setUprightView({ yaw: 0.4, pitch: -0.9, zoom: 1.3 }), roll: -0.3 };
+    expectSamePicture(foldedFigureCameraOf(upright), upright);
+  });
+
+  it('writes an orientation only when the view has one', () => {
+    expect(foldedFigureCameraOf({ yaw: 0.4, pitch: -0.9, zoom: 1.3, roll: 0 })).toStrictEqual({
+      yaw: 0.4,
+      pitch: -0.9,
+      zoom: 1.3,
+    });
+    const upright = setUprightView({ yaw: 0.4, pitch: -0.9, zoom: 1.3 });
+    expect(foldedFigureCameraOf(upright)).toStrictEqual({
+      yaw: upright.yaw,
+      pitch: upright.pitch,
+      zoom: 1.3,
+      orient: upright.orient,
+    });
   });
 });
 

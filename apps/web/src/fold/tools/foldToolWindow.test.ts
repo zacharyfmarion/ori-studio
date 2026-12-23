@@ -51,10 +51,10 @@ const section: FoldCrossSection = {
     { faces: [0, 1], witness: [0.2, 0.2] },
   ],
   rows: [
-    { faces: [3], spans: [[0, 1]], flap: 0, witness: [0.2, 0.7], crossed: true },
-    { faces: [2], spans: [[0, 1]], flap: 0, witness: [0.8, 0.7], crossed: true },
-    { faces: [1], spans: [[0, 1]], flap: 1, witness: [0.8, 0.2], crossed: true },
-    { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.2, 0.2], crossed: true },
+    { faces: [3], spans: [[0, 1]], flap: 0, witness: [0.2, 0.7], crossed: true, creased: false },
+    { faces: [2], spans: [[0, 1]], flap: 0, witness: [0.8, 0.7], crossed: true, creased: false },
+    { faces: [1], spans: [[0, 1]], flap: 1, witness: [0.8, 0.2], crossed: true, creased: false },
+    { faces: [0], spans: [[0, 1]], flap: 1, witness: [0.2, 0.2], crossed: true, creased: false },
   ],
   intervals: [{ start: 0, end: 1, faces: [3, 2, 1, 0], rows: [0, 1, 2, 3] }],
   order: { kind: 'layered', unordered: [] },
@@ -373,6 +373,26 @@ describe('foldToolWindow with a fold under preview', () => {
     expect(foldToolWindow(t, view({ readOnly: 'newer' }), verbs(), mouse)?.lineMode?.disabled).toBe(
       true
     );
+  });
+});
+
+describe('foldToolWindow’s footer, which offers no choice of where a step goes (D7)', () => {
+  it('is the pair alone, for a precrease as for any fold: no row above it', () => {
+    for (const tool of ['precrease', 'valley'] as const) {
+      const footer = foldToolWindow(
+        t,
+        view({ tool, picks: 2, preview: preview() }),
+        verbs(),
+        mouse
+      )?.footer;
+      expect(footer).not.toHaveProperty('placement');
+      expect(footer?.cancel?.label).toBe('Cancel');
+    }
+    // No footer until the line previews.
+    expect(
+      foldToolWindow(t, view({ tool: 'precrease', picks: 1, preview: null }), verbs(), mouse)
+        ?.footer
+    ).toBeNull();
   });
 });
 

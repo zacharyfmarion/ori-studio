@@ -1,12 +1,22 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import type { CameraUniforms } from '@treemaker/origami-simulator';
 import { useFold3dViewShownEvent } from '../../../analytics/useFold3dViewShownEvent';
 import type { FoldPlacedLayer } from '../../../fold/canvas/placed/useFoldPlacedPane';
 import {
   useFolded3dMeshRuntime,
+  type Folded3dMeshFrameSource,
   type Folded3dMeshStatus,
 } from '../../../paper3d/useFolded3dMeshRuntime';
+import { PaperFloor } from '../../paper/PaperFloor';
 import { FoldPaperBitmap } from './FoldPaperBitmap';
+import { TurnRingsUnder, type TurnRingsProps } from '../../paper/TurnRings';
 
 /**
  * The folded pane's 3D view (`implementation-plans/fold-3d-folds.md`, "The
@@ -21,12 +31,20 @@ import { FoldPaperBitmap } from './FoldPaperBitmap';
  * no runtime runs: the pane paints the core's vector scene on its own
  * canvas, and this view only counts as shown. Until the worker's answer is
  * in, nothing is drawn and the pane shows its loading mark.
+ *
+ * Under the paper, the floor (`PaperFloor`, `implementation-plans/fold-3d-hold-still.md`,
+ * L31) carries the pane's ground, and the Rotate tool's far rings, while they
+ * are up, are drawn over it: the paper's canvas is clear over them, its frames
+ * clear transparent where there is no paper (`FoldPlacedBitmap`).
  */
 export function FoldPlacedPaper({
   layer,
+  rings = null,
   onStatus,
 }: {
   layer: FoldPlacedLayer;
+  /** The Rotate tool's rings on a 3D state, while they are up; null otherwise. */
+  rings?: TurnRingsProps | null;
   /** Whether its picture is in: the pane shows the loading mark, or that 3D cannot be drawn here. */
   onStatus: (status: Folded3dMeshStatus) => void;
 }) {
@@ -43,9 +61,25 @@ export function FoldPlacedPaper({
   return (
     <>
       {drawer === 'gpu' && <FoldPlacedGpuRuntime layer={layer} onStatus={onStatus} />}
-      <FoldPaperBitmap canvasRef={layer.canvasRef} />
+      <PaperFloor floor={layer.floor} ground="pane" />
+      {rings && <TurnRingsUnder {...rings} />}
+      <FoldPlacedBitmap layer={layer} overRings={!!rings} />
     </>
   );
+}
+
+/**
+ * The paper's canvas: clear where there is no paper while the floor or the
+ * far rings are drawn under it, so they show there. While neither is (the
+ * top view, where the floor is not drawn, L33), it carries the pane's ground
+ * itself, as with no floor at all: the paper's soft edges blended over a
+ * ground of the canvas's own and over one under it differ by a level, and
+ * the top view stays main's to the pixel.
+ */
+function FoldPlacedBitmap({ layer, overRings }: { layer: FoldPlacedLayer; overRings: boolean }) {
+  const { floor, canvasRef } = layer;
+  const floorDrawn = useSyncExternalStore(floor.subscribe, () => floor.shown() !== null);
+  return <FoldPaperBitmap canvasRef={canvasRef} ground={!overRings && !floorDrawn} />;
 }
 
 /**
@@ -65,9 +99,9 @@ function FoldPlacedGpuRuntime({
   const { attach, settings, paint, failed, fills, canvasRef } = layer;
   const painted = useRef(false);
   const onFrame = useCallback(
-    (bitmap: ImageBitmap, camera: CameraUniforms) => {
+    (bitmap: ImageBitmap, camera: CameraUniforms, drawn: Folded3dMeshFrameSource) => {
       painted.current = true;
-      paint(bitmap, camera);
+      paint(bitmap, camera, drawn);
     },
     [paint]
   );

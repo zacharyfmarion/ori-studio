@@ -89,7 +89,7 @@ use crate::pattern::{Crease, EdgeId, FaceId, Letter, VertexId};
 use crate::reversal::StateRef;
 use crate::scene::{SceneEdgeKind, ScenePoint};
 use crate::state::State;
-use crate::view::View;
+use crate::view::HomeView;
 
 use super::SpatialState;
 use super::angle::{FoldAngle, signed_units};
@@ -126,9 +126,11 @@ pub struct StatePoses {
     /// The face every fold keeps still, whose pose the others are placed
     /// from.
     pub root: FaceId,
-    /// The home camera.
-    pub view: View,
-    /// Model frame to display, as the scene's `view_transform`.
+    /// The home camera: the view, and a 3D state's tilt when it has one, as
+    /// the scene's `view`.
+    pub view: HomeView,
+    /// Model frame to display, as the scene's `view_transform`: the view's
+    /// alone.
     pub view_transform: Isometry,
 }
 
@@ -210,7 +212,7 @@ pub fn poses(state: StateRef<'_>) -> StatePoses {
         marks: state.crease_marks().iter().map(mark_pose).collect(),
         root: placed.root,
         view: placed.view,
-        view_transform: placed.view.transform(),
+        view_transform: placed.view.view().transform(),
     }
 }
 
@@ -221,7 +223,7 @@ struct Placed<'a> {
     sides: Vec<u32>,
     /// The open creases' magnitudes; none for flat paper, which has none.
     open: Option<&'a BTreeMap<EdgeId, FoldAngle>>,
-    view: View,
+    view: HomeView,
     root: FaceId,
 }
 
@@ -245,7 +247,7 @@ fn flat(state: &State) -> Placed<'_> {
         planes: vec![PlaneFrame::TABLE],
         sides: packed(&sides),
         open: None,
-        view: state.view(),
+        view: state.view().into(),
         root: state.root(),
     }
 }
@@ -278,7 +280,7 @@ fn spatial(state: &SpatialState) -> Placed<'_> {
         planes: planes.iter().map(PlaneView::frame).collect(),
         sides: packed(&parts.order),
         open: Some(&parts.open),
-        view: parts.view,
+        view: parts.home_view(),
         root: parts.root,
     }
 }
@@ -530,7 +532,7 @@ mod tests {
             assert_eq!(read.root, state.root(), "{case}");
             assert_eq!(
                 (read.step, read.view),
-                (state.step(), state.view()),
+                (state.step(), HomeView::from(state.view())),
                 "{case}"
             );
             assert_eq!(

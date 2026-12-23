@@ -7,6 +7,7 @@ import i18n from '../../i18n';
 import { classifyDroppedFile, dragCarriesFiles, dragCarriesImage } from '../../lib/fileDrop';
 import { pickedFileFromFile } from '../../platform/fileService';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { diagramAddAnchor } from '../../store/workspaceStore/diagramState';
 import { addStepPictures } from './addStepPictures';
 
 /** The drop is over the Diagram but not over a card. */
@@ -26,7 +27,8 @@ export const GRID_DROP_TARGET = 'grid';
  *
  * A drop on a card selects it first, so the insertion rule reads "here": one
  * picture onto a card with none fills it, and anything else goes in after it.
- * A drop anywhere else follows the rule from the current selection. A
+ * A drop anywhere else follows the rule from the current selection — after
+ * the last of several selected (`diagramAddAnchor`). A
  * read-only diagram still claims the drop, and says why it takes nothing.
  *
  * `dropTarget` is where the drop would land, for the view to show: a step's
@@ -100,7 +102,7 @@ export function useStepPictureDrop(): {
     }
     void addStepPictures(files.map(pickedFileFromFile), {
       via: 'drop',
-      anchorStepId: stepId ?? store.diagramSelectedStepId,
+      anchor: stepId ? { stepId, fills: true } : diagramAddAnchor(store),
     });
   }, []);
 

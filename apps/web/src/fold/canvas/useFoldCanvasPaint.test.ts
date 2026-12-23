@@ -5,8 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { FOLD_SHEET_KEY } from '../document/foldStepTree';
 import type { FoldPlacedScene, FoldScene, FoldStateSummary } from '../engine/foldEngineWire';
 import { bookScene, flatSquareScene } from './foldCanvas.fixtures';
+import { foldCreaseAngleBadgeInputs } from './foldCreasePatternLines';
 import { foldPickIndex } from './foldPicking';
-import { FOLD_PANE_DISPLAY_DEFAULT, foldedDisplayOffset } from './foldPaneScenes';
+import {
+  FOLD_PANE_DISPLAY_DEFAULT,
+  foldedDisplayOffset,
+  type FoldPendingCreases,
+} from './foldPaneScenes';
 import {
   foldedPreviewScene,
   foldedFormKey,
@@ -85,10 +90,22 @@ describe('Rotate’s preview on the panes', () => {
     view_transform: [0, -1, 0, 1, 0, 0],
   };
 
-  function paintOf(preview: FoldToolPreview, shown: FoldStateView = view): FoldCanvasPaint {
+  function paintOf(
+    preview: FoldToolPreview,
+    shown: FoldStateView = view,
+    pending: FoldPendingCreases | null = null
+  ): FoldCanvasPaint {
     let painted: FoldCanvasPaint | null = null;
     function Probe() {
-      const paint = useFoldCanvasPaint(shown, preview, FOLD_PANE_DISPLAY_DEFAULT, [], null);
+      const paint = useFoldCanvasPaint(
+        shown,
+        preview,
+        FOLD_PANE_DISPLAY_DEFAULT,
+        [],
+        null,
+        null,
+        pending
+      );
       useEffect(() => {
         painted = paint;
       });
@@ -158,5 +175,52 @@ describe('Rotate’s preview on the panes', () => {
     const landedPlaced = { scene: placed, summary: view.summary!, added: new Set([6]) };
     const lines = paintOf({ ...idle, landedPlaced }, settled).creasePattern.lines!;
     expect(lines.instruction.map((line) => line.letter)).toEqual(['valley']);
+  });
+
+  it('badges a crease Collapse sets short of flat once, over the 3D landing whose open fold it is', () => {
+    // The book's fold opened to 90°: the landing's one open fold, badged as a 3D state's is. A
+    // Collapse's 3D landing is the state shown (`useFoldStateView`), no landed preview of its own.
+    const placed = {
+      ...book,
+      spatial: { render: { edge_fold_degrees: [90] }, edge_ids: [6] },
+    } as unknown as FoldPlacedScene;
+    const shown = {
+      ...view,
+      scene: null,
+      placedScene: placed,
+      placed: true,
+      since: 1,
+      imported: false,
+    } as unknown as FoldStateView;
+    const landing = paintOf(idle, shown).creasePattern.lines!;
+    expect(foldCreaseAngleBadgeInputs(landing, (p) => p).map(({ degrees }) => degrees)).toEqual([
+      90,
+    ]);
+    // With Collapse in hand the crease set carries its angle from the first click, and the
+    // landing's fold under it, drawn by its letter, none: one badge, the line set's.
+    const set: FoldPendingCreases = {
+      folded: [],
+      creasePattern: [{ a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, letter: 'valley', degrees: 90 }],
+      overLanded: true,
+    };
+    const lines = paintOf(idle, shown, set).creasePattern.lines!;
+    expect(foldCreaseAngleBadgeInputs(lines, (p) => p)).toEqual([
+      { lineId: lines.creases.length + 1, a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, degrees: 90 },
+    ]);
+    expect(lines.creases.map((line) => line.color)).toContain('Blue2');
+    expect(lines.creases.every((line) => line.fold_magnitude === undefined)).toBe(true);
+  });
+
+  it('draws the step’s own creases as the pattern while Collapse is in hand, before anything is set', () => {
+    // A fold step's own valley is its instruction...
+    const own = { ...view, since: 0, imported: false } as FoldStateView;
+    expect(paintOf(idle, own).creasePattern.lines!.instruction.map((line) => line.letter)).toEqual([
+      'valley',
+    ]);
+    // ...but beside Collapse, nothing set yet, it would read as a crease set: it is drawn as the pattern is.
+    const nothingSet: FoldPendingCreases = { folded: [], creasePattern: [], overLanded: true };
+    const lines = paintOf(idle, own, nothingSet).creasePattern.lines!;
+    expect(lines.instruction).toEqual([]);
+    expect(lines.creases.map((line) => line.color)).toContain('Blue2');
   });
 });

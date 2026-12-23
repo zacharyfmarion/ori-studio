@@ -4,11 +4,12 @@ import {
   TURN_OVER_BOX,
   TURN_OVER_HEAD_PATH,
   TURN_OVER_PATH,
-  eyePathData,
-  eyeShape,
+  fishtailPushOutline,
+  fishtailPushSize,
   polygonPathData,
   starPoints,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
+import { DIAGRAM_FISHTAIL_PUSH_INK } from '../../lib/stepDiagram/diagramInk';
 import {
   ANGLE_BISECTOR,
   EDIT_PATH,
@@ -20,10 +21,12 @@ import {
 } from '../../diagram/annotate/annotateTools';
 import { lineKindOf, type DiagramLineType } from '../../diagram/annotate/lineTypes';
 import type { DiagramStarFill } from '../../diagram/annotate/starFill';
+import type { DiagramPushShape } from '../../diagram/annotate/pushShape';
 import type {
   DiagramAnnotationKind,
   DiagramZoomShape,
 } from '../../diagram/document/diagramDocument';
+import { FoldKindMark } from '../fold/FoldKindMark';
 
 const SIZE = 20;
 
@@ -37,6 +40,18 @@ const LINE_DASH: Readonly<Record<DiagramLineType, string | undefined>> = {
 
 /** The shaft every fold arrow's icon shares: a 60° arc, left to right. */
 const ARC = 'M3 14 A10.5 10.5 0 0 1 15.2 8.4';
+
+/** Each push shape's icon, 15 long, pointing right: Lang's fishtail, and the straight arrow every push was before it. */
+const PUSH_ICON: Readonly<Record<DiagramPushShape, string>> = {
+  fishtail: polygonPathData(
+    fishtailPushOutline(
+      { x: 2.5, y: 10 },
+      { x: 17.5, y: 10 },
+      fishtailPushSize(15 / DIAGRAM_FISHTAIL_PUSH_INK.length)
+    ) ?? []
+  ),
+  straight: 'M2.5 7.5 L10 7.5 L10 4 L17.5 10 L10 16 L10 12.5 L2.5 12.5 L5 10 Z',
+};
 
 /** One stroke, in the rail's ink or a colour of its own, for an icon drawn here. */
 function Glyph({ children, color }: { children: React.ReactNode; color?: string }) {
@@ -66,12 +81,15 @@ export function DiagramAnnotateToolGlyph({
   tool,
   lineType,
   starFill = 'black',
+  pushShape = 'fishtail',
 }: {
   tool: AnnotateTool;
   /** The type the Line tool draws in. */
   lineType: DiagramLineType;
   /** The fill the Star tool lays (Revision 3): its icon is the star it lays, as the Line tool's is its line. */
   starFill?: DiagramStarFill;
+  /** The shape the Push Arrow tool draws in: its icon is the push it lays. */
+  pushShape?: DiagramPushShape;
 }): ReactElement {
   if (tool === null) return <MousePointer2 size={17} aria-hidden="true" />;
   if (tool === EDIT_PATH) return <SplinePointer size={17} aria-hidden="true" />;
@@ -88,6 +106,7 @@ export function DiagramAnnotateToolGlyph({
   if (tool === ENLARGE) return <EnlargeGlyph shape="circle" />;
   if (tool === ENLARGE_FRAME) return <EnlargeGlyph shape="rounded" />;
   if (tool === 'star') return <StarGlyph fill={starFill} />;
+  if (tool === 'push-arrow') return <PushShapeGlyph shape={pushShape} />;
   return <DiagramAnnotationGlyph kind={tool === LINE_TOOL ? lineKindOf(lineType) : tool} />;
 }
 
@@ -109,6 +128,20 @@ export function StarGlyph({ fill }: { fill: DiagramStarFill }): ReactElement {
         strokeLinejoin="miter"
         data-glyph-fill={fill}
       />
+    </Glyph>
+  );
+}
+
+/**
+ * A push arrow's icon, in its shape: Lang's fishtail, its tail's points
+ * bevelled at this size, or the straight arrow. The Push Arrow tool's in the
+ * shape it lays, the tool hint’s Shape's and the Layers row's two options,
+ * and the list's for a push in its own shape.
+ */
+export function PushShapeGlyph({ shape }: { shape: DiagramPushShape }): ReactElement {
+  return (
+    <Glyph>
+      <path d={PUSH_ICON[shape]} strokeLinejoin="miter" data-glyph-shape={shape} />
     </Glyph>
   );
 }
@@ -151,25 +184,30 @@ export function SolidArrowGlyph(): ReactElement {
 /**
  * Each kind's icon: the mark, small — the rail's tools and the Step pane's
  * list both show it. The fold, push and white arrows are the arrows
- * themselves; the lines are their dash; the circle its ring; the right angle
+ * themselves, the repeat arrow the Fold workspace's repeat glyph; the lines
+ * are their dash; the circle its ring; the right angle
  * its ∟ and square inside the two lines it marks; equal divisions the
- * template's |\|\| symbol; the callout its line and box; the star, the eye, the oval,
- * the rectangle and the x-ray the marks they draw; Rotate and Label are the app's own icons for those verbs. Every kind
+ * template's |\|\| symbol; the callout its line and box; the star, the oval,
+ * the rectangle and the x-ray the marks they draw, the eye an eye from the front, the shade an area toned; Rotate and Label are the app's own icons for
+ * those verbs. Every kind
  * has one: the return type makes a kind left out a compile error, not a
  * blank button.
  *
- * `color` is a mark's own colour: a solid line's glyph is drawn in it — a label's too (17b) — so the
- * Layers list tells one line from the next (17a). None is the icon's ink.
+ * `color` is a mark's own colour: a solid line's glyph is drawn in it — a label's too (17b), and a shade's
+ * area filled with it — so the Layers list tells one line from the next (17a). None is the icon's ink.
  */
 export function DiagramAnnotationGlyph({
   kind,
   color,
   fill,
+  pushShape,
 }: {
   kind: DiagramAnnotationKind;
   color?: string;
   /** A star's own fill (Revision 3); unsaid, an outline, as a star with none is. */
   fill?: DiagramStarFill;
+  /** A push arrow's own shape; unsaid, straight, as a push with no look is. */
+  pushShape?: DiagramPushShape;
 }): ReactElement {
   switch (kind) {
     case 'valley-arrow':
@@ -204,14 +242,10 @@ export function DiagramAnnotationGlyph({
         </Glyph>
       );
     case 'push-arrow':
-      return (
-        <Glyph>
-          <path
-            d="M2.5 7.5 L10 7.5 L10 4 L17.5 10 L10 16 L10 12.5 L2.5 12.5 L5 10 Z"
-            strokeLinejoin="miter"
-          />
-        </Glyph>
-      );
+      return <PushShapeGlyph shape={pushShape ?? 'straight'} />;
+    case 'repeat-arrow':
+      // The Fold workspace's repeat glyph, one concept with one icon, at this rail's weight (1.5 at 20 px).
+      return <FoldKindMark kind="repeat" size={SIZE} strokeWidth={1.8} />;
     case 'white-arrow':
       // Hollow, curving up into a straight-backed head from a pointed tail: a new one's look.
       return (
@@ -360,6 +394,18 @@ export function DiagramAnnotationGlyph({
           <rect x={3} y={5} width={14} height={10} strokeLinejoin="miter" />
         </Glyph>
       );
+    case 'shade':
+      // An area's corners, toned: in its own colour where it has one (the Layers row), else the icon's ink, light.
+      return (
+        <Glyph>
+          <path
+            d="M3 15.5 L9.5 3.5 L17 8.5 L13 16.5 Z"
+            fill={color ?? 'currentColor'}
+            fillOpacity={color ? 1 : 0.4}
+            strokeWidth={1.25}
+          />
+        </Glyph>
+      );
     case 'x-ray':
       return (
         <Glyph>
@@ -376,14 +422,30 @@ export function DiagramAnnotationGlyph({
   }
 }
 
-/** An eye's lids, cornea and iris in a glyph, as the mark draws them (`eyeShape`): looking left, as the eye in Zach's note does. */
-const EYE_GLYPH_PATH = eyePathData(eyeShape({ x: 10, y: 10 }, { x: -1, y: 0 }, 17 / 15));
-
-/** The eye's icon (Revision 3): the Eye tool's and the list's, an outline, its back corner mitred as the mark's is. */
+/**
+ * The eye's icon: the Eye tool's and the list's. An eye from the front, as the
+ * common eye icon draws it (Zach's reference, 2026-12-17): almond lids,
+ * pointed at the corners, an iris ring that meets them top and bottom, and a
+ * solid pupil with a highlight bitten out of its upper left. Not the mark's
+ * profile, which at this size read as an angle's measure.
+ */
 export function EyeGlyph(): ReactElement {
   return (
     <Glyph>
-      <path d={EYE_GLYPH_PATH} strokeWidth={1.1} strokeLinecap="butt" strokeLinejoin="miter" />
+      <g strokeWidth={1.25}>
+        <path
+          d="M2 10 Q10 1.5 18 10 Q10 18.5 2 10 Z"
+          strokeLinejoin="miter"
+          data-glyph-part="lids"
+        />
+        <circle cx={10} cy={10} r={3.6} data-glyph-part="iris" />
+      </g>
+      <path
+        d="M9.516 8.163 A1.9 1.9 0 1 1 8.217 9.344 A0.9 0.9 0 1 0 9.516 8.163 Z"
+        fill="currentColor"
+        stroke="none"
+        data-glyph-part="pupil"
+      />
     </Glyph>
   );
 }

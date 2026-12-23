@@ -127,13 +127,13 @@ describe('foldRailGroups', () => {
     ).toBe(false);
   });
 
-  it('takes Collapse as a tool of the model, on Shift+D, refused at the flat sheet and while read-only', () => {
+  it('takes Collapse as a tool of the model, on Shift+D, at the flat sheet too, refused while read-only', () => {
     const calls = verbs();
     expect(item(foldRailGroups(t, view(), calls), 'collapse')).toMatchObject({
       kind: 'tool',
       label: 'Collapse',
       description:
-        'Fold the model along creases it already has: set each to valley, mountain or open.',
+        'Fold along creases it has or new ones you draw: set each to valley, mountain or auxiliary.',
       shortcut: 'fold.toolCollapse',
       available: true,
       active: false,
@@ -143,10 +143,10 @@ describe('foldRailGroups', () => {
     expect(item(foldRailGroups(t, view({ tool: 'collapse' }), calls), 'collapse').active).toBe(
       true
     );
-    // The flat sheet has no crease to collapse along.
+    // The flat sheet has no crease of its own, but Collapse draws the ones it folds along.
     expect(item(foldRailGroups(t, view({ atSheet: true }), calls), 'collapse')).toMatchObject({
-      available: false,
-      reason: 'Fold a step first.',
+      available: true,
+      reason: null,
     });
     expect(item(foldRailGroups(t, view({ readOnly: 'locked' }), calls), 'collapse').available).toBe(
       false

@@ -1,7 +1,7 @@
 /*
  * A property sheet (PropertySheetView.tsx): the selected object's name and
  * context, then its rows in sections — the same `FieldRow` /
- * `collapsible-section` idiom as the View pane, so the two tabs read as one
+ * `CollapsibleSection` idiom as the View pane, so the two tabs read as one
  * pane.
  */
 .sheet {

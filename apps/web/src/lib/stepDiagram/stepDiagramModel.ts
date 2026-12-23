@@ -16,6 +16,7 @@ import type {
   DiagramSheet,
   HiddenStretches,
   PathArrowFold,
+  PushArrowLook,
   WhiteArrowTail,
 } from './stepDiagramGeometry';
 
@@ -104,7 +105,27 @@ export type StepDiagramPrimitive =
    * against the paper and a camera view against the pen. So it is derived where
    * the picture is drawn, and this stays the one thing both surfaces agree on.
    */
-  | { kind: 'fold-arrow'; out: DiagramArc; hidden?: HiddenStretches }
+  | {
+      kind: 'fold-arrow';
+      out: DiagramArc;
+      hidden?: HiddenStretches;
+      /**
+       * A head the pen's full size however short the arrow is, and a return
+       * that opens as wide as a long arrow's (`arrowheadSize`,
+       * `foldReturnOffset`). Unsaid, both are capped at a share of the arrow's
+       * own chord, so a short motion draws them smaller: References' arrows,
+       * and every Diagram arrow drawn before the choice. The same on every
+       * arrow that carries a filled or a mountain head.
+       */
+      constantHead?: true;
+      /**
+       * A shaft that starts at the tail, or where it leaves the ring the tail
+       * is in (`foldArrowStart`). Unsaid, it starts a ring's radius in, ring
+       * or no ring: References' arrows, which leave a ringed mark, and every
+       * Diagram arrow drawn before the choice.
+       */
+      fromTail?: true;
+    }
   /**
    * A fold that is made and kept: the paper goes over along `out` and stays.
    * The head says which way (Yoshizawa–Randlett): a valley fold's is the
@@ -116,6 +137,7 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       fold: 'valley' | 'mountain';
       hidden?: HiddenStretches;
+      constantHead?: true;
     }
   /**
    * A fold arrow shaped by hand rather than an arc: its path, tail first, and
@@ -131,13 +153,24 @@ export type StepDiagramPrimitive =
       fold: PathArrowFold;
       back?: readonly DiagramCubic[];
       hidden?: HiddenStretches;
+      constantHead?: true;
+      /** A fold-and-unfold arrow's shaft started as a fold arrow's is (`fromTail`). */
+      fromTail?: true;
     }
   /**
-   * Push here — a squash, a sink, a reverse fold's push: a straight hollow
-   * arrow with a cleft tail, from `from` to its tip at `to`. Its width is the
+   * Push here — a squash, a sink, a reverse fold's push — at `to`. With a
+   * `look`, a glyph of a fixed print size pointing the way `from` → `to`
+   * runs, its tip stood off `to`: Lang's hollow fishtail (`pushArrowShape`);
+   * without one, the hollow straight arrow with a cleft tail, from `from` to
+   * its tip on `to`, that every push was before the choice. Its size is the
    * drawing's.
    */
-  | { kind: 'push-arrow'; from: readonly [number, number]; to: readonly [number, number] }
+  | {
+      kind: 'push-arrow';
+      from: readonly [number, number];
+      to: readonly [number, number];
+      look?: PushArrowLook;
+    }
   /**
    * Crimp or pleat here (Phase 15c): a straight arrow from `from` to its tip
    * at `to`, its shaft a lightning bolt with `kinks` Zs, which step to the
@@ -152,6 +185,19 @@ export type StepDiagramPrimitive =
       kinks: number;
       mirrored: boolean;
       hidden?: HiddenStretches;
+      constantHead?: true;
+    }
+  /**
+   * Repeat the step (Harbin's symbol): a straight arrow from `from` to its tip
+   * at `to`, its head a wide open V, and `repeats` strokes across its stem
+   * near the tail, one for each time. Its glyph is the drawing's size, as an
+   * arrowhead is (`repeatArrowShape`).
+   */
+  | {
+      kind: 'repeat-arrow';
+      from: readonly [number, number];
+      to: readonly [number, number];
+      repeats: number;
     }
   /**
    * A white arrow (Phase 14f): a hollow band along a path, tail first, with a

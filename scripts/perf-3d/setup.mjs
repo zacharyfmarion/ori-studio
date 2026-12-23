@@ -7,14 +7,16 @@
 //   node scripts/perf-3d/setup.mjs --repo <checkout> [--label <name>]
 //
 // Writes artifacts/perf/<label>/node-build/{app.mjs, fold-wasm/, spread-wasm/,
-// build.json} in this repository. The label defaults to the checkout's short
+// build.json} in this repository; build.json says, among the rest, what the
+// checkout's orbit angles mean (`orbitConvention`), which client.mjs and
+// engine.mjs set its cameras by. The label defaults to the checkout's short
 // HEAD. The checkout's wasm must be built (`npm --workspace @treemaker/web run
 // build:wasm`) and its packages' `dist` current (`@treemaker/origami-simulator`,
 // `@oristudio/layer-spread`): the bundle imports their `dist`, as the app does.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { checkoutInfo, options, perfDir } from './lib.mjs';
+import { checkoutInfo, options, orbitConvention, perfDir } from './lib.mjs';
 
 const opt = options();
 if (!opt.get('repo'))
@@ -112,6 +114,7 @@ await build({
 const record = {
   label,
   ...info,
+  orbitConvention: orbitConvention(repo),
   bundledAt: new Date().toISOString(),
   bundleMs: Date.now() - started,
   node: process.version,

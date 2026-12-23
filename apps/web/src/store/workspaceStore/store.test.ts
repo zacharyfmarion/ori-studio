@@ -8574,6 +8574,25 @@ describe('workspace store slices', () => {
     expect(useWorkspaceStore.getState().projectMessage).toBe('Pasted 1 CP lines');
   });
 
+  it('pastes CP lines at the point it is given', async () => {
+    resetStores(seedSnapshot());
+    useWorkspaceStore.setState({
+      activePanelId: 'crease-pattern',
+      oristudioCpDocument: editableCpState([cpLine({ x: 0, y: 0 }, { x: 2, y: 0 })]),
+      oristudioCpSelection: { ...emptyOristudioCpSelection(), lines: [1] },
+      status: 'crease_pattern_ready',
+      engineReady: true,
+    });
+    useWorkspaceStore.getState().copySelection();
+
+    await useWorkspaceStore.getState().pasteClipboard({ x: 30, y: 40 });
+
+    expect(oristudioCpMocks.insertOristudioCpLineSegments).toHaveBeenCalledWith([
+      expect.objectContaining({ a: { x: 30, y: 40 }, b: { x: 32, y: 40 } }),
+    ]);
+    expect(useWorkspaceStore.getState().clipboardPasteCount).toBe(0);
+  });
+
   it('transforms selected editable CP lines through the CP mutation history', async () => {
     resetStores(seedSnapshot());
     const documentState = editableCpState([
@@ -11648,6 +11667,57 @@ describe('the project diagram', () => {
       expect(state().diagramDetail).toBeNull();
     });
 
+    it('puts Turn Model down when a step opens from the list, and keeps it while walking the steps', () => {
+      const { first, second } = authorTwoSteps();
+      useWorkspaceStore.setState({ dirty: false });
+      const past = state().diagramHistory.past.length;
+      expect(state().diagramPoseTurnModel).toBe(false);
+      state().openDiagramStep(first);
+      state().setDiagramPoseTurnModel(true);
+      expect(state().diagramPoseTurnModel).toBe(true);
+
+      // Walking the steps, and switching between Pose and Annotate, keep it.
+      state().selectDiagramStep(second);
+      state().openDiagramStep(second, 'annotate');
+      state().openDiagramStep(second, 'pose');
+      expect(state().diagramPoseTurnModel).toBe(true);
+      // View state: never history, never unsaved work.
+      expect(state().dirty).toBe(false);
+      expect(state().diagramHistory.past).toHaveLength(past);
+
+      // Back to the list and in again: off.
+      state().closeDiagramStep();
+      expect(state().diagramPoseTurnModel).toBe(true);
+      state().openDiagramStep(first);
+      expect(state().diagramPoseTurnModel).toBe(false);
+    });
+
+    it('opens Pose on Orbit, and keeps the simulator’s tool while walking the steps', () => {
+      const { first, second } = authorTwoSteps();
+      useWorkspaceStore.setState({ dirty: false });
+      const past = state().diagramHistory.past.length;
+      expect(state().diagramPoseSimulatorTool).toBe('orbit');
+      state().openDiagramStep(first);
+      state().setDiagramPoseSimulatorTool('pull');
+      expect(state().diagramPoseSimulatorTool).toBe('pull');
+
+      // `[` and `]` walk the steps; Pose and Annotate switch: the tool stays.
+      state().selectDiagramStep(second);
+      state().openDiagramStep(second, 'annotate');
+      state().openDiagramStep(second, 'pose');
+      expect(state().diagramPoseSimulatorTool).toBe('pull');
+      // Simulate's tool is its own.
+      expect(state().simulatorActiveToolId).toBe('orbit');
+      // View state: never history, never unsaved work.
+      expect(state().dirty).toBe(false);
+      expect(state().diagramHistory.past).toHaveLength(past);
+
+      // Back to the list and in again: Orbit.
+      state().closeDiagramStep();
+      state().openDiagramStep(first);
+      expect(state().diagramPoseSimulatorTool).toBe('orbit');
+    });
+
     it('chooses one step’s pattern at a time, and lets the picker go with the step', () => {
       const { first, second } = authorTwoSteps();
       useWorkspaceStore.setState({ dirty: false });
@@ -12023,7 +12093,7 @@ describe('the project fold sequences', () => {
   });
 
   it('leaves the project unsaved when the sequences change while the save dialog is up, and not when the reader moves', async () => {
-    const { a } = foldTwo();
+    const { b } = foldTwo();
     const fileService = createFileService();
     fileService.saveTextFile.mockImplementationOnce(async (options: SaveTextFileOptions) => {
       state().moveFoldCursor(null);
@@ -12033,7 +12103,8 @@ describe('the project fold sequences', () => {
     expect(state().dirty).toBe(false);
 
     fileService.saveTextFile.mockImplementationOnce(async (options: SaveTextFileOptions) => {
-      state().commitFoldStep({ parent: a, op: valleyAt(0.75) });
+      // After the path's tip: no step starts a branch (fold-insert-step D7).
+      state().commitFoldStep({ parent: b, op: valleyAt(0.75) });
       return { name: options.suggestedName, path: `/tmp/${options.suggestedName}` };
     });
     await state().saveProjectAs(fileService);

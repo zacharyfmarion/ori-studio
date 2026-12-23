@@ -8,9 +8,11 @@ import {
   stepsOf,
   type DiagramDocument,
   type DiagramStep,
+  type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import {
+  diagramUsesHanStyle,
   largestHeld,
   layoutDiagram,
   leastOverrunHeld,
@@ -388,5 +390,50 @@ describe('layoutDiagram', () => {
     expect(edits).toBeGreaterThan(20);
     // Most edits redraw no other picture (6 of the 30 here).
     expect(rescaled).toBeLessThan(edits / 2);
+  });
+});
+
+describe('diagramUsesHanStyle', () => {
+  /** A diagram titled `title`, its one step's words `words` and its one label `label`. */
+  function diagram({
+    title = 'Crane',
+    words = 'Fold in half.',
+    label = 'A',
+  }: { title?: string; words?: string; label?: string } = {}): DiagramDocument {
+    const mark: KnownDiagramAnnotation = {
+      id: 'l-1',
+      kind: 'label',
+      from: [0.3, 0.3],
+      to: [0.3, 0.3],
+      text: label,
+    };
+    const step = { ...cpStep('s-1'), text: words, annotations: [mark] };
+    return insertSteps(createDiagram({ title, hanStyle: 'jp' }), [step], 0);
+  }
+
+  it('is false for a diagram in Latin letters alone, whatever its Han style', () => {
+    expect(diagramUsesHanStyle(diagram())).toBe(false);
+    expect(diagramUsesHanStyle({ ...diagram(), hanStyle: 'sc' })).toBe(false);
+  });
+
+  it('is true for a title, a step’s words or a label with Han and nothing to say its language', () => {
+    expect(diagramUsesHanStyle(diagram({ title: '千纸鹤' }))).toBe(true);
+    expect(diagramUsesHanStyle(diagram({ words: '对折。' }))).toBe(true);
+    // A label's Han run is stored under the key the diagram's style replaces, whichever that is.
+    expect(diagramUsesHanStyle(diagram({ label: 'P 折' }))).toBe(true);
+    expect(diagramUsesHanStyle({ ...diagram({ label: 'P 折' }), hanStyle: 'sc' })).toBe(true);
+  });
+
+  it('is false where kana or Hangul say the language: the style sets none of it', () => {
+    expect(diagramUsesHanStyle(diagram({ title: '鶴を折る' }))).toBe(false);
+    expect(diagramUsesHanStyle(diagram({ words: '종이학 鶴' }))).toBe(false);
+    expect(diagramUsesHanStyle(diagram({ label: '折り' }))).toBe(false);
+  });
+
+  it('answers once per document, and again for a new one', () => {
+    const latin = diagram();
+    expect(diagramUsesHanStyle(latin)).toBe(false);
+    expect(diagramUsesHanStyle(latin)).toBe(false);
+    expect(diagramUsesHanStyle({ ...latin, title: '千纸鹤' })).toBe(true);
   });
 });
