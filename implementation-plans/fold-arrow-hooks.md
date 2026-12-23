@@ -25,7 +25,8 @@ diagrams do, and a reader can hide an arrow's stretch behind the paper:
 
 Arrow ends stay where the engine puts them today: only the rabbit ear's two
 arrows choose their own starting points. Saved diagrams keep the arrows they
-have; new imports and a refresh get the new ones.
+have, through a refresh too while the fold is unchanged; new imports get the new
+ones, and so does a step whose fold changed once it is refreshed.
 
 ## Approach
 
@@ -578,7 +579,8 @@ to the left of travel as the page shows it.
   arrow. In place of this change's first `behindLook` and `pocket`, which the
   reader still takes.
 - Both are written only when set, so a saved diagram is written as it was. An
-  older build shows a hooked or hidden arrow as a newer build's mark.
+  older build keeps a hooked or hidden arrow as a newer build's mark and does
+  not draw it; its Layers pane says so.
 
 ### Annotate (hook look)
 
