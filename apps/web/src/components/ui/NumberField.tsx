@@ -60,6 +60,7 @@ export function NumberField({
   variant,
   minChars = 2,
   className,
+  describedBy,
   inputRef,
   onCommit,
 }: {
@@ -97,6 +98,8 @@ export function NumberField({
   minChars?: number;
   /** Placement only — a width, a margin, a grid cell. Lands on the root. */
   className?: string;
+  /** The id of a line read with the field, as its row's note is, after its unit. */
+  describedBy?: string;
   /** The input itself, for a caller that puts the focus in it. */
   inputRef?: Ref<HTMLInputElement>;
   onCommit: (value: number) => void;
@@ -222,7 +225,7 @@ export function NumberField({
       }
       data-number-field=""
       aria-label={label}
-      aria-describedby={suffix ? suffixId : undefined}
+      aria-describedby={[suffix && suffixId, describedBy].filter(Boolean).join(' ') || undefined}
       type="number"
       min={min}
       max={max}

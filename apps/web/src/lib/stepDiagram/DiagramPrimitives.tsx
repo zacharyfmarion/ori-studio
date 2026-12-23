@@ -27,6 +27,7 @@ import {
   erodeCreaseOnSheet,
   foldArrowDrawn,
   halfArrowheadPath,
+  headReadsInDots,
   offPaperPathData,
   oneWayArrowDrawn,
   paperRingPoints,
@@ -596,7 +597,8 @@ function strokeInk(stroke: DiagramInlineStroke, penOpacity: number | undefined) 
  * pen but solid, its one barb standing away from `mountain`. On the paper that
  * one is hollow. Off it there is nothing to cover, and at the end of a stretch
  * under the paper (`hidden`) what shows inside is the paper over it. Either is
- * an outline in dots there where it is `dotted`.
+ * an outline in dots there where it is `dotted`, at its full size
+ * ({@link headReadsInDots}).
  */
 function foldArrowhead(
   inks: DiagramRenderContext,
@@ -616,7 +618,7 @@ function foldArrowhead(
   const arrowInk = inked(inks, 'step-diagram__arc step-diagram__line--arrow', (ink) =>
     strokeInk(ink.lines.arrow, stroke.strokeOpacity)
   );
-  if (dotted) {
+  if (dotted && headReadsInDots(head, inks.project)) {
     const corners = arrowheadCorners(head, mountain);
     return (
       <>

@@ -9,10 +9,11 @@ import { NumberRow, SegmentedRow } from '../ui/fieldRows';
  * A selected mark's place in the folds, its own section of the Layers
  * inspector: how many flaps an arrow goes under at its tail and at its tip, or
  * a line or a circle all along, from 0, in front of them all; and, on a fold
- * arrow that goes under one, whether it is dotted there or left out. Only a
- * flat fold knows its flaps: on any other picture the section is the one line
- * that says so, in place of controls that would refuse, and a mark keeps its
- * Depths, drawn in front.
+ * arrow that goes under one, whether it is dotted there or left out. An end with
+ * nothing over it says so in its row, and its Depth cannot be raised. Only a flat
+ * fold knows its flaps: on any other picture the section is the one line that
+ * says so, in place of controls that would refuse, and a mark keeps its Depths,
+ * drawn in front.
  */
 export function DiagramDepthControls({
   step,
@@ -79,8 +80,8 @@ export function DiagramDepthControls({
             min={0}
             max={most}
             disabled={!editable || most === 0}
-            title={
-              most === 0
+            note={
+              depth.nothingOver[end]
                 ? t('panels:diagram.annotations.nothingOver', 'Nothing lies over it here')
                 : undefined
             }

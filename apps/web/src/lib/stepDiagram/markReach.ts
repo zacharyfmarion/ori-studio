@@ -17,6 +17,7 @@ import {
   divisionsDrawn,
   divisionsStrokes,
   foldArrowDrawn,
+  headReadsInDots,
   oneWayArrowDrawn,
   pathArrowBack,
   pathArrowDrawn,
@@ -137,7 +138,7 @@ export function markReach(
   // A filled head is inside its tip and barbs: its back curves in to the notch. An outline, a mountain fold's
   // (its barb away from `mountain`) or a dotted head's, is stroked round its corners.
   const headReach = (head: Arrowhead, mountain: SvgPoint | null = null, dotted = false) => {
-    const outlined = mountain !== null || dotted;
+    const outlined = mountain !== null || (dotted && headReadsInDots(head, project));
     const corners = outlined
       ? strokedOutlinePoints(arrowheadCorners(head, mountain), pen)
       : [head.tip, ...head.barbs];

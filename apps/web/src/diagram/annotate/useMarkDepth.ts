@@ -53,6 +53,8 @@ export function useMarkDepth(step: DiagramStep, mark: KnownDiagramAnnotation) {
     knowsFlaps: layers !== null,
     /** The deepest each end can go: 0 where it has nothing to go under and is in front. */
     most: { from: Math.max(most.from, at.from), to: Math.max(most.to, at.to) },
+    /** Whether nothing lies over each end, however deep it is set: no change of Depth changes it. */
+    nothingOver: { from: most.from === 0, to: most.to === 0 },
     at,
     hidden,
     setDepth: (end: 'from' | 'to', deep: number) => {

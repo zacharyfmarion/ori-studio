@@ -232,6 +232,48 @@ describe('a fold arrow whose head is under the paper with it', () => {
       expect(ends.filter((end) => end === corner)).toHaveLength(2);
   });
 
+  /** Arrows so short that their heads are capped well under full size, and what a head of theirs is drawn as. */
+  const SHORT_OUT = foldArrowArc([0.46, 0.5], [0.54, 0.5], [0.5, 0])!;
+  const SHORT_PATH: DiagramCubic[] = [
+    [
+      [0.46, 0.5],
+      [0.48, 0.5],
+      [0.52, 0.5],
+      [0.54, 0.5],
+    ],
+  ];
+  const FILLED = 'path.step-diagram__arrowhead';
+  const OUTLINE = 'path[stroke-linejoin="miter"]';
+  it.each([
+    ['a valley arc arrow', { kind: 'one-way-arrow', out: SHORT_OUT, fold: 'valley' }, FILLED],
+    ['a mountain arc arrow', { kind: 'one-way-arrow', out: SHORT_OUT, fold: 'mountain' }, OUTLINE],
+    ['a valley path arrow', { kind: 'path-arrow', path: SHORT_PATH, fold: 'valley' }, FILLED],
+    ['a mountain path arrow', { kind: 'path-arrow', path: SHORT_PATH, fold: 'mountain' }, OUTLINE],
+    ['a fold-and-unfold arc arrow', { kind: 'fold-arrow', out: SHORT_OUT }, FILLED],
+    [
+      'a fold-and-unfold path arrow',
+      { kind: 'path-arrow', path: SHORT_PATH, fold: 'fold-unfold' },
+      FILLED,
+    ],
+    [
+      'a pleat arrow',
+      { kind: 'pleat-arrow', from: [0.46, 0.5], to: [0.54, 0.5], kinks: 1, mirrored: false },
+      FILLED,
+    ],
+  ] as [string, Extract<StepDiagramPrimitive, { headDotted?: true }>, string][])(
+    'is solid on %s too short for a full one, and in dots where it keeps its size',
+    (_, arrow, headed) => {
+      // Under at both ends, wherever its head is.
+      const under = { hidden: [[0, 1]], headDotted: true } as const;
+      const head = (document: Document) => document.querySelector(headed)?.getAttribute('d');
+      const small = drawn([{ ...arrow, ...under }]);
+      expect(head(small)).toBe(head(drawn([arrow])));
+      expect(inside(small)).toHaveLength(0);
+      expect(strokes(small).every((path) => path.hasAttribute('stroke-dasharray'))).toBe(true);
+      expect(head(drawn([{ ...arrow, ...under, constantHead: true }]))).toBeUndefined();
+    }
+  );
+
   it('is solid, with its stretches dotted, unless it says so', () => {
     for (const { arrow, headEnd } of ARROWS) {
       const document = drawn([arrow({ hidden: headEnd.hidden })]);

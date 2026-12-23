@@ -1,7 +1,8 @@
 # A Tail Depth and a Tip Depth for an arrow
 
-Status: built 2026-12-22 for #837, changed 2026-12-23 after his first look at
-it, and approved then.
+Status: built 2026-12-22 for #837, changed 2026-12-23 after a first look at it,
+and approved then. Two more changes the same day, from using it on a saved
+diagram: small heads and the greyed-out Depth, below.
 
 ## Goal
 
@@ -19,7 +20,7 @@ The requests (2026-12-22):
 > overindex on me saying that, just choose the setup that is most sensible and
 > allows us to do all the cases properly
 
-And after his first look (2026-12-23), of numbers 4, 7 and 9 in the table below:
+And after a first look (2026-12-23), of numbers 4, 7 and 9 in the table below:
 
 > when the arrow tip is behind it should not have white fill. [...] we don't want
 > the deciding point in that example to be the fold line, it should be the left
@@ -28,6 +29,13 @@ And after his first look (2026-12-23), of numbers 4, 7 and 9 in the table below:
 
 > can you also please add white fill to mountain arrow (when not behind stuff)
 
+And of a short arrow's head, and a Depth greyed out on a saved step:
+
+> we should not dot the arrowhead if not using constant arrow size and the size is
+> smaller than the default, otherwise it is not legible
+
+> yes to explaining why its grayed out
+
 So, in the Layers pane:
 
 - An arrow has a **Tail Depth** and a **Tip Depth**: how many of the flaps its
@@ -35,7 +43,8 @@ So, in the Layers pane:
   its tip. 0 is in front. They replace Tail, Tip and Under.
 - With either above 0, **Behind: Dotted | Hidden** says how what is under the
   paper is drawn, on a fold arrow.
-- Dotted, an arrow whose head is under the paper has a dotted head too.
+- Dotted, an arrow whose head is under the paper has a dotted head too, at its
+  full size. A short arrow's smaller head stays solid.
 - A line or a circle has one **Depth**.
 - Every saved diagram opens and draws as it does today, but for the white in a
   mountain arrow's head.
@@ -86,7 +95,11 @@ and means nothing once the arrow is moved. Two numbers do all nine.
   affect each other.
 - Every Depth shows: one that would hide less than 0.3 mm more of what is seen is
   no Depth of its own. What only the head is drawn over is not seen. A row with
-  nothing to go under stays, at 0 and disabled.
+  nothing to go under stays, at 0 and disabled, and says why under its label:
+  "Nothing lies over it here". That was only a tooltip at first. The line goes by
+  what lies over that end, not by the Depth shown, so changing a Depth never
+  moves a row: an older arrow set behind where no Depth takes it shows 1 there,
+  with the line already under it.
 - A head that stops within a millimetre of a flap goes under that edge first,
   before the paper it stands on.
 - A Depth is counted on the whole picture, with the mark as the canvas draws it,
@@ -120,6 +133,12 @@ Three limits, all rare:
 - Dotted, a head under the paper is its outline in dots with nothing inside: the
   paper over it shows through. A mountain's stays a half head. The whole head is
   dotted, even where a corner sticks out past the paper.
+- A head drawn smaller than full size (2.8 mm long as printed) is not dotted: a
+  few dots a side do not read as a head. That is an arrow under about 11 mm long
+  without Constant Arrowhead Size, and its head stays solid under the paper, a
+  mountain's open inside. It goes by the size the head is drawn at, on the canvas
+  and on each page (`headReadsInDots`), so an arrow near that length can be dotted
+  on one and not on the other.
 - With its end in front a head is not dotted, whatever the shaft goes under. A
   fold-and-unfold arrow's head is at its tail's side, so its Tail Depth decides.
 - A mountain's head in front is white inside, as the other hollow marks are, so
@@ -141,6 +160,10 @@ mountain's there stays open.
   **Nothing is converted on open or on save.** The pane shows such a mark the
   Depths that draw it most nearly; changing one, or Behind, writes `under`
   and drops `behind`, as one undo step.
+- **An old arrow is never updated on its own, and nothing offers to** (decided
+  2026-12-23). Drawing every old one the new way when its diagram opens was
+  proposed and refused: nothing in a saved diagram changes unasked. For now, to
+  bring one up to date, change Behind, or a Depth, and change it back.
 - A mark with both fields, or a Depth on an end its kind has none at, is a newer
   build's. A Depth that is no whole number from 1 is damage.
 - `behindLook` and `pocket` were only ever in this change's own builds. A
@@ -190,6 +213,8 @@ Under `apps/web/src`:
 - `diagram/document/diagramDocument.ts`, `diagramFile.ts`: the field.
 - `components/diagram/DiagramDepthControls.tsx` (was `DiagramBehindControls.tsx`),
   `DiagramLayers.tsx`.
+- `components/ui/`: a reason under a number row (`fieldRows/NumberRow.tsx`,
+  `NumberField.tsx`).
 - `diagram/fold/foldArrowUnder.ts` (new), `foldStepPicture.ts`,
   `foldArrowLooks.ts`.
 - `analytics/`, `docs/analytics.md`, `public/locales`.
@@ -210,7 +235,9 @@ Under `apps/web/src`:
 - [x] Lint, typecheck, unit tests, `npm run diagram-corpus`
 - [x] In the app: an old diagram opened, changed, undone, saved and opened again
 - [x] A review, and its findings fixed
-- [x] After his first look: under and out only at an edge that shows or the fold
+- [x] After a first look: under and out only at an edge that shows or the fold
       line, nothing inside a head that is behind, and white in a mountain's in
       front
-- [x] His QA
+- [x] QA by the owner
+- [x] A short arrow's smaller head stays solid; a Depth with nothing to go under
+      says why; saved arrows left exactly as they are

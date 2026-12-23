@@ -66,6 +66,7 @@ import {
   foldArrowTrim,
   foldReturnOffset,
   halfArrowheadPath,
+  headReadsInDots,
   oneWayArrow,
   oneWayArrowDrawn,
   pleatArrowDrawn,
@@ -446,6 +447,29 @@ describe('arrowheadSize', () => {
     const clearance =
       Math.abs(side.x * toNotch.y - side.y * toNotch.x) / Math.hypot(side.x, side.y);
     expect(clearance).toBeGreaterThan((4 * CARD.ink) / 2);
+  });
+});
+
+describe('headReadsInDots', () => {
+  const long = (length: number, turn = 0) =>
+    arrowheadAt({ x: 31, y: 47 }, { x: Math.cos(turn), y: Math.sin(turn) }, length);
+
+  it('is so of a head at the pen’s full size, whichever way it points, and of no smaller one', () => {
+    for (let turn = 0; turn < 2 * Math.PI; turn += 0.1) {
+      expect(headReadsInDots(long(8.5 * CARD.ink, turn), CARD)).toBe(true);
+      expect(headReadsInDots(long(8.4 * CARD.ink, turn), CARD)).toBe(false);
+    }
+  });
+
+  it('is so of every head of a pen heavy enough to draw them all longer than that', () => {
+    const heavy = withPens(CARD, {
+      ...DIAGRAM_LINE_INK,
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 4 },
+    });
+    const tiny = foldArrowArc([0.5, 0.5], [0.52, 0.5], CENTRE);
+    if (!tiny) throw new Error('no arc');
+    expect(headReadsInDots(oneWayArrowDrawn(tiny, heavy, []).head, heavy)).toBe(true);
+    expect(headReadsInDots(oneWayArrowDrawn(tiny, CARD, []).head, CARD)).toBe(false);
   });
 });
 

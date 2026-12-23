@@ -1033,6 +1033,18 @@ export function arrowheadReach(length: number): number {
 }
 
 /**
+ * Whether a head under the paper can be drawn in dots: one at the pen's full
+ * size, as a head that keeps its size (`constantHead`) always is. A short
+ * arrow's is capped smaller ({@link arrowheadSize}), where a few dots a side no
+ * longer read as a head, so it stays solid.
+ */
+export function headReadsInDots(head: Arrowhead, project: DiagramProjector): boolean {
+  const reach = Math.hypot(head.tip.x - head.notch.x, head.tip.y - head.notch.y);
+  // Within rounding: the head was laid along a direction.
+  return reach >= arrowheadReach(project.marks.arrowheadLength * project.ink) * (1 - 1e-9);
+}
+
+/**
  * An arrowhead `length` long, tip to barbs, with its notch at `notch` and its
  * axis along `direction`.
  */

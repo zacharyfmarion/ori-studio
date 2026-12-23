@@ -120,8 +120,9 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       hidden?: HiddenStretches;
       /**
-       * Its head under the paper too, dotted as its `hidden` stretches are. Only
-       * with `hidden`. The same on every fold arrow and a pleat arrow.
+       * Its head under the paper too, dotted as its `hidden` stretches are where
+       * it is drawn full size (`headReadsInDots`). Only with `hidden`. The same
+       * on every fold arrow and a pleat arrow.
        */
       headDotted?: true;
       /**

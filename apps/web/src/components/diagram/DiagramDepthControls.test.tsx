@@ -110,6 +110,10 @@ const look = (name: string) =>
   [...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Behind"] button')].find(
     (button) => button.textContent === name
   );
+/** What a row says under its label, there to be read. */
+const why = (name: string) =>
+  field(name)!.closest('[data-field-row]')!.querySelector('[data-field-note="reason"]')
+    ?.textContent;
 const undoSteps = () => state().diagramHistory.past.length;
 
 const arrow = (rest: Partial<KnownDiagramAnnotation> = {}): KnownDiagramAnnotation => ({
@@ -155,8 +159,9 @@ describe('an arrow’s Depths', () => {
     show(arrow({ from: [-0.4, 0.5], to: [0.2, 0.5] }));
     expect(field('Tail Depth')!.disabled).toBe(true);
     expect(field('Tail Depth')!.value).toBe('0');
-    expect(host!.querySelector('[title="Nothing lies over it here"]')).not.toBeNull();
+    expect(why('Tail Depth')).toBe('Nothing lies over it here');
     expect(field('Tip Depth')!.disabled).toBe(false);
+    expect(why('Tip Depth')).toBeUndefined();
   });
 
   it('show the deepest there is for a Depth set deeper, and keep the one set until it is changed', () => {
@@ -197,6 +202,18 @@ describe('an arrow’s Depths', () => {
     press('Decrease Depth');
     expect(mark()).toEqual(line);
     expect(field('Depth')!.disabled).toBe(true);
+  });
+
+  it('say an end has nothing over it before and after another is changed, so no row moves under the pointer', () => {
+    // Saved with its tail behind, which leaves the paper at once: shown at 1, though no Depth takes it.
+    show(arrow({ from: [0.001, 0.9], to: [0.6, 0.5], bend: 0.45, behind: { from: 1 } }));
+    expect(field('Tail Depth')!.value).toBe('1');
+    expect(field('Tail Depth')!.disabled).toBe(false);
+    expect([why('Tail Depth'), why('Tip Depth')]).toEqual(['Nothing lies over it here', undefined]);
+    press('Increase Tip Depth');
+    expect(field('Tail Depth')!.value).toBe('0');
+    expect(field('Tail Depth')!.disabled).toBe(true);
+    expect([why('Tail Depth'), why('Tip Depth')]).toEqual(['Nothing lies over it here', undefined]);
   });
 
   it('cannot be changed on a step that cannot be edited', () => {

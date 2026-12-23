@@ -123,6 +123,18 @@ describe('a fold arrow’s reach with its stretches behind a flap left out', () 
     expect(dotted!.minX).toBe(front!.minX);
   });
 
+  it('takes a short arrow’s smaller head as it is drawn there, solid', () => {
+    const tail: [number, number] = [0.5, 0.5];
+    const tip: [number, number] = [0.55, 0.5];
+    const short: DiagramMarkPrimitive = { ...arrow, path: [[tail, tail, tip, tip]] };
+    const under = { hidden: [[0.5, 1]], headDotted: true } as const;
+    expect(reachBox({ ...short, ...under }, 2)).toEqual(reachBox(short, 2));
+    const [whole, dotted] = [short, { ...short, ...under }].map((each) =>
+      reachBox({ ...each, constantHead: true }, 2)
+    );
+    expect(dotted!.maxX).toBeGreaterThan(whole!.maxX);
+  });
+
   it('takes nothing for one with nothing in front', () => {
     const box = reachBox({ ...arrow, hidden: [[0, 1]], leftOut: true }, 2);
     expect(box.minX).toBe(Infinity);
