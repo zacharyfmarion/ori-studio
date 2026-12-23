@@ -117,6 +117,16 @@ export function stepPattern(
       await meshedSheetArtifacts(document, lines, artifacts, false, pattern.exportLines)
     );
   };
+  // Built once a sheet, as Edit's faces are: every pose of a step asks for its paper.
+  const papers = new Map<number, ReturnType<SheetPaper>>();
+  const sheetPaper: SheetPaper = (sheet) => {
+    const built = papers.get(sheet.id);
+    if (built) return built;
+    const paper = facesOrNone(session.loaded().then((pattern) => pattern.sheetPaper(sheet)));
+    papers.set(sheet.id, paper);
+    paper.catch(() => papers.delete(sheet.id));
+    return paper;
+  };
   return {
     id,
     document,
@@ -124,8 +134,7 @@ export function stepPattern(
     sheetsNow: () => index,
     heldSpots: () => NO_HELD_SPOTS,
     givenOrder: () => undefined,
-    sheetPaper: (sheet) =>
-      facesOrNone(session.loaded().then((pattern) => pattern.sheetPaper(sheet))),
+    sheetPaper,
     simulateFlat: simulateFlatFrom((sheet) => facesOrNone(simulationFold(sheet))),
     simulationFold: (sheet) => facesOrNone(simulationFold(sheet)),
     runtime: () => session.runtime(),

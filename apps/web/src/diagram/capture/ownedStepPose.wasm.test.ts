@@ -472,6 +472,16 @@ describe.skipIf(!wasmAvailable)('Pose on a step that owns its pattern', () => {
     expect(toasts.error).not.toHaveBeenCalled();
   });
 
+  it('asks its engine nothing for a turn after the first', async () => {
+    const stepId = await folded();
+    const { run } = pose(stepId);
+    await run({ verb: 'rotate-right' });
+    const before = [...engines[0]!.calls];
+    await run({ verb: 'rotate-right' });
+    expect(source(stepId).render).toMatchObject({ rotationDeg: 30 });
+    expect(engines[0]!.calls).toEqual(before);
+  });
+
   it('closes its engine once a pose that folds nothing, and so cannot be stopped, has settled', async () => {
     const stepId = await ownStep(kernel, HALVED);
     InProcessWorker.reset();
