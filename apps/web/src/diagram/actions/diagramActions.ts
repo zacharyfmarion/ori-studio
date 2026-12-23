@@ -42,6 +42,7 @@ export type DiagramStepActionId =
   | 'reset-layout'
   | 'upload-picture'
   | 'draw-pattern'
+  | 'edit-pattern'
   | 'link-pattern'
   | 'from-references'
   | 'from-fold'
@@ -154,8 +155,8 @@ export interface DiagramStepActionState {
    * it never follows (D6), or a step of a Fold sequence (`fold`), which
    * Refresh captures again from the sequence (fold-workspace plan D17). `own`
    * for a step that owns its pattern, which every way of showing it and Refresh
-   * capture from the file: Edit's is asked for nothing, and Link Pattern… links
-   * it anew. Null for a step that is not linked.
+   * capture from the file: Edit's is asked for nothing, Edit Pattern… opens it,
+   * and Link Pattern… links the step anew. Null for a step that is not linked.
    */
   linkKind: 'cp' | 'own' | 'references' | 'fold' | null;
   /**
@@ -265,6 +266,8 @@ export interface DiagramStepActionDeps {
   uploadPicture: () => void;
   /** Draw an empty step's pattern, in the crease pattern editor. */
   drawPattern: () => void;
+  /** Edit the pattern a step owns, in the crease pattern editor. */
+  editPattern: () => void;
   /** Choose the pattern the step shows: the picker, in the Step pane. */
   linkPattern: () => void;
   /**
@@ -602,6 +605,15 @@ export function buildDiagramStepActions(
         state.locked || state.capturing,
         state.locked ? lockedEditHint : capturingHint
       );
+  const editPattern = !own
+    ? null
+    : command(
+        'edit-pattern',
+        t('panels:diagram.actions.editPattern', 'Edit Pattern…'),
+        deps.editPattern,
+        state.locked || state.link === 'missing',
+        state.locked ? lockedEditHint : missingHint
+      );
   const link = command(
     'link-pattern',
     state.linkKind !== 'cp'
@@ -819,7 +831,7 @@ export function buildDiagramStepActions(
   // A step with a picture leads with what is done to it; an empty one with the
   // ways to give it one, or to make it a turn — what its Step pane offers.
   const first = state.hasSource
-    ? present(adjustPose, annotate)
+    ? present(editPattern, adjustPose, annotate)
     : [...present(upload, drawPattern, link, fromReferences, fromFold, importSteps), ...makeTurn];
   const picture: DiagramStepGroup['items'] = [
     ...(state.hasSource ? [upload, link] : present(adjustPose, annotate)),

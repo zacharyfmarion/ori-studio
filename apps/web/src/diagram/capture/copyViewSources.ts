@@ -15,7 +15,6 @@ import {
   isLockedTurn,
   isStep,
   isTurn,
-  ownsPattern,
   stepNumbers,
   type DiagramDocument,
   type DiagramStep,
@@ -27,10 +26,7 @@ export type CopyViewGives =
   | { kind: 'view' }
   /** It shows its paper another way than the open step: flat, in 3D or as a crease pattern. */
   | { kind: 'shown-as'; mode: StepViewMode }
-  /**
-   * It has no view to give: an upload, a References step, Simulated, Defox, Perspective, a newer build's step,
-   * or a pattern of its own in 3D, which nothing folds for a view (`stepViewNow`).
-   */
+  /** It has no view to give: an upload, a References step, Simulated, Defox, Perspective, a newer build's step. */
   | { kind: 'no-view' }
   /**
    * A flat fold kept as a picture alone — an image, too detailed for a
@@ -73,7 +69,6 @@ function givesOf(step: DiagramStep, target: StepViewMode, pastNewerCard: boolean
     return { kind: 'no-view' };
   if (mode !== target) return { kind: 'shown-as', mode };
   if (pastNewerCard) return { kind: 'past-newer-card' };
-  if (mode === 'folded-3d' && ownsPattern(step.source)) return { kind: 'no-view' };
   if (mode === 'folded-flat') {
     const paper = paperOf(step);
     if (paper !== 'faces') return { kind: paper };

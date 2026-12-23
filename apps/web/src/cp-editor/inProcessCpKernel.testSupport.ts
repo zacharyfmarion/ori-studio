@@ -88,6 +88,9 @@ export function inProcessClient(wasm: CpWasm) {
     documentGeometry: (handle: number) => answerLater(() => wasm.document_geometry(handle)),
     summary: (handle: number) => answerLater(() => wasm.document_summary(handle)),
     sheetIndex: (handle: number) => answerLater(() => wasm.sheet_index(handle)),
+    exportCp: (handle: number) => answerLater(() => wasm.export_cp(handle)),
+    exportFoldLines: (handle: number, lineIds: readonly number[]) =>
+      answerLater(() => wasm.export_fold_lines(handle, [...lineIds])),
     executeCommand: (
       handle: number,
       operationId: OristudioCpOperationId,
@@ -113,8 +116,6 @@ export function inProcessClient(wasm: CpWasm) {
       answerLater(() => wasm.restore_document(handle, document)),
     restoreFromCompact: (handle: number, geometry: CpGeometryTransport) =>
       answerLater(() => wasm.restore_from_compact(handle, posted(geometry))),
-    appendDisjoint: (handle: number, parts: CpGeometryTransport[], replaceStarter: boolean) =>
-      answerLater(() => wasm.append_disjoint(handle, parts, replaceStarter) as [number, number][]),
     freeDocument: (handle: number) => answerLater(() => wasm.free_document(handle)),
   };
 }

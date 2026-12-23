@@ -35,6 +35,7 @@
       "noLayerOrder": "Its layers couldn’t be put in order, so the step shows the folded paper see-through.",
       "noPattern": "Open a crease pattern in Edit first.",
       "orderNotKept": "This step’s layer order couldn’t be kept on the face its sheet now holds still, so the step wasn’t changed.",
+      "poseAgain": "This step’s picture still shows its old pattern. Pose it again to update it.",
       "readOnly": "This diagram was made with a newer Ori Studio and opens read-only.",
       "refused": "This pattern doesn’t fold",
       "spreadFailed": "Its layers couldn’t be spread by Default, so the step shows them unspread. Try Affine or Depth instead.",
@@ -59,10 +60,6 @@
       "someSpreadFailed_one": "A step’s layers couldn’t be spread by Default, so it shows them unspread. Try Affine or Depth instead.",
       "someSpreadFailed_other": "{{count}} steps’ layers couldn’t be spread by Default, so they show them unspread. Try Affine or Depth instead.",
       "stepGone": "That step isn’t in the Fold sequence any more."
-    },
-    "import": {
-      "otherWorkspaceFirst": "Undo or redo the later edits in the other workspace first: the import changed both Edit and Diagram.",
-      "restoreFailed": "Couldn’t restore the imported steps."
     },
     "layerOrder": {
       "chosenOrderRemoved": "The step’s chosen layer order was for its old pattern, so it was removed. Undo brings it back.",

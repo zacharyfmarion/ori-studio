@@ -264,6 +264,7 @@
   "drawPattern": {
     "apply": "Appliquer",
     "discard": "Vos modifications de ce patron ne sont pas encore dans le diagramme. Fermer et les abandonner\u00a0?",
+    "editTitle": "Modifier le patron",
     "fixToAdd": "Corrigez les erreurs de pliabilité pour ajouter cette étape",
     "fixToApply": "Corrigez les erreurs de pliabilité pour appliquer ce patron",
     "fromStep": "de l’étape {{number}}",

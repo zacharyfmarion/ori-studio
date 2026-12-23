@@ -53,10 +53,6 @@ const ALLOWED: Record<string, Allowed> = {
     names: 'all',
     why: 'The same, for a view that follows it.',
   },
-  'store/workspaceStore/diagramBatchImport.ts': {
-    names: 'all',
-    why: 'Import draws what it reads into Edit’s pattern, and undoes it there.',
-  },
   'diagram/capture/useDiagramPatternSheets.ts': {
     names: ['useCpPatternSheets'],
     why: 'The sheets a step can be linked to are Edit’s.',

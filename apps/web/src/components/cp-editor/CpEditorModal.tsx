@@ -27,12 +27,9 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const { title, subject } = request;
   const started = usePrivateCpEditor(editor, ({ from, opening }) => opening || from === 'start');
   const byline = started ? opening.openedOn()?.byline : undefined;
-  const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
   const editable = usePatternEditable(editor);
   // The bar is one line on touch: these are behind the View pill there (`CpEditorPills`).
   const touch = useIsCoarsePointerSurface();
-  // The start screen has the same way in.
-  const importShown = drawn || !narrow;
 
   useCpEditorRefusals(editor);
   const files = useCpEditorFiles(opening);
@@ -85,17 +82,16 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
         tools={
           touch ? undefined : (
             <>
-              {importShown && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-disabled={files.ready ? undefined : true}
-                  onClick={files.browse}
-                >
-                  <FileUp size={14} aria-hidden="true" />
-                  {t('panels:fold.actions.importCp', 'Import CP…')}
-                </Button>
-              )}
+              {/* The start screen has this too, but coming later it would push the view tools along. */}
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-disabled={files.ready ? undefined : true}
+                onClick={files.browse}
+              >
+                <FileUp size={14} aria-hidden="true" />
+                {t('panels:fold.actions.importCp', 'Import CP…')}
+              </Button>
               <CpEditorViewTools disabled={!editable} />
             </>
           )

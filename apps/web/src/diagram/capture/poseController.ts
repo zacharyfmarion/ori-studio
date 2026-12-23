@@ -831,8 +831,9 @@ export function createPoseController(
   };
 
   /**
-   * Whether the step was left while its own pattern was still loading for a view of it: nothing is
-   * folded then, since nobody is there to see it. Edit's is loaded before a step can be opened.
+   * Whether the step was left while its own pattern was still loading, for a view of it or for the
+   * Layer order dialog: nothing is folded then, since nobody is there to see it. Edit's is loaded
+   * before a step can be opened.
    */
   const leftUnseen = (begun: StepCaptureStart) => disposed && begun.pattern.id !== null;
 
@@ -1170,8 +1171,6 @@ export function createPoseController(
     surface: PoseLayerOrderSurface = 'pose',
     { armHold = false }: StepLayerOrderOptions = {}
   ): Promise<boolean> => {
-    // The dialog reads Edit's pattern: a step's own is not offered it.
-    if (ownsPattern(currentLinkedSource(stepId))) return false;
     endPreview();
     endTurn();
     const opening = await capturing(
@@ -1187,6 +1186,7 @@ export function createPoseController(
         if (route.kind === 'none') return { status: 'missing' };
         if (route.kind === 'spatial') return 'spatial';
         const face = await faceFor(begun, linked, choice.creases);
+        if (leftUnseen(begun)) return { status: 'discarded' };
         const folded = await begun.pattern.whileAlive(
           sourceToEdit(begun, document, lineIds, face, render, linked)
         );
@@ -1695,6 +1695,7 @@ export function createPoseController(
         const { document, choice } = await creasesFor(begun, linked);
         if (choice.status !== 'found') return null;
         const face = await faceFor(begun, linked, choice.creases);
+        if (leftUnseen(begun)) return null;
         try {
           await begun.pattern.whileAlive(
             patterns.session.flat(

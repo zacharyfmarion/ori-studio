@@ -66,16 +66,6 @@ const editDocument = createCpDocumentBinding({
   isConnected: () => isEngineConnected('oristudio-cp'),
 });
 
-/**
- * Count a change that a caller makes through the client itself, when it is asked
- * for and again right before its call is posted. The diagram batch import is the
- * one such caller outside this module: it appends its sheets, and rolls them
- * back, with calls of its own.
- */
-export function countOristudioCpDocumentChange(): void {
-  editDocument.countChange();
-}
-
 export function isCurrentOristudioCpDocumentState(state: OristudioCpDocumentState): boolean {
   return editDocument.isCurrent(state);
 }
@@ -352,7 +342,7 @@ export async function importAddOristudioCpDocumentFromText(
   }
 ): Promise<OristudioCpDocumentState> {
   if (editDocument.handle === null) throw new Error(NO_CP_DOCUMENT);
-  countOristudioCpDocumentChange();
+  editDocument.countChange();
   const api = await getOristudioCpClient();
   const targetHandle = editDocument.handle;
   lastImportAddPlacement = null;
@@ -368,18 +358,18 @@ export async function importAddOristudioCpDocumentFromText(
       await api.placeCircles(importedHandle, source.circleSourceBounds, source.circles);
     }
     if (target.blank) {
-      countOristudioCpDocumentChange();
+      editDocument.countChange();
       await api.restoreDocument(targetHandle, clearedCreasePattern(target.blank));
     }
     try {
-      countOristudioCpDocumentChange();
+      editDocument.countChange();
       await api.importAdd(targetHandle, importedHandle);
     } catch (error) {
       // Put the sheet back. Clearing it is justified only by the merge that
       // replaces it, and a merge that threw leaves the user staring at a canvas
       // with no paper on it and no idea why.
       if (target.blank) {
-        countOristudioCpDocumentChange();
+        editDocument.countChange();
         await api.restoreDocument(targetHandle, target.blank).catch(() => undefined);
       }
       throw error;
@@ -491,7 +481,7 @@ async function runOnAddedLines(
   operationId: OristudioCpOperationId,
   payload: OristudioCpCommandPayload
 ): Promise<OristudioCpDocumentState> {
-  countOristudioCpDocumentChange();
+  editDocument.countChange();
   const result = await api.executeCommand(targetHandle, operationId, payload);
   const refreshed = await refreshOristudioCpDocument(result);
   if (!refreshed) throw new Error('Editable crease-pattern document was released');
@@ -1003,7 +993,7 @@ export async function shareFoldFrameAsLink(foldJson: string): Promise<string> {
  * cleared — otherwise a later re-snapshot would carry them back and they would
  * be double-counted on `.osf` save (once as kernel texts, once as annotations).
  *
- * Not counted as a change to the document (`countOristudioCpDocumentChange`): texts name
+ * Not counted as a change to the document (`countChange`): texts name
  * no line and carry no selection, and this runs inside a load, on a state the
  * load patches to match before the store sees it.
  */

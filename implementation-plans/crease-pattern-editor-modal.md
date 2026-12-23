@@ -63,7 +63,8 @@ says what is done.
   kernel's own `selected` flags are not the selection on screen.
 - `executeOristudioCpCommand` (`projectSlice.ts:2753-2887`) does far more than
   change the pattern:
-  - it refuses while a Diagram import runs, and counts the tool's use;
+  - it counts the tool's use (it also refused while a Diagram import ran, until
+    7.2: an import no longer touches Edit);
   - it writes the document, lineage, carried-over CAMV, selection, revision,
     active finding, list of operations, both error fields and `dirty`;
   - it adds a history entry that also carries annotations, folded figures,
@@ -2346,7 +2347,8 @@ commit, the dialog and the words.
 **7.2 What it leaves behind** (0.5–1.25 h). Commits of their own, so that the
 switch and the clean-up can be read apart: the paired undo between Edit and the
 Diagram, `diagramImportBusy`, and making an Edit document when there is none.
-The kernel's `append_disjoint` is optional and last.
+The kernel's `append_disjoint` is optional and last. (Done: it is gone, with its
+bridge calls and its Tauri command.)
 
 #### Wave 8: proof
 
@@ -2834,14 +2836,14 @@ of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
 - [x] 4.4 Folded, Simulated and Refresh on owned steps
 - [x] 4.5 Pose on owned steps
 - [x] 4.6 Shown like the step before
-- [ ] 5.1 The canvas, the rail and the bar in the modal
-- [ ] 5.2 Every key answered
+- [x] 5.1 The canvas, the rail and the bar in the modal
+- [x] 5.2 Every key answered
 - [ ] 5.3 Edit left alone
 - [ ] 6.1 The phone layout
-- [ ] 6.2 Edit Pattern…
+- [x] 6.2 Edit Pattern…
 - [x] 6.3 Empty steps and the empty diagram
 - [x] 6.4 The previous pattern
-- [ ] 6.5 Layer order and Copy view on owned steps
-- [ ] 7.1 Importing several patterns
-- [ ] 7.2 What the old import leaves behind
+- [x] 6.5 Layer order and Copy view on owned steps
+- [x] 7.1 Importing several patterns
+- [x] 7.2 What the old import leaves behind
 - [ ] 8.1 Checked on the web, the Mac app, an iPhone and an Android phone

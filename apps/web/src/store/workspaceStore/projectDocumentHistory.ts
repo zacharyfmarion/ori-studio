@@ -16,7 +16,7 @@ import {
  * It holds the rules every such document keeps, so that none can forget one:
  *
  * - nothing changes a read-only document (one a newer build wrote), for a
- *   document that is read-only as a whole, nor one that is busy;
+ *   document that is read-only as a whole;
  * - an edit that returns the document it was given changed nothing, and
  *   records nothing — not even the document a first edit would have created;
  * - every other edit records the document as it was, trims the history, and
@@ -96,12 +96,6 @@ export interface ProjectDocumentHistoryOptions<T extends { dirty: boolean }, S, 
   /** Everything scoped to the document as a replacement leaves it: what an install starts from. */
   discard: () => Partial<T>;
   /**
-   * Whether edits wait — the document is being written by work of its own,
-   * as the Diagram's batch import writes it — so a commit or a travel changes
-   * nothing meanwhile, as in a read-only document.
-   */
-  busy?: (state: T) => boolean;
-  /**
    * Land work held in a pause that is newer than anything the history holds
    * — the Pages view's keyboard nudge — before a commit, a session or a
    * travel reads the newest entry, so it comes first, in an undo step of its
@@ -142,7 +136,6 @@ export function createProjectDocumentHistory<T extends { dirty: boolean }, S, D 
   const history = (state: T) => state[keys.history] as SnapshotHistory<S>;
   const readOnly = (state: T) =>
     keys.readOnly === undefined ? false : (state[keys.readOnly] as boolean);
-  const frozen = (state: T) => readOnly(state) || (options.busy?.(state) ?? false);
   const loadId = (state: T) => state[keys.loadId] as number;
   const landed = (document: S, nextHistory: SnapshotHistory<S>) =>
     ({ [keys.document]: document, [keys.history]: nextHistory, dirty: true }) as Partial<T>;
@@ -157,7 +150,7 @@ export function createProjectDocumentHistory<T extends { dirty: boolean }, S, D 
   const commit: ProjectDocumentCommit<D> = (label, edit, extend = false) => {
     options.flush?.();
     const state = get();
-    if (frozen(state)) return null;
+    if (readOnly(state)) return null;
     const before = stored(state);
     const base = options.base(before);
     const edited = edit(base);
@@ -197,7 +190,7 @@ export function createProjectDocumentHistory<T extends { dirty: boolean }, S, D 
     // An undo takes back work in its pause as it would work committed.
     options.flush?.();
     const state = get();
-    if (frozen(state)) return false;
+    if (readOnly(state)) return false;
     openSession = null;
     const before = stored(state);
     const current = snapshotEntry(before, direction);

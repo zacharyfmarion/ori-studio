@@ -34,6 +34,7 @@
       "noLayerOrder": "无法确定其层序，因此此步骤以透视方式显示折叠后的纸。",
       "noPattern": "请先在编辑中打开折痕图。",
       "orderNotKept": "无法在其纸张现在的固定面上保留此步骤的层叠顺序，因此此步骤未更改。",
+      "poseAgain": "此步骤的图片仍显示其旧图样。重新调整姿态即可更新图片。",
       "readOnly": "此图解由更新版本的 Ori Studio 创建，以只读方式打开。",
       "refused": "此图样无法折叠",
       "spreadFailed": "无法按“默认”错开其层，因此此步骤以未错开的方式显示。请改用“仿射”或“深度”。",
@@ -54,10 +55,6 @@
       "someFailed_other": "有 {{count}} 个步骤无法从折叠采集，已略过。",
       "someSpreadFailed_other": "有 {{count}} 个步骤无法按“默认”错开层，因此以未错开的方式显示。请改用“仿射”或“深度”。",
       "stepGone": "该步骤已不在折叠序列中。"
-    },
-    "import": {
-      "otherWorkspaceFirst": "请先在另一个工作区中撤销或重做之后的编辑：此次导入同时更改了编辑和图解。",
-      "restoreFailed": "无法恢复导入的步骤。"
     },
     "layerOrder": {
       "chosenOrderRemoved": "此步骤所选的层叠顺序属于其旧图样，因此已移除。撤销可将其恢复。",

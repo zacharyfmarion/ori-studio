@@ -13,8 +13,9 @@
  *   creases the press folded as they were (their geometry and kind, not a
  *   custom colour: `creaseLinesFingerprint`). So the cursor goes, with its
  *   worker, when the step's record changes (an Apply, an undo or a redo of a
- *   step, a Relink), when it is shown another way (Show as), when it is
- *   deleted, or when the diagram closes or another opens
+ *   step, a Relink, Edit Pattern…, which leaves the record behind), when it
+ *   is shown another way (Show as), when it is deleted, or when the diagram
+ *   closes or another opens
  *   ({@link settleStepSolutionCursor}, which the store calls on every change
  *   to the diagram, the selection or the pattern); and when its creases
  *   changed, as the next press finds them (a custom colour is no change).
@@ -51,14 +52,9 @@ import {
 import { creaseLinesFingerprint } from '../../lib/creaseFingerprint';
 import type { PaperFrame } from '../../lib/layerOrder/paperFrame';
 import { onWorkspaceSwitch } from '../../store/layoutStore';
-import {
-  isEditLink,
-  stepById,
-  type DiagramCpSource,
-  type DiagramDocument,
-} from '../document/diagramDocument';
+import { stepById, type DiagramCpSource, type DiagramDocument } from '../document/diagramDocument';
 
-/** A linked step, as its pager steps it. */
+/** A step that shows a crease pattern, Edit's or its own, as its pager steps it. */
 export interface StepSolutionTarget {
   readonly stepId: string;
   readonly source: DiagramCpSource;
@@ -143,11 +139,11 @@ const table = createSolutionCursorTable<
   whileKept: onWorkspaceSwitch,
 });
 
-/** The steps of `diagram` as the table looks them up: linked ones, by id. */
+/** The steps of `diagram` as the table looks them up: those that show a crease pattern, by id. */
 function lookup(diagram: DiagramDocument | null) {
   return (stepId: string): StepSolutionTarget | undefined => {
     const step = diagram ? stepById(diagram, stepId) : null;
-    return step && !step.unknown && isEditLink(step.source)
+    return step && !step.unknown && step.source?.kind === 'cp'
       ? { stepId, source: step.source }
       : undefined;
   };

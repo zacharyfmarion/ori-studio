@@ -115,6 +115,7 @@ function render(
         onOpen={options.onOpen ?? vi.fn()}
         onUpload={options.onUpload ?? vi.fn()}
         onDraw={options.onDraw ?? vi.fn()}
+        onEditPattern={vi.fn()}
         links={{
           statuses: new Map(),
           captures: {},

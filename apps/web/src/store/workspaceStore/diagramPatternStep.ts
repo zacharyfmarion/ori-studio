@@ -101,19 +101,15 @@ function stillOwnsPattern(document: DiagramDocument | null, stepId: string): boo
   return !!step && !isLockedStep(step) && ownsPattern(step.source);
 }
 
-/** Why nothing can land: another diagram is open, this one can't be changed, or is being imported into, or the step is gone. */
-export type PatternLandingRefusal = 'replaced' | 'read-only' | 'busy' | 'gone';
+/** Why nothing can land: another diagram is open, this one can't be changed, or the step is gone. */
+export type PatternLandingRefusal = 'replaced' | 'read-only' | 'gone';
 
 export function patternLandingRefusal(
-  state: Pick<
-    WorkspaceState,
-    'diagram' | 'diagramLoadId' | 'diagramReadOnly' | 'diagramImportBusy'
-  >,
+  state: Pick<WorkspaceState, 'diagram' | 'diagramLoadId' | 'diagramReadOnly'>,
   { loadId, place }: DiagramPatternTarget
 ): PatternLandingRefusal | null {
   if (state.diagramLoadId !== loadId) return 'replaced';
   if (state.diagramReadOnly) return 'read-only';
-  if (state.diagramImportBusy) return 'busy';
   return place.kind === 'step' && !stillOwnsPattern(state.diagram, place.stepId) ? 'gone' : null;
 }
 

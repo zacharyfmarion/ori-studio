@@ -307,7 +307,6 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
 
     for (const [patch, detail] of [
       [{ diagramReadOnly: true }, /read-only/],
-      [{ diagramImportBusy: true }, /being imported/],
       [{ diagramLoadId: state().diagramLoadId + 1 }, /Another project/],
     ] as const) {
       const was = state();
@@ -318,7 +317,6 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
       }
       useWorkspaceStore.setState({
         diagramReadOnly: was.diagramReadOnly,
-        diagramImportBusy: was.diagramImportBusy,
         diagramLoadId: was.diagramLoadId,
       });
     }
