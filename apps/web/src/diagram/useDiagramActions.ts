@@ -7,16 +7,13 @@ import {
   trackDiagramPicturePosed,
   trackDiagramPictureRemoved,
   trackDiagramStepAdded,
-  trackDiagramStepOpened,
   trackDiagramStepsReordered,
   trackDiagramTurnAdded,
   type DiagramPictureKind,
   type DiagramTurnAddedVia,
   type DiagramPoseAction as TrackedPoseAction,
-  type DiagramStepOpenedVia,
 } from '../analytics';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import type { DiagramDetailMode } from '../store/workspaceStore/types';
 import { DEFAULT_ROTATION } from './annotate/annotationModel';
 import { buildDiagramTurnActions } from './actions/diagramTurnActions';
 import {
@@ -88,7 +85,7 @@ import { exportStepPicture } from './pictures/exportStepPicture';
 import { drawPattern } from './pattern/patternEditorActions';
 import { pickStepPictures } from './upload/addStepPictures';
 import { drawnLinesUntracked, needsPose } from './capture/linkStatus';
-import { simulatedSaveNow } from './capture/openLinkedPose';
+import { openDiagramStep, poseStepAgain } from './openDiagramStep';
 import { lightingChanged } from './pictures/lighting';
 import { lacksPaperFaces, lacksXRayCreases } from './capture/stepPaperFaces';
 import { outOfDate } from './zoom/areaStatus';
@@ -190,17 +187,6 @@ export async function makeDiagramStepTurn(
 /** {@link addDiagramStep}, as a stable callback. */
 export function useAddDiagramStep(): () => string | null {
   return useCallback(() => addDiagramStep(), []);
-}
-
-/** Open a step in detail, in Pose or Annotate, counting how it was opened. Whether it opened. */
-export function openDiagramStep(
-  stepId: string,
-  via: DiagramStepOpenedVia,
-  mode: DiagramDetailMode = 'pose'
-): boolean {
-  const opened = useWorkspaceStore.getState().openDiagramStep(stepId, mode);
-  if (opened) trackDiagramStepOpened(via, mode);
-  return opened;
 }
 
 const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
@@ -398,11 +384,9 @@ function bindStepActions(
     refreshPicture: () => {
       const current = store().diagram;
       const step = current ? stepById(current, stepId) : null;
-      // Folded part way in the simulator: only Pose captures it again (D19) —
-      // saved now when Pose is open on it, else Pose opened on it, and Done
-      // saves it in the diagram's light.
+      // Folded part way in the simulator: only Pose captures it again (D19), in the diagram's light.
       if (step && needsPose(step)) {
-        if (!simulatedSaveNow(stepId)) openDiagramStep(stepId, 'pose_again');
+        poseStepAgain(stepId);
       } else if (step?.source?.kind === 'fold-step') {
         void refreshDiagramFoldStep(stepId);
       } else {

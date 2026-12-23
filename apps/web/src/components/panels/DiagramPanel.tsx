@@ -17,6 +17,7 @@ import {
   fillStepFromReferences,
   openReferencesBrowser,
 } from '../../diagram/references/referencesBrowserActions';
+import { openDiagramStep } from '../../diagram/openDiagramStep';
 import { drawPattern } from '../../diagram/pattern/patternEditorActions';
 import { stepCard } from '../../diagram/stepCard';
 import { hasFoldSteps, openFoldBrowser } from '../../diagram/fold/foldBrowserActions';
@@ -39,7 +40,6 @@ import {
   insertDiagramStepBeside,
   insertDiagramTurn,
   makeDiagramStepTurn,
-  openDiagramStep,
   useAddDiagramStep,
   useDiagramPoseActions,
 } from '../../diagram/useDiagramActions';
