@@ -108,18 +108,18 @@ describe('Draw pattern…', () => {
     const turn = createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn');
     const request = await asked([step('one'), turn, step('two'), step('three')], 'two');
     expect(request.subject).toBe('Step 3');
-    await request.commit(DRAFT, signal);
-    expect(commitPattern).toHaveBeenCalledExactlyOnceWith(DRAFT, signal, {
-      loadId: state().diagramLoadId,
-      place: { kind: 'after', stepId: 'two' },
-    });
+    await request.commit(DRAFT, signal, false);
+    const target = { loadId: state().diagramLoadId, place: { kind: 'after', stepId: 'two' } };
+    expect(commitPattern).toHaveBeenCalledExactlyOnceWith(DRAFT, signal, target, undefined);
+    await request.commit(DRAFT, signal, true);
+    expect(commitPattern).toHaveBeenLastCalledWith(DRAFT, signal, target, 'crease-pattern');
   });
 
   it('is for the selected step when that is empty, and then applies', async () => {
     const request = await asked([empty('one'), step('two')], 'one');
     expect(request).toMatchObject({ subject: 'Step 1', commitLabel: 'Apply' });
     expect(request.gate.blockedReason).toBe('Fix the foldability errors to apply this pattern');
-    await request.commit(DRAFT, signal);
+    await request.commit(DRAFT, signal, false);
     expect(vi.mocked(commitPattern).mock.lastCall![2].place).toEqual({
       kind: 'fill',
       stepId: 'one',
@@ -134,7 +134,7 @@ describe('Draw pattern…', () => {
       commitLabel: 'Apply',
       start: { kind: 'previous', byline: 'from step 1' },
     });
-    await request.commit(DRAFT, signal);
+    await request.commit(DRAFT, signal, false);
     expect(vi.mocked(commitPattern).mock.lastCall![2].place).toEqual({
       kind: 'fill',
       stepId: 'two',
@@ -144,7 +144,7 @@ describe('Draw pattern…', () => {
   it('lands where it was asked for, whatever is selected by then', async () => {
     const request = await asked([step('one'), step('two')], 'one');
     useWorkspaceStore.setState({ diagramSelectedStepId: 'two', diagramSelectedStepIds: ['two'] });
-    await request.commit(DRAFT, signal);
+    await request.commit(DRAFT, signal, false);
     expect(vi.mocked(commitPattern).mock.lastCall![2].place).toMatchObject({ stepId: 'one' });
   });
 
@@ -247,7 +247,7 @@ describe('the focus, once the window is gone', () => {
       return { status: 'committed' };
     });
     expect(request.returnFocus()).toBe(from);
-    await request.commit(DRAFT, signal);
+    await request.commit(DRAFT, signal, false);
     expect(request.returnFocus()).toBe(added);
   });
 
@@ -256,10 +256,10 @@ describe('the focus, once the window is gone', () => {
     const request = await asked([step('one')], 'one');
     const shown = card('one');
     vi.mocked(commitPattern).mockResolvedValue({ status: 'stopped' });
-    await request.commit(DRAFT, signal);
+    await request.commit(DRAFT, signal, false);
     expect(request.returnFocus()).toBe(from);
     vi.mocked(commitPattern).mockResolvedValue({ status: 'committed' });
-    await request.commit(DRAFT, signal);
+    await request.commit(DRAFT, signal, false);
     shown.remove();
     expect(request.returnFocus()).toBe(from);
   });
@@ -280,7 +280,7 @@ describe('the focus, once the window is gone', () => {
     const request = await asked([empty('one')], 'one', 'one');
     expect(request.returnFocus()).toBe(from);
     vi.mocked(commitPattern).mockResolvedValue({ status: 'committed' });
-    await request.commit(DRAFT, signal);
+    await request.commit(DRAFT, signal, false);
     from.remove();
     expect(request.returnFocus()).toBe(detail);
   });

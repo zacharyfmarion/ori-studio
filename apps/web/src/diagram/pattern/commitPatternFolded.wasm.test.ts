@@ -420,6 +420,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
         status: 'failed',
         title: 'This pattern doesn’t fold',
         detail: expect.stringMatching(/Creases that cross without a vertex/),
+        instead: 'Add as crease pattern',
       });
       expect(left()).toEqual(nothing(1));
       expect(await commit(CROSSED, undefined, live, 'crease-pattern')).toEqual({
@@ -436,6 +437,20 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
       expect(toasts.error).not.toHaveBeenCalled();
     });
 
+    it('says it of an empty step’s in the words of its button', async () => {
+      const place = { kind: 'fill', stepId: state().addDiagramStep()! } as const;
+      const said = (await commit(CROSSED, place)) as { instead?: string };
+      expect(said.instead).toBe('Apply as crease pattern');
+      InProcessWorker.offline = true;
+      expect(await commit(ACROSS, place)).toMatchObject({
+        status: 'failed',
+        title: 'Couldn’t apply this pattern',
+        instead: 'Apply as crease pattern',
+      });
+      expect(await commit(CROSSED, place, live, 'crease-pattern')).toEqual({ status: 'committed' });
+      expect(sourceOf(place.stepId).render).toEqual({ mode: 'crease-pattern', rotationDeg: 0 });
+    });
+
     it('says why a pattern does not fold in 3D', async () => {
       const raised = sheetOf([
         ...ENDS(0),
@@ -447,6 +462,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
         status: 'refused',
         title: 'This pattern doesn’t fold',
         detail: expect.stringMatching(/Creases that cross without a vertex/),
+        instead: 'Add as crease pattern',
       });
       expect(left()).toEqual(nothing(1));
     });
@@ -474,7 +490,11 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
       const pressed = commit(ACROSS);
       await vi.waitFor(() => expect(engines[0]?.calls).toContain('foldFigure'));
       engines[0]!.crash();
-      expect(await pressed).toMatchObject({ status: 'failed', title: 'Couldn’t add this step' });
+      expect(await pressed).toMatchObject({
+        status: 'failed',
+        title: 'Couldn’t add this step',
+        instead: 'Add as crease pattern',
+      });
       expect(left()).toEqual(nothing(1));
 
       instead.clear();

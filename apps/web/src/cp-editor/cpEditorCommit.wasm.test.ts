@@ -4,7 +4,12 @@ import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import { DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS } from '../lib/creasePatternViewport';
 import { reportError } from '../monitoring';
 import { cpCommitBlock, createCpEditorCommit, type CpEditorCommitting } from './cpEditorCommit';
-import type { CpEditorCommit, CpEditorDraft, CpEditorGate } from './cpEditorGateway';
+import type {
+  CpEditorCommit,
+  CpEditorDraft,
+  CpEditorGate,
+  CpEditorRequest,
+} from './cpEditorGateway';
 import { wasmAvailable } from './inProcessCpKernel.testSupport';
 import {
   createPrivateCpEditor,
@@ -68,9 +73,7 @@ const opened: { editor: PrivateCpEditor; committing: CpEditorCommitting }[] = []
 /** An editor on a pattern, not checked yet, and a commit that answers with `answer`. */
 async function open(
   document: OristudioCpDocumentSnapshot,
-  answer: (draft: CpEditorDraft, signal: AbortSignal) => Promise<CpEditorCommit> = async () => ({
-    status: 'committed',
-  })
+  answer: CpEditorRequest['commit'] = async () => ({ status: 'committed' })
 ) {
   const editor = createPrivateCpEditor(document, {
     viewOptions: () => DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
@@ -247,6 +250,22 @@ describe.skipIf(!wasmAvailable)('a press', () => {
       null,
       null,
     ]);
+    expect(land.mock.calls).toEqual([['committed']]);
+  });
+
+  it('names the opener’s other way to land it, and takes that when asked to', async () => {
+    const answers: CpEditorCommit[] = [
+      { status: 'refused', title: 'It doesn’t fold', instead: 'Add it unfolded' },
+      { status: 'refused', title: 'Not that way either' },
+      { status: 'committed' },
+    ];
+    const { committing, commit, land } = await openChecked(CLEAN, async () => answers.shift()!);
+    await committing.press();
+    expect(committing.getState().note).toMatchObject({ instead: 'Add it unfolded' });
+    await committing.press(true);
+    expect(committing.getState().note!.instead).toBeUndefined();
+    await committing.press();
+    expect(commit.mock.calls.map(([, , instead]) => instead)).toEqual([false, true, false]);
     expect(land.mock.calls).toEqual([['committed']]);
   });
 

@@ -80,7 +80,7 @@ const said = () => allByRole(document, 'alert').map((note) => note.textContent);
 /** A commit that answers when told to. */
 function waiting() {
   let answer: (ending: CpEditorCommit) => void = () => undefined;
-  const commit = vi.fn(
+  const commit = vi.fn<CpEditorRequest['commit']>(
     () =>
       new Promise<CpEditorCommit>((resolve) => {
         answer = resolve;
@@ -225,6 +225,30 @@ describe.skipIf(!wasmAvailable)('a commit under way', () => {
     expect(opened.outcome).toBeNull();
     await put(square(['Blue2', -200, -200, 200, 200]));
     expect(said()).toEqual([]);
+  });
+
+  it('that lands nothing offers the opener’s other way, on the button that keeps the focus', async () => {
+    const late = waiting();
+    const opened = await openOn(DIAGONAL, { commit: late.commit });
+    await press('Add step');
+    await until(() => expect(late.commit).toHaveBeenCalledOnce());
+    const title = 'This pattern doesn’t fold';
+    await late.give({ status: 'refused', title, instead: 'Add as crease pattern' });
+    act(() => button('Add as crease pattern').focus());
+    await press('Add as crease pattern');
+    await until(() => expect(late.commit).toHaveBeenCalledTimes(2));
+    expect(late.commit.mock.lastCall![2]).toBe(true);
+    expect(said()).toEqual([]);
+    expect(add().getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(add());
+    await late.give({ status: 'refused', title: 'Couldn’t add this step' });
+    expect(said()).toEqual(['Couldn’t add this step']);
+    expect(queryByRole(document, 'button', 'Add as crease pattern')).toBeNull();
+    await press('Add step');
+    await until(() => expect(late.commit).toHaveBeenCalledTimes(3));
+    expect(late.commit.mock.lastCall![2]).toBe(false);
+    await late.give({ status: 'committed' });
+    expect(opened.outcome).toBe('committed');
   });
 
   it('ends with the window', async () => {

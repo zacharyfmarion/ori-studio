@@ -83,8 +83,9 @@ export async function drawPattern(
         : t('dialogs:drawPattern.fixToAdd', 'Fix the foldability errors to add this step'),
       condition: ({ sheetCount }) => patternSheetsRefusal(sheetCount, t),
     },
-    commit: async (draft, signal) => {
-      const ending = await commitPattern(draft, signal, target);
+    commit: async (draft, signal, instead) => {
+      const as = instead ? 'crease-pattern' : undefined;
+      const ending = await commitPattern(draft, signal, target, as);
       landed = ending.status === 'committed';
       return ending;
     },

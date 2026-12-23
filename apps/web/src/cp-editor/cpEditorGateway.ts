@@ -32,8 +32,8 @@ export type CpEditorCommit =
       readonly status: 'refused' | 'failed';
       readonly title: string;
       readonly detail?: string;
-      /** Another way to land it. */
-      readonly instead?: { readonly label: string; run(): Promise<CpEditorCommit> };
+      /** The name of another way to land it, which `commit` can be asked for next. */
+      readonly instead?: string;
     };
 
 /** What keeps a pattern from being landed. */
@@ -67,8 +67,11 @@ export interface CpEditorRequest {
   readonly commitLabel: string;
   readonly discardMessage: string;
   readonly gate: CpEditorGate;
-  /** Land the pattern. Nothing may land once `signal` aborts: the answer is not read. */
-  commit(draft: CpEditorDraft, signal: AbortSignal): Promise<CpEditorCommit>;
+  /**
+   * Land the pattern, or `instead` in the other way the last answer named.
+   * Nothing may land once `signal` aborts: the answer is not read.
+   */
+  commit(draft: CpEditorDraft, signal: AbortSignal, instead: boolean): Promise<CpEditorCommit>;
   /** Where focus goes as it closes. */
   returnFocus(): HTMLElement | null;
 }

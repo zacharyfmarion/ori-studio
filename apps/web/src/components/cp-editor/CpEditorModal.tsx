@@ -19,7 +19,7 @@ import { usePrivateCpEditor } from './usePrivateCpEditor';
 export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const { t } = useTranslation();
   const narrow = useModalFullScreen();
-  const { request, editor, committing } = opening;
+  const { request, editor, committing, importing } = opening;
   const { title, subject } = request;
   const started = usePrivateCpEditor(editor, ({ from, opening }) => opening || from === 'start');
   const byline = started ? opening.openedOn()?.byline : undefined;
@@ -29,6 +29,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const [findingsOpen, setFindingsOpen] = useState(false);
   const headlineId = useId();
   const headline = useRef<HTMLButtonElement>(null);
+  const commitButton = useRef<HTMLButtonElement>(null);
   const history = useMemo<ModalHistory>(
     () => ({
       undo: () => void editor.undo(),
@@ -39,6 +40,16 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
     [editor]
   );
 
+  const commit = (instead = false) => {
+    // It would land the pattern the file is about to replace.
+    if (importing.isBusy()) return;
+    void committing.press(instead).then((findings) => findings && setFindingsOpen(true));
+  };
+  const commitInstead = () => {
+    // The note goes as the pattern is on its way, and its button, which has the focus, with it.
+    commitButton.current?.focus();
+    commit(true);
+  };
   const close = useCpEditorClosing(opening);
   const cancel = () => void close();
   const escape = () => {
@@ -75,7 +86,13 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
         onEscape={escape}
         closeOnBackdrop={false}
         returnFocus={request.returnFocus}
-        footer={<CpEditorNote opening={opening} layout={narrow ? 'narrow' : 'wide'} />}
+        footer={
+          <CpEditorNote
+            opening={opening}
+            layout={narrow ? 'narrow' : 'wide'}
+            onInstead={commitInstead}
+          />
+        }
         actions={
           <>
             <Button size="sm" variant="ghost" onClick={cancel}>
@@ -84,7 +101,8 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
             <CpEditorCommitButton
               opening={opening}
               findingsId={headlineId}
-              onFindings={() => setFindingsOpen(true)}
+              buttonRef={commitButton}
+              onPress={() => commit()}
             />
           </>
         }
@@ -107,21 +125,31 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
 function CpEditorNote({
   opening: { editor, committing, importing },
   layout,
+  onInstead,
 }: {
   opening: CpEditorOpening;
   layout: 'narrow' | 'wide';
+  /** The other way to land the pattern, which the note names, is taken. */
+  onInstead: () => void;
 }) {
   const imported = useSyncExternalStore(importing.subscribe, importing.getNote);
   const { note: committed } = useSyncExternalStore(committing.subscribe, committing.getState);
   const revision = usePrivateCpEditor(editor, (state) => state.revision);
-  const note = [imported, committed].find((said) => said?.revision === revision);
-  if (!note) return null;
-  if (note === imported && imported.tone === 'info') {
-    return <DialogFootNote tone="info" layout={layout} text={note.title} />;
+  if (imported?.revision === revision) {
+    const { tone, title, detail } = imported;
+    if (tone === 'info') return <DialogFootNote tone="info" layout={layout} text={title} />;
+    return (
+      <DialogFootNote tone="danger" layout={layout} detail={detail}>
+        {title}
+      </DialogFootNote>
+    );
   }
+  if (committed?.revision !== revision) return null;
+  const { title, detail, instead } = committed;
+  const action = instead === undefined ? undefined : { label: instead, run: onInstead };
   return (
-    <DialogFootNote tone="danger" layout={layout} detail={note.detail}>
-      {note.title}
+    <DialogFootNote tone="danger" layout={layout} detail={detail} action={action}>
+      {title}
     </DialogFootNote>
   );
 }

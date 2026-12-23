@@ -7619,7 +7619,9 @@
     "panels:diagram.card.draw": "129c14953ccb",
     "panels:diagram.empty.draw": "d592968cd362",
     "common:startFigure.designedBy": "30f55b9a0deb",
-    "common:startFigure.diagram": "c0ada4fd007d"
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15241,7 +15243,9 @@
     "panels:diagram.card.draw": "129c14953ccb",
     "panels:diagram.empty.draw": "d592968cd362",
     "common:startFigure.designedBy": "30f55b9a0deb",
-    "common:startFigure.diagram": "c0ada4fd007d"
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -22865,7 +22869,9 @@
     "panels:diagram.card.draw": "129c14953ccb",
     "panels:diagram.empty.draw": "d592968cd362",
     "common:startFigure.designedBy": "30f55b9a0deb",
-    "common:startFigure.diagram": "c0ada4fd007d"
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30035,7 +30041,9 @@
     "panels:diagram.card.draw": "129c14953ccb",
     "panels:diagram.empty.draw": "d592968cd362",
     "common:startFigure.designedBy": "30f55b9a0deb",
-    "common:startFigure.diagram": "c0ada4fd007d"
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37205,7 +37213,9 @@
     "panels:diagram.card.draw": "129c14953ccb",
     "panels:diagram.empty.draw": "d592968cd362",
     "common:startFigure.designedBy": "30f55b9a0deb",
-    "common:startFigure.diagram": "c0ada4fd007d"
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -44827,7 +44837,9 @@
     "panels:diagram.card.draw": "129c14953ccb",
     "panels:diagram.empty.draw": "d592968cd362",
     "common:startFigure.designedBy": "30f55b9a0deb",
-    "common:startFigure.diagram": "c0ada4fd007d"
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52449,7 +52461,9 @@
     "panels:diagram.card.draw": "129c14953ccb",
     "panels:diagram.empty.draw": "d592968cd362",
     "common:startFigure.designedBy": "30f55b9a0deb",
-    "common:startFigure.diagram": "c0ada4fd007d"
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -59619,6 +59633,8 @@
     "panels:diagram.card.draw": "129c14953ccb",
     "panels:diagram.empty.draw": "d592968cd362",
     "common:startFigure.designedBy": "30f55b9a0deb",
-    "common:startFigure.diagram": "c0ada4fd007d"
+    "common:startFigure.diagram": "c0ada4fd007d",
+    "panels:diagram.pattern.addAsCreasePattern": "5425388c8066",
+    "panels:diagram.pattern.applyAsCreasePattern": "538c224cdb90"
   }
 }

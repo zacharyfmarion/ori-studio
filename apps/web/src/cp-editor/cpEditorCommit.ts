@@ -27,6 +27,8 @@ export interface CpCommitNote {
   readonly revision: number;
   readonly title: string;
   readonly detail?: string;
+  /** The name of another way to land it (`press`). */
+  readonly instead?: string;
 }
 
 export interface CpCommitState {
@@ -37,8 +39,11 @@ export interface CpCommitState {
 export interface CpEditorCommitting {
   readonly getState: () => CpCommitState;
   readonly subscribe: (listener: () => void) => () => void;
-  /** Land the pattern as it is now. Answers true when it is the check's findings that keep it. */
-  readonly press: () => Promise<boolean>;
+  /**
+   * Land the pattern as it is now, or `instead` in the way the note names.
+   * Answers true when it is the check's findings that keep it.
+   */
+  readonly press: (instead?: boolean) => Promise<boolean>;
   /** Give up on what a press started. Whether there was anything to give up. */
   readonly stop: () => boolean;
 }
@@ -86,7 +91,7 @@ export function createCpEditorCommit(
       look();
     });
 
-  const attempt = async (signal: AbortSignal): Promise<Ending> => {
+  const attempt = async (signal: AbortSignal, instead: boolean): Promise<Ending> => {
     if (signal.aborted) return STOPPED;
     const hold = await editor.hold();
     if (!hold) {
@@ -103,7 +108,7 @@ export function createCpEditorCommit(
       const { draft } = hold;
       const block = cpCommitBlock({ check: examined.check, sheets: draft.sheets }, request.gate);
       if (block) return { status: 'blocked', block };
-      const ending = await Promise.race([request.commit(draft, signal), given]);
+      const ending = await Promise.race([request.commit(draft, signal, instead), given]);
       // The opener takes a dead engine for a failure of its own: that has its notice.
       return ending.status === 'failed' && !isRunning() ? STOPPED : ending;
     } finally {
@@ -117,23 +122,23 @@ export function createCpEditorCommit(
     return failed(i18n.t('dialogs:cpEditor.failed', 'This crease pattern couldn’t be saved.'));
   };
 
-  const say = (title: string, detail?: string): void => {
-    store.setState({ note: { revision: editor.getState().revision, title, detail } });
+  const say = (words: Omit<CpCommitNote, 'revision'>): void => {
+    store.setState({ note: { revision: editor.getState().revision, ...words } });
   };
   const refuse = (block: CpCommitBlock): boolean => {
-    if (block.by === 'condition') say(block.reason);
+    if (block.by === 'condition') say({ title: block.reason });
     return block.by === 'checks';
   };
 
   return {
     getState: store.getState,
     subscribe: (listener) => store.subscribe(() => listener()),
-    press: async () => {
+    press: async (instead = false) => {
       if (running || !isRunning() || !editor.getState().document) return false;
       // Not by the answers in hand: a change asked for and not in yet may mend the pattern.
       const mine = (running = new AbortController());
       store.setState({ busy: true, note: null });
-      const run = last.then(() => attempt(mine.signal)).catch(failure);
+      const run = last.then(() => attempt(mine.signal, instead)).catch(failure);
       last = run;
       const ending = await run;
       if (running !== mine) return false;
@@ -141,7 +146,7 @@ export function createCpEditorCommit(
       store.setState({ busy: false });
       if (ending.status === 'committed' || ending.status === 'unchanged') land(ending.status);
       if (ending.status === 'refused' || ending.status === 'failed') {
-        say(ending.title, ending.detail);
+        say({ title: ending.title, detail: ending.detail, instead: ending.instead });
       }
       return ending.status === 'blocked' && refuse(ending.block);
     },

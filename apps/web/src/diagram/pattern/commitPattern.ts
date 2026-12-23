@@ -75,12 +75,17 @@ export async function commitPattern(
 ): Promise<CpEditorCommit> {
   const t = i18n.t;
   const editing = target.place.kind === 'step';
+  // As the button that asks for it puts it.
+  const applies = editing || target.place.kind === 'fill';
   const refused = (detail: string): CpEditorCommit => ({
     status: 'refused',
-    title: notLanded(editing, t),
+    title: notLanded(applies, t),
     detail,
   });
   let asked: DiagramCpRender = UNFOLDED;
+  /** Where its fold or its simulation did not come out, the pattern can still be shown as it is drawn. */
+  const unfolded = () =>
+    asked.mode === 'crease-pattern' ? {} : { instead: asCreasePattern(applies, t) };
   const ended = (outcome: DiagramCaptureOutcome): void =>
     trackCapture(outcome, asked, 'pattern_editor');
   const stopped = (): CpEditorCommit => {
@@ -127,7 +132,7 @@ export async function commitPattern(
       case 'needs-pose': {
         ended(result);
         const { title, detail } = captureWords(result, t)!;
-        return { status: 'refused', title, detail };
+        return { status: 'refused', title, detail, ...unfolded() };
       }
       default:
         throw new Error(`The pattern gave no picture (${result.status})`);
@@ -160,8 +165,8 @@ export async function commitPattern(
     const failure = captureFailure(error);
     if (signal.aborted || failure.status === 'stopped') return stopped();
     ended(failure);
-    const title = DOES_NOT_FOLD.has(failure.code) ? doesNotFold(t) : notLanded(editing, t);
-    return { status: 'failed', title, detail: humanizeError(failure, t) };
+    const title = DOES_NOT_FOLD.has(failure.code) ? doesNotFold(t) : notLanded(applies, t);
+    return { status: 'failed', title, detail: humanizeError(failure, t), ...unfolded() };
   }
 }
 
@@ -245,8 +250,14 @@ function doesNotFold(t: TFunction): string {
   return t('toasts:diagram.capture.refused', 'This pattern doesn’t fold');
 }
 
-function notLanded(editing: boolean, t: TFunction): string {
-  return editing
+function asCreasePattern(applies: boolean, t: TFunction): string {
+  return applies
+    ? t('panels:diagram.pattern.applyAsCreasePattern', 'Apply as crease pattern')
+    : t('panels:diagram.pattern.addAsCreasePattern', 'Add as crease pattern');
+}
+
+function notLanded(applies: boolean, t: TFunction): string {
+  return applies
     ? t('panels:diagram.pattern.notApplied', 'Couldn’t apply this pattern')
     : t('panels:diagram.pattern.notAdded', 'Couldn’t add this step');
 }

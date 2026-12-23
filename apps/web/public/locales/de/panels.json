@@ -1550,6 +1550,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "Als Faltmuster hinzufügen",
+      "applyAsCreasePattern": "Als Faltmuster anwenden",
       "busy": "Es werden gerade Schritte in das Diagramm importiert: Versuchen Sie es gleich noch einmal",
       "gone": "Der Schritt, aus dem dieses Muster stammt, ist nicht mehr da oder zeigt jetzt etwas anderes",
       "noSheet": "Es wurde kein Blatt Papier gefunden: Das Muster braucht einen geschlossenen Rand",

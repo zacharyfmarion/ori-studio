@@ -400,7 +400,7 @@ describe('DiagramStepPanel', () => {
         return { status: 'committed' };
       });
       await act(async () => {
-        await request.commit({} as CpEditorDraft, new AbortController().signal);
+        await request.commit({} as CpEditorDraft, new AbortController().signal, false);
       });
       // The row went with the step's emptiness; its list leads with another now.
       expect(draw.isConnected).toBe(false);

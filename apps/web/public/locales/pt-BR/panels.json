@@ -1614,6 +1614,8 @@
       }
     },
     "pattern": {
+      "addAsCreasePattern": "Adicionar como padrão de vincos",
+      "applyAsCreasePattern": "Aplicar como padrão de vincos",
       "busy": "Passos estão sendo importados para o diagrama: tente de novo em instantes",
       "gone": "O passo de onde veio este padrão não existe mais ou agora mostra outra coisa",
       "noSheet": "Nenhuma folha de papel foi encontrada: o padrão precisa de uma borda fechada",
