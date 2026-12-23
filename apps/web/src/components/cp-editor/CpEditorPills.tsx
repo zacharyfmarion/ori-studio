@@ -26,8 +26,8 @@ import { usePrivateCpEditor } from './usePrivateCpEditor';
 import styles from './CpEditorPills.module.css';
 
 export interface CpEditorPillsHandle {
-  /** Close the sheet that is open, as Escape does. False when there is none. */
-  closeSheet(): boolean;
+  /** What closes the sheet that is open, as Escape does. Null when there is none. */
+  sheetClose(): (() => void) | null;
 }
 
 /**
@@ -76,11 +76,7 @@ export function CpEditorPills({
   const inHand = activeCpToolGlyph(toolState.activeActionId, toolState.activeOperationId);
 
   useImperativeHandle(ref, () => ({
-    closeSheet: () => {
-      const open = [tools, view].find((sheet) => sheet.open);
-      open?.close();
-      return open !== undefined;
-    },
+    sheetClose: () => [tools, view].find((sheet) => sheet.open)?.close ?? null,
   }));
 
   // On the way out of each of these, once what went with it is off the page.

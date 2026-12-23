@@ -36,11 +36,9 @@ import styles from './CpEditorDesk.module.css';
 
 /** What the window's keys and menus ask of what it draws with. */
 export interface CpEditorDeskHandle
-  extends CpCommandScreen, Pick<ModalShortcuts, 'cpAction' | 'viewport'> {
+  extends CpCommandScreen, CpEditorPillsHandle, Pick<ModalShortcuts, 'cpAction' | 'viewport'> {
   /** Escape: take back one thing. False when there is nothing to take back, and no press under way on the canvas. */
   takeBack(): boolean;
-  /** Close the sheet that is open over it, on touch. False when there is none. */
-  closeSheet(): boolean;
 }
 
 /** Nothing here is pinned, and nothing but the pattern lies on the canvas. */
@@ -96,7 +94,7 @@ export function CpEditorDesk({
     };
     return {
       takeBack,
-      closeSheet: () => pills.current?.closeSheet() ?? false,
+      sheetClose: () => pills.current?.sheetClose() ?? null,
       cpAction: (id) => handleCpShortcutAction(id, { pickTool, folding: null }),
       viewport: (id) =>
         handleCpViewportShortcut(id, {

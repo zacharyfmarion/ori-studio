@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Descartar",
     "message": "El proyecto actual tiene cambios sin guardar. ¿Cerrar Ori Studio y descartarlos?",
+    "startScreen": "El proyecto actual tiene cambios sin guardar. ¿Volver a la pantalla de inicio y descartarlos?",
     "title": "¿Descartar los cambios sin guardar?"
   },
   "common": {

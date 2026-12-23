@@ -62,7 +62,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
     commitButton.current?.focus();
     commit(true);
   };
-  const close = useCpEditorClosing(opening);
+  const close = useCpEditorClosing(opening, desk);
   const cancel = () => void close();
   const escape = () => {
     if (committing.getState().busy) return cancel();

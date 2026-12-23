@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "放弃",
     "message": "您当前的项目有未保存的更改。关闭 Ori Studio 并放弃这些更改吗？",
+    "startScreen": "您当前的项目有未保存的更改。返回开始屏幕并放弃这些更改吗？",
     "title": "放弃未保存的更改？"
   },
   "common": {
