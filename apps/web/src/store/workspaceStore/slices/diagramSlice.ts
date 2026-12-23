@@ -1,4 +1,3 @@
-import { compoundImportTravel } from '../diagramBatchImport';
 import {
   createStep,
   duplicateStep,
@@ -6,6 +5,7 @@ import {
   editStepAnnotations,
   keepStepAnnotations,
   insertPictureSteps,
+  placeImportedSteps,
   pullReferencesSteps,
   insertSteps,
   insertionIndex,
@@ -59,6 +59,7 @@ import {
   stopDiagramCapture,
 } from '../diagramCapture';
 import { runDiagramFoldCapture } from '../diagramFoldCapture';
+import { landPatternStep } from '../diagramPatternStep';
 import {
   diagramAddAnchor,
   discardDiagramState,
@@ -322,8 +323,6 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     },
     base: (stored) => stored ?? newDiagram(),
     discard: discardDiagramState,
-    // An import writing the diagram holds every edit, an undo and a redo until it is done.
-    busy: (state) => state.diagramImportBusy,
     // A keyboard nudge on the Pages view still in its pause lands first, in an
     // undo step of its own, so an edit comes after it as the screen showed
     // them, and an undo takes it back as it would one committed.
@@ -372,17 +371,6 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   };
 
   const travel = (direction: 'undo' | 'redo'): boolean => {
-    // An undo takes back a nudge in its pause as it would one committed.
-    flushPlacementNudge();
-    const state = get();
-    if (state.diagramReadOnly || state.diagramImportBusy) return false;
-    // An import that changed Edit and the Diagram is one entry in each: it travels in both or in neither.
-    const head =
-      direction === 'undo' ? state.diagramHistory.past.at(-1) : state.diagramHistory.future[0];
-    if (head?.compoundId) {
-      void compoundImportTravel(direction);
-      return true;
-    }
     if (!documentHistory.travel(direction)) return false;
     // The selected annotation, while it is still on the selected step.
     const {
@@ -904,8 +892,6 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     clearDiagramSelection: () => changeSelection(NO_STEP_SELECTION),
 
-    reconcileDiagramSelection: () => changeSelection(reconciledSelection(get().diagram)),
-
     openDiagramPatternPicker: (stepId) => {
       const { diagram, diagramReadOnly } = get();
       const step = diagram ? stepById(diagram, stepId) : null;
@@ -1041,7 +1027,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     keepDiagramPagesCamera: (camera) => set({ diagramPagesCamera: camera }),
 
     captureDiagramStep: (stepId, request) =>
-      runDiagramCapture({ get, set }, commit, stepId, request),
+      runDiagramCapture({ get, set, subscribe: api.subscribe }, commit, stepId, request),
 
     captureDiagramFoldStep: (stepId, request) =>
       runDiagramFoldCapture({ get, set }, commit, stepId, request),
@@ -1053,6 +1039,27 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     commitDiagramLayerOrder: (start, layerOrder, label) =>
       commitStepLayerOrder({ get, set }, commit, start, layerOrder, label),
+
+    landDiagramPattern: (target, landing) => {
+      const outcome = landPatternStep({ get, set }, commit, target, landing);
+      if (outcome.status === 'landed' && target.place.kind !== 'step')
+        set(selection(outcome.stepId));
+      return outcome;
+    },
+
+    landDiagramImport: (steps, assets, { stepId, fills }) => {
+      let stepIds: string[] = [];
+      const added = Object.fromEntries(assets.map((asset) => [asset.id, asset]));
+      const next = commit('Import steps', (document) => {
+        const holding = { ...document, assets: { ...document.assets, ...added } };
+        const placed = placeImportedSteps(holding, steps, stepId, fills);
+        stepIds = placed.stepIds;
+        return placed.document;
+      });
+      if (!next || stepIds.length === 0) return null;
+      set(selection(stepIds[0]!));
+      return stepIds;
+    },
 
     undoDiagram: () => travel('undo'),
     redoDiagram: () => travel('redo'),

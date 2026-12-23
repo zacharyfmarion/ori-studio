@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { CREASE_PATTERN_FILE_MAX_BYTES } from '../../lib/fileFormats';
 import { FileTooLargeError, type PickedFile } from '../../platform/fileService';
 import { FOLD_SAMPLES } from '../engine/foldEngineIoSamples';
 import {
-  FOLD_IMPORT_MAX_BYTES,
   foldImportFileOrder,
   foldImportFileRequest,
   foldImportFileSource,
-  foldImportFormatOf,
   foldSample,
   foldSampleSummary,
 } from './foldImportFiles';
@@ -30,18 +29,6 @@ function picked(
 }
 
 describe('Import CP files', () => {
-  it('reads the four formats the CP kernel loads, by extension, whatever its case', () => {
-    expect(['a.cp', 'b.FOLD', 'c.ori', 'd.orh'].map(foldImportFormatOf)).toEqual([
-      'cp',
-      'fold',
-      'ori',
-      'orh',
-    ]);
-    expect(
-      ['project.osf', 'tree.tmd5', 'photo.png', 'noextension', 'cp'].map(foldImportFormatOf)
-    ).toEqual([null, null, null, null, null]);
-  });
-
   it('sends a file as its bytes, and nothing for a format it cannot read', () => {
     const bytes = new Uint8Array([1, 2, 3]);
     expect(foldImportFileSource('crane.orh', bytes)).toEqual({ format: 'orh', bytes });
@@ -75,7 +62,7 @@ describe('Import CP files', () => {
       name: 'crane.cp',
       source: { format: 'cp', bytes },
     });
-    expect(file.caps).toEqual([FOLD_IMPORT_MAX_BYTES]);
+    expect(file.caps).toEqual([CREASE_PATTERN_FILE_MAX_BYTES]);
   });
 
   it('never reads a file with no crease-pattern extension', async () => {

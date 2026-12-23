@@ -7,7 +7,7 @@ import {
   type DiagramSavedShape,
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
-import { cpSource, cpStep } from '../document/diagramSteps.fixtures';
+import { cpDocumentAsset, cpSource, cpStep, ownedStep } from '../document/diagramSteps.fixtures';
 import { diagramPaperStyle, SIMULATED_FOLD_EDGE_ANGLE } from '../pictures/diagramPaperStyle';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { SimulatorFrameView } from '../../simulator/useSimulatorRuntime';
@@ -156,6 +156,7 @@ vi.mock('../../cp-workspace/sheets/useCpSheetIndexState', () => ({
 }));
 const INDEX = {};
 const SHEET = { id: 0 };
+const FOLD = { faces_vertices: [[0, 1, 2]] };
 vi.mock('./linkStatus', () => ({
   stepSheet: () => SHEET,
   // Given the sheet's lines as the mesh holds them, a moved aux line is a changed mesh.
@@ -668,6 +669,65 @@ describe('useDiagramSimulatedPose', () => {
     sim.auxFacets = true;
     mount({ render });
     await act(async () => {});
+    expect(seen.pose!.status).toBe('ready');
+  });
+
+  it('takes a step’s own pattern for its model, and nothing Edit says of its own: not its aux lines, nor its sheets', async () => {
+    const asset = cpDocumentAsset('asset-own');
+    const step = ownedStep('step-s', asset.id);
+    useWorkspaceStore.setState({
+      diagram: {
+        ...createDiagram({ newId: () => 'diagram-1' }),
+        steps: [{ ...step, source: { ...step.source, drawnFingerprint: MESHED_LINES } as never }],
+        assets: { [asset.id]: asset },
+      },
+    });
+    sim.auxMoved = true;
+    sim.auxFacets = true;
+    sim.model = null;
+    const pattern = { sheets: vi.fn(async () => INDEX), simulationFold: vi.fn(async () => FOLD) };
+    const on = ((work: (of: unknown) => Promise<unknown>) => work(pattern)) as never;
+    const render = { foldPercent: 45, view: VIEW, shape: stored(false) };
+    const props = mount({ render, own: { id: asset.id, on } });
+    await act(async () => {});
+    // Loaded once it is built.
+    sim.model = { restored: 'mismatch' };
+    mount(props);
+    expect(seen.pose!.status).toBe('outdated');
+    expect(pattern.simulationFold).toHaveBeenCalledWith(SHEET);
+    unmount();
+
+    // With no sheets to read, or no model in them, it says so and names no link.
+    pattern.simulationFold.mockResolvedValueOnce(null as never);
+    mount({ render, own: { id: asset.id, on } });
+    await act(async () => {});
+    expect(seen.pose!.status).toBe('unavailable');
+    unmount();
+    pattern.sheets.mockRejectedValueOnce(new Error('its engine would not start'));
+    mount({ render, own: { id: asset.id, on } });
+    await act(async () => {});
+    expect(seen.pose!.status).toBe('unavailable');
+  });
+
+  it('loads a step’s own pattern again when it is replaced', async () => {
+    const asset = cpDocumentAsset('asset-own');
+    const diagram = {
+      ...createDiagram({ newId: () => 'diagram-1' }),
+      steps: [ownedStep('step-s', asset.id)],
+    };
+    useWorkspaceStore.setState({ diagram: { ...diagram, assets: { [asset.id]: asset } } });
+    const sheets = vi.fn(async () => INDEX);
+    const pattern = { sheets, simulationFold: async () => FOLD };
+    const on = ((work: (of: unknown) => Promise<unknown>) => work(pattern)) as never;
+    mount({ own: { id: asset.id, on } });
+    await act(async () => {});
+    expect(sheets).toHaveBeenCalledOnce();
+    const other = cpDocumentAsset(asset.id, 7);
+    act(() =>
+      useWorkspaceStore.setState({ diagram: { ...diagram, assets: { [asset.id]: other } } })
+    );
+    await act(async () => {});
+    expect(sheets).toHaveBeenCalledTimes(2);
     expect(seen.pose!.status).toBe('ready');
   });
 

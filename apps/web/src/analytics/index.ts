@@ -33,6 +33,7 @@ export type {
   DesignTabSource,
   DesignVariant,
   DesignerLinkModel,
+  DesignerLinkSurface,
   DesktopDownloadBuild,
   DesktopDownloadSurface,
   DiagramPictureExportFormat,
@@ -169,6 +170,7 @@ export {
   trackFoldToolPickerOpened,
 } from './trackToolFavorites';
 export { trackCommunityLink } from './trackCommunityLink';
+export { trackDesignerLink } from './trackDesignerLink';
 export { trackDesignSentToEdit } from './trackSendToEdit';
 export {
   trackDiagramPictureCaptured,
@@ -223,6 +225,7 @@ export {
   trackLayerConstraintsNeedAttention,
 } from './trackLayerOrder';
 export { trackHeldFaceChanged } from './trackHeldFace';
+export { trackPatternEditorClosed, trackPatternEditorOpened } from './trackPatternEditor';
 export {
   creasePatternLineWidthBucket,
   creasePatternPngScaleName,

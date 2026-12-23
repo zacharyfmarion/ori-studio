@@ -23,7 +23,7 @@ export interface DiagramStepLayerOrder {
 const NONE: DiagramStepLayerOrder = { row: null, flag: null };
 
 /**
- * A linked step's way into the Layer order dialog (H7), bound to the store:
+ * A crease pattern step's way into the Layer order dialog (H7), bound to the store:
  * the Step pane's row and the Picture section's flag
  * (`diagramStepLayerOrderActions.ts`), read from the step's saved source —
  * opening a diagram or selecting a step asks the engine nothing. Edit… and

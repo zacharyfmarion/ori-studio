@@ -41,6 +41,8 @@ export type DiagramStepActionId =
   | 'reset-position'
   | 'reset-layout'
   | 'upload-picture'
+  | 'draw-pattern'
+  | 'edit-pattern'
   | 'link-pattern'
   | 'from-references'
   | 'from-fold'
@@ -151,10 +153,12 @@ export interface DiagramStepActionState {
    * What the step is linked to: a pattern of the crease pattern (`cp`), which
    * Refresh captures again, the sheet it was sent from in References, which
    * it never follows (D6), or a step of a Fold sequence (`fold`), which
-   * Refresh captures again from the sequence (fold-workspace plan D17). Null
-   * for a step that is not linked.
+   * Refresh captures again from the sequence (fold-workspace plan D17). `own`
+   * for a step that owns its pattern, which every way of showing it and Refresh
+   * capture from the file: Edit's is asked for nothing, Edit Pattern… opens it,
+   * and Link Pattern… links the step anew. Null for a step that is not linked.
    */
-  linkKind: 'cp' | 'references' | 'fold' | null;
+  linkKind: 'cp' | 'own' | 'references' | 'fold' | null;
   /**
    * The project's Fold sequence has steps to pull into the diagram: From
    * Fold… is offered on an empty step only then — a project that never
@@ -190,7 +194,7 @@ export interface DiagramStepActionState {
   /** A crease pattern is open to link to. */
   patternOpen: boolean;
   /**
-   * How a step linked to the pattern shows it (D19); null for any other step.
+   * How a step shows its pattern, linked or its own (D19); null for any other step.
    * `'none'` for a saved Defox view, which is none of the three ways: each is
    * offered, and choosing one replaces the view with Ori Studio's own picture.
    */
@@ -260,6 +264,10 @@ export interface DiagramStepActionDeps {
   resetPlacement?: (part: 'scale' | 'position' | 'all') => void;
   /** Pick a file for the step's picture: its first, or in place of the one it has. */
   uploadPicture: () => void;
+  /** Draw an empty step's pattern, in the crease pattern editor. */
+  drawPattern: () => void;
+  /** Edit the pattern a step owns, in the crease pattern editor. */
+  editPattern: () => void;
   /** Choose the pattern the step shows: the picker, in the Step pane. */
   linkPattern: () => void;
   /**
@@ -353,9 +361,10 @@ export function buildDiagramStepActions(
     };
   };
 
-  // A Fold step is captured from its sequence: Edit's pattern has nothing to do with it.
+  // A Fold step is captured from its sequence, and a step's own pattern from the file: neither from Edit's.
   const fold = state.linkKind === 'fold';
-  const patternReady = fold || state.patternOpen;
+  const own = state.linkKind === 'own';
+  const patternReady = fold || own || state.patternOpen;
   const missingHint = fold
     ? t('panels:diagram.fold.missingHint', 'Its step is gone from Fold, or no longer folds')
     : t('panels:diagram.actions.missingHint', 'Its pattern is gone: relink it to another');
@@ -587,6 +596,24 @@ export function buildDiagramStepActions(
     state.locked || state.capturing,
     state.locked ? lockedEditHint : capturingHint
   );
+  const drawPattern = state.hasSource
+    ? null
+    : command(
+        'draw-pattern',
+        t('panels:diagram.actions.drawPattern', 'Draw Pattern…'),
+        deps.drawPattern,
+        state.locked || state.capturing,
+        state.locked ? lockedEditHint : capturingHint
+      );
+  const editPattern = !own
+    ? null
+    : command(
+        'edit-pattern',
+        t('panels:diagram.actions.editPattern', 'Edit Pattern…'),
+        deps.editPattern,
+        state.locked || state.link === 'missing',
+        state.locked ? lockedEditHint : missingHint
+      );
   const link = command(
     'link-pattern',
     state.linkKind !== 'cp'
@@ -657,8 +684,8 @@ export function buildDiagramStepActions(
             false
           ),
         ];
-  // Only a linked pattern or a Fold step can be refreshed: on any other step the verb is noise.
-  const patternLink = state.linkKind === 'cp' || fold ? state.link : null;
+  // Only a pattern, linked or its own, or a Fold step can be refreshed: on any other step the verb is noise.
+  const patternLink = state.linkKind === 'cp' || own || fold ? state.link : null;
   const refresh =
     patternLink === null
       ? null
@@ -678,7 +705,7 @@ export function buildDiagramStepActions(
                 : refreshHint(patternLink, stillBehind(state), patternReady, t)
         );
   const openInEdit =
-    patternLink === null || fold
+    patternLink === null || fold || own
       ? null
       : command(
           'open-in-edit',
@@ -804,10 +831,10 @@ export function buildDiagramStepActions(
   // A step with a picture leads with what is done to it; an empty one with the
   // ways to give it one, or to make it a turn — what its Step pane offers.
   const first = state.hasSource
-    ? [adjustPose, annotate]
-    : [upload, link, ...present(fromReferences, fromFold, importSteps), ...makeTurn];
+    ? present(editPattern, adjustPose, annotate)
+    : [...present(upload, drawPattern, link, fromReferences, fromFold, importSteps), ...makeTurn];
   const picture: DiagramStepGroup['items'] = [
-    ...(state.hasSource ? [upload, link] : [adjustPose, annotate]),
+    ...(state.hasSource ? [upload, link] : present(adjustPose, annotate)),
     ...present(
       replaceFromReferences,
       makeMarksEditable,

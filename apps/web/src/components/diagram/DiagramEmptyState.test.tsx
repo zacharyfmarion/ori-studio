@@ -59,6 +59,7 @@ const EXAMPLE = JSON.stringify({
 const workspaceInitial = useWorkspaceStore.getInitialState();
 const layoutInitial = useLayoutStore.getInitialState();
 const fetchMock = vi.fn<typeof fetch>();
+const onDraw = vi.fn();
 const onImport = vi.fn();
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -82,6 +83,7 @@ beforeEach(() => {
           readOnly={false}
           dropTarget={false}
           onAddStep={noop}
+          onDraw={onDraw}
           onImport={onImport}
           patternOpen={false}
           foldSteps={false}
@@ -217,6 +219,14 @@ describe('DiagramEmptyState: the ways in', () => {
     act(() => menuRows()[0]!.click());
     expect(onImport).toHaveBeenCalledWith('import-steps');
     expect(analytics.trackDiagramImportWayChosen).toHaveBeenCalledWith('file', 'empty_state');
+  });
+
+  it('offers to draw a pattern, right after Add step', () => {
+    const draw = buttonNamed('Draw a pattern…');
+    expect(draw?.previousElementSibling?.textContent).toBe('Add step');
+    expect(draw?.disabled).toBe(false);
+    act(() => draw?.click());
+    expect(onDraw).toHaveBeenCalledOnce();
   });
 
   it('says why References and Fold wait: no crease pattern open, no step in Fold', () => {

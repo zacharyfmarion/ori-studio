@@ -77,7 +77,8 @@ one thing on every path.
 - `apps/web/src/diagram/pictures/diagramPaperStyle.ts` (the constant),
   `components/diagram/DiagramPoseSimulatedView.tsx`,
   `diagram/capture/useDiagramSimulatedPose.ts`,
-  `store/workspaceStore/diagramCapture.ts`.
+  `store/workspaceStore/diagramPatternSources.ts` (the headless 0% capture,
+  moved there from `diagramCapture.ts` on main).
 
 ## Checklist
 
@@ -98,3 +99,5 @@ one thing on every path.
   extra calls a frame).
 - [x] A fold short of the angle keeps a fold's ends: no erode gap, in the
   rule, the shader and the scene, with tests.
+- [x] The headless 0% capture keeps the rule where main moved it
+  (`simulateFlatFrom`), with a test that fails without it.

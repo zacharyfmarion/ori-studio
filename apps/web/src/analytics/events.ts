@@ -19,9 +19,10 @@ export type AnalyticsProperties = Record<string, AnalyticsPropertyValue>;
 /**
  * Where a diagram step's picture came from when it was added (D18 of the
  * Diagram plan). `empty` is a step added with nothing in it yet; `fold` a
- * Fold step's state (the Fold plan's D17).
+ * Fold step's state (the Fold plan's D17); `pattern` a crease pattern drawn for
+ * the step, which it owns.
  */
-export type DiagramStepAddedSource = 'empty' | 'references' | 'svg' | 'raster' | 'fold';
+export type DiagramStepAddedSource = 'empty' | 'references' | 'svg' | 'raster' | 'fold' | 'pattern';
 
 /**
  * A Fold step's op, as `fold step added` names it (the document's `FoldOpKind`, without Import CP's,
@@ -277,9 +278,11 @@ export type FoldSheetShape = 'square' | 'rectangle' | 'polygon';
  * Which control added a diagram step. `grid` is the Diagram workspace's own:
  * the header's Add step, the empty state, and Insert before / after. `fold`
  * is a pull from Fold: the Diagram's From Fold… browser or Fold's Send to
- * Diagram, which `fold step sent to diagram` tells apart.
+ * Diagram, which `fold step sent to diagram` tells apart. `pattern_editor` is
+ * the crease pattern editor opened from the Diagram.
  */
-export type DiagramStepAddedVia = 'grid' | 'references' | 'drop' | 'batch' | 'fold';
+export type DiagramStepAddedVia =
+  'grid' | 'references' | 'drop' | 'batch' | 'fold' | 'pattern_editor';
 
 /** What a turn between steps is (D22). */
 export type DiagramTurnAddedKind = 'turn_over' | 'rotate';
@@ -678,11 +681,19 @@ export type DiagramCaptureOutcome =
 
 /**
  * Which flow captured a picture: linking a step, relinking it, Refresh on one
- * step, Refresh all, or Refresh on the selected steps. A Pose verb is
- * `diagram picture posed`.
+ * step, Refresh all, Refresh on the selected steps, or landing a pattern the
+ * step owns from the crease pattern editor. A Pose verb is `diagram picture
+ * posed`.
  */
 export type DiagramCaptureVia =
-  'link' | 'relink' | 'refresh' | 'refresh_all' | 'refresh_selected' | 'show_as' | 'duplicate_as';
+  | 'link'
+  | 'relink'
+  | 'refresh'
+  | 'refresh_all'
+  | 'refresh_selected'
+  | 'show_as'
+  | 'duplicate_as'
+  | 'pattern_editor';
 
 /** A way a linked step shows its pattern (D19), in the event's own spelling. */
 export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
@@ -696,10 +707,11 @@ export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate';
 
 /**
  * Where a step started its flat pose afresh, offered the step before it to
- * carry from: linked shown Folded (`link`), Show as Folded outside Pose
- * (`show_as`), or Pose's own Folded (`pose`).
+ * carry from: linked shown Folded (`link`), drawn in the crease pattern editor
+ * (`pattern_editor`), Show as Folded outside Pose (`show_as`), or Pose's own
+ * Folded (`pose`).
  */
-export type DiagramPoseCarryVia = 'link' | 'show_as' | 'pose';
+export type DiagramPoseCarryVia = 'link' | 'pattern_editor' | 'show_as' | 'pose';
 
 /**
  * How a carry went: `carried`, or why the step kept the pose it was asked
@@ -934,10 +946,13 @@ export type LandingCta = 'discord' | 'github' | 'scroll' | 'download' | 'start';
 export type CommunityLinkSurface = 'toolbar';
 
 /**
- * A model the site shows with its designer's leave, as a stable id of ours: never the
- * model's title or its designer's name.
+ * A model the site or the start screen shows with its designer's leave, as a stable id of
+ * ours: never the model's title or its designer's name.
  */
-export type DesignerLinkModel = 'christmas-tree-card';
+export type DesignerLinkModel = 'christmas-tree-card' | 'penguin';
+
+/** Where a designer's link was followed from. */
+export type DesignerLinkSurface = 'fold-page' | 'start-screen';
 
 /**
  * Which desktop build a download was started for.
@@ -1406,6 +1421,8 @@ export type CommandGroup = 'file' | 'edit' | 'view' | 'cp' | 'bp' | 'optimize' |
  */
 export type ContextMenuSurface =
   | 'crease-pattern'
+  // The crease pattern editor's window, over the Diagram.
+  | 'pattern-editor'
   | 'bp-packing'
   | 'tree'
   | 'design-tree'
@@ -2347,11 +2364,12 @@ export const ANALYTICS_EVENTS = {
    */
   communityLinkOpened: 'community link opened',
   /**
-   * The link to where a pictured model's designer offers it was followed.
+   * A link to the designer of a model we show was followed: to their own page, or to
+   * where they offer the model's diagram.
    *
-   * A site page shows a designer's work with their leave and a link in return. Whether
-   * anyone follows it is what we can tell that designer, and what says the link earns
-   * its place beside the picture.
+   * We show a designer's work with their leave and a link in return. Whether anyone
+   * follows it is what we can tell that designer, and what says the link earns its place
+   * beside the picture.
    */
   designerLinkOpened: 'designer link opened',
   orieditaShortcutsImported: 'oriedita shortcuts imported',
@@ -2378,7 +2396,8 @@ export const ANALYTICS_EVENTS = {
    * `pane` names which side pane the sheet opened on (`cp-view-controls`,
    * `cp-properties`, `simulator-view-controls`, the Diagram's `diagram-step`,
    * `diagram-page` and `diagram-layers`, Fold's `fold-step` and `fold-paper`)
-   * — an enum, never content.
+   * — an enum, never content. `surface: 'pattern-editor'` is the View sheet of
+   * the crease pattern editor's window; the shell's own carries none.
    */
   viewDrawerOpened: 'view drawer opened',
   /**
@@ -2411,6 +2430,8 @@ export const ANALYTICS_EVENTS = {
    * question replacing a visible rail with a button raises. No menu action
    * reaches it, so the `command invoked` chokepoint cannot see it, and `cp tool
    * used` counts what was picked rather than whether the surface was found.
+   * `surface: 'pattern-editor'` is the crease pattern editor's window; Edit's
+   * own carries none.
    */
   cpToolPickerOpened: 'cp tool picker opened',
   /**
@@ -2529,6 +2550,9 @@ export const ANALYTICS_EVENTS = {
    * `trackHeldFaceChanged`; never a face, a point or a sheet.
    */
   heldFaceChanged: 'held face changed',
+  /** The crease pattern editor's window, sent by its gateway (`trackPatternEditor.ts`). */
+  patternEditorOpened: 'pattern editor opened',
+  patternEditorClosed: 'pattern editor closed',
 } as const;
 
 /**

@@ -22,7 +22,9 @@ import {
   foldStepAtCursor as selectFoldStepAtCursor,
   hasDeletableDiagramSelection as selectHasDeletableDiagramSelection,
   historyCountForContext,
+  withModalMenuRows,
 } from './capabilities';
+import { modalMenuRowsVersion, subscribeModalMenuRows } from '../../keyboard/dialogShortcuts';
 import { isShownFoldSequenceReadOnly } from './foldState';
 import { hasProjectDocument as selectHasProjectDocument } from './projectDocuments';
 import { foldStartingFigure } from '../../fold/io/foldEditFigure';
@@ -225,4 +227,15 @@ export function useWorkspaceCapabilities() {
       t,
     ]
   );
+}
+
+/**
+ * What the Mac's menu bar shows: {@link withModalMenuRows} over the workspace.
+ * The web's menu bar, which a dialog covers, stays on
+ * {@link useWorkspaceCapabilities}.
+ */
+export function useMenuCapabilities() {
+  const workspace = useWorkspaceCapabilities();
+  useSyncExternalStore(subscribeModalMenuRows, modalMenuRowsVersion);
+  return withModalMenuRows(workspace);
 }

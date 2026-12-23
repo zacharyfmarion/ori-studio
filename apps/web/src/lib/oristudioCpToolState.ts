@@ -35,7 +35,7 @@ export type OristudioCpToolEvent =
   | { type: 'commit'; keepActive?: boolean }
   | { type: 'cancel'; keepActive?: boolean }
   | { type: 'reset' }
-  | { type: 'commandError'; message: string };
+  | { type: 'commandError' };
 
 export const IDLE_ORISTUDIO_CP_TOOL_STATE: OristudioCpToolState = {
   activeActionId: null,
@@ -67,19 +67,8 @@ export function transitionOristudioCpToolState(
       return IDLE_ORISTUDIO_CP_TOOL_STATE;
     case 'reset':
       return IDLE_ORISTUDIO_CP_TOOL_STATE;
-    // The toast owns the error text; this surface does not repeat it.
-    //
-    // This prompt answers "what do I do next", and hijacking it for a diagnosis
-    // put the *raw* engine string on screen — `humanizeError` runs on the toast
-    // path only — at unbounded length, wrapping over the canvas. It also left
-    // the tool in a phase that is not `active`, which is what `webglActiveTool`
-    // gates on, so the tool quietly stopped taking input and this line was the
-    // only clue why.
-    //
-    // A failed attempt now just clears what the tool had collected, exactly like
-    // a cancel: the toast says what went wrong, and the tool is ready to be tried
-    // again. `event.message` is left on the event because the callers already
-    // compute it; nothing reads it, and dropping it is a follow-up.
+    // Like a cancel, so the tool can be tried again. The toast says what went
+    // wrong; the prompt goes on saying what to do next.
     case 'commandError':
       if (!state.activeOperationId) return IDLE_ORISTUDIO_CP_TOOL_STATE;
       return resetActiveToolInput(state);

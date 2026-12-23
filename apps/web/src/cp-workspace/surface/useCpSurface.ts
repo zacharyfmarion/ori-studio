@@ -21,6 +21,7 @@ import {
   fitUserCameraWithin,
   frameUserCameraOnBounds,
   modelViewFromCamera,
+  scaleInset,
   unprojectDevicePoint,
   userBoundsInView,
   userBoundsVisibleShare,
@@ -142,6 +143,10 @@ export interface UseCpSurfaceOptions<Hit> {
   fitShare?: number;
   /** The camera refits when this changes (a new document), never on an edit. */
   framingKey: string;
+  /** The view a new `framingKey` opens at, in place of the fit. Null or absent, the fit. */
+  initialCamera?: UserCamera | null;
+  /** The camera, each frame that finds it moved and the first of each `framingKey`. */
+  onCameraChange?: (camera: UserCamera) => void;
   /**
    * What the content is, for a surface whose content changes in kind rather
    * than by edits alone — Fold's panes name the step on screen. When it
@@ -269,16 +274,6 @@ interface LiveOptions<Hit> extends UseCpSurfaceOptions<Hit> {
   lineFloorCss: number;
 }
 
-/** An inset in CSS px, as the viewport's device px measure it. */
-function deviceInset(inset: CpSurfaceInset, viewport: Viewport): ViewportInset {
-  return {
-    top: inset.top * viewport.dpr,
-    right: inset.right * viewport.dpr,
-    bottom: inset.bottom * viewport.dpr,
-    left: inset.left * viewport.dpr,
-  };
-}
-
 function sameView(a: CpSurfaceView, b: CpSurfaceView): boolean {
   return (
     a.widthBoost === b.widthBoost &&
@@ -298,6 +293,8 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
   const cameraRef = useRef<UserCamera | null>(null);
   const preservedCameraRef = useRef<UserCamera | null>(null);
   const fitRequestedRef = useRef(true);
+  /** The view to open at, until a frame has taken it. */
+  const initialCameraRef = useRef<UserCamera | null>(options.initialCamera ?? null);
   /** The camera the last fit made, copied: the live one is moved in place, so a match means nobody has. */
   const lastFitRef = useRef<UserCamera | null>(null);
   const renderNowRef = useRef<() => void>(() => undefined);
@@ -322,6 +319,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
   const liveRef = useRef<LiveOptions<Hit>>({ ...options, pointFloorCss, lineFloorCss });
   const lastViewRef = useRef<CpSurfaceView | null>(null);
   const lastZoomPercentRef = useRef<number | null>(null);
+  const lastCameraRef = useRef<UserCamera | null>(null);
   // Declared before every effect below, and the caller's effects come after
   // this hook's, so within one commit the handlers and uploads read this
   // render's values.
@@ -391,12 +389,18 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
         fitRequestedRef.current = false;
         return cameraRef.current;
       }
+      if (initialCameraRef.current) {
+        cameraRef.current = { ...initialCameraRef.current };
+        initialCameraRef.current = null;
+        fitRequestedRef.current = false;
+        return cameraRef.current;
+      }
       if (cameraRef.current && !fitRequestedRef.current) return cameraRef.current;
       const { contentBounds: bounds, inset, fitShare = DEFAULT_FIT_SHARE } = liveRef.current;
       if (!bounds || !boxed) return cameraRef.current;
       fitRequestedRef.current = false;
       const fitted = inset
-        ? fitUserCameraWithin(bounds, viewport, deviceInset(inset, viewport), fitShare)
+        ? fitUserCameraWithin(bounds, viewport, scaleInset(inset, viewport.dpr), fitShare)
         : fitUserCamera(bounds, viewport, fitShare);
       cameraRef.current = fitted;
       lastFitRef.current = { ...fitted };
@@ -417,12 +421,20 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
       liveRef.current.onZoomPercentChange?.(percent);
     };
 
+    const reportCamera = (cam: UserCamera) => {
+      const seen = lastCameraRef.current;
+      if (seen && userCamerasEqual(seen, cam)) return;
+      lastCameraRef.current = { ...cam };
+      liveRef.current.onCameraChange?.({ ...cam });
+    };
+
     const renderNow = () => {
       const ratio = dpr();
       const viewport = cpCanvasViewport(canvas, ratio);
       if (viewport.width === 0 || viewport.height === 0) return;
       const cam = ensureCamera(viewport);
       if (!cam) return;
+      reportCamera(cam);
       const live = liveRef.current;
       const requestedView = modelViewFromCamera(cam, viewport, live.modelToSvg);
       const requestedUserView = userCameraToView(cam, viewport);
@@ -557,6 +569,8 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
   // --- Framing ---------------------------------------------------------------
   useEffect(() => {
     fitRequestedRef.current = true;
+    initialCameraRef.current = liveRef.current.initialCamera ?? null;
+    lastCameraRef.current = null;
     renderNowRef.current();
   }, [framingKey]);
 
@@ -586,7 +600,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
     if (!canvas || !camera || !bounds) return;
     const viewport = cpCanvasViewport(canvas, dpr());
     if (viewport.width === 0 || viewport.height === 0) return;
-    const inset = covered ? deviceInset(covered, viewport) : null;
+    const inset = covered ? scaleInset(covered, viewport.dpr) : null;
     const fit = lastFitRef.current;
     const shows =
       fit !== null && userCamerasEqual(camera, fit)

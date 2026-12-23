@@ -7,10 +7,13 @@ if (!input) throw new Error('usage: node scripts/diagram-import-check.mjs FILE_O
 let files = /\.defox$/i.test(input)
   ? [input]
   : (await readdir(input))
-      .filter((n) => /\.(cp|svg)$/i.test(n))
+      .filter((n) => /\.(cp|svg|png|jpe?g|webp)$/i.test(n))
       .sort()
       .map((n) => path.join(input, n));
 if (process.env.ORI_IMPORT_LIMIT) files = files.slice(0, Number(process.env.ORI_IMPORT_LIMIT));
+/** How many steps are refreshed after the import, spread over it. */
+const REFRESHED = Number(process.env.ORI_IMPORT_REFRESH ?? 12);
+const OUT = 'artifacts/diagram-import';
 const browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal'] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 page.on('console', (m) => {
@@ -19,30 +22,65 @@ page.on('console', (m) => {
 await page.routeWebSocket('**', () => {}); // Freeze HMR while measuring an in-flight job.
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
+const wrong = [];
+const must = (holds, what) => {
+  if (!holds) wrong.push(what);
+};
+const result = {};
+const keep = () => writeFile(`${OUT}/result.json`, JSON.stringify(result, null, 2));
 try {
-  await page.goto(process.env.ORI_IMPORT_URL ?? 'http://localhost:5237/', {
-    waitUntil: 'networkidle',
-  });
-  await page.getByRole('button', { name: 'Create a CP' }).click();
-  await page.waitForFunction(() =>
-    Boolean(window.__treemakerWorkspaceStore?.getState().oristudioCpDocument)
-  );
+  const site = process.env.ORI_IMPORT_URL ?? 'http://localhost:5237/';
+  await page.goto(new URL('diagram', site).href, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => Boolean(window.__treemakerWorkspaceStore));
+  // Nothing is opened in Edit first: an import neither needs it nor changes it.
   await page.evaluate(async () => {
+    const commands = await import('/src/commands/menuActions.ts');
     window.__importModules = {
-      commands: await import('/src/commands/menuActions.ts'),
+      commands,
       file: await import('/src/diagram/document/diagramFile.ts'),
-      cold: await import('/src/cp-workspace/sheets/cpSheetIndex.ts?cold-import-check'),
       link: await import('/src/diagram/capture/linkStatus.ts'),
+      capture: await import('/src/diagram/capture/stepCaptureActions.ts'),
     };
-    await window.__importModules.commands.handleMenuAction('view.diagram');
-    await window.__importModules.commands.handleMenuAction('file.importDiagramSteps');
+    /** Everything the store keeps of Edit, to be the very same objects after. */
+    window.__editState = () => {
+      const state = window.__treemakerWorkspaceStore.getState();
+      return Object.fromEntries(
+        Object.entries(state).filter(
+          ([name, value]) => name.startsWith('oristudioCp') && typeof value !== 'function'
+        )
+      );
+    };
+    window.__editChanged = (before) => {
+      const now = window.__editState();
+      return Object.keys(now).filter((name) => !Object.is(now[name], before[name]));
+    };
+    /** How each step stands to the pattern it keeps, and how long the first look at them took. */
+    window.__ownedLinks = () => {
+      const { diagram } = window.__treemakerWorkspaceStore.getState();
+      const linked = diagram.steps.filter((step) => step.source?.kind === 'cp');
+      const at = performance.now();
+      const statuses = linked.map((step) =>
+        step.source.pattern === undefined
+          ? 'no pattern of its own'
+          : window.__importModules.link.ownedPatternStatus(step.source, diagram.assets)
+      );
+      const ms = performance.now() - at;
+      const counts = {};
+      for (const status of statuses) counts[status] = (counts[status] ?? 0) + 1;
+      return { ms, patterns: linked.length, counts };
+    };
+    await commands.handleMenuAction('view.diagram');
+    await commands.handleMenuAction('file.importDiagramSteps');
+    window.__editBefore = window.__editState();
   });
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Choose files…', exact: true }).click();
   await (await chooser).setFiles(files);
-  await page.getByRole('button', { name: 'Import', exact: true }).waitFor();
-  await mkdir('artifacts/diagram-import', { recursive: true });
-  await page.screenshot({ path: 'artifacts/diagram-import/preview.png' });
+  // The Diagram's own Import button is behind it.
+  const start = page.getByRole('dialog').getByRole('button', { name: 'Import', exact: true });
+  await start.waitFor();
+  await mkdir(OUT, { recursive: true });
+  await page.screenshot({ path: `${OUT}/preview.png` });
   await page.evaluate(() => {
     window.__importLongTasks = [];
     window.__importObserver = new PerformanceObserver((list) => {
@@ -56,7 +94,7 @@ try {
     await cdp.send('Profiler.start');
   }
   const at = Date.now();
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await start.click();
   if (process.argv[3] === 'finish')
     await page.getByRole('button', { name: 'Finish import now', exact: true }).click();
   await page.waitForFunction(
@@ -68,48 +106,59 @@ try {
   );
   const alert = await page.locator('[role=dialog] [role=alert]').allTextContents();
   if (alert.length) throw new Error(alert.join(' '));
-  const importMs = Date.now() - at;
-  console.log('Import completed', importMs);
+  result.importMs = Date.now() - at;
+  console.log('Import completed', result.importMs);
   if (cdp)
     await writeFile(
-      'artifacts/diagram-import/import.cpuprofile',
+      `${OUT}/import.cpuprofile`,
       JSON.stringify((await cdp.send('Profiler.stop')).profile)
     );
 
-  await page.screenshot({ path: 'artifacts/diagram-import/result.png', timeout: 180000 });
-  const result = await page.evaluate(async () => {
-    const s = window.__treemakerWorkspaceStore.getState();
-    const { writeDiagram, readDiagram } = window.__importModules.file;
-    console.log('Starting diagram roundtrip');
-    const written = writeDiagram(s.diagram);
-    console.log('Diagram written');
-    const serialized = JSON.stringify(written);
-    console.log('Diagram serialized', serialized.length);
-    const parsed = JSON.parse(serialized);
-    console.log('Diagram parsed');
-    const read = readDiagram(parsed);
-    console.log('Diagram validated');
-    return {
-      steps: s.diagram.steps.length,
-      segments: s.oristudioCpDocument.document.crease_pattern.line_segments.length,
-      failed: s.diagram.steps.filter((x) => x.importStatus === 'failed').length,
-      pending: s.diagram.steps.filter((x) => x.importStatus === 'pending').length,
-      wireframes: s.diagram.steps.filter(
-        (x) => x.source?.render?.mode === 'folded-flat' && x.picture?.kind === 'fixed'
-      ).length,
-      readOnly: read?.readOnly,
-      readSteps: read?.document.steps.length,
-      unknownSteps: read?.document.steps.filter((x) => x.unknown).length,
-      longTasks: window.__importLongTasks,
-    };
+  await page.screenshot({ path: `${OUT}/result.png`, timeout: 180000 });
+  Object.assign(
+    result,
+    await page.evaluate(() => {
+      const s = window.__treemakerWorkspaceStore.getState();
+      const { writeDiagram, readDiagram } = window.__importModules.file;
+      const serialized = JSON.stringify(writeDiagram(s.diagram));
+      const read = readDiagram(JSON.parse(serialized));
+      const assets = Object.values(s.diagram.assets);
+      return {
+        steps: s.diagram.steps.length,
+        patterns: assets.filter((asset) => asset.kind === 'cp-document').length,
+        pictures: assets.filter((asset) => asset.kind !== 'cp-document').length,
+        diagramBytes: serialized.length,
+        failed: s.diagram.steps.filter((x) => x.importStatus === 'failed').length,
+        pending: s.diagram.steps.filter((x) => x.importStatus === 'pending').length,
+        wireframes: s.diagram.steps.filter(
+          (x) => x.source?.render?.mode === 'folded-flat' && x.picture?.kind === 'fixed'
+        ).length,
+        readOnly: read?.readOnly,
+        readSteps: read?.document.steps.length,
+        unknownSteps: read?.document.steps.filter((x) => x.unknown).length,
+        undoSteps: s.diagramHistory.past.map((entry) => entry.label),
+        editChanged: window.__editChanged(window.__editBefore),
+        longTasks: window.__importLongTasks,
+        // What the list says of a file, below the files themselves.
+        said: [...document.querySelectorAll('[role=dialog] li')]
+          .filter((row) => row.querySelector('strong'))
+          .map((row) => row.innerText),
+      };
+    })
+  );
+  result.longestTaskMs = Math.max(0, ...result.longTasks);
+  must(result.editChanged.length === 0, `Edit changed: ${result.editChanged.join(', ')}`);
+  must(result.undoSteps.length === 1, `Undo steps: ${result.undoSteps.join(', ')}`);
+  must(result.readSteps === result.steps && !result.readOnly, 'The diagram did not read back');
+  await page.evaluate(() => {
+    window.__importLongTasks.length = 0;
   });
-  result.importMs = importMs;
-  result.elapsedMs = Date.now() - at;
-  result.errors = errors;
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await writeFile('artifacts/diagram-import/result.json', JSON.stringify(result, null, 2));
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: `${OUT}/diagram.png`, timeout: 90000 });
+  result.gridLongestTaskMs = await page.evaluate(() => Math.max(0, ...window.__importLongTasks));
+  await keep();
   console.log(JSON.stringify(result, null, 2));
-  await page.screenshot({ path: 'artifacts/diagram-import/diagram.png', timeout: 90000 });
 
   // Optional interaction measurement: run after import and before cold analysis
   // so it measures card painting, not a whole-document cache reconstruction.
@@ -158,29 +207,39 @@ try {
     console.log('Scroll samples', JSON.stringify(result.scrolling));
   }
 
-  const links = await page.evaluate(async () => {
-    const { ensureCpSheetIndex } = window.__importModules.cold;
-    const { linkStatus } = window.__importModules.link;
-    const s = window.__treemakerWorkspaceStore.getState();
-    const at = performance.now();
-    const sheets = await ensureCpSheetIndex(s.oristudioCpDocument.document);
-    const statuses = s.diagram.steps
-      .filter((step) => step.source?.kind === 'cp')
-      .map((step) =>
-        linkStatus(step.source, s.oristudioCpDocument.document, sheets, s.oristudioCpHeldSpots)
-      );
-    return {
-      ms: performance.now() - at,
-      ready: !!sheets,
-      statuses: statuses.reduce(
-        (counts, status) => ({ ...counts, [status]: (counts[status] ?? 0) + 1 }),
-        {}
-      ),
-    };
+  // Every step reads the pattern it keeps, and a Refresh finds nothing to change.
+  result.links = await page.evaluate(() => window.__ownedLinks());
+  must(
+    result.links.patterns === (result.links.counts.current ?? 0),
+    `Links: ${JSON.stringify(result.links.counts)}`
+  );
+  result.refreshed = await page.evaluate(async (most) => {
+    const store = window.__treemakerWorkspaceStore;
+    const before = store.getState().diagram;
+    const steps = before.steps.filter(
+      (step) => step.source?.kind === 'cp' && step.source.render.mode !== 'defox'
+    );
+    const every = Math.max(1, Math.floor(steps.length / most));
+    const tried = steps.filter((_, index) => index % every === 0).slice(0, most);
+    const changed = [];
+    for (const { id } of tried) {
+      const landed = await window.__importModules.capture.refreshDiagramStep(id);
+      if (!landed || store.getState().diagram !== before) changed.push(id);
+    }
+    return { tried: tried.length, changed: changed.length };
+  }, REFRESHED);
+  must(result.refreshed.changed === 0, `Refresh changed ${result.refreshed.changed} steps`);
+  // One undo takes the import back from the Diagram, and one redo returns it.
+  result.undo = await page.evaluate(async () => {
+    const { getState } = window.__treemakerWorkspaceStore;
+    const imported = getState().diagram;
+    await window.__importModules.commands.handleMenuAction('edit.undo');
+    const undone = getState().diagram?.steps.length ?? 0;
+    await window.__importModules.commands.handleMenuAction('edit.redo');
+    return { undone, redone: getState().diagram === imported };
   });
-  result.coldSheetIndex = links;
-  console.log('Cold links', JSON.stringify(links));
-  await writeFile('artifacts/diagram-import/result.json', JSON.stringify(result, null, 2));
+  must(result.undo.undone === 0 && result.undo.redone, `Undo: ${JSON.stringify(result.undo)}`);
+  await keep();
   const native = await page.evaluate(async () => {
     const store = window.__treemakerWorkspaceStore;
     let text = '';
@@ -204,31 +263,37 @@ try {
     const bytes = text.length,
       saveMs = performance.now() - at;
     console.log('Reopening native project', bytes);
+    window.__importLongTasks.length = 0;
     if (!(await store.getState().openProject(service, { confirmDiscard: false })))
       throw new Error('Native reopen failed: ' + store.getState().projectMessage);
+    const reopenMs = performance.now() - at - saveMs;
     const s = store.getState();
+    // Before anything has looked at them: what the first look costs in one go.
+    const links = window.__ownedLinks();
+    await new Promise((resolve) => setTimeout(resolve, 2000));
     return {
       bytes,
       saveMs,
-      reopenMs: performance.now() - at - saveMs,
+      reopenMs,
+      longestTaskMs: Math.max(0, ...window.__importLongTasks),
       steps: s.diagram?.steps.length,
-      segments: s.oristudioCpDocument?.document.crease_pattern.line_segments.length,
       readOnly: s.diagramReadOnly,
+      links,
     };
   });
   result.nativeRoundtrip = native;
-  console.log('Native roundtrip', JSON.stringify(native));
-  await writeFile('artifacts/diagram-import/result.json', JSON.stringify(result, null, 2));
-  await page.evaluate(async () => {
-    await window.__importModules.commands.handleMenuAction('view.edit');
-  });
-  await page
-    .screenshot({ path: 'artifacts/diagram-import/edit.png', timeout: 60000 })
-    .catch((e) => {
-      result.editScreenshotError = e.message;
-    });
-  await writeFile('artifacts/diagram-import/result.json', JSON.stringify(result, null, 2));
+  must(native.steps === result.steps && !native.readOnly, 'The project did not read back');
+  must(
+    native.links.patterns === (native.links.counts.current ?? 0),
+    `Links after reopening: ${JSON.stringify(native.links.counts)}`
+  );
+  await page.screenshot({ path: `${OUT}/reopened.png`, timeout: 60000 });
+  result.errors = errors;
+  must(errors.length === 0, `Errors on the page: ${errors.join('; ')}`);
+  result.wrong = wrong;
+  await keep();
   console.log(JSON.stringify(result, null, 2));
+  if (wrong.length) throw new Error(wrong.join('\n'));
 } finally {
   await browser.close();
 }

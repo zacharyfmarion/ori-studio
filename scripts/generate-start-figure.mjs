@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Fold a crease pattern once, offline, and freeze the result as the 3D figure
- * the start screen turns.
+ * Fold a crease pattern once, offline, and freeze the result as a 3D figure the
+ * start screen can show.
  *
  * ## It is the real fold, not a simulation of one
  *
@@ -14,49 +14,49 @@
  * everywhere else.
  *
  * So this script is a pipeline, not a solver: extract the pattern, hand it to
- * the kernel, and store what comes back. What comes back is a
- * `Folded3dRenderModel`, the same payload an in-app folded figure is built
- * from, so the start screen runs the app's own mesh path over it rather than a
- * second one written for the welcome route.
+ * the kernel, and store the paper of its answer that can be seen, worked out by
+ * the app's own mesh code (`apps/web/src/components/start/startFigureSurface.ts`).
  *
  * ## The crease pattern is an input, not a fixture
  *
- * The source `.osf` is **not** in this repository and must not be — the figure
- * we ship was designed by somebody else, and only the folded result is ours to
- * publish. Point `--source` at a file on disk (the non-flat corpus is the usual
- * home) and commit only what lands in `--out`.
+ * The designs are other people's. Neither the source file nor anything it could be
+ * read back from may be in this repository, which is why only the visible paper is
+ * stored: no hidden layers, no fold angles, no flat sheet. Point `--source` at a
+ * file on disk and commit only what lands in `--out`.
  *
  * ## Usage
  *
  * ```sh
- * # The shipped figure. CORPUS is $ORISTUDIO_NON_FLAT_CORPUS_DIR.
+ * # The Christmas Tree Card, standing open. MODELS is the folder treecard.osf is in.
+ * node scripts/generate-start-figure.mjs \
+ *   --source "$MODELS/treecard.osf" --component 39 \
+ *   --orient -1.5708,0,1.5708 --yaw 0.86 \
+ *   --out apps/web/public/start/christmas-tree-card.json
+ *
+ * # The penguin. CORPUS is $ORISTUDIO_NON_FLAT_CORPUS_DIR.
  * node scripts/generate-start-figure.mjs \
  *   --source "$CORPUS/plant/penguin_other_angles.osf" --component 0 \
- *   --orient 3.1236,1.2208,1.5508 --yaw 0 --pitch -1.5708
- *
- * # Swap in a different design: same command, different source. Get `--orient`
- * # from apps/web/start-figure-tuner.html rather than guessing it.
- * node scripts/generate-start-figure.mjs --source ~/designs/crane.fold \
- *   --out apps/web/public/start/crane-figure.json --orient 0,0,0 --pitch -1.5708
+ *   --orient 3.1236,1.2208,1.5508 \
+ *   --out apps/web/public/start/penguin.json
  * ```
  *
- * Then point the app at it: `START_FIGURE` in
- * `apps/web/src/components/start/startFigureAsset.ts`.
+ * To add a model: run this once with no `--orient`, describe the figure in
+ * `apps/web/src/components/start/startFigures.ts`, then stand it up in the dev
+ * server's `/start-figure-tuner.html?figure=<id>`, which prints the command to run
+ * again with the angles it was given.
  *
  * ## Options
  *
  * - `--source PATH` — `.osf` project or `.fold` document. Required.
  * - `--component N` — keep the Nth connected component (descending vertex
- *   count). A canvas can hold several unrelated designs on one sheet.
+ *   count). A canvas can hold several unrelated designs on one sheet, or the
+ *   steps of one.
  * - `--document N` — which `workspace.documents` entry of an `.osf` to read.
  * - `--solution N` — which layer ordering, 1-based. A folded state can have
  *   several; the penguin has eight, and `G` shows this one first.
- * - `--out PATH` — where to write the asset. Defaults to
- *   `apps/web/public/start/<source stem>-figure.json`.
- * - `--yaw R` / `--pitch R` — the resting view, in radians. `--pitch` should be
- *   −1.5708: that is the one pitch at which screen-up is the model's Y axis,
- *   which is the axis yaw turns about, so it is the only one where the figure
- *   turns like a turntable instead of swinging. The tuner emits it.
+ * - `--out PATH` — where to write the figure. Defaults to
+ *   `apps/web/public/start/<source stem>.json`.
+ * - `--yaw R` — the angle it rests at, in radians, turned from its front.
  * - `--orient RX,RY,RZ` — a fixed model-space rotation in radians, applied
  *   before the camera. This is what stands the figure up: the kernel hands back
  *   a figure in the paper's frame, where the paper normal is vertical, and a
@@ -71,13 +71,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
 import { readFoldDocument } from './osf-fold-projection.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const USAGE = `usage: generate-start-figure.mjs --source <input.osf|input.fold>
   [--component N] [--document N] [--solution N] [--out PATH]
-  [--yaw R] [--pitch R] [--orient RX,RY,RZ]`;
+  [--yaw R] [--orient RX,RY,RZ]`;
 
 function parseArgs(argv) {
   const options = {
@@ -87,7 +88,6 @@ function parseArgs(argv) {
     solution: 1,
     out: null,
     yaw: 0,
-    pitch: -Math.PI / 2,
     orient: [0, 0, 0],
   };
   const numeric = {
@@ -95,7 +95,6 @@ function parseArgs(argv) {
     '--document': 'document',
     '--solution': 'solution',
     '--yaw': 'yaw',
-    '--pitch': 'pitch',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -160,12 +159,35 @@ function foldWithKernel(options) {
   }
 }
 
-function defaultOut(source) {
-  const stem = basename(source, extname(source));
-  return join(REPO, 'apps/web/public/start', `${stem}-figure.json`);
+/**
+ * Run `fn` with a loader for the web app's own modules, so the figure is reduced by the
+ * code the app draws folded models with and not by a second copy of it.
+ *
+ * Without the app's config, for the reasons `apps/web/scripts/prerender-landing.mjs`
+ * gives: nothing in it has to do with running a function, and some of it would act.
+ */
+async function withWebApp(fn) {
+  const vite = await createServer({
+    root: join(REPO, 'apps/web'),
+    configFile: false,
+    appType: 'custom',
+    server: { middlewareMode: true },
+    logLevel: 'warn',
+    optimizeDeps: { noDiscovery: true, include: [] },
+  });
+  try {
+    return await fn((path) => vite.ssrLoadModule(path));
+  } finally {
+    await vite.close();
+  }
 }
 
-function main(argv) {
+function defaultOut(source) {
+  const stem = basename(source, extname(source));
+  return join(REPO, 'apps/web/public/start', `${stem}.json`);
+}
+
+async function main(argv) {
   const options = parseArgs(argv);
   const model = foldWithKernel(options);
   if (model.undetermined_cells > 0) {
@@ -182,19 +204,21 @@ function main(argv) {
       `(solution ${options.solution})\n`
   );
 
-  const asset = {
-    version: 3,
-    // Provenance, not decoration: the asset is the only thing committed, so if
-    // nobody can tell what produced it, nobody can regenerate it.
-    source: basename(options.source),
-    solution: options.solution,
-    view: {
-      yaw: options.yaw,
-      pitch: options.pitch,
-      orient: options.orient,
-    },
-    model,
-  };
+  const asset = await withWebApp(async (load) => {
+    const { START_FIGURE_VERSION } = await load('/src/components/start/startFigureAsset.ts');
+    const { startFigureSurface } = await load('/src/components/start/startFigureSurface.ts');
+    return {
+      version: START_FIGURE_VERSION,
+      // Provenance, not decoration: the asset is the only thing committed, so if
+      // nobody can tell what produced it, nobody can regenerate it.
+      source: basename(options.source),
+      document: options.document,
+      component: options.component,
+      solution: options.solution,
+      view: { yaw: options.yaw, orient: options.orient },
+      surface: startFigureSurface(model),
+    };
+  });
 
   const out = resolve(options.out ?? defaultOut(options.source));
   mkdirSync(dirname(out), { recursive: true });
@@ -203,9 +227,7 @@ function main(argv) {
   process.stderr.write(`wrote ${out} (${(Buffer.byteLength(json) / 1024).toFixed(1)} KiB)\n`);
 }
 
-try {
-  main(process.argv.slice(2));
-} catch (error) {
+main(process.argv.slice(2)).catch((error) => {
   process.stderr.write(`${error.message}\n`);
   process.exit(1);
-}
+});

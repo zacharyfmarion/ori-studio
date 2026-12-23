@@ -390,7 +390,8 @@
     "increase": "Aumentar {{label}}"
   },
   "startFigure": {
-    "credit": "Diseñado por <2>Brandon Wong</2>"
+    "designedBy": "Diseñado por <0>{{designer}}</0>",
+    "diagram": "Consigue el diagrama en {{site}}"
   },
   "toolbar": {
     "discord": "Únete al Discord",
