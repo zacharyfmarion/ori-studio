@@ -1222,6 +1222,7 @@
       "badgeSvg": "SVG",
       "capturing": "Создаётся…",
       "draw": "Нарисовать…",
+      "editInstruction": "Дважды щёлкните, чтобы изменить",
       "enlarged": "Увеличено",
       "enlargedFrom": "Увеличено · {{number}}",
       "goToEdit": "Перейти в «Редактирование»",

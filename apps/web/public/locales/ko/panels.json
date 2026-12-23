@@ -1078,6 +1078,7 @@
       "badgeSvg": "SVG",
       "capturing": "캡처 중…",
       "draw": "그리기…",
+      "editInstruction": "더블클릭하여 편집",
       "enlarged": "확대됨",
       "enlargedFrom": "확대됨 · {{number}}",
       "goToEdit": "편집으로 이동",

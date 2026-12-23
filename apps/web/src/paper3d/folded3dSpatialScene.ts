@@ -95,12 +95,17 @@ function cutPieces(
   ];
 }
 
+/** What of a mesh a projection reads: its vertices, its triangles and its order. */
+export type SpatialMeshPaper = Pick<Folded3dMesh, 'positions' | 'spatial'> & {
+  topology: { faceIndices: ArrayLike<number> };
+};
+
 /** Homogeneous near/far clipping precedes perspective division. Reciprocal
  * eye distance is affine on screen and orders intersecting planes correctly.
  * With `cuts`, a cut face's triangles are split at its plane at rest
  * ({@link SpatialProjection.clipped}). */
 export function projectSpatialMesh(
-  mesh: Folded3dMesh,
+  mesh: SpatialMeshPaper,
   camera: CameraUniforms,
   cuts?: SpatialFaceCuts | null
 ): SpatialProjection {
