@@ -247,6 +247,13 @@ export function usePropagationDraft(
    * never re-open the window.
    */
   const request = useRef(0);
+  // An answer that comes once the canvas has gone is no one's: nothing is said of it.
+  useEffect(
+    () => () => {
+      request.current += 1;
+    },
+    []
+  );
 
   /**
    * The request for one scope — one key, never both. The kernel does have a

@@ -183,6 +183,20 @@ describe.skipIf(!wasmAvailable)('a change', () => {
     expect(inKernel(editor).crease_pattern.line_segments[4]!.color).toBe('Red1');
   });
 
+  it('is made to the creases it was asked for, wherever the ones before it left them', async () => {
+    const [low, high] = [['Red1', -100, 0, 0, 0] as const, ['Red1', -100, 50, 0, 50] as const];
+    const editor = await open(square([...low], [...high]));
+    const left = () => lines(editor).map(({ a }) => a.y);
+    const drop = (id: number) => editor.runCommand('LineSegmentDelete', { line_ids: [id] });
+    // Delete, pressed again before the first press has landed.
+    await Promise.all([drop(5), drop(5)]);
+    expect(left()).toEqual([200, 200, -200, -200, 50]);
+    expect(editor.getState().past).toHaveLength(1);
+    // Line 5 is the higher one now, and the lower one once the undo is in.
+    await Promise.all([editor.undo(), drop(5)]);
+    expect(left()).toEqual([200, 200, -200, -200, 0]);
+  });
+
   it('that the kernel refuses says so, and holds up none after it', async () => {
     const editor = await open();
     const [refused, made] = [
@@ -445,6 +459,27 @@ describe.skipIf(!wasmAvailable)("another pattern in this one's place", () => {
     expect(file()).toBe(old);
     await editor.redo();
     expect(file()).toBe(imported);
+  });
+
+  it('takes no change that was asked for of the one before', async () => {
+    const editor = await open();
+    editor.toggleLine(5);
+    const copied = [lines(editor)[4]!];
+    const across = { points: [-200, 200].map((x) => ({ x, y: 0 })) };
+    const importing = editor.putPattern(STRAY, 'Import');
+    const asked = [
+      editor.runCommand('DrawCreaseFree', across),
+      makeValley(editor),
+      editor.insertLines(copied),
+      editor.transformSelection(TEN_RIGHT),
+      editor.setGridSize(16),
+    ];
+    expect(await importing).toBe(true);
+    expect(await Promise.all(asked)).toEqual([false, false, false, false, false]);
+    expect(lines(editor)).toMatchObject(STRAY.crease_pattern.line_segments.map(({ a }) => ({ a })));
+    expect(gridSize(editor)).toBe(8);
+    expect(editor.getState().past.map(({ label }) => label)).toEqual(['Import']);
+    expect(editor.getState().refusal).toBeNull();
   });
 
   it('keeps its own origin once the step that put it there is too old to undo', async () => {

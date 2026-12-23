@@ -50,6 +50,7 @@ import {
 } from './cpDocumentEdits';
 import type { CpEditorController, CpEditorState } from './cpEditorController';
 import type { CpEditorDraft } from './cpEditorGateway';
+import { cpPayloadNow } from './cpPayloadNow';
 import {
   openCpPattern,
   putBackCpUndoEntry,
@@ -379,15 +380,26 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     }).catch(failed);
   };
 
+  /** {@link change} the pattern there is now. False if another has taken its place when its turn comes. */
+  const edit = async (make: () => Promise<Landing | null>): Promise<boolean> => {
+    const { loadId } = getState();
+    let gone = false;
+    const settled = await change(editRefusal(), async () => {
+      gone = getState().loadId !== loadId;
+      return gone ? null : make();
+    });
+    return settled && !gone;
+  };
+
   const undoable = (edit: CpEdit & { undo: PrivateCpUndoEntry | null }): Landing => ({
     ...edit,
     also: edit.undo ? { past: withCpUndoEntry(getState().past, edit.undo), future: [] } : {},
   });
 
   const changeGrid: PrivateCpEditor['changeGrid'] = (patch, label = 'Update grid') =>
-    change(editRefusal(), async () => {
-      const edit = await changeCpGrid(binding, live, patch, label);
-      return edit && undoable(edit);
+    edit(async () => {
+      const changed = await changeCpGrid(binding, live, patch, label);
+      return changed && undoable(changed);
     });
 
   /** Select as a click does, which the engine never hears of. */
@@ -546,24 +558,28 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     runCommand: (operationId, payload) => {
       const validation = normalizeOristudioCpCommandPayload(payload);
       if (!validation.ok) return Promise.resolve(refuse(validation.error));
+      const asked = getState().document;
       let found = false;
-      return change(editRefusal(), async () => {
+      return edit(async () => {
+        const { document } = openCpPattern(live).document;
+        const given = cpPayloadNow(validation.payload, asked?.document ?? document, document);
+        if (!given) return null;
         // As Edit counts its own, which name no surface.
         trackCountedUse('cp tool used', {
           operation: operationId,
           group: cpCommandByOperation(operationId)?.group ?? 'other',
           surface: 'pattern-editor',
         });
-        const edit = await runCpCommand(binding, live, operationId, validation.payload);
-        if (edit.changed !== 'nothing') return undoable(edit);
-        const { checked, finding: activeFinding } = edit;
+        const ran = await runCpCommand(binding, live, operationId, given);
+        if (ran.changed !== 'nothing') return undoable(ran);
+        const { checked, finding: activeFinding } = ran;
         found = activeFinding !== null;
-        if (!checked) return { ...edit, also: { activeFinding } };
+        if (!checked) return { ...ran, also: { activeFinding } };
         // It is the answer the background check is waiting to ask for.
         checks.cancel();
         const sheets = await sheetsNow().catch(() => null);
         return {
-          ...edit,
+          ...ran,
           also: { activeFinding, ...answered(getState().revision, checked, sheets) },
         };
       }).then((ran) => {
@@ -586,23 +602,23 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
       select(({ lines, ...others }) => ({ ...others, lines: lines.filter((line) => line !== id) })),
     setSelection: (selection) => select(() => selection),
     transformSelection: (transform) =>
-      change(editRefusal(), async () => {
+      edit(async () => {
         const { document, selection } = openCpPattern(live);
         const selected = selectedCpLineSegments(document.document, selection);
         if (selected.length === 0) throw new Error(REFUSED.unselected);
-        const edit = await replaceCpLines(
+        const moved = await replaceCpLines(
           binding,
           live,
           selection.lines,
           transformCpLineSegments(selected, transform),
           cpSelectionTransformLabel(transform)
         );
-        return edit && undoable(edit);
+        return moved && undoable(moved);
       }),
     insertLines: (segments, label = 'Insert creases') =>
-      change(editRefusal(), async () => {
-        const edit = await insertCpLines(binding, live, segments, label);
-        return edit && undoable(edit);
+      edit(async () => {
+        const inserted = await insertCpLines(binding, live, segments, label);
+        return inserted && undoable(inserted);
       }),
     clearSelection: () => {
       if (editRefusal() !== null) return;

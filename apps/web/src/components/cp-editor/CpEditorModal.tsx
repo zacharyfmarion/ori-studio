@@ -31,8 +31,8 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const editable = usePatternEditable(editor);
   // A phone's bar is one line, with no room for the view tools.
   const phone = useIsPhoneLayout();
-  // The start screen has the same way in.
-  const importShown = drawn || !narrow;
+  // The start screen has the same way in. Beside the view tools it is there from the start: arriving later it would push them along.
+  const importShown = drawn || !narrow || !phone;
 
   useCpEditorRefusals(editor);
   const files = useCpEditorFiles(opening);
