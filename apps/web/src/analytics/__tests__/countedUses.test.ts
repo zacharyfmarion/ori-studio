@@ -55,6 +55,27 @@ describe('createUseCounter', () => {
     ]);
   });
 
+  it('counts a tool apart for each surface it is used on', () => {
+    const { capture, counter, draw } = setup();
+    const there = { operation: 'DrawCreaseFree', group: 'draw', surface: 'pattern-editor' };
+
+    draw();
+    counter.record('cp tool used', there);
+    counter.record('cp tool used', there);
+
+    expect(capture.mock.calls.map(([, properties]) => properties.surface)).toEqual([
+      undefined,
+      'pattern-editor',
+    ]);
+    counter.flush();
+    expect(
+      capture.mock.calls.slice(2).map(([, sent]) => [sent.surface, sent.use_count_bucket])
+    ).toEqual([
+      [undefined, '<=1'],
+      ['pattern-editor', '<=5'],
+    ]);
+  });
+
   it('sends each count when the window closes, bucketed and dated to when it opened', () => {
     const { capture, counter, draw } = setup();
 

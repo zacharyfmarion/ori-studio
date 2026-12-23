@@ -28,7 +28,7 @@ import { foldBlockedNotice } from '../insert/foldInsertWords';
  * - `unsupported_file`: the file's extension names no format the kernel reads;
  * - `unreadable_file`: the platform could not read the file;
  * - `file_too_large`: the file is past what Import CP reads
- *   (`FOLD_IMPORT_MAX_BYTES`), so it was never read;
+ *   (`CREASE_PATTERN_FILE_MAX_BYTES`), so it was never read;
  * - `no_folded_figure`: Edit has no solved flat folded figure to start from;
  * - `no_state`: the step on screen has no state to add a step after (it is
  *   broken, locked, or the replay stopped);

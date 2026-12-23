@@ -55,7 +55,7 @@ describe('routeRequest', () => {
 
   it('does not mistake a path that merely starts with the share prefix', () => {
     expect(routeRequest(navigate('/simulate'), ORIGIN, NONE)).toBe('shell');
-    expect(routeRequest(get('/start/penguin-figure.json'), ORIGIN, NONE)).toBe('revalidate');
+    expect(routeRequest(get('/start/penguin.json'), ORIGIN, NONE)).toBe('revalidate');
   });
 
   it('serves in-scope navigations from the shell strategy', () => {

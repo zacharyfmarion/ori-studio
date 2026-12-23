@@ -31,7 +31,7 @@
  * The dialog's components (`components/layer-order/`) are held to the first
  * rule too: they draw what a request hands them and read no host's state.
  *
- * Tests and fixtures may reach anything: they never ship.
+ * Tests, their support and fixtures may reach anything: they never ship.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
@@ -42,13 +42,13 @@ const SRC = resolve(process.cwd(), 'src');
 
 const posix = (path: string) => path.split(sep).join('/');
 
-/** Shipped sources under `dir`: no tests, no fixtures. */
+/** Shipped sources under `dir`: no tests, and nothing only they use. */
 function sourcesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = resolve(dir, name);
     if (statSync(path).isDirectory())
       return name === 'generated' || name === 'test' ? [] : sourcesUnder(path);
-    return /\.tsx?$/.test(name) && !/\.(test|fixtures)\.tsx?$/.test(name) ? [path] : [];
+    return /\.tsx?$/.test(name) && !/\.(test|testSupport|fixtures)\.tsx?$/.test(name) ? [path] : [];
   });
 }
 

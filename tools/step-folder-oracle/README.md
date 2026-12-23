@@ -14,8 +14,9 @@ npx vitest run src/diagram/import/defoxOracle.test.js src/diagram/import/defoxRe
 ORI_DEFOX_CORPUS=/absolute/path/project.defox npx vitest run src/diagram/import/defoxRenderer.test.ts
 ```
 
-The external browser harness also exercises sanitization, live CP placement,
-links, native project save/reopen, and screenshots:
+The external browser harness also exercises sanitization, the pattern each step
+keeps, Refresh, undo, native project save/reopen, and screenshots, and that Edit
+is left alone:
 
 ```sh
 DEV_SERVER_PORT=5237 scripts/dev-server.sh start

@@ -5,20 +5,21 @@ import {
   buildDiagramStepHeldFaceRow,
   type DiagramStepHeldFaceRow,
 } from '../actions/diagramStepHeldFaceActions';
-import { isLockedStep, type DiagramStep } from '../document/diagramDocument';
+import { isLockedStep, ownsPattern, type DiagramStep } from '../document/diagramDocument';
 import { openLinkedPoseOf } from './openLinkedPose';
 import { resetStepHeldFace } from './stepHeldFaceActions';
 import { isOwnHeld } from './stepHold';
 import { openDiagramStepLayerOrder } from './stepLayerOrderActions';
 
 /**
- * A linked step's Held face row (`implementation-plans/hold-still-face.md`,
+ * A crease pattern step's Held face row (`implementation-plans/hold-still-face.md`,
  * P6), bound to the store: Auto or Picked from its saved source
  * (`diagramStepHeldFaceActions.ts`), held as the Layer order row is. Pick
  * opens the step's Layer order dialog with the Hold still pin pressed — on
  * the step open in Pose, through Pose's controller, as the row's Edit… does;
- * Reset holds the same face as Edit again (`resetStepHeldFace`). Null for a
- * step with no such row.
+ * Reset holds the same face as Edit again, or the middle of the paper for a
+ * step that owns its pattern (`resetStepHeldFace`). Null for a step with no
+ * such row.
  */
 export function useDiagramStepHeldFace(step: DiagramStep | null): DiagramStepHeldFaceRow | null {
   const { t } = useTranslation();
@@ -30,6 +31,7 @@ export function useDiagramStepHeldFace(step: DiagramStep | null): DiagramStepHel
   );
   const render = source?.render ?? null;
   const picked = isOwnHeld(source?.held);
+  const ownPattern = ownsPattern(source);
   const seeThrough = render?.mode === 'folded-flat' && step?.picture?.kind === 'fixed';
   return useMemo(() => {
     if (!render || stepId === null) return null;
@@ -42,8 +44,8 @@ export function useDiagramStepHeldFace(step: DiagramStep | null): DiagramStepHel
     };
     const reset = () => void resetStepHeldFace(stepId);
     return buildDiagramStepHeldFaceRow(
-      { render, picked, readOnly, busy, seeThrough },
+      { render, picked, ownPattern, readOnly, busy, seeThrough },
       { t, pick, reset }
     );
-  }, [render, picked, readOnly, busy, seeThrough, stepId, t]);
+  }, [render, picked, ownPattern, readOnly, busy, seeThrough, stepId, t]);
 }

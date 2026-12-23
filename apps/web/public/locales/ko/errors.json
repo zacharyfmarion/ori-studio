@@ -19,6 +19,7 @@
     "stripTitle": "이 도구 모음이 작동을 멈췄습니다"
   },
   "cp": {
+    "beingSaved": "전개도를 저장하는 동안에는 변경할 수 없습니다.",
     "foldProducedNothing": "이 접는 선들에는 그릴 수 있는 평평한 접힘 형태가 없습니다",
     "layerOrderNotApplied": "{{name}}에 이 겹침 순서를 적용하지 못했습니다. 그림은 그대로입니다.",
     "layerOrderNotFolded": "이 접는 선들을 이 겹침 순서로 접지 못했습니다.",

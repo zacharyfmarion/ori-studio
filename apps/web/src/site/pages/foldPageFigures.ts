@@ -1,3 +1,5 @@
+import { START_FIGURES } from '../../components/start/startFigures';
+
 /**
  * What the origami folding page's pictures are, for the components that show them. The
  * pictures themselves are made by `scripts/capture-fold-page-figures.mjs`;
@@ -74,15 +76,19 @@ export function foldPairSrc(name: FoldPairId): string {
   return `${FOLD_PAGE_ART}${name}.svg`;
 }
 
+const TREE_CARD_ID = 'christmas-tree-card';
+
 /**
  * The Christmas Tree Card, a published model the page shows with its designer's leave: the
- * Fold workspace on the last step of its sequence, and the first page of its diagram.
+ * Fold workspace on the last step of its sequence, and the first page of its diagram. The
+ * start screen shows it too, and knows whose it is.
  */
 export const TREE_CARD = {
+  id: TREE_CARD_ID,
   model: 'Christmas Tree Card',
-  designer: 'FoxInTheClouds',
+  designer: START_FIGURES[TREE_CARD_ID].designer.name,
   /** Where its designer offers the diagram. */
-  url: 'https://ko-fi.com/s/d2bcfb8ed8',
+  url: START_FIGURES[TREE_CARD_ID].diagram.href,
   /** The window's file under `landing/`, as `LandingFigure` names one. */
   window: 'fold-page-tree-card',
   page: {

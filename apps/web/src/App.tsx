@@ -17,9 +17,11 @@ import { DiagramExportModal } from './components/diagram/DiagramExportModal';
 import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBrowser';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
 import { FoldImportOverlay, FoldInsertOverlay } from './components/fold/FoldGate';
+import { CpEditorMount } from './components/cp-editor/CpEditorMount';
 import { LayerOrderDialogMount } from './components/layer-order/LayerOrderDialogMount';
 import { isLayerOrderDialogOpen } from './layer-order/dialog/layerOrderDialogGateway';
 import { SheetLayer } from './components/SheetLayer';
+import { TOAST_OFFSET, TOAST_OFFSET_ON_PHONE } from './components/ui/toastLift';
 import { TooltipProvider } from './components/ui/Tooltip';
 import { handleMenuAction } from './commands/menuActions';
 import { useTauriOpenedFiles } from './hooks/useTauriOpenedFiles';
@@ -209,6 +211,10 @@ export default function App() {
       <OverlayErrorBoundary id="layer-order">
         <LayerOrderDialogMount />
       </OverlayErrorBoundary>
+      {/* The crease pattern editor, from a Diagram step: under every other modal too. */}
+      <OverlayErrorBoundary id="cp-editor">
+        <CpEditorMount />
+      </OverlayErrorBoundary>
       <OverlayErrorBoundary id="help">
         <HelpModal />
       </OverlayErrorBoundary>
@@ -250,6 +256,8 @@ export default function App() {
       <Toaster
         theme={toasterTheme}
         position="bottom-right"
+        offset={TOAST_OFFSET}
+        mobileOffset={TOAST_OFFSET_ON_PHONE}
         closeButton
         richColors
         visibleToasts={5}

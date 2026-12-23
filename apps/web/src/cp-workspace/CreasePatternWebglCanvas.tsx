@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from 'react';
 import { createReglRenderer } from './renderer/reglRenderer';
 import { CpRendererUnavailable, type CpRendererStatus } from './CpRendererUnavailable';
 import {
@@ -21,6 +30,7 @@ import {
   modelViewFromCamera,
   normalizeCameraRotation,
   panUserCamera,
+  scaleInset,
   unprojectDevicePoint,
   userCameraToView,
   userCamerasEqual,
@@ -28,6 +38,7 @@ import {
   zoomUserCameraAt,
   type UserBounds,
   type UserCamera,
+  type ViewportInset,
 } from './renderer/camera';
 import { registerCpCamera, type CpCameraHandle } from './renderer/cpCameraRegistry';
 import { subscribeCpRegionFocus, takeCpRegionFocus } from './regions/regionFocusRequest';
@@ -126,14 +137,6 @@ import { cpAuxLinesKey } from './folded/foldedAuxSource';
 import { useFoldedFlatAux } from './folded/useFoldedFlatAux';
 import { useFoldedFlatSpread, type FoldedSpreadCanvasView } from './folded/useFoldedFlatSpread';
 import { useFoldedFigureSpreadReachVersion } from './folded/foldedFigureSpreadReach';
-import {
-  clearHeldFacePickHover,
-  heldFacePickArmed,
-  heldFacePickClaimsAt,
-  hoverHeldFacePickAt,
-  pickHeldFaceAt,
-} from './held/heldFacePick';
-import { heldFacePickHover, subscribeHeldFacePickHover } from './held/heldFacePickHover';
 import { useObjectEdgePenWidth, useObjectPaperStyleOf } from './paper/objectPaperStyle';
 import { ptToDevicePx } from '../lib/paper/paperStyle';
 import type { CpContextMenuRequest } from './contextMenuTarget';
@@ -404,6 +407,25 @@ export interface CpBoxSelection {
   circles: number[];
 }
 
+/**
+ * A pick of a face that, while it is armed, takes the primary presses ahead of
+ * every tool: Edit's Hold still (`held/heldFacePick.ts`). The canvas asks it on
+ * every press and pointer move, so it answers from what it holds.
+ */
+export interface CpCanvasFacePick {
+  readonly armed: () => boolean;
+  /** Whether a primary press at `point` is the pick's: armed, and over its paper. */
+  readonly claimsAt: (point: ModelPoint | null) => boolean;
+  readonly pickAt: (point: ModelPoint | null) => void;
+  readonly hoverAt: (point: ModelPoint | null) => void;
+  readonly clearHover: () => void;
+  /** Whether a click where the pointer is would pick a face. */
+  readonly hovering: () => boolean;
+  readonly subscribeHovering: (listener: () => void) => () => void;
+}
+
+const neverHovering = () => () => {};
+
 export interface CreasePatternWebglCanvasProps {
   className?: string;
   /** Crease-pattern line segments in model coordinates. */
@@ -462,6 +484,8 @@ export interface CreasePatternWebglCanvasProps {
     /** Zoom the focused figure by one wheel event's worth. */
     zoom: (deltaY: number) => void;
   } | null;
+  /** The same object for as long as the canvas is up. Absent where no face can be picked. */
+  facePick?: CpCanvasFacePick;
   /**
    * Reference images (superset layer), drawn above the grid and below the
    * creases. Placement is in model coordinates.
@@ -723,6 +747,11 @@ export interface CreasePatternWebglCanvasProps {
    */
   onToolPickProgress: (picked: number) => void;
   /**
+   * Set to what Escape does here, for a screen where that key never reaches
+   * `window`: drop what is half placed. It answers whether anything was.
+   */
+  cancelInputRef?: Ref<() => boolean>;
+  /**
    * What the live point of a `sequence` tool has snapped onto, or null when it is
    * free. Taken from the resolve the step already does, so naming the snap costs no
    * extra geometry scan. The measure tool uses it to say whether an endpoint is a
@@ -767,8 +796,11 @@ export interface CreasePatternWebglCanvasProps {
   onZoomPercentChange: (percent: number) => void;
   /** Current view rotation in radians, so the toolbar can show and clear it. */
   onRotationChange: (radians: number) => void;
-  /** Report the camera's model→CSS and user→CSS affines so DOM overlays can position to them. */
-  onViewChange: (views: CpOverlayViews) => void;
+  /**
+   * Report the camera's model→CSS and user→CSS affines so DOM overlays can
+   * position to them, and null as the canvas goes.
+   */
+  onViewChange: (views: CpOverlayViews | null) => void;
   /**
    * The camera the document was saved at, adopted once per {@link framingKey}
    * in place of the auto-fit. Null (or absent) fits to content as before.
@@ -892,6 +924,7 @@ export function CreasePatternWebglCanvas({
   modelToSvg,
   svgToModel,
   foldedOrbit,
+  facePick,
   selectedLineIds,
   selectedPointIds,
   selectedCircleIds,
@@ -928,6 +961,7 @@ export function CreasePatternWebglCanvas({
   onToolCommit,
   onToolPreviewInput,
   onToolPickProgress,
+  cancelInputRef,
   onToolSnapKind,
   toolCommandPreviewSegments,
   toolCommandHighlightSegments,
@@ -1016,6 +1050,8 @@ export function CreasePatternWebglCanvas({
   // what ending a preview puts back, rather than building them again.
   const restingSceneRef = useRef<{ strokes: StrokeGeometry; points: PointGeometry } | null>(null);
   const renderNowRef = useRef<() => void>(() => {});
+  const cancelInputHereRef = useRef<() => boolean>(() => false);
+  useImperativeHandle(cancelInputRef, () => () => cancelInputHereRef.current(), []);
   // Late-bound `buildStrokes` so effects declared before it (the tool-reset
   // effect) can rebuild strokes; assigned once `buildStrokes` is defined.
   const buildStrokesRef = useRef<
@@ -1582,6 +1618,7 @@ export function CreasePatternWebglCanvas({
     modelToSvg,
     svgToModel,
     foldedOrbit,
+    facePick,
     lineWidth,
     grid,
     gridVisible,
@@ -1811,6 +1848,15 @@ export function CreasePatternWebglCanvas({
   const contradictionFaceFills = useMemo(
     () => cpContradictionFaceFills(foldedFigures),
     [foldedFigures]
+  );
+
+  // Not in the renderer's own cleanup: a lost context keeps the view it had.
+  useEffect(
+    () => () => {
+      lastReportedViewRef.current = null;
+      liveRef.current.onViewChange(null);
+    },
+    []
   );
 
   // Renderer lifecycle + render loop. Re-runs only when the GL context is lost
@@ -2803,7 +2849,8 @@ export function CreasePatternWebglCanvas({
         SELECTION_FALLBACK
       );
       if (kind === 'cancel') {
-        persistentToolRuntimeRef.current?.feed({ kind: 'cancel', point: { x: 0, y: 0 } });
+        // Let go of, not only emptied: Mirror Line's holds how many picks the first one led to.
+        persistentToolRuntimeRef.current = null;
         sequenceStepRef.current = 0;
         dynamicStepKindsRef.current = null;
         liveRef.current.onToolPreviewInput([], []);
@@ -3688,7 +3735,7 @@ export function CreasePatternWebglCanvas({
         e.preventDefault();
         panning = true;
         setPanDragging(true);
-      } else if (e.button === 0 && heldFacePickArmed()) {
+      } else if (e.button === 0 && liveRef.current.facePick?.armed()) {
         // The Hold still pick takes the primary press ahead of every tool, so
         // no tool draws, selects or deselects through it; the release decides
         // (`onPointerUp`). Below erase and pan, which are unclaimable by design.
@@ -3840,9 +3887,10 @@ export function CreasePatternWebglCanvas({
         );
         // While the Hold still pick is armed, what a click takes is the face
         // under the pointer, not a crease or a vertex: it is what lights up.
-        const facePickArmed = heldFacePickArmed();
-        if (facePickArmed) hoverHeldFacePickAt(clientToModel(e.clientX, e.clientY));
-        else clearHeldFacePickHover();
+        const { facePick } = liveRef.current;
+        const facePickArmed = facePick?.armed() ?? false;
+        if (facePickArmed) facePick?.hoverAt(clientToModel(e.clientX, e.clientY));
+        else facePick?.clearHover();
         // Only where a click would select what is under the cursor.
         //
         // That is *not* the same as "no tool armed": the canvas rests with Box
@@ -3906,7 +3954,7 @@ export function CreasePatternWebglCanvas({
       } else if (liveRef.current.panToolActive && !panning) {
         // Hand tool on but not dragging: suppress every tool hover preview, so
         // no ghost snap indicator trails the grab cursor.
-      } else if (facePicking || (!panning && heldFacePickArmed())) {
+      } else if (facePicking || (!panning && liveRef.current.facePick?.armed())) {
         // The Hold still pick owns the pointer: no tool previews where a click
         // would pick a face, and a drag after its press does nothing.
       } else if (liveRef.current.activeToolInputMode === 'lengthen' && !panning) {
@@ -4014,7 +4062,9 @@ export function CreasePatternWebglCanvas({
         // click picks the face under it; a drag or a cancel picks nothing, and
         // the pick stays armed for the next click.
         facePicking = false;
-        if (!cancelled && !moved) pickHeldFaceAt(clientToModel(e.clientX, e.clientY));
+        if (!cancelled && !moved) {
+          liveRef.current.facePick?.pickAt(clientToModel(e.clientX, e.clientY));
+        }
         if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         return;
       }
@@ -4266,15 +4316,29 @@ export function CreasePatternWebglCanvas({
       // bit-identical to before touch existed.
       if (isCoarsePointer(e.pointerType)) return;
       if (!orbiting) setOrbitPointer('none');
-      clearHeldFacePickHover();
+      liveRef.current.facePick?.clearHover();
       clearCreaseHover();
       if (!erasing && !drawing) clearEraseTargets();
       parkDrawPreview();
       renderNow();
     };
+    /** Whether the tool holds something placed, picked or grabbed that is not committed yet. */
+    const holdsInput = (): boolean => {
+      const live = liveRef.current;
+      const mode = live.activeToolInputMode;
+      if (mode === 'sequence') {
+        if (live.activeToolConverging) return convergingBaseRef.current.length > 0;
+        if (live.activeToolSquareBisector) return squareBisectorRef.current.mode !== null;
+        if (live.activeToolVoronoi) return live.voronoiSeeds.length > 0;
+        return sequenceStepRef.current > 0;
+      }
+      if (mode === 'line-entity') return linePickHighlightRef.current.length > 0;
+      if (mode === 'lengthen') return lengthenRef.current.a !== null;
+      return toolModeSnapsDrawPoint(mode) && drawRuntime()?.atRest() === false;
+    };
     // Escape abandons an in-progress point sequence, entity pick, or armed draw.
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+    const cancelInput = (): boolean => {
+      const held = holdsInput();
       if (liveRef.current.activeToolInputMode === 'sequence') {
         feedSequenceTool('cancel', 0, 0);
       } else if (liveRef.current.activeToolInputMode === 'line-entity') {
@@ -4284,6 +4348,11 @@ export function CreasePatternWebglCanvas({
       } else if (toolModeSnapsDrawPoint(liveRef.current.activeToolInputMode)) {
         feedTool('cancel', 0, 0);
       }
+      return held;
+    };
+    cancelInputHereRef.current = cancelInput;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelInput();
     };
     // This canvas owns the camera, so it takes every camera sample the surface
     // produces — including ones measured from a contact the overlay captured.
@@ -4302,7 +4371,7 @@ export function CreasePatternWebglCanvas({
      * declines and the canvas picks nothing either.
      */
     const facePickAt = (clientX: number, clientY: number) => () =>
-      heldFacePickClaimsAt(clientToModel(clientX, clientY));
+      liveRef.current.facePick?.claimsAt(clientToModel(clientX, clientY)) ?? false;
     const detachSurfacePress = registerCpSurfacePress({
       pressClaim: (event) =>
         surfacePressClaim({
@@ -4374,6 +4443,7 @@ export function CreasePatternWebglCanvas({
       window.removeEventListener('keydown', onKeyDown);
       marquee.remove();
       renderNowRef.current = () => {};
+      cancelInputHereRef.current = () => false;
       cameraRef.current = null;
       // Module state, so a gesture interrupted by a context loss or a workspace
       // switch would otherwise hand the next surface a transform belonging to a
@@ -4617,9 +4687,16 @@ export function CreasePatternWebglCanvas({
         withCamera((camera) => {
           camera.rotation = 0;
         }),
-      frameModelBounds: (bounds) =>
-        withCamera((camera, viewport) => {
-          cameraRef.current = frameModelBoundsIn(camera, viewport, bounds, liveRef.current);
+      frameModelBounds: (bounds, inset) =>
+        withCamera((camera, viewport, canvas) => {
+          const deviceRatio = viewport.width / Math.max(1, canvas.clientWidth);
+          cameraRef.current = frameModelBoundsIn(
+            camera,
+            viewport,
+            bounds,
+            liveRef.current,
+            inset && scaleInset(inset, deviceRatio)
+          );
         }),
     };
     return registerCpCamera(handle);
@@ -4657,8 +4734,8 @@ export function CreasePatternWebglCanvas({
   // A face under the pointer while the Hold still pick is armed: the pick
   // publishes it only when it changes, so this renders the canvas only then.
   const facePickable = useSyncExternalStore(
-    subscribeHeldFacePickHover,
-    () => heldFacePickHover() !== null
+    facePick?.subscribeHovering ?? neverHovering,
+    () => facePick?.hovering() ?? false
   );
   const cursor = cpCanvasCursor({
     panToolActive,
@@ -4705,7 +4782,8 @@ function frameModelBoundsIn(
   live: {
     modelToSvg: (point: { x: number; y: number }) => { x: number; y: number };
     contentBounds: Parameters<typeof frameUserCameraOnBounds>[3];
-  }
+  },
+  inset?: ViewportInset
 ): UserCamera {
   const toUser = live.modelToSvg;
   const corners = [
@@ -4720,6 +4798,7 @@ function frameModelBoundsIn(
     { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
     viewport,
     camera,
-    live.contentBounds
+    live.contentBounds,
+    inset
   );
 }

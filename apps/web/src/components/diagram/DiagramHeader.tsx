@@ -27,6 +27,7 @@ export function DiagramHeader({
   onImport,
   patternOpen,
   onLink,
+  onDrawPattern,
   onFromReferences,
   foldSteps,
   onFromFold,
@@ -54,6 +55,8 @@ export function DiagramHeader({
   patternOpen: boolean;
   /** Add a step and choose its pattern. */
   onLink: () => void;
+  /** Draw a step's pattern in a window of its own, for the selected empty step or a new one. */
+  onDrawPattern: () => void;
   /** Open the References browser, adding after the selected step or at the end. */
   onFromReferences: () => void;
   /** The project's Fold sequence has steps to add (fold-workspace plan D17). */
@@ -116,6 +119,13 @@ export function DiagramHeader({
                       'Open a crease pattern in Edit to link it'
                     ),
                 onSelect: onLink,
+              },
+              {
+                id: 'draw-pattern',
+                label: t('panels:diagram.header.drawPattern', 'Draw pattern…'),
+                disabled: readOnly,
+                opensDialog: true,
+                onSelect: onDrawPattern,
               },
               {
                 id: 'from-references',

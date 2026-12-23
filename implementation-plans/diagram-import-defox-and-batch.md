@@ -1,5 +1,7 @@
 # Defox and batch CP/SVG import into Diagram and Edit
 
+How an import lands, described here, has been replaced: each sheet's step keeps a crease pattern of its own and Edit is left alone (`crease-pattern-editor-modal.md`, section 7).
+
 ## Goal
 
 Import Defox projects and ordered batches of CP/SVG files into Ori Studio.

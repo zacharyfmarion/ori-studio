@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useWorkspaceStore } from '../../store/workspaceStore';
+import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import { creasePatternRotationFromOrieditaMetadata } from '../../lib/orieditaNativeMetadata';
 import type { UserCamera } from '../renderer/camera';
 
@@ -44,7 +44,7 @@ export function useCpDocumentCamera(
 ): CpDocumentCamera {
   // Snapshotted at load, never read live.
   //
-  // `oristudioCpCamera` is both halves of this hook: the file's camera on open,
+  // The editor's `camera` is both halves of this hook: the file's camera on open,
   // and wherever the user has since moved to once a settle writes back. Reading
   // it live conflates them, and the canvas re-frames more than once per open —
   // its framing key carries the wasm handle, which lands after the document — so
@@ -52,22 +52,23 @@ export function useCpDocumentCamera(
   // had supplied it. On a document whose content is still arriving that pins the
   // view to the half-loaded fit instead of re-fitting against everything.
   //
-  // `projectLoadId` changes exactly once per open, which is the boundary that
+  // `loadId` changes exactly once per open, which is the boundary that
   // actually separates "what the file said" from "where the user is".
-  const projectLoadId = useWorkspaceStore((state) => state.projectLoadId);
-  const liveCamera = useWorkspaceStore((state) => state.oristudioCpCamera);
+  const loadId = useCpEditor((state) => state.loadId);
+  const liveCamera = useCpEditor((state) => state.camera);
+  const { setCamera } = useCpEditorController();
   // Re-snapshot during render rather than in an effect: the canvas re-frames in
   // its own effect, and child effects run before the parent's, so a snapshot
   // taken in an effect here would arrive a render *after* the frame that needed
-  // it. Both values land in one store update, so the render that sees a new load
-  // id already sees that document's camera.
-  const [snapshot, setSnapshot] = useState({ loadId: projectLoadId, camera: liveCamera });
-  if (snapshot.loadId !== projectLoadId) {
-    setSnapshot({ loadId: projectLoadId, camera: liveCamera });
+  // it. Both values land in one update of the editor, so the render that sees a
+  // new load id already sees that document's camera.
+  const [snapshot, setSnapshot] = useState({ loadId, camera: liveCamera });
+  if (snapshot.loadId !== loadId) {
+    setSnapshot({ loadId, camera: liveCamera });
   }
-  const initialCamera = snapshot.loadId === projectLoadId ? snapshot.camera : liveCamera;
+  const initialCamera = snapshot.loadId === loadId ? snapshot.camera : liveCamera;
 
-  // From the document's own metadata rather than the store, so it travels with
+  // From the document's own metadata rather than the editor, so it travels with
   // the document exactly like its mouse mode and tool options do.
   const initialRotation = useMemo(
     () => creasePatternRotationFromOrieditaMetadata(metadata),
@@ -77,13 +78,13 @@ export function useCpDocumentCamera(
   // A drag moves the camera ~60x a second, and this is document state, so it is
   // recorded on settle rather than per frame.
   const settleTimerRef = useRef<number | undefined>(undefined);
-  const onCameraChange = useCallback((camera: UserCamera) => {
-    window.clearTimeout(settleTimerRef.current);
-    settleTimerRef.current = window.setTimeout(
-      () => useWorkspaceStore.getState().setOristudioCpCamera(camera),
-      CAMERA_SETTLE_MS
-    );
-  }, []);
+  const onCameraChange = useCallback(
+    (camera: UserCamera) => {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = window.setTimeout(() => setCamera(camera), CAMERA_SETTLE_MS);
+    },
+    [setCamera]
+  );
   useEffect(() => () => window.clearTimeout(settleTimerRef.current), []);
 
   return { initialCamera, initialRotation, onCameraChange };

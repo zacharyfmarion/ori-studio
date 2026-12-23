@@ -28,7 +28,7 @@ const SRC = resolve(process.cwd(), 'src');
 
 /** The code lines each global stylesheet may hold, by its path under `src/`. */
 const CEILINGS: Record<string, number> = {
-  'App.css': 790,
+  'App.css': 763,
   'components/CpDetectImportModal.css': 399,
   'components/landing/WelcomeLanding.css': 614,
   'index.css': 67,
@@ -37,7 +37,7 @@ const CEILINGS: Record<string, number> = {
   // 4651 -> 4654: `--card-stack-one` / `--card-stack-two`, the stack of card
   // edges a Fold pull card and a Steps grid drag both draw — a token, since the
   // two do not know about each other and must look the same.
-  'styles/theme.css': 4654,
+  'styles/theme.css': 4569,
 };
 
 /** How far under its ceiling a stylesheet may sit before the ceiling follows it down. */

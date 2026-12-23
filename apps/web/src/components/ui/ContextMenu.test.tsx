@@ -1,8 +1,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handleDialogShortcutKeyDown } from '../../keyboard/dialogShortcuts';
 import { ContextMenu } from './ContextMenu';
 import type { ContextMenuItem } from './contextMenuTypes';
+import { ModalFrame } from './ModalFrame';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -100,6 +102,32 @@ describe('ContextMenu', () => {
     expect(anchor?.style.position).toBe('fixed');
     expect(anchor?.style.left).toBe('10px');
     expect(anchor?.style.top).toBe('20px');
+  });
+
+  it('is the dialog’s own menu when a modal frame holds it', () => {
+    const history = { undo: vi.fn(), redo: vi.fn(), canUndo: () => true, canRedo: () => true };
+    const menu = vi.fn();
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => {
+      root?.render(
+        <ModalFrame title="Editor" history={history} onClose={() => {}} returnFocus={null}>
+          <ContextMenu
+            open
+            x={10}
+            y={20}
+            items={[{ kind: 'action', id: 'flip', label: 'Flip', onSelect: () => {} }]}
+            onOpenChange={() => {}}
+          />
+        </ModalFrame>
+      );
+    });
+    const event = new KeyboardEvent('keydown', { key: 'z', metaKey: true, cancelable: true });
+    Object.defineProperty(event, 'target', { value: menuItems()[0] });
+
+    expect(handleDialogShortcutKeyDown(event, { menu })).toBe(true);
+    expect(menu).toHaveBeenCalledWith('edit.undo');
   });
 
   it('marks disabled items so they cannot be selected', () => {

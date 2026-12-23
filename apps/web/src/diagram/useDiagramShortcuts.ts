@@ -11,7 +11,7 @@ import type { DiagramShortcutId, ViewportShortcutId } from '../keyboard/shortcut
 import { trackDiagramStepsReordered } from '../analytics';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import { openDiagramStep } from './useDiagramActions';
+import { openDiagramStep } from './openDiagramStep';
 import { runDiagramBatchCommand } from './useDiagramBatchActions';
 import type { WorkspaceState } from '../store/workspaceStore/types';
 import {

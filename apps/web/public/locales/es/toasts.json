@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Puedes desactivar estas sugerencias en Ajustes ▸ General ▸ Modelos."
   },
+  "cpEditor": {
+    "editOpen": "El editor de patrones de pliegues no puede abrirse mientras haya un patrón de pliegues abierto en Editar.",
+    "unavailable": "El editor de patrones de pliegues no se inició. Inténtalo de nuevo."
+  },
   "cpRegionSolve": {
     "failed": "No se pudo resolver este patrón",
     "incompleteAction": "Usa Reintentar para reparar la topología y volver a resolver, o Aceptar de todos modos para conservar estas coordenadas.",
@@ -32,6 +36,7 @@
       "noLayerOrder": "No se pudieron ordenar sus capas, así que el paso muestra el papel plegado en transparencia.",
       "noPattern": "Primero abre un patrón de pliegues en Editar.",
       "orderNotKept": "No se pudo mantener el orden de capas de este paso en la cara que su hoja fija ahora, así que el paso no cambió.",
+      "poseAgain": "La imagen de este paso aún muestra su patrón anterior. Vuelve a posarlo para actualizarla.",
       "readOnly": "Este diagrama se creó con una versión más reciente de Ori Studio y se abre en modo de solo lectura.",
       "refused": "Este patrón no se puede plegar",
       "spreadFailed": "No se pudieron separar sus capas con Predeterminado, así que el paso las muestra sin separar. Prueba con Afín o Profundidad.",
@@ -60,10 +65,6 @@
       "someSpreadFailed_many": "No se pudieron separar las capas de {{count}} pasos con Predeterminado, así que las muestran sin separar. Prueba con Afín o Profundidad.",
       "someSpreadFailed_other": "No se pudieron separar las capas de {{count}} pasos con Predeterminado, así que las muestran sin separar. Prueba con Afín o Profundidad.",
       "stepGone": "Ese paso ya no está en la secuencia de Plegar."
-    },
-    "import": {
-      "otherWorkspaceFirst": "Primero deshaz o rehaz las ediciones posteriores en el otro espacio de trabajo: la importación cambió Edición y Diagrama.",
-      "restoreFailed": "No se pudieron restaurar los pasos importados."
     },
     "layerOrder": {
       "chosenOrderRemoved": "El orden de capas elegido para el paso era de su patrón anterior, así que se quitó. Deshacer lo recupera.",

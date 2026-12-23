@@ -67,24 +67,6 @@ async function call<T>(command: string, args?: InvokeArgs, options?: InvokeOptio
   }
 }
 
-// The native geometry command returns/accepts plain number arrays (JSON); the
-// rest of the app works with typed arrays, so convert at this boundary.
-type PlainCompactGeometry = {
-  segEndpoints: number[];
-  segAttr: number[];
-  segCustomColor: number[];
-  /** Required by the Rust struct (no serde default), though usually empty. */
-  segFoldMagnitude: number[];
-  auxEndpoints: number[];
-  auxAttr: number[];
-  auxCustomColor: number[];
-  pointCoords: number[];
-  circleData: number[];
-  circleAttr: number[];
-  circleCustomColor: number[];
-  tail: CpGeometryTransport['tail'];
-};
-
 // Binary compact-geometry decode — the counterpart to Rust `CompactGeometry::to_bytes`
 // (crates/oristudio-cp/src/geometry_transport.rs). The native `cp_document_geometry`
 // returns one ArrayBuffer; slicing it into typed arrays avoids the JSON
@@ -171,25 +153,6 @@ export function decodeCompactGeometryBytes(buffer: ArrayBuffer): CpGeometryTrans
     circleAttr: i32(circA),
     circleCustomColor: u8(circC),
     tail,
-  };
-}
-
-function toPlainGeometry(geometry: CpGeometryTransport): PlainCompactGeometry {
-  return {
-    segEndpoints: Array.from(geometry.segEndpoints),
-    segAttr: Array.from(geometry.segAttr),
-    // Empty means "every segment is classic", which is the common case — not
-    // all-zero. Absent entirely would fail the Rust struct's deserialization.
-    segFoldMagnitude: Array.from(geometry.segFoldMagnitude ?? []),
-    segCustomColor: Array.from(geometry.segCustomColor),
-    auxEndpoints: Array.from(geometry.auxEndpoints),
-    auxAttr: Array.from(geometry.auxAttr),
-    auxCustomColor: Array.from(geometry.auxCustomColor),
-    pointCoords: Array.from(geometry.pointCoords),
-    circleData: Array.from(geometry.circleData),
-    circleAttr: Array.from(geometry.circleAttr),
-    circleCustomColor: Array.from(geometry.circleCustomColor),
-    tail: geometry.tail,
   };
 }
 
@@ -386,17 +349,6 @@ export function createOristudioCpNativeClient(sessionId?: number): OristudioCpWo
     },
     async deselectAll(handle: number): Promise<number> {
       return callSession('cp_deselect_all', { handle });
-    },
-    async appendDisjoint(
-      handle: number,
-      parts: CpGeometryTransport[],
-      replaceStarter: boolean
-    ): Promise<[number, number][]> {
-      return callSession('cp_append_disjoint', {
-        handle,
-        parts: parts.map(toPlainGeometry),
-        replaceStarter,
-      });
     },
     async importAdd(handle: number, importedHandle: number): Promise<number> {
       return callSession('cp_import_add', { handle, importedHandle });

@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpDocument } from '../../diagram/capture/capture.fixtures';
 import { createDiagram, type DiagramCpRender } from '../../diagram/document/diagramDocument';
 import {
+  cpDocumentAsset,
   cpStep,
   foldStepStep,
+  ownedStep,
   referencesStep,
   SENT_MODEL,
   stepsIn,
@@ -19,6 +21,12 @@ import {
 } from '../../diagram/actions/diagramLinkedPoseActions';
 import { publishOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
 import { publishOpenPoseTurn } from '../../diagram/capture/openPoseTurn';
+import {
+  openCpEditor,
+  type CpEditorDraft,
+  type CpEditorRequest,
+} from '../../cp-editor/cpEditorGateway';
+import { commitPattern } from '../../diagram/pattern/commitPattern';
 import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { ANNOTATE_TOOL_GROUPS, annotateToolHelp } from '../../diagram/annotate/annotateTools';
 import i18n from '../../i18n';
@@ -34,6 +42,15 @@ const side = vi.hoisted(() => ({
   creasePatternPaperShows: vi.fn(() => null),
 }));
 vi.mock('../../diagram/capture/creasePatternSide', () => side);
+
+// Draw Pattern… up to its window, and from its answer on.
+vi.mock('../../cp-editor/cpEditorGateway', () => ({
+  openCpEditor: vi.fn(async () => 'cancelled'),
+}));
+vi.mock('../../diagram/pattern/commitPattern', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../diagram/pattern/commitPattern')>()),
+  commitPattern: vi.fn(),
+}));
 
 // A Fold step's pose verbs capture through the Fold session: here, what they were asked.
 const foldPose = vi.hoisted(() => ({
@@ -352,6 +369,44 @@ describe('DiagramStepPanel', () => {
       for (const dead of ['Adjust Pose', 'Export Picture…', 'Remove Picture', 'Refresh Picture']) {
         expect(textButton(dead)).toBeUndefined();
       }
+    });
+
+    it('draws an empty step’s pattern, and has focus back on its verbs after', async () => {
+      act(() => {
+        state().addDiagramStep();
+      });
+      const [id] = ids();
+      const rows = [...(host?.querySelectorAll('button[data-action]') ?? [])];
+      const draw = verb('draw-pattern')!;
+      expect(rows[rows.indexOf(draw) - 1]).toBe(verb('upload-picture'));
+      expect(draw.textContent).toBe('Draw Pattern…');
+      act(() => {
+        draw.focus();
+        draw.click();
+      });
+      const request = vi.mocked(openCpEditor).mock.lastCall![0] as CpEditorRequest;
+      expect(request.subject).toBe('Step 1');
+      expect(request.returnFocus()).toBe(draw);
+
+      vi.mocked(commitPattern).mockImplementation(async (_draft, _signal, { place }) => {
+        expect(place).toEqual({ kind: 'fill', stepId: id });
+        useWorkspaceStore.setState({
+          diagram: {
+            ...state().diagram!,
+            steps: [ownedStep(id!, 'drawn')],
+            assets: { drawn: cpDocumentAsset('drawn', 7) },
+          },
+        });
+        return { status: 'committed' };
+      });
+      await act(async () => {
+        await request.commit({} as CpEditorDraft, new AbortController().signal, false);
+      });
+      // The row went with the step's emptiness; its list leads with another now.
+      expect(draw.isConnected).toBe(false);
+      const [first] = host!.querySelectorAll('button[data-action]:not(:disabled)');
+      expect(first).toBeDefined();
+      expect(request.returnFocus()).toBe(first);
     });
 
     describe('an empty step’s pattern picker', () => {

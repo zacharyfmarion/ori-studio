@@ -46,6 +46,14 @@ vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
 }));
+const engines = vi.hoisted(() => ({ listeners: new Set<(loss: { engine: string }) => void>() }));
+vi.mock('../../engines/engineHost', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../engines/engineHost')>()),
+  onEngineLost: (listener: (loss: { engine: string }) => void) => {
+    engines.listeners.add(listener);
+    return () => engines.listeners.delete(listener);
+  },
+}));
 
 const sheets = twoSquaresIndex();
 const [left, right] = sheetRegions(sheets);
@@ -157,6 +165,24 @@ describe('Refresh all out-of-date steps', () => {
     finish();
     expect(await running).toBe(0);
     expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends with the engine its patterns are folded in, and with no other', async () => {
+    await link(left);
+    await link(right);
+    useDocument(edited());
+    const refreshLosing = async (engine: string) => {
+      const capture = vi.fn(async () => {
+        for (const listener of [...engines.listeners]) listener({ engine });
+        return { status: 'failed', code: 'engine', message: 'lost' } as const;
+      });
+      useWorkspaceStore.setState({ captureDiagramStep: capture });
+      await refreshAllDiagramSteps();
+      return capture.mock.calls.length;
+    };
+    expect(await refreshLosing('oristudio-bp')).toBe(2);
+    expect(await refreshLosing('oristudio-cp')).toBe(1);
+    expect(state().diagramRefreshAll).toBeNull();
   });
 
   it('does nothing when nothing is out of date', async () => {

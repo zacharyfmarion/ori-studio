@@ -554,7 +554,7 @@
     },
     "cp_action_circle_draw_concentric_two_circle_select": {
       "label": "2 つの円から同心円",
-      "tooltip": "選択した円から Oriedita の 2 つの同心オフセット円を作成します",
+      "tooltip": "選択した円から 2 つの同心オフセット円を作成します",
       "disabledReason": "準備完了"
     },
     "cp_action_parallel_draw_width": {

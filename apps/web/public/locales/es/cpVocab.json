@@ -554,7 +554,7 @@
     },
     "cp_action_circle_draw_concentric_two_circle_select": {
       "label": "Concéntrico desde dos círculos",
-      "tooltip": "Crear los dos círculos concéntricos desplazados de Oriedita a partir de los círculos seleccionados",
+      "tooltip": "Crear los dos círculos concéntricos desplazados a partir de los círculos seleccionados",
       "disabledReason": "Listo"
     },
     "cp_action_parallel_draw_width": {
