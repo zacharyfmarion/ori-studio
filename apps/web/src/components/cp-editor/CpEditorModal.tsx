@@ -4,6 +4,7 @@ import { FileUp } from 'lucide-react';
 import { CpEditorProvider } from '../../cp-editor/CpEditorContext';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
 import type { ModalHistory } from '../../keyboard/dialogShortcuts';
+import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { Button } from '../ui/Button';
 import { DialogFootNote } from '../ui/DialogFootNote';
 import { DialogSubject } from '../ui/DialogSubject';
@@ -11,10 +12,11 @@ import { ModalFrame, useModalFullScreen } from '../ui/ModalFrame';
 import { CpEditorCommitButton } from './CpEditorCommitButton';
 import { CpEditorDesk } from './CpEditorDesk';
 import { CpEditorFindings } from './CpEditorFindings';
+import { CpEditorViewTools } from './CpEditorViewTools';
 import { useCpEditorClosing } from './useCpEditorClosing';
 import { useCpEditorFiles } from './useCpEditorFiles';
 import { useCpEditorRefusals } from './useCpEditorRefusals';
-import { usePrivateCpEditor } from './usePrivateCpEditor';
+import { usePatternEditable, usePrivateCpEditor } from './usePrivateCpEditor';
 
 /** The crease pattern editor's window: one opening, over the whole app. */
 export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
@@ -25,6 +27,11 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const started = usePrivateCpEditor(editor, ({ from, opening }) => opening || from === 'start');
   const byline = started ? opening.openedOn()?.byline : undefined;
   const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
+  const editable = usePatternEditable(editor);
+  // A phone's bar is one line, with no room for the view tools.
+  const phone = useIsPhoneLayout();
+  // The start screen has the same way in.
+  const importShown = drawn || !narrow;
 
   useCpEditorRefusals(editor);
   const files = useCpEditorFiles(opening);
@@ -69,17 +76,21 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
         size="viewport"
         layout="fill"
         tools={
-          // The start screen has the same way in, and a phone's bar is one line.
-          drawn || !narrow ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-disabled={files.ready ? undefined : true}
-              onClick={files.browse}
-            >
-              <FileUp size={14} aria-hidden="true" />
-              {t('panels:fold.actions.importCp', 'Import CP…')}
-            </Button>
+          importShown || !phone ? (
+            <>
+              {importShown && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-disabled={files.ready ? undefined : true}
+                  onClick={files.browse}
+                >
+                  <FileUp size={14} aria-hidden="true" />
+                  {t('panels:fold.actions.importCp', 'Import CP…')}
+                </Button>
+              )}
+              {!phone && <CpEditorViewTools disabled={!editable} />}
+            </>
           ) : undefined
         }
         {...files.dropHandlers}

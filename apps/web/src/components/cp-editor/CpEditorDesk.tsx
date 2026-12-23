@@ -11,7 +11,7 @@ import { pasteIntoPattern } from './cpEditorClipboard';
 import { CpEditorStage } from './CpEditorStage';
 import { CpEditorView } from './CpEditorView';
 import type { CpEditorFiles } from './useCpEditorFiles';
-import { usePrivateCpEditor } from './usePrivateCpEditor';
+import { usePatternEditable } from './usePrivateCpEditor';
 
 /** Nothing here is pinned, and nothing but the pattern lies on the canvas. */
 const NO_PINS: readonly Point[] = [];
@@ -48,10 +48,7 @@ export function CpEditorDesk({
   });
 
   // The rail is there from the start, and does nothing until there is a pattern to draw on.
-  const editable = usePrivateCpEditor(
-    editor,
-    ({ document, engine }) => document !== null && engine !== 'lost'
-  );
+  const editable = usePatternEditable(editor);
 
   return (
     <ToolRailLayout

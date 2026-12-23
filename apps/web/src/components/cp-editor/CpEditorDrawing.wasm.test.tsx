@@ -116,6 +116,42 @@ describe.skipIf(!wasmAvailable)('drawing in the crease pattern editor’s window
   });
 });
 
+describe.skipIf(!wasmAvailable)('the view tools in the title bar', () => {
+  const pressed = (name: string) => button(name).getAttribute('aria-pressed') === 'true';
+  const inert = (name: string) => (button(name) as HTMLButtonElement).disabled;
+  const size = () => document.querySelector<HTMLInputElement>('input[aria-label="Grid size"]')!;
+  const options = () => editor!.getState().viewOptions;
+
+  it('do nothing until there is a pattern', async () => {
+    openOnNothing();
+    expect([inert('Grid'), inert('Snapping'), size().disabled]).toEqual([true, true, true]);
+    await until(() => expect(button('Start with a blank square')).toBeTruthy());
+    await press('Start with a blank square');
+    await until(() => expect(inert('Grid')).toBe(false));
+    expect([inert('Snapping'), size().disabled]).toEqual([false, false]);
+  });
+
+  it('set the grid and the snapping of this window, and none of Edit’s', async () => {
+    const edit = useWorkspaceStore.getState();
+    await openOnSquare();
+    expect([pressed('Grid'), pressed('Snapping'), size().value]).toEqual([true, true, '8']);
+    await press('Grid');
+    expect([pressed('Grid'), options().gridVisible]).toEqual([false, false]);
+    await press('Snapping');
+    expect(pressed('Snapping')).toBe(false);
+    expect(options()).toMatchObject({
+      snapToGrid: false,
+      snapToVertices: false,
+      snapToLines: false,
+    });
+    await press('Increase Grid size');
+    await until(() =>
+      expect(editor!.getState().document!.document.crease_pattern.grid.grid_size).toBe(9)
+    );
+    expect(useWorkspaceStore.getState()).toBe(edit);
+  });
+});
+
 describe.skipIf(!wasmAvailable)('the tool last picked', () => {
   const lastPicked = () => useWorkspaceStore.getState().oristudioCpActiveToolId;
 

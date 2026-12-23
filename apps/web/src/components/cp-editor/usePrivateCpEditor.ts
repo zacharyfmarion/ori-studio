@@ -11,3 +11,16 @@ export function usePrivateCpEditor<T>(
 ): T {
   return useSyncExternalStore(editor.subscribe, () => selector(editor.getState()));
 }
+
+/** Is there a pattern to work on, and an engine to work on it? */
+export function patternIsEditable({
+  document,
+  engine,
+}: Pick<PrivateCpEditorState, 'document' | 'engine'>): boolean {
+  return document !== null && engine !== 'lost';
+}
+
+/** {@link patternIsEditable}, followed. */
+export function usePatternEditable(editor: PrivateCpEditor): boolean {
+  return usePrivateCpEditor(editor, patternIsEditable);
+}
