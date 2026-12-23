@@ -90,11 +90,13 @@ import {
   circledPoints,
   clearedReturns,
   drawnPathLength,
+  facingItsCorner,
   FEWEST_TURNED,
   footWithin,
   isCircled,
   laidFoldArrows,
   SHORTEST_ARROW_PATH,
+  shortOfCircles,
   standsOnTip,
   tipLoopInSight,
   TURNED,
@@ -2021,6 +2023,14 @@ function withoutMarks(
   };
 }
 
+/** A free edge's ends are read a hair inside it ({@link FoldFreeEdge}): a corner this near one, in sheet units, is its. */
+const AN_EDGES_END = 1e-5;
+
+/** Whether two grips' arrows would loop round one place: their walks out leave the paper that moves at one point. */
+function loopTogether(one: FoldFreeEdge | undefined, other: FoldFreeEdge | undefined): boolean {
+  return !!one && !!other && Math.hypot(one.at.x - other.at.x, one.at.y - other.at.y) < 1e-9;
+}
+
 /**
  * One action's marks, and what its fold arrows' looks are decided by, each
  * by where its mark is among them: its fold's line — the stretches of it the
@@ -2100,21 +2110,28 @@ function actionMarks(
     .filter((each) => each.kind.endsWith('-line'))
     .map((each) => [each.from, each.to] as const);
   const ear = action.earGrips;
+  const seen = back ? 'back' : 'front';
+  const edges = ear ? [] : [action.freeEdges?.grip, action.freeEdges?.secondGrip];
+  // A flap folded behind takes one loop, however many pairs of points the fold brings together.
+  const oneLoop = kind === 'mountain-arrow' && loopTogether(edges[0]?.[seen], edges[1]?.[seen]);
   const grips: readonly (FoldStepAction['grip'] | undefined)[] = ear
     ? ears > 1
       ? ear.middle
       : ear.tangent
-    : [action.grip, action.secondGrip];
-  const edges = ear ? [] : [action.freeEdges?.grip, action.freeEdges?.secondGrip];
-  const seen = back ? 'back' : 'front';
+    : [action.grip, oneLoop ? null : action.secondGrip];
   const tails = ear
     ? ((ears > 1 ? action.tails?.middle : action.tails?.tangent) ?? [])
     : [action.tails?.grip, action.tails?.secondGrip];
-  // A point the step names, circled: an arrow from or to one joins it, wherever a tip is.
-  const circled = (point: Point) =>
+  // A point the step names, circled: an arrow from or to one joins it, but a mountain fold's loop.
+  const circled = (point: Point, within = 1e-9) =>
     (action.rings ?? []).some(
-      (ring) => Math.hypot(ring.at.x - point.x, ring.at.y - point.y) < 1e-9
+      (ring) => Math.hypot(ring.at.x - point.x, ring.at.y - point.y) < within
     );
+  // A corner a mountain fold's U stands on: one the step circles faces the corner, to keep its ends off the circle.
+  const cornerOf = (at: Point, across: FoldTipAcross) => {
+    const corner = pictureTip(at, across, toPicture);
+    return corner && circled(at) ? facingItsCorner(corner) : corner;
+  };
   for (const [index, held] of grips.entries()) {
     if (!held) continue;
     const tail = tails[index]?.[seen];
@@ -2122,12 +2139,12 @@ function actionMarks(
     // A valley fold's or a squash's arrow from the corner that travels farthest, unless another lands it there too.
     const corner = arrowCorner(tail, kind, action, shared, !!free);
     // A tip folded behind: the arrow from the tip to where it lands, looped over it, or standing on it as a U.
-    const tipped = free?.tip && !circled(held.at) && !circled(held.image) ? free.tip : null;
+    const tipped = free?.tip ?? null;
     // A tip the fold lands behind the paper that stays still, or on its outline: the U stands on it where it fits.
     // One it lands clear of that paper, where a reader sees it land, keeps the loop to where it lands.
     const standing =
       tipped && free?.across && !landsClear(free, toPicture)
-        ? pictureTip(tipped.at, free.across, toPicture)
+        ? cornerOf(tipped.at, free.across)
         : null;
     // The corner that travels farthest, past where the walk from the middle of the fold leaves the paper, is the
     // arrow's only as the U standing on it, or as a loop over it that goes behind no paper one way round: elsewhere
@@ -2194,9 +2211,16 @@ function actionMarks(
     if (marks.some((each) => each.kind === 'valley-line' || each.kind === 'mountain-line'))
       leftOutIfShort.push(marks.length - 1);
     // A precrease's arrow is laid with the step's others, by the valley rules.
-    const edge = !tip && free ? pictureEdge(free, toPicture) : null;
+    const whole = !tip && free ? pictureEdge(free, toPicture) : null;
+    const edge =
+      whole && free
+        ? shortOfCircles(whole, [
+            circled(free.ends[0], AN_EDGES_END),
+            circled(free.ends[1], AN_EDGES_END),
+          ])
+        : null;
     // An edge U whose walk from the middle of the fold leaves at a corner wider than a tip stands across it.
-    const wide = edge && free?.wide ? pictureTip(free.wide.at, free.wide, toPicture) : null;
+    const wide = edge && free?.wide ? cornerOf(free.wide.at, free.wide) : null;
     // A plain fold's line and paper, which a turned copy of another arrow is checked against; not between named points.
     const paper =
       index === 0 && (tucked || (!circled(at) && !circled(image)))

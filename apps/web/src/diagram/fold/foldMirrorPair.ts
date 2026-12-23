@@ -6,7 +6,9 @@
  * mirror and the fold's reflection in its line commute — and a diagram
  * circles both pairs and joins each with its own arrow (the plan's round 3,
  * "both pairs of a symmetric fold"): the top points of two flaps folded down
- * together, two points of a strip's edges folded up onto two crossings.
+ * together, two points of a strip's edges folded up onto two crossings. A
+ * mountain fold's arrow loops over each flap instead, joining neither pair
+ * (`foldStepMarkPlan.ts`).
  *
  * Not a fold in half: one that moves {@link FOLDED_IN_HALF} of the paper the
  * picture draws or more — a sheet folded in half by its corners — keeps its

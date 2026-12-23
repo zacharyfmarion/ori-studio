@@ -5,7 +5,12 @@ import {
   creasePatternPaperScene,
   FOLD_PANE_DISPLAY_DEFAULT,
 } from '../../fold/canvas/foldPaneScenes';
-import type { FoldOp, FoldPointRef, FoldRef } from '../../fold/document/foldSequenceDocument';
+import type {
+  FoldOp,
+  FoldPointRef,
+  FoldRef,
+  FoldSeed,
+} from '../../fold/document/foldSequenceDocument';
 import { isLockedStep, SQUARE_PAPER } from '../../fold/document/foldSequenceDocument';
 import { readFoldSequences } from '../../fold/document/foldSequenceFile';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
@@ -841,7 +846,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     );
   const marksOf = (...args: Parameters<typeof pictureOf>) => pictureOf(...args).marks;
 
-  it('circles both pairs a symmetric point-onto-point fold brings together, an arrow for each; a fold in half and a precrease keep one', async () => {
+  it('circles both pairs a symmetric point-onto-point fold brings together, a valley arrow for each and one mountain loop; a fold in half and a precrease keep one', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
     // The bottom-left corner onto the middle of the left edge: the strip below y = 1/4 folded up, which brings the
@@ -863,8 +868,22 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       ]);
       const marks = marksOf(step, placed);
       const arrows = marks.filter((mark) => mark.kind.endsWith('-arrow'));
-      expect(arrows.map((arrow) => arrow.kind)).toEqual([`${kind}-arrow`, `${kind}-arrow`]);
       const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+      if (kind === 'mountain') {
+        // All of it goes behind: the strip's one loop over the middle of its edge, its tip out of sight, however many
+        // pairs of points it brings together.
+        expect(circles).toHaveLength(4);
+        expect(arrows).toHaveLength(1);
+        expect(arrows[0]).toMatchObject({
+          kind: 'mountain-arrow',
+          hook: true,
+          under: { to: 1, hidden: true },
+        });
+        const [left, right] = [circles[0]![0], circles[2]![0]];
+        expect((arrows[0]!.from[0] + arrows[0]!.to[0]) / 2).toBeCloseTo((left + right) / 2, 9);
+        continue;
+      }
+      expect(arrows.map((arrow) => arrow.kind)).toEqual(['valley-arrow', 'valley-arrow']);
       expect(circles).toEqual(arrows.flatMap((arrow) => [arrow.from, arrow.to]));
       // From a circled point a fold arrow is a plain arc. The two are a mirrored pair, laid on mirrored sides, and
       // each bows over the paper (`foldArrowLooks.ts`, rules 2 and 3).
@@ -913,6 +932,321 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(fixtureHalf.rings).toHaveLength(2);
     expect(near(fixtureHalf.grip!.at, at(halfway!.parent, 0, 1))).toBe(true);
     expect(near(fixtureHalf.grip!.image, at(halfway!.parent, 0, 0))).toBe(true);
+  });
+
+  /** The marks of a fold of `state`, an axiom's line at the root nearest `normal`. */
+  const drawnFold = (calls: Engine, state: number, op: FoldOp, normal?: [number, number]) => {
+    const step = stepOf(calls, state, op, normal);
+    return marksOf(
+      step,
+      foldStepAction(step.action, { op, parent: step.parent, child: step.child })
+    );
+  };
+  /** The one arrow among a step's marks, its numbers to a billionth of the picture. */
+  const onlyArrow = (marks: readonly KnownDiagramAnnotation[]) => {
+    const arrows = marks.filter((mark) => mark.kind.endsWith('-arrow'));
+    expect(arrows).toHaveLength(1);
+    const { id: _id, ...arrow } = arrows[0]!;
+    return JSON.parse(
+      JSON.stringify(arrow, (_key, value: unknown) =>
+        typeof value === 'number' ? Math.round(value * 1e9) / 1e9 : value
+      )
+    ) as typeof arrow;
+  };
+
+  it('loops a mountain fold of a point onto a point over its corner, as the same line set by hand, both points circled', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    // The top-left corner folded behind onto the bottom-right one: the whole flap goes out of sight.
+    const named: FoldOp = {
+      kind: 'mountain',
+      line: { via: 'axiom', axiom: 2, inputs: [pt(0, 1), pt(1, 0)] },
+      seed: all,
+    };
+    const byHand: FoldOp = {
+      kind: 'mountain',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+      moving: [0.1, 0.9],
+      seed: all,
+    };
+    const drawn = [named, byHand].map((op) => drawnFold(calls, sheet, op));
+    const [loop, same] = drawn.map(onlyArrow);
+    // Standing on the corner that goes behind, its tip hidden under the flap: nothing of it runs on to where that lands.
+    expect(loop).toMatchObject({
+      kind: 'mountain-arrow',
+      hook: true,
+      standsOn: [0, 0],
+      under: { to: 1, hidden: true },
+    });
+    expect(loop).toEqual(same);
+    const circled = drawn.map((marks) =>
+      marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from)
+    );
+    expect(circled).toEqual([
+      [
+        [0, 0],
+        [1, 1],
+      ],
+      [],
+    ]);
+  });
+
+  it('keeps that loop off the circle on the point that moves: its ends either side of a corner, or of a point along an edge', async () => {
+    const calls = await engine();
+    const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
+    const loopOf = (from: [number, number], to: [number, number]) => {
+      const line = { via: 'axiom', axiom: 2, inputs: [pt(...from), pt(...to)] } as const;
+      const loop = onlyArrow(drawnFold(calls, sheet, { kind: 'mountain', line, seed: all }));
+      expect(loop).toMatchObject({ hook: true, under: { to: 1, hidden: true } });
+      return loop;
+    };
+    // The top-left corner, folded off its middle; its circle is 1 mm round it.
+    for (const to of [
+      [0.5, 0],
+      [0.9, 0.6],
+      [0.15, 0.6],
+    ] as [number, number][]) {
+      const loop = loopOf([0, 1], to);
+      expect(loop.standsOn).toEqual([0, 0]);
+      for (const end of [loop.from, loop.to])
+        expect(Math.hypot(end[0], end[1])).toBeGreaterThan(mmInPictureUnits(2.8));
+    }
+    // A point of the top edge, though the fold's middle and the corner that travels farthest are elsewhere.
+    for (const to of [
+      [0.6, 0],
+      [0.5, 0.5],
+    ] as [number, number][]) {
+      const loop = loopOf([0.3, 1], to);
+      expect(loop.standsOn).toBeUndefined();
+      expect((loop.from[0] + loop.to[0]) / 2).toBeCloseTo(0.3, 9);
+    }
+    // A corner that is the end of the edge folded: the loop stays over the middle of that edge.
+    const half = loopOf([0, 1], [0, 0]);
+    expect((half.from[0] + half.to[0]) / 2).toBeCloseTo(0.5, 9);
+    // The bottom right corner folded up to the middle of the top edge leaves the bottom left one at the end of a short
+    // edge: folded behind, the loop round that edge stands away from the circled end of it.
+    const narrowed = stepOf(calls, sheet, {
+      kind: 'valley',
+      line: { via: 'axiom', axiom: 2, inputs: [pt(1, 0), pt(0.5, 1)] },
+      seed: all,
+    }).state;
+    const marks = drawnFold(calls, narrowed, {
+      kind: 'mountain',
+      line: { via: 'axiom', axiom: 2, inputs: [pt(0, 0), pt(1, 0)] },
+      seed: all,
+    });
+    const loop = onlyArrow(marks);
+    expect(loop).toMatchObject({ hook: true, under: { to: 1, hidden: true } });
+    const [circle] = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+    for (const end of [loop.from, loop.to])
+      expect(Math.hypot(end[0] - circle![0], end[1] - circle![1])).toBeGreaterThan(
+        mmInPictureUnits(2)
+      );
+  });
+
+  it('loops once over each of two flaps a fold between points takes behind', async () => {
+    const calls = await engine();
+    // The sides folded in at a slant: the top corners stand up past the top edge, apart.
+    const slanted = (
+      [
+        [0.4, 0.15, 0.05],
+        [0.6, 0.85, 0.95],
+      ] as const
+    ).reduce(
+      (state, [low, high, moving]) =>
+        stepOf(calls, state, {
+          kind: 'valley',
+          line: {
+            via: 'free',
+            through: [
+              [low, 0],
+              [high, 1],
+            ],
+          },
+          moving: [moving, 0.5],
+          seed: all,
+        }).state,
+      landed(calls.sheet(SQUARE_PAPER)).state
+    );
+    // One of them straight down behind its own flap, level with the top edge: the other goes with it.
+    const marks = drawnFold(
+      calls,
+      slanted,
+      {
+        kind: 'mountain',
+        line: {
+          via: 'axiom',
+          axiom: 2,
+          inputs: [pt(0, 1), pt(0.03321799307958484, 0.9377162629757785)],
+        },
+        seed: all,
+      },
+      [0, 1]
+    );
+    const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from[0]);
+    const loops = marks.filter((mark) => mark.kind.endsWith('-arrow'));
+    expect(circles).toHaveLength(4);
+    expect(loops.map(({ kind, hook }) => [kind, hook])).toEqual([
+      ['mountain-arrow', true],
+      ['mountain-arrow', true],
+    ]);
+    expect(loops[0]!.from[0] + loops[1]!.from[0]).toBeCloseTo(circles[0]! + circles[2]!, 9);
+    expect(loops[0]!.to[0] + loops[1]!.to[0]).toBeCloseTo(circles[0]! + circles[2]!, 9);
+  });
+
+  it('loops it wherever the paper it moves shows, though the way out through a named point misses that paper or meets it covered', async () => {
+    const calls = await engine();
+    const onto = (
+      kind: 'valley' | 'mountain',
+      from: [number, number],
+      to: [number, number],
+      seed: FoldSeed = all
+    ): FoldOp => ({
+      kind,
+      line: { via: 'axiom', axiom: 2, inputs: [pt(...from), pt(...to)] },
+      seed,
+    });
+    const through = (
+      a: [number, number],
+      b: [number, number],
+      moving: [number, number]
+    ): FoldOp => ({ kind: 'valley', line: { via: 'free', through: [a, b] }, moving, seed: all });
+    // The top right corner folded in, then the top down past the bottom edge: it covers the sheet's bottom left corner.
+    const covered = [
+      through([0.5, 1], [1, 0.5], [0.95, 0.95]),
+      through([0, 0.45], [1, 0.45], [0.05, 0.95]),
+    ];
+    const strip: FoldSeed = { scope: 'flaps', at: [[0.95, 0.05]] };
+    const folds: {
+      before: FoldOp[];
+      fold: FoldOp;
+      normal?: [number, number];
+      circles: number;
+    }[] = [
+      // Straight out through the corner that moves lies none of the paper that moves with it.
+      {
+        before: [onto('valley', [0.5, 1], [1, 0])],
+        fold: onto('mountain', [0, 0], [0, 1]),
+        circles: 2,
+      },
+      {
+        before: [onto('valley', [1, 0.5], [0.5, 0]), onto('valley', [0.5, 1], [0.5, 0.5])],
+        fold: onto('mountain', [1, 0], [0, 1]),
+        circles: 2,
+      },
+      // The corner that moves is covered, and most of the strip that moves with it is not.
+      { before: covered, fold: onto('mountain', [0, 0], [0, 0.3], strip), circles: 2 },
+      // Two points of that strip, one covered and one not.
+      {
+        before: covered,
+        fold: {
+          kind: 'mountain',
+          line: {
+            via: 'axiom',
+            axiom: 6,
+            inputs: [
+              pt(0.1, 0),
+              edge([0, 0.2], [0.2, 0.4]),
+              pt(0.9, 0),
+              edge([0.8, 0.4], [1, 0.2]),
+            ],
+          },
+          seed: strip,
+        },
+        normal: [0, 1],
+        circles: 4,
+      },
+      // Two points either side of one corner, the middle of the fold under a flap.
+      {
+        before: [
+          {
+            kind: 'precrease',
+            direction: 'valley',
+            line: {
+              via: 'free',
+              through: [
+                [0, 0],
+                [1, 1],
+              ],
+            },
+            moving: [0.9, 0.1],
+            seed: all,
+          },
+          through([1, 0.3], [0.3, 1], [0.95, 0.95]),
+        ],
+        fold: onto('mountain', [0.5, 0], [0.62, 0.12], { scope: 'flaps', at: [[0.05, 0.04]] }),
+        normal: [1, 1],
+        circles: 4,
+      },
+    ];
+    for (const { before, fold, normal, circles } of folds) {
+      const state = before.reduce(
+        (from, op) => stepOf(calls, from, op).state,
+        landed(calls.sheet(SQUARE_PAPER)).state
+      );
+      const marks = drawnFold(calls, state, fold, normal);
+      expect(onlyArrow(marks)).toMatchObject({
+        kind: 'mountain-arrow',
+        hook: true,
+        under: { to: 1, hidden: true },
+      });
+      expect(marks.filter((mark) => mark.kind === 'circle')).toHaveLength(circles);
+    }
+  });
+
+  it('hooks a mountain fold’s loop round the paper’s edge, not along creases that end on it', async () => {
+    const calls = await engine();
+    const bare = landed(calls.sheet(SQUARE_PAPER)).state;
+    /** The sheet with two creases that fan from `from`, on its top edge, the fold's way between them. */
+    const fanned = (from: [number, number]) =>
+      [
+        { to: [1, 0.3], moving: [0.95, 0.95] },
+        { to: [0, 0.4], moving: [0.05, 0.95] },
+      ].reduce(
+        (state, { to, moving }) =>
+          stepOf(calls, state, {
+            kind: 'precrease',
+            direction: 'valley',
+            line: { via: 'free', through: [from, to as [number, number]] },
+            moving: moving as [number, number],
+            seed: all,
+          }).state,
+        bare
+      );
+    const topEdge: FoldOp = {
+      kind: 'mountain',
+      line: {
+        via: 'free',
+        through: [
+          [0, 0.7],
+          [1, 0.7],
+        ],
+      },
+      moving: [0.5, 0.95],
+      seed: all,
+    };
+    const named: FoldOp = {
+      kind: 'mountain',
+      line: { via: 'axiom', axiom: 2, inputs: [pt(0.3, 1), pt(0.6, 0.4)] },
+      seed: all,
+    };
+    for (const [op, from] of [
+      [topEdge, [0.5, 1]],
+      [named, [0.3, 1]],
+    ] as [FoldOp, [number, number]][]) {
+      const loop = onlyArrow(drawnFold(calls, fanned(from), op));
+      const [tail, tip] = [loop.from[1], loop.to[1]].map((y) => y / mmInPictureUnits(1));
+      // As on the bare sheet: its ends just inside the top edge, either side of where the creases meet it.
+      expect(tail).toBeCloseTo(1, 6);
+      expect(tip).toBeCloseTo(0.7, 6);
+      expect((loop.from[0] + loop.to[0]) / 2).toBeCloseTo(from[0], 9);
+    }
   });
 
   /** A fold-and-unfold of the whole line through two sheet points, set by hand, the paper at `moving` folding. */
@@ -1311,13 +1645,19 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
           FOLD_PULL_RENDER
         );
         const arrows = marks.filter((mark) => mark.kind.endsWith('-arrow'));
-        const arrowKind = op.kind === 'precrease' ? 'fold-unfold-arrow' : `${kind}-arrow`;
-        expect(arrows.map((arrow) => arrow.kind)).toEqual([arrowKind, arrowKind]);
         const circles = marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
+        if (op.kind === 'mountain') {
+          // All of it goes behind: one loop over the strip's edge, and the four circles say which points meet.
+          expect(arrows).toHaveLength(1);
+          expect(arrows[0]).toMatchObject({ kind: 'mountain-arrow', hook: true });
+          expect(circles).toHaveLength(4);
+          continue;
+        }
+        const arrowKind = op.kind === 'precrease' ? 'fold-unfold-arrow' : 'valley-arrow';
+        expect(arrows.map((arrow) => arrow.kind)).toEqual([arrowKind, arrowKind]);
         expect(circles).toEqual(arrows.flatMap((arrow) => [arrow.from, arrow.to]));
         // From a circled point, a fold arrow is a plain arc, the pair bowed apart, as it was laid: a valley
-        // arrow's loop would hide the point, and a mountain arrow hooked round the edge would leave the points
-        // it joins.
+        // arrow's loop would hide the point.
         expect(arrows.every((arrow) => arrow.hook === undefined)).toBe(true);
         const [left, right] = arrows.map((arrow) => arrowApex(arrow.from, arrow.to, arrow.bend!));
         expect(left![0]).toBeLessThan(arrows[0]!.from[0]);

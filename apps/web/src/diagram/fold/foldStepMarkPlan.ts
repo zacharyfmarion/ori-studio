@@ -63,6 +63,14 @@
  *   not a corner, exactly on a crossing or a crease's end inside the paper
  *   that stays still, as one found by its points does, one arrow per pair
  *   ({@link handSetPairs}).
+ * - **A fold the viewer sees as a mountain** keeps the circles of the points
+ *   it brings together, but no arrow joins them: all of it goes behind, so an
+ *   arrow loops over the edge or tip of each flap it folds, one for a flap
+ *   however many pairs are on it, where the same line's does with no point
+ *   named — or over the point that moves, where one pair's is along an edge
+ *   ({@link loopEdges}; owner, 2026-12-23; `foldArrowLooks.ts`, rule 4). Where
+ *   that side sees none of the paper that moves there is no edge to loop over,
+ *   and its arrows join the points.
  * - **A collapse** — a crease pattern imported folded — has no picture of
  *   the engine's: it draws every crease it folds the same way, each mountain
  *   and valley in its own line, and no arrow ({@link collapseAction}). The
@@ -177,7 +185,11 @@ export interface FoldStepRing {
 
 /** The engine's picture of a step, as the Diagram draws its marks: its arrow placed, the points it names circled. */
 export interface FoldStepAction extends FoldActionGeometry {
-  /** O6 moves two points along the same fold. Each has its own fold arrow. */
+  /**
+   * The second pair of points a fold brings together, as O6's two are: a
+   * valley fold's has an arrow of its own, a mountain fold's a loop of its own
+   * only on a flap of its own (`foldStepPicture.ts`).
+   */
   secondGrip?: FoldGrip;
   /** In the scene frame, as the rest; none when it names no point. */
   rings?: readonly FoldStepRing[];
@@ -721,7 +733,7 @@ export function foldStepAction(
     placed = rest;
   }
   return withArrowTails(
-    withArrowFacts(placed, op, frame, parent, context.child ?? null),
+    withArrowFacts(placed, op, frame, parent, context.child ?? null, action.grip),
     op,
     context
   );
@@ -745,7 +757,8 @@ function withArrowFacts(
   op: FoldOp,
   frame: FoldStateFrame,
   parent: FoldScene,
-  child: FoldScene | null
+  child: FoldScene | null,
+  engine: FoldGrip | null
 ): FoldStepAction {
   // A fold-and-unfold's arrow is plain where it folds a bare sheet in half, as a valley's is.
   if (placed.kind === 'precrease') {
@@ -757,14 +770,8 @@ function withArrowFacts(
     facts = { ...facts, bareSheetFold: true };
   }
   const states = child ? earStates(frame, parent, child) : null;
-  const first = placed.grip ? freeEdgesOf(placed, placed.grip, parent, states) : null;
-  const second = placed.secondGrip ? freeEdgesOf(placed, placed.secondGrip, parent, states) : null;
-  if (first || second) {
-    facts = {
-      ...facts,
-      freeEdges: { ...(first ? { grip: first } : {}), ...(second ? { secondGrip: second } : {}) },
-    };
-  }
+  const freeEdges = loopEdges(placed, engine, parent, states);
+  if (freeEdges) facts = { ...facts, freeEdges };
   // A tuck: the pocket its flap goes into, under paper that stays still.
   if (op.landing?.kind === 'against' && states) {
     const pocket = tuckPocket(states.child, states.toParent, (face, at) =>
@@ -773,6 +780,70 @@ function withArrowFacts(
     if (pocket) facts = { ...facts, pocket };
   }
   return facts;
+}
+
+/**
+ * The free edge each of a plain fold's arrows loops round where the viewer
+ * sees a mountain fold: its grip's ({@link freeEdgesOf}). A fold between
+ * points it circles loops where the same line does with no point named (owner,
+ * 2026-12-23), so its edges are the engine's own grip's, `engine`, on the paper
+ * that moves: the walk out through a named point may miss that paper, or meet
+ * it only where other paper hides it. On a side that grip finds no edge on,
+ * and for a point on another flap than it is on ({@link onTwoFlaps}), the
+ * named point's own. One pair whose point that moves lies along an edge of its
+ * paper ({@link alongMovingEdge}) loops over that point. Null where no grip
+ * finds an edge.
+ */
+function loopEdges(
+  placed: FoldStepAction,
+  engine: FoldGrip | null,
+  parent: FoldScene,
+  states: EarStates | null
+): FoldStepAction['freeEdges'] | null {
+  const { grip, secondGrip } = placed;
+  const edgesOf = (held: FoldGrip, there?: true) =>
+    freeEdgesOf(placed, held, parent, states, there);
+  const named = joinsCircledPoints(placed);
+  const bare = named && engine ? edgesOf(engine) : null;
+  const loopOf = (held: FoldGrip): FoldFreeEdges =>
+    engine && bare && !onTwoFlaps(placed, parent, held, engine)
+      ? { ...edgesOf(held), ...bare }
+      : { ...bare, ...edgesOf(held) };
+  const alongAnEdge =
+    named &&
+    grip &&
+    !secondGrip &&
+    alongMovingEdge(parent, paperThatMoves(parent, placed.moving, states), grip.at);
+  const first = grip ? { ...loopOf(grip), ...(alongAnEdge ? edgesOf(grip, true) : null) } : {};
+  const second = secondGrip ? loopOf(secondGrip) : {};
+  const found = (edges: FoldFreeEdges) => !!edges.front || !!edges.back;
+  return found(first) || found(second)
+    ? {
+        ...(found(first) ? { grip: first } : {}),
+        ...(found(second) ? { secondGrip: second } : {}),
+      }
+    : null;
+}
+
+/**
+ * Whether two grips of a fold are on two flaps: their feet on the fold line
+ * on two stretches of it over the paper that moves. Not where either foot is
+ * on no such stretch.
+ */
+function onTwoFlaps(
+  { line, moving }: FoldStepAction,
+  parent: FoldScene,
+  one: FoldGrip,
+  other: FoldGrip
+): boolean {
+  const fold = line ? lineThrough(line[0], line[1]) : null;
+  const way = line ? unit(sub(line[1], line[0])) : null;
+  if (!fold || !way) return false;
+  const cells = movingCells(parent, new Set(moving), 'front');
+  const flapOf = ({ at }: FoldGrip) =>
+    stretchOfTheFold(cells, along(at, { x: fold.n[0], y: fold.n[1] }, -sideOf(fold, at)), way);
+  const [a, b] = [flapOf(one), flapOf(other)];
+  return !!a && !!b && distance(a.middle, b.middle) > JOINED;
 }
 
 /**
@@ -812,12 +883,12 @@ function farthestBy(op: FoldOp, placed: FoldStepAction): FarthestBy | null {
   if (reverseOf(op)) return 'corner';
   if (op.kind !== 'valley' && op.kind !== 'mountain' && op.kind !== 'precrease') return null;
   if (op.line.via === 'axiom' && [2, 3, 6].includes(op.line.axiom)) return null;
-  // A hand-set line's arrow between the points it brings together joins them, as an axiom's does.
+  // A hand-set line between points it brings together keeps to them, as an axiom's does.
   if (joinsCircledPoints(placed)) return null;
   return op.kind === 'precrease' ? 'corner' : 'reflection';
 }
 
-/** Whether a step's arrow runs between two points it circles ({@link handSetPairs}). */
+/** Whether a step circles the two points its grip brings together ({@link handSetPairs}). */
 function joinsCircledPoints({ grip, rings }: FoldStepAction): boolean {
   const circled = (at: Point) => (rings ?? []).some((ring) => distance(ring.at, at) < AT_A_VERTEX);
   return !!grip && circled(grip.at) && circled(grip.image);
@@ -1833,14 +1904,17 @@ function foldsMuchOfABareSheet(action: FoldStepAction, parent: FoldScene): boole
  * to it starting from its foot on the fold line where that is within the
  * fold's stretch: its arrow takes it only as the U standing on it, or as a
  * loop over it that goes behind no paper (`foldStepPicture.ts`). Otherwise
- * the arrow keeps to the edge its grip's walk finds. Null when the grip is on
- * the line, or neither side's walk finds an edge.
+ * the arrow keeps to the edge its grip's walk finds. Asked for the edge at
+ * the grip itself (`there`), a point along an edge, only that edge, on a side
+ * whose walk leaves the paper there. Null when the grip is on the line, or
+ * neither side's walk finds an edge.
  */
 function freeEdgesOf(
   action: FoldStepAction,
   grip: FoldGrip,
   parent: FoldScene,
-  states: EarStates | null
+  states: EarStates | null,
+  there = false
 ): FoldFreeEdges | null {
   const { line } = action;
   const fold = line ? lineThrough(line[0], line[1]) : null;
@@ -1859,6 +1933,11 @@ function freeEdgesOf(
     if (!found) return null;
     // What the U's head may go under, read off both states.
     const under = states ? headCover(states, { moving, side }, fold, keep > 0 ? 1 : -1) : [];
+    if (there) {
+      if (distance(found.at, grip.at) > AT_A_VERTEX) return null;
+      const { corner: _none, ...edge } = onTheMovingSide(found, fold, keep);
+      return under.length > 0 ? { ...edge, under } : edge;
+    }
     const stretch = lineWay ? stretchOfTheFold(cells, walk.from, lineWay) : null;
     // The U stands over the middle of the paper it hooks, centred on the fold — out from the middle of the fold's
     // stretch over the paper that moves, where that walk crosses paper the side sees. Its edge only as far as it
@@ -2160,22 +2239,7 @@ function cornerEdges(
   at: Point
 ): readonly [Point, Point] | null {
   const cells = movingPaper.map(({ polygon }) => polygon);
-  // Along each side of a cell from the corner: to its next corner apart from it.
-  const ways: Point[] = [];
-  for (const polygon of cells) {
-    const k = polygon.findIndex((corner) => distance(corner, at) <= AT_A_VERTEX);
-    if (k < 0) continue;
-    for (const step of [1, -1]) {
-      for (let i = 1; i < polygon.length; i += 1) {
-        const next = polygon[(k + step * i + polygon.length) % polygon.length]!;
-        const way = distance(next, at) > AT_A_VERTEX ? unit(sub(next, at)) : null;
-        if (way) {
-          ways.push(way);
-          break;
-        }
-      }
-    }
-  }
+  const ways = sidesFrom(cells, at).map(({ way }) => way);
   // The outermost two, the widest apart, turning by more than a corner's least: the cells between them fan out
   // from the corner.
   let pair: readonly [Point, Point] | null = null;
@@ -2210,6 +2274,45 @@ function cornerEdges(
   };
   const [one, two] = [reach(first, second), reach(second, first)];
   return one > EPSILON && two > EPSILON ? [along(at, first, one), along(at, second, two)] : null;
+}
+
+/**
+ * The sides of `cells` from a corner of theirs, `at`, two for each cell that
+ * has it: the way each runs from there to its cell's next corner apart from
+ * it, and that stretch as the cell winds.
+ */
+function sidesFrom(cells: readonly (readonly Point[])[], at: Point): { way: Point; edge: Edge }[] {
+  const sides: { way: Point; edge: Edge }[] = [];
+  for (const polygon of cells) {
+    const k = polygon.findIndex((corner) => distance(corner, at) <= AT_A_VERTEX);
+    if (k < 0) continue;
+    for (const step of [1, -1]) {
+      for (let i = 1; i < polygon.length; i += 1) {
+        const next = polygon[(k + step * i + polygon.length) % polygon.length]!;
+        const way = distance(next, at) > AT_A_VERTEX ? unit(sub(next, at)) : null;
+        if (way) {
+          sides.push({ way, edge: step > 0 ? [at, next] : [next, at] });
+          break;
+        }
+      }
+    }
+  }
+  return sides;
+}
+
+/**
+ * The sides of `cells` from a corner of theirs, `at`, that the outline of
+ * their paper runs along: a crease that ends there is a side of a cell either
+ * side of it, so an even number of them run that way, and the outline's an
+ * odd one.
+ */
+function outlineFrom(cells: readonly (readonly Point[])[], at: Point): Edge[] {
+  const sides = sidesFrom(cells, at);
+  return sides
+    .filter(
+      ({ way }) => sides.filter((other) => distance(other.way, way) < AT_A_CORNER).length % 2 === 1
+    )
+    .map(({ edge }) => edge);
 }
 
 /** A stretch of a fold line: its middle, and how far it runs either side of it, in sheet units. */
@@ -2327,10 +2430,11 @@ function lastOnTheSilhouette(
  * from `walk.from` crosses runs of them; the run that holds the grip
  * (`walk.grip` along it) ends on that paper's edge, as far from the fold line
  * as it reaches. Where it leaves at a corner, the edge most square to the
- * walk, and the moving face there nearest the side's eye, one the side sees
- * where there is one (`corner`): a tip of the paper that moves. With it, the
- * stretch of that edge the moving paper runs along, read a hair inside the
- * edge. Null when no run holds the grip.
+ * walk, never a crease that ends there ({@link outlineFrom}), and the moving
+ * face there nearest the side's eye, one the side sees where there is one
+ * (`corner`): a tip of the paper that moves. With it, the stretch of that
+ * edge the moving paper runs along, read a hair inside the edge. Null when no
+ * run holds the grip.
  */
 function freeEdgeSeen(
   movingPaper: readonly MovingCell[],
@@ -2365,7 +2469,9 @@ function freeEdgeSeen(
     const direction = unit({ x: edge[1].x - edge[0].x, y: edge[1].y - edge[0].y });
     return direction ? 1 - Math.abs(dot(direction, walk.out)) : -1;
   };
-  const edge = held.exits.reduce<Edge | null>(
+  // Where creases end on the paper's edge, it leaves by that edge and by none of them.
+  const outline = atACorner(held.exits) ? outlineFrom(cells, at) : [];
+  const edge = (outline.length > 0 ? outline : held.exits).reduce<Edge | null>(
     (best, each) => (!best || square(each) > square(best) + 1e-9 ? each : best),
     null
   );
@@ -2773,7 +2879,7 @@ function axiomPlaced(
     const placed = pointOntoPoint(inputs, frame, fold, moving);
     if (!placed) return action;
     const { mover, target } = placed;
-    // A symmetric fold brings the points' mirror images together too: that pair circled and joined as well. A
+    // A symmetric fold brings the points' mirror images together too: that pair circled as well, a second grip. A
     // precrease keeps its one fold-and-unfold arrow.
     const movingIds = new Set(action.moving);
     const mirrored =
@@ -2843,8 +2949,8 @@ function axiomPlaced(
 
 /**
  * The points a fold whose line was set by hand brings together, circled and
- * joined one arrow per pair as a fold found by its points is (owner, round
- * 7): a point along an edge of the paper that moves, not a corner of it
+ * a grip for each pair as in a fold found by its points (owner, round 7): a
+ * point along an edge of the paper that moves, not a corner of it
  * ({@link alongMovingEdge}), that the fold lands on a crossing or a crease's
  * end inside the paper that stays still ({@link creaseEnds}), within
  * {@link AT_A_VERTEX}: the line was set where they meet. Not a corner: the

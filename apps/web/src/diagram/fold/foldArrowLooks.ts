@@ -94,14 +94,20 @@
  *    0.7 mm inside the edge, running toward the edge's longer stretch, its tip
  *    behind the paper it goes under and hidden there on a front view — tucked
  *    only under the paper the flap goes behind, never paper beside its head
- *    that the flap is folded in front of (`under`). Not one between circled
- *    points: it is what joins them. Its middle — from its
- *    tail to its far turn — runs within 25° of the way the fold moves the
- *    paper, square to the fold line ({@link placedEdgeHook}): where it would
- *    not, it runs the other way along the edge if that is within it, and
- *    otherwise is turned toward the fold's way, its ends still inside the
- *    paper and its far turn past the edge. A mountain arrow of a tip the fold
- *    lands behind the paper that stays still, or on that paper's outline as
+ *    that the flap is folded in front of (`under`). One between circled
+ *    points is looped too (owner, 2026-12-23): all of the fold goes behind, so
+ *    its arrow goes out of sight at the edge, and the circles say which points
+ *    meet. It goes over the point that moves where that is along an edge.
+ *    Standing on a corner that is circled it faces the corner's middle as
+ *    nearly as 25° off the fold's way lets it ({@link facingItsCorner}), so
+ *    its ends come down either side of the circle, and round an edge that ends
+ *    at such a corner it keeps off that end ({@link shortOfCircles}). A U's
+ *    middle — from its tail to its far turn — runs within 25° of the way the
+ *    fold moves the paper, square to the fold line ({@link placedEdgeHook}):
+ *    where it would not, it runs the other way along the edge if that is
+ *    within it, and otherwise is turned toward the fold's way, its ends still
+ *    inside the paper and its far turn past the edge. A mountain arrow of a
+ *    tip the fold lands behind the paper that stays still, or on that paper's outline as
  *    folding in half lands it — within 1 mm of it (`across`,
  *    `foldStepPicture.ts`) — is laid as the same U standing on the tip
  *    ({@link tipHookEnds}), however far the tip goes (owner, round 3): its
@@ -1828,6 +1834,44 @@ export function tipHookEnds(tip: PictureTip, side: Side): HookEnds | null {
 }
 
 /**
+ * A tip whose U is turned from the walk toward the middle of the corner, by at
+ * most {@link MOST_LEAN} (rule 4): for a corner the step circles. Square to a
+ * fold that runs off that middle, one of the U's ends comes down beside the
+ * tip, on its circle; facing the corner, one comes down either side of it.
+ */
+export function facingItsCorner(tip: PictureTip): PictureTip {
+  const { at, walk, sides } = tip;
+  const [a, b] = sides.map((end): PicturePoint => {
+    const length = distance(end, at);
+    return length > 0 ? [(end[0] - at[0]) / length, (end[1] - at[1]) / length] : [0, 0];
+  }) as [PicturePoint, PicturePoint];
+  const out: PicturePoint = [-a[0] - b[0], -a[1] - b[1]];
+  const full = Math.atan2(walk[0] * out[1] - walk[1] * out[0], dot(walk, out));
+  const by = Math.max(-MOST_LEAN, Math.min(MOST_LEAN, full));
+  return {
+    ...tip,
+    walk: [
+      walk[0] * Math.cos(by) - walk[1] * Math.sin(by),
+      walk[0] * Math.sin(by) + walk[1] * Math.cos(by),
+    ],
+  };
+}
+
+/**
+ * An edge whose hook keeps half its width off each end of it that is a corner
+ * the step circles, as `circled` says of its two ends (rule 4): neither of the
+ * hook's ends comes down on that corner's circle.
+ */
+export function shortOfCircles(
+  edge: PictureEdge,
+  circled: readonly [boolean, boolean]
+): PictureEdge {
+  const off = EDGE_HOOK.width / 2;
+  const [lo, hi] = edge.reach;
+  return { ...edge, reach: [circled[0] ? lo + off : lo, circled[1] ? hi - off : hi] };
+}
+
+/**
  * Whether the U stands on a tip either way round (rule 4, {@link tipHookEnds}):
  * on whichever side it is laid, the tip's edges run straight as deep as the
  * smallest print slides its ends, and leave it no narrower than
@@ -2542,9 +2586,7 @@ export function laidFoldArrows(
     // A fold-and-unfold arrow follows the valley rules — a loop from a tip folded straight across, every other a
     // plain arc with its ends set in (rule 1).
     const valley = mark.kind === 'valley-arrow' || mark.kind === 'fold-unfold-arrow';
-    // A mountain arrow between circled points joins them: hooked round the edge, it would leave them.
-    const joins = circled(mark.from) || circled(mark.to);
-    const mountain = mark.kind === 'mountain-arrow' && !joins;
+    const mountain = mark.kind === 'mountain-arrow';
     // A tip landed behind the paper that stays still: the U stands on it, where it can either way round.
     const across = mountain ? (arrow.across ?? null) : null;
     const onTip =

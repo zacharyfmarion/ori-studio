@@ -13,10 +13,12 @@ import type { DiagramAnnotationKind, KnownDiagramAnnotation } from '../document/
 import {
   cornerOf,
   edgeHookEnds,
+  facingItsCorner,
   laidFoldArrows,
   markObstacle,
   mayHook,
   setInEnds,
+  shortOfCircles,
   sideScore,
   tipHookEnds,
   tipLoopInSight,
@@ -724,13 +726,13 @@ describe('a mountain fold’s edge hook', () => {
     expect(back!.hook).toBe(true);
   });
 
-  it('leaves a mountain arrow between circled points an arc: it is what joins them', () => {
-    const marks = [
-      arrow('mountain-arrow', [0.2, 0.3], [0.2, 0.1]),
-      arrow('circle', [0.2, 0.3], [0.2, 0.3]),
-    ];
-    const [laid] = laidFoldArrows(marks, [{ index: 0, edge: { ...TOP, at: [0.2, 0] } }], SQUARE);
-    expect(laid).toEqual(marks[0]);
+  it('hooks a mountain arrow between circled points as any other: all of the fold goes behind', () => {
+    const fold = arrow('mountain-arrow', [0.2, 0.3], [0.2, 0.1]);
+    const circles = [fold.from, fold.to].map((point) => arrow('circle', point, point));
+    const arrows = [{ index: 0, edge: { ...TOP, at: [0.2, 0] as PicturePoint } }];
+    const [bare] = laidFoldArrows([fold], arrows, SQUARE);
+    expect(bare!.hook).toBe(true);
+    expect(laidFoldArrows([fold, ...circles], arrows, SQUARE)).toEqual([bare, ...circles]);
   });
 
   it('runs a mirrored pair’s two hooks mirrored', () => {
@@ -928,13 +930,12 @@ describe('a mountain fold’s tip loop', () => {
     expect(laid!.bend).toBeLessThan(0);
   });
 
-  it('wins over the edge the walk found, and leaves a mountain arrow between circled points an arc', () => {
+  it('wins over the edge the walk found, whether or not the points are circled', () => {
     const edge: PictureEdge = { at: [0.5, 0.1], along: [1, 0], out: [0, -1], reach: [-0.4, 0.4] };
     const [laid] = laidFoldArrows(marks, [{ index: 0, tip: true, edge }], SQUARE);
     expect(laid!.hook).toBe('tip');
     const circled = [...marks, arrow('circle', [0.5, 0.5], [0.5, 0.5])];
-    const [joining] = laidFoldArrows(circled, [{ index: 0, tip: true }], SQUARE);
-    expect(joining).toEqual(circled[0]);
+    expect(laidFoldArrows(circled, [{ index: 0, tip: true, edge }], SQUARE)[0]).toEqual(laid);
   });
 
   it('loops a mirrored pair of tips mirrored', () => {
@@ -1163,12 +1164,70 @@ describe('a mountain fold’s U standing on a tip it lands behind the paper that
     expect(plain!.standsOn).toBeUndefined();
   });
 
-  it('keeps the tip loop where the U cannot stand on the tip, and a mountain arrow between circled points an arc', () => {
+  it('keeps the tip loop where the U cannot stand on the tip', () => {
     const [narrow] = laidFoldArrows([fold], [{ index: 0, tip: true, across: tipOf(30) }], SQUARE);
     expect(narrow).toMatchObject({ hook: 'tip', from: fold.from, to: fold.to });
-    const circled = [fold, arrow('circle', fold.to, fold.to)];
-    const [joining] = laidFoldArrows(circled, [{ index: 0, tip: true, across: tipOf(90) }], SQUARE);
-    expect(joining).toEqual(fold);
+  });
+
+  it('stands on a tip the step circles as on any other', () => {
+    const arrows = [{ index: 0, tip: true as const, across: tipOf(90) }];
+    const [bare] = laidFoldArrows([fold], arrows, SQUARE);
+    expect(bare!.standsOn).toBeDefined();
+    const circled = [fold, ...[fold.from, fold.to].map((point) => arrow('circle', point, point))];
+    expect(laidFoldArrows(circled, arrows, SQUARE)[0]).toEqual(bare);
+  });
+
+  it('faces a circled corner’s middle, by 25° at most, so that an end comes down either side of the circle', () => {
+    // The walk runs up the page; the corner's middle, `off` degrees round from it.
+    for (const [off, turned] of [
+      [0, 0],
+      [20, 20],
+      [-20, -20],
+      [40, 25],
+    ] as const) {
+      const corner = tipOf(90, { left: 45 + off });
+      const { at, walk, sides } = facingItsCorner(corner);
+      expect([at, sides]).toEqual([corner.at, corner.sides]);
+      expect(walk[0]).toBeCloseTo(Math.sin((turned * Math.PI) / 180), 12);
+      expect(walk[1]).toBeCloseTo(-Math.cos((turned * Math.PI) / 180), 12);
+    }
+    // On a corner folded nearly along one of its edges, square to the fold one end comes down 1.5 mm from the tip,
+    // where its circle, 1 mm round it, is under the arrowhead; facing the corner, both ends are well clear of it.
+    const corner = tipOf(90, { left: 78 });
+    const nearest = (tip: PictureTip, side: 1 | -1) => {
+      const ends = tipHookEnds(tip, side)!;
+      return Math.min(
+        ...[ends.tail, ends.tip].map(([x, y]) => Math.hypot(x - tip.at[0], y - tip.at[1]))
+      );
+    };
+    for (const side of [1, -1] as const) {
+      expect(nearest(corner, side)).toBeLessThan(mm(1.6));
+      expect(nearest(facingItsCorner(corner), side)).toBeGreaterThan(mm(2.8));
+    }
+  });
+
+  it('keeps an edge hook half its width off an end of its edge that is a circled corner', () => {
+    // The walk leaves the paper 2.5 mm along the edge from that corner: the hook's nearer end would be 0.5 mm from it.
+    const edge: PictureEdge = {
+      at: [0.5, 0],
+      along: [1, 0],
+      out: [0, -1],
+      reach: [-mm(2.5), 0.4],
+    };
+    const nearest = (each: PictureEdge) =>
+      Math.min(
+        ...([1, -1] as const)
+          .map((side) => edgeHookEnds(each, side))
+          .flatMap(({ tail, tip }) => [tail[0], tip[0]])
+      ) -
+      (0.5 - mm(2.5));
+    expect(nearest(edge)).toBeCloseTo(mm(0.5), 12);
+    expect(nearest(shortOfCircles(edge, [true, false]))).toBeCloseTo(mm(2), 12);
+    expect(shortOfCircles(edge, [false, false])).toEqual(edge);
+    // Between two circled corners with no room for that, in the middle.
+    const short = shortOfCircles({ ...edge, reach: [-mm(2.5), mm(2.5)] }, [true, true]);
+    const { tail, tip } = edgeHookEnds(short, 1);
+    expect((tail[0] + tip[0]) / 2).toBeCloseTo(0.5, 12);
   });
 
   it('stands a mirrored pair’s two U’s mirrored, and a turn’s the same way round', () => {

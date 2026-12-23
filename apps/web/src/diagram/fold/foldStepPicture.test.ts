@@ -1182,6 +1182,70 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     expect((arrow!.to[0] + arrow!.from[0]) / 2).toBeCloseTo(0.5, 9);
   });
 
+  it('loops once over a flap folded behind that brings two pairs of points together, and once over each of two flaps', () => {
+    const strip = stripFold('mountain');
+    const edge = strip.freeEdges!.grip!.front!;
+    const marksOf = (action: FoldStepAction) =>
+      foldStepPicture(input('before', action), FLAT, sequentialIds()).marks;
+    const middle = ({ from, to }: KnownDiagramAnnotation) => (from[0] + to[0]) / 2;
+    // The strip's two corners, each onto its side of the square, both pairs circled.
+    const [left, right] = [0, 1].map((x) => ({
+      at: { x, y: 1 },
+      image: { x, y: 0.5 },
+      hidden_at: 0,
+      hidden_image: 1,
+    }));
+    // Between named points an arrow is not the paper's that travels farthest.
+    const { tails: _tails, ...named } = strip;
+    const twoPairs: FoldStepAction = {
+      ...named,
+      grip: left!,
+      secondGrip: right!,
+      rings: [left!, right!]
+        .flatMap(({ at, image }) => [at, image])
+        .map((at) => ({ at, behind: 0 })),
+      freeEdges: { grip: { front: edge }, secondGrip: { front: edge } },
+    };
+    const marks = marksOf(twoPairs);
+    expect(marks.filter((mark) => mark.kind === 'circle')).toHaveLength(4);
+    const [alone] = arrowsOf(marksOf(strip));
+    const loops = arrowsOf(marks);
+    expect(loops).toHaveLength(1);
+    expect(loops[0]).toMatchObject({ hook: true, under: { to: 1, hidden: true } });
+    expect(middle(loops[0]!)).toBeCloseTo(middle(alone!), 9);
+    // Two flaps with a gap between them, a corner of each circled: a loop over the middle of each.
+    const flap = (x: number) => ({
+      ...edge,
+      from: { x, y: 0.75 },
+      at: { x, y: 1 },
+      ends: [
+        { x: x - 0.2, y: 1 },
+        { x: x + 0.2, y: 1 },
+      ] as const,
+    });
+    const apart = arrowsOf(
+      marksOf({
+        ...twoPairs,
+        freeEdges: { grip: { front: flap(0.2) }, secondGrip: { front: flap(0.8) } },
+      })
+    );
+    expect(apart.map(({ hook }) => hook)).toEqual([true, true]);
+    expect(middle(apart[0]!)).toBeCloseTo(0.2, 9);
+    expect(middle(apart[1]!)).toBeCloseTo(0.8, 9);
+    // Paper out of sight from the front has no edge there to loop over: its arrow joins its points.
+    const ends = ([one, two]: KnownDiagramAnnotation[]) => [one!.from, two!.from];
+    const circles = marks.filter((mark) => mark.kind === 'circle');
+    const unseen = marksOf({ ...twoPairs, freeEdges: { grip: { back: edge } } });
+    expect(arrowsOf(unseen).map(({ hook }) => hook)).toEqual([undefined, undefined]);
+    expect(arrowsOf(unseen).map(({ from, to }) => [from, to])).toEqual([
+      ends(circles.slice(0, 2)),
+      ends(circles.slice(2)),
+    ]);
+    const oneSeen = arrowsOf(marksOf({ ...twoPairs, freeEdges: { grip: { front: flap(0.2) } } }));
+    expect(oneSeen.map(({ hook }) => hook)).toEqual([true, undefined]);
+    expect([oneSeen[1]!.from, oneSeen[1]!.to]).toEqual(ends(circles.slice(2)));
+  });
+
   it('hooks the arrow of a fold seen from the back as a mountain fold round its edge, and puts nothing behind there', () => {
     const marks = foldStepPicture(
       input('before', stripFold('valley')),

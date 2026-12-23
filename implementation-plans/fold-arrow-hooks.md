@@ -120,6 +120,28 @@ The round sections after this one keep how each rule was built.
   inside the circle's ring, which the stroke still starts on: as far as takes
   a there-and-back arrow's head off an edge the point is on. Beside a corner
   that head lies just off the paper.
+- **A mountain fold loops, whether or not its points are circled** (round 11;
+  built). One circled point folded behind onto another drew an arc from the
+  one to the other, dotted from the fold line on: "the dotted changes in the
+  middle which doesn't make sense because the whole fold is behind - it just be
+  the top loop with the tip hidden". It takes the loop any mountain fold does,
+  one for each flap however many pairs of points are on it, and the circles say
+  which points meet.
+  - It stands where the same line's loop does with no point named. Looked for
+    from the named point, the way out can miss the paper that moves, or meet it
+    only under paper that stays, and the arc came back.
+  - A point that moves along an edge has the loop right over it. A corner at
+    the end of the edge that moves does not: a sheet folded in half keeps its
+    loop over the middle of the edge.
+  - It keeps off the circles: on a circled corner it turns toward the corner's
+    middle by up to 25°, so its ends come down either side, and round an edge
+    that ends at one it stops short.
+  - Where the picture shows none of the paper that moves there is no edge to
+    loop over, and the arrow still runs from circle to circle, dotted.
+- **A loop stands on the paper's edge, never along a crease** (round 11;
+  built). Where creases end at the spot a mountain fold's loop goes round, it
+  was laid along one of them and leaned over. It now takes the paper's own
+  edge there, for every mountain fold.
 
 **Keeping arrows readable**
 
@@ -2170,6 +2192,21 @@ Round 10:
 - [x] The external corpus before and after: no mark moved
 - [x] In the app: one click, dragged ends, a double click, its points and
       handles, Reset Shape, and a U shaped with three points
+- [x] `npm run diagram-corpus`
+
+Round 11:
+
+- [x] A mountain fold between circled points takes the loop, one for each flap
+- [x] Its place found as the same line's with no point named
+- [x] Off the circles, and on the paper's edge rather than along a crease
+- [x] Fourteen folds with circled points and three with none, before and after,
+      as a mountain, a valley and a valley seen from the back: each one that
+      goes behind loops, and no valley seen from the front moved
+- [x] 1,054 random folds between points, beside the same lines with none named:
+      each loops where the unnamed line does. Looked for from the named point
+      alone, the loop was not found on 39 of them
+- [x] The external corpus before and after: of 2,608 marks on 947 steps one
+      moved, a loop that leaned along a crease and now stands square to its fold
 - [x] `npm run diagram-corpus`
 
 ## Follow-ups
