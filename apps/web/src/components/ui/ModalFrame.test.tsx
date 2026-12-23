@@ -227,6 +227,12 @@ describe('a modal frame', () => {
     expect(css).toContain(`@media ${MODAL_FULL_SCREEN_QUERY} {`);
   });
 
+  it('tells its gutter how big it is: an editor has none on a phone', () => {
+    render({ size: 'viewport' });
+    expect(dialog().dataset.size).toBe('viewport');
+    expect(surface().dataset.size).toBe('viewport');
+  });
+
   it('has a foot only with a note or verbs, the verbs after the note', () => {
     render();
     expect(surface().textContent).not.toContain('Apply');
