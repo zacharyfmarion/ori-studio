@@ -315,7 +315,16 @@ const OVERSIZED_PANELS = {
   // (`useCpCanvasInput`, `useCpToolPreview`, `useFoldAngleProposal` and
   // `useCpMeasureSession`, beside the tool in hand). The canvas's props for it are
   // one object, spread. Measured.
-  'CreasePatternPanel.tsx': 1195,
+  //
+  // 1195 -> 1123: the hand, what Escape takes back and what each key does left
+  // (`useCpEditingSession`, `cpEditingShortcuts`). What stays is Edit's own: its
+  // folds, texts, pictures, simulations and context menu. Measured.
+  //
+  // 1123 -> 868: the canvas with the layers any screen has over it, what is made
+  // for it from the pattern, and the bar with the crease angle left
+  // (`CpEditingSurface`, `CpCanvasBar` and `useCpCanvasView`). The panel hands the
+  // canvas what only Edit draws, and mounts Edit's own layers after it. Measured.
+  'CreasePatternPanel.tsx': 868,
   // 2085 -> 2095: the "no crease pattern" marking. The warning used to name an
   // internal class and point at nothing, so this adds the canvas layer that
   // shows which flaps it means, its Layers toggle, and the alert copy that
@@ -487,7 +496,9 @@ const OVERSIZED_PANELS = {
   // answer: the seam this file wants is still `CpContextToolGroup`, and it is
   // still not this change's to take.
   // The repository-wide Prettier pass rewrapped the existing controls.
-  'CpContextToolPanel.tsx': 1227,
+  //
+  // 1227 -> 1233: `inside` and `height`, two props handed on to the window.
+  'CpContextToolPanel.tsx': 1233,
 };
 
 const PANEL_MAX_LINES = 800;

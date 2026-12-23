@@ -2,24 +2,17 @@ import { selectProject } from '../../store/workspaceStore/designTabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Origami, SlidersHorizontal } from 'lucide-react';
-import { ProtractorIcon } from '../ui/ProtractorIcon';
 import {
   registerCpActionShortcutExecutor,
   registerViewportShortcutExecutor,
   setActiveShortcutViewportSurface,
 } from '../../keyboard/shortcutRuntime';
-import {
-  FOLD_WITH_LAYER_ORDER_SHORTCUT_ID,
-  shortcutLabelForAction,
-  type ViewportShortcutId,
-} from '../../keyboard/shortcuts';
+import { shortcutLabelForAction, type ViewportShortcutId } from '../../keyboard/shortcuts';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { CpDiagnosticHud } from '../../cp-workspace/diagnostics/CpDiagnosticHud';
-import { CP_VIEWPORT_CANVAS_CLASS } from '../../cp-workspace/cpViewportCanvas';
 import {
   cpActionByOperation,
-  cpActionById,
   type OristudioCpActionDefinition,
   type OristudioCpActionId,
 } from '../../lib/oristudioCpActions';
@@ -31,23 +24,13 @@ import {
 } from '../../lib/orieditaNativeMetadata';
 import {
   CP_PAPER_RECT,
-  cpModelToSvg,
   cpSelectionSize,
-  cpSvgToModel,
-  DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
-  DEFAULT_ORISTUDIO_CP_LINE_STYLE,
-  getCpVertexPoints,
-  ORIEDITA_PAPER_BOUNDS,
-  visibleOrieditaGridMetadata,
   type CpModelBounds,
 } from '../../lib/creasePatternViewport';
 import { selectedFoldableCpLineIds } from '../../lib/creasePatternClipboard';
-import { useCpEditor } from '../../cp-editor/CpEditorContext';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { cpToolMemory } from '../../store/workspaceStore/cpToolMemory';
 import { useShortcutStore } from '../../store/shortcutStore';
-import { CreasePatternWebglCanvas } from '../../cp-workspace/CreasePatternWebglCanvas';
-import type { CpOverlayView } from '../../cp-workspace/CreasePatternWebglCanvas';
 import { cpCamera } from '../../cp-workspace/renderer/cpCameraRegistry';
 import { publishCpToolSurface } from '../../cp-workspace/toolCatalog/cpToolSurface';
 import { requestSidePane } from '../../store/sidePaneRequests';
@@ -61,27 +44,16 @@ import '../../cp-workspace/folded/foldedFigureStalenessDebug';
 import '../../cp-workspace/inlineSimulation/inlineSimulationStalenessDebug';
 import { DECODABLE_IMAGE_ACCEPT } from '../../lib/imageFormats';
 import { useWorkspaceErrorText } from '../../hooks/useWorkspaceErrorText';
-import { ContextMenu } from '../ui/ContextMenu';
-import { vertexPointsFromTransport } from '../../engine/oristudioCpGeometry';
 import { foldedGeometryFromShapes } from '../../cp-workspace/adapters/cpFoldedToScene';
 import { CanvasObjectOverlay } from '../../cp-workspace/CanvasObjectOverlay';
 import type { CanvasObjectBoxUpdate } from '../../cp-workspace/CanvasObjectOverlay';
 import { CpTextAnnotationLayer } from '../../cp-workspace/CpTextAnnotationLayer';
-import { CpMeasureLayer } from '../../cp-workspace/CpMeasureLayer';
-import { CpFoldAngleLayer } from '../../cp-workspace/foldAngle/CpFoldAngleLayer';
-import {
-  formatCreaseAngle,
-  isClassicCreaseAngle,
-} from '../../cp-workspace/foldAngle/activeCreaseAngle';
-import { CreaseAngleField } from '../../cp-workspace/foldAngle/CreaseAngleField';
-import { CreaseAnglePopover } from '../../cp-workspace/foldAngle/CreaseAnglePopover';
-import { CpToolOptionLayer } from '../../cp-workspace/toolOptions/CpToolOptionLayer';
 import { CpFloatingInspectors } from '../../cp-workspace/canvasObjects/CpFloatingInspectors';
 import { useSelectedCanvasObject } from '../../cp-workspace/canvasObjects/useSelectedCanvasObject';
 import { usePropertiesPaneActivation } from '../../cp-workspace/properties/usePropertiesPaneActivation';
 import { CpSelectionToolbar } from '../../cp-workspace/CpSelectionToolbar';
 import { useFoldedFigures } from '../../cp-workspace/folded/useFoldedFigures';
-import { holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
+import { heldFacePick, holdStillSelectedFigure } from '../../cp-workspace/held/heldFacePick';
 import {
   mergeCanvasLayerBindings,
   type CanvasObjectGestureKind,
@@ -92,13 +64,15 @@ import { Folded3dWindowLayer } from '../../cp-workspace/Folded3dWindowLayer';
 import { useInlineSimulations } from '../../cp-workspace/inlineSimulation/useInlineSimulations';
 import { useSimulateSelection } from '../../cp-workspace/inlineSimulation/useSimulateSelection';
 import { useBlurOnPressOutside } from '../../cp-workspace/inlineSimulation/useBlurOnPressOutside';
-import { cpOverlayViewStore } from '../../cp-workspace/cpOverlayViewStore';
-import type { CpOverlayViews } from '../../cp-workspace/cpOverlayViewStore';
-import { useCpDocumentCamera } from '../../cp-workspace/camera/useCpDocumentCamera';
 import { EditCpEditorProvider } from '../../cp-workspace/editing/EditCpEditorProvider';
-import { useCpCanvasInput } from '../../cp-workspace/editing/useCpCanvasInput';
-import { useCpMeasureSession } from '../../cp-workspace/editing/useCpMeasureSession';
-import { useCpToolLifecycle } from '../../cp-workspace/editing/useCpToolLifecycle';
+import {
+  handleCpShortcutAction,
+  handleCpViewportShortcut,
+} from '../../cp-workspace/editing/cpEditingShortcuts';
+import { CpCanvasBar } from '../../cp-workspace/editing/CpCanvasBar';
+import { CpEditingSurface } from '../../cp-workspace/editing/CpEditingSurface';
+import { useCpCanvasView } from '../../cp-workspace/editing/useCpCanvasView';
+import { useCpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
 import { useCpAnnotations } from '../../cp-workspace/annotations/useCpAnnotations';
 import { CpRegionLayer } from '../../cp-workspace/regions/CpRegionLayer';
@@ -107,21 +81,9 @@ import { useCpRegionSolve } from '../../cp-workspace/regions/useCpRegionSolve';
 import { useWebSideToolCommit } from '../../cp-workspace/regions/useWebSideToolCommit';
 import { useCpVertexPins } from '../../cp-workspace/pins/useCpVertexPins';
 import { CpContextToolPanel, cpLineTypeStatusLabel } from './CpContextToolPanel';
-import {
-  buildCpDiagnosticMarkers,
-  buildCpDiagnosticWedges,
-  resolveCpDiagnosticToneColors,
-} from '../../cp-workspace/diagnostics/geometry';
-import { visibleCpDiagnosticEntries } from '../../cp-workspace/diagnostics/visibleEntries';
 import { readCssVarColor } from '../../cp-workspace/renderer/cssColor';
 import { useThemeStore } from '../../store/themeStore';
-import { useSettingsStore } from '../../store/settingsStore';
-import {
-  OVERLAY_DASH_PATTERN,
-  type FoldedGeometry,
-  type Rgba,
-  type StrokeGeometry,
-} from '../../cp-workspace/renderer/types';
+import type { FoldedGeometry, Rgba } from '../../cp-workspace/renderer/types';
 import { allowsDirectEntitySelection } from '../../cp-workspace/tools/predicates';
 import { SurfaceLoading } from '../ui/SurfaceLoading';
 import { ToolRailLayout } from '../ui/ToolRailLayout';
@@ -130,7 +92,6 @@ import { CpToolRail } from './CpToolRail';
 import { NextDocumentAction } from './NextDocumentAction';
 import {
   isViewportInteractiveTarget,
-  ViewportToolbar,
   ViewportToolbarButton,
   type ViewportToolbarGroupSpec,
 } from './ViewportToolbar';
@@ -139,14 +100,6 @@ import type { FoldDocument } from '../../engine/types';
 function formatZoom(scale: number): string {
   return `${Math.round(scale * 100)}%`;
 }
-
-/**
- * View-rotation step per button press or key: 11.25 degrees, matching
- * Oriedita's default angle-system divider (180/16). Sixteen presses make a
- * half turn, and the sequence passes through 22.5 and 45 — the angles
- * origami work is laid out along.
- */
-const VIEW_ROTATION_STEP_RADIANS = Math.PI / 16;
 
 export function CreasePatternPanel() {
   return (
@@ -160,45 +113,9 @@ function CreasePatternPanelBody() {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cpViewportRef = useRef<HTMLDivElement | null>(null);
-  const zoomPercentRef = useRef(100);
-  const [zoomPercent, setZoomPercent] = useState(100);
-  // Hand tool: a plain drag pans the canvas instead of running the active
-  // tool. Accel-drag pan stays available whether or not this is on.
-  const [panToolActive, setPanToolActive] = useState(false);
-  const cpWheelGesture = useSettingsStore((state) => state.cpWheelGesture);
-  const cpSnapRadius = useSettingsStore((state) => state.cpSnapRadius);
-  // Mirrors the canvas camera's rotation so the toolbar can show the angle and
-  // offer a reset; the camera itself remains the source of truth.
-  const [viewRotation, setViewRotation] = useState(0);
-  const handleWebglZoomPercent = useCallback((percent: number) => {
-    zoomPercentRef.current = percent;
-    setZoomPercent(percent);
-  }, []);
-  // The WebGL camera's affines. Every camera frame is published to the external
-  // cpOverlayViewStore, which the overlay components subscribe to directly — so
-  // pan/zoom re-renders only the small overlays (crisp, real font size) and never
-  // the giant panel. `webglOverlayView` is a *debounced* copy of the model-space
-  // affine, kept only for the toolbar anchors + on-demand handlers, which don't
-  // need to track every frame and only ever place model-space content.
-  const [webglOverlayView, setWebglOverlayView] = useState<CpOverlayView | null>(null);
-  const overlaySettleTimerRef = useRef<number | undefined>(undefined);
-  const viewSeededRef = useRef(false);
-  const handleWebglViewChange = useCallback((views: CpOverlayViews) => {
-    cpOverlayViewStore.set(views);
-    if (!viewSeededRef.current) {
-      // Seed the debounced copy on the first frame so toolbars/mounts don't wait
-      // for the settle; afterwards it only updates on settle.
-      viewSeededRef.current = true;
-      setWebglOverlayView(views.model);
-      return;
-    }
-    window.clearTimeout(overlaySettleTimerRef.current);
-    overlaySettleTimerRef.current = window.setTimeout(() => setWebglOverlayView(views.model), 100);
-  }, []);
+  const view = useCpCanvasView();
+  const { zoomPercent, settled: webglOverlayView } = view;
   const [creaseAnglePopoverOpen, setCreaseAnglePopoverOpen] = useState(false);
-  // The field the popover hangs off. A rect rather than the node, because that
-  // is what `FloatingToolbar` anchors against.
-  const creaseAngleAnchorRef = useRef<HTMLDivElement | null>(null);
   const restoredNativeCanvasModelRef = useRef<string | null>(null);
 
   const project = useWorkspaceStore((state) => selectProject(state));
@@ -227,7 +144,6 @@ function CreasePatternPanelBody() {
       cancelled = true;
     };
   }, [oristudioCpDocument, ensureEditCreasePattern]);
-  const oristudioCpCamvResult = useWorkspaceStore((state) => state.oristudioCpCamvResult);
   const oristudioCpSelection = useWorkspaceStore((state) => state.oristudioCpSelection);
   // Reference images and text boxes: their transformable projection, the
   // gesture/undo protocol, image import and stacking, and the inline text-edit
@@ -284,15 +200,11 @@ function CreasePatternPanelBody() {
 
   const oristudioCpActionRequest = useWorkspaceStore((state) => state.oristudioCpActionRequest);
   const oristudioCpFoldedFigures = useWorkspaceStore((state) => state.oristudioCpFoldedFigures);
-  const oristudioCpViewport = useWorkspaceStore((state) => state.oristudioCpViewport);
   // Pinned vertices: held by the solver and by every transform. The verbs live
   // in `pins/useCpVertexPins`; what is here is the composition.
   const vertexPins = useCpVertexPins();
   const pinnedVertices = vertexPins.pins;
   const projectLoadId = useWorkspaceStore((state) => state.projectLoadId);
-  // Crease lines always use Oriedita's default M/V/flat/border coloring; the
-  // color-by toggle has been removed from the CP panel header.
-  const mode = 'mvf' as const;
   const currentTheme = useThemeStore((state) => state.currentTheme);
   const clearOristudioCpActionRequest = useWorkspaceStore(
     (state) => state.clearOristudioCpActionRequest
@@ -304,7 +216,6 @@ function CreasePatternPanelBody() {
   const setOristudioCpActiveFoldedFigure = useWorkspaceStore(
     (state) => state.setOristudioCpActiveFoldedFigure
   );
-  const clearOristudioCpSelection = useWorkspaceStore((state) => state.clearOristudioCpSelection);
   const stopOristudioCpFolds = useWorkspaceStore((state) => state.stopOristudioCpFolds);
   const shortcutOverrides = useShortcutStore((state) => state.overrides);
   const shortcutDefaultsSource = useShortcutStore((state) => state.defaultsSource);
@@ -317,10 +228,6 @@ function CreasePatternPanelBody() {
   // `handleCpShortcutAction` routes both to the real fold path.
   const foldShortcutLabel = shortcutLabelForAction(
     'cp.action.folding-estimate',
-    shortcutResolution
-  );
-  const creaseAngleShortcutLabel = shortcutLabelForAction(
-    'cp.setActiveCreaseAngle',
     shortcutResolution
   );
 
@@ -349,75 +256,6 @@ function CreasePatternPanelBody() {
     () => canvasToolOptionsFromOrieditaMetadata(editableCp?.metadata),
     [editableCp?.metadata]
   );
-  // The document's view: what to open at, and where a moved camera is recorded.
-  const documentCamera = useCpDocumentCamera(editableCp?.metadata);
-  const tool = useCpToolLifecycle({
-    memory: cpToolMemory,
-    patternTool: nativeTool,
-    pinnedVertices,
-    swapsLineColor: activeEditingContext === 'crease-pattern',
-  });
-  const {
-    toolState: cpToolState,
-    activeAction: activeCpAction,
-    activeCommand: activeCpCommand,
-    pickTool,
-    putDown,
-    options: cpToolOptions,
-    setOptions: setCpToolOptions,
-    lineColor: effectiveCpLineColor,
-    setLineColor: setActiveCpLineColor,
-    creaseAngle: activeCpCreaseAngle,
-    enterCreaseAngle,
-    inputPending: cpInputPending,
-  } = tool;
-  const measure = useCpMeasureSession(tool);
-  const { dropLast: dropLastMeasurement } = measure;
-  const editableCpBounds = ORIEDITA_PAPER_BOUNDS;
-  // `cpModelToSvg` / `cpSvgToModel`, not a document-derived affine: a file's
-  // saved Oriedita camera is a view, and baking it in here gave the canvas two
-  // disagreeing user spaces. See the note on `cpModelToSvg`.
-  const editableModelToSvg = cpModelToSvg;
-  const editableSvgToModel = cpSvgToModel;
-  const editableCircleRadiusToSvg = useCallback(
-    (radius: number) =>
-      Math.max(
-        1,
-        (radius / Math.max(editableCpBounds.spanX, editableCpBounds.spanY)) *
-          Math.min(CP_PAPER_RECT.width, CP_PAPER_RECT.height)
-      ),
-    [editableCpBounds]
-  );
-  const editableCpVisibleGrid = useMemo(
-    () =>
-      editableCp && oristudioCpViewport.gridVisible
-        ? visibleOrieditaGridMetadata(editableCp.crease_pattern.grid)
-        : null,
-    [editableCp, oristudioCpViewport.gridVisible]
-  );
-  useEffect(() => {
-    if (!editableCp) {
-      restoredNativeCanvasModelRef.current = null;
-      return;
-    }
-
-    const restoreKey = `${projectLoadId}:${editableCpHandle ?? 'none'}`;
-    if (restoredNativeCanvasModelRef.current === restoreKey) return;
-    restoredNativeCanvasModelRef.current = restoreKey;
-    if (nativeActiveLineColor) setActiveCpLineColor(nativeActiveLineColor);
-    if (nativeCanvasToolOptions) {
-      setCpToolOptions((current) => ({ ...current, ...nativeCanvasToolOptions }));
-    }
-  }, [
-    editableCp,
-    editableCpHandle,
-    nativeActiveLineColor,
-    nativeCanvasToolOptions,
-    projectLoadId,
-    setActiveCpLineColor,
-    setCpToolOptions,
-  ]);
-
   const selectedEditableFoldLineIds = useMemo(
     () => selectedFoldableCpLineIds(editableCp, oristudioCpSelection),
     [editableCp, oristudioCpSelection]
@@ -499,6 +337,60 @@ function CreasePatternPanelBody() {
     [bindings]
   );
 
+  const commitWebSide = useWebSideToolCommit(vertexPins, webglOverlayView);
+  const session = useCpEditingSession({
+    memory: cpToolMemory,
+    patternTool: nativeTool,
+    pinnedVertices,
+    swapsLineColor: activeEditingContext === 'crease-pattern',
+    releaseCanvasObjects: () => selectCanvasObject(null),
+    commitWebSide,
+  });
+  const {
+    tool,
+    measure,
+    input,
+    panToolActive,
+    togglePanTool,
+    pickTool,
+    cancel: cancelEditing,
+  } = session;
+  const {
+    toolState: cpToolState,
+    activeAction: activeCpAction,
+    activeCommand: activeCpCommand,
+    options: cpToolOptions,
+    setOptions: setCpToolOptions,
+    lineColor: effectiveCpLineColor,
+    setLineColor: setActiveCpLineColor,
+    inputPending: cpInputPending,
+  } = tool;
+  const { dropLast: dropLastMeasurement } = measure;
+  const { step: stepProposal, accept: acceptProposal } = input.proposal;
+
+  useEffect(() => {
+    if (!editableCp) {
+      restoredNativeCanvasModelRef.current = null;
+      return;
+    }
+
+    const restoreKey = `${projectLoadId}:${editableCpHandle ?? 'none'}`;
+    if (restoredNativeCanvasModelRef.current === restoreKey) return;
+    restoredNativeCanvasModelRef.current = restoreKey;
+    if (nativeActiveLineColor) setActiveCpLineColor(nativeActiveLineColor);
+    if (nativeCanvasToolOptions) {
+      setCpToolOptions((current) => ({ ...current, ...nativeCanvasToolOptions }));
+    }
+  }, [
+    editableCp,
+    editableCpHandle,
+    nativeActiveLineColor,
+    nativeCanvasToolOptions,
+    projectLoadId,
+    setActiveCpLineColor,
+    setCpToolOptions,
+  ]);
+
   // Everything the crease-pattern canvas raises on a right-click, in one place:
   // the folded-figure menu, the crease-selection menu, and the annotation menus.
   // `useCpCanvasContextMenu` owns which of those a target maps to and how each
@@ -511,18 +403,6 @@ function CreasePatternPanelBody() {
     setActiveFoldedFigure: setOristudioCpActiveFoldedFigure,
     annotations,
   });
-  // Vertex dots: dedup crease-segment endpoints — the top main-thread cost after an
-  // edit on dense patterns. Dedup straight from the transport's typed arrays
-  // (parity-proven identical to getCpVertexPoints); the structured fallback only runs
-  // for a state that carries no geometry.
-  const editableCpGeometry = oristudioCpDocument?.geometry ?? null;
-  const editableCpVertexPoints = useMemo(
-    () =>
-      editableCpGeometry
-        ? vertexPointsFromTransport(editableCpGeometry)
-        : getCpVertexPoints(editableCp),
-    [editableCp, editableCpGeometry]
-  );
   const importedFoldedForms = useMemo(
     () =>
       (importedCreasePattern?.sourceFold?.file_frames ?? []).filter(isRenderableFoldedFormFrame),
@@ -555,7 +435,6 @@ function CreasePatternPanelBody() {
     });
     return foldedGeometryFromShapes(faces, edges);
   }, [importedFoldedForms, generatedFoldedFigures, currentTheme]);
-  const camvIssuesVisible = oristudioCpViewport.camvIssuesVisible !== false;
   // The layout with no tool rail, which is the one that hands its viewport bar
   // over to the favorites.
   const phoneLayout = useIsPhoneLayout();
@@ -606,66 +485,9 @@ function CreasePatternPanelBody() {
     folded,
     inlineSimulations,
   ]);
-  const lastCommandResult = oristudioCpDocument?.lastCommandResult ?? null;
-  // The same rules the foldability list takes: the markers below and the list
-  // must not disagree about what is hidden.
-  const cpCheckRules = useCpEditor((state) => state.suppressionRules);
-  // What the canvas is showing — the same rule the store applies when it decides
-  // whether a newly activated diagnostic is one the user can actually see.
-  const latestDiagnosticEntries = useMemo(
-    () =>
-      visibleCpDiagnosticEntries(
-        oristudioCpCamvResult,
-        lastCommandResult,
-        camvIssuesVisible,
-        cpCheckRules
-      ),
-    [camvIssuesVisible, cpCheckRules, lastCommandResult, oristudioCpCamvResult]
-  );
-  // WebGL diagnostic overlay geometry (vertex markers + BLB wedges). Rebuilt when
-  // the entries or theme change; the tone colours read the current theme's CSS vars.
-  const cpDiagnosticGeometry = useMemo(() => {
-    void currentTheme;
-    const toneColors = resolveCpDiagnosticToneColors(document.documentElement);
-    return {
-      markers: buildCpDiagnosticMarkers(latestDiagnosticEntries, toneColors),
-      wedges: buildCpDiagnosticWedges(latestDiagnosticEntries, toneColors),
-    };
-  }, [latestDiagnosticEntries, currentTheme]);
-  // Oriedita operation-frame outline for the WebGL surface: a dashed accent-coloured
-  // closed loop (SVG `.cp-operation-frame`), or null when no frame is active.
-  const cpOperationFrameStrokes = useMemo<StrokeGeometry | null>(() => {
-    void currentTheme;
-    const frame = editableCp?.operation_frame;
-    if (!frame?.active) return null;
-    const color = readCssVarColor(document.documentElement, '--accent-primary', [0.4, 0.6, 1, 1]);
-    const p = frame.points;
-    const edges: [Point, Point][] = [
-      [p[0], p[1]],
-      [p[1], p[2]],
-      [p[2], p[3]],
-      [p[3], p[0]],
-    ];
-    const count = edges.length;
-    const a = new Float32Array(count * 2);
-    const b = new Float32Array(count * 2);
-    const colors = new Float32Array(count * 4);
-    const widthMul = new Float32Array(count).fill(1);
-    edges.forEach(([start, end], i) => {
-      a[i * 2] = start.x;
-      a[i * 2 + 1] = start.y;
-      b[i * 2] = end.x;
-      b[i * 2 + 1] = end.y;
-      colors.set(color, i * 4);
-    });
-    return { a, b, color: colors, widthMul, count, dashPatterns: [OVERLAY_DASH_PATTERN] };
-  }, [editableCp?.operation_frame, currentTheme]);
 
   const handleCpToolAction = useCallback(
     (action: OristudioCpActionDefinition, byName = false) => {
-      // The hand tool and a crease tool are mutually exclusive, so the rail
-      // and the toolbar never both read as active.
-      setPanToolActive(false);
       // Picking a crease/geometry tool deselects the active reference image, so
       // its handles don't linger over the canvas while another tool is active.
       // (Image-layer interactivity itself is left untouched.)
@@ -675,43 +497,20 @@ function CreasePatternPanelBody() {
     [pickTool, setSelectedAnnotation]
   );
 
-  const handleCpShortcutAction = useCallback(
-    (actionId: OristudioCpActionId) => {
-      // Edit's own verb, in the tools' space but no tool: on the creases selected, as G folds them.
-      if (actionId === FOLD_WITH_LAYER_ORDER_SHORTCUT_ID) {
-        folded.foldModelWithLayerOrder();
-        return;
-      }
-      const action = cpActionById(actionId);
-      if (!action) return;
-      // The `foldAction` chord — `G` here (`keyboard/shortcuts.ts`); `F` is
-      // `colCyanAction`, the auxiliary line type — resolves to the Fold /
-      // FoldingEstimate CP commands, which are still unimplemented stubs, so
-      // selecting them as a tool does nothing. Route it to the real fold path
-      // (the toolbar Fold button), matching Oriedita where the fold chord folds
-      // the model in place.
-      if (action.kind !== 'line-type') {
-        const operationId = action.command.operationId;
-        if (operationId === 'Fold' || operationId === 'FoldingEstimate') {
-          folded.foldModel();
-          return;
-        }
-        // Hold still (upstream's Change standard face) is no tool: it arms the
-        // selected flat figure's pick, or says why it cannot.
-        if (operationId === 'ChangeStandardFace') {
-          void holdStillSelectedFigure(t);
-          return;
-        }
-      }
-      handleCpToolAction(action, true);
-    },
+  const handleShortcutAction = useCallback(
+    (actionId: OristudioCpActionId) =>
+      handleCpShortcutAction(actionId, {
+        pickTool: handleCpToolAction,
+        folding: {
+          foldModel: folded.foldModel,
+          foldModelWithLayerOrder: folded.foldModelWithLayerOrder,
+          holdStill: () => void holdStillSelectedFigure(t),
+        },
+      }),
     [handleCpToolAction, folded, t]
   );
 
-  useEffect(
-    () => registerCpActionShortcutExecutor(handleCpShortcutAction),
-    [handleCpShortcutAction]
-  );
+  useEffect(() => registerCpActionShortcutExecutor(handleShortcutAction), [handleShortcutAction]);
 
   // The phone layout's Tools button is mounted in the app shell, outside the
   // dock, so it has no props to read the active tool from and nothing to arm it
@@ -764,14 +563,6 @@ function CreasePatternPanelBody() {
     clearOristudioCpSurfaceRequest(oristudioCpSurfaceRequest.id);
   }, [clearOristudioCpSurfaceRequest, imageFileInputRef, oristudioCpSurfaceRequest]);
 
-  const commitWebSide = useWebSideToolCommit(vertexPins, webglOverlayView);
-  const input = useCpCanvasInput(tool, measure, {
-    releaseCanvasObjects: () => selectCanvasObject(null),
-    commitWebSide,
-  });
-  const { step: stepProposal, accept: acceptProposal, turnDown: turnDownProposal } = input.proposal;
-  const textToolInHand = input.canvas.activeToolInputMode === 'text';
-
   const emptyStatusLabel =
     status === 'building_crease_pattern'
       ? t('panels:creasePattern.buildingCreasePattern', 'Building crease pattern')
@@ -789,14 +580,10 @@ function CreasePatternPanelBody() {
     status !== 'error' &&
     status !== 'building_crease_pattern' &&
     status !== 'optimizing';
-  // The zoom-preset dropdown passes a scale (preset/100); the owned camera takes a percent.
-  const setZoomLevel = useCallback((scale: number) => cpCamera()?.setZoomPercent(scale * 100), []);
 
   /**
-   * Escape, as a layered cancel: stop a running fold, else leave the hand tool,
-   * else drop the selection, else deactivate the tool. Matches Oriedita, and
-   * fixes "select-all, Escape, select-one ⇒ everything selected again" for
-   * Polygon/Lasso and friends.
+   * Escape: stop a running fold, else leave the text being edited, else what it
+   * takes back on any screen with these tools (`useCpEditingSession`).
    *
    * Reached through the shortcut runtime rather than a listener on this panel,
    * so it fires wherever focus happens to be — including the floating toolbars,
@@ -827,100 +614,22 @@ function CreasePatternPanelBody() {
       annotations.exitEditText('escape');
       return;
     }
-    if (panToolActive) {
-      setPanToolActive(false);
-      return;
-    }
-    // A fold-angle solve waiting for a choice is an in-progress gesture, and
-    // Escape discards it — leaving the three creases exactly as they were,
-    // because nothing has been applied yet.
-    if (turnDownProposal()) return;
-    // A selection takes priority as long as no gesture is in progress; a second
-    // Escape then cancels the tool.
-    if (editableSelectionSize > 0 && !cpInputPending) {
-      clearOristudioCpSelection();
-      return;
-    }
-    if (putDown()) return;
-    if (editableSelectionSize > 0) clearOristudioCpSelection();
-  }, [
-    turnDownProposal,
-    clearOristudioCpSelection,
-    stopOristudioCpFolds,
-    cpInputPending,
-    editableCp,
-    editableSelectionSize,
-    editingTextId,
-    annotations,
-    panToolActive,
-    putDown,
-  ]);
+    cancelEditing();
+  }, [stopOristudioCpFolds, editableCp, editingTextId, annotations, cancelEditing]);
 
-  // No `default`: the switch is exhaustive over `ViewportShortcutId`, so a new
-  // viewport verb fails to compile here until this surface says whether it
-  // claims the chord or hands it on.
-  //
-  // Which arms below can answer `false` is mirrored by
-  // `DECLINING_VIEWPORT_SHORTCUTS` in `keyboard/shortcuts.ts`, which is what the
-  // conflict rules read: a verb listed there is treated as transparent when
-  // something else wants its chord, and one not listed is an ordinary blocker a
-  // user may evict. Adding or removing a condition here without updating that
-  // set makes the Settings capture UI and the Oriedita import lie about who owns
-  // a key. This surface is the one the set is read from, because it is the one
-  // live in the same context as the crease-pattern bindings these collide with.
   const handleViewportShortcut = useCallback(
-    (id: ViewportShortcutId): boolean => {
-      switch (id) {
-        case 'viewport.cancel':
-          cancelActiveCpInput();
-          return true;
-        // Two viewport verbs share Delete, and both decline when they do not
-        // apply so the chord falls through to `edit.delete` and deletes creases.
+    (id: ViewportShortcutId): boolean =>
+      handleCpViewportShortcut(id, {
+        camera: cpCamera(),
+        togglePanTool,
+        cancel: cancelActiveCpInput,
         // A selected canvas object outranks a measurement: it is the thing
         // currently showing handles.
-        case 'viewport.delete':
-          return deleteSelectedCanvasObject() || dropLastMeasurement();
-        case 'viewport.simulateSelectionInline':
-          void simulateSelectionInline();
-          return true;
-        // Declined unless the three-angle solve is holding answers, so the
-        // arrows and Enter stay available to everything else the moment it is
-        // not. Returning `true` unconditionally would swallow them app-wide for
-        // a tool that is almost never in review.
-        case 'viewport.solveAnglesPrevious':
-          return stepProposal(-1);
-        case 'viewport.solveAnglesNext':
-          return stepProposal(1);
-        case 'viewport.solveAnglesApply':
-          return acceptProposal();
-        case 'viewport.zoomIn':
-          cpCamera()?.zoomIn();
-          return true;
-        case 'viewport.zoomOut':
-          cpCamera()?.zoomOut();
-          return true;
-        case 'viewport.fit':
-          cpCamera()?.fit();
-          return true;
-        case 'viewport.pan':
-          setPanToolActive((active) => !active);
-          return true;
-        case 'viewport.rotateCcw':
-          cpCamera()?.rotateBy(-VIEW_ROTATION_STEP_RADIANS);
-          return true;
-        case 'viewport.rotateCw':
-          cpCamera()?.rotateBy(VIEW_ROTATION_STEP_RADIANS);
-          return true;
-        case 'viewport.resetRotation':
-          cpCamera()?.rotateReset();
-          return true;
-        case 'viewport.actualSize':
-          cpCamera()?.setZoomPercent(100);
-          return true;
-        case 'viewport.contextMenu':
-          return cpContextMenu.openFromKeyboard(containerRef.current);
-      }
-    },
+        deleteFirst: () => deleteSelectedCanvasObject() || dropLastMeasurement(),
+        proposal: { step: stepProposal, accept: acceptProposal },
+        simulateSelection: simulateSelectionInline,
+        openContextMenu: () => cpContextMenu.openFromKeyboard(containerRef.current),
+      }),
     [
       cancelActiveCpInput,
       simulateSelectionInline,
@@ -929,6 +638,7 @@ function CreasePatternPanelBody() {
       deleteSelectedCanvasObject,
       dropLastMeasurement,
       cpContextMenu,
+      togglePanTool,
     ]
   );
 
@@ -937,60 +647,11 @@ function CreasePatternPanelBody() {
     [handleViewportShortcut]
   );
 
-  // What this surface adds to the shared view controls. The crease angle is a
-  // readout you set and then draw against, so it earns a place on the bar; Fold
-  // and its figure menu stay too, because after drawing folding is the verb and
-  // no gesture stands in for it. (Insertion left this bar for the Insert menu.)
+  // What this surface adds to the shared bar. Fold and its figure menu are here
+  // because after drawing folding is the verb and no gesture stands in for it.
+  // (Insertion left this bar for the Insert menu.)
   const viewportGroups: ViewportToolbarGroupSpec[] = editableCp
     ? [
-        {
-          id: 'crease-angle',
-          items: [
-            {
-              kind: 'node',
-              id: 'crease-angle',
-              // A text field cannot become a `role="menuitem"`, so it cannot
-              // collapse — the coarse row below is the touch form of it.
-              only: 'fine',
-              node: (
-                <CreaseAngleField
-                  degrees={activeCpCreaseAngle}
-                  onChange={enterCreaseAngle}
-                  onOpenPopover={() => setCreaseAnglePopoverOpen(true)}
-                  shortcutLabel={creaseAngleShortcutLabel}
-                  anchorRef={(element) => {
-                    creaseAngleAnchorRef.current = element;
-                  }}
-                />
-              ),
-            },
-            {
-              kind: 'action',
-              id: 'crease-angle',
-              only: 'coarse',
-              // Carries the live value, because on touch this row is the only
-              // place the pen is visible at all.
-              label: t('tools:creaseAngle.menuRow', 'Crease angle: {{angle}}', {
-                angle: formatCreaseAngle(activeCpCreaseAngle),
-              }),
-              icon: <ProtractorIcon size={14} />,
-              // Deliberately **no** `checked`. This row opens a control; it is
-              // not a mode you switch. `OverflowItem` reads any `checked` at all
-              // as "this is a mode" and renders a `CheckboxItem`, which swaps
-              // the icon for a tick and cancels the select so the menu stays
-              // open for runs of layer toggles. Both were wrong here, and both
-              // shipped: the row showed a tick instead of a protractor and did
-              // not close when tapped.
-              opensDialog: true,
-              // A pen off 180 changes what every stroke does, and on a phone
-              // there is nothing else on screen that says so — the field is not
-              // rendered and the status readout is hidden outright. So the
-              // trigger carries it, the same way it carries an active pan.
-              unseenWhenCollapsed: !isClassicCreaseAngle(activeCpCreaseAngle),
-              onSelect: () => setCreaseAnglePopoverOpen(true),
-            },
-          ],
-        },
         {
           id: 'fold',
           // Fold is the one figure verb on the bar. Everything about a figure
@@ -1104,74 +765,26 @@ function CreasePatternPanelBody() {
               <CpDiagnosticHud />
               {editableCp ? (
                 <>
-                  <CreasePatternWebglCanvas
-                    className={CP_VIEWPORT_CANVAS_CLASS}
-                    lineSegments={editableCp.crease_pattern.line_segments}
-                    geometry={oristudioCpDocument?.geometry ?? null}
-                    cpDocumentHandle={editableCpHandle}
-                    images={imageAnnotations}
-                    regions={regionAnnotations}
-                    overlayBoxes={bindings.overlayBoxes}
-                    framingKey={`${projectLoadId}:${editableCpHandle ?? 'none'}`}
-                    modelToSvg={editableModelToSvg}
-                    svgToModel={editableSvgToModel}
-                    foldedOrbit={folded.orbit}
-                    selectedLineIds={oristudioCpSelection.lines}
-                    selectedPointIds={oristudioCpSelection.points}
-                    selectedCircleIds={oristudioCpSelection.circles}
-                    {...input.canvas}
-                    snapRadius={cpSnapRadius}
-                    onTextCreate={textToolInHand ? annotations.createTextAt : undefined}
-                    onTextCreateBox={textToolInHand ? annotations.createTextBoxFromDrag : undefined}
-                    diagnosticMarkers={cpDiagnosticGeometry.markers}
-                    diagnosticWedges={cpDiagnosticGeometry.wedges}
-                    operationFrame={cpOperationFrameStrokes}
-                    panToolActive={panToolActive}
-                    wheelGesture={cpWheelGesture}
-                    onRotationChange={setViewRotation}
-                    onZoomPercentChange={handleWebglZoomPercent}
-                    onViewChange={handleWebglViewChange}
-                    {...documentCamera}
-                    onRequestContextMenu={cpContextMenu.onCanvasContextMenu}
-                    mode={mode}
-                    lineStyle={oristudioCpViewport.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE}
-                    foldAngleDisplay={
-                      oristudioCpViewport.foldAngleDisplay ??
-                      DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY
-                    }
-                    lineWidth={oristudioCpViewport.lineWidth ?? 1}
-                    points={editableCp.crease_pattern.points}
-                    vertices={editableCpVertexPoints}
-                    pinnedVertices={pinnedVertices}
-                    pointSize={oristudioCpViewport.pointSize ?? 1}
-                    circles={editableCp.crease_pattern.circles}
-                    circleRadiusToSvg={editableCircleRadiusToSvg}
-                    foldedFigures={generatedFoldedFigures}
-                    staleFoldedFigureIds={staleFoldedFigureIds}
-                    windowedFoldedFigureIds={folded.windowIds}
-                    importedForms={cpImportedFoldedFormsGeometry}
-                    grid={editableCpVisibleGrid}
-                    gridVisible={oristudioCpViewport.gridVisible}
+                  <CpEditingSurface
+                    session={session}
+                    view={view}
+                    menu={cpContextMenu}
+                    extras={{
+                      cpDocumentHandle: editableCpHandle,
+                      images: imageAnnotations,
+                      regions: regionAnnotations,
+                      overlayBoxes: bindings.overlayBoxes,
+                      foldedOrbit: folded.orbit,
+                      foldedFigures: generatedFoldedFigures,
+                      staleFoldedFigureIds,
+                      windowedFoldedFigureIds: folded.windowIds,
+                      importedForms: cpImportedFoldedFormsGeometry,
+                      pinnedVertices,
+                      facePick: heldFacePick,
+                      onTextCreate: annotations.createTextAt,
+                      onTextCreateBox: annotations.createTextBoxFromDrag,
+                    }}
                   />
-                  <ContextMenu
-                    open={cpContextMenu.controller.open}
-                    x={cpContextMenu.controller.x}
-                    y={cpContextMenu.controller.y}
-                    items={cpContextMenu.controller.items}
-                    onOpenChange={cpContextMenu.controller.onOpenChange}
-                    onCloseAutoFocus={cpContextMenu.controller.onCloseAutoFocus}
-                  />
-                  {webglOverlayView && measure.layer && <CpMeasureLayer {...measure.layer} />}
-                  {webglOverlayView && (
-                    <CpFoldAngleLayer
-                      lineSegments={editableCp?.crease_pattern.line_segments}
-                      toolCandidates={input.canvas.toolCommandPreviewSegments}
-                      toolReplacedLineIds={input.canvas.toolReplacedLineIds}
-                    />
-                  )}
-                  {/* Subscribes to the camera itself and renders nothing without
-                    an option, so it needs no gate of its own. */}
-                  <CpToolOptionLayer option={input.proposal.option} />
                   {webglOverlayView && (oristudioCpAnnotations.length > 0 || editingTextId) && (
                     <CpTextAnnotationLayer
                       annotations={oristudioCpAnnotations}
@@ -1300,51 +913,17 @@ function CreasePatternPanelBody() {
                   {cpLoadError && <code className="cp-panel__unopened-reason">{cpLoadError}</code>}
                 </div>
               )}
-              <ViewportToolbar
-                ariaLabel={t(
-                  'panels:creasePattern.viewportControls',
-                  'Crease pattern viewport controls'
-                )}
-                zoomPercent={zoomPercent}
-                zoomIn={() => cpCamera()?.zoomIn()}
-                zoomOut={() => cpCamera()?.zoomOut()}
-                fitToView={() => cpCamera()?.fit()}
-                setZoomLevel={setZoomLevel}
-                panToolActive={panToolActive}
-                togglePanTool={() => setPanToolActive((active) => !active)}
-                panShortcutLabel={shortcutLabelForAction('viewport.pan', shortcutResolution)}
-                viewRotation={viewRotation}
-                rotateView={(direction) =>
-                  cpCamera()?.rotateBy(direction * VIEW_ROTATION_STEP_RADIANS)
-                }
-                setViewRotation={(degrees) => cpCamera()?.rotateTo((degrees * Math.PI) / 180)}
-                rotateCcwShortcutLabel={shortcutLabelForAction(
-                  'viewport.rotateCcw',
-                  shortcutResolution
-                )}
-                rotateCwShortcutLabel={shortcutLabelForAction(
-                  'viewport.rotateCw',
-                  shortcutResolution
-                )}
-                resetViewRotation={() => cpCamera()?.rotateReset()}
+              <CpCanvasBar
+                session={session}
+                view={view}
                 groups={
                   favoriteToolbarGroup ? [...viewportGroups, favoriteToolbarGroup] : viewportGroups
                 }
                 phoneViewControls="collapsed"
+                creaseAngleOpen={creaseAnglePopoverOpen}
+                onCreaseAngleOpenChange={setCreaseAnglePopoverOpen}
+                boundaryRef={cpViewportRef}
               />
-              {/* Portals itself, so where it is mounted only decides its
-                  lifetime. Beside the bar rather than inside it because it
-                  outlives the field it anchors to: `Shift+A` opens it on a
-                  phone, where there is no field at all. */}
-              {editableCp && creaseAnglePopoverOpen && (
-                <CreaseAnglePopover
-                  degrees={activeCpCreaseAngle}
-                  onChange={enterCreaseAngle}
-                  onClose={() => setCreaseAnglePopoverOpen(false)}
-                  anchorRef={creaseAngleAnchorRef}
-                  boundaryRef={cpViewportRef}
-                />
-              )}
               {/* Outside the bar rather than in it: the picker is
                   `display: none`, so as a toolbar item it would be a group with
                   nothing visible in it — and the bar draws a hairline between

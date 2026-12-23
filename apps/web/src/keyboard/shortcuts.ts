@@ -1070,7 +1070,7 @@ const FOLD_SHORTCUTS: ShortcutDefinition[] = [
  * only the four camera verbs and decline the rest outright, so "declines
  * somewhere" would sweep in nearly everything.
  *
- * Declared here while the truth lives in `CreasePatternPanel`'s switch, so the
+ * Declared here while the truth lives in `handleCpViewportShortcut`, so the
  * two can drift. The set is typed to `ViewportShortcutId`, which stops a
  * non-viewport id being added at all. Menu and CP-action executors cannot
  * decline, so the claim would be a lie for them.
