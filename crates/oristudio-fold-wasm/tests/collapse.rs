@@ -39,8 +39,12 @@
 //!   cases are in `collapse_angles.rs`), where Import CP of the same pattern
 //!   is refused there, and so is a 3D step after the Collapse, which trusts
 //!   nothing; a replay keeps the engine's own check; a new line
-//!   along an old one is refused with its list, and the Layer order dialog
-//!   does not open on a Collapse, so no face can be held for one;
+//!   along an old one is refused with its list, and Import CP's Layer order
+//!   opening does not open on a Collapse, so no face can be held for one;
+//! - the Layer order dialog opens on a held Collapse as Adjust order opens
+//!   the state its order on screen lands, and an Apply of any order of it
+//!   comes back as the op the ‹ n of m › builds for that order, byte for
+//!   byte (Edit layer order…, `implementation-plans/fold-order-constraints.md`);
 //! - a stored op whose order no longer reads, whose stretch the parent no
 //!   longer has, or whose new entry carries a key it does not know, is
 //!   refused.
@@ -51,14 +55,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_fold::collapse::derive;
 use oristudio_fold::reversal::StateRef;
+use oristudio_fold::steer::{LayerSource, StateFaces};
 use oristudio_fold::{
     CollapseCrease, CollapseNamed, CollapseTo, CreasePatternInput, ImportRefusal, ImportTarget,
-    Imported, StartSide, collapse_flat_findings, flat_findings,
+    Imported, KernelFrame, Reordering, StartSide, State, collapse_flat_findings, flat_findings,
 };
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::{canonical_keys, spatial_canonical_keys};
 use oristudio_fold_wasm::io::{
-    Collapse, CpFile, CpFormat, HeldMove, Imports, JumpOp, Limits, OpenedHeld, Target,
+    Collapse, CpFile, CpFormat, HeldMove, Imports, IoCallError, JumpOp, LayerOpening, Limits,
+    OpenedHeld, Target, collapse_order, reorder,
 };
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
@@ -251,7 +257,8 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
         Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
         Err(e) => panic!("{e}"),
     }
-    // The Layer order dialog does not open on it; its own ‹ n of m › chooses.
+    // Import CP's Layer order opening does not open on it: Edit layer order…
+    // opens it as Adjust order opens a state (`collapse_order`, below).
     match imports.layer_opening(import, &[]) {
         Ok(Outcome::Refused(r)) => assert_eq!(r.code(), "import_layer_unavailable"),
         other => panic!("{other:?}"),
@@ -269,6 +276,163 @@ fn an_order_of_a_held_collapse_is_the_op_a_step_stores_and_lands_again() {
             .is_err()
     );
     assert!(imports.release(import));
+}
+
+/// Every choice of a held Collapse's orders, one listed order per
+/// component, the last component stepping fastest.
+fn choices(components: &[usize]) -> Vec<Vec<usize>> {
+    let mut all = vec![Vec::new()];
+    for &orders in components {
+        all = all
+            .into_iter()
+            .flat_map(|choice: Vec<usize>| {
+                (0..orders.max(1)).map(move |k| {
+                    let mut next = choice.clone();
+                    next.push(k);
+                    next
+                })
+            })
+            .collect();
+    }
+    all
+}
+
+fn collapse_opening(imports: &Imports, import: u32, choice: &[usize]) -> LayerOpening {
+    match collapse_order::opening(imports, import, choice) {
+        Ok(Outcome::Ok(opening)) => opening,
+        Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// `order`'s relations over the dialog's faces of `state`'s paper, flat,
+/// as Apply hands them: what an Apply of that order gives.
+fn applied_relations(opening: &LayerOpening, state: &State, order: &State) -> Vec<u32> {
+    let layer = LayerSource::from_oriedita(&opening.source).unwrap_or_else(|e| panic!("{e}"));
+    let reordering = Reordering::of(state).unwrap_or_else(|e| panic!("{e}"));
+    let faces = StateFaces::of(
+        &layer,
+        reordering.unordered(),
+        &KernelFrame::of(state.sheet()),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    faces
+        .oriedita_relations(&layer, reordering.unordered(), order.order())
+        .unwrap_or_else(|e| panic!("{e}"))
+        .iter()
+        .flat_map(|r| [r.upper_face as u32, r.lower_face as u32])
+        .collect()
+}
+
+fn collapse_picked(
+    imports: &Imports,
+    import: u32,
+    choice: &[usize],
+    digest: &str,
+    relations: &[u32],
+) -> Result<Collapse, IoCallError> {
+    match collapse_order::pick(imports, import, choice, digest, relations)? {
+        Outcome::Ok(collapse) => Ok(collapse),
+        Outcome::Refused(r) => panic!("refused: {:?}", r.refusal),
+    }
+}
+
+/// The book's two ends folded in over its middle through both layers, the
+/// top end down and the bottom end up, each a valley seen from above (a
+/// valley on the sheet's left half and a mountain on its right, as
+/// `quarters` draws one): the two flaps overlap, and neither reaches the
+/// other's fold, so either lies on top, or inside the other.
+fn two_flaps() -> CollapseNamed {
+    named(json!({
+        "creases": [],
+        "newCreases": [
+            { "a": [0.0, 0.6875], "b": [0.5, 0.6875], "to": "valley" },
+            { "a": [0.5, 0.6875], "b": [1.0, 0.6875], "to": "mountain" },
+            { "a": [0.0, 0.3125], "b": [0.5, 0.3125], "to": "valley" },
+            { "a": [0.5, 0.3125], "b": [1.0, 0.3125], "to": "mountain" }
+        ],
+        "newMarks": []
+    }))
+}
+
+/// Edit layer order… on the book's two flaps: the dialog opens on the order
+/// on screen exactly as Adjust order opens the state it lands, and an Apply
+/// of any order of the Collapse, from any order it opened on, comes back as
+/// the op the ‹ n of m › builds for that order.
+#[test]
+fn the_layer_order_dialog_chooses_a_collapses_order_as_its_op() {
+    let mut bridge = Bridge::new();
+    let parent = book(&mut bridge);
+    let mut imports = Imports::new();
+    let named = two_flaps();
+    let opened = match imports.open_collapse(&bridge, parent, &named, &Limits::default(), None) {
+        Ok(Outcome::Ok(opened)) => opened,
+        other => panic!("{other:?}"),
+    };
+    // Either flap on top, or one inside the other.
+    assert_eq!((opened.count.orders, opened.count.exact), (4, true));
+    let import = opened.import;
+    let components: Vec<usize> = opened.components.iter().map(|c| c.orders).collect();
+    let all = choices(&components);
+    assert_eq!(all.len() as u64, opened.count.orders);
+    let ops: Vec<Collapse> = all
+        .iter()
+        .map(|choice| match imports.collapse_op(import, choice) {
+            Ok(Outcome::Ok(collapse)) => collapse,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let states: Vec<u32> = ops
+        .iter()
+        .map(|collapse| landed(&mut bridge, parent, &Op::Collapse(collapse.clone())))
+        .collect();
+    let state = |k: usize| {
+        bridge
+            .flat_state(states[k])
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+
+    for (k, choice) in all.iter().enumerate() {
+        let opening = collapse_opening(&imports, import, choice);
+        // Adjust order's opening of the state the order on screen lands.
+        let adjusting = match reorder::opening(state(k)) {
+            Outcome::Ok(opening) => opening,
+            Outcome::Refused(r) => panic!("refused: {:?}", r.refusal),
+        };
+        assert_eq!(opening.source.digest, adjusting.source.digest);
+        assert_eq!(
+            serde_json::to_value(opening.look).unwrap_or_default(),
+            serde_json::to_value(adjusting.look).unwrap_or_default()
+        );
+        assert!(opening.held.is_none(), "nothing is held");
+        let digest = opening.source.digest.clone();
+        for (j, op) in ops.iter().enumerate() {
+            let relations = applied_relations(&opening, state(k), state(j));
+            let picked = collapse_picked(&imports, import, choice, &digest, &relations)
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(&picked, op, "order {j} applied from order {k}");
+        }
+    }
+
+    // Relations over another fold, or not in pairs, are the caller's mistake;
+    // so is a choice that names no order.
+    let first = collapse_opening(&imports, import, &all[0]);
+    let relations = applied_relations(&first, state(0), state(1));
+    let elsewhere = collapse_picked(&imports, import, &all[0], "elsewhere", &relations);
+    assert_eq!(elsewhere.map_err(|e| e.code()), Err("invalid_input"));
+    let odd = collapse_picked(
+        &imports,
+        import,
+        &all[0],
+        &first.source.digest,
+        &relations[1..],
+    );
+    assert_eq!(odd.map_err(|e| e.code()), Err("invalid_input"));
+    let beyond: Vec<usize> = components.iter().map(|&n| n + 1).collect();
+    assert!(collapse_order::opening(&imports, import, &beyond).is_err());
+    assert!(imports.release(import));
+    // A released Collapse is gone.
+    assert!(collapse_order::opening(&imports, import, &all[0]).is_err());
 }
 
 /// The one vertex Edit's foldability check marks beside a refusal: its

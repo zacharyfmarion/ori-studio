@@ -661,6 +661,24 @@ const api = {
     return call((calls) => calls.collapseOp(importHandle, choice));
   },
 
+  /** Edit layer order…: the Layer order dialog's opening on an order of a held flat Collapse. Nothing is held. */
+  async collapseLayerOpening(
+    importHandle: number,
+    choice: readonly number[]
+  ): Promise<FoldEngineOutcome<FoldAdjustOrderOpening>> {
+    return call((calls) => calls.collapseLayerOpening(importHandle, choice));
+  },
+
+  /** Edit layer order…: the `collapse` op of the order the dialog's Apply chose. Nothing lands. */
+  async collapsePickLayerOrder(
+    importHandle: number,
+    choice: readonly number[],
+    digest: string,
+    relations: Uint32Array
+  ): Promise<FoldEngineOutcome<FoldCollapseStep>> {
+    return call((calls) => calls.collapsePickLayerOrder(importHandle, choice, digest, relations));
+  },
+
   /** Start from Edit's folded figure: the kernel's paper scene of it. */
   async importEditFoldedFigure(
     scene: OristudioCpFoldedPaperScene,

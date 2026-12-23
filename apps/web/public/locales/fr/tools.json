@@ -659,6 +659,8 @@
       "acceptUpdate": "Utiliser les ordres et mettre à jour l’étape",
       "back": "Retour",
       "choose": "Choisir l’ordre des couches",
+      "constrainFailed": "Cet ordre n’a pas pu être ajouté comme étape. Réessayez, ou utilisez les flèches.",
+      "constrainUnavailable": "La boîte de dialogue Ordre des couches ne peut pas s’ouvrir sur cet ordre. Utilisez les flèches pour le choisir.",
       "count_one": "Ordre {{index}} sur {{count}}",
       "count_many": "Ordre {{index}} sur {{count}}",
       "count_other": "Ordre {{index}} sur {{count}}",
