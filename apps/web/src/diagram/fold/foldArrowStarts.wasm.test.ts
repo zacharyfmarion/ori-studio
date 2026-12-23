@@ -21,6 +21,7 @@ import {
   type PictureLine,
   type StepArrowPicture,
 } from './foldArrowLooks';
+import type { FoldMark } from './foldArrowUnder';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { actionSeenIn } from './foldRunCapture';
 import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
@@ -110,7 +111,7 @@ describe('a tuck’s loop over its tip', () => {
       [lands[0] - mm(4), lands[1] + mm(6)],
     ],
   ];
-  const laid = (rest: Partial<KnownDiagramAnnotation>) =>
+  const laid = (rest: Partial<FoldMark>) =>
     laidFoldArrows(
       [
         {

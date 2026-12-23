@@ -1,0 +1,279 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PicturePoint } from '../../diagram/annotate/annotationModel';
+import {
+  createDiagram,
+  type DiagramCpRender,
+  type KnownDiagramAnnotation,
+} from '../../diagram/document/diagramDocument';
+import { storedSceneJson } from '../../diagram/document/diagramFile';
+import { cpStep, scenePicture, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
+import { face, sceneOf } from '../../lib/paper/paperScene.fixtures';
+import type { ScenePoint } from '../../lib/paper/paperScene';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { TooltipProvider } from '../ui/Tooltip';
+import { DiagramDepthControls } from './DiagramDepthControls';
+
+const tracked = vi.hoisted(() => ({ behind: vi.fn(), styled: vi.fn() }));
+vi.mock('../../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics')>()),
+  trackDiagramAnnotationBehind: tracked.behind,
+  trackDiagramMarkStyled: tracked.styled,
+}));
+
+/**
+ * A mark's place in the folds, bound to the store: how deep it goes at each
+ * end, and on a fold arrow how it is drawn there; the rows found by role and
+ * name as a person reads them.
+ */
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
+
+const rect = (x0: number, y0: number, x1: number, y1: number): ScenePoint[] => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+];
+/** A square sheet, a flap over the right of it, and one over that flap's right half. */
+const FOLDED = {
+  ...scenePicture(),
+  sceneJson: storedSceneJson(
+    sceneOf([
+      face([rect(0, 0, 100, 100)], { face: 0 }),
+      face([rect(50, 20, 90, 80)], { face: 1 }),
+      face([rect(70, 30, 95, 70)], { face: 2 }),
+    ])
+  )!,
+  key: 'scene-folded',
+};
+
+let root: Root | null = null;
+let host: HTMLDivElement | null = null;
+
+beforeEach(() => {
+  tracked.behind.mockClear();
+  tracked.styled.mockClear();
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+});
+
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  host?.remove();
+  host = null;
+});
+
+const state = () => useWorkspaceStore.getState();
+const mark = () => stepsIn(state().diagram!)[0]!.annotations[0] as KnownDiagramAnnotation;
+
+/** The section as the Layers pane mounts it, on the first mark of the document's one step. */
+function Section({ editable }: { editable: boolean }) {
+  const step = useWorkspaceStore((store) => stepsIn(store.diagram!)[0]!);
+  return (
+    <DiagramDepthControls
+      step={step}
+      annotation={step.annotations[0] as KnownDiagramAnnotation}
+      editable={editable}
+    />
+  );
+}
+
+function show(
+  annotation: KnownDiagramAnnotation,
+  { render = FLAT, editable = true }: { render?: DiagramCpRender; editable?: boolean } = {}
+) {
+  useWorkspaceStore.setState({
+    diagram: {
+      ...createDiagram({ newId: () => 'diagram-1' }),
+      steps: [{ ...cpStep('step-f', render, FOLDED), annotations: [annotation] }],
+    },
+  });
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  act(() =>
+    root!.render(
+      <TooltipProvider>
+        <Section editable={editable} />
+      </TooltipProvider>
+    )
+  );
+}
+
+const field = (name: string) =>
+  host!.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
+const press = (name: string) =>
+  act(() => host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click());
+const look = (name: string) =>
+  [...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Behind"] button')].find(
+    (button) => button.textContent === name
+  );
+const undoSteps = () => state().diagramHistory.past.length;
+
+const arrow = (rest: Partial<KnownDiagramAnnotation> = {}): KnownDiagramAnnotation => ({
+  id: 'a-1',
+  kind: 'valley-arrow',
+  from: [0.1, 0.5],
+  to: [0.8, 0.5],
+  bend: 0.02,
+  ...rest,
+});
+
+describe('an arrow’s Depths', () => {
+  it('count the flaps each end goes under, from 0 in front of them all, one undo step a change', () => {
+    show(arrow());
+    expect([field('Tail Depth')!.value, field('Tip Depth')!.value]).toEqual(['0', '0']);
+    const past = undoSteps();
+    press('Increase Tip Depth');
+    expect(mark().under).toEqual({ to: 1 });
+    expect(undoSteps()).toBe(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change depth');
+    press('Increase Tip Depth');
+    press('Increase Tip Depth');
+    expect(mark().under).toEqual({ to: 3 });
+    // The front flap, the one under it, and the sheet from the fold line: no deeper.
+    press('Increase Tip Depth');
+    expect(mark().under).toEqual({ to: 3 });
+    expect(undoSteps()).toBe(past + 3);
+    press('Increase Tail Depth');
+    expect(mark().under).toEqual({ from: 1, to: 3 });
+    expect([field('Tail Depth')!.value, field('Tip Depth')!.value]).toEqual(['1', '3']);
+  });
+
+  it('are counted once, when the arrow first goes under, by the end that did', () => {
+    show(arrow());
+    press('Increase Tip Depth');
+    press('Increase Tip Depth');
+    press('Increase Tail Depth');
+    expect(tracked.behind.mock.calls).toEqual([['valley_arrow', 'tip', '1']]);
+  });
+
+  it('keep an end’s row where it has nothing to go under, at 0 and saying why', () => {
+    // Its tail off the paper, over nothing.
+    show(arrow({ from: [-0.4, 0.5], to: [0.2, 0.5] }));
+    expect(field('Tail Depth')!.disabled).toBe(true);
+    expect(field('Tail Depth')!.value).toBe('0');
+    expect(host!.querySelector('[title="Nothing lies over it here"]')).not.toBeNull();
+    expect(field('Tip Depth')!.disabled).toBe(false);
+  });
+
+  it('show the deepest there is for a Depth set deeper, and keep the one set until it is changed', () => {
+    show(arrow({ under: { to: 9 } }));
+    expect(field('Tip Depth')!.value).toBe('3');
+    act(() => field('Tip Depth')!.focus());
+    act(() => field('Tip Depth')!.blur());
+    expect(mark().under).toEqual({ to: 9 });
+    press('Decrease Tip Depth');
+    expect(mark().under).toEqual({ to: 2 });
+  });
+
+  it('keep one set deeper than its end goes while the other end, or how the arrow is drawn, is changed', () => {
+    show(arrow({ under: { to: 9 } }));
+    press('Increase Tail Depth');
+    expect(mark().under).toEqual({ from: 1, to: 9 });
+    act(() => look('Hidden')!.click());
+    expect(mark().under).toEqual({ from: 1, to: 9, hidden: true });
+  });
+
+  it('are those that draw a mark saved with its ends behind a flap most nearly, and take its place when changed', () => {
+    show(arrow({ behind: { to: 1 } }));
+    expect([field('Tail Depth')!.value, field('Tip Depth')!.value]).toEqual(['0', '1']);
+    expect(mark().behind).toEqual({ to: 1 });
+    press('Increase Tail Depth');
+    expect(mark()).toEqual(arrow({ under: { from: 1, to: 1 } }));
+  });
+
+  it('can put a mark saved behind a flap in front, even where it is dotted less than a Depth hides', () => {
+    const line: KnownDiagramAnnotation = {
+      id: 'l-1',
+      kind: 'valley-line',
+      from: [-0.3, 0.1],
+      to: [0.004, 0.1],
+    };
+    show({ ...line, behind: { to: 1 } });
+    expect(field('Depth')!.value).toBe('1');
+    press('Decrease Depth');
+    expect(mark()).toEqual(line);
+    expect(field('Depth')!.disabled).toBe(true);
+  });
+
+  it('cannot be changed on a step that cannot be edited', () => {
+    show(arrow({ under: { to: 1 } }), { editable: false });
+    expect(field('Tail Depth')!.disabled).toBe(true);
+    expect(field('Tip Depth')!.disabled).toBe(true);
+    expect(look('Hidden')!.disabled).toBe(true);
+  });
+});
+
+describe('how a fold arrow is drawn where it is under the paper', () => {
+  it.each(['valley-arrow', 'mountain-arrow', 'fold-unfold-arrow'] as const)(
+    'is chosen on a %s once an end is under, dotted to begin with, and goes with the last end',
+    (kind) => {
+      show(arrow({ kind }));
+      expect(look('Dotted')).toBeUndefined();
+      press('Increase Tip Depth');
+      expect(look('Dotted')!.getAttribute('aria-pressed')).toBe('true');
+      const past = undoSteps();
+      act(() => look('Hidden')!.click());
+      expect(mark().under).toEqual({ to: 1, hidden: true });
+      expect(undoSteps()).toBe(past + 1);
+      // Pressed again, nothing changes and nothing is counted.
+      act(() => look('Hidden')!.click());
+      expect(undoSteps()).toBe(past + 1);
+      expect(tracked.styled.mock.calls).toEqual([
+        [`${kind.replaceAll('-', '_')}`, 'behind_look', 'hidden'],
+      ]);
+      // Kept as the arrow goes deeper, and gone once it is in front.
+      press('Increase Tail Depth');
+      expect(mark().under).toEqual({ from: 1, to: 1, hidden: true });
+      press('Decrease Tail Depth');
+      press('Decrease Tip Depth');
+      expect(mark()).toEqual(arrow({ kind }));
+      expect(look('Dotted')).toBeUndefined();
+    }
+  );
+
+  it('is dotted again with Dotted', () => {
+    show(arrow({ under: { to: 1, hidden: true } }));
+    act(() => look('Dotted')!.click());
+    expect(mark().under).toEqual({ to: 1 });
+    expect(tracked.styled.mock.calls).toEqual([['valley_arrow', 'behind_look', 'dotted']]);
+  });
+});
+
+describe('the Depth of any other mark', () => {
+  it('is a pleat arrow’s two, always dotted', () => {
+    show(arrow({ kind: 'pleat-arrow' }));
+    press('Increase Tip Depth');
+    expect(mark().under).toEqual({ to: 1 });
+    expect(look('Dotted')).toBeUndefined();
+  });
+
+  it.each([
+    ['valley-line', [0.1, 0.5], [0.8, 0.5]],
+    ['circle', [0.8, 0.5], [0.8, 0.5]],
+  ] as [KnownDiagramAnnotation['kind'], PicturePoint, PicturePoint][])(
+    'is one for the whole of a %s, always dotted',
+    (kind, from, to) => {
+      show({ id: 'm-1', kind, from, to });
+      expect(field('Tail Depth')).toBeNull();
+      press('Increase Depth');
+      expect(mark().under).toEqual({ from: 1 });
+      expect(tracked.behind.mock.calls).toEqual([[kind.replaceAll('-', '_'), 'whole', '1']]);
+      expect(look('Dotted')).toBeUndefined();
+    }
+  );
+
+  it('is none for a mark that lies on no layer', () => {
+    show({ id: 'l-1', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'A' });
+    expect(host!.textContent).toBe('');
+  });
+
+  it('is one line saying why on a picture that knows no flaps', () => {
+    show(arrow(), { render: { mode: 'crease-pattern', rotationDeg: 0 } });
+    expect(host!.textContent).toBe('In the foldsOnly a folded picture knows its flaps.');
+    expect(field('Tip Depth')).toBeNull();
+  });
+});

@@ -67,7 +67,7 @@ export const MOST_OF_ITS_LENGTH = 0.5;
 
 /**
  * How near a pocket's rim a point lies to be on it: far under any print, and
- * over the millionth of the picture a pocket's corners are kept to.
+ * over roundoff.
  */
 const ON_THE_RIM = 1e-5;
 

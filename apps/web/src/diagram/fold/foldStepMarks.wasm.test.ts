@@ -22,8 +22,8 @@ import i18n from '../../i18n';
 import type { Point } from '../../lib/geometry';
 import { arrowApex, withStandingEnds, type PicturePoint } from '../annotate/annotationModel';
 import { drawnArrowPolyline } from '../annotate/annotationHit';
-import { tuckHiddenStretches } from '../annotate/behindFlaps';
 import { INK_UNITS, mmInPictureUnits } from '../annotate/canvasInk';
+import { CANVAS_SIZES, underPaper } from '../annotate/markUnder';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
@@ -35,7 +35,7 @@ import {
   stepFoldedCreases,
   type FoldStepAction,
 } from './foldStepMarkPlan';
-import { foldStepPicture } from './foldStepPicture';
+import { foldStepPicture, pictureLayers, type FoldStepPicture } from './foldStepPicture';
 
 /**
  * A Fold step's marks in the Diagram drawn from the real engine's picture of
@@ -140,6 +140,23 @@ function pointAlong(line: readonly PicturePoint[], share: number): PicturePoint 
   }
   return line[line.length - 1]!;
 }
+
+/** Where a state's picture, from the front and unturned, draws a point of its scene. */
+function onPictureOf({ subfaces }: FoldScene): (point: Point) => [number, number] {
+  const corners = subfaces.flatMap(({ polygon }) => polygon);
+  const [xs, ys] = [corners.map(({ x }) => x), corners.map(({ y }) => y)];
+  const [minX, maxY] = [Math.min(...xs), Math.max(...ys)];
+  const longer = Math.max(Math.max(...xs) - minX, maxY - Math.min(...ys));
+  return ({ x, y }) => [(x - minX) / longer, (maxY - y) / longer];
+}
+
+/** What of a mark is under the paper, as the canvas draws it on the picture it came with. */
+const hiddenOn = ({ captured, marks }: FoldStepPicture, mark: KnownDiagramAnnotation) =>
+  underPaper(mark, {
+    layers: pictureLayers(captured, FOLD_PULL_RENDER)!,
+    marks,
+    ...CANVAS_SIZES,
+  });
 
 /** How far a point is from a ring's edge. */
 function distanceToRing(
@@ -324,7 +341,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         expect(grip.hidden_image).toBe(0);
       }
     }
-    expect(arrows.every((arrow) => arrow.behind === undefined)).toBe(true);
+    expect(arrows.every((arrow) => arrow.under === undefined)).toBe(true);
     // Mirrored across the diagonal, ear to ear, and across the other diagonal within each ear.
     const side = arrows.map((arrow) => Math.sign(arrow.bend!));
     expect(side[0]).toBe(-side[2]!);
@@ -809,7 +826,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
   });
 
   /** The marks a step's picture draws on the state before it. */
-  const marksOf = (
+  const pictureOf = (
     step: Pick<ReturnType<typeof stepOf>, 'parent' | 'child' | 'summary'>,
     action: FoldStepAction
   ) =>
@@ -821,7 +838,8 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         action,
       },
       FOLD_PULL_RENDER
-    ).marks;
+    );
+  const marksOf = (...args: Parameters<typeof pictureOf>) => pictureOf(...args).marks;
 
   it('circles both pairs a symmetric point-onto-point fold brings together, an arrow for each; a fold in half and a precrease keep one', async () => {
     const calls = await engine();
@@ -1047,7 +1065,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
         expect([grip.hidden_at, grip.hidden_image], name).toEqual([0, 0]);
       const arrows = marksOf(step, placed).filter((mark) => mark.kind === 'valley-arrow');
       expect(arrows, name).toHaveLength(1);
-      expect(arrows[0]!.behind, name).toBeUndefined();
+      expect(arrows[0]!.under, name).toBeUndefined();
     }
   });
 
@@ -1066,7 +1084,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     const [mountain, ...others] = arrowsOf(behind);
     expect(others).toEqual([]);
     expect(mountain!.kind).toBe('mountain-arrow');
-    expect(mountain!.behind?.to ?? 0).toBeGreaterThan(0);
+    expect(mountain!.under?.to ?? 0).toBeGreaterThan(0);
     // Reversed inside, the corner goes in between the outer layers, which stay — but a reverse fold's arrow runs
     // round the outside from its tip, and is left out where that way lies wholly over the model, as here: its line
     // says the fold alone.
@@ -1100,7 +1118,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     }
   });
 
-  it('draws a tuck’s arrow into the pocket its flap goes into, dotted over it, and into it at its head', async () => {
+  it('draws a tuck’s arrow into the pocket its flap goes into, dotted from the edge it goes under to its head', async () => {
     const calls = await engine();
     const sequence = JSON.parse(readFileSync(resolve(FIXTURES, 'tuck-under-two-flaps.osf'), 'utf8'))
       .workspace.foldSequences[0];
@@ -1110,39 +1128,43 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     const arrowOf = (op: FoldOp) => {
       const step = stepOf(calls, flaps, op);
       const placed = foldStepAction(step.action, { op, parent: step.parent, child: step.child });
-      const arrows = marksOf(step, placed).filter((mark) => mark.kind === 'valley-arrow');
+      const picture = pictureOf(step, placed);
+      const arrows = picture.marks.filter((mark) => mark.kind === 'valley-arrow');
       expect(arrows).toHaveLength(1);
       // The arrow as it would be drawn with nothing to run it into the pocket.
       const { tuckFlap: _flap, ...unmoved } = placed;
       const [kept] = marksOf(step, unmoved).filter((mark) => mark.kind === 'valley-arrow');
-      return { placed, arrow: arrows[0]!, kept: kept! };
-    };
-    // Drawn as the canvas draws, `INK_UNITS` to an ink; at no ink at all, only its way over the pocket is dotted.
-    const dotted = (arrow: KnownDiagramAnnotation, ink: number) =>
-      tuckHiddenStretches(
-        drawnArrowPolyline(arrow, INK_UNITS),
-        arrow.behind!,
-        arrow.pocket!,
-        { orders: [], covers: [] },
-        ink
+      const pockets = (placed.pocket?.front ?? []).map((ring) =>
+        ring.map(onPictureOf(step.parent))
       );
+      const arrow = arrows[0]!;
+      return { pockets, arrow, kept: kept!, hidden: hiddenOn(picture, arrow) };
+    };
+    /** Where an arrow's one dotted stretch starts, which runs to its end and takes its head with it. */
+    const goesUnder = ({ arrow, hidden }: ReturnType<typeof arrowOf>) => {
+      const [[start, end], ...more] = hidden!.stretches as [readonly [number, number]];
+      expect(more).toEqual([]);
+      expect(end).toBe(1);
+      expect(hidden!.head).toBe(true);
+      return { start, at: pointAlong(drawnArrowPolyline(arrow, INK_UNITS), start) };
+    };
+    // A stored picture's corners are rounded: an edge is where it is to a hundredth of a millimetre.
+    const onEdge = mmInPictureUnits(0.01);
 
     // The top folded down and tucked under both corner flaps, as the example does: two pockets, one under the
     // tip of each. The engine's arrow, down the middle, lands between them, on top: it would dot paper nothing
     // lies over. Neither top corner goes in; the top edge does, so the arrow runs from it into one of them.
     const top = arrowOf(sequence.steps[2].op);
-    expect(top.placed.pocket?.front).toHaveLength(2);
-    expect(top.arrow.pocket).toHaveLength(2);
-    expect(top.arrow.behind?.to).toBeGreaterThanOrEqual(1);
+    expect(top.pockets).toHaveLength(2);
     expect(
-      Math.min(...top.kept.pocket!.map((ring) => distanceToRing(top.kept.to, ring)))
+      Math.min(...top.pockets.map((ring) => distanceToRing(top.kept.to, ring)))
     ).toBeGreaterThan(mmInPictureUnits(5));
     const { from, to } = top.arrow;
     // From the top edge, set in 3 mm square from it, straight down to where the fold lands that point: in a
     // pocket, which its head goes into.
     expect(from[1]).toBeCloseTo(mmInPictureUnits(3), 6);
     expect(to[0]).toBeCloseTo(from[0], 6);
-    const pocket = top.arrow.pocket!.find((ring) => ringContains(ring, to, 1e-6))!;
+    const pocket = top.pockets.find((ring) => ringContains(ring, to, 1e-6))!;
     expect(pocket).toBeDefined();
     // Its head two millimetres in, at least, from where its way passes under the flap's tip.
     const way = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -1153,16 +1175,11 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       ];
       expect(ringContains(pocket, point, 1e-6)).toBe(true);
     }
-    // Dotted from the pocket's edge to its head, and by its head's run, which starts farther back.
-    const [over] = dotted(top.arrow, 0) as [[number, number]];
-    expect(over[1]).toBeCloseTo(1, 12);
-    const under = pointAlong(drawnArrowPolyline(top.arrow, INK_UNITS), over[0]);
-    expect(distanceToRing(under, pocket)).toBeLessThan(1e-6);
-    const [[start, end], ...more] = dotted(top.arrow, INK_UNITS) as [[number, number]];
-    expect(more).toEqual([]);
-    expect(end).toBe(1);
-    expect(start).toBeLessThan(over[0]);
-    expect(start).toBeGreaterThan(0.5);
+    // Under the front flap, dotted from the pocket's edge.
+    expect(top.arrow.under).toEqual({ to: 1 });
+    const under = goesUnder(top);
+    expect(distanceToRing(under.at, pocket)).toBeLessThan(onEdge);
+    expect(under.start).toBeGreaterThan(0.5);
 
     // The top-left corner folded in along a line of its own, under the left flap: it lands in its pocket, so its
     // arrow is the one it always was, from the corner — a plain arc, the fold taking the corner well off the middle
@@ -1180,11 +1197,11 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       seed: all,
       landing: { kind: 'against', targets: [[0.05, 0.05]] },
     });
-    expect(lands.arrow.pocket).toHaveLength(1);
+    expect(lands.pockets).toHaveLength(1);
     expect(lands.arrow.hook).toBeUndefined();
     const along = mmInPictureUnits(3) * Math.SQRT1_2;
     expect(apart(lands.arrow.from, onSquare(along, 1 - along))).toBeLessThan(1e-6);
-    expect(ringContains(lands.arrow.pocket![0]!, lands.arrow.to, 1e-6)).toBe(true);
+    expect(ringContains(lands.pockets[0]!, lands.arrow.to, 1e-6)).toBe(true);
     expect(lands.arrow).toEqual({ ...lands.kept, id: lands.arrow.id });
 
     // The top-left corner onto a point inside the left flap's: its way there dotted from the flap's edge, which
@@ -1195,17 +1212,12 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       seed: all,
       landing: { kind: 'against', targets: [[0.05, 0.05]] },
     });
-    const inside = dotted(corner.arrow, 0);
-    expect(inside).toHaveLength(1);
-    expect(inside[0]![1]).toBe(1);
-    expect(inside[0]![0]).toBeGreaterThan(0.7);
+    const inside = goesUnder(corner);
+    expect(inside.start).toBeGreaterThan(0.7);
+    expect(Math.min(...corner.pockets.map((ring) => distanceToRing(inside.at, ring)))).toBeLessThan(
+      onEdge
+    );
     expect(corner.arrow).toEqual({ ...corner.kept, id: corner.arrow.id });
-    // Where the stretch starts, the arrow is on the edge of the left flap's pocket.
-    const line = drawnArrowPolyline(corner.arrow, INK_UNITS);
-    const edgeAt = pointAlong(line, inside[0]![0]);
-    expect(
-      Math.min(...corner.arrow.pocket!.map((ring) => distanceToRing(edgeAt, ring)))
-    ).toBeLessThan(1e-6);
 
     // Laid over the flaps instead, it lands on top: no pocket, and its arrow as any fold's.
     const outer = arrowOf({
@@ -1214,9 +1226,9 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
       seed: all,
       landing: { kind: 'outer' },
     });
-    expect(outer.placed.pocket).toBeUndefined();
-    expect(outer.arrow.pocket).toBeUndefined();
-    expect(outer.arrow.behind).toBeUndefined();
+    expect(outer.pockets).toEqual([]);
+    expect(outer.arrow.under).toBeUndefined();
+    expect(outer.hidden).toBeNull();
   });
 
   it('draws both Axiom 6 alignments when any part of the fold is new and keeps the ordinary drawing on an existing crease', async () => {
@@ -1469,7 +1481,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(roofEdge.landsOff).toBeUndefined();
     const [shortWay] = roof.arrows;
     expect(roof.arrows).toHaveLength(1);
-    expect(shortWay).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+    expect(shortWay).toMatchObject({ hook: true, under: { to: 1, hidden: true } });
     expect(apart(shortWay!.standsOn!, onSquare(0.5, 1))).toBeLessThan(1e-9);
 
     // The roof folded behind lower down, its top 0.45 from the line: the U stands on the top, its middle down
@@ -1501,7 +1513,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     const [u] = low.arrows;
     expect(low.arrows).toHaveLength(1);
     // Stored as the edge hook is, its head behind the paper it goes under.
-    expect(u).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+    expect(u).toMatchObject({ hook: true, under: { to: 1, hidden: true } });
     // Standing on the top — (0.5, 0) in the picture — level at its print depth under it, where its arch rises
     // above the top as far as its ends lie apart: its tail on one roof edge, its tip 0.7 mm inside the other.
     const mm = mmInPictureUnits;
@@ -1577,10 +1589,8 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(clear!.standsOn).toBeUndefined();
     expect(apart(clear!.from, onSquare(0.5, 1))).toBeLessThan(1e-3);
     expect(apart(clear!.to, onSquare(0.5, -0.2))).toBeLessThan(mmInPictureUnits(1));
-    // Under the house where its way leaves it: dotted behind it from the fold line, solid past its edge
-    // (`tipLoopHiddenStretches`).
-    expect(clear!.behind?.to).toBe(1);
-    expect(clear!.behind?.from).toBeUndefined();
+    // Behind the roof's flap, from where the loop comes back onto it, and the house beneath: solid past its edge.
+    expect(clear!.under).toEqual({ to: 2 });
 
     // The house folded in half behind: the same walk leaves the right half at its eave, 135° — no tip. Its arrow
     // hooks round the edge.
@@ -1655,10 +1665,10 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     );
     const arrows = marks.filter((mark) => mark.kind === 'mountain-arrow');
     expect(arrows).toHaveLength(1);
-    // Clear of the paper that stays, the arrow loops over the tip to where it lands, behind the flap and the
-    // sheet under it where its way leaves the paper: their two layers.
+    // Clear of the paper that stays, the arrow loops over the tip to where it lands, behind the flap and the sheet
+    // beneath it from where the loop comes back onto the sheet to where its way leaves the paper.
     const [loop] = arrows;
-    expect(loop).toMatchObject({ hook: 'tip', behind: { to: 2 } });
+    expect(loop).toMatchObject({ hook: 'tip', under: { to: 2 } });
     expect(apart(loop!.from, onSquare(1, 1))).toBeLessThan(1e-3);
     expect(apart(loop!.to, onSquare(0, 0))).toBeLessThan(mmInPictureUnits(1));
   });
@@ -1707,7 +1717,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     closeTo(corner.front.across!.from, ...pointOf(at(corner.step.parent, 10.6 / 13, 9.4 / 13)));
     expect(corner.front.landsOff).toBeUndefined();
     expect(corner.arrows).toHaveLength(1);
-    expect(corner.arrows[0]).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+    expect(corner.arrows[0]).toMatchObject({ hook: true, under: { to: 1, hidden: true } });
     expect(apart(corner.arrows[0]!.standsOn!, onSquare(1, 1))).toBeLessThan(1e-9);
 
     // The top strip folded behind along y 0.7: its edge travels as far all along it, no corner farther. The arrow
@@ -1722,7 +1732,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(strip.front.tip).toBeUndefined();
     expect(strip.front.farthest).toBeUndefined();
     expect(strip.arrows).toHaveLength(1);
-    expect(strip.arrows[0]).toMatchObject({ hook: true, behind: { to: 1 } });
+    expect(strip.arrows[0]).toMatchObject({ hook: true, under: { to: 1, hidden: true } });
     expect(strip.arrows[0]!.standsOn).toBeUndefined();
     expect(middleOf(strip.arrows[0]!)[0]).toBeCloseTo(0.5, 6);
 
@@ -1739,7 +1749,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(tilted.front.farthest).toBe(true);
     closeTo(tilted.front.tip!.at, ...pointOf(at(tilted.step.parent, 0, 1)));
     expect(tilted.arrows).toHaveLength(1);
-    expect(tilted.arrows[0]).toMatchObject({ hook: true, behind: { to: 1 } });
+    expect(tilted.arrows[0]).toMatchObject({ hook: true, under: { to: 1, hidden: true } });
     expect(tilted.arrows[0]!.standsOn).toBeUndefined();
     expect(middleOf(tilted.arrows[0]!)[0]).toBeCloseTo(tilted.front.at.x, 2);
   });
@@ -1785,31 +1795,24 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     closeTo(front.tip!.at, ...pointOf(at(step.parent, 0, 0)));
     closeTo(front.tip!.image, ...pointOf(at(step.parent, 1, 1)));
     expect(front.across).toBeUndefined();
-    const { marks } = foldStepPicture(
-      {
-        shown: step.parent,
-        own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
-        moment: 'before',
-        action,
-      },
-      FOLD_PULL_RENDER
-    );
-    const arrows = marks.filter((mark) => mark.kind === 'mountain-arrow');
+    const picture = pictureOf(step, action);
+    const arrows = picture.marks.filter((mark) => mark.kind === 'mountain-arrow');
     expect(arrows).toHaveLength(1);
     // The corner lands on the paper — the other end of the long edge, on its outline — so no loop over the corner:
     // the U round the edge the walk leaves by, its head behind.
     const [u] = arrows;
     expect(u!.hook).toBe(true);
     expect(u!.standsOn).toBeUndefined();
-    expect(u!.behind).toEqual({ to: 1 });
+    expect(u!.under).toEqual({ to: 1, hidden: true });
     const middle: [number, number] = [(u!.from[0] + u!.to[0]) / 2, (u!.from[1] + u!.to[1]) / 2];
     expect(apart(middle, onSquare(0.5, 0))).toBeLessThan(mmInPictureUnits(4));
-    // It goes under the half that moves, and none of the paper that stays.
-    const [under] = u!.pocket!;
-    const corners = [onSquare(0, 0), onSquare(1, 0), onSquare(0.5, 0.5)];
-    expect(under).toHaveLength(3);
-    for (const corner of corners)
-      expect(under!.some((point) => apart(point, corner) < 1e-6)).toBe(true);
+    // It goes out of sight at that edge, under the front of the triangle's two layers.
+    const hidden = hiddenOn(picture, u!)!;
+    const [[start, end], ...more] = hidden.stretches as [readonly [number, number]];
+    expect(more).toEqual([]);
+    expect(end).toBe(1);
+    expect(pointAlong(drawnArrowPolyline(u!, INK_UNITS), start)[1]).toBeCloseTo(1, 3);
+    expect(hidden.cover).toHaveLength(1);
   });
 
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {

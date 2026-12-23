@@ -706,7 +706,7 @@ describe('a mountain fold’s edge hook', () => {
     expect((ends.tail[0] + ends.tip[0]) / 2).toBeCloseTo(0.5 + mm(0.5), 12);
   });
 
-  it('runs toward the longer stretch of its edge, hides its tip behind on the front, and marks nothing behind on the back', () => {
+  it('runs toward the longer stretch of its edge, puts its tip behind on the front, and marks nothing behind on the back', () => {
     const near = { ...TOP, at: [0.2, 0] as PicturePoint, reach: [-0.2, 0.8] as const };
     const marks = [arrow('mountain-arrow', [0.2, 0.3], [0.2, 0.1], { behind: { from: 1 } })];
     const [front] = laidFoldArrows(marks, [{ index: 0, edge: near }], SQUARE);
@@ -714,14 +714,12 @@ describe('a mountain fold’s edge hook', () => {
       kind: 'mountain-arrow',
       hook: true,
       behind: { to: 1 },
-      behindLook: 'hidden',
     });
     // From its tail toward the paper's longer stretch, to the right.
     expect(front!.to[0]).toBeGreaterThan(front!.from[0]);
     expect(Math.abs(front!.bend!)).toBeCloseTo(ARROW_BEND, 12);
     const [back] = laidFoldArrows(marks, [{ index: 0, edge: near }], { ...SQUARE, front: false });
     expect(back!.behind).toBeUndefined();
-    expect(back!.behindLook).toBeUndefined();
     expect(back!.hook).toBe(true);
   });
 
@@ -822,7 +820,7 @@ describe('a mountain fold’s edge hook, square to the fold', () => {
     for (const degrees of [45, -45]) {
       const edge = turned(degrees);
       const mark = laid(edge);
-      expect(mark).toMatchObject({ hook: true, behind: { to: 1 }, behindLook: 'hidden' });
+      expect(mark).toMatchObject({ hook: true, behind: { to: 1 } });
       expect(leanOf(mark)).toBeLessThanOrEqual(25);
       // Each end at least as deep as a U along the edge has it, its far turn past the edge.
       expect(Math.min(depthOf(edge, mark.from), depthOf(edge, mark.to))).toBeGreaterThan(
@@ -884,7 +882,7 @@ describe('a mountain fold’s tip loop', () => {
   /** A tip at the top of the paper folded behind, with no U to stand on it (`across`). */
   const marks = [arrow('mountain-arrow', [0.5, 0.1], [0.5, 0.5], { behind: { to: 2 } })];
 
-  it('runs from the tip to where it lands, looped over the tip, its way behind the still paper dotted', () => {
+  it('runs from the tip to where it lands, looped over the tip, its tip behind the still paper', () => {
     const paper: StepArrowPicture = {
       ...SQUARE,
       onPaper: ([u, v]) => v >= 0.1 && v <= 1 && u >= 0 && u <= 1,
@@ -897,7 +895,6 @@ describe('a mountain fold’s tip loop', () => {
       hook: 'tip',
       behind: { to: 2 },
     });
-    expect(laid!.behindLook).toBeUndefined();
     expect(Math.abs(laid!.bend!)).toBeCloseTo(ARROW_BEND, 12);
   });
 
@@ -1131,7 +1128,7 @@ describe('a mountain fold’s U standing on a tip it lands behind the paper that
   /** A tip at the top of the picture folded behind, down past the middle, behind the paper that stays still. */
   const fold = arrow('mountain-arrow', [0.5, 0.2], [0.5, 0.9], { behind: { to: 2 } });
 
-  it('is laid as the edge hook is stored, standing on its tip, its tip hidden behind the paper on the front, on the side it was laid with', () => {
+  it('is laid as the edge hook is stored, standing on its tip, its tip behind the paper on the front, on the side it was laid with', () => {
     const across = tipOf(90);
     for (const laidWith of [1, -1] as const) {
       const marks = [{ ...fold, bend: laidWith * ARROW_BEND }];
@@ -1144,7 +1141,6 @@ describe('a mountain fold’s U standing on a tip it lands behind the paper that
         hook: true,
         standsOn: across.at,
         behind: { to: 1 },
-        behindLook: 'hidden',
       });
       expect(laid!.bend).toBeCloseTo(laidWith * ARROW_BEND, 12);
       const [back] = laidFoldArrows(marks, [{ index: 0, tip: true, across }], {
@@ -1152,7 +1148,6 @@ describe('a mountain fold’s U standing on a tip it lands behind the paper that
         front: false,
       });
       expect(back!.behind).toBeUndefined();
-      expect(back!.behindLook).toBeUndefined();
       expect(back!.hook).toBe(true);
       expect(back!.standsOn).toEqual(across.at);
     }

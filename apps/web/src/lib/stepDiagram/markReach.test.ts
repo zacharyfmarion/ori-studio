@@ -107,14 +107,24 @@ describe('a fold arrow’s reach with its stretches behind a flap left out', () 
     const front = reachBox(arrow, ink);
     expect(front.maxX).toBeCloseTo(360, 1);
     expect(reachBox({ ...arrow, hidden: [[0.5, 1]] }, ink)).toEqual(front);
-    const left = reachBox({ ...arrow, hidden: [[0.5, 1]], behindLook: 'hidden' }, ink);
+    const left = reachBox({ ...arrow, hidden: [[0.5, 1]], leftOut: true }, ink);
     // To within how finely a path is measured along.
     expect(left.maxX).toBeCloseTo(200 + (HEAD_TUCK_MM / HOOK_INK_MM) * ink, 2);
     expect(left.minX).toBe(front.minX);
   });
 
+  it('takes in a dotted head’s outline', () => {
+    const ink = 2;
+    const [front, dotted] = [false, true].map((headDotted) =>
+      reachBox({ ...arrow, hidden: [[0.5, 1]], ...(headDotted ? { headDotted } : {}) }, ink)
+    );
+    expect(dotted!.maxX).toBeGreaterThan(front!.maxX);
+    expect(dotted!.minY).toBeLessThan(front!.minY);
+    expect(dotted!.minX).toBe(front!.minX);
+  });
+
   it('takes nothing for one with nothing in front', () => {
-    const box = reachBox({ ...arrow, hidden: [[0, 1]], behindLook: 'hidden' }, 2);
+    const box = reachBox({ ...arrow, hidden: [[0, 1]], leftOut: true }, 2);
     expect(box.minX).toBe(Infinity);
   });
 });

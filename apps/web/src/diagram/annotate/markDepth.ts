@@ -1,0 +1,805 @@
+/**
+ * What a mark's Depth hides under a flat fold's flaps. An arrow has one Depth
+ * at its tail and one at its tip; a line or a circle has one.
+ *
+ * An arrow is cut into its stretches under each flap. It goes under a flap, and
+ * comes out from under it, only over an edge that shows or at the fold line. Where
+ * it comes onto a flap over such an edge the stretch is its tip's, even back on
+ * the flap its tail stands on. Every other stretch is its tail's, as far as the
+ * edge it leaves by, or the fold line if it leaves by none. What lies past the
+ * fold line is the tip's too, unless the arrow comes back to the flap. An end's
+ * Depth takes its stretches one at a time, the front one first where two overlap
+ * and otherwise the one nearest that end.
+ *
+ * A line or a circle lies on one layer of the paper, so its Depth counts the
+ * flaps over it.
+ *
+ * A Depth always puts more under the paper than the one before: a flap that
+ * would add nothing that shows is no Depth of its own.
+ *
+ * What a Depth takes is read along the mark as the canvas draws it, and is the
+ * same wherever the mark is drawn. A looped arrow's loop and a plain circle
+ * keep their size in print, so on a page they cross the paper elsewhere: there
+ * the mark goes under the same flaps, at their edges.
+ *
+ * Pure: no DOM, no store. In the whole picture's units, an enlarged step's
+ * marks too, so that a Depth hides there what it does on the whole picture.
+ */
+import type { PicturePoint } from './annotationModel';
+import { DIAGRAM_ARROWHEAD_INK, DIAGRAM_LINE_INK } from '../../lib/stepDiagram/diagramInk';
+import { arrowheadReach } from '../../lib/stepDiagram/stepDiagramGeometry';
+import { crossing, distanceToSegment, under, type HiddenStretch } from './behindFlaps';
+import { INK_UNITS, mmInPictureUnits } from './canvasInk';
+import { PICTURE_POINT_EPSILON, type PictureCover, type PictureFlap } from './pictureGeometry';
+
+/** The least that shows: a stretch any shorter is none, and a Depth hides this much more than the last. */
+const LEAST = mmInPictureUnits(0.3);
+/** Two stretches under one flap this near are one, and an end this near a stretch is on it. */
+const JOINED = mmInPictureUnits(0.5);
+/** How much of an arrow its head is drawn over, in inks: nothing of the line shows there. */
+const HEAD_INKS = arrowheadReach(DIAGRAM_ARROWHEAD_INK.length);
+/** An arrow no further than this off a flap, in inks, has not left it: its stroke still touches it. */
+const GRAZE_INKS = DIAGRAM_LINE_INK.arrow.width / 2;
+/** A head that stops this near a flap goes under its edge. */
+const HEAD_NEAR = mmInPictureUnits(1);
+/** A fold line is crossed this far past its ends. */
+const FOLD_PAST = mmInPictureUnits(1);
+/** A fold line drawn in part is crossed anywhere along it, this near the arrow's own middle. */
+const FOLD_NEAR_MIDDLE = mmInPictureUnits(1.5);
+/** How far to either side of a line the paper over it is read. */
+const BESIDE = 4 * PICTURE_POINT_EPSILON;
+
+type End = 'from' | 'to';
+type Line = readonly PicturePoint[];
+type Segment = readonly [PicturePoint, PicturePoint];
+/** From one distance along a mark's line to another, as the canvas draws it. */
+type Run = readonly [number, number];
+
+/** How deep each end of a mark is, one not named in front. */
+export type EndDepths = Partial<Record<End, number>>;
+
+/** What a mark's Depths hide. */
+export interface HiddenAtDepth {
+  /**
+   * Its stretches under the paper, as shares of its line from its start. A
+   * head that goes under the edge just past its own end is one of no length,
+   * at that end.
+   */
+  stretches: HiddenStretch[];
+  /** Whether its head is under the paper. */
+  head: boolean;
+  /** The faces its head goes under the edge of: none where it goes under at the fold line. */
+  cover: PictureCover[];
+}
+
+export interface MarkDepths {
+  /** An arrow has a Depth at each end; a line has one, its `from`, as has a ring, which has no ends. */
+  shape: 'arrow' | 'line' | 'ring';
+  /** How deep each end can go: 0 where it has nothing to go under. */
+  most: Readonly<Record<End, number>>;
+  /** What is hidden at `depths`, an end set deeper than it can go taken as deep as it can. */
+  hidden(depths: EndDepths): HiddenAtDepth;
+}
+
+/** A mark's stretch under one flap; a line's or a circle's, all its stretches under it. */
+interface Stretch {
+  /** The flap, and after it those in front that hide the edge an arrow leaves it by, which it comes out from under too. */
+  flaps: readonly PictureFlap[];
+  runs: readonly Run[];
+  /** Where it lies in the drawing its Depths are asked for. */
+  drawn: readonly Run[];
+  /** The mark's head is under the flap too. */
+  head?: boolean;
+}
+
+/** What one Depth of an end hides, every Depth before it included. */
+interface Step {
+  taken: readonly Stretch[];
+  runs: readonly Run[];
+  head: boolean;
+}
+
+const IN_FRONT: Step = { taken: [], runs: [], head: false };
+
+/**
+ * An arrow's Depths: `line` its centreline from its tail to its tip as the
+ * canvas draws it, one `ink` that long there, `head` the end its head is on,
+ * `folds` the step's fold lines, and `drawn` the centreline in the drawing
+ * they are asked for, the same point for point.
+ */
+export function arrowDepths(
+  line: Line,
+  flaps: readonly PictureFlap[],
+  {
+    head = 'to',
+    folds = [],
+    drawn = line,
+    ink = INK_UNITS,
+  }: { head?: End; folds?: readonly Segment[]; drawn?: Line; ink?: number } = {}
+): MarkDepths {
+  const graze = GRAZE_INKS * ink;
+  const canvas = laidUnder(line, flaps, { folds, graze });
+  const drawing = same(drawn, line)
+    ? canvas
+    : laidUnder(drawn, flaps, { folds, graze, along: line });
+  const { length } = canvas;
+  const cut = cutAtFold(canvas, drawing);
+  const stretches = arrowStretches(canvas, drawing, cut, head);
+  const headLong = HEAD_INKS * ink;
+  const ahead = flapAhead(line, canvas, flaps, { head, headLong, own: stretches[head] });
+  if (ahead) stretches[head].unshift({ flaps: [ahead], runs: [], drawn: [], head: true });
+  const pieces = partedAt(canvas.pieces, cut.canvas);
+  // A tip's head is drawn over the end of the line; a fold-and-unfold arrow's is on its return, beside the line.
+  const seen: Run = [0, head === 'to' ? length - Math.min(headLong, length / 2) : length];
+  const steps = {
+    from: stepsOf(frontFirst(stretches.from, pieces), seen),
+    to: stepsOf(frontFirst(stretches.to, pieces), seen),
+  };
+  const headAt = head === 'to' ? length : 0;
+  return {
+    shape: 'arrow',
+    most: { from: steps.from.length - 1, to: steps.to.length - 1 },
+    hidden: (depths) => {
+      const taken = takenAt(steps, depths);
+      const runs = taken.flatMap((stretch) => stretch.drawn);
+      const headUnder = taken.some((stretch) => stretch.head);
+      const hidden = union(headUnder ? [...runs, [headAt, headAt]] : runs, JOINED);
+      return {
+        stretches: hidden.map(drawing.share),
+        head: headUnder,
+        cover: headUnder ? headCover(taken, hidden, headAt, drawing) : [],
+      };
+    },
+  };
+}
+
+/**
+ * A line's Depth, or, `closed`, a circle's round its ring: its `from`. One
+ * that keeps its size however far its step is enlarged has its lengths read
+ * `along` itself as the canvas draws it there.
+ */
+export function lineDepths(
+  line: Line,
+  flaps: readonly PictureFlap[],
+  {
+    closed = false,
+    drawn = line,
+    along = line,
+  }: { closed?: boolean; drawn?: Line; along?: Line } = {}
+): MarkDepths {
+  const canvas = laidUnder(line, flaps, { closed, along });
+  const drawing = same(drawn, line) ? canvas : laidUnder(drawn, flaps, { closed, along });
+  const long = (runs: readonly Run[] = []) => runs.filter(([start, end]) => end - start >= LEAST);
+  const stretches = [...canvas.under]
+    .map(([flap, runs]) => ({
+      flaps: [flap],
+      runs: long(runs),
+      drawn: long(drawing.under.get(flap)),
+    }))
+    .filter(({ runs }) => runs.length > 0);
+  const steps = {
+    from: stepsOf(frontFirst(stretches, canvas.pieces, { together: true }), [0, canvas.length]),
+    to: [IN_FRONT],
+  };
+  return {
+    shape: closed ? 'ring' : 'line',
+    most: { from: steps.from.length - 1, to: 0 },
+    hidden: (depths) => {
+      const runs = takenAt(steps, depths).flatMap((stretch) => stretch.drawn);
+      return { stretches: union(runs, JOINED).map(drawing.share), head: false, cover: [] };
+    },
+  };
+}
+
+/**
+ * The Depths that hide most nearly the stretches `hidden`: each end of an arrow
+ * under the paper if one of them reaches it and in front if none does, where
+ * it can be, and a line or a circle under it if any of it is.
+ */
+export function nearestDepths(
+  depths: MarkDepths,
+  hidden: readonly HiddenStretch[]
+): Record<End, number> {
+  const wanted = union(hidden);
+  const ends = (stretches: readonly Run[]) =>
+    depths.shape === 'ring'
+      ? []
+      : [stretches.some(([start]) => start === 0), stretches.some(([, end]) => end === 1)];
+  const first = depths.shape !== 'arrow' && wanted.length > 0 ? Math.min(1, depths.most.from) : 0;
+  let [best, least] = [{ from: 0, to: 0 }, Infinity];
+  for (let from = first; from <= depths.most.from; from += 1) {
+    for (let to = 0; to <= depths.most.to; to += 1) {
+      const { stretches } = depths.hidden({ from, to });
+      const apart = extent(stretches) + extent(wanted) - 2 * shared(stretches, wanted);
+      // An end on the wrong side of the paper is worse than any stretch.
+      const wrong = ends(wanted).filter((under, i) => under !== ends(stretches)[i]).length;
+      if (wrong + apart < least - 1e-9) [best, least] = [{ from, to }, wrong + apart];
+    }
+  }
+  return best;
+}
+
+/** Where an arrow is cut in two, on the canvas and in the drawing, and whether that is at a fold line. */
+interface Cut {
+  canvas: number;
+  drawing: number;
+  atFold: boolean;
+}
+
+/** Where an arrow that meets no edge is cut: at the fold line crossed nearest its middle, else there. */
+function cutAtFold(canvas: Laid, drawing: Laid): Cut {
+  const { length, middle } = canvas;
+  const inside = canvas.crossed.filter((at) => at > LEAST && at < length - LEAST);
+  const fold = nearest(inside, middle);
+  if (fold === undefined) return { canvas: middle, drawing: drawing.middle, atFold: false };
+  return { canvas: fold, drawing: nearest(drawing.crossed, fold) ?? fold, atFold: true };
+}
+
+/**
+ * An arrow's stretches under each flap as its tail's and its tip's: the nearest
+ * that end first, and of two that reach it the shorter, whose edge it meets
+ * first.
+ */
+function arrowStretches(canvas: Laid, drawing: Laid, cut: Cut, head: End): Record<End, Stretch[]> {
+  const { length } = canvas;
+  const stretches: Record<End, Stretch[]> = { from: [], to: [] };
+  const fromTail = runsFromTail(canvas);
+  const drawn = new Map(
+    [...canvas.under].flatMap(([flap, runs]) => {
+      const there = sharedOut(runs, drawing.under.get(flap) ?? []);
+      return runs.map((run, i) => [run, there[i]!] as const);
+    })
+  );
+  /** An end's stretch `run` under some flaps, kept to `side` of the cut in the drawing. */
+  const add = (own: End, under: readonly FlapRun[], run: Run, side: Run) => {
+    const atHead = head === 'to' ? run[1] === length : run[0] === 0;
+    if (!atHead && run[1] - run[0] < LEAST) return;
+    const there = union(
+      under.flatMap((each) => drawn.get(each.run)!),
+      JOINED
+    );
+    stretches[own].push({
+      flaps: under.map(({ flap }) => flap),
+      runs: [run],
+      drawn: common(there, [side]),
+      head: atHead,
+    });
+  };
+  for (const [flap, runs] of canvas.under) {
+    runs.forEach((run, i) => {
+      const [start, end] = run;
+      const whole = { flap, run };
+      if (!fromTail.has(run)) return add('to', [whole], run, [0, length]);
+      const out = runsOut(canvas, whole);
+      const edge = Math.max(...out.map((each) => each.run[1]));
+      if (edge < length) add('from', out, [start, edge], [0, length]);
+      else add('from', out, [start, cut.canvas], [0, cut.drawing]);
+      if (edge === length || (cut.atFold && i === runs.length - 1))
+        add('to', [whole], [Math.max(start, cut.canvas), end], [cut.drawing, length]);
+    });
+  }
+  const at = ({ runs }: Stretch) => runs[0]!;
+  stretches.from.sort((a, b) => at(a)[0] - at(b)[0] || at(a)[1] - at(b)[1]);
+  stretches.to.sort((a, b) => at(b)[1] - at(a)[1] || at(b)[0] - at(a)[0]);
+  return stretches;
+}
+
+/** An arrow's run under a flap. */
+interface FlapRun {
+  flap: PictureFlap;
+  run: Run;
+}
+
+/**
+ * The runs an arrow does not come onto over an edge that shows: those that
+ * start at its tail, and those whose edge lies out of sight beneath one of them.
+ */
+function runsFromTail(laid: Laid): ReadonlySet<Run> {
+  const fromTail = new Set<Run>();
+  const all = [...laid.under].flatMap(([flap, runs]) => runs.map((run) => ({ flap, run })));
+  for (const each of all.sort((a, b) => a.run[0] - b.run[0]))
+    if (each.run[0] === 0 || overEdge(laid, each, 0).some(({ run }) => fromTail.has(run)))
+      fromTail.add(each.run);
+  return fromTail;
+}
+
+/**
+ * The runs an arrow under a flap comes out from under together: its run there,
+ * and where that ends out of sight, those over its edge, and over theirs.
+ */
+function runsOut(laid: Laid, own: FlapRun): FlapRun[] {
+  const out = [own];
+  for (const each of out)
+    for (const over of overEdge(laid, each, 1))
+      if (!out.some(({ run }) => run === over.run)) out.push(over);
+  return out;
+}
+
+/** What hides a flap's edge where an arrow's run under it starts (`side` 0) or ends: its runs there under flaps in front. */
+function overEdge({ pieces, under }: Laid, { flap, run }: FlapRun, side: 0 | 1): FlapRun[] {
+  const own = pieces.filter(
+    ({ run: [start, end], over }) => start >= run[0] && end <= run[1] && over.has(flap)
+  );
+  const { over } = own[side * (own.length - 1)]!;
+  return [...over]
+    .filter(([, order]) => order > over.get(flap)!)
+    .flatMap(([front]) => under.get(front)!.map((each) => ({ flap: front, run: each })))
+    .filter(({ run: [start, end] }) => start < run[side] && end - run[side] >= LEAST);
+}
+
+/** The stretches `depths` take, an end set deeper than it can go taken as deep as it can. */
+function takenAt(
+  steps: Readonly<Record<End, readonly Step[]>>,
+  { from = 0, to = 0 }: EndDepths
+): Stretch[] {
+  const at = (end: End, deep: number) => steps[end][Math.min(deep, steps[end].length - 1)]!.taken;
+  return [...at('from', from), ...at('to', to)];
+}
+
+/**
+ * An end's steps, from in front: one more for each of `taken` that, with those
+ * before it, hides more of what is `seen` of the line than the last step, or
+ * its head too.
+ */
+function stepsOf(taken: readonly (readonly Stretch[])[], seen: Run): Step[] {
+  const steps = [IN_FRONT];
+  let under = IN_FRONT;
+  for (const stretches of taken) {
+    under = {
+      taken: [...under.taken, ...stretches],
+      runs: union([...under.runs, ...stretches.flatMap(({ runs }) => runs)], JOINED),
+      head: under.head || stretches.some(({ head }) => head),
+    };
+    const last = steps[steps.length - 1]!;
+    const more = shared(under.runs, [seen]) - shared(last.runs, [seen]) >= LEAST;
+    if (more || under.head !== last.head) steps.push(under);
+  }
+  return steps;
+}
+
+/**
+ * An end's stretches, sorted from that end, as its Depth takes them: the first
+ * that no other left lies over, or, `together`, all of those at once.
+ */
+function frontFirst(
+  stretches: readonly Stretch[],
+  pieces: readonly Piece[],
+  { together = false } = {}
+): Stretch[][] {
+  interface Waiting {
+    stretch: Stretch;
+    /** How long it is, and how much of that no other left lies over. */
+    long: number;
+    shows: number;
+    stacks: Stack[];
+  }
+  /** The stretches one piece of the line is in, the front one last. */
+  interface Stack {
+    long: number;
+    pile: Waiting[];
+  }
+  const waiting = stretches.map((stretch): Waiting => ({ stretch, long: 0, shows: 0, stacks: [] }));
+  const underFlap = new Map<PictureFlap, Waiting[]>();
+  for (const each of waiting) {
+    const [flap] = each.stretch.flaps;
+    const own = underFlap.get(flap!);
+    if (own) own.push(each);
+    else underFlap.set(flap!, [each]);
+  }
+  for (const { run, over } of pieces) {
+    const [long, middle] = [run[1] - run[0], (run[0] + run[1]) / 2];
+    const pile = [...over]
+      .sort(([, a], [, b]) => a - b)
+      .flatMap(([flap]) => underFlap.get(flap) ?? [])
+      .filter(({ stretch }) => stretch.runs.some(([a, b]) => a < middle && middle < b));
+    const stack = { long, pile };
+    for (const each of pile) {
+      each.long += long;
+      each.stacks.push(stack);
+    }
+    if (pile.length > 0) pile[pile.length - 1]!.shows += long;
+  }
+  const left = new Set(waiting);
+  const taken: Stretch[][] = [];
+  while (left.size > 0) {
+    // One is clear with all of it showing but what does not count, which is less of one too short to count itself.
+    const clear = [...left].filter(
+      ({ long, shows }) => long - shows <= Math.min(LEAST, long / 2) + 1e-12
+    );
+    const ready = clear.length > 0 ? clear : [...left];
+    const next = together ? ready : ready.slice(0, 1);
+    for (const each of next) left.delete(each);
+    for (const { long, pile } of next.flatMap(({ stacks }) => stacks)) {
+      if (pile.length === 0 || left.has(pile[pile.length - 1]!)) continue;
+      while (pile.length > 0 && !left.has(pile[pile.length - 1]!)) pile.pop();
+      if (pile.length > 0) pile[pile.length - 1]!.shows += long;
+    }
+    taken.push(next.map(({ stretch }) => stretch));
+  }
+  return taken;
+}
+
+/**
+ * The faces over the stretch an arrow's head is in, the last of `hidden` its
+ * way, from the edge it goes under: none where it goes under at the fold line,
+ * which the flap there goes on past.
+ */
+function headCover(
+  taken: readonly Stretch[],
+  hidden: readonly Run[],
+  headAt: number,
+  { under }: Laid
+): PictureCover[] {
+  const [start, end] = headAt > 0 ? hidden[hidden.length - 1]! : hidden[0]!;
+  const meets = ([a, b]: Run) => a <= end && b >= start;
+  /** How far back from the head a run goes. */
+  const back = ([a, b]: Run) => (headAt > 0 ? headAt - a : b);
+  const flaps = taken
+    .filter(({ head, drawn }) => head || drawn.some(meets))
+    .flatMap(({ flaps }) => flaps)
+    .map((flap) => {
+      const runs = (under.get(flap) ?? []).filter(meets);
+      return { flap, past: Math.max(0, ...runs.map(back)) - back([start, end]) };
+    });
+  if (!flaps.some(({ past }) => Math.abs(past) <= JOINED)) return [];
+  const over = new Set(flaps.filter(({ past }) => past <= JOINED).map(({ flap }) => flap));
+  return [...over].flatMap(({ faces }) => faces);
+}
+
+/**
+ * Where each of a flap's `runs` along a line lies in another drawing of it,
+ * whose runs under the flap are `there`: those it meets, one that meets two of
+ * `runs` parted halfway between them.
+ */
+function sharedOut(runs: readonly Run[], there: readonly Run[]): Run[][] {
+  return runs.map(([start, end], i) => {
+    const [before, after] = [runs[i - 1], runs[i + 1]];
+    const room: Run = [
+      before ? (before[1] + start) / 2 : 0,
+      after ? (end + after[0]) / 2 : Infinity,
+    ];
+    return common(
+      there.filter(([a, b]) => a <= end + JOINED && b >= start - JOINED),
+      [room]
+    );
+  });
+}
+
+/** A piece of a line between two sides it crosses. */
+interface Piece {
+  run: Run;
+  /** Its middle, on the paper. */
+  middle: PicturePoint;
+  /** The flaps over it, each with its face's paint order there. */
+  over: ReadonlyMap<PictureFlap, number>;
+}
+
+/** A line laid on the paper, and what of the paper is over it. */
+interface Laid {
+  pieces: readonly Piece[];
+  length: number;
+  /** Where it runs under each flap. */
+  under: ReadonlyMap<PictureFlap, readonly Run[]>;
+  /** Where it crosses the step's fold lines. */
+  crossed: readonly number[];
+  /** Where it would cross the fold that carries its one end onto its other. */
+  middle: number;
+  /** A run of it, in shares of its length. */
+  share(run: Run): HiddenStretch;
+}
+
+/**
+ * A line, or, `closed`, a ring, laid on the paper: distances along it read
+ * along `along` where that is given ({@link sidesOf}), and one no further than
+ * `graze` off a flap still under it.
+ */
+function laidUnder(
+  points: Line,
+  flaps: readonly PictureFlap[],
+  {
+    folds = [],
+    closed = false,
+    graze = 0,
+    along = points,
+  }: { folds?: readonly Segment[]; closed?: boolean; graze?: number; along?: Line } = {}
+): Laid {
+  const whole = (each: Line) => (closed ? [...each, each[0]!] : each);
+  const line = whole(points);
+  const sides = sidesOf(line, whole(along));
+  const length = lengthOf(sides);
+  const middle = foldLineCrossing(line, whole(along)) ?? length / 2;
+  const crossed = foldsCrossed(sides, folds, middle);
+  const pieces = piecesOf(sides, flaps);
+  const own = sidesOf(line);
+  const share = (at: number) => {
+    if (at <= 0) return 0;
+    if (at >= length) return 1;
+    const i = sides.findIndex(({ start, run }) => at <= start + run);
+    const { start, run } = sides[i]!;
+    return (own[i]!.start + ((at - start) / run) * own[i]!.run) / lengthOf(own);
+  };
+  return {
+    pieces,
+    length,
+    under: runsUnder(pieces, length, { closed, graze }),
+    crossed,
+    middle,
+    share: ([start, end]) => [share(start), share(end)],
+  };
+}
+
+/** One side of a line, and how far along the line it starts and runs. */
+interface Side {
+  a: PicturePoint;
+  b: PicturePoint;
+  start: number;
+  run: number;
+}
+
+/** A line's sides, how far along it each is read along `along`, the same line point for point in another drawing. */
+function sidesOf(line: Line, along = line): Side[] {
+  let start = 0;
+  return line.slice(1).map((b, i) => {
+    const run = Math.hypot(along[i + 1]![0] - along[i]![0], along[i + 1]![1] - along[i]![1]);
+    const side = { a: line[i]!, b, start, run };
+    start += run;
+    return side;
+  });
+}
+
+function lengthOf(sides: readonly Side[]): number {
+  const last = sides[sides.length - 1];
+  return last ? last.start + last.run : 0;
+}
+
+/**
+ * A line in pieces, cut at every face's side. A flap is over a piece when it
+ * is over both sides of it: a line along a crease of a flap is under it, and
+ * one along its edge is not.
+ */
+function piecesOf(sides: readonly Side[], flaps: readonly PictureFlap[]): Piece[] {
+  const faces = flaps.flatMap((flap) => flap.faces.map((face) => ({ flap, face })));
+  return sides.flatMap(({ a, b, start, run }) => {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const far = Math.hypot(dx, dy);
+    if (!(far > 0)) return [];
+    const near = faces.filter(({ face }) => meets(face.box, a, b));
+    const crossed = near.flatMap(({ face: { ring } }) =>
+      ring.flatMap((corner, j) => crossing(a, b, corner, ring[(j + 1) % ring.length]!)?.t ?? [])
+    );
+    const ends = [0, ...crossed, 1].sort((x, y) => x - y);
+    return ends.slice(1).flatMap((to, k): Piece[] => {
+      const from = ends[k]!;
+      // Stacked faces share their sides, each stored to its own rounding.
+      if (to - from < Math.min(BESIDE / far, 0.5)) return [];
+      const share = (from + to) / 2;
+      const middle: PicturePoint = [a[0] + dx * share, a[1] + dy * share];
+      const over = (side: 1 | -1) => {
+        const at: PicturePoint = [
+          middle[0] - (side * BESIDE * dy) / far,
+          middle[1] + (side * BESIDE * dx) / far,
+        ];
+        return new Map(
+          near.filter(({ face }) => under(face, at)).map(({ flap, face }) => [flap, face.order])
+        );
+      };
+      const [left, right] = [over(1), over(-1)];
+      return [
+        {
+          run: [start + from * run, start + to * run],
+          middle,
+          over: new Map(
+            [...left].flatMap(([flap, order]): [PictureFlap, number][] =>
+              right.has(flap) ? [[flap, Math.max(order, right.get(flap)!)]] : []
+            )
+          ),
+        },
+      ];
+    });
+  });
+}
+
+/** Pieces of a line, the one that runs through `cut` in two there. */
+function partedAt(pieces: readonly Piece[], cut: number): Piece[] {
+  return pieces.flatMap((piece): Piece[] => {
+    const [start, end] = piece.run;
+    if (cut <= start || cut >= end) return [piece];
+    return [
+      { ...piece, run: [start, cut] },
+      { ...piece, run: [cut, end] },
+    ];
+  });
+}
+
+function meets([minX, minY, maxX, maxY]: PictureCover['box'], a: PicturePoint, b: PicturePoint) {
+  return (
+    Math.max(a[0], b[0]) >= minX - BESIDE &&
+    Math.min(a[0], b[0]) <= maxX + BESIDE &&
+    Math.max(a[1], b[1]) >= minY - BESIDE &&
+    Math.min(a[1], b[1]) <= maxY + BESIDE
+  );
+}
+
+/**
+ * Where a line runs under each flap: a stretch that all but reaches an end
+ * reaches it, and one that all but meets itself round a ring does.
+ */
+function runsUnder(
+  pieces: readonly Piece[],
+  length: number,
+  { closed, graze }: { closed: boolean; graze: number }
+): Map<PictureFlap, Run[]> {
+  const runs = new Map<PictureFlap, Run[]>();
+  for (const { run, over } of pieces) {
+    for (const flap of over.keys()) {
+      const own = runs.get(flap);
+      if (own) own.push(run);
+      else runs.set(flap, [run]);
+    }
+  }
+  return new Map(
+    [...runs].map(([flap, each]) => {
+      const joined =
+        graze > 0 ? unlessLeft(flap, each, { pieces, length, graze }) : union(each, JOINED);
+      const [before, after] = [joined[0]![0], length - joined[joined.length - 1]![1]];
+      const [first, last] = closed
+        ? [before + after < JOINED, before + after < JOINED]
+        : [before < JOINED, after < JOINED];
+      return [
+        flap,
+        joined.map(([start, end], i): Run => [
+          first && i === 0 ? 0 : start,
+          last && i === joined.length - 1 ? length : end,
+        ]),
+      ];
+    })
+  );
+}
+
+/** An arrow's runs under a flap, one where it strays no further than `graze` off the flap in between. */
+function unlessLeft(
+  flap: PictureFlap,
+  runs: readonly Run[],
+  { pieces, length, graze }: { pieces: readonly Piece[]; length: number; graze: number }
+): Run[] {
+  const strays = (from: number, to: number) =>
+    pieces.some(
+      ({ run: [start, end], middle }) =>
+        start + end > 2 * from && start + end < 2 * to && !isNear(flap, middle, graze)
+    );
+  const out: [number, number][] = [[0, 0]];
+  for (const [start, end] of [...union(runs), [length, length]] as const) {
+    const last = out[out.length - 1]!;
+    if (strays(last[1], start)) out.push([start, end]);
+    else last[1] = end;
+  }
+  return out.filter(([start, end]) => end > start);
+}
+
+/** Whether a point off a flap is within `far` of it. */
+function isNear({ faces }: PictureFlap, at: PicturePoint, far: number): boolean {
+  return faces.some(
+    ({ box: [minX, minY, maxX, maxY], ring }) =>
+      at[0] >= minX - far &&
+      at[0] <= maxX + far &&
+      at[1] >= minY - far &&
+      at[1] <= maxY + far &&
+      ring.some((a, i) => distanceToSegment(at, a, ring[(i + 1) % ring.length]!) <= far)
+  );
+}
+
+/**
+ * The flap whose edge shows just past an arrow's head, for the head to go
+ * under: none for one drawn over the edge of a flap its end is under, which is
+ * the edge it goes under. A flap that starts beneath another shows no edge.
+ */
+function flapAhead(
+  line: Line,
+  { pieces, length }: Laid,
+  flaps: readonly PictureFlap[],
+  { head, headLong, own }: { head: End; headLong: number; own: readonly Stretch[] }
+): PictureFlap | undefined {
+  const [points, along] =
+    head === 'to' ? [line, pieces] : [[...line].reverse(), [...pieces].reverse()];
+  const end = points[points.length - 1]!;
+  const before = [...points].reverse().find(([x, y]) => x !== end[0] || y !== end[1]);
+  if (!before) return undefined;
+  const near = along.filter(({ run }) =>
+    head === 'to' ? run[1] > length - headLong : run[0] < headLong
+  );
+  const begun = new Set(near[0]?.over.keys());
+  /** The flaps whose edges show on the way through some pieces. */
+  const beginIn = (way: readonly Piece[]) =>
+    way.flatMap(({ over }) => {
+      const front = Math.max(...over.values());
+      const shown = [...over].filter(([flap, order]) => order === front && !begun.has(flap));
+      for (const flap of over.keys()) begun.add(flap);
+      return shown.map(([flap]) => flap);
+    });
+  const touched = beginIn(near);
+  if (own.some(({ head, flaps: [flap] }) => head && touched.includes(flap!))) return undefined;
+  return beginIn(piecesOf(sidesOf([end, runOn(before, end, HEAD_NEAR)]), flaps))[0];
+}
+
+/** Where a line crosses the step's fold lines, one drawn only in part crossed anywhere near the line's `middle`. */
+function foldsCrossed(sides: readonly Side[], folds: readonly Segment[], middle: number): number[] {
+  const crossings = (a: PicturePoint, b: PicturePoint, past: number) => {
+    const [c, d] = [runOn(b, a, past), runOn(a, b, past)];
+    return sides.flatMap((side) => {
+      const met = crossing(side.a, side.b, c, d);
+      return met ? [side.start + met.t * side.run] : [];
+    });
+  };
+  const everywhere = 2 + lengthOf(sides);
+  return folds.flatMap(([a, b]) => [
+    ...crossings(a, b, FOLD_PAST),
+    ...crossings(a, b, everywhere).filter((at) => Math.abs(at - middle) <= FOLD_NEAR_MIDDLE),
+  ]);
+}
+
+/**
+ * How far along a line from its start it last crosses the perpendicular
+ * bisector of its ends, onto its end's side: where the fold that carries one
+ * end onto the other lies. Null for a line whose ends meet.
+ */
+export function foldLineCrossing(line: Line, along = line): number | null {
+  const [first, last] = [line[0]!, line[line.length - 1]!];
+  const chord = Math.hypot(last[0] - first[0], last[1] - first[1]);
+  if (!(chord > 0)) return null;
+  const middle: PicturePoint = [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2];
+  const past = ([x, y]: PicturePoint) =>
+    ((x - middle[0]) * (last[0] - first[0]) + (y - middle[1]) * (last[1] - first[1])) / chord;
+  let crossed = 0;
+  for (const { a, b, start, run } of sidesOf(line, along)) {
+    const [pa, pb] = [past(a), past(b)];
+    if (pa <= 0 && pb > 0) crossed = start + (run * -pa) / (pb - pa);
+  }
+  return crossed;
+}
+
+function same(a: Line, b: Line): boolean {
+  return a === b || a.every(([x, y], i) => x === b[i]![0] && y === b[i]![1]);
+}
+
+/** `b` moved on, away from `a`, by a distance. */
+function runOn(a: PicturePoint, b: PicturePoint, by: number): PicturePoint {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(length > 0)) return b;
+  return [b[0] + ((b[0] - a[0]) / length) * by, b[1] + ((b[1] - a[1]) / length) * by];
+}
+
+function nearest(values: readonly number[], to: number): number | undefined {
+  return values.reduce<number | undefined>(
+    (best, value) =>
+      best === undefined || Math.abs(value - to) < Math.abs(best - to) ? value : best,
+    undefined
+  );
+}
+
+/** Runs in order, those within `gap` of each other one. */
+function union(runs: readonly Run[], gap = 1e-9): Run[] {
+  const out: [number, number][] = [];
+  for (const [start, end] of [...runs].sort((a, b) => a[0] - b[0])) {
+    const last = out[out.length - 1];
+    if (last && start <= last[1] + gap) last[1] = Math.max(last[1], end);
+    else out.push([start, end]);
+  }
+  return out;
+}
+
+function common(a: readonly Run[], b: readonly Run[]): Run[] {
+  return a.flatMap(([a0, a1]) =>
+    b.flatMap(([b0, b1]): Run[] => {
+      const [start, end] = [Math.max(a0, b0), Math.min(a1, b1)];
+      return end > start ? [[start, end]] : [];
+    })
+  );
+}
+
+function extent(runs: readonly Run[]): number {
+  return runs.reduce((sum, [start, end]) => sum + end - start, 0);
+}
+
+function shared(a: readonly Run[], b: readonly Run[]): number {
+  return extent(common(a, b));
+}

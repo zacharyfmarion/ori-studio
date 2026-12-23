@@ -306,7 +306,7 @@ describe('a Fold step’s picture (D11, D17)', () => {
     expect(before.marks.map((mark) => mark.kind)).toEqual(['valley-line', 'valley-arrow']);
     expect(before.marks.every((mark) => mark.imported === 'untouched')).toBe(true);
     // Its tip lands under the layer the fold leaves over it.
-    expect(before.marks[1]).toMatchObject({ behind: { to: 1 } });
+    expect(before.marks[1]).toMatchObject({ under: { to: 1 } });
     expect(typeof before.marks[1]!.bend).toBe('number');
     // Every point inside the picture's frame.
     for (const mark of before.marks) {
@@ -323,10 +323,10 @@ describe('a Fold step’s picture (D11, D17)', () => {
     ).toEqual([]);
   });
 
-  it('names the fold from the back on the back, and marks no end behind there', () => {
+  it('names the fold from the back on the back, and puts no end behind there', () => {
     const back = foldStepPicture(input('before'), { ...FLAT, side: 'back' }, sequentialIds()).marks;
     expect(back.map((mark) => mark.kind)).toEqual(['mountain-line', 'mountain-arrow']);
-    expect(back[1]!.behind).toBeUndefined();
+    expect(back[1]!.under).toBeUndefined();
     const front = foldStepPicture(input('before'), FLAT, sequentialIds()).marks;
     // Mirrored left to right: the arrow's tail is on the other side of the picture.
     expect(back[1]!.from[0]).toBeCloseTo(1 - front[1]!.from[0], 6);
@@ -360,16 +360,17 @@ describe('a Fold step’s picture (D11, D17)', () => {
     // The fixed-size point marker References' rings lift to: a centre, no radius.
     expect(first).toMatchObject({ from: [0, 0], to: [0, 0], imported: 'untouched' });
     expect(first!.radius).toBeUndefined();
-    expect(first!.behind).toBeUndefined();
-    expect(second).toMatchObject({ from: [1, 1], behind: { from: 2 } });
-    // Seen from the back, no end is marked behind.
+    expect(first!.under).toBeUndefined();
+    // Two layers lie over it in the fold, of which the picture, the flat square, has one.
+    expect(second).toMatchObject({ from: [1, 1], under: { from: 1 } });
+    // Seen from the back, no end is put behind.
     const back = foldStepPicture(
       input('before', { ...VALLEY, rings }),
       { ...FLAT, side: 'back' },
       sequentialIds()
     ).marks;
     expect(
-      back.filter((mark) => mark.kind === 'circle').every((mark) => mark.behind === undefined)
+      back.filter((mark) => mark.kind === 'circle').every((mark) => mark.under === undefined)
     ).toBe(true);
   });
 
@@ -498,6 +499,34 @@ describe('a Fold step’s picture (D11, D17)', () => {
     );
     expect(spreadOut.marks).toEqual(posed.annotations);
     expect(spreadOut.marks).not.toEqual(flat.marks);
+  });
+
+  it('gives a mark the Depths of the picture its step shows: spread, a layer that lies hidden flat peeks out', () => {
+    // Swung in behind both layers of the square folded in half, from their open edge.
+    const edge = { from: { x: 0, y: 0 }, to: { x: 1, y: 0 } };
+    const behindBoth: FoldActionGeometry = {
+      ...VALLEY,
+      direction: 'mountain',
+      line: [edge.from, edge.to],
+      spans: [{ ...edge, hidden: false }],
+      grip: {
+        at: { x: 0.75, y: -0.25 },
+        image: { x: 0.75, y: 0.25 },
+        hidden_at: 0,
+        hidden_image: 2,
+      },
+    };
+    const layered: FoldStepPictureInput = {
+      ...input('before', behindBoth),
+      shown: diagonalHalfScene(),
+    };
+    const underOf = (render: DiagramCpRender) =>
+      foldStepPicture(layered, render, sequentialIds()).marks.find(
+        (mark) => mark.kind === 'mountain-arrow'
+      )!.under;
+    expect(underOf(FLAT)).toEqual({ to: 1 });
+    const spread = { kind: 'depth' as const, amount: 0.2, toward: 'down' as const };
+    expect(underOf({ ...FLAT, spread })).toEqual({ to: 2 });
   });
 
   it('draws a state as Fold’s folded pane does with the same spread: one picture, at another scale', () => {
@@ -1088,21 +1117,19 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
       arrowsOf(foldStepPicture(input('before', action), FLAT, sequentialIds()).marks)[0]!;
 
     it('runs from the paper that goes in where that keeps most of the length of the fold’s own arrow', () => {
-      // From near the top: 0.7 of the grip's 0.8, dotted into the pocket, its tip behind.
+      // From near the top: 0.7 of the grip's 0.8, dotted from the fold line, where it goes into the pocket.
       const arrow = arrowOf(tuck(0.1, { x: 0.2, y: 0.85 }));
       near(arrow.from, onSquare(0.2, 0.85));
       near(arrow.to, onSquare(0.2, 0.15));
-      expect(arrow.pocket).toHaveLength(1);
-      expect(arrow.behind?.to).toBeGreaterThanOrEqual(1);
+      expect(arrow.under).toEqual({ to: 1 });
     });
 
     it('keeps the fold’s own arrow, solid, where only a sliver by the fold line goes in: a stub', () => {
-      // From just above the line: 0.2 of 0.8. The grip's arrow stays, drawn as any fold's: no pocket to dot.
+      // From just above the line: 0.2 of 0.8. The grip's arrow stays, drawn as any fold's: in front.
       const arrow = arrowOf(tuck(0.35, { x: 0.2, y: 0.6 }));
       near(arrow.from, onSquare(0.5, 0.9));
       near(arrow.to, onSquare(0.5, 0.1));
-      expect(arrow.pocket).toBeUndefined();
-      expect(arrow.behind).toBeUndefined();
+      expect(arrow.under).toBeUndefined();
     });
   });
 
@@ -1146,8 +1173,7 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     expect(arrow).toMatchObject({
       kind: 'mountain-arrow',
       hook: true,
-      behind: { to: 1 },
-      behindLook: 'hidden',
+      under: { to: 1, hidden: true },
     });
     // Round the top edge, at its middle: 4 mm wide, the tail 1 mm and the tip 0.7 mm inside the edge.
     expect(arrow!.from[1]).toBeCloseTo(mmInPictureUnits(1), 9);
@@ -1156,7 +1182,7 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     expect((arrow!.to[0] + arrow!.from[0]) / 2).toBeCloseTo(0.5, 9);
   });
 
-  it('hooks the arrow of a fold seen from the back as a mountain fold round its edge, and marks nothing behind there', () => {
+  it('hooks the arrow of a fold seen from the back as a mountain fold round its edge, and puts nothing behind there', () => {
     const marks = foldStepPicture(
       input('before', stripFold('valley')),
       { ...FLAT, side: 'back' },
@@ -1164,8 +1190,7 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     ).marks;
     const [arrow] = arrowsOf(marks);
     expect(arrow).toMatchObject({ kind: 'mountain-arrow', hook: true });
-    expect(arrow!.behind).toBeUndefined();
-    expect(arrow!.behindLook).toBeUndefined();
+    expect(arrow!.under).toBeUndefined();
     expect(arrow!.from[1]).toBeCloseTo(mmInPictureUnits(1), 9);
     // Seen from the front it is the valley fold it is: an edge folded to an edge, its tail the engine's, inside
     // the strip — a plain arc.
@@ -1221,11 +1246,15 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
       arrowsOf(foldStepPicture(input('before', action), FLAT, sequentialIds()).marks)[0]!;
     for (const action of [cornerBehind(), cornerBehind(mm(0.9))]) {
       const u = arrowOf(action);
-      expect(u).toMatchObject({ kind: 'mountain-arrow', hook: true, behind: { to: 1 } });
+      expect(u).toMatchObject({
+        kind: 'mountain-arrow',
+        hook: true,
+        under: { to: 1, hidden: true },
+      });
       near(u.standsOn!, onSquare(1, 1));
     }
     const loop = arrowOf(cornerBehind(mm(1.1)));
-    expect(loop).toMatchObject({ kind: 'mountain-arrow', hook: 'tip', behind: { to: 1 } });
+    expect(loop).toMatchObject({ kind: 'mountain-arrow', hook: 'tip', under: { to: 1 } });
     expect(loop.standsOn).toBeUndefined();
     near(loop.from, onSquare(1, 1));
     near(loop.to, onSquare(0.5, 0.5));
@@ -1298,7 +1327,7 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
     const arrowOf = (action: FoldStepAction) =>
       arrowsOf(foldStepPicture(input('before', action), FLAT, sequentialIds()).marks)[0]!;
     const u = arrowOf(farthestCornerBehind());
-    expect(u).toMatchObject({ kind: 'mountain-arrow', hook: true, behind: { to: 1 } });
+    expect(u).toMatchObject({ kind: 'mountain-arrow', hook: true, under: { to: 1, hidden: true } });
     near(u.standsOn!, onSquare(1, 1));
     // Its chord square to the walk out from the corner's foot, so its middle runs square to the fold line.
     const chord = [u.to[0] - u.from[0], u.to[1] - u.from[1]];
@@ -1318,7 +1347,11 @@ describe('a Fold step’s fold arrows, laid as diagrams draw them', () => {
       farthestCornerBehind({ sides: narrow }),
     ]) {
       const hook = arrowOf(action);
-      expect(hook).toMatchObject({ kind: 'mountain-arrow', hook: true, behind: { to: 1 } });
+      expect(hook).toMatchObject({
+        kind: 'mountain-arrow',
+        hook: true,
+        under: { to: 1, hidden: true },
+      });
       expect(hook.standsOn).toBeUndefined();
       expect((hook.from[0] + hook.to[0]) / 2).toBeCloseTo(5 / 6, 2);
       expect(Math.max(hook.from[1], hook.to[1])).toBeLessThan(mm(2));

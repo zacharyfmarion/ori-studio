@@ -26,6 +26,7 @@ import {
   type PicturePoint,
 } from '../annotate/annotationModel';
 import type { AnnotationPaper } from '../annotate/annotationPrimitives';
+import { flapsOf, withFlaps } from '../annotate/pictureFlaps';
 import {
   pictureGeometry,
   type PictureCover,
@@ -378,6 +379,7 @@ function inWindow(geometry: PictureGeometry, window: PictureBox, margin: number)
       box: [minX, minY, maxX, maxY],
     });
   }
+  const { layers } = geometry;
   return {
     kind: geometry.kind,
     trueAngles: geometry.trueAngles,
@@ -388,7 +390,7 @@ function inWindow(geometry: PictureGeometry, window: PictureBox, margin: number)
       points.map(({ at: [x, y] }, id) => ({ id, a: { x, y }, b: { x, y } }))
     ),
     segmentIndex: new LineHitIndex(segments),
-    layers: geometry.layers ? { orders, covers } : null,
+    layers: layers && withFlaps({ orders, covers, window }, () => flapsOf(layers)),
     ink,
   };
 }

@@ -9,15 +9,16 @@ import {
   withFlatScenes,
   type FlatFoldEngineCalls,
 } from '../../fold/engine/foldFlatScenes.fixtures';
+import { arrowPolyline } from '../annotate/annotationHit';
+import { CANVAS_SIZES, underPaper } from '../annotate/markUnder';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { foldStepAction } from './foldStepMarkPlan';
-import { foldStepPicture } from './foldStepPicture';
+import { foldStepPicture, pictureLayers } from './foldStepPicture';
 
 /**
  * Mountain folds' Us drawn from the real engine's pictures of folds of the
- * square (`foldArrowLooks.ts`, rule 4): a U's head tucks only under the paper
- * that moves and paper that stays over the flap once it is folded, never a
- * flap beside it; and the corner that travels farthest, where no U stands on
+ * square (`foldArrowLooks.ts`, rule 4): a U's head tucks under the edge it
+ * goes round, never under a flap beside it; and the corner that travels farthest, where no U stands on
  * it, is looped over only where it lands clear of the paper that stays — on
  * that paper's outline, as folding in half lands it, the arrow keeps the U
  * round its edge. Skipped when the bridge has not been built.
@@ -71,9 +72,9 @@ function folded(calls: FlatFoldEngineCalls, state: number, op: FoldOp) {
   };
 }
 
-/** A step's mountain arrows, on the picture of the state before it. */
+/** A step's mountain arrows, on the picture of the state before it, each with what of it is under the paper. */
 function mountainArrowsOf(shown: FoldScene, step: ReturnType<typeof folded>) {
-  return foldStepPicture(
+  const { captured, marks } = foldStepPicture(
     {
       shown,
       own: { scene: step.child, step: step.summary.step, sheet: step.summary.sheet },
@@ -81,7 +82,11 @@ function mountainArrowsOf(shown: FoldScene, step: ReturnType<typeof folded>) {
       action: step.placed,
     },
     FOLD_PULL_RENDER
-  ).marks.filter((mark) => mark.kind === 'mountain-arrow');
+  );
+  const on = { layers: pictureLayers(captured, FOLD_PULL_RENDER)!, marks, ...CANVAS_SIZES };
+  return marks
+    .filter((mark) => mark.kind === 'mountain-arrow')
+    .map((arrow) => ({ ...arrow, below: underPaper(arrow, on)! }));
 }
 
 /** Whether a point lies inside a ring, by the even-odd rule. */
@@ -95,8 +100,21 @@ function inside([x, y]: Pair, ring: readonly Pair[]): boolean {
   return within;
 }
 
+/** How far along itself an arrow round the square's right edge comes back over that edge, as a share of it. */
+function shareToEdge(arrow: Parameters<typeof arrowPolyline>[0]): number {
+  const line = arrowPolyline(arrow);
+  let [walked, over] = [0, 0];
+  for (const [i, b] of line.slice(1).entries()) {
+    const a = line[i]!;
+    const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (a[0] > 1 && b[0] <= 1) over = walked + (run * (a[0] - 1)) / (a[0] - b[0]);
+    walked += run;
+  }
+  return over / walked;
+}
+
 describe.skipIf(!available)('mountain folds’ Us, from the real engine', () => {
-  it('tucks a U’s head only under the paper that moves and paper that stays over the flap once it is folded', async () => {
+  it('tucks a U’s head under the edge it goes round, and under no flap beside it', async () => {
     const calls = await engine();
     const sheet = landed(calls.sheet(SQUARE_PAPER)).state;
     // Two corners folded in, each a flap that stays: the bottom-left one small, the top-left one larger.
@@ -140,16 +158,16 @@ describe.skipIf(!available)('mountain folds’ Us, from the real engine', () => 
     const arrows = mountainArrowsOf(large.child, behind);
     expect(arrows).toHaveLength(1);
     const [u] = arrows;
-    // A U round the right edge, its head behind.
+    // A U round the right edge, its head out of sight from there.
     expect(u!.hook).toBe(true);
-    expect(u!.behind).toEqual({ to: 1 });
-    const under = (point: Pair) => u!.pocket!.some((ring) => inside(point, ring));
-    // What its head may tuck under: the paper that moves, and the larger flap, which lies over the folded paper.
+    expect(u!.under).toEqual({ to: 1, hidden: true });
+    const { stretches, cover } = u!.below;
+    expect(stretches).toEqual([[expect.closeTo(shareToEdge(u!), 3), 1]]);
+    // Under the sheet, whose edge that is; not under the small flap or the larger one, each its own corner's paper.
+    expect(cover).toHaveLength(1);
+    const under = (point: Pair) => cover.some(({ ring }) => inside(point, ring));
     expect(under(onSquare(0.8, 0.5))).toBe(true);
-    expect(under(onSquare(0.25, 0.8))).toBe(true);
-    // Not the small flap, which the folded paper goes behind nowhere; nor the sheet left of where it lands.
-    expect(under(onSquare(0.18, 0.18))).toBe(false);
-    expect(under(onSquare(0.15, 0.5))).toBe(false);
+    expect(under(onSquare(0.02, 0.5))).toBe(true);
   });
 
   it('keeps the U round its edge where the corner that travels farthest lands on the outline of the paper that stays, and loops over it where it lands clear', async () => {
@@ -189,7 +207,7 @@ describe.skipIf(!available)('mountain folds’ Us, from the real engine', () => 
     const [u] = mountainArrowsOf(triangle.child, behindTo(0.5));
     expect(u!.hook).toBe(true);
     expect(u!.standsOn).toBeUndefined();
-    expect(u!.behind).toEqual({ to: 1 });
+    expect(u!.under).toEqual({ to: 1, hidden: true });
 
     // Short of the middle: the corner lands 6 mm clear of that paper, and the arrow loops over it to where it lands.
     const [loop] = mountainArrowsOf(triangle.child, behindTo(0.45));

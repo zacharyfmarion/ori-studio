@@ -7,7 +7,7 @@ import type { FoldOp } from '../../fold/document/foldSequenceDocument';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
 import { inProcessFoldRuntime, settle } from '../../fold/session/foldSession.fixtures';
-import { frameOf, withBehindLook } from '../annotate/annotationModel';
+import { frameOf, withUnder } from '../annotate/annotationModel';
 import { annotationDrawing } from '../annotate/annotationPrimitives';
 import { CARD_FRAME_PX } from '../annotate/canvasInk';
 import { pictureGeometry } from '../annotate/pictureGeometry';
@@ -92,15 +92,15 @@ describe.skipIf(!available)('a tuck’s arrow pulled from Fold, drawn going unde
     const step = steps.filter(isStep)[0]!;
     const arrow = step.annotations
       .filter(isKnownAnnotation)
-      .find((mark) => mark.kind === 'valley-arrow' && mark.pocket);
-    expect(arrow?.behind?.to).toBeGreaterThanOrEqual(1);
+      .find((mark) => mark.kind === 'valley-arrow');
+    expect(arrow?.under).toEqual({ to: 1 });
     // On a card, over the picture's layers, with Behind: Hidden chosen for it.
     const source = stepPictureSource(step, assets);
     expect(source?.kind).toBe('scene');
     const painted = source?.kind === 'scene' ? paintScene(source, DEFAULT_DIAGRAM_STYLE) : null;
     const frame = frameOf(painted!.frame.width, painted!.frame.height)!;
     const drawing = annotationDrawing(
-      [withBehindLook(arrow!, 'hidden')],
+      [withUnder(arrow!, { ...arrow!.under, hidden: true })],
       frame,
       CARD_FRAME_PX,
       DEFAULT_DIAGRAM_STYLE,

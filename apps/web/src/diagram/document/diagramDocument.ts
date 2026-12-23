@@ -47,6 +47,7 @@ import {
   MAX_STEP_ANNOTATIONS,
   sameAnnotation,
   withAnnotationReach,
+  withUnder,
 } from '../annotate/annotationModel';
 import { followAreaRecords, recordAreaBeforeEdit } from '../zoom/areaRecord';
 import { marksIntoUnits, startsWhole } from '../zoom/zoomFrames';
@@ -1295,10 +1296,15 @@ export interface DiagramBehind {
 }
 
 /**
- * How a fold arrow's stretches behind a flap are drawn: `hidden`, not at all.
- * Unsaid, dotted, as every mark was before the choice.
+ * How deep in the folds a mark goes at each end, from one (`markDepth.ts`); an
+ * end not named is in front. A line and a circle have one Depth, `from`.
  */
-export type DiagramBehindLook = 'hidden';
+export interface DiagramUnder {
+  from?: number;
+  to?: number;
+  /** A fold arrow left out where it is under the paper, rather than dotted. */
+  hidden?: true;
+}
 
 /**
  * How a valley, mountain or fold-and-unfold arrow is hooked: `true`, its
@@ -1431,20 +1437,17 @@ export interface KnownDiagramAnnotation {
    */
   shortDividers?: true;
   /**
-   * The ends of a fold or pleat arrow, a valley, mountain or solid line, or a
-   * circle that lie behind a flap (15e): drawn dotted from each until they
-   * come out from under it, on a flat fold, the one picture that knows its
-   * layers. Unsaid, in front, as every mark was before.
+   * How deep a fold or pleat arrow, a valley, mountain or solid line, or a
+   * circle goes in the folds: dotted where it is under the paper, on a flat
+   * fold, the one picture that knows its layers. Unsaid, in front.
+   */
+  under?: DiagramUnder;
+  /**
+   * What `under` was before it: the ends that lie behind a flap (15e), dotted
+   * from each until they come out from under it. Read, and drawn as it was;
+   * a mark whose Depth is set has `under` instead.
    */
   behind?: DiagramBehind;
-  /**
-   * How a fold arrow's stretches behind a flap are drawn: `hidden`, not at
-   * all — the arrow stops where it goes under the paper, and its head sits
-   * there with its point tucked under the paper, which hides it. Unsaid,
-   * dotted, as every mark was before the choice. A valley, mountain or
-   * fold-and-unfold arrow's.
-   */
-  behindLook?: DiagramBehindLook;
   /**
    * A fold arrow's arc: its sagitta as a share of its chord, positive bulging
    * to the left of its travel as the page shows it. Flip arc negates it.
@@ -1468,17 +1471,6 @@ export interface KnownDiagramAnnotation {
    * to where the tip lands.
    */
   hook?: DiagramFoldArrowHook;
-  /**
-   * A tuck's valley or mountain fold arrow, whose tip is behind: the pocket
-   * its flap goes into — where, once it lands, paper that stays still lies
-   * over it — as rings round each area, 1 to 32 (`MAX_POCKET_RINGS`) of 3 to
-   * 256 corners (`MAX_POCKET_CORNERS`). The arrow is drawn dotted where it
-   * runs over them, and always over the last of its way to its head
-   * (`tuckHiddenStretches`), in place of the layers over its tip. Worked out
-   * when its step is pulled from Fold; set its tip's place in the folds and
-   * it is gone. Unsaid, the layers over its tip say, as every arrow before.
-   */
-  pocket?: [number, number][][];
   /**
    * The tip of the paper a mountain fold's U stands on (`hook: true`), in
    * picture units: a tip the fold takes across the model, its tail on one
@@ -2702,7 +2694,9 @@ export interface CapturedFoldStep extends CapturedLink {
  * the author's marks — carried with a turn, as a linked pattern's are.
  *
  * The marks the fold brought are the source's (`isCardMark`): they follow the
- * picture through a turn of the same state, and otherwise — another state
+ * picture through a turn or a spread of the same state — one still as the
+ * capture lays it as deep in the folds as it says, since a spread shows more
+ * flaps or fewer — and otherwise — another state
  * after a change upstream, the other side, the other way of showing it — are
  * swapped for the capture's own, edited ones too, as a References card's are
  * on Replace (RM6); how many edited ones went is `replaced`. A capture that
@@ -2758,10 +2752,13 @@ export function setFoldStepPicture(
       // normally. Other imported marks retain their shaped geometry as before.
       const callouts = link.marks.filter((mark) => mark.kind === 'callout');
       let calloutIndex = 0;
+      const laid = marksIntoUnits(carried, link.marks, withAsset.assets);
       return {
         ...carried,
         annotations: carried.annotations.map((mark) => {
-          if (!isKnownAnnotation(mark) || mark.kind !== 'callout' || !mark.imported) return mark;
+          if (!isKnownAnnotation(mark) || !mark.imported) return mark;
+          if (mark.kind !== 'callout')
+            return mark.imported === 'untouched' ? asDeepAs(laid, mark) : mark;
           const fresh = callouts[calloutIndex++];
           return mark.imported === 'untouched' && fresh ? { ...fresh, id: mark.id } : mark;
         }),
@@ -2772,6 +2769,26 @@ export function setFoldStepPicture(
     return swapped;
   });
   return { document: next, replaced };
+}
+
+/** Two marks whose ends are this near, in picture units, are one: half a millimetre on the Annotate canvas. */
+const SAME_PLACE = 0.01;
+
+/**
+ * A mark a capture brought, with the Depths a new one gives it: those of the
+ * one of `laid` that runs from the same place to the same place. As it is with
+ * no such mark, and for one from before marks had Depths (`behind`).
+ */
+function asDeepAs(
+  laid: readonly KnownDiagramAnnotation[],
+  mark: KnownDiagramAnnotation
+): KnownDiagramAnnotation {
+  const near = ([ax, ay]: readonly [number, number], [bx, by]: readonly [number, number]) =>
+    Math.hypot(ax - bx, ay - by) <= SAME_PLACE;
+  const same = laid.find(
+    (each) => each.kind === mark.kind && near(each.from, mark.from) && near(each.to, mark.to)
+  );
+  return same && !mark.behind ? withUnder(mark, same.under ?? {}) : mark;
 }
 
 /** The side of the paper a render shows: a flat fold's, or a crease pattern's paper colour; the front for a view that says none. */

@@ -1,7 +1,7 @@
 /**
  * A fold arrow with its stretches behind a flap left out rather than dotted
- * (`behindLook: 'hidden'`, the Layers pane's Behind: Hidden): what is drawn,
- * in the projector's units.
+ * (`leftOut`, the Layers pane's Behind: Hidden): what is drawn, in the
+ * projector's units.
  *
  * Its pieces in front are drawn as ever, and those behind are not. A head
  * whose own end is behind — a valley or a mountain arrow's, at its tip; a
@@ -10,9 +10,10 @@
  * carries it ended {@link HEAD_TUCK_MM} past where that stroke last goes
  * under, by the rule every head is laid by: its notch where the stroke stops,
  * a head's reach short of that end, and its axis along the stroke there. The
- * painter clips it by the faces over its end, so the paper hides its point. A
- * head whose end is in front is drawn where it always is, and an arrow with
- * nothing in front is not drawn at all.
+ * painter clips it by the faces it goes under the edge of, so the paper hides
+ * its point. A stroke that stops just short of those faces goes under where it
+ * would run straight on to them. A head whose end is in front is drawn where
+ * it always is, and an arrow with nothing in front is not drawn at all.
  *
  * Stretches are shares of a stroke's length, as dotted ones are. A
  * fold-and-unfold arrow's return runs back beside its stroke out and takes
@@ -22,7 +23,8 @@
  * the tip and stops short of the tail, a little to one side, so the share
  * where the stroke out goes under lands the return's head well short of the
  * flap's edge. That one is found on the return itself instead, against the
- * faces over the tail its head is clipped by.
+ * faces its head is clipped by; where it goes under at the fold line, which no
+ * face says, by its share.
  *
  * Pure.
  */
@@ -70,8 +72,6 @@ export interface TuckedArcArrow {
   /** Its strokes in front: the stroke out's pieces, then the return's. */
   strokes: DiagramArc[];
   head: Arrowhead;
-  /** Its head was laid where the arrow goes under: the faces over its end clip it. */
-  tucked: boolean;
 }
 
 /** A path arrow with its stretches behind a flap left out. */
@@ -83,8 +83,6 @@ export interface TuckedPathArrow {
   head: Arrowhead;
   /** The centre a mountain head's one barb stands away from (`PathArrowGeometry.inside`). */
   inside: SvgPoint;
-  /** Its head was laid where the arrow goes under: the faces over its end clip it. */
-  tucked: boolean;
 }
 
 /**
@@ -101,36 +99,39 @@ export function shareGoingUnder(hidden: HiddenStretches | undefined): number | n
  * A valley or a mountain arc arrow, `out` from its tail to its tip as it was
  * compiled, with its stretches behind a flap (`hidden`, shares of `out`) left
  * out. `drawn` is the arrow as `oneWayArrowDrawn` lays it, which is kept
- * when its tip is in front. With its tip behind, its head is tucked
- * under there, and a ring the tip would land on, under the paper too, is not
- * landed on. Null when none of it is in front.
+ * when its tip is in front. With its tip behind, `cover` the faces it goes
+ * under the edge of, rings in sheet units, its head is tucked under there, and
+ * a ring the tip would land on, under the paper too, is not landed on. Null
+ * when none of it is in front.
  */
 export function tuckedOneWayArrow(
   out: DiagramArc,
   drawn: { shaft: DiagramArc | null; head: Arrowhead },
   project: DiagramProjector,
   hidden: HiddenStretches,
+  cover: DiagramHeadCover | undefined,
   constant = false
 ): TuckedArcArrow | null {
   const ruler = arcRuler(out, project);
-  const under = shareGoingUnder(hidden);
+  const size = arrowheadSize(out, project, constant);
+  const under = tipGoingUnder(ruler, hidden, cover, project, size);
   if (under === null || !(ruler.length > 0)) {
     const strokes = drawn.shaft ? arcsInFront(drawn.shaft, out, hidden) : [];
-    return { strokes, head: drawn.head, tucked: false };
+    return { strokes, head: drawn.head };
   }
   if (!(under > 0)) return null;
-  const size = arrowheadSize(out, project, constant);
-  const { stop, head } = tuckedHead(ruler, under * ruler.length, headTuck(project), size);
-  return { strokes: inFront(ruler, 0, stop, hidden), head, tucked: true };
+  const { stop, head } = tuckedHead(ruler, under, headTuck(project), size);
+  return { strokes: inFront(ruler, 0, stop, hidden), head };
 }
 
 /**
  * A fold-and-unfold arc arrow, `out` its stroke out as it was compiled, with
  * its stretches behind a flap left out. `drawn` is the arrow as
- * `foldArrowDrawn` lays it. With its tail behind, `cover` is the faces over
- * it, rings in sheet units: where the end of its return beside the tail is
- * under them, its head is tucked under there; where it is not, the return
- * and its head are kept as laid. Null when none of its stroke out is in front.
+ * `foldArrowDrawn` lays it. With its tail behind, `cover` is the faces its
+ * head goes under the edge of, rings in sheet units: where the end of its
+ * return beside the tail is under them, or stops just short of them, its head
+ * is tucked under there; where it is not, the return and its head are kept as
+ * laid. Null when none of its stroke out is in front.
  */
 export function tuckedFoldArrow(
   out: DiagramArc,
@@ -143,15 +144,15 @@ export function tuckedFoldArrow(
   if (!inFrontAnywhere(hidden)) return null;
   const going = arcsInFront(drawn.out, out, hidden);
   const ruler = arcRuler(drawn.wholeBack, project);
-  const { returning, under } = returnGoingUnder(ruler, hidden, cover, project);
+  const size = arrowheadSize(out, project, constant);
+  const { returning, under } = returnGoingUnder(ruler, hidden, cover, project, size);
   if (under === null) {
     const back = drawn.back ? arcsInFront(drawn.back, drawn.wholeBack, returning) : [];
-    return { strokes: [...going, ...back], head: drawn.head, tucked: false };
+    return { strokes: [...going, ...back], head: drawn.head };
   }
   if (!(under > 0)) return null;
-  const size = arrowheadSize(out, project, constant);
   const { stop, head } = tuckedHead(ruler, under, headTuck(project), size);
-  return { strokes: [...going, ...inFront(ruler, 0, stop, returning)], head, tucked: true };
+  return { strokes: [...going, ...inFront(ruler, 0, stop, returning)], head };
 }
 
 /**
@@ -160,9 +161,9 @@ export function tuckedFoldArrow(
  * `pathArrowGeometry` lays it along that path, which is kept when the end its
  * head is on is in front. With that end behind — a valley or a mountain
  * arrow's tip, or a fold-and-unfold arrow's tail, beside which its return
- * ends, under `cover` (as {@link tuckedFoldArrow} reads it) — its head is
- * tucked under there, and a ring a tip would land on is not landed on. Null
- * when none of it is in front.
+ * ends, under `cover` (as the arc arrows read it) — its head is tucked under
+ * there, and a ring a tip would land on is not landed on. Null when none of it
+ * is in front.
  */
 export function tuckedPathArrow(
   path: readonly PathCubic[],
@@ -184,14 +185,13 @@ export function tuckedPathArrow(
     back,
     head: drawn.head,
     inside: drawn.inside,
-    tucked: false,
   });
   if (fold === 'fold-unfold') {
     if (!inFrontAnywhere(hidden)) return null;
     const going = inFront(ruler, start, shaftEnd, hidden);
     if (!drawn.wholeBack) return asDrawn(going, []);
     const back = polylineRuler(drawn.wholeBack);
-    const { returning, under } = returnGoingUnder(back, hidden, cover, project);
+    const { returning, under } = returnGoingUnder(back, hidden, cover, project, sizes.head);
     if (under === null) {
       const drawnBack = drawn.back
         ? inFront(back, 0, polylineRuler(drawn.back).length, returning)
@@ -205,38 +205,19 @@ export function tuckedPathArrow(
       back: inFront(back, 0, stop, returning),
       head,
       inside: head.notch,
-      tucked: true,
     };
   }
-  const share = shareGoingUnder(hidden);
-  if (share === null || !(ruler.length > 0))
+  const under = tipGoingUnder(ruler, hidden, cover, project, sizes.head);
+  if (under === null || !(ruler.length > 0))
     return asDrawn(inFront(ruler, 0, shaftEnd, hidden), []);
-  if (!(share > 0)) return null;
-  // A hooked arrow is drawn along its hook at this drawing's ink, and its
-  // stretches behind were measured along the hook as the canvas draws it, so
-  // where its share says it goes under is only near where this path does.
-  // Found on the path as drawn, against the faces over its tip, where they
-  // are known — as a return's is.
-  const rings = (cover ?? []).map((ring) => ring.map((point) => project(point)));
-  const found = rings.length > 0 ? goingUnderAtEnd(ruler, rings, project.ink) : null;
-  const under = found !== null && found > 0 ? found : share * ruler.length;
-  const behind = lastStretchFrom(hidden, share, under / ruler.length);
+  if (!(under > 0)) return null;
   const { stop, head } = tuckedHead(ruler, under, tuck, sizes.head);
   return {
-    shaft: inFront(ruler, 0, stop, behind),
+    shaft: inFront(ruler, 0, stop, hidden),
     back: [],
     head,
     inside: insideOf(ruler.measure, stop, sizes.head, head),
-    tucked: true,
   };
-}
-
-/**
- * `hidden` with the stretch behind that its stroke's end lies in, which
- * starts at `share`, starting at `from` instead.
- */
-function lastStretchFrom(hidden: HiddenStretches, share: number, from: number): HiddenStretches {
-  return [...hidden.filter(([start]) => start < share - 1e-9), [from, 1]];
 }
 
 /** {@link HEAD_TUCK_MM} in a projector's units, through its ink. */
@@ -250,41 +231,82 @@ function inFrontAnywhere(hidden: HiddenStretches): boolean {
 }
 
 /**
+ * Where a valley or a mountain arrow goes under for its head, `size` long, as
+ * a distance along its stroke: where the stretch behind that its tip is in
+ * starts, or, of one whose tip stops just short of the faces its head goes
+ * under the edge of (`cover`, rings in sheet units), past its end, where it
+ * would run on to them. Null when its tip is in front.
+ */
+function tipGoingUnder<Stroke>(
+  ruler: Ruler<Stroke>,
+  hidden: HiddenStretches,
+  cover: DiagramHeadCover | undefined,
+  project: DiagramProjector,
+  size: number
+): number | null {
+  const share = shareGoingUnder(hidden);
+  if (share !== null) return share * ruler.length;
+  return cover ? goingUnderAtEnd(ruler, cover, project, size) : null;
+}
+
+/**
  * A fold-and-unfold arrow's return, measured by `ruler` from beside its tip,
  * behind the flaps: the stroke out's stretches from its other end
  * (`returning`), all but the one beside the tail, and where it last goes
- * under before its end there, as a distance along it — found on the return
- * against the faces over the tail (`cover`, rings in sheet units), and null
- * where its end is under none of them.
+ * under before its end there for its head, `size` long, as a distance along
+ * it — found on the return against the faces its head goes under the edge of
+ * (`cover`, rings in sheet units), and null where its end is under none of
+ * them; with none, as far along it as the stroke out's.
  */
 function returnGoingUnder<Stroke>(
   ruler: Ruler<Stroke>,
   hidden: HiddenStretches,
   cover: DiagramHeadCover | undefined,
-  project: DiagramProjector
+  project: DiagramProjector,
+  size: number
 ): { returning: HiddenStretches; under: number | null } {
-  const returning = (reversedStretches(hidden) ?? []).filter(([, end]) => end < 1);
-  const rings = (cover ?? []).map((ring) => ring.map((point) => project(point)));
-  return { returning, under: goingUnderAtEnd(ruler, rings, project.ink) };
+  const reversed = reversedStretches(hidden) ?? [];
+  const returning = reversed.filter(([, end]) => end < 1);
+  if (!cover?.length) {
+    const share = shareGoingUnder(reversed);
+    return { returning, under: share === null ? null : share * ruler.length };
+  }
+  return { returning, under: goingUnderAtEnd(ruler, cover, project, size) };
 }
 
 /**
- * Where a stroke last goes under `rings` before its end, as a distance along
- * it: walked back from its end `step` at a time for as long as it lies inside
- * one of them, and the crossing then found between the last step in and the
- * first out. Null when its end is inside none of them.
+ * Where a stroke last goes under the faces `cover`, rings in sheet units, for
+ * the head at its end, `size` long, as a distance along it: walked back from
+ * its end an ink at a time for as long as it lies inside one of them, and the
+ * crossing then found between the last step in and the first out. One that
+ * ends short of them goes under past its end, where it would run straight on
+ * to them, if a head laid on its end would reach a tuck past there. Null where
+ * it goes under none.
  */
 function goingUnderAtEnd<Stroke>(
   ruler: Ruler<Stroke>,
-  rings: readonly (readonly SvgPoint[])[],
-  step: number
+  cover: DiagramHeadCover,
+  project: DiagramProjector,
+  size: number
 ): number | null {
+  const step = project.ink;
+  if (!(ruler.length > 0) || !(step > 0)) return null;
+  const rings = cover.map((ring) => ring.map((point) => project(point)));
+  const end = ruler.at(ruler.length);
   const under = (distance: number) => {
-    const { point } = ruler.at(distance);
+    const past = distance - ruler.length;
+    const point =
+      past > 0
+        ? { x: end.point.x + end.direction.x * past, y: end.point.y + end.direction.y * past }
+        : ruler.at(distance).point;
     return rings.some((ring) => insideRing(point, ring));
   };
-  if (!(ruler.length > 0) || !(step > 0) || !under(ruler.length)) return null;
+  const farthest = ruler.length + Math.max(0, arrowheadReach(size) - headTuck(project));
   let inside = ruler.length;
+  while (!under(inside)) {
+    if (inside >= farthest) return null;
+    inside = Math.min(inside + step, farthest);
+  }
   while (inside > 0) {
     let outside = Math.max(0, inside - step);
     if (!under(outside)) {
@@ -312,9 +334,9 @@ function insideRing({ x, y }: SvgPoint, ring: readonly SvgPoint[]): boolean {
 
 /**
  * A head `size` long on a stroke whose end is behind, `under` along it where
- * it last goes under: laid as though the stroke ended `tuck` past there — or
- * at its own end, if that is nearer — its notch a head's reach short of that,
- * where the stroke is drawn to (`stop`), and its axis along the stroke there.
+ * it last goes under: laid as though the stroke ended `tuck` past there, its
+ * notch a head's reach short of that, where the stroke is drawn to (`stop`),
+ * and its axis along the stroke there.
  */
 function tuckedHead<Stroke>(
   ruler: Ruler<Stroke>,
@@ -322,8 +344,7 @@ function tuckedHead<Stroke>(
   tuck: number,
   size: number
 ): { stop: number; head: Arrowhead } {
-  const end = Math.min(under + tuck, ruler.length);
-  const stop = Math.max(0, end - arrowheadReach(size));
+  const stop = Math.min(Math.max(0, under + tuck - arrowheadReach(size)), ruler.length);
   const { point, direction } = ruler.at(stop);
   return { stop, head: arrowheadAt(point, direction, size) };
 }

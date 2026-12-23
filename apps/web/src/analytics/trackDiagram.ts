@@ -263,9 +263,9 @@ export function trackDiagramAnnotationRecolored(
 }
 
 /**
- * A mark first put behind a flap (15e): its kind, which of its ends, and how
- * many layers lie over them — whether people mark what is hidden, and on
- * what. Once, when the first end goes behind; never where.
+ * A mark first put under a flap (15e): its kind, which of its Depths, and how
+ * many flaps it goes under — whether people mark what is hidden, and on what.
+ * Once, when the first Depth leaves 0; never where.
  */
 export function trackDiagramAnnotationBehind(
   mark: DiagramAnnotationTool,

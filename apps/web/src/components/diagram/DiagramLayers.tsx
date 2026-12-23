@@ -59,7 +59,7 @@ import {
   SolidArrowGlyph,
 } from './DiagramAnnotateToolGlyph';
 import { DiagramAnnotationIconVerb, DiagramAnnotationToolbar } from './DiagramAnnotationToolbar';
-import { DiagramBehindControls } from './DiagramBehindControls';
+import { DiagramDepthControls } from './DiagramDepthControls';
 import { DiagramCardMarksNotice } from './DiagramCardMarksNotice';
 import { DiagramColorSelect } from './DiagramColorSelect';
 import { DiagramColorWell } from './DiagramColorWell';
@@ -639,14 +639,7 @@ function SelectedAnnotation({
           onCommit={(degrees) => annotations.setMarkAngle(id, degrees)}
         />
       )}
-      <DiagramBehindControls
-        annotation={annotation}
-        editable={editable}
-        knowsFlaps={annotations.knowsFlaps}
-        onEnd={(end, behind) => annotations.setBehind(id, end, behind)}
-        onLayers={(layers) => annotations.setBehindLayers(id, layers)}
-        onLook={(look) => annotations.setBehindLook(id, look)}
-      />
+      <DiagramDepthControls step={step} annotation={annotation} editable={editable} />
       {annotation.kind === 'turn-over' && (
         <SegmentedRow
           label={t('panels:diagram.annotations.axis', 'Turns')}

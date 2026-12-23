@@ -1,7 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { measurePath, pathPointAt } from '../../lib/cubicBezier';
-import { pathArrowPath, projectPath } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { DEFAULT_DIAGRAM_STYLE, type KnownDiagramAnnotation } from '../document/diagramDocument';
 import golden from './__fixtures__/behindMarkGolden.json';
 import { annotationDrawing, annotationMarks } from './annotationPrimitives';
@@ -77,41 +75,5 @@ describe('a mark behind a flap', () => {
       expect(behind.bounds).toEqual(front.bounds);
       expect(behind.markup).not.toBe(front.markup);
     }
-  });
-});
-
-describe('a tip loop behind the paper', () => {
-  /** A mountain fold's arrow looped over the flap's top, landing it on the base, halfway: the fold line at 0.35. */
-  const TIP_LOOP: KnownDiagramAnnotation = {
-    id: 'tip-loop',
-    kind: 'mountain-arrow',
-    from: [0.45, 0.1],
-    to: [0.45, 0.6],
-    bend: 0.134,
-    hook: 'tip',
-    behind: { to: 1 },
-  };
-
-  it.each([
-    ['a card', CARD_FRAME_PX],
-    ['a page four times its size', 4 * CARD_FRAME_PX],
-  ])('is dotted from the fold line to its head, drawn on %s', (_, framePx) => {
-    const drawing = annotationDrawing(
-      [TIP_LOOP],
-      { width: 1, height: 0.75 },
-      framePx,
-      DEFAULT_DIAGRAM_STYLE,
-      BEHIND_LAYERS
-    );
-    const [primitive] = drawing.primitives;
-    if (primitive?.kind !== 'path-arrow') throw new Error('a tip loop is a path arrow');
-    const [[start, end], ...rest] = primitive.hidden ?? [[NaN, NaN]];
-    expect(rest).toEqual([]);
-    expect(end).toBe(1);
-    // Its loop near a print size, a share of the arrow that changes with the size it is drawn at.
-    const { project } = drawing.context;
-    const measure = measurePath(projectPath(pathArrowPath(primitive, project), project));
-    const [, y] = pathPointAt(measure, start * measure.length);
-    expect(y / framePx).toBeCloseTo(0.35, 3);
   });
 });

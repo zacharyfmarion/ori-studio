@@ -51,14 +51,13 @@ import {
   storedSheetThumbnail,
   type SheetThumbnail,
 } from '../../cp-workspace/sheets/sheetThumbnail';
-import { withCarriedAnnotations } from '../annotate/annotationCarry';
+import { pictureMove } from '../annotate/annotationCarry';
 import {
   arrowApex,
   bendAwayFrom,
+  carryAnnotation,
   createAnnotation,
   MAX_BEHIND_LAYERS,
-  MAX_POCKET_CORNERS,
-  MAX_POCKET_RINGS,
   MAX_SHADE_CORNERS,
   shadeHasArea,
   sinkArrowOf,
@@ -68,12 +67,12 @@ import {
   type PicturePoint,
 } from '../annotate/annotationModel';
 import { mmInPictureUnits } from '../annotate/canvasInk';
+import { pictureGeometry, type PictureLayers } from '../annotate/pictureGeometry';
 import { flatScenePicture, storeScene, type CapturedPicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import {
   creasePatternSide,
   creasesFlipped,
-  isKnownAnnotation,
   randomDiagramId,
   type DiagramAnnotationKind,
   type DiagramCpRender,
@@ -110,6 +109,7 @@ import {
   type StepUnfold,
   type Turn,
 } from './foldArrowLooks';
+import { withDepths, type FoldMark } from './foldArrowUnder';
 import { linesRunOn, type FoldMarkIds } from './foldLineRunOn';
 import { repeatCalloutMark, type FoldRepeatCallout } from './foldRepeatCallout';
 import type {
@@ -478,39 +478,17 @@ function bowedOverPaper(
   return score(-bend) > score(bend) ? { ...arrow, bend: -bend } : arrow;
 }
 
-/** A pocket's corners kept to a millionth of the picture: far under what any print shows, and a short file. */
-const POCKET_PLACES = 1e6;
-
 /**
  * A tuck's pocket on the picture (`foldTuckPocket.ts`): each ring of the scene
- * frame placed by `toPicture`, its corners to {@link POCKET_PLACES}, the
- * largest areas first, as many as an arrow keeps. A ring of more corners than
- * one keeps, which no pocket cut by any number of creases should need, is
- * left out rather than cut short. Null when no ring closes an area.
+ * frame placed by `toPicture`. Null when no ring closes an area.
  */
 function picturePocket(
   rings: readonly (readonly Point[])[],
   toPicture: StepPlace['toPicture']
 ): [number, number][][] | null {
-  const placed = rings.flatMap((ring) => {
-    if (ring.length < 3 || ring.length > MAX_POCKET_CORNERS) return [];
-    const corners = ring.map((point): [number, number] => {
-      const [x, y] = toPicture(point);
-      return [
-        Math.round(x * POCKET_PLACES) / POCKET_PLACES,
-        Math.round(y * POCKET_PLACES) / POCKET_PLACES,
-      ];
-    });
-    let twice = 0;
-    for (const [k, [x0, y0]] of corners.entries()) {
-      const [x1, y1] = corners[(k + 1) % corners.length]!;
-      twice += x0 * y1 - x1 * y0;
-    }
-    return Math.abs(twice) > 0 ? [{ corners, area: Math.abs(twice) }] : [];
-  });
-  if (placed.length === 0) return null;
-  placed.sort((a, b) => b.area - a.area);
-  return placed.slice(0, MAX_POCKET_RINGS).map(({ corners }) => corners);
+  const closed = rings.filter((ring) => polygonArea(ring) > 0);
+  if (closed.length === 0) return null;
+  return closed.map((ring) => ring.map((point): [number, number] => [...toPicture(point)]));
 }
 
 /**
@@ -680,16 +658,12 @@ export function foldStepMarks(
   const roomy = roomier.filter(({ mark }) => first.short.has(mark.id));
   const laid =
     roomy.length > 0 ? drawn(...withRoomierArrows(marks, arrows, unfolds, roomy)).laid : first.laid;
-  // As the file holds them, every one Fold's own.
-  const stored = storedAnnotations(
-    laid.map((annotation) => ({ ...annotation, imported: 'untouched' as const }))
-  );
-  return { marks: stored, folds };
+  return { marks: laid, folds };
 }
 
-/** A step's marks, and the ids of each of its folds' own marks: its lines, and the arrows that cross them. */
+/** A step's marks as laid, and the ids of each of its folds' own marks: its lines, and the arrows that cross them. */
 interface FoldStepMarks {
-  marks: KnownDiagramAnnotation[];
+  marks: readonly FoldMark[];
   folds: FoldMarkIds[];
 }
 
@@ -1230,11 +1204,11 @@ function turnedArrows(
  * ({@link shortArrows}).
  */
 function mirroredFolds(
-  marks: readonly KnownDiagramAnnotation[],
+  marks: readonly FoldMark[],
   arrows: readonly PlacedArrow[],
   unfolds: readonly UnfoldArrow[],
   place: StepPlace
-): { marks: KnownDiagramAnnotation[]; arrows: PlacedArrow[]; pairs: MirroredPair[] } {
+): { marks: FoldMark[]; arrows: PlacedArrow[]; pairs: MirroredPair[] } {
   const out = { marks: [...marks], arrows: [...arrows] };
   const circles = circledPoints(marks);
   const markOf = (k: number) => out.marks[out.arrows[k]!.index]!;
@@ -1305,11 +1279,7 @@ function mirroredFolds(
 }
 
 /** `source` as laid, mirrored in `mirror` as the mark `id`: its ends, the tip a U stands on and its pocket mirrored, on the mirrored side. */
-function mirroredMark(
-  source: KnownDiagramAnnotation,
-  mirror: Mirror,
-  id: string
-): KnownDiagramAnnotation {
+function mirroredMark(source: FoldMark, mirror: Mirror, id: string): FoldMark {
   const point = (at: readonly [number, number]): [number, number] =>
     inMirror([at[0], at[1]], mirror);
   return {
@@ -2382,9 +2352,9 @@ export function foldStepCapturedPicture(
  * carried onto the spread one as a pose that spreads a step carries every
  * mark (`withCarriedAnnotations`): each point with the face it lies on. So a
  * step pulled with its spread, and one spread in the Diagram after it was
- * pulled, show their marks in one place. How a fold line too short to read
- * runs on is measured last, on the picture as it is drawn
- * ({@link withLinesRunOn}).
+ * pulled, show their marks in one place. How deep a mark goes in the folds
+ * (`foldArrowUnder.ts`), and how a fold line too short to read runs on
+ * ({@link withLinesRunOn}), are measured last, on the picture as it is drawn.
  */
 export function foldStepPicture(
   input: FoldStepPictureInput,
@@ -2415,21 +2385,25 @@ export function foldStepPicture(
     picture: CapturedPicture,
     pose: Extract<DiagramCpRender, { mode: 'folded-flat' }>
   ) => foldStepMarks(drawn, picture, pose, newId, input.repeat, shown.subfaces);
-  if (!render.spread) {
-    const { marks, folds } = marksOn(captured, render);
-    return { captured, marks: withLinesRunOn(marks, captured, folds), thumbnail };
-  }
+  // As the file holds them, every one Fold's own, its Depths those of the picture the step shows.
+  const finished = ({ marks, folds }: FoldStepMarks): FoldStepPicture => {
+    const stored = storedAnnotations(
+      withDepths(marks, pictureLayers(captured, render)).map((annotation) => ({
+        ...annotation,
+        imported: 'untouched' as const,
+      }))
+    );
+    return { captured, marks: withLinesRunOn(stored, captured, folds), thumbnail };
+  };
+  if (!render.spread) return finished(marksOn(captured, render));
   const { spread: _spread, ...flatRender } = render;
   const flat = flatScenePicture(foldScenePattern(shown, render.side), render.rotationDeg);
   const { marks, folds } = marksOn(flat, flatRender);
   // Carried with the faces they lie on, every mark keeps its id.
-  const carried = marksCarriedOntoSpread(
-    marks,
-    { flat, flatRender },
-    { captured, render },
-    thumbnail
-  );
-  return { captured, marks: withLinesRunOn(carried, captured, folds), thumbnail };
+  return finished({
+    marks: marksCarriedOntoSpread(marks, { flat, flatRender }, { captured, render }),
+    folds,
+  });
 }
 
 /**
@@ -2440,20 +2414,42 @@ export function foldStepPicture(
  * drawing), which no carry can read.
  */
 function marksCarriedOntoSpread(
-  marks: KnownDiagramAnnotation[],
+  marks: readonly FoldMark[],
   from: { flat: CapturedPicture; flatRender: Extract<DiagramCpRender, { mode: 'folded-flat' }> },
-  to: { captured: CapturedPicture; render: Extract<DiagramCpRender, { mode: 'folded-flat' }> },
-  thumbnail: SheetThumbnail
-): KnownDiagramAnnotation[] {
-  if (marks.length === 0) return marks;
-  const scene = (captured: CapturedPicture) =>
-    captured.kind === 'picture' && captured.picture.kind === 'scene' ? captured.picture : null;
-  const [flat, spread] = [scene(from.flat), scene(to.captured)];
-  if (!flat || !spread) return marks;
-  // One step, before and after its spread: the carry asks only that the
-  // pictures are of one link, so the link's own ids do not matter here.
-  const step = (render: DiagramCpRender, picture: DiagramScenePicture): DiagramStep => ({
-    id: 'step-carry',
+  to: { captured: CapturedPicture; render: Extract<DiagramCpRender, { mode: 'folded-flat' }> }
+): readonly FoldMark[] {
+  const [flat, spread] = [scenePicture(from.flat), scenePicture(to.captured)];
+  const move =
+    flat &&
+    spread &&
+    pictureMove(stepShowing(flat, from.flatRender), stepShowing(spread, to.render), {});
+  if (!move) return marks;
+  return marks.map((mark): FoldMark => {
+    const carried = carryAnnotation(mark, move);
+    // A pocket is paper the picture shows: every corner where its point went.
+    return mark.pocket
+      ? { ...carried, pocket: mark.pocket.map((ring) => ring.map(move.point)) }
+      : carried;
+  });
+}
+
+/** The layers a flat picture is painted in; null for one too detailed to keep as a drawing. */
+export function pictureLayers(
+  captured: CapturedPicture,
+  render: DiagramCpRender
+): PictureLayers | null {
+  const picture = scenePicture(captured);
+  return picture && pictureGeometry(stepShowing(picture, render), {}).layers;
+}
+
+function scenePicture(captured: CapturedPicture): DiagramScenePicture | null {
+  return captured.kind === 'picture' && captured.picture.kind === 'scene' ? captured.picture : null;
+}
+
+/** A step that shows `picture`, for what reads one: only its pose and its picture are asked of it, never which step it links to. */
+function stepShowing(picture: DiagramScenePicture, render: DiagramCpRender): DiagramStep {
+  return {
+    id: 'step-shown',
     revision: 0,
     source: {
       kind: 'fold-step',
@@ -2463,15 +2459,13 @@ function marksCarriedOntoSpread(
       path: '',
       state: '',
       engine: 0,
-      thumbnail,
+      thumbnail: { viewBox: '', strokes: [] },
       render,
     },
     picture,
-    annotations: marks,
+    annotations: [],
     annotatedPictureKey: picture.key,
     text: '',
     breakBefore: false,
-  });
-  const carried = withCarriedAnnotations(step(from.flatRender, flat), step(to.render, spread), {});
-  return carried.annotations.filter(isKnownAnnotation);
+  };
 }

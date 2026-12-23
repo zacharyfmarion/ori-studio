@@ -57,7 +57,7 @@ import {
   type RightAngleShape,
   type SvgPoint,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
-import { flattenPath, type Cubic } from '../../lib/cubicBezier';
+import { cubicPoint, flattenPath, type Cubic } from '../../lib/cubicBezier';
 import {
   DEFAULT_PLEAT_KINKS,
   AREA_KINDS,
@@ -189,11 +189,15 @@ export const arrowPolyline = perAnnotation((annotation): PicturePoint[] => {
   return flattenPath(cubics, PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]);
 });
 
+/** How many runs each curve of a hook is read as where drawings of it are compared ({@link drawnArrowPolyline}). */
+const HOOK_RUNS = 64;
+
 /**
  * The points along an arrow as a drawing at `ink` picture units to one ink
  * draws it: a hook worked out at that ink — its sizes are print sizes, so
  * its share of the arrow is the drawing's own — and any other arrow as
- * {@link arrowPolyline}.
+ * {@link arrowPolyline}. A hook's are the same points along it at every ink,
+ * so a place on one drawing of it is found on another.
  */
 export function drawnArrowPolyline(
   annotation: KnownDiagramAnnotation,
@@ -202,7 +206,12 @@ export function drawnArrowPolyline(
   if (arrowShape(annotation).kind !== 'hook') return arrowPolyline(annotation);
   const cubics = hookedArrowCubics(annotation, ink);
   if (!cubics) return [annotation.from, annotation.to];
-  return flattenPath(cubics, PATH_TOLERANCE).map(([x, y]): PicturePoint => [x, y]);
+  const points = cubics.flatMap((cubic, i) =>
+    Array.from({ length: HOOK_RUNS + (i === 0 ? 1 : 0) }, (_, k) =>
+      cubicPoint(cubic, (k + (i === 0 ? 0 : 1)) / HOOK_RUNS)
+    )
+  );
+  return points.map(([x, y]): PicturePoint => [x, y]);
 }
 
 /**

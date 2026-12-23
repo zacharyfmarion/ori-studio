@@ -29,7 +29,7 @@ export interface TuckedArcHead {
 /** The first mark of a drawing, a one-way arc arrow whose head is tucked under the paper; null for any other. */
 export function tuckedArcHead(drawing: AnnotationDrawing): TuckedArcHead | null {
   const primitive = drawing.primitives[0];
-  if (primitive?.kind !== 'one-way-arrow' || primitive.behindLook !== 'hidden') return null;
+  if (primitive?.kind !== 'one-way-arrow' || !primitive.leftOut) return null;
   const { project, marks } = drawing.context;
   const { out, hidden } = primitive;
   const constant = primitive.constantHead === true;
@@ -40,9 +40,10 @@ export function tuckedArcHead(drawing: AnnotationDrawing): TuckedArcHead | null 
     oneWayArrowDrawn(out, project, marks, constant),
     project,
     hidden,
+    primitive.headCover,
     constant
   );
-  if (!left?.tucked) return null;
+  if (!left) return null;
   const turned = share * arcExtent(out) * (out.ccw ? 1 : -1);
   return {
     head: left.head,

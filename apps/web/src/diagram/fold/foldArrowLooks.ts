@@ -139,7 +139,7 @@
  *    still, where a reader sees it land (rule 4), or on a tip no U fits, loops
  *    over the tip, off the paper, and runs back across it to the head: dotted
  *    where it runs behind the paper that stays still, solid past it
- *    (`tipLoopHiddenStretches`). So does one from the corner that travels
+ *    (`foldArrowUnder.ts`). So does one from the corner that travels
  *    farthest where no U stands on it and one way round keeps it off the paper
  *    (rule 4). Its shape is a valley hook's (owner, 2026-12-22), and its side
  *    is scored as one's: its loop off the paper; then the way round that goes
@@ -158,15 +158,11 @@
  * 7. **Tucks** ({@link laidMark}): a tuck's arrow (`pocket`, a valley or
  *    mountain fold that lands its flap against paper that stays still) is
  *    solid until it passes under the edge of the paper the flap is tucked
- *    under, and dotted from there to its head: dotted wherever it is drawn
- *    over its pocket, where once the fold lands paper that stays still lies
- *    over the flap — the flap's own layers never count — and, where its head
- *    lands in the pocket or within 1 mm of its rim, over the last 6 mm of its
- *    way, at most half of it, so its head goes in even where it lands on the
- *    pocket's edge (`tuckHiddenStretches`, measured as the drawing draws it;
- *    two dotted stretches nearer than 1.5 mm are drawn as one). A head that
- *    lands off its pocket has no such run, which would dot paper nothing lies
- *    over. Its tip is behind.
+ *    under, and dotted from there to its head: its tip goes under the flaps
+ *    that dot it most nearly where it is drawn over its pocket
+ *    (`foldArrowUnder.ts`), where once the fold lands paper that stays still
+ *    lies over the flap — the flap's own layers never count. A head that
+ *    lands on the pocket's edge goes in under it (`markDepth.ts`).
  *    A tuck's arrow ends in its pocket: a plain fold's whose head, from the
  *    corner that travels farthest or the engine's grip, would land more than
  *    1 mm outside it runs instead from the flap's paper that goes in — the
@@ -178,7 +174,7 @@
  *    length of the fold's own, more than half: where only a sliver of the flap
  *    goes in, the flap mostly swinging elsewhere, the arrow from it would be a
  *    stub, and the fold's own arrow stays instead, drawn as any fold's —
- *    solid, with no pocket to dot. A tuck whose flap lands on top, nothing
+ *    solid, in front of its pocket. A tuck whose flap lands on top, nothing
  *    over it, has no pocket and is drawn as any fold. A mountain tuck laid as
  *    an edge hook or a tip loop keeps that look, which already goes behind the
  *    paper (rules 4 and 5).
@@ -366,7 +362,6 @@ import {
   mmInPictureUnits,
   SMALLEST_PRINTED_PICTURE,
 } from '../annotate/canvasInk';
-import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import {
   DIAGRAM_ARROWHEAD_INK,
   DIAGRAM_FISHTAIL_PUSH_INK,
@@ -392,6 +387,7 @@ import {
   arcThroughPoints,
   returnStroke,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
+import type { FoldMark } from './foldArrowUnder';
 import { runOnStretches } from './foldLineSides';
 
 /** One of the step's fold arrows: where its mark is, and what its look is decided by beyond the mark. */
@@ -440,8 +436,8 @@ export interface StepFoldArrow {
    * For a mountain arrow with a free edge, what a U round it may tuck its head
    * under (rule 4), as the picture shows it (`FoldFreeEdge.under`): the paper
    * that moves, and paper that stays still only where it really lies over the
-   * flap. Kept on the U as its `pocket`, which the painter reads for a U in
-   * place of whatever paper lies at its head.
+   * flap. Kept on the U as its `pocket`, which says what it goes under in
+   * place of whatever paper lies at its head (`foldArrowUnder.ts`).
    */
   under?: readonly (readonly PicturePoint[])[];
   /**
@@ -548,7 +544,7 @@ const SIDES: readonly Side[] = [1, -1];
 const mm = mmInPictureUnits;
 
 /** The arrows the pass lays; a fold-and-unfold arrow as a valley arrow is (rule 1). */
-const LAID_KINDS: ReadonlySet<KnownDiagramAnnotation['kind']> = new Set([
+const LAID_KINDS: ReadonlySet<FoldMark['kind']> = new Set([
   'valley-arrow',
   'mountain-arrow',
   'fold-unfold-arrow',
@@ -564,7 +560,7 @@ const SHORTEST_HOOK = mm(5);
 const ON_A_CIRCLE = mm(1);
 
 /** The points a step's marks circle: the ones its folds name, which an arrow that ends on one joins. */
-export function circledPoints(marks: readonly KnownDiagramAnnotation[]): PicturePoint[] {
+export function circledPoints(marks: readonly FoldMark[]): PicturePoint[] {
   return marks.filter((mark) => mark.kind === 'circle').map((mark) => mark.from);
 }
 
@@ -723,7 +719,7 @@ const clamped = (cosine: number) => Math.min(1, Math.max(-1, cosine));
  * would hide the point it names.
  */
 export function mayHook(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   arrow: Pick<StepFoldArrow, 'plain' | 'tail'>,
   circles: readonly PicturePoint[],
   picture: Pick<StepArrowPicture, 'onPaper' | 'paperArea'>
@@ -821,7 +817,7 @@ function areaOf(stacks: readonly (readonly PicturePoint[])[]): number {
  * paper less than {@link FOLDED_IN_HALF} of the paper the picture draws.
  */
 function fromATip(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   flap: readonly (readonly PicturePoint[])[],
   { onPaper, paperArea }: Pick<StepArrowPicture, 'onPaper' | 'paperArea'>
 ): boolean {
@@ -907,12 +903,12 @@ function roundAbout(at: PicturePoint, reach: number): PicturePoint[] {
  * left out, not set in less (`foldStepPicture.ts`).
  */
 export function setInEnds(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   tail: ArrowTail | undefined,
   circles: readonly PicturePoint[],
   onPaper: (point: PicturePoint) => boolean,
   lines: readonly PictureLine[] = []
-): KnownDiagramAnnotation {
+): FoldMark {
   const { set, way } = setInOnItsWay(mark, tail, circles, onPaper);
   if (!way) return set;
   const from = keptClear(set, way, onPaper, lines);
@@ -926,11 +922,11 @@ export function setInEnds(
  * other rule has placed the arc from its tail as set in here.
  */
 function setInOnItsWay(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   tail: ArrowTail | undefined,
   circles: readonly PicturePoint[],
   onPaper: (point: PicturePoint) => boolean
-): { set: KnownDiagramAnnotation; way: TailWay | null } {
+): { set: FoldMark; way: TailWay | null } {
   const way = tailWay(mark, tail, circles, onPaper);
   // A tail inside the paper has a way off a line it lies on (rule 1), but none it is set in along.
   return { set: endsSetIn(mark, way && way.by > 0 ? way : null, circles, onPaper), way };
@@ -953,11 +949,11 @@ function setInDepth({ from, to }: ArcEnds): number {
  * out, not set in less (`foldStepPicture.ts`).
  */
 function endsSetIn(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   along: TailWay | null,
   circles: readonly PicturePoint[],
   onPaper: (point: PicturePoint) => boolean
-): KnownDiagramAnnotation {
+): FoldMark {
   const by = setInDepth(mark);
   const stops = !isCircled(circles, mark.to) && !mark.pocket && landsOnTheOutline(mark.to, onPaper);
   if (!(by > 0) || (!along && !stops)) return mark;
@@ -981,7 +977,7 @@ function endsSetIn(
  * length, a loop's whole, a U's round its far turn — and a
  * fold-and-unfold arrow's one way, its return not added.
  */
-export function drawnPathLength(mark: KnownDiagramAnnotation): number {
+export function drawnPathLength(mark: FoldMark): number {
   const points = arrowPolyline(mark);
   let length = 0;
   for (let k = 1; k < points.length; k += 1) length += distance(points[k - 1]!, points[k]!);
@@ -1019,7 +1015,7 @@ interface TailWay {
  * on the tail, which the arrow joins, and on an edge with no way in.
  */
 function tailWay(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   tail: ArrowTail | undefined,
   circles: readonly PicturePoint[],
   onPaper: (point: PicturePoint) => boolean
@@ -1077,7 +1073,7 @@ function inStacks(flap: readonly (readonly PicturePoint[])[], point: PicturePoin
  * where it does not move.
  */
 function keptClear(
-  arc: KnownDiagramAnnotation,
+  arc: FoldMark,
   way: TailWay,
   onPaper: (point: PicturePoint) => boolean,
   lines: readonly PictureLine[]
@@ -1106,7 +1102,7 @@ function keptClear(
  * on beside it.
  */
 function goneOnIn(
-  arc: KnownDiagramAnnotation,
+  arc: FoldMark,
   way: TailWay,
   onPaper: (point: PicturePoint) => boolean,
   edges: readonly PictureLine[]
@@ -1141,7 +1137,7 @@ function goneOnIn(
  */
 function offTheCreases(
   at: PicturePoint,
-  arc: KnownDiagramAnnotation,
+  arc: FoldMark,
   way: TailWay,
   onPaper: (point: PicturePoint) => boolean,
   lines: readonly PictureLine[],
@@ -1218,7 +1214,7 @@ function crossesALine(
 }
 
 /** The way an arc bows from its chord, a unit vector: its left as the page shows it for a positive bend. */
-function bowOf({ from, to, bend }: KnownDiagramAnnotation): PicturePoint | null {
+function bowOf({ from, to, bend }: FoldMark): PicturePoint | null {
   const left = leftOf([to[0] - from[0], to[1] - from[1]]);
   const sign = Math.sign(bend ?? ARROW_BEND);
   return left && sign !== 0 ? [left[0] * sign, left[1] * sign] : null;
@@ -1493,7 +1489,7 @@ function hookCubic(
 type HookLoop = true | 'unfold' | 'tip';
 
 /** The loop an arrow of `kind` is drawn with hooked, as its side is scored ({@link HookLoop}). */
-function hookLoopOf(kind: KnownDiagramAnnotation['kind']): HookLoop {
+function hookLoopOf(kind: FoldMark['kind']): HookLoop {
   return hookLookOf(kind) === 'unfold' ? 'unfold' : true;
 }
 
@@ -1537,7 +1533,7 @@ function strokePoints(from: PicturePoint, to: PicturePoint, side: Side): Picture
  * Rule 5: whether a tip loop on `side` goes behind no paper, so none of it is
  * dotted: its loop lies mostly off the paper, and past the fold — the
  * perpendicular bisector of its ends, past which the paper stays still and the
- * tip goes behind it (`tipLoopHiddenStretches`) — none of its way runs over
+ * tip goes behind it (`foldArrowUnder.ts`) — none of its way runs over
  * the paper but its head, where the fold lands the tip.
  */
 function tipLoopInSightOn(
@@ -2218,7 +2214,7 @@ function curvesCross(
  * glyph takes either side; nothing for any other mark — a fold's line is what
  * an arrow crosses, and a circle is rule 1's.
  */
-export function markObstacle(mark: KnownDiagramAnnotation): StepObstacle | null {
+export function markObstacle(mark: FoldMark): StepObstacle | null {
   const ends = [mark.from, mark.to];
   switch (mark.kind) {
     case 'valley-arrow':
@@ -2251,7 +2247,7 @@ export function markObstacle(mark: KnownDiagramAnnotation): StepObstacle | null 
  * Whether `a` and `b` are a mirrored pair: `a`'s tail and tip, reflected
  * across the perpendicular bisector of the two tails, on `b`'s.
  */
-function mirroredEnds(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): boolean {
+function mirroredEnds(a: FoldMark, b: FoldMark): boolean {
   const apart = distance(a.from, b.from);
   if (apart < MIRRORED) return false;
   const w: PicturePoint = [(b.from[0] - a.from[0]) / apart, (b.from[1] - a.from[1]) / apart];
@@ -2278,7 +2274,7 @@ export function turnedBy(point: PicturePoint, { angle, centre }: Turn): PictureP
   return [centre[0] + cos * x - sin * y, centre[1] + sin * x + cos * y];
 }
 
-const middleOf = ({ from, to }: KnownDiagramAnnotation): PicturePoint => [
+const middleOf = ({ from, to }: FoldMark): PicturePoint => [
   (from[0] + to[0]) / 2,
   (from[1] + to[1]) / 2,
 ];
@@ -2289,7 +2285,7 @@ const middleOf = ({ from, to }: KnownDiagramAnnotation): PicturePoint => [
  * length of theirs. Null where that is more than {@link TURNED}, or where it
  * turns less than {@link LEAST_TURN}: arrows moved along, not turned.
  */
-export function turnBetween(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation): Turn | null {
+export function turnBetween(a: FoldMark, b: FoldMark): Turn | null {
   const u: PicturePoint = [a.to[0] - a.from[0], a.to[1] - a.from[1]];
   const v: PicturePoint = [b.to[0] - b.from[0], b.to[1] - b.from[1]];
   const length = Math.hypot(u[0], u[1]);
@@ -2308,11 +2304,7 @@ export function turnBetween(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation
 }
 
 /** Whether `turn` lays `a` on `b`, tail on tail and tip on tip, to within {@link TURNED}. */
-export function turnsOnto(
-  a: KnownDiagramAnnotation,
-  b: KnownDiagramAnnotation,
-  turn: Turn
-): boolean {
+export function turnsOnto(a: FoldMark, b: FoldMark, turn: Turn): boolean {
   return (
     distance(turnedBy(a.from, turn), b.from) <= TURNED &&
     distance(turnedBy(a.to, turn), b.to) <= TURNED
@@ -2322,7 +2314,7 @@ export function turnsOnto(
 /** One of the step's valley or mountain arrows, as the pass lays it. */
 interface Laid {
   index: number;
-  mark: KnownDiagramAnnotation;
+  mark: FoldMark;
   look: 'hook' | 'arc' | 'edge' | 'tip';
   /** The side it was laid with: the sign of its bend. */
   today: Side;
@@ -2393,7 +2385,7 @@ function turnGroups(laid: readonly Laid[]): number[][] {
  * first: rule 3's turns ({@link turnGroups}), and rule 12's.
  */
 function turnChains(
-  marks: readonly KnownDiagramAnnotation[],
+  marks: readonly FoldMark[],
   match: (i: number, j: number) => boolean
 ): number[][] {
   const found: number[][] = [];
@@ -2457,14 +2449,14 @@ function laidObstacle(arrow: Laid, side: Side): StepObstacle {
 
 /**
  * A tuck's arrow with its tip behind (rule 7), as deep as the layers over
- * where it lands say and one at least: its pocket says where it is dotted.
+ * where it lands say and one at least: its pocket says where it goes under.
  */
-function tucked(mark: KnownDiagramAnnotation): KnownDiagramAnnotation {
+function tucked(mark: FoldMark): FoldMark {
   return { ...mark, behind: { ...mark.behind, to: Math.max(1, mark.behind?.to ?? 0) } };
 }
 
 /** A laid arrow's mark on `side`. */
-function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotation {
+function laidMark(arrow: Laid, side: Side, front: boolean): FoldMark {
   // A tuck's pocket goes with the look that draws it (rule 7): not a tip loop's, nor an edge hook's.
   const { pocket, ...unpocketed } = arrow.mark;
   const mark = pocket ? tucked(arrow.mark) : arrow.mark;
@@ -2473,7 +2465,7 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
   const u = uEnds(arrow, side);
   if (u) {
     const { tail, tip, standsOn } = u;
-    const { behind: _grip, behindLook: _look, ...rest } = unpocketed;
+    const { behind: _grip, ...rest } = unpocketed;
     return {
       ...rest,
       from: tail,
@@ -2483,7 +2475,7 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
       // Standing on a tip, drawn at its print size wherever it is drawn.
       ...(standsOn ? { standsOn } : {}),
       // Its tip tucked under the paper that goes behind, which hides it; seen from the back no end is marked behind.
-      ...(front ? { behind: { to: 1 }, behindLook: 'hidden' as const } : {}),
+      ...(front ? { behind: { to: 1 } } : {}),
       // And only under the paper the flap really goes behind, not paper beside its head.
       ...(front && arrow.under && arrow.under.length > 0
         ? { pocket: arrow.under.map((ring) => ring.map(([x, y]): [number, number] => [x, y])) }
@@ -2512,12 +2504,12 @@ function laidMark(arrow: Laid, side: Side, front: boolean): KnownDiagramAnnotati
  * (rule 11).
  */
 export function laidFoldArrows(
-  marks: readonly KnownDiagramAnnotation[],
+  marks: readonly FoldMark[],
   arrows: readonly StepFoldArrow[],
   picture: StepArrowPicture,
   mirrored: readonly (readonly [string, string])[] = [],
-  drawable: (mark: KnownDiagramAnnotation) => boolean = () => true
-): KnownDiagramAnnotation[] {
+  drawable: (mark: FoldMark) => boolean = () => true
+): FoldMark[] {
   const circles = circledPoints(marks);
   const circled = (point: PicturePoint) => isCircled(circles, point);
   const lines = picture.lines ?? [];
@@ -2703,13 +2695,13 @@ export function laidFoldArrows(
  * where it was.
  */
 function offTheLines(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   lines: readonly (readonly [PicturePoint, PicturePoint])[],
   shown: readonly PictureLine[],
   onPaper: (point: PicturePoint) => boolean,
   flap: readonly (readonly PicturePoint[])[] | null,
   way: TailWay | null
-): KnownDiagramAnnotation {
+): FoldMark {
   const tailPaper = flap
     ? (point: PicturePoint) => flap.some((ring) => strictlyInside(ring, point))
     : onPaper;
@@ -2743,18 +2735,17 @@ function offTheLines(
     );
     const starts = linesThrough(way?.at ?? from, shown);
     const near = others.filter((line) => !starts.some((start) => sameLine(line, start)));
-    const drawnTail = (arc: KnownDiagramAnnotation) =>
-      way ? keptClear(arc, way, onPaper, shown) : arc.from;
+    const drawnTail = (arc: FoldMark) => (way ? keptClear(arc, way, onPaper, shown) : arc.from);
     const stays = drawnTail(mark);
     // How clear of the other lines a moved arc's ends are, as drawn: null where a stretch of it lies along one.
-    const clearOfOthers = (arc: KnownDiagramAnnotation): number | null => {
+    const clearOfOthers = (arc: FoldMark): number | null => {
       const tailAt = drawnTail(arc);
       if (runsAlongAnEdge(arcPoints(tailAt, arc.to, arc.bend ?? ARROW_BEND, 48), others))
         return null;
       return Math.min(nearestMovedTo(tailAt, stays, near), nearestMovedTo(arc.to, to, others));
     };
     // Moved by `by` toward the side it bows to; moved the other way, it bows to that side. Null off its paper.
-    const moved = (by: number): KnownDiagramAnnotation | null => {
+    const moved = (by: number): FoldMark | null => {
       const shift = (point: PicturePoint): PicturePoint => [
         point[0] + normal[0] * by,
         point[1] + normal[1] * by,
@@ -2779,7 +2770,7 @@ function offTheLines(
       each - Math.min(tail, head),
       -(each + Math.max(tail, head)),
     ]);
-    let farthest: { arc: KnownDiagramAnnotation; clear: number } | null = null;
+    let farthest: { arc: FoldMark; clear: number } | null = null;
     for (const by of moves) {
       const arc = moved(by);
       const clear = arc ? clearOfOthers(arc) : null;
@@ -2861,7 +2852,7 @@ function startingSide(arrow: Laid): Side {
  * after round, until none changes.
  */
 function chosenSides(
-  marks: readonly KnownDiagramAnnotation[],
+  marks: readonly FoldMark[],
   laid: readonly Laid[],
   picture: StepArrowPicture,
   mirrored: readonly (readonly [string, string])[]
@@ -3013,7 +3004,7 @@ function bestSides(
   own: readonly (readonly OwnTerms[])[],
   outside: readonly StepObstacle[],
   frame: PictureFrame,
-  unfolds: readonly (readonly (KnownDiagramAnnotation | null)[])[]
+  unfolds: readonly (readonly (FoldMark | null)[])[]
 ): Side[] {
   const pairs = mirrors
     .filter(([i]) => group.includes(i))
@@ -3127,11 +3118,7 @@ function sideOptions(
 }
 
 /** The way a laid arrow arrives at its tip, as a unit vector. */
-function endDirection(
-  mark: KnownDiagramAnnotation,
-  look: Laid['look'],
-  side: Side
-): PicturePoint | null {
+function endDirection(mark: FoldMark, look: Laid['look'], side: Side): PicturePoint | null {
   const { from, to } = mark;
   if (look === 'hook' || look === 'tip') {
     const cubic = hookCubic(from, to, side, look === 'tip' ? 'tip' : hookLoopOf(mark.kind));
@@ -3161,10 +3148,10 @@ function endDirection(
  * each other. An edge hook's tip is its edge's, and is left where it is.
  */
 function stoppedShort(
-  marks: KnownDiagramAnnotation[],
+  marks: FoldMark[],
   laid: readonly Laid[],
   sides: readonly Side[]
-): KnownDiagramAnnotation[] {
+): FoldMark[] {
   const ears = laid.flatMap((arrow, k) =>
     arrow.look === 'edge' ? [] : [{ arrow, side: sides[k]! }]
   );
@@ -3297,7 +3284,7 @@ const OUTLINE_STEP = mm(0.25);
 const ALONG_THE_FOLD = { angle: (2 * Math.PI) / 180, distance: mm(0.2) } as const;
 
 /** A laid arrow's curve as drawn, tail first. */
-function drawnCurve(mark: KnownDiagramAnnotation, look: Laid['look'], side: Side): Polyline {
+function drawnCurve(mark: FoldMark, look: Laid['look'], side: Side): Polyline {
   const { from, to } = mark;
   if (look === 'tip') return tipLoopPoints(from, to, side);
   if (look === 'hook') {
@@ -3442,7 +3429,7 @@ interface HeadLines {
  * {@link turnedHeads} a turn's heads together.
  */
 interface HeadRoom {
-  mark: KnownDiagramAnnotation;
+  mark: FoldMark;
   /** Its outline on each page it is kept clear on ({@link HEAD_PRINTS}), its tip at `to`; null where it has none. */
   outlineAt: (to: PicturePoint) => PicturePoint[][] | null;
   /** Its outline where it was laid. */
@@ -3494,12 +3481,12 @@ const TIP_PROBES = [
  * with no outline.
  */
 function headRoom(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   look: Laid['look'],
   side: Side,
   onPaper: (point: PicturePoint) => boolean,
   { kept, barriers, folds, own }: HeadLines,
-  drawable: (mark: KnownDiagramAnnotation) => boolean
+  drawable: (mark: FoldMark) => boolean
 ): HeadRoom | null {
   const mountain = mark.kind === 'mountain-arrow';
   const reach =
@@ -3866,15 +3853,15 @@ function straightIn(
  * which the arrow joins. `drawable`: whether an arrow is long enough to draw.
  */
 function clearedHeads(
-  marks: KnownDiagramAnnotation[],
+  marks: FoldMark[],
   laid: readonly Laid[],
   sides: readonly Side[],
-  step: readonly KnownDiagramAnnotation[],
+  step: readonly FoldMark[],
   lines: readonly PictureLine[],
   circled: (point: PicturePoint) => boolean,
   onPaper: (point: PicturePoint) => boolean,
-  drawable: (mark: KnownDiagramAnnotation) => boolean
-): KnownDiagramAnnotation[] {
+  drawable: (mark: FoldMark) => boolean
+): FoldMark[] {
   const folds = step.filter(isFoldLine);
   // The stretches short fold lines run on along, each as the page of HEAD_PRINTS that draws it needs it.
   const stretches = HEAD_PRINTS.flatMap(({ print }, page) =>
@@ -3923,7 +3910,7 @@ function clearedHeads(
 }
 
 /** Whether a mark of the step is one of its fold lines: a valley, a mountain, or a fold not yet creased. */
-function isFoldLine(mark: KnownDiagramAnnotation): boolean {
+function isFoldLine(mark: FoldMark): boolean {
   return (
     mark.kind === 'valley-line' || mark.kind === 'mountain-line' || mark.kind === 'uncreased-line'
   );
@@ -3935,9 +3922,9 @@ function isFoldLine(mark: KnownDiagramAnnotation): boolean {
  * {@link HEAD_CLEARANCE} of its tip, which it lands on.
  */
 function foldsMet(
-  mark: KnownDiagramAnnotation,
-  folds: readonly KnownDiagramAnnotation[]
-): { crossed: KnownDiagramAnnotation[]; landsOn: KnownDiagramAnnotation[] } {
+  mark: FoldMark,
+  folds: readonly FoldMark[]
+): { crossed: FoldMark[]; landsOn: FoldMark[] } {
   const chord = distance(mark.from, mark.to);
   const met = folds.flatMap((fold) => {
     const t = crossing(mark.from, mark.to, fold.from, fold.to);
@@ -3958,13 +3945,13 @@ function foldsMet(
  * run on along, its own fold's included, but none of them stops a move.
  */
 function headLines(
-  mark: KnownDiagramAnnotation,
-  folds: readonly KnownDiagramAnnotation[],
+  mark: FoldMark,
+  folds: readonly FoldMark[],
   lines: readonly PictureLine[],
   stretches: readonly PictureLine[]
 ): HeadLines {
   const { crossed, landsOn } = foldsMet(mark, folds);
-  const along = (line: PictureLine, among: readonly KnownDiagramAnnotation[]) =>
+  const along = (line: PictureLine, among: readonly FoldMark[]) =>
     among.some((fold) => alongLine(line, fold.from, fold.to));
   const foldLines = folds.map((fold) => ({ a: fold.from, b: fold.to, edge: false }));
   return {
@@ -3992,7 +3979,7 @@ function headLines(
  */
 function mirroredMoves(
   laid: readonly Laid[],
-  marks: readonly KnownDiagramAnnotation[],
+  marks: readonly FoldMark[],
   moved: Map<number, PicturePoint>,
   turned: ReadonlySet<number>
 ): void {
@@ -4115,7 +4102,7 @@ function edgeArcs(
  * ({@link markObstacle}).
  */
 function stepObstacles(
-  marks: readonly KnownDiagramAnnotation[],
+  marks: readonly FoldMark[],
   laid: readonly Laid[],
   sides: readonly Side[]
 ): (StepObstacle | null)[] {
@@ -4131,26 +4118,25 @@ function stepObstacles(
 interface WeighedArc {
   arc: EdgeArc;
   /** Its mark, its tail as set in. */
-  mark: KnownDiagramAnnotation;
+  mark: FoldMark;
   /** Its mark as drawn, its tail kept clear (rule 1). */
-  drawn: KnownDiagramAnnotation;
+  drawn: FoldMark;
 }
 
 /** `mark` bowed by `bend`, from its tail as drawn: kept clear as rule 1 keeps it ({@link keptClear}). */
 function drawnArc(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   way: TailWay | null,
   bend: number,
   onPaper: (point: PicturePoint) => boolean,
   lines: readonly PictureLine[]
-): KnownDiagramAnnotation {
+): FoldMark {
   const bowed = { ...mark, bend };
   return way ? { ...bowed, from: keptClear(bowed, way, onPaper, lines) } : bowed;
 }
 
 /** A drawn arc's points, tail first. */
-const arcOf = ({ from, to, bend }: KnownDiagramAnnotation) =>
-  arcPoints(from, to, bend ?? ARROW_BEND, 48);
+const arcOf = ({ from, to, bend }: FoldMark) => arcPoints(from, to, bend ?? ARROW_BEND, 48);
 
 /**
  * Rule 10: a plain arc that runs along an edge of the paper as it is drawn —
@@ -4170,17 +4156,17 @@ const arcOf = ({ from, to, bend }: KnownDiagramAnnotation) =>
  * each of the step's marks is to an arc beside it ({@link stepObstacles}).
  */
 function bowedOffEdges(
-  marks: KnownDiagramAnnotation[],
+  marks: FoldMark[],
   arcs: readonly EdgeArc[],
   joined: readonly [number, number][],
   obstacles: readonly (StepObstacle | null)[],
   picture: StepArrowPicture,
   lines: readonly PictureLine[]
-): KnownDiagramAnnotation[] {
+): FoldMark[] {
   const edges = lines.filter((line) => line.edge);
   if (edges.length === 0) return marks;
   const { onPaper } = picture;
-  const along = (mark: KnownDiagramAnnotation) => runsAlongAnEdge(arcOf(mark), edges);
+  const along = (mark: FoldMark) => runsAlongAnEdge(arcOf(mark), edges);
   const out = [...marks];
   for (const group of groupsOf(arcs.length, joined)) {
     const weighed = group.map((n): WeighedArc => {
@@ -4213,7 +4199,7 @@ function bowedOffEdges(
  * null where none does.
  */
 function raisedBow(
-  drawn: KnownDiagramAnnotation,
+  drawn: FoldMark,
   edges: readonly PictureLine[],
   onPaper: (point: PicturePoint) => boolean
 ): number | null {
@@ -4234,7 +4220,7 @@ function raisedBow(
 }
 
 /** An arc as drawn, read every {@link OUTLINE_STEP} along it, tail first (rule 10). */
-function readAlong({ from, to, bend }: KnownDiagramAnnotation): PicturePoint[] {
+function readAlong({ from, to, bend }: FoldMark): PicturePoint[] {
   const b = bend ?? ARROW_BEND;
   // An arc of a bend this small is at most this much longer than its chord.
   const steps = Math.max(1, Math.ceil((distance(from, to) * (1 + Math.abs(b))) / OUTLINE_STEP));
@@ -4242,10 +4228,7 @@ function readAlong({ from, to, bend }: KnownDiagramAnnotation): PicturePoint[] {
 }
 
 /** How many times an arc as drawn crosses the outline of the paper `onPaper` draws ({@link readAlong}). */
-function outlineCrossings(
-  mark: KnownDiagramAnnotation,
-  onPaper: (point: PicturePoint) => boolean
-): number {
+function outlineCrossings(mark: FoldMark, onPaper: (point: PicturePoint) => boolean): number {
   let crossings = 0;
   let was: boolean | null = null;
   for (const point of readAlong(mark)) {
@@ -4265,7 +4248,7 @@ function outlineCrossings(
  * other — the pieces of one edge where they meet, an edge drawn twice — it
  * crosses once.
  */
-function edgeCrossings(mark: KnownDiagramAnnotation, edges: readonly PictureLine[]): number {
+function edgeCrossings(mark: FoldMark, edges: readonly PictureLine[]): number {
   const points = readAlong(mark);
   // How far along the arc, from its tail, each crossing lies.
   const along: number[] = [];
@@ -4314,7 +4297,7 @@ function mayTurnOver(
     (obstacle, index): obstacle is StepObstacle => obstacle !== null && !own.has(index)
   );
   // Rule 2's terms ahead of the sag, each against the step's other marks and the rest of the group as it would be.
-  const terms = (drawn: readonly KnownDiagramAnnotation[], n: number) => {
+  const terms = (drawn: readonly FoldMark[], n: number) => {
     const { from, to, bend } = drawn[n]!;
     const beside = drawn.flatMap((mark, m) => (m === n ? [] : (markObstacle(mark) ?? [])));
     return [
@@ -4329,7 +4312,7 @@ function mayTurnOver(
 }
 
 /** How many pairs of the arcs cross each other away from an end they share. */
-function crossingsAmong(arcs: readonly KnownDiagramAnnotation[]): number {
+function crossingsAmong(arcs: readonly FoldMark[]): number {
   let crossings = 0;
   for (let n = 0; n < arcs.length; n += 1) {
     for (let m = n + 1; m < arcs.length; m += 1) {
@@ -4394,12 +4377,7 @@ export interface StepUnfold {
  * at most `ofChord` of the arrow's chord, unless its head keeps its size
  * however short it is (`constantHead`), as the drawing sizes it.
  */
-function printedLength(
-  mark: KnownDiagramAnnotation,
-  inks: number,
-  ofChord: number,
-  print: number
-): number {
+function printedLength(mark: FoldMark, inks: number, ofChord: number, print: number): number {
   const full = (inks * INK_UNITS) / print;
   return mark.constantHead ? full : Math.min(full, ofChord * distance(mark.from, mark.to));
 }
@@ -4412,7 +4390,7 @@ function printedLength(
  * one, whose return its loop gives, and one with none.
  */
 function drawnReturn(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   print: number
 ): { curve: Polyline; head: PicturePoint[] } | null {
   const shape = arrowShape(mark);
@@ -4447,7 +4425,7 @@ function drawnReturn(
  * along one of `edges` on any. Null for one with no plain return.
  */
 function returnFit(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   lines: readonly PictureLine[],
   edges: readonly PictureLine[],
   clear: readonly number[] = AS_ANY_HEAD.clear
@@ -4468,7 +4446,7 @@ function slackOver(slacks: readonly number[], pages: number): number {
 
 /** Whether a return's head keeps clear of `lines` on the first `pages` of {@link HEAD_PRINTS}: so does one with none. */
 function returnClear(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   lines: readonly PictureLine[],
   pages: number,
   clear: readonly number[] = AS_ANY_HEAD.clear
@@ -4484,10 +4462,7 @@ function returnClear(
  * arrow's head lands past the fold line it crosses, a return's ends beside
  * the tail, on the flap the arrow folds: no line there is one it lands on.
  */
-function returnLines(
-  shown: readonly PictureLine[],
-  step: readonly KnownDiagramAnnotation[]
-): PictureLine[] {
+function returnLines(shown: readonly PictureLine[], step: readonly FoldMark[]): PictureLine[] {
   return [
     ...shown,
     ...step
@@ -4507,7 +4482,7 @@ function plainUnfoldOn(
   side: Side,
   onPaper: (point: PicturePoint) => boolean,
   shown: readonly PictureLine[]
-): KnownDiagramAnnotation | null {
+): FoldMark | null {
   if (arrow.look !== 'arc' || arrow.mark.kind !== 'fold-unfold-arrow') return null;
   const bend = side * (Math.abs(arrow.mark.bend ?? ARROW_BEND) || ARROW_BEND);
   const bowed = { ...arrow.mark, bend };
@@ -4521,9 +4496,9 @@ function plainUnfoldOn(
  * the frame alone, 1; else 0, as for any other arrow.
  */
 function returnHeadTerm(
-  mark: KnownDiagramAnnotation | null,
+  mark: FoldMark | null,
   picture: StepArrowPicture,
-  step: readonly KnownDiagramAnnotation[]
+  step: readonly FoldMark[]
 ): number {
   if (!mark || !drawnReturn(mark, 1)) return 0;
   const lines = returnLines(picture.lines ?? [], step);
@@ -4537,7 +4512,7 @@ function returnHeadTerm(
  * head on it ({@link drawnReturn}), kept {@link STROKE_CLEARANCE} from as that
  * page prints it.
  */
-function inkOf(mark: KnownDiagramAnnotation, print: number): StepObstacle[] {
+function inkOf(mark: FoldMark, print: number): StepObstacle[] {
   const obstacle = markObstacle(mark);
   if (!obstacle) return [];
   const drawn = { ...obstacle, reach: obstacle.reach / print };
@@ -4553,8 +4528,8 @@ function inkOf(mark: KnownDiagramAnnotation, print: number): StepObstacle[] {
  * ({@link drawnReturn}), comes onto the other ({@link inkOf}), away from an
  * end they share.
  */
-function headsMeet(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation, print: number): boolean {
-  const onto = (mark: KnownDiagramAnnotation, other: KnownDiagramAnnotation) => {
+function headsMeet(a: FoldMark, b: FoldMark, print: number): boolean {
+  const onto = (mark: FoldMark, other: FoldMark) => {
     const back = mark.kind === 'fold-unfold-arrow' ? drawnReturn(mark, print) : null;
     const head = back && [...back.head, back.head[0]!];
     return head !== null && !clearOfMarks(head, [mark.from, mark.to], inkOf(other, print));
@@ -4570,8 +4545,8 @@ function headsMeet(a: KnownDiagramAnnotation, b: KnownDiagramAnnotation, print: 
  * other ({@link headsMeet}).
  */
 function headsMeetOn(
-  a: readonly (KnownDiagramAnnotation | null)[],
-  b: readonly (KnownDiagramAnnotation | null)[],
+  a: readonly (FoldMark | null)[],
+  b: readonly (FoldMark | null)[],
   sides: readonly [Side, Side],
   laidWith: readonly [Side, Side]
 ): boolean {
@@ -4624,11 +4599,11 @@ function returnMoves(shortest: number, step: number): ReturnMove[] {
  * only inside the circle's ring ({@link isCircled}).
  */
 function movedReturn(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   unfold: StepUnfold,
   move: ReturnMove,
   { onPaper, edges, creases, circles }: MoveKeeps
-): KnownDiagramAnnotation | null {
+): FoldMark | null {
   const chord = distance(mark.from, mark.to);
   if (!(chord > 0)) return null;
   const starts = isCircled(circles, mark.from);
@@ -4660,7 +4635,7 @@ function movedReturn(
  * crosses its line within that segment (rule 2's `creased`), which rule 12
  * keeps.
  */
-function crossesSegment(mark: KnownDiagramAnnotation, unfold: StepUnfold): boolean {
+function crossesSegment(mark: FoldMark, unfold: StepUnfold): boolean {
   return (
     !!unfold.creased &&
     crossesWithin(
@@ -4705,7 +4680,7 @@ function shortenedWay(
  * (`bow`) or away from it, a unit step. Null for a line of no length.
  */
 function slideWay(
-  mark: KnownDiagramAnnotation,
+  mark: FoldMark,
   [a, b]: readonly [PicturePoint, PicturePoint],
   toward: 'bow' | 'away'
 ): PicturePoint | null {
@@ -4750,11 +4725,7 @@ function landsAlike(
  * ({@link runsAlongAnEdge}), that no stretch of its strokes there lay along
  * before.
  */
-function laysAlong(
-  was: KnownDiagramAnnotation,
-  now: KnownDiagramAnnotation,
-  lines: readonly PictureLine[]
-): boolean {
+function laysAlong(was: FoldMark, now: FoldMark, lines: readonly PictureLine[]): boolean {
   return HEAD_PRINTS.some(({ print }) => {
     const before = returnStrokes(was, print);
     const fresh = lines.filter(
@@ -4770,7 +4741,7 @@ function laysAlong(
  * ({@link drawnReturn}); a looped one's loop and its return
  * ({@link loopReturn}).
  */
-function returnStrokes(mark: KnownDiagramAnnotation, print: number): Polyline[] {
+function returnStrokes(mark: FoldMark, print: number): Polyline[] {
   const looped = loopReturn(mark, print);
   if (looped) {
     const loop = hookCubic(mark.from, mark.to, hookSideOf(mark.bend), 'unfold');
@@ -4787,7 +4758,7 @@ function returnStrokes(mark: KnownDiagramAnnotation, print: number): Polyline[] 
  * (`mirrored`, by id) each move as one; every other arrow alone.
  */
 function returnSets(
-  arrows: readonly KnownDiagramAnnotation[],
+  arrows: readonly FoldMark[],
   mirrored: readonly (readonly [string, string])[]
 ): number[][] {
   const sets = turnChains(arrows, () => true);
@@ -4827,12 +4798,12 @@ function returnSets(
  * where it would run close along an edge.
  */
 export function clearedReturns(
-  marks: readonly KnownDiagramAnnotation[],
+  marks: readonly FoldMark[],
   unfolds: readonly StepUnfold[],
   picture: Pick<StepArrowPicture, 'lines' | 'onPaper'>,
   mirrored: readonly (readonly [string, string])[] = [],
-  drawable: (mark: KnownDiagramAnnotation) => boolean = () => true
-): KnownDiagramAnnotation[] {
+  drawable: (mark: FoldMark) => boolean = () => true
+): FoldMark[] {
   const out = [...marks];
   const at = new Map(out.map((mark, k) => [mark.id, k]));
   const shown = picture.lines ?? [];
@@ -4915,13 +4886,13 @@ export function clearedReturns(
  * the step's `others` ({@link meetsMore}). Null where not.
  */
 function tightenedSet(
-  set: readonly KnownDiagramAnnotation[],
+  set: readonly FoldMark[],
   { edges, circles, others }: Pick<MoveKeeps, 'edges' | 'circles' | 'others'>,
   lines: readonly PictureLine[]
-): KnownDiagramAnnotation[] | null {
+): FoldMark[] | null {
   const was = set.map((mark) => alongEdges(mark, edges)).flat();
   if (!was.some((run) => run > 0)) return null;
-  const tight = set.map((mark): KnownDiagramAnnotation => ({ ...mark, tightReturn: true }));
+  const tight = set.map((mark): FoldMark => ({ ...mark, tightReturn: true }));
   const now = tight.map((mark) => alongEdges(mark, edges)).flat();
   if (now.some((run, k) => run > was[k]!) || !now.some((run, k) => run < was[k]!)) return null;
   const creases = lines.filter((line) => !line.edge);
@@ -4945,7 +4916,7 @@ function tightenedSet(
  * one; a shorter run nothing. A plain one's return ({@link drawnReturn}), or
  * a looped one's ({@link loopReturn}).
  */
-function alongEdges(mark: KnownDiagramAnnotation, edges: readonly PictureLine[]): number[] {
+function alongEdges(mark: FoldMark, edges: readonly PictureLine[]): number[] {
   return ALONG_PRINTS.map((print) => {
     const back = drawnReturn(mark, print)?.curve ?? loopReturn(mark, print);
     const run = back ? longestAlong(back, edges, ALONG_AN_EDGE / print) * print : 0;
@@ -4969,7 +4940,7 @@ const ALONG_PRINTS = Array.from({ length: 7 }, (_, k) => SMALL_PRINT + k / 10);
  * from its turn to its head's tip — beside its loop where it is drawn so
  * (`tightReturn`). Null for any other arrow.
  */
-function loopReturn(mark: KnownDiagramAnnotation, print: number): Polyline | null {
+function loopReturn(mark: FoldMark, print: number): Polyline | null {
   if (mark.kind !== 'fold-unfold-arrow' || mark.hook !== true || mark.path) return null;
   const back = unfoldReturnCubic(
     svg(mark.from),
@@ -4983,7 +4954,7 @@ function loopReturn(mark: KnownDiagramAnnotation, print: number): Polyline | nul
 
 /** A fold-and-unfold arrow rule 12 keeps its return clear for: its mark, and its fold as {@link StepUnfold} gives it. */
 interface ReturnArrow {
-  mark: KnownDiagramAnnotation;
+  mark: FoldMark;
   unfold: StepUnfold;
 }
 
@@ -4998,7 +4969,7 @@ function clearedSet(
   arrows: readonly ReturnArrow[],
   lines: readonly PictureLine[],
   keeps: MoveKeeps
-): KnownDiagramAnnotation[] | null {
+): FoldMark[] | null {
   const marks = arrows.map(({ mark }) => mark);
   const clearing = clearingOf(marks, keeps.circles);
   if (marks.every((mark) => returnClear(mark, lines, 1, clearing.clear))) return marks;
@@ -5010,10 +4981,7 @@ function clearedSet(
 }
 
 /** How rule 12 clears a set's return heads: as {@link ON_ITS_CIRCLE} where one of its arrows starts on one of `circles`. */
-function clearingOf(
-  set: readonly KnownDiagramAnnotation[],
-  circles: readonly PicturePoint[]
-): ReturnClearing {
+function clearingOf(set: readonly FoldMark[], circles: readonly PicturePoint[]): ReturnClearing {
   return set.some((mark) => isCircled(circles, mark.from)) ? ON_ITS_CIRCLE : AS_ANY_HEAD;
 }
 
@@ -5034,8 +5002,8 @@ interface MoveKeeps {
   edges: readonly PictureLine[];
   creases: readonly PictureLine[];
   circles: readonly PicturePoint[];
-  drawable: (mark: KnownDiagramAnnotation) => boolean;
-  others: readonly KnownDiagramAnnotation[];
+  drawable: (mark: FoldMark) => boolean;
+  others: readonly FoldMark[];
 }
 
 /**
@@ -5045,11 +5013,11 @@ interface MoveKeeps {
  * one's return onto the other ({@link headsMeet}).
  */
 function meetsMore(
-  was: readonly KnownDiagramAnnotation[],
-  now: readonly KnownDiagramAnnotation[],
-  others: readonly KnownDiagramAnnotation[]
+  was: readonly FoldMark[],
+  now: readonly FoldMark[],
+  others: readonly FoldMark[]
 ): boolean {
-  const met = (set: readonly KnownDiagramAnnotation[], print: number) =>
+  const met = (set: readonly FoldMark[], print: number) =>
     set.reduce((count, mark, n) => {
       const rest = [...others, ...set.filter((_, m) => m !== n)];
       return count + rest.filter((other) => headsMeet(mark, other, print)).length;
@@ -5069,7 +5037,7 @@ function clearingMove(
   pages: number,
   keeps: MoveKeeps,
   { clear, step }: ReturnClearing
-): KnownDiagramAnnotation[] | null {
+): FoldMark[] | null {
   const { edges, drawable, others } = keeps;
   const was = set.map(({ mark }) => returnFit(mark, lines, edges, clear));
   const quarters = set.map(({ mark }) => distance(mark.from, mark.to) * MOST_TAIL_SET_IN);
@@ -5077,7 +5045,7 @@ function clearingMove(
   const harmless = (slacks: readonly number[], before: readonly number[] | undefined) =>
     slacks.every((slack, k) => k < pages || slack >= Math.min(0, before?.[k] ?? -Infinity));
   for (const move of returnMoves(Math.max(...quarters), step)) {
-    const moved: KnownDiagramAnnotation[] = [];
+    const moved: FoldMark[] = [];
     for (const [n, { mark, unfold }] of set.entries()) {
       const each = movedReturn(mark, unfold, move, keeps);
       const fit = each && drawable(each) && returnFit(each, lines, edges, clear);

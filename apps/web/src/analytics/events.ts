@@ -492,10 +492,10 @@ export type DiagramShapedArrowHalf = 'out' | 'return';
  * or a corner, a node taken out, or a node nudged with the arrow keys.
  */
 /**
- * Which ends of a mark were first put behind a flap (15e): its tail (a line's
- * start), its tip (a line's end), both, or a circle's whole ring.
+ * Which of a mark's Depths first put it under a flap (15e): an arrow's at its
+ * tail or at its tip, or the one a line or a circle has for the whole of it.
  */
-export type DiagramBehindEnds = 'tail' | 'tip' | 'both' | 'whole';
+export type DiagramBehindEnds = 'tail' | 'tip' | 'whole';
 
 /**
  * How an enlarged step got its frame (Revision 2): the Enlarged toggle turned
@@ -535,7 +535,7 @@ export type DiagramEnlargementValue =
 /** A fixed Size, bucketed: never the value. */
 export const DIAGRAM_ENLARGE_SIZE_BUCKETS = [1.5, 2, 3, 6] as const;
 
-/** How many layers lie over an end put behind a flap: one, two, or three and more. */
+/** How many flaps a mark first goes under: one, two, or three and more. */
 export type DiagramBehindLayers = '1' | '2' | '3+';
 
 /** Which way a mark was flipped in Annotate: left to right, or top to bottom. */

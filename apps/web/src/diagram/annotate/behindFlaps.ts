@@ -17,7 +17,6 @@
  * Pure: no DOM, no store. In picture units.
  */
 import type { PicturePoint } from './annotationModel';
-import { ANNOTATION_INK_MM } from './canvasInk';
 import { PICTURE_POINT_EPSILON, type PictureCover, type PictureLayers } from './pictureGeometry';
 
 /** A stretch of a mark behind a flap: where it starts and ends, as shares of the mark's length from its start. */
@@ -41,7 +40,7 @@ const HAIR = 4 * PICTURE_POINT_EPSILON;
  * tolerance from its rim — on a rim it is under neither face that meets
  * there — unless `rims` counts a point on its rim as on it too.
  */
-function under(
+export function under(
   { ring, box: [minX, minY, maxX, maxY] }: PictureCover,
   [x, y]: PicturePoint,
   rims = false
@@ -59,7 +58,7 @@ function under(
   return inside;
 }
 
-function distanceToSegment(
+export function distanceToSegment(
   [px, py]: PicturePoint,
   [ax, ay]: PicturePoint,
   [bx, by]: PicturePoint
@@ -90,7 +89,7 @@ export function coveredAt(layers: PictureLayers, at: PicturePoint, order: number
  * null for segments that miss or run along one another, whose overlap a
  * point between the crossings either side of it tells.
  */
-function crossing(
+export function crossing(
   a: PicturePoint,
   b: PicturePoint,
   c: PicturePoint,
@@ -282,25 +281,6 @@ function merged(stretches: HiddenStretch[]): HiddenStretch[] {
 }
 
 /**
- * The faces over one end of a mark (`line`, its centreline from its `from` to
- * its `to`) as deep as that end is behind, read a hair along the mark
- * ({@link facesOverEnd}): what its stretch from that end is dotted under, and
- * what a fold arrow's head on that end is clipped by when its stretches
- * behind are left out instead. None for an end in front.
- */
-export function facesOverMarkEnd(
-  line: readonly PicturePoint[],
-  end: 'from' | 'to',
-  behind: BehindEnds,
-  layers: PictureLayers
-): PictureCover[] {
-  const deep = behind[end];
-  if (!deep || line.length < 2) return [];
-  const run = end === 'from' ? line : [...line].reverse();
-  return facesOverEnd(layers, run[0]!, run[1]!, deep);
-}
-
-/**
  * A mark's stretches behind flaps, as shares of its length from its start
  * (`line`, its centreline from its `from` to its `to`): from each end that is
  * behind, to where it first comes out from under the layers over that end.
@@ -314,218 +294,27 @@ export function hiddenStretches(
   if (line.length < 2) return [];
   const stretches: HiddenStretch[] = [];
   if (behind.from) {
-    const share = shareUnder(line, facesOverMarkEnd(line, 'from', behind, layers));
+    const share = shareUnder(line, facesOverEnd(layers, line[0]!, line[1]!, behind.from));
     if (share > 0) stretches.push([0, share]);
   }
   if (behind.to) {
-    const share = shareUnder([...line].reverse(), facesOverMarkEnd(line, 'to', behind, layers));
+    const back = [...line].reverse();
+    const share = shareUnder(back, facesOverEnd(layers, back[0]!, back[1]!, behind.to));
     if (share > 0) stretches.push([1 - share, 1]);
   }
   return merged(stretches);
 }
 
-/**
- * A tip loop's stretches behind flaps (`line`, its centreline from its tail on
- * the tip of the paper to its head where the fold lands the tip): its tail's
- * as any mark's ({@link hiddenStretches}); and, where its head lands behind
- * paper, its way there past the fold line — the perpendicular bisector of
- * its ends — wherever it runs over the paper. The paper past that line stays
- * still and the tip goes behind it, whatever faces it is cut into; the paper
- * on the tail's side moves with the tip and hides none of its way, though in
- * the picture before the fold it can be one face with the paper past the
- * line. Past the paper the line is drawn again.
- */
-export function tipLoopHiddenStretches(
-  line: readonly PicturePoint[],
-  behind: BehindEnds,
-  layers: PictureLayers
-): HiddenStretch[] {
-  if (line.length < 2) return [];
-  const stretches = behind.from ? hiddenStretches(line, { from: behind.from }, layers) : [];
-  const fold = foldLineCrossing(line);
-  if (!behind.to || fold === null) return stretches;
-  const length = line
-    .slice(1)
-    .reduce((sum, point, i) => sum + Math.hypot(point[0] - line[i]![0], point[1] - line[i]![1]), 0);
-  const rest = polylineFrom(line, fold);
-  if (!(length > 0) || rest.length < 2) return stretches;
-  const { pieces } = piecesUnder(rest, layers.covers, { rims: true });
-  const over = pieces.flatMap(({ start, end, under }): HiddenStretch[] =>
-    under && end - start > 1e-12 ? [[(fold + start) / length, (fold + end) / length]] : []
-  );
-  return merged([...stretches, ...over]);
-}
-
-/**
- * How much of a tuck's arrow, at least, is dotted before its head goes in,
- * in mm as it prints ({@link tuckHiddenStretches}): its head, 2.8 mm, and a
- * few dots more.
- */
-export const TUCK_HEAD_RUN_MM = 6;
-
-/**
- * The most of a tuck's arrow its head's run ({@link TUCK_HEAD_RUN_MM}) dots,
- * as a share of its length: so a short arrow still starts solid.
- */
-const TUCK_HEAD_RUN_SHARE = 0.5;
-
-/**
- * How near its pocket's rim a tuck's arrow's head lands, at most, in mm as it
- * prints, for its head's run to be dotted ({@link tuckHiddenStretches}): on
- * the rim, or a hair beside it, the head goes in. Farther off, the head's run
- * would dot paper nothing lies over, or no paper at all.
- */
-const TUCK_HEAD_NEAR_MM = 1;
-
-/**
- * Dotted stretches of a tuck's arrow nearer than this, in mm as it prints,
- * are one: a short arrow under a flap at its tail and going into a pocket at
- * its head would otherwise stop dotted, go solid for a millimetre or so, and
- * be dotted again (1.0 mm as a step's own file prints the external corpus's
- * one such arrow, a little more where a page prints the step larger).
- */
-const TUCK_JOINED_MM = 1.5;
-
-/** A pocket's rings as covers a line is cut by: each ring of three or more corners, its box from its corners. */
-function pocketCovers(pocket: readonly (readonly PicturePoint[])[]): PictureCover[] {
-  return pocket.flatMap((ring): PictureCover[] => {
-    if (ring.length < 3) return [];
-    const [xs, ys] = [ring.map(([x]) => x), ring.map(([, y]) => y)];
-    return [
-      { ring, order: 0, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] },
-    ];
-  });
-}
-
-/** Whether a point lies in a pocket — inside a ring or on its rim — or within `reach` of one. */
-function nearPocket(covers: readonly PictureCover[], at: PicturePoint, reach: number): boolean {
-  return covers.some(
-    (cover) =>
-      under(cover, at, true) ||
-      cover.ring.some(
-        (corner, k) =>
-          distanceToSegment(at, corner, cover.ring[(k + 1) % cover.ring.length]!) <= reach
-      )
-  );
-}
-
-/** Stretches nearer one another than `gap` (a share of the mark's length), one; in order. */
-function joined(stretches: readonly HiddenStretch[], gap: number): HiddenStretch[] {
-  const out: [number, number][] = [];
-  for (const [start, end] of stretches) {
-    const last = out[out.length - 1];
-    if (last && start - last[1] < gap) last[1] = Math.max(last[1], end);
-    else out.push([start, end]);
-  }
-  return out;
-}
-
-/**
- * A tuck's arrow's stretches behind flaps (`line`, its centreline as drawn,
- * from its tail to its head, at `ink` picture units to one ink, so a print
- * length is the drawing's): its tail's as any mark's
- * ({@link hiddenStretches}); wherever it runs over its `pocket` — where, once
- * the fold lands, paper that stays still lies over the flap it tucks in, in
- * rings round each area — rims and all; and, where its head lands in the
- * pocket or within {@link TUCK_HEAD_NEAR_MM} of its rim, the last
- * {@link TUCK_HEAD_RUN_MM} of its way, at most {@link TUCK_HEAD_RUN_SHARE} of
- * it, so its head goes in even where it lands on the pocket's edge. A head
- * that lands off its pocket has no run: the arrow is dotted only where it
- * runs over the pocket. Solid until it passes under the edge of the paper the
- * flap is tucked under, dotted from there to its head, as diagrams draw a
- * tuck; stretches nearer than {@link TUCK_JOINED_MM} are one. The paper the
- * flap moves with makes no pocket, so nothing of its way is dotted for it.
- *
- * Without its head's run (`headRun` false) — an arrow whose stretches behind
- * are left out rather than dotted, its head tucked where it goes under — it
- * is behind only where it runs over its pocket, so it stops at the pocket's
- * rim and its head's point goes under there.
- */
-export function tuckHiddenStretches(
-  line: readonly PicturePoint[],
-  behind: BehindEnds,
-  pocket: readonly (readonly PicturePoint[])[],
-  layers: PictureLayers,
-  ink: number,
-  { headRun = true }: { headRun?: boolean } = {}
-): HiddenStretch[] {
-  if (line.length < 2) return [];
-  const stretches = behind.from ? hiddenStretches(line, { from: behind.from }, layers) : [];
-  const covers = pocketCovers(pocket);
-  const { pieces, length } = piecesUnder(line, covers, { rims: true });
-  if (!(length > 0)) return stretches;
-  const printed = (mm: number) => (mm * Math.max(ink, 0)) / ANNOTATION_INK_MM;
-  const over = pieces.flatMap(({ start, end, under }): HiddenStretch[] =>
-    under && end - start > 1e-12 ? [[start / length, end / length]] : []
-  );
-  const goesIn = headRun && nearPocket(covers, line[line.length - 1]!, printed(TUCK_HEAD_NEAR_MM));
-  const run = goesIn ? Math.min(printed(TUCK_HEAD_RUN_MM) / length, TUCK_HEAD_RUN_SHARE) : 0;
-  return joined(
-    merged([...stretches, ...over, ...(run > 0 ? [[1 - run, 1] as const] : [])]),
-    printed(TUCK_JOINED_MM) / length
-  );
-}
-
-/**
- * A mountain fold's U whose head goes under only the paper the import says it
- * does (`under`, kept as the U's `pocket`: the paper that moves, and paper
- * that stays still only where it really lies over the flap), in place of
- * every face at its head and every face over those. Its stretch from its head
- * back to where it first comes out from under that paper, and the rings that
- * clip its head; null where its head is not under that paper, which leaves it
- * to the faces at its head.
- */
-export function underStretches(
-  line: readonly PicturePoint[],
-  under: readonly (readonly PicturePoint[])[]
-): { stretches: HiddenStretch[]; covers: PictureCover[] } | null {
-  if (line.length < 2) return null;
-  const covers = pocketCovers(under);
-  const share = shareUnder([...line].reverse(), covers);
-  if (!(share > 0)) return null;
-  return { stretches: [[1 - share, 1]], covers };
-}
-
-/**
- * How far along a line from its start it last crosses the perpendicular
- * bisector of its ends, onto its end's side; null for a line whose ends meet.
- */
-function foldLineCrossing(line: readonly PicturePoint[]): number | null {
-  const [first, last] = [line[0]!, line[line.length - 1]!];
-  const chord = Math.hypot(last[0] - first[0], last[1] - first[1]);
-  if (!(chord > 0)) return null;
-  const middle: PicturePoint = [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2];
-  const past = ([x, y]: PicturePoint) =>
-    ((x - middle[0]) * (last[0] - first[0]) + (y - middle[1]) * (last[1] - first[1])) / chord;
-  let walked = 0;
-  let crossed = 0;
-  for (let i = 0; i + 1 < line.length; i += 1) {
-    const [a, b] = [line[i]!, line[i + 1]!];
-    const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const [pa, pb] = [past(a), past(b)];
-    if (pa <= 0 && pb > 0) crossed = walked + (run * -pa) / (pb - pa);
-    walked += run;
-  }
-  return crossed;
-}
-
-/** A run of lines from `distance` along it on: its first point there. */
-function polylineFrom(line: readonly PicturePoint[], distance: number): PicturePoint[] {
-  let walked = 0;
-  for (let i = 0; i + 1 < line.length; i += 1) {
-    const [a, b] = [line[i]!, line[i + 1]!];
-    const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (walked + run >= distance && run > 0) {
-      const t = Math.max(0, (distance - walked) / run);
-      return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ...line.slice(i + 1)];
-    }
-    walked += run;
-  }
-  return [line[line.length - 1]!];
-}
-
 /** The sides a circle's ring is drawn with when it is worked out where it lies under a flap. */
 const RING_SIDES = 96;
+
+/** A circle's ring as a run of lines from its rightmost point, the way the page's y-down picture turns clockwise. */
+export function ringLine(centre: PicturePoint, radius: number): PicturePoint[] {
+  return Array.from({ length: RING_SIDES }, (_, i): PicturePoint => {
+    const angle = (2 * Math.PI * i) / RING_SIDES;
+    return [centre[0] + radius * Math.cos(angle), centre[1] + radius * Math.sin(angle)];
+  });
+}
 
 /**
  * A circle's arcs behind flaps (decision 1): where its ring, `radius` round
@@ -542,11 +331,7 @@ export function hiddenArcs(
   // A circle is put on a point: its centre on the rims of the faces that meet there, it is on each of them.
   const faces = over(layers, facesAt(layers, centre, true), deep);
   if (faces.length === 0 || !(radius > 0)) return [];
-  const ring = Array.from({ length: RING_SIDES }, (_, i): PicturePoint => {
-    const angle = (2 * Math.PI * i) / RING_SIDES;
-    return [centre[0] + radius * Math.cos(angle), centre[1] + radius * Math.sin(angle)];
-  });
-  const { pieces, length } = piecesUnder(ring, faces, { closed: true });
+  const { pieces, length } = piecesUnder(ringLine(centre, radius), faces, { closed: true });
   if (!(length > 0)) return [];
   return merged(
     pieces.filter((piece) => piece.under).map((piece) => [piece.start / length, piece.end / length])

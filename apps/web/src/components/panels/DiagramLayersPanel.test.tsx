@@ -24,7 +24,6 @@ import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramLayersPanel } from './DiagramLayersPanel';
 
 const tracked = vi.hoisted(() => ({
-  trackDiagramAnnotationBehind: vi.fn(),
   trackDiagramAnnotationRecolored: vi.fn(),
   trackDiagramTextStyled: vi.fn(),
   trackDiagramMarkStyled: vi.fn(),
@@ -32,7 +31,6 @@ const tracked = vi.hoisted(() => ({
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
-  trackDiagramAnnotationBehind: tracked.trackDiagramAnnotationBehind,
   trackDiagramAnnotationRecolored: tracked.trackDiagramAnnotationRecolored,
   trackDiagramTextStyled: tracked.trackDiagramTextStyled,
   trackDiagramMarkStyled: tracked.trackDiagramMarkStyled,
@@ -1218,22 +1216,17 @@ describe('DiagramLayersPanel', () => {
     expect(closeUp().scale).toBe(6);
     // Nothing to flip, shape or put behind: its own controls are its scale and Delete.
     expect(buttonNamed('Flip')).toBeUndefined();
-    expect(host!.querySelector('[role="group"][aria-label="Tail"]')).toBeNull();
+    expect(host!.querySelector('[role="group"][aria-label="In the folds"]')).toBeNull();
   });
 
-  it('puts an arrow’s tail and tip behind a flap and how deep, each one undo step, counted the first time (15e)', () => {
-    tracked.trackDiagramAnnotationBehind.mockClear();
-    const flat = {
-      mode: 'folded-flat' as const,
-      side: 'front' as const,
-      rotationDeg: 0,
-      foldCase: 1,
-    };
+  it('puts a selected arrow’s tip under a flap with its Tip Depth, as one undo step', () => {
     act(() => {
       useWorkspaceStore.setState({
         diagram: {
           ...createDiagram({ newId: () => 'diagram-1' }),
-          steps: [cpStep('step-f', flat)],
+          steps: [
+            cpStep('step-f', { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 }),
+          ],
         },
       });
       state().editDiagramAnnotations('step-f', 'Add annotation', () => [
@@ -1242,94 +1235,15 @@ describe('DiagramLayersPanel', () => {
       state().openDiagramStep('step-f', 'annotate');
     });
     act(() => row('Valley Fold Arrow').click());
-    const side = (end: string, name: string) =>
-      [
-        ...host!.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${end}"] button`),
-      ].find((option) => option.textContent?.trim() === name)!;
-    const arrow = () => stepsIn(state().diagram!)[0]!.annotations[0] as { behind?: unknown };
-    expect(side('Tail', 'In Front').getAttribute('aria-pressed')).toBe('true');
-    expect(host!.querySelector('input[aria-label="Under"]')).toBeNull();
+    expect(host!.querySelector<HTMLInputElement>('input[aria-label="Tail Depth"]')!.value).toBe(
+      '0'
+    );
     const past = state().diagramHistory.past.length;
-    act(() => side('Tail', 'Behind').click());
-    expect(arrow().behind).toEqual({ from: 1 });
+    act(() => button('Increase Tip Depth')!.click());
+    expect((annotations()[0] as unknown as KnownDiagramAnnotation).under).toEqual({ to: 1 });
     expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change behind');
-    expect(tracked.trackDiagramAnnotationBehind.mock.calls).toEqual([
-      ['valley_arrow', 'tail', '1'],
-    ]);
-    // How deep, for every end behind; the other end goes behind as deep.
-    act(() => button('Increase Under')!.click());
-    expect(arrow().behind).toEqual({ from: 2 });
-    act(() => side('Tip', 'Behind').click());
-    expect(arrow().behind).toEqual({ from: 2, to: 2 });
-    act(() => side('Tail', 'In Front').click());
-    expect(arrow().behind).toEqual({ to: 2 });
-    // Counted once: when it first went behind.
-    expect(tracked.trackDiagramAnnotationBehind).toHaveBeenCalledTimes(1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change depth');
     expect(host!.textContent).not.toContain('Only a folded picture knows its flaps.');
-  });
-
-  it('leaves a fold arrow’s stretches behind out with Behind: Hidden, one undo step, counted, gone with its last end behind', () => {
-    tracked.trackDiagramMarkStyled.mockClear();
-    const flat = {
-      mode: 'folded-flat' as const,
-      side: 'front' as const,
-      rotationDeg: 0,
-      foldCase: 1,
-    };
-    act(() => {
-      useWorkspaceStore.setState({
-        diagram: {
-          ...createDiagram({ newId: () => 'diagram-1' }),
-          steps: [cpStep('step-f', flat)],
-        },
-      });
-      state().editDiagramAnnotations('step-f', 'Add annotation', () => [
-        { id: 'a-1', kind: 'fold-unfold-arrow', from: [0.1, 0.2], to: [0.5, 0.2], bend: 0.1 },
-      ]);
-      state().openDiagramStep('step-f', 'annotate');
-    });
-    act(() => row('Fold and Unfold Arrow').click());
-    const option = (group: string, name: string) =>
-      [
-        ...host!.querySelectorAll<HTMLButtonElement>(
-          `[role="group"][aria-label="${group}"] button`
-        ),
-      ].find((button) => button.textContent?.trim() === name);
-    const arrow = () =>
-      stepsIn(state().diagram!)[0]!.annotations[0] as { behind?: unknown; behindLook?: unknown };
-    // None until an end is behind.
-    expect(option('Behind', 'Hidden')).toBeUndefined();
-    act(() => option('Tail', 'Behind')!.click());
-    expect(option('Behind', 'Dotted')!.getAttribute('aria-pressed')).toBe('true');
-    const past = state().diagramHistory.past.length;
-    act(() => option('Behind', 'Hidden')!.click());
-    expect(arrow().behindLook).toBe('hidden');
-    expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change behind');
-    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
-      'fold_unfold_arrow',
-      'behind_look',
-      'hidden'
-    );
-    // Pressed again, nothing changes and nothing is counted.
-    act(() => option('Behind', 'Hidden')!.click());
-    expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(1);
-    act(() => option('Behind', 'Dotted')!.click());
-    expect(Object.hasOwn(arrow(), 'behindLook')).toBe(false);
-    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
-      'fold_unfold_arrow',
-      'behind_look',
-      'dotted'
-    );
-    // Hidden again, then its tail back in front: the look goes with it, uncounted.
-    act(() => option('Behind', 'Hidden')!.click());
-    act(() => option('Tail', 'In Front')!.click());
-    expect(arrow()).not.toHaveProperty('behind');
-    expect(arrow()).not.toHaveProperty('behindLook');
-    expect(option('Behind', 'Hidden')).toBeUndefined();
-    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(3);
   });
 
   it('says, in place of a mark’s place in the folds, why a picture that knows no flaps has none (15e)', () => {
@@ -1337,7 +1251,7 @@ describe('DiagramLayersPanel', () => {
     act(() => state().openDiagramStep(stepId, 'annotate'));
     act(() => row('Valley Fold Arrow').click());
     // No rows that would refuse: the section is the one line that says why (redesign, 2026-10-18).
-    expect(host!.querySelector('[role="group"][aria-label="Tail"]')).toBeNull();
+    expect(host!.querySelector('input[aria-label="Tail Depth"]')).toBeNull();
     const section = host!.querySelector<HTMLElement>('[role="group"][aria-label="In the folds"]')!;
     expect(section.textContent).toBe('Only a folded picture knows its flaps.');
   });

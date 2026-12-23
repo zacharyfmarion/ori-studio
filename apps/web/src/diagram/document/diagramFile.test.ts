@@ -2935,33 +2935,9 @@ describe('annotations in the file', () => {
     });
   });
 
-  describe('a tuck’s fold arrow and its pocket', () => {
+  describe('how deep a mark goes in the folds', () => {
     const ends = { from: [0.2, 0.5], to: [0.6, 0.45] };
-    const pocket = [
-      [
-        [0.5, 0.4],
-        [0.7, 0.4],
-        [0.7, 0.5],
-      ],
-      [
-        [0.1, 0.6],
-        [0.2, 0.6],
-        [0.2, 0.7],
-        [0.1, 0.7],
-      ],
-    ];
-    const tucks = [
-      { id: 'k-1', kind: 'valley-arrow', ...ends, bend: 0.13, behind: { to: 1 }, pocket },
-      {
-        id: 'k-2',
-        kind: 'mountain-arrow',
-        ...ends,
-        bend: -0.13,
-        hook: true,
-        behind: { from: 2, to: 1 },
-        pocket: [pocket[0]],
-      },
-    ];
+    const valley = { kind: 'valley-arrow', ...ends, bend: 0.13 };
     const roundTrip = (annotations: unknown[]) => {
       const document = { ...sampleDiagram() };
       document.steps = [
@@ -2971,90 +2947,54 @@ describe('annotations in the file', () => {
       return stepsIn(throughJson(writeDiagram(document)))[0].annotations;
     };
 
-    it('round-trips on a valley and a mountain arrow, ring by ring, corner by corner', () => {
-      expect(withAnnotations(tucks)).toEqual(tucks);
-      expect(roundTrip(tucks)).toEqual(tucks);
+    it('round-trips at an arrow’s two ends, left out or dotted, and on a line and a circle', () => {
+      const marks = [
+        { id: 'u-1', ...valley, under: { from: 2, to: 1 } },
+        { id: 'u-2', ...valley, kind: 'mountain-arrow', under: { to: 12, hidden: true } },
+        { id: 'u-3', ...valley, kind: 'fold-unfold-arrow', under: { from: 1, hidden: true } },
+        { id: 'u-4', kind: 'pleat-arrow', ...ends, under: { from: 1, to: 1 } },
+        { id: 'u-5', kind: 'mountain-line', ...ends, under: { from: 3 } },
+        { id: 'u-6', kind: 'circle', from: [0.5, 0.5], to: [0.5, 0.5], under: { from: 1 } },
+      ];
+      expect(withAnnotations(marks)).toEqual(marks);
+      expect(roundTrip(marks)).toEqual(marks);
     });
 
-    it('carries more rings or corners than this build keeps, a corner past reach, or one on any other kind, as a newer build’s', () => {
-      const ring = pocket[0]!;
+    it('is not said on a mark in front', () => {
+      const front = { id: 'u-7', ...valley };
+      expect(withAnnotations([{ ...front, under: {} }])).toEqual([front]);
+      expect(withAnnotations([{ ...front, under: { hidden: true } }])).toEqual([front]);
+    });
+
+    it('carries what a newer build might write: another end, more to say, a line left out, or a mark with both fields', () => {
       const newer = [
-        { ...tucks[0], id: 'n-1', pocket: Array.from({ length: 33 }, () => ring) },
-        {
-          ...tucks[0],
-          id: 'n-2',
-          pocket: [Array.from({ length: 257 }, (_, k) => [0.5 + k / 1000, 0.4 + (k % 2) / 10])],
-        },
-        { ...tucks[0], id: 'n-3', pocket: [[...ring, [4000, 0.5]]] },
-        { id: 'n-4', kind: 'fold-unfold-arrow', ...ends, bend: 0.13, behind: { to: 1 }, pocket },
+        { id: 'n-1', kind: 'circle', from: [0.5, 0.5], to: [0.5, 0.5], under: { to: 1 } },
+        { id: 'n-2', kind: 'valley-line', ...ends, under: { from: 1, to: 1 } },
+        { id: 'n-3', kind: 'valley-line', ...ends, under: { from: 1, hidden: true } },
+        { id: 'n-4', ...valley, under: { to: 1, middle: 1 } },
+        { id: 'n-5', ...valley, under: { to: 1 }, behind: { to: 1 } },
+        { id: 'n-6', kind: 'push-arrow', ...ends, under: { from: 1 } },
       ];
       expect(withAnnotations(newer)).toEqual(
         newer.map((entry) => ({ id: entry.id, unknown: entry }))
       );
     });
 
-    it('drops one whose pocket is no rings, a ring of fewer than three corners, or no list at all', () => {
-      const line = [
-        [0.1, 0.1],
-        [0.2, 0.2],
-      ];
-      expect(withAnnotations([{ ...tucks[0], pocket: [] }])).toEqual([]);
-      expect(withAnnotations([{ ...tucks[0], pocket: [line] }])).toEqual([]);
-      expect(withAnnotations([{ ...tucks[0], pocket: 'pocket' }])).toEqual([]);
-    });
-  });
-
-  describe('a fold arrow whose stretches behind a flap are hidden', () => {
-    const ends = { from: [0.2, 0.5], to: [0.6, 0.45] };
-    const hidden = [
-      {
-        id: 'b-1',
-        kind: 'valley-arrow',
-        ...ends,
-        bend: 0.13,
-        behind: { to: 1 },
-        behindLook: 'hidden',
-      },
-      {
-        id: 'b-2',
-        kind: 'mountain-arrow',
-        ...ends,
-        bend: 0.13,
-        behind: { to: 2 },
-        behindLook: 'hidden',
-      },
-      {
-        id: 'b-3',
-        kind: 'fold-unfold-arrow',
-        ...ends,
-        bend: 0.13,
-        behind: { from: 1 },
-        behindLook: 'hidden',
-      },
-    ];
-
-    it('round-trips on every fold arrow', () => {
-      expect(withAnnotations(hidden)).toEqual(hidden);
-      const document = { ...sampleDiagram() };
-      document.steps = [
-        { ...stepsIn(document)[0]!, annotations: withAnnotations(hidden) },
-        stepsIn(document)[1]!,
-      ];
-      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(hidden);
+    it('drops one that is no record, or whose Depth is no whole number from one', () => {
+      const damaged = [true, { from: 0 }, { to: 1.5 }, { to: '1' }, { to: 1, hidden: 'yes' }];
+      expect(
+        withAnnotations(damaged.map((under, i) => ({ id: `d-${i}`, ...valley, under })))
+      ).toEqual([]);
     });
 
-    it('carries a look this build does not draw, or one on a line, as a newer build writes it', () => {
-      const newer = [
-        { ...hidden[0], id: 'n-6', behindLook: 'faded' },
-        { id: 'n-7', kind: 'valley-line', ...ends, behind: { to: 1 }, behindLook: 'hidden' },
-      ];
-      expect(withAnnotations(newer)).toEqual(
-        newer.map((entry) => ({ id: entry.id, unknown: entry }))
-      );
-    });
-
-    it('drops one whose look is not a word', () => {
-      expect(withAnnotations([{ ...hidden[0], behindLook: true }])).toEqual([]);
+    it('reads what this change’s first builds wrote: an arrow left out behind a flap, and a tuck’s pocket', () => {
+      const pocket = [[ends.from, ends.to, [0.7, 0.7]]];
+      const left = { id: 'f-1', ...valley, behind: { to: 1 }, behindLook: 'hidden', pocket };
+      const tuck = { id: 'f-2', ...valley, behind: { to: 1 }, pocket };
+      expect(withAnnotations([left, tuck])).toEqual([
+        { id: 'f-1', ...valley, under: { to: 1, hidden: true } },
+        { id: 'f-2', ...valley, behind: { to: 1 } },
+      ]);
     });
   });
 

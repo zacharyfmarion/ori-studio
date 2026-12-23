@@ -18,8 +18,8 @@ diagrams do, and a reader can hide an arrow's stretch behind the paper:
 - **A mountain arrow hooks round the paper's free edge.** A U from the moving
   paper, out past its free edge farthest from the fold line, and back, its tip
   tucked just under that edge. The head is today's mountain head.
-- **Behind: Dotted | Hidden.** A Layers row for a fold arrow with an end
-  behind a flap. Hidden draws nothing under the paper: the arrow stops where
+- **Behind: Dotted | Hidden.** A Layers row for a fold arrow that goes under
+  a flap. Hidden draws nothing under the paper: the arrow stops where
   it goes under, and its head sits there with its point tucked under, so the
   paper hides the point. Imported mountain hooks are laid Hidden.
 
@@ -572,8 +572,11 @@ to the left of travel as the page shows it.
   `bend`. Edit Path bakes the hook into `path` and keeps `hook` and `bend`, so
   Reset Shape brings the hook back; the reader accepts `bend` beside `path`
   only on a hooked arrow.
-- `behindLook?: 'hidden'` on a valley, mountain or fold-and-unfold arrow.
-  Unsaid is dotted. Any other word is a newer build's.
+- `under?: { from?, to?, hidden?: true }` on a mark that goes under the paper
+  (`arrow-depth.md`): how many flaps at its tail and at its tip, and whether
+  what is under them is left out, on a valley, mountain or fold-and-unfold
+  arrow. In place of this change's first `behindLook` and `pocket`, which the
+  reader still takes.
 - Both are written only when set, so a saved diagram is written as it was. An
   older build shows a hooked or hidden arrow as a newer build's mark.
 
@@ -594,11 +597,10 @@ Path and a short line's run-on read.
 The one painter every surface uses (`diagramPrimitiveShape`) skips hidden
 stretches instead of dotting them. When the head's end is hidden, the head
 moves to where the arrow goes under the paper, pointing along the curve there,
-its point 0.7 mm under; the paper over that end (the faces `behindFlaps.ts`
-reads) clips it. A tuck's arrow stops where it goes under the rim of the
-pocket its flap tucks into, and that pocket clips its head, so only the point
-goes under. A Layers row in "In the folds", under Under, shown once an end is
-Behind.
+its point 0.7 mm under; the flap whose edge it goes under (`headCover`,
+`markDepth.ts`) clips it, so only the point goes under. A head that stops
+within a millimetre of a flap runs on to that edge. A Layers row in "In the
+folds", shown once the arrow's Tail Depth or Tip Depth is above 0.
 
 ### Import rules (`diagram/fold/`)
 
@@ -766,18 +768,14 @@ rule below disagrees with one above, this one holds.
     is tucked under, and dotted from there. The import works out the pocket
     from the landed state: every place where paper that stays still lies over
     the moved flap, the flap's own layers never counted, joined into outlines
-    and placed in the picture (`foldTuckPocket.ts`). The arrow stores it as
-    `pocket`, and the painter dots the drawn arrow wherever it runs over those
-    outlines (`tuckHiddenStretches`). Where its head lands in the pocket or
-    within 1 mm of its rim, its last 6 mm, at most half of it, are dotted too,
-    so the head goes in even where the grip lands on the pocket's edge, as
-    when the tip lands on a point and only the flap's sides go under. A head
-    that lands farther off has no such run, which would dot open paper. Two
-    dotted stretches of one arrow nearer than 1.5 mm as printed are drawn as
-    one, so a short arrow is not dotted, solid for a millimetre, then dotted
-    again. A mountain tuck drawn as an edge hook or a tip loop keeps that
-    look, and an arrow with no pocket draws as it did. The pocket is dropped
-    once the Behind count at the arrow's tip is set by hand.
+    and placed in the picture (`foldTuckPocket.ts`). The arrow's tip goes
+    under the flaps that dot it most nearly where it runs over those outlines
+    (`foldArrowUnder.ts`, `arrow-depth.md`). A head that lands on the pocket's
+    edge, or stops within 1 mm of it, goes in under it, as when the tip lands
+    on a point and only the flap's sides go under. Two dotted stretches of one
+    arrow nearer than half a millimetre are drawn as one. A mountain tuck
+    drawn as an edge hook or a tip loop keeps that look, and an arrow with no
+    pocket draws as it did.
   - As built, a tuck's arrow ends in its pocket. Where a plain fold's arrow,
     from the corner that travels farthest or the engine's grip, would land its
     head more than 1 mm outside its pocket, it runs instead from the paper of
@@ -1998,7 +1996,7 @@ As built, for review:
   Reset Shape), `annotationPrimitives.tsx`, `annotationHit.ts`,
   `annotationPath.ts`, `behindFlaps.ts`, `useStepAnnotations.ts`.
 - `apps/web/src/components/diagram/` — `DiagramLayers.tsx` (Shape row),
-  `DiagramBehindControls.tsx` (Behind row).
+  `DiagramDepthControls.tsx` (Behind row).
 - `apps/web/src/diagram/fold/` — `foldStepPicture.ts`, `foldStepMarkPlan.ts`,
   and a new module for the step's arrow looks.
 - Locales (8) and analytics for the two rows.
@@ -2006,7 +2004,7 @@ As built, for review:
 ## Checklist
 
 - [x] Hook curves, pinned to the measured table
-- [x] File fields `hook` and `behindLook`, round-trip tests
+- [x] File fields `hook` and `under`, round-trip tests
 - [x] Hook look in Annotate: shape kind, painter, hit test, reach, Edit Path, flips, Reset Shape
 - [x] Shape row (Arc | Hook) in Layers, with analytics and locales
 - [x] Behind: Hidden in the painter, the head tucked and clipped
@@ -2135,7 +2133,6 @@ Left for later, none of them in the PR:
 - The hook `'tip'` migration.
 - Split `foldArrowLooks.ts`.
 - Annotate polish: a Hook head on an edge, U to Arc keeping 4 mm, the too-short limit, the Behind row's name, a press on a tip loop's barb.
-- A Hidden tuck whose head lands on its pocket's rim, or within 1 mm of it, draws no tuck (`behindFlaps.ts`, `goesIn`).
 - `carriedFacts`, `turnedFacts` and `mirroredFacts` (`foldStepPicture.ts`) do not carry a fold arrow's `creased`, and the first two not its `under`: check whether that is the same slip as the wide corner.
 - `diagramToPaperScene.ts` renders marks with no `<svg>` around them, so React warns about the clipPath's casing; main's paper clip does it already, and a tucked head's clip adds one.
 - The Shape row's help does not mention the tip loop or the fold-and-unfold return.

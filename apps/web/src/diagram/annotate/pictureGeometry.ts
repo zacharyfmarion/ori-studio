@@ -42,7 +42,10 @@ import { diagramPaperStyle, diagramScenePaintStyle } from '../pictures/diagramPa
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { stepDiagramToPicture } from '../pictures/paintStepDiagram';
 import { storedScene } from '../pictures/storedScene';
+import { paperFacesOf } from '../zoom/zoomImprint';
+import type { PictureBox } from '../zoom/zoomModel';
 import type { AnnotationReach, PicturePoint } from './annotationModel';
+import { pictureFlaps, withFlaps } from './pictureFlaps';
 
 /** What a step's picture is, as far as its points and angles go. */
 export type PictureGeometryKind =
@@ -111,6 +114,18 @@ export interface PictureLayers {
   orders: readonly number[];
   /** The faces as painted, each with its paint order and its box. */
   covers: readonly PictureCover[];
+  /**
+   * Its flaps (`pictureFlaps.ts`), or null for a capture that kept no faces on
+   * the paper to join: the whole picture's, in its units.
+   */
+  flaps?: () => readonly PictureFlap[] | null;
+  /** An enlarged step's window, which all but its flaps are in the units of. */
+  window?: PictureBox;
+}
+
+/** One flap of a flat fold: its faces joined across the creases it leaves flat. */
+export interface PictureFlap {
+  faces: readonly PictureCover[];
 }
 
 export interface PictureCover {
@@ -178,7 +193,9 @@ export function pictureGeometry(
       // One picture is shown one way; asked another, it is read again rather than misread.
       if (cached?.geometry.kind === kind && cached.aux === aux) return cached.geometry;
       const scene = storedScene(source.picture);
-      const geometry = scene ? sceneGeometry(scene, kind, aux) : { ...NO_GEOMETRY, kind };
+      const geometry = scene
+        ? withStepFlaps(sceneGeometry(scene, kind, aux), step)
+        : { ...NO_GEOMETRY, kind };
       scenes.set(source.picture, { geometry, aux });
       return geometry;
     }
@@ -196,6 +213,19 @@ export function pictureGeometry(
     case undefined:
       return NO_GEOMETRY;
   }
+}
+
+/** A flat fold's geometry with its flaps, from the faces its step keeps on the paper. */
+function withStepFlaps(
+  geometry: PictureGeometry,
+  { picture, source }: DiagramStep
+): PictureGeometry {
+  if (!geometry.layers) return geometry;
+  const layers = withFlaps(geometry.layers, () => {
+    const faces = paperFacesOf({ picture, source });
+    return faces && pictureFlaps(faces);
+  });
+  return { ...geometry, layers };
 }
 
 /**

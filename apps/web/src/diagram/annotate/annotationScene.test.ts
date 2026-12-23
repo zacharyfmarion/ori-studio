@@ -29,8 +29,7 @@ const TUCKED: KnownDiagramAnnotation[] = [
     from: [0.12, 0.3],
     to: [0.45, 0.35],
     bend: 0.2,
-    behind: { to: 1 },
-    behindLook: 'hidden',
+    under: { to: 1, hidden: true },
   },
   {
     id: 'tail-under',
@@ -38,8 +37,7 @@ const TUCKED: KnownDiagramAnnotation[] = [
     from: [0.45, 0.35],
     to: [0.88, 0.5],
     bend: 0.2,
-    behind: { from: 1 },
-    behindLook: 'hidden',
+    under: { from: 1, hidden: true },
   },
 ];
 

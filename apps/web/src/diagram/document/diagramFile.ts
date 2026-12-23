@@ -96,9 +96,11 @@ import {
   angleMarkArms,
   arrowShape,
   behindEnds,
+  canHideUnder,
   CLOSE_UP_SCALE,
   DEFAULT_ROTATION,
   DEFAULT_WHITE_ARROW,
+  depthEnds,
   DIVISIONS_OFFSET_MM,
   DIVISIONS_PARTS,
   GLYPH_SCALE,
@@ -107,8 +109,6 @@ import {
   MAX_BEND,
   MAX_CLOSE_UP_RADIUS,
   MAX_PATH_NODES,
-  MAX_POCKET_CORNERS,
-  MAX_POCKET_RINGS,
   MAX_SHADE_CORNERS,
   MAX_STEP_ANNOTATIONS,
   MIN_CLOSE_UP_RADIUS,
@@ -183,7 +183,6 @@ import {
   type DiagramAnnotation,
   type DiagramAnnotationKind,
   type DiagramBehind,
-  type DiagramBehindLook,
   type DiagramFoldArrowHook,
   type DiagramImportedMark,
   type DiagramLineRunOn,
@@ -220,6 +219,7 @@ import {
   type DiagramTitleBlockPatternSource,
   type DiagramTitleBlockSource,
   type DiagramTurn,
+  type DiagramUnder,
   type DiagramPaperFaces,
   type DiagramScenePicture,
   type DiagramStepPlace,
@@ -814,7 +814,6 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     constantHead,
     tightReturn,
     hook,
-    pocket,
     standsOn,
     runsOn,
     fromTail,
@@ -842,8 +841,8 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     offset,
     numbered,
     shortDividers,
+    under,
     behind,
-    behindLook,
     radius,
     depth,
     scale,
@@ -871,8 +870,6 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(tightReturn ? { tightReturn } : {}),
     // Only when set: a fold arrow drawn before the choice is written as it was, and draws as it did.
     ...(hook ? { hook } : {}),
-    // A tuck's pocket: each ring's corners, each a pair, as a point is written.
-    ...(pocket !== undefined ? { pocket: pocket.map((ring) => ring.map(([x, y]) => [x, y])) } : {}),
     // Only when set: a U laid before it is written as it was, and draws between its ends as it did.
     ...(standsOn !== undefined ? { standsOn: [standsOn[0], standsOn[1]] } : {}),
     // Only when set: a line laid before it is written as it was, and draws between its ends as it did.
@@ -916,6 +913,15 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     // A mark lifted from a References card (17d); the author's own are written as every mark was.
     ...(imported !== undefined ? { imported } : {}),
     // From end to end, as a reader expects it.
+    ...(under !== undefined
+      ? {
+          under: {
+            ...(under.from !== undefined ? { from: under.from } : {}),
+            ...(under.to !== undefined ? { to: under.to } : {}),
+            ...(under.hidden ? { hidden: under.hidden } : {}),
+          },
+        }
+      : {}),
     ...(behind !== undefined
       ? {
           behind: {
@@ -924,8 +930,6 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
           },
         }
       : {}),
-    // Only when set: a mark drawn before the choice is written as it was, its stretches behind a flap dotted.
-    ...(behindLook !== undefined ? { behindLook } : {}),
   };
 }
 
@@ -2147,53 +2151,28 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
   // Every kind can be a mark lifted from a References card (17d).
   const base = ['id', 'kind', 'from', 'to', 'imported'];
   const fields = (...more: string[]) => new Set([...base, ...more]);
+  // `behindLook` and `pocket` only as this change's first builds wrote them.
+  const fold = ['bend', 'path', 'under', 'behind', 'behindLook', 'pocket', 'constantHead', 'hook'];
   return {
-    'valley-arrow': fields(
-      'bend',
-      'path',
-      'behind',
-      'behindLook',
-      'constantHead',
-      'hook',
-      'pocket'
-    ),
-    'mountain-arrow': fields(
-      'bend',
-      'path',
-      'behind',
-      'behindLook',
-      'constantHead',
-      'hook',
-      'pocket',
-      'standsOn'
-    ),
+    'valley-arrow': fields(...fold),
+    'mountain-arrow': fields(...fold, 'standsOn'),
     // `hook`, a fold-and-unfold arrow's loop over its tip; `tightReturn`, its arc's return drawn beside it;
     // `fromTail`, its stroke started at its tail.
-    'fold-unfold-arrow': fields(
-      'bend',
-      'path',
-      'behind',
-      'behindLook',
-      'back',
-      'constantHead',
-      'tightReturn',
-      'hook',
-      'fromTail'
-    ),
-    'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
+    'fold-unfold-arrow': fields(...fold, 'back', 'tightReturn', 'fromTail'),
+    'pleat-arrow': fields('kinks', 'mirrored', 'under', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
     'push-arrow': fields('look', 'fishtail'),
     'white-arrow': fields('path', 'width', 'tail', 'fill'),
     'repeat-arrow': fields('repeats'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
-    'valley-line': fields('behind', 'runsOn'),
-    'mountain-line': fields('behind', 'runsOn'),
+    'valley-line': fields('under', 'behind', 'runsOn'),
+    'mountain-line': fields('under', 'behind', 'runsOn'),
     'hidden-line': fields(),
     'uncreased-line': fields(),
-    'solid-line': fields('color', 'behind'),
+    'solid-line': fields('color', 'under', 'behind'),
     label: fields('text', 'color', 'bold', 'halo', 'sizePt', 'offsetPt'),
-    circle: fields('behind', 'radius'),
+    circle: fields('under', 'behind', 'radius'),
     'right-angle': fields(),
     callout: fields('text'),
     'angle-mark': fields('other', 'ticks', 'radiusMm', 'hidden'),
@@ -2277,9 +2256,13 @@ function readAnnotationOfKind(
       : readAnnotationPoint(entry.to, reach);
   if (from === null || to === null) return null;
   if (from === NEWER || to === NEWER) return NEWER;
-  // The ends behind a flap, for a kind that has them: news before damage, as for the rest.
+  // How deep it goes in the folds, or the ends an older build put behind a flap: news before damage, as for the rest.
+  const under = readUnder(entry.under, kind);
+  if (under === NEWER || under === null) return under;
   const behind = readBehind(entry.behind, behindEnds(kind));
   if (behind === NEWER || behind === null) return behind;
+  // No build writes both.
+  if (under && behind) return NEWER;
   // An arrow's head kept its size however short it is: only a kind whose
   // fields name it gets this far with one. Unsaid, it shrinks, as it did.
   const constantHead = readFlag(entry.constantHead);
@@ -2287,15 +2270,9 @@ function readAnnotationOfKind(
   // A fold-and-unfold arc's return drawn beside it: only that kind's fields name it. Unsaid, it bows wider, as it did.
   const tightReturn = readFlag(entry.tightReturn);
   if (tightReturn === null) return null;
-  // How its stretches behind a flap are drawn, and a fold arrow drawn hooked: only a kind whose fields name them
-  // gets this far with one.
-  const behindLook = readBehindLook(entry.behindLook);
-  if (behindLook === null || behindLook === NEWER) return behindLook;
+  // A fold arrow drawn hooked: only a kind whose fields name it gets this far with one.
   const hook = readHook(entry.hook);
   if (hook === null || hook === NEWER) return hook;
-  // A tuck's pocket: only a valley or a mountain arrow gets this far with one.
-  const pocket = readPocket(entry.pocket, reach);
-  if (pocket === null || pocket === NEWER) return pocket;
   // The tip a mountain fold's U stands on: only that kind's fields name it, and
   // only its U stands on one — no build of this one writes it beside anything else.
   const standsOn =
@@ -2310,12 +2287,13 @@ function readAnnotationOfKind(
     kind,
     from,
     to: [to[0], to[1]],
-    ...(behind ? { behind } : {}),
-    ...(behindLook ? { behindLook } : {}),
+    ...(under ? { under } : {}),
+    // This change's first builds left out what was behind an end with a `behindLook` of its own.
+    ...(behind && entry.behindLook === 'hidden' ? { under: { ...behind, hidden: true } } : {}),
+    ...(behind && entry.behindLook !== 'hidden' ? { behind } : {}),
     ...(constantHead ? { constantHead: true } : {}),
     ...(tightReturn ? { tightReturn: true } : {}),
     ...(hook ? { hook } : {}),
-    ...(pocket ? { pocket } : {}),
     ...(standsOn ? { standsOn } : {}),
     ...(fromTail ? { fromTail: true } : {}),
   };
@@ -2572,7 +2550,7 @@ function readAnnotationOfKind(
       // before damage. Its anchor, a point on the paper, dropped alone when it
       // does not read, and the window counted at its centre.
       const radius = readCloseUpRadius(entry.radius, unitsPerFrame(reach));
-      const depth = readXRayDepth(entry.depth);
+      const depth = readDepth(entry.depth);
       if (radius === NEWER) return NEWER;
       if (radius === null || depth === null) return null;
       const anchor = readPaperPoint(entry.anchor);
@@ -2681,8 +2659,8 @@ function readPath(value: unknown, reach: AnnotationReach): DiagramPathNode[] | t
   return past ? NEWER : nodes;
 }
 
-/** An x-ray's depth (Revision 3): a whole number from one, always written; anything else — unsaid too — damage. */
-function readXRayDepth(value: unknown): number | null {
+/** A mark's or an x-ray's depth: a whole number from one; anything else — unsaid too — damage. */
+function readDepth(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
 }
 
@@ -2719,47 +2697,6 @@ function readBend(value: unknown): number | undefined | typeof NEWER | null {
   if (value === undefined) return undefined;
   if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return null;
   return Math.abs(value) > MAX_BEND ? NEWER : value;
-}
-
-/**
- * How a fold arrow's stretches behind a flap are drawn: unsaid, dotted; a
- * look this build draws, that look; any other word, a newer build's; anything
- * else, damage.
- */
-function readBehindLook(value: unknown): DiagramBehindLook | undefined | typeof NEWER | null {
-  if (value === undefined) return undefined;
-  if (typeof value !== 'string') return null;
-  return value === 'hidden' ? value : NEWER;
-}
-
-/**
- * A tuck's pocket: unsaid, none; rings of three or more corners, each corner
- * as an annotation's point is read. More rings or corners than this build
- * keeps is a newer build's, as a corner past reach is; anything else —
- * no ring, a ring of fewer corners — is damage.
- */
-function readPocket(
-  value: unknown,
-  reach: AnnotationReach
-): [number, number][][] | undefined | typeof NEWER | null {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length === 0) return null;
-  if (value.length > MAX_POCKET_RINGS) return NEWER;
-  const rings: [number, number][][] = [];
-  let past = false;
-  for (const entry of value) {
-    if (!Array.isArray(entry) || entry.length < 3) return null;
-    if (entry.length > MAX_POCKET_CORNERS) past = true;
-    const ring: [number, number][] = [];
-    for (const corner of entry) {
-      const point = readAnnotationPoint(corner, reach);
-      if (point === null) return null;
-      if (point === NEWER) past = true;
-      else ring.push(point);
-    }
-    rings.push(ring);
-  }
-  return past ? NEWER : rings;
 }
 
 /**
@@ -2842,6 +2779,34 @@ function readFill(value: unknown): 'black' | undefined | typeof NEWER | null {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') return null;
   return value === 'black' ? value : NEWER;
+}
+
+/**
+ * How deep a mark goes in the folds: unsaid or empty, not at all. An end its
+ * kind has no Depth at, or `hidden` on a kind that is only dotted, is a newer
+ * build's; a Depth that is not a whole number from one, or not a record, is
+ * damage.
+ */
+function readUnder(
+  value: unknown,
+  kind: DiagramAnnotationKind
+): DiagramUnder | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) return null;
+  const ends = depthEnds(kind);
+  const known: readonly string[] = canHideUnder(kind) ? [...ends, 'hidden'] : ends;
+  if (Object.keys(value).some((key) => !known.includes(key))) return NEWER;
+  const under: DiagramUnder = {};
+  for (const end of ends) {
+    if (value[end] === undefined) continue;
+    const depth = readDepth(value[end]);
+    if (depth === null) return null;
+    under[end] = depth;
+  }
+  const hidden = readFlag(value.hidden);
+  if (hidden === null) return null;
+  if (under.from === undefined && under.to === undefined) return undefined;
+  return hidden ? { ...under, hidden: true } : under;
 }
 
 /**

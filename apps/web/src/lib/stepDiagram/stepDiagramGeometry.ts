@@ -1242,6 +1242,13 @@ export function halfArrowheadCorners(
   return [head.tip, barb, head.notch];
 }
 
+/** A fold arrow's head's corners in order round it: a mountain fold's half head, its barb away from `mountain`, or a filled one. */
+export function arrowheadCorners(head: Arrowhead, mountain: SvgPoint | null): SvgPoint[] {
+  return mountain
+    ? halfArrowheadCorners(head, mountain)
+    : [head.tip, head.barbs[0], head.notch, head.barbs[1]];
+}
+
 /** How much wider a mountain fold's one barb stands than a filled head's. */
 const HALF_ARROWHEAD_SPREAD = 1.8;
 

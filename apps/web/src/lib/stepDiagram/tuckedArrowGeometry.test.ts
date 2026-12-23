@@ -64,6 +64,16 @@ const leftOf = (x: number): DiagramHeadCover => [
   ],
 ];
 
+/** One over everything right of it. */
+const rightOf = (x: number): DiagramHeadCover => [
+  [
+    [x, -1],
+    [2, -1],
+    [2, 2],
+    [x, 2],
+  ],
+];
+
 /** An arc across the sheet's middle, tail on the left. */
 const OUT = foldArrowArc([0.2, 0.5], [0.8, 0.5], [0.5, 0])!;
 /** A straight path across the sheet's middle, tail on the left: 40 px to 160 px. */
@@ -96,10 +106,9 @@ describe('a valley or mountain arc arrow left out behind a flap', () => {
   const size = arrowheadSize(OUT, PROJECT);
 
   it('stops where it goes under, its head laid as though the arc ran on a tuck past there', () => {
-    const left = tuckedOneWayArrow(OUT, drawn, PROJECT, [[0.6, 1]])!;
+    const left = tuckedOneWayArrow(OUT, drawn, PROJECT, [[0.6, 1]], undefined)!;
     const under = 0.6 * arcLength(OUT);
     const stop = under + TUCK - arrowheadReach(size);
-    expect(left.tucked).toBe(true);
     // The notch on the arc where its stroke now stops, the head's axis along it there.
     expect(distance(left.head.notch, alongArc(OUT, stop))).toBeLessThan(TOLERANCE);
     expect(left.strokes).toHaveLength(1);
@@ -115,8 +124,7 @@ describe('a valley or mountain arc arrow left out behind a flap', () => {
   });
 
   it('keeps its head where it is when its tip is in front, and draws only its stretches in front', () => {
-    const left = tuckedOneWayArrow(OUT, drawn, PROJECT, [[0, 0.4]])!;
-    expect(left.tucked).toBe(false);
+    const left = tuckedOneWayArrow(OUT, drawn, PROJECT, [[0, 0.4]], undefined)!;
     expect(left.head).toEqual(drawn.head);
     expect(left.strokes).toHaveLength(1);
     expect(
@@ -128,13 +136,32 @@ describe('a valley or mountain arc arrow left out behind a flap', () => {
     expect(left.strokes[0]!.to).toBeCloseTo(drawn.shaft!.to, 12);
   });
 
+  it('runs its head on under a flap it stops just short of, and leaves one short of any other as laid', () => {
+    const hidden: HiddenStretches = [[1, 1]];
+    const end = alongArc(OUT, arcLength(OUT)).x;
+    const near = tuckedOneWayArrow(OUT, drawn, PROJECT, hidden, rightOf((end + 2) / 200))!;
+    expect(near.head.tip.x).toBeGreaterThan(end + 2);
+    expect(near.head.tip.x).toBeLessThan(end + 2 + TUCK + 1e-9);
+    expect(near.head.notch.x).toBeLessThan(end);
+    expect(distance(PROJECT(arcEndPoint(near.strokes[0]!)), near.head.notch)).toBeLessThan(
+      TOLERANCE
+    );
+    const far = tuckedOneWayArrow(OUT, drawn, PROJECT, hidden, rightOf((end + 10) / 200))!;
+    expect(far.head).toEqual(drawn.head);
+  });
+
   it('draws nothing with nothing in front, and nothing between two stretches behind but what is', () => {
-    expect(tuckedOneWayArrow(OUT, drawn, PROJECT, [[0, 1]])).toBeNull();
-    const both = tuckedOneWayArrow(OUT, drawn, PROJECT, [
-      [0, 0.3],
-      [0.7, 1],
-    ])!;
-    expect(both.tucked).toBe(true);
+    expect(tuckedOneWayArrow(OUT, drawn, PROJECT, [[0, 1]], undefined)).toBeNull();
+    const both = tuckedOneWayArrow(
+      OUT,
+      drawn,
+      PROJECT,
+      [
+        [0, 0.3],
+        [0.7, 1],
+      ],
+      undefined
+    )!;
     expect(both.strokes).toHaveLength(1);
     expect(
       distance(
@@ -157,7 +184,6 @@ describe('a fold-and-unfold arc arrow left out behind a flap at its tail', () =>
     const outUnder = crossing((at) => alongArc(OUT, at), edgePx, 0, arcLength(OUT));
     const hidden = [[0, outUnder / arcLength(OUT)] as const];
     const left = tuckedFoldArrow(OUT, drawn, PROJECT, hidden, leftOf(edge))!;
-    expect(left.tucked).toBe(true);
     const backUnder = crossing((at) => alongArc(back, at), edgePx, 0, arcLength(back));
     expect(
       distance(left.head.notch, alongArc(back, backUnder + TUCK - arrowheadReach(size)))
@@ -188,10 +214,15 @@ describe('a fold-and-unfold arc arrow left out behind a flap at its tail', () =>
       ],
     ];
     const left = tuckedFoldArrow(OUT, drawn, PROJECT, [[0, 0.1]], elsewhere)!;
-    expect(left.tucked).toBe(false);
     expect(left.head).toEqual(drawn.head);
     expect(left.strokes.at(-1)).toEqual(drawn.back);
     expect(tuckedFoldArrow(OUT, drawn, PROJECT, [[0, 1]], leftOf(0.3))).toBeNull();
+  });
+
+  it('tucks its head as far along its return as its stroke out goes under where no face says, at the fold line', () => {
+    const left = tuckedFoldArrow(OUT, drawn, PROJECT, [[0, 0.4]], undefined)!;
+    const stop = 0.6 * arcLength(back) + TUCK - arrowheadReach(size);
+    expect(distance(left.head.notch, alongArc(back, stop))).toBeLessThan(TOLERANCE);
   });
 });
 
@@ -203,7 +234,6 @@ describe('a path arrow left out behind a flap', () => {
   it('stops a valley arrow where it goes under, its point a tuck past there', () => {
     const drawn = pathArrowDrawn(STRAIGHT, 'valley', PROJECT, [])!;
     const left = tuckedPathArrow(path, 'valley', drawn, PROJECT, [[0.5, 1]], undefined)!;
-    expect(left.tucked).toBe(true);
     expect(left.head.tip.x).toBeCloseTo(100 + TUCK, 9);
     expect(left.head.tip.y).toBeCloseTo(-100, 9);
     const stop = length / 2 + TUCK - arrowheadReach(sizes.head);
@@ -219,7 +249,6 @@ describe('a path arrow left out behind a flap', () => {
   it('keeps a mountain arrow’s head where it is with its tip in front, its one barb off the same side', () => {
     const drawn = pathArrowDrawn(STRAIGHT, 'mountain', PROJECT, [])!;
     const left = tuckedPathArrow(path, 'mountain', drawn, PROJECT, [[0, 0.25]], undefined)!;
-    expect(left.tucked).toBe(false);
     expect(left.head).toEqual(drawn.head);
     expect(left.inside).toEqual(drawn.inside);
     expect(point(left.shaft[0]![0]![0]).x).toBeCloseTo(70, 9);
@@ -230,13 +259,28 @@ describe('a path arrow left out behind a flap', () => {
     const drawn = pathArrowDrawn(STRAIGHT, 'fold-unfold', PROJECT, [])!;
     // Under everything left of 0.3, 60 px: a sixth of the way along.
     const left = tuckedPathArrow(path, 'fold-unfold', drawn, PROJECT, [[0, 1 / 6]], leftOf(0.3))!;
-    expect(left.tucked).toBe(true);
     // The return runs back beside the stroke out, near enough straight there: its point a tuck past the edge.
     expect(Math.abs(left.head.tip.x - (60 - TUCK))).toBeLessThan(0.01);
     expect(left.inside).toEqual(left.head.notch);
     expect(point(left.shaft[0]![0]![0]).x).toBeCloseTo(60, 6);
     expect(left.back).toHaveLength(1);
     expect(distance(point(left.back[0]!.at(-1)!), left.head.notch)).toBeLessThan(1e-3);
+  });
+
+  it('runs its head on under a flap it stops just short of, at a fold-and-unfold arrow’s tail too', () => {
+    const valley = pathArrowDrawn(STRAIGHT, 'valley', PROJECT, [])!;
+    // Its tip at 160 px, and the flap 2 px past it.
+    const near = tuckedPathArrow(path, 'valley', valley, PROJECT, [[1, 1]], rightOf(0.81))!;
+    expect(near.head.tip.x).toBeCloseTo(162 + TUCK, 6);
+    expect(near.shaft).toHaveLength(1);
+    const far = tuckedPathArrow(path, 'valley', valley, PROJECT, [[1, 1]], rightOf(0.85))!;
+    expect(far.head).toEqual(valley.head);
+    const unfold = pathArrowDrawn(STRAIGHT, 'fold-unfold', PROJECT, [])!;
+    const [end] = unfold.wholeBack!.at(-1)!;
+    const cover = leftOf((end - 2) / 200);
+    const back = tuckedPathArrow(path, 'fold-unfold', unfold, PROJECT, [[0, 0]], cover)!;
+    expect(back.head.tip.x).toBeCloseTo(end - 2 - TUCK, 1);
+    expect(back.shaft).toHaveLength(1);
   });
 
   it('starts a fold-and-unfold arrow’s stroke out where the arrow drawn whole starts it, at its tail when it starts there', () => {

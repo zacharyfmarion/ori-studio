@@ -2,9 +2,9 @@
  * A tuck's pocket: where, in the state a fold lands, paper the fold leaves
  * still lies over the paper it moves — the flap gone in under it — placed as
  * the picture before the step shows the place, from each side the picture
- * can be seen from. A tuck's arrow is dotted where it is drawn over its
- * pocket (`tuckHiddenStretches`): solid until it passes under the edge of
- * the paper the flap is tucked under, dotted from there to its head.
+ * can be seen from. A tuck's arrow goes under where it is drawn over its
+ * pocket (`foldArrowUnder.ts`): solid until it passes under the edge of the
+ * paper the flap is tucked under, dotted from there to its head.
  *
  * Only paper that stays still makes a pocket. The flap's own layers never
  * do: a fold of a flap of several layers lays some of them over others, and
