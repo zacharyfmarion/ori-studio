@@ -11,23 +11,19 @@ import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { diagramPatternTarget } from '../../store/workspaceStore/diagramPatternStep';
 import { discardDiagramState } from '../../store/workspaceStore/diagramState';
-import { restoreOristudioCpDocument } from '../../store/workspaceStore/oristudioCpRuntime';
 import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 import {
   showAsOf,
   stepById,
-  stepsOf,
   type DiagramCpSource,
   type DiagramDocument,
   type DiagramShowAs,
 } from '../document/diagramDocument';
 import { readPaperFaces } from '../document/paperFacesFile';
-import { commitPattern } from '../pattern/commitPattern';
 import { refreshAllDiagramSteps, stopRefreshAll } from './captureQueue';
 import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
-import { loadCpDocument } from './loadedCpDocument';
+import { openInEdit as openPattern, ownStep } from './ownedStep.testSupport';
 import {
   duplicateLinkedStepAs,
   linkDiagramStep,
@@ -89,34 +85,11 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
     vi.restoreAllMocks();
   });
 
-  /** A step at the end that owns `drawing`, landed as the pattern editor lands one. */
-  async function owns(drawing: OristudioCpDocumentSnapshot): Promise<string> {
-    const { document, sheets, handle } = await loadCpDocument(kernel, drawing);
-    useWorkspaceStore.setState({ diagramSelectedStepId: null, diagramSelectedStepIds: [] });
-    const landed = await commitPattern(
-      { document, sheets, changed: true, withKernel: (work) => work(kernel) },
-      new AbortController().signal,
-      diagramPatternTarget(state()),
-      'crease-pattern'
-    );
-    expect(landed).toEqual({ status: 'committed' });
-    await kernel.freeDocument(handle);
-    return stepsOf(diagram()).at(-1)!.id;
-  }
+  const owns = (drawing: OristudioCpDocumentSnapshot) => ownStep(kernel, drawing);
 
-  /** `drawing` open in Edit, and `links` steps at the end linked to its sheet. */
-  async function openInEdit(drawing: OristudioCpDocumentSnapshot, links = 0): Promise<string[]> {
+  function openInEdit(drawing: OristudioCpDocumentSnapshot, links = 0): Promise<string[]> {
     edit.kernel = kernel;
-    const open = await restoreOristudioCpDocument(drawing, null as never);
-    useWorkspaceStore.setState({ oristudioCpDocument: open });
-    const [sheet] = sheetRegions((await ensureCpSheetIndex(open.document))!);
-    const linked: string[] = [];
-    for (let at = 0; at < links; at += 1) {
-      const stepId = state().addDiagramStep()!;
-      expect(await linkDiagramStep(stepId, sheet!, 'folded')).toBe(true);
-      linked.push(stepId);
-    }
-    return linked;
+    return openPattern(drawing, links);
   }
 
   /** The steps' pictures behind their patterns, and nothing to undo. */

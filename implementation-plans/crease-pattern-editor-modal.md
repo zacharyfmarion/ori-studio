@@ -1385,8 +1385,9 @@ step of each track re-reads what it touches.
   `main`, with this plan as its first commit. `main` gets one pull request for
   it at the end, after Zach's pass on its preview.
 - **Edit's side goes to `main` first** (D26): 1.1 to 1.3, 2.1 and wave 3, on
-  `claude/cp-editor-edit-side`, in a pull request of its own. The feature
-  branch merges it in after every step the modal needs.
+  `claude/cp-editor-edit-side`, in a pull request of its own (#844, a draft
+  since 2026-12-22). The feature branch merges it in after every step the modal
+  needs.
 - **Each step below is one branch** unless it says otherwise, built in a
   worktree of its own. Agents push branches, not pull requests. Each gets one
   review and one fix.
@@ -2781,6 +2782,10 @@ measurements for the build.
 
 ## Checklist
 
+A tick says a step is built and reviewed, not that it is on `main`. Steps 1.1 to
+1.3, 2.1 and 3.1 to 3.9 are Edit's side and go to `main` first, in a pull request
+of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
+
 - [x] Feasibility research: runtime, tools, CAMV, Diagram, Fold, modals, visual kit
 - [x] Storage decision: the step owns its pattern (Zach, 2026-12-21)
 - [x] Storage research for a step-owned pattern, cross-checked (section 6)
@@ -2827,7 +2832,7 @@ measurements for the build.
 - [x] 4.2 The rest of the pattern source, and its guard
 - [x] 4.3 An engine of the step's own
 - [x] 4.4 Folded, Simulated and Refresh on owned steps
-- [ ] 4.5 Pose on owned steps
+- [x] 4.5 Pose on owned steps
 - [x] 4.6 Shown like the step before
 - [ ] 5.1 The canvas, the rail and the bar in the modal
 - [ ] 5.2 Every key answered

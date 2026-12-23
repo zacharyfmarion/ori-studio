@@ -42,9 +42,11 @@ export function useDiagramStepHeldFace(step: DiagramStep | null): DiagramStepHel
         : openDiagramStepLayerOrder(stepId, 'edit', { armHold: true }));
     };
     const reset = () => void resetStepHeldFace(stepId);
-    return buildDiagramStepHeldFaceRow(
+    const row = buildDiagramStepHeldFaceRow(
       { render, picked, ownPattern, readOnly, busy, seeThrough },
       { t, pick, reset }
     );
+    // Picked in the Layer order dialog, which does not open on a step's own pattern.
+    return row && ownPattern ? { ...row, actions: [] } : row;
   }, [render, picked, ownPattern, readOnly, busy, seeThrough, stepId, t]);
 }
