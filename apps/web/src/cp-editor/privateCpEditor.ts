@@ -18,6 +18,7 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpDocumentState,
 } from '../engine/oristudioCpTypes';
+import type { WasmErrorEnvelope } from '../engine/types';
 import { isCpEngineLost, openCpLongSession, type CpLongSession } from '../engines/cpLongSession';
 import { cpPatternText } from '../lib/cpPatternText';
 import {
@@ -104,6 +105,12 @@ export interface PrivateCpEditorState extends CpEditorState, CpPatternOpened, Pr
   readonly revision: number;
   /** The last answers. For any other `revision` they are out of date. */
   readonly examined: CpExamination | null;
+  /**
+   * The last command that could not be run, for the window to say: another
+   * object each time. An engine that stopped, and a pattern that could not be
+   * opened or handed over, are none: whoever asked for that says it.
+   */
+  readonly refusal: WasmErrorEnvelope | null;
 }
 
 /** The pattern standing still, for as long as a commit works on it. */
@@ -151,11 +158,15 @@ const SOURCE = { format: 'cp', filename: 'pattern.cp', path: null } as const;
 
 const REFUSED = {
   closed: 'The crease pattern editor is closed.',
-  held: 'The crease pattern can’t change while it is being saved.',
+  held: {
+    code: 'cp_being_saved',
+    message: 'The crease pattern can’t change while it is being saved.',
+  },
   lost: 'The crease pattern engine has stopped.',
   opening: 'The crease pattern is still opening.',
   unselected: 'Select one or more crease-pattern lines first',
 };
+type Refusal = string | typeof REFUSED.held;
 
 const texts = new WeakMap<OristudioCpDocumentSnapshot, string>();
 
@@ -196,6 +207,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     past: [],
     future: [],
     examined: null,
+    refusal: null,
   }));
   const { getState } = store;
   const closing = new AbortController();
@@ -222,6 +234,14 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
   };
   const fail = (error: unknown): false => {
     set({ error: oristudioCpError(error).message });
+    return false;
+  };
+  /** As `fail`, of a command somebody gave. */
+  const refuse = (error: unknown): false => {
+    const { code, message } = oristudioCpError(error);
+    const { engine } = getState();
+    const lost = engine === 'lost' || (isCpEngineLost(error) && engine !== 'unavailable');
+    set({ error: message, ...(lost ? {} : { refusal: { code, message } }) });
     return false;
   };
 
@@ -313,7 +333,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
   };
 
   /** Why no pattern may be put in now, or null. */
-  const refusal = (): string | null => {
+  const refusal = (): Refusal | null => {
     if (closing.signal.aborted) return REFUSED.closed;
     if (held) return REFUSED.held;
     const { engine, opening } = getState();
@@ -321,7 +341,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     return opening ? REFUSED.opening : null;
   };
   /** Why the pattern may not change now, or null. */
-  const editRefusal = (): string | null =>
+  const editRefusal = (): Refusal | null =>
     refusal() ?? (getState().document ? null : NO_CP_DOCUMENT);
 
   /** Put a change in the state. `asked` is what `clears` was when it was asked for. */
@@ -343,17 +363,18 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
 
   /** Make a change when its turn comes, unless it is refused. `make` answers null when it changes nothing. */
   const change = (
-    refused: string | null,
-    make: () => Promise<Landing | null>
+    refused: Refusal | null,
+    make: () => Promise<Landing | null>,
+    failed = refuse
   ): Promise<boolean> => {
-    if (refused !== null) return Promise.resolve(fail(refused));
+    if (refused !== null) return Promise.resolve(failed(refused));
     const asked = clears;
     return inTurn(async () => {
       const landing = await make();
       if (landing) land(landing, asked);
       else set({ error: null });
       return !closing.signal.aborted;
-    }).catch(fail);
+    }).catch(failed);
   };
 
   const undoable = (edit: CpEdit & { undo: PrivateCpUndoEntry | null }): Landing => ({
@@ -522,7 +543,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     subscribe: (listener) => store.subscribe(() => listener()),
     runCommand: (operationId, payload) => {
       const validation = normalizeOristudioCpCommandPayload(payload);
-      if (!validation.ok) return Promise.resolve(fail(validation.error));
+      if (!validation.ok) return Promise.resolve(refuse(validation.error));
       let found = false;
       return change(editRefusal(), async () => {
         const edit = await runCpCommand(binding, live, operationId, validation.payload);
@@ -601,14 +622,18 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     undo: () => step(({ past }) => past.at(-1), undoneCpStacks),
     redo: () => step(({ future }) => future[0], redoneCpStacks),
     putPattern: (document, label, from = 'file') =>
-      change(refusal(), async () => {
-        if (!getState().document) return openFirst(document, from);
-        const { undo, ...pattern } = await editCpLines(live, label, () =>
-          binding.restoreDocument(document, SOURCE)
-        );
-        const landing = undoable({ ...pattern, undo: undo && { ...undo, opened: openedNow() } });
-        return { ...landing, also: { ...landing.also, ...anew(from) } };
-      }),
+      change(
+        refusal(),
+        async () => {
+          if (!getState().document) return openFirst(document, from);
+          const { undo, ...pattern } = await editCpLines(live, label, () =>
+            binding.restoreDocument(document, SOURCE)
+          );
+          const landing = undoable({ ...pattern, undo: undo && { ...undo, opened: openedNow() } });
+          return { ...landing, also: { ...landing.also, ...anew(from) } };
+        },
+        from === 'file' ? fail : refuse
+      ),
     isChanged,
     hold,
     reopen,

@@ -13,6 +13,7 @@ import { CpEditorFindings } from './CpEditorFindings';
 import { CpEditorStage } from './CpEditorStage';
 import { useCpEditorClosing } from './useCpEditorClosing';
 import { useCpEditorFiles } from './useCpEditorFiles';
+import { useCpEditorRefusals } from './useCpEditorRefusals';
 import { usePrivateCpEditor } from './usePrivateCpEditor';
 
 /** The crease pattern editor's window: one opening, over the whole app. */
@@ -25,6 +26,7 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
   const byline = started ? opening.openedOn()?.byline : undefined;
   const drawn = usePrivateCpEditor(editor, ({ document }) => document !== null);
 
+  useCpEditorRefusals(editor);
   const files = useCpEditorFiles(opening);
   const [findingsOpen, setFindingsOpen] = useState(false);
   const headlineId = useId();
