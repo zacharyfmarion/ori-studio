@@ -14,6 +14,7 @@ import {
   twoSquaresIndex,
   type FixtureLine,
 } from '../capture/capture.fixtures';
+import { registerSimulatedSaveNow } from '../capture/openLinkedPose';
 import { cpDocumentOf } from '../document/cpDocumentAsset';
 import {
   createDiagram,
@@ -288,6 +289,17 @@ describe('Edit Pattern…', () => {
     await editStepPattern('two');
     expect(state()).toMatchObject({ diagramDetail: 'pose', diagramAnchorPick: null });
     expect(openCpEditor).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves the fold Pose shows of the step first, which Apply goes on from', async () => {
+    const save = vi.fn(() => expect(openCpEditor).not.toHaveBeenCalled());
+    const letGo = registerSimulatedSaveNow('one', save);
+    await editing([own('one'), own('two')], 'one', 'two');
+    expect(save).not.toHaveBeenCalled();
+    await editing([own('one'), own('two')], 'one', 'one');
+    expect(save).toHaveBeenCalledOnce();
+    expect(openCpEditor).toHaveBeenCalledOnce();
+    letGo();
   });
 
   it('opens nothing for a step with no pattern of its own, one that does not read, or one that can’t change', async () => {

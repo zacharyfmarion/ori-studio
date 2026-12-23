@@ -18,6 +18,7 @@ import {
   type DiagramPatternPlace,
   type DiagramPatternTarget,
 } from '../../store/workspaceStore/diagramPatternStep';
+import { simulatedSaveNow } from '../capture/openLinkedPose';
 import {
   createStep,
   isLockedStep,
@@ -84,6 +85,8 @@ export async function editStepPattern(
   if (!document) return;
   // Asked from a card that is not the selected one: the keys go on from it as the window closes.
   store.selectDiagramStep(stepId);
+  // A fold set by hand in Pose and not saved yet: Apply goes on from the step as saved.
+  simulatedSaveNow(stepId);
   const target = diagramPatternTarget(store, { kind: 'step', stepId });
   await openOn(target, { kind: 'step', document }, opener);
 }
