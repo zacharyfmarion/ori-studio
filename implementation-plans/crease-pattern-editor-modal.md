@@ -2248,6 +2248,9 @@ the tool window's `inside` and `height`, landscape (D22) and Back (D23).
   - Closing any other way settles the opening first and goes back after, or the
     blocker would ask about a pattern that is gone.
   - With a sheet open, Back closes the sheet, as Escape does.
+  - Two quick Backs on a busy page: the router turns the first round and takes
+    the second for that turn, so it never hears it. The modal hears each move
+    before the router does (`routing/movesFirst.ts`) and turns that one round.
   - Left as they are: one Forward that does nothing after Back, and one Back
     that does nothing after a reload with the modal open.
 - **Done when** a step can be drawn and added on an iPhone (Simulator, Safari
@@ -2841,7 +2844,7 @@ of their own (D26). The others are on `claude/crease-pattern-editor-modal`.
 - [x] 5.1 The canvas, the rail and the bar in the modal
 - [x] 5.2 Every key answered
 - [x] 5.3 Edit left alone
-- [ ] 6.1 The phone layout
+- [x] 6.1 The phone layout
 - [x] 6.2 Edit Pattern…
 - [x] 6.3 Empty steps and the empty diagram
 - [x] 6.4 The previous pattern
