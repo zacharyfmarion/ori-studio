@@ -16,6 +16,8 @@ import styles from './CpEditorView.module.css';
 export interface CpEditorViewProps extends Pick<PrivateCpEditor, 'showIn'> {
   session: CpEditingSession;
   menu: CpPatternContextMenu;
+  /** False once its engine has stopped: the windows over it are in a layer of their own, above what says so. */
+  editable: boolean;
   /** Held outside, where a key or a menu opens its window too. */
   creaseAngleOpen: boolean;
   onCreaseAngleOpenChange: (open: boolean) => void;
@@ -26,6 +28,7 @@ export function CpEditorView({
   session,
   menu,
   showIn,
+  editable,
   creaseAngleOpen,
   onCreaseAngleOpenChange,
 }: CpEditorViewProps) {
@@ -60,11 +63,11 @@ export function CpEditorView({
         view={view}
         groups={favorites ? [favorites] : undefined}
         phoneViewControls="collapsed"
-        creaseAngleOpen={creaseAngleOpen}
+        creaseAngleOpen={editable && creaseAngleOpen}
         onCreaseAngleOpenChange={onCreaseAngleOpenChange}
         boundaryRef={boundaryRef}
       />
-      {tool.activeCommand && (
+      {editable && tool.activeCommand && (
         <CpContextToolPanel
           container={pane}
           inside

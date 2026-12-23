@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CpEditorOpening } from '../../cp-editor/cpEditorGateway';
 import { isViewportInteractiveTarget } from '../panels/ViewportToolbar';
@@ -43,6 +43,14 @@ export function CpEditorStage({
       stage.current?.focus({ preventScroll: true });
     }
   }, [examined, stage]);
+  // Nothing under the veil can keep it either: what could be focused is out of reach, or gone.
+  const under = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (lost && (active === document.body || under.current?.contains(active))) {
+      stage.current?.focus({ preventScroll: true });
+    }
+  }, [lost, stage]);
 
   return (
     <div
@@ -55,8 +63,10 @@ export function CpEditorStage({
         if (!isViewportInteractiveTarget(target)) currentTarget.focus({ preventScroll: true });
       }}
     >
-      {drawn && pattern}
-      {children}
+      <div ref={under} className={styles.under} inert={lost}>
+        {drawn && pattern}
+        {children}
+      </div>
       {waiting && (
         <p className={styles.waiting} role="status">
           <Spinner size={16} />

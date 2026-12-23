@@ -150,6 +150,7 @@ export function CpEditorDesk({
               session={session}
               menu={menu}
               showIn={editor.showIn}
+              editable={editable}
               creaseAngleOpen={creaseAngleOpen}
               onCreaseAngleOpenChange={setCreaseAngleOpen}
             />

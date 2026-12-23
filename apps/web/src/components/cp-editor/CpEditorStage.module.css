@@ -11,6 +11,11 @@
   outline: none;
 }
 
+/* What the veil is over. It has no box: what is in it is laid out by the stage. */
+.under {
+  display: contents;
+}
+
 .waiting {
   display: flex;
   align-items: center;
