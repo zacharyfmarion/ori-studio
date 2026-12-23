@@ -56,10 +56,6 @@
       "someSpreadFailed_other": "有 {{count}} 个步骤无法按“默认”错开层，因此以未错开的方式显示。请改用“仿射”或“深度”。",
       "stepGone": "该步骤已不在折叠序列中。"
     },
-    "import": {
-      "otherWorkspaceFirst": "请先在另一个工作区中撤销或重做之后的编辑：此次导入同时更改了编辑和图解。",
-      "restoreFailed": "无法恢复导入的步骤。"
-    },
     "layerOrder": {
       "chosenOrderRemoved": "此步骤所选的层叠顺序属于其旧图样，因此已移除。撤销可将其恢复。",
       "copyNotFolded": "此步骤的层叠约束需要处理，因此无法将副本显示为折叠状态。",

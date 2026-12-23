@@ -1,145 +1,97 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCpEditor } from '../../cp-editor/CpEditorContext';
 import type { PrivateCpEditor } from '../../cp-editor/privateCpEditor';
-import { cpPatternStrokes } from '../../cp-workspace/adapters/cpPatternStrokes';
-import { useCpAuxLineView } from '../../cp-workspace/auxLines/useCpAuxLineView';
-import { cpContentBounds } from '../../cp-workspace/cpContentBounds';
-import { cpCreaseStrokeWidthPx } from '../../cp-workspace/cpSizingScales';
-import {
-  buildCpDiagnosticMarkers,
-  buildCpDiagnosticWedges,
-  resolveCpDiagnosticToneColors,
-} from '../../cp-workspace/diagnostics/geometry';
-import { visibleCpDiagnosticEntries } from '../../cp-workspace/diagnostics/visibleEntries';
-import { modelBoundsToUser } from '../../cp-workspace/references/referencesViewGeometry';
-import { PaperPane, type PaperLook } from '../../cp-workspace/surface/PaperPane';
-import type { CpSurfaceControls } from '../../cp-workspace/surface/useCpSurface';
-import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
-import {
-  cpModelToSvg,
-  DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY,
-  DEFAULT_ORISTUDIO_CP_LINE_STYLE,
-  DEFAULT_ORISTUDIO_CP_LINE_WIDTH,
-  ORIEDITA_PAPER_BOUNDS,
-} from '../../lib/creasePatternViewport';
-import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
-import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
-import { useSettingsStore } from '../../store/settingsStore';
-import { useThemeStore } from '../../store/themeStore';
-import { ViewportToolbar } from '../panels/ViewportToolbar';
+import { CpCanvasBar } from '../../cp-workspace/editing/CpCanvasBar';
+import { CpEditingSurface } from '../../cp-workspace/editing/CpEditingSurface';
+import { useCpCanvasView } from '../../cp-workspace/editing/useCpCanvasView';
+import type { CpEditingSession } from '../../cp-workspace/editing/useCpEditingSession';
+import type { CpPatternContextMenu } from '../../cp-workspace/editing/useCpPatternContextMenu';
+import { cpCamera } from '../../cp-workspace/renderer/cpCameraRegistry';
+import { offersInPatternEditor } from '../../cp-workspace/toolCatalog/patternEditorTools';
+import { useCpFavoriteToolbarGroup } from '../../cp-workspace/toolCatalog/useCpFavoriteToolbarGroup';
+import { useIsPhoneLayout } from '../../platform/phoneLayout';
+import { useIsCoarsePointerSurface } from '../../platform/pointerSurface';
+import { CpContextToolPanel } from '../panels/CpContextToolPanel';
+import { cpEditorInset } from './cpEditorInset';
 import styles from './CpEditorView.module.css';
 
-/** The pane paints no paper, only creases, but asks how it would. */
-const LOOK: PaperLook = { style: DEFAULT_PAPER_STYLE, policy: PAPER_STYLE_POLICIES.fold };
-const NO_LINES: OristudioCpDocumentSnapshot['crease_pattern']['line_segments'] = [];
-const nothing = () => null;
+export interface CpEditorViewProps extends Pick<PrivateCpEditor, 'showIn'> {
+  session: CpEditingSession;
+  menu: CpPatternContextMenu;
+  /** False once its engine has stopped: the windows over it are in a layer of their own, above what says so. */
+  editable: boolean;
+  /** Held outside, where a key or a menu opens its window too. */
+  creaseAngleOpen: boolean;
+  onCreaseAngleOpenChange: (open: boolean) => void;
+}
 
-/** The pattern of the editor it is in, its findings marked, and the bar that zooms it. */
-export const CpEditorView = memo(function CpEditorView({
+/** The pattern of the editor it is in, drawn on with `session`'s tool, and what floats over it: the bar and the tool's window. */
+export function CpEditorView({
+  session,
+  menu,
   showIn,
-}: Pick<PrivateCpEditor, 'showIn'>) {
-  const { t } = useTranslation();
-  const editor = useCpEditorController();
-  const pane = useRef<CpSurfaceControls>(null);
-  const [zoomPercent, setZoomPercent] = useState(100);
+  editable,
+  creaseAngleOpen,
+  onCreaseAngleOpenChange,
+}: CpEditorViewProps) {
+  const { tool, measure, input, cancel, cancelOnCanvas } = session;
+  const [pane, setPane] = useState<HTMLElement | null>(null);
+  const boundaryRef = useMemo(() => ({ current: pane }), [pane]);
+  const view = useCpCanvasView();
+  const selection = useCpEditor((state) => state.selection);
+  const touch = useIsCoarsePointerSurface();
   useEffect(
     () =>
       showIn({
-        frameModelBounds: (bounds) => pane.current?.frameUserBounds(modelBoundsToUser(bounds)),
+        // The open list can be over most of a small screen: a finding goes where it can be seen.
+        frameModelBounds: (bounds) =>
+          cpCamera()?.frameModelBounds(bounds, touch && pane ? cpEditorInset(pane) : undefined),
       }),
-    [showIn]
+    [showIn, touch, pane]
   );
-
-  const lines = useCpEditor(
-    ({ document }) => document?.document.crease_pattern.line_segments ?? NO_LINES
-  );
-  const loadId = useCpEditor((state) => state.loadId);
-  const contentBounds = useMemo(
-    () =>
-      cpContentBounds({ lineSegments: lines, modelToSvg: cpModelToSvg }) ??
-      modelBoundsToUser(ORIEDITA_PAPER_BOUNDS),
-    [lines]
-  );
-
-  const themeKey = useThemeStore((state) => state.currentTheme.name);
-  const view = useCpEditor((state) => state.viewOptions);
-  const lineStyle = view.lineStyle ?? DEFAULT_ORISTUDIO_CP_LINE_STYLE;
-  const lineWidth = view.lineWidth ?? DEFAULT_ORISTUDIO_CP_LINE_WIDTH;
-  const foldAngleDisplay = view.foldAngleDisplay ?? DEFAULT_ORISTUDIO_CP_FOLD_ANGLE_DISPLAY;
-  const auxWidthMul = useCpAuxLineView(lineWidth).widthMul;
-  const { creases } = useMemo(
-    () =>
-      cpPatternStrokes(lines, document.documentElement, {
-        lineStyle,
-        lineWidth,
-        foldAngleDisplay,
-        auxWidthMul,
-      }),
-    // The inks are read off the page: the theme's name is what says they changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lines, themeKey, lineStyle, lineWidth, foldAngleDisplay, auxWidthMul]
-  );
-
-  const checkResult = useCpEditor((state) => state.checkResult);
-  const lastCommandResult = useCpEditor((state) => state.document?.lastCommandResult ?? null);
-  const rules = useCpEditor((state) => state.suppressionRules);
-  const findingsShown = view.camvIssuesVisible !== false;
-  const marks = useMemo(() => {
-    const entries = visibleCpDiagnosticEntries(
-      checkResult,
-      lastCommandResult,
-      findingsShown,
-      rules
-    );
-    const tones = resolveCpDiagnosticToneColors(document.documentElement);
-    return {
-      markers: buildCpDiagnosticMarkers(entries, tones),
-      wedges: buildCpDiagnosticWedges(entries, tones),
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the tones follow the theme too
-  }, [checkResult, lastCommandResult, findingsShown, rules, themeKey]);
-
-  const wheelGesture = useSettingsStore((state) => state.cpWheelGesture);
-  const snapRadius = useSettingsStore((state) => state.cpSnapRadius);
+  const phone = useIsPhoneLayout();
+  // There is no rail on a phone: its bar has the starred tools, as Edit's does.
+  const favorites = useCpFavoriteToolbarGroup({
+    enabled: phone,
+    offers: offersInPatternEditor,
+    activeActionId: tool.toolState.activeActionId,
+    activeOperationId: tool.toolState.activeOperationId,
+    onSelectAction: session.pickTool,
+  });
+  const cancelInput = useCallback(() => {
+    cancel();
+    cancelOnCanvas();
+  }, [cancel, cancelOnCanvas]);
 
   return (
-    <div className={styles.view}>
-      <PaperPane<never>
-        ref={pane}
-        scene={null}
-        look={LOOK}
-        modelToSvg={cpModelToSvg}
-        creases={creases}
-        diagnosticMarkers={marks.markers}
-        diagnosticWedges={marks.wedges}
-        strokeWidthPx={(frame) => cpCreaseStrokeWidthPx(lineWidth, frame)}
-        hitTest={nothing}
-        sameHit={Object.is}
-        onPick={nothing}
-        contentBounds={contentBounds}
-        framingKey={String(loadId)}
-        initialCamera={editor.getState().camera}
-        onCameraChange={editor.setCamera}
-        wheelGesture={wheelGesture}
-        snapRadius={snapRadius}
-        themeKey={themeKey}
-        onZoomPercentChange={setZoomPercent}
-        ariaLabel={t(
-          'dialogs:cpEditor.canvas',
-          'Crease pattern. Drag to pan, scroll or pinch to zoom.'
-        )}
-        testId="cp-editor-canvas"
-        errorSurface="cp-editor:webgl"
+    <div ref={setPane} className={styles.view}>
+      <CpEditingSurface session={session} view={view} menu={menu} extras={null} />
+      <CpCanvasBar
+        session={session}
+        view={view}
+        groups={favorites ? [favorites] : undefined}
+        phoneViewControls="collapsed"
+        creaseAngleOpen={editable && creaseAngleOpen}
+        onCreaseAngleOpenChange={onCreaseAngleOpenChange}
+        boundaryRef={boundaryRef}
       />
-      <ViewportToolbar
-        ariaLabel={t('panels:creasePattern.viewportControls', 'Crease pattern viewport controls')}
-        zoomPercent={zoomPercent}
-        zoomIn={() => pane.current?.zoomIn()}
-        zoomOut={() => pane.current?.zoomOut()}
-        fitToView={() => pane.current?.fit()}
-        setZoomLevel={(scale) => pane.current?.setZoomPercent(scale * 100)}
-      />
+      {editable && tool.activeCommand && (
+        <CpContextToolPanel
+          container={pane}
+          inside
+          // At its full height it covers the pills of a phone on its side.
+          height={phone ? 'capped' : 'default'}
+          action={tool.activeAction}
+          command={tool.activeCommand}
+          options={tool.options}
+          setOptions={tool.setOptions}
+          activeLineColor={tool.lineColor}
+          selection={selection}
+          {...measure.window}
+          {...input.window}
+          onCancelInput={tool.inputPending ? cancelInput : undefined}
+        />
+      )}
     </div>
   );
-});
+}

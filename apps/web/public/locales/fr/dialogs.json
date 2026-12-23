@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Abandonner",
     "message": "Votre projet actuel comporte des modifications non enregistrées. Fermer Ori Studio et les abandonner ?",
+    "startScreen": "Votre projet actuel comporte des modifications non enregistrées. Revenir à l'écran d'accueil et les abandonner ?",
     "title": "Abandonner les modifications non enregistrées ?"
   },
   "common": {
@@ -122,7 +123,6 @@
   },
   "cpEditor": {
     "blankSquare": "Partir d’un carré vierge",
-    "canvas": "Patron de plis. Faites glisser pour déplacer, faites défiler ou pincez pour zoomer.",
     "empty": "Importez d’abord un patron ou partez d’un carré vierge",
     "failed": "Impossible d’enregistrer ce patron de plis.",
     "failedDetail": "Rien n’a changé. Réessayez.",

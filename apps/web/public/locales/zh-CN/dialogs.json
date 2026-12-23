@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "放弃",
     "message": "您当前的项目有未保存的更改。关闭 Ori Studio 并放弃这些更改吗？",
+    "startScreen": "您当前的项目有未保存的更改。返回开始屏幕并放弃这些更改吗？",
     "title": "放弃未保存的更改？"
   },
   "common": {
@@ -118,7 +119,6 @@
   },
   "cpEditor": {
     "blankSquare": "从空白正方形开始",
-    "canvas": "折痕图。拖动以平移，滚动或双指捏合以缩放。",
     "empty": "请先导入折痕图，或从空白正方形开始",
     "failed": "无法保存此折痕图。",
     "failedDetail": "没有任何更改。请重试。",

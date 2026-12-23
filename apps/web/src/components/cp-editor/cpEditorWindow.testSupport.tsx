@@ -10,6 +10,7 @@ import {
 import type { PrivateCpEditor } from '../../cp-editor/privateCpEditor';
 import { resetTestEngines } from '../../cp-editor/privateCpEditor.testSupport';
 import type { CpGatePolicy } from '../../cp-workspace/diagnostics/checkGate';
+import { stubCanvas } from '../../cp-workspace/editing/canvasGestures.testSupport';
 import { byRole, queryByRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
 
@@ -76,10 +77,7 @@ export function show(page: ReactNode): void {
 export function setUpWindow(): void {
   resetTestEngines();
   drawn.clear();
-  // A canvas in jsdom has no size, and what has no size is not drawn on.
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
-    new DOMRect(0, 0, 400, 400)
-  );
+  stubCanvas(400);
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -89,6 +87,7 @@ export function tearDownWindow(): void {
   act(() => root?.unmount());
   host?.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 }
 
 /** Open the editor. `outcome` is null until it has answered. */
@@ -102,6 +101,11 @@ export function open(given: Partial<CpEditorRequest> = {}): { outcome: CpEditorO
   return opened;
 }
 
+export const lines = () => editor!.getState().document?.document.crease_pattern.line_segments ?? [];
+/** The rail's tool in hand: its line type is on besides. */
+export const inHand = () =>
+  document.querySelector('aside [aria-disabled][data-active]')?.getAttribute('aria-label');
+
 /** Wait until `look` no longer throws. */
 export async function until(look: () => void): Promise<void> {
   await act(() => vi.waitFor(look, { timeout: 5000 }));
@@ -110,10 +114,11 @@ export async function until(look: () => void): Promise<void> {
 export const editorWindow = () => queryByRole(document, 'dialog', 'Draw pattern');
 export const button = (name: string | RegExp) => byRole(document, 'button', name);
 export const press = (name: string | RegExp) => act(async () => button(name).click());
-export const canvas = () => document.querySelector('[data-testid="cp-editor-canvas"]');
-export const key = (name: string) =>
+export const canvas = () =>
+  document.querySelector<HTMLCanvasElement>('[data-cp-editor-stage] canvas');
+export const key = (name: string, held: KeyboardEventInit = {}) =>
   act(async () => {
     (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...held })
     );
   });

@@ -8515,6 +8515,25 @@ describe('workspace store slices', () => {
     expect(useWorkspaceStore.getState().projectMessage).toBe('Pasted 1 CP lines');
   });
 
+  it('pastes CP lines at the point it is given', async () => {
+    resetStores(seedSnapshot());
+    useWorkspaceStore.setState({
+      activePanelId: 'crease-pattern',
+      oristudioCpDocument: editableCpState([cpLine({ x: 0, y: 0 }, { x: 2, y: 0 })]),
+      oristudioCpSelection: { ...emptyOristudioCpSelection(), lines: [1] },
+      status: 'crease_pattern_ready',
+      engineReady: true,
+    });
+    useWorkspaceStore.getState().copySelection();
+
+    await useWorkspaceStore.getState().pasteClipboard({ x: 30, y: 40 });
+
+    expect(oristudioCpMocks.insertOristudioCpLineSegments).toHaveBeenCalledWith([
+      expect.objectContaining({ a: { x: 30, y: 40 }, b: { x: 32, y: 40 } }),
+    ]);
+    expect(useWorkspaceStore.getState().clipboardPasteCount).toBe(0);
+  });
+
   it('transforms selected editable CP lines through the CP mutation history', async () => {
     resetStores(seedSnapshot());
     const documentState = editableCpState([

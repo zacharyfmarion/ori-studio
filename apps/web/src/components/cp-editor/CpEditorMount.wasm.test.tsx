@@ -6,10 +6,16 @@ import type { CpEditorPattern } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import {
+  requestCpRegionFocus,
+  takeCpRegionFocus,
+} from '../../cp-workspace/regions/regionFocusRequest';
+import {
   registerCpCamera,
   type CpCameraHandle,
 } from '../../cp-workspace/renderer/cpCameraRegistry';
+import { isShiftLatched, setShiftLatched } from '../../cp-workspace/touchModifiers/shiftLatch';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import { claimWheelBurst } from '../../lib/wheelBurst';
 import { reportError } from '../../monitoring';
 import { allByRole, byRole } from '../../test/roleQueries';
 import { CpEditorMount } from './CpEditorMount';
@@ -214,6 +220,35 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
     leave();
     expect(engines).toHaveLength(0);
     expect(said).toHaveBeenCalledOnce();
+  });
+
+  it('takes up nothing that was meant for the canvas before it', async () => {
+    requestCpRegionFocus({ minX: 0, minY: 0, maxX: 1, maxY: 1 });
+    claimWheelBurst(document.head);
+    setShiftLatched(true);
+    show(<CpEditorMount />);
+    open();
+    await until(() => expect(engines).toHaveLength(1));
+    expect(takeCpRegionFocus()).toBeNull();
+    expect(claimWheelBurst(document.body).owner).toBe(document.body);
+    // Shift is latched only for a finger.
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    expect(isShiftLatched()).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('leaves nothing held for the canvas after it', async () => {
+    show(<CpEditorMount />);
+    const opened = open(from(DIAGONAL));
+    await until(() => expect(engines).toHaveLength(1));
+    act(() => setShiftLatched(true));
+    claimWheelBurst(document.head);
+    await press('Cancel');
+    expect(opened.outcome).toBe('cancelled');
+    expect(claimWheelBurst(document.body).owner).toBe(document.body);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    expect(isShiftLatched()).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('answers unavailable where nothing shows it', async () => {

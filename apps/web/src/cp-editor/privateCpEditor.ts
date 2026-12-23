@@ -4,6 +4,7 @@
  * when it is closed.
  */
 import { createStore } from 'zustand/vanilla';
+import { trackCountedUse } from '../analytics';
 import type { CpCheckAnswer } from '../cp-workspace/diagnostics/checkGate';
 import { NO_CP_CHECK_SUPPRESSION } from '../cp-workspace/diagnostics/checkSuppression';
 import { diagnosticEntryBounds } from '../cp-workspace/diagnostics/geometry';
@@ -18,28 +19,40 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpDocumentState,
 } from '../engine/oristudioCpTypes';
+import type { WasmErrorEnvelope } from '../engine/types';
 import { isCpEngineLost, openCpLongSession, type CpLongSession } from '../engines/cpLongSession';
 import { cpPatternText } from '../lib/cpPatternText';
+import {
+  cpSelectionTransformLabel,
+  selectedCpLineSegments,
+  transformCpLineSegments,
+} from '../lib/creasePatternClipboard';
 import {
   cpSelectionSize,
   emptyOristudioCpSelection,
   type OristudioCpViewportOptions,
 } from '../lib/creasePatternViewport';
 import { normalizeOristudioCpCommandPayload } from '../lib/oristudioCpCommandPayloads';
+import { cpCommandByOperation } from '../lib/oristudioCpCommands';
 import { reportError } from '../monitoring';
 import { createCpCheckRunner } from './cpCheckRunner';
 import { selectedLineSelectionFromDocument } from './cpCommandRules';
 import { createCpDocumentBinding, NO_CP_DOCUMENT, oristudioCpError } from './cpDocumentBinding';
 import {
   changeCpGrid,
+  clickedCpSelection,
   deselectCpLines,
   editCpLines,
+  insertCpLines,
+  replaceCpLines,
   runCpCommand,
   type CpEdit,
 } from './cpDocumentEdits';
 import type { CpEditorController, CpEditorState } from './cpEditorController';
 import type { CpEditorDraft } from './cpEditorGateway';
+import { cpPayloadNow } from './cpPayloadNow';
 import {
+  openCpPattern,
   putBackCpUndoEntry,
   redoneCpStacks,
   undoneCpStacks,
@@ -95,6 +108,12 @@ export interface PrivateCpEditorState extends CpEditorState, CpPatternOpened, Pr
   readonly revision: number;
   /** The last answers. For any other `revision` they are out of date. */
   readonly examined: CpExamination | null;
+  /**
+   * The last command that could not be run, for the window to say: another
+   * object each time. An engine that stopped, and a pattern that could not be
+   * opened or handed over, are none: whoever asked for that says it.
+   */
+  readonly refusal: WasmErrorEnvelope | null;
 }
 
 /** The pattern standing still, for as long as a commit works on it. */
@@ -142,10 +161,15 @@ const SOURCE = { format: 'cp', filename: 'pattern.cp', path: null } as const;
 
 const REFUSED = {
   closed: 'The crease pattern editor is closed.',
-  held: 'The crease pattern can’t change while it is being saved.',
+  held: {
+    code: 'cp_being_saved',
+    message: 'The crease pattern can’t change while it is being saved.',
+  },
   lost: 'The crease pattern engine has stopped.',
   opening: 'The crease pattern is still opening.',
+  unselected: 'Select one or more crease-pattern lines first',
 };
+type Refusal = string | typeof REFUSED.held;
 
 const texts = new WeakMap<OristudioCpDocumentSnapshot, string>();
 
@@ -186,6 +210,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     past: [],
     future: [],
     examined: null,
+    refusal: null,
   }));
   const { getState } = store;
   const closing = new AbortController();
@@ -204,10 +229,22 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
   let ended: Promise<void> | null = null;
 
   const set = (patch: Partial<PrivateCpEditorState>): void => {
-    if (!closing.signal.aborted) store.setState(patch);
+    if (closing.signal.aborted) return;
+    const { document, loadId = getState().loadId } = patch;
+    // To the tools another `loadSerial` is another pattern. The engine's own stays when one is put
+    // in another's place, and moves when a lost engine starts again with the same one.
+    store.setState(document ? { ...patch, document: { ...document, loadSerial: loadId } } : patch);
   };
   const fail = (error: unknown): false => {
     set({ error: oristudioCpError(error).message });
+    return false;
+  };
+  /** As `fail`, of a command somebody gave. */
+  const refuse = (error: unknown): false => {
+    const { code, message } = oristudioCpError(error);
+    const { engine } = getState();
+    const lost = engine === 'lost' || (isCpEngineLost(error) && engine !== 'unavailable');
+    set({ error: message, ...(lost ? {} : { refusal: { code, message } }) });
     return false;
   };
 
@@ -299,7 +336,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
   };
 
   /** Why no pattern may be put in now, or null. */
-  const refusal = (): string | null => {
+  const refusal = (): Refusal | null => {
     if (closing.signal.aborted) return REFUSED.closed;
     if (held) return REFUSED.held;
     const { engine, opening } = getState();
@@ -307,7 +344,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     return opening ? REFUSED.opening : null;
   };
   /** Why the pattern may not change now, or null. */
-  const editRefusal = (): string | null =>
+  const editRefusal = (): Refusal | null =>
     refusal() ?? (getState().document ? null : NO_CP_DOCUMENT);
 
   /** Put a change in the state. `asked` is what `clears` was when it was asked for. */
@@ -315,9 +352,11 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     const was = getState();
     const moves = changed === 'creases' || changed === 'grid';
     const sameCreases = changed === 'grid' || changed === 'nothing';
+    // What was clicked since may be another crease among the new ones.
+    const since = changed === 'creases' ? emptyOristudioCpSelection() : was.selection;
     set({
       document: sameCreases && was.document ? withSameCreases(document, was.document) : document,
-      selection: clears === asked ? selection : was.selection,
+      selection: clears === asked ? selection : since,
       error: null,
       ...(moves ? { revision: was.revision + 1, activeFinding: null } : {}),
       ...also,
@@ -327,17 +366,29 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
 
   /** Make a change when its turn comes, unless it is refused. `make` answers null when it changes nothing. */
   const change = (
-    refused: string | null,
-    make: () => Promise<Landing | null>
+    refused: Refusal | null,
+    make: () => Promise<Landing | null>,
+    failed = refuse
   ): Promise<boolean> => {
-    if (refused !== null) return Promise.resolve(fail(refused));
+    if (refused !== null) return Promise.resolve(failed(refused));
     const asked = clears;
     return inTurn(async () => {
       const landing = await make();
       if (landing) land(landing, asked);
       else set({ error: null });
       return !closing.signal.aborted;
-    }).catch(fail);
+    }).catch(failed);
+  };
+
+  /** {@link change} the pattern there is now. False if another has taken its place when its turn comes. */
+  const edit = async (make: () => Promise<Landing | null>): Promise<boolean> => {
+    const { loadId } = getState();
+    let gone = false;
+    const settled = await change(editRefusal(), async () => {
+      gone = getState().loadId !== loadId;
+      return gone ? null : make();
+    });
+    return settled && !gone;
   };
 
   const undoable = (edit: CpEdit & { undo: PrivateCpUndoEntry | null }): Landing => ({
@@ -346,10 +397,21 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
   });
 
   const changeGrid: PrivateCpEditor['changeGrid'] = (patch, label = 'Update grid') =>
-    change(editRefusal(), async () => {
-      const edit = await changeCpGrid(binding, live, patch, label);
-      return edit && undoable(edit);
+    edit(async () => {
+      const changed = await changeCpGrid(binding, live, patch, label);
+      return changed && undoable(changed);
     });
+
+  /** Select as a click does, which the engine never hears of. */
+  const select = (
+    next: (selection: CpEditorState['selection']) => CpEditorState['selection']
+  ): void => {
+    if (editRefusal() === null) set({ selection: next(getState().selection) });
+  };
+  const click =
+    (kind: 'lines' | 'points' | 'circles') =>
+    (id: number, additive = false): void =>
+      select((selection) => clickedCpSelection(selection, kind, id, additive));
 
   const openedNow = (): CpPatternOpened => {
     const { loadId, camera, from } = getState();
@@ -495,19 +557,29 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     subscribe: (listener) => store.subscribe(() => listener()),
     runCommand: (operationId, payload) => {
       const validation = normalizeOristudioCpCommandPayload(payload);
-      if (!validation.ok) return Promise.resolve(fail(validation.error));
+      if (!validation.ok) return Promise.resolve(refuse(validation.error));
+      const asked = getState().document;
       let found = false;
-      return change(editRefusal(), async () => {
-        const edit = await runCpCommand(binding, live, operationId, validation.payload);
-        if (edit.changed !== 'nothing') return undoable(edit);
-        const { checked, finding: activeFinding } = edit;
+      return edit(async () => {
+        const { document } = openCpPattern(live).document;
+        const given = cpPayloadNow(validation.payload, asked?.document ?? document, document);
+        if (!given) return null;
+        // As Edit counts its own, which name no surface.
+        trackCountedUse('cp tool used', {
+          operation: operationId,
+          group: cpCommandByOperation(operationId)?.group ?? 'other',
+          surface: 'pattern-editor',
+        });
+        const ran = await runCpCommand(binding, live, operationId, given);
+        if (ran.changed !== 'nothing') return undoable(ran);
+        const { checked, finding: activeFinding } = ran;
         found = activeFinding !== null;
-        if (!checked) return { ...edit, also: { activeFinding } };
+        if (!checked) return { ...ran, also: { activeFinding } };
         // It is the answer the background check is waiting to ask for.
         checks.cancel();
         const sheets = await sheetsNow().catch(() => null);
         return {
-          ...edit,
+          ...ran,
           also: { activeFinding, ...answered(getState().revision, checked, sheets) },
         };
       }).then((ran) => {
@@ -517,6 +589,37 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     },
     setGridSize: (gridSize) => changeGrid({ grid_size: gridSize }, 'Set grid size'),
     changeGrid,
+    previewCommand: async (operationId, payload) => {
+      // Asked at every move of the pointer: a refusal is no news, and no failed change either.
+      const validation = normalizeOristudioCpCommandPayload(payload);
+      if (!validation.ok || editRefusal() !== null) return null;
+      return binding.preview(operationId, validation.payload).catch(() => null);
+    },
+    toggleLine: click('lines'),
+    togglePoint: click('points'),
+    toggleCircle: click('circles'),
+    unselectLine: (id) =>
+      select(({ lines, ...others }) => ({ ...others, lines: lines.filter((line) => line !== id) })),
+    setSelection: (selection) => select(() => selection),
+    transformSelection: (transform) =>
+      edit(async () => {
+        const { document, selection } = openCpPattern(live);
+        const selected = selectedCpLineSegments(document.document, selection);
+        if (selected.length === 0) throw new Error(REFUSED.unselected);
+        const moved = await replaceCpLines(
+          binding,
+          live,
+          selection.lines,
+          transformCpLineSegments(selected, transform),
+          cpSelectionTransformLabel(transform)
+        );
+        return moved && undoable(moved);
+      }),
+    insertLines: (segments, label = 'Insert creases') =>
+      edit(async () => {
+        const inserted = await insertCpLines(binding, live, segments, label);
+        return inserted && undoable(inserted);
+      }),
     clearSelection: () => {
       if (editRefusal() !== null) return;
       clears += 1;
@@ -543,14 +646,18 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     undo: () => step(({ past }) => past.at(-1), undoneCpStacks),
     redo: () => step(({ future }) => future[0], redoneCpStacks),
     putPattern: (document, label, from = 'file') =>
-      change(refusal(), async () => {
-        if (!getState().document) return openFirst(document, from);
-        const { undo, ...pattern } = await editCpLines(live, label, () =>
-          binding.restoreDocument(document, SOURCE)
-        );
-        const landing = undoable({ ...pattern, undo: undo && { ...undo, opened: openedNow() } });
-        return { ...landing, also: { ...landing.also, ...anew(from) } };
-      }),
+      change(
+        refusal(),
+        async () => {
+          if (!getState().document) return openFirst(document, from);
+          const { undo, ...pattern } = await editCpLines(live, label, () =>
+            binding.restoreDocument(document, SOURCE)
+          );
+          const landing = undoable({ ...pattern, undo: undo && { ...undo, opened: openedNow() } });
+          return { ...landing, also: { ...landing.also, ...anew(from) } };
+        },
+        from === 'file' ? fail : refuse
+      ),
     isChanged,
     hold,
     reopen,

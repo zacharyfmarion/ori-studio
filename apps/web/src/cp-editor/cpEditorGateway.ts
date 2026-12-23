@@ -7,11 +7,14 @@ import { toast } from 'sonner';
 import { create } from 'zustand';
 import { trackPatternEditorClosed, trackPatternEditorOpened } from '../analytics';
 import { evaluateCpCheckGate, type CpGatePolicy } from '../cp-workspace/diagnostics/checkGate';
+import { takeCpRegionFocus } from '../cp-workspace/regions/regionFocusRequest';
 import { cpCamera } from '../cp-workspace/renderer/cpCameraRegistry';
+import { resetShiftLatch } from '../cp-workspace/touchModifiers/shiftLatch';
 import type { CpSheetIndex } from '../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
 import i18n from '../i18n';
+import { endWheelBurst } from '../lib/wheelBurst';
 import { cpCommitBlock, createCpEditorCommit, type CpEditorCommitting } from './cpEditorCommit';
 import { createCpEditorImport, type CpEditorImporting } from './cpEditorImport';
 import type { CpEditorStart, PrivateCpEditor } from './privateCpEditor';
@@ -98,10 +101,13 @@ export interface CpEditorOpening {
 }
 
 type MakeEditor = (start: CpEditorStart) => PrivateCpEditor;
+/** Have the browser's Back leave the window (`onBack`), until the answer is called. */
+type EnterHistory = (onBack: () => void) => () => void;
 
 const useOpening = create<{ opening: CpEditorOpening | null }>()(() => ({ opening: null }));
 let settle: ((outcome: CpEditorOutcome) => void) | null = null;
-let makeEditor: MakeEditor | null = null;
+let mounted: { readonly makeEditor: MakeEditor; readonly enterHistory: EnterHistory } | null = null;
+let leaveHistory: (() => void) | null = null;
 let lastId = 0;
 
 function sayUnavailable(): 'unavailable' {
@@ -109,6 +115,12 @@ function sayUnavailable(): 'unavailable' {
     i18n.t('toasts:cpEditor.unavailable', 'The crease pattern editor didn’t start. Try again.')
   );
   return 'unavailable';
+}
+
+/** The Shift latch and the wheel in hand are one for every canvas: neither goes from one to the next. */
+function dropHeldInput(): void {
+  endWheelBurst();
+  resetShiftLatch();
 }
 
 /** Open the editor, and answer once with how it ended. Never rejects. */
@@ -125,7 +137,11 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
     );
     return Promise.resolve('unavailable');
   }
-  if (!makeEditor) return Promise.resolve(sayUnavailable());
+  if (!mounted) return Promise.resolve(sayUnavailable());
+
+  // What was meant for another canvas is not this one's to answer.
+  takeCpRegionFocus();
+  dropHeldInput();
 
   const { start } = request;
   const id = (lastId += 1);
@@ -134,7 +150,7 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
     openedOn = pattern;
     return pattern?.document ?? null;
   };
-  const editor = makeEditor(
+  const editor = mounted.makeEditor(
     'find' in start ? () => start.find().then(openOn) : openOn('document' in start ? start : null)
   );
   const outcome = new Promise<CpEditorOutcome>((resolve) => {
@@ -145,6 +161,7 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
   useOpening.setState({
     opening: { id, request, editor, committing, importing, openedOn: () => openedOn },
   });
+  leaveHistory = mounted.enterHistory(() => void closeCpEditor(id, 'cancelled'));
   trackPatternEditorOpened({ surface: request.surface, start: start.kind });
   editor.subscribe(() => {
     if (editor.getState().engine !== 'unavailable') return;
@@ -182,21 +199,29 @@ export function closeCpEditor(id: number, how: CpEditorEnding): boolean {
   const { opening } = useOpening.getState();
   if (opening?.id !== id) return false;
   useOpening.setState({ opening: null });
+  dropHeldInput();
   opening.committing.stop();
   opening.importing.stop();
   trackClosed(opening, how);
   void opening.editor.close();
   settle?.(how === 'crashed' ? 'cancelled' : how);
   settle = null;
+  // Last: there is no pattern left for the way back to ask about.
+  leaveHistory?.();
+  leaveHistory = null;
   return true;
 }
 
 /** The window is there to show an opening. Answers with its leaving, which cancels one. */
-export function registerCpEditorMount(make: MakeEditor): () => void {
-  makeEditor = make;
+export function registerCpEditorMount(
+  makeEditor: MakeEditor,
+  enterHistory: EnterHistory
+): () => void {
+  const mount = { makeEditor, enterHistory };
+  mounted = mount;
   return () => {
-    if (makeEditor !== make) return;
-    makeEditor = null;
+    if (mounted !== mount) return;
+    mounted = null;
     const { opening } = useOpening.getState();
     if (opening) closeCpEditor(opening.id, 'cancelled');
   };
@@ -204,4 +229,11 @@ export function registerCpEditorMount(make: MakeEditor): () => void {
 
 export function useCpEditorOpening(): CpEditorOpening | null {
   return useOpening((state) => state.opening);
+}
+
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  // For the scripts that drive a dev server, as `__treemakerWorkspaceStore` is.
+  Object.assign(window, {
+    __treemakerCpEditor: () => useOpening.getState().opening?.editor ?? null,
+  });
 }

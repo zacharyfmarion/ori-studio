@@ -66,10 +66,6 @@
       "someSpreadFailed_other": "Les couches de {{count}} étapes n’ont pas pu être écartées avec Par défaut, elles les montrent donc sans écart. Essayez plutôt Affine ou Profondeur.",
       "stepGone": "Cette étape n’est plus dans la séquence de Plier."
     },
-    "import": {
-      "otherWorkspaceFirst": "Annulez ou rétablissez d’abord les modifications suivantes dans l’autre espace de travail\u00a0: l’importation a modifié Édition et Diagramme.",
-      "restoreFailed": "Impossible de restaurer les étapes importées."
-    },
     "layerOrder": {
       "chosenOrderRemoved": "L’ordre des couches choisi pour l’étape concernait son ancien patron, il a donc été retiré. Annuler le rétablit.",
       "copyNotFolded": "La copie n’a pas pu être affichée pliée, car les contraintes de couches de cette étape demandent votre attention.",

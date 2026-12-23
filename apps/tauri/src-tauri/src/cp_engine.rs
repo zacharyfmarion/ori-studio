@@ -561,20 +561,6 @@ pub async fn cp_deselect_all(
 }
 
 #[tauri::command]
-pub async fn cp_append_disjoint(
-    handle: u32,
-    parts: Vec<CompactGeometry>,
-    replace_starter: bool,
-    state: State<'_, CpEngine>,
-    session_id: Option<u32>,
-) -> Result<Vec<[usize; 2]>, EngineError> {
-    run(state, session_id, move |session| {
-        session.append_disjoint(handle, &parts, replace_starter)
-    })
-    .await
-}
-
-#[tauri::command]
 pub async fn cp_import_add(
     handle: u32,
     imported_handle: u32,
@@ -1104,7 +1090,6 @@ const NATIVE_CP_COMMAND_NAMES: &[&str] = &[
     "cp_insert_line_segments",
     "cp_deselect_all",
     "cp_import_add",
-    "cp_append_disjoint",
     "cp_replace_line_segments",
     "cp_export_cp",
     "cp_export_fold",

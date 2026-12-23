@@ -344,11 +344,6 @@ function landingRefusal(refusal: PatternLandingRefusal, t: TFunction): string {
         'panels:diagram.pattern.replaced',
         'Another project was opened, and this pattern belongs to the one before'
       );
-    case 'busy':
-      return t(
-        'panels:diagram.pattern.busy',
-        'Steps are being imported into the diagram: try again in a moment'
-      );
     case 'gone':
       return t(
         'panels:diagram.pattern.gone',

@@ -19,6 +19,7 @@
     "stripTitle": "Esta barra de ferramentas parou de funcionar"
   },
   "cp": {
+    "beingSaved": "O padrão de vincos não pode ser alterado enquanto está sendo salvo.",
     "foldProducedNothing": "Estes vincos não têm nenhuma forma dobrada em plano para desenhar",
     "layerOrderNotApplied": "Ordem das camadas não conseguiu aplicar esta ordem a {{name}}. A imagem não mudou.",
     "layerOrderNotFolded": "Ordem das camadas não conseguiu dobrar estes vincos nesta ordem.",

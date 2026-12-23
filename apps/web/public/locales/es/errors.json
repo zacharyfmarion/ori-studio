@@ -19,6 +19,7 @@
     "stripTitle": "Esta barra de herramientas ha dejado de funcionar"
   },
   "cp": {
+    "beingSaved": "El patrón de pliegues no se puede cambiar mientras se guarda.",
     "foldProducedNothing": "Estos pliegues no tienen ninguna forma plegada en plano que dibujar",
     "layerOrderNotApplied": "Orden de capas no pudo aplicar este orden a {{name}}. Su imagen no cambia.",
     "layerOrderNotFolded": "Orden de capas no pudo plegar estos pliegues en este orden.",

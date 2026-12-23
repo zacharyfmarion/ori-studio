@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Verwerfen",
     "message": "Ihr aktuelles Projekt enthält nicht gespeicherte Änderungen. Ori Studio schließen und verwerfen?",
+    "startScreen": "Ihr aktuelles Projekt enthält nicht gespeicherte Änderungen. Zum Startbildschirm zurückkehren und sie verwerfen?",
     "title": "Nicht gespeicherte Änderungen verwerfen?"
   },
   "common": {
@@ -120,7 +121,6 @@
   },
   "cpEditor": {
     "blankSquare": "Mit einem leeren Quadrat beginnen",
-    "canvas": "Faltmuster. Ziehen zum Verschieben, scrollen oder mit zwei Fingern zoomen.",
     "empty": "Importiere zuerst ein Muster oder beginne mit einem leeren Quadrat",
     "failed": "Dieses Faltmuster konnte nicht gespeichert werden.",
     "failedDetail": "Es hat sich nichts geändert. Versuche es erneut.",

@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEXT } from '../../cp-workspace/canvasObjects/canvasObjectKinds.fixtures';
 import {
   registerCpCamera,
   type CpCameraHandle,
@@ -35,6 +36,20 @@ import { CreasePatternPanel } from './CreasePatternPanel';
  */
 vi.mock('../../cp-workspace/CreasePatternWebglCanvas', async () => ({
   CreasePatternWebglCanvas: (await import('./cpToolContract.testSupport')).CanvasStub,
+}));
+
+const folds = vi.hoisted(() => ({ plain: vi.fn(), withLayerOrder: vi.fn(), holdStill: vi.fn() }));
+vi.mock('../../cp-workspace/folded/foldedFigureVerbs', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  foldCreases: folds.plain,
+}));
+vi.mock('../../cp-workspace/folded/foldSelectionWithLayerOrder', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  foldSelectionWithLayerOrder: folds.withLayerOrder,
+}));
+vi.mock('../../cp-workspace/held/heldFacePick', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  holdStillSelectedFigure: folds.holdStill,
 }));
 
 // Room for a busy machine: a test that times out leaves the next one half a surface.
@@ -456,6 +471,27 @@ describe('a measurement', () => {
     expect(reading()).toBe(shown);
   });
 
+  // A selected text box is out of the measure tool's reach, so one Backspace never has to choose.
+  it('is what Backspace takes with the tool in hand, and a selected text box without it', async () => {
+    const texts = () => useWorkspaceStore.getState().oristudioCpAnnotations.length;
+    await commit({ points: [A, B] });
+    act(() =>
+      useWorkspaceStore.setState({
+        oristudioCpAnnotations: [TEXT],
+        oristudioCpSelectedAnnotationId: TEXT.id,
+      })
+    );
+    await pressKey({ key: 'Backspace' });
+    expect(reading()).toBeNull();
+    expect(texts()).toBe(1);
+
+    await pressKey({ key: 'Escape' });
+    expect(inHand()).toBe('CreaseSelect');
+    act(() => useWorkspaceStore.setState({ oristudioCpSelectedAnnotationId: TEXT.id }));
+    await pressKey({ key: 'Backspace' });
+    expect(texts()).toBe(0);
+  });
+
   it('goes with the tool', async () => {
     await commit({ points: [A, B] });
     await pickOnRail('DrawCreaseFree');
@@ -714,6 +750,32 @@ describe('the view keys', () => {
     expect(document.querySelector('[role="menu"]')).toBeNull();
     await pressKey({ key: 'F10', shiftKey: true });
     expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  });
+});
+
+describe('the keys that fold', () => {
+  const HOLD_STILL = 'cp.action.change-standard-face';
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    // It has no key until the user gives it one.
+    useShortcutStore.setState({ overrides: { [HOLD_STILL]: [{ alt: true, key: 'h' }] } });
+    await surface.mount();
+    await pickOnRail('DrawCreaseFree');
+    surface.select({ lines: [MOUNTAIN_LINE] });
+  });
+  afterEach(() => useShortcutStore.setState({ overrides: {} }));
+
+  it.each([
+    ['G folds the selection', { key: 'g' }, 'plain'],
+    ['Shift+G folds it with a layer order', { key: 'G', shiftKey: true }, 'withLayerOrder'],
+    ['Hold still’s picks the face', { key: 'h', code: 'KeyH', altKey: true }, 'holdStill'],
+  ] as const)('%s, and the tool stays', async (_name, key, does) => {
+    await pressKey(key);
+    for (const [name, fold] of Object.entries(folds)) {
+      expect([name, fold.mock.calls.length]).toEqual([name, name === does ? 1 : 0]);
+    }
+    if (does !== 'holdStill') expect(folds[does].mock.calls[0][0]).toEqual([MOUNTAIN_LINE]);
+    expect(inHand()).toBe('DrawCreaseFree');
   });
 });
 

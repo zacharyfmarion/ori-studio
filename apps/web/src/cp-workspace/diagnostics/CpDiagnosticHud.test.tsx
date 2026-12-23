@@ -392,6 +392,16 @@ describe('CpDiagnosticHud', () => {
     });
   });
 
+  it('keeps clear of a row of pills only on a screen that has one', () => {
+    const camvResult = result('CheckCamv', ['camv-1']);
+    const below = (view: HTMLElement) =>
+      view.querySelector('[data-diagnostic-hud]')?.hasAttribute('data-below-pills');
+    expect(below(renderHud({ camvResult }))).toBe(false);
+    act(() => root?.unmount());
+    container?.remove();
+    expect(below(renderHud({ camvResult }, <CpDiagnosticHud belowPills />))).toBe(true);
+  });
+
   // What the scoped check filter costs has to be readable, or "no errors" comes
   // to mean "no errors we told you about". These three are that contract.
   describe('hidden findings', () => {

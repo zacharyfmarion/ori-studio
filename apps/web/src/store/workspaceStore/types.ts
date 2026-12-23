@@ -8,6 +8,7 @@ import type {
   WasmErrorEnvelope,
 } from '../../engine/types';
 import type { Point } from '../../lib/geometry';
+import type { CpScreenSurface } from '../../cp-editor/cpEditorVerbs';
 import type { CpUndoEntry } from '../../cp-editor/cpUndo';
 import type { RegionReference } from '../../cp-workspace/regions/regionReference';
 import type { PaperLight, PaperStyleField, PaperStyleValue } from '../../lib/paper/paperStyle';
@@ -180,7 +181,6 @@ import type {
  * keep it alive after an edit replaced it.
  */
 export interface OristudioCpHistoryEntry extends CpUndoEntry {
-  compoundId?: string;
   /** Annotation layer (images + text boxes) at the captured moment. */
   annotations: CanvasAnnotation[];
   /**
@@ -241,8 +241,6 @@ export interface OristudioCpActionRequest {
  * errand, because a second near-identical request/clear/id-bump trio is the
  * shape that drifts.
  */
-export type OristudioCpSurfaceRequestKind = 'insert-image' | 'crease-angle';
-
 export interface OristudioCpSurfaceRequest {
   /**
    * Bumped per request, and the reason this is not a boolean: asking twice in a
@@ -250,7 +248,7 @@ export interface OristudioCpSurfaceRequest {
    * an ordinary thing to do, and an idempotent flag would ignore the second ask.
    */
   id: number;
-  kind: OristudioCpSurfaceRequestKind;
+  kind: CpScreenSurface;
 }
 
 /**
@@ -1357,7 +1355,7 @@ export interface CreasePatternSliceActions {
    */
   claimCanvasForCreaseSelection: () => void;
   requestOristudioCpAction: (operationId: OristudioCpOperationId) => void;
-  requestOristudioCpSurface: (kind: OristudioCpSurfaceRequestKind) => void;
+  requestOristudioCpSurface: (kind: CpScreenSurface) => void;
   setOristudioCpActiveToolId: (id: OristudioCpActionId | null) => void;
   /** Pin the vertex at `point`, or unpin the one already there. */
   toggleOristudioCpVertexPin: (point: { x: number; y: number }) => void;
@@ -2488,7 +2486,6 @@ export interface DiagramPathNodeSelection {
 }
 
 export interface DiagramSliceState {
-  diagramImportBusy: boolean;
   /**
    * The project's diagram (implementation-plans/diagram-workspace.md, D1).
    * `null` until the first edit creates one; a project-level document beside
@@ -2921,12 +2918,6 @@ export interface DiagramSliceActions {
   selectAllDiagramSteps: () => void;
   /** Nothing selected, as Escape leaves it. */
   clearDiagramSelection: () => void;
-  /**
-   * The selection kept to the steps and turns the diagram still holds, after
-   * an edit made outside the slice's commit (an import's undo): a primary
-   * that went gives its place to the last one still selected.
-   */
-  reconcileDiagramSelection: () => void;
   selectDiagramPagesPart: (part: 'frame' | 'number' | 'picture' | 'text' | null) => void;
   /**
    * Select a step and open it in detail, with Select in hand when the detail

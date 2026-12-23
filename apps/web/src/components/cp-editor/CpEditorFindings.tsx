@@ -20,7 +20,7 @@ export function CpEditorFindings({
   );
   return (
     <>
-      <CpDiagnosticHud {...hud} />
+      <CpDiagnosticHud {...hud} belowPills />
       {unchecked && (
         <div className={styles.unchecked}>
           <Notice tone="warning">

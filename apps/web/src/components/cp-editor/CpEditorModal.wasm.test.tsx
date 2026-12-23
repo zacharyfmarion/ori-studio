@@ -1,10 +1,13 @@
 import { act } from 'react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CpEditorCommit, CpEditorRequest } from '../../cp-editor/cpEditorGateway';
 import { wasmAvailable } from '../../cp-editor/inProcessCpKernel.testSupport';
 import { engines, square, starting } from '../../cp-editor/privateCpEditor.testSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
-import { allByRole, byRole, queryByRole } from '../../test/roleQueries';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { accessibleName, allByRole, byRole, queryByRole } from '../../test/roleQueries';
+import { MODAL_FULL_SCREEN_QUERY } from '../ui/ModalFrame';
 import { CpEditorMount } from './CpEditorMount';
 import {
   button,
@@ -90,7 +93,11 @@ function waiting() {
 }
 
 beforeEach(setUpWindow);
-afterEach(tearDownWindow);
+afterEach(() => {
+  tearDownWindow();
+  // The next window opens with the tool in hand.
+  useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+});
 
 describe.skipIf(!wasmAvailable)('the commit button', () => {
   it('lands a pattern with nothing wrong with it, and closes the window', async () => {
@@ -263,6 +270,100 @@ describe.skipIf(!wasmAvailable)('a commit under way', () => {
     await until(() => expect(signals).toHaveLength(1));
     show(null);
     expect(signals[0]!.aborted).toBe(true);
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a command that cannot be run', () => {
+  const lengthen = () =>
+    act(async () => void (await editor!.runCommand('LengthenCrease', { points: [] })));
+
+  it('is said each time, by its code, and no other failure is', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue(1);
+    await openOn(DIAGONAL);
+    engines[0]!.instead.set('executeCommand', () =>
+      Promise.reject({ code: 'pinned_vertex', message: 'refused: pinned_vertex' })
+    );
+    await lengthen();
+    await lengthen();
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(error.mock.calls[0]).toEqual([
+      'Ori Studio error',
+      expect.objectContaining({ description: expect.stringMatching(/^That crease starts at a/) }),
+    ]);
+
+    // A file that cannot be opened is said in the note, and an engine that stops over the pattern.
+    const damaged = { crease_pattern: { ...DIAGONAL.crease_pattern, line_segments: 'none' } };
+    await put({ ...DIAGONAL, ...damaged } as never);
+    expect(editor!.getState().error).not.toBeNull();
+    engines[0]!.instead.set('executeCommand', () => new Promise(() => undefined));
+    const dying = lengthen();
+    act(() => engines[0]!.crash());
+    await dying;
+    await lengthen();
+    expect(editor!.getState().engine).toBe('lost');
+    expect(error).toHaveBeenCalledTimes(2);
+  });
+
+  it('is said while the pattern is being added', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue(1);
+    await openOn(DIAGONAL, { commit: waiting().commit });
+    await press('Add step');
+    await until(() => expect(add().getAttribute('aria-busy')).toBe('true'));
+    await lengthen();
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      'Ori Studio error',
+      expect.objectContaining({ description: expect.stringMatching(/while it is being saved/) })
+    );
+  });
+
+  it('is said no longer than the window is open', async () => {
+    vi.spyOn(toast, 'error').mockReturnValue('refused');
+    const dismiss = vi.spyOn(toast, 'dismiss');
+    const { commit, give } = waiting();
+    const opened = await openOn(DIAGONAL, { commit });
+    await press('Add step');
+    await until(() => expect(commit).toHaveBeenCalled());
+    await lengthen();
+    expect(dismiss).not.toHaveBeenCalled();
+    await give({ status: 'committed' });
+    await until(() => expect(opened.outcome).toBe('committed'));
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith('refused');
+  });
+});
+
+describe.skipIf(!wasmAvailable)('a small window with a mouse', () => {
+  it('has the import in its bar from the start, beside the view tools', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === MODAL_FULL_SCREEN_QUERY,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    show(<CpEditorMount />);
+    open();
+    await until(() => expect(button('Start with a blank square')).toBeTruthy());
+    const names = allByRole(document, 'button').map(accessibleName);
+    expect(names).toContain('Import CP…');
+    expect(names).toContain('Snapping');
+  });
+});
+
+describe.skipIf(!wasmAvailable)('an engine that has stopped', () => {
+  it('puts the pattern and its findings out of reach until it is started again', async () => {
+    await openOn(STRAY);
+    await press('Rabbit Ear');
+    const options = () => queryByRole(document, 'region', 'Crease pattern tool options');
+    expect(options()).not.toBeNull();
+    act(() => headline().focus());
+    act(() => engines[0]!.crash());
+    await until(() => button('Keep editing'));
+    const beyond = headline().closest<HTMLElement>('[inert]')!;
+    expect(beyond.querySelector('canvas')).not.toBeNull();
+    expect(beyond.contains(button('Keep editing'))).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector('[data-cp-editor-stage]'));
+    expect(options()).toBeNull();
+    await press('Keep editing');
+    await until(() => expect(options()).not.toBeNull());
+    expect(headline().closest('[inert]')).toBeNull();
   });
 });
 

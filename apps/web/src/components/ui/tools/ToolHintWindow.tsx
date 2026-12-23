@@ -162,6 +162,7 @@ export function ToolHintWindow({
       className={styles.window}
       // Pinned by its bottom edge, so it grows and shrinks at the top.
       pin="bottom"
+      data-tool-hint-window=""
       data-collapsed={collapsed || undefined}
       data-height={height === 'default' ? undefined : height}
       style={{ left: placement.left, bottom: placement.bottom, width: placement.width }}

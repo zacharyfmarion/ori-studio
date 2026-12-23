@@ -19,6 +19,7 @@
     "stripTitle": "Cette barre d'outils ne fonctionne plus"
   },
   "cp": {
+    "beingSaved": "Le patron de plis ne peut pas être modifié pendant son enregistrement.",
     "foldProducedNothing": "Ces plis n’ont aucune forme pliée à plat à dessiner",
     "layerOrderNotApplied": "Ordre des couches n’a pas pu appliquer cet ordre à {{name}}. Son image est inchangée.",
     "layerOrderNotFolded": "Ordre des couches n’a pas pu plier ces plis dans cet ordre.",

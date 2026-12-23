@@ -205,15 +205,18 @@
 }
 
 @media (pointer: coarse) {
-  /*
-   * On touch the View drawer's trigger owns the canvas's top-right corner, so
-   * the HUD moves down out of its lane (`--view-drawer-lane`, theme.css), on top
-   * of whichever `--hud-top` is in force. The subtraction is the HUD's own
-   * inset, which already counts toward the lane. The bottom bar is as tall as a
-   * touch target, its inset and its border.
-   */
+  /* The bottom bar is as tall as a touch target, its inset and its border. */
   .hud {
-    --hud-drop: calc(var(--view-drawer-lane) - var(--space-4));
     --hud-foot: calc(var(--space-3) + var(--touch-target) + 10px + var(--space-2));
+  }
+
+  /*
+   * Where a row of pills has the canvas's top-right corner, the HUD moves down
+   * out of its lane (`--view-drawer-lane`, theme.css), on top of whichever
+   * `--hud-top` is in force. The subtraction is the HUD's own inset, which
+   * already counts toward the lane.
+   */
+  .hud[data-below-pills] {
+    --hud-drop: calc(var(--view-drawer-lane) - var(--space-4));
   }
 }
