@@ -8,7 +8,6 @@ import { useImportDialogStore } from './importDialogStore';
 const mocks = vi.hoisted(() => ({
   folder: vi.fn(),
   files: vi.fn(),
-  ensure: vi.fn(),
   run: vi.fn(),
 }));
 vi.mock('../../platform/fileService', async (original) => ({
@@ -18,7 +17,6 @@ vi.mock('../../platform/fileService', async (original) => ({
 }));
 vi.mock('../../store/workspaceStore/diagramBatchImport', () => ({
   importTarget: () => ({}),
-  ensureDiagramImportTarget: mocks.ensure,
 }));
 vi.mock('./importJob', async (original) => ({
   ...(await original<typeof import('./importJob')>()),
@@ -42,7 +40,6 @@ beforeEach(async () => {
   );
   mocks.folder.mockResolvedValue(vi.fn(async () => [file]));
   mocks.files.mockResolvedValue([file]);
-  mocks.ensure.mockResolvedValue({});
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -63,7 +60,7 @@ afterEach(() => {
   host.remove();
   vi.unstubAllGlobals();
 });
-it('uses the shared toggle for recursive folder picking and exposes layout number controls after selection', async () => {
+it('uses the shared toggle for recursive folder picking and offers the fold limit after selection', async () => {
   const toggle = document.querySelector<HTMLButtonElement>('[role=switch]')!;
   expect(toggle.getAttribute('aria-checked')).toBe('false');
   await act(async () => toggle.click());
@@ -73,31 +70,28 @@ it('uses the shared toggle for recursive folder picking and exposes layout numbe
   // A picked folder is listed again as the toggle changes, as a dropped one is.
   await act(async () => toggle.click());
   expect(list).toHaveBeenLastCalledWith(false);
-  expect(document.querySelector('input[aria-label=Columns]')).not.toBeNull();
-  expect(document.querySelector('input[aria-label=Gap]')).not.toBeNull();
-  expect(document.querySelector('input[aria-label="Max seconds per fold"]')).not.toBeNull();
+  // How long a fold may take is all there is to set: nothing is laid out in Edit.
+  const fields = document.querySelectorAll('input:not([aria-hidden=true])');
+  expect([...fields].map((field) => field.ariaLabel)).toEqual(['Max seconds per fold']);
+  expect(document.body.textContent).not.toContain('Edit');
   expect(document.body.textContent).not.toContain('Auto');
   expect(document.querySelector('button[title=Reset]')).toBeNull();
   expect(document.querySelector('input[type=checkbox]:not([aria-hidden=true])')).toBeNull();
 });
-it('ignores Escape while importing; Cancel during Edit provisioning starts nothing once it finishes', async () => {
-  let finish!: (value: object) => void;
-  mocks.ensure.mockReturnValue(
-    new Promise((resolve) => {
-      finish = resolve;
-    })
+it('ignores Escape while importing; Cancel ends the import and says nothing was added', async () => {
+  mocks.run.mockImplementation(
+    (_files, _target, _options, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error())))
   );
   await act(async () => button('Choose files…').click());
   await act(async () => button('Import').click());
-  expect(mocks.ensure).toHaveBeenCalledOnce();
+  expect(mocks.run).toHaveBeenCalledOnce();
   await act(async () =>
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   );
   // A stray Escape or backdrop click must not throw a long run away.
   expect(document.querySelector('[role=dialog]')).not.toBeNull();
   await act(async () => button('Cancel').click());
-  await act(async () => finish({}));
-  expect(mocks.run).not.toHaveBeenCalled();
   expect(document.querySelector('[role=alert]')?.textContent).toContain('Import cancelled');
   await act(async () => button('Close').click());
   expect(useImportDialogStore.getState().target).toBeNull();

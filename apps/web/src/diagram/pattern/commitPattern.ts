@@ -310,7 +310,11 @@ function notLanded(applies: boolean, t: TFunction): string {
     : t('panels:diagram.pattern.notAdded', 'Couldn’t add this step');
 }
 
-function patternRefusal(owned: Exclude<OwnedPattern, { status: 'ready' }>, t: TFunction): string {
+/** Why a pattern cannot be one a step owns. */
+export function patternRefusal(
+  owned: Exclude<OwnedPattern, { status: 'ready' }>,
+  t: TFunction
+): string {
   switch (owned.status) {
     case 'no-sheet':
       return patternSheetsRefusal(0, t)!;

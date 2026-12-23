@@ -84,6 +84,8 @@ import type {
   DiagramStyle,
   DiagramCreasePatternAsset,
   DiagramPictureAsset,
+  DiagramStep,
+  KnownDiagramAsset,
   UploadPose,
   DiagramPlaceReset,
 } from '../../diagram/document/diagramDocument';
@@ -3025,6 +3027,16 @@ export interface DiagramSliceActions {
     target: DiagramPatternTarget,
     landing: PatternLanding
   ) => PatternLandingOutcome;
+  /**
+   * Land an import's steps at `anchor` as one undo step, the first of them
+   * filling an empty step there and selected; `assets` is what they name that
+   * the diagram may not have. The steps' ids, or null when nothing landed.
+   */
+  landDiagramImport: (
+    steps: readonly DiagramStep[],
+    assets: readonly KnownDiagramAsset[],
+    anchor: DiagramAddAnchor
+  ) => string[] | null;
   /**
    * Choose a step's pattern: select it and show the pattern picker for it.
    * False for a step that is not there, or cannot be changed.

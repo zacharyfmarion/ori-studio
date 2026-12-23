@@ -55,7 +55,7 @@ const ALLOWED: Record<string, Allowed> = {
   },
   'store/workspaceStore/diagramBatchImport.ts': {
     names: 'all',
-    why: 'Import draws what it reads into Edit’s pattern, and undoes it there.',
+    why: 'The undo step an import of both workspaces left is put back in both.',
   },
   'diagram/capture/useDiagramPatternSheets.ts': {
     names: ['useCpPatternSheets'],
