@@ -34,7 +34,7 @@ use crate::complete::{
 use crate::crease_marks::{self, CreaseMark};
 use crate::isometry::Isometry;
 use crate::numerics::TOL;
-use crate::pattern::{self, CreaseKind, EdgeId, FaceId};
+use crate::pattern::{self, Crease, CreaseKind, EdgeId, FaceId};
 use crate::refusal::FoldRefusal;
 use crate::state::{
     BeforeOrder, Geometry, State, StateParts, before_order, folded_image, touched_scope,
@@ -212,6 +212,12 @@ impl Unordered {
         &self.view
     }
 
+    /// Each crease between two faces, with the two.
+    pub(crate) fn joints(&self) -> impl Iterator<Item = (&Crease, [FaceId; 2])> {
+        let creases = self.edge_creases.iter().map(|&k| &self.parts.creases[k]);
+        creases.zip(self.view.edges().iter().map(|edge| edge.faces))
+    }
+
     /// The layer-order constraint problem, with its overlay into cells.
     pub fn problem(&self) -> &ConstraintProblem {
         &self.problem
@@ -359,7 +365,8 @@ impl Unordered {
             .map_err(|refusal| Broken::Gate { refusal })
     }
 
-    fn position(&self, id: FaceId) -> Option<usize> {
+    /// The face's position among the parts' faces.
+    pub(crate) fn position(&self, id: FaceId) -> Option<usize> {
         self.parts.faces.binary_search_by_key(&id, |f| f.id).ok()
     }
 }
