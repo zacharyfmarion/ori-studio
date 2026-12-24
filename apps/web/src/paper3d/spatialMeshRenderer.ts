@@ -7,6 +7,7 @@ import type {
 } from '@treemaker/origami-simulator';
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import type { SpatialDrawPlane } from './spatialDrawPlan';
+import { nearerInkOwner, type SpatialLines } from './spatialHingeInk';
 import type { SpatialInkField, SpatialInkGroup } from './spatialInkPlan';
 import { RANK_BITS, RANK_SHIFT } from './spatialInkRank';
 import {
@@ -35,6 +36,10 @@ type Range = { start: number; count: number };
  * call from the copy, any other a call per run of the face buffer. Null
  * writes every mask from the face buffer.
  *
+ * `lines` is where the lines run now, of a mesh whose folds between planes show
+ * wherever their nearer panel does (`nearerInkOwner`). Null hides such a fold
+ * behind what covers either panel.
+ *
  * Every draw and clear after the first render is in one draw batch, and every
  * piece of state is set through the batch's copy of it (`DrawStateGl`), which
  * sends only what changes; the batch's end puts the context back as this
@@ -49,7 +54,8 @@ export function renderSpatialMesh(
   target: WebGLFramebuffer | null,
   faceTints: readonly (SpatialFaceTint | undefined)[] | null = null,
   faceClips: readonly (SpatialFaceClipTint | undefined)[] | null = null,
-  maskRuns: SpatialMaskCopy['runs'] | null = null
+  maskRuns: SpatialMaskCopy['runs'] | null = null,
+  lines: SpatialLines | null = null
 ): void {
   const eye = camera.center.map((v, i) => v + camera.camDist * camera.rotation[6 + i]!) as Point3;
   mesh.render(camera, { ...settings, showFaces: false, showEdges: false }, target);
@@ -243,6 +249,8 @@ export function renderSpatialMesh(
       });
     // The rank field the stencil holds: only a load of another replaces it.
     let resident: SpatialInkField | null = null;
+    // Whether an owner's mask may be in the stencil, from this picture or the last.
+    let masked = true;
     for (const group of inkPlan) {
       const rank = group.rank?.[sides.get(group.owners[0]!.plane)!];
       if (rank) {
@@ -257,12 +265,18 @@ export function renderSpatialMesh(
         stroke(group.edges, (s) => s.stencilFunc(s.GEQUAL, rank.ref << RANK_SHIFT, RANK_BITS));
         continue;
       }
-      clear(g, 4);
+      // A clear is the whole picture's work: paper in motion, most of whose lines
+      // nothing masks, is spared the ones with nothing to clear.
+      if (masked || !lines) clear(g, 4);
+      masked = false;
+      const nearer = lines && nearerInkOwner(group, lines, eye);
       for (const owner of group.owners) {
+        if (nearer && owner !== nearer) continue;
         const ranges = owner[sides.get(owner.plane)!];
         if (!ranges.length) continue;
         if (owner.plane.cyclic) coverage(g, owner.plane);
         stamp(ranges, ownerMasks[owner.plane.cyclic ? 1 : 0]);
+        masked = true;
       }
       stroke(group.edges, (s) => s.stencilFunc(s.EQUAL, 0, 4));
     }
