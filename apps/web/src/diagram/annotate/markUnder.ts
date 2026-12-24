@@ -36,6 +36,8 @@ export interface MarkOnFolds {
   ink: number;
   /** The radius of a circle that says none. */
   ringRadius: number;
+  /** The mark as it is drawn, where that is not between the ends it was laid with. */
+  drawnAs?: KnownDiagramAnnotation;
 }
 
 /** The sizes the canvas draws a mark at. */
@@ -50,7 +52,7 @@ export function markDepths(mark: KnownDiagramAnnotation, on: MarkOnFolds): MarkD
   const onPicture = (at: PicturePoint) => (window ? fromBox(window, at) : at);
   const canvas = markLine(mark, CANVAS_SIZES);
   const line = canvas.map(onPicture);
-  const drawn = markLine(mark, on).map(onPicture);
+  const drawn = markLine(on.drawnAs ?? mark, on).map(onPicture);
   if (mark.kind === 'circle') {
     const along = mark.radius === undefined ? canvas : line;
     return lineDepths(line, flaps, { closed: true, drawn, along });
