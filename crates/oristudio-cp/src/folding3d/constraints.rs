@@ -273,13 +273,13 @@ pub struct Fold3dConstraints {
 }
 
 impl Fold3dConstraints {
-    /// `faces`, in `planes`, cross over each of `spans`, which are in the
-    /// parameter of the line running from `line.0` to `line.1`.
+    /// `faces` cross over each of `spans`, which are in the parameter of the
+    /// line running from `line.0` to `line.1`. It lies in all of `planes`.
     fn record_crossing(
         &mut self,
         crossing: Fold3dCrossing,
         faces: &[usize],
-        planes: (PlaneId, PlaneId),
+        planes: &[PlaneId],
         line: (Vec3, Vec3),
         spans: &[(f64, f64)],
     ) {
@@ -723,15 +723,6 @@ fn hinge_pair(
         _ => {
             if chords_interleave(first, second, tolerances) {
                 let faces = [first.faces.0, first.faces.1, second.faces.0, second.faces.1];
-                // Four slots, and a plane holds at most two of them, so the
-                // first and the third plane always differ.
-                let mut planes = [
-                    first.planes.0,
-                    first.planes.1,
-                    second.planes.0,
-                    second.planes.1,
-                ];
-                planes.sort_unstable();
                 let frame = &first.frame;
                 out.record_crossing(
                     Fold3dCrossing::Chords {
@@ -739,7 +730,12 @@ fn hinge_pair(
                         faces,
                     },
                     &faces,
-                    (planes[0], planes[2]),
+                    &[
+                        first.planes.0,
+                        first.planes.1,
+                        second.planes.0,
+                        second.planes.1,
+                    ],
                     (
                         frame.origin,
                         [0, 1, 2].map(|i| frame.origin[i] + frame.direction[i]),
@@ -964,7 +960,12 @@ fn tortillas(
                             faces: (f.min(g), f.max(g)),
                         },
                         &[f, g],
-                        (index.plane_of[f], index.plane_of[g]),
+                        &[
+                            index.plane_of[f],
+                            index.plane_of[g],
+                            crease.planes.0,
+                            crease.planes.1,
+                        ],
                         crease.ends,
                         &shared,
                     );
@@ -1044,7 +1045,7 @@ fn pierce_constraint(
                         face,
                     },
                     &[face, crease.faces.0, crease.faces.1],
-                    (plane_id, crease.planes.0.min(crease.planes.1)),
+                    &[plane_id, crease.planes.0, crease.planes.1],
                     crease.ends,
                     spans,
                 );

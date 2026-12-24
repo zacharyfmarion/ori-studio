@@ -230,7 +230,7 @@ pub fn face_crossings(
         );
         for ends in stretches {
             if norm(sub(ends[1], ends[0])) > slack && sheet.pass_through(f, g, ends) {
-                found.cross(&[f, g], planes, ends);
+                found.cross(&[f, g], &[planes.0, planes.1], ends);
             }
         }
     }

@@ -420,13 +420,14 @@ fn a_face_crossing_is_kept_when_the_layers_cannot_be_ordered() {
     assert!(close(&found, &[(1.5, WIDTH)]), "{found:?}");
 }
 
-/// An order the creases came with changes nothing about where the paper is.
-#[test]
-fn a_figure_given_its_order_is_checked_too() {
-    let lengths = [3.0, 1.0, 1.0, 3.0];
-    let segments = strip(&lengths, &[90.0; 3]);
-    let searched = Folded::new(&lengths, &[90.0; 3]);
-    let placement = &searched.session.admission().placement;
+/// `segments` folded with an order that names every face and orders none.
+fn given_its_order(segments: &[LineSegment]) -> Fold3dSession {
+    let model = FoldedFigureModel::default;
+    let placement = Fold3dSession::new(segments, 1, model())
+        .unwrap_or_else(|error| panic!("{error}"))
+        .admission()
+        .placement
+        .clone();
     let given = Fold3dGivenOrder {
         faces: placement
             .rings
@@ -444,13 +445,70 @@ fn a_figure_given_its_order_is_checked_too() {
         orders: Vec::new(),
         cells: Vec::new(),
     };
-    let session =
-        Fold3dSession::with_given_order(&segments, 1, FoldedFigureModel::default(), given)
-            .unwrap_or_else(|error| panic!("{error}"));
-    let folded = Folded::of(session, &lengths);
+    Fold3dSession::with_given_order(segments, 1, model(), given)
+        .unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// An order the creases came with changes nothing about where the paper is.
+#[test]
+fn a_figure_given_its_order_is_checked_too() {
+    let lengths = [3.0, 1.0, 1.0, 3.0];
+    let searched = Folded::new(&lengths, &[90.0; 3]);
+    let folded = Folded::of(given_its_order(&strip(&lengths, &[90.0; 3])), &lengths);
     assert_eq!(folded.snapshot().verdict, searched.snapshot().verdict);
     assert_eq!(folded.marked_panels(), vec![0, 3]);
     assert!(close(&folded.marked_lines(0), &[(2.0, WIDTH)]));
+}
+
+/// A crease that goes through a panel lies right in it, and it is rounding that
+/// leaves one of its own panels a hair past the other side, or neither. The
+/// figure says the same at any size and any turn, searched or given its order.
+#[test]
+fn a_crease_through_a_panel_is_one_line_however_the_numbers_round() {
+    // The last crease goes through the first panel. In the second strip it goes
+    // through the fourth as well, just where that one crosses the first.
+    let one_panel = strip(&[3.0, 1.0, 1.0, 1.0, 2.0], &[90.0, 90.0, 90.0, 30.0]);
+    let two_panels = strip(
+        &[2.0, 1.0, 1.0, 2.0, 1.0, 2.0_f64.sqrt(), 0.5],
+        &[90.0, 90.0, 90.0, -90.0, -135.0, -20.0],
+    );
+    for (segments, crossings, faces) in [(one_panel, 1, 3), (two_panels, 3, 4)] {
+        for size in [1.0, 0.3, 333.3] {
+            for turn in 0..12 {
+                let (sin, cos) = (f64::from(turn) * 29.0).to_radians().sin_cos();
+                let place = |p: Point| {
+                    Point::new(
+                        size * (cos * p.x - sin * p.y),
+                        size * (sin * p.x + cos * p.y),
+                    )
+                };
+                let turned: Vec<LineSegment> = segments
+                    .iter()
+                    .map(|segment| LineSegment {
+                        a: place(segment.a),
+                        b: place(segment.b),
+                        ..segment.clone()
+                    })
+                    .collect();
+                let searched = Fold3dSession::new(&turned, 1, FoldedFigureModel::default())
+                    .unwrap_or_else(|error| panic!("{error}"));
+                for (session, order) in
+                    [(searched, "searched"), (given_its_order(&turned), "given")]
+                {
+                    let render = session.render_model();
+                    assert_eq!(
+                        (
+                            session.snapshot().verdict,
+                            render.conflict_faces.len(),
+                            render.conflict_lines.len() / 6,
+                        ),
+                        (Fold3dVerdict::TransversalCrossing { crossings }, faces, 1),
+                        "size {size}, turn {turn}, order {order}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 fn session_of(relative: &str) -> Fold3dSession {

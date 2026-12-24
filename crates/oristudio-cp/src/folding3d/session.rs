@@ -199,9 +199,8 @@ impl Fold3dSession {
     /// arrangement that does not trace is the verdict it is for a searched
     /// figure. A cell holding a
     /// pair the order leaves out is reported undetermined, never tie-broken.
-    /// Faces that pass through each other are reported whatever the order says;
-    /// a crease that passes through paper is not looked for, since that comes
-    /// out of the constraints only a search builds.
+    /// Where the paper passes through itself has nothing to do with its order,
+    /// so it is looked for as in a searched figure.
     /// An order too large for the figure to keep is refused first, before
     /// anything is measured ([`GivenOrderError::TooLarge`],
     /// [`GIVEN_ORDER_MAX_BYTES`]).
@@ -226,11 +225,7 @@ impl Fold3dSession {
             Some(cells) => (cells, None),
             None => arrange(&admission, &index, &census, tolerances)?,
         };
-        let conflicts = face_crossings(&admission.placement, &index, tolerances)?;
-        let crossings = Crossings {
-            face_count: conflicts.line_count(),
-            ..Crossings::default()
-        };
+        let (_, crossings, conflicts) = constrain(&admission.placement, &index, tolerances)?;
         let render = render_model(
             &admission.placement,
             &index,
@@ -266,10 +261,8 @@ impl Fold3dSession {
             cells,
             cells_error: mut order_error,
         } = measure(segments, starting_face_id, tolerances)?;
-        let lines = folded_line_index(&admission.placement, &index, tolerances);
-        let constraints = build_constraints(&admission.placement, &index, &lines, tolerances);
-        let (crossings, mut conflicts) =
-            self_crossings(&admission.placement, &index, &constraints, tolerances)?;
+        let (constraints, crossings, mut conflicts) =
+            constrain(&admission.placement, &index, tolerances)?;
         let enumerator = if order_error.is_some() {
             None
         } else {
@@ -478,14 +471,15 @@ fn place(
     Ok((admission, index, census))
 }
 
-/// Where a placement passes through itself, as the counts the snapshot reports
-/// and the marks the render model carries.
-fn self_crossings(
+/// What a placement forces on its layers, and where it passes through itself: the
+/// counts the snapshot reports and the marks the render model carries.
+fn constrain(
     placement: &Placement3d,
     index: &PlaneIndex,
-    constraints: &Fold3dConstraints,
     tolerances: Fold3dTolerances,
-) -> Result<(Crossings, Fold3dConflicts), Cancelled> {
+) -> Result<(Fold3dConstraints, Crossings, Fold3dConflicts), Cancelled> {
+    let lines = folded_line_index(placement, index, tolerances);
+    let constraints = build_constraints(placement, index, &lines, tolerances);
     let faces = face_crossings(placement, index, tolerances)?;
     let crossings = Crossings {
         creases: constraints.crossings.clone(),
@@ -494,7 +488,7 @@ fn self_crossings(
     };
     let mut conflicts = constraints.conflicts.clone();
     conflicts.absorb(faces);
-    Ok((crossings, conflicts))
+    Ok((constraints, crossings, conflicts))
 }
 
 /// The placement's own arrangement, or why it did not trace.

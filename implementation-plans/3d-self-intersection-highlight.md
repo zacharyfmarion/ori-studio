@@ -103,10 +103,12 @@ that there is no arrangement (see PORTING.md).
 every pair of faces in different planes and returns the stretch where their
 insides cross.
 
-- It needs only the placement, so it also works when ordering fails, and on a
-  layer order sent from the Fold workspace. Such a figure gets this check and not
-  the crease check, which comes out of constraints only a search builds and can
-  take about 100 ms.
+- It needs only the placement, so it also works when ordering fails.
+- A figure sent from the Fold workspace brings its layer order, and gets both
+  this check and the crease check, like a searched one. The crease check takes it
+  up to 0.13 s, on 1,132 faces. Left out to save that, a crossing right on a
+  crease was found or missed by rounding: one strip at 360 sizes and turns was
+  called folded 107 times.
 - Faces that share a crease are included. Past a crease the paper goes on, so
   they can cross too.
 - It handles concave faces. The Fold workspace's version was convex only.
@@ -143,6 +145,10 @@ followed over the crease. Paper that ends there, or turns back, does not count.
 - The render model carries `conflict_faces` and `conflict_lines`. Stretches of one
   line that touch are merged, so layers of one sheet draw one line. The lines are
   capped at the 1,024 longest; the faces are not.
+- A line is known by the planes it lies in, two at a time. A crease through a face
+  lies in three, and either of its panels can be the one that rounding leaves a
+  hair past the face, so it goes by all of them and is drawn once. The tests on
+  Windows found this, where the numbers round differently.
 - The snapshot carries only the verdict. `face_crossing` is new, with an exact
   count of the lines, and ranks just above `folded`. So only figures that were
   called `folded` can change verdict.
@@ -269,6 +275,8 @@ Tests:
       stops just short, only touches
 - [x] A concave face, faces around one vertex, and a seam under the limit
 - [x] A crossing is reported when ordering fails, and on a given order
+- [x] A crease through a panel is one line and one verdict at 36 sizes and turns,
+      searched or given its order
 - [x] Layers nothing proves wrong are left unmarked
 - [x] Corpus before and after: no verdict changes on the 45 that fold. The five
       that already had a warning are the ones now marked, and nothing else is

@@ -29,11 +29,14 @@ pub struct Fold3dConflicts {
     /// How far apart two stretches of one line may end and still be one.
     slack: f64,
     faces: BTreeSet<usize>,
-    /// Two planes meet in one line, so the pair names it.
-    lines: BTreeMap<(PlaneId, PlaneId), CrossedLine>,
+    lines: Vec<CrossedLine>,
+    /// Two planes meet in one line, so the pair names it: an index into `lines`.
+    /// A crease that goes through a face lies in three planes, and its line has
+    /// three names.
+    names: BTreeMap<(PlaneId, PlaneId), usize>,
 }
 
-/// The line two planes meet in, and where along it the paper crosses itself.
+/// A line planes meet in, and where along it the paper crosses itself.
 #[derive(Debug, Clone, PartialEq)]
 struct CrossedLine {
     origin: Vec3,
@@ -57,13 +60,15 @@ impl Fold3dConflicts {
         }
     }
 
-    /// `faces` cross along `ends`, which lies on the line `planes` meet in.
+    /// `faces` cross along `ends`, which lies in every one of `planes`.
     ///
     /// Layers of one sheet and faces side by side cross along one line, so a
-    /// stretch that meets another becomes one with it.
-    pub(crate) fn cross(&mut self, faces: &[usize], planes: (PlaneId, PlaneId), ends: [Vec3; 2]) {
+    /// stretch that meets another becomes one with it. So does a crossing found
+    /// twice: once at the crease that goes through a face, and again by the panel
+    /// beside it that rounding leaves a hair past the face.
+    pub(crate) fn cross(&mut self, faces: &[usize], planes: &[PlaneId], ends: [Vec3; 2]) {
         self.faces.extend(faces);
-        self.mark(planes, ends);
+        self.mark(&names(planes), ends);
     }
 
     /// Two layers that each have to lie above the other.
@@ -74,9 +79,13 @@ impl Fold3dConflicts {
     /// Everything `other` found, added to this.
     pub(crate) fn absorb(&mut self, other: Self) {
         self.faces.extend(other.faces);
-        for (planes, line) in other.lines {
-            for stretch in line.stretches {
-                self.mark(planes, stretch.ends);
+        let mut names = vec![Vec::new(); other.lines.len()];
+        for (name, line) in other.names {
+            names[line].push(name);
+        }
+        for (line, names) in other.lines.iter().zip(&names) {
+            for stretch in &line.stretches {
+                self.mark(names, stretch.ends);
             }
         }
     }
@@ -88,14 +97,14 @@ impl Fold3dConflicts {
 
     /// How many separate lines the paper crosses itself along.
     pub fn line_count(&self) -> usize {
-        self.lines.values().map(|line| line.stretches.len()).sum()
+        self.lines.iter().map(|line| line.stretches.len()).sum()
     }
 
     /// Those lines' ends: the longest [`MAX_CONFLICT_LINES`] when there are more.
     pub fn lines(&self) -> Vec<[Vec3; 2]> {
         let mut all: Vec<Stretch> = self
             .lines
-            .values()
+            .iter()
             .flat_map(|line| line.stretches.iter().copied())
             .collect();
         if all.len() > MAX_CONFLICT_LINES {
@@ -105,21 +114,34 @@ impl Fold3dConflicts {
         all.into_iter().map(|stretch| stretch.ends).collect()
     }
 
-    fn mark(&mut self, planes: (PlaneId, PlaneId), ends: [Vec3; 2]) {
+    fn mark(&mut self, names: &[(PlaneId, PlaneId)], ends: [Vec3; 2]) {
         let along = sub(ends[1], ends[0]);
         if norm(along) == 0.0 {
             return;
         }
-        let key = (planes.0.min(planes.1), planes.0.max(planes.1));
-        self.lines
-            .entry(key)
-            .or_insert_with(|| CrossedLine {
+        let known = names.iter().find_map(|name| self.names.get(name).copied());
+        let line = known.unwrap_or_else(|| {
+            self.lines.push(CrossedLine {
                 origin: ends[0],
                 direction: unit(along),
                 stretches: Vec::new(),
-            })
-            .add(ends, self.slack);
+            });
+            self.lines.len() - 1
+        });
+        for &name in names {
+            self.names.entry(name).or_insert(line);
+        }
+        self.lines[line].add(ends, self.slack);
     }
+}
+
+/// Every two different planes of `planes`, lower first.
+fn names(planes: &[PlaneId]) -> Vec<(PlaneId, PlaneId)> {
+    let planes: BTreeSet<PlaneId> = planes.iter().copied().collect();
+    planes
+        .iter()
+        .flat_map(|&a| planes.range(a + 1..).map(move |&b| (a, b)))
+        .collect()
 }
 
 impl CrossedLine {
@@ -167,29 +189,53 @@ mod tests {
     #[test]
     fn stretches_that_meet_are_one_line() {
         let mut found = Fold3dConflicts::new(1e-6);
-        found.cross(&[4, 9], (2, 0), [x(0.0), x(1.0)]);
-        found.cross(&[5, 9], (0, 2), [x(1.0), x(0.0)]);
-        found.cross(&[6, 9], (0, 2), [x(1.0 + 5e-7), x(2.0)]);
-        found.cross(&[7, 9], (0, 2), [x(3.0), x(4.0)]);
+        found.cross(&[4, 9], &[2, 0], [x(0.0), x(1.0)]);
+        found.cross(&[5, 9], &[0, 2], [x(1.0), x(0.0)]);
+        found.cross(&[6, 9], &[0, 2], [x(1.0 + 5e-7), x(2.0)]);
+        found.cross(&[7, 9], &[0, 2], [x(3.0), x(4.0)]);
         assert_eq!(found.lines(), vec![[x(0.0), x(2.0)], [x(3.0), x(4.0)]]);
 
         // One reaching across the gap joins both.
-        found.cross(&[8, 9], (0, 2), [x(3.5), x(1.5)]);
+        found.cross(&[8, 9], &[0, 2], [x(3.5), x(1.5)]);
         assert_eq!(found.lines(), vec![[x(0.0), x(4.0)]]);
         assert_eq!(found.faces().collect::<Vec<_>>(), vec![4, 5, 6, 7, 8, 9]);
     }
 
-    /// The same place in space is another line when other planes meet there.
+    /// Two planes meet in one line, and other planes in another.
     #[test]
     fn each_pair_of_planes_has_its_own_line() {
+        let y = |at: f64| [0.0, at, 0.0];
         let mut found = Fold3dConflicts::new(1e-6);
-        found.cross(&[0, 1], (0, 1), [x(0.0), x(1.0)]);
+        found.cross(&[0, 1], &[0, 1], [x(0.0), x(1.0)]);
         let mut more = Fold3dConflicts::new(1e-6);
-        more.cross(&[0, 2], (0, 2), [x(0.0), x(1.0)]);
-        more.cross(&[0, 1], (0, 1), [x(1.0), x(2.0)]);
+        more.cross(&[0, 2], &[0, 2], [y(0.0), y(1.0)]);
+        more.cross(&[0, 1], &[0, 1], [x(1.0), x(2.0)]);
         found.absorb(more);
-        assert_eq!(found.lines(), vec![[x(0.0), x(2.0)], [x(0.0), x(1.0)]]);
+        assert_eq!(found.lines(), vec![[x(0.0), x(2.0)], [y(0.0), y(1.0)]]);
         assert_eq!(found.line_count(), 2);
+    }
+
+    /// A crease between planes 1 and 2 goes through a face in plane 0. Each of
+    /// its panels meets that face in the crease's own line, whichever of the two
+    /// is found crossing it there and whichever check speaks first.
+    #[test]
+    fn a_crease_through_a_face_is_one_line_from_either_of_its_panels() {
+        let crease = || {
+            let mut found = Fold3dConflicts::new(1e-6);
+            found.cross(&[7, 8, 9], &[0, 2, 1], [x(0.0), x(1.0)]);
+            found
+        };
+        for panel in [1, 2] {
+            let mut by_face = Fold3dConflicts::new(1e-6);
+            by_face.cross(&[7, 7 + panel], &[panel, 0], [x(0.0), x(1.0)]);
+            let mut found = crease();
+            found.absorb(by_face.clone());
+            by_face.absorb(crease());
+            for found in [found, by_face] {
+                assert_eq!(found.lines(), vec![[x(0.0), x(1.0)]]);
+                assert_eq!(found.faces().collect::<Vec<_>>(), vec![7, 8, 9]);
+            }
+        }
     }
 
     #[test]
@@ -205,7 +251,11 @@ mod tests {
         let mut found = Fold3dConflicts::new(1e-6);
         for i in 0..=MAX_CONFLICT_LINES {
             let start = i as f64 * 10.0;
-            found.cross(&[0, 1], (0, 1), [x(start), x(start + 1.0 + (i % 7) as f64)]);
+            found.cross(
+                &[0, 1],
+                &[0, 1],
+                [x(start), x(start + 1.0 + (i % 7) as f64)],
+            );
         }
         assert_eq!(found.line_count(), MAX_CONFLICT_LINES + 1);
         let lines = found.lines();
