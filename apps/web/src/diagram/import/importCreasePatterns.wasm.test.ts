@@ -28,8 +28,10 @@ import {
   stepsOf,
   type DiagramOwnedCpSource,
   type DiagramStep,
+  type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
+import * as foldLines from '../foldLines/foldLinesBetween';
 import { renderDefox } from './defoxRenderer.js';
 import { runImportJob, type ImportProgress } from './importJob';
 import { CpImportPreparer } from './prepareCp';
@@ -114,6 +116,18 @@ const at = (dx: number, lines: CpLine[]): CpLine[] =>
   lines.map(([kind, ax, ay, bx, by]) => [kind, ax + dx, ay, bx + dx, by]);
 /** Folded in half down its middle. */
 const HALVED: CpLine[] = [...rim(0), [3, 0, -200, 0, 200]];
+/** That folded in half again, across. */
+const QUARTERED: CpLine[] = [
+  ...[-200, 200].flatMap((side): CpLine[] => [
+    [1, -200, side, 0, side],
+    [1, 0, side, 200, side],
+    [1, side, -200, side, 0],
+    [1, side, 0, side, 200],
+    [3, 0, 0, 0, side],
+  ]),
+  [3, -200, 0, 0, 0],
+  [2, 0, 0, 200, 0],
+];
 /** Folded into thirds, over and under. */
 const PLEATED: CpLine[] = [...rim(-100, 100), [3, -100, -200, -100, 200], [2, 100, -200, 100, 200]];
 /** Rolled up over a strip too narrow for it: no order of its layers is right. */
@@ -229,6 +243,31 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
     expect(state().redoDiagram()).toBe(true);
     expect(state().diagram).toBe(imported);
     expect(state().oristudioCpHistoryPast).toBe(edit.oristudioCpHistoryPast);
+  });
+
+  it('draws on each step the folds the next one makes, on the step it lands after too', async () => {
+    const lines = () =>
+      steps().map((step) =>
+        (step.annotations as KnownDiagramAnnotation[]).map(({ kind, imported }) => [kind, imported])
+      );
+    expect(await run([file('1.cp', cp(rim()))])).toMatchObject({ added: 1, lined: 0 });
+    const worked = vi.spyOn(foldLines, 'foldLinesBetween');
+    const result = await run([file('2.cp', cp(HALVED)), file('3.cp', cp(QUARTERED))]);
+    expect(result).toMatchObject({ added: 2, lined: 2, failures: [] });
+    const line = ['valley-line', 'untouched'];
+    expect(lines()).toEqual([[line], [line], []]);
+    // The two that were staged together were compared before they landed.
+    expect(worked).toHaveBeenCalledTimes(1);
+    await settled();
+    expect(state().undoDiagram()).toBe(true);
+    expect(lines()).toEqual([[]]);
+  });
+
+  it('draws none in a diagram that leaves new steps without', async () => {
+    await run([file('1.cp', cp(rim()))]);
+    state().setDiagramNewStepFoldLines(false);
+    expect(await run([file('2.cp', cp(HALVED))])).toMatchObject({ added: 1, lined: 0 });
+    expect(steps().map(({ annotations }) => annotations)).toEqual([[], []]);
   });
 
   it('keeps every step’s pattern through a saved file', async () => {

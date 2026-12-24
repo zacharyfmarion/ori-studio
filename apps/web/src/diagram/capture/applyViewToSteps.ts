@@ -33,6 +33,8 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import { applyDiagramFoldStepView } from '../fold/foldStepActions';
+import { foldLinesOf } from '../foldLines/foldLinesBetween';
+import { foldLineSwitch } from '../foldLines/foldLineSwitches';
 import {
   APPLY_VIEW_LABEL,
   heldByLink,
@@ -171,8 +173,12 @@ async function giveView(
   const workedOut = await inSlices([...steps.values()], run.signal, (step) => {
     const view = viewFor(step);
     const turn = view && turnedTo(step, view.render);
-    if (turn) turned.set(step.id, turn);
-    else if (view) others.push(step.id);
+    if (turn) {
+      turned.set(step.id, turn);
+      // Worked out here, a slice at a time, for the one edit that lands them all.
+      if (foldLineSwitch(document, step.id)?.on)
+        foldLinesOf(document, { ...step, source: turn.source, picture: turn.picture });
+    } else if (view) others.push(step.id);
   });
   if (!workedOut) return null;
 
