@@ -31,17 +31,16 @@ const LENGTHS: Record<Exclude<FoldOpKind, 'precrease' | 'repeat'>, number> = {
   'adjust-order': 600,
 };
 
-/** There, and back. */
+/** There, and back; quicker where only part of the line is creased, which leaves less to see. */
 const PRECREASE = [950, 950];
-/** A crease along part of a line leaves marks, and no paper goes over and back. */
-const PARTIAL_PRECREASE = [600];
+const PARTIAL_PRECREASE = [750, 750];
 
 /** The longest a Repeat's folds play, with the gaps between them. */
 const REPEAT_MS = 4000;
 /** The least of its own length a fold is quickened to: less is a flicker, so a Repeat of more than a dozen folds plays longer. */
 const QUICKEST = 0.15;
 
-/** One length for each fold the engine makes of `op` (`foldsMade`), in its order. */
+/** One length for each leg of the motion the engine gives `op` (`FoldEngineMotionCalls.motion`), in its order. */
 export function foldVideoPace(op: FoldOp): readonly number[] {
   return op.kind === 'repeat' ? quickened(ownLengths(op)) : ownLengths(op);
 }
