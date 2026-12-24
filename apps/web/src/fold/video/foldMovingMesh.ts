@@ -230,11 +230,14 @@ export function foldStackingPayload(
   const triangleFaces: number[] = [];
   const edgeIndices: number[] = [];
   const edgeAssignments: number[] = [];
+  const edgeBeside: number[] = [];
   const edgeFaces: number[] = [];
   const ranges: Folded3dRange[] = [];
+  const beside = cornersBeside(mesh);
   const line = (panel: number, from: number, to: number, pen: EdgeCode) => {
     edgeIndices.push(from, to);
     edgeAssignments.push(pen);
+    edgeBeside.push(beside(from, to), beside(to, from));
     edgeFaces.push(panel);
   };
   let pieceEnd = paper.sheet.length / 2;
@@ -277,6 +280,7 @@ export function foldStackingPayload(
     edgeIndices: Uint32Array.from(edgeIndices).buffer as ArrayBuffer,
     edgeAssignments: Uint8Array.from(edgeAssignments).buffer as ArrayBuffer,
     auxEnds: (auxEnds ?? new Uint8Array(edgeAssignments.length)).buffer as ArrayBuffer,
+    edgeBeside: Int32Array.from(edgeBeside).buffer as ArrayBuffer,
     sheet,
     spatial: { planes, ranges, triangleFaces, edgeFaces },
     // What only a mesh of visible surfaces has, or a camera fitted to the mesh reads.
@@ -287,6 +291,41 @@ export function foldStackingPayload(
     undetermined: NOTHING,
     undeterminedFaceAlpha: 1,
   };
+}
+
+/**
+ * The paper on the left of a line, going from one of its ends to the other: the
+ * corner of it that is furthest from the line, or -1 past the sheet's edge.
+ */
+function cornersBeside({
+  paper,
+  pieces,
+  flat,
+}: FoldMovingMesh): (from: number, to: number) => number {
+  const vertices = flat.length / 3;
+  const corners = new Map<number, number>();
+  const lay = (paperThere: readonly number[], from: number, to: number) => {
+    const [x, y] = [flat[3 * from]!, flat[3 * from + 1]!];
+    const [dx, dy] = [flat[3 * to]! - x, flat[3 * to + 1]! - y];
+    let furthest = 0;
+    for (const corner of paperThere) {
+      const left = dx * (flat[3 * corner + 1]! - y) - dy * (flat[3 * corner]! - x);
+      if (left <= furthest) continue;
+      furthest = left;
+      corners.set(from * vertices + to, corner);
+    }
+  };
+  let end = paper.sheet.length / 2;
+  pieces.forEach((onPanel, panel) => {
+    const ring = panelCorners(paper, panel);
+    ring.forEach((corner, k) => lay(ring, corner, ring[(k + 1) % ring.length]!));
+    for (const { triangle } of onPanel) {
+      lay(triangle, end, end + 1);
+      lay(triangle, end + 1, end);
+      end += 2;
+    }
+  });
+  return (from, to) => corners.get(from * vertices + to) ?? -1;
 }
 
 /** The planes of a stacking: which panels lie in each, their layers, and which layer is over which. */
