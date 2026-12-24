@@ -1521,6 +1521,13 @@ export interface FoldSequenceDocument {
  */
 export const FOLD_DEFAULT_PAPER_STYLE: ResolvedDocumentPaperStyle = DEFAULT_DOCUMENT_PAPER_STYLE;
 
+/** The style a sequence keeps, or the default for one that has none yet (or for no sequence). */
+export function foldStoredPaperStyle(
+  document: FoldSequenceDocument | null | undefined
+): ResolvedDocumentPaperStyle {
+  return document?.style ?? FOLD_DEFAULT_PAPER_STYLE;
+}
+
 /** A new, empty sequence. */
 export function createFoldSequence(
   paper: FoldPaper = SQUARE_PAPER,
