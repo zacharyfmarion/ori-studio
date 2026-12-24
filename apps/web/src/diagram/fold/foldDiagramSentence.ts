@@ -30,13 +30,13 @@ export function diagramCreaseWords(
   before: FoldStateFrame | null,
   after: FoldStateFrame | null
 ): FoldSentenceStep {
-  if (
-    (step.op === 'fold' || step.op === 'precrease') &&
-    pointsOntoLines(step.line) &&
-    before &&
-    after &&
-    entirelyPrecreased(before, after)
-  ) {
+  const plain = withoutLines(step);
+  return plain !== step && before && after && entirelyPrecreased(before, after) ? plain : step;
+}
+
+/** The step as it is said of a picture that does not show the lines an Axiom 6 step brings points onto. */
+export function withoutLines(step: FoldSentenceStep): FoldSentenceStep {
+  if ((step.op === 'fold' || step.op === 'precrease') && pointsOntoLines(step.line)) {
     return { ...step, line: { via: 'crease' } };
   }
   return step;

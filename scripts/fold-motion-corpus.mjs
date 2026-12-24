@@ -44,6 +44,7 @@ const ENTRY = `
 export { createFoldReplayer } from './apps/web/src/fold/document/foldReplay';
 export { createFoldEngineMotionCalls } from './apps/web/src/fold/engine/foldEngineMotionCalls';
 export { foldInsertBridge, openedFoldSequences } from './apps/web/src/fold/rebase/foldRebase.fixtures';
+export { foldVideoPace } from './apps/web/src/fold/video/foldVideoPace';
 `;
 
 /** What a step's `cut` reads as in the summary when nothing jumps. */
@@ -88,6 +89,9 @@ async function fileRows(app, wasm, { name, path: at }) {
           await tried({ ...where, step: id, op: op.kind }, () => {
             const started = performance.now();
             const legs = motion.motion(state);
+            const paced = app.foldVideoPace(op).length;
+            if (legs.length !== paced)
+              throw new Error(`${legs.length} folds move, and the video has time for ${paced}`);
             rows.push({
               ...where,
               step: id,
