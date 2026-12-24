@@ -107,6 +107,7 @@
     "uploadTooLarge": "파일이 너무 큽니다",
     "uploadUnreadable": "그림을 읽을 수 없습니다",
     "uploadUnsupported": "그림 파일이 아닙니다",
+    "viewGiven_other": "단계 {{count}}개가 이제 단계 {{number}}의 보기를 표시합니다",
     "zoom": {
       "updatedList": "확대한 단계 {{numbers}}을(를) 업데이트했습니다",
       "updatedOne": "확대한 단계 {{number}}을(를) 업데이트했습니다",

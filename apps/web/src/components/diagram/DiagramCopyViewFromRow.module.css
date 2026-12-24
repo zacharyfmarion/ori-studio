@@ -11,6 +11,22 @@
   gap: var(--space-2);
 }
 
+/* The button's label over the one it has at other times, unseen: as wide as the wider of the two. */
+.labels {
+  display: grid;
+  justify-items: center;
+}
+
+.otherLabel {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.otherLabel::before {
+  content: attr(data-label);
+}
+
 /* A row's note: its size and the label's ink, one line high, the whole reason in its tooltip. */
 .reason {
   min-width: 0;

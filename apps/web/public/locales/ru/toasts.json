@@ -170,6 +170,10 @@
     "uploadTooLarge": "файл слишком большой",
     "uploadUnreadable": "не удалось прочитать изображение",
     "uploadUnsupported": "это не изображение",
+    "viewGiven_one": "{{count}} шаг теперь показывает вид шага {{number}}",
+    "viewGiven_few": "{{count}} шага теперь показывают вид шага {{number}}",
+    "viewGiven_many": "{{count}} шагов теперь показывают вид шага {{number}}",
+    "viewGiven_other": "{{count}} шага теперь показывают вид шага {{number}}",
     "zoom": {
       "updatedList": "Увеличенные шаги {{numbers}} обновлены",
       "updatedOne": "Увеличенный шаг {{number}} обновлён",

@@ -37,7 +37,13 @@ import {
 } from '../document/diagramDocument';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { paperBoxCentre } from './capturePaperFaces';
-import { extentOf, paperVote, type PaperPoint, type PaperVoteRule } from './paperVote';
+import {
+  extentOf,
+  paperVote,
+  type PaperPoint,
+  type PaperVoteRule,
+  type VotedPaper,
+} from './paperVote';
 import { cardOf } from './stepCards';
 import { storedTurnOf } from './stepTurn';
 
@@ -54,12 +60,7 @@ interface MappedFace {
  * A step's paper, each face mapped onto a picture: the page a step was posed
  * on, or a fold before any turn.
  */
-export interface PaperMap {
-  faces: readonly MappedFace[];
-  /** The paper's extent: its box is centred on the origin. */
-  width: number;
-  height: number;
-}
+export type PaperMap = VotedPaper<MappedFace>;
 
 /** What a step that starts a flat fold is carried from: the step before's page, and the cards between, in order. */
 export interface PoseCarrySource {
@@ -297,13 +298,18 @@ export function foldOfScene(scene: {
   return { faces: mapped, ...extentOf(sheet) };
 }
 
-/** `paper` with every face's map turned `degrees` clockwise on the page after it. */
-function turnedPaper(paper: PaperMap, degrees: number): PaperMap {
-  const turn = turnMatrix(degrees);
+/** `paper` with every face's map moved by `by` on the page after it. */
+function movedPaper(paper: PaperMap, by: Mat2): PaperMap {
   return {
     ...paper,
-    faces: paper.faces.map(({ ring, map }) => ({ ring, map: map && mul(turn, map) })),
+    copyOf: paper.copyOf ?? paper,
+    faces: paper.faces.map(({ ring, map }) => ({ ring, map: map && mul(by, map) })),
   };
+}
+
+/** `paper` with every face's map turned `degrees` clockwise on the page after it. */
+function turnedPaper(paper: PaperMap, degrees: number): PaperMap {
+  return movedPaper(paper, turnMatrix(degrees));
 }
 
 /**
@@ -318,6 +324,15 @@ export function foldOfPage(page: PaperMap, rotationDeg: number): PaperMap {
 /** A fold posed at a clockwise turn: the page it shows (`foldOfPage`'s inverse), as a live fold is read. */
 export function pageOfFold(fold: PaperMap, rotationDeg: number): PaperMap {
   return turnedPaper(fold, rotationDeg);
+}
+
+/**
+ * The page a step shown at `was` would show at `pose`: its turn taken off,
+ * the rear pass when the side changes, and turned to the new one.
+ */
+export function pageShownAt(page: PaperMap, was: StoredFlatPose, pose: StoredFlatPose): PaperMap {
+  const fold = foldOfPage(page, was.rotationDeg);
+  return pageOfFold(was.side === pose.side ? fold : movedPaper(fold, REAR_PASS), pose.rotationDeg);
 }
 
 /** Whether two flat poses show the paper alike: one side, and turns within {@link SAME_TURN}, read round 360°. */

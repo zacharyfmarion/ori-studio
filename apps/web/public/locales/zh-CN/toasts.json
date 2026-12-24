@@ -107,6 +107,7 @@
     "uploadTooLarge": "文件过大",
     "uploadUnreadable": "无法读取图片",
     "uploadUnsupported": "不是图片文件",
+    "viewGiven_other": "{{count}} 个步骤现在显示步骤 {{number}} 的视图",
     "zoom": {
       "updatedList": "已更新放大步骤 {{numbers}}",
       "updatedOne": "已更新放大步骤 {{number}}",

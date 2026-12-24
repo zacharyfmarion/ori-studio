@@ -4,6 +4,7 @@ import { Download, Loader2, Plus, Printer } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { SplitButton } from '../ui/SplitButton';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
+import type { DiagramStepsRun } from '../../store/workspaceStore/diagramCapture';
 import type { DiagramViewMode } from '../../store/workspaceStore/types';
 import { DiagramViewSwitch } from './DiagramViewSwitch';
 import styles from './DiagramHeader.module.css';
@@ -34,9 +35,9 @@ export function DiagramHeader({
   onAddTurn,
   staleCount,
   poseAgainCount,
-  refreshing,
+  stepsRun,
   onRefreshAll,
-  onStopRefreshing,
+  onStopRun,
   onExport,
   onPrint,
   printing,
@@ -69,10 +70,10 @@ export function DiagramHeader({
   staleCount: number;
   /** How many more are out of date but folded part way in the simulator: Pose captures those (D19). */
   poseAgainCount: number;
-  /** Refresh all, while it runs: how far it has got. */
-  refreshing: { total: number; done: number } | null;
+  /** The run over steps' pictures that is going, a Refresh or a view given to several, and how far it is. */
+  stepsRun: DiagramStepsRun | null;
   onRefreshAll: () => void;
-  onStopRefreshing: () => void;
+  onStopRun: () => void;
   /** Open the export dialog: a PDF of the pages, or a file for each step. */
   onExport: () => void;
   /** Print the pages, as the PDF prints them, through the print dialog. */
@@ -173,23 +174,28 @@ export function DiagramHeader({
                 disabled: readOnly,
                 onSelect: () => onAddTurn('rotate'),
               },
-              refreshing
+              // One run at a time, so whichever is going, its Stop is here.
+              stepsRun && stepsRun.total > 0
                 ? {
-                    id: 'stop-refreshing',
-                    label: t(
-                      'panels:diagram.header.stopRefreshing',
-                      'Stop refreshing ({{done}} of {{total}})',
-                      {
-                        done: refreshing.done,
-                        total: refreshing.total,
-                      }
-                    ),
-                    onSelect: onStopRefreshing,
+                    id: 'stop-run',
+                    label:
+                      stepsRun.kind === 'refresh'
+                        ? t(
+                            'panels:diagram.header.stopRefreshing',
+                            'Stop refreshing ({{done}} of {{total}})',
+                            { done: stepsRun.done, total: stepsRun.total }
+                          )
+                        : t(
+                            'panels:diagram.header.stopApplyingView',
+                            'Stop applying view ({{done}} of {{total}})',
+                            { done: stepsRun.done, total: stepsRun.total }
+                          ),
+                    onSelect: onStopRun,
                   }
                 : {
                     id: 'refresh-all',
                     label: t('panels:diagram.header.refreshAll', 'Refresh out-of-date steps'),
-                    disabled: staleCount === 0,
+                    disabled: staleCount === 0 || stepsRun !== null,
                     title:
                       staleCount > 0
                         ? undefined
