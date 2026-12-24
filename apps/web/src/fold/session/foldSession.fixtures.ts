@@ -408,6 +408,7 @@ export function fakeFoldEngine({
     landmarks: () => notFaked('landmarks'),
     topVisibleAt: () => notFaked('topVisibleAt'),
     defaultPinchLength: () => notFaked('defaultPinchLength'),
+    foldsMade: () => notFaked('foldsMade'),
   };
 }
 

@@ -122,6 +122,7 @@ mod refusal;
 mod scene;
 mod search;
 mod sides;
+pub mod transition;
 pub use compound::CompoundPlane;
 mod view;
 
