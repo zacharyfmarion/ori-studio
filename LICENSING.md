@@ -525,11 +525,11 @@ none Apache-2.0 alone, which GPLv2 could not take.
 
 This file used to say the npm tree was "all permissive (MIT/Apache-2.0/ISC/BSD)".
 That was close enough to be misleading: the installed tree also contains
-BlueOak-1.0.0, MIT-0, 0BSD, CC0-1.0, CC-BY-4.0, Python-2.0, FSL-1.1-MIT, and two
-compound expressions. None of them is a problem, but a reviewer skimming for
+BlueOak-1.0.0, MIT-0, 0BSD, CC0-1.0, CC-BY-4.0, Python-2.0, MPL-2.0, FSL-1.1-MIT,
+and two compound expressions. None of them is a problem, but a reviewer skimming for
 "anything unusual" would have found nothing and stopped looking.
 
-Counted below is the **installed** tree, not the declared one — 578 third-party
+Counted below is the **installed** tree, not the declared one — 625 third-party
 packages, split by whether they are reachable from the shipped app's runtime
 dependencies:
 
@@ -543,13 +543,14 @@ packages (`@treemaker/*`) are our own and excluded.
 
 | License | Runtime | Dev/build | Notes |
 | --- | ---: | ---: | --- |
-| MIT | 164 | 287 | Includes `harfbuzzjs`, whose subset wasm cuts the Diagram's fonts. |
+| MIT | 187 | 304 | Includes `harfbuzzjs`, whose subset wasm cuts the Diagram's fonts. |
 | BSD-3-Clause | 11 | 5 | Runtime count is mostly `protobufjs` sub-packages under `onnxruntime-web`. |
 | Apache-2.0 | 7 | 21 | Compatible because the project is GPL v2 **or later**. |
-| ISC | 3 | 36 | |
-| `MIT OR Apache-2.0` | 3 | 0 | Tauri plugins. |
+| ISC | 3 | 38 | |
+| `MIT OR Apache-2.0` | 4 | 0 | Tauri plugins. |
 | `Apache-2.0 OR MIT` | 1 | 2 | `@tauri-apps/api`; the CLI is dev-only. |
-| BSD-2-Clause | 1 | 19 | |
+| BSD-2-Clause | 1 | 21 | |
+| MPL-2.0 | 1 | 0 | `mediabunny`, which writes Fold's videos — see below. |
 | 0BSD | 1 | 0 | `tslib`. |
 | `(Apache-2.0 AND MIT)` | 1 | 0 | `posthog-js` — **AND**, not OR: different files carry different terms. Both permissive. |
 | `(MPL-2.0 OR Apache-2.0)` | 1 | 0 | `dompurify`, pulled in by `posthog-js`. Dual-licensed, so take the Apache-2.0 arm; the MPL arm never has to be exercised. |
@@ -561,6 +562,15 @@ packages (`@treemaker/*`) are our own and excluded.
 | Python-2.0 | 0 | 1 | `argparse`. |
 
 There are no GPL, AGPL, or LGPL npm dependencies.
+
+**`mediabunny` is the one copyleft dependency, and only file by file.** None of
+its source files carries the "Incompatible With Secondary Licenses" notice
+(Exhibit B of the MPL), so MPL §3.3 lets it ship inside a whole under GPL v2 or
+any later version. It asks for one thing in return: people who get the program
+must be told where the source of its files is, which `NOTICE` section 9 does.
+That holds while we use the published package unchanged; a patched copy would
+need its patched files published too. Look for the notice again when moving to a
+new version.
 
 **`@sentry/cli` must stay a devDependency.** The Functional Source License is not
 an open-source license: it carries a competing-use restriction (it forbids use in
