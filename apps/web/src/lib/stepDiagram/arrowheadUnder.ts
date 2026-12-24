@@ -23,6 +23,7 @@ import {
   arrowheadCorners,
   arrowheadReach,
   headReadsInDots,
+  strokedOutlinePoints,
   type Arrowhead,
   type DiagramProjector,
   type SvgPoint,
@@ -193,23 +194,21 @@ function headInFront(
   { inDots, leftOut }: { inDots: boolean; leftOut: boolean }
 ): HeadEnd {
   const { drawn, from, to, size, pens } = stroke;
-  const { head, mountain } = drawn;
-  const parts = strokeParts(stroke.toTip(drawn), runs, pens, { from, to });
+  const { head } = drawn;
+  const line = stroke.toTip(drawn);
+  const parts = strokeParts(line, runs, pens, { from, to });
   const whole = { stroke: parts, solid: solid(drawn), dots: [] };
   const last = runs[runs.length - 1];
   if (!last?.out) return whole;
   const { out, over } = last;
   const { touches, holds } = over.paper;
-  const near = to - out.at < HEAD_NEAR * size && arrowheadCorners(head, mountain).some(touches);
-  if (!near) return whole;
+  if (to - out.at >= HEAD_NEAR * size) return whole;
   const isUnder = out.at > to && out.atEdge && touches(head.tip);
-  if (isUnder && !leftOut)
-    return inDots
-      ? headUnder(stroke, last, true)
-      : { ...whole, solid: { ...solid(drawn), under: true } };
+  if (isUnder && !leftOut) return headUnder(stroke, last, inDots);
   // It has come round over that paper, in front.
   if (!isUnder && (touches(head.tip) || (out.at < to && touches(head.notch)))) return whole;
-  return { ...dotted(drawn, parts, pens.pen, (dot) => holds(dot)), solid: solid(drawn, over) };
+  const toHead = strokeParts(line, runs, pens, { from, to, dotsTo: to });
+  return { ...dotted(drawn, toHead, pens.pen, (dot) => holds(dot)), solid: solid(drawn, over) };
 }
 
 /** A head left out under the paper, laid where its arrow goes under, its point `tuck` past the paper's edge. */
@@ -266,7 +265,7 @@ function headUnder(
     from,
     // As far as its head, or, with none of that to see in front, the paper's edge.
     to: shows && !mountain ? stop : line.length,
-    dotsTo: mountain ? line.length : stop,
+    dotsTo: stop,
   });
   return {
     ...dotted(laid, parts, pen, (dot) => paper.holds(dot, clear ? undefined : 0)),
@@ -301,11 +300,8 @@ function dotted(
   pen: number,
   held: (dot: OutlineDot) => boolean
 ): Pick<HeadEnd, 'stroke' | 'dots'> {
-  const last = stroke[stroke.length - 1];
-  const row = last?.hidden ? last.dots : [];
-  const dots = headDots(arrowheadCorners(head, mountain), pen, { row, held });
-  // A half head's straight side is its stroke's own row.
-  const clear = ({ at }: OutlineDot) => mountain !== null || isClear(at, dots, pen);
+  const dots = headDots(arrowheadCorners(head, mountain), pen, held);
+  const clear = ({ at }: OutlineDot) => isClear(at, dots, pen);
   return {
     stroke: stroke.map((part) => (part.hidden ? { ...part, dots: part.dots.filter(clear) } : part)),
     dots,
@@ -314,10 +310,13 @@ function dotted(
 
 /** Whether all of a head is under some paper, clear of its edge. */
 function isUnder({ head, mountain }: LaidHead, paper: PaperOver, pen: number): boolean {
-  const [tip, ...rest] = arrowheadCorners(head, mountain);
+  const corners = arrowheadCorners(head, mountain);
+  const [tip, ...rest] = corners;
   const along = unit({ x: head.tip.x - head.notch.x, y: head.tip.y - head.notch.y });
   // Its barbs first: they are the last of it to go under.
-  return round([...rest, tip!], pen).every((at) => paper.holds({ at, along }));
+  const isHeld = round([...rest, tip!], pen).every((at) => paper.holds({ at, along }));
+  // The corners of a mountain fold's outline are mitred further out than a dot there.
+  return isHeld && (!mountain || strokedOutlinePoints(corners, pen).every(paper.covers));
 }
 
 /** Points along a head's sides, near enough each other to see what of it some paper is over. */

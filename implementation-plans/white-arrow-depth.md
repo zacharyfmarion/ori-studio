@@ -92,10 +92,13 @@ over each of its stretches; a mark without it draws as it did, dashes and all.
 
 ### Heads (`arrowheadUnder.ts`, `headDots.ts`)
 
-- In dots, a head has one on its tip, turned the way it points, one on each barb,
-  and its two sides alike. Where they run too near each other for two rows they
-  share one. A mountain's half head has its straight side in the stroke's own row.
-- What of a head reaches past the edge is in front, and solid.
+- In dots, a head has one on its tip, turned the way it points, one on each barb
+  and one on its notch, where its stroke's own dots stop. A whole head's two sides
+  are alike, and share a row where they run too near each other for two. A
+  mountain's half head has a row from its barb right up to its tip, and one along
+  its straight side as near the tip as that is clear of the first.
+- What of a head reaches past the edge is in front, and solid. It is cut by its
+  ink, not its corners: a mountain's outline is mitred past them.
 - A head that would stop right at an edge is laid a little further on, no more
   than about its own length, or up to half of that back where the paper's far edge
   is nearer, so that the dot on its tip is clear of the edge.

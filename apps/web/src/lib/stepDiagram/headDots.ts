@@ -3,46 +3,42 @@
  *
  * A head is only a few pens long, so the dots of its two long sides are nearer
  * each other than a stroke's. Its tip has one dot, turned the way the arrow
- * points, as has each barb, and its two sides share one row where they run too
- * near each other for two. A mountain fold's half head has its straight side in
- * the stroke's own row, which runs on to its tip, and the rest clear of that.
+ * points, as have each barb and its notch, where the dots of its stroke stop.
+ * Where its sides run too near each other for a row each, a whole head's share
+ * one, and a mountain fold's half head has only that of its slant side.
  *
  * Pure.
  */
-import { dotsAlong, isClear, spaced, unit, type OutlineDot } from './outlineDots';
+import { apart, dotsAlong, isClear, spaced, unit, type OutlineDot } from './outlineDots';
 import { HIDDEN_STROKE_DASH, type SvgPoint } from './stepDiagramGeometry';
 
 /** How far apart the dots from a barb to the tip are, in pens. */
 const DOT_EVERY = 2;
-/** How far apart those of its back are, clear of the others by the barb: a hidden stroke's. */
-const BACK_DOT_EVERY = HIDDEN_STROKE_DASH[0] + HIDDEN_STROKE_DASH[1];
-/** The nearest a half head's dots are to the line its stroke's row runs along, in pens. */
-const OFF_ROW = 1.2;
+/** How far apart those of its back, and of a half head's straight side, are: a hidden stroke's. */
+const STROKE_DOT_EVERY = HIDDEN_STROKE_DASH[0] + HIDDEN_STROKE_DASH[1];
+/** How finely a half head's straight side is gone along for where its dots can start and end, in pens. */
+const STEP = 1 / 8;
 
 /**
  * The dots of a head that are `held`, `corners` its corners in order from its
- * tip (`arrowheadCorners`), in a pen `pen` wide; a half head's but those already
- * in `row`, its stroke's, which goes on to its tip.
+ * tip (`arrowheadCorners`), in a pen `pen` wide.
  */
 export function headDots(
   corners: readonly SvgPoint[],
   pen: number,
-  { row, held }: { row: readonly OutlineDot[]; held: (dot: OutlineDot) => boolean }
+  held: (dot: OutlineDot) => boolean
 ): OutlineDot[] {
   const [tip, barb, notch, other] = corners as [SvgPoint, SvgPoint, SvgPoint, SvgPoint?];
   const along = unit({ x: tip.x - notch.x, y: tip.y - notch.y });
   const side = (from: SvgPoint, to: SvgPoint) => dotsAlong([from, to], DOT_EVERY * pen);
   const back = (from: SvgPoint, to: SvgPoint) =>
-    dotsAlong([from, to], BACK_DOT_EVERY * pen).slice(1, -1);
+    dotsAlong([from, to], STROKE_DOT_EVERY * pen).slice(1, -1);
   if (!other) {
-    const clear = ({ at }: OutlineDot) => {
-      const off = Math.abs((at.x - notch.x) * along.y - (at.y - notch.y) * along.x);
-      return off >= OFF_ROW * pen && isClear(at, row, pen);
-    };
-    const [corner, ...rest] = side(barb, tip);
-    const others = [...rest.slice(0, -1), ...back(barb, notch)].filter(clear);
+    const slant = [{ at: tip, along }, ...side(barb, tip).slice(0, -1)];
+    const straight = rowClearOf(slant, [notch, tip], pen, held);
+    const inTurn = [...slant, ...straight, ...back(barb, notch)];
     return spaced(
-      [corner!, ...others].filter(held).map((dot) => [dot]),
+      inTurn.map((dot) => [dot].filter(held)),
       pen
     );
   }
@@ -63,4 +59,21 @@ export function headDots(
     inTurn.map((dots) => dots.filter(held)),
     pen
   );
+}
+
+/**
+ * A row along a side from where it is `held`, on as far as it is clear of some
+ * other dots: only its first, with no room for two.
+ */
+function rowClearOf(
+  others: readonly OutlineDot[],
+  side: readonly SvgPoint[],
+  pen: number,
+  held: (dot: OutlineDot) => boolean
+): OutlineDot[] {
+  const places = dotsAlong(side, STEP * pen).filter(held);
+  const [first, last] = [places[0], places.filter(({ at }) => isClear(at, others, pen)).pop()];
+  if (!first || !last) return [];
+  if (apart(first.at, last.at) < DOT_EVERY * pen) return [first];
+  return dotsAlong([first.at, last.at], STROKE_DOT_EVERY * pen);
 }

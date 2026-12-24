@@ -2,11 +2,11 @@
  * A stroke that goes under the paper, as it is drawn there, in the projector's
  * units.
  *
- * What of it is in front is cut along the paper's edge where it goes under,
- * just short of the line that edge is drawn in, so that it shows to be under
- * it: closed outlines, to be filled. Under the paper it is a row of dots,
- * squares as wide as the pen, from the first place one is clear of that line,
- * and none where one would show past it.
+ * What of it is in front is cut along the paper's edge where it goes under, at
+ * the outside of the line that edge is drawn in (`paperOver`), so that it shows
+ * to be under it: closed outlines, to be filled. Under the paper it is a row of
+ * dots, squares as wide as the pen, from the first place one is clear of that
+ * line, and none where one would show past it.
  *
  * Pure.
  */

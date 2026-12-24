@@ -8,7 +8,12 @@ import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
 import { arrowAtDepths, arrowUnder } from '../../lib/stepDiagram/arrowUnder';
 import { markRingWidth } from '../../lib/stepDiagram/labelLayout';
 import { apart, dotOutline } from '../../lib/stepDiagram/outlineDots';
-import { arrowheadCorners, type SvgPoint } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  arrowheadCorners,
+  strokedOutlinePoints,
+  WHITE_ARROW_MITER_LIMIT,
+  type SvgPoint,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { coverOfInk } from '../../lib/stepDiagram/paperOver';
 import type { GoingUnder } from '../../lib/stepDiagram/stepDiagramModel';
 import { lineUnder, ringUnder } from '../../lib/stepDiagram/strokeUnder';
@@ -27,6 +32,11 @@ import type { PictureLayers } from './pictureGeometry';
 import { underAny } from './tuckedHead.testSupport';
 
 type Shape = Partial<KnownDiagramAnnotation> & Pick<KnownDiagramAnnotation, 'kind'>;
+/** How a shape is tried: so many mm long, 25 where that is not said, and in a diagram in colour or not. */
+interface Tried {
+  long?: number;
+  inColor?: boolean;
+}
 
 const SHAPES = [
   ['a valley arrow', { kind: 'valley-arrow', bend: -0.2 }],
@@ -38,6 +48,13 @@ const SHAPES = [
   ],
   ['a looped fold-and-unfold arrow', { kind: 'fold-unfold-arrow', bend: 0.2, hook: 'tail' }],
   ['a pleat arrow', { kind: 'pleat-arrow' }],
+  ['a short valley arrow', { kind: 'valley-arrow', bend: 0.2 }, { long: 7 }],
+  ['a short mountain arrow', { kind: 'mountain-arrow', bend: 0.2 }, { long: 7 }],
+  [
+    'a short fold-and-unfold arrow',
+    { kind: 'fold-unfold-arrow', bend: -0.2, fromTail: true, tightReturn: true },
+    { long: 7 },
+  ],
   ['a white arrow', { kind: 'white-arrow', width: 'regular', tail: 'square', bend: -0.15 }],
   [
     'a solid arrow',
@@ -47,10 +64,10 @@ const SHAPES = [
   ['a mountain line', { kind: 'mountain-line' }],
   ['a solid line', { kind: 'solid-line' }],
   ['a circle', { kind: 'circle' }],
-  ['a valley line in its own colour', { kind: 'valley-line' }, true],
-  ['a mountain line in its own colour', { kind: 'mountain-line' }, true],
-  ['a solid line in its own colour', { kind: 'solid-line', color: '#cc2200' }, true],
-] as [string, Shape, inColor?: boolean][];
+  ['a valley line in its own colour', { kind: 'valley-line' }, { inColor: true }],
+  ['a mountain line in its own colour', { kind: 'mountain-line' }, { inColor: true }],
+  ['a solid line in its own colour', { kind: 'solid-line', color: '#cc2200' }, { inColor: true }],
+] as [string, Shape, Tried?][];
 
 const PAPER = documentPaperStyleOf(DEFAULT_DIAGRAM_STYLE);
 /** A diagram whose fold lines are in colours, not the ink of the paper's edges. */
@@ -72,9 +89,17 @@ interface Drawn {
   /** What is solid of it. */
   front: SvgPoint[][];
   dots: SvgPoint[][];
-  /** The outline of its head, or of the whole of a white arrow, and the paper that hides some of its ink, and of what it is filled with. */
-  clipped: { outline: SvgPoint[]; ofInk: SvgPoint[][]; ofFill: SvgPoint[][] } | null;
+  /** Its head, or the whole of a white arrow. */
+  outlined: Outlined | null;
   pen: number;
+}
+
+/** Points round what is drawn of an outline: its ink, and what it is filled with where that is not its ink. */
+interface Outlined {
+  ink: SvgPoint[];
+  fill: SvgPoint[];
+  /** The paper that hides some of each; null for one that is all under it. */
+  over: { ink: SvgPoint[][]; fill: SvgPoint[][] } | null;
 }
 
 /**
@@ -91,20 +116,19 @@ function drawnOf(
   const px = CARD_FRAME_PX * size;
   const { context, lines, primitives } = annotationDrawing([mark], frame, px, style, layers);
   const { project, marks } = context;
-  const clippedBy = (outline: SvgPoint[], over: Pick<GoingUnder, 'cover' | 'lap'>) => {
-    const [ofInk, ofFill] = [coverOfInk(over), over.cover].map((cover) =>
-      cover.map((ring) => ring.map((point) => project(point)))
-    ) as [SvgPoint[][], SvgPoint[][]];
-    return { outline, ofInk, ofFill };
+  const covers = ({ cover, lap = 0 }: Pick<GoingUnder, 'cover' | 'lap'>): Outlined['over'] => {
+    const rings = (of: GoingUnder['cover']) =>
+      of.map((ring) => ring.map((point) => project(point)));
+    return { ink: rings(coverOfInk({ cover, lap })), fill: rings(cover) };
   };
-  const parted = (ink: SvgPoint[][], pen: number, clipped: Drawn['clipped'] = null): Drawn => {
+  const parted = (ink: SvgPoint[][], pen: number, outlined: Outlined | null = null): Drawn => {
     const isDot = (outline: SvgPoint[]) =>
       outline.length === 4 &&
       outline.every((a, i) => Math.abs(apart(a, outline[(i + 1) % 4]!) - pen) < 1e-3 * pen);
     return {
       front: ink.filter((outline) => !isDot(outline)),
       dots: ink.filter(isDot),
-      clipped,
+      outlined,
       pen,
     };
   };
@@ -115,17 +139,22 @@ function drawnOf(
         .filter(({ role }) => role.endsWith('-hidden') === isUnder)
         .flatMap(({ cut }) => outlinesOf(cut!.d))
     );
-    return { front: front!, dots: dots!, clipped: null, pen: 2 * lines[0]!.halfWidth };
+    return { front: front!, dots: dots!, outlined: null, pen: 2 * lines[0]!.halfWidth };
   }
   const primitive = primitives[0]!;
   const pen = project.pens.arrow.width * project.ink;
   if (primitive.kind === 'white-arrow') {
     const outline = whiteArrowLaid(primitive, project)!;
     const dots = whiteArrowDots(outline, primitive.under!, project, pen);
+    const fill = along(outline, pen / 4);
     return parted(
       dots.map((dot) => dotOutline(dot, pen)),
       pen,
-      clippedBy(outline, primitive.under!)
+      {
+        ink: [...fill, ...strokedOutlinePoints(outline, pen, WHITE_ARROW_MITER_LIMIT)],
+        fill,
+        over: covers(primitive.under!),
+      }
     );
   }
   if (primitive.kind === 'line') {
@@ -145,12 +174,15 @@ function drawnOf(
     return parted(ringUnder(at, radius, { hidden, goesUnder }, project, width), width);
   }
   const { ink, head } = arrowUnder(arrowAtDepths(primitive)!, project, marks)!;
-  const clipped = head && !head.under && head.over;
-  return parted(
-    ink,
-    pen,
-    clipped ? clippedBy(arrowheadCorners(head.head, head.mountain), clipped) : null
-  );
+  if (!head) return parted(ink, pen);
+  const corners = arrowheadCorners(head.head, head.mountain);
+  const sides = along(corners, pen / 4);
+  return parted(ink, pen, {
+    // A mountain fold's is an outline in the arrow's pen, any other all ink.
+    ink: head.mountain ? [...sides, ...strokedOutlinePoints(corners, pen)] : sides,
+    fill: head.mountain && !head.under ? sides : [],
+    over: head.under ? null : covers(head.over ?? { cover: [] }),
+  });
 }
 
 /** The outlines some path data draws, all of it lines. */
@@ -186,12 +218,12 @@ interface Place {
   hidden: boolean;
 }
 
-/** Where a mark goes under a flap: the mark, the picture's layers, and how far a point of a drawing is into the flap from its edge. */
-function placed(shape: Shape, { end, under, lean, size, hidden }: Place) {
-  // 25 mm of it across the middle, or a circle its edge cuts across.
+/** Where a mark so long goes under a flap: the mark, the picture's layers, and how far a point of a drawing is into the flap from its edge. */
+function placed(shape: Shape, long: number, { end, under, lean, size, hidden }: Place) {
+  // Across the middle, or a circle its edge cuts across.
   const [from, to] = [
-    [12.5, 25.13],
-    [37.5, 24.87],
+    [25 - long / 2, 25.13],
+    [25 + long / 2, 24.87],
   ] as const;
   const centre = [26 - under / 6, 25] as const;
   const isCircle = shape.kind === 'circle';
@@ -230,12 +262,13 @@ function placed(shape: Shape, { end, under, lean, size, hidden }: Place) {
 }
 
 /** What of the way a mark is drawn there is not as it should be; null where the flap is not over one end of it alone. */
-function amiss(shape: Shape, place: Place, inColor: boolean): string[] | null {
-  const { mark, layers, into } = placed(shape, place);
+function amiss(shape: Shape, place: Place, { long = 25, inColor = false }: Tried): string[] | null {
+  if (place.under > long - 1) return null;
+  const { mark, layers, into } = placed(shape, long, place);
   const { most } = markDepths(mark, { layers, marks: [mark], ...CANVAS_SIZES })!;
   const drawn = drawnOf(mark, layers, place.size, inColor ? IN_COLOR : DEFAULT_DIAGRAM_STYLE);
   if (!drawn || most.from + most.to !== 1) return null;
-  const { front, dots, clipped, pen } = drawn;
+  const { front, dots, outlined, pen } = drawn;
   const wrong: string[] = [];
   const slight = 0.02 * pen;
   if (place.hidden && dots.length > 0) wrong.push('dots, though hidden');
@@ -246,13 +279,19 @@ function amiss(shape: Shape, place: Place, inColor: boolean): string[] | null {
   const inkEnds = inColor ? -HALF_EDGE : LAP - HALF_EDGE;
   const furthest = Math.max(...front.flatMap((outline) => along(outline, pen / 4)).map(into));
   if (furthest > inkEnds + slight) wrong.push('solid over the line of the edge');
-  if (!clipped && front.length > 0 && furthest < inkEnds - slight)
+  if (!outlined?.over?.ink.length && front.length > 0 && furthest < inkEnds - slight)
     wrong.push('solid short of the edge');
-  for (const at of clipped ? along(clipped.outline, pen / 4) : [])
-    for (const [cover, ends, what] of [
-      [clipped!.ofInk, inkEnds, 'a head'],
-      [clipped!.ofFill, -HALF_EDGE, 'what fills a head'],
-    ] as const) {
+  if (!outlined) return wrong;
+  const { ink, fill, over } = outlined;
+  if (!over) {
+    if (ink.some((at) => into(at) < HALF_EDGE - slight)) wrong.push('a head under it on the edge');
+    return wrong;
+  }
+  for (const [points, cover, ends, what] of [
+    [ink, over.ink, inkEnds, 'a head'],
+    [fill, over.fill, -HALF_EDGE, 'what fills a head'],
+  ] as const)
+    for (const at of points) {
       const isHidden = underAny(at, cover);
       if (!isHidden && into(at) > ends + slight) wrong.push(`${what} over the line of the edge`);
       if (isHidden && into(at) < ends - slight) wrong.push(`${what} hidden short of the edge`);
@@ -263,19 +302,21 @@ function amiss(shape: Shape, place: Place, inColor: boolean): string[] | null {
 describe('where a mark goes under a flap', () => {
   it.each(SHAPES)(
     '%s is solid as far as the line of its edge, and dotted or hidden from there',
-    (_, shape, inColor = false) => {
+    (_, shape, tried = {}) => {
       const isLine = shape.kind.endsWith('-line') || shape.kind === 'circle';
       const hasHidden = !isLine && shape.kind !== 'pleat-arrow';
       const ends = isLine ? (['from'] as const) : (['from', 'to'] as const);
+      const { long = 25 } = tried;
       const wrong: string[] = [];
       let [places, partly] = [0, 0];
       for (const size of [1, 2.5])
         for (const lean of [-70, -35, 0, 45, 72])
-          for (const under of [1.5, 4, 12.5])
+          // By one end, across the middle, and by the head at the other.
+          for (const under of [1.5, 4, long / 2, long - 3.4, long - 2.4])
             for (const end of ends)
               for (const hidden of hasHidden ? [false, true] : [false]) {
                 const place = { end, under, lean, size, hidden };
-                const found = amiss(shape, place, inColor);
+                const found = amiss(shape, place, tried);
                 places += 1;
                 if (found) partly += 1;
                 for (const what of found ?? []) wrong.push(`${what}: ${JSON.stringify(place)}`);

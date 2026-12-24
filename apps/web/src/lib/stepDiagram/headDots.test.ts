@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { headDots } from './headDots';
-import { apart, dotsAlong, type OutlineDot } from './outlineDots';
+import { apart, type OutlineDot } from './outlineDots';
 import { arrowheadAt, arrowheadCorners, type SvgPoint } from './stepDiagramGeometry';
 
 /** A head pointing right, its notch at the start of the axis. */
 const HEAD = arrowheadAt({ x: 0, y: 0 }, { x: 1, y: 0 }, 10);
 /** What a mountain fold's barb stands away from: a point far below it. */
 const BELOW = { x: 0, y: 1000 };
-const all = { row: [], held: () => true };
+const all = () => true;
 
 const on = (dots: readonly OutlineDot[], corner: SvgPoint, by = 1e-6) =>
   dots.filter((dot) => apart(dot.at, corner) < by).length;
@@ -40,7 +40,7 @@ describe('a head in dots', () => {
 
   it('leaves out both of two that match where only one is held', () => {
     const held = ({ at }: OutlineDot) => at.x > notch!.x && at.y < 1e-6;
-    const dots = headDots(corners, 1, { row: [], held });
+    const dots = headDots(corners, 1, held);
     expect(dots.length).toBeGreaterThan(0);
     for (const { at } of dots) expect(at.y).toBeLessThan(1e-6);
   });
@@ -48,22 +48,54 @@ describe('a head in dots', () => {
 
 describe('a mountain fold’s half head in dots', () => {
   const corners = arrowheadCorners(HEAD, BELOW);
-  const [tip, barb, notch] = corners;
-  /** Its stroke's own dots, which run on along its straight side to the tip. */
-  const row = dotsAlong([{ x: notch!.x - 30, y: notch!.y }, tip!], 3);
+  const [tip, barb, notch] = corners as [SvgPoint, SvgPoint, SvgPoint];
+  /** Pens from a thin one to a thick one, the third as thick for a head this long as arrows are drawn in. */
+  const PENS = [0.4, 0.8, 1.33, 1.7, 2];
+  /** How far from the tip those dots are that are on the side from there to `corner`, in turn. */
+  const alongSide = (dots: readonly OutlineDot[], corner: SvgPoint) => {
+    const long = apart(tip, corner);
+    return dots
+      .filter(({ at }) => Math.abs(apart(tip, at) + apart(at, corner) - long) < 1e-6)
+      .map(({ at }) => apart(tip, at))
+      .sort((a, b) => a - b);
+  };
 
-  it('has one on its barb, and the rest clear of its stroke’s row, which has its tip', () => {
+  it('has one on its tip, its barb and its notch, no two too near', () => {
     expect(corners).toHaveLength(3);
-    const dots = headDots(corners, 1, { row, held: () => true });
-    expect(on(dots, barb!)).toBe(1);
-    expect(on(dots, tip!, 1.6)).toBe(0);
-    expect(dots.length).toBeGreaterThan(1);
-    expect(nearest([...dots, ...row])).toBeGreaterThanOrEqual(1.6 - 1e-9);
-    // None on its straight side, for the row to have two there.
-    for (const { at } of dots) expect(Math.abs(at.y - notch!.y)).toBeGreaterThan(1);
+    for (const pen of PENS) {
+      const dots = headDots(corners, pen, all);
+      for (const corner of [tip, barb, notch]) expect(on(dots, corner)).toBe(1);
+      expect(nearest(dots)).toBeGreaterThanOrEqual(1.6 * pen - 1e-9);
+      expect(dots.find((dot) => apart(dot.at, tip) < 1e-6)!.along).toEqual({ x: 1, y: 0 });
+    }
   });
 
-  it('has none that are not held', () => {
-    expect(headDots(corners, 1, { row, held: () => false })).toEqual([]);
+  it('has its slant side’s row right up to the tip, evenly', () => {
+    for (const pen of PENS) {
+      const row = alongSide(headDots(corners, pen, all), barb);
+      const gaps = row.slice(1).map((at, i) => at - row[i]!);
+      expect(Math.min(...gaps)).toBeCloseTo(Math.max(...gaps));
+      expect(gaps[0]).toBeLessThan(2.5 * pen);
+    }
+  });
+
+  it('has its straight side’s as near the tip as they are clear of those', () => {
+    for (const pen of PENS.slice(0, 3)) {
+      const [, first, ...rest] = alongSide(headDots(corners, pen, all), notch);
+      expect(first).toBeLessThan(3.5 * pen);
+      expect(rest.length).toBeGreaterThan(0);
+    }
+    // In a thicker pen there is room for its notch's alone.
+    for (const pen of PENS.slice(3))
+      expect(alongSide(headDots(corners, pen, all), notch)).toHaveLength(2);
+  });
+
+  it('starts its straight side where that is held', () => {
+    const held = ({ at }: OutlineDot) => at.x > notch.x + 2;
+    const straight = alongSide(headDots(corners, 0.6, held), notch);
+    const first = tip.x - straight.at(-1)!;
+    expect(first).toBeGreaterThan(notch.x + 2);
+    expect(first).toBeLessThan(notch.x + 2.2);
+    expect(headDots(corners, 1, () => false)).toEqual([]);
   });
 });

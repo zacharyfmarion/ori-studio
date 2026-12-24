@@ -18,6 +18,8 @@ export interface PaperOver {
   hasEdge: boolean;
   /** Whether it hides a mark's ink at a point: that is under it, or on the line its edge is drawn in. */
   touches(at: SvgPoint): boolean;
+  /** Whether a point is under it, clear of that line. */
+  covers(at: SvgPoint): boolean;
   /** Whether a dot there is under it, at least `gap` pens clear of that line. */
   holds(dot: OutlineDot, gap?: number): boolean;
   /** Whether nothing of a dot there would show past it. */
@@ -38,6 +40,7 @@ const EDGE_MITER = 4;
 const EVERYWHERE: PaperOver = {
   hasEdge: false,
   touches: () => true,
+  covers: () => true,
   holds: () => true,
   hides: () => true,
 };
@@ -51,20 +54,18 @@ export function paperOver(
   const { cover, edge = 0, lap = 0 } = over;
   if (cover.length === 0) return EVERYWHERE;
   const isOver = within(cover, project);
+  const line = 2 * edge * project.scale;
+  const isOverRound = ({ x, y }: SvgPoint, by: number) =>
+    ROUND_A_DOT.every((way) => isOver({ x: x + by * way.x, y: y + by * way.y }));
   const hides = (dot: OutlineDot) => dotOutline(dot, pen).every(isOver);
   return {
     hasEdge: true,
     touches: lap > 0 ? within(coverOfInk(over), project) : isOver,
+    covers: (at) => isOverRound(at, line),
     hides,
-    holds: (dot, gap = DOT_FROM_EDGE) => {
-      // From the dot's middle: past its corners, the gap and the line itself.
-      const clear = (Math.SQRT1_2 + gap) * pen + 2 * edge * project.scale;
-      const { x, y } = dot.at;
-      return (
-        hides(dot) &&
-        ROUND_A_DOT.every((way) => isOver({ x: x + clear * way.x, y: y + clear * way.y }))
-      );
-    },
+    // From the dot's middle: past its corners, the gap and the line itself.
+    holds: (dot, gap = DOT_FROM_EDGE) =>
+      hides(dot) && isOverRound(dot.at, (Math.SQRT1_2 + gap) * pen + line),
   };
 }
 
