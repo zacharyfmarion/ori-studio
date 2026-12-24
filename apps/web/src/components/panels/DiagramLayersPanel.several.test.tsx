@@ -286,27 +286,28 @@ describe('what several are offered (D2)', () => {
     expect(inspector()!.querySelector('textarea')!.value).toBe('B');
   });
 
-  it('gives any two kinds no row either lacks alone, and two of a kind every row but Text and an anchor', () => {
-    const twins = EVERY_KIND.map((each) => ({ ...each, id: `${each.id}-2` }));
-    open(...EVERY_KIND, ...twins);
-    const rowsOf = (...ids: string[]) => {
-      act(() => state().selectDiagramAnnotations(ids));
-      return rows();
-    };
-    const alone = new Map(EVERY_KIND.map(({ id }) => [id, rowsOf(id)]));
-    for (const [at, { id }] of EVERY_KIND.entries()) {
-      const own = alone.get(id)!.filter((name) => !['Text', 'Anchor', 'Point'].includes(name!));
-      expect(rowsOf(id, `${id}-2`), id).toEqual(own);
-      for (const { id: other } of EVERY_KIND.slice(at + 1)) {
-        const together = rowsOf(id, other);
-        const both = own.filter((name) => alone.get(other)!.includes(name));
+  // One test for each kind, against the kinds after it: every pair in one test runs past its time on a slow machine.
+  it.each(EVERY_KIND.map((mark, at) => [mark.kind, mark, EVERY_KIND.slice(at + 1)] as const))(
+    'gives %s no row with another kind that either lacks alone, and two of it every row but Text and an anchor',
+    (_kind, mark, others) => {
+      const twin = { ...mark, id: `${mark.id}-2` };
+      open(mark, twin, ...others);
+      const rowsOf = (...ids: string[]) => {
+        act(() => state().selectDiagramAnnotations(ids));
+        return rows();
+      };
+      const own = rowsOf(mark.id).filter((name) => !['Text', 'Anchor', 'Point'].includes(name!));
+      expect(rowsOf(mark.id, twin.id)).toEqual(own);
+      for (const { id: other } of others) {
+        const both = rowsOf(other).filter((name) => own.includes(name));
+        const together = rowsOf(mark.id, other);
         expect(
           together.filter((name) => !both.includes(name)),
-          `${id} with ${other}`
+          `with ${other}`
         ).toEqual([]);
       }
     }
-  });
+  );
 
   it('offers the flips, and Flip Arc and Reset Shape where every one could; never Turn 90°', () => {
     open(
