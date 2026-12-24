@@ -395,7 +395,9 @@ function aimAt(
  */
 function aimBetween(from: Aim, to: Aim, settled: number, camera: Mat3): Aim {
   const [a, b] = [lensOf(from, camera), lensOf(to, camera)];
-  const share = shareOfSize(a, b, settled, applyMat3(camera, to.centre)[2]);
+  // The middle of the smaller place is in front of either eye. That of the larger can lie behind the other's.
+  const { centre } = from.radius < to.radius ? from : to;
+  const share = shareOfSize(a, b, settled, applyMat3(camera, centre)[2]);
   const between = (one: number, other: number) => one + (other - one) * share;
   const radius = between(from.radius, to.radius);
   const distance = radius * FOLDED_3D_CAMERA_DISTANCE_FACTOR;
@@ -438,8 +440,8 @@ function lensOf({ centre, radius, scale, principal }: Aim, camera: Mat3): Lens {
 
 /** The share of the way from `a` to `b` at which a thing `near` along the line of sight has done `settled` of its growth. */
 function shareOfSize(a: Lens, b: Lens, settled: number, near: number): number {
-  const [far, close] = [a.eye - near, b.eye - near];
-  const size = (a.focal / far) ** (1 - settled) * (b.focal / close) ** settled;
-  const [done, left] = [size * far - a.focal, b.focal - size * close];
-  return Math.abs(done + left) < 1e-6 * a.focal ? settled : done / (done + left);
+  const [start, end] = [a.eye - near, b.eye - near];
+  const growth = Math.log(b.focal / end / (a.focal / start));
+  const grown = growth === 0 ? settled : Math.expm1(growth * settled) / Math.expm1(growth);
+  return (start * grown) / (start * grown + end * (1 - grown));
 }

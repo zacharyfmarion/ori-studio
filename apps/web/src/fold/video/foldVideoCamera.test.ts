@@ -411,8 +411,20 @@ describe('the frame', () => {
     }
   });
 
+  it('changes little then on its way between places too, where both draw the paper at one size', () => {
+    // Seen from above, the sheet and a strip of it are as tall as each other.
+    const strip: Place[] = SHEET.map(([x, y]) => [0.7 + 0.3 * x, y, 0]);
+    const video = videoOf(stillOf(SHEET), [[cutTo(strip)], [cutTo(strip)]]);
+    const turnedBy = (yaw: number) =>
+      video.pictureAt(during(1, { settled: 0.5 }), look({ orbit: { yaw, pitch: 0, roll: 0 } }));
+    const above = turnedBy(0);
+    turnedBy(0.001).forEach(([x, y], k) => {
+      expect(Math.hypot(x - above[k]![0], y - above[k]![1])).toBeLessThan(2);
+    });
+  });
+
   it('keeps the paper in the picture all the way from one place to the next', () => {
-    // A corner of the sheet, a fifth of its size, in each corner of it.
+    // A corner of the sheet, a fifth of its size, in each corner of it: closed up to, and opened out from.
     for (const [x0, y0] of [
       [0, 0],
       [0.8, 0],
@@ -420,11 +432,14 @@ describe('the frame', () => {
       [0.8, 0.8],
     ] as const) {
       const corner: Place[] = SHEET.map(([x, y]) => [x0 + x / 5, y0 + y / 5, 0]);
-      const video = videoOf(stillOf(SHEET), [[cutTo(corner)], [foldAt(corner, x0 + 0.1)]]);
+      const closed = videoOf(stillOf(SHEET), [[cutTo(corner)], [foldAt(corner, x0 + 0.1)]]);
+      const opened = videoOf(stillOf(corner), [[cutTo(corner)], [cutTo(SHEET)]]);
       for (const orbit of ORBITS) {
         for (let k = 0; k <= 10; k += 1) {
-          const picture = video.pictureAt(during(1, { settled: k / 10 }), look({ orbit }));
-          expectInside(picture, look(), SQUARE);
+          for (const { pictureAt } of [closed, opened]) {
+            const picture = pictureAt(during(1, { settled: k / 10 }), look({ orbit }));
+            expectInside(picture, look(), SQUARE);
+          }
         }
       }
     }
