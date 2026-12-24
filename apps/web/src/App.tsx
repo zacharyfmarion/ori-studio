@@ -16,7 +16,11 @@ import { PaperExportModal } from './components/paperExport/PaperExportModal';
 import { DiagramExportModal } from './components/diagram/DiagramExportModal';
 import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBrowser';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
-import { FoldImportOverlay, FoldInsertOverlay } from './components/fold/FoldGate';
+import {
+  FoldImportOverlay,
+  FoldInsertOverlay,
+  FoldVideoExportOverlay,
+} from './components/fold/FoldGate';
 import { CpEditorMount } from './components/cp-editor/CpEditorMount';
 import { LayerOrderDialogMount } from './components/layer-order/LayerOrderDialogMount';
 import { isLayerOrderDialogOpen } from './layer-order/dialog/layerOrderDialogGateway';
@@ -236,6 +240,9 @@ export default function App() {
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="diagram-export">
         <DiagramExportModal />
+      </OverlayErrorBoundary>
+      <OverlayErrorBoundary id="fold-video-export">
+        <FoldVideoExportOverlay />
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="settings">
         <SettingsModal />

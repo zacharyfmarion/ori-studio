@@ -23,7 +23,7 @@ import { focusedElement, usePaperExportUiStore } from '../../store/paperExportUi
 import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
-import { shownFoldSequence } from '../../store/workspaceStore/foldState';
+import { shownFoldTitle } from '../../store/workspaceStore/foldState';
 import type { FoldSampleId } from '../engine/foldEngineIoSamples';
 import { actionStatus, currentFoldPath } from '../sequence/foldCommands';
 import { useFoldVideoUiStore } from '../video/foldVideoUiStore';
@@ -75,10 +75,7 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
   return {
     session: foldSession(),
     t: i18n.t.bind(i18n),
-    title: () => {
-      const state = useWorkspaceStore.getState();
-      return shownFoldSequence(state)?.document.title || state.workspaceTitle;
-    },
+    title: () => shownFoldTitle(useWorkspaceStore.getState()),
     blocked: (why) => toast.error(blockedMessage(why)),
     sendToEdit: async (payload) => {
       const store = useWorkspaceStore.getState();

@@ -1,0 +1,118 @@
+import { useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FOLD_VIDEO_SIZES } from '../../../fold/video/foldVideo';
+import type { FoldVideoExportBinding } from '../../../fold/video/useFoldVideoExport';
+import { Button } from '../../ui/Button';
+import { DialogFootNote } from '../../ui/DialogFootNote';
+import { ProgressBar } from '../../ui/ProgressBar';
+import styles from './FoldVideoFooter.module.css';
+
+/** The file to be, or what stands in its way, and Cancel and Export. */
+export function FoldVideoFooter({ binding }: { binding: FoldVideoExportBinding }) {
+  const { t } = useTranslation();
+  const { work, percent, canExport, dismiss } = binding;
+  const settling = work === 'stopping' || work === 'saving';
+  const confirm = t('dialogs:foldVideo.confirm', 'Export video');
+  return (
+    <div className={styles.footer}>
+      <div className={styles.note}>
+        <Note binding={binding} />
+      </div>
+      {/* Refused rather than disabled while they wait: disabled, the one just pressed would drop focus. */}
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-disabled={settling || undefined}
+        onClick={settling ? undefined : dismiss}
+      >
+        {work === 'making' || work === 'stopping'
+          ? t('dialogs:diagramExport.stop', 'Stop')
+          : t('dialogs:common.cancel', 'Cancel')}
+      </Button>
+      <Button size="sm" variant="primary" type="submit" aria-disabled={!canExport || undefined}>
+        <span className={styles.export}>
+          <span data-covered={percent !== null || undefined}>{confirm}</span>
+          {percent !== null && (
+            <span className={styles.share}>
+              {t('dialogs:foldVideo.share', '{{percent}}%', { percent })}
+            </span>
+          )}
+        </span>
+      </Button>
+    </div>
+  );
+}
+
+/** One line: how an export is going or why it failed, what keeps it from starting, or the file it will make. */
+function Note({ binding }: { binding: FoldVideoExportBinding }) {
+  const { t } = useTranslation();
+  const { player, percent, exportError, status, reading, stepsIn, retry, filename, settings } =
+    binding;
+  const picture = useSyncExternalStore(player.subscribe, player.picture);
+  const tryAgain = t('dialogs:diagramExport.retry', 'Try again');
+
+  if (percent !== null) {
+    return (
+      <ProgressBar label={t('dialogs:foldVideo.making', 'Making the video')} percent={percent} />
+    );
+  }
+  if (exportError !== null) {
+    return (
+      <DialogFootNote tone="danger" layout="wide">
+        {t('dialogs:paperExport.saveFailed', 'Couldn’t export: {{message}}', {
+          message: exportError,
+        })}
+      </DialogFootNote>
+    );
+  }
+  if (status === 'failed') {
+    return (
+      <DialogFootNote tone="danger" layout="wide" action={{ label: tryAgain, run: retry }}>
+        {t('dialogs:foldVideo.readFailed', 'Couldn’t work out how the paper moves.')}
+      </DialogFootNote>
+    );
+  }
+  if (status === 'undrawable') return null;
+  if (reading?.means.records === false) {
+    return (
+      <DialogFootNote tone="danger" layout="wide">
+        {t(
+          'dialogs:foldVideo.unrecordable',
+          'This browser can’t make MP4 videos. A current Chrome, Edge, Firefox or Safari can.'
+        )}
+      </DialogFootNote>
+    );
+  }
+  if (picture === 'failed') {
+    return (
+      <DialogFootNote
+        tone="danger"
+        layout="wide"
+        action={{ label: tryAgain, run: () => player.retry() }}
+      >
+        {t('dialogs:foldVideo.drawFailed', 'Couldn’t draw the preview.')}
+      </DialogFootNote>
+    );
+  }
+  if (status === 'reading') {
+    return reading ? (
+      <span>
+        {t('dialogs:foldVideo.readingOf', 'Working out the motion… {{done}} of {{total}}', {
+          done: stepsIn,
+          total: reading.script.steps.length,
+        })}
+      </span>
+    ) : (
+      <span>{t('dialogs:foldVideo.reading', 'Working out the motion…')}</span>
+    );
+  }
+  const { width, height } = FOLD_VIDEO_SIZES[settings.shape];
+  return (
+    <>
+      <span className={styles.name} title={filename}>
+        {filename}
+      </span>
+      <span className={styles.size}>{` · ${width} × ${height}`}</span>
+    </>
+  );
+}

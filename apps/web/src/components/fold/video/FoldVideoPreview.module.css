@@ -1,0 +1,79 @@
+/*
+ * The video's preview (FoldVideoPreview.tsx): its picture at fit in the space
+ * there is, in the shape the file will have, and the player's row under it.
+ */
+.column {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+  container-type: size;
+}
+
+.stage > * {
+  grid-area: 1 / 1;
+}
+
+/* A picture of the shape before stays whole until the first of the new one: it is never stretched. */
+.picture {
+  --inset: var(--space-3);
+
+  width: min(
+    calc(100cqw - 2 * var(--inset)),
+    calc((100cqh - 2 * var(--inset)) * var(--picture-aspect, 1))
+  );
+  aspect-ratio: var(--picture-aspect, 1);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  /* A finger turns the model here; it never scrolls the window. */
+  touch-action: none;
+}
+
+.picture[data-blank] {
+  background: none;
+}
+
+.picture[data-turnable] {
+  cursor: grab;
+}
+
+.picture[data-turnable]:active {
+  cursor: grabbing;
+}
+
+.undrawable {
+  max-width: 36ch;
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* Over the corner, so nothing moves as it comes and goes. */
+.reset {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+}
+
+@media (max-width: 620px) {
+  .stage {
+    min-height: 0;
+  }
+}
