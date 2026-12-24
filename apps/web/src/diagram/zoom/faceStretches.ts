@@ -131,9 +131,9 @@ export interface SegmentPart<T> {
 
 /**
  * A segment's parts by what `partAt` says they are, null for none: asked of
- * the middle of each stretch between two of its `cuts`, which answers for the
- * stretch. One no longer than `hair` is where two cuts are one; parts that
- * touch and are the same are one.
+ * the middle of each stretch between two of its `cuts`, in order along it,
+ * which answers for the stretch. One no longer than `hair` is where two cuts
+ * are one; parts that touch and are the same are one.
  */
 export function partsBetween<T>(
   cuts: readonly number[],

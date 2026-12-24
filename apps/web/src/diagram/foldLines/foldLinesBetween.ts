@@ -30,7 +30,8 @@ import { intoBox, outlineIntoBox, stepWindow, trimmedAtFrame } from '../zoom/zoo
 import { paperFacesOnce, type StepFaces } from '../zoom/zoomImprint';
 import { stretchInside } from '../zoom/zoomModel';
 import { changedCreases, lengthOf, SPECK, type ChangedCrease } from './changedCreases';
-import { placeFoldLines, type PlacedFoldLine } from './placeFoldLines';
+import { foldedSheet } from './foldedSheet';
+import { placeFoldLines, type CreasesOnPaper, type PlacedFoldLine } from './placeFoldLines';
 import { stepPatternOf, type StepPattern } from './stepPattern';
 
 /** A line drawn on a step from the next one, in the units its marks are in. */
@@ -166,14 +167,15 @@ function workedOut(
   if (!change) return { none: 'another-design' };
 
   const onPaper = { unit: now.unit, rounding: then.rounding };
-  const drawn = (creases: readonly ChangedCrease[]) =>
-    onStep(step, placeFoldLines(faces, creases, onPaper));
+  const drawn = (creases: readonly ChangedCrease[], by: Partial<CreasesOnPaper>) =>
+    onStep(step, placeFoldLines(faces, creases, { ...onPaper, ...by }));
   // A step its import has not folded yet shows its pattern for want of a picture.
   const showsFolds =
     posedRenderOf(next.source)?.mode === 'crease-pattern' && next.importStatus === undefined;
-  const folds = showsFolds ? [] : drawn(change.folds);
+  const folds = showsFolds ? [] : drawn(change.folds, { folded: foldedSheet(then) });
   const folding = !showsFolds && (change.turns || some(change.folds));
-  const lines = folds.length > 0 || folding ? folds : drawn(change.creases);
+  const had = now.creases.filter(({ role }) => role === 'flat');
+  const lines = folds.length > 0 || folding ? folds : drawn(change.creases, { had });
   if (lines.length > MAX_STEP_ANNOTATIONS) return { none: 'too-many' };
   if (lines.length > 0) return { lines };
   if (showsFolds && !some(change.creases) && some(change.folds))

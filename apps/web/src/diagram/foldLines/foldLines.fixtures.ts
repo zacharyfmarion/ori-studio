@@ -25,6 +25,7 @@ import {
 } from '../document/diagramDocument';
 import { storedCpSource, storedSceneJson } from '../document/diagramFile';
 import { cpSource } from '../document/diagramSteps.fixtures';
+import { stepPatternOf, type StepPattern } from './stepPattern';
 
 export const SHEET = 100;
 
@@ -126,6 +127,10 @@ export const FLAT: Extract<DiagramCpRender, { mode: 'folded-flat' }> = {
   foldCase: 1,
 };
 
+/** The sheet's border and `creases`, as a step's own pattern is read. */
+export const patternOf = (creases: readonly Drawn[]): StepPattern =>
+  stepPatternOf(sheetSource('own', FLAT), { own: patternAsset('own', creases) })!;
+
 /** A step shown as its crease pattern: the sheet, its picture a whole one across. */
 export function patternStep(
   id: string,
@@ -173,6 +178,25 @@ export const BOOK: FoldedFace[] = [
 ];
 /** The crease of it, a valley from the front. */
 export const BOOK_CREASE: Drawn = ['valley', [0, -0.5], [0, 0.5]];
+
+/** A strip of the sheet across its x, as a face's corners. */
+export const strip = (x0: number, x1: number, y0 = -0.5, y1 = 0.5): Pt[] => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+];
+
+/** Both sides of the sheet folded in to its middle, where they meet: the left one, and the right one. */
+export const DOORS: readonly [FoldedFace, FoldedFace] = [
+  { paper: strip(-0.5, -0.25), lay: ([x, y]) => [-0.5 - x, y], side: 'back' },
+  { paper: strip(0.25, 0.5), lay: ([x, y]) => [0.5 - x, y], side: 'back' },
+];
+/** The creases of them. {@link BOOK_CREASE} then folds the whole in half, between the two. */
+export const DOOR_CREASES: readonly [Drawn, Drawn] = [
+  ['valley', [-0.25, -0.5], [-0.25, 0.5]],
+  ['valley', [0.25, -0.5], [0.25, 0.5]],
+];
 
 /** A step shown folded flat, its faces back to front. */
 export function foldedStep(

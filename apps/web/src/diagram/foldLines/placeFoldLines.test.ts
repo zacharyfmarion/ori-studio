@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { paperFacesOf } from '../zoom/zoomImprint';
 import type { ChangedCrease } from './changedCreases';
+import { foldedSheet } from './foldedSheet';
 import {
   BOOK,
+  BOOK_CREASE,
+  DOOR_CREASES,
+  DOORS,
   foldedStep,
   mirrored,
+  patternOf,
   patternStep,
+  strip,
+  type Drawn,
   type FoldedFace,
   type Pt,
 } from './foldLines.fixtures';
 import { defaultSpreadStep } from '../zoom/zoom.fixtures';
-import { placeFoldLines } from './placeFoldLines';
+import { placeFoldLines, type CreasesOnPaper } from './placeFoldLines';
 
 const crease = (letter: ChangedCrease['letter'], from: Pt, to: Pt): ChangedCrease => ({
   letter,
@@ -24,9 +31,9 @@ const round = (value: number) => Math.round(value * 1000) / 1000 + 0;
 const linesOn = (
   step: Parameters<typeof paperFacesOf>[0],
   creases: ChangedCrease[],
-  rounding = 0
+  onPaper: Partial<CreasesOnPaper> = {}
 ) =>
-  placeFoldLines(paperFacesOf(step)!, creases, { unit: 100, rounding }).map(
+  placeFoldLines(paperFacesOf(step)!, creases, { unit: 100, rounding: 0, ...onPaper }).map(
     ({ letter, from, to, bared }) => {
       const ends = [from, to]
         .map(([x, y]): Pt => [round(x), round(y)])
@@ -34,8 +41,11 @@ const linesOn = (
       return `${letter} ${ends[0]} to ${ends[1]}${bared ? ' bared' : ''}`;
     }
   );
-const drawn = (faces: readonly FoldedFace[], creases: ChangedCrease[], rounding = 0) =>
-  linesOn(foldedStep('step', 'p', faces), creases, rounding);
+const drawn = (
+  faces: readonly FoldedFace[],
+  creases: ChangedCrease[],
+  onPaper?: Partial<CreasesOnPaper>
+) => linesOn(foldedStep('step', 'p', faces), creases, onPaper);
 
 /** A sheet not folded, cut into four faces by creases that lie flat. */
 const QUARTERS: FoldedFace[] = [
@@ -249,19 +259,40 @@ describe('creases on a step’s picture', () => {
     expect(drawn(faces([-0.05, 0]), [crease('mountain', [-0.02, -0.2], [-0.02, 0.2])])).toEqual([]);
   });
 
-  describe('where two layers meet', () => {
-    const box = (x0: number, x1: number, y0 = -0.5, y1 = 0.5): Pt[] => [
-      [x0, y0],
-      [x1, y0],
-      [x1, y1],
-      [x0, y1],
+  it('keep to the lower edge of two layers that end along them, where it lies farther out', () => {
+    // Two layers to the right of x = 0, one over the other, on the sheet that is folded there.
+    const faces = (over: Pt, under: Pt): FoldedFace[] => [
+      { paper: strip(-0.5, 0.25) },
+      { paper: strip(0.25, 0.5), lay: ([x, y]) => [0.5 - x, y], side: 'back', spread: under },
+      { paper: strip(0.5, 0.75), lay: ([x, y]) => [x - 0.5, y], spread: over },
     ];
+    const along = [crease('mountain', [0, -0.5], [0, 0.5])];
+    // Both slid across the line, the lower one farther: only past its edge is the sheet seen.
+    expect(drawn(faces([-0.02, 0], [-0.05, 0]), along)).toEqual(['mountain 0.45,0 to 0.45,1']);
+    expect(drawn(faces([-0.05, 0], [-0.02, 0]), along)).toEqual(['mountain 0.45,0 to 0.45,1']);
+  });
+
+  it('are on a crease over them that was there before, as far as they run under it', () => {
+    // On the half of the book that is under the other.
+    const made = [crease(null, [-0.4, 0], [-0.1, 0])];
+    expect(drawn(BOOK, made)).toEqual([]);
+    expect(drawn(BOOK, made, { had: [crease(null, [0, 0], [0.5, 0])] })).toEqual([
+      'valley 0.1,0.5 to 0.4,0.5',
+    ]);
+    expect(drawn(BOOK, made, { had: [crease(null, [0, 0], [0.2, 0])] })).toEqual([
+      'valley 0.3,0.5 to 0.4,0.5',
+    ]);
+    // Not on one beside them, nor on one that crosses them.
+    const others = [crease(null, [0, 0.1], [0.5, 0.1]), crease(null, [0.2, -0.5], [0.2, 0.5])];
+    expect(drawn(BOOK, made, { had: others })).toEqual([]);
+  });
+
+  describe('where two layers meet', () => {
     /** Both sides of the sheet folded in to its middle, over what `between` lays on the half behind them. */
     const doors = (spread: Pt = [0, 0], between: FoldedFace[] = []): FoldedFace[] => [
-      { paper: box(-0.25, 0.25) },
+      { paper: strip(-0.25, 0.25) },
       ...between,
-      { paper: box(-0.5, -0.25), lay: ([x, y]) => [-0.5 - x, y], side: 'back', spread },
-      { paper: box(0.25, 0.5), lay: ([x, y]) => [0.5 - x, y], side: 'back', spread },
+      ...DOORS.map((door) => ({ ...door, spread })),
     ];
     const middle = [crease('valley', [0, -0.5], [0, 0.5])];
 
@@ -277,7 +308,7 @@ describe('creases on a step’s picture', () => {
     });
 
     it('are hidden there by a layer that runs on under both', () => {
-      const band: FoldedFace = { paper: box(0.6, 0.8, 0.1, 0.3), lay: ([x, y]) => [x - 0.7, y] };
+      const band: FoldedFace = { paper: strip(0.6, 0.8, 0.1, 0.3), lay: ([x, y]) => [x - 0.7, y] };
       expect(drawn(doors([0, 0], [band]), middle)).toEqual([
         'valley 0.25,0 to 0.25,0.6',
         'valley 0.25,0.8 to 0.25,1',
@@ -293,6 +324,72 @@ describe('creases on a step’s picture', () => {
       ]);
       // Not placed, it is not known to be.
       expect(drawn(doors([0, 0], [{ ...band, level: 0 }]), both)).toHaveLength(2);
+    });
+
+    describe('past the paper that is folded', () => {
+      /** The doors over a half that ends at y = 0.2, short of them. */
+      const longDoors = (left: Partial<FoldedFace> = {}, right: Partial<FoldedFace> = {}) => [
+        { paper: strip(-0.25, 0.25, -0.5, 0.2) },
+        { ...DOORS[0], ...left },
+        { ...DOORS[1], ...right },
+      ];
+      const folded = (...creases: Drawn[]) => ({ folded: foldedSheet(patternOf(creases)) });
+      const inHalf = folded(...DOOR_CREASES, BOOK_CREASE);
+
+      it('go on where the next step folds the one onto the other', () => {
+        expect(drawn(longDoors(), middle)).toEqual(['valley 0.25,0 to 0.25,0.7']);
+        expect(drawn(longDoors(), middle, inHalf)).toEqual(['valley 0.25,0 to 0.25,1']);
+        // At either end.
+        const past = [{ paper: strip(-0.25, 0.25, -0.2, 0.1) }, ...DOORS];
+        expect(drawn(past, middle)).toEqual(['valley 0.25,0.3 to 0.25,0.6']);
+        expect(drawn(past, middle, inHalf)).toEqual(['valley 0.25,0 to 0.25,1']);
+        // As far as both go.
+        const shorter = longDoors({}, { paper: strip(0.25, 0.5, -0.5, 0.35) });
+        expect(drawn(shorter, middle, inHalf)).toEqual(['valley 0.25,0 to 0.25,0.85']);
+        // Over a layer under them that hid the fold.
+        const band: FoldedFace = {
+          paper: strip(0.6, 0.8, 0.1, 0.3),
+          lay: ([x, y]) => [x - 0.7, y],
+        };
+        expect(drawn(doors([0, 0], [band]), middle, inHalf)).toEqual(['valley 0.25,0 to 0.25,1']);
+      });
+
+      it('stop where the two do anything else', () => {
+        const short = ['valley 0.25,0 to 0.25,0.7'];
+        // One of them opens as the rest is folded; nothing folds between them.
+        expect(drawn(longDoors(), middle, folded(DOOR_CREASES[1], BOOK_CREASE))).toEqual(short);
+        expect(drawn(longDoors(), middle, folded(...DOOR_CREASES))).toEqual(short);
+        // One layer runs on over the fold.
+        const across: FoldedFace = {
+          paper: strip(0.6, 0.8, 0.2, 0.5),
+          lay: ([x, y]) => [x - 0.7, y],
+        };
+        expect(drawn([...longDoors(), across], middle, inHalf)).toEqual(short);
+        // Past the first gap between them they may meet again: not known to be the same fold.
+        const cut = longDoors({}, { paper: strip(0.25, 0.5, -0.5, 0.3) });
+        const rest: FoldedFace = { ...DOORS[1], paper: strip(0.25, 0.5, 0.4, 0.5) };
+        expect(drawn([...cut, rest], middle, inHalf)).toEqual(['valley 0.25,0 to 0.25,0.8']);
+      });
+
+      it('follow the one in front where the layers are spread', () => {
+        // Both alike: one line, along their edges.
+        const spread = { spread: [-0.03, 0] as Pt };
+        expect(drawn(longDoors(spread, spread), middle, inHalf)).toEqual([
+          'valley 0.25,0 to 0.25,1',
+        ]);
+      });
+
+      it('keep the stretch of the sheet at that one’s edge', () => {
+        const [line] = placeFoldLines(paperFacesOf(foldedStep('step', 'p', longDoors()))!, middle, {
+          unit: 100,
+          rounding: 0,
+          ...inHalf,
+        });
+        expect(line!.paper.map(({ from, to }) => [from.x, from.y, to.x, to.y].map(round))).toEqual([
+          [0, -0.5, 0, 0.2],
+          [0.5, 0.2, 0.5, 0.5],
+        ]);
+      });
     });
   });
 
@@ -364,6 +461,6 @@ describe('creases on a step’s picture', () => {
     ];
     const beside = [crease('mountain', [0.0006, -0.5], [0.0006, 0.5])];
     expect(drawn(faces, beside)).toEqual([]);
-    expect(drawn(faces, beside, 7e-4)).toHaveLength(1);
+    expect(drawn(faces, beside, { rounding: 7e-4 })).toHaveLength(1);
   });
 });

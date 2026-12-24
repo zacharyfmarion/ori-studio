@@ -27,9 +27,12 @@ import {
   BOOK,
   BOOK_CREASE,
   diagramOf,
+  DOOR_CREASES,
+  DOORS,
   foldedStep,
   mirrored,
   patternStep,
+  strip,
   type Drawn,
   type FoldedFace,
 } from './foldLines.fixtures';
@@ -51,6 +54,8 @@ const PATTERNS = {
   book: [BOOK_CREASE],
   across: [BOOK_CREASE, ...ACROSS],
   third: [BOOK_CREASE, ['valley', [-0.5, -0.2], [0, -0.2]], ['mountain', [0, -0.2], [0.5, -0.2]]],
+  doors: DOOR_CREASES,
+  halved: [...DOOR_CREASES, BOOK_CREASE],
 } as const satisfies Record<string, readonly Drawn[]>;
 
 /** The sheet, then the book, then the book folded across: a fold between each two. */
@@ -188,6 +193,32 @@ describe('a line its author changes', () => {
     const on = settle(off, setFoldLines(off, ['book'], true));
     expect(lines(on, 'book')).toHaveLength(1);
     expect(foldLineSwitch(on, 'book')).toEqual({ on: true });
+  });
+
+  it('stays deleted where it goes on along flaps, and the rest of the fold stays drawn', () => {
+    // The left door is spread off the line: along the half behind them the fold is drawn on its edge, past it on the other's.
+    const doors = foldedStep('doors', 'doors', [
+      { paper: strip(-0.25, 0.25, -0.5, 0.2) },
+      { ...DOORS[0], spread: [0.05, 0] },
+      DOORS[1],
+    ]);
+    const document = drawn(doors, foldedStep('halved', 'halved', BOOK));
+    const both = lines(document, 'doors');
+    expect(both).toHaveLength(2);
+    for (const line of both) {
+      const deleted = edit(document, 'doors', (all) => all.filter(({ id }) => id !== line.id));
+      const cleared = settle(
+        deleted,
+        setLinkedPicture(deleted, 'doors', {
+          source: doors.source as DiagramCpSource,
+          picture: { ...doors.picture! },
+        })
+      );
+      expect(lines(cleared, 'doors')).toHaveLength(1);
+      expect(lines(cleared, 'doors')[0]).toMatchObject({
+        from: both.find(({ id }) => id !== line.id)!.from,
+      });
+    }
   });
 
   it('is theirs once moved, and no other is drawn in its place', () => {

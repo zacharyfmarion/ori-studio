@@ -6,7 +6,8 @@
  *   layer it moved, the stretch says so.
  * - **Along the edge of a layer over it**, which covers the paper on one side
  *   of the line and leaves it on the other. A spread that slides that layer
- *   across the line hides the line and not the edge, so it is drawn there.
+ *   across the line hides the line and not the edge, so it is drawn there; or
+ *   on the edge of one under it that ends along the line too, and shows.
  * - **Where two layers meet along it**, as two flaps do down the middle of a
  *   model that is then folded in half between them. Not where another layer,
  *   under both, runs on over it.
@@ -47,7 +48,7 @@ export const pointAlong = ([a, b]: Run, t: number): Pt => [
 export const lengthOf = ([a, b]: Run): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
 /** The point `by` px to a side of a run, at a share of it. */
-function besideRun(run: Run, share: number, by: number): Pt {
+export function besideRun(run: Run, share: number, by: number): Pt {
   const [from, to] = run;
   const length = lengthOf(run) || 1;
   const [x, y] = pointAlong(run, share);
@@ -94,24 +95,31 @@ function isFirstAcross(faces: StepFaces, line: LineOnLayer, share: number): bool
   );
 }
 
-/** Whether a line that a layer is drawn over shows along that layer's edge. */
-function showsAlongEdge(
+/**
+ * The layer along whose edge a line shows that `layer` is drawn over: that
+ * one, or one under it that ends along the line as well. Null for none.
+ */
+function edgeItShowsOn(
   faces: StepFaces,
   line: LineOnLayer,
   layer: number,
   share: number
-): boolean {
+): number | null {
   const free = sideLeftFree(faces, line, layer, share);
-  if (free === null) return false;
+  if (free === null) return null;
   const at = pointAlong(line.flat, share);
   const edge = faceSpreadMove(faces, layer, at);
   const past = besideRun(line.flat, share, free);
   const next = topDrawn(faces, [past[0] + edge[0] - at[0], past[1] + edge[1] - at[1]]);
-  if (next === line.face) return true;
-  if (next === null) return false;
-  // Another layer lies past the edge: the line runs between the two where that one's edge is along it too.
+  if (next === line.face) return layer;
+  if (next === null) return null;
+  // Another layer lies past the edge. The line shows still where that one ends along it too.
   const freeOfNext = sideLeftFree(faces, line, next, share);
-  return freeOfNext !== null && freeOfNext * free < 0 && isFirstAcross(faces, line, share);
+  if (freeOfNext === null) return null;
+  const isAcross = freeOfNext * free < 0;
+  if (isAcross) return isFirstAcross(faces, line, share) ? layer : null;
+  const isUnder = faces.levels[next]! > faces.levels[layer]!;
+  return isUnder ? edgeItShowsOn(faces, line, next, share) : null;
 }
 
 /** The stretches of a line that show, as shares of it. */
@@ -131,9 +139,10 @@ export function shownStretches(faces: StepFaces, line: LineOnLayer): SegmentPart
     const tops = sides.map((by) => topDrawn(faces, besideRun(drawn, share, by)));
     const own = sides.filter((_, side) => tops[side] === face);
     if (own.length > 0) return own.every((by) => isBared(share, by)) ? 'bared' : 'seen';
-    const layers = tops.filter((top, side) => tops.indexOf(top) === side);
-    return (
-      layers.find((layer) => layer !== null && showsAlongEdge(faces, line, layer, share)) ?? null
-    );
+    for (const layer of new Set(tops)) {
+      const edge = layer === null ? null : edgeItShowsOn(faces, line, layer, share);
+      if (edge !== null) return edge;
+    }
+    return null;
   });
 }

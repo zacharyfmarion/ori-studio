@@ -18,10 +18,13 @@ import {
   BOOK,
   BOOK_CREASE,
   diagramOf,
+  DOOR_CREASES,
+  DOORS,
   FLAT,
   foldedStep,
   mirrored,
   patternStep,
+  strip,
   type Drawn,
   type Pt,
 } from './foldLines.fixtures';
@@ -43,6 +46,11 @@ const PATTERNS = {
   turned: [['mountain', [0, -0.5], [0, 0.5]]],
   /** The book, two creases across its lower layer and one across the one over it. */
   creases: [BOOK_CREASE, ['aux', [-0.5, 0.2], [0.5, 0.2]], ['aux', [-0.5, 0.3], [0, 0.3]]],
+  /** The book with the one across its upper layer alone. */
+  upper: [BOOK_CREASE, ['aux', [0, 0.2], [0.5, 0.2]]],
+  /** The sheet's sides folded in to its middle, and then the whole in half. */
+  doors: DOOR_CREASES,
+  halved: [...DOOR_CREASES, BOOK_CREASE],
 } as const satisfies Record<string, readonly Drawn[]>;
 type Pattern = keyof typeof PATTERNS;
 
@@ -86,6 +94,28 @@ describe('the fold lines between two steps', () => {
     ]);
     // One of the three is on the layer that is seen.
     expect(between(book(), next('creases'))).toEqual(['valley-line 0,0.7 to 0.5,0.7']);
+  });
+
+  it('are on a crease the step has, where one it adds is hidden under it', () => {
+    expect(between(book('upper'), next('creases'))).toEqual(['valley-line 0,0.7 to 0.5,0.7']);
+    // A fold there is not one of the layer over it.
+    expect(between(book('upper'), next('under'))).toBe('hidden');
+  });
+
+  it('go on past the paper it folds along flaps that turn with it, however it is shown', () => {
+    // The half behind the doors ends short of them.
+    const doors = foldedStep('doors', 'doors', [
+      { paper: strip(-0.25, 0.25, -0.5, 0.2) },
+      ...DOORS,
+    ]);
+    const whole = ['valley-line 0.25,0 to 0.25,1'];
+    expect(between(doors, next('halved'))).toEqual(whole);
+    const { source } = next('halved') as { source: DiagramCpSource };
+    const camera = {} as Extract<DiagramCpRender, { mode: 'folded-3d' }>['camera'];
+    const in3d: DiagramCpRender = { mode: 'folded-3d', camera, side: 'front' };
+    expect(
+      between(doors, { ...next('halved'), source: { ...source, render: in3d }, picture: null })
+    ).toEqual(whole);
   });
 
   it('are none when all it folds is hidden, though a crease it adds shows', () => {

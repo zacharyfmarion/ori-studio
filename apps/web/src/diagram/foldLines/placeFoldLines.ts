@@ -14,23 +14,33 @@
  *   it into pieces: put together where they lie before the layers are spread,
  *   and over the little a layer's edge moves along the line as they are.
  *   Where the spread moves a piece out of line, the line steps with it.
+ * - **On past its ends**, where two flaps only meet along it and the next step
+ *   folds one onto the other over it (`foldedSheet.ts`): neither is creased
+ *   there, but a page of the model turned over is one fold from end to end.
+ * - **On the crease over it**, for one made under a layer that has a crease
+ *   along it already: the two are folded and unfolded together.
  *
  * Pure.
  */
 import type { FoldLetter } from '../../fold/engine/foldEngineWire';
+import { lineThrough, mirroredIn } from '../../fold/canvas/foldCanvasGeometry';
+import type { Point } from '../../lib/geometry';
 import type { SceneBounds } from '../../lib/paper/paperScene';
+import { uncoveredSpans } from '../../lib/uncoveredSpans';
 import type { PicturePoint } from '../annotate/annotationModel';
-import { cutOf, uncoveredStretches, type Ends } from '../fold/creaseStretches';
-import { boundsMeet, ringBounds, runsOver } from '../zoom/faceStretches';
+import { cutOf, uncoveredStretches, type Ends, type Stretch } from '../fold/creaseStretches';
+import { boundsMeet, cutsAlong, partsBetween, ringBounds, runsOver } from '../zoom/faceStretches';
 import {
   facePlacement,
   faceSpreadMove,
   faceSpreadPieces,
   pointToPicture,
+  topUnspread,
   type StepFaces,
 } from '../zoom/zoomImprint';
 import type { ChangedCrease } from './changedCreases';
-import { lengthOf, pointAlong, shownStretches, type Run } from './shownStretches';
+import type { FoldedSheet } from './foldedSheet';
+import { besideRun, lengthOf, pointAlong, shownStretches, type Run } from './shownStretches';
 
 type Pt = PicturePoint;
 
@@ -49,6 +59,14 @@ export interface PlacedFoldLine {
 const RIM = 1e-4;
 /** The most a layer's piece of a fold may lie off one straight line drawn for the whole, or short of the next: a share of the picture. */
 const ONE_LINE = 0.01;
+/** The most two layers folded onto one another over a line may lie off each other: a share of the sheet. */
+const ONTO = 3e-3;
+/** Three places of a layer, from one of it, in shares of the sheet: where they lie says where it all does. */
+const PLACES = [
+  [0, 0],
+  [0.25, 0],
+  [0, 0.25],
+] as const;
 
 /** A fold's line, or a piece of one, in the stored scene's px. */
 interface Line {
@@ -63,6 +81,13 @@ interface Line {
 }
 
 const endsOf = ([a, b]: Run): Ends => ({ from: { x: a[0], y: a[1] }, to: { x: b[0], y: b[1] } });
+/** A point of the picture's paper as one of the sheet's. */
+const onSheet = ([x, y]: Pt, unit: number): Point => ({ x: x / unit, y: y / unit });
+/** A stretch of a stretch. */
+const within = ([start, end]: Stretch, [s, e]: Stretch): Stretch => [
+  start + (end - start) * s,
+  start + (end - start) * e,
+];
 
 /** A crease's letter on a face as it is seen: its other one on the back; a valley, folded and unfolded, from either side. */
 function seenLetter(letter: FoldLetter | null, reflected: boolean): FoldLetter {
@@ -77,6 +102,10 @@ export interface CreasesOnPaper {
   unit: number;
   /** The most a crease's end lies off its place, as `StepPattern.rounding`. */
   rounding: number;
+  /** For new folds, the sheet as the next step folds it: their lines run on where flaps turn over them. */
+  folded?: FoldedSheet;
+  /** For new creases, those that lie flat on the sheet already: a line goes on the one over it. */
+  had?: readonly Ends[];
 }
 
 /** What the picture is read by: its faces, and how near counts as at one place, in scene px. */
@@ -85,16 +114,22 @@ interface Reading {
   /** Each face the kernel named: its ring on the paper, and the box it lies in. */
   paper: { face: number; ring: Pt[]; bounds: SceneBounds }[];
   unit: number;
-  /** `LineOnLayer.beside`, for every line. */
+  /** As in {@link CreasesOnPaper}. */
+  folded: FoldedSheet | undefined;
+  /** `LineOnLayer.beside`, for every line, and the farthest of them. */
   beside: readonly number[];
+  reach: number;
+  /** Farther than the picture is across. */
+  across: number;
   /** Between two pieces of one line. */
   together: number;
   /** Off a straight line drawn for a whole fold, a piece of it; and between two that a spread parts. */
   off: number;
 }
 
-function readingOf(faces: StepFaces, { unit, rounding }: CreasesOnPaper): Reading {
+function readingOf(faces: StepFaces, { unit, rounding, folded }: CreasesOnPaper): Reading {
   const { bounds, epsilon } = faces;
+  const [width, height] = [bounds.maxX - bounds.minX, bounds.maxY - bounds.minY];
   const paper = faces.paper.flatMap((ring, face) =>
     ring.length < 3 ? [] : [{ face, ring, bounds: ringBounds(ring) }]
   );
@@ -104,15 +139,26 @@ function readingOf(faces: StepFaces, { unit, rounding }: CreasesOnPaper): Readin
     faces,
     paper,
     unit,
+    folded,
     beside: rounded > 0 ? [4 * epsilon, 4 * epsilon + rounded] : [4 * epsilon],
+    reach: 4 * epsilon + rounded,
+    across: width + height,
     together: 2 * (epsilon + rounded),
-    off: ONE_LINE * Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY),
+    off: ONE_LINE * Math.max(width, height),
   };
 }
 
-/** The pieces of a crease the picture shows, face by face. */
-function seenPieces(reading: Reading, crease: ChangedCrease): Line[] {
-  const { faces, paper, unit, beside } = reading;
+/** A crease where it lies on one of the picture's faces. */
+interface OnFace {
+  face: number;
+  letter: FoldLetter;
+  /** The stretch of the crease on it, and where that lies before the layers are spread. */
+  on: Stretch;
+  flat: Run;
+}
+
+/** A crease face by face, hidden or not. */
+function onFaces({ faces, paper, unit }: Reading, crease: ChangedCrease): OnFace[] {
   const lies: Run = [
     [crease.from.x * unit, crease.from.y * unit],
     [crease.to.x * unit, crease.to.y * unit],
@@ -123,47 +169,73 @@ function seenPieces(reading: Reading, crease: ChangedCrease): Line[] {
   if (!(length > rim)) return [];
   const way: Pt = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   const box = ringBounds([a, b]);
-  const pieces: Line[] = [];
-  for (const { face, ring, bounds } of paper) {
-    if (!boundsMeet(bounds, box, rim)) continue;
-    for (const run of runsOver(ring, a, way, rim)) {
-      const [start, end] = [Math.max(0, run[0] / length), Math.min(1, run[1] / length)];
-      const place = (end - start) * length > rim ? facePlacement(faces, face) : null;
-      if (!place) continue;
+  return paper.flatMap(({ face, ring, bounds }) => {
+    if (!boundsMeet(bounds, box, rim)) return [];
+    return runsOver(ring, a, way, rim).flatMap((run): OnFace[] => {
+      const on = [Math.max(0, run[0] / length), Math.min(1, run[1] / length)] as const;
+      const place = (on[1] - on[0]) * length > rim ? facePlacement(faces, face) : null;
+      if (!place) return [];
       const letter = seenLetter(crease.letter, place.reflected);
-      const placed = (t: number) => place.apply(pointAlong(lies, t));
-      for (const { from, to, ...piece } of faceSpreadPieces(
-        faces,
-        face,
-        placed(start),
-        placed(end)
-      )) {
-        const along = (share: number) =>
-          start + (end - start) * (piece.start + (piece.end - piece.start) * share);
-        const line = {
-          face,
-          drawn: [from, to],
-          flat: [placed(along(0)), placed(along(1))],
-        } as const;
-        for (const { start: s, end: e, is } of shownStretches(faces, { ...line, beside })) {
-          const flat: Run = [pointAlong(line.flat, s), pointAlong(line.flat, e)];
+      const flat: Run = [
+        place.apply(pointAlong(lies, on[0])),
+        place.apply(pointAlong(lies, on[1])),
+      ];
+      return [{ face, letter, on, flat }];
+    });
+  });
+}
+
+/** The pieces of a crease the picture shows, face by face. */
+function seenPieces(reading: Reading, crease: ChangedCrease): Line[] {
+  const { faces, beside } = reading;
+  return onFaces(reading, crease).flatMap(({ face, letter, on, flat: lies }) =>
+    faceSpreadPieces(faces, face, ...lies).flatMap(({ from, to, start, end }) => {
+      const run: Run = [from, to];
+      const flat: Run = [pointAlong(lies, start), pointAlong(lies, end)];
+      return shownStretches(faces, { face, drawn: run, flat, beside }).map(
+        ({ start: s, end: e, is }): Line => {
+          const shown: Run = [pointAlong(flat, s), pointAlong(flat, e)];
           const drawn: Run =
             typeof is === 'number'
-              ? [faceSpreadMove(faces, is, flat[0]), faceSpreadMove(faces, is, flat[1])]
-              : [pointAlong(line.drawn, s), pointAlong(line.drawn, e)];
-          pieces.push({
+              ? alongEdge(faces, is, shown)
+              : [pointAlong(run, s), pointAlong(run, e)];
+          return {
             letter,
             drawn,
-            flat,
+            flat: shown,
             pieces: [drawn],
-            paper: [cutOf(crease, [along(s), along(e)])],
+            paper: [cutOf(crease, within(on, within([start, end], [s, e])))],
             bared: is === 'bared',
-          });
+          };
         }
-      }
-    }
-  }
-  return pieces;
+      );
+    })
+  );
+}
+
+/** A line where the edge of a layer that runs along it is drawn. */
+const alongEdge = (faces: StepFaces, layer: number, [from, to]: Run): Run => [
+  faceSpreadMove(faces, layer, from),
+  faceSpreadMove(faces, layer, to),
+];
+
+/** The stretches of `had`, creases of the sheet, that one of `made` lies over or under in the picture, on whatever layers. */
+function creasedWith(
+  reading: Reading,
+  made: readonly ChangedCrease[],
+  had: readonly Ends[]
+): ChangedCrease[] {
+  const lines = made.flatMap((crease) => onFaces(reading, crease).map(({ flat }) => endsOf(flat)));
+  return had.flatMap((each) => {
+    const crease: ChangedCrease = { ...each, letter: null };
+    return onFaces(reading, crease).flatMap(({ on, flat }) => {
+      const free = uncoveredStretches(endsOf(flat), lines, reading.together);
+      return uncoveredSpans(free, 0).map((span) => ({
+        ...crease,
+        ...cutOf(crease, within(on, span)),
+      }));
+    });
+  });
 }
 
 /** How far apart two runs' nearest ends are. */
@@ -261,6 +333,86 @@ function wholeLines(reading: Reading, pieces: readonly Line[]): Line[] {
   return lines;
 }
 
+/** The layer on top `by` px to a side of a line, before the layers are spread, and the place of the sheet there. */
+function topBeside({ faces, unit }: Reading, run: Run, share: number, by: number) {
+  const at = besideRun(run, share, by);
+  const face = topUnspread(faces, at);
+  const place = face === null ? null : facePlacement(faces, face);
+  if (face === null || !place) return null;
+  return { face, place, on: onSheet(place.invert(at), unit) };
+}
+
+/**
+ * The flap in front, of two that meet along a line where the next step folds
+ * one onto the other over it. Null where none meet, one layer running on
+ * across the line, and where the two do anything else.
+ */
+function flapTurnedOver(reading: Reading, run: Run, share: number): number | null {
+  const { faces, unit, reach, folded } = reading;
+  const held = topBeside(reading, run, share, reach);
+  const moved = topBeside(reading, run, share, -reach);
+  if (!held || !moved || held.face === moved.face) return null;
+  const next = folded?.(held.on, moved.on);
+  const { from, to } = endsOf(run);
+  const line = lineThrough(from, to);
+  if (!next || !line) return null;
+  const isTurnedOver = PLACES.every(([dx, dy]) => {
+    const place: Point = { x: moved.on.x + dx, y: moved.on.y + dy };
+    const [x, y] = moved.place.apply([place.x * unit, place.y * unit]);
+    const over = mirroredIn(line, { x, y });
+    const on = onSheet(held.place.invert([over.x, over.y]), unit);
+    const then = next(place);
+    return Math.hypot(on.x - then.x, on.y - then.y) <= ONTO;
+  });
+  if (!isTurnedOver) return null;
+  const isInFront = faces.order.indexOf(held.face) > faces.order.indexOf(moved.face);
+  return isInFront ? held.face : moved.face;
+}
+
+/** How a fold's line goes on from its end, away from its start: along the flaps turned over it, up to the next of `lines`. */
+function goingOn(
+  reading: Reading,
+  letter: FoldLetter,
+  [start, end]: Run,
+  lines: readonly Line[]
+): Line[] {
+  const { faces, unit, reach, across, together } = reading;
+  const ahead: Run = [end, pointAlong([start, end], 1 + across / lengthOf([start, end]))];
+  const others = lines.map(({ flat }) => endsOf(flat));
+  const [free] = uncoveredStretches(endsOf(ahead), others, together);
+  if (!free || free[0] * across > together) return [];
+  const run: Run = [end, pointAlong(ahead, free[1])];
+  let goesOn = true;
+  const flaps = partsBetween(
+    cutsAlong(faces, ...run, 'unspread', reach),
+    faces.epsilon / lengthOf(run),
+    (share) => {
+      const flap = goesOn ? flapTurnedOver(reading, run, share) : null;
+      goesOn = flap !== null;
+      return flap;
+    }
+  );
+  return flaps.map((part): Line => {
+    const flat: Run = [pointAlong(run, part.start), pointAlong(run, part.end)];
+    const drawn = alongEdge(faces, part.is, flat);
+    const { invert } = facePlacement(faces, part.is)!;
+    const paper = { from: onSheet(invert(flat[0]), unit), to: onSheet(invert(flat[1]), unit) };
+    return { letter, drawn, flat, pieces: [drawn], paper: [paper], bared: false };
+  });
+}
+
+/** Folds' lines from end to end, the longest first: where two would go on into one another it is that one. */
+function toTheirEnds(reading: Reading, seen: readonly Line[]): Line[] {
+  if (!reading.folded) return [...seen];
+  const lines = [...seen];
+  const folds = seen.filter(({ bared }) => !bared);
+  for (const { letter, flat } of folds.sort((p, q) => lengthOf(q.flat) - lengthOf(p.flat))) {
+    lines.push(...goingOn(reading, letter, flat, lines));
+    lines.push(...goingOn(reading, letter, [flat[1], flat[0]], lines));
+  }
+  return wholeLines(reading, lines);
+}
+
 /** The lines, longest first, without one drawn all along another of the other letter, as the folds of two layers that end at one edge can be. */
 function apart({ together }: Reading, lines: readonly Line[]): Line[] {
   const kept: Line[] = [];
@@ -283,11 +435,13 @@ export function placeFoldLines(
   onPaper: CreasesOnPaper
 ): PlacedFoldLine[] {
   const reading = readingOf(faces, onPaper);
-  const pieces = creases.flatMap((crease) => seenPieces(reading, crease));
-  return apart(reading, wholeLines(reading, pieces)).map(({ letter, drawn, paper, bared }) => ({
+  const drawn = [...creases, ...creasedWith(reading, creases, onPaper.had ?? [])];
+  const pieces = drawn.flatMap((crease) => seenPieces(reading, crease));
+  const lines = toTheirEnds(reading, wholeLines(reading, pieces));
+  return apart(reading, lines).map(({ letter, drawn: [from, to], paper, bared }) => ({
     letter,
-    from: pointToPicture(faces, drawn[0]),
-    to: pointToPicture(faces, drawn[1]),
+    from: pointToPicture(faces, from),
+    to: pointToPicture(faces, to),
     paper,
     bared,
   }));
