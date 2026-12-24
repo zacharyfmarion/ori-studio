@@ -22,6 +22,7 @@ describe('normalizeDiagramExportSettings', () => {
         number: false,
         text: 'yes',
         sameSize: false,
+        modelSize: 'true',
         widthMm: 120,
         heightMm: 'tall',
         transparent: false,
@@ -34,12 +35,16 @@ describe('normalizeDiagramExportSettings', () => {
       number: false,
       text: true,
       sameSize: false,
+      modelSize: 'true',
       widthMm: 120,
       heightMm: 100,
       transparent: false,
     });
-    expect(normalizeDiagramExportSettings({ kind: 'docx', dpi: 72 })).toMatchObject({
+    expect(
+      normalizeDiagramExportSettings({ kind: 'docx', dpi: 72, modelSize: 'huge' })
+    ).toMatchObject({
       kind: 'pdf',
+      modelSize: 'fill',
       dpi: 300,
     });
     expect(normalizeDiagramExportSettings({ kind: 'svg' }).kind).toBe('svg');

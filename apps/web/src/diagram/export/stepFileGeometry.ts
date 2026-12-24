@@ -29,6 +29,17 @@ export const DESCENT_EM = 0.3;
 /** The canvas's sides, mm. */
 export const STEP_FILE_MM_RANGE = { min: 2 * PAD_MM + MIN_PICTURE_MM, max: 500, step: 1 } as const;
 
+/**
+ * How large each step's model is drawn in its file:
+ * - `fill`: as large as its box holds it, each step on its own.
+ * - `true`: one scale for every step, the largest they all hold at, so the
+ *   model gets smaller as it is folded.
+ * - `diagram`: by the pages' rule (`scaleRuns`): one scale from step to step
+ *   while it can, zooming in where the model has grown much smaller.
+ */
+export const STEP_FILE_MODEL_SIZES = ['fill', 'true', 'diagram'] as const;
+export type StepFileModelSize = (typeof STEP_FILE_MODEL_SIZES)[number];
+
 export interface StepFileOptions {
   /** Each file prints its step's number. */
   number: boolean;
@@ -36,6 +47,7 @@ export interface StepFileOptions {
   text: boolean;
   /** Every file is the canvas; off, each is cut to its drawing. */
   sameSize: boolean;
+  modelSize: StepFileModelSize;
   widthMm: number;
   heightMm: number;
   /** No ground behind the drawing; off, the file is white, as the page is. */

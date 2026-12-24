@@ -663,6 +663,8 @@ export interface DiagramStepFilesExported {
   number: boolean;
   text: boolean;
   sameSize: boolean;
+  /** How large the model is drawn: filling each file, at one true scale, or as the pages size it. */
+  modelSize: 'fill' | 'true' | 'diagram';
   transparent: boolean;
 }
 
@@ -705,6 +707,7 @@ export function trackDiagramExported(
             number: shown(how.number),
             text: shown(how.text),
             canvas: how.sameSize ? 'same' : 'cropped',
+            model_size: how.modelSize,
             background: how.transparent ? 'transparent' : 'white',
           }),
     file_count_bucket: bucketCount(counts.files, DIAGRAM_PAGE_COUNT_BUCKETS),

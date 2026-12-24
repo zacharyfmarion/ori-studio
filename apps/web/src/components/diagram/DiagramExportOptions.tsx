@@ -1,6 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { BookOpen, FileText, Images, Printer, Scissors } from 'lucide-react';
+import {
+  BookOpen,
+  FileText,
+  Images,
+  Maximize,
+  Printer,
+  Ruler,
+  Scissors,
+  ZoomIn,
+} from 'lucide-react';
 import {
   STEP_FILE_DPIS,
   type DiagramExportSettings,
@@ -138,6 +147,41 @@ export function DiagramExportOptions({
         <section className={styles.section}>{pageSetup}</section>
       ) : (
         <section className={styles.section}>
+          <OptionCards<DiagramExportSettings['modelSize']>
+            label={t('dialogs:diagramExport.modelSize', 'Model size')}
+            value={draft.modelSize}
+            onChange={(modelSize) => patch({ modelSize })}
+            columns={3}
+            options={[
+              {
+                value: 'fill',
+                label: t('dialogs:diagramExport.modelFill', 'Fill'),
+                description: t(
+                  'dialogs:diagramExport.modelFillHint',
+                  'Each step as large as its file holds.'
+                ),
+                icon: <Maximize size={16} />,
+              },
+              {
+                value: 'true',
+                label: t('dialogs:diagramExport.modelTrue', 'True to scale'),
+                description: t(
+                  'dialogs:diagramExport.modelTrueHint',
+                  'One scale, so the model shrinks as it is folded.'
+                ),
+                icon: <Ruler size={16} />,
+              },
+              {
+                value: 'diagram',
+                label: t('dialogs:diagramExport.modelDiagram', 'Match diagram'),
+                description: t(
+                  'dialogs:diagramExport.modelDiagramHint',
+                  'Zooms in where the pages do.'
+                ),
+                icon: <ZoomIn size={16} />,
+              },
+            ]}
+          />
           <SegmentedRow
             label={t('dialogs:diagramExport.format', 'Format')}
             help={t(
@@ -178,10 +222,10 @@ export function DiagramExportOptions({
             onChange={(text) => patch({ text })}
           />
           <ToggleRow
-            label={t('dialogs:diagramExport.sameSize', 'Same size for every step')}
+            label={t('dialogs:diagramExport.sameSize', 'Same canvas for every step')}
             help={t(
               'dialogs:diagramExport.sameSizeHelp',
-              'Every file is the size below, so the steps line up. Off, each file is cut to its drawing. Either way the model keeps one scale from step to step, and is drawn larger once it has become much smaller.'
+              'Every file is the size below, so the steps line up. Off, each file is cut to its drawing.'
             )}
             checked={draft.sameSize}
             onChange={(sameSize) => patch({ sameSize })}

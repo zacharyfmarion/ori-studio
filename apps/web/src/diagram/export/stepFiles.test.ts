@@ -43,6 +43,7 @@ const SAME: StepFileOptions = {
   number: true,
   text: true,
   sameSize: true,
+  modelSize: 'diagram',
   widthMm: 80,
   heightMm: 100,
   transparent: true,
@@ -108,28 +109,47 @@ describe('prepareStepFiles', () => {
     expect(sheetWidth(two.svg) / sheetWidth(one.svg)).toBeCloseTo(2, 2);
   });
 
-  it('zooms in where the model has grown much smaller, as the pages do, one scale to each run', () => {
-    // A sheet folded in half again and again: two steps at each size (paperScale: scene px per unit).
-    const halving = [100, 100, 200, 200, 400, 400].map((paperScale, index) =>
-      cpStep(`step-${index}`, undefined, { ...scenePicture(`scene-${index}`), paperScale })
-    );
-    const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), halving, 0);
-    for (const sameSize of [true, false]) {
-      const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, { ...SAME, sameSize });
-      const scales = files.files.map((file) => file.mmPerUnit! / files.files[0]!.mmPerUnit!);
-      [1, 1, 2, 2, 4, 4].forEach((scale, index) => expect(scales[index]).toBeCloseTo(scale, 2));
-      const widths = files.files.map((_, index) => sheetWidth(files.compose(index).svg));
-      for (const width of widths) expect(width / widths[0]!).toBeCloseTo(1, 2);
-    }
-    // One smaller step between larger ones keeps their scale: no zoom in and straight out again.
-    const dip = [halving[0]!, halving[2]!, halving[1]!];
-    const kept = prepareStepFiles(
-      insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), dip, 0),
+  /** A sheet folded in half again and again, two steps at each size (paperScale: scene px per unit). */
+  const halving = [100, 100, 200, 200, 400, 400].map((paperScale, index) =>
+    cpStep(`step-${index}`, undefined, { ...scenePicture(`scene-${index}`), paperScale })
+  );
+  /** How large each file draws its paper and its model, against the first's; and the files. */
+  function sized(steps: readonly DiagramStep[], options: Partial<StepFileOptions>) {
+    const files = prepareStepFiles(
+      insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), steps, 0),
       FIXTURE_FONTS,
       subsetter,
-      SAME
+      { ...SAME, ...options }
     );
-    expect(new Set(kept.files.map((file) => file.mmPerUnit)).size).toBe(1);
+    const scales = files.files.map((file) => file.mmPerUnit!);
+    const widths = files.files.map((_, index) => sheetWidth(files.compose(index).svg));
+    return {
+      scales: scales.map((scale) => scale / scales[0]!),
+      widths: widths.map((width) => width / widths[0]!),
+    };
+  }
+  const near = (actual: number[], expected: number[]) => {
+    expect(actual).toHaveLength(expected.length);
+    expected.forEach((value, index) => expect(actual[index]).toBeCloseTo(value, 2));
+  };
+
+  it.each([true, false])('sizes the model as asked (one canvas: %s)', (sameSize) => {
+    // Fill: every step as large as its box holds, however small its paper has become.
+    near(sized(halving, { sameSize, modelSize: 'fill' }).widths, [1, 1, 1, 1, 1, 1]);
+    // True to scale: half as wide each time it is halved, never zooming in.
+    const truly = sized(halving, { sameSize, modelSize: 'true' });
+    near(truly.scales, [1, 1, 1, 1, 1, 1]);
+    near(truly.widths, [1, 1, 0.5, 0.5, 0.25, 0.25]);
+    // As the pages: zooming in where the model has grown much smaller, one scale to each run.
+    near(sized(halving, { sameSize, modelSize: 'diagram' }).scales, [1, 1, 2, 2, 4, 4]);
+  });
+
+  it('sizes one smaller step between larger ones by itself only where each fills its file', () => {
+    const dip = [halving[0]!, halving[2]!, halving[1]!];
+    near(sized(dip, { modelSize: 'fill' }).widths, [1, 1, 1]);
+    // The pages' rule: no zoom in and straight out again.
+    near(sized(dip, { modelSize: 'diagram' }).scales, [1, 1, 1]);
+    near(sized(dip, { modelSize: 'true' }).scales, [1, 1, 1]);
   });
 
   it('prints the number and the instruction when asked, the instruction cut to its slot', () => {
@@ -680,6 +700,10 @@ describe('an enlarged step’s file (Revision 2)', () => {
     expect(twice.printed).toBeCloseTo(2, 4);
     expect(twice.frameMm).toBeCloseTo(twice.pageFrameMm, 2);
     expect(twice.frameMm / twice.pageAreaMm).toBeCloseTo(2, 2);
+    // Where each step fills its file, so does an enlarged one, whatever its page prints.
+    const filling = enlargedAfterArea(0.05, 2, { ...SAME, modelSize: 'fill' });
+    expect(filling.fit).toBeGreaterThan(filling.pageFrameMm + 1);
+    expect(filling.frameMm).toBeCloseTo(filling.fit, 2);
     // A small file: its box holds less than the page prints, and draws as large as it holds.
     const small = { ...SAME, widthMm: 40, heightMm: 70 };
     const held = enlargedAfterArea(0.13, undefined, small);

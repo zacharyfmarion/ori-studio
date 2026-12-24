@@ -3,15 +3,16 @@
  * picture, with its number and instruction when asked, for a ZIP of SVGs or
  * of PNGs rasterised from them.
  *
- * - **Same size for every step:** every file is the canvas, W × H mm. The
+ * - **Same canvas for every step:** every file is the canvas, W × H mm. The
  *   picture's box is the square left between the number and a five-line slot
- *   for the instruction, and every picture that knows its paper is sized by
- *   the pages' rule (`scaleRuns`): one scale from step to step while it can,
- *   zooming in where the model has grown much smaller. An instruction longer
- *   than its slot is cut with "…".
- * - **Cropped:** the same scales, so the steps still match one another, but
- *   each file is cut to its own drawing, with the number over its corner and
- *   the whole instruction under it.
+ *   for the instruction. An instruction longer than its slot is cut with "…".
+ * - **Cropped:** the same scales, but each file is cut to its own drawing,
+ *   with the number over its corner and the whole instruction under it.
+ *
+ * How large a picture that knows its paper is drawn is the export's choice
+ * (`StepFileModelSize`): filling its box, at one scale for every step, or as
+ * the pages size it. One that does not (an upload with no scale, a fold in
+ * perspective) fills its box in all three.
  *
  * A step with no picture has no file. Each file embeds the faces it sets, cut
  * to what it sets, so it opens anywhere as it looks here.
@@ -26,7 +27,7 @@
  * page prints that (Zach, 2026-10-07) — no larger than its file's box holds.
  * Its area's own file is drawn at its files' scale, which can be far
  * smaller than its page's: measured against that, the crane's step 22 printed
- * half its page size. No enlarge arrow: files are steps, not the gutters
+ * half its page size. Where each step fills its file, so does it. No enlarge arrow: files are steps, not the gutters
  * between them.
  *
  * Pure: no DOM, no store.
@@ -72,6 +73,7 @@ import {
   STEP_FILE_TEXT_LINES,
   TEXT_GAP_MM,
   textSlotMm,
+  type StepFileModelSize,
   type StepFileOptions,
 } from './stepFileGeometry';
 import { stepsOf, type DiagramStep } from '../document/diagramDocument';
@@ -116,22 +118,33 @@ const CANVAS_KEEP = 0.5;
 const HOLD_PASSES = 8;
 
 /**
+ * Each picture's scale, from the largest each holds its box at: its own, the
+ * smallest of them all, or the pages' runs of them ({@link scaleRuns}).
+ */
+const MODEL_SCALES: Record<StepFileModelSize, (held: readonly number[]) => number[]> = {
+  fill: (held) => [...held],
+  true: (held) => held.map(() => Math.min(...held)),
+  diagram: (held) =>
+    scaleRuns(held.map((fit) => ({ own: fit, shared: fit }))).map(({ scale }) => scale),
+};
+
+/**
  * The mm per unit each step's paper picture is drawn at in a box, by step id:
- * the pages' runs ({@link scaleRuns}) over the largest scale at which each
- * holds the box, its marks as the pages count them, measured at that scale
- * (`largestHeld`) — a grid's rule, the box being all the room a file has. On a
- * canvas of one size (`canvas`, the room round the box's centre), where marks
+ * {@link MODEL_SCALES} over the largest scale at which each holds the box, its
+ * marks as the pages count them, measured at that scale (`largestHeld`) — a
+ * grid's rule, the box being all the room a file has. On a canvas of one size (`canvas`, the room round the box's centre), where marks
  * the floor lets reach out of the box would be cut at its edge, no larger than
  * keeps a picture's whole reach on the canvas, placed in the box as a file
  * places it — or off it the least it can, never drawn under
  * {@link CANVAS_KEEP} of its box's fit for it. A picture drawn smaller than
- * its own at its run's scale, whose marks reach out unevenly, may not hold
- * there: the runs are found again with it held to the largest at which it does.
+ * its own, whose marks reach out unevenly, may not hold there: the scales are
+ * found again with it held to the largest at which it does.
  */
 function stepScales(
   document: DiagramDocument,
   boxMm: number,
-  canvas: { across: number; down: number } | null
+  canvas: { across: number; down: number } | null,
+  modelSize: StepFileModelSize
 ): Map<string, number> {
   const lip = canvas
     ? { across: (canvas.across - boxMm) / 2, down: (canvas.down - boxMm) / 2 }
@@ -158,9 +171,8 @@ function stepScales(
     const held = lip ? largestHeld(fit) : boxFit;
     return held !== null && held > 0 ? [{ id: step.id, fit, held }] : [];
   });
-  const runs = () =>
-    scaleRuns(pictures.map(({ held }) => ({ own: held, shared: held }))).map(({ scale }) => scale);
-  let scales = runs();
+  const chosen = () => MODEL_SCALES[modelSize](pictures.map(({ held }) => held));
+  let scales = chosen();
   for (let pass = 0; pass < HOLD_PASSES; pass += 1) {
     let lowered = false;
     pictures.forEach((picture, index) => {
@@ -173,7 +185,7 @@ function stepScales(
       lowered = true;
     });
     if (!lowered) break;
-    scales = runs();
+    scales = chosen();
   }
   return new Map(pictures.map(({ id }, index) => [id, scales[index]!]));
 }
@@ -234,10 +246,10 @@ export function prepareStepFiles(
   // picture is known only at its scale: each found where it holds, measured
   // there, as the pages find theirs (`layoutDiagram`).
   const layoutSteps = diagramLayoutSteps(document);
-  const scales = stepScales(document, box.size, canvas);
+  const scales = stepScales(document, box.size, canvas, options.modelSize);
   /**
    * The window each enlarged step's page cell prints, mm: what its file is
-   * drawn at. The pages laid out once, on the first enlarged step's file, by
+   * drawn at unless each step fills its file. The pages laid out once, on the first enlarged step's file, by
    * a setter of their own, so what their title sets is not counted here.
    */
   let pageFrames: Map<string, number> | null = null;
@@ -331,7 +343,13 @@ export function prepareStepFiles(
       const laidOut = layoutSteps[file.index];
       const zoomFrame =
         laidOut?.picture?.kind === 'zoom'
-          ? zoomFileFrameMm(document, laidOut, step, box, pageFrameOf(step.id))
+          ? zoomFileFrameMm(
+              document,
+              laidOut,
+              step,
+              box,
+              options.modelSize === 'fill' ? null : pageFrameOf(step.id)
+            )
           : null;
       const picture = cellPicture(
         step,

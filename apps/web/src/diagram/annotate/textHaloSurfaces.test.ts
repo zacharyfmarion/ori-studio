@@ -134,6 +134,7 @@ function surfaces(document: DiagramDocument) {
   const pages = preparedPages(document, FIXTURE_FONTS, subsetter);
   const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, {
     sameSize: false,
+    modelSize: 'diagram',
     number: true,
     text: true,
     widthMm: 80,

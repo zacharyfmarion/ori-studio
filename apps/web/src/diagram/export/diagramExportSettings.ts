@@ -7,7 +7,12 @@
  * shape and nothing else reads the stored JSON.
  */
 import type { DiagramPdfMode } from './diagramPdf';
-import { STEP_FILE_MM_RANGE, stepFileMinHeightMm, type StepFileOptions } from './stepFileGeometry';
+import {
+  STEP_FILE_MM_RANGE,
+  STEP_FILE_MODEL_SIZES,
+  stepFileMinHeightMm,
+  type StepFileOptions,
+} from './stepFileGeometry';
 
 /** One PDF of the pages, one SVG of them laid out in spreads (`diagramSheet.ts`), or a ZIP with a file for each step. */
 export type DiagramExportKind = 'pdf' | 'svg' | 'steps';
@@ -35,6 +40,7 @@ export const DEFAULT_DIAGRAM_EXPORT_SETTINGS: DiagramExportSettings = {
   number: true,
   text: true,
   sameSize: true,
+  modelSize: 'fill',
   widthMm: 80,
   heightMm: 100,
   transparent: true,
@@ -65,6 +71,7 @@ export function normalizeDiagramExportSettings(source: unknown): DiagramExportSe
     number,
     text,
     sameSize: flag(raw.sameSize, fallback.sameSize),
+    modelSize: oneOf(raw.modelSize, STEP_FILE_MODEL_SIZES, fallback.modelSize),
     widthMm: clampMm(raw.widthMm, fallback.widthMm, STEP_FILE_MM_RANGE.min),
     heightMm: clampMm(raw.heightMm, fallback.heightMm, stepFileMinHeightMm({ number, text })),
     transparent: flag(raw.transparent, fallback.transparent),

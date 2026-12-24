@@ -225,7 +225,7 @@ export function useDiagramExport(
     [ready, printed, document]
   );
   const sheetLayout = useMemo(() => (pages && svg ? sheetLayoutOf(pages) : null), [pages, svg]);
-  const { number, text, sameSize, widthMm, heightMm, transparent } = draft;
+  const { number, text, sameSize, modelSize, widthMm, heightMm, transparent } = draft;
   const files = useMemo<PreparedStepFiles | null>(
     () =>
       ready && !printed
@@ -233,12 +233,13 @@ export function useDiagramExport(
             number,
             text,
             sameSize,
+            modelSize,
             widthMm,
             heightMm,
             transparent,
           })
         : null,
-    [ready, printed, document, number, text, sameSize, widthMm, heightMm, transparent]
+    [ready, printed, document, number, text, sameSize, modelSize, widthMm, heightMm, transparent]
   );
 
   const count = pages ? pages.layout.pages.length : (files?.files.length ?? 0);
@@ -400,6 +401,7 @@ export function useDiagramExport(
                 number: draft.number,
                 text: draft.text,
                 sameSize: draft.sameSize,
+                modelSize: draft.modelSize,
                 transparent: draft.transparent,
               },
         {

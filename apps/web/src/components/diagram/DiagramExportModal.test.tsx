@@ -272,6 +272,7 @@ describe('DiagramExportDialog', () => {
         file_type: 'svg',
         resolution: 'none',
         canvas: 'same',
+        model_size: 'fill',
         number: 'shown',
       })
     );
@@ -453,7 +454,7 @@ describe('DiagramExportDialog', () => {
     await click(button('600 dpi'));
     await click(
       host.querySelector<HTMLButtonElement>(
-        '[role="switch"][aria-label="Same size for every step"]'
+        '[role="switch"][aria-label="Same canvas for every step"]'
       )!
     );
     // The file on show fits; the long instruction's does not.
