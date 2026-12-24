@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cubicPoint } from '../../lib/cubicBezier';
+import { cubicPoint, type Cubic } from '../../lib/cubicBezier';
 import { readFontMetrics } from '../fonts/fontMetrics';
 import {
   CJK_RUN_ADVANCE_RUNS,
@@ -13,7 +13,7 @@ import {
 import { scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import type { DiagramPathNode, KnownDiagramAnnotation } from '../document/diagramDocument';
-import { arcToPath, bendPathSegment, pathNodesOf } from './annotationPath';
+import { arcToPath, bendPathSegment, pathNodesOf, resetPath } from './annotationPath';
 import { compiledAnnotation } from './annotationPrimitives';
 import {
   ANGLE_MARK_ARM,
@@ -23,9 +23,8 @@ import {
   angleMarkArms,
   angleMarkAt,
   behindEnds,
-  MAX_BEHIND_LAYERS,
-  withBehind,
-  withBehindLayers,
+  canHideUnder,
+  depthEnds,
   DEFAULT_PLEAT_KINKS,
   DEFAULT_WHITE_ARROW,
   MAX_PATH_NODES,
@@ -114,12 +113,22 @@ import {
   xrayDepthOf,
   XRAY_DEPTH,
   ZOOM_CLICK,
+  canHook,
+  foldArrowShapeOf,
+  hookLookOf,
+  hookedArrowCubics,
+  hookedLook,
+  pathSide,
+  withHook,
+  withStandingEnds,
   type PictureMove,
   type PicturePoint,
+  withUnder,
 } from './annotationModel';
+import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from '../../lib/stepDiagram/hookedArrowGeometry';
 import { divisionsShape } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { DIAGRAM_DIVISIONS_INK, DIAGRAM_SINK_ARROW_INK } from '../../lib/stepDiagram/diagramInk';
-import { ANNOTATION_INK_MM, INK_UNITS } from './canvasInk';
+import { ANNOTATION_INK_MM, INK_UNITS, mmInPictureUnits } from './canvasInk';
 
 const SQUARE = { width: 1, height: 1 };
 const id = () => 'annotation-1';
@@ -832,8 +841,8 @@ describe('a shaped arrow', () => {
 
   it('is a path to everything that asks its shape, never the default arc', () => {
     expect(arrowShape(shaped)).toEqual({ kind: 'path', path });
-    expect(arrowShape({ bend: 0.2 })).toEqual({ kind: 'arc', bend: 0.2 });
-    expect(arrowShape({})).toEqual({ kind: 'arc', bend: ARROW_BEND });
+    expect(arrowShape({ kind: 'valley-arrow', bend: 0.2 })).toEqual({ kind: 'arc', bend: 0.2 });
+    expect(arrowShape({ kind: 'valley-arrow' })).toEqual({ kind: 'arc', bend: ARROW_BEND });
   });
 
   it('is carried point by point, handles too, a mirror needing nothing turned over', () => {
@@ -1073,6 +1082,466 @@ describe('a fold-and-unfold arrow’s return shaped by hand', () => {
     expect(cleanAnnotation({ ...arc, bend: 0.2 })).not.toHaveProperty('back');
     expect(cleanAnnotation({ ...unfold, kind: 'valley-arrow' })).not.toHaveProperty('back');
   });
+});
+
+describe('a hooked fold arrow', () => {
+  const hooked: KnownDiagramAnnotation = {
+    id: 'h',
+    kind: 'valley-arrow',
+    from: [0.2, 0.5],
+    to: [0.6, 0.5],
+    bend: 0.1,
+    hook: true,
+  };
+  const edge: KnownDiagramAnnotation = { ...hooked, id: 'e', kind: 'mountain-arrow' };
+  const { bend: _bend, ...unbent } = hooked;
+  const near = (point: readonly number[]) => point.map((value) => expect.closeTo(value, 12));
+  const nearNodes = (nodes: readonly DiagramPathNode[]) =>
+    nodes.map((node) => ({
+      ...node,
+      at: near(node.at),
+      ...(node.in ? { in: near(node.in) } : {}),
+      ...(node.out ? { out: near(node.out) } : {}),
+    }));
+  /** Every point of a run of cubics, sampled along each. */
+  const sampled = (cubics: readonly Cubic[]) =>
+    cubics.flatMap((cubic) =>
+      Array.from({ length: 41 }, (_, step) => cubicPoint(cubic, step / 40))
+    );
+
+  it('is a hook to everything that asks its shape: a valley or fold-and-unfold arrow’s loop, a mountain fold’s edge, to its bend’s side', () => {
+    expect(arrowShape(hooked)).toEqual({ kind: 'hook', side: 1, look: 'loop' });
+    expect(arrowShape({ ...edge, bend: -0.1 })).toEqual({ kind: 'hook', side: -1, look: 'edge' });
+    // Written with no bend, it loops to the left, the way an arc with none bulges.
+    expect(arrowShape(unbent)).toEqual({ kind: 'hook', side: 1, look: 'loop' });
+    // Shaped by hand, it is the path it was shaped along; on a kind with no hook, its arc.
+    const path: DiagramPathNode[] = [
+      { at: [0.2, 0.5], out: [0.3, 0.4] },
+      { at: [0.6, 0.5], in: [0.5, 0.4] },
+    ];
+    expect(arrowShape({ ...hooked, path })).toEqual({ kind: 'path', path });
+    // A fold-and-unfold arrow loops with its own loop over its tip (round 7), which its return comes back beside.
+    expect(arrowShape({ ...hooked, kind: 'fold-unfold-arrow' })).toEqual({
+      kind: 'hook',
+      side: 1,
+      look: 'unfold',
+    });
+    expect(arrowShape({ ...hooked, kind: 'push-arrow' })).toEqual({ kind: 'arc', bend: 0.1 });
+    for (const kind of ANNOTATION_KINDS)
+      expect(hookLookOf(kind), kind).toBe(
+        kind === 'valley-arrow'
+          ? 'loop'
+          : kind === 'fold-unfold-arrow'
+            ? 'unfold'
+            : kind === 'mountain-arrow'
+              ? 'edge'
+              : null
+      );
+    // Its Layers row's Shape: a hook, shaped by hand since or not.
+    expect(foldArrowShapeOf(hooked)).toBe('hook');
+    expect(foldArrowShapeOf(withPath(hooked, path))).toBe('hook');
+    expect(foldArrowShapeOf({ kind: 'valley-arrow' })).toBe('arc');
+    expect(foldArrowShapeOf({ kind: 'fold-unfold-arrow', hook: true })).toBe('hook');
+    expect(foldArrowShapeOf({ kind: 'push-arrow', hook: true })).toBe('arc');
+  });
+
+  it('is drawn from its ends at an ink: a loop behind its tail to its side, or a U as far out as its print size', () => {
+    const loop = hookedArrowCubics(hooked)!;
+    expect(loop).toHaveLength(1);
+    expect(loop[0]![0]).toEqual([0.2, 0.5]);
+    expect(loop[0]![3]).toEqual([0.6, 0.5]);
+    const points = sampled(loop);
+    // Behind its tail, and up: the left of its travel as the page shows it.
+    expect(Math.min(...points.map(([x]) => x))).toBeLessThan(0.2 - 2 * INK_UNITS);
+    expect(Math.min(...points.map(([, y]) => y))).toBeLessThan(0.5 - 10 * INK_UNITS);
+    // To the other side, it is the same hook mirrored across its chord.
+    const other = hookedArrowCubics({ ...hooked, bend: -0.1 })!;
+    loop[0]!.forEach(([x, y], index) => expect(other[0]![index]).toEqual(near([x, 1 - y])));
+    // A mountain fold's U: out as far as its print size at the ink asked.
+    for (const ink of [INK_UNITS, 2 * INK_UNITS]) {
+      const u = hookedArrowCubics(edge, ink)!;
+      expect(u).toHaveLength(1);
+      expect(u[0]![0]).toEqual([0.2, 0.5]);
+      expect(u[0]![3]).toEqual([0.6, 0.5]);
+      const top = Math.min(
+        ...Array.from({ length: 801 }, (_, step) => cubicPoint(u[0]!, step / 800)[1])
+      );
+      expect(0.5 - top).toBeCloseTo((EDGE_HOOK_REACH_MM / HOOK_INK_MM) * ink, 6);
+    }
+    // An arc has no hook, and nor has a hook whose ends meet.
+    const { hook: _hook, ...arc } = hooked;
+    expect(hookedArrowCubics(arc)).toBeNull();
+    expect(hookedArrowCubics({ ...hooked, to: hooked.from })).toBeNull();
+  });
+
+  it('is hooked by its Shape to the side it bulged, and made an arc again keeping it — either leaving any path', () => {
+    const arc: KnownDiagramAnnotation = {
+      id: 'a',
+      kind: 'valley-arrow',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+      bend: -0.2,
+    };
+    const hookedArc = withHook(arc, true);
+    expect(hookedArc).toEqual({ ...arc, hook: true });
+    const { bend: _arcBend, ...plain } = arc;
+    expect(withHook(plain, true)).toEqual({ ...plain, bend: ARROW_BEND, hook: true });
+    // Shaped by hand below its chord — the right of its travel — it hooks to that side, its path gone.
+    const shaped = arcToPath(arc);
+    expect(pathSide(shaped.path!)).toBe(-1);
+    expect(withHook(shaped, true)).toEqual({ ...plain, bend: -ARROW_BEND, hook: true });
+    // A straight path lies on neither side: it hooks to the left.
+    expect(withHook({ ...plain, path: straightPath(arc.from, arc.to) }, true).bend).toBe(
+      ARROW_BEND
+    );
+    // An arc again, bulging as its bend says, shaped by hand since or not.
+    expect(withHook(hookedArc, false)).toEqual(arc);
+    expect(withHook(arcToPath(hookedArc), false)).toEqual(arc);
+    // Nothing to change: the same object.
+    expect(withHook(arc, false)).toBe(arc);
+    expect(withHook(shaped, false)).toBe(shaped);
+    expect(withHook(hookedArc, true)).toBe(hookedArc);
+    // A fold-and-unfold arrow hooks as a valley arrow does; a push never.
+    const unfold = { ...arc, kind: 'fold-unfold-arrow' as const };
+    expect(canHook(unfold)).toBe(true);
+    expect(withHook(unfold, true)).toEqual({ ...unfold, hook: true });
+    const push = { ...arc, kind: 'push-arrow' as const };
+    expect(canHook(push)).toBe(false);
+    expect(withHook(push, true)).toBe(push);
+    // Ends closer than the shortest arrow have no hook to draw between them.
+    const short = { ...arc, to: [0.2 + MIN_ANNOTATION_LENGTH / 2, 0.5] as PicturePoint };
+    expect(canHook(arc)).toBe(true);
+    expect(canHook(short)).toBe(false);
+    expect(withHook(short, true)).toBe(short);
+  });
+
+  it('keeps its hook and its side beside a path shaped from it, and is written as the reader reads it', () => {
+    const nodes: DiagramPathNode[] = [
+      { at: [0.2, 0.5], out: [0.25, 0.3] },
+      { at: [0.6, 0.5], in: [0.5, 0.3] },
+    ];
+    const shaped = withPath(hooked, nodes);
+    expect(shaped).toEqual({ ...hooked, path: nodes });
+    expect(cleanAnnotation(shaped)).toBe(shaped);
+    expect(cleanAnnotation(hooked)).toBe(hooked);
+    // An arrow that is not hooked has no bend beside its path, as before.
+    const { hook: _hook, ...plain } = hooked;
+    expect(withPath(plain, nodes)).not.toHaveProperty('bend');
+    expect(cleanAnnotation({ ...plain, path: nodes })).not.toHaveProperty('bend');
+    // A hook on a kind that has none, or one this build would not write, goes; a fold-and-unfold arrow's stays.
+    expect(cleanAnnotation({ ...hooked, kind: 'fold-unfold-arrow' })).toHaveProperty('hook', true);
+    expect(cleanAnnotation({ ...hooked, kind: 'push-arrow' })).not.toHaveProperty('hook');
+    expect(
+      cleanAnnotation({ ...hooked, hook: 'yes' } as unknown as KnownDiagramAnnotation)
+    ).not.toHaveProperty('hook');
+  });
+
+  it('flips to its other side, shaped by hand or not, as Flip Arc, Flip Horizontal and Flip Vertical do', () => {
+    expect(flipChangesArc(hooked)).toBe(true);
+    expect(flipChangesArc({ ...hooked, to: hooked.from })).toBe(false);
+    expect(flipAnnotationArc(hooked)).toEqual({ ...hooked, bend: -0.1 });
+    expect(flipAnnotationArc(unbent)).toEqual({ ...unbent, bend: -ARROW_BEND });
+    expect(flipAnnotation(hooked, 'horizontal')).toMatchObject({ hook: true, bend: -0.1 });
+    expect(flipAnnotation(hooked, 'vertical')).toMatchObject({ hook: true, bend: -0.1 });
+    // Shaped by hand: mirrored across its chord as any path is — the hook on its other side —
+    // and the side Reset Shape hooks it to with it.
+    const flipped = flipAnnotationArc(arcToPath(hooked));
+    expect(flipped).toMatchObject({ hook: true, bend: -0.1 });
+    expect(flipped.path).toEqual(nearNodes(arcToPath(flipAnnotationArc(hooked)).path!));
+  });
+
+  it('is carried with its picture, a mirror taking its hook to the other side, so it draws the hook mirrored', () => {
+    const mirror = mirrorMove(SQUARE);
+    const carried = carryAnnotation(hooked, mirror);
+    expect(carried).toEqual({ ...hooked, from: [0.8, 0.5], to: [0.4, 0.5], bend: -0.1 });
+    const drawn = hookedArrowCubics(carried)!;
+    hookedArrowCubics(hooked)!.forEach((cubic, index) =>
+      cubic.forEach(([x, y], corner) => expect(drawn[index]![corner]).toEqual(near([1 - x, y])))
+    );
+    // Shaped by hand, its path carried point by point and its side turned over with it.
+    expect(carryAnnotation(arcToPath(hooked), mirror)).toMatchObject({ hook: true, bend: -0.1 });
+    // A move that does not mirror keeps its side.
+    const shift: PictureMove = { point: ([x, y]) => [x + 0.1, y], mirrors: false, turnDeg: 0 };
+    expect(carryAnnotation(hooked, shift)).toMatchObject({ hook: true, bend: 0.1 });
+    expect(carryAnnotation(arcToPath(hooked), shift)).toMatchObject({ hook: true, bend: 0.1 });
+    // Onto the paper's other side a valley is named a mountain: hooked still, round the edge.
+    const turned = carryAnnotation(hooked, { ...mirror, otherSide: true });
+    expect(turned).toMatchObject({ kind: 'mountain-arrow', hook: true, bend: -0.1 });
+    expect(arrowShape(turned)).toEqual({ kind: 'hook', side: -1, look: 'edge' });
+  });
+});
+
+describe('a fold arrow looped over a tip', () => {
+  const tip: KnownDiagramAnnotation = {
+    id: 't',
+    kind: 'mountain-arrow',
+    from: [0.5, 0.2],
+    to: [0.5, 0.6],
+    bend: -0.1,
+    hook: 'tip',
+  };
+  const near = (point: readonly number[]) => point.map((value) => expect.closeTo(value, 12));
+
+  it('is a hook whose look is the tip loop, to its bend’s side, and its Layers row’s Shape a hook', () => {
+    expect(hookedLook(tip)).toBe('tip');
+    expect(arrowShape(tip)).toEqual({ kind: 'hook', side: -1, look: 'tip' });
+    expect(arrowShape({ ...tip, kind: 'valley-arrow' })).toEqual({
+      kind: 'hook',
+      side: -1,
+      look: 'tip',
+    });
+    expect(foldArrowShapeOf(tip)).toBe('hook');
+    // A fold-and-unfold arrow loops over a tip as a valley arrow does; on a kind that is never hooked it is no hook
+    // at all, and is not kept.
+    expect(hookedLook({ ...tip, kind: 'fold-unfold-arrow' })).toBe('tip');
+    expect(cleanAnnotation({ ...tip, kind: 'fold-unfold-arrow' })).toHaveProperty('hook', 'tip');
+    expect(hookedLook({ ...tip, kind: 'pleat-arrow' })).toBeNull();
+    expect(cleanAnnotation({ ...tip, kind: 'pleat-arrow' })).not.toHaveProperty('hook');
+    expect(cleanAnnotation(tip)).toBe(tip);
+  });
+
+  it('is drawn from the tip, its loop out past it, to where the tip lands', () => {
+    const cubics = hookedArrowCubics(tip)!;
+    expect(cubics).toHaveLength(1);
+    expect(cubics[0]![0]).toEqual([0.5, 0.2]);
+    expect(cubics[0]![3]).toEqual([0.5, 0.6]);
+    // Out past the tip, up the page, before it runs down to the head.
+    const above = Math.min(
+      ...cubics.flatMap((cubic) =>
+        Array.from({ length: 41 }, (_, step) => cubicPoint(cubic, step / 40)[1])
+      )
+    );
+    expect(above).toBeLessThan(0.2 - INK_UNITS);
+  });
+
+  it('is baked into the path it draws by Edit Path, and looped over its tip again by Reset Shape', () => {
+    const shaped = arcToPath(tip);
+    expect(shaped.hook).toBe('tip');
+    expect(shaped.bend).toBe(-0.1);
+    // Two nodes, the tip and the head, their handles the loop's.
+    expect(shaped.path).toHaveLength(2);
+    const [drawn] = hookedArrowCubics(tip)!;
+    expect(shaped.path![0]!.at).toEqual(near(drawn![0]));
+    expect(shaped.path![1]!.at).toEqual(near(drawn![3]));
+    expect(arrowShape(shaped)).toEqual({ kind: 'path', path: shaped.path });
+    expect(foldArrowShapeOf(shaped)).toBe('hook');
+    expect(resetPath(shaped, SQUARE)).toEqual(tip);
+  });
+
+  it('flips to its other side, keeps its loop through a carry, and is an arc again by its Shape', () => {
+    expect(flipAnnotationArc(tip)).toEqual({ ...tip, bend: 0.1 });
+    expect(flipAnnotation(tip, 'horizontal')).toMatchObject({ hook: 'tip', bend: 0.1 });
+    const flipped = flipAnnotationArc(arcToPath(tip));
+    expect(flipped).toMatchObject({ hook: 'tip', bend: 0.1 });
+    const carried = carryAnnotation(tip, mirrorMove(SQUARE));
+    expect(carried).toMatchObject({ hook: 'tip', bend: 0.1, from: [0.5, 0.2], to: [0.5, 0.6] });
+    // Onto the paper's other side, a mountain is named a valley: looped over the tip still.
+    expect(carryAnnotation(tip, { ...mirrorMove(SQUARE), otherSide: true })).toMatchObject({
+      kind: 'valley-arrow',
+      hook: 'tip',
+    });
+    // Its Shape: an arc keeps its side; hooked again, it loops over its tip again, its ends far wider apart than
+    // a U is tall.
+    const { hook: _hook, ...arc } = tip;
+    expect(withHook(tip, false)).toEqual(arc);
+    expect(withHook(tip, true)).toBe(tip);
+    expect(withHook(arc, true)).toEqual(tip);
+  });
+
+  it('is what Hook makes of a mountain arrow longer than a U is tall; a shorter one is a U, a valley arrow its loop', () => {
+    const mm = mmInPictureUnits;
+    const down = (length: number): KnownDiagramAnnotation => ({
+      id: 'm',
+      kind: 'mountain-arrow',
+      from: [0.5, 0.2],
+      to: [0.5, 0.2 + mm(length)],
+      bend: -0.1,
+    });
+    // Past the U's 7.35 mm height a U would be wider than it is tall: the tip loop.
+    expect(withHook(down(EDGE_HOOK_REACH_MM + 0.5), true)).toMatchObject({ hook: 'tip' });
+    expect(withHook(down(20), true)).toMatchObject({ hook: 'tip', bend: -0.1 });
+    // The U's own 4 mm, and anything up to its height: a U.
+    expect(withHook(down(4), true)).toMatchObject({ hook: true });
+    expect(withHook(down(EDGE_HOOK_REACH_MM - 0.5), true)).toMatchObject({ hook: true });
+    // A valley arrow's hook is its loop, however long.
+    expect(withHook({ ...down(20), kind: 'valley-arrow' }, true)).toMatchObject({ hook: true });
+    // Its side is the one it bulged to, shaped by hand or not; the tip loop is drawn to it.
+    const shaped = arcToPath(down(20));
+    expect(withHook(shaped, true)).toEqual({ ...down(20), bend: -ARROW_BEND, hook: 'tip' });
+    expect(arrowShape(withHook(down(20), true))).toEqual({ kind: 'hook', side: -1, look: 'tip' });
+  });
+
+  it('comes back from an arc by Hook as the tip loop the step laid, through its Layers row’s Shape', () => {
+    // A tip loop as the Fold step lays it, its ends the tip and where it lands.
+    const laid: KnownDiagramAnnotation = {
+      id: 'l',
+      kind: 'mountain-arrow',
+      from: [0.5, 0.25],
+      to: [0.5, 0.55],
+      bend: 0.1,
+      hook: 'tip',
+      behind: { to: 0.4 },
+    };
+    expect(foldArrowShapeOf(laid)).toBe('hook');
+    const arc = withHook(laid, false);
+    expect(foldArrowShapeOf(arc)).toBe('arc');
+    expect(arc).not.toHaveProperty('hook');
+    expect(withHook(arc, true)).toEqual(laid);
+  });
+});
+
+describe('a mountain fold’s U standing on a tip', () => {
+  const mm = mmInPictureUnits;
+  /** A right-angled tip at the top, its edges running down either side at 45°. */
+  const tip: PicturePoint = [0.5, 0.2];
+  // At its print depth under the tip: its tail on the left edge, its tip 0.7 mm inside the right one.
+  const depth = mm((7.35 + 0.7 * Math.SQRT2) / 3);
+  const u: KnownDiagramAnnotation = {
+    id: 'u',
+    kind: 'mountain-arrow',
+    from: [tip[0] - depth, tip[1] + depth],
+    to: [tip[0] + depth - mm(0.7 * Math.SQRT2), tip[1] + depth],
+    bend: ARROW_BEND,
+    hook: true,
+    standsOn: tip,
+  };
+  /** `mark`'s ends `by` times as far from the tip. */
+  const outFromTip = (mark: KnownDiagramAnnotation, by: number): KnownDiagramAnnotation => {
+    const out = ([x, y]: PicturePoint): PicturePoint => [
+      tip[0] + (x - tip[0]) * by,
+      tip[1] + (y - tip[1]) * by,
+    ];
+    return { ...mark, from: out(mark.from), to: out(mark.to) };
+  };
+  const near = (point: readonly number[]) => point.map((value) => expect.closeTo(value, 12));
+  const ends = (cubics: readonly Cubic[]) => [cubics[0]![0], cubics[cubics.length - 1]![3]];
+
+  it('is drawn between its ends on the canvas, and on a page its ends slid out from the tip to its print size', () => {
+    expect(arrowShape(u)).toEqual({ kind: 'hook', side: 1, look: 'edge', standsOn: tip });
+    expect(ends(hookedArrowCubics(u)!)).toEqual([near(u.from), near(u.to)]);
+    // A page printing the frame at half its size: the ends twice as far from the tip in the picture.
+    const half = outFromTip(u, 2);
+    expect(ends(hookedArrowCubics(u, 2 * INK_UNITS)!)).toEqual([near(half.from), near(half.to)]);
+    // A U that stands on no tip is drawn between its ends at any size.
+    const { standsOn: _tip, ...plain } = u;
+    expect(ends(hookedArrowCubics(plain, 2 * INK_UNITS)!)).toEqual([plain.from, plain.to]);
+    // Its ends written deeper than its print depth are drawn there all the same.
+    expect(ends(hookedArrowCubics(outFromTip(u, 2))!)).toEqual([near(u.from), near(u.to)]);
+  });
+
+  it('stands on its tip no more once an end moves: a plain U between the ends the canvas showed and the one moved', () => {
+    const moved = moveAnnotationEnd(u, 'to', [0.6, 0.3]);
+    expect(moved).toEqual({ ...plainOf(u), from: near(u.from), to: [0.6, 0.3] });
+    expect(moveAnnotationEnd(u, 'from', [0.4, 0.3])).toEqual({
+      ...plainOf(u),
+      from: [0.4, 0.3],
+      to: near(u.to),
+    });
+    // An end put where it is moves nothing.
+    expect(moveAnnotationEnd(u, 'to', u.to)).toBe(u);
+    // Written deeper, it keeps the ends the canvas drew it between.
+    const deep = moveAnnotationEnd(outFromTip(u, 2), 'to', [0.6, 0.3]);
+    expect(deep.standsOn).toBeUndefined();
+    expect(deep.from).toEqual(near(u.from));
+  });
+
+  it('is moved, turned and mirrored with its tip, and its ends kept at their print depth on a picture scaled', () => {
+    expect(moveAnnotation(u, [0.1, 0.05])).toEqual({
+      ...u,
+      from: near([u.from[0] + 0.1, u.from[1] + 0.05]),
+      to: near([u.to[0] + 0.1, u.to[1] + 0.05]),
+      standsOn: near([0.6, 0.25]),
+    });
+    // Flipped in place, its tip with it, and its U to the other side: the same U mirrored, at any size.
+    const [cx] = flipCentre(u);
+    const flipped = flipAnnotation(u, 'horizontal');
+    expect(flipped).toMatchObject({ hook: true, bend: -ARROW_BEND });
+    expect(flipped.standsOn).toEqual(near([2 * cx - tip[0], tip[1]]));
+    for (const ink of [INK_UNITS, 2 * INK_UNITS]) {
+      const drawn = hookedArrowCubics(flipped, ink)!;
+      hookedArrowCubics(u, ink)!.forEach((cubic, index) =>
+        cubic.forEach(([x, y], corner) =>
+          expect(drawn[index]![corner]).toEqual(near([2 * cx - x, y]))
+        )
+      );
+    }
+    // Mirrored with its picture, the same.
+    const mirrored = carryAnnotation(u, mirrorMove(SQUARE));
+    expect(mirrored.standsOn).toEqual(near([1 - tip[0], tip[1]]));
+    expect(ends(hookedArrowCubics(mirrored, 2 * INK_UNITS)!)).toEqual(
+      ends(hookedArrowCubics(u, 2 * INK_UNITS)!).map(([x, y]) => near([1 - x!, y!]))
+    );
+    // A quarter turn about the middle turns its tip with it.
+    const quarter: PictureMove = { point: ([x, y]) => [1 - y, x], mirrors: false, turnDeg: 90 };
+    expect(carryAnnotation(u, quarter).standsOn).toEqual(near([0.8, 0.5]));
+    // Enlarged twice about the middle: its tip carried, its ends as far under it as they were, the U its print size.
+    const enlarged: PictureMove = {
+      point: ([x, y]) => [0.5 + (x - 0.5) * 2, 0.5 + (y - 0.5) * 2],
+      mirrors: false,
+      turnDeg: 0,
+    };
+    const big = carryAnnotation(u, enlarged);
+    expect(big.standsOn).toEqual(near([0.5, -0.1]));
+    expect(big.from).toEqual(near([u.from[0], u.from[1] - 0.3]));
+    expect(big.to).toEqual(near([u.to[0], u.to[1] - 0.3]));
+    // Stretched one way only — as a spread moves the faces under its ends and its tip each its own way — it
+    // still stands on its tip, carried, its ends slid to where the canvas draws them about it: as far apart as
+    // its arch rises above the tip.
+    const stretched: PictureMove = { point: ([x, y]) => [x * 1.5, y], mirrors: false, turnDeg: 0 };
+    const carried = carryAnnotation(u, stretched);
+    expect(carried.standsOn).toEqual(near([tip[0] * 1.5, tip[1]]));
+    expect(withStandingEnds(carried)).toBe(carried);
+    const under = carried.from[1] - tip[1];
+    expect(carried.to[1] - tip[1]).toBeCloseTo(under, 12);
+    expect(carried.to[0] - carried.from[0]).toBeCloseTo(mm(7.35) - under, 12);
+    // Carried out of reach, its tip is left behind: a plain U between its ends as they went.
+    const far: PictureMove = { point: ([x, y]) => [x + 50, y], mirrors: false, turnDeg: 0 };
+    expect(carryAnnotation(u, far).standsOn).toBeUndefined();
+    // Onto the paper's other side it is a valley arrow, and stands on nothing.
+    expect(carryAnnotation(u, { ...mirrorMove(SQUARE), otherSide: true }).standsOn).toBeUndefined();
+  });
+
+  it('is an arc again by its Shape between the ends the canvas showed, and is shaped and reset with its tip', () => {
+    expect(withHook(u, false)).toEqual({ ...plainArcOf(u), from: near(u.from), to: near(u.to) });
+    expect(withHook(outFromTip(u, 2), false)).toEqual({
+      ...plainArcOf(u),
+      from: near(u.from),
+      to: near(u.to),
+    });
+    // Shaped by hand it is the path it was drawn along, tip kept for Reset Shape to stand it on again.
+    const shaped = arcToPath(u);
+    expect(shaped.standsOn).toEqual(tip);
+    expect(arrowShape(shaped)).toEqual({ kind: 'path', path: shaped.path });
+    expect(resetPath(shaped, SQUARE)).toEqual(u);
+    // Shaped from ends written deeper: between the ends the canvas drew.
+    const deepShaped = arcToPath(outFromTip(u, 2));
+    expect(deepShaped.from).toEqual(near(u.from));
+    expect(deepShaped.standsOn).toEqual(tip);
+    // A node moved at an end: it stands on the tip no more.
+    expect(moveAnnotationEnd(shaped, 'to', [0.6, 0.3]).standsOn).toBeUndefined();
+  });
+
+  it('is kept only beside a mountain fold’s U, and within reach', () => {
+    expect(cleanAnnotation(u)).toBe(u);
+    expect(cleanAnnotation({ ...u, kind: 'valley-arrow' })).not.toHaveProperty('standsOn');
+    expect(cleanAnnotation({ ...u, hook: 'tip' })).not.toHaveProperty('standsOn');
+    const { hook: _hook, ...unhooked } = u;
+    expect(cleanAnnotation(unhooked)).not.toHaveProperty('standsOn');
+    expect(cleanAnnotation({ ...u, standsOn: [50, 50] })).not.toHaveProperty('standsOn');
+    expect(withStandingEnds(u)).toBe(u);
+  });
+
+  /** `mark` standing on no tip, its ends where they are. */
+  function plainOf(mark: KnownDiagramAnnotation): KnownDiagramAnnotation {
+    const { standsOn: _tip, ...plain } = mark;
+    return plain;
+  }
+
+  /** `mark` an arc, standing on no tip. */
+  function plainArcOf(mark: KnownDiagramAnnotation): KnownDiagramAnnotation {
+    const { standsOn: _tip, hook: _hook, ...arc } = mark;
+    return arc;
+  }
 });
 
 describe('a circle', () => {
@@ -1712,14 +2181,6 @@ describe('a solid arrow (15d)', () => {
 });
 
 describe('a mark behind a flap (15e)', () => {
-  const arrow: KnownDiagramAnnotation = {
-    id: 'a-1',
-    kind: 'valley-arrow',
-    from: [0.25, 0.5],
-    to: [0.75, 0.5],
-    bend: 0.125,
-  };
-
   it('can be behind at a fold or pleat arrow’s ends, a valley, mountain or solid line’s, and a circle’s centre alone', () => {
     const behind = ANNOTATION_KINDS.filter((kind) => behindEnds(kind).length > 0);
     expect(behind).toEqual([
@@ -1734,21 +2195,6 @@ describe('a mark behind a flap (15e)', () => {
     ]);
     expect(behindEnds('circle')).toEqual(['from']);
     expect(behindEnds('hidden-line')).toEqual([]);
-  });
-
-  it('puts an end behind and back in front, writing `behind` from end to end and dropping it once no end is', () => {
-    const tail = withBehind(arrow, 'from', 1);
-    expect(tail).toEqual({ ...arrow, behind: { from: 1 } });
-    const both = withBehind(withBehind(arrow, 'to', 2), 'from', 1);
-    expect(Object.keys(both.behind!)).toEqual(['from', 'to']);
-    expect(withBehind(tail, 'from', null)).toEqual(arrow);
-    expect(Object.hasOwn(withBehind(tail, 'from', null), 'behind')).toBe(false);
-    // Every end behind at once, as Under sets them; whole layers, one to nine.
-    expect(withBehindLayers(both, 3).behind).toEqual({ from: 3, to: 3 });
-    expect(withBehindLayers(both, 40).behind).toEqual({
-      from: MAX_BEHIND_LAYERS,
-      to: MAX_BEHIND_LAYERS,
-    });
   });
 
   it('keeps no `behind` its kind cannot have: a line made a hidden line, a circle’s second end', () => {
@@ -1774,6 +2220,73 @@ describe('a mark behind a flap (15e)', () => {
       behind: { from: 2, to: 1 },
     };
     expect(cleanAnnotation(circle).behind).toEqual({ from: 2 });
+  });
+});
+
+describe('how deep a mark goes in the folds', () => {
+  const arrow: KnownDiagramAnnotation = {
+    id: 'a-1',
+    kind: 'valley-arrow',
+    from: [0.25, 0.5],
+    to: [0.75, 0.5],
+    bend: 0.125,
+  };
+
+  it('is said at an arrow’s tail and its tip, and once for a line or a circle', () => {
+    const ends = (end: 'from' | 'to') =>
+      ANNOTATION_KINDS.filter((kind) => depthEnds(kind).includes(end));
+    expect(ends('to')).toEqual([
+      'valley-arrow',
+      'mountain-arrow',
+      'fold-unfold-arrow',
+      'pleat-arrow',
+    ]);
+    expect(ends('from')).toEqual([
+      ...ends('to'),
+      'valley-line',
+      'mountain-line',
+      'solid-line',
+      'circle',
+    ]);
+    expect(ANNOTATION_KINDS.filter(canHideUnder)).toEqual([
+      'valley-arrow',
+      'mountain-arrow',
+      'fold-unfold-arrow',
+    ]);
+  });
+
+  it('writes only the ends under the paper, and nothing on a mark in front', () => {
+    const both = withUnder(arrow, { from: 1, to: 2 });
+    expect(both).toEqual({ ...arrow, under: { from: 1, to: 2 } });
+    expect(withUnder(both, { from: 0, to: 2 })).toEqual({ ...arrow, under: { to: 2 } });
+    const front = withUnder(both, { from: 0, to: 0, hidden: true });
+    expect(front).toEqual(arrow);
+    expect(Object.hasOwn(front, 'under')).toBe(false);
+    // No Depth is less than one, or part of one.
+    expect(withUnder(arrow, { from: -1, to: 1.5 })).toEqual(arrow);
+  });
+
+  it('leaves out only a fold arrow, and only one that goes under', () => {
+    expect(withUnder(arrow, { to: 1, hidden: true }).under).toEqual({ to: 1, hidden: true });
+    expect(withUnder(arrow, { to: 1, hidden: false }).under).toEqual({ to: 1 });
+    const pleat = withUnder({ ...arrow, kind: 'pleat-arrow' }, { from: 1, hidden: true });
+    expect(pleat.under).toEqual({ from: 1 });
+    const line = withUnder({ ...arrow, kind: 'valley-line' }, { from: 2, to: 1, hidden: true });
+    expect(line.under).toEqual({ from: 2 });
+  });
+
+  it('takes the place of the ends a mark was saved with behind a flap', () => {
+    const saved: KnownDiagramAnnotation = { ...arrow, behind: { to: 1 } };
+    expect(withUnder(saved, { to: 1 })).toEqual({ ...arrow, under: { to: 1 } });
+    expect(withUnder(saved, {})).toEqual(arrow);
+  });
+
+  it('is kept as a file reads it to what the mark’s kind can have', () => {
+    const under: KnownDiagramAnnotation = { ...arrow, under: { from: 1, to: 2, hidden: true } };
+    expect(cleanAnnotation(under)).toBe(under);
+    expect(cleanAnnotation({ ...under, kind: 'pleat-arrow' }).under).toEqual({ from: 1, to: 2 });
+    expect(cleanAnnotation({ ...under, kind: 'mountain-line' }).under).toEqual({ from: 1 });
+    expect(Object.hasOwn(cleanAnnotation({ ...under, kind: 'hidden-line' }), 'under')).toBe(false);
   });
 });
 

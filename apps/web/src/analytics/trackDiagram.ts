@@ -273,9 +273,9 @@ export function trackDiagramAnnotationRecolored(
 }
 
 /**
- * A mark first put behind a flap (15e): its kind, which of its ends, and how
- * many layers lie over them — whether people mark what is hidden, and on
- * what. Once, when the first end goes behind; never where.
+ * A mark first put under a flap (15e): its kind, which of its Depths, and how
+ * many flaps it goes under — whether people mark what is hidden, and on what.
+ * Once, when the first Depth leaves 0; never where.
  */
 export function trackDiagramAnnotationBehind(
   mark: DiagramAnnotationTool,
@@ -468,8 +468,11 @@ export function trackDiagramPoseCarried(
  * step another layer spread than its own with the view
  * (`implementation-plans/diagram-copy-view-spread.md`), and `light_changed`
  * only when it gave a 3D step another light than its own
- * (`implementation-plans/diagram-step-light.md`, D9). Never the view, the
- * spread or the light itself.
+ * (`implementation-plans/diagram-step-light.md`, D9). For an Apply on the
+ * steps selected outside Pose, one or several
+ * (`implementation-plans/diagram-batch-copy-view.md`), `count`, bucketed, is
+ * how many took the view, and each of the three is said when it holds for any
+ * of them. Never the view, the spread or the light itself, nor which steps.
  */
 export function trackDiagramViewCopied({
   from,
@@ -477,12 +480,14 @@ export function trackDiagramViewCopied({
   acrossTurn,
   spreadChanged,
   lightChanged = false,
+  count,
 }: {
   from: DiagramViewCopiedFrom;
   render: DiagramViewCopiedRender;
   acrossTurn: boolean;
   spreadChanged: boolean;
   lightChanged?: boolean;
+  count?: number;
 }): void {
   track(ANALYTICS_EVENTS.diagramViewCopied, {
     from,
@@ -490,6 +495,9 @@ export function trackDiagramViewCopied({
     ...(acrossTurn ? { across_turn: true } : {}),
     ...(spreadChanged ? { spread_changed: true } : {}),
     ...(lightChanged ? { light_changed: true } : {}),
+    ...(count !== undefined
+      ? { count_bucket: bucketCount(count, DIAGRAM_STEP_BATCH_BUCKETS) }
+      : {}),
   });
 }
 

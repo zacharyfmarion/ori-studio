@@ -429,8 +429,9 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
  * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
- * pleat arrow's Constant Arrowhead Size; a push arrow's Shape; and a repeat
- * arrow's Repeats.
+ * pleat arrow's Constant Arrowhead Size; a push arrow's Shape, and a valley,
+ * mountain or fold-and-unfold arrow's; a repeat arrow's Repeats; and a fold
+ * arrow's Behind, how its stretches behind a flap are drawn.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -443,10 +444,17 @@ export type DiagramMarkStyleOption =
   | 'visibility'
   | 'constant_head'
   | 'shape'
-  | 'repeats';
+  | 'repeats'
+  | 'behind_look';
 
 /** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
 export type DiagramPushShapeName = 'straight' | 'fishtail';
+
+/** A valley, mountain or fold-and-unfold arrow's Shape: an arc, or hooked. */
+export type DiagramFoldArrowShapeName = 'arc' | 'hook';
+
+/** How a fold arrow's stretches behind a flap are drawn, as its Behind row sets it: dotted, or left out. */
+export type DiagramBehindLookName = 'dotted' | 'hidden';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
@@ -459,14 +467,16 @@ export type DiagramRepeatsBucket = '1' | '2' | '3+';
  * on or off; a star filled or an outline; a size or a turn set by the
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
- * to the window's centre (`auto`); a push arrow's shape; a repeat arrow's
- * count, bucketed.
+ * to the window's centre (`auto`); a push arrow's shape, or a fold arrow's;
+ * a repeat arrow's count, bucketed; a fold arrow's look behind a flap.
  */
 export type DiagramMarkStyleValue =
   | 'on'
   | 'off'
   | DiagramStarFillName
   | DiagramPushShapeName
+  | DiagramFoldArrowShapeName
+  | DiagramBehindLookName
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket
@@ -491,10 +501,10 @@ export type DiagramShapedArrowHalf = 'out' | 'return';
  * or a corner, a node taken out, or a node nudged with the arrow keys.
  */
 /**
- * Which ends of a mark were first put behind a flap (15e): its tail (a line's
- * start), its tip (a line's end), both, or a circle's whole ring.
+ * Which of a mark's Depths first put it under a flap (15e): an arrow's at its
+ * tail or at its tip, or the one a line or a circle has for the whole of it.
  */
-export type DiagramBehindEnds = 'tail' | 'tip' | 'both' | 'whole';
+export type DiagramBehindEnds = 'tail' | 'tip' | 'whole';
 
 /**
  * How an enlarged step got its frame (Revision 2): the Enlarged toggle turned
@@ -534,7 +544,7 @@ export type DiagramEnlargementValue =
 /** A fixed Size, bucketed: never the value. */
 export const DIAGRAM_ENLARGE_SIZE_BUCKETS = [1.5, 2, 3, 6] as const;
 
-/** How many layers lie over an end put behind a flap: one, two, or three and more. */
+/** How many flaps a mark first goes under: one, two, or three and more. */
 export type DiagramBehindLayers = '1' | '2' | '3+';
 
 /** Which way a mark was flipped in Annotate: left to right, or top to bottom. */
@@ -731,8 +741,11 @@ export type DiagramPoseCarryResult =
 /** The share of the paper a carried pose keeps where it was, bucketed. */
 export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
 
-/** Which of Copy view from's entries a view was copied from: Previous step, or a step picked by its number. */
-export type DiagramViewCopiedFrom = 'previous' | 'step';
+/**
+ * Which of Copy view from's entries a view was copied from: Previous step, a
+ * step picked by its number, or, with several steps selected, one of them.
+ */
+export type DiagramViewCopiedFrom = 'previous' | 'step' | 'selected';
 
 /** How the step a view was copied onto shows its paper: in 3D, folded flat, or as a crease pattern. */
 export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern';
@@ -2164,7 +2177,10 @@ export const ANALYTICS_EVENTS = {
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
   diagramPoseCarried: 'diagram pose carried',
-  /** Copy view from's Apply gave a step another step's view, and its layer spread: whether matching two steps' views gets used. */
+  /**
+   * Copy view from's Apply gave a step, or the steps selected, another step's
+   * view, and its layer spread: whether matching steps' views gets used.
+   */
   diagramViewCopied: 'diagram view copied',
   /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
   diagramSimulationResumed: 'diagram simulation resumed',

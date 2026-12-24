@@ -51,4 +51,19 @@ describe('trackDiagramMarkStyled', () => {
       value: 'fishtail',
     });
   });
+
+  it("says how a fold arrow's stretches behind a flap are drawn", () => {
+    trackDiagramMarkStyled('mountain_arrow', 'behind_look', 'hidden');
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram mark styled', {
+      mark: 'mountain_arrow',
+      option: 'behind_look',
+      value: 'hidden',
+    });
+    trackDiagramMarkStyled('fold_unfold_arrow', 'behind_look', 'dotted');
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram mark styled', {
+      mark: 'fold_unfold_arrow',
+      option: 'behind_look',
+      value: 'dotted',
+    });
+  });
 });

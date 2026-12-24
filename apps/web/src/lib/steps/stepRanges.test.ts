@@ -1,15 +1,15 @@
-import { createInstance, type TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { formatStepRanges } from './stepRanges';
-
-/** English, from the inline defaults: plurals resolved as the app resolves them. */
-function englishT(): TFunction {
-  const instance = createInstance();
-  void instance.init({ lng: 'en', resources: {}, initImmediate: false });
-  return instance.t.bind(instance) as TFunction;
-}
+import { englishT } from '../../i18n/english.testSupport';
+import { formatStepCount, formatStepRanges } from './stepRanges';
 
 const t = englishT();
+
+describe('formatStepCount', () => {
+  it('counts steps', () => {
+    expect(formatStepCount(1, t)).toBe('1 step');
+    expect(formatStepCount(12, t)).toBe('12 steps');
+  });
+});
 
 describe('formatStepRanges', () => {
   it('names one step by its number', () => {

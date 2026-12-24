@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramCopyViewTarget } from '../../diagram/actions/diagramCopyViewActions';
@@ -42,6 +42,18 @@ vi.mock('../../diagram/pictures/useStepPictureUrl', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/pictures/useStepPictureUrl')>()),
   ...pictures,
 }));
+/** Each entry as the list lays it out, shut or open. */
+const laidOut = vi.hoisted(() => vi.fn());
+vi.mock('../ui/Select', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../ui/Select')>();
+  return {
+    ...original,
+    SelectItem: (props: ComponentProps<typeof original.SelectItem>) => {
+      laidOut();
+      return <original.SelectItem {...props} />;
+    },
+  };
+});
 const fold = vi.hoisted(() => ({ applyDiagramFoldStepView: vi.fn() }));
 vi.mock('../../diagram/fold/foldStepActions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/fold/foldStepActions')>()),
@@ -204,6 +216,22 @@ describe('Copy view from', () => {
     expect(applyButton().getAttribute('aria-disabled')).toBeNull();
     expect(applyButton().title).toBe('Give this step the view of step 1');
     expect(reason().textContent).toBe('');
+  });
+
+  it('lays its entries out only once the list is used, and is typed at shut as any list is', () => {
+    steps();
+    show('b');
+    show('c');
+    expect(trigger().textContent).toBe('Previous step (2)');
+    expect(laidOut).not.toHaveBeenCalled();
+    act(() => trigger().focus());
+    expect(laidOut).toHaveBeenCalled();
+    act(() => {
+      for (const key of 'step 1')
+        trigger().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+    expect(trigger().textContent).toBe('Step 1');
+    expect(pictures.useStepPictureUrl).not.toHaveBeenCalled();
   });
 
   it('lists the steps shown the same way, each with its picture only while the list is open', async () => {

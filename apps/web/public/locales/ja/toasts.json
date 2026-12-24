@@ -107,6 +107,7 @@
     "uploadTooLarge": "サイズが大きすぎます",
     "uploadUnreadable": "図を読み込めませんでした",
     "uploadUnsupported": "図のファイルではありません",
+    "viewGiven_other": "{{count}} 個のステップがステップ {{number}} と同じ表示になりました",
     "zoom": {
       "updatedList": "拡大したステップ {{numbers}} を更新しました",
       "updatedOne": "拡大したステップ {{number}} を更新しました",

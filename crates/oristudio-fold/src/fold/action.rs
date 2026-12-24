@@ -16,8 +16,9 @@
 //!   of the way across the moving paper from ℓ, measured along ℓ's normal; the
 //!   first of a few fractions whose point lies inside a moving face rather
 //!   than on a crease. Its image is its reflection across ℓ, where the fold
-//!   puts it. Each end counts the layers over it as the viewer sees them; the
-//!   image's count needs the landed state.
+//!   puts it. Each end counts the layers that stay still over it as the
+//!   viewer sees them — the paper a reader would see the arrow go behind;
+//!   the image's count needs the landed state.
 //! - **Push and pleat** are for compound folds; a plain fold has neither.
 //! - **A partial precrease** draws all of this along its extent only: the
 //!   line is the pinch or the segment, and so are the spans and the grip's
@@ -91,11 +92,15 @@ pub struct Grip {
     pub at: ScenePoint,
     /// Where the fold puts that paper.
     pub image: ScenePoint,
-    /// The layers over the grip's face at `at`, as the viewer sees them.
+    /// The layers over the grip's face at `at`, as the viewer sees them: all
+    /// of them stay still, the grip being on the topmost paper that moves.
     pub hidden_at: usize,
-    /// The layers over it at `image` once landed; none without the landed
-    /// state, or when the landed state does not put it there (a precrease
-    /// unfolds it again).
+    /// The layers that stay still over it at `image` once landed, as the
+    /// viewer sees them: paper the fold leaves where it was. The flap's own
+    /// other layers, folded over the point they arrive with, hide nothing of
+    /// its way there and are not counted. None without the landed state, or
+    /// when the landed state does not put it there (a precrease unfolds it
+    /// again).
     pub hidden_image: Option<usize>,
 }
 
@@ -361,7 +366,7 @@ fn grip<L: Layers>(
         let sheet_point = layers.isometries()[top].inverse().apply(at);
         let hidden_image = seen
             .landed
-            .and_then(|landed| covered_at(landed, sheet_point, image));
+            .and_then(|landed| covered_at(layers, landed, sheet_point, image));
         Some(ModelGrip {
             at,
             image,
@@ -393,17 +398,42 @@ fn seen_stack<L: Layers>(layers: &L, view: View, p: Point) -> Vec<usize> {
     stack
 }
 
-/// The layers over the face holding `sheet_point` at the model point `image`
-/// of `state`, as the viewer sees them; none unless that face puts the sheet
-/// point at `image`.
-fn covered_at(state: &State, sheet_point: Point, image: Point) -> Option<usize> {
-    let face = state.face_at(sheet_point)?;
-    let f = state.face_position(face)?;
-    let landed = state.geometry().isometries[f].apply(sheet_point);
-    if (landed[0] - image[0]).hypot(landed[1] - image[1]) > TOL {
+/// The layers that stay still over the face holding `sheet_point` at the
+/// model point `image` of `landed`, as the viewer sees them, `layers` being
+/// the state it folds from ([`stays_still`]); none unless that face puts the
+/// sheet point at `image`.
+fn covered_at<L: Layers>(
+    layers: &L,
+    landed: &State,
+    sheet_point: Point,
+    image: Point,
+) -> Option<usize> {
+    let face = landed.face_at(sheet_point)?;
+    let f = landed.face_position(face)?;
+    let put = landed.geometry().isometries[f].apply(sheet_point);
+    if (put[0] - image[0]).hypot(put[1] - image[1]) > TOL {
         return None;
     }
-    seen_stack(state, state.view(), image)
-        .iter()
-        .position(|&g| g == f)
+    let stack = seen_stack(landed, landed.view(), image);
+    let depth = stack.iter().position(|&g| g == f)?;
+    Some(
+        stack[..depth]
+            .iter()
+            .filter(|&&g| stays_still(layers, landed, g, image))
+            .count(),
+    )
+}
+
+/// Whether the landed face at position `g`, over the model point `image`,
+/// is paper the fold leaves where it was in `layers`: the face of `layers`
+/// holding its paper there maps it as `g` does. A face that moved — the
+/// flap's own other layers, turned over with it — does not.
+fn stays_still<L: Layers>(layers: &L, landed: &State, g: usize, image: Point) -> bool {
+    let now = landed.geometry().isometries[g];
+    let ring = landed.sheet_polygon(g);
+    let there = now.inverse().apply(image);
+    layers
+        .holding(there)
+        .into_iter()
+        .any(|f| layers.isometries()[f].distance_on(&now, ring.iter().copied()) <= TOL)
 }

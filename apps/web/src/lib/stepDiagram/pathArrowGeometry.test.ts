@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cubicPoint,
   cubicTangent,
   measurePath,
   nearestOnPath,
@@ -17,14 +18,23 @@ import {
   halfArrowheadPath,
   oneWayArrow,
   pathArrowGeometry,
+  pathArrowPath,
   pathArrowSizes,
   pathReturn,
   polylinePathData,
   projectPath,
   type DiagramArc,
   type DiagramCubic,
+  type DiagramProjector,
   type SvgPoint,
 } from './stepDiagramGeometry';
+import {
+  EDGE_HOOK_REACH_MM,
+  HOOK_INK_MM,
+  hookCubic,
+  type HookLook,
+  type HookSide,
+} from './hookedArrowGeometry';
 
 /** A page's projector: 200 px to the sheet, y up, the default pens and marks, 1.25 px to the ink. */
 const PROJECT = createOverlayProjector({ origin: [0, 0], ex: [200, 0], ey: [0, -200] }, 1.25);
@@ -474,6 +484,84 @@ describe('a fold-and-unfold path arrow', () => {
     expect(Math.max(...around.map(([x]) => x))).toBeGreaterThan(
       Math.max(...hairpin.flat().map(([x]) => x))
     );
+  });
+});
+
+describe('a hooked path arrow', () => {
+  // Its tail and tip in the primitives' space, y up; the path standing in for its hook a straight line between them.
+  const tail: [number, number] = [0.2, -0.5];
+  const tip: [number, number] = [0.6, -0.5];
+  const straight: DiagramCubic[] = [[tail, tail, tip, tip]];
+  const hooked = (look: HookLook, side: HookSide = 1) => ({
+    path: straight,
+    hook: { from: tail, to: tip, side, look },
+  });
+  /** A path's points as `project` draws them, in its px. */
+  const drawn = (path: readonly DiagramCubic[], project: DiagramProjector) =>
+    path.map((cubic) => cubic.map((point) => project(point)));
+  /** Whether a path as drawn is the hook, one cubic, drawn straight onto the page in px. */
+  const isHook = (path: readonly (readonly SvgPoint[])[], hook: readonly SvgPoint[]) => {
+    expect(path).toHaveLength(1);
+    path[0]!.forEach((point, corner) => {
+      expect(point.x).toBeCloseTo(hook[corner]!.x, 9);
+      expect(point.y).toBeCloseTo(hook[corner]!.y, 9);
+    });
+  };
+
+  it('is drawn along its hook at the projector’s ink, on the page’s left of its travel — not along the path standing in', () => {
+    for (const look of ['loop', 'edge'] as const) {
+      isHook(
+        drawn(pathArrowPath(hooked(look), PROJECT), PROJECT),
+        hookCubic(PROJECT(tail), PROJECT(tip), 1, look, PROJECT.ink)!
+      );
+      isHook(
+        drawn(pathArrowPath(hooked(look, -1), PROJECT), PROJECT),
+        hookCubic(PROJECT(tail), PROJECT(tip), -1, look, PROJECT.ink)!
+      );
+    }
+    // Ends that meet have no hook to draw: the path standing in. Nor has a path arrow with none.
+    const met = {
+      path: straight,
+      hook: { from: tail, to: tail, side: 1 as const, look: 'loop' as const },
+    };
+    expect(pathArrowPath(met, PROJECT)).toBe(straight);
+    expect(pathArrowPath({ path: straight }, PROJECT)).toBe(straight);
+  });
+
+  it('is mirrored with its picture, as an arc is', () => {
+    const mirrored = createOverlayProjector({ origin: [0, 0], ex: [200, 0], ey: [0, 200] }, 1.25);
+    expect(mirrored.mirrored).toBe(true);
+    isHook(
+      drawn(pathArrowPath(hooked('loop'), mirrored), mirrored),
+      hookCubic(mirrored(tail), mirrored(tip), -1, 'loop', mirrored.ink)!
+    );
+  });
+
+  it('is the same size in inks at any scale: as many inks long, the same hook; its U as far out however long', () => {
+    // Twice the scale and twice the ink: the arrow as many inks long, and its hook the same in inks.
+    const big = createOverlayProjector({ origin: [0, 0], ex: [400, 0], ey: [0, -400] }, 2.5);
+    for (const look of ['loop', 'edge'] as const) {
+      const small = drawn(pathArrowPath(hooked(look), PROJECT), PROJECT);
+      const large = drawn(pathArrowPath(hooked(look), big), big);
+      small.forEach((cubic, index) =>
+        cubic.forEach((point, corner) => {
+          expect(large[index]![corner]!.x / big.ink).toBeCloseTo(point.x / PROJECT.ink, 9);
+          expect(large[index]![corner]!.y / big.ink).toBeCloseTo(point.y / PROJECT.ink, 9);
+        })
+      );
+    }
+    // Twice the scale at one ink: twice as many inks long, its U still as far out to its side.
+    for (const project of [
+      PROJECT,
+      createOverlayProjector({ origin: [0, 0], ex: [400, 0], ey: [0, -400] }, 1.25),
+    ]) {
+      const [u] = pathArrowPath(hooked('edge'), project);
+      const reach = (EDGE_HOOK_REACH_MM / HOOK_INK_MM) * project.ink;
+      const top = Math.min(
+        ...Array.from({ length: 801 }, (_, step) => project(cubicPoint(u!, step / 800)).y)
+      );
+      expect(project(tail).y - top).toBeCloseTo(reach, 3);
+    }
   });
 });
 

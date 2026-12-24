@@ -2,7 +2,6 @@ import { angleRadiusWithin } from './angleMarkStyle';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  trackDiagramAnnotationBehind,
   trackDiagramAnnotationRecolored,
   trackDiagramMarkStyled,
   trackDiagramTextStyled,
@@ -41,13 +40,13 @@ import {
   textToggleName,
 } from './annotationEventKind';
 import {
+  foldArrowShapeOf,
   hasTicks,
   repeatCount,
-  withBehind,
-  withBehindLayers,
   withCloseUpScale,
   withColor,
   withConstantHead,
+  withHook,
   withPushLook,
   withRepeats,
   withDivisionsOffset,
@@ -61,34 +60,13 @@ import {
 } from './annotationModel';
 import { pathNodesOf } from './annotationPath';
 import { applyAnnotationEdit } from './applyAnnotationEdit';
+import type { DiagramFoldArrowShape } from './foldArrowShape';
 import { isLineKind, lineKindOf, type DiagramLineType } from './lineTypes';
 import type { DiagramStarFill } from './starFill';
 import { boxedMarkOf } from './transformGrips';
-import { markGeometry, viewFrame, viewOfStep } from '../zoom/stepView';
+import { viewFrame, viewOfStep } from '../zoom/stepView';
 import { makeStepMarksEditable } from '../references/makeMarksEditable';
 import { editableCardMarks } from '../references/referencesCardMarks';
-
-/**
- * A mark first put behind a flap, counted (15e): which of its ends — a
- * circle's, its whole ring — and how many layers lie over them.
- */
-function trackBehind(annotation: KnownDiagramAnnotation): void {
-  const { from, to } = annotation.behind ?? {};
-  const ends =
-    annotation.kind === 'circle'
-      ? 'whole'
-      : from !== undefined && to !== undefined
-        ? 'both'
-        : from !== undefined
-          ? 'tail'
-          : 'tip';
-  const deep = from ?? to ?? 1;
-  trackDiagramAnnotationBehind(
-    annotationEventKind(annotation),
-    ends,
-    deep >= 3 ? '3+' : deep === 2 ? '2' : '1'
-  );
-}
 
 const NO_ANNOTATIONS: readonly KnownDiagramAnnotation[] = [];
 
@@ -315,6 +293,18 @@ export function useStepAnnotations(step: DiagramStep | null) {
         if (!before || !after || before.look === after.look) return;
         trackDiagramMarkStyled(annotationEventKind(after), 'shape', after.look ?? 'straight');
       },
+      /**
+       * Whether a valley, mountain or fold-and-unfold arrow is drawn hooked, or
+       * as an arc — either leaving any path it was shaped along, a hook keeping
+       * the side it bulged to — as one undo step, counted when it changes it.
+       */
+      setFoldArrowShape: (id: string, shape: DiagramFoldArrowShape) => {
+        const before = current(id);
+        change(id, 'Change fold arrow', (annotation) => withHook(annotation, shape === 'hook'));
+        const after = current(id);
+        if (!before || !after || before.hook === after.hook) return;
+        trackDiagramMarkStyled(annotationEventKind(after), 'shape', foldArrowShapeOf(after));
+      },
       /** A pleat arrow's Zs (15c), as one undo step. */
       setKinks: (id: string, kinks: DiagramPleatKinks) =>
         change(id, 'Change pleat arrow', (annotation) => ({ ...annotation, kinks })),
@@ -382,26 +372,6 @@ export function useStepAnnotations(step: DiagramStep | null) {
         if (option.option === 'size') trackDiagramTextStyled('size', textSizeName(after.sizePt));
         else trackDiagramTextStyled(option.option, textToggleName(after[option.option]));
       },
-      /**
-       * One end of a mark put behind a flap or brought back in front (15e), as
-       * one undo step: behind as deep as an end already is, else one layer
-       * down. The first end put behind is counted.
-       */
-      setBehind: (id: string, end: 'from' | 'to', behind: boolean) => {
-        const before = current(id);
-        change(id, 'Change behind', (annotation) =>
-          withBehind(
-            annotation,
-            end,
-            behind ? (annotation.behind?.from ?? annotation.behind?.to ?? 1) : null
-          )
-        );
-        const after = current(id);
-        if (before && !before.behind && after?.behind) trackBehind(after);
-      },
-      /** How many layers lie over every end of a mark that is behind (15e), as one undo step. */
-      setBehindLayers: (id: string, layers: number) =>
-        change(id, 'Change behind', (annotation) => withBehindLayers(annotation, layers)),
       setSnap: (value: boolean) => useSettingsStore.getState().setDiagramAnnotateSnap(value),
     };
   }, [stepId, loadId]);
@@ -410,12 +380,6 @@ export function useStepAnnotations(step: DiagramStep | null) {
   const cardMarks = useMemo(
     () => (step && style ? editableCardMarks(step, style) : null),
     [step, style]
-  );
-
-  // Only a flat fold knows its layers, and so its flaps (15e).
-  const knowsFlaps = useMemo(
-    () => step !== null && markGeometry(step, assets, style).kind === 'flat-fold',
-    [step, assets, style]
   );
 
   const selected = known.find((annotation) => annotation.id === selectedId) ?? null;
@@ -459,8 +423,6 @@ export function useStepAnnotations(step: DiagramStep | null) {
     nodeCount: selected ? (pathNodesOf(selected)?.length ?? 0) : 0,
     /** Whether circles, right angles, callouts' points and lines' ends snap to the picture (decision 9): Annotate's switch. */
     snap,
-    /** Whether the step's picture knows its flaps, so a mark can be put behind one: a flat fold's (15e). */
-    knowsFlaps,
     ...verbs,
   };
 }

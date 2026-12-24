@@ -26,6 +26,7 @@ import {
   type PicturePoint,
 } from '../annotate/annotationModel';
 import type { AnnotationPaper } from '../annotate/annotationPrimitives';
+import { flapsOf, withFlaps } from '../annotate/pictureFlaps';
 import {
   pictureGeometry,
   type PictureCover,
@@ -203,6 +204,8 @@ function marksNear(
 function markExtent(mark: KnownDiagramAnnotation): [number, number, number, number] {
   const points: PicturePoint[] = [mark.from, mark.to];
   if (mark.other) points.push(mark.other);
+  // The tip a U stands on, which its far turn stands out past.
+  if (mark.standsOn) points.push(mark.standsOn);
   // A shade's corners.
   for (const corner of mark.points ?? []) points.push(corner);
   for (const node of [...(mark.path ?? []), ...(mark.back ?? [])]) {
@@ -376,6 +379,7 @@ function inWindow(geometry: PictureGeometry, window: PictureBox, margin: number)
       box: [minX, minY, maxX, maxY],
     });
   }
+  const { layers } = geometry;
   return {
     kind: geometry.kind,
     trueAngles: geometry.trueAngles,
@@ -386,7 +390,7 @@ function inWindow(geometry: PictureGeometry, window: PictureBox, margin: number)
       points.map(({ at: [x, y] }, id) => ({ id, a: { x, y }, b: { x, y } }))
     ),
     segmentIndex: new LineHitIndex(segments),
-    layers: geometry.layers ? { orders, covers } : null,
+    layers: layers && withFlaps({ orders, covers, window }, () => flapsOf(layers)),
     ink,
   };
 }

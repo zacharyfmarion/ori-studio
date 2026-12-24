@@ -324,7 +324,8 @@ export function marksIntoUnits(
  * cuts (17d review: a fold-and-unfold arrow kept whole swept across the
  * neighbouring steps and off the page). A line that meets the frame, cut at
  * it already ({@link trimmedAtFrame}); any other mark when every point it is
- * drawn through — an arrow's ends and the top of its arc, a ring's centre,
+ * drawn through — an arrow's ends and the top of its arc or the tip its U
+ * stands on, a ring's centre,
  * the point a letter hangs from, a shade's corners — is inside it, or no further past its rim
  * than a cut line runs. One the frame cuts is not drawn at all: a mark cannot
  * be cut as a picture is, and half an arrow says nothing.
@@ -337,6 +338,7 @@ function liesInFrame(mark: KnownDiagramAnnotation, frame: DiagramZoomOutline): b
   }
   const points: PicturePoint[] = [mark.from, mark.to];
   if (mark.other) points.push(mark.other);
+  if (mark.standsOn) points.push(mark.standsOn);
   for (const corner of mark.points ?? []) points.push(corner);
   for (const node of [...(mark.path ?? []), ...(mark.back ?? [])]) points.push(node.at);
   if (isArrowKind(mark.kind) && !mark.path)

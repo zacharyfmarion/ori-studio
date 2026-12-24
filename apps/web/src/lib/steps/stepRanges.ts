@@ -10,6 +10,15 @@ import { stepRunText, stepRuns } from '../stepNumberList';
 /** More runs than this, and the steps are counted rather than listed. */
 export const LISTED_STEP_RUNS = 3;
 
+/** "1 step", or "12 steps". */
+export function formatStepCount(count: number, t: TFunction): string {
+  return t('panels:diagram.batch.stepCount', {
+    count,
+    defaultValue_one: '{{count}} step',
+    defaultValue_other: '{{count}} steps',
+  });
+}
+
 /**
  * "Step 7", "Steps 6–8, 10", or "12 steps" past three runs, by the selected
  * steps' numbers; " · 1 turn" or " · 2 turns" after it with turns selected,
@@ -25,11 +34,7 @@ export function formatStepRanges(numbers: readonly number[], turns: number, t: T
     count === 0
       ? ''
       : runs.length > LISTED_STEP_RUNS
-        ? t('panels:diagram.batch.stepCount', {
-            count,
-            defaultValue_one: '{{count}} step',
-            defaultValue_other: '{{count}} steps',
-          })
+        ? formatStepCount(count, t)
         : count === 1
           ? t('panels:diagram.batch.step', 'Step {{number}}', { number: runs[0]![0] })
           : t('panels:diagram.batch.steps', 'Steps {{ranges}}', {
