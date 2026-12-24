@@ -219,6 +219,31 @@ describe('what a letter keeps clear of', () => {
     expect(sideOf(only(placeLabels(named('mountain'), UNIT, CARD)), CARD(at))).toEqual([-1, -1]);
   });
 
+  // The arrow of a fold previewed is drawn over the picture, not in it, and comes once its letters are up: one it
+  // would cover steps aside, and no other moves.
+  it('stands off a run it is told to keep off, and stays where it was beside one that is clear of it', () => {
+    const at: [number, number] = [0.5, 0.5];
+    const alone = only(placeLabels(mark(at, 'Q'), UNIT, CARD));
+    expect(sideOf(alone, CARD(at))).toEqual([0, -1]);
+    const halo = (DIAGRAM_LABEL_INK.halo / 2) * CARD.ink;
+    const { x, width } = alone.box;
+    const stood = new Set<string>();
+    // Down the whole card, bent halfway: a run at a time, from its left side to its right.
+    for (let run = 0; run <= 100; run += 1) {
+      const down = [0, 30, 100].map((y) => ({ x: run, y }));
+      const placed = only(placeLabels(mark(at, 'Q'), UNIT, CARD, { keepOff: [down] }));
+      if (run < x - halo || run > x + width + halo) {
+        expect(placed, `${run}`).toEqual(alone);
+        continue;
+      }
+      const clear = Math.max(placed.box.x - run, run - placed.box.x - placed.box.width);
+      expect(clear, `${run}`).toBeGreaterThanOrEqual(halo - 1e-9);
+      stood.add(`${sideOf(placed, CARD(at))}`);
+    }
+    // Beside it, a step round from where it was.
+    expect([...stood].sort()).toEqual(['-1,-1', '1,-1']);
+  });
+
   // The canvas's paper sits wherever the document put it, and its size says
   // nothing about where its middle is: "outward" is from the middle it names.
   it('takes outward from the sheet’s own middle when it is given one', () => {
