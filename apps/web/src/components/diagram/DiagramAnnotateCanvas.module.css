@@ -326,6 +326,17 @@
   pointer-events: none;
 }
 
+/*
+ * The box dragged from empty canvas over the marks it selects
+ * (`implementation-plans/diagram-annotate-multi-select.md`). Its line's width
+ * is the element's, a screen px at the camera's zoom.
+ */
+.markBox {
+  fill: color-mix(in srgb, var(--annotate-selection) 14%, transparent);
+  stroke: var(--annotate-selection);
+  pointer-events: none;
+}
+
 /* A selected area's or frame's anchor face: outlined in the selection's ink, as Pose outlines a frame. */
 .anchorFace {
   fill: none;

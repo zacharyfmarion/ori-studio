@@ -134,13 +134,13 @@ export interface PlacedPoint {
 /**
  * Where a point put down at `point` lands: on the nearest target within the
  * radius, or where it was put — with the switch off, with ⌘ (Ctrl) held
- * (`free`), or with nothing that near. `ignore` is the annotation in hand,
+ * (`free`), or with nothing that near. `ignore` is what is in hand, by id,
  * which would find itself.
  */
 export function placePoint(
   context: SnapContext,
   point: PicturePoint,
-  { free, ignore }: { free: boolean; ignore?: string }
+  { free, ignore }: { free: boolean; ignore?: readonly string[] }
 ): PlacedPoint {
   if (!context.enabled || free) return { at: point, target: null };
   const target = pictureSnapTarget(context.step, context.assets, point, context.radius, {

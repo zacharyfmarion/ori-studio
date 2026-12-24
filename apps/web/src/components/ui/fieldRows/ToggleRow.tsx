@@ -19,7 +19,8 @@ export function ToggleRow({
   help?: string;
   /** Why the switch cannot be switched now, under its label, read with it (`FieldRow.note`). */
   note?: string;
-  checked: boolean;
+  /** On, off, or `mixed` where the row stands for several things that differ (`Toggle`). */
+  checked: boolean | 'mixed';
   /**
    * The value the row would show once reset — what it follows while nothing
    * is set. A toggle has no reset button (see `FieldRow`), so while `onReset`

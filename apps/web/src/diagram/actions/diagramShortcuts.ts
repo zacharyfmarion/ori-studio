@@ -75,7 +75,7 @@ export interface DiagramKeyActions {
   moveSelection?: (direction: 'earlier' | 'later') => void;
   /**
    * Grow or shrink the selection by one entry, from its anchor
-   * (`extendStepSelection`); with nothing selected, on from `from`, the
+   * (`extendListSelection`); with nothing selected, on from `from`, the
    * focused card.
    */
   extendSelection?: (direction: 'earlier' | 'later', from: string | null) => void;
@@ -267,7 +267,7 @@ export function runDiagramPathShortcut(
 /**
  * Annotate's keys: a tool's letter picks it — pressed again, back to Select;
  * A is Edit Path's —
- * and F flips the selected annotation's arc, when it offers Flip arc
+ * and F flips the selected annotations' arcs, when they offer Flip arc
  * (`annotationActions.ts`). A line type's key (Shift+V, Shift+M, H, Shift+L) picks
  * that type, and the Line tool with it unless a tool that draws in the type
  * (Line, the Angle Bisector) is in hand — and with Line in hand on its own

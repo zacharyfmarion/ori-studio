@@ -45,8 +45,8 @@ export interface SnapTarget {
 export interface SnapOptions {
   /** The step's annotations as the canvas holds them now; the step's own when left out. */
   annotations?: readonly DiagramAnnotation[];
-  /** An annotation never snapped to: the one being drawn or dragged, which would find itself. */
-  ignore?: string;
+  /** Annotations never snapped to, by id: the one being drawn or dragged, which would find itself, or all of several dragged together. */
+  ignore?: readonly string[];
   /** The diagram's style, which says whether the picture's aux lines are drawn; all are read without one. */
   style?: DiagramStyle;
 }
@@ -234,14 +234,15 @@ function nearestTarget(
   return best;
 }
 
-/** The known annotations a snap reads, less the one it is ignoring. */
+/** The known annotations a snap reads, less those it is ignoring. */
 export function annotationsOf(
   step: DiagramStep,
   { annotations, ignore }: SnapOptions
 ): KnownDiagramAnnotation[] {
+  const ignored = new Set(ignore);
   return (annotations ?? step.annotations).filter(
     (annotation): annotation is KnownDiagramAnnotation =>
-      isKnownAnnotation(annotation) && !annotation.hidden && annotation.id !== ignore
+      isKnownAnnotation(annotation) && !annotation.hidden && !ignored.has(annotation.id)
   );
 }
 

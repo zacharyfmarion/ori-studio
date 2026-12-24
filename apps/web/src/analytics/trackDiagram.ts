@@ -2,6 +2,7 @@ import {
   ANALYTICS_EVENTS,
   COUNT_BUCKETS,
   DIAGRAM_EMPTY_STEP_BUCKETS,
+  DIAGRAM_MARKS_BUCKETS,
   DIAGRAM_PAGE_COUNT_BUCKETS,
   DIAGRAM_UPLOAD_COUNT_BUCKETS,
   DIAGRAM_UPLOAD_KB_BUCKETS,
@@ -61,7 +62,10 @@ import type {
   DiagramImportMenuFrom,
   DiagramImportWayName,
   DiagramImportedMarkEdit,
+  DiagramMarksAction,
+  DiagramMarksActionVia,
   DiagramMarksLiftedVia,
+  DiagramMarksSelectedVia,
   PaperExportMarkShown,
   DiagramSourceWorkspace,
   DiagramExampleOutcome,
@@ -294,6 +298,35 @@ export function trackDiagramAnnotationFlipped(
   axis: DiagramFlipAxis
 ): void {
   track(ANALYTICS_EVENTS.diagramAnnotationFlipped, { mark, axis });
+}
+
+/**
+ * Several marks selected in Annotate where one or none was: how, and how many
+ * (bucketed). Once as the selection grows to several, not for each mark added
+ * after. Never which marks.
+ */
+export function trackDiagramMarksSelected(via: DiagramMarksSelectedVia, count: number): void {
+  track(ANALYTICS_EVENTS.diagramMarksSelected, {
+    via,
+    count_bucket: bucketCount(count, DIAGRAM_MARKS_BUCKETS),
+  });
+}
+
+/**
+ * A verb done to several selected marks at once
+ * (`diagram-annotate-multi-select.md`): which, how many it took (bucketed),
+ * and where. Never which marks, nor where they lie.
+ */
+export function trackDiagramMarksActedOn(
+  action: DiagramMarksAction,
+  count: number,
+  via: DiagramMarksActionVia
+): void {
+  track(ANALYTICS_EVENTS.diagramMarksActedOn, {
+    action,
+    count_bucket: bucketCount(count, DIAGRAM_MARKS_BUCKETS),
+    via,
+  });
 }
 
 /**

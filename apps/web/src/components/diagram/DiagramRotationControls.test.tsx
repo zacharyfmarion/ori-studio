@@ -39,11 +39,12 @@ function Harness({ initial, disabled = false }: { initial: DiagramRotation; disa
   const [rotation, setRotation] = useState(initial);
   return (
     <DiagramRotationControls
-      rotation={rotation}
+      rotations={[rotation]}
       amountLabel="Amount"
       target="turn"
       disabled={disabled}
-      onChange={(next) => {
+      onChange={(change) => {
+        const next = change(rotation);
         changes.push(next);
         setRotation(next);
       }}
@@ -155,5 +156,68 @@ describe('DiagramRotationControls', () => {
     expect([...group('Amount').querySelectorAll('button')].every((button) => button.disabled)).toBe(
       true
     );
+  });
+});
+
+/** Several marks' rows together, each changed from its own, as the store would. */
+function SeveralMarks({ initial }: { initial: readonly DiagramRotation[] }) {
+  const [rotations, setRotations] = useState(initial);
+  return (
+    <DiagramRotationControls
+      rotations={rotations}
+      amountLabel="Turn"
+      target="mark"
+      disabled={false}
+      onChange={(change) => {
+        const next = rotations.map(change);
+        changes = next;
+        setRotations(next);
+      }}
+    />
+  );
+}
+
+function showSeveral(...initial: DiagramRotation[]) {
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  act(() =>
+    root!.render(
+      <TooltipProvider>
+        <SeveralMarks initial={initial} />
+      </TooltipProvider>
+    )
+  );
+}
+
+describe('DiagramRotationControls for several marks', () => {
+  it('has nothing chosen where they differ, and changes only what is chosen', () => {
+    showSeveral({ amount: 'quarter', direction: 'cw' }, { amount: 'half', direction: 'ccw' });
+    expect([pressed('Turn'), pressed('Direction')]).toEqual([[], []]);
+    act(() => option('Turn', '1/8').click());
+    expect(changes).toEqual([
+      { amount: 'eighth', direction: 'cw' },
+      { amount: 'eighth', direction: 'ccw' },
+    ]);
+    expect([pressed('Turn'), pressed('Direction')]).toEqual([['1/8'], []]);
+    act(() => option('Direction', 'Clockwise').click());
+    expect(changes.map(({ direction }) => direction)).toEqual(['cw', 'cw']);
+  });
+
+  it('starts Custom from each one’s own, an angle that is custom already kept, and Angle there once every one is', () => {
+    showSeveral(
+      { amount: 'quarter', direction: 'cw' },
+      { amount: 'degrees', degrees: 30, direction: 'cw' }
+    );
+    expect(angleField()).toBeNull();
+    act(() => option('Turn', 'Custom').click());
+    expect(changes).toEqual([
+      { amount: 'degrees', degrees: 90, direction: 'cw' },
+      { amount: 'degrees', degrees: 30, direction: 'cw' },
+    ]);
+    expect([angleField()!.value, angleField()!.placeholder]).toEqual(['', 'Mixed']);
+    type(angleField()!, '45');
+    expect(changes.map((each) => 'degrees' in each && each.degrees)).toEqual([45, 45]);
+    // Several restyled together are counted as that, not as a rotation customized.
+    expect(analytics.trackDiagramRotationCustomized).not.toHaveBeenCalled();
   });
 });

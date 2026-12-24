@@ -16,6 +16,7 @@ import {
 import { designKind, designKindForContext } from '../../designKinds';
 import { activeDesignTab } from './designTabs';
 import {
+  canSelectAllDiagramMarks as selectCanSelectAllDiagramMarks,
   canSelectAllDiagramSteps as selectCanSelectAllDiagramSteps,
   cpSolvablePatternCount,
   foldPageAtCursor as selectFoldPageAtCursor,
@@ -90,6 +91,7 @@ export function useWorkspaceCapabilities() {
   const hasDeletableDiagramSelection = useWorkspaceStore(selectHasDeletableDiagramSelection);
   const diagramDeleteTarget = useWorkspaceStore(diagramDeleteTargetOf);
   const canSelectAllDiagramSteps = useWorkspaceStore(selectCanSelectAllDiagramSteps);
+  const canSelectAllDiagramMarks = useWorkspaceStore(selectCanSelectAllDiagramMarks);
   const canCopyDiagramAnnotation = useWorkspaceStore(selectCanCopyDiagramAnnotation);
   const canPasteDiagramAnnotations = useWorkspaceStore(selectCanPasteDiagramAnnotations);
   const diagramHistoryPastCount = useWorkspaceStore((state) => state.diagramHistory.past.length);
@@ -168,6 +170,7 @@ export function useWorkspaceCapabilities() {
           hasDeletableDiagramSelection,
           diagramDeleteTarget,
           canSelectAllDiagramSteps,
+          canSelectAllDiagramMarks,
           canCopyDiagramAnnotation,
           canPasteDiagramAnnotations,
           foldStepAtCursor,
@@ -214,6 +217,7 @@ export function useWorkspaceCapabilities() {
       hasDeletableDiagramSelection,
       diagramDeleteTarget,
       canSelectAllDiagramSteps,
+      canSelectAllDiagramMarks,
       canCopyDiagramAnnotation,
       canPasteDiagramAnnotations,
       foldStepAtCursor,
