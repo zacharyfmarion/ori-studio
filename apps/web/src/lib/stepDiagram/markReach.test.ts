@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIAGRAM_LINE_INK, DIAGRAM_REPEAT_INK } from './diagramInk';
+import { DIAGRAM_LINE_INK, DIAGRAM_REPEAT_INK, DIAGRAM_WHITE_ARROW_INK } from './diagramInk';
 import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from './hookedArrowGeometry';
 import { arrowRuns, markReach, type DiagramMarkPrimitive } from './markReach';
 import {
@@ -144,6 +144,35 @@ describe('a fold arrow’s reach with its stretches behind a flap left out', () 
   it('takes nothing for one with nothing in front', () => {
     const box = reachBox({ ...arrow, hidden: [[0, 1]], leftOut: true }, 2);
     expect(box.minX).toBe(Infinity);
+  });
+
+  it('is a white arrow’s as it is drawn: the whole of it dotted, and hidden no further than its tucked head', () => {
+    const cover: [number, number][][] = [
+      [
+        [0.5, 0],
+        [1, 0],
+        [1, 1],
+        [0.5, 1],
+      ],
+    ];
+    const white: DiagramMarkPrimitive = {
+      kind: 'white-arrow',
+      path: arrow.path,
+      width: 'regular',
+      tail: 'square',
+      fill: 'white',
+    };
+    const front = reachBox(white, 2);
+    expect(reachBox({ ...white, under: { cover, tip: 0.5 } }, 2)).toEqual(front);
+    const left = reachBox({ ...white, under: { cover, tip: 0.5, leftOut: true } }, 2);
+    expect(left.minX).toBeCloseTo(front.minX, 6);
+    expect(left.minY).toBeCloseTo(front.minY, 6);
+    // A quarter of its head past the edge, and the corner its pen has there:
+    // to within how finely a path is measured along.
+    const past = (DIAGRAM_WHITE_ARROW_INK.regular.headLength / 4) * 2;
+    expect(left.maxX - (200 + past)).toBeCloseTo(front.maxX - 360, 1);
+    const none = reachBox({ ...white, under: { cover, tip: 0, leftOut: true } }, 2);
+    expect(none.minX).toBe(Infinity);
   });
 });
 

@@ -2,10 +2,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { measurePath, pathPointAt } from '../../lib/cubicBezier';
+import { documentPaperStyleOf } from '../../lib/paper/documentPaperStyle';
 import { PT_PER_MM } from '../../lib/paper/paperSvg';
 import { pathArrowPath, projectPath } from '../../lib/stepDiagram/stepDiagramGeometry';
 import {
   DEFAULT_DIAGRAM_STYLE,
+  type DiagramStyle,
   type DiagramUnder,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
@@ -237,6 +239,170 @@ describe('a mark at its Depths', () => {
       to: [0.4, 0.3],
     };
     expect(markDepths(push, on())).toBeNull();
+  });
+});
+
+describe('a white or solid arrow at its Depths', () => {
+  /** Straight across the sheet, 18 mm, its last 7 mm over the flap. */
+  const WHITE: KnownDiagramAnnotation = {
+    id: 'white',
+    kind: 'white-arrow',
+    from: [0.08, 0.35],
+    to: [0.44, 0.35],
+    path: [{ at: [0.08, 0.35] }, { at: [0.44, 0.35] }],
+    width: 'regular',
+    tail: 'pointed',
+  };
+  const SOLID: KnownDiagramAnnotation = { ...WHITE, id: 'solid', tail: 'square', fill: 'black' };
+  const underOf = (mark: KnownDiagramAnnotation) => {
+    const primitive = primitiveOf(mark);
+    if (primitive.kind !== 'white-arrow') throw new Error('a white arrow is drawn as one');
+    return primitive.under;
+  };
+  const EDGE = FLAP.box[0];
+  const edgeAt = (EDGE - 0.08) / 0.36;
+
+  it.each([WHITE, SOLID])('goes under the flap at its edge, dotted or left out: $id', (mark) => {
+    // Under the flap, then the sheet too: from the arrow’s middle, with no fold line.
+    expect(markDepths(mark, on())!.most).toEqual({ from: 1, to: 2 });
+    expect(underOf(mark)).toBeUndefined();
+    const { cover, ...dotted } = underOf(at(mark, { to: 1 }))!;
+    expect(dotted).toEqual({ tip: expect.closeTo(edgeAt, 6) });
+    // What is over it starts half the edge’s pen before the flap does.
+    const left = Math.min(...cover.flat().map(([x]) => x));
+    const { edges } = documentPaperStyleOf(DEFAULT_DIAGRAM_STYLE);
+    expect(EDGE - left).toBeCloseTo(mmInPictureUnits(edges.width / PT_PER_MM) / 2, 6);
+    expect(underOf(at(mark, { to: 1, hidden: true }))).toEqual({ cover, ...dotted, leftOut: true });
+  });
+
+  it('is cut at the step’s fold line on the sheet, and in front where nothing is over it', () => {
+    const line: KnownDiagramAnnotation = {
+      id: 'fold',
+      kind: 'mountain-line',
+      from: [0.17, 0.1],
+      to: [0.17, 0.6],
+    };
+    const [drawn] = drawingOf([at(WHITE, { to: 2 }), line]).primitives;
+    expect(drawn).toMatchObject({ under: { tip: expect.closeTo(0.09 / 0.36, 6) } });
+    const off: KnownDiagramAnnotation = { ...WHITE, from: [-0.5, 0.35], to: [-0.2, 0.35] };
+    delete (off as { path?: unknown }).path;
+    expect(primitiveOf(at(off, { from: 1, to: 1 }))).toEqual(primitiveOf(off));
+  });
+
+  it('goes under at the same place on a card, a page and an enlarged step', () => {
+    const under = { to: 1, hidden: true } as const;
+    for (const framePx of [CARD_FRAME_PX, 283.46, 60]) {
+      const [drawn] = annotationDrawing(
+        [at(SOLID, under)],
+        FRAME,
+        framePx,
+        DEFAULT_DIAGRAM_STYLE,
+        BEHIND_LAYERS
+      ).primitives;
+      expect(drawn).toMatchObject({ under: { tip: expect.closeTo(edgeAt, 3), leftOut: true } });
+    }
+    const window = { x: 0.05, y: 0.2, width: 0.5, height: 0.375 };
+    const close = (point: PicturePoint) => intoBox(window, point);
+    const [from, to] = [close(SOLID.from), close(SOLID.to)];
+    const inside = at({ ...SOLID, from, to, path: [{ at: from }, { at: to }] }, under);
+    const layers = { ...BEHIND_LAYERS, covers: [], flaps: () => flapsOf(BEHIND_LAYERS), window };
+    const [here, there] = [
+      underPaper(inside, { ...on(), layers })!,
+      underPaper(at(SOLID, under), on())!,
+    ];
+    expect(here.tip).toBeCloseTo(there.tip!, 9);
+    // The flap’s edge where the enlarged picture has it.
+    const left = Math.min(...here.cover.map(({ box: [x] }) => x));
+    expect(left).toBeCloseTo(close([EDGE, 0])[0], 9);
+  });
+
+  it('is drawn as it always was in front, and on a picture that knows no layers', () => {
+    const painted = (mark: KnownDiagramAnnotation, layers?: PictureLayers) =>
+      paintAnnotations([mark], CARD, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE, layers);
+    for (const mark of [WHITE, SOLID]) {
+      const front = painted(mark);
+      expect(painted(mark, BEHIND_LAYERS)).toEqual(front);
+      expect(painted(at(mark, { from: 1, to: 1, hidden: true }))).toEqual(front);
+      expect(front!.markup).not.toMatch(/clip-path="url\(#step-diagram-tuck|stroke-dasharray/);
+    }
+  });
+
+  it('is measured on a page as far as it is drawn', () => {
+    const reach = (mark: KnownDiagramAnnotation) =>
+      pictureInk(
+        paintAnnotations([mark], PAGE, 283.46, DEFAULT_DIAGRAM_STYLE, BEHIND_LAYERS)!.markup
+      ).bounds!.maxX;
+    const edge = (PAGE.x + EDGE * PAGE.width) / PT_PER_MM;
+    const [front, dotted, left] = [
+      SOLID,
+      at(SOLID, { to: 1 }),
+      at(SOLID, { to: 1, hidden: true }),
+    ].map(reach);
+    expect(dotted).toBeCloseTo(front!, 1);
+    expect(left! - edge).toBeGreaterThan(0);
+    // A quarter of a 4 mm head past it, and its pen.
+    expect(left! - edge).toBeLessThan(1.6);
+  });
+});
+
+describe('a line under the paper', () => {
+  /** Along the sheet, under the flap in its middle. */
+  const line = (kind: KnownDiagramAnnotation['kind'], under?: DiagramUnder) =>
+    ({
+      id: 'line',
+      kind,
+      from: [0.1, 0.5],
+      to: [0.9, 0.5],
+      ...(under ? { under } : {}),
+    }) as KnownDiagramAnnotation;
+  const roles = (mark: KnownDiagramAnnotation) => drawingOf([mark]).lines.map(({ role }) => role);
+
+  it.each([
+    ['valley-line', 'diagram-valley'],
+    ['mountain-line', 'diagram-mountain'],
+  ] as const)('is dotted in its own pen: a %s', (kind, role) => {
+    const under = line(kind, { from: 1, ownPen: true });
+    expect(roles(under)).toEqual([role, `${role}-hidden`, role]);
+    // One saved before is drawn as it was, a hidden line under the flap.
+    expect(roles(line(kind, { from: 1 }))).toEqual([role, 'diagram-hidden', role]);
+    const saved = { ...line(kind), to: [0.45, 0.5], behind: { to: 1 } } as KnownDiagramAnnotation;
+    expect(roles(saved)).toEqual([role, 'diagram-hidden']);
+  });
+
+  it('takes the colour and width the paper settings give its own kind', () => {
+    const style: DiagramStyle = {
+      style: {
+        ...documentPaperStyleOf(DEFAULT_DIAGRAM_STYLE),
+        edges: { width: 0.9, color: '#111111', dash: null, cap: 'butt' },
+        valleyDiagramCreases: { width: 1.5, color: '#0033cc', dash: [4, 2], cap: 'butt' },
+        mountainDiagramCreases: { width: 2, color: '#cc2200', dash: [8, 2, 1, 2], cap: 'butt' },
+      },
+    };
+    /** The line where it is in front, and where the flap is over it. */
+    const pens = (mark: KnownDiagramAnnotation) => {
+      const { markup } = paintAnnotations([mark], CARD, CARD_FRAME_PX, style, BEHIND_LAYERS)!;
+      const read = (each: string, name: string) => new RegExp(` ${name}="([^"]+)"`).exec(each)?.[1];
+      return [...markup.matchAll(/<line[^>]*>/g)].slice(0, 2).map(([each]) => ({
+        color: read(each, 'stroke'),
+        width: Number(read(each, 'stroke-width')),
+        dash: read(each, 'stroke-dasharray')!.split(/[ ,]+/).map(Number),
+      }));
+    };
+    for (const [kind, color] of [
+      ['valley-line', '#0033cc'],
+      ['mountain-line', '#cc2200'],
+    ] as const) {
+      const [front, dots] = pens(line(kind, { from: 1, ownPen: true }));
+      expect(front).toMatchObject({ color });
+      expect(dots).toMatchObject({ color, width: front!.width });
+      expect(dots!.dash.map((each) => each / dots!.width)).toEqual([
+        expect.closeTo(1, 1),
+        expect.closeTo(2, 1),
+      ]);
+      // One saved before keeps the edges’ dots.
+      const [, saved] = pens(line(kind, { from: 1 }));
+      expect(saved).toMatchObject({ color: '#111111' });
+    }
   });
 });
 

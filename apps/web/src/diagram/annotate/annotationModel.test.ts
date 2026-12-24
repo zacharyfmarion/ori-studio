@@ -121,6 +121,7 @@ import {
   pathSide,
   withHook,
   withStandingEnds,
+  saysOwnPen,
   type PictureMove,
   type PicturePoint,
   withUnder,
@@ -2240,6 +2241,7 @@ describe('how deep a mark goes in the folds', () => {
       'mountain-arrow',
       'fold-unfold-arrow',
       'pleat-arrow',
+      'white-arrow',
     ]);
     expect(ends('from')).toEqual([
       ...ends('to'),
@@ -2252,7 +2254,10 @@ describe('how deep a mark goes in the folds', () => {
       'valley-arrow',
       'mountain-arrow',
       'fold-unfold-arrow',
+      'white-arrow',
     ]);
+    // No white arrow was ever saved behind a flap, before marks had Depths.
+    expect(behindEnds('white-arrow')).toEqual([]);
   });
 
   it('writes only the ends under the paper, and nothing on a mark in front', () => {
@@ -2266,13 +2271,30 @@ describe('how deep a mark goes in the folds', () => {
     expect(withUnder(arrow, { from: -1, to: 1.5 })).toEqual(arrow);
   });
 
-  it('leaves out only a fold arrow, and only one that goes under', () => {
+  it('leaves out only a fold arrow or a white one, and only one that goes under', () => {
     expect(withUnder(arrow, { to: 1, hidden: true }).under).toEqual({ to: 1, hidden: true });
     expect(withUnder(arrow, { to: 1, hidden: false }).under).toEqual({ to: 1 });
+    const white = withUnder({ ...arrow, kind: 'white-arrow' }, { from: 1, hidden: true });
+    expect(white.under).toEqual({ from: 1, hidden: true });
     const pleat = withUnder({ ...arrow, kind: 'pleat-arrow' }, { from: 1, hidden: true });
     expect(pleat.under).toEqual({ from: 1 });
     const line = withUnder({ ...arrow, kind: 'valley-line' }, { from: 2, to: 1, hidden: true });
     expect(line.under).toEqual({ from: 2 });
+  });
+
+  it('dots a valley or a mountain line in its own pen, and says so on no other mark', () => {
+    const deep = { from: 1, ownPen: true };
+    expect(ANNOTATION_KINDS.filter(saysOwnPen)).toEqual(['valley-line', 'mountain-line']);
+    for (const kind of ['valley-line', 'mountain-line'] as const) {
+      const line = withUnder({ ...arrow, kind }, deep);
+      expect(line.under).toEqual({ from: 1, ownPen: true });
+      expect(withUnder(line, { from: 0, ownPen: true })).toEqual({ ...arrow, kind });
+      // One saved before is read as it was, dotted in the edges’ pen.
+      const saved: KnownDiagramAnnotation = { ...arrow, kind, under: { from: 1 } };
+      expect(cleanAnnotation(saved)).toBe(saved);
+    }
+    for (const kind of ['valley-arrow', 'white-arrow', 'solid-line'] as const)
+      expect(withUnder({ ...arrow, kind }, deep).under).toEqual({ from: 1 });
   });
 
   it('takes the place of the ends a mark was saved with behind a flap', () => {

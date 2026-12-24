@@ -364,29 +364,31 @@ function cleanBehind(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation
 /**
  * The ends of a mark of `kind` with a Depth of their own: an arrow's tail and
  * its tip, which can go under different flaps; of a line or a circle, which
- * lies on one layer of the paper, its `from` for all of it.
+ * lies on one layer of the paper, its `from` for all of it. A white or solid
+ * arrow has both, though none of its ends could be `behind` before it did.
  */
 export function depthEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to')[] {
+  if (kind === 'white-arrow') return ['from', 'to'];
   const ends = behindEnds(kind);
   return isArrowKind(kind) || kind === 'pleat-arrow' ? ends : ends.slice(0, 1);
 }
 
 /**
  * Whether a mark of `kind` can be left out where it is under the paper, rather
- * than dotted: a fold arrow, whose head goes under with it. A pleat arrow's
- * bolt, a line and a circle's ring are dotted. A switch, so a new kind has to
- * say.
+ * than dotted: a fold arrow, or a white or solid one, whose head goes under
+ * with it. A pleat arrow's bolt, a line and a circle's ring are dotted. A
+ * switch, so a new kind has to say.
  */
 export function canHideUnder(kind: DiagramAnnotationKind): boolean {
   switch (kind) {
     case 'valley-arrow':
     case 'mountain-arrow':
     case 'fold-unfold-arrow':
+    case 'white-arrow':
       return true;
     case 'pleat-arrow':
     case 'push-arrow':
     case 'repeat-arrow':
-    case 'white-arrow':
     case 'turn-over':
     case 'rotate':
     case 'valley-line':
@@ -413,13 +415,23 @@ export function canHideUnder(kind: DiagramAnnotationKind): boolean {
 }
 
 /**
+ * Whether a mark of `kind` says which pen its dots under the paper are in: its
+ * own (`DiagramUnder.ownPen`), or, on one from before it could say, the edges'.
+ * Every other mark with a Depth has always been dotted in its own.
+ */
+export function saysOwnPen(kind: DiagramAnnotationKind): boolean {
+  return kind === 'valley-line' || kind === 'mountain-line';
+}
+
+/**
  * A mark with its Depths set, in place of what it was `behind`: only the ends
- * its kind has one at, each a whole number from one, and `hidden` only on a
- * fold arrow; no `under` when every end is in front.
+ * its kind has one at, each a whole number from one, with `hidden` and
+ * `ownPen` only on a kind that has them ({@link canHideUnder},
+ * {@link saysOwnPen}); no `under` when every end is in front.
  */
 export function withUnder(
   annotation: KnownDiagramAnnotation,
-  { from, to, hidden }: { from?: number; to?: number; hidden?: boolean }
+  { from, to, hidden, ownPen }: { from?: number; to?: number; hidden?: boolean; ownPen?: boolean }
 ): KnownDiagramAnnotation {
   const under: DiagramUnder = {};
   for (const end of depthEnds(annotation.kind)) {
@@ -428,10 +440,9 @@ export function withUnder(
   }
   const { under: _was, behind: _before, ...rest } = annotation;
   if (under.from === undefined && under.to === undefined) return rest;
-  return {
-    ...rest,
-    under: hidden && canHideUnder(annotation.kind) ? { ...under, hidden: true } : under,
-  };
+  if (hidden && canHideUnder(annotation.kind)) under.hidden = true;
+  if (ownPen && saysOwnPen(annotation.kind)) under.ownPen = true;
+  return { ...rest, under };
 }
 
 /** A mark's `under` kept to what its kind can have, and the same mark when it already is. */

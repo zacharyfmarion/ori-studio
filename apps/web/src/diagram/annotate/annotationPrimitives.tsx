@@ -490,6 +490,12 @@ const annotationInk = perSeenStyle((seen): DiagramInlineInk => {
   };
 });
 
+/** What a line is where it is under the paper, dotted in its own pen; one that does not say so is a hidden line there. */
+const OWN_DOTS: Partial<Record<PaperLineRole, PaperLineRole>> = {
+  'diagram-valley': 'diagram-valley-hidden',
+  'diagram-mountain': 'diagram-mountain-hidden',
+};
+
 /** The head a shaped fold arrow carries, by its kind. */
 const PATH_FOLD = {
   'valley-arrow': 'valley',
@@ -838,17 +844,30 @@ export function annotationTextRuns(
 /**
  * A mark's primitive as it is drawn: whole, or, where the mark is `under` the
  * paper ({@link underPaper}), its stretches there dotted, and its head where
- * that is under it too; or, hidden there, not drawn, a fold arrow's head
- * tucked under the paper it goes under.
+ * that is under it too; or, hidden there, not drawn, an arrow's head tucked
+ * under the paper it goes under.
  */
 export function underFlaps(
   primitive: AnnotationPrimitive,
   mark: KnownDiagramAnnotation,
   under: HiddenAtDepth | null
 ): AnnotationPrimitive {
-  if (!under || under.stretches.length === 0) return primitive;
-  const { stretches, head, cover } = under;
+  if (!under) return primitive;
+  const { stretches, head, cover, tip } = under;
   const leftOut = mark.under?.hidden === true;
+  const rings = cover.map(({ ring }) => ring.map(up));
+  if (primitive.kind === 'white-arrow') {
+    if (rings.length === 0 && tip === undefined) return primitive;
+    return {
+      ...primitive,
+      under: {
+        cover: rings,
+        ...(tip === undefined ? {} : { tip }),
+        ...(leftOut ? { leftOut } : {}),
+      },
+    };
+  }
+  if (stretches.length === 0) return primitive;
   switch (primitive.kind) {
     case 'fold-arrow':
     case 'one-way-arrow':
@@ -859,7 +878,7 @@ export function underFlaps(
         ...primitive,
         hidden: stretches,
         leftOut: true,
-        ...(head && cover.length > 0 ? { headCover: cover.map(({ ring }) => ring.map(up)) } : {}),
+        ...(head && rings.length > 0 ? { headCover: rings } : {}),
       };
     case 'pleat-arrow':
       return { ...primitive, hidden: stretches, ...(head ? { headDotted: true } : {}) };
@@ -875,7 +894,7 @@ export function underFlaps(
  * The annotations compiled for a frame `frame` whose longer side is `framePx`
  * CSS px. One this build cannot read is not drawn: only its own build knows
  * what it is. Given its picture's `layers` — a flat fold's — a mark is dotted
- * where it is under the paper (15e), or left out there, a fold arrow that is
+ * where it is under the paper (15e), or left out there, an arrow that is
  * hidden; without, it is drawn in front.
  * Given its `paper` — a References picture's (17b) — a label's halo is
  * filled with the face it stands on, and across the sheet's edge with the
@@ -931,8 +950,9 @@ export function annotationDrawing(
   // A callout's pens: the arrow pen round its box, the annotation pen — a circle's ring's — along its line.
   const boxPen = calloutPen(style);
   const linePen = markRingWidth(project);
-  // A circle's ring, in picture units: where a ring under a flap is worked out.
+  // The sizes a mark goes under a flap at, in picture units: a circle's ring's, and half the pen the flaps' edges are drawn in.
   const ringRadius = (project.marks.ringRadius * project.ink) / framePx;
+  const edge = (surface.edges.width * PT_TO_CSS_PX) / 2 / framePx;
   // The step's arrowheads as drawn here, which a short line's run-on keeps clear of: worked out once, when one runs on.
   let heads: readonly DrawnArrowhead[] | null = null;
   const headsDrawn = () => (heads ??= drawnHeads(annotations, framePx, ink));
@@ -943,7 +963,7 @@ export function annotationDrawing(
     // Under the paper, on a picture that knows its layers.
     const under =
       layers &&
-      underPaper(annotation, { layers, marks: annotations, ink: ink / framePx, ringRadius });
+      underPaper(annotation, { layers, marks: annotations, ink: ink / framePx, ringRadius, edge });
     const hidden = under?.stretches;
     switch (compiled.kind) {
       case 'line': {
@@ -969,9 +989,10 @@ export function annotationDrawing(
           });
           break;
         }
-        // A line behind a flap is a drawn piece and a hidden-line piece, each its role's pen.
+        // A line behind a flap is a drawn piece and a dotted one, each its role's pen.
+        const behind = annotation.under?.ownPen ? OWN_DOTS[compiled.role] : undefined;
         strokePieces(0, 1, hidden).forEach((piece, part) => {
-          const role = piece.hidden ? 'diagram-hidden' : compiled.role;
+          const role = piece.hidden ? (behind ?? 'diagram-hidden') : compiled.role;
           lines.push({
             id: annotation.id,
             part,

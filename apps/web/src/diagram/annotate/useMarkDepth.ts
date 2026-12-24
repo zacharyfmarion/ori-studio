@@ -17,7 +17,8 @@ const NO_ASSETS: Readonly<Record<string, DiagramAsset>> = {};
 /**
  * How deep in the folds a mark goes, for its rows in the Layers pane, bound to
  * the store. Each change is one undo step, and gives a mark saved with its ends
- * behind a flap the Depths it shows.
+ * behind a flap the Depths it shows, and a line saved with its dots in the
+ * edges' pen its own.
  */
 export function useMarkDepth(step: DiagramStep, mark: KnownDiagramAnnotation) {
   const assets = useWorkspaceStore((state) => state.diagram?.assets ?? NO_ASSETS);
@@ -43,7 +44,9 @@ export function useMarkDepth(step: DiagramStep, mark: KnownDiagramAnnotation) {
         'Change depth',
         (list) =>
           list.map((each) =>
-            each.id === mark.id && isKnownAnnotation(each) ? withUnder(each, next) : each
+            each.id === mark.id && isKnownAnnotation(each)
+              ? withUnder(each, { ...next, ownPen: true })
+              : each
           ),
         { loadId }
       );
@@ -63,7 +66,7 @@ export function useMarkDepth(step: DiagramStep, mark: KnownDiagramAnnotation) {
       const ends = depthEnds(mark.kind).length === 1 ? 'whole' : end === 'from' ? 'tail' : 'tip';
       trackDiagramAnnotationBehind(annotationEventKind(mark), ends, depthBucket(deep));
     },
-    /** A fold arrow left out where it is under the paper, or dotted there. */
+    /** An arrow left out where it is under the paper, or dotted there. */
     setHidden: (next: boolean) => {
       if (next === hidden || !write({ from, to, hidden: next })) return;
       trackDiagramMarkStyled(annotationEventKind(mark), 'behind_look', next ? 'hidden' : 'dotted');

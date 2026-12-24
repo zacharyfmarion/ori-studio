@@ -30,6 +30,19 @@ import type {
  */
 export type DiagramHeadCover = readonly (readonly SheetPoint[])[];
 
+/** What of a white arrow is under the paper, and how it is drawn there (`whiteArrowUnder`). */
+export interface WhiteArrowUnder {
+  /** The paper over it, in rings, each convex. */
+  cover: DiagramHeadCover;
+  /**
+   * Where its tip goes under, as a share of its path: past 1 for one that
+   * stops just short of the flap it goes under. Unsaid, its tip is in front.
+   */
+  tip?: number;
+  /** Left out there, rather than its outline dotted. */
+  leftOut?: true;
+}
+
 export type DiagramLineStyleName =
   /** A crease an earlier step made: the paper as it stands. */
   | 'crease'
@@ -269,6 +282,7 @@ export type StepDiagramPrimitive =
       width: DiagramWhiteArrowWidth;
       tail: WhiteArrowTail;
       fill: DiagramWhiteArrowFill;
+      under?: WhiteArrowUnder;
     }
   /**
    * Turn the model round in its plane, centred on `at`: a circle of two

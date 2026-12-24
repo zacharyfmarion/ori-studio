@@ -186,6 +186,81 @@ describe('a fold arrow whose stretches behind a flap are left out (Behind: Hidde
 /** What is filled with the paper's face. */
 const inside = (document: Document) => document.querySelectorAll('path.step-diagram__sheet');
 
+describe('a white or solid arrow under the paper', () => {
+  type WhiteArrow = Extract<StepDiagramPrimitive, { kind: 'white-arrow' }>;
+  const FILLS = ['white', 'black'] as const;
+  const arrow = (fill: WhiteArrow['fill'], under?: WhiteArrow['under']): StepDiagramPrimitive => ({
+    kind: 'white-arrow',
+    path: STRAIGHT,
+    width: 'regular',
+    tail: 'square',
+    fill,
+    ...(under ? { under } : {}),
+  });
+  const TIP = { cover: OVER_TIP, tip: 0.35 / 0.6 };
+  const clipped = (path: Element) => path.closest('g[clip-path*="step-diagram-tuck-"]') !== null;
+
+  it.each(FILLS)(
+    'has the %s arrow’s fill and outline only where the paper is not over it',
+    (fill) => {
+      const front = painted(drawn([arrow(fill)]));
+      const document = drawn([arrow(fill, TIP)]);
+      const [solid, dots] = [false, true].map((dotted) =>
+        painted(document).filter((path) => path.hasAttribute('stroke-dasharray') === dotted)
+      );
+      // Every path it is drawn with in front, as it was but for the clip.
+      expect(solid!.map((path) => path.outerHTML)).toEqual(front.map((path) => path.outerHTML));
+      expect(solid!.every(clipped)).toBe(true);
+      // Round the rest of it in the same ink, with nothing inside: on the paper and off it.
+      expect(dots).toHaveLength(2 * 6);
+      for (const path of dots!) {
+        expect(clipped(path)).toBe(false);
+        expect(path.getAttribute('class')).toBe('step-diagram__arc step-diagram__line--arrow');
+      }
+    }
+  );
+
+  it.each(FILLS)('leaves the rest of the %s arrow out when it is hidden', (fill) => {
+    const document = drawn([arrow(fill, { ...TIP, leftOut: true })]);
+    expect(document.querySelectorAll('[stroke-dasharray]')).toHaveLength(0);
+    expect(painted(document).length).toBeGreaterThan(0);
+    expect(painted(document).every(clipped)).toBe(true);
+    const whole = drawn([arrow(fill, { cover: OVER_TIP, tip: 0, leftOut: true })]);
+    expect(painted(whole)).toHaveLength(0);
+  });
+
+  it('is clipped by one path to a clip, each inside the last, which a PDF keeps as clips', () => {
+    const cover = [...OVER_TIP, box(0.5, 0.3, 0.7, 0.7)];
+    const document = drawn([arrow('white', { cover, tip: 0.5 })]);
+    const clips = [...tuckClips(document)];
+    expect(clips).toHaveLength(2);
+    for (const clip of clips) {
+      expect(clip.children).toHaveLength(1);
+      expect(clip.children[0]!.getAttribute('clip-rule')).toBe('evenodd');
+      expect(clip.hasAttribute('clip-path')).toBe(false);
+    }
+    const [outer, inner] = clips.map((clip) => `g[clip-path="url(#${clip.id})"]`);
+    expect(document.querySelectorAll(`${outer} > ${inner}`)).toHaveLength(2);
+  });
+
+  it('has a dot on each corner of what is under the paper, and even gaps between', () => {
+    const [dots] = [...drawn([arrow('white', TIP)]).querySelectorAll('[stroke-dasharray]')];
+    const width = Number(dots!.getAttribute('stroke-width'));
+    const [on, off] = dots!.getAttribute('stroke-dasharray')!.split(' ').map(Number);
+    expect(on).toBeCloseTo(width, 6);
+    expect(off! / width).toBeGreaterThan(1.5);
+    expect(off! / width).toBeLessThan(2.5);
+    expect(Number(dots!.getAttribute('stroke-dashoffset'))).toBeCloseTo(width / 2, 6);
+    const [x0, y0, x1, y1] = dots!
+      .getAttribute('d')!
+      .match(/-?[\d.]+/g)!
+      .map(Number);
+    const length = Math.hypot(x1! - x0!, y1! - y0!);
+    const times = length / (on! + off!);
+    expect(times).toBeCloseTo(Math.round(times), 1);
+  });
+});
+
 describe('a mountain fold’s head', () => {
   const MOUNTAINS = ARROWS.filter(({ name }) => name.startsWith('a mountain'));
 

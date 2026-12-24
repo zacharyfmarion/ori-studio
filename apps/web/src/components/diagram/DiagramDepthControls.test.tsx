@@ -124,6 +124,17 @@ const arrow = (rest: Partial<KnownDiagramAnnotation> = {}): KnownDiagramAnnotati
   bend: 0.02,
   ...rest,
 });
+/** One along the same line, drawn as a band. */
+const white = (rest: Partial<KnownDiagramAnnotation> = {}): KnownDiagramAnnotation => ({
+  id: 'w-1',
+  kind: 'white-arrow',
+  from: [0.1, 0.5],
+  to: [0.8, 0.5],
+  path: [{ at: [0.1, 0.5] }, { at: [0.8, 0.5] }],
+  width: 'regular',
+  tail: 'pointed',
+  ...rest,
+});
 
 describe('an arrow’s Depths', () => {
   it('count the flaps each end goes under, from 0 in front of them all, one undo step a change', () => {
@@ -144,6 +155,32 @@ describe('an arrow’s Depths', () => {
     press('Increase Tail Depth');
     expect(mark().under).toEqual({ from: 1, to: 3 });
     expect([field('Tail Depth')!.value, field('Tip Depth')!.value]).toEqual(['1', '3']);
+  });
+
+  it('are a white arrow’s and a solid one’s too, through the same flaps', () => {
+    for (const [mine, name] of [
+      [white(), 'white_arrow'],
+      [white({ fill: 'black', tail: 'square' }), 'solid_arrow'],
+    ] as const) {
+      show(mine);
+      expect([field('Tail Depth')!.value, field('Tip Depth')!.value]).toEqual(['0', '0']);
+      for (const deep of [1, 2, 3, 3]) {
+        press('Increase Tip Depth');
+        expect(mark()).toEqual({ ...mine, under: { to: deep } });
+      }
+      press('Increase Tail Depth');
+      act(() => look('Hidden')!.click());
+      expect(mark().under).toEqual({ from: 1, to: 3, hidden: true });
+      expect(tracked.behind.mock.calls).toEqual([[name, 'tip', '1']]);
+      expect(tracked.styled.mock.calls).toEqual([[name, 'behind_look', 'hidden']]);
+      press('Decrease Tail Depth');
+      for (let i = 0; i < 3; i += 1) press('Decrease Tip Depth');
+      expect(mark()).toEqual(mine);
+      act(() => root!.unmount());
+      host!.remove();
+      tracked.behind.mockClear();
+      tracked.styled.mockClear();
+    }
   });
 
   it('are counted once, when the arrow first goes under, by the end that did', () => {
@@ -269,19 +306,38 @@ describe('the Depth of any other mark', () => {
   });
 
   it.each([
-    ['valley-line', [0.1, 0.5], [0.8, 0.5]],
-    ['circle', [0.8, 0.5], [0.8, 0.5]],
-  ] as [KnownDiagramAnnotation['kind'], PicturePoint, PicturePoint][])(
-    'is one for the whole of a %s, always dotted',
-    (kind, from, to) => {
+    ['valley-line', [0.1, 0.5], [0.8, 0.5], { ownPen: true }],
+    ['mountain-line', [0.1, 0.5], [0.8, 0.5], { ownPen: true }],
+    ['solid-line', [0.1, 0.5], [0.8, 0.5], {}],
+    ['circle', [0.8, 0.5], [0.8, 0.5], {}],
+  ] as [KnownDiagramAnnotation['kind'], PicturePoint, PicturePoint, object][])(
+    'is one for the whole of a %s, always dotted, a fold line’s dots in its own pen',
+    (kind, from, to, pen) => {
       show({ id: 'm-1', kind, from, to });
       expect(field('Tail Depth')).toBeNull();
       press('Increase Depth');
-      expect(mark().under).toEqual({ from: 1 });
+      expect(mark().under).toEqual({ from: 1, ...pen });
       expect(tracked.behind.mock.calls).toEqual([[kind.replaceAll('-', '_'), 'whole', '1']]);
       expect(look('Dotted')).toBeUndefined();
     }
   );
+
+  it('gives a line saved with its dots in the edges’ pen its own once it is changed, not before', () => {
+    const line: KnownDiagramAnnotation = {
+      id: 'l-1',
+      kind: 'valley-line',
+      from: [0.1, 0.5],
+      to: [0.8, 0.5],
+      under: { from: 1 },
+    };
+    show(line);
+    expect(field('Depth')!.value).toBe('1');
+    act(() => field('Depth')!.focus());
+    act(() => field('Depth')!.blur());
+    expect(mark()).toEqual(line);
+    press('Increase Depth');
+    expect(mark().under).toEqual({ from: 2, ownPen: true });
+  });
 
   it('is none for a mark that lies on no layer', () => {
     show({ id: 'l-1', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'A' });

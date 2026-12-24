@@ -58,7 +58,6 @@ import {
   eyePathData,
   strokePieces,
   turnOverDrawn,
-  whiteArrowDrawn,
   STAR_MITER_LIMIT,
   EYE_MITER_LIMIT,
   WHITE_ARROW_MITER_LIMIT,
@@ -69,6 +68,7 @@ import type {
   StepDiagramPrimitive,
 } from './stepDiagramModel';
 import { tuckedFoldArrow, tuckedOneWayArrow, tuckedPathArrow } from './tuckedArrowGeometry';
+import { whiteArrowInk } from './whiteArrowUnder';
 import { centredDashOffset } from '../paper/paperSvg';
 import { turnRotationGlyphText } from '../steps/turn';
 import type { DiagramInlineInk, DiagramInlineStroke } from './diagramColors';
@@ -315,17 +315,22 @@ function hiddenDots(width: number, length: number) {
 }
 
 /**
- * One side of a head under the paper, dotted: one pen on, one off, closer than
- * a stroke's, as a side is only a few pens long, with a dot on each corner.
+ * One side of an outline under the paper, `length` long, dotted: a dot on each
+ * corner, and between them one as near every `every` pens as comes out even. A
+ * head's are closer than a stroke's, as a side of one is only a few pens long.
  */
-function headDots(width: number, length: number) {
-  const period = length / Math.max(1, Math.round(length / (2 * width)));
+function sideDots(width: number, length: number, every: number) {
+  const period = length / Math.max(1, Math.round(length / (every * width)));
   return {
     strokeDasharray: `${width} ${Math.max(0, period - width)}`,
     strokeDashoffset: width / 2,
     strokeLinecap: 'butt' as const,
   };
 }
+
+/** How far apart a dotted head's dots are, in pens, and a white arrow's, which are a stroke's ({@link hiddenDots}). */
+const HEAD_DOT_EVERY = 2;
+const WHITE_ARROW_DOT_EVERY = HIDDEN_STROKE_DASH[0] + HIDDEN_STROKE_DASH[1];
 
 /** A run of lines' length. */
 function runLength(points: readonly (readonly [number, number])[]): number {
@@ -632,7 +637,11 @@ function foldArrowhead(
                 [next.x, next.y],
               ])}
               {...stroke}
-              {...headDots(stroke.strokeWidth, Math.hypot(next.x - corner.x, next.y - corner.y))}
+              {...sideDots(
+                stroke.strokeWidth,
+                Math.hypot(next.x - corner.x, next.y - corner.y),
+                HEAD_DOT_EVERY
+              )}
               {...arrowInk}
             />
           );
@@ -713,6 +722,8 @@ function leftOutArrow(
  * outline, and `pen` the stroke drawn round it, if any. Each clip's id is its
  * outline's hash, so two drawings that share an id share its geometry. Null
  * with no face near the head: it is drawn as it is.
+ *
+ * A white arrow is clipped the same way, the whole of it.
  */
 function underCover(
   reach: readonly SvgPoint[],
@@ -1216,37 +1227,64 @@ function diagramPrimitiveShape(
       ));
     }
     case 'white-arrow': {
-      const outline = whiteArrowDrawn(primitive.path, primitive.width, primitive.tail, project);
-      if (!outline) return null;
-      const d = polygonPathData(outline);
+      const arrow = whiteArrowInk(primitive, project);
+      if (!arrow) return null;
+      const d = polygonPathData(arrow.outline);
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
+      const under = underCover(arrow.outline, stroke.strokeWidth, primitive.under?.cover, project);
       // A push arrow's look along a path: hollow, the paper's face inside —
       // or solid (15d), the arrow's ink, as a filled head is — the outline in
       // the arrow's pen, solid, mitred to the white arrow's own limit, which
-      // its outline's corners were shaped to.
-      return onAndOffPaper(context, index, (inks) => (
-        <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
-          {primitive.fill === 'black' ? (
+      // its outline's corners were shaped to. Under the paper, its outline
+      // alone, in dots, or nothing.
+      const drawn = onAndOffPaper(context, index, (inks) => {
+        const arrowInk = inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
+          strokeInk(line.lines.arrow, stroke.strokeOpacity)
+        );
+        const inFront = (
+          <>
+            {primitive.fill === 'black' ? (
+              <path
+                d={d}
+                stroke="none"
+                {...inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))}
+              />
+            ) : (
+              hollow(inks, d)
+            )}
             <path
               d={d}
-              stroke="none"
-              {...inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))}
+              {...stroke}
+              strokeDasharray={undefined}
+              strokeLinejoin="miter"
+              strokeMiterlimit={WHITE_ARROW_MITER_LIMIT}
+              {...arrowInk}
             />
-          ) : (
-            hollow(inks, d)
-          )}
-          <path
-            d={d}
-            {...stroke}
-            strokeDasharray={undefined}
-            strokeLinejoin="miter"
-            strokeMiterlimit={WHITE_ARROW_MITER_LIMIT}
-            {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
-              strokeInk(line.lines.arrow, stroke.strokeOpacity)
-            )}
-          />
+          </>
+        );
+        return (
+          <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
+            {under ? under.clip(inFront) : inFront}
+            {arrow.dotted.map(({ points, length }, part) => (
+              <path
+                key={part}
+                d={polylinePathData(points.map(({ x, y }) => [x, y]))}
+                {...stroke}
+                {...sideDots(stroke.strokeWidth, length, WHITE_ARROW_DOT_EVERY)}
+                {...arrowInk}
+              />
+            ))}
+          </g>
+        );
+      });
+      return under ? (
+        <g key={index}>
+          {under.defs}
+          {drawn}
         </g>
-      ));
+      ) : (
+        drawn
+      );
     }
     case 'rotate': {
       const glyph = rotateGlyphDrawn(primitive.at, primitive.direction, project);

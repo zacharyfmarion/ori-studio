@@ -37,7 +37,6 @@ import {
   eyeDrawn,
   strokedOutlinePoints,
   turnOverDrawn,
-  whiteArrowDrawn,
   STAR_MITER_LIMIT,
   EYE_MITER_LIMIT,
   WHITE_ARROW_MITER_LIMIT,
@@ -48,6 +47,7 @@ import {
 } from './stepDiagramGeometry';
 import { markOuterRadius, markRingWidth } from './labelLayout';
 import { tuckedFoldArrow, tuckedOneWayArrow, tuckedPathArrow } from './tuckedArrowGeometry';
+import { whiteArrowInk } from './whiteArrowUnder';
 
 /** The primitives that are marks on a diagram, drawn over its lines in the arrow's pen or a ring's. */
 export type DiagramMarkPrimitive = Extract<
@@ -293,7 +293,7 @@ export function markReach(
     case 'white-arrow': {
       // Its outline's corners, mitred as its stroke mitres them: to its own
       // limit, past which a corner is bevelled.
-      const outline = whiteArrowDrawn(primitive.path, primitive.width, primitive.tail, project);
+      const outline = whiteArrowInk(primitive, project)?.outline;
       if (!outline) break;
       for (const { x, y } of strokedOutlinePoints(outline, pen, WHITE_ARROW_MITER_LIMIT))
         take(x, y, 0);
@@ -441,7 +441,7 @@ export function arrowRuns(
     case 'push-arrow':
       return round(pushArrowDrawn(primitive.from, primitive.to, project, primitive.look));
     case 'white-arrow':
-      return round(whiteArrowDrawn(primitive.path, primitive.width, primitive.tail, project));
+      return round(whiteArrowInk(primitive, project)?.outline ?? null);
     default:
       return [];
   }
