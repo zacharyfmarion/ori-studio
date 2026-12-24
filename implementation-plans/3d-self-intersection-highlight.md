@@ -173,6 +173,11 @@ the render model. In `Folded3dWindowLayer.tsx`:
 - The line thins with a small window as the creases do.
 - The lines are hidden while layers are spread, since the faces have moved. The
   tint stays.
+- Paper that passes through itself is drawn at its true depth
+  (`Folded3dMesh.perspectiveDepth`), as spread paper already is. The window's
+  usual depth is right at a triangle's corners and slightly off between them,
+  which put the seam of two crossing panels as much as 22 px beside the line.
+  Every other figure keeps the depth it had.
 
 Red never reaches exports, Diagram pictures or shared previews.
 
@@ -212,6 +217,13 @@ already happens when the app is idle.
 
 Found on the way, each separate from this work:
 
+- That usual depth can also show paper that is behind other paper.
+  `stacked_rectangles.fold` folds without a crossing, but at some angles a wedge
+  of a hidden panel shows through the one in front, 21 px wide in a 766 px
+  window. True depth draws it right, and draft PR #630 draws every 3D figure that
+  way; once it lands, `Folded3dMesh.perspectiveDepth` can go. It would change nine
+  of the 38 local figures without a crossing. In the other eight, nothing wider
+  than 3 px could be seen at 15 angles.
 - `impossible_3d_shape.osf` cannot be folded, and the 3D path says so. All its
   creases are 180°, so the app folds it on the flat path, which draws it as
   solved. Oriedita gives the same answer: the test both use misses one crease,
@@ -231,13 +243,15 @@ Found on the way, each separate from this work:
 - `apps/web/src/cp-workspace/`: `folded/` (predicate, marks, notice, spread),
   `Folded3dWindowLayer.tsx`, `Folded3dConflictLines.tsx`,
   `adapters/cpFoldedToScene.ts`
+- `apps/web/src/paper3d/`: `folded3dMesh.ts`, `folded3dWindow.ts` and
+  `foldedMeshSource.ts`, for the depth crossing paper is drawn at
 - `apps/web/src/diagram/capture/`: the predicate only
 - `apps/web/src/engine/oristudioCpTypes.ts`, `analytics/events.ts`, locales,
   `docs/analytics.md`, `PORTING.md`
 
 ## Checklist
 
-One PR, in commits that each stand alone.
+One PR, with the crash fix in a commit of its own.
 
 - [x] 1. `folded3dHasLayerOrder` in all seven places. Bird base and vertex file
       spread in the browser; figures that spread today are unchanged
@@ -268,4 +282,6 @@ In the browser:
 - [x] The strip, the vertex file, the bird base and the airplane, in Paper, X-ray
       and Wireframe
 - [x] The line stays on the paper while turning, and hides while spread
+- [x] The two panels meet on the line, from 40 angles in Chromium and three in
+      WebKit
 - [x] Save and reopen; edit the pattern after folding; undo and redo

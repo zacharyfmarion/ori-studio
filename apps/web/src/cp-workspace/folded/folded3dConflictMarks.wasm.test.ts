@@ -9,6 +9,12 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  cameraUniforms,
+  type CameraUniforms,
+  type RenderSettings,
+} from '@treemaker/origami-simulator';
+import { createGlRaster, type GlRaster } from '@treemaker/origami-simulator/testing';
 import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFold3dFoldResult,
@@ -24,8 +30,11 @@ import {
   load_fold,
 } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
 import type { Point } from '../../lib/geometry';
-import { folded3dMesh, toSimBasis } from '../../paper3d/folded3dMesh';
+import { folded3dMesh, toSimBasis, type Folded3dMesh } from '../../paper3d/folded3dMesh';
+import { FoldedMeshSource, perspectiveCreaseDepthBias } from '../../paper3d/foldedMeshSource';
 import { modelCentroid } from '../../paper3d/folded3dModelReader';
+import { pickSkinsMesh } from '../../paper3d/folded3dSkinsPick';
+import { FOLDED_3D_CREASE_DEPTH_BIAS, folded3dMeshPayload } from '../../paper3d/folded3dWindow';
 import { cpConflictFaceFills } from '../adapters/cpFoldedToScene';
 import { foldConflictOutlines } from './foldConflictFaces';
 import { folded3dConflictFills, folded3dConflictLines } from './folded3dConflictMarks';
@@ -109,6 +118,54 @@ function outlinedStretches({ figure, along }: Folded): [number, number][] {
 const close = (a: readonly number[], b: readonly number[], within: number) =>
   a.every((value, at) => Math.abs(value - b[at]) < within);
 
+const SETTINGS: RenderSettings = {
+  frontColor: [1, 1, 1],
+  backColor: [0.9, 0.9, 0.9],
+  mountainColor: [1, 0, 0],
+  valleyColor: [0, 0, 1],
+  borderColor: [0, 0, 0],
+  lightDir: [0, 0, 1],
+  background: [0, 0, 0],
+  showFaces: true,
+  showEdges: true,
+  lighting: true,
+  edgeWidthPx: 1,
+  mountainWidthPx: 1,
+  valleyWidthPx: 1,
+  faceAlpha: 1,
+  creaseDepthBias: FOLDED_3D_CREASE_DEPTH_BIAS,
+};
+
+/**
+ * A frame of the window: what it sends its worker, drawn by the worker's own
+ * code on a WebGL2 that rasterises in JS.
+ */
+function drawWindow(mesh: Folded3dMesh, camera: CameraUniforms, showEdges: boolean): GlRaster {
+  const { start, face } = mesh.faceRuns!;
+  const raster = createGlRaster(
+    {
+      positions: mesh.positions,
+      topology: mesh.topology,
+      faceLabel: (triangle) => `face ${face[start.findIndex((from) => from > triangle * 3) - 1]}`,
+    },
+    camera
+  );
+  const canvas = { getContext: () => raster.gl, addEventListener: () => {} };
+  const source = FoldedMeshSource.create(
+    canvas as unknown as OffscreenCanvas,
+    folded3dMeshPayload(mesh).payload
+  );
+  source!.render(camera, { ...SETTINGS, showEdges });
+  return raster;
+}
+
+/** A folded strip's mesh, as the window builds one that has something to tint. */
+function meshOf({ render }: Folded): Folded3dMesh {
+  const built = folded3dMesh(render, null, { faceRuns: true });
+  if (built.kind !== 'mesh') throw new Error('a strip fits the budget');
+  return built.mesh;
+}
+
 describe.skipIf(!existsSync(WASM))('the red of a real 3D fold', () => {
   beforeAll(async () => {
     await initCpWasm();
@@ -162,6 +219,44 @@ describe.skipIf(!existsSync(WASM))('the red of a real 3D fold', () => {
     const ends = [[...lines.subarray(0, 3)], [...lines.subarray(3, 6)]];
     if (!close(ends[0], want[0], 1e-3)) ends.reverse();
     expect(close(ends[0], want[0], 1e-3) && close(ends[1], want[1], 1e-3)).toBe(true);
+  });
+
+  it('shows the two panels meeting on the line, wherever it is seen from', () => {
+    const mesh = meshOf(fold([3, 1, 1, 3], [90, 90, 90]));
+    const views = [
+      [0.8, -0.75],
+      [0.2, -0.35],
+      [1.4, -1.1],
+      [4, 0.45],
+      [2.3, 0.9],
+    ];
+    for (const [yaw, pitch] of views) {
+      const camera = cameraUniforms({ yaw, pitch, zoom: 1 }, [0, 0, 0], mesh.radius, 120, 120);
+      const shown = drawWindow(mesh, camera, false)
+        .frame()
+        .color.map((label) => /face (\d+)/.exec(label)?.[1]);
+      expect(new Set(shown).size).toBeGreaterThan(3);
+      // The paper nearest the eye, which on either side of the line is a different panel.
+      const nearest = shown.map((_, at) =>
+        pickSkinsMesh(mesh, camera, [(at % 120) + 0.5, Math.floor(at / 120) + 0.5])?.face.toString()
+      );
+      expect(shown).toEqual(nearest);
+    }
+  });
+
+  it('keeps its creases as close to the paper as any other figure’s', () => {
+    const lifts = (mesh: Folded3dMesh, camera: CameraUniforms) =>
+      drawWindow(mesh, camera, true).events.flatMap((event) =>
+        event.kind === 'draw' ? (event.draw.uniforms.get('u_depthBias') ?? []) : []
+      );
+    const view = { yaw: 0.8, pitch: -0.75, zoom: 1 };
+    const crossing = meshOf(fold([3, 1, 1, 3], [90, 90, 90]));
+    const camera = cameraUniforms(view, [0, 0, 0], crossing.radius, 60, 60);
+    expect(new Set(lifts(crossing, camera))).toEqual(
+      new Set([perspectiveCreaseDepthBias(FOLDED_3D_CREASE_DEPTH_BIAS, camera)])
+    );
+    const short = meshOf(fold([3, 1, 1, 0.8], [90, 90, 90]));
+    expect(new Set(lifts(short, camera))).toEqual(new Set([FOLDED_3D_CREASE_DEPTH_BIAS]));
   });
 
   it('marks two layers that each have to lie above the other, and draws no line', () => {

@@ -13,7 +13,7 @@ import {
   type PaperLineRole,
   type PaperScene,
 } from '@treemaker/origami-simulator';
-import { folded3dDrawPasses } from './foldedMeshSource';
+import { folded3dDrawPasses, perspectiveCreaseDepthBias } from './foldedMeshSource';
 import type { Folded3dMesh } from './folded3dMesh';
 import { FOLDED_3D_CREASE_DEPTH_BIAS } from './folded3dWindow';
 
@@ -156,8 +156,19 @@ export function stampSegment(
  */
 export function windowPicture(mesh: Folded3dMesh, camera: CameraUniforms, half: number): Picture {
   const projected = projectVertices(mesh.positions, camera);
-  const ndcZ = (v: number): number =>
-    Math.max(-1, Math.min(1, -(projected.view[v * 3 + 2] ?? 0) / camera.depthRange));
+  const { camDist, depthRange } = camera;
+  const near = camDist * 0.1;
+  const far = camDist + 2 * depthRange;
+  // The shader's `toNdcDepth`, both branches, and the crease lift each is drawn with.
+  const ndcZ = (v: number): number => {
+    const depth = projected.view[v * 3 + 2] ?? 0;
+    return mesh.perspectiveDepth
+      ? (far + near - (2 * far * near) / (camDist - depth)) / (far - near)
+      : Math.max(-1, Math.min(1, -depth / depthRange));
+  };
+  const lift = mesh.perspectiveDepth
+    ? perspectiveCreaseDepthBias(FOLDED_3D_CREASE_DEPTH_BIAS, camera)
+    : FOLDED_3D_CREASE_DEPTH_BIAS;
   const screen = (v: number): [number, number] => [
     projected.screen[v * 2]!,
     projected.screen[v * 2 + 1]!,
@@ -213,17 +224,7 @@ export function windowPicture(mesh: Folded3dMesh, camera: CameraUniforms, half: 
       for (let e = pass.edgeRange.start; e < end; e += 1) {
         const ia = mesh.topology.edgeIndices[e * 2]!;
         const ib = mesh.topology.edgeIndices[e * 2 + 1]!;
-        stampSegment(
-          pic,
-          screen(ia),
-          screen(ib),
-          INK + e,
-          half,
-          depth,
-          ndcZ(ia),
-          ndcZ(ib),
-          FOLDED_3D_CREASE_DEPTH_BIAS
-        );
+        stampSegment(pic, screen(ia), screen(ib), INK + e, half, depth, ndcZ(ia), ndcZ(ib), lift);
       }
     }
   }

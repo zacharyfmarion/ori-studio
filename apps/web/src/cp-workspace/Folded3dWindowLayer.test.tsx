@@ -462,6 +462,8 @@ describe('marking where the paper passes through itself', () => {
     render();
     expect(runtime.fills).toEqual(folded3dConflictFills(CROSSED));
     expect(runtime.options!.mesh!.faceRuns).toBeDefined();
+    // And at its true depth, so its panels meet on the line.
+    expect(runtime.options!.mesh!.perspectiveDepth).toBe(true);
   });
 
   it('keeps the line on the paper, frame by frame, without a React commit', () => {
@@ -507,5 +509,6 @@ describe('marking where the paper passes through itself', () => {
     expect(linesPath()).toBeNull();
     expect(runtime.fills).toBeNull();
     expect(runtime.options!.mesh!.faceRuns).toBeUndefined();
+    expect(runtime.options!.mesh!.perspectiveDepth).toBeUndefined();
   });
 });
