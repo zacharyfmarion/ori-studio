@@ -7,6 +7,11 @@ import {
   type DiagramExportSettings,
 } from '../../diagram/export/diagramExportSettings';
 import { PRINT_SHOP_BLEED_MM } from '../../diagram/export/diagramPdf';
+import {
+  pickedStepFileNumber,
+  stepFileNumber,
+  stepFileNumberChoices,
+} from '../../diagram/export/stepFileNumber';
 import { STEP_FILE_MM_RANGE } from '../../diagram/export/stepFiles';
 import type { DiagramExportBinding } from '../../diagram/export/useDiagramExport';
 import type { DiagramPageSetup } from '../../diagram/document/diagramDocument';
@@ -19,6 +24,7 @@ import { NumberRow, SegmentedRow, StackedRow, ToggleRow } from '../ui/fieldRows'
 import { Notice } from '../ui/Notice';
 import { OptionCards } from '../ui/OptionCard';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { StepNumbersRow } from './DiagramStepNumbersRow';
 import styles from './DiagramExportOptions.module.css';
 
 /**
@@ -35,7 +41,7 @@ export function DiagramExportOptions({
   onEditPageSetup,
 }: {
   binding: DiagramExportBinding;
-  /** The pages' setup, summed up beside Edit. */
+  /** The pages' setup, summed up beside Edit, and how they print the step numbers: how the files do until told. */
   page: DiagramPageSetup;
   /** Close the dialog for the pages and the Page tab: their size, layout and style are set there. */
   onEditPageSetup: () => void;
@@ -190,11 +196,14 @@ export function DiagramExportOptions({
               }))}
             />
           )}
-          <ToggleRow
-            label={t('dialogs:diagramExport.number', 'Step number')}
-            help={t('dialogs:diagramExport.numberHelp', 'Draws the step’s number into its file.')}
-            checked={draft.number}
-            onChange={(number) => patch({ number })}
+          <StepNumbersRow
+            help={t(
+              'dialogs:diagramExport.stepNumbersHelp',
+              'How each step’s number prints in its file: at the top left corner, by the top left of what the step draws, in bold before its text, or not at all. The same as on the pages until you change it.'
+            )}
+            value={stepFileNumber(draft, page)}
+            choices={stepFileNumberChoices(draft.text)}
+            onChange={(number) => patch({ number: pickedStepFileNumber(number, page) })}
           />
           <ToggleRow
             label={t('dialogs:diagramExport.text', 'Instruction')}

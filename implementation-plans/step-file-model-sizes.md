@@ -26,9 +26,12 @@ way.
   largest at which it does, and the scales are found again.
 - The switch that makes every file one size is now "Same canvas for every step":
   "Same size for every step" read as the model's size.
-- A picture with no paper scale (an upload, a view in perspective) fills its box
-  in all three, as on the pages. An enlarged step keeps its page's enlargement
-  except in Fill.
+- A 3D step (a 3D fold, Perspective 3D, a simulated fold) has no paper scale, so
+  Match diagram fits it to its box, as the pages do. One scale works its scale
+  out from its camera (`cameraPaperScale.ts`), so it stays the size of the flat
+  steps round it, near enough: perspective draws near paper larger than far.
+- An upload fills its box in all three: its paper's size is unknown. An enlarged
+  step keeps its page's enlargement except in Fill.
 - `diagram exported` gains `model_size`.
 
 ## Affected Areas
@@ -42,6 +45,7 @@ way.
 ## Checklist
 
 - [x] The three sizes in `stepScales`, remembered with the export's settings
+- [x] 3D steps at One scale
 - [x] The choice in the dialog, in every locale
 - [x] Analytics property
 - [x] Tests: each size on a halving sheet, on one canvas and cropped

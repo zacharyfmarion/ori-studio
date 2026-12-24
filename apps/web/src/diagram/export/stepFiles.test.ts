@@ -10,9 +10,9 @@ import {
   insertSteps,
   setPageSetup,
   stepsOf,
+  type DiagramCpRender,
   type DiagramDocument,
   type DiagramStep,
-  type DiagramStepNumberPlace,
   type DiagramStepPlace,
 } from '../document/diagramDocument';
 import { cpStep, referencesStep, scenePicture } from '../document/diagramSteps.fixtures';
@@ -20,11 +20,23 @@ import { FIXTURE_FONTS, fixtureSubsetter } from '../fonts/diagramFonts.fixtures'
 import type { FontSubsetter } from '../fonts/fontSubset';
 import { pictureExtent } from '../pages/diagramPageLayout';
 import { cellPicture, layoutPicture, printedFrameMm } from '../pages/pagePictures';
+import {
+  STEP_NUMBER_CHOICES,
+  stepNumberChoicePatch,
+  type DiagramStepNumberChoice,
+} from '../pages/stepNumberDisplay';
 import { NUMBER_INK_GAP_MM } from '../pages/stepNumberPlace';
 import { diagramLayoutSteps, preparedPages } from '../pages/diagramPages';
 import { paintEnlargeArrow } from '../zoom/enlargeArrow';
 import { estimateTextSetter } from '../pages/estimateTextSetter';
-import { PAD_MM, pictureBoxOf } from './stepFileGeometry';
+import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
+import {
+  NUMBER_BASELINE_MM,
+  PAD_MM,
+  pictureBoxOf,
+  type NumberedStepFileOptions,
+} from './stepFileGeometry';
 import { craneStep } from '../zoom/zoom.fixtures';
 import {
   prepareStepFiles,
@@ -39,8 +51,8 @@ beforeAll(async () => {
   subsetter = await fixtureSubsetter();
 });
 
-const SAME: StepFileOptions = {
-  number: true,
+const SAME: NumberedStepFileOptions = {
+  number: 'box',
   text: true,
   sameSize: true,
   modelSize: 'diagram',
@@ -144,6 +156,34 @@ describe('prepareStepFiles', () => {
     near(sized(halving, { sameSize, modelSize: 'diagram' }).scales, [1, 1, 2, 2, 4, 4]);
   });
 
+  it.each([true, false])(
+    'draws a 3D step at the flat steps’ scale at one scale, and to its box in the other two (one canvas: %s)',
+    (sameSize) => {
+      const spatial = (zoom: number): DiagramCpRender => ({
+        mode: 'folded-3d',
+        side: 'front',
+        camera: { ...DEFAULT_FOLDED_3D_CAMERA, zoom },
+      });
+      // Each picture is as wide as the next. At its camera's scale the first 3D one is the flat one's
+      // paper too; the second, taken twice as close, holds half as much of it.
+      const steps = [
+        cpStep('step-flat', undefined, { ...scenePicture(), paperScale: CAPTURE_PX_PER_UNIT }),
+        cpStep('step-3d', spatial(1), { ...scenePicture('scene-3d'), paperScale: null }),
+        cpStep('step-near', spatial(2), { ...scenePicture('scene-near'), paperScale: null }),
+      ];
+      near(sized(steps, { sameSize, modelSize: 'one' }).widths, [1, 1, 0.5]);
+      // A sheet folded down to a quarter of its width beside them: each 3D step keeps to the scale of them all.
+      const small = cpStep('step-small', undefined, {
+        ...scenePicture('scene-small'),
+        paperScale: 4 * CAPTURE_PX_PER_UNIT,
+      });
+      near(sized([...steps, small], { sameSize, modelSize: 'one' }).widths, [1, 1, 0.5, 0.25]);
+      // As the pages: a 3D step has no scale to run at, and fits its box.
+      near(sized(steps, { sameSize, modelSize: 'diagram' }).widths, [1, 1, 1]);
+      near(sized(steps, { sameSize, modelSize: 'fill' }).widths, [1, 1, 1]);
+    }
+  );
+
   it('sizes one smaller step between larger ones by itself only where each fills its file', () => {
     const dip = [halving[0]!, halving[2]!, halving[1]!];
     near(sized(dip, { modelSize: 'fill' }).widths, [1, 1, 1]);
@@ -165,7 +205,7 @@ describe('prepareStepFiles', () => {
 
     const bare = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, {
       ...SAME,
-      number: false,
+      number: 'hidden',
       text: false,
     });
     expect(parse(bare.compose(1).svg).querySelectorAll('text')).toHaveLength(0);
@@ -196,45 +236,95 @@ describe('prepareStepFiles', () => {
     expect(lastY).toBeLessThan(viewBox[1]! + viewBox[3]!);
   });
 
-  it('puts a cropped file’s number the gap over its sheet where the diagram’s numbers go by the drawing, else 1 mm over its drawing’s corner', () => {
-    /** Step 1's number in its cropped file: how far left of its sheet's left edge, and over its top, mm. */
-    const numberBySheet = (rule: DiagramStepNumberPlace) => {
-      const files = prepareStepFiles(
-        setPageSetup(diagram(), { stepNumbers: rule }),
-        FIXTURE_FONTS,
-        subsetter,
-        { ...SAME, sameSize: false }
-      );
-      const svg = parse(files.compose(0).svg);
-      const number = svg.querySelector('text tspan')!;
-      expect(number.textContent).toBe('1');
-      const sheet = svg.querySelector('polygon, path')!;
-      const values = sheet
-        .getAttribute(sheet.tagName === 'polygon' ? 'points' : 'd')!
-        .match(/-?[\d.]+/g)!
-        .map(Number);
-      const xs = values.filter((_, index) => index % 2 === 0);
-      const ys = values.filter((_, index) => index % 2 === 1);
-      return {
-        left: (Math.min(...xs) - Number(number.getAttribute('x'))) / PT_PER_MM,
-        over: (Math.min(...ys) - Number(number.getAttribute('y'))) / PT_PER_MM,
-      };
+  /** A step's number in its file, mm: how far left of its sheet's left edge and over its top, and where on the file. */
+  function numberBySheet(options: Partial<StepFileOptions>, index = 0) {
+    const files = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, { ...SAME, ...options });
+    const svg = parse(files.compose(index).svg);
+    const number = svg.querySelector('text tspan')!;
+    expect(number.textContent).toBe(String(files.files[index]!.number));
+    const sheet = svg.querySelector('polygon, path')!;
+    const values = sheet
+      .getAttribute(sheet.tagName === 'polygon' ? 'points' : 'd')!
+      .match(/-?[\d.]+/g)!
+      .map(Number);
+    const xs = values.filter((_, at) => at % 2 === 0);
+    const ys = values.filter((_, at) => at % 2 === 1);
+    const [x, y] = [Number(number.getAttribute('x')), Number(number.getAttribute('y'))];
+    return {
+      left: (Math.min(...xs) - x) / PT_PER_MM,
+      over: (Math.min(...ys) - y) / PT_PER_MM,
+      x: x / PT_PER_MM,
+      y: y / PT_PER_MM,
     };
-    // By the drawing: on its sheet's left edge, the gap over its top edge — each less half the edge's pen.
-    const byInk = numberBySheet('ink');
-    expect(byInk.left).toBeGreaterThanOrEqual(0);
-    expect(byInk.left).toBeLessThan(0.3);
-    expect(byInk.over).toBeGreaterThan(NUMBER_INK_GAP_MM);
-    expect(byInk.over).toBeLessThan(NUMBER_INK_GAP_MM + 0.3);
-    // At the corner: over the corner of all it draws, as every file was before.
-    const corner = numberBySheet('box');
-    expect(corner.over).toBeGreaterThan(1);
-    expect(corner.over).toBeLessThan(1.3);
+  }
+
+  it.each([true, false])(
+    'puts a number by its drawing the gap over its sheet, at its left edge (one canvas: %s)',
+    (sameSize) => {
+      // Each less half the edge's pen.
+      const byInk = numberBySheet({ sameSize, number: 'ink' });
+      expect(byInk.left).toBeGreaterThanOrEqual(0);
+      expect(byInk.left).toBeLessThan(0.3);
+      expect(byInk.over).toBeGreaterThan(NUMBER_INK_GAP_MM);
+      expect(byInk.over).toBeLessThan(NUMBER_INK_GAP_MM + 0.3);
+    }
+  );
+
+  it('puts a number at the corner at its canvas’s, or 1 mm over a cropped file’s drawing’s', () => {
+    // The same spot on every canvas, however large its sheet is drawn.
+    for (const index of [0, 1]) {
+      const at = numberBySheet({ number: 'box' }, index);
+      expect([at.x, at.y]).toEqual([
+        expect.closeTo(PAD_MM, 2),
+        expect.closeTo(PAD_MM + NUMBER_BASELINE_MM, 2),
+      ]);
+    }
+    const cropped = numberBySheet({ number: 'box', sameSize: false });
+    expect(cropped.over).toBeGreaterThan(1);
+    expect(cropped.over).toBeLessThan(1.3);
   });
 
-  it('runs each number into its instruction, in bold, where the diagram’s numbers go before their captions and the file prints both', () => {
-    const caption = setPageSetup(diagram(), { stepNumberDisplay: 'caption' });
-    const files = prepareStepFiles(caption, FIXTURE_FONTS, subsetter, SAME);
+  it('keeps a number by a drawing that fills its box inside the canvas’s clear space', () => {
+    // Step 3's sheet is as large as the box, whose top is less than the gap and the figures under the pad.
+    const held = numberBySheet({ number: 'ink' }, 1);
+    expect(held.x).toBeGreaterThanOrEqual(PAD_MM);
+    expect(held.over).toBeLessThan(NUMBER_INK_GAP_MM);
+    expect(held.over).toBeGreaterThan(NUMBER_INK_GAP_MM - 1);
+    // Its figures' tops at the pad: Inter's are 0.727 em tall.
+    expect(held.y - 0.727 * 6.2).toBeCloseTo(PAD_MM, 1);
+  });
+
+  it('keeps room over the picture for a number standing apart alone, the same for either place', () => {
+    const width = (number: DiagramStepNumberChoice) =>
+      sheetWidth(
+        prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, { ...SAME, number }).compose(0).svg
+      );
+    expect(width('ink')).toBeCloseTo(width('box'), 6);
+    expect(width('caption')).toBeGreaterThan(width('box') + 1);
+    expect(width('hidden')).toBeCloseTo(width('caption'), 6);
+  });
+
+  it.each(STEP_NUMBER_CHOICES)(
+    'prints its numbers as the pages do while the export says nothing of them, else as it says (%s)',
+    (choice) => {
+      const pages = (shown: DiagramStepNumberChoice) =>
+        setPageSetup(diagram(), stepNumberChoicePatch(shown, 'flow'));
+      const other = choice === 'hidden' ? 'box' : 'hidden';
+      for (const sameSize of [true, false]) {
+        const options = { ...SAME, sameSize };
+        const svg = (shown: DiagramStepNumberChoice, number: DiagramStepNumberChoice | null) =>
+          prepareStepFiles(pages(shown), FIXTURE_FONTS, subsetter, { ...options, number }).compose(
+            0
+          ).svg;
+        expect(svg(choice, null)).toBe(svg(other, choice));
+        expect(svg(other, null)).not.toBe(svg(other, choice));
+      }
+    }
+  );
+
+  it('runs each number into its instruction, in bold, where it goes before the text', () => {
+    const caption: StepFileOptions = { ...SAME, number: 'caption' };
+    const files = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, caption);
     const texts = [...parse(files.compose(0).svg).querySelectorAll('text')];
     // No number over the picture: the instruction alone, starting with its number.
     expect(texts).toHaveLength(1);
@@ -242,32 +332,35 @@ describe('prepareStepFiles', () => {
     const [number, words] = [...texts[0]!.querySelectorAll('tspan')];
     expect([number!.textContent, number!.getAttribute('font-weight')]).toEqual(['1:', '700']);
     expect(words!.getAttribute('font-weight')).toBeNull();
-    // The canvas keeps no room over the picture for a number: the sheet is drawn larger.
-    const apart = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, SAME);
-    expect(sheetWidth(files.compose(0).svg)).toBeGreaterThan(sheetWidth(apart.compose(0).svg));
     // Cropped, the whole instruction re-set to its drawing's width starts with its number too.
-    const cropped = prepareStepFiles(caption, FIXTURE_FONTS, subsetter, {
-      ...SAME,
+    const cropped = prepareStepFiles(diagram(), FIXTURE_FONTS, subsetter, {
+      ...caption,
       sameSize: false,
     });
     const long = [...parse(cropped.compose(1).svg).querySelectorAll('text')];
     expect(long).toHaveLength(1);
     expect(long[0]!.querySelector('tspan')!.textContent).toBe('3:');
-    // An instruction left out: the number stands apart, where the diagram's rule puts it.
-    const numberOnly = prepareStepFiles(caption, FIXTURE_FONTS, subsetter, {
-      ...SAME,
-      text: false,
-    });
-    expect(
-      [...parse(numberOnly.compose(0).svg).querySelectorAll('text')].map((text) => text.textContent)
-    ).toEqual(['1']);
   });
 
-  it('prints a number the export asks for where the diagram hides its numbers: the export’s own choice', () => {
-    const hidden = setPageSetup(diagram(), { stepNumberDisplay: 'hidden' });
-    const files = prepareStepFiles(hidden, FIXTURE_FONTS, subsetter, SAME);
-    const texts = [...parse(files.compose(0).svg).querySelectorAll('text')];
-    expect(texts.map((text) => text.textContent)).toEqual(['1', 'Fold in half, then unfold.']);
+  it('stands a number apart, where the pages’ rule puts one, in a file with no text for it to go before', () => {
+    const pages = setPageSetup(diagram(), { stepNumberDisplay: 'caption', stepNumbers: 'ink' });
+    for (const number of ['caption', null] as const) {
+      const files = prepareStepFiles(pages, FIXTURE_FONTS, subsetter, {
+        ...SAME,
+        number,
+        text: false,
+      });
+      expect(files.compose(0).svg).toBe(
+        prepareStepFiles(pages, FIXTURE_FONTS, subsetter, {
+          ...SAME,
+          number: 'ink',
+          text: false,
+        }).compose(0).svg
+      );
+      expect(
+        [...parse(files.compose(0).svg).querySelectorAll('text')].map((text) => text.textContent)
+      ).toEqual(['1']);
+    }
   });
 
   it('draws annotated steps as large as their marks let them, every one inside its box, at any size (review)', () => {
@@ -293,10 +386,10 @@ describe('prepareStepFiles', () => {
     );
     for (const widthMm of [20, 200]) {
       // Cropped to what it draws, with nothing but the picture: a file is its drawing and the pad round it.
-      const options: StepFileOptions = {
+      const options: NumberedStepFileOptions = {
         ...SAME,
         sameSize: false,
-        number: false,
+        number: 'hidden',
         text: false,
         widthMm,
         heightMm: widthMm,
@@ -348,9 +441,9 @@ describe('prepareStepFiles', () => {
       style,
     };
     for (const size of [30, 40]) {
-      const options: StepFileOptions = {
+      const options: NumberedStepFileOptions = {
         ...SAME,
-        number: false,
+        number: 'hidden',
         text: false,
         widthMm: size,
         heightMm: size,
@@ -403,9 +496,9 @@ describe('prepareStepFiles', () => {
     };
     let last = 0;
     for (let size = 20; size <= 40; size += 1) {
-      const options: StepFileOptions = {
+      const options: NumberedStepFileOptions = {
         ...SAME,
-        number: false,
+        number: 'hidden',
         text: false,
         widthMm: size,
         heightMm: size,
@@ -443,9 +536,9 @@ describe('prepareStepFiles', () => {
       style,
     };
     for (const size of [20, 22, 24]) {
-      const options: StepFileOptions = {
+      const options: NumberedStepFileOptions = {
         ...SAME,
-        number: false,
+        number: 'hidden',
         text: false,
         widthMm: size,
         heightMm: size,
@@ -527,8 +620,8 @@ describe('prepareStepFiles', () => {
   });
 
   it('says how tall a canvas must be to leave a picture between the number and the text', () => {
-    expect(stepFileMinHeightMm({ number: true, text: true })).toBeGreaterThan(
-      stepFileMinHeightMm({ number: false, text: false })
+    expect(stepFileMinHeightMm({ number: 'box', text: true })).toBeGreaterThan(
+      stepFileMinHeightMm({ number: 'hidden', text: false })
     );
   });
 });
@@ -611,7 +704,11 @@ describe('an enlarged step’s file (Revision 2)', () => {
    * The crane with an area round its head, `radius` of its frame, and the step enlarged from it after it, its
    * files `options`: the window the enlarged step's file draws, and the one its page cell prints.
    */
-  function enlargedAfterArea(radius: number, scale?: number, options: StepFileOptions = SAME) {
+  function enlargedAfterArea(
+    radius: number,
+    scale?: number,
+    options: NumberedStepFileOptions = SAME
+  ) {
     const crane = craneStep('S.none');
     const area = {
       id: 'area-1',

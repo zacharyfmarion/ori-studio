@@ -55,6 +55,7 @@ import {
 } from './diagramExportSettings';
 import { diagramPdfInput, type PdfWriter } from './diagramPdf';
 import { diagramSheetFile, sheetLayoutOf } from './diagramSheet';
+import { stepFileNumber } from './stepFileNumber';
 import { prepareStepFiles, stepFileMinHeightMm, type PreparedStepFiles } from './stepFiles';
 import { stepsOf } from '../document/diagramDocument';
 
@@ -184,13 +185,16 @@ export function useDiagramExport(
 ): DiagramExportBinding {
   const { t } = useTranslation();
   const remember = useSettingsStore((state) => state.rememberDiagramExport);
-  const [draft, setDraft] = useState(() => useSettingsStore.getState().diagramExport);
+  const { page } = document;
   // Through the normaliser, so a canvas that the number and the text no
   // longer fit grows to fit them.
+  const [draft, setDraft] = useState(() =>
+    normalizeDiagramExportSettings(useSettingsStore.getState().diagramExport, page)
+  );
   const patch = useCallback(
     (next: Partial<DiagramExportSettings>) =>
-      setDraft((current) => normalizeDiagramExportSettings({ ...current, ...next })),
-    []
+      setDraft((current) => normalizeDiagramExportSettings({ ...current, ...next }, page)),
+    [page]
   );
 
   const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null);
@@ -398,7 +402,7 @@ export function useDiagramExport(
             : {
                 fileType: draft.format,
                 dpi: png ? draft.dpi : null,
-                number: draft.number,
+                number: stepFileNumber(draft, page),
                 text: draft.text,
                 sameSize: draft.sameSize,
                 modelSize: draft.modelSize,
@@ -443,6 +447,7 @@ export function useDiagramExport(
     t,
     close,
     dependencies,
+    page,
   ]);
 
   return {
@@ -479,7 +484,9 @@ export function useDiagramExport(
     retry,
     pngSize,
     pngTooLarge,
-    minHeightMm: Math.ceil(stepFileMinHeightMm(draft)),
+    minHeightMm: Math.ceil(
+      stepFileMinHeightMm({ number: stepFileNumber(draft, page), text: draft.text })
+    ),
     phase,
     progress,
     busy: phase === 'saving',

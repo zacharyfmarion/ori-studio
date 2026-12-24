@@ -7,6 +7,7 @@
  * Pure.
  */
 import { STEP_TEXT_LEADING_MM } from '../pages/diagramPageLayout';
+import type { DiagramStepNumberChoice } from '../pages/stepNumberDisplay';
 
 /** Clear space round everything a file draws. */
 export const PAD_MM = 4;
@@ -35,14 +36,18 @@ export const STEP_FILE_MM_RANGE = { min: 2 * PAD_MM + MIN_PICTURE_MM, max: 500, 
  *   while it can, zooming in where the model has grown much smaller.
  * - `fill`: as large as its box holds it, each step on its own.
  * - `one`: one scale for every step, the largest they all hold at, so the
- *   model gets smaller as it is folded.
+ *   model gets smaller as it is folded, its 3D steps included
+ *   (`withCameraPaperScales`).
  */
 export const STEP_FILE_MODEL_SIZES = ['diagram', 'fill', 'one'] as const;
 export type StepFileModelSize = (typeof STEP_FILE_MODEL_SIZES)[number];
 
 export interface StepFileOptions {
-  /** Each file prints its step's number. */
-  number: boolean;
+  /**
+   * How each file prints its step's number, as the pages' choices say it; null
+   * prints it as the diagram's pages do (`stepFileNumber`).
+   */
+  number: DiagramStepNumberChoice | null;
   /** Each file prints its step's instruction. */
   text: boolean;
   /** Every file is the canvas; off, each is cut to its drawing. */
@@ -54,13 +59,22 @@ export interface StepFileOptions {
   transparent: boolean;
 }
 
+/** A file's options with how it prints its number settled (`stepFileNumber`). */
+export type NumberedStepFileOptions = Omit<StepFileOptions, 'number'> & {
+  number: DiagramStepNumberChoice;
+};
+
+/** The room a canvas keeps over the picture's box: for a number standing apart, whichever way it is placed. */
+function numberRoomMm(number: DiagramStepNumberChoice): number {
+  return number === 'box' || number === 'ink' ? PICTURE_TOP_MM : 0;
+}
+
 /** The smallest canvas height that leaves the picture its box under the number and over the text. */
-export function stepFileMinHeightMm(options: Pick<StepFileOptions, 'number' | 'text'>): number {
+export function stepFileMinHeightMm(
+  options: Pick<NumberedStepFileOptions, 'number' | 'text'>
+): number {
   return (
-    2 * PAD_MM +
-    (options.number ? PICTURE_TOP_MM : 0) +
-    (options.text ? textSlotMm() : 0) +
-    MIN_PICTURE_MM
+    2 * PAD_MM + numberRoomMm(options.number) + (options.text ? textSlotMm() : 0) + MIN_PICTURE_MM
   );
 }
 
@@ -70,8 +84,12 @@ export function textSlotMm(): number {
 }
 
 /** The canvas's picture box: the square between the number and the text's slot, centred in what is left. */
-export function pictureBoxOf(options: StepFileOptions): { x: number; y: number; size: number } {
-  const top = PAD_MM + (options.number ? PICTURE_TOP_MM : 0);
+export function pictureBoxOf(options: NumberedStepFileOptions): {
+  x: number;
+  y: number;
+  size: number;
+} {
+  const top = PAD_MM + numberRoomMm(options.number);
   const bottom = options.heightMm - PAD_MM - (options.text ? textSlotMm() : 0);
   const room = Math.max(0, bottom - top);
   const size = Math.max(0, Math.min(options.widthMm - 2 * PAD_MM, room));

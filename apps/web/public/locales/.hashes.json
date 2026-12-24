@@ -1250,8 +1250,6 @@
     "dialogs:diagramExport.nextFile": "298a9207a732",
     "dialogs:diagramExport.nextPage": "c08ac736a5e2",
     "dialogs:diagramExport.nothing": "27430fef382b",
-    "dialogs:diagramExport.number": "ffce61db4165",
-    "dialogs:diagramExport.numberHelp": "15c2b8f28fbd",
     "dialogs:diagramExport.pageCount_one": "4a7d8750abcc",
     "dialogs:diagramExport.pageCount_other": "7eb43c6f2cb5",
     "dialogs:diagramExport.pageLabel": "7f48928e1c0f",
@@ -7678,7 +7676,8 @@
     "dialogs:diagramExport.modelFill": "033955d469b6",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
-    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -8931,8 +8930,6 @@
     "dialogs:diagramExport.nextFile": "298a9207a732",
     "dialogs:diagramExport.nextPage": "c08ac736a5e2",
     "dialogs:diagramExport.nothing": "27430fef382b",
-    "dialogs:diagramExport.number": "ffce61db4165",
-    "dialogs:diagramExport.numberHelp": "15c2b8f28fbd",
     "dialogs:diagramExport.pageCount_one": "4a7d8750abcc",
     "dialogs:diagramExport.pageCount_other": "7eb43c6f2cb5",
     "dialogs:diagramExport.pageLabel": "7f48928e1c0f",
@@ -15359,7 +15356,8 @@
     "dialogs:diagramExport.modelFill": "033955d469b6",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
-    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -16612,8 +16610,6 @@
     "dialogs:diagramExport.nextFile": "298a9207a732",
     "dialogs:diagramExport.nextPage": "c08ac736a5e2",
     "dialogs:diagramExport.nothing": "27430fef382b",
-    "dialogs:diagramExport.number": "ffce61db4165",
-    "dialogs:diagramExport.numberHelp": "15c2b8f28fbd",
     "dialogs:diagramExport.pageCount_one": "4a7d8750abcc",
     "dialogs:diagramExport.pageCount_other": "7eb43c6f2cb5",
     "dialogs:diagramExport.pageLabel": "7f48928e1c0f",
@@ -23042,7 +23038,8 @@
     "dialogs:diagramExport.modelFill": "033955d469b6",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
-    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -24291,8 +24288,6 @@
     "dialogs:diagramExport.nextFile": "298a9207a732",
     "dialogs:diagramExport.nextPage": "c08ac736a5e2",
     "dialogs:diagramExport.nothing": "27430fef382b",
-    "dialogs:diagramExport.number": "ffce61db4165",
-    "dialogs:diagramExport.numberHelp": "15c2b8f28fbd",
     "dialogs:diagramExport.pageCount_other": "7eb43c6f2cb5",
     "dialogs:diagramExport.pageLabel": "7f48928e1c0f",
     "dialogs:diagramExport.pageSetup": "6d3eb40b4647",
@@ -30256,7 +30251,8 @@
     "dialogs:diagramExport.modelFill": "033955d469b6",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
-    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -31505,8 +31501,6 @@
     "dialogs:diagramExport.nextFile": "298a9207a732",
     "dialogs:diagramExport.nextPage": "c08ac736a5e2",
     "dialogs:diagramExport.nothing": "27430fef382b",
-    "dialogs:diagramExport.number": "ffce61db4165",
-    "dialogs:diagramExport.numberHelp": "15c2b8f28fbd",
     "dialogs:diagramExport.pageCount_other": "7eb43c6f2cb5",
     "dialogs:diagramExport.pageLabel": "7f48928e1c0f",
     "dialogs:diagramExport.pageSetup": "6d3eb40b4647",
@@ -37470,7 +37464,8 @@
     "dialogs:diagramExport.modelFill": "033955d469b6",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
-    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -38723,8 +38718,6 @@
     "dialogs:diagramExport.nextFile": "298a9207a732",
     "dialogs:diagramExport.nextPage": "c08ac736a5e2",
     "dialogs:diagramExport.nothing": "27430fef382b",
-    "dialogs:diagramExport.number": "ffce61db4165",
-    "dialogs:diagramExport.numberHelp": "15c2b8f28fbd",
     "dialogs:diagramExport.pageCount_one": "4a7d8750abcc",
     "dialogs:diagramExport.pageCount_other": "7eb43c6f2cb5",
     "dialogs:diagramExport.pageLabel": "7f48928e1c0f",
@@ -45151,7 +45144,8 @@
     "dialogs:diagramExport.modelFill": "033955d469b6",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
-    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -46404,8 +46398,6 @@
     "dialogs:diagramExport.nextFile": "298a9207a732",
     "dialogs:diagramExport.nextPage": "c08ac736a5e2",
     "dialogs:diagramExport.nothing": "27430fef382b",
-    "dialogs:diagramExport.number": "ffce61db4165",
-    "dialogs:diagramExport.numberHelp": "15c2b8f28fbd",
     "dialogs:diagramExport.pageCount_one": "4a7d8750abcc",
     "dialogs:diagramExport.pageCount_other": "7eb43c6f2cb5",
     "dialogs:diagramExport.pageLabel": "7f48928e1c0f",
@@ -52832,7 +52824,8 @@
     "dialogs:diagramExport.modelFill": "033955d469b6",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
-    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -54081,8 +54074,6 @@
     "dialogs:diagramExport.nextFile": "298a9207a732",
     "dialogs:diagramExport.nextPage": "c08ac736a5e2",
     "dialogs:diagramExport.nothing": "27430fef382b",
-    "dialogs:diagramExport.number": "ffce61db4165",
-    "dialogs:diagramExport.numberHelp": "15c2b8f28fbd",
     "dialogs:diagramExport.pageCount_other": "7eb43c6f2cb5",
     "dialogs:diagramExport.pageLabel": "7f48928e1c0f",
     "dialogs:diagramExport.pageSetup": "6d3eb40b4647",
@@ -60046,6 +60037,7 @@
     "dialogs:diagramExport.modelFill": "033955d469b6",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
-    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
   }
 }

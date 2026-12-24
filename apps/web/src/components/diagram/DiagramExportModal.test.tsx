@@ -20,6 +20,7 @@ import type { FontSubsetter } from '../../diagram/fonts/fontSubset';
 import { overflowingDiagram } from '../../diagram/pages/pageOverflow.fixtures';
 import type { FileService } from '../../platform/fileService';
 import { useSettingsStore } from '../../store/settingsStore';
+import { accessibleName, allByRole, byRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
 import { useDiagramExportUiStore } from '../../store/diagramExportUiStore';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -273,13 +274,100 @@ describe('DiagramExportDialog', () => {
         resolution: 'none',
         canvas: 'same',
         model_size: 'diagram',
-        number: 'shown',
+        // As a new diagram's pages print them.
+        number: 'ink',
       })
     );
     // Step files carry no title block, so they say nothing of one.
     expect(track.mock.calls.find(([event]) => event === 'diagram exported')![1]).not.toHaveProperty(
       'title_block'
     );
+  });
+
+  describe('› Step numbers', () => {
+    const stepNumbers = () => byRole(host, 'combobox', 'Step numbers');
+    /** Opens the dropdown and picks `name` as the keyboard does, and says what it offered. */
+    const pick = async (name: string) => {
+      const enter = (element: HTMLElement) =>
+        element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      act(() => void enter(stepNumbers()));
+      const offered = allByRole(document, 'option').map(accessibleName);
+      await act(async () => void enter(byRole(document, 'option', name)));
+      await act(async () => {});
+      return offered;
+    };
+    const instruction = () => byRole(host, 'switch', 'Instruction');
+    /** The text of the file on show: its number, where it has one, and its instruction. */
+    const shownText = () => {
+      const url = host.querySelector('img')!.getAttribute('src')!;
+      const svg = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64').toString('utf8');
+      return [
+        ...new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll('text'),
+      ].map((text) => text.textContent);
+    };
+    const kept = () => useSettingsStore.getState().diagramExport.number;
+
+    beforeAll(() => {
+      Element.prototype.hasPointerCapture ??= () => false;
+      Element.prototype.releasePointerCapture ??= () => undefined;
+      Element.prototype.scrollIntoView ??= () => undefined;
+    });
+
+    it('starts as the pages print them, offers the pages’ choices, and remembers the one picked', async () => {
+      await open();
+      await click(radio('Step files (ZIP)'));
+      expect(stepNumbers().textContent).toBe('By drawing');
+      expect(shownText()).toEqual(['1', 'Fold in half.']);
+      expect(await pick('Before text')).toEqual([
+        'At corner',
+        'By drawing',
+        'Before text',
+        'Hidden',
+      ]);
+      expect(stepNumbers().textContent).toBe('Before text');
+      expect(shownText()).toEqual(['1: Fold in half.']);
+      await pick('Hidden');
+      expect(shownText()).toEqual(['Fold in half.']);
+      // The dialog's draft alone, until it exports.
+      expect(kept()).toBeNull();
+      await click(exportButton());
+      expect(kept()).toBe('hidden');
+      expect(track).toHaveBeenCalledWith(
+        'diagram exported',
+        expect.objectContaining({ number: 'hidden' })
+      );
+    });
+
+    it('follows each diagram’s pages until told otherwise, and again once told what they do', async () => {
+      const made = diagram();
+      const caption = {
+        ...made,
+        page: { ...made.page, stepNumberDisplay: 'caption' as const },
+      };
+      await open(caption);
+      await click(radio('Step files (ZIP)'));
+      expect(stepNumbers().textContent).toBe('Before text');
+      await pick('At corner');
+      await pick('Before text');
+      await click(exportButton());
+      expect(kept()).toBeNull();
+    });
+
+    it('offers Before text only while the files print their instructions, and comes back to it', async () => {
+      await open();
+      await click(radio('Step files (ZIP)'));
+      await pick('Before text');
+      await click(instruction());
+      // With no text to go before, by the drawing, as the pages put a number standing apart.
+      expect(stepNumbers().textContent).toBe('By drawing');
+      expect(shownText()).toEqual(['1']);
+      await click(instruction());
+      expect(stepNumbers().textContent).toBe('Before text');
+      await click(instruction());
+      expect(await pick('At corner')).toEqual(['At corner', 'By drawing', 'Hidden']);
+      await click(instruction());
+      expect(stepNumbers().textContent).toBe('At corner');
+    });
   });
 
   it('lays the pages out as spreads on one SVG: a spread in the preview, the sheet in the caption', async () => {

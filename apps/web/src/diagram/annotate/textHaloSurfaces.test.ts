@@ -135,7 +135,7 @@ function surfaces(document: DiagramDocument) {
   const files = prepareStepFiles(document, FIXTURE_FONTS, subsetter, {
     sameSize: false,
     modelSize: 'diagram',
-    number: true,
+    number: 'box',
     text: true,
     widthMm: 80,
     heightMm: 100,

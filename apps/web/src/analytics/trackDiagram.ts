@@ -711,7 +711,8 @@ export interface DiagramStepFilesExported {
   fileType: 'svg' | 'png';
   /** A PNG's density; none for an SVG. */
   dpi: number | null;
-  number: boolean;
+  /** How each file prints its step's number, whether the export chose so or its files follow the pages. */
+  number: DiagramStepNumbersChoice;
   text: boolean;
   sameSize: boolean;
   /** How large the model is drawn: by the pages' rule, filling each file, or at one scale. */
@@ -755,7 +756,7 @@ export function trackDiagramExported(
         : {
             file_type: how.fileType,
             resolution: how.dpi === null ? 'none' : String(how.dpi),
-            number: shown(how.number),
+            number: how.number,
             text: shown(how.text),
             canvas: how.sameSize ? 'same' : 'cropped',
             model_size: how.modelSize,

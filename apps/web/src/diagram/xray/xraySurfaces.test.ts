@@ -528,7 +528,7 @@ describe('an x-ray in a ZIP’s step files (Revision 3, 18f)', () => {
   });
 
   const cropped = {
-    number: false,
+    number: 'hidden' as const,
     text: false,
     sameSize: false,
     modelSize: 'diagram' as const,
@@ -690,7 +690,7 @@ describe('an x-ray off the paper (review of 18f)', () => {
   const transparentFile = (step: DiagramStep) => {
     const document = insertSteps(createDiagram({ title: 'Crane', hanStyle: 'sc' }), [step], 0);
     return prepareStepFiles(document, FIXTURE_FONTS, subsetter, {
-      number: false,
+      number: 'hidden',
       text: false,
       sameSize: false,
       modelSize: 'diagram',
