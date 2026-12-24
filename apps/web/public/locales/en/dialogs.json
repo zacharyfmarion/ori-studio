@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Discard",
     "message": "Your current project has unsaved changes. Close Ori Studio and discard them?",
+    "startScreen": "Your current project has unsaved changes. Return to the start screen and discard them?",
     "title": "Discard unsaved changes?"
   },
   "common": {
@@ -117,6 +118,31 @@
       "timeoutPartial_one": "It had moved 1 vertex into place before the clock ran out, and you can add that partial result instead of the raw candidate.",
       "timeoutPartial_other": "It had moved {{count}} vertices into place before the clock ran out, and you can add that partial result instead of the raw candidate."
     }
+  },
+  "cpEditor": {
+    "blankSquare": "Start with a blank square",
+    "empty": "Import a pattern or start with a blank square first",
+    "failed": "This crease pattern couldn’t be saved.",
+    "failedDetail": "Nothing has changed. Try again.",
+    "file": {
+      "damaged": "It may be damaged, or hold no crease pattern.",
+      "first": "Opened {{name}}, the first crease pattern among the files.",
+      "labels": "The text labels in {{name}} were left out.",
+      "opening": "Opening {{name}}…",
+      "other": "{{name}} isn’t a crease pattern.",
+      "otherDetail": "Choose a .cp, .fold, .ori or .orh file.",
+      "slow": "It took too long.",
+      "unopened": "{{name}} couldn’t be opened."
+    },
+    "keepEditing": "Keep editing",
+    "lost": "The editor stopped working. Your crease pattern is still here.",
+    "lostEmpty": "The editor stopped before it could open a crease pattern.",
+    "opening": "Opening the crease pattern…",
+    "startFailed": "This crease pattern couldn’t be opened.",
+    "stopped": "The editor has stopped working",
+    "tryAgain": "Try again",
+    "unchecked": "The foldability check couldn’t run",
+    "unread": "This crease pattern couldn’t be read."
   },
   "diagram": {
     "deleteStepConfirm": "Delete",
@@ -233,6 +259,16 @@
     "unfitPages": "Pages {{pages}} can’t hold their steps, even at the smallest size, and print past their margins.",
     "width": "Width",
     "writingPdf": "Writing PDF…"
+  },
+  "drawPattern": {
+    "apply": "Apply",
+    "discard": "Your changes to this pattern aren’t in the diagram yet. Close and discard them?",
+    "editTitle": "Edit pattern",
+    "fixToAdd": "Fix the foldability errors to add this step",
+    "fixToApply": "Fix the foldability errors to apply this pattern",
+    "fromStep": "from step {{number}}",
+    "fromStepChanged": "from step {{number}}, changed in Edit since",
+    "title": "Draw pattern"
   },
   "export": {
     "allPatterns": "All patterns",

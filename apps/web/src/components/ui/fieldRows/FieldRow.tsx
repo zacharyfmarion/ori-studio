@@ -75,10 +75,10 @@ export function FieldRow({
   noteId?: string;
   /**
    * A short reason under the label, on the note's line: why a toggle cannot
-   * be switched now ("Needs two rows or more"), or why what a select is set
-   * to shows nothing ("Step 2 has no crease pattern"). It wraps rather than
-   * be cut, since it is there to be read. "Overridden" takes its place while
-   * the row is overridden.
+   * be switched or a number changed now ("Needs two rows or more"), or why
+   * what a select is set to shows nothing ("Step 2 has no crease pattern"). It
+   * wraps rather than be cut, since it is there to be read. "Overridden" takes
+   * its place while the row is overridden.
    */
   note?: string;
   /**

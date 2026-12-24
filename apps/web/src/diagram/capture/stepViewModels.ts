@@ -4,48 +4,45 @@
  * (`StepViewEnd`), read the cheapest way there is.
  *
  * - A flat fold, from its stored picture's faces on the paper (`flatPageOf`);
- *   a linked pattern open in Pose whose picture keeps none — a drawing from
+ *   a crease pattern's open in Pose whose picture keeps none — a drawing from
  *   before they were kept, or a picture alone, an image or a fixed drawing —
  *   from the fold its pose controller holds: on a press, since holding it is
  *   a capture.
  * - A crease pattern is its render.
  * - A Fold step in 3D, from Fold's state (`readFoldStep3dView`), the Fold
  *   session retained while it is read, as Pose's own view of it is.
- * - A linked pattern in 3D open in Pose, from the fold its live view draws;
- *   with none there yet, or as a source, folded beside the capture session
- *   on a press, holding its own face as its picture does, freed at once and
- *   kept per step.
+ * - A crease pattern in 3D, Edit's or the step's own, open in Pose, from the
+ *   fold its live view draws; with none there yet, or as a source, folded
+ *   beside the capture session on a press, holding its own face as its
+ *   picture does, freed at once and kept per step.
  *
  * The step a view is copied onto is held first when its link says Apply
- * cannot pose what its picture shows: a fold whose pattern or Fold step
- * changed since (`stale`) waits for a Refresh, and one whose pattern or step
- * is gone (`missing`) cannot be posed at all. A link that cannot be told
- * yet (`unknown`) holds nothing: the press finds out.
+ * cannot pose what its picture shows (`heldByLink`).
  *
  * Store-bound, React-free.
  */
-import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import i18n from '../../i18n';
 import { heldStartingFace } from '../../lib/cpFoldRuntime';
-import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import { reportError } from '../../monitoring';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { createCpCaptureRuntime } from '../../store/workspaceStore/cpFoldRuntimeBindings';
+import { editPattern, stepPattern } from '../../store/workspaceStore/diagramPatternSources';
 import { loadFold } from '../../workspaces/foldGateway';
 import {
   isLockedStep,
+  ownsPattern,
   type DiagramCpSource,
   type DiagramFoldStepSource,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { heldByLink } from './applyView';
 import { chooseStepCreases, knownCreasesOf } from './captureCreases';
 import { capture3dFold, captureModel } from './captureFolded';
-import { figuresGivenOrder } from './captureGivenOrder';
-import { abandonOnEngineLoss, CaptureEngineLostError } from './engineLoss';
+import { CaptureEngineLostError } from './engineLoss';
 import type { DiagramLinkStatus } from './linkStatus';
 import { openLinkedPoseOf } from './openLinkedPose';
+import type { DiagramPattern } from './patternSource';
 import type { DiagramPoseSpatialView } from './poseController';
 import { flatPageOf, pageOfFold } from './poseCarry';
 import { spatialPaperMapOf, type SpatialPaperMap } from './spatialPoseCarry';
@@ -53,18 +50,21 @@ import { sheetOrigin, stepOwnHold } from './stepHold';
 import type { StepViewEnd } from './stepViewCarry';
 import { linkStatusNow } from './useLinkStatus';
 
+const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
+
 /** Which end of a carry a step is: the step a view is copied from, or the step open in Pose it is copied onto. */
 export type StepViewRole = 'source' | 'target';
 
 /** A step's end of a carry, or how far off it is. */
 export type StepViewRead =
   | { status: 'read'; end: StepViewEnd }
-  /** Read on a press: it is a fold of a linked pattern, which nothing runs for a row merely shown. */
+  /** Read on a press: it is a fold of a crease pattern, which nothing runs for a row merely shown. */
   | { status: 'on-press' }
   /**
-   * A Refresh first: a Fold step's flat picture keeping no faces on the
-   * paper, which a Refresh keeps; or the step a view is copied onto, its link
-   * out of date, so its picture is not of what Apply would pose.
+   * A Refresh first: a flat picture keeping no faces on the paper, which a
+   * Refresh keeps, that no pose controller holds the fold of; or the step a
+   * view is copied onto, its link out of date, so its picture is not of what
+   * Apply would pose.
    */
   | { status: 'needs-refresh' }
   /** Its paper could not be read, or the step it is cannot be posed. */
@@ -75,7 +75,7 @@ export type StepViewNow = StepViewRead | { status: 'replay' };
 
 /** What the step a view is copied onto has live beside its saved self. */
 export interface StepViewLive {
-  /** The live 3D fold Pose draws of it, a linked pattern (`DiagramLinkedPose.spatial`); null for none yet. */
+  /** The live 3D fold Pose draws of its crease pattern (`DiagramLinkedPose.spatial`); null for none yet. */
   open: DiagramPoseSpatialView | null;
   /** How its link stands now (`linkStatusNow`); null for a step that is not linked. */
   link: DiagramLinkStatus | null;
@@ -100,14 +100,13 @@ export function stepViewNow(
   if (isLockedStep(step) || (source?.kind !== 'cp' && source?.kind !== 'fold-step'))
     return { status: 'unread' };
   const { render } = source;
-  if (role === 'target' && live.link === 'missing') return { status: 'unread' };
-  const folded = render.mode === 'folded-flat' || render.mode === 'folded-3d';
-  if (role === 'target' && folded && live.link === 'stale') return { status: 'needs-refresh' };
+  const held = role === 'target' ? heldByLink(render, live.link) : null;
+  if (held) return { status: held };
   switch (render.mode) {
     case 'crease-pattern':
       return read(render, { mode: 'crease-pattern' });
     case 'folded-flat': {
-      // A picture alone keeps no faces, nor would a Refresh: a linked pattern open in Pose holds its fold.
+      // A picture alone keeps no faces, nor would a Refresh: a crease pattern open in Pose holds its fold.
       if (step.picture?.kind !== 'scene') {
         return role === 'target' && source.kind === 'cp'
           ? { status: 'on-press' }
@@ -115,9 +114,9 @@ export function stepViewNow(
       }
       const page = flatPageOf(step);
       if (typeof page !== 'string') return read(render, { mode: 'folded-flat', page });
-      if (page !== 'no-faces' || role === 'source') return { status: 'unread' };
-      // No faces kept: a Fold step's come with a Refresh; a linked pattern's held fold is read on a press.
-      return source.kind === 'fold-step' ? { status: 'needs-refresh' } : { status: 'on-press' };
+      if (page !== 'no-faces') return { status: 'unread' };
+      // No faces kept: they come with a Refresh; the held fold of a crease pattern open in Pose is read on a press.
+      return { status: role === 'target' && source.kind === 'cp' ? 'on-press' : 'needs-refresh' };
     }
     case 'folded-3d': {
       if (source.kind === 'fold-step') return { status: 'replay' };
@@ -133,7 +132,7 @@ export function stepViewNow(
 
 /**
  * A step's end of a carry, read whatever it takes: a Fold state replayed, a
- * linked pattern folded. For a press, or a Fold step's 3D state ahead of one.
+ * crease pattern folded. For a press, or a Fold step's 3D state ahead of one.
  * Never rejects: a read that failed is `unread`.
  */
 export async function readStepView(step: DiagramStep, role: StepViewRole): Promise<StepViewRead> {
@@ -150,7 +149,7 @@ export async function readStepView(step: DiagramStep, role: StepViewRole): Promi
       return read(source.render, spatial && { mode: 'folded-3d', spatial });
     }
     if (source?.kind === 'cp' && source.render.mode === 'folded-3d') {
-      const spatial = await linkedSpatial(step, source);
+      const spatial = await patternSpatial(step, source);
       return read(source.render, spatial && { mode: 'folded-3d', spatial });
     }
     if (source?.kind === 'cp' && source.render.mode === 'folded-flat') {
@@ -180,44 +179,63 @@ async function foldStepSpatial(source: DiagramFoldStepSource): Promise<SpatialPa
   }
 }
 
-/** Linked 3D sources already folded, by the step as saved and the pattern they were folded from. */
+/** Crease patterns already folded in 3D, by the step as saved and the pattern they were folded from. */
 const folded = new WeakMap<
   DiagramStep,
   { document: OristudioCpDocumentSnapshot; spatial: SpatialPaperMap | null }
 >();
 
 /**
- * A linked pattern's 3D fold, beside the capture session: of the creases its
- * scope chooses in the pattern open, holding its own face as its picture does
- * (`stepOwnHold`), in the order Fold sent with them where it sent one, then
- * freed. Not a fold run: nothing shows it in the Folding toast, and no Stop
- * reaches it.
+ * A crease pattern's 3D fold, beside the capture session: of Edit's pattern as
+ * it is open, or of the step's own, on the engine Pose keeps for it while the
+ * step is open there, and otherwise on one for this read alone.
  */
-async function linkedSpatial(
+async function patternSpatial(
   step: DiagramStep,
   source: DiagramCpSource
 ): Promise<SpatialPaperMap | null> {
-  const state = useWorkspaceStore.getState();
-  const document = state.oristudioCpDocument?.document;
-  if (!document) return null;
+  const posed = openLinkedPoseOf(step.id)?.simulatorPattern;
+  if (posed) return posed.on((pattern) => spatialFrom(pattern, step, source));
+  const pattern = ownsPattern(source) ? stepPattern(store, source.pattern) : editPattern(store);
+  if (!pattern) return null;
+  try {
+    return await spatialFrom(pattern, step, source);
+  } finally {
+    await pattern.close();
+  }
+}
+
+/**
+ * The fold itself: of the creases the step's scope chooses in `pattern`,
+ * holding its own face as its picture does (`stepOwnHold`), in the order Fold
+ * sent with them where it sent one, then freed. Not a fold run: nothing shows
+ * it in the Folding toast, and no Stop reaches it.
+ */
+async function spatialFrom(
+  pattern: DiagramPattern,
+  step: DiagramStep,
+  source: DiagramCpSource
+): Promise<SpatialPaperMap | null> {
+  const { document } = pattern;
   const kept = folded.get(step);
   if (kept?.document === document) return kept.spatial;
-  const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(document));
+  const givenOrder = pattern.givenOrder();
+  const sheets = await pattern.whileAlive(pattern.sheets());
   const choice = chooseStepCreases(document, source.scope, sheets, knownCreasesOf(source));
   if (choice.status !== 'found') return null;
   const { foldLineIds } = choice.creases;
   // Creases that fold flat now show another model than the one its camera was set on.
   if (resolveFoldRoute(document, foldLineIds).kind !== 'spatial') return null;
-  const runtime = createCpCaptureRuntime(FOLD_RUN_NONE, null);
-  const face = await abandonOnEngineLoss(
+  const runtime = pattern.runtime();
+  const face = await pattern.whileAlive(
     heldStartingFace(
       runtime,
       foldLineIds,
       stepOwnHold(source.held, { origin: sheetOrigin(choice.creases) })
     )
   );
-  const order = figuresGivenOrder(document, state.oristudioCpFoldedFigures)(foldLineIds);
-  const result = await abandonOnEngineLoss(
+  const order = givenOrder?.(foldLineIds) ?? null;
+  const result = await pattern.whileAlive(
     capture3dFold(runtime, [...foldLineIds], captureModel(document, 'front'), face, order)
   );
   if (result.status === 'refused') return null;

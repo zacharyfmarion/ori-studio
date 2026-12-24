@@ -14,12 +14,12 @@ import {
 import { cpDocument, TWO_SQUARES } from './capture/capture.fixtures';
 import { createDiagram, insertSteps, type DiagramStep } from './document/diagramDocument';
 import { cpStep, scenePicture } from './document/diagramSteps.fixtures';
+import { openDiagramStep } from './openDiagramStep';
 import {
   appendDiagramStep,
   diagramStepActions,
   insertDiagramStepBeside,
   moveDiagramStepToNumber,
-  openDiagramStep,
   useDiagramPoseActions,
   useDiagramStepActions,
 } from './useDiagramActions';

@@ -2,26 +2,40 @@ import {
   GlCore,
   MeshRenderer,
   cameraUniforms,
+  textureSizeFor,
+  viewDepthAxis,
+  type CameraUniforms,
+  type MeshTopology,
   type RenderSettings,
 } from '@treemaker/origami-simulator';
-import { folded3dMesh, packFolded3dPositionTexture } from '../../paper3d/folded3dMesh';
-import { FOLDED_3D_CREASE_DEPTH_BIAS } from '../../paper3d/folded3dWindow';
+import { packFolded3dPositionTexture } from '../../paper3d/folded3dMesh';
+import { FOLDED_3D_CREASE_DEPTH_BIAS, folded3dMeshPayload } from '../../paper3d/folded3dWindow';
 import type { Folded3dRange, Folded3dSkin } from '../../paper3d/folded3dMesh';
+import type { SpatialMeshOrder } from '../../paper3d/folded3dMaterial';
 import { UNDETERMINED_FACE_ALPHA } from '../../paper3d/folded3dStyle';
-import { folded3dDrawPasses } from '../../paper3d/foldedMeshSource';
-import type { StartFigureAsset } from './startFigureAsset';
+import { FoldedMeshSource, folded3dDrawPasses } from '../../paper3d/foldedMeshSource';
+import {
+  figurePaper,
+  LAYERED_FIGURE_VERSION,
+  type StartFigureAsset,
+  type StartFigureLayers,
+  type StartFigureSurface,
+  type StartFigureView,
+} from './startFigureAsset';
+import { START_FIGURE_PITCH } from './startFigureOrbit';
 
 /**
  * The start figure as a WebGL2 mesh on a plain canvas.
  *
- * This is `FoldedMeshSource` (apps/web/src/paper3d/foldedMeshSource.ts) with
- * one thing changed: it draws to a visible `HTMLCanvasElement` on the main
- * thread instead of an `OffscreenCanvas` in the worker. The geometry comes from
- * `folded3dMesh` — the same triangulation, the same layer displacement, the same
- * crease assignments an in-app folded figure gets — and it is drawn by the same
- * `MeshRenderer` through the same `cameraUniforms` and `RenderSettings`. None of
- * that is written twice, which is what makes the start screen's figure and the
- * editor's the same picture rather than two that resemble each other.
+ * A model with its layers spread is drawn by `FoldedMeshSource`, as it is in the app.
+ * One as it was folded is drawn the same way with one thing changed, which side of a
+ * plane shows ({@link skinsSeenFrom}). Its geometry is `folded3dMesh`'s — the same
+ * triangulation, the same choice of layers, the same crease assignments an in-app
+ * folded figure gets, built when the figure's file was made (`startFigureSurface.ts`)
+ * — and it is drawn by the same `MeshRenderer` through the same `cameraUniforms` and
+ * `RenderSettings`. None of that is written twice, which is what makes the start
+ * screen's figure and the editor's the same picture rather than two that resemble
+ * each other.
  *
  * `MeshRenderer` reads every vertex from a position *texture* via `texelFetch`.
  * A frozen figure writes that texture once at load and never again, which is
@@ -35,78 +49,32 @@ export class StartFigureMesh {
   private disposed = false;
 
   private constructor(
-    private readonly core: GlCore,
-    private readonly mesh: MeshRenderer,
     private readonly canvas: HTMLCanvasElement,
-    private readonly radius: number,
-    private readonly skins: readonly Folded3dSkin[],
-    private readonly translucent: Folded3dRange,
-    private readonly undetermined: Folded3dRange,
-    private readonly undeterminedFaceAlpha: number
+    private readonly frame: TurntableFrame,
+    private readonly drawing: StartFigureDrawing
   ) {}
 
   /**
-   * Build a mesh, or `null` when this machine cannot draw one.
-   *
-   * `GlCore.create` returns null without WebGL2 and *throws* without
-   * `EXT_color_buffer_float`; `folded3dMesh` refuses a model past its vertex
-   * budget. Every arm returns null: a start screen must never take the page down
-   * over a decoration.
+   * Build a mesh, or `null` when this machine cannot draw one: a start screen must
+   * never take the page down over a decoration.
    */
-  static create(canvas: HTMLCanvasElement, asset: StartFigureAsset): StartFigureMesh | null {
-    const built = folded3dMesh(asset.model);
-    if (built.kind !== 'mesh') return null;
-    const { topology } = built.mesh;
-    const positions = orient(built.mesh.positions, asset.view.orient);
-    const radius = screenFitRadius(positions, asset.view.pitch);
-
-    let core: GlCore | null = null;
-    try {
-      core = GlCore.create(canvas);
-      if (!core) return null;
-      const textureDim = topology.textureDim;
-      // `u_originalPosition` holds rest positions and `u_lastPosition` a
-      // displacement the shader adds to them; a static figure puts its geometry
-      // in the first and zeros in the second. `u_lastVelocity` carries per-node
-      // strain, which a frozen figure has none of — but `bindCommon` binds all
-      // three unconditionally and `getTexture` throws on a name it does not
-      // know, so a missing one is a hard failure at the first draw rather than a
-      // silently absent feature. `data: null` is zero-filled by the WebGL spec.
-      core.createTexture('u_originalPosition', {
-        width: textureDim,
-        height: textureDim,
-        data: packFolded3dPositionTexture(positions, textureDim),
-      });
-      core.createTexture('u_lastPosition', {
-        width: textureDim,
-        height: textureDim,
-        data: null,
-      });
-      core.createTexture('u_lastVelocity', {
-        width: textureDim,
-        height: textureDim,
-        data: null,
-      });
-      const mesh = new MeshRenderer(core, topology, { sheet: built.mesh.sheet });
-      return new StartFigureMesh(
-        core,
-        mesh,
-        canvas,
-        radius,
-        orientSkins(built.mesh.skins, asset.view.orient),
-        built.mesh.translucent,
-        built.mesh.undetermined,
-        UNDETERMINED_FACE_ALPHA
-      );
-    } catch {
-      core?.dispose();
-      return null;
-    }
+  static create(
+    canvas: HTMLCanvasElement,
+    asset: StartFigureAsset,
+    framing: StartFigureFraming = {}
+  ): StartFigureMesh | null {
+    const { view } = asset;
+    const { positions, frame } = standFigure(figurePaper(asset).positions, view, framing);
+    const drawing =
+      asset.version === LAYERED_FIGURE_VERSION
+        ? drawLayers(canvas, positions, asset.layers, view.orient, frame)
+        : drawSurface(canvas, positions, asset.surface, view.orient);
+    return drawing && new StartFigureMesh(canvas, frame, drawing);
   }
 
   /** True once the context has gone away; the caller falls back to the image. */
   get lost(): boolean {
-    return this.disposed || this.core.gl.isContextLost();
+    return this.disposed || (this.canvas.getContext('webgl2')?.isContextLost() ?? true);
   }
 
   /**
@@ -129,52 +97,17 @@ export class StartFigureMesh {
   /**
    * Draw one frame.
    *
-   * Orthographic, by the same argument `foldedMeshSource` makes: the frame is
-   * sized from the model's bounding *sphere*, which images to a circle of the
-   * same radius at every orientation only without perspective. Under the mesh
-   * renderer's default one-point perspective a near point grows by up to 45%, so
-   * a turning figure would swell out of its own frame at some angles.
+   * The start screen only ever turns the figure, so it gives a yaw. A pitch is for
+   * the tuner, which looks at a model from anywhere while it is being stood up.
    */
-  render(view: { yaw: number; pitch: number }, settings: RenderSettings): void {
+  render(view: { yaw: number; pitch?: number }, settings: RenderSettings): void {
     if (this.lost) return;
-    const { width, height } = this.canvas;
-    const camera = cameraUniforms({ ...view, zoom: 1 }, [0, 0, 0], this.radius, width, height);
-    const orthographic = {
-      ...camera,
-      camDist: camera.depthRange * ORTHOGRAPHIC_EYE_DISTANCE,
-    };
-    // One pass normally; two when the kernel could not decide some cell's layer
-    // order, so those cells draw translucent over the resolved stack. Shared with
-    // the worker's folded figures rather than re-decided here — drawing an
-    // undetermined stack opaque is drawing an order, and the wrong one.
-    for (const pass of folded3dDrawPasses(
-      {
-        skins: this.skins,
-        translucent: this.translucent,
-        undetermined: this.undetermined,
-        undeterminedFaceAlpha: this.undeterminedFaceAlpha,
-      },
-      settings,
-      orthographic
-    )) {
-      this.mesh.render(
-        orthographic,
-        {
-          ...settings,
-          showEdges: pass.showEdges,
-          faceAlpha: pass.faceAlpha,
-          // A crease only has to beat the one face it lies on. Same rule as the
-          // figure window.
-          creaseDepthBias: FOLDED_3D_CREASE_DEPTH_BIAS,
-        },
-        null,
-        {
-          clear: pass.clear,
-          faceRange: pass.faceRange ?? undefined,
-          edgeRange: pass.edgeRange ?? undefined,
-        }
-      );
-    }
+    this.drawing.render(
+      turntableCamera(this.frame, view, this.canvas.width, this.canvas.height),
+      // A crease only has to beat the one face it lies on. Same rule as the
+      // figure window.
+      { ...settings, creaseDepthBias: FOLDED_3D_CREASE_DEPTH_BIAS }
+    );
   }
 
   /** Fires once if the context is lost, so the caller can drop to the image. */
@@ -185,44 +118,276 @@ export class StartFigureMesh {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.mesh.dispose();
-    this.core.dispose();
+    this.drawing.dispose();
   }
 }
 
+/** What draws a figure's paper, once it is set up on a machine that can. */
+interface StartFigureDrawing {
+  render(camera: CameraUniforms, settings: RenderSettings): void;
+  dispose(): void;
+}
+
+/** The two surfaces of each plane of paper. */
+function drawSurface(
+  canvas: HTMLCanvasElement,
+  positions: Float32Array,
+  surface: StartFigureSurface,
+  angles: StartFigureView['orient']
+): StartFigureDrawing | null {
+  let core: GlCore | null = null;
+  try {
+    core = GlCore.create(canvas);
+    if (!core) return null;
+    const topology = topologyOf(surface);
+    const { textureDim } = topology;
+    // `u_originalPosition` holds rest positions and `u_lastPosition` a
+    // displacement the shader adds to them; a static figure puts its geometry
+    // in the first and zeros in the second. `u_lastVelocity` carries per-node
+    // strain, which a frozen figure has none of — but `bindCommon` binds all
+    // three unconditionally and `getTexture` throws on a name it does not
+    // know, so a missing one is a hard failure at the first draw rather than a
+    // silently absent feature. `data: null` is zero-filled by the WebGL spec.
+    core.createTexture('u_originalPosition', {
+      width: textureDim,
+      height: textureDim,
+      data: packFolded3dPositionTexture(positions, textureDim),
+    });
+    core.createTexture('u_lastPosition', {
+      width: textureDim,
+      height: textureDim,
+      data: null,
+    });
+    core.createTexture('u_lastVelocity', {
+      width: textureDim,
+      height: textureDim,
+      data: null,
+    });
+    const gl = core;
+    const mesh = new MeshRenderer(core, topology, { sheet: surface.sheet });
+    const skins = orientSkins(surface.skins, angles);
+    return {
+      render(camera, settings) {
+        // One pass normally; two when the kernel could not decide some cell's layer
+        // order, so those cells draw translucent over the resolved stack. Shared with
+        // the worker's folded figures rather than re-decided here — drawing an
+        // undetermined stack opaque is drawing an order, and the wrong one.
+        for (const pass of folded3dDrawPasses(
+          {
+            skins: skinsSeenFrom(skins, camera),
+            // Every layer at once, for a see-through style. This figure is never drawn
+            // in one, and its file leaves the hidden layers out.
+            translucent: NOTHING,
+            undetermined: surface.undetermined,
+            undeterminedFaceAlpha: UNDETERMINED_FACE_ALPHA,
+          },
+          settings,
+          camera
+        )) {
+          mesh.render(
+            camera,
+            { ...settings, showEdges: pass.showEdges, faceAlpha: pass.faceAlpha },
+            null,
+            {
+              clear: pass.clear,
+              faceRange: pass.faceRange ?? undefined,
+              edgeRange: pass.edgeRange ?? undefined,
+            }
+          );
+        }
+      },
+      dispose() {
+        mesh.dispose();
+        gl.dispose();
+      },
+    };
+  } catch {
+    core?.dispose();
+    return null;
+  }
+}
+
+/** The layers of a spread model, drawn as the app draws a spread figure. */
+function drawLayers(
+  canvas: HTMLCanvasElement,
+  positions: Float32Array,
+  layers: StartFigureLayers,
+  angles: StartFigureView['orient'],
+  { centre, radius }: TurntableFrame
+): StartFigureDrawing | null {
+  const { payload } = folded3dMeshPayload({
+    positions,
+    topology: topologyOf(layers),
+    spatial: orientOrder(layersOrder(layers), angles),
+    center: centre,
+    radius,
+    sheet: layers.sheet,
+    skins: [],
+    translucent: NOTHING,
+    undetermined: NOTHING,
+  });
+  return FoldedMeshSource.create(canvas, payload);
+}
+
+/** What a figure's paper is made of, as the renderer takes it. */
+function topologyOf(paper: StartFigureSurface | StartFigureLayers): MeshTopology {
+  return {
+    faceIndices: Uint32Array.from(paper.faceIndices),
+    edgeIndices: Uint32Array.from(paper.edgeIndices),
+    edgeAssignments: Uint8Array.from(paper.edgeAssignments),
+    textureDim: textureSizeFor(paper.positions.length / 3),
+  };
+}
+
+/** A spread model's layers and the order they lie in, as the app's own code takes them. */
+export function layersOrder({ plane, ranges, orders }: StartFigureLayers): SpatialMeshOrder {
+  const each = ranges.map((_, layer) => layer);
+  return {
+    planes: [{ ...plane, faces: each, groups: each, orders, witnesses: [] }],
+    ranges,
+    triangleFaces: ranges.flatMap((run, layer) =>
+      Array<number>(run.faceIndexCount / 3).fill(layer)
+    ),
+    edgeFaces: ranges.flatMap((run, layer) => Array<number>(run.edgeCount).fill(layer)),
+  };
+}
+
+const NOTHING: Folded3dRange = {
+  faceIndexStart: 0,
+  faceIndexCount: 0,
+  edgeStart: 0,
+  edgeCount: 0,
+};
+
+/** What a model's entry in `startFigures.ts` says about how it is framed. */
+export interface StartFigureFraming {
+  perspective?: boolean;
+  /** How far it sways either side of the view it rests at, in radians. */
+  sway?: number;
+}
+
+/** A figure stood up, and the frame it turns in. */
+export function standFigure(
+  positions: readonly number[],
+  view: StartFigureView,
+  { perspective = false, sway }: StartFigureFraming = {}
+): { positions: Float32Array; frame: TurntableFrame } {
+  const upright = orient(Float32Array.from(positions), view.orient);
+  const centre: [number, number, number] = sway ? swayCentre(upright, view.yaw, sway) : [0, 0, 0];
+  return { positions: upright, frame: turntableFrame(upright, { centre, perspective }) };
+}
+
+/** How a turning figure is framed. */
+export interface TurntableFrame {
+  /** The point it turns about, which is the middle of the frame. */
+  centre: [number, number, number];
+  /** The radius it is fitted to. */
+  radius: number;
+  /** How far off the eye is. */
+  eyeDistance: number;
+}
+
+/** The camera a framed figure is drawn with. */
+export function turntableCamera(
+  { centre, radius, eyeDistance }: TurntableFrame,
+  { yaw, pitch = START_FIGURE_PITCH }: { yaw: number; pitch?: number },
+  width: number,
+  height: number
+): CameraUniforms {
+  return {
+    ...cameraUniforms({ yaw, pitch, zoom: 1 }, centre, radius, width, height),
+    camDist: eyeDistance,
+  };
+}
+
 /**
- * The radius that just contains the figure **on screen**, at every yaw.
+ * The point a swaying figure turns about.
+ *
+ * A figure that goes all the way round turns about its own centre, as a thing on a
+ * turntable does. One that sways is only ever seen from one side, and there its centre
+ * can be a long way from the middle of what shows: an open card's is on its thicker
+ * cover, with the other hanging out past it.
+ *
+ * So its axis goes where its outline is centred at both ends of the sway, which also
+ * keeps it centred, near enough, in between. The eye is level with the middle of its
+ * height.
+ */
+export function swayCentre(
+  positions: Float32Array,
+  yaw: number,
+  sway: number
+): [number, number, number] {
+  const middle = (along: (x: number, y: number, z: number) => number): number => {
+    let low = Infinity;
+    let high = -Infinity;
+    for (let i = 0; i < positions.length; i += 3) {
+      const at = along(positions[i]!, positions[i + 1]!, positions[i + 2]!);
+      low = Math.min(low, at);
+      high = Math.max(high, at);
+    }
+    return (low + high) / 2;
+  };
+  // Across the screen, a point is at `x·cos + z·sin`.
+  const across = (angle: number) => middle((x, _y, z) => x * Math.cos(angle) + z * Math.sin(angle));
+  const [from, to] = [yaw - sway, yaw + sway];
+  const [first, last] = [across(from), across(to)];
+  const turn = Math.sin(to - from);
+  return [
+    (first * Math.sin(to) - last * Math.sin(from)) / turn,
+    middle((_x, y) => y),
+    (last * Math.cos(from) - first * Math.cos(to)) / turn,
+  ];
+}
+
+/**
+ * The frame that just contains the figure **on screen**, at every yaw.
  *
  * `folded3dMesh` reports the bounding *sphere*, which is what a free orbit needs:
  * tumble a model any way at all and the sphere is the only shape guaranteed to
- * hold it. This figure does not tumble. It turns about one axis at a fixed
- * pitch, and for that motion the sphere is far too generous — it reserves room
- * for the model's longest diagonal in a direction the camera never looks from,
- * which shows as a band of empty frame under the figure and a smaller figure
- * than the space allows.
+ * hold it. This figure does not tumble. It turns about one axis, and for that
+ * motion the sphere is far too generous — it reserves room for the model's longest
+ * diagonal in a direction the camera never looks from, which shows as a band of
+ * empty frame under the figure and a smaller figure than the space allows.
  *
- * Yaw rotates about the model's Y, so the two screen extents are:
+ * A vertex `swing` from the axis goes round a circle seen edge-on. Without
+ * perspective it reaches `swing` to either side and stays at its own height. With
+ * the eye at a distance `D`, whatever is nearer than the axis grows by
+ * `D / (D − depth)`:
  *
- * - horizontal — `max(hypot(x, z))`, the furthest any vertex swings from the
- *   axis, which is what the widest yaw presents;
- * - vertical — `|cos(pitch)|` of that same swing plus `|sin(pitch)|` of
- *   `max(|y|)`, which at the shipped pitch of −π/2 is just `max(|y|)` and does
- *   not change as the figure turns at all.
+ * - its height is greatest when it is nearest, at `D / (D − swing)`;
+ * - its reach is greatest a little to the side of nearest, where the line of sight
+ *   touches the circle, at `swing / √(1 − (swing / D)²)`.
  *
- * Taking the larger fits both, at every angle, with nothing to spare. Computed
- * from the *oriented* positions, so it follows whatever `--orient` the asset
- * was baked with.
+ * Taking the larger of the two over every vertex fits them all, at every angle,
+ * with nothing to spare. Computed from the *oriented* positions, so it follows
+ * whatever `--orient` the file was made with.
+ *
+ * The eye of a figure drawn in perspective is where the app puts it for any folded
+ * model: at a fixed multiple of the bounding sphere.
  */
-function screenFitRadius(positions: Float32Array, pitch: number): number {
-  let radial = 0;
-  let vertical = 0;
+export function turntableFrame(
+  positions: Float32Array,
+  { centre, perspective }: { centre: [number, number, number]; perspective: boolean }
+): TurntableFrame {
+  const swings: number[] = [];
+  const heights: number[] = [];
+  let sphere = 0;
   for (let i = 0; i < positions.length; i += 3) {
-    radial = Math.max(radial, Math.hypot(positions[i]!, positions[i + 2]!));
-    vertical = Math.max(vertical, Math.abs(positions[i + 1]!));
+    const swing = Math.hypot(positions[i]! - centre[0], positions[i + 2]! - centre[2]);
+    const height = Math.abs(positions[i + 1]! - centre[1]);
+    swings.push(swing);
+    heights.push(height);
+    sphere = Math.max(sphere, Math.hypot(swing, height));
   }
-  const onScreenVertical =
-    Math.abs(Math.cos(pitch)) * radial + Math.abs(Math.sin(pitch)) * vertical;
-  return Math.max(1e-3, radial, onScreenVertical);
+  const app = cameraUniforms({ yaw: 0, pitch: 0, zoom: 1 }, [0, 0, 0], sphere, 1, 1);
+  const eyeDistance = perspective ? app.camDist : app.depthRange * ORTHOGRAPHIC_EYE_DISTANCE;
+
+  let radius = 1e-3;
+  swings.forEach((swing, vertex) => {
+    const near = swing / eyeDistance;
+    radius = Math.max(radius, swing / Math.sqrt(1 - near * near), heights[vertex]! / (1 - near));
+  });
+  return { centre, radius, eyeDistance };
 }
 
 /**
@@ -307,6 +472,51 @@ export function orientSkins(
     up: rotate(skin.up[0], skin.up[1], skin.up[2]),
     centroid: rotate(skin.centroid[0], skin.centroid[1], skin.centroid[2]),
   }));
+}
+
+/** The same again, for the planes a spread model's layers lie in. */
+export function orientOrder(
+  order: SpatialMeshOrder,
+  angles: readonly [number, number, number] | undefined
+): SpatialMeshOrder {
+  const rotate = rotator(angles);
+  if (!rotate) return order;
+  return {
+    ...order,
+    planes: order.planes.map((plane) => ({
+      ...plane,
+      normal: rotate(...plane.normal),
+      origin: rotate(...plane.origin),
+    })),
+  };
+}
+
+/**
+ * The skins as one camera sees them: each turned to the eye, or away from it.
+ *
+ * `folded3dDrawPasses` picks the side of a plane to draw by comparing its `up` with the
+ * one direction the view looks in. In perspective that is not quite the question. What
+ * counts is which side of the plane the eye is on, and for a plane away from the middle
+ * the two part ways near edge-on: over the last seven degrees of a turn, the card's front
+ * cover was drawn from behind, solid green with a white tree. So it is answered here,
+ * from where the eye is, and handed over as an `up` that points straight at the reader
+ * or straight away.
+ */
+export function skinsSeenFrom(
+  skins: readonly Folded3dSkin[],
+  { center, rotation, camDist }: Pick<CameraUniforms, 'center' | 'rotation' | 'camDist'>
+): readonly Folded3dSkin[] {
+  const towards = viewDepthAxis(rotation);
+  const away: [number, number, number] = [-towards[0], -towards[1], -towards[2]];
+  return skins.map((skin) => {
+    // The centroid is on the plane, and any point of it would do.
+    const eyeAbove = skin.up.reduce(
+      (sum, up, axis) =>
+        sum + up * (center[axis]! + towards[axis]! * camDist - skin.centroid[axis]!),
+      0
+    );
+    return { ...skin, up: eyeAbove >= 0 ? towards : away };
+  });
 }
 
 /**

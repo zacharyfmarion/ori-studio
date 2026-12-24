@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "放弃",
     "message": "您当前的项目有未保存的更改。关闭 Ori Studio 并放弃这些更改吗？",
+    "startScreen": "您当前的项目有未保存的更改。返回开始屏幕并放弃这些更改吗？",
     "title": "放弃未保存的更改？"
   },
   "common": {
@@ -115,6 +116,31 @@
       "solving": "拓扑没有任何标记，因此正在求解。下方显示的是识别到的折痕，求解完成后它们会移动到位。",
       "timeoutPartial_other": "超时前它已将 {{count}} 个顶点移动到位，你可以添加该部分结果，而不是原始候选图案。"
     }
+  },
+  "cpEditor": {
+    "blankSquare": "从空白正方形开始",
+    "empty": "请先导入折痕图，或从空白正方形开始",
+    "failed": "无法保存此折痕图。",
+    "failedDetail": "没有任何更改。请重试。",
+    "file": {
+      "damaged": "文件可能已损坏，或不包含折痕图。",
+      "first": "已打开 {{name}}，即这些文件中的第一个折痕图。",
+      "labels": "{{name}} 中的文字标签未导入。",
+      "opening": "正在打开 {{name}}…",
+      "other": "{{name}} 不是折痕图。",
+      "otherDetail": "请选择 .cp、.fold、.ori 或 .orh 文件。",
+      "slow": "耗时过长。",
+      "unopened": "无法打开 {{name}}。"
+    },
+    "keepEditing": "继续编辑",
+    "lost": "编辑器停止工作了。你的折痕图仍在这里。",
+    "lostEmpty": "编辑器在打开折痕图之前就停止了。",
+    "opening": "正在打开折痕图…",
+    "startFailed": "无法打开此折痕图。",
+    "stopped": "编辑器停止工作了",
+    "tryAgain": "重试",
+    "unchecked": "无法运行可折叠性检查",
+    "unread": "无法读取此折痕图。"
   },
   "diagram": {
     "deleteStepConfirm": "删除",
@@ -225,6 +251,16 @@
     "unfitPages": "第 {{pages}} 页即使缩到最小也放不下各自的步骤，会超出页边距打印。",
     "width": "宽度",
     "writingPdf": "正在生成 PDF…"
+  },
+  "drawPattern": {
+    "apply": "应用",
+    "discard": "你对此图样的更改尚未加入折纸图解。关闭并放弃更改？",
+    "editTitle": "编辑图样",
+    "fixToAdd": "请先修复可折叠性错误，再添加此步骤",
+    "fixToApply": "请先修复可折叠性错误，再应用此图样",
+    "fromStep": "来自第 {{number}} 步",
+    "fromStepChanged": "来自第 {{number}} 步，此后已在编辑中更改",
+    "title": "绘制图样"
   },
   "export": {
     "allPatterns": "所有折痕图",

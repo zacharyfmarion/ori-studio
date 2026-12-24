@@ -11,9 +11,11 @@ import type {
   OristudioCpActionId,
 } from '../../lib/oristudioCpActions';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
+import type { CpToolFilter } from './cpRailActions';
 import {
   CP_TOOLBAR_FAVORITE_LIMIT,
   cpFavoriteToolActions,
+  moveShownCpToolFavorite,
   useCpToolFavorites,
 } from './cpToolFavorites';
 import { CpToolPickerRow } from './CpToolPickerRow';
@@ -23,16 +25,18 @@ export function CpToolPickerFavorites({
   activeActionId,
   activeOperationId,
   onSelectAction,
+  offers,
 }: {
   activeActionId: OristudioCpActionId | null;
   activeOperationId: OristudioCpOperationId | null;
   onSelectAction: (action: OristudioCpActionDefinition) => void;
+  offers?: CpToolFilter;
 }) {
   const { t } = useTranslation();
   // Subscribed to for the re-render; the actions themselves are resolved from
   // the store so an id the catalogue has lost is dropped in one place.
-  const { ids, move } = useCpToolFavorites();
-  const actions = cpFavoriteToolActions(ids);
+  const { ids } = useCpToolFavorites();
+  const actions = cpFavoriteToolActions(ids, offers);
   const byId = new Map(actions.map((action) => [action.id, action]));
   const toggleFavorite = useCpToolFavoriteToggle('picker-sheet');
 
@@ -50,7 +54,7 @@ export function CpToolPickerFavorites({
       )}
       ids={actions.map((action) => action.id)}
       itemAttribute="data-cp-favorite"
-      onMove={move}
+      onMove={(id, toIndex) => moveShownCpToolFavorite(id, toIndex, offers)}
       onReordered={(toIndex) =>
         trackCpToolFavoritesReordered({
           surface: 'picker-sheet',

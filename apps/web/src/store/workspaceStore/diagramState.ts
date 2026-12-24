@@ -8,6 +8,7 @@ import {
 import { pathNodesOf } from '../../diagram/annotate/annotationPath';
 import {
   isKnownAnnotation,
+  posedRenderOf,
   stepById,
   stepsOf,
   type DiagramAddAnchor,
@@ -36,7 +37,6 @@ import type { DiagramAnchorPick, WorkspaceState } from './types';
  * entry point resets every key without keeping its own copy of the list.
  */
 export const DIAGRAM_SCOPED_KEYS = [
-  'diagramImportBusy',
   'diagram',
   'diagramHistory',
   'diagramLoadId',
@@ -57,7 +57,7 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramPictureNotices',
   'diagramCaptures',
   'diagramPatternPicker',
-  'diagramRefreshAll',
+  'diagramStepsRun',
   'diagramReferencesBrowser',
   'diagramFoldBrowser',
   'diagramAnchorPick',
@@ -95,7 +95,7 @@ export function isDiagramAnnotating(
  * Whether Turn Model is on for the step open in Pose's 3D view
  * (`implementation-plans/pose-floor-rotation.md`, L7, L10): on, with the
  * detail showing Pose — open, and not annotating ({@link isDiagramAnnotating})
- * — on a diagram that can change, for a linked pattern's or a Fold step's
+ * — on a diagram that can change, for a crease pattern's or a Fold step's
  * picture shown in 3D. The toggle is kept across steps and modes, so this,
  * not the stored flag, is what Escape asks before it puts it down.
  */
@@ -113,9 +113,7 @@ export function isDiagramTurningModel(
   if (!state.diagramPoseTurnModel || state.diagramReadOnly || diagramDetail === null) return false;
   if (!diagram || diagramSelectedStepId === null || isDiagramAnnotating(state)) return false;
   const source = stepById(diagram, diagramSelectedStepId)?.source;
-  return (
-    (source?.kind === 'cp' || source?.kind === 'fold-step') && source.render.mode === 'folded-3d'
-  );
+  return posedRenderOf(source)?.mode === 'folded-3d';
 }
 
 /**
@@ -405,7 +403,6 @@ export function discardDiagramState(): DiagramScopedState {
   return {
     diagram: null,
     diagramHistory: emptySnapshotHistory(),
-    diagramImportBusy: false,
     diagramLoadId: nextDiagramLoadId(),
     diagramReadOnly: false,
     diagramRaw: null,
@@ -424,7 +421,7 @@ export function discardDiagramState(): DiagramScopedState {
     diagramPictureNotices: {},
     diagramCaptures: {},
     diagramPatternPicker: null,
-    diagramRefreshAll: null,
+    diagramStepsRun: null,
     diagramReferencesBrowser: null,
     diagramFoldBrowser: null,
     diagramAnchorPick: null,
@@ -498,7 +495,10 @@ export function diagramDataBytes(document: DiagramDocument | null): number {
 /**
  * Drop the oldest undo entries until the distinct heavy data they keep alive
  * fits {@link DIAGRAM_HISTORY_MAX_BYTES}. The current diagram is counted
- * first, so what it shares with history costs history nothing.
+ * first, so what it shares with history costs history nothing. The newest
+ * entry stays whatever it keeps alive — one edit can replace every picture a
+ * long diagram has (`diagram/capture/applyViewToSteps.ts`) — so the last thing
+ * done can always be undone.
  */
 export function trimDiagramHistory(
   history: DiagramHistory,
@@ -515,7 +515,7 @@ export function trimDiagramHistory(
       total += bytesOf(part);
     }
     if (total > maxBytes) {
-      keepFrom = index + 1;
+      keepFrom = Math.min(index + 1, history.past.length - 1);
       break;
     }
   }

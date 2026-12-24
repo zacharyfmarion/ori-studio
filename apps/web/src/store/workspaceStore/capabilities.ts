@@ -15,8 +15,10 @@ import {
 import {
   getWorkspaceCapabilities,
   type WorkspaceCapabilities,
+  type WorkspaceCapabilityId,
   type WorkspaceCapabilityInput,
 } from '../../lib/workspaceCapabilities';
+import { modalMenuRows } from '../../keyboard/dialogShortcuts';
 import i18n from '../../i18n';
 import {
   designKind,
@@ -276,4 +278,29 @@ function foldSequenceCapabilityInput(
 export function selectWorkspaceCapabilities(state: WorkspaceState): WorkspaceCapabilities {
   // Imperative (non-reactive) read; use the current-language translator singleton.
   return getWorkspaceCapabilities(workspaceCapabilityInput(state), i18n.t.bind(i18n));
+}
+
+/** A row of the Edit menu or of the Crease Pattern menu. `cp.build` is the Design menu's. */
+export function isPatternRow(id: string): boolean {
+  return id.startsWith('edit.') || (id.startsWith('cp.') && id !== 'cp.build');
+}
+
+/**
+ * The rows the Mac's menu bar and a canvas menu show over `workspace`: with a
+ * dialog open that edits a crease pattern (`registerModalShortcuts`), its rows
+ * of the Edit and Crease Pattern menus, and the workspace's for the rest.
+ */
+export function withModalMenuRows(workspace: WorkspaceCapabilities): WorkspaceCapabilities {
+  const dialog = modalMenuRows();
+  if (!dialog) return workspace;
+  const rows = { ...workspace };
+  for (const id of Object.keys(rows) as WorkspaceCapabilityId[]) {
+    if (isPatternRow(id)) rows[id] = dialog[id];
+  }
+  return rows;
+}
+
+/** {@link withModalMenuRows} of the workspace as it is now, read once as a menu is built. */
+export function selectMenuCapabilities(state: WorkspaceState): WorkspaceCapabilities {
+  return withModalMenuRows(selectWorkspaceCapabilities(state));
 }

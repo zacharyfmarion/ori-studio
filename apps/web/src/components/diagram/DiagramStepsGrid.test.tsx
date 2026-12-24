@@ -20,7 +20,14 @@ import {
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import type { DiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DiagramStepsGrid } from './DiagramStepsGrid';
+
+const analytics = vi.hoisted(() => ({ trackDiagramInstructionEdited: vi.fn() }));
+vi.mock('../../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics')>()),
+  ...analytics,
+}));
 
 // The grid chooses the source; bitmap loading and invalidation have their own component tests.
 vi.mock('./DiagramPicturePreview', () => ({
@@ -73,6 +80,7 @@ function render(
     dropTarget?: string | null;
     onOpen?: (stepId: string) => void;
     onUpload?: (stepId: string) => void;
+    onDraw?: (stepId: string) => void;
     links?: Partial<DiagramCardLinks>;
     patternOpen?: boolean;
     foldSteps?: boolean;
@@ -113,6 +121,8 @@ function render(
         onClear={() => onSelect(null)}
         onOpen={options.onOpen ?? vi.fn()}
         onUpload={options.onUpload ?? vi.fn()}
+        onDraw={options.onDraw ?? vi.fn()}
+        onEditPattern={vi.fn()}
         links={{
           statuses: new Map(),
           captures: {},
@@ -443,8 +453,8 @@ describe('DiagramStepsGrid', () => {
     render(null);
     expect(listbox().getAttribute('aria-label')).toBe('Steps');
     expect(options().map((option) => option.textContent)).toEqual([
-      'Step 1EmptyNo picture yetUpload…Go to EditImportor a turnTurn overRotateNo instruction',
-      'Step 2EmptyNo picture yetUpload…Go to EditImportor a turnTurn overRotateFold the corner\nto the centre.',
+      'Step 1EmptyNo picture yetUpload…Draw…Go to EditImportor a turnTurn overRotateNo instruction',
+      'Step 2EmptyNo picture yetUpload…Draw…Go to EditImportor a turnTurn overRotateFold the corner\nto the centre.',
       'Step 3NewerMade with a newer Ori StudioNo instruction',
     ]);
   });
@@ -819,6 +829,22 @@ describe('DiagramStepsGrid', () => {
     ]);
   });
 
+  it('offers an empty card’s Draw… for that step, which its press selects too', () => {
+    const onDraw = vi.fn();
+    const onSelect = render(null, vi.fn(), { onDraw, patternOpen: true });
+    const draw = [...options()[1].querySelectorAll('button')].find(
+      (button) => button.textContent === 'Draw…'
+    )!;
+    // Beside Upload…, before Link….
+    expect(draw.previousElementSibling?.textContent).toBe('Upload…');
+    expect(draw.nextElementSibling?.textContent).toBe('Link…');
+    act(() => draw.click());
+    expect(onDraw).toHaveBeenCalledExactlyOnceWith('step-b');
+    expect(onSelect).toHaveBeenCalledWith('step-b');
+    render(null, vi.fn(), { readOnly: true });
+    expect(host?.textContent).not.toContain('Draw…');
+  });
+
   it('chips an enlarged step with the step its area is on, named in the card’s own name, and alone once the area is gone (Revision 2)', () => {
     const areaStep: DiagramStep = {
       ...createStep(() => 'step-area'),
@@ -887,6 +913,121 @@ describe('DiagramStepsGrid', () => {
     expect(
       labelled.some((id) => host!.querySelector(`[id="${id}"]`)?.textContent === 'Area changed')
     ).toBe(true);
+  });
+
+  describe('writing a step’s text on its card', () => {
+    const caption = (id: string) =>
+      host!.querySelector<HTMLElement>(`[data-step-id="${id}"] [data-step-instruction]`)!;
+    const field = () => host!.querySelector<HTMLTextAreaElement>('[role="option"] textarea');
+    const doubleClick = (element: Element) =>
+      act(() => {
+        element.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      });
+    const type = (text: string) =>
+      act(() => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+        set.call(field(), text);
+        field()!.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const key = (init: KeyboardEventInit) =>
+      act(() => {
+        field()!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+      });
+
+    const before = useWorkspaceStore.getState();
+    const setText = vi.fn(() => true);
+    beforeEach(() => {
+      setText.mockClear();
+      analytics.trackDiagramInstructionEdited.mockClear();
+      useWorkspaceStore.setState({ setDiagramStepText: setText, diagramLoadId: 7 });
+    });
+    afterEach(() => useWorkspaceStore.setState(before, true));
+
+    it('opens a field on the text from a double-click, focused after its last letter, and does not open the step', () => {
+      const onOpen = vi.fn();
+      render('step-b', vi.fn(), { onOpen });
+      expect(field()).toBeNull();
+      doubleClick(caption('step-b'));
+      expect(field()?.value).toBe('Fold the corner\nto the centre.');
+      expect(document.activeElement).toBe(field());
+      expect(field()?.selectionStart).toBe(field()?.value.length);
+      expect(field()?.getAttribute('aria-label')).toBe('Instruction');
+      // One place for the text at a time, and a second double-click selects a word in it.
+      expect(caption('step-b')).toBeNull();
+      doubleClick(field()!);
+      expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    it('opens it on a card with no instruction, empty, and still opens the step from its picture', () => {
+      const onOpen = vi.fn();
+      render('step-a', vi.fn(), { onOpen });
+      doubleClick(caption('step-a'));
+      expect(field()?.value).toBe('');
+      act(() => field()!.blur());
+      doubleClick(host!.querySelector('[data-step-id="step-a"]')!);
+      expect(onOpen).toHaveBeenCalledWith('step-a');
+      expect(field()).toBeNull();
+    });
+
+    it('writes what was typed as it is left, counted once a sitting, and gives the card focus back', () => {
+      render('step-a');
+      doubleClick(caption('step-a'));
+      type('Fold in half');
+      key({ key: 'Enter' });
+      expect(field()).not.toBeNull();
+      key({ key: 'Escape' });
+      expect(setText).toHaveBeenCalledExactlyOnceWith('step-a', 'Fold in half', {
+        loadId: 7,
+        session: expect.any(Number),
+      });
+      expect(analytics.trackDiagramInstructionEdited).toHaveBeenCalledExactlyOnceWith('card');
+      expect(field()).toBeNull();
+      expect(document.activeElement).toBe(host!.querySelector('[data-step-id="step-a"]'));
+    });
+
+    it('leaves focus where a press elsewhere put it, and writes and counts nothing that did not change', () => {
+      render('step-b');
+      const elsewhere = document.createElement('button');
+      host!.append(elsewhere);
+      doubleClick(caption('step-b'));
+      act(() => elsewhere.focus());
+      expect(field()).toBeNull();
+      expect(document.activeElement).toBe(elsewhere);
+      expect(setText).not.toHaveBeenCalled();
+      expect(analytics.trackDiagramInstructionEdited).not.toHaveBeenCalled();
+    });
+
+    it('takes a press in the field as the text’s, never the card’s', () => {
+      const onSelect = vi.fn();
+      render('step-b', onSelect);
+      doubleClick(caption('step-b'));
+      const shift = new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        shiftKey: true,
+      });
+      act(() => {
+        field()!.dispatchEvent(shift);
+        field()!.click();
+      });
+      expect(shift.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(field());
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('opens none on a newer build’s step, a turn, or a diagram that cannot change', () => {
+      const onOpen = vi.fn();
+      const turn = createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-a');
+      render('step-b', vi.fn(), { steps: [...steps, turn], onOpen });
+      doubleClick(caption('step-c'));
+      doubleClick(caption('turn-a'));
+      expect(field()).toBeNull();
+      expect(onOpen.mock.calls).toEqual([['step-c']]);
+      render('step-b', vi.fn(), { readOnly: true, onOpen });
+      doubleClick(caption('step-b'));
+      expect(field()).toBeNull();
+      expect(onOpen).toHaveBeenLastCalledWith('step-b');
+    });
   });
 
   it('shows where a dragged picture would land', () => {

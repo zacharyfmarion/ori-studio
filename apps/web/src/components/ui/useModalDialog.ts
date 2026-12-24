@@ -3,6 +3,7 @@ import {
   isOpenLayerTarget,
   isShortcutEditingTarget,
   isTopmostDialog,
+  topmostModalDialog,
   usesEscape,
 } from '../../keyboard/shortcutDispatcher';
 
@@ -20,6 +21,12 @@ export function dialogOpener(): HTMLElement | null {
   const trigger = document.getElementById(menu.getAttribute('aria-labelledby') ?? '');
   return trigger instanceof HTMLElement && trigger.tabIndex >= 0 ? trigger : null;
 }
+
+/**
+ * Where focus goes when a dialog closes: an element, or a function for one
+ * that is only known by then (the card the dialog made).
+ */
+export type ReturnFocus = HTMLElement | null | (() => HTMLElement | null);
 
 export interface ModalDialog {
   /** The dialog: `role="dialog" aria-modal="true" data-shortcut-barrier`, its backdrop. */
@@ -43,7 +50,8 @@ export interface ModalDialog {
  *   first and Shift+Tab from its first to its last, and focus that lands
  *   outside anyway (a click on the page behind, a programmatic move) is taken
  *   back — but not from an open layer of its own (a Select's list), nor while
- *   another dialog is on top.
+ *   another dialog is on top. A sheet open inside it counts as its own: focus
+ *   stays in the sheet, and Escape is the sheet's.
  * - Alt+← and Alt+→, the browser's Back and Forward on Windows and Linux, go
  *   nowhere from it.
  * - Escape is the house pattern (`useCpToolsTrigger`, the View drawer): capture
@@ -53,14 +61,16 @@ export interface ModalDialog {
  *   another dialog is open over this one, whose Escape it is. `onEscape`
  *   decides what it does.
  * - Focus goes back to `returnFocus` when the dialog closes, if it is still in
- *   the document.
+ *   the document. A function is asked once, as it closes.
  */
-export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | null): ModalDialog {
+export function useModalDialog(onEscape: () => void, returnFocus: ReturnFocus): ModalDialog {
   const rootRef = useRef<HTMLDivElement>(null);
   const documentRef = useRef<HTMLDivElement>(null);
   const escape = useRef(onEscape);
+  const returnTo = useRef(returnFocus);
   useEffect(() => {
     escape.current = onEscape;
+    returnTo.current = returnFocus;
   });
 
   useEffect(() => {
@@ -86,7 +96,7 @@ export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | 
         // Alt+← / → is the browser's Back / Forward on Windows and Linux: a
         // key pressed in a dialog must not leave the page under it. Not a
         // field's: there it moves by word on a Mac.
-        if (isTopmostDialog(rootRef.current) && !isShortcutEditingTarget(event.target))
+        if (dialogOnTopIn(rootRef.current) && !isShortcutEditingTarget(event.target))
           event.preventDefault();
         return;
       }
@@ -99,10 +109,13 @@ export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | 
     };
     const onFocusIn = (event: Event) => {
       const root = rootRef.current;
-      if (!root || !isTopmostDialog(root)) return;
+      if (!root || !dialogOnTopIn(root)) return;
       if (event.target instanceof Node && root.contains(event.target)) return;
       if (isOpenLayerTarget(event.target)) return;
-      documentRef.current?.focus({ preventScroll: true });
+      // Kept from what it landed on: a field that selects its text as it is
+      // focused takes focus back in Safari, and the two would go on for ever.
+      event.stopPropagation();
+      surfaceOnTop(root, documentRef.current)?.focus({ preventScroll: true });
     };
     window.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('focusin', onFocusIn, true);
@@ -112,11 +125,15 @@ export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | 
     };
   }, []);
 
+  // Only as it closes: were it to follow `returnFocus`, a function written
+  // inline would throw focus out of the dialog on every render.
   useEffect(
     () => () => {
-      if (returnFocus?.isConnected) returnFocus.focus();
+      const target = returnTo.current;
+      const element = typeof target === 'function' ? target() : target;
+      if (element?.isConnected) element.focus();
     },
-    [returnFocus]
+    []
   );
 
   const keepFocus = useCallback((event: FocusEvent<HTMLElement>) => {
@@ -127,12 +144,42 @@ export function useModalDialog(onEscape: () => void, returnFocus: HTMLElement | 
     queueMicrotask(() => {
       const active = document.activeElement;
       if (active === null || active === document.body) {
-        documentRef.current?.focus({ preventScroll: true });
+        surfaceOnTop(rootRef.current, documentRef.current)?.focus({ preventScroll: true });
       }
     });
   }, []);
 
   return { rootRef, documentRef, keepFocus };
+}
+
+/**
+ * Tab goes round inside the dialog `rootRef` holds while it is on top, and
+ * comes back into it from the page behind. For a dialog that places its own
+ * focus and answers its own Escape; `useModalDialog` does this and those.
+ */
+export function useTabStaysInside(rootRef: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') wrapTab(event, rootRef.current, null);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [rootRef]);
+}
+
+/** The dialog on top, when it is `root` or one open inside it (a sheet in its layer); null for any other. */
+function dialogOnTopIn(root: HTMLElement | null): Element | null {
+  const top = topmostModalDialog();
+  return root && top && root.contains(top) ? top : null;
+}
+
+/** Where focus rests: `surface`, or the surface of the sheet open inside the dialog. */
+function surfaceOnTop(root: HTMLElement | null, surface: HTMLElement | null): HTMLElement | null {
+  const top = dialogOnTopIn(root);
+  if (!top || top === root) return surface;
+  return (
+    top.querySelector<HTMLElement>('[role="document"][tabindex]') ?? tabbableIn(top)[0] ?? surface
+  );
 }
 
 /** Alt+← or Alt+→ and no other modifier: the browser's Back or Forward on Windows and Linux. */
@@ -149,29 +196,42 @@ const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
 
 /**
+ * The controls Tab stops at inside `scope`, in document order. With none it is
+ * all of them: `FloatingPortal` takes its own out of the tab order while focus
+ * is outside it, and puts them back once focus is on one.
+ */
+function tabbableIn(scope: Element): HTMLElement[] {
+  const shown = [...scope.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    (element) => !element.closest('[hidden], [inert]')
+  );
+  const stops = shown.filter((element) => element.tabIndex >= 0);
+  return stops.length > 0 ? stops : shown;
+}
+
+/**
  * Tab inside the dialog on top, at either end of its controls: round to the
- * other end, so focus never leaves for the page behind it.
+ * other end, so focus never leaves for the page behind it. With a sheet open
+ * inside the dialog, that is the sheet, and Tab from behind it goes into it.
+ * An open layer outside the dialog (a Select's list) keeps its own Tab.
  */
 function wrapTab(
   event: KeyboardEvent,
   root: HTMLElement | null,
   surface: HTMLElement | null
 ): void {
-  if (
-    !root ||
-    !isTopmostDialog(root) ||
-    !(event.target instanceof Node) ||
-    !root.contains(event.target)
-  )
-    return;
-  const tabbable = [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (element) => element.tabIndex >= 0 && !element.closest('[hidden], [inert]')
-  );
+  const top = dialogOnTopIn(root);
+  if (!root || !top || !(event.target instanceof Node)) return;
+  if (!root.contains(event.target) && isOpenLayerTarget(event.target)) return;
+  const tabbable = tabbableIn(top);
   const first = tabbable[0];
   const last = tabbable.at(-1);
   if (!first || !last) return;
   const at = event.target;
-  const leaving = event.shiftKey ? at === first || at === surface || at === root : at === last;
+  const leaving =
+    !top.contains(at) ||
+    (event.shiftKey
+      ? at === first || at === surfaceOnTop(root, surface) || at === top
+      : at === last);
   if (!leaving) return;
   event.preventDefault();
   (event.shiftKey ? last : first).focus();

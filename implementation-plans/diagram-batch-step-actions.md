@@ -40,8 +40,9 @@ pointer is a stack of cards, as the Fold pull flow draws a merged run.
   and commit once. All five callers pass `[id]`.
 - **Batch refresh nearly exists.** `refreshAllDiagramSteps()`
   (`capture/captureQueue.ts:59`) gives a queue with progress
-  (`diagramRefreshAll`), Stop, one undo entry and a summary toast. It needs an
-  explicit id set.
+  (`diagramRefreshAll`, since `diagramStepsRun`, which Copy view from shares:
+  `diagram-batch-copy-view.md`), Stop, one undo entry and a summary toast. It
+  needs an explicit id set.
 - **Reset Layout takes ids.** `resetStepPlaces(document, ids)`
   (`document/stepPlace.ts:123`) already takes ids and skips turns and locked
   steps.
@@ -137,7 +138,9 @@ pointer is a stack of cards, as the Fold pull flow draws a merged run.
   placement.
 - **Picture: Refresh N Pictures.** It counts only the selected steps that can
   refresh: cp and fold links that are behind. References steps never refresh.
-  The row is hidden when the count is 0.
+  The row is hidden when the count is 0. Since `diagram-batch-copy-view.md` it
+  also takes linked flat pictures that keep no faces on the paper, as one such
+  step's own Refresh does; Refresh all still leaves those.
   - Steps that need Pose Again are left out, and the row's hint names them with
     the existing `onlyPoseAgain` copy.
   - While a run is going, the row reads "Stop Refreshing (1 of 2)". It is the

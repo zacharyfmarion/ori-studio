@@ -119,6 +119,17 @@ describe('captureStep, a crease pattern', () => {
     });
   });
 
+  it('names the pattern it was asked of on the source, and nothing for the open one', async () => {
+    const CP: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
+    const sourceOf = async (patch: Partial<CaptureStepRequest>) => {
+      const result = await captureStep(fakeCaptureRuntime(), request(CP, patch));
+      if (result.status !== 'captured') throw new Error('captured');
+      return result.source;
+    };
+    expect((await sourceOf({ pattern: 'asset-cp' })).pattern).toBe('asset-cp');
+    expect('pattern' in (await sourceOf({}))).toBe(false);
+  });
+
   // The stored scene lost every line's `joined` flags on its way through the
   // file's reader, so the border's corners painted with butt-cap notches.
   it('paints its stored picture with the joins its lines were captured with', async () => {
@@ -701,6 +712,41 @@ describe('captureStep, 3D', () => {
       refusal,
     });
     expect(runtime.free).not.toHaveBeenCalled();
+  });
+
+  describe('given another step’s view (diagram-batch-copy-view.md)', () => {
+    const spread = { kind: 'spatial', version: 1, amount: 0.5 } as const;
+    const unspread = {
+      mode: 'folded-3d',
+      side: 'front',
+      camera: DEFAULT_FOLDED_3D_CAMERA,
+    } as const satisfies DiagramCpRender;
+    const view: DiagramCpRender = { ...unspread, spread };
+
+    it.each([
+      ['takes its spread while the fold has a layer order', 'folded', view, spread],
+      ['takes none on a fold with no layer order', 'no_layer_order', unspread, undefined],
+    ])('%s', async (_what, verdict, kept, drawn) => {
+      folded3dStoredScene.folded3dFigureScene.mockClear().mockReturnValue(sheetWithCrease());
+      const fold = { ...placed, snapshot: { verdict: { verdict } } as never };
+      const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => fold) });
+      const result = await captureStep(
+        runtime,
+        request(view, { document: partial(), viewApplied: true })
+      );
+      expect(result.status === 'captured' && result.source.render).toEqual(kept);
+      const [figure] = folded3dStoredScene.folded3dFigureScene.mock.calls[0]!;
+      expect(figure.spread).toEqual(drawn);
+    });
+
+    it('is refused where the creases fold another way than the step is shown, and nothing folds', async () => {
+      const runtime = fakeCaptureRuntime();
+      expect(await captureStep(runtime, request(view, { viewApplied: true }))).toEqual({
+        status: 'view-refused',
+      });
+      expect(runtime.fold).not.toHaveBeenCalled();
+      expect(runtime.fold3d).not.toHaveBeenCalled();
+    });
   });
 
   // Creases a 3D Send to Edit landed (fold-3d-folds plan, Phase 3: "the Diagram's capture of a 3D pattern folds

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   LEAST_KEPT,
   extentOf,
@@ -254,5 +254,21 @@ describe('paperVote', () => {
       why: 'paper-size',
       kept: 0,
     });
+  });
+
+  it('looks each paper up once, and a copy of one by the paper it copies', () => {
+    const reads = vi.fn(rule.reads);
+    const counted = { ...rule, reads };
+    const [was, is] = [strip([0, 0, 0, 0]), strip([2, 2, 2, 9])];
+    const vote = paperVote(was, is, counted);
+    expect(reads).toHaveBeenCalled();
+    reads.mockClear();
+    expect(paperVote(was, is, counted)).toEqual(vote);
+    // The copy's faces are its own; which of them a sample lies on is not looked up again.
+    const copy = { ...is, copyOf: is, faces: is.faces.map((face) => ({ ...face, vote: 5 })) };
+    const copied = paperVote(was, copy, counted);
+    if (copied.status !== 'voted') throw new Error('expected a vote');
+    expect(new Set(copied.poses)).toEqual(new Set([5]));
+    expect(reads).not.toHaveBeenCalled();
   });
 });

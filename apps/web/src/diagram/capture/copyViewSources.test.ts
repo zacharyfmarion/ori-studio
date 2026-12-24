@@ -11,7 +11,8 @@ import { copyViewSourcesOf } from './copyViewSources';
 
 /** How each step shows its paper, by id: the core's reading of a step's render, stood in for here. */
 const modes = vi.hoisted(() => new Map<string, string>());
-vi.mock('./stepViewCarry', () => ({
+vi.mock('./stepViewCarry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./stepViewCarry')>()),
   stepViewModeOf: (step: { id: string }) => modes.get(step.id) ?? 'not-folded',
 }));
 
@@ -42,7 +43,7 @@ describe('the steps Copy view from offers', () => {
       step('f', 'folded-flat'),
       step('g', 'folded-flat')
     );
-    expect(copyViewSourcesOf(document, 'f', 'folded-flat')).toEqual({
+    expect(copyViewSourcesOf(document, new Set(['f']))).toEqual({
       previous: { id: 'e', number: 5, gives: { kind: 'no-view' } },
       listed: [
         { id: 'a', number: 1, gives: { kind: 'view' } },
@@ -53,7 +54,7 @@ describe('the steps Copy view from offers', () => {
 
   it('finds the step before over the cards between them, and lists it when it gives its view', () => {
     const document = diagram(step('a', 'folded-3d'), turnOver(), step('b', 'folded-3d'));
-    expect(copyViewSourcesOf(document, 'b', 'folded-3d')).toEqual({
+    expect(copyViewSourcesOf(document, new Set(['b']))).toEqual({
       previous: { id: 'a', number: 1, gives: { kind: 'view' } },
       listed: [{ id: 'a', number: 1, gives: { kind: 'view' } }],
     });
@@ -61,7 +62,7 @@ describe('the steps Copy view from offers', () => {
 
   it('says how the step before shows its paper when it shows it another way', () => {
     const document = diagram(step('a', 'crease-pattern'), step('b', 'folded-3d'));
-    expect(copyViewSourcesOf(document, 'b', 'folded-3d').previous).toEqual({
+    expect(copyViewSourcesOf(document, new Set(['b'])).previous).toEqual({
       id: 'a',
       number: 1,
       gives: { kind: 'shown-as', mode: 'crease-pattern' },
@@ -76,33 +77,43 @@ describe('the steps Copy view from offers', () => {
       turnOver(),
       step('c', 'folded-flat')
     );
-    expect(copyViewSourcesOf(document, 'b', 'folded-flat')).toEqual({
+    expect(copyViewSourcesOf(document, new Set(['b']))).toEqual({
       previous: { id: 'a', number: 1, gives: { kind: 'past-newer-card' } },
       listed: [{ id: 'c', number: 3, gives: { kind: 'view' } }],
     });
-    expect(copyViewSourcesOf(document, 'c', 'folded-flat').listed.map(({ id }) => id)).toEqual([
-      'b',
-    ]);
+    expect(copyViewSourcesOf(document, new Set(['c'])).listed.map(({ id }) => id)).toEqual(['b']);
   });
 
   it('asks a flat step for its faces on the paper, and a 3D step or a crease pattern for none', () => {
     const flat = diagram(step('a', 'folded-flat', false), step('b', 'folded-flat'));
-    expect(copyViewSourcesOf(flat, 'b', 'folded-flat')).toEqual({
+    expect(copyViewSourcesOf(flat, new Set(['b']))).toEqual({
       previous: { id: 'a', number: 1, gives: { kind: 'no-faces' } },
       listed: [],
     });
     const spatial = diagram(step('a', 'folded-3d', false), step('b', 'folded-3d'));
-    expect(copyViewSourcesOf(spatial, 'b', 'folded-3d').listed).toHaveLength(1);
+    expect(copyViewSourcesOf(spatial, new Set(['b'])).listed).toHaveLength(1);
     const pattern = diagram(step('a', 'crease-pattern', false), step('b', 'crease-pattern'));
-    expect(copyViewSourcesOf(pattern, 'b', 'crease-pattern').listed).toHaveLength(1);
+    expect(copyViewSourcesOf(pattern, new Set(['b'])).listed).toHaveLength(1);
   });
+
+  it.each(['folded-flat', 'folded-3d', 'crease-pattern'] as const)(
+    'has the view of a step that owns its pattern, shown as %s',
+    (shown) => {
+      const linked = step('b', shown);
+      const own = { ...linked, source: { ...linked.source, pattern: 'pattern-1' } as never };
+      const of = (before: DiagramStep) =>
+        copyViewSourcesOf(diagram(before, step('c', shown)), new Set(['c']));
+      expect(of(own)).toEqual(of(linked));
+      expect(of(own).listed).toHaveLength(1);
+    }
+  );
 
   it('has no view from a flat fold kept as a picture alone, which no Refresh gives faces', () => {
     const image = { kind: 'asset', assetId: 'a', paperScale: 100, key: 'k' } as const;
     for (const picture of [fixedPicture(), image]) {
       modes.set('a', 'folded-flat');
       const flat = diagram(cpStep('a', undefined, picture), step('b', 'folded-flat'));
-      expect(copyViewSourcesOf(flat, 'b', 'folded-flat')).toEqual({
+      expect(copyViewSourcesOf(flat, new Set(['b']))).toEqual({
         previous: { id: 'a', number: 1, gives: { kind: 'picture-only' } },
         listed: [],
       });
@@ -111,13 +122,90 @@ describe('the steps Copy view from offers', () => {
 
   it('has no step before the first, and nothing for a step not in the diagram', () => {
     const document = diagram(step('a', 'folded-flat'), step('b', 'folded-flat'));
-    expect(copyViewSourcesOf(document, 'a', 'folded-flat')).toEqual({
+    expect(copyViewSourcesOf(document, new Set(['a']))).toEqual({
       previous: null,
       listed: [{ id: 'b', number: 2, gives: { kind: 'view' } }],
     });
-    expect(copyViewSourcesOf(document, 'gone', 'folded-flat')).toEqual({
+    expect(copyViewSourcesOf(document, new Set(['gone']))).toEqual({
       previous: null,
       listed: [],
     });
+  });
+});
+
+describe('the steps Copy view from offers for several steps', () => {
+  const offered = (document: DiagramDocument, ...ids: string[]) => {
+    const { previous, listed } = copyViewSourcesOf(document, new Set(ids));
+    return {
+      previous: previous && [previous.id, previous.gives],
+      listed: listed.map(({ id }) => id),
+    };
+  };
+
+  it('lists every step shown the way another of them is, the selected ones too', () => {
+    const document = diagram(
+      step('a', 'crease-pattern'),
+      step('b', 'folded-flat'),
+      step('c', 'folded-flat'),
+      step('d', 'folded-3d'),
+      step('e', 'folded-3d'),
+      step('f', 'simulated')
+    );
+    expect(offered(document, 'b', 'c')).toEqual({
+      previous: ['a', { kind: 'shown-as', mode: 'crease-pattern' }],
+      listed: ['b', 'c'],
+    });
+    // Two ways among them: either can be given. The one crease pattern is no source for itself.
+    expect(offered(document, 'a', 'c', 'e', 'f')).toEqual({
+      previous: null,
+      listed: ['b', 'd'],
+    });
+    expect(offered(document, 'b', 'c', 'd', 'e')).toEqual({
+      previous: ['a', { kind: 'shown-as', mode: 'crease-pattern' }],
+      listed: ['b', 'c', 'd', 'e'],
+    });
+  });
+
+  it('has as Previous step the one before the first of them, wherever the others are', () => {
+    const document = diagram(
+      step('a', 'folded-flat'),
+      turnOver(),
+      step('b', 'folded-flat'),
+      step('c', 'folded-flat'),
+      step('d', 'folded-flat')
+    );
+    expect(offered(document, 'd', 'b').previous).toEqual(['a', { kind: 'view' }]);
+    // A card among them is no step.
+    expect(offered(document, 'turn-1', 'b').previous).toEqual(['a', { kind: 'view' }]);
+    expect(offered(document, 'a', 'c').previous).toBeNull();
+    expect(offered(document, 'turn-1')).toEqual({ previous: null, listed: [] });
+  });
+
+  it('lists a step only where one it is shown like is on its side of a newer build’s card', () => {
+    const document = diagram(
+      step('a', 'folded-flat'),
+      step('b', 'folded-flat'),
+      newerTurn(),
+      step('c', 'folded-flat'),
+      step('d', 'folded-3d'),
+      step('e', 'folded-3d')
+    );
+    expect(offered(document, 'b', 'd', 'e')).toEqual({
+      previous: ['a', { kind: 'view' }],
+      listed: ['a', 'd', 'e'],
+    });
+    expect(offered(document, 'c', 'e')).toEqual({
+      previous: ['b', { kind: 'past-newer-card' }],
+      listed: ['d'],
+    });
+  });
+
+  it('lists no selected step whose picture keeps no faces, though the others may take a view', () => {
+    const document = diagram(
+      step('a', 'folded-flat', false),
+      step('b', 'folded-flat'),
+      step('c', 'folded-flat')
+    );
+    expect(offered(document, 'a', 'b')).toEqual({ previous: null, listed: ['b', 'c'] });
   });
 });

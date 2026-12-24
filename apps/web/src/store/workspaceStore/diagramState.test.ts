@@ -40,6 +40,13 @@ describe('the diagram history byte cap', () => {
     expect(trimmed.past).toEqual(history.past.slice(2));
   });
 
+  it('keeps the newest entry however much it holds, so the last edit can be undone', () => {
+    // One edit that replaced every picture there was.
+    const pictures = ['a', 'b', 'c'].map((id) => lockedStep(id, 5_000));
+    const history = historyOf(diagramWith(lockedStep('older', 5_000)), diagramWith(...pictures));
+    expect(trimDiagramHistory(history, diagramWith(), 1_000).past).toEqual([history.past[1]]);
+  });
+
   it('counts data the current diagram still holds as free, and shared data once', () => {
     const big = lockedStep('big', 5_000);
     // Every entry, and the current diagram, share the one large step.

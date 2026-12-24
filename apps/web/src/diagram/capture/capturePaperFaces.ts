@@ -28,7 +28,7 @@ import { layerLevels } from '../../cp-workspace/folded/foldedLayerSpread';
 import type { Point } from '../../lib/geometry';
 import type { ScenePoint } from '../../lib/paper/paperScene';
 import type { DiagramPaperCrease, DiagramPaperFaces } from '../document/diagramDocument';
-import { storedSceneStep } from './captureGeometry';
+import { roundedTo, storedSceneStep } from './captureGeometry';
 
 /**
  * Each face's level, by the kernel's scene: worked out once per scene object,
@@ -61,11 +61,6 @@ function creaseRuns(kernel: OristudioCpFoldedPaperScene): CreaseRun[] {
     runsOf.set(kernel, runs);
   }
   return runs;
-}
-
-/** `value` to a multiple of `step`, without the division's noise, never -0. */
-function rounded(value: number, step: number): number {
-  return Number((Math.round(value / step) * step).toPrecision(12)) + 0;
 }
 
 /**
@@ -126,10 +121,10 @@ export function flatPaperFaces(
     if (!named[face]) return [];
     const [a, b] = [toScenePx(from), toScenePx(to)];
     const [ax, ay, bx, by] = [
-      rounded(a[0], sceneStep),
-      rounded(a[1], sceneStep),
-      rounded(b[0], sceneStep),
-      rounded(b[1], sceneStep),
+      roundedTo(a[0], sceneStep),
+      roundedTo(a[1], sceneStep),
+      roundedTo(b[0], sceneStep),
+      roundedTo(b[1], sceneStep),
     ];
     if (ax === bx && ay === by) return [];
     // Which ends erode pulls back: the picture's own rule, on the crease the line is a piece of.
@@ -140,10 +135,10 @@ export function flatPaperFaces(
     points: sheet.map(({ x, y }, vertex): [number, number, number, number] => {
       const [u, v] = unspread[vertex] ?? [0, 0];
       return [
-        rounded(x - cx, paperStep),
-        rounded(y - cy, paperStep),
-        rounded(u, sceneStep),
-        rounded(v, sceneStep),
+        roundedTo(x - cx, paperStep),
+        roundedTo(y - cy, paperStep),
+        roundedTo(u, sceneStep),
+        roundedTo(v, sceneStep),
       ];
     }),
     rings: kernel.faces.map(({ points }, face) => (named[face] ? [...points] : [])),

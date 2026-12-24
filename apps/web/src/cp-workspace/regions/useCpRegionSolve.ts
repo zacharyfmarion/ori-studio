@@ -562,9 +562,8 @@ async function place(
  *
  * Shared by every path that writes the whole pattern back — the solve, and Try
  * again putting the pre-solve coordinates back — because the selection clear is
- * not incidental to one of them. `applyOristudioCpLineMutation` derives the
- * selection from the document the kernel hands back
- * (`projectSlice.ts:789`), and a replace marks what it replaced. That is right
+ * not incidental to one of them. `editCpLines` derives the selection from the
+ * document the kernel hands back, and a replace marks what it replaced. That is right
  * for a transform the user aimed at a selection, and wrong here: these rewrite
  * *every* crease in the pattern, so the user is handed all ~200 of them
  * selected and the selection toolbar opens on top of the region's own chip.

@@ -1,16 +1,17 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  inProcessClient,
+  startCpKernel,
+  unanswered,
+  wasmAvailable,
+  type CpWasm,
+} from '../../cp-editor/inProcessCpKernel.testSupport';
 import type {
   OristudioCpCommandPayload,
   OristudioCpDocumentSnapshot,
-  OristudioCpSelectedLines,
 } from '../../engine/oristudioCpTypes';
-import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
-import { createStep } from '../../diagram/document/diagramDocument';
 import { emptyOristudioCpSelection } from '../../lib/creasePatternViewport';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
-import { MAX_CP_HISTORY } from './cpHistory';
 import type { OristudioCpHistoryEntry } from './types';
 
 /**
@@ -19,14 +20,7 @@ import type { OristudioCpHistoryEntry } from './types';
  * snapshot. Two copies of the selection have to stay right — the store's ids,
  * which the canvas draws, and the kernel's flags, which region commands read —
  * through undo, redo, the edits around them and a deselect.
- *
- * The kernel stands in for the worker as an in-process client over the same
- * wasm calls. Skipped when the bridge has not been built; CI builds it first.
  */
-const WASM = resolve(process.cwd(), 'src/generated/oristudio-cp-wasm/oristudio_cp_wasm_bg.wasm');
-const wasmAvailable = existsSync(WASM);
-type CpWasm = typeof import('../../generated/oristudio-cp-wasm/oristudio_cp_wasm');
-
 const kernel = vi.hoisted(() => ({ client: null as unknown }));
 
 vi.mock('../../engines/engineHost', async (importOriginal) => {
@@ -37,85 +31,6 @@ vi.mock('../../engines/engineHost', async (importOriginal) => {
     isEngineConnected: () => kernel.client !== null,
   };
 });
-
-/** Calls the in-process kernel has run and not yet answered. */
-let unanswered = 0;
-
-/**
- * As the worker does: a call reaches the kernel the moment it is made, so calls
- * run in the order they are made, and its answer arrives in a later task. That
- * is what lets one call land while another is still in flight.
- */
-function answerLater<T>(call: () => T): Promise<T> {
-  let outcome: { value: T } | { error: unknown };
-  try {
-    outcome = { value: call() };
-  } catch (error) {
-    outcome = { error };
-  }
-  unanswered += 1;
-  return new Promise((resolve, reject) =>
-    setTimeout(() => {
-      unanswered -= 1;
-      if ('error' in outcome) reject(outcome.error);
-      else resolve(outcome.value);
-    }, 0)
-  );
-}
-
-/**
- * `geometry` as the worker receives it: a copy, which is what posting it
- * without `transfer` makes. Copied array by array rather than with
- * `structuredClone`, whose arrays come from another realm under jsdom and fail
- * the bridge's `instanceof` checks.
- */
-function posted(geometry: CpGeometryTransport): CpGeometryTransport {
-  return {
-    ...geometry,
-    segEndpoints: geometry.segEndpoints.slice(),
-    segAttr: geometry.segAttr.slice(),
-    segCustomColor: geometry.segCustomColor.slice(),
-    segFoldMagnitude: geometry.segFoldMagnitude?.slice(),
-    auxEndpoints: geometry.auxEndpoints.slice(),
-    auxAttr: geometry.auxAttr.slice(),
-    auxCustomColor: geometry.auxCustomColor.slice(),
-    pointCoords: geometry.pointCoords.slice(),
-    circleData: geometry.circleData.slice(),
-    circleAttr: geometry.circleAttr.slice(),
-    circleCustomColor: geometry.circleCustomColor.slice(),
-    tail: structuredClone(geometry.tail),
-  };
-}
-
-/** The worker's API, the parts a selection reaches, over the wasm calls the worker makes. */
-function inProcessClient(wasm: CpWasm) {
-  return {
-    operationDescriptors: () => answerLater(() => wasm.cp_operation_descriptors()),
-    loadCp: (text: string, title = '') => answerLater(() => wasm.load_cp(text, title)),
-    documentGeometry: (handle: number) => answerLater(() => wasm.document_geometry(handle)),
-    summary: (handle: number) => answerLater(() => wasm.document_summary(handle)),
-    sheetIndex: (handle: number) => answerLater(() => wasm.sheet_index(handle)),
-    executeCommand: (
-      handle: number,
-      operationId: OristudioCpOperationId,
-      payload: OristudioCpCommandPayload = {}
-    ) => answerLater(() => wasm.execute_cp_command(handle, operationId, payload)),
-    executeSelectionCommand: (
-      handle: number,
-      operationId: OristudioCpOperationId,
-      payload: OristudioCpCommandPayload = {}
-    ) => answerLater(() => wasm.execute_cp_selection_command(handle, operationId, payload)),
-    setSelectedLines: (handle: number, lines: OristudioCpSelectedLines) =>
-      answerLater(() => wasm.set_selected_lines(handle, lines.ids, lines.values)),
-    restoreDocument: (handle: number, document: OristudioCpDocumentSnapshot) =>
-      answerLater(() => wasm.restore_document(handle, document)),
-    restoreFromCompact: (handle: number, geometry: CpGeometryTransport) =>
-      answerLater(() => wasm.restore_from_compact(handle, posted(geometry))),
-    appendDisjoint: (handle: number, parts: CpGeometryTransport[], replaceStarter: boolean) =>
-      answerLater(() => wasm.append_disjoint(handle, parts, replaceStarter) as [number, number][]),
-    freeDocument: (handle: number) => answerLater(() => wasm.free_document(handle)),
-  };
-}
 
 /** Four separate mountain creases, one unit apart, ids 1-4 from the bottom. */
 const PARALLEL_CP = '2 0 0 1 0\n2 0 1 1 1\n2 0 2 1 2\n2 0 3 1 3\n';
@@ -136,8 +51,7 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
   let store: typeof import('./store').useWorkspaceStore;
 
   beforeAll(async () => {
-    wasm = await import('../../generated/oristudio-cp-wasm/oristudio_cp_wasm');
-    wasm.initSync({ module: readFileSync(WASM) });
+    wasm = await startCpKernel();
     kernel.client = inProcessClient(wasm);
     store = (await import('./store')).useWorkspaceStore;
   });
@@ -458,256 +372,6 @@ describe.skipIf(!wasmAvailable)('selection commands against the kernel', () => {
         [1, 2],
         [1, 2],
       ]);
-    });
-  });
-
-  /**
-   * A diagram import appends its sheets to the Edit canvas and records one
-   * compound step across Edit and Diagram (`diagramBatchImport.ts`). Its CP
-   * entry holds the store's snapshot from before the import and puts it back
-   * whole, flags and all, so the selections on either side of it have to leave
-   * that snapshot holding the flags the store's ids agreed with.
-   */
-  describe('around a diagram import', () => {
-    /** A 2 x 2 square sheet, imported beside the four creases. */
-    const SHEET_CP = '1 0 0 2 0\n1 2 0 2 2\n1 2 2 0 2\n1 0 2 0 0\n';
-    let importBatch: typeof import('./diagramBatchImport');
-
-    beforeAll(async () => {
-      importBatch = await import('./diagramBatchImport');
-    });
-
-    beforeEach(() => {
-      store.setState({
-        diagram: null,
-        diagramHistory: { past: [], future: [] },
-        diagramImportBusy: false,
-      });
-    });
-
-    /** The sheet as the import prepares it: compact geometry, read in a session of its own. */
-    const sheetGeometry = (): CpGeometryTransport => {
-      const sheet = wasm.load_cp(SHEET_CP, 'sheet');
-      try {
-        return wasm.document_geometry(sheet) as CpGeometryTransport;
-      } finally {
-        wasm.free_document(sheet);
-      }
-    };
-    const runImport = () =>
-      importBatch.commitDiagramImport(
-        [{ geometry: sheetGeometry(), steps: [createStep()] }],
-        importBatch.importTarget(),
-        1,
-        10
-      );
-    const lineCount = () =>
-      state().oristudioCpDocument?.document.crease_pattern.line_segments.length;
-    const stepCount = () => state().diagram?.steps.length ?? 0;
-    /** A box drag over every line from `first` on: the imported sheet, wherever it was placed. */
-    const boxOverLinesFrom = (first: number): OristudioCpCommandPayload => {
-      const lines =
-        state().oristudioCpDocument?.document.crease_pattern.line_segments.slice(first - 1) ?? [];
-      const xs = lines.flatMap((line) => [line.a.x, line.b.x]);
-      const ys = lines.flatMap((line) => [line.a.y, line.b.y]);
-      return {
-        points: [
-          { x: Math.min(...xs) - 0.5, y: Math.min(...ys) - 0.5 },
-          { x: Math.max(...xs) + 0.5, y: Math.max(...ys) + 0.5 },
-        ],
-        replace_selection: true,
-      };
-    };
-    const copies = () => [storeIds(), kernelIds(), snapshotIds()];
-
-    it('undoes and redoes a select, the import and a select, one step each', async () => {
-      await select(boxOver(0, 1));
-      await expect(runImport()).resolves.toBe(1);
-      // The import clears the store's selection and keeps the kernel's flags, as on main.
-      expect(copies()).toEqual([[], [1, 2], [1, 2]]);
-      expect([lineCount(), stepCount()]).toEqual([8, 1]);
-      await select(boxOverLinesFrom(5));
-      expect(copies()).toEqual([
-        [5, 6, 7, 8],
-        [5, 6, 7, 8],
-        [5, 6, 7, 8],
-      ]);
-
-      const past = state().oristudioCpHistoryPast;
-      expect(past.map((entry) => entry.label)).toEqual([
-        'CreaseSelect',
-        'Import steps',
-        'CreaseSelect',
-      ]);
-      expect(past.map((entry) => Boolean(entry.selectedLines))).toEqual([true, false, true]);
-      expect(past[1]?.compoundId).toBeDefined();
-      expect(state().diagramHistory.past.at(-1)?.compoundId).toBe(past[1]?.compoundId);
-
-      // [store ids, kernel flags, snapshot flags], creases, steps — after each undo.
-      const undone = [
-        [[[], [1, 2], [1, 2]], 8, 1],
-        [
-          [
-            [1, 2],
-            [1, 2],
-            [1, 2],
-          ],
-          4,
-          0,
-        ],
-        [[[], [], []], 4, 0],
-      ];
-      for (const [expected, lines, steps] of undone) {
-        await expect(state().undo()).resolves.toBeUndefined();
-        expect([copies(), lineCount(), stepCount()]).toEqual([expected, lines, steps]);
-      }
-      expect(state().oristudioCpHistoryPast).toHaveLength(0);
-      expect(state().oristudioCpHistoryFuture).toHaveLength(3);
-
-      const redone = [
-        [
-          [
-            [1, 2],
-            [1, 2],
-            [1, 2],
-          ],
-          4,
-          0,
-        ],
-        [[[], [1, 2], [1, 2]], 8, 1],
-        [
-          [
-            [5, 6, 7, 8],
-            [5, 6, 7, 8],
-            [5, 6, 7, 8],
-          ],
-          8,
-          1,
-        ],
-      ];
-      for (const [expected, lines, steps] of redone) {
-        await state().redo();
-        expect([copies(), lineCount(), stepCount()]).toEqual([expected, lines, steps]);
-      }
-      expect(state().oristudioCpHistoryPast.map((entry) => Boolean(entry.compoundId))).toEqual([
-        false,
-        true,
-        false,
-      ]);
-      expect(state().oristudioCpHistoryFuture).toHaveLength(0);
-      expect(state().diagramHistory.past).toHaveLength(1);
-      expect(state().status).not.toBe('error');
-    });
-
-    it('still undoes an edit after the import on its own', async () => {
-      await select(boxOver(0, 1));
-      await runImport();
-      await select(boxOverLinesFrom(5));
-      await expect(
-        state().executeOristudioCpCommand('CreaseSetLineColor', {
-          line_ids: [5],
-          line_color: 'Cyan3',
-        })
-      ).resolves.toBe(true);
-
-      await state().undo();
-      expect(state().oristudioCpDocument?.document.crease_pattern.line_segments[4]?.color).not.toBe(
-        'Cyan3'
-      );
-      expect([copies(), lineCount(), stepCount()]).toEqual([
-        [
-          [5, 6, 7, 8],
-          [5, 6, 7, 8],
-          [5, 6, 7, 8],
-        ],
-        8,
-        1,
-      ]);
-      expect(state().oristudioCpHistoryPast.at(-1)?.label).toBe('CreaseSelect');
-    });
-
-    /**
-     * The import takes the store's snapshot for its undo entry as it starts, so
-     * a selection that lands while it runs must not write its flags into that
-     * snapshot: undoing the import would put them back into the kernel under
-     * the store's ids from before it.
-     */
-    it('leaves the import its undo snapshot when a selection lands meanwhile', async () => {
-      const selecting = select(boxOver(2, 3));
-      const importing = runImport();
-      await Promise.all([selecting, importing]);
-      await settle();
-      expect([lineCount(), stepCount()]).toEqual([8, 1]);
-
-      await state().undo();
-      expect([copies(), lineCount(), stepCount()]).toEqual([[[], [], []], 4, 0]);
-    });
-
-    describe('with compact undo entries', () => {
-      afterEach(() => {
-        vi.restoreAllMocks();
-      });
-
-      const client = () => kernel.client as ReturnType<typeof inProcessClient>;
-
-      it('puts the canvas back from the geometry before the import, both ways, every time', async () => {
-        const compact = vi.spyOn(client(), 'restoreFromCompact');
-        const structured = vi.spyOn(client(), 'restoreDocument');
-        const before = state().oristudioCpDocument;
-        await runImport();
-        const entry = state().oristudioCpHistoryPast.at(-1);
-        expect(entry?.compoundId).toBeDefined();
-        expect(entry?.document && 'geometry' in entry.document && entry.document.geometry).toBe(
-          before?.geometry
-        );
-
-        for (let round = 0; round < 2; round += 1) {
-          await state().undo();
-          expect([lineCount(), stepCount()]).toEqual([4, 0]);
-          await state().redo();
-          expect([lineCount(), stepCount()]).toEqual([8, 1]);
-        }
-        // One step in each history, travelling together.
-        expect(state().oristudioCpHistoryPast.map((each) => each.compoundId)).toEqual([
-          entry?.compoundId,
-        ]);
-        expect(state().diagramHistory.past.map((each) => each.compoundId)).toEqual([
-          entry?.compoundId,
-        ]);
-        expect(compact).toHaveBeenCalledTimes(4);
-        expect(structured).not.toHaveBeenCalled();
-      });
-
-      /**
-       * The cap drops the import's Edit half once enough edits follow it, and
-       * the compound history then drops its Diagram half too
-       * (`compoundHistory.ts`), so neither undoes half an import. The edits
-       * left still undo, from their compact geometry.
-       */
-      it('lets the cap take the import out of both histories', async () => {
-        await runImport();
-        const id = state().oristudioCpHistoryPast.at(-1)?.compoundId;
-        for (let edit = 0; edit < MAX_CP_HISTORY; edit += 1) {
-          await state().executeOristudioCpCommand('CreaseSetLineColor', {
-            line_ids: [1],
-            line_color: edit % 2 === 0 ? 'Cyan3' : 'Red1',
-          });
-        }
-        const past = state().oristudioCpHistoryPast;
-        expect(past).toHaveLength(MAX_CP_HISTORY);
-        expect(past.some((each) => each.compoundId === id)).toBe(false);
-        expect(state().diagramHistory.past.some((each) => each.compoundId === id)).toBe(false);
-        expect(past.every((each) => each.document && 'geometry' in each.document)).toBe(true);
-
-        for (let undo = 0; undo < MAX_CP_HISTORY; undo += 1) await state().undo();
-        expect(state().oristudioCpHistoryPast).toHaveLength(0);
-        // Back to just after the import, which stays: its undo went with the cap.
-        expect([lineCount(), stepCount()]).toEqual([8, 1]);
-        expect(state().oristudioCpDocument?.document.crease_pattern.line_segments[0]?.color).toBe(
-          'Red1'
-        );
-        expect(state().status).not.toBe('error');
-      });
     });
   });
 

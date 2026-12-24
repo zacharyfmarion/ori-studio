@@ -21,7 +21,13 @@ import {
   type FixtureLine,
 } from './capture.fixtures';
 import { captureStep } from './captureFolded';
-import { lacksPaperFaces, lacksXRayCreases, stepWithPaperFaces } from './stepPaperFaces';
+import { refreshKind } from './linkStatus';
+import {
+  lacksPaperFaces,
+  lacksXRayCreases,
+  selectedRefreshKind,
+  stepWithPaperFaces,
+} from './stepPaperFaces';
 
 const sheets = twoSquaresIndex();
 const [left] = sheetRegions(sheets);
@@ -97,6 +103,17 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
       })
     ).toBe(false);
     expect(lacksPaperFaces({ ...older, unknown: {} })).toBe(false);
+  });
+
+  it('is refreshed with the steps selected, its picture right as it is, and not by Refresh all', async () => {
+    const { now, older } = await captured();
+    expect(selectedRefreshKind(older, 'current', DEFAULT_DIAGRAM_STYLE)).toBe('refresh');
+    expect(refreshKind(older, 'current', DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    expect(selectedRefreshKind(now, 'current', DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    // Whatever Refresh all takes it takes too, and nothing whose link cannot be told.
+    expect(selectedRefreshKind(now, 'stale', DEFAULT_DIAGRAM_STYLE)).toBe('refresh');
+    for (const link of ['unknown', 'missing', undefined] as const)
+      expect(selectedRefreshKind(older, link, DEFAULT_DIAGRAM_STYLE)).toBeNull();
   });
 
   it('gets them from its pattern folded again while its link is current: the faces a capture keeps, the picture as it was', async () => {

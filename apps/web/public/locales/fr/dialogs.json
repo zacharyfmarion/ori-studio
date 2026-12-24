@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Abandonner",
     "message": "Votre projet actuel comporte des modifications non enregistrées. Fermer Ori Studio et les abandonner ?",
+    "startScreen": "Votre projet actuel comporte des modifications non enregistrées. Revenir à l'écran d'accueil et les abandonner ?",
     "title": "Abandonner les modifications non enregistrées ?"
   },
   "common": {
@@ -119,6 +120,31 @@
       "timeoutPartial_many": "Le solveur avait mis {{count}} sommets en place avant l’expiration du délai, et vous pouvez ajouter ce résultat partiel plutôt que le candidat brut.",
       "timeoutPartial_other": "Le solveur avait mis {{count}} sommets en place avant l’expiration du délai, et vous pouvez ajouter ce résultat partiel plutôt que le candidat brut."
     }
+  },
+  "cpEditor": {
+    "blankSquare": "Partir d’un carré vierge",
+    "empty": "Importez d’abord un patron ou partez d’un carré vierge",
+    "failed": "Impossible d’enregistrer ce patron de plis.",
+    "failedDetail": "Rien n’a changé. Réessayez.",
+    "file": {
+      "damaged": "Le fichier est peut-être endommagé ou ne contient aucun patron de plis.",
+      "first": "{{name}} a été ouvert, le premier patron de plis parmi les fichiers.",
+      "labels": "Les étiquettes de texte de {{name}} ont été laissées de côté.",
+      "opening": "Ouverture de {{name}}…",
+      "other": "{{name}} n’est pas un patron de plis.",
+      "otherDetail": "Choisissez un fichier .cp, .fold, .ori ou .orh.",
+      "slow": "L’opération a pris trop de temps.",
+      "unopened": "Impossible d’ouvrir {{name}}."
+    },
+    "keepEditing": "Continuer l’édition",
+    "lost": "L’éditeur a cessé de fonctionner. Votre patron de plis est toujours là.",
+    "lostEmpty": "L’éditeur s’est arrêté avant de pouvoir ouvrir un patron de plis.",
+    "opening": "Ouverture du patron de plis…",
+    "startFailed": "Impossible d’ouvrir ce patron de plis.",
+    "stopped": "L’éditeur a cessé de fonctionner",
+    "tryAgain": "Réessayer",
+    "unchecked": "La vérification de pliabilité n’a pas pu s’exécuter",
+    "unread": "Impossible de lire ce patron de plis."
   },
   "diagram": {
     "deleteStepConfirm": "Supprimer",
@@ -241,6 +267,16 @@
     "unfitPages": "Les pages {{pages}} ne peuvent pas contenir leurs étapes, même à la plus petite taille, et s’impriment au-delà de leurs marges.",
     "width": "Largeur",
     "writingPdf": "Création du PDF…"
+  },
+  "drawPattern": {
+    "apply": "Appliquer",
+    "discard": "Vos modifications de ce patron ne sont pas encore dans le diagramme. Fermer et les abandonner\u00a0?",
+    "editTitle": "Modifier le patron",
+    "fixToAdd": "Corrigez les erreurs de pliabilité pour ajouter cette étape",
+    "fixToApply": "Corrigez les erreurs de pliabilité pour appliquer ce patron",
+    "fromStep": "de l’étape {{number}}",
+    "fromStepChanged": "de l’étape {{number}}, modifié depuis dans Édition",
+    "title": "Dessiner un patron"
   },
   "export": {
     "allPatterns": "Tous les patrons",

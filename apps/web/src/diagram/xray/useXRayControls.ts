@@ -5,7 +5,7 @@ import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { activeAnchorPick } from '../../store/workspaceStore/diagramState';
 import { xrayDepthOf, withXRayDepth } from '../annotate/annotationModel';
-import { xrayDepthBucket } from '../annotate/annotationEventKind';
+import { depthBucket } from '../annotate/annotationEventKind';
 import {
   isKnownAnnotation,
   isLockedStep,
@@ -68,11 +68,7 @@ export function useXRayControls(step: DiagramStep, xray: KnownDiagramAnnotation)
       setDepth: (next: number) => {
         const changed = change((each) => withXRayDepth(each, next));
         if (changed)
-          trackDiagramMarkStyled(
-            'x_ray',
-            'depth',
-            xrayDepthBucket(withXRayDepth(xray, next).depth!)
-          );
+          trackDiagramMarkStyled('x_ray', 'depth', depthBucket(withXRayDepth(xray, next).depth!));
       },
       pick: () => store().setDiagramAnchorPick(picking ? null : { stepId, target: id }),
       resetAnchor: () => {

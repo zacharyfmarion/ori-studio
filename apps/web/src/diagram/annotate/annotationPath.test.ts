@@ -31,11 +31,15 @@ import {
   ARROW_BEND,
   MAX_PATH_NODES,
   arrowApex,
+  arrowShape,
   defaultBend,
+  flipAnnotationArc,
+  hookedArrowCubics,
   pathCubics,
   type PicturePoint,
 } from './annotationModel';
 import { arcReturn, derivedReturn } from './derivedReturn';
+import { paintedOnCanvas } from './paintedPathArrow.fixtures';
 
 const SQUARE = { width: 1, height: 1 };
 
@@ -204,6 +208,110 @@ describe('Reset', () => {
       ],
     };
     expect(resetPath(loop, SQUARE)).toBe(loop);
+  });
+});
+
+describe('a hooked arrow in Edit Path', () => {
+  const hooked: KnownDiagramAnnotation = {
+    id: 'h',
+    kind: 'valley-arrow',
+    from: [0.2, 0.5],
+    to: [0.5, 0.5],
+    bend: 0.2,
+    hook: true,
+  };
+  const edge: KnownDiagramAnnotation = { ...hooked, kind: 'mountain-arrow' };
+
+  it('shows its two ends, each with its handle: a valley fold’s loop, and a mountain fold’s U', () => {
+    for (const arrow of [hooked, edge]) {
+      const [hook] = hookedArrowCubics(arrow)!;
+      expect(pathNodesOf(arrow)).toEqual([
+        { at: [0.2, 0.5], out: [...hook![1]] },
+        { at: [0.5, 0.5], in: [...hook![2]] },
+      ]);
+      // Not shaped yet: the nodes it shows, as an arc's are.
+      expect(pathRepresentation(arrow)).toEqual({ shaped: false, nodes: 2 });
+    }
+  });
+
+  it('bakes its hook into its path on the first edit, drawing the same curve, its hook and its side kept', () => {
+    for (const arrow of [hooked, edge]) {
+      const shaped = arcToPath(arrow);
+      expect(shaped).toMatchObject({ hook: true, bend: 0.2 });
+      expect(pathCubics(shaped.path!)).toEqual(hookedArrowCubics(arrow));
+    }
+    const moved = movePathNode(hooked, 1, [0.55, 0.45]);
+    expect(moved).toMatchObject({ hook: true, bend: 0.2, to: [0.55, 0.45] });
+    expect(moved.path![0]).toEqual(pathNodesOf(hooked)![0]);
+    expect(pathRepresentation(moved)).toEqual({ shaped: true, nodes: 2 });
+  });
+
+  it('is hooked again by Reset Shape, to the side it kept, between its ends as they are now', () => {
+    const moved = movePathNode(hooked, 1, [0.55, 0.45]);
+    expect(canResetPath(moved)).toBe(true);
+    expect(resetPath(moved, SQUARE)).toEqual({ ...hooked, to: [0.55, 0.45] });
+    // Flipped since it was shaped, it hooks to the other side.
+    expect(arrowShape(resetPath(flipAnnotationArc(moved), SQUARE))).toEqual({
+      kind: 'hook',
+      side: -1,
+      look: 'loop',
+    });
+    // A U bent by a handle is the U again.
+    const bent = movePathHandle(edge, 0, 'out', [0.1, 0.3]);
+    expect(pathRepresentation(bent)).toEqual({ shaped: true, nodes: 2 });
+    expect(resetPath(bent, SQUARE)).toEqual(edge);
+  });
+
+  it('keeps the three points a U was shaped with when it had one at its top, until Reset Shape', () => {
+    const saved: KnownDiagramAnnotation = {
+      ...edge,
+      path: [
+        { at: [0.2, 0.5], out: [0.18, 0.42] },
+        { at: [0.35, 0.3], in: [0.2, 0.33], out: [0.5, 0.27] },
+        { at: [0.5, 0.5], in: [0.51, 0.43] },
+      ],
+    };
+    expect(pathRepresentation(saved)).toEqual({ shaped: true, nodes: 3 });
+    expect(pathNodesOf(saved)).toEqual(saved.path);
+    expect(resetPath(saved, SQUARE)).toEqual(edge);
+  });
+
+  it('shows a fold-and-unfold arrow’s return as the canvas draws it, and writes it so: the arrow drawn as before', () => {
+    for (const hook of [true, 'tip'] as const)
+      for (const bend of [0.2, -0.2])
+        for (const tightReturn of [false, true])
+          for (const fromTail of [false, true]) {
+            const unfold: KnownDiagramAnnotation = {
+              ...hooked,
+              kind: 'fold-unfold-arrow',
+              hook,
+              bend,
+              constantHead: true,
+              ...(tightReturn ? { tightReturn } : {}),
+              ...(fromTail ? { fromTail } : {}),
+            };
+            const label = `${hook} ${bend} ${tightReturn} ${fromTail}`;
+            const painted = paintedOnCanvas(unfold);
+            const shown = pathNodesOf(unfold)!;
+            // After the tip, the one curve its return is drawn along.
+            expect(pathCubics(shown.slice(returnTurnOf(unfold)!)), label).toEqual(
+              painted.returnCurve
+            );
+            // Any node put down where it is shown writes both halves: its loop, its return, its
+            // head and where its stroke starts drawn exactly as they were.
+            for (const node of shown.keys()) {
+              const written = movePathNode(unfold, node, shown[node]!.at);
+              expect(written, `${label} ${node}`).toMatchObject({
+                hook,
+                bend,
+                path: expect.any(Array),
+                back: expect.any(Array),
+              });
+              expect(paintedOnCanvas(written).geometry, `${label} ${node}`).toEqual(
+                painted.geometry
+              );
+            }
+          }
   });
 });
 

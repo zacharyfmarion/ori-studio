@@ -1,6 +1,7 @@
 import { ViewportStatusReadout } from '../../ui/ViewportStatusReadout';
 import { useFoldReveal } from '../../../fold/canvas/useFoldReveal';
 import { useFoldOrderInspection } from '../../../fold/orders/useFoldOrderInspection';
+import { useFoldCreaseCollapseConstraints } from '../../../fold/creaseCollapse/useFoldCreaseCollapseConstraints';
 import { foldRegionTint } from '../../../fold/canvas/foldPaneOverlays';
 import { useFoldImportOrderUi } from '../../../fold/orders/foldImportOrderUi';
 import { foldOrderChoiceKey } from '../../../fold/io/foldImportFlow';
@@ -76,6 +77,7 @@ import { useFoldPaneSpread } from '../../../fold/canvas/useFoldPaneSpread';
 import { useFoldStateView } from '../../../fold/canvas/useFoldStateView';
 import { useFoldToolPreview } from '../../../fold/canvas/useFoldToolPreview';
 import { foldShownPreview, foldWindowShown } from '../../../fold/canvas/foldHeldPreview';
+import { useFoldPreviewArrows } from '../../../fold/canvas/useFoldPreviewArrows';
 import { useFoldStepLetters } from '../../../fold/canvas/useFoldStepLetters';
 import { useFoldWindowInset } from '../../../fold/canvas/useFoldWindowInset';
 import { useFoldWovenInterval } from '../../../fold/canvas/useFoldWovenInterval';
@@ -206,6 +208,12 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   // when the state is its own step being committed.
   useFoldPlacedToolDrop(tools, committing);
   useEffect(() => registerFoldCanvasVerbs(verbs), [verbs]);
+  // A Collapse's orders reviewed: the Layer order dialog chooses among them, as Edit layer order… asks.
+  const constrain = useFoldCreaseCollapseConstraints(
+    session,
+    preview.creaseCollapse ?? null,
+    verbs.acceptCollapseOrder
+  );
   // The menus' and the step cards' Valley / Mountain / Precrease arm the tools' fold.
   useEffect(() => registerFoldKindControl(foldToolKindControl(tools)), [tools]);
 
@@ -392,6 +400,10 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
     settled: placed.settled,
     seen: toolState.picks[0]?.placed?.seen ?? null,
   });
+  // On a flat one, the arrows a diagram draws for the step.
+  const arrows = useFoldPreviewArrows(
+    resolvingOrder || posed.view.placed ? null : (preview.arrowStep ?? null)
+  );
 
   // --- The tool's feedback on each pane: a crimp's first line while its
   // second is located; a vertex fold's vertex and choices on the folded one
@@ -708,6 +720,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                         {inks && (
                           <FoldActionLayer
                             action={resolvingOrder ? null : preview.action}
+                            arrows={arrows}
                             // On a 3D picture, the arrow as the picture draws it; the letters are the state the tools pick on's.
                             placed={placedArrow}
                             creases={
@@ -716,7 +729,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
                             letters={posed.posed ? undefined : letters}
                             view={camera}
                             style={style}
-                            outline={view.scene?.subfaces.flatMap((cell) => cell.polygon) ?? []}
+                            cells={view.scene?.subfaces ?? []}
                             ground={inks.ground}
                           />
                         )}
@@ -793,6 +806,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
           inspection={inspection}
           resolution={preview.orderResolution}
           acceptOrder={verbs.acceptOrder}
+          constrain={constrain}
           orderReady={
             !!preview.step &&
             !!preview.landed &&

@@ -39,6 +39,12 @@ const ignore = () => undefined;
  * screen's own `<h1>` ("Start a new origami workspace") heads a control panel rather than
  * describing the page, and a crawler reading bytes should not have to guess what the page is
  * about. It is visually hidden, so it takes no part in the first paint.
+ *
+ * Two things about the live page are settled by the visit, which a build cannot see: which
+ * figure it shows, and whether the holiday decorations are up. The figure's frame is empty
+ * until the app draws it, and so is the copy's, which names nobody for a figure it does not
+ * know. The decorations are written out of sight, for the body script to show when they are
+ * up.
  */
 export function StaticLanding() {
   const { t } = useTranslation();
@@ -46,6 +52,8 @@ export function StaticLanding() {
     <>
       <h1 style={visuallyHidden}>{sitePageTitle(t, 'landing')}</h1>
       <WelcomePage
+        figure={null}
+        trim="held"
         preparing={false}
         errorMessage={null}
         showWelcomeOnStartup

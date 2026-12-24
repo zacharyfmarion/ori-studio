@@ -14,8 +14,11 @@ import {
   type DiagramBatchActions,
   type DiagramBatchActionState,
 } from './actions/diagramBatchActions';
-import { refreshDiagramSteps, stopRefreshAll } from './capture/captureQueue';
-import { refreshKind, type DiagramLinkStatus } from './capture/linkStatus';
+import { refreshDiagramSteps } from './capture/captureQueue';
+import type { DiagramLinkStatus } from './capture/linkStatus';
+import { selectedRefreshKind } from './capture/stepPaperFaces';
+import { stopStepsRun } from './capture/stepsRun';
+import { isStepViewMode, stepViewModeOf } from './capture/stepViewCarry';
 import { linkStatusNow, useDiagramLinkStatuses } from './capture/useLinkStatus';
 import {
   isLockedStep,
@@ -43,7 +46,7 @@ function batchGate(
   diagram: DiagramDocument,
   ids: readonly string[],
   readOnly: boolean,
-  refreshing: DiagramBatchActionState['refreshing'],
+  run: DiagramBatchActionState['run'],
   statusOf: (step: DiagramStep) => DiagramLinkStatus | null | undefined
 ): DiagramBatchActionState {
   const selected = new Set(ids);
@@ -54,6 +57,7 @@ function batchGate(
   let refreshable = 0;
   let poseAgain = 0;
   let placed = false;
+  let takesView = false;
   let number = 0;
   for (const entry of diagram.steps) {
     if (isTurn(entry)) {
@@ -72,7 +76,8 @@ function batchGate(
       continue;
     }
     if (isPlacedStep(entry)) placed = true;
-    const kind = refreshKind(entry, statusOf(entry) ?? undefined, diagram.style);
+    if (isStepViewMode(stepViewModeOf(entry))) takesView = true;
+    const kind = selectedRefreshKind(entry, statusOf(entry) ?? undefined, diagram.style);
     if (kind === 'refresh') refreshable += 1;
     else if (kind === 'pose') poseAgain += 1;
   }
@@ -88,8 +93,9 @@ function batchGate(
     canMoveLater: canNudgeSteps(diagram, selected, 1),
     refreshable,
     poseAgain,
-    refreshing,
+    run,
     placed,
+    takesView,
   };
 }
 
@@ -122,7 +128,7 @@ function bindBatchActions(
         if (refreshed > 0) trackDiagramStepsActedOn('refresh', refreshed, via);
       });
     },
-    stopRefreshing: stopRefreshAll,
+    stopRefreshing: stopStepsRun,
     duplicate: () => {
       if (store().duplicateDiagramSteps(ids)) trackDiagramStepsActedOn('duplicate', count, via);
     },
@@ -161,13 +167,7 @@ export function diagramBatchActions(
   const state = useWorkspaceStore.getState();
   const { diagram, diagramSelectedStepIds: ids } = state;
   if (!diagram || ids.length < 2) return null;
-  const gate = batchGate(
-    diagram,
-    ids,
-    state.diagramReadOnly,
-    state.diagramRefreshAll,
-    linkStatusNow
-  );
+  const gate = batchGate(diagram, ids, state.diagramReadOnly, state.diagramStepsRun, linkStatusNow);
   return bindBatchActions(ids, gate, t, via);
 }
 
@@ -188,7 +188,7 @@ const NO_STEPS: readonly DiagramStep[] = [];
 /**
  * {@link diagramBatchActions} for the Step pane, which shows them all the
  * time: rebuilt whenever the selection, the diagram, a selected step's link
- * or a refresh run changes.
+ * or the run going changes.
  *
  * The selected steps' links are checked in the background, as the grid checks
  * every card's (`useDiagramLinkStatuses`): ⌘A can select hundreds, and
@@ -200,7 +200,7 @@ export function useDiagramBatchActions(): DiagramBatchActions | null {
   const diagram = useWorkspaceStore((state) => state.diagram);
   const ids = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const refreshing = useWorkspaceStore((state) => state.diagramRefreshAll);
+  const run = useWorkspaceStore((state) => state.diagramStepsRun);
   const several = ids.length > 1;
   const steps = useMemo(() => {
     if (!diagram || !several) return NO_STEPS;
@@ -216,10 +216,10 @@ export function useDiagramBatchActions(): DiagramBatchActions | null {
         ? null
         : bindBatchActions(
             ids,
-            batchGate(diagram, ids, readOnly, refreshing, (step) => statuses.get(step.id)),
+            batchGate(diagram, ids, readOnly, run, (step) => statuses.get(step.id)),
             t,
             'pane'
           ),
-    [diagram, ids, several, readOnly, refreshing, statuses, t]
+    [diagram, ids, several, readOnly, run, statuses, t]
   );
 }

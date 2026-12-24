@@ -1,0 +1,82 @@
+/*
+ * The View or Settings sheet (ViewSheet.tsx). Touch-only: under a fine pointer
+ * the pane is docked and nothing opens this, and every rule here sits under the
+ * coarse-pointer query it was written in, so nothing changes for a mouse.
+ */
+@media (pointer: coarse) {
+  /*
+   * The sheet. `position: fixed`, so unlike the trigger it is *not* inside
+   * `.app-layout` for layout purposes and does not inherit the safe-area padding
+   * that element applies once for the whole app — it has to inset itself.
+   */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) 0;
+    background: var(--overlay-dim);
+    backdrop-filter: blur(4px);
+  }
+
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    /* Wider than the 260px column it replaces: the pane's controls are what ran
+       out of room in the dock, and a sheet has the width to spare. */
+    width: min(340px, 88vw);
+    min-height: 0;
+    border-left: 1px solid var(--border-default);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-context-menu);
+    animation: sheet-in 0.18s ease-out;
+  }
+
+  .sheet:focus {
+    outline: none;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border-default);
+    background: var(--bg-primary);
+  }
+
+  .title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The pane inside is a `.panel-shell`, which is `height: 100%` — so the body
+     has to be a definite box for its `.panel-body` to scroll rather than grow. */
+  .body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    /* Reaching the end of the pane must not start scrolling the app behind it. */
+    overscroll-behavior: contain;
+  }
+
+  @keyframes sheet-in {
+    from {
+      transform: translateX(100%);
+    }
+  }
+}
+
+@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  .sheet {
+    animation: none;
+  }
+}

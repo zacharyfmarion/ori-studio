@@ -582,41 +582,61 @@ impl Imports {
             no_choice(import, choice)?;
             return match &held.stored {
                 JumpOp::Collapse(collapse) => Ok(Outcome::Ok(collapse.clone())),
-                JumpOp::CpJump(_) => Err(IoCallError::invalid(format!(
-                    "import {import} is no Collapse"
-                ))),
+                JumpOp::CpJump(_) => Err(no_collapse(import)),
             };
         }
-        let held = self.flat(import)?;
-        if !matches!(held.source, Source::Collapse { .. }) {
-            return Err(IoCallError::invalid(format!(
-                "import {import} is no Collapse"
-            )));
-        }
+        let stored = self
+            .collapse_state(import, choice)?
+            .and_then(|state| jump::order_json(&state));
+        Ok(match stored {
+            Ok(order_json) => Outcome::Ok(self.collapse_op_of(import, order_json)?),
+            Err(refusal) => Outcome::Refused(refusal.into()),
+        })
+    }
+
+    /// The state the order `choice` picks of a held flat Collapse lands, as
+    /// its op lands it, or why that order lands nothing: what the Layer
+    /// order dialog opens on for it ([`super::collapse_order`]). A 3D one, not
+    /// a Collapse, or a choice that names no order, is the caller's mistake.
+    pub(super) fn collapse_state(
+        &self,
+        import: u32,
+        choice: &[usize],
+    ) -> Result<Result<State, IoRefusal>, IoCallError> {
+        let held = self.collapsing(import)?;
         let order = held
             .completions
             .order(choice)
             .ok_or_else(|| IoCallError::invalid(format!("choice {choice:?} names no order")))?;
-        let stored = held
-            .pattern
-            .state(order)
-            .map_err(IoRefusal::from)
-            .and_then(|state| jump::order_json(&state));
-        Ok(match stored {
-            Ok(order_json) => match held
-                .source
-                .op(&held.pattern, order_json, Viewed::default(), None)
-                .1
-            {
-                JumpOp::Collapse(collapse) => Outcome::Ok(collapse),
-                JumpOp::CpJump(_) => {
-                    return Err(IoCallError::invalid(format!(
-                        "import {import} is no Collapse"
-                    )));
-                }
-            },
-            Err(refusal) => Outcome::Refused(refusal.into()),
-        })
+        Ok(held.pattern.state(order).map_err(IoRefusal::from))
+    }
+
+    /// The op that lands a held flat Collapse with the order `order_json`
+    /// stores, by witnesses over its paper, as its step stores it: its
+    /// stretches, lines and held point, and that order. Nothing lands.
+    pub(super) fn collapse_op_of(
+        &self,
+        import: u32,
+        order_json: String,
+    ) -> Result<Collapse, IoCallError> {
+        let held = self.collapsing(import)?;
+        match held
+            .source
+            .op(&held.pattern, order_json, Viewed::default(), None)
+            .1
+        {
+            JumpOp::Collapse(collapse) => Ok(collapse),
+            JumpOp::CpJump(_) => Err(no_collapse(import)),
+        }
+    }
+
+    /// A held flat Collapse; anything else is the caller's mistake.
+    fn collapsing(&self, import: u32) -> Result<&Held, IoCallError> {
+        let held = self.flat(import)?;
+        match held.source {
+            Source::Collapse { .. } => Ok(held),
+            Source::File { .. } => Err(no_collapse(import)),
+        }
     }
 
     /// Hold an opened pattern and say what it is: its handle, summary and
@@ -820,7 +840,8 @@ impl Imports {
         held.layer = None;
         // A Collapse keeps its parent's flat creases, which Edit folds into
         // other faces than the pattern's: its order is chosen in its own
-        // ‹ n of m ›, and its step never turns.
+        // ‹ n of m ›, or in the dialog opened as Adjust order opens a state
+        // (`super::collapse_order`), and its step never turns.
         let Source::File { cp_json, .. } = &held.source else {
             return Ok(Outcome::Refused(
                 IoRefusal::LayerUnavailable { reason: "collapse" }.into(),
@@ -1126,6 +1147,11 @@ fn lands_in_3d(import: u32) -> IoCallError {
     IoCallError::invalid(format!(
         "import {import} lands in 3D with its one order: only a pick, a Collapse's op or a release takes it"
     ))
+}
+
+/// An import asked for as a Collapse that is a file's.
+fn no_collapse(import: u32) -> IoCallError {
+    IoCallError::invalid(format!("import {import} is no Collapse"))
 }
 
 /// A choice of an import that lands in 3D, which has its one order: none.

@@ -41,6 +41,7 @@ import {
   randomFoldId,
   swivelKindOf,
   swivelValleyOnOf,
+  type FoldCollapseOp,
   type FoldCrimpOp,
   type FoldDirection,
   type FoldMark,
@@ -240,6 +241,15 @@ export interface FoldCanvasVerbs {
    */
   commit: () => boolean;
   acceptOrder?: () => boolean;
+  /**
+   * Commit `op` in place of a Collapse's order on screen: the Collapse's op
+   * for the order Edit layer order… chose in the Layer order dialog, for the
+   * step whose key was `stepKey` when the dialog opened
+   * (`fold/creaseCollapse/useFoldCreaseCollapseConstraints`). Whether it
+   * committed: not when Use this order could not, nor once the step on
+   * screen is another, or not a Collapse.
+   */
+  acceptCollapseOrder?: (op: FoldCollapseOp, stepKey: string) => boolean;
   /** Escape's rung: let go of what the tool holds; whether it held anything. */
   cancel: () => boolean;
   /** Clear the Divide-line marks made on the step on screen. */
@@ -796,6 +806,29 @@ export function useFoldCanvasVerbs(
 
   const verbs = useMemo<FoldCanvasVerbs>(() => {
     const state = () => tools.store.getState();
+    /**
+     * The step whose orders are reviewed, and how many there are, when its
+     * order previewed can be committed now: landed, for the tools' input on
+     * screen, with nothing else committing.
+     */
+    const acceptable = () => {
+      const { preview, session } = live.current;
+      const resolution = preview.orderResolution;
+      if (
+        !resolution?.active ||
+        resolution.waiting ||
+        resolution.failed ||
+        !preview.step ||
+        !preview.landed ||
+        preview.landing ||
+        preview.refused ||
+        session.readOnly ||
+        committing.current ||
+        resolution.inputKey !== foldToolInputKey(state())
+      )
+        return null;
+      return { step: preview.step, count: resolution.count };
+    };
     /** Commit once the step for the tools' input `tool` lands on the step on screen now. */
     const queue = (tool: FoldToolState) =>
       setQueued({ input: foldToolInputKey(tool), cursor: live.current.session.cursorId });
@@ -1736,24 +1769,20 @@ export function useFoldCanvasVerbs(
       },
 
       acceptOrder: () => {
-        const { preview, session } = live.current;
-        const resolution = preview.orderResolution;
-        if (
-          !resolution?.active ||
-          resolution.waiting ||
-          resolution.failed ||
-          !preview.step ||
-          !preview.landed ||
-          preview.landing ||
-          preview.refused ||
-          session.readOnly ||
-          committing.current ||
-          resolution.inputKey !== foldToolInputKey(state())
-        )
+        const accepted = acceptable();
+        if (!accepted) return false;
+        setQueued(null);
+        trackFoldOrderResolved('accepted', 'tool', accepted.count, 'pager');
+        commitOp(accepted.step.op, accepted.step.choices);
+        return true;
+      },
+      acceptCollapseOrder: (op, stepKey) => {
+        const accepted = acceptable();
+        if (!accepted || accepted.step.key !== stepKey || accepted.step.op.kind !== 'collapse')
           return false;
         setQueued(null);
-        trackFoldOrderResolved('accepted', 'tool', resolution.count);
-        commitOp(preview.step.op, preview.step.choices);
+        trackFoldOrderResolved('accepted', 'tool', accepted.count, 'dialog');
+        commitOp(op, accepted.step.choices);
         return true;
       },
       commit: () => {

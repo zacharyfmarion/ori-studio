@@ -19,9 +19,10 @@ export type AnalyticsProperties = Record<string, AnalyticsPropertyValue>;
 /**
  * Where a diagram step's picture came from when it was added (D18 of the
  * Diagram plan). `empty` is a step added with nothing in it yet; `fold` a
- * Fold step's state (the Fold plan's D17).
+ * Fold step's state (the Fold plan's D17); `pattern` a crease pattern drawn for
+ * the step, which it owns.
  */
-export type DiagramStepAddedSource = 'empty' | 'references' | 'svg' | 'raster' | 'fold';
+export type DiagramStepAddedSource = 'empty' | 'references' | 'svg' | 'raster' | 'fold' | 'pattern';
 
 /**
  * A Fold step's op, as `fold step added` names it (the document's `FoldOpKind`, without Import CP's,
@@ -277,9 +278,11 @@ export type FoldSheetShape = 'square' | 'rectangle' | 'polygon';
  * Which control added a diagram step. `grid` is the Diagram workspace's own:
  * the header's Add step, the empty state, and Insert before / after. `fold`
  * is a pull from Fold: the Diagram's From Fold… browser or Fold's Send to
- * Diagram, which `fold step sent to diagram` tells apart.
+ * Diagram, which `fold step sent to diagram` tells apart. `pattern_editor` is
+ * the crease pattern editor opened from the Diagram.
  */
-export type DiagramStepAddedVia = 'grid' | 'references' | 'drop' | 'batch' | 'fold';
+export type DiagramStepAddedVia =
+  'grid' | 'references' | 'drop' | 'batch' | 'fold' | 'pattern_editor';
 
 /** What a turn between steps is (D22). */
 export type DiagramTurnAddedKind = 'turn_over' | 'rotate';
@@ -313,6 +316,12 @@ export type DiagramPictureUploadOutcome =
  * its area is on (Revision 2).
  */
 export type DiagramStepOpenedVia = 'keyboard' | 'double_click' | 'card' | 'command' | 'pose_again';
+
+/**
+ * Where a step's instruction was written: on its card in the Steps view, or in
+ * the Step pane's or the Layers pane's field.
+ */
+export type DiagramInstructionEditedVia = 'card' | 'step_pane' | 'layers_pane';
 
 /** Which half of the detail a step opened in. */
 export type DiagramStepOpenedMode = 'pose' | 'annotate';
@@ -420,8 +429,9 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
  * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
- * pleat arrow's Constant Arrowhead Size; a push arrow's Shape; and a repeat
- * arrow's Repeats.
+ * pleat arrow's Constant Arrowhead Size; a push arrow's Shape, and a valley,
+ * mountain or fold-and-unfold arrow's; a repeat arrow's Repeats; and a fold
+ * arrow's Behind, how its stretches behind a flap are drawn.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -434,10 +444,17 @@ export type DiagramMarkStyleOption =
   | 'visibility'
   | 'constant_head'
   | 'shape'
-  | 'repeats';
+  | 'repeats'
+  | 'behind_look';
 
 /** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
 export type DiagramPushShapeName = 'straight' | 'fishtail';
+
+/** A valley, mountain or fold-and-unfold arrow's Shape: an arc, or hooked. */
+export type DiagramFoldArrowShapeName = 'arc' | 'hook';
+
+/** How a fold arrow's stretches behind a flap are drawn, as its Behind row sets it: dotted, or left out. */
+export type DiagramBehindLookName = 'dotted' | 'hidden';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
@@ -450,14 +467,16 @@ export type DiagramRepeatsBucket = '1' | '2' | '3+';
  * on or off; a star filled or an outline; a size or a turn set by the
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
- * to the window's centre (`auto`); a push arrow's shape; a repeat arrow's
- * count, bucketed.
+ * to the window's centre (`auto`); a push arrow's shape, or a fold arrow's;
+ * a repeat arrow's count, bucketed; a fold arrow's look behind a flap.
  */
 export type DiagramMarkStyleValue =
   | 'on'
   | 'off'
   | DiagramStarFillName
   | DiagramPushShapeName
+  | DiagramFoldArrowShapeName
+  | DiagramBehindLookName
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket
@@ -482,10 +501,10 @@ export type DiagramShapedArrowHalf = 'out' | 'return';
  * or a corner, a node taken out, or a node nudged with the arrow keys.
  */
 /**
- * Which ends of a mark were first put behind a flap (15e): its tail (a line's
- * start), its tip (a line's end), both, or a circle's whole ring.
+ * Which of a mark's Depths first put it under a flap (15e): an arrow's at its
+ * tail or at its tip, or the one a line or a circle has for the whole of it.
  */
-export type DiagramBehindEnds = 'tail' | 'tip' | 'both' | 'whole';
+export type DiagramBehindEnds = 'tail' | 'tip' | 'whole';
 
 /**
  * How an enlarged step got its frame (Revision 2): the Enlarged toggle turned
@@ -525,7 +544,7 @@ export type DiagramEnlargementValue =
 /** A fixed Size, bucketed: never the value. */
 export const DIAGRAM_ENLARGE_SIZE_BUCKETS = [1.5, 2, 3, 6] as const;
 
-/** How many layers lie over an end put behind a flap: one, two, or three and more. */
+/** How many flaps a mark first goes under: one, two, or three and more. */
 export type DiagramBehindLayers = '1' | '2' | '3+';
 
 /** Which way a mark was flipped in Annotate: left to right, or top to bottom. */
@@ -678,11 +697,19 @@ export type DiagramCaptureOutcome =
 
 /**
  * Which flow captured a picture: linking a step, relinking it, Refresh on one
- * step, Refresh all, or Refresh on the selected steps. A Pose verb is
- * `diagram picture posed`.
+ * step, Refresh all, Refresh on the selected steps, or landing a pattern the
+ * step owns from the crease pattern editor. A Pose verb is `diagram picture
+ * posed`.
  */
 export type DiagramCaptureVia =
-  'link' | 'relink' | 'refresh' | 'refresh_all' | 'refresh_selected' | 'show_as' | 'duplicate_as';
+  | 'link'
+  | 'relink'
+  | 'refresh'
+  | 'refresh_all'
+  | 'refresh_selected'
+  | 'show_as'
+  | 'duplicate_as'
+  | 'pattern_editor';
 
 /** A way a linked step shows its pattern (D19), in the event's own spelling. */
 export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
@@ -696,10 +723,11 @@ export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate';
 
 /**
  * Where a step started its flat pose afresh, offered the step before it to
- * carry from: linked shown Folded (`link`), Show as Folded outside Pose
- * (`show_as`), or Pose's own Folded (`pose`).
+ * carry from: linked shown Folded (`link`), drawn in the crease pattern editor
+ * (`pattern_editor`), Show as Folded outside Pose (`show_as`), or Pose's own
+ * Folded (`pose`).
  */
-export type DiagramPoseCarryVia = 'link' | 'show_as' | 'pose';
+export type DiagramPoseCarryVia = 'link' | 'pattern_editor' | 'show_as' | 'pose';
 
 /**
  * How a carry went: `carried`, or why the step kept the pose it was asked
@@ -713,8 +741,11 @@ export type DiagramPoseCarryResult =
 /** The share of the paper a carried pose keeps where it was, bucketed. */
 export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
 
-/** Which of Copy view from's entries a view was copied from: Previous step, or a step picked by its number. */
-export type DiagramViewCopiedFrom = 'previous' | 'step';
+/**
+ * Which of Copy view from's entries a view was copied from: Previous step, a
+ * step picked by its number, or, with several steps selected, one of them.
+ */
+export type DiagramViewCopiedFrom = 'previous' | 'step' | 'selected';
 
 /** How the step a view was copied onto shows its paper: in 3D, folded flat, or as a crease pattern. */
 export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern';
@@ -934,10 +965,13 @@ export type LandingCta = 'discord' | 'github' | 'scroll' | 'download' | 'start';
 export type CommunityLinkSurface = 'toolbar';
 
 /**
- * A model the site shows with its designer's leave, as a stable id of ours: never the
- * model's title or its designer's name.
+ * A model the site or the start screen shows with its designer's leave, as a stable id of
+ * ours: never the model's title or its designer's name.
  */
-export type DesignerLinkModel = 'christmas-tree-card';
+export type DesignerLinkModel = 'christmas-tree-card' | 'penguin' | 'woven-heart';
+
+/** Where a designer's link was followed from. */
+export type DesignerLinkSurface = 'fold-page' | 'start-screen';
 
 /**
  * Which desktop build a download was started for.
@@ -1406,6 +1440,8 @@ export type CommandGroup = 'file' | 'edit' | 'view' | 'cp' | 'bp' | 'optimize' |
  */
 export type ContextMenuSurface =
   | 'crease-pattern'
+  // The crease pattern editor's window, over the Diagram.
+  | 'pattern-editor'
   | 'bp-packing'
   | 'tree'
   | 'design-tree'
@@ -2129,11 +2165,16 @@ export const ANALYTICS_EVENTS = {
   diagramPictureUploaded: 'diagram picture uploaded',
   /** A step opened in detail, by Enter or a double-click: whether the detail is used. */
   diagramStepOpened: 'diagram step opened',
+  /** A step's instruction written, once a sitting at a field: whether writing on the cards is found and used. */
+  diagramInstructionEdited: 'diagram instruction edited',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
   diagramPoseCarried: 'diagram pose carried',
-  /** Copy view from's Apply gave a step another step's view, and its layer spread: whether matching two steps' views gets used. */
+  /**
+   * Copy view from's Apply gave a step, or the steps selected, another step's
+   * view, and its layer spread: whether matching steps' views gets used.
+   */
   diagramViewCopied: 'diagram view copied',
   /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
   diagramSimulationResumed: 'diagram simulation resumed',
@@ -2347,11 +2388,12 @@ export const ANALYTICS_EVENTS = {
    */
   communityLinkOpened: 'community link opened',
   /**
-   * The link to where a pictured model's designer offers it was followed.
+   * A link to the designer of a model we show was followed: to their own page, or to
+   * where they offer the model's diagram.
    *
-   * A site page shows a designer's work with their leave and a link in return. Whether
-   * anyone follows it is what we can tell that designer, and what says the link earns
-   * its place beside the picture.
+   * We show a designer's work with their leave and a link in return. Whether anyone
+   * follows it is what we can tell that designer, and what says the link earns its place
+   * beside the picture.
    */
   designerLinkOpened: 'designer link opened',
   orieditaShortcutsImported: 'oriedita shortcuts imported',
@@ -2378,7 +2420,8 @@ export const ANALYTICS_EVENTS = {
    * `pane` names which side pane the sheet opened on (`cp-view-controls`,
    * `cp-properties`, `simulator-view-controls`, the Diagram's `diagram-step`,
    * `diagram-page` and `diagram-layers`, Fold's `fold-step` and `fold-paper`)
-   * — an enum, never content.
+   * — an enum, never content. `surface: 'pattern-editor'` is the View sheet of
+   * the crease pattern editor's window; the shell's own carries none.
    */
   viewDrawerOpened: 'view drawer opened',
   /**
@@ -2411,6 +2454,8 @@ export const ANALYTICS_EVENTS = {
    * question replacing a visible rail with a button raises. No menu action
    * reaches it, so the `command invoked` chokepoint cannot see it, and `cp tool
    * used` counts what was picked rather than whether the surface was found.
+   * `surface: 'pattern-editor'` is the crease pattern editor's window; Edit's
+   * own carries none.
    */
   cpToolPickerOpened: 'cp tool picker opened',
   /**
@@ -2529,6 +2574,9 @@ export const ANALYTICS_EVENTS = {
    * `trackHeldFaceChanged`; never a face, a point or a sheet.
    */
   heldFaceChanged: 'held face changed',
+  /** The crease pattern editor's window, sent by its gateway (`trackPatternEditor.ts`). */
+  patternEditorOpened: 'pattern editor opened',
+  patternEditorClosed: 'pattern editor closed',
 } as const;
 
 /**

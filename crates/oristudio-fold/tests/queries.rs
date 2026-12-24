@@ -456,6 +456,37 @@ fn a_mountain_fold_behind_is_a_hidden_line() {
     assert_eq!(summary.layers, Some(2));
 }
 
+/// A flap of two layers — the book's lower half, both its layers — folded
+/// up over the upper half. The grip is on the top layer; folded over, that
+/// layer lies under the flap's other layer where it lands. That layer
+/// arrives with it and hides nothing of its way there, so the arrow's head
+/// is in front. Folded behind instead, the flap's point lands under the two
+/// layers that stay still, and only those count.
+#[test]
+fn a_flap_folded_over_hides_nothing_of_its_own_landing() {
+    let b = book();
+    for (direction, still_over) in [(Valley, 0), (Mountain, 2)] {
+        let folded = fold(&b, &all(y_eq(0.5), [0.25, 0.25], direction));
+        assert_eq!(folded.report.analysis.moving.len(), 2, "both layers move");
+        let g = folded
+            .action(&b, ActionKind::Fold)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let grip = g.grip.unwrap_or_else(|| panic!("no grip"));
+        assert_eq!(grip.hidden_at, 0, "the flap is on top");
+        // Every landed layer over the grip's face there, moved or not.
+        let image = xy(grip.image);
+        let stack = folded
+            .state
+            .stack_at(image)
+            .unwrap_or_else(|| panic!("no stack"));
+        let sheet = top_sheet_point(&b, xy(grip.at));
+        let own = folded.state.face_at(sheet).unwrap_or_else(|| panic!("off"));
+        let depth = stack.iter().position(|&f| f == own);
+        assert_eq!(depth, Some(still_over + 1), "{direction:?}: {stack:?}");
+        assert_eq!(grip.hidden_image, Some(still_over), "{direction:?}");
+    }
+}
+
 #[test]
 fn a_precrease_arrow_has_no_landed_cover() {
     let parent = square();

@@ -13,8 +13,9 @@ import { centredDashOffset, penDashPt, penForRole } from '../../lib/paper/paperS
 
 /**
  * One annotation line as the painter draws it (`lineElement`): its role's
- * pen at its pt width, its dash centred on it. In the drawing's own px,
- * where a pt is {@link PT_TO_CSS_PX} of them.
+ * pen at its pt width, its dash centred on it — on a dash, or on the dot it
+ * says (`dashCentre`). In the drawing's own px, where a pt is
+ * {@link PT_TO_CSS_PX} of them.
  */
 function AnnotationLineShape({ line, style }: { line: AnnotationLine; style: PaperStyle }) {
   const pen = penForRole(style, line.role);
@@ -31,7 +32,7 @@ function AnnotationLineShape({ line, style }: { line: AnnotationLine; style: Pap
       strokeWidth={pen.width * PT_TO_CSS_PX}
       strokeLinecap={pen.cap}
       strokeDasharray={dash?.join(' ')}
-      strokeDashoffset={dash ? centredDashOffset(dash, length) : undefined}
+      strokeDashoffset={dash ? centredDashOffset(dash, length, line.dashCentre) : undefined}
     />
   );
 }

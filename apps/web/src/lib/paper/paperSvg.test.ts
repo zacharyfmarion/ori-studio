@@ -743,6 +743,17 @@ describe('centredDashOffset', () => {
   it('is zero for a pattern with no ink', () => {
     expect(centredDashOffset([0, 0], 10)).toBe(0);
   });
+
+  it('lands the midpoint on the middle of the dot where asked, for a short mountain line’s dash, dot, dash', () => {
+    const runs = [6, 1.5, 0.75, 1.5]; // the dot's middle: 6 + 1.5 + 0.375
+    const period = 9.75;
+    const atMidpoint = (length: number) =>
+      (((length / 2 + centredDashOffset(runs, length, 'dot')) % period) + period) % period;
+    expect(atMidpoint(15.75)).toBeCloseTo(7.875, 9);
+    expect(atMidpoint(9.75 * 3 + 2)).toBeCloseTo(7.875, 9);
+    // A pattern with no dot is centred on its dash.
+    expect(centredDashOffset([4, 2], 20, 'dot')).toBeCloseTo(centredDashOffset([4, 2], 20), 12);
+  });
 });
 
 describe('erode', () => {

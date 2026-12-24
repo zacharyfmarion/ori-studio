@@ -339,6 +339,27 @@ describe('frameUserCameraOnBounds', () => {
     const framed = frameUserCameraOnBounds(issue, vp, turned, documentBounds);
     expect(framed.rotation).toBe(turned.rotation);
   });
+
+  it('puts the target in the middle of what an inset leaves, fitted to it', () => {
+    const inset = { top: 450, right: 200, bottom: 50, left: 0 };
+    const middle = { x: 300, y: 500 };
+    for (const rotation of [0, Math.PI / 3]) {
+      const framed = frameUserCameraOnBounds(
+        issue,
+        vp,
+        camera({ rotation }),
+        documentBounds,
+        inset
+      );
+      const shown = projectModelPoint(userCameraToView(framed, vp), 205, 205);
+      expect(shown.x).toBeCloseTo(middle.x);
+      // 100 of the 600 is less than a fit is made for, and still where it goes.
+      expect(shown.y).toBeCloseTo(middle.y);
+      expect(framed.zoom).toBeLessThan(
+        frameUserCameraOnBounds(issue, vp, camera({ rotation }), documentBounds).zoom
+      );
+    }
+  });
 });
 
 describe('userBoundsInView', () => {

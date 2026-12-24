@@ -12,6 +12,7 @@ import type { PagePart } from '../../diagram/pages/pagePlacement';
 import { useDiagramPoseActions, useDiagramStepActions } from '../../diagram/useDiagramActions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import { IconButton } from '../ui/IconButton';
 import { DiagramInspectorCrumb, DiagramInspectorHeader } from './DiagramInspectorHeader';
 import { DiagramStepInstruction } from './DiagramStepInstruction';
@@ -22,8 +23,8 @@ import { DiagramStepShowAs } from './DiagramStepShowAs';
 /**
  * The Pages view's Layers inspector for the selected step (Zach, 2026-10-19):
  * a header naming it, and the part selected — "Step 3 › Text" — with the
- * step's way into Pose and Annotate and Reset Layout as icons, as its card has
- * them; then its picture's main pose — Show as, a crease pattern's side, a
+ * step's way into its own pattern, Pose and Annotate and Reset Layout as icons,
+ * as its card has them; then its picture's main pose — Show as, a crease pattern's side, a
  * References step's way and side, a fold's turn and side
  * (`DiagramStepShowAs`, `DiagramStepPose` `main`); its instruction
  * (`DiagramStepInstruction`, the Step pane's own field); and last its
@@ -68,6 +69,10 @@ export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
         }
         action={
           <>
+            <CommandIcon
+              command={diagramStepCommand(actions, 'edit-pattern')}
+              icon={DrawPatternIcon}
+            />
             <CommandIcon command={diagramStepCommand(actions, 'adjust-pose')} icon={Rotate3d} />
             <CommandIcon command={diagramStepCommand(actions, 'annotate')} icon={PenLine} />
             <IconButton
@@ -88,7 +93,7 @@ export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
           <DiagramStepPose step={step} actions={poseActions} main />
         </CollapsibleSection>
       )}
-      <DiagramStepInstruction step={step} />
+      <DiagramStepInstruction step={step} via="layers_pane" />
       <DiagramStepPlacement step={step} />
     </>
   );

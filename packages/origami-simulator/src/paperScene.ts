@@ -125,6 +125,13 @@ export interface PaperLineItem {
    * the line's own and take its pen's cap.
    */
   joined?: [boolean, boolean];
+  /**
+   * Where the painter centres its pen's dash on it: `dot`, on the dot of a
+   * pen that has one — a mountain pen's 8:2:1:2 — rather than on its first
+   * dash. A short mountain line run on to show its pattern is, where centred
+   * on a dash it would put its dot on one of its own ends. Absent, on a dash.
+   */
+  dashCentre?: 'dot';
   /** The face the line is drawn on, when one is known. */
   face?: number;
   hidden: boolean;

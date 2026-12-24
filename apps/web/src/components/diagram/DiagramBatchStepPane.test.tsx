@@ -33,11 +33,15 @@ vi.mock('../../analytics', async (importOriginal) => ({
 
 const queue = vi.hoisted(() => ({
   refreshDiagramSteps: vi.fn(async (_ids: Iterable<string>) => 0),
-  stopRefreshAll: vi.fn(),
 }));
 vi.mock('../../diagram/capture/captureQueue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/capture/captureQueue')>()),
   ...queue,
+}));
+const stepsRun = vi.hoisted(() => ({ stopStepsRun: vi.fn() }));
+vi.mock('../../diagram/capture/stepsRun', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../diagram/capture/stepsRun')>()),
+  ...stepsRun,
 }));
 
 // A step with a picture asks before it goes: the question, and its answer when the test gives one.
@@ -79,7 +83,7 @@ beforeEach(() => {
   analytics.trackDiagramStepsActedOn.mockClear();
   analytics.trackDiagramStepsReordered.mockClear();
   queue.refreshDiagramSteps.mockClear();
-  queue.stopRefreshAll.mockClear();
+  stepsRun.stopStepsRun.mockClear();
   confirmation.asked.mockClear();
   confirmation.answer = null;
   host = document.createElement('div');
@@ -213,18 +217,20 @@ describe('DiagramBatchStepPane', () => {
   it('offers its sections with Picture last, and leaves out what cannot act', () => {
     install();
     select('s1', 's3');
-    expect(sectionTitles()).toEqual(['Selection', 'Order', 'On the Page', 'Picture']);
+    expect(sectionTitles()).toEqual(['Selection', 'Order', 'Pose', 'On the Page', 'Picture']);
     expect(row('refresh-picture')?.textContent).toBe('Refresh 2 Pictures');
     expect(row('reset-layout')?.textContent).toBe('Reset Layout');
     // Nothing behind, nothing placed: no Picture, no On the Page.
     select('t1', 's4');
-    expect(sectionTitles()).toEqual(['Selection', 'Order']);
+    expect(sectionTitles()).toEqual(['Selection', 'Order', 'Pose']);
   });
 
   it('moves nothing above Picture when a run ends and takes its Stop away', () => {
     install();
     select('s1', 's3');
-    act(() => useWorkspaceStore.setState({ diagramRefreshAll: { total: 2, done: 2 } }));
+    act(() =>
+      useWorkspaceStore.setState({ diagramStepsRun: { kind: 'refresh', total: 2, done: 2 } })
+    );
     const running = sectionTitles();
     const resetLayout = row('reset-layout');
     expect(row('stop-refreshing')).not.toBeNull();
@@ -234,7 +240,7 @@ describe('DiagramBatchStepPane', () => {
       links.statusOf = statusOf;
     });
     links.statusOf = () => 'current';
-    act(() => useWorkspaceStore.setState({ diagramRefreshAll: null }));
+    act(() => useWorkspaceStore.setState({ diagramStepsRun: null }));
     expect(row('stop-refreshing')).toBeNull();
     expect(row('refresh-picture')).toBeNull();
     // Picture went from the end, so every section above it is as it was, and
@@ -289,12 +295,14 @@ describe('DiagramBatchStepPane', () => {
     select('s1', 's2', 's4');
     act(() => row('refresh-picture')!.click());
     expect(queue.refreshDiagramSteps).toHaveBeenCalledWith(['s1', 's2', 's4']);
-    act(() => useWorkspaceStore.setState({ diagramRefreshAll: { total: 2, done: 1 } }));
+    act(() =>
+      useWorkspaceStore.setState({ diagramStepsRun: { kind: 'refresh', total: 2, done: 1 } })
+    );
     expect(row('refresh-picture')).toBeNull();
     const stop = row('stop-refreshing')!;
     expect(stop.textContent).toBe('Stop Refreshing (1 of 2)');
     act(() => stop.click());
-    expect(queue.stopRefreshAll).toHaveBeenCalledOnce();
+    expect(stepsRun.stopStepsRun).toHaveBeenCalledOnce();
     // The header's run, on a selection with nothing behind: its Stop all the same.
     select('s4', 's5');
     expect(row('stop-refreshing')).not.toBeNull();

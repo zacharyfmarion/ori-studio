@@ -1,5 +1,5 @@
 /**
- * Store bindings for the fold-direction-hint verb.
+ * The editor's bindings for the fold-direction-hint verb.
  *
  * Lives beside the fold-angle modules rather than in a panel (AGENTS.md >
  * "Panel components"), and mirrors {@link useFoldAngleSelection} hook for hook,
@@ -7,7 +7,7 @@
  */
 import { useCallback, useMemo } from 'react';
 
-import { useWorkspaceStore } from '../../store/workspaceStore/store';
+import { useCpEditor, useCpEditorController } from '../../cp-editor/CpEditorContext';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import type { OristudioCpSelection } from '../../lib/creasePatternViewport';
 import { selectedCpLineSegments } from '../../lib/creasePatternClipboard';
@@ -49,8 +49,8 @@ export function hasUnassignedCpSelection(
  * the summary the control itself needs.
  */
 export function useDirectionHintAvailable(): boolean {
-  const selection = useWorkspaceStore((s) => s.oristudioCpSelection);
-  const cpDocument = useWorkspaceStore((s) => s.oristudioCpDocument?.document ?? null);
+  const selection = useCpEditor((state) => state.selection);
+  const cpDocument = useCpEditor((state) => state.document?.document ?? null);
   return useMemo(() => hasUnassignedCpSelection(cpDocument, selection), [cpDocument, selection]);
 }
 
@@ -70,9 +70,9 @@ export interface DirectionHintSelectionBinding {
 }
 
 export function useDirectionHintSelection(): DirectionHintSelectionBinding {
-  const selection = useWorkspaceStore((s) => s.oristudioCpSelection);
-  const cpDocument = useWorkspaceStore((s) => s.oristudioCpDocument?.document ?? null);
-  const executeCommand = useWorkspaceStore((s) => s.executeOristudioCpCommand);
+  const selection = useCpEditor((state) => state.selection);
+  const cpDocument = useCpEditor((state) => state.document?.document ?? null);
+  const { runCommand } = useCpEditorController();
 
   const summary = useMemo(() => {
     const segments = selectedCpLineSegments(cpDocument, selection);
@@ -86,12 +86,12 @@ export function useDirectionHintSelection(): DirectionHintSelectionBinding {
   const setHint = useCallback(
     async (change: DirectionHintChange) => {
       if (selection.lines.length === 0) return false;
-      return executeCommand('CreaseSetDirectionHint', {
+      return runCommand('CreaseSetDirectionHint', {
         line_ids: selection.lines,
         direction_hint: change,
       });
     },
-    [executeCommand, selection.lines]
+    [runCommand, selection.lines]
   );
 
   return {

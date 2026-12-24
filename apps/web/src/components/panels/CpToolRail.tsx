@@ -18,7 +18,7 @@ import {
   cpGroupLabel,
   cpGroupRailLabel,
 } from '../../i18n/cpVocab';
-import { cpRailGroups } from '../../cp-workspace/toolCatalog/cpRailActions';
+import { cpRailGroups, type CpToolFilter } from '../../cp-workspace/toolCatalog/cpRailActions';
 import { CpLineTypeMark } from '../../cp-workspace/toolCatalog/CpLineTypeMark';
 import { CpToolGlyph } from '../../cp-workspace/toolCatalog/cpToolGlyph';
 import { CpShiftLatchToggle } from '../../cp-workspace/touchModifiers/CpShiftLatchToggle';
@@ -41,6 +41,8 @@ interface CpToolRailProps {
   activeLineColor: OristudioCpLineColor;
   editable: boolean;
   onSelectAction: (action: OristudioCpActionDefinition) => void;
+  /** The tools this screen has; all of them without it. */
+  offers?: CpToolFilter;
 }
 
 /**
@@ -56,6 +58,7 @@ export const CpToolRail = memo(function CpToolRail({
   activeLineColor,
   editable,
   onSelectAction,
+  offers,
 }: CpToolRailProps) {
   const { t } = useTranslation();
   const coarsePointer = useIsCoarsePointerSurface();
@@ -67,7 +70,7 @@ export const CpToolRail = memo(function CpToolRail({
   // against the active layout rather than the shipped table.
   const shortcutResolution = useShortcutResolution();
 
-  const groups: ToolRailGroup[] = cpRailGroups().map(({ group, actions }) => ({
+  const groups: ToolRailGroup[] = cpRailGroups(offers).map(({ group, actions }) => ({
     id: group.id,
     label: cpGroupLabel(t, group),
     railLabel: cpGroupRailLabel(t, group),

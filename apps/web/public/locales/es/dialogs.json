@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Descartar",
     "message": "El proyecto actual tiene cambios sin guardar. ¿Cerrar Ori Studio y descartarlos?",
+    "startScreen": "El proyecto actual tiene cambios sin guardar. ¿Volver a la pantalla de inicio y descartarlos?",
     "title": "¿Descartar los cambios sin guardar?"
   },
   "common": {
@@ -119,6 +120,31 @@
       "timeoutPartial_many": "Había colocado {{count}} vértices en su sitio antes de agotarse el tiempo, y puedes añadir ese resultado parcial en lugar del candidato sin resolver.",
       "timeoutPartial_other": "Había colocado {{count}} vértices en su sitio antes de agotarse el tiempo, y puedes añadir ese resultado parcial en lugar del candidato sin resolver."
     }
+  },
+  "cpEditor": {
+    "blankSquare": "Empezar con un cuadrado en blanco",
+    "empty": "Primero importa un patrón o empieza con un cuadrado en blanco",
+    "failed": "No se pudo guardar este patrón de pliegues.",
+    "failedDetail": "No ha cambiado nada. Inténtalo de nuevo.",
+    "file": {
+      "damaged": "Puede que esté dañado o que no contenga un patrón de pliegues.",
+      "first": "Se abrió {{name}}, el primer patrón de pliegues entre los archivos.",
+      "labels": "Se omitieron las etiquetas de texto de {{name}}.",
+      "opening": "Abriendo {{name}}…",
+      "other": "{{name}} no es un patrón de pliegues.",
+      "otherDetail": "Elige un archivo .cp, .fold, .ori u .orh.",
+      "slow": "Tardó demasiado.",
+      "unopened": "No se pudo abrir {{name}}."
+    },
+    "keepEditing": "Seguir editando",
+    "lost": "El editor dejó de funcionar. Tu patrón de pliegues sigue aquí.",
+    "lostEmpty": "El editor se detuvo antes de poder abrir un patrón de pliegues.",
+    "opening": "Abriendo el patrón de pliegues…",
+    "startFailed": "No se pudo abrir este patrón de pliegues.",
+    "stopped": "El editor dejó de funcionar",
+    "tryAgain": "Reintentar",
+    "unchecked": "No se pudo ejecutar la comprobación de plegabilidad",
+    "unread": "No se pudo leer este patrón de pliegues."
   },
   "diagram": {
     "deleteStepConfirm": "Eliminar",
@@ -241,6 +267,16 @@
     "unfitPages": "Las páginas {{pages}} no pueden contener sus pasos, ni siquiera al tamaño más pequeño, y se imprimen fuera de sus márgenes.",
     "width": "Ancho",
     "writingPdf": "Creando el PDF…"
+  },
+  "drawPattern": {
+    "apply": "Aplicar",
+    "discard": "Tus cambios en este patrón todavía no están en el diagrama. ¿Cerrar y descartarlos?",
+    "editTitle": "Editar patrón",
+    "fixToAdd": "Corrige los errores de plegabilidad para añadir este paso",
+    "fixToApply": "Corrige los errores de plegabilidad para aplicar este patrón",
+    "fromStep": "del paso {{number}}",
+    "fromStepChanged": "del paso {{number}}, modificado en Editar desde entonces",
+    "title": "Dibujar patrón"
   },
   "export": {
     "allPatterns": "Todos los patrones",

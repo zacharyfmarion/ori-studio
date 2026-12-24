@@ -554,7 +554,7 @@
     },
     "cp_action_circle_draw_concentric_two_circle_select": {
       "label": "Концентрический из двух кругов",
-      "tooltip": "Создать два концентрических смещённых круга Oriedita из выбранных кругов",
+      "tooltip": "Создать два концентрических смещённых круга из выбранных кругов",
       "disabledReason": "Готово"
     },
     "cp_action_parallel_draw_width": {

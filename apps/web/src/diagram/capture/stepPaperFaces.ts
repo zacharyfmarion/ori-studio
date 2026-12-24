@@ -17,6 +17,7 @@ import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import {
+  isEditLink,
   isKnownAnnotation,
   isLockedStep,
   type DiagramStep,
@@ -26,19 +27,20 @@ import type { SanitizeEnv } from '../upload/svgSanitize';
 import { knownCreasesOf } from './captureCreases';
 import { captureStep, type CpCaptureRuntime } from './captureFolded';
 import type { CaptureLayerOrderResolve } from './captureLayerOrder';
-import { linkStatus, type DiagramLinkStatus } from './linkStatus';
+import { linkStatus, refreshKind, type DiagramLinkStatus } from './linkStatus';
 import { keepStepHold } from './stepHold';
 
 /**
  * A flat fold whose stored picture has no faces on the paper: captured before
  * they were kept. Refresh keeps them, so it is offered on such a step even
  * while its picture shows its pattern as it is. A fold kept as its
- * see-through development or as a bitmap has no faces to keep.
+ * see-through development or as a bitmap has no faces to keep, and a step that
+ * owns its pattern was never captured without them.
  */
 export function lacksPaperFaces(step: DiagramStep): boolean {
   return (
     !isLockedStep(step) &&
-    step.source?.kind === 'cp' &&
+    isEditLink(step.source) &&
     step.source.render.mode === 'folded-flat' &&
     step.picture?.kind === 'scene' &&
     step.picture.paperFaces === undefined
@@ -55,12 +57,29 @@ export function lacksPaperFaces(step: DiagramStep): boolean {
 export function lacksXRayCreases(step: DiagramStep): boolean {
   return (
     !isLockedStep(step) &&
-    step.source?.kind === 'cp' &&
+    isEditLink(step.source) &&
     step.source.render.mode === 'folded-flat' &&
     step.picture?.kind === 'scene' &&
     step.picture.paperFaces !== undefined &&
     !step.picture.paperFaces.includes('"creases":') &&
     step.annotations.some((mark) => isKnownAnnotation(mark) && mark.kind === 'x-ray')
+  );
+}
+
+/**
+ * What a Refresh of selected steps does for `step` (`refreshKind`): it also
+ * takes one whose picture shows its pattern as it is but keeps no faces on
+ * the paper, as that step's own Refresh does, since another step's view
+ * cannot be copied to it without them. Refresh all leaves it as it is.
+ */
+export function selectedRefreshKind(
+  step: DiagramStep,
+  status: DiagramLinkStatus | undefined,
+  style: DiagramStyle
+): 'refresh' | 'pose' | null {
+  return (
+    refreshKind(step, status, style) ??
+    (status === 'current' && lacksPaperFaces(step) ? 'refresh' : null)
   );
 }
 
@@ -109,7 +128,7 @@ export async function stepWithPaperFaces(
   { step, document, sheets, heldSpots, style, env, resolveLayerOrder }: StepPaperFacesRequest
 ): Promise<StepPaperFaces> {
   const { source, picture } = step;
-  if (isLockedStep(step) || source?.kind !== 'cp' || source.render.mode !== 'folded-flat')
+  if (isLockedStep(step) || !isEditLink(source) || source.render.mode !== 'folded-flat')
     return { status: 'none' };
   if (picture?.kind !== 'scene') return { status: 'none' };
   if (picture.paperFaces !== undefined) return { status: 'faces', step };

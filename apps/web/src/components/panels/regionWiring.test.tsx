@@ -183,8 +183,8 @@ afterEach(() => {
   root = null;
   container = null;
   if (realRect) Object.defineProperty(Element.prototype, 'getBoundingClientRect', realRect);
-  // `cpOverlayViewStore` takes no null and is re-seeded above per test; it is a
-  // module singleton, and vitest gives each file its own module registry.
+  // `cpOverlayViewStore` is re-seeded above per test; it is a module singleton,
+  // and vitest gives each file its own module registry.
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
 });
 

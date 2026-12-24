@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ModalFrame } from '../ModalFrame';
 import { ToolHintWindow } from './ToolHintWindow';
 import { TOOL_HINT_OVERHANG, TOOL_HINT_WIDTH } from './toolHintPlacement';
 import { STORAGE_KEYS, storageKey } from '../../../lib/storage';
@@ -70,6 +71,29 @@ describe('ToolHintWindow', () => {
     // it, because both candidate parents clip at the seam.
     expect(host.contains(win)).toBe(false);
     expect(win?.parentElement).toBe(document.body);
+  });
+
+  it('goes to the layer of the dialog it is in, where a press does not close the dialog', () => {
+    const onClose = vi.fn();
+    act(() =>
+      root.render(
+        <ModalFrame title="Editor" onClose={onClose} returnFocus={null}>
+          <ToolHintWindow
+            container={container}
+            collapseKey={STORAGE_KEYS.cpToolHintCollapsed}
+            title="Solve Fold Angles"
+            meta="Instructions"
+            ariaLabel="Tool options"
+          >
+            <p>Pick three creases</p>
+          </ToolHintWindow>
+        </ModalFrame>
+      )
+    );
+    const win = windowEl();
+    expect(win?.parentElement?.hasAttribute('data-modal-layer')).toBe(true);
+    act(() => void win?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('positions itself overhanging the seam', () => {

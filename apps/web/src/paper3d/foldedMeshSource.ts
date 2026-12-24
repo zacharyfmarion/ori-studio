@@ -117,7 +117,11 @@ export class FoldedMeshSource {
     private readonly maskRuns?: SpatialMaskCopy['runs']
   ) {}
 
-  static create(canvas: OffscreenCanvas, payload: Folded3dMeshPayload): FoldedMeshSource | null {
+  /** On the worker's canvas, or straight on a visible one, as the start screen's figure is. */
+  static create(
+    canvas: HTMLCanvasElement | OffscreenCanvas,
+    payload: Folded3dMeshPayload
+  ): FoldedMeshSource | null {
     const core = GlCore.create(canvas);
     if (!core) return null;
     const dim = payload.textureDim;

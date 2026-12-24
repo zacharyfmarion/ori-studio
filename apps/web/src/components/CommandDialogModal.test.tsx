@@ -303,6 +303,24 @@ describe('CommandDialogModal', () => {
     }
   });
 
+  it('keeps Tab inside, and takes it back from the page behind', () => {
+    const rendered = renderModalHost();
+    act(() => void requestConfirmation({ title: 'Discard?', message: '?', tone: 'danger' }));
+    const [first, , last] = rendered.querySelectorAll<HTMLElement>('[role="dialog"] button');
+    const tab = (from: HTMLElement, shiftKey: boolean) => {
+      from.focus();
+      from.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+      );
+      return document.activeElement;
+    };
+    expect(tab(last!, false)).toBe(first);
+    expect(tab(first!, true)).toBe(last);
+    // A click on the message leaves focus on <body>.
+    last!.blur();
+    expect(tab(document.body, false)).toBe(first);
+  });
+
   it('resolves numeric requests from an in-app modal', async () => {
     const rendered = renderModalHost();
     let result = Promise.resolve<number | null>(null);

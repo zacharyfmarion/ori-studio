@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, type ReactNode } from 'react';
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ImagePlus,
@@ -21,6 +21,7 @@ import { turnGlyphSvg } from '../../diagram/annotate/turnGlyph';
 import {
   isLockedStep,
   isLockedTurn,
+  ownsPattern,
   type DiagramAsset,
   type DiagramStep,
   type DiagramStyle,
@@ -36,7 +37,10 @@ import {
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
 import { stepPictureSource, type StepPictureSource } from '../../diagram/pictures/paintDiagramStep';
 import { useStepPictureUrl } from '../../diagram/pictures/useStepPictureUrl';
+import { useStepInstruction } from '../../diagram/useStepInstruction';
 import { Button } from '../ui/Button';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
+import { TextField } from '../ui/fieldRows';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import { DiagramImportMenu } from './DiagramImportMenu';
 import { DiagramPicturePreview } from './DiagramPicturePreview';
@@ -44,6 +48,7 @@ import {
   StepCard,
   StepCardBadge,
   StepCardDeleteVerb,
+  StepCardInstructionEditor,
   StepCardPlaceholder,
   StepCardVerb,
 } from '../ui/steps/StepCard';
@@ -57,8 +62,8 @@ import { capturedStyleChange } from '../../diagram/pictures/lighting';
  * One step in the Steps grid: its number and kind, its picture, and its
  * instruction, on the shared step card (`ui/steps/StepCard`).
  *
- * An empty card's Upload…, Link… and Import menu, a capture's Stop, and the
- * Adjust pose and Annotate buttons over a picture are a pointer's shortcuts, hidden from
+ * An empty card's Upload…, Draw…, Link… and Import menu, a capture's Stop, and the
+ * Edit Pattern, Adjust Pose and Annotate buttons over a picture are a pointer's shortcuts, hidden from
  * assistive technology and out of the tab order: the same verbs are in the
  * card's menu and the Step pane, where a keyboard and a screen reader reach
  * them. The card names itself from its number, kind, how
@@ -72,6 +77,9 @@ import { capturedStyleChange } from '../../diagram/pictures/lighting';
  * Every card a diagram can change has a Delete over its well's corner, beside
  * Adjust pose and Annotate (D24), and an empty one offers to be a turn instead
  * of a step: Turn over and Rotate, beside the ways to give it a picture.
+ *
+ * A double-click on its instruction writes it there; anywhere else on the card
+ * it opens the step.
  *
  * Memoized: the virtualized grid hands every card stable props, so an edit to
  * one step repaints only its own card, not every dense picture beside it.
@@ -92,6 +100,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   onPress,
   onOpen,
   onUpload,
+  onDraw,
+  onEditPattern,
   link,
   pageFit,
   enlargedFrom,
@@ -132,6 +142,10 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   onOpen: (stepId: string) => void;
   /** Pick a picture for this step. Called from the click itself. */
   onUpload: (stepId: string) => void;
+  /** Draw this step's pattern, in the crease pattern editor. */
+  onDraw: (stepId: string) => void;
+  /** Edit the pattern this step owns, there too. */
+  onEditPattern: (stepId: string) => void;
   /** How the step's link stands; null for a step that is not linked. */
   link: DiagramLinkStatus | null;
   /** What the pages say of the step's place: its instruction cut with "…"; null where it fits. */
@@ -170,6 +184,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   const { t } = useTranslation();
   const labelId = useId();
   const locked = isLockedStep(step);
+  const [writing, setWriting] = useState(false);
+  const writable = !readOnly && !locked;
   const text = step.text.trim();
   const picture = stepPictureSource(step, assets);
   const linked = linkedSourceOf(step);
@@ -256,6 +272,14 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       verbs={
         !readOnly && (
           <>
+            {!locked && ownsPattern(step.source) && link !== 'missing' && (
+              <StepCardVerb
+                label={t('panels:diagram.actions.editPattern', 'Edit Pattern…')}
+                onPress={() => onEditPattern(step.id)}
+              >
+                <DrawPatternIcon size={14} />
+              </StepCardVerb>
+            )}
             {!locked && (picture !== null || linked !== null) && (
               <StepCardVerb
                 label={t('panels:diagram.actions.adjustPose', 'Adjust Pose')}
@@ -304,6 +328,13 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       instruction={text === '' ? t('panels:diagram.card.noInstruction', 'No instruction') : text}
       instructionId={`${labelId}-text`}
       instructionEmpty={text === ''}
+      onEditInstruction={writable ? () => setWriting(true) : undefined}
+      editInstructionHint={t('panels:diagram.card.editInstruction', 'Double-click to edit')}
+      instructionEditor={
+        writing && writable ? (
+          <DiagramCardInstruction step={step} onDone={() => setWriting(false)} />
+        ) : undefined
+      }
       onPress={onPress}
       onOpen={onOpen}
     >
@@ -320,6 +351,17 @@ export const DiagramStepCard = memo(function DiagramStepCard({
             >
               <Upload size={13} aria-hidden="true" />
               {t('panels:diagram.card.upload', 'Upload…')}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              tabIndex={-1}
+              aria-hidden="true"
+              onMouseDown={keepFocus}
+              onClick={() => onDraw(step.id)}
+            >
+              <DrawPatternIcon size={13} />
+              {t('panels:diagram.card.draw', 'Draw…')}
             </Button>
             {patternOpen && (
               <Button
@@ -404,6 +446,22 @@ export const DiagramStepCard = memo(function DiagramStepCard({
     </StepCard>
   );
 });
+
+/** A step's instruction being written on its card: the panes' field (`useStepInstruction`), where the text was. */
+function DiagramCardInstruction({ step, onDone }: { step: DiagramStep; onDone: () => void }) {
+  const field = useStepInstruction(step, 'card');
+  // As it opens, with the caret after what is there: a double-click, then type.
+  const open = useCallback((element: HTMLTextAreaElement | null) => {
+    if (!element) return;
+    element.focus({ preventScroll: true });
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, []);
+  return (
+    <StepCardInstructionEditor onDone={onDone}>
+      <TextField {...field} lines="many" bare fieldRef={open} />
+    </StepCardInstructionEditor>
+  );
+}
 
 /**
  * A step card's well: its picture, or what stands in for one — a newer build's

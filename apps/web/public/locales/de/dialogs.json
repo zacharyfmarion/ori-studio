@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "Verwerfen",
     "message": "Ihr aktuelles Projekt enthält nicht gespeicherte Änderungen. Ori Studio schließen und verwerfen?",
+    "startScreen": "Ihr aktuelles Projekt enthält nicht gespeicherte Änderungen. Zum Startbildschirm zurückkehren und sie verwerfen?",
     "title": "Nicht gespeicherte Änderungen verwerfen?"
   },
   "common": {
@@ -117,6 +118,31 @@
       "timeoutPartial_one": "Der Solver hatte einen Knoten an seinen Platz gerückt, bevor die Zeit ablief; Sie können dieses Teilergebnis statt des rohen Kandidaten hinzufügen.",
       "timeoutPartial_other": "Der Solver hatte {{count}} Knoten an ihre Plätze gerückt, bevor die Zeit ablief; Sie können dieses Teilergebnis statt des rohen Kandidaten hinzufügen."
     }
+  },
+  "cpEditor": {
+    "blankSquare": "Mit einem leeren Quadrat beginnen",
+    "empty": "Importiere zuerst ein Muster oder beginne mit einem leeren Quadrat",
+    "failed": "Dieses Faltmuster konnte nicht gespeichert werden.",
+    "failedDetail": "Es hat sich nichts geändert. Versuche es erneut.",
+    "file": {
+      "damaged": "Die Datei ist vielleicht beschädigt oder enthält kein Faltmuster.",
+      "first": "{{name}} wurde geöffnet, das erste Faltmuster unter den Dateien.",
+      "labels": "Die Textbeschriftungen in {{name}} wurden weggelassen.",
+      "opening": "{{name}} wird geöffnet …",
+      "other": "{{name}} ist kein Faltmuster.",
+      "otherDetail": "Wähle eine .cp-, .fold-, .ori- oder .orh-Datei.",
+      "slow": "Es hat zu lange gedauert.",
+      "unopened": "{{name}} konnte nicht geöffnet werden."
+    },
+    "keepEditing": "Weiter bearbeiten",
+    "lost": "Der Editor funktioniert nicht mehr. Dein Faltmuster ist noch da.",
+    "lostEmpty": "Der Editor hat angehalten, bevor er ein Faltmuster öffnen konnte.",
+    "opening": "Faltmuster wird geöffnet …",
+    "startFailed": "Dieses Faltmuster konnte nicht geöffnet werden.",
+    "stopped": "Der Editor funktioniert nicht mehr",
+    "tryAgain": "Erneut versuchen",
+    "unchecked": "Die Faltbarkeitsprüfung konnte nicht ausgeführt werden",
+    "unread": "Dieses Faltmuster konnte nicht gelesen werden."
   },
   "diagram": {
     "deleteStepConfirm": "Löschen",
@@ -233,6 +259,16 @@
     "unfitPages": "Die Seiten {{pages}} fassen ihre Schritte nicht, nicht einmal in der kleinsten Größe, und werden über ihre Ränder hinaus gedruckt.",
     "width": "Breite",
     "writingPdf": "PDF wird erstellt …"
+  },
+  "drawPattern": {
+    "apply": "Anwenden",
+    "discard": "Deine Änderungen an diesem Muster sind noch nicht im Diagramm. Schließen und verwerfen?",
+    "editTitle": "Muster bearbeiten",
+    "fixToAdd": "Behebe die Faltbarkeitsfehler, um diesen Schritt hinzuzufügen",
+    "fixToApply": "Behebe die Faltbarkeitsfehler, um dieses Muster anzuwenden",
+    "fromStep": "aus Schritt {{number}}",
+    "fromStepChanged": "aus Schritt {{number}}, seitdem in Bearbeiten geändert",
+    "title": "Muster zeichnen"
   },
   "export": {
     "allPatterns": "Alle Muster",
