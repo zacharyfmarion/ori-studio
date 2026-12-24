@@ -1,8 +1,8 @@
 import { forwardRef, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
-import { isPrimaryModifier } from '../../../lib/platform';
-import type { StepPress } from '../../../lib/steps/stepSelection';
+import type { ListPress } from '../../../lib/listSelection';
 import { Badge } from '../Badge';
+import { listPressHandlers } from '../listPressHandlers';
 import styles from './StepCard.module.css';
 
 export interface StepCardProps {
@@ -64,7 +64,7 @@ export interface StepCardProps {
    * A press on the card, as the click completes, with its modifiers: Cmd
    * (Ctrl off Apple) to add or take away, Shift for a range.
    */
-  onPress: (id: string, press: StepPress) => void;
+  onPress: (id: string, press: ListPress) => void;
   /** Open the entry in detail, from a double-click; absent for one with no detail. */
   onOpen?: (id: string) => void;
 }
@@ -136,14 +136,7 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
       data-dragged={dragged || undefined}
       data-step-id={id}
       {...attributes}
-      // Shift extends the selection, not the page's text selection; the card
-      // still takes focus, as any press gives it.
-      onMouseDown={(event) => {
-        if (!event.shiftKey) return;
-        event.preventDefault();
-        event.currentTarget.focus({ preventScroll: true });
-      }}
-      onClick={(event) => onPress(id, { toggle: isPrimaryModifier(event), range: event.shiftKey })}
+      {...listPressHandlers((press) => onPress(id, press))}
       onDoubleClick={onOpen && (() => onOpen(id))}
     >
       <div className={styles.header}>

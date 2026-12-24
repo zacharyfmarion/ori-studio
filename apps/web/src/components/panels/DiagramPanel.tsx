@@ -133,7 +133,7 @@ export function DiagramPanel() {
   const selectedStepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
   const selectedStepIds = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
-  const pressStep = useWorkspaceStore((state) => state.pressDiagramStep);
+  const pressListEntry = useWorkspaceStore((state) => state.pressDiagramStep);
   const clearSelection = useWorkspaceStore((state) => state.clearDiagramSelection);
   const detail = useWorkspaceStore((state) => state.diagramDetail);
   const closeStep = useWorkspaceStore((state) => state.closeDiagramStep);
@@ -305,7 +305,7 @@ export function DiagramPanel() {
             selectedStepIds={selectedStepIds}
             dropTarget={dropTarget}
             readOnly={readOnly}
-            onPress={pressStep}
+            onPress={pressListEntry}
             onClear={clearSelection}
             onMenu={menu.openStepMenuAt}
             onOpen={openOnDoubleClick}

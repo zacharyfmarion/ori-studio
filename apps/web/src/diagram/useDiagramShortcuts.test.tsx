@@ -430,4 +430,26 @@ describe('F, Flip Arc (review)', () => {
     expect(runtime.diagram!('diagram.flipArc')).toBe(false);
     expect(state().diagramHistory.past).toHaveLength(past);
   });
+
+  it('flips the arcs of every arrow selected together, as one undo step, and is no key where one selected has none', () => {
+    const stepId = selected(undefined);
+    const mark = (id: string, kind: 'valley-arrow' | 'mountain-arrow' | 'valley-line') =>
+      ({ id, kind, from: [0.2, 0.5], to: [0.6, 0.5], bend: 0.2 }) as KnownDiagramAnnotation;
+    state().editDiagramAnnotations(stepId, 'Add', () => [
+      mark('v', 'valley-arrow'),
+      mark('m', 'mountain-arrow'),
+      { ...mark('l', 'valley-line'), bend: undefined },
+    ]);
+    const past = state().diagramHistory.past.length;
+    state().selectDiagramAnnotations(['v', 'l']);
+    expect(runtime.diagram!('diagram.flipArc')).toBe(false);
+    state().selectDiagramAnnotations(['v', 'm']);
+    expect(runtime.diagram!('diagram.flipArc')).toBe(true);
+    const bends = (stepsIn(state().diagram!)[0]!.annotations as KnownDiagramAnnotation[]).map(
+      ({ bend }) => bend
+    );
+    expect(bends).toEqual([-0.2, -0.2, undefined]);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramSelectedAnnotationIds).toEqual(['v', 'm']);
+  });
 });

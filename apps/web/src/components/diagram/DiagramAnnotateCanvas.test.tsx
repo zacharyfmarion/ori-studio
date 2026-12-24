@@ -22,6 +22,8 @@ import { pickProgress, setToolNotice, toolNotice } from '../../diagram/annotate/
 import i18n from '../../i18n';
 import { preloadLocale } from '../../test/preloadLocale';
 import { nearestPathPoint, pathNodesOf } from '../../diagram/annotate/annotationPath';
+import { boxedMarks } from '../../diagram/annotate/boxedMarks';
+import { EVERY_KIND } from '../../diagram/annotate/everyKind.fixtures';
 import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
 import { CP_MODEL_TO_CSS } from '../../cp-workspace/snapRadius';
 import { syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
@@ -55,6 +57,8 @@ const tracked = vi.hoisted(() => ({
   trackDiagramArrowShaped: vi.fn(),
   trackDiagramEnlargementChanged: vi.fn(),
   trackDiagramMarkStyled: vi.fn(),
+  trackDiagramMarksActedOn: vi.fn(),
+  trackDiagramMarksSelected: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
@@ -4859,5 +4863,407 @@ describe('DiagramAnnotateCanvas shapes (Revision 3)', () => {
     drag(turn, [turn[0] + 100, turn[1] + 100]);
     expect(annotations().filter((each) => each.kind === 'rectangle')).toHaveLength(1);
     expect(annotations().find((each) => each.id === laid.id)).toEqual(laid);
+  });
+});
+
+describe('DiagramAnnotateCanvas with several marks selected (implementation-plans/diagram-annotate-multi-select.md)', () => {
+  /** Three lines, one above another, and an arrow clear of them on the right. */
+  const LINES: readonly KnownDiagramAnnotation[] = [
+    { id: 'a', kind: 'valley-line', from: [0.2, 0.2], to: [0.4, 0.2] },
+    { id: 'b', kind: 'mountain-line', from: [0.2, 0.3], to: [0.4, 0.3] },
+    { id: 'c', kind: 'valley-line', from: [0.2, 0.4], to: [0.4, 0.4] },
+  ];
+  const ARROW: KnownDiagramAnnotation = {
+    id: 'arrow',
+    kind: 'valley-arrow',
+    from: [0.6, 0.2],
+    to: [0.6, 0.4],
+    bend: 0,
+  };
+
+  beforeEach(() => {
+    useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
+    tracked.trackDiagramMarksActedOn.mockClear();
+    tracked.trackDiagramMarksSelected.mockClear();
+  });
+
+  /** The step with `list` drawn on it, those of `ids` selected, and Select in hand. */
+  function drawn(
+    list: readonly KnownDiagramAnnotation[],
+    ids: readonly string[] = [],
+    { readOnly = false } = {}
+  ) {
+    const stepId = mount();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
+      state().selectDiagramAnnotations(ids);
+      state().setDiagramAnnotateTool(null);
+    });
+    rerender(readOnly);
+    return stepId;
+  }
+  const press = (point: [number, number], init: PressInit = {}, pointerType = 'mouse') =>
+    pointer('pointerdown', point, 1, pointerType, overlay(), init);
+  const move = (point: [number, number], init: PressInit = {}, pointerType = 'mouse') =>
+    pointer('pointermove', point, 1, pointerType, overlay(), init);
+  const release = (point: [number, number], init: PressInit = {}, pointerType = 'mouse') => {
+    pointer('pointerup', point, 1, pointerType, overlay(), init);
+    rerender();
+  };
+  const click = (point: [number, number], init: PressInit = {}) => {
+    press(point, init);
+    release(point, init);
+  };
+  const dragged = (from: [number, number], to: [number, number], init: PressInit = {}) => {
+    drag(from, to, 1, 'mouse', overlay(), init);
+    rerender();
+  };
+  const selected = () => state().diagramSelectedAnnotationIds;
+  const mark = (id: string) => annotations().find((each) => each.id === id)!;
+  const washed = () => overlay().querySelectorAll('[data-selection]').length;
+  const handles = () => overlay().querySelectorAll('[data-handle]').length;
+  const boxDrawn = () => overlay().querySelector('[data-mark-box]');
+  const past = () => state().diagramHistory.past;
+  const SHIFT = { shiftKey: true };
+  const COMMAND = { free: true };
+
+  it('adds a mark with a Shift- or ⌘-click and takes it away with another, as it is let go', () => {
+    drawn(LINES, ['a']);
+    expect(handles()).toBe(2);
+    press(at(0.3, 0.3), SHIFT);
+    expect(selected()).toEqual(['a']);
+    release(at(0.3, 0.3), SHIFT);
+    expect(selected()).toEqual(['a', 'b']);
+    click(at(0.3, 0.4), COMMAND);
+    expect(selected()).toEqual(['a', 'b', 'c']);
+    // Each shows where it is; none has an end to take hold of.
+    expect(washed()).toBe(3);
+    expect(handles()).toBe(0);
+    click(at(0.3, 0.3), SHIFT);
+    expect(selected()).toEqual(['a', 'c']);
+    click(at(0.3, 0.2), COMMAND);
+    expect(selected()).toEqual(['c']);
+    expect(handles()).toBe(2);
+    // Counted once, as the first set was made; nothing was edited.
+    expect(tracked.trackDiagramMarksSelected.mock.calls).toEqual([['canvas', 2]]);
+    expect(past()).toHaveLength(2);
+  });
+
+  it('selects a mark alone with a click, one of several as it is let go', () => {
+    drawn(LINES, ['a', 'b']);
+    // Not one of them: at once, as a press always selected.
+    press(at(0.3, 0.4));
+    expect(selected()).toEqual(['c']);
+    release(at(0.3, 0.4));
+    act(() => state().selectDiagramAnnotations(['a', 'b']));
+    press(at(0.3, 0.2));
+    expect(selected()).toEqual(['a', 'b']);
+    release(at(0.3, 0.2));
+    expect(selected()).toEqual(['a']);
+  });
+
+  it('lets the selection go with a click on empty canvas, but not with a key held to add to it', () => {
+    drawn(LINES, ['a', 'b']);
+    click(at(0.8, 0.6), SHIFT);
+    click(at(0.8, 0.6), COMMAND);
+    expect(selected()).toEqual(['a', 'b']);
+    press(at(0.8, 0.6));
+    expect(selected()).toEqual(['a', 'b']);
+    release(at(0.8, 0.6));
+    expect(selected()).toEqual([]);
+    expect(washed()).toBe(0);
+  });
+
+  it('moves them all by a drag of one, each whole, as one undo step', () => {
+    // Equal divisions slide off their line alone, and a callout's box moves off its point: together they go whole.
+    const divisions: KnownDiagramAnnotation = {
+      id: 'divisions',
+      kind: 'divisions',
+      from: [0.5, 0.6],
+      to: [0.7, 0.6],
+      parts: 4,
+    };
+    drawn([...LINES, divisions], ['a', 'c', 'divisions']);
+    const laid = annotations();
+    const before = past().length;
+    press(at(0.3, 0.2));
+    move(at(0.35, 0.25));
+    // All of them where they would land, washed as they go, before the store hears of it.
+    expect(washed()).toBe(3);
+    expect(mark('a').from).toEqual([0.2, 0.2]);
+    release(at(0.35, 0.25));
+    const further = ([x, y]: readonly [number, number]) => [
+      expect.closeTo(x + 0.05, 6),
+      expect.closeTo(y + 0.05, 6),
+    ];
+    expect(annotations()).toEqual(
+      laid.map((was) =>
+        was.id === 'b' ? was : { ...was, from: further(was.from), to: further(was.to) }
+      )
+    );
+    expect(selected()).toEqual(['a', 'c', 'divisions']);
+    expect(past()).toHaveLength(before + 1);
+    expect(past().at(-1)!.label).toBe('Move annotations');
+    expect(tracked.trackDiagramMarksActedOn.mock.calls).toEqual([['move', 3, 'canvas']]);
+    act(() => state().undoDiagram());
+    rerender();
+    expect(annotations()).toEqual(laid);
+  });
+
+  it('keeps an edit that lands under the drag, and moves what is left of the marks', () => {
+    const stepId = drawn(LINES, ['a', 'b']);
+    press(at(0.3, 0.2));
+    move(at(0.3, 0.25));
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Elsewhere', (list) =>
+        list.flatMap((each) =>
+          each.id === 'b' ? [] : each.id === 'a' ? [{ ...each, kind: 'hidden-line' }] : [each]
+        )
+      );
+    });
+    rerender();
+    release(at(0.3, 0.25));
+    expect(annotations().map(({ id }) => id)).toEqual(['a', 'c']);
+    expect(mark('a')).toMatchObject({
+      kind: 'hidden-line',
+      from: [expect.closeTo(0.2, 6), expect.closeTo(0.25, 6)],
+    });
+    expect(mark('c')).toEqual(LINES[2]);
+  });
+
+  it('snaps as the mark pressed does alone, never onto another in hand, and takes the rest as far', () => {
+    const circle: KnownDiagramAnnotation = {
+      id: 'circle',
+      kind: 'circle',
+      from: [0.6, 0.6],
+      to: [0.6, 0.6],
+      radius: 0.03,
+    };
+    drawn([...LINES, circle], ['a', 'circle']);
+    // Its ring, taken to within a snap of b's right end: its centre lands on it.
+    dragged(at(0.63, 0.6), at(0.435, 0.304));
+    expect(mark('circle').from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.3, 6)]);
+    expect(mark('a').from).toEqual([expect.closeTo(0, 6), expect.closeTo(-0.1, 6)]);
+    // With ⌘ held it goes where it is put.
+    act(() => state().undoDiagram());
+    rerender();
+    dragged(at(0.63, 0.6), at(0.435, 0.304), COMMAND);
+    expect(mark('circle').from).toEqual([expect.closeTo(0.405, 6), expect.closeTo(0.304, 6)]);
+    // Near an end of a, which moves with it: nothing to land on.
+    act(() => state().undoDiagram());
+    rerender();
+    dragged(at(0.63, 0.6), at(0.635, 0.605));
+    expect(mark('circle').from).toEqual([expect.closeTo(0.605, 6), expect.closeTo(0.605, 6)]);
+  });
+
+  it('selects every mark a box from empty canvas touches, lit as it is reached and chosen as it lands', () => {
+    drawn([...LINES, ARROW], ['arrow']);
+    const laid = annotations();
+    const chosen: (readonly string[])[] = [];
+    const stop = useWorkspaceStore.subscribe((now, was) => {
+      if (now.diagramSelectedAnnotationIds !== was.diagramSelectedAnnotationIds)
+        chosen.push(now.diagramSelectedAnnotationIds);
+    });
+    press(at(0.1, 0.1));
+    expect(boxDrawn()).toBeNull();
+    move(at(0.15, 0.15));
+    // Reaching nothing yet: the arrow is on its way out.
+    expect(boxDrawn()).not.toBeNull();
+    expect(boxedMarks()).toEqual([]);
+    expect(washed()).toBe(0);
+    // An end of the first two is enough.
+    move(at(0.22, 0.35));
+    expect(boxedMarks()).toEqual(['a', 'b']);
+    expect(washed()).toBe(2);
+    expect(handles()).toBe(0);
+    move(at(0.22, 0.25));
+    expect(boxedMarks()).toEqual(['a']);
+    // Only one, yet no ends to take hold of while the box is in hand.
+    expect(washed()).toBe(1);
+    expect(handles()).toBe(0);
+    move(at(0.22, 0.45));
+    expect(selected()).toEqual(['arrow']);
+    release(at(0.22, 0.45));
+    expect(selected()).toEqual(['a', 'b', 'c']);
+    expect(boxDrawn()).toBeNull();
+    expect(boxedMarks()).toBeNull();
+    expect(chosen).toEqual([['a', 'b', 'c']]);
+    expect(tracked.trackDiagramMarksSelected.mock.calls).toEqual([['box', 3]]);
+    expect(annotations()).toBe(laid);
+    stop();
+  });
+
+  it('draws the box from any corner, a line wide on screen at any zoom', () => {
+    drawn(LINES);
+    press(at(0.45, 0.35));
+    move(at(0.35, 0.25));
+    const drawnBox = boxDrawn()!;
+    expect(Number(drawnBox.getAttribute('width'))).toBeCloseTo(100, 6);
+    expect(Number(drawnBox.getAttribute('height'))).toBeCloseTo(100, 6);
+    expect(boxedMarks()).toEqual(['b']);
+    release(at(0.35, 0.25));
+    expect(selected()).toEqual(['b']);
+    // One mark, so its ends are there to take hold of.
+    expect(handles()).toBe(2);
+    expect(tracked.trackDiagramMarksSelected).not.toHaveBeenCalled();
+  });
+
+  it('adds what the box touches to the marks selected with Shift or ⌘ held, and lets them go over nothing without', () => {
+    drawn([...LINES, ARROW], ['arrow', 'c']);
+    press(at(0.1, 0.1), SHIFT);
+    move(at(0.15, 0.15), SHIFT);
+    expect(washed()).toBe(2);
+    move(at(0.3, 0.25), SHIFT);
+    expect(boxedMarks()).toEqual(['c', 'arrow', 'a']);
+    release(at(0.3, 0.25), SHIFT);
+    expect(selected()).toEqual(['a', 'c', 'arrow']);
+    dragged(at(0.1, 0.5), at(0.3, 0.6), COMMAND);
+    expect(selected()).toEqual(['a', 'c', 'arrow']);
+    dragged(at(0.1, 0.5), at(0.3, 0.6));
+    expect(selected()).toEqual([]);
+  });
+
+  it('drops the box with Escape, or for a second finger, keeping the marks selected before it', () => {
+    drawn(LINES, ['c']);
+    press(at(0.1, 0.1));
+    move(at(0.3, 0.35));
+    expect(boxedMarks()).toEqual(['a', 'b']);
+    act(() => {
+      expect(gestures.cancel!()).toBe(true);
+    });
+    expect(boxDrawn()).toBeNull();
+    expect(boxedMarks()).toBeNull();
+    expect(selected()).toEqual(['c']);
+    expect(washed()).toBe(1);
+    release(at(0.3, 0.35));
+    expect(selected()).toEqual(['c']);
+    press(at(0.1, 0.1), {}, 'touch');
+    move(at(0.3, 0.35), {}, 'touch');
+    expect(boxedMarks()).toEqual(['a', 'b']);
+    pointer('pointerdown', at(0.5, 0.5), 2, 'touch');
+    expect(boxedMarks()).toBeNull();
+    expect(selected()).toEqual(['c']);
+  });
+
+  it('draws the box with a finger, its first drift a tap’s', () => {
+    drawn(LINES, ['c']);
+    const [x, y] = at(0.1, 0.1);
+    press([x, y], {}, 'touch');
+    move([x + 6, y], {}, 'touch');
+    expect(boxDrawn()).toBeNull();
+    move(at(0.3, 0.35), {}, 'touch');
+    expect(boxDrawn()).not.toBeNull();
+    release(at(0.3, 0.35), {}, 'touch');
+    expect(selected()).toEqual(['a', 'b']);
+  });
+
+  it('takes a mark pressed with ⌘ held as it does without, once dragged: alone, snapping to nothing', () => {
+    drawn(LINES, ['a', 'c']);
+    press(at(0.3, 0.3), COMMAND);
+    expect(selected()).toEqual(['a', 'c']);
+    move(at(0.32, 0.33), COMMAND);
+    expect(selected()).toEqual(['b']);
+    release(at(0.32, 0.33), COMMAND);
+    expect(selected()).toEqual(['b']);
+    expect(mark('b').from).toEqual([expect.closeTo(0.22, 6), expect.closeTo(0.33, 6)]);
+    expect(mark('a')).toEqual(LINES[0]);
+    expect(tracked.trackDiagramMarksActedOn).not.toHaveBeenCalled();
+    // One of several, dragged with it held: they go together.
+    act(() => state().selectDiagramAnnotations(['a', 'c']));
+    dragged(at(0.3, 0.2), at(0.3, 0.25), COMMAND);
+    expect(mark('a').from[1]).toBeCloseTo(0.25, 6);
+    expect(mark('c').from[1]).toBeCloseTo(0.45, 6);
+  });
+
+  it('keeps the grips of the one mark selected under a held key: a drag takes the end, a click the mark drawn there', () => {
+    // b's left end lies on the end of a.
+    const crossing: KnownDiagramAnnotation = {
+      id: 'x',
+      kind: 'mountain-line',
+      from: [0.4, 0.1],
+      to: [0.4, 0.6],
+    };
+    drawn([LINES[0]!, crossing], ['a']);
+    dragged(at(0.4, 0.2), at(0.45, 0.25), COMMAND);
+    expect(mark('a').to).toEqual([expect.closeTo(0.45, 6), expect.closeTo(0.25, 6)]);
+    expect(mark('a').from).toEqual([0.2, 0.2]);
+    act(() => state().undoDiagram());
+    rerender();
+    // On the end of a, over which the other line is drawn: the click is that line's.
+    click(at(0.4, 0.2), SHIFT);
+    expect(selected()).toEqual(['a', 'x']);
+  });
+
+  it('leaves the empty inside of the one shape selected to its drag: nothing is drawn there to add or take away', () => {
+    const oval: KnownDiagramAnnotation = {
+      id: 'oval',
+      kind: 'oval',
+      from: [0.4, 0.4],
+      to: [0.4, 0.4],
+      size: [0.4, 0.2],
+    };
+    drawn([oval], ['oval']);
+    click(at(0.4, 0.42), SHIFT);
+    expect(selected()).toEqual(['oval']);
+    dragged(at(0.4, 0.42), at(0.45, 0.47), SHIFT);
+    expect(mark('oval').from).toEqual([expect.closeTo(0.45, 6), expect.closeTo(0.45, 6)]);
+    // On its rim it is taken away.
+    click(at(0.65, 0.45), SHIFT);
+    expect(selected()).toEqual([]);
+  });
+
+  it('washes every kind of mark among several, with no end or box to take hold of', () => {
+    const ids = EVERY_KIND.map(({ id }) => id);
+    drawn(EVERY_KIND, ids);
+    expect(selected()).toHaveLength(ids.length);
+    expect(washed()).toBe(ids.length);
+    expect(handles()).toBe(0);
+    expect(overlay().querySelector('[data-transform-box]')).toBeNull();
+    for (const wash of overlay().querySelectorAll('[data-selection]')) {
+      const strokes = [wash, ...wash.querySelectorAll('*')].filter((each) =>
+        /path|polyline|polygon|rect|circle|line/.test(each.tagName)
+      );
+      // A solid line's lies under it (`SelectionUnder`).
+      if (strokes.length > 0)
+        expect(strokes.map((each) => each.outerHTML).join('')).not.toMatch(/NaN|Infinity/);
+    }
+    expect(overlay().querySelectorAll('[data-selection-under]')).toHaveLength(1);
+  });
+
+  it('takes one of several arrows alone into Edit Path with a double-click, and adds and takes away with Shift held', () => {
+    drawn([...LINES, ARROW], ['a', 'arrow']);
+    // On its tail, where its arc starts.
+    click(at(0.6, 0.2));
+    press(at(0.6, 0.2), { gapMs: 120 });
+    expect(state().diagramAnnotateTool).toBe('edit-path');
+    expect(selected()).toEqual(['arrow']);
+    release(at(0.6, 0.2));
+    tool(null);
+    act(() => state().selectDiagramAnnotations(['a']));
+    rerender();
+    click(at(0.6, 0.2), SHIFT);
+    expect(selected()).toEqual(['a', 'arrow']);
+    press(at(0.6, 0.2), { ...SHIFT, gapMs: 120 });
+    release(at(0.6, 0.2), SHIFT);
+    expect(state().diagramAnnotateTool).toBeNull();
+    expect(selected()).toEqual(['a']);
+  });
+
+  it('on a diagram that cannot change, selects in every way and moves nothing', () => {
+    drawn(LINES, [], { readOnly: true });
+    const over = (from: [number, number], to: [number, number], init: PressInit = {}) =>
+      drag(from, to, 1, 'mouse', overlay(), init);
+    over(at(0.3, 0.2), at(0.3, 0.2));
+    expect(selected()).toEqual(['a']);
+    over(at(0.3, 0.3), at(0.3, 0.3), SHIFT);
+    expect(selected()).toEqual(['a', 'b']);
+    expect(washed()).toBe(2);
+    over(at(0.3, 0.3), at(0.3, 0.5));
+    expect(selected()).toEqual(['b']);
+    over(at(0.1, 0.1), at(0.3, 0.6));
+    expect(selected()).toEqual(['a', 'b', 'c']);
+    over(at(0.8, 0.6), at(0.8, 0.6));
+    expect(selected()).toEqual([]);
+    expect(annotations()).toEqual(LINES);
   });
 });

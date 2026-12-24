@@ -4,10 +4,11 @@ import { clampPaperPoint, type Point } from '../../../lib/geometry';
 import { copyCpLines, pasteCpLines } from '../../../cp-editor/cpClipboard';
 import type { Selection, TreeProject } from '../../../lib/sampleProject';
 import { toast } from 'sonner';
+import { trackDiagramMarksActedOn } from '../../../analytics';
 import i18n from '../../../i18n';
 import { EDIT_PATH, enlargedStepTakesNoArea } from '../../../diagram/annotate/annotateTools';
 import { stepById, type DiagramDocument } from '../../../diagram/document/diagramDocument';
-import { annotationActionEdit } from '../../../diagram/annotate/annotationActions';
+import { annotationActionEdit, onSeveral } from '../../../diagram/annotate/annotationActions';
 import {
   annotationClipboard,
   copiedView,
@@ -18,7 +19,7 @@ import { applyAnnotationEdit } from '../../../diagram/annotate/applyAnnotationEd
 import {
   canCopyDiagramAnnotation,
   canPasteDiagramAnnotations,
-  selectedDiagramAnnotation,
+  selectedDiagramAnnotations,
 } from '../diagramState';
 import { selectedEdgeIds, selectedNodeIds } from '../../../lib/selection';
 import {
@@ -96,15 +97,16 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
   copySelection: () => {
     // The Diagram's own marks, never the tree's: the diagram is what is on screen.
     if (get().activeEditingContext === 'diagram') {
-      const annotation = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotation(get()) : null;
+      const annotations = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotations(get()) : [];
       const stepId = get().diagramSelectedStepId;
-      if (annotation && stepId !== null) {
+      if (annotations.length > 0 && stepId !== null) {
         set({
-          clipboard: annotationClipboard([annotation], stepId, {
+          clipboard: annotationClipboard(annotations, stepId, {
             view: copiedViewOf(get().diagram, stepId),
           }),
           clipboardPasteCount: 0,
         });
+        if (annotations.length > 1) trackDiagramMarksActedOn('copy', annotations.length, 'keys');
       }
       return;
     }
@@ -136,20 +138,22 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
 
   cutSelection: async () => {
     if (get().activeEditingContext === 'diagram') {
-      // Taken out as Delete takes it — the whole annotation, Edit Path's node
-      // or not — onto a clipboard whose first paste on this step puts it back.
-      const annotation = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotation(get()) : null;
+      // Taken out as Delete takes them — each a whole annotation, Edit Path's node
+      // or not — onto a clipboard whose first paste on this step puts them back.
+      const annotations = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotations(get()) : [];
       const stepId = get().diagramSelectedStepId;
-      if (!annotation || stepId === null || !canPasteDiagramAnnotations(get())) return;
-      // The view it was drawn in, as it was before it was taken out.
+      if (annotations.length === 0 || stepId === null || !canPasteDiagramAnnotations(get())) return;
+      // The view they were drawn in, as it was before they were taken out.
       const view = copiedViewOf(get().diagram, stepId);
+      const ids = annotations.map(({ id }) => id);
       const cut = applyAnnotationEdit(get(), stepId, {
-        ...annotationActionEdit('delete', annotation.id),
-        label: 'Cut annotation',
+        ...annotationActionEdit('delete', ids),
+        label: ids.length > 1 ? 'Cut annotations' : 'Cut annotation',
+        ...onSeveral('cut', ids),
       });
       if (cut)
         set({
-          clipboard: annotationClipboard([annotation], stepId, { cut: true, view }),
+          clipboard: annotationClipboard(annotations, stepId, { cut: true, view }),
           clipboardPasteCount: 0,
         });
       return;
@@ -170,8 +174,8 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
 
   pasteClipboard: async (at) => {
     if (get().activeEditingContext === 'diagram') {
-      // On the step open in Annotate, the first copy selected with Select in
-      // hand to move it — Edit Path kept — as a press on the list selects.
+      // On the step open in Annotate, the copies selected with Select in hand
+      // to move them — Edit Path kept for one — as a press on the list selects.
       const clipboard = get().clipboard;
       const stepId = get().diagramSelectedStepId;
       if (
@@ -191,7 +195,7 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       if (pasted.length === 0) return;
       const label = pasted.length === 1 ? 'Paste annotation' : 'Paste annotations';
       const changed = get().editDiagramAnnotations(stepId, label, (list) => [...list, ...pasted], {
-        select: pasted[0]?.id ?? null,
+        select: pasted.map(({ id }) => id),
       });
       if (!changed) return;
       // Told to the step's canvas, which steps back to show it if it lies out of view (18d review).

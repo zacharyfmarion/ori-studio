@@ -13,7 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import type { StepPress } from '../../lib/steps/stepSelection';
+import type { ListPress } from '../../lib/listSelection';
 import type { StepSlot } from '../../lib/steps/stepSlots';
 import type { TurnBetween } from '../../lib/steps/turn';
 import { turnCardWords } from '../../lib/steps/turnWords';
@@ -137,7 +137,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   dragged?: boolean;
   readOnly: boolean;
   /** A press on the card, with its modifiers. */
-  onPress: (stepId: string, press: StepPress) => void;
+  onPress: (stepId: string, press: ListPress) => void;
   /** Open this step in detail. */
   onOpen: (stepId: string) => void;
   /** Pick a picture for this step. Called from the click itself. */
@@ -573,7 +573,7 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
   dragged?: boolean;
   readOnly: boolean;
   /** A press on the card, with its modifiers. */
-  onPress: (id: string, press: StepPress) => void;
+  onPress: (id: string, press: ListPress) => void;
   onDelete: (id: string) => void;
 }) {
   return (

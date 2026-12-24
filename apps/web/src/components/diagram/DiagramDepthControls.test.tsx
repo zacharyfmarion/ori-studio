@@ -15,17 +15,18 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramDepthControls } from './DiagramDepthControls';
 
-const tracked = vi.hoisted(() => ({ behind: vi.fn(), styled: vi.fn() }));
+const tracked = vi.hoisted(() => ({ behind: vi.fn(), styled: vi.fn(), acted: vi.fn() }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   trackDiagramAnnotationBehind: tracked.behind,
   trackDiagramMarkStyled: tracked.styled,
+  trackDiagramMarksActedOn: tracked.acted,
 }));
 
 /**
  * A mark's place in the folds, bound to the store: how deep it goes at each
- * end, and on a fold arrow how it is drawn there; the rows found by role and
- * name as a person reads them.
+ * end, and on a fold, white or solid arrow how it is drawn there; the rows
+ * found by role and name as a person reads them.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -56,6 +57,7 @@ let host: HTMLDivElement | null = null;
 beforeEach(() => {
   tracked.behind.mockClear();
   tracked.styled.mockClear();
+  tracked.acted.mockClear();
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
 });
 
@@ -67,28 +69,29 @@ afterEach(() => {
 });
 
 const state = () => useWorkspaceStore.getState();
-const mark = () => stepsIn(state().diagram!)[0]!.annotations[0] as KnownDiagramAnnotation;
+const marks = () => stepsIn(state().diagram!)[0]!.annotations as KnownDiagramAnnotation[];
+const mark = () => marks()[0]!;
 
-/** The section as the Layers pane mounts it, on the first mark of the document's one step. */
+/** The section as the Layers pane mounts it, on every mark of the document's one step. */
 function Section({ editable }: { editable: boolean }) {
   const step = useWorkspaceStore((store) => stepsIn(store.diagram!)[0]!);
   return (
     <DiagramDepthControls
       step={step}
-      annotation={step.annotations[0] as KnownDiagramAnnotation}
+      marks={step.annotations as KnownDiagramAnnotation[]}
       editable={editable}
     />
   );
 }
 
 function show(
-  annotation: KnownDiagramAnnotation,
+  drawn: KnownDiagramAnnotation | KnownDiagramAnnotation[],
   { render = FLAT, editable = true }: { render?: DiagramCpRender; editable?: boolean } = {}
 ) {
   useWorkspaceStore.setState({
     diagram: {
       ...createDiagram({ newId: () => 'diagram-1' }),
-      steps: [{ ...cpStep('step-f', render, FOLDED), annotations: [annotation] }],
+      steps: [{ ...cpStep('step-f', render, FOLDED), annotations: [drawn].flat() }],
     },
   });
   host = document.body.appendChild(document.createElement('div'));
@@ -104,8 +107,20 @@ function show(
 
 const field = (name: string) =>
   host!.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
-const press = (name: string) =>
-  act(() => host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click());
+const step = (name: string) =>
+  host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+const press = (name: string) => act(() => step(name).click());
+function type(name: string, value: string) {
+  act(() => {
+    field(name)!.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      field(name),
+      value
+    );
+    field(name)!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => field(name)!.blur());
+}
 const look = (name: string) =>
   [...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Behind"] button')].find(
     (button) => button.textContent === name
@@ -348,5 +363,93 @@ describe('the Depth of any other mark', () => {
     show(arrow(), { render: { mode: 'crease-pattern', rotationDeg: 0 } });
     expect(host!.textContent).toBe('In the foldsOnly a folded picture knows its flaps.');
     expect(field('Tip Depth')).toBeNull();
+  });
+});
+
+describe('the Depths of several marks', () => {
+  /** Ends under both flaps, and under the wider alone. */
+  const deep = arrow({ id: 'deep' });
+  const shallow = arrow({ id: 'shallow', to: [0.6, 0.5] });
+
+  it('hold each to what lies over it, as one undo step, counted once for them all', () => {
+    show([deep, shallow]);
+    expect([field('Tail Depth')!.value, field('Tip Depth')!.value]).toEqual(['0', '0']);
+    const past = undoSteps();
+    type('Tip Depth', '3');
+    expect(marks().map(({ under }) => under)).toEqual([{ to: 3 }, { to: 2 }]);
+    expect(undoSteps()).toBe(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change depth');
+    expect([field('Tip Depth')!.value, field('Tip Depth')!.placeholder]).toEqual(['', 'Mixed']);
+    expect(tracked.acted.mock.calls).toEqual([['style', 2, 'pane']]);
+    expect(tracked.behind).not.toHaveBeenCalled();
+    // As deep as each goes: no further, and back a flap each.
+    expect(step('Increase Tip Depth').disabled).toBe(true);
+    press('Decrease Tip Depth');
+    expect(marks().map(({ under }) => under)).toEqual([{ to: 2 }, { to: 1 }]);
+    expect(step('Increase Tip Depth').disabled).toBe(false);
+  });
+
+  it('are an arrow’s two where every one has two, and a line’s one where every one has one', () => {
+    const line = (id: string, kind: KnownDiagramAnnotation['kind']): KnownDiagramAnnotation => ({
+      id,
+      kind,
+      from: [0.1, 0.5],
+      to: [0.8, 0.5],
+    });
+    show([line('v', 'valley-line'), line('m', 'mountain-line')]);
+    press('Increase Depth');
+    const own = { from: 1, ownPen: true };
+    expect(marks().map(({ under }) => under)).toEqual([own, own]);
+    act(() => root?.unmount());
+    host?.remove();
+    // A line has no tip to set, and an arrow no one Depth for all of it.
+    show([line('v', 'valley-line'), deep]);
+    expect(host!.textContent).toBe('');
+  });
+
+  it('are shared by a fold arrow and a white one, Behind with them', () => {
+    show([deep, white()]);
+    press('Increase Tip Depth');
+    act(() => look('Hidden')!.click());
+    const under = { to: 1, hidden: true };
+    expect(marks()).toEqual([
+      { ...deep, under },
+      { ...white(), under },
+    ]);
+  });
+
+  it('say nothing lies over them only where nothing lies over any', () => {
+    const off = (id: string) => arrow({ id, from: [-0.4, 0.5], to: [0.2, 0.5] });
+    show([off('a'), off('b')]);
+    expect(why('Tail Depth')).toBe('Nothing lies over them here');
+    expect(field('Tail Depth')!.disabled).toBe(true);
+    act(() => root?.unmount());
+    host?.remove();
+    show([off('a'), deep]);
+    expect(why('Tail Depth')).toBeUndefined();
+    expect(field('Tail Depth')!.disabled).toBe(false);
+  });
+
+  it('offer Behind where every one is an arrow under a flap, nothing chosen while they differ', () => {
+    show([
+      arrow({ id: 'a', under: { to: 1, hidden: true } }),
+      arrow({ id: 'b', kind: 'mountain-arrow', under: { to: 1 } }),
+    ]);
+    const chosen = () =>
+      ['Dotted', 'Hidden'].filter((name) => look(name)!.getAttribute('aria-pressed') === 'true');
+    expect(chosen()).toEqual([]);
+    act(() => look('Hidden')!.click());
+    expect(marks().map(({ under }) => under)).toEqual([
+      { to: 1, hidden: true },
+      { to: 1, hidden: true },
+    ]);
+    expect(chosen()).toEqual(['Hidden']);
+    expect(tracked.acted.mock.calls).toEqual([['style', 2, 'pane']]);
+    expect(tracked.styled).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    host?.remove();
+    // One of them in front draws nothing behind.
+    show([arrow({ id: 'a', under: { to: 1 } }), arrow({ id: 'b' })]);
+    expect(look('Dotted')).toBeUndefined();
   });
 });
