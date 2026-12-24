@@ -37,6 +37,7 @@ import {
   canBecomeTurn,
   setTurn,
   stepToTurn,
+  isKnownAnnotation,
   isStep,
   stepNumber,
   turnById,
@@ -50,6 +51,7 @@ import {
 import i18n from '../../../i18n';
 import { newDiagram, titleBlockWords } from '../../../diagram/document/newDiagram';
 import { trackDiagramImportedMarkEdited } from '../../../analytics';
+import { EDIT_PATH } from '../../../diagram/annotate/annotateTools';
 import { annotationEventKind } from '../../../diagram/annotate/annotationEventKind';
 import { cardMarkEdits } from '../../../diagram/document/cardMarks';
 import {
@@ -105,15 +107,18 @@ import { cellSlots, settlePlaces } from '../../../diagram/pages/stepPlaces';
 import { numbersStandApart } from '../../../diagram/pages/stepNumberDisplay';
 import { RESTING_SIMULATOR_TOOL } from '../../../simulator/tools/catalog';
 import {
-  NO_STEP_SELECTION,
-  extendStepSelection,
-  pressStep,
-  pruneStepSelection,
-  selectAllSteps,
-  singleStepSelection,
-  stepSelectionOf,
-  type StepSelection,
-} from '../../../lib/steps/stepSelection';
+  NO_LIST_SELECTION,
+  extendListSelection,
+  listSelectionOf,
+  pressListEntry,
+  pruneListSelection,
+  sameIds,
+  sameListSelection,
+  selectAllEntries,
+  selectEntries,
+  singleListSelection,
+  type ListSelection,
+} from '../../../lib/listSelection';
 import {
   duplicateSteps,
   moveSteps,
@@ -147,24 +152,28 @@ function deletedNeighbour(
   );
 }
 
-/** Whether two lists of ids are the same ids in the same order. */
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  return a === b || (a.length === b.length && a.every((id, index) => id === b[index]));
+/** What to select: one entry alone, none for null, or a whole selection of several, made whole around its primary. */
+function wholeSelection(chosen: string | null | ListSelection): ListSelection {
+  return chosen === null || typeof chosen === 'string'
+    ? singleListSelection(chosen)
+    : listSelectionOf(chosen.primary, chosen.ids, chosen.anchor);
 }
 
 /**
- * Whether the step has the annotation — or, for `ZOOM_FRAME_ID`, shows an
- * enlarged step's frame, which is selected beside its marks (Revision 2).
+ * What can be selected on a step in Annotate, by id: its annotations, in
+ * their order, and an enlarged step's frame (`ZOOM_FRAME_ID`), which is
+ * selected beside them (Revision 2).
  */
-function hasAnnotation(
-  document: DiagramDocument | null,
-  stepId: string | null,
-  annotationId: string
-): boolean {
-  if (!document || stepId === null) return false;
-  if (annotationId === ZOOM_FRAME_ID) return showsFrame(document, stepId);
-  const step = stepById(document, stepId);
-  return step?.annotations.some((annotation) => annotation.id === annotationId) ?? false;
+function selectableIds(document: DiagramDocument | null, stepId: string | null): string[] {
+  if (!document || stepId === null) return [];
+  const ids = (stepById(document, stepId)?.annotations ?? []).map(({ id }) => id);
+  return showsFrame(document, stepId) ? [ZOOM_FRAME_ID, ...ids] : ids;
+}
+
+/** The marks several are selected of, by id, in the step's order: the ones this build reads, never the frame. */
+function markIds(document: DiagramDocument | null, stepId: string | null): string[] {
+  const step = document && stepId !== null ? stepById(document, stepId) : null;
+  return step ? step.annotations.filter(isKnownAnnotation).map(({ id }) => id) : [];
 }
 
 /**
@@ -233,20 +242,62 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   };
 
   /**
+   * The marks to select on the selected step, and what goes with them: one
+   * alone, its own anchor — or none for null — or several
+   * (`lib/listSelection.ts`). Edit Path shapes one arrow and a pick anchors
+   * one area, so several put both down. `keepsLayers`: with none selected,
+   * Layers stays in front all the same (`diagramKeepsLayers`). The one way
+   * the selected marks are written.
+   */
+  const markSelection = (
+    chosen: string | null | ListSelection,
+    { keepsLayers = false }: { keepsLayers?: boolean } = {}
+  ) => {
+    const { ids, primary, anchor } = wholeSelection(chosen);
+    const { diagramSelectedAnnotationIds: held, diagramAnnotateTool: tool } = get();
+    const several = ids.length > 1;
+    return {
+      diagramSelectedAnnotationId: primary,
+      // The same set keeps its array, so nothing that reads it sees a change.
+      diagramSelectedAnnotationIds: sameIds(held, ids) ? held : ids,
+      diagramAnnotationAnchorId: anchor,
+      diagramKeepsLayers: keepsLayers && primary === null,
+      ...(several && tool === EDIT_PATH ? { diagramAnnotateTool: null } : {}),
+      ...pickPutDown(several ? null : primary),
+    };
+  };
+
+  /** The selected marks as the store holds them, whole. */
+  const marksNow = (): ListSelection => {
+    const state = get();
+    return listSelectionOf(
+      state.diagramSelectedAnnotationId,
+      state.diagramSelectedAnnotationIds,
+      state.diagramAnnotationAnchorId
+    );
+  };
+
+  /** `next` set where it selects other marks than the store does now, or lets Layers go or keeps it otherwise. */
+  const changeMarks = (next: ListSelection, { keepsLayers = false } = {}) => {
+    const now = marksNow();
+    if (
+      sameListSelection(next, now) &&
+      sameIds(now.ids, get().diagramSelectedAnnotationIds) &&
+      get().diagramKeepsLayers === (keepsLayers && next.primary === null)
+    )
+      return;
+    set(markSelection(next, { keepsLayers }));
+  };
+
+  /**
    * The selection to set, and the detail with it: one step or turn alone, its
    * own anchor — or nothing for null — or a whole selection of several
-   * (`lib/steps/stepSelection.ts`), made whole around its primary. A detail
+   * (`lib/listSelection.ts`), made whole around its primary. A detail
    * is open on the selected step alone, so nothing selected, a turn or
    * several close it.
    */
-  const selection = (chosen: string | null | StepSelection) => {
-    const {
-      ids,
-      primary: stepId,
-      anchor,
-    } = chosen === null || typeof chosen === 'string'
-      ? singleStepSelection(chosen)
-      : stepSelectionOf(chosen.primary, chosen.ids, chosen.anchor);
+  const selection = (chosen: string | null | ListSelection) => {
+    const { ids, primary: stepId, anchor } = wholeSelection(chosen);
     const held = get().diagramSelectedStepIds;
     return {
       diagramSelectedStepId: stepId,
@@ -255,7 +306,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       diagramSelectionAnchorId: anchor,
       // An annotation is selected on its step: another step, or none, selects none.
       ...(stepId !== get().diagramSelectedStepId
-        ? { diagramSelectedAnnotationId: null, diagramPagesPart: null, ...pickPutDown() }
+        ? { ...markSelection(null), diagramPagesPart: null }
         : {}),
       // A detail is open on the selected step, and a picker chooses for one:
       // nothing selected — or a turn, which has no detail (D22), or several —
@@ -266,9 +317,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   };
 
   /** The selection as the store holds it, whole. */
-  const selectedNow = (): StepSelection => {
+  const selectedNow = (): ListSelection => {
     const state = get();
-    return stepSelectionOf(
+    return listSelectionOf(
       state.diagramSelectedStepId,
       state.diagramSelectedStepIds,
       state.diagramSelectionAnchorId
@@ -280,15 +331,9 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     document ? document.steps.map((entry) => entry.id) : [];
 
   /** `next` set where it selects otherwise than the store does now. */
-  const changeSelection = (next: StepSelection) => {
+  const changeSelection = (next: ListSelection) => {
     const now = selectedNow();
-    if (
-      next.primary === now.primary &&
-      next.anchor === now.anchor &&
-      sameIds(next.ids, now.ids) &&
-      sameIds(now.ids, get().diagramSelectedStepIds)
-    )
-      return;
+    if (sameListSelection(next, now) && sameIds(now.ids, get().diagramSelectedStepIds)) return;
     set(selection(next));
   };
 
@@ -309,10 +354,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
   /**
    * The selection kept to the steps and turns `document` holds: a primary
-   * that went gives its place to the last still selected (`pruneStepSelection`).
+   * that went gives its place to the last still selected (`pruneListSelection`).
    */
-  const reconciledSelection = (document: DiagramDocument | null): StepSelection =>
-    document ? pruneStepSelection(selectedNow(), entryIds(document)) : NO_STEP_SELECTION;
+  const reconciledSelection = (document: DiagramDocument | null): ListSelection =>
+    document ? pruneListSelection(selectedNow(), entryIds(document)) : NO_LIST_SELECTION;
 
   /** The diagram's commit, sessions, undo and install: the project-document kit, with the Diagram's own steps. */
   const documentHistory = createProjectDocumentHistory<
@@ -381,17 +426,48 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       set({ diagramPagesPart: 'frame' });
   };
 
+  /**
+   * The selected annotations kept to those still on the selected step, after
+   * an undo, a redo or an edit that may have taken some away: a primary that
+   * went gives its place to the last still selected.
+   */
+  const keepSelectable = () => {
+    const now = marksNow();
+    const kept = pruneListSelection(now, selectableIds(get().diagram, get().diagramSelectedStepId));
+    if (kept === now) return;
+    // Kept in front already, with none selected: nothing went from under it now.
+    const keepsLayers = now.primary === null && get().diagramKeepsLayers;
+    set(markSelection(kept, { keepsLayers }));
+  };
+
+  /**
+   * The marks selected once an edit of them has landed as `document`: those it
+   * asks for (`select`), else the ones selected already, kept to what is left.
+   * When every one of those went with it, Layers stays in front of the rest,
+   * and through the edits after, while none is selected (`diagramKeepsLayers`).
+   */
+  const marksAfterEdit = (
+    document: DiagramDocument,
+    select: string | null | readonly string[] | undefined
+  ) => {
+    const before = marksNow();
+    const selectable = selectableIds(document, get().diagramSelectedStepId);
+    const asked =
+      select === undefined
+        ? before
+        : select === null || typeof select === 'string'
+          ? singleListSelection(select)
+          : selectEntries(selectable, select, select[0]);
+    const gone = before.ids.length > 0 && !before.ids.some((id) => selectable.includes(id));
+    return markSelection(pruneListSelection(asked, selectable), {
+      keepsLayers: gone || get().diagramKeepsLayers,
+    });
+  };
+
   const travel = (direction: 'undo' | 'redo'): boolean => {
     if (!documentHistory.travel(direction)) return false;
-    // The selected annotation, while it is still on the selected step.
-    const {
-      diagram,
-      diagramSelectedStepId: stepId,
-      diagramSelectedAnnotationId: annotationId,
-    } = get();
-    if (annotationId !== null && !hasAnnotation(diagram, stepId, annotationId)) {
-      set({ diagramSelectedAnnotationId: null });
-    }
+    // The selected annotations, while they are still on the selected step.
+    keepSelectable();
     // The selected Number part, while the numbers still stand apart.
     letGoOfUnshownNumber();
     return true;
@@ -481,14 +557,6 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       anchor: anchor !== null && moved.has(anchor) ? anchor : (ids[0] ?? null),
     });
     return true;
-  };
-
-  /** The selected annotation kept while it is still selectable, after an edit that may have taken it away. */
-  const keepSelectable = (document: DiagramDocument) => {
-    const selected = get().diagramSelectedAnnotationId;
-    if (selected !== null && !hasAnnotation(document, get().diagramSelectedStepId, selected)) {
-      set({ diagramSelectedAnnotationId: null, ...pickPutDown() });
-    }
   };
 
   const paperFacesBackfill = storePaperFacesBackfill({ get, set });
@@ -693,7 +761,12 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
       const { extend, remember } = sessionFor(`annotations:${stepId}`, session);
       const was = get().diagram ? stepById(get().diagram!, stepId) : null;
-      const next = commit(label, (document) => editStepAnnotations(document, stepId, edit), extend);
+      const next = commit(
+        label,
+        (document) => editStepAnnotations(document, stepId, edit),
+        extend,
+        (document) => marksAfterEdit(document, select)
+      );
       if (!next) return false;
       remember();
       // A mark the step's References card brought, edited for the first time or taken away (17d).
@@ -703,12 +776,6 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
           trackDiagramImportedMarkEdited(annotationEventKind(annotation), how);
         }
       }
-      const selected = select !== undefined ? select : get().diagramSelectedAnnotationId;
-      const kept =
-        selected !== null && hasAnnotation(next, get().diagramSelectedStepId, selected)
-          ? selected
-          : null;
-      set({ diagramSelectedAnnotationId: kept, ...pickPutDown(kept) });
       if (selectPathNode !== undefined) get().selectDiagramPathNode(selectPathNode);
       return true;
     },
@@ -727,7 +794,11 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       ) !== null,
 
     setDiagramAnnotateTool: (tool) => {
-      if (tool !== get().diagramAnnotateTool) set({ diagramAnnotateTool: tool });
+      if (tool === get().diagramAnnotateTool) return;
+      // Edit Path shapes one arrow: taken up, it keeps the last mark pressed of several.
+      const { ids, primary } = marksNow();
+      const collapsing = tool === EDIT_PATH && ids.length > 1;
+      set({ ...(collapsing ? markSelection(primary) : {}), diagramAnnotateTool: tool });
     },
 
     setDiagramPoseTurnModel: (on) => {
@@ -758,12 +829,42 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     selectDiagramAnnotation: (annotationId) => {
       const { diagram, diagramSelectedStepId } = get();
-      const next =
-        annotationId !== null && hasAnnotation(diagram, diagramSelectedStepId, annotationId)
-          ? annotationId
-          : null;
-      if (next !== get().diagramSelectedAnnotationId)
-        set({ diagramSelectedAnnotationId: next, ...pickPutDown(next) });
+      const selectable =
+        annotationId !== null &&
+        selectableIds(diagram, diagramSelectedStepId).includes(annotationId);
+      changeMarks(singleListSelection(selectable ? annotationId : null));
+    },
+
+    toggleDiagramAnnotation: (annotationId) => {
+      // The frame is selected alone, whatever is held.
+      if (annotationId === ZOOM_FRAME_ID) return get().selectDiagramAnnotation(annotationId);
+      const { diagram, diagramSelectedStepId } = get();
+      const order = markIds(diagram, diagramSelectedStepId);
+      changeMarks(pressListEntry(marksNow(), order, annotationId, { toggle: true, range: false }));
+    },
+
+    pressDiagramLayer: (annotationId, press) => {
+      const { diagram, diagramSelectedStepId } = get();
+      const now = marksNow();
+      const alone = now.ids.length === 1 && now.primary === annotationId;
+      const plain = annotationId === ZOOM_FRAME_ID || (!press.toggle && !press.range);
+      if (plain && alone) return changeMarks(NO_LIST_SELECTION, { keepsLayers: true });
+      if (plain) return get().selectDiagramAnnotation(annotationId);
+      const order = markIds(diagram, diagramSelectedStepId);
+      changeMarks(pressListEntry(now, order, annotationId, press), { keepsLayers: true });
+    },
+
+    selectDiagramAnnotations: (annotationIds) => {
+      const { diagram, diagramSelectedStepId } = get();
+      changeMarks(selectEntries(markIds(diagram, diagramSelectedStepId), annotationIds));
+    },
+
+    selectAllDiagramAnnotations: () => {
+      const { diagram, diagramSelectedStepId } = get();
+      const order = markIds(diagram, diagramSelectedStepId);
+      if (order.length === 0) return;
+      changeMarks(selectAllEntries(marksNow(), order));
+      if (get().diagramAnnotateTool !== EDIT_PATH) get().setDiagramAnnotateTool(null);
     },
 
     addDiagramPictures: (assets, { loadId, anchor } = {}) => {
@@ -902,19 +1003,19 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     selectDiagramStep: (stepId) => {
       const diagram = get().diagram;
       const next = stepId !== null && diagram && stepIndex(diagram, stepId) >= 0 ? stepId : null;
-      changeSelection(singleStepSelection(next));
+      changeSelection(singleListSelection(next));
     },
 
     pressDiagramStep: (stepId, press) =>
-      changeSelection(pressStep(selectedNow(), entryIds(get().diagram), stepId, press)),
+      changeSelection(pressListEntry(selectedNow(), entryIds(get().diagram), stepId, press)),
 
     extendDiagramSelection: (direction, from = null) =>
-      changeSelection(extendStepSelection(selectedNow(), entryIds(get().diagram), direction, from)),
+      changeSelection(extendListSelection(selectedNow(), entryIds(get().diagram), direction, from)),
 
     selectAllDiagramSteps: () =>
-      changeSelection(selectAllSteps(selectedNow(), entryIds(get().diagram))),
+      changeSelection(selectAllEntries(selectedNow(), entryIds(get().diagram))),
 
-    clearDiagramSelection: () => changeSelection(NO_STEP_SELECTION),
+    clearDiagramSelection: () => changeSelection(NO_LIST_SELECTION),
 
     openDiagramPatternPicker: (stepId) => {
       const { diagram, diagramReadOnly } = get();
@@ -1020,6 +1121,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       set({
         ...pickPutDown(get().diagramSelectedAnnotationId, mode),
         ...selection(stepId),
+        diagramKeepsLayers: false,
         diagramDetail: mode,
         diagramReferencesBrowser: null,
         diagramFoldBrowser: null,
@@ -1035,8 +1137,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     },
 
     closeDiagramStep: () => {
-      if (get().diagramDetail !== null)
-        set({ diagramDetail: null, diagramSelectedAnnotationId: null, ...pickPutDown() });
+      if (get().diagramDetail !== null) set({ diagramDetail: null, ...markSelection(null) });
     },
 
     setDiagramStepPose: (stepId, pose) =>
@@ -1098,13 +1199,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
     enlargeDiagramStep: async (stepId) => {
       const changed = await enlargeInStore({ get, set }, commit, paperFacesBackfill, stepId);
       // Its own areas went with it: one selected there is no longer.
-      if (changed && get().diagram) keepSelectable(get().diagram!);
+      if (changed) keepSelectable();
       return changed;
     },
 
     unenlargeDiagramStep: (stepId) => {
       const changed = unenlargeInStore({ get, set }, commit, stepId);
-      if (changed && get().diagram) keepSelectable(get().diagram!);
+      if (changed) keepSelectable();
       return changed;
     },
 
@@ -1120,7 +1221,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         stepById(document, stepId) ? edit(document) : document
       );
       if (!next) return false;
-      keepSelectable(next);
+      keepSelectable();
       return true;
     },
 

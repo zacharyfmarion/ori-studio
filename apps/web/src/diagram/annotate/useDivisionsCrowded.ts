@@ -14,14 +14,14 @@ import { divisionsCrowded } from './annotationPrimitives';
 const NO_ASSETS: Readonly<Record<string, DiagramAsset>> = {};
 
 /**
- * Whether equal divisions on `step` crowd as they print (ED10): measured at
+ * Whether equal divisions on `step` — any of them, of several — crowd as they print (ED10): measured at
  * the size the pages print the step's picture (`printedFrames.ts`), or at the
  * size every picture opens at — the canvas's and a card's — before the pages
  * are laid out.
  */
 export function useDivisionsCrowded(
   step: DiagramStep,
-  annotation: KnownDiagramAnnotation
+  annotations: readonly KnownDiagramAnnotation[]
 ): boolean {
   const assets = useWorkspaceStore((state) => state.diagram?.assets ?? NO_ASSETS);
   const style = useWorkspaceStore((state) => state.diagram?.style ?? DEFAULT_DIAGRAM_STYLE);
@@ -30,7 +30,10 @@ export function useDivisionsCrowded(
     // The frame the marks are measured in: an enlarged step's window (Revision 2).
     const frame = viewFrame(viewOfStep(step), assets);
     return (
-      frame !== null && divisionsCrowded(annotation, frame, printed ?? DEFAULT_PAPER_SIZE_MM, style)
+      frame !== null &&
+      annotations.some((annotation) =>
+        divisionsCrowded(annotation, frame, printed ?? DEFAULT_PAPER_SIZE_MM, style)
+      )
     );
-  }, [step, assets, annotation, printed, style]);
+  }, [step, assets, annotations, printed, style]);
 }

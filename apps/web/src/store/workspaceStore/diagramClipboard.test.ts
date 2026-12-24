@@ -412,4 +412,43 @@ describe('copying and pasting annotations', () => {
       reason: 'Open a step in Annotate to paste on it',
     });
   });
+
+  it('copies, cuts and pastes every mark selected, each as one undo step, and selects the copies together', async () => {
+    const [first, second] = twoSteps();
+    const line: KnownDiagramAnnotation = {
+      id: 'line',
+      kind: 'valley-line',
+      from: [0.1, 0.8],
+      to: [0.7, 0.8],
+    };
+    const star: KnownDiagramAnnotation = {
+      id: 'star',
+      kind: 'star',
+      from: [0.5, 0.2],
+      to: [0.5, 0.2],
+    };
+    state().editDiagramAnnotations(first, 'Add annotation', () => [arrow, star, line]);
+    state().selectDiagramAnnotations(['line', 'arrow']);
+    const capability = (id: 'edit.copy' | 'edit.cut' | 'edit.paste') =>
+      selectWorkspaceCapabilities(state())[id];
+    expect(capability('edit.copy').reason).toBe('Copy the selected annotations');
+    expect(capability('edit.cut').reason).toBe('Cut the selected annotations');
+    await handleMenuAction('edit.copy');
+    expect(capability('edit.paste').reason).toBe('Paste the copied annotations');
+    state().openDiagramStep(second, 'annotate');
+    const past = state().diagramHistory.past.length;
+    await handleMenuAction('edit.paste');
+    // In the step's order, whichever was selected first, and all of them selected.
+    expect(marks(second)).toEqual([movedBy(arrow, 0), movedBy(line, 0)]);
+    expect(state().diagramSelectedAnnotationIds).toEqual(marks(second).map(({ id }) => id));
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    // Cut: both gone at once, the star left, and one undo brings both back.
+    state().openDiagramStep(first, 'annotate');
+    state().selectDiagramAnnotations(['line', 'arrow']);
+    await handleMenuAction('edit.cut');
+    expect(marks(first).map(({ id }) => id)).toEqual(['star']);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Cut annotations');
+    void state().undo();
+    expect(marks(first)).toEqual([arrow, star, line]);
+  });
 });

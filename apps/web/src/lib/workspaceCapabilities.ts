@@ -216,21 +216,24 @@ export interface WorkspaceCapabilityInput {
   diagramStepCount: number;
   /**
    * Whether the Diagram has something selected that Delete would remove, on a
-   * diagram that is not read-only: in Annotate the selected annotation, else
+   * diagram that is not read-only: in Annotate the selected annotations, else
    * the selected step ({@link diagramDeleteTarget}).
    */
   hasDeletableDiagramSelection: boolean;
   /**
    * What Delete removes in the Diagram: Edit Path's selected node, else the
-   * selected annotation while annotating, else the step, or several.
+   * selected annotation while annotating, or several, else the step, or
+   * several.
    */
-  diagramDeleteTarget: 'step' | 'steps' | 'annotation' | 'node';
+  diagramDeleteTarget: 'step' | 'steps' | 'annotation' | 'annotations' | 'node';
   /**
    * Whether Select All has the Diagram's steps to select: the Steps view, no
    * step open in its detail, and a step or turn in it. Absent reads as no.
    */
   canSelectAllDiagramSteps?: boolean;
-  /** Whether Copy has an annotation in the Diagram: the one selected while annotating, on any diagram. */
+  /** Whether Select All has the annotations of the step open in Annotate to select. Absent reads as no. */
+  canSelectAllDiagramMarks?: boolean;
+  /** Whether Copy has an annotation in the Diagram: those selected while annotating, on any diagram. */
   canCopyDiagramAnnotation: boolean;
   /** Whether Paste has a step to put annotations on: the one open in Annotate, on a diagram that can change. */
   canPasteDiagramAnnotations: boolean;
@@ -357,6 +360,9 @@ export function getWorkspaceCapabilities(
   const hasSelectedNodes = selectedNodeCount(input.selection) > 0;
   const hasOneSelectedNode = selectedNodeCount(input.selection) === 1;
   const clipboardKind = workspaceClipboardKind(input.clipboard);
+  // In Annotate, where the Diagram's edits act on what is drawn on the open step.
+  const diagramAnnotating =
+    input.diagramDeleteTarget !== 'step' && input.diagramDeleteTarget !== 'steps';
   const buildLabel = hasCreasePattern
     ? t('common:capability.rebuildCp', 'Rebuild CP')
     : t('common:capability.buildCp', 'Build CP');
@@ -701,7 +707,9 @@ export function getWorkspaceCapabilities(
       t('common:capability.cut', 'Cut'),
       diagramMode
         ? input.canCopyDiagramAnnotation
-          ? t('common:capability.cutSelectedDiagramAnnotation', 'Cut the selected annotation')
+          ? input.diagramDeleteTarget === 'annotations'
+            ? t('common:capability.cutSelectedDiagramAnnotations', 'Cut the selected annotations')
+            : t('common:capability.cutSelectedDiagramAnnotation', 'Cut the selected annotation')
           : t('common:capability.selectDiagramAnnotationFirst', 'Select an annotation first')
         : treeMode
           ? t('common:capability.cutSelectedTreeParts', 'Cut selected tree parts')
@@ -714,7 +722,9 @@ export function getWorkspaceCapabilities(
       t('common:capability.copy', 'Copy'),
       diagramMode
         ? input.canCopyDiagramAnnotation
-          ? t('common:capability.copySelectedDiagramAnnotation', 'Copy the selected annotation')
+          ? input.diagramDeleteTarget === 'annotations'
+            ? t('common:capability.copySelectedDiagramAnnotations', 'Copy the selected annotations')
+            : t('common:capability.copySelectedDiagramAnnotation', 'Copy the selected annotation')
           : t('common:capability.selectDiagramAnnotationFirst', 'Select an annotation first')
         : treeMode
           ? t('common:capability.copySelectedTreeParts', 'Copy selected tree parts')
@@ -737,7 +747,9 @@ export function getWorkspaceCapabilities(
         ? !input.canPasteDiagramAnnotations
           ? t('common:capability.annotateToPaste', 'Open a step in Annotate to paste on it')
           : clipboardKind === 'diagram-annotations'
-            ? t('common:capability.pasteCopiedDiagramAnnotation', 'Paste the copied annotation')
+            ? clipboardAnnotationCount(input.clipboard) > 1
+              ? t('common:capability.pasteCopiedDiagramAnnotations', 'Paste the copied annotations')
+              : t('common:capability.pasteCopiedDiagramAnnotation', 'Paste the copied annotation')
             : t('common:capability.copyDiagramAnnotationFirst', 'Copy an annotation before pasting')
         : treeMode
           ? clipboardKind === 'tree'
@@ -767,12 +779,17 @@ export function getWorkspaceCapabilities(
       diagramMode
         ? input.diagramDeleteTarget === 'node'
           ? t('common:capability.deleteSelectedDiagramNode', 'Delete the selected node')
-          : input.diagramDeleteTarget === 'annotation'
+          : diagramAnnotating
             ? input.hasDeletableDiagramSelection
-              ? t(
-                  'common:capability.deleteSelectedDiagramAnnotation',
-                  'Delete the selected annotation'
-                )
+              ? input.diagramDeleteTarget === 'annotations'
+                ? t(
+                    'common:capability.deleteSelectedDiagramAnnotations',
+                    'Delete the selected annotations'
+                  )
+                : t(
+                    'common:capability.deleteSelectedDiagramAnnotation',
+                    'Delete the selected annotation'
+                  )
               : t('common:capability.selectDiagramAnnotationFirst', 'Select an annotation first')
             : input.hasDeletableDiagramSelection
               ? input.diagramDeleteTarget === 'steps'
@@ -800,18 +817,31 @@ export function getWorkspaceCapabilities(
                     )
             : t('common:capability.importedCpReadOnly', 'Imported crease patterns are read-only')
     ),
-    // In the Diagram, every step and turn of the Steps view (D1), and nothing
-    // in the Pages view or a step's detail, which show one step.
+    // In the Diagram, every step and turn of the Steps view (D1), every
+    // annotation of the step open in Annotate, and nothing in the Pages view
+    // or in Pose, which show one step.
     'edit.selectAll': capability(
-      !diagramMode || input.canSelectAllDiagramSteps === true,
+      !diagramMode ||
+        input.canSelectAllDiagramSteps === true ||
+        input.canSelectAllDiagramMarks === true,
       t('common:capability.selectAll', 'Select All'),
       !diagramMode
         ? t('common:capability.selectVisibleDocumentParts', 'Select visible document parts')
         : input.canSelectAllDiagramSteps === true
           ? t('common:capability.selectAllDiagramSteps', 'Select every step and turn')
-          : input.diagramStepCount === 0
-            ? t('common:capability.selectAllNoDiagramSteps', 'Add a step to the diagram first')
-            : t('common:capability.selectAllInStepsView', 'Select All works in the Steps view')
+          : diagramAnnotating
+            ? input.canSelectAllDiagramMarks === true
+              ? t(
+                  'common:capability.selectAllDiagramAnnotations',
+                  'Select every annotation on this step'
+                )
+              : t('common:capability.selectAllNoDiagramAnnotations', 'Draw on this step first')
+            : input.diagramStepCount === 0
+              ? t('common:capability.selectAllNoDiagramSteps', 'Add a step to the diagram first')
+              : t(
+                  'common:capability.selectAllInStepsView',
+                  'Select All works in the Steps view and in Annotate'
+                )
     ),
     'edit.deselectAll': capability(
       true,
@@ -1961,6 +1991,12 @@ function workspaceClipboardKind(clipboard: unknown | null): string | null {
   if (!clipboard || typeof clipboard !== 'object' || !('kind' in clipboard)) return null;
   const kind = (clipboard as { kind?: unknown }).kind;
   return typeof kind === 'string' ? kind : null;
+}
+
+/** How many annotations a clipboard of the Diagram's holds: what Paste puts down. */
+function clipboardAnnotationCount(clipboard: unknown): number {
+  const { annotations } = (clipboard ?? {}) as { annotations?: unknown };
+  return Array.isArray(annotations) ? annotations.length : 0;
 }
 
 function commandCapability(

@@ -13,6 +13,18 @@ import { useTranslation } from 'react-i18next';
 import styles from './NumberField.module.css';
 
 /**
+ * The numbers one field stands for, where several things each have one
+ * (`NumberField.several`). The caller holds them; `step` is what the field
+ * makes of a number a step on, within its own bounds.
+ */
+export interface SeveralNumbers {
+  /** Whether a step moves any of them. */
+  canStep: (step: (value: number) => number) => boolean;
+  /** Each moved a step from where it is, as one change: only while they differ. */
+  onStep: (step: (value: number) => number) => void;
+}
+
+/**
  * A number input that holds a draft and commits it on blur, flanked by − / +
  * step buttons. The three are one control: a frame with a line between each
  * button and the number, and the unit, if there is one, inside it after the
@@ -39,6 +51,13 @@ import styles from './NumberField.module.css';
  * Shift. The field shows the value as it goes and commits once, on release,
  * so a scrub is one edit.
  *
+ * With `several`, it stands for several numbers. While they agree, `value` is
+ * the one they share and the field is as it is for one. While they differ,
+ * `value` is null and the field reads "Mixed": a number typed is committed for
+ * them all, and − and + move each by a step from its own (`several.onStep`).
+ * It holds room for the word all along, so its buttons stay where they are as
+ * the numbers come to agree.
+ *
  * Its look is its own (`NumberField.module.css`): a screen that wants it
  * different asks through a prop, and places it through `className`, which lands
  * on the root (`docs/styling.md`). The input carries `data-number-field`, so a
@@ -48,6 +67,7 @@ export function NumberField({
   id,
   label,
   value,
+  several,
   min,
   max,
   step = 1,
@@ -67,8 +87,13 @@ export function NumberField({
   id?: string;
   /** Accessible name for the field, and the noun the step buttons are named after. */
   label: string;
-  /** Null while there is no number to show — a size not measured yet: the field is empty, and steps from `min`. */
+  /**
+   * Null while there is no number to show — a size not measured yet: the field is empty, and steps from `min` — or, with
+   * `several`, while they differ.
+   */
   value: number | null;
+  /** The numbers it stands for, where it is several things' field. */
+  several?: SeveralNumbers;
   min?: number;
   max?: number;
   step?: number;
@@ -108,9 +133,12 @@ export function NumberField({
   const suffixId = useId();
   const [draft, setDraft] = useState(() => formatNumber(value));
 
+  // Several numbers can still differ after one is typed for them all, each held to bounds of its own: `value` is null
+  // before and after, so a commit asks for the field to be read again.
+  const [commits, setCommits] = useState(0);
   useEffect(() => {
     setDraft(formatNumber(value));
-  }, [value]);
+  }, [value, commits]);
 
   const clamp = (next: number): number => {
     const normalized = normalize ? normalize(next) : next;
@@ -138,10 +166,19 @@ export function NumberField({
     // A no-op commit is not free: grid size round-trips through the engine and
     // the grid rows write an undo entry.
     if (next !== value) onCommit(next);
+    if (several) setCommits((count) => count + 1);
   };
 
+  // The numbers it stands for, while they differ and none is typed for them all: what "Mixed" says.
+  const mixed = several && value === null && draft.trim() === '' ? several : null;
+
+  const canStep = (direction: 1 | -1, big = false): boolean =>
+    mixed
+      ? mixed.canStep((from) => stepped(from, direction, big))
+      : stepped(shown, direction, big) !== shown;
   const stepBy = (direction: 1 | -1, big: boolean): void => {
-    commit(stepped(shown, direction, big));
+    if (!mixed) commit(stepped(shown, direction, big));
+    else if (canStep(direction, big)) mixed.onStep((from) => stepped(from, direction, big));
   };
 
   const commitDraft = (): void => {
@@ -168,7 +205,7 @@ export function NumberField({
           ? t('common:numberField.increase', 'Increase {{label}}', { label })
           : t('common:numberField.decrease', 'Decrease {{label}}', { label })
       }
-      disabled={disabled || stepped(shown, direction) === shown}
+      disabled={disabled || !canStep(direction)}
       // Keep focus in the field so stepping does not fire a blur commit of the
       // value that is already there.
       onMouseDown={(event) => event.preventDefault()}
@@ -212,7 +249,8 @@ export function NumberField({
     },
   };
 
-  const bare = !steppers && !suffix && prefix === undefined;
+  const bare = !steppers && !suffix && prefix === undefined && !several;
+  const mixedWord = several ? t('common:fieldRow.mixed', 'Mixed') : undefined;
 
   const input = (
     <input
@@ -231,6 +269,7 @@ export function NumberField({
       max={max}
       step={step}
       disabled={disabled}
+      placeholder={value === null ? mixedWord : undefined}
       value={draft}
       onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={commitDraft}
@@ -274,7 +313,11 @@ export function NumberField({
       {/* A label, so a click on the unit or beside the number lands in the
           input. No caller puts the field inside a label of its own: a click on
           a step button would reach the input through it. */}
-      <label className={styles.value}>
+      <label
+        className={styles.value}
+        data-several={several ? '' : undefined}
+        data-mixed={mixed ? '' : undefined}
+      >
         <span className={styles.number}>
           {/* Sets the number's width: see `.number` in the module. Digits,
               not the draft padded: a point or a sign is narrower than a digit,
@@ -289,6 +332,12 @@ export function NumberField({
             {suffix}
           </span>
         ) : null}
+        {/* The word's room, held whether or not it shows. */}
+        {several && (
+          <span className={styles.word} aria-hidden="true">
+            {mixedWord}
+          </span>
+        )}
       </label>
       {steppers && stepButton(1)}
     </span>

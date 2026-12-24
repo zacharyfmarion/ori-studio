@@ -983,6 +983,7 @@
       "none": "没有标注",
       "noneMarksInPicture": "标记是图片的一部分",
       "nothingOver": "此处上方没有东西",
+      "nothingOverMarks": "此处上方没有东西",
       "number": "数字",
       "numberHelp": "在线旁印出份数。",
       "offset": "偏移",
@@ -1325,6 +1326,7 @@
     },
     "layers": {
       "deleteMark": "删除{{name}}",
+      "deleteMarks_other": "删除 {{count}} 个标记",
       "deleteStep": "删除第 {{number}} 步",
       "empty": "在“标注”中打开一个步骤即可查看其图层。",
       "list": "图层",

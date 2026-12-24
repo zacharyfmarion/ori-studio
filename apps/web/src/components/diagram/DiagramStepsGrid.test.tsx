@@ -10,7 +10,7 @@ import {
   type DiagramEntry,
   type DiagramStep,
 } from '../../diagram/document/diagramDocument';
-import type { StepPress } from '../../lib/steps/stepSelection';
+import type { ListPress } from '../../lib/listSelection';
 import {
   cpStep,
   fixedPicture,
@@ -97,7 +97,7 @@ function render(
     /** Every selected card; `[selectedStepId]` by default. */
     selectedStepIds?: readonly string[];
     /** A press with its modifiers; by default reported to `onSelect` by id alone. */
-    onPress?: (stepId: string, press: StepPress) => void;
+    onPress?: (stepId: string, press: ListPress) => void;
   } = {}
 ) {
   if (!host) {

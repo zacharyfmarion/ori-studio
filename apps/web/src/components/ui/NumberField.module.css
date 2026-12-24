@@ -201,6 +201,54 @@
 }
 
 /*
+ * A field that stands for several numbers. It is as wide as its number and
+ * unit or as the word "Mixed", whichever is wider, and stays so: the word's
+ * copy (`.word`) lies over the whole of it, unseen, so the buttons keep their
+ * places as the numbers come to agree and to differ.
+ */
+.value[data-several] {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0;
+}
+
+.value[data-several] > .number {
+  grid-area: 1 / 2;
+}
+
+.value[data-several] > .suffix {
+  grid-area: 1 / 3;
+  margin-inline-start: 3px;
+}
+
+.word {
+  grid-area: 1 / 1 / 2 / -1;
+  padding: 0 1px;
+  font-size: 0.74rem;
+  white-space: pre;
+  visibility: hidden;
+}
+
+/* While they differ, the input is the whole of the field, for the word: no unit is said of it. */
+.value[data-mixed] > .number {
+  position: static;
+}
+
+.value[data-mixed] > .number > .input {
+  padding-inline: var(--pad-start) var(--pad-end);
+}
+
+.value[data-mixed] > .suffix {
+  visibility: hidden;
+}
+
+.input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+/*
  * `variant="card"`, Settings ▸ Paper's pen cards: the width of its column, on
  * the settings well, the height of the Cap control beside it, and the number
  * centred in the mono face. Narrow enough for two cards a line, so the number
@@ -249,8 +297,9 @@
   }
 
   /* theme.css gives every input 16px here, so iOS does not zoom into it; the
-     copy that sizes the number follows. */
+     copies that size the number and the word follow. */
   .sizer,
+  .word,
   .field[data-variant='card'] .sizer {
     font-size: 16px;
   }
