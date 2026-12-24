@@ -18,7 +18,9 @@ import {
   uploadStepParts,
 } from '../document/diagramDocument';
 import { foldLinesBetween } from '../foldLines/foldLinesBetween';
-import { newStepsTakeFoldLines, stepsWithFoldLines } from '../foldLines/foldLineSwitches';
+import { countFoldLinesDrawn } from '../foldLines/countFoldLinesDrawn';
+import { stepsWithFoldLines } from '../foldLines/foldLineCounts';
+import { newStepsTakeFoldLines } from '../foldLines/foldLineSwitches';
 import { poseCarryAfter, poseCarryAt, type PoseCarryLookup } from '../capture/poseCarry';
 import {
   assetFrom,
@@ -330,10 +332,9 @@ export async function runImportJob(
     await yieldUi();
     check();
     progress.added = commitDiagramImport(groups, target);
-    progress.lined = Math.max(
-      0,
-      stepsWithFoldLines(useWorkspaceStore.getState().diagram) - stepsWithFoldLines(target.diagram)
-    );
+    const { diagram } = useWorkspaceStore.getState();
+    progress.lined = Math.max(0, stepsWithFoldLines(diagram) - stepsWithFoldLines(target.diagram));
+    countFoldLinesDrawn('import', target.diagram, diagram);
     // As an upload records them, for the Step pane: what sanitizing changed in each picture.
     if (progress.added > 0) {
       const store = useWorkspaceStore.getState();

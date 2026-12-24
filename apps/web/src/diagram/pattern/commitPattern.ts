@@ -66,6 +66,7 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import { newDiagram } from '../document/newDiagram';
+import { countFoldLinesDrawn } from '../foldLines/countFoldLinesDrawn';
 import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
 
 const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
@@ -120,8 +121,13 @@ export async function commitPattern(
     if (owned.status !== 'ready') return refused(patternRefusal(owned, t));
     // The very pattern the step has: its picture and its layer order are still its own.
     if (was?.pattern === owned.asset.id) return { status: 'unchanged' };
-    const land = (link: Pick<PatternLanding, 'source' | 'picture' | 'asset'>) =>
-      store.get().landDiagramPattern(target, { step: made, pattern: owned.asset, ...link });
+    const land = (link: Pick<PatternLanding, 'source' | 'picture' | 'asset'>) => {
+      const before = store.get().diagram;
+      const landing = { step: made, pattern: owned.asset, ...link };
+      const landed = store.get().landDiagramPattern(target, landing);
+      countFoldLinesDrawn('pattern_editor', before, store.get().diagram);
+      return landed;
+    };
     const unlanded = (status: 'unchanged' | PatternLandingRefusal): CpEditorCommit =>
       status === 'unchanged' ? { status } : refused(landingRefusal(status, t));
     if (was && !as && needsPose(step)) {

@@ -240,18 +240,27 @@ function DiagramImportDialog() {
           )}
           {progress && (
             <div className={styles.progress}>
-              <p className={styles.progressHeading} role="status">
-                {done ? (
-                  <Check size={16} aria-hidden="true" />
-                ) : (
-                  <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />
+              <div role="status">
+                <p className={styles.progressHeading}>
+                  {done ? (
+                    <Check size={16} aria-hidden="true" />
+                  ) : (
+                    <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />
+                  )}
+                  {done
+                    ? t('panels:diagram.import.added', 'Steps added: {{total}}', {
+                        total: progress.added,
+                      })
+                    : phase}
+                </p>
+                {done && !!progress.lined && (
+                  <p className={styles.progressMore}>
+                    {t('panels:diagram.import.lined', 'Steps with fold lines: {{total}}', {
+                      total: progress.lined,
+                    })}
+                  </p>
                 )}
-                {done
-                  ? t('panels:diagram.import.added', 'Steps added: {{total}}', {
-                      total: progress.added,
-                    })
-                  : phase}
-              </p>
+              </div>
               {!done && (
                 <>
                   <div

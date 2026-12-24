@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { PicturePoint } from '../annotate/annotationModel';
 import {
+  DEFAULT_SIMULATED_VIEW,
   editStepAnnotations,
   stepById,
+  type DiagramCpRender,
+  type DiagramCpSource,
   type DiagramDocument,
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { foldLineStatus } from './foldLineStatus';
+import { foldLineStatus, foldLineVerbs } from './foldLineStatus';
 import {
   BOOK,
   BOOK_CREASE,
@@ -105,5 +108,30 @@ describe('what is said of a step’s fold lines', () => {
     expect(say(on, 'sheet')).toEqual(['too-many', 0, 'book']);
     const bare = editStepAnnotations(document, 'sheet', () => []);
     expect(say(bare, 'sheet')).toEqual(['removed', 0, 'book']);
+  });
+});
+
+describe('Add and Remove Fold Lines', () => {
+  const verbs = (document: DiagramDocument, id: string) =>
+    foldLineVerbs(document, stepById(document, id)!);
+
+  it('are offered each on a step it has something to do on', () => {
+    const plain = diagramOf([sheet(), book()], PATTERNS);
+    expect(verbs(plain, 'sheet')).toEqual({ add: true, remove: false });
+    const document = drawn(sheet(), book());
+    expect(verbs(document, 'sheet')).toEqual({ add: false, remove: true });
+    // On, with no step after it to draw anything for.
+    expect(verbs(document, 'book')).toEqual({ add: false, remove: false });
+  });
+
+  it('are not offered where no line can be drawn: not flat, or with no crease pattern', () => {
+    const turned = (render: DiagramCpRender): DiagramStep => {
+      const step = book();
+      return { ...step, source: { ...(step.source as DiagramCpSource), render } };
+    };
+    const simulated = turned({ mode: 'simulated', foldPercent: 50, view: DEFAULT_SIMULATED_VIEW });
+    expect(verbs(diagramOf([simulated], PATTERNS), 'book')).toEqual({ add: false, remove: false });
+    const card = { ...book(), source: null };
+    expect(verbs(diagramOf([card], PATTERNS), 'book')).toEqual({ add: false, remove: false });
   });
 });

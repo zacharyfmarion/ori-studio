@@ -16,6 +16,7 @@ import {
   authorMarksOf,
   cardMarkEdits,
   editedCardMarksGone,
+  foldLineEdits,
   isCardMark,
   releaseCardMarks,
 } from './cardMarks';
@@ -44,7 +45,7 @@ import {
   type LiftedCard,
   type SentReferencesStep,
 } from './diagramDocument';
-import { referencesSource, stepsIn } from './diagramSteps.fixtures';
+import { cpStep, referencesSource, stepsIn } from './diagramSteps.fixtures';
 
 function sequentialIds(prefix = ''): DiagramIdFactory {
   let next = 0;
@@ -447,6 +448,41 @@ describe('marks a card brought on an enlarged step', () => {
     expect(ring(turned).from[1]).toBeCloseTo(1 / 6, 9);
     expect(known(turned).at(-1)).toEqual(mine);
     expect(turned.annotatedPictureKey).toBe('another');
+  });
+});
+
+describe('an edit of the fold lines the app drew', () => {
+  const line = (id: string, imported?: 'untouched' | 'edited'): KnownDiagramAnnotation => ({
+    id,
+    kind: 'valley-line',
+    from: [0, 0.5],
+    to: [1, 0.5],
+    ...(imported ? { imported } : {}),
+  });
+  const step = cpStep('step-cp');
+  const having = (...annotations: KnownDiagramAnnotation[]): DiagramStep => ({
+    ...step,
+    annotations,
+  });
+
+  it('says which became the author’s and which were deleted, and nothing of the author’s own', () => {
+    const before = having(
+      line('kept', 'untouched'),
+      line('moved', 'untouched'),
+      line('gone', 'untouched'),
+      line('theirs', 'edited'),
+      line('own')
+    );
+    const after = having(line('kept', 'untouched'), line('moved', 'edited'));
+    expect(
+      foldLineEdits(before, after).map(({ annotation, edit }) => [annotation.id, edit])
+    ).toEqual([
+      ['moved', 'changed'],
+      ['gone', 'deleted'],
+    ]);
+    // They are no card's marks, and a card's are no fold lines.
+    expect(cardMarkEdits(before, after)).toEqual([]);
+    expect(foldLineEdits({ ...before, source: null }, { ...after, source: null })).toEqual([]);
   });
 });
 

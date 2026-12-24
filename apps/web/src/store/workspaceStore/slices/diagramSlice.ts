@@ -50,10 +50,10 @@ import {
 } from '../../../diagram/document/diagramDocument';
 import i18n from '../../../i18n';
 import { newDiagram, titleBlockWords } from '../../../diagram/document/newDiagram';
-import { trackDiagramImportedMarkEdited } from '../../../analytics';
+import { trackDiagramFoldLinesEdited, trackDiagramImportedMarkEdited } from '../../../analytics';
 import { EDIT_PATH } from '../../../diagram/annotate/annotateTools';
 import { annotationEventKind } from '../../../diagram/annotate/annotationEventKind';
-import { cardMarkEdits } from '../../../diagram/document/cardMarks';
+import { cardMarkEdits, foldLineEdits } from '../../../diagram/document/cardMarks';
 import {
   copyFoldLineSwitches,
   setFoldLines,
@@ -290,6 +290,20 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   };
 
   /**
+   * What to set so the marks selected are those `document` still has on the
+   * selected step: a primary that went gives its place to the last still
+   * selected. Null where none went.
+   */
+  const marksStill = (document: DiagramDocument | null) => {
+    const now = marksNow();
+    const kept = pruneListSelection(now, selectableIds(document, get().diagramSelectedStepId));
+    if (kept === now) return null;
+    // Kept in front already, with none selected: nothing went from under it now.
+    const keepsLayers = now.primary === null && get().diagramKeepsLayers;
+    return markSelection(kept, { keepsLayers });
+  };
+
+  /**
    * The selection to set, and the detail with it: one step or turn alone, its
    * own anchor — or nothing for null — or a whole selection of several
    * (`lib/listSelection.ts`), made whole around its primary. A detail
@@ -408,8 +422,11 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       noteTitleBlockEdit(before, next);
       return {
         document: next,
-        alongside: (history) =>
-          count > 0 ? { diagramPlacesSettled: placesSettledNotice(count, history) } : {},
+        alongside: (history) => ({
+          ...(count > 0 ? { diagramPlacesSettled: placesSettledNotice(count, history) } : {}),
+          // A fold line drawn again is another mark: one selected goes with it.
+          ...(lined === settled ? null : marksStill(next)),
+        }),
       };
     },
     trim: trimDiagramHistory,
@@ -428,16 +445,11 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
   /**
    * The selected annotations kept to those still on the selected step, after
-   * an undo, a redo or an edit that may have taken some away: a primary that
-   * went gives its place to the last still selected.
+   * an undo, a redo or an edit that may have taken some away.
    */
   const keepSelectable = () => {
-    const now = marksNow();
-    const kept = pruneListSelection(now, selectableIds(get().diagram, get().diagramSelectedStepId));
-    if (kept === now) return;
-    // Kept in front already, with none selected: nothing went from under it now.
-    const keepsLayers = now.primary === null && get().diagramKeepsLayers;
-    set(markSelection(kept, { keepsLayers }));
+    const kept = marksStill(get().diagram);
+    if (kept) set(kept);
   };
 
   /**
@@ -774,6 +786,12 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       if (was && now) {
         for (const { annotation, edit: how } of cardMarkEdits(was, now)) {
           trackDiagramImportedMarkEdited(annotationEventKind(annotation), how);
+        }
+        // A fold line the app drew made the author's, or deleted: whether what is drawn is what they want.
+        const lines = foldLineEdits(was, now);
+        for (const how of ['changed', 'deleted'] as const) {
+          const count = lines.filter(({ edit: made }) => made === how).length;
+          if (count > 0) trackDiagramFoldLinesEdited(how, count);
         }
       }
       if (selectPathNode !== undefined) get().selectDiagramPathNode(selectPathNode);

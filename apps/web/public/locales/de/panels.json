@@ -1089,6 +1089,7 @@
       "xRayNothing": "In diesem Fenster ist nichts abzutragen"
     },
     "batch": {
+      "annotationActions": "Annotationsaktionen",
       "delete": "{{entries}} löschen",
       "duplicate": "{{entries}} duplizieren",
       "lockedNote_one": "{{steps}} wurde mit einem neueren Ori Studio erstellt. Er lässt sich hier verschieben oder löschen, aber nicht kopieren oder ändern.",
@@ -1291,6 +1292,29 @@
       "unknown": "Noch nicht geprüft: Falten faltet seine Schritte noch",
       "withTurn": "Mit der Drehung davor"
     },
+    "foldLines": {
+      "add": "Faltlinien hinzufügen",
+      "adding": "Faltungen zwischen diesen Schritten werden gesucht",
+      "anotherDesign": "Schritt {{number}} ist ein anderes Faltmuster",
+      "automatic": "Automatische Faltlinien",
+      "hidden": "Die Faltungen zu Schritt {{number}} sind in diesem Bild verdeckt",
+      "lines_one": "{{count}} Linie aus Schritt {{number}}",
+      "lines_other": "{{count}} Linien aus Schritt {{number}}",
+      "linesSomeRemoved_one": "{{count}} Linie aus Schritt {{number}}, {{removed}} entfernt",
+      "linesSomeRemoved_other": "{{count}} Linien aus Schritt {{number}}, {{removed}} entfernt",
+      "needsRefresh": "Dieses Bild aktualisieren, um sie zu zeichnen",
+      "nextShowsFolds": "Schritt {{number}} zeigt seine Faltungen selbst",
+      "noNewFold": "In Schritt {{number}} kommt keine Faltung hinzu",
+      "noNext": "Werden gezeichnet, sobald ein Schritt folgt",
+      "noPaper": "Dieses Bild kann keine haben",
+      "notFlat": "Nur flache Bilder können welche haben",
+      "nothingToCompare": "Schritt {{number}} hat kein Faltmuster zum Vergleichen",
+      "own": "Diese Faltungen sind schon von Hand gezeichnet",
+      "remove": "Faltlinien entfernen",
+      "removed": "Die Linien aus Schritt {{number}} wurden entfernt",
+      "showsFolds": "Dieses Bild zeigt seine Faltungen selbst",
+      "tooMany": "Zu viele zum Zeichnen"
+    },
     "grid": {
       "addStep": "Schritt hinzufügen",
       "insertHere": "Hier einen Schritt hinzufügen",
@@ -1339,6 +1363,7 @@
       "foldingHeading": "Falten",
       "foldTimeout": "Die Faltung hat das Zeitlimit überschritten; der Schritt behält sein Faltmuster.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "Schritte mit Faltlinien: {{total}}",
       "linesOutside_one": "1 Linie außerhalb des Papiers wurde weggelassen.",
       "linesOutside_other": "{{count}} Linien außerhalb des Papiers wurden weggelassen.",
       "menu": "Schritte importieren…",
@@ -1441,6 +1466,8 @@
       "flow": "Fluss",
       "flowContinuation": "Seitenfluss",
       "flowHint": "Die Reihen wenden an jedem Ende.",
+      "foldLines": "Automatische Faltlinien",
+      "foldLinesHelp": "Zeichnet auf jedem neuen Schritt die Berg- und Talfaltlinien der Faltungen, die zum nächsten führen. Schritte, die schon im Diagramm sind, behalten ihre eigene Einstellung im Bereich Schritt.",
       "grid": "Raster",
       "gridHint": "Reihen werden von links nach rechts gelesen.",
       "han": {

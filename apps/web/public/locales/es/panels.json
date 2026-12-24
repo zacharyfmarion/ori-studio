@@ -1129,6 +1129,7 @@
       "xRayNothing": "No hay nada que quitar en esta ventana"
     },
     "batch": {
+      "annotationActions": "Acciones de las anotaciones",
       "delete": "Eliminar {{entries}}",
       "duplicate": "Duplicar {{entries}}",
       "lockedNote_one": "{{steps}} se creó con una versión más reciente de Ori Studio. Aquí se puede mover o eliminar, pero no copiar ni cambiar.",
@@ -1348,6 +1349,31 @@
       "unknown": "Aún sin comprobar: Plegar todavía está plegando sus pasos",
       "withTurn": "Con el giro anterior"
     },
+    "foldLines": {
+      "add": "Añadir líneas de pliegue",
+      "adding": "Buscando los pliegues entre estos pasos",
+      "anotherDesign": "El paso {{number}} es otro patrón de pliegues",
+      "automatic": "Líneas de pliegue automáticas",
+      "hidden": "Los pliegues hacia el paso {{number}} quedan ocultos en esta imagen",
+      "lines_one": "{{count}} línea del paso {{number}}",
+      "lines_many": "{{count}} líneas del paso {{number}}",
+      "lines_other": "{{count}} líneas del paso {{number}}",
+      "linesSomeRemoved_one": "{{count}} línea del paso {{number}}; quitadas: {{removed}}",
+      "linesSomeRemoved_many": "{{count}} líneas del paso {{number}}; quitadas: {{removed}}",
+      "linesSomeRemoved_other": "{{count}} líneas del paso {{number}}; quitadas: {{removed}}",
+      "needsRefresh": "Actualiza esta imagen para dibujarlas",
+      "nextShowsFolds": "El paso {{number}} ya muestra sus pliegues",
+      "noNewFold": "El paso {{number}} no hace ningún pliegue nuevo",
+      "noNext": "Se dibujan cuando haya un paso siguiente",
+      "noPaper": "Esta imagen no puede tenerlas",
+      "notFlat": "Solo las imágenes planas pueden tenerlas",
+      "nothingToCompare": "El paso {{number}} no tiene un patrón de pliegues con el que comparar",
+      "own": "Estos pliegues los dibujaste tú",
+      "remove": "Quitar líneas de pliegue",
+      "removed": "Quitaste las líneas del paso {{number}}",
+      "showsFolds": "Esta imagen ya muestra sus pliegues",
+      "tooMany": "Son demasiadas para dibujarlas"
+    },
     "grid": {
       "addStep": "Añadir paso",
       "insertHere": "Añadir un paso aquí",
@@ -1397,6 +1423,7 @@
       "foldingHeading": "Plegado",
       "foldTimeout": "El plegado superó el límite de tiempo; el paso conserva su patrón de pliegues.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "Pasos con líneas de pliegue: {{total}}",
       "linesOutside_one": "Se omitió 1 línea fuera del papel.",
       "linesOutside_many": "Se omitieron {{count}} líneas fuera del papel.",
       "linesOutside_other": "Se omitieron {{count}} líneas fuera del papel.",
@@ -1507,6 +1534,8 @@
       "flow": "Flujo",
       "flowContinuation": "Recorrido entre páginas",
       "flowHint": "Las filas giran en cada extremo.",
+      "foldLines": "Líneas de pliegue automáticas",
+      "foldLinesHelp": "Dibuja en cada paso nuevo las líneas de monte y de valle de los pliegues que llevan al siguiente. Los pasos que ya están en el diagrama conservan su propio ajuste, en el panel Paso.",
       "grid": "Cuadrícula",
       "gridHint": "Las filas se leen de izquierda a derecha.",
       "han": {

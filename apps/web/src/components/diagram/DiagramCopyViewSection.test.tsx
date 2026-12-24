@@ -194,7 +194,7 @@ describe('Copy view from, for several steps', () => {
       cpStep('d', pattern(0))
     );
     select('a', 'b');
-    expect(sections()).toEqual(['Selection', 'Order', 'Pose']);
+    expect(sections()).toEqual(['Selection', 'Order', 'Pose', 'Annotations']);
     // Nothing here can take one: no row, as the pane offers no other verb that cannot act.
     select('b', 'c');
     expect(sections()).toEqual(['Selection', 'Order']);

@@ -115,6 +115,24 @@ describe('ToggleRow', () => {
     expect(row?.getAttribute('title')).toBe('Not on a 3D figure');
   });
 
+  it('says what its note is, a reason unless it is told a quiet fact', () => {
+    const view = render(
+      <ToggleRow label="Lines" checked note="None to draw" onChange={() => {}} />
+    );
+    const note = () => view.querySelector<HTMLElement>('[data-field-note]');
+    expect(note()?.dataset.fieldNote).toBe('reason');
+    rerender(
+      <ToggleRow label="Lines" checked note="10 lines" noteKind="status" onChange={() => {}} />
+    );
+    expect(note()?.dataset.fieldNote).toBe('status');
+    // Off, with nothing to say, its line stays.
+    rerender(
+      <ToggleRow label="Lines" checked={false} note="" noteKind="status" onChange={() => {}} />
+    );
+    expect(note()?.textContent).toBe('');
+    expect(note()?.dataset.fieldNote).toBe('status');
+  });
+
   // A reset button beside a switch came and went as the switch was flipped,
   // moving the switch under the pointer; the second of two quick clicks hit
   // the reset. An overridden toggle says so under its label instead.

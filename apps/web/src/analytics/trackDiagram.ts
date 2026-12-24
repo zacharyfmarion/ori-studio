@@ -43,6 +43,7 @@ import type {
   DiagramCaptureOutcome,
   DiagramCaptureVia,
   DiagramExportFormat,
+  DiagramFoldLinesSwitch,
   DiagramPdfPreset,
   DiagramPictureExportFormat,
   DiagramPictureFormat,
@@ -660,7 +661,8 @@ export function trackDiagramTutorialOpened(): void {
  * prints, how its credits changed and how many it has, bucketed, whether
  * a size is the default, and whether the band follows the paper's colour —
  * never the colour; where the step numbers now go, by rule, never a
- * position; and the paper size chosen, by name or `custom`, never its sides.
+ * position; the paper size chosen, by name or `custom`, never its sides; and
+ * whether new steps get their fold lines.
  */
 export function trackDiagramPageSetupChanged(
   setting: DiagramPageSetting,
@@ -677,6 +679,7 @@ export function trackDiagramPageSetupChanged(
     titleBlockBand?: DiagramTitleBlockBand;
     stepNumbers?: DiagramStepNumbersChoice;
     paperSize?: DiagramPaperSizeChoice;
+    foldLines?: DiagramFoldLinesSwitch;
   } = {}
 ): void {
   track(ANALYTICS_EVENTS.diagramPageSetupChanged, {
@@ -703,6 +706,7 @@ export function trackDiagramPageSetupChanged(
     ...(detail.titleBlockBand ? { title_block_band: detail.titleBlockBand } : {}),
     ...(detail.stepNumbers ? { step_numbers: detail.stepNumbers } : {}),
     ...(detail.paperSize ? { paper_size: detail.paperSize } : {}),
+    ...(detail.foldLines ? { fold_lines: detail.foldLines } : {}),
   });
 }
 

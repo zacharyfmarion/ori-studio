@@ -56,6 +56,14 @@ describe('trackDiagramPageSetupChanged', () => {
     ]);
   });
 
+  it('sends whether new steps get their fold lines', () => {
+    trackDiagramPageSetupChanged('fold_lines', { foldLines: 'off' });
+    expect(runtime.track).toHaveBeenCalledExactlyOnceWith('diagram page setup changed', {
+      setting: 'fold_lines',
+      fold_lines: 'off',
+    });
+  });
+
   it('sends the style as named', () => {
     trackDiagramPageSetupChanged('style', { style: 'export-style' });
     expect(runtime.track).toHaveBeenCalledWith('diagram page setup changed', {

@@ -372,10 +372,11 @@ describe('DiagramPagePanel', () => {
     ]);
     const labels = (group: Element) =>
       [...group.querySelectorAll('label, [data-field-label]')].map((label) => label.textContent);
-    // The two settings that cover the whole diagram open the pane.
+    // The settings that cover the whole diagram open the pane.
     expect(labels(host!.querySelector('[role="group"][aria-label="Diagram"]')!)).toEqual([
       'Title',
       'Style',
+      'Automatic fold lines',
     ]);
     // The rows the cards change come right under them, then how the step numbers print, and First page after them.
     const layout = host!.querySelector('[role="group"][aria-label="Layout"]')!;
@@ -620,7 +621,7 @@ describe('DiagramPagePanel › the diagram’s title (Zach, 2026-10-15: out of t
   }
 
   it('opens the pane, over the style, with the title the block and the title tab print', () => {
-    expect(rows()).toEqual(['Title', 'Style']);
+    expect(rows()).toEqual(['Title', 'Style', 'Automatic fold lines']);
     expect(titleField()!.value).toBe('Add a title');
     act(() => state().setDiagramTitle('Crane'));
     expect(titleField()!.value).toBe('Crane');
@@ -666,7 +667,7 @@ describe('DiagramPagePanel › the diagram’s title (Zach, 2026-10-15: out of t
 
   it('is there with the title block off, since the title tab and the exports use the title too', () => {
     act(() => state().setDiagramTitleBlockShown(false));
-    expect(rows()).toEqual(['Title', 'Style']);
+    expect(rows()).toEqual(['Title', 'Style', 'Automatic fold lines']);
     expect(titleField()!.disabled).toBe(false);
   });
 
@@ -686,12 +687,12 @@ describe('DiagramPagePanel › Han characters', () => {
     ].map((label) => label.textContent);
 
   it('is offered under the style only while a text it sets is in the diagram', () => {
-    expect(rows()).toEqual(['Title', 'Style']);
+    expect(rows()).toEqual(['Title', 'Style', 'Automatic fold lines']);
     act(() => state().setDiagramTitle('千纸鹤'));
-    expect(rows()).toEqual(['Title', 'Style', 'Han characters']);
+    expect(rows()).toEqual(['Title', 'Style', 'Han characters', 'Automatic fold lines']);
     // Kana say the title is Japanese: the style sets none of it.
     act(() => state().setDiagramTitle('鶴を折る'));
-    expect(rows()).toEqual(['Title', 'Style']);
+    expect(rows()).toEqual(['Title', 'Style', 'Automatic fold lines']);
   });
 
   it('sets the diagram’s Han style, one undo step', () => {
@@ -703,6 +704,29 @@ describe('DiagramPagePanel › Han characters', () => {
     expect(host!.querySelector('button[aria-label="Han characters"]')?.textContent).toBe(
       'Traditional Chinese'
     );
+  });
+});
+
+describe('DiagramPagePanel › Automatic fold lines', () => {
+  it('is on for a new diagram, and off says so once: one undo step and one count', () => {
+    expect(toggle('Automatic fold lines').getAttribute('aria-checked')).toBe('true');
+    const past = state().diagramHistory.past.length;
+    act(() => toggle('Automatic fold lines').click());
+    expect(toggle('Automatic fold lines').getAttribute('aria-checked')).toBe('false');
+    expect(state().diagram!.foldLines).toEqual({ newSteps: false, steps: {} });
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    act(() => toggle('Automatic fold lines').click());
+    // On is what a diagram that says nothing has.
+    expect(state().diagram!.foldLines).toBeUndefined();
+    expect(analytics.trackDiagramPageSetupChanged.mock.calls).toEqual([
+      ['fold_lines', { foldLines: 'off' }],
+      ['fold_lines', { foldLines: 'on' }],
+    ]);
+  });
+
+  it('changes nothing on a read-only diagram', () => {
+    act(() => useWorkspaceStore.setState({ diagramReadOnly: true }));
+    expect((toggle('Automatic fold lines') as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

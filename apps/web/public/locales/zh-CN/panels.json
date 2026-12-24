@@ -1049,6 +1049,7 @@
       "xRayNothing": "此窗口中没有可去掉的层"
     },
     "batch": {
+      "annotationActions": "标注操作",
       "delete": "删除 {{entries}}",
       "duplicate": "复制 {{entries}}",
       "lockedNote_other": "{{steps}} 由更新版本的 Ori Studio 创建。可以在这里移动或删除，但不能复制或更改。",
@@ -1234,6 +1235,27 @@
       "unknown": "尚未检查：折叠仍在折叠其步骤",
       "withTurn": "连同前面的转向"
     },
+    "foldLines": {
+      "add": "添加折线",
+      "adding": "正在查找这些步骤之间的折叠",
+      "anotherDesign": "步骤 {{number}} 是另一张折痕图",
+      "automatic": "自动折线",
+      "hidden": "折到步骤 {{number}} 的折叠在此图中被遮住",
+      "lines_other": "来自步骤 {{number}} 的 {{count}} 条线",
+      "linesSomeRemoved_other": "来自步骤 {{number}} 的 {{count}} 条线，已移除 {{removed}} 条",
+      "needsRefresh": "刷新此图后即可绘制",
+      "nextShowsFolds": "步骤 {{number}} 已显示自己的折线",
+      "noNewFold": "步骤 {{number}} 没有新的折叠",
+      "noNext": "有下一步后才会绘制",
+      "noPaper": "此图不能有折线",
+      "notFlat": "只有平折的图才能有折线",
+      "nothingToCompare": "步骤 {{number}} 没有可比较的折痕图",
+      "own": "这些折线是你自己画的",
+      "remove": "移除折线",
+      "removed": "你已移除来自步骤 {{number}} 的线",
+      "showsFolds": "此图已显示自己的折线",
+      "tooMany": "折线太多，无法绘制"
+    },
     "grid": {
       "addStep": "添加步骤",
       "insertHere": "在此添加步骤",
@@ -1281,6 +1303,7 @@
       "foldingHeading": "折叠",
       "foldTimeout": "折叠超出了时间限制；步骤保留其折痕图。",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "带折线的步骤：{{total}}",
       "linesOutside_other": "已略过纸张之外的 {{count}} 条线。",
       "menu": "导入步骤…",
       "menuButton": "导入",
@@ -1375,6 +1398,8 @@
       "flow": "流动",
       "flowContinuation": "跨页走向",
       "flowHint": "每行在两端折返。",
+      "foldLines": "自动折线",
+      "foldLinesHelp": "在每个新步骤上绘制折到下一步所需的山折线和谷折线。图解中已有的步骤保留各自的设置，在“步骤”窗格中更改。",
       "grid": "网格",
       "gridHint": "每行从左往右读。",
       "han": {

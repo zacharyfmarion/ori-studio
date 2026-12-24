@@ -68,6 +68,8 @@ export type {
   DiagramMarksAction,
   DiagramMarksActionVia,
   DiagramMarksSelectedVia,
+  DiagramFoldLinesDrawnVia,
+  DiagramFoldLinesSwitchedVia,
   DiagramStepsAction,
   DiagramStepsActionVia,
   DiagramStepsReorderMethod,
@@ -217,6 +219,11 @@ export {
   trackDiagramTutorialOpened,
 } from './trackDiagram';
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
+export {
+  trackDiagramFoldLinesDrawn,
+  trackDiagramFoldLinesEdited,
+  trackDiagramFoldLinesSwitched,
+} from './trackFoldLines';
 export { trackDesktopDownload } from './trackDesktopDownload';
 export { trackPaperStyleSettingsOpened } from './trackPaperStyle';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';

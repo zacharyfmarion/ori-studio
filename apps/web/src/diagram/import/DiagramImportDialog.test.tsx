@@ -110,3 +110,29 @@ it('releases the modal after publication fails so the user can close or retry', 
   await act(async () => button('Close').click());
   expect(document.querySelector('[role=dialog]')).toBeNull();
 });
+
+it('says at the end how many steps came with fold lines, where any did', async () => {
+  const finish = async (lined: number) => {
+    mocks.run.mockImplementation(async (_files, _target, _options, _signal, _folds, publish) =>
+      publish({
+        phase: 'done',
+        done: 1,
+        total: 1,
+        name: '',
+        failures: [],
+        notices: [],
+        added: 205,
+        lined,
+      })
+    );
+    await act(async () => button('Choose files…').click());
+    await act(async () => button('Import').click());
+    return document.querySelector('[role=status]')?.textContent;
+  };
+  expect(await finish(137)).toBe('Steps added: 205Steps with fold lines: 137');
+  await act(async () => {
+    useImportDialogStore.getState().close();
+  });
+  await act(async () => useImportDialogStore.getState().open());
+  expect(await finish(0)).toBe('Steps added: 205');
+});

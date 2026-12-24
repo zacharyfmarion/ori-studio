@@ -1129,6 +1129,7 @@
       "xRayNothing": "Rien à retirer dans cette fenêtre"
     },
     "batch": {
+      "annotationActions": "Actions sur les annotations",
       "delete": "Supprimer {{entries}}",
       "duplicate": "Dupliquer {{entries}}",
       "lockedNote_one": "{{steps}} a été créée avec une version plus récente d’Ori Studio. Elle peut être déplacée ou supprimée ici, mais pas copiée ni modifiée.",
@@ -1348,6 +1349,31 @@
       "unknown": "Pas encore vérifié : Plier plie encore ses étapes",
       "withTurn": "Avec le tour qui précède"
     },
+    "foldLines": {
+      "add": "Ajouter les lignes de pli",
+      "adding": "Recherche des plis entre ces étapes",
+      "anotherDesign": "L’étape {{number}} est un autre patron de plis",
+      "automatic": "Lignes de pli automatiques",
+      "hidden": "Les plis vers l’étape {{number}} sont cachés sur cette image",
+      "lines_one": "{{count}} ligne de l’étape {{number}}",
+      "lines_many": "{{count}} lignes de l’étape {{number}}",
+      "lines_other": "{{count}} lignes de l’étape {{number}}",
+      "linesSomeRemoved_one": "{{count}} ligne de l’étape {{number}}, supprimées : {{removed}}",
+      "linesSomeRemoved_many": "{{count}} lignes de l’étape {{number}}, supprimées : {{removed}}",
+      "linesSomeRemoved_other": "{{count}} lignes de l’étape {{number}}, supprimées : {{removed}}",
+      "needsRefresh": "Actualisez cette image pour les tracer",
+      "nextShowsFolds": "L’étape {{number}} montre déjà ses plis",
+      "noNewFold": "L’étape {{number}} ne fait aucun nouveau pli",
+      "noNext": "Tracées dès qu’une étape suit",
+      "noPaper": "Cette image ne peut pas en avoir",
+      "notFlat": "Seules les images à plat peuvent en avoir",
+      "nothingToCompare": "L’étape {{number}} n’a pas de patron de plis à comparer",
+      "own": "Vous avez tracé ces plis vous-même",
+      "remove": "Supprimer les lignes de pli",
+      "removed": "Vous avez supprimé les lignes de l’étape {{number}}",
+      "showsFolds": "Cette image montre déjà ses plis",
+      "tooMany": "Trop nombreuses pour être tracées"
+    },
     "grid": {
       "addStep": "Ajouter une étape",
       "insertHere": "Ajouter une étape ici",
@@ -1397,6 +1423,7 @@
       "foldingHeading": "Pliage",
       "foldTimeout": "Le pliage a dépassé la limite de temps ; l’étape garde son patron de plis.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "Étapes avec lignes de pli : {{total}}",
       "linesOutside_one": "{{count}} ligne hors du papier a été ignorée.",
       "linesOutside_many": "{{count}} lignes hors du papier ont été ignorées.",
       "linesOutside_other": "{{count}} lignes hors du papier ont été ignorées.",
@@ -1507,6 +1534,8 @@
       "flow": "Flux",
       "flowContinuation": "Parcours entre les pages",
       "flowHint": "Les rangées tournent à chaque bout.",
+      "foldLines": "Lignes de pli automatiques",
+      "foldLinesHelp": "Trace sur chaque nouvelle étape les lignes montagne et vallée des plis qui mènent à la suivante. Les étapes déjà dans le diagramme gardent leur propre réglage, dans le panneau Étape.",
       "grid": "Grille",
       "gridHint": "Les rangées se lisent de gauche à droite.",
       "han": {

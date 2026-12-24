@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isFoldLine } from '../../diagram/document/cardMarks';
 import { stepById, type DiagramStep } from '../../diagram/document/diagramDocument';
 import { foldLineSwitch } from '../../diagram/foldLines/foldLineSwitches';
@@ -11,6 +11,12 @@ import {
   type Drawn,
 } from '../../diagram/foldLines/foldLines.fixtures';
 import { useWorkspaceStore } from '../workspaceStore';
+
+const analytics = vi.hoisted(() => ({ trackDiagramFoldLinesEdited: vi.fn() }));
+vi.mock('../../analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics')>()),
+  ...analytics,
+}));
 
 /** The fold lines the app draws, through the store: one undo step with what drew them. */
 
@@ -29,6 +35,7 @@ const land = (...steps: DiagramStep[]) =>
   state().landDiagramImport(steps, [], { stepId: null, fills: false });
 
 beforeEach(() => {
+  vi.clearAllMocks();
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
 });
 
@@ -83,5 +90,43 @@ describe('fold lines through the store', () => {
     land(foldedStep('book', 'book', BOOK));
     expect(step('sheet').annotations).toEqual([]);
     expect(state().diagram!.foldLines).toEqual({ newSteps: false, steps: {} });
+  });
+
+  it('let go of the selection when they are drawn again, and keep one still in its place', () => {
+    install(patternStep('sheet', 'blank'));
+    land(foldedStep('book', 'book', BOOK), foldedStep('across', 'across', BOOK));
+    state().openDiagramStep('book', 'annotate');
+    const [line] = lines('book');
+    state().selectDiagramAnnotation(line!.id);
+    // Moved to the end, with no step after it to take a line from.
+    state().moveDiagramStep('book', 2);
+    expect(lines('book')).toEqual([]);
+    expect(state().diagramSelectedAnnotationId).toBeNull();
+    expect(state().diagramSelectedAnnotationIds).toEqual([]);
+
+    state().undoDiagram();
+    state().selectDiagramAnnotation(line!.id);
+    state().setDiagramStepText('book', 'Fold in half');
+    expect(state().diagramSelectedAnnotationId).toBe(line!.id);
+  });
+
+  it('are counted when an edit makes them the author’s or deletes them, once an edit', () => {
+    install(patternStep('sheet', 'blank'));
+    land(foldedStep('book', 'book', BOOK), foldedStep('across', 'across', BOOK));
+    const edited = analytics.trackDiagramFoldLinesEdited;
+    state().editDiagramAnnotations('sheet', 'Move', (marks) =>
+      marks.map((mark) => ({ ...mark, to: [0.4, 0.4] }))
+    );
+    expect(edited.mock.calls).toEqual([['changed', 1]]);
+    // The author's now: moving it again says nothing more.
+    state().editDiagramAnnotations('sheet', 'Move', (marks) =>
+      marks.map((mark) => ({ ...mark, to: [0.3, 0.4] }))
+    );
+    const drawn = lines('book').length;
+    state().editDiagramAnnotations('book', 'Delete', () => []);
+    expect(edited.mock.calls).toEqual([
+      ['changed', 1],
+      ['deleted', drawn],
+    ]);
   });
 });

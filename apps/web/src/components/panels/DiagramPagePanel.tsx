@@ -41,12 +41,12 @@ const tenthMm = (mm: number) => Math.round(mm * 10) / 10;
  * The Page pane, its settings grouped by what they cover
  * (`implementation-plans/page-pane-cleanup.md`): the diagram as a whole — its
  * title (`DiagramTitleRow`) and the style every step is drawn in, with how Han
- * characters are drawn while a text it sets is in the diagram — then the
- * paper, how steps are laid out on it and how their numbers print
- * (`DiagramStepNumbersRow`; in the flow, how its pages are packed,
- * `DiagramPagePacking`, right under the counts), the steps placed by hand, the
- * flow's path, what the header and footer carry, and last the first page's
- * title block (`DiagramTitleBlockSection`), so turning it on or off moves
+ * characters are drawn while a text it sets is in the diagram, and whether new
+ * steps get their fold lines — then the paper, how steps are laid out on it
+ * and how their numbers print (`DiagramStepNumbersRow`; in the flow, how its
+ * pages are packed, `DiagramPagePacking`, right under the counts), the steps
+ * placed by hand, the flow's path, what the header and footer carry, and last
+ * the first page's title block (`DiagramTitleBlockSection`), so turning it on or off moves
  * nothing under it. The path and the title block each have their switch in
  * their section's header (D10, D13; `diagram-title-block.md`, Phase 1c).
  *
@@ -88,6 +88,16 @@ export function DiagramPagePanel() {
               onChange={(hanStyle) => setup.setHanStyle(hanStyle as DiagramHanStyle)}
             />
           )}
+          <ToggleRow
+            label={t('panels:diagram.pagePane.foldLines', 'Automatic fold lines')}
+            help={t(
+              'panels:diagram.pagePane.foldLinesHelp',
+              'Draws the mountain and valley lines on each new step, for the folds that take it to the next one. Steps already in the diagram keep their own setting, in the Step pane.'
+            )}
+            checked={setup.foldLines}
+            disabled={readOnly}
+            onChange={setup.setFoldLines}
+          />
         </CollapsibleSection>
         <CollapsibleSection title={t('panels:diagram.pagePane.paper', 'Paper')}>
           <SelectRow

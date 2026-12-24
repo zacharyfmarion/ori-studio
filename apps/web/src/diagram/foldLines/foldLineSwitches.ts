@@ -6,7 +6,6 @@
  *
  * Pure.
  */
-import { isFoldLine } from '../document/cardMarks';
 import {
   isLockedStep,
   isTurn,
@@ -31,14 +30,6 @@ export function foldLineSwitch(
 ): DiagramStepFoldLines | undefined {
   const steps = document.foldLines?.steps;
   return steps && Object.hasOwn(steps, stepId) ? steps[stepId] : undefined;
-}
-
-/** How many steps have a fold line the app drew. */
-export function stepsWithFoldLines(document: DiagramDocument | null): number {
-  return document
-    ? stepsOf(document).filter((step) => step.annotations.some((mark) => isFoldLine(step, mark)))
-        .length
-    : 0;
 }
 
 /** Whether steps added from now on are turned on. */

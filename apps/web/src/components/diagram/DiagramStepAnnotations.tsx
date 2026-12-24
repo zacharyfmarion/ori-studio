@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { DiagramCardMarksNotice } from './DiagramCardMarksNotice';
+import { DiagramFoldLinesRow } from './DiagramFoldLinesRow';
 import styles from './DiagramStepAnnotations.module.css';
 
 /**
@@ -21,7 +22,8 @@ import styles from './DiagramStepAnnotations.module.css';
  * a References step whose card's marks are still part of its picture, with
  * Make Editable to lift them (17e) — disabled, with the reason, where they and
  * the step's own would be more than it holds — and a notice when they were
- * drawn on another picture.
+ * drawn on another picture. In either, whether the app draws its fold lines
+ * (`DiagramFoldLinesRow`).
  */
 export function DiagramStepAnnotations({ step }: { step: DiagramStep }) {
   const { t } = useTranslation();
@@ -31,24 +33,27 @@ export function DiagramStepAnnotations({ step }: { step: DiagramStep }) {
   if (!annotating) {
     if (step.picture === null && step.annotations.length === 0) return null;
     return (
-      <div className={styles.summary}>
-        <span>
-          {step.annotations.length === 0
-            ? annotations.cardMarks
-              ? t(
-                  'panels:diagram.annotations.noneMarksInPicture',
-                  'Its marks are part of its picture'
-                )
-              : t('panels:diagram.annotations.none', 'No annotations')
-            : t('panels:diagram.annotations.count', '{{count}} annotations', {
-                count: step.annotations.length,
-                defaultValue_one: '{{count}} annotation',
-              })}
-        </span>
-        <Button size="sm" variant="secondary" disabled={!editable} onClick={annotations.annotate}>
-          {t('panels:diagram.annotations.annotate', 'Annotate')}
-        </Button>
-      </div>
+      <>
+        <div className={styles.summary}>
+          <span>
+            {step.annotations.length === 0
+              ? annotations.cardMarks
+                ? t(
+                    'panels:diagram.annotations.noneMarksInPicture',
+                    'Its marks are part of its picture'
+                  )
+                : t('panels:diagram.annotations.none', 'No annotations')
+              : t('panels:diagram.annotations.count', '{{count}} annotations', {
+                  count: step.annotations.length,
+                  defaultValue_one: '{{count}} annotation',
+                })}
+          </span>
+          <Button size="sm" variant="secondary" disabled={!editable} onClick={annotations.annotate}>
+            {t('panels:diagram.annotations.annotate', 'Annotate')}
+          </Button>
+        </div>
+        <DiagramFoldLinesRow step={step} />
+      </>
     );
   }
 
@@ -64,6 +69,7 @@ export function DiagramStepAnnotations({ step }: { step: DiagramStep }) {
         checked={annotations.snap}
         onChange={annotations.setSnap}
       />
+      <DiagramFoldLinesRow step={step} />
       {annotations.cardMarks && (
         <div className={styles.notice}>
           <DiagramCardMarksNotice

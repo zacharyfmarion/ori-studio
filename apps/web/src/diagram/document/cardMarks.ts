@@ -182,24 +182,23 @@ export function withEditTags(
   });
 }
 
-/** What an edit did to the marks a step's card brought, each by its kind: changed for the first time, or taken away. */
+/** What an edit did to a mark the app made, by its kind: changed for the first time, or taken away. */
 export interface CardMarkEdit {
   kind: DiagramAnnotationKind;
   annotation: KnownDiagramAnnotation;
   edit: 'changed' | 'deleted';
 }
 
-/**
- * The card's marks an edit of a step's marks touched (17d), `before` to
- * `after`: one tagged `untouched` that is `edited` now, and one taken away,
- * edited or not. What `diagram imported mark edited` counts.
- */
-export function cardMarkEdits(before: DiagramStep, after: DiagramStep): CardMarkEdit[] {
-  if (!showsCard(before)) return [];
+/** What an edit, `before` to `after`, did to the marks `made` says are the app's. */
+function editsOf(
+  before: DiagramStep,
+  after: DiagramStep,
+  made: (mark: DiagramAnnotation) => mark is CardMark
+): CardMarkEdit[] {
   const now = new Map(after.annotations.map((annotation) => [annotation.id, annotation]));
   const edits: CardMarkEdit[] = [];
   for (const mark of before.annotations) {
-    if (!isCardMark(before, mark)) continue;
+    if (!made(mark)) continue;
     const next = now.get(mark.id);
     if (!next) edits.push({ kind: mark.kind, annotation: mark, edit: 'deleted' });
     else if (
@@ -211,6 +210,24 @@ export function cardMarkEdits(before: DiagramStep, after: DiagramStep): CardMark
     }
   }
   return edits;
+}
+
+/**
+ * The card's marks an edit of a step's marks touched (17d), `before` to
+ * `after`: one tagged `untouched` that is `edited` now, and one taken away,
+ * edited or not. What `diagram imported mark edited` counts.
+ */
+export function cardMarkEdits(before: DiagramStep, after: DiagramStep): CardMarkEdit[] {
+  return showsCard(before) ? editsOf(before, after, isTagged) : [];
+}
+
+/**
+ * The fold lines an edit of a step's marks touched, `before` to `after`: those
+ * the app drew that are its author's now, and those deleted. What `diagram
+ * fold lines edited` counts.
+ */
+export function foldLineEdits(before: DiagramStep, after: DiagramStep): CardMarkEdit[] {
+  return editsOf(before, after, (mark): mark is CardMark => isFoldLine(before, mark));
 }
 
 /**

@@ -1089,6 +1089,7 @@
       "xRayNothing": "Nothing to take away in this window"
     },
     "batch": {
+      "annotationActions": "Annotation actions",
       "delete": "Delete {{entries}}",
       "duplicate": "Duplicate {{entries}}",
       "lockedNote_one": "{{steps}} was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.",
@@ -1291,6 +1292,29 @@
       "unknown": "Not checked yet: Fold is still folding its steps",
       "withTurn": "With the turn before it"
     },
+    "foldLines": {
+      "add": "Add Fold Lines",
+      "adding": "Finding the folds between these steps",
+      "anotherDesign": "Step {{number}} is a different crease pattern",
+      "automatic": "Automatic Fold Lines",
+      "hidden": "The folds to step {{number}} are hidden in this picture",
+      "lines_one": "{{count}} line from step {{number}}",
+      "lines_other": "{{count}} lines from step {{number}}",
+      "linesSomeRemoved_one": "{{count}} line from step {{number}}, {{removed}} removed",
+      "linesSomeRemoved_other": "{{count}} lines from step {{number}}, {{removed}} removed",
+      "needsRefresh": "Refresh this picture to draw them",
+      "nextShowsFolds": "Step {{number}} shows its own folds",
+      "noNewFold": "Step {{number}} makes no new fold",
+      "noNext": "Drawn once a step follows",
+      "noPaper": "This picture can’t have them",
+      "notFlat": "Only flat pictures can have them",
+      "nothingToCompare": "Step {{number}} has no crease pattern to compare",
+      "own": "You drew these folds yourself",
+      "remove": "Remove Fold Lines",
+      "removed": "You removed the lines from step {{number}}",
+      "showsFolds": "This picture shows its own folds",
+      "tooMany": "Too many to draw"
+    },
     "grid": {
       "addStep": "Add step",
       "insertHere": "Add a step here",
@@ -1339,6 +1363,7 @@
       "foldingHeading": "Folding",
       "foldTimeout": "Folding took longer than the time limit; the step keeps its crease pattern.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "Steps with fold lines: {{total}}",
       "linesOutside_one": "1 line outside the paper was left out.",
       "linesOutside_other": "{{count}} lines outside the paper were left out.",
       "menu": "Import steps…",
@@ -1441,6 +1466,8 @@
       "flow": "Flow",
       "flowContinuation": "Page flow",
       "flowHint": "Rows turn back at each end.",
+      "foldLines": "Automatic fold lines",
+      "foldLinesHelp": "Draws the mountain and valley lines on each new step, for the folds that take it to the next one. Steps already in the diagram keep their own setting, in the Step pane.",
       "grid": "Grid",
       "gridHint": "Rows read left to right.",
       "han": {

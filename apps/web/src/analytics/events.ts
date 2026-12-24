@@ -766,9 +766,28 @@ export type DiagramExampleOutcome = 'opened' | 'cancelled' | 'failed' | 'unavail
 /**
  * What was done to several selected steps at once
  * (`implementation-plans/diagram-batch-step-actions.md`): deleted,
- * duplicated, their pictures refreshed, or their layout on the pages reset.
+ * duplicated, their pictures refreshed, their layout on the pages reset, or
+ * their fold lines drawn or taken away.
  */
-export type DiagramStepsAction = 'delete' | 'duplicate' | 'refresh' | 'reset_layout';
+export type DiagramStepsAction =
+  'delete' | 'duplicate' | 'refresh' | 'reset_layout' | 'add_fold_lines' | 'remove_fold_lines';
+
+/**
+ * How the fold lines between two steps came to be drawn
+ * (`implementation-plans/diagram-fold-lines-between-steps.md`): a step drawn
+ * in the crease pattern editor, linked to a pattern, or imported, or steps
+ * switched on by hand.
+ */
+export type DiagramFoldLinesDrawnVia = 'pattern_editor' | 'link' | 'import' | 'switch';
+
+/** What one step's fold lines were switched to. */
+export type DiagramFoldLinesSwitch = 'on' | 'off';
+
+/** Where one step's fold lines were switched: the Step pane's switch, or the card's menu. */
+export type DiagramFoldLinesSwitchedVia = 'pane' | 'card';
+
+/** What the author did to fold lines the app drew: changed them, which makes them theirs, or deleted them. */
+export type DiagramFoldLinesEdit = 'changed' | 'deleted';
 
 /** Where a verb on several selected steps was pressed: the Step pane, a menu, or the keys. */
 export type DiagramStepsActionVia = 'pane' | 'menu' | 'keys';
@@ -852,6 +871,7 @@ export type DiagramView = 'steps' | 'pages';
  * sizes, its subtitle, credits and note (since 2026-10-15; until then a byline, `title_block_byline`,
  * on preview builds only), and its band's colour (`title_block_band_color`, since 2026-10-15).
  * `paper_width` and `paper_height` are a custom paper size's sides, typed (since 2026-12-14).
+ * `fold_lines` is the Diagram section's Automatic fold lines (since 2026-12-24).
  */
 export type DiagramPageSetting =
   | 'size'
@@ -889,7 +909,8 @@ export type DiagramPageSetting =
   | 'title_block_credits'
   | 'title_block_note'
   | 'title_block_band_color'
-  | 'step_numbers';
+  | 'step_numbers'
+  | 'fold_lines';
 
 /**
  * Where the title block's model or crease pattern was set to come from: what Auto finds, a step chosen, none, or —
@@ -2276,10 +2297,20 @@ export const ANALYTICS_EVENTS = {
   diagramViewSwitched: 'diagram view switched',
   /**
    * A verb done to several selected steps at once — Delete, Duplicate,
-   * Refresh, Reset Layout — how many, and where it was pressed: whether
-   * selecting several steps is found, and what it is for.
+   * Refresh, Reset Layout, Add or Remove Fold Lines — how many, and where it
+   * was pressed: whether selecting several steps is found, and what it is for.
    */
   diagramStepsActedOn: 'diagram steps acted on',
+  /**
+   * Lines drawn for the folds between two steps as a step was drawn, linked
+   * or imported, or as steps were switched on: which way, and how many.
+   * Whether steps come with their fold lines.
+   */
+  diagramFoldLinesDrawn: 'diagram fold lines drawn',
+  /** One step's fold lines switched on or off, and where: whether what is drawn is wanted. */
+  diagramFoldLinesSwitched: 'diagram fold lines switched',
+  /** Fold lines the app drew changed or deleted by the author, once per edit, and how many: how often the rule is wrong. */
+  diagramFoldLinesEdited: 'diagram fold lines edited',
   /**
    * Steps moved in the order — dragged, nudged by the keys, given a Position,
    * or moved from a menu — how many, and whether a split selection was

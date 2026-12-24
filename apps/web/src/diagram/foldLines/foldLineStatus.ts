@@ -7,8 +7,9 @@
 import { MAX_STEP_ANNOTATIONS } from '../annotate/annotationModel';
 import { isFoldLine, isTagged } from '../document/cardMarks';
 import type { DiagramDocument, DiagramStep } from '../document/diagramDocument';
-import { foldLinesOf, stepAfter, type NoFoldLines } from './foldLinesBetween';
-import { foldLineSwitch } from './foldLineSwitches';
+import { hasFoldLines } from './foldLineCounts';
+import { foldLinesOf, isShownFlat, stepAfter, type NoFoldLines } from './foldLinesBetween';
+import { foldLineSwitch, takesFoldLines } from './foldLineSwitches';
 import { linesOnStep, type LineOnStep } from './linesOnStep';
 
 export type WhyNoFoldLines =
@@ -53,4 +54,19 @@ export function foldLineStatus(document: DiagramDocument, step: DiagramStep): Fo
         ? 'removed'
         : 'own';
   return { lines, removed, why, from };
+}
+
+/**
+ * What Add and Remove Fold Lines have to do on a step: switch on one shown
+ * flat, and take away the lines it has. Told at a glance, nothing worked out.
+ */
+export function foldLineVerbs(
+  document: DiagramDocument,
+  step: DiagramStep
+): { add: boolean; remove: boolean } {
+  if (!takesFoldLines(step)) return { add: false, remove: false };
+  return {
+    add: isShownFlat(step) && !foldLineSwitch(document, step.id)?.on,
+    remove: hasFoldLines(step),
+  };
 }

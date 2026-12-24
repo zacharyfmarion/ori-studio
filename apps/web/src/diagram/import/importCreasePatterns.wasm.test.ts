@@ -48,7 +48,7 @@ vi.mock('../../monitoring', async (importOriginal) => ({
   reportError: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), message: vi.fn(), success: vi.fn() } }));
-const analytics = vi.hoisted(() => ({ track: vi.fn() }));
+const analytics = vi.hoisted(() => ({ track: vi.fn(), trackDiagramFoldLinesDrawn: vi.fn() }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
@@ -258,6 +258,7 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
     expect(lines()).toEqual([[line], [line], []]);
     // The two that were staged together were compared before they landed.
     expect(worked).toHaveBeenCalledTimes(1);
+    expect(analytics.trackDiagramFoldLinesDrawn.mock.calls).toEqual([['import', 2]]);
     await settled();
     expect(state().undoDiagram()).toBe(true);
     expect(lines()).toEqual([[]]);
