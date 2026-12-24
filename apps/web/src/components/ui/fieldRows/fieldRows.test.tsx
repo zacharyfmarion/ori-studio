@@ -443,6 +443,25 @@ describe('SelectRow and SegmentedRow', () => {
     expect(nestedOf('Crease pattern')).toBe(true);
   });
 
+  it('take no pick from a form when an option comes back with the value set to it', () => {
+    const onChange = vi.fn();
+    const row = (value: string, ids: readonly string[]) => (
+      <form>
+        <SelectRow
+          label="Numbers"
+          value={value}
+          options={ids.map((id) => ({ id, label: id.toUpperCase() }))}
+          onChange={onChange}
+        />
+      </form>
+    );
+    const view = render(row('a', ['a', 'b', 'c']));
+    act(() => root!.render(row('b', ['a', 'b'])));
+    act(() => root!.render(row('c', ['a', 'b', 'c'])));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(view.querySelector('[aria-label="Numbers"]')!.textContent).toBe('C');
+  });
+
   it('hold a list whose options carry a description to the row, the line clamped and the whole in its tooltip', () => {
     Element.prototype.scrollIntoView ??= () => {};
     const view = render(
