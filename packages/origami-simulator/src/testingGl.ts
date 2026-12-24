@@ -17,9 +17,10 @@
  *
  * Every enum is WebGL2's own value. A call this does not model throws, as does
  * one GL would refuse (a uniform for a program that is not current, a draw with
- * no program) and a capability other than the four the renderers use, so a
- * stream that leans on state this cannot see fails loudly rather than drawing
- * something. Test support only; nothing draws with it.
+ * no program, a deleted program made current) and a capability other than the
+ * four the renderers use, so a stream that leans on state this cannot see fails
+ * loudly rather than drawing something. Test support only; nothing draws with
+ * it.
  */
 
 export interface GlShader {
@@ -186,6 +187,7 @@ export const GL_ENUMS = {
   BLEND: 0x0be2,
   SCISSOR_TEST: 0x0c11,
   FRAMEBUFFER: 0x8d40,
+  FRAMEBUFFER_BINDING: 0x8ca6,
   FRAMEBUFFER_COMPLETE: 0x8cd5,
   COLOR_ATTACHMENT0: 0x8ce0,
   ARRAY_BUFFER: 0x8892,
@@ -303,6 +305,7 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
   };
   let vertexArray: GlVertexArray | null = null;
   let program: GlProgram | null = null;
+  const deletedPrograms = new Set<GlProgram>();
   let arrayBuffer: GlBuffer | null = null;
   let activeUnit = 0;
   const textures: (GlTexture | null)[] = Array.from({ length: TEXTURE_UNITS }, () => null);
@@ -375,8 +378,11 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     linkProgram: () => undefined,
     getProgramParameter: () => true,
     getProgramInfoLog: () => '',
-    deleteProgram: () => undefined,
+    deleteProgram: (value: GlProgram | null) => {
+      if (value) deletedPrograms.add(value);
+    },
     useProgram: (value: GlProgram | null) => {
+      if (value && deletedPrograms.has(value)) fail(`program ${value.id} was deleted`);
       program = value;
     },
     getUniformLocation: (target: GlProgram, name: string) => {
@@ -468,6 +474,7 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
       if (name === GL_ENUMS.MAX_TEXTURE_SIZE) return 4096;
       if (name === GL_ENUMS.STENCIL_BITS) return 8;
       if (name === GL_ENUMS.DEPTH_BITS) return 24;
+      if (name === GL_ENUMS.FRAMEBUFFER_BINDING) return fixed.framebuffer;
       return fail(`getParameter(${name})`);
     },
     // The float render targets GlCore requires; no other extension.

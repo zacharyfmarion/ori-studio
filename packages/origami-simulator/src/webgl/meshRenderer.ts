@@ -1093,6 +1093,8 @@ export interface MeshRendererOptions {
 
 export class MeshRenderer {
   private readonly gl: WebGL2RenderingContext;
+  /** Shared with every other mesh on the context ({@link takeMeshPrograms}). */
+  private readonly programs: MeshPrograms;
   private readonly faceProgram: WebGLProgram;
   private readonly edgeProgram: WebGLProgram;
   private readonly faceElements: WebGLBuffer;
@@ -1115,8 +1117,9 @@ export class MeshRenderer {
   /** See {@link MeshRendererOptions.sheet}. */
   private readonly sheet: number;
   private readonly perspectiveDepth: boolean;
-  private readonly faceUniforms: Map<string, WebGLUniformLocation | null> = new Map();
-  private readonly edgeUniforms: Map<string, WebGLUniformLocation | null> = new Map();
+  private readonly faceUniforms: UniformLocations;
+  private readonly edgeUniforms: UniformLocations;
+  private disposed = false;
   /** The mesh's triangles, kept to cut highlight subsets from. */
   private readonly faceIndices: Uint32Array;
   private highlightElements: WebGLBuffer | null = null;
@@ -1192,8 +1195,11 @@ export class MeshRenderer {
     this.faceCount = topology.faceIndices.length;
     this.faceIndices = topology.faceIndices;
 
-    this.faceProgram = compile(gl, FACE_VERT, FACE_FRAG);
-    this.edgeProgram = compile(gl, EDGE_VERT, EDGE_FRAG);
+    this.programs = takeMeshPrograms(core);
+    this.faceProgram = this.programs.face;
+    this.edgeProgram = this.programs.edge;
+    this.faceUniforms = this.programs.faceUniforms;
+    this.edgeUniforms = this.programs.edgeUniforms;
 
     // Face pass: positions come from the texture via gl_VertexID, so the VAO
     // only holds the element buffer (no vertex attributes).
@@ -1564,9 +1570,11 @@ export class MeshRenderer {
   }
 
   dispose(): void {
+    // Once only: a second leave would take the programs from another mesh.
+    if (this.disposed) return;
+    this.disposed = true;
     const gl = this.gl;
-    gl.deleteProgram(this.faceProgram);
-    gl.deleteProgram(this.edgeProgram);
+    leaveMeshPrograms(this.programs);
     gl.deleteBuffer(this.faceElements);
     gl.deleteBuffer(this.edgeBuffer);
     gl.deleteVertexArray(this.faceVao);
@@ -1619,11 +1627,7 @@ export class MeshRenderer {
     this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtualDim', this.virtual?.width ?? 1);
   }
 
-  private bindCommon(
-    program: WebGLProgram,
-    cache: Map<string, WebGLUniformLocation | null>,
-    camera: CameraUniforms
-  ): void {
+  private bindCommon(program: WebGLProgram, cache: UniformLocations, camera: CameraUniforms): void {
     const gl = this.gl;
     // Position textures live in the solver's GlCore; bind them to units 0/1.
     gl.activeTexture(gl.TEXTURE0);
@@ -1719,7 +1723,7 @@ export class MeshRenderer {
 
   private location(
     program: WebGLProgram,
-    cache: Map<string, WebGLUniformLocation | null>,
+    cache: UniformLocations,
     name: string
   ): WebGLUniformLocation | null {
     let location = cache.get(name);
@@ -1730,33 +1734,18 @@ export class MeshRenderer {
     return location;
   }
 
-  private setInt(
-    p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
-    n: string,
-    v: number
-  ): void {
+  private setInt(p: WebGLProgram, c: UniformLocations, n: string, v: number): void {
     this.gl.uniform1i(this.location(p, c, n), v);
   }
-  private setFloat(
-    p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
-    n: string,
-    v: number
-  ): void {
+  private setFloat(p: WebGLProgram, c: UniformLocations, n: string, v: number): void {
     this.gl.uniform1f(this.location(p, c, n), v);
   }
-  private setVec2(
-    p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
-    n: string,
-    v: [number, number]
-  ): void {
+  private setVec2(p: WebGLProgram, c: UniformLocations, n: string, v: [number, number]): void {
     this.gl.uniform2f(this.location(p, c, n), v[0], v[1]);
   }
   private setVec3(
     p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
+    c: UniformLocations,
     n: string,
     v: readonly [number, number, number]
   ): void {
@@ -1767,14 +1756,62 @@ export class MeshRenderer {
    * the way in — the one place the two conventions meet. WebGL2 supports the
    * transpose flag (WebGL1 did not), so no shuffled copy is made per frame.
    */
-  private setMat3(
-    p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
-    n: string,
-    v: Mat3
-  ): void {
+  private setMat3(p: WebGLProgram, c: UniformLocations, n: string, v: Mat3): void {
     this.gl.uniformMatrix3fv(this.location(p, c, n), true, v as unknown as number[]);
   }
+}
+
+/** Where a program's uniforms are, by name, each found the first time it is set. */
+type UniformLocations = Map<string, WebGLUniformLocation | null>;
+
+/** The two programs a mesh is drawn with. */
+interface MeshPrograms {
+  /** What they were linked through: it knows if they have gone with their context. */
+  readonly core: GlCore;
+  readonly face: WebGLProgram;
+  readonly edge: WebGLProgram;
+  readonly faceUniforms: UniformLocations;
+  readonly edgeUniforms: UniformLocations;
+  /** The meshes that draw with them now. */
+  users: number;
+}
+
+/**
+ * The programs of each context, linked by its first mesh and deleted with its
+ * last: linking takes longer than the rest of a mesh's making, and one context
+ * can hold hundreds of meshes. Nothing of the mesh that drew last is left in
+ * them, since every render sets the uniforms it reads (in a draw batch, the
+ * first).
+ */
+const meshProgramsOn = new WeakMap<WebGL2RenderingContext, MeshPrograms>();
+
+function takeMeshPrograms(core: GlCore): MeshPrograms {
+  const { gl } = core;
+  const held = meshProgramsOn.get(gl);
+  // A context that was lost and restored is the same object without its programs.
+  if (held && !held.core.contextLost) {
+    held.users += 1;
+    return held;
+  }
+  const programs: MeshPrograms = {
+    core,
+    face: compile(gl, FACE_VERT, FACE_FRAG),
+    edge: compile(gl, EDGE_VERT, EDGE_FRAG),
+    faceUniforms: new Map(),
+    edgeUniforms: new Map(),
+    users: 1,
+  };
+  meshProgramsOn.set(gl, programs);
+  return programs;
+}
+
+function leaveMeshPrograms(programs: MeshPrograms): void {
+  programs.users -= 1;
+  if (programs.users > 0) return;
+  const { gl } = programs.core;
+  gl.deleteProgram(programs.face);
+  gl.deleteProgram(programs.edge);
+  if (meshProgramsOn.get(gl) === programs) meshProgramsOn.delete(gl);
 }
 
 function compile(
