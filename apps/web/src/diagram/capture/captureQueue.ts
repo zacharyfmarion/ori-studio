@@ -12,11 +12,17 @@ import { requestConfirmation } from '../../store/commandDialogStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { editPattern, watchEditPattern } from '../../store/workspaceStore/diagramPatternSources';
+import type {
+  DiagramCaptureOutcome,
+  DiagramCaptureRequest,
+} from '../../store/workspaceStore/diagramCapture';
 import {
   isEditLink,
   ownsPattern,
   stepById,
   stepsOf,
+  type DiagramCpRender,
+  type DiagramCpSource,
   type DiagramDocument,
   type DiagramStep,
   type DiagramStyle,
@@ -30,6 +36,9 @@ import { linkedSourceOf, refreshKind, type DiagramLinkContext } from './linkStat
 import { createPatternEngine, type PatternEngine } from './ownedPatternSession';
 import { layerOrderOf, patternOf, sayCaptureOutcome, trackCapture } from './stepCaptureActions';
 import { followSheetHold } from './stepHold';
+import { selectedRefreshKind } from './stepPaperFaces';
+import { beginStepsRun, stepsRunIsGoing, type StepsRun, type StepsRunLanding } from './stepsRun';
+import { nextTask } from './stepViewWalk';
 import { linkContextNow } from './useLinkStatus';
 
 /** The label Refresh all's one undo entry carries. */
@@ -39,14 +48,12 @@ const REFRESH_SELECTED_LABEL = 'Refresh pictures';
 
 const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
 
-let cancelRun: (() => void) | null = null;
-/** The step a refresh run is capturing now: the one capture its Stop is for. */
-let refreshing: string | null = null;
-
-/** A refresh run: the steps it may refresh, and what its undo entry and its captures are recorded as. */
-interface RefreshRun {
+/** A Refresh: the steps it may refresh, and what its undo entry and its captures are recorded as. */
+interface Refresh {
   /** The steps it looks at, of the diagram as it is once its sheets are known: every step for Refresh all. */
   readonly among: (steps: readonly DiagramStep[]) => readonly DiagramStep[];
+  /** What it does for each of them. */
+  readonly kindOf: typeof refreshKind;
   readonly label: string;
   readonly via: Extract<DiagramCaptureVia, 'refresh_all' | 'refresh_selected'>;
 }
@@ -54,34 +61,26 @@ interface RefreshRun {
 /**
  * Refresh all out-of-date steps (D4): every step whose pattern changed, linked
  * or its own — and every step linked to a Fold step whose sequence changed
- * (plan D17) — captured again one at a time, as one undo entry for the whole
- * run.
- *
- * - One at a time, yielding between steps, so the Diagram stays responsive and
- *   each card updates as its picture lands.
- * - Steps that own their patterns go first, one after another on one engine:
- *   nothing of theirs waits for Edit, or ends with its engine.
- * - It waits while Edit is the active workspace before a step of Edit's
- *   pattern: the pattern being edited is the one being captured, and both
- *   fold on one kernel. Edit's engine lost, the steps of its pattern are left
- *   as they are. A Fold step folds nothing, and does neither.
- * - It asks first when a redo branch would be lost.
- * - A Stop on any of its folds, or a replaced diagram, ends it.
- * - A step's layer order is restored on one host engine worker for the run
- *   (H7). One the browser did not load (offline) is asked once: the
- *   constrained steps after it are counted, not folded, and said in one toast;
- *   the other steps go on.
+ * (plan D17) — captured again one at a time ({@link captureSteps}), as one
+ * undo entry for the whole run. It asks first when a redo branch would be
+ * lost.
  *
  * Never on open, and never on its own: only when asked. Resolves how many
  * steps were refreshed.
  */
 export function refreshAllDiagramSteps(): Promise<number> {
-  return refreshSteps({ among: (steps) => steps, label: REFRESH_ALL_LABEL, via: 'refresh_all' });
+  return refreshSteps({
+    among: (steps) => steps,
+    kindOf: refreshKind,
+    label: REFRESH_ALL_LABEL,
+    via: 'refresh_all',
+  });
 }
 
 /**
  * Refresh the out-of-date steps among `stepIds` — the selected steps'
- * Refresh (`implementation-plans/diagram-batch-step-actions.md`): Refresh
+ * Refresh (`implementation-plans/diagram-batch-step-actions.md`), which takes
+ * those that keep no faces on the paper too (`selectedRefreshKind`): Refresh
  * all's run over those steps alone, with its progress, its Stop, its one undo
  * entry and its one toast. A step folded part way in the simulator, which
  * only Pose captures again (D19), is left as Refresh all leaves it; count
@@ -92,27 +91,24 @@ export function refreshDiagramSteps(stepIds: Iterable<string>): Promise<number> 
   const wanted = new Set(stepIds);
   return refreshSteps({
     among: (steps) => steps.filter((step) => wanted.has(step.id)),
+    kindOf: selectedRefreshKind,
     label: REFRESH_SELECTED_LABEL,
     via: 'refresh_selected',
   });
 }
 
-/** A refresh run ({@link refreshAllDiagramSteps}) over the steps `run` names. */
-async function refreshSteps(run: RefreshRun): Promise<number> {
-  if (cancelRun) return 0;
+/** A Refresh ({@link refreshAllDiagramSteps}) of the steps `refresh` names. */
+async function refreshSteps({ among, kindOf, label, via }: Refresh): Promise<number> {
+  if (stepsRunIsGoing()) return 0;
   const state = useWorkspaceStore.getState();
   if (!state.diagram || state.diagramReadOnly) return 0;
   const loadId = state.diagramLoadId;
-  // Edit's sheets tell only a step linked to them: steps with their own patterns never wait for its engine.
-  const pattern = run.among(stepsOf(state.diagram)).some((step) => isEditLink(step.source))
-    ? editPattern(store)
-    : null;
-  const sheets = pattern ? await pattern.whileAlive(pattern.sheets()).catch(() => null) : null;
+  const sheets = await editSheetsFor(among(stepsOf(state.diagram)));
   // Asked again while the sheets were indexed: the run that came first goes on alone.
-  if (cancelRun) return 0;
+  if (stepsRunIsGoing()) return 0;
   const current = useWorkspaceStore.getState().diagram;
   const stale = current
-    ? ownPatternsFirst(current, outOfDate(run.among(stepsOf(current)), current.style, sheets))
+    ? ownPatternsFirst(current, outOfDate(among(stepsOf(current)), current.style, sheets, kindOf))
     : [];
   if (stale.length === 0) return 0;
   if (useWorkspaceStore.getState().diagramHistory.future.length > 0) {
@@ -128,12 +124,99 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
       confirmLabel: t('dialogs:diagram.refreshAllConfirm', 'Refresh'),
       cancelLabel: t('dialogs:common.cancel', 'Cancel'),
     });
-    if (!confirmed || useWorkspaceStore.getState().diagramLoadId !== loadId || cancelRun) return 0;
+    if (!confirmed || useWorkspaceStore.getState().diagramLoadId !== loadId) return 0;
   }
+  const run = beginStepsRun('refresh', label, stale.length);
+  if (!run) return 0;
+  let captured: StepsCaptured;
+  try {
+    captured = await captureSteps(run, stale, {
+      ask: (_step, source) => ({
+        render: source.render,
+        kind: 'diagram-refresh',
+        // To the face its sheet holds now, keeping the step's turn, side and layer order (`stepHold.ts`).
+        hold: followSheetHold(source),
+      }),
+      askFold: async (step, landing) => {
+        const outcome = await refreshDiagramFoldStep(step.id, landing);
+        return outcome?.status === 'captured' && outcome.changed;
+      },
+      captured: (outcome, asked) => trackCapture(outcome, asked, via),
+    });
+  } finally {
+    run.end();
+  }
+  if (!run.stands()) return 0;
+  sayRefreshedAll(captured);
+  sayLayerOrderLostSteps(captured.lost);
+  return captured.changed.length;
+}
 
-  let cancelled = false;
-  cancelRun = () => {
-    cancelled = true;
+/**
+ * Edit's sheets, indexed, for the steps among `steps` that are linked to them;
+ * null with none that is: a step with its own pattern never waits for Edit's
+ * engine.
+ */
+export async function editSheetsFor(steps: readonly DiagramStep[]): Promise<CpSheetIndex | null> {
+  const pattern = steps.some((step) => isEditLink(step.source)) ? editPattern(store) : null;
+  return pattern ? pattern.whileAlive(pattern.sheets()).catch(() => null) : null;
+}
+
+/** What a run captures its steps as, asked step by step as it comes to each: a step may have changed since it began. */
+export interface StepCaptures {
+  /** How a step of a crease pattern, Edit's or its own, is captured; null leaves it as it is. */
+  readonly ask: (
+    step: DiagramStep,
+    source: DiagramCpSource
+  ) => Pick<DiagramCaptureRequest, 'render' | 'kind' | 'hold' | 'light' | 'viewApplied'> | null;
+  /** Capture a step of a Fold step, saying what the user needs told: whether its picture changed. */
+  readonly askFold: (step: DiagramStep, landing: StepsRunLanding) => Promise<boolean>;
+  /** Told what each capture of a crease pattern came to, the render it was asked in, and its step. */
+  readonly captured?: (
+    outcome: DiagramCaptureOutcome,
+    asked: DiagramCpRender,
+    stepId: string
+  ) => void;
+}
+
+/** What a run's captures came to, beyond what each one said for itself. */
+export interface StepsCaptured {
+  /** The steps whose picture changed. */
+  readonly changed: string[];
+  /** How many keep their picture because their layer order needs a look (D10): their constraints, or an order chosen with none. */
+  readonly kept: { constraints: number; chosen: number };
+  /** How many were left as they were for want of a host engine: one the browser did not load (offline), or one that stopped. */
+  readonly lost: { load: number; other: number };
+}
+
+/**
+ * Capture `stepIds` again, one at a time, for a run: a Refresh, or a view
+ * given to them (`applyViewToSteps.ts`).
+ *
+ * - It yields between steps, so the Diagram stays responsive and each card
+ *   updates as its picture lands.
+ * - The steps that own their patterns fold one after another on one engine:
+ *   nothing of theirs waits for Edit, or ends with its engine. Ask for them
+ *   first ({@link ownPatternsFirst}).
+ * - It waits while Edit is the active workspace before a step of Edit's
+ *   pattern: the pattern being edited is the one being captured, and both
+ *   fold on one kernel. Edit's engine lost, the steps of its pattern are left
+ *   as they are. A Fold step folds nothing, and does neither.
+ * - A Stop on any of its folds ends it, as the run's own does.
+ * - A step's layer order is restored on one host engine worker for the run
+ *   (H7). One the browser did not load (offline) is asked once: the
+ *   constrained steps after it are counted, not folded; the other steps go
+ *   on.
+ */
+export async function captureSteps(
+  run: StepsRun,
+  stepIds: readonly string[],
+  { ask, askFold, captured }: StepCaptures
+): Promise<StepsCaptured> {
+  const came: StepsCaptured = {
+    changed: [],
+    kept: { constraints: 0, chosen: 0 },
+    lost: { load: 0, other: 0 },
   };
   let editLost = false;
   const unwatch = watchEditPattern({
@@ -148,9 +231,6 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
     ownPatterns = null;
     await ended?.close();
   };
-  useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: 0 } });
-  let refreshed = 0;
-  let joinEntry: object | undefined;
   // One host engine worker for every step that asks it something: a layer
   // order restored (H7), or the order a fold moved to another face keeps
   // (`captureHold.ts`). Opened by the first such ask, once its step has done
@@ -160,117 +240,108 @@ async function refreshSteps(run: RefreshRun): Promise<number> {
     resolve: (...asked) => (layerOrders ??= openLayerOrderResolveBatch()).resolve(...asked),
     close: () => layerOrders?.close(),
   };
-  // Steps whose layer order kept their picture, or found no engine: said once, at the end.
-  const kept = { constraints: 0, chosen: 0 };
-  const lost = { load: 0, other: 0 };
-  try {
-    for (const [index, stepId] of stale.entries()) {
-      await nextTurn();
-      const waiting = useWorkspaceStore.getState();
-      const linked = waiting.diagram ? stepById(waiting.diagram, stepId) : null;
-      if (
-        lost.load > 0 &&
-        linked?.source?.kind === 'cp' &&
-        linked.source.layerOrder !== undefined
-      ) {
-        if (cancelled || waiting.diagramLoadId !== loadId) break;
-        // The browser did not load the host engine for an earlier step (offline): this run's
-        // constrained steps are counted, not folded and asked again for the same answer. A crash
-        // may be one record's, so after one the steps go on being tried.
-        lost.load += 1;
-        useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: index + 1 } });
-        continue;
-      }
-      if (linked?.source?.kind === 'fold-step') {
-        if (cancelled || waiting.diagramLoadId !== loadId) break;
-        // Captured from Fold's replay: no kernel to share with Edit, and nothing to stop.
-        refreshing = stepId;
-        const outcome = await refreshDiagramFoldStep(stepId, {
-          label: run.label,
-          joinEntry,
-        })?.finally(() => {
-          refreshing = null;
-        });
-        if (outcome?.status === 'captured' && outcome.changed) {
-          refreshed += 1;
-          joinEntry ??= useWorkspaceStore.getState().diagramHistory.past.at(-1);
-        }
-        useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: index + 1 } });
-        continue;
-      }
-      if (isEditLink(linked?.source)) {
-        await endOwnPatterns();
-        await whileEditIsActive(() => cancelled || editLost);
-      }
-      const store = useWorkspaceStore.getState();
-      if (cancelled || store.diagramLoadId !== loadId) break;
-      const step = store.diagram ? stepById(store.diagram, stepId) : null;
-      if (step?.source?.kind !== 'cp') continue;
-      if (editLost && isEditLink(step.source)) {
-        useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: index + 1 } });
-        continue;
-      }
-      const { scope, render } = step.source;
-      refreshing = stepId;
-      const outcome = await store
-        .captureDiagramStep(stepId, {
-          ...patternOf(step.source),
-          ...(ownsPattern(step.source) ? { engine: (ownPatterns ??= createPatternEngine()) } : {}),
-          scope,
-          known: knownCreasesOf(step.source),
-          render,
-          kind: 'diagram-refresh',
-          label: run.label,
-          joinEntry,
-          hold: followSheetHold(step.source),
-          ...layerOrderOf(step.source),
-          layerOrders: runLayerOrders,
-        })
-        .finally(() => {
-          refreshing = null;
-        });
-      trackCapture(outcome, render, run.via);
-      if (outcome.status === 'captured' && outcome.changed) {
-        refreshed += 1;
-        joinEntry ??= useWorkspaceStore.getState().diagramHistory.past.at(-1);
-      }
-      if (outcome.status === 'needs-attention') {
+  const changed = (stepId: string) => {
+    came.changed.push(stepId);
+    run.recorded();
+  };
+
+  /** Capture one step, or leave it; false ends the run. */
+  const captureOne = async (stepId: string): Promise<boolean> => {
+    const linked = stepNow(stepId);
+    // The browser did not load the host engine for an earlier step (offline): this run's
+    // constrained steps are counted, not folded and asked again for the same answer. A crash
+    // may be one record's, so after one the steps go on being tried.
+    if (
+      came.lost.load > 0 &&
+      linked?.source?.kind === 'cp' &&
+      linked.source.layerOrder !== undefined
+    ) {
+      came.lost.load += 1;
+      return true;
+    }
+    if (linked?.source?.kind === 'fold-step') {
+      // Captured from Fold's replay: no kernel to share with Edit, and no fold to stop.
+      if (await askFold(linked, run.landing())) changed(stepId);
+      return true;
+    }
+    if (isEditLink(linked?.source)) {
+      await endOwnPatterns();
+      await whileEditIsActive(() => run.signal.aborted || editLost);
+    }
+    if (run.signal.aborted) return false;
+    const step = stepNow(stepId);
+    if (step?.source?.kind !== 'cp') return true;
+    if (editLost && isEditLink(step.source)) return true;
+    const asked = ask(step, step.source);
+    if (!asked) return true;
+    run.capturing(stepId);
+    const outcome = await useWorkspaceStore
+      .getState()
+      .captureDiagramStep(stepId, {
+        ...patternOf(step.source),
+        ...(ownsPattern(step.source) ? { engine: (ownPatterns ??= createPatternEngine()) } : {}),
+        ...run.landing(),
+        scope: step.source.scope,
+        known: knownCreasesOf(step.source),
+        ...layerOrderOf(step.source),
+        layerOrders: runLayerOrders,
+        ...asked,
+      })
+      .finally(() => run.capturing(null));
+    captured?.(outcome, asked.render, stepId);
+    switch (outcome.status) {
+      case 'captured':
+        if (outcome.changed) changed(stepId);
+        return true;
+      case 'needs-attention':
         // Flagged in the run's one entry too, and said with the rest at the end.
-        if (outcome.changed) joinEntry ??= useWorkspaceStore.getState().diagramHistory.past.at(-1);
-        if (outcome.attention.count === 0) kept.chosen += 1;
-        else kept.constraints += 1;
-      } else if (outcome.status === 'layer-order-lost') {
-        if (outcome.offline) lost.load += 1;
-        else lost.other += 1;
-      } else if (outcome.status === 'stopped') {
-        break;
-      } else if (outcome.status !== 'captured' && outcome.status !== 'discarded') {
+        if (outcome.changed) run.recorded();
+        if (outcome.attention.count === 0) came.kept.chosen += 1;
+        else came.kept.constraints += 1;
+        return true;
+      case 'layer-order-lost':
+        if (outcome.offline) came.lost.load += 1;
+        else came.lost.other += 1;
+        return true;
+      case 'stopped':
+        return false;
+      case 'discarded':
+        return true;
+      default:
         sayCaptureOutcome(outcome);
-      }
-      useWorkspaceStore.setState({ diagramRefreshAll: { total: stale.length, done: index + 1 } });
+        return true;
+    }
+  };
+
+  run.left(stepIds.length);
+  try {
+    for (const [index, stepId] of stepIds.entries()) {
+      await nextTask();
+      if (run.signal.aborted || !(await captureOne(stepId))) break;
+      run.left(stepIds.length - index - 1);
     }
   } finally {
     runLayerOrders.close();
     void endOwnPatterns();
     unwatch();
-    cancelRun = null;
-    if (useWorkspaceStore.getState().diagramLoadId === loadId) {
-      useWorkspaceStore.setState({ diagramRefreshAll: null });
-    }
   }
-  sayRefreshedAll(refreshed, kept);
-  sayLayerOrderLostSteps(lost);
-  return refreshed;
+  return came;
+}
+
+/** A step as it is now; null once it is gone. */
+function stepNow(stepId: string): DiagramStep | null {
+  const { diagram } = useWorkspaceStore.getState();
+  return diagram ? stepById(diagram, stepId) : null;
 }
 
 /**
- * The steps Refresh all left as they were because the host engine was not
- * there, counted: one toast for those the browser did not load it for, with
+ * The steps a run left as they were because the host engine was not there,
+ * counted: one toast for those the browser did not load it for, with
  * Reload, the only retry there is (`layerOrderReloadAction`; offline, to
  * reconnect first), and one, neutral, for those it stopped or did not start
  * for, which may be a defect.
  */
-function sayLayerOrderLostSteps(lost: { load: number; other: number }): void {
+export function sayLayerOrderLostSteps(lost: StepsCaptured['lost']): void {
   const t = i18n.t;
   if (lost.load > 0) {
     toast.error(
@@ -304,30 +375,37 @@ function sayLayerOrderLostSteps(lost: { load: number; other: number }): void {
 }
 
 /**
- * What Refresh all came to, in one toast: the steps it refreshed, and the
- * steps whose layer order kept their picture (D10), which each say why in the
- * Step pane — never a toast a step.
+ * The steps of a run whose layer order kept their picture (D10), counted:
+ * each says why in the Step pane. Null for none.
  */
-function sayRefreshedAll(refreshed: number, kept: { constraints: number; chosen: number }): void {
+export function keptForLayerOrder(kept: StepsCaptured['kept']): string | null {
   const t = i18n.t;
   const flagged = kept.constraints + kept.chosen;
-  const description =
-    flagged === 0
-      ? undefined
-      : kept.constraints === 0
-        ? t('toasts:diagram.refreshAllChosenOrderKept', {
-            count: kept.chosen,
-            defaultValue_one:
-              '1 step’s chosen layer order needs attention, so it keeps its picture.',
-            defaultValue_other:
-              '{{count}} steps’ chosen layer orders need attention, so they keep their pictures.',
-          })
-        : t('toasts:diagram.refreshAllLayerOrderKept', {
-            count: flagged,
-            defaultValue_one: '1 step’s layer constraints need attention, so it keeps its picture.',
-            defaultValue_other:
-              '{{count}} steps’ layer constraints need attention, so they keep their pictures.',
-          });
+  if (flagged === 0) return null;
+  return kept.constraints === 0
+    ? t('toasts:diagram.refreshAllChosenOrderKept', {
+        count: kept.chosen,
+        defaultValue_one: '1 step’s chosen layer order needs attention, so it keeps its picture.',
+        defaultValue_other:
+          '{{count}} steps’ chosen layer orders need attention, so they keep their pictures.',
+      })
+    : t('toasts:diagram.refreshAllLayerOrderKept', {
+        count: flagged,
+        defaultValue_one: '1 step’s layer constraints need attention, so it keeps its picture.',
+        defaultValue_other:
+          '{{count}} steps’ layer constraints need attention, so they keep their pictures.',
+      });
+}
+
+/**
+ * What Refresh all came to, in one toast: the steps it refreshed, and the
+ * steps whose layer order kept their picture ({@link keptForLayerOrder}) —
+ * never a toast a step.
+ */
+function sayRefreshedAll({ changed, kept }: StepsCaptured): void {
+  const t = i18n.t;
+  const refreshed = changed.length;
+  const description = keptForLayerOrder(kept);
   if (refreshed > 0) {
     const title = t('toasts:diagram.refreshedAll', {
       count: refreshed,
@@ -341,24 +419,12 @@ function sayRefreshedAll(refreshed: number, kept: { constraints: number; chosen:
   }
 }
 
-/**
- * Stop Refresh all: no step after the one it is on, and that step's fold
- * stopped as any is. A capture the user started meanwhile — a Pose verb, a
- * link — is theirs, and goes on.
- */
-export function stopRefreshAll(): void {
-  cancelRun?.();
-  if (refreshing !== null) useWorkspaceStore.getState().stopDiagramCapture(refreshing);
-}
-
-/**
- * The steps whose pattern — or Fold step — changed, or whose 3D picture was
- * lit by another style than the diagram's, in order.
- */
-export function outOfDate(
+/** The steps a Refresh captures again, in order: those `kindOf` says it does. */
+function outOfDate(
   steps: readonly DiagramStep[],
   style: DiagramStyle,
-  sheets: CpSheetIndex | null
+  sheets: CpSheetIndex | null,
+  kindOf: typeof refreshKind
 ): string[] {
   const now = linkContextNow();
   const context: DiagramLinkContext = { ...now, cp: { ...now.cp, sheets } };
@@ -369,21 +435,16 @@ export function outOfDate(
       // simulator (`pose`), only Pose can capture it again (D19).
       return (
         (source?.kind === 'cp' || source?.kind === 'fold-step') &&
-        refreshKind(step, diagramLinkStatus(source, context), style) === 'refresh'
+        kindOf(step, diagramLinkStatus(source, context), style) === 'refresh'
       );
     })
     .map((step) => step.id);
 }
 
 /** `stepIds` with the steps that own their patterns ahead of the ones that may wait for Edit, each in order. */
-function ownPatternsFirst(diagram: DiagramDocument, stepIds: readonly string[]): string[] {
+export function ownPatternsFirst(diagram: DiagramDocument, stepIds: readonly string[]): string[] {
   const own = (stepId: string) => ownsPattern(stepById(diagram, stepId)?.source);
   return [...stepIds.filter(own), ...stepIds.filter((stepId) => !own(stepId))];
-}
-
-/** Let the page breathe between steps. */
-function nextTurn(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** Resolve once Edit is not the active workspace, or the run is cancelled. */

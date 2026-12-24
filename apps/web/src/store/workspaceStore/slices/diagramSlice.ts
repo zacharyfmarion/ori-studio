@@ -25,6 +25,7 @@ import {
   setReferencesSide,
   setStepPicture,
   setStepText,
+  setLinkedPicture,
   setUploadPose,
   stepHasContent,
   stepHasPicture,
@@ -1140,6 +1141,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     commitDiagramLayerOrder: (start, layerOrder, label) =>
       commitStepLayerOrder({ get, set }, commit, start, layerOrder, label),
+
+    setDiagramStepPictures: (links, label) =>
+      commit(label, (document) => {
+        let next = document;
+        for (const [stepId, link] of links) next = setLinkedPicture(next, stepId, link);
+        return next;
+      }) !== null,
 
     landDiagramPattern: (target, landing) => {
       const outcome = landPatternStep({ get, set }, commit, target, landing);

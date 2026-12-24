@@ -27,7 +27,7 @@ import type { SanitizeEnv } from '../upload/svgSanitize';
 import { knownCreasesOf } from './captureCreases';
 import { captureStep, type CpCaptureRuntime } from './captureFolded';
 import type { CaptureLayerOrderResolve } from './captureLayerOrder';
-import { linkStatus, type DiagramLinkStatus } from './linkStatus';
+import { linkStatus, refreshKind, type DiagramLinkStatus } from './linkStatus';
 import { keepStepHold } from './stepHold';
 
 /**
@@ -63,6 +63,23 @@ export function lacksXRayCreases(step: DiagramStep): boolean {
     step.picture.paperFaces !== undefined &&
     !step.picture.paperFaces.includes('"creases":') &&
     step.annotations.some((mark) => isKnownAnnotation(mark) && mark.kind === 'x-ray')
+  );
+}
+
+/**
+ * What a Refresh of selected steps does for `step` (`refreshKind`): it also
+ * takes one whose picture shows its pattern as it is but keeps no faces on
+ * the paper, as that step's own Refresh does, since another step's view
+ * cannot be copied to it without them. Refresh all leaves it as it is.
+ */
+export function selectedRefreshKind(
+  step: DiagramStep,
+  status: DiagramLinkStatus | undefined,
+  style: DiagramStyle
+): 'refresh' | 'pose' | null {
+  return (
+    refreshKind(step, status, style) ??
+    (status === 'current' && lacksPaperFaces(step) ? 'refresh' : null)
   );
 }
 

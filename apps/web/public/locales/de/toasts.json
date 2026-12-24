@@ -128,6 +128,8 @@
     "uploadTooLarge": "es ist zu groß",
     "uploadUnreadable": "das Bild konnte nicht gelesen werden",
     "uploadUnsupported": "es ist kein Bild",
+    "viewGiven_one": "1 Schritt zeigt jetzt die Ansicht von Schritt {{number}}",
+    "viewGiven_other": "{{count}} Schritte zeigen jetzt die Ansicht von Schritt {{number}}",
     "zoom": {
       "updatedList": "Vergrößerte Schritte {{numbers}} aktualisiert",
       "updatedOne": "Vergrößerter Schritt {{number}} aktualisiert",

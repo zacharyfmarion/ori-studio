@@ -66,6 +66,7 @@ import type { KeptCamera } from '../../hooks/useViewportSurface';
 import type { FoldArtifactStatus } from './foldArtifactResource';
 import type { SnapshotEntry, SnapshotHistory } from './snapshotHistory';
 import type {
+  CapturedLink,
   DiagramAddAnchor,
   DiagramCpSource,
   DiagramPullAnchor,
@@ -99,6 +100,7 @@ import type {
   DiagramCaptureOutcome,
   DiagramCaptureRequest,
   DiagramCaptureRun,
+  DiagramStepsRun,
   SpreadFailure,
 } from './diagramCapture';
 import type { DiagramFoldCaptureOutcome, DiagramFoldCaptureRequest } from './diagramFoldCapture';
@@ -2594,8 +2596,8 @@ export interface DiagramSliceState {
    * picker for it while it is the selected step.
    */
   diagramPatternPicker: string | null;
-  /** Refresh all out-of-date steps, while it runs: how far it has got. */
-  diagramRefreshAll: { total: number; done: number } | null;
+  /** The run over several steps' pictures that is going, a Refresh or a view given to them, and how far it is; one at a time. */
+  diagramStepsRun: DiagramStepsRun | null;
   /**
    * The References browser, while it is open in the Diagram's centre (D20):
    * where what it adds goes, which list it shows, and which pattern.
@@ -3052,6 +3054,12 @@ export interface DiagramSliceActions {
     layerOrder: string,
     label: string
   ) => { changed: boolean } | null;
+  /**
+   * Give linked steps, by id, the sources and pictures `links` has for them,
+   * made with nothing captured (`capture/turnedFlatPicture.ts`), as one undo
+   * step named `label`. Whether anything changed.
+   */
+  setDiagramStepPictures: (links: ReadonlyMap<string, CapturedLink>, label: string) => boolean;
   /**
    * Land a drawn pattern, its picture taken, in a step that owns it, as one
    * undo step; a step it lands in anew is selected. Or why it did not land.

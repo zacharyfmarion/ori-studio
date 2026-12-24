@@ -33,7 +33,9 @@ const CEILINGS: Record<string, number> = {
   'components/landing/WelcomeLanding.css': 614,
   'index.css': 67,
   'site/site.css': 306,
-  'styles/sonner.css': 55,
+  // 55 -> 56: `white-space: pre-line` on a toast's description, so one that gives
+  // several reasons gives each its own line. The element is sonner's.
+  'styles/sonner.css': 56,
   // 4651 -> 4654: `--card-stack-one` / `--card-stack-two`, the stack of card
   // edges a Fold pull card and a Steps grid drag both draw — a token, since the
   // two do not know about each other and must look the same.

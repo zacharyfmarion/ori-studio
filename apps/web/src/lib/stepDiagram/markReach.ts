@@ -6,12 +6,13 @@
  * picture holds what is drawn in it. Measured as a page paints them, every
  * join of a stroke round (`paperSvg`) unless the mark mitres its own.
  */
-import { cubicBounds, type Cubic } from '../cubicBezier';
+import { cubicBounds, flattenPath, type Cubic, type Vec2 } from '../cubicBezier';
 import type { StepDiagramPrimitive } from './stepDiagramModel';
 import {
   angleMarkArcPoints,
   angleMarkDrawn,
   arcExtremes,
+  arcPolyline,
   arrowheadCorners,
   auxMarkPen,
   divisionsDrawn,
@@ -95,10 +96,106 @@ export function isDiagramMark(primitive: StepDiagramPrimitive): primitive is Dia
   return MARK_KINDS.has(primitive.kind);
 }
 
-/** What an arc arrow draws, as far as its reach goes: its strokes, none where one is not drawn, and its head. */
-interface ArcArrowReach {
-  strokes: readonly (DiagramArc | null)[];
+/** The fold arrows: a stroke out, a fold-and-unfold's back, and a head. */
+type FoldArrowPrimitive = Extract<
+  DiagramMarkPrimitive,
+  { kind: 'fold-arrow' | 'one-way-arrow' | 'path-arrow' }
+>;
+
+/** What a fold arrow draws: its strokes, each in the form it is drawn in, and its head. */
+interface FoldArrowInk {
+  /** In the primitives' space; null where one is not drawn. */
+  arcs: readonly (DiagramArc | null)[];
+  /** In the projector's px, as the runs of lines are. */
+  paths: readonly (readonly Cubic[])[];
+  lines: readonly (readonly Vec2[])[];
   head: Arrowhead;
+  /** What a mountain fold's one barb stands away from; null for a whole head. */
+  mountain: SvgPoint | null;
+  /** Whether its head is under the paper, and dotted there. */
+  dotted: boolean;
+}
+
+/**
+ * A fold arrow as `project` draws it, landing on the rings at `marks`: less
+ * its stretches behind a flap where those are left out, its head then where it
+ * goes under. Null for one nothing of which is drawn.
+ */
+function foldArrowInk(
+  primitive: FoldArrowPrimitive,
+  project: DiagramProjector,
+  marks: readonly SvgPoint[]
+): FoldArrowInk | null {
+  const constant = primitive.constantHead === true;
+  const leftOut = primitive.leftOut && primitive.hidden?.length ? primitive.hidden : null;
+  const dotted = primitive.headDotted === true;
+  const ofArcs = (
+    drawn: { strokes: readonly (DiagramArc | null)[]; head: Arrowhead } | null,
+    mountain: SvgPoint | null
+  ): FoldArrowInk | null =>
+    drawn && { arcs: drawn.strokes, paths: [], lines: [], head: drawn.head, mountain, dotted };
+  switch (primitive.kind) {
+    case 'fold-arrow': {
+      const { out, headCover } = primitive;
+      const fromTail = primitive.fromTail === true;
+      const tight = primitive.tightReturn === true;
+      const arrow = foldArrowDrawn(out, project, marks, constant, fromTail, tight);
+      if (!arrow) return null;
+      return ofArcs(
+        leftOut
+          ? tuckedFoldArrow(out, arrow, project, leftOut, headCover, constant)
+          : { strokes: [arrow.out, arrow.back], head: arrow.head },
+        null
+      );
+    }
+    case 'one-way-arrow': {
+      const { out, headCover } = primitive;
+      const arrow = oneWayArrowDrawn(out, project, marks, constant);
+      return ofArcs(
+        leftOut
+          ? tuckedOneWayArrow(out, arrow, project, leftOut, headCover, constant)
+          : { strokes: [arrow.shaft], head: arrow.head },
+        primitive.fold === 'mountain' ? project(out.center) : null
+      );
+    }
+    case 'path-arrow': {
+      const { fold, headCover } = primitive;
+      // A hooked arrow's loop as drawn: its hook at this drawing's ink.
+      const path = pathArrowPath(primitive, project);
+      const arrow = pathArrowDrawn(
+        path,
+        fold,
+        project,
+        marks,
+        pathArrowBack(primitive, project),
+        constant,
+        pathArrowFromTail(primitive)
+      );
+      if (!arrow) return null;
+      const mountain = (inside: SvgPoint) => (fold === 'mountain' ? inside : null);
+      if (!leftOut)
+        return {
+          arcs: [],
+          paths: arrow.shaft ? [arrow.shaft] : [],
+          lines: arrow.back ? [arrow.back] : [],
+          head: arrow.head,
+          mountain: mountain(arrow.inside),
+          dotted,
+        };
+      const along = projectPath(path, project);
+      const left = tuckedPathArrow(along, fold, arrow, project, leftOut, headCover, constant);
+      return (
+        left && {
+          arcs: [],
+          paths: left.shaft,
+          lines: left.back,
+          head: left.head,
+          mountain: mountain(left.inside),
+          dotted: false,
+        }
+      );
+    }
+  }
 }
 
 /**
@@ -145,95 +242,15 @@ export function markReach(
     for (const { x, y } of corners) take(x, y, 0);
   };
   switch (primitive.kind) {
-    case 'fold-arrow': {
-      const arrow = foldArrowDrawn(
-        primitive.out,
-        project,
-        marks,
-        primitive.constantHead === true,
-        primitive.fromTail === true,
-        primitive.tightReturn === true
-      );
-      if (!arrow) break;
-      const left: ArcArrowReach | null =
-        primitive.leftOut && primitive.hidden?.length
-          ? tuckedFoldArrow(
-              primitive.out,
-              arrow,
-              project,
-              primitive.hidden,
-              primitive.headCover,
-              primitive.constantHead === true
-            )
-          : { strokes: [arrow.out, arrow.back], head: arrow.head };
-      if (!left) break;
-      left.strokes.forEach(arcStroke);
-      headReach(left.head, null, primitive.headDotted);
-      break;
-    }
-    case 'one-way-arrow': {
-      const arrow = oneWayArrowDrawn(
-        primitive.out,
-        project,
-        marks,
-        primitive.constantHead === true
-      );
-      const left: ArcArrowReach | null =
-        primitive.leftOut && primitive.hidden?.length
-          ? tuckedOneWayArrow(
-              primitive.out,
-              arrow,
-              project,
-              primitive.hidden,
-              primitive.headCover,
-              primitive.constantHead === true
-            )
-          : { strokes: [arrow.shaft], head: arrow.head };
-      if (!left) break;
-      left.strokes.forEach(arcStroke);
-      headReach(
-        left.head,
-        primitive.fold === 'mountain' ? project(primitive.out.center) : null,
-        primitive.headDotted
-      );
-      break;
-    }
+    case 'fold-arrow':
+    case 'one-way-arrow':
     case 'path-arrow': {
-      // A hooked arrow's loop as drawn: its hook at this drawing's ink.
-      const path = pathArrowPath(primitive, project);
-      const arrow = pathArrowDrawn(
-        path,
-        primitive.fold,
-        project,
-        marks,
-        pathArrowBack(primitive, project),
-        primitive.constantHead === true,
-        pathArrowFromTail(primitive)
-      );
+      const arrow = foldArrowInk(primitive, project, marks);
       if (!arrow) break;
-      if (primitive.leftOut && primitive.hidden?.length) {
-        const left = tuckedPathArrow(
-          projectPath(path, project),
-          primitive.fold,
-          arrow,
-          project,
-          primitive.hidden,
-          primitive.headCover,
-          primitive.constantHead === true
-        );
-        if (!left) break;
-        left.shaft.forEach(cubicStroke);
-        left.back.forEach(polylineStroke);
-        headReach(left.head, primitive.fold === 'mountain' ? left.inside : null);
-        break;
-      }
-      cubicStroke(arrow.shaft ?? []);
-      polylineStroke(arrow.back ?? []);
-      headReach(
-        arrow.head,
-        primitive.fold === 'mountain' ? arrow.inside : null,
-        primitive.headDotted
-      );
+      arrow.arcs.forEach(arcStroke);
+      arrow.paths.forEach(cubicStroke);
+      arrow.lines.forEach(polylineStroke);
+      headReach(arrow.head, arrow.mountain, arrow.dotted);
       break;
     }
     case 'pleat-arrow': {
@@ -381,5 +398,51 @@ export function markReach(
       const _unreached: never = primitive;
       break;
     }
+  }
+}
+
+/** How near a run keeps to the curve it is read off, in ink: under any pen. */
+const RUN_FLATNESS_INK = 0.25;
+
+/**
+ * The lines an arrow draws, as runs of points in the projector's px, landing
+ * on the rings at `marks`: its strokes, less any left out behind a flap, and
+ * round its head, or round the whole of a push or a white arrow. What a letter
+ * beside it keeps off (`LabelLayoutOptions.keepOff`). None for any other
+ * primitive.
+ */
+export function arrowRuns(
+  primitive: StepDiagramPrimitive,
+  project: DiagramProjector,
+  marks: readonly SvgPoint[]
+): SvgPoint[][] {
+  const run = (points: readonly Vec2[]) => points.map(([x, y]): SvgPoint => ({ x, y }));
+  const round = (corners: readonly SvgPoint[] | null) =>
+    corners?.length ? [[...corners, corners[0]!]] : [];
+  switch (primitive.kind) {
+    case 'fold-arrow':
+    case 'one-way-arrow':
+    case 'path-arrow': {
+      const arrow = foldArrowInk(primitive, project, marks);
+      if (!arrow) return [];
+      return [
+        ...arrow.arcs.flatMap((arc) => (arc ? [arcPolyline(arc).map((at) => project(at))] : [])),
+        ...arrow.paths.map((path) => run(flattenPath(path, RUN_FLATNESS_INK * project.ink))),
+        ...arrow.lines.map(run),
+        ...round(arrowheadCorners(arrow.head, arrow.mountain)),
+      ];
+    }
+    case 'pleat-arrow': {
+      const { from, to, kinks, mirrored, constantHead } = primitive;
+      const arrow = pleatArrowDrawn(from, to, kinks, mirrored, project, constantHead === true);
+      if (!arrow) return [];
+      return [...(arrow.shaft ? [arrow.shaft] : []), ...round(arrowheadCorners(arrow.head, null))];
+    }
+    case 'push-arrow':
+      return round(pushArrowDrawn(primitive.from, primitive.to, project, primitive.look));
+    case 'white-arrow':
+      return round(whiteArrowDrawn(primitive.path, primitive.width, primitive.tail, project));
+    default:
+      return [];
   }
 }

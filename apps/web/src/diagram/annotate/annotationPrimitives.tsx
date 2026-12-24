@@ -836,16 +836,19 @@ export function annotationTextRuns(
 }
 
 /**
- * A mark as it is drawn under the paper: its stretches there dotted, and its
- * head where that is under it too; or, `leftOut`, not drawn there, a fold
- * arrow's head tucked under the paper it goes under.
+ * A mark's primitive as it is drawn: whole, or, where the mark is `under` the
+ * paper ({@link underPaper}), its stretches there dotted, and its head where
+ * that is under it too; or, hidden there, not drawn, a fold arrow's head
+ * tucked under the paper it goes under.
  */
-function underFlaps(
+export function underFlaps(
   primitive: AnnotationPrimitive,
-  { stretches, head, cover }: HiddenAtDepth,
-  leftOut: boolean
+  mark: KnownDiagramAnnotation,
+  under: HiddenAtDepth | null
 ): AnnotationPrimitive {
-  if (stretches.length === 0) return primitive;
+  if (!under || under.stretches.length === 0) return primitive;
+  const { stretches, head, cover } = under;
+  const leftOut = mark.under?.hidden === true;
   switch (primitive.kind) {
     case 'fold-arrow':
     case 'one-way-arrow':
@@ -1121,11 +1124,7 @@ export function annotationDrawing(
         break;
       }
       case 'mark':
-        primitives.push(
-          under
-            ? underFlaps(compiled.primitive, under, annotation.under?.hidden === true)
-            : compiled.primitive
-        );
+        primitives.push(underFlaps(compiled.primitive, annotation, under));
         primitiveIds.push(annotation.id);
         break;
     }

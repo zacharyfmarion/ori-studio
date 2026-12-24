@@ -1,5 +1,5 @@
-import { createInstance, type TFunction } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
+import { englishT } from '../../i18n/english.testSupport';
 import { diagramStepCommand, type DiagramStepAction } from './diagramActions';
 import {
   buildDiagramBatchActions,
@@ -7,13 +7,6 @@ import {
   type DiagramBatchActionState,
 } from './diagramBatchActions';
 import { diagramStepMenuItems } from './diagramContextMenu';
-
-/** English, from the inline defaults: plurals resolved as the app resolves them. */
-function englishT(): TFunction {
-  const instance = createInstance();
-  void instance.init({ lng: 'en', resources: {}, initImmediate: false });
-  return instance.t.bind(instance) as TFunction;
-}
 
 const t = englishT();
 
@@ -30,8 +23,9 @@ const BASE: DiagramBatchActionState = {
   canMoveLater: true,
   refreshable: 2,
   poseAgain: 0,
-  refreshing: null,
+  run: null,
   placed: true,
+  takesView: true,
 };
 
 function build(state: Partial<DiagramBatchActionState> = {}) {
@@ -223,7 +217,7 @@ describe('a diagram that opens read-only', () => {
 describe('while a refresh runs', () => {
   it('offers its Stop in Refresh’s place, how far it is, whether or not this selection started it', () => {
     for (const refreshable of [2, 0]) {
-      const { batch, deps } = build({ refreshable, refreshing: { done: 1, total: 2 } });
+      const { batch, deps } = build({ refreshable, run: { kind: 'refresh', done: 1, total: 2 } });
       expect(rows(batch.actions)[0]).toBe('stop-refreshing');
       const stop = diagramStepCommand(batch.actions, 'stop-refreshing')!;
       expect(stop).toMatchObject({ label: 'Stop Refreshing (1 of 2)', disabled: false });

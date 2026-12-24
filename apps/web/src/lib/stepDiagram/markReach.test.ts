@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { DIAGRAM_LINE_INK, DIAGRAM_REPEAT_INK } from './diagramInk';
 import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from './hookedArrowGeometry';
-import { markReach, type DiagramMarkPrimitive } from './markReach';
-import { createOverlayProjector, pathArrowPath, type DiagramCubic } from './stepDiagramGeometry';
+import { arrowRuns, markReach, type DiagramMarkPrimitive } from './markReach';
+import {
+  arcThroughPoints,
+  createOverlayProjector,
+  pathArrowPath,
+  type DiagramCubic,
+  type SheetPoint,
+} from './stepDiagramGeometry';
 import { HEAD_TUCK_MM } from './tuckedArrowGeometry';
 
 /** The box a mark's ink takes, as a page measures it. */
@@ -138,5 +144,93 @@ describe('a fold arrow’s reach with its stretches behind a flap left out', () 
   it('takes nothing for one with nothing in front', () => {
     const box = reachBox({ ...arrow, hidden: [[0, 1]], leftOut: true }, 2);
     expect(box.minX).toBe(Infinity);
+  });
+});
+
+describe('the runs an arrow is drawn in', () => {
+  const project = createOverlayProjector({ origin: [0, 0], ex: [400, 0], ey: [0, -400] }, 2);
+
+  /** How far a point is from the nearest of an arrow's runs, on screen. */
+  function offRuns(primitive: DiagramMarkPrimitive, at: SheetPoint): number {
+    const point = project(at);
+    const off = arrowRuns(primitive, project, []).flatMap((run) =>
+      run.slice(1).map((b, i) => {
+        const a = run[i]!;
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const along = ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1);
+        const t = Math.min(1, Math.max(0, along));
+        return Math.hypot(a.x + t * dx - point.x, a.y + t * dy - point.y);
+      })
+    );
+    return Math.min(...off);
+  }
+
+  const [tail, top, tip] = [
+    [0.1, 0.5],
+    [0.5, 0.7],
+    [0.9, 0.5],
+  ] as const satisfies readonly SheetPoint[];
+  const out = arcThroughPoints(tail, top, tip)!;
+
+  it('follow a fold arrow’s curve, and its head to its tip', () => {
+    const valley: DiagramMarkPrimitive = { kind: 'one-way-arrow', out, fold: 'valley' };
+    for (const at of [tail, top, tip]) expect(offRuns(valley, at)).toBeLessThan(0.5);
+    // Off the curve, a third of the way up to it.
+    expect(offRuns(valley, [0.5, 0.57])).toBeGreaterThan(40);
+    // A U round an edge: as far out as it goes, whatever its path says.
+    const [from, to] = [[0.45, 0.5] as SheetPoint, [0.55, 0.5] as SheetPoint];
+    const u: DiagramMarkPrimitive = {
+      kind: 'path-arrow',
+      path: [[from, from, to, to]],
+      fold: 'mountain',
+      hook: { from, to, side: 1, look: 'edge' },
+    };
+    const reach = ((EDGE_HOOK_REACH_MM / HOOK_INK_MM) * project.ink) / 400;
+    expect(offRuns(u, [0.5, 0.5 + reach])).toBeLessThan(0.5);
+    // A fold-and-unfold's way back, beside its way out.
+    const back: DiagramMarkPrimitive = { kind: 'fold-arrow', out };
+    expect(arrowRuns(back, project, []).length).toBe(arrowRuns(valley, project, []).length + 1);
+  });
+
+  it('leave out what is not drawn: a stretch behind a flap, not one dotted there', () => {
+    const straight: DiagramMarkPrimitive = {
+      kind: 'path-arrow',
+      path: [[tail, [0.3, 0.5], [0.7, 0.5], tip]],
+      fold: 'valley',
+      hidden: [[0.5, 1]],
+    };
+    expect(offRuns(straight, [0.8, 0.5])).toBeLessThan(0.5);
+    const tucked: DiagramMarkPrimitive = { ...straight, leftOut: true };
+    expect(offRuns(tucked, [0.3, 0.5])).toBeLessThan(0.5);
+    expect(offRuns(tucked, [0.8, 0.5])).toBeGreaterThan(80);
+    expect(arrowRuns({ ...tucked, hidden: [[0, 1]] }, project, [])).toEqual([]);
+  });
+
+  it('go round a push and a white arrow, and along a pleat’s bolt; a ring has none', () => {
+    const glyphs: DiagramMarkPrimitive[] = [
+      { kind: 'push-arrow', from: tail, to: tip, look: 'fishtail' },
+      {
+        kind: 'white-arrow',
+        path: [[tail, tail, tip, tip]],
+        width: 'narrow',
+        tail: 'square',
+        fill: 'black',
+      },
+    ];
+    for (const glyph of glyphs) {
+      const [round, ...more] = arrowRuns(glyph, project, []);
+      expect(more).toEqual([]);
+      expect(round!.at(-1)).toEqual(round![0]);
+    }
+    const pleat: DiagramMarkPrimitive = {
+      kind: 'pleat-arrow',
+      from: tail,
+      to: tip,
+      kinks: 1,
+      mirrored: false,
+    };
+    for (const at of [tail, tip]) expect(offRuns(pleat, at)).toBeLessThan(0.5);
+    expect(arrowRuns(pleat, project, [])[0]).toHaveLength(4);
+    expect(arrowRuns({ kind: 'point', at: tail, style: 'highlight' }, project, [])).toEqual([]);
   });
 });

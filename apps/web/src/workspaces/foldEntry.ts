@@ -9,7 +9,7 @@
  */
 
 // The panes: the workspace's dock panel and its side panes (docked, or a phone's drawer).
-export { FoldPanel } from '../components/panels/FoldPanel';
+export { FoldPanelWithArrows as FoldPanel } from './FoldPanelWithArrows';
 export { FoldPaperPanel } from '../components/panels/FoldPaperPanel';
 export { FoldStepPanel } from '../components/panels/FoldStepPanel';
 // The overlays the App root mounts: Import CP, an insert's own dialog, and the Diagram's From
