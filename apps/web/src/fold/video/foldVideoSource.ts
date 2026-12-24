@@ -75,8 +75,11 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
       // The engine works on each step while the studio takes what came before it.
       let coming = motionOf(0);
       const script = scriptOf(snapshot, entries, path);
-      const means = await unlessStopped(studio.open(script, opening));
-      onOpen({ script, shown: shownOf(snapshot, entries), means });
+      // The studio takes steps while a browser finds out what it can encode, which is not quick.
+      const opened = unlessStopped(studio.open(script, opening)).then((means) =>
+        onOpen({ script, shown: shownOf(snapshot, entries), means })
+      );
+      opened.catch(() => undefined);
 
       let before = pictureOf(sheet, null);
       for (let step = 0; coming; step += 1) {
@@ -93,6 +96,7 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
         onStep(step, cut);
         before = after;
       }
+      await opened;
     } catch (error) {
       if (!signal.aborted) throw error;
     } finally {

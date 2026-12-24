@@ -106,7 +106,7 @@ export interface FoldVideoShot {
 export interface FoldVideoStudio {
   /** What the video is of, and the paper before its first step. */
   open: (script: FoldVideoScript, opening: FoldStill) => Promise<FoldVideoMeans>;
-  /** What a step does and says, by its place in the script. In any order; every step once. */
+  /** What a step does and says, by its place in the script. In any order; every step once; `open` need not have answered. */
   addStep: (step: number, legs: readonly FoldMotionLeg[], words: string) => Promise<void>;
   /** One picture; null when it is the one drawn last, and until every step has been added. */
   draw: (picture: FoldVideoPicture) => Promise<ImageBitmap | null>;
@@ -137,7 +137,7 @@ export interface FoldVideoReading {
 export interface FoldVideoReadRequest {
   studio: FoldVideoStudio;
   signal: AbortSignal;
-  /** The studio has the script; the steps' motion follows. */
+  /** What the browser can do is known. Some of the steps may be in by then. */
   onOpen: (reading: FoldVideoReading) => void;
   /** The studio has a step, by its place in the script. `cut` is why its paper jumps, when any of its folds does. */
   onStep: (step: number, cut: FoldCutReason | null) => void;

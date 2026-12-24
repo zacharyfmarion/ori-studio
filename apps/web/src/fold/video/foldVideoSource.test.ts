@@ -273,20 +273,23 @@ describe('the engine and the studio at work together', () => {
     expect(reading.told.at(-1)).toBe('3 is in');
   });
 
-  it('has it on the first step while the studio opens', async () => {
+  it('goes on while the studio finds out what this browser can do', async () => {
     const opening = gate();
     const reading = readerOf({
       studio: {
         open: () => opening.passed.then(() => ({ draws: true, records: true })),
       },
     });
-    const done = reading.read();
+    let over = false;
+    const done = reading.read().then(() => {
+      over = true;
+    });
     await settled();
-    expect(reading.asked).toEqual(['still 0', 'motion 0']);
-    expect(reading.readings).toEqual([]);
+    expect(reading.told).toEqual(WHOLE.slice(2));
+    expect(over).toBe(false);
     opening.open();
     await done;
-    expect(reading.told.at(-1)).toBe('3 is in');
+    expect(reading.told.at(-1)).toBe('open');
   });
 
   it('holds the engine for as long as it reads, and no longer', async () => {
