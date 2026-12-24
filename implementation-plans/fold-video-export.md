@@ -62,8 +62,17 @@ Work is bounded: a leg over the size or time limit is a cut (`too_large`).
 
 The engine's answer is `FoldMotionLeg` (`foldEngineMotionWire.ts`): places for
 33 moments, and three orders of the same panels — as they lay at the start,
-while they move, and as they lie at the goal. A Repeat gives one leg for each
-fold it makes, a precrease two (there and back), a turn none for the paper.
+while they move, and as they lie at the goal. With each moment comes how far
+the panel that has turned most leans from either end, which says when an end's
+own order may be used.
+
+A Repeat gives one leg for each fold it makes; a precrease two (there and back,
+a small pinch too); a pleat one, both hinges together; a turn none for the
+paper. A cut says where the paper lands (`landing`): the largest panel that can
+stays put, so the picture does not jump more than the fold does.
+
+`scripts/fold-motion-corpus.mjs` asks the built engine for every step of every
+`.osf` under a folder and counts what moves, what is cut and why, and the time.
 
 ### 2. The painter (`foldMovingMesh.ts`, `foldVideoPainter.ts`)
 
@@ -77,6 +86,8 @@ is that the paper moves under it:
   has turned most leans under 5°, and under half the eye's height over that
   plane) it is that end's, whose masks do not depend on depth, so near-touching
   layers cannot flicker. In between it is the moving order.
+- A crease's line lies on the paper on either side of it (`edgeBeside`), so a
+  flap that starts to rise does not cover half of the line it turns about.
 - One WebGL context, one set of programs, drawn to the canvas's own antialiased
   buffer.
 
@@ -103,15 +114,20 @@ system web view marks the stream full range whatever it is given, so that one
 bit of the header is corrected. A picture that has not changed is encoded again
 without being drawn again.
 
+The encoder may spend 3 bits a second for each pixel. At 1 the lines of the
+largest model in the corpus smear while it moves; at 3 no pixel is off by more
+than 8 of 255, and above that the file stops growing: 12 MB for a minute of the
+flapping bird, 17 MB for the largest.
+
 ### 5. The window (`apps/web/src/components/fold/video/`)
 
 The Diagram's export window is the pattern: the frame, the busy states, focus,
 Stop, and what is remembered. New: the player row (play, position, time).
 Playback time never goes through React state.
 
-Captions are the step's sentence without letters (the Diagram's wording), since
-the video draws no letters. They come in through a prop from `workspaces/`,
-because Fold may not import the Diagram.
+Captions are the step's sentence in the Diagram's wording, without the parts
+that name points or lines, since the video marks none. They come in through a
+prop from `workspaces/`, because Fold may not import the Diagram.
 
 ### Choices made, and why
 
