@@ -52,7 +52,7 @@ import {
   type QuarterTurns,
 } from '../document/diagramDocument';
 import { stepPictureFrame } from '../pictures/pictureFrame';
-import { storedScene } from '../pictures/storedScene';
+import { paintedAlike, storedScene } from '../pictures/storedScene';
 import { followOwnPicture, type OwnPictureChange } from '../zoom/zoomFrames';
 import {
   carryAnnotation,
@@ -256,6 +256,30 @@ function recolouredOnly(before: DiagramStep, after: DiagramStep): boolean {
       (wasRender.flipCreases === true) !== (isRender.flipCreases === true)) &&
     samePosedLink(from, to)
   );
+}
+
+/**
+ * Whether `after`'s picture is `before`'s captured again as it was: posed
+ * alike, and painted alike, though an earlier build stored it another way
+ * (`paintedAlike`).
+ */
+function capturedAgain(before: DiagramStep, after: DiagramStep): boolean {
+  const [from, to] = [before.source, after.source];
+  const [was, is] = [before.picture, after.picture];
+  return (
+    isPosedSource(from) &&
+    isPosedSource(to) &&
+    JSON.stringify(from.render) === JSON.stringify(to.render) &&
+    was?.kind === 'scene' &&
+    is?.kind === 'scene' &&
+    was.key !== is.key &&
+    paintedAlike(was, is)
+  );
+}
+
+/** Whether a picture changed with nothing in it moved. */
+function nothingMoved(before: DiagramStep, after: DiagramStep): boolean {
+  return recolouredOnly(before, after) || capturedAgain(before, after);
 }
 
 /**
@@ -614,11 +638,12 @@ function insideRing(ring: readonly ScenePoint[], point: { x: number; y: number }
  * carry or the change was not a move. Only annotations in step with the
  * picture are carried — ones drawn on another picture were never placed on
  * this one, and stay where they are, still out of step. A picture only
- * recoloured moves nothing: every annotation stays exactly where it is, in
- * step with it. An annotation this build cannot read cannot be moved, so a
- * step carrying one keeps all the author's where they were, and says the
- * picture changed. The marks a References card brought (17d, `isCardMark`)
- * are never out of step: they go with every move, whatever the author's do.
+ * recoloured, or captured again as it was, moves nothing: every annotation
+ * stays exactly where it is, in step with it. An annotation this build cannot
+ * read cannot be moved, so a step carrying one keeps all the author's where
+ * they were, and says the picture changed. The marks a References card brought
+ * (17d, `isCardMark`) are never out of step: they go with every move, whatever
+ * the author's do.
  *
  * Every edit of a step's own picture comes through here — a re-pose, a
  * Refresh, a relink, a References step's side or way, an upload's pose, and
@@ -638,7 +663,7 @@ export function withCarriedAnnotations(
     before.annotatedPictureKey !== null &&
     before.annotatedPictureKey === (before.picture?.key ?? null);
   // Nothing moved, so nothing is carried — not even an annotation this build cannot read.
-  if (inStep && recolouredOnly(before, after))
+  if (inStep && nothingMoved(before, after))
     return { ...after, annotatedPictureKey: after.picture?.key ?? null };
   const authorsGo = inStep && before.annotations.every(isKnownAnnotation);
   const goes = (annotation: DiagramAnnotation): annotation is KnownDiagramAnnotation =>
@@ -663,5 +688,5 @@ function ownPictureChange(
   assets: Readonly<Record<string, DiagramAsset>>
 ): OwnPictureChange {
   if (!before.picture || !after.picture) return null;
-  return recolouredOnly(before, after) ? 'recoloured' : pictureMove(before, after, assets);
+  return nothingMoved(before, after) ? 'unmoved' : pictureMove(before, after, assets);
 }
