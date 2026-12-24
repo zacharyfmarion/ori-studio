@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { ChevronRight, Trash2 } from 'lucide-react';
+import type { ListPress } from '../../lib/listSelection';
 import { IconButton } from '../ui/IconButton';
+import { listPressHandlers } from '../ui/listPressHandlers';
 import styles from './DiagramLayerList.module.css';
 
 /**
@@ -73,7 +75,8 @@ export interface DiagramLayerDisclosure {
  * its disclosure, where its list nests one; its glyph; its name, and after
  * it, quieter, what it says of itself; and at its end what it is — placed by
  * hand, past the margin — as marks, never as buttons. Pressed, it selects
- * what it names; `pressed` says it is the selection, and `holdsSelection`
+ * what it names, told the keys held with it, for a list several rows are
+ * selected in; `pressed` says it is selected, and `holdsSelection`
  * that a row nested under it is. Last, its own Delete, always shown (Zach,
  * 2026-10-18, 2026-10-19).
  */
@@ -111,7 +114,7 @@ export function DiagramLayerRow({
   remove?: DiagramLayerRemove | 'space';
   /** What the row says on hover: why it is dimmed. */
   title?: string;
-  onPress: () => void;
+  onPress: (press: ListPress) => void;
   /** Data attributes a test or a caller finds the row by. */
   data?: Readonly<Record<`data-${string}`, string>>;
 }) {
@@ -142,7 +145,7 @@ export function DiagramLayerRow({
         aria-pressed={pressed}
         disabled={disabled}
         title={title}
-        onClick={onPress}
+        {...listPressHandlers(onPress)}
         {...data}
       >
         {glyph}

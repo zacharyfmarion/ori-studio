@@ -25,6 +25,7 @@ import {
 import { selectFoldCursorNode } from './foldSessionState';
 import {
   FOLD_SCENE_QUERY,
+  FOLD_STEP_ACTION_QUERY,
   FOLD_STEP_SUMMARY_QUERY,
   foldCrossSectionQuery,
 } from './foldStateQueries';
@@ -152,13 +153,14 @@ describe.skipIf(!available)('a preview in one turn, over the bridge', () => {
 
   afterEach(() => session.dispose());
 
-  it('lands a step with its scene and summary in hand, and commits it asking nothing, at the fingerprint the file’s step has', async () => {
+  it('lands a step with its scene, summary and picture in hand, and commits it asking nothing, at the fingerprint the file’s step has', async () => {
     const op = stepOp(document, 'fstep-3');
     const preview = await session.preview(op);
     if (preview.status !== 'landed') throw new Error(preview.status);
     expect(count('apply')).toBe(1);
     expect(count('scene')).toBe(1);
     expect(count('stepSummary')).toBe(1);
+    expect(count('stepAction')).toBe(1);
     // In hand, and what the engine says when asked alone.
     const scene = session.peek(preview.state, FOLD_SCENE_QUERY);
     const summary = session.peek(preview.state, FOLD_STEP_SUMMARY_QUERY);
@@ -166,6 +168,10 @@ describe.skipIf(!available)('a preview in one turn, over the bridge', () => {
     const summarised = await alone((engine, at) => engine.stepSummary(at), preview.state);
     if (summarised.status !== 'ok') throw new Error('no summary');
     expect(summary?.value).toEqual({ summary: summarised.summary });
+    const picture = session.peek(preview.state, FOLD_STEP_ACTION_QUERY);
+    const acted = await alone((engine, at) => engine.stepAction(at), preview.state);
+    if (acted.status !== 'ok' || !acted.action) throw new Error('no picture');
+    expect(picture?.value).toEqual(acted.action);
 
     await settle();
     const fingerprints = count('fingerprint');

@@ -87,6 +87,8 @@ import { useFoldReverseSeedFix } from './useFoldReverseSeedFix';
 import type { FoldReverseSeedFix } from '../tools/reverse/reverseSeedFix';
 import type { FoldCompoundStepAnswer } from './useFoldCompoundAsk';
 import type { FoldHeldAnswer } from './foldHeldPreview';
+import type { FoldPreviewStep } from './foldPreviewArrows';
+import { useFoldArrowStep } from './useFoldArrowStep';
 import { useFoldCrimpStep, type FoldCrimpPreview } from './useFoldCrimpStep';
 import { useFoldLineSection } from './useFoldLineSection';
 import { useFoldReverseStep, type FoldReversePreview } from './useFoldReverseStep';
@@ -199,6 +201,8 @@ export interface FoldToolPreview {
   section: FoldCrossSection | null;
   /** The fold's picture on the state on screen: its line and its arrow; on a 3D state, with the plane it is drawn in. */
   action: FoldShownAction | null;
+  /** What its arrows are drawn from on a flat state, once it has landed or been refused (`useFoldArrowStep`). */
+  arrowStep?: FoldPreviewStep | null;
   /** Tier 3: the state it lands, once it has. Flat: a 3D landing's is `landedPlaced`, or none. */
   landed: FoldLandedPreview | null;
   /**
@@ -1091,10 +1095,16 @@ export function useFoldToolPreview(
   const landedPreview = shownLanded && isFlatLanded(shownLanded) ? shownLanded : null;
   const landedPlaced = shownLanded && isPlacedLanded(shownLanded) ? shownLanded : null;
   const landing = step !== null && (pendingFor === null || pendingFor.status === 'working');
+  const arrowStep = useFoldArrowStep(session, wants?.action ? step : null, {
+    parent: view.placed ? null : (index?.scene ?? null),
+    landed: landedState?.state ?? null,
+    asked: landing ? null : shownAction,
+  });
   const answer: FoldHeldAnswer = {
     analysis,
     section: shownSection,
     action: shownAction,
+    arrowStep,
     // A rotation's landed state is the folded pane's, not the crease pattern's: the pattern does not turn.
     landed: rotating ? null : landedPreview,
     landedPlaced,
@@ -1132,6 +1142,7 @@ export function useFoldToolPreview(
     analysis,
     shownSection,
     shownAction,
+    arrowStep,
     landedPreview,
     landedPlaced,
     refusal,

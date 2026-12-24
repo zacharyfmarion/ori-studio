@@ -78,6 +78,14 @@ describe('a mark at its Depths', () => {
     expect(tail).not.toHaveProperty('headDotted');
   });
 
+  it('is hidden along the line it is drawn on, where that is not the one it was laid on', () => {
+    const laid = at(INTO_FLAP, { to: 1 });
+    const drawnAs = { ...laid, from: [0.2, 0.3] as [number, number] };
+    const drawn = underPaper(laid, { ...on(), drawnAs });
+    expect(drawn!.stretches).not.toEqual(underPaper(laid, on())!.stretches);
+    expect(drawn).toEqual(underPaper(drawnAs, on()));
+  });
+
   it('has a fold-and-unfold arrow’s head under the paper with its tail', () => {
     expect(primitiveOf(at(FROM_FLAP, { from: 1 }))).toMatchObject({
       kind: 'fold-arrow',

@@ -2127,6 +2127,13 @@ function headCover(
       (seen.moving.has(lineage.id) || (lineage.parent !== null && seen.moving.has(lineage.parent)))
     );
   };
+  // Paper the fold cuts and carries over: all of a face, or none of it.
+  const carried = new Map<number, boolean>();
+  const isCarried = (face: number, at: Point) => {
+    const known = carried.get(face) ?? (cutFrom(face) && !stillAt(states, 'after', face, at));
+    carried.set(face, known);
+    return known;
+  };
   // In the state it lands: the faces nearer the eye than the folded flap, wherever the flap lies.
   const overTheFlap = new Set<number>();
   for (const { polygon, faces_top_to_bottom: stack } of child.subfaces) {
@@ -2136,9 +2143,7 @@ function headCover(
       y: polygon.reduce((sum, { y }) => sum + y, 0) / polygon.length,
     };
     const ordered = fromEye(stack);
-    const flap = ordered.findIndex(
-      (face) => cutFrom(face) && !stillAt(states, 'after', face, middle)
-    );
+    const flap = ordered.findIndex((face) => isCarried(face, middle));
     for (const face of ordered.slice(0, Math.max(flap, 0))) {
       const lineage = child.lineage[face];
       if (lineage) overTheFlap.add(lineage.id);

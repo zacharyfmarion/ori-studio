@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POINTER_DRAG_THRESHOLD_PX } from '../../../hooks/usePressDrag';
 import { gatherBefore } from '../../../lib/steps/gatherOrder';
-import type { StepPress } from '../../../lib/steps/stepSelection';
+import type { ListPress } from '../../../lib/listSelection';
 import type { TurnKind } from '../../../lib/steps/turn';
 import { TOUCH_LABEL_HOLD_MS } from '../useTouchLabel';
 import { StepCard, StepCardBadge, StepCardVerb } from './StepCard';
@@ -144,7 +144,7 @@ function render({
     document.body.append(host);
     root = createRoot(host);
   }
-  const onPress = (id: string, _press: StepPress) => void presses.push(id);
+  const onPress = (id: string, _press: ListPress) => void presses.push(id);
   act(() =>
     root?.render(
       <StepsGrid<Step, Turn>

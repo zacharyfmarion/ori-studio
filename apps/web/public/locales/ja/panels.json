@@ -983,6 +983,7 @@
       "none": "注記なし",
       "noneMarksInPicture": "記号は図の一部です",
       "nothingOver": "ここには上に重なるものがありません",
+      "nothingOverMarks": "ここには上に重なるものがありません",
       "number": "数字",
       "numberHelp": "線の横に分割数を印刷します。",
       "offset": "オフセット",
@@ -1325,6 +1326,7 @@
     },
     "layers": {
       "deleteMark": "{{name}} を削除",
+      "deleteMarks_other": "マーク {{count}} 個を削除",
       "deleteStep": "ステップ {{number}} を削除",
       "empty": "ステップを注記で開くと、そのレイヤーが表示されます。",
       "list": "レイヤー",

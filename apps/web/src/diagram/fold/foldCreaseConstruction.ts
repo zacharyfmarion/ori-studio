@@ -64,7 +64,7 @@ function landsOnLine(
   return target !== null && Math.abs(sideOf(target, toPoint(landed))) <= TOL;
 }
 
-/** An extension of an earlier crease can use its maker's references if both points still land on their lines. */
+/** A step as its picture is drawn and worded: its op as {@link constructedFoldOp} has it. */
 export function diagramFoldConstruction(
   steps: readonly FoldStepNode[],
   node: FoldStepNode,
@@ -72,18 +72,33 @@ export function diagramFoldConstruction(
   after: FoldStateFrame | null
 ): FoldStepNode {
   if (!before || !after || !node.parent || !node.op) return node;
-  const op = node.op;
-  if (op.kind !== 'refold' && op.kind !== 'valley' && op.kind !== 'mountain') return node;
+  const op = constructedFoldOp(steps, node.parent, node.op, before, after);
+  return op === node.op ? node : { ...node, op };
+}
+
+/**
+ * The op of a step that follows `parent`, by the references it is drawn from:
+ * an extension of an earlier crease can use its maker's if both points still
+ * land on their lines, and any other is drawn from its own.
+ */
+export function constructedFoldOp(
+  steps: readonly FoldStepNode[],
+  parent: string,
+  op: FoldOp,
+  before: FoldStateFrame,
+  after: FoldStateFrame
+): FoldOp {
+  if (op.kind !== 'refold' && op.kind !== 'valley' && op.kind !== 'mountain') return op;
   const witness = 'crease' in op ? op.crease : op.line.via === 'crease' ? op.line.at : null;
-  if (!witness || entirelyPrecreased(before, after)) return node;
+  if (!witness || entirelyPrecreased(before, after)) return op;
   const crease = creaseAt(before, witness);
-  if (!crease?.made_at || crease.kind !== 'flat') return node;
-  const maker = creaseMaker(steps, node.parent, crease.made_at);
+  if (!crease?.made_at || crease.kind !== 'flat') return op;
+  const maker = creaseMaker(steps, parent, crease.made_at);
   if (maker?.kind !== 'precrease' && maker?.kind !== 'valley' && maker?.kind !== 'mountain')
-    return node;
-  if (maker.line.via !== 'axiom' || maker.line.axiom !== 6) return node;
+    return op;
+  if (maker.line.via !== 'axiom' || maker.line.axiom !== 6) return op;
   const [p, first, q, second] = maker.line.inputs;
-  if (!landsOnLine(p, first, before, after) || !landsOnLine(q, second, before, after)) return node;
+  if (!landsOnLine(p, first, before, after) || !landsOnLine(q, second, before, after)) return op;
   const fold = 'crease' in op ? { kind: op.direction, seed: op.seed, moving: op.moving } : op;
-  return { ...node, op: { ...fold, line: maker.line } };
+  return { ...fold, line: maker.line };
 }

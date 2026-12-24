@@ -728,16 +728,18 @@ export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagra
  * Whether two annotations say the same, field for field, whatever order their
  * keys are in and with a field set to nothing the same as one left out: what
  * tells an edit from a control pressed on the value it already shows, and a
- * mark a References card brought changed from one left as it came (17d).
+ * mark a References card brought changed from one left as it came (17d). Two
+ * numbers no further apart than `within` are the same: none, unless said.
  */
-export function sameAnnotation(a: unknown, b: unknown): boolean {
+export function sameAnnotation(a: unknown, b: unknown, within = 0): boolean {
   if (a === b) return true;
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= within;
   if (Array.isArray(a) || Array.isArray(b)) {
     return (
       Array.isArray(a) &&
       Array.isArray(b) &&
       a.length === b.length &&
-      a.every((value, index) => sameAnnotation(value, b[index]))
+      a.every((value, index) => sameAnnotation(value, b[index], within))
     );
   }
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
@@ -746,7 +748,7 @@ export function sameAnnotation(a: unknown, b: unknown): boolean {
   const [fa, fb] = [fields(a), new Map(fields(b))];
   return (
     fa.length === fb.size &&
-    fa.every(([key, field]) => fb.has(key) && sameAnnotation(field, fb.get(key)))
+    fa.every(([key, field]) => fb.has(key) && sameAnnotation(field, fb.get(key), within))
   );
 }
 
@@ -1104,7 +1106,7 @@ function cleanDivisions(annotation: KnownDiagramAnnotation): KnownDiagramAnnotat
  * it, with no count beside it — the template's symbol, its dividers
  * straddling the line evenly and its ticks leaning as the page sets them.
  */
-function divisionsAlikeEitherSide(annotation: KnownDiagramAnnotation): boolean {
+export function divisionsAlikeEitherSide(annotation: KnownDiagramAnnotation): boolean {
   return !(divisionsOffsetOf(annotation) > 0) && annotation.numbered !== true;
 }
 
@@ -2880,7 +2882,10 @@ function cleanShade(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation 
  * `delta`, cut short so that every one of `points` moved by it stays within
  * reach: what keeps a shape whole when it is moved against reach's edge.
  */
-function deltaWithinReach(points: readonly PicturePoint[], delta: PicturePoint): PicturePoint {
+export function deltaWithinReach(
+  points: readonly PicturePoint[],
+  delta: PicturePoint
+): PicturePoint {
   const limit = (axis: 0 | 1) => {
     let low = Infinity;
     let high = -Infinity;
@@ -2916,6 +2921,21 @@ function shiftNode(node: DiagramPathNode, [dx, dy]: PicturePoint): DiagramPathNo
   };
 }
 
+/** The points of a mark that a move keeps within reach ({@link moveAnnotation}). */
+export function placedPoints({
+  from,
+  to,
+  path,
+  back,
+  points,
+  standsOn,
+}: KnownDiagramAnnotation): PicturePoint[] {
+  return [
+    ...(path ? [...pathPoints(path), ...pathPoints(back ?? [])] : points ? points : [from, to]),
+    ...(standsOn ? [standsOn] : []),
+  ];
+}
+
 /**
  * The whole annotation moved by `delta`, no further than keeps it within
  * reach: its shape kept, the tip a U stands on with it.
@@ -2925,13 +2945,7 @@ export function moveAnnotation(
   delta: PicturePoint
 ): KnownDiagramAnnotation {
   const { from, to, path, back, points, standsOn } = annotation;
-  const [dx, dy] = deltaWithinReach(
-    [
-      ...(path ? [...pathPoints(path), ...pathPoints(back ?? [])] : points ? points : [from, to]),
-      ...(standsOn ? [standsOn] : []),
-    ],
-    delta
-  );
+  const [dx, dy] = deltaWithinReach(placedPoints(annotation), delta);
   if (dx === 0 && dy === 0) return annotation;
   if (points) {
     // A shade: every corner by the same, its shape kept.
@@ -4058,30 +4072,56 @@ export function flipsOver(kind: DiagramAnnotationKind): boolean {
 }
 
 /**
- * The point Flip turns a mark over about: an arrow's or a line's middle — the
- * middle of its ends, or of its path's nodes and a return's shaped by hand —
- * so it stays where it is, and the middle of the line equal divisions
- * measure; any other mark's anchor, `from`: a right angle's
- * corner, an angle mark's vertex, a callout's point, a close-up's area, a
- * sign's place.
+ * The points Flip turns a mark over about the middle of: an arrow's or a
+ * line's ends, or its path's nodes and a return's shaped by hand, so it stays
+ * where it is, and the ends of the line equal divisions measure; a shade's
+ * corners; any other mark's anchor, `from`: a right angle's corner, an angle
+ * mark's vertex, a callout's point, a close-up's area, a sign's place.
  */
-export function flipCentre(annotation: KnownDiagramAnnotation): PicturePoint {
-  const shape = ANNOTATION_SHAPES[annotation.kind];
-  if (
-    shape !== 'arc' &&
-    shape !== 'straight' &&
-    shape !== 'path' &&
-    shape !== 'line' &&
-    shape !== 'divisions'
-  ) {
-    return annotation.from;
+export function flipPoints(annotation: KnownDiagramAnnotation): readonly PicturePoint[] {
+  switch (ANNOTATION_SHAPES[annotation.kind]) {
+    case 'arc':
+    case 'straight':
+    case 'path':
+    case 'line':
+    case 'divisions':
+      return annotation.path
+        ? [...annotation.path, ...(annotation.back ?? [])].map((node) => node.at)
+        : [annotation.from, annotation.to];
+    case 'polygon':
+      return shadeCorners(annotation);
+    case 'point':
+    case 'corner':
+    case 'callout':
+    case 'angle':
+    case 'close-up':
+    case 'zoom':
+    case 'sight':
+    case 'area':
+    case 'x-ray':
+      return [annotation.from];
   }
-  const points = annotation.path
-    ? [...annotation.path, ...(annotation.back ?? [])].map((node) => node.at)
-    : [annotation.from, annotation.to];
+}
+
+/** The middle of the upright box round `points`. */
+export function middleOf(points: readonly PicturePoint[]): PicturePoint {
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+}
+
+/** The point Flip turns a mark over about: the middle of its {@link flipPoints}. */
+export function flipCentre(annotation: KnownDiagramAnnotation): PicturePoint {
+  return middleOf(flipPoints(annotation));
+}
+
+/** A picture turned over about `centre`: mirrored left to right (`horizontal`) or top to bottom (`vertical`). */
+export function flipMove([cx, cy]: PicturePoint, axis: FlipAxis): PictureMove {
+  const point =
+    axis === 'horizontal'
+      ? ([x, y]: PicturePoint): PicturePoint => [2 * cx - x, y]
+      : ([x, y]: PicturePoint): PicturePoint => [x, 2 * cy - y];
+  return { point, mirrors: true, turnDeg: 0 };
 }
 
 /**
@@ -4097,12 +4137,7 @@ export function flipAnnotation(
   axis: FlipAxis
 ): KnownDiagramAnnotation {
   if (!flipsOver(annotation.kind)) return annotation;
-  const [cx, cy] = flipCentre(annotation);
-  const point =
-    axis === 'horizontal'
-      ? ([x, y]: PicturePoint): PicturePoint => [2 * cx - x, y]
-      : ([x, y]: PicturePoint): PicturePoint => [x, 2 * cy - y];
-  return carryAnnotation(annotation, { point, mirrors: true, turnDeg: 0 });
+  return carryAnnotation(annotation, flipMove(flipCentre(annotation), axis));
 }
 
 /**

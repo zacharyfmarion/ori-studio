@@ -135,6 +135,28 @@ describe('createProjectDocumentHistory', () => {
     expect(state()).toMatchObject({ doc: { value: 10 }, docSelected: 1 });
   });
 
+  it('sets what follows an edit with it, in the one change, given the document as it landed', () => {
+    const { kit, state, set } = harness({
+      beforeCommit: (_base, edited) => ({ document: { value: edited.value * 10 } }),
+    });
+    kit.commit(
+      'Add',
+      (doc) => ({ value: doc.value + 1 }),
+      false,
+      (doc) => ({ docSelected: doc.value })
+    );
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(state()).toMatchObject({ doc: { value: 10 }, docSelected: 10 });
+    // Nothing changed, nothing set.
+    kit.commit(
+      'Nothing',
+      (doc) => doc,
+      false,
+      () => ({ docSelected: 0 })
+    );
+    expect(state().docSelected).toBe(10);
+  });
+
   it('flushes held work before a commit, a session and a travel read the history', () => {
     const flush = vi.fn();
     const { kit, add } = harness({ flush });

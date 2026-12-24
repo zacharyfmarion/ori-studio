@@ -48,9 +48,9 @@ import {
   PICTURE_REACH,
   carryAnnotation,
   divisionsOffsetOf,
-  moveAnnotation,
   withAnnotationReach,
 } from './annotationModel';
+import { moveAnnotations } from './annotationSet';
 
 /** The view a step's marks are drawn in. */
 export interface DiagramAnnotationView {
@@ -156,10 +156,10 @@ function intoView(
 
 /**
  * The copies a paste puts on the step `stepId`: each with a fresh id, moved
- * down and right by {@link PASTE_OFFSET} for each that already lies there
- * ({@link DiagramAnnotationClipboardPayload.pastes}) — equal divisions left on
- * their line, standing {@link PASTE_DIVISIONS_OFFSET_MM} further out for
- * each, up to the furthest a line may stand. `onto`, the step: they are first
+ * together down and right by {@link PASTE_OFFSET} for each that already lies
+ * there ({@link DiagramAnnotationClipboardPayload.pastes}) — equal divisions
+ * left on their line, standing {@link PASTE_DIVISIONS_OFFSET_MM} further out
+ * for each, up to the furthest a line may stand. `onto`, the step: they are first
  * put in its units ({@link DiagramAnnotationView}), and everything is kept
  * within its reach, as a move is — an enlarged step's window's, which reaches
  * as far as its whole picture's, so a mark across the model from a small
@@ -177,25 +177,29 @@ export function pastedAnnotations(
   // The card's marks stay its own only on a step that shows the same card, as the one copy there (17d).
   const cards =
     earlier === 0 && clipboard.view?.card !== undefined && clipboard.view.card === view?.card;
-  return withAnnotationReach(onto ? stepReach(onto) : PICTURE_REACH, () =>
-    intoView(
+  return withAnnotationReach(onto ? stepReach(onto) : PICTURE_REACH, () => {
+    const placed = intoView(
       clipboard.annotations.map((annotation) => (cards ? annotation : untagged(annotation))),
       clipboard.view,
       view
-    ).map((annotation) => {
-      const copy =
-        annotation.kind === 'divisions'
-          ? {
-              ...annotation,
-              offset: Math.min(
-                DIVISIONS_OFFSET_MM.max,
-                divisionsOffsetOf(annotation) + PASTE_DIVISIONS_OFFSET_MM * earlier
-              ),
-            }
-          : moveAnnotation(annotation, [offset, offset]);
-      return { ...copy, id: newId('annotation') };
-    })
-  );
+    );
+    const moved = new Map(
+      moveAnnotations(
+        placed.filter(({ kind }) => kind !== 'divisions'),
+        [offset, offset]
+      ).map((copy) => [copy.id, copy])
+    );
+    return placed.map((annotation) => ({
+      ...(moved.get(annotation.id) ?? {
+        ...annotation,
+        offset: Math.min(
+          DIVISIONS_OFFSET_MM.max,
+          divisionsOffsetOf(annotation) + PASTE_DIVISIONS_OFFSET_MM * earlier
+        ),
+      }),
+      id: newId('annotation'),
+    }));
+  });
 }
 
 /** The clipboard once its annotations have been pasted on `stepId` again. */

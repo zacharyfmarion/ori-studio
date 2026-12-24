@@ -30,7 +30,7 @@ import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/an
 import { hasAttachedSolveInput } from '../../cp-workspace/annotations/suppressionRegion';
 import type { EditingContext } from '../../workspaces/editingContext';
 import { toolHistoryAnswer } from '../../workspaces/toolHistory';
-import { stepById, turnById } from '../../diagram/document/diagramDocument';
+import { isKnownAnnotation, stepById, turnById } from '../../diagram/document/diagramDocument';
 import { hasProjectDocument } from './projectDocuments';
 import type { FoldStepNode } from '../../fold/document/foldSequenceDocument';
 import { foldStepTree, pathTo, type FoldStepTree } from '../../fold/document/foldStepTree';
@@ -115,8 +115,22 @@ export function canSelectAllDiagramSteps(
 }
 
 /**
+ * Whether Select All has marks to select: the step open in Annotate has one
+ * this build can show — on any diagram, as selecting changes nothing.
+ */
+export function canSelectAllDiagramMarks(
+  state: Parameters<typeof isDiagramAnnotating>[0] &
+    Pick<WorkspaceState, 'activeEditingContext' | 'diagram' | 'diagramSelectedStepId'>
+): boolean {
+  if (state.activeEditingContext !== 'diagram' || !isDiagramAnnotating(state)) return false;
+  const { diagram, diagramSelectedStepId: stepId } = state;
+  const step = diagram && stepId !== null ? stepById(diagram, stepId) : undefined;
+  return step?.annotations.some(isKnownAnnotation) ?? false;
+}
+
+/**
  * Whether Delete has something in the Diagram to act on, on a diagram this
- * build may change: in Annotate, the selected annotation; anywhere else, the
+ * build may change: in Annotate, the selected annotations; anywhere else, the
  * selected step, or every one of several selected — which Delete takes
  * together. One predicate for both capability builders.
  */
@@ -125,7 +139,7 @@ export function hasDeletableDiagramSelection(state: WorkspaceState): boolean {
   if (state.activeEditingContext !== 'diagram' || state.diagramReadOnly || diagram === null)
     return false;
   if (diagramSelectedStepId === null) return false;
-  // Several are selected only in the Steps view's grid, never in Annotate.
+  // Several steps are selected only in the Steps view's grid, never in Annotate.
   if (state.diagramSelectedStepIds.length > 1) return true;
   // A turn goes with Delete as a step does (D22).
   if (turnById(diagram, diagramSelectedStepId)) return true;
@@ -247,6 +261,7 @@ export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabi
     hasDeletableDiagramSelection: hasDeletableDiagramSelection(state),
     diagramDeleteTarget: diagramDeleteTarget(state),
     canSelectAllDiagramSteps: canSelectAllDiagramSteps(state),
+    canSelectAllDiagramMarks: canSelectAllDiagramMarks(state),
     canCopyDiagramAnnotation: canCopyDiagramAnnotation(state),
     canPasteDiagramAnnotations: canPasteDiagramAnnotations(state),
     foldStepAtCursor: foldStepAtCursor(state),

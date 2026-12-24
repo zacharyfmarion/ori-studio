@@ -983,6 +983,7 @@
       "none": "주석 없음",
       "noneMarksInPicture": "표시가 그림의 일부입니다",
       "nothingOver": "여기에는 위에 겹친 것이 없습니다",
+      "nothingOverMarks": "여기에는 위에 겹친 것이 없습니다",
       "number": "숫자",
       "numberHelp": "선 옆에 등분 수를 인쇄합니다.",
       "offset": "간격",
@@ -1325,6 +1326,7 @@
     },
     "layers": {
       "deleteMark": "{{name}} 삭제",
+      "deleteMarks_other": "표시 {{count}}개 삭제",
       "deleteStep": "{{number}}단계 삭제",
       "empty": "단계를 주석에서 열면 레이어가 표시됩니다.",
       "list": "레이어",
