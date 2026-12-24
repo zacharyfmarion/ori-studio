@@ -725,6 +725,7 @@ describe('captureStep, 3D', () => {
 
     it.each([
       ['takes its spread while the fold has a layer order', 'folded', view, spread],
+      ['takes its spread on paper that passes through itself', 'local_crossing', view, spread],
       ['takes none on a fold with no layer order', 'no_layer_order', unspread, undefined],
     ])('%s', async (_what, verdict, kept, drawn) => {
       folded3dStoredScene.folded3dFigureScene.mockClear().mockReturnValue(sheetWithCrease());
