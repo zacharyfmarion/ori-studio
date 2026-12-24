@@ -93,6 +93,7 @@ use crate::checks_spatial::{Vec3, cross, dot, norm};
 use crate::folding::{EquivalenceCondition, EquivalenceConditionSet, HierarchyRelation};
 use crate::folding3d::Fold3dTolerances;
 use crate::folding3d::census::FoldedLineIndex;
+use crate::folding3d::conflicts::Fold3dConflicts;
 use crate::folding3d::placement::{Placement3d, sub, unit};
 use crate::folding3d::planes::{PlaneId, PlaneIndex};
 use crate::geometry::{Point, Polygon, PolygonIntersection};
@@ -263,6 +264,8 @@ pub struct Fold3dConstraints {
     /// pairs and says nothing the first one did not.
     pub crossings: Vec<Fold3dCrossing>,
     pub crossing_count: usize,
+    /// Where every one of those crossings lies, uncapped.
+    pub conflicts: Fold3dConflicts,
     /// How many full folds seeded an in-plane relation.
     pub full_fold_seeds: usize,
     /// How many wall forcings fired.
@@ -270,12 +273,31 @@ pub struct Fold3dConstraints {
 }
 
 impl Fold3dConstraints {
-    fn record_crossing(&mut self, crossing: Fold3dCrossing) {
+    /// `faces`, in `planes`, cross over each of `spans`, which are in the
+    /// parameter of the line running from `line.0` to `line.1`.
+    fn record_crossing(
+        &mut self,
+        crossing: Fold3dCrossing,
+        faces: &[usize],
+        planes: (PlaneId, PlaneId),
+        line: (Vec3, Vec3),
+        spans: &[(f64, f64)],
+    ) {
         self.crossing_count += 1;
         if self.crossings.len() < MAX_REPORTED_CROSSINGS {
             self.crossings.push(crossing);
         }
+        for &(from, to) in spans {
+            self.conflicts
+                .cross(faces, planes, [between(line, from), between(line, to)]);
+        }
     }
+}
+
+/// The point `t` of the way along a line.
+fn between(line: (Vec3, Vec3), t: f64) -> Vec3 {
+    let along = sub(line.1, line.0);
+    [0, 1, 2].map(|i| line.0[i] + along[i] * t)
 }
 
 impl Default for Fold3dConstraints {
@@ -289,6 +311,7 @@ impl Default for Fold3dConstraints {
             couplings: Vec::new(),
             crossings: Vec::new(),
             crossing_count: 0,
+            conflicts: Fold3dConflicts::default(),
             full_fold_seeds: 0,
             wall_seeds: 0,
         }
@@ -357,8 +380,10 @@ pub fn build_constraints(
     lines: &FoldedLineIndex,
     tolerances: Fold3dTolerances,
 ) -> Fold3dConstraints {
+    let slack = tolerances.distance_relative * placement.span;
     let mut out = Fold3dConstraints {
         seeds: initial_hierarchy_3d(placement, index),
+        conflicts: Fold3dConflicts::new(slack),
         ..Default::default()
     };
     out.full_fold_seeds = out.seeds.len();
@@ -375,7 +400,6 @@ pub fn build_constraints(
         .collect();
 
     let creases = crease_slots(placement, index);
-    let slack = tolerances.distance_relative * placement.span;
     for group in &lines.groups {
         let chords: Vec<&Crease> = group
             .lines
@@ -394,7 +418,7 @@ pub fn build_constraints(
         }
     }
 
-    tortillas(placement, index, &creases, &seeded, tolerances, &mut out);
+    tortillas(index, &creases, &seeded, slack, &mut out);
     out
 }
 
@@ -405,6 +429,8 @@ struct Crease {
     /// Interior direction of each face at this crease, perpendicular to it.
     into: (Vec3, Vec3),
     planes: (PlaneId, PlaneId),
+    /// Where its two ends land.
+    ends: (Vec3, Vec3),
     /// The line's canonical frame: direction, and two perpendicular axes.
     frame: Frame,
     /// Extent along `frame.direction`, from the frame's origin.
@@ -491,6 +517,7 @@ fn crease_slots(placement: &Placement3d, index: &PlaneIndex) -> BTreeMap<usize, 
                 faces: (first, second),
                 into: (first_into, second_into),
                 planes: (index.plane_of[first], index.plane_of[second]),
+                ends: (begin, end),
                 frame,
                 span,
             },
@@ -555,6 +582,12 @@ fn frame_for(origin: Vec3, direction: Vec3) -> Frame {
 /// contains such a chain, so like the area coupling in [`super::cells`] this is
 /// defence in depth rather than a tested path.
 fn extents_overlap(a: &Crease, b: &Crease, slack: f64) -> bool {
+    let (from, to) = shared_extent(a, b);
+    from + slack < to
+}
+
+/// Where along `a`'s frame both creases run; the wrong way round when nowhere.
+fn shared_extent(a: &Crease, b: &Crease) -> (f64, f64) {
     let shift = dot(sub(b.frame.origin, a.frame.origin), a.frame.direction);
     // `b.span` is b's extent in B'S OWN frame, so it has to be projected into a's
     // before it can be compared against `a.span`. Without the `sign`, two creases
@@ -564,7 +597,7 @@ fn extents_overlap(a: &Crease, b: &Crease, slack: f64) -> bool {
     let sign = dot(b.frame.direction, a.frame.direction);
     let (first, second) = (b.span.0 * sign + shift, b.span.1 * sign + shift);
     let (lo, hi) = (first.min(second), first.max(second));
-    a.span.0.max(lo) + slack < a.span.1.min(hi)
+    (a.span.0.max(lo), a.span.1.min(hi))
 }
 
 /// Which way the layer order runs around the line, at one slot.
@@ -695,10 +728,30 @@ fn hinge_pair(
         1 => shared_slot(first, second, shared[0], index, out),
         _ => {
             if chords_interleave(first, second, tolerances) {
-                out.record_crossing(Fold3dCrossing::Chords {
-                    lines: (first.line, second.line),
-                    faces: [first.faces.0, first.faces.1, second.faces.0, second.faces.1],
-                });
+                let faces = [first.faces.0, first.faces.1, second.faces.0, second.faces.1];
+                // Four slots, and a plane holds at most two of them, so the
+                // first and the third plane always differ.
+                let mut planes = [
+                    first.planes.0,
+                    first.planes.1,
+                    second.planes.0,
+                    second.planes.1,
+                ];
+                planes.sort_unstable();
+                let frame = &first.frame;
+                out.record_crossing(
+                    Fold3dCrossing::Chords {
+                        lines: (first.line, second.line),
+                        faces,
+                    },
+                    &faces,
+                    (planes[0], planes[2]),
+                    (
+                        frame.origin,
+                        [0, 1, 2].map(|i| frame.origin[i] + frame.direction[i]),
+                    ),
+                    &[shared_extent(first, second)],
+                );
             }
         }
     }
@@ -852,22 +905,18 @@ fn arcs_interleave(a: (f64, f64), b: (f64, f64), slack: f64) -> bool {
 /// Constraints between a crease and a face whose interior its folded image
 /// crosses.
 fn tortillas(
-    placement: &Placement3d,
     index: &PlaneIndex,
     creases: &BTreeMap<usize, Crease>,
     seeded: &BTreeMap<(usize, usize), bool>,
-    tolerances: Fold3dTolerances,
+    slack: f64,
     out: &mut Fold3dConstraints,
 ) {
-    let slack = tolerances.distance_relative * placement.span;
     let boxes: Vec<[f64; 4]> = (0..index.projected.len())
         .map(|face| bounds(&index.projected[face]))
         .collect();
 
     for (&line, crease) in creases {
-        let Some((begin, end)) = placement.folded_line_ends(line) else {
-            continue;
-        };
+        let (begin, end) = crease.ends;
         // Parameter along one segment, shared by every plane that looks at it, so
         // two faces are only called crossing when they are pierced over the same
         // stretch of the line rather than merely by the same line.
@@ -901,7 +950,7 @@ fn tortillas(
                 if spans.is_empty() {
                     continue;
                 }
-                pierce_constraint(crease, face, plane_id, plane, index, seeded, out);
+                pierce_constraint(crease, face, &spans, plane_id, plane, index, seeded, out);
                 pierced.push((face, spans));
             }
         }
@@ -913,22 +962,30 @@ fn tortillas(
                 if index.plane_of[f] == index.plane_of[g] {
                     continue;
                 }
-                if spans_overlap(&pierced[i].1, &pierced[j].1, relative) {
-                    out.record_crossing(Fold3dCrossing::Sheets {
-                        line,
-                        faces: (f.min(g), f.max(g)),
-                    });
+                let shared = shared_spans(&pierced[i].1, &pierced[j].1, relative);
+                if !shared.is_empty() {
+                    out.record_crossing(
+                        Fold3dCrossing::Sheets {
+                            line,
+                            faces: (f.min(g), f.max(g)),
+                        },
+                        &[f, g],
+                        (index.plane_of[f], index.plane_of[g]),
+                        crease.ends,
+                        &shared,
+                    );
                 }
             }
         }
     }
 }
 
-/// What a crease running through `face`'s interior forces.
+/// What a crease running through `face`'s interior over `spans` forces.
 #[allow(clippy::too_many_arguments)]
 fn pierce_constraint(
     crease: &Crease,
     face: usize,
+    spans: &[(f64, f64)],
     plane_id: PlaneId,
     plane: &crate::folding3d::planes::Plane3d,
     index: &PlaneIndex,
@@ -987,10 +1044,16 @@ fn pierce_constraint(
             // opposite sides the paper passes through the plane at a line inside
             // this face, which no layer order repairs.
             if dot(crease.into.0, plane.up) * dot(crease.into.1, plane.up) < 0.0 {
-                out.record_crossing(Fold3dCrossing::Transversal {
-                    line: crease.line,
-                    face,
-                });
+                out.record_crossing(
+                    Fold3dCrossing::Transversal {
+                        line: crease.line,
+                        face,
+                    },
+                    &[face, crease.faces.0, crease.faces.1],
+                    (plane_id, crease.planes.0.min(crease.planes.1)),
+                    crease.ends,
+                    spans,
+                );
             }
         }
     }
@@ -1090,10 +1153,13 @@ fn interior_spans(polygon: &Polygon, a: Point, b: Point, slack: f64) -> Vec<(f64
     spans
 }
 
-fn spans_overlap(first: &[(f64, f64)], second: &[(f64, f64)], slack: f64) -> bool {
+/// Where a span of `first` and a span of `second` overlap by more than `slack`.
+fn shared_spans(first: &[(f64, f64)], second: &[(f64, f64)], slack: f64) -> Vec<(f64, f64)> {
     first
         .iter()
-        .any(|a| second.iter().any(|b| a.0.max(b.0) + slack < a.1.min(b.1)))
+        .flat_map(|a| second.iter().map(|b| (a.0.max(b.0), a.1.min(b.1))))
+        .filter(|&(from, to)| from + slack < to)
+        .collect()
 }
 
 /// Parameter along `a + t * direction` where it meets the segment `p -> q`.

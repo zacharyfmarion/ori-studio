@@ -4,7 +4,7 @@
 //! no upstream implementation of any of this to be faithful to and nothing here
 //! is a divergence. See PORTING.md's Ori Studio native section.
 //!
-//! Eight pieces, in the order they run:
+//! The pieces, in the order they run:
 //!
 //! - [`placement`] walks the shipped dual-graph spanning tree and composes one
 //!   rigid rotation per crease. Everything topological — the arrangement, the
@@ -26,6 +26,8 @@
 //! - [`cells`] cuts each plane into the arrangement cells the ordering search
 //!   consumes, and [`constraints`] and [`order`] decide which face is above
 //!   which, per constraint component.
+//! - [`conflicts`] gathers what no layer order repairs: the faces and the lines
+//!   the figure is marked at.
 //! - [`model`] repacks the answer as view-independent geometry, [`snapshot`]
 //!   as scalars, and [`wire`] gives every enum a stable code.
 //! - [`session`] is the only place those are composed, and is what a handle
@@ -52,6 +54,7 @@ pub mod admit;
 pub mod aux_lines;
 pub mod cells;
 pub mod census;
+pub mod conflicts;
 pub mod constraints;
 pub mod given;
 pub mod interchange;
@@ -70,6 +73,7 @@ pub use census::{
     CoplanarPair, Fold3dCensus, FoldedLineGroup, FoldedLineIndex, census, census_placement,
     folded_line_index, tolerance_refusal,
 };
+pub use conflicts::Fold3dConflicts;
 pub use constraints::{
     Coupling, CouplingCondition, Fold3dConstraints, Fold3dCrossing, Fold3dSeed, Interleaving,
     SeedKind, build_constraints, initial_hierarchy_3d, interleavings,
@@ -84,7 +88,7 @@ pub use model::{
 };
 pub use order::{
     Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, OrderVariable,
-    order_placement, order_segments,
+    contradictions, order_placement, order_segments,
 };
 pub use placement::{LoopGap, Placement3d, Rigid, place_segments};
 pub use planes::{Plane3d, PlaneId, PlaneIndex, ToleranceAlarm, plane_index};

@@ -33,15 +33,21 @@ use crate::folding::FoldedFigureModel;
 use crate::folding3d::admit::{Admission, admit_with};
 use crate::folding3d::aux_lines::{Folded3dAuxLines, folded3d_aux_lines};
 use crate::folding3d::cells::CellIndex;
-use crate::folding3d::census::{Fold3dCensus, census_placement, tolerance_refusal};
+use crate::folding3d::census::{
+    Fold3dCensus, census_placement, folded_line_index, tolerance_refusal,
+};
+use crate::folding3d::conflicts::Fold3dConflicts;
+use crate::folding3d::constraints::build_constraints;
 use crate::folding3d::given::{
     Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_figure,
 };
 use crate::folding3d::interchange::{FoldedFormTooLarge, folded_form_frame};
 use crate::folding3d::model::{Folded3dRenderModel, RenderModelError, render_model};
-use crate::folding3d::order::{Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering};
+use crate::folding3d::order::{
+    Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, contradictions,
+};
 use crate::folding3d::planes::PlaneIndex;
-use crate::folding3d::snapshot::{Fold3dSnapshot, snapshot};
+use crate::folding3d::snapshot::{Crossings, Fold3dSnapshot, snapshot};
 use crate::folding3d::{Fold3dRefusal, Fold3dTolerances};
 use crate::geometry::LineSegment;
 use treemaker_fold::FoldDocument;
@@ -144,6 +150,10 @@ pub struct Fold3dSession {
     /// is `None`, and `order_error` is `Some` only when the arrangement did
     /// not trace, so there was nothing to stack.
     given: Option<(Fold3dGivenOrder, Fold3dOrdering)>,
+    /// What no layer order repairs: counted for the snapshot, and marked on
+    /// every solution's render model.
+    crossings: Crossings,
+    conflicts: Fold3dConflicts,
     render: Folded3dRenderModel,
 }
 
@@ -210,11 +220,13 @@ impl Fold3dSession {
             Some(cells) => (cells, None),
             None => arrange(&admission, &index, &census, tolerances)?,
         };
+        let conflicts = Fold3dConflicts::default();
         let render = render_model(
             &admission.placement,
             &index,
             &cells,
             cells_error.is_none().then_some(&ordering),
+            &conflicts,
         )?;
         Ok(Self {
             admission,
@@ -225,6 +237,8 @@ impl Fold3dSession {
             enumerator: None,
             order_error: cells_error,
             given: Some((given, ordering)),
+            crossings: Crossings::default(),
+            conflicts,
             render,
         })
     }
@@ -242,19 +256,19 @@ impl Fold3dSession {
             cells,
             cells_error: mut order_error,
         } = measure(segments, starting_face_id, tolerances)?;
+        let lines = folded_line_index(&admission.placement, &index, tolerances);
+        let constraints = build_constraints(&admission.placement, &index, &lines, tolerances);
+        let mut conflicts = constraints.conflicts.clone();
         let enumerator = if order_error.is_some() {
             None
         } else {
-            match Fold3dOrderEnumerator::with_cells(
-                &admission.placement,
-                &index,
-                &census,
-                &cells,
-                tolerances,
-            ) {
+            match Fold3dOrderEnumerator::with_constraints(&census, &cells, &constraints) {
                 Ok(enumerator) => Some(enumerator),
                 Err(error) if error.is_cancelled() => return Err(Fold3dSessionError::Cancelled),
                 Err(error) => {
+                    for pair in contradictions(&census, &cells, &constraints)? {
+                        conflicts.contradict(pair);
+                    }
                     order_error = Some(error);
                     None
                 }
@@ -266,6 +280,7 @@ impl Fold3dSession {
             &index,
             &cells,
             enumerator.as_ref().map(Fold3dOrderEnumerator::current),
+            &conflicts,
         )?;
 
         Ok(Self {
@@ -277,6 +292,11 @@ impl Fold3dSession {
             enumerator,
             order_error,
             given: None,
+            crossings: Crossings {
+                creases: constraints.crossings,
+                crease_count: constraints.crossing_count,
+            },
+            conflicts,
             render,
         })
     }
@@ -290,6 +310,7 @@ impl Fold3dSession {
             &self.census,
             &self.cells,
             self.ordering(),
+            &self.crossings,
             &self.render,
             self.given.as_ref().map(|(given, _)| given),
         )
@@ -397,6 +418,7 @@ impl Fold3dSession {
             &self.index,
             &self.cells,
             Some(enumerator.current()),
+            &self.conflicts,
         )?;
         Ok(advance)
     }

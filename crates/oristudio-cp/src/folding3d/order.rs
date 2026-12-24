@@ -53,6 +53,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::cancel::Cancelled;
 use crate::folding::AdditionalEstimationError;
 use crate::folding::{
     EquivalenceCondition, EquivalenceConditionSet, FOLD_3D_ITERATION_BUDGET, HierarchyRelation,
@@ -63,7 +64,8 @@ use crate::folding3d::Fold3dTolerances;
 use crate::folding3d::cells::{CellError, CellIndex, cell_index};
 use crate::folding3d::census::{Fold3dCensus, census_placement, folded_line_index};
 use crate::folding3d::constraints::{
-    Coupling, CouplingCondition, Fold3dCrossing, Fold3dSeed, SeedKind, build_constraints,
+    Coupling, CouplingCondition, Fold3dConstraints, Fold3dCrossing, Fold3dSeed, SeedKind,
+    build_constraints,
 };
 use crate::folding3d::placement::Placement3d;
 use crate::folding3d::planes::{PlaneId, PlaneIndex};
@@ -325,23 +327,25 @@ impl Fold3dOrderEnumerator {
         tolerances: Fold3dTolerances,
     ) -> Result<Self, Fold3dOrderError> {
         let cells = cell_index(index, census, placement.span, tolerances)?;
-        Self::with_cells(placement, index, census, &cells, tolerances)
+        let lines = folded_line_index(placement, index, tolerances);
+        let constraints = build_constraints(placement, index, &lines, tolerances);
+        Self::with_constraints(census, &cells, &constraints)
     }
 
-    /// Same, over a cell decomposition the caller already has.
+    /// Same, over the cells and constraints the caller already has.
     ///
     /// The arrangement tracing is the expensive half of this phase and the
     /// render model needs the same cells, so the engine boundary builds them
     /// once and hands them to both. Two `cell_index` calls would also be two
-    /// chances to disagree about which faces share a cell.
-    pub fn with_cells(
-        placement: &Placement3d,
-        index: &PlaneIndex,
+    /// chances to disagree about which faces share a cell. The constraints name
+    /// the crossings, which the figure reports whether or not its layers can be
+    /// ordered.
+    pub fn with_constraints(
         census: &Fold3dCensus,
         cells: &CellIndex,
-        tolerances: Fold3dTolerances,
+        constraints: &Fold3dConstraints,
     ) -> Result<Self, Fold3dOrderError> {
-        let plan = plan(placement, index, census, cells, tolerances)?;
+        let plan = plan(census, cells, constraints)?;
         let mut components = Vec::with_capacity(plan.components.len());
         for (position, component) in plan.components.into_iter().enumerate() {
             components.push(ComponentSolver::new(position, component)?);
@@ -591,7 +595,7 @@ impl ComponentSolver {
         let overlap = self
             .enumerator
             .possible_overlapping_search(first)
-            .map_err(|error| search_error(self.position, error))?;
+            .map_err(|error| search_error(self.position, &self.input, error))?;
         if !overlap.found {
             self.has_next = false;
             return Ok(false);
@@ -648,7 +652,7 @@ fn build_enumerator(
     // `FOLD_3D_ITERATION_BUDGET` — but a 3D component that cannot settle must
     // end in a verdict rather than in the Stop button.
     .map(|enumerator| enumerator.within_iteration_budget(FOLD_3D_ITERATION_BUDGET))
-    .map_err(|error| search_error(position, error))
+    .map_err(|error| search_error(position, input, error))
 }
 
 /// Classify a search failure, **asking about the stop first**.
@@ -664,7 +668,15 @@ fn build_enumerator(
 ///
 /// `is_cancelled` already walks every nested arm correctly. The bug was only
 /// that nothing called it.
-fn search_error(component: usize, error: WorkerOverlapSearchError) -> Fold3dOrderError {
+///
+/// The pair a contradiction names stays here. The search had guessed at other
+/// pairs by then, so it is where one guess failed and not two layers that can
+/// never be ordered; [`contradictions`] finds those.
+fn search_error(
+    component: usize,
+    input: &ComponentInput,
+    error: WorkerOverlapSearchError,
+) -> Fold3dOrderError {
     if error.is_cancelled() {
         return Fold3dOrderError::Cancelled;
     }
@@ -674,14 +686,11 @@ fn search_error(component: usize, error: WorkerOverlapSearchError) -> Fold3dOrde
             iterations,
         },
         WorkerOverlapSearchError::AdditionalEstimation(
-            AdditionalEstimationError::Contradiction {
-                upper_face,
-                lower_face,
-            },
+            AdditionalEstimationError::Contradiction { .. },
         ) => Fold3dOrderError::NoLayerOrder {
             component,
-            faces: upper_face,
-            variables: lower_face,
+            faces: input.global_faces.len(),
+            variables: input.variables,
         },
         _ => Fold3dOrderError::SearchFailed { component },
     }
@@ -708,15 +717,93 @@ struct Plan {
 
 /// Build every component's search input from the placed geometry.
 fn plan(
-    placement: &Placement3d,
-    index: &PlaneIndex,
     census: &Fold3dCensus,
     cells: &CellIndex,
-    tolerances: Fold3dTolerances,
+    constraints: &Fold3dConstraints,
 ) -> Result<Plan, Fold3dOrderError> {
-    let lines = folded_line_index(placement, index, tolerances);
-    let constraints = build_constraints(placement, index, &lines, tolerances);
+    let Groups {
+        builders,
+        variables,
+        label,
+        couplings,
+    } = group(census, cells, constraints, Scope::Search);
 
+    let mut order: Vec<usize> = (0..builders.len()).collect();
+    order.sort_by_key(|&group| {
+        (
+            std::cmp::Reverse(builders[group].variables),
+            builders[group].global_faces.first().copied().unwrap_or(0),
+        )
+    });
+
+    let mut position_of = vec![0usize; builders.len()];
+    let mut components = Vec::with_capacity(order.len());
+    for (position, group) in order.iter().copied().enumerate() {
+        position_of[group] = position;
+        components.push(builders[group].localise(position)?.closed()?);
+    }
+    let component_of: Vec<usize> = label.iter().map(|&group| position_of[group]).collect();
+    Ok(Plan {
+        components,
+        variables,
+        component_of,
+        crossings: constraints.crossings.clone(),
+        crossing_count: constraints.crossing_count,
+        couplings,
+    })
+}
+
+/// Pairs of layers that each have to lie above the other, in global face ids:
+/// at most one for each part of the figure that is ordered on its own.
+///
+/// This is proof that no layer order exists, which a failed search is not: a
+/// search can stop early, and what it runs into can follow from its own guesses.
+/// Here every relation is forced by the paper, so both halves of a pair are.
+pub fn contradictions(
+    census: &Fold3dCensus,
+    cells: &CellIndex,
+    constraints: &Fold3dConstraints,
+) -> Result<Vec<(usize, usize)>, Cancelled> {
+    let mut out = Vec::new();
+    let groups = group(census, cells, constraints, Scope::Proof);
+    for (position, builder) in groups.builders.iter().enumerate() {
+        match builder.localise(position) {
+            Ok(component) => out.extend(component.contradiction()?),
+            Err(Fold3dOrderError::ContradictorySeeds { upper, lower, .. }) => {
+                out.push((upper, lower));
+            }
+            Err(error) if error.is_cancelled() => return Err(Cancelled),
+            Err(_) => {}
+        }
+    }
+    Ok(out)
+}
+
+/// Which constraints a problem is put together from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    /// All of them: what the search has to satisfy.
+    Search,
+    /// Only what the paper forces. A coupling is read against a cut, which is a
+    /// tie-break of ours, so what follows from one proves nothing.
+    Proof,
+}
+
+/// The ordering problem in the parts that can be solved on their own.
+struct Groups {
+    builders: Vec<Builder>,
+    variables: Vec<OrderVariable>,
+    /// Which builder each variable belongs to, aligned with `variables`.
+    label: Vec<usize>,
+    couplings: usize,
+}
+
+fn group(
+    census: &Fold3dCensus,
+    cells: &CellIndex,
+    constraints: &Fold3dConstraints,
+    scope: Scope,
+) -> Groups {
     let variables: Vec<OrderVariable> = census
         .pairs
         .iter()
@@ -739,7 +826,8 @@ fn plan(
         .couplings
         .iter()
         .filter(|coupling| {
-            slot.contains_key(&ordered(coupling.first))
+            scope == Scope::Search
+                && slot.contains_key(&ordered(coupling.first))
                 && slot.contains_key(&ordered(coupling.second))
         })
         .collect();
@@ -892,29 +980,12 @@ fn plan(
         }
     }
 
-    let mut order: Vec<usize> = (0..builders.len()).collect();
-    order.sort_by_key(|&group| {
-        (
-            std::cmp::Reverse(builders[group].variables),
-            builders[group].global_faces.first().copied().unwrap_or(0),
-        )
-    });
-
-    let mut position_of = vec![0usize; builders.len()];
-    let mut components = Vec::with_capacity(order.len());
-    for (position, group) in order.iter().copied().enumerate() {
-        position_of[group] = position;
-        components.push(builders[group].localise(position)?);
-    }
-    let component_of: Vec<usize> = label.iter().map(|&group| position_of[group]).collect();
-    Ok(Plan {
-        components,
+    Groups {
+        builders,
         variables,
-        component_of,
-        crossings: constraints.crossings.clone(),
-        crossing_count: constraints.crossing_count,
+        label,
         couplings: couplings.len(),
-    })
+    }
 }
 
 struct Builder {
@@ -1054,8 +1125,6 @@ impl Builder {
             });
         }
 
-        let hierarchy = close_component_hierarchy(&subfaces, hierarchy, &mut conditions)?;
-
         Ok(ComponentInput {
             global_faces: self.global_faces.clone(),
             variables: self.variables,
@@ -1066,44 +1135,69 @@ impl Builder {
     }
 }
 
-/// Run Oriedita's setup-time `removeMode` additional-estimation round over the
-/// component, exactly as `overlap_enumerator_from_segments` does for the flat
-/// path, and hand the search the closed hierarchy instead of the raw seeds.
-///
-/// **This is a speed change that must not become an answer change.** The pass is
-/// the flat path's, but the input is not: this component's conditions include
-/// one synthetic condition per coupling, over three or four faces that only the
-/// coupling's synthetic subface holds, and its initial hierarchy carries the
-/// cross-slot cut relations that scaffold that subface. Those cuts are a
-/// tie-break, not geometry, so an `AdditionalEstimationError::Contradiction`
-/// raised while closing over them says the scaffolding disagrees with itself —
-/// **not** that the user's paper admits no stacking. Promoting it to a verdict
-/// would trade the false negative this pass exists to remove for a new one, so
-/// the pass is discarded on contradiction and the search runs on the raw seeds
-/// exactly as it does today. Only a cancel escapes.
-fn close_component_hierarchy(
-    subfaces: &[SubFace],
-    hierarchy: InitialHierarchy,
-    conditions: &mut EquivalenceConditionSet,
-) -> Result<InitialHierarchy, Fold3dOrderError> {
-    let face_ids: Vec<Vec<usize>> = subfaces
-        .iter()
-        .map(|subface| subface.face_ids.clone())
-        .collect();
-    // The pass prunes in place, so a discarded run must not leave a half-pruned
-    // condition set behind: a condition `run_with_removal` dropped is implied by
-    // a closure we are about to throw away.
-    let mut candidate = conditions.clone();
-    match close_hierarchy_with_removal(&hierarchy, face_ids, &mut candidate) {
-        Ok(closed) => {
-            *conditions = candidate;
-            Ok(closed)
+impl ComponentInput {
+    /// Oriedita's setup-time `removeMode` additional-estimation round over the
+    /// component, exactly as `overlap_enumerator_from_segments` runs it for the
+    /// flat path: every relation the given ones force, and the conditions that
+    /// are still open after it.
+    ///
+    /// The pass prunes conditions in place, so it works on a copy. A condition
+    /// it dropped is implied by its own closure and has to come back when that
+    /// closure is thrown away.
+    fn closure(
+        &self,
+    ) -> Result<(InitialHierarchy, EquivalenceConditionSet), AdditionalEstimationError> {
+        let face_ids: Vec<Vec<usize>> = self
+            .subfaces
+            .iter()
+            .map(|subface| subface.face_ids.clone())
+            .collect();
+        let mut conditions = self.conditions.clone();
+        let hierarchy = close_hierarchy_with_removal(&self.hierarchy, face_ids, &mut conditions)?;
+        Ok((hierarchy, conditions))
+    }
+
+    /// Hand the search the closed hierarchy instead of the raw seeds.
+    ///
+    /// **This is a speed change that must not become an answer change.** The pass
+    /// is the flat path's, but the input is not: this component's conditions
+    /// include one synthetic condition per coupling, over three or four faces
+    /// that only the coupling's synthetic subface holds, and its initial
+    /// hierarchy carries the cross-slot cut relations that scaffold that subface.
+    /// Those cuts are a tie-break, not geometry, so an
+    /// `AdditionalEstimationError::Contradiction` raised while closing over them
+    /// says the scaffolding disagrees with itself — **not** that the user's paper
+    /// admits no stacking. Promoting it to a verdict would trade the false
+    /// negative this pass exists to remove for a new one, so the pass is
+    /// discarded on contradiction and the search runs on the raw seeds exactly as
+    /// it does today. Only a cancel escapes.
+    fn closed(mut self) -> Result<Self, Fold3dOrderError> {
+        match self.closure() {
+            Ok((hierarchy, conditions)) => {
+                self.hierarchy = hierarchy;
+                self.conditions = conditions;
+                Ok(self)
+            }
+            Err(error) if error.is_cancelled() => Err(Fold3dOrderError::Cancelled),
+            Err(_) => Ok(self),
         }
-        Err(AdditionalEstimationError::Cancelled) => Err(Fold3dOrderError::Cancelled),
-        Err(AdditionalEstimationError::Setup(setup)) if setup.is_cancelled() => {
-            Err(Fold3dOrderError::Cancelled)
+    }
+
+    /// Two layers the given relations put above each other both ways, in global
+    /// face ids. Only a proof when every relation is ([`Scope::Proof`]).
+    fn contradiction(&self) -> Result<Option<(usize, usize)>, Cancelled> {
+        match self.closure() {
+            Err(AdditionalEstimationError::Contradiction {
+                upper_face,
+                lower_face,
+            }) => Ok(self
+                .global_faces
+                .get(upper_face)
+                .copied()
+                .zip(self.global_faces.get(lower_face).copied())),
+            Err(error) if error.is_cancelled() => Err(Cancelled),
+            Ok(_) | Err(_) => Ok(None),
         }
-        Err(_) => Ok(hierarchy),
     }
 }
 

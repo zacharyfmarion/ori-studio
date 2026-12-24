@@ -25,8 +25,8 @@ use oristudio_cp::folding::{
 use oristudio_cp::folding3d::wire::Fold3dVerdict;
 use oristudio_cp::folding3d::{
     Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dSession, Fold3dTolerances, SeedKind,
-    build_constraints, cell_index, census_placement, folded_line_index, initial_hierarchy_3d,
-    interleavings, place_segments,
+    build_constraints, cell_index, census_placement, contradictions, folded_line_index,
+    initial_hierarchy_3d, interleavings, place_segments,
 };
 use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point};
 use oristudio_cp::io::fold::import_fold_document;
@@ -208,7 +208,8 @@ fn relation_map(relations: &[HierarchyRelation]) -> BTreeMap<(usize, usize), boo
 /// Solve a segment set, and re-derive the crossing question from the answer.
 ///
 /// The re-derivation runs on **every** call rather than in one dedicated test,
-/// so a shape added later cannot quietly skip it.
+/// so a shape added later cannot quietly skip it. So does its opposite: an order
+/// exists, so nothing may prove that none does.
 fn solve(segments: &[LineSegment]) -> Result<Solved, Fold3dOrderError> {
     let placement = place_segments(segments, 1).expect("placed");
     let (index, census) = census_placement(&placement, Fold3dTolerances::DEFAULT);
@@ -241,6 +242,14 @@ fn solve(segments: &[LineSegment]) -> Result<Solved, Fold3dOrderError> {
         ordering.component_of.len(),
         ordering.variables.len(),
         "every variable must name its component"
+    );
+    let cells = cell_index(&index, &census, placement.span, Fold3dTolerances::DEFAULT)
+        .expect("the enumerator arranged the same cells");
+    let constraints = build_constraints(&placement, &index, &lines, Fold3dTolerances::DEFAULT);
+    assert_eq!(
+        contradictions(&census, &cells, &constraints),
+        Ok(Vec::new()),
+        "two layers are proven to contradict each other in a figure that has an order"
     );
     Ok(Solved {
         relations,
