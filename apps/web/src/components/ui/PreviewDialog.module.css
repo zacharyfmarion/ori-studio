@@ -1,0 +1,9 @@
+/*
+ * The dialog itself still wears the shared `simple-modal` and `export-modal`
+ * blocks of `theme.css` (`docs/styling.md`).
+ */
+
+/* Where focus rests, and no control: as in ModalFrame, no ring around the whole dialog. */
+.surface:focus {
+  outline: none;
+}
