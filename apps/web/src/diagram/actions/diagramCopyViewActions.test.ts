@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import { englishT } from '../../i18n/english.testSupport';
 import type { CopyViewGives, CopyViewSource } from '../capture/copyViewSources';
-import { buildDiagramCopyViewRow, type DiagramCopyViewState } from './diagramCopyViewActions';
+import type { StepLeftWhy } from '../capture/passedStepViews';
+import type { StepGivenView } from '../capture/stepsGivenView';
+import {
+  buildDiagramBatchCopyViewRow,
+  buildDiagramCopyViewRow,
+  stepsLeftLines,
+  type DiagramBatchCopyViewState,
+  type DiagramCopyViewRow,
+  type DiagramCopyViewState,
+} from './diagramCopyViewActions';
 
 /** The English defaults, their `{{names}}` filled in as i18next fills them. */
 const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
@@ -228,5 +238,423 @@ describe('the Copy view from row', () => {
       reason: null,
       apply: { disabled: true, hint: 'Choose a step' },
     });
+  });
+});
+
+describe('the Copy view from row for several steps', () => {
+  const english = englishT();
+  const NUMBERS = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((id, at) => [id, at + 1]));
+  /** What the steps after `b`, whose view is given, come to. */
+  const comesTo = (...given: StepGivenView[]) =>
+    new Map(given.map((each, at) => [['c', 'd', 'e', 'f'][at]!, each]));
+
+  /** `b` to `f` selected, `b` chosen. */
+  function batch(patch: Partial<DiagramBatchCopyViewState> = {}) {
+    const deps = { t: english, choose: vi.fn(), apply: vi.fn(), stop: vi.fn() };
+    const built = buildDiagramBatchCopyViewRow(
+      {
+        alone: null,
+        sources: {
+          previous: source('a', 1),
+          listed: [source('a', 1), source('b', 2), source('c', 3)],
+        },
+        chosen: { kind: 'step', stepId: 'b' },
+        mode: 'folded-flat',
+        came: comesTo('given', 'given', 'given', 'given'),
+        numbers: NUMBERS,
+        needRefresh: 0,
+        run: null,
+        readOnly: false,
+        busy: false,
+        ...patch,
+      },
+      deps
+    );
+    return { deps, row: built };
+  }
+
+  it('has the one-step row’s list, and an Apply that says how many steps it gives the view', () => {
+    const { row: built, deps } = batch();
+    expect(built.entries).toEqual([
+      { value: 'previous', label: 'Previous step (1)', stepId: 'a', disabled: false },
+      { value: 'step:a', label: 'Step 1', stepId: 'a', disabled: false },
+      { value: 'step:b', label: 'Step 2', stepId: 'b', disabled: false },
+      { value: 'step:c', label: 'Step 3', stepId: 'c', disabled: false },
+    ]);
+    expect(built).toMatchObject({
+      value: 'step:b',
+      locked: false,
+      choiceHeld: false,
+      reason: null,
+      chosen: { stepId: 'b', from: 'step' },
+      apply: {
+        label: 'Apply',
+        otherLabel: 'Stop',
+        hint: 'Give 4 steps the view and layer spread of step 2',
+        disabled: false,
+        waiting: false,
+      },
+    });
+    built.choose('previous');
+    expect(deps.choose).toHaveBeenCalledWith({ kind: 'previous' });
+    built.apply.run();
+    expect(deps.apply).toHaveBeenCalledOnce();
+
+    const hint = (mode: DiagramBatchCopyViewState['mode'], ...given: StepGivenView[]) =>
+      batch({ mode, came: comesTo(...given) }).row.apply.hint;
+    expect(hint('folded-3d', 'given', 'given')).toBe(
+      'Give 2 steps the view, layer spread and light of step 2'
+    );
+    expect(hint('crease-pattern', 'given', 'same')).toBe('Give 1 step the view of step 2');
+  });
+
+  it('counts the steps that cannot take it, never holding Apply for the others', () => {
+    const { row: built } = batch({
+      came: comesTo('given', 'shown-another-way', 'given', 'shown-another-way'),
+    });
+    expect(built).toMatchObject({
+      reason: '2 steps aren’t shown flat',
+      reasonInFull: 'Steps 4, 6 aren’t shown flat',
+      apply: { hint: 'Give 2 steps the view and layer spread of step 2', disabled: false },
+    });
+    // For more than one reason, only how many: which and why is the tooltip's.
+    expect(
+      batch({ came: comesTo('given', 'needs-refresh', 'too-little-kept', 'too-little-kept') }).row
+    ).toMatchObject({
+      reason: '3 steps can’t take it',
+      reasonInFull: 'Step 4 needs a Refresh first\nSteps 5–6 share too little of the paper',
+      apply: { disabled: false },
+    });
+  });
+
+  it('holds Apply when it would change nothing, and says why', () => {
+    const held = (patch: Partial<DiagramBatchCopyViewState>) => {
+      const { row: built, deps } = batch(patch);
+      expect(built.apply).toMatchObject({ label: 'Apply', disabled: true, waiting: false });
+      built.apply.run();
+      expect(deps.apply).not.toHaveBeenCalled();
+      return [built.reason, built.apply.hint];
+    };
+    expect(held({ came: comesTo('same', 'same', 'same', 'same') })).toEqual([
+      'Same view as step 2',
+      'Same view as step 2',
+    ]);
+    expect(held({ came: comesTo('same', 'needs-refresh', 'same', 'needs-refresh') })).toEqual([
+      '2 steps need a Refresh first',
+      'Same view as step 2\nSteps 4, 6 need a Refresh first',
+    ]);
+    expect(held({ came: comesTo('unread', 'unread', 'unread', 'unread') })).toEqual([
+      '4 steps couldn’t be read',
+      'Steps 3–6 couldn’t be read',
+    ]);
+    expect(held({ came: 'unread' })).toEqual([
+      'Step 2’s view couldn’t be read',
+      'Step 2’s view couldn’t be read',
+    ]);
+  });
+
+  it('is Stop while it captures, says how far that is, and takes no other choice', () => {
+    const { row: built, deps } = batch({
+      run: { kind: 'view', total: 17, done: 7 },
+      came: null,
+      busy: true,
+    });
+    expect(built).toMatchObject({
+      reason: '7 of 17',
+      value: 'step:b',
+      locked: false,
+      choiceHeld: true,
+      apply: {
+        label: 'Stop',
+        otherLabel: 'Apply',
+        stops: true,
+        hint: 'Stop applying the view',
+        disabled: false,
+        waiting: false,
+      },
+    });
+    expect(built.reasonInFull).toBeUndefined();
+    built.apply.run();
+    expect(deps.stop).toHaveBeenCalledOnce();
+    expect(deps.apply).not.toHaveBeenCalled();
+
+    // Pressed on another selection, whatever this one could be given.
+    expect(
+      batch({ run: { kind: 'view', total: 3, done: 0 }, sources: { previous: null, listed: [] } })
+        .row
+    ).toMatchObject({ reason: '0 of 3', locked: true, apply: { label: 'Stop', disabled: false } });
+  });
+
+  it('waits, its line as it was, until there is something to stop', () => {
+    const { row: built, deps } = batch({
+      run: { kind: 'view', total: 0, done: 0 },
+      came: comesTo('given', 'needs-refresh', 'given', 'given'),
+    });
+    expect(built).toMatchObject({
+      reason: '1 step needs a Refresh first',
+      choiceHeld: true,
+      apply: { label: 'Apply', disabled: false, waiting: true },
+    });
+    built.apply.run();
+    expect(deps.apply).not.toHaveBeenCalled();
+  });
+
+  it('is held while a Refresh goes, its list still open to a choice', () => {
+    expect(batch({ run: { kind: 'refresh', total: 9, done: 2 } }).row).toMatchObject({
+      reason: null,
+      choiceHeld: false,
+      apply: {
+        label: 'Apply',
+        disabled: true,
+        hint: 'Steps are being refreshed. Wait for that to finish, or stop it.',
+      },
+    });
+  });
+
+  it('says nothing it does not know yet: which step it starts on, or what the steps come to', () => {
+    expect(batch({ chosen: null, mode: null, came: null }).row).toMatchObject({
+      value: null,
+      placeholder: '',
+      reason: null,
+      locked: false,
+      apply: { hint: '', disabled: false, waiting: true },
+    });
+    expect(batch({ came: null }).row).toMatchObject({
+      value: 'step:b',
+      reason: null,
+      apply: { hint: '', disabled: false, waiting: true },
+    });
+    expect(batch({ busy: true }).row.apply).toMatchObject({
+      hint: 'A picture is being captured',
+      disabled: false,
+      waiting: true,
+    });
+  });
+
+  it('says why Previous step cannot be chosen', () => {
+    const chosen = { kind: 'previous' } as const;
+    const listed = [source('b', 2)];
+    const previous = (gives: CopyViewGives) =>
+      batch({
+        chosen,
+        mode: null,
+        came: null,
+        sources: { previous: source('a', 1, gives), listed },
+      }).row;
+    expect(previous({ kind: 'no-faces' })).toMatchObject({
+      value: null,
+      placeholder: 'Choose a step',
+      reason: 'Refresh step 1 to copy its view',
+      apply: { disabled: true, hint: 'Refresh step 1 to copy its view' },
+    });
+    const first = batch({
+      chosen,
+      mode: null,
+      came: null,
+      sources: { previous: null, listed },
+    }).row;
+    expect(first.entries[0]).toMatchObject({ description: 'No step comes before these' });
+    expect(first.reason).toBe('No step comes before these');
+    // A step chosen that is there no more is no choice.
+    expect(
+      batch({ chosen: { kind: 'step', stepId: 'gone' }, mode: null, came: null }).row
+    ).toMatchObject({
+      value: null,
+      reason: null,
+      apply: { disabled: true, hint: 'Choose a step' },
+    });
+  });
+
+  it('says what is in the way when no step can be chosen', () => {
+    const none = (previous: CopyViewSource | null, needRefresh = 0) =>
+      batch({
+        chosen: { kind: 'previous' },
+        mode: null,
+        came: null,
+        sources: { previous, listed: [] },
+        needRefresh,
+      }).row;
+    const otherwise = none(source('a', 1, { kind: 'shown-as', mode: 'folded-3d' }));
+    expect(otherwise).toMatchObject({
+      entries: [],
+      locked: true,
+      reason: 'No other step is shown the same way',
+      apply: { disabled: true, hint: 'No other step is shown the same way' },
+    });
+    expect(none(null).reason).toBe('No other step is shown the same way');
+    expect(none(source('a', 1, { kind: 'no-faces' })).reason).toBe(
+      'Refresh step 1 to copy its view'
+    );
+    // The selected steps' own pictures are what is in the way: what the pane's Refresh is for.
+    expect(none(source('a', 1, { kind: 'no-faces' }), 3).reason).toBe(
+      '3 steps need a Refresh first'
+    );
+  });
+
+  it('takes no choice on a read-only diagram, and says why on Apply', () => {
+    expect(batch({ readOnly: true }).row).toMatchObject({
+      locked: true,
+      apply: {
+        disabled: true,
+        waiting: false,
+        hint: 'This diagram was made with a newer Ori Studio and opens read-only',
+      },
+    });
+  });
+});
+
+describe('the Copy view from row for one step selected, out of Pose', () => {
+  /** What `patch` makes of the step's row, step 2 before it chosen. */
+  function alone(patch: Partial<DiagramBatchCopyViewState> = {}) {
+    const deps = { t, choose: vi.fn(), apply: vi.fn(), stop: vi.fn() };
+    const built = buildDiagramBatchCopyViewRow(
+      {
+        alone: 'folded-flat',
+        sources: state().sources,
+        chosen: { kind: 'previous' },
+        mode: 'folded-flat',
+        came: new Map([['c', 'given']]),
+        numbers: new Map(),
+        needRefresh: 0,
+        run: null,
+        readOnly: false,
+        busy: false,
+        ...patch,
+      },
+      deps
+    );
+    return { deps, row: built };
+  }
+  /** What a row shows, its presses aside. */
+  const shown = ({ choose: _choose, apply, ...rest }: DiagramCopyViewRow) => {
+    const { run: _run, otherLabel: _other, ...says } = apply;
+    return { ...rest, apply: says };
+  };
+
+  it('is Pose’s row, word for word, whatever Apply comes to', () => {
+    const left = (why: StepLeftWhy): Partial<DiagramBatchCopyViewState> => ({
+      came: new Map([['c', why]]),
+    });
+    const same: [Partial<DiagramBatchCopyViewState>, Partial<DiagramCopyViewState>][] = [
+      [{}, {}],
+      [{ alone: 'folded-3d' }, { target: 'folded-3d' }],
+      [{ alone: 'crease-pattern' }, { target: 'crease-pattern' }],
+      [{ chosen: { kind: 'step', stepId: 'd' } }, { chosen: { kind: 'step', stepId: 'd' } }],
+      [{ came: null }, { apply: { kind: 'reading' } }],
+      [{ came: 'unread' }, { apply: { kind: 'unread', whose: 'source' } }],
+      [{ came: new Map([['c', 'same']]) }, { apply: { kind: 'same' } }],
+      [left('needs-refresh'), { apply: { kind: 'refresh-target' } }],
+      [left('too-little-kept'), { apply: { kind: 'not-carried', why: 'too-little-kept' } }],
+      [left('paper-size'), { apply: { kind: 'not-carried', why: 'paper-size' } }],
+      [left('shown-another-way'), { apply: { kind: 'not-carried', why: 'different-mode' } }],
+      [left('unread'), { apply: { kind: 'unread', whose: 'target' } }],
+      [{ busy: true }, { busy: true }],
+      [{ readOnly: true }, { readOnly: true }],
+      ...[
+        { previous: null, listed: [source('d', 4)] },
+        { previous: null, listed: [] },
+        { previous: source('b', 2, { kind: 'no-faces' }), listed: [] },
+      ].map((sources): [object, object] => [{ sources, mode: null, came: null }, { sources }]),
+    ];
+    for (const [patch, inPose] of same)
+      expect(shown(alone(patch).row), JSON.stringify(patch)).toEqual(shown(row(inPose).row));
+    // Named so none of the above can pass by both saying nothing.
+    expect(alone().row.apply.hint).toBe('Give this step the view and layer spread of step 2');
+    expect(alone(left('needs-refresh')).row.reason).toBe(
+      'Refresh this step to copy a view onto it'
+    );
+  });
+
+  it('applies on a press, and takes a choice', () => {
+    const { row: built, deps } = alone();
+    built.apply.run();
+    expect(deps.apply).toHaveBeenCalledOnce();
+    built.choose('step:a');
+    expect(deps.choose).toHaveBeenCalledWith({ kind: 'step', stepId: 'a' });
+  });
+
+  it('is Stop while its picture is captured again, with nothing to count', () => {
+    const { row: built, deps } = alone({ run: { kind: 'view', total: 1, done: 0 }, busy: true });
+    expect(built).toMatchObject({
+      reason: null,
+      choiceHeld: true,
+      apply: { label: 'Stop', otherLabel: 'Apply', disabled: false, waiting: false },
+    });
+    built.apply.run();
+    expect(deps.stop).toHaveBeenCalledOnce();
+    expect(deps.apply).not.toHaveBeenCalled();
+    // Selected while several others are given a view: how far that is.
+    expect(alone({ run: { kind: 'view', total: 17, done: 7 } }).row).toMatchObject({
+      reason: '7 of 17',
+      apply: { label: 'Stop' },
+    });
+  });
+
+  it('is held while steps are refreshed', () => {
+    const { row: built, deps } = alone({ run: { kind: 'refresh', total: 9, done: 2 } });
+    expect(built.apply).toMatchObject({
+      label: 'Apply',
+      disabled: true,
+      waiting: false,
+      hint: 'Steps are being refreshed. Wait for that to finish, or stop it.',
+    });
+    built.apply.run();
+    expect(deps.apply).not.toHaveBeenCalled();
+  });
+});
+
+describe('the steps a view left as they were', () => {
+  const english = englishT();
+
+  it('says why in a line for each reason, the steps named as a selection of them is', () => {
+    expect(
+      stepsLeftLines(
+        english,
+        'folded-flat',
+        new Map([
+          ['shown-another-way', [35, 36, 37, 42]],
+          ['needs-refresh', [40]],
+        ])
+      )
+    ).toEqual(['Steps 35–37, 42 aren’t shown flat', 'Step 40 needs a Refresh first']);
+    expect(stepsLeftLines(english, 'folded-flat', new Map())).toEqual([]);
+  });
+
+  it('has its words for every reason, for one step and for several', () => {
+    const said = (why: Parameters<typeof stepsLeftLines>[2]) =>
+      (['folded-flat', 'folded-3d', 'crease-pattern'] as const).map(
+        (mode) => stepsLeftLines(english, mode, why)[0]
+      );
+    expect(said(new Map([['shown-another-way', [7]]]))).toEqual([
+      'Step 7 isn’t shown flat',
+      'Step 7 isn’t shown in 3D',
+      'Step 7 isn’t shown as a crease pattern',
+    ]);
+    expect(said(new Map([['shown-another-way', [7, 8]]]))).toEqual([
+      'Steps 7–8 aren’t shown flat',
+      'Steps 7–8 aren’t shown in 3D',
+      'Steps 7–8 aren’t shown as a crease pattern',
+    ]);
+    const flat = (why: StepLeftWhy) =>
+      [[7], [7, 8]].map(
+        (numbers) => stepsLeftLines(english, 'folded-flat', new Map([[why, numbers]]))[0]
+      );
+    expect(flat('needs-refresh')).toEqual([
+      'Step 7 needs a Refresh first',
+      'Steps 7–8 need a Refresh first',
+    ]);
+    expect(flat('unread')).toEqual(['Step 7 couldn’t be read', 'Steps 7–8 couldn’t be read']);
+    expect(flat('paper-size')).toEqual([
+      'Step 7 has paper of another size',
+      'Steps 7–8 have paper of another size',
+    ]);
+    expect(flat('too-little-kept')).toEqual([
+      'Step 7 shares too little of the paper',
+      'Steps 7–8 share too little of the paper',
+    ]);
+    expect(flat('past-newer-card')).toEqual([
+      'Step 7 is past a turn from a newer Ori Studio',
+      'Steps 7–8 are past a turn from a newer Ori Studio',
+    ]);
   });
 });

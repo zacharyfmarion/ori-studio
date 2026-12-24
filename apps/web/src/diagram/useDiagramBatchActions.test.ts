@@ -1,5 +1,5 @@
-import { createInstance, type TFunction } from 'i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { englishT } from '../i18n/english.testSupport';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import { diagramStepCommand, type DiagramStepActionId } from './actions/diagramActions';
 import {
@@ -32,11 +32,15 @@ vi.mock('../analytics', async (importOriginal) => ({
 // The run captures through the kernel; here, how many it would refresh, and its Stop.
 const queue = vi.hoisted(() => ({
   refreshDiagramSteps: vi.fn(async (_ids: Iterable<string>) => 2),
-  stopRefreshAll: vi.fn(),
 }));
 vi.mock('./capture/captureQueue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./capture/captureQueue')>()),
   ...queue,
+}));
+const stepsRun = vi.hoisted(() => ({ stopStepsRun: vi.fn() }));
+vi.mock('./capture/stepsRun', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./capture/stepsRun')>()),
+  ...stepsRun,
 }));
 
 // Every linked step is behind its pattern, but s4: what Refresh counts.
@@ -51,11 +55,6 @@ vi.mock('../store/commandDialogStore', async (importOriginal) => ({
   requestConfirmation: vi.fn(async () => true),
 }));
 
-function englishT(): TFunction {
-  const instance = createInstance();
-  void instance.init({ lng: 'en', resources: {}, initImmediate: false });
-  return instance.t.bind(instance) as TFunction;
-}
 const t = englishT();
 
 const state = () => useWorkspaceStore.getState();
@@ -102,7 +101,7 @@ beforeEach(() => {
   analytics.trackDiagramStepsActedOn.mockClear();
   analytics.trackDiagramStepsReordered.mockClear();
   queue.refreshDiagramSteps.mockClear();
-  queue.stopRefreshAll.mockClear();
+  stepsRun.stopStepsRun.mockClear();
 });
 
 describe('the batch verbs, bound', () => {
@@ -197,9 +196,9 @@ describe('the batch verbs, bound', () => {
     await vi.waitFor(() =>
       expect(analytics.trackDiagramStepsActedOn).toHaveBeenCalledWith('refresh', 2, 'pane')
     );
-    useWorkspaceStore.setState({ diagramRefreshAll: { total: 2, done: 1 } });
+    useWorkspaceStore.setState({ diagramStepsRun: { kind: 'refresh', total: 2, done: 1 } });
     run('pane', 'stop-refreshing');
-    expect(queue.stopRefreshAll).toHaveBeenCalledOnce();
+    expect(stepsRun.stopStepsRun).toHaveBeenCalledOnce();
   });
 
   it('count nothing for a verb that changed nothing', () => {

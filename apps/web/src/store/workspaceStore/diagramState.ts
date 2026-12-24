@@ -57,7 +57,7 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramPictureNotices',
   'diagramCaptures',
   'diagramPatternPicker',
-  'diagramRefreshAll',
+  'diagramStepsRun',
   'diagramReferencesBrowser',
   'diagramFoldBrowser',
   'diagramAnchorPick',
@@ -421,7 +421,7 @@ export function discardDiagramState(): DiagramScopedState {
     diagramPictureNotices: {},
     diagramCaptures: {},
     diagramPatternPicker: null,
-    diagramRefreshAll: null,
+    diagramStepsRun: null,
     diagramReferencesBrowser: null,
     diagramFoldBrowser: null,
     diagramAnchorPick: null,
@@ -495,7 +495,10 @@ export function diagramDataBytes(document: DiagramDocument | null): number {
 /**
  * Drop the oldest undo entries until the distinct heavy data they keep alive
  * fits {@link DIAGRAM_HISTORY_MAX_BYTES}. The current diagram is counted
- * first, so what it shares with history costs history nothing.
+ * first, so what it shares with history costs history nothing. The newest
+ * entry stays whatever it keeps alive — one edit can replace every picture a
+ * long diagram has (`diagram/capture/applyViewToSteps.ts`) — so the last thing
+ * done can always be undone.
  */
 export function trimDiagramHistory(
   history: DiagramHistory,
@@ -512,7 +515,7 @@ export function trimDiagramHistory(
       total += bytesOf(part);
     }
     if (total > maxBytes) {
-      keepFrom = index + 1;
+      keepFrom = Math.min(index + 1, history.past.length - 1);
       break;
     }
   }

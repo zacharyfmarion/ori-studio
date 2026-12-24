@@ -745,8 +745,11 @@ export type DiagramPoseCarryResult =
 /** The share of the paper a carried pose keeps where it was, bucketed. */
 export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
 
-/** Which of Copy view from's entries a view was copied from: Previous step, or a step picked by its number. */
-export type DiagramViewCopiedFrom = 'previous' | 'step';
+/**
+ * Which of Copy view from's entries a view was copied from: Previous step, a
+ * step picked by its number, or, with several steps selected, one of them.
+ */
+export type DiagramViewCopiedFrom = 'previous' | 'step' | 'selected';
 
 /** How the step a view was copied onto shows its paper: in 3D, folded flat, or as a crease pattern. */
 export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern';
@@ -2173,7 +2176,10 @@ export const ANALYTICS_EVENTS = {
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
   diagramPoseCarried: 'diagram pose carried',
-  /** Copy view from's Apply gave a step another step's view, and its layer spread: whether matching two steps' views gets used. */
+  /**
+   * Copy view from's Apply gave a step, or the steps selected, another step's
+   * view, and its layer spread: whether matching steps' views gets used.
+   */
   diagramViewCopied: 'diagram view copied',
   /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
   diagramSimulationResumed: 'diagram simulation resumed',

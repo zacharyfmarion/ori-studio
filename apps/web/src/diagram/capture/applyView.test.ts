@@ -8,6 +8,7 @@ import type { DiagramCpRender } from '../document/diagramDocument';
 import {
   appliedLightOf,
   appliedViewOf,
+  heldByLink,
   lightAlike,
   spreadAlike,
   withAppliedView,
@@ -37,6 +38,25 @@ const FLAT: DiagramCpRender = {
 const PATTERN: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 90 };
 /** A model stood on its side: a quarter turn about x. */
 const ON_ITS_SIDE = [1, 0, 0, 0, 0, -1, 0, 1, 0] as const;
+
+describe('a step’s link and a view given to it', () => {
+  it('holds a step whose pattern is gone, however it is shown', () => {
+    for (const render of [SPATIAL, FLAT, PATTERN])
+      expect(heldByLink(render, 'missing')).toBe('unread');
+  });
+
+  it('asks a folded step whose pattern changed for a Refresh, and no crease pattern', () => {
+    expect(heldByLink(SPATIAL, 'stale')).toBe('needs-refresh');
+    expect(heldByLink(FLAT, 'stale')).toBe('needs-refresh');
+    expect(heldByLink(PATTERN, 'stale')).toBeNull();
+  });
+
+  it('holds nothing while the link is current, or cannot be told yet', () => {
+    for (const render of [SPATIAL, FLAT, PATTERN])
+      for (const link of ['current', 'unknown', null] as const)
+        expect(heldByLink(render, link)).toBeNull();
+  });
+});
 
 describe('taking another step’s view', () => {
   it('takes a 3D camera’s direction and the view’s spread, keeping the step’s own zoom and side', () => {

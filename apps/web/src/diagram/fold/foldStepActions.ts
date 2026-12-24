@@ -129,14 +129,19 @@ async function captureAs(
 /**
  * Capture a Fold step's picture again from its step as it is now, in its
  * pose — after the sequence changed upstream, or to anchor its faces.
- * `joinEntry` folds it into Refresh all's one undo entry.
+ * `joinEntry` folds it into the one undo entry of a run over several steps,
+ * and `current` says whether that run still wants it (`capture/stepsRun.ts`).
  */
 export function refreshDiagramFoldStep(
   stepId: string,
-  { label = 'Refresh picture', joinEntry }: { label?: string; joinEntry?: object } = {}
+  {
+    label = 'Refresh picture',
+    joinEntry,
+    current,
+  }: { label?: string; joinEntry?: object; current?: () => boolean } = {}
 ): Promise<DiagramFoldCaptureOutcome> | null {
   const source = foldSourceOf(stepId);
-  return source ? captureAs(stepId, source, source.render, label, joinEntry) : null;
+  return source ? captureAs(stepId, source, source.render, label, joinEntry, current) : null;
 }
 
 /**
@@ -349,13 +354,15 @@ async function poseAs(
  * (`captureFoldStep`). What its capture came to (`appliedViewOf`):
  * `same`, with nothing recorded, when the step shows it already, or its
  * capture changed nothing; `not-applied` when it is shown another way now,
- * or its capture did not land, each said as a pose's is.
+ * or its capture did not land, each said as a pose's is. `joinEntry` folds it
+ * into the one undo entry of a view given to several steps.
  */
 export async function applyDiagramFoldStepView(
   stepId: string,
   view: DiagramCpRender,
   current?: () => boolean,
-  light?: PaperLight | null
+  light?: PaperLight | null,
+  joinEntry?: object
 ): Promise<AppliedStepView> {
   const source = foldSourceOf(stepId);
   const render = source ? withAppliedView(source.render, view) : null;
@@ -368,7 +375,7 @@ export async function applyDiagramFoldStepView(
       source,
       render,
       APPLY_VIEW_LABEL,
-      undefined,
+      joinEntry,
       current,
       true,
       undefined,
