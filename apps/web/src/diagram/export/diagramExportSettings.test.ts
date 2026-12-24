@@ -44,7 +44,7 @@ describe('normalizeDiagramExportSettings', () => {
       normalizeDiagramExportSettings({ kind: 'docx', dpi: 72, modelSize: 'huge' })
     ).toMatchObject({
       kind: 'pdf',
-      modelSize: 'fill',
+      modelSize: 'diagram',
       dpi: 300,
     });
     expect(normalizeDiagramExportSettings({ kind: 'svg' }).kind).toBe('svg');

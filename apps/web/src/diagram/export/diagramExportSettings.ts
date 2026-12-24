@@ -40,7 +40,7 @@ export const DEFAULT_DIAGRAM_EXPORT_SETTINGS: DiagramExportSettings = {
   number: true,
   text: true,
   sameSize: true,
-  modelSize: 'fill',
+  modelSize: 'diagram',
   widthMm: 80,
   heightMm: 100,
   transparent: true,

@@ -12,11 +12,11 @@ way.
 
 - **Model size**, three choices (2026-12-24, replacing the earlier decision to
   match the pages with no setting):
-  - **Fill** (the default): each step as large as its file's box holds it, an
+  - **Fill**: each step as large as its file's box holds it, an
     enlarged step included.
   - **True to scale**: one scale for every step, the largest they all hold at.
     A preliminary fold is a quarter of the starting square's area.
-  - **Match diagram**: the pages' own rule (`scaleRuns`): one scale from step to
+  - **Match diagram** (the default): the pages' own rule (`scaleRuns`): one scale from step to
     step while it can, zooming in once the model has grown much smaller.
     Applied to the file's own box, so not the pages' exact sizes: those also
     change to pack a page, which would read as jumps between separate files.

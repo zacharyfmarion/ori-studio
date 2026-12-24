@@ -272,7 +272,7 @@ describe('DiagramExportDialog', () => {
         file_type: 'svg',
         resolution: 'none',
         canvas: 'same',
-        model_size: 'fill',
+        model_size: 'diagram',
         number: 'shown',
       })
     );
