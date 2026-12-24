@@ -1,8 +1,6 @@
 use std::borrow::Cow;
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Deserialize;
 use tauri::ipc::{InvokeBody, Request};
@@ -11,6 +9,12 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::Emitter;
 use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;
+
+#[cfg(any(
+    not(any(target_os = "macos", target_os = "ios", target_os = "android")),
+    test
+))]
+use std::path::{Path, PathBuf};
 
 mod cp_detect;
 mod cp_engine;
@@ -135,24 +139,25 @@ const PATH_HEADER: &str = "x-file-path";
 /// The file's bytes are the request's whole body, for the reason
 /// [`read_binary_file`] gives. Off the main thread, so the window keeps up while
 /// a large one is written.
+///
+/// Written straight to its place: macOS's save panel lets the app into the one
+/// file that was chosen, and a second beside it may make the system ask about the
+/// whole folder.
 #[tauri::command(async)]
 fn write_binary_file(request: Request<'_>) -> Result<(), String> {
     let path = request
         .headers()
         .get(PATH_HEADER)
         .ok_or("the request does not say where the file goes")?;
-    replace_file(
-        &decoded_path(path.as_bytes())?,
-        &body_bytes(request.body())?,
-    )
-    .map_err(|error| error.to_string())
+    fs::write(decoded_path(path.as_bytes())?, body_bytes(request.body())?)
+        .map_err(|error| error.to_string())
 }
 
 /// A header is ASCII and a path need not be, so it comes percent-encoded.
-fn decoded_path(encoded: &[u8]) -> Result<PathBuf, String> {
+fn decoded_path(encoded: &[u8]) -> Result<String, String> {
     percent_encoding::percent_decode(encoded)
         .decode_utf8()
-        .map(|path| PathBuf::from(path.as_ref()))
+        .map(Cow::into_owned)
         .map_err(|error| error.to_string())
 }
 
@@ -165,25 +170,6 @@ fn body_bytes(body: &InvokeBody) -> Result<Cow<'_, [u8]>, String> {
             .map(Cow::Owned)
             .map_err(|error| error.to_string()),
     }
-}
-
-/// Writes the file beside `path` and then moves it there: a save that fails half
-/// way, on a full disk say, leaves what was there as it was.
-fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    // Two saves may be under way at once, in one folder.
-    static SAVES: AtomicU64 = AtomicU64::new(0);
-    // Through a link, so that it still leads to the file.
-    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let part = path.with_file_name(format!(
-        ".ori-studio-{}-{}.part",
-        std::process::id(),
-        SAVES.fetch_add(1, Ordering::Relaxed)
-    ));
-    let saved = fs::write(&part, bytes).and_then(|()| fs::rename(&part, &path));
-    if saved.is_err() {
-        fs::remove_file(&part).ok();
-    }
-    saved
 }
 
 #[tauri::command]
@@ -524,7 +510,7 @@ pub fn run() {
 mod tests {
     use super::{
         FILE_TOO_LARGE, argv_osf_paths, body_bytes, clamped_to_min, decoded_path, opened_osf_paths,
-        read_capped, replace_file,
+        read_capped,
     };
     use std::path::Path;
     use tauri::ipc::InvokeBody;
@@ -534,7 +520,7 @@ mod tests {
         // As `fileService.test.ts` sends it.
         assert_eq!(
             decoded_path(b"%2FUsers%2Fme%2FMy%20models%2F%E6%8A%98%E3%82%8A%E9%B6%B4%20cr%C3%A2ne%20100%25.mp4").unwrap(),
-            Path::new("/Users/me/My models/折り鶴 crâne 100%.mp4")
+            "/Users/me/My models/折り鶴 crâne 100%.mp4"
         );
         assert!(decoded_path(b"/tmp/%FF.mp4").is_err());
     }
@@ -546,47 +532,6 @@ mod tests {
         assert_eq!(*body_bytes(&numbers("[0, 7, 255]")).unwrap(), [0, 7, 255]);
         assert!(body_bytes(&numbers("[0, 256]")).is_err());
         assert!(body_bytes(&numbers("{}")).is_err());
-    }
-
-    #[test]
-    fn a_save_puts_the_whole_file_in_place_or_changes_nothing() {
-        let dir = std::env::temp_dir().join(format!("ori-replace-file-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("taken.mp4/inside")).unwrap();
-        let names = || {
-            let mut names: Vec<_> = std::fs::read_dir(&dir)
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                .collect();
-            names.sort();
-            names
-        };
-
-        let film = dir.join("crane.mp4");
-        replace_file(&film, b"a first film").unwrap();
-        replace_file(&film, b"another").unwrap();
-        assert_eq!(std::fs::read(&film).unwrap(), b"another");
-        // A folder of that name cannot be replaced.
-        assert!(replace_file(&dir.join("taken.mp4"), b"another").is_err());
-        assert!(dir.join("taken.mp4/inside").is_dir());
-        assert_eq!(names(), ["crane.mp4", "taken.mp4"]);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_save_through_a_link_changes_the_file_it_leads_to() {
-        let dir = std::env::temp_dir().join(format!("ori-replace-link-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("films")).unwrap();
-        std::fs::write(dir.join("films/crane.mp4"), b"a first film").unwrap();
-        std::os::unix::fs::symlink(dir.join("films/crane.mp4"), dir.join("latest.mp4")).unwrap();
-
-        replace_file(&dir.join("latest.mp4"), b"another").unwrap();
-        assert!(dir.join("latest.mp4").is_symlink());
-        assert_eq!(
-            std::fs::read(dir.join("films/crane.mp4")).unwrap(),
-            b"another"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
