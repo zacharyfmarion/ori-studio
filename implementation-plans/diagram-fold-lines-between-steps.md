@@ -56,7 +56,8 @@ of the same step. The first version leaves simulated steps alone.
   a layer under that one if both end along the fold and the lower one shows. So is one
   where two flaps meet, as when a cupboard fold is folded in half down the middle.
 - A new crease under a layer that has a crease there already is drawn on that layer,
-  as far as the new one runs: the two are folded and unfolded together.
+  where it runs along the whole of that crease: the two are folded and unfolded
+  together. Along only part of it, the line would stop in the middle of the layer.
 - On a picture with its layers spread, a line follows its layer.
 - On an enlarged step, a line stops at the frame.
 - A piece shorter than about 1% of the picture is a speck, and is not drawn. On the
@@ -187,8 +188,10 @@ and on 2,122 of them (90%) the lines are the same. Of the other 248:
 
 Lines used to stop where the creased paper does. Running on across flaps that turn
 together, and drawing a hidden crease on the layer creased over it, took this from
-2,045 steps (86%) to 2,122, and made no step worse. Running a line on along any old
-crease that continues it was tried too, and left out.
+2,045 steps (86%) to 2,122, and made no step worse. Two more rules were tried and left
+out: running a line on along any old crease that continues it, and drawing a hidden
+crease on only part of the one over it, which left four lines ending in the middle of a
+layer and gained nothing.
 
 The rule itself was agreed on throwaway code first. That is where the numbers below
 come from.
@@ -216,7 +219,7 @@ other six, two only say to repeat earlier steps, and one only unfolds.
 **Speed**, as first built: 12 ms for a typical pair of the long sequence and under
 100 ms for the largest; all 204 take 2.8 s, spread over the import. In the app, Add
 Fold Lines on all 205 steps at once takes 1.8 s. Lines from end to end and creases
-under creased layers add about a fifth. An edit that touches neither a picture nor a
+under creased layers add about a tenth. An edit that touches neither a picture nor a
 pattern compares a few objects and stops.
 
 ## Approach

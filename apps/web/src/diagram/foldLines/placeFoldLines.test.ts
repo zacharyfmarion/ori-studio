@@ -272,19 +272,18 @@ describe('creases on a step’s picture', () => {
     expect(drawn(faces([-0.05, 0], [-0.02, 0]), along)).toEqual(['mountain 0.45,0 to 0.45,1']);
   });
 
-  it('are on a crease over them that was there before, as far as they run under it', () => {
+  it('are on a crease over them that was there before, where they run under all of it', () => {
     // On the half of the book that is under the other.
-    const made = [crease(null, [-0.4, 0], [-0.1, 0])];
+    const made = [crease(null, [-0.4, 0], [-0.25, 0]), crease(null, [-0.25, 0], [-0.1, 0])];
+    const under = (from: Pt, to: Pt) => drawn(BOOK, made, { had: [crease(null, from, to)] });
     expect(drawn(BOOK, made)).toEqual([]);
-    expect(drawn(BOOK, made, { had: [crease(null, [0, 0], [0.5, 0])] })).toEqual([
-      'valley 0.1,0.5 to 0.4,0.5',
-    ]);
-    expect(drawn(BOOK, made, { had: [crease(null, [0, 0], [0.2, 0])] })).toEqual([
-      'valley 0.3,0.5 to 0.4,0.5',
-    ]);
+    expect(under([0.1, 0], [0.4, 0])).toEqual(['valley 0.1,0.5 to 0.4,0.5']);
+    expect(under([0.2, 0], [0.3, 0])).toEqual(['valley 0.2,0.5 to 0.3,0.5']);
+    // One that goes on past them would have a line that stops partway along it.
+    expect(under([0, 0], [0.4, 0])).toEqual([]);
     // Not on one beside them, nor on one that crosses them.
-    const others = [crease(null, [0, 0.1], [0.5, 0.1]), crease(null, [0.2, -0.5], [0.2, 0.5])];
-    expect(drawn(BOOK, made, { had: others })).toEqual([]);
+    expect(under([0.1, 0.1], [0.4, 0.1])).toEqual([]);
+    expect(under([0.2, -0.5], [0.2, 0.5])).toEqual([]);
   });
 
   describe('where two layers meet', () => {

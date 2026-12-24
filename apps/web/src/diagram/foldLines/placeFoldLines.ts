@@ -17,8 +17,8 @@
  * - **On past its ends**, where two flaps only meet along it and the next step
  *   folds one onto the other over it (`foldedSheet.ts`): neither is creased
  *   there, but a page of the model turned over is one fold from end to end.
- * - **On the crease over it**, for one made under a layer that has a crease
- *   along it already: the two are folded and unfolded together.
+ * - **On the crease over it**, for one made under a layer, all along a crease
+ *   it has already: the two are folded and unfolded together.
  *
  * Pure.
  */
@@ -27,7 +27,6 @@ import { lineThrough, mirroredIn } from '../../fold/canvas/foldCanvasGeometry';
 import { BoundsIndex } from '../../lib/boundsIndex';
 import type { Point } from '../../lib/geometry';
 import type { SceneBounds } from '../../lib/paper/paperScene';
-import { uncoveredSpans } from '../../lib/uncoveredSpans';
 import type { PicturePoint } from '../annotate/annotationModel';
 import { cutOf, uncoveredStretches, type Ends, type Stretch } from '../fold/creaseStretches';
 import { boundsMeet, cutsAlong, partsBetween, ringBounds, runsOver } from '../zoom/faceStretches';
@@ -246,9 +245,10 @@ const alongEdge = (faces: StepFaces, layer: number, [from, to]: Run): Run => [
 ];
 
 /**
- * The stretches of `had`, creases of the sheet, that one of `made` lies over
- * or under in the picture, on whatever layers: looked for from the few that
- * are new, along the paper of each layer there. A sheet has thousands.
+ * The creases of `had` that `made` lie over or under in the picture, on
+ * whatever layers, from end to end: a line on part of one would stop in the
+ * middle of its layer. They are looked for from the few that are new, along
+ * the paper of each layer there. A sheet has thousands.
  */
 function creasedWith(
   reading: Reading,
@@ -267,13 +267,11 @@ function creasedWith(
       })
     );
   const index = new BoundsIndex(had.map((crease) => boundsOf(crease, near)));
-  return along.flatMap((stretch) =>
-    index.intersecting(boundsOf(stretch)).flatMap((id) => {
-      const crease = had[id]!;
-      const free = uncoveredStretches(crease, [stretch], near);
-      return uncoveredSpans(free, 0).map((span) => ({ ...cutOf(crease, span), letter: null }));
-    })
-  );
+  const beside = new Set(along.flatMap((stretch) => index.intersecting(boundsOf(stretch))));
+  return [...beside]
+    .map((id) => had[id]!)
+    .filter((crease) => uncoveredStretches(crease, along, near).length === 0)
+    .map((crease) => ({ ...crease, letter: null }));
 }
 
 /** How far apart two runs' nearest ends are. */
