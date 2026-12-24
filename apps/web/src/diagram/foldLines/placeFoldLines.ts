@@ -24,6 +24,7 @@
  */
 import type { FoldLetter } from '../../fold/engine/foldEngineWire';
 import { lineThrough, mirroredIn } from '../../fold/canvas/foldCanvasGeometry';
+import { BoundsIndex } from '../../lib/boundsIndex';
 import type { Point } from '../../lib/geometry';
 import type { SceneBounds } from '../../lib/paper/paperScene';
 import { uncoveredSpans } from '../../lib/uncoveredSpans';
@@ -38,7 +39,7 @@ import {
   topUnspread,
   type StepFaces,
 } from '../zoom/zoomImprint';
-import type { ChangedCrease } from './changedCreases';
+import { boundsOf, type ChangedCrease } from './changedCreases';
 import type { FoldedSheet } from './foldedSheet';
 import { besideRun, lengthOf, pointAlong, shownStretches, type Run } from './shownStretches';
 
@@ -108,11 +109,23 @@ export interface CreasesOnPaper {
   had?: readonly Ends[];
 }
 
+/** A face's ring, on the paper or in the picture, and the box it lies in. */
+interface FaceRing {
+  face: number;
+  ring: readonly Pt[];
+  bounds: SceneBounds;
+}
+
+const faceRings = (rings: readonly Pt[][]): FaceRing[] =>
+  rings.flatMap((ring, face) =>
+    ring.length < 3 ? [] : [{ face, ring, bounds: ringBounds(ring) }]
+  );
+
 /** What the picture is read by: its faces, and how near counts as at one place, in scene px. */
 interface Reading {
   faces: StepFaces;
-  /** Each face the kernel named: its ring on the paper, and the box it lies in. */
-  paper: { face: number; ring: Pt[]; bounds: SceneBounds }[];
+  /** The faces the kernel named, on the paper. */
+  paper: readonly FaceRing[];
   unit: number;
   /** As in {@link CreasesOnPaper}. */
   folded: FoldedSheet | undefined;
@@ -121,8 +134,9 @@ interface Reading {
   reach: number;
   /** Farther than the picture is across. */
   across: number;
-  /** Between two pieces of one line. */
+  /** Between two pieces of one line, and that as a share of the sheet. */
   together: number;
+  togetherOnSheet: number;
   /** Off a straight line drawn for a whole fold, a piece of it; and between two that a spread parts. */
   off: number;
 }
@@ -130,11 +144,10 @@ interface Reading {
 function readingOf(faces: StepFaces, { unit, rounding, folded }: CreasesOnPaper): Reading {
   const { bounds, epsilon } = faces;
   const [width, height] = [bounds.maxX - bounds.minX, bounds.maxY - bounds.minY];
-  const paper = faces.paper.flatMap((ring, face) =>
-    ring.length < 3 ? [] : [{ face, ring, bounds: ringBounds(ring) }]
-  );
+  const paper = faceRings(faces.paper);
   const scale = (paper[0] && facePlacement(faces, paper[0].face)?.scale) ?? 0;
   const rounded = rounding * unit * scale;
+  const together = 2 * (epsilon + rounded);
   return {
     faces,
     paper,
@@ -143,7 +156,8 @@ function readingOf(faces: StepFaces, { unit, rounding, folded }: CreasesOnPaper)
     beside: rounded > 0 ? [4 * epsilon, 4 * epsilon + rounded] : [4 * epsilon],
     reach: 4 * epsilon + rounded,
     across: width + height,
-    together: 2 * (epsilon + rounded),
+    together,
+    togetherOnSheet: together / (unit * scale),
     off: ONE_LINE * Math.max(width, height),
   };
 }
@@ -157,32 +171,44 @@ interface OnFace {
   flat: Run;
 }
 
+/** The stretches of a segment that lie on faces, by their rings: longer than `rim`, and within it of the ring. */
+function onRings(
+  rings: readonly FaceRing[],
+  [a, b]: Run,
+  rim: number
+): { face: number; on: Stretch }[] {
+  const length = lengthOf([a, b]);
+  if (!(length > rim)) return [];
+  const way: Pt = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const box = ringBounds([a, b]);
+  return rings.flatMap(({ face, ring, bounds }) => {
+    if (!boundsMeet(bounds, box, rim)) return [];
+    return runsOver(ring, a, way, rim)
+      .map(([start, end]) => [Math.max(0, start / length), Math.min(1, end / length)] as const)
+      .filter(([start, end]) => (end - start) * length > rim)
+      .map((on) => ({ face, on }));
+  });
+}
+
 /** A crease face by face, hidden or not. */
 function onFaces({ faces, paper, unit }: Reading, crease: ChangedCrease): OnFace[] {
   const lies: Run = [
     [crease.from.x * unit, crease.from.y * unit],
     [crease.to.x * unit, crease.to.y * unit],
   ];
-  const [a, b] = lies;
-  const length = lengthOf(lies);
-  const rim = RIM * unit;
-  if (!(length > rim)) return [];
-  const way: Pt = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-  const box = ringBounds([a, b]);
-  return paper.flatMap(({ face, ring, bounds }) => {
-    if (!boundsMeet(bounds, box, rim)) return [];
-    return runsOver(ring, a, way, rim).flatMap((run): OnFace[] => {
-      const on = [Math.max(0, run[0] / length), Math.min(1, run[1] / length)] as const;
-      const place = (on[1] - on[0]) * length > rim ? facePlacement(faces, face) : null;
-      if (!place) return [];
-      const letter = seenLetter(crease.letter, place.reflected);
-      const flat: Run = [
-        place.apply(pointAlong(lies, on[0])),
-        place.apply(pointAlong(lies, on[1])),
-      ];
-      return [{ face, letter, on, flat }];
-    });
+  return onRings(paper, lies, RIM * unit).flatMap(({ face, on }): OnFace[] => {
+    const place = facePlacement(faces, face);
+    if (!place) return [];
+    const letter = seenLetter(crease.letter, place.reflected);
+    const flat: Run = [place.apply(pointAlong(lies, on[0])), place.apply(pointAlong(lies, on[1]))];
+    return [{ face, letter, on, flat }];
   });
+}
+
+/** The stretch of the sheet that lies along a run of the unspread picture, on one of its faces; null for one the kernel did not name. */
+function sheetAlong({ faces, unit }: Reading, face: number, [a, b]: Run): Ends | null {
+  const place = facePlacement(faces, face);
+  return place && { from: onSheet(place.invert(a), unit), to: onSheet(place.invert(b), unit) };
 }
 
 /** The pieces of a crease the picture shows, face by face. */
@@ -219,23 +245,35 @@ const alongEdge = (faces: StepFaces, layer: number, [from, to]: Run): Run => [
   faceSpreadMove(faces, layer, to),
 ];
 
-/** The stretches of `had`, creases of the sheet, that one of `made` lies over or under in the picture, on whatever layers. */
+/**
+ * The stretches of `had`, creases of the sheet, that one of `made` lies over
+ * or under in the picture, on whatever layers: looked for from the few that
+ * are new, along the paper of each layer there. A sheet has thousands.
+ */
 function creasedWith(
   reading: Reading,
   made: readonly ChangedCrease[],
   had: readonly Ends[]
 ): ChangedCrease[] {
-  const lines = made.flatMap((crease) => onFaces(reading, crease).map(({ flat }) => endsOf(flat)));
-  return had.flatMap((each) => {
-    const crease: ChangedCrease = { ...each, letter: null };
-    return onFaces(reading, crease).flatMap(({ on, flat }) => {
-      const free = uncoveredStretches(endsOf(flat), lines, reading.together);
-      return uncoveredSpans(free, 0).map((span) => ({
-        ...crease,
-        ...cutOf(crease, within(on, span)),
-      }));
-    });
-  });
+  if (made.length === 0 || had.length === 0) return [];
+  const { faces, togetherOnSheet: near } = reading;
+  const layers = faceRings(faces.unspread);
+  const along = made
+    .flatMap((crease) => onFaces(reading, crease))
+    .flatMap(({ flat }) =>
+      onRings(layers, flat, faces.epsilon).flatMap(({ face, on: [start, end] }) => {
+        const run: Run = [pointAlong(flat, start), pointAlong(flat, end)];
+        return sheetAlong(reading, face, run) ?? [];
+      })
+    );
+  const index = new BoundsIndex(had.map((crease) => boundsOf(crease, near)));
+  return along.flatMap((stretch) =>
+    index.intersecting(boundsOf(stretch)).flatMap((id) => {
+      const crease = had[id]!;
+      const free = uncoveredStretches(crease, [stretch], near);
+      return uncoveredSpans(free, 0).map((span) => ({ ...cutOf(crease, span), letter: null }));
+    })
+  );
 }
 
 /** How far apart two runs' nearest ends are. */
@@ -376,7 +414,7 @@ function goingOn(
   [start, end]: Run,
   lines: readonly Line[]
 ): Line[] {
-  const { faces, unit, reach, across, together } = reading;
+  const { faces, reach, across, together } = reading;
   const ahead: Run = [end, pointAlong([start, end], 1 + across / lengthOf([start, end]))];
   const others = lines.map(({ flat }) => endsOf(flat));
   const [free] = uncoveredStretches(endsOf(ahead), others, together);
@@ -395,9 +433,8 @@ function goingOn(
   return flaps.map((part): Line => {
     const flat: Run = [pointAlong(run, part.start), pointAlong(run, part.end)];
     const drawn = alongEdge(faces, part.is, flat);
-    const { invert } = facePlacement(faces, part.is)!;
-    const paper = { from: onSheet(invert(flat[0]), unit), to: onSheet(invert(flat[1]), unit) };
-    return { letter, drawn, flat, pieces: [drawn], paper: [paper], bared: false };
+    const paper = [sheetAlong(reading, part.is, flat)!];
+    return { letter, drawn, flat, pieces: [drawn], paper, bared: false };
   });
 }
 

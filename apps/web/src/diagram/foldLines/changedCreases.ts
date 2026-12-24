@@ -52,7 +52,8 @@ const DESIGN_FOLDS = 4;
 /** A next pattern that has less than this much of a design's folds is another design's. */
 const SAME_DESIGN = 0.5;
 
-const boundsOf = ({ from, to }: Ends, by = 0): IndexedBounds => ({
+/** The box a crease lies in, `by` wider on every side. */
+export const boundsOf = ({ from, to }: Ends, by = 0): IndexedBounds => ({
   minX: Math.min(from.x, to.x) - by,
   minY: Math.min(from.y, to.y) - by,
   maxX: Math.max(from.x, to.x) + by,
