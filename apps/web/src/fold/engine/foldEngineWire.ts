@@ -843,9 +843,12 @@ export interface FoldGrip {
   at: Point;
   /** Where the fold puts that paper. */
   image: Point;
-  /** The layers over the grip's face at `at`, as the viewer sees them. */
+  /** The layers over the grip's face at `at`, as the viewer sees them: all stay still, the grip on the top paper that moves. */
   hidden_at: number;
-  /** The layers over it at `image` once landed; null before it lands, or for a precrease. */
+  /**
+   * The layers that stay still over it at `image` once landed: the flap's own other layers, folded over the point
+   * they arrive with, are not counted. Null before it lands, or for a precrease.
+   */
   hidden_image: number | null;
 }
 

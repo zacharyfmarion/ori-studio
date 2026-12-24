@@ -22,6 +22,7 @@ export function NumberRow({
   minChars,
   fieldRef,
   divider,
+  note,
   onCommit,
   onReset,
 }: {
@@ -45,10 +46,13 @@ export function NumberRow({
   fieldRef?: Ref<HTMLInputElement>;
   /** The rule under the row (`FieldRow.divider`). */
   divider?: boolean;
+  /** Why the number cannot be changed now, under its label, read with it (`FieldRow.note`). */
+  note?: string;
   onCommit: (value: number) => void;
   onReset?: () => void;
 }) {
   const inputId = useId();
+  const noteId = useId();
   return (
     <FieldRow
       label={label}
@@ -58,6 +62,8 @@ export function NumberRow({
       disabled={disabled}
       title={title}
       divider={divider}
+      noteId={noteId}
+      note={note}
       onReset={onReset}
     >
       <NumberField
@@ -72,6 +78,7 @@ export function NumberRow({
         disabled={disabled}
         normalize={normalize}
         minChars={minChars}
+        describedBy={note === undefined ? undefined : noteId}
         inputRef={fieldRef}
         onCommit={onCommit}
       />
