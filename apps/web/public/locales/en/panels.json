@@ -2089,6 +2089,7 @@
       "deleteStepAndFollowing": "Delete this step and what follows",
       "exportFold": "Export FOLD…",
       "exportSteps": "Export steps…",
+      "exportVideo": "Export video…",
       "foldKind": "Fold",
       "importCp": "Import CP…",
       "lockedHint": "This step was made with a newer Ori Studio.",

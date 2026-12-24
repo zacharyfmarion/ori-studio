@@ -148,6 +148,8 @@
     "foldExportStepHint": "将屏幕上步骤的折痕图导出为 SVG 或 PNG",
     "foldExportSteps": "导出步骤...",
     "foldExportStepsHint": "将每个步骤的折痕图导出为一个 ZIP",
+    "foldExportVideo": "导出视频...",
+    "foldExportVideoHint": "将显示的步骤导出为 MP4 视频，展示纸张的折叠过程",
     "foldGoToStep": "请先转到一个步骤再导出",
     "foldImportCp": "导入 CP...",
     "foldImportCpHint": "添加一步，把纸按折痕图折叠",

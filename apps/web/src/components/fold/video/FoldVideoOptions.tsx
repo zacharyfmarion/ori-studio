@@ -15,11 +15,13 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
     status === 'ready' && reading && range
       ? foldVideoCutNote({ steps: reading.script.steps, range, cuts }, i18n.language, t)
       : null;
+  const dragHelp = t('dialogs:foldVideo.dragHelp', 'Drag the picture to choose the angle.');
   return (
     <>
       <section className={styles.section}>
         <SegmentedRow
           label={t('dialogs:paperExport.scope', 'Steps')}
+          shortLabel
           value={scope}
           disabled={disabled}
           onChange={(id) => setScope(id as FoldVideoScope)}
@@ -41,6 +43,7 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
         />
         <SegmentedRow
           label={t('dialogs:foldVideo.shape', 'Shape')}
+          shortLabel
           value={settings.shape}
           disabled={disabled}
           onChange={(id) => patch({ shape: id as FoldVideoShape })}
@@ -52,6 +55,7 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
         />
         <SegmentedRow
           label={t('dialogs:foldVideo.speed', 'Speed')}
+          shortLabel
           value={settings.speed}
           disabled={disabled}
           onChange={(id) => patch({ speed: id as FoldVideoSpeed })}
@@ -71,8 +75,9 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
       </section>
       {status !== 'undrawable' && (
         <p className={styles.help}>
-          {t('dialogs:foldVideo.dragHelp', 'Drag the picture to choose the angle.')}
-          {cutNote && ` ${cutNote}`}
+          {cutNote
+            ? t('dialogs:foldVideo.then', '{{first}} {{next}}', { first: dragHelp, next: cutNote })
+            : dragHelp}
         </p>
       )}
     </>

@@ -148,6 +148,8 @@
     "foldExportStepHint": "Exportar o padrão de vincos do passo na tela como SVG ou PNG",
     "foldExportSteps": "Exportar passos...",
     "foldExportStepsHint": "Exportar o padrão de vincos de cada passo, em um ZIP",
+    "foldExportVideo": "Exportar vídeo...",
+    "foldExportVideoHint": "Exportar os passos mostrados como um vídeo MP4 do papel sendo dobrado",
     "foldGoToStep": "Vá até um passo para exportá-lo",
     "foldImportCp": "Importar CP...",
     "foldImportCpHint": "Adicionar um passo que dobra o papel segundo um padrão de vincos",
