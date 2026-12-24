@@ -132,7 +132,8 @@ export type FoldIoCapabilityId =
   | 'fold.send-path-to-diagram'
   | 'fold.export-fold'
   | 'fold.export-step'
-  | 'fold.export-steps';
+  | 'fold.export-steps'
+  | 'fold.export-video';
 
 /** The Fold sequence's verbs, by the action catalog's ids (`fold/foldActions`). */
 export type FoldSequenceCapabilityId =
@@ -1709,6 +1710,13 @@ function foldIoCapabilities(
     'fold.export-steps': out(
       t('common:capability.foldExportSteps', 'Export Steps...'),
       t('common:capability.foldExportStepsHint', 'Export each step’s crease pattern, as one ZIP')
+    ),
+    'fold.export-video': out(
+      t('common:capability.foldExportVideo', 'Export Video...'),
+      t(
+        'common:capability.foldExportVideoHint',
+        'Export the steps shown as an MP4 video of the paper being folded'
+      )
     ),
   };
 }

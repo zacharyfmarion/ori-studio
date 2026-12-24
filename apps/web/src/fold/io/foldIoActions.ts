@@ -24,16 +24,17 @@ export const FOLD_IO_COMMAND_MENU_IDS = {
   'send-path-to-diagram': 'fold.send-path-to-diagram',
   'export-fold': 'fold.export-fold',
   'export-steps': 'fold.export-steps',
+  'export-video': 'fold.export-video',
 } as const satisfies Record<string, MenuActionId>;
 
 const dispatch = (id: MenuActionId) => () => {
   void handleMenuAction(id);
 };
 
-/** `buildFoldActions`' io bindings: Import CP, Send to Edit, Send to Diagram and the two exports. */
+/** `buildFoldActions`' io bindings: Import CP, Send to Edit, Send to Diagram and the exports. */
 export const FOLD_IO_ACTION_DEPS: Pick<
   FoldActionDeps,
-  'importCp' | 'sendToEdit' | 'sendToDiagram' | 'exportFold' | 'exportSteps'
+  'importCp' | 'sendToEdit' | 'sendToDiagram' | 'exportFold' | 'exportSteps' | 'exportVideo'
 > = {
   importCp: dispatch(FOLD_IO_COMMAND_MENU_IDS['import-cp']),
   sendToEdit: dispatch(FOLD_IO_COMMAND_MENU_IDS['send-to-edit']),
@@ -43,6 +44,7 @@ export const FOLD_IO_ACTION_DEPS: Pick<
     )(),
   exportFold: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-fold']),
   exportSteps: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-steps']),
+  exportVideo: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-video']),
 };
 
 /**

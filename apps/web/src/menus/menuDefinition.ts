@@ -790,6 +790,11 @@ export function getMenuBarDef(
           id: 'fold.export-steps',
           label: t('menu:fold.exportSteps', 'Export Steps...'),
         },
+        {
+          type: 'action',
+          id: 'fold.export-video',
+          label: t('menu:fold.exportVideo', 'Export Video...'),
+        },
       ],
     },
     {

@@ -6,11 +6,13 @@
  *
  * Import CP, a sample and "Start from Edit's folded figure" open the one
  * dialog (`foldImportUiStore`), which runs the import; Send to Edit and the
- * exports run the hand-offs (`foldHandOffs.ts`).
+ * exports run the hand-offs (`foldHandOffs.ts`). A video has a window of its
+ * own (`foldVideoUiStore`), which opens at once and reads the steps itself.
  */
 
 import { toast } from 'sonner';
 import { trackFoldSequenceSentToEdit } from '../../analytics/trackFoldIo';
+import { dialogOpener } from '../../components/ui/useModalDialog';
 import { openSentFoldedFigure } from '../../cp-workspace/folded/openSentFoldedFigure';
 import i18n from '../../i18n';
 import { exportPaperStyle } from '../../lib/paperStyleSettings';
@@ -23,6 +25,8 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import type { FoldSampleId } from '../engine/foldEngineIoSamples';
+import { actionStatus, currentFoldPath } from '../sequence/foldCommands';
+import { useFoldVideoUiStore } from '../video/foldVideoUiStore';
 import {
   exportFoldSequence,
   openFoldStepsExport,
@@ -39,7 +43,8 @@ export type FoldIoCommand =
   | { readonly kind: 'start-from-edit-folded-figure' }
   | { readonly kind: 'send-to-edit' }
   | { readonly kind: 'export-fold' }
-  | { readonly kind: 'export-steps'; readonly scope: PaperExportScope };
+  | { readonly kind: 'export-steps'; readonly scope: PaperExportScope }
+  | { readonly kind: 'export-video' };
 
 function blockedMessage(why: FoldHandOffBlock): string {
   const t = i18n.t.bind(i18n);
@@ -114,5 +119,18 @@ export async function runFoldIoCommand(
       return exportFoldSequence(foldHandOffDeps(fileService));
     case 'export-steps':
       return openFoldStepsExport(foldHandOffDeps(fileService), command.scope);
+    case 'export-video':
+      return openFoldVideo();
   }
+}
+
+/** Open the video's window, unless a step no longer folds: the header's button knows that, the menu bar's row does not. */
+function openFoldVideo(): boolean {
+  const path = actionStatus(currentFoldPath().entries.at(-1)?.status ?? 'pending');
+  if (path === 'broken' || path === 'locked') {
+    toast.error(blockedMessage('path-broken'));
+    return false;
+  }
+  useFoldVideoUiStore.getState().open(dialogOpener(), useWorkspaceStore.getState().foldLoadId);
+  return true;
 }

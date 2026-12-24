@@ -305,7 +305,14 @@ describe('running the verbs', () => {
   });
 
   it('dispatches Import CP, Send to Edit and the exports by the catalog’s ids', () => {
-    for (const id of ['import-cp', 'send-to-edit', 'export-fold', 'export-steps'] as const) {
+    const ids = [
+      'import-cp',
+      'send-to-edit',
+      'export-fold',
+      'export-steps',
+      'export-video',
+    ] as const;
+    for (const id of ids) {
       const command = currentFoldActions(t).find(
         (action) => action.kind === 'command' && action.id === id
       );
@@ -316,6 +323,7 @@ describe('running the verbs', () => {
       ['fold.send-to-edit'],
       ['fold.export-fold'],
       ['fold.export-steps'],
+      ['fold.export-video'],
     ]);
     expect(foldCommandActionId('delete-step')).toBe('fold.delete-step');
   });
