@@ -4,12 +4,7 @@ import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { Mp4Writer } from '../../lib/video/mp4Writer';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldMotionLeg, FoldMovingPaper } from '../engine/foldEngineMotionWire';
-import type {
-  FoldVideoLook,
-  FoldVideoPicture,
-  FoldVideoRange,
-  FoldVideoScript,
-} from './foldVideo';
+import type { FoldVideoLook, FoldVideoPicture, FoldVideoRange, FoldVideoScript } from './foldVideo';
 import type { FoldVideoFrame } from './foldVideoFilm';
 import { legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import { createFoldVideoStudio, type FoldVideoCanvas } from './foldVideoStudio';
