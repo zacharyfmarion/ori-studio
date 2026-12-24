@@ -1091,7 +1091,19 @@ export type LandingFeatureId =
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =
-  'osf' | 'tm5' | 'tm4' | 'cp' | 'fold' | 'bps' | 'ori' | 'orh' | 'svg' | 'png' | 'zip' | 'pdf';
+  | 'osf'
+  | 'tm5'
+  | 'tm4'
+  | 'cp'
+  | 'fold'
+  | 'bps'
+  | 'ori'
+  | 'orh'
+  | 'svg'
+  | 'png'
+  | 'zip'
+  | 'pdf'
+  | 'mp4';
 
 /** Formats the folded-form (simulator) export offers. */
 export type FoldedFormExportFormat = 'fold' | 'obj' | 'stl';
@@ -2373,6 +2385,30 @@ export const ANALYTICS_EVENTS = {
    */
   foldSequenceSentToEdit: 'fold sequence sent to edit',
   /**
+   * A Fold sequence was saved as a video from its export window: the step on
+   * screen or all of them (`scope`), the window's choices, whether the model
+   * was turned from the angle it opens at (`turned`), whether any step in it
+   * cuts to its result instead of moving (`cuts`), and, bucketed, how many
+   * steps it plays and how long it took to make. Which choices earn their
+   * place, how often the motion falls back to a cut, and whether making one is
+   * quick on people's own machines. The file service's `file exported` fires
+   * for the same save. Never a title, a step's words or the angle.
+   */
+  foldVideoExported: 'fold video exported',
+  /**
+   * The reader closed the video's window without saving a file, so every
+   * window is one `fold video exported` or one of these. `last_save` is how
+   * the last press of Export went: never pressed, the save dialog dismissed,
+   * failed, or stopped.
+   */
+  foldVideoExportDismissed: 'fold video export dismissed',
+  /**
+   * Something in the video's window failed, by `stage`: reading the steps'
+   * motion, drawing the preview, making the file, or saving it. The error
+   * itself goes to Sentry. Never the message.
+   */
+  foldVideoExportFailed: 'fold video export failed',
+  /**
    * Fold steps became Diagram steps (fold-workspace plan D17): sent from
    * Fold — the step on screen, or the active path up to it — or pulled by the
    * Diagram's Fold browser, one or many. Whether the Diagram is where a Fold
@@ -2909,6 +2945,15 @@ export const CP_EXACT_SOLVE_MS_BUCKETS = [250, 1000, 2500, 5000, 10000, 15000, 2
  */
 export const CP_DETECT_INFERENCE_MS_BUCKETS = [
   250, 500, 1000, 2500, 5000, 10000, 30000, 60000,
+] as const;
+
+/**
+ * Threshold ladder for how long a Fold video took to make, in milliseconds. The
+ * goal is a one-minute video in 15 seconds or less on a fast laptop; the rungs
+ * above it say how far off that slower machines and longer sequences are.
+ */
+export const FOLD_VIDEO_ENCODE_MS_BUCKETS = [
+  1000, 2500, 5000, 15000, 30000, 60000, 120000, 300000,
 ] as const;
 
 /**

@@ -198,6 +198,7 @@ export const MENU_ACTION_IDS = [
   'fold.export-fold',
   'fold.export-step',
   'fold.export-steps',
+  'fold.export-video',
   'help.about',
   'help.checkForUpdates',
 ] as const;
@@ -384,6 +385,7 @@ const FOLD_IO_ACTIONS: Partial<Record<MenuActionId, FoldIoCommand>> = {
   'fold.export-fold': { kind: 'export-fold' },
   'fold.export-step': { kind: 'export-steps', scope: 'this' },
   'fold.export-steps': { kind: 'export-steps', scope: 'all' },
+  'fold.export-video': { kind: 'export-video' },
 };
 
 /**

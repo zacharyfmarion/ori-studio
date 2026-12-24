@@ -46,6 +46,7 @@ function deps(): FoldActionDeps {
     sendToDiagram: vi.fn(),
     exportFold: vi.fn(),
     exportSteps: vi.fn(),
+    exportVideo: vi.fn(),
   };
 }
 
@@ -106,8 +107,21 @@ describe('FoldHeader', () => {
     expect(bound.importCp).toHaveBeenCalledOnce();
     expect(bound.sendToEdit).toHaveBeenCalledOnce();
     expect(bound.exportFold).toHaveBeenCalledOnce();
-    // Export steps… is behind the caret.
-    expect(host.querySelector('button[aria-label="More ways to export"]')).not.toBeNull();
+  });
+
+  it('keeps the other exports behind the caret, the steps then the video', () => {
+    const bound = render({});
+    const caret = host.querySelector('button[aria-label="More ways to export"]');
+    act(() => {
+      caret?.dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+      );
+    });
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
+    expect(rows.map((row) => row.textContent)).toEqual(['Export steps…', 'Export video…']);
+    act(() => rows[1]?.click());
+    expect(bound.exportVideo).toHaveBeenCalledOnce();
+    expect(bound.exportSteps).not.toHaveBeenCalled();
   });
 
   it('takes Unfold to step and Repeat in hand from their buttons, each pressed while its tool is', () => {
@@ -199,6 +213,7 @@ describe('FoldHeader', () => {
       'Send to Edit',
       'Export FOLD…',
       'Export steps…',
+      'Export video…',
     ]);
     act(() => rows.find((row) => row.textContent === 'Import CP…')?.click());
     expect(bound.importCp).toHaveBeenCalledOnce();

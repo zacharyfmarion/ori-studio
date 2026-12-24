@@ -44,6 +44,7 @@ export type FoldActionIcon =
   | 'send-to-diagram'
   | 'export-fold'
   | 'export-steps'
+  | 'export-video'
   | 'delete';
 
 export type FoldCommandId =
@@ -58,6 +59,7 @@ export type FoldCommandId =
   | 'send-path-to-diagram'
   | 'export-fold'
   | 'export-steps'
+  | 'export-video'
   | 'delete-step';
 
 export interface FoldCommand {
@@ -153,6 +155,8 @@ export interface FoldActionDeps {
   exportFold: () => void;
   /** Open the paper export on the steps (`surface: 'fold'`, one page per step). */
   exportSteps: () => void;
+  /** Open the video export: the paper moving from each step to the next. */
+  exportVideo: () => void;
 }
 
 const TURN_OVER: TurnKind = { kind: 'turn-over', axis: 'vertical' };
@@ -288,7 +292,7 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
   });
 
   const outCommand = (
-    id: 'send-to-edit' | 'export-fold' | 'export-steps',
+    id: 'send-to-edit' | 'export-fold' | 'export-steps' | 'export-video',
     label: string,
     run: () => void,
     blocked: string | null = outBlock
@@ -390,6 +394,11 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       'export-steps',
       t('panels:fold.actions.exportSteps', 'Export steps…'),
       deps.exportSteps
+    ),
+    outCommand(
+      'export-video',
+      t('panels:fold.actions.exportVideo', 'Export video…'),
+      deps.exportVideo
     ),
     { kind: 'separator', id: 'before-delete' },
     {

@@ -12,7 +12,7 @@ import type {
   ViewportToolbarOverflowGroup,
 } from '../panels/viewportToolbarLayout';
 import { Button } from '../ui/Button';
-import { SplitButton } from '../ui/SplitButton';
+import { SplitButton, type SplitButtonAction } from '../ui/SplitButton';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
 import { FoldActionIcon } from './FoldActionIcon';
 import styles from './FoldHeader.module.css';
@@ -84,8 +84,8 @@ const PHONE_FIT_LEVELS = 2;
 /**
  * The verbs for the whole sequence as the `⋯` menu holds them, in the
  * header's order: Unfold to step; Import CP; Send to Edit and its variants,
- * as the split button offers them; and the two exports, unless Export is
- * still a button of its own (`exports: false`).
+ * as the split button offers them; and the exports, unless Export is still a
+ * button of its own (`exports: false`).
  */
 function menuVerbGroups(
   actions: readonly FoldAction[],
@@ -128,6 +128,7 @@ function menuVerbGroups(
         ? [
             commandRow(foldCommand(actions, 'export-fold'), true),
             commandRow(foldCommand(actions, 'export-steps'), true),
+            commandRow(foldCommand(actions, 'export-video'), true),
           ]
         : [],
     },
@@ -138,6 +139,23 @@ function menuVerbGroups(
       items: group.items.filter((item): item is ViewportToolbarAction => item !== null),
     }))
     .filter((group) => group.items.length > 0);
+}
+
+/** The exports behind the Export button's caret: all but the FOLD file, which is the button's own. */
+function moreExports(actions: readonly FoldAction[]): SplitButtonAction[] {
+  return (['export-steps', 'export-video'] as const).flatMap((id) => {
+    const command = foldCommand(actions, id);
+    return command
+      ? {
+          id: command.id,
+          label: command.label,
+          title: command.hint,
+          disabled: command.disabled,
+          opensDialog: true,
+          onSelect: command.run,
+        }
+      : [];
+  });
 }
 
 /**
@@ -202,7 +220,6 @@ export function FoldHeader({
   const importCp = foldCommand(actions, 'import-cp');
   const sendToEdit = foldCommand(actions, 'send-to-edit');
   const exportFold = foldCommand(actions, 'export-fold');
-  const exportSteps = foldCommand(actions, 'export-steps');
   return (
     <div
       ref={rowRef}
@@ -264,20 +281,7 @@ export function FoldHeader({
             disabled={exportFold.disabled}
             onClick={exportFold.run}
             menuLabel={t('panels:fold.header.moreExports', 'More ways to export')}
-            actions={
-              exportSteps
-                ? [
-                    {
-                      id: exportSteps.id,
-                      label: exportSteps.label,
-                      title: exportSteps.hint,
-                      disabled: exportSteps.disabled,
-                      opensDialog: true,
-                      onSelect: exportSteps.run,
-                    },
-                  ]
-                : []
-            }
+            actions={moreExports(actions)}
           />
         )}
         {tools?.({ compact: phone && level >= 1 })}

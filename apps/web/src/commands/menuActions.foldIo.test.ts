@@ -66,6 +66,7 @@ describe('Fold’s imports and hand-offs in the menu', () => {
       'fold.export-fold',
       'fold.export-step',
       'fold.export-steps',
+      'fold.export-video',
     ]);
     expect(actionIds(fold?.items ?? []).every(isMenuActionId)).toBe(true);
   });
@@ -91,6 +92,7 @@ describe('Fold’s imports and hand-offs in the menu', () => {
     expect(await ran('fold.export-fold')).toEqual({ kind: 'export-fold' });
     expect(await ran('fold.export-step')).toEqual({ kind: 'export-steps', scope: 'this' });
     expect(await ran('fold.export-steps')).toEqual({ kind: 'export-steps', scope: 'all' });
+    expect(await ran('fold.export-video')).toEqual({ kind: 'export-video' });
   });
 
   it('runs Send to Diagram as the Diagram’s own pull, by what it sends, not as a Fold io verb', async () => {

@@ -125,3 +125,12 @@ export function FoldInsertOverlay() {
   const fold = useLoadedFold();
   return fold ? <fold.FoldInsertModal /> : null;
 }
+
+/**
+ * The window Export video… opens (`FoldVideoExportModal`). Only Fold's own
+ * verb opens it, so this never asks for Fold's code either.
+ */
+export function FoldVideoExportOverlay() {
+  const fold = useLoadedFold();
+  return fold ? <fold.FoldVideoExportModal /> : null;
+}

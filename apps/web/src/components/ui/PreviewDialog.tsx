@@ -7,7 +7,9 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { IconButton } from './IconButton';
+import { isTopmostDialog } from '../../keyboard/shortcutDispatcher';
 import { useModalDialog } from './useModalDialog';
+import styles from './PreviewDialog.module.css';
 
 /** The inputs Enter commits: the ones typed into, not a switch or a colour swatch. */
 const TEXT_ENTRY = new Set(['text', 'number', 'search', 'email', 'url', 'tel', 'password']);
@@ -18,7 +20,9 @@ export function PreviewDialog({
   onClose,
   onSubmit,
   busy,
+  closeOnBackdrop = true,
   returnFocus,
+  onKeyDown,
   preview,
   options,
   footer,
@@ -30,8 +34,16 @@ export function PreviewDialog({
   onSubmit: () => void;
   /** A save is in flight: the dialog cannot be closed until it settles. */
   busy: boolean;
+  /** Off while a stray press on the page behind would cost the reader something, such as an export under way. */
+  closeOnBackdrop?: boolean;
   /** Focus goes back here when the dialog closes, if it is still in the document. */
   returnFocus: HTMLElement | null;
+  /**
+   * The dialog's own keys: each key pressed while it is on top, before the
+   * control it was aimed at. Wherever focus is, since focus can slip to the
+   * page (a pressed button that goes) with the dialog still open.
+   */
+  onKeyDown?: (event: KeyboardEvent) => void;
   preview: ReactNode;
   options: ReactNode;
   footer: ReactNode;
@@ -47,6 +59,15 @@ export function PreviewDialog({
   // while its first preview builds; the caller moves it on from there.
   const { rootRef, documentRef, keepFocus } = useModalDialog(() => closeRef.current(), returnFocus);
 
+  useEffect(() => {
+    if (!onKeyDown) return;
+    const listen = (event: KeyboardEvent) => {
+      if (isTopmostDialog(rootRef.current)) onKeyDown(event);
+    };
+    window.addEventListener('keydown', listen, true);
+    return () => window.removeEventListener('keydown', listen, true);
+  }, [onKeyDown, rootRef]);
+
   return (
     <div
       ref={rootRef}
@@ -55,13 +76,13 @@ export function PreviewDialog({
       aria-label={title}
       data-shortcut-barrier=""
       className="simple-modal"
-      onMouseDown={() => closeRef.current()}
+      onMouseDown={closeOnBackdrop ? () => closeRef.current() : undefined}
     >
       <div
         ref={documentRef}
         role="document"
         tabIndex={-1}
-        className="simple-modal__document simple-modal__document--export"
+        className={`simple-modal__document simple-modal__document--export ${styles.surface}`}
         onMouseDown={(event) => event.stopPropagation()}
         onBlur={keepFocus}
         onKeyDown={(event) => {

@@ -25,6 +25,7 @@ function deps(): FoldActionDeps {
     sendToDiagram: vi.fn(),
     exportFold: vi.fn(),
     exportSteps: vi.fn(),
+    exportVideo: vi.fn(),
   };
 }
 
@@ -72,6 +73,7 @@ describe('buildFoldActions', () => {
       'send-path-to-diagram',
       'export-fold',
       'export-steps',
+      'export-video',
       '—',
       'delete-step',
     ]);
@@ -216,14 +218,16 @@ describe('buildFoldActions', () => {
   it('exports the active path once it has folded, read-only or not', () => {
     const bound = deps();
     const actions = buildFoldActions(at({ readOnly: true, state: 'broken' }), bound);
-    const out = ['export-fold', 'export-steps'] as const;
+    const out = ['export-fold', 'export-steps', 'export-video'] as const;
     expect(out.map((id) => [command(actions, id).label, command(actions, id).disabled])).toEqual([
       ['Export FOLD…', false],
       ['Export steps…', false],
+      ['Export video…', false],
     ]);
     for (const id of out) command(actions, id).run();
     expect(bound.exportFold).toHaveBeenCalledOnce();
     expect(bound.exportSteps).toHaveBeenCalledOnce();
+    expect(bound.exportVideo).toHaveBeenCalledOnce();
 
     const cases = [
       ['replaying', 'Still folding the steps.'],

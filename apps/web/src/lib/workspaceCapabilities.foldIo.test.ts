@@ -16,6 +16,7 @@ const FOLD_IO: WorkspaceCapabilityId[] = [
   'fold.export-fold',
   'fold.export-step',
   'fold.export-steps',
+  'fold.export-video',
 ];
 
 const IMPORTS = FOLD_IO.filter((id) => id.startsWith('fold.import'));

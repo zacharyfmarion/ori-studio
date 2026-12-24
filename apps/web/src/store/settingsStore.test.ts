@@ -893,3 +893,38 @@ describe('creasePatternFoldedFigureSpread', () => {
     expect((await freshSettingsStore()).getState().creasePatternFoldedFigureSpread).toBeNull();
   });
 });
+
+describe('foldVideoExport', () => {
+  const KEY = storageKey(STORAGE_KEYS.foldVideoExport);
+
+  it('opens on a square video at normal speed with captions, until one has been saved', async () => {
+    localStorage.removeItem(KEY);
+    expect((await freshSettingsStore()).getState().foldVideoExport).toEqual({
+      shape: 'square',
+      speed: 'normal',
+      captions: true,
+    });
+  });
+
+  it('remembers how the last video was made, and nothing else about it', async () => {
+    const made = { shape: 'tall', speed: 'fast', captions: false } as const;
+    useSettingsStore.getState().rememberFoldVideoExport({ ...made, scope: 'this' } as typeof made);
+    expect(useSettingsStore.getState().foldVideoExport).toEqual(made);
+    expect(readJson(KEY, null)).toEqual(made);
+    expect((await freshSettingsStore()).getState().foldVideoExport).toEqual(made);
+  });
+
+  it('reads what a newer build or a damaged store left there field by field', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ shape: 'round', speed: 'slow', captions: 'yes' }));
+    expect((await freshSettingsStore()).getState().foldVideoExport).toEqual({
+      shape: 'square',
+      speed: 'slow',
+      captions: true,
+    });
+    localStorage.setItem(KEY, JSON.stringify({ shape: 'toString', speed: null }));
+    expect((await freshSettingsStore()).getState().foldVideoExport).toMatchObject({
+      shape: 'square',
+      speed: 'normal',
+    });
+  });
+});

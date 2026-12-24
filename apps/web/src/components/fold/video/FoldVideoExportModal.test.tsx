@@ -1,0 +1,728 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FOLD_TURNTABLE } from '../../../fold/canvas/placed/foldPlacedCamera';
+import { FOLD_TURN_VIEW } from '../../../fold/canvas/placed/foldPlacedViews';
+import type {
+  FoldVideoPicture,
+  FoldVideoReading,
+  FoldVideoReadRequest,
+  FoldVideoRecording,
+  FoldVideoStudio,
+  ReadFoldVideo,
+} from '../../../fold/video/foldVideo';
+import type { FoldVideoServices } from '../../../fold/video/foldVideoServices';
+import { DEFAULT_FOLD_VIDEO_SETTINGS } from '../../../fold/video/foldVideoSettings';
+import { useFoldVideoUiStore } from '../../../fold/video/foldVideoUiStore';
+import { installFocusOriginTracker } from '../../../keyboard/focusOrigin';
+import { FakeFoldClock } from '../../../lib/foldMotion/foldTransport.fixtures';
+import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
+import type { FileService } from '../../../platform/fileService';
+import { useSettingsStore } from '../../../store/settingsStore';
+import { useWorkspaceStore } from '../../../store/workspaceStore';
+import { allByRole, byRole, queryByRole } from '../../../test/roleQueries';
+import { TooltipProvider } from '../../ui/Tooltip';
+import { FoldVideoExportDialog, FoldVideoExportModal } from './FoldVideoExportModal';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { track, toastSuccess, reportError } = vi.hoisted(() => ({
+  track: vi.fn(),
+  toastSuccess: vi.fn(),
+  reportError: vi.fn(),
+}));
+vi.mock('../../../monitoring', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../monitoring')>()),
+  reportError,
+}));
+vi.mock('../../../analytics/runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../analytics/runtime')>()),
+  track,
+}));
+vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
+
+/** Three steps of one second's fold: they start at 0, 1740 and 3480 ms, and it all lasts 6820. */
+const READING: FoldVideoReading = {
+  script: {
+    style: DEFAULT_PAPER_STYLE,
+    steps: [1, 2, 3].map((number) => ({ number, folds: [1000] })),
+  },
+  shown: 1,
+  means: { draws: true, records: true },
+};
+const ALL = { first: 0, last: 2 };
+
+/** Draws at once, and makes a file when the test says so. */
+class StandInStudio implements FoldVideoStudio {
+  readonly pictures: FoldVideoPicture[] = [];
+  readonly recordings: FoldVideoRecording[] = [];
+  drawFails = false;
+  private making: {
+    tell: (share: number) => void;
+    resolve: (bytes: Uint8Array | null) => void;
+    reject: (cause: Error) => void;
+  } | null = null;
+
+  open = async () => READING.means;
+  addStep = async () => undefined;
+  draw = async (picture: FoldVideoPicture) => {
+    this.pictures.push(picture);
+    if (this.drawFails) throw new Error('The context was lost.');
+    return { width: 2, height: 2, close: () => undefined } as ImageBitmap;
+  };
+  record = (recording: FoldVideoRecording, tell: (share: number) => void) => {
+    this.recordings.push(recording);
+    return new Promise<Uint8Array | null>((resolve, reject) => {
+      this.making = { tell, resolve, reject };
+    });
+  };
+  stop = async () => this.making?.resolve(null);
+
+  progress = (share: number) => act(() => this.making?.tell(share));
+  finish = () => act(async () => this.making?.resolve(new Uint8Array([1, 2, 3])));
+  fail = (message: string) => act(async () => this.making?.reject(new Error(message)));
+
+  /** The picture asked for last. */
+  get picture(): FoldVideoPicture {
+    const last = this.pictures.at(-1);
+    if (!last) throw new Error('No picture has been asked for.');
+    return last;
+  }
+}
+
+/** Reads a sequence as far as the test says. */
+class StandInReader {
+  requests: FoldVideoReadRequest[] = [];
+  private settle: { resolve: () => void; reject: (cause: Error) => void } | null = null;
+
+  read: ReadFoldVideo = (request) => {
+    this.requests.push(request);
+    return new Promise((resolve, reject) => {
+      this.settle = { resolve, reject };
+    });
+  };
+
+  open = (reading: Partial<FoldVideoReading> = {}) =>
+    act(() => this.requests.at(-1)?.onOpen({ ...READING, ...reading }));
+  /** A step is in; `cut`, its paper jumps. */
+  step = (step: number, cut = false) =>
+    act(() => this.requests.at(-1)?.onStep(step, cut ? 'crossing' : null));
+  finish = () => act(async () => this.settle?.resolve());
+  fail = (message: string) => act(async () => this.settle?.reject(new Error(message)));
+}
+
+let host: HTMLDivElement;
+let root: Root;
+let clock: FakeFoldClock;
+let studio: StandInStudio;
+let reader: StandInReader;
+let startStudio: ReturnType<typeof vi.fn<FoldVideoServices['startStudio']>>;
+let end: ReturnType<typeof vi.fn<() => void>>;
+let saveBinaryFile: ReturnType<typeof vi.fn<FileService['saveBinaryFile']>>;
+let stopTrackingFocus: () => void;
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    transferFromImageBitmap: () => undefined,
+  } as unknown as ImageBitmapRenderingContext);
+  stopTrackingFocus = installFocusOriginTracker();
+  clock = new FakeFoldClock();
+  studio = new StandInStudio();
+  reader = new StandInReader();
+  end = vi.fn();
+  startStudio = vi.fn(() => ({ studio, end }));
+  saveBinaryFile = vi.fn(async ({ suggestedName }) => ({ name: suggestedName, path: null }));
+  useSettingsStore.setState({ foldVideoExport: DEFAULT_FOLD_VIDEO_SETTINGS });
+  useWorkspaceStore.setState({ workspaceTitle: 'Box', foldSequences: [] });
+  useFoldVideoUiStore.setState({ request: null });
+  for (const mock of [track, toastSuccess, reportError]) mock.mockClear();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  stopTrackingFocus();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** The window as it opens: nothing read. */
+function open(): void {
+  const services: FoldVideoServices = {
+    startStudio,
+    read: reader.read,
+    fileService: () => ({ saveBinaryFile }) as unknown as FileService,
+    clock,
+  };
+  act(() => useFoldVideoUiStore.getState().open(null, 0));
+  const { request } = useFoldVideoUiStore.getState();
+  if (!request) throw new Error('The window was not asked for.');
+  act(() =>
+    root.render(
+      <TooltipProvider>
+        <FoldVideoExportDialog key={request.id} request={request} makeServices={() => services} />
+      </TooltipProvider>
+    )
+  );
+}
+
+/** Open, with every step in and the first picture up. */
+async function ready(
+  reading: Partial<FoldVideoReading> = {},
+  cuts: readonly number[] = []
+): Promise<void> {
+  open();
+  reader.open(reading);
+  (reading.script ?? READING.script).steps.forEach((_, step) =>
+    reader.step(step, cuts.includes(step))
+  );
+  await reader.finish();
+  await act(async () => {});
+}
+
+const isOpen = () => useFoldVideoUiStore.getState().request !== null;
+const button = (name: string) => byRole(host, 'button', name) as HTMLButtonElement;
+const exportButton = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+const isOff = (control: HTMLButtonElement) =>
+  control.disabled || control.getAttribute('aria-disabled') === 'true';
+const click = (control: HTMLElement) => act(async () => control.click());
+const choose = (name: string) => click(button(name));
+const slider = () =>
+  host.querySelector<HTMLInputElement>('input[aria-label="Position in the video"]')!;
+const canvas = () => byRole(host, 'img', 'Export preview');
+const alert = () => allByRole(host, 'alert')[0]?.textContent ?? null;
+/** The time shown, and the whole of it. */
+const time = () => /\d+:\d\d \/ \d+:\d\d/.exec(host.textContent)?.[0];
+
+async function press(key: string, init: KeyboardEventInit = {}): Promise<KeyboardEvent> {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  await act(async () => (document.activeElement ?? document.body).dispatchEvent(event));
+  return event;
+}
+
+/** The clock moves on, and whatever it asked for is drawn. */
+const playFor = (ms: number) => act(async () => clock.frame(ms));
+
+async function drag(right: number, down: number): Promise<void> {
+  const picture = canvas();
+  // jsdom has no pointer capture.
+  Object.assign(picture, { setPointerCapture: () => {}, releasePointerCapture: () => {} });
+  const at = (type: string, x: number, y: number) =>
+    picture.dispatchEvent(
+      new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, button: 0, bubbles: true })
+    );
+  await act(async () => {
+    at('pointerdown', 100, 100);
+    at('pointermove', 100 + right, 100 + down);
+    at('pointerup', 100 + right, 100 + down);
+  });
+}
+
+describe('opening the window', () => {
+  it('is there before anything is read, its choices open and Export off', () => {
+    open();
+    expect(byRole(document, 'dialog', 'Export video')).toBeDefined();
+    expect(host.textContent).toContain('Working out the motion…');
+    expect(isOff(exportButton())).toBe(true);
+    expect(isOff(button('Play'))).toBe(true);
+    expect(isOff(button('Wide'))).toBe(false);
+    expect(studio.pictures).toEqual([]);
+  });
+
+  it('counts the steps in, then names the file and its size', async () => {
+    open();
+    reader.open();
+    expect(host.textContent).toContain('Working out the motion… 0 of 3');
+    // How long it will be is known at once.
+    expect(time()).toBe('0:00 / 0:06');
+    reader.step(0);
+    reader.step(1);
+    expect(host.textContent).toContain('Working out the motion… 2 of 3');
+    expect(isOff(exportButton())).toBe(true);
+    reader.step(2);
+    await reader.finish();
+    expect(host.textContent).toContain('Box.mp4 · 1080 × 1080');
+    expect(isOff(exportButton())).toBe(false);
+  });
+
+  it('says which steps jump once they are all in, of the ones it plays', async () => {
+    open();
+    reader.open();
+    reader.step(0);
+    reader.step(1, true);
+    expect(host.textContent).toContain('Drag the picture to choose the angle.');
+    expect(host.textContent).not.toContain('Step 2 cuts');
+    reader.step(2);
+    await reader.finish();
+    expect(host.textContent).toContain('Step 2 cuts to its result; everything else moves.');
+    await choose('This step');
+    expect(host.textContent).toContain('Step 2 cuts to its result.');
+    expect(host.textContent).not.toContain('everything else moves');
+  });
+
+  it('opens once: asked for again, it goes on as it is', async () => {
+    await ready();
+    await playFor(2000);
+    const { request } = useFoldVideoUiStore.getState();
+    act(() => useFoldVideoUiStore.getState().open(null, 0));
+    expect(useFoldVideoUiStore.getState().request).toBe(request);
+    expect(startStudio).toHaveBeenCalledOnce();
+    expect(time()).toBe('0:02 / 0:06');
+  });
+
+  it('has no step to export alone while the flat sheet is on screen, and says why', async () => {
+    await ready({ shown: null });
+    expect(isOff(button('This step'))).toBe(true);
+    await choose('This step');
+    expect(studio.picture.range).toEqual(ALL);
+    act(() => button('This step').focus());
+    expect(document.body.textContent).toContain('The flat sheet is on screen.');
+  });
+
+  it('says so when the browser cannot draw the model, and reads no further', async () => {
+    open();
+    reader.open({ means: { draws: false, records: false } });
+    expect(alert()).toContain('can’t draw the model in 3D');
+    expect(reader.requests[0]?.signal.aborted).toBe(true);
+    expect(isOff(exportButton())).toBe(true);
+    expect(host.textContent).not.toContain('Drag the picture');
+  });
+
+  it('plays, but does not export, where the browser cannot make a video', async () => {
+    await ready({ means: { draws: true, records: false } });
+    expect(alert()).toContain('can’t make MP4 videos');
+    expect(isOff(exportButton())).toBe(true);
+    expect(button('Pause')).toBeDefined();
+  });
+});
+
+describe('the preview', () => {
+  it('plays by itself once every step is in, and stays on its last picture', async () => {
+    await ready();
+    expect(studio.picture.at).toBe(0);
+    await playFor(3000);
+    expect(studio.picture.at).toBe(3000);
+    expect(time()).toBe('0:03 / 0:06');
+    await playFor(9000);
+    expect(studio.picture.at).toBe(6820);
+    expect(button('Play')).toBeDefined();
+    expect(clock.pendingFrames).toBe(0);
+    await choose('Play');
+    expect(studio.picture.at).toBe(0);
+    expect(button('Pause')).toBeDefined();
+  });
+
+  it('waits to be played where the system asks for less motion', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await ready();
+    expect(studio.pictures).toHaveLength(1);
+    expect(button('Play')).toBeDefined();
+    await choose('Play');
+    await playFor(1000);
+    expect(studio.picture.at).toBe(1000);
+  });
+
+  it('goes where the slider is put, and stands still there', async () => {
+    await ready();
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setValue?.call(slider(), '60');
+      slider().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(studio.picture.at).toBeCloseTo(2000);
+    expect(time()).toBe('0:02 / 0:06');
+    expect(button('Play')).toBeDefined();
+    expect(slider().getAttribute('aria-valuetext')).toBe('0:02 of 0:06');
+  });
+
+  it('plays and pauses on Space, and steps on the arrows', async () => {
+    await ready();
+    expect((await press(' ')).defaultPrevented).toBe(true);
+    expect(button('Play')).toBeDefined();
+    await press('ArrowRight');
+    expect(studio.picture.at).toBe(1740);
+    await press('ArrowRight');
+    await press('ArrowLeft');
+    expect(studio.picture.at).toBe(1740);
+    expect(button('Play')).toBeDefined();
+    await press(' ');
+    expect(button('Pause')).toBeDefined();
+    // A chord is not the player's.
+    await press('ArrowRight', { altKey: true });
+    expect(studio.picture.at).toBe(1740);
+  });
+
+  it('leaves Space to a button the keyboard is on, and the arrows to the slider', async () => {
+    await ready();
+    await press('Tab');
+    act(() => button('Slow').focus());
+    expect((await press(' ')).defaultPrevented).toBe(false);
+    expect(button('Pause')).toBeDefined();
+    act(() => slider().focus());
+    expect((await press('ArrowRight')).defaultPrevented).toBe(false);
+    expect(studio.picture.at).toBe(0);
+    expect((await press(' ')).defaultPrevented).toBe(true);
+    expect(button('Play')).toBeDefined();
+  });
+
+  it('takes Space back from a button that was only clicked', async () => {
+    await ready();
+    act(() => {
+      button('Slow').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      button('Slow').focus();
+    });
+    expect((await press(' ')).defaultPrevented).toBe(true);
+    expect(button('Play')).toBeDefined();
+  });
+
+  it('turns the model as the picture is dragged, held by the turntable', async () => {
+    await ready();
+    expect(studio.picture.look.orbit).toEqual(FOLD_TURN_VIEW);
+    expect(queryByRole(host, 'button', 'Reset view')).toBeNull();
+    await drag(80, 0);
+    const { orbit } = studio.picture.look;
+    expect(orbit.yaw).not.toBeCloseTo(FOLD_TURN_VIEW.yaw);
+    expect(orbit.pitch).toBeCloseTo(FOLD_TURN_VIEW.pitch);
+    await drag(0, 5000);
+    const { pitch } = studio.picture.look.orbit;
+    expect(pitch).toBeGreaterThanOrEqual(FOLD_TURNTABLE.minPitch);
+    expect(pitch).toBeLessThanOrEqual(FOLD_TURNTABLE.maxPitch);
+    expect(button('Pause')).toBeDefined();
+  });
+
+  it('puts the angle back on Reset view or a double-click', async () => {
+    await ready();
+    await drag(80, 30);
+    await choose('Reset view');
+    expect(studio.picture.look.orbit).toEqual(FOLD_TURN_VIEW);
+    expect(queryByRole(host, 'button', 'Reset view')).toBeNull();
+    await drag(80, 30);
+    await act(async () =>
+      canvas().dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+    );
+    expect(studio.picture.look.orbit).toEqual(FOLD_TURN_VIEW);
+  });
+
+  it('says when a picture cannot be drawn, once, and tries again when asked', async () => {
+    studio.drawFails = true;
+    await ready();
+    expect(alert()).toContain('Couldn’t draw the preview.');
+    expect(button('Play')).toBeDefined();
+    expect(reportError).toHaveBeenCalledOnce();
+    studio.drawFails = false;
+    await choose('Try again');
+    expect(alert()).toBeNull();
+    // It can still make the file.
+    expect(isOff(exportButton())).toBe(false);
+  });
+});
+
+describe('the choices', () => {
+  it('keep the place and go on playing, whatever they change of the picture', async () => {
+    await ready();
+    await playFor(2000);
+    await choose('Tall');
+    expect(studio.picture).toMatchObject({ at: 2000, look: { shape: 'tall', captions: true } });
+    expect(host.textContent).toContain('Box.mp4 · 1080 × 1920');
+    await click(byRole(host, 'switch', 'Captions'));
+    expect(studio.picture).toMatchObject({ at: 2000, look: { shape: 'tall', captions: false } });
+    await choose('Fast');
+    expect(studio.picture.at).toBe(2000);
+    expect(time()).toBe('0:01 / 0:04');
+    expect(button('Pause')).toBeDefined();
+    await playFor(1000);
+    expect(studio.picture.at).toBe(3700);
+  });
+
+  it('start over for other steps', async () => {
+    await ready();
+    await playFor(2000);
+    await choose('This step');
+    expect(studio.picture).toMatchObject({ at: 0, range: { first: 1, last: 1 } });
+    expect(time()).toBe('0:00 / 0:03');
+    expect(host.textContent).toContain('Box-step-2.mp4');
+    expect(button('Pause')).toBeDefined();
+  });
+
+  it('are what the file is made of', async () => {
+    await ready();
+    await choose('This step');
+    await choose('Wide');
+    await choose('Slow');
+    await click(byRole(host, 'switch', 'Captions'));
+    await drag(80, 30);
+    await click(exportButton());
+    expect(studio.recordings).toEqual([
+      {
+        range: { first: 1, last: 1 },
+        speed: 'slow',
+        look: { shape: 'wide', captions: false, orbit: studio.picture.look.orbit },
+      },
+    ]);
+    await studio.finish();
+    expect(saveBinaryFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bytes: new Uint8Array([1, 2, 3]),
+        suggestedName: 'Box-step-2.mp4',
+        mimeType: 'video/mp4',
+      })
+    );
+  });
+
+  it('open as they were for the last video saved, but for the steps and the angle', async () => {
+    await ready();
+    await choose('This step');
+    await choose('Tall');
+    await choose('Slow');
+    await drag(80, 30);
+    await click(exportButton());
+    await studio.finish();
+    expect(isOpen()).toBe(false);
+
+    await ready();
+    expect(studio.picture).toMatchObject({
+      range: ALL,
+      look: { shape: 'tall', captions: true, orbit: FOLD_TURN_VIEW },
+    });
+    await choose('Wide');
+    await choose('Cancel');
+    expect(useSettingsStore.getState().foldVideoExport).toEqual({
+      shape: 'tall',
+      speed: 'slow',
+      captions: true,
+    });
+  });
+});
+
+describe('exporting', () => {
+  it('holds the preview and the choices, and shows how far it is', async () => {
+    await ready();
+    await playFor(2000);
+    await click(exportButton());
+    expect(clock.pendingFrames).toBe(0);
+    for (const control of [button('This step'), button('Tall'), button('Slow'), button('Play')]) {
+      expect(isOff(control)).toBe(true);
+    }
+    expect(slider().disabled).toBe(true);
+    const asked = studio.pictures.length;
+    studio.progress(0.426);
+    const bar = byRole(host, 'progressbar', 'Making the video');
+    expect(bar.getAttribute('aria-valuenow')).toBe('42');
+    expect(exportButton().textContent).toContain('42%');
+    await press(' ');
+    expect(studio.pictures).toHaveLength(asked);
+    await studio.finish();
+    expect(toastSuccess).toHaveBeenCalledWith('Exported Box.mp4');
+    expect(isOpen()).toBe(false);
+  });
+
+  it('ends on Stop, and leaves the window as it was', async () => {
+    await ready();
+    await playFor(2000);
+    await click(exportButton());
+    studio.progress(0.5);
+    await choose('Stop');
+    expect(saveBinaryFile).not.toHaveBeenCalled();
+    expect(isOpen()).toBe(true);
+    expect(time()).toBe('0:02 / 0:06');
+    expect(host.textContent).toContain('Box.mp4 · 1080 × 1080');
+    expect(queryByRole(host, 'progressbar', 'Making the video')).toBeNull();
+    expect(alert()).toBeNull();
+    await choose('Play');
+    await playFor(1000);
+    expect(studio.picture.at).toBe(3000);
+    // And can be started again.
+    await click(exportButton());
+    expect(studio.recordings).toHaveLength(2);
+  });
+
+  it('stops on Escape or the close button, which close it when it is not exporting', async () => {
+    await ready();
+    for (const ends of [() => press('Escape'), () => choose('Close Export video')]) {
+      await click(exportButton());
+      await ends();
+      expect(isOpen()).toBe(true);
+      expect(isOff(exportButton())).toBe(false);
+    }
+    // A press beside the window is no way to end minutes of work.
+    await click(exportButton());
+    const dialog = byRole(document, 'dialog', 'Export video');
+    await act(async () => dialog.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    expect(host.textContent).toContain('Stop');
+    await choose('Stop');
+    await press('Escape');
+    expect(isOpen()).toBe(false);
+  });
+
+  it('keeps the finished video when it was not saved, until something that changes it does', async () => {
+    saveBinaryFile.mockResolvedValue(null);
+    await ready();
+    await click(exportButton());
+    await studio.finish();
+    expect(isOpen()).toBe(true);
+    expect(isOff(exportButton())).toBe(false);
+    await click(exportButton());
+    expect(studio.recordings).toHaveLength(1);
+    expect(saveBinaryFile).toHaveBeenCalledTimes(2);
+    expect(saveBinaryFile.mock.calls[1]?.[0].bytes).toEqual(new Uint8Array([1, 2, 3]));
+
+    await choose('Slow');
+    await click(exportButton());
+    expect(studio.recordings).toHaveLength(2);
+  });
+
+  it('says why a video could not be made, or saved', async () => {
+    await ready();
+    await click(exportButton());
+    await studio.fail('The encoder stopped answering.');
+    expect(alert()).toContain('Couldn’t export: The encoder stopped answering.');
+    expect(isOff(exportButton())).toBe(false);
+
+    saveBinaryFile.mockRejectedValueOnce(new Error('The disk is full.'));
+    await click(exportButton());
+    expect(alert()).toBeNull();
+    await studio.finish();
+    expect(alert()).toContain('Couldn’t export: The disk is full.');
+    // It is made: only the saving is left to do.
+    await click(exportButton());
+    expect(studio.recordings).toHaveLength(2);
+    expect(isOpen()).toBe(false);
+  });
+
+  it('says when the steps could not be read, and reads them again when asked', async () => {
+    open();
+    reader.open();
+    await reader.fail('The engine stopped.');
+    expect(alert()).toContain('Couldn’t work out how the paper moves.');
+    expect(isOff(exportButton())).toBe(true);
+    await choose('Try again');
+    expect(end).toHaveBeenCalledOnce();
+    expect(startStudio).toHaveBeenCalledTimes(2);
+    expect(alert()).toBeNull();
+    reader.open();
+    await reader.finish();
+    expect(isOff(exportButton())).toBe(false);
+  });
+
+  it('ends the studio and what it is reading as the window closes', async () => {
+    open();
+    reader.open();
+    const signal = reader.requests[0]?.signal;
+    expect(signal?.aborted).toBe(false);
+    await choose('Cancel');
+    expect(isOpen()).toBe(false);
+    act(() => root.render(null));
+    expect(signal?.aborted).toBe(true);
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  it('closes, uncounted, when the sequence it was opened on goes', () => {
+    useWorkspaceStore.setState({ foldLoadId: 7 });
+    act(() => useFoldVideoUiStore.getState().open(null, 7));
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <FoldVideoExportModal sentence={() => ''} />
+        </TooltipProvider>
+      )
+    );
+    expect(queryByRole(document, 'dialog', 'Export video')).not.toBeNull();
+    act(() => useWorkspaceStore.setState({ foldLoadId: 8 }));
+    expect(queryByRole(document, 'dialog', 'Export video')).toBeNull();
+    expect(isOpen()).toBe(false);
+    expect(track).not.toHaveBeenCalledWith('fold video export dismissed', expect.anything());
+  });
+});
+
+describe('what is counted', () => {
+  it('a video saved, by its choices', async () => {
+    await ready({}, [2]);
+    await choose('Wide');
+    await drag(80, 30);
+    await click(exportButton());
+    clock.wait(12_000);
+    await studio.finish();
+    expect(track).toHaveBeenCalledExactlyOnceWith('fold video exported', {
+      scope: 'all',
+      shape: 'wide',
+      speed: 'normal',
+      captions: 'on',
+      turned: 'yes',
+      cuts: 'some',
+      step_count_bucket: expect.any(String),
+      encode_ms_bucket: expect.any(String),
+    });
+  });
+
+  it('a window closed without a video, by how the last press of Export went', async () => {
+    const dismissed = (last_save: string, scope = 'all') =>
+      expect(track).toHaveBeenLastCalledWith('fold video export dismissed', { scope, last_save });
+
+    await ready();
+    await choose('This step');
+    await choose('Cancel');
+    dismissed('none', 'this');
+
+    await ready();
+    await click(exportButton());
+    await choose('Stop');
+    await press('Escape');
+    dismissed('stopped');
+
+    saveBinaryFile.mockResolvedValueOnce(null);
+    await ready();
+    await click(exportButton());
+    await studio.finish();
+    await choose('Cancel');
+    dismissed('cancelled');
+
+    await ready();
+    await click(exportButton());
+    await studio.fail('The encoder stopped answering.');
+    await choose('Cancel');
+    dismissed('failed');
+  });
+
+  it('a failure, by its stage, with the error to the crash reports', async () => {
+    const failed = (stage: string) => {
+      expect(track).toHaveBeenLastCalledWith('fold video export failed', { stage });
+      expect(reportError).toHaveBeenLastCalledWith(expect.any(Error), {
+        surface: 'fold:video-export',
+        tags: { stage },
+      });
+    };
+    open();
+    await reader.fail('The engine stopped.');
+    failed('read');
+
+    studio.drawFails = true;
+    await choose('Try again');
+    reader.open();
+    await reader.finish();
+    failed('draw');
+
+    await click(exportButton());
+    await studio.fail('The encoder stopped answering.');
+    failed('encode');
+
+    saveBinaryFile.mockRejectedValueOnce(new Error('The disk is full.'));
+    await click(exportButton());
+    await studio.finish();
+    failed('save');
+  });
+});

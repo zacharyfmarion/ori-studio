@@ -1,0 +1,25 @@
+/* Play, the place in the video and its time, under the preview (FoldVideoPlayerRow.tsx). */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.place {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.place[data-disabled] {
+  opacity: 0.5;
+}
+
+.time {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
