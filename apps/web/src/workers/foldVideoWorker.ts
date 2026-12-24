@@ -15,8 +15,12 @@ import { createFoldVideoStudio } from '../fold/video/foldVideoStudio';
 import { FoldVideoSurface } from '../fold/video/foldVideoSurface';
 import { canWriteMp4, openMp4Writer, type Mp4Format } from '../lib/video/mp4Writer';
 
-/** Bits a second for each pixel: thin lines on flat colours stay sharp well below what filmed pictures need. */
-const BITS_PER_PIXEL = 1.03;
+/**
+ * Bits a second the encoder may spend for each pixel. At 1 the thin lines of a
+ * model with many layers smear while it moves; from 3 up the file grows no more,
+ * and its pictures are the drawn ones to the eye.
+ */
+const BITS_PER_PIXEL = 3;
 
 const formatOf = ({ width, height }: FoldVideoSize): Mp4Format => ({
   width,
