@@ -94,7 +94,7 @@ use crate::folding::{EquivalenceCondition, EquivalenceConditionSet, HierarchyRel
 use crate::folding3d::Fold3dTolerances;
 use crate::folding3d::census::FoldedLineIndex;
 use crate::folding3d::conflicts::Fold3dConflicts;
-use crate::folding3d::placement::{Placement3d, sub, unit};
+use crate::folding3d::placement::{Placement3d, between, sub, unit};
 use crate::folding3d::planes::{PlaneId, PlaneIndex};
 use crate::geometry::{Point, Polygon, PolygonIntersection};
 
@@ -292,12 +292,6 @@ impl Fold3dConstraints {
                 .cross(faces, planes, [between(line, from), between(line, to)]);
         }
     }
-}
-
-/// The point `t` of the way along a line.
-fn between(line: (Vec3, Vec3), t: f64) -> Vec3 {
-    let along = sub(line.1, line.0);
-    [0, 1, 2].map(|i| line.0[i] + along[i] * t)
 }
 
 impl Default for Fold3dConstraints {

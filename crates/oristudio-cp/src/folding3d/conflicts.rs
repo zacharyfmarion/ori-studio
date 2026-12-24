@@ -3,10 +3,11 @@
 //!
 //! **Ori Studio native.** See [`crate::folding3d`].
 //!
-//! Two checks feed it, and each brings a proof rather than a suspicion:
+//! Three checks feed it, and each brings a proof rather than a suspicion:
 //!
 //! - [`super::constraints`]: a folded crease that passes through a face, and two
 //!   creases or two sheets that cross on one folded line;
+//! - [`super::face_crossing`]: two faces that cross away from any crease;
 //! - [`super::order::contradictions`]: two layers that each have to lie above
 //!   the other. They cross nowhere, so they bring their faces and no line.
 //!
@@ -68,6 +69,16 @@ impl Fold3dConflicts {
     /// Two layers that each have to lie above the other.
     pub(crate) fn contradict(&mut self, pair: (usize, usize)) {
         self.faces.extend([pair.0, pair.1]);
+    }
+
+    /// Everything `other` found, added to this.
+    pub(crate) fn absorb(&mut self, other: Self) {
+        self.faces.extend(other.faces);
+        for (planes, line) in other.lines {
+            for stretch in line.stretches {
+                self.mark(planes, stretch.ends);
+            }
+        }
     }
 
     /// Every face in a conflict, ascending.
@@ -173,8 +184,10 @@ mod tests {
     fn each_pair_of_planes_has_its_own_line() {
         let mut found = Fold3dConflicts::new(1e-6);
         found.cross(&[0, 1], (0, 1), [x(0.0), x(1.0)]);
-        found.cross(&[0, 2], (0, 2), [x(0.0), x(1.0)]);
-        found.cross(&[0, 1], (0, 1), [x(1.0), x(2.0)]);
+        let mut more = Fold3dConflicts::new(1e-6);
+        more.cross(&[0, 2], (0, 2), [x(0.0), x(1.0)]);
+        more.cross(&[0, 1], (0, 1), [x(1.0), x(2.0)]);
+        found.absorb(more);
         assert_eq!(found.lines(), vec![[x(0.0), x(2.0)], [x(0.0), x(1.0)]]);
         assert_eq!(found.line_count(), 2);
     }

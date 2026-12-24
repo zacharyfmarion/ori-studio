@@ -75,6 +75,11 @@ const COVERAGE: &[(&str, &str)] = &[
          with it",
     ),
     (
+        "corpus_face_crossings_sit_clear_of_the_limit",
+        "which admitted models have faces that pass through each other, and that \
+         the limit telling those from drawn seams sits in an empty band",
+    ),
+    (
         "corpus_folded_form_frames_stay_under_the_cap",
         "the FOLD `foldedForm` frame builds on every admitted model, welds to \
          within the loop gap the gate bounded, and stays far under the export cap",
@@ -1030,6 +1035,82 @@ fn corpus_boundary_reports_every_model() {
     assert!(
         widest < 4 * 1024 * 1024,
         "the widest face-ring payload grew to {widest} bytes"
+    );
+}
+
+/// Where `poke_through_relative` sits, measured rather than asserted.
+///
+/// Edges drawn to meet pass each other by a hair once the fold angles are
+/// rounded, and the kirigami models in the corpus are full of them. Paper that
+/// really goes through comes out much further. The limit is only defensible with
+/// an empty band around it, so a model landing between half of it and four times
+/// it fails here.
+#[test]
+fn corpus_face_crossings_sit_clear_of_the_limit() {
+    use oristudio_cp::folding3d::{
+        Fold3dTolerances, admit, census_placement, face_crossings, tolerance_refusal,
+    };
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let Some(root) = corpus("corpus_face_crossings_sit_clear_of_the_limit") else {
+        return;
+    };
+    let limit = Fold3dTolerances::DEFAULT.poke_through_relative;
+
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    let mut checked = 0usize;
+    let mut crossing: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut in_the_band: Vec<String> = Vec::new();
+    for path in measurable_files(&root) {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if !names.insert(name.clone()) {
+            continue;
+        }
+        let Ok(model) = read_fold(&path)
+            .and_then(|fold| import_fold_document(&fold).map_err(|error| format!("{error:?}")))
+        else {
+            continue;
+        };
+        let Ok(admission) = admit(&model.line_segments, 1) else {
+            continue;
+        };
+        let placement = &admission.placement;
+        let (index, _) = census_placement(placement, Fold3dTolerances::DEFAULT);
+        if tolerance_refusal(&index, placement.span).is_some() {
+            continue;
+        }
+        checked += 1;
+        let [half, at, four_times] = [0.5, 1.0, 4.0].map(|factor| {
+            let tolerances = Fold3dTolerances {
+                poke_through_relative: limit * factor,
+                ..Fold3dTolerances::DEFAULT
+            };
+            let found = face_crossings(placement, &index, tolerances).expect("not cancelled");
+            (found.faces().collect::<Vec<_>>(), found.line_count())
+        });
+        if half != at || at != four_times {
+            in_the_band.push(format!("{name}: {half:?} / {at:?} / {four_times:?}"));
+        }
+        if at.1 > 0 {
+            crossing.insert(name, (at.0.len(), at.1));
+        }
+    }
+
+    println!("\n{checked} models placed; faces pass through each other in:");
+    for (name, (faces, lines)) in &crossing {
+        println!("  {name:<44} {faces:>4} faces along {lines} line(s)");
+    }
+    assert!(checked >= 30, "only {checked} models placed");
+    assert!(
+        in_the_band.is_empty(),
+        "crossings between half the limit and four times it: {in_the_band:#?}"
+    );
+    assert!(
+        crossing.contains_key("birdBase.fold"),
+        "the bird base's crossing went unseen"
     );
 }
 

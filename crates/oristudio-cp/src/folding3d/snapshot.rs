@@ -73,8 +73,8 @@ pub struct Fold3dSnapshot {
 
     // --- 3D only -------------------------------------------------------------
     /// The headline conclusion. See [`Fold3dVerdict`] for the precedence rule
-    /// among the three non-`Folded` conditions, and note that `Folded` means
-    /// *no crossing was detected*, never *no crossing exists*.
+    /// among the non-`Folded` conditions, and note that `Folded` means *no
+    /// crossing was detected*, never *no crossing exists*.
     pub verdict: Fold3dVerdict,
     pub diagnostics: Fold3dDiagnosticsSummary,
     pub census: Fold3dCensusSummary,
@@ -216,12 +216,14 @@ pub struct Fold3dPlaneSummary {
     pub offset_diameter: f64,
 }
 
-/// The creases that pass through paper, whatever the layer order is.
+/// Where the paper passes through itself, whatever the layer order is.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Crossings {
-    /// The first few; `crease_count` is exact.
+    /// The first few creases that go through paper; `crease_count` is exact.
     pub(crate) creases: Vec<Fold3dCrossing>,
     pub(crate) crease_count: usize,
+    /// The lines faces cross along away from any crease.
+    pub(crate) face_count: usize,
 }
 
 /// Assemble the snapshot for one solution.
@@ -326,6 +328,9 @@ fn verdict_of(
                 vertices: admission.diagnostics.local_crossings.len(),
             }
         }
+        Ok(_) if crossings.face_count > 0 => Fold3dVerdict::FaceCrossing {
+            crossings: crossings.face_count,
+        },
         Ok(_) => Fold3dVerdict::Folded,
     }
 }

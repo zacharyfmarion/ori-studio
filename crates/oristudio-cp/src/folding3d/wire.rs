@@ -329,20 +329,27 @@ impl From<Fold3dCrossing> for Fold3dCrossingWire {
 ///
 /// # Precedence
 ///
-/// The three non-`Folded` conditions are independent and can co-occur, so the
-/// composition site applies one documented order and the snapshot carries every
-/// count separately, losing nothing:
+/// The non-`Folded` conditions are independent and can co-occur, so the
+/// composition site applies one documented order:
 ///
 /// 1. `NoLayerOrder` — the ordering solver could not answer at all.
-/// 2. `TransversalCrossing` — face-vs-face, a self-intersection **no layer
-///    order repairs**.
+/// 2. `TransversalCrossing` — a folded crease passes through paper, which **no
+///    layer order repairs**.
 /// 3. `LocalCrossing` — the folded link at a vertex crosses itself.
-/// 4. `Folded`.
+/// 4. `FaceCrossing` — two faces pass through each other away from any crease,
+///    which no layer order repairs either.
+/// 5. `Folded`.
 ///
-/// The order runs from "the strongest thing the pipeline can say" outward. Note
-/// what `Folded` does and does not mean: the crossing predicate is sound but
-/// **not complete**, so it means *no crossing was detected*, never *no crossing
-/// exists*.
+/// `FaceCrossing` comes last because the other two name a crease or a vertex to
+/// look at, and paper that crosses itself there has faces that cross too. What
+/// the headline leaves out is still on the figure: the render model marks every
+/// face and line involved, whatever the verdict
+/// ([`crate::folding3d::conflicts`]).
+///
+/// Note what `Folded` does and does not mean: faces are held to
+/// [`Fold3dTolerances::poke_through_relative`], and sheets lying in one plane
+/// are the ordering solver's business, so it means *no crossing was detected*,
+/// never *no crossing exists*.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "verdict", rename_all = "snake_case")]
 pub enum Fold3dVerdict {
@@ -351,8 +358,13 @@ pub enum Fold3dVerdict {
     LocalCrossing {
         vertices: usize,
     },
-    /// Crossings no layer order repairs; the count is exact.
+    /// Folded creases that pass through paper; the count is exact.
     TransversalCrossing {
+        crossings: usize,
+    },
+    /// The separate lines along which faces pass through each other; the count
+    /// is exact.
+    FaceCrossing {
         crossings: usize,
     },
     /// The figure still draws — only the stacking is unavailable.
@@ -536,6 +548,17 @@ mod tests {
         // code does not compile; a new arm with one fails here until it is
         // listed above, which is what keeps the i18n table honest.
         assert_eq!(codes.len(), 10);
+    }
+
+    /// The frontend switches on the tag, and reads the count beside it.
+    #[test]
+    fn a_face_crossing_serializes_as_its_tag_and_its_count() {
+        let json =
+            serde_json::to_value(Fold3dVerdict::FaceCrossing { crossings: 2 }).expect("serializes");
+        assert_eq!(
+            json,
+            serde_json::json!({ "verdict": "face_crossing", "crossings": 2 })
+        );
     }
 
     /// `CellError` is flattened, not nested: one `switch` on `code` reaches it.

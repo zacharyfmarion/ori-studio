@@ -29,6 +29,7 @@
 //! because they have different consequences at the UI: a refusal offers the
 //! inline simulator, a verdict draws.
 
+use crate::cancel::Cancelled;
 use crate::folding::FoldedFigureModel;
 use crate::folding3d::admit::{Admission, admit_with};
 use crate::folding3d::aux_lines::{Folded3dAuxLines, folded3d_aux_lines};
@@ -37,7 +38,8 @@ use crate::folding3d::census::{
     Fold3dCensus, census_placement, folded_line_index, tolerance_refusal,
 };
 use crate::folding3d::conflicts::Fold3dConflicts;
-use crate::folding3d::constraints::build_constraints;
+use crate::folding3d::constraints::{Fold3dConstraints, build_constraints};
+use crate::folding3d::face_crossing::face_crossings;
 use crate::folding3d::given::{
     Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_figure,
 };
@@ -46,6 +48,7 @@ use crate::folding3d::model::{Folded3dRenderModel, RenderModelError, render_mode
 use crate::folding3d::order::{
     Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, contradictions,
 };
+use crate::folding3d::placement::Placement3d;
 use crate::folding3d::planes::PlaneIndex;
 use crate::folding3d::snapshot::{Crossings, Fold3dSnapshot, snapshot};
 use crate::folding3d::{Fold3dRefusal, Fold3dTolerances};
@@ -196,6 +199,9 @@ impl Fold3dSession {
     /// arrangement that does not trace is the verdict it is for a searched
     /// figure. A cell holding a
     /// pair the order leaves out is reported undetermined, never tie-broken.
+    /// Faces that pass through each other are reported whatever the order says;
+    /// a crease that passes through paper is not looked for, since that comes
+    /// out of the constraints only a search builds.
     /// An order too large for the figure to keep is refused first, before
     /// anything is measured ([`GivenOrderError::TooLarge`],
     /// [`GIVEN_ORDER_MAX_BYTES`]).
@@ -220,7 +226,11 @@ impl Fold3dSession {
             Some(cells) => (cells, None),
             None => arrange(&admission, &index, &census, tolerances)?,
         };
-        let conflicts = Fold3dConflicts::default();
+        let conflicts = face_crossings(&admission.placement, &index, tolerances)?;
+        let crossings = Crossings {
+            face_count: conflicts.line_count(),
+            ..Crossings::default()
+        };
         let render = render_model(
             &admission.placement,
             &index,
@@ -237,7 +247,7 @@ impl Fold3dSession {
             enumerator: None,
             order_error: cells_error,
             given: Some((given, ordering)),
-            crossings: Crossings::default(),
+            crossings,
             conflicts,
             render,
         })
@@ -258,7 +268,8 @@ impl Fold3dSession {
         } = measure(segments, starting_face_id, tolerances)?;
         let lines = folded_line_index(&admission.placement, &index, tolerances);
         let constraints = build_constraints(&admission.placement, &index, &lines, tolerances);
-        let mut conflicts = constraints.conflicts.clone();
+        let (crossings, mut conflicts) =
+            self_crossings(&admission.placement, &index, &constraints, tolerances)?;
         let enumerator = if order_error.is_some() {
             None
         } else {
@@ -292,10 +303,7 @@ impl Fold3dSession {
             enumerator,
             order_error,
             given: None,
-            crossings: Crossings {
-                creases: constraints.crossings,
-                crease_count: constraints.crossing_count,
-            },
+            crossings,
             conflicts,
             render,
         })
@@ -467,6 +475,25 @@ fn place(
         return Err(refusal.into());
     }
     Ok((admission, index, census))
+}
+
+/// Where a placement passes through itself, as the counts the snapshot reports
+/// and the marks the render model carries.
+fn self_crossings(
+    placement: &Placement3d,
+    index: &PlaneIndex,
+    constraints: &Fold3dConstraints,
+    tolerances: Fold3dTolerances,
+) -> Result<(Crossings, Fold3dConflicts), Cancelled> {
+    let faces = face_crossings(placement, index, tolerances)?;
+    let crossings = Crossings {
+        creases: constraints.crossings.clone(),
+        crease_count: constraints.crossing_count,
+        face_count: faces.line_count(),
+    };
+    let mut conflicts = constraints.conflicts.clone();
+    conflicts.absorb(faces);
+    Ok((crossings, conflicts))
 }
 
 /// The placement's own arrangement, or why it did not trace.
