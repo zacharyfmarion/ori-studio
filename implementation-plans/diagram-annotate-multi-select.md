@@ -149,9 +149,9 @@ to selection" switch for touch.
 
 ### Order with open PRs
 
-- **#837** replaces the "In the folds" rows with Tail Depth, Tip Depth, Depth
-  and Behind, and adds an arrow's Shape. They follow D2 and D3 with no rule of
-  their own. This is built on top of it, so it merges after it.
+- **#837** (merged) replaces the "In the folds" rows with Tail Depth, Tip
+  Depth, Depth and Behind, and adds an arrow's Shape. They follow D2 and D3 with
+  no rule of their own.
 - **#815** makes Shift hold a dragged end to angle steps. No clash: a
   Shift-click counts only when nothing was dragged.
 
