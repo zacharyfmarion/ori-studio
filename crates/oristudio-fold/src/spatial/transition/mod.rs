@@ -79,9 +79,8 @@ pub struct Moment {
     pub at: f64,
     /// Where every vertex is.
     pub places: Vec<Vec3>,
-    /// How far the panel that has turned most has turned since the start,
-    /// and how far the one with most left has to turn to the goal, in
-    /// radians.
+    /// The most any panel leans from how it lay at the start, and from how it
+    /// lies at the goal, in radians.
     pub start_lean: f64,
     pub goal_lean: f64,
 }
@@ -342,21 +341,20 @@ fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
     let start = Stacking::at(&paper, End::Start);
     let goal = Stacking::at(&paper, End::Goal);
     let moving = Stacking::moving(&paper, &path[1..last]);
-    let frames: Vec<Vec<Option<Frame>>> = path
+    let normals: Vec<Vec<Option<Vec3>>> = path
         .iter()
         .map(|places| {
-            paper
-                .panels
+            corners(&paper, places)
                 .iter()
-                .map(|panel| Frame::of(&panel.ring, places))
+                .map(|ring| paper::ring_normal(ring))
                 .collect()
         })
         .collect();
-    let lean = |k: usize, from: usize| -> f64 {
-        frames[k]
+    let lean = |k: usize, end: usize| -> f64 {
+        normals[k]
             .iter()
-            .zip(&frames[from])
-            .filter_map(|(now, then)| Some(now.as_ref()?.turn_from(then.as_ref()?)))
+            .zip(&normals[end])
+            .filter_map(|(&now, &there)| Some(angle(now?, there?)))
             .fold(0.0, f64::max)
     };
     let leans: Vec<[f64; 2]> = (0..=last).map(|k| [lean(k, 0), lean(k, last)]).collect();
@@ -382,23 +380,7 @@ fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
     }
 }
 
-/// How a panel is turned in space: three directions at right angles.
-struct Frame([Vec3; 3]);
-
-impl Frame {
-    fn of(ring: &[usize], places: &[Vec3]) -> Option<Frame> {
-        let at: Vec<Vec3> = ring.iter().map(|&v| places[v]).collect();
-        let normal = paper::ring_normal(&at)?;
-        // The longest edge, which rounding turns least.
-        let edge = (0..at.len())
-            .map(|k| sub(at[(k + 1) % at.len()], at[k]))
-            .max_by(|a, b| norm(*a).total_cmp(&norm(*b)))?;
-        let along = unit(edge)?;
-        Some(Frame([along, cross(normal, along), normal]))
-    }
-
-    fn turn_from(&self, other: &Frame) -> f64 {
-        let trace: f64 = self.0.iter().zip(&other.0).map(|(a, b)| dot(*a, *b)).sum();
-        ((trace - 1.0) / 2.0).clamp(-1.0, 1.0).acos()
-    }
+/// Between two directions, in radians.
+fn angle(a: Vec3, b: Vec3) -> f64 {
+    norm(cross(a, b)).atan2(dot(a, b))
 }

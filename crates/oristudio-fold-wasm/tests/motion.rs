@@ -10,6 +10,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::collections::BTreeMap;
+use std::f64::consts::PI;
 
 use oristudio_fold::spatial::Pose;
 use oristudio_fold::spatial::transition::{CutReason, MovingPaper};
@@ -241,6 +242,24 @@ fn a_valley_fold_comes_up_toward_the_viewer_and_over() {
     };
     assert!(paper.panels[over].contains(&corner));
     assert!(!paper.panels[under].contains(&corner));
+}
+
+#[test]
+fn a_panel_leans_as_far_as_it_has_turned() {
+    let mut bridge = Bridge::new();
+    let square = square(&mut bridge);
+    let across = precrease([[0.0, 0.5], [1.0, 0.5]], [0.5, 0.25], json!({}));
+    let creased = land(&mut bridge, square, across);
+    // Its panels are squares, so that no side of one is its longest.
+    let fold = along("valley", [[0.5, 0.0], [0.5, 1.0]], [0.25, 0.5]);
+    let folded = land(&mut bridge, creased, fold);
+    let leg = only(motion(&bridge, None, folded));
+    for moment in &moving(&leg).moments {
+        let turned = PI * moment.at;
+        let [start, goal] = [moment.start_lean, moment.goal_lean];
+        assert!((start - turned).abs() < 1e-9, "{start} for {turned}");
+        assert!((goal - (PI - turned)).abs() < 1e-9, "{goal} at {turned}");
+    }
 }
 
 #[test]
