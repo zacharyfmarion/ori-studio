@@ -239,9 +239,9 @@ impl State {
             .map_err(|refused| self.with_direction_fix(op, refused, State::precrease_plain))
     }
 
-    /// This paper while a precrease of it is folded, before it is unfolded
-    /// again; `report` is the precrease's. Refused when no fold of the whole
-    /// line moves just the layers the precrease creased.
+    /// This paper while a precrease of it is folded along the whole line,
+    /// before it is unfolded again; `report` is the precrease's. Refused when
+    /// no such fold moves just the layers the precrease creased.
     pub fn precrease_folded(&self, report: &FoldReport) -> Result<State, Refused> {
         let analysis = &report.analysis;
         // The report's direction is the model's; the view turns it to the

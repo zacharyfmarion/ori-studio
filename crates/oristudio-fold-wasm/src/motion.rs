@@ -23,8 +23,8 @@ pub struct Still {
     pub paper: MovingPaper,
 }
 
-/// One way the paper goes: a precrease is two (there and back), any other
-/// fold one.
+/// One way the paper goes: a precrease is two, there and back, and any other
+/// step one.
 #[derive(Debug, Clone)]
 pub struct Leg {
     /// The home cameras of the states it leads from and to.
@@ -70,22 +70,25 @@ impl Bridge {
                     jump(&start, &goal, CutReason::Order)?
                 }]);
             }
-            if let Some(folded) = there_and_back(held, parent) {
-                return match folded {
-                    Ok(folded) => Ok(vec![leg(&start, &folded)?, leg(&folded, &goal)?]),
-                    Err(reason) => Ok(vec![jump(&start, &goal, reason)?]),
-                };
+            if let Some(folded) = halfway(held, parent) {
+                return Ok(match folded {
+                    Some(folded) => vec![leg(&start, &folded)?, leg(&folded, &goal)?],
+                    // Its crease is there from the first, and the second
+                    // leaves it be.
+                    None => vec![jump(&start, &goal, CutReason::NoPath)?, turn(&goal, &goal)],
+                });
             }
         }
         Ok(vec![leg(&start, &goal)?])
     }
 }
 
-/// For a precrease, its paper while it is folded, or why there is no such
-/// thing to show: a pinch creases part of a line, which no paper folds along
-/// and stays flat. None for any other step.
-fn there_and_back(held: &Held, parent: StateRef<'_>) -> Option<Result<StatePoses, CutReason>> {
-    let folded = match (held, parent) {
+/// A precrease's paper while it is folded, before it is unfolded again: along
+/// the whole line, also where only part of it is creased, as one does by hand.
+/// Its `None` is a precrease whose paper cannot fold so; the outer one, any
+/// other step.
+fn halfway(held: &Held, parent: StateRef<'_>) -> Option<Option<StatePoses>> {
+    match (held, parent) {
         (
             Held::Fold {
                 folded,
@@ -93,22 +96,19 @@ fn there_and_back(held: &Held, parent: StateRef<'_>) -> Option<Result<StatePoses
                 ..
             },
             StateRef::Flat(parent),
-        ) => folded.extent.is_none().then(|| {
-            let folded = parent.precrease_folded(&folded.report).ok()?;
-            Some(poses(StateRef::Flat(&folded)))
-        }),
+        ) => {
+            let folded = parent.precrease_folded(&folded.report).ok();
+            Some(folded.map(|folded| poses(StateRef::Flat(&folded))))
+        }
+        // Any other fold turns a hinge.
         (Held::Spatial { folded, .. }, StateRef::Spatial(parent))
             if folded.report.hinges.is_empty() =>
         {
-            let whole = !folded.report.fold.created.is_empty();
-            whole.then(|| {
-                let folded = parent.precrease_folded(&folded.report).ok()?;
-                Some(poses(shape(&folded)))
-            })
+            let folded = parent.precrease_folded(&folded.report).ok();
+            Some(folded.map(|folded| poses(shape(&folded))))
         }
-        _ => return None,
-    };
-    Some(folded.flatten().ok_or(CutReason::NoPath))
+        _ => None,
+    }
 }
 
 /// The motion between two states, or the jump where there is none.

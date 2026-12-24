@@ -86,8 +86,8 @@ impl SpatialState {
             .map_err(|refused| self.with_precrease_fixes(op, extent, refused))
     }
 
-    /// This paper while a precrease of the whole line is folded, before it is
-    /// unfolded again; `report` is the precrease's.
+    /// This paper while a precrease of it is folded along the whole line,
+    /// before it is unfolded again; `report` is the precrease's.
     pub fn precrease_folded(
         &self,
         report: &SpatialFoldReport,

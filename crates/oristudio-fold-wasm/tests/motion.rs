@@ -221,17 +221,19 @@ fn vertex(paper: &MovingPaper, at: Point) -> usize {
 #[test]
 fn a_valley_fold_comes_up_toward_the_viewer_and_over() {
     let mut bridge = Bridge::new();
-    let (square, triangle) = triangle(&mut bridge);
-    let leg = only(motion(&bridge, None, triangle));
-    joins(&leg, &still(&bridge, square), &still(&bridge, triangle));
+    let square = square(&mut bridge);
+    let fold = along("valley", [[0.6, 0.0], [0.0, 0.6]], [0.1, 0.1]);
+    let folded = land(&mut bridge, square, fold);
+    let leg = only(motion(&bridge, None, folded));
+    joins(&leg, &still(&bridge, square), &still(&bridge, folded));
     let paper = moving(&leg);
     assert!(stretch(paper) < 1e-9);
     // Halfway the corner stands straight up, as far off the table as it lies
     // from the crease.
     let corner = vertex(paper, [0.0, 0.0]);
     let halfway = paper.moments[paper.moments.len() / 2].places[corner];
-    assert!(distance(halfway, [0.5, 0.5, 0.5_f64.sqrt()]) < 1e-9);
-    // One layer to start with, and the corner's half over the other after.
+    assert!(distance(halfway, [0.3, 0.3, 0.18_f64.sqrt()]) < 1e-9);
+    // One layer to start with, and the corner over the rest after.
     let start = paper.start.as_ref().unwrap_or_else(|| panic!("no start"));
     assert!(start.orders.is_empty());
     let [[under, over]] = paper.goal.orders[..] else {
@@ -253,6 +255,8 @@ fn turning_the_model_over_moves_no_paper() {
     assert_ne!(leg.start_view.flipped, leg.goal_view.flipped);
 }
 
+/// The whole line is folded and unfolded, also where only a pinch of it is
+/// creased.
 #[test]
 fn a_precrease_goes_there_and_back() {
     let mut bridge = Bridge::new();
@@ -263,19 +267,29 @@ fn a_precrease_goes_there_and_back() {
         [0.9, 0.5],
         json!({ "on": [0.75, 0.5] }),
     );
-    for (parent, step) in [(square, flat), (raised, standing)] {
+    let pinch = |x: f64| {
+        json!({ "extent": {
+            "kind": "pinch", "at": { "kind": "point", "at": [x, 0.5] }, "length": 0.1
+        } })
+    };
+    for (parent, step, marks) in [
+        (square, flat.clone(), 0),
+        (square, with(flat, pinch(0.3)), 1),
+        (raised, standing.clone(), 0),
+        (raised, with(standing, pinch(0.8)), 1),
+    ] {
         let landed = land(&mut bridge, parent, step);
         let legs = motion(&bridge, None, landed);
-        let [there, back] = &legs[..] else {
-            panic!("{} legs", legs.len())
-        };
-        let (there, back) = (moving(there), moving(back));
+        assert_eq!(legs.len(), 2);
+        let (there, back) = (moving(&legs[0]), moving(&legs[1]));
         assert!(stretch(there) < 1e-9 && stretch(back) < 1e-9);
         // It ends as it began, creased, with the flap over it in between.
         joins(&legs[0], &still(&bridge, parent), &resting_goal(&legs[0]));
         joins(&legs[1], &resting_goal(&legs[0]), &still(&bridge, landed));
         assert!(!there.goal.orders.is_empty());
-        assert_eq!(back.goal.orders.len(), 0);
+        assert!(back.goal.orders.is_empty());
+        assert_eq!([there.marks.len(), back.start_marks], [0, 0]);
+        assert_eq!(back.marks.len(), marks);
     }
 }
 
@@ -288,29 +302,6 @@ fn resting_goal(leg: &Leg) -> MovingPaper {
     MovingPaper {
         moments: vec![last],
         ..paper.clone()
-    }
-}
-
-#[test]
-fn a_pinch_leaves_its_mark_at_once() {
-    let mut bridge = Bridge::new();
-    let (square, raised) = raised(&mut bridge);
-    let pinch = |x: f64, fields: Value| {
-        let extent =
-            json!({ "kind": "pinch", "at": { "kind": "point", "at": [x, 0.5] }, "length": 0.1 });
-        let step = precrease([[x, 0.0], [x, 1.0]], [x + 0.1, 0.5], fields);
-        with(step, json!({ "extent": extent }))
-    };
-    for (parent, step) in [
-        (square, pinch(0.3, json!({}))),
-        (raised, pinch(0.8, json!({ "on": [0.75, 0.5] }))),
-    ] {
-        let landed = land(&mut bridge, parent, step);
-        let leg = only(motion(&bridge, None, landed));
-        assert_eq!(leg.cut, Some(CutReason::NoPath));
-        let paper = leg.paper.unwrap_or_else(|| panic!("no paper"));
-        assert_eq!(paper.moments.len(), 1);
-        assert_eq!(paper.marks.len(), 1);
     }
 }
 
@@ -347,10 +338,14 @@ fn two_folds_move_as_one() {
         square,
         along("valley", [[0.6, 0.0], [0.6, 1.0]], [0.9, 0.5]),
     );
+    // Back again, the flap alone.
     let second = land(
         &mut bridge,
         first,
-        along("valley", [[0.8, 0.0], [0.8, 1.0]], [0.95, 0.5]),
+        with(
+            along("valley", [[0.8, 0.0], [0.8, 1.0]], [0.95, 0.5]),
+            json!({ "seed": { "scope": "depth", "at": [0.95, 0.5], "layers": 1 } }),
+        ),
     );
     let leg = only(motion(&bridge, Some(square), second));
     joins(&leg, &still(&bridge, square), &still(&bridge, second));
@@ -379,7 +374,7 @@ fn a_state_made_from_nothing_jumps_and_a_state_let_go_is_the_callers_mistake() {
     // Another sheet altogether.
     let strip = sheet(
         &mut bridge,
-        json!({ "shape": { "kind": "rectangle", "ratio": 2.0 } }),
+        json!({ "shape": { "kind": "rectangle", "aspect": [2.0, 1.0] } }),
     );
     let leg = only(motion(&bridge, Some(strip), triangle));
     assert_eq!(leg.cut, Some(CutReason::OtherPaper));
@@ -395,7 +390,9 @@ fn a_state_made_from_nothing_jumps_and_a_state_let_go_is_the_callers_mistake() {
 }
 
 /// Every step of the saved examples moves from where the step before leaves
-/// it to where it lands itself, but those named here.
+/// it to where it lands itself, but for the kinds no motion is worked out for
+/// and the steps named here: paper put into a pocket, and folds whose paper
+/// stands or is held on the way.
 #[test]
 fn the_saved_examples_move_but_for_a_known_few() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
@@ -420,12 +417,31 @@ fn the_saved_examples_move_but_for_a_known_few() {
             }
         }
     }
-    assert_eq!(cuts, Vec::<String>::new());
+    let known = [
+        "chain-tuck-turn-fold 3 valley",
+        "closed-squash-on-standing-paper 8 squash",
+        "closed-squash-on-standing-paper 9 squash",
+        "compound-folds-on-standing-paper 4 inside-reverse",
+        "compound-folds-on-standing-paper 6 inside-reverse",
+        "compound-folds-on-standing-paper 12 outside-reverse",
+        "compound-folds-on-standing-paper 14 outside-reverse",
+        "compound-folds-on-standing-paper 70 swivel",
+        "compound-folds-on-standing-paper 72 swivel",
+        "pockets-on-standing-paper 9 squash",
+        "stacked-reverse-on-standing-paper 4 inside-reverse",
+        "stacked-reverse-on-standing-paper 5 inside-reverse",
+        "stacked-reverse-on-standing-paper 6 inside-reverse",
+        "swivel-inside 7 swivel",
+        "tuck-under-two-flaps 3 valley",
+        "reverse-seed-segment 3 inside-reverse",
+        "tuck-target-layer 3 mountain",
+    ];
+    assert_eq!(cuts, known);
 }
 
-/// The steps of a saved sequence whose paper jumps, as `name step kind
-/// reason`. A step the bridge has no single op for (a Repeat, a pleat) is
-/// not played: it is its folds', which are.
+/// The steps of a saved sequence whose paper jumps though their kind usually
+/// moves, as `name step kind`. A step the bridge has no single op for (a
+/// Repeat, a pleat) is not played: it is its folds', which are.
 fn cuts_of(name: &str, document: &Value) -> Vec<String> {
     let mut bridge = Bridge::new();
     let start = sheet(&mut bridge, document["paper"].clone());
@@ -458,10 +474,11 @@ fn cuts_of(name: &str, document: &Value) -> Vec<String> {
             states.insert(id.to_string(), applied.state);
         }
         let legs = motion(&bridge, None, applied.state);
-        for leg in &legs {
-            if let Some(reason) = leg.cut {
-                cuts.push(format!("{name} {} {kind} {reason:?}", k + 1));
-            }
+        let jumps = legs.iter().any(|leg| leg.cut.is_some());
+        if ["cp-jump", "crimp", "open-sink", "closed-sink", "unsink"].contains(&kind.as_str()) {
+            assert!(jumps, "{name} step {} has a motion now", k + 1);
+        } else if jumps {
+            cuts.push(format!("{name} {} {kind}", k + 1));
         }
         if let [leg] = &legs[..]
             && leg.cut.is_none()
