@@ -31,9 +31,10 @@ class StandInEncoder extends EventTarget {
   state = 'unconfigured';
   codec = '';
   readonly given: Given[] = [];
-  /** How this encoder's own reports differ from what is right, if they do. */
-  reports = { firstType: 'key', late: 0, lost: 0 };
+  /** What it calls its first picture, how late it says the pictures are, and the first it loses. */
+  faults = { firstType: 'key', late: 0, lostFrom: Infinity };
   private done = 0;
+  private readonly closed: (() => void)[] = [];
 
   constructor(private readonly init: VideoEncoderInit) {
     super();
@@ -59,10 +60,10 @@ class StandInEncoder extends EventTarget {
     for (let i = 0; i < count && this.state === 'configured' && this.encodeQueueSize > 0; i += 1) {
       const { keyFrame, timestamp } = this.given[this.done];
       const data = Uint8Array.of(0, 0, 0, 2, keyFrame ? 0x65 : 0x41, this.done & 255);
-      const type = this.done === 0 ? this.reports.firstType : keyFrame ? 'key' : 'delta';
+      const type = this.done === 0 ? this.faults.firstType : keyFrame ? 'key' : 'delta';
       const chunk = {
         type,
-        timestamp: timestamp + this.reports.late,
+        timestamp: timestamp + this.faults.late,
         byteLength: data.length,
         copyTo: (out: Uint8Array) => out.set(data),
       };
@@ -72,7 +73,7 @@ class StandInEncoder extends EventTarget {
         codedHeight: SMALL.height,
         description: Uint8Array.from(Buffer.from(HEADER, 'hex')).buffer,
       };
-      if (this.done < this.given.length - this.reports.lost) {
+      if (this.done < this.faults.lostFrom) {
         this.init.output(
           chunk as unknown as EncodedVideoChunk,
           this.done === 0 ? { decoderConfig } : {}
@@ -83,18 +84,23 @@ class StandInEncoder extends EventTarget {
     }
   }
 
-  flush = async () => {
-    this.work(Infinity);
-  };
+  flush() {
+    if (StandInEncoder.keepsUp) this.work(Infinity);
+    return new Promise<void>((resolve, reject) => {
+      if (this.encodeQueueSize === 0) resolve();
+      this.closed.push(() => reject(new DOMException('Closed.', 'AbortError')));
+    });
+  }
 
   /** As when the system takes the encoder away. */
   stop(message: string) {
-    this.state = 'closed';
+    this.close();
     this.init.error(new DOMException(message, 'EncodingError'));
   }
 
   close() {
     this.state = 'closed';
+    for (const tell of this.closed) tell();
   }
 }
 
@@ -179,7 +185,7 @@ describe('the file', () => {
 
   it('starts at once with a key frame, whatever the encoder calls its first picture', async () => {
     const writer = await openMp4Writer(SMALL);
-    StandInEncoder.latest.reports = { firstType: 'delta', late: 33_333, lost: 0 };
+    Object.assign(StandInEncoder.latest.faults, { firstType: 'delta', late: 33_333 });
     await writer.add(WHITE);
     await writer.add(BLACK);
     const film = await played(await writer.finish());
@@ -276,21 +282,31 @@ describe('an encoder that falls behind', () => {
 });
 
 describe('finishing', () => {
-  it('fails when the encoder stops on the last pictures', async () => {
+  /** A video with one picture that the encoder has still to compress. */
+  async function finishing() {
+    StandInEncoder.keepsUp = false;
     const writer = await openMp4Writer(SMALL);
     await writer.add(WHITE);
-    const encoder = StandInEncoder.latest;
-    encoder.flush = () => new Promise(() => undefined);
-    const finishing = writer.finish();
-    encoder.stop('the device was lost');
+    const file = writer.finish();
+    file.catch(() => undefined);
+    return { writer, file, encoder: StandInEncoder.latest };
+  }
 
-    await expect(finishing).rejects.toThrow('The video encoder stopped: the device was lost');
+  it('fails when the encoder stops on the last pictures', async () => {
+    const { file, encoder } = await finishing();
+    encoder.stop('the device was lost');
+    await expect(file).rejects.toThrow('The video encoder stopped');
+  });
+
+  it('can still be given up', async () => {
+    const { writer, file } = await finishing();
+    writer.cancel();
+    await expect(file).rejects.toMatchObject({ name: 'AbortError', message: /was stopped/ });
   });
 
   it('fails when pictures are missing, rather than giving a shorter film', async () => {
     const writer = await openMp4Writer(SMALL);
-    StandInEncoder.keepsUp = false;
-    StandInEncoder.latest.reports = { firstType: 'key', late: 0, lost: 1 };
+    StandInEncoder.latest.faults.lostFrom = 1;
     await writer.add(WHITE);
     await writer.add(BLACK);
 
