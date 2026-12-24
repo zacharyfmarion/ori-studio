@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react';
 import { DEFAULT_ORISTUDIO_CP_LINE_WIDTH } from '../../lib/creasePatternViewport';
+import { PT_TO_CSS_PX, type Pen } from '../../lib/paper/paperStyle';
 import type { DiagramInlineInk } from '../../lib/stepDiagram/diagramColors';
 import {
   canvasDiagramInk,
@@ -42,14 +43,14 @@ export interface FoldArrowDrawing extends FoldDrawnArrows {
 /**
  * The arrows of the step previewed, in a projection of their own: the pane's
  * camera (`pane`) from the space they were laid in, at the size of the pane's
- * marks and in its arrow pen. `lines` are the widths, in CSS px, of the paper's
- * edges there and of the fold lines the arrows cross.
+ * marks and in its arrow pen. `lines` are the pens they are drawn in and beside:
+ * the paper's edges' and those of the fold lines they cross.
  */
 export function useFoldArrowDrawing(
   arrows: FoldPreviewArrows | null,
   pane: DiagramProjector,
   inline: DiagramInlineInk,
-  lines: Omit<FoldArrowSizes['pens'], 'arrow'>
+  lines: Record<keyof FoldArrowSizes['pens'], Pen>
 ): FoldArrowDrawing | null {
   const id = useId();
   const project = useMemo(() => {
@@ -67,24 +68,22 @@ export function useFoldArrowDrawing(
   }, [arrows, pane]);
   // What of an arrow is under the paper is the same wherever the camera is, and not however near.
   const scale = project?.scale;
-  const { edge, valley, mountain } = lines;
-  const arrow = pane.pens.arrow.width * pane.ink;
-  const drawn = useMemo(
-    () =>
-      arrows && scale
-        ? arrows.drawnAt({
-            ink: ARROW_INK / scale,
-            ringRadius: (ARROW_MARKS.ringRadius * ARROW_INK) / scale,
-            pens: {
-              edge: edge / scale,
-              valley: valley / scale,
-              mountain: mountain / scale,
-              arrow: arrow / scale,
-            },
-          })
-        : null,
-    [arrows, scale, edge, valley, mountain, arrow]
-  );
+  const { edge, valley, mountain, arrow } = lines;
+  const arrowWidth = pane.pens.arrow.width * pane.ink;
+  const drawn = useMemo(() => {
+    if (!arrows || !scale) return null;
+    const seen = ({ width, color }: Pen) => ({ width: (width * PT_TO_CSS_PX) / scale, color });
+    return arrows.drawnAt({
+      ink: ARROW_INK / scale,
+      ringRadius: (ARROW_MARKS.ringRadius * ARROW_INK) / scale,
+      pens: {
+        edge: seen(edge),
+        valley: seen(valley),
+        mountain: seen(mountain),
+        arrow: { width: arrowWidth / scale, color: arrow.color },
+      },
+    });
+  }, [arrows, scale, edge, valley, mountain, arrow.color, arrowWidth]);
   return useMemo(() => {
     if (!project || !drawn) return null;
     const context = createDiagramRenderContext(

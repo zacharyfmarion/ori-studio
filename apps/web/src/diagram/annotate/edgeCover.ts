@@ -1,15 +1,15 @@
 /**
  * The paper over a mark, which hides what of it is under there: the faces of the
  * flaps it goes under, each as far as the outside of the line its edge is drawn
- * in, so that nothing in front is drawn over that line, but for a hair that
- * keeps light from showing between them. Where it goes under at a fold line the
- * paper ends there, as far as the outside of that.
+ * in, so that nothing in front is drawn over that line. Where it goes under at a
+ * fold line the paper ends there, as far as the outside of that.
  *
  * In rings, each convex. In the whole picture's units.
  *
  * Pure.
  */
 import { convexHull } from '../../lib/geometry';
+import { grown } from '../../lib/stepDiagram/paperOver';
 import type { PicturePoint } from './annotationModel';
 import { crossing } from './behindFlaps';
 import { convexPieces, isConvexRing, piecesWithin } from './faceOverlap';
@@ -17,17 +17,13 @@ import type { Run, Side } from './markDepth';
 import { pictureCover } from './pictureFlaps';
 import type { PictureCover } from './pictureGeometry';
 
-/** A fold line of a step, and half the pen it is drawn in. */
-export type FoldLine = readonly [from: PicturePoint, to: PicturePoint, half?: number];
+/** A fold line of a step, half the pen it is drawn in, and how far over it a mark's ink goes (`CoverOver.lap`). */
+export type FoldLine = readonly [from: PicturePoint, to: PicturePoint, half?: number, lap?: number];
 
 type Ring = readonly PicturePoint[];
 
 /** The least angle at which a mark is cut along the fold line it crosses, as its sine. */
 const CUT_ALONG_FOLD = Math.sin(Math.PI / 6);
-/** How much of half the pen a flap's edge is drawn in goes over what is in front there. */
-const LAP = 0.2;
-/** How far out a corner of a flap's edge is mitred, in half widths of the pen it is drawn in. */
-const EDGE_MITER = 4;
 /** Longer than any picture. */
 const FAR = 10;
 
@@ -45,7 +41,7 @@ export function facesWithin(
   const [minX, minY, maxX, maxY] = pictureCover(reached, 0).box;
   return faces.flatMap(({ box: [x0, y0, x1, y1], ring }) =>
     x0 < maxX && x1 > minX && y0 < maxY && y1 > minY
-      ? piecesWithin(convexParts(ring), reached).map((part) => grown(part, (1 - LAP) * edge))
+      ? piecesWithin(convexParts(ring), reached).map((part) => grown(part, edge))
       : []
   );
 }
@@ -146,31 +142,4 @@ function uncrossed(ring: Ring): Ring[] {
     }
   }
   return [ring];
-}
-
-/** A convex ring with each side moved out by a distance, its corners mitred as a pen's are, a sharp one cut across. */
-function grown(ring: Ring, by: number): PicturePoint[] {
-  const corners = ring.filter(([x, y], i) => {
-    const [px, py] = ring[(i || ring.length) - 1]!;
-    return Math.hypot(x - px, y - py) > 1e-9;
-  });
-  if (!(by > 0) || corners.length < 3) return [...ring];
-  const next = (i: number) => corners[(i + 1) % corners.length]!;
-  const turn = Math.sign(
-    corners.reduce((sum, [x, y], i) => sum + x * next(i)[1] - next(i)[0] * y, 0)
-  );
-  const out = corners.map(([x, y], i): PicturePoint => {
-    const [nx, ny] = next(i);
-    const long = Math.hypot(nx - x, ny - y);
-    return [(turn * (ny - y)) / long, (turn * (x - nx)) / long];
-  });
-  return corners.flatMap((corner, i) => {
-    const [before, after] = [out[(i || corners.length) - 1]!, out[i]!];
-    const both: PicturePoint = [before[0] + after[0], before[1] + after[1]];
-    // The mitre stands `by` over the cosine of half the turn out, which is half as long as `both`.
-    const cosine = Math.hypot(...both) / 2;
-    return cosine * EDGE_MITER >= 1
-      ? [aside(corner, both, by / (2 * cosine * cosine))]
-      : [aside(corner, before, by), aside(corner, after, by)];
-  });
 }

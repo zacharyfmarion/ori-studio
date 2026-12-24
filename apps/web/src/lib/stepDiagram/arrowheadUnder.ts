@@ -27,7 +27,7 @@ import {
   type DiagramProjector,
   type SvgPoint,
 } from './stepDiagramGeometry';
-import type { PaperCover } from './stepDiagramModel';
+import type { GoingUnder } from './stepDiagramModel';
 import {
   middleOf,
   runsUnderPaper,
@@ -63,8 +63,8 @@ export interface SolidHead {
   mountain: SvgPoint | null;
   /** Whether it is under the paper, and shows it inside a mountain fold's outline. */
   under: boolean;
-  /** The paper over part of it, which hides that. */
-  cover: PaperCover;
+  /** The paper over part of it, which hides that; null for none. */
+  over: GoingUnder | null;
 }
 
 /** That end of an arrow as it is drawn: its stroke in its pieces, what of its head is solid, and the dots of that. */
@@ -221,7 +221,7 @@ function headLeftOut(
   const { into, over } = runs[runs.length - 1]!;
   // All of the stroke is behind, a return's too, though its stroke out is not.
   if (!into) return null;
-  const tip = into.at + (into.atEdge ? over.edge : 0) + tuck;
+  const tip = into.at + (into.atEdge ? over.reach : 0) + tuck;
   const laid = headAt(Math.min(Math.max(0, tip - reach), line.length));
   return {
     stroke: strokeParts(line, runs, pens, { from, to: laid.stop }),
@@ -291,7 +291,7 @@ function laidNear(
 
 /** A head as it is in front, all but what of it some paper is over. */
 function solid({ head, mountain }: LaidHead, over?: PaperThere): SolidHead {
-  return { head, mountain, under: false, cover: over?.cover ?? [] };
+  return { head, mountain, under: false, over: over?.said ?? null };
 }
 
 /** A head's dots, those `held`, and its stroke's pieces with only the dots that are clear of them. */

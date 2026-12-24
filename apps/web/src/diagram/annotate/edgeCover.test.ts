@@ -14,9 +14,8 @@ const EVERYTHING: Ring = [
   [5, 5],
   [-5, 5],
 ];
-/** Half the pen the edges are drawn in, and how much of that the cover takes in. */
+/** Half the pen the edges are drawn in. */
 const EDGE = 0.01;
-const OVER = 0.8 * EDGE;
 
 const covers = (rings: readonly Ring[], at: PicturePoint) =>
   rings.some((ring) => under(pictureCover(ring, 0), at));
@@ -30,15 +29,15 @@ describe('the faces over a mark', () => {
     [0, 1],
   ];
 
-  it('reach most of the way over the line their edge is drawn in, whichever way round they go', () => {
+  it('reach the outside of the line their edge is drawn in, whichever way round they go', () => {
     for (const ring of [SQUARE, [...SQUARE].reverse()]) {
       const [face, ...more] = facesWithin(faces(ring), EVERYTHING, EDGE);
       expect(more).toEqual([]);
       const xs = face!.map(([x]) => x);
-      expect(Math.min(...xs)).toBeCloseTo(-OVER, 9);
-      expect(Math.max(...xs)).toBeCloseTo(1 + OVER, 9);
-      expect(covers([face!], [-0.9 * OVER, -0.9 * OVER])).toBe(true);
-      expect(covers([face!], [-1.1 * OVER, 0.5])).toBe(false);
+      expect(Math.min(...xs)).toBeCloseTo(-EDGE, 9);
+      expect(Math.max(...xs)).toBeCloseTo(1 + EDGE, 9);
+      expect(covers([face!], [-0.9 * EDGE, -0.9 * EDGE])).toBe(true);
+      expect(covers([face!], [-1.1 * EDGE, 0.5])).toBe(false);
     }
   });
 
@@ -51,7 +50,7 @@ describe('the faces over a mark', () => {
     const [face] = facesWithin(faces(sharp), EVERYTHING, EDGE);
     const out = Math.min(...face!.map(([x]) => x));
     expect(out).toBeLessThan(0);
-    expect(out).toBeGreaterThan(-4 * OVER);
+    expect(out).toBeGreaterThan(-4 * EDGE);
   });
 
   it('are only those on the paper that is reached, and as much of them', () => {

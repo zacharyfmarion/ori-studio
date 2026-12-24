@@ -20,7 +20,7 @@ import {
   type SheetPoint,
   type SvgPoint,
 } from './stepDiagramGeometry';
-import type { GoingUnder, PaperCover } from './stepDiagramModel';
+import type { GoingUnder } from './stepDiagramModel';
 
 /** A line measured along itself, going straight on past both its ends. */
 export interface Middle {
@@ -47,10 +47,10 @@ export interface Cut {
 /** The paper over some of a mark. */
 export interface PaperThere {
   paper: PaperOver;
-  /** The same in sheet units, for what of a head is in front to be clipped by; none where no edge hides it. */
-  cover: PaperCover;
-  /** How far past the paper's own edge that reaches: half the pen it is drawn in. */
-  edge: number;
+  /** The same in sheet units, for what of a head is in front to be clipped by. */
+  said: GoingUnder;
+  /** How far past the paper's own edge the mark's ink is hidden. */
+  reach: number;
 }
 
 /** A stretch of a stroke under some paper: from its own start with no cut `into` it, and to its own end with none `out`. */
@@ -145,11 +145,16 @@ export function stretchesUnder(
   project: DiagramProjector,
   pen: number
 ): StretchUnder[] {
-  return hidden.map(([start, end], i) => {
-    const { cover, edge } = goesUnder[i] ?? { cover: [], edge: 0 };
-    const paper = paperOver({ cover, edge }, project, pen);
-    return { start, end, paper, cover, edge: edge * project.scale };
-  });
+  return hidden.map(([start, end], i) => ({
+    start,
+    end,
+    ...paperThere(goesUnder[i] ?? { cover: [], edge: 0 }, project, pen),
+  }));
+}
+
+function paperThere(said: GoingUnder, project: DiagramProjector, pen: number): PaperThere {
+  const { edge, lap = 0 } = said;
+  return { paper: paperOver(said, project, pen), said, reach: (edge - lap) * project.scale };
 }
 
 /**
@@ -189,10 +194,13 @@ export function ringUnder(
   }
   // One across where the ring starts is two in turn.
   if (first !== last && first.start === 0 && last.end === 1) {
-    const cover = [...last.cover, ...first.cover];
-    const paper = paperOver({ cover, edge: goesUnder[0]!.edge }, project, pen);
+    const said = { ...last.said, cover: [...last.said.cover, ...first.said.cover] };
     stretches.shift();
-    stretches[stretches.length - 1] = { ...last, cover, paper, end: 1 + first.end };
+    stretches[stretches.length - 1] = {
+      ...last,
+      ...paperThere(said, project, pen),
+      end: 1 + first.end,
+    };
   }
   const runs = stretches.map(({ start, end, ...over }) => ({
     into: cutFrom(middle, (1 + start) * round, 1, over.paper, pens),
@@ -458,7 +466,7 @@ function dotAt(middle: Middle, at: number): OutlineDot {
  * to its own end `to` with none: one outline, or one for each of its dashes, a
  * whole one at either end.
  */
-export function outlinesInFront(
+function outlinesInFront(
   middle: Middle,
   start: Cut | null,
   end: Cut | null,

@@ -21,6 +21,7 @@ import {
   HEAD_NEAR,
   JOINED,
   laidUnder,
+  lapAtCut,
   LEAST,
   nearestFirst,
   partedAt,
@@ -72,7 +73,8 @@ interface BandStretch extends Stretch {
  * An arrow's Depths: `band` as the canvas draws it, `folds` the step's fold
  * lines, `drawn` the arrow in the drawing they are asked for, along the same
  * line, `edge` half the pen the flaps' edges are drawn in there, which the
- * arrow stays clear of where it goes under one, and `pen` the arrow's.
+ * arrow stays clear of where it goes under one but for its `lap`, and `pen` the
+ * arrow's.
  */
 export function bandDepths(
   band: WhiteArrowBand,
@@ -81,8 +83,15 @@ export function bandDepths(
     folds = [],
     drawn = band,
     edge = 0,
+    lap = 0,
     pen = 0,
-  }: { folds?: readonly FoldLine[]; drawn?: WhiteArrowBand; edge?: number; pen?: number } = {}
+  }: {
+    folds?: readonly FoldLine[];
+    drawn?: WhiteArrowBand;
+    edge?: number;
+    lap?: number;
+    pen?: number;
+  } = {}
 ): MarkDepths {
   const laid = laidBand(band, flaps, folds);
   const { length, lanes } = laid;
@@ -148,7 +157,8 @@ export function bandDepths(
           .flatMap(paper)
           .flatMap((reached) => facesWithin(flap.faces, reached, edge));
       });
-      return [{ cover, edge }];
+      const isCut = [...rooms.values()].flat().some((run) => run.includes(at));
+      return [{ cover, edge, lap: isCut ? lapAtCut(cut, lap) : lap }];
     },
   };
 }

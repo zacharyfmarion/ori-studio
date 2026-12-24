@@ -337,7 +337,7 @@ describe('an arrow in dots under the paper', () => {
     // Under a strip that ends by its head's notch, too far back for all of it to be under there.
     const cover = between(0.5, 0.765);
     const arrow = drawn({ ...straight('valley'), ...under(0.5, 1, cover), headDotted: true })!;
-    expect(arrow.head).toMatchObject({ cover, under: false });
+    expect(arrow.head).toMatchObject({ over: { cover }, under: false });
     for (const { x } of dotsOf(arrow)) expect(x).toBeLessThan(0.765 * 200 - PEN / 2);
   });
 
@@ -357,7 +357,7 @@ describe('an arrow in dots under the paper', () => {
       expect(drawn({ ...arrow, ...hidden })!.head).toMatchObject({
         head: whole.head,
         under: true,
-        cover: [],
+        over: null,
       });
       expect(drawn({ ...arrow, ...hidden, constantHead: true })!.head).toBeNull();
     }
@@ -372,7 +372,7 @@ describe('an arrow in dots under the paper', () => {
     );
     expect(Math.min(...nearest)).toBeGreaterThan(1.5 * PEN);
     // Its head at the tail's end, in front.
-    expect(arrow.head).toMatchObject({ under: false, cover: [] });
+    expect(arrow.head).toMatchObject({ under: false, over: null });
   });
 
   it('cuts a pleat arrow at every edge its bolt crosses', () => {

@@ -311,13 +311,15 @@ describe('FoldActionLayer', () => {
       expect(ringRadius * 2 * scale).toBeCloseTo(REFERENCES_VIEW_MARKS.ringRadius * sheetInk, 9);
       // The pens the pane draws in, which one that goes under the paper is cut beside.
       const seen = applyPaperStylePolicy(DEFAULT_PAPER_STYLE, PAPER_STYLE_POLICIES.fold);
-      for (const [pen, { width }] of [
+      for (const [pen, { width, color }] of [
         [pens.edge, seen.edges],
         [pens.valley, seen.valleyDiagramCreases],
         [pens.mountain, seen.mountainDiagramCreases],
         [pens.arrow, seen.arrows],
-      ] as const)
-        expect(pen * 2 * scale).toBeCloseTo(width * PT_TO_CSS_PX, 9);
+      ] as const) {
+        expect(pen.width * 2 * scale).toBeCloseTo(width * PT_TO_CSS_PX, 9);
+        expect(pen.color).toBe(color);
+      }
     }
     // Moved but no nearer: drawn there as they were, nothing worked out again.
     expect(pathsAt(800, 30).start).toBe('M 690 140');

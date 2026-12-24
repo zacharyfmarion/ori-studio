@@ -35,6 +35,7 @@ import {
 } from './markDepth';
 import { flapsOf } from './pictureFlaps';
 import type { PictureLayers } from './pictureGeometry';
+import { colorsApart } from './shadeColor';
 import { fromBox, intoBox } from '../zoom/zoomFrames';
 import type { PictureBox } from '../zoom/zoomModel';
 
@@ -47,16 +48,28 @@ export interface MarkOnFolds {
   ink: number;
   /** The radius of a circle that says none. */
   ringRadius: number;
-  /** How wide the pens are that it is drawn beside; as wide as nothing, unsaid. */
+  /** The pens it is drawn in and beside; as wide as nothing, unsaid. */
   pens?: UnderPens;
   /** The mark as it is drawn, where that is not between the ends it was laid with. */
   drawnAs?: KnownDiagramAnnotation;
 }
 
 /** The pens a mark's cut along the paper's edge is made to: those the edge and the step's fold lines are drawn in, and an arrow's. */
-export type UnderPens = Record<'edge' | 'valley' | 'mountain' | 'arrow', number>;
+type UnderPens = Record<'edge' | 'valley' | 'mountain' | 'arrow', UnderPen>;
 
-const NO_PENS: UnderPens = { edge: 0, valley: 0, mountain: 0, arrow: 0 };
+interface UnderPen {
+  /** How wide it is, in picture units. */
+  width: number;
+  color: string;
+}
+
+const NO_PEN: UnderPen = { width: 0, color: '#000000' };
+const NO_PENS: UnderPens = { edge: NO_PEN, valley: NO_PEN, mountain: NO_PEN, arrow: NO_PEN };
+
+/** How much of half a line's pen a mark of much the same colour goes over it, where it stops there. */
+const LAP = 0.5;
+/** How far apart two colours can look (`colorsApart`) and be much the same: black and a dark grey are. */
+const SAME_COLOR = 20;
 
 /** How far to either side of a mark, and past its ends, the paper over it is wanted, in ink: as far as its head reaches, laid on under an edge. */
 const ROOM_INKS = 14;
@@ -72,20 +85,22 @@ export function markDepths(mark: KnownDiagramAnnotation, on: MarkOnFolds): MarkD
   const flaps = flapsOf(layers);
   const onPicture = (at: PicturePoint) => (window ? fromBox(window, at) : at);
   const unit = window ? Math.max(window.width, window.height) : 1;
+  const half = ({ width }: UnderPen) => (width / 2) * unit;
+  const color = mark.color ?? (foldPen(mark, pens) ?? pens.arrow).color;
+  const lapOver = (pen: UnderPen) =>
+    colorsApart(color, pen.color) < SAME_COLOR ? LAP * half(pen) : 0;
   const folds = marks.flatMap((line): FoldLine[] => {
-    if (!isKnownAnnotation(line)) return [];
-    const { kind, from, to } = line;
-    if (kind !== 'valley-line' && kind !== 'mountain-line') return [];
-    const pen = kind === 'valley-line' ? pens.valley : pens.mountain;
-    return [[onPicture(from), onPicture(to), (pen / 2) * unit]];
+    const pen = isKnownAnnotation(line) && foldPen(line, pens);
+    return pen ? [[onPicture(line.from), onPicture(line.to), half(pen), lapOver(pen)]] : [];
   });
-  const edge = (pens.edge / 2) * unit;
+  const [edge, lap] = [half(pens.edge), lapOver(pens.edge)];
   const inUnits = (depths: MarkDepths) => (window ? inWindow(depths, window) : depths);
   if (mark.kind === 'white-arrow') {
     const band = arrowBand(mark, CANVAS_SIZES.ink * unit, onPicture);
     const drawn = arrowBand(on.drawnAs ?? mark, on.ink * unit, onPicture);
     if (!band || !drawn) return null;
-    return inUnits(bandDepths(band, flaps, { folds, drawn, edge, pen: pens.arrow * unit }));
+    const pen = pens.arrow.width * unit;
+    return inUnits(bandDepths(band, flaps, { folds, drawn, edge, lap, pen }));
   }
   const returns = mark.kind === 'fold-unfold-arrow';
   // Its strokes run to one side of the line it is read along.
@@ -95,7 +110,7 @@ export function markDepths(mark: KnownDiagramAnnotation, on: MarkOnFolds): MarkD
   const drawn = markLine(on.drawnAs ?? mark, on).map(onPicture);
   const ink = on.ink * unit;
   const room = aside ? asideReach(lengthOf(sidesOf(drawn)), ink) : ROOM_INKS * ink;
-  const reading = { edge, room };
+  const reading = { edge, lap, room };
   if (mark.kind === 'circle') {
     const along = mark.radius === undefined ? canvas : line;
     return inUnits(lineDepths(line, flaps, { closed: true, drawn, along, ...reading }));
@@ -112,6 +127,12 @@ export function markDepths(mark: KnownDiagramAnnotation, on: MarkOnFolds): MarkD
       ...reading,
     })
   );
+}
+
+/** The pen a fold line of a step is drawn in; null for any other mark. */
+function foldPen({ kind }: KnownDiagramAnnotation, pens: UnderPens): UnderPen | null {
+  if (kind === 'valley-line') return pens.valley;
+  return kind === 'mountain-line' ? pens.mountain : null;
 }
 
 /** A white or solid arrow as the band it is drawn as, at one `ink` of the whole picture; null for one of no length. */
@@ -132,9 +153,10 @@ function inWindow(depths: MarkDepths, window: PictureBox): MarkDepths {
   return {
     ...depths,
     covers: (at) =>
-      depths.covers(at).map(({ cover, edge }) => ({
+      depths.covers(at).map(({ cover, edge, lap = 0 }) => ({
         cover: cover.map((ring) => ring.map((point) => intoBox(window, point))),
         edge: edge / unit,
+        lap: lap / unit,
       })),
   };
 }

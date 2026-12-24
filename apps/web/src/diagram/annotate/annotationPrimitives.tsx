@@ -904,7 +904,10 @@ export function underFlaps(
 
 /** The paper over a mark at its Depths, in the primitives' space; none said of one without Depths. */
 function goingUnder({ covers }: MarkUnderPaper): GoingUnder[] | undefined {
-  return covers?.map(({ cover, edge }) => ({ cover: cover.map((ring) => ring.map(up)), edge }));
+  return covers?.map(({ cover, ...line }) => ({
+    cover: cover.map((ring) => ring.map(up)),
+    ...line,
+  }));
 }
 
 /**
@@ -995,16 +998,15 @@ export function annotationDrawing(
   const boxPen = calloutPen(style);
   const linePen = markRingWidth(project);
   // The sizes a mark goes under a flap at, in picture units: a circle's ring's, and the pens it is drawn beside.
-  const wide = (role: PaperLineRole) =>
-    ((penForRole(surface, role)?.width ?? 0) * PT_TO_CSS_PX) / framePx;
+  const inPicture = ({ width, color }: Pen) => ({ width: (width * PT_TO_CSS_PX) / framePx, color });
   const sizes = {
     ink: ink / framePx,
     ringRadius: (project.marks.ringRadius * project.ink) / framePx,
     pens: {
-      edge: (surface.edges.width * PT_TO_CSS_PX) / framePx,
-      valley: wide('diagram-valley'),
-      mountain: wide('diagram-mountain'),
-      arrow: (project.pens.arrow.width * project.ink) / framePx,
+      edge: inPicture(surface.edges),
+      valley: inPicture(surface.valleyDiagramCreases),
+      mountain: inPicture(surface.mountainDiagramCreases),
+      arrow: inPicture(seen.arrows),
     },
   };
   // The step's arrowheads as drawn here, which a short line's run-on keeps clear of: worked out once, when one runs on.

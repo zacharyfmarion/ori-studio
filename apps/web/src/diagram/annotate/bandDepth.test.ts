@@ -251,10 +251,7 @@ describe('the paper over a white or solid arrow', () => {
     const left = (depths: MarkDepths) =>
       Math.min(...paperOver(depths, { to: 1 }).map((ring) => boxOf(ring)[0]));
     expect(left(bandDepths(band(ACROSS), [FLAP]))).toBeCloseTo(0.5, 9);
-    // But for a hair, which what is in front runs on under that line.
-    const past = 0.5 - left(bandDepths(band(ACROSS), [FLAP], { edge }));
-    expect(past).toBeGreaterThan(0.7 * edge);
-    expect(past).toBeLessThan(edge);
+    expect(left(bandDepths(band(ACROSS), [FLAP], { edge }))).toBeCloseTo(0.5 - edge, 9);
     const paper = paperOver(bandDepths(band(ACROSS), [FLAP], { edge }), { to: 1 });
     // Over the crease between its two faces too: they reach into each other.
     expect(paper).toHaveLength(2);

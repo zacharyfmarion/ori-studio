@@ -178,9 +178,10 @@ export function FoldActionLayer({
     [seen, ground]
   );
   const drawing = useFoldArrowDrawing(arrows, project, inline, {
-    edge: seen.edges.width * PT_TO_CSS_PX,
-    valley: seen.valleyDiagramCreases.width * PT_TO_CSS_PX,
-    mountain: seen.mountainDiagramCreases.width * PT_TO_CSS_PX,
+    edge: seen.edges,
+    valley: seen.valleyDiagramCreases,
+    mountain: seen.mountainDiagramCreases,
+    arrow: seen.arrows,
   });
   const keepOff = drawing?.runs;
   const context = useMemo(() => {

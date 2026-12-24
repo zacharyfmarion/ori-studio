@@ -45,9 +45,9 @@ type Under = Pick<
   Extract<StepDiagramPrimitive, { kind: 'one-way-arrow' }>,
   'hidden' | 'headDotted' | 'leftOut' | 'goesUnder'
 >;
-/** A stretch of an arrow under some paper. */
-const under = (start: number, end: number, cover: PaperCover) =>
-  ({ hidden: [[start, end]], goesUnder: [{ cover, edge: 0 }] }) satisfies Under;
+/** A stretch of an arrow under some paper, its ink a `lap` over the line that ends in. */
+const under = (start: number, end: number, cover: PaperCover, lap = 0) =>
+  ({ hidden: [[start, end]], goesUnder: [{ cover, edge: 0, lap }] }) satisfies Under;
 
 /**
  * A fold arrow's primitive, drawn on an arc or along a path; the end its head
@@ -141,12 +141,13 @@ describe('a fold arrow whose stretches under the paper are left out (Behind: Hid
       const id = clips[0]!.getAttribute('id')!;
       expect(id).toMatch(/^step-diagram-tuck-/);
       expect(clips[0]!.querySelector('path')!.getAttribute('clip-rule')).toBe('evenodd');
-      const tucked = left.querySelectorAll(`g[clip-path="url(#${id})"]`);
-      expect(tucked).toHaveLength(2);
-      // The head in it, laid back from where it was drawn in front.
-      const head = headOf(left)!;
-      expect(tucked[0]!.contains(head)).toBe(true);
-      expect(head.getAttribute('d')).not.toBe(front);
+      const heads = painted(left).filter(isHead);
+      expect(heads).toHaveLength(2);
+      for (const head of heads) {
+        expect(head.closest(`g[clip-path="url(#${id})"]`)).not.toBeNull();
+        // Laid back from where it was drawn in front.
+        expect(head.getAttribute('d')).not.toBe(front);
+      }
     }
   );
 
@@ -188,7 +189,23 @@ describe('a fold arrow whose stretches under the paper are left out (Behind: Hid
 });
 
 /** What is filled with the paper's face. */
-const inside = (document: Document) => document.querySelectorAll('path.step-diagram__sheet');
+const inside = (document: Document) =>
+  document.querySelectorAll<SVGPathElement>('path.step-diagram__sheet');
+
+/** How far across a drawing the paper that clips a path in it starts. */
+const paperFrom = (path: Element) => {
+  const [, id] = path
+    .closest('g[clip-path]')!
+    .getAttribute('clip-path')!
+    .match(/#(.+)\)/)!;
+  const paper = path.ownerDocument.querySelector(`clipPath[id="${id}"] path`)!.getAttribute('d')!;
+  // After the box round what is clipped.
+  const numbers = paper
+    .split('Z')[1]!
+    .match(/-?[\d.]+/g)!
+    .map(Number);
+  return Math.min(...numbers.filter((_, i) => i % 2 === 0));
+};
 
 describe('a white or solid arrow under the paper', () => {
   type WhiteArrow = Extract<StepDiagramPrimitive, { kind: 'white-arrow' }>;
@@ -241,8 +258,24 @@ describe('a white or solid arrow under the paper', () => {
       expect(clip.children[0]!.getAttribute('clip-rule')).toBe('evenodd');
       expect(clip.hasAttribute('clip-path')).toBe(false);
     }
+    // Its fill in them, and its outline, on the paper and off it.
     const [outer, inner] = clips.map((clip) => `g[clip-path="url(#${clip.id})"]`);
-    expect(document.querySelectorAll(`${outer} > ${inner}`)).toHaveLength(2);
+    expect(document.querySelectorAll(`${outer} > ${inner}`)).toHaveLength(4);
+  });
+
+  it('has its ink go a lap over the line of the paper it is one in colour with, and never the white in it', () => {
+    const lap = 0.01;
+    const front = drawn([arrow('white', { ...TIP, lap })]);
+    expect(tuckClips(front)).toHaveLength(2);
+    const [face, outline] = [inside(front)[0]!, inside(front)[0]!.parentElement!];
+    const ink = outline.parentElement!.querySelector('path[stroke-linejoin="miter"]')!;
+    const flush = paperFrom(inside(drawn([arrow('white', TIP)]))[0]!);
+    expect(paperFrom(face)).toBeCloseTo(flush, 6);
+    expect(paperFrom(ink) - flush).toBeGreaterThan(0);
+    // A solid one is ink all through.
+    const solid = drawn([arrow('black', { ...TIP, lap })]);
+    expect(tuckClips(solid)).toHaveLength(1);
+    expect(paperFrom(painted(solid)[0]!)).toBeCloseTo(paperFrom(ink), 6);
   });
 });
 
@@ -258,9 +291,22 @@ describe('a mountain fold’s head', () => {
         const [face, ...others] = inside(document);
         expect(others).toEqual([]);
         expect(face!.closest('.step-diagram__ground')).toBeNull();
-        expect(face!.getAttribute('d')).toBe(headOf(document)!.getAttribute('d'));
-        expect(face!.nextElementSibling!.getAttribute('stroke-linejoin')).toBe('miter');
+        // Its outline is drawn next, over it.
+        const paths = painted(document);
+        const outline = paths[paths.indexOf(face!) + 1]!;
+        expect(isHead(outline)).toBe(true);
+        expect(face!.getAttribute('d')).toBe(outline.getAttribute('d'));
       }
+    }
+  );
+
+  it.each(MOUNTAINS)(
+    '$name has the white in it stop at the line of the paper, over which its ink goes a lap',
+    ({ arrow }) => {
+      const document = drawn([arrow({ ...under(0.6, 1, OVER_TIP, 0.01), leftOut: true })]);
+      const [flush, over] = [inside(document)[0]!, headOf(document)!].map(paperFrom);
+      expect(tuckClips(document)).toHaveLength(2);
+      expect(over! - flush!).toBeGreaterThan(0);
     }
   );
 

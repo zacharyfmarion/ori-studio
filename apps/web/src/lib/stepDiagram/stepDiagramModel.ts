@@ -22,7 +22,7 @@ import type {
   WhiteArrowTail,
 } from './stepDiagramGeometry';
 
-/** Paper over a mark, as rings in the primitives' space, each as far as the outside of the line its edge is drawn in. */
+/** Paper over a mark, as convex rings in the primitives' space, each as far as the outside of the line its edge is drawn in. */
 export type PaperCover = readonly (readonly SheetPoint[])[];
 
 /** The paper over a stretch of a mark, which is drawn passing under its edge (`strokeUnder`). */
@@ -31,14 +31,18 @@ export interface GoingUnder {
   cover: PaperCover;
   /** Half the pen of the line that paper ends in, which dots stay clear of, in sheet units. */
   edge: number;
+  /** How far over that line the mark's ink goes, one in colour with it, so that no light shows between them. */
+  lap?: number;
 }
 
 /** What of a white arrow is under the paper, and how it is drawn there (`whiteArrowUnder`). */
 export interface WhiteArrowUnder {
   /** The paper over it. */
   cover: PaperCover;
-  /** Half the pen of that line, which its dots stay clear of, in sheet units. */
+  /** Half the pen of the line that paper ends in, which its dots stay clear of, in sheet units. */
   edge?: number;
+  /** How far over that line its ink goes ({@link GoingUnder}). */
+  lap?: number;
   /**
    * Where its tip goes under, as a share of its path: past 1 for one that
    * stops just short of the flap it goes under. Unsaid, its tip is in front.

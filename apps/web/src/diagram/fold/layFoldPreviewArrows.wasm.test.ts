@@ -24,7 +24,7 @@ import { selectFoldCursorNode } from '../../fold/session/foldSessionState';
 import { FOLD_SCENE_QUERY, FOLD_STEP_ACTION_QUERY } from '../../fold/session/foldStateQueries';
 import i18n from '../../i18n';
 import { documentPaperStyleOf } from '../../lib/paper/documentPaperStyle';
-import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
+import { PT_TO_CSS_PX, type Pen } from '../../lib/paper/paperStyle';
 import type { StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
@@ -157,14 +157,17 @@ const ARROWS: ReadonlySet<StepDiagramPrimitive['kind']> = new Set([
 const CARD_SIZES: FoldArrowSizes = (() => {
   const { edges, valleyDiagramCreases, mountainDiagramCreases, arrows } =
     documentPaperStyleOf(DEFAULT_DIAGRAM_STYLE);
-  const wide = ({ width }: { width: number }) => (width * PT_TO_CSS_PX) / CARD_FRAME_PX;
+  const onCard = ({ width, color }: Pen) => ({
+    width: (width * PT_TO_CSS_PX) / CARD_FRAME_PX,
+    color,
+  });
   return {
     ...CANVAS_SIZES,
     pens: {
-      edge: wide(edges),
-      valley: wide(valleyDiagramCreases),
-      mountain: wide(mountainDiagramCreases),
-      arrow: wide(arrows),
+      edge: onCard(edges),
+      valley: onCard(valleyDiagramCreases),
+      mountain: onCard(mountainDiagramCreases),
+      arrow: onCard(arrows),
     },
   };
 })();

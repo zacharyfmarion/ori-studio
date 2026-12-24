@@ -9,7 +9,7 @@
    dotted in its own pen, in the colour the paper settings give that line,
    rather than in the edges' pen.
 3. Every mark with a Depth is seen to pass under the paper: nothing solid of it
-   touches the line the flap's edge is drawn in, and no dot shows past that.
+   shows over the line the flap's edge is drawn in, and no dot shows past that.
 4. The dots are clean: one on each corner of a white arrow and of a fold arrow's
    head, turned as its side runs, and the same to the left and right of a tip.
 5. Every saved diagram draws exactly as it did. A mark saved with a Depth, which
@@ -69,12 +69,16 @@ what is in front, and each dot. `goesUnder` on its primitive says what paper is
 over each of its stretches; a mark without it draws as it did, dashes and all.
 
 - **The paper** (`edgeCover.ts`) is the faces of the flaps the mark goes under,
-  each four fifths of the way to the outside of the line its edge is drawn in.
-  The last fifth keeps light from showing between that line and what is in front.
-  A face a Layer Spread drew crossing itself is taken apart where it does.
+  each as far as the outside of the line its edge is drawn in. A face a Layer
+  Spread drew crossing itself is taken apart where it does.
 - **In front** (`strokeUnder.ts`) a stroke is cut along the paper's edge across
   the whole of its pen, at the edge's own slant, round a corner too. Its own dash
   pattern, a mountain line's, is laid out again so that a whole dash is at the cut.
+- **No light between the two.** Where ink stops exactly at a line of its own
+  colour, a screen can show a hairline of the paper between them. So ink of much
+  the same colour as that line goes over it by a quarter of its pen, which cannot
+  be seen (`lap`). A line in another colour stops at it, and so does the white in
+  a hollow mark: either would show as a bite out of the edge.
 - **Under the paper** its dots are squares as wide as the pen, about two pens
   apart, the first as far in from the edge. One any of which would show past the
   paper is not drawn, and a stretch with no room for one has none.
@@ -154,6 +158,7 @@ marks with the same ends do (`diagram-annotate-multi-select.md`).
 - [x] Lines dotted in their own pen; saved ones as they were
 - [x] One dot on each corner, on a white arrow and on a fold arrow's head
 - [x] Every mark with a Depth cut along the edge it goes under, no dot past that
+- [x] Another colour, and a white fill, stop at the edge's line and leave it whole
 - [x] The same at every print size, and in thin and heavy pens
 - [x] Tests, saved marks' markup unchanged among them, and one that draws every kind
       under edges at any slant (`underEdges.test.ts`)

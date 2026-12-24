@@ -84,6 +84,8 @@ export interface CoverOver {
   cover: readonly (readonly PicturePoint[])[];
   /** Half the pen the paper's edges are drawn in, which is how far past them that is. */
   edge: number;
+  /** How far over the line it ends in the mark's ink goes, one in colour with it: no way, unsaid. */
+  lap?: number;
 }
 
 export interface MarkDepths {
@@ -103,9 +105,13 @@ export interface MarkDepths {
   covers(depths: EndDepths & { hidden?: boolean }): CoverOver[];
 }
 
-/** How the paper over a mark is read: half the pen its edges are drawn in, and how far to either side of the mark it is wanted. */
-export interface CoverReading {
+/** How the paper over a mark is read. */
+interface CoverReading {
+  /** Half the pen its edges are drawn in. */
   edge?: number;
+  /** How far over them the mark's ink goes ({@link CoverOver}). */
+  lap?: number;
+  /** How far to either side of the mark it is wanted. */
   room?: number;
 }
 
@@ -149,6 +155,7 @@ export function arrowDepths(
     drawn = line,
     ink = INK_UNITS,
     edge = 0,
+    lap = 0,
     room = 0,
   }: { head?: End; folds?: readonly FoldLine[]; drawn?: Line; ink?: number } & CoverReading = {}
 ): MarkDepths {
@@ -191,9 +198,14 @@ export function arrowDepths(
       const coverOf = coverReader(taken, drawing, { cut, edge, room });
       return hidden.map((run) => {
         const atHead = headUnder && run[0] <= headAt && run[1] >= headAt;
+        const [begins, ends] = [endsAtCut(run, 0, cut, taken), endsAtCut(run, 1, cut, taken)];
         // Left out past a fold line, it has its whole head there: no edge hides it.
-        const shows = atHead && leftOut && endsAtCut(run, head === 'to' ? 0 : 1, cut, taken);
-        return { cover: shows ? [] : coverOf(run, atHead ? { headAt, beside } : null), edge };
+        const shows = atHead && leftOut && (head === 'to' ? begins : ends);
+        return {
+          cover: shows ? [] : coverOf(run, atHead ? { headAt, beside } : null),
+          edge,
+          lap: begins || ends ? lapAtCut(cut, lap) : lap,
+        };
       });
     },
   };
@@ -212,6 +224,7 @@ export function lineDepths(
     drawn = line,
     along = line,
     edge = 0,
+    lap = 0,
     room = 0,
   }: { closed?: boolean; drawn?: Line; along?: Line } & CoverReading = {}
 ): MarkDepths {
@@ -241,7 +254,7 @@ export function lineDepths(
     covers: (depths) => {
       const { taken, hidden } = under(depths);
       const coverOf = coverReader(taken, drawing, { closed, edge, room });
-      return hidden.map((run) => ({ cover: coverOf(run), edge }));
+      return hidden.map((run) => ({ cover: coverOf(run), edge, lap }));
     },
   };
 }
@@ -370,7 +383,7 @@ export function nearestFirst<S extends Stretch>(
 }
 
 /** An arrow's run under a flap. */
-export interface FlapRun {
+interface FlapRun {
   flap: PictureFlap;
   run: Run;
 }
@@ -535,11 +548,16 @@ export function frontFirst<S extends Stretch>(
 function coverReader(
   taken: readonly DrawnStretch[],
   laid: Laid,
-  { cut, closed = false, edge, room }: { cut?: Cut; closed?: boolean } & Required<CoverReading>
+  {
+    cut,
+    closed = false,
+    edge,
+    room,
+  }: { cut?: Cut; closed?: boolean } & Required<Pick<CoverReading, 'edge' | 'room'>>
 ): (
   run: Run,
   head?: { headAt: number; beside: readonly PictureCover[] } | null
-) => PicturePoint[][] {
+) => CoverOver['cover'] {
   // In the drawing's own lengths, as `room` is: a loop's are not the canvas's.
   const sides = sidesOf([laid.sides[0]!.a, ...laid.sides.map(({ b }) => b)]);
   const length = lengthOf(sides);
@@ -576,6 +594,11 @@ function coverReader(
         .flatMap((reached) => facesWithin(flap.faces, reached, edge))
     );
   };
+}
+
+/** How far over the line where an arrow is cut in two its ink goes, where it goes `lap` over the paper's edges. */
+export function lapAtCut({ fold }: Cut, lap: number): number {
+  return fold ? Math.min(lap, fold[3] ?? 0) : lap;
 }
 
 /** Whether a run of an arrow ends where that is cut in two, and not at a flap's edge that happens to be there. */

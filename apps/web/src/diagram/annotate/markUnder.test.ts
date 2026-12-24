@@ -94,6 +94,43 @@ describe('a mark at its Depths', () => {
     expect(tail).not.toHaveProperty('headDotted');
   });
 
+  it('has its ink go over the line it stops at only where that is of much the same colour', () => {
+    const pen = (color: string, width = 0.01) => ({ width, color });
+    const [black, grey, blue] = ['#000000', '#222222', '#0033cc'].map((color) => pen(color)) as [
+      ReturnType<typeof pen>,
+      ReturnType<typeof pen>,
+      ReturnType<typeof pen>,
+    ];
+    const inBlack = { edge: black, valley: black, mountain: black, arrow: black };
+    const lapOf = (mark: KnownDiagramAnnotation, pens = {}, marks = [mark]) =>
+      underPaper(mark, { ...on(marks), pens: { ...inBlack, ...pens } })!.covers![0]!.lap;
+    // Half of half its pen, at a flap's edge.
+    const into = at(INTO_FLAP, { to: 1 });
+    expect(lapOf(into)).toBeCloseTo(0.0025, 9);
+    expect(lapOf(into, { edge: grey })).toBeCloseTo(0.0025, 9);
+    expect(lapOf(into, { edge: blue })).toBe(0);
+    expect(lapOf(into, { arrow: blue })).toBe(0);
+    // A line in its own pen, or in the colour it was given.
+    const line = (mark: Partial<KnownDiagramAnnotation>) =>
+      ({ ...INTO_FLAP, ...mark, under: { from: 1 } }) as KnownDiagramAnnotation;
+    const valley = line({ kind: 'valley-line' });
+    expect(lapOf(valley)).toBeCloseTo(0.0025, 9);
+    expect(lapOf(valley, { valley: blue })).toBe(0);
+    expect(lapOf(line({ kind: 'solid-line' }))).toBeCloseTo(0.0025, 9);
+    expect(lapOf(line({ kind: 'solid-line', color: '#cc2200' }))).toBe(0);
+    // At the step's fold line, that line, but no further than at an edge.
+    const fold: KnownDiagramAnnotation = {
+      id: 'fold',
+      kind: 'mountain-line',
+      from: [0.5, 0.55],
+      to: [0.5, 0.7],
+    };
+    const cut = at(ALONG_SHEET, { to: 1 });
+    expect(lapOf(cut, { mountain: pen('#000000', 0.006) }, [cut, fold])).toBeCloseTo(0.0015, 9);
+    expect(lapOf(cut, { mountain: pen('#000000', 0.03) }, [cut, fold])).toBeCloseTo(0.0025, 9);
+    expect(lapOf(cut, { mountain: blue }, [cut, fold])).toBe(0);
+  });
+
   it('is hidden along the line it is drawn on, where that is not the one it was laid on', () => {
     const laid = at(INTO_FLAP, { to: 1 });
     const drawnAs = { ...laid, from: [0.2, 0.3] as [number, number] };
@@ -115,12 +152,9 @@ describe('a mark at its Depths', () => {
       PictureCover,
       PictureCover,
     ];
-    /** How far past an edge some paper reaches, but for the hair that what is in front runs on under its line. */
-    const past = (to: number, edge: number) => {
-      const by = Math.abs(to - edge) / mmInPictureUnits(HALF_EDGE);
-      expect(by).toBeGreaterThan(0.7);
-      expect(by).toBeLessThan(1);
-    };
+    /** How far past an edge some paper reaches. */
+    const past = (to: number, edge: number) =>
+      expect(Math.abs(to - edge)).toBeCloseTo(mmInPictureUnits(HALF_EDGE), 9);
     const into = at(INTO_FLAP, { to: 1 });
     // Where it leaves the flap, the small one over that hides the edge.
     const from = at(FROM_FLAP, { from: 1 });
@@ -321,11 +355,13 @@ describe('a white or solid arrow at its Depths', () => {
     expect(underOf(mark)).toBeUndefined();
     const { cover, ...dotted } = underOf(at(mark, { to: 1 }))!;
     const half = mmInPictureUnits(HALF_EDGE);
-    expect(dotted).toEqual({ tip: expect.closeTo(edgeAt, 6), edge: expect.closeTo(half, 9) });
-    // What is over it starts with the outside of the line the flap’s edge is drawn in, but for a hair.
-    const past = EDGE - acrossOf(cover)[0]!;
-    expect(past).toBeGreaterThan(0.7 * half);
-    expect(past).toBeLessThan(half);
+    expect(dotted).toEqual({
+      tip: expect.closeTo(edgeAt, 6),
+      edge: expect.closeTo(half, 9),
+      lap: expect.closeTo(half / 2, 9),
+    });
+    // What is over it starts with the outside of the line the flap’s edge is drawn in.
+    expect(EDGE - acrossOf(cover)[0]!).toBeCloseTo(half, 9);
     expect(underOf(at(mark, { to: 1, hidden: true }))).toEqual({ cover, ...dotted, leftOut: true });
   });
 
@@ -606,7 +642,7 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
     expect(underAny(head.tip, cover)).toBe(true);
     expect(shareShown(head, cover)).toBeGreaterThan(0.75);
     // Half the pen of that edge past the flap itself.
-    expect(distanceToEdge(goesUnder, cover) / mm).toBeLessThan(HALF_EDGE);
+    expect(distanceToEdge(goesUnder, cover) / mm).toBeCloseTo(HALF_EDGE, 2);
   });
 
   it('is measured on a page as far as it is drawn, its tucked head whole and none of the flaps it is clipped by', () => {
@@ -650,10 +686,9 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
         ).primitives;
         const { goesUnder = [] } = drawn as { goesUnder?: readonly GoingUnder[] };
         const half = mmInPictureUnits(HALF_EDGE) / size;
-        return goesUnder.at(-1)!.cover.some((ring) => {
-          const past = edge - acrossOf([ring])[0]!;
-          return past > 0.7 * half && past < half;
-        });
+        return goesUnder
+          .at(-1)!
+          .cover.some((ring) => Math.abs((edge - acrossOf([ring])[0]!) / half - 1) < 0.01);
       });
     const short = loop([0.25, 0.2]);
     expect([landsAt(short, 1) < edge, landsAt(short, 0.5) < edge]).toEqual([true, false]);

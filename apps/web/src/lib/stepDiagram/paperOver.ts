@@ -2,19 +2,21 @@
  * The paper over a mark, in the projector's units: the faces over it, each as
  * far as the outside of the line its edge is drawn in.
  *
- * What of a mark is in front may not touch that line, or it would look to lie on
- * the paper's edge, and nothing of what is under the paper may show past it.
+ * What of a mark is in front may not be drawn over that line, or it would look to
+ * lie on the paper's edge, and nothing of what is under the paper may show past
+ * it. Ink of the line's own colour goes a hair over it, where that cannot be
+ * seen and light between the two could be (`GoingUnder.lap`).
  *
  * Pure.
  */
 import { dotOutline, type OutlineDot } from './outlineDots';
-import type { DiagramProjector, SvgPoint } from './stepDiagramGeometry';
-import type { PaperCover } from './stepDiagramModel';
+import type { DiagramProjector, SheetPoint, SvgPoint } from './stepDiagramGeometry';
+import type { GoingUnder, PaperCover } from './stepDiagramModel';
 
 export interface PaperOver {
   /** Whether it has an edge: with none said, it goes on past the drawing from where a mark goes under it. */
   hasEdge: boolean;
-  /** Whether a point is under it, or on the line its edge is drawn in. */
+  /** Whether it hides a mark's ink at a point: that is under it, or on the line its edge is drawn in. */
   touches(at: SvgPoint): boolean;
   /** Whether a dot there is under it, at least `gap` pens clear of that line. */
   holds(dot: OutlineDot, gap?: number): boolean;
@@ -30,6 +32,9 @@ const ROUND_A_DOT = Array.from({ length: 8 }, (_, i) => {
   return { x: Math.cos(angle), y: Math.sin(angle) };
 });
 
+/** How far out a corner of a flap's edge is mitred, in half widths of the pen it is drawn in. */
+const EDGE_MITER = 4;
+
 const EVERYWHERE: PaperOver = {
   hasEdge: false,
   touches: () => true,
@@ -37,31 +42,19 @@ const EVERYWHERE: PaperOver = {
   hides: () => true,
 };
 
-/**
- * The paper `cover`, which reaches `edge` past its edge in sheet units, over a
- * mark whose dots are `pen` wide.
- */
+/** The paper `over` a mark whose dots are `pen` wide. */
 export function paperOver(
-  { cover, edge = 0 }: { cover: PaperCover; edge?: number },
+  over: Pick<GoingUnder, 'cover'> & Partial<GoingUnder>,
   project: DiagramProjector,
   pen: number
 ): PaperOver {
+  const { cover, edge = 0, lap = 0 } = over;
   if (cover.length === 0) return EVERYWHERE;
-  const faces = cover.map((face) => {
-    const ring = face.map((point) => project(point));
-    const [xs, ys] = [ring.map(({ x }) => x), ring.map(({ y }) => y)];
-    const [left, right] = [Math.min(...xs), Math.max(...xs)];
-    return { ring, left, right, top: Math.min(...ys), bottom: Math.max(...ys) };
-  });
-  const touches = (at: SvgPoint) =>
-    faces.some(
-      ({ ring, left, right, top, bottom }) =>
-        at.x >= left && at.x <= right && at.y >= top && at.y <= bottom && insideRing(at, ring)
-    );
-  const hides = (dot: OutlineDot) => dotOutline(dot, pen).every(touches);
+  const isOver = within(cover, project);
+  const hides = (dot: OutlineDot) => dotOutline(dot, pen).every(isOver);
   return {
     hasEdge: true,
-    touches,
+    touches: lap > 0 ? within(coverOfInk(over), project) : isOver,
     hides,
     holds: (dot, gap = DOT_FROM_EDGE) => {
       // From the dot's middle: past its corners, the gap and the line itself.
@@ -69,10 +62,65 @@ export function paperOver(
       const { x, y } = dot.at;
       return (
         hides(dot) &&
-        ROUND_A_DOT.every((way) => touches({ x: x + clear * way.x, y: y + clear * way.y }))
+        ROUND_A_DOT.every((way) => isOver({ x: x + clear * way.x, y: y + clear * way.y }))
       );
     },
   };
+}
+
+/** Some paper as far as it hides a mark's ink, which goes `lap` over the line it ends in. */
+export function coverOfInk({ cover, lap = 0 }: Pick<GoingUnder, 'cover' | 'lap'>): PaperCover {
+  return lap > 0 ? cover.map((ring) => grown(ring, -lap)) : cover;
+}
+
+/**
+ * A convex ring with each side moved out by a distance, its corners mitred as a
+ * pen's are, a sharp one cut across; or moved back in by some of one it had been
+ * moved out by.
+ */
+export function grown(ring: readonly SheetPoint[], by: number): [number, number][] {
+  const corners = ring.filter(([x, y], i) => {
+    const [px, py] = ring[(i || ring.length) - 1]!;
+    return Math.hypot(x - px, y - py) > 1e-9;
+  });
+  if (by === 0 || corners.length < 3) return ring.map(([x, y]) => [x, y]);
+  const next = (i: number) => corners[(i + 1) % corners.length]!;
+  const turn = Math.sign(
+    corners.reduce((sum, [x, y], i) => sum + x * next(i)[1] - next(i)[0] * y, 0)
+  );
+  const out = corners.map(([x, y], i): SheetPoint => {
+    const [nx, ny] = next(i);
+    const long = Math.hypot(nx - x, ny - y);
+    return [(turn * (ny - y)) / long, (turn * (x - nx)) / long];
+  });
+  const moved = ([x, y]: SheetPoint, way: SheetPoint, far: number): [number, number] => [
+    x + way[0] * far,
+    y + way[1] * far,
+  ];
+  return corners.flatMap((corner, i) => {
+    const [before, after] = [out[(i || corners.length) - 1]!, out[i]!];
+    const both: SheetPoint = [before[0] + after[0], before[1] + after[1]];
+    // The mitre stands `by` over the cosine of half the turn out, which is half as long as `both`.
+    const cosine = Math.hypot(...both) / 2;
+    return cosine * EDGE_MITER >= 1
+      ? [moved(corner, both, by / (2 * cosine * cosine))]
+      : [moved(corner, before, by), moved(corner, after, by)];
+  });
+}
+
+/** Whether a point is in any of the rings of a cover, as `project` draws them. */
+function within(cover: PaperCover, project: DiagramProjector): (at: SvgPoint) => boolean {
+  const faces = cover.map((face) => {
+    const ring = face.map((point) => project(point));
+    const [xs, ys] = [ring.map(({ x }) => x), ring.map(({ y }) => y)];
+    const [left, right] = [Math.min(...xs), Math.max(...xs)];
+    return { ring, left, right, top: Math.min(...ys), bottom: Math.max(...ys) };
+  });
+  return (at) =>
+    faces.some(
+      ({ ring, left, right, top, bottom }) =>
+        at.x >= left && at.x <= right && at.y >= top && at.y <= bottom && insideRing(at, ring)
+    );
 }
 
 /** Whether a point lies inside a ring (even-odd). */

@@ -33,8 +33,8 @@ export interface FoldArrowSizes {
   ink: number;
   /** A ring's radius. */
   ringRadius: number;
-  /** How wide the pens are that the paper's edges, a step's fold lines and the arrows are drawn in. */
-  pens: Record<'edge' | 'valley' | 'mountain' | 'arrow', number>;
+  /** The pens the paper's edges, a step's fold lines and the arrows are drawn in. */
+  pens: Record<'edge' | 'valley' | 'mountain' | 'arrow', { width: number; color: string }>;
 }
 
 /** A step's arrows, laid: drawn at any size from here on. */

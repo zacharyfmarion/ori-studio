@@ -38,7 +38,7 @@ export function tuckedArcHead(drawing: AnnotationDrawing): TuckedArcHead | null 
   return {
     head: laid.head,
     goesUnder: project(arcEndPoint({ ...out, to: out.from + turned })),
-    cover: laid.cover.map((ring) => ring.map((point) => project(point))),
+    cover: (laid.over?.cover ?? []).map((ring) => ring.map((point) => project(point))),
     mm: project.ink / HOOK_INK_MM,
   };
 }

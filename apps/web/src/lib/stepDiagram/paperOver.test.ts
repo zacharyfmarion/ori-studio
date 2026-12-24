@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paperOver } from './paperOver';
+import { coverOfInk, grown, paperOver } from './paperOver';
 import { createOverlayProjector, type SvgPoint } from './stepDiagramGeometry';
 import type { PaperCover } from './stepDiagramModel';
 
@@ -40,6 +40,18 @@ describe('the paper over a mark', () => {
     expect(paper.holds(dot(least + 0.3 * PEN - 0.01))).toBe(false);
   });
 
+  it('lets ink a lap over that line, and no dot', () => {
+    const over = { cover: RIGHT, edge: 0.005, lap: 0.002 };
+    const [paper, flush] = [over, { ...over, lap: 0 }].map((one) => paperOver(one, PROJECT, PEN));
+    expect(paper!.touches({ x: 50.19, y: 50 })).toBe(false);
+    expect(paper!.touches({ x: 50.21, y: 50 })).toBe(true);
+    expect(coverOfInk(over)[0]![0]![0]).toBeCloseTo(0.502, 9);
+    for (let x = 50; x < 54; x += 0.05) {
+      expect(paper!.hides(dot(x))).toBe(flush!.hides(dot(x)));
+      expect(paper!.holds(dot(x))).toBe(flush!.holds(dot(x)));
+    }
+  });
+
   it('is one across the faces it is in', () => {
     const halves: PaperCover = [
       [
@@ -64,5 +76,23 @@ describe('the paper over a mark', () => {
     expect(paper.hasEdge).toBe(false);
     expect(paper.touches({ x: -1e6, y: 0 })).toBe(true);
     expect(paper.holds(dot(0))).toBe(true);
+  });
+});
+
+describe('a ring moved out by some of a pen', () => {
+  it('moved back in by some of that is as one moved out by the rest', () => {
+    const ring = [
+      [0, 0],
+      [0, 1],
+      [0.5, 1.2],
+      [1, 0.2],
+    ] as const;
+    for (const way of [ring, [...ring].reverse()]) {
+      const [back, less] = [grown(grown(way, 0.03), -0.01), grown(way, 0.02)];
+      expect(back).toHaveLength(ring.length);
+      back.forEach((corner, i) =>
+        corner.forEach((at, axis) => expect(at).toBeCloseTo(less[i]![axis]!, 9))
+      );
+    }
   });
 });
