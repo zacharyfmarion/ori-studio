@@ -258,11 +258,14 @@ Tests:
 - [x] Layers nothing proves wrong are left unmarked
 - [x] Corpus before and after: no verdict changes on the 45 that fold. The five
       that already had a warning are the ones now marked, and nothing else is
-- [ ] Red is absent from PNG, SVG and PDF exports, OBJ, and Diagram pictures
+- [x] Red is absent from everything that leaves the canvas: the figure's SVG, PNG
+      and OBJ, the pattern's SVG and PNG, and the saved project. A test holds the
+      picture that exports, previews and the Diagram share to the one the figure
+      would have with nothing wrong
 
 In the browser:
 
 - [x] The strip, the vertex file, the bird base and the airplane, in Paper, X-ray
       and Wireframe
 - [x] The line stays on the paper while turning, and hides while spread
-- [ ] Save and reopen; edit the pattern after folding; undo
+- [x] Save and reopen; edit the pattern after folding; undo and redo
