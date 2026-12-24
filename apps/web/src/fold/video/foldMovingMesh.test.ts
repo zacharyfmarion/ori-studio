@@ -1,0 +1,347 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EDGE_BOUNDARY_A,
+  EDGE_BOUNDARY_B,
+  EDGE_CODE,
+  projectVertices,
+} from '@treemaker/origami-simulator';
+import { emulateSpatialFrame } from '../../paper3d/spatialFrameEmulator.testSupport';
+import { FRAME_SETTINGS } from '../../paper3d/spatialFrameCalls.testSupport';
+import { spatialDrawLayout } from '../../paper3d/spatialDrawLayout';
+import { prepareSpatialDrawPlan } from '../../paper3d/spatialDrawPlan';
+import { prepareSpatialInkPlan } from '../../paper3d/spatialInkPlan';
+import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
+import {
+  foldMovingMesh,
+  foldStackingPayload,
+  placeFoldPaper,
+  turnFoldPlanes,
+  type FoldMovingMesh,
+} from './foldMovingMesh';
+import type { FoldMovingStage } from './foldMovingStage';
+import {
+  atRest,
+  cameraOf,
+  flapBehind,
+  flapOver,
+  flapsAround,
+  foldedStrip,
+  pleats,
+  shotOf,
+  thickFlapOver,
+} from './foldMovingPaper.testSupport';
+
+const SIZE = { width: 48, height: 48 };
+
+/** A vertex's place now, to a millionth. */
+const placeOf = ({ places }: FoldMovingMesh, vertex: number) =>
+  Array.from(places.subarray(4 * vertex, 4 * vertex + 3), (x) => Math.round(1e6 * x) / 1e6 + 0);
+
+/** One of a paper's orders, as the painter would be given it, lying as the mesh now does. */
+function payloadOf(mesh: FoldMovingMesh, stage: FoldMovingStage) {
+  const { paper } = mesh;
+  const stacking = paper[stage];
+  if (!stacking) throw new Error(`This paper has no order for ${stage}`);
+  const marks = stage === 'goal' ? paper.marks.length / 4 : paper.start_marks;
+  return { stacking, payload: foldStackingPayload(mesh, stacking, marks) };
+}
+
+/** The lines an order draws: the panel each is on, its pen, its two ends, and which of them are held back. */
+function linesOf(mesh: FoldMovingMesh, stage: FoldMovingStage) {
+  const { payload } = payloadOf(mesh, stage);
+  const ends = new Uint32Array(payload.edgeIndices);
+  const pens = new Uint8Array(payload.edgeAssignments);
+  const held = new Uint8Array(payload.auxEnds);
+  return payload.spatial.edgeFaces.map((panel, line) => ({
+    panel,
+    pen: pens[line]!,
+    from: ends[2 * line]!,
+    to: ends[2 * line + 1]!,
+    held: [!!(held[line]! & EDGE_BOUNDARY_A), !!(held[line]! & EDGE_BOUNDARY_B)],
+  }));
+}
+
+describe('the mesh of a moving paper', () => {
+  it('covers every panel once, whatever its outline', () => {
+    // An L with a corner halfway up its straight side, and the square that fills it.
+    const paper: FoldMovingPaper = {
+      ...atRest(flapOver()),
+      sheet: Float32Array.of(0, 0, 2, 0, 2, 1, 1, 1, 1, 2, 0, 2, 0, 1, 2, 2),
+      ring_start: Uint32Array.of(0, 7, 11),
+      ring: Uint32Array.of(0, 1, 2, 3, 4, 5, 6, 3, 2, 7, 4),
+      places: new Float32Array(24),
+    };
+    const { triangles, flat } = foldMovingMesh(paper);
+    const area = ([a, b, c]: readonly number[]) => {
+      const [ax, ay, bx, by, cx, cy] = [a!, b!, c!].flatMap((v) => [
+        flat[3 * v]!,
+        flat[3 * v + 1]!,
+      ]);
+      return ((bx! - ax!) * (cy! - ay!) - (by! - ay!) * (cx! - ax!)) / 2;
+    };
+    const areas = triangles.map((panel) => panel.map(area));
+    expect(Math.min(...areas.flat())).toBeGreaterThan(0);
+    expect(areas.map((panel) => panel.reduce((sum, one) => sum + one, 0))).toEqual([3, 1]);
+    expect(triangles[0]!.flat()).toContain(6);
+  });
+
+  it('draws the line a fold is made about once the paper leaves the start', () => {
+    const mesh = foldMovingMesh(flapOver());
+    const penAtFold = (stage: FoldMovingStage) =>
+      linesOf(mesh, stage)
+        .filter(({ from, to }) => Math.min(from, to) === 2 && Math.max(from, to) === 3)
+        .map(({ pen }) => pen);
+    expect(penAtFold('start')).toEqual([]);
+    expect(penAtFold('moving')).toEqual([EDGE_CODE.valley, EDGE_CODE.valley]);
+    expect(penAtFold('goal')).toEqual([EDGE_CODE.valley, EDGE_CODE.valley]);
+    expect(linesOf(mesh, 'start').every(({ pen }) => pen === EDGE_CODE.border)).toBe(true);
+    expect(linesOf(foldMovingMesh(flapBehind()), 'goal').map(({ pen }) => pen)).toContain(
+      EDGE_CODE.mountain
+    );
+  });
+
+  it('draws a crease that lies flat in the pen of flat creases', () => {
+    const lines = linesOf(foldMovingMesh(pleats(2, 2)), 'moving');
+    // The one line along both columns, on the panel at each side of it.
+    expect(lines.filter(({ pen }) => pen === EDGE_CODE.aux)).toHaveLength(4);
+  });
+
+  describe('with crease marks', () => {
+    // One across the fold line, which the start has, and one this fold makes.
+    const marked = () =>
+      foldMovingMesh(
+        foldedStrip({
+          columns: [0, 0.6, 1],
+          folds: [[0, 180]],
+          start: [[0, 1]],
+          goal: [[0], [1]],
+          marks: [0.3, 0.4, 0.9, 0.4, 0.1, 0.9, 0.1, 1],
+          startMarks: 1,
+        })
+      );
+    const marksOf = (mesh: FoldMovingMesh, stage: FoldMovingStage) =>
+      linesOf(mesh, stage).filter(({ pen }) => pen === EDGE_CODE.aux);
+
+    it('carries each part of a mark with the panel it lies on', () => {
+      const mesh = marked();
+      const reach = (panel: number) => {
+        const ends = marksOf(mesh, 'moving')
+          .filter((line) => line.panel === panel)
+          .flatMap(({ from, to }) => [placeOf(mesh, from), placeOf(mesh, to)])
+          .sort(([a], [b]) => a! - b!);
+        return [ends[0], ends.at(-1)];
+      };
+      placeFoldPaper(mesh, 0);
+      expect(reach(0)).toEqual([
+        [0.3, 0.4, 0],
+        [0.6, 0.4, 0],
+      ]);
+      expect(reach(1)).toEqual([
+        [0.6, 0.4, 0],
+        [0.9, 0.4, 0],
+      ]);
+      placeFoldPaper(mesh, 1);
+      expect(reach(0)).toEqual([
+        [0.3, 0.4, 0],
+        [0.6, 0.4, 0],
+      ]);
+      expect(reach(1)).toEqual([
+        [0.3, 0.4, 0],
+        [0.6, 0.4, 0],
+      ]);
+    });
+
+    it('shows a mark the fold makes once the paper has landed', () => {
+      const mesh = marked();
+      const [before, on, after] = (['start', 'moving', 'goal'] as const).map(
+        (stage) => marksOf(mesh, stage).length
+      );
+      expect(on).toBe(before);
+      expect(after).toBeGreaterThan(before!);
+    });
+
+    it('stops a mark short of a fold and of the paper’s edge, and nowhere else', () => {
+      const mesh = marked();
+      const heldBack = (stage: FoldMovingStage) =>
+        marksOf(mesh, stage)
+          .flatMap(({ panel, from, to, held }) => [
+            { panel, at: placeOf(mesh, from), held: held[0] },
+            { panel, at: placeOf(mesh, to), held: held[1] },
+          ])
+          .filter((end) => end.held)
+          .map(({ panel, at }) => [panel, at[0], at[1]]);
+      placeFoldPaper(mesh, 0);
+      expect(heldBack('start')).toEqual([]);
+      expect(heldBack('goal').sort()).toEqual([
+        [0, 0.1, 1],
+        [0, 0.6, 0.4],
+        [1, 0.6, 0.4],
+      ]);
+    });
+  });
+});
+
+describe('where a moving paper is', () => {
+  const paper = flapOver();
+  const mesh = foldMovingMesh(paper);
+  const vertices = paper.sheet.length / 2;
+  const given = (moment: number) =>
+    Array.from({ length: vertices }, (_, v) =>
+      Array.from(
+        paper.places.subarray(3 * (vertices * moment + v), 3 * (vertices * moment + v + 1))
+      )
+    );
+  const placed = () =>
+    Array.from({ length: vertices }, (_, v) => Array.from(mesh.places.subarray(4 * v, 4 * v + 3)));
+
+  it('is where the engine says at each moment it gives', () => {
+    for (const moment of [0, 7, 31, 32]) {
+      placeFoldPaper(mesh, paper.moments[moment]!);
+      expect(placed()).toEqual(given(moment));
+    }
+  });
+
+  it('is on the way from one moment to the next between them', () => {
+    placeFoldPaper(mesh, 10.25 / 32);
+    const [from, to] = [given(10), given(11)];
+    placed().forEach((place, v) =>
+      place.forEach((x, axis) =>
+        expect(x).toBeCloseTo(0.75 * from[v]![axis]! + 0.25 * to[v]![axis]!, 6)
+      )
+    );
+  });
+
+  it('stays where it is when it is at rest', () => {
+    const resting = foldMovingMesh(atRest(paper));
+    const goal = Array.from(resting.places);
+    placeFoldPaper(resting, 0);
+    expect(Array.from(resting.places)).toEqual(goal);
+    placeFoldPaper(mesh, 1);
+    expect(goal).toEqual(Array.from(mesh.places));
+  });
+
+  it('turns each plane with the panel it is read from', () => {
+    placeFoldPaper(mesh, 0.5);
+    const { stacking, payload } = payloadOf(mesh, 'moving');
+    const [body, flap] = payload.spatial.planes;
+    const facing = (normal: readonly number[]) => normal.map((x) => Math.round(1e5 * x) / 1e5 + 0);
+    expect(facing(body!.normal)).toEqual([0, 0, 1]);
+    expect(facing(flap!.normal)).toEqual([-1, 0, 0]);
+    placeFoldPaper(mesh, 1);
+    turnFoldPlanes(mesh, stacking.lead, payload.spatial.planes);
+    expect(facing(body!.normal)).toEqual([0, 0, 1]);
+    expect(facing(flap!.normal)).toEqual([0, 0, -1]);
+  });
+});
+
+/** An order of a paper with its plans made at one moment, to be drawn at others. */
+function plansAt(mesh: FoldMovingMesh, stage: FoldMovingStage, progress: number) {
+  placeFoldPaper(mesh, progress);
+  const { stacking, payload } = payloadOf(mesh, stage);
+  const edgeIndices = new Uint32Array(payload.edgeIndices);
+  const laid = spatialDrawLayout(payload.spatial, new Uint32Array(payload.faceIndices));
+  const plan = prepareSpatialDrawPlan(laid.order);
+  const ink = prepareSpatialInkPlan(laid.order, plan, edgeIndices);
+  return (at: number, seen: { up: number; round?: number }) => {
+    placeFoldPaper(mesh, at);
+    turnFoldPlanes(mesh, stacking.lead, payload.spatial.planes);
+    const positions = Array.from(
+      { length: mesh.flat.length },
+      (_, k) => mesh.places[4 * Math.floor(k / 3) + (k % 3)]!
+    );
+    const camera = cameraOf(shotOf(mesh.paper, SIZE, seen), SIZE);
+    const { color, depth } = emulateSpatialFrame(
+      { positions, faceIndices: laid.faceIndices, edgeIndices },
+      laid.order,
+      plan,
+      ink,
+      camera,
+      FRAME_SETTINGS
+    );
+    return { color, depth: Array.from(depth) };
+  };
+}
+
+describe('the picture of a moving paper', () => {
+  const VIEWS = [{ up: 90 }, { up: 50 }, { up: 12, round: 140 }, { up: -35, round: 70 }];
+
+  it.each([
+    ['a flap folding over', flapOver],
+    ['a flap folding behind', flapBehind],
+    ['a flap over and a flap behind', flapsAround],
+    ['a flap of two layers folding over', thickFlapOver],
+    ['ten pleats', pleats],
+  ])('is the same moved to a moment as made there: %s', (_, make) => {
+    const mesh = foldMovingMesh(make());
+    const trips = [
+      ['start', 0, 0.02],
+      ['moving', 0.1, 0.9],
+      ['moving', 0.8, 0.35],
+      ['goal', 1, 0.98],
+    ] as const;
+    for (const [stage, madeAt, seenAt] of trips) {
+      const moved = plansAt(mesh, stage, madeAt);
+      const made = plansAt(mesh, stage, seenAt);
+      for (const view of VIEWS) expect(moved(seenAt, view)).toEqual(made(seenAt, view));
+    }
+  });
+
+  /** The columns whose paper is seen, from most to least of it. */
+  const seenColumns = (
+    make: () => FoldMovingPaper,
+    stage: FoldMovingStage,
+    at: number,
+    up: number
+  ) => {
+    const counts = new Map<string, number>();
+    for (const shown of plansAt(foldMovingMesh(make()), stage, at)(at, { up }).color)
+      if (shown.startsWith('f')) counts.set(shown, (counts.get(shown) ?? 0) + 1);
+    return [...counts].sort(([, a], [, b]) => b - a).map(([shown]) => Number(shown.slice(1)));
+  };
+
+  it('has the layer nearest the eye on top, from either side', () => {
+    expect(seenColumns(flapOver, 'goal', 1, 90)).toEqual([1, 0]);
+    expect(seenColumns(flapOver, 'goal', 1, -90)).toEqual([0]);
+    expect(seenColumns(flapBehind, 'goal', 1, 90)).toEqual([0]);
+    expect(seenColumns(flapBehind, 'goal', 1, -90)).toEqual([1, 0]);
+    expect(seenColumns(flapsAround, 'goal', 1, 90)).toEqual([0, 1]);
+    expect(seenColumns(flapsAround, 'goal', 1, -90)).toEqual([2, 1]);
+    expect(seenColumns(pleats, 'goal', 1, 90)).toEqual([9]);
+    expect(seenColumns(pleats, 'goal', 1, -90)).toEqual([0]);
+  });
+
+  it('keeps the layers of a flap together as it turns over', () => {
+    // Its top layer covers the other until it stands upright, and lies under it from there.
+    expect(seenColumns(thickFlapOver, 'moving', 0.25, 90)).toEqual([0, 2, 1]);
+    expect(seenColumns(thickFlapOver, 'moving', 0.75, 90)).toEqual([0, 1]);
+    expect(seenColumns(thickFlapOver, 'goal', 1, 90)).toEqual([1, 0]);
+  });
+
+  it('shows a sheet’s front to an eye over it, and its back once it is turned over', () => {
+    const mesh = foldMovingMesh(flapOver());
+    const { payload } = payloadOf(mesh, 'moving');
+    const corners = new Uint32Array(payload.faceIndices);
+    /** Per column, whether its triangles go counter-clockwise in the picture: how a front face is told. */
+    const fronts = (at: number, up: number) => {
+      placeFoldPaper(mesh, at);
+      const positions = Float32Array.from(
+        { length: mesh.flat.length },
+        (_, k) => mesh.places[4 * Math.floor(k / 3) + (k % 3)]!
+      );
+      const { screen } = projectVertices(
+        positions,
+        cameraOf(shotOf(mesh.paper, SIZE, { up }), SIZE)
+      );
+      return [0, 1].map((column) => {
+        const [a, b, c] = Array.from(
+          corners.subarray(payload.spatial.ranges[column]!.faceIndexStart)
+        ).map((v) => [screen[2 * v]!, -screen[2 * v + 1]!] as const);
+        return (b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0]) > 0;
+      });
+    };
+    expect(fronts(0, 50)).toEqual([true, true]);
+    expect(fronts(1, 50)).toEqual([true, false]);
+    expect(fronts(0, -50)).toEqual([false, false]);
+    expect(fronts(1, -50)).toEqual([false, true]);
+  });
+});
