@@ -122,10 +122,10 @@ const HOLD_PASSES = 8;
  * smallest of them all, or the pages' runs of them ({@link scaleRuns}).
  */
 const MODEL_SCALES: Record<StepFileModelSize, (held: readonly number[]) => number[]> = {
-  fill: (held) => [...held],
-  true: (held) => held.map(() => Math.min(...held)),
   diagram: (held) =>
     scaleRuns(held.map((fit) => ({ own: fit, shared: fit }))).map(({ scale }) => scale),
+  fill: (held) => [...held],
+  one: (held) => held.map(() => Math.min(...held)),
 };
 
 /**

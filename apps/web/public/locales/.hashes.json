@@ -7675,12 +7675,10 @@
     "panels:diagram.layers.deleteMarks_one": "06903add1c1f",
     "panels:diagram.layers.deleteMarks_other": "e37e424fc06d",
     "dialogs:diagramExport.modelDiagram": "0b870cf2ae86",
-    "dialogs:diagramExport.modelDiagramHint": "03461573ffaa",
     "dialogs:diagramExport.modelFill": "033955d469b6",
-    "dialogs:diagramExport.modelFillHint": "6301a3aa9bff",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
-    "dialogs:diagramExport.modelTrue": "ea71a2d8bee3",
-    "dialogs:diagramExport.modelTrueHint": "c7d76bcea71d"
+    "dialogs:diagramExport.modelOne": "ad55add1a678",
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15358,12 +15356,10 @@
     "panels:diagram.layers.deleteMarks_one": "06903add1c1f",
     "panels:diagram.layers.deleteMarks_other": "e37e424fc06d",
     "dialogs:diagramExport.modelDiagram": "0b870cf2ae86",
-    "dialogs:diagramExport.modelDiagramHint": "03461573ffaa",
     "dialogs:diagramExport.modelFill": "033955d469b6",
-    "dialogs:diagramExport.modelFillHint": "6301a3aa9bff",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
-    "dialogs:diagramExport.modelTrue": "ea71a2d8bee3",
-    "dialogs:diagramExport.modelTrueHint": "c7d76bcea71d"
+    "dialogs:diagramExport.modelOne": "ad55add1a678",
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23043,12 +23039,10 @@
     "panels:diagram.layers.deleteMarks_one": "06903add1c1f",
     "panels:diagram.layers.deleteMarks_other": "e37e424fc06d",
     "dialogs:diagramExport.modelDiagram": "0b870cf2ae86",
-    "dialogs:diagramExport.modelDiagramHint": "03461573ffaa",
     "dialogs:diagramExport.modelFill": "033955d469b6",
-    "dialogs:diagramExport.modelFillHint": "6301a3aa9bff",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
-    "dialogs:diagramExport.modelTrue": "ea71a2d8bee3",
-    "dialogs:diagramExport.modelTrueHint": "c7d76bcea71d"
+    "dialogs:diagramExport.modelOne": "ad55add1a678",
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30259,12 +30253,10 @@
     "panels:diagram.annotations.nothingOverMarks": "5e160d626c5c",
     "panels:diagram.layers.deleteMarks_other": "e37e424fc06d",
     "dialogs:diagramExport.modelDiagram": "0b870cf2ae86",
-    "dialogs:diagramExport.modelDiagramHint": "03461573ffaa",
     "dialogs:diagramExport.modelFill": "033955d469b6",
-    "dialogs:diagramExport.modelFillHint": "6301a3aa9bff",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
-    "dialogs:diagramExport.modelTrue": "ea71a2d8bee3",
-    "dialogs:diagramExport.modelTrueHint": "c7d76bcea71d"
+    "dialogs:diagramExport.modelOne": "ad55add1a678",
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37475,12 +37467,10 @@
     "panels:diagram.annotations.nothingOverMarks": "5e160d626c5c",
     "panels:diagram.layers.deleteMarks_other": "e37e424fc06d",
     "dialogs:diagramExport.modelDiagram": "0b870cf2ae86",
-    "dialogs:diagramExport.modelDiagramHint": "03461573ffaa",
     "dialogs:diagramExport.modelFill": "033955d469b6",
-    "dialogs:diagramExport.modelFillHint": "6301a3aa9bff",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
-    "dialogs:diagramExport.modelTrue": "ea71a2d8bee3",
-    "dialogs:diagramExport.modelTrueHint": "c7d76bcea71d"
+    "dialogs:diagramExport.modelOne": "ad55add1a678",
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45158,12 +45148,10 @@
     "panels:diagram.layers.deleteMarks_one": "06903add1c1f",
     "panels:diagram.layers.deleteMarks_other": "e37e424fc06d",
     "dialogs:diagramExport.modelDiagram": "0b870cf2ae86",
-    "dialogs:diagramExport.modelDiagramHint": "03461573ffaa",
     "dialogs:diagramExport.modelFill": "033955d469b6",
-    "dialogs:diagramExport.modelFillHint": "6301a3aa9bff",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
-    "dialogs:diagramExport.modelTrue": "ea71a2d8bee3",
-    "dialogs:diagramExport.modelTrueHint": "c7d76bcea71d"
+    "dialogs:diagramExport.modelOne": "ad55add1a678",
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52841,12 +52829,10 @@
     "panels:diagram.layers.deleteMarks_one": "06903add1c1f",
     "panels:diagram.layers.deleteMarks_other": "e37e424fc06d",
     "dialogs:diagramExport.modelDiagram": "0b870cf2ae86",
-    "dialogs:diagramExport.modelDiagramHint": "03461573ffaa",
     "dialogs:diagramExport.modelFill": "033955d469b6",
-    "dialogs:diagramExport.modelFillHint": "6301a3aa9bff",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
-    "dialogs:diagramExport.modelTrue": "ea71a2d8bee3",
-    "dialogs:diagramExport.modelTrueHint": "c7d76bcea71d"
+    "dialogs:diagramExport.modelOne": "ad55add1a678",
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -60057,11 +60043,9 @@
     "panels:diagram.annotations.nothingOverMarks": "5e160d626c5c",
     "panels:diagram.layers.deleteMarks_other": "e37e424fc06d",
     "dialogs:diagramExport.modelDiagram": "0b870cf2ae86",
-    "dialogs:diagramExport.modelDiagramHint": "03461573ffaa",
     "dialogs:diagramExport.modelFill": "033955d469b6",
-    "dialogs:diagramExport.modelFillHint": "6301a3aa9bff",
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
-    "dialogs:diagramExport.modelTrue": "ea71a2d8bee3",
-    "dialogs:diagramExport.modelTrueHint": "c7d76bcea71d"
+    "dialogs:diagramExport.modelOne": "ad55add1a678",
+    "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2"
   }
 }

@@ -1,15 +1,7 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import {
-  BookOpen,
-  FileText,
-  Images,
-  Maximize,
-  Printer,
-  Ruler,
-  Scissors,
-  ZoomIn,
-} from 'lucide-react';
+import { BookOpen, FileText, Images, Printer, Scissors } from 'lucide-react';
 import {
   STEP_FILE_DPIS,
   type DiagramExportSettings,
@@ -23,9 +15,10 @@ import { exportUnfitSentence } from '../../diagram/pages/overflowLabels';
 import { pageSetupSummary, pageSideLabel } from '../../diagram/pages/pageSetupLabels';
 import { formatStepNumbers } from '../../lib/stepNumberList';
 import { Button } from '../ui/Button';
-import { NumberRow, SegmentedRow, ToggleRow } from '../ui/fieldRows';
+import { NumberRow, SegmentedRow, StackedRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { OptionCards } from '../ui/OptionCard';
+import { SegmentedControl } from '../ui/SegmentedControl';
 import styles from './DiagramExportOptions.module.css';
 
 /**
@@ -48,6 +41,7 @@ export function DiagramExportOptions({
   onEditPageSetup: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const modelSizeLabelId = useId();
   const { draft, patch } = binding;
   const pdf = draft.kind === 'pdf';
   const svg = draft.kind === 'svg';
@@ -147,41 +141,31 @@ export function DiagramExportOptions({
         <section className={styles.section}>{pageSetup}</section>
       ) : (
         <section className={styles.section}>
-          <OptionCards<DiagramExportSettings['modelSize']>
+          {/* Under its label: beside it, its three names do not fit the row. */}
+          <StackedRow
             label={t('dialogs:diagramExport.modelSize', 'Model size')}
-            value={draft.modelSize}
-            onChange={(modelSize) => patch({ modelSize })}
-            columns={3}
-            options={[
-              {
-                value: 'fill',
-                label: t('dialogs:diagramExport.modelFill', 'Fill'),
-                description: t(
-                  'dialogs:diagramExport.modelFillHint',
-                  'Each step as large as its file holds.'
-                ),
-                icon: <Maximize size={16} />,
-              },
-              {
-                value: 'true',
-                label: t('dialogs:diagramExport.modelTrue', 'True to scale'),
-                description: t(
-                  'dialogs:diagramExport.modelTrueHint',
-                  'One scale, so the model shrinks as it is folded.'
-                ),
-                icon: <Ruler size={16} />,
-              },
-              {
-                value: 'diagram',
-                label: t('dialogs:diagramExport.modelDiagram', 'Match diagram'),
-                description: t(
-                  'dialogs:diagramExport.modelDiagramHint',
-                  'Zooms in as the model gets small.'
-                ),
-                icon: <ZoomIn size={16} />,
-              },
-            ]}
-          />
+            labelId={modelSizeLabelId}
+            help={t(
+              'dialogs:diagramExport.modelSizeHelp',
+              'Match diagram zooms in as the model gets small. Fill draws each step as large as its file holds. One scale never zooms, so the model shrinks as it is folded.'
+            )}
+          >
+            <SegmentedControl
+              size="sm"
+              fill
+              aria-labelledby={modelSizeLabelId}
+              value={draft.modelSize}
+              onChange={(modelSize) => patch({ modelSize })}
+              options={[
+                {
+                  value: 'diagram',
+                  label: t('dialogs:diagramExport.modelDiagram', 'Match diagram'),
+                },
+                { value: 'fill', label: t('dialogs:diagramExport.modelFill', 'Fill') },
+                { value: 'one', label: t('dialogs:diagramExport.modelOne', 'One scale') },
+              ]}
+            />
+          </StackedRow>
           <SegmentedRow
             label={t('dialogs:diagramExport.format', 'Format')}
             help={t(

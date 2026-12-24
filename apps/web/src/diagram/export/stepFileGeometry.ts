@@ -31,13 +31,13 @@ export const STEP_FILE_MM_RANGE = { min: 2 * PAD_MM + MIN_PICTURE_MM, max: 500, 
 
 /**
  * How large each step's model is drawn in its file:
- * - `fill`: as large as its box holds it, each step on its own.
- * - `true`: one scale for every step, the largest they all hold at, so the
- *   model gets smaller as it is folded.
  * - `diagram`: by the pages' rule (`scaleRuns`): one scale from step to step
  *   while it can, zooming in where the model has grown much smaller.
+ * - `fill`: as large as its box holds it, each step on its own.
+ * - `one`: one scale for every step, the largest they all hold at, so the
+ *   model gets smaller as it is folded.
  */
-export const STEP_FILE_MODEL_SIZES = ['fill', 'true', 'diagram'] as const;
+export const STEP_FILE_MODEL_SIZES = ['diagram', 'fill', 'one'] as const;
 export type StepFileModelSize = (typeof STEP_FILE_MODEL_SIZES)[number];
 
 export interface StepFileOptions {

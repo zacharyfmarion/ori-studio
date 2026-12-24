@@ -714,8 +714,8 @@ export interface DiagramStepFilesExported {
   number: boolean;
   text: boolean;
   sameSize: boolean;
-  /** How large the model is drawn: filling each file, at one true scale, or as the pages size it. */
-  modelSize: 'fill' | 'true' | 'diagram';
+  /** How large the model is drawn: by the pages' rule, filling each file, or at one scale. */
+  modelSize: 'diagram' | 'fill' | 'one';
   transparent: boolean;
 }
 

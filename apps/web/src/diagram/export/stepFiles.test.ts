@@ -136,10 +136,10 @@ describe('prepareStepFiles', () => {
   it.each([true, false])('sizes the model as asked (one canvas: %s)', (sameSize) => {
     // Fill: every step as large as its box holds, however small its paper has become.
     near(sized(halving, { sameSize, modelSize: 'fill' }).widths, [1, 1, 1, 1, 1, 1]);
-    // True to scale: half as wide each time it is halved, never zooming in.
-    const truly = sized(halving, { sameSize, modelSize: 'true' });
-    near(truly.scales, [1, 1, 1, 1, 1, 1]);
-    near(truly.widths, [1, 1, 0.5, 0.5, 0.25, 0.25]);
+    // One scale: half as wide each time it is halved, never zooming in.
+    const one = sized(halving, { sameSize, modelSize: 'one' });
+    near(one.scales, [1, 1, 1, 1, 1, 1]);
+    near(one.widths, [1, 1, 0.5, 0.5, 0.25, 0.25]);
     // As the pages: zooming in where the model has grown much smaller, one scale to each run.
     near(sized(halving, { sameSize, modelSize: 'diagram' }).scales, [1, 1, 2, 2, 4, 4]);
   });
@@ -149,7 +149,7 @@ describe('prepareStepFiles', () => {
     near(sized(dip, { modelSize: 'fill' }).widths, [1, 1, 1]);
     // The pages' rule: no zoom in and straight out again.
     near(sized(dip, { modelSize: 'diagram' }).scales, [1, 1, 1]);
-    near(sized(dip, { modelSize: 'true' }).scales, [1, 1, 1]);
+    near(sized(dip, { modelSize: 'one' }).scales, [1, 1, 1]);
   });
 
   it('prints the number and the instruction when asked, the instruction cut to its slot', () => {
