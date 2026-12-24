@@ -39,6 +39,8 @@ import { CAPTURE_PX_PER_UNIT, storedSceneStep } from '../capture/captureGeometry
 import {
   creasesFlipped,
   posedRenderOf,
+  type DiagramCreasePatternRender,
+  type DiagramFlatRender,
   type DiagramScenePicture,
   type DiagramStep,
   type DiagramZoomOutline,
@@ -100,6 +102,33 @@ export interface StepFaces {
 
 const memo = new WeakMap<DiagramScenePicture, { render: string; faces: StepFaces | null }>();
 
+type FacedRender = DiagramFlatRender | DiagramCreasePatternRender;
+
+/** The picture and render a step's faces are read from; null for a step whose picture has none to anchor to. */
+function facedPicture(
+  step: Pick<DiagramStep, 'picture' | 'source'>
+): { picture: DiagramScenePicture; render: FacedRender } | null {
+  const { picture } = step;
+  // A newer build's step that this build reads has faces as any other (decision 2 of the launch review).
+  const render = posedRenderOf(step.source);
+  if (picture?.kind !== 'scene' || !render) return null;
+  if (render.mode !== 'folded-flat' && render.mode !== 'crease-pattern') return null;
+  return { picture, render };
+}
+
+function readFaces(picture: DiagramScenePicture, render: FacedRender): StepFaces | null {
+  const scene = storedScene(picture);
+  if (!scene) return null;
+  return render.mode === 'crease-pattern'
+    ? creasePatternFaces(scene, render.rotationDeg, creasesFlipped(render))
+    : // A fold whose layers could not be spread is drawn unspread, whatever its spread.
+      flatFaces(
+        scene,
+        picture.paperFaces,
+        render.spread !== undefined && picture.spreadFailed !== true
+      );
+}
+
 /**
  * A step's faces: a flat fold's stored `paperFaces`, a crease pattern's one
  * face — the paper — from its render; null for a step with no faces to anchor
@@ -107,29 +136,28 @@ const memo = new WeakMap<DiagramScenePicture, { render: string; faces: StepFaces
  * capture made before it kept them, none at all). Read once per picture.
  */
 export function paperFacesOf(step: Pick<DiagramStep, 'picture' | 'source'>): StepFaces | null {
-  const { picture } = step;
-  // A newer build's step that this build reads has faces as any other (decision 2 of the launch review).
-  const render = posedRenderOf(step.source);
-  if (picture?.kind !== 'scene' || !render) return null;
-  if (render.mode !== 'folded-flat' && render.mode !== 'crease-pattern') return null;
+  const faced = facedPicture(step);
+  if (!faced) return null;
+  const { picture, render } = faced;
   const key = JSON.stringify(render);
   const cached = memo.get(picture);
   if (cached?.render === key) return cached.faces;
-  const scene = storedScene(picture);
-  let faces: StepFaces | null = null;
-  if (scene) {
-    faces =
-      render.mode === 'crease-pattern'
-        ? creasePatternFaces(scene, render.rotationDeg, creasesFlipped(render))
-        : // A fold whose layers could not be spread is drawn unspread, whatever its spread.
-          flatFaces(
-            scene,
-            picture.paperFaces,
-            render.spread !== undefined && picture.spreadFailed !== true
-          );
-  }
+  const faces = readFaces(picture, render);
   memo.set(picture, { render: key, faces });
   return faces;
+}
+
+/**
+ * {@link paperFacesOf}, for going through every step of a diagram once: what
+ * is read here is not kept, since a long diagram's faces take some 150 MB.
+ */
+export function paperFacesOnce(step: Pick<DiagramStep, 'picture' | 'source'>): StepFaces | null {
+  const faced = facedPicture(step);
+  if (!faced) return null;
+  const cached = memo.get(faced.picture);
+  return cached?.render === JSON.stringify(faced.render)
+    ? cached.faces
+    : readFaces(faced.picture, faced.render);
 }
 
 /** The face items a stored scene paints in one ring, in order. */
