@@ -8,7 +8,6 @@ import {
   flatSceneOf,
   isPlacedFoldScene,
   type FoldPlacedScene,
-  type FoldScene,
   type FoldStateScene,
 } from '../engine/foldEngineWire';
 import type { FoldSession } from '../session/foldSession';
@@ -59,9 +58,7 @@ const asking = new Set<string>();
 
 const handleKey = (state: FoldEngineStateHandle) => `${state.generation}:${state.id}`;
 
-/** Frames built from a scene the session already had, by the scene: built once, kept until it goes. */
-const builtFrom = new WeakMap<FoldScene, FoldStateFrame>();
-/** The same for a 3D state's sides; null where its picture has none to read. */
+/** A 3D state's sides by its scene, built once, kept until it goes; null where its picture has none to read. */
 const sidesFrom = new WeakMap<FoldPlacedScene, FoldPlacedSidesByEye | null>();
 
 /** A 3D state's faces as each eye its card can be drawn from shows them; null for a flat state. */
@@ -92,13 +89,7 @@ const NONE_AT_TURN_VIEW: readonly boolean[] = [];
  */
 function frameOf(scene: FoldStateScene): FoldStateFrame | null {
   const flat = flatSceneOf(scene);
-  if (!flat) return null;
-  let frame = builtFrom.get(flat);
-  if (!frame) {
-    frame = foldStateFrame(flat);
-    builtFrom.set(flat, frame);
-  }
-  return frame;
+  return flat && foldStateFrame(flat);
 }
 
 /** `held` with `value` kept for `state`, newest last: older engines' handles let go, and the oldest past the cap. */

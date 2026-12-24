@@ -141,6 +141,25 @@ function bridged(
   return null;
 }
 
+/** An edge, from one corner to another. */
+type Edge = readonly [number, number];
+
+/** `edges` without the ones that run back along each other, pair by pair. */
+function uncancelled(edges: readonly Edge[]): Edge[] {
+  const count = new Map<string, number>();
+  const key = (a: number, b: number) => `${a} ${b}`;
+  for (const [a, b] of edges) {
+    const back = count.get(key(b, a)) ?? 0;
+    if (back > 0) count.set(key(b, a), back - 1);
+    else count.set(key(a, b), (count.get(key(a, b)) ?? 0) + 1);
+  }
+  return edges.filter(([a, b]) => {
+    const left = count.get(key(a, b)) ?? 0;
+    count.set(key(a, b), left - 1);
+    return left > 0;
+  });
+}
+
 /**
  * The outline of `pieces`, which tile a region edge to edge without
  * overlapping (see the module docs): one ring per part of the region that
@@ -150,13 +169,18 @@ function bridged(
  */
 export function tiledOutline(pieces: readonly (readonly Point[])[], tolerance: number): Point[][] {
   const corners: Point[] = [];
+  // The corners pieces share are mostly one to the bit, and found by that.
+  const met = new Map<string, number>();
   const cornerOf = (p: Point): number => {
-    const found = corners.findIndex(
+    const key = `${p.x},${p.y}`;
+    const before = met.get(key);
+    if (before !== undefined) return before;
+    let corner = corners.findIndex(
       (q) => Math.abs(q.x - p.x) <= tolerance && Math.abs(q.y - p.y) <= tolerance
     );
-    if (found >= 0) return found;
-    corners.push({ x: p.x, y: p.y });
-    return corners.length - 1;
+    if (corner < 0) corner = corners.push({ x: p.x, y: p.y }) - 1;
+    met.set(key, corner);
+    return corner;
   };
   // Each piece's corners counter-clockwise, a corner repeated dropped.
   const rings: number[][] = [];
@@ -171,40 +195,24 @@ export function tiledOutline(pieces: readonly (readonly Point[])[], tolerance: n
     while (ring.length > 1 && ring[0] === ring[ring.length - 1]) ring.pop();
     if (ring.length >= 3) rings.push(ring);
   }
-  // Every edge, split where another piece's corner lies on it.
-  const edges: [number, number][] = [];
-  for (const ring of rings) {
-    for (let i = 0; i < ring.length; i += 1) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % ring.length]!;
-      const splits: { corner: number; t: number }[] = [];
-      for (let corner = 0; corner < corners.length; corner += 1) {
-        if (corner === a || corner === b) continue;
-        const t = strictlyOn(corners[a]!, corners[b]!, corners[corner]!, tolerance);
-        if (t !== null) splits.push({ corner, t });
-      }
-      splits.sort((x, y) => x.t - y.t);
-      let from = a;
-      for (const { corner } of splits) {
-        edges.push([from, corner]);
-        from = corner;
-      }
-      edges.push([from, b]);
+  // An edge two pieces share runs both ways, and the pair cancels: each shared whole first, which leaves few to split.
+  const whole = uncancelled(
+    rings.flatMap((ring) => ring.map((a, i): Edge => [a, ring[(i + 1) % ring.length]!]))
+  );
+  // The rest split where another piece's corner lies on them.
+  const edges = whole.flatMap(([a, b]) => {
+    const splits: { corner: number; t: number }[] = [];
+    for (let corner = 0; corner < corners.length; corner += 1) {
+      if (corner === a || corner === b) continue;
+      const t = strictlyOn(corners[a]!, corners[b]!, corners[corner]!, tolerance);
+      if (t !== null) splits.push({ corner, t });
     }
-  }
-  // An edge two pieces share runs both ways: the pair cancels.
-  const count = new Map<string, number>();
-  const key = (a: number, b: number) => `${a} ${b}`;
-  for (const [a, b] of edges) {
-    const back = count.get(key(b, a)) ?? 0;
-    if (back > 0) count.set(key(b, a), back - 1);
-    else count.set(key(a, b), (count.get(key(a, b)) ?? 0) + 1);
-  }
+    splits.sort((x, y) => x.t - y.t);
+    const along = [a, ...splits.map(({ corner }) => corner), b];
+    return along.slice(1).map((to, i): Edge => [along[i]!, to]);
+  });
   const outgoing = new Map<number, number[]>();
-  for (const [a, b] of edges) {
-    const left = count.get(key(a, b)) ?? 0;
-    if (left <= 0) continue;
-    count.set(key(a, b), left - 1);
+  for (const [a, b] of uncancelled(edges)) {
     const list = outgoing.get(a) ?? [];
     list.push(b);
     outgoing.set(a, list);

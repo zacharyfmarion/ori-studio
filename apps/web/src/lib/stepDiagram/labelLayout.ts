@@ -54,6 +54,12 @@ export interface LabelLayoutOptions {
   bounds?: Rect;
   /** Boxes no letter may cover: a card's step number, its badge. */
   reserved?: readonly Rect[];
+  /**
+   * Lines drawn over the picture that are none of its primitives, as runs of
+   * points in the projector's units, which a letter keeps off as it does the
+   * step's own: the arrows of a fold the Fold pane previews (`arrowRuns`).
+   */
+  keepOff?: readonly (readonly SvgPoint[])[];
 }
 
 /** A drawn line a letter should not sit across, in the projector's units. */
@@ -88,6 +94,10 @@ function diagramLines(
   }
   return lines;
 }
+
+/** A run of points, as the lines from each to the next. */
+const runLines = (run: readonly SvgPoint[]): Segment[] =>
+  run.slice(1).map((b, i) => ({ a: run[i]!, b }));
 
 /** How much of the segment lies inside `box` — Liang–Barsky, the length kept. */
 function lengthInside(box: Rect, segment: Segment): number {
@@ -307,7 +317,7 @@ export function placeLabels(
         : { ...ring, radius: ring.radius + markRingWidth(project) / 2 }
     ),
     ringRadius,
-    lines: diagramLines(primitives, project),
+    lines: [...diagramLines(primitives, project), ...(options.keepOff ?? []).flatMap(runLines)],
     halo: (DIAGRAM_LABEL_INK.halo / 2) * project.ink,
     placed: [],
   };

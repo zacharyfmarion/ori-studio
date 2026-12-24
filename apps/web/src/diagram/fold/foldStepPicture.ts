@@ -669,6 +669,23 @@ interface FoldStepMarks {
   folds: FoldMarkIds[];
 }
 
+/**
+ * Where the space a flat picture's marks are drawn in, y up, lies on the Fold
+ * state it shows from the front: the point its origin is at, and how long one
+ * of its units is. Null for a picture with no extent.
+ */
+export function pictureOnState(captured: CapturedPicture): { origin: Point; unit: number } | null {
+  const scene = capturedScene(captured);
+  const framed = scene && sceneFrame(scene);
+  if (!scene || !framed) return null;
+  const pxPerUnit = PATTERN_PER_SHEET_UNIT * CAPTURE_PX_PER_UNIT;
+  const { minX, minY } = scene.bounds;
+  return {
+    origin: { x: minX / pxPerUnit, y: -minY / pxPerUnit },
+    unit: framed.longer / pxPerUnit,
+  };
+}
+
 /** A scene's picture frame, its longer side 1, and how long that side is in the scene's units; null for a scene with no extent. */
 function sceneFrame(scene: PaperScene): { longer: number; frame: PictureFrame } | null {
   const { minX, minY, maxX, maxY } = scene.bounds;
@@ -2409,16 +2426,11 @@ export function foldStepPicture(
     picture: CapturedPicture,
     pose: Extract<DiagramCpRender, { mode: 'folded-flat' }>
   ) => foldStepMarks(drawn, picture, pose, newId, input.repeat, shown.subfaces);
-  // As the file holds them, every one Fold's own, its Depths those of the picture the step shows.
-  const finished = ({ marks, folds }: FoldStepMarks): FoldStepPicture => {
-    const stored = storedAnnotations(
-      withDepths(marks, pictureLayers(captured, render)).map((annotation) => ({
-        ...annotation,
-        imported: 'untouched' as const,
-      }))
-    );
-    return { captured, marks: withLinesRunOn(stored, captured, folds), thumbnail };
-  };
+  const finished = (laid: FoldStepMarks): FoldStepPicture => ({
+    captured,
+    marks: storedFoldMarks(laid, captured, render),
+    thumbnail,
+  });
   if (!render.spread) return finished(marksOn(captured, render));
   const { spread: _spread, ...flatRender } = render;
   const flat = flatScenePicture(foldScenePattern(shown, render.side), render.rotationDeg);
@@ -2428,6 +2440,25 @@ export function foldStepPicture(
     marks: marksCarriedOntoSpread(marks, { flat, flatRender }, { captured, render }),
     folds,
   });
+}
+
+/**
+ * A step's marks as the file holds them, laid on the picture `captured` is:
+ * every one Fold's own, its Depths those of that picture, and a fold line too
+ * short to read run on.
+ */
+export function storedFoldMarks(
+  { marks, folds }: FoldStepMarks,
+  captured: CapturedPicture,
+  render: DiagramCpRender
+): KnownDiagramAnnotation[] {
+  const stored = storedAnnotations(
+    withDepths(marks, pictureLayers(captured, render)).map((annotation) => ({
+      ...annotation,
+      imported: 'untouched' as const,
+    }))
+  );
+  return withLinesRunOn(stored, captured, folds);
 }
 
 /**
