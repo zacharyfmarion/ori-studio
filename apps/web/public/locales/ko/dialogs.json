@@ -522,6 +522,7 @@
     "dragHelp": "그림을 드래그하여 보는 각도를 고르세요.",
     "drawFailed": "미리보기를 그릴 수 없습니다.",
     "making": "동영상 만드는 중",
+    "notOnDesktop": "이 컴퓨터에서는 데스크톱 앱으로 동영상을 만들 수 없습니다. Chrome이나 Firefox에서 Ori Studio를 사용해 보세요.",
     "position": "동영상 안의 위치",
     "positionOf": "{{total}} 중 {{time}}",
     "readFailed": "종이가 어떻게 움직이는지 계산하지 못했습니다.",

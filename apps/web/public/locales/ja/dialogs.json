@@ -522,6 +522,7 @@
     "dragHelp": "画像をドラッグすると、見る角度を選べます。",
     "drawFailed": "プレビューを描画できませんでした。",
     "making": "動画を作成中",
+    "notOnDesktop": "このコンピューターでは、デスクトップアプリで動画を作成できません。Chrome か Firefox で Ori Studio をお試しください。",
     "position": "動画内の位置",
     "positionOf": "{{total}} 中 {{time}}",
     "readFailed": "紙の動きを計算できませんでした。",

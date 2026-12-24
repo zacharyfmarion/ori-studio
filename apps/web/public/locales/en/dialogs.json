@@ -534,6 +534,7 @@
     "dragHelp": "Drag the picture to choose the angle.",
     "drawFailed": "Couldn’t draw the preview.",
     "making": "Making the video",
+    "notOnDesktop": "The desktop app can’t make videos on this computer: try Ori Studio in Chrome or Firefox.",
     "position": "Position in the video",
     "positionOf": "{{time}} of {{total}}",
     "readFailed": "Couldn’t work out how the paper moves.",

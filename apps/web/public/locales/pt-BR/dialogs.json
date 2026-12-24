@@ -546,6 +546,7 @@
     "dragHelp": "Arraste a imagem para escolher o ângulo.",
     "drawFailed": "Não foi possível desenhar a pré-visualização.",
     "making": "Criando o vídeo",
+    "notOnDesktop": "O aplicativo para desktop não consegue criar vídeos neste computador: tente o Ori Studio no Chrome ou no Firefox.",
     "position": "Posição no vídeo",
     "positionOf": "{{time}} de {{total}}",
     "readFailed": "Não foi possível calcular como o papel se move.",

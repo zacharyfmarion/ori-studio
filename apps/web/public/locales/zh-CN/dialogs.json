@@ -522,6 +522,7 @@
     "dragHelp": "拖动画面可选择视角。",
     "drawFailed": "无法绘制预览。",
     "making": "正在制作视频",
+    "notOnDesktop": "桌面应用无法在这台电脑上制作视频，请尝试在 Chrome 或 Firefox 中使用 Ori Studio。",
     "position": "视频中的位置",
     "positionOf": "{{time}}，共 {{total}}",
     "readFailed": "未能算出纸张如何运动。",

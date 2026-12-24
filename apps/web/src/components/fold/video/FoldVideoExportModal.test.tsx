@@ -305,6 +305,16 @@ describe('opening the window', () => {
     expect(isOff(exportButton())).toBe(true);
     expect(button('Pause')).toBeDefined();
   });
+
+  it.each([
+    ['draw the model', { draws: false, records: false }],
+    ['make a video', { draws: true, records: false }],
+  ])('sends the desktop app’s user to a browser where it cannot %s', async (_name, means) => {
+    vi.stubGlobal('isTauri', true);
+    await ready({ means });
+    expect(alert()).toContain('try Ori Studio in Chrome or Firefox');
+    expect(alert()).not.toContain('This browser');
+  });
 });
 
 describe('the preview', () => {

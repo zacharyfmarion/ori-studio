@@ -11,6 +11,7 @@ import {
   type FoldVideoShape,
   type FoldVideoSize,
 } from '../../../fold/video/foldVideo';
+import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
 import type { FoldVideoPlayer } from '../../../fold/video/foldVideoPlayer';
 import type { FoldVideoExportBinding } from '../../../fold/video/useFoldVideoExport';
 import { useOrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
@@ -30,10 +31,7 @@ export function FoldVideoPreview({ binding }: { binding: FoldVideoExportBinding 
       <div className={styles.stage} aria-busy={status === 'reading'}>
         {status === 'undrawable' ? (
           <p className={styles.undrawable} role="alert">
-            {t(
-              'dialogs:foldVideo.undrawable',
-              'This browser can’t draw the model in 3D, so there is no video to export.'
-            )}
+            {foldVideoLackNote('drawing', t)}
           </p>
         ) : (
           <Picture binding={binding} live={live} />

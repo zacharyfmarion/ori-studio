@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FOLD_VIDEO_SIZES } from '../../../fold/video/foldVideo';
+import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
 import type { FoldVideoExportBinding } from '../../../fold/video/useFoldVideoExport';
 import { Button } from '../../ui/Button';
 import { DialogFootNote } from '../../ui/DialogFootNote';
@@ -76,10 +77,7 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
   if (reading?.means.records === false) {
     return (
       <DialogFootNote tone="danger" layout="wide">
-        {t(
-          'dialogs:foldVideo.unrecordable',
-          'This browser can’t make MP4 videos: try a current one, or the desktop app.'
-        )}
+        {foldVideoLackNote('encoding', t)}
       </DialogFootNote>
     );
   }

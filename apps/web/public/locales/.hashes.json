@@ -7710,7 +7710,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "dialogs:foldVideo.notOnDesktop": "ac5ba85af13b"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15423,7 +15424,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "dialogs:foldVideo.notOnDesktop": "ac5ba85af13b"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23138,7 +23140,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "dialogs:foldVideo.notOnDesktop": "ac5ba85af13b"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30382,7 +30385,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "dialogs:foldVideo.notOnDesktop": "ac5ba85af13b"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37626,7 +37630,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "dialogs:foldVideo.notOnDesktop": "ac5ba85af13b"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45339,7 +45344,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "dialogs:foldVideo.notOnDesktop": "ac5ba85af13b"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53052,7 +53058,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "dialogs:foldVideo.notOnDesktop": "ac5ba85af13b"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -60296,6 +60303,7 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "dialogs:foldVideo.notOnDesktop": "ac5ba85af13b"
   }
 }

@@ -534,6 +534,7 @@
     "dragHelp": "Ziehe das Bild, um den Blickwinkel zu wählen.",
     "drawFailed": "Die Vorschau konnte nicht gezeichnet werden.",
     "making": "Video wird erstellt",
+    "notOnDesktop": "Die Desktop-App kann auf diesem Computer keine Videos erstellen: Versuche es mit Ori Studio in Chrome oder Firefox.",
     "position": "Position im Video",
     "positionOf": "{{time}} von {{total}}",
     "readFailed": "Die Bewegung des Papiers konnte nicht berechnet werden.",
