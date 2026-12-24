@@ -35,7 +35,8 @@ Nothing else is drawn. In particular:
   in the diagrams below). A collapse pulled from Fold does draw it today.
 - **A fold that opens gets no line.**
 - **Hidden stretches get no line.** If all of a step's folds are hidden, the step
-  gets none, even if a new crease shows: the crease is not the instruction.
+  gets none, even if a new crease shows: the crease is not the instruction. A new
+  crease has one exception, below: a layer over it that is creased there already.
 
 **When the next step is shown as a crease pattern, only rule 2 applies.** Its
 mountains and valleys are its own instruction. Of the 14 flat steps checked that
@@ -47,8 +48,15 @@ of the same step. The first version leaves simulated steps alone.
 
 - One fold is one line, end to end, even where the next pattern cuts it into
   pieces or layers cross it.
-- A fold along the edge of the layer over it is drawn on that edge. So is one where
-  two flaps meet, as when a cupboard fold is folded in half down the middle.
+- It runs on past the paper that is creased, where two flaps only meet along it and
+  the next step folds one onto the other over it. A page of the model turned over is
+  one fold from end to end. It stops where a layer runs across it, or where the two
+  flaps do anything else.
+- A fold along the edge of the layer over it is drawn on that edge, or on the edge of
+  a layer under that one if both end along the fold and the lower one shows. So is one
+  where two flaps meet, as when a cupboard fold is folded in half down the middle.
+- A new crease under a layer that has a crease there already is drawn on that layer,
+  as far as the new one runs: the two are folded and unfolded together.
 - On a picture with its layers spread, a line follows its layer.
 - On an enlarged step, a line stops at the frame.
 - A piece shorter than about 1% of the picture is a speck, and is not drawn. On the
@@ -158,11 +166,29 @@ adding lines to a whole diagram never brings back what its author took away.
 Over real files. No designer's file or picture is in the repository.
 
 **A 205-step sequence**, imported whole, with the code as built. All 204 pairs could
-be compared. 138 steps get lines: 400 lines, two on a typical step and 71 on the
-largest collapse. Of the 66 others, 48 are followed by a step with no new fold (the
-same picture again, or one that only unfolds or turns an edge) and 18 have
+be compared. 139 steps get lines: 401 lines, two on a typical step and 71 on the
+largest collapse. Of the 65 others, 48 are followed by a step with no new fold (the
+same picture again, or one that only unfolds or turns an edge) and 17 have
 everything hidden. With the layers of 70 of these steps spread, each has the lines it
-has on its flat picture, 192 in all.
+has on its flat picture, 193 in all.
+
+**The lines Fold draws itself.** 124 sequences folded in the Fold workspace, 112 of
+them from the external corpus, were pulled into a diagram, exported as crease
+patterns and imported again with the same views. Fold knows which fold each of its
+steps is, and draws its lines from that. 2,370 steps have a line on at least one side,
+and on 2,122 of them (90%) the lines are the same. Of the other 248:
+
+- 128 have a line only from Fold. On 84 it is a fold that opens, which the rule leaves
+  out.
+- 89 have lines on both sides that differ: most often in a letter (34), in which of
+  the layers lies on top (17), or by an edge that turns the other way (10).
+- 31 have a line only here, nearly all where Fold draws none on the step: a repeat, a
+  jump to an imported pattern, an arrow alone.
+
+Lines used to stop where the creased paper does. Running on across flaps that turn
+together, and drawing a hidden crease on the layer creased over it, took this from
+2,045 steps (86%) to 2,122, and made no step worse. Running a line on along any old
+crease that continues it was tried too, and left out.
 
 The rule itself was agreed on throwaway code first. That is where the numbers below
 come from.
@@ -187,10 +213,11 @@ On 47 more flat steps the rule draws lines where the author has none. 41 of them
 are in one diagram where 95 of the 111 flat steps have nothing drawn on them. Of the
 other six, two only say to repeat earlier steps, and one only unfolds.
 
-**Speed**, as built: 12 ms for a typical pair of the long sequence and under 100 ms
-for the largest; all 204 take 2.8 s, spread over the import. In the app, Add Fold
-Lines on all 205 steps at once takes 1.8 s. An edit that touches neither a picture
-nor a pattern compares a few objects and stops.
+**Speed**, as first built: 12 ms for a typical pair of the long sequence and under
+100 ms for the largest; all 204 take 2.8 s, spread over the import. In the app, Add
+Fold Lines on all 205 steps at once takes 1.8 s. Lines from end to end and creases
+under creased layers add about a fifth. An edit that touches neither a picture nor a
+pattern compares a few objects and stops.
 
 ## Approach
 
@@ -214,6 +241,13 @@ New folder `apps/web/src/diagram/foldLines/`.
   a line show, and how: on its own paper, on a strip that only the spread opened, or
   along the edge of a layer over it. It reads what the picture draws rather than the
   layers' stored levels, since the kernel leaves some buried layers without one.
+- **How far a fold runs on** (`foldedSheet.ts`). Whether two flaps turn over a line is
+  told from the next step's crease pattern alone: on a way over the paper from the one
+  to the other, each fold crossed turns what lies past it over. So the lines are the
+  same whatever the next step shows, another side, a 3D view or no picture yet.
+- **A crease under a creased layer** is looked for from the new crease: where it lies on
+  the paper of each layer there, and only then among the creases the sheet had, of
+  which a complex model has thousands.
 - **The answer for a pair** (`foldLinesBetween.ts`): the lines, each with its place
   on the paper and in the picture, or the reason there are none. Remembered by the
   step's picture and the next step's pattern, so asking twice costs nothing.
@@ -303,6 +337,7 @@ tenth of a unit, so no pattern shows up twice there.
 - `apps/web/src/diagram/fold/creaseStretches.ts`, `fold/foldLineLength.ts`,
   `diagram/zoom/faceStretches.ts`: shared with Fold's creases and with the Line tool,
   which use them for the same questions
+- `apps/web/src/fold/canvas/foldCanvasGeometry.ts`: a point's mirror image in a line
 - `apps/web/src/diagram/zoom/zoomImprint.ts`: on a spread picture, a buried layer the
   kernel could not place no longer counts as the one on top. Enlarged frames and the
   Line tool read the same order
@@ -341,6 +376,10 @@ Whichever lands second merges main.
 - [x] Browser check: draw, link, import, edit, turn over, spread, undo, phone width,
       German and Russian. The desktop app runs the same code; not run separately
 - [x] `npm run diagram-corpus`, lint, typecheck, tests; draft PR
+- [x] Compare with the lines Fold draws, on 124 sequences
+- [x] Draw the whole fold line (Zach, 2026-12-24: "yes, add it"): on past the creased
+      paper, on the layer creased over a new crease, and where two layers over a fold
+      end along it
 
 ## Later
 
