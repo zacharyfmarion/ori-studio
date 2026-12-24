@@ -55,9 +55,8 @@ const TURN_STEPS = 12;
 interface LegReach {
   /** Its paper moves, jumps to where it lands, or only turns with the model. */
   paper: 'moves' | 'jumps' | 'stays';
-  /** The home cameras of the states it leads from and to. */
-  start: Mat3;
-  goal: Mat3;
+  /** The home camera of the state it lands. */
+  home: Mat3;
   /** The frame of the state before it, in the frame of the state it lands. */
   landing: FoldFrameMotion;
   /** How far its paper reaches on its way, and where it comes to rest. */
@@ -72,10 +71,9 @@ export interface FoldVideoReach {
 
 export function foldVideoReach(legs: readonly FoldMotionLeg[]): FoldVideoReach {
   return {
-    legs: legs.map(({ paper, cut, landing, start_view, goal_view }) => ({
+    legs: legs.map(({ paper, cut, landing, goal_view }) => ({
       paper: paper ? (cut ? 'jumps' : 'moves') : 'stays',
-      start: foldHomeRotation(start_view),
-      goal: foldHomeRotation(goal_view),
+      home: foldHomeRotation(goal_view),
       landing: foldFrameMotionOf(landing),
       way: paper ? outerPoints(placesOnTheWay(paper)) : new Float64Array(),
       rest: paper ? outerPoints(placesAtRest(paper)) : new Float64Array(),
@@ -191,16 +189,19 @@ function followSteps(
   };
   // The frame of the state the film has come to. Paper that has moved still lies in the one before.
   let state = FOLD_NO_MOTION;
+  // The view it has come to. Carried on, since an imported pattern's `start_view` is not of what came before it.
+  let view = foldHomeRotation(opening.view);
   return steps.map((reach, step) => {
     const legs = reach.legs.map((leg, index): TrackLeg => {
       const landed = composeFrameMotion(invertFrameMotion(leg.landing), state);
-      const [start, goal] = [viewOfFilm(leg.start, state), viewOfFilm(leg.goal, landed)];
+      const [start, goal] = [view, viewOfFilm(leg.home, landed)];
       const before = lying;
       if (leg.paper !== 'stays') {
         const frame = leg.paper === 'jumps' ? landed : state;
         lying = { name: { step, leg: index }, frame, rest: leg.rest };
       }
       state = landed;
+      view = goal;
       return { paper: leg.paper, start, goal, before, after: lying };
     });
     return { legs, sights: legs.flatMap((leg, index) => sightsOf(leg, reach.legs[index]!.way)) };
@@ -394,7 +395,9 @@ function aimAt(
  */
 function aimBetween(from: Aim, to: Aim, settled: number, camera: Mat3): Aim {
   const [a, b] = [lensOf(from, camera), lensOf(to, camera)];
-  const share = shareOfSize(a, b, settled, applyMat3(camera, to.centre)[2]);
+  // The middle of the smaller place is in front of either eye. That of the larger can lie behind the other's.
+  const { centre } = from.radius < to.radius ? from : to;
+  const share = shareOfSize(a, b, settled, applyMat3(camera, centre)[2]);
   const between = (one: number, other: number) => one + (other - one) * share;
   const radius = between(from.radius, to.radius);
   const distance = radius * FOLDED_3D_CAMERA_DISTANCE_FACTOR;
@@ -437,8 +440,8 @@ function lensOf({ centre, radius, scale, principal }: Aim, camera: Mat3): Lens {
 
 /** The share of the way from `a` to `b` at which a thing `near` along the line of sight has done `settled` of its growth. */
 function shareOfSize(a: Lens, b: Lens, settled: number, near: number): number {
-  const [far, close] = [a.eye - near, b.eye - near];
-  const size = (a.focal / far) ** (1 - settled) * (b.focal / close) ** settled;
-  const [done, left] = [size * far - a.focal, b.focal - size * close];
-  return Math.abs(done + left) < 1e-6 * a.focal ? settled : done / (done + left);
+  const [start, end] = [a.eye - near, b.eye - near];
+  const growth = Math.log(b.focal / end / (a.focal / start));
+  const grown = growth === 0 ? settled : Math.expm1(growth * settled) / Math.expm1(growth);
+  return (start * grown) / (start * grown + end * (1 - grown));
 }
