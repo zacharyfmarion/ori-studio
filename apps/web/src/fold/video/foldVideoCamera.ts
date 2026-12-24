@@ -55,9 +55,8 @@ const TURN_STEPS = 12;
 interface LegReach {
   /** Its paper moves, jumps to where it lands, or only turns with the model. */
   paper: 'moves' | 'jumps' | 'stays';
-  /** The home cameras of the states it leads from and to. */
-  start: Mat3;
-  goal: Mat3;
+  /** The home camera of the state it lands. */
+  home: Mat3;
   /** The frame of the state before it, in the frame of the state it lands. */
   landing: FoldFrameMotion;
   /** How far its paper reaches on its way, and where it comes to rest. */
@@ -72,10 +71,9 @@ export interface FoldVideoReach {
 
 export function foldVideoReach(legs: readonly FoldMotionLeg[]): FoldVideoReach {
   return {
-    legs: legs.map(({ paper, cut, landing, start_view, goal_view }) => ({
+    legs: legs.map(({ paper, cut, landing, goal_view }) => ({
       paper: paper ? (cut ? 'jumps' : 'moves') : 'stays',
-      start: foldHomeRotation(start_view),
-      goal: foldHomeRotation(goal_view),
+      home: foldHomeRotation(goal_view),
       landing: foldFrameMotionOf(landing),
       way: paper ? outerPoints(placesOnTheWay(paper)) : new Float64Array(),
       rest: paper ? outerPoints(placesAtRest(paper)) : new Float64Array(),
@@ -191,16 +189,19 @@ function followSteps(
   };
   // The frame of the state the film has come to. Paper that has moved still lies in the one before.
   let state = FOLD_NO_MOTION;
+  // The view it has come to. Carried on, since an imported pattern's `start_view` is not of what came before it.
+  let view = foldHomeRotation(opening.view);
   return steps.map((reach, step) => {
     const legs = reach.legs.map((leg, index): TrackLeg => {
       const landed = composeFrameMotion(invertFrameMotion(leg.landing), state);
-      const [start, goal] = [viewOfFilm(leg.start, state), viewOfFilm(leg.goal, landed)];
+      const [start, goal] = [view, viewOfFilm(leg.home, landed)];
       const before = lying;
       if (leg.paper !== 'stays') {
         const frame = leg.paper === 'jumps' ? landed : state;
         lying = { name: { step, leg: index }, frame, rest: leg.rest };
       }
       state = landed;
+      view = goal;
       return { paper: leg.paper, start, goal, before, after: lying };
     });
     return { legs, sights: legs.flatMap((leg, index) => sightsOf(leg, reach.legs[index]!.way)) };

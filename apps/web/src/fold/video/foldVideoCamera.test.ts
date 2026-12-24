@@ -2,7 +2,7 @@ import { projectViewPoint, toViewSpace } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { applyMat3, rotationAbout, type Vec3 } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
-import type { FoldMotionLeg, FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
+import type { FoldMotionLeg, FoldStill } from '../engine/foldEngineMotionWire';
 import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
 import type { FoldView } from '../engine/foldEngineWire';
 import {
@@ -19,6 +19,7 @@ import {
   type FoldVideoScene,
 } from './foldVideoCamera';
 import { foldVideoLayout } from './foldVideoLayout';
+import { BACK, FRONT, legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import type { FoldVideoMoment } from './foldVideoPlan';
 
 // ---------------------------------------------------------------------------
@@ -26,45 +27,7 @@ import type { FoldVideoMoment } from './foldVideoPlan';
 
 type Place = Vec3;
 
-const FRONT: FoldView = { flipped: false, rotation: 0 };
-const BACK: FoldView = { flipped: true, rotation: 0 };
 const MOMENTS = 33;
-
-const NO_STACKING = {
-  plane: new Uint32Array(),
-  layer: new Uint32Array(),
-  lead: new Uint32Array(),
-  orders: new Uint32Array(),
-  edges: new Uint8Array(),
-};
-
-/** A paper whose corners go through `way`, one list of places for each moment. */
-function paperOf(way: readonly (readonly Place[])[]): FoldMovingPaper {
-  const last = way.length - 1;
-  return {
-    sheet: new Float32Array(),
-    ring_start: new Uint32Array(),
-    ring: new Uint32Array(),
-    marks: new Float32Array(),
-    start_marks: 0,
-    moments: Float32Array.from(way, (_, k) => (last === 0 ? 1 : k / last)),
-    places: Float32Array.from(way.flat(2)),
-    start_lean: new Float32Array(way.length),
-    goal_lean: new Float32Array(way.length),
-    start: null,
-    moving: null,
-    goal: NO_STACKING,
-  };
-}
-
-const still = (places: readonly Place[], view = FRONT): FoldStill => ({
-  view,
-  paper: paperOf([places]),
-});
-
-function legOf(leg: Partial<FoldMotionLeg>): FoldMotionLeg {
-  return { start_view: FRONT, goal_view: FRONT, landing: null, cut: null, paper: null, ...leg };
-}
 
 /** The corners past the line `x = at` turned over it, `share` of the half turn. */
 const foldedOver = (places: readonly Place[], at: number, share: number): Place[] =>
@@ -211,7 +174,7 @@ const ORBITS = [-3, -1.9, -0.7, 0, 0.4, 1.6, 2.8].flatMap((yaw) =>
 );
 
 describe('what a moment shows', () => {
-  const { sceneAt } = videoOf(still(SHEET), STORY);
+  const { sceneAt } = videoOf(stillOf(SHEET), STORY);
   const shownAt = (moment: FoldVideoMoment) => {
     const { paper, progress } = sceneAt(moment);
     return { paper, progress };
@@ -239,8 +202,19 @@ describe('what a moment shows', () => {
     });
   });
 
+  it('is the paper a fold jumped to while the rest of its step moves nothing', () => {
+    // A fold and unfold the paper cannot make: it jumps to where it is creased, and there is no way back.
+    const { sceneAt, pictureAt } = videoOf(stillOf(SHEET), [[cutTo(HALF), legOf()]]);
+    const landed = pictureAt(during(0, { progress: 1 }));
+    for (const progress of [0, 0.5, 1]) {
+      const back = during(0, { fold: 1, progress });
+      expect(sceneAt(back)).toMatchObject({ paper: { step: 0, leg: 0 }, progress: 1 });
+      expectSamePicture(pictureAt(back), landed);
+    }
+  });
+
   it('is the paper before the first step until the first step moves it', () => {
-    const turning = videoOf(still(SHEET), [[legOf({ goal_view: BACK })], [cutTo(HALF)]]);
+    const turning = videoOf(stillOf(SHEET), [[legOf({ goal_view: BACK })], [cutTo(HALF)]]);
     expect(turning.sceneAt(during(0, { progress: 0.7 }))).toMatchObject({
       paper: null,
       progress: 1,
@@ -256,7 +230,7 @@ describe('what a moment shows', () => {
 
 describe('the picture from step to step', () => {
   it('starts each step on the picture the one before it ended on', () => {
-    const { pictureAt } = videoOf(still(SHEET), STORY);
+    const { pictureAt } = videoOf(stillOf(SHEET), STORY);
     for (const orbit of ORBITS) {
       for (let step = 1; step < STORY.length; step += 1) {
         expectSamePicture(
@@ -276,7 +250,7 @@ describe('the picture from step to step', () => {
         ),
       }),
     ];
-    const { pictureAt } = videoOf(still(SHEET), [thereAndBack]);
+    const { pictureAt } = videoOf(stillOf(SHEET), [thereAndBack]);
     expectSamePicture(pictureAt(during(0, { fold: 1 })), pictureAt(during(0, { progress: 1 })));
     expectSamePicture(pictureAt(during(0, { fold: 1, progress: 1 })), pictureAt(during(0)));
   });
@@ -291,7 +265,7 @@ describe('the picture from step to step', () => {
       goal_view: turned,
       paper: paperOf([landed, landed.map(([x, y, z], k) => (k < 3 ? [x, y, z + 0.1] : [x, y, z]))]),
     });
-    const { pictureAt } = videoOf(still(SHEET), [
+    const { pictureAt } = videoOf(stillOf(SHEET), [
       [foldAt(SHEET, 0.5, { landing, goal_view: turned })],
       [next],
     ]);
@@ -305,11 +279,23 @@ describe('the picture from step to step', () => {
     });
   });
 
+  it('keeps the view the model was left in until an imported pattern takes its place', () => {
+    // The engine does not know what came before an import, so its leg starts in the view it ends in.
+    const { sceneAt, pictureAt } = videoOf(stillOf(SHEET), [
+      [legOf({ goal_view: BACK })],
+      [cutTo(SMALL, { cut: 'other_paper', start_view: FRONT, goal_view: FRONT })],
+    ]);
+    const showsFront = (moment: FoldVideoMoment) => sceneAt(moment).shot.rotation[8] > 0;
+    expect(showsFront(during(1))).toBe(false);
+    expect(showsFront(during(1, { progress: 0.01 }))).toBe(true);
+    expectSamePicture(pictureAt(during(1, { settled: 0 })), pictureAt({ step: 0, ...LAST }));
+  });
+
   it('lands a jump in the frame its step leads to', () => {
     const landing = rigid([1, 0, 0], 0.5, [0, 0.1, 0.2]);
     const tilt = rigid([1, 0, 0], -0.5, [0, 0, 0]).r;
     const goal_view: FoldView = { ...FRONT, tilt };
-    const { pictureAt } = videoOf(still(SHEET), [
+    const { pictureAt } = videoOf(stillOf(SHEET), [
       [cutTo(moved(landing, HALF), { landing, goal_view })],
     ]);
     const [before, after] = [pictureAt(during(0)), pictureAt({ step: 0, ...LAST })];
@@ -320,7 +306,7 @@ describe('the picture from step to step', () => {
 });
 
 describe('a step that turns the model over', () => {
-  const { sceneAt, pictureAt } = videoOf(still(SHEET), STORY);
+  const { sceneAt, pictureAt } = videoOf(stillOf(SHEET), STORY);
   const turnedAt = (progress: number) => sceneAt(during(1, { progress })).shot.rotation;
   const angleBetween = (a: FoldVideoShot['rotation'], b: FoldVideoShot['rotation']) =>
     Math.acos(Math.min(1, Math.max(-1, (a.reduce((sum, v, k) => sum + v * b[k]!, 0) - 1) / 2)));
@@ -341,7 +327,7 @@ describe('a step that turns the model over', () => {
 
 describe('the frame', () => {
   const shapes: FoldVideoShape[] = ['square', 'wide', 'tall'];
-  const { sceneAt, pictureAt, placesIn } = videoOf(still(SHEET), STORY);
+  const { sceneAt, pictureAt, placesIn } = videoOf(stillOf(SHEET), STORY);
 
   it.each(shapes)(
     'keeps all of the paper in a %s picture, however the model is turned',
@@ -364,7 +350,7 @@ describe('the frame', () => {
       const [x, y] = [(k % 31) / 30, Math.floor(k / 31) / 30];
       return [x, y * (1 - 0.6 * x), 0.1 * Math.sin(7 * x) * Math.cos(5 * y)];
     });
-    const dense = videoOf(still(many), [[foldAt(many, 0.35)]]);
+    const dense = videoOf(stillOf(many), [[foldAt(many, 0.35)]]);
     for (const orbit of ORBITS) {
       for (const progress of [0, 0.25, 0.5, 0.75, 1])
         expectInside(dense.pictureAt(during(0, { progress }), look({ orbit })), look(), SQUARE);
@@ -372,7 +358,7 @@ describe('the frame', () => {
   });
 
   it('is filled by the paper, up to its margins', () => {
-    const flat = videoOf(still(SHEET), [[foldAt(SHEET, 0.99)]]);
+    const flat = videoOf(stillOf(SHEET), [[foldAt(SHEET, 0.99)]]);
     const top = look({ captions: false, orbit: { yaw: 0, pitch: 0, roll: 0 } });
     const across = flat.pictureAt(during(0), top).map(([x]) => x);
     const width = Math.max(...across) - Math.min(...across);
@@ -407,7 +393,7 @@ describe('the frame', () => {
 
   it('changes little when the model is turned a little', () => {
     const long: Place[] = SHEET.map(([x, y, z]) => [x, y * 0.08, z]);
-    const videos = [videoOf(still(SHEET), STORY), videoOf(still(long), [[foldAt(long, 0.9)]])];
+    const videos = [videoOf(stillOf(SHEET), STORY), videoOf(stillOf(long), [[foldAt(long, 0.9)]])];
     const degree = Math.PI / 180;
     for (const video of videos) {
       for (const orbit of ORBITS) {
@@ -434,7 +420,7 @@ describe('the frame', () => {
       [0.8, 0.8],
     ] as const) {
       const corner: Place[] = SHEET.map(([x, y]) => [x0 + x / 5, y0 + y / 5, 0]);
-      const video = videoOf(still(SHEET), [[cutTo(corner)], [foldAt(corner, x0 + 0.1)]]);
+      const video = videoOf(stillOf(SHEET), [[cutTo(corner)], [foldAt(corner, x0 + 0.1)]]);
       for (const orbit of ORBITS) {
         for (let k = 0; k <= 10; k += 1) {
           const picture = video.pictureAt(during(1, { settled: k / 10 }), look({ orbit }));
@@ -446,7 +432,7 @@ describe('the frame', () => {
 
   it('grows by equal factors in equal times on its way', () => {
     const corner: Place[] = SHEET.map(([x, y]) => [x / 5, y / 5, 0]);
-    const video = videoOf(still(SHEET), [[cutTo(corner)], [foldAt(corner, 0.1)]]);
+    const video = videoOf(stillOf(SHEET), [[cutTo(corner)], [foldAt(corner, 0.1)]]);
     const top = look({ orbit: { yaw: 0, pitch: 0, roll: 0 } });
     const widths = [0, 0.25, 0.5, 0.75, 1].map((settled) => {
       const across = video.pictureAt(during(1, { settled }), top).map(([x]) => x);
