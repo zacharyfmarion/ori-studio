@@ -416,3 +416,97 @@ describe('NumberField', () => {
     }
   });
 });
+
+/** Stands in for a caller whose several things each have a number, each held to a `most` of its own. */
+function Several({
+  initial,
+  most = initial.map(() => 8),
+  onChange,
+}: {
+  initial: readonly number[];
+  most?: readonly number[];
+  onChange?: (numbers: readonly number[]) => void;
+}) {
+  const [numbers, setNumbers] = useState(initial);
+  const held = (value: number, at: number) => Math.min(most[at]!, value);
+  const change = (next: readonly number[]) => {
+    setNumbers(next);
+    onChange?.(next);
+  };
+  return (
+    <NumberField
+      label="Depth"
+      min={0}
+      max={Math.max(...most)}
+      suffix="mm"
+      value={numbers.every((each) => each === numbers[0]) ? numbers[0]! : null}
+      several={{
+        canStep: (step) => numbers.some((each, at) => held(step(each), at) !== each),
+        onStep: (step) => change(numbers.map((each, at) => held(step(each), at))),
+      }}
+      onCommit={(value) => change(numbers.map((_, at) => held(value, at)))}
+    />
+  );
+}
+
+describe('NumberField for several numbers', () => {
+  it('reads as one number’s while they agree', () => {
+    const onChange = vi.fn();
+    const { input, up } = field(render(<Several initial={[2, 2]} onChange={onChange} />));
+    expect(input.value).toBe('2');
+    expect(input.placeholder).toBe('');
+    expect(input.closest('label')!.hasAttribute('data-mixed')).toBe(false);
+    act(() => up?.click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([3, 3]);
+    expect(input.value).toBe('3');
+  });
+
+  it('reads “Mixed” while they differ, and steps each from its own, by its buttons and the arrow keys', () => {
+    const onChange = vi.fn();
+    const { input, up, down } = field(render(<Several initial={[2, 5]} onChange={onChange} />));
+    expect([input.value, input.placeholder]).toEqual(['', 'Mixed']);
+    expect(input.closest('label')!.hasAttribute('data-mixed')).toBe(true);
+    act(() => up?.click());
+    expect(onChange).toHaveBeenLastCalledWith([3, 6]);
+    press(input, 'ArrowDown');
+    act(() => down?.click());
+    expect(onChange).toHaveBeenLastCalledWith([1, 4]);
+    expect([input.value, input.placeholder]).toEqual(['', 'Mixed']);
+  });
+
+  it('sets a number typed on them all, and commits nothing for a visit or an Escape', () => {
+    const onChange = vi.fn();
+    const { input } = field(render(<Several initial={[2, 5]} onChange={onChange} />));
+    act(() => {
+      input.focus();
+      input.blur();
+    });
+    type(input, '4');
+    // While it is typed it is a number, and steps as one.
+    expect(input.closest('label')!.hasAttribute('data-mixed')).toBe(false);
+    press(input, 'Escape');
+    expect([input.value, input.placeholder]).toEqual(['', 'Mixed']);
+    expect(onChange).not.toHaveBeenCalled();
+    type(input, '4');
+    press(input, 'Enter');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([4, 4]);
+    expect([input.value, input.placeholder]).toEqual(['4', '']);
+  });
+
+  it('reads them again after a number that leaves them apart, each held to bounds of its own', () => {
+    const onChange = vi.fn();
+    const { input } = field(render(<Several initial={[0, 1]} most={[3, 1]} onChange={onChange} />));
+    type(input, '3');
+    press(input, 'Enter');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([3, 1]);
+    // Not the 3 that was typed: one of them is 1.
+    expect([input.value, input.placeholder]).toEqual(['', 'Mixed']);
+  });
+
+  it('takes a step only while it would move one of them', () => {
+    const { up, down } = field(render(<Several initial={[2, 1]} most={[3, 1]} />));
+    expect([up?.disabled, down?.disabled]).toEqual([false, false]);
+    act(() => up?.click());
+    expect([up?.disabled, down?.disabled]).toEqual([true, false]);
+  });
+});

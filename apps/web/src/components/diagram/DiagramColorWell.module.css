@@ -84,8 +84,9 @@
 }
 
 /*
- * The text, in one cell with two unseen copies of what else it can be: Auto's
- * name and the widest hex, '#444444' in the app's face. The cell is as wide
+ * The text, in one cell with unseen copies of what else it can be: Auto's
+ * name, the widest hex, '#444444' in the app's face, and for several shades
+ * "Mixed" (`.room`). The cell is as wide
  * as the widest of them, so picking a colour never moves the well — or, in a
  * pane too narrow for that, as wide as there is, the text cut short.
  */
@@ -96,7 +97,8 @@
 }
 
 .value::before,
-.value::after {
+.value::after,
+.room {
   grid-area: 1 / 1;
   min-width: 0;
   overflow: hidden;

@@ -774,6 +774,24 @@ export type DiagramStepsAction = 'delete' | 'duplicate' | 'refresh' | 'reset_lay
 export type DiagramStepsActionVia = 'pane' | 'menu' | 'keys';
 
 /**
+ * What was done to several selected marks of a step at once
+ * (`implementation-plans/diagram-annotate-multi-select.md`): moved, turned
+ * over, their arcs flipped, their shapes reset, one of the controls they
+ * share changed (`style`), copied, cut or deleted.
+ */
+export type DiagramMarksAction =
+  'move' | 'flip' | 'flip_arc' | 'reset_shape' | 'style' | 'copy' | 'cut' | 'delete';
+
+/** Where a verb on several selected marks was done: on the canvas, in the Layers pane, or by the keys, the Edit menu's rows among them. */
+export type DiagramMarksActionVia = 'canvas' | 'pane' | 'keys';
+
+/**
+ * How several marks came to be selected: a row added in the Layers list, a
+ * mark added on the canvas, a box dragged round them, or Select All.
+ */
+export type DiagramMarksSelectedVia = 'list' | 'canvas' | 'box' | 'all';
+
+/**
  * How steps were moved in the order: dragged, Move Earlier or Later by the
  * keys, the Step pane's Position, or a menu's Move Earlier or Later.
  */
@@ -2188,6 +2206,18 @@ export const ANALYTICS_EVENTS = {
   diagramAnnotationBehind: 'diagram annotation behind',
   /** A mark flipped horizontally or vertically from the Layers pane: its kind, which way. */
   diagramAnnotationFlipped: 'diagram annotation flipped',
+  /**
+   * Several marks selected in Annotate, from one or none — in the list, on
+   * the canvas, by a box or Select All — and how many: whether it is found,
+   * and which way.
+   */
+  diagramMarksSelected: 'diagram marks selected',
+  /**
+   * A verb done to several selected marks at once — moved, flipped, restyled,
+   * copied, cut, deleted — how many, and where: what selecting several is
+   * for. One mark's verbs have events of their own.
+   */
+  diagramMarksActedOn: 'diagram marks acted on',
   /** A solid line's or a label's colour changed in the Layers pane (17a, 17b): its kind, the colour by name. Once per pick. */
   diagramAnnotationRecolored: 'diagram annotation recolored',
   /** A label's Bold, Halo or Size changed in the Layers pane (17b): which, and to what. */
@@ -2628,6 +2658,9 @@ export const DIAGRAM_PAGE_COUNT_BUCKETS = [1, 2, 5, 10, 25] as const;
 
 /** How many steps one verb moved or acted on: one, two, a few, a page, most of a diagram. */
 export const DIAGRAM_STEP_BATCH_BUCKETS = [1, 2, 5, 10, 20, 50] as const;
+
+/** How many marks of a step were selected or acted on together: two, a few, a sequence of creases, most of a step. */
+export const DIAGRAM_MARKS_BUCKETS = [2, 5, 10, 20, 50] as const;
 
 /** How many of a diagram's steps had no picture when it was exported: none, one, a few, many. */
 export const DIAGRAM_EMPTY_STEP_BUCKETS = [0, 1, 5, 20] as const;

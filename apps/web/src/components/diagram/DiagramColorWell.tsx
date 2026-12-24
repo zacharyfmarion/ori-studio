@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isAnnotationColor } from '../../diagram/annotate/annotationColors';
 import { nextColorPick } from '../../diagram/annotate/colorPicks';
+import { chosenValue, MIXED, type Shared } from '../../diagram/annotate/sharedValue';
 import { IconButton } from '../ui/IconButton';
 import { openColorPicker } from '../ui/openColorPicker';
 import styles from './DiagramColorWell.module.css';
@@ -22,12 +23,16 @@ import styles from './DiagramColorWell.module.css';
  * the colour is Auto, as a narrow pane has none to give it; and after it in
  * the tool hint (`hint`), whose controls start at its left, in room to spare.
  *
+ * With `several`, it is several shades' together: where their colours differ
+ * it reads "Mixed", its swatch empty, and the reset puts them all back to Auto.
+ *
  * `onChange` gets null for Auto and, while the picker is up, each colour it
  * moves to with `pick` naming that opening of it: the same for every move, so
  * a caller can make one undo step and one count of them.
  */
 export function DiagramColorWell({
   value,
+  several = false,
   auto,
   label,
   variant,
@@ -35,7 +40,9 @@ export function DiagramColorWell({
   onChange,
 }: {
   /** The colour picked by hand; null for Auto. */
-  value: string | null;
+  value: Shared<string | null>;
+  /** It stands for several shades: it holds room for "Mixed" whatever it shows, as it does for the rest. */
+  several?: boolean;
   /** The tones Auto lays on the paper's front and back. */
   auto: { front: string; back: string };
   /** What the colour is of: the well's name, and the reset's. */
@@ -49,12 +56,14 @@ export function DiagramColorWell({
   const input = useRef<HTMLInputElement | null>(null);
   const pick = useRef(0);
   const autoName = t('panels:diagram.annotations.colorAuto', 'Auto');
-  const shown = value ?? autoName;
-  const swatch =
-    value ??
-    (auto.front === auto.back
+  const mixedName = t('common:fieldRow.mixed', 'Mixed');
+  const color = chosenValue(value);
+  const shown = value === MIXED ? mixedName : (color ?? autoName);
+  const tones =
+    auto.front === auto.back
       ? auto.front
-      : `linear-gradient(135deg, ${auto.front} 50%, ${auto.back} 50%)`);
+      : `linear-gradient(135deg, ${auto.front} 50%, ${auto.back} 50%)`;
+  const swatch = value === MIXED ? 'none' : (color ?? tones);
   const resetName = t('common:colorField.resetNamed', 'Reset {{label}} to default', { label });
   const reset = value !== null && (
     <IconButton
@@ -96,6 +105,11 @@ export function DiagramColorWell({
           {/* As wide as Auto's name or any colour's hex, whichever is wider: the well keeps its width as its colour changes. */}
           <span className={styles.value} data-auto={autoName}>
             <span className={styles.text}>{shown}</span>
+            {several && (
+              <span className={styles.room} aria-hidden="true">
+                {mixedName}
+              </span>
+            )}
           </span>
         </button>
         {/* The engine's picker, laid invisibly over the well so it opens beside it; reached through the well, never by Tab. */}
@@ -105,7 +119,7 @@ export function DiagramColorWell({
           type="color"
           tabIndex={-1}
           aria-hidden="true"
-          value={value ?? auto.front}
+          value={color ?? auto.front}
           disabled={disabled}
           onChange={(event) => {
             const next = event.currentTarget.value;

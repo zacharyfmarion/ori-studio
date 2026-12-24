@@ -44,20 +44,21 @@ export function DiagramAnnotationIconVerb({
 }
 
 /**
- * The selected mark's verbs in Annotate's Layers inspector, in one toolbar
- * under its name (redesign, 2026-10-18) — only those the catalog offers it
+ * The selected marks' verbs in Annotate's Layers inspector, in one toolbar
+ * under their name (redesign, 2026-10-18) — only those the catalog offers them
  * (`annotationActions.ts`): its flips as icons, then Flip Arc, Reset Shape
  * and Turn 90° in words, which no icon says (Flip Arc's borrowed Flip
  * Vertical's and was taken for it). Delete is the header's, beside the name,
  * so a mark with no other verb — a circle — takes no line for them: then
- * there is no toolbar.
+ * there is no toolbar. Several marks' is a row of its own under this one,
+ * which says how many it takes.
  */
 export function DiagramAnnotationToolbar({
   label,
   actions,
   keyed,
 }: {
-  /** The mark's name: what the toolbar acts on, for assistive technology. */
+  /** The mark's name, or how many they are: what the toolbar acts on, for assistive technology. */
   label: string;
   /** The flip and annotation verbs, Delete and the node verbs aside. */
   actions: readonly AnnotationAction[];

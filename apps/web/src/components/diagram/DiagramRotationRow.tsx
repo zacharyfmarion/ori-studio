@@ -1,34 +1,39 @@
 import { useTranslation } from 'react-i18next';
+import { sharedNumber, type NumberOfMark } from '../../diagram/annotate/sharedValue';
+import { boxedMarkOf } from '../../diagram/annotate/transformGrips';
+import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
 import { wrapDegrees } from '../../lib/angleUnits';
 import { NumberRow } from '../ui/fieldRows';
 
+/** A boxed mark's turn as its kind reads it, to two decimals, as the image's field reads: never 29.999999. */
+const turnOf = (mark: KnownDiagramAnnotation): number =>
+  wrapDegrees(Math.round((boxedMarkOf(mark)?.degrees ?? 0) * 100) / 100);
+
 /**
- * A boxed mark's Rotation row in the Layers pane (Revision 3, R3-33 A): its
+ * Boxed marks' Rotation row in the Layers pane (Revision 3, R3-33 A): their
  * turn in degrees clockwise, wrapped into (−180°, 180°] as an image's
- * Rotation is in the Edit canvas's Properties — the one way to set it back
+ * Rotation is in the Edit canvas's Properties — the one way to set one back
  * to exactly 0 without Shift. One undo step, the transform box's own label.
  */
 export function DiagramRotationRow({
-  degrees,
+  marks,
   editable,
-  onCommit,
+  onChange,
 }: {
-  /** Its turn as its kind reads it (`boxedMarkOf`). */
-  degrees: number;
+  /** Marks with a transform box (`boxedMarkOf`). */
+  marks: readonly KnownDiagramAnnotation[];
   editable: boolean;
-  onCommit: (degrees: number) => void;
+  onChange: (degreesOf: NumberOfMark) => void;
 }) {
   const { t } = useTranslation();
   return (
     <NumberRow
       label={t('panels:diagram.annotations.rotation', 'Rotation')}
-      // Two decimals, as the image's field reads, so a turn never shows as 29.999999.
-      value={wrapDegrees(Math.round(degrees * 100) / 100)}
+      {...sharedNumber(marks, turnOf, onChange)}
       step={1}
       suffix="°"
       disabled={!editable}
       normalize={wrapDegrees}
-      onCommit={onCommit}
     />
   );
 }
