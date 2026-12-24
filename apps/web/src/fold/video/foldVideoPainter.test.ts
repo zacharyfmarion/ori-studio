@@ -4,7 +4,7 @@ import { DEFAULT_PAPER_STYLE as style } from '../../lib/paper/paperStyle';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import type { FoldVideoSize } from './foldVideo';
 import { atRest, flapOver, flapsAround, shotOf } from './foldMovingPaper.testSupport';
-import { FoldVideoPainter } from './foldVideoPainter';
+import { FoldPaperTooDeepError, FoldVideoPainter } from './foldVideoPainter';
 
 const square: FoldVideoSize = { width: 540, height: 540 };
 
@@ -119,6 +119,17 @@ describe('drawing a moving paper', () => {
     on.painter.keep([kept]);
     expect(on.held()).toBe(held);
     expect(on.picture(other, 0.5).draws.length).toBeGreaterThan(0);
+  });
+
+  it('will not start on paper too deep to draw', () => {
+    const on = easel();
+    const paper = atRest(flapOver());
+    // As if six million pairs of its layers lay on each other.
+    const deep = { ...paper, goal: { ...paper.goal, orders: new Uint32Array(12_000_000) } };
+    const held = on.held();
+    expect(() => on.painter.prepare(deep)).toThrow(FoldPaperTooDeepError);
+    expect(on.held()).toBe(held);
+    expect(on.picture(paper, 1).draws.length).toBeGreaterThan(0);
   });
 
   it('says so when the browser has taken the canvas away', () => {

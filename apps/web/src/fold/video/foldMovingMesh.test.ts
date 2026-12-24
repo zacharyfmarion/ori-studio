@@ -12,6 +12,7 @@ import { prepareSpatialDrawPlan } from '../../paper3d/spatialDrawPlan';
 import { prepareSpatialInkPlan } from '../../paper3d/spatialInkPlan';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import {
+  foldCoveringTriangles,
   foldMovingMesh,
   foldStackingPayload,
   placeFoldPaper,
@@ -109,6 +110,16 @@ describe('the mesh of a moving paper', () => {
     const lines = linesOf(foldMovingMesh(pleats(2, 2)), 'moving');
     // The one line along both columns, on the panel at each side of it.
     expect(lines.filter(({ pen }) => pen === EDGE_CODE.aux)).toHaveLength(4);
+  });
+
+  it('counts the triangles that hide others as the painter draws them', () => {
+    const mesh = foldMovingMesh(pleats(5, 3));
+    const { stacking, payload } = payloadOf(mesh, 'goal');
+    const { order } = spatialDrawLayout(payload.spatial, new Uint32Array(payload.faceIndices));
+    const covers = prepareSpatialDrawPlan(order)[0]!.front.flatMap(({ maskRanges }) => maskRanges);
+    // Five layers of three squares, each under all that are over it.
+    expect(foldCoveringTriangles(mesh, stacking)).toBe(10 * 6);
+    expect(covers.reduce((sum, { count }) => sum + count / 3, 0)).toBe(10 * 6);
   });
 
   describe('with crease marks', () => {

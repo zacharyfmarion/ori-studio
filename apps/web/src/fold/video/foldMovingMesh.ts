@@ -219,6 +219,27 @@ export function turnFoldPlanes(
   }
 }
 
+/**
+ * How much of a stacking hides the rest of it: the triangles of every layer, once
+ * for each layer it lies on, seen from the side where that comes to more.
+ */
+export function foldCoveringTriangles(
+  { triangles }: FoldMovingMesh,
+  { layer, orders }: FoldStacking
+): number {
+  const ofLayer: number[] = [];
+  layer.forEach((l, panel) => {
+    ofLayer[l] = (ofLayer[l] ?? 0) + triangles[panel]!.length;
+  });
+  let under = 0;
+  let over = 0;
+  for (let pair = 0; pair < orders.length; pair += 2) {
+    under += ofLayer[layer[orders[pair]!]!]!;
+    over += ofLayer[layer[orders[pair + 1]!]!]!;
+  }
+  return Math.max(under, over);
+}
+
 /** One stacking of the paper as a mesh, lying as the paper now does, with its first `marks` crease marks. */
 export function foldStackingPayload(
   mesh: FoldMovingMesh,

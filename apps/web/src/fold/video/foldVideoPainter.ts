@@ -19,6 +19,7 @@ import { FoldedMeshSource } from '../../paper3d/foldedMeshSource';
 import type { FoldMovingPaper, FoldStacking } from '../engine/foldEngineMotionWire';
 import type { FoldVideoShot } from './foldVideo';
 import {
+  foldCoveringTriangles,
   foldMovingMesh,
   foldStackingPayload,
   placeFoldPaper,
@@ -36,6 +37,21 @@ import {
 /** The short edge, in pixels, of a picture whose lines are as wide as the style says. */
 const PEN_EDGE = 540;
 
+/**
+ * The most triangles that may hide others in one picture: four times what the
+ * deepest stack the engine sets in motion has. Paper it only has at rest can be
+ * any size, and past this a slow graphics card takes seconds over a picture.
+ */
+const MOST_COVERING = 10_000_000;
+
+/** Paper with too many layers on each other to draw. */
+export class FoldPaperTooDeepError extends Error {
+  constructor() {
+    super('This paper has too many layers on each other to draw');
+    this.name = 'FoldPaperTooDeepError';
+  }
+}
+
 /** A paper in one of its orders, with the context's own copy of it. */
 interface PaintedStage {
   source: FoldedMeshSource;
@@ -46,7 +62,8 @@ interface PaintedStage {
 interface PaintedPaper {
   mesh: FoldMovingMesh;
   parting: FoldPartingPlanes;
-  stages: Record<FoldMovingStage, PaintedStage | null>;
+  /** Paper at rest has the goal's alone. */
+  stages: Partial<Record<FoldMovingStage, PaintedStage>> & { goal: PaintedStage };
 }
 
 export class FoldVideoPainter {
@@ -74,7 +91,7 @@ export class FoldVideoPainter {
     return core && new FoldVideoPainter(canvas, core);
   }
 
-  /** Have a paper's meshes ready before it is drawn. */
+  /** Have a paper's meshes ready before it is drawn. Throws {@link FoldPaperTooDeepError}. */
   prepare(paper: FoldMovingPaper): void {
     this.painted(paper);
   }
@@ -84,8 +101,7 @@ export class FoldVideoPainter {
     if (this.core.contextLost) throw new WebGlContextLostError();
     const { mesh, parting, stages } = this.painted(paper);
     const camera = this.aim(shot);
-    const stage = stages[foldStageAt(paper, parting, progress, camera)];
-    if (!stage) return;
+    const stage = stages[foldStageAt(paper, parting, progress, camera)] ?? stages.goal;
     placeFoldPaper(mesh, progress);
     turnFoldPlanes(mesh, stage.lead, stage.planes);
     stage.source.pose(mesh.places, stage.planes);
@@ -96,7 +112,7 @@ export class FoldVideoPainter {
   keep(papers: readonly FoldMovingPaper[]): void {
     for (const [paper, { stages }] of this.papers) {
       if (papers.includes(paper)) continue;
-      for (const stage of Object.values(stages)) stage?.source.dispose();
+      for (const { source } of Object.values(stages)) source.dispose();
       this.papers.delete(paper);
     }
   }
@@ -115,12 +131,17 @@ export class FoldVideoPainter {
   private paint(paper: FoldMovingPaper): PaintedPaper {
     const mesh = foldMovingMesh(paper);
     const { start, moving, goal, start_marks, marks } = paper;
+    for (const stacking of [start, moving, goal]) {
+      if (stacking && foldCoveringTriangles(mesh, stacking) > MOST_COVERING) {
+        throw new FoldPaperTooDeepError();
+      }
+    }
     return {
       mesh,
       parting: foldPartingPlanes(mesh),
       stages: {
-        start: start && this.stage(mesh, start, start_marks),
-        moving: moving && this.stage(mesh, moving, start_marks),
+        ...(start && { start: this.stage(mesh, start, start_marks) }),
+        ...(moving && { moving: this.stage(mesh, moving, start_marks) }),
         goal: this.stage(mesh, goal, marks.length / 4),
       },
     };
