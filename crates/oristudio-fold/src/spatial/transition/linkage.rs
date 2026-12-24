@@ -24,14 +24,14 @@ const CLOSED: f64 = 1e-9;
 const JUMP: f64 = PI / 3.0;
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Joint {
-    pub plates: [usize; 2],
+struct Joint {
+    plates: [usize; 2],
     /// Where the motion starts: turning the second plate about this
     /// direction by a positive angle raises it to the first one's front.
-    pub axis: Vec3,
-    pub pivot: Vec3,
+    axis: Vec3,
+    pivot: Vec3,
     /// How far it turns in all, in radians, signed as `axis` reads it.
-    pub turn: f64,
+    turn: f64,
 }
 
 /// A joint walked to place one plate from another.
@@ -45,11 +45,13 @@ struct Branch {
 
 #[derive(Debug, Clone)]
 pub(super) struct Linkage {
-    /// The plate each panel belongs to; the root panel's is 0.
+    /// The plate each panel belongs to; 0 is held still.
     pub plate_of: Vec<usize>,
-    pub plates: usize,
-    pub joints: Vec<Joint>,
-    /// Reaches every plate from the root's, nearest first.
+    /// A panel of that plate.
+    pub still: usize,
+    plates: usize,
+    joints: Vec<Joint>,
+    /// Reaches every plate from the still one, nearest first.
     tree: Vec<Branch>,
     /// The joints the tree leaves out: each closes one ring.
     rings: Vec<usize>,
@@ -86,8 +88,12 @@ impl Linkage {
             }
         }
         let (tree, rings) = spanning_tree(&joints, plates).ok_or(CutReason::OtherPaper)?;
+        let still = paper
+            .largest(|k| plate_of[k] == 0)
+            .ok_or(CutReason::OtherPaper)?;
         Ok(Linkage {
             plate_of,
+            still,
             plates,
             joints,
             tree,
@@ -95,12 +101,21 @@ impl Linkage {
         })
     }
 
-    pub fn has_rings(&self) -> bool {
-        !self.rings.is_empty()
+    /// Where every vertex is once every joint has turned by `turns`.
+    pub fn places(&self, paper: &Paper, turns: &[f64]) -> Vec<Vec3> {
+        let poses = self.plate_poses(turns);
+        let mut places = vec![[0.0; 3]; paper.points.len()];
+        for (panel, &plate) in paper.panels.iter().zip(&self.plate_of) {
+            let pose = poses[plate].compose(&panel.start);
+            for &v in &panel.ring {
+                places[v] = pose.apply2(paper.points[v]);
+            }
+        }
+        places
     }
 
     /// How each plate has moved once every joint has turned by `turns`.
-    pub fn plate_poses(&self, turns: &[f64]) -> Vec<Pose> {
+    fn plate_poses(&self, turns: &[f64]) -> Vec<Pose> {
         let mut poses = vec![Pose::IDENTITY; self.plates];
         for branch in &self.tree {
             let joint = &self.joints[branch.joint];
@@ -372,19 +387,32 @@ impl Joint {
 }
 
 /// Panels joined through creases that keep their angle, numbered from the
-/// root's.
+/// plate a motion holds still: the largest of those that lie where they did
+/// once it is over, or of all where none does.
 pub(super) fn plates(paper: &Paper) -> (Vec<usize>, usize) {
     let mut root: Vec<usize> = (0..paper.panels.len()).collect();
     for seam in paper.seams.iter().filter(|seam| seam.start == seam.goal) {
         let [a, b] = seam.panels.map(|panel| find(&mut root, panel));
         root[a.max(b)] = a.min(b);
     }
-    let first = find(&mut root, paper.root);
-    let mut numbers = BTreeMap::from([(first, 0)]);
-    let plate_of = (0..paper.panels.len())
-        .map(|panel| {
+    let plate: Vec<usize> = (0..root.len()).map(|k| find(&mut root, k)).collect();
+    let mut sizes: BTreeMap<usize, (bool, f64)> = BTreeMap::new();
+    for (k, &plate) in plate.iter().enumerate() {
+        let size = sizes
+            .entry(plate)
+            .or_insert_with(|| (paper.stays(k), if k == paper.root { 1e-9 } else { 0.0 }));
+        size.1 += paper.panels[k].area;
+    }
+    let still = sizes
+        .iter()
+        .max_by(|(_, a), (_, b)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .map(|(&plate, _)| plate);
+    let mut numbers: BTreeMap<usize, usize> = still.map(|plate| (plate, 0)).into_iter().collect();
+    let plate_of = plate
+        .iter()
+        .map(|&plate| {
             let next = numbers.len();
-            *numbers.entry(find(&mut root, panel)).or_insert(next)
+            *numbers.entry(plate).or_insert(next)
         })
         .collect();
     (plate_of, numbers.len())

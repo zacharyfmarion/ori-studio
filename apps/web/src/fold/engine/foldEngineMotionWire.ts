@@ -64,7 +64,7 @@ export interface FoldMovingPaper {
   moments: Float32Array;
   /** Where every vertex is at every moment: `x, y, z` for each, one moment after another. */
   places: Float32Array;
-  /** At every moment, how far the panel that has turned most leans from its plane at the start, in radians, and how far it leans from its plane at the goal. */
+  /** At every moment, how far the panel that has turned most has turned since the start, and how far the one with most left has to turn to the goal, in radians. */
   start_lean: Float32Array;
   goal_lean: Float32Array;
   /**

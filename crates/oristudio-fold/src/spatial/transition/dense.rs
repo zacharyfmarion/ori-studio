@@ -213,97 +213,168 @@ fn extend_basis(basis: &mut Matrix, others: &[&[f64]], row: &[f64], smallest: f6
     }
 }
 
-/// The point nearest `start` that satisfies `rows · x ≥ least`, by the dual
-/// active-set method: it starts at the unconstrained answer and adds the
-/// worst broken row until none is.
-///
-/// None when no point satisfies them within the number of steps allowed.
-pub(super) fn nearest_within(start: &[f64], rows: &Matrix, least: &[f64]) -> Option<Vec<f64>> {
-    const BROKEN: f64 = 1e-10;
-    let mut x = start.to_vec();
-    let mut held: Vec<usize> = Vec::new();
-    let mut force: Vec<f64> = Vec::new();
-    let most_steps = 20 * (rows.cols + 10);
-    let mut steps = 0;
-    loop {
-        let worst = (0..rows.rows)
-            .map(|r| (r, dot(rows.row(r), &x) - least[r]))
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        let Some((entering, _)) = worst.filter(|&(_, slack)| slack < -BROKEN) else {
-            return Some(x);
-        };
-        let normal = rows.row(entering);
-        let mut entering_force = 0.0;
+/// The points where `rows · x ≥ least`, by the dual active-set method: the
+/// nearest one to a given point starts from that point and adds the worst
+/// broken row until none is. It starts from the rows that mattered last time,
+/// so asking again for a point nearby costs little.
+pub(super) struct Bounds {
+    rows: Matrix,
+    least: Vec<f64>,
+    active: Active,
+}
+
+/// The rows held at their bounds, as an orthonormal basis of what they span:
+/// `row k = Σ triangle[k][j] · basis[j]`.
+#[derive(Default)]
+struct Active {
+    rows: Vec<usize>,
+    basis: Vec<Vec<f64>>,
+    triangle: Vec<Vec<f64>>,
+}
+
+impl Bounds {
+    /// Rows of length one.
+    pub fn new(rows: Matrix, least: Vec<f64>) -> Bounds {
+        Bounds {
+            rows,
+            least,
+            active: Active::default(),
+        }
+    }
+
+    /// The nearest point to `start` inside; none when there is no such point,
+    /// or none is found in the number of steps allowed.
+    pub fn nearest(&mut self, start: &[f64]) -> Option<Vec<f64>> {
+        const BROKEN: f64 = 1e-10;
+        let (mut x, mut force) = self.resume(start);
+        let most_steps = 20 * (self.rows.cols + 10);
+        let mut steps = 0;
         loop {
-            steps += 1;
-            if steps > most_steps {
-                return None;
-            }
-            let (basis, triangle) = orthonormal(rows, &held);
-            let along: Vec<f64> = basis.iter().map(|b| dot(b, normal)).collect();
-            let mut free = normal.to_vec();
-            for (b, &part) in basis.iter().zip(&along) {
-                add_scaled(&mut free, b, -part);
-            }
-            let share = back_substitute(&triangle, &along);
-            let reach = dot(&free, &free);
-            let full = if reach > 1e-18 * dot(normal, normal).max(1e-300) {
-                (least[entering] - dot(normal, &x)) / reach
-            } else {
-                f64::INFINITY
-            };
-            let release = share
-                .iter()
-                .zip(&force)
-                .enumerate()
-                .filter(|(_, (s, _))| **s > 1e-14)
-                .map(|(k, (s, f))| (k, f / s))
+            let worst = (0..self.rows.rows)
+                .map(|r| (r, dot(self.rows.row(r), &x) - self.least[r]))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
-            let partial = release.map_or(f64::INFINITY, |(_, t)| t);
-            let step = full.min(partial);
-            if !step.is_finite() {
-                return None;
+            let Some((entering, _)) = worst.filter(|&(_, slack)| slack < -BROKEN) else {
+                return Some(x);
+            };
+            let normal = self.rows.row(entering);
+            let mut entering_force = 0.0;
+            loop {
+                steps += 1;
+                if steps > most_steps {
+                    self.active = Active::default();
+                    return None;
+                }
+                let (along, free) = self.active.parts(normal);
+                let share = back_substitute(&self.active.triangle, &along);
+                let reach = dot(&free, &free);
+                let full = if reach > 1e-18 {
+                    (self.least[entering] - dot(normal, &x)) / reach
+                } else {
+                    f64::INFINITY
+                };
+                let release = share
+                    .iter()
+                    .zip(&force)
+                    .enumerate()
+                    .filter(|(_, (s, _))| **s > 1e-14)
+                    .map(|(k, (s, f))| (k, f / s))
+                    .min_by(|a, b| a.1.total_cmp(&b.1));
+                let partial = release.map_or(f64::INFINITY, |(_, t)| t);
+                let step = full.min(partial);
+                if !step.is_finite() {
+                    self.active = Active::default();
+                    return None;
+                }
+                if full.is_finite() {
+                    add_scaled(&mut x, &free, step);
+                }
+                add_scaled(&mut force, &share, -step);
+                entering_force += step;
+                if full <= partial {
+                    self.active.push(entering, normal);
+                    force.push(entering_force);
+                    break;
+                }
+                if let Some((k, _)) = release {
+                    self.active.remove(k, &self.rows);
+                    force.remove(k);
+                }
             }
-            if full.is_finite() {
-                add_scaled(&mut x, &free, step);
+        }
+    }
+
+    /// The nearest point to `start` with last time's rows at their bounds,
+    /// less those that would have to pull to stay there.
+    fn resume(&mut self, start: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        loop {
+            let Active {
+                rows,
+                basis,
+                triangle,
+            } = &self.active;
+            // Forward through the triangle for the shift along the basis,
+            // then back through it for each row's part in that shift.
+            let mut shift: Vec<f64> = Vec::with_capacity(rows.len());
+            for (&r, line) in rows.iter().zip(triangle) {
+                let (diagonal, before) = line.split_last().unwrap_or((&1.0, &[]));
+                let missing = self.least[r] - dot(self.rows.row(r), start) - dot(before, &shift);
+                shift.push(missing / diagonal);
             }
-            add_scaled(&mut force, &share, -step);
-            entering_force += step;
-            if full <= partial {
-                held.push(entering);
-                force.push(entering_force);
-                break;
-            }
-            if let Some((k, _)) = release {
-                held.remove(k);
-                force.remove(k);
+            let force = back_substitute(triangle, &shift);
+            let weakest = force
+                .iter()
+                .enumerate()
+                .min_by(|a, b| a.1.total_cmp(b.1))
+                .filter(|&(_, &f)| f < 0.0)
+                .map(|(k, _)| k);
+            match weakest {
+                Some(k) => self.active.remove(k, &self.rows),
+                None => {
+                    let mut x = start.to_vec();
+                    for (b, &along) in basis.iter().zip(&shift) {
+                        add_scaled(&mut x, b, along);
+                    }
+                    return (x, force);
+                }
             }
         }
     }
 }
 
-/// `rows[held]` as `triangleᵀ · basis`: the triangle is stored by columns, one
-/// per held row.
-fn orthonormal(rows: &Matrix, held: &[usize]) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
-    let mut basis: Vec<Vec<f64>> = Vec::with_capacity(held.len());
-    let mut triangle: Vec<Vec<f64>> = Vec::with_capacity(held.len());
-    for &r in held {
-        let mut left = rows.row(r).to_vec();
-        let mut column = vec![0.0; basis.len()];
+impl Active {
+    /// What the basis makes of a row, and what it leaves.
+    fn parts(&self, row: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let mut left = row.to_vec();
+        let mut along = vec![0.0; self.basis.len()];
+        // Twice: the second pass removes what rounding left of the first.
         for _ in 0..2 {
-            for (part, b) in column.iter_mut().zip(&basis) {
-                let along = dot(b, &left);
-                *part += along;
-                add_scaled(&mut left, b, -along);
+            for (part, b) in along.iter_mut().zip(&self.basis) {
+                let more = dot(b, &left);
+                *part += more;
+                add_scaled(&mut left, b, -more);
             }
         }
+        (along, left)
+    }
+
+    fn push(&mut self, r: usize, row: &[f64]) {
+        let (mut line, mut left) = self.parts(row);
         let size = norm(&left).max(1e-300);
         left.iter_mut().for_each(|x| *x /= size);
-        column.push(size);
-        basis.push(left);
-        triangle.push(column);
+        line.push(size);
+        self.rows.push(r);
+        self.basis.push(left);
+        self.triangle.push(line);
     }
-    (basis, triangle)
+
+    fn remove(&mut self, k: usize, all: &Matrix) {
+        let after = self.rows.split_off(k);
+        self.basis.truncate(k);
+        self.triangle.truncate(k);
+        for &r in &after[1..] {
+            self.push(r, all.row(r));
+        }
+    }
 }
 
 /// Solves `R s = v` for the upper triangle whose columns are `triangle`.
@@ -363,15 +434,23 @@ mod tests {
     fn the_nearest_point_stops_at_the_walls() {
         // x ≥ 1, y ≥ 2, and x + y ≥ 2, which the first two already give.
         let walls = matrix(&[&[1.0, 0.0], &[0.0, 1.0], &[1.0, 1.0]]);
-        let x = nearest_within(&[0.0, 5.0], &walls, &[1.0, 2.0, 2.0]).expect("a point");
+        let mut inside = Bounds::new(walls, vec![1.0, 2.0, 2.0]);
+        let x = inside.nearest(&[0.0, 5.0]).expect("a point");
         assert!((x[0] - 1.0).abs() < 1e-12 && (x[1] - 5.0).abs() < 1e-12);
-        let x = nearest_within(&[-3.0, -3.0], &walls, &[1.0, 2.0, 2.0]).expect("a point");
+        let x = inside.nearest(&[-3.0, -3.0]).expect("a point");
         assert!((x[0] - 1.0).abs() < 1e-12 && (x[1] - 2.0).abs() < 1e-12);
+        // The walls that held it there let go again.
+        let x = inside.nearest(&[4.0, 3.0]).expect("a point");
+        assert!((x[0] - 4.0).abs() < 1e-12 && (x[1] - 3.0).abs() < 1e-12);
     }
 
     #[test]
     fn walls_that_leave_no_room_are_refused() {
         let walls = matrix(&[&[1.0, 0.0], &[-1.0, 0.0]]);
-        assert!(nearest_within(&[0.0, 0.0], &walls, &[1.0, 0.0]).is_none());
+        assert!(
+            Bounds::new(walls, vec![1.0, 0.0])
+                .nearest(&[0.0, 0.0])
+                .is_none()
+        );
     }
 }

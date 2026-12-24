@@ -44,11 +44,14 @@ use std::collections::BTreeSet;
 use oristudio_geometry::convex;
 
 use crate::crease_marks::Extent;
+use crate::fold::line::Axis;
 use crate::fold::partial::{closure_marks, extent_along};
 use crate::fold::partial_existing::{PatternMut, reuse};
-use crate::fold::{FoldReport, Placement, Refold};
-use crate::pattern::{CreaseKind, FaceId, opposite};
+use crate::fold::{FoldReport, Placement, Refold, Seed};
+use crate::numerics::TOL;
+use crate::pattern::{CreaseKind, FaceId, Letter, opposite};
 use crate::refusal::{Fix, FoldRefusal};
+use crate::view::Direction;
 
 use super::super::angle::{FoldAngle, Turn, letter_of};
 use super::super::flat::Normalised;
@@ -59,6 +62,8 @@ use super::parent::Parent;
 use super::{
     FoldParent, Moves, SpatialFold, SpatialFoldReport, SpatialFolded, internal, moves, plane_at,
 };
+
+type Point = [f64; 2];
 
 impl SpatialState {
     /// A precrease in the plane of the face at `op.on` (see the module
@@ -79,6 +84,48 @@ impl SpatialState {
     ) -> Result<SpatialFolded, SpatialRefused> {
         self.precrease_once(op, extent)
             .map_err(|refused| self.with_precrease_fixes(op, extent, refused))
+    }
+
+    /// This paper while a precrease of the whole line is folded, before it is
+    /// unfolded again; `report` is the precrease's.
+    pub fn precrease_folded(
+        &self,
+        report: &SpatialFoldReport,
+    ) -> Result<Normalised, SpatialRefused> {
+        let analysis = &report.fold.analysis;
+        let plane = self
+            .planes()
+            .get(report.plane)
+            .ok_or_else(|| internal(format!("no plane {}", report.plane)))?;
+        let half = Axis::new(&analysis.line, analysis.side)
+            .moving_half_plane()
+            .ok_or(FoldRefusal::NoMovingSide)?;
+        // A sheet point on the moving piece of each of the plane's faces
+        // that moved.
+        let picks: Vec<(Point, bool)> = analysis
+            .moving
+            .iter()
+            .filter_map(|&id| {
+                let face = self.face_position(id)?;
+                let isometry = plane.isometry(face)?;
+                let piece = convex::split(plane.image(face)?, &half, TOL).inside;
+                let at = isometry.inverse().apply(convex::centroid(&piece)?);
+                Some((at, isometry.front_up()))
+            })
+            .collect();
+        let &(on, front_up) = picks.first().ok_or(FoldRefusal::NoMovingSide)?;
+        let toward_up = analysis.direction == Direction::Valley;
+        let letter = if toward_up == front_up {
+            Letter::Valley
+        } else {
+            Letter::Mountain
+        };
+        let op = SpatialFold::new(on, analysis.line, analysis.side, letter, Turn::FULL).with_seed(
+            Seed::Flaps {
+                at: picks.into_iter().map(|(at, _)| at).collect(),
+            },
+        );
+        Ok(FoldParent::Spatial(self).fold(&op)?.state)
     }
 
     /// One attempt, with no fix of its own.
@@ -305,7 +352,7 @@ impl SpatialState {
             let owner = owner_of(parts, f).ok_or_else(|| lost(f))?;
             let expected = self.pose(owner).ok_or_else(|| lost(f))?;
             let ring = parts.sheet_polygon(f).ok_or_else(|| lost(f))?;
-            if pose.distance_on(&expected, ring) > crate::numerics::TOL {
+            if pose.distance_on(&expected, ring) > TOL {
                 return Err(internal(format!(
                     "the precrease moved face {}",
                     parts.faces[f].id

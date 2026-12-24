@@ -15,25 +15,17 @@ use super::paper::{Contact, End, Paper, affine_weights, height, ring_normal};
 /// Where every panel is at one moment: its corners, in ring order.
 pub(super) type Places = Vec<Vec<Vec3>>;
 
-/// One panel cutting through another.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Cut {
-    pub panels: [usize; 2],
-    /// How far the shallower of the two reaches through the other.
-    pub depth: f64,
-}
-
-/// The deepest cut between panels `apart` says may meet; none when no panel
-/// reaches more than `allowed` through another.
+/// How far one panel cuts through another where they do so deepest, of those
+/// `apart` says may meet; none when it is no more than `allowed`.
 pub(super) fn deepest_cut(
     places: &Places,
     allowed: f64,
     apart: impl Fn(usize, usize) -> bool,
-) -> Option<Cut> {
+) -> Option<f64> {
     let plates: Vec<Plate> = places.iter().map(|ring| Plate::of(ring)).collect();
     let mut order: Vec<usize> = (0..plates.len()).collect();
     order.sort_by(|&a, &b| plates[a].low[0].total_cmp(&plates[b].low[0]));
-    let mut deepest: Option<Cut> = None;
+    let mut deepest: Option<f64> = None;
     for (k, &a) in order.iter().enumerate() {
         for &b in &order[k + 1..] {
             if plates[b].low[0] > plates[a].high[0] - allowed {
@@ -42,14 +34,10 @@ pub(super) fn deepest_cut(
             if !plates[a].near(&plates[b], allowed) || !apart(a, b) {
                 continue;
             }
-            let floor = deepest.map_or(allowed, |cut| cut.depth);
             if let Some(depth) = cut_depth(&places[a], &plates[a], &places[b], &plates[b])
-                && depth > floor
+                && depth > deepest.unwrap_or(allowed)
             {
-                deepest = Some(Cut {
-                    panels: [a.min(b), a.max(b)],
-                    depth,
-                });
+                deepest = Some(depth);
             }
         }
     }
@@ -183,11 +171,11 @@ impl<'a> Layers<'a> {
         Layers { pairs }
     }
 
-    /// The pair furthest on the wrong side of each other, and by how far;
-    /// none when every pair keeps its order.
-    pub fn worst(&self, places: &Places) -> Option<([usize; 2], f64)> {
+    /// How far the pair furthest on the wrong side of each other is there; 0
+    /// when every pair keeps its order.
+    pub fn worst(&self, places: &Places) -> f64 {
         let mut normals: BTreeMap<usize, Option<Vec3>> = BTreeMap::new();
-        let mut worst: Option<([usize; 2], f64)> = None;
+        let mut worst = 0.0;
         for pair in &self.pairs {
             let Contact {
                 lo, hi, on_front, ..
@@ -211,9 +199,7 @@ impl<'a> Layers<'a> {
                     -dot(gap, front)
                 })
                 .fold(f64::NEG_INFINITY, f64::max);
-            if past > worst.map_or(0.0, |(_, depth)| depth) {
-                worst = Some(([lo, hi], past));
-            }
+            worst = f64::max(worst, past);
         }
         worst
     }

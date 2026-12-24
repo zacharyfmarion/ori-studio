@@ -99,7 +99,6 @@ import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../fold/engine/
 import {
   createFoldEngineMotionCalls,
   type FoldEngineMotionCalls,
-  type FoldWasmMotionEngine,
 } from '../fold/engine/foldEngineMotionCalls';
 import {
   foldMovingPaperBuffers,
@@ -206,7 +205,7 @@ function ensureReady(): Promise<FoldWorkerCalls> {
     const steps = createFoldEngineCalls(engine);
     return {
       ...steps,
-      ...createFoldEngineMotionCalls(engine as unknown as FoldWasmMotionEngine, steps.foldsMade),
+      ...createFoldEngineMotionCalls(engine, steps.foldsMade),
       ...createFoldEngineReachCalls(engine),
       ...createFoldEnginePlaneCalls(engine),
       ...createFoldEngineIoCalls(engine),

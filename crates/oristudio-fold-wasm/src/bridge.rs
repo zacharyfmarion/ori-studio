@@ -112,7 +112,7 @@ fn flat(state: StateRef<'_>) -> Option<&State> {
 }
 
 /// A normalised state, borrowed as either kind.
-fn shape(state: &Normalised) -> StateRef<'_> {
+pub(crate) fn shape(state: &Normalised) -> StateRef<'_> {
     match state {
         Normalised::Flat { state, .. } => StateRef::Flat(state),
         Normalised::Spatial(state) => StateRef::Spatial(state),
@@ -120,6 +120,19 @@ fn shape(state: &Normalised) -> StateRef<'_> {
 }
 
 impl Held {
+    /// The state its step was made from; none for a sheet and an import.
+    pub(crate) fn made_from(&self) -> Option<u32> {
+        match self {
+            Held::Sheet(_) | Held::Jump { .. } => None,
+            Held::View { parent, .. }
+            | Held::Fold { parent, .. }
+            | Held::Spatial { parent, .. }
+            | Held::PlacedCompound { parent, .. }
+            | Held::Returned { parent, .. }
+            | Held::Compound { parent, .. } => Some(*parent),
+        }
+    }
+
     /// The held state, flat or 3D.
     fn state(&self) -> StateRef<'_> {
         match self {
@@ -733,13 +746,13 @@ impl Bridge {
         }
     }
 
-    fn held(&self, state: u32) -> Result<&Held, BridgeError> {
+    pub(crate) fn held(&self, state: u32) -> Result<&Held, BridgeError> {
         self.states
             .get(&state)
             .ok_or(BridgeError::UnknownState(state))
     }
 
-    fn parent(&self, state: u32, parent: u32) -> Result<StateRef<'_>, BridgeError> {
+    pub(crate) fn parent(&self, state: u32, parent: u32) -> Result<StateRef<'_>, BridgeError> {
         self.state(parent)
             .map_err(|_| BridgeError::ParentReleased { state, parent })
     }

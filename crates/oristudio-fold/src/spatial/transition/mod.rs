@@ -1,24 +1,35 @@
 //! How paper gets from one state to another: the motion a film of a sequence
 //! plays between two of its steps (`implementation-plans/fold-video-export.md`).
-
-use std::fmt;
+//!
+//! Two ways of moving cover the steps. Most turn rigid plates on their creases
+//! ([`linkage`]). A point turned through its own paper ([`reverse`]) has no
+//! rigid motion: the walls around it give a little ([`walls`]).
+//!
+//! Neither is taken on trust. A motion is kept only when it ends where the two
+//! states lie, no paper stretches far or passes through other paper on the
+//! way ([`clearance`]), and every layer leaves and arrives on its own side.
+//! Any other is refused with the reason, and the film cuts to the goal.
 
 use serde::Serialize;
 
-use crate::spatial::pose::Vec3;
-use crate::spatial::poses::StatePoses;
+use crate::spatial::pose::{Pose, Vec3, cross, distance, dot, norm, sub, unit};
+use crate::spatial::poses::{MarkPose, StatePoses};
 
 mod clearance;
 mod dense;
 mod linkage;
 mod paper;
+mod passing;
 mod reverse;
+mod stacking;
 mod walls;
 
 use clearance::{Layers, Places, deepest_cut};
 use linkage::Linkage;
-use paper::{End, Paper};
+use paper::{End, Paper, Point};
 use reverse::Reverse;
+
+pub use stacking::{PanelEdge, Stacking};
 
 /// Why a step has no motion to show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -36,223 +47,358 @@ pub enum CutReason {
     Crossing,
     /// A layer would leave or arrive on the wrong side of another.
     Order,
+    /// More paper than can be worked out while someone waits.
+    TooLarge,
 }
 
-impl fmt::Display for CutReason {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{self:?}")
+/// One sheet of paper on its way from one state to another, or at rest in
+/// one.
+#[derive(Debug, Clone)]
+pub struct MovingPaper {
+    /// Every vertex on the unfolded sheet.
+    pub sheet: Vec<Point>,
+    /// Every panel's corners, counter-clockwise on the sheet, as vertices.
+    pub panels: Vec<Vec<usize>>,
+    /// Partial creases, by their ends on the sheet: those the start has come
+    /// first.
+    pub marks: Vec<[Point; 2]>,
+    pub start_marks: usize,
+    /// Evenly spread from the start to the goal; just the goal for paper at
+    /// rest.
+    pub moments: Vec<Moment>,
+    /// The order while the paper still lies as it did at the start, and
+    /// while it moves; none for paper at rest.
+    pub start: Option<Stacking>,
+    pub moving: Option<Stacking>,
+    pub goal: Stacking,
+}
+
+#[derive(Debug, Clone)]
+pub struct Moment {
+    /// From 0 at the start to 1 at the goal.
+    pub at: f64,
+    /// Where every vertex is.
+    pub places: Vec<Vec3>,
+    /// How far the panel that has turned most has turned since the start,
+    /// and how far the one with most left has to turn to the goal, in
+    /// radians.
+    pub start_lean: f64,
+    pub goal_lean: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Motion {
+    /// In the frame of the state it starts from, which its largest part that
+    /// stays put is still in.
+    pub paper: MovingPaper,
+    /// Takes that frame to the landed state's.
+    pub landing: Pose,
+}
+
+/// How many moments a motion is worked out at, after the first.
+const KNOTS: usize = 32;
+
+/// The most panels, and pairs of them on each other, that are worked out.
+const MOST_PANELS: usize = 4_000;
+const MOST_PAIRS: usize = 200_000;
+
+/// The paper of `state` as it lies there.
+pub fn at_rest(state: &StatePoses) -> Result<MovingPaper, CutReason> {
+    let paper = Paper::read(state, state, state)?;
+    let marks: Vec<[Point; 2]> = state.marks.iter().map(mark_ends).collect();
+    Ok(MovingPaper {
+        start_marks: marks.len(),
+        marks,
+        moments: vec![Moment {
+            at: 1.0,
+            places: paper.places(End::Goal),
+            start_lean: 0.0,
+            goal_lean: 0.0,
+        }],
+        start: None,
+        moving: None,
+        goal: Stacking::at(&paper, End::Goal),
+        panels: paper.panels.into_iter().map(|panel| panel.ring).collect(),
+        sheet: paper.points,
+    })
+}
+
+/// The motion from `from` to `to`, two states of one sheet of which one has
+/// every crease of the other.
+pub fn transition(from: &StatePoses, to: &StatePoses) -> Result<Motion, CutReason> {
+    let trial = attempt(from, to)?;
+    match trial.faults.reason() {
+        Some(reason) => Err(reason),
+        None => Ok(trial.motion),
     }
 }
 
-/// Measurements of one attempt, for the corpus check.
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct Trial {
-    pub panels: usize,
-    pub vertices: usize,
-    pub plates: usize,
-    pub joints: usize,
-    pub rings: bool,
-    pub cut_depth: f64,
-    pub order_depth: f64,
-    pub end_gap: f64,
-    pub stretch: f64,
+/// A motion, and how far it falls short of one paper could make.
+#[derive(Debug, Clone)]
+pub(super) struct Trial {
+    pub motion: Motion,
+    pub faults: Faults,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct Faults {
+    /// How far the paper stretches, as shares of its size: on average, and
+    /// at worst.
     pub usual_stretch: f64,
-    pub angle: f64,
-    pub cut_pair: Option<([usize; 2], f64, [i8; 2])>,
-    pub family: &'static str,
-    #[serde(skip)]
-    pub picture: Picture,
+    pub worst_stretch: f64,
+    /// How deep panels cut into each other on the way.
+    pub cut: f64,
+    /// How far panels stand on the wrong side of each other beside an end.
+    pub order: f64,
+    /// How much of those two is let pass.
+    pub slight: f64,
 }
 
-/// What the harness draws.
-#[derive(Debug, Clone, Default)]
-pub struct Picture {
-    pub rings: Vec<Vec<usize>>,
-    pub places: Vec<Vec<Vec3>>,
-    /// lower, upper as +z sees them at the start / goal
-    pub start_orders: Vec<[usize; 2]>,
-    pub goal_orders: Vec<[usize; 2]>,
-    /// panel pairs' seams: a, b, folded at start, folded at goal
-    pub seams: Vec<([usize; 2], bool, bool)>,
-    pub half: Vec<i8>,
+impl Faults {
+    /// Rounding, not paper: all that rigid panels are let off.
+    const ROUNDING: f64 = 1e-6;
+    /// Paper that gives may touch, and brush, the paper it slides past.
+    const BRUSH: f64 = 1e-3;
+
+    /// Why the motion is not worth showing; none when it is.
+    pub fn reason(&self) -> Option<CutReason> {
+        /// Past this the paper reads as rubber (judged by eye, over some 300
+        /// reverse folds).
+        const USUAL_STRETCH: f64 = 0.4;
+        const WORST_STRETCH: f64 = 1.0;
+        if self.usual_stretch > USUAL_STRETCH || self.worst_stretch > WORST_STRETCH {
+            Some(CutReason::Strain)
+        } else if self.cut > self.slight {
+            Some(CutReason::Crossing)
+        } else if self.order > self.slight {
+            Some(CutReason::Order)
+        } else {
+            None
+        }
+    }
 }
 
-fn picture(paper: &Paper, places: &[Vec<Vec3>]) -> Picture {
-    let orders = |end: End| {
-        paper
-            .contacts_at(end)
-            .iter()
-            .map(|c| {
-                let up = paper.pose(c.hi, end).normal()[2] > 0.0;
-                if c.on_front == up {
-                    [c.hi, c.lo]
-                } else {
-                    [c.lo, c.hi]
-                }
-            })
-            .collect()
+/// The best motion there is, however far it falls short.
+pub(super) fn attempt(from: &StatePoses, to: &StatePoses) -> Result<Trial, CutReason> {
+    /// The paper is one sheet at both ends, or something was misread.
+    const APART: f64 = 1e-5;
+    for state in [from, to] {
+        if state.faces.len() > MOST_PANELS || state.sides.len() / 3 > MOST_PAIRS {
+            return Err(CutReason::TooLarge);
+        }
+    }
+    let creased = if from.faces.len() > to.faces.len() {
+        from
+    } else {
+        to
     };
-    Picture {
-        rings: paper.panels.iter().map(|p| p.ring.clone()).collect(),
-        places: places.to_vec(),
-        start_orders: orders(End::Start),
-        goal_orders: orders(End::Goal),
-        seams: paper
-            .seams
+    let paper = Paper::read(creased, from, to)?;
+    let Way {
+        mut path,
+        landing,
+        faults,
+    } = match Reverse::of(&paper) {
+        Some(reverse) => turned(&paper, &reverse)?,
+        None => hinged(&paper)?,
+    };
+    // Rounding aside, the ends are the states themselves.
+    let back = landing.inverse();
+    let last = paper.places(End::Goal);
+    let last = last.iter().map(|&p| back.apply(p)).collect();
+    for (at, exact) in [(0, paper.places(End::Start)), (KNOTS, last)] {
+        if path[at]
             .iter()
-            .map(|s| (s.ends, s.start != 0, s.goal != 0))
-            .collect(),
-        half: Vec::new(),
+            .zip(&exact)
+            .any(|(a, b)| distance(*a, *b) > APART)
+        {
+            return Err(CutReason::OtherPaper);
+        }
+        path[at] = exact;
     }
+    let (marks, start_marks) = marks(from, to);
+    Ok(Trial {
+        motion: Motion {
+            paper: MovingPaper {
+                marks,
+                start_marks,
+                ..moving_paper(paper, path)
+            },
+            landing,
+        },
+        faults,
+    })
 }
 
-pub fn rigid_trial(
-    material: &StatePoses,
-    from: &StatePoses,
-    to: &StatePoses,
-) -> (Trial, Result<(), CutReason>) {
-    let mut trial = Trial::default();
-    let result = run(material, from, to, &mut trial);
-    (trial, result)
+/// Every vertex at every moment, in the frame of the start, and what takes
+/// that frame to the goal's.
+struct Way {
+    path: Vec<Vec<Vec3>>,
+    landing: Pose,
+    faults: Faults,
 }
 
-fn run(
-    material: &StatePoses,
-    from: &StatePoses,
-    to: &StatePoses,
-    trial: &mut Trial,
-) -> Result<(), CutReason> {
-    let paper = Paper::read(material, from, to)?;
-    trial.panels = paper.panels.len();
-    trial.vertices = paper.points.len();
-    if let Ok(reverse) = Reverse::of(&paper) {
-        trial.family = "reverse";
-        return run_reverse(&paper, &reverse, trial);
-    }
-    trial.family = "rigid";
-    let linkage = Linkage::of(&paper)?;
-    trial.plates = linkage.plates;
-    trial.joints = linkage.joints.len();
-    trial.rings = linkage.has_rings();
-    let mut shares: Vec<f64> = (0..=32).map(|k| f64::from(k) / 32.0).collect();
-    shares.insert(1, 1e-3);
-    shares.insert(shares.len() - 1, 1.0 - 1e-3);
-    let path = linkage.path(&shares)?;
-    trial.picture = picture(
-        &paper,
-        &path
-            .iter()
-            .map(|turns| {
-                let poses = linkage.plate_poses(turns);
-                let mut points = vec![[0.0; 3]; paper.points.len()];
-                for (k, panel) in paper.panels.iter().enumerate() {
-                    let pose = poses[linkage.plate_of[k]].compose(&panel.start);
-                    for &v in &panel.ring {
-                        points[v] = pose.apply2(paper.points[v]);
-                    }
-                }
-                points
-            })
-            .collect::<Vec<_>>(),
-    );
-    let places: Vec<Places> = path
+/// Rigid plates turning on their creases.
+fn hinged(paper: &Paper) -> Result<Way, CutReason> {
+    /// So near an end that every panel still lies almost where it does there.
+    const NEAR: f64 = 1e-3;
+    let linkage = Linkage::of(paper)?;
+    let mut shares: Vec<f64> = (0..=KNOTS).map(|k| k as f64 / KNOTS as f64).collect();
+    shares.insert(1, NEAR);
+    shares.insert(KNOTS + 1, 1.0 - NEAR);
+    let mut path: Vec<Vec<Vec3>> = linkage
+        .path(&shares)?
         .iter()
-        .map(|turns| {
-            let poses = linkage.plate_poses(turns);
-            paper
-                .panels
-                .iter()
-                .enumerate()
-                .map(|(k, panel)| -> Vec<Vec3> {
-                    let pose = poses[linkage.plate_of[k]].compose(&panel.start);
-                    panel
-                        .ring
-                        .iter()
-                        .map(|&v| pose.apply2(paper.points[v]))
-                        .collect()
-                })
-                .collect()
-        })
+        .map(|turns| linkage.places(paper, turns))
         .collect();
+    let near_goal = path.remove(KNOTS + 1);
+    let near_start = path.remove(1);
     let apart = |a: usize, b: usize| linkage.plate_of[a] != linkage.plate_of[b];
-    let last = places.len() - 1;
-    for (end, near) in [(End::Start, 1), (End::Goal, last - 1)] {
-        let layers = Layers::of(&paper, end, apart);
-        if let Some((_, depth)) = layers.worst(&places[near]) {
-            trial.order_depth = trial.order_depth.max(depth);
-        }
-    }
-    for now in &places[2..last - 1] {
-        if let Some(cut) = deepest_cut(now, 1e-7, apart) {
-            trial.cut_depth = trial.cut_depth.max(cut.depth);
-        }
-    }
-    if trial.cut_depth > 1e-6 {
-        return Err(CutReason::Crossing);
-    }
-    if trial.order_depth > 1e-6 {
-        return Err(CutReason::Order);
-    }
-    Ok(())
+    let faults = Faults {
+        usual_stretch: 0.0,
+        worst_stretch: 0.0,
+        cut: deepest(paper, &path, Faults::ROUNDING, apart),
+        order: wrong_side(paper, &near_start, &near_goal, apart),
+        slight: Faults::ROUNDING,
+    };
+    Ok(Way {
+        path,
+        landing: paper.landing(linkage.still),
+        faults,
+    })
 }
 
-fn run_reverse(paper: &Paper, reverse: &Reverse, trial: &mut Trial) -> Result<(), CutReason> {
-    const KNOTS: usize = 32;
-    trial.angle = reverse.angle();
+/// A point turned through its paper.
+fn turned(paper: &Paper, reverse: &Reverse<'_>) -> Result<Way, CutReason> {
     let (path, stretch) = reverse.path(KNOTS)?;
-    trial.stretch = stretch.worst;
-    trial.usual_stretch = stretch.usual;
-    trial.picture = picture(paper, &path);
-    trial.picture.half = reverse.half().to_vec();
-    let places: Vec<Places> = path
+    let apart = |a: usize, b: usize| reverse.apart(a, b);
+    let faults = Faults {
+        usual_stretch: stretch.usual,
+        worst_stretch: stretch.worst,
+        cut: deepest(paper, &path, Faults::BRUSH, apart),
+        order: wrong_side(paper, &path[1], &path[KNOTS - 1], apart),
+        slight: Faults::BRUSH,
+    };
+    Ok(Way {
+        path,
+        landing: reverse.landing(),
+        faults,
+    })
+}
+
+/// How far panels stand on the wrong side of each other just after the start
+/// and just before the goal.
+fn wrong_side(
+    paper: &Paper,
+    after_start: &[Vec3],
+    before_goal: &[Vec3],
+    apart: impl Fn(usize, usize) -> bool,
+) -> f64 {
+    [(End::Start, after_start), (End::Goal, before_goal)]
+        .into_iter()
+        .map(|(end, places)| Layers::of(paper, end, &apart).worst(&corners(paper, places)))
+        .fold(0.0, f64::max)
+}
+
+/// How deep panels cut into each other between the ends; 0 when no deeper
+/// than `slight`.
+fn deepest(
+    paper: &Paper,
+    path: &[Vec<Vec3>],
+    slight: f64,
+    apart: impl Fn(usize, usize) -> bool,
+) -> f64 {
+    path[1..KNOTS].iter().fold(0.0, |deepest, places| {
+        deepest_cut(&corners(paper, places), f64::max(slight, deepest), &apart).unwrap_or(deepest)
+    })
+}
+
+/// The partial creases of both ends, the start's first, and how many those
+/// are.
+fn marks(from: &StatePoses, to: &StatePoses) -> (Vec<[Point; 2]>, usize) {
+    let mut marks: Vec<[Point; 2]> = from.marks.iter().map(mark_ends).collect();
+    let start = marks.len();
+    for mark in to.marks.iter().map(mark_ends) {
+        if !marks[..start].contains(&mark) {
+            marks.push(mark);
+        }
+    }
+    (marks, start)
+}
+
+fn mark_ends(mark: &MarkPose) -> [Point; 2] {
+    [[mark.from.x, mark.from.y], [mark.to.x, mark.to.y]]
+}
+
+fn corners(paper: &Paper, places: &[Vec3]) -> Places {
+    paper
+        .panels
         .iter()
-        .map(|points| {
+        .map(|panel| panel.ring.iter().map(|&v| places[v]).collect())
+        .collect()
+}
+
+fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
+    let last = path.len() - 1;
+    let start = Stacking::at(&paper, End::Start);
+    let goal = Stacking::at(&paper, End::Goal);
+    let moving = Stacking::moving(&paper, &path[1..last]);
+    let frames: Vec<Vec<Option<Frame>>> = path
+        .iter()
+        .map(|places| {
             paper
                 .panels
                 .iter()
-                .map(|panel| panel.ring.iter().map(|&v| points[v]).collect())
+                .map(|panel| Frame::of(&panel.ring, places))
                 .collect()
         })
         .collect();
-    let goal = reverse::place(paper, End::Goal);
-    for (at, want) in [
-        (&path[0], reverse::place(paper, End::Start)),
-        (&path[KNOTS], goal),
-    ] {
-        for (a, b) in at.iter().zip(&want) {
-            trial.end_gap = trial.end_gap.max(crate::spatial::pose::distance(*a, *b));
-        }
+    let lean = |k: usize, from: usize| -> f64 {
+        frames[k]
+            .iter()
+            .zip(&frames[from])
+            .filter_map(|(now, then)| Some(now.as_ref()?.turn_from(then.as_ref()?)))
+            .fold(0.0, f64::max)
+    };
+    let leans: Vec<[f64; 2]> = (0..=last).map(|k| [lean(k, 0), lean(k, last)]).collect();
+    MovingPaper {
+        moments: path
+            .into_iter()
+            .zip(leans)
+            .enumerate()
+            .map(|(k, (places, [start_lean, goal_lean]))| Moment {
+                at: k as f64 / last as f64,
+                places,
+                start_lean,
+                goal_lean,
+            })
+            .collect(),
+        start: Some(start),
+        moving: Some(moving),
+        goal,
+        marks: Vec::new(),
+        start_marks: 0,
+        panels: paper.panels.into_iter().map(|panel| panel.ring).collect(),
+        sheet: paper.points,
     }
-    let apart = |a: usize, b: usize| reverse.apart(a, b);
-    for (end, near) in [(End::Start, 1), (End::Goal, KNOTS - 1)] {
-        let layers = Layers::of(paper, end, apart);
-        if let Some((_, depth)) = layers.worst(&places[near]) {
-            trial.order_depth = trial.order_depth.max(depth);
-        }
+}
+
+/// How a panel is turned in space: three directions at right angles.
+struct Frame([Vec3; 3]);
+
+impl Frame {
+    fn of(ring: &[usize], places: &[Vec3]) -> Option<Frame> {
+        let at: Vec<Vec3> = ring.iter().map(|&v| places[v]).collect();
+        let normal = paper::ring_normal(&at)?;
+        // The longest edge, which rounding turns least.
+        let edge = (0..at.len())
+            .map(|k| sub(at[(k + 1) % at.len()], at[k]))
+            .max_by(|a, b| norm(*a).total_cmp(&norm(*b)))?;
+        let along = unit(edge)?;
+        Some(Frame([along, cross(normal, along), normal]))
     }
-    for (k, now) in places.iter().enumerate().take(KNOTS).skip(1) {
-        if let Some(cut) = deepest_cut(now, 1e-5, apart) {
-            if cut.depth > trial.cut_depth {
-                trial.cut_pair = Some((
-                    cut.panels,
-                    k as f64 / KNOTS as f64,
-                    cut.panels.map(|p| reverse.half()[p]),
-                ));
-            }
-            trial.cut_depth = trial.cut_depth.max(cut.depth);
-        }
+
+    fn turn_from(&self, other: &Frame) -> f64 {
+        let trace: f64 = self.0.iter().zip(&other.0).map(|(a, b)| dot(*a, *b)).sum();
+        ((trace - 1.0) / 2.0).clamp(-1.0, 1.0).acos()
     }
-    if trial.end_gap > 1e-6 {
-        return Err(CutReason::OtherPaper);
-    }
-    if trial.stretch > 0.25 {
-        return Err(CutReason::Strain);
-    }
-    if trial.cut_depth > 1e-3 {
-        return Err(CutReason::Crossing);
-    }
-    if trial.order_depth > 1e-3 {
-        return Err(CutReason::Order);
-    }
-    Ok(())
 }

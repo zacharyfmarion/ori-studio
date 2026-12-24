@@ -13,7 +13,7 @@ use oristudio_geometry::convex;
 
 use crate::pattern::FaceId;
 use crate::spatial::FoldAngle;
-use crate::spatial::pose::{Pose, Vec3, cross, dot, sub, unit};
+use crate::spatial::pose::{Pose, Vec3, cross, distance, dot, sub, unit};
 use crate::spatial::poses::StatePoses;
 
 use super::CutReason;
@@ -33,6 +33,9 @@ pub(super) struct Panel {
     pub start: Pose,
     pub goal: Pose,
     pub area: f64,
+    /// The flat stack it lies in at the start, and at the goal: numbers that
+    /// mean nothing beyond their own end.
+    pub planes: [usize; 2],
 }
 
 /// A crease, or the line where a crease will be, with a panel on each side.
@@ -44,6 +47,8 @@ pub(super) struct Seam {
     /// Its angle at each end, in 1e-7°, valley positive.
     pub start: i64,
     pub goal: i64,
+    /// Whether the paper is creased along it at each end.
+    pub creased: [bool; 2],
 }
 
 impl Seam {
@@ -109,13 +114,17 @@ impl Paper {
                 ring,
                 start: from.faces[start].pose,
                 goal: to.faces[goal].pose,
+                planes: [from.faces[start].plane, to.faces[goal].plane],
             });
         }
-        let seams = seams(&panels, |a, b| {
-            Some([
-                before.angle(in_before[a], in_before[b])?,
-                after.angle(in_after[a], in_after[b])?,
-            ])
+        let seams = seams(&panels, |[a, b], ends| {
+            Some(Seam {
+                panels: [a, b],
+                ends,
+                start: before.angle(in_before[a], in_before[b])?,
+                goal: after.angle(in_after[a], in_after[b])?,
+                creased: [in_before[a] != in_before[b], in_after[a] != in_after[b]],
+            })
         })?;
         let root = material
             .faces
@@ -148,6 +157,47 @@ impl Paper {
             End::Start => &self.panels[panel].start,
             End::Goal => &self.panels[panel].goal,
         }
+    }
+
+    /// Every vertex where the panels put it at one end.
+    pub fn places(&self, end: End) -> Vec<Vec3> {
+        let mut points = vec![[0.0; 3]; self.points.len()];
+        for (k, panel) in self.panels.iter().enumerate() {
+            let pose = self.pose(k, end);
+            for &v in &panel.ring {
+                points[v] = pose.apply2(self.points[v]);
+            }
+        }
+        points
+    }
+
+    /// Whether a panel lies at the goal where it does at the start.
+    pub fn stays(&self, panel: usize) -> bool {
+        const SAME: f64 = 1e-7;
+        let Panel {
+            ring, start, goal, ..
+        } = &self.panels[panel];
+        ring.iter()
+            .all(|&v| distance(start.apply2(self.points[v]), goal.apply2(self.points[v])) < SAME)
+    }
+
+    /// What takes the frame the motion starts in to the goal's, when `panel`
+    /// is where it started once the motion is over.
+    pub fn landing(&self, panel: usize) -> Pose {
+        let panel = &self.panels[panel];
+        panel.goal.compose(&panel.start.inverse())
+    }
+
+    /// The largest of the panels `which` picks.
+    pub fn largest(&self, which: impl Fn(usize) -> bool) -> Option<usize> {
+        (0..self.panels.len())
+            .filter(|&k| which(k))
+            .max_by(|&a, &b| self.panels[a].area.total_cmp(&self.panels[b].area))
+    }
+
+    /// Whether a contact's `lo` lies on the `up` side of its `hi`.
+    pub fn lo_above(&self, contact: &Contact, end: End, up: Vec3) -> bool {
+        contact.on_front == (dot(self.pose(contact.hi, end).normal(), up) > 0.0)
     }
 
     pub fn contacts_at(&self, end: End) -> &[Contact] {
@@ -308,7 +358,7 @@ impl<'a> Placement<'a> {
 
 fn seams(
     panels: &[Panel],
-    angles: impl Fn(usize, usize) -> Option<[i64; 2]>,
+    read: impl Fn([usize; 2], [usize; 2]) -> Option<Seam>,
 ) -> Result<Vec<Seam>, CutReason> {
     let mut first: BTreeMap<(usize, usize), (usize, [usize; 2])> = BTreeMap::new();
     let mut seams = Vec::new();
@@ -320,13 +370,7 @@ fn seams(
                     first.insert(key, (k, [a, b]));
                 }
                 Some(&(other, ends)) => {
-                    let [start, goal] = angles(other, k).ok_or(CutReason::OtherPaper)?;
-                    seams.push(Seam {
-                        panels: [other, k],
-                        ends,
-                        start,
-                        goal,
-                    });
+                    seams.push(read([other, k], ends).ok_or(CutReason::OtherPaper)?);
                 }
             }
         }
