@@ -20,7 +20,7 @@ import {
   spatialDrawSchedule,
   type SpatialDrawPlane,
 } from './spatialDrawPlan';
-import type { SpatialLines } from './spatialHingeInk';
+import { linesDrawnTwice, type SpatialLines } from './spatialHingeInk';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
 import { spatialMaskCopy, type SpatialMaskCopy } from './spatialMaskCopy';
 import {
@@ -197,7 +197,9 @@ export class FoldedMeshSource {
           edgeIndices,
           edgeAssignments: new Uint8Array(payload.edgeAssignments),
           auxEnds: new Uint8Array(payload.auxEnds),
-          ...(edgeBeside ? { edgeBeside } : {}),
+          ...(edgeBeside
+            ? { edgeBeside, edgeTwice: linesDrawnTwice(spatialInk ?? [], edgeIndices) }
+            : {}),
           textureDim: dim,
           ...(maskCopy ? { maskIndices: maskCopy.indices } : {}),
         },

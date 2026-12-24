@@ -8,7 +8,7 @@ import {
 } from '@treemaker/origami-simulator';
 import type { SpatialMeshOrder } from './folded3dMaterial';
 import { prepareSpatialDrawPlan } from './spatialDrawPlan';
-import { nearerInkOwner, type SpatialLines } from './spatialHingeInk';
+import { linesDrawnTwice, nearerInkOwner, type SpatialLines } from './spatialHingeInk';
 import { prepareSpatialInkPlan } from './spatialInkPlan';
 import { renderSpatialMesh } from './spatialMeshRenderer';
 
@@ -83,6 +83,22 @@ describe('the panel a fold is the edge of', () => {
   it('is not asked of a line on one panel', () => {
     const line = { ...group, owners: [group.owners[0]!] };
     expect(nearerInkOwner(line, linesOf(0, 60), [0, 0.5, 5])).toBeNull();
+  });
+});
+
+describe('the lines that are drawn twice', () => {
+  const twice = (order: SpatialMeshOrder, ends: Uint32Array) =>
+    Array.from(
+      linesDrawnTwice(prepareSpatialInkPlan(order, prepareSpatialDrawPlan(order), ends), ends)
+    );
+
+  it('are those two panels of one plane share', () => {
+    const order = { ...sandwich(180), edgeFaces: [0, 1, 1] };
+    expect(twice(order, ENDS)).toEqual([1, 1, 0]);
+  });
+
+  it('are not the folds between two planes, which are drawn once', () => {
+    expect(twice(sandwich(60), ENDS)).toEqual([0, 0, 0]);
   });
 });
 

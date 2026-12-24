@@ -74,10 +74,18 @@ describe('the paper beside an edge', () => {
     expect(told('a_b')).toEqual([[1], [2], [3]].flatMap((end) => times(ribbon, end)));
     expect(told('a_beside')).toEqual(
       [
-        [3, 0],
-        [4, 2],
-        [1, 0],
+        [3, 0, 0],
+        [4, 2, 0],
+        [1, 0, 0],
       ].flatMap((beside) => times(ribbon, beside))
+    );
+  });
+
+  it('says of which edges the paper across draws the line too', () => {
+    const edgeTwice = Uint8Array.from([0, 0, 1, 0]);
+    const { told } = drawn({ ...TOPOLOGY, edgeBeside: BESIDE, edgeTwice });
+    expect(told('a_beside').map((beside) => beside![2])).toEqual(
+      [0, 1, 0].flatMap((twice) => times(2 * EDGE_QUAD_VERTICES, twice))
     );
   });
 

@@ -43,3 +43,22 @@ export function nearerInkOwner(
   const behind = side(from(one, 0), from(one, 1), from(one, 2), other);
   return owners[behind * seenOn > 0 ? 0 : 1]!;
 }
+
+/**
+ * 1 for each line that is drawn twice, once for either of its panels: the lines
+ * within a plane that `ink` keeps a copy of on both.
+ */
+export function linesDrawnTwice(ink: readonly SpatialInkGroup[], ends: Uint32Array): Uint8Array {
+  const twice = new Uint8Array(ends.length / 2);
+  const drawn = new Map<string, number>();
+  for (const { edges } of ink) {
+    for (let line = edges.start; line < edges.start + edges.count; line += 1) {
+      const [a, b] = [ends[2 * line]!, ends[2 * line + 1]!];
+      const between = a < b ? `${a}:${b}` : `${b}:${a}`;
+      const copy = drawn.get(between);
+      if (copy === undefined) drawn.set(between, line);
+      else twice[line] = twice[copy] = 1;
+    }
+  }
+  return twice;
+}

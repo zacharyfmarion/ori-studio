@@ -59,12 +59,19 @@ export interface MeshTopology {
    */
   edgeTriangles?: Int32Array;
   /**
-   * Per edge, a vertex of the paper on either side of it, 2 per edge; -1 for a
-   * side with none. Each half of the edge's ribbon then lies on the paper on its
-   * side. Absent, the ribbon stands square to the eye, and paper that rises
-   * toward the eye covers its half of the line.
+   * Per edge, a vertex of its own paper and one of the paper across it, or -1
+   * for none; 2 per edge. Each half of the edge's ribbon then lies on the paper
+   * on its side. Absent, the ribbon stands square to the eye, and paper that
+   * rises toward the eye covers its half of the line.
    */
   edgeBeside?: Int32Array;
+  /**
+   * With {@link edgeBeside}, 1 per edge whose line the paper across it draws
+   * too. Each of the two then draws the half on its own paper, and one of them
+   * what lies past both, so a line thin enough to be see-through is no darker
+   * for being drawn twice.
+   */
+  edgeTwice?: Uint8Array;
   /** Square texture edge length the solver packs vertices into. */
   textureDim: number;
   /**
@@ -610,12 +617,17 @@ export function buildEdgeQuads(topology: MeshTopology): {
 }
 
 /** The `a_beside` of every ribbon vertex, in the order {@link buildEdgeQuads} laid them out. */
-function besideVertices(beside: Int32Array, vertexStart: Uint32Array): Float32Array {
-  const out = new Float32Array(2 * vertexStart[beside.length / 2]!);
+function besideVertices(
+  beside: Int32Array,
+  twice: Uint8Array | undefined,
+  vertexStart: Uint32Array
+): Float32Array {
+  const out = new Float32Array(3 * vertexStart[beside.length / 2]!);
   for (let e = 0; 2 * e < beside.length; e += 1) {
     for (let v = vertexStart[e]!; v < vertexStart[e + 1]!; v += 1) {
-      out[2 * v] = beside[2 * e]! + 1;
-      out[2 * v + 1] = beside[2 * e + 1]! + 1;
+      out[3 * v] = beside[2 * e]! + 1;
+      out[3 * v + 1] = beside[2 * e + 1]! + 1;
+      out[3 * v + 2] = twice?.[e] ?? 0;
     }
   }
   return out;
@@ -791,7 +803,7 @@ in float a_b;          // edge endpoint B
 in float a_side;       // +1 / -1 across the ribbon, 0 on the edge itself
 in float a_assignment; // crease type
 in float a_shrink;     // erode flags: bit 1 = end A retreats, bit 2 = end B
-in vec2 a_beside;      // 1 + a vertex of the paper on either side; 0 = none
+in vec3 a_beside;      // 1 + a vertex of its paper, 1 + one across it (0 = none), 1 if that draws it too
 uniform sampler2D u_lastPosition;
 uniform sampler2D u_originalPosition;
 uniform int u_textureDim;
@@ -944,7 +956,7 @@ void main(){
   v_alongPx = (atA ? 0.0 : erodedLen) + phase;
   vec2 perpPx = len > 0.0001 ? vec2(-dirPx.y, dirPx.x) / len : vec2(0.0);
   float halfPx = u_halfWidthPx[v_assignment];
-  vec2 offsetPx = perpPx * halfPx * a_side;
+  float side = a_side;
   // Bias toward the viewer so a crease sits on top of the face it lies on —
   // and, where the model has coplanar layers, on top of *that* face and nothing
   // behind it. See RenderSettings.creaseDepthBias. An eroded end takes the
@@ -952,15 +964,19 @@ void main(){
   float depthA = toNdcDepth(viewA.z);
   float depthB = toNdcDepth(viewB.z);
   float depth = mix(depthA, depthB, t) - u_depthBias;
-  // Lay this half of the ribbon on the paper on its side: the nearer of two, or
-  // where there is none, the nearer of the planes the paper on the other goes on in.
-  if (a_side != 0.0 && a_beside != vec2(0.0) && len > 0.0001){
-    vec2 one = paperBeside(max(a_beside.x, a_beside.y), pxA, dirPx, perpPx, halfPx, depthA, depthB);
-    vec2 other = min(a_beside.x, a_beside.y) < 0.5 ? one
-      : paperBeside(min(a_beside.x, a_beside.y), pxA, dirPx, perpPx, halfPx, depthA, depthB);
-    vec2 deeper = a_side * vec2(one.y, other.y);
-    depth += one.x == other.x ? min(deeper.x, deeper.y) : one.x == a_side ? deeper.x : deeper.y;
+  if (a_beside.x > 0.5 && len > 0.0001){
+    vec2 own = paperBeside(a_beside.x, pxA, dirPx, perpPx, halfPx, depthA, depthB);
+    vec2 across = a_beside.y < 0.5 ? own : paperBeside(a_beside.y, pxA, dirPx, perpPx, halfPx, depthA, depthB);
+    // Two that draw one line each draw the half on their own paper. Past both
+    // papers, where they lie on one side of the line, only one of them does.
+    bool theirs = across.x != own.x || a_beside.x < a_beside.y;
+    if (a_beside.z > 0.5 && side != own.x && theirs) side = 0.0;
+    // Lay this half of the ribbon on the paper on its side: the nearer of two, or
+    // where there is none, the nearer of the planes the paper on the other goes on in.
+    vec2 deeper = side * vec2(own.y, across.y);
+    depth += own.x == across.x ? min(deeper.x, deeper.y) : own.x == side ? deeper.x : deeper.y;
   }
+  vec2 offsetPx = perpPx * halfPx * side;
   gl_Position = vec4((pxThis + offsetPx) / halfViewport, depth, 1.0);
 }`;
 
@@ -1299,10 +1315,13 @@ export class MeshRenderer {
     }
     // Left out, the attribute reads 0 for every vertex, which says nothing.
     if (topology.edgeBeside) {
-      this.besideBuffer = uploadFloats(gl, besideVertices(topology.edgeBeside, vertexStart));
+      this.besideBuffer = uploadFloats(
+        gl,
+        besideVertices(topology.edgeBeside, topology.edgeTwice, vertexStart)
+      );
       const loc = gl.getAttribLocation(this.edgeProgram, 'a_beside');
       gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
     }
 
     gl.bindVertexArray(null);
